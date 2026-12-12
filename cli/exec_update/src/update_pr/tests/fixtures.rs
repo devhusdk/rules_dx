@@ -129,21 +129,21 @@ pub(super) fn fixture_failing(
         let origin = root.join("origin.git");
         let work = root.join("work");
         fs::create_dir_all(&work).expect("mkdir");
-        dx_test_scratch::init_bare(&origin, root);
-        dx_test_scratch::init_main(&work, &work);
+        dx_test_git::init_bare(&origin, root);
+        dx_test_git::init_main(&work, &work);
         fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\n").expect("write");
-        drop(dx_test_scratch::git_ok(&work, &work, &["add", "-A"]));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(&work, &work, &["add", "-A"]));
+        drop(dx_test_git::git_ok(
             &work,
             &work,
             &["commit", "-q", "-m", "init"],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &work,
             &work,
             &["remote", "add", "origin", origin.to_str().expect("utf8")],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &work,
             &work,
             &["push", "-q", "origin", "main"],
@@ -153,7 +153,7 @@ pub(super) fn fixture_failing(
     dx_testing::copy_tree(base, dir.path());
     let origin = dir.path().join("origin.git");
     let work = dir.path().join("work");
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &work,
         &work,
         &[

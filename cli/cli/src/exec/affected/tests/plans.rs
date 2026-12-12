@@ -27,8 +27,8 @@ fn bzl_change_selects_loading_package_and_rdeps() {
     let root = dir.path();
     write(root, "defs.bzl", "x = 1\n").unwrap();
     write(root, "a/BUILD.bazel", "load(\"//:defs.bzl\", \"x\")\n").unwrap();
-    dx_test_scratch::commit_all(root, root, "defs");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(root, root, "defs");
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["branch", "--force", "main"],
@@ -69,8 +69,8 @@ fn scl_change_selects_loading_package_and_rdeps() {
     let root = dir.path();
     write(root, "defs.scl", "x = 1\n").unwrap();
     write(root, "a/BUILD.bazel", "load(\"//:defs.scl\", \"x\")\n").unwrap();
-    dx_test_scratch::commit_all(root, root, "defs");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(root, root, "defs");
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["branch", "--force", "main"],
@@ -181,15 +181,15 @@ fn a_consumer_fixture_no_rule_reads_widens_to_the_repository() {
 fn an_unowned_file_under_a_package_without_rules_selects_nothing() {
     let dir = repo();
     let root = dir.path();
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["checkout", "--quiet", "main"],
     ));
     write(root, "vendored/BUILD.bazel", "").unwrap();
     write(root, "vendored/notes.txt", "a\n").unwrap();
-    dx_test_scratch::commit_all(root, root, "vendored");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(root, root, "vendored");
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["checkout", "--quiet", "-B", "topic"],
@@ -205,7 +205,7 @@ fn an_unowned_file_under_a_package_without_rules_selects_nothing() {
 fn a_change_only_under_an_excluded_package_selects_nothing() {
     let dir = dx_test_scratch::tempdir("dx-cli-");
     let root = dir.path();
-    dx_test_scratch::init_main(root, root);
+    dx_test_git::init_main(root, root);
     write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
     write(
         root,
@@ -215,8 +215,8 @@ fn a_change_only_under_an_excluded_package_selects_nothing() {
     .unwrap();
     write(root, "a/BUILD.bazel", "").unwrap();
     write(root, "a/a.txt", "a\n").unwrap();
-    dx_test_scratch::commit_all(root, root, "base");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(root, root, "base");
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["checkout", "--quiet", "-b", "topic"],
@@ -425,8 +425,8 @@ fn a_bazelrc_global_or_a_toolchain_widens_lint_and_tests() {
     let dir = repo();
     let root = dir.path();
     write(root, ".bazelrc", "build --extra_toolchains=//a:policy\n").unwrap();
-    dx_test_scratch::commit_all(root, root, "policy");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(root, root, "policy");
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["branch", "--force", "main"],
@@ -467,8 +467,8 @@ fn an_aspect_tool_widens_lint_but_tests_stay_with_the_graph() {
         "lint_aspect = aspect(attrs = {\"_tool\": attr.label(default = \"//a:tool\")})\n",
     )
     .unwrap();
-    dx_test_scratch::commit_all(root, root, "aspect");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(root, root, "aspect");
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["branch", "--force", "main"],
@@ -537,8 +537,8 @@ fn a_changed_quality_aspect_widens_only_the_rule_kinds_it_checks() {
         .unwrap();
         write(root, "rust/private/quality/rust_clippy.bzl", "CLIPPY = 1\n").unwrap();
         write(root, "python/private/quality/python.bzl", "PY = 1\n").unwrap();
-        dx_test_scratch::commit_all(root, root, "aspects");
-        drop(dx_test_scratch::git_ok(
+        dx_test_git::commit_all(root, root, "aspects");
+        drop(dx_test_git::git_ok(
             root,
             root,
             &["branch", "--force", "main"],

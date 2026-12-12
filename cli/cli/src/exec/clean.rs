@@ -420,8 +420,8 @@ mod tests {
         let slot = scratch.path().join("pool").join("1");
         fs::create_dir_all(&main).expect("main");
         fs::create_dir_all(scratch.path().join("pool").join(".dx")).expect("meta");
-        let git = |args: &[&str]| dx_test_scratch::git_ok(&main, scratch.path(), args);
-        dx_test_scratch::init_main(&main, scratch.path());
+        let git = |args: &[&str]| dx_test_git::git_ok(&main, scratch.path(), args);
+        dx_test_git::init_main(&main, scratch.path());
         drop(git(&["commit", "--quiet", "--allow-empty", "-m", "base"]));
         drop(git(&[
             "worktree",

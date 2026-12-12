@@ -578,14 +578,14 @@ mod tests {
             "name: x\n",
         )
         .expect("write");
-        dx_test_scratch::init_main(&repo, &repo);
-        drop(dx_test_scratch::git_ok(&repo, &repo, &["add", "."]));
-        drop(dx_test_scratch::git_ok(
+        dx_test_git::init_main(&repo, &repo);
+        drop(dx_test_git::git_ok(&repo, &repo, &["add", "."]));
+        drop(dx_test_git::git_ok(
             &repo,
             &repo,
             &["commit", "-q", "-m", "x"],
         ));
-        drop(dx_test_scratch::git_ok(&repo, &repo, &["tag", "v1.0.0"]));
+        drop(dx_test_git::git_ok(&repo, &repo, &["tag", "v1.0.0"]));
         let dest = root.join("dest");
         assert!(
             export_git_dir(
@@ -649,9 +649,9 @@ mod tests {
         let repo = root.join("repo");
         fs::create_dir_all(repo.join("pkg/src")).expect("dirs");
         fs::write(repo.join("pkg/src/lib.rs"), "pub fn a() {}\n").expect("write");
-        dx_test_scratch::init_main(&repo, &repo);
-        drop(dx_test_scratch::git_ok(&repo, &repo, &["add", "."]));
-        drop(dx_test_scratch::git_ok(
+        dx_test_git::init_main(&repo, &repo);
+        drop(dx_test_git::git_ok(&repo, &repo, &["add", "."]));
+        drop(dx_test_git::git_ok(
             &repo,
             &repo,
             &["commit", "-q", "-m", "x"],

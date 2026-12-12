@@ -322,7 +322,7 @@ fn prune_keeps_unpushed_branch_created_from_the_default_branch() {
     let host = FakeHost::new();
     let fresh = tracking_checkout(&fixture, "fresh", "origin/main");
     assert_eq!(
-        dx_test_scratch::git_ok(
+        dx_test_git::git_ok(
             &fixture.main,
             &fixture.main,
             &["for-each-ref", "--format=%(upstream)", "refs/heads/fresh"]
@@ -899,7 +899,7 @@ fn prune_keeps_an_idle_slot_with_unpushed_commits() {
     let host = FakeHost::new();
     let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
     fs::write(path.join("b.txt"), "new\n").expect("write");
-    dx_test_scratch::commit_all(&path, &path, "local");
+    dx_test_git::commit_all(&path, &path, "local");
     host.kill(10);
     host.advance(ops::RELEASE_IDLE_SECS);
     let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");

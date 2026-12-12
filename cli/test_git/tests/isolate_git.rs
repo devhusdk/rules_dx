@@ -1,4 +1,5 @@
-use dx_test_scratch::{git_ok, git_program, isolate_git, tempdir};
+use dx_test_git::{git_ok, git_program, isolate_git};
+use dx_test_scratch::tempdir;
 use dx_testing::CommandExt as _;
 use std::fs;
 use std::path::Path;

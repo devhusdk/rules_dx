@@ -1073,9 +1073,9 @@ mod tests {
         ));
         drop(dx_testing::write_at(&repo, "lib.go", "package lib\n"));
         fs::create_dir_all(&runfiles).expect("dir");
-        dx_test_scratch::init_main(&repo, &repo);
-        dx_test_scratch::commit_all(&repo, &repo, "x");
-        dx_test_scratch::tag(&repo, &repo, "v1.2.0");
+        dx_test_git::init_main(&repo, &repo);
+        dx_test_git::commit_all(&repo, &repo, "x");
+        dx_test_git::tag(&repo, &repo, "v1.2.0");
         fs::write(runfiles.join("asset.tar.gz"), b"asset").expect("asset");
         let apidiff_rloc = dx_path::host::host_filename("apidiff");
         let succeed_rloc = dx_path::host::host_filename("succeed");

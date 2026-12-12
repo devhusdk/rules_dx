@@ -46,21 +46,21 @@ fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, Str
     if let Some(index_next) = index {
         fs::write(dir.join("serde"), index_next).expect("index");
     }
-    dx_test_scratch::init_main(root, root);
-    drop(dx_test_scratch::git_ok(root, root, &["add", "-A"]));
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::init_main(root, root);
+    drop(dx_test_git::git_ok(root, root, &["add", "-A"]));
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["commit", "-q", "-m", "init"],
     ));
     let origin = harness.temp.join("origin.git");
-    dx_test_scratch::init_bare(&origin, &harness.temp);
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::init_bare(&origin, &harness.temp);
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["remote", "add", "origin", origin.to_str().expect("utf8")],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["push", "-q", "origin", "main"],
@@ -140,21 +140,21 @@ fn run_pr_full(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String,
         fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
         fs::write(path, text).expect("write");
     }
-    dx_test_scratch::init_main(root, root);
-    drop(dx_test_scratch::git_ok(root, root, &["add", "-A"]));
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::init_main(root, root);
+    drop(dx_test_git::git_ok(root, root, &["add", "-A"]));
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["commit", "-q", "-m", "init"],
     ));
     let origin = harness.temp.join("origin.git");
-    dx_test_scratch::init_bare(&origin, &harness.temp);
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::init_bare(&origin, &harness.temp);
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["remote", "add", "origin", origin.to_str().expect("utf8")],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["push", "-q", "origin", "main"],

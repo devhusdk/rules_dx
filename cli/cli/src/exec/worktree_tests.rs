@@ -106,9 +106,9 @@ fn release_keeps_a_preset_this_dx_would_write_differently() {
     for dir in [&main, &base.join("tmp"), &main.join(".dx")] {
         fs::create_dir_all(dir).expect("dir");
     }
-    let git = |dir: &Path, args: &[&str]| dx_test_scratch::git_ok(dir, base, args);
-    dx_test_scratch::init_bare(&origin, base);
-    dx_test_scratch::init_main(&main, base);
+    let git = |dir: &Path, args: &[&str]| dx_test_git::git_ok(dir, base, args);
+    dx_test_git::init_bare(&origin, base);
+    dx_test_git::init_main(&main, base);
     fs::write(main.join("MODULE.bazel"), "module(name = \"acme\")\n").expect("module");
     fs::write(main.join(".dx/bazelrc"), STALE_PRESET).expect("preset");
     drop(git(&main, &["add", "."]));

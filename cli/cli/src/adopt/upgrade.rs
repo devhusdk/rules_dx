@@ -889,7 +889,7 @@ mod tests {
     }
 
     fn blob(root: &Path, path: &str) -> String {
-        dx_test_scratch::git_ok(root, root, &["hash-object", "--", path])
+        dx_test_git::git_ok(root, root, &["hash-object", "--", path])
     }
 
     fn stale_typos(prefix: &str) -> (impl Sized, PathBuf, String, String) {

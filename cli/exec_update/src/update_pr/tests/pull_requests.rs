@@ -43,14 +43,14 @@ fn creates_a_pull_request() {
     assert!(argv.contains("pr create --base main --head dx-update/cargo"));
     assert!(argv.contains("cargo:serde 1.0.0 -> 2.0.0"));
     assert!(argv.contains(&format!("| {} | 1 | 0 |", Ecosystem::Cargo.lockfile())));
-    let pushed = dx_test_scratch::git_ok(
+    let pushed = dx_test_git::git_ok(
         &fx.origin,
         &fx.origin,
         &["rev-parse", "--verify", "dx-update/cargo"],
     );
     assert!(!pushed.trim().is_empty(), "expected non-empty");
     assert_eq!(
-        dx_test_scratch::git_ok(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"]).trim(),
+        dx_test_git::git_ok(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"]).trim(),
         "main"
     );
 }
@@ -312,8 +312,7 @@ fn a_failed_verify_pushes_nothing() {
     let _failure = got[0].result.as_ref().expect_err("expected an error");
     let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
     assert!(!argv.contains("pr create") && !argv.contains("pr edit"));
-    let remote =
-        dx_test_scratch::git_ok(&fx.origin, &fx.origin, &["branch", "--list", "dx-update/*"]);
+    let remote = dx_test_git::git_ok(&fx.origin, &fx.origin, &["branch", "--list", "dx-update/*"]);
     assert!(remote.trim().is_empty(), "{:?}", remote.trim());
     assert_eq!(
         program(&fx.tools.git, &fx.work, &["status", "--porcelain"])
@@ -322,7 +321,7 @@ fn a_failed_verify_pushes_nothing() {
         ""
     );
     assert_eq!(
-        dx_test_scratch::git_ok(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"]).trim(),
+        dx_test_git::git_ok(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"]).trim(),
         "main"
     );
 }
@@ -423,21 +422,20 @@ fn a_moved_base_rewrites_the_branch() {
         .expect("publish")
     };
     let _unused15 = publish_once(&mut step);
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fx.work,
         &fx.work,
         &["commit", "-q", "--allow-empty", "-m", "moved"],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fx.work,
         &fx.work,
         &["push", "-q", "origin", "main"],
     ));
     let second = publish_once(&mut step);
     assert_eq!(second[0].result, Ok("updated #7".into()));
-    let main = dx_test_scratch::git_ok(&fx.work, &fx.work, &["rev-parse", "main"]);
-    let parent =
-        dx_test_scratch::git_ok(&fx.origin, &fx.origin, &["rev-parse", "dx-update/cargo^"]);
+    let main = dx_test_git::git_ok(&fx.work, &fx.work, &["rev-parse", "main"]);
+    let parent = dx_test_git::git_ok(&fx.origin, &fx.origin, &["rev-parse", "dx-update/cargo^"]);
     assert_eq!(parent.trim(), main.trim());
     let argv = fs::read_to_string(&fx.argv).expect("argv");
     assert_eq!(argv.matches("pr edit").count(), 2);
@@ -460,14 +458,14 @@ fn a_deleted_remote_branch_does_not_fail_the_lease() {
         .expect("publish")
     };
     let _unused18 = publish_once(&mut step);
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fx.origin,
         &fx.origin,
         &["branch", "-D", "dx-update/cargo"],
     ));
     let second = publish_once(&mut step);
     assert!(second[0].result.is_ok(), "{:?}", second[0].result);
-    let pushed = dx_test_scratch::git_ok(
+    let pushed = dx_test_git::git_ok(
         &fx.origin,
         &fx.origin,
         &["rev-parse", "--verify", "dx-update/cargo"],
@@ -666,10 +664,10 @@ fn a_workflow_push_refusal_skips_the_group() {
     );
     let argv = fs::read_to_string(&fx.argv).expect("argv");
     assert!(!argv.contains("--head dx-update/github-actions"));
-    let remote = dx_test_scratch::git_ok(&fx.origin, &fx.origin, &["branch", "--list"]);
+    let remote = dx_test_git::git_ok(&fx.origin, &fx.origin, &["branch", "--list"]);
     assert!(!remote.contains("github-actions"));
     assert_eq!(
-        dx_test_scratch::git_ok(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"]).trim(),
+        dx_test_git::git_ok(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"]).trim(),
         "main"
     );
     let mut out = Vec::new();

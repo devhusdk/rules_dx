@@ -286,6 +286,7 @@ rust_test(
         "DX_NODE": "$(rootpath //core/env:node)",
     },
     deps = [
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],

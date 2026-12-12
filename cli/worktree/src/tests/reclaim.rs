@@ -22,7 +22,7 @@ fn a_gone_holder_does_not_let_another_session_release_before_it_is_reclaimable()
         ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect_err("not yours");
     assert_eq!(refused.code, "slot_leased");
     assert!(refused.message.contains("(gone)"), "{}", refused.message);
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &added.path,
         &added.path,
         &["checkout", "--quiet", "--", "a.txt"],
@@ -59,7 +59,7 @@ fn a_dead_holder_with_a_clean_pushed_tree_is_reclaimed_after_the_quiet_period() 
     host.live(20);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
@@ -79,7 +79,7 @@ fn a_dead_holder_with_a_clean_pushed_tree_is_reclaimed_after_the_quiet_period() 
     assert!(!second.reused);
     assert_eq!(second.base, None);
     assert_eq!(
-        dx_test_scratch::git_ok(&second.path, &second.path, &["branch", "--show-current"]),
+        dx_test_git::git_ok(&second.path, &second.path, &["branch", "--show-current"]),
         "feature/a"
     );
     assert_eq!(host.shutdown_paths(), vec![first.path]);
@@ -101,7 +101,7 @@ fn a_slot_with_a_process_working_in_it_is_not_reclaimed() {
     host.live(20);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
@@ -125,7 +125,7 @@ fn a_slot_with_a_running_dx_command_is_not_reclaimed_or_released() {
     let host = FakeHost::new();
     host.live(20);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
@@ -153,7 +153,7 @@ fn a_slot_with_a_running_dx_command_is_not_reclaimed_or_released() {
         );
     }
     assert_eq!(
-        dx_test_scratch::git_ok(&first.path, &first.path, &["branch", "--show-current"]),
+        dx_test_git::git_ok(&first.path, &first.path, &["branch", "--show-current"]),
         "feature/a"
     );
     host.advance(ops::STOP_GRACE_SECS);
@@ -161,7 +161,7 @@ fn a_slot_with_a_running_dx_command_is_not_reclaimed_or_released() {
     let third = ops::add(&pool, &host, &who("s2", 20), &create("feature/c")).expect("third");
     assert_eq!(third.slot, 1);
     assert_eq!(
-        dx_test_scratch::git_ok(&third.path, &third.path, &["branch", "--show-current"]),
+        dx_test_git::git_ok(&third.path, &third.path, &["branch", "--show-current"]),
         "feature/c"
     );
 }

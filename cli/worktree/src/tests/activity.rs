@@ -139,7 +139,7 @@ fn a_dead_holder_with_a_dirty_tree_keeps_its_slot() {
     host.live(20);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
@@ -172,12 +172,12 @@ fn a_dead_holder_with_unpushed_commits_keeps_its_slot() {
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
     fs::write(first.path.join("a.txt"), "work\n").expect("write");
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &first.path,
         &first.path,
         &["add", "a.txt"],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &first.path,
         &first.path,
         &["commit", "--quiet", "-m", "work"],
@@ -204,12 +204,12 @@ fn a_dead_holder_with_unpushed_commits_and_a_dirty_tree_reports_the_dirty_tree()
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
     fs::write(first.path.join("a.txt"), "work\n").expect("write");
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &first.path,
         &first.path,
         &["add", "a.txt"],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &first.path,
         &first.path,
         &["commit", "--quiet", "-m", "work"],
@@ -375,12 +375,12 @@ fn a_doubtful_scan_reuses_only_a_slot_whose_ignored_files_are_disposable() {
         let _unused = ops::release(&pool, &host, &me, path, true).expect("release");
     }
     fs::write(added[0].join("local.txt"), "x").expect("local");
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &added[0],
         &added[0],
         &["add", "local.txt"],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &added[0],
         &added[0],
         &["commit", "--quiet", "-m", "local only"],

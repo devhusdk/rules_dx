@@ -188,8 +188,8 @@ mod tests {
 
     fn consumer_repo(root: &Path, env: &Env, version: &str) {
         let origin = root.parent().expect("base").join("origin.git");
-        dx_test_scratch::init_bare(&origin, root.parent().expect("base"));
-        dx_test_scratch::init_main(root, root);
+        dx_test_git::init_bare(&origin, root.parent().expect("base"));
+        dx_test_git::init_main(root, root);
         write(
             &root.join("MODULE.bazel"),
             format!(
@@ -197,13 +197,13 @@ mod tests {
             ),
         );
         init(root, env);
-        dx_test_scratch::commit_all(root, root, "base");
-        drop(dx_test_scratch::git_ok(
+        dx_test_git::commit_all(root, root, "base");
+        drop(dx_test_git::git_ok(
             root,
             root,
             &["remote", "add", "origin", origin.to_str().expect("utf8")],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             root,
             root,
             &["push", "--quiet", "-u", "origin", "main"],
@@ -447,16 +447,16 @@ mod tests {
     fn hook_repo(name: &str) -> (TempDir, PathBuf, Env) {
         let (guard, root, env) = scratch_env(name);
         let origin = root.parent().expect("base").join("origin.git");
-        dx_test_scratch::init_bare(&origin, root.parent().expect("base"));
-        dx_test_scratch::init_main(&root, &root);
+        dx_test_git::init_bare(&origin, root.parent().expect("base"));
+        dx_test_git::init_main(&root, &root);
         write(&root.join("MODULE.bazel"), "module(name = \"consumer\")\n");
-        dx_test_scratch::commit_all(&root, &root, "base");
-        drop(dx_test_scratch::git_ok(
+        dx_test_git::commit_all(&root, &root, "base");
+        drop(dx_test_git::git_ok(
             &root,
             &root,
             &["remote", "add", "origin", origin.to_str().expect("utf8")],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             &root,
             &["push", "--quiet", "-u", "origin", "main"],

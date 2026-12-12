@@ -24,9 +24,9 @@ fn api_check_fails_on_breaking_change_unless_major() {
         "[package]\nname = \"pkg\"\n",
     );
     let _unused5 = dx_testing::write_at(&repo, "pkg/src/lib.rs", "pub fn hello() {}\n");
-    dx_test_scratch::init_main(&repo, &repo);
-    dx_test_scratch::commit_all(&repo, &repo, "x");
-    dx_test_scratch::tag(&repo, &repo, "v1.2.0");
+    dx_test_git::init_main(&repo, &repo);
+    dx_test_git::commit_all(&repo, &repo, "x");
+    dx_test_git::tag(&repo, &repo, "v1.2.0");
     let files = nested_crate(&scratch.path().join("in/pkg"));
     let mapped = crates_package_paths(&files).expect("paths");
     let args_log = scratch.path().join("args");
@@ -108,9 +108,9 @@ fn api_check_with_the_pinned_semver_checks_binary() {
     let manifest = "[package]\nname = \"pkg\"\nversion = \"1.2.0\"\nedition = \"2021\"\n";
     let _unused3 = dx_testing::write_at(&repo, &format!("pkg/{}", manifest_name()), manifest);
     let _unused2 = dx_testing::write_at(&repo, "pkg/src/lib.rs", "pub fn hello() {}\n");
-    dx_test_scratch::init_main(&repo, &repo);
-    dx_test_scratch::commit_all(&repo, &repo, "x");
-    dx_test_scratch::tag(&repo, &repo, "v1.2.0");
+    dx_test_git::init_main(&repo, &repo);
+    dx_test_git::commit_all(&repo, &repo, "x");
+    dx_test_git::tag(&repo, &repo, "v1.2.0");
     let current = scratch.path().join("in/pkg");
     let files = vec![
         dx_testing::write_at(&current, manifest_name(), manifest),

@@ -1245,7 +1245,7 @@ fn real_gitleaks_skips_git_ignored_paths_but_scans_tracked_and_untracked_files()
     for own_config in [false, true] {
         let harness = Harness::new(&format!("audit-real-gitleaks-{own_config}"));
         let root = harness.workspace.as_path();
-        dx_test_scratch::init_main(root, root);
+        dx_test_git::init_main(root, root);
         harness.write_source(".gitignore", "ign/\nlocal.env\n");
         harness.write_source("ign/x.txt", &line);
         harness.write_source("ign/kept.txt", &line);
@@ -1257,8 +1257,8 @@ fn real_gitleaks_skips_git_ignored_paths_but_scans_tracked_and_untracked_files()
                 "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"never-matches-anything\"]\n",
             );
         }
-        drop(dx_test_scratch::git_ok(root, root, &["add", ".gitignore"]));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(root, root, &["add", ".gitignore"]));
+        drop(dx_test_git::git_ok(
             root,
             root,
             &["add", "-f", "ign/kept.txt"],

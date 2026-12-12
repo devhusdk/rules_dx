@@ -14,10 +14,7 @@ rust_library(
     crate_name = "dx_test_scratch",
     crate_root = "src/lib.rs",
     visibility = ["//:__subpackages__"],
-    deps = all_crate_deps(normal = True) + [
-        "//cli/path:dx_path",
-        "//cli/process_core:dx_process_core",
-    ] + on_windows(
+    deps = all_crate_deps(normal = True) + on_windows(
         [],
         ["//cli/os_sys:dx_os_sys"],
     ),
@@ -34,21 +31,6 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/os_sys:dx_os_sys",
-        "//cli/path:dx_path",
-        "//cli/process_core:dx_process_core",
-    ],
-)
-
-rust_test(
-    name = "isolate_git_test",
-    size = "small",
-    testonly = True,
-    srcs = ["tests/isolate_git.rs"],
-    crate_name = "isolate_git_test",
-    crate_root = "tests/isolate_git.rs",
-    deps = [
-        ":dx_test_scratch",
-        "//tools/testing:dx_testing",
     ],
 )
 

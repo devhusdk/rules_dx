@@ -270,8 +270,8 @@ mod tests {
         };
         fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
         fs::write(root.join("marker"), "one").expect("marker");
-        dx_test_scratch::init_main(root, root);
-        dx_test_scratch::commit_all(root, root, "one");
+        dx_test_git::init_main(root, root);
+        dx_test_git::commit_all(root, root, "one");
         fs::write(root.join("dirty"), "uncommitted").expect("dirty");
 
         let here = fs::canonicalize(root).expect("canonical");
@@ -302,10 +302,10 @@ mod tests {
         );
         assert!(!src.join("dirty").exists());
 
-        drop(dx_test_scratch::git_ok(root, root, &["rm", "-q", "marker"]));
+        drop(dx_test_git::git_ok(root, root, &["rm", "-q", "marker"]));
         fs::write(root.join("other"), "two").expect("other");
-        drop(dx_test_scratch::git_ok(root, root, &["add", "other"]));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(root, root, &["add", "other"]));
+        drop(dx_test_git::git_ok(
             root,
             root,
             &["commit", "-q", "-m", "two"],

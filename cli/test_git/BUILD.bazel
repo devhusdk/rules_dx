@@ -1,0 +1,73 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+rust_library(
+    name = "dx_test_git",
+    testonly = True,
+    srcs = ["src/lib.rs"],
+    crate_name = "dx_test_git",
+    crate_root = "src/lib.rs",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//cli/path:dx_path",
+        "//cli/process_core:dx_process_core",
+    ],
+)
+
+rust_test(
+    name = "dx_test_git_test",
+    size = "small",
+    testonly = True,
+    crate = ":dx_test_git",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//cli/path:dx_path",
+        "//cli/process_core:dx_process_core",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+rust_test(
+    name = "isolate_git_test",
+    size = "small",
+    testonly = True,
+    srcs = ["tests/isolate_git.rs"],
+    crate_name = "isolate_git_test",
+    crate_root = "tests/isolate_git.rs",
+    deps = [
+        ":dx_test_git",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+exports_files([
+    "src/lib.rs",
+])
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

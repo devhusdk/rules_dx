@@ -29,7 +29,7 @@ fn an_add_writes_no_git_config_or_git_hook_into_the_main_checkout() {
 #[test]
 fn bazel_clean_is_refused_only_in_a_slot() {
     let fixture = Fixture::new();
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &["config", "dx.primary", "protected"],

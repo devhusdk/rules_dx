@@ -61,7 +61,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     fn build_base(root: &Path) {
         let repo = root.join("repo");
         fs::create_dir_all(&repo).expect("repo");
-        dx_test_scratch::init_main(&repo, &repo);
+        dx_test_git::init_main(&repo, &repo);
         dx_testing::write(&repo.join("MODULE.bazel"), MODULE);
         dx_testing::write(
             &repo.join("patches/BUILD.bazel"),
@@ -89,36 +89,36 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         }
         dx_testing::write(&repo.join(PINS_PATH), "SHA256 = {\"dx\": \"\"}\n");
         dx_testing::write(&repo.join(RUNTIMES_PATH), "{}\n");
-        drop(dx_test_scratch::git_ok(&repo, &repo, &["add", "-A"]));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(&repo, &repo, &["add", "-A"]));
+        drop(dx_test_git::git_ok(
             &repo,
             &repo,
             &["update-index", "--chmod=+x", "tool.sh"],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &repo,
             &repo,
             &["commit", "-q", "-m", "candidate"],
         ));
         for remote in [root.join("canonical.git"), root.join("foreign.git")] {
-            dx_test_scratch::init_bare(&remote, root);
+            dx_test_git::init_bare(&remote, root);
         }
     }
 
     impl Fixture {
         fn advance(&self) -> String {
             dx_testing::write(&self.repo.join("later.txt"), "later\n");
-            drop(dx_test_scratch::git_ok(
+            drop(dx_test_git::git_ok(
                 &self.repo,
                 &self.repo,
                 &["add", "later.txt"],
             ));
-            drop(dx_test_scratch::git_ok(
+            drop(dx_test_git::git_ok(
                 &self.repo,
                 &self.repo,
                 &["commit", "-q", "-m", "later"],
             ));
-            dx_test_scratch::git_ok(&self.repo, &self.repo, &["rev-parse", "HEAD"])
+            dx_test_git::git_ok(&self.repo, &self.repo, &["rev-parse", "HEAD"])
         }
 
         fn archive(&self, name: &str) -> PathBuf {
@@ -145,7 +145,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             let dir = dx_test_scratch::tempdir("dx-candidate-");
             dx_testing::copy_tree(base, dir.path());
             let repo = dir.path().join("repo");
-            let head = dx_test_scratch::git_ok(&repo, &repo, &["rev-parse", "HEAD"]);
+            let head = dx_test_git::git_ok(&repo, &repo, &["rev-parse", "HEAD"]);
             Self {
                 canonical: dir.path().join("canonical.git"),
                 foreign: dir.path().join("foreign.git"),
@@ -160,7 +160,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         }
 
         fn push_tag(&self, remote: &Path) {
-            drop(dx_test_scratch::git_ok(
+            drop(dx_test_git::git_ok(
                 &self.repo,
                 &self.repo,
                 &[
@@ -174,12 +174,12 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
 
         fn refs(&self) -> (String, String) {
             (
-                dx_test_scratch::git_ok(
+                dx_test_git::git_ok(
                     &self.repo,
                     &self.repo,
                     &["ls-remote", self.canonical.to_str().expect("utf8")],
                 ),
-                dx_test_scratch::git_ok(
+                dx_test_git::git_ok(
                     &self.repo,
                     &self.repo,
                     &["ls-remote", self.foreign.to_str().expect("utf8")],
@@ -234,20 +234,19 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         for (path, data) in extra {
             dx_testing::write(&consumer.join(path), data);
         }
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["add", "-A"],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["commit", "-q", "-m", "consumer"],
         ));
-        fixture.head =
-            dx_test_scratch::git_ok(&fixture.repo, &fixture.repo, &["rev-parse", "HEAD"])
-                .trim()
-                .to_owned();
+        fixture.head = dx_test_git::git_ok(&fixture.repo, &fixture.repo, &["rev-parse", "HEAD"])
+            .trim()
+            .to_owned();
     }
 
     #[test]
@@ -340,7 +339,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let fixture = Fixture::new();
         fs::remove_file(fixture.repo.join(".gitattributes")).expect("attributes");
         let archive = fixture.archive("tree.tar.gz");
-        let tree = dx_test_scratch::git_ok(
+        let tree = dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["ls-tree", "-r", "--name-only", &fixture.head],
@@ -408,17 +407,17 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             "* text=auto eol=lf\n*.cmd text eol=crlf\n*.id ident\n",
         );
         dx_testing::write(&fixture.repo.join("v.id"), "$Id$\n");
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["add", "-A"],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["commit", "-q", "-m", "attrs"],
         ));
-        let head = dx_test_scratch::git_ok(&fixture.repo, &fixture.repo, &["rev-parse", "HEAD"]);
+        let head = dx_test_git::git_ok(&fixture.repo, &fixture.repo, &["rev-parse", "HEAD"]);
         let candidate = Candidate::new(VERSION, &head).expect("candidate");
         let archive = fixture.path("attrs.tar.gz");
         let _unused14 =
@@ -428,8 +427,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             dx_deploy_tools::archive_read_member(&archive, &format!("rules_dx-{VERSION}/{name}"))
                 .expect(name)
         };
-        let blob =
-            dx_test_scratch::git_ok(&fixture.repo, &fixture.repo, &["rev-parse", "HEAD:v.id"]);
+        let blob = dx_test_git::git_ok(&fixture.repo, &fixture.repo, &["rev-parse", "HEAD:v.id"]);
         assert_eq!(
             member("v.id"),
             format!("$Id: {} $\n", blob.trim()).into_bytes()
@@ -442,7 +440,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     fn archive_reads_attributes_from_the_commit_not_the_checkout() {
         let fixture = Fixture::new();
         dx_testing::write(&fixture.repo.join(".gitattributes"), "*.sh text eol=crlf\n");
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["add", ".gitattributes"],
@@ -570,17 +568,17 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     #[test]
     fn pins_need_a_pins_file_in_the_commit() {
         let fixture = Fixture::new();
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["rm", "-q", PINS_PATH],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["commit", "-q", "-m", "no pins"],
         ));
-        let head = dx_test_scratch::git_ok(&fixture.repo, &fixture.repo, &["rev-parse", "HEAD"]);
+        let head = dx_test_git::git_ok(&fixture.repo, &fixture.repo, &["rev-parse", "HEAD"]);
         let candidate = Candidate::new(VERSION, &head).expect("candidate");
         let dst = fixture.path("none.tar.gz");
         let want = Err(format!("candidate: commit has no {PINS_PATH}"));
@@ -741,15 +739,15 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let fixture = Fixture::new();
         let other = fixture.path("other");
         fs::create_dir_all(&other).expect("other");
-        dx_test_scratch::init_main(&other, &other);
+        dx_test_git::init_main(&other, &other);
         dx_testing::write(&other.join("x.txt"), "x\n");
-        drop(dx_test_scratch::git_ok(&other, &other, &["add", "-A"]));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(&other, &other, &["add", "-A"]));
+        drop(dx_test_git::git_ok(
             &other,
             &other,
             &["commit", "-q", "-m", "foreign"],
         ));
-        let foreign = dx_test_scratch::git_ok(&other, &other, &["rev-parse", "HEAD"]);
+        let foreign = dx_test_git::git_ok(&other, &other, &["rev-parse", "HEAD"]);
         let candidate = Candidate::new(VERSION, &foreign).expect("candidate");
         let dst = fixture.path("foreign.tar.gz");
         let error = build_source_archive(&fixture.repo, &candidate, &dst, &[])
@@ -772,12 +770,12 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let fixture = Fixture::new();
         let target = fixture.path("link-target");
         dx_testing::write(&target, "MODULE.bazel");
-        let blob = dx_test_scratch::git_ok(
+        let blob = dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["hash-object", "-w", target.to_str().expect("utf8")],
         );
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &[
@@ -787,12 +785,12 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
                 &format!("120000,{blob},link"),
             ],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["commit", "-q", "-m", "link"],
         ));
-        let head = dx_test_scratch::git_ok(&fixture.repo, &fixture.repo, &["rev-parse", "HEAD"]);
+        let head = dx_test_git::git_ok(&fixture.repo, &fixture.repo, &["rev-parse", "HEAD"]);
         let candidate = Candidate::new(VERSION, &head).expect("candidate");
         let error =
             build_source_archive(&fixture.repo, &candidate, &fixture.path("link.tar.gz"), &[])
@@ -899,7 +897,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     #[test]
     fn tag_lightweight_is_peeled_through_ls_remote() {
         let fixture = Fixture::new();
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["tag", TAG],
@@ -924,14 +922,14 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     #[test]
     fn tag_annotated_is_peeled_through_ls_remote() {
         let fixture = Fixture::new();
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["tag", "-a", "-m", "candidate", TAG],
         ));
         fixture.push_tag(&fixture.canonical);
         let before = fixture.refs();
-        let object = dx_test_scratch::git_ok(&fixture.repo, &fixture.repo, &["rev-parse", TAG]);
+        let object = dx_test_git::git_ok(&fixture.repo, &fixture.repo, &["rev-parse", TAG]);
         assert_ne!(object, fixture.head);
         let output = fixture.ls_remote(&fixture.canonical).expect("ls-remote");
         assert!(
@@ -955,7 +953,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     #[test]
     fn tag_moved_to_another_commit_points_elsewhere() {
         let fixture = Fixture::new();
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["tag", "-a", "-m", "old", TAG],
@@ -987,7 +985,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     #[test]
     fn tag_stale_sha_fails_when_head_moved_on() {
         let fixture = Fixture::new();
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["tag", TAG],
@@ -1020,7 +1018,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     #[test]
     fn remote_tag_only_in_the_foreign_remote_fails() {
         let fixture = Fixture::new();
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["tag", TAG],
@@ -1080,7 +1078,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     #[test]
     fn tag_dirty_tree_and_non_repo_fail_closed() {
         let fixture = Fixture::new();
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &fixture.repo,
             &fixture.repo,
             &["tag", TAG],

@@ -114,6 +114,7 @@ members = [
   "cli/shard_writer",
   "cli/shim",
   "deploy/private/symbols",
+  "cli/test_git",
   "cli/test_scratch",
   "cli/test_wait",
   "tools/testing",

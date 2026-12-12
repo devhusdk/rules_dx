@@ -10,8 +10,8 @@ mod tests {
         let root = sandbox.path().join("repo");
         dx_test_scratch::write(&root, ".gitignore", "/e2e/.dx/\n").expect("write");
         dx_test_scratch::write(&root, "e2e/MODULE.bazel", "module(name = \"c\")\n").expect("write");
-        let git = |args: &[&str]| dx_test_scratch::git_ok(&root, sandbox.path(), args);
-        dx_test_scratch::init_main(&root, sandbox.path());
+        let git = |args: &[&str]| dx_test_git::git_ok(&root, sandbox.path(), args);
+        dx_test_git::init_main(&root, sandbox.path());
         let _add = git(&["add", "-A"]);
         let _commit = git(&["commit", "-q", "-m", "init"]);
         (sandbox, root)
@@ -23,8 +23,8 @@ mod tests {
             .arg(dx_testing::env_file("DX_CLEAN_CJS"))
             .current_dir(root)
             .env("INPUT_PATH", "e2e");
-        let _isolated = dx_test_scratch::isolate_git(&mut command, sandbox);
-        if let Some(dir) = dx_test_scratch::git_program()
+        let _isolated = dx_test_git::isolate_git(&mut command, sandbox);
+        if let Some(dir) = dx_test_git::git_program()
             .parent()
             .filter(|dir| !dir.as_os_str().is_empty())
         {

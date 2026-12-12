@@ -18,7 +18,7 @@ fn add_warns_when_origin_cannot_be_fetched() {
     let host = FakeHost::new();
     host.live(10);
     let missing = fixture.main.parent().expect("root").join("missing.git");
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &["remote", "set-url", "origin", &missing.to_string_lossy()],
@@ -27,7 +27,7 @@ fn add_warns_when_origin_cannot_be_fetched() {
     assert_eq!(added.warnings.len(), 1, "{:?}", added.warnings);
     assert_eq!(added.warnings[0].code, "fetch_failed");
     assert_eq!(
-        dx_test_scratch::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
+        dx_test_git::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
         "feature/a"
     );
 }
@@ -73,7 +73,7 @@ fn re_adding_a_held_branch_does_not_fetch_origin() {
     host.live(10);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     let missing = fixture.main.parent().expect("root").join("missing.git");
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &["remote", "set-url", "origin", &missing.to_string_lossy()],
@@ -100,7 +100,7 @@ fn a_failed_switch_still_deletes_the_stale_slots_it_took_the_records_of() {
     let _unused53 = ops::release(&pool, &host, &me, &first.path, true).expect("release a");
     host.advance(31 * DAY);
     let _unused54 = ops::release(&pool, &host, &me, &second.path, true).expect("release b");
-    let admin = dx_test_scratch::git_ok(
+    let admin = dx_test_git::git_ok(
         &second.path,
         &second.path,
         &["rev-parse", "--absolute-git-dir"],
@@ -143,7 +143,7 @@ fn add_deletes_the_oldest_pushed_free_slot_above_the_limit() {
 #[test]
 fn add_keeps_a_free_slot_with_an_ignored_file() {
     assert_refused(|_, slot| {
-        let common = dx_test_scratch::git_ok(
+        let common = dx_test_git::git_ok(
             &slot.path,
             &slot.path,
             &["rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -165,8 +165,7 @@ fn add_keeps_a_free_slot_with_an_untracked_file() {
 #[test]
 fn add_keeps_a_free_slot_in_the_middle_of_a_rebase() {
     assert_refused(|_, slot| {
-        let dir =
-            dx_test_scratch::git_ok(&slot.path, &slot.path, &["rev-parse", "--absolute-git-dir"]);
+        let dir = dx_test_git::git_ok(&slot.path, &slot.path, &["rev-parse", "--absolute-git-dir"]);
         fs::create_dir_all(Path::new(dir.trim()).join("rebase-merge")).expect("state");
     });
 }
@@ -199,12 +198,12 @@ fn add_keeps_free_slots_with_commits_on_no_branch_above_the_limit() {
     let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
     let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     fs::write(left_value.path.join("n.txt"), "n\n").expect("write");
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &left_value.path,
         &left_value.path,
         &["add", "n.txt"],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &left_value.path,
         &left_value.path,
         &["commit", "--quiet", "-m", "local"],
@@ -212,7 +211,7 @@ fn add_keeps_free_slots_with_commits_on_no_branch_above_the_limit() {
     host.advance(10);
     let _unused61 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
     let _unused62 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &["branch", "-D", "feature/a"],
@@ -252,7 +251,7 @@ fn add_at_the_limit_reuses_a_free_slot_whose_commits_stay_on_a_branch() {
     let reused = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
     assert_eq!(reused.slot, merged.slot);
     assert_eq!(pool.records().len(), 2);
-    let kept = dx_test_scratch::git_ok(
+    let kept = dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &["rev-list", "--count", "origin/main..feature/a"],
@@ -291,7 +290,7 @@ fn deleting_free_slots_drops_dx_drift_and_keeps_branch_commits() {
         }
         assert!(!drifted.path.exists(), "via add {via_add}");
         assert!(pool.record(drifted.slot).is_none(), "via add {via_add}");
-        let kept = dx_test_scratch::git_ok(
+        let kept = dx_test_git::git_ok(
             &fixture.main,
             &fixture.main,
             &["rev-list", "--count", "origin/main..feature/b"],
@@ -415,13 +414,13 @@ fn a_missing_branch_starts_from_the_default_base() {
     let host = FakeHost::new();
     let added = ops::add(&pool, &host, &who("s1", 10), &existing("nope")).expect("started");
     assert_eq!(
-        dx_test_scratch::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
+        dx_test_git::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
         "nope"
     );
     assert_eq!(added.base.as_deref(), Some("origin/main"));
     assert_eq!(
-        dx_test_scratch::git_ok(&added.path, &added.path, &["rev-parse", "HEAD"]),
-        dx_test_scratch::git_ok(&fixture.main, &fixture.main, &["rev-parse", "origin/main"])
+        dx_test_git::git_ok(&added.path, &added.path, &["rev-parse", "HEAD"]),
+        dx_test_git::git_ok(&fixture.main, &fixture.main, &["rev-parse", "origin/main"])
     );
     let unknown = AddRequest {
         create: Some("origin/nope".to_owned()),
@@ -430,7 +429,7 @@ fn a_missing_branch_starts_from_the_default_base() {
     let refused = ops::add(&pool, &host, &who("s2", 20), &unknown).expect_err("unknown base");
     assert!(refused.usage);
     assert_eq!(refused.code, "unknown_ref");
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &["branch", "other"],
@@ -442,7 +441,7 @@ fn a_missing_branch_starts_from_the_default_base() {
 #[test]
 fn default_base_skips_an_origin_head_whose_target_is_gone() {
     let fixture = Fixture::new();
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &[
@@ -458,7 +457,7 @@ fn default_base_skips_an_origin_head_whose_target_is_gone() {
 #[test]
 fn default_base_refuses_when_origin_head_and_the_candidates_are_gone() {
     let fixture = Fixture::new();
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &[
@@ -467,7 +466,7 @@ fn default_base_refuses_when_origin_head_and_the_candidates_are_gone() {
             "refs/remotes/origin/master",
         ],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &["update-ref", "-d", "refs/remotes/origin/main"],
@@ -515,8 +514,8 @@ fn the_slot_that_last_held_a_branch_is_picked_first() {
     let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
     let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     for path in [&left_value.path, &right_value.path] {
-        let branch = dx_test_scratch::git_ok(path, path, &["branch", "--show-current"]);
-        drop(dx_test_scratch::git_ok(
+        let branch = dx_test_git::git_ok(path, path, &["branch", "--show-current"]);
+        drop(dx_test_git::git_ok(
             path,
             path,
             &["push", "--quiet", "-u", "origin", &branch],
@@ -585,8 +584,8 @@ fn new_branches_start_from_the_default_branch_of_origin() {
     let host = FakeHost::new();
     let origin_clone = fixture.clone_origin();
     fs::write(origin_clone.join("new.txt"), "n\n").expect("write");
-    dx_test_scratch::commit_all(&origin_clone, &origin_clone, "newer");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(&origin_clone, &origin_clone, "newer");
+    drop(dx_test_git::git_ok(
         &origin_clone,
         &origin_clone,
         &["push", "--quiet", "origin", "main"],
@@ -614,8 +613,8 @@ fn worktreeinclude_files_are_copied_into_the_slot() {
     let fixture = Fixture::new();
     fs::write(fixture.main.join(".gitignore"), ".env\n").expect("ignore");
     fs::write(fixture.main.join(".worktreeinclude"), ".env\n").expect("include");
-    dx_test_scratch::commit_all(&fixture.main, &fixture.main, "include");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(&fixture.main, &fixture.main, "include");
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &["push", "--quiet", "origin", "main"],
@@ -663,7 +662,7 @@ fn a_reused_slot_gets_user_bazelrc_back_after_its_clean() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],

@@ -246,9 +246,14 @@ pub fn parse_staged(text: &str, windows: bool) -> Result<Vec<ToolPlan>, EnvError
             for name in &logical {
                 validate_logical_name(&tool.bin_name, name)?;
             }
+            let os = if windows {
+                host::Os::Windows
+            } else {
+                host::Os::Linux
+            };
             let mut expected: Vec<String> = logical
                 .iter()
-                .map(|name| host::host_filename_for(name, windows))
+                .map(|name| host::host_filename_for(name, os))
                 .collect();
             let mut declared = tool.host_names.clone();
             expected.sort();

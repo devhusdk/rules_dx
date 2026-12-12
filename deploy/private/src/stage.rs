@@ -329,7 +329,11 @@ pub(crate) fn plain_token_refusal(tool: &str, token: &str, forbidden: &[char]) -
 }
 
 pub(crate) fn which_on_path(env: &Env, tool: &str) -> Option<PathBuf> {
-    dx_path::lookup::find_command_in(env.var_os("PATH").unwrap_or_default(), tool)
+    dx_path::lookup::find_command_in(
+        env.var_os("PATH").unwrap_or_default(),
+        tool,
+        dx_path::host::Os::host(),
+    )
 }
 
 #[cfg(test)]

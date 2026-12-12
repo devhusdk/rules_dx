@@ -1260,9 +1260,9 @@ fn spawn_success(argv: &[String]) -> bool {
 fn exe_available(env: &Env, bin: &str) -> bool {
     spawn_success(&[bin.to_owned(), "--help".to_owned()])
         || Path::new(bin).is_file()
-        || env
-            .var_os("PATH")
-            .is_some_and(|paths| lookup::find_command_in(paths, bin).is_some())
+        || env.var_os("PATH").is_some_and(|paths| {
+            lookup::find_command_in(paths, bin, dx_path::host::Os::host()).is_some()
+        })
 }
 
 fn verify_notice(notice_text: &str, manifest_text: &str) -> Result<usize, InstallError> {

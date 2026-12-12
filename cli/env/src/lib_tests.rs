@@ -474,7 +474,7 @@ fn fresh_install_noop_and_replacement() {
 fn workspace_path_with_spaces_installs() {
     let scratch = dx_test_scratch::scratch("dx-env-test-with space-").unwrap();
     let root = scratch.path().to_path_buf();
-    let host = host::host_filename_for("succeed", cfg!(windows));
+    let host = host::host_filename_for("succeed", host::Os::host());
     let (staged_bin, metadata, _) =
         write_staged(&root, &[("succeed", "//o:succeed", &[host.as_str()])]);
     let target = root.join("targets").join("succeed");

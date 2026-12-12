@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::fs;
 use std::io::{self, Write as _};
 
-pub const MARKER: &str = "__DX_INPUTS_SHA256";
+pub const MARKER: &str = dx_lock::check::MAVEN_MARKER;
 
 #[derive(Debug)]
 pub struct Tools {
@@ -173,11 +173,6 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
     serde_json::to_string_pretty(&config).map_err(|error| error.to_string())
 }
 
-fn recorded(lock: &[u8]) -> Option<String> {
-    let parsed: Value = serde_json::from_slice(lock).ok()?;
-    parsed.get(MARKER)?.as_str().map(str::to_owned)
-}
-
 #[inline]
 pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
     let manifest_path = request.dir.join(&request.manifest);
@@ -186,7 +181,12 @@ pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
     let digest = dx_digest::sha256_hex(manifest.as_bytes());
     let lock_path = request.dir.join(&request.lock);
     let current = fs::read(&lock_path).ok();
-    if current.as_deref().and_then(recorded).as_deref() == Some(digest.as_str()) {
+    if current
+        .as_deref()
+        .and_then(dx_lock::check::maven_recorded)
+        .as_deref()
+        == Some(digest.as_str())
+    {
         return Ok(Outcome::Fresh);
     }
     if request.check {

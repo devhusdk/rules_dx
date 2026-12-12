@@ -1,0 +1,7 @@
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
+
+dx_lock_check(
+    name = "hackage_lock_check",
+    ecosystem = "cabal",
+    set = "hackage",
+)

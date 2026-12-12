@@ -1,3 +1,4 @@
+pub mod check;
 mod http;
 mod model;
 mod scratch;

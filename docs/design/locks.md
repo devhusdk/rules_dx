@@ -111,8 +111,8 @@ dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosyste
 
 - `resolver` labels one runnable rules_dx target. dx runs `bazel run <resolver> -- --dir <set directory>`, plus `--check` to compare only.
 - A `dx_subcommand` resolver target runs `dx <lang>_lock` from the prebuilt dx, each `path_args` entry as `<flag>=<absolute path>`.
-- No user BUILD file declares a lock, pin, resolve or digest target.
-- `dx generate --apply` runs the step for a set with a missing or stale lock, `dx update` to move versions, `dx check` with `--check`.
+- No user BUILD file declares a lock, pin, resolve or digest target. Gazelle writes one `dx_lock_check` target per set, `<set>_lock_check`, in the nearest package at or above the lock.
+- `dx generate --apply` runs the step for a set with a missing or stale lock, `dx update` to move versions, and the `<set>_lock_check` validation action fails a build that reaches a stale lock.
 - A dx class lock is stale when an `inputs` file has another sha256. For upstream class the resolver's frozen mode decides.
 - The `pub` and `maven` locks carry the manifest's sha256: a `# dx inputs sha256: <hex>` line after the `pubspec.lock` header comments, a top-level `"__DX_INPUTS_SHA256"` key in `maven_install.json`. A matching marker is fresh without starting `dart` or `java`; any other is stale.
 - `dx check` and `dx generate` skip a `maven_install.json` with `__INPUT_ARTIFACTS_HASH`.

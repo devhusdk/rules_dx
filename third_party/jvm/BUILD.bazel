@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
@@ -38,4 +39,25 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
+)
+
+dx_lock_check(
+    name = "dx_dokka_lock_check",
+    dir = "dokka",
+    ecosystem = "maven",
+    set = "dx_dokka",
+)
+
+dx_lock_check(
+    name = "dx_scala3_test_lock_check",
+    dir = "scala3_test",
+    ecosystem = "maven",
+    set = "dx_scala3_test",
+)
+
+dx_lock_check(
+    name = "dx_scalafix_lock_check",
+    dir = "scalafix",
+    ecosystem = "maven",
+    set = "dx_scalafix",
 )

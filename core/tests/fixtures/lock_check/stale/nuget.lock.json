@@ -1,0 +1,8 @@
+{
+  "ecosystem": "nuget",
+  "inputs": {
+    "paket.dependencies": "c9ac250cb96a538deee3c1f0f65f016de56f00ace30e4b840934d66e6e022a9b"
+  },
+  "packages": [],
+  "schema": 1
+}

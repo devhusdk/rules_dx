@@ -1,0 +1,13 @@
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
+
+dx_lock_check(
+    name = "old_lock_check",
+    ecosystem = "composer",
+    set = "old",
+)
+
+dx_lock_check(
+    name = "custom",
+    ecosystem = "composer",
+    set = "kept",
+)

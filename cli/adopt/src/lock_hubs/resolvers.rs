@@ -38,6 +38,7 @@ pub fn resolver_sets(root: &Path) -> Result<Vec<ResolverSet>, AdoptError> {
         if root_match(&root.join(&dir), &hub.manifest).is_some() {
             out.push(ResolverSet {
                 dir,
+                ecosystem: &hub.ecosystem,
                 manifest: &hub.manifest,
                 name: set.name,
                 resolver,

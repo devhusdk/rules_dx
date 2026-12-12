@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell:defs.bzl", "haskell_binary")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
@@ -36,4 +37,10 @@ real_source_target(
     testonly = True,
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
+)
+
+dx_lock_check(
+    name = "haskell_stack_hackage_lock_check",
+    ecosystem = "cabal",
+    set = "haskell_stack_hackage",
 )

@@ -1855,6 +1855,10 @@ LANGS = json.decode("""{
           "lock": "cabal.lock.json",
           "manifest": "cabal.project",
           "resolver": "@rules_dx//haskell/private/tools/lock",
+          "sources": [
+            "*.cabal",
+            "stack.yaml.lock"
+          ],
           "state": "cabal.project.freeze",
           "tag": "lock"
         }

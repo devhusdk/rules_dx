@@ -1,3 +1,5 @@
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
+
 # gazelle:exclude fixtures/unlisted
 
 load("//ansible:defs.bzl", "ansible_library")
@@ -102,4 +104,11 @@ ansible_library(
     playbooks = ["fixtures/strict/site.yml"],
     tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+dx_lock_check(
+    name = "dx_ansible_test_collections_lock_check",
+    dir = "fixtures/collections",
+    ecosystem = "ansible",
+    set = "dx_ansible_test_collections",
 )

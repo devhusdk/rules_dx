@@ -178,28 +178,21 @@ fn a_clean_scoped_apply_is_not_rerun_until_an_input_changes() {
 }
 
 #[test]
-fn a_clean_check_skips_the_wiring_but_still_checks_the_locks() {
+fn a_clean_check_skips_the_wiring_and_probes_no_resolver() {
     let (mut harness, hub) = composer_set("generate-clean-notes");
     write_settled(&harness, &format!("php/{}", hub.manifest), "{}");
     harness.intended = Some(intended_witness("check", true, "", ""));
-    let resolver = hub.resolver.as_deref().expect("resolver");
-    let note =
-        format!("dx: lock of web not checked: {resolver} is incompatible with this platform");
     let mut launches = Vec::new();
     for label in ["first", "second"] {
-        harness
-            .query
-            .script_stdout(&format!("@{resolver}:lock incompatible\n"));
         let (code, out, err) = harness.run(&["generate"]);
         assert_eq!(code, 0i32, "{label}: {out}{err}");
-        assert_eq!(err.matches(&note).count(), 1, "{label}: {err}");
+        assert!(!err.contains("lock of web"), "{label}: {err}");
         launches.push(harness.build_argv.borrow().len());
     }
     assert_eq!(launches[1], launches[0], "the second check is a clean hit");
     let calls = harness.query.calls.borrow();
-    assert_eq!(calls.len(), 2, "every check probes the resolver: {calls:?}");
+    assert!(calls.is_empty(), "a check probes no resolver: {calls:?}");
 }
-
 #[test]
 fn a_clean_record_keeps_the_notes_around_the_lock_checks() {
     let mut wiring = Wiring::default();

@@ -68,6 +68,7 @@ struct Entry {
 pub struct Cabal {
     pub cabal: PathBuf,
     pub ghc: PathBuf,
+    pub sources: Vec<String>,
 }
 
 impl StackPackage {
@@ -96,8 +97,12 @@ impl StackLock {
 impl Cabal {
     #[inline]
     #[must_use]
-    pub const fn new(cabal: PathBuf, ghc: PathBuf) -> Self {
-        Self { cabal, ghc }
+    pub const fn new(cabal: PathBuf, ghc: PathBuf, sources: Vec<String>) -> Self {
+        Self {
+            cabal,
+            ghc,
+            sources,
+        }
     }
 
     fn run(&self, scratch: &Scratch, args: &[&str]) -> Result<(), Error> {
@@ -193,7 +198,7 @@ impl Resolver for Cabal {
 
     #[inline]
     fn sources(&self) -> Vec<String> {
-        vec!["*.cabal".to_owned(), STACK_LOCK.to_owned()]
+        self.sources.clone()
     }
 }
 
@@ -815,5 +820,9 @@ pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("cabal") else {
         return dx_lock::missing_hub("cabal");
     };
-    dx_lock::run_process(&Cabal::spec(hub), &Cabal::new(cabal, ghc), &rest)
+    dx_lock::run_process(
+        &Cabal::spec(hub),
+        &Cabal::new(cabal, ghc, hub.sources.clone()),
+        &rest,
+    )
 }

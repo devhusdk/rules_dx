@@ -17,6 +17,7 @@ go_library(
     srcs = [
         "doc.go",
         "lang.go",
+        "lockcheck.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/ownership",
     visibility = [
@@ -25,6 +26,7 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "@gazelle//config",
         "@gazelle//language",
         "@gazelle//v2/rule",
     ],
@@ -41,6 +43,36 @@ gazelle_generation_test(
     pure = "on",
     tags = ["no-coverage"],
     test_data = [":generation_testdata"],
+)
+
+filegroup(
+    name = "lock_check_testdata",
+    srcs = glob(["lock_check_testdata/**"]),
+)
+
+gazelle_generation_test(
+    name = "lock_check_generation_test",
+    env = {"DX_GENERATE_LOCK_SETS": json.encode([
+        {
+            "dir": "php",
+            "ecosystem": "composer",
+            "name": "web",
+        },
+        {
+            "dir": "jvm/scala3",
+            "ecosystem": "maven",
+            "name": "scala3",
+        },
+        {
+            "dir": ".",
+            "ecosystem": "cabal",
+            "name": "hackage",
+        },
+    ])},
+    gazelle_binary = "@dx_gazelle//:gazelle",
+    pure = "on",
+    tags = ["no-coverage"],
+    test_data = [":lock_check_testdata"],
 )
 
 go_test(

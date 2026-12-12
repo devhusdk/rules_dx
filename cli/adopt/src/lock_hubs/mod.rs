@@ -31,6 +31,7 @@ pub struct LockHubs {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResolverSet {
     pub dir: String,
+    pub ecosystem: &'static str,
     pub manifest: &'static str,
     pub name: String,
     pub resolver: &'static str,

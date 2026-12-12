@@ -115,33 +115,25 @@ fn resolver_runs(harness: &Harness, resolver: &str) -> Vec<Vec<String>> {
 }
 
 #[test]
-fn check_compares_a_current_lock_and_fetches_nothing() {
-    let (harness, hub) = composer_set("check-lock-current");
+fn check_leaves_the_lock_to_the_build_and_runs_no_resolver() {
+    let (mut harness, hub) = composer_set("check-lock-to-build");
+    harness.app_code = Some(1i32);
     let (code, out, err) = harness.run(&["check"]);
     let resolver = hub.resolver.as_deref().expect("resolver");
-    let runs = resolver_runs(&harness, resolver);
-    assert_eq!(runs.len(), 1, "{runs:?}\n{out}{err}");
-    let dir = harness.workspace.join("php");
-    assert!(
-        runs[0].ends_with(&[
-            "--".to_owned(),
-            "--dir".to_owned(),
-            dir.to_string_lossy().into_owned(),
-            "--check".to_owned()
-        ]),
-        "{runs:?}"
-    );
-    assert!(!err.contains("lock of web"), "{err}");
-    assert!(
-        !harness
-            .build_argv
-            .borrow()
-            .iter()
-            .any(|argv| argv.iter().any(|arg| arg == "fetch")),
-        "{code}"
+    assert!(resolver_runs(&harness, resolver).is_empty(), "{out}{err}");
+    assert!(harness.query.calls.borrow().is_empty(), "no resolver probe");
+    assert!(!err.contains("lock of web"), "{code}{err}");
+    let seen = harness.seen_env.borrow();
+    let sets = seen
+        .iter()
+        .flatten()
+        .find_map(|pair| (pair.0 == GENERATE_ENV_LOCK_SETS).then_some(pair.1.as_str()));
+    assert_eq!(
+        sets,
+        Some(r#"[{"dir":"php","ecosystem":"composer","name":"web"}]"#),
+        "{seen:?}"
     );
 }
-
 fn carries_after(argv: &[String], verb: &str, options: &[String]) -> bool {
     argv.iter().position(|arg| arg == verb).is_some_and(|at| {
         argv.get(at.saturating_add(1)..)
@@ -157,10 +149,11 @@ fn lock_resolvers_carry_the_bazel_options_after_the_double_dash() {
         "--jobs=3".to_owned(),
     ];
     for words in [
-        ["generate", "--", "--config=ci", "--jobs=3"],
-        ["check", "--", "--config=ci", "--jobs=3"],
+        ["generate", "--apply", "--", "--config=ci", "--jobs=3"],
+        ["check", "--apply", "--", "--config=ci", "--jobs=3"],
     ] {
-        let (harness, hub) = composer_set(&format!("lock-options-{}", words[0]));
+        let (mut harness, hub) = composer_set(&format!("lock-options-{}", words[0]));
+        harness.intended = Some(intended_witness("default", true, "", ""));
         let resolver = hub.resolver.as_deref().expect("resolver");
         let (_, out, err) = harness.run(&words);
         let builds: Vec<Vec<String>> = harness
@@ -182,7 +175,6 @@ fn lock_resolvers_carry_the_bazel_options_after_the_double_dash() {
                 "--".to_owned(),
                 "--dir".to_owned(),
                 dir.to_string_lossy().into_owned(),
-                "--check".to_owned()
             ]),
             "{runs:?}"
         );
@@ -194,7 +186,6 @@ fn lock_resolvers_carry_the_bazel_options_after_the_double_dash() {
         assert!(carries_after(cquery, "cquery", &options), "{cquery:?}");
     }
 }
-
 #[test]
 fn generate_apply_skips_the_resolver_for_a_missing_lock_when_incompatible() {
     let mut harness = Harness::new("generate-lock-seed-incompatible");
@@ -221,58 +212,24 @@ fn generate_apply_skips_the_resolver_for_a_missing_lock_when_incompatible() {
 }
 
 #[test]
-fn check_skips_a_resolver_that_is_incompatible_with_the_platform() {
-    let (mut harness, hub) = composer_set("check-lock-incompatible");
-    harness.app_code = Some(1i32);
-    let resolver = hub.resolver.as_deref().expect("resolver");
-    harness
-        .query
-        .script_stdout(&format!("@{resolver}:lock incompatible\n"));
-    let (code, out, err) = harness.run(&["check"]);
-    assert!(resolver_runs(&harness, resolver).is_empty(), "{out}{err}");
-    let calls = harness.query.calls.borrow();
-    assert_eq!(calls.len(), 1, "{calls:?}");
-    assert!(calls[0].iter().any(|arg| arg == "cquery"), "{calls:?}");
-    assert_eq!(calls[0].last().map(String::as_str), Some(resolver));
-    assert!(
-        err.contains(&format!(
-            "dx: lock of web not checked: {resolver} is incompatible with this platform"
-        )),
-        "{err}"
-    );
-    assert!(!err.contains("is stale"), "{code}{err}");
-}
-
-#[test]
-fn a_crashed_lock_tools_probe_fails_the_check() {
-    for (code, args) in [
-        (33i32, &["check"][..]),
-        (37i32, &["check"][..]),
-        (33i32, &["check", "--apply"][..]),
-        (37i32, &["check", "--apply"][..]),
-    ] {
-        let (harness, hub) = composer_set(&format!("check-lock-probe-{code}-{}", args.len()));
+fn a_crashed_lock_tools_probe_fails_the_apply() {
+    for code in [33i32, 37i32] {
+        let (harness, hub) = composer_set(&format!("check-lock-probe-{code}"));
         let resolver = hub.resolver.as_deref().expect("resolver");
         harness
             .query
             .script_failure(code, "FATAL: bazel ran out of memory and crashed\n");
-        let (exit, out, err) = harness.run(args);
-        assert_ne!(exit, 0i32, "{args:?} probe exit {code}\n{out}{err}");
+        let (exit, out, err) = harness.run(&["check", "--apply"]);
+        assert_ne!(exit, 0i32, "probe exit {code}\n{out}{err}");
         assert!(
             err.contains(&format!(
-                "lock of web not {}: {resolver} has no probe answer: bazel cquery exited {code}",
-                if args.len() == 1 {
-                    "checked"
-                } else {
-                    "written"
-                }
+                "lock of web not written: {resolver} has no probe answer: bazel cquery exited {code}"
             )),
-            "{args:?} probe exit {code}\n{err}"
+            "probe exit {code}\n{err}"
         );
         assert!(resolver_runs(&harness, resolver).is_empty(), "{err}");
     }
 }
-
 fn launcher_path(resolver: &str) -> String {
     format!(
         "bazel-out/bin/{}",
@@ -300,14 +257,13 @@ fn launcher_of(resolver: &str) -> String {
 }
 
 #[test]
-fn check_runs_the_built_launcher_without_bazel_run() {
-    let (mut harness, hub) = composer_set("check-lock-launcher");
-    harness.app_code = Some(1i32);
+fn apply_runs_the_built_launcher_without_bazel_run() {
+    let (mut harness, hub) = composer_set("apply-lock-launcher");
+    harness.intended = Some(intended_witness("default", true, "", ""));
     let resolver = hub.resolver.as_deref().expect("resolver");
     script_launchers(&harness, &[resolver]);
-    let (code, out, err) = harness.run(&["check"]);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("dx: lock of web is stale"), "{err}");
+    let (_, out, err) = harness.run(&["generate", "--apply"]);
+    assert!(!err.contains("lock of web"), "{out}{err}");
     let dir = harness.workspace.join("php").to_string_lossy().into_owned();
     let launcher = launcher_of(resolver);
     let builds = harness.build_argv.borrow();
@@ -315,10 +271,7 @@ fn check_runs_the_built_launcher_without_bazel_run() {
         .iter()
         .position(|argv| argv.first() == Some(&launcher))
         .expect("launcher run");
-    assert_eq!(
-        builds[at],
-        [launcher, "--dir".to_owned(), dir, "--check".to_owned()]
-    );
+    assert_eq!(builds[at], [launcher, "--dir".to_owned(), dir]);
     drop(builds);
     assert!(
         resolver_runs(&harness, resolver).is_empty(),
@@ -331,7 +284,6 @@ fn check_runs_the_built_launcher_without_bazel_run() {
         "{env:?}"
     );
 }
-
 fn two_sets(name: &str) -> Harness {
     let mut harness = Harness::new(name);
     let mut module = Vec::new();
@@ -351,7 +303,7 @@ fn two_sets(name: &str) -> Harness {
     }
     harness.write_source("MODULE.bazel", &module.concat());
     harness.write_source("BUILD.bazel", "");
-    harness.intended = Some(intended_witness("check", true, "", ""));
+    harness.intended = Some(intended_witness("default", true, "", ""));
     harness.generate_code = Some(0i32);
     harness
 }
@@ -367,11 +319,11 @@ fn two_resolvers() -> [&'static str; 2] {
 }
 
 #[test]
-fn check_builds_every_resolver_in_one_bazel_build() {
-    let harness = two_sets("check-lock-one-build");
+fn apply_builds_every_resolver_in_one_bazel_build() {
+    let harness = two_sets("apply-lock-one-build");
     let resolvers = two_resolvers();
     script_launchers(&harness, &resolvers);
-    let (_, out, err) = harness.run(&["check"]);
+    let (_, out, err) = harness.run(&["generate", "--apply"]);
     let builds = harness.build_argv.borrow();
     let resolver_builds: Vec<&Vec<String>> = builds
         .iter()
@@ -408,17 +360,17 @@ fn check_builds_every_resolver_in_one_bazel_build() {
 fn a_failed_batch_build_names_the_resolver_that_did_not_build() {
     let resolvers = two_resolvers();
     let [built, broken] = resolvers;
-    let all_built = two_sets("check-lock-batch-built");
-    drop(all_built.run(&["check"]));
+    let all_built = two_sets("apply-lock-batch-built");
+    drop(all_built.run(&["generate", "--apply"]));
     let batch = all_built
         .build_argv
         .borrow()
         .iter()
         .position(|argv| argv.ends_with(&resolvers.map(str::to_owned)))
         .expect("batch build");
-    let mut harness = two_sets("check-lock-batch-unbuilt");
+    let mut harness = two_sets("apply-lock-batch-unbuilt");
     harness.launch_codes = [vec![0i32; batch], vec![1i32, 0i32, 1i32, 0i32]].concat();
-    let (code, out, err) = harness.run(&["check"]);
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(
         err.contains(&format!("{broken} did not build: bazel exited 1")),
@@ -434,46 +386,17 @@ fn a_failed_batch_build_names_the_resolver_that_did_not_build() {
 }
 
 #[test]
-fn check_fails_on_a_stale_lock_and_names_the_set() {
-    let (mut harness, hub) = composer_set("check-lock-stale");
-    harness.app_code = Some(1i32);
-    let (code, out, err) = harness.run(&["check"]);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(
-        err.contains("dx: lock of web is stale; run dx generate --apply"),
-        "{err}"
-    );
-    let resolver = hub.resolver.as_deref().expect("resolver");
-    assert_eq!(resolver_runs(&harness, resolver).len(), 1);
-}
-
-#[test]
-fn check_fails_on_a_stale_pub_lock_and_names_the_set() {
-    let (mut harness, hub) = lock_set("check-pub-lock-stale", "pub", "name: app\n");
-    harness.app_code = Some(1i32);
-    let (code, out, err) = harness.run(&["check"]);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(
-        err.contains("dx: lock of web is stale; run dx generate --apply"),
-        "{err}"
-    );
-    let runs = resolver_runs(&harness, hub.resolver.as_deref().expect("resolver"));
-    assert_eq!(runs.len(), 1, "{runs:?}");
-    assert!(runs[0].iter().any(|arg| arg == "--check"), "{runs:?}");
-}
-
-#[test]
 fn generate_skips_a_lock_set_outside_the_scope() {
-    let (harness, hub) = composer_set("generate-lock-scoped");
+    let (mut harness, hub) = composer_set("generate-lock-scoped");
+    harness.intended = Some(intended_witness("default", true, "", ""));
     harness.write_source("web/BUILD.bazel", "");
     harness.write_source("php/BUILD.bazel", "");
     let resolver = hub.resolver.as_deref().expect("resolver");
-    let (_, out, err) = harness.run(&["generate", "//web:all"]);
+    let (_, out, err) = harness.run(&["generate", "--apply", "//web:all"]);
     assert!(resolver_runs(&harness, resolver).is_empty(), "{out}{err}");
-    let (_, out_5, err_7) = harness.run(&["generate", "//php:all"]);
+    let (_, out_5, err_7) = harness.run(&["generate", "--apply", "//php:all"]);
     assert_eq!(resolver_runs(&harness, resolver).len(), 1, "{out_5}{err_7}");
 }
-
 #[test]
 fn generate_apply_runs_the_resolver_without_check() {
     let (mut harness, hub) = composer_set("generate-lock-apply");
@@ -485,33 +408,31 @@ fn generate_apply_runs_the_resolver_without_check() {
 }
 
 #[test]
-fn a_resolver_that_breaks_fails_the_check() {
+fn a_resolver_that_breaks_fails_the_apply() {
     let (mut harness, _) = composer_set("generate-lock-broken");
+    harness.intended = Some(intended_witness("default", true, "", ""));
     harness.app_code = Some(2i32);
-    let (code, out, err) = harness.run(&["generate"]);
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(err.contains("lock of web not checked:"), "{err}");
+    assert!(err.contains("lock of web not written:"), "{err}");
     assert!(err.contains("exited 2"), "{err}");
 }
-
 #[test]
-fn a_resolver_that_does_not_build_fails_the_check_instead_of_calling_the_lock_stale() {
+fn a_resolver_that_does_not_build_fails_the_apply() {
     let (mut harness, hub) = composer_set("generate-lock-unbuilt");
+    harness.intended = Some(intended_witness("default", true, "", ""));
     harness.bazel_code = 1i32;
-    harness.app_code = Some(1i32);
-    let (code, out, err) = harness.run(&["check"]);
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
     let resolver = hub.resolver.as_deref().expect("resolver");
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(!err.contains("stale"), "{err}");
     assert!(
         err.contains(&format!(
-            "lock of web not checked: {resolver} did not build: bazel exited 1"
+            "lock of web not written: {resolver} did not build: bazel exited 1"
         )),
         "{err}"
     );
     assert!(resolver_runs(&harness, resolver).is_empty(), "{err}");
 }
-
 #[test]
 fn generate_check_says_which_lock_it_would_create() {
     let harness = cargo_workspace("generate-seed-check", "check");

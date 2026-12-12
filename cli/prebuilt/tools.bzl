@@ -103,6 +103,7 @@ DX_SUBCOMMANDS = {
     "hasher": "@rules_dx//deploy/private:hasher",
     "haskell_lock": "@rules_dx//haskell/private/tools/lock:haskell_lock",
     "java_lock": "@rules_dx//java/private/tools/lock/src:java_lock",
+    "lock_check": "@rules_dx//cli/lock:lock_check",
     "lua_lock": "@rules_dx//lua/private/tools/lock:lua_lock",
     "npm_packer": "@rules_dx//deploy/private:npm_packer",
     "oapi_codegen": "@rules_dx//api_spec/private/codegen:oapi_codegen",

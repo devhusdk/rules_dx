@@ -121,6 +121,7 @@ pub struct Hub {
     pub lock: Option<String>,
     pub manifest: String,
     pub resolver: Option<String>,
+    pub sources: Vec<String>,
     pub state: Option<String>,
     pub tag: Option<String>,
 }

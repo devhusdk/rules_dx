@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//visibility:public"])
@@ -20,4 +21,10 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+dx_lock_check(
+    name = "perl_app_cpan_lock_check",
+    ecosystem = "cpan",
+    set = "perl_app_cpan",
 )

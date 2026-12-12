@@ -18,14 +18,14 @@ use dx_plan::args::{GenerateRequest, Invocation};
 use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, apply_within, finalize};
 use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
 use dx_plan::plan::{
-    GENERATE_ENV_INTENDED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_scope_json,
-    generate_scope_visits, intended_path, patch_path, plan_generate,
+    GENERATE_ENV_INTENDED, GENERATE_ENV_LOCK_SETS, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE,
+    generate_scope_json, generate_scope_visits, intended_path, patch_path, plan_generate,
 };
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::source_stamp::SourceStamp;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
 pub(super) use locks::exit_text;
-use locks::{crate_inputs_visited, lock_sets, root_lock};
+use locks::{crate_inputs_visited, lock_check_sets, lock_sets, resolver_sets, root_lock};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -153,15 +153,24 @@ fn run_generate_request(
         (wiring, unlocked, Vec::new())
     };
     let locks_from = wiring.notices.len();
-    if let Some(manifests) = unlocked.as_deref() {
-        lock_sets(request, &mut env, &mut wiring, manifests, &resolved);
+    let sets = resolver_sets(&mut env, &mut wiring);
+    if apply && let (Some(manifests), Some(found)) = (unlocked.as_deref(), sets.as_deref()) {
+        lock_sets(request, &mut env, &mut wiring, found, manifests, &resolved);
     }
     let locks = locks_from..wiring.notices.len();
+    let checked = sets.as_deref().map(lock_check_sets);
     let Generated {
         bazel_code,
         projected,
         gazelle,
-    } = match launch_generate(request, &mut env, kind, &resolved, unchanged) {
+    } = match launch_generate(
+        request,
+        &mut env,
+        kind,
+        &resolved,
+        unchanged,
+        checked.as_deref(),
+    ) {
         Ok(generated) => generated,
         Err(exit) => return exit,
     };
@@ -281,6 +290,7 @@ fn launch_generate(
     kind: &mut PhaseKind,
     resolved: &ResolvedScope,
     unchanged: bool,
+    lock_check_sets: Option<&str>,
 ) -> Result<Generated, i32> {
     let apply = gazelle_writes(request);
     let patch = patch_path(env.temp_dir, env.pid, env.nonce);
@@ -325,11 +335,12 @@ fn launch_generate(
     let intended = intended_path(env.temp_dir, env.pid, env.nonce);
     let intended_str = intended.display().to_string();
     let scope_json = generate_scope_json(resolved);
-    let dispatch = [
+    let mut dispatch = vec![
         (GENERATE_ENV_INTENDED, intended_str.as_str()),
         (GENERATE_ENV_SCOPE, scope_json.as_str()),
         (GENERATE_ENV_MODE, mode),
     ];
+    dispatch.extend(lock_check_sets.map(|sets| (GENERATE_ENV_LOCK_SETS, sets)));
     let bazel_code = match run_bazel_output(
         request.common.output,
         env.out,

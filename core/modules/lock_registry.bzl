@@ -8,6 +8,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "ansible.lock.json",
         "manifest": "requirements.yml",
+        "sources": [],
         "state": None,
     },
     "bicep": {
@@ -15,6 +16,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "bicep.lock.json",
         "manifest": "*.bicep",
+        "sources": [],
         "state": None,
     },
     "cabal": {
@@ -22,6 +24,7 @@ LOCK_REGISTRY = {
         "imports": "name",
         "lock": "cabal.lock.json",
         "manifest": "cabal.project",
+        "sources": ["*.cabal", "stack.yaml.lock"],
         "state": "cabal.project.freeze",
     },
     "cargo": {
@@ -29,6 +32,7 @@ LOCK_REGISTRY = {
         "imports": "name",
         "lock": "Cargo.lock",
         "manifest": "Cargo.toml",
+        "sources": [],
         "state": None,
     },
     "composer": {
@@ -36,6 +40,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "composer.lock.json",
         "manifest": "composer.json",
+        "sources": [],
         "state": "composer.lock",
     },
     "cpan": {
@@ -43,6 +48,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "cpan.lock.json",
         "manifest": "cpanfile",
+        "sources": [],
         "state": "cpanfile.snapshot",
     },
     "dub": {
@@ -50,6 +56,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "dub.lock.json",
         "manifest": "dub.json",
+        "sources": [],
         "state": "dub.selections.json",
     },
     "fpm": {
@@ -57,6 +64,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "fpm.lock.json",
         "manifest": "fpm.toml",
+        "sources": [],
         "state": None,
     },
     "go": {
@@ -64,6 +72,7 @@ LOCK_REGISTRY = {
         "imports": "name",
         "lock": "go.sum",
         "manifest": "go.mod",
+        "sources": [],
         "state": None,
     },
     "hex": {
@@ -71,6 +80,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "hex.lock.json",
         "manifest": "mix.exs",
+        "sources": [],
         "state": "mix.lock",
     },
     "julia": {
@@ -78,6 +88,7 @@ LOCK_REGISTRY = {
         "imports": "name",
         "lock": "Manifest.bazel.json",
         "manifest": "Project.toml",
+        "sources": [],
         "state": "Manifest.toml",
     },
     "luarocks": {
@@ -85,6 +96,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "luarocks.lock.json",
         "manifest": "*.rockspec",
+        "sources": [],
         "state": None,
     },
     "maven": {
@@ -92,6 +104,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "maven_install.json",
         "manifest": "libs.versions.toml",
+        "sources": [],
         "state": None,
     },
     "npm": {
@@ -99,6 +112,7 @@ LOCK_REGISTRY = {
         "imports": "name",
         "lock": "pnpm-lock.yaml",
         "manifest": "package.json",
+        "sources": [],
         "state": None,
     },
     "nuget": {
@@ -106,6 +120,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "nuget.lock.json",
         "manifest": "paket.dependencies",
+        "sources": [],
         "state": "paket.lock",
     },
     "opam": {
@@ -113,6 +128,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "opam.lock.json",
         "manifest": "*.opam",
+        "sources": [],
         "state": "*.opam.locked",
     },
     "powershell": {
@@ -120,6 +136,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "powershell.lock.json",
         "manifest": "PSGallery.requirements.psd1",
+        "sources": [],
         "state": None,
     },
     "pub": {
@@ -127,6 +144,7 @@ LOCK_REGISTRY = {
         "imports": "name",
         "lock": "pubspec.lock",
         "manifest": "pubspec.yaml",
+        "sources": [],
         "state": None,
     },
     "ruby": {
@@ -134,6 +152,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "ruby.lock.json",
         "manifest": "Gemfile",
+        "sources": [],
         "state": "Gemfile.lock",
     },
     "swiftpm": {
@@ -141,6 +160,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "swiftpm.lock.json",
         "manifest": "Package.swift",
+        "sources": [],
         "state": "Package.resolved",
     },
     "terraform": {
@@ -148,6 +168,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "terraform.lock.json",
         "manifest": "*.tf",
+        "sources": [],
         "state": ".terraform.lock.hcl",
     },
     "uv": {
@@ -155,6 +176,7 @@ LOCK_REGISTRY = {
         "imports": "name",
         "lock": "uv.lock",
         "manifest": "pyproject.toml",
+        "sources": [],
         "state": None,
     },
     "zig": {
@@ -162,6 +184,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "zig.lock.json",
         "manifest": "build.zig.zon",
+        "sources": [],
         "state": None,
     },
 }

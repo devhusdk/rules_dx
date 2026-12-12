@@ -1,0 +1,8 @@
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
+
+dx_lock_check(
+    name = "scala3_lock_check",
+    dir = "scala3",
+    ecosystem = "maven",
+    set = "scala3",
+)

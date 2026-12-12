@@ -298,6 +298,7 @@ fn run_as_tool() -> Option<i32> {
         Tool::SiteAggregate => dx_site_aggregate::run_process(&lossy(args)),
         Tool::SiteBuild => dx_site_build::run_process(&lossy(args)),
         Tool::SiteCheck => dx_site_check::run_process(&lossy(args)),
+        Tool::LockCheck => dx_lock::check::run_check_process(&lossy(args)),
         Tool::LockMerge => lock::run_process(&lossy(args)),
         Tool::BufDiff => unified_diff::run_process(&args.collect::<Vec<_>>()),
         Tool::LuaLock => lua_lock::run_process(&lossy(args)),

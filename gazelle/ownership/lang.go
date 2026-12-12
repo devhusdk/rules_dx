@@ -205,6 +205,7 @@ func kinds() map[string]rule.KindInfo {
 		NonEmptyAttrs:  map[string]bool{"binary": true, "identity_name": true, "logo": true, "notice": true, "publisher": true, "version": true},
 		MergeableAttrs: map[string]bool{"binary": true, "display_name": true, "identity_name": true, "logo": true, "notice": true, "publisher": true, "version": true},
 	}
+	out[lockCheckKind] = lockCheckKindInfo()
 	out[ociQualityKind] = rule.KindInfo{
 		MatchAttrs:     []string{"image"},
 		NonEmptyAttrs:  map[string]bool{"image": true},
@@ -261,6 +262,11 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, nil)
 	}
+	locks, authoritative := lockChecks(args, rep)
+	result.Gen = append(result.Gen, locks...)
+	for range locks {
+		result.Imports = append(result.Imports, nil)
+	}
 	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
 		return language.GenerateResult{}
@@ -268,7 +274,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	return common.MergeStaleOwned(args.File, result, kinds, func(existing *rule.Rule) bool {
 		return !unbuildable[existing.Kind()] && slices.ContainsFunc(families, func(f family) bool {
 			return f.kind == existing.Kind() && f.target == existing.Name()
-		}) || ociStale(existing, images) || appimageStale(existing, args.RegularFiles) || msixStale(existing, args.RegularFiles)
+		}) || ociStale(existing, images) || appimageStale(existing, args.RegularFiles) || msixStale(existing, args.RegularFiles) || lockCheckStale(existing, authoritative)
 	})
 }
 
@@ -452,7 +458,8 @@ func NewLanguage() language.Language {
 	kindDefs[appimageKind] = "appimage:defs.bzl"
 	kindDefs[msixKind] = "msix:defs.bzl"
 	kindDefs[ociQualityKind] = "deploy:defs.bzl"
-	extra = append(extra, appimageKind, msixKind, ociQualityKind)
+	kindDefs[lockCheckKind] = "core:defs.bzl"
+	extra = append(extra, appimageKind, msixKind, ociQualityKind, lockCheckKind)
 	return common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    families[0].kind,

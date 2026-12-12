@@ -43,6 +43,7 @@
               "manifest": {"type": "string", "minLength": 1},
               "lock": {"type": ["string", "null"], "minLength": 1},
               "state": {"type": ["string", "null"], "minLength": 1},
+              "sources": {"$ref": "#/$defs/strings"},
               "extension": {"type": "string", "minLength": 1},
               "tag": {"type": ["string", "null"], "minLength": 1},
               "hub": {"type": "string", "minLength": 1},

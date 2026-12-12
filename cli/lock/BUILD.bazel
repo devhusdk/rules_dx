@@ -32,6 +32,7 @@ exports_files([
 rust_library(
     name = "dx_lock",
     srcs = [
+        "src/check.rs",
         "src/http.rs",
         "src/lib.rs",
         "src/model.rs",
@@ -47,6 +48,15 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//core/modules:dx_platforms",
     ],
+)
+
+rust_binary(
+    name = "lock_check",
+    srcs = ["src/bin_lock_check.rs"],
+    crate_name = "lock_check",
+    crate_root = "src/bin_lock_check.rs",
+    visibility = ["//visibility:public"],
+    deps = [":dx_lock"],
 )
 
 rust_test(

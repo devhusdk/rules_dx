@@ -1,6 +1,10 @@
 """Public rules_dx rules that belong to no single language: source libraries, native tool configs, the generated policy and docs sites."""
 
 load(
+    "//core:lock_check.bzl",
+    _dx_lock_check = "dx_lock_check",
+)
+load(
     "//core/quality:json_schema.bzl",
     _json_schema = "json_schema",
     _json_schemas = "json_schemas",
@@ -139,6 +143,7 @@ docs_site = _docs_site
 docstrfmt_config = _docstrfmt_config
 dscanner_config = _dscanner_config
 dx_generated_policy = _dx_generated_policy
+dx_lock_check = _dx_lock_check
 dx_quality_tool = _dx_quality_tool
 elvis_config = _elvis_config
 errcheck_config = _errcheck_config

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml:defs.bzl", "ocaml_fuzz_test")
@@ -43,4 +44,10 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+dx_lock_check(
+    name = "ocaml_fuzz_lock_check",
+    ecosystem = "opam",
+    set = "ocaml_fuzz",
 )

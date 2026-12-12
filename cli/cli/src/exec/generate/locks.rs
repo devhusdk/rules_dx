@@ -1,5 +1,6 @@
 use super::wiring::Wiring;
 use core::cell::RefCell;
+use dx_adopt::ResolverSet;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_exec_core::common::Env;
@@ -168,21 +169,38 @@ fn tidy_unless_cached(
     tidied
 }
 
+pub(super) fn resolver_sets(env: &mut Env<'_>, wiring: &mut Wiring) -> Option<Vec<ResolverSet>> {
+    match dx_adopt::resolver_sets(env.workspace) {
+        Ok(sets) => Some(sets),
+        Err(error) => {
+            wiring.failed(env.err, format!("lock sets not read: {error}"));
+            None
+        }
+    }
+}
+
+pub(super) fn lock_check_sets(sets: &[ResolverSet]) -> String {
+    let rows: Vec<serde_json::Value> = sets
+        .iter()
+        .map(|set| {
+            serde_json::json!({
+                "dir": set.dir,
+                "ecosystem": set.ecosystem,
+                "name": set.name,
+            })
+        })
+        .collect();
+    serde_json::Value::Array(rows).to_string()
+}
+
 pub(super) fn lock_sets(
     request: &GenerateRequest,
     env: &mut Env<'_>,
     wiring: &mut Wiring,
+    sets: &[ResolverSet],
     unlocked: &[&str],
     resolved: &ResolvedScope,
 ) {
-    let sets = match dx_adopt::resolver_sets(env.workspace) {
-        Ok(sets) => sets,
-        Err(error) => {
-            wiring.failed(env.err, format!("lock sets not read: {error}"));
-            return;
-        }
-    };
-    let apply = request.applies();
     let head = crate::exec::lock_tools::keep_analysis_state(request.bazel_head());
     let run_env = backend::resolver_env(env.workspace, &head);
     let run_env_3: Vec<(&str, &str)> = run_env
@@ -190,7 +208,7 @@ pub(super) fn lock_sets(
         .map(|pair| (pair.0.as_str(), pair.1.as_str()))
         .collect();
     let sets_2: Vec<_> = sets
-        .into_iter()
+        .iter()
         .filter(|set| {
             !(set.dir == "." && unlocked.contains(&set.manifest))
                 && generate_scope_visits(resolved, &set.dir)
@@ -207,14 +225,13 @@ pub(super) fn lock_sets(
         &run_env_3,
         &resolvers,
     );
-    let done = if apply { "written" } else { "checked" };
     for set in sets_2 {
         let launcher = match readiness.get(set.resolver) {
             Some(&crate::exec::lock_tools::Resolver::Incompatible) => {
                 wiring.info(
                     env.err,
                     format!(
-                        "lock of {} not {done}: {} is incompatible with this platform",
+                        "lock of {} not written: {} is incompatible with this platform",
                         set.name, set.resolver
                     ),
                 );
@@ -223,7 +240,7 @@ pub(super) fn lock_sets(
             Some(crate::exec::lock_tools::Resolver::Unbuilt(detail)) => {
                 wiring.failed(
                     env.err,
-                    format!("lock of {} not {done}: {detail}", set.name),
+                    format!("lock of {} not written: {detail}", set.name),
                 );
                 continue;
             }
@@ -234,25 +251,21 @@ pub(super) fn lock_sets(
         let (Some(dir), Some(workspace)) = (path.to_str(), env.workspace.to_str()) else {
             wiring.failed(
                 env.err,
-                format!("lock of {} not {done}: non-UTF-8 path", set.name),
+                format!("lock of {} not written: non-UTF-8 path", set.name),
             );
             continue;
         };
-        let argv = crate::exec::lock_tools::run_argv(&head, set.resolver, launcher, dir, !apply);
+        let argv = crate::exec::lock_tools::run_argv(&head, set.resolver, launcher, dir);
         let mut set_env = run_env_3.clone();
         if launcher.is_some() {
             set_env.extend(crate::exec::lock_tools::launcher_env(workspace));
         }
         match env.runner.run(&argv, env.workspace, &set_env) {
             Ok(status) if status.code == Some(0i32) => {}
-            Ok(status) if !apply && status.code == Some(1i32) => wiring.pending(
-                env.err,
-                format!("lock of {} is stale; run dx generate --apply", set.name),
-            ),
             Ok(status) => wiring.failed(
                 env.err,
                 format!(
-                    "lock of {} not {done}: {} exited {}",
+                    "lock of {} not written: {} exited {}",
                     set.name,
                     set.resolver,
                     exit_text(status.code)
@@ -260,7 +273,10 @@ pub(super) fn lock_sets(
             ),
             Err(error) => wiring.failed(
                 env.err,
-                format!("lock of {} not {done}: {}: {error}", set.name, set.resolver),
+                format!(
+                    "lock of {} not written: {}: {error}",
+                    set.name, set.resolver
+                ),
             ),
         }
     }

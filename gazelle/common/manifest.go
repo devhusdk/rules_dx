@@ -21,6 +21,7 @@ const (
 	EnvIntendedManifest = "DX_GENERATE_INTENDED"
 	EnvGenerateScope    = "DX_GENERATE_SCOPE"
 	EnvGenerateMode     = "DX_GENERATE_MODE"
+	EnvGenerateLockSets = "DX_GENERATE_LOCK_SETS"
 )
 
 type ScopeElement struct {

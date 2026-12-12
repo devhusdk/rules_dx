@@ -60,6 +60,7 @@ fn resolver_sets_need_a_resolver_and_the_manifest() {
         ResolverSet {
             name: name.to_owned(),
             dir: directory.to_owned(),
+            ecosystem: &hub.ecosystem,
             manifest: &hub.manifest,
             resolver: hub.resolver.as_deref().expect("resolver"),
         }

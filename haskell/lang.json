@@ -22,6 +22,10 @@
         "manifest": "cabal.project",
         "lock": "cabal.lock.json",
         "state": "cabal.project.freeze",
+        "sources": [
+          "*.cabal",
+          "stack.yaml.lock"
+        ],
         "extension": "@rules_dx//haskell:extensions.bzl",
         "tag": "lock",
         "hub": "hackage",

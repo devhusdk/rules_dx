@@ -7,7 +7,7 @@ use dx_lock::{RESOLVER_TIMEOUT, Scratch};
 use std::env;
 use std::fs;
 
-pub const MARKER: &str = "# dx inputs sha256: ";
+pub const MARKER: &str = dx_lock::check::PUB_MARKER;
 
 pub const UPGRADE_ALL: &str = "--upgrade-all";
 
@@ -51,10 +51,6 @@ pub fn pub_args(upgrade: Option<&[String]>) -> Vec<&str> {
     args
 }
 
-fn recorded(lock: &str) -> Option<&str> {
-    lock.lines().find_map(|line| line.strip_prefix(MARKER))
-}
-
 fn without_marker(lock: &str) -> String {
     lock.split_inclusive('\n')
         .filter(|line| !line.starts_with(MARKER))
@@ -89,7 +85,9 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     if request.check && upgrade.is_some() {
         return Err("--check and --upgrade cannot be combined".to_owned());
     }
-    if upgrade.is_none() && current.as_deref().and_then(recorded) == Some(digest.as_str()) {
+    if upgrade.is_none()
+        && current.as_deref().and_then(dx_lock::check::pub_recorded) == Some(digest.as_str())
+    {
         return Ok(Outcome::Fresh);
     }
     if request.check {

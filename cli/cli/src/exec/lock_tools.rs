@@ -383,16 +383,11 @@ pub(crate) fn run_argv(
     resolver: &str,
     launcher: Option<&str>,
     dir: &str,
-    check: bool,
 ) -> Vec<String> {
-    let mut argv = match launcher {
+    match launcher {
         Some(launcher) => vec![launcher.to_owned(), "--dir".to_owned(), dir.to_owned()],
         None => backend::resolver_run_argv(head, resolver, dir),
-    };
-    if check {
-        argv.push("--check".to_owned());
     }
-    argv
 }
 
 pub(crate) const fn launcher_env(workspace: &str) -> [(&'static str, &str); 2] {

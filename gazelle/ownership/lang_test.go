@@ -138,3 +138,33 @@ func TestFortranUses(t *testing.T) {
 		}
 	}
 }
+
+func TestLockCheckStale(t *testing.T) {
+	check := func(name, set string) *rule.Rule {
+		r := rule.NewRule(lockCheckKind, name)
+		r.SetAttr("set", set)
+		return r
+	}
+	if !lockCheckStale(check("web_lock_check", "web"), true) {
+		t.Error("a generated check absent from the lock sets should be stale")
+	}
+	if lockCheckStale(check("web_lock_check", "web"), false) {
+		t.Error("without the lock sets no check should be stale")
+	}
+	if lockCheckStale(check("custom", "web"), true) {
+		t.Error("a handwritten check should not be stale")
+	}
+}
+
+func TestRelativeTo(t *testing.T) {
+	for _, c := range []struct{ owner, dir, want string }{
+		{"", "", ""},
+		{"", "php", "php"},
+		{"php", "php", ""},
+		{"jvm", "jvm/scala3", "scala3"},
+	} {
+		if got := relativeTo(c.owner, c.dir); got != c.want {
+			t.Errorf("relativeTo(%q, %q) = %q, want %q", c.owner, c.dir, got, c.want)
+		}
+	}
+}

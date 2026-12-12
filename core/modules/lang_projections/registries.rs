@@ -53,6 +53,7 @@ pub(super) fn lock_registry_entries(
                     "hub": hub["hub"],
                     "imports": hub["imports"],
                     "state": hub["state"],
+                    "sources": hub.get("sources").cloned().unwrap_or_else(|| serde_json::json!([])),
                 }),
             );
         }
@@ -66,11 +67,18 @@ pub(super) fn lock_registry_bzl(entries: &[Value]) -> Result<String, String> {
     );
     for entry in entries {
         writeln!(text, "    {}: {{", entry["ecosystem"]).map_err(|error| error.to_string())?;
-        for key in ["hub", "imports", "lock", "manifest", "state"] {
-            let value = if entry[key].is_null() {
-                "None".to_owned()
-            } else {
-                entry[key].to_string()
+        for key in ["hub", "imports", "lock", "manifest", "sources", "state"] {
+            let value = match &entry[key] {
+                Value::Null => "None".to_owned(),
+                Value::Array(items) => format!(
+                    "[{}]",
+                    items
+                        .iter()
+                        .map(Value::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                other => other.to_string(),
             };
             writeln!(text, "        \"{key}\": {value},").map_err(|error| error.to_string())?;
         }
@@ -85,6 +93,7 @@ pub(super) fn lock_registry_json(entries: &[Value]) -> Result<String, String> {
     for entry in &mut rows {
         if let Some(object) = entry.as_object_mut() {
             let _previous = object.remove("state");
+            let _sources = object.remove("sources");
         }
     }
     pretty(&Value::Array(rows))

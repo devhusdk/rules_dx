@@ -1,5 +1,6 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "only_on")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -49,4 +50,10 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
+)
+
+dx_lock_check(
+    name = "haskell_hlint_hackage_lock_check",
+    ecosystem = "cabal",
+    set = "haskell_hlint_hackage",
 )

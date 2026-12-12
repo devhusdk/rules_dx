@@ -19,6 +19,7 @@ load(":hermetic_launcher_tests.bzl", "hermetic_launcher_tests")
 load(":hub_tests.bzl", "hub_tests")
 load(":jammy_runtime_tests.bzl", "jammy_runtime_tests")
 load(":license_tests.bzl", "license_tests")
+load(":lock_check_tests.bzl", "lock_check_tests")
 load(":lock_hub_tests.bzl", "lock_hub_tests")
 load(":native_test_tests.bzl", "native_test_tests")
 load(":no_coverage_tests.bzl", "no_coverage_build_scripts_test", "no_coverage_tests")
@@ -142,6 +143,8 @@ fixture_execution_tests(name = "fixture_execution")
 packaging_unit_tests(name = "packaging_unit")
 
 harness_link_tests(name = "harness_link")
+
+lock_check_tests(name = "lock_check")
 
 hermetic_launcher_tests(
     name = "hermetic_launcher",
@@ -285,6 +288,7 @@ test_suite(
         ":harness_link",
         ":hermetic_launcher",
         ":license",
+        ":lock_check",
         ":packaging_unit",
         ":repo_unit",
         ":runner_shape_analysis",
@@ -322,6 +326,7 @@ real_source_target(
         "ghcr_tests.bzl",
         "jammy_runtime_tests.bzl",
         "license_tests.bzl",
+        "lock_check_tests.bzl",
         "lock_hub_tests.bzl",
         "native_test_tests.bzl",
         "no_coverage_tests.bzl",

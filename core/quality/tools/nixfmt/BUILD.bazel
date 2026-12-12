@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
@@ -51,4 +52,10 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
+)
+
+dx_lock_check(
+    name = "haskell_nixfmt_hackage_lock_check",
+    ecosystem = "cabal",
+    set = "haskell_nixfmt_hackage",
 )

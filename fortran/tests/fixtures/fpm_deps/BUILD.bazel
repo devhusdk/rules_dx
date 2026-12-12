@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 exports_files(
@@ -23,4 +24,10 @@ real_source_target(
     testonly = True,
     tags = ["corpus"],
     toml_srcs = ["fpm.toml"],
+)
+
+dx_lock_check(
+    name = "fpm_fortran.tests.fixtures.fpm_deps_lock_check",
+    ecosystem = "fpm",
+    set = "fpm_fortran.tests.fixtures.fpm_deps",
 )

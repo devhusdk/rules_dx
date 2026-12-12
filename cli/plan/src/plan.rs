@@ -16,8 +16,9 @@ pub use dx_process::{
     BAZEL_SETTINGS, CLIPPY_DIAGNOSTICS_FLAG, RUSTC_DIAGNOSTICS_FLAG, head_settings,
 };
 pub use generate::{
-    GENERATE_ENV_INTENDED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_package_scope,
-    generate_package_scope_within, generate_scope_json, generate_scope_visits, plan_generate,
+    GENERATE_ENV_INTENDED, GENERATE_ENV_LOCK_SETS, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE,
+    generate_package_scope, generate_package_scope_within, generate_scope_json,
+    generate_scope_visits, plan_generate,
 };
 pub use managed::{managed_aspects, plan_managed, plan_managed_with_roots};
 pub use quality::{

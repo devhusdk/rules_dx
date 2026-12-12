@@ -89,7 +89,8 @@ impl Resolver {
         )
     }
 
-    fn for_launch(
+    #[inline]
+    pub fn for_launch(
         [manifest, tree, test_srcdir]: [Option<OsString>; 3],
         argv0: Option<&Path>,
         exe: Option<&Path>,

@@ -6,17 +6,18 @@ use tempfile as _;
 mod tests {
     use core::slice;
     use dx_testing::CommandExt as _;
+    use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
-    use std::{env, fs};
 
+    use dx_path::host::Os;
     use hermetic::{
-        AMBIENT_TOOLS, Isolation, Net, SHIM, TOOL_DIRS, ambient_tools, capture, markers, preflight,
+        AMBIENT_TOOLS, Isolation, Net, TOOL_DIRS, ambient_tools, capture, markers, preflight, shim,
     };
 
     fn inside(isolation: &Isolation, net: Net, script: &str) -> hermetic::Outcome {
         let argv = vec!["/bin/bash".to_owned(), "-c".to_owned(), script.to_owned()];
-        capture(isolation.command(net, &argv)).expect("isolated shell starts")
+        capture(isolation.command(Os::host(), net, &argv)).expect("isolated shell starts")
     }
 
     fn own_uid(macos: bool) -> String {
@@ -40,13 +41,14 @@ mod tests {
         let scratch = dx_test_scratch::scratch("isolation-probe").unwrap();
         let root = scratch.path().join("isolation probe");
         fs::create_dir_all(&root).expect("scratch root");
-        let shim = root.join("ambient-tool");
-        dx_testing::executable_script(&shim, SHIM);
+        let shim_path = root.join("ambient-tool");
+        dx_testing::executable_script(&shim_path, shim(Os::host()));
         let home = root.join("real home");
         fs::create_dir_all(home.join(".cargo/bin")).expect("cargo home");
         fs::write(home.join(".cargo/config.toml"), "[build]\n").expect("cargo config");
         fs::write(home.join(".netrc"), "machine example.com login me\n").expect("netrc");
-        let isolation = Isolation::plan(&shim, slice::from_ref(&shim), Some(&home)).expect("plan");
+        let isolation =
+            Isolation::plan(&shim_path, slice::from_ref(&shim_path), Some(&home)).expect("plan");
         assert_eq!(isolation.home_dirs, vec![home.join(".cargo")]);
         assert_eq!(isolation.home_files, vec![home.join(".netrc")]);
         preflight(&isolation).expect("namespaces are available");
@@ -57,7 +59,7 @@ mod tests {
             .expect("this host has an ambient tool to mask");
         let home_text = home.to_string_lossy();
         let macos = cfg!(target_os = "macos");
-        let (ambient_marker, network_marker, _) = markers(env::consts::OS);
+        let (ambient_marker, network_marker, _) = markers(Os::host());
         let devices = if macos {
             ""
         } else {

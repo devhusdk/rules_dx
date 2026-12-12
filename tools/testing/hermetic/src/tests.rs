@@ -82,7 +82,7 @@ fn good_evidence() -> Value {
     let probes: Vec<Value> = REQUIRED_PROBES
         .iter()
         .map(|name| {
-            let (expect, marker) = probe_expectation(name, "linux");
+            let (expect, marker) = probe_expectation(name, Os::Linux);
             let network = if *name == "fetch" {
                 "allowed"
             } else {
@@ -296,7 +296,6 @@ fn ambient_tools_resolve_links_once() {
     assert_eq!(found, vec![("cc".to_owned(), real)]);
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn isolation_script_masks_before_dropping_to_the_real_user() {
     let isolation = Isolation {
@@ -318,7 +317,8 @@ fn isolation_script_masks_before_dropping_to_the_real_user() {
         "set -eu\n'/usr/sbin/ip' link set lo up\nmount -t tmpfs dx-hermetic '/opt'\nmount -t tmpfs dx-hermetic '/home/u/.cargo'\nmount --bind /dev/null '/home/u/my rc'\nmount --bind '/q/bin/ambient-tool' '/usr/bin/x86_64-linux-gnu-gcc-13'\nexec unshare --user --map-user=1001 --map-group=118 -- \"$@\"\n"
     );
     assert!(!isolation.script(Net::Allowed).contains("link set lo up"));
-    let command = isolation.command(Net::Denied, &["/bin/true".to_owned()]);
+    let command = isolation.command(Os::Linux, Net::Denied, &["/bin/true".to_owned()]);
+    assert_eq!(command.get_program(), "/usr/bin/unshare");
     let args: Vec<String> = command
         .get_args()
         .map(|arg| arg.to_string_lossy().into_owned())
@@ -328,8 +328,35 @@ fn isolation_script_masks_before_dropping_to_the_real_user() {
         ["--user", "--map-root-user", "--mount", "--net", "--"]
     );
     assert_eq!(args.last().map(String::as_str), Some("/bin/true"));
-    let fetch = isolation.command(Net::Allowed, &[]);
+    let fetch = isolation.command(Os::Linux, Net::Allowed, &[]);
     assert!(!fetch.get_args().any(|arg| arg == "--net"));
+}
+
+#[test]
+fn isolation_command_dispatches_on_the_os() {
+    let isolation = Isolation {
+        launcher: PathBuf::from("appcontainer_run.exe"),
+        ..Isolation::default()
+    };
+    let inner = ["/bin/true".to_owned()];
+    assert_eq!(
+        isolation
+            .command(Os::Linux, Net::Denied, &inner)
+            .get_program(),
+        "/usr/bin/unshare"
+    );
+    assert_eq!(
+        isolation
+            .command(Os::Macos, Net::Denied, &inner)
+            .get_program(),
+        "/usr/bin/sandbox-exec"
+    );
+    assert_eq!(
+        isolation
+            .command(Os::Windows, Net::Denied, &inner)
+            .get_program(),
+        "appcontainer_run.exe"
+    );
 }
 
 #[test]
@@ -764,7 +791,7 @@ fn the_consumer_materializes_from_dx_init() {
     }
     assert_eq!(
         fs::read_to_string(workspace.join(LEAKS_PACKAGE).join("BUILD.bazel")).unwrap(),
-        leaks_build_host("cc")
+        leaks_build_host(Os::host(), "cc")
     );
 }
 
@@ -1334,17 +1361,17 @@ fn bazelisk_comes_from_the_override_then_path() {
     let chosen = dir.path().join("chosen");
     fs::write(&chosen, fake_elf()).unwrap();
     assert_eq!(
-        find_bazelisk(Some(&chosen.to_string_lossy()), &path).unwrap(),
+        find_bazelisk(Os::host(), Some(&chosen.to_string_lossy()), &path).unwrap(),
         chosen
     );
     assert_eq!(
-        find_bazelisk(Some(""), &path).unwrap(),
+        find_bazelisk(Os::host(), Some(""), &path).unwrap(),
         second.join(dx_path::host::host_filename("bazel"))
     );
     let bazelisk = first.join(dx_path::host::host_filename("bazelisk"));
     fs::write(&bazelisk, fake_elf()).unwrap();
-    assert_eq!(find_bazelisk(None, &path).unwrap(), bazelisk);
-    let err = find_bazelisk(None, "").unwrap_err();
+    assert_eq!(find_bazelisk(Os::host(), None, &path).unwrap(), bazelisk);
+    let err = find_bazelisk(Os::host(), None, "").unwrap_err();
     assert_eq!(
         err,
         "no native bazelisk: set DX_HERMETIC_BAZELISK or put bazelisk on PATH"
@@ -1352,11 +1379,25 @@ fn bazelisk_comes_from_the_override_then_path() {
 }
 
 #[test]
+fn bazelisk_adds_the_executable_suffix_only_on_windows() {
+    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let chosen = dir.path().join("chosen");
+    fs::write(&chosen, fake_elf()).unwrap();
+    let exe = dir.path().join("chosen.exe");
+    fs::write(&exe, fake_elf()).unwrap();
+    let text = chosen.to_string_lossy().into_owned();
+    assert_eq!(find_bazelisk(Os::Windows, Some(&text), "").unwrap(), exe);
+    for os in [Os::Linux, Os::Macos] {
+        assert_eq!(find_bazelisk(os, Some(&text), "").unwrap(), chosen);
+    }
+}
+
+#[test]
 fn bazelisk_refuses_wrapper_scripts() {
     let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
     let wrapper = dir.path().join(dx_path::host::host_filename("bazel"));
     fs::write(&wrapper, "#!/usr/bin/env bash\nexec bazelisk \"$@\"\n").unwrap();
-    let err = find_bazelisk(Some(&wrapper.to_string_lossy()), "").unwrap_err();
+    let err = find_bazelisk(Os::host(), Some(&wrapper.to_string_lossy()), "").unwrap_err();
     assert_eq!(
         err,
         format!(
@@ -1365,7 +1406,7 @@ fn bazelisk_refuses_wrapper_scripts() {
         )
     );
     let path = dir.path().to_string_lossy().into_owned();
-    let _error6 = find_bazelisk(None, &path).expect_err("expected an error");
+    let _error6 = find_bazelisk(Os::host(), None, &path).expect_err("expected an error");
     let mach_o = dir.path().join("mach-o");
     fs::write(
         &mach_o,
@@ -1375,12 +1416,12 @@ fn bazelisk_refuses_wrapper_scripts() {
     )
     .unwrap();
     assert_eq!(
-        find_bazelisk(Some(&mach_o.to_string_lossy()), "").unwrap(),
+        find_bazelisk(Os::host(), Some(&mach_o.to_string_lossy()), "").unwrap(),
         mach_o
     );
     let missing = dir.path().join("missing");
-    let _error7 =
-        find_bazelisk(Some(&missing.to_string_lossy()), "").expect_err("expected an error");
+    let _error7 = find_bazelisk(Os::host(), Some(&missing.to_string_lossy()), "")
+        .expect_err("expected an error");
     let real = dir
         .path()
         .join("real")
@@ -1391,7 +1432,7 @@ fn bazelisk_refuses_wrapper_scripts() {
         .unwrap()
         .into_string()
         .unwrap();
-    assert_eq!(find_bazelisk(None, &both).unwrap(), real);
+    assert_eq!(find_bazelisk(Os::host(), None, &both).unwrap(), real);
 }
 
 #[cfg(unix)]
@@ -1468,7 +1509,7 @@ fn remove_root_clears_read_only_trees_without_following_links() {
 #[test]
 fn host_names_this_machine() {
     let host = host();
-    assert_eq!(host["os"], json!(OS));
+    assert_eq!(host["os"], json!(Os::host().as_str()));
     assert_eq!(host["arch"], json!(ARCH));
     assert_ne!(host["kernel"].as_str().unwrap(), "");
 }
@@ -1539,11 +1580,11 @@ fn manifest_generate_defaults_off_and_leads_the_required_probes() {
     let mut json = probe_manifest_json();
     let off = parse_manifest(&json.to_string(), Path::new("/")).unwrap();
     assert!(!off.generate);
-    assert_eq!(required_probes(&off, "linux")[0].0, "fetch");
+    assert_eq!(required_probes(&off, Os::Linux)[0].0, "fetch");
     json["generate"] = json!(true);
     let on = parse_manifest(&json.to_string(), Path::new("/")).unwrap();
     assert!(on.generate);
-    let required = required_probes(&on, "linux");
+    let required = required_probes(&on, Os::Linux);
     assert_eq!(required[0].0, "dx_generate");
     assert_eq!(required[0].3, Net::Allowed);
     assert_eq!(required[1].0, "fetch");
@@ -1776,7 +1817,7 @@ fn verify_requires_coverage_probes_and_owned_sources() {
 fn verify_keeps_the_base_probe_set_without_failures_or_coverage() {
     let manifest = cpp_rust();
     assert!(manifest.failures.is_empty() && manifest.coverage.is_empty());
-    let names: Vec<String> = required_probes(&manifest, "linux")
+    let names: Vec<String> = required_probes(&manifest, Os::Linux)
         .into_iter()
         .map(|(name, ..)| name)
         .collect();
@@ -1972,19 +2013,19 @@ fn windows_runs_in_a_group_leave_the_acls_to_the_groups() {
 
 #[test]
 fn cache_miss_marker_follows_the_host_os() {
-    assert_eq!(miss_marker("linux"), MISS_MARKER);
-    assert_eq!(miss_marker("macos"), MACOS_DENIED_MARKER);
-    assert_eq!(miss_marker("windows"), MISS_MARKER);
+    assert_eq!(miss_marker(Os::Linux), MISS_MARKER);
+    assert_eq!(miss_marker(Os::Macos), MACOS_DENIED_MARKER);
+    assert_eq!(miss_marker(Os::Windows), MISS_MARKER);
 }
 
 #[test]
 fn markers_follow_the_host_os() {
     assert_eq!(
-        markers("linux"),
+        markers(Os::Linux),
         (AMBIENT_MARKER, NETWORK_MARKER, HOME_MARKER)
     );
     assert_eq!(
-        markers("macos"),
+        markers(Os::Macos),
         (
             "Operation not permitted",
             "Operation not permitted",
@@ -1992,22 +2033,22 @@ fn markers_follow_the_host_os() {
         )
     );
     assert_eq!(
-        markers("windows"),
+        markers(Os::Windows),
         (AMBIENT_MARKER, WINDOWS_DENIED_MARKER, HOME_MARKER)
     );
     assert_eq!(
-        probe_expectation("network", "macos").1,
+        probe_expectation("network", Os::Macos).1,
         "Operation not permitted"
     );
-    assert_eq!(probe_expectation("network", "linux").1, NETWORK_MARKER);
+    assert_eq!(probe_expectation("network", Os::Linux).1, NETWORK_MARKER);
 }
 
 #[test]
 fn cache_miss_expectation_follows_the_host_os() {
-    assert_eq!(probe_expectation("cache_miss", "linux").1, MISS_MARKER);
-    assert_eq!(probe_expectation("cache_miss", "windows").1, MISS_MARKER);
+    assert_eq!(probe_expectation("cache_miss", Os::Linux).1, MISS_MARKER);
+    assert_eq!(probe_expectation("cache_miss", Os::Windows).1, MISS_MARKER);
     assert_eq!(
-        probe_expectation("cache_miss", "macos").1,
+        probe_expectation("cache_miss", Os::Macos).1,
         MACOS_DENIED_MARKER
     );
 }
@@ -2020,7 +2061,7 @@ fn macos_evidence_is_checked_against_macos_markers() {
     evidence["host"]["os"] = json!("macos");
     for probe in evidence["probes"].as_array_mut().unwrap() {
         let name = probe["name"].as_str().unwrap().to_owned();
-        probe["marker"] = json!(probe_expectation(&name, "macos").1);
+        probe["marker"] = json!(probe_expectation(&name, Os::Macos).1);
     }
     verify_evidence(&evidence, "abc123", &manifest).unwrap();
     let mut stale = evidence.clone();
@@ -2084,28 +2125,87 @@ fn windows_leak_package_uses_powershell_and_keeps_the_markers() {
 
 #[test]
 fn action_path_is_system_only() {
-    if cfg!(windows) {
-        let path = action_path(
+    assert_eq!(
+        action_path(
+            Os::Windows,
             Some(r"D:\Win"),
             Some(Path::new(r"C:\q\shims")),
             Path::new(""),
-        );
+        ),
+        r"D:\Win\System32;D:\Win;D:\Win\System32\WindowsPowerShell\v1.0;C:\q\shims"
+    );
+    assert_eq!(
+        action_path(Os::Windows, None, None, Path::new("")),
+        r"C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+    );
+    for os in [Os::Linux, Os::Macos] {
         assert_eq!(
-            path,
-            r"D:\Win\System32;D:\Win;D:\Win\System32\WindowsPowerShell\v1.0;C:\q\shims"
-        );
-    } else {
-        assert_eq!(
-            action_path(None, None, Path::new("/q/applets")),
+            action_path(os, Some(r"D:\Win"), None, Path::new("/q/applets")),
             "/q/applets"
         );
     }
+}
+
+#[test]
+fn shim_and_its_name_follow_the_os() {
+    assert!(shim(Os::Windows).starts_with("@echo off\r\n"));
+    assert!(shim(Os::Windows).ends_with("exit /b 97\r\n"));
+    assert_eq!(shim_name(Os::Windows), "ambient-tool.cmd");
+    for os in [Os::Linux, Os::Macos] {
+        assert!(shim(os).starts_with("#!/bin/sh\n"));
+        assert!(shim(os).ends_with("exit 97\n"));
+        assert_eq!(shim_name(os), "ambient-tool");
+    }
+    for os in [Os::Linux, Os::Macos, Os::Windows] {
+        assert!(shim(os).contains(AMBIENT_MARKER), "{os:?}");
+    }
+}
+
+#[test]
+fn preflight_argv_follows_the_os() {
+    assert_eq!(preflight_argv(Os::Windows), ["cmd.exe", "/c", "exit 0"]);
+    assert_eq!(preflight_argv(Os::Macos), ["/usr/bin/true"]);
+    assert_eq!(preflight_argv(Os::Linux), ["/bin/true"]);
+}
+
+#[test]
+fn network_evidence_follows_the_os() {
     assert_eq!(
-        Path::new(SHIM_NAME)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("cmd")),
-        cfg!(windows)
+        network_evidence(Os::Macos),
+        "sandbox-exec profile, loopback only"
     );
+    assert_eq!(
+        network_evidence(Os::Windows),
+        "AppContainer without network capabilities"
+    );
+    assert_eq!(
+        network_evidence(Os::Linux),
+        "fresh network namespace with loopback only"
+    );
+}
+
+#[test]
+fn shell_flag_is_only_passed_on_windows() {
+    let bash = Path::new(r"C:\msys64\usr\bin\bash.exe");
+    assert_eq!(
+        shell_flag(Some(bash), Os::Windows).as_deref(),
+        Some(r"--shell_executable=C:\msys64\usr\bin\bash.exe")
+    );
+    assert_eq!(shell_flag(None, Os::Windows), None);
+    for os in [Os::Linux, Os::Macos] {
+        assert_eq!(shell_flag(Some(bash), os), None);
+    }
+}
+
+#[test]
+fn leaks_build_host_picks_the_package_for_the_os() {
+    assert_eq!(
+        leaks_build_host(Os::Windows, "cc"),
+        leaks_build_windows("cc")
+    );
+    for os in [Os::Linux, Os::Macos] {
+        assert_eq!(leaks_build_host(os, "cc"), leaks_build("cc"));
+    }
 }
 
 #[test]
@@ -2159,24 +2259,21 @@ fn windows_passthrough_drops_bazel_vc_when_visual_studio_is_denied() {
 
 #[test]
 fn only_the_windows_ambient_probe_takes_the_isolated_path() {
-    for name in [
-        "network",
-        "home_config",
-        "home_config_control",
-        "cache_miss",
-    ] {
-        assert!(leak_flags(name).is_empty(), "{name}");
+    for os in [Os::Linux, Os::Macos, Os::Windows] {
+        for name in [
+            "network",
+            "home_config",
+            "home_config_control",
+            "cache_miss",
+        ] {
+            assert!(leak_flags(os, name).is_empty(), "{os:?} {name}");
+        }
     }
-    if !cfg!(windows) {
-        assert_eq!(leak_flags("ambient_tool"), Vec::<String>::new());
+    for os in [Os::Linux, Os::Macos] {
+        assert_eq!(leak_flags(os, "ambient_tool"), Vec::<String>::new());
     }
-}
-
-#[cfg(windows)]
-#[test]
-fn windows_ambient_probe_passes_path_and_pathext() {
     assert_eq!(
-        leak_flags("ambient_tool"),
+        leak_flags(Os::Windows, "ambient_tool"),
         vec!["--action_env=PATH", "--action_env=PATHEXT"]
     );
 }

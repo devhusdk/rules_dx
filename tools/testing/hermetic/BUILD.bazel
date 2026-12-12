@@ -168,6 +168,7 @@ rust_test(
     target_compatible_with = MANIFEST_HOSTS,
     deps = [
         ":hermetic",
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",

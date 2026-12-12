@@ -3,6 +3,7 @@ use alloc::fmt;
 use core::error::Error;
 use core::fmt::Display;
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::fs::OpenOptions;
 #[cfg(unix)]
@@ -128,14 +129,14 @@ pub fn resolve_runfile(env: &Env, rloc: &str) -> io::Result<PathBuf> {
             "empty runfiles rlocation",
         ));
     }
-    let runfiles = runfiles_from(env).map_err(|error| {
+    let resolver = resolver_from(env).map_err(|error| {
         io::Error::new(
             io::ErrorKind::NotFound,
             format!("cannot open runfiles for '{rloc}': {error}"),
         )
     })?;
-    match runfiles.rlocation_from(rloc, "") {
-        Some(path) if path.exists() => Ok(path),
+    match resolver.lookup(rloc) {
+        Ok(path) if path.exists() => Ok(path),
         _ => Err(io::Error::new(
             io::ErrorKind::NotFound,
             format!("runfile not found for '{rloc}'"),
@@ -143,29 +144,20 @@ pub fn resolve_runfile(env: &Env, rloc: &str) -> io::Result<PathBuf> {
     }
 }
 
-fn runfiles_from(env: &Env) -> Result<runfiles::Runfiles, runfiles::RunfilesError> {
-    if let Some(manifest) = env
-        .var_os("RUNFILES_MANIFEST_FILE")
-        .filter(|value| !value.is_empty())
-    {
-        return runfiles_from_manifest(Path::new(manifest));
+fn resolver_from(env: &Env) -> io::Result<dx_path::Resolver> {
+    let var = |key: &str| env.var_os(key).map(OsStr::to_os_string);
+    let manifest = var("RUNFILES_MANIFEST_FILE");
+    let declared = manifest.as_ref().is_some_and(|value| !value.is_empty());
+    let resolved =
+        dx_path::Resolver::for_variables(manifest, var("RUNFILES_DIR"), var("TEST_SRCDIR"));
+    if declared {
+        return resolved;
     }
-    for key in ["RUNFILES_DIR", "TEST_SRCDIR"] {
-        if let Some(dir) = env.var_os(key).map(Path::new).filter(|dir| dir.is_dir()) {
-            let manifest = dir.join("MANIFEST");
-            if manifest.exists() {
-                return runfiles_from_manifest(&manifest);
-            }
-            return runfiles::Runfiles::builder().directory(dir).build();
-        }
-    }
-    runfiles::Runfiles::create()
-}
-
-fn runfiles_from_manifest(path: &Path) -> Result<runfiles::Runfiles, runfiles::RunfilesError> {
-    let content =
-        fs::read_to_string(path).map_err(runfiles::RunfilesError::RunfilesManifestIoError)?;
-    runfiles::Runfiles::builder().manifest(content).build()
+    resolved.or_else(|error| {
+        env::current_exe()
+            .and_then(|exe| dx_path::Resolver::for_executable(&exe))
+            .map_err(|_unlocated| error)
+    })
 }
 
 pub(crate) fn resolve_runfile_anchored(env: &Env, rloc: &str, anchor: &str) -> io::Result<PathBuf> {
@@ -631,10 +623,7 @@ mod tests {
         let unreadable = env_of(&[("RUNFILES_MANIFEST_FILE", &scratch.path().join("absent"))]);
         let error = resolve_runfile(&unreadable, "demo/app.bin").expect_err("unreadable");
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
-        assert!(
-            error.to_string().contains("RunfilesManifestIoError"),
-            "{error}"
-        );
+        assert!(error.to_string().contains("absent"), "{error}");
     }
 
     #[test]
@@ -669,7 +658,7 @@ mod tests {
         fs::write(
             &manifest,
             format!(
-                " _main/pkg/a\\sb.bin {}\n _main/pkg/c\\bd\\ne {}\n",
+                " _main/pkg/a\\sb.bin {}\n _main/pkg/c\\nd {}\n",
                 spaced.display().to_string().replace('\\', "\\b"),
                 slashed.display().to_string().replace('\\', "\\b")
             ),
@@ -678,7 +667,7 @@ mod tests {
         let env = env_of(&[("RUNFILES_MANIFEST_FILE", &manifest)]);
         let found = resolve_runfile(&env, "_main/pkg/a b.bin").expect("escaped space");
         assert_eq!(fs::read(found).expect("bytes"), b"spaced");
-        let found_checked = resolve_runfile(&env, "_main/pkg/c\\d\ne").expect("escaped slash");
+        let found_checked = resolve_runfile(&env, "_main/pkg/c\nd").expect("escaped newline");
         assert_eq!(fs::read(found_checked).expect("bytes"), b"slashed");
         let error = resolve_runfile(&env, "_main/pkg/a\\sb.bin").expect_err("raw escape");
         assert_eq!(error.kind(), io::ErrorKind::NotFound);

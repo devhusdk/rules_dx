@@ -257,7 +257,6 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
-        "@rules_rust//rust/runfiles",
     ],
 )
 
@@ -410,7 +409,6 @@ rust_test(
         "//cli/semver:dx_semver",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

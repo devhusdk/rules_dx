@@ -72,23 +72,43 @@ impl Resolver {
         Self::for_variables(
             env::var_os("RUNFILES_MANIFEST_FILE"),
             env::var_os("RUNFILES_DIR"),
+            env::var_os("TEST_SRCDIR"),
         )
     }
 
     #[inline]
-    pub fn for_variables(manifest: Option<OsString>, tree: Option<OsString>) -> io::Result<Self> {
+    pub fn for_variables(
+        manifest: Option<OsString>,
+        tree: Option<OsString>,
+        test_srcdir: Option<OsString>,
+    ) -> io::Result<Self> {
         if let Some(manifest) = manifest.filter(|value| !value.is_empty()) {
             let manifest = PathBuf::from(manifest);
             let text = read_manifest(&manifest)?;
             return Self::new(Runfiles::builder().manifest(text), manifest, false);
         }
-        match tree.filter(|value| !value.is_empty()) {
-            Some(tree) => Self::for_tree(Path::new(&tree)),
-            None => Err(io::Error::new(
+        let candidates: Vec<PathBuf> = [tree, test_srcdir]
+            .into_iter()
+            .flatten()
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .collect();
+        let Some(chosen) = candidates
+            .iter()
+            .find(|candidate| candidate.is_dir())
+            .or_else(|| candidates.first())
+        else {
+            return Err(io::Error::new(
                 io::ErrorKind::NotFound,
-                "neither RUNFILES_MANIFEST_FILE nor RUNFILES_DIR is set",
-            )),
+                "none of RUNFILES_MANIFEST_FILE, RUNFILES_DIR or TEST_SRCDIR is set",
+            ));
+        };
+        let inner = chosen.join("MANIFEST");
+        if inner.is_file() {
+            let text = read_manifest(&inner)?;
+            return Self::new(Runfiles::builder().manifest(text), inner, false);
         }
+        Self::for_tree(chosen)
     }
 
     #[inline]
@@ -264,15 +284,57 @@ mod tests {
         let resolver = Resolver::for_variables(
             Some(manifest.clone().into_os_string()),
             Some(dir.clone().into_os_string()),
+            None,
         )
         .unwrap();
         assert_eq!(resolver.source(), manifest);
         assert_eq!(resolver.lookup("_main/pkg/real.txt").unwrap(), target);
-        let tree = Resolver::for_variables(None, Some(dir.clone().into_os_string())).unwrap();
+        let tree = Resolver::for_variables(None, Some(dir.clone().into_os_string()), None).unwrap();
         assert_eq!(tree.source(), dir);
-        let unset = Resolver::for_variables(Some(OsString::new()), None).unwrap_err();
+        let unset = Resolver::for_variables(Some(OsString::new()), None, None).unwrap_err();
         assert_eq!(unset.kind(), io::ErrorKind::NotFound);
         assert!(unset.to_string().contains("RUNFILES_DIR"), "{unset}");
+    }
+
+    #[test]
+    fn test_srcdir_stands_in_for_a_missing_runfiles_dir() {
+        let scratch = dx_test_scratch::scratch("dx-path-runfiles-test-srcdir-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        let target = write(&dir, "tree/_main/pkg/real.txt", "x");
+        let tree = dir.join("tree");
+        let absent = dir.join("absent").into_os_string();
+        let only =
+            Resolver::for_variables(None, None, Some(tree.clone().into_os_string())).unwrap();
+        assert_eq!(only.source(), tree);
+        assert_eq!(found(&only, "_main/pkg/real.txt"), target);
+        let skipped = Resolver::for_variables(
+            Some(OsString::new()),
+            Some(absent.clone()),
+            Some(tree.clone().into_os_string()),
+        )
+        .unwrap();
+        assert_eq!(skipped.source(), tree);
+        let missing = Resolver::for_variables(None, Some(absent), None).unwrap_err();
+        assert!(
+            missing.to_string().contains("no runfiles tree"),
+            "{missing}"
+        );
+    }
+
+    #[test]
+    fn a_manifest_inside_the_tree_wins_over_the_tree() {
+        let scratch = dx_test_scratch::scratch("dx-path-runfiles-inner-manifest-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        let listed = write(&dir, "elsewhere.txt", "listed");
+        let manifest = write(
+            &dir,
+            "tree/MANIFEST",
+            &format!("_main/pkg/app.txt {}\n", listed.display()),
+        );
+        let resolver =
+            Resolver::for_variables(None, None, Some(dir.join("tree").into_os_string())).unwrap();
+        assert_eq!(resolver.source(), manifest);
+        assert_eq!(found(&resolver, "_main/pkg/app.txt"), listed);
     }
 
     #[test]

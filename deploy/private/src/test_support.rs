@@ -221,13 +221,6 @@ pub(crate) fn runfiles_env(vars: &[(&str, Option<&str>)]) -> Env {
         .collect()
 }
 
-pub(crate) fn write_crate_file(root: &Path, rel: &str, body: &str) -> PathBuf {
-    let path = root.join(rel);
-    fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
-    fs::write(&path, body).expect("write");
-    path
-}
-
 pub(crate) fn write_nupkg(path: &Path, entries: &[(&str, &str)]) {
     let mut writer = ZipWriter::new();
     for entry in entries {

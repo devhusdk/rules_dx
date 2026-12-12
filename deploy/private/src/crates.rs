@@ -990,10 +990,10 @@ mod tests {
     use crate::archive::basename;
     use crate::stage::resolve_runfile;
     use crate::test_support::*;
-    use std::env;
     use alloc::collections::BTreeMap;
     use core::slice;
     use dx_testing::CommandExt as _;
+    use std::env;
 
     const DEMO_MANIFEST: &str =
         "[package]\nname = \"crates_demo\"\nversion = \"0.0.0\"\nedition = \"2021\"\n";
@@ -1160,14 +1160,14 @@ mod tests {
 
     fn nested_crate(root: &Path) -> Vec<PathBuf> {
         vec![
-            write_crate_file(
+            dx_testing::write_at(
                 root,
                 manifest_name(),
                 "[package]\nname = \"crates_demo\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
             ),
-            write_crate_file(root, "src/lib.rs", "pub mod parser;\npub mod lexer;\n"),
-            write_crate_file(root, "src/parser/mod.rs", "pub fn parse() -> u8 { 1 }\n"),
-            write_crate_file(root, "src/lexer/mod.rs", "pub fn lex() -> u8 { 2 }\n"),
+            dx_testing::write_at(root, "src/lib.rs", "pub mod parser;\npub mod lexer;\n"),
+            dx_testing::write_at(root, "src/parser/mod.rs", "pub fn parse() -> u8 { 1 }\n"),
+            dx_testing::write_at(root, "src/lexer/mod.rs", "pub fn lex() -> u8 { 2 }\n"),
         ]
     }
 
@@ -1201,12 +1201,12 @@ mod tests {
         let scratch = scratch_dir();
         let root = scratch.path().join("in");
         let files = vec![
-            write_crate_file(
+            dx_testing::write_at(
                 &root,
                 manifest_name(),
                 "[package]\nname = \"crates_demo\"\nversion = \"0.0.0\"\n[lib]\npath = \"custom/entry.rs\"\n",
             ),
-            write_crate_file(&root, "custom/entry.rs", "pub fn hello() {}\n"),
+            dx_testing::write_at(&root, "custom/entry.rs", "pub fn hello() {}\n"),
         ];
         let house =
             crates_build_vendor(&files, &scratch.path().join("out"), "crates_demo", "0.0.0")
@@ -1218,15 +1218,15 @@ mod tests {
     fn crates_package_paths_reject_collisions_and_escapes() {
         let scratch = scratch_dir();
         let root = scratch.path().join("in");
-        let manifest = write_crate_file(&root, manifest_name(), "[package]\n");
-        let outside = write_crate_file(scratch.path(), "other/lib.rs", "");
+        let manifest = dx_testing::write_at(&root, manifest_name(), "[package]\n");
+        let outside = dx_testing::write_at(scratch.path(), "other/lib.rs", "");
         let error = crates_package_paths(&[manifest.clone(), outside]).expect_err("outside");
         assert!(
             error.to_string().contains("outside the package root"),
             "{error}"
         );
         let dotdot = root.join("src/../lib.rs");
-        let _unused10 = write_crate_file(&root, "lib.rs", "");
+        let _unused10 = dx_testing::write_at(&root, "lib.rs", "");
         let error_3 = crates_package_paths(&[manifest.clone(), dotdot]).expect_err("dotdot");
         assert!(
             error_3.to_string().contains("unsafe package path"),
@@ -1236,8 +1236,8 @@ mod tests {
             crates_package_paths(&[manifest.clone(), root.join("lib.rs"), root.join("lib.rs")])
                 .expect_err("dup");
         assert!(error_2.to_string().contains("path collision"), "{error_2}");
-        let file = write_crate_file(&root, "src", "");
-        let nested = write_crate_file(&root, "src_dir/x.rs", "");
+        let file = dx_testing::write_at(&root, "src", "");
+        let nested = dx_testing::write_at(&root, "src_dir/x.rs", "");
         let _success =
             crates_package_paths(&[manifest.clone(), file, nested]).expect("expected success");
         let file_path = root.join("src");
@@ -1250,7 +1250,7 @@ mod tests {
                 .contains("both a file and a directory"),
             "{error_owned}"
         );
-        let error_inner = crates_package_paths(&[write_crate_file(&root, "lib.rs", "")])
+        let error_inner = crates_package_paths(&[dx_testing::write_at(&root, "lib.rs", "")])
             .expect_err("no manifest");
         assert!(
             error_inner
@@ -1259,8 +1259,8 @@ mod tests {
             "{error_inner}"
         );
         let error_next = crates_package_paths(&[
-            write_crate_file(&root, &format!("a/{}", manifest_name()), ""),
-            write_crate_file(&root, &format!("b/{}", manifest_name()), ""),
+            dx_testing::write_at(&root, &format!("a/{}", manifest_name()), ""),
+            dx_testing::write_at(&root, &format!("b/{}", manifest_name()), ""),
         ])
         .expect_err("ambiguous");
         assert!(
@@ -1395,17 +1395,17 @@ mod tests {
             crates_build_vendor(&files, &scratch.path().join("out"), "crates_demo", "0.0.0")
                 .expect("vendor");
         let consumer = scratch.path().join("consumer");
-        let _unused9 = write_crate_file(
+        let _unused9 = dx_testing::write_at(
             &consumer,
             manifest_name(),
             "[package]\nname = \"consumer\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[workspace]\n[dependencies]\ncrates_demo = \"0.0.0\"\n",
         );
-        let _unused8 = write_crate_file(
+        let _unused8 = dx_testing::write_at(
             &consumer,
             "src/main.rs",
             "fn main() { println!(\"{}\", crates_demo::parser::parse() + crates_demo::lexer::lex()); }\n",
         );
-        let _unused7 = write_crate_file(
+        let _unused7 = dx_testing::write_at(
             &consumer,
             ".cargo/config.toml",
             &format!(
@@ -1441,12 +1441,12 @@ mod tests {
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
         fs::create_dir_all(&repo).expect("repo dir");
-        let _unused6 = write_crate_file(
+        let _unused6 = dx_testing::write_at(
             &repo,
             &format!("pkg/{}", manifest_name()),
             "[package]\nname = \"pkg\"\n",
         );
-        let _unused5 = write_crate_file(&repo, "pkg/src/lib.rs", "pub fn hello() {}\n");
+        let _unused5 = dx_testing::write_at(&repo, "pkg/src/lib.rs", "pub fn hello() {}\n");
         for args in [
             &["init", "-q"][..],
             &["add", "."],
@@ -1534,8 +1534,8 @@ mod tests {
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
         let manifest = "[package]\nname = \"pkg\"\nversion = \"1.2.0\"\nedition = \"2021\"\n";
-        let _unused3 = write_crate_file(&repo, &format!("pkg/{}", manifest_name()), manifest);
-        let _unused2 = write_crate_file(&repo, "pkg/src/lib.rs", "pub fn hello() {}\n");
+        let _unused3 = dx_testing::write_at(&repo, &format!("pkg/{}", manifest_name()), manifest);
+        let _unused2 = dx_testing::write_at(&repo, "pkg/src/lib.rs", "pub fn hello() {}\n");
         for args in [
             &["init", "-q"][..],
             &["add", "."],
@@ -1546,8 +1546,8 @@ mod tests {
         }
         let current = scratch.path().join("in/pkg");
         let files = vec![
-            write_crate_file(&current, manifest_name(), manifest),
-            write_crate_file(&current, "src/lib.rs", "\n"),
+            dx_testing::write_at(&current, manifest_name(), manifest),
+            dx_testing::write_at(&current, "src/lib.rs", "\n"),
         ];
         let mapped = crates_package_paths(&files).expect("paths");
         let repo_dir = repo.display().to_string();

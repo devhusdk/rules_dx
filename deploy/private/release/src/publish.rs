@@ -17,14 +17,10 @@ mod tests {
         path
     }
 
-    fn write_text(dir: &Path, name: &str, text: &str) -> PathBuf {
-        write_bytes(dir, name, text.as_bytes())
-    }
-
     fn notice_fixture(dir: &Path) -> (PathBuf, Vec<PathBuf>) {
         let words_a = "Fixture words for demo-lib-a (MIT).\n";
         let words_b = "Fixture words for demo-lib-b (Apache-2.0).\n";
-        let manifest = write_text(
+        let manifest = dx_testing::write_at(
             dir,
             "inventory.txt",
             &format!(
@@ -33,22 +29,23 @@ mod tests {
                 crate::notice_text_sha256(words_a)
             ),
         );
-        let first = write_text(dir, "demo-lib-a.txt", words_a);
-        let second = write_text(dir, "demo-lib-b.txt", words_b);
+        let first = dx_testing::write_at(dir, "demo-lib-a.txt", words_a);
+        let second = dx_testing::write_at(dir, "demo-lib-b.txt", words_b);
         (manifest, vec![first, second])
     }
 
     fn valid_inputs(dir: &Path, release: &Release) -> PublishDryRunInputs {
-        let matrix = write_text(dir, "release_matrix.json", &matrix_json(&release.matrix));
+        let matrix =
+            dx_testing::write_at(dir, "release_matrix.json", &matrix_json(&release.matrix));
         let sbom_artifact = write_bytes(dir, "demo.tar.gz", b"demo artifact\n");
         let digest = dx_digest::sha256_file_hex(&sbom_artifact).expect("digest demo");
         let spdx_text =
             crate::render_spdx("demo.tar.gz", &digest, "dx", "rules_dx").expect("render");
-        let spdx = write_text(dir, "sbom_demo.spdx.json", &spdx_text);
+        let spdx = dx_testing::write_at(dir, "sbom_demo.spdx.json", &spdx_text);
         let prov_text =
             crate::render_provenance("demo.tar.gz", &digest, crate::PROVENANCE_BUILDER_RELEASE)
                 .expect("render");
-        let provenance = write_text(dir, "sbom_demo.provenance.json", &prov_text);
+        let provenance = dx_testing::write_at(dir, "sbom_demo.provenance.json", &prov_text);
         let (notice_manifest, notice_texts) = notice_fixture(dir);
         let joined = crate::join_notice_entries(
             &std::fs::read_to_string(&notice_manifest).expect("manifest"),
@@ -56,30 +53,31 @@ mod tests {
         )
         .expect("join");
         let notice_text = crate::render_notice("//demo:root", &joined);
-        let notice = write_text(dir, "notice_demo.NOTICE", &notice_text);
-        let release_artifacts_list = write_text(
+        let notice = dx_testing::write_at(dir, "notice_demo.NOTICE", &notice_text);
+        let release_artifacts_list = dx_testing::write_at(
             dir,
             "release-artifacts.txt",
             "license.toml\nsbom_demo.spdx.json\nsbom_demo.provenance.json\nnotice_demo.NOTICE\n",
         );
-        let draft_log = write_text(
+        let draft_log = dx_testing::write_at(
             dir,
             "draft-dry-run.log",
             "v0.0.0-dryrun\n--draft --verify-tag\npublishing nothing\n",
         );
-        let signing_log = write_text(
+        let signing_log = dx_testing::write_at(
             dir,
             "signing-dry-run.log",
             "https://tuf-repo-cdn.sigstore.dev\ncosign sign-blob\nsbom_demo.spdx.json\nsbom_demo.provenance.json\nnotice_demo.NOTICE\n",
         );
-        let bcr_log = write_text(dir, "bcr-dry-run.log", "would submit, submitting nothing\n");
-        let human_run_log = write_text(
+        let bcr_log =
+            dx_testing::write_at(dir, "bcr-dry-run.log", "would submit, submitting nothing\n");
+        let human_run_log = dx_testing::write_at(
             dir,
             "human-run-dry-run.log",
             "dry run (RELEASE_DRY_RUN=1)\n",
         );
-        let release_tests_log = write_text(dir, "release-tests.log", "9 tests pass\n");
-        let module_bazel = write_text(
+        let release_tests_log = dx_testing::write_at(dir, "release-tests.log", "9 tests pass\n");
+        let module_bazel = dx_testing::write_at(
             dir,
             "MODULE.bazel",
             &format!(
@@ -87,7 +85,7 @@ mod tests {
                 release.expected.version
             ),
         );
-        let verify_refusal_log = write_text(
+        let verify_refusal_log = dx_testing::write_at(
             dir,
             "verify-refusal.log",
             "checksum-only verification is not publisher-identity proof\n",
@@ -320,7 +318,7 @@ mod tests {
         let mut inputs = valid_inputs(dir.path(), &release);
         let zeros = "0".repeat(64);
         let bad = crate::render_spdx("demo.tar.gz", &zeros, "dx", "rules_dx").expect("render");
-        inputs.spdx = write_text(dir.path(), "bad.spdx.json", &bad);
+        inputs.spdx = dx_testing::write_at(dir.path(), "bad.spdx.json", &bad);
         let error = publish_dry_run_check(&inputs).expect_err("mismatched SBOM must fail");
         assert!(
             error.to_string().contains("SBOM validation failed"),
@@ -334,7 +332,7 @@ mod tests {
         let dir = scratch();
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.spdx = write_text(dir.path(), "broken.spdx.json", "{not json");
+        inputs.spdx = dx_testing::write_at(dir.path(), "broken.spdx.json", "{not json");
         let error = publish_dry_run_check(&inputs).expect_err("malformed SPDX must fail");
         assert!(
             error.to_string().contains("SBOM validation failed"),
@@ -352,7 +350,7 @@ mod tests {
         let forged =
             crate::render_provenance("demo.tar.gz", &digest, "https://example.test/builder")
                 .expect("render");
-        inputs.provenance = write_text(dir.path(), "forged.prov.json", &forged);
+        inputs.provenance = dx_testing::write_at(dir.path(), "forged.prov.json", &forged);
         let error = publish_dry_run_check(&inputs).expect_err("forged builder must fail");
         assert!(
             error.to_string().contains("SBOM validation failed"),
@@ -368,7 +366,7 @@ mod tests {
         let mut inputs = valid_inputs(dir.path(), &release);
         let text = std::fs::read_to_string(&inputs.notice).expect("read notice");
         let redacted = text.replace("Fixture words for demo-lib-a", "REDACTED");
-        inputs.notice = write_text(dir.path(), "redacted.NOTICE", &redacted);
+        inputs.notice = dx_testing::write_at(dir.path(), "redacted.NOTICE", &redacted);
         let error = publish_dry_run_check(&inputs).expect_err("redacted NOTICE must fail");
         assert!(
             error.to_string().contains("NOTICE validation failed"),
@@ -382,7 +380,7 @@ mod tests {
         let dir = scratch();
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.release_artifacts_list = write_text(
+        inputs.release_artifacts_list = dx_testing::write_at(
             dir.path(),
             "short.txt",
             "license.toml\nsbom_demo.spdx.json\n",
@@ -409,7 +407,7 @@ mod tests {
         let dir = scratch();
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
-        let submitted = write_text(dir.path(), "bcr-unmarked.log", "submitted\n");
+        let submitted = dx_testing::write_at(dir.path(), "bcr-unmarked.log", "submitted\n");
         inputs.bcr_logs.push(submitted);
         let error = publish_dry_run_check(&inputs).expect_err("unmarked BCR log must fail");
         assert!(error.to_string().contains("BCR dry-run log"), "got {error}");
@@ -464,7 +462,7 @@ mod tests {
         let dir = scratch();
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.draft_log = write_text(dir.path(), "draft.log", "--draft --verify-tag\n");
+        inputs.draft_log = dx_testing::write_at(dir.path(), "draft.log", "--draft --verify-tag\n");
         let error = publish_dry_run_check(&inputs).expect_err("draft without placeholder fails");
         assert!(
             error.to_string().contains("draft dry-run log"),
@@ -487,7 +485,7 @@ mod tests {
         let dir = scratch();
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.draft_log = write_text(
+        inputs.draft_log = dx_testing::write_at(
             dir.path(),
             "draft.log",
             "v0.0.0-dryrun\n--draft --verify-tag\n",
@@ -515,7 +513,7 @@ mod tests {
         let dir = scratch();
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.signing_log = write_text(
+        inputs.signing_log = dx_testing::write_at(
             dir.path(),
             "signing.log",
             "https://tuf-repo-cdn.sigstore.dev\nsbom_demo.spdx.json\nsbom_demo.provenance.json\nnotice_demo.NOTICE\n",
@@ -565,7 +563,7 @@ mod tests {
         let dir = scratch();
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.matrix = write_text(dir.path(), "bad-matrix.json", "{not json");
+        inputs.matrix = dx_testing::write_at(dir.path(), "bad-matrix.json", "{not json");
         let error = publish_dry_run_check(&inputs).expect_err("bad matrix must fail");
         assert!(
             error
@@ -579,7 +577,7 @@ mod tests {
     #[test]
     fn sbom_subject_digest_errors_are_typed() {
         let dir = scratch();
-        let bad = write_text(dir.path(), "bad.spdx.json", "{not json");
+        let bad = dx_testing::write_at(dir.path(), "bad.spdx.json", "{not json");
         let error = sbom_subject_digest(&bad).expect_err("bad JSON");
         assert!(matches!(error, PublishError::SpdxJson(_)), "got {error:?}");
         assert!(
@@ -587,7 +585,7 @@ mod tests {
                 .to_string()
                 .starts_with("publish dry-run: SBOM SPDX is not JSON: ")
         );
-        let empty = write_text(dir.path(), "empty.spdx.json", r#"{"packages":[]}"#);
+        let empty = dx_testing::write_at(dir.path(), "empty.spdx.json", r#"{"packages":[]}"#);
         let empty_error = sbom_subject_digest(&empty).expect_err("no packages");
         assert!(
             matches!(empty_error, PublishError::SpdxNoDigest),
@@ -597,7 +595,7 @@ mod tests {
             empty_error.to_string(),
             "publish dry-run: SBOM SPDX packages[0].checksums[0].checksumValue is missing"
         );
-        let blank = write_text(
+        let blank = dx_testing::write_at(
             dir.path(),
             "blank.spdx.json",
             r#"{"packages":[{"checksums":[{"checksumValue":""}]}]}"#,

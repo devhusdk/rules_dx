@@ -424,16 +424,10 @@ mod tests {
         assert!(!shown.contains(key));
     }
 
-    fn write_rockspec(dir: &Path, file_name: &str, body: &str) -> PathBuf {
-        let path = dir.join(file_name);
-        fs::write(&path, body).expect("write rockspec");
-        path
-    }
-
     #[test]
     fn reads_identity_from_the_rockspec() {
         let dir = scratch_dir();
-        let path = write_rockspec(dir.path(), "demo-1.2.0-1.rockspec", ROCKSPEC);
+        let path = dx_testing::write_at(dir.path(), "demo-1.2.0-1.rockspec", ROCKSPEC);
         let identity = luarocks_read_identity(&path).expect("identity");
         assert_eq!(identity, ("demo".to_owned(), "1.2.0-1".to_owned()));
         for version in ["", "1.2.0-1", "1.2.0"] {
@@ -459,26 +453,26 @@ mod tests {
     #[test]
     fn rejects_a_rockspec_that_disagrees_with_its_file_name() {
         let dir = scratch_dir();
-        let wrong = write_rockspec(dir.path(), "demo-1.3.0-1.rockspec", ROCKSPEC);
+        let wrong = dx_testing::write_at(dir.path(), "demo-1.3.0-1.rockspec", ROCKSPEC);
         let name = luarocks_read_identity(&wrong).expect_err("name");
         assert!(matches!(name, LuarocksError::FileName { .. }));
         assert_eq!(
             name.to_string(),
             "demo-1.3.0-1.rockspec declares demo 1.2.0-1; the file must be named demo-1.2.0-1.rockspec"
         );
-        let bare = write_rockspec(dir.path(), "demo-1.rockspec", "package = \"demo\"\n");
+        let bare = dx_testing::write_at(dir.path(), "demo-1.rockspec", "package = \"demo\"\n");
         let version = luarocks_read_identity(&bare).expect_err("version");
         assert!(matches!(version, LuarocksError::NoVersion { .. }));
         assert_eq!(
             version.to_string(),
             "demo-1.rockspec has no top-level version string"
         );
-        let unnamed = write_rockspec(dir.path(), "demo-2.rockspec", "version = \"2\"\n");
+        let unnamed = dx_testing::write_at(dir.path(), "demo-2.rockspec", "version = \"2\"\n");
         assert!(matches!(
             luarocks_read_identity(&unnamed).expect_err("package"),
             LuarocksError::NoPackage { .. }
         ));
-        let other = write_rockspec(dir.path(), "demo.txt", ROCKSPEC);
+        let other = dx_testing::write_at(dir.path(), "demo.txt", ROCKSPEC);
         let suffix = luarocks_read_identity(&other).expect_err("suffix");
         assert!(matches!(suffix, LuarocksError::NotRockspec { .. }));
         assert_eq!(suffix.to_string(), "demo.txt is not a .rockspec file");
@@ -493,7 +487,7 @@ mod tests {
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
-        let _unused1 = write_rockspec(&runfiles, "demo-1.2.0-1.rockspec", ROCKSPEC);
+        let _unused1 = dx_testing::write_at(&runfiles, "demo-1.2.0-1.rockspec", ROCKSPEC);
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();

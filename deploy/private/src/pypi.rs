@@ -1222,7 +1222,7 @@ mod tests {
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
         fs::create_dir_all(&repo).expect("repo dir");
-        let _unused2 = write_crate_file(&repo, "src/pkg/__init__.py", "def hello(): ...\n");
+        let _unused2 = dx_testing::write_at(&repo, "src/pkg/__init__.py", "def hello(): ...\n");
         {
             for args in [
                 &["init", "-q"][..],

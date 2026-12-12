@@ -7,7 +7,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal")
-load("//erlang/private:defs.bzl", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopt_cases", "nif_priv_path", "otp_launch_descriptor")
+load("//erlang/private:defs.bzl", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
 load("//erlang/private:kwargs.bzl", "erlang_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "release_priv_path")
 load("//erlang/private:providers.bzl", "BeamInfo")
 
@@ -56,10 +56,11 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("external app priv keeps subdirectories", release_priv_path("../+hex+cowboy", "../+hex+cowboy/priv/a/b.txt"), "a/b.txt"),
             expect_equal("priv files of other packages land by name", release_priv_path("apps/web", "nifs/priv/web_nif.so"), "web_nif.so"),
             expect_equal("windows nifs are dlls", nif_priv_path("kv_checksum_nif", True), "priv/kv_checksum_nif.dll"),
-            expect_equal("windows nifs add no link options", nif_linkopt_cases("//x:s")[str(Label("@platforms//os:windows"))], []),
-            expect_equal("macos nifs resolve erts symbols at load", nif_linkopt_cases("//x:s")[str(Label("@platforms//os:macos"))], ["-Wl,-undefined,dynamic_lookup", "-Wl,-exported_symbol,_nif_init"]),
-            expect_equal("linux nifs export only nif_init", nif_linkopt_cases("//x:s")[str(Label("@platforms//os:linux"))], ["-Wl,--version-script=$(execpath //x:s)"]),
-            expect_equal("other nifs add no link options", nif_linkopt_cases("//x:s")["//conditions:default"], []),
+            expect_equal("nifs link per os and add nothing elsewhere", str(nif_linkopts("//x:s")), str(select({
+                "//conditions:default": [],
+                Label("@platforms//os:macos"): ["-Wl,-undefined,dynamic_lookup", "-Wl,-exported_symbol,_nif_init"],
+                Label("@platforms//os:linux"): ["-Wl,--version-script=$(execpath //x:s)"],
+            }))),
             expect_equal("suites start no epmd", ct_run_args([]), ["-sname", "undefined", "-start_epmd", "false"]),
             expect_equal("suite args follow the local node", ct_run_args(["-ct_hooks cth_surefire"]), LOCAL_NODE_ARGS + ["-ct_hooks cth_surefire"]),
             expect_equal("named suites keep their node", ct_run_args(["-sname peer_host"]), ["-sname peer_host"]),

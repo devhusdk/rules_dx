@@ -1,0 +1,371 @@
+mod model;
+mod scope;
+#[cfg(test)]
+mod tests;
+
+use super::execute;
+use super::umbrella::lint_commits;
+use dx_exec_core::common::{
+    Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed,
+};
+use dx_output::{FinishedCounts, OutputMode, command_finished, command_started};
+use dx_path::posix;
+use dx_plan::args::AffectedHandoff;
+use dx_plan::args::{Command, Invocation, TagFilter};
+use dx_plan::plan::registry;
+use dx_plan::resolve::base::{PlanError, affected_base, since_base};
+use dx_plan::resolve::{QueryRunner, RuleGraph, exclude, resolve};
+use model::{AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, resolving_line};
+use scope::plan;
+use serde_json::Value;
+use std::io;
+use std::io::Write;
+use std::path::Path;
+
+pub(crate) fn no_affected_targets(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> io::Result<()> {
+    if output == OutputMode::Json {
+        Ok(())
+    } else if output == OutputMode::Diff {
+        writeln!(err, "no affected targets")
+    } else {
+        writeln!(out, "no affected targets")
+    }
+}
+
+fn started_with_plan(
+    invocation: &Invocation,
+    plan: &AffectedPlan,
+) -> Result<Value, dx_output::OutputError> {
+    command_started(invocation.command.name(), invocation.started_mode()).map(|mut started| {
+        if let Some(map) = started.as_object_mut() {
+            drop(map.insert("affected".to_owned(), plan.json(invocation.command)));
+        }
+        started
+    })
+}
+
+fn finished_empty(
+    invocation: &Invocation,
+    plan: &AffectedPlan,
+    workspace: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let lint = invocation.command == Command::Check && !invocation.apply && !invocation.plan_only;
+    let json = invocation.output == OutputMode::Json;
+    if json {
+        if let Err(exit) = emit_built(out, started_with_plan(invocation, plan)) {
+            return exit;
+        }
+    } else if invocation.plan_only {
+        if writeln!(err, "no affected targets").is_err() {
+            return 1;
+        }
+    } else if no_affected_targets(invocation.output, out, err).is_err() {
+        return 1;
+    }
+    let mut code = 0i32;
+    if lint {
+        match lint_commits(
+            &plan.base,
+            invocation.command,
+            invocation.output,
+            workspace,
+            out,
+            err,
+        ) {
+            Ok(true) => code = 1i32,
+            Ok(false) => {}
+            Err(exit) => return exit,
+        }
+    }
+    if json && let Err(exit) = emit_event(out, &command_finished(code, &FinishedCounts::default()))
+    {
+        return exit;
+    }
+    code
+}
+
+fn report(
+    failure: &PlanError,
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    match failure {
+        PlanError::Git(message) => refusal(output, out, err, message),
+        PlanError::Resolve(error) => resolve_failed(output, out, err, error),
+    }
+}
+
+fn resolve_plan(
+    invocation: &Invocation,
+    workspace: &Path,
+    query_runner: &dyn QueryRunner,
+    err: &mut dyn Write,
+    text: bool,
+) -> Result<AffectedPlan, PlanError> {
+    let runs = query_runner.bazel_runs();
+    let base = match invocation.since.as_deref() {
+        Some(rev) => since_base(workspace, query_runner, rev),
+        None => affected_base(workspace, query_runner, invocation.base.as_deref()),
+    }?;
+    if text {
+        dx_output::write_stderr(err, format_args!("{}\n", resolving_line(&base)));
+    }
+    let mut plan = plan(
+        invocation.command,
+        workspace,
+        query_runner,
+        &invocation.bazel_startup_options,
+        &registry::all_aspect_labels(),
+        base,
+        if invocation.lint_closure {
+            LintScope::Dependents
+        } else {
+            LintScope::DirectUsers
+        },
+    )?;
+    if !invocation.targets.is_empty() && !plan.empty() {
+        let scope = resolve(
+            &invocation.targets,
+            workspace,
+            query_runner,
+            &invocation.bazel_startup_options,
+        )?;
+        narrow_to_scope(&mut plan, &scope.targets);
+    }
+    if invocation.command == Command::Check && !plan.empty() {
+        split_tests(
+            &mut plan,
+            invocation,
+            workspace,
+            query_runner,
+            &TagFilter::from_options(invocation.raw_bazel_options()),
+        )?;
+    }
+    plan.queried_bazel = query_runner.bazel_runs() != runs;
+    Ok(plan)
+}
+
+fn split_tests(
+    plan: &mut AffectedPlan,
+    invocation: &Invocation,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    filter: &TagFilter,
+) -> Result<(), PlanError> {
+    if invocation.coverage && !plan.tests.is_empty() {
+        let graph = match plan.graph.take() {
+            Some(graph) => graph,
+            None => RuleGraph::load(workspace, runner, &invocation.bazel_startup_options)?,
+        };
+        let (coverage, uncovered) = graph.coverage_split(&plan.tests);
+        plan.coverage_tests = Some(coverage);
+        plan.tests = uncovered;
+        plan.graph = Some(graph);
+    }
+    if let Some(graph) = plan.graph.as_ref() {
+        if !graph.admits_any(&plan.tests, filter) {
+            plan.tests.clear();
+        }
+        if let Some(coverage) = plan
+            .coverage_tests
+            .as_mut()
+            .filter(|coverage| !graph.admits_any(coverage, filter))
+        {
+            coverage.clear();
+        }
+    }
+    Ok(())
+}
+
+fn narrow_to_scope(plan: &mut AffectedPlan, scope: &[String]) {
+    plan.targets = exclude::within(&plan.targets, scope);
+    plan.whole_repo &= scope == ["//..."];
+    plan.tests = exclude::within(&plan.tests, scope);
+    plan.format = exclude::within(&plan.format, scope);
+    plan.lint = exclude::within(&plan.lint, scope);
+    plan.typecheck = exclude::within(&plan.typecheck, scope);
+    plan.generate = dx_plan::plan::generate_package_scope_within(&plan.generate, scope);
+}
+
+fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
+    next.targets.clone_from(&plan.targets);
+    next.affected_handoff = Some(AffectedHandoff {
+        base: Some(plan.base.clone()),
+        coverage_tests: plan.coverage_tests.clone().unwrap_or_default(),
+        format: plan.format.clone(),
+        generate: plan.generate.clone(),
+        lint: plan.lint.clone(),
+        tests: plan.tests.clone(),
+        typecheck: plan.typecheck.clone(),
+        writable: Some(writable_paths(workspace, &plan.changed_files)),
+    });
+    if plan.whole_repo {
+        next.discard_analysis_state();
+    }
+}
+
+pub(crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
+    let mut paths = changed_files.to_vec();
+    for file in changed_files {
+        if workspace.join(file).is_dir() {
+            continue;
+        }
+        let mut dir = Path::new(file).parent();
+        while let Some(path) = dir {
+            let build = BUILD_FILE_NAMES
+                .iter()
+                .map(|name| path.join(name))
+                .find(|candidate| workspace.join(candidate).is_file());
+            if let Some(found) = build {
+                paths.push(posix(&found));
+                break;
+            }
+            dir = path.parent();
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+fn list_plan(invocation: &Invocation, plan: &AffectedPlan, out: &mut dyn Write) -> i32 {
+    if invocation.output == OutputMode::Json {
+        if let Err(exit) = emit_built(out, started_with_plan(invocation, plan)) {
+            return exit;
+        }
+        if let Err(exit) = emit_event(out, &command_finished(0, &FinishedCounts::default())) {
+            return exit;
+        }
+        return 0;
+    }
+    let listing = plan.targets.iter().fold(String::new(), |mut text, label| {
+        text.push_str(label);
+        text.push('\n');
+        text
+    });
+    match check_stdout_write(out.write_all(listing.as_bytes())) {
+        Ok(()) => 0,
+        Err(exit) => exit,
+    }
+}
+
+pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
+    let Env {
+        workspace,
+        runner,
+        query_runner,
+        temp_dir,
+        pid,
+        nonce,
+        out,
+        err,
+        ci,
+        audit_today,
+        actions,
+        proc_root,
+        edit_commit_json,
+    } = env;
+    let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { quiet: _quiet });
+    let plan = match resolve_plan(invocation, workspace, query_runner, err, text) {
+        Ok(plan) => plan,
+        Err(failure) => return report(&failure, invocation.output, out, err),
+    };
+    if plan.empty() {
+        return finished_empty(invocation, &plan, workspace, out, err);
+    }
+    if text {
+        dx_output::write_stderr(err, format_args!("{}\n", plan.summary()));
+        if let Some(warning) = plan.skipped_warning() {
+            dx_output::write_stderr(err, format_args!("{warning}\n"));
+        }
+    }
+    if invocation.plan_only {
+        return list_plan(invocation, &plan, out);
+    }
+    let mut next = invocation.clone();
+    next.affected = false;
+    if invocation.command == Command::Deploy {
+        let mut code = 0i32;
+        for label in &plan.targets {
+            next.targets = vec![label.clone()];
+            let env_2 = Env {
+                workspace,
+                runner,
+                query_runner,
+                temp_dir,
+                pid,
+                nonce,
+                out: &mut *out,
+                err: &mut *err,
+                ci,
+                audit_today,
+                actions,
+                proc_root,
+                edit_commit_json,
+            };
+            let step = execute(&next, env_2);
+            if code == 0i32 {
+                code = step;
+            }
+        }
+        return code;
+    }
+    scope_handoff(&mut next, &plan, workspace);
+    if invocation.output != OutputMode::Json {
+        return execute(
+            &next,
+            Env {
+                workspace,
+                runner,
+                query_runner,
+                temp_dir,
+                pid,
+                nonce,
+                out,
+                err,
+                ci,
+                audit_today,
+                actions,
+                proc_root,
+                edit_commit_json,
+            },
+        );
+    }
+    let mut injector = InjectAffected::new(out, plan.json(invocation.command));
+    let code = execute(
+        &next,
+        Env {
+            workspace,
+            runner,
+            query_runner,
+            temp_dir,
+            pid,
+            nonce,
+            out: &mut injector,
+            err,
+            ci,
+            audit_today,
+            actions,
+            proc_root,
+            edit_commit_json,
+        },
+    );
+    exit_after_finish(code, injector.finish())
+}
+
+fn exit_after_finish(code: i32, finished: io::Result<()>) -> i32 {
+    if code != 0i32 {
+        return code;
+    }
+    match check_stdout_write(finished) {
+        Ok(()) => 0,
+        Err(exit) => exit,
+    }
+}

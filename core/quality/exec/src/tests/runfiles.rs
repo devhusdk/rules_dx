@@ -1,6 +1,6 @@
-use super::{command, plan, run_plan, stage, step, temp};
+use super::{command, copy_executable, plan, run_plan, stage, step, temp};
+use crate::launcher;
 use crate::schema::{EXECROOT, Runfiles};
-use crate::{launcher, spawn};
 use dx_testing::fake_tool;
 use std::ffi::OsString;
 use std::fs;
@@ -13,7 +13,7 @@ fn a_runfiles_command_points_the_program_at_the_tree_beside_it() {
     let name = tool.file_name().expect("tool name").to_owned();
     let copied = root.join("bin").join(&name);
     fs::create_dir_all(root.join("bin")).expect("bin");
-    spawn::copy_executable(&tool, &copied).expect("copy tool");
+    copy_executable(&tool, &copied).expect("copy tool");
     let mut tree_name = name;
     tree_name.push(".runfiles");
     let tree = root.join("bin").join(tree_name);
@@ -45,7 +45,7 @@ fn an_own_if_present_command_points_the_program_at_its_manifest() {
     let name = tool.file_name().expect("tool name").to_owned();
     let copied = root.join("bin").join(&name);
     fs::create_dir_all(root.join("bin")).expect("bin");
-    spawn::copy_executable(&tool, &copied).expect("copy tool");
+    copy_executable(&tool, &copied).expect("copy tool");
     let mut manifest_name = name;
     manifest_name.push(".runfiles_manifest");
     let manifest = root.join("bin").join(manifest_name);

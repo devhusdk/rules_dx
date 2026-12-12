@@ -1,7 +1,7 @@
 use quality_adapter::json_schema::{self, Filetype, declared_schema};
 use quality_commands::commands;
 use quality_commands::launch::{LaunchError, ResolvedTool};
-use quality_exec::file_url;
+use quality_exec_schema::file_url;
 use quality_finding::common::FileFinding;
 use quality_parsers_markup::biome::{parse_biome_format, parse_biome_lint};
 use quality_parsers_markup::djlint::{djlint_ran, parse_djlint, parse_djlint_format};

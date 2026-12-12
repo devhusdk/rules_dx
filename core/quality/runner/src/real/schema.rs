@@ -7,7 +7,7 @@ use quality_preflight::buf_preflight;
 
 use super::check::{CheckCall, ToolDef, without_scratch_root};
 use super::{Path, PathBuf, RealBackend, RunnerError, commands, execution, parsed};
-use quality_exec::schema::EXECROOT;
+use quality_exec_schema::schema::EXECROOT;
 use std::fs;
 use std::path;
 use std::path::Component;

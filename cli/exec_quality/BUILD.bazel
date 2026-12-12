@@ -44,7 +44,7 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/tool_resolve:dx_tool_resolve",
         "//core/quality/result:quality_result",
-        "//core/quality/runner:quality_runner_lib",
+        "//core/quality/runner:quality_runner_live",
     ],
 )
 
@@ -119,7 +119,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//cli/tool_resolve:dx_tool_resolve",
         "//core/quality/result:quality_result",
-        "//core/quality/runner:quality_runner_lib",
+        "//core/quality/runner:quality_runner_live",
         "//tools/testing:dx_testing",
     ],
 )

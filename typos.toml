@@ -39,6 +39,7 @@ implicits = "implicits"
 mis = "mis"
 mak = "mak"
 xdescribe = "xdescribe"
+writeable = "writeable"
 
 [files]
 extend-exclude = [

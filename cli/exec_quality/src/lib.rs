@@ -57,7 +57,6 @@ use dx_plan::resolve::{
     MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, bound_config_files, path_filter,
     with_source_labels,
 };
-use quality_runner::split;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -990,7 +989,7 @@ fn collect_run(
                 let tag = format!("dx-link-{pid}-{nonce}");
                 let outcome =
                     link_check::run(&link_requests, &roots, temp_dir, &tag, &|job, output| {
-                        split::run_request(job, output, Some("link-check"))
+                        quality_runner_live::run_request(job, output, Some("link-check"))
                             .map_err(|error| error.to_string())
                     });
                 for result in &outcome.results {

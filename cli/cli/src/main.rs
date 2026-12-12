@@ -54,7 +54,6 @@ use dx_tool_resolve::cli;
 use dx_worktree::pool::lease_for_dir;
 use env_shard::writer;
 use quality_preflight::terraform_preflight;
-use quality_runner::entry;
 use quality_xml_check as xml_check;
 use std::env;
 use std::env::ArgsOs;
@@ -233,7 +232,7 @@ fn run_as_tool() -> Option<i32> {
             .collect()
     };
     Some(match tool {
-        Tool::Runner => entry::run_cli(&lossy(args)),
+        Tool::Runner => quality_runner_live::run_cli(&lossy(args)),
         Tool::QualityExec => quality_exec::run_cli(&lossy(args)),
         Tool::QualityParse => quality_worker::main_with(
             "quality_parse",

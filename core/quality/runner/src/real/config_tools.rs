@@ -397,9 +397,9 @@ pub(super) const TOOLS: &[ToolDef] = &[
             if backend.replay.is_none() {
                 let cwd = std::env::current_dir()
                     .map_err(|err| execution(tool_id, format!("working directory: {err}")))?;
-                quality_exec::oci::docker_archive(&cwd.join(source), &archive).map_err(|err| {
-                    execution(tool_id, format!("archive {}: {err}", source.display()))
-                })?;
+                quality_exec_schema::oci::docker_archive(&cwd.join(source), &archive).map_err(
+                    |err| execution(tool_id, format!("archive {}: {err}", source.display())),
+                )?;
                 for (config, target) in configs.iter().zip(&staged) {
                     let from = cwd.join(config);
                     let copied = target

@@ -1,0 +1,52 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
+
+package(default_visibility = VIS_QUALITY)
+
+rust_library(
+    name = "quality_spawn",
+    srcs = ["src/lib.rs"],
+    crate_name = "quality_spawn",
+    crate_root = "src/lib.rs",
+    deps = [
+        "//cli/process_core:dx_process_core",
+        "//core/quality/adapter/commands:quality_commands",
+    ],
+)
+
+rust_test(
+    name = "quality_spawn_test",
+    size = "small",
+    crate = ":quality_spawn",
+    data = [
+        "//javascript/private/ide:node_tool",
+        "//python/private/ide:python_tool",
+        "//tools/testing/process_probe",
+    ],
+    env = {
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe:process_probe)",
+        "DX_TEST_NODE": "$(rootpath //javascript/private/ide:node_tool)",
+        "DX_TEST_PYTHON": "$(rootpath //python/private/ide:python_tool)",
+    },
+    deps = [
+        "//cli/path:dx_path",
+        "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/adapter/commands:quality_commands",
+        "//core/quality/exec:quality_exec_schema",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

@@ -73,7 +73,7 @@ fn ruff_base(
         argv.push(OsString::from("--isolated"));
         if let Some(list) = dirs
             .map(str::to_owned)
-            .or_else(|| quality_exec::quoted_parent_dirs(files.iter().copied()))
+            .or_else(|| quality_exec_schema::quoted_parent_dirs(files.iter().copied()))
         {
             argv.push(OsString::from("--config"));
             argv.push(OsString::from(format!("src = [{list}]")));

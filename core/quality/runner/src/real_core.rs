@@ -141,7 +141,7 @@ pub(super) fn binary_fix(
 
 #[test]
 pub(super) fn real_spawn_reports_missing_binaries() {
-    let _unused = real_spawn(
+    let _unused = quality_spawn::spawn(
         &[OsString::from("/nonexistent-dx-tool-binary")],
         Path::new("/tmp"),
         &[],
@@ -1182,7 +1182,7 @@ pub(super) fn xml_check_without_a_declared_binary_fails_closed() {
         binary: scratch.path().join("quality_xml"),
         ..plain_tool()
     };
-    let backend = backend_for("xml_check", tool, real_spawn);
+    let backend = backend_for("xml_check", tool, quality_spawn::spawn);
     let error = backend
         .diagnose("xml_check", "lint", &single("a.xml", "<a/>\n"))
         .expect_err("xml_check without a binary is rejected");

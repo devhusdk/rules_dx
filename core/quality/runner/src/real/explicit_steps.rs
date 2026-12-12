@@ -17,7 +17,7 @@ use alloc::collections::BTreeSet;
 use core::str::from_utf8;
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
-use quality_exec::schema::{EXECROOT, Rendered, SCRATCH, SCRATCH_JSON};
+use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH, SCRATCH_JSON};
 use quality_preflight::api_spec_preflight;
 use quality_preflight::terraform_preflight;
 use serde_json::Value;

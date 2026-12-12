@@ -74,7 +74,6 @@ rust_library(
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
-        "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//core/quality/adapter:quality_adapter",
         "//core/quality/adapter/commands:quality_commands",
@@ -82,14 +81,50 @@ rust_library(
         "//core/quality/adapter/markup:quality_parsers_markup",
         "//core/quality/adapter/preflight:quality_preflight",
         "//core/quality/adapter/scripting:quality_parsers_scripting",
-        "//core/quality/exec:quality_exec_lib",
+        "//core/quality/exec:quality_exec_schema",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
-        "@dx_crates//clap",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
         "@dx_crates//thiserror",
+    ],
+)
+
+rust_library(
+    name = "quality_runner_live",
+    srcs = ["src/live.rs"],
+    crate_name = "quality_runner_live",
+    crate_root = "src/live.rs",
+    visibility = VIS_QUALITY + [
+        "//cli/cli:__pkg__",
+        "//cli/exec_quality:__pkg__",
+    ],
+    deps = [
+        ":quality_runner_lib",
+        "//cli/output:dx_output",
+        "//core/quality/adapter/spawn:quality_spawn",
+        "//core/quality/exec:quality_exec_lib",
+        "@dx_crates//clap",
+        "@dx_crates//tracing",
+    ],
+)
+
+rust_test(
+    name = "quality_runner_live_test",
+    size = "small",
+    srcs = ["src/live.rs"],
+    coverage_lib = ":quality_runner_live",
+    crate_name = "quality_runner_live",
+    crate_root = "src/live.rs",
+    deps = [
+        ":quality_runner_lib",
+        "//cli/output:dx_output",
+        "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/adapter/spawn:quality_spawn",
+        "//core/quality/exec:quality_exec_lib",
+        "@dx_crates//clap",
+        "@dx_crates//serde_json",
         "@dx_crates//tracing",
     ],
 )
@@ -100,7 +135,7 @@ rust_binary(
     crate_name = "quality_runner",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
-    deps = [":quality_runner_lib"],
+    deps = [":quality_runner_live"],
 )
 
 rust_binary(
@@ -267,7 +302,6 @@ rust_test(
         "//cli/archive:dx_archive_testing",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
-        "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter:quality_adapter",
@@ -276,18 +310,18 @@ rust_test(
         "//core/quality/adapter/markup:quality_parsers_markup",
         "//core/quality/adapter/preflight:quality_preflight",
         "//core/quality/adapter/scripting:quality_parsers_scripting",
+        "//core/quality/adapter/spawn:quality_spawn",
         "//core/quality/exec:quality_exec_lib",
+        "//core/quality/exec:quality_exec_schema",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
         "//core/quality/tools/xml:quality_xml_check",
         "//tools/testing:dx_testing",
-        "@dx_crates//clap",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
         "@dx_crates//tempfile",
         "@dx_crates//thiserror",
-        "@dx_crates//tracing",
     ],
 )
 

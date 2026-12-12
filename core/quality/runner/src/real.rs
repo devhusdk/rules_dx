@@ -37,9 +37,9 @@ use std::path::{Path, PathBuf};
 use dx_path::host::Os;
 use quality_commands::commands::{self, Invocation};
 use quality_commands::exec::{self, ChildOutput, MirrorFile};
-use quality_exec::schema::Run;
-use quality_exec::scratch::Scratch;
-use quality_exec::{launcher, wrapper};
+use quality_exec_schema::schema::Run;
+use quality_exec_schema::scratch::Scratch;
+use quality_exec_schema::{launcher, wrapper};
 
 use crate::RunnerError;
 
@@ -205,10 +205,16 @@ impl RealBackend {
             scratch_parent,
             scratch_roots: RefCell::new(Vec::new()),
             shard: String::new(),
-            spawn: real_spawn,
+            spawn: unset_spawn,
             tools,
             unsafe_fixes: false,
         }
+    }
+
+    #[must_use]
+    pub(crate) const fn with_spawn(mut self, spawn: SpawnFn) -> Self {
+        self.spawn = spawn;
+        self
     }
 
     fn run(
@@ -229,7 +235,7 @@ impl RealBackend {
         let cwd = scratch.root().join(&invocation.cwd_rel);
         let mut env = base_env(tool_id, tool, scratch)?;
         let socket_dir = if uses_short_socket_dir(Os::host(), tool_env::short_tmp(tool_id)) {
-            let short = quality_exec::scratch::ShortTmp::create()
+            let short = quality_exec_schema::scratch::ShortTmp::create()
                 .map_err(|err| execution(tool_id, format!("socket dir: {err}")))?;
             for &mut (ref key, ref mut value) in &mut env {
                 if key == "TMPDIR" || key == "TEMP" || key == "TMP" {
@@ -347,12 +353,16 @@ fn yamlfmt_document_start(tool: &RealTool) -> bool {
     tool.args.iter().any(|arg| arg == "document_start")
 }
 
-pub(crate) fn real_spawn(
+fn unset_spawn(
     argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
+    _cwd: &Path,
+    _env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    exec::spawn(argv, cwd, env)
+    Err(io::Error::other(format!(
+        "no spawner is set for {}",
+        argv.first()
+            .map_or_else(String::new, |arg| arg.to_string_lossy().into_owned())
+    )))
 }
 
 fn absolute_argv(argv: &[OsString]) -> Vec<OsString> {
@@ -570,7 +580,7 @@ fn base_env(
             )
             .map_err(|err| execution(tool_id, format!("path tool {}: {err}", helper.name)))?;
         }
-        quality_exec::env_key::set(&mut env, "PATH", dir.into_os_string());
+        quality_exec_schema::env_key::set(&mut env, "PATH", dir.into_os_string());
     }
     Ok(env)
 }
@@ -639,7 +649,7 @@ mod tests {
     use crate::RunnerError;
     use alloc::collections::{BTreeMap, BTreeSet};
     use dx_path::host::Os;
-    use quality_exec::schema::Runfiles;
+    use quality_exec_schema::schema::Runfiles;
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 

@@ -3,7 +3,7 @@ use quality_finding::common::FileFinding;
 use std::path::{Component, Path, PathBuf};
 
 use quality_commands::commands;
-use quality_exec::scratch::Scratch;
+use quality_exec_schema::scratch::Scratch;
 use quality_finding::TextPosition;
 use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_manifest::rendered::{RenderedFile, join_rel};
@@ -15,7 +15,7 @@ use super::split::{CheckInput, tokenized};
 use super::{
     RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed, preflight_finding,
 };
-use quality_exec::schema::{FILES, Rendered};
+use quality_exec_schema::schema::{FILES, Rendered};
 
 const RENDERED_REL: &str = "dx-helm/rendered.yaml";
 const CONTEXT_REL: &str = "dx-helm/context.json";
@@ -450,10 +450,11 @@ pub(super) fn plan(input: &CheckInput<'_>, root: &str) -> Result<Explicit, Runne
         input.scratch_root.join(RENDERED_REL).as_os_str(),
     )?;
     let docs = tokenized(TOOL, root, docs_dir(TOOL, input.scratch)?.as_os_str())?;
-    let mut documents_of_template = Rendered::default();
-    documents_of_template.chart_root = context.chart_root;
-    documents_of_template.docs = docs;
-    documents_of_template.from.clone_from(&rendered_at);
+    let documents_of_template = Rendered {
+        chart_root: context.chart_root,
+        docs,
+        from: rendered_at.clone(),
+    };
     Ok(Explicit {
         gates: vec![
             Gate::default(),

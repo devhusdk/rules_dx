@@ -4,12 +4,9 @@ extern crate alloc;
 
 pub mod build_deps;
 use alloc::collections::BTreeSet;
-use clap as _;
 use core::fmt::Debug;
 use dx_path::proto_validate;
 use prost as _;
-
-use tracing as _;
 
 use proto::{
     Capability, Convergence, Diagnostic, Edit, FileEdits, FileSnapshot, QualityResult, Severity,

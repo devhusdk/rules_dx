@@ -660,7 +660,7 @@ mod semanticdb_tests {
     #[test]
     fn scalafix_classpath_is_repeatable_on_one_scratch() {
         let dir = dx_test_scratch::tempdir("dx-quality-");
-        let scratch = quality_exec::scratch::Scratch::create(dir.path()).expect("scratch");
+        let scratch = quality_exec_schema::scratch::Scratch::create(dir.path()).expect("scratch");
         let rel = "dx-scalafix/owned/a.jar";
         let source = jar(dir.path(), &["META-INF/semanticdb/src/A.scala.semanticdb"]);
         let target = scratch.root().join(rel);

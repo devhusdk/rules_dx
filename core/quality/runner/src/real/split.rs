@@ -7,11 +7,11 @@ use super::{
 };
 use alloc::collections::{BTreeSet, VecDeque};
 use dx_path::host::Os;
-use quality_exec::schema::{
+use quality_exec_schema::schema::{
     Command, FILE_DIRS, FILES, Fix, FixGroup, PathTool, Run, SCRATCH, SCRATCH_JSON, SCRATCH_URL,
     Stage, Step,
 };
-use quality_exec::{Root, file_url};
+use quality_exec_schema::{Root, file_url};
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -158,8 +158,8 @@ impl Replay {
                 restore_files(tool_id, &run, &roots)?;
                 return Ok(ChildOutput {
                     code: run.code,
-                    stderr: quality_exec::detokenized(&run.stderr, &roots),
-                    stdout: quality_exec::detokenized(&run.stdout, &roots),
+                    stderr: quality_exec_schema::detokenized(&run.stderr, &roots),
+                    stdout: quality_exec_schema::detokenized(&run.stdout, &roots),
                 });
             }
             if !run.optional {
@@ -191,14 +191,14 @@ pub(super) fn required_config<'input>(
 fn restore_files(tool_id: &str, run: &Run, roots: &[Root<'_>]) -> Result<(), RunnerError> {
     for (path, bytes) in &run.files {
         let target = PathBuf::from(
-            String::from_utf8_lossy(&quality_exec::detokenized(path.as_bytes(), roots))
+            String::from_utf8_lossy(&quality_exec_schema::detokenized(path.as_bytes(), roots))
                 .into_owned(),
         );
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)
                 .map_err(|err| execution(tool_id, format!("create {}: {err}", parent.display())))?;
         }
-        fs::write(&target, quality_exec::detokenized(bytes, roots))
+        fs::write(&target, quality_exec_schema::detokenized(bytes, roots))
             .map_err(|err| execution(tool_id, format!("restore {}: {err}", target.display())))?;
     }
     Ok(())
@@ -306,10 +306,12 @@ fn planned_command(
             tokenized(tool_id, root, &value)?,
         ));
     }
-    let mut command = Command::default();
-    command.path_tools = planned_path_tools(tool_id, tool)?;
-    command.argv = argv;
-    command.argv_limit = argv_limit;
+    let mut command = Command {
+        path_tools: planned_path_tools(tool_id, tool)?,
+        argv,
+        argv_limit,
+        ..Command::default()
+    };
     command.cwd.clone_from(&invocation.cwd_rel);
     command.env = env;
     command.make_dirs = made.dirs;
@@ -525,19 +527,23 @@ fn split_stage_in(
             return Err(execution(tool_id, format!("{tool_id} has no split plan")));
         }
         Some(fixer) => {
-            let mut fix = Fix::default();
-            fix.accept = fixer.accept;
-            fix.batch_budget = u64::try_from(fixer.batch_budget).unwrap_or(u64::MAX);
-            fix.cell_sources = fixer.cell_sources;
-            fix.crash = fixer.crash;
-            fix.match_newlines = fixer.match_newlines;
-            fix.outputs_only = fixer.outputs_only;
-            fix.quiet_stderr = fixer.quiet_stderr;
-            fix.command = planned_command(tool_id, tool, &fixer.invocation, root)?;
+            let mut fix = Fix {
+                accept: fixer.accept,
+                batch_budget: u64::try_from(fixer.batch_budget).unwrap_or(u64::MAX),
+                cell_sources: fixer.cell_sources,
+                crash: fixer.crash,
+                match_newlines: fixer.match_newlines,
+                outputs_only: fixer.outputs_only,
+                quiet_stderr: fixer.quiet_stderr,
+                command: planned_command(tool_id, tool, &fixer.invocation, root)?,
+                ..Fix::default()
+            };
             fix.command.make_files.extend(made_configs.iter().cloned());
             for group in &fixer.groups {
-                let mut spawn = FixGroup::default();
-                spawn.command = planned_command(tool_id, tool, &group.invocation, root)?;
+                let mut spawn = FixGroup {
+                    command: planned_command(tool_id, tool, &group.invocation, root)?,
+                    ..FixGroup::default()
+                };
                 if let Some(merged) = group.merged.as_ref() {
                     spawn.command.make_files.push((
                         tokenized(tool_id, root, merged.0.as_os_str())?,

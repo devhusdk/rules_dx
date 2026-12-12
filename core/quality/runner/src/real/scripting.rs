@@ -9,7 +9,7 @@ use quality_adapter::parsers::mix_format::parse_mix_format;
 use quality_adapter::parsers::ormolu::parse_ormolu;
 use quality_adapter::parsers::pkl_lsp::parse_pkl_lsp;
 use quality_commands::commands;
-use quality_exec::schema::EXECROOT;
+use quality_exec_schema::schema::EXECROOT;
 use quality_finding::common::FileFinding;
 use quality_parsers_markup::yamllint::parse_yamllint;
 use quality_parsers_scripting::jet::parse_jet;

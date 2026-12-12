@@ -4,8 +4,7 @@ use super::fixtures::{
     tool_request,
 };
 use super::tools::{BUF, TY, TY_NOTEBOOK};
-use crate::entry::RunnerError;
-use crate::split::{plan, run_request};
+use crate::split::plan;
 use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH};
 use serde_json::json;
 use std::fs;
@@ -304,29 +303,4 @@ fn pmd_plans_one_dir_flag_per_file_as_the_full_runner_passes_them() {
         ],
         "{argv:?}"
     );
-}
-
-#[test]
-fn a_failed_exec_keeps_its_message_and_leaves_no_scratch_or_temp_files() {
-    let tool = Tool {
-        class: "markdown",
-        file: "docs/a.md",
-        id: "lychee",
-    };
-    let (_dir, root, request) = tool_request(&tool, "lint", "[b](b.md)\n");
-    let output = root.join("out.pb");
-    let error = run_request(
-        request.to_str().unwrap(),
-        output.to_str().unwrap(),
-        Some("link-check"),
-    )
-    .expect_err("missing binary");
-    let RunnerError::ExecFailed(detail) = error else {
-        panic!("unexpected error: {error:?}")
-    };
-    assert!(!detail.is_empty() && !detail.contains("exited"), "{detail}");
-    let scratch: Vec<_> = fs::read_dir(root.join("scratch")).unwrap().collect();
-    assert!(scratch.is_empty(), "{scratch:?}");
-    assert!(!root.join("out.pb.plan.json").exists());
-    assert!(!root.join("out.pb.capture.json").exists());
 }

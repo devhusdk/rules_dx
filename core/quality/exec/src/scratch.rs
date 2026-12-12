@@ -62,7 +62,8 @@ impl Scratch {
         Err(last)
     }
 
-    pub(crate) fn remove(&self, rel: &str) -> io::Result<()> {
+    #[inline]
+    pub fn remove(&self, rel: &str) -> io::Result<()> {
         match fs::remove_file(self.resolve(Path::new(rel))?) {
             Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
             Ok(()) | Err(_) => Ok(()),
@@ -113,7 +114,8 @@ impl Scratch {
         &self.root
     }
 
-    pub(crate) fn write(&self, rel: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+    #[inline]
+    pub fn write(&self, rel: &str, bytes: &[u8]) -> io::Result<PathBuf> {
         let absolute = self.resolve(Path::new(rel))?;
         if let Some(parent) = absolute.parent() {
             fs::create_dir_all(parent)?;

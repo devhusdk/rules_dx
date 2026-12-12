@@ -165,6 +165,7 @@ rust_binary(
         "//core/quality/markdown:quality_markdown_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/runner:quality_runner_lib",
+        "//core/quality/runner:quality_runner_live",
         "//core/quality/tools/diff:diff_lib",
         "//core/quality/tools/xml:quality_xml_check",
         "//core/quality/worker:quality_worker",

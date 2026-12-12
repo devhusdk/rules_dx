@@ -1,9 +1,9 @@
-use super::{plan, run_plan, running, stage, step, temp};
+use super::{copy_executable, plan, run_plan, running, stage, step, temp};
 use crate::engine::without_verbatim;
 use crate::schema::{EXECROOT, SCRATCH_PARENT, SCRATCH_URL, Step};
 #[cfg(unix)]
 use crate::scratch::{SHORT_PREFIX, ShortTmp};
-use crate::{Root, detokenized, execute, expanded, file_url, scrubbed, spawn, tokenized};
+use crate::{Root, detokenized, execute, expanded, file_url, scrubbed, tokenized};
 use core::time::Duration;
 use dx_testing::fake_tool;
 use std::fs;
@@ -309,7 +309,7 @@ fn a_capture_names_the_exec_root_and_its_real_copy_only_by_token() {
     let tool_name = dx_path::host::host_filename("tool");
     fs::create_dir_all(&exec_root).expect("exec root");
     fs::create_dir_all(real.join("bin")).expect("bin");
-    spawn::copy_executable(Path::new(&fake_tool()), &real.join("bin").join(&tool_name))
+    copy_executable(Path::new(&fake_tool()), &real.join("bin").join(&tool_name))
         .expect("copy tool");
     dx_os_sys_core::fs::link_dir(&real.join("bin"), &exec_root.join("bin")).expect("link bin");
     let parent = root.join("scratch");
@@ -397,7 +397,7 @@ fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
     let repo = joined(&root, &["out", "external", "repo"]);
     fs::create_dir_all(exec_root.join("external")).expect("external");
     fs::create_dir_all(repo.join("bin")).expect("bin");
-    spawn::copy_executable(
+    copy_executable(
         Path::new(&fake_tool()),
         &repo.join("bin").join(dx_path::host::host_filename("tool")),
     )

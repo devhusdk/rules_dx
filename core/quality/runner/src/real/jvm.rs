@@ -13,7 +13,7 @@ use quality_commands::commands;
 use super::check::ToolDef;
 use super::split::{SplitCheck, required_config};
 use super::{Path, PathBuf, RealBackend, execution, missing_base, parsed, reanchor};
-use quality_exec::schema::FILES_COMMA_JOINED;
+use quality_exec_schema::schema::FILES_COMMA_JOINED;
 use std::fs;
 
 pub(super) const TOOLS: &[ToolDef] = &[

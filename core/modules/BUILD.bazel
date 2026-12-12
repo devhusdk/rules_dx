@@ -122,13 +122,17 @@ rust_binary(
     name = "lang_projections",
     srcs = ["lang_projections.rs"],
     visibility = ["//visibility:private"],
-    deps = ["@dx_crates//serde_json"],
+    deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "@dx_crates//serde_json",
+    ],
 )
 
 rust_test(
     name = "lang_projections_test",
     size = "small",
     crate = ":lang_projections",
+    deps = ["//cli/atomic_fs:dx_atomic_fs"],
 )
 
 genquery(

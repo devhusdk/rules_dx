@@ -10,6 +10,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use dx_atomic_fs::path_io;
 use serde_json::{Map, Value};
 
 const CORE_FAMILY_KEYS: [&str; 3] = ["owner", "classes", "defaults"];
@@ -129,7 +130,7 @@ struct CellShape<'row> {
 }
 
 fn read_manifest(path: &Path) -> Result<Value, String> {
-    let text = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let text = path_io::read_to_string(path).map_err(|error| error.to_string())?;
     serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
 }
 
@@ -1566,8 +1567,7 @@ fn render(
             let src = named
                 .get("all_languages_src")
                 .ok_or("all_languages.bzl needs all_languages_src=<path>")?;
-            let current =
-                fs::read_to_string(src).map_err(|error| format!("{}: {error}", src.display()))?;
+            let current = path_io::read_to_string(src).map_err(|error| error.to_string())?;
             all_languages_bzl(manifests, core, &current)
         }
         "conformance_quality.bzl" => conformance_quality_bzl(manifests),

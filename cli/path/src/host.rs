@@ -178,6 +178,25 @@ where
 
 #[must_use]
 #[inline]
+pub const fn home_var(os: Os) -> &'static str {
+    match os {
+        Os::Windows => "USERPROFILE",
+        Os::Linux | Os::Macos => "HOME",
+    }
+}
+
+/// Finds the non-empty home variable that `os` uses, returning the raw value.
+#[must_use]
+#[inline]
+pub fn home_for<T>(env_get: impl Fn(&str) -> Option<T>, os: Os) -> Option<T>
+where
+    T: AsRef<std::ffi::OsStr>,
+{
+    env_get(home_var(os)).filter(|value| !value.as_ref().is_empty())
+}
+
+#[must_use]
+#[inline]
 pub fn is_reserved_device(name: &str) -> bool {
     let stem = name
         .split(['.', ':'])
@@ -191,6 +210,62 @@ pub fn is_reserved_device(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lookup<'pairs>(
+        pairs: &'pairs [(&'pairs str, &'pairs str)],
+    ) -> impl Fn(&str) -> Option<String> + 'pairs {
+        move |name| {
+            pairs
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| (*value).to_owned())
+        }
+    }
+
+    #[test]
+    fn home_for_reads_only_the_variable_of_the_os() {
+        let both = [("HOME", "/h"), ("USERPROFILE", "C:\\u")];
+        assert_eq!(home_for(lookup(&both), Os::Linux).as_deref(), Some("/h"));
+        assert_eq!(home_for(lookup(&both), Os::Macos).as_deref(), Some("/h"));
+        assert_eq!(
+            home_for(lookup(&both), Os::Windows).as_deref(),
+            Some("C:\\u")
+        );
+    }
+
+    #[test]
+    fn home_for_ignores_unset_and_empty_values() {
+        let empty = [("HOME", ""), ("USERPROFILE", "")];
+        assert_eq!(home_for(lookup(&empty), Os::Linux), None);
+        assert_eq!(home_for(lookup(&empty), Os::Windows), None);
+        let other = [("USERPROFILE", "C:\\u")];
+        assert_eq!(home_for(lookup(&other), Os::Linux), None);
+    }
+
+    #[test]
+    fn home_for_returns_relative_values_unfiltered() {
+        let relative = [("HOME", "rel")];
+        assert_eq!(
+            home_for(lookup(&relative), Os::Linux).as_deref(),
+            Some("rel")
+        );
+    }
+
+    #[test]
+    fn home_var_names_the_variable_per_os() {
+        assert_eq!(home_var(Os::Linux), "HOME");
+        assert_eq!(home_var(Os::Macos), "HOME");
+        assert_eq!(home_var(Os::Windows), "USERPROFILE");
+    }
+
+    #[test]
+    fn home_with_prefers_home_then_userprofile() {
+        let both = [("HOME", "/h"), ("USERPROFILE", "/u")];
+        assert_eq!(home_with(lookup(&both)).as_deref(), Some("/h"));
+        let fallback = [("HOME", ""), ("USERPROFILE", "/u")];
+        assert_eq!(home_with(lookup(&fallback)).as_deref(), Some("/u"));
+        assert_eq!(home_with(lookup(&[])), None);
+    }
 
     #[test]
     fn strip_executable_suffix_drops_only_a_known_suffix() {

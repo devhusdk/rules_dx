@@ -421,9 +421,22 @@ fn lock_exclusive_waiting(
     }
 }
 
+#[cfg(all(test, unix))]
+pub(crate) mod test_util {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::Path;
+
+    pub(crate) fn chmod(path: &Path, mode: u32) {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use crate::test_util::chmod;
 
     fn dir_entries(dir: &Path) -> Vec<String> {
         fs::read_dir(dir)
@@ -694,7 +707,7 @@ mod tests {
             let scratch = dx_test_scratch::scratch("dx-atomic-fs-mode-").unwrap();
             let executable = scratch.path().join("run.sh");
             write_atomic(&executable, b"echo hi\n").expect("create executable");
-            fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).expect("chmod 755");
+            chmod(&executable, 0o755);
             write_atomic(&executable, b"echo updated\n").expect("overwrite executable");
             assert_eq!(fs::read(&executable).expect("read back"), b"echo updated\n");
             assert_eq!(
@@ -707,7 +720,7 @@ mod tests {
             );
             let private = scratch.path().join("secret.txt");
             write_atomic(&private, b"secret\n").expect("create private");
-            fs::set_permissions(&private, fs::Permissions::from_mode(0o600)).expect("chmod 600");
+            chmod(&private, 0o600);
             write_atomic(&private, b"rotated\n").expect("overwrite private");
             assert_eq!(fs::read(&private).expect("read back"), b"rotated\n");
             assert_eq!(
@@ -749,12 +762,6 @@ mod tests {
         write_atomic(&target, b"no-newline").expect("overwrite bare");
         assert_eq!(fs::read(&target).expect("read back"), b"no-newline");
         scratch.close().expect("cleanup");
-    }
-
-    #[cfg(unix)]
-    fn chmod(path: &Path, mode: u32) {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
     }
 
     #[cfg(unix)]

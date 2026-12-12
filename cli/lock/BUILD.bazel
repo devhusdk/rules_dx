@@ -97,6 +97,7 @@ rust_binary(
     crate_name = "fixture_resolver",
     crate_root = "tests/fixture_resolver.rs",
     deps = [
+        "//cli/path:dx_path",
         "@dx_crates//serde_json",
     ],
 )

@@ -240,6 +240,8 @@ fn unlink_entry(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use crate::test_util::chmod;
     use dx_os_sys_core::fs::symlink_file;
     use dx_test_scratch::scratch;
 
@@ -437,10 +439,7 @@ mod tests {
         let scratch = scratch("dx-fs-materialize-exec-").unwrap();
         let source = scratch.path().join("run.sh");
         fs::write(&source, b"#!/bin/sh\necho dx\n").expect("source");
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            fs::set_permissions(&source, fs::Permissions::from_mode(0o755)).expect("chmod source");
-        }
+        chmod(&source, 0o755);
         let destination = scratch.path().join("copied.sh");
         assert_eq!(
             materialize_file_with(&source, &destination, LinkPolicy::LinkOrCopy, &refuses_link)
@@ -619,12 +618,6 @@ mod tests {
         fs::metadata(path).expect("metadata").permissions().mode() & 0o777
     }
 
-    #[cfg(unix)]
-    fn chmod(path: &Path, mode: u32) {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
-    }
-
     #[test]
     #[cfg(unix)]
     fn replaces_a_read_only_destination() {
@@ -683,16 +676,13 @@ mod tests {
         fs::write(&source, b"config = true\n").expect("source");
         let parent = scratch.path().join("locked");
         fs::create_dir_all(&parent).expect("parent");
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            fs::set_permissions(&parent, fs::Permissions::from_mode(0o555)).expect("chmod 555");
-        }
+        chmod(&parent, 0o555);
         let result = materialize_file(&source, &parent.join("out.toml"), LinkPolicy::LinkOrCopy);
         {
             use std::os::unix::fs::PermissionsExt as _;
             let mode = fs::metadata(&parent).expect("parent").permissions().mode();
             assert_eq!(mode & 0o777, 0o555, "the parent mode is not forced");
-            fs::set_permissions(&parent, fs::Permissions::from_mode(0o755)).expect("chmod back");
+            chmod(&parent, 0o755);
         }
         if dx_test_scratch::running_as_root() {
             let _unused = result.expect("root writes through the mode");

@@ -116,7 +116,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn init_writes_the_checked_in_files() {
+    #[ignore = "conformance case"]
+    fn conformance_case() {
         let lang = dx_testing::env_text("DX_CONSUMER_LANG");
         let files = fixture(&lang).expect("consumer fixture");
         for required in ["BUILD.bazel", STORED_MODULE] {
@@ -154,5 +155,17 @@ mod tests {
                 differences.join("\n")
             );
         }
+    }
+
+    #[test]
+    fn case_filter_names_conformance_case() {
+        let filter = dx_testing::env_text("DX_CONFORMANCE_CASE_FILTER");
+        let crate_name = module_path!().split("::").next().unwrap_or_default();
+        let path = core::any::type_name_of_val(&conformance_case);
+        assert_eq!(
+            path.strip_prefix(crate_name)
+                .and_then(|rest| rest.strip_prefix("::")),
+            Some(filter.as_str())
+        );
     }
 }

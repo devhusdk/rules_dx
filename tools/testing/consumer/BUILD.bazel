@@ -4,10 +4,23 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
+load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(":fixtures.bzl", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
 
 exports_files(["consumer_module.tmpl"])
+
+rust_test(
+    name = "runner",
+    size = "small",
+    srcs = ["fixture_test.rs"],
+    crate_name = "consumer_fixture_test",
+    env = {"DX_CONFORMANCE_CASE_FILTER": CASE_FILTER},
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
 
 consumer_fixture_tests(
     name = "fixture_tests",

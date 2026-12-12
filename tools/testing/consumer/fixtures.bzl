@@ -1,7 +1,8 @@
 """The consumer fixtures and the test of each."""
 
+load("//core:native_test.bzl", "native_test")
 load("//dx:generate.bzl", "GENERATE_EXCLUDES")
-load("//rust:defs.bzl", "rust_test")
+load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 
 CONSUMER_FIXTURES = [
     "ansible",
@@ -114,16 +115,16 @@ CONSUMER_ROWS = [
 ]
 
 def consumer_fixture_tests(name, size):
-    """Declares one test per consumer fixture that runs dx init on a copy of its sources, and a suite of them."""
+    """Declares one native_test per consumer fixture over the shared :runner, and a suite of them."""
     tests = []
     for lang in CONSUMER_FIXTURES:
         test = lang + "_consumer_test"
         tests.append(":" + test)
-        rust_test(
+        native_test(
             name = test,
             size = size,
-            srcs = ["fixture_test.rs"],
-            crate_name = "consumer_fixture_test",
+            src = ":runner",
+            args = ["--ignored", "--exact", CASE_FILTER],
             data = [
                 "pending.txt",
                 "//cli/cli:dx",
@@ -140,10 +141,6 @@ def consumer_fixture_tests(name, size):
                 "DX_CONSUMER_PENDING": "$(rootpath pending.txt)",
             },
             tags = ["consumer-row:" + lang] if lang in CONSUMER_ROWS else [],
-            deps = [
-                "//cli/test_scratch:dx_test_scratch",
-                "//tools/testing:dx_testing",
-            ],
         )
     native.test_suite(
         name = name,

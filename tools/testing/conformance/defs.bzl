@@ -10,7 +10,6 @@ load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//core/quality:families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
 load("//core/quality:families/xml.bzl", "real_xml_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_results", "config_subject_rule")
-load("//rust:defs.bzl", "rust_test")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_branches")
 load(":pending.bzl", "PENDING")
 load(":quality.bzl", "QUALITY_SUBJECTS")
@@ -107,15 +106,7 @@ _CORE_QUALITY_SUBJECTS = {
     "vue": _JS_QUALITY_SUBJECTS,
 }
 
-_CONFORMANCE_QUALITY = Label("//tools/testing/conformance:conformance_quality")
-
-_RUNFILES_MANIFEST = Label("//tools/testing/conformance:runfiles_manifest.rs")
-
-_RUNNER = Label("//tools/testing/conformance:runner_test.rs")
-
-_RUNNER_SRCS = [_RUNNER, _RUNFILES_MANIFEST]
-
-_RUNNER_DEPS = [_CONFORMANCE_QUALITY, Label("//tools/testing:dx_testing")]
+_RUNNER = Label("//tools/testing/conformance:runner")
 
 CASE_FILTER = "tests::conformance_case"
 
@@ -393,12 +384,10 @@ def dx_coverage_test(name, subject, covered_source, args = [], size = "small", *
         testonly = True,
         visibility = ["//visibility:private"],
     )
-    rust_test(
+    _case(
         name = name + "_off",
-        srcs = _RUNNER_SRCS,
-        crate_root = _RUNNER,
+        runner = _RUNNER,
         data = [":" + name + "_off_subject"],
-        deps = _RUNNER_DEPS,
         env = dict(
             args_env,
             DX_CONFORMANCE_MODE = "coverage_off",
@@ -415,12 +404,10 @@ def dx_coverage_test(name, subject, covered_source, args = [], size = "small", *
         testonly = True,
         visibility = ["//visibility:private"],
     )
-    rust_test(
+    _case(
         name = name,
-        srcs = _RUNNER_SRCS,
-        crate_root = _RUNNER,
+        runner = _RUNNER,
         data = [":" + name + "_subject"],
-        deps = _RUNNER_DEPS,
         env = dict(
             args_env,
             DX_CONFORMANCE_MODE = "coverage",
@@ -462,12 +449,10 @@ def _quality_case(name, lang, kind, mode, fixture, source, text, subject_rule, s
         target_compatible_with = compatible,
         visibility = ["//visibility:private"],
     )
-    rust_test(
+    _case(
         name = name,
-        srcs = _RUNNER_SRCS,
-        crate_root = _RUNNER,
+        runner = _RUNNER,
         data = [":" + name + "_results", source],
-        deps = _RUNNER_DEPS,
         env = {
             "DX_CONFORMANCE_MODE": mode,
             "DX_CONFORMANCE_SOURCE": "$(rlocationpath %s)" % source,
@@ -644,24 +629,20 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
                 **kwargs
             )
             continue
-        rust_test(
+        _case(
             name = prefix + test,
-            srcs = _RUNNER_SRCS,
-            crate_root = _RUNNER,
+            runner = _RUNNER,
             data = [subject],
-            deps = _RUNNER_DEPS,
             env = _env(mode, subject, text, failing_pattern),
             size = size,
             target_compatible_with = _compatible_with(lang, test, not_applicable),
             **kwargs
         )
 
-    rust_test(
+    _case(
         name = prefix + "coverage_off_test",
-        srcs = _RUNNER_SRCS,
-        crate_root = _RUNNER,
+        runner = _RUNNER,
         data = [":" + prefix + "coverage_off_subject"],
-        deps = _RUNNER_DEPS,
         env = _env("coverage_off", ":" + prefix + "coverage_off_subject", covered_source, failing_pattern),
         size = size,
         target_compatible_with = _compatible_with(lang, "coverage_test", not_applicable),
@@ -669,12 +650,10 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     )
 
     if lock:
-        rust_test(
+        _case(
             name = prefix + "lock_test",
-            srcs = _RUNNER_SRCS,
-            crate_root = _RUNNER,
+            runner = _RUNNER,
             data = [lock["lockfile"], lock["manifest"], lock["stale"], Label("//cli/depcheck")] + ([lock["binary"]] if "binary" in lock else []),
-            deps = _RUNNER_DEPS,
             env = {
                 "DX_CONFORMANCE_DEPCHECK": "$(rlocationpath %s)" % Label("//cli/depcheck"),
                 "DX_CONFORMANCE_ECOSYSTEM": lock["ecosystem"],
@@ -692,12 +671,10 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         )
 
     if runfiles:
-        rust_test(
+        _case(
             name = prefix + "runfiles_test",
-            srcs = _RUNNER_SRCS,
-            crate_root = _RUNNER,
+            runner = _RUNNER,
             data = [runfiles["binary"]],
-            deps = _RUNNER_DEPS,
             env = {
                 "DX_CONFORMANCE_ARGS": "_main/%s/%s" % (native.package_name(), runfiles["data"]),
                 "DX_CONFORMANCE_MODE": "runfiles",

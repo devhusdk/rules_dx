@@ -156,7 +156,7 @@ fn plan_collection(invocation: &Invocation, env: &mut Env<'_>) -> Result<Collect
             env.out,
             env.err,
             CODE_UNREADABLE_BEP,
-            &crate::startup::temp_path_not_utf8(),
+            &dx_exec_core::common::temp_path_not_utf8(dx_path::host::Os::host()),
         ));
     };
     let expanded: Option<Vec<String>> = match scope {

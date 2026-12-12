@@ -216,7 +216,7 @@ fn plan_docs_build(invocation: &Invocation, env: &mut Env<'_>) -> Result<DocsPla
             invocation.output,
             env.out,
             env.err,
-            &temp_path_not_utf8(),
+            &temp_path_not_utf8(Os::host()),
         ));
     };
     let extensions = dx_adopt::consumer_file_extensions(workspace);

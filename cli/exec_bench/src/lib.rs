@@ -566,7 +566,7 @@ fn plan_bench(invocation: &Invocation, env: &mut Env<'_>) -> Result<(BuildPlan, 
             env.out,
             env.err,
             CODE_UNREADABLE_BEP,
-            &temp_path_not_utf8(),
+            &temp_path_not_utf8(Os::host()),
         ));
     };
     let scope = ResolvedScope {

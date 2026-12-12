@@ -1,13 +1,13 @@
 use std::io;
 use std::path::Path;
 
-pub use dx_exec_core::common::temp_path_not_utf8;
 use dx_exec_core::common::temp_var;
+use dx_path::host::Os;
 
 #[must_use]
 #[inline]
 pub fn temp_dir_failure(base: &Path, error: &io::Error) -> String {
-    let var = temp_var();
+    let var = temp_var(Os::host());
     format!(
         "cannot create temporary directory {}: {error}; set {var} to a writable directory",
         base.display()

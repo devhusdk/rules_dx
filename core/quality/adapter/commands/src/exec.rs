@@ -1,5 +1,6 @@
 use core::time::Duration;
 use dx_atomic_fs::{EntryKind, LinkPolicy, Mechanism, classify, materialize_file, write_scratch};
+use dx_path::host::Os;
 use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, SpawnSpec,
 };
@@ -131,11 +132,11 @@ pub fn hermetic_env(
     extra: &[(OsString, OsString)],
     ambient: &[(OsString, OsString)],
 ) -> Vec<(OsString, OsString)> {
-    build_env(scratch, extra, ambient, cfg!(windows))
+    build_env(scratch, extra, ambient, Os::host())
 }
 
-fn fold_env_key(key: &OsStr, windows: bool) -> OsString {
-    if windows {
+fn fold_env_key(key: &OsStr, os: Os) -> OsString {
+    if os == Os::Windows {
         OsString::from(key.to_string_lossy().to_ascii_uppercase())
     } else {
         key.to_owned()
@@ -147,9 +148,9 @@ fn push_env_once(
     seen: &mut HashSet<OsString>,
     key: OsString,
     value: OsString,
-    windows: bool,
+    os: Os,
 ) {
-    if seen.insert(fold_env_key(&key, windows)) {
+    if seen.insert(fold_env_key(&key, os)) {
         out.push((key, value));
     }
 }
@@ -158,7 +159,7 @@ fn build_env(
     scratch: &Path,
     extra: &[(OsString, OsString)],
     ambient: &[(OsString, OsString)],
-    windows: bool,
+    os: Os,
 ) -> Vec<(OsString, OsString)> {
     let scratch = scratch.as_os_str().to_owned();
     let mut out = Vec::with_capacity(5 + extra.len() + 1);
@@ -170,23 +171,23 @@ fn build_env(
         (OsString::from("LANG"), OsString::from("C.UTF-8")),
         (OsString::from("TZ"), OsString::from("UTC")),
     ] {
-        push_env_once(&mut out, &mut seen, key, value, windows);
+        push_env_once(&mut out, &mut seen, key, value, os);
     }
     for row in extra {
         let key = &row.0;
         let value = &row.1;
-        push_env_once(&mut out, &mut seen, key.clone(), value.clone(), windows);
+        push_env_once(&mut out, &mut seen, key.clone(), value.clone(), os);
     }
-    if windows {
+    if os == Os::Windows {
         let kept: Vec<OsString> = WINDOWS_AMBIENT_KEYS
             .iter()
-            .map(|key| fold_env_key(OsStr::new(key), true))
+            .map(|key| fold_env_key(OsStr::new(key), Os::Windows))
             .collect();
         for row in ambient {
             let key = &row.0;
             let value = &row.1;
-            if kept.contains(&fold_env_key(key, true)) {
-                push_env_once(&mut out, &mut seen, key.clone(), value.clone(), windows);
+            if kept.contains(&fold_env_key(key, Os::Windows)) {
+                push_env_once(&mut out, &mut seen, key.clone(), value.clone(), os);
             }
         }
     }
@@ -486,18 +487,18 @@ mod tests {
 
     #[test]
     fn hermetic_env_pins_temp_over_ambient_and_extra() {
-        for windows in [false, true] {
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
             let env = build_env(
                 Path::new("/tmp/dx"),
                 &[pair("TMPDIR", "/evil"), pair("Temp", "/evil")],
                 &hostile_ambient(),
-                windows,
+                os,
             );
             for key in ["TMPDIR", "TEMP", "TMP"] {
                 assert_eq!(
                     value_of(&env, key),
                     Some(OsString::from("/tmp/dx")),
-                    "{key} stays pinned (windows={windows})"
+                    "{key} stays pinned ({os:?})"
                 );
             }
         }
@@ -532,8 +533,8 @@ mod tests {
 
     #[test]
     fn hermetic_env_never_leaks_user_profile_or_config_discovery() {
-        for windows in [false, true] {
-            let env = build_env(Path::new("/tmp/dx"), &[], &hostile_ambient(), windows);
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            let env = build_env(Path::new("/tmp/dx"), &[], &hostile_ambient(), os);
             for key in [
                 "PATH",
                 "HOME",
@@ -548,9 +549,9 @@ mod tests {
                 "HADOLINT_IGNORE",
             ] {
                 assert!(
-                    env.iter().all(|row| fold_env_key(&row.0, windows)
-                        != fold_env_key(OsStr::new(key), windows)),
-                    "{key} never leaks (windows={windows})"
+                    env.iter()
+                        .all(|row| fold_env_key(&row.0, os) != fold_env_key(OsStr::new(key), os)),
+                    "{key} never leaks ({os:?})"
                 );
             }
         }
@@ -558,12 +559,12 @@ mod tests {
 
     #[test]
     fn hermetic_env_inherits_only_system_root_on_windows() {
-        let unix = build_env(Path::new("/tmp/dx"), &[], &hostile_ambient(), false);
+        let unix = build_env(Path::new("/tmp/dx"), &[], &hostile_ambient(), Os::Linux);
         assert!(
             unix.iter().all(|row| &row.0 != "SystemRoot"),
             "unix inherits nothing"
         );
-        let windows = build_env(Path::new("/tmp/dx"), &[], &hostile_ambient(), true);
+        let windows = build_env(Path::new("/tmp/dx"), &[], &hostile_ambient(), Os::Windows);
         assert_eq!(
             value_of(&windows, "SystemRoot"),
             Some(OsString::from("C:\\Windows"))
@@ -571,7 +572,7 @@ mod tests {
         assert_eq!(
             windows
                 .iter()
-                .filter(|row| fold_env_key(&row.0, true) == "SYSTEMROOT")
+                .filter(|row| fold_env_key(&row.0, Os::Windows) == "SYSTEMROOT")
                 .count(),
             1,
             "exactly one system root"
@@ -584,7 +585,7 @@ mod tests {
             Path::new("/tmp/dx"),
             &[pair("SystemRoot", "D:\\alternate")],
             &hostile_ambient(),
-            true,
+            Os::Windows,
         );
         assert_eq!(
             value_of(&env, "SystemRoot"),
@@ -598,12 +599,12 @@ mod tests {
             Path::new("/tmp/dx"),
             &[pair("Path", "/first"), pair("PATH", "/second")],
             &[pair("SystemRoot", "C:\\one"), pair("SYSTEMROOT", "C:\\two")],
-            true,
+            Os::Windows,
         );
         assert_eq!(value_of(&env, "Path"), Some(OsString::from("/first")));
         assert_eq!(
             env.iter()
-                .filter(|row| fold_env_key(&row.0, true) == "PATH")
+                .filter(|row| fold_env_key(&row.0, Os::Windows) == "PATH")
                 .count(),
             1,
             "one PATH folding"

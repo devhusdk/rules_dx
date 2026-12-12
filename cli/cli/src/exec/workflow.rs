@@ -1,7 +1,6 @@
 use super::profile_report;
 use super::run::execute_run;
 use crate::exec::test_filter;
-use crate::startup;
 use dx_error::DxError;
 use dx_exec_core::common::ActionTally;
 use dx_exec_core::common::{
@@ -187,7 +186,7 @@ fn execute_checked(
             out,
             err,
             CODE_UNREADABLE_BEP,
-            &startup::temp_path_not_utf8(),
+            &dx_exec_core::common::temp_path_not_utf8(dx_path::host::Os::host()),
         );
     };
     let scope = OptionScope {

@@ -47,6 +47,7 @@ use dx_output::{
     ActionCounts, DiagnosticEvent, FindingCounts, FinishedCounts, NoticeEvent, OutputMode,
     Severity, command_finished, meets_threshold, notice_event, quality_started,
 };
+use dx_path::host::Os;
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
 use dx_plan::plan::{
     BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, rules_dx_label,
@@ -452,7 +453,7 @@ fn run_quality_request(
             env.out,
             env.err,
             CODE_UNREADABLE_BEP,
-            &temp_path_not_utf8(),
+            &temp_path_not_utf8(Os::host()),
         );
     };
     let rewritten = match rewrite_breaking_base(request, &mut env) {

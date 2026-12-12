@@ -146,18 +146,15 @@ pub fn resolve_runfile(env: &Env, rloc: &str) -> io::Result<PathBuf> {
 
 fn resolver_from(env: &Env) -> io::Result<dx_path::Resolver> {
     let var = |key: &str| env.var_os(key).map(OsStr::to_os_string);
-    let manifest = var("RUNFILES_MANIFEST_FILE");
-    let declared = manifest.as_ref().is_some_and(|value| !value.is_empty());
-    let resolved =
-        dx_path::Resolver::for_variables(manifest, var("RUNFILES_DIR"), var("TEST_SRCDIR"));
-    if declared {
-        return resolved;
-    }
-    resolved.or_else(|error| {
-        env::current_exe()
-            .and_then(|exe| dx_path::Resolver::for_executable(&exe))
-            .map_err(|_unlocated| error)
-    })
+    dx_path::Resolver::for_launch(
+        [
+            var("RUNFILES_MANIFEST_FILE"),
+            var("RUNFILES_DIR"),
+            var("TEST_SRCDIR"),
+        ],
+        env::args_os().next().map(PathBuf::from).as_deref(),
+        env::current_exe().ok().as_deref(),
+    )
 }
 
 pub(crate) fn resolve_runfile_anchored(env: &Env, rloc: &str, anchor: &str) -> io::Result<PathBuf> {

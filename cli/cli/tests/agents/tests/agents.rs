@@ -188,17 +188,7 @@ mod tests {
 
     fn consumer_repo(root: &Path, env: &Env, version: &str) {
         let origin = root.parent().expect("base").join("origin.git");
-        drop(dx_test_scratch::git_ok(
-            root.parent().expect("base"),
-            root.parent().expect("base"),
-            &[
-                "init",
-                "--quiet",
-                "--bare",
-                "--initial-branch=main",
-                origin.to_str().expect("utf8"),
-            ],
-        ));
+        dx_test_scratch::init_bare(&origin, root.parent().expect("base"));
         dx_test_scratch::init_main(root, root);
         write(
             &root.join("MODULE.bazel"),
@@ -457,17 +447,7 @@ mod tests {
     fn hook_repo(name: &str) -> (TempDir, PathBuf, Env) {
         let (guard, root, env) = scratch_env(name);
         let origin = root.parent().expect("base").join("origin.git");
-        drop(dx_test_scratch::git_ok(
-            root.parent().expect("base"),
-            root.parent().expect("base"),
-            &[
-                "init",
-                "--quiet",
-                "--bare",
-                "--initial-branch=main",
-                origin.to_str().expect("utf8"),
-            ],
-        ));
+        dx_test_scratch::init_bare(&origin, root.parent().expect("base"));
         dx_test_scratch::init_main(&root, &root);
         write(&root.join("MODULE.bazel"), "module(name = \"consumer\")\n");
         dx_test_scratch::commit_all(&root, &root, "base");

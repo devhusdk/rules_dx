@@ -695,11 +695,7 @@ pub(crate) fn build_template(root: &Path) {
     let origin = root.join("origin.git");
     let main = root.join("repo");
     fs::create_dir_all(&origin).expect("origin dir");
-    drop(dx_test_scratch::git_ok(
-        &origin,
-        &origin,
-        &["init", "--bare", "--quiet", "--initial-branch=main"],
-    ));
+    dx_test_scratch::init_bare(&origin, &origin);
     fs::create_dir_all(&main).expect("main dir");
     dx_test_scratch::init_main(&main, &main);
     for (repo, hooks) in [

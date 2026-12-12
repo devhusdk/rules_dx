@@ -271,13 +271,8 @@ mod tests {
         };
         fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
         fs::write(root.join("marker"), "one").expect("marker");
-        drop(dx_test_scratch::git_ok(root, root, &["init", "-q"]));
-        drop(dx_test_scratch::git_ok(root, root, &["add", "."]));
-        drop(dx_test_scratch::git_ok(
-            root,
-            root,
-            &["commit", "-q", "-m", "one"],
-        ));
+        dx_test_scratch::init_main(root, root);
+        dx_test_scratch::commit_all(root, root, "one");
         fs::write(root.join("dirty"), "uncommitted").expect("dirty");
 
         let here = fs::canonicalize(root).expect("canonical");

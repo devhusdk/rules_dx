@@ -27,7 +27,7 @@ pub use metrics::{
     ActionSummary, BuildTotals, MnemonicTime, collect_action_summary, collect_bes_url,
     collect_build_totals, collect_bytes_received,
 };
-pub use outputs::{OutputAccount, OutputEvents, collect_account, read_output_events};
+pub use outputs::{OutputAccount, OutputEvents, read_output_events};
 pub use test_outputs::{
     TestEvents, TestResultFile, TestResultRecord, TestSummaryRecord, UnbuiltTest,
     collect_test_events, configured_test, finished_test,

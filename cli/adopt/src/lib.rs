@@ -27,7 +27,7 @@ pub mod user_patches;
 pub mod version;
 pub mod watch;
 
-pub use avro_cpp::{AvroCpp, plan_avro_cpp};
+pub use avro_cpp::plan_avro_cpp;
 pub use error::AdoptError;
 pub use families::{
     FileSnapshot, consumer_file_extensions, consumer_quality_marks, content_marks,

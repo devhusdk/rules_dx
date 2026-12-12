@@ -1,9 +1,5 @@
 """Qualified upstream SDK selection for Rust Android application packaging."""
 
-load("//android/private/sdk:repos.bzl", "REQUIRED_LICENSES")
-
-APP_SDK_LICENSES = REQUIRED_LICENSES
-
 KNOWN_ABIS = ["arm64-v8a", "x86_64"]
 
 TUPLE_ABIS = {

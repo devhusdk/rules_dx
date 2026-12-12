@@ -92,6 +92,7 @@ Test | Passes when
 - A subject test is a fixture declared with the suite's `subject_rule`: a `lang.json` `entry_points` name that declares a test target. Outside the suite's transition it is incompatible.
 - A language without one lists `pass_test`, `fail_test` and `coverage_test` in `not_applicable`.
 - A suite test is an in-graph fixture test with `size = "small"` that runs a subject from runfiles with Bazel's test environment.
+- A suite test is a `native_test` over a shared runner (`:runner`, `:cross_runner`). It passes `--ignored --exact` and `CASE_FILTER` from `tools/testing/conformance/defs.bzl`, so it runs only the runner's ignored `conformance_case`. Each runner's `case_filter_names_conformance_case` test fails if `CASE_FILTER` does not name that function.
 - `lang.json` `platforms` is never empty. A suite test runs on each of them and is incompatible on any other.
 - The suite's `not_applicable` maps a test, or a test and platform, to a reason. Nothing else omits a suite test.
 - `tools/testing/conformance/pending.bzl` holds a `<lang> <test> <platform>` line per suite test that does not pass yet; `*` is every `lang.json` platform. Such a test is incompatible on that platform. The list only shrinks. A language without a suite has a `*` line for each test; its manifest rows are `pending`.

@@ -27,11 +27,7 @@ rust_library(
     ],
 )
 
-exports_files([
-    "quality.bzl",
-    "runfiles_manifest.rs",
-    "runner_test.rs",
-])
+exports_files(["quality.bzl"])
 
 rust_test(
     name = "cross_runner",
@@ -47,6 +43,21 @@ rust_test(
         "//tools/testing:dx_testing",
         "//tools/testing/image:dx_testing_image",
         "//tools/testing/msix:dx_testing_msix",
+    ],
+)
+
+rust_test(
+    name = "runner",
+    size = "small",
+    srcs = [
+        "runfiles_manifest.rs",
+        "runner_test.rs",
+    ],
+    crate_root = "runner_test.rs",
+    env = {"DX_CONFORMANCE_CASE_FILTER": CASE_FILTER},
+    deps = [
+        ":conformance_quality",
+        "//tools/testing:dx_testing",
     ],
 )
 

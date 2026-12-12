@@ -14,7 +14,7 @@ nuget xunit.analyzers 2.4.0
 nuget coverlet.console 10.1.1
 nuget Google.Protobuf 3.37.0
 nuget BenchmarkDotNet 0.15.8
-nuget Pragmastat = 14.0.1
+nuget Pragmastat = 3.2.4
 nuget SharpFuzz 2.3.0
 nuget SharpFuzz.CommandLine 2.3.0
 

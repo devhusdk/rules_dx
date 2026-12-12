@@ -256,6 +256,7 @@ _INERT_NATIVE_KINDS = {kind: True for kind in [
 _INERT_RULE_FILES = {Label(f): True for f in [
     "//cc/private/toolchain:select.bzl",
     "//core:failure_test.bzl",
+    "//core:native_test.bzl",
     "//core/private/testing:defs.bzl",
     "//core/quality:fixtures.bzl",
     "//core/quality:policy.bzl",

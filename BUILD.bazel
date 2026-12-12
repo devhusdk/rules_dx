@@ -512,8 +512,8 @@ filegroup(
         "//cli/generate:module_srcs",
         "//cli/generation_result:module_srcs",
         "//cli/gomod:module_srcs",
-        "//cli/hpc_coverage:module_srcs",
         "//cli/host_env:module_srcs",
+        "//cli/hpc_coverage:module_srcs",
         "//cli/http:module_srcs",
         "//cli/ide:module_srcs",
         "//cli/launcher:module_srcs",
@@ -1375,7 +1375,6 @@ real_source_target(
         "//gazelle/common/fixture:BUILD.bazel",
         "//gazelle/common/linktest:BUILD.bazel",
         "//gazelle/common/treetest:BUILD.bazel",
-        "//core/quality/testdata:unpipelined_fixture.bzl",
     ],
     tags = ["corpus"],
 )

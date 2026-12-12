@@ -144,7 +144,7 @@ NUGET
       OpenTelemetry.PersistentStorage.Abstractions (>= 1.1.1)
     Perfolizer (0.6.1)
       Pragmastat (>= 3.2.4)
-    Pragmastat (14.0.1)
+    Pragmastat (3.2.4)
     SharpFuzz (2.3)
       dnlib (>= 4.4)
       SharpFuzz.Common (>= 2.2)

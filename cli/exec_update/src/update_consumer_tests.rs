@@ -74,7 +74,7 @@ fn the_hermetic_cargo_launch_receives_the_proxy_environment() {
     let argv = cli::strings(&["/pinned/cargo", "update"]);
     let extra = [("CARGO_HOME".to_owned(), "/home".to_owned())];
     let network = [("HTTPS_PROXY".to_owned(), "http://proxy:3128".to_owned())];
-    launch_with(
+    let status = launch_with(
         &runner,
         std::path::Path::new("/ws"),
         &argv,
@@ -82,6 +82,7 @@ fn the_hermetic_cargo_launch_receives_the_proxy_environment() {
         &network,
     )
     .expect("launch");
+    assert_eq!(status, dx_process::ChildStatus::exited(0));
     let envs = runner.hermetic.borrow();
     assert_eq!(envs.len(), 1, "{envs:?}");
     assert!(

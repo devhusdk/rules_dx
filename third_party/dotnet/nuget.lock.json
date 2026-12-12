@@ -3855,10 +3855,10 @@
       {
         "archives": [
           {
-            "sha256": "9ee79f30351929c194c67dc4e5c3caa568ff898e71fb013a1a0f4ed3e4c38cb4",
+            "sha256": "e946de215844919144d015a775a1c701e866811d74dba224ea73e5ac7e58b399",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/pragmastat/14.0.1/pragmastat.14.0.1.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/pragmastat/3.2.4/pragmastat.3.2.4.nupkg"
             ]
           }
         ],
@@ -3867,13 +3867,13 @@
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-6GzxK1OnloVL1F1k0TBXudyxpfdeRTS/47cnr6m+v5rSggHCLyAt7npsPSetYxYaaluLuQEelmst7r5u7Zmk9Q=="
+          "nuget_sha512": "sha512-oj+1XqDcl7Cf0P/y1RqPKb8U/rbuMgUCC5z9lpnrS4ZjnOHbD0Cnc3YyTJfbyK8SrcumyrmmZcmKYNqJR9/tCA=="
         },
         "name": "Pragmastat",
         "provides": [
           "Pragmastat"
         ],
-        "version": "14.0.1"
+        "version": "3.2.4"
       },
       {
         "archives": [
@@ -4616,8 +4616,8 @@
     ]
   },
   "inputs": {
-    "paket.dependencies": "97ee8545b9184885f76414ac9d0040e4918f63e456968a091c868f67e081549c",
-    "paket.lock": "650ecd058b0809f86ce409757b96aa52624ae37a7bb8546ca457ef49ee8bb939"
+    "paket.dependencies": "05db15495e2f141cbf38497e16867f5e854ce8222340617b6980c0d8b866c388",
+    "paket.lock": "70f5fd42081cc6ad36fe48c8b157c8356b33efc7b47b9dda4ff6cb6aeb0389d1"
   },
   "packages": [],
   "schema": 1

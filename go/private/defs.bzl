@@ -84,8 +84,9 @@ def go_binary(name, *, srcs = None, visibility = None, **kwargs):
     dx_wrap_binary(name, _go_binary, _go_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = _cgo_kwargs(kwargs), **kwargs)
 
 def go_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over go_test. cgo is off unless set."""
+    """Minimal wrapper over go_test. cgo is off unless set; passing cases are reported."""
     kwargs = _warn(kwargs)
+    kwargs["env"] = {"GO_TEST_WRAP_TESTV": "1"} | kwargs.get("env", {})
     dx_wrap_test(name, _go_test, _go_forward_test, srcs, visibility = visibility, extra_forward_kwargs = _cgo_kwargs(kwargs), **kwargs)
 
 def go_fuzz_test(name, *, srcs = None, target, visibility = None, tags = None, **kwargs):

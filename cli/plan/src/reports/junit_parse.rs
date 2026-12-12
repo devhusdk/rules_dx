@@ -103,9 +103,9 @@ fn deserialize_report(text: &str) -> Result<quick_junit::Report, ReportError> {
     match quick_junit::Report::deserialize_from_str(&normalized) {
         Ok(report) => {
             if report.test_suites.is_empty() && normalized.contains("<testcase") {
-                let wrapped = format!(
-                    "<testsuites><testsuite name=\"dx\">{normalized}</testsuite></testsuites>"
-                );
+                let cases = without_testsuites_root(&normalized);
+                let wrapped =
+                    format!("<testsuites><testsuite name=\"dx\">{cases}</testsuite></testsuites>");
                 quick_junit::Report::deserialize_from_str(&wrapped)
                     .map_err(|err| junit_error(format!("malformed test XML: {err}")))
             } else {
@@ -191,6 +191,14 @@ fn strip_leading_decl(text: &str) -> &str {
         return after.trim_start();
     }
     text
+}
+
+fn without_testsuites_root(text: &str) -> &str {
+    let body = strip_leading_decl(text).trim();
+    body.strip_prefix("<testsuites")
+        .and_then(|rest| rest.split_once('>'))
+        .and_then(|(_, inner)| inner.strip_suffix("</testsuites>"))
+        .unwrap_or(body)
 }
 
 fn normalize_document(text: &str) -> String {
@@ -573,6 +581,18 @@ mod tests {
             .unwrap(),
         );
         drop(parse_test_xml(b"<testsuite><testcase name=\"a\"></testsuite>", 0, 0).unwrap_err());
+    }
+
+    #[test]
+    fn junit_parse_reads_testcases_directly_under_testsuites() {
+        let xml = r#"<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+  <testcase name="greetSaysHello()" status="run" result="completed" time="0.028">
+  </testcase>
+</testsuites>"#;
+        let cases = parse_test_xml(xml.as_bytes(), 0, 0).expect("bare testcases");
+        assert_eq!(cases.len(), 1);
+        assert_eq!(cases[0].name, "greetSaysHello()");
     }
 
     #[test]

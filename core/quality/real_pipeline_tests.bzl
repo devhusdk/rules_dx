@@ -1268,6 +1268,8 @@ def _full_request_impl(env, target):
     asserts.equals(env, [], [a.mnemonic for a in target.actions if a.mnemonic == "RustcCheck"], "crate checked twice")
     names = [n for n in _request_inputs(env) if n.endswith(".rustc-output")]
     asserts.equals(env, 1, len(names), "want one rustc output input: " + str(names))
+    if len(names) == 1:
+        asserts.false(env, names[0].endswith("_meta.rlib.rustc-output"), "unexpected hollow metadata output: " + names[0])
 
 def _check_request_impl(env, target):
     """Checks a crate without a pipelined metadata build is typechecked by one metadata-only rustc action."""
@@ -1294,7 +1296,7 @@ _rmeta_request_test = platform_analysistest(
 
 _full_request_test = platform_target_test(
     _full_request_impl,
-    config_settings = _request_settings(False),
+    config_settings = _request_settings(True),
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
 )
 
@@ -1320,7 +1322,7 @@ def rustc_request_analysis_tests(name):
     _full_request_test(
         name = name + "_unpipelined",
         size = "small",
-        target_under_test = "//core/quality/testdata:fixture_upstream_rust",
+        target_under_test = "//core/quality/testdata:fixture_upstream_rust_unpipelined",
     )
     _check_request_test(
         name = name + "_binary",

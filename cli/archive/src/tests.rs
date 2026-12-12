@@ -182,14 +182,15 @@ fn windows_reserved_names_are_refused_everywhere() {
         "tool ",
         "a/b.",
     ] {
-        assert!(member_name_error(name).is_some(), "{name} must be refused");
+        let detail = member_name_error(name).unwrap_or_else(|| panic!("{name} must be refused"));
+        assert!(detail.contains("archive member name"), "{name}: {detail}");
     }
 }
 
 #[test]
 fn names_that_only_look_like_reserved_ones_are_accepted() {
     for name in ["console.exe", "bin/tool", "com10", "tool.v2"] {
-        assert!(member_name_error(name).is_none(), "{name} must be accepted");
+        assert_eq!(member_name_error(name), None, "{name} must be accepted");
     }
 }
 

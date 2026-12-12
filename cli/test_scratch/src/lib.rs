@@ -448,7 +448,8 @@ mod tests {
         ] {
             let result = write(&root, rel, "x");
             if cfg!(windows) || rel != "C:\\x\\y" {
-                assert!(result.is_err(), "{rel} must be refused");
+                let err = result.expect_err("path must be refused");
+                assert!(err.contains("refuses"), "{rel}: {err}");
             }
         }
         assert!(!outside.exists(), "nothing written outside the root");

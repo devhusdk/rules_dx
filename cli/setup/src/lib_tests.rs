@@ -171,7 +171,11 @@ fn generation_ids_validate_digest_shape() {
         "g".repeat(64),
         format!("{}!", "a".repeat(63)),
     ] {
-        assert!(GenerationId::new(&bad).is_err(), "digest {bad:?} must fail");
+        assert_eq!(
+            GenerationId::new(&bad),
+            Err(GenerationIdError(bad.clone())),
+            "digest {bad:?} must fail"
+        );
     }
     assert!(
         GenerationIdError("x".to_owned())

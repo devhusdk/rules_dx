@@ -94,10 +94,10 @@ mod tests {
     }
 
     fn assert_runfile_image(name: &str, platform: &str) {
-        let tmp = env::var("TEST_TMPDIR").expect("TEST_TMPDIR must be set");
+        let tmp = dx_test_scratch::scratch("cross").expect("scratch must create");
         let srcdir = env::var("TEST_SRCDIR").unwrap_or_default();
         let runfiles = env::var("RUNFILES_DIR").unwrap_or(srcdir);
-        let manifest = super::runfiles_manifest::manifest_file(&runfiles, Path::new(&tmp));
+        let manifest = super::runfiles_manifest::manifest_file(&runfiles, tmp.path());
         let text = fs::read_to_string(&manifest).expect("runfiles manifest must be readable");
         let keys = runfile_keys(&text, name);
         assert!(!keys.is_empty(), "no runfile named {name} in {manifest:?}");

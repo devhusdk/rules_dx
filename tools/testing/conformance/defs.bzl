@@ -121,6 +121,7 @@ _CROSS = Label("//tools/testing/conformance:cross_test.rs")
 _CROSS_SRCS = [_CROSS, _RUNFILES_MANIFEST]
 
 _CROSS_DEPS = [
+    Label("//cli/test_scratch:dx_test_scratch"),
     Label("//tools/testing:dx_testing"),
     Label("//tools/testing/image:dx_testing_image"),
     Label("//tools/testing/msix:dx_testing_msix"),

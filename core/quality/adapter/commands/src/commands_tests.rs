@@ -616,7 +616,7 @@ fn scalafix_check_and_fix_carry_the_semantic_context() {
         classpath: &jars,
     };
     let check = scalafix_check(Path::new(BIN), &[file], &context).expect("check");
-    let joined = std::env::join_paths(jars).expect("join");
+    let joined = dx_testing::path_value(jars);
     assert_argv(
         &check,
         &["--check", "--no-stale-semanticdb"],
@@ -759,7 +759,7 @@ fn jvm_lint_checks_use_sarif_with_explicit_config() {
         None,
     )
     .expect("with_aux");
-    let joined_aux = std::env::join_paths(["/scratch/a.jar", "/scratch/b.jar"]).expect("join");
+    let joined_aux = dx_testing::path_value(["/scratch/a.jar", "/scratch/b.jar"]);
     let joined_aux = joined_aux.to_str().expect("utf8").to_owned();
     assert_argv(
         &with_aux,
@@ -1177,7 +1177,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part6() {
         &["lint", "--ignore-system-fonts"],
         &[("--root", "/scratch"), ("--diagnostic-format", "short")],
     );
-    let classpath = std::env::join_paths(["/pins/pkl-lsp.jar", "/pins/natives.jar"]).unwrap();
+    let classpath = dx_testing::path_value(["/pins/pkl-lsp.jar", "/pins/natives.jar"]);
     let classpath = classpath.to_str().unwrap();
     assert_argv(
         &pkl_lsp_check(
@@ -1601,10 +1601,7 @@ fn ansible_lint_check_puts_collection_roots_first() {
         collections: &roots,
         project_dir: Path::new("/scratch"),
     };
-    let joined = std::env::join_paths(roots)
-        .expect("joined")
-        .into_string()
-        .expect("utf8");
+    let joined = dx_testing::path_value(roots).into_string().expect("utf8");
     let invocation = ansible_lint_check(Path::new(BIN), &[file], &context);
     assert_argv(
         &invocation,

@@ -4,7 +4,6 @@ mod tests {
     use dx_process_core::capture::run_captured;
     use std::env;
     use std::fs;
-    use std::iter;
     use std::process::Command;
     use std::time::Duration;
 
@@ -84,10 +83,7 @@ mod tests {
             &bin.join(dx_path::host::host_filename("bazel")),
         );
         let log = scratch.path().join("argv.log");
-        let path = env::join_paths(
-            iter::once(bin).chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
-        )
-        .unwrap();
+        let path = dx_testing::path_prepended([bin]);
         let exe = dx_testing::runfiles_root().join(env::var("DX_DOCS_SCOPE_BIN").unwrap());
         let done = run_captured(
             Command::new(exe)

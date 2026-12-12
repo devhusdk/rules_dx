@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
-    use std::env;
     use std::path::Path;
     use std::path::PathBuf;
     use std::process::Command;
@@ -29,9 +28,7 @@ mod tests {
             .parent()
             .filter(|dir| !dir.as_os_str().is_empty())
         {
-            let mut dirs = vec![dir.to_path_buf()];
-            dirs.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
-            let _with_path = command.env("PATH", env::join_paths(dirs).expect("join PATH"));
+            let _with_path = command.env("PATH", dx_testing::path_prepended([dir]));
         }
         let done = command.run_output().expect("run node");
         let mut output = String::from_utf8_lossy(&done.stdout).into_owned();

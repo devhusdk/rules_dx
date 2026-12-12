@@ -5,7 +5,6 @@ use core::error::Error;
 use core::fmt::Write as _;
 use dx_ecosystems::Language;
 use dx_error::{DxError, ErrorKind};
-use std::env;
 #[cfg(unix)]
 use std::ffi::OsStr;
 use std::fs;
@@ -3111,27 +3110,7 @@ fn file_detection_ruby() {
 }
 
 fn testdata_root() -> PathBuf {
-    for candidate in [
-        env::var("TEST_SRCDIR")
-            .ok()
-            .zip(env::var("TEST_WORKSPACE").ok())
-            .map(|(root, ws)| PathBuf::from(root).join(ws).join("cli/depcheck/testdata")),
-        env::var("RUNFILES_DIR")
-            .ok()
-            .map(|root| PathBuf::from(root).join("_main/cli/depcheck/testdata")),
-        env::var("CARGO_MANIFEST_DIR")
-            .ok()
-            .map(|root| PathBuf::from(root).join("testdata")),
-        Some(PathBuf::from("cli/depcheck/testdata")),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        if candidate.is_dir() {
-            return candidate;
-        }
-    }
-    PathBuf::from("cli/depcheck/testdata")
+    dx_testing::resolve_runfiles("cli/depcheck/testdata")
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use dx_os_sys_core::fs::{is_link, symlink_dir, symlink_file};
+use dx_os_sys_core::fs::{is_link, link_dir, symlink_file};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -140,9 +140,19 @@ fn copy_file(source: &Path, destination: &Path) -> io::Result<Mechanism> {
 #[inline]
 pub fn create_pointer(target: &Path, pointer: &Path, kind: PointerKind) -> io::Result<()> {
     match kind {
-        PointerKind::File => symlink_file(target, pointer),
-        PointerKind::Directory => symlink_dir(target, pointer),
+        PointerKind::File => file_pointer(target, pointer, cfg!(windows)),
+        PointerKind::Directory => link_dir(target, pointer),
     }
+}
+
+fn file_pointer(target: &Path, pointer: &Path, hard: bool) -> io::Result<()> {
+    if !hard {
+        return symlink_file(target, pointer);
+    }
+    let resolved = pointer
+        .parent()
+        .map_or_else(|| target.to_path_buf(), |parent| parent.join(target));
+    fs::hard_link(&resolved, pointer).or_else(|_| fs::copy(&resolved, pointer).map(drop))
 }
 
 #[inline]
@@ -159,9 +169,28 @@ pub fn replace_pointer(target: &Path, pointer: &Path, kind: PointerKind) -> io::
             create_pointer(target, path, kind)
         })?
         .keep()?;
-    fs::rename(&stage, pointer).inspect_err(|_| {
-        drop(remove_managed(&stage));
-    })
+    publish_pointer(&stage, pointer, kind, cfg!(windows))
+}
+
+pub(crate) fn publish_pointer(
+    stage: &Path,
+    pointer: &Path,
+    kind: PointerKind,
+    clear_directory_link: bool,
+) -> io::Result<()> {
+    let cleared = if clear_directory_link && kind == PointerKind::Directory {
+        match classify(pointer)? {
+            EntryKind::Link => unlink_entry(pointer),
+            EntryKind::Directory | EntryKind::File | EntryKind::Missing => Ok(()),
+        }
+    } else {
+        Ok(())
+    };
+    cleared
+        .and_then(|()| fs::rename(stage, pointer))
+        .inspect_err(|_| {
+            drop(remove_managed(stage));
+        })
 }
 
 fn unlink_entry(path: &Path) -> io::Result<()> {
@@ -204,6 +233,58 @@ mod tests {
     }
 
     #[test]
+    fn hard_file_pointer_resolves_relative_targets_without_a_symlink() {
+        let scratch = scratch("dx-fs-hard-pointer-").unwrap();
+        fs::write(scratch.path().join("real.txt"), b"payload").expect("write");
+        let pointer = scratch.path().join("pointer.txt");
+        file_pointer(Path::new("real.txt"), &pointer, true).expect("pointer");
+        assert_eq!(classify(&pointer).expect("kind"), EntryKind::File);
+        assert_eq!(fs::read(&pointer).expect("read"), b"payload");
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn soft_file_pointer_is_a_link() {
+        let scratch = scratch("dx-fs-soft-pointer-").unwrap();
+        fs::write(scratch.path().join("real.txt"), b"payload").expect("write");
+        let pointer = scratch.path().join("pointer.txt");
+        file_pointer(Path::new("real.txt"), &pointer, false).expect("pointer");
+        assert_eq!(classify(&pointer).expect("kind"), EntryKind::Link);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn publish_pointer_clears_a_directory_link_before_the_swap() {
+        let scratch = scratch("dx-fs-publish-pointer-").unwrap();
+        let first = scratch.path().join("first");
+        let second = scratch.path().join("second");
+        fs::create_dir_all(&first).expect("first");
+        fs::create_dir_all(&second).expect("second");
+        let pointer = scratch.path().join("current");
+        create_pointer(&first, &pointer, PointerKind::Directory).expect("create");
+        let stage = scratch.path().join("stage");
+        create_pointer(&second, &stage, PointerKind::Directory).expect("stage");
+        publish_pointer(&stage, &pointer, PointerKind::Directory, true).expect("publish");
+        assert_eq!(fs::read_link(&pointer).expect("read"), second);
+        assert_eq!(classify(&stage).expect("stage"), EntryKind::Missing);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn publish_pointer_drops_the_stage_when_the_swap_fails() {
+        let scratch = scratch("dx-fs-publish-fail-").unwrap();
+        let real = scratch.path().join("real");
+        fs::create_dir_all(real.join("occupied")).expect("occupied");
+        let stage = scratch.path().join("stage");
+        create_pointer(&real, &stage, PointerKind::Directory).expect("stage");
+        assert!(
+            publish_pointer(&stage, &real.join("occupied"), PointerKind::Directory, true).is_err()
+        );
+        assert_eq!(classify(&stage).expect("stage"), EntryKind::Missing);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
     fn classifies_regular_entries_without_following_links() {
         let scratch = scratch("dx-fs-classify-").unwrap();
         let file = scratch.path().join("a.txt");
@@ -234,7 +315,7 @@ mod tests {
         let dir_link = scratch.path().join("dir-link");
         let dangling = scratch.path().join("dangling");
         symlink_file(&file, &file_link).expect("file link");
-        symlink_dir(&outside, &dir_link).expect("dir link");
+        link_dir(&outside, &dir_link).expect("dir link");
         symlink_file(&scratch.path().join("gone"), &dangling).expect("dangling");
         assert_eq!(classify(&file_link).expect("file link"), EntryKind::Link);
         assert_eq!(
@@ -625,7 +706,7 @@ mod tests {
         let dir_link = scratch.path().join("dir-link");
         let dangling = scratch.path().join("dangling");
         symlink_file(&outside_file, &file_link).expect("file link");
-        symlink_dir(&outside_dir, &dir_link).expect("dir link");
+        link_dir(&outside_dir, &dir_link).expect("dir link");
         symlink_file(&scratch.path().join("gone"), &dangling).expect("dangling");
         for link in [&file_link, &dir_link, &dangling] {
             remove_managed(link).expect("remove link");
@@ -646,7 +727,7 @@ mod tests {
         let first = scratch.path().join("first");
         fs::create_dir_all(&first).expect("first dir");
         let pointer = scratch.path().join("current");
-        if skip_without_link_privileges(&symlink_dir(&first, &pointer)) {
+        if skip_without_link_privileges(&link_dir(&first, &pointer)) {
             // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
             scratch.close().expect("cleanup");
             return;
@@ -683,7 +764,7 @@ mod tests {
         let other = scratch.path().join("other");
         fs::create_dir_all(&other).expect("other dir");
         let link = scratch.path().join("link");
-        if skip_without_link_privileges(&symlink_dir(&target, &link)) {
+        if skip_without_link_privileges(&link_dir(&target, &link)) {
             // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
             scratch.close().expect("cleanup");
             return;

@@ -11,7 +11,6 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use dx_cli::after_first_line::AfterFirstLine;
 use dx_cli::exec;
 use dx_cli::exec::AUDIT_TODAY_ENV;
-use dx_cli::exec::EDIT_COMMIT_JSON_ENV;
 use dx_cli::exec::first_run;
 use dx_cli::exec::preset_sync;
 use dx_cli::exec::remote_cache;
@@ -21,6 +20,7 @@ use dx_cli::{ActionTally, Env, execute, print_actions};
 use dx_docs_dart_extract::doc;
 use dx_exec_core::common;
 use dx_exec_core::common::flush_out;
+use dx_exec_update::COMMIT_JSON_ENV;
 use dx_http::Client;
 use dx_http::Settings;
 use dx_merge::lock;
@@ -640,7 +640,7 @@ fn run() -> i32 {
     }
     let mut after_first = AfterFirstLine::new(&mut out, pending);
     let audit_today = env::var(AUDIT_TODAY_ENV).ok();
-    let edit_commit_json = env::var(EDIT_COMMIT_JSON_ENV).ok();
+    let edit_commit_json = env::var(COMMIT_JSON_ENV).ok();
     let actions = ActionTally::default();
     let code = resolve::with_analysis_query(
         &bazel_query_runner,

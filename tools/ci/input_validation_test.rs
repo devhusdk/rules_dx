@@ -5,7 +5,6 @@ mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
     use dx_testing::CommandExt as _;
     use std::fs;
-    use std::path::Path;
     use std::process::Command;
 
     use dx_testing::{env_file, env_text, read_runfiles};
@@ -737,12 +736,7 @@ mod tests {
         let bin = scratch.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
         let fake = bin.join("bazel");
-        fs::write(
-            &fake,
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$DX_FAKE_LOG\"\n",
-        )
-        .unwrap();
-        dx_os_sys_core::fs::set_executable(&fake).unwrap();
+        dx_testing::shell_script(&fake, "printf '%s\\n' \"$@\" >> \"$DX_FAKE_LOG\"\n");
         let log = scratch.path().join("log");
         let code = ci_workflow::step_code(step).join("\n");
         let done = Command::new("bash")
@@ -821,20 +815,16 @@ mod tests {
             let root = scratch.path();
             let bin = root.join("bin");
             fs::create_dir_all(&bin).unwrap();
-            let executable = |path: &Path, text: &str| {
-                fs::write(path, text).unwrap();
-                dx_os_sys_core::fs::set_executable(path).unwrap();
-            };
-            executable(
+            dx_testing::shell_script(
                 &bin.join("bazel"),
                 &format!(
-                    "#!/bin/sh\ncase \"$1\" in\n  cquery) echo bin/dx ;;\n  info) echo {} ;;\nesac\n",
+                    "case \"$1\" in\n  cquery) echo bin/dx ;;\n  info) echo {} ;;\nesac\n",
                     root.display()
                 ),
             );
-            executable(
+            dx_testing::shell_script(
                 &root.join("bin/dx"),
-                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$DX_FAKE_LOG\"\n",
+                "printf '%s\\n' \"$*\" >> \"$DX_FAKE_LOG\"\n",
             );
             let log = root.join("log");
             let done = Command::new("bash")

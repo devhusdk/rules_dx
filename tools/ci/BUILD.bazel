@@ -42,7 +42,6 @@ rust_test(
         "DX_INPUT_VALIDATION": "$(rlocationpath //tools/ci/input_validation:input_validation_bin)",
     },
     deps = [
-        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
         "//tools/ci/input_validation",

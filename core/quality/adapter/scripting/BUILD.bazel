@@ -32,6 +32,7 @@ rust_library(
     crate_name = "quality_parsers_scripting",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
+        "//cli/path:dx_path",
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/notebook:quality_notebook_lib",
     ],
@@ -45,6 +46,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/path:dx_path",
         "//core/quality/adapter/commands:quality_commands",
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/notebook:quality_notebook_lib",

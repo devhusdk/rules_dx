@@ -1,0 +1,341 @@
+use crate::patch_drop;
+use crate::test_env;
+use crate::test_env::Released;
+use crate::test_env::TestEnv;
+use crate::update_outdated::DirFetch;
+use crate::update_pr::Advisories;
+use crate::update_pr::pull_request::apply_updates;
+use crate::update_pr::report::emit;
+use crate::update_pr::run;
+use crate::update_pr::tests::fixtures::fixture;
+use crate::update_pr::tests::fixtures::manifest_of;
+use alloc::collections::BTreeMap;
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::lock_hubs;
+use dx_audit::advisory;
+use dx_error::DxError;
+use dx_plan::args;
+use dx_update::discover::Candidate;
+use dx_update::discover::Registry;
+use dx_update::pr::Item;
+use dx_update::pr::plan;
+use std::fs;
+
+fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, String, String) {
+    let fx = fixture("[{\"number\":5,\"headRefName\":\"dx-update/crates\"}]");
+    let harness = TestEnv::new("update-pr-run");
+    let root = &harness.workspace;
+    fs::write(
+        root.join("MODULE.bazel"),
+        format!(
+            "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//:{}\", cargo_toml = \"//:{}\")\nuse_repo(crate, \"crates\")\n",
+            Ecosystem::Cargo.lockfile(),
+            manifest_of(Ecosystem::Cargo)
+        ),
+    )
+    .expect("module");
+    fs::write(
+        root.join(manifest_of(Ecosystem::Cargo)),
+        "[dependencies]\nserde = \"1\"\n",
+    )
+    .expect("manifest");
+    fs::write(root.join(Ecosystem::Cargo.lockfile()), "a\n").expect("lock");
+    let registry = harness.temp.join("registry");
+    let dir = registry.join("index.crates.io/se/rd");
+    fs::create_dir_all(&dir).expect("mkdir");
+    if let Some(index_next) = index {
+        fs::write(dir.join("serde"), index_next).expect("index");
+    }
+    dx_test_scratch::init_main(root, root);
+    drop(dx_test_scratch::git_ok(root, root, &["add", "-A"]));
+    drop(dx_test_scratch::git_ok(
+        root,
+        root,
+        &["commit", "-q", "-m", "init"],
+    ));
+    let origin = harness.temp.join("origin.git");
+    dx_test_scratch::init_bare(&origin, &harness.temp);
+    drop(dx_test_scratch::git_ok(
+        root,
+        root,
+        &["remote", "add", "origin", origin.to_str().expect("utf8")],
+    ));
+    drop(dx_test_scratch::git_ok(
+        root,
+        root,
+        &["push", "-q", "origin", "main"],
+    ));
+    let mut words = vec!["update".to_owned(), "--pr".to_owned()];
+    if json {
+        words.push("--output=json".to_owned());
+    }
+    let inv = args::parse(&words).expect("parse");
+    let runner = TestEnv::runner();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(
+        &inv,
+        harness.env(&runner, &mut out, &mut err),
+        &DirFetch(registry),
+        &fx.tools,
+        &test_env::dispatch,
+    );
+    let out_next = String::from_utf8_lossy(&out).into_owned();
+    let err_next = String::from_utf8_lossy(&err).into_owned();
+    let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
+    (code, out_next, err_next, argv)
+}
+
+#[test]
+fn run_with_dir_registries_closes_stale_when_current() {
+    let (code, out, err, argv) =
+        run_crates_with_open_pr(Some("{\"vers\":\"1.0.0\",\"yanked\":false}\n"), false);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(out.contains("closed #5"), "{out}");
+    assert!(argv.contains("pr close 5"));
+}
+
+#[test]
+fn a_failed_lookup_keeps_the_open_pull_request() {
+    let (code, out, err, argv) = run_crates_with_open_pr(None, false);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        err.contains("update_pr_lookup_failed: crates:serde"),
+        "{err}"
+    );
+    assert!(argv.contains("pr list"), "{argv}");
+    assert!(!argv.contains("pr close"), "{argv}");
+}
+
+#[test]
+fn a_policy_skip_keeps_the_open_pull_request() {
+    let (code, out, err, argv) = run_crates_with_open_pr(
+        Some("{\"vers\":\"1.0.0\",\"yanked\":false}\n{\"vers\":\"2.0.0\",\"yanked\":false}\n"),
+        false,
+    );
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(out.contains("skipped crates:serde"), "{out}");
+    assert!(argv.contains("pr list"), "{argv}");
+    assert!(!argv.contains("pr close"), "{argv}");
+}
+
+fn run_pr_with(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String, String) {
+    let (code, out, err, argv) = run_pr_full(files, mirror);
+    (code, format!("{out}{err}"), argv)
+}
+
+fn run_pr_full(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String, String, String) {
+    let fx = fixture("[]");
+    let harness = TestEnv::new("update-pr-all");
+    let root = &harness.workspace;
+    for name_row in files {
+        let (ref name, ref text) = *name_row;
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        fs::write(path, text).expect("write");
+    }
+    let registry = harness.temp.join("registry");
+    for name_row in mirror {
+        let (ref name, ref text) = *name_row;
+        let path = registry.join(name);
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        fs::write(path, text).expect("write");
+    }
+    dx_test_scratch::init_main(root, root);
+    drop(dx_test_scratch::git_ok(root, root, &["add", "-A"]));
+    drop(dx_test_scratch::git_ok(
+        root,
+        root,
+        &["commit", "-q", "-m", "init"],
+    ));
+    let origin = harness.temp.join("origin.git");
+    dx_test_scratch::init_bare(&origin, &harness.temp);
+    drop(dx_test_scratch::git_ok(
+        root,
+        root,
+        &["remote", "add", "origin", origin.to_str().expect("utf8")],
+    ));
+    drop(dx_test_scratch::git_ok(
+        root,
+        root,
+        &["push", "-q", "origin", "main"],
+    ));
+    let words = ["update".to_owned(), "--pr".to_owned()];
+    let inv = args::parse(&words).expect("parse");
+    let runner = TestEnv::runner();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(
+        &inv,
+        harness.env(&runner, &mut out, &mut err),
+        &DirFetch(registry),
+        &fx.tools,
+        &test_env::dispatch,
+    );
+    let out_owned = String::from_utf8_lossy(&out).into_owned();
+    let err_owned = String::from_utf8_lossy(&err).into_owned();
+    let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
+    (code, out_owned, err_owned, argv)
+}
+
+#[test]
+fn run_covers_workflow_pins_and_bazelversion() {
+    let release = "{\"tag_name\":\"v4.1.0\"}";
+    let (_, out, argv) = run_pr_with(
+        &[
+            (
+                ".github/workflows/ci.yml",
+                "jobs:\n  a:\n    steps:\n      - uses: o/r@v4.0.0\n",
+            ),
+            (".bazelversion", "7.0.0\n"),
+        ],
+        &[
+            ("api.github.com/repos/o/r/releases/latest", release),
+            (
+                "api.github.com/repos/bazelbuild/bazel/releases/latest",
+                "{\"tag_name\":\"7.1.0\"}",
+            ),
+        ],
+    );
+    let seen = format!("{out}{argv}");
+    assert!(seen.contains("dx-update/github-actions"), "{seen}");
+    assert!(seen.contains("dx-update/bazel"), "{seen}");
+    assert!(!seen.contains("no dependency sets"), "{seen}");
+}
+
+#[test]
+fn run_groups_go_sets() {
+    let go_mod = manifest_of(Ecosystem::Go);
+    let module = format!(
+        "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//:{go_mod}\")\n"
+    );
+    let (code, out, argv) = run_pr_with(
+        &[
+            ("MODULE.bazel", module.as_str()),
+            (
+                go_mod,
+                "module m\n\ngo 1.22\n\nrequire example.com/x v1.0.0\n",
+            ),
+        ],
+        &[("proxy.golang.org/example.com/x/@v/list", "v1.0.0\nv1.1.0\n")],
+    );
+    let _: i32 = code;
+    assert!(
+        format!("{out}{argv}").contains("dx-update/go"),
+        "{out}{argv}"
+    );
+}
+
+#[test]
+fn run_plans_ruby_sets() {
+    let gemfile = manifest_of(Ecosystem::Ruby);
+    let gemfile_lock = Ecosystem::Ruby.lockfile();
+    let hub_lock = lock_hubs::lock_of("ruby").expect("ruby lock");
+    let module = format!(
+        "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//:{hub_lock}\")\n"
+    );
+    let (code, out, argv) = run_pr_with(
+        &[
+            ("MODULE.bazel", module.as_str()),
+            (gemfile, "gem 'rake', '1.0'\n"),
+            (gemfile_lock, "a\n"),
+        ],
+        &[(
+            "rubygems.org/api/v1/versions/rake.json",
+            "[{\"number\":\"1.5\",\"prerelease\":false}]",
+        )],
+    );
+    let _: i32 = code;
+    assert!(!out.contains("skipped gems:rake"), "{out}");
+    assert!(
+        format!("{out}{argv}").contains("dx-update/gems"),
+        "{out}{argv}"
+    );
+}
+
+#[test]
+fn a_patched_module_drops_its_released_patches_and_renders_the_readme() {
+    use crate::patch_drop::tests::{MODULE_TEXT, RELEASED, module_candidate, patched_workspace};
+    let dir = patched_workspace(MODULE_TEXT);
+    let root = dir.path();
+    let bumped = module_candidate("m", "1.1.0");
+    let runner = Released::new(RELEASED, 0);
+    let (drops, _) = patch_drop::find(&runner, root, root, &[&bumped]);
+    let groups = plan(
+        &[Item {
+            candidate: bumped,
+            registry: Registry::Bcr,
+            untagged: false,
+        }],
+        &[],
+    );
+    let mut seen: Vec<Vec<String>> = Vec::new();
+    let mut step = |words: &[String]| -> Result<(), DxError> {
+        assert!(!root.join("patches/m/a.patch").exists(), "{words:?}");
+        seen.push(words.to_vec());
+        Ok(())
+    };
+    apply_updates(root, &groups[0], &drops, &mut step).expect("applied");
+    let runs: Vec<_> = seen.iter().filter(|words| words[0] == "run").collect();
+    assert_eq!(
+        runs,
+        [&vec![
+            "run".to_owned(),
+            "//patches:update_readme".to_owned()
+        ]]
+    );
+    assert!(
+        !fs::read_to_string(root.join("MODULE.bazel"))
+            .expect("module")
+            .contains("a.patch")
+    );
+}
+
+#[test]
+fn an_update_that_fixes_an_advisory_is_urgent() {
+    let harness = TestEnv::new("update-pr-advisory");
+    let day = advisory::day_dir(&harness.workspace, "2026-01-15");
+    fs::create_dir_all(&day).expect("mkdir");
+    fs::write(
+        day.join("cargo.json"),
+        r#"[{"id":"RUSTSEC-1","package":"serde","versions":"<1.0.200","severity":"high","fixed":["1.0.200"],"set":"cargo"}]"#,
+    )
+    .expect("write");
+    fs::write(day.join("npm.json"), "not json").expect("write");
+    let ecosystems = BTreeMap::from([
+        ("cargo".to_owned(), Ecosystem::Cargo),
+        ("npm".to_owned(), Ecosystem::Npm),
+        ("docker".to_owned(), Ecosystem::Bazel),
+    ]);
+    let mut advisories = Advisories {
+        workspace: &harness.workspace,
+        today: "2026-01-15".to_owned(),
+        ecosystems: &ecosystems,
+        loaded: BTreeMap::new(),
+        errors: Vec::new(),
+    };
+    let candidate = |set: &str, current: &str, latest: &str| Candidate {
+        set: set.into(),
+        package: "serde".into(),
+        current: current.into(),
+        latest: latest.into(),
+        published: Some("2026-01-14".into()),
+        prerelease: false,
+        repo: None,
+        tags: None,
+    };
+    assert!(advisories.fixed(&candidate("cargo", "1.0.100", "1.0.200")));
+    assert!(!advisories.fixed(&candidate("cargo", "1.0.100", "1.0.150")));
+    assert!(!advisories.fixed(&candidate("docker", "1.0.100", "1.0.200")));
+    assert!(!advisories.fixed(&candidate("other", "1.0.100", "1.0.200")));
+    assert_eq!(advisories.errors.len(), 0);
+    assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
+    assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
+    assert_eq!(advisories.errors.len(), 1, "{:?}", advisories.errors);
+    assert_eq!(advisories.errors[0].set, "npm");
+}
+
+#[test]
+fn nothing_outdated_prints_one_line() {
+    let mut out = Vec::new();
+    emit(&mut out, &[], false, 0).expect("emit");
+    assert_eq!(String::from_utf8_lossy(&out), "nothing is outdated\n");
+}

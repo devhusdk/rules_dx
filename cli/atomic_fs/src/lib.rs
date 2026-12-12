@@ -367,12 +367,8 @@ pub(crate) fn persist_copy(
     durability: Durability,
 ) -> io::Result<()> {
     let _unused = io::copy(&mut source, staging.as_file_mut())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let executable = source.metadata()?.permissions().mode() & 0o111 != 0;
-        dx_os_sys_core::fs::set_file_executable(staging.as_file(), executable)?;
-    }
+    let executable = dx_os_sys_core::fs::is_executable(&source.metadata()?);
+    dx_os_sys_core::fs::set_file_executable(staging.as_file(), executable)?;
     persist(staging, dest, durability)
 }
 

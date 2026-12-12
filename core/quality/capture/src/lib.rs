@@ -1,3 +1,4 @@
+use dx_path::host::Os;
 use dx_process_core::lifecycle::{StreamOutput, run_command_routed};
 use std::env;
 use std::ffi::OsString;
@@ -174,11 +175,10 @@ fn clone(file: &File, path: &Path) -> Result<File, String> {
         .map_err(|error| format!("{}: {error}", path.display()))
 }
 
-fn program(name: &str) -> String {
-    if cfg!(windows) {
-        name.replace('/', "\\")
-    } else {
-        name.to_owned()
+fn program(name: &str, os: Os) -> String {
+    match os {
+        Os::Windows => name.replace('/', "\\"),
+        _ => name.to_owned(),
     }
 }
 
@@ -204,7 +204,7 @@ fn spawn(request: &Request, command: &[String]) -> Result<i32, String> {
     {
         stdout_file = Some(create(path)?);
     }
-    let mut tool = Command::new(program(name));
+    let mut tool = Command::new(program(name, Os::host()));
     let _args = tool.args(rest);
     let route = |file: Option<File>| {
         file.map_or(StreamOutput::Inherit, |out| {

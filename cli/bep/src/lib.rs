@@ -790,6 +790,7 @@ pub(crate) mod fixture {
 mod tests {
     use super::*;
     use core::iter;
+    use dx_path::host::Os;
     #[cfg(unix)]
     use std::ffi::OsString;
     use std::fs;
@@ -951,16 +952,28 @@ mod tests {
     }
 
     fn on_windows<T>(windows: T, other: T) -> T {
-        if cfg!(windows) { windows } else { other }
+        if Os::host() == Os::Windows {
+            windows
+        } else {
+            other
+        }
     }
 
     fn out_uri(rel: &str) -> String {
-        let root = if cfg!(windows) { "C:/out" } else { "out" };
+        let root = if Os::host() == Os::Windows {
+            "C:/out"
+        } else {
+            "out"
+        };
         format!("file:///{root}/{rel}")
     }
 
     fn localhost_uri(rel: &str) -> String {
-        let root = if cfg!(windows) { "C:/out" } else { "out" };
+        let root = if Os::host() == Os::Windows {
+            "C:/out"
+        } else {
+            "out"
+        };
         format!("file://localhost/{root}/{rel}")
     }
 
@@ -973,7 +986,11 @@ mod tests {
     }
 
     fn out_path(rel: &str) -> PathBuf {
-        let root = if cfg!(windows) { r"C:\out" } else { "/out" };
+        let root = if Os::host() == Os::Windows {
+            r"C:\out"
+        } else {
+            "/out"
+        };
         want_path(root, &rel.split('/').collect::<Vec<_>>())
     }
 
@@ -1017,7 +1034,11 @@ mod tests {
         );
         assert_eq!(
             file_uri_to_path("file:///C:/").expect("drive root"),
-            PathBuf::from(if cfg!(windows) { r"C:\" } else { "/C:/" })
+            PathBuf::from(if Os::host() == Os::Windows {
+                r"C:\"
+            } else {
+                "/C:/"
+            })
         );
         let drive_path = on_windows(r"C:\out\a.pb", "/C:/out/a.pb");
         assert_eq!(

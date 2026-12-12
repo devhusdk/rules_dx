@@ -341,3 +341,10 @@ fn relativize_writes_forward_slashes_in_a_windows_remainder() {
         "cc/x.cc:12:3: warning: see cc/sub/y.h"
     );
 }
+
+#[test]
+fn windows_spells_program_paths_with_backslashes_and_others_keep_them() {
+    assert_eq!(program("bin/tool", Os::Windows), "bin\\tool");
+    assert_eq!(program("bin/tool", Os::Linux), "bin/tool");
+    assert_eq!(program("bin/tool", Os::Macos), "bin/tool");
+}

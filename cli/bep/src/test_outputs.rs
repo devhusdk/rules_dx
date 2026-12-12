@@ -625,6 +625,7 @@ fn test_index(value: i32, field: &str, path: &str, event: u64) -> Result<u32, Be
 mod tests {
     use super::*;
     use core::cell::Cell;
+    use dx_path::host::Os;
     use std::io;
     use std::io::BufReader;
     use std::io::Cursor;
@@ -691,7 +692,11 @@ mod tests {
     }
 
     fn out_uri(rel: &str) -> String {
-        let root = if cfg!(windows) { "C:/out" } else { "out" };
+        let root = if Os::host() == Os::Windows {
+            "C:/out"
+        } else {
+            "out"
+        };
         format!("file:///{root}/{rel}")
     }
 
@@ -704,7 +709,11 @@ mod tests {
     }
 
     fn out_path(rel: &str) -> PathBuf {
-        let root = if cfg!(windows) { r"C:\out" } else { "/out" };
+        let root = if Os::host() == Os::Windows {
+            r"C:\out"
+        } else {
+            "/out"
+        };
         want_path(root, &rel.split('/').collect::<Vec<_>>())
     }
 

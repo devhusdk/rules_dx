@@ -11,7 +11,10 @@ rust_library(
     crate_name = "capture",
     crate_root = "src/lib.rs",
     visibility = ["//cli/cli:__pkg__"],
-    deps = ["//cli/process_core:dx_process_core"],
+    deps = [
+        "//cli/path:dx_path",
+        "//cli/process_core:dx_process_core",
+    ],
 )
 
 rust_binary(
@@ -43,6 +46,7 @@ rust_test(
     data = [":fake_tool"],
     env = {"FAKE_TOOL": "$(rlocationpath :fake_tool)"},
     deps = [
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

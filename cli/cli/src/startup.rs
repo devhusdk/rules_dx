@@ -7,7 +7,11 @@ use dx_path::host::Os;
 #[must_use]
 #[inline]
 pub fn temp_dir_failure(base: &Path, error: &io::Error) -> String {
-    let var = temp_var(Os::host());
+    temp_dir_failure_for(base, error, Os::host())
+}
+
+fn temp_dir_failure_for(base: &Path, error: &io::Error, os: Os) -> String {
+    let var = temp_var(os);
     format!(
         "cannot create temporary directory {}: {error}; set {var} to a writable directory",
         base.display()
@@ -28,18 +32,18 @@ mod tests {
     #[test]
     fn temp_dir_failure_names_directory_and_variable() {
         let error = io::Error::new(ErrorKind::PermissionDenied, "denied");
-        let message = temp_dir_failure(Path::new("/var/tmp/dx"), &error);
-        let var = if cfg!(windows) {
-            "TMP or TEMP"
-        } else {
-            "TMPDIR"
-        };
-        assert_eq!(
-            message,
-            format!(
-                "cannot create temporary directory /var/tmp/dx: denied; set {var} to a writable directory"
-            )
-        );
+        for (os, var) in [
+            (Os::Linux, "TMPDIR"),
+            (Os::Macos, "TMPDIR"),
+            (Os::Windows, "TMP or TEMP"),
+        ] {
+            assert_eq!(
+                temp_dir_failure_for(Path::new("/var/tmp/dx"), &error, os),
+                format!(
+                    "cannot create temporary directory /var/tmp/dx: denied; set {var} to a writable directory"
+                )
+            );
+        }
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use dx_path::host::Os;
 use dx_worktree::disk::is_full;
 use dx_worktree::ops;
 use std::env;
@@ -11,12 +12,14 @@ pub(crate) const WARN_BELOW_BYTES: u64 = 20u64 << 30u32;
 pub const WARN_BELOW_ENV: &str = "DX_DISK_WARN_BELOW_BYTES";
 
 fn configured_temp_dir() -> Option<PathBuf> {
-    if cfg!(windows) {
-        return Some(env::temp_dir());
+    temp_dir_for(Os::host(), env::var_os("TMPDIR"))
+}
+
+fn temp_dir_for(os: Os, tmpdir: Option<OsString>) -> Option<PathBuf> {
+    match os {
+        Os::Windows => Some(env::temp_dir()),
+        _ => tmpdir.filter(|value| !value.is_empty()).map(PathBuf::from),
     }
-    env::var_os("TMPDIR")
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
 }
 
 #[must_use]
@@ -242,5 +245,15 @@ mod tests {
         assert_eq!(warn_below(Some(" 123 ")), 123);
         assert_eq!(warn_below(None), WARN_BELOW_BYTES);
         assert_eq!(warn_below(Some("lots")), WARN_BELOW_BYTES);
+    }
+
+    #[test]
+    fn windows_uses_the_system_temp_dir_and_others_use_a_non_empty_tmpdir() {
+        let tmpdir = || Some(OsString::from("/t"));
+        assert_eq!(temp_dir_for(Os::Windows, tmpdir()), Some(env::temp_dir()));
+        assert_eq!(temp_dir_for(Os::Linux, tmpdir()), Some(PathBuf::from("/t")));
+        assert_eq!(temp_dir_for(Os::Macos, tmpdir()), Some(PathBuf::from("/t")));
+        assert_eq!(temp_dir_for(Os::Linux, Some(OsString::new())), None);
+        assert_eq!(temp_dir_for(Os::Macos, None), None);
     }
 }

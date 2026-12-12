@@ -368,6 +368,7 @@ fn mentions_group(output_groups: &[OutputGroup], group: &str) -> bool {
 mod tests {
     use super::*;
     use core::cell::Cell;
+    use dx_path::host::Os;
     use std::collections::HashMap;
     use std::fs;
     use std::io;
@@ -442,12 +443,20 @@ mod tests {
     }
 
     fn out_uri(rel: &str) -> String {
-        let root = if cfg!(windows) { "C:/out" } else { "out" };
+        let root = if Os::host() == Os::Windows {
+            "C:/out"
+        } else {
+            "out"
+        };
         format!("file:///{root}/{rel}")
     }
 
     fn out_path(rel: &str) -> PathBuf {
-        let root = if cfg!(windows) { r"C:\out" } else { "/out" };
+        let root = if Os::host() == Os::Windows {
+            r"C:\out"
+        } else {
+            "/out"
+        };
         let mut path = PathBuf::from(root);
         for part in rel.split('/').filter(|part| !part.is_empty()) {
             path.push(part);
@@ -1079,7 +1088,7 @@ mod tests {
             ("a#b.pb", "a%23b.pb"),
             ("a?b.pb", "a%3Fb.pb"),
         ];
-        let names = &all[..if cfg!(windows) { 2 } else { 4 }];
+        let names = &all[..if Os::host() == Os::Windows { 2 } else { 4 }];
         let mut uris = Vec::new();
         for &(name, escaped) in names {
             let path = dir.path().join(name);
@@ -1254,7 +1263,11 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let abs = if cfg!(windows) { r"C:\\x.pb" } else { "/x.pb" };
+        let abs = if Os::host() == Os::Windows {
+            r"C:\\x.pb"
+        } else {
+            "/x.pb"
+        };
         for (name, prefix) in [
             (abs, r#"["bin"]"#),
             ("../x.pb", r#"["bin"]"#),

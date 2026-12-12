@@ -643,11 +643,12 @@ mod cue_package_clause_tests {
 #[cfg(test)]
 mod scratch_root_tests {
     use super::without_scratch_root;
+    use dx_path::host::Os;
     use std::path::Path;
 
     #[test]
     fn scratch_root_is_dropped_in_the_native_spelling() {
-        let root = if cfg!(windows) {
+        let root = if Os::host() == Os::Windows {
             r"D:\s\dx-scratch-a"
         } else {
             "/s/dx-scratch-a"

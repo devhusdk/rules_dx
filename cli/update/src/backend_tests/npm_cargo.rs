@@ -9,7 +9,6 @@ use dx_process::{BazelHead, rc};
 use std::env;
 #[cfg(unix)]
 use std::ffi::OsStr;
-use std::path::Path;
 
 fn ws_arg() -> String {
     ws().to_string_lossy().into_owned()
@@ -56,6 +55,7 @@ fn npm_run(head: &BazelHead, run: &[&str], dir: &str, command: &[&str]) -> Vec<S
 #[test]
 fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
     use std::os::unix::ffi::OsStrExt as _;
+    use std::path::Path;
     let workspace = Path::new(OsStr::from_bytes(b"/ws\xff"));
     let set = npm_set("frontend", "apps/web");
     let err = plan_configured(

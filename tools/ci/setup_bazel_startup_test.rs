@@ -186,4 +186,30 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn every_windows_bazel_call_uses_the_preinstalled_git_bash() {
+        let script = dx_testing::env_file("DX_SETUP_WINDOWS_SH");
+        let scratch = dx_test_scratch::tempdir("setup_windows_bash");
+        let work = scratch.path();
+        let mounts = work.join("mounts");
+        let git = mounts
+            .join("c")
+            .join("Program Files")
+            .join("Git")
+            .join("cmd");
+        fs::create_dir_all(&git).expect("git dir");
+        fs::write(git.join("git.exe"), "").expect("git.exe");
+        let github_env = work.join("github_env");
+        bash(
+            work,
+            &format!("bash '{}'", script.display()),
+            &[("DX_WINDOWS_MOUNTS", &mounts), ("GITHUB_ENV", &github_env)],
+            &[],
+        );
+        assert_eq!(
+            fs::read_to_string(&github_env).expect("github env"),
+            "BAZEL_SH=C:/Program Files/Git/usr/bin/bash.exe\n"
+        );
+    }
 }

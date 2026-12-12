@@ -1,10 +1,11 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_julia//julia/pkg:julia_pkg_resolve_test.bzl", "julia_pkg_resolve_test")
+load("@rules_julia//julia/pkg/private:pkg.bzl", "artifact_selects")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 load("//core/private:pins_data.bzl", "ARCHIVES")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//julia/private/runtime:defs.bzl", "SOURCE_EXEC_COMPATIBLE_WITH", "source_exec_compatible_with")
@@ -13,6 +14,15 @@ load(":defs_tests.bzl", "julia_wrapper_contract_tests")
 load(":resolved_toolchain.bzl", "resolved_source_julia_toolchain")
 
 package(default_visibility = ["//visibility:private"])
+
+_BRANCHES = {
+    "@hub//:platform__linux_x86_64_glibc": ["@repo_linux//:artifact"],
+    "@hub//:platform__macos_aarch64": ["@repo_macos//:artifact"],
+}
+
+_REQUIRED = artifact_selects(_BRANCHES, False)
+
+_LAZY = artifact_selects(_BRANCHES, True)
 
 _LINUX_X86_64 = platform_constraints("linux_x86_64")
 
@@ -40,6 +50,47 @@ starlark_test(
             "julia runtime source follows canonical",
             ARCHIVES["julia_src"]["strip_prefix"],
             "julia-" + JULIA_RUNTIME_VERSION,
+        ),
+    ],
+    mode = "unit",
+)
+
+starlark_test(
+    name = "artifact_selects_test",
+    size = "small",
+    checks = [
+        expect_contains(
+            "a required artifact resolves to nothing elsewhere",
+            _REQUIRED.deps,
+            "\"//conditions:default\": []",
+        ),
+        expect_false(
+            "a required artifact no longer fails loading",
+            "no_match_error" in _REQUIRED.deps,
+        ),
+        expect_contains(
+            "a required artifact is incompatible without a variant",
+            _REQUIRED.compatible,
+            "\"//conditions:default\": [\"@platforms//:incompatible\"]",
+        ),
+        expect_contains(
+            "a required artifact stays compatible where a variant exists",
+            _REQUIRED.compatible,
+            "\"@hub//:platform__linux_x86_64_glibc\": []",
+        ),
+        expect_contains(
+            "the variant label is selected",
+            _REQUIRED.deps,
+            "\"@hub//:platform__macos_aarch64\": [\"@repo_macos//:artifact\"]",
+        ),
+        expect_equal(
+            "a lazy artifact adds no incompatibility",
+            _LAZY.compatible,
+            None,
+        ),
+        expect_true(
+            "a lazy artifact is omitted elsewhere",
+            "\"//conditions:default\": []" in _LAZY.deps,
         ),
     ],
     mode = "unit",

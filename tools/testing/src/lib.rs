@@ -1146,12 +1146,21 @@ pub fn shell_script(path: &Path, body: &str) {
 }
 
 #[must_use]
+/// Copies the `DX_STUB_TOOL` runfile into `dir` as the host executable `name`.
+#[track_caller]
+#[inline]
+pub fn stub_tool(dir: &Path, name: &str) -> PathBuf {
+    let tool = dir.join(host_filename(name));
+    copy_executable(&env_file("DX_STUB_TOOL"), &tool);
+    tool
+}
+
+#[must_use]
 #[track_caller]
 #[inline]
 pub fn sidecar_tool(dir: &Path, stdout: &str, stderr: &str, exit: i32) -> PathBuf {
     fs::create_dir_all(dir).unwrap_or_else(|error| panic!("mkdir {}: {error}", dir.display()));
-    let tool = dir.join(host_filename("sidecar"));
-    copy_executable(&env_file("DX_STUB_TOOL"), &tool);
+    let tool = stub_tool(dir, "sidecar");
     write(&tool.with_extension("stdout"), stdout);
     write(&tool.with_extension("stderr"), stderr);
     write(&tool.with_extension("exit"), exit.to_string());

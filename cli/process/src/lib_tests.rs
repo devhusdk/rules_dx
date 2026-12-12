@@ -1275,9 +1275,9 @@ fn probe_returns_stdout_only_on_success() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-probe-stdout-");
     let stub = |name: &str| {
-        let path = scratch.path().join(dx_path::host::host_filename(name));
-        dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &path);
-        path.to_string_lossy().into_owned()
+        dx_testing::stub_tool(scratch.path(), name)
+            .to_string_lossy()
+            .into_owned()
     };
     assert_eq!(probe(&stub("echo-args"), ["hi"]).as_deref(), Some("hi\n"));
     assert_eq!(probe(&stub("partial-fail"), ["x"]), None);

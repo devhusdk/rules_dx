@@ -77,10 +77,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("docs-scope");
         let bin = scratch.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
-        dx_testing::copy_executable(
-            &dx_testing::env_file("DX_STUB_TOOL"),
-            &bin.join(dx_path::host::host_filename("bazel")),
-        );
+        drop(dx_testing::stub_tool(&bin, "bazel"));
         let log = scratch.path().join("argv.log");
         let path = dx_testing::path_prepended([bin]);
         let exe = dx_testing::env_file("DX_DOCS_SCOPE_BIN");

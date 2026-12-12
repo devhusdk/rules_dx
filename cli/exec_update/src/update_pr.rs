@@ -979,10 +979,7 @@ mod tests {
             ],
         ));
         if let Some(message) = hook {
-            let stub = origin
-                .join("hooks")
-                .join(dx_path::host::host_filename("reject-ref"));
-            dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
+            let stub = dx_testing::stub_tool(&origin.join("hooks"), "reject-ref");
             let path = origin.join("hooks/pre-receive");
             dx_testing::executable_script(
                 &path,

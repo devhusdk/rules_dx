@@ -407,8 +407,7 @@ mod tests {
     fn stub_luarocks_output_never_holds_the_key() {
         let key = "fake-luarocks-key-8841";
         let dir = dx_test_scratch::tempdir("dx-deploy-");
-        let stub = dir.path().join(dx_path::host::host_filename("echo-args"));
-        dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
+        let stub = stub_tool(dir.path(), "echo-args");
         let private = PrivateConfigDir::create("dx-luarocks-test-").unwrap();
         let config = write_luarocks_config(&private, key).unwrap();
         let mut cmd =

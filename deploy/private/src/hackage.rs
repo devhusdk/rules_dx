@@ -472,8 +472,7 @@ mod tests {
     fn stub_cabal_output_never_holds_the_token() {
         let token = "fake-hackage-token-4402";
         let dir = dx_test_scratch::tempdir("dx-deploy-");
-        let stub = dir.path().join(dx_path::host::host_filename("echo-args"));
-        dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
+        let stub = stub_tool(dir.path(), "echo-args");
         let private = PrivateConfigDir::create("dx-hackage-test-").unwrap();
         let config = write_cabal_config(&private, token).unwrap();
         let mut cmd =

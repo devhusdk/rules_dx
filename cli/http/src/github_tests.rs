@@ -71,10 +71,7 @@ fn a_missing_token_is_reported_before_any_request() {
 #[test]
 fn a_failing_git_remote_lookup_reports_what_git_said() {
     let dir = dx_test_scratch::tempdir("dx-http-");
-    let git = dir
-        .path()
-        .join(dx_path::host::host_filename("no-such-remote"));
-    dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &git);
+    let git = dx_testing::stub_tool(dir.path(), "no-such-remote");
     let github = GitHub::new(DEFAULT_API, None, dir.path(), &git);
     let error = github.repo().expect_err("git failed");
     let text = error.to_string();

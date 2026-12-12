@@ -2344,10 +2344,9 @@ fn helm_checks_the_rendered_documents_exec_splits_as_the_full_runner_does() {
 }
 
 fn stub_binary(root: &Path, mode: &str) -> PathBuf {
-    let path = root.join("bin").join(dx_path::host::host_filename(mode));
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &path);
-    path
+    let dir = root.join("bin");
+    fs::create_dir_all(&dir).unwrap();
+    dx_testing::stub_tool(&dir, mode)
 }
 
 fn assert_same_findings(split: &QualityResult, full: &QualityResult, id: &str) {

@@ -982,8 +982,7 @@ pub fn encode_bep(lines: &str) -> io::Result<Vec<u8>> {
 }
 
 pub fn install_fake_bazel(bin: &Path) {
-    let name = dx_path::host::host_filename("bazel");
-    dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &bin.join(name));
+    drop(dx_testing::stub_tool(bin, "bazel"));
 }
 
 #[must_use]

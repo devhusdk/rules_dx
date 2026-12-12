@@ -7,7 +7,6 @@ mod tests {
     use super::*;
     use core::time::Duration;
     use dx_testing::cli::strings;
-    use std::env;
     use std::sync::{Condvar, Mutex, PoisonError};
 
     struct Unreachable;
@@ -83,7 +82,8 @@ mod tests {
 
     #[test]
     fn tool_paths_splits_tool_flags_from_the_rest() {
-        let root = env::temp_dir();
+        let scratch = dx_test_scratch::scratch("dx-lock-tools-").expect("scratch");
+        let root = scratch.path();
         let java = root.join("java");
         let jar = root.join("r.jar");
         let args = vec![
@@ -105,7 +105,8 @@ mod tests {
 
     #[test]
     fn tool_paths_rejects_a_repeated_flag() {
-        let java = format!("--java={}", env::temp_dir().join("java").display());
+        let scratch = dx_test_scratch::scratch("dx-lock-repeat-").expect("scratch");
+        let java = format!("--java={}", scratch.path().join("java").display());
         let error = tool_paths(&[java.clone(), java], &["--java"]).expect_err("repeated");
         assert_eq!(error.to_string(), "--java is given twice");
     }

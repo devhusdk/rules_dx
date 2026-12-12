@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_testing::{CommandExt as _, env_rlocation, read, scratch_dir, write};
+    use dx_testing::{CommandExt as _, env_rlocation, read, write};
     use std::fs;
     use std::path::Path;
     use std::process::Command;
@@ -50,25 +50,26 @@ mod tests {
     fn bundle_install_propagates_exit_status() {
         let template_path = env_rlocation("TEMPLATE");
         let template = read(&template_path);
-        let work = scratch_dir("work");
+        let scratch = dx_test_scratch::scratch("dx-bundle-install-").expect("scratch");
+        let work = scratch.path();
 
         assert!(
-            render(&template, &work, "true", "true"),
+            render(&template, work, "true", "true"),
             "a successful install failed"
         );
         assert!(
-            !render(&template, &work, "false", "true"),
+            !render(&template, work, "false", "true"),
             "a failed install exited 0"
         );
         assert!(
-            !render(&template, &work, "true", "false"),
+            !render(&template, work, "true", "false"),
             "failed binstubs exited 0"
         );
 
-        assert!(render(&template, &work, "true", "true"), "render failed");
+        assert!(render(&template, work, "true", "true"), "render failed");
         fs::create_dir_all(work.join("bundle/gem")).expect("create gem dir");
         write(&work.join("bundle/gem/gem_make.out"), "");
-        assert!(install(&work), "rerun failed");
+        assert!(install(work), "rerun failed");
         assert!(
             !work.join("bundle/gem/gem_make.out").exists(),
             "gem_make.out was kept"

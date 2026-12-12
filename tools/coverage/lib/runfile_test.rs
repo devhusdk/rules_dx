@@ -148,7 +148,8 @@ mod tests {
 
     #[test]
     fn passthrough_returns_under_coverage() {
-        let coverage = dx_testing::scratch_dir("passthrough_returns_under_coverage").join("cov");
+        let scratch = dx_test_scratch::scratch("dx-runfile-coverage-").expect("scratch");
+        let coverage = scratch.path().join("cov");
         let launch = launch(
             "passthrough_returns_under_coverage_run",
             UPSTREAM,

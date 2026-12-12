@@ -24,7 +24,7 @@ rust_test(
     crate_name = "quality_worker",
     crate_root = "src/lib.rs",
     deps = [
-        "//tools/testing:dx_testing",
+        "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//serde_json",
     ],
 )

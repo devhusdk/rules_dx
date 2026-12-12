@@ -5,7 +5,7 @@ mod tests {
 
     use dx_testing::assert_exit_code;
     use dx_testing::assert_success;
-    use dx_testing::{Run, command_for, env_file, path_text, run_command, scratch_dir, write};
+    use dx_testing::{Run, command_for, env_file, path_text, run_command, write};
 
     const GUARDED: &str = "package Guard;
 use strict;
@@ -51,13 +51,15 @@ sub run {
 
     #[test]
     fn clean_file_passes() {
-        let out = perlcritic("CLEAN", &scratch_dir("clean"));
+        let scratch = dx_test_scratch::scratch("dx-perlcritic-clean-").expect("scratch");
+        let out = perlcritic("CLEAN", scratch.path());
         assert_success(&out);
     }
 
     #[test]
     fn dirty_file_reports_require_use_strict() {
-        let out = perlcritic("DIRTY", &scratch_dir("dirty"));
+        let scratch = dx_test_scratch::scratch("dx-perlcritic-dirty-").expect("scratch");
+        let out = perlcritic("DIRTY", scratch.path());
         assert_exit_code(&out, 2);
         assert!(
             out.stdout.contains("TestingAndDebugging::RequireUseStrict"),
@@ -68,12 +70,13 @@ sub run {
 
     #[test]
     fn bound_profile_ignores_working_directory_profile() {
-        let work = scratch_dir("profile");
+        let scratch = dx_test_scratch::scratch("dx-perlcritic-profile-").expect("scratch");
+        let work = scratch.path();
         write(
             &work.join(".perlcriticrc"),
             "[-TestingAndDebugging::RequireUseStrict]\n",
         );
-        let out = perlcritic("DIRTY", &work);
+        let out = perlcritic("DIRTY", work);
         assert_exit_code(&out, 2);
         assert!(
             out.stdout.contains("TestingAndDebugging::RequireUseStrict"),
@@ -83,13 +86,14 @@ sub run {
     }
 
     fn config_findings(name: &str, text: &str) -> Run {
-        let work = scratch_dir(name);
+        let scratch = dx_test_scratch::scratch("dx-perlcritic-config-").expect("scratch");
+        let work = scratch.path();
         let source = work.join(name);
         write(&source, text);
         let profile = path_text(&env_file("PERLCRITIC_CONFIG"));
         let mut command = command_for(&env_file("PERLCRITIC"), &[]).expect("command");
         run_command(
-            command.current_dir(&work).args([
+            command.current_dir(work).args([
                 "--profile",
                 &profile,
                 "--nocolor",

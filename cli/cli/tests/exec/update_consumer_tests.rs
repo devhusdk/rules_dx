@@ -642,7 +642,7 @@ fn mixed_harness(name: &str) -> Harness {
 }
 
 fn npm_env() -> Vec<(String, String)> {
-    let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
+    let null = dx_test_scratch::null_device();
     vec![
         ("npm_config_globalconfig".to_owned(), null.to_owned()),
         ("npm_config_userconfig".to_owned(), null.to_owned()),

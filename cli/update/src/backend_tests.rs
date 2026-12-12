@@ -1769,7 +1769,7 @@ fn null_device_names_the_os_null_file() {
 }
 
 fn npm_env_expected() -> Vec<(String, String)> {
-    let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
+    let null = dx_test_scratch::null_device();
     vec![
         ("npm_config_globalconfig".to_owned(), null.to_owned()),
         ("npm_config_userconfig".to_owned(), null.to_owned()),

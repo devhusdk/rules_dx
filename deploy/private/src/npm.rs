@@ -83,8 +83,6 @@ struct NpmFeed {
     registry: String,
     sha256: String,
     tag: String,
-    #[serde(rename = "tarball")]
-    _tarball: String,
 }
 
 pub(crate) struct NpmApiCheck<'input> {
@@ -318,7 +316,6 @@ pub(crate) fn npm_verify_pack(
         provenance,
         sha256: expected,
         files,
-        ..
     } = parse_npm_feed(&body)?;
     let actual = dx_digest::sha256_file_hex(tgz_path)?;
     if !dx_digest::verify(&expected, &actual) {
@@ -1702,7 +1699,7 @@ mod tests {
         assert_eq!(registry, "https://registry.npmjs.org");
 
         let body = fs::read_to_string(&feed).expect("read feed");
-        for field in ["name", "tag", "registry", "tarball", "sha256", "files"] {
+        for field in ["name", "tag", "registry", "sha256", "files"] {
             let stripped = body
                 .lines()
                 .filter(|line| !line.contains(&format!("\"{field}\"")))

@@ -72,7 +72,7 @@ fn run(
         encode_bep(&bep).expect("bep fixture"),
     )
     .expect("bep");
-    let output = Command::new(dx_testing::runfiles_root().join("cli/cli/dx"))
+    let output = Command::new(dx_testing::dx_binary())
         .args([
             "test",
             "--output=json",

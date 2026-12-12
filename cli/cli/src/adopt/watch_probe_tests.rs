@@ -162,7 +162,7 @@ impl Probe {
         let gate = base.join("gate");
         let stdout = base.join("stdout");
         let stderr = base.join("stderr");
-        let mut command = Command::new(dx_binary());
+        let mut command = Command::new(dx_testing::dx_binary());
         let _cleared = command.env_clear();
         let _unused = dx_testing::hermetic_env(&mut command, &base)
             .args(words)
@@ -256,10 +256,6 @@ impl Drop for Probe {
             }
         }
     }
-}
-
-fn dx_binary() -> PathBuf {
-    dx_testing::runfiles_root().join("cli/cli/dx")
 }
 
 fn assert_interrupted(status: ExitStatus) {

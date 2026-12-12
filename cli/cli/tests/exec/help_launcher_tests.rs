@@ -8,7 +8,7 @@ fn banner() -> String {
 
 #[test]
 fn help_process_exits_zero_with_brand() {
-    let binary = dx_testing::runfiles_root().join("cli/cli/dx");
+    let binary = dx_testing::dx_binary();
     drop(
         assert_cmd::Command::new(binary)
             .arg("--help")
@@ -20,7 +20,7 @@ fn help_process_exits_zero_with_brand() {
 
 #[test]
 fn usage_errors_print_the_command_usage() {
-    let binary = dx_testing::runfiles_root().join("cli/cli/dx");
+    let binary = dx_testing::dx_binary();
     let scratch = dx_test_scratch::scratch("usage-banner-").unwrap();
     fs::write(scratch.path().join("MODULE.bazel"), "").expect("scratch workspace");
     let rendered = |argv: &[&str]| -> String {

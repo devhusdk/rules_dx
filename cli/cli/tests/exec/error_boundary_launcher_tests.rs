@@ -85,7 +85,7 @@ impl Consumer {
         dx_atomic_fs::discard_file(self.log());
         dx_atomic_fs::discard_file(self.base.join("bazel.log.gate"));
         dx_atomic_fs::discard_file(self.base.join("bazel.log.started"));
-        let mut command = Command::new(dx_testing::runfiles_root().join("cli/cli/dx"));
+        let mut command = Command::new(dx_testing::dx_binary());
         let _unused = command
             .args(args)
             .current_dir(self.workspace())

@@ -83,7 +83,7 @@ const STALE_PRESET: &str = "# written by another dx version\n";
 
 fn dx_in(dir: &Path, base: &Path, words: &[&str]) -> Output {
     let home = base.join(".home");
-    let mut command = Command::new(dx_testing::runfiles_root().join("cli/cli/dx"));
+    let mut command = Command::new(dx_testing::dx_binary());
     let _cleared = command
         .args(words)
         .current_dir(dir)

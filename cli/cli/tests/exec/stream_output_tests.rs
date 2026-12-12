@@ -40,7 +40,7 @@ fn run(name: &str, words: &[&str], probe_args: &str) -> Finished {
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
     dx_testing::empty_git_repo(&workspace);
     install_fake_bazel(&bin);
-    let output = Command::new(dx_testing::runfiles_root().join("cli/cli/dx"))
+    let output = Command::new(dx_testing::dx_binary())
         .args(words)
         .current_dir(&workspace)
         .env_clear()

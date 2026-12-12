@@ -53,7 +53,7 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
         encode_bep(&bep).expect("bep fixture"),
     )
     .expect("bep");
-    let output = Command::new(dx_testing::runfiles_root().join("cli/cli/dx"))
+    let output = Command::new(dx_testing::dx_binary())
         .arg(verb)
         .args(flags)
         .arg("//...")
@@ -156,7 +156,7 @@ fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
     dx_testing::empty_git_repo(&workspace);
     let bazel = bin.join("bazel");
     dx_testing::executable_script(&bazel, SIGNALLED_BAZEL);
-    let output = Command::new(dx_testing::runfiles_root().join("cli/cli/dx"))
+    let output = Command::new(dx_testing::dx_binary())
         .args(["build", "--output=json", "//..."])
         .current_dir(&workspace)
         .env_clear()

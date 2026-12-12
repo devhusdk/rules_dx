@@ -1,4 +1,5 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::cell::RefCell;
 use core::mem;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{
@@ -45,6 +46,43 @@ impl Via {
             Self::Import { ref file, ref line } => format!("imported in {file}:{line}"),
             Self::Label(ref label) => format!("used by {label}"),
         }
+    }
+}
+
+struct Graph<'q> {
+    query: &'q dyn QueryRunner,
+    seen: RefCell<BTreeMap<String, Option<Vec<String>>>>,
+    startup: &'q [String],
+    workspace: &'q Path,
+}
+
+impl<'q> Graph<'q> {
+    fn new(workspace: &'q Path, query: &'q dyn QueryRunner, startup: &'q [String]) -> Self {
+        Self {
+            query,
+            seen: RefCell::default(),
+            startup,
+            workspace,
+        }
+    }
+
+    fn labels(&self, expression: &str) -> Option<Vec<String>> {
+        if let Some(known) = self.seen.borrow().get(expression) {
+            return known.clone();
+        }
+        let labels = run_label_query_file(
+            expression,
+            expression,
+            self.workspace,
+            self.query,
+            self.startup,
+        )
+        .ok();
+        let _unused = self
+            .seen
+            .borrow_mut()
+            .insert(expression.to_owned(), labels.clone());
+        labels
     }
 }
 
@@ -143,10 +181,9 @@ fn manifest_dir(manifest: &str) -> &str {
 fn used_labels(
     target: &ResolvedTarget,
     manifest: &str,
-    workspace: &Path,
-    query: &dyn QueryRunner,
-    startup: &[String],
+    graph: &Graph<'_>,
 ) -> Option<BTreeMap<String, String>> {
+    let workspace = graph.workspace;
     let scope = match target.set.ecosystem {
         Ecosystem::Cargo => {
             format!("@{}//...", cargo_fetch_repository(workspace, &target.set)?)
@@ -186,7 +223,7 @@ fn used_labels(
         | Ecosystem::Bicep => return None,
     };
     let expression = format!("deps(//..., 1) intersect ({scope})");
-    let labels = run_label_query_file(&expression, &expression, workspace, query, startup).ok()?;
+    let labels = graph.labels(&expression)?;
     if target.set.ecosystem == Ecosystem::Cargo {
         let mut used = BTreeMap::new();
         for label in &labels {
@@ -312,12 +349,9 @@ fn named_in_deps(
     target: &ResolvedTarget,
     eco: Language,
     manifest: &Path,
-    workspace: &Path,
-    query: &dyn QueryRunner,
-    startup: &[String],
+    graph: &Graph<'_>,
 ) -> Vec<String> {
-    let expression = "deps(//..., 1)";
-    let Ok(labels) = run_label_query_file(expression, expression, workspace, query, startup) else {
+    let Some(labels) = graph.labels("deps(//..., 1)") else {
         return Vec::new();
     };
     let labels_next: Vec<String> = labels
@@ -347,6 +381,7 @@ pub(super) fn find(
     query: &dyn QueryRunner,
     startup: &[String],
 ) -> Result<Vec<Unused>, dx_adopt::AdoptError> {
+    let graph = Graph::new(workspace, query, startup);
     let mut out = Vec::new();
     for target in resolved {
         let Some(eco) = depcheck_language(&target.set)? else {
@@ -356,10 +391,9 @@ pub(super) fn find(
         for manifest in &target.set.manifests {
             let path = workspace.join(manifest);
             let root = path.parent().unwrap_or(workspace);
-            let from_graph =
-                used_labels(target, manifest, workspace, query, startup).and_then(|used| {
-                    find_unused_in_graph(target, eco, manifest, &path, workspace, &used)
-                });
+            let from_graph = used_labels(target, manifest, &graph).and_then(|used| {
+                find_unused_in_graph(target, eco, manifest, &path, workspace, &used)
+            });
             let found = match from_graph {
                 Some(found) => found,
                 None if graph_only(target.set.ecosystem) => continue,
@@ -367,7 +401,7 @@ pub(super) fn find(
                     eco,
                     &path,
                     root,
-                    &named_in_deps(target, eco, &path, workspace, query, startup),
+                    &named_in_deps(target, eco, &path, &graph),
                 ) {
                     Ok(found) => found,
                     Err(_) => continue,
@@ -416,6 +450,7 @@ pub(super) fn find_missing(
     query: &dyn QueryRunner,
     startup: &[String],
 ) -> Result<Vec<Missing>, dx_adopt::AdoptError> {
+    let graph = Graph::new(workspace, query, startup);
     let mut out = Vec::new();
     for target in resolved {
         let Some(eco) = depcheck_language(&target.set)? else {
@@ -425,7 +460,7 @@ pub(super) fn find_missing(
         let set = target.set.name.as_str();
         let excepted: Vec<String> = Vec::new();
         if ecosystem == Ecosystem::Cargo {
-            missing_hubs(workspace, target, eco, &excepted, query, startup, &mut out);
+            missing_hubs(&graph, target, eco, &excepted, &mut out);
         }
         let lock_name = lock_file_name(&target.set)?;
         let lock = target.set.locks.iter().find(|lock| {
@@ -490,58 +525,60 @@ pub(super) fn find_missing(
 }
 
 fn missing_hubs(
-    workspace: &Path,
+    graph: &Graph<'_>,
     target: &ResolvedTarget,
     eco: Language,
     excepted: &[String],
-    query: &dyn QueryRunner,
-    startup: &[String],
     out: &mut Vec<Missing>,
 ) {
+    let workspace = graph.workspace;
     let ecosystem = target.set.ecosystem;
+    let mut used = BTreeMap::new();
+    let mut known = BTreeSet::new();
     for manifest in &target.set.manifests {
-        let Some(used) = used_labels(target, manifest, workspace, query, startup) else {
+        let Some(labels) = used_labels(target, manifest, graph) else {
             continue;
         };
         let Ok(declared) = dx_depcheck::declared(eco, &workspace.join(manifest)) else {
             continue;
         };
         let dir = manifest_dir(manifest);
-        let known: Vec<String> = declared
-            .iter()
-            .flat_map(|dep| dep_keys(ecosystem, dir, dep))
-            .collect();
-        for (key, label) in &used {
-            let name = key.trim_start_matches(':');
-            if known.contains(key)
-                || Path::new(name)
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("bzl"))
-                || Path::new(name)
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("bazel"))
-                || excepted.iter().any(|err| err == name)
-            {
-                continue;
-            }
-            let wanted = match target.request {
-                Selection::Full => true,
-                Selection::Packages(ref names) => names.iter().any(|n| n == name),
-            };
-            if !wanted {
-                continue;
-            }
-            let expression = format!("rdeps(//..., {label}, 1) - {label}");
-            let consumer =
-                run_label_query_file(&expression, &expression, workspace, query, startup)
-                    .ok()
-                    .and_then(|labels| labels.into_iter().next());
-            out.push(Missing {
-                set: target.set.name.clone(),
-                name: name.to_owned(),
-                via: Via::Label(consumer.unwrap_or_else(|| label.clone())),
-            });
+        known.extend(
+            declared
+                .iter()
+                .flat_map(|dep| dep_keys(ecosystem, dir, dep)),
+        );
+        used.extend(labels);
+    }
+    for (key, label) in &used {
+        let name = key.trim_start_matches(':');
+        if known.contains(key)
+            || Path::new(name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("bzl"))
+            || Path::new(name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("bazel"))
+            || excepted.iter().any(|err| err == name)
+        {
+            continue;
         }
+        let wanted = match target.request {
+            Selection::Full => true,
+            Selection::Packages(ref names) => names.iter().any(|n| n == name),
+        };
+        if !wanted {
+            continue;
+        }
+        let expression = format!("rdeps(//..., {label}, 1) - {label}");
+        let consumer = graph
+            .labels(&expression)
+            .and_then(|labels| labels.into_iter().next());
+        out.push(Missing {
+            set: target.set.name.clone(),
+            name: name.to_owned(),
+            via: Via::Label(consumer.unwrap_or_else(|| label.clone())),
+        });
     }
 }
 
@@ -655,9 +692,9 @@ mod tests {
         }
     }
 
-    struct Recorded(Mutex<Vec<String>>, &'static str);
+    struct Recorded<'input>(Mutex<Vec<String>>, &'input str);
 
-    impl QueryRunner for Recorded {
+    impl QueryRunner for Recorded<'_> {
         fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
             for arg in argv {
                 if let Some(file) = arg.strip_prefix("--query_file=") {
@@ -802,6 +839,60 @@ mod tests {
         );
         let argv = query.0.lock().unwrap().join(" ");
         assert!(argv.contains("@deps//..."), "{argv}");
+    }
+
+    #[test]
+    fn a_set_with_many_manifests_queries_its_hub_once() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let mut resolved = cargo_set(
+            root,
+            "[package]\nname = \"x\"\n\n[dependencies]\ncc = \"1\"\n",
+        );
+        for member in ["a", "b", "c"] {
+            let manifest = format!("rs/{member}/{}", manifest_of(Ecosystem::Cargo));
+            write_file(
+                root,
+                &manifest,
+                "[package]\nname = \"y\"\n\n[dependencies]\ncc = \"1\"\n",
+            );
+            resolved[0].set.manifests.push(manifest);
+        }
+        let query = Recorded(Mutex::default(), "@@rules_rs++crate+dx_crates//cc:cc\n");
+        let unused = find(root, &resolved, &query, &[]).expect("hubs");
+        assert!(unused.is_empty(), "{unused:?}");
+        let asked = query.0.lock().unwrap().clone();
+        let mut distinct = asked.clone();
+        distinct.sort();
+        distinct.dedup();
+        assert_eq!(asked, distinct);
+    }
+
+    #[test]
+    fn a_crate_declared_by_another_member_is_not_missing() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let mut resolved = cargo_set(
+            root,
+            "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\n",
+        );
+        let member = format!("rs/a/{}", manifest_of(Ecosystem::Cargo));
+        write_file(
+            root,
+            &member,
+            "[package]\nname = \"y\"\n\n[dependencies]\nregex = \"1\"\n",
+        );
+        resolved[0].set.manifests.push(member);
+        let labels = at_hub("cargo", "@{hub}//serde:serde\n@{hub}//regex:regex\n");
+        let query = Recorded(Mutex::default(), &labels);
+        let found = find_missing(root, &resolved, &query, &[]).expect("hubs");
+        assert_eq!(found, Vec::<Missing>::new());
+        let asked = query.0.lock().unwrap().clone();
+        let rdeps: Vec<&String> = asked
+            .iter()
+            .filter(|text| text.starts_with("rdeps("))
+            .collect();
+        assert_eq!(rdeps, Vec::<&String>::new());
     }
 
     #[test]

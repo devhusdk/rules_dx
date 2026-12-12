@@ -34,7 +34,7 @@ pub fn outdated(
         .flat_map(|text| frozen(text))
         .filter(|entry| declared.contains(&entry.0));
     compare_declared(set, pinned, only, semver_cmp, |name| {
-        let url = format!("{base}/package/{name}/preferred");
+        let url = format!("{base}/package/{name}/preferred.json");
         let latest = fetch.get(&url).and_then(|body| newest(&body))?;
         Ok(Some(Latest {
             version: latest,
@@ -242,7 +242,7 @@ mod tests {
     fn preferred(url: &str) -> Result<String, DxError> {
         let name = url
             .strip_prefix("https://hackage.haskell.org/package/")
-            .and_then(|rest| rest.strip_suffix("/preferred"))
+            .and_then(|rest| rest.strip_suffix("/preferred.json"))
             .unwrap_or(url);
         Ok(match name {
             "safe" => {

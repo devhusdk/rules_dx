@@ -173,7 +173,7 @@ pub(crate) fn execute_update_pr(
 fn run(
     invocation: &Invocation,
     env: Env<'_>,
-    fetch: &dyn Fetch,
+    fetch: &(dyn Fetch + Sync),
     tools: &Tools,
     dispatch: Dispatch<'_>,
 ) -> i32 {

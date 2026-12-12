@@ -88,7 +88,8 @@ fn manifest_matches_the_binary_and_its_pdb() {
 
 #[test]
 fn codeview_path_is_a_bare_file_name() {
-    let pe = dx_symbols::pe_codeview(&dx_testing::read_bytes(&env_file("DX_KNOWN_BINARY"))).unwrap();
+    let pe =
+        dx_symbols::pe_codeview(&dx_testing::read_bytes(&env_file("DX_KNOWN_BINARY"))).unwrap();
     assert!(
         !pe.path.contains('/') && !pe.path.contains('\\'),
         "{}",
@@ -101,7 +102,13 @@ fn fails_and_writes_nothing(name: &str, pdb: Option<&Path>) {
     let tmp = scratch.path();
     let manifest = tmp.join("manifest.json");
     let binary = env_file("DX_KNOWN_BINARY");
-    let mut args = vec!["symbols_pdb", "--in", str_of(&binary), "--manifest", str_of(&manifest)];
+    let mut args = vec![
+        "symbols_pdb",
+        "--in",
+        str_of(&binary),
+        "--manifest",
+        str_of(&manifest),
+    ];
     if let Some(pdb) = pdb {
         args.extend(["--pdb", str_of(pdb)]);
     }

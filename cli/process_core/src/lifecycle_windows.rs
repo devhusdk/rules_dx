@@ -102,7 +102,10 @@ impl OwnedChild {
     }
 }
 
-pub(crate) fn spawn_owned(command: &mut Command, descendants: Descendants) -> io::Result<OwnedChild> {
+pub(crate) fn spawn_owned(
+    command: &mut Command,
+    descendants: Descendants,
+) -> io::Result<OwnedChild> {
     use std::os::windows::process::CommandExt as _;
     let job = Job::create(descendants)?;
     let mut child = match descendants {

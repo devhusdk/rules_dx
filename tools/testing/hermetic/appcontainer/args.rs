@@ -467,17 +467,19 @@ mod tests {
         assert_eq!(config.mode, Mode::Run);
         assert_eq!(config.group.as_deref(), Some("dxh-7"));
         drop(parse(&strings(&["--name", "n", "--group", "dxh-7", "--", "y"])).unwrap_err());
-        drop(parse(&strings(&[
-            "--name",
-            "n",
-            "--backend",
-            "user",
-            "--group",
-            "a b",
-            "--",
-            "y",
-        ]))
-        .unwrap_err());
+        drop(
+            parse(&strings(&[
+                "--name",
+                "n",
+                "--backend",
+                "user",
+                "--group",
+                "a b",
+                "--",
+                "y",
+            ]))
+            .unwrap_err(),
+        );
     }
 
     #[test]
@@ -738,7 +740,10 @@ mod tests {
     fn ancestors_skip_granted_directories() {
         let dirs = ancestors(&strings(&["D:\\a", "D:\\a\\b\\c", "d:\\A\\B"])).unwrap();
         assert_eq!(dirs, ["D:\\"]);
-        assert_eq!(ancestors(&strings(&["D:\\"])).unwrap(), Vec::<String>::new());
+        assert_eq!(
+            ancestors(&strings(&["D:\\"])).unwrap(),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

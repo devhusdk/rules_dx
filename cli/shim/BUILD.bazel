@@ -1,5 +1,6 @@
 load("@dx_crates//dx_shim:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "on_windows")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
@@ -115,9 +116,11 @@ rust_test(
         ":release_server",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
-        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
-    ],
+    ] + on_windows(
+        [],
+        ["//cli/test_wait:dx_test_wait"],
+    ),
 )
 
 exports_files(["Cargo.toml"])

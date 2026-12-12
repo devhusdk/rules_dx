@@ -1,5 +1,6 @@
 load("@dx_crates//dx_test_scratch:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "on_windows")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
@@ -14,9 +15,11 @@ rust_library(
     crate_root = "src/lib.rs",
     visibility = ["//:__subpackages__"],
     deps = all_crate_deps(normal = True) + [
-        "//cli/os_sys:dx_os_sys",
         "//cli/process_core:dx_process_core",
-    ],
+    ] + on_windows(
+        [],
+        ["//cli/os_sys:dx_os_sys"],
+    ),
 )
 
 rust_test(
@@ -29,9 +32,11 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        "//cli/os_sys:dx_os_sys",
         "//cli/process_core:dx_process_core",
-    ],
+    ] + on_windows(
+        [],
+        ["//cli/os_sys:dx_os_sys"],
+    ),
 )
 
 rust_test(

@@ -1,21 +1,14 @@
-#[cfg(target_os = "linux")]
 use super::Mounted;
-#[cfg(target_os = "linux")]
 use super::paths::resolved;
-#[cfg(target_os = "linux")]
 use std::fs;
-#[cfg(target_os = "linux")]
 use std::io;
-#[cfg(target_os = "linux")]
 use std::path::{Path, PathBuf};
 
-#[cfg(target_os = "linux")]
 pub(super) struct OwnMounts<'own> {
     pub(super) mounts: &'own [Mount],
     pub(super) namespace: Option<&'own Path>,
 }
 
-#[cfg(target_os = "linux")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Mount {
     device: String,
@@ -25,14 +18,12 @@ pub(super) struct Mount {
     writable: bool,
 }
 
-#[cfg(target_os = "linux")]
 impl Mount {
     fn same_place(&self, other: &Self) -> bool {
         self.device == other.device && self.point == other.point && self.root == other.root
     }
 }
 
-#[cfg(target_os = "linux")]
 pub(super) fn parse_mounts(mountinfo: &str) -> Vec<Mount> {
     mountinfo
         .lines()
@@ -65,7 +56,6 @@ pub(super) fn parse_mounts(mountinfo: &str) -> Vec<Mount> {
         .collect()
 }
 
-#[cfg(target_os = "linux")]
 fn overlay_layers(super_options: &str) -> Vec<PathBuf> {
     super_options
         .split(',')
@@ -82,7 +72,6 @@ fn overlay_layers(super_options: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-#[cfg(target_os = "linux")]
 fn unescape_mount(field: &str) -> String {
     let mut out = Vec::with_capacity(field.len());
     let mut rest = field.as_bytes();
@@ -99,7 +88,6 @@ fn unescape_mount(field: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-#[cfg(target_os = "linux")]
 fn octal_byte(digits: &[u8]) -> Option<u8> {
     digits.iter().try_fold(0u8, |value, digit| {
         let step = digit.checked_sub(b'0').filter(|step| *step < 8)?;
@@ -107,7 +95,6 @@ fn octal_byte(digits: &[u8]) -> Option<u8> {
     })
 }
 
-#[cfg(target_os = "linux")]
 pub(super) fn host_paths(theirs: &[Mount], own: &[Mount]) -> Vec<Mounted> {
     let mirrored = |mount: &Mount| own.iter().any(|host| host.same_place(mount));
     let cloned = theirs
@@ -130,7 +117,6 @@ pub(super) fn host_paths(theirs: &[Mount], own: &[Mount]) -> Vec<Mounted> {
         .collect()
 }
 
-#[cfg(target_os = "linux")]
 fn on_host(device: &str, inner: &Path, own: &[Mount]) -> Option<PathBuf> {
     own.iter()
         .filter(|host| host.device == device)
@@ -139,7 +125,6 @@ fn on_host(device: &str, inner: &Path, own: &[Mount]) -> Option<PathBuf> {
         .map(|(host, rest)| host.point.join(rest))
 }
 
-#[cfg(target_os = "linux")]
 pub(super) fn seen_from_host(path: &Path, theirs: &[Mount], own: &[Mount]) -> Option<PathBuf> {
     let mount = theirs
         .iter()
@@ -149,7 +134,6 @@ pub(super) fn seen_from_host(path: &Path, theirs: &[Mount], own: &[Mount]) -> Op
     on_host(&mount.device, &mount.root.join(rest), own)
 }
 
-#[cfg(target_os = "linux")]
 pub(super) fn their_mounts(proc_dir: &Path, own: &OwnMounts<'_>) -> io::Result<Option<Vec<Mount>>> {
     let namespace = fs::read_link(proc_dir.join("ns").join("mnt")).ok();
     if namespace.is_some() && namespace.as_deref() == own.namespace {
@@ -159,7 +143,6 @@ pub(super) fn their_mounts(proc_dir: &Path, own: &OwnMounts<'_>) -> io::Result<O
     Ok(Some(parse_mounts(&mountinfo)))
 }
 
-#[cfg(target_os = "linux")]
 pub(super) fn other_mounts(theirs: &[Mount], own: &OwnMounts<'_>) -> Vec<Mounted> {
     host_paths(theirs, own.mounts)
         .into_iter()

@@ -156,6 +156,16 @@ impl Case {
             .collect()
     }
 
+    #[track_caller]
+    #[inline]
+    pub fn keep(&self, name: &str) {
+        let mut guard = self.lease.borrow_mut();
+        guard
+            .as_mut()
+            .unwrap_or_else(|| panic!("nested bazel: the server was released"))
+            .keep(name);
+    }
+
     #[must_use]
     #[inline]
     pub fn repository_cache(&self) -> PathBuf {
@@ -247,6 +257,18 @@ impl Deref for Case {
 #[track_caller]
 #[inline]
 pub fn case(name: &str) -> Case {
+    enter_case(name, false).0
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn shared_case(name: &str) -> (Case, bool) {
+    enter_case(name, true)
+}
+
+#[track_caller]
+fn enter_case(name: &str, shared: bool) -> (Case, bool) {
     let held = HELD.with(|held| held.borrow().upgrade());
     let lease = held.unwrap_or_else(|| {
         let mut guard = SERVER.lock().unwrap_or_else(PoisonError::into_inner);
@@ -265,15 +287,18 @@ pub fn case(name: &str) -> Case {
         HELD.with(|cell| *cell.borrow_mut() = Rc::downgrade(&lease));
         lease
     });
-    let root = lease.borrow_mut().as_mut().map_or_else(
+    let (root, fresh) = lease.borrow_mut().as_mut().map_or_else(
         || panic!("nested bazel: case {name}: no server"),
         |server| {
-            server
-                .enter()
-                .unwrap_or_else(|error| panic!("nested bazel: case {name}: {error}"))
+            if shared {
+                server.enter_shared(name)
+            } else {
+                server.enter().map(|root| (root, true))
+            }
+            .unwrap_or_else(|error| panic!("nested bazel: case {name}: {error}"))
         },
     );
-    Case { lease, root }
+    (Case { lease, root }, fresh)
 }
 
 #[track_caller]

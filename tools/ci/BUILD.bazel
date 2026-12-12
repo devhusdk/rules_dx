@@ -112,38 +112,12 @@ nested_bazel_test(
 )
 
 nested_bazel_test(
-    name = "e2e_internal_bzl_test",
+    name = "e2e_prebuilt_test",
     srcs = ["e2e_consumer_test.rs"],
     args = [
         "--exact",
         "tests::loading_an_internal_bzl_fails_as_not_visible",
-    ],
-    crate_name = "e2e_consumer_test",
-    crate_root = "e2e_consumer_test.rs",
-    data = E2E_PREBUILT_DATA,
-    env = E2E_PREBUILT_ENV,
-    deps = E2E_CONSUMER_DEPS,
-)
-
-nested_bazel_test(
-    name = "e2e_root_only_tag_test",
-    srcs = ["e2e_consumer_test.rs"],
-    args = [
-        "--exact",
         "tests::a_dependency_that_sets_a_root_only_tag_warns_once",
-    ],
-    crate_name = "e2e_consumer_test",
-    crate_root = "e2e_consumer_test.rs",
-    data = E2E_PREBUILT_DATA,
-    env = E2E_PREBUILT_ENV,
-    deps = E2E_CONSUMER_DEPS,
-)
-
-nested_bazel_test(
-    name = "e2e_prebuilt_check_test",
-    srcs = ["e2e_consumer_test.rs"],
-    args = [
-        "--exact",
         "tests::dx_check_passes_with_the_prebuilt_dx",
     ],
     crate_name = "e2e_consumer_test",

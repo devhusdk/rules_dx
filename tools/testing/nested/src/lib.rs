@@ -28,7 +28,7 @@ mod signal;
 
 pub use crate::bazelrc::{CPUS, MAX_IDLE_SECS, bazelrc, wrapper_argv};
 pub use crate::capture::capture;
-pub use crate::case::{Case, bazel_in, case};
+pub use crate::case::{Case, bazel_in, case, shared_case};
 pub use crate::command::{NO_PATH, STARTUP};
 pub use crate::config::{
     Config, DEFAULT_HEAP, PINNED_ENV, SHARED_ENV, SHARED_LIMIT_ENV, SHIM_ENV, TMPDIR_ENV,

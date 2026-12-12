@@ -34,6 +34,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 - `nested_bazel_test` in `//tools/testing/hermetic:defs.bzl` is the only way to declare a nested test.
 - One test target starts one server. Its cases share the server and run on one thread.
+- `shared_case` keeps a case's workspace for the next case of the same name, so a target writes and generates a consumer once. `//tools/ci:e2e_prebuilt_test` runs its three prebuilt-`dx` cases this way.
 - The server stops when the test binary exits.
 
 ### Bazel

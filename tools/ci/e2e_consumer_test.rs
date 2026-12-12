@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_nested::{Case, bazel_in, capture, case, compose};
+    use dx_nested::{Case, bazel_in, capture, case, compose, shared_case};
     use dx_testing::Run;
     use std::collections::{BTreeMap, BTreeSet};
     use std::env;
@@ -57,7 +57,11 @@ genrule(
             let snapshot = dx_testing::rlocation(key.trim()).expect("DX_E2E_JSON");
             let files: BTreeMap<String, String> =
                 serde_json::from_str(&dx_testing::read(&snapshot)).expect("e2e.json");
-            let case = case("e2e");
+            let (case, fresh) = if prebuilt.is_empty() {
+                (case("e2e"), true)
+            } else {
+                shared_case("e2e")
+            };
             let mut kept = BTreeMap::new();
             for (rel, text) in files {
                 let mut text = with_local_rules_dx(&rel, &text, &rules);
@@ -67,7 +71,9 @@ genrule(
                 {
                     text.push_str(&prebuilt_assets());
                 }
-                case.write(&rel, &text);
+                if fresh {
+                    case.write(&rel, &text);
+                }
                 drop(kept.insert(rel, text));
             }
             let remote: Vec<String> = env::var("DX_NESTED_BAZEL_FLAGS")
@@ -80,7 +86,14 @@ genrule(
                 .chain(remote)
                 .chain(uploads)
                 .collect();
-            Self { case, flags, kept }
+            let consumer = Self { case, flags, kept };
+            if fresh && !prebuilt.is_empty() {
+                for workspace in prebuilt {
+                    consumer.generate(workspace);
+                }
+                consumer.case.keep("e2e");
+            }
+            consumer
         }
 
         fn generate(&self, workspace: &str) {
@@ -227,7 +240,6 @@ genrule(
     #[test]
     fn loading_an_internal_bzl_fails_as_not_visible() {
         let consumer = Consumer::new(&PREBUILT);
-        consumer.generate("internal_bzl");
         let built = consumer.bazel("internal_bzl", "build", &["//:all"]);
         let output = built.combined();
         assert!(!built.status.success(), "the build must fail:\n{output}");
@@ -240,7 +252,6 @@ genrule(
     #[test]
     fn a_dependency_that_sets_a_root_only_tag_warns_once() {
         let consumer = Consumer::new(&PREBUILT);
-        consumer.generate("root_only_tag");
         let stopped = bazel_in(&consumer.case.join("root_only_tag"), &["shutdown"]);
         assert!(stopped.status.success(), "{}", stopped.combined());
         let queried = consumer.bazel(
@@ -263,8 +274,7 @@ genrule(
 
     #[test]
     fn dx_check_passes_with_the_prebuilt_dx() {
-        let consumer = Consumer::new(&["root_only_tag"]);
-        consumer.generate("root_only_tag");
+        let consumer = Consumer::new(&PREBUILT);
         let mut check = vec!["@rules_dx//dx/launch:dx", "--", "check", "--"];
         check.extend(consumer.flags.iter().map(String::as_str));
         let checked = consumer.bazel("root_only_tag", "run", &check);

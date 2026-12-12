@@ -1,4 +1,4 @@
-use crate::case::{case, files_under};
+use crate::case::{case, files_under, shared_case};
 use crate::compose;
 use crate::consumer::consumer_module;
 use crate::session::{configure, release};
@@ -11,7 +11,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 #[test]
-fn cases_reuse_one_workspace() {
+fn cases_reuse_one_workspace_and_a_kept_shared_case_keeps_it() {
     let dir = dx_test_scratch::tempdir("nested-reuse-");
     let (bazel, _) = recorder(dir.path());
     configure(config(&dir.path().join("base"), &bazel));
@@ -25,6 +25,36 @@ fn cases_reuse_one_workspace() {
         assert_eq!(second.root, first_root);
         assert!(!second.root.join("MODULE.bazel").exists());
         drop(second);
+    }
+    {
+        let (first, fresh) = shared_case("shared");
+        assert!(fresh);
+        first.write("MODULE.bazel", "");
+        drop(first);
+    }
+    {
+        let (second, fresh) = shared_case("shared");
+        assert!(fresh);
+        assert!(!second.root.join("MODULE.bazel").exists());
+        second.write("MODULE.bazel", "");
+        second.keep("shared");
+        drop(second);
+    }
+    {
+        let (third, fresh) = shared_case("shared");
+        assert!(!fresh);
+        assert!(third.root.join("MODULE.bazel").exists());
+        drop(third);
+    }
+    {
+        let other = case("other");
+        assert!(!other.root.join("MODULE.bazel").exists());
+        drop(other);
+    }
+    {
+        let (again, fresh) = shared_case("shared");
+        assert!(fresh);
+        drop(again);
     }
     release();
 }

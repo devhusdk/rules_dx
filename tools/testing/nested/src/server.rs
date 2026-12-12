@@ -21,6 +21,7 @@ use std::process::Command;
 pub struct Server {
     pub(crate) config: Config,
     pub(crate) home: PathBuf,
+    pub(crate) kept: Option<String>,
     pub(crate) lease: Option<shared::Lease>,
     pub(crate) reaper: Option<Child>,
     pub(crate) user_root: PathBuf,
@@ -34,6 +35,7 @@ impl Server {
         let mut server = Self {
             config,
             home,
+            kept: None,
             lease: None,
             reaper: None,
             user_root,
@@ -110,9 +112,23 @@ impl Server {
 
     #[inline]
     pub fn enter(&mut self) -> Result<PathBuf, String> {
+        self.kept = None;
         let root = self.workspace();
         reset(&root)?;
         Ok(root)
+    }
+
+    #[inline]
+    pub fn enter_shared(&mut self, name: &str) -> Result<(PathBuf, bool), String> {
+        if self.kept.as_deref() == Some(name) {
+            return Ok((self.workspace(), false));
+        }
+        self.enter().map(|root| (root, true))
+    }
+
+    #[inline]
+    pub fn keep(&mut self, name: &str) {
+        self.kept = Some(name.to_owned());
     }
 
     #[must_use]

@@ -161,10 +161,10 @@ git commit -m "hello"
 ```
 
 Now edit `hello/hello.py`, for example change its docstring, and run the
-affected tests. Both packages run, because `greeter` depends on `hello`.
+tests. Both packages run, because `greeter` depends on `hello`.
 
 ```sh
-dx test --affected
+dx test
 ```
 
 ## Set up CI

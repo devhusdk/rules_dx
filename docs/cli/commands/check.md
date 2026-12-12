@@ -3,9 +3,8 @@
 Use `dx check` to find and fix generated-file drift, formatting, lint and type errors in one run before you push.
 
 ```sh
-dx check --affected
+dx check //pkg/...
 dx check --affected --coverage --report lcov=lcov.info
-dx check --apply --affected
 dx check --apply //pkg/...
 dx check --diff //pkg/...
 dx check --output json --report sarif=out.sarif //pkg/...
@@ -13,6 +12,16 @@ dx check --affected --report results=results.json
 ```
 
 `dx check` runs `dx generate`, `dx format`, `dx lint` and `dx typecheck` in that order. By default it only reports. `--apply` writes the fixes, then checks again without writing.
+
+## When to use
+
+Locally, run `dx check` on the paths you changed:
+
+```sh
+dx check --apply //pkg/...
+```
+
+In a CI pull request job, run `dx check --affected --base=HEAD^1`.
 
 ## Usage
 
@@ -30,7 +39,7 @@ Args after `--` go to Bazel.
 | `--diff` | Print the edits as a patch. |
 | `--unsafe` | With `--apply` or `--diff`, also include fixes the tools mark unsafe. Without either, exits `2`. The read-only check after `--apply` runs without it. |
 | `--here` | Use the current directory tree: `//path/...`, or `//...` at the workspace root. |
-| `--affected` | Use only the targets your git changes reach, and run only their tests in the last phase. |
+| `--affected` | Only targets affected by changes since the base (for CI PR jobs). Runs only their tests in the last phase. |
 | `--coverage` | With `--affected` or the whole `//...` scope, run the tests that take coverage under coverage. With a narrower scope, `--here` or `--apply`, exits `2`. |
 | `--since <ref>` | With `--affected`: compare against this git ref instead of the merge-base with the default branch. Without `--affected`, exits `2`. |
 | `--base <ref>` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. Without `--affected`, exits `2`. |

@@ -24,7 +24,7 @@ dx fetch [--vendor[=DIR]] [--here] [--affected [--since <ref>|--base <ref>]] [--
 | --- | --- |
 | `--vendor[=DIR]` | Run `bazel vendor` into `DIR` instead of `bazel fetch`. Default `vendor_src`. |
 | `--here` | Use the current directory tree. |
-| `--affected` | Use the targets your git changes reach. |
+| `--affected` | Only targets affected by changes since the base (for CI PR jobs). |
 | `--since <ref>` | With `--affected`: diff from this ref instead of the merge-base. Without `--affected`, exit `2`. |
 | `--base <ref>` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. Without `--affected`, exit `2`. |
 | `--debug` | Fetch for the `dx_build_debug` build mode. |

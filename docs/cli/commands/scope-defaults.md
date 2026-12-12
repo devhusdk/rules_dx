@@ -7,8 +7,8 @@ A scope tells a command what to work on. It is a Bazel label such as `//cli:dx`,
 ```sh
 dx lint --here
 dx build //cli/...
-dx test --affected
-dx check --affected --output=json
+dx test //pkg/...
+dx check --affected --base=HEAD^1 --output=json
 ```
 
 ## Defaults by command
@@ -36,6 +36,8 @@ dx check --affected --output=json
 Targets that do not fit the target platform are skipped by `build`, `test`, `coverage`, `lint`, `typecheck`, `format`, and `check`. Skipped tests report `skipped`. Pass `-- --noskip_incompatible_explicit_targets` to fail on them. `dx run` fails on them.
 
 ## `--affected`
+
+Use `--affected` in CI pull request jobs, for example `dx check --affected --base=HEAD^1`. Locally, run without it and pass the paths you changed.
 
 Changes are the diff from the merge-base with the base branch, plus staged, unstaged, and untracked files. The base branch is `--base <ref>` when given, else `base` under `[affected]` in [dx.toml](config.md), else the default branch (`origin/HEAD`, else `origin/main`, `main`, `origin/master`, `master`). A rename counts both paths. `--since <ref>` replaces the merge-base with that ref, for example `dx test --affected --since HEAD~1` for the last commit only. `--since` without `--affected` is a usage error, and a ref that names no commit exits `2`. In a subdirectory workspace, changes outside it are ignored.
 

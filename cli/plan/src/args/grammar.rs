@@ -576,7 +576,7 @@ flag_group! {
 
 flag_group! {
     AffectedFlag, {
-        #[arg(long, overrides_with = "affected", help = "Select targets affected by git changes")]
+        #[arg(long, overrides_with = "affected", help = "Only targets affected by changes since the base (for CI PR jobs)")]
         affected: bool,
     }
 }

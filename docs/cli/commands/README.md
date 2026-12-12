@@ -8,7 +8,7 @@ command shares, what dx prints, and what its exit code means.
 ```sh
 dx build //...
 dx test //app/... -- --test_output=errors
-dx lint --affected
+dx lint //pkg/...
 dx lint //... --output=json
 ```
 
@@ -85,7 +85,8 @@ dx test --affected --since origin/release
   the default branch, or the ref you pass with `--since`. It does not combine
   with `--here`. With scopes, `build`, `test`, `coverage`, `fetch`, `lint`,
   `typecheck`, `format` and `check` keep only the affected targets inside them.
-  Other commands reject scopes with it.
+  Other commands reject scopes with it. Use it in CI pull request jobs, not
+  locally.
 
 Each command's defaults and the accepted shapes are in
 [Scope Defaults](scope-defaults.md).

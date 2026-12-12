@@ -4,7 +4,7 @@ Use `dx build`, `dx test`, `dx coverage` and `dx run` to build your code, run it
 
 ```sh
 dx build //...
-dx test --affected
+dx test //pkg/...
 dx test //pkg/... -- --test_filter=case_name
 dx coverage --report lcov=lcov.info //pkg/...
 dx run //app:bin -- --port=8080
@@ -39,10 +39,13 @@ dx test [--offline] [--here] [--affected [--since <ref>|--base <ref>]] [--plan-o
 ```
 
 ```sh
-dx test --affected
 dx test //pkg/...
 dx test //pkg:test -- --test_filter=case_name
 ```
+
+## When to use `--affected`
+
+Locally, pass the paths or labels you changed. In a CI pull request job, run `dx test --affected --base=HEAD^1`.
 
 ## `dx coverage`
 
@@ -85,7 +88,7 @@ dx run --release //app -- --port 8080
 | --- | --- | --- |
 | `--offline` | `build`, `test` | Never download. Use only what [`dx fetch`](fetch.md) fetched. Passes `--repository_disable_download` to Bazel and to the scope queries. |
 | `--here` | `build`, `test`, `coverage` | Use the current directory tree: `//path/...`, or `//...` at the workspace root. |
-| `--affected` | `build`, `test`, `coverage` | Use only the targets your git changes reach. |
+| `--affected` | `build`, `test`, `coverage` | Only targets affected by changes since the base (for CI PR jobs). |
 | `--since <ref>` | `build`, `test`, `coverage` | With `--affected`: compare against this git ref instead of the merge-base with the default branch. Without `--affected`, exits `2`. |
 | `--base <ref>` | `build`, `test`, `coverage` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. Without `--affected`, exits `2`. |
 | `--plan-only` | `build`, `test`, `coverage` | Print the targets that would run and exit `0` without building or running tests. Works with `--affected` or with file and label scopes, so `dx test src/lib.rs --plan-only` shows what that file runs. With neither, exits `2`. |

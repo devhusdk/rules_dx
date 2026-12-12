@@ -890,8 +890,8 @@ mod tests {
         assert!(root.join(".codex/hooks.json").exists());
         assert!(root.join(".gemini/settings.json").exists());
         let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
-        assert!(agents.contains("dx check --apply --affected"), "{agents}");
-        assert!(agents.contains("dx test --affected"), "{agents}");
+        assert!(agents.contains("dx check --apply <paths>"), "{agents}");
+        assert!(agents.contains("dx test <paths>"), "{agents}");
         assert_eq!(
             fs::read_to_string(root.join("CLAUDE.md")).expect("claude"),
             "@AGENTS.md\n"

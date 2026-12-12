@@ -28,9 +28,9 @@ pub(crate) fn block() -> String {
     format!(
         "{BEGIN}\n\
          - Start: `{dx} {worktree} add <branch>`. Finish: `{dx} {worktree} release`. Work in the slot it prints, not in the main checkout.\n\
-         - Fix first: `{dx} {check} --apply --affected`.\n\
-         - Then verify: `{dx} {test} --affected`.\n\
-         - Before a PR: `{dx} {check} --affected`. It is the gate.\n\
+         - Fix first: `{dx} {check} --apply <paths>`.\n\
+         - Then verify: `{dx} {test} <paths>`.\n\
+         - Before a PR: `{dx} {check} <paths>`. CI runs the full gate; `--affected` is for CI PR jobs, not local runs.\n\
          - One file: `{dx} {test} <file>`.\n\
          - One test: `{dx} {test} <label> -- --test_filter=<name>`.\n\
          - Read the `--output=json` result.\n\
@@ -135,9 +135,10 @@ mod tests {
         for want in [
             "dx worktree add <branch>",
             "dx worktree release",
-            "dx check --apply --affected",
-            "dx test --affected",
-            "dx check --affected`",
+            "dx check --apply <paths>",
+            "dx test <paths>",
+            "dx check <paths>",
+            "--affected` is for CI PR jobs",
             "dx test <file>",
             "dx test <label> -- --test_filter=<name>",
             "--output=json",
@@ -157,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn the_block_fix_command_writes_and_test_command_runs_affected_tests() {
+    fn the_block_fix_command_writes_and_test_command_runs_tests() {
         let text = block();
         let line = |prefix: &str| -> Vec<String> {
             let hit = text
@@ -173,10 +174,10 @@ mod tests {
         };
         let fix = args::parse(&line("- Fix first:")).expect("fix parses");
         assert_eq!(fix.command, Command::Check);
-        assert!(fix.applies() && fix.affected);
+        assert!(fix.applies() && !fix.affected);
         let verify = args::parse(&line("- Then verify:")).expect("verify parses");
         assert_eq!(verify.command, Command::Test);
-        assert!(!verify.applies() && verify.affected);
+        assert!(!verify.applies() && !verify.affected);
     }
 
     #[cfg(unix)]

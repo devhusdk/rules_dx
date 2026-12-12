@@ -47,7 +47,7 @@ Behind a proxy or a company CA? See [Corporate proxy and custom CA](docs/proxy-a
 ## Next steps
 
 1. Follow the [tutorial](docs/tutorial.md). It takes you from an empty
-   directory to two tested packages and `dx test --affected`.
+   directory to two tested packages and `dx test`.
 2. Read [Bazel for dx users](docs/bazel-for-dx-users.md) for the Bazel terms
    and messages you meet in your first hour.
 3. Find your task in the [docs index](docs/README.md), or look up a command

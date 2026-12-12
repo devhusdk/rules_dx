@@ -9,8 +9,8 @@ List what changed.
 Run, then paste the `--output=json` result:
 
 ```sh
-dx check --apply --affected
-dx test --affected
+dx check --apply <paths>
+dx test <paths>
 ```
 
 List anything you did not run.

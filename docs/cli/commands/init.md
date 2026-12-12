@@ -275,9 +275,9 @@ with code `init_plan_partial`.
 ```text
 <!-- dx:begin -->
 - Start: `dx worktree add <branch>`. Finish: `dx worktree release`. Work in the slot it prints, not in the main checkout.
-- Fix first: `dx check --apply --affected`.
-- Then verify: `dx test --affected`.
-- Before a PR: `dx check --affected`. It is the gate.
+- Fix first: `dx check --apply <paths>`.
+- Then verify: `dx test <paths>`.
+- Before a PR: `dx check <paths>`. CI runs the full gate; `--affected` is for CI PR jobs, not local runs.
 - One file: `dx test <file>`.
 - One test: `dx test <label> -- --test_filter=<name>`.
 - Read the `--output=json` result.

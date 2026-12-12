@@ -17,15 +17,15 @@ Read [AGENTS.md](AGENTS.md) before you change code, and `docs/design/layout.md` 
 3. Let the formatters and linters fix what they can:
 
    ```sh
-   dx check --apply --affected
+   dx check --apply <paths>
    ```
 
-   `--affected` limits the run to the Bazel targets your change reaches. A target is one buildable thing, like a library or a test, named by a label such as `//cli/cli:dx`.
+   Pass the files, directories or labels you changed. A label names one buildable thing, like a library or a test, such as `//cli/cli:dx`. `--affected` is for CI pull request jobs; don't use it locally.
 
-4. Run the tests your change reaches:
+4. Run the tests for what you changed:
 
    ```sh
-   dx test --affected
+   dx test <paths>
    ```
 
 5. Check that generated files are up to date:
@@ -34,10 +34,10 @@ Read [AGENTS.md](AGENTS.md) before you change code, and `docs/design/layout.md` 
    bazel run //dx:generate_check
    ```
 
-6. Run the gate before you open the pull request:
+6. Check what you changed before you open the pull request. CI runs the full gate:
 
    ```sh
-   dx check --affected
+   dx check <paths>
    ```
 
 7. Push and open the pull request.
@@ -91,7 +91,7 @@ A second run for the same platform, task and scope on one commit replaces the st
 A change to a `MODULE.bazel`, a `.bzl` file, `patches/**`, `.bazelversion`, a `pins.json` or `zig/private/sdk_versions.json` refreshes `MODULE.bazel.lock` in the same pull request. `dx check --apply`, `dx update --apply` and the version bump do it for you:
 
 ```bash
-dx check --apply --affected
+dx check --apply
 ```
 
 Commit the lock. Check that it matches a from-scratch record without writing:

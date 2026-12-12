@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/hermetic-llvm#1016
+Upstream: hermeticbuild/hermetic-llvm#1016, hermeticbuild/hermetic-llvm#1014
 
 diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
 --- a/runtimes/BUILD.bazel

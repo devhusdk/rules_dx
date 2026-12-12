@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/hermetic-llvm#1016
+Upstream: hermeticbuild/hermetic-llvm#1016, hermeticbuild/hermetic-llvm#1053, hermeticbuild/hermetic-llvm#1014
 
 diff --git a/3rd_party/llvm-project/x.x/compiler-rt/weak_symbols.bzl b/3rd_party/llvm-project/x.x/compiler-rt/weak_symbols.bzl
 --- a/3rd_party/llvm-project/x.x/compiler-rt/weak_symbols.bzl

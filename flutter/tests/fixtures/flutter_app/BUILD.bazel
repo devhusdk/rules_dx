@@ -56,7 +56,10 @@ rust_test(
     },
     tags = ["block-network"],
     target_compatible_with = platform_constraints("macos_arm64"),
-    deps = ["//cli/archive:dx_archive"],
+    deps = [
+        "//cli/archive:dx_archive",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
 )
 
 rust_test(
@@ -82,6 +85,7 @@ rust_test(
     deps = [
         "//apple/private/tools/ops",
         "//cli/archive:dx_archive",
+        "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
 )

@@ -166,10 +166,8 @@ fn the_app_launches_on_the_booted_template() {
     step(start, "find");
     let deadline = Instant::now() + Duration::from_secs(40);
 
-    let tmp = PathBuf::from(env("TEST_TMPDIR"));
-    let scratch = tmp.join("app");
-    std::fs::create_dir_all(&scratch).expect("create the app scratch directory");
-    let app = bundle(&env("DX_SIMCTL_APP"), &scratch);
+    let scratch = dx_test_scratch::scratch("simulator_app").expect("scratch must create");
+    let app = bundle(&env("DX_SIMCTL_APP"), scratch.path());
     let app = app.to_string_lossy();
     let bundle_id = env("DX_SIMCTL_BUNDLE_ID");
     let device = Installed {

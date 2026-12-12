@@ -8,7 +8,6 @@ mod tests {
     use dx_test_scratch::scratch;
     use std::fs;
     use std::path::Path;
-    use tempfile::TempDir;
 
     const REPO: &str = "devhusdk/rules_dx";
     const FINGERPRINT: &str = "f00d";
@@ -165,7 +164,7 @@ mod tests {
         ]
     }
 
-    fn release_dir(text: &str, bundle: bool) -> TempDir {
+    fn release_dir(text: &str, bundle: bool) -> dx_test_scratch::TempDir {
         let dir = scratch("fill_pins").unwrap();
         for (name, manifest) in manifests(text, &gazelle_manifest()) {
             fs::write(dir.path().join(name), manifest).unwrap();

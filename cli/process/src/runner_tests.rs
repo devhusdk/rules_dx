@@ -3,6 +3,7 @@ use core::sync::atomic::{AtomicI32, Ordering};
 use super::*;
 use crate::lib_tests::{link, probe_argv};
 use dx_atomic_fs::lease;
+use dx_path::host::Os;
 use std::fs;
 use std::path::PathBuf;
 
@@ -158,7 +159,7 @@ fn bazel_stderr_is_teed_only_off_a_terminal() {
         bazel_stderr(&["bazel".to_owned()], true),
         StreamOutput::Forward(_)
     );
-    let expected = stderr_tail::copy_on("bazel".as_ref(), io::stderr().is_terminal(), cfg!(unix));
+    let expected = stderr_tail::copy_on("bazel".as_ref(), io::stderr().is_terminal(), Os::host());
     assert_eq!(teed, expected);
     assert!(matches!(bazel_stderr(&[], true), StreamOutput::Inherit));
     assert!(matches!(

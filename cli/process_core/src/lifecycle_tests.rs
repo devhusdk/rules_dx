@@ -2113,3 +2113,18 @@ fn output_past_the_limit_stops_a_child_that_keeps_running() {
     );
     assert_cut_short(&lock, &marker);
 }
+
+#[test]
+fn env_names_fold_case_only_on_windows() {
+    for (os, expected) in [
+        (Os::Linux, "Path"),
+        (Os::Macos, "Path"),
+        (Os::Windows, "PATH"),
+    ] {
+        assert_eq!(
+            env_key(&OsString::from("Path"), os),
+            OsString::from(expected),
+            "{os:?}"
+        );
+    }
+}

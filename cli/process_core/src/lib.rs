@@ -16,6 +16,7 @@ mod procs_tests;
 pub mod shell;
 
 use core::sync::atomic::{AtomicI32, Ordering};
+use dx_path::host::Os;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::process::Command;
@@ -37,7 +38,7 @@ pub enum EnvChange {
 #[inline]
 pub fn apply_bazel_env(command: &mut Command) {
     let mut changes: Vec<(&'static str, EnvChange)> =
-        bazel_env_defaults(&|name| env::var_os(name), cfg!(target_os = "linux"))
+        bazel_env_defaults(&|name| env::var_os(name), Os::host())
             .into_iter()
             .map(|(key, value)| (key, EnvChange::Set(OsString::from(value))))
             .collect();
@@ -67,12 +68,12 @@ fn apply_env_changes(command: &mut Command, changes: &[(&'static str, EnvChange)
 #[inline]
 pub fn bazel_env_defaults(
     get: &dyn Fn(&str) -> Option<OsString>,
-    linux: bool,
+    os: Os,
 ) -> Vec<(&'static str, &'static str)> {
     let tunables = get("GLIBC_TUNABLES")
         .is_some_and(|value| value.to_string_lossy().contains("glibc.malloc.arena_max"));
     let mut defaults = vec![(BAZEL_CHILD_ENV, "1")];
-    if linux && get("MALLOC_ARENA_MAX").is_none() && !tunables {
+    if os == Os::Linux && get("MALLOC_ARENA_MAX").is_none() && !tunables {
         defaults.push(("MALLOC_ARENA_MAX", "2"));
     }
     defaults

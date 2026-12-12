@@ -27,6 +27,7 @@ use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use core::time::Duration;
 use dx_error::stdio::eprint_line;
 use dx_os_sys::console::CtrlEvent;
+use dx_path::host::Os;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, IsTerminal as _};
@@ -776,6 +777,14 @@ pub fn run_command_routed(
     run_command_in(command, std::env::vars_os().collect(), stdout, stderr)
 }
 
+fn env_key(name: &OsString, os: Os) -> OsString {
+    if os == Os::Windows {
+        name.to_ascii_uppercase()
+    } else {
+        name.clone()
+    }
+}
+
 fn run_command_in(
     command: &Command,
     base: Vec<(OsString, OsString)>,
@@ -786,13 +795,8 @@ fn run_command_in(
         Some(dir) => dir.to_path_buf(),
         None => std::env::current_dir()?,
     };
-    let key = |name: &OsString| {
-        if cfg!(windows) {
-            name.to_ascii_uppercase()
-        } else {
-            name.clone()
-        }
-    };
+    let os = Os::host();
+    let key = |name: &OsString| env_key(name, os);
     let mut vars: BTreeMap<OsString, (OsString, OsString)> = base
         .into_iter()
         .map(|(name, value)| (key(&name), (name, value)))

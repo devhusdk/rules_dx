@@ -1,6 +1,7 @@
+load("//core:platform_key.bzl", "platform_settings")
+load("//core/quality:fixtures.bzl", "real_source_target")
 # gazelle:ignore
 
-load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
@@ -115,4 +116,12 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = ["corpus"],
 )

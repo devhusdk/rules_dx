@@ -1,3 +1,5 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+
 # gazelle:ignore
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
 load("//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
@@ -18,16 +20,16 @@ typescript_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.ts"],
     declaration = True,
-    tsconfig = "tsconfig.json",
     tags = ["manual"],
+    tsconfig = "tsconfig.json",
 )
 
 typescript_library(
     name = "format_dirty",
     srcs = ["format_dirty.ts"],
     declaration = True,
-    tsconfig = "tsconfig.json",
     tags = ["manual"],
+    tsconfig = "tsconfig.json",
 )
 
 typescript_binary(
@@ -122,4 +124,12 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = ["corpus"],
 )

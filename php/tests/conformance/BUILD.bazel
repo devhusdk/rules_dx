@@ -108,6 +108,9 @@ dx_conformance_suite(
 php_corpus(
     name = "corpus_starlark",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "quality.bzl",
+    ],
     tags = ["corpus"],
 )

@@ -1,8 +1,9 @@
 # gazelle:ignore
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_sized_bench_test")
+load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 load("@rules_dx//zig:defs.bzl", "zig_bench")
 load("@rules_dx//zig/tests:mode_tests.bzl", "zig_mode_test")
-load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -42,5 +43,16 @@ dx_sized_bench_test(
     args = ["--extra"],
     bench = zig_bench,
     main = "main.zig",
-    tags = ["dx-bench", "extra"],
+    tags = [
+        "dx-bench",
+        "extra",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = ["corpus"],
 )

@@ -1,5 +1,6 @@
 # gazelle:ignore
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//typescript:proto.bzl", "typescript_proto_library")
 load(":proto_args_tests.bzl", "proto_args_tests")
 
@@ -11,18 +12,18 @@ package(
 proto_library(
     name = "user_proto",
     srcs = ["fixture/v1/user.proto"],
+    strip_import_prefix = "/typescript/tests/fixtures/proto",
     visibility = [
         "//:__subpackages__",
         "//gazelle/protobuf/tests/grpc:__pkg__",
     ],
-    strip_import_prefix = "/typescript/tests/fixtures/proto",
 )
 
 typescript_proto_library(
     name = "user_proto_ts",
-    deps = ["//:node_modules/@bufbuild/protobuf"],
     proto = ":user_proto",
     tsconfig = "tsconfig.json",
+    deps = ["//:node_modules/@bufbuild/protobuf"],
 )
 
 proto_library(
@@ -33,9 +34,9 @@ proto_library(
 
 typescript_proto_library(
     name = "order_proto_ts",
-    deps = ["//:node_modules/@bufbuild/protobuf"],
     proto = ":order_proto",
     tsconfig = "tsconfig.json",
+    deps = ["//:node_modules/@bufbuild/protobuf"],
 )
 
 proto_library(
@@ -46,9 +47,9 @@ proto_library(
 
 typescript_proto_library(
     name = "item_proto_ts",
-    deps = ["//:node_modules/@bufbuild/protobuf"],
     proto = ":item_proto",
     tsconfig = "tsconfig.json",
+    deps = ["//:node_modules/@bufbuild/protobuf"],
 )
 
 proto_library(
@@ -60,12 +61,21 @@ proto_library(
 
 typescript_proto_library(
     name = "event_proto_ts",
-    deps = ["//:node_modules/@bufbuild/protobuf"],
     proto = ":event_proto",
     tsconfig = "tsconfig.json",
+    deps = ["//:node_modules/@bufbuild/protobuf"],
 )
 
 proto_args_tests(
     name = "proto_args_test",
     target = ":event_proto_ts_srcs",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "proto_args_tests.bzl",
+    ],
+    tags = ["corpus"],
 )

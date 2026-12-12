@@ -1,7 +1,9 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//javascript:defs.bzl", "javascript_library")
+
 # gazelle:ignore
 load("//svelte:defs.bzl", "svelte_library", "svelte_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test", "subject_compatible_with")
-load("//javascript:defs.bzl", "javascript_library")
 
 package(
     default_testonly = True,
@@ -105,4 +107,12 @@ dx_conformance_suite(
         "lint_rule": "no-unused-vars",
         "lint_source": "lint_dirty.svelte",
     },
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = ["corpus"],
 )

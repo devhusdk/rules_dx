@@ -1,5 +1,6 @@
 # gazelle:ignore
 load("@rules_dx//zig:defs.bzl", "zig_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
 
 exports_files(
     [
@@ -16,4 +17,12 @@ zig_test(
     name = "clap_test",
     main = "clap_test.zig",
     deps = ["@zig_zig.tests.fixtures.zig_deps//clap"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = ["corpus"],
 )

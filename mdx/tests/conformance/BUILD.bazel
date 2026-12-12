@@ -1,5 +1,6 @@
 # gazelle:ignore
 load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//mdx:defs.bzl", "mdx_library", "mdx_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test", "subject_compatible_with")
 
@@ -108,4 +109,12 @@ dx_conformance_suite(
         "lint_rule": "broken-link",
         "lint_source": "lint_dirty.mdx",
     },
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = ["corpus"],
 )

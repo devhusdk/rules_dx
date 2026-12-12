@@ -515,7 +515,7 @@ pub(super) fn toolchains_build(
         return Err(format!("{lang}: two toolchains are named {name}"));
     }
     let mut text = format!(
-        "# gazelle:ignore\n# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files([\"BUILD.bazel\"], visibility = [\"//core/modules:__pkg__\"])\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
+        "# gazelle:ignore\n# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files(\n    [\"BUILD.bazel\"],\n    visibility = [\n        \"//:__pkg__\",\n        \"//core/modules:__pkg__\",\n    ],\n)\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
     );
     let mut uses_platform_constraints = false;
     for row in rows {

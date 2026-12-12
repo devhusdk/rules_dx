@@ -1526,6 +1526,7 @@ real_source_target(
         "test_configs.bzl",
         "test_configs_test.bzl",
         "tool_override_tests.bzl",
+        "unpipelined_fixture.bzl",
         "upstream_ownership.bzl",
     ],
     tags = ["corpus"],

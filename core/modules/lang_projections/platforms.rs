@@ -117,12 +117,16 @@ pub(super) fn constraint_call(
 ) -> Result<(), String> {
     write!(text, "    {attr} = platform_constraints(\"{key}\")")
         .map_err(|error| error.to_string())?;
-    if !extra.is_empty() {
-        let quoted = extra
-            .iter()
-            .map(|label| format!("\"{label}\""))
-            .collect::<Vec<_>>();
-        write!(text, " + [{}]", quoted.join(", ")).map_err(|error| error.to_string())?;
+    match extra {
+        [] => {}
+        [label] => write!(text, " + [\"{label}\"]").map_err(|error| error.to_string())?,
+        _ => {
+            text.push_str(" + [\n");
+            for label in extra {
+                writeln!(text, "        \"{label}\",").map_err(|error| error.to_string())?;
+            }
+            text.push_str("    ]");
+        }
     }
     text.push_str(",\n");
     Ok(())

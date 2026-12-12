@@ -207,6 +207,7 @@ real_source_target(
         "tools_registry.bzl",
         "tools_tests.bzl",
         "unavailable_tool.bzl",
+        "unset_upstream_tests.bzl",
         "wrapper_owners.bzl",
     ],
     tags = ["corpus"],

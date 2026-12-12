@@ -1,3 +1,5 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+
 # gazelle:ignore
 load("//fsharp:defs.bzl", "fsharp_test")
 
@@ -34,4 +36,12 @@ fsharp_test(
         "@nuget.docs_fsharp//fsharp.core",
         "@nuget.docs_fsharp//system.collections.immutable",
     ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = ["corpus"],
 )

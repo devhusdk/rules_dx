@@ -1,14 +1,14 @@
 # gazelle:ignore
 
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/private/testing:defs.bzl", "starlark_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private:github.bzl", "github_deploy")
 load("//deploy/private:oci.bzl", "oci_deploy")
 load("//deploy/private:pypi.bzl", "pypi_deploy")
 load("//deploy/private:sbom.bzl", "sbom")
+load("//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":sbom_tests.bzl", "plain_file_sbom_tests")
-load("//rust:defs.bzl", "rust_binary", "rust_library")
 
 package(default_visibility = ["//deploy/private:__pkg__"])
 
@@ -25,8 +25,8 @@ rust_binary(
 
 sbom(
     name = "app_sbom",
-    artifact = ":app",
     package_name = "app",
+    artifact = ":app",
 )
 
 github_deploy(
@@ -66,11 +66,11 @@ app.spdx.json
 
 sbom(
     name = "locked_sbom",
+    package_name = "locked",
     artifact = ":app",
     go_mod = "go.mod",
     maven_lock = "maven_install.json",
     npm_lock = "package-lock.json",
-    package_name = "locked",
     pip_lock = "uv.lock",
 )
 
@@ -124,4 +124,13 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "sbom_tests.bzl",
+    ],
+    tags = ["corpus"],
 )

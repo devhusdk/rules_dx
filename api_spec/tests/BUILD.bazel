@@ -298,6 +298,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "codegen_tests.bzl",
     ],
     tags = ["corpus"],
 )

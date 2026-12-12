@@ -12,7 +12,7 @@ def _memory(os_name, linux_mb):
 
 def dx_bundler_resources(os_name, _inputs_size):
     """Resource set for JavaScript bundler actions."""
-    return {"cpu": 1, "memory": _memory(os_name, 1536)}
+    return {"cpu": 1, "memory": _memory(os_name, 512)}
 
 def dx_light_resources(os_name, _inputs_size):
     """Resource set for actions that run only native single-binary tools."""

@@ -1,14 +1,11 @@
 """Analysis test for App Bundles with a signing lineage."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//tools/testing:analysis_actions.bzl", "file_writes_named")
 
 def _keystore_properties_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [
-        a
-        for a in analysistest.target_actions(env)
-        if a.mnemonic == "FileWrite" and a.outputs.to_list()[0].basename == "keystore.properties"
-    ]
+    actions = file_writes_named(env, "keystore.properties")
     asserts.equals(env, 1, len(actions))
     if len(actions) == 1:
         content = actions[0].content

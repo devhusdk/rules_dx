@@ -3,15 +3,13 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/private/testing:defs.bzl", "actions_test")
+load("//tools/testing:analysis_actions.bzl", "launch_descriptor_lines")
 
 visibility("private")
 
 def _subcommand_descriptor_impl(ctx):
     env = analysistest.begin(ctx)
-    lines = []
-    for action in analysistest.target_actions(env):
-        if any([output.basename.endswith(".launch") for output in action.outputs.to_list()]):
-            lines = action.content.splitlines()
+    lines = launch_descriptor_lines(env)
     asserts.equals(env, 2 + len(ctx.attr.extra_lines), len(lines), str(lines))
     if len(lines) >= 2:
         asserts.true(env, lines[0].startswith("program=") and strip_exe(lines[0]).endswith("/" + ctx.attr.program), str(lines))

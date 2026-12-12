@@ -57,7 +57,7 @@ where
         path: path.to_path_buf(),
         source,
     })?;
-    std::fs::write(path, text.as_bytes()).map_err(|source| {
+    crate::write_atomic(path, text.as_bytes()).map_err(|source| {
         JsonError::Io(PathIoError::Write {
             path: path.to_path_buf(),
             source,
@@ -78,6 +78,25 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(&text).expect("parses"),
             value
         );
+    }
+
+    #[test]
+    fn write_replaces_an_existing_file_whole() {
+        let dir = dx_test_scratch::scratch("dx-atomic-fs-").expect("tempdir");
+        let path = dir.path().join("doc.json");
+        let long = serde_json::json!({"items": ["alpha", "beta", "gamma", "delta"]});
+        write_json(&path, &long).expect("writes long");
+        let short = serde_json::json!({"a": 1});
+        write_json(&path, &short).expect("writes short");
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("reads"),
+            render_json(&short).expect("renders")
+        );
+        let names = std::fs::read_dir(dir.path())
+            .expect("lists")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect::<Vec<_>>();
+        assert_eq!(names, vec![std::ffi::OsString::from("doc.json")]);
     }
 
     #[test]

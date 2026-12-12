@@ -89,7 +89,10 @@ fn center(ui: &str, desc: &str) -> (i64, i64) {
         .map(|part| part.parse().expect("bound"))
         .collect();
     assert_eq!(numbers.len(), 4, "bounds {bounds}");
-    ((numbers[0] + numbers[2]) / 2, (numbers[1] + numbers[3]) / 2)
+    (
+        i64::midpoint(numbers[0], numbers[2]),
+        i64::midpoint(numbers[1], numbers[3]),
+    )
 }
 
 #[test]
@@ -121,12 +124,15 @@ fn tap_on_add_item_changes_the_count() {
     );
 
     let apk = pick("DX_APK", |path| {
-        path.ends_with(".apk") && !path.ends_with("_unsigned.apk")
+        let is_apk = std::path::Path::new(path)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("apk"));
+        is_apk && !path.ends_with("_unsigned.apk")
     });
     let app_id = env("DX_APK_APP_ID");
     let activity = env("DX_APK_ACTIVITY");
-    device.text(&["install", "-r", &apk]);
-    device.text(&["shell", "am", "force-stop", &app_id]);
+    drop(device.text(&["install", "-r", &apk]));
+    drop(device.text(&["shell", "am", "force-stop", &app_id]));
     let started = device.text(&[
         "shell",
         "am",
@@ -139,6 +145,6 @@ fn tap_on_add_item_changes_the_count() {
 
     let ui = device.wait_for("No items");
     let (x, y) = center(&ui, "Add item");
-    device.text(&["shell", "input", "tap", &x.to_string(), &y.to_string()]);
-    device.wait_for("One item");
+    drop(device.text(&["shell", "input", "tap", &x.to_string(), &y.to_string()]));
+    drop(device.wait_for("One item"));
 }

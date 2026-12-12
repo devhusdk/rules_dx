@@ -280,10 +280,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> (TempDir, PathBuf) {
-        let dir = dx_test_scratch::tempdir(&format!("haskell_config_{name}"));
-        let root =
-            dx_testing::without_verbatim(&fs::canonicalize(dir.path()).expect("canonicalize"));
-        (dir, root)
+        dx_testing::canonical_tempdir(&format!("haskell_config_{name}"))
     }
 
     fn write_files(dir: &Path, files: &[(&str, &str)]) {

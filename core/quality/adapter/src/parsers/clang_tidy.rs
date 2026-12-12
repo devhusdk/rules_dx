@@ -95,19 +95,14 @@ fn bounded_context(context: &[&str]) -> String {
         .copied()
         .collect::<Vec<_>>()
         .join("\n");
-    let mut used = 0;
-    let kept: String = joined
-        .chars()
-        .take_while(|ch| {
-            used += ch.len_utf8();
-            used <= CONTEXT_BYTES
-        })
-        .collect();
-    if kept.len() < joined.len() {
-        format!("{kept}...")
-    } else {
-        joined
-    }
+    let total = joined.len();
+    let tail = joined
+        .char_indices()
+        .map(|(offset, _)| offset)
+        .find(|&offset| total - offset <= CONTEXT_BYTES)
+        .and_then(|offset| joined.get(offset..))
+        .filter(|tail| tail.len() < total);
+    tail.map_or_else(|| joined.clone(), |tail| format!("...{tail}"))
 }
 
 #[inline]
@@ -229,6 +224,22 @@ mod tests {
             .to_string();
         assert!(capped.contains("Error while processing a.cc."), "{capped}");
         assert!(capped.lines().count() <= CONTEXT_LINES + 1, "{capped}");
+        let wide = format!(
+            "{}Error while processing b.cc.\n",
+            format!(
+                "error: unknown argument: '{}' [clang-diagnostic-unknown-argument]\n",
+                "x".repeat(200)
+            )
+            .repeat(20)
+        );
+        let trimmed = parse_clang_tidy(wide.as_bytes(), Some(1i32), &["b.cc"])
+            .expect_err("a failed run")
+            .to_string();
+        assert!(
+            trimmed.contains("Error while processing b.cc."),
+            "{trimmed}"
+        );
+        assert!(trimmed.contains("..."), "{trimmed}");
     }
 
     #[test]

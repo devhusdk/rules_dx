@@ -2,6 +2,7 @@
 
 load("@rules_cc//cc/private/toolchain:windows_cc_toolchain_config.bzl", "cc_toolchain_config")
 load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
+load("//core:platform_key.bzl", "path_list_separator")
 load(":layout.bzl", "SUPPORTED_CELLS", "msvc_layout")
 
 MSVC_CXX_CONFORMANCE_FLAGS = ["/Zc:__cplusplus", "/permissive-"]
@@ -29,7 +30,7 @@ def msvc_cc_toolchain(name, msvc_version, sdk_version, vc_repo = "", sdk_repo = 
     machine = "/MACHINE:" + target_cpu.upper()
 
     def exec_paths(paths):
-        return ";".join([(p if p.startswith("external/") else package + p).replace("/", "\\") for p in paths])
+        return path_list_separator(True).join([(p if p.startswith("external/") else package + p).replace("/", "\\") for p in paths])
 
     cc_toolchain_config(
         name = name + "_config",

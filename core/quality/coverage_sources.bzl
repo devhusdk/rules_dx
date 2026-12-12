@@ -1,5 +1,7 @@
 """Coverage source manifests from the instrumented files of top-level targets."""
 
+load("//core:platform_key.bzl", "windows_os_attr")
+
 visibility("public")
 
 DX_COVERAGE_SOURCES_OUTPUT_GROUP = "dx_coverage_sources"
@@ -86,6 +88,6 @@ dx_coverage_sources_aspect = aspect(
         "_cpu_x86_64": attr.label(default = "@platforms//cpu:x86_64"),
         "_os_linux": attr.label(default = "@platforms//os:linux"),
         "_os_macos": attr.label(default = "@platforms//os:macos"),
-        "_os_windows": attr.label(default = "@platforms//os:windows"),
+        "_os_windows": windows_os_attr(),
     },
 )

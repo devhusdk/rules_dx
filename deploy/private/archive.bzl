@@ -1,6 +1,7 @@
 """Credential-free release archives for dx deploy."""
 
 load("//core:platform.bzl", "PLATFORM_ATTRS", "platform_identity")
+load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/private/testing:providers.bzl", "display_label")
 load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
@@ -166,7 +167,7 @@ def consumer_identity_text(name, arch, os, linkage, min_runtime, runtimes = []):
 
 def native_library_name(basename):
     """Returns True when basename is a native library: a .dll, .dylib, .so or .so.<n> file."""
-    if basename.endswith((".dll", ".dylib", ".so")):
+    if basename.endswith(SHARED_LIBRARY_SUFFIXES):
         return True
     (stem, sep, version) = basename.rpartition(".so.")
     return stem != "" and sep != "" and version.replace(".", "").isdigit()

@@ -8,7 +8,7 @@ load("//core:cells.bzl", "cells_compatible_with")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:platform_key.bzl", "on_os", "on_windows", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_os", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -101,11 +101,9 @@ def otp_tool_binary_impl(ctx):
         OtpToolInfo(files = erlang_runfiles.files),
     ]
 
-_NATIVE_SUFFIXES = (".so", ".dylib", ".dll")
-
 def native_priv_files(paths):
     """Returns the entries of `paths` that are shared libraries."""
-    return [p for p in paths if p.endswith(_NATIVE_SUFFIXES)]
+    return [p for p in paths if p.endswith(SHARED_LIBRARY_SUFFIXES)]
 
 def escript_nif_message(label, offenders):
     """Returns the error for an escript that bundles native libraries; offenders are (app, path) pairs."""

@@ -82,6 +82,8 @@ def path_list_separator(windows):
     """Returns the path-list separator of the platform whose Windows-ness is given."""
     return ";" if windows else ":"
 
+SHARED_LIBRARY_SUFFIXES = (".so", ".dylib", ".dll")
+
 def macos_os_attr():
     """Returns the private attr that carries the macOS OS constraint."""
     return attr.label(default = Label("@platforms//os:macos"))

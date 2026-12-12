@@ -8,7 +8,7 @@ use dx_plan::args::GenerateRequest;
 use dx_plan::plan::generate_scope_visits;
 use dx_plan::resolve::module_scan::ModuleScan;
 use dx_plan::resolve::{GraphCache, ResolvedScope};
-use dx_process::root_lock::{Freshness, RefreshError};
+use dx_process::root_lock::{Freshness, RefreshError, Tidiness};
 use dx_update::backend;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -34,7 +34,7 @@ pub(super) fn root_lock(
     wiring: &mut Wiring,
     at_root: bool,
 ) {
-    use dx_process::root_lock::{self, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness};
+    use dx_process::root_lock::{self, ROOT_LOCK, ROOT_MODULE, RootLock};
     let head = dx_process::BazelHead::default().with_startup(request.bazel_head().startup);
     if !env.workspace.join(ROOT_LOCK).exists() {
         return;
@@ -70,7 +70,14 @@ pub(super) fn root_lock(
         }
     }
     if at_root {
-        match root_lock::tidy(env.runner, env.workspace, &head, apply) {
+        let tidied = if apply {
+            root_lock::tidy(env.runner, env.workspace, &head, apply)
+        } else {
+            tidy_unless_cached(&cache("tidy"), || {
+                root_lock::tidy(env.runner, env.workspace, &head, apply)
+            })
+        };
+        match tidied {
             Ok(Tidiness::Tidied) => {
                 drop(scan.take());
                 wiring.info(env.err, format!("tidied {ROOT_MODULE}"));
@@ -143,6 +150,20 @@ fn fresh_unless_cached(
         cache.write(b"current\n");
     }
     checked
+}
+
+fn tidy_unless_cached(
+    cache: &GraphCache,
+    tidy: impl FnOnce() -> Result<Tidiness, RefreshError>,
+) -> Result<Tidiness, RefreshError> {
+    if cache.read().is_some() {
+        return Ok(Tidiness::Tidy);
+    }
+    let tidied = tidy();
+    if matches!(tidied, Ok(Tidiness::Tidy)) {
+        cache.write(b"tidy\n");
+    }
+    tidied
 }
 
 pub(super) fn lock_sets(

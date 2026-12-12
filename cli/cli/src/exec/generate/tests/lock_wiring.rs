@@ -274,6 +274,37 @@ fn a_rust_comment_edit_skips_generate_and_other_edits_skip_only_the_module_check
     }
 }
 
+fn module_launches_of(harness: &Harness, verb: &str) -> usize {
+    harness
+        .build_argv
+        .borrow()
+        .iter()
+        .filter(|argv| argv.iter().any(|arg| arg == "mod") && argv.iter().any(|arg| arg == verb))
+        .count()
+}
+
+#[test]
+fn a_clean_tidy_check_is_not_rerun_until_a_module_input_changes() {
+    let harness = module_lock_workspace("generate-tidy-stamp", "check", "kept\n");
+    let run = |label: &str| {
+        let (code, out, err) = harness.run(&["generate"]);
+        assert_eq!(code, 0i32, "{label}: {out}{err}");
+        (
+            module_launches_of(&harness, "deps"),
+            module_launches_of(&harness, "tidy"),
+        )
+    };
+    assert_eq!(run("first"), (1, 1));
+    write_settled(&harness, "notes.md", "# notes\n");
+    assert_eq!(run("root data edit"), (1, 1), "neither check reruns");
+    write_settled(
+        &harness,
+        "MODULE.bazel",
+        "module(name = \"app\", version = \"1\")\n",
+    );
+    assert_eq!(run("module edit"), (2, 2), "both checks rerun");
+}
+
 fn module_lock(harness: &Harness) -> String {
     fs::read_to_string(harness.workspace.join("MODULE.bazel.lock")).expect("lock")
 }

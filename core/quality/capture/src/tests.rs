@@ -1,17 +1,12 @@
 use super::*;
 use dx_testing::cli::strings;
+use dx_testing::fake_tool;
 
 const NO_XCODE: Placeholders<'_> = Placeholders {
     developer_dir: None,
     execution_root: "/root",
     sdkroot: None,
 };
-
-fn fake_tool() -> String {
-    dx_testing::env_file("FAKE_TOOL")
-        .to_string_lossy()
-        .into_owned()
-}
 
 fn lines(path: &Path) -> Vec<String> {
     dx_testing::read(path).lines().map(str::to_owned).collect()

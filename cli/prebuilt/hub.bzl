@@ -106,7 +106,7 @@ def plan_hub(plan, version, pins, url_template):
         files = {
             "BUILD.bazel": with_jars(build, jars),
             "downloads.bzl": downloads_bzl(native_tools),
-            "dx/BUILD.bazel": dx_subcommand_build(consumer = not plan.root),
+            "dx/BUILD.bazel": dx_subcommand_build(not plan.root, assets),
         },
     )
 
@@ -319,14 +319,22 @@ def alias_build(actual):
         ]
     return "\n".join(lines)
 
-def dx_subcommand_build(consumer):
-    """Returns the hub dx/BUILD.bazel text: per DX_SUBCOMMANDS and DX_ARGV0_TOOLS name, an alias of //:dx in a consumer, else of the tool's own binary."""
+def _dx_actual(source, assets):
+    pinned = [a for a in assets if a.repo]
+    if not pinned:
+        return _source_actual(source)
+    if len(pinned) == len(assets):
+        return '"//:dx"'
+    return render_select([("//:" + a.key, "//:dx" if a.repo else source) for a in assets], source)
+
+def dx_subcommand_build(consumer, assets):
+    """Returns the hub dx/BUILD.bazel text: per DX_SUBCOMMANDS and DX_ARGV0_TOOLS name, in a consumer an alias of //:dx where dx is pinned and of the tool's own binary elsewhere, else of the tool's own binary."""
     lines = []
     for name, source in sorted((DX_SUBCOMMANDS | DX_ARGV0_TOOLS).items()):
         lines += [
             "alias(",
             '    name = "{}",'.format(name),
-            "    actual = " + ('"//:dx"' if consumer else _source_actual(source)) + ",",
+            "    actual = " + (_dx_actual(source, assets) if consumer else _source_actual(source)) + ",",
             '    visibility = ["//visibility:public"],',
             ")",
             "",

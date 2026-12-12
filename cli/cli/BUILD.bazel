@@ -182,6 +182,7 @@ rust_binary(
         "//powershell/private/tools/lock:powershell_lock_lib",
         "//qt/private/tools/rust:qt_rust_bridge",
         "//ruby/private/tools/lock:ruby_lock_lib",
+        "//rust/private/tools/msvc_paths",
         "//swift/private/tools/lock:swift_lock_lib",
         "//terraform/private/tools/lock:terraform_lock_lib",
         "//tools/coverage/collect:collect_native_lib",

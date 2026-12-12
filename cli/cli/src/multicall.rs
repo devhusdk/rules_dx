@@ -51,6 +51,7 @@ pub enum Tool {
     LuaExtract,
     LuaLock,
     Markdown,
+    MsvcLib,
     Notebook,
     NpmPacker,
     OapiCodegen,
@@ -116,6 +117,7 @@ pub fn tool_for(argv0: &OsStr) -> Option<Tool> {
         }
         #[cfg(not(windows))]
         "file" => Some(Tool::AppimageFile),
+        "msvc_lib" => Some(Tool::MsvcLib),
         "ghc" | "ghc-iserv" | "ghc-iserv-dyn" | "ghc-iserv-prof" | "ghc-pkg" | "haddock"
         | "hp2ps" | "hpc" | "hsc2hs" | "runghc" | "runhaskell" | "unlit" => Some(Tool::GhcMusl),
         _ => None,
@@ -247,6 +249,7 @@ mod tests {
             ("x/musl_tools/ghc", Tool::GhcMusl),
             ("x/musl_tools/ghc-iserv-prof", Tool::GhcMusl),
             ("hsc2hs", Tool::GhcMusl),
+            ("x/bin/msvc_lib.exe", Tool::MsvcLib),
             #[cfg(not(windows))]
             ("work/path/file", Tool::AppimageFile),
         ] {

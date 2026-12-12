@@ -11,9 +11,11 @@ fn replay_restores_every_root_a_capture_names_by_token() {
     let root = scratch.path().to_str().expect("utf8").to_owned();
     let cwd = env::current_dir().expect("cwd");
     let exec_root = cwd.to_str().expect("utf8");
-    let mut run = Run::default();
-    run.args = vec![format!("{SCRATCH}/a.txt")];
-    run.code = Some(1i32);
+    let mut run = Run {
+        args: vec![format!("{SCRATCH}/a.txt")],
+        code: Some(1i32),
+        ..Run::default()
+    };
     run.stdout =
         format!("{SCRATCH}/a.txt uses {EXECROOT}/bin/tool in ${{short_tmp}}/s\n").into_bytes();
     run.stderr = br#"{"jar":"${execroot_json}/x.jar"}"#.to_vec();

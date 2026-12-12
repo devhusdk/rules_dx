@@ -4,13 +4,11 @@ use crate::request;
 use crate::request::RealRequest;
 use crate::{
     FileInput, QualityResult,
-    real::{RealBackend, RealTool},
+    real::{RealBackend, RealTool, SpawnFn},
     request::RequestTool,
 };
 use alloc::collections::{BTreeMap, BTreeSet};
-use clap::Parser;
 use core::cmp::Reverse;
-use core::iter;
 use quality_result::encode_validated;
 use std::env;
 use std::fs;
@@ -49,17 +47,6 @@ pub enum RunnerError {
 }
 
 // LCOV_EXCL_START - reason: thin shim, issue: 1055
-#[derive(Parser)]
-#[command(disable_help_flag = true)]
-struct Cli {
-    #[arg(long, allow_hyphen_values = true, overrides_with = "output")]
-    output: String,
-    #[arg(long, allow_hyphen_values = true, overrides_with = "request")]
-    request: String,
-    #[arg(long, allow_hyphen_values = true, overrides_with = "shard")]
-    shard: Option<String>,
-}
-
 #[derive(Debug, Default)]
 pub(crate) struct SourcePaths<'src> {
     execs: BTreeSet<&'src str>,
@@ -134,13 +121,6 @@ pub(crate) fn listed_resolves(request: &RealRequest) -> Result<Vec<(String, Stri
         }
     }
     Ok(out)
-}
-
-fn parse_args(args: &[String]) -> Result<Cli, RunnerError> {
-    Cli::try_parse_from(iter::once("quality_runner").chain(args.iter().map(String::as_str)))
-        .map_err(|error| RunnerError::Args {
-            message: dx_output::parse_error(&error, args),
-        })
 }
 
 fn read_inputs(
@@ -311,25 +291,11 @@ fn real_tool(
 }
 
 #[inline]
-#[must_use]
-pub fn run_cli(args: &[String]) -> i32 {
-    dx_output::init_diagnostics(false);
-    match parse_args(args)
-        .and_then(|cli| run_request(&cli.request, &cli.output, cli.shard.as_deref()))
-    {
-        Ok(()) => 0,
-        Err(error) => {
-            tracing::error!("quality_runner: {error}");
-            1
-        }
-    }
-}
-
-#[inline]
 pub fn run_request(
     request_path: &str,
     output: &str,
     shard: Option<&str>,
+    spawn: SpawnFn,
 ) -> Result<(), RunnerError> {
     let request = read_request(request_path)?;
     let cwd = env::current_dir().ok();
@@ -349,6 +315,7 @@ pub fn run_request(
         .scratch_parent
         .map_or_else(env::temp_dir, PathBuf::from);
     let backend = RealBackend::new(tools, scratch_parent)
+        .with_spawn(spawn)
         .with_shard(shard.unwrap_or_default())
         .with_unsafe_fixes(request.unsafe_fixes);
     let result = real::run_real_pipeline_with_resolve(
@@ -366,7 +333,8 @@ pub fn run_request(
     write_result(&result, output)
 }
 
-pub(crate) fn read_request(request_path: &str) -> Result<RealRequest, RunnerError> {
+#[inline]
+pub fn read_request(request_path: &str) -> Result<RealRequest, RunnerError> {
     let bytes = fs::read(request_path).map_err(|error| RunnerError::UnreadableRequest {
         detail: error.to_string(),
         path: request_path.to_owned(),
@@ -384,7 +352,8 @@ pub(crate) fn read_resolves(resolves: &[(String, String)]) -> Result<Vec<FileInp
     read_inputs(resolves, unreadable_resolve)
 }
 
-pub(crate) fn read_sources(sources: &[(String, String)]) -> Result<Vec<FileInput>, RunnerError> {
+#[inline]
+pub fn read_sources(sources: &[(String, String)]) -> Result<Vec<FileInput>, RunnerError> {
     read_inputs(sources, unreadable_source)
 }
 
@@ -476,43 +445,6 @@ mod tests {
             assert_eq!(workspace, "a.py");
             assert!(!detail.is_empty(), "{error:?}");
             assert!(error.to_string().starts_with(expected), "{error}");
-        }
-    }
-
-    #[test]
-    fn cli_takes_request_output_and_shard() {
-        let cli =
-            parse_args(&owned(&["--request", "r.json", "--output", "o.pb"])).expect("valid flags");
-        assert_eq!(cli.request, "r.json");
-        assert_eq!(cli.output, "o.pb");
-        assert_eq!(cli.shard, None);
-        let sharded = parse_args(&owned(&[
-            "--request",
-            "r.json",
-            "--output",
-            "o.pb",
-            "--shard",
-            "py",
-        ]))
-        .expect("valid flags");
-        assert_eq!(sharded.shard.as_deref(), Some("py"));
-        for argv in [
-            vec!["--producer", "x"],
-            vec!["--capability", "lint"],
-            vec!["--stage", "a;b;c"],
-            vec!["--source", "a=b"],
-            vec!["--real"],
-            vec!["--nope"],
-            vec!["--request", "r.json"],
-            vec!["--output", "o.pb"],
-        ] {
-            let Err(error) = parse_args(&owned(&argv)) else {
-                panic!("{argv:?} must fail")
-            };
-            let RunnerError::Args { message } = error else {
-                panic!("unexpected error: {error:?}")
-            };
-            assert!(!message.is_empty(), "{message}");
         }
     }
 
@@ -691,10 +623,6 @@ mod tests {
         assert_eq!(read_inputs(&[], unreadable_source).expect("none"), []);
     }
 
-    fn owned(items: &[&str]) -> Vec<String> {
-        items.iter().map(|item| (*item).to_owned()).collect()
-    }
-
     #[test]
     fn relative_paths_resolve_against_the_workspace_only_when_known() {
         assert_eq!(
@@ -719,6 +647,7 @@ mod tests {
             &missing.display().to_string(),
             &missing.display().to_string(),
             None,
+            quality_spawn::spawn,
         )
         .expect_err("missing request");
         let RunnerError::UnreadableRequest { path, detail } = missed else {
@@ -736,6 +665,7 @@ mod tests {
             &malformed.display().to_string(),
             &dir.path().join("out.pb").display().to_string(),
             None,
+            quality_spawn::spawn,
         )
         .expect_err("malformed request");
         let RunnerError::BadRequest {

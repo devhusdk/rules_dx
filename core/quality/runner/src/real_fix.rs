@@ -5,7 +5,7 @@ use quality_commands::exec::MirrorContents;
 
 use crate::StageSpec;
 use quality_commands::launch::ResolvedTool;
-use quality_exec::schema::FILES;
+use quality_exec_schema::schema::FILES;
 use quality_finding::{FixApplicability, Suggestion};
 
 use super::delegated::clippy_key;
@@ -1064,7 +1064,7 @@ impl RealBackend {
             Route::Spec { format, .. } => {
                 let out = run()?;
                 let crash = fix_spec(tool_id, format)
-                    .and_then(|spec| quality_exec::crash_line(spec.crash, &out.stderr));
+                    .and_then(|spec| quality_exec_schema::crash_line(spec.crash, &out.stderr));
                 let keep_exit_one =
                     fix_spec(tool_id, format).is_some_and(|spec| spec.keep_exit_one);
                 if let Some(crash) = crash {

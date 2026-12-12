@@ -8,7 +8,8 @@ use crate::scratch::{Scratch, ShortTmp};
 use crate::semanticdb;
 use crate::spawn::{self, Output};
 use crate::{
-    Os, Root, expanded, file_url, launcher, quoted_parent_dirs, scrubbed, tokenized, wrapper,
+    Os, Root, crash_line, expanded, file_url, launcher, quoted_parent_dirs, scrubbed, tokenized,
+    wrapper,
 };
 use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -845,59 +846,6 @@ fn copy_path(tool: &str, from: &Path, to: &Path) -> Result<(), ExecError> {
         copy_path(tool, &entry.path(), &to.join(entry.file_name()))?;
     }
     Ok(())
-}
-
-#[inline]
-#[must_use]
-pub fn crash_line<P>(patterns: &[P], stderr: &[u8]) -> Option<String>
-where
-    P: AsRef<str>,
-{
-    let lines: Vec<Vec<char>> = String::from_utf8_lossy(stderr)
-        .lines()
-        .map(|line| strip_ansi(line).trim().chars().collect())
-        .collect();
-    patterns.iter().find_map(|pattern| {
-        let pattern: Vec<char> = pattern.as_ref().chars().collect();
-        lines
-            .iter()
-            .find(|line| glob(&pattern, line))
-            .map(|line| line.iter().collect())
-    })
-}
-
-fn strip_ansi(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut chars = line.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '\u{1b}' && chars.peek() == Some(&'[') {
-            let _bracket = chars.next();
-            for next in chars.by_ref() {
-                if ('@'..='~').contains(&next) {
-                    break;
-                }
-            }
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-fn glob(pattern: &[char], text: &[char]) -> bool {
-    match pattern.split_first() {
-        None => text.is_empty(),
-        Some((&'*', rest)) => {
-            (0..=text.len()).any(|skip| text.get(skip..).is_some_and(|tail| glob(rest, tail)))
-        }
-        Some((&'#', rest)) => {
-            let digits = text.iter().take_while(|ch| ch.is_ascii_digit()).count();
-            (1..=digits).any(|take| text.get(take..).is_some_and(|tail| glob(rest, tail)))
-        }
-        Some((want, rest)) => text
-            .split_first()
-            .is_some_and(|(have, tail)| have == want && glob(rest, tail)),
-    }
 }
 
 fn tool_error(tool: &str, result_codes: &[i32], out: &Output) -> Result<(), ExecError> {

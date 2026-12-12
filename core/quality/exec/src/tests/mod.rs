@@ -17,6 +17,7 @@ use alloc::collections::BTreeMap;
 use core::time::Duration;
 use dx_testing::fake_tool;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 pub(crate) struct TempRoot {
@@ -36,6 +37,10 @@ impl AsRef<Path> for TempRoot {
     fn as_ref(&self) -> &Path {
         &self.path
     }
+}
+
+pub(crate) fn copy_executable(from: &Path, to: &Path) -> io::Result<()> {
+    crate::spawn::write_executable(to, &fs::read(from)?)
 }
 
 pub(crate) fn temp(name: &str) -> TempRoot {

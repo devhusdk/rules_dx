@@ -14,7 +14,6 @@ pub const FILES_COMMA_JOINED: &str = "${files_joined:,}";
 pub const FILE_DIRS: &str = "${file_dirs}";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
 pub struct Malformed(pub String);
 
 impl fmt::Display for Malformed {
@@ -25,7 +24,6 @@ impl fmt::Display for Malformed {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[non_exhaustive]
 pub struct PathTool {
     pub args: Vec<String>,
     pub binary: String,
@@ -34,7 +32,6 @@ pub struct PathTool {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[non_exhaustive]
 pub struct Command {
     pub argv: Vec<String>,
     pub argv_limit: Option<u64>,
@@ -85,7 +82,6 @@ impl Runfiles {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[non_exhaustive]
 pub struct Fix {
     pub accept: Vec<i32>,
     pub batch_budget: u64,
@@ -99,14 +95,12 @@ pub struct Fix {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[non_exhaustive]
 pub struct FixGroup {
     pub command: Command,
     pub files: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[non_exhaustive]
 pub struct Step {
     pub command: Command,
     pub if_ok: bool,
@@ -117,7 +111,6 @@ pub struct Step {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[non_exhaustive]
 pub struct Rendered {
     pub chart_root: String,
     pub docs: String,
@@ -144,7 +137,6 @@ impl Rendered {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[non_exhaustive]
 pub struct Stage {
     pub check_budget: Option<u64>,
     pub checks: Vec<Step>,
@@ -157,7 +149,6 @@ pub struct Stage {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[non_exhaustive]
 pub struct Plan {
     pub context: BTreeMap<String, String>,
     pub max_rounds: u32,
@@ -166,7 +157,6 @@ pub struct Plan {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[non_exhaustive]
 pub struct Run {
     pub args: Vec<String>,
     pub code: Option<i32>,
@@ -186,7 +176,6 @@ pub enum Convergence {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[non_exhaustive]
 pub struct Capture {
     pub changed: BTreeMap<String, String>,
     pub convergence: Convergence,

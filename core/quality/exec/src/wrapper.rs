@@ -175,7 +175,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_path_wrapper_runs_the_launcher_with_its_env() {
-        let dir = crate::tests::temp("path_wrapper");
+        let scratch = dx_test_scratch::tempdir("path_wrapper");
+        let dir = scratch.path().to_path_buf();
         let launcher = dir.join("fake");
         crate::spawn::write_executable(&launcher, b"#!/bin/sh\necho \"$1:$K\"\n").expect("write");
         let binary = launcher.to_str().expect("utf8");
@@ -192,7 +193,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_path_wrapper_lets_env_shebang_launchers_find_their_interpreter() {
-        let dir = crate::tests::temp("path_wrapper_shebang");
+        let scratch = dx_test_scratch::tempdir("path_wrapper_shebang");
+        let dir = scratch.path().to_path_buf();
         let launcher = dir.join("fake");
         crate::spawn::write_executable(&launcher, b"#!/usr/bin/env sh\necho ok\n").expect("write");
         super::write_path_wrapper(&dir, "tool", launcher.to_str().expect("utf8"), &[], &[])
@@ -206,7 +208,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn concurrent_wrapper_writes_and_spawns_never_hit_a_busy_executable() {
-        let dir = crate::tests::temp("path_wrapper_race");
+        let scratch = dx_test_scratch::tempdir("path_wrapper_race");
+        let dir = scratch.path().to_path_buf();
         let failures: Vec<String> = std::thread::scope(|scope| {
             let mut handles = Vec::new();
             for worker in 0..16 {

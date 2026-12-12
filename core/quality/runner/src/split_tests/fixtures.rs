@@ -141,17 +141,19 @@ pub(super) fn planned_from(root: &Path, request: &Path) -> (PathBuf, Plan) {
 }
 
 pub(super) fn run(args: Vec<String>, code: i32, stderr: Vec<u8>) -> Run {
-    let mut captured = Run::default();
-    captured.args = args;
-    captured.code = Some(code);
-    captured.stderr = stderr;
-    captured
+    Run {
+        args,
+        code: Some(code),
+        stderr,
+        ..Run::default()
+    }
 }
 
 pub(super) fn capture(runs: Vec<Run>) -> Capture {
-    let mut captured = Capture::default();
-    captured.runs = runs;
-    captured
+    Capture {
+        runs,
+        ..Capture::default()
+    }
 }
 
 pub(super) fn fixture(capability: &str, text: &str) -> Fixture {

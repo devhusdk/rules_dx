@@ -1,6 +1,6 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use quality_runner::entry;
+use quality_runner_live::run_cli;
 use std::env;
 use std::process;
 
@@ -10,6 +10,6 @@ fn main() {
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    process::exit(entry::run_cli(&args));
+    process::exit(run_cli(&args));
 }
 // LCOV_EXCL_STOP - reason: end thin shim, issue: 1055

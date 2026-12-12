@@ -5,7 +5,7 @@ use crate::request::{RealRequest, RequestTool};
 use crate::{Convergence, max_rounds_for_capability};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
-use quality_exec::schema::{self, Capture, EXECROOT, Plan};
+use quality_exec_schema::schema::{self, Capture, EXECROOT, Plan};
 use quality_result::proto::QualityResult;
 use std::env;
 use std::fs;
@@ -174,7 +174,8 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
     plan_request(&entry::read_request(request_path)?, None, output)
 }
 
-fn plan_request(
+#[inline]
+pub fn plan_request(
     request: &RealRequest,
     preread: Option<&[FileInput]>,
     output: &str,
@@ -242,11 +243,12 @@ fn plan_request(
             })?,
         );
     }
-    let mut planned = Plan::default();
-    planned.context = context;
-    planned.max_rounds = max_rounds_for_capability(&request.capability);
-    planned.sources = unique(request.sources.clone())?;
-    planned.stages = stages;
+    let planned = Plan {
+        context,
+        max_rounds: max_rounds_for_capability(&request.capability),
+        sources: unique(request.sources.clone())?,
+        stages,
+    };
     dx_atomic_fs::write_scratch(Path::new(output), planned.to_json().as_bytes()).map_err(|error| {
         RunnerError::UnwritableOutput {
             detail: error.to_string(),
@@ -280,7 +282,8 @@ pub fn parse(
     )
 }
 
-fn parse_request(
+#[inline]
+pub fn parse_request(
     request: &RealRequest,
     capture_path: &str,
     output: &str,
@@ -397,38 +400,6 @@ pub fn plan_args(args: &[String]) -> Result<(), String> {
         required(&named, "--output")?,
     )
     .map_err(|error| error.to_string())
-}
-
-#[inline]
-pub fn run_request(
-    request_path: &str,
-    output: &str,
-    shard: Option<&str>,
-) -> Result<(), RunnerError> {
-    let request = entry::read_request(request_path)?;
-    let files = entry::read_sources(&request.sources)?;
-    let scratch_parent = request
-        .scratch_parent
-        .as_deref()
-        .map_or_else(env::temp_dir, PathBuf::from);
-    let exec_root = env::current_dir()
-        .map_err(|error| RunnerError::ExecFailed(format!("current dir: {error}")))?;
-    let plan_path = format!("{output}.plan.json");
-    let capture_path = format!("{output}.capture.json");
-    let ran = plan_request(&request, Some(&files), &plan_path)
-        .and_then(|()| {
-            quality_exec::run_files(
-                Path::new(&plan_path),
-                Path::new(&capture_path),
-                &exec_root,
-                &scratch_parent,
-            )
-            .map_err(|error| RunnerError::ExecFailed(error.0))
-        })
-        .and_then(|()| parse_request(&request, &capture_path, output, shard, Some(&files)));
-    drop(fs::remove_file(&plan_path));
-    drop(fs::remove_file(&capture_path));
-    ran
 }
 
 #[inline]

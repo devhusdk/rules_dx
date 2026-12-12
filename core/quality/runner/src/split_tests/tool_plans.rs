@@ -346,6 +346,7 @@ pub(super) fn full_runner_result(root: &Path, request: &Path) -> QualityResult {
         request.to_str().unwrap(),
         out.to_str().unwrap(),
         Some("core"),
+        quality_spawn::spawn,
     )
     .unwrap();
     decode_validated(&fs::read(out).unwrap()).unwrap()

@@ -7,28 +7,65 @@ load(":crate_allowlist_tests.bzl", "QUALITY_EXEC_CRATES", "crate_allowlist_test"
 package(default_visibility = VIS_QUALITY + ["//cli/cli:__pkg__"])
 
 rust_library(
-    name = "quality_exec_lib",
+    name = "quality_exec_schema",
     srcs = [
-        "src/engine.rs",
         "src/env_key.rs",
+        "src/exec_schema.rs",
         "src/launcher.rs",
-        "src/lib.rs",
         "src/oci.rs",
         "src/schema.rs",
         "src/scratch.rs",
-        "src/semanticdb.rs",
         "src/spawn.rs",
         "src/tree_unix.rs",
         "src/tree_windows.rs",
         "src/wrapper.rs",
     ],
+    crate_name = "quality_exec_schema",
+    crate_root = "src/exec_schema.rs",
+    deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "@dx_crates//serde_json",
+    ],
+)
+
+rust_test(
+    name = "quality_exec_schema_test",
+    size = "small",
+    srcs = [
+        "src/env_key.rs",
+        "src/exec_schema.rs",
+        "src/launcher.rs",
+        "src/oci.rs",
+        "src/schema.rs",
+        "src/scratch.rs",
+        "src/spawn.rs",
+        "src/tree_unix.rs",
+        "src/tree_windows.rs",
+        "src/wrapper.rs",
+    ],
+    coverage_lib = ":quality_exec_schema",
+    crate_name = "quality_exec_schema",
+    crate_root = "src/exec_schema.rs",
+    deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/test_scratch:dx_test_scratch",
+        "@dx_crates//serde_json",
+    ],
+)
+
+rust_library(
+    name = "quality_exec_lib",
+    srcs = [
+        "src/engine.rs",
+        "src/lib.rs",
+        "src/semanticdb.rs",
+    ],
     crate_name = "quality_exec",
     crate_root = "src/lib.rs",
     deps = [
-        "//cli/os_sys_core:dx_os_sys_core",
+        ":quality_exec_schema",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
-        "@dx_crates//serde_json",
         "@dx_crates//zip",
     ],
 )
@@ -54,14 +91,8 @@ rust_test(
     size = "small",
     srcs = [
         "src/engine.rs",
-        "src/env_key.rs",
-        "src/launcher.rs",
         "src/lib.rs",
-        "src/oci.rs",
-        "src/schema.rs",
-        "src/scratch.rs",
         "src/semanticdb.rs",
-        "src/spawn.rs",
         "src/tests/batching.rs",
         "src/tests/command_templates.rs",
         "src/tests/fixes.rs",
@@ -75,9 +106,6 @@ rust_test(
         "src/tests/staging_and_timeouts.rs",
         "src/tests/steps.rs",
         "src/tests/tokens.rs",
-        "src/tree_unix.rs",
-        "src/tree_windows.rs",
-        "src/wrapper.rs",
     ],
     coverage_lib = ":quality_exec_lib",
     crate_name = "quality_exec",
@@ -85,6 +113,7 @@ rust_test(
     data = [":fake_tool"],
     env = {"FAKE_TOOL": "$(rlocationpath :fake_tool)"},
     deps = [
+        ":quality_exec_schema",
         "//cli/archive:dx_archive_testing",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
@@ -92,7 +121,6 @@ rust_test(
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
         "@dx_crates//zip",
     ],
 )

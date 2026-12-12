@@ -3,8 +3,8 @@ use super::{
     execution,
 };
 use dx_path::host::Os;
-use quality_exec::env_key;
-use quality_exec::schema::{EXECROOT, Runfiles, SCRATCH, SCRATCH_PARENT};
+use quality_exec_schema::env_key;
+use quality_exec_schema::schema::{EXECROOT, Runfiles, SCRATCH, SCRATCH_PARENT};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -367,7 +367,7 @@ pub(super) fn apply(
             }
         };
         let resolved = match planned.as_deref() {
-            Some(text) => PathBuf::from(quality_exec::expanded(text, roots.0, roots.1)),
+            Some(text) => PathBuf::from(quality_exec_schema::expanded(text, roots.0, roots.1)),
             None => match host_value(value) {
                 Some(found) => found,
                 None => continue,

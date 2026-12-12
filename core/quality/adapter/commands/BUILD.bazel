@@ -29,8 +29,7 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/path:dx_path",
-        "//cli/process_core:dx_process_core",
-        "//core/quality/exec:quality_exec_lib",
+        "//core/quality/exec:quality_exec_schema",
     ],
 )
 
@@ -67,15 +66,9 @@ rust_test(
     crate_root = "src/lib.rs",
     data = [
         "//cli/generate:tool_configs.rs",
-        "//javascript/private/ide:node_tool",
-        "//python/private/ide:python_tool",
-        "//tools/testing/process_probe",
     ],
     env = {
-        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe:process_probe)",
         "DX_TOOL_CONFIGS": "$(rootpath //cli/generate:tool_configs.rs)",
-        "DX_TEST_NODE": "$(rootpath //javascript/private/ide:node_tool)",
-        "DX_TEST_PYTHON": "$(rootpath //python/private/ide:python_tool)",
     },
     deps = all_crate_deps(
         normal = True,
@@ -83,9 +76,8 @@ rust_test(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/path:dx_path",
-        "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
-        "//core/quality/exec:quality_exec_lib",
+        "//core/quality/exec:quality_exec_schema",
         "//tools/testing:dx_testing",
     ],
 )

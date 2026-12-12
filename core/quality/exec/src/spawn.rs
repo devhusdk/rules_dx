@@ -13,18 +13,19 @@ use std::process::{Command, Stdio};
 use std::sync::{RwLock, mpsc};
 use std::thread::{self, JoinHandle};
 
-pub(crate) const TIMEOUT: Duration = Duration::from_secs(120);
+pub const TIMEOUT: Duration = Duration::from_secs(120);
 
 static FORK_GATE: RwLock<()> = RwLock::new(());
 
 #[derive(Debug)]
-pub(crate) struct Output {
+pub struct Output {
     pub code: Option<i32>,
     pub stderr: Vec<u8>,
     pub stdout: Vec<u8>,
 }
 
-pub(crate) fn write_executable(path: &Path, bytes: &[u8]) -> io::Result<()> {
+#[inline]
+pub fn write_executable(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let _gate = FORK_GATE
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -39,11 +40,6 @@ pub(crate) fn write_executable(path: &Path, bytes: &[u8]) -> io::Result<()> {
     io::Write::write_all(&mut file, bytes)?;
     dx_os_sys_core::fs::set_file_executable(&file, true)?;
     Ok(())
-}
-
-#[cfg(test)]
-pub(crate) fn copy_executable(from: &Path, to: &Path) -> io::Result<()> {
-    write_executable(to, &std::fs::read(from)?)
 }
 
 fn drain(pipe: Option<impl Read + Send + 'static>) -> JoinHandle<io::Result<Vec<u8>>> {
@@ -62,7 +58,8 @@ fn joined<T>(handle: JoinHandle<io::Result<T>>) -> io::Result<T> {
         .map_err(|_panicked| io::Error::other("a spawn helper thread panicked"))?
 }
 
-pub(crate) fn run(
+#[inline]
+pub fn run(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],

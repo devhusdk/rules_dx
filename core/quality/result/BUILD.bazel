@@ -18,11 +18,12 @@ rust_library(
         "//tools/docs/site:__pkg__",
         "//tools/testing/conformance:__pkg__",
     ],
-    deps = all_crate_deps(normal = True) + [
+    deps = [
         "//cli/digest:dx_digest",
         "//cli/path:dx_path",
         "//core/quality/result/proto:result_proto_rs",
         "//rust:prost",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -30,12 +31,10 @@ rust_test(
     name = "quality_result_test",
     size = "small",
     crate = ":quality_result",
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         "//cli/families:dx_families",
         "//rust:prost",
+        "@dx_crates//thiserror",
     ],
 )
 

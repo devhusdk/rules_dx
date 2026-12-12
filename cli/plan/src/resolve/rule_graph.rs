@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use dx_path::label::{Label, Repo};
+use dx_path::posix;
 use serde_json::Value;
 
 use super::graph_cache::par_map;
@@ -749,7 +750,7 @@ fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSet<String>> 
     let roots: Vec<String> = [Some(workspace.to_path_buf()), workspace.canonicalize().ok()]
         .into_iter()
         .flatten()
-        .map(|root| root.to_string_lossy().replace('\\', "/"))
+        .map(|root| posix(&root))
         .collect();
     let text = String::from_utf8_lossy(stderr);
     let mut found = false;

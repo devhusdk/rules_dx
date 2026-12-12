@@ -996,7 +996,7 @@ mod tests {
                 &path,
                 &format!(
                     "#!/bin/sh\nexec '{}' refs/heads/dx-update/github-actions '{message}'\n",
-                    stub.to_string_lossy().replace('\\', "/")
+                    dx_path::posix(&stub)
                 ),
             );
         }

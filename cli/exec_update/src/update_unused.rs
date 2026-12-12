@@ -9,6 +9,7 @@ use dx_ecosystems::Language;
 use dx_exec_core::common::{check_stdout_write, emit_built};
 use dx_output::{NoticeEvent, notice_event};
 use dx_path::label::Label;
+use dx_path::posix;
 use dx_plan::resolve::{QueryRunner, run_label_query_file};
 use std::fs;
 use std::io::Write;
@@ -468,7 +469,7 @@ pub(super) fn find_missing(
                     set: set.to_owned(),
                     name: dep.name,
                     via: Via::Import {
-                        file: dir.join(&dep.file).to_string_lossy().replace('\\', "/"),
+                        file: posix(&dir.join(&dep.file)),
                         line: dep.line,
                     },
                 });

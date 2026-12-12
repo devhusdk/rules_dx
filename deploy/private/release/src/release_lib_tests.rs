@@ -1995,7 +1995,6 @@ fn notice_verify_rejects_unbound_bundles() {
 
 #[cfg(unix)]
 fn write_fake_cosign(dir: &Path, body: &str) -> PathBuf {
-    fs::create_dir_all(dir).expect("bin dir");
     let script = dir.join("cosign");
     dx_testing::executable_script(&script, body);
     script

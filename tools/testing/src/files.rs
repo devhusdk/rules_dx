@@ -1,4 +1,3 @@
-use crate::process::CommandExt as _;
 use core::fmt::Write as _;
 use dx_os_sys_core::fs::symlink_file;
 use dx_path::without_verbatim;
@@ -9,7 +8,6 @@ use std::fs::Permissions;
 use std::io::Result as IoResult;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 use std::sync::PoisonError;
 
@@ -41,6 +39,8 @@ fn collect_test_logs(dir: &Path, found: &mut Vec<PathBuf>) {
 pub fn copy_executable(from: &Path, to: &Path) {
     #[cfg(unix)]
     {
+        use crate::process::CommandExt as _;
+        use std::process::Command;
         let status = Command::new("/bin/cp")
             .arg(from)
             .arg(to)
@@ -168,7 +168,7 @@ pub fn empty_git_repo(dir: &Path) {
 #[inline]
 pub fn executable_script(path: &Path, body: &str) {
     use std::io::Write as _;
-    use std::process::Stdio;
+    use std::process::{Command, Stdio};
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .unwrap_or_else(|error| panic!("mkdir {}: {error}", parent.display()));

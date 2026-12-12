@@ -23,7 +23,6 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 pub use publish::{
     PublishDryRunInputs, PublishDryRunOutcome, PublishError, REPORT_SCHEMA, publish_dry_run_check,
-    sha256sum_line,
 };
 
 pub use deploy::{

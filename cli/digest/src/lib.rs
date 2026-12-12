@@ -163,6 +163,12 @@ pub fn sha256_reader_hex(mut reader: impl io::Read) -> io::Result<String> {
     Ok(sink.finish_hex())
 }
 
+#[must_use]
+#[inline]
+pub fn sha256sum_line(digest: &str, name: &str) -> String {
+    format!("{digest}  {name}\n")
+}
+
 #[inline]
 pub fn sha256_file_hex(path: &Path) -> io::Result<String> {
     sha256_reader_hex(File::open(path)?)
@@ -281,6 +287,14 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
     use std::fs;
+
+    #[test]
+    fn sha256sum_lines_match_host_format() {
+        assert_eq!(
+            sha256sum_line("abc", "dx-linux-x86_64"),
+            "abc  dx-linux-x86_64\n"
+        );
+    }
 
     struct Flaky(u8);
 

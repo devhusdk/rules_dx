@@ -612,14 +612,6 @@ mod tests {
             "publish dry-run: SBOM subject digest is empty"
         );
     }
-
-    #[test]
-    fn sha256sum_lines_match_host_format() {
-        assert_eq!(
-            sha256sum_line("abc", "dx-linux-x86_64"),
-            "abc  dx-linux-x86_64\n"
-        );
-    }
 }
 use alloc::fmt;
 use std::path::{Path, PathBuf};
@@ -795,7 +787,7 @@ fn sbom_subject_digest(spdx_path: &Path) -> Result<String, PublishError> {
 
 fn sidecar_error(outcome: &CellOutcome, archives: &Path) -> Option<String> {
     let record = outcome.record.as_ref()?;
-    let want = sha256sum_line(&record.archive.sha256, &record.archive.name);
+    let want = dx_digest::sha256sum_line(&record.archive.sha256, &record.archive.name);
     let path = archives.join(format!("{}.sha256", record.archive.name));
     match std::fs::read_to_string(&path) {
         Ok(text) if text == want => None,
@@ -1066,10 +1058,4 @@ fn operations() -> Vec<OpRecord> {
             "Sigstore signing and attestation run only on release (//deploy/private/release:signing_demo is RELEASE_SIGN_DRY_RUN=1)",
         ),
     ]
-}
-
-#[must_use]
-#[inline]
-pub fn sha256sum_line(digest: &str, name: &str) -> String {
-    format!("{digest}  {name}\n")
 }

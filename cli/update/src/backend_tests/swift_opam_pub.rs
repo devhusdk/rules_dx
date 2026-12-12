@@ -336,7 +336,7 @@ fn flutter_pub_update_runs_the_rules_flutter_pub_target() {
     let app = dir.path().join("app").to_string_lossy().into_owned();
     assert_eq!(
         argv[position + 1..],
-        ["--", "pub", "upgrade", "http", "--directory", app.as_str()]
+        ["--", "upgrade", "http", "--directory", app.as_str()]
     );
     assert!(env.iter().any(|entry| {
         let name = &entry.0;
@@ -370,7 +370,6 @@ fn flutter_pub_check_enforces_the_lockfile() {
         argv[position + 1..],
         [
             "--",
-            "pub",
             "get",
             "--enforce-lockfile",
             "--offline",

@@ -22,7 +22,7 @@ pub(super) fn plan(
             set: set.name.clone(),
         });
     }
-    let mut command = vec!["pub", "upgrade"];
+    let mut command = vec!["upgrade"];
     if let Selection::Packages(ref packages) = *request {
         command.extend(packages.iter().map(String::as_str));
     }
@@ -42,7 +42,7 @@ pub(super) fn check(
 ) -> Result<CheckPlan, BackendError> {
     match *request {
         Selection::Full => {
-            let mut command = vec!["pub", "get", "--enforce-lockfile"];
+            let mut command = vec!["get", "--enforce-lockfile"];
             if offline {
                 command.push("--offline");
             }

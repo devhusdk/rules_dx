@@ -16,6 +16,7 @@ load("//javascript:defs.bzl", "javascript_library")
 # gazelle:resolve rust serde_json @dx_crates//serde_json
 # gazelle:resolve rust similar @dx_crates//similar
 # gazelle:resolve rust tempfile @dx_crates//tempfile
+# gazelle:resolve rust zip @dx_crates//zip
 # gazelle:resolve rust shard_test_support //tools/docs/ir/ir:shard_test_support
 # gazelle:resolve rust dx_platforms //core/modules:dx_platforms
 # gazelle:dx_rust_corpus true

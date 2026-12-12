@@ -5,6 +5,7 @@ mod notebook;
 mod plan_capture;
 mod runfiles;
 mod scratch_tree;
+mod semanticdb;
 mod staged_inputs;
 mod staging_and_timeouts;
 mod steps;

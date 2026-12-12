@@ -44,11 +44,10 @@ impl Watch {
         fs::write(workspace.join("app/BUILD.bazel"), "").expect("app build file");
         fs::write(workspace.join("src/main.rs"), "fn main() {}\n").expect("source");
         dx_testing::empty_git_repo(&workspace);
-        let _unused = fs::copy(
-            dx_testing::process_probe(),
-            bin.join(dx_path::host::host_filename("bazel")),
-        )
-        .expect("fake bazel");
+        dx_testing::copy_executable(
+            &dx_testing::process_probe(),
+            &bin.join(dx_path::host::host_filename("bazel")),
+        );
         let mut command = Command::new(dx_testing::dx_binary());
         let _unused_2 = command
             .args(["watch", "run", "//app:bin"])

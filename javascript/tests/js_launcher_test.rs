@@ -41,8 +41,7 @@ exit "${PROBE_EXIT:-0}"
         cwd: Option<&Path>,
     ) -> (Run, PathBuf, PathBuf) {
         let fix = staged(dir, name, entry_key);
-        let _written = write_at(dir, "node/node", SCRIPT);
-        dx_os_sys_core::fs::set_executable(&fix.node).expect("probe executable");
+        dx_testing::executable_script(&fix.node, SCRIPT);
         let launcher = declared("DX_JS_LAUNCHER");
         link(&launcher, &fix.exe);
         let out = dir.join(format!("{name}.out"));

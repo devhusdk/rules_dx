@@ -243,7 +243,7 @@ fn init_and_completion_run_without_a_workspace() {
     let tools = root.join("fake-bin");
     fs::create_dir_all(&tools).expect("fake bin");
     let bazel = tools.join(dx_path::host::host_filename("bazel"));
-    let _unused = fs::copy(dx_testing::process_probe(), &bazel).expect("fake bazel");
+    dx_testing::copy_executable(&dx_testing::process_probe(), &bazel);
     fs::write(tools.join("stop"), "").expect("fake bazel stop file");
     dx_testing::empty_git_repo(root);
     let path = tools.to_string_lossy();

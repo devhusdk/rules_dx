@@ -19,7 +19,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("{rel} outside {package}"));
             let target = root.join(inner.trim_start_matches('/'));
             fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
-            let _copied: u64 = fs::copy(runfile(rel), &target).expect("copy");
+            dx_testing::copy_executable(&runfile(rel), &target);
         }
     }
 

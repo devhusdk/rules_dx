@@ -56,7 +56,6 @@ rust_test(
     data = ["//javascript/private/quality/launcher:js_launcher"],
     env = {"DX_JS_LAUNCHER": "$(rlocationpath //javascript/private/quality/launcher:js_launcher)"},
     deps = [
-        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
         "//javascript/private/quality/launcher:dx_js_launcher",
         "//tools/testing:dx_testing",

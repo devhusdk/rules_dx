@@ -63,7 +63,6 @@ rust_test(
         "DX_TARBALL": "$(rootpath //deploy/private:release_demo_archive)",
     },
     deps = [
-        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

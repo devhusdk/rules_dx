@@ -986,15 +986,13 @@ mod tests {
                 .join(dx_path::host::host_filename("reject-ref"));
             dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
             let path = origin.join("hooks/pre-receive");
-            fs::write(
+            dx_testing::executable_script(
                 &path,
-                format!(
+                &format!(
                     "#!/bin/sh\nexec '{}' refs/heads/dx-update/github-actions '{message}'\n",
                     stub.to_string_lossy().replace('\\', "/")
                 ),
-            )
-            .expect("hook");
-            dx_os_sys::fs::set_executable(&path).expect("chmod");
+            );
         }
         let argv = dir.path().join("gh-argv");
         let forge = Recorder {

@@ -514,7 +514,7 @@ mod tests {
             let _launch =
                 fs::copy(&found, dir.join(format!("{stem}.launch"))).expect("descriptor must copy");
         }
-        let _subject = fs::copy(subject, &staged).expect("subject must copy");
+        dx_testing::copy_executable(subject, &staged);
         stage_siblings(subject, &dir, &stem);
         if mirror {
             mirror_runfiles(&staged);

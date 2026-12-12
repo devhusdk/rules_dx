@@ -1397,3 +1397,26 @@ fn windows_env_keys_are_forwarded_only_for_windows() {
     assert_eq!(windows_env_keys(Os::Linux), Vec::<&str>::new());
     assert_eq!(windows_env_keys(Os::Macos), Vec::<&str>::new());
 }
+
+#[test]
+fn network_env_covers_proxy_ca_and_cargo_transport_only() {
+    for key in [
+        "HTTPS_PROXY",
+        "http_proxy",
+        "NO_PROXY",
+        "SSL_CERT_FILE",
+        "CARGO_HTTP_CAINFO",
+        "CARGO_NET_GIT_FETCH_WITH_CLI",
+    ] {
+        assert!(is_network_env(key), "{key}");
+    }
+    for key in [
+        "CARGO_HOME",
+        "RUSTC",
+        "PATH",
+        "UV_INDEX_URL",
+        "CARGO_REGISTRIES_X_TOKEN",
+    ] {
+        assert!(!is_network_env(key), "{key}");
+    }
+}

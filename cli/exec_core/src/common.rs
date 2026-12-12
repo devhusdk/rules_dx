@@ -544,6 +544,34 @@ pub const fn windows_env_keys(os: Os) -> &'static [&'static str] {
     }
 }
 
+const NETWORK_ENV_NAMES: [&str; 8] = [
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "NO_PROXY",
+    "https_proxy",
+    "http_proxy",
+    "no_proxy",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+];
+
+const NETWORK_ENV_PREFIXES: [&str; 2] = ["CARGO_HTTP_", "CARGO_NET_"];
+
+#[inline]
+#[must_use]
+pub fn is_network_env(key: &str) -> bool {
+    NETWORK_ENV_NAMES.contains(&key)
+        || NETWORK_ENV_PREFIXES
+            .iter()
+            .any(|prefix| key.starts_with(prefix))
+}
+
+#[inline]
+#[must_use]
+pub fn network_env() -> Vec<(String, String)> {
+    env::vars().filter(|var| is_network_env(&var.0)).collect()
+}
+
 #[inline]
 #[must_use]
 pub fn windows_env() -> Vec<(&'static str, String)> {

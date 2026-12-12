@@ -53,8 +53,11 @@ fn consumer_bare_check_runs_configured_sets_and_no_phantoms() {
     assert_eq!(runner.hermetic_envs.borrow().len(), 2);
     for env in runner.hermetic_envs.borrow().iter() {
         assert!(
-            env.iter().all(|entry| cfg!(windows)
-                && ["SYSTEMROOT", "TEMP", "TMP", "USERPROFILE"].contains(&entry.0.as_str())),
+            env.iter()
+                .all(|entry| dx_exec_core::common::is_network_env(&entry.0)
+                    || (cfg!(windows)
+                        && ["SYSTEMROOT", "TEMP", "TMP", "USERPROFILE"]
+                            .contains(&entry.0.as_str()))),
             "{env:?}"
         );
     }

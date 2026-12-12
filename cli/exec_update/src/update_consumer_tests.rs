@@ -1,9 +1,11 @@
+use super::launch_with;
 use super::lock_refresh_head;
 #[cfg(unix)]
 use crate::staged::Scratch;
 use dx_plan::args;
 use dx_process::root_lock;
 use dx_testing::cli;
+use std::cell::RefCell;
 #[cfg(unix)]
 use std::fs;
 #[cfg(unix)]
@@ -32,5 +34,62 @@ fn lock_refresh_keeps_startup_options_and_drops_the_build_mode_config() {
     assert!(
         !argv.iter().any(|arg| arg.contains("dx_build_dev")),
         "{argv:?}"
+    );
+}
+
+struct Recording {
+    hermetic: RefCell<Vec<Vec<(String, String)>>>,
+}
+
+impl dx_process::Runner for Recording {
+    fn run(
+        &self,
+        _argv: &[String],
+        _cwd: &std::path::Path,
+        _env: &[(&str, &str)],
+    ) -> std::io::Result<dx_process::ChildStatus> {
+        Ok(dx_process::ChildStatus::exited(0))
+    }
+
+    fn run_hermetic(
+        &self,
+        _argv: &[String],
+        _cwd: &std::path::Path,
+        env: &[(&str, &str)],
+    ) -> std::io::Result<dx_process::ChildStatus> {
+        self.hermetic.borrow_mut().push(
+            env.iter()
+                .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+                .collect(),
+        );
+        Ok(dx_process::ChildStatus::exited(0))
+    }
+}
+
+#[test]
+fn the_hermetic_cargo_launch_receives_the_proxy_environment() {
+    let runner = Recording {
+        hermetic: RefCell::new(Vec::new()),
+    };
+    let argv = cli::strings(&["/pinned/cargo", "update"]);
+    let extra = [("CARGO_HOME".to_owned(), "/home".to_owned())];
+    let network = [("HTTPS_PROXY".to_owned(), "http://proxy:3128".to_owned())];
+    launch_with(
+        &runner,
+        std::path::Path::new("/ws"),
+        &argv,
+        &extra,
+        &network,
+    )
+    .expect("launch");
+    let envs = runner.hermetic.borrow();
+    assert_eq!(envs.len(), 1, "{envs:?}");
+    assert!(
+        envs[0].contains(&("HTTPS_PROXY".to_owned(), "http://proxy:3128".to_owned())),
+        "{envs:?}"
+    );
+    assert!(
+        envs[0].contains(&("CARGO_HOME".to_owned(), "/home".to_owned())),
+        "{envs:?}"
     );
 }

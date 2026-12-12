@@ -1,0 +1,179 @@
+use crate::{
+    DepcheckError, parse_cc_lock, parse_cc_lock_sha, parse_cc_manifest, parse_dotnet_manifest,
+    parse_js_manifest, parse_jvm_lock, parse_jvm_manifest, parse_ruby_manifest, parse_rust_lock,
+    parse_rust_manifest,
+};
+use core::error::Error;
+use dx_ecosystems::Language;
+use dx_error::DxError;
+use dx_error::ErrorKind;
+use std::io::Error as IoError;
+
+#[test]
+fn dep_keys_per_ecosystem() {
+    use crate::dep_key::normalize_dep_key;
+    for (eco, want) in [
+        (Language::Python, "foo_bar_baz"),
+        (Language::Rust, "foo-bar.baz"),
+        (Language::Js, "foo-bar.baz"),
+        (Language::Ts, "foo-bar.baz"),
+        (Language::Go, "foo-bar.baz"),
+        (Language::Java, "foo-bar.baz"),
+        (Language::Kotlin, "foo-bar.baz"),
+        (Language::Scala, "foo-bar.baz"),
+        (Language::Csharp, "foo-bar.baz"),
+        (Language::Fsharp, "foo-bar.baz"),
+        (Language::Cc, "foo_bar.baz"),
+        (Language::Ruby, "foo-bar.baz"),
+        (Language::Dart, "foo-bar.baz"),
+        (Language::Elixir, "foo-bar.baz"),
+        (Language::Erlang, "foo-bar.baz"),
+    ] {
+        assert_eq!(normalize_dep_key(eco, "Foo-Bar.Baz"), want, "{eco:?}");
+    }
+}
+
+#[test]
+fn depcheck_errors_map_to_kinds() {
+    let io = || IoError::other("io");
+    for (error, kind) in [
+        (
+            DepcheckError::UnknownEcosystem("x".to_owned()),
+            ErrorKind::Usage,
+        ),
+        (DepcheckError::ManifestIo(io()), ErrorKind::Infra),
+        (DepcheckError::LockIo(io()), ErrorKind::Infra),
+        (DepcheckError::LockParse("x".to_owned()), ErrorKind::Failure),
+        (DepcheckError::CcEntry, ErrorKind::Failure),
+    ] {
+        assert_eq!(DxError::from(error).kind(), kind);
+    }
+}
+
+#[test]
+fn ecosystem_parse_covers_every_name() {
+    for (text, eco) in [
+        ("rust", Language::Rust),
+        ("python", Language::Python),
+        ("js", Language::Js),
+        ("ts", Language::Ts),
+        ("go", Language::Go),
+        ("java", Language::Java),
+        ("kotlin", Language::Kotlin),
+        ("scala", Language::Scala),
+        ("csharp", Language::Csharp),
+        ("fsharp", Language::Fsharp),
+        ("cc", Language::Cc),
+        ("ruby", Language::Ruby),
+        ("perl", Language::Perl),
+        ("zig", Language::Zig),
+        ("julia", Language::Julia),
+        ("dart", Language::Dart),
+        ("php", Language::Php),
+        ("elixir", Language::Elixir),
+        ("erlang", Language::Erlang),
+        ("fortran", Language::Fortran),
+        ("d", Language::Dlang),
+        ("haskell", Language::Haskell),
+        ("swift", Language::Swift),
+        ("powershell", Language::Powershell),
+        ("lua", Language::Lua),
+        ("ocaml", Language::Ocaml),
+        ("ansible", Language::Ansible),
+    ] {
+        assert_eq!(Language::parse(text), Some(eco), "{text}");
+    }
+    assert_eq!(Language::parse("node"), None);
+}
+
+#[test]
+fn parser_error_paths_are_typed() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let jvm = dir.path().join("jvm_deps.toml");
+    dx_testing::write(&jvm, "[[dep]]\nversion = \"1.0.0\"\n");
+    let err = parse_jvm_manifest(&jvm).expect_err("missing group/artifact");
+    assert!(
+        err.to_string()
+            .contains("jvm dep entry without group/artifact"),
+        "{err}"
+    );
+
+    let cc = dir.path().join("cc_deps.toml");
+    dx_testing::write(&cc, "[[dep]]\nversion = \"1.0.0\"\n");
+    let cc_err = parse_cc_manifest(&cc).expect_err("missing name");
+    assert!(
+        cc_err.to_string().contains("cc dep entry without name"),
+        "{cc_err}"
+    );
+}
+
+#[test]
+fn parsers_skip_unrecognized_lines() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let paket = dir.path().join("paket.dependencies");
+    dx_testing::write(
+        &paket,
+        "# comment\nsource https://nuget.org/api/v2\nframework: net8.0\npin Something\nnuget Foo 1.0.0\n",
+    );
+    let deps = parse_dotnet_manifest(&paket).expect("parse");
+    assert_eq!(deps.len(), 1);
+    assert_eq!(deps["foo"].spec, "1.0.0");
+
+    let gemfile = dir.path().join("Gemfile");
+    dx_testing::write(
+        &gemfile,
+        "# frozen\nsource \"https://rubygems.org\"\nruby \"3.2.0\"\nputs \"skip\"\ngem \"rake\", \"1.0.0\"\n",
+    );
+    let gem_deps = parse_ruby_manifest(&gemfile).expect("parse");
+    assert_eq!(gem_deps.len(), 1);
+    assert_eq!(gem_deps["rake"].spec, "1.0.0");
+}
+
+#[test]
+fn parsers_tolerate_missing_sections() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let rust_lock = dir.path().join("Cargo.lock");
+    dx_testing::write(&rust_lock, "[metadata]\n");
+    let pkgs = parse_rust_lock(&rust_lock).expect("parse");
+    assert!(pkgs.is_empty());
+
+    let pkg = dir.path().join("package.json");
+    dx_testing::write(&pkg, "{\"devDependencies\": {\"dev\": \"1\"}}");
+    let deps = parse_js_manifest(&pkg).expect("parse");
+    assert_eq!(deps["dev"].category, "dev");
+
+    let maven = dir.path().join("maven_install.json");
+    dx_testing::write(&maven, "{\"compilation_level\": \"A\"}");
+    let maven_pkgs = parse_jvm_lock(&maven).expect("parse");
+    assert!(maven_pkgs.is_empty());
+
+    let cc = dir.path().join("cc_lock.json");
+    dx_testing::write(&cc, "{\"other\": {}}");
+    let cc_pkgs = parse_cc_lock(&cc).expect("parse");
+    assert!(cc_pkgs.is_empty());
+    assert!(parse_cc_lock_sha(&cc).is_empty());
+
+    let missing = dir.path().join("MISSING.json");
+    assert!(parse_cc_lock_sha(&missing).is_empty());
+
+    let bad = dir.path().join("bad.json");
+    dx_testing::write(&bad, "{not json");
+    assert!(parse_cc_lock_sha(&bad).is_empty());
+}
+
+#[test]
+fn typed_errors_keep_display_and_source_chain() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let missing = dir.path().join("missing.toml");
+    let err = parse_rust_manifest(&missing).expect_err("missing manifest");
+    assert!(err.to_string().contains("unreadable manifest"), "{err}");
+    assert!(Error::source(&err).is_some(), "chains io cause");
+    let bad = dir.path().join("bad.toml");
+    dx_testing::write(&bad, "not = [valid");
+    let bad_err = parse_rust_manifest(&bad).expect_err("bad toml");
+    assert!(
+        bad_err.to_string().contains("unreadable manifest"),
+        "{bad_err}"
+    );
+    assert!(Error::source(&bad_err).is_some(), "chains toml cause");
+}

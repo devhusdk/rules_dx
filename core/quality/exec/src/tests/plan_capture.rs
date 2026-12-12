@@ -1,0 +1,116 @@
+use super::{command, fix, plan, run_plan, stage, temp};
+use crate::schema::{Capture, Convergence, Plan, Run, Runfiles, SCHEMA_VERSION, SCRATCH, Step};
+use alloc::collections::BTreeMap;
+
+#[test]
+fn plan_and_capture_round_trip() {
+    let root = temp("round_trip");
+    let planned = plan(
+        &root,
+        &[("a.toml", "A")],
+        vec![stage(&["a.toml"], Some(fix("upper", 9)))],
+    );
+    assert_eq!(
+        Plan::from_json(planned.to_json().as_bytes()).expect("plan"),
+        planned
+    );
+    let capture = Capture {
+        changed: BTreeMap::from([("a".to_owned(), "b".to_owned())]),
+        convergence: Convergence::IterationLimit,
+        rounds: 3,
+        runs: vec![Run {
+            args: vec!["x".to_owned()],
+            code: None,
+            files: BTreeMap::from([(format!("{SCRATCH}/r.json"), vec![0xff, b'{'])]),
+            optional: true,
+            stderr: vec![0xff, 0],
+            stdout: b"ok".to_vec(),
+        }],
+    };
+    assert_eq!(
+        Capture::from_json(capture.to_json().as_bytes()).expect("capture"),
+        capture
+    );
+    let mut budgeted = planned;
+    budgeted.stages[0].check_budget = Some(24_000);
+    budgeted.stages[0].checks.push(Step {
+        command: command("stat"),
+        if_ok: true,
+        optional: false,
+        rendered: None,
+        result_codes: vec![0, 1],
+        stdout_to: Some(format!("{SCRATCH}/out.txt")),
+    });
+    assert_eq!(
+        Plan::from_json(budgeted.to_json().as_bytes()).expect("budgeted plan"),
+        budgeted
+    );
+    let mut delegated = budgeted;
+    delegated.stages[0].checks = Vec::new();
+    delegated.stages[0].placeholders = vec!["b.toml".to_owned()];
+    if let Some(ref mut planned_fix) = delegated.stages[0].fix {
+        planned_fix.cell_sources = true;
+        planned_fix.outputs_only = true;
+        planned_fix.match_newlines = true;
+        planned_fix.quiet_stderr = true;
+        planned_fix.crash = vec!["# errors occurred:".to_owned()];
+        planned_fix.command.make_dirs = vec![format!("{SCRATCH}/d")];
+        planned_fix.command.make_files = vec![(format!("{SCRATCH}/f"), "t".to_owned())];
+        planned_fix.command.outputs = vec![format!("{SCRATCH}/o")];
+        planned_fix.command.runfiles = Runfiles::Own;
+    }
+    assert_eq!(
+        Plan::from_json(delegated.to_json().as_bytes()).expect("delegated plan"),
+        delegated
+    );
+    if let Some(ref mut planned_fix) = delegated.stages[0].fix {
+        planned_fix.command.runfiles = Runfiles::OwnIfPresent;
+    }
+    assert_eq!(
+        Plan::from_json(delegated.to_json().as_bytes()).expect("own-if-present plan"),
+        delegated
+    );
+    let unknown = Plan::from_json(
+        delegated
+            .to_json()
+            .replace("\"own_if_present\"", "\"shared\"")
+            .as_bytes(),
+    )
+    .expect_err("unknown runfiles mode");
+    assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
+    let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
+    assert_eq!(older.0, format!("schema_version 6 is not {SCHEMA_VERSION}"));
+}
+
+#[test]
+fn a_stage_without_a_check_spawns_nothing() {
+    let root = temp("no_check");
+    let mut only = stage(&["a.toml"], None);
+    only.checks = Vec::new();
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "low")], vec![only]));
+    assert_eq!(capture.runs, Vec::<Run>::new());
+    assert_eq!(capture.convergence, Convergence::Stable);
+    assert!(capture.changed.is_empty());
+}
+
+#[test]
+fn placeholders_hold_the_files_a_fix_spawn_does_not_rewrite() {
+    let root = temp("placeholders");
+    let mut only = stage(&["a.toml", "b.toml"], Some(fix("list", 0)));
+    only.checks = Vec::new();
+    only.placeholders = vec![
+        "a.toml".to_owned(),
+        "b.toml".to_owned(),
+        "c.toml".to_owned(),
+    ];
+    let mut planned = plan(&root, &[("a.toml", "A"), ("b.toml", "BB")], vec![only]);
+    planned.max_rounds = 1;
+    let capture = run_plan(&root, &planned);
+    assert_eq!(
+        capture.changed,
+        BTreeMap::from([
+            ("a.toml".to_owned(), "a.toml:1 b.toml:0 c.toml:0".to_owned()),
+            ("b.toml".to_owned(), "a.toml:0 b.toml:2 c.toml:0".to_owned()),
+        ])
+    );
+}

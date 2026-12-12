@@ -1,0 +1,88 @@
+use super::{plan, run_plan, running, stage, step, temp};
+use crate::{execute, spawn};
+use core::time::Duration;
+use dx_testing::fake_tool;
+use std::ffi::OsString;
+use std::io::ErrorKind;
+use std::{env, fs};
+
+#[test]
+fn context_and_tool_files_are_staged() {
+    let root = temp("context");
+    let config = root.join("taplo.toml");
+    fs::write(&config, "cfg").expect("config");
+    let schema = root.join("schema.json");
+    fs::write(&schema, "s").expect("schema");
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(running(vec![
+        fake_tool(),
+        "check".to_owned(),
+        "${scratch}/cfg/taplo.toml".to_owned(),
+        "${scratch}/schema.json".to_owned(),
+    ]))];
+    only.tool_files = vec![(
+        "cfg/taplo.toml".to_owned(),
+        config.to_str().expect("utf8").to_owned(),
+    )];
+    let mut planned = plan(&root, &[("a.toml", "A")], vec![only]);
+    drop(planned.context.insert(
+        "schema.json".to_owned(),
+        schema.to_str().expect("utf8").to_owned(),
+    ));
+    let capture = run_plan(&root, &planned);
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
+    assert_eq!(
+        run.code,
+        Some(1i32),
+        "both staged files hold lowercase text"
+    );
+}
+
+#[test]
+fn a_missing_source_is_an_error() {
+    let root = temp("missing");
+    let mut planned = plan(&root, &[("a.toml", "A")], vec![stage(&["a.toml"], None)]);
+    drop(planned.sources.insert(
+        "gone.toml".to_owned(),
+        root.join("gone").to_str().expect("utf8").to_owned(),
+    ));
+    let err = { execute(&planned, &root, &root, Duration::from_secs(60)).expect_err("missing") };
+    assert!(err.0.contains("gone.toml"));
+}
+
+#[test]
+fn a_hung_tool_times_out() {
+    let root = temp("timeout");
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(running(vec![fake_tool(), "sleep".to_owned()]))];
+    let planned = plan(&root, &[("a.toml", "A")], vec![only]);
+    let err = { execute(&planned, &root, &root, Duration::from_millis(50)).expect_err("timeout") };
+    assert_eq!(err.0, "fake: spawn: tool timed out after 0s");
+}
+
+#[test]
+fn a_failed_run_leaves_no_scratch_behind() {
+    let root = temp("leak");
+    let parent = root.join("parent");
+    fs::create_dir_all(&parent).expect("parent");
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(running(vec![fake_tool(), "sleep".to_owned()]))];
+    let planned = plan(&root, &[("a.toml", "A")], vec![only]);
+    let _err = execute(&planned, &root, &parent, Duration::from_millis(50)).expect_err("timeout");
+    let left: Vec<_> = fs::read_dir(&parent).expect("read").collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
+fn a_timeout_kills_the_grandchild_that_holds_stdout_open() {
+    let root = temp("tree");
+    let argv = [OsString::from(fake_tool()), OsString::from("spawn")];
+    let env: Vec<(OsString, OsString)> = env::var_os("SystemRoot")
+        .map(|value| (OsString::from("SystemRoot"), value))
+        .into_iter()
+        .collect();
+    let err = { spawn::run(&argv, &root, &env, Duration::from_millis(200)).expect_err("timeout") };
+    assert_eq!(err.kind(), ErrorKind::TimedOut);
+}

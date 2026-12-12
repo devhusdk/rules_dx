@@ -1,0 +1,124 @@
+use super::temp;
+use crate::engine::without_verbatim;
+use crate::scratch::Scratch;
+use core::iter;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+#[test]
+fn scratch_resolve_rejects_escapes_and_normalizes_dots() {
+    let root = temp("resolve");
+    let scratch = Scratch::create(&root).expect("scratch");
+    for bad in [
+        "",
+        "../x",
+        "a\\b",
+        "/abs",
+        "a\0b",
+        "..",
+        "a/../../x",
+        "a/b/../../../x",
+    ] {
+        assert!(scratch.resolve(Path::new(bad)).is_err(), "{bad:?}");
+    }
+    for (rel, want) in [
+        ("a/b.toml", "a/b.toml"),
+        ("a/b/../c.rs", "a/c.rs"),
+        ("./a.rs", "a.rs"),
+        ("a/b/", "a/b"),
+        ("a/..", ""),
+    ] {
+        assert_eq!(
+            scratch.resolve(Path::new(rel)).expect(rel),
+            scratch.root().join(want),
+            "{rel}"
+        );
+    }
+    scratch.close().expect("close");
+}
+
+#[test]
+fn scratch_names_are_distinct_prefixed_and_under_the_parent() {
+    let root = temp("names");
+    let canonical = root.canonicalize().expect("canonical parent");
+    let scratches: Vec<Scratch> = iter::repeat_with(|| Scratch::create(&root).expect("scratch"))
+        .take(64)
+        .collect();
+    let mut roots: Vec<PathBuf> = scratches
+        .iter()
+        .map(|scratch| scratch.root().to_owned())
+        .collect();
+    for scratch_root in &roots {
+        let resolved = scratch_root.canonicalize().expect("canonical scratch");
+        assert!(
+            resolved.starts_with(&canonical),
+            "{resolved:?} under {canonical:?}"
+        );
+        let name = scratch_root.file_name().expect("name").to_string_lossy();
+        assert!(name.starts_with("dx-scratch-"), "{name}");
+    }
+    roots.sort();
+    roots.dedup();
+    assert_eq!(roots.len(), 64, "every scratch claims a distinct tree");
+}
+
+#[test]
+fn scratch_create_reports_an_unusable_parent() {
+    let root = temp("missing_parent");
+    let err = Scratch::create(&root.join("absent").join("child")).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::NotFound);
+}
+
+#[test]
+fn scratch_close_removes_the_tree_and_surfaces_errors() {
+    let root = temp("close");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let tree = scratch.root().to_owned();
+    scratch.close().expect("close removes the tree");
+    assert!(!tree.exists());
+    let missing = Scratch::create(&root).expect("scratch");
+    fs::remove_dir_all(missing.root()).expect("pre-remove");
+    let err = missing.close().unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::NotFound);
+}
+
+#[cfg(unix)]
+#[test]
+fn scratch_close_removes_a_read_only_tree() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = temp("read_only");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let tree = scratch.root().to_owned();
+    let locked = tree.join("locked");
+    fs::create_dir_all(&locked).expect("locked dir");
+    fs::write(locked.join("file"), b"x").expect("file");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).expect("chmod");
+    scratch.close().expect("close clears read-only entries");
+    assert!(!tree.exists());
+}
+
+#[test]
+fn scratch_root_resolves_a_symlinked_parent() {
+    let base = temp("linked");
+    let real = base.join("real");
+    fs::create_dir_all(&real).expect("real parent");
+    let link = base.join("link");
+    dx_testing::link_dir(&real, &link).expect("parent link");
+    let scratch = Scratch::create(&link).expect("scratch");
+    assert!(scratch.root().starts_with(without_verbatim(
+        real.canonicalize().expect("canonical real")
+    )));
+    scratch.close().expect("close");
+}
+
+#[cfg(windows)]
+#[test]
+fn scratch_root_is_a_drive_path_with_backslashes() {
+    let base = temp("drive");
+    let forward = PathBuf::from(dx_testing::posix(&base));
+    let scratch = Scratch::create(&forward).expect("scratch");
+    let text = scratch.root().to_string_lossy().into_owned();
+    assert!(!text.contains('/') && !text.starts_with(r"\\"), "{text}");
+    scratch.close().expect("close");
+}

@@ -1,0 +1,233 @@
+use super::{plan, run_plan, running, stage, step, temp};
+use crate::engine::without_verbatim;
+use crate::schema::{Capture, EXECROOT, SCRATCH, SCRATCH_JSON};
+use alloc::collections::BTreeMap;
+use dx_testing::fake_tool;
+use std::fs;
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
+
+fn copying(root: &Path, outputs: Vec<String>) -> Capture {
+    let sep = MAIN_SEPARATOR;
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![
+        fake_tool(),
+        "copy".to_owned(),
+        format!("{SCRATCH}{sep}in{sep}made.txt"),
+        format!("{SCRATCH}{sep}out{sep}report.txt"),
+    ]);
+    check.make_dirs = vec![format!("{SCRATCH}{sep}out")];
+    check.make_files = vec![(
+        format!("{SCRATCH}{sep}in{sep}made.txt"),
+        format!("raw {SCRATCH} json {SCRATCH_JSON}"),
+    )];
+    check.outputs = outputs;
+    only.checks = vec![step(check)];
+    run_plan(root, &plan(root, &[("a.toml", "x")], vec![only]))
+}
+
+#[test]
+fn a_command_captures_the_files_it_wrote_from_the_files_the_plan_made() {
+    let root = temp("outputs");
+    let sep = MAIN_SEPARATOR;
+    let report = format!("{SCRATCH}{sep}out{sep}report.txt");
+    let capture = copying(
+        &root,
+        vec![report.clone(), format!("{SCRATCH}{sep}out{sep}never.txt")],
+    );
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run: {:?}", capture.runs)
+    };
+    assert_eq!(run.code, Some(0i32));
+    let json = if sep == '\\' { SCRATCH_JSON } else { SCRATCH };
+    assert_eq!(
+        run.files,
+        BTreeMap::from([(report, format!("raw {SCRATCH} json {json}").into_bytes())])
+    );
+}
+
+#[test]
+fn a_command_without_outputs_captures_no_files() {
+    let root = temp("no_outputs");
+    let capture = copying(&root, Vec::new());
+    assert!(capture.runs[0].files.is_empty(), "{:?}", capture.runs[0]);
+}
+
+#[test]
+fn a_command_reads_the_tree_the_plan_copied_into_the_scratch() {
+    let root = temp("trees");
+    let sep = MAIN_SEPARATOR;
+    let source = root.join("layout");
+    fs::create_dir_all(source.join("blobs")).expect("source tree");
+    fs::write(source.join("blobs").join("layer"), "bytes").expect("source file");
+    let report = format!("{SCRATCH}{sep}out{sep}report.txt");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![
+        fake_tool(),
+        "copy".to_owned(),
+        format!("{SCRATCH}{sep}in{sep}blobs{sep}layer"),
+        report.clone(),
+    ]);
+    check.make_dirs = vec![format!("{SCRATCH}{sep}out")];
+    check.make_copies = vec![(source.display().to_string(), format!("{SCRATCH}{sep}in"))];
+    check.outputs = vec![report.clone()];
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    assert_eq!(
+        capture.runs[0].files,
+        BTreeMap::from([(report, b"bytes".to_vec())])
+    );
+}
+
+#[test]
+fn a_command_reads_only_the_semanticdb_members_the_plan_extracted_from_a_jar() {
+    let root = temp("extracts");
+    let sep = MAIN_SEPARATOR;
+    let jar = root.join("owned.jar");
+    let mut zip = dx_archive_testing::RawZip::new();
+    zip.add_file("META-INF/semanticdb/A.scala.semanticdb", b"db")
+        .expect("db");
+    zip.add_file("A.class", b"class").expect("class");
+    fs::write(&jar, zip.finish().expect("finish")).expect("jar");
+    let report = format!("{SCRATCH}{sep}out{sep}report");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![
+        fake_tool(),
+        "copy".to_owned(),
+        format!("{SCRATCH}{sep}db{sep}META-INF{sep}semanticdb{sep}A.scala.semanticdb"),
+        report.clone(),
+    ]);
+    check.make_dirs = vec![format!("{SCRATCH}{sep}out")];
+    check.make_extracts = vec![(jar.display().to_string(), format!("{SCRATCH}{sep}db"))];
+    check.outputs = vec![report.clone()];
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    assert_eq!(
+        capture.runs[0].files,
+        BTreeMap::from([(report, b"db".to_vec())])
+    );
+}
+
+#[test]
+fn a_command_reads_the_docker_archive_the_plan_made_from_a_layout() {
+    let root = temp("archives");
+    let sep = MAIN_SEPARATOR;
+    let layout = root.join("layout");
+    let blobs = layout.join("blobs").join("sha256");
+    fs::create_dir_all(&blobs).expect("blobs");
+    let config = "aa".repeat(32);
+    let layer = "bb".repeat(32);
+    let manifest = "cc".repeat(32);
+    fs::write(blobs.join(&config), "{}").expect("config");
+    fs::write(blobs.join(&layer), "layer bytes").expect("layer");
+    fs::write(
+        blobs.join(&manifest),
+        format!(
+            r#"{{"config":{{"digest":"sha256:{config}"}},"layers":[{{"digest":"sha256:{layer}"}}]}}"#
+        ),
+    )
+    .expect("manifest");
+    fs::write(
+        layout.join("index.json"),
+        format!(r#"{{"manifests":[{{"digest":"sha256:{manifest}"}}]}}"#),
+    )
+    .expect("index");
+    let report = format!("{SCRATCH}{sep}out{sep}report.tar");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![
+        fake_tool(),
+        "copy".to_owned(),
+        format!("{SCRATCH}{sep}in{sep}image.tar"),
+        report.clone(),
+    ]);
+    check.make_dirs = vec![format!("{SCRATCH}{sep}out")];
+    check.make_archives = vec![(
+        layout.display().to_string(),
+        format!("{SCRATCH}{sep}in{sep}image.tar"),
+    )];
+    check.outputs = vec![report.clone()];
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    let tar = capture.runs[0]
+        .files
+        .get(&report)
+        .expect("archive captured");
+    let name = |at: usize| {
+        let field = &tar[at..at + 100];
+        String::from_utf8_lossy(field.split(|&byte| byte == 0).next().unwrap_or(&[])).into_owned()
+    };
+    assert_eq!(name(0), "manifest.json");
+    let listing_size = usize::from_str_radix(
+        String::from_utf8_lossy(&tar[124..135]).trim_end_matches('\0'),
+        8,
+    )
+    .expect("octal size");
+    let listing = String::from_utf8_lossy(&tar[512..512 + listing_size]).into_owned();
+    assert_eq!(
+        listing,
+        format!(
+            r#"[{{"Config":"blobs/sha256/{config}","Layers":["blobs/sha256/{layer}"],"RepoTags":[]}}]"#
+        )
+    );
+    let next = 512 + listing_size.div_ceil(512) * 512;
+    assert_eq!(name(next), format!("blobs/sha256/{config}"));
+    assert!(tar.len().is_multiple_of(512), "whole blocks");
+    assert!(
+        tar.ends_with(&[0u8; 1024]),
+        "two zero blocks end the archive"
+    );
+}
+
+fn linked_fake_tool(root: &Path, link_name: &str) -> PathBuf {
+    let tool = PathBuf::from(fake_tool());
+    let link = root.join(link_name);
+    dx_testing::link_dir(tool.parent().expect("tool dir"), &link).expect("dir link");
+    link.join(tool.file_name().expect("tool name"))
+}
+
+#[test]
+fn a_resolve_program_command_spawns_the_canonical_path() {
+    let root = temp("resolve-program");
+    let link = linked_fake_tool(&root, "linked-tool");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![
+        link.to_str().expect("utf8").to_owned(),
+        "argv0".to_owned(),
+    ]);
+    check.resolve_program = true;
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
+    let printed = String::from_utf8_lossy(&run.stdout).trim_end().to_owned();
+    let real = without_verbatim(fs::canonicalize(fake_tool()).expect("canonical"));
+    assert_eq!(printed, real.to_str().expect("utf8"));
+}
+
+#[test]
+fn a_resolve_args_entry_is_spawned_as_its_canonical_path() {
+    let root = temp("resolve-args");
+    let link = linked_fake_tool(&root, "linked-launcher");
+    let link_text = link.to_str().expect("utf8").to_owned();
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![fake_tool(), "echo".to_owned(), link_text.clone()]);
+    check.resolve_args = vec![link_text];
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
+    let printed = String::from_utf8_lossy(&run.stdout).trim_end().to_owned();
+    let real = without_verbatim(fs::canonicalize(fake_tool()).expect("canonical"));
+    assert_eq!(printed, real.to_str().expect("utf8"));
+    assert_eq!(
+        run.args,
+        vec![
+            "echo".to_owned(),
+            format!(
+                "{EXECROOT}{MAIN_SEPARATOR}linked-launcher{MAIN_SEPARATOR}{}",
+                link.file_name().expect("tool name").to_string_lossy()
+            )
+        ]
+    );
+}

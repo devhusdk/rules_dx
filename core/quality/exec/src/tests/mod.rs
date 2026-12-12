@@ -1,0 +1,141 @@
+mod batching;
+mod command_templates;
+mod fixes;
+mod notebook;
+mod plan_capture;
+mod runfiles;
+mod scratch_tree;
+mod staged_inputs;
+mod staging_and_timeouts;
+mod steps;
+mod tokens;
+
+use crate::execute;
+use crate::schema::{Capture, Command, FILES, Fix, Plan, Runfiles, SCRATCH, Stage, Step};
+use alloc::collections::BTreeMap;
+use core::time::Duration;
+use dx_testing::fake_tool;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub(crate) struct TempRoot {
+    path: PathBuf,
+    _guard: dx_test_scratch::TempDir,
+}
+
+impl core::ops::Deref for TempRoot {
+    type Target = PathBuf;
+
+    fn deref(&self) -> &PathBuf {
+        &self.path
+    }
+}
+
+impl AsRef<Path> for TempRoot {
+    fn as_ref(&self) -> &Path {
+        &self.path
+    }
+}
+
+pub(crate) fn temp(name: &str) -> TempRoot {
+    let guard = dx_test_scratch::tempdir(name);
+    TempRoot {
+        path: guard.path().to_path_buf(),
+        _guard: guard,
+    }
+}
+
+fn command(mode: &str) -> Command {
+    Command {
+        argv: vec![fake_tool(), mode.to_owned(), FILES.to_owned()],
+        argv_limit: Some(32_000),
+        cwd: String::new(),
+        env: vec![("TMPDIR".to_owned(), SCRATCH.to_owned())],
+        inherit: vec!["SystemRoot".to_owned()],
+        make_archives: Vec::new(),
+        make_copies: Vec::new(),
+        make_dirs: Vec::new(),
+        make_extracts: Vec::new(),
+        make_files: Vec::new(),
+        outputs: Vec::new(),
+        path_tools: Vec::new(),
+        runfiles: Runfiles::None,
+        scrub: Vec::new(),
+        short_tmp: false,
+        resolve_program: false,
+        resolve_args: Vec::new(),
+    }
+}
+
+fn running(argv: Vec<String>) -> Command {
+    Command {
+        argv,
+        ..command("check")
+    }
+}
+
+fn step(command: Command) -> Step {
+    Step {
+        command,
+        if_ok: false,
+        optional: false,
+        rendered: None,
+        result_codes: Vec::new(),
+        stdout_to: None,
+    }
+}
+
+fn stage(files: &[&str], fix: Option<Fix>) -> Stage {
+    Stage {
+        checks: vec![step(command("check"))],
+        check_budget: None,
+        files: files.iter().map(|&file| file.to_owned()).collect(),
+        fix,
+        per_file_on_failure: false,
+        placeholders: Vec::new(),
+        tool: "fake".to_owned(),
+        tool_files: Vec::new(),
+    }
+}
+
+fn fix(mode: &str, batch_budget: u64) -> Fix {
+    Fix {
+        accept: vec![0],
+        batch_budget,
+        cell_sources: false,
+        command: command(mode),
+        crash: Vec::new(),
+        groups: Vec::new(),
+        match_newlines: false,
+        outputs_only: false,
+        quiet_stderr: false,
+    }
+}
+
+fn plan(root: &Path, texts: &[(&str, &str)], stages: Vec<Stage>) -> Plan {
+    let mut sources = BTreeMap::new();
+    for &(rel, text) in texts {
+        let path = root.join("src").join(rel);
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        fs::write(&path, text).expect("write source");
+        drop(sources.insert(rel.to_owned(), path.to_str().expect("utf8").to_owned()));
+    }
+    Plan {
+        context: BTreeMap::new(),
+        max_rounds: 4,
+        sources,
+        stages,
+    }
+}
+
+fn run_plan(root: &Path, plan: &Plan) -> Capture {
+    let scratch = root.join("scratch");
+    fs::create_dir_all(&scratch).expect("scratch parent");
+    let capture = { execute(plan, root, &scratch, Duration::from_secs(60)).expect("execute") };
+    assert_eq!(
+        fs::read_dir(&scratch).expect("scratch parent").count(),
+        0,
+        "every scratch is removed"
+    );
+    capture
+}

@@ -1,0 +1,297 @@
+use super::{command, plan, run_plan, running, stage, step, temp};
+use crate::run_cli;
+use crate::schema::{Capture, FILES, Rendered, SCRATCH, Step};
+use dx_testing::fake_tool;
+use std::fs;
+use std::path::{MAIN_SEPARATOR, Path};
+
+#[test]
+fn cli_writes_the_capture() {
+    let root = temp("cli");
+    let planned = plan(&root, &[("a.toml", "A")], vec![stage(&["a.toml"], None)]);
+    let plan_path = root.join("plan.json");
+    fs::write(&plan_path, planned.to_json()).expect("plan");
+    let capture_path = root.join("capture.json");
+    let utf8_args = |items: &[&Path]| {
+        items
+            .iter()
+            .map(|item| item.to_str().expect("utf8").to_owned())
+            .collect::<Vec<_>>()
+    };
+    let mut argv = vec!["--plan".to_owned()];
+    argv.extend(utf8_args(&[&plan_path]));
+    argv.push("--capture".to_owned());
+    argv.extend(utf8_args(&[&capture_path]));
+    let code = { run_cli(&argv) };
+    assert_eq!(code, 0i32);
+    let capture = Capture::from_json(&fs::read(&capture_path).expect("capture")).expect("parse");
+    assert_eq!(capture.runs.len(), 1usize);
+    assert_eq!(run_cli(&["--plan".to_owned()]), 1i32);
+    assert_eq!(run_cli(&["--bogus".to_owned(), "x".to_owned()]), 1i32);
+}
+
+#[test]
+fn an_optional_step_records_an_optional_run() {
+    let root = temp("optional_step");
+    let mut only = stage(&["a.toml"], None);
+    let mut skippable = step(command("check"));
+    skippable.optional = true;
+    only.checks = vec![skippable, step(command("check"))];
+    let plan = plan(&root, &[("a.toml", "low")], vec![only]);
+    let capture = run_plan(&root, &plan);
+    let optional: Vec<bool> = capture.runs.iter().map(|run| run.optional).collect();
+    assert_eq!(optional, vec![true, false]);
+}
+
+#[test]
+fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
+    let root = temp("step_order");
+    let mut only = stage(&["a.toml", "b.toml"], None);
+    only.check_budget = Some(0);
+    let needing = |mode: &str| Step {
+        command: command(mode),
+        result_codes: Vec::new(),
+        if_ok: true,
+        optional: false,
+        rendered: None,
+        stdout_to: None,
+    };
+    only.checks = vec![
+        step(command("check")),
+        needing("stat"),
+        needing("stat"),
+        step(command("single")),
+    ];
+    let plan = plan(&root, &[("a.toml", "low"), ("b.toml", "UP")], vec![only]);
+    let capture = run_plan(&root, &plan);
+    let sep = MAIN_SEPARATOR;
+    let ran: Vec<(String, Option<i32>)> = capture
+        .runs
+        .iter()
+        .map(|run| (run.args.join(" "), run.code))
+        .collect();
+    let first = format!("{SCRATCH}{sep}a.toml");
+    let second = format!("{SCRATCH}{sep}b.toml");
+    assert_eq!(
+        ran,
+        vec![
+            (format!("check {first}"), Some(1i32)),
+            (format!("single {first}"), Some(0i32)),
+            (format!("check {second}"), Some(0i32)),
+            (format!("stat {second}"), Some(0i32)),
+            (format!("stat {second}"), Some(0i32)),
+            (format!("single {second}"), Some(0i32)),
+        ]
+    );
+    assert_eq!(capture.runs[3].stdout, b"UP\n");
+}
+
+#[test]
+fn a_gated_step_follows_the_step_just_before_it_not_an_earlier_failure() {
+    let sep = MAIN_SEPARATOR;
+    let source = format!("{SCRATCH}{sep}a.toml");
+    let on_source = |mode: &str| running(vec![fake_tool(), mode.to_owned(), source.clone()]);
+    let rendered = Step {
+        rendered: Some(Rendered {
+            chart_root: "chart".to_owned(),
+            docs: format!("{SCRATCH}{sep}docs"),
+            from: format!("{SCRATCH}{sep}manifests.yaml"),
+        }),
+        ..step(running(vec![
+            fake_tool(),
+            "stat".to_owned(),
+            FILES.to_owned(),
+        ]))
+    };
+    let cases = [("plain", step(on_source("stat"))), ("rendered", rendered)];
+    for (name, passing) in cases {
+        let root = temp(&format!("step_gate_{name}"));
+        let mut only = stage(&["a.toml", "manifests.yaml"], None);
+        only.checks = vec![
+            step(on_source("check")),
+            passing,
+            Step {
+                if_ok: true,
+                ..step(on_source("stat"))
+            },
+        ];
+        let plan = plan(
+            &root,
+            &[
+                ("a.toml", "low"),
+                (
+                    "manifests.yaml",
+                    "---\n# Source: c/templates/b.yaml\nkind: B\n",
+                ),
+            ],
+            vec![only],
+        );
+        let capture = run_plan(&root, &plan);
+        let codes: Vec<Option<i32>> = capture.runs.iter().map(|run| run.code).collect();
+        assert_eq!(codes, vec![Some(1i32), Some(0i32), Some(0i32)], "{name}");
+        assert_eq!(
+            capture.runs.last().map(|run| run.stdout.as_slice()),
+            Some(&b"low\n"[..]),
+            "{name}: the gated step ran"
+        );
+    }
+}
+
+fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
+    let root = temp("step_stdout");
+    let sep = MAIN_SEPARATOR;
+    let listing = format!("{SCRATCH}{sep}dx-steps{sep}listing.txt");
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![
+        Step {
+            command: running(vec![
+                fake_tool(),
+                mode.to_owned(),
+                format!("{SCRATCH}{sep}a.toml"),
+            ]),
+            result_codes: Vec::new(),
+            if_ok: false,
+            optional: false,
+            rendered: None,
+            stdout_to: Some(listing.clone()),
+        },
+        step(running(vec![
+            fake_tool(),
+            "stat".to_owned(),
+            listing.clone(),
+        ])),
+    ];
+    let plan = plan(&root, &[("a.toml", content)], vec![only]);
+    (run_plan(&root, &plan), listing)
+}
+
+#[test]
+fn a_step_reads_the_stdout_an_earlier_step_wrote() {
+    let (capture, listing) = staged_stdout("stat", "low");
+    let [ref wrote, ref read] = *capture.runs.as_slice() else {
+        panic!("two runs: {:?}", capture.runs)
+    };
+    assert_eq!(wrote.code, Some(0i32));
+    assert_eq!(wrote.stdout, b"low\n");
+    assert_eq!(read.args, vec!["stat".to_owned(), listing]);
+    assert_eq!(read.code, Some(0i32));
+    assert_eq!(read.stdout, b"low\n\n");
+}
+
+#[test]
+fn a_failed_step_leaves_its_stdout_unwritten() {
+    let (capture, _listing) = staged_stdout("check", "low");
+    let [ref failed, ref read] = *capture.runs.as_slice() else {
+        panic!("two runs: {:?}", capture.runs)
+    };
+    assert_eq!(failed.code, Some(1i32));
+    assert!(
+        !failed.stdout.is_empty(),
+        "the failed step printed its finding"
+    );
+    assert_eq!(
+        read.stdout, b"missing\n",
+        "the failed step's stdout was not kept"
+    );
+}
+
+fn rendered_step(manifests: &str) -> Capture {
+    let root = temp("step_rendered");
+    let sep = MAIN_SEPARATOR;
+    let listing = format!("{SCRATCH}{sep}dx-steps{sep}rendered.yaml");
+    let mut only = stage(&["chart/templates/a.yaml", "manifests.yaml"], None);
+    only.checks = vec![
+        Step {
+            command: running(vec![
+                fake_tool(),
+                "stat".to_owned(),
+                format!("{SCRATCH}{sep}manifests.yaml"),
+            ]),
+            result_codes: Vec::new(),
+            if_ok: false,
+            optional: false,
+            rendered: None,
+            stdout_to: Some(listing.clone()),
+        },
+        Step {
+            command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
+            result_codes: Vec::new(),
+            if_ok: true,
+            optional: false,
+            rendered: Some(Rendered {
+                chart_root: "chart".to_owned(),
+                docs: format!("{SCRATCH}{sep}docs"),
+                from: listing,
+            }),
+            stdout_to: None,
+        },
+    ];
+    let plan = plan(
+        &root,
+        &[
+            ("chart/templates/a.yaml", "x"),
+            ("manifests.yaml", manifests),
+        ],
+        vec![only],
+    );
+    run_plan(&root, &plan)
+}
+
+#[test]
+fn a_rendered_step_runs_once_for_owned_documents_and_once_per_other_file() {
+    let capture = rendered_step(
+        "---\n# Source: c/templates/a.yaml\nkind: A\n---\n# Source: c/templates/other.yaml\nkind: B\n---\n# Source: c/templates/empty.yaml\n",
+    );
+    let outputs: Vec<String> = capture
+        .runs
+        .iter()
+        .map(|run| String::from_utf8_lossy(&run.stdout).into_owned())
+        .collect();
+    assert_eq!(
+        capture.runs.len(),
+        3,
+        "the stat, one owned batch and one other batch: {outputs:?}"
+    );
+    assert!(
+        outputs.get(1).is_some_and(|out| out.contains("kind: A")),
+        "owned: {outputs:?}"
+    );
+    assert!(
+        outputs.get(2).is_some_and(|out| out.contains("kind: B")),
+        "other: {outputs:?}"
+    );
+    for run in capture.runs.iter().skip(1) {
+        assert_eq!(
+            run.args.len(),
+            2,
+            "one document per batch here: {:?}",
+            run.args
+        );
+        assert!(
+            run.args[1].ends_with("0.yaml"),
+            "documents are numbered per batch: {:?}",
+            run.args
+        );
+    }
+}
+
+#[test]
+fn a_rendered_step_is_skipped_without_rendered_output() {
+    let root = temp("step_rendered_missing");
+    let sep = MAIN_SEPARATOR;
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![Step {
+        command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
+        result_codes: Vec::new(),
+        if_ok: false,
+        optional: false,
+        rendered: Some(Rendered {
+            chart_root: String::new(),
+            docs: format!("{SCRATCH}{sep}docs"),
+            from: format!("{SCRATCH}{sep}never.yaml"),
+        }),
+        stdout_to: None,
+    }];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    assert!(capture.runs.is_empty(), "no spawn: {:?}", capture.runs);
+}

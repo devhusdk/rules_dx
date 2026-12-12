@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//javascript/private:windows_tool.bzl", "windows_launcher_text")
 
 def _bin_relative(ctx, file):
     return file.path[len(ctx.bin_dir.path) + 1:]
@@ -14,15 +15,12 @@ def _windows_launcher_impl(ctx):
     writes = [a for a in analysistest.target_actions(env) if a.mnemonic == "FileWrite" and launcher in a.outputs.to_list()]
     asserts.equals(env, 1, len(writes))
     content = writes[0].content
-    for line in [
-        "if defined RUNFILES_MANIFEST_FILE goto run\r\n",
-        "set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles_manifest\"\r\n",
-        "if exist \"%~f0.runfiles\\MANIFEST\" set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles\\MANIFEST\"\r\n",
-    ]:
-        asserts.true(env, line in content, "missing line: " + line)
     rel = "../" * _bin_relative(ctx, launcher).count("/") + _bin_relative(ctx, tool)
+    expected = windows_launcher_text(rel)
+    asserts.equals(env, expected, content)
     run = ":run\r\n\"%~dp0" + rel.replace("/", "\\") + "\" %*\r\n"
     asserts.true(env, content.endswith(run), "expected %r at the end of %r" % (run, content))
+    asserts.false(env, "\n" in content.replace("\r\n", ""), "launcher has a bare LF")
     asserts.false(env, "call " in content, "call re-expands % and doubles ^ in arguments: " + content)
     asserts.true(env, tool in target[DefaultInfo].default_runfiles.files.to_list(), "launcher runfiles lack " + tool.path)
     asserts.true(env, hasattr(target[OutputGroupInfo], "execroot_data_files"), "launcher lacks the execroot_data_files output group")

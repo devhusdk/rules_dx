@@ -14,6 +14,10 @@ _LAUNCHER = "\r\n".join([
     "",
 ])
 
+def windows_launcher_text(tool):
+    """Returns the CRLF .bat text that runs `tool`, a path relative to the launcher with `/` separators."""
+    return _LAUNCHER.format(tool = tool.replace("/", "\\"))
+
 def _bin_relative(ctx, file):
     prefix = ctx.bin_dir.path + "/"
     if not file.path.startswith(prefix):
@@ -26,7 +30,7 @@ def _windows_js_tool_launcher_impl(ctx):
     rel = "../" * _bin_relative(ctx, launcher).count("/") + _bin_relative(ctx, executable)
     ctx.actions.write(
         output = launcher,
-        content = _LAUNCHER.format(tool = rel.replace("/", "\\")),
+        content = windows_launcher_text(rel),
         is_executable = True,
     )
     runfiles = ctx.attr.tool[DefaultInfo].default_runfiles.merge(ctx.runfiles(files = [executable]))

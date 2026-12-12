@@ -2,14 +2,6 @@ use std::fs;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
 
-fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|err| format!("cannot create {}: {err}", parent.display()))?;
-    }
-    fs::write(path, bytes).map_err(|err| format!("cannot write {}: {err}", path.display()))
-}
-
 fn spawn_copy(exe: &Path, cmd: &mut Command) -> Result<Child, String> {
     let _guard = dx_testing::serial();
     let _unused = fs::copy(dx_testing::env_file("STARLARK_HARNESS_BIN"), exe)
@@ -34,10 +26,10 @@ fn run_case(name: &str, expected: &str, actual: &str) -> Result<Output, String> 
         "files": [],
         "observations": [],
     });
-    write(
+    dx_testing::write(
         &dir.join("probe_test.runfiles/_main/pkg/case.starlark_manifest.json"),
-        manifest.to_string().as_bytes(),
-    )?;
+        &manifest.to_string(),
+    );
     let mut cmd = Command::new(&exe);
     let _unused = cmd
         .env(

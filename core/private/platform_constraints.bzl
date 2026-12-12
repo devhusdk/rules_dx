@@ -19,9 +19,13 @@ PLATFORM_CONSTRAINTS = {
     "windows_x86_64": ["@platforms//os:windows", "@platforms//cpu:x86_64"],
 }
 
+def spelled_key(key):
+    """Returns the platform key with an arm64 cpu spelled aarch64."""
+    return key.removesuffix("_arm64") + "_aarch64" if key.endswith("_arm64") else key
+
 def cell_constraints(key):
     """Returns the os and cpu constraint values of a platform key."""
-    spelled = key.removesuffix("_arm64") + "_aarch64" if key.endswith("_arm64") else key
+    spelled = spelled_key(key)
     if spelled not in PLATFORM_CONSTRAINTS:
         fail("platform key " + repr(key) + " has no constraints in core/private/platform_constraints.bzl")
     return list(PLATFORM_CONSTRAINTS[spelled])

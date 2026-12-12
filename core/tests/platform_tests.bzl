@@ -1,7 +1,7 @@
 """Analysis tests proving the shared platform probe."""
 
 load("//core/modules:platforms.bzl", "PLATFORMS")
-load("//core/private:platform_constraints.bzl", "PLATFORM_CONSTRAINTS", "cell_constraints")
+load("//core/private:platform_constraints.bzl", "PLATFORM_CONSTRAINTS", "cell_constraints", "spelled_key")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":platform_subject.bzl", "platform_subject", "platforms_subject")
 
@@ -68,7 +68,7 @@ aspect_field transitive_count=0""".format(n = name),
 
 def platform_constraints_tests(name):
     """Checks the repository-rule constraint table against platforms/platforms.json."""
-    spelled = {key: key.removesuffix("arm64") + "aarch64" if key.endswith("_arm64") else key for key in PLATFORMS}
+    spelled = {key: spelled_key(key) for key in PLATFORMS}
     starlark_test(
         name = name,
         size = "small",

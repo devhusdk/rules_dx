@@ -1,6 +1,6 @@
 """Release matrix for the dx standalone archives: one cell per OS and CPU."""
 
-load("//core:platform_key.bzl", "exe_name")
+load("//core:platform_key.bzl", "exe_name", "platform_constraints")
 load("//deploy/private:archive.bzl", "archive_filenames", "consumer_archive")
 load(":inventory.bzl", "shipped_inventory")
 load(":notice.bzl", "notice_bundle")
@@ -27,14 +27,14 @@ RUNTIME_NOTICES = {
 def _cell(os, arch, min_runtime):
     """Returns one declared release cell; linkage and min_runtime are declared, not measured."""
     windows = os == "windows"
-    machine = "aarch64" if arch == "arm64" else arch
+    constraints = platform_constraints(os + "_" + arch)
     return {
         "arch": arch,
-        "constraints": ["@platforms//os:" + os, "@platforms//cpu:" + machine],
+        "constraints": constraints,
         "exe": exe_name("dx", windows),
         "format": "zip" if windows else "tar.gz",
         "linkage": "dynamic",
-        "machine": machine,
+        "machine": constraints[1].removeprefix("@platforms//cpu:"),
         "min_runtime": min_runtime,
         "name": "dx-" + os + "-" + arch,
         "os": os,

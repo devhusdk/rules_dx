@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//core:failure_test.bzl", "failure_test_rule")
-load("//core:platform_key.bzl", "target_is_os", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "target_has", "target_is_os", "target_is_windows", "windows_os_attr")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:sources.bzl", "single_target")
 load(
@@ -31,9 +31,9 @@ _ExecOsInfo = provider(
 
 def _exec_os_impl(ctx):
     windows = target_is_windows(ctx)
-    arm64 = ctx.target_platform_has_constraint(ctx.attr._arm64_cpu[platform_common.ConstraintValueInfo])
+    arm64 = target_has(ctx, ctx.attr._arm64_cpu)
     macos = target_is_os(ctx, "_macos_os")
-    x86_64 = ctx.target_platform_has_constraint(ctx.attr._x86_64_cpu[platform_common.ConstraintValueInfo])
+    x86_64 = target_has(ctx, ctx.attr._x86_64_cpu)
     return [_ExecOsInfo(windows = windows, windows_arm64 = windows and arm64, macos_x86_64 = macos and x86_64)]
 
 _exec_os = rule(

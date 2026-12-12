@@ -425,26 +425,28 @@ mod tests {
     }
 
     fn git_fixture(scratch: &Path) -> PathBuf {
+        let base = dx_testing::cached_tree("dx-go-api-repo", |repo| {
+            drop(write_crate_file(
+                repo,
+                &format!("lib/{}", manifest_name()),
+                "module example.com/lib\n\ngo 1.22\n",
+            ));
+            drop(write_crate_file(
+                repo,
+                "lib/lib.go",
+                "package lib\n\nfunc Hello() {}\n",
+            ));
+            for args in [
+                &["init", "-q"][..],
+                &["add", "."],
+                &["commit", "-q", "-m", "x"],
+                &["tag", "v1.2.0"],
+            ] {
+                drop(dx_test_scratch::git(repo, repo, args).unwrap());
+            }
+        });
         let repo = scratch.join("repo");
-        fs::create_dir_all(&repo).expect("repo dir");
-        drop(write_crate_file(
-            &repo,
-            &format!("lib/{}", manifest_name()),
-            "module example.com/lib\n\ngo 1.22\n",
-        ));
-        drop(write_crate_file(
-            &repo,
-            "lib/lib.go",
-            "package lib\n\nfunc Hello() {}\n",
-        ));
-        for args in [
-            &["init", "-q"][..],
-            &["add", "."],
-            &["commit", "-q", "-m", "x"],
-            &["tag", "v1.2.0"],
-        ] {
-            drop(dx_test_scratch::git(&repo, &repo, args).unwrap());
-        }
+        dx_testing::copy_tree(base, &repo);
         repo
     }
 

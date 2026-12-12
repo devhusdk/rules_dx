@@ -181,36 +181,43 @@ mod tests {
     }
 
     fn repo() -> dx_test_scratch::TempDir {
+        let base = dx_testing::cached_tree("dx-plan-topic", |root| {
+            drop(
+                dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
+                    .unwrap(),
+            );
+            write(root, "a.txt", "a\n").unwrap();
+            drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+            drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+            drop(
+                dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap(),
+            );
+        });
+        copied(base)
+    }
+
+    fn dev_repo() -> dx_test_scratch::TempDir {
+        let base = dx_testing::cached_tree("dx-plan-dev", |root| {
+            drop(
+                dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=dev"])
+                    .unwrap(),
+            );
+            write(root, "x", "x").unwrap();
+            drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+            drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "x"]).unwrap());
+        });
+        copied(base)
+    }
+
+    fn copied(base: &Path) -> dx_test_scratch::TempDir {
         let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
-        let root = dir.path();
-        drop(
-            dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
-                .unwrap(),
-        );
-        write(root, "a.txt", "a\n").unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
+        dx_testing::copy_tree(base, dir.path());
         dir
     }
 
     #[test]
     fn missing_default_branch_is_a_git_error() {
-        let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
-        drop(
-            dx_test_scratch::git(
-                dir.path(),
-                dir.path(),
-                &["init", "--quiet", "--initial-branch=dev"],
-            )
-            .unwrap(),
-        );
-        write(dir.path(), "x", "x").unwrap();
-        drop(dx_test_scratch::git(dir.path(), dir.path(), &["add", "."]).unwrap());
-        drop(
-            dx_test_scratch::git(dir.path(), dir.path(), &["commit", "--quiet", "-m", "x"])
-                .unwrap(),
-        );
+        let dir = dev_repo();
         let runner = GitRunner;
         assert!(matches!(
             affected_base(dir.path(), &runner, None),
@@ -251,21 +258,7 @@ mod tests {
 
     #[test]
     fn missing_default_branch_error_names_the_refs_tried() {
-        let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
-        drop(
-            dx_test_scratch::git(
-                dir.path(),
-                dir.path(),
-                &["init", "--quiet", "--initial-branch=dev"],
-            )
-            .unwrap(),
-        );
-        write(dir.path(), "x", "x").unwrap();
-        drop(dx_test_scratch::git(dir.path(), dir.path(), &["add", "."]).unwrap());
-        drop(
-            dx_test_scratch::git(dir.path(), dir.path(), &["commit", "--quiet", "-m", "x"])
-                .unwrap(),
-        );
+        let dir = dev_repo();
         let runner = GitRunner;
         let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner, None) else {
             panic!("expected a git error");
@@ -275,21 +268,7 @@ mod tests {
 
     #[test]
     fn missing_default_branch_in_a_shallow_clone_names_the_fix() {
-        let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
-        drop(
-            dx_test_scratch::git(
-                dir.path(),
-                dir.path(),
-                &["init", "--quiet", "--initial-branch=dev"],
-            )
-            .unwrap(),
-        );
-        write(dir.path(), "x", "x").unwrap();
-        drop(dx_test_scratch::git(dir.path(), dir.path(), &["add", "."]).unwrap());
-        drop(
-            dx_test_scratch::git(dir.path(), dir.path(), &["commit", "--quiet", "-m", "x"])
-                .unwrap(),
-        );
+        let dir = dev_repo();
         write(dir.path(), ".git/shallow", "").unwrap();
         let runner = GitRunner;
         let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner, None) else {

@@ -60,6 +60,57 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         repo: PathBuf,
     }
 
+    fn build_base(root: &Path) {
+        let repo = root.join("repo");
+        fs::create_dir_all(&repo).expect("repo");
+        let _unused1 = dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap();
+        dx_testing::write(&repo.join("MODULE.bazel"), MODULE);
+        dx_testing::write(
+            &repo.join("patches/BUILD.bazel"),
+            "exports_files([\"x.patch\"])\n",
+        );
+        dx_testing::write(
+            &repo.join("patches/x.patch"),
+            "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n",
+        );
+        dx_testing::write(&repo.join(".gitattributes"), "*.cmd text eol=crlf\n");
+        dx_testing::write(&repo.join("a.cmd"), "@echo off\nrem candidate\n");
+        dx_testing::write(&repo.join("b=c.txt"), "equals\n");
+        dx_testing::write(&repo.join("tool.sh"), TOOL_SH);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            fs::set_permissions(repo.join("tool.sh"), Permissions::from_mode(0o755))
+                .expect("chmod");
+        }
+        dx_testing::write(
+            &repo.join("lib/BUILD.bazel"),
+            "exports_files([\"defs.bzl\"], visibility = [\"//visibility:public\"])\n",
+        );
+        dx_testing::write(
+            &repo.join("lib/defs.bzl"),
+            "def hello():\n    return \"hello\"\n",
+        );
+        for unshipped in UNSHIPPED {
+            dx_testing::write(&repo.join(unshipped), "consumers never load this\n");
+        }
+        dx_testing::write(&repo.join(PINS_PATH), "SHA256 = {\"dx\": \"\"}\n");
+        dx_testing::write(&repo.join(RUNTIMES_PATH), "{}\n");
+        let _unused2 = dx_test_scratch::git(&repo, &repo, &["add", "-A"]).unwrap();
+        let _unused3 =
+            dx_test_scratch::git(&repo, &repo, &["update-index", "--chmod=+x", "tool.sh"]).unwrap();
+        let _unused4 =
+            dx_test_scratch::git(&repo, &repo, &["commit", "-q", "-m", "candidate"]).unwrap();
+        for remote in [root.join("canonical.git"), root.join("foreign.git")] {
+            let _unused5 = dx_test_scratch::git(
+                root,
+                root,
+                &["init", "-q", "--bare", remote.to_str().expect("utf8")],
+            )
+            .unwrap();
+        }
+    }
+
     impl Fixture {
         fn advance(&self) -> String {
             dx_testing::write(&self.repo.join("later.txt"), "later\n");
@@ -91,63 +142,15 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         }
 
         fn new() -> Self {
+            let base = dx_testing::cached_tree("dx-candidate-base", build_base);
             let dir = dx_test_scratch::scratch("dx-candidate-").expect("scratch");
+            dx_testing::copy_tree(base, dir.path());
             let repo = dir.path().join("repo");
-            fs::create_dir_all(&repo).expect("repo");
-            let _unused1 = dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap();
-            dx_testing::write(&repo.join("MODULE.bazel"), MODULE);
-            dx_testing::write(
-                &repo.join("patches/BUILD.bazel"),
-                "exports_files([\"x.patch\"])\n",
-            );
-            dx_testing::write(
-                &repo.join("patches/x.patch"),
-                "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n",
-            );
-            dx_testing::write(&repo.join(".gitattributes"), "*.cmd text eol=crlf\n");
-            dx_testing::write(&repo.join("a.cmd"), "@echo off\nrem candidate\n");
-            dx_testing::write(&repo.join("b=c.txt"), "equals\n");
-            dx_testing::write(&repo.join("tool.sh"), TOOL_SH);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt as _;
-                fs::set_permissions(repo.join("tool.sh"), Permissions::from_mode(0o755))
-                    .expect("chmod");
-            }
-            dx_testing::write(
-                &repo.join("lib/BUILD.bazel"),
-                "exports_files([\"defs.bzl\"], visibility = [\"//visibility:public\"])\n",
-            );
-            dx_testing::write(
-                &repo.join("lib/defs.bzl"),
-                "def hello():\n    return \"hello\"\n",
-            );
-            for unshipped in UNSHIPPED {
-                dx_testing::write(&repo.join(unshipped), "consumers never load this\n");
-            }
-            dx_testing::write(&repo.join(PINS_PATH), "SHA256 = {\"dx\": \"\"}\n");
-            dx_testing::write(&repo.join(RUNTIMES_PATH), "{}\n");
-            let _unused2 = dx_test_scratch::git(&repo, &repo, &["add", "-A"]).unwrap();
-            let _unused3 =
-                dx_test_scratch::git(&repo, &repo, &["update-index", "--chmod=+x", "tool.sh"])
-                    .unwrap();
-            let _unused4 =
-                dx_test_scratch::git(&repo, &repo, &["commit", "-q", "-m", "candidate"]).unwrap();
             let head = dx_test_scratch::git(&repo, &repo, &["rev-parse", "HEAD"]).unwrap();
-            let canonical = dir.path().join("canonical.git");
-            let foreign = dir.path().join("foreign.git");
-            for remote in [&canonical, &foreign] {
-                let _unused5 = dx_test_scratch::git(
-                    dir.path(),
-                    dir.path(),
-                    &["init", "-q", "--bare", remote.to_str().expect("utf8")],
-                )
-                .unwrap();
-            }
             Self {
-                canonical,
+                canonical: dir.path().join("canonical.git"),
+                foreign: dir.path().join("foreign.git"),
                 dir,
-                foreign,
                 head,
                 repo,
             }

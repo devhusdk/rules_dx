@@ -1,7 +1,7 @@
 """OpenAPI client generation: TypeScript (Redocly generate-client)."""
 
 load("@rules_py//py:defs.bzl", "PyInfo")
-load("//core:resources.bzl", "dx_heavy_resources")
+load("//core:resources.bzl", "dx_check_resources", "dx_heavy_resources")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers")
@@ -50,6 +50,7 @@ def _preflight(ctx, info, root):
         outputs = [stamp],
         arguments = [args],
         mnemonic = "OpenapiPreflight",
+        resource_set = dx_check_resources,
         toolchain = None,
         progress_message = "Checking " + root.short_path + " for code generation",
     )

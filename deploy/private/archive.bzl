@@ -2,6 +2,7 @@
 
 load("//core:platform.bzl", "PLATFORM_ATTRS", "platform_identity")
 load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES")
+load("//core:resources.bzl", "dx_check_resources")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/private/testing:providers.bzl", "display_label")
 load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
@@ -320,6 +321,7 @@ def _consumer_stage_impl(ctx):
             inputs = depset(by_member.values()),
             outputs = [stamp],
             mnemonic = "DxConsumerImports",
+            resource_set = dx_check_resources,
             progress_message = "Dx check imports %{label}",
         )
         groups["_validation"] = depset([stamp])

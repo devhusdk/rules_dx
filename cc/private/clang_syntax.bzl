@@ -143,6 +143,8 @@ _MSVC_TIDY_UNSUPPORTED = {
     "ZW": "C++/CX",
 }
 
+_MSVC_ALL_WARNINGS = ["/Wall", "-Wall"]
+
 _MSVC_TIDY_DANGLING_INCLUDE_NAME_CHECKS = [
     "readability-duplicate-include",
     "modernize-deprecated-headers",
@@ -191,6 +193,9 @@ def _msvc_tidy_argv(tidy, argv, src, identity, config, env, disabled_checks):
             continue
         if arg == src and not dropped_src:
             dropped_src = True
+            continue
+        if identity.family == "msvc" and arg in _MSVC_ALL_WARNINGS:
+            flags.append("/W4")
             continue
         flags.append(arg)
     target = ["--target=" + identity.target] if identity.target else []

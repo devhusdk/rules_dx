@@ -835,7 +835,7 @@ fn fake_host() -> FakeHost {
         fs::create_dir_all(root.join(sub)).unwrap();
     }
     for file in ["sbin/ip", "bin/cc", "bin/gcc-13", "bin/git", "sdk/bin/node"] {
-        fs::write(root.join(file), "#!/bin/sh\n").unwrap();
+        dx_testing::write(&root.join(file), "#!/bin/sh\n");
     }
     let host = HostPaths {
         ip_candidates: vec![root.join("missing/ip"), root.join("sbin/ip")],

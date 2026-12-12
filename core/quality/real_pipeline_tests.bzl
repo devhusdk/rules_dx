@@ -944,9 +944,9 @@ def real_pipeline_unit_tests(name):
                 ],
                 [
                     {"cpu": 1, "memory": 512},
-                    {"cpu": 1, "memory": 1024},
-                    {"cpu": 2, "memory": 2048},
-                    {"cpu": 1, "memory": 1024},
+                    {"cpu": 1, "memory": 512},
+                    {"cpu": 2, "memory": 768},
+                    {"cpu": 1, "memory": 512},
                     {"cpu": 1, "memory": 512},
                 ],
             ),

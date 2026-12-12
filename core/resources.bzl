@@ -19,12 +19,12 @@ def dx_light_resources(os_name, _inputs_size):
     return {"cpu": 1, "memory": _memory(os_name, 512)}
 
 def dx_medium_resources(os_name, _inputs_size):
-    """Resource set for actions whose heaviest tool is an interpreter or BEAM VM."""
-    return {"cpu": 1, "memory": _memory(os_name, 1024)}
+    """Resource set for actions whose heaviest tool is an interpreter or BEAM VM, measured below 150 MB on one core."""
+    return {"cpu": 1, "memory": _memory(os_name, 512)}
 
 def dx_heavy_resources(os_name, _inputs_size):
-    """Resource set for actions that run a JVM, dotnet, node, compiler or Xcode tool."""
-    return {"cpu": 2, "memory": _memory(os_name, 2048)}
+    """Resource set for actions that run a JVM, dotnet, node, compiler or Xcode tool, measured below 500 MB with the JVM tools capped at -Xmx384m."""
+    return {"cpu": 2, "memory": _memory(os_name, 768)}
 
 def dx_syntax_resources(os_name, _inputs_size):
     """Resource set for a one-file compiler syntax check or clang-tidy run, which peaks near 300 MB on one core."""

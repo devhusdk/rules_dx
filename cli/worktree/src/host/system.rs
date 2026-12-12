@@ -1,0 +1,263 @@
+use super::disk_usage::{du_bytes, walk_bytes};
+use super::footprint::{descendant_bytes, swap_bytes};
+use super::output_bases::{output_base_idle, output_base_used};
+use super::roots::{default_output_roots, rc_output_roots, remember_roots};
+use super::scan::scan;
+#[cfg(windows)]
+use super::servers::server_from;
+use super::servers::{find_bazel, shutdown_argv, shutdown_spec};
+#[cfg(unix)]
+use super::servers::{list_servers, parse_servers};
+use super::{
+    DEFAULT_MAX_SLOTS, DiskSpace, EXIT_WAIT, Host, MAX_SLOTS_ENV, Processes, ROOTS_FILE,
+    SHUTDOWN_TIMEOUT, Server, System,
+};
+use crate::bazelisk::Bazelisk;
+use dx_os_sys::exit;
+use dx_path::host::Os;
+use dx_process::{rc, slot_pool};
+use dx_process_core::lifecycle::{
+    CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, SpawnSpec, run_within_until,
+};
+use dx_process_core::procs;
+use std::env;
+use std::path::{Path, PathBuf};
+use std::time;
+use std::time::SystemTime;
+
+impl Host for System {
+    #[inline]
+    fn base_last_used(&self, dir: &Path) -> Option<u64> {
+        output_base_used(dir)
+    }
+
+    #[inline]
+    fn bazel_shutdown(&self, workspace: &Path) -> bool {
+        let Some(bazel) = find_bazel() else {
+            return false;
+        };
+        let spec = shutdown_spec(&bazel, rc::current().startup_opts(), workspace);
+        run_within_until(&spec, CleanupBudget::STANDARD, &dx_process_core::interrupted)
+            .is_ok_and(|outcome| {
+                matches!(outcome, ChildOutcome::Finished { exit, stderr: _stderr, stdout: _stdout } if exit.code() == Some(0i32))
+            })
+    }
+
+    #[inline]
+    fn bazelisk(&self) -> Option<Bazelisk> {
+        crate::bazelisk::from_env(&|name| env::var(name).ok(), Os::host())
+    }
+
+    #[inline]
+    fn boot_id(&self) -> Option<String> {
+        procs::boot_id()
+    }
+
+    #[inline]
+    fn config_output_roots(&self) -> Vec<PathBuf> {
+        let mut roots = default_output_roots(&|name| env::var(name).ok(), Os::host());
+        if let Ok(workspace) = env::current_dir() {
+            let mut files = vec![workspace.join(".bazelrc")];
+            if let Some(home) = dx_path::host::home_path_with(|name| env::var(name).ok()) {
+                files.push(home.join(".bazelrc"));
+            }
+            for root in rc_output_roots(files, &workspace) {
+                if !roots.contains(&root) {
+                    roots.push(root);
+                }
+            }
+        }
+        roots
+    }
+
+    #[inline]
+    fn disk_bytes(&self, path: &Path) -> u64 {
+        let stop: &dyn Fn() -> Option<i32> = &dx_process_core::interrupted;
+        if cfg!(unix)
+            && let Some(bytes) = du_bytes(path, stop)
+        {
+            return bytes;
+        }
+        if stop().is_some() {
+            return 0;
+        }
+        walk_bytes(path, stop)
+    }
+
+    #[inline]
+    fn disk_cache(&self) -> Option<PathBuf> {
+        rc::current().bazel_disk_cache.clone()
+    }
+
+    #[inline]
+    fn disk_space(&self, path: &Path) -> Option<DiskSpace> {
+        dx_process::disk_space(path)
+    }
+
+    #[inline]
+    fn interrupted(&self) -> Option<i32> {
+        dx_process_core::interrupted()
+    }
+
+    #[inline]
+    fn max_slots(&self) -> usize {
+        env::var(MAX_SLOTS_ENV)
+            .ok()
+            .and_then(|text| text.trim().parse().ok())
+            .unwrap_or(DEFAULT_MAX_SLOTS)
+    }
+
+    #[inline]
+    fn memory_available(&self) -> Option<u64> {
+        slot_pool::memory_available()
+    }
+
+    #[inline]
+    fn memory_total(&self) -> Option<u64> {
+        slot_pool::available_memory()
+    }
+
+    #[inline]
+    fn now(&self) -> u64 {
+        SystemTime::now()
+            .duration_since(time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs())
+    }
+
+    #[inline]
+    fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf> {
+        let mut roots = self.config_output_roots();
+        for server in servers.iter().cloned() {
+            if let Some(root) = server.output_user_root
+                && !roots.contains(&root)
+            {
+                roots.push(root);
+            }
+        }
+        if let Some(cache) = rc::user_cache_dir(&|name| env::var(name).ok()) {
+            let file = cache.join("dx").join(ROOTS_FILE);
+            let nested = rc::current().nested_shared.as_deref();
+            for root in remember_roots(&file, &roots, servers, nested) {
+                if !roots.contains(&root) {
+                    roots.push(root);
+                }
+            }
+        }
+        roots
+    }
+
+    #[inline]
+    fn process_alive(&self, pid: u32) -> bool {
+        procs::pid_alive(pid)
+    }
+
+    #[inline]
+    fn process_start(&self, pid: u32) -> Option<String> {
+        procs::start_time(pid)
+    }
+
+    #[inline]
+    fn processes(&self) -> Processes {
+        scan()
+    }
+
+    #[inline]
+    fn remove_tree(&self, path: &Path) -> bool {
+        dx_process::remove_tree(path)
+    }
+
+    #[inline]
+    fn server_footprint(&self, server: &Server) -> u64 {
+        server
+            .rss_bytes
+            .saturating_add(swap_bytes(server.pid))
+            .saturating_add(descendant_bytes(Path::new("/proc"), server.pid))
+    }
+
+    #[inline]
+    fn server_idle(&self, server: &Server) -> Option<bool> {
+        output_base_idle(server.output_base.as_deref()?)
+    }
+
+    #[inline]
+    fn server_last_used(&self, server: &Server) -> Option<u64> {
+        output_base_used(server.output_base.as_deref()?)
+    }
+
+    #[inline]
+    fn servers(&self) -> Vec<Server> {
+        #[cfg(unix)]
+        {
+            parse_servers(&list_servers().unwrap_or_default())
+        }
+        #[cfg(windows)]
+        {
+            procs::command_lines()
+                .into_iter()
+                .filter_map(|info| {
+                    server_from(info.pid, info.rss_bytes, &info.command_line, Os::host())
+                })
+                .collect()
+        }
+    }
+
+    #[inline]
+    fn servers_checked(&self) -> Option<Vec<Server>> {
+        #[cfg(unix)]
+        {
+            list_servers().map(|text| parse_servers(&text))
+        }
+        #[cfg(windows)]
+        {
+            Some(self.servers())
+        }
+    }
+
+    #[inline]
+    fn servers_known(&self) -> bool {
+        #[cfg(unix)]
+        {
+            list_servers().is_some()
+        }
+        #[cfg(windows)]
+        {
+            true
+        }
+    }
+
+    #[inline]
+    fn shutdown_server(&self, server: &Server) -> bool {
+        let Some(bazel) = find_bazel() else {
+            return false;
+        };
+        let Some(argv) = shutdown_argv(&bazel, rc::current().startup_opts(), server) else {
+            return false;
+        };
+        let cwd = server
+            .workspace
+            .clone()
+            .filter(|dir| dir.is_dir())
+            .or_else(|| server.output_user_root.clone())
+            .unwrap_or_else(|| PathBuf::from("/"));
+        let spec = SpawnSpec::new(
+            argv,
+            CapturePolicy::new(1 << 16i32),
+            cwd,
+            Descendants::Detachable,
+            EnvPolicy::Inherited { extra: Vec::new() },
+            SHUTDOWN_TIMEOUT,
+        );
+        let stop: &dyn Fn() -> Option<i32> = &dx_process_core::interrupted;
+        drop(run_within_until(&spec, CleanupBudget::STANDARD, stop));
+        if stop().is_some() {
+            return !self.process_alive(server.pid);
+        }
+        exit::wait_gone(server.pid, EXIT_WAIT).unwrap_or(false)
+    }
+
+    #[inline]
+    fn slot_rc(&self, checkout: &Path) -> Vec<String> {
+        let lane = slot_pool::worktree_lane(&|name| env::var(name).ok());
+        rc::BazelRcPolicy::real(checkout, Some(lane), None).slot_rc()
+    }
+}

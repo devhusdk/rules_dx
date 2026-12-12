@@ -129,6 +129,7 @@ rust_test(
         "src/args/defaults_tests.rs",
         "src/args/grammar.rs",
         "src/args/help.rs",
+        "src/args/help_docs_tests.rs",
         "src/args/invocation.rs",
         "src/args/parser.rs",
         "src/args/parser_commands.rs",
@@ -213,6 +214,7 @@ rust_test(
     ],
     allow_unsafe_code = True,
     compile_data = [
+        "//docs:command_docs",
         "//docs:tutorial.md",
     ],
     coverage_lib = ":dx_plan",

@@ -848,6 +848,7 @@ pub fn rlocation(key: &str) -> IoResult<PathBuf> {
 #[must_use]
 #[inline]
 pub fn rlocation_key(rel: &str) -> String {
+    let rel = rel.strip_prefix("./").unwrap_or(rel);
     if let Some(external) = rel.strip_prefix("../") {
         return external.to_owned();
     }
@@ -1817,6 +1818,10 @@ mod tests {
         assert_eq!(rlocation_key("_main/pkg/tool"), "_main/pkg/tool");
         assert_eq!(rlocation_key("../dep+/pkg/tool"), "dep+/pkg/tool");
         assert_eq!(rlocation_key("_mainline/tool"), "_main/_mainline/tool");
+        assert_eq!(
+            rlocation_key("./.buildifier.json"),
+            "_main/.buildifier.json"
+        );
     }
 
     #[test]

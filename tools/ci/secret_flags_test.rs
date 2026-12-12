@@ -115,15 +115,17 @@ mod tests {
         }
     }
 
-    fn compress_with_node(method: &str, text: &str) -> Vec<u8> {
+    fn compress_with_node(jobs: &[(&str, &str)]) -> Vec<Vec<u8>> {
         let mut command = Command::new(dx_testing::env_file("DX_NODE"));
         let _unused = command
             .args([
                 "-e",
-                "const noise = Array.from({ length: 16 }, (_, i) => require('crypto').createHash('sha256').update(String(i)).digest('hex')).join(''); process.stdout.write(require('zlib')[process.argv[1]](process.argv[2] + ' ' + noise))",
-                method,
-                text,
+                "const noise = Array.from({ length: 16 }, (_, i) => require('crypto').createHash('sha256').update(String(i)).digest('hex')).join(''); for (const job of process.argv.slice(1)) { const [method, text] = JSON.parse(job); console.log(require('zlib')[method](text + ' ' + noise).toString('hex')); }",
             ])
+            .args(
+                jobs.iter()
+                    .map(|&(method, text)| format!("[{method:?},{text:?}]")),
+            )
             .env_clear();
         keep_system_vars(&mut command);
         let done = command.run_output().expect("run node");
@@ -132,7 +134,18 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&done.stderr)
         );
-        done.stdout
+        let lines = String::from_utf8_lossy(&done.stdout).into_owned();
+        let packed: Vec<Vec<u8>> = lines
+            .lines()
+            .map(|line| {
+                (0..line.len())
+                    .step_by(2)
+                    .map(|at| u8::from_str_radix(&line[at..at + 2], 16).expect("hex byte"))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(packed.len(), jobs.len(), "one result per compression job");
+        packed
     }
 
     #[test]
@@ -140,30 +153,34 @@ mod tests {
         let corrupt = |magic: &[u8], text: &str| [magic, &[0xff], text.as_bytes()].concat();
         let gzip = [0x1f, 0x8b];
         let zstd = [0x28, 0xb5, 0x2f, 0xfd];
-        let gzip_key = compress_with_node("gzipSync", "has k3y");
-        let zstd_key = compress_with_node("zstdCompressSync", "has k3y");
+        let mut compressed = compress_with_node(&[
+            ("gzipSync", "has k3y"),
+            ("zstdCompressSync", "has k3y"),
+            ("zstdCompressSync", "cut off"),
+            ("gzipSync", "clean"),
+            ("zstdCompressSync", "clean"),
+        ])
+        .into_iter();
+        let mut next = || compressed.next().expect("compressed data");
+        let gzip_key = next();
+        let zstd_key = next();
+        let zstd_cut = next();
+        let gzip_clean = next();
+        let zstd_clean = next();
         for packed in [&gzip_key, &zstd_key] {
             assert!(
                 !packed.windows(3).any(|bytes| bytes == b"k3y"),
                 "the compressed data holds the key as plain bytes"
             );
         }
-        let cut_zstd = [
-            zstd_key.clone(),
-            compress_with_node("zstdCompressSync", "cut off")[..6].to_vec(),
-        ]
-        .concat();
+        let cut_zstd = [zstd_key.clone(), zstd_cut[..6].to_vec()].concat();
         let cases = [
             ("gzip with key", gzip_key, 1i32),
-            ("gzip clean", compress_with_node("gzipSync", "clean"), 0i32),
+            ("gzip clean", gzip_clean, 0i32),
             ("corrupt gzip with key", corrupt(&gzip, "has k3y"), 1i32),
             ("corrupt gzip clean", corrupt(&gzip, "clean"), 0i32),
             ("zstd with key", zstd_key, 1i32),
-            (
-                "zstd clean",
-                compress_with_node("zstdCompressSync", "clean"),
-                0i32,
-            ),
+            ("zstd clean", zstd_clean, 0i32),
             ("cut zstd with key", cut_zstd, 1i32),
             ("corrupt zstd clean", corrupt(&zstd, "clean"), 0i32),
         ];

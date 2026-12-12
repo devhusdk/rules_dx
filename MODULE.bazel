@@ -2162,7 +2162,7 @@ pub.from_lock(
 )
 pub.from_lock(
     name = "dx_dart_padded_archive",
-    lock = "//dart/tests:padded_archive.pubspec.lock",
+    lock = "//dart/tests/padded_archive:pubspec.lock",
     resolve = {"flutter": "@dx_flutter_deps//:flutter"},
 )
 use_repo(pub, "dx_dart_deps", "dx_dart_padded_archive")

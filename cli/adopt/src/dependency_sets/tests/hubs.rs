@@ -395,3 +395,17 @@ fn luarocks_locks_become_luarocks_sets() {
     assert_eq!(Ecosystem::LuaRocks.supported_update(), "update");
     validate_package(Ecosystem::LuaRocks, "lua-cjson").unwrap();
 }
+
+#[test]
+fn padded_archive_pub_sets_have_a_manifest_and_a_lock_on_disk() {
+    let read = |rel: &str| fs::read_to_string(rel).map_err(|error| error.to_string());
+    let module = read(MODULE_BAZEL).expect("module");
+    let registry = discover(&module, &read).expect("valid hubs").expect("hubs");
+    for name in ["dx_dart_padded_archive", "dx_flutter_padded_archive"] {
+        let set = registry.find(name).expect(name);
+        assert_eq!(set.ecosystem, Ecosystem::Pub, "{name}");
+        for path in set.manifests.iter().chain(&set.locks) {
+            assert!(Path::new(path).is_file(), "{name}: {path} does not exist");
+        }
+    }
+}

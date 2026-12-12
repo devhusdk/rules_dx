@@ -404,18 +404,21 @@ fn a_stop_signal_to_dx_alone_stops_a_hanging_query_and_its_descendants() {
 }
 
 fn run_until<F: Fn(&Run) -> bool>(run: &mut Run, path: &Path, what: &str, done: F) {
-    let mut exited = None;
-    let waited = dx_test_wait::watch_until(path, what, Duration::from_secs(30), || {
-        if done(run) {
-            return true;
+    let waited = dx_test_wait::until_or_exited(
+        run,
+        |run| &mut run.child,
+        path,
+        what,
+        Duration::from_secs(30),
+        done,
+    );
+    match waited {
+        Err(dx_test_wait::Stopped::Exited(status)) => {
+            panic!("dx exited ({status:?}) early\n{}", run.context());
         }
-        exited = run.child.try_wait().ok().flatten();
-        exited.is_some()
-    });
-    if let Some(status) = exited.filter(|_| !done(run)) {
-        panic!("dx exited ({status:?}) early\n{}", run.context());
+        Err(dx_test_wait::Stopped::Limit(error)) => panic!("Err({error:?})\n{}", run.context()),
+        Ok(()) => {}
     }
-    assert!(waited.is_ok(), "{waited:?}\n{}", run.context());
 }
 
 fn wait_for_file(run: &mut Run, path: &Path) {

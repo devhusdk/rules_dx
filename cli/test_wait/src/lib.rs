@@ -78,6 +78,35 @@ pub fn watch_until(
     Ok(())
 }
 
+#[derive(Debug)]
+pub enum Stopped {
+    Exited(ExitStatus),
+    Limit(String),
+}
+
+#[inline]
+pub fn until_or_exited<C>(
+    ctx: &mut C,
+    child: impl Fn(&mut C) -> &mut Child,
+    path: &Path,
+    what: &str,
+    limit: Duration,
+    done: impl Fn(&C) -> bool,
+) -> Result<(), Stopped> {
+    let mut exited = None;
+    let waited = watch_until(path, what, limit, || {
+        if done(ctx) {
+            return true;
+        }
+        exited = child(ctx).try_wait().ok().flatten();
+        exited.is_some()
+    });
+    if let Some(status) = exited.filter(|_| !done(ctx)) {
+        return Err(Stopped::Exited(status));
+    }
+    waited.map_err(Stopped::Limit)
+}
+
 fn lock_within(
     path: &Path,
     limit: Duration,
@@ -204,6 +233,29 @@ mod tests {
         })
         .unwrap();
         assert_eq!(checks, 3);
+    }
+
+    #[test]
+    fn until_or_exited_reports_a_child_that_exits_before_the_condition() {
+        let dir = scratch("dx-wait-exited-");
+        let path = dir.path().join("never");
+        let mut child = holder();
+        drop(child.stdin.take());
+        let stopped = until_or_exited(&mut child, |c| c, &path, "never", LONG, |_| false);
+        assert!(matches!(stopped, Err(Stopped::Exited(status)) if status.success()));
+    }
+
+    #[test]
+    fn until_or_exited_prefers_the_condition_and_names_the_limit() {
+        let dir = scratch("dx-wait-cond-");
+        let path = dir.path().join("never");
+        let mut child = holder();
+        let _stdin = child.stdin.take();
+        until_or_exited(&mut child, |c| c, &path, "now", LONG, |_| true).unwrap();
+        let stopped = until_or_exited(&mut child, |c| c, &path, "late", Duration::ZERO, |_| false);
+        assert!(matches!(stopped, Err(Stopped::Limit(ref m)) if m.contains("late did not happen")));
+        child.kill().unwrap();
+        assert!(!child.wait().unwrap().success());
     }
 
     #[test]

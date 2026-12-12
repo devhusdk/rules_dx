@@ -76,7 +76,11 @@ def windows_os_attr():
 
 def target_is_os(ctx, attr_name = "_windows_os"):
     """Reports whether the target platform has the OS constraint held by the named attr."""
-    return ctx.target_platform_has_constraint(getattr(ctx.attr, attr_name)[platform_common.ConstraintValueInfo])
+    return target_has(ctx, getattr(ctx.attr, attr_name))
+
+def target_has(ctx, constraint):
+    """Reports whether the target platform has one constraint value, given as a label attr value."""
+    return ctx.target_platform_has_constraint(constraint[platform_common.ConstraintValueInfo])
 
 def target_is_windows(ctx):
     """Reports whether the target platform is Windows."""

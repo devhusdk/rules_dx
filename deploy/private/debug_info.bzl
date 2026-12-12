@@ -2,6 +2,7 @@
 
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
 load("//core:native_coverage.bzl", "dx_toolchain_tool")
+load("//core:platform_key.bzl", "exe_name")
 
 def _split_impl(ctx):
     cc_toolchain = find_cc_toolchain(ctx, mandatory = False)
@@ -174,7 +175,7 @@ def _pdb_pair_impl(ctx):
         fail("%s did not produce one pdb_file; the pdb binary must be a Windows cc_binary" % target.label)
     pdb_file = pdbs.to_list()[0]
     manifest = ctx.actions.declare_file(ctx.label.name + ".pdb.json")
-    exe = ctx.actions.declare_file(ctx.label.name + ".exe")
+    exe = ctx.actions.declare_file(exe_name(ctx.label.name, True))
     ctx.actions.symlink(output = exe, target_file = binary, is_executable = True)
     ctx.actions.run(
         executable = ctx.executable._dx,

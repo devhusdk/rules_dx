@@ -1,6 +1,6 @@
 """Reads the operating system and cpu of a Bazel platform label for rules that record them."""
 
-load("//core:platform_key.bzl", "windows_os_attr")
+load("//core:platform_key.bzl", "target_has", "windows_os_attr")
 
 visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//msix/...", "//qt/...", "//rust/...", "//swift/..."])
 
@@ -53,11 +53,11 @@ def _platform_probe_impl(ctx):
     """Reports the os and cpu of the target platform."""
     os = ""
     for name in ["linux", "macos", "windows"]:
-        if ctx.target_platform_has_constraint(getattr(ctx.attr, "_os_" + name)[platform_common.ConstraintValueInfo]):
+        if target_has(ctx, getattr(ctx.attr, "_os_" + name)):
             os = name
     cpu = ""
     for name, constraint in [("x86_64", ctx.attr._cpu_x86_64), ("aarch64", ctx.attr._cpu_arm64)]:
-        if ctx.target_platform_has_constraint(constraint[platform_common.ConstraintValueInfo]):
+        if target_has(ctx, constraint):
             cpu = name
     return [DxProbePlatformInfo(os = os, cpu = cpu)]
 

@@ -1,6 +1,6 @@
 """Coverage source manifests from the instrumented files of top-level targets."""
 
-load("//core:platform_key.bzl", "windows_os_attr")
+load("//core:platform_key.bzl", "target_has", "windows_os_attr")
 
 visibility("public")
 
@@ -21,8 +21,8 @@ _EDGE_ATTRS = ["deps", "main", "upstream", "crate", "coverage_lib"]
 
 def _cell(ctx):
     """Returns the target platform as `<os>_<cpu>`, or unknown."""
-    os = [name for name in _OS if ctx.target_platform_has_constraint(getattr(ctx.attr, "_os_" + name)[platform_common.ConstraintValueInfo])]
-    cpu = [name for name in _CPU if ctx.target_platform_has_constraint(getattr(ctx.attr, "_cpu_" + name)[platform_common.ConstraintValueInfo])]
+    os = [name for name in _OS if target_has(ctx, getattr(ctx.attr, "_os_" + name))]
+    cpu = [name for name in _CPU if target_has(ctx, getattr(ctx.attr, "_cpu_" + name))]
     if len(os) == 1 and len(cpu) == 1:
         return os[0] + "_" + cpu[0]
     return "unknown"

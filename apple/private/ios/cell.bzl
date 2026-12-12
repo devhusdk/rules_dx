@@ -1,7 +1,7 @@
 """Shared iOS library cell constants and helpers for apps, frameworks and libraries."""
 
 load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
-load("@rules_dx//core:platform_key.bzl", "target_is_os")
+load("@rules_dx//core:platform_key.bzl", "target_has", "target_is_os")
 load("@rules_dx//core:platform_support.bzl", "compatible_with", "platform_support")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 
@@ -41,18 +41,14 @@ def ios_host_simulator(host_constraints):
 
 IOS_HOST_SIMULATOR = ios_host_simulator(HOST_CONSTRAINTS)
 
-def has(ctx, constraint):
-    """Returns whether the target platform has one constraint value."""
-    return ctx.target_platform_has_constraint(constraint[platform_common.ConstraintValueInfo])
-
 def target_cell(ctx):
     """Returns the environment/arch cell of the target platform, or empty off iOS."""
     if not target_is_os(ctx, "_ios"):
         return ""
-    environment = "simulator" if has(ctx, ctx.attr._simulator) else "device"
-    if has(ctx, ctx.attr._arm64):
+    environment = "simulator" if target_has(ctx, ctx.attr._simulator) else "device"
+    if target_has(ctx, ctx.attr._arm64):
         return environment + "/arm64"
-    if has(ctx, ctx.attr._x86_64):
+    if target_has(ctx, ctx.attr._x86_64):
         return environment + "/x86_64"
     return environment + "/unknown"
 

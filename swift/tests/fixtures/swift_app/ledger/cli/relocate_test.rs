@@ -2,14 +2,13 @@
 
 #[cfg(test)]
 mod tests {
-    use dx_testing::{
-        CommandExt as _, contains_bytes, copy_executable, env_rlocation, read_bytes, scratch_dir,
-    };
+    use dx_testing::{CommandExt as _, contains_bytes, copy_executable, env_rlocation, read_bytes};
     use std::process::Command;
 
     #[test]
     fn relocated_binary_runs_and_embeds_no_build_path() {
-        let work = scratch_dir("reloc dir");
+        let scratch = dx_test_scratch::scratch("reloc dir").expect("scratch");
+        let work = scratch.path();
         let ledger = work.join("ledger");
         copy_executable(&env_rlocation("LEDGER"), &ledger);
 

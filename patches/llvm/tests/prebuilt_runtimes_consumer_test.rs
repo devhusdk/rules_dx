@@ -110,7 +110,8 @@ cc_static_library(
         case.write("main.cc", MAIN_CC);
         case.write("greet.h", GREET_H);
         case.write("greet.cc", GREET_CC);
-        let missing = dx_testing::scratch_dir("absent").join("llvm-project");
+        let absent = dx_test_scratch::scratch("absent").expect("scratch");
+        let missing = absent.path().join("llvm-project");
         let override_flag = format!("--override_repository={LLVM_PROJECT}={}", missing.display());
         let bazel = |command: &str, targets: &[&str]| {
             let mut args = vec![

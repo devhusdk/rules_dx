@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_testing::{env_text, resolve_runfiles, run, scratch_dir};
+    use dx_testing::{env_text, resolve_runfiles, run};
     use std::env;
     use std::fs;
     use std::path::Path;
@@ -30,7 +30,8 @@ mod tests {
             );
         }
 
-        let outputs = scratch_dir("outputs");
+        let scratch = dx_test_scratch::scratch("outputs").expect("scratch");
+        let outputs = scratch.path();
         let outputs_text = outputs.display().to_string();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let bench = run(

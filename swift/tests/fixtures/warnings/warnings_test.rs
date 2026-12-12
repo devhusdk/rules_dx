@@ -31,7 +31,8 @@ mod tests {
     fn warnings_as_errors_fails_a_swift_warning() {
         let swift = dx_testing::env_file("DX_SWIFT");
         let fixture = dx_testing::env_file("DX_FIXTURE");
-        let tmp = dx_testing::scratch_dir("warnings");
+        let scratch = dx_test_scratch::scratch("warnings").expect("scratch");
+        let tmp = scratch.path();
         let source = tmp.join("warn.swift");
         let module_cache = tmp.join("module-cache");
         let _bytes = fs::copy(&fixture, &source).expect("copy the fixture");

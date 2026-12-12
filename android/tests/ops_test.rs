@@ -137,7 +137,8 @@ mod tests {
 
     #[test]
     fn check_reads_every_entry_back() {
-        let dir = dx_testing::scratch_dir("entries_intact");
+        let scratch = dx_test_scratch::scratch("entries_intact").expect("scratch");
+        let dir = scratch.path();
         let good = dir.join("good.zip");
         let mut writer = dx_archive_testing::RawZip::new();
         writer
@@ -160,7 +161,8 @@ mod tests {
 
     #[test]
     fn check_refuses_a_dot_dot_member() {
-        let dir = dx_testing::scratch_dir("dot_dot_member");
+        let scratch = dx_test_scratch::scratch("dot_dot_member").expect("scratch");
+        let dir = scratch.path();
         let package = dir.join("up.zip");
         let mut writer = dx_archive_testing::RawZip::new();
         writer

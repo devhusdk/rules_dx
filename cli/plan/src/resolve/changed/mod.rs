@@ -1,6 +1,8 @@
 mod affected;
 mod git;
 mod module_change;
+mod repo_affected;
+mod repo_digest;
 mod scope;
 #[cfg(test)]
 mod tests_aspects;
@@ -25,6 +27,8 @@ mod tests_overrides;
 #[cfg(test)]
 mod tests_rc;
 #[cfg(test)]
+mod tests_repo_digest;
+#[cfg(test)]
 mod tests_resolve;
 #[cfg(test)]
 mod tests_support;
@@ -38,4 +42,6 @@ pub use self::git::{
     collect_range, collect_working_tree, git_exit_detail, local_override_changes, merge_base,
     missing_base_shallow_error, shallow_clone,
 };
+pub use self::repo_affected::resolve_changed_repos;
+pub use self::repo_digest::{RepoDigests, changed_repos, repo_digests};
 pub use self::types::{AffectedSelection, AspectWidening, WidenedScope};

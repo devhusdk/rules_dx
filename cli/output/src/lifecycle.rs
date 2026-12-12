@@ -1429,10 +1429,10 @@ mod tests {
         )
         .expect("event");
         assert_eq!(bare["phase"], "resolve");
-        assert!(bare.get("status").is_none());
-        assert!(bare.get("excerpt").is_none());
-        assert!(bare.get("truncated").is_none());
-        assert!(bare.get("next").is_none());
+        assert_eq!(bare.get("status"), None);
+        assert_eq!(bare.get("excerpt"), None);
+        assert_eq!(bare.get("truncated"), None);
+        assert_eq!(bare.get("next"), None);
         let _error41 = failure_event(
             "x",
             "y",
@@ -1453,7 +1453,7 @@ mod tests {
         assert_eq!(event["event"], Value::String("command_started".to_owned()));
         assert_eq!(event["schema"], schema());
         assert_eq!(event["mode"], Value::String("default".to_owned()));
-        assert!(event.get("dry_run").is_none());
+        assert_eq!(event.get("dry_run"), None);
         let _error1 = command_started("lint", "fancy").expect_err("expected an error");
     }
 
@@ -1471,7 +1471,7 @@ mod tests {
     #[test]
     fn operation_scope_omitted_before_resolution() {
         let event = operation_event("lint", "resolve", None).expect("op");
-        assert!(event.get("scope").is_none());
+        assert_eq!(event.get("scope"), None);
         let scope = vec!["//src/auth/...".to_owned()];
         let scoped = operation_event("lint", "execute", Some(&scope)).expect("op");
         assert_eq!(
@@ -1510,7 +1510,7 @@ mod tests {
         )
         .expect("error");
         assert_eq!(event["flag"], Value::String("--keep_going".to_owned()));
-        assert!(event.get("path").is_none());
+        assert_eq!(event.get("path"), None);
     }
 
     #[test]
@@ -1542,7 +1542,8 @@ mod tests {
             &GenerationDetail::default(),
         )
         .expect("error");
-        assert!(bare.get("kind").is_none() && bare.get("fix").is_none());
+        assert_eq!(bare.get("kind"), None);
+        assert_eq!(bare.get("fix"), None);
     }
 
     #[test]
@@ -1557,7 +1558,7 @@ mod tests {
         .expect("error");
         assert_eq!(event["path"], Value::String("src/app.py".to_owned()));
         assert_eq!(event["phase"], Value::String("execute".to_owned()));
-        assert!(event.get("flag").is_none());
+        assert_eq!(event.get("flag"), None);
         let _error7 = error_event("", "m", None, None, None).expect_err("expected an error");
         let _error8 = error_event("c", "", None, None, None).expect_err("expected an error");
         let _error9 =
@@ -1587,10 +1588,10 @@ mod tests {
             event["changes"],
             serde_json::json!({"create": 0u64, "modify": 2u64, "applied": 1u64, "refused": 1u64})
         );
-        assert!(event.get("mutations").is_none());
+        assert_eq!(event.get("mutations"), None);
         let bare = command_finished(0, &FinishedCounts::default());
-        assert!(bare.get("changes").is_none());
-        assert!(bare.get("run_id").is_none());
+        assert_eq!(bare.get("changes"), None);
+        assert_eq!(bare.get("run_id"), None);
     }
 
     #[test]
@@ -1610,10 +1611,9 @@ mod tests {
             command_finished(0, &counts)["actions"],
             serde_json::json!({"created": 9u64, "executed": 4u64, "cache_hits": {"disk": 1u64, "remote": 2u64, "local": 3u64}})
         );
-        assert!(
-            command_finished(0, &FinishedCounts::default())
-                .get("actions")
-                .is_none()
+        assert_eq!(
+            command_finished(0, &FinishedCounts::default()).get("actions"),
+            None
         );
         let sum = ActionCounts {
             created: 1,
@@ -1729,10 +1729,9 @@ mod tests {
                 {"phase": "lint", "wall_ms": 5u64},
             ])
         );
-        assert!(
-            command_finished(0, &FinishedCounts::default())
-                .get("phases")
-                .is_none()
+        assert_eq!(
+            command_finished(0, &FinishedCounts::default()).get("phases"),
+            None
         );
     }
 
@@ -1770,8 +1769,8 @@ mod tests {
         let event = command_finished(0, &counts);
         assert_eq!(event["changes"]["create"], Value::from(1u64));
         assert_eq!(event["changes"]["modify"], Value::from(2u64));
-        assert!(event["changes"].get("applied").is_none());
-        assert!(event.get("diagnostics").is_none());
+        assert_eq!(event["changes"].get("applied"), None);
+        assert_eq!(event.get("diagnostics"), None);
     }
 
     #[test]
@@ -1923,7 +1922,7 @@ mod tests {
         assert_eq!(event["branch"], "topic");
         assert_eq!(event["disk_bytes"], 12u64);
         assert_eq!(event["base"], "origin/main");
-        assert!(event.get("holder").is_none());
+        assert_eq!(event.get("holder"), None);
         let unmeasured = slot_event(&SlotEvent {
             action: "list".to_owned(),
             base: None,
@@ -1937,8 +1936,8 @@ mod tests {
             state: "free".to_owned(),
         })
         .expect("event");
-        assert!(unmeasured.get("disk_bytes").is_none());
-        assert!(unmeasured.get("base").is_none());
+        assert_eq!(unmeasured.get("disk_bytes"), None);
+        assert_eq!(unmeasured.get("base"), None);
         let bad = slot_event(&SlotEvent {
             action: "list".to_owned(),
             base: None,
@@ -2011,7 +2010,7 @@ mod tests {
             "memory_available_bytes",
             "cache_free_bytes",
         ] {
-            assert!(unmeasured.get(key).is_none(), "{key}");
+            assert_eq!(unmeasured.get(key), None, "{key}");
         }
         assert_eq!(unmeasured["server_rss"], serde_json::json!([]));
         assert_eq!(unmeasured["slots"], 2u64);
@@ -2035,14 +2034,9 @@ mod tests {
         assert_eq!(event["line"], 3u64);
         assert_eq!(event["strength"], "advisory");
         assert_eq!(event["path"], "MODULE.bazel");
-        assert!(event.get("file").is_none());
+        assert_eq!(event.get("file"), None);
         finding.line = 0;
-        assert!(
-            init_plan_event(&finding)
-                .expect("event")
-                .get("line")
-                .is_none()
-        );
+        assert_eq!(init_plan_event(&finding).expect("event").get("line"), None);
         finding.strength = "bogus".to_owned();
         let _error17 = init_plan_event(&finding).expect_err("expected an error");
         finding.strength = "hard".to_owned();
@@ -2088,7 +2082,7 @@ mod tests {
     fn correlation_attaches_and_validates() {
         let operation =
             operation_event("run", "execute", Some(&["//app:bin".to_owned()])).expect("operation");
-        assert!(operation.get("correlation").is_none());
+        assert_eq!(operation.get("correlation"), None);
         let correlated = with_correlation(operation, "run://app:bin").expect("correlation");
         assert_eq!(
             correlated["correlation"],
@@ -2132,7 +2126,7 @@ mod tests {
             Some(&Value::String("run://a:bin".to_owned()))
         );
         let bare = operation_event("run", "execute", None).expect("bare");
-        assert!(bare.get("correlation").is_none());
+        assert_eq!(bare.get("correlation"), None);
     }
 
     #[test]
@@ -2150,9 +2144,9 @@ mod tests {
             ..TestOutcome::default()
         };
         let event = test_outcome_event(&outcome).expect("event");
-        assert!(event["failing_cases"][0].get("line").is_none());
+        assert_eq!(event["failing_cases"][0].get("line"), None);
         let record = test_result_record(&outcome).expect("record");
-        assert!(record["cases"][0].get("line").is_none());
+        assert_eq!(record["cases"][0].get("line"), None);
     }
 
     #[test]
@@ -2215,7 +2209,7 @@ mod tests {
         let report = report_event("sarif", "out.sarif", true).expect("report");
         let report_nested = nest_phase_event(report, "check", "lint", "check/lint").expect("nest");
         assert_eq!(report_nested["event"], "report");
-        assert!(report_nested.get("phase").is_none());
+        assert_eq!(report_nested.get("phase"), None);
         assert_eq!(report_nested["correlation"], "check/lint");
         let twice = nest_phase_event(
             nest_phase_event(
@@ -2297,7 +2291,7 @@ mod tests {
             "cases",
             "final",
         ] {
-            assert!(event.get(field).is_none(), "{field} is left out");
+            assert_eq!(event.get(field), None, "{field} is left out");
         }
         let replaced = TestOutcome {
             attempt: Some(1),
@@ -2368,8 +2362,8 @@ mod tests {
             EVENT_MESSAGE_LIMIT
         );
         let record = test_result_record(&outcome).expect("record");
-        assert!(record.get("event").is_none());
-        assert!(record.get("schema").is_none());
+        assert_eq!(record.get("event"), None);
+        assert_eq!(record.get("schema"), None);
         assert_eq!(record["cases"].as_array().expect("cases").len(), 12);
         assert_eq!(
             record["cases"][0]["message"].as_str().expect("m").len(),
@@ -2452,7 +2446,7 @@ mod tests {
             counts(Some(TestCounts::default()))["tests"],
             serde_json::json!({"passed": 0u64, "failed": 0u64, "cached": 0u64, "no_cases": 0u64, "skipped": 0u64})
         );
-        assert!(counts(None).get("tests").is_none());
+        assert_eq!(counts(None).get("tests"), None);
     }
 
     #[test]
@@ -2512,10 +2506,10 @@ mod build_failure_tests {
         assert_eq!(event["record_version"], 1u64);
         assert_eq!(event["configuration"], "unknown");
         assert_eq!(event["action"]["primary_output"], "unknown");
-        assert!(event.get("count").is_none());
+        assert_eq!(event.get("count"), None);
         assert_eq!(event["action"]["exit_code"], 1i32);
         assert_eq!(event["diagnostics"]["items"][0]["code"], "E0425");
-        assert!(event["diagnostics"]["items"][0].get("column").is_none());
+        assert_eq!(event["diagnostics"]["items"][0].get("column"), None);
     }
 
     fn related(role: &str, message: &str) -> FailureRelated {
@@ -2543,11 +2537,11 @@ mod build_failure_tests {
         let items = &event["diagnostics"]["items"][0]["related"];
         assert_eq!(items[0]["role"], "label");
         assert_eq!(items[0]["message"], "first");
-        assert!(items[0].get("path").is_none());
+        assert_eq!(items[0].get("path"), None);
         assert_eq!(items[1]["role"], "help");
         assert_eq!(items[1]["path"], "a/lib.rs");
         assert_eq!(items[1]["line"], 3u64);
-        assert!(items[1].get("column").is_none());
+        assert_eq!(items[1].get("column"), None);
         assert_eq!(items[1]["replacement"], "x");
         assert_eq!(items[1]["applicability"], "MaybeIncorrect");
     }
@@ -2556,7 +2550,7 @@ mod build_failure_tests {
     fn empty_related_is_left_out_and_empty_role_is_refused() {
         let mut failure = sample();
         let event = build_failure_event(&failure).expect("event");
-        assert!(event["diagnostics"]["items"][0].get("related").is_none());
+        assert_eq!(event["diagnostics"]["items"][0].get("related"), None);
         failure.diagnostics[0].related = vec![related("", "text")];
         let _error27 = build_failure_event(&failure).expect_err("expected an error");
     }
@@ -2617,7 +2611,7 @@ mod build_failure_tests {
         assert_eq!(event["collector"], "bazel 9.0.0");
         let bare = coverage_event(&coverage_fixture()).expect("coverage");
         for key in ["sha", "dirty", "collector"] {
-            assert!(bare.get(key).is_none(), "{key}: {bare}");
+            assert_eq!(bare.get(key), None, "{key}: {bare}");
         }
     }
 
@@ -2715,7 +2709,7 @@ mod build_failure_tests {
         let mut coverage = coverage_fixture();
         coverage.minimum = None;
         let event = coverage_event(&coverage).expect("coverage");
-        assert!(event.get("minimum").is_none(), "{event}");
+        assert_eq!(event.get("minimum"), None, "{event}");
         coverage.cell.clear();
         let _error36 = coverage_event(&coverage).expect_err("expected an error");
         let mut blank_version = coverage_fixture();

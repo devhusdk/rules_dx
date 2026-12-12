@@ -322,13 +322,18 @@ fn docs_port_requires_serve() {
     let err =
         args::parse(&strings(&["docs", "--port=8080"])).expect_err("port without serve must fail");
     assert!(err.to_string().contains("--port"), "{err}");
-    for words in [
-        vec!["docs", "--host=example.test"],
-        vec!["docs", "--open"],
-        vec!["docs", "--port=0", "--serve"],
-    ] {
-        assert!(args::parse(&strings(&words)).is_err(), "{words:?}");
+    for words in [vec!["docs", "--host=example.test"], vec!["docs", "--open"]] {
+        let rejected = args::parse(&strings(&words)).expect_err("docs option without serve");
+        assert!(
+            matches!(rejected, args::ArgsError::UnsupportedOption { .. }),
+            "{words:?}: {rejected:?}"
+        );
     }
+    let zero = args::parse(&strings(&["docs", "--port=0", "--serve"])).expect_err("port zero");
+    assert!(
+        matches!(&zero, args::ArgsError::Usage { text } if text.contains("invalid value '0' for '--port <PORT>'")),
+        "{zero:?}"
+    );
 }
 
 #[test]
@@ -434,7 +439,10 @@ fn docs_json_launch_failure_is_launch_failed() {
     assert_eq!(kinds[0], "command_started", "{out}");
     let operation = kinds.iter().position(|kind| *kind == "operation");
     let error = kinds.iter().position(|kind| *kind == "error");
-    assert!(operation.is_some() && operation < error, "{kinds:?}");
+    assert!(
+        operation.expect("operation event") < error.expect("error event"),
+        "{kinds:?}"
+    );
     let errors = events_of_kind(&events, "error");
     assert_eq!(errors.len(), 1, "{out}");
     assert_eq!(

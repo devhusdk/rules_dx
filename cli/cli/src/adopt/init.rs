@@ -986,7 +986,7 @@ mod tests {
     fn init_notes_a_gitignore_that_hides_dx_config() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-gitignore-config-");
         let root = scratch.path().to_path_buf();
-        drop(dx_test_scratch::git_ok(&root, &root, &["init", "-q"]));
+        dx_test_scratch::init_main(&root, &root);
         fs::write(root.join(".gitignore"), ".dx/\n").expect("seed");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32, "{err}");

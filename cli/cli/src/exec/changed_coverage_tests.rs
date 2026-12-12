@@ -429,9 +429,8 @@ fn real_git_counts_renames_untracked_files_and_a_nested_workspace() {
     write("ws/src/old.py", &body);
     write("ws/src/keep.py", "a = 1\n");
     write("outside.py", "a = 1\n");
-    drop(git(&["init", "--quiet", "--initial-branch=main"]));
-    drop(git(&["add", "."]));
-    drop(git(&["commit", "--quiet", "-m", "base"]));
+    dx_test_scratch::init_main(root, root);
+    dx_test_scratch::commit_all(root, root, "base");
     drop(git(&["checkout", "--quiet", "-b", "topic"]));
     drop(git(&["mv", "ws/src/old.py", "ws/src/new.py"]));
     write("ws/src/new.py", &body.replace("line_3 = 3", "line_3 = 33"));

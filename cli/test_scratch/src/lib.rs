@@ -255,6 +255,17 @@ pub fn init_main(root: &Path, sandbox: &Path) {
     init_branch(root, sandbox, "main");
 }
 
+/// Runs `git init --quiet --bare --initial-branch=main <path>`, panicking on failure.
+#[inline]
+pub fn init_bare(path: &Path, sandbox: &Path) {
+    let path = path.to_string_lossy();
+    drop(git_ok(
+        sandbox,
+        sandbox,
+        &["init", "--quiet", "--bare", "--initial-branch=main", &path],
+    ));
+}
+
 /// Runs `git init --quiet --initial-branch=<branch>` in `root`, panicking on failure.
 #[inline]
 pub fn init_branch(root: &Path, sandbox: &Path, branch: &str) {

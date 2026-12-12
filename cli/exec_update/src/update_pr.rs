@@ -944,11 +944,7 @@ mod tests {
             let origin = root.join("origin.git");
             let work = root.join("work");
             fs::create_dir_all(&work).expect("mkdir");
-            drop(dx_test_scratch::git_ok(
-                root,
-                root,
-                &["init", "-q", "--bare", "-b", "main", "origin.git"],
-            ));
+            dx_test_scratch::init_bare(&origin, root);
             dx_test_scratch::init_main(&work, &work);
             fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\n").expect("write");
             drop(dx_test_scratch::git_ok(&work, &work, &["add", "-A"]));
@@ -1600,11 +1596,7 @@ mod tests {
             &["commit", "-q", "-m", "init"],
         ));
         let origin = harness.temp.join("origin.git");
-        drop(dx_test_scratch::git_ok(
-            &harness.temp,
-            &harness.temp,
-            &["init", "-q", "--bare", "-b", "main", "origin.git"],
-        ));
+        dx_test_scratch::init_bare(&origin, &harness.temp);
         drop(dx_test_scratch::git_ok(
             root,
             root,
@@ -1701,11 +1693,7 @@ mod tests {
             &["commit", "-q", "-m", "init"],
         ));
         let origin = harness.temp.join("origin.git");
-        drop(dx_test_scratch::git_ok(
-            &harness.temp,
-            &harness.temp,
-            &["init", "-q", "--bare", "-b", "main", "origin.git"],
-        ));
+        dx_test_scratch::init_bare(&origin, &harness.temp);
         drop(dx_test_scratch::git_ok(
             root,
             root,

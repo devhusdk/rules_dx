@@ -101,11 +101,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             &["commit", "-q", "-m", "candidate"],
         ));
         for remote in [root.join("canonical.git"), root.join("foreign.git")] {
-            drop(dx_test_scratch::git_ok(
-                root,
-                root,
-                &["init", "-q", "--bare", remote.to_str().expect("utf8")],
-            ));
+            dx_test_scratch::init_bare(&remote, root);
         }
     }
 

@@ -69,8 +69,8 @@ int spawn(const std::string &exe, const std::vector<std::string> &args,
   for (const std::string &arg : args) {
     command += L" \"" + widen(arg) + L"\"";
   }
-  const HANDLE out = open_log(out_path);
-  const HANDLE err = open_log(err_path);
+  HANDLE out = open_log(out_path);
+  HANDLE err = open_log(err_path);
   if (out == INVALID_HANDLE_VALUE || err == INVALID_HANDLE_VALUE) {
     return -1;
   }

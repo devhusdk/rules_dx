@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use consumer_network::prebuilt_guard_test::placeholder_inputs;
     use dx_nested::{Case, bazel_in, capture, case, compose, shared_case};
     use dx_testing::Run;
     use std::collections::{BTreeMap, BTreeSet};
@@ -52,7 +53,11 @@ genrule(
 
     impl Consumer {
         fn new(prebuilt: &[&str]) -> Self {
-            let rules = dx_testing::rules_dx_source().expect("rules_dx source");
+            let rules = if prebuilt.is_empty() {
+                dx_testing::rules_dx_source().expect("rules_dx source")
+            } else {
+                dx_testing::rules_dx_runfiles().expect("rules_dx runfiles")
+            };
             let key = dx_testing::env_text("DX_E2E_JSON");
             let snapshot = dx_testing::rlocation(key.trim()).expect("DX_E2E_JSON");
             let files: BTreeMap<String, String> =
@@ -123,7 +128,7 @@ genrule(
 
         fn bazel(&self, workspace: &str, verb: &str, rest: &[&str]) -> Run {
             let mut args = vec![verb];
-            let builds = verb != "query";
+            let builds = !matches!(verb, "query" | "info");
             args.extend(
                 self.flags
                     .iter()
@@ -143,6 +148,19 @@ genrule(
                 .env("PATH", path)
                 .stdin(Stdio::null());
             capture(command, "nested bazel")
+        }
+
+        fn assert_reads_only_analysis_inputs(&self, workspace: &str) {
+            let base = self.bazel(workspace, "info", &["output_base"]);
+            assert!(base.status.success(), "bazel info:\n{}", base.combined());
+            let external = Path::new(base.stdout.trim()).join("external");
+            let lock = self.case.join(workspace).join("MODULE.bazel.lock");
+            let rules = dx_testing::rules_dx_runfiles().expect("rules_dx runfiles");
+            assert_eq!(
+                placeholder_inputs(&lock, &external, &rules),
+                Vec::<String>::new(),
+                "{workspace} reads a rules_dx file that analysis_srcs drops"
+            );
         }
 
         fn changed_kept_files(&self) -> Vec<String> {
@@ -270,6 +288,7 @@ genrule(
             1,
             "`{ROOT_ONLY_WARNING}` must appear once:\n{output}"
         );
+        consumer.assert_reads_only_analysis_inputs("root_only_tag");
     }
 
     #[test]
@@ -283,11 +302,15 @@ genrule(
             "dx check:\n{}",
             checked.combined()
         );
+        consumer.assert_reads_only_analysis_inputs("root_only_tag");
     }
 
     #[test]
     fn upgrading_rules_dx_by_an_unrelated_edit_reruns_no_action() {
-        let before = dx_testing::must(dx_testing::rules_dx_source(), "find the rules_dx source");
+        let before = dx_testing::must(
+            dx_testing::rules_dx_runfiles(),
+            "find the rules_dx runfiles",
+        );
         let file = before.join(UPGRADED_FILE);
         let edited = format!("{}{UNRELATED_DX_EDIT}", dx_testing::read(&file));
         let scratch = dx_test_scratch::tempdir("rules_dx_upgrade");

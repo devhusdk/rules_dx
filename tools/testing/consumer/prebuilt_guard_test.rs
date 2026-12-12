@@ -117,7 +117,11 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     problems.extend(upstream_rust_repos(&run.stdout));
     let external = external_dir(&case);
     problems.extend(eager_repos(&fetched_repos(&external), &lazy, &langs));
-    problems.extend(placeholder_inputs(&case, &external, &rules));
+    problems.extend(placeholder_inputs(
+        &case.root().join("MODULE.bazel.lock"),
+        &external,
+        &rules,
+    ));
     for lang in &langs {
         if let Some((_, fragments)) = DOCS_FOREIGN.iter().find(|(name, _)| name == lang) {
             problems.extend(foreign_docs_problems(&case, lang, fragments, &targets));
@@ -321,12 +325,18 @@ fn hub_targets(tool: &str, names: &HubNames, bundle: &[BundleTool]) -> Vec<Strin
     }
 }
 
-fn placeholder_inputs(case: &Case, external: &Path, rules: &Path) -> Vec<String> {
+#[inline]
+#[must_use]
+pub fn placeholder_inputs(lock: &Path, external: &Path, rules: &Path) -> Vec<String> {
     let key = dx_testing::env_text("DX_ANALYSIS_PLACEHOLDER");
     let placeholder = dx_testing::rlocation(key.trim())
         .and_then(fs::canonicalize)
         .unwrap_or_else(|error| panic!("DX_ANALYSIS_PLACEHOLDER: {error}"));
-    let mut recorded = dx_testing::read(&case.root().join("MODULE.bazel.lock"));
+    let mut recorded = if lock.is_file() {
+        dx_testing::read(lock)
+    } else {
+        String::new()
+    };
     for path in external_entries(external) {
         if path
             .extension()

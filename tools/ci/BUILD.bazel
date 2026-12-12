@@ -76,14 +76,26 @@ E2E_CONSUMER_DATA = [
     "@dx_consumer_fixtures//:e2e.json",
 ]
 
+E2E_ANALYSIS_DATA = [
+    "//cli/cli:dx",
+    "//tools/testing/consumer:guard_module_srcs",
+    "//tools/testing/consumer:guard_placeholder",
+    "@dx_consumer_fixtures//:e2e.json",
+]
+
 E2E_CONSUMER_ENV = {
     "DX_E2E_JSON": "$(rlocationpath @dx_consumer_fixtures//:e2e.json)",
 }
 
-E2E_PREBUILT_DATA = E2E_CONSUMER_DATA + ["@dx_gazelle//:gazelle"]
+E2E_ANALYSIS_ENV = dict(
+    E2E_CONSUMER_ENV,
+    DX_ANALYSIS_PLACEHOLDER = "$(rlocationpath //tools/testing/consumer:guard_placeholder)",
+)
+
+E2E_PREBUILT_DATA = E2E_ANALYSIS_DATA + ["@dx_gazelle//:gazelle"]
 
 E2E_PREBUILT_ENV = dict(
-    E2E_CONSUMER_ENV,
+    E2E_ANALYSIS_ENV,
     DX_E2E_GAZELLE = "$(rlocationpath @dx_gazelle//:gazelle)",
 )
 
@@ -92,6 +104,7 @@ E2E_CONSUMER_DEPS = [
     "//cli/test_git:dx_test_git",
     "//cli/test_scratch:dx_test_scratch",
     "//tools/testing:dx_testing",
+    "//tools/testing/consumer:consumer_network",
     "//tools/testing/nested:dx_nested",
     "@dx_crates//serde_json",
 ]
@@ -136,8 +149,7 @@ nested_bazel_test(
     ],
     crate_name = "e2e_consumer_test",
     crate_root = "e2e_consumer_test.rs",
-    data = E2E_CONSUMER_DATA,
-    env = E2E_CONSUMER_ENV,
+    data = ["//tools/testing/consumer:guard_module_srcs"],
     deps = E2E_CONSUMER_DEPS,
 )
 

@@ -24,7 +24,7 @@ fn add_leases_a_slot_outside_the_repo_and_checks_out_the_branch() {
     assert!(added.path.starts_with(&fixture.cache));
     assert!(!added.path.starts_with(&fixture.main));
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
         "feature/a"
     );
     assert!(added.path.join("a.txt").is_file());
@@ -59,12 +59,11 @@ fn same_named_repositories_opening_together_get_separate_pools() {
         .map(|side| {
             let main = root.join(side).join("shared");
             fs::create_dir_all(&main).expect("parent");
-            let _unused29 = dx_test_scratch::git(
+            drop(dx_test_scratch::git_ok(
                 &root,
                 &root,
                 &["clone", "--quiet", &origin, &main.to_string_lossy()],
-            )
-            .unwrap();
+            ));
             fs::canonicalize(main).expect("canonical")
         })
         .collect();
@@ -128,7 +127,7 @@ fn open_refuses_a_linked_worktree_of_a_bare_repository() {
     let fixture = Fixture::new();
     let origin = fixture.main.with_file_name("origin.git");
     let linked = fixture.main.with_file_name("bare-linked");
-    let _unused31 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &origin,
         &origin,
         &[
@@ -140,8 +139,7 @@ fn open_refuses_a_linked_worktree_of_a_bare_repository() {
             &linked.to_string_lossy(),
             "main",
         ],
-    )
-    .unwrap();
+    ));
     let refused = Pool::open(&linked, &fixture.cache).expect_err("bare linked");
     assert_eq!(refused.code, "bare_repository");
     assert!(

@@ -185,19 +185,22 @@ mod tests {
             dx_test_scratch::init_main(root, root);
             write(root, "a.txt", "a\n").unwrap();
             dx_test_scratch::commit_all(root, root, "base");
-            drop(
-                dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap(),
-            );
+            drop(dx_test_scratch::git_ok(
+                root,
+                root,
+                &["checkout", "--quiet", "-b", "topic"],
+            ));
         });
         copied(base)
     }
 
     fn dev_repo() -> dx_test_scratch::TempDir {
         let base = dx_testing::cached_tree("dx-plan-dev", |root| {
-            drop(
-                dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=dev"])
-                    .unwrap(),
-            );
+            drop(dx_test_scratch::git_ok(
+                root,
+                root,
+                &["init", "--quiet", "--initial-branch=dev"],
+            ));
             write(root, "x", "x").unwrap();
             dx_test_scratch::commit_all(root, root, "x");
         });
@@ -224,26 +227,20 @@ mod tests {
     fn dangling_origin_head_falls_through_to_origin_main() {
         let dir = repo();
         let root = dir.path();
-        drop(
-            dx_test_scratch::git(
-                root,
-                root,
-                &["update-ref", "refs/remotes/origin/main", "HEAD"],
-            )
-            .unwrap(),
-        );
-        drop(
-            dx_test_scratch::git(
-                root,
-                root,
-                &[
-                    "symbolic-ref",
-                    "refs/remotes/origin/HEAD",
-                    "refs/remotes/origin/master",
-                ],
-            )
-            .unwrap(),
-        );
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["update-ref", "refs/remotes/origin/main", "HEAD"],
+        ));
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &[
+                "symbolic-ref",
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/master",
+            ],
+        ));
         let runner = GitRunner;
         let Ok((branch, _)) = named_base(root, &runner, None) else {
             panic!("expected a base");
@@ -294,8 +291,16 @@ mod tests {
     fn base_comes_from_the_flag_then_dx_toml_then_detection() {
         let dir = repo();
         let root = dir.path();
-        drop(dx_test_scratch::git(root, root, &["branch", "develop", "main"]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["branch", "release", "main"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["branch", "develop", "main"],
+        ));
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["branch", "release", "main"],
+        ));
         let runner = GitRunner;
         let branch = |requested| named_base(root, &runner, requested).map(|(branch, _)| branch);
         assert!(matches!(branch(None).as_deref(), Ok("main")));

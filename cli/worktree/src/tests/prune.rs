@@ -322,12 +322,11 @@ fn prune_keeps_unpushed_branch_created_from_the_default_branch() {
     let host = FakeHost::new();
     let fresh = tracking_checkout(&fixture, "fresh", "origin/main");
     assert_eq!(
-        dx_test_scratch::git(
+        dx_test_scratch::git_ok(
             &fixture.main,
             &fixture.main,
             &["for-each-ref", "--format=%(upstream)", "refs/heads/fresh"]
-        )
-        .unwrap(),
+        ),
         "refs/remotes/origin/main"
     );
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");

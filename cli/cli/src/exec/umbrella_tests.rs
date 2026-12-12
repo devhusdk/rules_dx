@@ -589,7 +589,7 @@ fn check_ignores_source_named_target_committed_on_main() {
     let harness = Harness::umbrella_clean("umbrella-check-source-target");
     let root = harness.workspace.clone();
     let git = |args: &[&str]| {
-        drop(dx_test_scratch::git(&root, &root, args).unwrap());
+        drop(dx_test_scratch::git_ok(&root, &root, args));
     };
     git(&["init", "-q", "-b", "main"]);
     harness.write_source("src/x/target/Foo.java", "class Foo {}");
@@ -2843,7 +2843,7 @@ fn check_affected_hints_name_dx_check_apply_with_the_affected_flag() {
 fn commits_harness(name: &str, config: &str, subject: &str) -> (Harness, Invocation) {
     let harness = Harness::umbrella_clean(name);
     let root = harness.workspace.clone();
-    let git = |args: &[&str]| dx_test_scratch::git(&root, &root, args).unwrap();
+    let git = |args: &[&str]| dx_test_scratch::git_ok(&root, &root, args);
     drop(git(&["init", "-q"]));
     drop(git(&["commit", "-q", "--allow-empty", "-m", "base"]));
     let base = git(&["rev-parse", "HEAD"]);
@@ -2900,7 +2900,7 @@ fn check_affected_skips_the_commits_phase_without_the_key() {
 fn patches_harness(name: &str, version: &str, output: &str) -> (Harness, Invocation) {
     let harness = Harness::umbrella_clean(name);
     let root = harness.workspace.clone();
-    let git = |args: &[&str]| dx_test_scratch::git(&root, &root, args).unwrap();
+    let git = |args: &[&str]| dx_test_scratch::git_ok(&root, &root, args);
     drop(git(&["init", "-q"]));
     harness.write_source("MODULE.bazel", PATCHED_MODULE);
     harness.write_source("patches/upstream.py", "");

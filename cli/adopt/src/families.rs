@@ -912,7 +912,11 @@ mod tests {
             write(dir.path(), file, "").unwrap();
         }
         if with_git {
-            let _output_2 = dx_test_scratch::git(dir.path(), dir.path(), &["init", "-q"]).unwrap();
+            drop(dx_test_scratch::git_ok(
+                dir.path(),
+                dir.path(),
+                &["init", "-q"],
+            ));
         }
         dir
     }
@@ -936,7 +940,11 @@ mod tests {
     #[test]
     fn a_broken_git_dir_under_a_parent_repo_is_walked() {
         let outer = tempdir("families");
-        let _output = dx_test_scratch::git(outer.path(), outer.path(), &["init", "-q"]).unwrap();
+        drop(dx_test_scratch::git_ok(
+            outer.path(),
+            outer.path(),
+            &["init", "-q"],
+        ));
         let root = outer.path().join("app");
         write(&root, MODULE_FILE, MODULE).unwrap();
         for file in ["src/A.java", ".git/x.go", "bazel-out/y.go"] {

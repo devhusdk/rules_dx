@@ -396,10 +396,11 @@ no_color_tests! {
 #[test]
 fn worktree_release_relative_path_uses_the_working_directory() {
     let ws = sample_workspace("dx-startup-wt-release-ws-");
-    drop(
-        dx_test_scratch::git(ws.path(), ws.path(), &["init", "--quiet"])
-            .expect("git init the workspace"),
-    );
+    drop(dx_test_scratch::git_ok(
+        ws.path(),
+        ws.path(),
+        &["init", "--quiet"],
+    ));
     let runfiles = dx_test_scratch::tempdir("dx-startup-wt-release-runfiles-");
     let outside = dx_test_scratch::tempdir("dx-startup-wt-release-outside-");
     let cache = dx_test_scratch::tempdir("dx-startup-wt-release-cache-");

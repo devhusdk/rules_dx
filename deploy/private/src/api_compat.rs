@@ -578,10 +578,14 @@ mod tests {
             "name: x\n",
         )
         .expect("write");
-        drop(dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap());
-        drop(dx_test_scratch::git(&repo, &repo, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(&repo, &repo, &["commit", "-q", "-m", "x"]).unwrap());
-        drop(dx_test_scratch::git(&repo, &repo, &["tag", "v1.0.0"]).unwrap());
+        drop(dx_test_scratch::git_ok(&repo, &repo, &["init", "-q"]));
+        drop(dx_test_scratch::git_ok(&repo, &repo, &["add", "."]));
+        drop(dx_test_scratch::git_ok(
+            &repo,
+            &repo,
+            &["commit", "-q", "-m", "x"],
+        ));
+        drop(dx_test_scratch::git_ok(&repo, &repo, &["tag", "v1.0.0"]));
         let dest = root.join("dest");
         assert!(
             export_git_dir(
@@ -645,9 +649,13 @@ mod tests {
         let repo = root.join("repo");
         fs::create_dir_all(repo.join("pkg/src")).expect("dirs");
         fs::write(repo.join("pkg/src/lib.rs"), "pub fn a() {}\n").expect("write");
-        drop(dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap());
-        drop(dx_test_scratch::git(&repo, &repo, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(&repo, &repo, &["commit", "-q", "-m", "x"]).unwrap());
+        drop(dx_test_scratch::git_ok(&repo, &repo, &["init", "-q"]));
+        drop(dx_test_scratch::git_ok(&repo, &repo, &["add", "."]));
+        drop(dx_test_scratch::git_ok(
+            &repo,
+            &repo,
+            &["commit", "-q", "-m", "x"],
+        ));
         let blocker = root.join("blocker");
         fs::write(&blocker, "x").expect("write");
         let error = export_git_dir(

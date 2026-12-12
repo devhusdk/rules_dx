@@ -219,9 +219,7 @@ fn cargo_member_globs_expand_and_skip_excluded_matches() {
         ("rs/deep/a/b/Cargo.toml", package("deep-b")),
         ("rs/deep/a/b/c/Cargo.toml", package("deep-c")),
     ] {
-        let path = root.join(rel);
-        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        fs::write(path, text).expect("write");
+        drop(dx_testing::write_at(root, rel, text));
     }
     let registry = load(root).expect("loads").expect("hubs");
     assert_eq!(
@@ -275,9 +273,7 @@ fn unbuilt_cargo_packages_lists_member_dirs_without_a_build_file() {
         ("legacy/BUILD", String::new()),
         ("virtual/Cargo.toml", "[workspace]\n".to_owned()),
     ] {
-        let path = root.join(rel);
-        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        fs::write(path, text).expect("write");
+        drop(dx_testing::write_at(root, rel, text));
     }
     assert_eq!(unbuilt_cargo_packages(root), ["new"]);
     fs::remove_file(root.join(MODULE_BAZEL)).expect("rm");

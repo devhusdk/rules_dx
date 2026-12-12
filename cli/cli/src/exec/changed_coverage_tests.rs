@@ -420,9 +420,7 @@ fn real_git_counts_renames_untracked_files_and_a_nested_workspace() {
     let root = repo.path();
     let git = |args: &[&str]| dx_test_scratch::git_ok(root, root, args);
     let write = |path: &str, text: &str| {
-        let full = root.join(path);
-        fs::create_dir_all(full.parent().expect("parent")).expect("mkdir");
-        fs::write(full, text).expect("write");
+        drop(dx_testing::write_at(root, path, text));
     };
     let body: String = (1i32..=20i32)
         .map(|n| format!("line_{n} = {n}\n"))
@@ -499,9 +497,11 @@ fn untracked_non_utf8_source_counts_every_line() {
         "v2 cell linux_x86_64\nprod source src/a.py\nprod source src/n.py\n",
         "SF:src/a.py\nDA:1,1\nend_of_record\nSF:src/n.py\nDA:1,1\nDA:2,0\nend_of_record\n",
     );
-    let full = harness.workspace.join("src/n.py");
-    fs::create_dir_all(full.parent().expect("parent")).expect("parent dir");
-    fs::write(&full, b"a = 1\nb = '\xe9'\n").expect("latin-1 source");
+    drop(dx_testing::write_at(
+        &harness.workspace,
+        "src/n.py",
+        b"a = 1\nb = '\xe9'\n",
+    ));
     script_changes(&harness, "", "src/n.py\0");
     coverage_minimums(&harness, "min_changed_lines = 60");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);

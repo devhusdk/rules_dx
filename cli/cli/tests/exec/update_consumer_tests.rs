@@ -182,8 +182,7 @@ fn consumer_without_pinned_uv_is_unavailable_and_never_clean() {
 
 fn script_resolution(harness: &Harness, base: &Path, rel: &str) {
     let file = base.join(rel);
-    fs::create_dir_all(file.parent().expect("parent")).expect("dir");
-    fs::write(&file, b"").expect("tool");
+    dx_testing::write(&file, b"");
     harness.query.outputs.borrow_mut().push(QueryResult {
         code: Some(0i32),
         stderr: Vec::new(),

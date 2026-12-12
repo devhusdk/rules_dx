@@ -203,8 +203,7 @@ fn coverage_min_coverage_fails_without_executable_lines() {
 fn coverage_min_coverage_rejects_invalid_markers() {
     let harness = Harness::new("cov-threshold-markers");
     let source = harness.workspace.join("src/lib.rs");
-    fs::create_dir_all(source.parent().expect("parent")).expect("mkdir");
-    fs::write(&source, "// LCOV_EXCL_LINE\nfn a() {}\n").expect("write");
+    dx_testing::write(&source, "// LCOV_EXCL_LINE\nfn a() {}\n");
     let uri = write_bep_artifact(
         &harness,
         "coverage.dat",
@@ -228,8 +227,7 @@ fn coverage_min_coverage_rejects_invalid_markers() {
 fn coverage_min_coverage_counts_d_sources() {
     let harness = Harness::new("cov-threshold-d");
     let source = harness.workspace.join("src/adder.d");
-    fs::create_dir_all(source.parent().expect("parent")).expect("mkdir");
-    fs::write(&source, "int add(int a, int b) {\n    return a + b;\n}\n").expect("write");
+    dx_testing::write(&source, "int add(int a, int b) {\n    return a + b;\n}\n");
     let uri = write_bep_artifact(
         &harness,
         "coverage.dat",

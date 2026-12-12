@@ -436,9 +436,7 @@ fn tree_swap_publish_failure_restores_previous_tree() {
     fs::create_dir_all(&swap.current).expect("bin dir");
     fs::write(swap.current.join("old"), "old").expect("old");
     let reason = install_reason(publish_tree_swap(&swap).unwrap_err());
-    assert!(
-        reason.contains("cannot publish staged tree") && !reason.contains("cannot restore")
-    );
+    assert!(reason.contains("cannot publish staged tree") && !reason.contains("cannot restore"));
     assert!(swap.current.join("old").exists());
     assert!(!swap.retired.exists());
     scratch.close().expect("cleanup");

@@ -23,9 +23,5 @@ pub fn read_sysctl(key: &str) -> Option<String> {
 #[inline]
 #[must_use]
 pub fn host_arch() -> Option<Arch> {
-    Some(host_arch_for(
-        Os::host(),
-        Arch::parse(ARCH)?,
-        &read_sysctl,
-    ))
+    Some(host_arch_for(Os::host(), Arch::parse(ARCH)?, &read_sysctl))
 }

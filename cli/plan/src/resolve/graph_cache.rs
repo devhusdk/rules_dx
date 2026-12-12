@@ -181,10 +181,7 @@ impl QueryRunner for PersistentGraphQuery<'_> {
         }
         let mut result = self.inner.run_query(argv, cwd)?;
         if result.code == Some(0i32) {
-            if let Some(records) = core::str::from_utf8(&result.stdout)
-                .ok()
-                .and_then(compact)
-            {
+            if let Some(records) = core::str::from_utf8(&result.stdout).ok().and_then(compact) {
                 result.stdout = records;
             }
             cache.write(&result.stdout);

@@ -5,8 +5,8 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use dx_module_bazel::{LoadError, ModuleFile, Value, include_rel, load_with_includes};
 use dx_host_env::Arch;
+use dx_module_bazel::{LoadError, ModuleFile, Value, include_rel, load_with_includes};
 use dx_path::host::Os;
 use dx_path_resolve::lookup::find_in;
 use dx_platforms::HOST_PLATFORMS;

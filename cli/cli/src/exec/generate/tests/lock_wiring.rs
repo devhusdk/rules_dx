@@ -294,7 +294,11 @@ fn a_clean_tidy_check_is_not_rerun_until_a_module_input_changes() {
             module_launches_of(&harness, "tidy"),
         )
     };
-    assert_eq!(run("first"), (0, 1), "a clean tidy also proves the lock current");
+    assert_eq!(
+        run("first"),
+        (0, 1),
+        "a clean tidy also proves the lock current"
+    );
     write_settled(&harness, "notes.md", "# notes\n");
     assert_eq!(run("root data edit"), (0, 1), "the check does not rerun");
     write_settled(

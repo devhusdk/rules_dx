@@ -281,8 +281,7 @@ fn request_tools_become_real_tools() {
         search_paths: vec![venv],
         upstream: vec![PathBuf::from("out/ruff.diag")],
     };
-    let tool =
-        real_tool("ruff", &entry, cwd.as_deref(), &SourcePaths::default()).expect("tool");
+    let tool = real_tool("ruff", &entry, cwd.as_deref(), &SourcePaths::default()).expect("tool");
     assert_eq!(tool.binary, PathBuf::from("/work/bin/ruff"));
     assert_eq!(tool.config_rel.as_deref(), Some("ruff.toml"));
     assert_eq!(tool.edition.as_deref(), Some("3.9"));

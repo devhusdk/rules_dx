@@ -408,7 +408,6 @@ rust_binary(
     crate_root = "starlark_harness.rs",
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
     deps = [
-        "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
         "@dx_crates//serde_json",
     ],

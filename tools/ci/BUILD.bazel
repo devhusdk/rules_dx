@@ -82,7 +82,10 @@ E2E_CONSUMER_ENV = {
 
 E2E_PREBUILT_DATA = E2E_CONSUMER_DATA + ["@dx_gazelle//:gazelle"]
 
-E2E_PREBUILT_ENV = dict(E2E_CONSUMER_ENV, DX_E2E_GAZELLE = "$(rlocationpath @dx_gazelle//:gazelle)")
+E2E_PREBUILT_ENV = dict(
+    E2E_CONSUMER_ENV,
+    DX_E2E_GAZELLE = "$(rlocationpath @dx_gazelle//:gazelle)",
+)
 
 E2E_CONSUMER_DEPS = [
     "//cli/path:dx_path",

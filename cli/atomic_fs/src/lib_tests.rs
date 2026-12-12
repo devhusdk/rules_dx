@@ -369,8 +369,7 @@ fn a_directory_that_cannot_sync_counts_as_synced() {
     dir_sync_outcome(Ok(())).expect("sync outcome is ok");
     dir_sync_outcome(Err(io::ErrorKind::InvalidInput.into())).expect("sync outcome is ok");
     dir_sync_outcome(Err(io::ErrorKind::Unsupported.into())).expect("sync outcome is ok");
-    let failed =
-        dir_sync_outcome(Err(io::ErrorKind::Other.into())).expect_err("other errors stay");
+    let failed = dir_sync_outcome(Err(io::ErrorKind::Other.into())).expect_err("other errors stay");
     assert_eq!(failed.kind(), io::ErrorKind::Other);
 }
 
@@ -530,8 +529,8 @@ fn copy_atomic_missing_source_leaves_no_staging_file() {
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-missing-");
     let out = scratch.path().join("out");
     fs::create_dir_all(&out).expect("mkdir out");
-    let err = copy_atomic(&scratch.path().join("absent"), &out.join("dest"))
-        .expect_err("missing source");
+    let err =
+        copy_atomic(&scratch.path().join("absent"), &out.join("dest")).expect_err("missing source");
     assert_eq!(err.kind(), io::ErrorKind::NotFound);
     assert_eq!(names_in(&out), Vec::<String>::new());
     scratch.close().expect("cleanup");

@@ -14,10 +14,8 @@ fn roots_are_sorted_unique_and_include_the_scratch_root() {
 
 #[test]
 fn the_same_collection_under_two_roots_is_rejected() {
-    let err = ansible_collections_roots([
-        "a/ansible_collections/x/y/f",
-        "b/ansible_collections/x/y/f",
-    ])
-    .expect_err("duplicate");
+    let err =
+        ansible_collections_roots(["a/ansible_collections/x/y/f", "b/ansible_collections/x/y/f"])
+            .expect_err("duplicate");
     assert!(err.contains("x.y"), "{err}");
 }

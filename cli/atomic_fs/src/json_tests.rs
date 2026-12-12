@@ -40,13 +40,12 @@ fn files_round_trip_and_report_their_path() {
         std::fs::read_to_string(&path).expect("reads"),
         "{\n  \"a\": [\n    1,\n    2\n  ],\n  \"b\": \"x\"\n}\n"
     );
-    let (bytes, back): (Vec<u8>, serde_json::Value) =
-        read_json_bytes(&path).expect("reads json");
+    let (bytes, back): (Vec<u8>, serde_json::Value) = read_json_bytes(&path).expect("reads json");
     assert_eq!(back, value);
     assert_eq!(bytes, std::fs::read(&path).expect("reads bytes"));
 
-    let missing = read_json::<serde_json::Value>(&dir.path().join("missing.json"))
-        .expect_err("missing file");
+    let missing =
+        read_json::<serde_json::Value>(&dir.path().join("missing.json")).expect_err("missing file");
     assert!(matches!(missing, JsonError::Io(PathIoError::Read { .. })));
 
     std::fs::write(&path, "{").expect("writes bad json");

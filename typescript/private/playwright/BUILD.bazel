@@ -21,10 +21,8 @@ js_library(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob([
-        "*.bzl",
+    srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
-    ]) + [
         "chromium_env.cjs",
         "pins.cjs",
         "runner.cjs",

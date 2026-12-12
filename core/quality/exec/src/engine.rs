@@ -523,7 +523,9 @@ impl Engine<'_> {
                 let already_clean = round == 1
                     && clean.get(index) == Some(&true)
                     && stage.fix.as_ref().is_some_and(|fix| fix.clean_skips_fix)
-                    && targets.iter().all(|path| current.get(path) == initial.get(path));
+                    && targets
+                        .iter()
+                        .all(|path| current.get(path) == initial.get(path));
                 if already_clean {
                     continue;
                 }

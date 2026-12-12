@@ -65,9 +65,7 @@ fn publish_pointer_drops_the_stage_when_the_swap_fails() {
     fs::create_dir_all(real.join("occupied")).expect("occupied");
     let stage = scratch.path().join("stage");
     create_pointer(&real, &stage, PointerKind::Directory).expect("stage");
-    assert!(
-        publish_pointer(&stage, &real.join("occupied"), PointerKind::Directory, true).is_err()
-    );
+    assert!(publish_pointer(&stage, &real.join("occupied"), PointerKind::Directory, true).is_err());
     assert_eq!(classify(&stage).expect("stage"), EntryKind::Missing);
     scratch.close().expect("cleanup");
 }
@@ -265,8 +263,7 @@ fn materialize_required_link_keeps_its_identity() {
     fs::write(&source, b"tool\n").expect("source");
     let destination = scratch.path().join("current");
     assert_eq!(
-        materialize_file(&source, &destination, LinkPolicy::RequireLink)
-            .expect("required link"),
+        materialize_file(&source, &destination, LinkPolicy::RequireLink).expect("required link"),
         Mechanism::Linked
     );
     assert_eq!(fs::read_link(&destination).expect("link identity"), source);

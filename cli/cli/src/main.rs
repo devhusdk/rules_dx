@@ -212,12 +212,13 @@ fn main() {
 // LCOV_EXCL_START - reason: thin multicall shim, issue: 6517
 fn run_as_tool() -> Option<i32> {
     use dx_cli::multicall::{Tool, subcommand_for, tool_for};
+    use dx_path::host::Os;
     let mut args = env::args_os().peekable();
     let argv0 = args.next()?;
-    let tool = if let Some(tool) = tool_for(&argv0) {
+    let tool = if let Some(tool) = tool_for(Os::host(), &argv0) {
         tool
     } else {
-        let tool = subcommand_for(args.peek()?)?;
+        let tool = subcommand_for(Os::host(), args.peek()?)?;
         let _subcommand = args.next();
         tool
     };
@@ -271,6 +272,8 @@ fn run_as_tool() -> Option<i32> {
         Tool::AppimagePacker => i32::from(appimage_packer::run(&lossy(args))),
         #[cfg(not(windows))]
         Tool::AppimageFile => i32::from(appimage_packer::refuse_file()),
+        #[cfg(windows)]
+        Tool::AppleOps | Tool::AppimagePacker | Tool::AppimageFile => return None,
         Tool::QtRustBridge => qt_rust_bridge::run_process(&lossy(args)),
         Tool::BeamExtract => dx_docs_beam_extract::run_process(&lossy(args)),
         Tool::CcExtract => dx_docs_cc_extract::run_process(&lossy(args)),

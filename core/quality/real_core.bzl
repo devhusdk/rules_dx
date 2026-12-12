@@ -85,9 +85,7 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
         if kind == "toolchain":
             if has_toolchain:
                 binaries[tool] = cfg.toolchain.file(ctx, spec["toolchain_file"])
-                runtime_files = getattr(cfg.toolchain, "runtime_files", None)
-                if runtime_files:
-                    extra[tool] = runtime_files(ctx)
+                extra[tool] = cfg.toolchain.runtime_files(ctx)
             continue
         flag = real_tool_flag(spec, tool)
         tool_target = _tool_binary(cfg, ctx, tool)

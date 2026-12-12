@@ -1,7 +1,7 @@
 """Fails analysis unless the target platform resolves to the expected C and C++ toolchain."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
-load("@bazel_tools//tools/cpp:toolchain_utils.bzl", "find_cpp_toolchain", "use_cpp_toolchain")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cpp_toolchain", "use_cc_toolchain")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 APPLE_SUPPORT_TOOLCHAIN_ID = str(Label("@apple_support//toolchain:toolchain"))
@@ -20,7 +20,7 @@ resolved_cc_toolchain = rule(
         "expected": attr.string(mandatory = True),
     },
     fragments = ["cpp"],
-    toolchains = use_cpp_toolchain(),
+    toolchains = use_cc_toolchain(),
 )
 
 def _analyzes_impl(ctx):

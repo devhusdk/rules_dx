@@ -894,6 +894,26 @@ func TestGenerateCargoCratesHub(t *testing.T) {
 		t.Errorf("kept aliases and exact crates loads = %v, want none", got)
 	}
 
+	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\nedition = \"2024\"\n")
+	_, result = generate("", rule.EmptyFile("BUILD.bazel", ""))
+	text = "load(\"@hub//app:data.bzl\", \"aliases\")\n"
+	for _, r := range result.Gen {
+		text += fmt.Sprintf("%s(\n    name = %q,\n    aliases = aliases(),\n    crate_root = %q,\n)\n", r.Kind(), r.Name(), r.AttrString("crate_root"))
+	}
+	stale, err := rule.LoadData("BUILD.bazel", "", []byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	generate("", stale)
+	for _, r := range stale.Rules {
+		if r.Attr("aliases") != nil {
+			t.Errorf("%s keeps a stale aliases call", r.Name())
+		}
+	}
+	if got := symbols(stale); len(got) != 0 {
+		t.Errorf("stale aliases loads = %v, want none", got)
+	}
+
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"renamed-app\"\nedition = \"2024\"\n")
 	l, result = generate("", nil)
 	if len(result.Gen) != 0 || len(l.errors) != 1 || l.errors[0].Message != "rust: //: loading @hub//renamed-app:data.bzl needs an existing BUILD.bazel; create an empty one" {

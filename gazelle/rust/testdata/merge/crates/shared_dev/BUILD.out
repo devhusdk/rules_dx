@@ -4,7 +4,6 @@ rust_test(
     name = "json_test",
     size = "small",
     srcs = ["json_test.rs"],
-    aliases = aliases(),
     crate_name = "json_test",
     crate_root = "json_test.rs",
     deps = ["@crates//serde_json"],
@@ -14,7 +13,6 @@ rust_test(
     name = "toml_test",
     size = "small",
     srcs = ["toml_test.rs"],
-    aliases = aliases(),
     crate_name = "toml_test",
     crate_root = "toml_test.rs",
     deps = [

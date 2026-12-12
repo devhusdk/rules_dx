@@ -31,7 +31,7 @@ fn cgroup_limits_ignore_unlimited_and_junk() {
 
 #[test]
 fn the_tightest_limit_up_the_cgroup_tree_wins() {
-    let scratch = dx_test_scratch::scratch("dx-slot-pool-cgroup-v2-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-slot-pool-cgroup-v2-");
     let root = scratch.path();
     let leaf = root.join("a").join("b");
     fs::create_dir_all(&leaf).expect("dirs");
@@ -46,7 +46,7 @@ fn the_tightest_limit_up_the_cgroup_tree_wins() {
 
 #[test]
 fn a_v1_memory_controller_limit_combines_with_v2() {
-    let scratch = dx_test_scratch::scratch("dx-slot-pool-cgroup-v1-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-slot-pool-cgroup-v1-");
     let root = scratch.path();
     let group = root.join("memory").join("g");
     fs::create_dir_all(&group).expect("dirs");
@@ -119,7 +119,7 @@ fn unknown_memory_keeps_a_fixed_heap() {
 
 #[test]
 fn a_cgroup_cap_sizes_the_budget_like_a_smaller_machine() {
-    let scratch = dx_test_scratch::scratch("dx-slot-pool-cgroup-budget-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-slot-pool-cgroup-budget-");
     fs::write(scratch.path().join("memory.max"), format!("{}\n", 16 * GIB)).expect("cap");
     let cap = cgroup_limit_in("0::/\n", scratch.path());
     let capped = Budget::new(cap, BYTES_PER_SLOT);

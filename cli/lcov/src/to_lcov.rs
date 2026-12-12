@@ -163,7 +163,7 @@ mod tests {
     fn reads_and_writes_non_utf8_paths() {
         use std::ffi::OsString;
         use std::os::unix::ffi::OsStringExt as _;
-        let scratch = dx_test_scratch::scratch("to_lcov_raw").expect("temp dir");
+        let scratch = dx_test_scratch::tempdir("to_lcov_raw");
         let dir = scratch.path();
         let mut name = OsString::from_vec(b"in-\xff.xml".to_vec());
         let input = dir.join(&name);
@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn converts_cobertura_end_to_end() {
-        let scratch = dx_test_scratch::scratch("to_lcov").expect("temp dir");
+        let scratch = dx_test_scratch::tempdir("to_lcov");
         let dir = scratch.path();
         let input = dir.join("cobertura.xml");
         let output = dir.join("coverage.dat");
@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn replaces_an_existing_output_whole() {
-        let scratch = dx_test_scratch::scratch("to_lcov_replace").expect("temp dir");
+        let scratch = dx_test_scratch::tempdir("to_lcov_replace");
         let dir = scratch.path();
         let input = dir.join("clover.xml");
         let output = dir.join("coverage.dat");
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn reports_unreadable_input_sources_and_unwritable_output() {
-        let scratch = dx_test_scratch::scratch("to_lcov_err").expect("temp dir");
+        let scratch = dx_test_scratch::tempdir("to_lcov_err");
         let dir = scratch.path();
         let input = dir.join("clover.xml");
         fs::write(

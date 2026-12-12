@@ -8,7 +8,7 @@ use dx_testing::cli::strings;
 
 #[test]
 fn readme_outside_every_rule_selects_nothing() {
-    let scratch = dx_test_scratch::scratch("dx-changed-unrelated-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-unrelated-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "BUILD.bazel", "").unwrap();
@@ -36,7 +36,7 @@ fn readme_outside_every_rule_selects_nothing() {
 
 #[test]
 fn added_file_a_glob_matches_selects_its_owner() {
-    let scratch = dx_test_scratch::scratch("dx-changed-glob-added-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-glob-added-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "pkg/new.py", "x = 1\n").unwrap();
@@ -59,7 +59,7 @@ fn added_file_a_glob_matches_selects_its_owner() {
 
 #[test]
 fn spaced_names_resolve_verbatim() {
-    let scratch = dx_test_scratch::scratch("dx-changed-spaced-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-spaced-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "pkg/space name.py", "x = 1\n").unwrap();
@@ -79,7 +79,7 @@ fn spaced_names_resolve_verbatim() {
 
 #[test]
 fn ownership_failures_stay_query_failed() {
-    let scratch = dx_test_scratch::scratch("dx-changed-owner-fail-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-owner-fail-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -104,7 +104,7 @@ fn ownership_failures_stay_query_failed() {
 
 #[test]
 fn partially_owned_batches_select_only_the_owners() {
-    let scratch = dx_test_scratch::scratch("dx-changed-partial-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-partial-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "pkg/owned.py", "x = 1\n").unwrap();

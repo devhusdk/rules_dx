@@ -331,7 +331,7 @@ mod tests {
     }
 
     fn workspace_with(content: &str) -> TempDir {
-        let dir = dx_test_scratch::scratch("dx-reconcile-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-reconcile-");
         std::fs::write(dir.path().join("a.py"), content).expect("write");
         dir
     }

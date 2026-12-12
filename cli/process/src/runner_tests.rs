@@ -32,7 +32,7 @@ fn cancelling() -> BinaryLauncher {
 #[test]
 fn run_keeps_exit_codes() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     for code in [0i32, 3i32, 42i32] {
         let argv = probe_argv(&[&format!("--exit-code={code}")]);
@@ -44,7 +44,7 @@ fn run_keeps_exit_codes() {
 #[test]
 fn run_passes_extra_env() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     let argv = probe_argv(&["--require-env=DX_RUNNER_PROBE=forwarded"]);
     let ok = runner()
@@ -60,7 +60,7 @@ fn run_passes_extra_env() {
 #[test]
 fn run_hermetic_clears_ambient_env() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     let argv = probe_argv(&["--forbid-env=TEST_SRCDIR"]);
     let hermetic = runner().run_hermetic(&argv, cwd, &[]).expect("hermetic");
@@ -72,7 +72,7 @@ fn run_hermetic_clears_ambient_env() {
 #[test]
 fn run_hermetic_forwards_extra_env() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     let argv = probe_argv(&["--require-env=DX_RUNNER_PROBE=forwarded"]);
     let status = runner()
@@ -84,7 +84,7 @@ fn run_hermetic_forwards_extra_env() {
 #[test]
 fn bad_invocations_are_errors() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     let empty = runner().run(&[], cwd, &[]).expect_err("empty argv");
     assert_eq!(empty.kind(), io::ErrorKind::InvalidInput);
@@ -97,7 +97,7 @@ fn bad_invocations_are_errors() {
 #[test]
 fn run_withdrawable_honours_withdraw() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     let argv = probe_argv(&["--exit-code=5"]);
     let withdrawn = runner()
@@ -112,7 +112,7 @@ fn run_withdrawable_honours_withdraw() {
 
 #[test]
 fn cancellation_reports_through_on_stop() {
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     let argv = probe_argv(&["--exit-code=0"]);
     let status = cancelling().run(&argv, cwd, &[]).expect("run");
@@ -131,7 +131,7 @@ fn cancellation_reports_through_on_stop() {
 
 #[test]
 fn stream_spec_follows_flags() {
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     let argv = probe_argv(&[]);
     let hermetic = stream_spec(&argv, cwd, &[("A", "b")], true, true, Vec::new(), true);
@@ -183,9 +183,9 @@ fn bazel_probe(dir: &Path) -> String {
 fn a_withdrawable_bazel_build_keeps_its_stderr() {
     use std::io::IsTerminal as _;
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
-    let tail_scratch = dx_test_scratch::scratch("dx-runner-bazel-tail").unwrap();
+    let tail_scratch = dx_test_scratch::tempdir("dx-runner-bazel-tail");
     let argv = [
         bazel_probe(tail_scratch.path()),
         "--stderr-text=lockfile_mode=error".to_owned(),
@@ -206,7 +206,7 @@ fn a_withdrawable_bazel_build_keeps_its_stderr() {
 
 #[test]
 fn free_disk_bytes_delegates() {
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     assert_ne!(runner().free_disk_bytes(cwd), None);
 }
@@ -245,7 +245,7 @@ fn detached_descendant_argv(gate: &Path) -> Vec<String> {
 #[test]
 fn run_returns_while_a_descendant_keeps_stdout() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-runner-held-stdout").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-held-stdout");
     let cwd = scratch.path();
     let alive = cwd.join("descendant.alive");
     let finished = cwd.join("descendant.finished");
@@ -274,10 +274,10 @@ fn run_returns_while_a_descendant_keeps_stdout() {
 #[test]
 fn run_app_hands_held_lock_to_detached_descendant() {
     let _serial = dx_testing::spawning();
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     let gate = cwd.join("descendant.gate");
-    let held_scratch = dx_test_scratch::scratch("dx-run-app-held").unwrap();
+    let held_scratch = dx_test_scratch::tempdir("dx-run-app-held");
     let path = held_scratch.path().join("busy");
     let held = lease::try_lock_file_shared(&path, true)
         .expect("lock")
@@ -299,10 +299,10 @@ fn run_app_hands_held_lock_to_detached_descendant() {
 #[test]
 fn holding_run_does_not_inherit_held() {
     let _serial = dx_testing::spawning();
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     let gate = cwd.join("descendant.gate");
-    let holding_scratch = dx_test_scratch::scratch("dx-holding-run").unwrap();
+    let holding_scratch = dx_test_scratch::tempdir("dx-holding-run");
     let path = holding_scratch.path().join("busy");
     let held = lease::try_lock_file_shared(&path, true)
         .expect("lock")
@@ -383,7 +383,7 @@ fn pinned_tool_reads_the_environment() {
 #[test]
 fn run_app_with_withdraw_runs_and_withdraws() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     let argv = probe_argv(&["--exit-code=4"]);
     let ran = runner()
@@ -399,7 +399,7 @@ fn run_app_with_withdraw_runs_and_withdraws() {
 #[test]
 fn holding_forwards_every_runner_call() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     let inner = runner();
     let holding = Holding::new(&inner, Vec::new());
@@ -435,7 +435,7 @@ fn holding_forwards_every_runner_call() {
 #[test]
 fn tool_version_returns_the_first_line() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-runner-version").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-runner-version");
     let tool = scratch
         .path()
         .join(dx_path::host::host_filename("version-line"));

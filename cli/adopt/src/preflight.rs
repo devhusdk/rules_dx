@@ -493,7 +493,7 @@ mod tests {
     const RUST_EXT: &str = "my = use_extension(\"@rules_rust//rust:extensions.bzl\", \"rust\")\n";
 
     fn scratch(files: &[(&str, &str)]) -> TempDir {
-        let dir = dx_test_scratch::scratch("dx-preflight-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-preflight-");
         for &(path, content) in files {
             let _file = dx_testing::write_at(dir.path(), path, content);
         }

@@ -216,7 +216,7 @@ pub fn plan_avro_cpp(root: &Path) -> Result<AvroCpp, AdoptError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_test_scratch::{scratch, write};
+    use dx_test_scratch::{tempdir, write};
 
     const MODULE: &str =
         "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
@@ -247,7 +247,7 @@ mod tests {
     }
 
     fn fires(build_path: &str, build: &str) -> bool {
-        let dir = scratch("avro_cpp_fires").unwrap();
+        let dir = tempdir("avro_cpp_fires");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), build_path, build).unwrap();
         !plan_avro_cpp(dir.path()).expect("plan").edits.is_empty()
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn adds_the_dependency_and_overrides_the_first_time() {
-        let dir = scratch("avro_cpp_first").unwrap();
+        let dir = tempdir("avro_cpp_first");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), "svc/BUILD.bazel", BUILD).unwrap();
         let plan = plan_avro_cpp(dir.path()).expect("plan");
@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn a_second_run_plans_nothing() {
-        let dir = scratch("avro_cpp_again").unwrap();
+        let dir = tempdir("avro_cpp_again");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), "svc/BUILD.bazel", BUILD).unwrap();
         let plan = plan_avro_cpp(dir.path()).expect("plan");
@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn keeps_a_dependency_and_extension_the_user_wrote() {
-        let dir = scratch("avro_cpp_user").unwrap();
+        let dir = tempdir("avro_cpp_user");
         let module = format!(
             "{MODULE}bazel_dep(name = \"avro-cpp\", version = \"1.11.0\")\nx = use_extension(\"@rules_dx//avro:extensions.bzl\", \"avro_cc\")\n"
         );
@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn keeps_an_override_the_user_wrote() {
-        let dir = scratch("avro_cpp_archive").unwrap();
+        let dir = tempdir("avro_cpp_archive");
         let module = format!(
             "{MODULE}archive_override(\n    module_name = \"avro-cpp\",\n    urls = [\"https://example.com/avro.tar.gz\"],\n)\n"
         );
@@ -313,7 +313,7 @@ mod tests {
 
     #[test]
     fn an_included_file_with_everything_plans_no_edit() {
-        let dir = scratch("avro_cpp_included").unwrap();
+        let dir = tempdir("avro_cpp_included");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), "BUILD.bazel", BUILD).unwrap();
         let first = plan_avro_cpp(dir.path()).expect("plan");
@@ -330,7 +330,7 @@ mod tests {
 
     #[test]
     fn an_included_dependency_and_override_are_not_planned_again() {
-        let dir = scratch("avro_cpp_included_dep").unwrap();
+        let dir = tempdir("avro_cpp_included_dep");
         let module = format!("{MODULE}include(\"//:deps.MODULE.bazel\")\n");
         write(dir.path(), MODULE_FILE, &module).unwrap();
         write(
@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn a_schema_with_rules_cc_in_an_include_fires() {
-        let dir = scratch("avro_cpp_included_rules_cc").unwrap();
+        let dir = tempdir("avro_cpp_included_rules_cc");
         let module = format!("{MODULE}include(\"//:deps.MODULE.bazel\")\n");
         write(dir.path(), MODULE_FILE, &module).unwrap();
         write(
@@ -381,7 +381,7 @@ mod tests {
 
     #[test]
     fn plans_nothing_for_a_nested_module() {
-        let dir = scratch("avro_cpp_nested_module").unwrap();
+        let dir = tempdir("avro_cpp_nested_module");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), "sub/MODULE.bazel", "module(name = \"sub\")\n").unwrap();
         write(dir.path(), "sub/BUILD.bazel", BUILD).unwrap();
@@ -390,7 +390,7 @@ mod tests {
 
     #[test]
     fn fires_for_a_schema_with_rules_cc_and_no_build_file() {
-        let dir = scratch("avro_cpp_schema_rules_cc").unwrap();
+        let dir = tempdir("avro_cpp_schema_rules_cc");
         let module = format!("{MODULE}bazel_dep(name = \"rules_cc\", version = \"0.2.0\")\n");
         write(dir.path(), MODULE_FILE, &module).unwrap();
         write(dir.path(), "svc/user.avsc", "{\"type\": \"string\"}\n").unwrap();
@@ -404,7 +404,7 @@ mod tests {
 
     #[test]
     fn plans_nothing_for_a_schema_without_rules_cc() {
-        let dir = scratch("avro_cpp_schema_no_rules_cc").unwrap();
+        let dir = tempdir("avro_cpp_schema_no_rules_cc");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), "svc/user.avsc", "{\"type\": \"string\"}\n").unwrap();
         assert_eq!(plan_avro_cpp(dir.path()).expect("plan"), AvroCpp::default());
@@ -412,7 +412,7 @@ mod tests {
 
     #[test]
     fn plans_nothing_for_a_schema_in_a_nested_module() {
-        let dir = scratch("avro_cpp_schema_nested_module").unwrap();
+        let dir = tempdir("avro_cpp_schema_nested_module");
         let module = format!("{MODULE}bazel_dep(name = \"rules_cc\", version = \"0.2.0\")\n");
         write(dir.path(), MODULE_FILE, &module).unwrap();
         write(dir.path(), "sub/MODULE.bazel", "module(name = \"sub\")\n").unwrap();
@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn plans_nothing_in_rules_dx() {
-        let dir = scratch("avro_cpp_rules_dx").unwrap();
+        let dir = tempdir("avro_cpp_rules_dx");
         write(dir.path(), MODULE_FILE, "module(name = \"rules_dx\")\n").unwrap();
         write(dir.path(), "BUILD.bazel", BUILD).unwrap();
         assert_eq!(plan_avro_cpp(dir.path()).expect("plan"), AvroCpp::default());
@@ -430,7 +430,7 @@ mod tests {
 
     #[test]
     fn plans_nothing_without_avro_cc_library() {
-        let dir = scratch("avro_cpp_none").unwrap();
+        let dir = tempdir("avro_cpp_none");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), "BUILD.bazel", "avro_library(name = \"u\")\n").unwrap();
         assert_eq!(plan_avro_cpp(dir.path()).expect("plan"), AvroCpp::default());

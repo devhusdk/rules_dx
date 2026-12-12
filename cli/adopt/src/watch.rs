@@ -598,7 +598,7 @@ mod tests {
 
     #[test]
     fn bazelignore_lists_relative_dirs() {
-        let scratch = dx_test_scratch::scratch("dx-watch-bazelignore-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-bazelignore-");
         let root = scratch.path();
         fs::write(
             root.join(".bazelignore"),
@@ -646,7 +646,7 @@ mod tests {
     #[test]
     fn only_a_plain_modify_of_directories_is_a_touch() {
         use notify::event::{CreateKind, DataChange, EventKind, ModifyKind};
-        let scratch = dx_test_scratch::scratch("dx-watch-touch-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-touch-");
         let dir = scratch.path().to_path_buf();
         let file = dir.join("main.rs");
         fs::write(&file, "fn main() {}").expect("source");
@@ -668,7 +668,7 @@ mod tests {
     #[test]
     fn plan_skips_symlinks_and_ignored_dirs() {
         use notify::RecursiveMode::{NonRecursive, Recursive};
-        let scratch = dx_test_scratch::scratch("dx-watch-plan-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-plan-");
         let root = scratch.path().join("ws");
         let outside = scratch.path().join("output_base");
         fs::create_dir_all(outside.join("k8-fastbuild/bin")).expect("output base");
@@ -700,7 +700,7 @@ mod tests {
 
     #[test]
     fn polling_session_observes_an_edit() {
-        let scratch = dx_test_scratch::scratch("dx-watch-poll-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-poll-");
         let root = scratch.path().to_path_buf();
         let session = WatchSession::start_with(&root, &[], true).expect("session starts");
         fs::write(root.join("polled.txt"), "edit").expect("write");
@@ -771,7 +771,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn session_adds_no_watches_under_a_bazel_out_symlink_or_ignored_dir() {
-        let scratch = dx_test_scratch::scratch("dx-watch-symlink-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-symlink-");
         let root = scratch.path().join("ws");
         let outside = scratch.path().join("output_base");
         fs::create_dir_all(outside.join("bin")).expect("output base");
@@ -805,7 +805,7 @@ mod tests {
 
     #[test]
     fn session_coalesce_drops_bazelignored_paths() {
-        let scratch = dx_test_scratch::scratch("dx-watch-coalesce-ignore-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-coalesce-ignore-");
         let root = scratch.path().join("ws");
         fs::create_dir_all(root.join("vendor/pkg")).expect("ignored dir");
         fs::write(root.join(".bazelignore"), "vendor\n").expect("bazelignore");
@@ -826,7 +826,7 @@ mod tests {
 
     #[test]
     fn session_coalesces_a_burst_into_one_trigger() {
-        let scratch = dx_test_scratch::scratch("dx-watch-burst-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-burst-");
         let root = scratch.path().to_path_buf();
         let session = WatchSession::start(&root, &[], false).expect("session starts");
         for name in ["one.txt", "two.txt", "three.txt"] {
@@ -851,7 +851,7 @@ mod tests {
 
     #[test]
     fn session_fails_once_its_root_is_removed() {
-        let scratch = dx_test_scratch::scratch("dx-watch-root-gone-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-root-gone-");
         let root = scratch.path().join("ws");
         fs::create_dir_all(&root).expect("watch root");
         let session = WatchSession::start(&root, &[], false).expect("session starts");
@@ -867,7 +867,7 @@ mod tests {
 
     #[test]
     fn session_ignores_generated_outputs() {
-        let scratch = dx_test_scratch::scratch("dx-watch-ignored-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-ignored-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join("bazel-bin")).expect("generated dir");
         fs::create_dir_all(root.join(".dx/local")).expect("state dir");
@@ -886,7 +886,7 @@ mod tests {
 
     #[test]
     fn session_ignores_reads_of_watched_files() {
-        let scratch = dx_test_scratch::scratch("dx-watch-reads-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-reads-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join("src")).expect("source dir");
         fs::write(root.join("src/main.rs"), "fn main() {}").expect("source");
@@ -909,7 +909,7 @@ mod tests {
 
     #[test]
     fn session_ignores_report_files_and_their_staging_siblings() {
-        let scratch = dx_test_scratch::scratch("dx-watch-reports-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-reports-");
         let root = scratch.path().to_path_buf();
         let reports = [root.join("out.sarif"), root.join("reports/lint.sarif")];
         fs::create_dir_all(root.join("reports")).expect("reports dir");
@@ -941,7 +941,7 @@ mod tests {
 
     #[test]
     fn session_ignores_reports_only_by_workspace_relative_path() {
-        let scratch = dx_test_scratch::scratch("dx-watch-reports-rel-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-reports-rel-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join("sub")).expect("mkdir");
         let session =
@@ -963,7 +963,7 @@ mod tests {
 
     #[test]
     fn session_ignores_writes_under_bazelignored_dirs() {
-        let scratch = dx_test_scratch::scratch("dx-watch-session-ignore-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-session-ignore-");
         let root = scratch.path().join("ws");
         fs::create_dir_all(root.join("vendor/pkg")).expect("ignored dir");
         fs::write(root.join(".bazelignore"), "vendor\n").expect("bazelignore");
@@ -982,7 +982,7 @@ mod tests {
 
     #[test]
     fn session_merges_a_burst_split_across_debounce_batches() {
-        let scratch = dx_test_scratch::scratch("dx-watch-split-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-split-");
         let root = scratch.path().to_path_buf();
         let mut session = WatchSession::start(&root, &[], false).expect("session starts");
         let (batches, events) = channel();
@@ -1013,7 +1013,7 @@ mod tests {
 
     #[test]
     fn session_observes_writes_made_while_it_lives() {
-        let scratch = dx_test_scratch::scratch("dx-watch-session-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-session-");
         let root = scratch.path().to_path_buf();
         let session = WatchSession::start(&root, &[], false).expect("session starts");
         let writer = root;
@@ -1031,7 +1031,7 @@ mod tests {
 
     #[test]
     fn session_reports_created_files_and_times_out_when_idle() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-watch-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-watch-");
         let root = scratch.path().to_path_buf();
         let session = WatchSession::start(&root, &[], false).expect("session starts");
         fs::write(root.join("trigger.txt"), "change").expect("write trigger");
@@ -1050,7 +1050,7 @@ mod tests {
 
     #[test]
     fn session_reports_rename_delete_and_config_changes() {
-        let scratch = dx_test_scratch::scratch("dx-watch-mutations-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-mutations-");
         let root = scratch.path().to_path_buf();
         fs::write(root.join("before.txt"), "renamed").expect("seed file");
         let session = WatchSession::start(&root, &[], false).expect("session starts");
@@ -1080,7 +1080,7 @@ mod tests {
 
     #[test]
     fn session_start_on_a_missing_root_fails() {
-        let scratch = dx_test_scratch::scratch("dx-watch-missing-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-missing-");
         let missing = scratch.path().join("missing");
         assert!(
             matches!(
@@ -1093,7 +1093,7 @@ mod tests {
 
     #[test]
     fn session_watches_a_root_under_a_bazel_named_parent() {
-        let scratch = dx_test_scratch::scratch("dx-watch-bazel-parent-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-bazel-parent-");
         let root = scratch.path().join("bazel-x").join("ws");
         fs::create_dir_all(root.join("src")).expect("source dir");
         fs::create_dir_all(root.join(".git")).expect("git dir");
@@ -1287,7 +1287,7 @@ mod tests {
 
     #[test]
     fn watch_session_drops_changes_made_before_it_started() {
-        let scratch = dx_test_scratch::scratch("dx-watch-before-start-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-before-start-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join("src")).expect("src");
         fs::write(root.join("src/early.rs"), "").expect("early");

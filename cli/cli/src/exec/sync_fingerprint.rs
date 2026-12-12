@@ -130,7 +130,7 @@ mod tests {
     use std::fs::File;
 
     fn workspace() -> dx_test_scratch::TempDir {
-        let temp = dx_test_scratch::scratch("dx-cli-").expect("temp");
+        let temp = dx_test_scratch::tempdir("dx-cli-");
         fs::create_dir_all(state::local_dir(temp.path())).expect("local");
         fs::write(temp.path().join("MODULE.bazel"), "module(name = \"w\")\n").expect("module");
         temp

@@ -85,7 +85,7 @@ fn computed_labels_select_extensions_by_literal_prefix() {
         ),
     ];
     for (case, label, widened) in cases {
-        let scratch = dx_test_scratch::scratch("dx-ext-prefix-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ext-prefix-");
         let root = scratch.path();
         prefix_workspace(
             root,
@@ -110,7 +110,7 @@ fn a_closure_loading_our_repos_widens_but_a_third_party_one_does_not() {
         ("@@~nobody~repo//q:helper.bzl", true),
         ("@third_party//q:helper.bzl", false),
     ] {
-        let scratch = dx_test_scratch::scratch("dx-ext-prefix-load-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ext-prefix-load-");
         let root = scratch.path();
         prefix_workspace(
             root,
@@ -124,7 +124,7 @@ fn a_closure_loading_our_repos_widens_but_a_third_party_one_does_not() {
 
 #[test]
 fn computed_prefixes_of_bazelrc_aspects_make_matching_extensions_global() {
-    let scratch = dx_test_scratch::scratch("dx-ext-prefix-bazelrc-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-ext-prefix-bazelrc-");
     let root = scratch.path();
     prefix_workspace(
         root,
@@ -143,7 +143,7 @@ fn computed_prefixes_of_bazelrc_aspects_make_matching_extensions_global() {
 
 #[test]
 fn bazelrc_aspects_loading_our_repos_make_every_extension_global() {
-    let scratch = dx_test_scratch::scratch("dx-ext-bazelrc-ours-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-ext-bazelrc-ours-");
     let root = scratch.path();
     prefix_workspace(
         root,

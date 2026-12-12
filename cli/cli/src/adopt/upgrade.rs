@@ -730,7 +730,7 @@ mod tests {
     }
 
     fn pinned(prefix: &str, pin: &str) -> (impl Sized, PathBuf) {
-        let scratch = dx_test_scratch::scratch(prefix).unwrap();
+        let scratch = dx_test_scratch::tempdir(prefix);
         let root = scratch.path().to_path_buf();
         fs::write(root.join("MODULE.bazel"), dep(pin)).expect("module");
         fs::write(root.join("MODULE.bazel.lock"), "{}\n").expect("lock");
@@ -1127,7 +1127,7 @@ mod tests {
 
     #[test]
     fn a_missing_pin_points_at_init() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-upgrade-nopin-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-upgrade-nopin-");
         let root = scratch.path().to_path_buf();
         let (code, _out, err) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code, 1i32, "{err}");

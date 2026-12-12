@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn check_reads_the_unchanged_original_even_when_the_candidate_differs() {
-        let workspace = dx_test_scratch::scratch("dx-exec-quality-test-reports-check-").unwrap();
+        let workspace = dx_test_scratch::tempdir("dx-exec-quality-test-reports-check-");
         fs::write(workspace.path().join("a.py"), ORIGINAL).expect("write");
         let status = [finding(Snapshot::Initial, 9)];
         let (snapshots, result) =
@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn applied_run_keeps_original_and_terminal_versions_apart() {
-        let workspace = dx_test_scratch::scratch("dx-exec-quality-test-reports-applied-").unwrap();
+        let workspace = dx_test_scratch::tempdir("dx-exec-quality-test-reports-applied-");
         fs::write(workspace.path().join("a.py"), TERMINAL).expect("write");
         let status = [
             finding(Snapshot::Initial, 9),
@@ -313,7 +313,7 @@ mod tests {
 
     #[test]
     fn intervening_edit_is_refused() {
-        let workspace = dx_test_scratch::scratch("dx-exec-quality-test-reports-edited-").unwrap();
+        let workspace = dx_test_scratch::tempdir("dx-exec-quality-test-reports-edited-");
         fs::write(workspace.path().join("a.py"), "other\n").expect("write");
         let status = [finding(Snapshot::Terminal, 0)];
         let (_, result) = load_snapshots(workspace.path(), &collected(), &BTreeMap::new(), &status);
@@ -322,7 +322,7 @@ mod tests {
 
     #[test]
     fn missing_digest_is_refused() {
-        let workspace = dx_test_scratch::scratch("dx-exec-quality-test-reports-nodigest-").unwrap();
+        let workspace = dx_test_scratch::tempdir("dx-exec-quality-test-reports-nodigest-");
         fs::write(workspace.path().join("a.py"), ORIGINAL).expect("write");
         let mut collected = collected();
         collected.original_digests.clear();

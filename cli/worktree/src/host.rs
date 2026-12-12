@@ -1834,7 +1834,7 @@ mod tests {
 
     #[test]
     fn remember_roots_keeps_custom_roots_until_they_are_gone() {
-        let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
+        let dir = dx_test_scratch::tempdir("dx-worktree-host-");
         let root = dx_path::without_verbatim(&fs::canonicalize(dir.path()).expect("canonical"));
         let file = root.join("roots");
         let default = root.join("default");
@@ -2145,7 +2145,7 @@ mod tests {
 
     #[test]
     fn paths_compare_through_symlinks_even_when_the_tail_is_gone() {
-        let scratch = dx_test_scratch::scratch("dx-wt-links-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-wt-links-");
         let real = scratch.path().join("real");
         let link = scratch.path().join("link");
         fs::create_dir_all(real.join("x")).expect("real");
@@ -2161,7 +2161,7 @@ mod tests {
 
     #[test]
     fn output_bases_are_found_by_their_workspace_marker() {
-        let scratch = dx_test_scratch::scratch("dx-wt-bases-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-wt-bases-");
         let root = scratch.path().join("root");
         fs::create_dir_all(root.join("install")).expect("install");
         fs::create_dir_all(root.join("aaa")).expect("base");
@@ -2179,7 +2179,7 @@ mod tests {
 
     #[test]
     fn a_marker_without_lock_or_execroot_is_not_an_output_base() {
-        let scratch = dx_test_scratch::scratch("dx-wt-shape-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-wt-shape-");
         let root = scratch.path().join("root");
         for name in ["bare", "built"] {
             fs::create_dir_all(root.join(name)).expect("dir");
@@ -2195,7 +2195,7 @@ mod tests {
 
     #[test]
     fn walked_size_counts_files_and_skips_symlink_targets() {
-        let scratch = dx_test_scratch::scratch("dx-wt-size-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-wt-size-");
         let dir = scratch.path().join("d");
         fs::create_dir_all(dir.join("sub")).expect("dirs");
         fs::write(dir.join("a"), vec![0u8; 100]).expect("a");
@@ -2206,7 +2206,7 @@ mod tests {
 
     #[test]
     fn walk_bytes_returns_early_when_stopped() {
-        let scratch = dx_test_scratch::scratch("dx-wt-stop-walk-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-wt-stop-walk-");
         let dir = scratch.path().join("d");
         for sub in ["one", "two"] {
             fs::create_dir_all(dir.join(sub)).expect("dir");
@@ -2244,7 +2244,7 @@ mod tests {
 
     #[test]
     fn downloads_are_found_with_their_newest_file_time() {
-        let scratch = dx_test_scratch::scratch("dx-wt-downloads-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-wt-downloads-");
         let root = scratch.path().join("root");
         let old = download(&root, "aaa", &[("file", 100)]);
         let reading = download(&root, "bbb", &[("file", 100), ("id-x", 500)]);
@@ -2285,7 +2285,7 @@ mod tests {
 
     #[test]
     fn a_root_without_a_repository_cache_has_no_downloads() {
-        let scratch = dx_test_scratch::scratch("dx-wt-no-downloads-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-wt-no-downloads-");
         let root = scratch.path().join("root");
         fs::create_dir_all(root.join("cache").join("repos").join("v1").join("contents"))
             .expect("contents");
@@ -2294,7 +2294,7 @@ mod tests {
 
     #[test]
     fn scan_downloads_stops_when_the_stop_probe_fires() {
-        let scratch = dx_test_scratch::scratch("dx-wt-stop-downloads-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-wt-stop-downloads-");
         let root = scratch.path().join("root");
         let _unused3 = download(&root, "aaa", &[("file", 100)]);
         let _unused4 = download(&root, "bbb", &[("file", 100)]);
@@ -2364,7 +2364,7 @@ mod tests {
 
     #[test]
     fn a_missing_lock_file_is_unknown_and_use_follows_the_newest_file() {
-        let scratch = dx_test_scratch::scratch("dx-wt-used-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-wt-used-");
         let base = scratch.path().join("base");
         fs::create_dir_all(&base).expect("base");
         assert_eq!(output_base_idle(&base), None);
@@ -2412,7 +2412,7 @@ mod tests {
 
     #[test]
     fn rc_output_roots_read_startup_lines_and_imports() {
-        let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
+        let dir = dx_test_scratch::tempdir("dx-worktree-host-");
         let (big, other) = (absolute("/mnt/big/bazel"), absolute("/mnt/other"));
         fs::write(
             dir.path().join(".bazelrc"),
@@ -2433,7 +2433,7 @@ mod tests {
 
     #[test]
     fn rc_output_roots_join_relative_startup_roots_to_the_workspace() {
-        let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
+        let dir = dx_test_scratch::tempdir("dx-worktree-host-");
         fs::write(
             dir.path().join(".bazelrc"),
             "startup --output_user_root=cache/bazel\nstartup --output_user_root=\"cache/other\"\n",
@@ -2451,7 +2451,7 @@ mod tests {
 
     #[test]
     fn rc_output_roots_keep_quoted_paths_with_spaces() {
-        let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
+        let dir = dx_test_scratch::tempdir("dx-worktree-host-");
         let (mine, other) = (absolute("/tmp/my cache"), absolute("/tmp/other cache"));
         fs::write(
             dir.path().join(".bazelrc"),
@@ -2498,7 +2498,7 @@ mod tests {
         #[test]
         fn another_users_process_counts_when_it_mounts_or_may_enter_the_directory() {
             use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
-            let scratch = dx_test_scratch::scratch("dx-wt-foreign-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-wt-foreign-");
             let slot = resolved(&scratch.path().join("pool/3"));
             fs::create_dir_all(&slot).expect("slot");
             let meta = fs::metadata(&slot).expect("meta");
@@ -2584,13 +2584,13 @@ mod tests {
 
         #[test]
         fn du_stops_when_the_stop_probe_fires() {
-            let scratch = dx_test_scratch::scratch("dx-wt-stop-du-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-wt-stop-du-");
             assert_eq!(du_bytes(scratch.path(), &|| Some(15i32)), None);
         }
 
         #[test]
         fn du_measures_a_tree_when_not_stopped() {
-            let scratch = dx_test_scratch::scratch("dx-wt-du-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-wt-du-");
             fs::write(scratch.path().join("f"), vec![1u8; 64 * 1024]).expect("file");
             assert!(du_bytes(scratch.path(), &|| None).is_some_and(|bytes| bytes > 0));
         }
@@ -2611,7 +2611,7 @@ mod tests {
 
         #[test]
         fn rc_output_roots_skip_an_rc_that_links_to_a_device() {
-            let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
+            let dir = dx_test_scratch::tempdir("dx-worktree-host-");
             fs::write(
                 dir.path().join(".bazelrc"),
                 "import %workspace%/zero.rc\nstartup --output_user_root=cache/bazel\n",
@@ -2679,7 +2679,7 @@ mod tests {
 
         #[test]
         fn a_process_working_below_a_directory_is_found() {
-            let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
+            let dir = dx_test_scratch::tempdir("dx-worktree-host-");
             let sub = dir.path().join("sub");
             fs::create_dir_all(&sub).expect("sub");
             let scan = || scan_own_namespace(process::id());
@@ -2873,7 +2873,7 @@ mod tests {
 
         #[test]
         fn the_scan_leaves_out_the_caller_and_sets_its_ancestors_apart() {
-            let scratch = dx_test_scratch::scratch("dx-wt-lineage-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-wt-lineage-");
             let released = scratch.path().join("pool/3");
             let other = scratch.path().join("pool/4");
             fs::create_dir_all(&released).expect("released");
@@ -2901,7 +2901,7 @@ mod tests {
 
         #[test]
         fn a_mount_through_a_symlink_counts_where_the_link_points() {
-            let scratch = dx_test_scratch::scratch("dx-wt-mountlink-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-wt-mountlink-");
             let slot = resolved(&scratch.path().join("pool/3"));
             fs::create_dir_all(slot.join("src")).expect("slot");
             let link = scratch.path().join("alias");
@@ -2928,7 +2928,7 @@ mod tests {
 
         #[test]
         fn an_own_process_in_another_mount_namespace_counts_where_its_paths_lead_on_the_host() {
-            let scratch = dx_test_scratch::scratch("dx-wt-ownns-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-wt-ownns-");
             let slot = resolved(&scratch.path().join("pool/3"));
             fs::create_dir_all(slot.join("src")).expect("slot");
             let proc = FakeProc {
@@ -2975,7 +2975,7 @@ mod tests {
 
         #[test]
         fn a_scan_from_inside_a_pid_namespace_cannot_tell() {
-            let scratch = dx_test_scratch::scratch("dx-wt-pidns-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-wt-pidns-");
             let free = scratch.path().join("pool/3");
             fs::create_dir_all(&free).expect("free");
             let proc = FakeProc {
@@ -3003,7 +3003,7 @@ mod tests {
 
         #[test]
         fn the_namespace_is_read_from_this_process_not_from_its_pid() {
-            let scratch = dx_test_scratch::scratch("dx-wt-selfns-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-wt-selfns-");
             let free = scratch.path().join("pool/3");
             fs::create_dir_all(&free).expect("free");
             let proc = FakeProc {
@@ -3023,7 +3023,7 @@ mod tests {
 
         #[test]
         fn a_proc_mount_that_hides_processes_cannot_tell() {
-            let scratch = dx_test_scratch::scratch("dx-wt-hidepid-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-wt-hidepid-");
             let free = scratch.path().join("pool/3");
             fs::create_dir_all(&free).expect("free");
             let proc = FakeProc {
@@ -3067,7 +3067,7 @@ mod tests {
 
         #[test]
         fn a_process_whose_only_live_thread_works_in_a_directory_blocks_release() {
-            let scratch = dx_test_scratch::scratch("dx-wt-threads-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-wt-threads-");
             let slot = scratch.path().join("pool/3");
             fs::create_dir_all(slot.join("src")).expect("slot");
             let proc_root = scratch.path().join("proc");
@@ -3110,8 +3110,8 @@ mod tests {
 
         #[test]
         fn a_git_process_working_in_a_directory_is_ignored() {
-            let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
-            let bin = dx_test_scratch::scratch("dx-worktree-host-").expect("bin");
+            let dir = dx_test_scratch::tempdir("dx-worktree-host-");
+            let bin = dx_test_scratch::tempdir("dx-worktree-host-");
             let git = bin.path().join("git");
             symlink("/bin/cat", &git).expect("link");
             let mut child = Command::new(&git)
@@ -3135,7 +3135,7 @@ mod tests {
 
         #[test]
         fn a_server_footprint_counts_every_process_below_it() {
-            let scratch = dx_test_scratch::scratch("dx-wt-tree-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-wt-tree-");
             let root = scratch.path();
             let process = |pid: u32, tasks: &[(u32, &str)], status: &str| {
                 for &(tid, children) in tasks {
@@ -3169,7 +3169,7 @@ mod tests {
 
         #[test]
         fn the_idle_probe_ignores_flock() {
-            let scratch = dx_test_scratch::scratch("dx-wt-idle-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-wt-idle-");
             let base = scratch.path().join("base");
             fs::create_dir_all(&base).expect("base");
             let lock = base.join("lock");

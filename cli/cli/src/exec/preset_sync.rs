@@ -71,7 +71,7 @@ mod tests {
     const PRESET: &str = ".dx/bazelrc";
 
     fn workspace(module: bool) -> dx_test_scratch::TempDir {
-        let scratch = dx_test_scratch::scratch("dx-preset-sync-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-preset-sync-");
         let root = scratch.path();
         if module {
             fs::write(root.join("MODULE.bazel"), "").expect("module");

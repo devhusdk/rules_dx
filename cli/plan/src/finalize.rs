@@ -469,8 +469,8 @@ mod tests {
 
     #[test]
     fn apply_within_refuses_a_directory_link_out_of_the_workspace() {
-        let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
-        let outside = dx_test_scratch::scratch("dx-finalize-outside-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
+        let outside = dx_test_scratch::tempdir("dx-finalize-outside-");
         fs::write(outside.path().join("BUILD.bazel"), b"abc\n").unwrap();
         let parent = dir.path().join("rust/tests/fixtures");
         fs::create_dir_all(&parent).unwrap();
@@ -560,7 +560,7 @@ mod tests {
 
     #[test]
     fn check_mode_complete_witness_finalizes_after_failed_run() {
-        let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         let manifest = finalize(&FinalizeInput {
             intended_json: &payload("check", true),
             workspace: dir.path(),
@@ -580,7 +580,7 @@ mod tests {
 
     #[test]
     fn check_mode_reads_no_files_and_marks_unspecified() {
-        let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         let manifest = finalize(&FinalizeInput {
             intended_json: &payload("check", true),
             workspace: dir.path(),
@@ -599,7 +599,7 @@ mod tests {
 
     #[test]
     fn check_mode_rejects_incomplete_scope() {
-        let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         let err = finalize(&FinalizeInput {
             intended_json: &payload("check", false),
             workspace: dir.path(),
@@ -631,7 +631,7 @@ mod tests {
             r#""files":[{"path":"a","scope_index":7,"create_content":"eA=="}],"#,
             r#""ignored_imports":[]}"#,
         );
-        let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         let err = finalize(&FinalizeInput {
             intended_json: json.as_bytes(),
             workspace: dir.path(),
@@ -727,7 +727,7 @@ mod tests {
         assert_eq!(mismatched.outcome, i32::from(WriteOutcome::NotApplied));
         assert_eq!(mismatched.failure_code, FAILURE_WRITE_MISMATCH);
 
-        let missing_dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
+        let missing_dir = dx_test_scratch::tempdir("dx-finalize-test-");
         let missing = run(missing_dir.path());
         assert_eq!(missing.outcome, i32::from(WriteOutcome::NotApplied));
         assert_eq!(missing.failure_code, FAILURE_MISSING_FILE);
@@ -756,7 +756,7 @@ mod tests {
 
     #[test]
     fn error_display_and_incomplete_results_complete() {
-        let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         let err = finalize(&FinalizeInput {
             intended_json: &payload("check", false),
             workspace: dir.path(),
@@ -941,7 +941,7 @@ mod tests {
         let path =
             dx_testing::runfiles_root().join("gazelle/common/testdata/intended_manifest.json");
         let json = fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
-        let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         let finalized = finalize(&FinalizeInput {
             intended_json: &json,
             workspace: dir.path(),
@@ -1017,7 +1017,7 @@ mod tests {
 
     #[test]
     fn rejects_garbage_schema_mode_and_shape() {
-        let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         let run = |json: &[u8], check: bool, completed: bool| {
             finalize(&FinalizeInput {
                 intended_json: json,
@@ -1104,7 +1104,7 @@ mod tests {
 
     #[test]
     fn rejects_unsafe_paths_before_filesystem_access() {
-        let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         fs::create_dir_all(dir.path().join("etc")).unwrap();
         fs::write(dir.path().join("etc/passwd"), b"xyz\n").unwrap();
         for path in [
@@ -1154,7 +1154,7 @@ mod tests {
 
     #[test]
     fn result_is_required_and_must_match_files() {
-        let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         let run = |json: &[u8]| {
             finalize(&FinalizeInput {
                 intended_json: json,
@@ -1193,7 +1193,7 @@ mod tests {
     }
 
     fn run_failed(json: &[u8], check: bool, bazel_code: i32) -> Result<Finalized, FinalizeError> {
-        let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         finalize(&FinalizeInput {
             intended_json: json,
             workspace: dir.path(),
@@ -1210,7 +1210,7 @@ mod tests {
             r#""scopes":[{"value":"//rust/...","results_complete":true}],"#,
             r#""files":[],"ignored_imports":[]}"#,
         );
-        let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         let manifest = finalize(&FinalizeInput {
             intended_json: json.as_bytes(),
             workspace: dir.path(),
@@ -1249,7 +1249,7 @@ mod tests {
     }
 
     fn workspace_with(contents: &[u8]) -> dx_test_scratch::TempDir {
-        let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         let target = dir.path().join("rust/tests/fixtures/hello/BUILD.bazel");
         fs::create_dir_all(target.parent().unwrap()).unwrap();
         fs::write(&target, contents).unwrap();

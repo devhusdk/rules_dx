@@ -65,7 +65,7 @@ fn a_bad_pattern_is_an_error() {
 
 #[test]
 fn a_missing_file_is_no_config() {
-    let scratch = dx_test_scratch::scratch("dx_config_").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx_config_");
     let dir = scratch.path().to_path_buf();
     assert_eq!(load(&dir).unwrap(), None);
     std::fs::write(dir.join("dx.toml"), "schema_version = 1\n").unwrap();
@@ -91,7 +91,7 @@ fn errors_name_the_line_and_column() {
 #[cfg(unix)]
 #[test]
 fn a_dangling_symlink_is_not_a_missing_file() {
-    let scratch = dx_test_scratch::scratch("dx_config_").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx_config_");
     let dir = scratch.path().to_path_buf();
     dx_os_sys_core::fs::symlink_file(&dir.join("gone.toml"), &dir.join("dx.toml")).unwrap();
     assert!(matches!(load(&dir), Err(LoadProblem::Read { .. })));

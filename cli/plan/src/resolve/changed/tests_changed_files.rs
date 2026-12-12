@@ -26,7 +26,7 @@ fn package_all_keeps_the_repo_and_drops_the_name() {
 
 #[test]
 fn deleted_unowned_file_widens_to_its_package() {
-    let scratch = dx_test_scratch::scratch("dx-changed-deleted-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-deleted-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -51,7 +51,7 @@ fn deleted_unowned_file_widens_to_its_package() {
 
 #[test]
 fn broken_packages_fail_affected_only_when_a_change_is_inside_them() {
-    let scratch = dx_test_scratch::scratch("dx-changed-broken-sibling-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-broken-sibling-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "cli/lcov/BUILD.bazel", "").unwrap();
     write(&workspace, "cli/lcov/src/main.rs", "fn main() {}\n").unwrap();
@@ -119,7 +119,7 @@ fn broken_packages_fail_affected_only_when_a_change_is_inside_them() {
 
 #[test]
 fn deleted_file_still_named_by_a_rule_selects_it() {
-    let scratch = dx_test_scratch::scratch("dx-changed-deleted-named-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-deleted-named-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &["//pkg:gone.py"])])]);
@@ -139,7 +139,7 @@ fn deleted_file_still_named_by_a_rule_selects_it() {
 #[test]
 fn deleted_build_file_selects_the_package_that_takes_its_files() {
     use std::fs;
-    let scratch = dx_test_scratch::scratch("dx-changed-deleted-build-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-deleted-build-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "BUILD.bazel", "").unwrap();
     fs::create_dir_all(workspace.join("pkg")).expect("mkdir");
@@ -159,7 +159,7 @@ fn deleted_build_file_selects_the_package_that_takes_its_files() {
 #[test]
 fn deleted_file_without_package_selects_nothing() {
     use std::fs;
-    let scratch = dx_test_scratch::scratch("dx-changed-deleted-nopkg-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-deleted-nopkg-");
     let workspace = scratch.path().to_path_buf();
     fs::create_dir_all(workspace.join("docs")).expect("mkdir");
     let selection = resolve_affected(
@@ -177,7 +177,7 @@ fn deleted_file_without_package_selects_nothing() {
 
 #[test]
 fn deleted_root_file_widens_to_root_package() {
-    let scratch = dx_test_scratch::scratch("dx-changed-deleted-root-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-deleted-root-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "BUILD.bazel", "").unwrap();
     let query = FakeQuery::new(vec![graph(&[("//:lib", &[])])]);
@@ -195,7 +195,7 @@ fn deleted_root_file_widens_to_root_package() {
 
 #[test]
 fn rename_keeps_target_and_widens_missing_source_to_its_package() {
-    let scratch = dx_test_scratch::scratch("dx-changed-rename-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-rename-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -221,7 +221,7 @@ fn rename_keeps_target_and_widens_missing_source_to_its_package() {
 
 #[test]
 fn build_inputs_add_their_package_and_owners() {
-    let scratch = dx_test_scratch::scratch("dx-changed-build-owned-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-build-owned-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "pkg/space name.py", "x = 1\n").unwrap();
@@ -257,7 +257,7 @@ fn build_inputs_add_their_package_and_owners() {
 
 #[test]
 fn build_edit_selects_its_package_and_unowned_files_add_nothing() {
-    let scratch = dx_test_scratch::scratch("dx-changed-build-unowned-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-build-unowned-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -282,7 +282,7 @@ fn build_edit_selects_its_package_and_unowned_files_add_nothing() {
 
 #[test]
 fn build_only_edit_with_sole_corpus_owner_selects_package() {
-    let scratch = dx_test_scratch::scratch("dx-changed-build-corpus-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-build-corpus-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -311,7 +311,7 @@ fn build_only_edit_with_sole_corpus_owner_selects_package() {
 
 #[test]
 fn added_build_file_without_a_base_selects_its_tree_and_parent_package() {
-    let scratch = dx_test_scratch::scratch("dx-changed-build-added-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-build-added-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "pkg/new/BUILD.bazel", "").unwrap();
@@ -352,7 +352,7 @@ fn added_build_file_in_a_directory_new_since_the_base_scopes_to_it_and_its_paren
         ),
     ];
     for (listing, parent_package, want) in cases {
-        let scratch = dx_test_scratch::scratch("dx-changed-build-new-dir-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-changed-build-new-dir-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "BUILD.bazel", "").unwrap();
         if parent_package == "pkg" {
@@ -386,7 +386,7 @@ fn added_build_file_in_a_directory_new_since_the_base_scopes_to_it_and_its_paren
 
 #[test]
 fn root_build_edit_selects_root_package() {
-    let scratch = dx_test_scratch::scratch("dx-changed-build-root-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-build-root-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "BUILD", "").unwrap();
     let query = FakeQuery::new(vec![graph(&[])]);
@@ -405,7 +405,7 @@ fn root_build_edit_selects_root_package() {
 }
 
 pub(super) fn root_build_edit(prefix: &str, head: &str) -> AffectedSelection {
-    let scratch = dx_test_scratch::scratch(prefix).unwrap();
+    let scratch = dx_test_scratch::tempdir(prefix);
     let workspace = scratch.path();
     write(workspace, "BUILD.bazel", head).unwrap();
     let query = FakeQuery::new(vec![
@@ -485,7 +485,7 @@ fn root_build_package_edit_still_selects_the_package() {
 
 #[test]
 fn single_unowned_file_selects_nothing() {
-    let scratch = dx_test_scratch::scratch("dx-changed-single-unowned-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-single-unowned-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "pkg/a.py", "x = 1\n").unwrap();

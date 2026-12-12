@@ -225,7 +225,7 @@ mod tests {
         }
 
         fn new() -> Self {
-            let scratch = || dx_test_scratch::scratch("dx-plan-stamp-key-").unwrap();
+            let scratch = || dx_test_scratch::tempdir("dx-plan-stamp-key-");
             let fixture = Self {
                 bin: scratch(),
                 home: scratch(),
@@ -297,7 +297,7 @@ mod tests {
     #[test]
     fn worktrees_with_the_same_rc_files_share_a_key() {
         let fixture = Fixture::new();
-        let other = dx_test_scratch::scratch("dx-plan-stamp-key-").unwrap();
+        let other = dx_test_scratch::tempdir("dx-plan-stamp-key-");
         write(other.path(), ".bazelrc", WORKSPACE_RC).unwrap();
         assert_eq!(fixture.key_in(other.path(), &[]), fixture.key(&[]));
         write(other.path(), "user.bazelrc", "build -c opt\n").unwrap();

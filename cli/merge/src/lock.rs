@@ -539,7 +539,7 @@ mod tests {
 
     #[test]
     fn the_driver_writes_the_merge_to_the_ours_file_even_on_a_conflict() {
-        let scratch = dx_test_scratch::scratch("lock-merge-driver-").unwrap();
+        let scratch = dx_test_scratch::tempdir("lock-merge-driver-");
         let path = |name: &str| scratch.path().join(name).to_str().unwrap().to_owned();
         let args: Vec<String> = ["base", "ours", "theirs", "MODULE.bazel.lock"]
             .map(path)

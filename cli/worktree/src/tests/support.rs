@@ -528,7 +528,7 @@ impl Fixture {
     }
 
     pub(crate) fn new() -> Self {
-        let scratch = dx_test_scratch::scratch("dx-worktree-support-").expect("tempdir");
+        let scratch = dx_test_scratch::tempdir("dx-worktree-support-");
         let root = dx_path::without_verbatim(&fs::canonicalize(scratch.path()).expect("canonical"));
         let origin = root.join("origin.git");
         let main = root.join("repo");
@@ -673,7 +673,7 @@ pub(crate) fn template() -> &'static Path {
     static TEMPLATE: OnceLock<(dx_test_scratch::TempDir, PathBuf)> = OnceLock::new();
     &TEMPLATE
         .get_or_init(|| {
-            let scratch = dx_test_scratch::scratch("worktree-template").unwrap();
+            let scratch = dx_test_scratch::tempdir("worktree-template");
             let root =
                 dx_path::without_verbatim(&fs::canonicalize(scratch.path()).expect("canonical"));
             build_template(&root);
@@ -796,7 +796,7 @@ pub(crate) fn marker_pool(
     marker: Option<&str>,
     main_exists: bool,
 ) -> (dx_test_scratch::TempDir, PathBuf) {
-    let scratch = dx_test_scratch::scratch("dx-worktree-support-").expect("tempdir");
+    let scratch = dx_test_scratch::tempdir("dx-worktree-support-");
     let root = fs::canonicalize(scratch.path()).expect("canonical");
     let main = root.join("repo");
     if main_exists {

@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn errors_keep_the_path_and_the_source() {
-        let dir = dx_test_scratch::scratch("dx-atomic-fs-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
         let missing = dir.path().join("missing.txt");
         let error = read_to_string(&missing).expect_err("missing file");
         assert_eq!(error.path(), missing);
@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn write_then_read_round_trips_and_lists_sorted() {
-        let dir = dx_test_scratch::scratch("dx-atomic-fs-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
         write_scratch(&dir.path().join("b"), b"two").expect("write b");
         write_scratch(&dir.path().join("a"), b"one").expect("write a");
         assert_eq!(read(&dir.path().join("b")).expect("read"), b"two");

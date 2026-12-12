@@ -17,7 +17,7 @@ fn run(verb: &str) -> (Option<i32>, String, String) {
 }
 
 fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<String>) {
-    let scratch = dx_test_scratch::scratch("dx-failure-launcher-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-failure-launcher-");
     let base = scratch.path().to_path_buf();
     let workspace = base.join("ws");
     let bin = base.join("bin");
@@ -142,7 +142,7 @@ fn the_launcher_writes_the_failures_report_in_a_renamed_consumer() {
 #[cfg(unix)]
 #[test]
 fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
-    let scratch = dx_test_scratch::scratch("dx-signalled-launcher-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-signalled-launcher-");
     let base = scratch.path();
     let workspace = base.join("ws");
     let bin = base.join("bin");

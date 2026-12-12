@@ -167,7 +167,7 @@ mod tests {
     }
 
     fn workspace(files: &[&str], ignore: &str) -> dx_test_scratch::TempDir {
-        let dir = dx_test_scratch::scratch("dx-exec-test-reports-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-exec-test-reports-");
         for file in files {
             let path = dir.path().join(file);
             fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");

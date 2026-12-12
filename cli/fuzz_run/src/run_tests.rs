@@ -77,7 +77,7 @@ fn crowbar_runs_five_hundred_cases_from_one_seed() {
 
 #[test]
 fn crowbar_repro_reads_the_seed_file() {
-    let scratch = dx_test_scratch::scratch("dx-crowbar-seed-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-crowbar-seed-");
     let file = scratch.path().join("seed");
     fs::write(&file, "123").expect("write");
     let args = repro_args(Engine::Crowbar, "", &file).expect("args");
@@ -86,7 +86,7 @@ fn crowbar_repro_reads_the_seed_file() {
 
 #[test]
 fn crowbar_repro_fails_when_the_seed_file_is_unreadable() {
-    let scratch = dx_test_scratch::scratch("dx-crowbar-seed-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-crowbar-seed-");
     let missing = scratch.path().join("absent");
     let error = repro_args(Engine::Crowbar, "", &missing).expect_err("unreadable seed");
     assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
@@ -107,7 +107,7 @@ fn crowbar_takes_no_fuzz_flags_of_its_own() {
 
 #[test]
 fn go_rejects_a_seed_corpus_before_fuzzing() {
-    let scratch = dx_test_scratch::scratch("dx-fuzz-corpus-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-fuzz-corpus-");
     let out = scratch.path().join("out");
     let seeds = scratch.path().join("seeds");
     fs::create_dir_all(&seeds).expect("seeds");
@@ -126,7 +126,7 @@ fn go_rejects_a_seed_corpus_before_fuzzing() {
 
 #[test]
 fn fuzzing_without_out_is_a_usage_error_that_requires_out() {
-    let scratch = dx_test_scratch::scratch("dx-fuzz-no-out-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-fuzz-no-out-");
     let bin = scratch.path().join("absent");
     let code = main_code(&strings(&["libfuzzer", &bin.display().to_string()]));
     assert_eq!(code, 2i32);

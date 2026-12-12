@@ -1365,7 +1365,7 @@ mod tests {
 
     #[test]
     fn a_missing_manifest_is_a_lookup_error() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let gone = format!("gone/{}", Ecosystem::Npm.manifest_name());
         let target = dependency_sets::ResolvedTarget {
             set: dependency_sets::ResolvedSet {
@@ -1426,7 +1426,7 @@ mod tests {
 
     #[test]
     fn dir_fetch_maps_urls_to_mirrored_files() {
-        let scratch = dx_test_scratch::scratch("dx-outdated").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-outdated");
         let dir = scratch.path().to_path_buf();
         fs::create_dir_all(dir.join("index.crates.io/3/o")).expect("mkdir");
         fs::write(dir.join("index.crates.io/3/o/old"), "body").expect("write");
@@ -1443,7 +1443,7 @@ mod tests {
 
     #[test]
     fn dir_fetch_maps_scoped_npm_urls() {
-        let scratch = dx_test_scratch::scratch("dx-outdated-npm").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-outdated-npm");
         let dir = scratch.path().to_path_buf();
         fs::create_dir_all(dir.join("registry.npmjs.org/@scope")).expect("mkdir");
         fs::write(dir.join("registry.npmjs.org/@scope/pkg"), "{}").expect("write");
@@ -1468,7 +1468,7 @@ mod tests {
 
     #[test]
     fn download_sha256_reads_the_file_a_dir_fetch_serves() {
-        let scratch = dx_test_scratch::scratch("dx-pins-dl").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-pins-dl");
         let dir = scratch.path().to_path_buf();
         fs::create_dir_all(dir.join("host/p")).unwrap();
         fs::write(dir.join("host/p/f.tgz"), b"abc").unwrap();
@@ -1564,7 +1564,7 @@ mod tests {
     fn containers_builtin_reports_a_moved_latest_digest() {
         let old = format!("sha256:{}", "1".repeat(64));
         let new = format!("sha256:{}", "2".repeat(64));
-        let scratch = dx_test_scratch::scratch("dx-containers").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-containers");
         let root = scratch.path().to_path_buf();
         let manifest = root.join("mirror/gcr.io/v2/distroless/static-debian12/manifests");
         fs::create_dir_all(&manifest).expect("mirror");
@@ -1593,7 +1593,7 @@ mod tests {
 
     #[test]
     fn bcr_newest_selector_writes_the_snapshot() {
-        let scratch = dx_test_scratch::scratch("dx-bcr-newest").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-bcr-newest");
         let root = scratch.path().to_path_buf();
         let metadata = root.join("mirror/bcr.bazel.build/modules/rules_cc");
         fs::create_dir_all(&metadata).expect("mirror");
@@ -1642,7 +1642,7 @@ mod tests {
 
     #[test]
     fn dir_fetch_maps_github_release_urls() {
-        let scratch = dx_test_scratch::scratch("dx-outdated-gh").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-outdated-gh");
         let dir = scratch.path().to_path_buf();
         fs::create_dir_all(dir.join("api.github.com/repos/o/r/releases")).expect("mkdir");
         fs::write(dir.join("api.github.com/repos/o/r/releases/latest"), "{}").expect("write");

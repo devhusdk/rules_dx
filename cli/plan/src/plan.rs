@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn a_long_label_list_goes_through_a_target_pattern_file() {
-        let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-plan-");
         let required = vec!["--keep_going".to_owned()];
         let labels = many_labels();
         for verb in ["build", "test", "coverage"] {
@@ -581,7 +581,7 @@ mod tests {
 
     #[test]
     fn short_lists_and_single_target_verbs_keep_their_labels_inline() {
-        let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-plan-");
         let short = vec!["//a:b".to_owned()];
         let long = many_labels();
         for (scope_dir, verb, labels) in [
@@ -598,7 +598,7 @@ mod tests {
     }
 
     fn workspace(preset: Option<&str>) -> dx_test_scratch::TempDir {
-        let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-plan-");
         if let Some(text) = preset {
             let path = dir.path().join(dx_preset::PRESET_FILE);
             fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");

@@ -210,7 +210,7 @@ fn ambient_probe_env() -> Vec<(OsString, OsString)> {
 #[test]
 fn controlled_launch_delivers_only_the_declared_environment() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let spec = SpawnSpec {
         argv: probe_argv(&[
             "--require-env=DX_LIFECYCLE_PROBE=kept",
@@ -236,7 +236,7 @@ fn controlled_launch_delivers_only_the_declared_environment() {
 #[test]
 fn inherited_launch_keeps_the_parent_environment() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let spec = SpawnSpec {
         argv: probe_argv(&["--require-env=TEST_SRCDIR"]),
         cwd: scratch.path().to_path_buf(),
@@ -257,7 +257,7 @@ fn inherited_launch_keeps_the_parent_environment() {
 #[test]
 fn inherited_launch_forwards_extra_entries() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let spec = SpawnSpec {
         argv: probe_argv(&["--require-env=DX_LIFECYCLE_PROBE=kept"]),
         cwd: scratch.path().to_path_buf(),
@@ -280,7 +280,7 @@ fn inherited_launch_forwards_extra_entries() {
 #[test]
 fn exit_code_and_both_streams_round_trip() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let spec = controlled_spec(
         scratch.path(),
         probe_argv(&[
@@ -304,7 +304,7 @@ fn exit_code_and_both_streams_round_trip() {
 #[test]
 fn signal_exit_is_distinct_from_an_exit_code() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let first = controlled_spec(
         scratch.path(),
         probe_argv(&["--exit-code=3"]),
@@ -346,7 +346,7 @@ fn polling_a_running_child_gives_up_at_the_deadline() {
 #[test]
 fn a_signaled_child_reports_its_signal() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let spec = controlled_spec(
         scratch.path(),
         probe_argv(&["--raise-signal=15"]),
@@ -362,7 +362,7 @@ fn a_signaled_child_reports_its_signal() {
 #[test]
 fn an_unbounded_timeout_does_not_overflow_the_deadline() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let spec = controlled_spec(scratch.path(), probe_argv(&[]), Duration::MAX);
     let (exit, _, _) = finished(
         run(&spec).expect("a huge timeout is still a run"),
@@ -401,7 +401,7 @@ fn lock_and_marker(dir: &Path, name: &str) -> (PathBuf, PathBuf) {
 #[test]
 fn timeout_ends_a_sleeping_child() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let spec = controlled_spec(
         scratch.path(),
         probe_argv(&["--sleep-ms=30000"]),
@@ -426,7 +426,7 @@ fn probe_command(flags: &[String]) -> Command {
 #[test]
 fn a_process_tree_kill_ends_the_descendants() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-tree").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-tree");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let mut tree = ProcessTree::spawn(
         &mut probe_command(&[
@@ -468,7 +468,7 @@ fn a_process_tree_reports_how_its_child_ended() {
 #[test]
 fn a_stop_probe_ends_a_blocked_child_before_its_deadline() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-stop-probe").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-stop-probe");
     let (lock, marker) = lock_and_marker(scratch.path(), "child");
     let spec = controlled_spec(
         scratch.path(),
@@ -490,7 +490,7 @@ fn a_stop_probe_ends_a_blocked_child_before_its_deadline() {
 #[test]
 fn a_stop_probe_bounds_a_descendant_holding_stdout() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-stop-descendant").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-stop-descendant");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let spec = controlled_spec(
         scratch.path(),
@@ -514,7 +514,7 @@ fn a_stop_probe_bounds_a_descendant_holding_stdout() {
 #[test]
 fn a_tight_budget_bounds_a_descendant_holding_stdout_after_exit() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-tight-descendant").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-tight-descendant");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let mut spec = controlled_spec(
         scratch.path(),
@@ -540,7 +540,7 @@ fn a_tight_budget_bounds_a_descendant_holding_stdout_after_exit() {
 #[test]
 fn timeout_kills_a_group_whose_leader_exits_on_term() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-term-group").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-term-group");
     let pidfile = scratch.path().join("child.pid");
     let script = format!(
         "sh -c 'trap \"\" TERM; echo $$ > {pid}; {block}' & wait",
@@ -596,7 +596,7 @@ fn daemon_probe(cwd: &Path, lock: &Path, sleep_ms: u32, descendants: Descendants
 #[test]
 fn a_detachable_run_leaves_a_detached_server_running() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-detachable").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-detachable");
     let lock = scratch.path().join("server.alive");
     let mut spec = daemon_probe(scratch.path(), &lock, 30000, Descendants::Detachable);
     spec.timeout = Duration::from_secs(3600);
@@ -613,7 +613,7 @@ fn a_detachable_run_leaves_a_detached_server_running() {
 #[test]
 fn a_detachable_run_reaps_an_attached_descendant() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-detachable-attached").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-detachable-attached");
     let lock = scratch.path().join("descendant.alive");
     let mut spec = controlled_spec(
         scratch.path(),
@@ -670,7 +670,7 @@ fn attached_targets_is_the_intersection_in_any_order() {
 #[test]
 fn a_detachable_run_reaps_a_client_but_keeps_its_detached_server() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-detachable-chain").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-detachable-chain");
     let lock = scratch.path().join("server.alive");
     let mut spec = controlled_spec(
         scratch.path(),
@@ -693,7 +693,7 @@ fn a_detachable_run_reaps_a_client_but_keeps_its_detached_server() {
 #[test]
 fn an_owned_run_kills_a_detached_server() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-owned-server").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-owned-server");
     let lock = scratch.path().join("server.alive");
     let spec = daemon_probe(scratch.path(), &lock, 0, Descendants::Owned);
     let outcome = run_within(&spec, INTERACTIVE).expect("probe runs");
@@ -713,7 +713,7 @@ fn an_owned_run_kills_a_detached_server() {
 #[test]
 fn an_owned_run_ends_an_attached_descendant_after_a_clean_exit() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-owned-attached").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-owned-attached");
     let lock = scratch.path().join("descendant.alive");
     let mut spec = controlled_spec(
         scratch.path(),
@@ -736,7 +736,7 @@ fn an_owned_run_ends_an_attached_descendant_after_a_clean_exit() {
 #[test]
 fn a_tight_budget_drains_large_output_concurrently() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let mut spec = controlled_spec(
         scratch.path(),
         probe_argv(&["--stdout-bytes=1048576"]),
@@ -752,7 +752,7 @@ fn a_tight_budget_drains_large_output_concurrently() {
 #[test]
 fn large_output_drains_without_a_timeout() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let spec = controlled_spec(
         scratch.path(),
         probe_argv(&["--stdout-bytes=1048576"]),
@@ -770,7 +770,7 @@ fn large_output_drains_without_a_timeout() {
 #[test]
 fn output_past_the_caller_limit_reports_the_limit() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let mut spec = controlled_spec(
         scratch.path(),
         probe_argv(&["--stdout-bytes=17"]),
@@ -785,7 +785,7 @@ fn output_past_the_caller_limit_reports_the_limit() {
 
 #[test]
 fn empty_argv_is_rejected_before_spawning() {
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let mut spec = controlled_spec(scratch.path(), Vec::new(), Duration::from_secs(10));
     spec.capture = CapturePolicy { max_bytes: 16 };
     let err = run(&spec).expect_err("empty argv");
@@ -795,7 +795,7 @@ fn empty_argv_is_rejected_before_spawning() {
 #[test]
 fn a_missing_binary_is_an_io_error() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let spec = controlled_spec(
         scratch.path(),
         vec![OsString::from("/nonexistent-dx-tool-9f2c1d")],
@@ -851,7 +851,7 @@ fn stop_once_exited(lock: &Path, marker: &Path, signal: i32) -> impl Fn() -> Opt
 #[test]
 fn streamed_exit_code_and_stdout_reach_the_caller() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     for group in [StreamGroup::Owned, StreamGroup::Terminal] {
         let sink = Sink::default();
         let spec = streamed(
@@ -898,7 +898,7 @@ fn a_streamed_command_reports_its_exit_code_and_applies_env_edits() {
 #[test]
 fn streamed_large_output_is_copied_completely() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
@@ -916,7 +916,7 @@ fn streamed_large_output_is_copied_completely() {
 #[test]
 fn streamed_controlled_env_delivers_only_the_declared_entries() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let sink = Sink::default();
     let mut spec = streamed(
         scratch.path(),
@@ -940,7 +940,7 @@ fn streamed_controlled_env_delivers_only_the_declared_entries() {
 #[test]
 fn streamed_signal_exit_is_reported() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
@@ -970,7 +970,7 @@ fn settle_after_skipped_launch(scratch: &Path) {
 #[test]
 fn streamed_stop_before_launch_never_spawns() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-stream-before").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-before");
     let marker = scratch.path().join("child.finished");
     let sink = Sink::default();
     let spec = streamed(
@@ -989,7 +989,7 @@ fn streamed_stop_before_launch_never_spawns() {
 
 #[test]
 fn streamed_empty_argv_is_rejected() {
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let sink = Sink::default();
     let spec = streamed(scratch.path(), Vec::new(), &sink, StreamGroup::Owned);
     let err = run_streamed(spec, STREAM_BUDGET, &never).expect_err("empty argv");
@@ -999,7 +999,7 @@ fn streamed_empty_argv_is_rejected() {
 #[test]
 fn streamed_stop_kills_an_owned_tree_that_ignores_it() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-stream-blocked").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-blocked");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let sink = Sink::default();
     let spec = streamed(
@@ -1024,7 +1024,7 @@ fn streamed_stop_kills_an_owned_tree_that_ignores_it() {
 #[test]
 fn streamed_drain_is_bounded_when_a_descendant_keeps_stdout() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let sink = Sink::default();
     let spec = streamed(
@@ -1050,7 +1050,7 @@ fn streamed_drain_is_bounded_when_a_descendant_keeps_stdout() {
 #[test]
 fn streamed_stderr_reaches_its_own_sink() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     for group in [StreamGroup::Owned, StreamGroup::Terminal] {
         let out = Sink::default();
         let err = Sink::default();
@@ -1085,7 +1085,7 @@ fn streamed_stderr_reaches_its_own_sink() {
 #[test]
 fn streamed_stop_with_both_streams_forwarded_kills_the_owned_tree() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-stream-both").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-both");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let out = Sink::default();
     let err = Sink::default();
@@ -1112,7 +1112,7 @@ fn streamed_stop_with_both_streams_forwarded_kills_the_owned_tree() {
 #[test]
 fn streamed_drain_is_bounded_when_a_descendant_keeps_stderr() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let out = Sink::default();
     let err = Sink::default();
@@ -1142,7 +1142,7 @@ fn streamed_drain_is_bounded_when_a_descendant_keeps_stderr() {
 #[test]
 fn streamed_stop_during_drain_cleans_up_the_owned_descendant() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-stream-drain").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-drain");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let (main_lock, main_marker) = lock_and_marker(scratch.path(), "main");
     let sink = Sink::default();
@@ -1174,7 +1174,7 @@ fn streamed_stop_during_drain_cleans_up_the_owned_descendant() {
 #[test]
 fn streamed_terminal_stop_during_drain_returns_without_waiting() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let (main_lock, main_marker) = lock_and_marker(scratch.path(), "main");
     let gate = scratch.path().join("descendant.gate");
@@ -1248,7 +1248,7 @@ fn assert_survived(probe: &mut Probe) {
 #[test]
 fn owned_child_gets_every_forwarded_sigint() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-forward-owned").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-forward-owned");
     let (mut child, log) = counting_probe(scratch.path());
     let target = -child.0.id().cast_signed();
     backend::send(target, 2);
@@ -1262,7 +1262,7 @@ fn owned_child_gets_every_forwarded_sigint() {
 #[test]
 fn a_terminal_run_without_a_tty_puts_the_child_in_its_own_group() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
@@ -1298,7 +1298,7 @@ fn a_terminal_run_without_a_tty_puts_the_child_in_its_own_group() {
 #[test]
 fn streamed_withdraw_before_launch_never_spawns() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-stream-withdraw-before").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-withdraw-before");
     let marker = scratch.path().join("child.finished");
     let sink = Sink::default();
     let spec = streamed(
@@ -1318,7 +1318,7 @@ fn streamed_withdraw_before_launch_never_spawns() {
 #[test]
 fn streamed_exit_before_withdraw_reports_the_exit() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
@@ -1336,7 +1336,7 @@ fn streamed_exit_before_withdraw_reports_the_exit() {
 #[test]
 fn streamed_self_exit_stops_the_rest_of_the_owned_group() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-stream-self-exit-group").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-self-exit-group");
     let (lock, marker) = lock_and_marker(scratch.path(), "leftover");
     let sink = Sink::default();
     let script = format!(
@@ -1362,7 +1362,7 @@ fn streamed_self_exit_stops_the_rest_of_the_owned_group() {
 #[test]
 fn streamed_self_exit_stops_a_descendant_holding_stdout() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-stream-self-exit-stdout").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-self-exit-stdout");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let sink = Sink::default();
     let spec = streamed(
@@ -1387,7 +1387,7 @@ fn streamed_self_exit_stops_a_descendant_holding_stdout() {
 #[test]
 fn streamed_self_exit_leaves_a_detached_server_running() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-stream-self-exit-server").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-self-exit-server");
     let lock = scratch.path().join("server.alive");
     let sink = Sink::default();
     let spec = streamed(
@@ -1417,7 +1417,7 @@ fn streamed_self_exit_leaves_a_detached_server_running() {
 #[test]
 fn streamed_withdraw_terminates_the_owned_tree() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-stream-withdraw").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-withdraw");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let sink = Sink::default();
     let spec = streamed(
@@ -1443,7 +1443,7 @@ fn streamed_withdraw_terminates_the_owned_tree() {
 #[test]
 fn streamed_withdraw_kills_a_tree_that_ignores_sigterm() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-stream-withdraw-ignored").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-withdraw-ignored");
     let (lock, marker) = lock_and_marker(scratch.path(), "child");
     let sink = Sink::default();
     let script = format!(
@@ -1470,7 +1470,7 @@ fn streamed_withdraw_kills_a_tree_that_ignores_sigterm() {
 #[test]
 fn streamed_stop_during_withdraw_is_a_cancel() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let sink = Sink::default();
     let script = format!("trap '' TERM; {}", blocked(scratch.path()));
     let spec = streamed(
@@ -1503,7 +1503,7 @@ fn streamed_stop_during_withdraw_is_a_cancel() {
 #[test]
 fn streamed_null_stdin_reads_end_of_file() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let sink = Sink::default();
     let mut spec = streamed(
         scratch.path(),
@@ -1548,7 +1548,7 @@ fn wait_alive(lock: &Path) {
 #[test]
 fn streamed_held_lock_is_held_while_the_child_runs() {
     let _serial = dx_testing::spawning();
-    let scratch = dx_test_scratch::scratch("dx-stream-held-run").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-held-run");
     let lease = scratch.path().join("lease.lock");
     let alive = scratch.path().join("child.alive");
     let gate = scratch.path().join("child.gate");
@@ -1582,7 +1582,7 @@ fn streamed_held_lock_is_held_while_the_child_runs() {
 #[test]
 fn streamed_held_lock_outlives_parent_in_descendant() {
     let _serial = dx_testing::spawning();
-    let scratch = dx_test_scratch::scratch("dx-stream-held-descendant").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-held-descendant");
     let lease = scratch.path().join("lease.lock");
     let alive = scratch.path().join("descendant.alive");
     let gate = scratch.path().join("descendant.gate");
@@ -1621,7 +1621,7 @@ fn streamed_held_lock_outlives_parent_in_descendant() {
 #[test]
 fn streamed_sibling_spawn_does_not_inherit_held() {
     let _serial = dx_testing::spawning();
-    let scratch = dx_test_scratch::scratch("dx-stream-held-sibling").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-held-sibling");
     let lease = scratch.path().join("lease.lock");
     let child_alive = scratch.path().join("child.alive");
     let sibling_alive = scratch.path().join("sibling.alive");
@@ -1676,7 +1676,7 @@ fn streamed_sibling_spawn_does_not_inherit_held() {
 #[test]
 fn streamed_without_held_is_unchanged() {
     let _serial = dx_testing::spawning();
-    let scratch = dx_test_scratch::scratch("dx-stream-unheld").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-unheld");
     let lease = scratch.path().join("lease.lock");
     let alive = scratch.path().join("descendant.alive");
     let gate = scratch.path().join("descendant.gate");
@@ -1710,7 +1710,7 @@ fn streamed_without_held_is_unchanged() {
 
 #[test]
 fn streamed_held_parent_main() {
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let Some(dir) = env::var_os(HELD_PARENT_ENV).map(PathBuf::from) else {
         return;
     };
@@ -1749,7 +1749,7 @@ fn streamed_held_parent_main() {
 }
 
 fn crash_held_parent(prefix: &str) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
-    let scratch = dx_test_scratch::scratch(prefix).unwrap();
+    let scratch = dx_test_scratch::tempdir(prefix);
     let mut parent = Command::new(env::current_exe().expect("test binary"))
         .arg("lifecycle::lifecycle_tests::streamed_held_parent_main")
         .arg("--exact")
@@ -1799,7 +1799,7 @@ fn stream_group_follows_the_terminal_foreground() {
 #[test]
 fn a_stop_seen_after_spawning_cancels_the_run() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
@@ -1959,9 +1959,9 @@ fn a_stop_reaches_only_the_runs_still_registered() {
         backend::send(target, signo);
     }
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-forward-table").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-forward-table");
     let (mut first_probe, first_log) = counting_probe(scratch.path());
-    let other = dx_test_scratch::scratch("dx-forward-table-b").unwrap();
+    let other = dx_test_scratch::tempdir("dx-forward-table-b");
     let (second_probe, _) = counting_probe(other.path());
     let first = Forwarding::register_in(&TABLE, -first_probe.0.id().cast_signed());
     let mut second = Forwarding::register_in(&TABLE, -second_probe.0.id().cast_signed());
@@ -2007,7 +2007,7 @@ fn a_full_forwarding_table_registers_without_a_slot() {
 #[test]
 fn a_stop_seen_after_registering_sends_one_sigint() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-forward-once").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-forward-once");
     let log = scratch.path().join("owned.sigint");
     let sink = Sink::default();
     let spec = streamed(
@@ -2087,7 +2087,7 @@ fn a_drain_retries_interrupts_and_keeps_what_it_read_after_an_error() {
 #[test]
 fn a_child_that_ignores_term_is_killed_after_the_graceful_wait() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let ready = scratch.path().join("trap.ready");
     let script = format!(
         "trap '' TERM; : > \"{}\"; {}",
@@ -2114,7 +2114,7 @@ fn a_child_that_ignores_term_is_killed_after_the_graceful_wait() {
 #[test]
 fn output_past_the_limit_stops_a_child_that_keeps_running() {
     let _serial = dx_testing::spawning();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let (lock, marker) = lock_and_marker(scratch.path(), "child");
     let mut spec = controlled_spec(
         scratch.path(),

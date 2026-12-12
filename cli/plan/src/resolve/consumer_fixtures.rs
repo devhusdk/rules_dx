@@ -72,7 +72,7 @@ mod tests {
 
     #[test]
     fn a_file_under_a_language_consumer_directory_names_its_language() {
-        let scratch = dx_test_scratch::scratch("dx-consumer-fixture-language-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-consumer-fixture-language-");
         let workspace = scratch.path();
         write(workspace, "lua/lang.json", "{}\n").unwrap();
         write(workspace, "lua/tests/consumer/hello.lua", "x\n").unwrap();
@@ -92,7 +92,7 @@ mod tests {
 
     #[test]
     fn the_consumer_module_template_names_every_language() {
-        let scratch = dx_test_scratch::scratch("dx-consumer-template-languages-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-consumer-template-languages-");
         let workspace = scratch.path();
         write(workspace, "lua/lang.json", "{}\n").unwrap();
         write(workspace, "go/lang.json", "{}\n").unwrap();
@@ -113,7 +113,7 @@ mod tests {
 
     #[test]
     fn a_file_under_the_e2e_workspace_names_its_snapshot() {
-        let scratch = dx_test_scratch::scratch("dx-consumer-fixture-e2e-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-consumer-fixture-e2e-");
         let workspace = scratch.path();
         assert_eq!(languages(workspace, "e2e/MODULE.bazel"), ["e2e"]);
         assert_eq!(

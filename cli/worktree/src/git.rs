@@ -44,7 +44,7 @@ enum HeadRef {
 fn isolate(command: &mut Command) {
     use std::sync::OnceLock;
     static SANDBOX: OnceLock<dx_test_scratch::TempDir> = OnceLock::new();
-    let sandbox = SANDBOX.get_or_init(|| dx_test_scratch::scratch("worktree-git").unwrap());
+    let sandbox = SANDBOX.get_or_init(|| dx_test_scratch::tempdir("worktree-git"));
     let _unused2 = dx_test_scratch::isolate_git(command, sandbox.path());
 }
 

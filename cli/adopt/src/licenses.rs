@@ -306,7 +306,7 @@ mod tests {
 
     #[test]
     fn needed_licenses_follow_the_files_and_the_platform() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-licenses-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-licenses-");
         let root = scratch.path();
         fs::write(root.join("main.cc"), "int main() {}\n").expect("write");
         let needed = needed_licenses(root, "windows_x86_64");
@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn cuda_sources_need_no_license_on_linux() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-cuda-licenses-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-cuda-licenses-");
         fs::write(scratch.path().join("kernel.cu"), "__global__ void k() {}\n").expect("write");
         assert!(needed_licenses(scratch.path(), "linux_x86_64").is_empty());
     }

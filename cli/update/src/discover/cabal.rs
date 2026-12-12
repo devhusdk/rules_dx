@@ -329,7 +329,7 @@ mod tests {
 
     #[test]
     fn cabal_files_lists_the_packages_next_to_each_project_sorted() {
-        let dir = dx_test_scratch::scratch("cabal_files").unwrap();
+        let dir = dx_test_scratch::tempdir("cabal_files");
         let root = dir.path();
         let project = Ecosystem::Cabal.manifest_name();
         let nested = format!("sub/{project}");

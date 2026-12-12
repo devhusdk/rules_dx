@@ -543,7 +543,7 @@ mod tests {
         );
         let _error =
             parse_module_dependency("bazel_dep(name = \"rules_dx\"", &no_includes).unwrap_err();
-        let scratch = dx_test_scratch::scratch("dx-adopt-moduledep-missing-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-moduledep-missing-");
         let root = scratch.path();
         assert!(matches!(
             read_module_dependency(root),

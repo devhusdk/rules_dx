@@ -587,7 +587,7 @@ mod tests {
     }
 
     fn workspace_with_package() -> dx_test_scratch::TempDir {
-        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-plan-");
         let root = scratch.path();
         fs::create_dir_all(root.join("pkg")).expect("mkdir");
         fs::write(root.join("BUILD.bazel"), "").expect("marker");
@@ -724,7 +724,7 @@ mod tests {
 
     #[test]
     fn the_engine_offers_the_command_table_and_the_global_flags() {
-        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-plan-");
         let root = scratch.path();
         let commands = complete(&["dx", ""], root);
         for command in Command::value_variants() {
@@ -924,7 +924,7 @@ mod tests {
 
     #[test]
     fn label_scan_lists_workspace_packages_and_skips_non_packages() {
-        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-plan-");
         let root = scratch.path();
         for dir in ["", "pkg/a", "pkg/b", ".hidden", "bazel-out"] {
             fs::create_dir_all(root.join(dir)).expect("mkdir");
@@ -968,7 +968,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn label_scan_counts_symlinked_build_files() {
-        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-plan-");
         let root = scratch.path();
         for dir in ["pkg/c", "pkg/d/out", "pkg/e", "pkg/f"] {
             fs::create_dir_all(root.join(dir)).expect("mkdir");
@@ -985,7 +985,7 @@ mod tests {
     }
 
     fn module_workspace() -> dx_test_scratch::TempDir {
-        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-plan-");
         fs::write(scratch.path().join("MODULE.bazel"), "").expect("marker");
         scratch
     }
@@ -1020,7 +1020,7 @@ mod tests {
 
     #[test]
     fn a_relative_workspace_resolves_against_the_user_base() {
-        let outer = dx_test_scratch::scratch("dx-plan-").expect("scratch");
+        let outer = dx_test_scratch::tempdir("dx-plan-");
         let start = outer.path().join("ws");
         let base = start.join("sub");
         let other = outer.path().join("other");
@@ -1164,7 +1164,7 @@ mod tests {
 
     #[test]
     fn spaced_workspace_paths_complete() {
-        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-plan-");
         let spaced = scratch.path().join("with space").join("ws");
         fs::create_dir_all(spaced.join("pkg")).expect("mkdir");
         fs::write(spaced.join("MODULE.bazel"), "").expect("marker");
@@ -1510,7 +1510,7 @@ mod tests {
 
     #[test]
     fn a_probe_listing_labels_yields_whole_label_records() {
-        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-plan-");
         let spec = probe_spec(
             scratch.path(),
             &["--stdout-text=//pkg:two\n//pkg:one\nnoise line\n//pkg:one\n"],
@@ -1527,7 +1527,7 @@ mod tests {
 
     #[test]
     fn a_probe_past_the_byte_bound_falls_back_without_waiting() {
-        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-plan-");
         let spec = probe_spec(scratch.path(), &["--stdout-bytes=1048576"], QUERY_MAX_BYTES);
         let outcome = lifecycle::run_within(&spec, QUERY_CLEANUP);
         assert!(
@@ -1539,7 +1539,7 @@ mod tests {
 
     #[test]
     fn a_blocked_probe_is_stopped() {
-        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-plan-");
         let lock = scratch.path().join("blocked.alive");
         let spec = probe_spec(
             scratch.path(),
@@ -1556,7 +1556,7 @@ mod tests {
 
     #[test]
     fn a_descendant_holding_stdout_is_stopped() {
-        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-plan-");
         let lock = scratch.path().join("descendant.alive");
         let spec = probe_spec(
             scratch.path(),

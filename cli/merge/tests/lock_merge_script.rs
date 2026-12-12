@@ -13,7 +13,7 @@ mod tests {
     #[test]
     fn a_built_dx_receives_the_merge_arguments_and_decides_the_exit() {
         for code in [0i32, 1i32] {
-            let scratch = dx_test_scratch::scratch("lock-merge-built").unwrap();
+            let scratch = dx_test_scratch::tempdir("lock-merge-built");
             let bin = scratch.path().join("bazel-bin/cli/cli");
             fs::create_dir_all(&bin).unwrap();
             dx_testing::copy_executable(
@@ -45,7 +45,7 @@ mod tests {
 
     #[test]
     fn without_a_built_dx_the_driver_takes_the_incoming_lock_and_succeeds() {
-        let scratch = dx_test_scratch::scratch("lock-merge-fallback").unwrap();
+        let scratch = dx_test_scratch::tempdir("lock-merge-fallback");
         let output = drive(scratch.path(), 0);
         dx_testing::assert_success(&output);
         let ours = fs::read_to_string(scratch.path().join("ours")).unwrap();

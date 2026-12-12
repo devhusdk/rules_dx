@@ -96,7 +96,7 @@ mod tests {
 
     #[test]
     fn removes_a_crate_and_the_last_npm_entry() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         let cargo = dx_ecosystems::Ecosystem::Cargo.manifest_name();
         let npm = dx_ecosystems::Ecosystem::Npm.manifest_name();

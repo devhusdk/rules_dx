@@ -131,7 +131,7 @@ fn marker_rejects_short_identity() {
 
 #[test]
 fn parse_staged_ok() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-parse-ok-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-parse-ok-");
     let root = scratch.path().to_path_buf();
     let (_, _, text) = write_staged(
         &root,
@@ -386,7 +386,7 @@ fn lock_errors_convert_to_env_errors() {
 
 #[test]
 fn workspace_missing() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-ws-missing-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-ws-missing-");
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let mut opts = options(&root, staged_bin, metadata);
@@ -400,7 +400,7 @@ fn workspace_missing() {
 
 #[test]
 fn staged_inputs_fail_before_workspace_mutation() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-staged-fail-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-staged-fail-");
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let missing_metadata = options(&root, staged_bin, root.join("nope.json"));
@@ -419,7 +419,7 @@ fn staged_inputs_fail_before_workspace_mutation() {
 
 #[test]
 fn staged_rejects_non_link_and_dangling() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-staged-links-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-staged-links-");
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, text) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     fs::remove_file(staged_bin.join("a")).expect("remove link");
@@ -438,7 +438,7 @@ fn staged_rejects_non_link_and_dangling() {
 
 #[test]
 fn fresh_install_noop_and_replacement() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-lifecycle-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-lifecycle-");
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("alpha", "//o:alpha", &["alpha", "a"])]);
     let opts = options(&root, staged_bin, metadata);
@@ -463,7 +463,7 @@ fn fresh_install_noop_and_replacement() {
 
 #[test]
 fn workspace_path_with_spaces_installs() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-with space-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-with space-");
     let root = scratch.path().to_path_buf();
     let host = host::host_filename_for("succeed", host::Os::host());
     let (staged_bin, metadata, _) =
@@ -483,7 +483,7 @@ fn workspace_path_with_spaces_installs() {
 }
 
 fn installed_fixture(prefix: &str) -> (dx_test_scratch::TempDir, PathBuf, RefreshOptions) {
-    let scratch = dx_test_scratch::scratch(prefix).unwrap();
+    let scratch = dx_test_scratch::tempdir(prefix);
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) =
         write_staged(&root, &[("a", "//o:a", &["a"]), ("b", "//o:b", &["b"])]);
@@ -575,7 +575,7 @@ fn corrupt_marker_on_installed_tree_refuses() {
 
 #[test]
 fn already_current_cleans_stale_staging() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-noop-clean-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-noop-clean-");
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let opts = options(&root, staged_bin, metadata);
@@ -590,7 +590,7 @@ fn already_current_cleans_stale_staging() {
 
 #[test]
 fn unmanaged_states_refuse_without_mutation() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-unmanaged-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-unmanaged-");
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let opts = options(&root, staged_bin, metadata);
@@ -649,7 +649,7 @@ fn block_removal(path: &Path) -> Option<fs::File> {
 
 #[test]
 fn stale_prev_undeletable_reports_install() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-stale-prev-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-stale-prev-");
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let opts = options(&root, staged_bin, metadata);
@@ -667,7 +667,7 @@ fn stale_prev_undeletable_reports_install() {
 
 #[test]
 fn stale_stage_undeletable_reports_install() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-stale-stage-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-stale-stage-");
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let opts = options(&root, staged_bin, metadata);
@@ -685,7 +685,7 @@ fn stale_stage_undeletable_reports_install() {
 
 #[test]
 fn duplicate_host_name_reports_install() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-dup-host-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-dup-host-");
     let root = scratch.path().to_path_buf();
     let target_a = root.join("tool-a");
     let target_b = root.join("tool-b");
@@ -707,7 +707,7 @@ fn duplicate_host_name_reports_install() {
 
 #[test]
 fn marker_named_host_leaves_its_target_intact() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-marker-host-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-marker-host-");
     let root = scratch.path().to_path_buf();
     let target = root.join("tool");
     let script = b"#!/bin/sh\necho tool\n";
@@ -729,7 +729,7 @@ fn marker_named_host_leaves_its_target_intact() {
 
 #[test]
 fn crash_between_renames_restores_then_replaces() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-crash-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-crash-");
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("old", "//o:old", &["old"])]);
     let opts = options(&root, staged_bin, metadata);
@@ -746,7 +746,7 @@ fn crash_between_renames_restores_then_replaces() {
 
 #[test]
 fn stale_prev_is_cleared() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-stale-prev-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-stale-prev-");
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let opts = options(&root, staged_bin, metadata);
@@ -760,7 +760,7 @@ fn stale_prev_is_cleared() {
 
 #[test]
 fn busy_lock_fails_after_deadline() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-busy-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-busy-");
     let root = scratch.path().to_path_buf();
     let dx = state::local_dir(&root.join("ws"));
     fs::create_dir_all(&dx).expect("dx dir");
@@ -784,7 +784,7 @@ fn busy_lock_fails_after_deadline() {
 
 #[test]
 fn lock_open_failure_aborts() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-lock-open-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-lock-open-");
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let opts = options(&root, staged_bin, metadata);
@@ -797,7 +797,7 @@ fn lock_open_failure_aborts() {
 
 #[test]
 fn dx_creation_failure_aborts() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-dx-create-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-dx-create-");
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let opts = options(&root, staged_bin, metadata);
@@ -809,7 +809,7 @@ fn dx_creation_failure_aborts() {
 
 #[test]
 fn unreadable_installed_tree_reports_unmanaged() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-blocked-bin-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-blocked-bin-");
     let root = scratch.path().to_path_buf();
     let bin = root.join("bad\0name");
     let error = read_current_identity(&bin).unwrap_err();
@@ -823,7 +823,7 @@ fn unreadable_installed_tree_reports_unmanaged() {
 
 #[test]
 fn uncreatable_staging_reports_install() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-stage-fail-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-stage-fail-");
     let root = scratch.path().to_path_buf();
     let target = root.join("tool");
     fs::write(&target, b"tool").expect("tool");
@@ -855,7 +855,7 @@ fn empty_logical_names_are_rejected() {
 
 #[test]
 fn verify_installed_reports_an_unlistable_tree() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-verify-missing-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-verify-missing-");
     let root = scratch.path().to_path_buf();
     let error = verify_installed(&root.join("missing"), &[], host::Os::Linux).unwrap_err();
     assert!(matches!(error, EnvError::Unmanaged { .. }));
@@ -894,7 +894,7 @@ fn logical_names_with_control_or_stream_characters_are_rejected() {
 #[test]
 fn dangling_symlink_at_stage_is_replaced() {
     {
-        let scratch = dx_test_scratch::scratch("dx-env-dangling-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-env-dangling-");
         let root = scratch.path();
         let (staged_bin, metadata, _) = write_staged(root, &[("alpha", "o", &["alpha"])]);
         let options = options(root, staged_bin, metadata);
@@ -920,7 +920,7 @@ fn link_fixture(root: &Path) -> (PathBuf, PathBuf) {
 
 #[test]
 fn windows_file_links_are_hard_links() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-hard-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-hard-");
     let (file, _) = link_fixture(scratch.path());
     let link = scratch.path().join("link");
     link_entry(&file, &link, host::Os::Windows).expect("link");
@@ -933,7 +933,7 @@ fn windows_file_links_are_hard_links() {
 #[cfg(unix)]
 #[test]
 fn unix_file_links_are_symlinks() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-sym-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-sym-");
     let (file, _) = link_fixture(scratch.path());
     let link = scratch.path().join("link");
     link_entry(&file, &link, host::Os::Linux).expect("link");
@@ -942,7 +942,7 @@ fn unix_file_links_are_symlinks() {
 
 #[test]
 fn directory_targets_are_linked_as_directories_on_both_arms() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-dirlink-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-dirlink-");
     let (_, dir) = link_fixture(scratch.path());
     for (name, os) in [("win", host::Os::Windows), ("unix", host::Os::Linux)] {
         let link = scratch.path().join(name);
@@ -956,7 +956,7 @@ fn directory_targets_are_linked_as_directories_on_both_arms() {
 
 #[test]
 fn windows_link_entry_keeps_existing_entries() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-exists-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-exists-");
     let (file, _) = link_fixture(scratch.path());
     let link = scratch.path().join("link");
     fs::write(&link, b"mine").expect("existing");
@@ -967,7 +967,7 @@ fn windows_link_entry_keeps_existing_entries() {
 
 #[test]
 fn windows_link_entry_reports_an_uncreatable_destination() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-copy-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-copy-");
     let (file, _) = link_fixture(scratch.path());
     let link = scratch.path().join("missing").join("link");
     let error = link_entry(&file, &link, host::Os::Windows).unwrap_err();
@@ -976,7 +976,7 @@ fn windows_link_entry_reports_an_uncreatable_destination() {
 
 #[test]
 fn installed_copies_match_by_content_only_on_windows() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-match-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-match-");
     let (file, _) = link_fixture(scratch.path());
     let copy = scratch.path().join("copy");
     let other = scratch.path().join("other");
@@ -995,7 +995,7 @@ fn installed_copies_match_by_content_only_on_windows() {
 
 #[test]
 fn installed_symlinks_match_on_both_arms() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-match-sym-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-match-sym-");
     let (_, dir) = link_fixture(scratch.path());
     let link = scratch.path().join("link");
     link_dir(&dir, &link).expect("link");
@@ -1006,7 +1006,7 @@ fn installed_symlinks_match_on_both_arms() {
 
 #[test]
 fn windows_stage_tree_hard_links_and_verifies_current() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-stage-win-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-stage-win-");
     let (file, _) = link_fixture(scratch.path());
     let stage = scratch.path().join("stage");
     let staged = vec![(
@@ -1031,7 +1031,7 @@ fn windows_stage_tree_hard_links_and_verifies_current() {
 
 #[test]
 fn staged_hard_links_and_copies_are_accepted_only_on_windows() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-staged-plain-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-env-test-staged-plain-");
     let root = scratch.path();
     let (file, _) = link_fixture(root);
     let staged_bin = root.join("staged");

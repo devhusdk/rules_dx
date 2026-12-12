@@ -372,9 +372,8 @@ impl<C: Cli> Harness<C> {
 
     #[must_use]
     pub fn new(name: &str) -> Self {
-        let workspace_guard =
-            dx_test_scratch::scratch(&format!("dx-exec-test-{name}-ws-")).unwrap();
-        let temp_guard = dx_test_scratch::scratch(&format!("dx-exec-test-{name}-tmp-")).unwrap();
+        let workspace_guard = dx_test_scratch::tempdir(&format!("dx-exec-test-{name}-ws-"));
+        let temp_guard = dx_test_scratch::tempdir(&format!("dx-exec-test-{name}-tmp-"));
         let workspace = workspace_guard.path().to_path_buf();
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
@@ -1315,9 +1314,8 @@ pub fn managed_shard_bep(shard: &Path, group: &str) -> Vec<String> {
 
 #[must_use]
 pub fn managed_stage_fixture(name: &str) -> ManagedStageFixture {
-    let workspace_guard = dx_test_scratch::scratch(&format!("dx-exec-test-{name}-ws-")).unwrap();
-    let artifacts_guard =
-        dx_test_scratch::scratch(&format!("dx-exec-test-{name}-artifacts-")).unwrap();
+    let workspace_guard = dx_test_scratch::tempdir(&format!("dx-exec-test-{name}-ws-"));
+    let artifacts_guard = dx_test_scratch::tempdir(&format!("dx-exec-test-{name}-artifacts-"));
     let first = artifacts_guard.path().join("first.txt");
     let second = artifacts_guard.path().join("second.txt");
     std::fs::write(&first, "first").expect("artifact");

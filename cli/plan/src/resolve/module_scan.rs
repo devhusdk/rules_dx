@@ -238,7 +238,7 @@ mod tests {
     }
 
     fn outer() -> dx_test_scratch::TempDir {
-        let scratch = dx_test_scratch::scratch("dx-resolve-module-scan-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-module-scan-");
         write(scratch.path(), "MODULE.bazel", "module(name = \"rules\")\n").unwrap();
         write(scratch.path(), "cuda/pins.json", "{}\n").unwrap();
         write(scratch.path(), "cuda/tool.rs", "fn f() {}\n").unwrap();
@@ -370,7 +370,7 @@ mod tests {
 
     #[test]
     fn an_rc_file_bazel_does_not_read_is_ignored() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-module-scan-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-module-scan-");
         write(scratch.path(), "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         write(
             scratch.path(),
@@ -407,7 +407,7 @@ mod tests {
         assert_ne!(user, absent, "a new rc file");
         write(scratch.path(), "cuda/pins.json", "{\"a\": 1}\n").unwrap();
         assert_ne!(key(&e2e, &[]).unwrap(), user, "an override in the rc file");
-        let outside = dx_test_scratch::scratch("dx-resolve-module-rc-").unwrap();
+        let outside = dx_test_scratch::tempdir("dx-resolve-module-rc-");
         write(outside.path(), "extra.rc", "common --noenable_bzlmod\n").unwrap();
         let import = format!("import {}/extra.rc\n", outside.path().display());
         write(&e2e, ".bazelrc", &import).unwrap();
@@ -420,7 +420,7 @@ mod tests {
     fn a_bazelrc_startup_flag_is_an_rc_import() {
         let scratch = outer();
         let e2e = scratch.path().join("e2e");
-        let outside = dx_test_scratch::scratch("dx-resolve-module-bazelrc-").unwrap();
+        let outside = dx_test_scratch::tempdir("dx-resolve-module-bazelrc-");
         let rc = outside.path().join("extra.rc");
         write(outside.path(), "extra.rc", "common --noenable_bzlmod\n").unwrap();
         let startup = vec![format!("--bazelrc={}", rc.display())];
@@ -433,7 +433,7 @@ mod tests {
     #[test]
     fn a_local_registry_is_part_of_the_key() {
         let scratch = outer();
-        let registry = dx_test_scratch::scratch("dx-resolve-module-registry-").unwrap();
+        let registry = dx_test_scratch::tempdir("dx-resolve-module-registry-");
         write(registry.path(), "bazel_registry.json", "{}\n").unwrap();
         let flag = format!("--registry=file://{}", registry.path().display());
         let e2e = scratch.path().join("e2e");
@@ -446,7 +446,7 @@ mod tests {
     fn convenience_links_below_an_ancestor_override_are_not_keyed() {
         let scratch = outer();
         let e2e = scratch.path().join("e2e");
-        let built = dx_test_scratch::scratch("dx-resolve-module-built-").unwrap();
+        let built = dx_test_scratch::tempdir("dx-resolve-module-built-");
         write(built.path(), "out.txt", "1\n").unwrap();
         dx_testing::link_dir(built.path(), &e2e.join("bazel-out")).unwrap();
         let before = key(&e2e, &[]).unwrap();

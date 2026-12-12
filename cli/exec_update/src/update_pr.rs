@@ -965,7 +965,7 @@ mod tests {
             let _unused10 =
                 dx_test_scratch::git(&work, &work, &["push", "-q", "origin", "main"]).unwrap();
         });
-        let dir = dx_test_scratch::scratch("dx-exec-update-test-update-pr-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-test-update-pr-");
         dx_testing::copy_tree(base, dir.path());
         let origin = dir.path().join("origin.git");
         let work = dir.path().join("work");

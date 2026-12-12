@@ -3,7 +3,7 @@ extern crate alloc;
 use alloc::collections::BTreeMap;
 use core::str;
 use dx_plan::args::parse_with;
-use dx_test_scratch::{TempDir, scratch};
+use dx_test_scratch::{TempDir, tempdir};
 use dx_testing::CommandExt as _;
 use dx_testing::{dx_binary, env_file, resolve_runfiles};
 use dx_testing::{read, write};
@@ -77,7 +77,7 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 }
 
 fn setup(name: &str) -> (TempDir, PathBuf, PathBuf) {
-    let guard = scratch(name).unwrap();
+    let guard = tempdir(name);
     let base = guard.path().to_path_buf();
     let home = base.join("home");
     let root = base.join("app");

@@ -14,7 +14,7 @@ use std::path::PathBuf;
 
 #[test]
 fn the_space_of_the_temp_dir_is_known() {
-    let dir = dx_test_scratch::scratch("dx-os-sys-space-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("dx-os-sys-space-");
     let space = space(dir.path()).expect("statvfs");
     assert!(space.total > 0);
     assert!(space.free <= space.total);
@@ -22,13 +22,13 @@ fn the_space_of_the_temp_dir_is_known() {
 
 #[test]
 fn the_space_of_a_missing_dir_is_an_error() {
-    let dir = dx_test_scratch::scratch("dx-os-sys-missing-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("dx-os-sys-missing-");
     drop(space(&dir.path().join("no/such/dx/dir")).expect_err("missing dir"));
 }
 
 #[test]
 fn symlink_file_links_to_the_file() {
-    let scratch = dx_test_scratch::scratch("dx-symlink-file-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-symlink-file-");
     let target = scratch.path().join("target.txt");
     let link = scratch.path().join("link.txt");
     fs::write(&target, "body").expect("target");
@@ -49,7 +49,7 @@ fn symlink_file_links_to_the_file() {
 
 #[test]
 fn make_writable_clears_read_only_entries_but_not_through_links() {
-    let scratch = dx_test_scratch::scratch("dx-writable-tree-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-writable-tree-");
     let tree = scratch.path().join("tree");
     let outside = scratch.path().join("outside.txt");
     fs::create_dir_all(&tree).expect("tree");
@@ -73,7 +73,7 @@ fn make_writable_clears_read_only_entries_but_not_through_links() {
 
 #[test]
 fn make_writable_ignores_a_missing_path() {
-    let scratch = dx_test_scratch::scratch("dx-writable-missing-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-writable-missing-");
     make_writable(&scratch.path().join("absent"));
 }
 
@@ -88,7 +88,7 @@ fn scratch_file(dir: &Path, name: &str) -> PathBuf {
 #[test]
 fn the_user_ids_own_a_new_file() {
     use std::os::unix::fs::MetadataExt as _;
-    let dir = dx_test_scratch::scratch("dx-os-sys-owned-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("dx-os-sys-owned-");
     let file = scratch_file(dir.path(), "owned");
     let owner = fs::metadata(&file).expect("metadata").uid();
     fs::remove_file(&file).expect("remove");
@@ -101,7 +101,7 @@ fn the_user_ids_own_a_new_file() {
 fn the_write_lock_probe_sees_ofd_locks_and_ignores_flock() {
     use crate::fs::write_locked;
     use std::os::fd::AsRawFd as _;
-    let dir = dx_test_scratch::scratch("dx-os-sys-lock-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("dx-os-sys-lock-");
     let path = scratch_file(dir.path(), "lock");
     let probe = File::open(&path).expect("open");
     assert!(!write_locked(&probe).expect("probe"));
@@ -131,7 +131,7 @@ fn the_write_lock_probe_sees_ofd_locks_and_ignores_flock() {
 
 #[test]
 fn link_dir_creates_a_link_that_reads_back_and_resolves() {
-    let scratch = dx_test_scratch::scratch("dx-link-dir-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-link-dir-");
     let target = scratch.path().join("target");
     let link = scratch.path().join("link");
     fs::create_dir_all(&target).expect("target");
@@ -152,7 +152,7 @@ fn link_dir_creates_a_link_that_reads_back_and_resolves() {
 
 #[test]
 fn link_dir_resolves_a_relative_target_against_the_link_parent() {
-    let scratch = dx_test_scratch::scratch("dx-link-dir-rel-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-link-dir-rel-");
     let target = scratch.path().join("target");
     let parent = scratch.path().join("parent");
     let link = parent.join("link");
@@ -169,7 +169,7 @@ fn link_dir_resolves_a_relative_target_against_the_link_parent() {
 
 #[test]
 fn removing_a_directory_link_keeps_the_target() {
-    let scratch = dx_test_scratch::scratch("dx-link-dir-rm-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-link-dir-rm-");
     let target = scratch.path().join("target");
     let link = scratch.path().join("link");
     fs::create_dir_all(&target).expect("target");
@@ -186,7 +186,7 @@ fn removing_a_directory_link_keeps_the_target() {
 
 #[test]
 fn link_dir_accepts_forward_slash_paths() {
-    let scratch = dx_test_scratch::scratch("dx-link-dir-slash-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-link-dir-slash-");
     let target = scratch.path().join("target");
     fs::create_dir_all(&target).expect("target");
     fs::write(target.join("file.txt"), "body").expect("file");
@@ -203,7 +203,7 @@ fn link_dir_accepts_forward_slash_paths() {
 #[cfg(unix)]
 #[test]
 fn is_executable_follows_the_execute_bits() {
-    let dir = dx_test_scratch::scratch("dx-os-sys-exec-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("dx-os-sys-exec-");
     let file = dir.path().join("tool");
     fs::write(&file, b"x").expect("write");
     assert!(!crate::fs::is_executable(

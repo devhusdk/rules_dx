@@ -285,7 +285,7 @@ mod tests {
     use std::time::UNIX_EPOCH;
 
     fn workspace() -> dx_test_scratch::TempDir {
-        let scratch = dx_test_scratch::scratch("dx-resolve-source-stamp-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-source-stamp-");
         write(scratch.path(), "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         write(scratch.path(), "pkg/BUILD.bazel", "").unwrap();
         write(scratch.path(), "pkg/defs.bzl", "").unwrap();
@@ -348,7 +348,7 @@ mod tests {
     fn an_rc_file_imported_from_outside_the_workspace_invalidates() {
         let scratch = workspace();
         let root = scratch.path();
-        let outside = dx_test_scratch::scratch("dx-resolve-source-stamp-rc-").unwrap();
+        let outside = dx_test_scratch::tempdir("dx-resolve-source-stamp-rc-");
         let rc = outside.path().join("extra.rc");
         write(outside.path(), "extra.rc", "build --jobs=1\n").unwrap();
         write(root, ".bazelrc", &format!("import {}\n", rc.display())).unwrap();
@@ -512,7 +512,7 @@ mod tests {
     #[test]
     fn a_fresh_worktree_with_the_same_content_reuses_the_clean_stamp() {
         let source = workspace();
-        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
         settled(&first);
         let second = worktree(scratch.path(), "two", source.path());
@@ -526,7 +526,7 @@ mod tests {
     #[test]
     fn a_fresh_worktree_with_other_content_does_not_reuse_the_stamp() {
         let source = workspace();
-        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
         settled(&first);
         for (rel, text) in [
@@ -547,7 +547,7 @@ mod tests {
     #[test]
     fn a_workspace_outside_git_keeps_its_stamp_to_itself() {
         let source = workspace();
-        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
         settled(&first);
         let loose = scratch.path().join("loose");
@@ -571,7 +571,7 @@ mod tests {
     #[test]
     fn old_shared_entries_are_dropped_when_a_new_one_is_stored() {
         let source = workspace();
-        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
         let shared = scratch.path().join(".git/dx/stamp");
         fs::create_dir_all(&shared).unwrap();
@@ -596,7 +596,7 @@ mod tests {
     #[test]
     fn an_unreadable_walk_shares_nothing() {
         let source = workspace();
-        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
         settled(&first);
         let broken = SourceStamp::new(&first, "stamp", &strings(&["generate"]), &[]);
@@ -618,7 +618,7 @@ mod tests {
     fn a_directory_symlink_is_never_shared() {
         use dx_testing::link_dir;
         let source = workspace();
-        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
         let target = scratch.path().join("target");
         fs::create_dir_all(&target).unwrap();
@@ -637,7 +637,7 @@ mod tests {
     #[test]
     fn a_shared_hit_refreshes_the_entry() {
         let source = workspace();
-        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
         settled(&first);
         let shared = scratch.path().join(".git/dx/stamp");

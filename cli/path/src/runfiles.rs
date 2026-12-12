@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn inherited_variables_resolve_a_manifest_before_a_tree() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-variables-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-variables-");
         let dir = scratch.path().to_path_buf();
         let target = dir.join("real.txt");
         fs::write(&target, "x").unwrap();
@@ -332,7 +332,7 @@ mod tests {
 
     #[test]
     fn a_missing_runfiles_dir_falls_back_to_test_srcdir() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-test-srcdir-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-test-srcdir-");
         let dir = scratch.path().to_path_buf();
         let target = write_at(&dir, "tree/_main/pkg/real.txt", "x");
         let tree = dir.join("tree");
@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn a_manifest_inside_the_tree_wins_over_the_tree() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-inner-manifest-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-inner-manifest-");
         let dir = scratch.path().to_path_buf();
         let listed = write_at(&dir, "elsewhere.txt", "listed");
         let manifest = write_at(
@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn a_key_resolves_from_an_explicit_tree_root() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-explicit-tree-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-explicit-tree-");
         let dir = scratch.path().to_path_buf();
         let target = write_at(&dir, "tree/_main/pkg/tool.txt", "from the tree\n");
         let resolver = Resolver::for_tree(&dir.join("tree")).expect("resolver");
@@ -382,7 +382,7 @@ mod tests {
 
     #[test]
     fn an_explicit_tree_root_must_exist() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-missing-tree-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-missing-tree-");
         let dir = scratch.path().to_path_buf();
         let error = Resolver::for_tree(&dir.join("absent")).expect_err("no such tree");
         assert!(error.to_string().contains("no runfiles tree"), "{error}");
@@ -402,7 +402,7 @@ mod tests {
 
     #[test]
     fn a_missing_tree_is_not_named() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-dir-missing-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-dir-missing-");
         assert_eq!(
             runfiles_dir_beside(&scratch.path().join("rst2html.exe")),
             None
@@ -411,7 +411,7 @@ mod tests {
 
     #[test]
     fn a_bat_launcher_finds_the_tree_without_its_suffix() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-dir-bat-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-dir-bat-");
         let dir = scratch.path().to_path_buf();
         put(&dir, "x.runfiles/_main/pkg/tool.txt", "from the tree\n");
         assert_eq!(
@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn an_extensionless_binary_finds_the_exe_runfiles() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-extensionless-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-extensionless-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool", "binary\n");
         let target = write_at(
@@ -437,7 +437,7 @@ mod tests {
 
     #[test]
     fn a_tool_inside_another_targets_runfiles_reads_that_manifest() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-enclosing-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-enclosing-");
         let dir = scratch.path().to_path_buf();
         let tool = write_at(&dir, "tool.txt", "from the enclosing manifest\n");
         let binary = write_at(&dir, "test.runfiles/_main/pkg/bin/tool.exe", "binary\n");
@@ -453,7 +453,7 @@ mod tests {
 
     #[test]
     fn a_key_resolves_from_the_manifest_beside_the_binary() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-manifest-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-manifest-");
         let dir = scratch.path().to_path_buf();
         let tool = write_at(&dir, "tool.txt", "from the manifest\n");
         let binary = write_at(&dir, "tool.exe", "not really a binary\n");
@@ -475,7 +475,7 @@ mod tests {
 
     #[test]
     fn a_key_with_spaces_and_escapes_resolves() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-escapes-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-escapes-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         let spaced = write_at(&dir, "a b/c.txt", "spaced\n");
@@ -498,7 +498,7 @@ mod tests {
 
     #[test]
     fn a_suffixless_manifest_beside_a_suffixed_binary_is_read() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-suffixless-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-suffixless-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         let manifest = write_at(
@@ -516,7 +516,7 @@ mod tests {
 
     #[test]
     fn a_key_from_another_repository_resolves_through_the_repo_mapping() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-mapping-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-mapping-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         let mapping = write_at(&dir, "repo_mapping", ",dep,dep+1.0.0+\n");
@@ -543,7 +543,7 @@ mod tests {
 
     #[test]
     fn an_absolute_key_is_returned_as_written() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-absolute-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-absolute-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         put(
@@ -559,7 +559,7 @@ mod tests {
 
     #[test]
     fn an_executable_inside_a_runfiles_tree_reads_that_tree() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-exe-tree-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-exe-tree-");
         let dir = scratch.path().to_path_buf();
         let exe = write_at(&dir, "x.runfiles/_main/pkg/x", "binary\n");
         let target = write_at(&dir, "x.runfiles/_main/pkg/data.txt", "from the tree\n");
@@ -575,7 +575,7 @@ mod tests {
 
     #[test]
     fn a_relative_executable_is_read_against_the_working_directory() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-exe-relative-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-exe-relative-");
         let dir = scratch.path().to_path_buf();
         let target = write_at(&dir, "x.runfiles/_main/pkg/data.txt", "from the tree\n");
         put(&dir, "x.runfiles/_main/pkg/x", "binary\n");
@@ -587,7 +587,7 @@ mod tests {
 
     #[test]
     fn an_executable_outside_any_tree_reads_the_runfiles_beside_it() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-exe-beside-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-exe-beside-");
         let dir = scratch.path().to_path_buf();
         let exe = write_at(&dir, "bin/x", "binary\n");
         let target = write_at(&dir, "bin/x.runfiles/_main/pkg/data.txt", "beside\n");
@@ -609,7 +609,7 @@ mod tests {
 
     #[test]
     fn a_launch_resolves_beside_argv0_before_the_current_exe() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-launch-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-launch-");
         let dir = scratch.path().to_path_buf();
         let invoked = write_at(&dir, "sandbox/tool.exe", "binary\n");
         let target = write_at(
@@ -625,7 +625,7 @@ mod tests {
 
     #[test]
     fn a_launch_falls_back_to_the_current_exe() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-launch-exe-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-launch-exe-");
         let dir = scratch.path().to_path_buf();
         let real = write_at(&dir, "real/tool.exe", "binary\n");
         let target = write_at(
@@ -644,7 +644,7 @@ mod tests {
 
     #[test]
     fn a_launch_with_a_declared_manifest_does_not_fall_back() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-launch-declared-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-launch-declared-");
         let dir = scratch.path().to_path_buf();
         let real = write_at(&dir, "real/tool.exe", "binary\n");
         put(&dir, "real/tool.exe.runfiles/_main/pkg/tool.txt", "x\n");
@@ -656,7 +656,7 @@ mod tests {
 
     #[test]
     fn a_key_resolves_from_the_tree_beside_the_binary() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-tree-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-tree-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         let target = write_at(
@@ -671,7 +671,7 @@ mod tests {
 
     #[test]
     fn the_manifest_inside_the_tree_beside_the_binary_is_read() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-tree-manifest-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-tree-manifest-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         let mapping = write_at(&dir, "repo_mapping", ",dep,dep+\n");
@@ -694,7 +694,7 @@ mod tests {
 
     #[test]
     fn a_populated_tree_wins_over_its_stale_manifest() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-stale-tree-manifest-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-stale-tree-manifest-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         let tool = write_at(
@@ -723,7 +723,7 @@ mod tests {
 
     #[test]
     fn a_tree_with_only_a_manifest_and_mapping_reads_the_manifest() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-tree-manifest-mapping-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-tree-manifest-mapping-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         let mapping = write_at(&dir, "real/repo_mapping", ",dep,dep+\n");
@@ -746,7 +746,7 @@ mod tests {
 
     #[test]
     fn a_suffixless_tree_beside_a_suffixed_binary_is_read() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-suffixless-tree-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-suffixless-tree-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         put(&dir, "tool.runfiles/_main/pkg/tool.txt", "from the tree\n");
@@ -759,7 +759,7 @@ mod tests {
 
     #[test]
     fn a_populated_tree_wins_over_a_stale_sibling_manifest() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-both-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-both-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         let tree = dir.join("tool.exe.runfiles");
@@ -789,7 +789,7 @@ mod tests {
 
     #[test]
     fn a_sibling_manifest_wins_over_a_tree_holding_only_manifest_and_mapping() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-windows-layout-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-windows-layout-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         put(
@@ -809,7 +809,7 @@ mod tests {
 
     #[test]
     fn a_suffixless_populated_tree_wins_over_a_suffixed_sibling_manifest() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-suffixless-both-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-suffixless-both-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         put(&dir, "tool.runfiles/_main/pkg/tool.txt", "from the tree\n");
@@ -837,7 +837,7 @@ mod tests {
 
     #[test]
     fn an_empty_tree_with_no_manifest_is_read_as_a_tree() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-empty-tree-alone-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-empty-tree-alone-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         fs::create_dir_all(dir.join("tool.exe.runfiles")).expect("tree");
@@ -847,7 +847,7 @@ mod tests {
 
     #[test]
     fn a_tool_inside_another_targets_runfiles_reads_the_manifest_inside_it() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-enclosing-inner-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-enclosing-inner-");
         let dir = scratch.path().to_path_buf();
         let tool = write_at(&dir, "tool.txt", "from the inner manifest\n");
         let binary = write_at(&dir, "test.runfiles/_main/pkg/bin/tool.exe", "binary\n");
@@ -863,7 +863,7 @@ mod tests {
 
     #[test]
     fn a_tool_inside_another_targets_runfiles_reads_that_tree() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-enclosing-tree-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-enclosing-tree-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "test.runfiles/_main/pkg/bin/tool.exe", "binary\n");
         let resolver = Resolver::for_binary(&binary).expect("resolver");
@@ -876,7 +876,7 @@ mod tests {
 
     #[test]
     fn an_empty_tree_falls_back_to_the_sibling_manifest() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-empty-tree-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-empty-tree-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         fs::create_dir_all(dir.join("tool.exe.runfiles")).expect("tree");
@@ -891,7 +891,7 @@ mod tests {
 
     #[test]
     fn a_missing_key_reports_the_key_and_the_file_it_read() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-missing-key-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-missing-key-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         let manifest = write_at(
@@ -916,7 +916,7 @@ mod tests {
 
     #[test]
     fn a_directory_lookup_of_a_missing_key_reports_the_key_and_the_tree() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-directory-missing-key-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-directory-missing-key-");
         let dir = scratch.path().to_path_buf();
         let tree = dir.join("tree");
         put(&dir, "tree/_main/pkg/tool.txt", "from the tree\n");
@@ -942,7 +942,7 @@ mod tests {
 
     #[test]
     fn a_binary_with_no_runfiles_reports_the_file_it_looked_for() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-no-runfiles-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-no-runfiles-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         let error = Resolver::for_binary(&binary).expect_err("nothing beside the binary");
@@ -959,7 +959,7 @@ mod tests {
 
     #[test]
     fn a_malformed_repository_mapping_is_reported() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-bad-mapping-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-bad-mapping-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool.exe", "binary\n");
         let mapping = write_at(&dir, "repo_mapping", "not,enough\n");
@@ -981,7 +981,7 @@ mod tests {
         use std::ffi::OsStr;
         use std::os::unix::ffi::OsStrExt as _;
 
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-non-utf8-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-non-utf8-");
         let dir = scratch.path().to_path_buf();
         let parent = dir.join(OsStr::from_bytes(b"d\xff"));
         fs::create_dir_all(parent.join("bin.runfiles")).expect("tree");
@@ -1003,7 +1003,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_manifest_that_is_not_text_names_itself_in_the_error() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-binary-manifest-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-binary-manifest-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool", "binary\n");
         fs::write(dir.join("tool.runfiles_manifest"), b"_main/a \xff\n").unwrap();
@@ -1016,7 +1016,7 @@ mod tests {
 
     #[test]
     fn a_manifest_with_crlf_lines_resolves() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-crlf-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-crlf-");
         let dir = scratch.path().to_path_buf();
         let binary = write_at(&dir, "tool", "binary\n");
         put(
@@ -1031,7 +1031,7 @@ mod tests {
 
     #[test]
     fn a_tree_lookup_never_leaves_the_tree() {
-        let scratch = dx_test_scratch::scratch("dx-path-runfiles-escape-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-escape-");
         let dir = scratch.path().to_path_buf();
         put(&dir, "secret.txt", "x");
         put(&dir, "tree/_main/a.txt", "x");

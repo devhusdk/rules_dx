@@ -192,7 +192,7 @@ mod tests {
     }
 
     fn base() -> (dx_test_scratch::TempDir, String) {
-        let dir = dx_test_scratch::scratch("dx-exec-test-pinned-tool-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-test-pinned-tool-");
         for rel in ["external/tool/bin", "bazel-out/k8-fastbuild/bin/tool"] {
             let file = dir.path().join(rel);
             fs::create_dir_all(file.parent().expect("parent")).expect("dir");

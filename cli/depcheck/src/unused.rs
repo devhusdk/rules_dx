@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn cargo_machete_ignored_is_not_reported() {
-        let dir = dx_test_scratch::scratch("dx-depcheck-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
         write_file(
             dir.path(),
             cargo_toml(),
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn declared_uses_the_lock_name() {
-        let dir = dx_test_scratch::scratch("dx-depcheck-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
         write_file(
             dir.path(),
             cargo_toml(),
@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn deptry_dep002_ignore_is_not_reported() {
-        let dir = dx_test_scratch::scratch("dx-depcheck-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
         write_file(
             dir.path(),
             pyproject(),
@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     fn unused_crate_is_reported_with_its_line() {
-        let dir = dx_test_scratch::scratch("dx-depcheck-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
         write_file(
             dir.path(),
             cargo_toml(),

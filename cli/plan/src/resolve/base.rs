@@ -205,7 +205,7 @@ mod tests {
     }
 
     fn copied(base: &Path) -> dx_test_scratch::TempDir {
-        let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-plan-");
         dx_testing::copy_tree(base, dir.path());
         dir
     }
@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn outside_git_says_so_instead_of_blaming_the_default_branch() {
-        let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-plan-");
         let runner = GitRunner;
         let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner, None) else {
             panic!("expected a git error");

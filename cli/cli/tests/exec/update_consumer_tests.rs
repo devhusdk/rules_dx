@@ -194,7 +194,7 @@ fn script_resolution(harness: &Harness, base: &Path, rel: &str) {
 
 #[test]
 fn consumer_unset_uv_resolves_through_bazel_once_for_every_set() {
-    let base = dx_test_scratch::scratch("dx-exec-test-uv-fallback-").unwrap();
+    let base = dx_test_scratch::tempdir("dx-exec-test-uv-fallback-");
     let mut runner = ScriptRunner::new(&[]);
     runner.pinned = false;
     let harness = consumer_harness("fallback", UV_MODULE, true);
@@ -219,7 +219,7 @@ fn consumer_unset_uv_resolves_through_bazel_once_for_every_set() {
 
 #[test]
 fn consumer_offline_check_disables_repository_downloads_for_resolution() {
-    let base = dx_test_scratch::scratch("dx-exec-test-uv-offline-").unwrap();
+    let base = dx_test_scratch::tempdir("dx-exec-test-uv-offline-");
     let mut runner = ScriptRunner::new(&[]);
     runner.pinned = false;
     let harness = consumer_harness("offline", UV_MODULE, true);
@@ -258,7 +258,7 @@ fn consumer_failed_resolution_is_unavailable_with_the_detail_and_queried_once() 
 
 #[test]
 fn consumer_resolved_uv_with_the_wrong_version_is_rejected() {
-    let base = dx_test_scratch::scratch("dx-exec-test-uv-wrong-version-").unwrap();
+    let base = dx_test_scratch::tempdir("dx-exec-test-uv-wrong-version-");
     let mut runner = ScriptRunner::new(&[]);
     runner.pinned = false;
     runner.version = Some("uv 0.1.0".to_owned());

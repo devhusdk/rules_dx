@@ -63,10 +63,8 @@ impl TestEnv {
     }
 
     pub(crate) fn new(name: &str) -> Self {
-        let workspace_guard =
-            dx_test_scratch::scratch(&format!("dx-exec-update-test-{name}-ws-")).unwrap();
-        let temp_guard =
-            dx_test_scratch::scratch(&format!("dx-exec-update-test-{name}-tmp-")).unwrap();
+        let workspace_guard = dx_test_scratch::tempdir(&format!("dx-exec-update-test-{name}-ws-"));
+        let temp_guard = dx_test_scratch::tempdir(&format!("dx-exec-update-test-{name}-tmp-"));
         let workspace = workspace_guard.path().to_path_buf();
         let git = workspace.join(".git");
         for dir in ["objects", "refs"] {

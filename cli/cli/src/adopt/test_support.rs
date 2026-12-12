@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn run_reports_the_code_and_what_reached_each_stream() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-run-streams-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-run-streams-");
         let (code, out, err) = run(
             &invocation(&["init", "--apply", "--ci=none"]),
             scratch.path(),
@@ -182,7 +182,7 @@ mod tests {
         assert_eq!(err.lines().count(), 1, "{err}");
         assert!(err.contains("next: run `dx sync`"), "{err}");
 
-        let scratch_2 = dx_test_scratch::scratch("dx-adopt-run-refused-").unwrap();
+        let scratch_2 = dx_test_scratch::tempdir("dx-adopt-run-refused-");
         let (code_2, out_2, err_2) = run(&invocation(&["init", "../escape"]), scratch_2.path());
         assert_eq!(code_2, pre_exec_code());
         assert!(out_2.is_empty(), "{out_2}");

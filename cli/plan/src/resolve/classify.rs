@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn recursive_label_without_build_files_is_no_targets() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-notargets-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-notargets-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "empty/sub/file.txt", "x").unwrap();
         write(&workspace, "pkg/deep/BUILD.bazel", "").unwrap();
@@ -415,7 +415,7 @@ mod tests {
 
     #[test]
     fn no_targets_suggests_similar_packages() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-suggest-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-suggest-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "cli/worktree/BUILD.bazel", "").unwrap();
         write(&workspace, "cli/plan/BUILD.bazel", "").unwrap();
@@ -434,7 +434,7 @@ mod tests {
     #[test]
     fn empty_scope_selects_repository() {
         let query = NeverQuery;
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-empty-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-empty-");
         let workspace = scratch.path().to_path_buf();
         let got = resolve(&[], &workspace, &query, &[]).expect("resolve");
         assert_eq!(got.scope, Scope::Repository);
@@ -444,7 +444,7 @@ mod tests {
     #[test]
     fn label_only_scopes_pass_through_in_order() {
         let query = NeverQuery;
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-labels-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-labels-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "b/BUILD.bazel", "").unwrap();
         let input = strings(&["//b/...", "//a:one", "@repo//c/..."]);
@@ -464,7 +464,7 @@ mod tests {
     #[test]
     fn relative_labels_fail_with_guidance() {
         let query = NeverQuery;
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-relative-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-relative-");
         let workspace = scratch.path().to_path_buf();
         let err = resolve(&strings(&[":corpus"]), &workspace, &query, &[]).expect_err("relative");
         assert_eq!(
@@ -478,7 +478,7 @@ mod tests {
 
     #[test]
     fn file_resolves_through_one_rule_graph_query() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-file-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-file-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -508,7 +508,7 @@ mod tests {
 
     #[test]
     fn file_argv_quotes_spaces_and_special_characters() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-quoting-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-quoting-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/my file.py", "x = 1\n").unwrap();
@@ -530,7 +530,7 @@ mod tests {
 
     #[test]
     fn multiple_files_share_one_rule_graph_query() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-batch-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -552,7 +552,7 @@ mod tests {
 
     #[test]
     fn empty_batch_mapping_names_every_file() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-empty-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-batch-empty-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -572,7 +572,7 @@ mod tests {
 
     #[test]
     fn mixed_owned_and_orphan_files_report_every_orphan() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-partial-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-batch-partial-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/owned.py", "x = 1\n").unwrap();
@@ -603,7 +603,7 @@ mod tests {
 
     #[test]
     fn overlapping_owners_cover_every_file() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-overlap-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-batch-overlap-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -620,7 +620,7 @@ mod tests {
 
     #[test]
     fn duplicate_orphan_scopes_are_listed_once() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-dup-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-batch-dup-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -639,7 +639,7 @@ mod tests {
 
     #[test]
     fn mixed_labels_and_orphan_files_fail_without_partial_selection() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-mixed-orphan-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-mixed-orphan-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn file_after_a_packaged_file_without_package_fails_before_query() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-no-package-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-batch-no-package-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -686,7 +686,7 @@ mod tests {
 
     #[test]
     fn root_file_maps_to_root_package_label() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-root-file-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-root-file-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "BUILD.bazel", "").unwrap();
         write(&workspace, "top.py", "x = 1\n").unwrap();
@@ -700,7 +700,7 @@ mod tests {
 
     #[test]
     fn build_file_text_is_never_consulted() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-build-text-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-build-text-");
         let workspace = scratch.path().to_path_buf();
         write(
             &workspace,
@@ -719,7 +719,7 @@ mod tests {
 
     #[test]
     fn directory_becomes_recursive_pattern_without_query_or_listing() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-dir-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-dir-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "src/nested/deep.py", "x = 1\n").unwrap();
         write(&workspace, "src/top.py", "x = 1\n").unwrap();
@@ -731,7 +731,7 @@ mod tests {
 
     #[test]
     fn workspace_root_directory_maps_to_repository_pattern() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-root-dir-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-root-dir-");
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
         for root in [".", "./"] {
@@ -742,7 +742,7 @@ mod tests {
 
     #[test]
     fn mixed_labels_and_paths_merge_sorted_and_deduplicated() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-mixed-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-mixed-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -763,7 +763,7 @@ mod tests {
     #[test]
     fn missing_and_escaping_paths_fail() {
         let query = NeverQuery;
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-missing-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-missing-");
         let workspace = scratch.path().to_path_buf();
         assert_eq!(
             resolve(&strings(&["nope.py"]), &workspace, &query, &[]).expect_err("missing"),
@@ -807,7 +807,7 @@ mod tests {
         }
         #[cfg(not(unix))]
         {
-            let scratch = dx_test_scratch::scratch("dx-resolve-test-special-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-resolve-test-special-");
             let workspace = scratch.path().to_path_buf();
             write(&workspace, "pkg/BUILD.bazel", "").unwrap();
             write(&workspace, "pkg/regular.py", "x = 1\n").unwrap();
@@ -829,7 +829,7 @@ mod tests {
     #[test]
     fn control_characters_in_names_fail_before_query() {
         use std::fs;
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-control-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-control-");
         let workspace = scratch.path().to_path_buf();
         assert_eq!(
             fs::read_dir(&workspace).expect("read workspace").count(),
@@ -861,7 +861,7 @@ mod tests {
 
     #[test]
     fn unicode_and_space_names_still_resolve() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-unicode-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-unicode-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/na\u{ef}ve file.py", "x = 1\n").unwrap();
@@ -899,7 +899,7 @@ mod tests {
 
     #[test]
     fn ownerless_files_suggest_explicit_labels() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-no-owner-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-no-owner-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
@@ -918,7 +918,7 @@ mod tests {
 
     #[test]
     fn file_labels_use_the_nearest_enclosing_package() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-pkg-labels-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-pkg-labels-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -945,7 +945,7 @@ mod tests {
 
     #[test]
     fn bare_build_marker_and_nearest_package_win() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-pkg-markers-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-pkg-markers-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "legacy/BUILD", "").unwrap();
         write(&workspace, "legacy/a.py", "x = 1\n").unwrap();
@@ -969,7 +969,7 @@ mod tests {
 
     #[test]
     fn files_without_any_enclosing_package_fail() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-no-package-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-no-package-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "docs/guide.md", "# guide\n").unwrap();
         write(&workspace, "other/BUILD.bazel", "").unwrap();
@@ -986,7 +986,7 @@ mod tests {
 
     #[test]
     fn path_filter_needs_every_scope_to_be_a_path() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-path-filter-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-path-filter-");
         let workspace = scratch.path();
         write(workspace, "src/a.py", "x\n").unwrap();
         let filter = path_filter(&strings(&["./src/a.py", "src"]), workspace).expect("paths");
@@ -1001,7 +1001,7 @@ mod tests {
 
     #[test]
     fn path_filter_widens_a_clippy_config_to_its_package() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-path-filter-clippy-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-path-filter-clippy-");
         let workspace = scratch.path();
         write(workspace, "crate/BUILD.bazel", "").unwrap();
         write(workspace, "crate/clippy.toml", "").unwrap();
@@ -1015,7 +1015,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlinks_are_neither_file_nor_dir() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-symlink-kind-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-symlink-kind-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "target.txt", "x\n").unwrap();
         dx_os_sys_core::fs::symlink_file(&workspace.join("target.txt"), &workspace.join("link"))

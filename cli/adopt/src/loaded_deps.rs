@@ -174,7 +174,7 @@ mod tests {
         "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
 
     fn plan(files: &[(&str, &str)]) -> LockHubs {
-        let dir = dx_test_scratch::scratch("loaded-deps").unwrap();
+        let dir = dx_test_scratch::tempdir("loaded-deps");
         for &(rel, text) in files {
             let path = dir.path().join(rel);
             create_dir_all(path.parent().expect("parent")).expect("mkdir");

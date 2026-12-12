@@ -8,7 +8,7 @@ use super::*;
 
 #[test]
 fn malformed_records_and_foreign_parent_files_fail_closed() {
-    let scratch = dx_test_scratch::scratch("setup-record-failures-").unwrap();
+    let scratch = dx_test_scratch::tempdir("setup-record-failures-");
     let setup = pair('a', 'b');
     let setups = scratch.path().join("setups");
     let record = setups.join(setup_hex(&setup));
@@ -304,7 +304,7 @@ fn setup_hex_is_deterministic_lowercase_64() {
 #[test]
 fn fresh_install_noop_and_replacement() {
     let scratch = {
-        let __scratch = dx_test_scratch::scratch("dx-setup-test-lifecycle-").unwrap();
+        let __scratch = dx_test_scratch::tempdir("dx-setup-test-lifecycle-");
         fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
@@ -346,7 +346,7 @@ fn fresh_install_noop_and_replacement() {
 #[test]
 fn workspace_path_with_spaces_commits() {
     let scratch = {
-        let __scratch = dx_test_scratch::scratch("dx-setup-test-with space-").unwrap();
+        let __scratch = dx_test_scratch::tempdir("dx-setup-test-with space-");
         fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
@@ -366,7 +366,7 @@ fn workspace_path_with_spaces_commits() {
 #[test]
 fn prepared_commits_carry_forward_under_one_lock() {
     let scratch = {
-        let __scratch = dx_test_scratch::scratch("dx-setup-test-carry-commit-").unwrap();
+        let __scratch = dx_test_scratch::tempdir("dx-setup-test-carry-commit-");
         fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
@@ -395,7 +395,7 @@ fn prepared_commits_carry_forward_under_one_lock() {
 #[test]
 fn prepared_without_capability_fails_before_mutation() {
     let scratch = {
-        let __scratch = dx_test_scratch::scratch("dx-setup-test-no-capability-").unwrap();
+        let __scratch = dx_test_scratch::tempdir("dx-setup-test-no-capability-");
         fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
@@ -419,7 +419,7 @@ fn prepared_without_capability_fails_before_mutation() {
 #[test]
 fn record_mismatch_preserves_current() {
     let scratch = {
-        let __scratch = dx_test_scratch::scratch("dx-setup-test-mismatch-").unwrap();
+        let __scratch = dx_test_scratch::tempdir("dx-setup-test-mismatch-");
         fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
@@ -460,7 +460,7 @@ fn record_mismatch_preserves_current() {
 #[test]
 fn unmanaged_current_states_fail_closed() {
     let scratch = {
-        let __scratch = dx_test_scratch::scratch("dx-setup-test-unmanaged-").unwrap();
+        let __scratch = dx_test_scratch::tempdir("dx-setup-test-unmanaged-");
         fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
@@ -511,7 +511,7 @@ fn unmanaged_current_states_fail_closed() {
 #[test]
 fn digest_spoofed_pointer_fails_closed() {
     let scratch = {
-        let __scratch = dx_test_scratch::scratch("dx-setup-test-spoof-").unwrap();
+        let __scratch = dx_test_scratch::tempdir("dx-setup-test-spoof-");
         fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
@@ -549,7 +549,7 @@ fn digest_spoofed_pointer_fails_closed() {
 #[test]
 fn stale_staged_pointer_is_reclaimed() {
     let scratch = {
-        let __scratch = dx_test_scratch::scratch("dx-setup-test-stale-next-").unwrap();
+        let __scratch = dx_test_scratch::tempdir("dx-setup-test-stale-next-");
         fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
@@ -574,7 +574,7 @@ fn stale_staged_pointer_is_reclaimed() {
 #[test]
 fn workspace_missing_fails() {
     let scratch = {
-        let __scratch = dx_test_scratch::scratch("dx-setup-test-ws-missing-").unwrap();
+        let __scratch = dx_test_scratch::tempdir("dx-setup-test-ws-missing-");
         fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
@@ -594,7 +594,7 @@ fn workspace_missing_fails() {
 #[test]
 fn busy_lock_fails_after_deadline() {
     let scratch = {
-        let __scratch = dx_test_scratch::scratch("dx-setup-test-busy-").unwrap();
+        let __scratch = dx_test_scratch::tempdir("dx-setup-test-busy-");
         fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
@@ -618,7 +618,7 @@ fn busy_lock_fails_after_deadline() {
 #[test]
 fn lock_open_failure_aborts() {
     let scratch = {
-        let __scratch = dx_test_scratch::scratch("dx-setup-test-lock-open-").unwrap();
+        let __scratch = dx_test_scratch::tempdir("dx-setup-test-lock-open-");
         fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
@@ -637,7 +637,7 @@ fn lock_open_failure_aborts() {
 #[test]
 fn concurrent_commits_serialize_with_idempotent_reuse() {
     let scratch = {
-        let __scratch = dx_test_scratch::scratch("dx-setup-test-concurrent-").unwrap();
+        let __scratch = dx_test_scratch::tempdir("dx-setup-test-concurrent-");
         fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
@@ -682,7 +682,7 @@ fn concurrent_commits_serialize_with_idempotent_reuse() {
 #[test]
 fn staged_directory_preserves_current() {
     let scratch = {
-        let __scratch = dx_test_scratch::scratch("dx-setup-test-staged-dir-").unwrap();
+        let __scratch = dx_test_scratch::tempdir("dx-setup-test-staged-dir-");
         fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
@@ -752,7 +752,7 @@ fn resolve_error_maps_to_a_failure() {
 
 #[test]
 fn current_links_outside_the_layout_fail_closed() {
-    let scratch = dx_test_scratch::scratch("dx-setup-test-outside-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-setup-test-outside-");
     let workspace = workspace_of(scratch.path());
     fs::create_dir_all(&workspace).expect("workspace");
     let selected = pair('1', '2');
@@ -828,7 +828,7 @@ fn absolute_layout_targets_match_the_resolved_layout() {
 
 #[test]
 fn current_pointer_outside_setups_fails_closed() {
-    let scratch = dx_test_scratch::scratch("dx-setup-test-pointer-outside-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-setup-test-pointer-outside-");
     let workspace = workspace_of(scratch.path());
     fs::create_dir_all(&workspace).expect("workspace");
     let selected = pair('1', '2');
@@ -865,7 +865,7 @@ fn current_pointer_outside_setups_fails_closed() {
 
 #[test]
 fn missing_current_link_names_the_link() {
-    let scratch = dx_test_scratch::scratch("dx-setup-test-missing-link-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-setup-test-missing-link-");
     let workspace = workspace_of(scratch.path());
     fs::create_dir_all(&workspace).expect("workspace");
     let selected = pair('1', '2');

@@ -1,4 +1,4 @@
-use dx_test_scratch::{git, git_program, isolate_git, scratch};
+use dx_test_scratch::{git, git_program, isolate_git, tempdir};
 use dx_testing::CommandExt as _;
 use std::fs;
 use std::path::Path;
@@ -12,7 +12,7 @@ fn git_in(repo: &Path) -> Command {
 
 #[test]
 fn isolate_git_ignores_ambient_repos_and_config() {
-    let dir = scratch("dx-isolate-git-").unwrap();
+    let dir = tempdir("dx-isolate-git-");
     let sandbox = dir.path().canonicalize().expect("canonical");
     let repo = sandbox.join("repo");
     fs::create_dir_all(&repo).expect("repo dir");
@@ -36,7 +36,7 @@ fn isolate_git_ignores_ambient_repos_and_config() {
 
 #[test]
 fn isolate_git_drops_identity_and_date_overrides() {
-    let sandbox = scratch("git-identity").unwrap();
+    let sandbox = tempdir("git-identity");
     let root = sandbox.path().join("repo");
     fs::create_dir_all(&root).unwrap();
     let _init = git(&root, sandbox.path(), &["init", "-q"]).unwrap();

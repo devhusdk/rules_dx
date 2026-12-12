@@ -326,7 +326,7 @@ mod tests {
     ];
 
     fn workspace(files: &[(&str, &str)]) -> dx_test_scratch::TempDir {
-        let scratch = dx_test_scratch::scratch("config-verb-").unwrap();
+        let scratch = dx_test_scratch::tempdir("config-verb-");
         for &(name, text) in files {
             let _file = dx_testing::write_at(scratch.path(), name, text);
         }

@@ -137,7 +137,7 @@ fn failures_past_two_hundred_are_counted_not_listed() {
 
 #[test]
 fn remote_missing_and_absent_stderr_are_marked_unavailable() {
-    let scratch = dx_test_scratch::scratch("dx-failure-reports-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-failure-reports-");
     let gone = dx_path::uri(&scratch.path().join("gone").join("stderr")).expect("uri");
     let harness = with_bep(
         "fr-missing",

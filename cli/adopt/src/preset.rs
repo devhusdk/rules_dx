@@ -261,7 +261,7 @@ pub fn preset_drift(root: &Path) -> PresetDrift {
 #[cfg(test)]
 mod tests {
     use dx_preset::IMPORT_COMMENT;
-    use dx_test_scratch::{git, scratch as temp_scratch};
+    use dx_test_scratch::{git, tempdir};
 
     use super::*;
 
@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn empty_dir_gets_the_import_then_nothing() {
-        let scratch = temp_scratch("dx-preset-empty-").unwrap();
+        let scratch = tempdir("dx-preset-empty-");
         let root = scratch.path();
         let (first_wrote, first_notes) = apply(root);
         assert_eq!(first_wrote, [BAZELRC, GITIGNORE]);
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn existing_bazelrc_keeps_its_bytes_below_the_block() {
-        let scratch = temp_scratch("dx-preset-rc-").unwrap();
+        let scratch = tempdir("dx-preset-rc-");
         let root = scratch.path();
         fs::write(root.join(".bazelrc"), "build --jobs=2\r\n").expect("rc");
         drop(apply(root));
@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn telemetry_opt_out_still_gets_imports() {
-        let scratch = temp_scratch("dx-preset-telemetry-").unwrap();
+        let scratch = tempdir("dx-preset-telemetry-");
         let root = scratch.path();
         fs::write(root.join(".bazelrc"), "common --repo_env=DO_NOT_TRACK=1\n").expect("rc");
         let (wrote, _) = apply(root);
@@ -320,7 +320,7 @@ mod tests {
 
     #[test]
     fn collision_and_symlinked_rc_add_no_import() {
-        let scratch = temp_scratch("dx-preset-collide-").unwrap();
+        let scratch = tempdir("dx-preset-collide-");
         let root = scratch.path();
         fs::write(root.join(".bazelrc"), "build --verbose_failures\n").expect("rc");
         let (first_wrote, first_notes) = apply(root);
@@ -354,7 +354,7 @@ mod tests {
 
     #[test]
     fn commented_import_opts_out_and_a_deleted_one_comes_back() {
-        let scratch = temp_scratch("dx-preset-optout-").unwrap();
+        let scratch = tempdir("dx-preset-optout-");
         let root = scratch.path();
         drop(apply(root));
         let import = import_line();
@@ -381,7 +381,7 @@ mod tests {
 
     #[test]
     fn wiring_appends_the_missing_ignore_lines() {
-        let scratch = temp_scratch("dx-preset-ignore-").unwrap();
+        let scratch = tempdir("dx-preset-ignore-");
         let root = scratch.path();
         fs::write(root.join(".bazelrc"), "build --jobs=2\n").expect("rc");
         fs::write(root.join(".gitignore"), "target/\nmine.log").expect("ignore");
@@ -434,7 +434,7 @@ mod tests {
 
     #[test]
     fn a_tracked_preset_gets_the_git_rm_note() {
-        let scratch = temp_scratch("dx-preset-tracked-").unwrap();
+        let scratch = tempdir("dx-preset-tracked-");
         let root = scratch.path().join("repo");
         fs::create_dir_all(&root).expect("dir");
         drop(git(&root, scratch.path(), &["init", "-q"]).unwrap());

@@ -87,7 +87,7 @@ fn diagnostic_mapping_rejects_bad_shapes() {
 
 #[test]
 fn unused_dependency_is_placed_on_its_build_line() {
-    let root = dx_test_scratch::scratch("dx-exec-quality-").expect("workspace");
+    let root = dx_test_scratch::tempdir("dx-exec-quality-");
     fs::create_dir_all(root.path().join("p")).expect("package");
     let build = "rust_library(\n    name = \"lib\",\n    deps = [\"//a:a\"],\n)\n";
     fs::write(root.path().join("p/BUILD.bazel"), build).expect("build");
@@ -191,7 +191,7 @@ fn unstable_description_names_target_configuration_and_cause() {
 
 #[test]
 fn invalid_output_group_rejected() {
-    let dir = dx_test_scratch::scratch("dx-exec-quality-test-group-tmp-").expect("scratch dir");
+    let dir = dx_test_scratch::tempdir("dx-exec-quality-test-group-tmp-");
     let bep = dir.path().join("empty.bin");
     fs::write(&bep, "").expect("bep");
     let Err(error) = collect_results_in(

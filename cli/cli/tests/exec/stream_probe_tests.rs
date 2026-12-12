@@ -94,7 +94,7 @@ impl Run {
         probe_args: &dyn Fn(&Path) -> String,
         tty: Option<&Pty>,
     ) -> Self {
-        let scratch = dx_test_scratch::scratch(name).unwrap();
+        let scratch = dx_test_scratch::tempdir(name);
         let base = scratch.path().to_path_buf();
         let mut command = match tty {
             Some(pty) => {
@@ -140,7 +140,7 @@ impl Run {
     }
 
     fn query(name: &str, words: &[&str], query_args: &dyn Fn(&Path) -> String) -> Self {
-        let scratch = dx_test_scratch::scratch(name).unwrap();
+        let scratch = dx_test_scratch::tempdir(name);
         let base = scratch.path().to_path_buf();
         let mut command = dx_session(&base, words, "", &query_args(&base));
         let _unused = command.process_group(0);
@@ -273,7 +273,7 @@ fn run_dirs(run: &Run) -> Vec<PathBuf> {
 }
 
 fn a_closed_stdout_ends_the_run_promptly(words: &[&str]) {
-    let scratch = dx_test_scratch::scratch("dx-stream-pipe-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-pipe-");
     let writer = closed_pipe();
     let status = dx_command(scratch.path(), words, "--stdout-bytes=8388608")
         .stdout(writer)
@@ -616,7 +616,7 @@ fn a_terminal_build_resumes_after_ctrl_z() {
 #[test]
 fn the_terminal_returns_to_dx_after_a_build() {
     let pty = open_pty();
-    let scratch = dx_test_scratch::scratch("dx-stream-tty-return-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-tty-return-");
     let base = scratch.path().to_path_buf();
     let session = dx_session(&base, &["build", "//..."], "", "");
     let script = format!(
@@ -929,7 +929,7 @@ fn hang_up_waits_for_every_reader_copy() {
 
 #[test]
 fn a_stdout_closed_before_the_start_event_starts_no_bazel() {
-    let scratch = dx_test_scratch::scratch("dx-stream-nostart-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-nostart-");
     let writer = closed_pipe();
     let (mut command, gate) = gated_command(scratch.path(), 0);
     fs::write(gate, "").expect("gate open");
@@ -947,7 +947,7 @@ fn a_stdout_closed_before_the_start_event_starts_no_bazel() {
 
 #[test]
 fn an_ignored_hangup_does_not_stop_dx() {
-    let scratch = dx_test_scratch::scratch("dx-stream-nohup-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-nohup-");
     let (mut command, gate) = gated_command(scratch.path(), 0);
     spawn::ignore_signal(&mut command, SIGHUP);
     let mut child = command
@@ -971,7 +971,7 @@ fn an_ignored_hangup_does_not_stop_dx() {
 
 fn a_stdout_closed_after_the_start_event_fails_the_completion(child_exit: i32, want: i32) {
     use std::io::Read as _;
-    let scratch = dx_test_scratch::scratch("dx-stream-closed-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-closed-");
     let (mut reader, writer) = io::pipe().expect("pipe");
     let probe = writer.try_clone().expect("pipe clone");
     let (mut command, gate) = gated_command(scratch.path(), child_exit);
@@ -1016,7 +1016,7 @@ fn a_stdout_closed_after_the_start_event_keeps_the_exit_of_a_failing_child() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_failing_destination_is_an_operational_failure() {
-    let scratch = dx_test_scratch::scratch("dx-stream-full-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-stream-full-");
     let (mut command, gate) = gated_command(scratch.path(), 0);
     fs::write(gate, "").expect("gate open");
     let status = command
@@ -1043,7 +1043,7 @@ fn write_source(base: &Path) -> PathBuf {
 }
 
 fn quality_with_stdout_closed_before_the_start_event_starts_nothing_case(words: &[&str]) {
-    let scratch = dx_test_scratch::scratch("dx-quality-nostart-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-quality-nostart-");
     let writer = closed_pipe();
     let (mut command, gate) = gated_words(scratch.path(), 0, words);
     let source = write_source(scratch.path());
@@ -1073,7 +1073,7 @@ fn quality_with_stdout_closed_before_the_start_event_starts_nothing_for_format()
 
 fn quality_with_stdout_closed_after_the_start_event_ends_with_141_case(words: &[&str]) {
     use std::io::Read as _;
-    let scratch = dx_test_scratch::scratch("dx-quality-closed-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-quality-closed-");
     let (mut reader, writer) = io::pipe().expect("pipe");
     let probe = writer.try_clone().expect("pipe clone");
     let (mut command, gate) = gated_words(scratch.path(), 0, words);
@@ -1114,7 +1114,7 @@ fn quality_with_stdout_closed_after_the_start_event_ends_with_141_for_format() {
 
 #[cfg(target_os = "linux")]
 fn quality_with_a_failing_destination_starts_nothing_case(words: &[&str]) {
-    let scratch = dx_test_scratch::scratch("dx-quality-full-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-quality-full-");
     let (mut command, gate) = gated_words(scratch.path(), 0, words);
     let source = write_source(scratch.path());
     fs::write(gate, "").expect("gate open");
@@ -1149,7 +1149,7 @@ fn quality_with_a_failing_destination_starts_nothing_for_format() {
 }
 
 fn generate_and_adoption_with_stdout_closed_start_nothing_case(words: &[&str]) {
-    let scratch = dx_test_scratch::scratch("dx-delivery-closed-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-delivery-closed-");
     let writer = closed_pipe();
     let (mut command, gate) = gated_words(scratch.path(), 0, words);
     fs::write(gate, "").expect("gate open");
@@ -1177,7 +1177,7 @@ fn generate_and_adoption_with_stdout_closed_start_nothing_for_status() {
 
 #[cfg(target_os = "linux")]
 fn generate_and_adoption_with_a_failing_destination_start_nothing_case(words: &[&str]) {
-    let scratch = dx_test_scratch::scratch("dx-delivery-full-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-delivery-full-");
     let (mut command, gate) = gated_words(scratch.path(), 0, words);
     fs::write(gate, "").expect("gate open");
     let status = command

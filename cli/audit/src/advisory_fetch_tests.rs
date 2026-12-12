@@ -147,7 +147,7 @@ fn a_fetch_refuses_a_url_or_limit_it_cannot_hold_to() {
 
 #[test]
 fn a_refused_url_stops_the_whole_batch_before_any_transfer() {
-    let dir = dx_test_scratch::scratch("dx-audit-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-audit-");
     let source = dir.path().join("all.zip");
     fs::write(&source, b"bytes").expect("write");
     let copy = dir.path().join("copy.zip");
@@ -162,7 +162,7 @@ fn a_refused_url_stops_the_whole_batch_before_any_transfer() {
 
 #[test]
 fn an_unreachable_host_is_reported_with_its_url() {
-    let dir = dx_test_scratch::scratch("dx-audit-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-audit-");
     let limits = FetchLimits {
         connect_timeout_seconds: 1,
         retries: 0,
@@ -187,7 +187,7 @@ fn an_unreachable_host_is_reported_with_its_url() {
 
 #[test]
 fn file_urls_are_copied_without_a_transfer() {
-    let dir = dx_test_scratch::scratch("dx-audit-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-audit-");
     let source = dir.path().join("all.zip");
     fs::write(&source, b"bytes").expect("write");
     let destination = dir.path().join("copy.zip");

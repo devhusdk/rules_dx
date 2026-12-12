@@ -110,7 +110,7 @@ fn plain_git_leaves_the_environment_alone() {
 #[test]
 fn git_runs_in_the_given_directory() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-process-git-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-process-git-");
     let mut command = git(scratch.path());
     let _: &mut Command = command.args(["init", "-q"]);
     let _: &mut Command = dx_test_scratch::isolate_git(&mut command, scratch.path());
@@ -121,7 +121,7 @@ fn git_runs_in_the_given_directory() {
 #[test]
 fn input_reaches_stdin_of_the_child() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-process-input-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-process-input-");
     let mut init = git(scratch.path());
     let _: &mut Command = init.args(["init", "-q"]);
     let _: &mut Command = dx_test_scratch::isolate_git(&mut init, scratch.path());

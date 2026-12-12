@@ -597,7 +597,7 @@ mod tests {
 
     #[test]
     fn owned_list_covers_preset_paths_and_no_launchers() {
-        let scratch = dx_test_scratch::scratch("dx-status-owned-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-status-owned-");
         let owned: Vec<String> = init_files::plan(scratch.path(), "my_project", true, &Agent::ALL)
             .expect("plan")
             .into_iter()
@@ -621,7 +621,7 @@ mod tests {
 
     #[test]
     fn status_inside_a_leased_slot_shows_the_lease_and_its_holder() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-lease-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-lease-");
         let pool = scratch.path().join("pool");
         let slot = pool.join("3");
         fs::create_dir_all(&slot).expect("slot");
@@ -662,7 +662,7 @@ mod tests {
 
     #[test]
     fn remote_cache_check_reports_the_key_reach_and_last_hit_rate_without_the_key() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-remote-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-remote-");
         let root = scratch.path();
         let none = remote_cache_check(root, &|_| None, &|_| true);
         assert_eq!(
@@ -739,7 +739,7 @@ mod tests {
 
     #[test]
     fn status_flags_a_missing_or_stale_agents_block_and_accepts_a_current_one() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-agents-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-agents-");
         let root = scratch.path();
         let first = init_check(root);
         assert_eq!(
@@ -803,7 +803,7 @@ mod tests {
     #[test]
     fn status_reports_pin_and_checks() {
         let inv = invocation(&["status"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-status-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-status-");
         let root = scratch.path().to_path_buf();
         write_module(&root);
         let (code, out, _err) = run(&inv, &root);
@@ -814,7 +814,7 @@ mod tests {
     #[test]
     fn status_json_streams_envelope() {
         let inv = invocation(&["status", "--output=json"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-json-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-json-");
         let root = scratch.path().to_path_buf();
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
@@ -847,7 +847,7 @@ mod tests {
     }
 
     fn status_with(files: &[(&str, &str)], words: &[&str]) -> String {
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-config-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-config-");
         let root = scratch.path().to_path_buf();
         write_module(&root);
         for &(name, text) in files {
@@ -948,7 +948,7 @@ mod tests {
     #[test]
     fn status_other_version_pin_warns() {
         for words in [vec!["status"], vec!["status", "--output=json"]] {
-            let scratch = dx_test_scratch::scratch("dx-adopt-status-mismatch-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-adopt-status-mismatch-");
             let root = scratch.path().to_path_buf();
             fs::write(
                 root.join("MODULE.bazel"),
@@ -962,7 +962,7 @@ mod tests {
     #[test]
     fn status_missing_pin_warns() {
         for words in [vec!["status"], vec!["status", "--output=json"]] {
-            let scratch = dx_test_scratch::scratch("dx-adopt-status-missing-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-adopt-status-missing-");
             let root = scratch.path().to_path_buf();
             fs::write(root.join("MODULE.bazel"), "module(name = \"demo\")\n").expect("module");
             assert_pin_warns(&words, &root, "dx init --apply");
@@ -971,7 +971,7 @@ mod tests {
 
     #[test]
     fn status_empty_pin_warns() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-empty-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-empty-");
         let root = scratch.path().to_path_buf();
         fs::write(
             root.join("MODULE.bazel"),
@@ -984,7 +984,7 @@ mod tests {
     #[test]
     fn status_text_lists_every_command_and_workspace_tools() {
         let inv = invocation(&["status", "--capabilities"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-cap-text-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-cap-text-");
         let root = scratch.path().to_path_buf();
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
@@ -1014,7 +1014,7 @@ mod tests {
 
     #[test]
     fn status_files_lists_every_planned_file_and_flags_a_stale_dx_key() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-files-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-files-");
         let root = scratch.path().to_path_buf();
         let (init_code, _init_out, init_err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(init_code, 0i32, "{init_err}");
@@ -1056,7 +1056,7 @@ mod tests {
 
     #[test]
     fn status_default_output_omits_file_records() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-nofiles-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-nofiles-");
         let root = scratch.path().to_path_buf();
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32, "{err}");
@@ -1066,7 +1066,7 @@ mod tests {
 
     #[test]
     fn status_default_output_omits_capability_records() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-compact-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-compact-");
         let root = scratch.path().to_path_buf();
         write_module(&root);
         let json = invocation(&["status", "--output=json"]);
@@ -1087,7 +1087,7 @@ mod tests {
     #[test]
     fn status_json_verbose_emits_no_capability_records() {
         let inv = invocation(&["status", "--output=json", "--verbose"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-verbose-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-verbose-");
         let root = scratch.path().to_path_buf();
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
@@ -1100,7 +1100,7 @@ mod tests {
     #[test]
     fn status_json_streams_capability_records() {
         let inv = invocation(&["status", "--output=json", "--capabilities"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-cap-json-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-cap-json-");
         let root = scratch.path().to_path_buf();
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
@@ -1137,7 +1137,7 @@ mod tests {
     #[test]
     fn status_reports_actionable_health_checks() {
         let inv = invocation(&["status", "--output=json"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-health-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-health-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join(".dx")).expect("dx");
         fs::write(
@@ -1179,7 +1179,7 @@ mod tests {
     fn health_findings_report_check_failed() {
         for words in [vec!["status"], vec!["status", "--output=json"]] {
             let inv = invocation(&words);
-            let scratch = dx_test_scratch::scratch("dx-adopt-status-bare-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-adopt-status-bare-");
             let root = scratch.path().to_path_buf();
             fs::create_dir_all(root.join(".dx")).expect("dx");
             fs::write(root.join("MODULE.bazel"), "module(name = \"app\")\n").expect("module");
@@ -1192,7 +1192,7 @@ mod tests {
 
     #[test]
     fn status_files_with_an_unloadable_dx_toml_fails_with_init_failed() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-files-config-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-files-config-");
         let root = scratch.path().to_path_buf();
         write_module(&root);
         fs::write(root.join("dx.toml"), "schema_version = [\n").expect("config");
@@ -1204,7 +1204,7 @@ mod tests {
     #[test]
     fn a_pin_mismatch_does_not_mask_other_findings() {
         let inv = invocation(&["status"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-both-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-both-");
         let root = scratch.path().to_path_buf();
         fs::write(
             root.join("MODULE.bazel"),
@@ -1220,7 +1220,7 @@ mod tests {
     #[test]
     fn a_missing_managed_tool_fails_status() {
         let inv = invocation(&["status", "--output=json", "--capabilities"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-tool-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-tool-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join(".dx/local/setups")).expect("setups");
         write_module(&root);
@@ -1247,7 +1247,7 @@ mod tests {
     #[test]
     fn status_reports_capabilities_alongside_a_pin_warning() {
         let inv = invocation(&["status", "--output=json", "--capabilities"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-cap-fail-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-cap-fail-");
         let root = scratch.path().to_path_buf();
         fs::write(
             root.join("MODULE.bazel"),
@@ -1271,7 +1271,7 @@ mod tests {
     fn status_broken_pipe_returns_141() {
         for words in [vec!["status"], vec!["status", "--output=json"]] {
             let inv = invocation(&words);
-            let scratch = dx_test_scratch::scratch("dx-adopt-status-broken-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-adopt-status-broken-");
             let root = scratch.path().to_path_buf();
             fs::create_dir_all(root.join(".dx")).expect("dx");
             write_module(&root);

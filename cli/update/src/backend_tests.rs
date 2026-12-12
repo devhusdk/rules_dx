@@ -539,7 +539,7 @@ fn cpan_set() -> ResolvedSet {
 }
 
 fn cpan_workspace() -> dx_test_scratch::TempDir {
-    dx_test_scratch::scratch("cpan_backend").unwrap()
+    dx_test_scratch::tempdir("cpan_backend")
 }
 
 fn cpan_update(workspace: &Path, offline: bool, frozen: bool) -> Result<BackendPlan, BackendError> {
@@ -644,7 +644,7 @@ fn julia_set() -> ResolvedSet {
 }
 
 fn julia_workspace(build: &str) -> dx_test_scratch::TempDir {
-    let dir = dx_test_scratch::scratch("julia_backend").unwrap();
+    let dir = dx_test_scratch::tempdir("julia_backend");
     dx_test_scratch::write(dir.path(), "app/BUILD.bazel", build).unwrap();
     dir
 }
@@ -767,7 +767,7 @@ fn ansible_set() -> ResolvedSet {
 
 #[test]
 fn ansible_update_runs_the_lock_step() {
-    let dir = dx_test_scratch::scratch("ansible_backend").unwrap();
+    let dir = dx_test_scratch::tempdir("ansible_backend");
     let plan = |request: &Selection, offline: bool, frozen: bool| {
         plan_configured(
             dir.path(),
@@ -816,7 +816,7 @@ fn luarocks_set() -> ResolvedSet {
 
 #[test]
 fn luarocks_update_runs_the_lock_step() {
-    let dir = dx_test_scratch::scratch("luarocks_backend").unwrap();
+    let dir = dx_test_scratch::tempdir("luarocks_backend");
     let plan = |request: &Selection, offline: bool| {
         plan_configured(
             dir.path(),
@@ -861,7 +861,7 @@ fn rehash_set(name: &str, ecosystem: Ecosystem, manifest: &str, lock: &str) -> R
 
 #[test]
 fn dub_runs_the_lock_step_for_the_whole_set() {
-    let dir = dx_test_scratch::scratch("dub_backend").unwrap();
+    let dir = dx_test_scratch::tempdir("dub_backend");
     let dub = rehash_set(
         "dub",
         Ecosystem::Dub,
@@ -906,7 +906,7 @@ fn dub_runs_the_lock_step_for_the_whole_set() {
 
 #[test]
 fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
-    let dir = dx_test_scratch::scratch("ruby_backend").unwrap();
+    let dir = dx_test_scratch::tempdir("ruby_backend");
     let gems = rehash_set(
         "gems",
         Ecosystem::Ruby,
@@ -990,7 +990,7 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
 
 #[test]
 fn zig_and_fpm_run_their_lock_steps() {
-    let dir = dx_test_scratch::scratch("lock_step_backend").unwrap();
+    let dir = dx_test_scratch::tempdir("lock_step_backend");
     let named = Selection::Packages(vec!["xxhash".to_owned()]);
     for (set, resolver) in [
         (
@@ -1088,7 +1088,7 @@ fn cabal_set() -> ResolvedSet {
 
 #[test]
 fn cabal_update_runs_the_lock_step() {
-    let dir = dx_test_scratch::scratch("cabal_backend").unwrap();
+    let dir = dx_test_scratch::tempdir("cabal_backend");
     let plan = |request: &Selection, offline: bool, frozen: bool| {
         plan_configured(
             dir.path(),
@@ -1124,7 +1124,7 @@ fn cabal_update_runs_the_lock_step() {
 
 #[test]
 fn cabal_check_runs_the_lock_step_in_check_mode() {
-    let dir = dx_test_scratch::scratch("cabal_backend_check").unwrap();
+    let dir = dx_test_scratch::tempdir("cabal_backend_check");
     let CheckPlan::Run { argv, .. } = check_configured(
         dir.path(),
         &cabal_set(),
@@ -1376,7 +1376,7 @@ fn pub_set() -> ResolvedSet {
 }
 
 fn pub_workspace(pubspec: &str) -> dx_test_scratch::TempDir {
-    let dir = dx_test_scratch::scratch("pub_backend").unwrap();
+    let dir = dx_test_scratch::tempdir("pub_backend");
     dx_test_scratch::write(dir.path(), "app/pubspec.yaml", pubspec).unwrap();
     dir
 }
@@ -1599,7 +1599,7 @@ fn bicep_set() -> ResolvedSet {
 
 #[test]
 fn bicep_check_and_update_run_the_lock_step() {
-    let dir = dx_test_scratch::scratch("bicep_backend").unwrap();
+    let dir = dx_test_scratch::tempdir("bicep_backend");
     let set = bicep_set();
     let plan = |request: &Selection, offline: bool, frozen: bool| {
         plan_configured(
@@ -2073,7 +2073,7 @@ fn configured_cargo_update_runs_the_hermetic_cargo_on_the_set_manifest() {
 
 #[test]
 fn configured_cargo_update_names_the_consumer_rules_dx_repo() {
-    let scratch = dx_test_scratch::scratch("cargo_backend").unwrap();
+    let scratch = dx_test_scratch::tempdir("cargo_backend");
     let workspace = scratch.path();
     std::fs::write(
         workspace.join("MODULE.bazel"),
@@ -2644,7 +2644,7 @@ fn catalog_set() -> ResolvedSet {
 }
 
 fn catalog_workspace(lock: &str) -> dx_test_scratch::TempDir {
-    let dir = dx_test_scratch::scratch("maven_catalog").unwrap();
+    let dir = dx_test_scratch::tempdir("maven_catalog");
     dx_test_scratch::write(dir.path(), "jvm/libs.versions.toml", "[libraries]\n").unwrap();
     dx_test_scratch::write(dir.path(), "jvm/maven_install.json", lock).unwrap();
     dir

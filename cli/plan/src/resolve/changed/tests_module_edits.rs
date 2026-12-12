@@ -21,7 +21,7 @@ pub(super) fn cache_put(workspace: &Path, text: &str) -> String {
 }
 
 pub(super) fn edit_workspace(prefix: &str, update: &Update) -> EditWorkspace {
-    let scratch = dx_test_scratch::scratch(prefix).unwrap();
+    let scratch = dx_test_scratch::tempdir(prefix);
     let workspace = scratch.path();
     let leaf = update.leaf;
     let module = |version: &str| {
@@ -502,7 +502,7 @@ pub(super) fn registry_edit(
     head: &str,
     registry: &[(&str, &str)],
 ) -> (AffectedSelection, usize) {
-    let scratch = dx_test_scratch::scratch(prefix).unwrap();
+    let scratch = dx_test_scratch::tempdir(prefix);
     let workspace = scratch.path();
     write(workspace, "MODULE.bazel", head).unwrap();
     write(

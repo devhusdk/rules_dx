@@ -318,7 +318,7 @@ fn coverage_threshold_returns_the_stdout_code_when_stdout_breaks() {
 
 #[test]
 fn a_text_report_announcement_returns_the_stdout_code_when_stdout_breaks() {
-    let dir = dx_test_scratch::scratch("dx-exec-test-report-sink-broken-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("dx-exec-test-report-sink-broken-");
     let mut err = Vec::new();
     let mut sink = super::ReportSink {
         out: &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
@@ -469,7 +469,7 @@ fn encoded(stream: &str) -> Vec<u8> {
 
 #[test]
 fn a_live_run_stops_at_a_frame_length_that_is_not_a_varint() {
-    let dir = dx_test_scratch::scratch("dx-exec-test-reports-live-bad-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("dx-exec-test-reports-live-bad-");
     let bep = dir.path().join("bep.bin");
     let mut stream = encoded(&bep_line(&serde_json::json!({
         "id": {"targetConfigured": {"label": "//a:t"}},
@@ -506,7 +506,7 @@ fn a_live_run_stops_at_a_frame_length_that_is_not_a_varint() {
 
 #[test]
 fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt() {
-    let dir = dx_test_scratch::scratch("dx-exec-test-reports-live-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("dx-exec-test-reports-live-");
     let bep = dir.path().join("bep.bin");
     let xml = dir.path().join("test.xml");
     fs::write(

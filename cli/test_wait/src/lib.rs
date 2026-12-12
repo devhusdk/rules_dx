@@ -176,7 +176,7 @@ mod tests {
     const LONG: Duration = Duration::from_secs(60);
 
     fn scratch(prefix: &str) -> dx_test_scratch::TempDir {
-        dx_test_scratch::scratch(prefix).expect("scratch tempdir")
+        dx_test_scratch::tempdir(prefix)
     }
 
     #[test]

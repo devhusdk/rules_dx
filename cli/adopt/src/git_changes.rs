@@ -175,12 +175,12 @@ mod tests {
         ChangeKind, GitChange, dedupe_changes, is_dx_state, nearest_package_pattern,
         parse_name_status_nul,
     };
-    use dx_test_scratch::scratch;
+    use dx_test_scratch::tempdir;
     use std::fs;
 
     #[test]
     fn change_selection_dedupes_and_falls_back_to_packages() {
-        let scratch = scratch("dx-adopt-git-selection-").unwrap();
+        let scratch = tempdir("dx-adopt-git-selection-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join("pkg")).expect("pkg");
         fs::write(root.join("pkg/BUILD.bazel"), "").expect("build");
@@ -251,7 +251,7 @@ mod tests {
 
     #[test]
     fn fallback_skips_build_directory_markers() {
-        let scratch = scratch("dx-adopt-git-build-dir-").unwrap();
+        let scratch = tempdir("dx-adopt-git-build-dir-");
         let root = scratch.path().to_path_buf();
         fs::write(root.join("BUILD.bazel"), "").expect("root build");
         fs::create_dir_all(root.join("web/BUILD")).expect("build dir");

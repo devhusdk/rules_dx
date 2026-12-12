@@ -9,8 +9,7 @@ use dx_exec_quality_testing::FailingWrites;
 use std::fs;
 
 fn write_workspace(name: &str, files: &[(&str, &[u8])]) -> dx_test_scratch::TempDir {
-    let workspace =
-        dx_test_scratch::scratch(&format!("dx-exec-quality-test-{name}-")).expect("scratch dir");
+    let workspace = dx_test_scratch::tempdir(&format!("dx-exec-quality-test-{name}-"));
     for (path, bytes) in files {
         let full = workspace.path().join(path);
         fs::create_dir_all(full.parent().expect("parent")).expect("mkdir");

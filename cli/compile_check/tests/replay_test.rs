@@ -202,7 +202,7 @@ fn failures(env: &Env) -> Result<(), String> {
 
 fn replay() -> Result<(), String> {
     let exe = env::current_exe().map_err(|error| format!("current exe: {error}"))?;
-    let scratch = dx_test_scratch::scratch("compile_check").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("compile_check");
     let env = Env {
         me: path_text(&exe),
         tmp: scratch.path().to_path_buf(),

@@ -525,7 +525,7 @@ mod tests {
     use crate::load_graph;
     use alloc::collections::BTreeMap;
     use dx_config::{config, schema};
-    use dx_test_scratch::{scratch, write};
+    use dx_test_scratch::{tempdir, write};
 
     const MODULE_FILE: &str = "MODULE.bazel";
 
@@ -554,7 +554,7 @@ mod tests {
 
     #[test]
     fn a_snapshot_lists_the_files_once_until_it_drops() {
-        let root = scratch("dx-families-snapshot-").unwrap();
+        let root = tempdir("dx-families-snapshot-");
         write(root.path(), "a.py", "x = 1\n").unwrap();
         let guard = FileSnapshot::begin();
         assert_eq!(source_files(root.path()), ["a.py"]);
@@ -566,8 +566,8 @@ mod tests {
 
     #[test]
     fn a_snapshot_walks_each_root_once_until_it_drops() {
-        let root = scratch("dx-families-walk-").unwrap();
-        let other = scratch("dx-families-walk-other-").unwrap();
+        let root = tempdir("dx-families-walk-");
+        let other = tempdir("dx-families-walk-other-");
         write(root.path(), "a/BUILD", "").unwrap();
         write(other.path(), "c/BUILD", "").unwrap();
         let walked = |dir: &Path| {
@@ -658,7 +658,7 @@ mod tests {
 
     #[test]
     fn detected_families_are_dx_toml_ids() {
-        let dir = scratch("dx-detected-families-").unwrap();
+        let dir = tempdir("dx-detected-families-");
         assert!(detected_families(dir.path()).is_empty());
         write(dir.path(), "a.py", "").unwrap();
         write(dir.path(), "src/b.rs", "").unwrap();
@@ -703,7 +703,7 @@ mod tests {
 
     #[test]
     fn languages_with_shared_files_only_are_not_detected_by_file() {
-        let dir = scratch("dx-shared-families-").unwrap();
+        let dir = tempdir("dx-shared-families-");
         write(dir.path(), "deploy.yaml", "").unwrap();
         write(dir.path(), "app.lua", "").unwrap();
         write(dir.path(), "kernel.cu", "").unwrap();
@@ -758,7 +758,7 @@ mod tests {
 
     #[test]
     fn every_workspace_marks_only_the_files_in_scope_rules_dx_included() {
-        let dir = scratch("families").unwrap();
+        let dir = tempdir("families");
         write(dir.path(), "src/a.py", "").unwrap();
         write(dir.path(), "src/BUILD.bazel", "").unwrap();
         write(dir.path(), "tools/b.rs", "").unwrap();
@@ -776,7 +776,7 @@ mod tests {
     fn only_yaml_with_top_level_api_version_and_kind_marks_a_kubernetes_manifest() {
         let manifest = dx_families::yaml_keys_mark(&["apiVersion".to_owned(), "kind".to_owned()]);
         let whole = ["//...".to_owned()];
-        let dir = scratch("dx-yaml-keys-").unwrap();
+        let dir = tempdir("dx-yaml-keys-");
         write(dir.path(), MODULE_FILE, "").unwrap();
         write(dir.path(), "ci.yml", "name: ci\non:\n  push: {}\n").unwrap();
         write(
@@ -895,7 +895,7 @@ mod tests {
 
     #[test]
     fn docs_treat_a_workspace_without_module_deps_as_a_consumer_and_rules_dx_not() {
-        let dir = scratch("families").unwrap();
+        let dir = tempdir("families");
         write(dir.path(), MODULE_FILE, "").unwrap();
         write(dir.path(), "src/a.go", "").unwrap();
         let extensions = consumer_file_extensions(dir.path()).expect("consumer extensions");
@@ -906,7 +906,7 @@ mod tests {
     }
 
     fn workspace(files: &[&str], with_git: bool) -> dx_test_scratch::TempDir {
-        let dir = scratch("families").unwrap();
+        let dir = tempdir("families");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         for file in files {
             write(dir.path(), file, "").unwrap();
@@ -935,7 +935,7 @@ mod tests {
 
     #[test]
     fn a_broken_git_dir_under_a_parent_repo_is_walked() {
-        let outer = scratch("families").unwrap();
+        let outer = tempdir("families");
         let _output = dx_test_scratch::git(outer.path(), outer.path(), &["init", "-q"]).unwrap();
         let root = outer.path().join("app");
         write(&root, MODULE_FILE, MODULE).unwrap();

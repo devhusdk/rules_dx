@@ -417,7 +417,7 @@ mod tests {
     #[test]
     fn scan_missing_proc_root_reports_unavailable_not_idle() {
         let scratch = {
-            let made = dx_test_scratch::scratch("dx-prune-test-scan-missing-").unwrap();
+            let made = dx_test_scratch::tempdir("dx-prune-test-scan-missing-");
             fs::create_dir_all(made.path().join("ws")).expect("create workspace");
             made
         };
@@ -435,7 +435,7 @@ mod tests {
     #[test]
     fn scan_file_proc_root_reports_unavailable() {
         let scratch = {
-            let made = dx_test_scratch::scratch("dx-prune-test-scan-file-").unwrap();
+            let made = dx_test_scratch::tempdir("dx-prune-test-scan-file-");
             fs::create_dir_all(made.path().join("ws")).expect("create workspace");
             made
         };
@@ -455,7 +455,7 @@ mod tests {
     #[test]
     fn scan_ignores_non_numeric_entries() {
         let scratch = {
-            let made = dx_test_scratch::scratch("dx-prune-test-scan-nonnumeric-").unwrap();
+            let made = dx_test_scratch::tempdir("dx-prune-test-scan-nonnumeric-");
             fs::create_dir_all(made.path().join("ws")).expect("create workspace");
             made
         };
@@ -483,7 +483,7 @@ mod tests {
     #[test]
     fn scan_reports_cwd_and_fd_targets_under_managed_roots() {
         let scratch = {
-            let made = dx_test_scratch::scratch("dx-prune-test-scan-live-").unwrap();
+            let made = dx_test_scratch::tempdir("dx-prune-test-scan-live-");
             fs::create_dir_all(made.path().join("ws")).expect("create workspace");
             made
         };
@@ -532,7 +532,7 @@ mod tests {
     #[test]
     fn scan_trims_deleted_suffix_and_ignores_unmanaged_paths() {
         let scratch = {
-            let made = dx_test_scratch::scratch("dx-prune-test-scan-edge-").unwrap();
+            let made = dx_test_scratch::tempdir("dx-prune-test-scan-edge-");
             fs::create_dir_all(made.path().join("ws")).expect("create workspace");
             made
         };
@@ -579,7 +579,7 @@ mod tests {
     #[test]
     fn scan_dedupes_and_sorts_across_processes() {
         let scratch = {
-            let made = dx_test_scratch::scratch("dx-prune-test-scan-dedupe-").unwrap();
+            let made = dx_test_scratch::tempdir("dx-prune-test-scan-dedupe-");
             fs::create_dir_all(made.path().join("ws")).expect("create workspace");
             made
         };
@@ -628,7 +628,7 @@ mod tests {
     #[test]
     fn with_scan_matches_plain_inventory_without_live_processes() {
         let scratch = {
-            let made = dx_test_scratch::scratch("dx-prune-test-with-scan-").unwrap();
+            let made = dx_test_scratch::tempdir("dx-prune-test-with-scan-");
             fs::create_dir_all(made.path().join("ws")).expect("create workspace");
             made
         };
@@ -647,7 +647,7 @@ mod tests {
     #[test]
     fn unknown_observation_preserves_unobserved_state_by_default() {
         let scratch = {
-            let made = dx_test_scratch::scratch("dx-prune-test-unknown-").unwrap();
+            let made = dx_test_scratch::tempdir("dx-prune-test-unknown-");
             fs::create_dir_all(made.path().join("ws")).expect("create workspace");
             made
         };
@@ -674,7 +674,7 @@ mod tests {
 
     #[test]
     fn scan_unreadable_cwd_reports_unknown_with_partial_hexes() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-scan-unreadable-cwd-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-scan-unreadable-cwd-");
         let root = scratch.path().to_path_buf();
         let dx_dir = state::local_dir(&workspace_of(&root));
         let proc_root = root.join("proc");
@@ -695,7 +695,7 @@ mod tests {
 
     #[test]
     fn scan_unreadable_fd_dir_reports_unknown() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-scan-unreadable-fd-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-scan-unreadable-fd-");
         let root = scratch.path().to_path_buf();
         let dx_dir = state::local_dir(&workspace_of(&root));
         let proc_root = root.join("proc");
@@ -712,7 +712,7 @@ mod tests {
     }
     #[test]
     fn scan_skips_processes_that_are_gone() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-scan-gone-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-scan-gone-");
         let root = scratch.path().to_path_buf();
         let dx_dir = state::local_dir(&workspace_of(&root));
         let proc_root = root.join("proc");
@@ -726,7 +726,7 @@ mod tests {
     }
     #[test]
     fn unreadable_process_keeps_observed_state() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-unreadable-prune-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-unreadable-prune-");
         fs::create_dir_all(scratch.path().join("ws")).expect("create workspace");
         let root = scratch.path().to_path_buf();
         let (workspace, stale_hex, _) = two_record_workspace(&root);
@@ -750,7 +750,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn symlinked_dx_dir_still_sees_live_generation() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-scan-symlink-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-scan-symlink-");
         let root = fs::canonicalize(scratch.path()).expect("canonical scratch");
         let real = root.join("real");
         fs::create_dir_all(real.join("ws")).expect("create workspace");
@@ -781,7 +781,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn real_proc_is_observable() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-real-proc-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-real-proc-");
         let dx_dir = state::local_dir(&workspace_of(scratch.path()));
         match scan_live_observation(Path::new("/proc"), &dx_dir) {
             LiveObservation::Known(_) => {}
@@ -793,7 +793,7 @@ mod tests {
 
     #[test]
     fn unavailable_observation_keeps_only_current_and_previous() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-unknown-previous-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-unknown-previous-");
         fs::create_dir_all(scratch.path().join("ws")).expect("create workspace");
         let root = scratch.path().to_path_buf();
         let (workspace, older_hex, _) = two_record_workspace(&root);
@@ -815,7 +815,7 @@ mod tests {
     fn leased_generations_are_active_without_a_proc_sighting() {
         let _fork = dx_testing::holding();
         let scratch = {
-            let made = dx_test_scratch::scratch("dx-prune-test-leased-").unwrap();
+            let made = dx_test_scratch::tempdir("dx-prune-test-leased-");
             fs::create_dir_all(made.path().join("ws")).expect("create workspace");
             made
         };
@@ -902,7 +902,7 @@ mod tests {
 
     #[test]
     fn denied_foreign_process_does_not_block_pruning() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-scan-denied-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-scan-denied-");
         let (workspace, stale_hex, _) = two_record_workspace(&staged_root(&scratch));
         let dx_dir = state::local_dir(&workspace);
         let mut proc = FakeProc::default();
@@ -917,7 +917,7 @@ mod tests {
 
     #[test]
     fn unreadable_same_user_process_keeps_everything_despite_previous() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-scan-einval-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-scan-einval-");
         let (workspace, older_hex, _) = two_record_workspace(&staged_root(&scratch));
         let previous = setup_pair('5', '6');
         crate::prune::fixtures::commit(&workspace, &previous, "commit previous");
@@ -941,7 +941,7 @@ mod tests {
 
     #[test]
     fn denied_fd_keeps_the_cwd_already_read() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-scan-denied-fd-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-scan-denied-fd-");
         let (workspace, stale_hex, _) = two_record_workspace(&staged_root(&scratch));
         let dx_dir = state::local_dir(&workspace);
         let mut proc = FakeProc::default();
@@ -957,7 +957,7 @@ mod tests {
 
     #[test]
     fn exe_and_mapped_files_keep_their_generations() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-scan-exe-maps-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-scan-exe-maps-");
         let (workspace, _, _) = two_record_workspace(&staged_root(&scratch));
         let dx_dir = state::local_dir(&workspace);
         let old_env = digest('3');
@@ -1011,7 +1011,7 @@ mod tests {
 
     #[test]
     fn unreadable_maps_reports_unknown_with_partial_hexes() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-scan-maps-eio-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-scan-maps-eio-");
         let dx_dir = state::local_dir(&workspace_of(scratch.path()));
         let hex = digest('7');
         let mut proc = FakeProc::default();

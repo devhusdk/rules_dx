@@ -416,7 +416,7 @@ fn without_the_flag_dx_runs_no_git() {
 
 #[test]
 fn real_git_counts_renames_untracked_files_and_a_nested_workspace() {
-    let repo = dx_test_scratch::scratch("dx-exec-test-changed-real-git-").unwrap();
+    let repo = dx_test_scratch::tempdir("dx-exec-test-changed-real-git-");
     let root = repo.path();
     let git = |args: &[&str]| dx_test_scratch::git(root, root, args).unwrap();
     let write = |path: &str, text: &str| {
@@ -455,7 +455,7 @@ fn real_git_counts_renames_untracked_files_and_a_nested_workspace() {
 #[test]
 fn real_git_keys_modified_files_under_diff_prefix_config() {
     for key in ["diff.mnemonicPrefix", "diff.noprefix"] {
-        let repo = dx_test_scratch::scratch("dx-exec-test-changed-prefix-config-").unwrap();
+        let repo = dx_test_scratch::tempdir("dx-exec-test-changed-prefix-config-");
         let root = repo.path();
         fs::create_dir_all(root.join("pkg")).expect("mkdir");
         fs::write(root.join("pkg/A.rs"), "a\nb\n").expect("write");

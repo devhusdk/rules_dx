@@ -628,7 +628,7 @@ mod tests {
 
     #[test]
     fn managed_empty_sides_derive_the_managed_empty_identities() {
-        let workspace = dx_test_scratch::scratch("dx-exec-test-managed-empty-sides-ws-").unwrap();
+        let workspace = dx_test_scratch::tempdir("dx-exec-test-managed-empty-sides-ws-");
         let workspace_2 = workspace.path();
         let codegen_plan = dx_codegen::collect_plan(&[]).expect("empty codegen plan");
         let (staged, _lease) =

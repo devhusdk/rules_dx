@@ -23,7 +23,7 @@ impl Watch {
     }
 
     fn start_with(tree: Option<&str>) -> Self {
-        let scratch = dx_test_scratch::scratch("dx-watch-relaunch-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-relaunch-");
         let base = scratch.path().to_path_buf();
         let workspace = base.join("ws");
         let bin = base.join("bin");

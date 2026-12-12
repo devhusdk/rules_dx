@@ -42,11 +42,11 @@ mod tests {
             let (asset, _) = release_server::host_asset().expect("supported host");
             let fake = fake_dx();
             server.release(VERSION, &asset, &fake, &fake);
-            let workspace = dx_test_scratch::scratch("dx-shim-").expect("workspace");
+            let workspace = dx_test_scratch::tempdir("dx-shim-");
             fs::write(workspace.path().join("MODULE.bazel"), module(VERSION)).expect("module");
             Self {
                 server,
-                cache: dx_test_scratch::scratch("dx-shim-").expect("cache"),
+                cache: dx_test_scratch::tempdir("dx-shim-"),
                 workspace,
             }
         }
@@ -66,7 +66,7 @@ mod tests {
         }
 
         fn stub_bazel() -> (dx_test_scratch::TempDir, PathBuf) {
-            let bin = dx_test_scratch::scratch("dx-shim-").expect("bin");
+            let bin = dx_test_scratch::tempdir("dx-shim-");
             let log = bin.path().join("calls");
             let path = bin.path().join(dx_path::host::host_filename("bazel"));
             dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &path);
@@ -255,7 +255,7 @@ mod tests {
     fn worktree_in_the_main_checkout_runs_dx_built_from_head_elsewhere() {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();
-        let bin = dx_test_scratch::scratch("dx-shim-").expect("bin");
+        let bin = dx_test_scratch::tempdir("dx-shim-");
         let log = bin.path().join("calls");
         let script = format!(
             "#!/bin/sh\necho \"$(pwd) $*\" >> '{}'\nmkdir -p bazel-bin/cli/cli\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM cwd=$(pwd) $*\"\\n' > bazel-bin/cli/cli/dx\nchmod +x bazel-bin/cli/cli/dx\n",

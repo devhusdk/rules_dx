@@ -483,7 +483,7 @@ mod tests {
 
     #[test]
     fn cc_writes_the_database_and_links_clangd_once() {
-        let scratch = dx_test_scratch::scratch("dx-ide-cc-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-cc-");
         let root = scratch.path();
         let runner = cc_runner(root);
         let _unused = refresh(root, &runner).expect("no cc");
@@ -502,7 +502,7 @@ mod tests {
 
     #[test]
     fn plugin_errors_are_failure_when_not_built_and_infra_when_the_write_fails() {
-        let scratch = dx_test_scratch::scratch("dx-ide-kinds-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-kinds-");
         let root = scratch.path();
         let runner = fake(root);
         let dir = root.join("out");
@@ -529,7 +529,7 @@ mod tests {
 
     #[test]
     fn an_aquery_failure_fails_only_cc() {
-        let scratch = dx_test_scratch::scratch("dx-ide-cc-fail-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-cc-fail-");
         let root = scratch.path();
         let mut runner = cc_runner(root);
         std::fs::write(root.join("a.cc"), "").expect("cc");
@@ -543,7 +543,7 @@ mod tests {
 
     #[test]
     fn second_run_skips_bazel_and_a_new_module_runs_it_again() {
-        let scratch = dx_test_scratch::scratch("dx-ide-skip-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-skip-");
         let root = scratch.path();
         std::fs::write(root.join("a.ts"), "").expect("ts");
         std::fs::write(root.join("MODULE.bazel"), "1").expect("module");
@@ -561,7 +561,7 @@ mod tests {
 
     #[test]
     fn a_failing_plugin_is_recorded_and_the_others_still_write() {
-        let scratch = dx_test_scratch::scratch("dx-ide-fail-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-fail-");
         let root = scratch.path();
         std::fs::write(root.join("a.ts"), "").expect("ts");
         std::fs::write(root.join("b.bad"), "").expect("bad");
@@ -590,7 +590,7 @@ mod tests {
 
     #[test]
     fn a_deleted_output_reruns_the_refresh_and_is_reported() {
-        let scratch = dx_test_scratch::scratch("dx-ide-missing-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-missing-");
         let root = scratch.path();
         std::fs::write(root.join("a.ts"), "").expect("ts");
         let runner = fake(root);
@@ -606,7 +606,7 @@ mod tests {
 
     #[test]
     fn typescript_needs_a_ts_file_and_stale_dirs_go() {
-        let scratch = dx_test_scratch::scratch("dx-ide-ts-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-ts-");
         let root = scratch.path();
         let runner = fake(root);
         std::fs::create_dir_all(root.join(".dx/local/ide/typescript")).expect("stale");
@@ -628,7 +628,7 @@ mod tests {
 
     #[test]
     fn python_links_the_interpreter_and_a_rerun_is_a_no_op() {
-        let scratch = dx_test_scratch::scratch("dx-ide-py-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-py-");
         let root = scratch.path();
         std::fs::write(root.join("main.py"), "").expect("py");
         let interpreter = root.join("store").join("python3");
@@ -652,7 +652,7 @@ mod tests {
 
     #[test]
     fn python_links_the_locked_packages_so_they_import() {
-        let scratch = dx_test_scratch::scratch("dx-ide-py-site-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-py-site-");
         let root = scratch.path();
         std::fs::write(root.join("main.py"), "").expect("py");
         std::fs::write(
@@ -681,7 +681,7 @@ mod tests {
 
     #[test]
     fn jdk_links_the_home_for_java_and_kotlin_and_reruns_as_a_no_op() {
-        let scratch = dx_test_scratch::scratch("dx-ide-jdk-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-jdk-");
         let root = scratch.path();
         let mut runner = fake(root);
         let home = root.join("store").join("jdk");
@@ -708,7 +708,7 @@ mod tests {
 
     #[test]
     fn dotnet_links_the_sdk_root_for_csharp_and_reruns_as_a_no_op() {
-        let scratch = dx_test_scratch::scratch("dx-ide-dotnet-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-dotnet-");
         let root = scratch.path();
         let mut runner = fake(root);
         let sdk = root.join("store").join("dotnet");
@@ -732,7 +732,7 @@ mod tests {
     #[cfg(unix)]
     fn go_writes_an_executable_driver_wrapper_and_a_rerun_is_a_no_op() {
         use std::os::unix::fs::PermissionsExt as _;
-        let scratch = dx_test_scratch::scratch("dx-ide-go-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-go-");
         let root = scratch.path();
         std::fs::write(root.join("main.go"), "").expect("go");
         let mut runner = fake(root);
@@ -754,7 +754,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn go_writes_a_cmd_driver_wrapper_that_runs() {
-        let scratch = dx_test_scratch::scratch("dx-ide-go-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-go-");
         let root = scratch.path().join("a%b");
         std::fs::create_dir_all(root.join("store")).expect("store");
         std::fs::write(root.join("main.go"), "").expect("go");
@@ -777,7 +777,7 @@ mod tests {
 
     #[test]
     fn upper_case_extensions_count() {
-        let scratch = dx_test_scratch::scratch("dx-ide-case-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-case-");
         let root = scratch.path();
         std::fs::write(root.join("App.TS"), "").expect("ts");
         let runner = fake(root);
@@ -788,7 +788,7 @@ mod tests {
 
     #[test]
     fn a_nested_bazel_named_directory_is_scanned() {
-        let scratch = dx_test_scratch::scratch("dx-ide-nested-bazel-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-nested-bazel-");
         let root = scratch.path();
         std::fs::create_dir_all(root.join("tools/bazel-lint")).expect("dir");
         std::fs::write(root.join("tools/bazel-lint/app.ts"), "").expect("ts");
@@ -800,7 +800,7 @@ mod tests {
 
     #[test]
     fn an_unknown_command_is_an_error_not_a_panic() {
-        let scratch = dx_test_scratch::scratch("dx-ide-unknown-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-unknown-");
         let root = scratch.path();
         std::fs::write(root.join("app.ts"), "").expect("ts");
         let plugin = Plugin {
@@ -819,7 +819,7 @@ mod tests {
 
     #[test]
     fn a_bazelignore_with_a_non_utf8_byte_still_applies() {
-        let scratch = dx_test_scratch::scratch("dx-ide-ignore-bytes-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-ignore-bytes-");
         let root = scratch.path();
         std::fs::write(root.join(".bazelignore"), b"# caf\xe9\nnode_modules\n").expect("ignore");
         std::fs::create_dir_all(root.join("node_modules/x")).expect("dir");
@@ -832,7 +832,7 @@ mod tests {
 
     #[test]
     fn a_root_bazel_named_directory_is_skipped() {
-        let scratch = dx_test_scratch::scratch("dx-ide-root-bazel-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-root-bazel-");
         let root = scratch.path();
         std::fs::create_dir_all(root.join("bazel-out")).expect("dir");
         std::fs::write(root.join("bazel-out/app.ts"), "").expect("ts");
@@ -846,7 +846,7 @@ mod tests {
     #[cfg(unix)]
     fn go_refuses_a_driver_path_that_is_not_utf8() {
         use std::os::unix::ffi::OsStrExt as _;
-        let scratch = dx_test_scratch::scratch("dx-ide-go-bytes-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-go-bytes-");
         let root = scratch.path();
         std::fs::write(root.join("main.go"), "").expect("go");
         let mut runner = fake(root);
@@ -863,7 +863,7 @@ mod tests {
     #[cfg(unix)]
     fn python_keeps_package_names_that_are_not_utf8() {
         use std::os::unix::ffi::OsStrExt as _;
-        let scratch = dx_test_scratch::scratch("dx-ide-py-bytes-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-py-bytes-");
         let root = scratch.path();
         std::fs::write(root.join("main.py"), "").expect("py");
         std::fs::write(
@@ -892,7 +892,7 @@ mod tests {
 
     #[test]
     fn a_changed_python_lock_runs_the_refresh_again() {
-        let scratch = dx_test_scratch::scratch("dx-ide-py-lock-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-py-lock-");
         let root = scratch.path();
         std::fs::write(root.join("main.py"), "").expect("py");
         std::fs::write(root.join(python::lock_name()), "version = 1\n").expect("lock");
@@ -916,7 +916,7 @@ mod tests {
     #[cfg(unix)]
     fn rust_analyzer_copies_the_launchers_and_a_rerun_is_a_no_op() {
         use std::os::unix::fs::PermissionsExt as _;
-        let scratch = dx_test_scratch::scratch("dx-ide-rust-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-rust-");
         let root = scratch.path();
         std::fs::write(root.join("lib.rs"), "").expect("rs");
         let store = root.join("store");

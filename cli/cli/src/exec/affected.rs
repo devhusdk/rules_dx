@@ -114,11 +114,11 @@ mod tests {
                 "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//{package}:{lock}\")\n"
             )
         };
-        let root = dx_test_scratch::scratch("dx-affected-root-scope-").unwrap();
+        let root = dx_test_scratch::tempdir("dx-affected-root-scope-");
         write(root.path(), "MODULE.bazel", &set("")).unwrap();
         assert!(audit_owned(root.path(), "//:node_modules"));
         assert!(!audit_owned(root.path(), "//foo:bar"));
-        let other = dx_test_scratch::scratch("dx-affected-other-scope-").unwrap();
+        let other = dx_test_scratch::tempdir("dx-affected-other-scope-");
         write(other.path(), "MODULE.bazel", &set("apps/web")).unwrap();
         assert!(!audit_owned(other.path(), "//:node_modules"));
     }
@@ -184,7 +184,7 @@ mod tests {
     fn base_repo() -> &'static Path {
         BASE_REPO
             .get_or_init(|| {
-                let dir = dx_test_scratch::scratch("dx-cli-base-").expect("tempdir");
+                let dir = dx_test_scratch::tempdir("dx-cli-base-");
                 let root = dir.path();
                 dx_test_scratch::init_main(root, root);
                 write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
@@ -202,7 +202,7 @@ mod tests {
     }
 
     fn repo() -> dx_test_scratch::TempDir {
-        let dir = dx_test_scratch::scratch("dx-cli-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-cli-");
         dx_testing::copy_tree(base_repo(), dir.path());
         dir
     }
@@ -251,7 +251,7 @@ mod tests {
 
     #[test]
     fn generate_scope_visits_only_the_root_for_the_bazel_lock() {
-        let dir = dx_test_scratch::scratch("dx-affected-generate-lock-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-affected-generate-lock-");
         write(dir.path(), "svc/a.py", "x = 1\n").unwrap();
         let files = |names: &[&str]| -> Vec<String> {
             names.iter().map(|name| (*name).to_owned()).collect()
@@ -272,7 +272,7 @@ mod tests {
 
     #[test]
     fn generate_scope_visits_the_root_for_what_can_stale_the_lock() {
-        let dir = dx_test_scratch::scratch("dx-affected-generate-root-lock-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-affected-generate-root-lock-");
         write(dir.path(), "svc/a.py", "x = 1\n").unwrap();
         for file in [
             "patches/rules_rust/fix.patch",
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn generate_scope_leaves_out_what_gazelle_never_visits() {
-        let dir = dx_test_scratch::scratch("dx-affected-generate-excluded-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-affected-generate-excluded-");
         let root = dir.path();
         write(root, ".bazelignore", "# disposable\n./dist/\n").unwrap();
         write(
@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn generate_scope_keeps_a_lock_set_under_an_excluded_path() {
-        let dir = dx_test_scratch::scratch("dx-affected-generate-lock-set-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-affected-generate-lock-set-");
         let root = dir.path();
         let hub = dx_families::hub("composer").expect("composer hub");
         write(
@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn generate_scope_keeps_crate_inputs_under_an_excluded_path() {
-        let dir = dx_test_scratch::scratch("dx-affected-generate-crate-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-affected-generate-crate-");
         let root = dir.path();
         let hub = dx_families::hub("cargo").expect("cargo hub");
         write(
@@ -405,7 +405,7 @@ mod tests {
 
     #[test]
     fn generate_scope_uses_the_nearest_existing_directory() {
-        let dir = dx_test_scratch::scratch("dx-affected-generate-scope-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-affected-generate-scope-");
         write(dir.path(), "svc/new.py", "x = 1\n").unwrap();
         write(dir.path(), "lib/a/b.py", "x = 1\n").unwrap();
         let files = |names: &[&str]| -> Vec<String> {
@@ -426,7 +426,7 @@ mod tests {
 
     #[test]
     fn writable_paths_are_the_changed_files_and_their_package_build_files() {
-        let dir = dx_test_scratch::scratch("dx-affected-writable-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-affected-writable-");
         write(dir.path(), "BUILD.bazel", "").unwrap();
         write(dir.path(), "svc/BUILD", "").unwrap();
         write(dir.path(), "svc/src/a.rs", "").unwrap();
@@ -867,7 +867,7 @@ mod tests {
     }
 
     fn fixture_repo() -> dx_test_scratch::TempDir {
-        let dir = dx_test_scratch::scratch("dx-cli-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-cli-");
         let root = dir.path();
         dx_test_scratch::init_main(root, root);
         write(root, "MODULE.bazel", "module(name = \"rules_dx\")\n").unwrap();
@@ -974,7 +974,7 @@ mod tests {
 
     #[test]
     fn a_change_only_under_an_excluded_package_selects_nothing() {
-        let dir = dx_test_scratch::scratch("dx-cli-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-cli-");
         let root = dir.path();
         dx_test_scratch::init_main(root, root);
         write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
@@ -1915,7 +1915,7 @@ mod tests {
     }
 
     fn nested_repo(module: &str) -> (dx_test_scratch::TempDir, PathBuf) {
-        let dir = dx_test_scratch::scratch("dx-cli-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-cli-");
         let root = dir.path();
         dx_test_scratch::init_main(root, root);
         write(root, "sub/MODULE.bazel", module).unwrap();

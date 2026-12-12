@@ -179,7 +179,7 @@ mod tests {
                 "{path}: the next check is skipped again"
             );
         }
-        let outside = dx_test_scratch::scratch("dx-generate-outside-rc-").expect("scratch");
+        let outside = dx_test_scratch::tempdir("dx-generate-outside-rc-");
         let rc = outside.path().join("extra.rc");
         dx_test_scratch::write_settled(outside.path(), "extra.rc", "build --jobs=1\n").expect("rc");
         write_settled(&harness, ".bazelrc", &format!("import {}\n", rc.display()));

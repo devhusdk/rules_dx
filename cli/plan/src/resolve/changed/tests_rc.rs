@@ -21,7 +21,7 @@ fn workspace_inputs_widen_to_repository_without_query() {
         ".bazelignore",
         ".bazelversion",
     ] {
-        let scratch = dx_test_scratch::scratch("dx-changed-workspace-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-changed-workspace-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, changed, "x\n").unwrap();
@@ -46,7 +46,7 @@ fn workspace_inputs_widen_to_repository_without_query() {
 
 #[test]
 fn explicit_rc_files_widen_to_repository_without_query() {
-    let scratch = dx_test_scratch::scratch("dx-changed-explicit-rc-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-explicit-rc-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "tools/ci.bazelrc", "x\n").unwrap();
@@ -68,7 +68,7 @@ fn explicit_rc_files_widen_to_repository_without_query() {
 
 #[test]
 fn imported_rc_files_widen_to_repository_without_query() {
-    let scratch = dx_test_scratch::scratch("dx-changed-rc-imports-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-rc-imports-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(
@@ -106,7 +106,7 @@ fn imported_rc_files_widen_to_repository_without_query() {
 }
 
 pub(super) fn rc_edit(prefix: &str, base_rc: &str, head_rc: &str) -> (AffectedSelection, usize) {
-    let scratch = dx_test_scratch::scratch(prefix).unwrap();
+    let scratch = dx_test_scratch::tempdir(prefix);
     let workspace = scratch.path();
     write(workspace, "BUILD.bazel", "").unwrap();
     write(workspace, ".bazelrc", head_rc).unwrap();
@@ -140,7 +140,7 @@ fn rc_edits_to_inert_flags_select_only_rc_users() {
 
 #[test]
 fn dx_rc_cache_gc_cap_selects_nothing_to_lint() {
-    let scratch = dx_test_scratch::scratch("dx-changed-dx-rc-gc-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-dx-rc-gc-");
     let workspace = scratch.path();
     write(workspace, "pkg/BUILD.bazel", "").unwrap();
     write(workspace, "pkg/main.rs", "fn main() {}\n").unwrap();
@@ -182,7 +182,7 @@ fn rc_edits_to_build_flags_widen() {
 
 #[test]
 fn unimported_rc_files_do_not_widen() {
-    let scratch = dx_test_scratch::scratch("dx-changed-rc-unimported-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-rc-unimported-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, ".bazelrc", "build --x\n").unwrap();
     write(&workspace, "consumers/x/BUILD.bazel", "").unwrap();

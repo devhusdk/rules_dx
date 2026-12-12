@@ -436,7 +436,7 @@ mod tests {
     }
 
     fn temp() -> Fixture {
-        let sandbox = dx_test_scratch::scratch("dx-build-output-").unwrap();
+        let sandbox = dx_test_scratch::tempdir("dx-build-output-");
         let repo = sandbox
             .path()
             .canonicalize()

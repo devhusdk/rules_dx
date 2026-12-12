@@ -6,7 +6,7 @@ use std::path::Path;
 
 #[test]
 fn override_changes_need_no_git_without_outside_overrides() {
-    let scratch = dx_test_scratch::scratch("dx-changed-override-none-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-override-none-");
     let workspace = scratch.path().to_path_buf();
     write(
         &workspace,
@@ -22,7 +22,7 @@ fn override_changes_need_no_git_without_outside_overrides() {
 
 #[test]
 fn override_changes_list_files_under_outside_overrides() {
-    let scratch = dx_test_scratch::scratch("dx-changed-override-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-override-");
     let workspace = scratch.path().to_path_buf();
     write(
         &workspace,
@@ -51,7 +51,7 @@ fn override_changes_list_files_under_outside_overrides() {
 
 #[test]
 fn override_changes_keep_a_newline_inside_a_file_name() {
-    let scratch = dx_test_scratch::scratch("dx-changed-override-newline-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-override-newline-");
     let workspace = scratch.path().to_path_buf();
     write(
         &workspace,
@@ -72,7 +72,7 @@ fn override_changes_keep_a_newline_inside_a_file_name() {
 
 #[test]
 fn override_changes_read_backslash_override_paths_like_slash_paths() {
-    let scratch = dx_test_scratch::scratch("dx-changed-override-backslash-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-override-backslash-");
     let workspace = scratch.path().to_path_buf();
     write(
         &workspace,
@@ -95,7 +95,7 @@ fn override_changes_read_backslash_override_paths_like_slash_paths() {
 
 #[test]
 fn override_changes_skip_the_override_modules_dx_state() {
-    let scratch = dx_test_scratch::scratch("dx-changed-override-dx-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-override-dx-");
     let workspace = scratch.path().to_path_buf();
     write(
         &workspace,
@@ -115,7 +115,7 @@ fn override_changes_skip_the_override_modules_dx_state() {
 
 #[test]
 fn override_changes_skip_the_workspace_dx_state_under_an_ancestor_override() {
-    let scratch = dx_test_scratch::scratch("dx-changed-override-anc-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-override-anc-");
     let workspace = scratch.path().to_path_buf();
     write(
         &workspace,
@@ -135,7 +135,7 @@ fn override_changes_skip_the_workspace_dx_state_under_an_ancestor_override() {
 
 #[test]
 fn override_changes_skip_overrides_outside_the_repository() {
-    let scratch = dx_test_scratch::scratch("dx-changed-override-outside-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-override-outside-");
     let workspace = scratch.path().to_path_buf();
     write(
         &workspace,

@@ -62,7 +62,7 @@ mod tests {
     #[test]
     fn env_bootstrap() {
         let bin = env_file("DX_ENV_BIN");
-        let scratch = dx_test_scratch::scratch("env-bootstrap-").unwrap();
+        let scratch = dx_test_scratch::tempdir("env-bootstrap-");
         let root = scratch.path().join("work space");
         fs::create_dir_all(&root).expect("work space");
 
@@ -234,7 +234,7 @@ mod tests {
     #[test]
     fn relative_workspace_resolves_against_build_working_directory() {
         let bin = env_file("DX_ENV_BIN");
-        let scratch = dx_test_scratch::scratch("env-relative-").unwrap();
+        let scratch = dx_test_scratch::tempdir("env-relative-");
         let base = scratch.path().join("base");
         fs::create_dir_all(base.join("ws")).expect("ws");
         let base_dir = base.to_string_lossy().into_owned();

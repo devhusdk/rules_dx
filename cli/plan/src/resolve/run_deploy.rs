@@ -20,7 +20,7 @@ mod tests {
 
     #[test]
     fn deploy_hint_runs_both_queries() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-deploy-hint-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-deploy-hint-");
         let query = FakeQuery::new(vec![
             FakeQuery::ok("//deploy:a\n//deploy:b\n"),
             FakeQuery::ok("//deploy:b\n"),
@@ -35,7 +35,7 @@ mod tests {
 
     #[test]
     fn run_labels_pass_through_without_query() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-labels-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-labels-");
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
         let got = resolve_run(&strings(&["//app:bin"]), &workspace, &query, &[]).expect("resolve");
@@ -44,7 +44,7 @@ mod tests {
 
     #[test]
     fn run_empty_scope_runs_the_only_executable() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-empty-one-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-empty-one-");
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![
             FakeQuery::ok("//app:bin\n//app:lib\n"),
@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn run_empty_scope_without_executables_is_no_runnable() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-empty-none-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-empty-none-");
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![
             FakeQuery::ok("//app:lib\n"),
@@ -78,7 +78,7 @@ mod tests {
 
     #[test]
     fn run_empty_scope_lists_at_most_ten_executables() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-empty-many-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-empty-many-");
         let workspace = scratch.path().to_path_buf();
         let labels: Vec<String> = (0i32..12i32).map(|i| format!("//app:b{i:02}")).collect();
         let listing = format!("{}\n", labels.join("\n"));
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn run_file_resolves_single_binary_owner() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-file-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-file-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "app/BUILD.bazel", "").unwrap();
         write(&workspace, "app/main.py", "x = 1\n").unwrap();
@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn run_file_without_binary_reports_no_runnable() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-no-bin-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-no-bin-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn run_file_without_any_owner_reports_no_owner() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-no-owner-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-no-owner-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -171,7 +171,7 @@ mod tests {
 
     #[test]
     fn run_mixed_owned_and_orphan_files_report_orphan() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-partial-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-partial-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/run.py", "x = 1\n").unwrap();
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn run_mixed_owned_files_select_runnable() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-multi-owned-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-multi-owned-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/run.py", "x = 1\n").unwrap();
@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     fn run_dir_with_two_binaries_reports_ambiguous_candidates() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-ambiguous-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-ambiguous-");
         let workspace = scratch.path().to_path_buf();
         fs::create_dir_all(workspace.join("app")).expect("dir");
         let query = FakeQuery::new(vec![
@@ -252,7 +252,7 @@ mod tests {
 
     #[test]
     fn runnable_query_failures_are_query_failed() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-query-fail-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-query-fail-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "app/BUILD.bazel", "").unwrap();
         write(&workspace, "app/main.py", "x = 1\n").unwrap();
@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn run_mixed_label_and_file_skips_label_in_second_pass() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-mixed-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-mixed-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "app/BUILD.bazel", "").unwrap();
         write(&workspace, "app/main.py", "x = 1\n").unwrap();
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn run_cross_pattern_order_is_input_order_with_sorted_batches() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-cross-pattern-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-cross-pattern-");
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![
             FakeQuery::ok("//b:two\n//b:one\n"),
@@ -312,7 +312,7 @@ mod tests {
             strings(&["//b:one", "//b:two", "//a:one", "//a:two"]),
             "batches stay in input order, each sorted"
         );
-        let scratch_second = dx_test_scratch::scratch("dx-resolve-run-test-dedup-").unwrap();
+        let scratch_second = dx_test_scratch::tempdir("dx-resolve-run-test-dedup-");
         let workspace_second = scratch_second.path().to_path_buf();
         let query_second = FakeQuery::new(vec![
             FakeQuery::ok("//a:bin\n//a:other\n"),
@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn run_file_alias_is_fail_closed_with_explicit_label_hint() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-alias-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-alias-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "app/BUILD.bazel", "").unwrap();
         write(&workspace, "app/main.py", "x = 1\n").unwrap();
@@ -359,7 +359,7 @@ mod tests {
 
     #[test]
     fn run_file_resolves_custom_executable_without_binary_suffix() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-custom-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-custom-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -384,7 +384,7 @@ mod tests {
 
     #[test]
     fn run_pattern_resolves_alias_to_actual_and_drops_nonexecutables() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-alias-actual-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-alias-actual-");
         let workspace = scratch.path().to_path_buf();
         fs::create_dir_all(workspace.join("pkg")).expect("dir");
         let query = FakeQuery::new(vec![
@@ -399,7 +399,7 @@ mod tests {
 
     #[test]
     fn executable_probe_failures_are_query_failed() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-probe-fail-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-probe-fail-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -423,7 +423,7 @@ mod tests {
 
     #[test]
     fn executable_probe_malformed_observation_is_query_failed() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-probe-malformed-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-probe-malformed-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -448,7 +448,7 @@ mod tests {
 
     #[test]
     fn executable_probe_reads_a_label_with_a_bar() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-probe-bar-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-probe-bar-");
         let workspace = scratch.path().to_path_buf();
         fs::create_dir_all(workspace.join("pkg")).expect("dir");
         let query = FakeQuery::new(vec![
@@ -481,7 +481,7 @@ mod tests {
 
     #[test]
     fn deploy_observation_carries_the_sbom_field() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-deploy-sbom-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-deploy-sbom-");
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![
             FakeQuery::ok("True|release|None|True|||out/app.spdx.json\n"),

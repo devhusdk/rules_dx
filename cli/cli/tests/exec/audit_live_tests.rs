@@ -661,7 +661,7 @@ pub(super) fn audit_live_without_hermetic_tool_fails_closed() {
 
 #[test]
 pub(super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unset() {
-    let base = dx_test_scratch::scratch("dx-exec-test-audit-gitleaks-base-").unwrap();
+    let base = dx_test_scratch::tempdir("dx-exec-test-audit-gitleaks-base-");
     let tool = base.path().join("external").join("x").join("gitleaks");
     fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
     fs::write(&tool, b"").expect("tool");
@@ -684,7 +684,7 @@ pub(super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unset()
 
 #[test]
 pub(super) fn audit_live_missing_resolved_artifact_fails_closed() {
-    let base = dx_test_scratch::scratch("dx-exec-test-audit-gitleaks-missing-").unwrap();
+    let base = dx_test_scratch::tempdir("dx-exec-test-audit-gitleaks-missing-");
     let base_text = base.path().to_string_lossy().into_owned();
     let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
     let (code, _out, err, _calls, _info_calls) =

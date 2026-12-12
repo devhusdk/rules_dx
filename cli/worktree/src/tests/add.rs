@@ -1165,7 +1165,7 @@ mod unix {
     fn a_slot_whose_include_sources_in_main_are_links_is_reused() {
         let fixture = Fixture::new();
         include_files(&fixture, "user.bazelrc\ntool.cfg\n");
-        let dotfiles = dx_test_scratch::scratch("dx-wt-dotfiles-").unwrap();
+        let dotfiles = dx_test_scratch::tempdir("dx-wt-dotfiles-");
         for (name, text) in [("user.bazelrc", MAIN_BAZELRC), ("tool.cfg", "level = 3\n")] {
             let source = dotfiles.path().join(name);
             fs::write(&source, text).expect("dotfile");

@@ -181,7 +181,7 @@ mod tests {
     #[test]
     fn empty_workspace_collects_nothing() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-empty-").unwrap();
+            let __scratch = dx_test_scratch::tempdir("dx-prune-test-empty-");
             fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
@@ -203,7 +203,7 @@ mod tests {
     #[test]
     fn malformed_current_fails_closed() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-bad-current-").unwrap();
+            let __scratch = dx_test_scratch::tempdir("dx-prune-test-bad-current-");
             fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
@@ -236,7 +236,7 @@ mod tests {
     #[test]
     fn apply_removes_prune_set_and_preserves_current() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-apply-").unwrap();
+            let __scratch = dx_test_scratch::tempdir("dx-prune-test-apply-");
             fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
@@ -284,7 +284,7 @@ mod tests {
     #[test]
     fn apply_skips_entries_that_became_current() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-race-").unwrap();
+            let __scratch = dx_test_scratch::tempdir("dx-prune-test-race-");
             fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
@@ -308,7 +308,7 @@ mod tests {
     #[test]
     fn apply_skips_generations_referenced_by_live_current() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-race-gen-").unwrap();
+            let __scratch = dx_test_scratch::tempdir("dx-prune-test-race-gen-");
             fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
@@ -370,7 +370,7 @@ mod tests {
         }
         let _fork = dx_testing::spawning();
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-lease-race-").unwrap();
+            let __scratch = dx_test_scratch::tempdir("dx-prune-test-lease-race-");
             fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
@@ -437,7 +437,7 @@ mod tests {
     #[test]
     fn busy_lock_fails_after_deadline() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-busy-").unwrap();
+            let __scratch = dx_test_scratch::tempdir("dx-prune-test-busy-");
             fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };
@@ -473,7 +473,7 @@ mod tests {
     #[test]
     fn workspace_missing_fails() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-ws-missing-").unwrap();
+            let __scratch = dx_test_scratch::tempdir("dx-prune-test-ws-missing-");
             fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
             __scratch
         };

@@ -7,7 +7,7 @@ use dx_test_scratch::write;
 
 #[test]
 fn shared_aspect_core_widens_every_aspect_file_that_loads_it() {
-    let scratch = dx_test_scratch::scratch("dx-load-shared-aspect-core-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-shared-aspect-core-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(root, "core/quality/core.bzl", "CORE = 1\n").unwrap();
@@ -69,7 +69,7 @@ fn shared_aspect_core_widens_every_aspect_file_that_loads_it() {
 
 #[test]
 fn aspect_closure_labels_are_aspect_tools_but_provider_loads_add_none() {
-    let scratch = dx_test_scratch::scratch("dx-load-implicit-aspects-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-implicit-aspects-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(
@@ -117,7 +117,7 @@ fn aspect_closure_labels_are_aspect_tools_but_provider_loads_add_none() {
 
 #[test]
 fn bazelrc_aspect_closure_labels_are_global() {
-    let scratch = dx_test_scratch::scratch("dx-load-implicit-rc-aspects-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-implicit-rc-aspects-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(
@@ -163,7 +163,7 @@ fn bazelrc_aspect_closure_labels_are_global() {
 
 #[test]
 fn bazelrc_aspects_widen_and_caller_aspects_widen_only_aspects() {
-    let scratch = dx_test_scratch::scratch("dx-load-aspects-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-aspects-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(
@@ -216,7 +216,7 @@ fn bazelrc_aspects_widen_and_caller_aspects_widen_only_aspects() {
 
 #[test]
 fn bazelrc_flag_targets_keep_main_repo_labels() {
-    let scratch = dx_test_scratch::scratch("dx-load-flag-targets-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-flag-targets-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(
@@ -242,7 +242,7 @@ fn bazelrc_flag_targets_keep_main_repo_labels() {
 
 #[test]
 fn build_setting_values_stay_apart_from_global_flag_values() {
-    let scratch = dx_test_scratch::scratch("dx-load-implicit-settings-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-implicit-settings-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(
@@ -272,7 +272,7 @@ fn build_setting_values_stay_apart_from_global_flag_values() {
 
 #[test]
 fn aspect_input_match_keeps_the_extension_repo_fallback() {
-    let scratch = dx_test_scratch::scratch("dx-ext-aspect-both-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-ext-aspect-both-");
     let root = scratch.path();
     write(
         root,
@@ -323,7 +323,7 @@ fn aspect_input_match_keeps_the_extension_repo_fallback() {
 
 #[test]
 fn aspects_without_a_local_closure_follow_every_extension_widening() {
-    let scratch = dx_test_scratch::scratch("dx-ext-aspect-open-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-ext-aspect-open-");
     let root = scratch.path();
     write(
         root,
@@ -356,7 +356,7 @@ trim = use_extension(\"//e:trim.bzl\", \"trim\")\nuse_repo(trim, \"trim.tool\")\
 
 #[test]
 fn repos_named_by_aspect_attributes_widen_only_aspects() {
-    let scratch = dx_test_scratch::scratch("dx-ext-aspect-attr-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-ext-aspect-attr-");
     let root = scratch.path();
     write(
         root,

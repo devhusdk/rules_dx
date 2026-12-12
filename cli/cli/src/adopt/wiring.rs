@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn init_ci_gitlab_writes_a_gitlab_pipeline_and_no_github_workflow() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-gitlab-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-gitlab-");
         let root = scratch.path();
         let (code, _out, err) =
             test_support::run(&invocation(&["init", "--apply", "--ci", "gitlab"]), root);
@@ -118,7 +118,7 @@ mod tests {
 
     #[test]
     fn a_non_semver_pin_is_an_init_failure() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-launcher-semver-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-launcher-semver-");
         let root = scratch.path();
         fs::write(
             root.join("MODULE.bazel"),
@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn a_file_parent_fails_preflight_without_writing() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-launcher-fail-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-launcher-fail-");
         let root = scratch.path();
         fs::write(root.join(".dx"), "file").expect("blocker");
         let error = init_files::preflight(root, "demo/", &plan(root)).expect_err("blocked");
@@ -155,7 +155,7 @@ mod tests {
 
     #[test]
     fn drift_names_the_missing_import_and_apply_clears_it() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-wiring-preset-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-wiring-preset-");
         let root = scratch.path();
         let drift = test_support::drift_of(root);
         assert!(
@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn a_prefix_reaches_every_report_line() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-wiring-prefix-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-wiring-prefix-");
         let root = scratch.path();
         let words = [
             "init",
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn failures_use_the_given_code() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-wiring-code-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-wiring-code-");
         let root = scratch.path();
         fs::write(root.join("AGENTS.md"), "# Mine\n\n<!-- dx:begin -->\n").expect("seed");
         drop(init_files::preflight(root, "demo/", &plan(root)).expect_err("expected an error"));
@@ -279,7 +279,7 @@ mod tests {
 
     #[test]
     fn drift_names_each_wiring_gap() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-wiring-drift-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-wiring-drift-");
         let root = scratch.path();
         let fresh = test_support::drift_of(root);
         assert!(

@@ -1625,7 +1625,7 @@ mod tests {
     }
 
     fn load_in(module: &str, lines: &[String]) -> (RuleGraph, Vec<String>) {
-        let scratch = dx_test_scratch::scratch("dx-resolve-rule-graph-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-resolve-rule-graph-");
         dx_test_scratch::write(scratch.path(), "MODULE.bazel", module).expect("MODULE.bazel");
         let answer = Answer {
             code: Some(0i32),

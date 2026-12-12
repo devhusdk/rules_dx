@@ -8,7 +8,7 @@ use std::path::Path;
 
 #[test]
 fn a_graph_parses_each_file_once_however_often_it_is_asked() {
-    let scratch = dx_test_scratch::scratch("dx-load-graph-parse-once-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-graph-parse-once-");
     let root = scratch.path();
     write(
         root,
@@ -45,7 +45,7 @@ fn a_graph_parses_each_file_once_however_often_it_is_asked() {
 
 #[test]
 fn build_parse_errors_fail() {
-    let scratch = dx_test_scratch::scratch("dx-load-build-error-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-build-error-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(root, "app/BUILD.bazel", "load(\"//:defs.bzl\"\n").unwrap();
@@ -55,7 +55,7 @@ fn build_parse_errors_fail() {
 
 #[test]
 fn deleted_bzl_still_matches_its_loaders() {
-    let scratch = dx_test_scratch::scratch("dx-load-deleted-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-deleted-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(
@@ -129,7 +129,7 @@ fn label_path_reads_every_label_form() {
 
 #[test]
 fn load_graph_selects_direct_and_transitive_loaders() {
-    let scratch = dx_test_scratch::scratch("dx-load-transitive-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-transitive-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(root, "tools/BUILD.bazel", "").unwrap();
@@ -149,7 +149,7 @@ fn load_graph_selects_direct_and_transitive_loaders() {
 
 #[test]
 fn load_graph_selects_loaders_of_scl_files() {
-    let scratch = dx_test_scratch::scratch("dx-load-scl-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-scl-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(root, "tools/BUILD.bazel", "").unwrap();
@@ -176,7 +176,7 @@ fn main_labels_name_this_module() {
 
 #[test]
 fn relative_loads_in_a_bzl_resolve_against_its_label_package() {
-    let scratch = dx_test_scratch::scratch("dx-load-relative-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-relative-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(root, "tools/BUILD.bazel", "").unwrap();

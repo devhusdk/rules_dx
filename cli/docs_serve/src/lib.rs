@@ -286,7 +286,7 @@ fn reply(
 mod tests {
     use super::*;
     use core::fmt::Write as _;
-    use dx_test_scratch::{scratch, write};
+    use dx_test_scratch::{tempdir, write};
 
     struct Response {
         body: String,
@@ -295,7 +295,7 @@ mod tests {
     }
 
     fn fixture() -> impl AsRef<Path> {
-        let dir = scratch("docs-serve").unwrap();
+        let dir = tempdir("docs-serve");
         write(dir.as_ref(), "index.html", "<h1>home</h1>").unwrap();
         write(dir.as_ref(), "guide/index.html", "<h1>guide</h1>").unwrap();
         write(dir.as_ref(), "guide/my page.html", "spaced").unwrap();

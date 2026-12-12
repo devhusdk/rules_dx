@@ -1,6 +1,6 @@
 use std::thread;
 
-use dx_test_scratch::{TempDir, read_file, scratch, write};
+use dx_test_scratch::{TempDir, read_file, tempdir, write};
 
 use super::*;
 
@@ -29,7 +29,7 @@ fn run(root: &Path, mode: Mode, count: &mut usize) -> SyncReport {
 }
 
 fn workspace() -> TempDir {
-    let dir = scratch("sync").unwrap();
+    let dir = tempdir("sync");
     write(dir.path(), "dx.toml", DX_TOML).unwrap();
     write(dir.path(), "MODULE.bazel", "module(name = \"ws\")\n").unwrap();
     dir
@@ -237,7 +237,7 @@ fn a_referenced_dx_file_dx_does_not_render_is_kept_with_a_warning() {
 
 #[test]
 fn reference_files_cover_the_targets_and_the_build_files_above_them() {
-    let dir = scratch("references").unwrap();
+    let dir = tempdir("references");
     let root = dir.path();
     for rel in [
         "configs/BUILD.bazel",

@@ -126,7 +126,7 @@ mod tests {
 
     use dx_plan::args;
     use dx_plan::args::grammar;
-    use dx_test_scratch::scratch;
+    use dx_test_scratch::tempdir;
 
     #[test]
     fn the_block_is_short_and_names_the_agent_commands() {
@@ -182,7 +182,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_symlinked_file_stays_a_symlink() {
-        let dir = scratch("dx-agents-symlink-").unwrap();
+        let dir = tempdir("dx-agents-symlink-");
         fs::write(dir.path().join("real.md"), "# Mine\n").expect("seed");
         std::os::unix::fs::symlink("real.md", dir.path().join(FILE)).expect("link");
         assert!(write(dir.path(), false).expect("write"));
@@ -196,7 +196,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_dangling_symlink_is_created_through_the_link() {
-        let dir = scratch("dx-agents-dangling-").unwrap();
+        let dir = tempdir("dx-agents-dangling-");
         std::os::unix::fs::symlink("real.md", dir.path().join(FILE)).expect("link");
         assert!(write(dir.path(), true).expect("write"));
         let meta = fs::symlink_metadata(dir.path().join(FILE)).expect("meta");
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_created_with_the_block() {
-        let dir = scratch("dx-agents-create-").unwrap();
+        let dir = tempdir("dx-agents-create-");
         assert!(write(dir.path(), true).expect("write"));
         let text = fs::read_to_string(dir.path().join(FILE)).expect("read");
         assert_eq!(text, block());
@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn a_stale_block_is_replaced_and_other_text_is_kept() {
-        let dir = scratch("dx-agents-stale-").unwrap();
+        let dir = tempdir("dx-agents-stale-");
         let old = format!("# Mine\n\nkeep\n\n{BEGIN}\n- old\n{END}\n\n## After\nkeep too\n");
         fs::write(dir.path().join(FILE), &old).expect("seed");
         assert_eq!(workspace_state(dir.path()).expect("state"), State::Stale);
@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn a_file_without_a_block_gets_one_appended() {
-        let dir = scratch("dx-agents-append-").unwrap();
+        let dir = tempdir("dx-agents-append-");
         fs::write(dir.path().join(FILE), "# Mine\nno newline").expect("seed");
         assert_eq!(workspace_state(dir.path()).expect("state"), State::Missing);
         assert!(write(dir.path(), true).expect("write"));
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn a_block_without_an_end_marker_is_refused_and_the_file_kept() {
-        let dir = scratch("dx-agents-orphan-").unwrap();
+        let dir = tempdir("dx-agents-orphan-");
         let old = format!("# Mine\n{BEGIN}\nuser text\n");
         fs::write(dir.path().join(FILE), &old).expect("seed");
         let error = write(dir.path(), true).expect_err("orphan");
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn planned_reads_without_writing_and_fails_on_an_orphan_or_a_directory() {
-        let dir = scratch("dx-agents-planned-").unwrap();
+        let dir = tempdir("dx-agents-planned-");
         assert_eq!(planned(dir.path(), false).expect("absent"), None);
         assert_eq!(planned(dir.path(), true).expect("create"), Some(block()));
         assert!(!dir.path().join(FILE).exists());
@@ -266,7 +266,7 @@ mod tests {
             fs::read_to_string(dir.path().join(FILE)).expect("read"),
             old
         );
-        let nested = scratch("dx-agents-planned-dir-").unwrap();
+        let nested = tempdir("dx-agents-planned-dir-");
         fs::create_dir_all(nested.path().join(FILE)).expect("dir");
         drop(planned(nested.path(), true).expect_err("expected an error"));
     }

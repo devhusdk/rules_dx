@@ -395,7 +395,7 @@ mod tests {
 
     #[test]
     fn sha256_file_hex_matches_the_in_memory_digest() {
-        let scratch = dx_test_scratch::scratch("dx-digest-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-digest-");
         for len in [
             0usize,
             1,
@@ -522,7 +522,7 @@ mod tests {
 
     #[test]
     fn sha256_of_a_file_matches_the_bytes_hash() {
-        let dir = dx_test_scratch::scratch("dx-digest-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-digest-");
         let path = dir.path().join("data");
         fs::write(&path, b"abc").unwrap();
         assert_eq!(sha256_file_hex(&path).unwrap(), sha256_hex(b"abc"));

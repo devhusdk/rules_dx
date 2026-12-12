@@ -1080,7 +1080,7 @@ mod tests {
 
     #[test]
     fn reports_read_the_filenames_their_uris_name() {
-        let dir = dx_test_scratch::scratch("dx-bep-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-bep-");
         let root = dx_path::manifest(dir.path());
         let all = [
             ("a b.pb", "a%20b.pb"),
@@ -1128,7 +1128,7 @@ mod tests {
 
     #[test]
     fn bytestream_falls_back_to_workspace_local_copy() {
-        let dir = dx_test_scratch::scratch("dx-bep-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-bep-");
         let ws = dir.path();
         let local = ws
             .join("bazel-out")
@@ -1170,7 +1170,7 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let dir = dx_test_scratch::scratch("dx-bep-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-bep-");
         let nameless_err =
             collect_account(events(&stream), &config(), &artifacts, Some(dir.path()))
                 .expect_err("nameless bytestream must fail");
@@ -1259,7 +1259,7 @@ mod tests {
 
     #[test]
     fn bytestream_names_and_prefixes_stay_under_the_workspace() {
-        let dir = dx_test_scratch::scratch("dx-bep-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-bep-");
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };

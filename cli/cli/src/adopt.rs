@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn status_missing_pin_json_truncation_never_reports_success() {
-        let scratch = dx_test_scratch::scratch("status-missing-pipe-").unwrap();
+        let scratch = dx_test_scratch::tempdir("status-missing-pipe-");
         fs::write(
             scratch.path().join("MODULE.bazel"),
             format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn status_drift_reports_propagate_broken_pipe() {
-        let scratch = dx_test_scratch::scratch("adoption-live-pipe-").unwrap();
+        let scratch = dx_test_scratch::tempdir("adoption-live-pipe-");
         fs::write(
             scratch.path().join("MODULE.bazel"),
             format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
@@ -251,7 +251,7 @@ mod tests {
 
     fn truncation_fails_at_each_document_boundary(cases: &[&[&str]]) {
         for &words in cases {
-            let scratch = dx_test_scratch::scratch("adoption-pipe-").unwrap();
+            let scratch = dx_test_scratch::tempdir("adoption-pipe-");
             let inv = invocation(words);
             let run = |out: &mut dyn Write| {
                 execute_adoption(&inv, env(scratch.path(), out, &mut Vec::new()))
@@ -308,14 +308,14 @@ mod tests {
     #[test]
     fn quiet_suppresses_summaries_but_not_results() {
         let init_inv = invocation(&["init", "--quiet", "demo"]);
-        let init_scratch = dx_test_scratch::scratch("dx-adopt-cmd-quiet-init-").unwrap();
+        let init_scratch = dx_test_scratch::tempdir("dx-adopt-cmd-quiet-init-");
         let init_root = init_scratch.path().to_path_buf();
         let (init_code, init_out, _init_err) = run(&init_inv, &init_root);
         assert_eq!(init_code, 1i32);
         assert!(init_out.is_empty(), "{init_out:?}");
 
         let status_inv = invocation(&["status", "--quiet"]);
-        let status_scratch = dx_test_scratch::scratch("dx-adopt-cmd-quiet-status-").unwrap();
+        let status_scratch = dx_test_scratch::tempdir("dx-adopt-cmd-quiet-status-");
         let status_root = status_scratch.path().to_path_buf();
         fs::create_dir_all(status_root.join(".dx")).expect("dx");
         fs::write(

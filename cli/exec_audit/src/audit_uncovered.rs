@@ -26,7 +26,7 @@ mod tests {
 
     #[test]
     fn reports_unowned_locks_and_skips_owned_and_vendored_dirs() {
-        let dir = dx_test_scratch::scratch("dx-audit-uncovered-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-audit-uncovered-");
         let dub = dependency_sets::dub_selections().expect("hub");
         let composer = dependency_sets::composer_lock().expect("hub");
         let mix = &dx_ecosystems::Ecosystem::Hex.lockfiles()[0];

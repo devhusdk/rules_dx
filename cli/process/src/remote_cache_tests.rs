@@ -152,7 +152,7 @@ fn the_helper_script_reads_the_variables_then_the_key_files_and_holds_no_key() {
 
 #[test]
 fn the_written_helper_prints_the_header_bazel_reads() {
-    let scratch = dx_test_scratch::scratch("dx-remote-helper-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-remote-helper-");
     let key = scratch.path().join("key");
     fs::write(&key, "fr0m-file\n").unwrap();
     let mut state = resolve(&[], &[]);
@@ -192,7 +192,7 @@ fn the_written_helper_prints_the_header_bazel_reads() {
 
 #[test]
 fn reachability_is_checked_once_and_remembered() {
-    let scratch = dx_test_scratch::scratch("dx-remote-reach-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-remote-reach-");
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let mut state = resolve(&[], &[]);

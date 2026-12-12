@@ -243,7 +243,7 @@ mod tests {
     #[cfg(unix)]
     use crate::test_util::chmod;
     use dx_os_sys_core::fs::symlink_file;
-    use dx_test_scratch::scratch;
+    use dx_test_scratch::tempdir;
 
     fn refuses_link(_target: &Path, _pointer: &Path) -> io::Result<()> {
         Err(io::Error::new(
@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn hard_file_pointer_resolves_relative_targets_without_a_symlink() {
-        let scratch = scratch("dx-fs-hard-pointer-").unwrap();
+        let scratch = tempdir("dx-fs-hard-pointer-");
         fs::write(scratch.path().join("real.txt"), b"payload").expect("write");
         let pointer = scratch.path().join("pointer.txt");
         file_pointer(Path::new("real.txt"), &pointer, true).expect("pointer");
@@ -274,7 +274,7 @@ mod tests {
 
     #[test]
     fn soft_file_pointer_is_a_link() {
-        let scratch = scratch("dx-fs-soft-pointer-").unwrap();
+        let scratch = tempdir("dx-fs-soft-pointer-");
         fs::write(scratch.path().join("real.txt"), b"payload").expect("write");
         let pointer = scratch.path().join("pointer.txt");
         file_pointer(Path::new("real.txt"), &pointer, false).expect("pointer");
@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn publish_pointer_clears_a_directory_link_before_the_swap() {
-        let scratch = scratch("dx-fs-publish-pointer-").unwrap();
+        let scratch = tempdir("dx-fs-publish-pointer-");
         let first = scratch.path().join("first");
         let second = scratch.path().join("second");
         fs::create_dir_all(&first).expect("first");
@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn publish_pointer_drops_the_stage_when_the_swap_fails() {
-        let scratch = scratch("dx-fs-publish-fail-").unwrap();
+        let scratch = tempdir("dx-fs-publish-fail-");
         let real = scratch.path().join("real");
         fs::create_dir_all(real.join("occupied")).expect("occupied");
         let stage = scratch.path().join("stage");
@@ -315,7 +315,7 @@ mod tests {
 
     #[test]
     fn classifies_regular_entries_without_following_links() {
-        let scratch = scratch("dx-fs-classify-").unwrap();
+        let scratch = tempdir("dx-fs-classify-");
         let file = scratch.path().join("a.txt");
         fs::write(&file, b"a\n").expect("write file");
         let dir = scratch.path().join("d");
@@ -335,7 +335,7 @@ mod tests {
 
     #[test]
     fn classifies_links_and_dangling_links() {
-        let scratch = scratch("dx-fs-classify-link-").unwrap();
+        let scratch = tempdir("dx-fs-classify-link-");
         let outside = scratch.path().join("outside");
         fs::create_dir_all(&outside).expect("outside dir");
         let file = scratch.path().join("f.txt");
@@ -360,7 +360,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn classify_reports_a_path_under_a_file() {
-        let scratch = scratch("dx-fs-classify-under-file-").unwrap();
+        let scratch = tempdir("dx-fs-classify-under-file-");
         let file = scratch.path().join("file.txt");
         fs::write(&file, b"x\n").expect("file");
         let err = classify(&file.join("child.txt")).expect_err("a file has no children");
@@ -376,7 +376,7 @@ mod tests {
 
     #[test]
     fn materializes_by_copy_when_the_link_fails() {
-        let scratch = scratch("dx-fs-link-fallback-").unwrap();
+        let scratch = tempdir("dx-fs-link-fallback-");
         let source = scratch.path().join("source.toml");
         fs::write(&source, b"config = true\n").expect("source");
         let destination = scratch.path().join("current.toml");
@@ -391,7 +391,7 @@ mod tests {
 
     #[test]
     fn materializes_bytes_and_reports_the_mechanism() {
-        let scratch = scratch("dx-fs-materialize-").unwrap();
+        let scratch = tempdir("dx-fs-materialize-");
         let source = scratch.path().join("source.toml");
         fs::write(&source, b"config = true\n").expect("source");
         let destination = scratch.path().join("nested").join("copy.toml");
@@ -411,7 +411,7 @@ mod tests {
 
     #[test]
     fn prefers_a_link_and_keeps_its_identity() {
-        let scratch = scratch("dx-fs-materialize-link-").unwrap();
+        let scratch = tempdir("dx-fs-materialize-link-");
         let source = scratch.path().join("source.toml");
         fs::write(&source, b"config = true\n").expect("source");
         let destination = scratch.path().join("linked.toml");
@@ -436,7 +436,7 @@ mod tests {
         use dx_testing::CommandExt as _;
         use std::process;
 
-        let scratch = scratch("dx-fs-materialize-exec-").unwrap();
+        let scratch = tempdir("dx-fs-materialize-exec-");
         let source = scratch.path().join("run.sh");
         fs::write(&source, b"#!/bin/sh\necho dx\n").expect("source");
         chmod(&source, 0o755);
@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn rejects_a_refused_link_when_identity_is_required() {
-        let scratch = scratch("dx-fs-require-link-").unwrap();
+        let scratch = tempdir("dx-fs-require-link-");
         let source = scratch.path().join("pointer.bin");
         fs::write(&source, b"tool\n").expect("source");
         let destination = scratch.path().join("current");
@@ -491,7 +491,7 @@ mod tests {
 
     #[test]
     fn materialize_required_link_keeps_its_identity() {
-        let scratch = scratch("dx-fs-require-link-ok-").unwrap();
+        let scratch = tempdir("dx-fs-require-link-ok-");
         let probe_source = scratch.path().join("probe.bin");
         fs::write(&probe_source, b"probe\n").expect("probe source");
         let probe_link = scratch.path().join("probe-link");
@@ -517,7 +517,7 @@ mod tests {
 
     #[test]
     fn replaces_an_existing_destination_with_a_copy() {
-        let scratch = scratch("dx-fs-replace-").unwrap();
+        let scratch = tempdir("dx-fs-replace-");
         let source = scratch.path().join("source.toml");
         fs::write(&source, b"config = true\n").expect("source");
         let destination = scratch.path().join("existing.toml");
@@ -536,7 +536,7 @@ mod tests {
 
     #[test]
     fn refuses_a_directory_destination_and_keeps_the_tree() {
-        let scratch = scratch("dx-fs-dir-dest-").unwrap();
+        let scratch = tempdir("dx-fs-dir-dest-");
         let source = scratch.path().join("source.toml");
         fs::write(&source, b"config = true\n").expect("source");
         let destination = scratch.path().join("kept");
@@ -554,7 +554,7 @@ mod tests {
 
     #[test]
     fn refuses_a_link_destination_and_keeps_the_target() {
-        let scratch = scratch("dx-fs-link-dest-").unwrap();
+        let scratch = tempdir("dx-fs-link-dest-");
         let source = scratch.path().join("source.toml");
         fs::write(&source, b"config = true\n").expect("source");
         let outside = scratch.path().join("outside.toml");
@@ -580,7 +580,7 @@ mod tests {
 
     #[test]
     fn rejects_a_missing_source_and_a_directory_source() {
-        let scratch = scratch("dx-fs-source-").unwrap();
+        let scratch = tempdir("dx-fs-source-");
         let destination = scratch.path().join("out.toml");
         let err = materialize_file(
             &scratch.path().join("absent"),
@@ -601,7 +601,7 @@ mod tests {
 
     #[test]
     fn reports_a_missing_destination_parent() {
-        let scratch = scratch("dx-fs-parent-").unwrap();
+        let scratch = tempdir("dx-fs-parent-");
         let source = scratch.path().join("source.toml");
         fs::write(&source, b"config = true\n").expect("source");
         let destination = scratch.path().join("absent").join("out.toml");
@@ -621,7 +621,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn replaces_a_read_only_destination() {
-        let scratch = scratch("dx-fs-readonly-").unwrap();
+        let scratch = tempdir("dx-fs-readonly-");
         let source = scratch.path().join("source.toml");
         fs::write(&source, b"config = true\n").expect("source");
         let destination = scratch.path().join("locked.toml");
@@ -650,7 +650,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn copied_read_only_sources_can_be_restaged() {
-        let scratch = scratch("dx-fs-readonly-source-").unwrap();
+        let scratch = tempdir("dx-fs-readonly-source-");
         let refuse = |_: &Path, _: &Path| Err(io::Error::from(io::ErrorKind::PermissionDenied));
         for (source_mode, expected) in [(0o444, 0o644), (0o555, 0o755)] {
             let source = scratch.path().join(format!("source-{source_mode:o}"));
@@ -671,7 +671,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn preserves_the_error_of_a_read_only_destination_parent() {
-        let scratch = scratch("dx-fs-readonly-parent-").unwrap();
+        let scratch = tempdir("dx-fs-readonly-parent-");
         let source = scratch.path().join("source.toml");
         fs::write(&source, b"config = true\n").expect("source");
         let parent = scratch.path().join("locked");
@@ -695,7 +695,7 @@ mod tests {
 
     #[test]
     fn removes_a_file_and_reports_missing_paths_and_trees() {
-        let scratch = scratch("dx-fs-remove-").unwrap();
+        let scratch = tempdir("dx-fs-remove-");
         let file = scratch.path().join("plain.txt");
         fs::write(&file, b"x\n").expect("write");
         remove_managed(&file).expect("remove file");
@@ -713,7 +713,7 @@ mod tests {
 
     #[test]
     fn removes_links_without_following_them() {
-        let scratch = scratch("dx-fs-remove-link-").unwrap();
+        let scratch = tempdir("dx-fs-remove-link-");
         let outside_file = scratch.path().join("outside.txt");
         fs::write(&outside_file, b"secret\n").expect("outside file");
         let outside_dir = scratch.path().join("outside-dir");
@@ -740,7 +740,7 @@ mod tests {
 
     #[test]
     fn replaces_directory_pointers_when_the_host_allows_links() {
-        let scratch = scratch("dx-fs-dir-pointer-").unwrap();
+        let scratch = tempdir("dx-fs-dir-pointer-");
         let first = scratch.path().join("first");
         fs::create_dir_all(&first).expect("first dir");
         let pointer = scratch.path().join("current");
@@ -758,7 +758,7 @@ mod tests {
 
     #[test]
     fn create_pointer_links_a_file() {
-        let scratch = scratch("dx-fs-file-pointer-").unwrap();
+        let scratch = tempdir("dx-fs-file-pointer-");
         let target = scratch.path().join("target.txt");
         fs::write(&target, b"target\n").expect("target");
         let link = scratch.path().join("link");
@@ -776,7 +776,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn link_leaf_creates_and_keeps_a_current_symlink() {
-        let scratch = scratch("dx-fs-leaf-link-").unwrap();
+        let scratch = tempdir("dx-fs-leaf-link-");
         let artifact = scratch.path().join("artifact.txt");
         fs::write(&artifact, b"one").expect("artifact");
         let leaf = scratch.path().join("leaf");
@@ -790,7 +790,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn link_leaf_replaces_a_stale_symlink() {
-        let scratch = scratch("dx-fs-leaf-stale-").unwrap();
+        let scratch = tempdir("dx-fs-leaf-stale-");
         let first = scratch.path().join("first.txt");
         let second = scratch.path().join("second.txt");
         fs::write(&first, b"one").expect("first");
@@ -804,7 +804,7 @@ mod tests {
 
     #[test]
     fn link_leaf_on_windows_hard_links_without_a_symlink() {
-        let scratch = scratch("dx-fs-leaf-hard-").unwrap();
+        let scratch = tempdir("dx-fs-leaf-hard-");
         let artifact = scratch.path().join("artifact.txt");
         fs::write(&artifact, b"one").expect("artifact");
         let leaf = scratch.path().join("leaf");
@@ -816,7 +816,7 @@ mod tests {
 
     #[test]
     fn link_leaf_on_windows_keeps_equal_bytes_and_replaces_different_bytes() {
-        let scratch = scratch("dx-fs-leaf-bytes-").unwrap();
+        let scratch = tempdir("dx-fs-leaf-bytes-");
         let artifact = scratch.path().join("artifact.txt");
         fs::write(&artifact, b"one").expect("artifact");
         let leaf = scratch.path().join("leaf");
@@ -841,7 +841,7 @@ mod tests {
 
     #[test]
     fn link_leaf_reports_a_missing_artifact() {
-        let scratch = scratch("dx-fs-leaf-missing-").unwrap();
+        let scratch = tempdir("dx-fs-leaf-missing-");
         let leaf = scratch.path().join("leaf");
         let gone = scratch.path().join("gone");
         assert!(matches!(
@@ -853,7 +853,7 @@ mod tests {
 
     #[test]
     fn create_pointer_refuses_an_existing_entry() {
-        let scratch = scratch("dx-fs-create-pointer-").unwrap();
+        let scratch = tempdir("dx-fs-create-pointer-");
         let target = scratch.path().join("target");
         fs::create_dir_all(&target).expect("target dir");
         let other = scratch.path().join("other");
@@ -897,7 +897,7 @@ mod tests {
 
     #[test]
     fn replace_pointer_swaps_file_and_directory_links() {
-        let scratch = scratch("dx-fs-replace-pointer-").unwrap();
+        let scratch = tempdir("dx-fs-replace-pointer-");
         let targets = scratch.path().join("targets");
         fs::create_dir_all(&targets).expect("targets");
         let first = targets.join("first.txt");
@@ -929,7 +929,7 @@ mod tests {
 
     #[test]
     fn replace_pointer_keeps_a_real_directory_and_drops_the_stage() {
-        let scratch = scratch("dx-fs-replace-pointer-dir-").unwrap();
+        let scratch = tempdir("dx-fs-replace-pointer-dir-");
         let target = scratch.path().join("target");
         fs::create_dir_all(&target).expect("target");
         let links = scratch.path().join("links");

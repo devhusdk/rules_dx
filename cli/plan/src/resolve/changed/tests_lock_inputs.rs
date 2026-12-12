@@ -32,7 +32,7 @@ pub(super) fn widens_as_workspace_input(workspace: &Path, changed: &str) {
 
 #[test]
 fn files_of_unresolved_extensions_widen_without_query() {
-    let scratch = dx_test_scratch::scratch("dx-changed-module-inputs-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-module-inputs-");
     let workspace = scratch.path();
     write(
         workspace,
@@ -164,7 +164,7 @@ fn unnamed_lock_files_and_crate_manifests_stay_ordinary_files() {
 
 #[test]
 fn well_known_lock_names_widen_when_module_bazel_is_unreadable() {
-    let scratch = dx_test_scratch::scratch("dx-changed-fallback-inputs-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-fallback-inputs-");
     let workspace = scratch.path();
     write(workspace, "web/BUILD.bazel", "").unwrap();
     write(
@@ -199,7 +199,7 @@ pub(super) fn cargo_lock(serde: &str) -> String {
 
 #[test]
 fn included_segment_crate_hubs_count_as_lock_inputs() {
-    let scratch = dx_test_scratch::scratch("dx-changed-segment-hubs-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-segment-hubs-");
     let workspace = scratch.path();
     write(
         workspace,
@@ -218,7 +218,7 @@ fn included_segment_crate_hubs_count_as_lock_inputs() {
 
 #[test]
 fn root_extension_binding_does_not_reach_a_segment() {
-    let scratch = dx_test_scratch::scratch("dx-changed-segment-binding-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-segment-binding-");
     let workspace = scratch.path();
     write(
         workspace,
@@ -243,7 +243,7 @@ fn root_extension_binding_does_not_reach_a_segment() {
 }
 
 pub(super) fn crate_workspace(prefix: &str) -> dx_test_scratch::TempDir {
-    let scratch = dx_test_scratch::scratch(prefix).unwrap();
+    let scratch = dx_test_scratch::tempdir(prefix);
     let workspace = scratch.path();
     write(workspace, "MODULE.bazel", &crate_module()).unwrap();
     write(workspace, "a/BUILD.bazel", "").unwrap();

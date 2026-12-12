@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn lease_errors_name_the_path() {
-        let scratch = dx_test_scratch::scratch("dx-lease-context-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-lease-context-");
         let _holding = dx_testing::holding();
         let path = scratch.path().join("one.busy");
         let held = acquire_exclusive_at(&path, Duration::ZERO).expect("free");
@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn shared_blocks_exclusive_until_released() {
-        let scratch = dx_test_scratch::scratch("dx-lease-contention-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-lease-contention-");
         let _holding = dx_testing::holding();
         let root = root(scratch.path());
         let shared = acquire_shared(
@@ -292,7 +292,7 @@ mod tests {
 
     #[test]
     fn a_locked_path_reports_its_holder() {
-        let scratch = dx_test_scratch::scratch("dx-lease-path-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-lease-path-");
         let _holding = dx_testing::holding();
         let path = scratch.path().join("sub").join("one.lock");
         assert!(
@@ -308,7 +308,7 @@ mod tests {
 
     #[test]
     fn a_shared_file_lock_blocks_only_exclusive() {
-        let scratch = dx_test_scratch::scratch("dx-lease-shared-file-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-lease-shared-file-");
         let _holding = dx_testing::holding();
         let path = scratch.path().join("sub").join("reserve.lock");
         let first = try_lock_file_shared(&path, true)
@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn a_shared_lease_at_a_path_blocks_exclusive_and_times_out_behind_it() {
-        let scratch = dx_test_scratch::scratch("dx-lease-shared-at-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-lease-shared-at-");
         let _holding = dx_testing::holding();
         let path = scratch.path().join("sub").join("one.busy");
         let shared = acquire_shared_at(&path, Duration::ZERO).expect("shared");
@@ -354,7 +354,7 @@ mod tests {
 
     #[test]
     fn exclusive_lease_at_a_path_excludes_a_second_holder_until_dropped() {
-        let scratch = dx_test_scratch::scratch("dx-lease-at-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-lease-at-");
         let _holding = dx_testing::holding();
         let path = scratch.path().join("nested").join("pool.lock");
         let first = acquire_exclusive_at(&path, Duration::from_millis(100)).expect("first");
@@ -369,7 +369,7 @@ mod tests {
 
     #[test]
     fn exclusive_is_available_when_idle() {
-        let scratch = dx_test_scratch::scratch("dx-lease-idle-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-lease-idle-");
         let _holding = dx_testing::holding();
         let root = root(scratch.path());
         assert!(
@@ -392,7 +392,7 @@ mod tests {
 
     #[test]
     fn shared_handoff_keeps_the_generation_locked() {
-        let scratch = dx_test_scratch::scratch("dx-lease-shared-handoff-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-lease-shared-handoff-");
         let _holding = dx_testing::holding();
         let root = root(scratch.path());
         let shared = acquire_shared(
@@ -479,7 +479,7 @@ mod tests {
         }
         // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104
         let _spawning = dx_testing::spawning();
-        let scratch = dx_test_scratch::scratch("dx-lease-crash-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-lease-crash-");
         let root = root(scratch.path());
         let mut child = spawn_child("killed_holder_releases_the_generation", &root, "die");
         wait_for(&root.join("child-ready"), "child ready");
@@ -511,7 +511,7 @@ mod tests {
         }
         // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104
         let _spawning = dx_testing::spawning();
-        let scratch = dx_test_scratch::scratch("dx-lease-contend-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-lease-contend-");
         let root = root(scratch.path());
         let exclusive = try_acquire_exclusive(&root, GenerationUse::Generated, HEX_B)
             .expect("probe the idle generation")

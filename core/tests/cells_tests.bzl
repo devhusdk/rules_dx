@@ -1,7 +1,7 @@
 """Shared cell setting tests."""
 
 load("//core:cells.bzl", "cell_cases", "cell_setting", "compat_cases", "tool_cases", "unknown_cells", "unsupported_constraint")
-load("//core:platform_key.bzl", "arch_name", "except_on", "on_os", "on_windows", "only_on", "path_list_separator", "platform_constraints", "platform_key", "target_is_macos", "target_is_windows")
+load("//core:platform_key.bzl", "arch_name", "except_on", "on_os", "on_windows", "only_on", "path_list_separator", "platform_constraints", "platform_cpu", "platform_key", "target_is_macos", "target_is_windows")
 load("//core/modules:cuda.bzl", "CUDA_CELLS")
 load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "HOST_PLATFORMS", "OS_CONSTRAINTS", "PLATFORMS")
 load("//core/private:pins_data.bzl", "PINS")
@@ -61,6 +61,7 @@ def _checks():
         expect_equal("a platform key splits at the first underscore", platform_key("windows_x86_64"), ("windows", "x86_64")),
         expect_equal("arm64 names the aarch64 constraint", platform_constraints("macos_arm64"), ["@platforms//os:macos", "@platforms//cpu:aarch64"]),
         expect_equal("non-host keys name their constraints", platform_constraints("android_arm64"), ["@platforms//os:android", "@platforms//cpu:aarch64"]),
+        expect_equal("a platform key names its cpu", [platform_cpu("macos_arm64"), platform_cpu("windows_x86_64")], ["aarch64", "x86_64"]),
         expect_equal("every host key is its table os and cpu", [k for k in HOST_PLATFORMS if platform_key(k) != (PLATFORMS[k]["os"], PLATFORMS[k]["cpu"]) or k != "_".join(platform_key(k))], []),
         expect_equal("on_windows selects the windows value and falls back to the other", str(on_windows([".exe"], [])), str(select({Label("@platforms//os:windows"): [".exe"], "//conditions:default": []}))),
         expect_equal("only_on is empty under each setting and incompatible elsewhere", str(only_on(["//a:b", "//a:c"])), str(select({"//a:b": [], "//a:c": [], "//conditions:default": [Label("@platforms//:incompatible")]}))),

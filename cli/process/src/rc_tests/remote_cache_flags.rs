@@ -1,0 +1,329 @@
+use super::{LANE, Machine};
+use crate::rc::{BazelRcPolicy, RESOURCE_VERBS, sections};
+use crate::remote_cache::RemoteCache;
+use crate::{remote_cache, startup_argv_with};
+use std::path::{Path, PathBuf};
+
+#[test]
+fn read_only_remote_cache_turns_uploads_off() {
+    let policy = Machine::local()
+        .env("DX_REMOTE_CACHE_READ_ONLY", "1")
+        .policy();
+    assert!(policy.remote_cache_read_only);
+    let options = policy.verb_options("build", &[]);
+    assert!(options.contains(&"--noremote_upload_local_results".to_owned()));
+    let user = ["--remote_upload_local_results".to_owned()];
+    assert!(
+        !policy
+            .verb_options("build", &user)
+            .contains(&"--noremote_upload_local_results".to_owned())
+    );
+    assert!(!Machine::local().policy().remote_cache_read_only);
+}
+
+const BUILDBUDDY: &str = "grpcs://remote.buildbuddy.io";
+
+fn buildbuddy_key_file() -> PathBuf {
+    Path::new("/home/u")
+        .join(".config")
+        .join("dx")
+        .join("remote-cache")
+        .join("remote.buildbuddy.io")
+}
+
+impl Machine {
+    fn key_file(self) -> Self {
+        let path = buildbuddy_key_file();
+        let mut machine = self;
+        drop(machine.files.insert(path, "k3y\n".to_owned()));
+        machine
+    }
+
+    fn remote_policy(&self, workspace: &str, upload: bool) -> BazelRcPolicy {
+        let env_get = |name: &str| self.env.get(name).cloned();
+        let read = |path: &Path| self.files.get(path).cloned();
+        let mut policy = BazelRcPolicy::from_env(&env_get, Path::new(workspace), &read);
+        let cache = RemoteCache::new(
+            BUILDBUDDY.to_owned(),
+            Some("x-buildbuddy-api-key".to_owned()),
+            upload,
+        );
+        policy.use_remote_cache(Some(cache), &env_get, &read);
+        if let Some(state) = policy.remote.as_mut() {
+            state.helper = Some(PathBuf::from("/xdg/helper.sh"));
+        }
+        policy
+    }
+}
+
+fn remote_flags(policy: &BazelRcPolicy, verb: &str, user: &[&str]) -> Vec<String> {
+    let user: Vec<String> = user.iter().map(|flag| (*flag).to_owned()).collect();
+    policy
+        .verb_options(verb, &user)
+        .into_iter()
+        .filter(|option| {
+            option.starts_with("--remote")
+                || option.starts_with("--credential_helper")
+                || option.starts_with("--noremote")
+                || option.starts_with("--incompatible_remote")
+                || option.starts_with("--experimental_fetch_all_coverage")
+        })
+        .collect()
+}
+
+#[test]
+fn a_machine_key_file_turns_the_cache_on_in_every_checkout_and_slot() {
+    let machine = Machine::local().key_file();
+    let want = vec![
+        format!("--remote_cache={BUILDBUDDY}"),
+        "--remote_cache_compression".to_owned(),
+        "--remote_local_fallback".to_owned(),
+        "--incompatible_remote_local_fallback_for_remote_cache".to_owned(),
+        "--remote_download_toplevel".to_owned(),
+        "--credential_helper=remote.buildbuddy.io=/xdg/helper.sh".to_owned(),
+    ];
+    for workspace in ["/ws", "/home/u/.cache/dx/worktrees/ws/7"] {
+        let policy = machine.remote_policy(workspace, true);
+        assert_eq!(remote_flags(&policy, "build", &[]), want, "{workspace}");
+        assert_eq!(policy.remote_cache_gap("build", &[]), None, "{workspace}");
+        assert!(
+            matches!(
+                policy.remote.as_ref().map(|state| &state.status),
+                Some(remote_cache::RemoteStatus::Active(remote_cache::Credential::File(path)))
+                    if *path == buildbuddy_key_file()
+            ),
+            "{workspace}"
+        );
+    }
+    assert_eq!(
+        remote_flags(&machine.remote_policy("/ws", true), "query", &[]),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn the_key_variable_turns_the_cache_on_without_a_key_file() {
+    let policy = Machine::local()
+        .env("DX_REMOTE_CACHE_KEY", "k3y")
+        .remote_policy("/ws", true);
+    assert!(remote_flags(&policy, "test", &[]).contains(&format!("--remote_cache={BUILDBUDDY}")));
+    assert!(matches!(
+        policy.remote.as_ref().map(|state| &state.status),
+        Some(remote_cache::RemoteStatus::Active(
+            remote_cache::Credential::Env("DX_REMOTE_CACHE_KEY")
+        ))
+    ));
+}
+
+#[test]
+fn an_existing_buildbuddy_key_turns_the_cache_on() {
+    let from_file = Machine::local()
+        .file("/home/u/.config/buildbuddy/key", "k3y")
+        .remote_policy("/ws", true);
+    assert!(
+        remote_flags(&from_file, "build", &[]).contains(&format!("--remote_cache={BUILDBUDDY}"))
+    );
+    let from_env = Machine::local()
+        .env("BUILDBUDDY_API_KEY", "k3y")
+        .remote_policy("/ws", true);
+    assert!(
+        remote_flags(&from_env, "build", &[]).contains(&format!("--remote_cache={BUILDBUDDY}"))
+    );
+}
+
+#[test]
+fn without_a_key_the_cache_stays_off_and_the_gap_names_the_fix() {
+    let policy = Machine::local().remote_policy("/ws", true);
+    assert_eq!(remote_flags(&policy, "build", &[]), Vec::<String>::new());
+    let gap = policy.remote_cache_gap("build", &[]).expect("gap");
+    assert!(gap.contains(BUILDBUDDY), "{gap}");
+    assert!(gap.contains("DX_REMOTE_CACHE_KEY"), "{gap}");
+    assert!(
+        gap.contains(&buildbuddy_key_file().display().to_string()),
+        "{gap}"
+    );
+    let off = Machine::local()
+        .env("DX_REMOTE_CACHE", "off")
+        .remote_policy("/ws", true);
+    assert_eq!(remote_flags(&off, "build", &[]), Vec::<String>::new());
+    assert_eq!(off.remote_cache_gap("build", &[]), None);
+}
+
+#[test]
+fn a_remote_cache_from_the_rc_files_or_command_line_wins() {
+    let rc = Machine::local()
+        .file(
+            "/ws/.bazelrc",
+            "common:bb --remote_cache=grpcs://other.example\n",
+        )
+        .remote_policy("/ws", true);
+    assert_eq!(remote_flags(&rc, "build", &[]), Vec::<String>::new());
+    drop(
+        rc.remote_cache_gap("build", &[])
+            .expect("other remote cache leaves a gap"),
+    );
+    assert_eq!(
+        remote_flags(&rc, "build", &["--config=bb"]),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        rc.remote_cache_gap("build", &["--config=bb".to_owned()]),
+        None
+    );
+    let keyed = Machine::local()
+        .key_file()
+        .file(
+            "/ws/.bazelrc",
+            "common:bb --remote_cache=grpcs://other.example\n",
+        )
+        .remote_policy("/ws", true);
+    assert_eq!(
+        remote_flags(&keyed, "build", &["--config=bb"]),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        remote_flags(&keyed, "build", &["--remote_cache="]),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn an_rc_naming_the_same_cache_still_gets_the_dx_credentials() {
+    let rc = format!("common:bb-ro --remote_cache={BUILDBUDDY}/\ncommon --config=bb-ro\n");
+    let keyed = Machine::local()
+        .key_file()
+        .file("/ws/user.bazelrc", &rc)
+        .file("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n")
+        .remote_policy("/ws", true);
+    assert!(
+        remote_flags(&keyed, "build", &[])
+            .contains(&"--credential_helper=remote.buildbuddy.io=/xdg/helper.sh".to_owned())
+    );
+    let keyless = Machine::local()
+        .file("/ws/user.bazelrc", &rc)
+        .file("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n")
+        .remote_policy("/ws", true);
+    drop(
+        keyless
+            .remote_cache_gap("build", &[])
+            .expect("keyless rc leaves a gap"),
+    );
+}
+
+#[test]
+fn coverage_read_only_and_user_download_modes_shape_the_flags() {
+    let policy = Machine::local().key_file().remote_policy("/ws", false);
+    let coverage = remote_flags(&policy, "coverage", &[]);
+    assert!(coverage.contains(&"--experimental_fetch_all_coverage_outputs".to_owned()));
+    assert!(coverage.contains(&"--noremote_upload_local_results".to_owned()));
+    let minimal = remote_flags(&policy, "build", &["--remote_download_minimal"]);
+    assert!(!minimal.contains(&"--remote_download_toplevel".to_owned()));
+    let uploads = remote_flags(&policy, "build", &["--remote_upload_local_results"]);
+    assert!(!uploads.contains(&"--noremote_upload_local_results".to_owned()));
+}
+
+#[test]
+fn an_rc_or_argument_compression_setting_wins_over_the_injected_one() {
+    let compression = "--remote_cache_compression".to_owned();
+    let policy = Machine::local().key_file().remote_policy("/ws", true);
+    assert!(remote_flags(&policy, "build", &[]).contains(&compression));
+    let argument = remote_flags(&policy, "build", &["--noremote_cache_compression"]);
+    assert!(!argument.contains(&compression), "{argument:?}");
+    let rc = Machine::local()
+        .key_file()
+        .file("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n")
+        .file("/ws/user.bazelrc", "common --noremote_cache_compression\n")
+        .remote_policy("/ws", true);
+    let from_rc = remote_flags(&rc, "build", &[]);
+    assert!(!from_rc.contains(&compression), "{from_rc:?}");
+}
+
+#[test]
+fn nested_bazel_tests_never_use_the_remote_cache() {
+    let policy = Machine::local()
+        .key_file()
+        .env("BAZEL_TEST", "1")
+        .remote_policy("/ws", true);
+    assert_eq!(policy.remote, None);
+}
+
+fn slot_machine(user: &str) -> Machine {
+    Machine::local()
+        .key_file()
+        .file("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n")
+        .file("/ws/user.bazelrc", user)
+}
+
+impl Machine {
+    fn slot_policy(&self, remote: bool) -> BazelRcPolicy {
+        let env_get = |name: &str| self.env.get(name).cloned();
+        let read = |path: &Path| self.files.get(path).cloned();
+        let mut policy = BazelRcPolicy::from_env_in(&env_get, Path::new("/ws"), &read, Some(LANE));
+        let cache = RemoteCache::new(
+            BUILDBUDDY.to_owned(),
+            Some("x-buildbuddy-api-key".to_owned()),
+            true,
+        );
+        policy.use_remote_cache(remote.then_some(cache), &env_get, &read);
+        if let Some(state) = policy.remote.as_mut() {
+            state.helper = Some(PathBuf::from("/xdg/helper.sh"));
+        }
+        policy.sandbox_base = None;
+        policy
+    }
+}
+
+fn sorted(mut options: Vec<String>) -> Vec<String> {
+    options.sort();
+    options
+}
+
+#[test]
+fn the_slot_rc_holds_exactly_the_flags_a_slot_injects_apart_from_the_remote_cache() {
+    for user in [
+        "",
+        "startup --max_idle_secs=120\nbuild --disk_cache=/mine\n",
+        "startup --host_jvm_args=-Xmx3g\nbuild --experimental_total_worker_memory_limit_mb=512\n",
+    ] {
+        let injected = slot_machine(user).slot_policy(false);
+        let rc = injected.slot_rc();
+        assert!(!rc.is_empty(), "{user:?}");
+        let remote = slot_machine(user).slot_policy(true);
+        assert_eq!(remote.slot_rc(), rc, "{user:?}");
+        let block = slot_machine(&format!("{}\n", rc.join("\n"))).slot_policy(false);
+        let startup: Vec<String> = block
+            .rc_lines
+            .iter()
+            .filter(|line| line.is_startup_any())
+            .flat_map(|line| line.tokens().to_vec())
+            .collect();
+        assert_eq!(
+            sorted(startup),
+            sorted(startup_argv_with(&injected, &[]).split_off(1)),
+            "{user:?}"
+        );
+        let settled = slot_machine(&format!("{}\n{user}", rc.join("\n")));
+        assert_eq!(
+            startup_argv_with(&settled.slot_policy(true), &[]),
+            ["bazel"],
+            "{user:?}"
+        );
+        for verb in RESOURCE_VERBS {
+            assert_eq!(
+                sorted(sections::effective_options(&block.rc_lines, verb, &[])),
+                sorted(injected.verb_options(verb, &[])),
+                "{user:?} {verb}"
+            );
+            assert_eq!(
+                settled.slot_policy(false).verb_options(verb, &[]),
+                Vec::<String>::new(),
+                "{user:?} {verb}"
+            );
+            assert_eq!(
+                settled.slot_policy(true).verb_options(verb, &[]),
+                remote_flags(&remote, verb, &[]),
+                "{user:?} {verb}"
+            );
+        }
+    }
+}

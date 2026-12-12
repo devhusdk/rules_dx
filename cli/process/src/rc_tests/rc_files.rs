@@ -1,0 +1,265 @@
+use super::{Machine, ws_policy};
+use crate::rc::{VerbMask, decode, downloader_config, import_path, read_file, system_rc};
+use dx_path::host::Os;
+use dx_testing::cli::strings;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[test]
+fn a_latin1_comment_keeps_the_user_disk_cache_and_memory() {
+    let text = decode(
+        b"# M\xFCller's build\nbuild --disk_cache=/x\nbuild --local_resources=memory=4096\n",
+    );
+    let policy = Machine::local().file("/ws/.bazelrc", &text).policy();
+    assert_eq!(policy.disk_cache, None);
+    assert_eq!(policy.bazel_disk_cache, Some(PathBuf::from("/x")));
+}
+
+#[test]
+fn a_bom_prefixed_rc_parses_its_first_build_line() {
+    let text = decode(b"\xEF\xBB\xBFbuild --disk_cache=/x\n");
+    let policy = Machine::local().file("/ws/.bazelrc", &text).policy();
+    assert_eq!(policy.bazel_disk_cache, Some(PathBuf::from("/x")));
+}
+
+#[test]
+fn read_file_decodes_bytes_and_drops_a_bom() {
+    let dir = dx_test_scratch::tempdir("dx-rc-decode-");
+    let path = dir.path().join(".bazelrc");
+    fs::write(&path, b"\xEF\xBB\xBF# M\xFCller\nbuild --disk_cache=/x\n").expect("write");
+    assert_eq!(
+        read_file(&path).as_deref(),
+        Some("# M\u{fffd}ller\nbuild --disk_cache=/x\n")
+    );
+}
+
+#[test]
+fn read_file_is_none_for_a_missing_or_unreadable_path() {
+    let dir = dx_test_scratch::tempdir("dx-rc-missing-");
+    assert_eq!(read_file(&dir.path().join("absent.bazelrc")), None);
+    assert_eq!(read_file(dir.path()), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn read_file_skips_an_rc_that_links_to_a_device() {
+    let dir = dx_test_scratch::tempdir("dx-rc-device-");
+    let path = dir.path().join(".bazelrc");
+    std::os::unix::fs::symlink("/dev/zero", &path).expect("symlink");
+    assert_eq!(read_file(&path), None);
+}
+
+#[test]
+fn import_path_joins_workspace_imports_per_component() {
+    let ws = Path::new("/ws");
+    assert_eq!(
+        import_path("%workspace%/rc/nested/a.bazelrc", ws),
+        ws.join("rc").join("nested").join("a.bazelrc")
+    );
+    assert_eq!(
+        import_path("tools\\b.bazelrc", ws),
+        ws.join("tools").join("b.bazelrc")
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn import_path_reads_under_a_verbatim_workspace() {
+    let dir = dx_test_scratch::tempdir("dx-rc-verbatim-");
+    let ws = fs::canonicalize(dir.path()).expect("canonicalize");
+    assert!(matches!(
+        ws.components().next(),
+        Some(std::path::Component::Prefix(prefix)) if prefix.kind().is_verbatim()
+    ));
+    fs::create_dir_all(ws.join("tools")).expect("mkdir");
+    fs::write(ws.join("tools").join("x.bazelrc"), "build --x\n").expect("write");
+    assert_eq!(
+        read_file(&import_path("%workspace%/tools/x.bazelrc", &ws)).as_deref(),
+        Some("build --x\n")
+    );
+}
+
+#[test]
+fn verb_mask_ignores_unknown_verbs() {
+    let mask = VerbMask::NONE.with("build").with("not-a-verb");
+    assert!(mask.contains("build"));
+    assert!(!mask.contains("not-a-verb"));
+    assert_eq!(VerbMask::NONE.with("not-a-verb"), VerbMask::NONE);
+}
+
+#[test]
+fn the_system_rc_is_under_program_data_on_windows_and_etc_elsewhere() {
+    let env = |name: &str| (name == "ProgramData").then(|| "C:/ProgramData".to_owned());
+    assert_eq!(
+        system_rc(&env, Os::Windows),
+        Some(PathBuf::from("C:/ProgramData").join("bazel.bazelrc"))
+    );
+    assert_eq!(system_rc(&|_| None, Os::Windows), None);
+    assert_eq!(
+        system_rc(&env, Os::Linux),
+        Some(PathBuf::from("/etc/bazel.bazelrc"))
+    );
+    assert_eq!(
+        system_rc(&env, Os::Macos),
+        Some(PathBuf::from("/etc/bazel.bazelrc"))
+    );
+}
+
+#[test]
+fn an_rc_color_choice_counts_only_when_its_section_and_config_are_active() {
+    let chosen = |rc: &str, argv: &[&str]| {
+        let owned_argv: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
+        ws_policy(rc).rc_color.chosen(&owned_argv)
+    };
+    assert!(chosen("build --color=yes\n", &["bazel", "build", "//..."]));
+    assert!(!chosen("", &["bazel", "build", "//..."]));
+    let ci = "build:ci --color=yes\n";
+    assert!(!chosen(ci, &["bazel", "build", "//..."]));
+    assert!(chosen(ci, &["bazel", "build", "--config=ci", "//..."]));
+    assert!(chosen(
+        ci,
+        &["bazel", "--nosystem_rc", "build", "--config", "ci"]
+    ));
+    assert!(!chosen(
+        ci,
+        &["bazel", "run", "//:app", "--", "--config=ci"]
+    ));
+    assert!(chosen(
+        "build:ci --color=yes\nbuild --config=ci\n",
+        &["bazel", "build"]
+    ));
+    let nested = "build:inner --color=yes\nbuild:outer --config=inner\n";
+    assert!(chosen(nested, &["bazel", "test", "--config=outer"]));
+    assert!(!chosen("test --color=yes\n", &["bazel", "build", "//..."]));
+}
+
+fn downloader(machine: &Machine, read_user_rc: bool, options: &[&str]) -> Option<PathBuf> {
+    downloader_config(
+        &|name| machine.env.get(name).cloned(),
+        Path::new("/ws"),
+        &|path| machine.files.get(path).cloned(),
+        read_user_rc,
+        &[],
+        &strings(options),
+    )
+}
+
+#[test]
+fn the_last_effective_downloader_config_for_run_wins() {
+    let machine = Machine::local()
+        .file(
+            "/ws/.bazelrc",
+            "common --downloader_config=tools/a.cfg\nbuild --downloader_config %workspace%/b.cfg\ntest --downloader_config=/ignored.cfg\n",
+        )
+        .file("/home/u/.bazelrc", "run --downloader_config=/abs/c.cfg\n");
+    let workspace_b = PathBuf::from("/ws").join("b.cfg");
+    assert_eq!(downloader(&machine, false, &[]), Some(workspace_b));
+    assert_eq!(
+        downloader(&machine, true, &[]),
+        Some(PathBuf::from("/abs/c.cfg"))
+    );
+    let mut flagged = PathBuf::from("/ws");
+    flagged.extend(["tools", "d.cfg"]);
+    assert_eq!(
+        downloader(&machine, true, &["--downloader_config=tools/d.cfg"]),
+        Some(flagged)
+    );
+    assert_eq!(downloader(&machine, true, &["--downloader_config="]), None);
+}
+
+#[test]
+fn no_downloader_config_is_none() {
+    let machine = Machine::local().file("/ws/.bazelrc", "build --jobs=4\n");
+    assert_eq!(downloader(&machine, true, &[]), None);
+}
+
+/// (rc path, rc text) pairs a test-only option case writes.
+type RcFiles<'a> = &'a [(&'a str, &'a str)];
+/// The (rc file, line, option) a test-only option warning names, if any.
+type ExpectedWarning<'a> = Option<(&'a Path, usize, &'a str)>;
+
+#[test]
+fn a_test_only_configuration_option_warns_once_with_its_line() {
+    let ws_rc = Path::new("/ws").join(".bazelrc");
+    let home_rc = Path::new("/home/u").join(".bazelrc");
+    let cases: [(RcFiles<'_>, ExpectedWarning<'_>); 14] = [
+        (
+            &[(
+                "/ws/.bazelrc",
+                "build --jobs=4\ntest --test_env=TOKEN=s3cret\n",
+            )],
+            Some((&ws_rc, 2, "--test_env")),
+        ),
+        (
+            &[("/ws/.bazelrc", "test --test_arg s3cret --test_env=A\n")],
+            Some((&ws_rc, 1, "--test_arg")),
+        ),
+        (
+            &[("/home/u/.bazelrc", "# runs\n\ntest --runs_per_test=3\n")],
+            Some((&home_rc, 3, "--runs_per_test")),
+        ),
+        (
+            &[(
+                "/ws/.bazelrc",
+                "build --jobs=4 \\\n  --keep_going\ntest \\\n  --test_filter=Foo\n",
+            )],
+            Some((&ws_rc, 3, "--test_filter")),
+        ),
+        (
+            &[("/ws/.bazelrc", "test --notest_runner_fail_fast\n")],
+            Some((&ws_rc, 1, "--notest_runner_fail_fast")),
+        ),
+        (
+            &[("/ws/.bazelrc", "common --test_env=A\ntest --test_env=A\n")],
+            Some((&ws_rc, 2, "--test_env")),
+        ),
+        (&[("/ws/.bazelrc", "common --test_env=A\n")], None),
+        (
+            &[(
+                "/ws/.bazelrc",
+                "common --test_timeout=60\ntest --test_timeout=60\n",
+            )],
+            None,
+        ),
+        (
+            &[(
+                "/ws/.bazelrc",
+                "build --nocache_test_results\ntest --cache_test_results=false\n",
+            )],
+            None,
+        ),
+        (
+            &[(
+                "/ws/.bazelrc",
+                "test --test_output=errors --test_tag_filters=-slow --keep_going\n",
+            )],
+            None,
+        ),
+        (&[("/ws/.bazelrc", "test:ci --test_env=A\n")], None),
+        (&[("/ws/.bazelrc", "test --test_environment=A\n")], None),
+        (
+            &[
+                ("/ws/.bazelrc", "try-import %workspace%/.dx/bazelrc\n"),
+                ("/ws/.dx/bazelrc", "test --test_env=A\n"),
+            ],
+            None,
+        ),
+        (&[], None),
+    ];
+    for (files, expected) in cases {
+        let policy = files
+            .iter()
+            .fold(Machine::local(), |machine, (path, text)| {
+                machine.file(path, text)
+            })
+            .policy();
+        let warning = policy.test_only_option_warning();
+        let wanted = expected.map(|(path, line, option)| {
+            format!(
+                "dx: warning: {}:{line}: `test {option}` makes build and test re-analyse each other; use `common {option}` or set it on the test target",
+                path.display()
+            )
+        });
+        assert_eq!(warning, wanted, "{files:?}");
+    }
+}

@@ -10,6 +10,7 @@ load("//android/private/sdk:repos.bzl", "BUILD_TOOLS", "SDK_PLATFORM")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:resources.bzl", "dx_heavy_resources")
+load("//core:rlocation.bzl", "runfiles_path")
 load("//core/quality:sources.bzl", "single_target")
 load(":repos.bzl", "ABI_PLATFORMS", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
 load(":validate.bzl", "android_aab_check_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "rust_android_apk_errors")
@@ -32,13 +33,8 @@ _DX = Label("@dx_prebuilt//dx:android_ops")
 
 _ADB = Label("@dx_android_sdk//:adb")
 
-def _key(ctx, short_path):
-    if short_path.startswith("../"):
-        return short_path.removeprefix("../")
-    return ctx.workspace_name + "/" + short_path
-
 def _ops_launcher(ctx, lines, runfiles):
-    text = "\n".join(["program=" + _key(ctx, ctx.executable._runtime.short_path), "env=DX_RUNTIME_TOOL\tandroid_ops"] + lines) + "\n"
+    text = "\n".join(["program=" + runfiles_path(ctx.workspace_name, ctx.executable._runtime.short_path), "env=DX_RUNTIME_TOOL\tandroid_ops"] + lines) + "\n"
     launcher, _, launcher_runfiles = write_native_launcher(ctx, text)
     merged = launcher_runfiles.merge_all([ctx.attr._runtime[0][DefaultInfo].default_runfiles] + runfiles)
     return DefaultInfo(executable = launcher, runfiles = merged)
@@ -474,7 +470,7 @@ def _adb_launcher_impl(ctx):
     files = []
     for flag, found in [("--adb=", ctx.files._adb), ("--apk=", ctx.files.apk), ("--apks=", ctx.files.apk_set)]:
         if len(found) > 0:
-            lines.append("prefixed=" + flag + "\t" + _key(ctx, found[0].short_path))
+            lines.append("prefixed=" + flag + "\t" + runfiles_path(ctx.workspace_name, found[0].short_path))
             files.append(found[0])
     for flag, value in [("--op=", ctx.attr.op), ("--serial=", ctx.attr.serial), ("--app=", ctx.attr.app_id), ("--activity=", ctx.attr.activity)]:
         if value != "":
@@ -616,7 +612,7 @@ def _java_key(ctx, path):
         return path
     if path.startswith("external/"):
         return path.removeprefix("external/")
-    return _key(ctx, path)
+    return runfiles_path(ctx.workspace_name, path)
 
 def _tool_line(ctx, flag, path):
     key = _java_key(ctx, path)
@@ -727,8 +723,8 @@ def _package_check_test_impl(ctx):
         fail("android_check: '" + str(ctx.attr.package.label) + "' built " + str(len(packages)) + " .apk/.aab files, want exactly one; point package at one APK or App Bundle")
     lines = [
         "arg=check",
-        "path=" + _key(ctx, ctx.executable._bundletool.short_path),
-        "path=" + _key(ctx, packages[0].short_path),
+        "path=" + runfiles_path(ctx.workspace_name, ctx.executable._bundletool.short_path),
+        "path=" + runfiles_path(ctx.workspace_name, packages[0].short_path),
     ]
     for abi in ctx.attr.abis:
         lines.extend(["arg=--abi", "arg=" + abi])

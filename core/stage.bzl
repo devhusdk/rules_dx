@@ -21,3 +21,9 @@ def check_import_paths(kind, label, entries):
             sources[entry.path] = entry.file
         elif seen != entry.file:
             fail(kind + " codegen " + str(label) + ": two different files claim the import path " + entry.path + ": " + seen.path + " and " + entry.file.path)
+
+def fail_if_external(ctx, rule, kind, files, resolves):
+    """Fails when any of files lives in another Bazel repository."""
+    for f in files:
+        if f.short_path.startswith("../"):
+            fail("%s %s: schema %s is in another Bazel repository; cross-repo %s schemas are unsupported because %s resolve from the main workspace root" % (rule, ctx.label, f.short_path, kind, resolves))

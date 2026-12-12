@@ -1,6 +1,6 @@
 """Runfiles-relative paths of files, as the runfiles libraries expect them."""
 
-visibility(["//api_spec/...", "//apple/...", "//cli/...", "//core/...", "//csharp/...", "//d/...", "//deploy/...", "//dotnet/...", "//dx/...", "//elixir/...", "//erlang/...", "//haskell/...", "//helm/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//powershell/...", "//rego/...", "//ruby/...", "//rust/...", "//swift/...", "//tools/...", "//typescript/..."])
+visibility(["//android/...", "//api_spec/...", "//apple/...", "//cli/...", "//core/...", "//csharp/...", "//d/...", "//deploy/...", "//dotnet/...", "//dx/...", "//elixir/...", "//erlang/...", "//haskell/...", "//helm/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//php/...", "//powershell/...", "//rego/...", "//ruby/...", "//rust/...", "//swift/...", "//tools/...", "//typescript/..."])
 
 def rlocation_path(ctx, file):
     """Returns the rlocation path of file, which starts with the repository name."""

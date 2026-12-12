@@ -1,6 +1,6 @@
 """FlatBuffers schema ownership for dx quality."""
 
-load("//core:stage.bzl", "stage_own")
+load("//core:stage.bzl", "fail_if_external", "stage_own")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/private/testing:providers.bzl", "display_label")
 
@@ -17,9 +17,7 @@ FlatBuffersInfo = provider(
 )
 
 def _flatbuffers_library_impl(ctx):
-    for f in ctx.files.srcs:
-        if f.short_path.startswith("../"):
-            fail("flatbuffers_library %s: schema %s is in another Bazel repository; cross-repo flatbuffers schemas are unsupported because includes resolve from the main workspace root" % (ctx.label, f.short_path))
+    fail_if_external(ctx, "flatbuffers_library", "flatbuffers", ctx.files.srcs, "includes")
     stage = stage_own(ctx, "_fbs_stage", [struct(path = f.short_path, file = f) for f in ctx.files.srcs])
     deps = [dep[FlatBuffersInfo] for dep in ctx.attr.deps]
     return [

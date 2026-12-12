@@ -1,21 +1,10 @@
 """Core Lua rules: modules, entry files and the shared launcher."""
 
 load("//core:platform_key.bzl", "exe_name")
+load("//core:rlocation.bzl", "repo_relative_path", "runfiles_path")
 load(":providers.bzl", "LUA_ENTRY_SUFFIX", "LuaEntryInfo", "LuaInfo")
 
 LUA_TOOLCHAIN_TYPE = Label("//lua:toolchain_type")
-
-def _runfiles_path(workspace_name, short_path):
-    if short_path.startswith("../"):
-        return short_path[3:]
-    return workspace_name + "/" + short_path
-
-def _repo_relative_path(short_path):
-    if short_path.startswith("../"):
-        rest = short_path[3:]
-        slash = rest.find("/")
-        return rest[slash + 1:] if slash >= 0 else ""
-    return short_path
 
 def _join(parts):
     return "/".join([p for p in parts if p])
@@ -69,7 +58,7 @@ def write_entry(ctx, output, main, source_repo, modules):
     ctx.actions.write(output, entry_lines(
         main,
         source_repo,
-        [(name, _runfiles_path(ctx.workspace_name, f.short_path)) for name, f in module_map.items()],
+        [(name, runfiles_path(ctx.workspace_name, f.short_path)) for name, f in module_map.items()],
     ))
 
 def lua_executable_name(name, launcher_basename):
@@ -90,7 +79,7 @@ def _own_modules(ctx, srcs):
     out = []
     for src in srcs:
         name = module_name(
-            _repo_relative_path(src.short_path),
+            repo_relative_path(src.short_path),
             ctx.label.package,
             ctx.attr.strip_import_prefix,
             ctx.attr.import_prefix,
@@ -165,7 +154,7 @@ def _lua_executable_impl(ctx):
     ctx.actions.symlink(output = executable, target_file = launcher, is_executable = True)
     entry = ctx.actions.declare_file(ctx.label.name + LUA_ENTRY_SUFFIX)
     entry_info = LuaEntryInfo(
-        main = _runfiles_path(ctx.workspace_name, main.short_path),
+        main = runfiles_path(ctx.workspace_name, main.short_path),
         source_repo = ctx.label.repo_name,
         modules = modules,
     )

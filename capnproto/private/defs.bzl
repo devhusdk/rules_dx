@@ -1,6 +1,6 @@
 """Cap'n Proto schema ownership for dx quality."""
 
-load("//core:stage.bzl", "stage_own")
+load("//core:stage.bzl", "fail_if_external", "stage_own")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "CapnpStdInfo", "CapnprotoInfo")
 
@@ -35,9 +35,7 @@ capnproto_std_stage = rule(
 
 def _capnp_library_impl(ctx):
     direct = ctx.files.srcs
-    for f in direct:
-        if f.short_path.startswith("../"):
-            fail("capnproto_library %s: schema %s is in another Bazel repository; cross-repo capnp schemas are unsupported because imports resolve from the main workspace root" % (ctx.label, f.short_path))
+    fail_if_external(ctx, "capnproto_library", "capnp", direct, "imports")
     stage = stage_own(ctx, "_capnp_stage", [struct(path = f.short_path, file = f) for f in direct])
     own = [struct(path = f.short_path, file = f, staged = link) for f, link in zip(direct, stage.staged)]
     std = ctx.attr._std[CapnpStdInfo]

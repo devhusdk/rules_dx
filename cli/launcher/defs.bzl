@@ -4,10 +4,14 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "strip_exe", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
 
-NATIVE_LAUNCHER_ATTRS = {
-    "_exec_launcher": attr.label(default = Label("@dx_prebuilt//:launcher"), executable = True, cfg = no_coverage_transition, doc = "The native launcher."),
-    "_windows_os": windows_os_attr(),
-}
+def native_launcher_attrs(launcher = Label("@dx_prebuilt//:launcher")):
+    """Returns the attributes of a rule that runs the native launcher built from `launcher`."""
+    return {
+        "_exec_launcher": attr.label(default = launcher, executable = True, cfg = no_coverage_transition, doc = "The native launcher."),
+        "_windows_os": windows_os_attr(),
+    }
+
+NATIVE_LAUNCHER_ATTRS = native_launcher_attrs()
 
 def native_launch_descriptor_path(exe_path):
     """Returns the launcher descriptor path for `exe_path`."""

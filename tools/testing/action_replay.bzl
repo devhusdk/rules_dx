@@ -1,6 +1,7 @@
 """A test that replays the spawn actions of targets in two roots and compares their outputs."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//core:rlocation.bzl", "runfiles_path")
 load("//rust:defs.bzl", "rust_test")
 
 _ReplayInfo = provider(
@@ -17,12 +18,6 @@ _PARAM_FILES = {
 }
 
 _EDGES = ["actual", "deps", "upstream"]
-
-def _rlocation(workspace, file):
-    """Returns the runfiles path of file."""
-    if file.short_path.startswith("../"):
-        return file.short_path[3:]
-    return workspace + "/" + file.short_path
 
 def _is_runfiles_tree(file):
     """Returns whether file is the runfiles tree of a tool."""
@@ -43,13 +38,13 @@ def _replay_aspect_impl(target, ctx):
             continue
         action_inputs = _action_inputs(target, action)
         inputs = action_inputs.to_list()
-        trees = [_rlocation(ctx.workspace_name, f)[:-len(".runfiles")] for f in inputs if _is_runfiles_tree(f)]
+        trees = [runfiles_path(ctx.workspace_name, f.short_path)[:-len(".runfiles")] for f in inputs if _is_runfiles_tree(f)]
         inputs = [f for f in inputs if not _is_runfiles_tree(f)]
         files.append(depset(inputs))
         records.append(json.encode({
             "argv": action.argv,
             "env": action.env,
-            "inputs": [[f.path, _rlocation(ctx.workspace_name, f), f.is_directory] for f in inputs],
+            "inputs": [[f.path, runfiles_path(ctx.workspace_name, f.short_path), f.is_directory] for f in inputs],
             "label": str(target.label),
             "mnemonic": action.mnemonic,
             "outputs": [[f.path, f.is_directory] for f in action.outputs.to_list()],
@@ -100,8 +95,8 @@ def _action_replay_impl(ctx):
     for tool in ctx.attr.tools:
         executable = tool[DefaultInfo].files_to_run.executable
         runfiles = tool[DefaultInfo].default_runfiles
-        tools[_rlocation(ctx.workspace_name, executable)] = (
-            [_rlocation(ctx.workspace_name, f) for f in runfiles.files.to_list()] +
+        tools[runfiles_path(ctx.workspace_name, executable.short_path)] = (
+            [runfiles_path(ctx.workspace_name, f.short_path) for f in runfiles.files.to_list()] +
             [ctx.workspace_name + "/" + link.path for link in runfiles.symlinks.to_list()] +
             [link.path for link in runfiles.root_symlinks.to_list()]
         )

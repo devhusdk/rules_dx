@@ -1,7 +1,6 @@
 """Marks an executable tool that has no build for the current execution platform."""
 
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
-load("//core:no_coverage.bzl", "no_coverage_transition")
 
 visibility("public")
 
@@ -21,7 +20,6 @@ def _dx_unavailable_tool_impl(ctx):
 dx_unavailable_tool = rule(
     implementation = _dx_unavailable_tool_impl,
     attrs = NATIVE_LAUNCHER_ATTRS | {
-        "_exec_launcher": attr.label(default = Label("@dx_prebuilt//:launcher"), executable = True, cfg = no_coverage_transition, doc = "The prebuilt native launcher."),
         "message": attr.string(doc = "Error the stub prints when run; defaults to the platform message."),
         "tool": attr.string(doc = "Name of the tool that is unavailable.", mandatory = True),
     },

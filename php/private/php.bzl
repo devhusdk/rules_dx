@@ -1,29 +1,13 @@
 """Core PHP rules: php_library, php_binary and php_test on the pinned PHP, Composer and PHPUnit."""
 
-load("//cli/launcher:defs.bzl", "write_native_launcher")
-load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform_key.bzl", "windows_os_attr")
+load("//cli/launcher:defs.bzl", "native_launcher_attrs", "write_native_launcher")
+load("//core:rlocation.bzl", "external_path", "runfiles_path")
 load("//php/private/toolchain:php.bzl", "EXEC_TOOLCHAIN_TYPE", "TOOLCHAIN_TYPE")
 load(":providers.bzl", "PhpInfo", "PhpTestInfo")
 
 PHP_SOURCE_EXTS = [".php"]
 
-def runfiles_path(workspace_name, short_path):
-    """Returns one file's path below the runfiles root."""
-    if short_path.startswith("../"):
-        return short_path[3:]
-    return workspace_name + "/" + short_path
-
-def external_path(short_path):
-    """Returns a File.short_path below the autoload root: external/<repo>/... for other repositories."""
-    if short_path.startswith("../"):
-        return "external/" + short_path[3:]
-    return short_path
-
-NATIVE_LAUNCHER_ATTRS = {
-    "_exec_launcher": attr.label(default = Label("@php_launcher//:launcher"), executable = True, cfg = no_coverage_transition, doc = "The native launcher."),
-    "_windows_os": windows_os_attr(),
-}
+NATIVE_LAUNCHER_ATTRS = native_launcher_attrs(Label("@php_launcher//:launcher"))
 
 _TOOL = Label("//php/private:tool.php")
 

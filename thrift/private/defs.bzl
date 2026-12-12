@@ -1,6 +1,6 @@
 """Apache Thrift schema ownership for dx quality."""
 
-load("//core:stage.bzl", "stage_own")
+load("//core:stage.bzl", "fail_if_external", "stage_own")
 load("//core:wrapper.bzl", "dx_quality_sources")
 
 ThriftInfo = provider(
@@ -20,9 +20,7 @@ ThriftInfo = provider(
 
 def _thrift_library_impl(ctx):
     direct = ctx.files.srcs
-    for f in direct:
-        if f.short_path.startswith("../"):
-            fail("thrift_library %s: schema %s is in another Bazel repository; cross-repo thrift schemas are unsupported because includes resolve from the main workspace root" % (ctx.label, f.short_path))
+    fail_if_external(ctx, "thrift_library", "thrift", direct, "includes")
     stage = stage_own(ctx, "_thrift_stage", [struct(path = f.short_path, file = f) for f in direct])
     own = [struct(path = f.short_path, file = f, staged = link) for f, link in zip(direct, stage.staged)]
     deps = [dep[ThriftInfo] for dep in ctx.attr.deps]

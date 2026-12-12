@@ -138,13 +138,7 @@ fn release_of_a_record_less_slot_keeps_the_holder_check() {
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
     pool.remove(added.slot);
     fs::write(added.path.join("b.txt"), "new\n").expect("write");
-    let _unused40 = dx_test_scratch::git(&added.path, &added.path, &["add", "."]).unwrap();
-    let _unused41 = dx_test_scratch::git(
-        &added.path,
-        &added.path,
-        &["commit", "--quiet", "-m", "local"],
-    )
-    .unwrap();
+    dx_test_scratch::commit_all(&added.path, &added.path, "local");
     let err = ops::release(&pool, &host, &other, &added.path, false).expect_err("refused");
     assert_eq!(err.code, "slot_leased");
     assert_eq!(
@@ -177,13 +171,7 @@ fn release_refuses_commits_that_are_on_no_remote_unless_forced() {
     let me = who("s1", 10);
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
     fs::write(added.path.join("b.txt"), "new\n").expect("write");
-    let _unused43 = dx_test_scratch::git(&added.path, &added.path, &["add", "."]).unwrap();
-    let _unused44 = dx_test_scratch::git(
-        &added.path,
-        &added.path,
-        &["commit", "--quiet", "-m", "local"],
-    )
-    .unwrap();
+    dx_test_scratch::commit_all(&added.path, &added.path, "local");
     let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("unpushed");
     assert_eq!(refused.code, "unpushed_commits");
     let _unused45 = dx_test_scratch::git(

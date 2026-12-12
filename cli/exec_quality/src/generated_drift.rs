@@ -133,9 +133,7 @@ mod tests {
             )
             .expect("sync");
             let _unused3 = dx_test_scratch::git(repo, repo, &["init", "--quiet"]).unwrap();
-            let _unused4 = dx_test_scratch::git(repo, repo, &["add", "."]).unwrap();
-            let _unused5 =
-                dx_test_scratch::git(repo, repo, &["commit", "--quiet", "-m", "base"]).unwrap();
+            dx_test_scratch::commit_all(repo, repo, "base");
         });
         let scratch = dx_test_scratch::scratch("dx-drift-").unwrap();
         dx_testing::copy_tree(base, scratch.path());

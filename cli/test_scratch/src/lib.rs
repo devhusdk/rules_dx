@@ -216,6 +216,25 @@ pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String>
     }
 }
 
+/// Runs `git init --quiet --initial-branch=main` in `root`, panicking on failure.
+#[inline]
+pub fn init_main(root: &Path, sandbox: &Path) {
+    drop(
+        git(root, sandbox, &["init", "--quiet", "--initial-branch=main"])
+            .unwrap_or_else(|err| panic!("{err}")),
+    );
+}
+
+/// Stages everything in `root` and commits it with `message`, panicking on failure.
+#[inline]
+pub fn commit_all(root: &Path, sandbox: &Path, message: &str) {
+    drop(git(root, sandbox, &["add", "."]).unwrap_or_else(|err| panic!("{err}")));
+    drop(
+        git(root, sandbox, &["commit", "--quiet", "-m", message])
+            .unwrap_or_else(|err| panic!("{err}")),
+    );
+}
+
 #[inline]
 pub fn remove_directory_link(path: &Path) -> io::Result<()> {
     #[cfg(windows)]

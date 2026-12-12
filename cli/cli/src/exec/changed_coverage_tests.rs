@@ -459,12 +459,8 @@ fn real_git_keys_modified_files_under_diff_prefix_config() {
         let root = repo.path();
         fs::create_dir_all(root.join("pkg")).expect("mkdir");
         fs::write(root.join("pkg/A.rs"), "a\nb\n").expect("write");
-        drop(
-            dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
-                .unwrap(),
-        );
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        dx_test_scratch::init_main(root, root);
+        dx_test_scratch::commit_all(root, root, "base");
         drop(dx_test_scratch::git(root, root, &["config", key, "true"]).unwrap());
         fs::write(root.join("pkg/A.rs"), "a\nb\nc\n").expect("write");
         let added = changed_lines(root, &RealGit, "HEAD").expect("changed lines");

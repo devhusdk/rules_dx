@@ -186,18 +186,12 @@ mod tests {
             .get_or_init(|| {
                 let dir = dx_test_scratch::scratch("dx-cli-base-").expect("tempdir");
                 let root = dir.path();
-                drop(
-                    dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
-                        .unwrap(),
-                );
+                dx_test_scratch::init_main(root, root);
                 write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
                 write(root, "a/BUILD.bazel", "").unwrap();
                 write(root, "a/a.txt", "a\n").unwrap();
                 write(root, "a/b.txt", "b\n").unwrap();
-                drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-                drop(
-                    dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap(),
-                );
+                dx_test_scratch::commit_all(root, root, "base");
                 drop(
                     dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"])
                         .unwrap(),
@@ -401,8 +395,7 @@ mod tests {
         let root = dir.path();
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
         write(root, "BUILD.bazel", "# gazelle:exclude a\n").unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "exclude"]).unwrap());
+        dx_test_scratch::commit_all(root, root, "exclude");
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
         write(root, "a/a.txt", "changed\n").unwrap();
         let (plan, _) = run(root, Command::Check, &[&graph()]);
@@ -548,11 +541,7 @@ mod tests {
         let root = dir.path();
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
         write(root, "dx.toml", COMMITS_ON).unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(
-            dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "chore: config"])
-                .unwrap(),
-        );
+        dx_test_scratch::commit_all(root, root, "chore: config");
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
         drop(
             dx_test_scratch::git(
@@ -781,8 +770,7 @@ mod tests {
         let root = dir.path();
         write(root, "defs.bzl", "x = 1\n").unwrap();
         write(root, "a/BUILD.bazel", "load(\"//:defs.bzl\", \"x\")\n").unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "defs"]).unwrap());
+        dx_test_scratch::commit_all(root, root, "defs");
         drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, "defs.bzl", "x = 2\n").unwrap();
         let graph = graph();
@@ -820,8 +808,7 @@ mod tests {
         let root = dir.path();
         write(root, "defs.scl", "x = 1\n").unwrap();
         write(root, "a/BUILD.bazel", "load(\"//:defs.scl\", \"x\")\n").unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "defs"]).unwrap());
+        dx_test_scratch::commit_all(root, root, "defs");
         drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, "defs.scl", "x = 2\n").unwrap();
         let graph = graph();
@@ -882,10 +869,7 @@ mod tests {
     fn fixture_repo() -> dx_test_scratch::TempDir {
         let dir = dx_test_scratch::scratch("dx-cli-").expect("tempdir");
         let root = dir.path();
-        drop(
-            dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
-                .unwrap(),
-        );
+        dx_test_scratch::init_main(root, root);
         write(root, "MODULE.bazel", "module(name = \"rules_dx\")\n").unwrap();
         write(
             root,
@@ -899,8 +883,7 @@ mod tests {
         }
         write(root, "lua/tests/consumer/hello.lua", "print(1)\n").unwrap();
         write(root, "tools/testing/consumer/BUILD.bazel", "").unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        dx_test_scratch::commit_all(root, root, "base");
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
         dir
     }
@@ -980,8 +963,7 @@ mod tests {
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
         write(root, "vendored/BUILD.bazel", "").unwrap();
         write(root, "vendored/notes.txt", "a\n").unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "vendored"]).unwrap());
+        dx_test_scratch::commit_all(root, root, "vendored");
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
         write(root, "vendored/notes.txt", "b\n").unwrap();
         let graph = graph();
@@ -994,10 +976,7 @@ mod tests {
     fn a_change_only_under_an_excluded_package_selects_nothing() {
         let dir = dx_test_scratch::scratch("dx-cli-").expect("tempdir");
         let root = dir.path();
-        drop(
-            dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
-                .unwrap(),
-        );
+        dx_test_scratch::init_main(root, root);
         write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
         write(
             root,
@@ -1007,8 +986,7 @@ mod tests {
         .unwrap();
         write(root, "a/BUILD.bazel", "").unwrap();
         write(root, "a/a.txt", "a\n").unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        dx_test_scratch::commit_all(root, root, "base");
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
         write(root, "a/a.txt", "changed\n").unwrap();
         let graph = graph();
@@ -1242,8 +1220,7 @@ mod tests {
         let dir = repo();
         let root = dir.path();
         write(root, ".bazelrc", "build --extra_toolchains=//a:policy\n").unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "policy"]).unwrap());
+        dx_test_scratch::commit_all(root, root, "policy");
         drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, "a/a.txt", "changed\n").unwrap();
         for (user, user_label, reason) in [
@@ -1282,8 +1259,7 @@ mod tests {
             "lint_aspect = aspect(attrs = {\"_tool\": attr.label(default = \"//a:tool\")})\n",
         )
         .unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "aspect"]).unwrap());
+        dx_test_scratch::commit_all(root, root, "aspect");
         drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, "a/a.txt", "changed\n").unwrap();
         let graph = rules_graph(&[
@@ -1350,10 +1326,7 @@ mod tests {
             .unwrap();
             write(root, "rust/private/quality/rust_clippy.bzl", "CLIPPY = 1\n").unwrap();
             write(root, "python/private/quality/python.bzl", "PY = 1\n").unwrap();
-            drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-            drop(
-                dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "aspects"]).unwrap(),
-            );
+            dx_test_scratch::commit_all(root, root, "aspects");
             drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
             write(root, changed, "CHANGED = 1\n").unwrap();
             let graph = rules_graph(&[
@@ -1475,10 +1448,7 @@ mod tests {
             .unwrap();
             write(root, "core/shared.bzl", "S = 1\n").unwrap();
             write(root, "core/env_only.bzl", "E = 1\n").unwrap();
-            drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-            drop(
-                dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "aspects"]).unwrap(),
-            );
+            dx_test_scratch::commit_all(root, root, "aspects");
             drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
             write(root, changed, "CHANGED = 1\n").unwrap();
             let graph = rules_graph(&[
@@ -1691,8 +1661,7 @@ mod tests {
         )
         .unwrap();
         write(root, lock, &cargo_lock("1.0.1")).unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "crates"]).unwrap());
+        dx_test_scratch::commit_all(root, root, "crates");
         drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, lock, &cargo_lock("1.0.2")).unwrap();
         (dir, lock)
@@ -1888,8 +1857,7 @@ mod tests {
         let root = dir.path();
         write(root, "defs.bzl", "x = 1\n").unwrap();
         write(root, "a/BUILD.bazel", "load(\"//:defs.bzl\", \"x\")\n").unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "defs"]).unwrap());
+        dx_test_scratch::commit_all(root, root, "defs");
         drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, "defs.bzl", "x = 2\n").unwrap();
         let graph = graph();
@@ -1949,18 +1917,14 @@ mod tests {
     fn nested_repo(module: &str) -> (dx_test_scratch::TempDir, PathBuf) {
         let dir = dx_test_scratch::scratch("dx-cli-").expect("tempdir");
         let root = dir.path();
-        drop(
-            dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
-                .unwrap(),
-        );
+        dx_test_scratch::init_main(root, root);
         write(root, "sub/MODULE.bazel", module).unwrap();
         write(root, "sub/a/BUILD.bazel", "").unwrap();
         write(root, "sub/a/a.txt", "a\n").unwrap();
         write(root, "frontend/x.ts", "x\n").unwrap();
         write(root, "lib/MODULE.bazel", "module(name = \"lib\")\n").unwrap();
         write(root, "lib/l.txt", "l\n").unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        dx_test_scratch::commit_all(root, root, "base");
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
         let workspace = root.join("sub");
         (dir, workspace)

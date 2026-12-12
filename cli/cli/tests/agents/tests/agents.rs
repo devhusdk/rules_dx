@@ -202,10 +202,7 @@ mod tests {
             )
             .unwrap(),
         );
-        drop(
-            dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
-                .unwrap(),
-        );
+        dx_test_scratch::init_main(root, root);
         write(
             &root.join("MODULE.bazel"),
             format!(
@@ -213,8 +210,7 @@ mod tests {
             ),
         );
         init(root, env);
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        dx_test_scratch::commit_all(root, root, "base");
         drop(
             dx_test_scratch::git(
                 root,
@@ -479,13 +475,9 @@ mod tests {
             )
             .unwrap(),
         );
-        drop(
-            dx_test_scratch::git(&root, &root, &["init", "--quiet", "--initial-branch=main"])
-                .unwrap(),
-        );
+        dx_test_scratch::init_main(&root, &root);
         write(&root.join("MODULE.bazel"), "module(name = \"consumer\")\n");
-        drop(dx_test_scratch::git(&root, &root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(&root, &root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        dx_test_scratch::commit_all(&root, &root, "base");
         drop(
             dx_test_scratch::git(
                 &root,

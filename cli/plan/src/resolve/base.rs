@@ -182,13 +182,9 @@ mod tests {
 
     fn repo() -> dx_test_scratch::TempDir {
         let base = dx_testing::cached_tree("dx-plan-topic", |root| {
-            drop(
-                dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
-                    .unwrap(),
-            );
+            dx_test_scratch::init_main(root, root);
             write(root, "a.txt", "a\n").unwrap();
-            drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-            drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+            dx_test_scratch::commit_all(root, root, "base");
             drop(
                 dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap(),
             );
@@ -203,8 +199,7 @@ mod tests {
                     .unwrap(),
             );
             write(root, "x", "x").unwrap();
-            drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-            drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "x"]).unwrap());
+            dx_test_scratch::commit_all(root, root, "x");
         });
         copied(base)
     }

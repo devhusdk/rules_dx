@@ -1063,9 +1063,7 @@ fn create_skips_an_agent_branch_that_exists_only_on_origin() {
     )
     .unwrap();
     fs::write(clone.join("agent.txt"), "a\n").expect("write");
-    let _unused154 = dx_test_scratch::git(&clone, &clone, &["add", "."]).unwrap();
-    let _unused155 =
-        dx_test_scratch::git(&clone, &clone, &["commit", "--quiet", "-m", "agent work"]).unwrap();
+    dx_test_scratch::commit_all(&clone, &clone, "agent work");
     let _unused156 = dx_test_scratch::git(
         &clone,
         &clone,
@@ -1120,9 +1118,7 @@ fn push_agent_branch(fixture: &Fixture, branch: &str) -> PathBuf {
     let _unused158 =
         dx_test_scratch::git(&clone, &clone, &["checkout", "--quiet", "-b", branch]).unwrap();
     fs::write(clone.join("agent.txt"), "a\n").expect("write");
-    let _unused159 = dx_test_scratch::git(&clone, &clone, &["add", "."]).unwrap();
-    let _unused160 =
-        dx_test_scratch::git(&clone, &clone, &["commit", "--quiet", "-m", "agent work"]).unwrap();
+    dx_test_scratch::commit_all(&clone, &clone, "agent work");
     let _unused161 =
         dx_test_scratch::git(&clone, &clone, &["push", "--quiet", "origin", branch]).unwrap();
     clone
@@ -1287,9 +1283,7 @@ fn advance_origin_main(fixture: &Fixture) {
     let _unused168 =
         dx_test_scratch::git(&clone, &clone, &["checkout", "--quiet", "main"]).unwrap();
     fs::write(clone.join("later.txt"), "l\n").expect("write");
-    let _unused169 = dx_test_scratch::git(&clone, &clone, &["add", "."]).unwrap();
-    let _unused170 =
-        dx_test_scratch::git(&clone, &clone, &["commit", "--quiet", "-m", "later"]).unwrap();
+    dx_test_scratch::commit_all(&clone, &clone, "later");
     let _unused171 =
         dx_test_scratch::git(&clone, &clone, &["push", "--quiet", "origin", "main"]).unwrap();
     let _unused172 = dx_test_scratch::git(
@@ -1333,9 +1327,7 @@ fn create_resumes_a_local_agent_branch_with_unmerged_commits() {
         .expect("create")
         .path;
     fs::write(path.join("work.txt"), "w\n").expect("write");
-    let _unused174 = dx_test_scratch::git(&path, &path, &["add", "."]).unwrap();
-    let _unused175 =
-        dx_test_scratch::git(&path, &path, &["commit", "--quiet", "-m", "work"]).unwrap();
+    dx_test_scratch::commit_all(&path, &path, "work");
     let _unused176 = dx_test_scratch::git(
         &path,
         &path,
@@ -1380,9 +1372,7 @@ fn a_local_agent_branch_wins_over_origin() {
     )
     .unwrap();
     fs::write(clone.join("agent.txt"), "a\n").expect("write");
-    let _unused180 = dx_test_scratch::git(&clone, &clone, &["add", "."]).unwrap();
-    let _unused181 =
-        dx_test_scratch::git(&clone, &clone, &["commit", "--quiet", "-m", "agent work"]).unwrap();
+    dx_test_scratch::commit_all(&clone, &clone, "agent work");
     let _unused182 = dx_test_scratch::git(
         &clone,
         &clone,

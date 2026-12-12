@@ -1,0 +1,89 @@
+use super::Answer;
+use crate::resolve::rule_graph::RuleGraph;
+use crate::resolve::{QueryResult, QueryRunner, ResolveError};
+use core::cell::RefCell;
+use dx_testing::cli::{graph_rule as rule, strings};
+use std::path::Path;
+
+#[test]
+fn query_stays_inside_the_workspace_and_keeps_implicit_and_tool_deps() {
+    let answer = Answer {
+        code: Some(0i32),
+        stdout: String::new(),
+        argv: RefCell::new(Vec::new()),
+    };
+    let _unused =
+        RuleGraph::load(Path::new("/w"), &answer, &strings(&["--output_base=/o"])).expect("graph");
+    let argv = answer.argv.borrow()[0].clone();
+    assert!(argv.contains(&"--keep_going".to_owned()), "{argv:?}");
+    for flag in ["--noimplicit_deps", "--notool_deps"] {
+        assert!(!argv.contains(&flag.to_owned()), "{flag}: {argv:?}");
+    }
+    assert!(argv.contains(&"--output_base=/o".to_owned()));
+    assert_eq!(argv.last().map(String::as_str), Some("kind('rule', //...)"));
+    assert!(!argv.iter().any(|arg| arg.contains("rdeps")), "{argv:?}");
+}
+
+#[test]
+fn an_unattributed_partial_or_failed_result_is_an_error() {
+    let line = rule("//a:lib", &[], &[]);
+    for code in [3i32, 7i32] {
+        for stdout in [String::new(), line.clone()] {
+            let failed = Answer {
+                code: Some(code),
+                stdout,
+                argv: RefCell::new(Vec::new()),
+            };
+            assert!(matches!(
+                RuleGraph::load(Path::new("/w"), &failed, &[]),
+                Err(ResolveError::QueryFailed {
+                    label: _label,
+                    failure: _failure
+                })
+            ));
+        }
+    }
+}
+
+#[test]
+fn unreadable_output_is_a_typed_failure() {
+    for bytes in [vec![0xff, 0xfe], b"not json\n".to_vec()] {
+        struct Raw(Vec<u8>);
+        impl QueryRunner for Raw {
+            fn run_query(&self, _: &[String], _: &Path) -> std::io::Result<QueryResult> {
+                Ok(QueryResult {
+                    code: Some(0),
+                    stdout: self.0.clone(),
+                    stderr: Vec::new(),
+                })
+            }
+        }
+        assert!(matches!(
+            RuleGraph::load(Path::new("/w"), &Raw(bytes), &[]),
+            Err(ResolveError::QueryFailed {
+                label: _label,
+                failure: _failure
+            })
+        ));
+    }
+}
+
+#[test]
+fn a_missing_bazel_is_a_launch_failure() {
+    struct Missing;
+    impl QueryRunner for Missing {
+        fn run_query(&self, _: &[String], _: &Path) -> std::io::Result<QueryResult> {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "no bazel",
+            ))
+        }
+    }
+    assert!(matches!(
+        RuleGraph::load(Path::new("/w"), &Missing, &[]),
+        Err(ResolveError::QueryFailed {
+            label: _label,
+            failure: _failure
+        })
+    ));
+}

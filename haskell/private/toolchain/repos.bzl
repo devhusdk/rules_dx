@@ -563,7 +563,9 @@ def _extract_filtered(rctx, pin, output, filters):
     archive = ARCHIVE_DIR + "/ghc"
     fetch_pin(rctx, pin, download_as = archive)
     rctx.file(output + "/.dx_extract", "", executable = False)
-    arguments = [rctx.path(BSDTAR[rctx.attr.cell]), "-xf", archive, "-C", output, "--strip-components", str(len(pin.strip_prefix.split("/")))]
+    bsdtar = rctx.path(BSDTAR[rctx.attr.cell])
+    rctx.watch(bsdtar)
+    arguments = [bsdtar, "-xf", archive, "-C", output, "--strip-components", str(len(pin.strip_prefix.split("/")))]
     for flag, path in filters:
         arguments += [flag, pin.strip_prefix + "/" + path]
     _execute(rctx, arguments)

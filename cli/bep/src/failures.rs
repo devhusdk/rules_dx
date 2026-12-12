@@ -178,8 +178,7 @@ const fn aborted_class(reason: AbortReason) -> Option<(FailureStage, &'static st
         AbortReason::AnalysisFailure => Some((FailureStage::Analysis, "analysis_failed")),
         AbortReason::LoadingFailure => Some((FailureStage::Analysis, "loading_failed")),
         AbortReason::UserInterrupted => Some((FailureStage::Unknown, "cancelled")),
-        AbortReason::Skipped => Some((FailureStage::Unknown, "skipped")),
-        AbortReason::NoBuild | AbortReason::NoAnalyze => None,
+        AbortReason::Skipped | AbortReason::NoBuild | AbortReason::NoAnalyze => None,
         AbortReason::Unknown
         | AbortReason::TimeOut
         | AbortReason::RemoteEnvironmentFailure
@@ -332,7 +331,7 @@ fn assemble(
     }
     let mut seen_targets = BTreeSet::new();
     for target in targets {
-        let explicit = !matches!(target.category, "target_not_built" | "skipped" | "aborted");
+        let explicit = !matches!(target.category, "target_not_built" | "aborted");
         if labels_with_action.contains(target.label.as_str()) && !explicit {
             continue;
         }
@@ -648,7 +647,7 @@ mod tests {
         };
         let cases = [
             ("LOADING_FAILURE", Some("loading_failed")),
-            ("SKIPPED", Some("skipped")),
+            ("SKIPPED", None),
             ("INTERNAL", Some("aborted")),
             ("NO_BUILD", None),
             ("NO_ANALYZE", None),
@@ -661,6 +660,22 @@ mod tests {
                 "{reason}"
             );
         }
+    }
+
+    #[test]
+    fn skipped_targets_do_not_bury_the_real_failures() {
+        let analysis = r#"{"id":{"targetCompleted":{"label":"//a:bad"}},"aborted":{"reason":"ANALYSIS_FAILURE","description":"Analysis of target '//a:bad' failed"}}"#;
+        let mut lines = vec![analysis.to_owned()];
+        for index in 0..50 {
+            lines.push(format!(
+                r#"{{"id":{{"targetCompleted":{{"label":"//b:t{index}"}}}},"aborted":{{"reason":"SKIPPED","description":"Target //b:t{index} build was skipped."}}}}"#
+            ));
+        }
+        let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let found = collect(&refs);
+        assert_eq!(found.failures.len(), 1);
+        assert_eq!(found.failures[0].target.as_deref(), Some("//a:bad"));
+        assert_eq!(found.failures[0].category, "analysis_failed");
     }
 
     #[test]
@@ -714,7 +729,7 @@ mod tests {
 
     #[test]
     fn odd_ids_and_descriptions_leave_no_message() {
-        let blank = r#"{"id":{"configuredLabel":{"label":"//a:t"}},"aborted":{"reason":"SKIPPED","description":"  \n"}}"#;
+        let blank = r#"{"id":{"configuredLabel":{"label":"//a:t"}},"aborted":{"reason":"INTERNAL","description":"  \n"}}"#;
         let found = collect(&[blank]);
         assert_eq!(found.failures[0].message, None);
         let other_id = r#"{"id":{"progress":{}},"configured":{"targetKind":"rust_test rule"}}"#;

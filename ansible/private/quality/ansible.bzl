@@ -7,7 +7,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_ansible_lint"),
         "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "medium",
         "shard": "ansible",
     },
     "yamlfmt": {

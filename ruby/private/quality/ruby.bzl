@@ -9,7 +9,7 @@ TOOLS = {
         "engine": "split",
         "fallback": "@rules_dx//config:tool_sorbet_default",
         "kind": "setting",
-        "resources": "heavy",
+        "resources": "medium",
         "shard": "ruby",
         "split_typecheck": True,
     },

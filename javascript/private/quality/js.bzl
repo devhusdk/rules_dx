@@ -11,7 +11,7 @@ TOOLS = {
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "node",
         "shard": "eslint",
     },
     "gplint": {
@@ -20,7 +20,7 @@ TOOLS = {
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "medium",
         "shard": "gplint",
     },
     "graphql_eslint": {
@@ -39,7 +39,7 @@ TOOLS = {
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "medium",
         "shard": "prettier",
     },
     "redocly": {
@@ -57,7 +57,7 @@ TOOLS = {
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "medium",
         "shard": "remark",
     },
     "stylelint": {
@@ -66,7 +66,7 @@ TOOLS = {
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "medium",
         "shard": "stylelint",
     },
     "tsc": {

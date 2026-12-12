@@ -529,7 +529,7 @@ mod tests {
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
         let runfiles = scratch.path().join("runfiles");
-        drop(write_crate_file(
+        drop(dx_testing::write_at(
             &repo,
             Ecosystem::Cargo.manifest_name(),
             "[package]\nname = \"demo\"\nversion = \"1.2.0\"\n",

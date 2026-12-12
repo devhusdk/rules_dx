@@ -1115,19 +1115,19 @@ mod tests {
 
     fn nested_npm_package(root: &Path) -> Vec<PathBuf> {
         vec![
-            write_crate_file(
+            dx_testing::write_at(
                 root,
                 manifest_name(),
                 "{\"name\": \"npm-nested\", \"version\": \"1.0.0\", \"main\": \"dist/index.js\", \"types\": \"dist/index.d.ts\", \"exports\": {\".\": \"./dist/index.js\", \"./util\": \"./dist/util/index.js\"}, \"bin\": {\"npm-nested\": \"bin/cli.js\"}}\n",
             ),
-            write_crate_file(
+            dx_testing::write_at(
                 root,
                 "dist/index.js",
                 "const util = require('./util');\nmodule.exports = { value: 41 + util.one };\n",
             ),
-            write_crate_file(root, "dist/index.d.ts", "export const value: number;\n"),
-            write_crate_file(root, "dist/util/index.js", "module.exports = { one: 1 };\n"),
-            write_crate_file(
+            dx_testing::write_at(root, "dist/index.d.ts", "export const value: number;\n"),
+            dx_testing::write_at(root, "dist/util/index.js", "module.exports = { one: 1 };\n"),
+            dx_testing::write_at(
                 root,
                 "bin/cli.js",
                 "#!/usr/bin/env node\nconsole.log(require('../dist').value);\n",
@@ -1223,14 +1223,14 @@ mod tests {
     fn npm_package_paths_reject_collisions_and_escapes() {
         let scratch = scratch_dir();
         let root = scratch.path().join("in");
-        let manifest = write_crate_file(&root, manifest_name(), "{}");
-        let outside = write_crate_file(scratch.path(), "other/index.js", "");
+        let manifest = dx_testing::write_at(&root, manifest_name(), "{}");
+        let outside = dx_testing::write_at(scratch.path(), "other/index.js", "");
         let error = npm_package_paths(&[manifest.clone(), outside]).expect_err("outside");
         assert!(
             error.to_string().contains("outside the package root"),
             "{error}"
         );
-        drop(write_crate_file(&root, "index.js", ""));
+        drop(dx_testing::write_at(&root, "index.js", ""));
         let error_2 = npm_package_paths(&[manifest.clone(), root.join("src/../index.js")])
             .expect_err("dotdot");
         assert!(
@@ -1263,8 +1263,8 @@ mod tests {
             "{error_path}"
         );
         let error_next = npm_package_paths(&[
-            write_crate_file(&root, &format!("a/{}", manifest_name()), "{}"),
-            write_crate_file(&root, &format!("b/{}", manifest_name()), "{}"),
+            dx_testing::write_at(&root, &format!("a/{}", manifest_name()), "{}"),
+            dx_testing::write_at(&root, &format!("b/{}", manifest_name()), "{}"),
         ])
         .expect_err("ambiguous");
         assert!(
@@ -1298,7 +1298,7 @@ mod tests {
         let scratch = scratch_dir();
         let tgz = pack_nested_npm(scratch.path());
         let consumer = scratch.path().join("consumer");
-        drop(write_crate_file(
+        drop(dx_testing::write_at(
             &consumer,
             manifest_name(),
             "{\"name\": \"consumer\", \"version\": \"0.0.0\", \"private\": true}\n",

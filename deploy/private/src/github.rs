@@ -1066,12 +1066,12 @@ mod tests {
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
         let runfiles = scratch.path().join("runfiles");
-        drop(write_crate_file(
+        drop(dx_testing::write_at(
             &repo,
             dx_ecosystems::Ecosystem::Go.manifest_name(),
             "module example.com/lib\n\ngo 1.22\n",
         ));
-        drop(write_crate_file(&repo, "lib.go", "package lib\n"));
+        drop(dx_testing::write_at(&repo, "lib.go", "package lib\n"));
         fs::create_dir_all(&runfiles).expect("dir");
         for args in [
             &["init", "-q"][..],
@@ -1465,18 +1465,26 @@ mod attestation_tests {
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         let manifest = format!("crate/{}", dx_ecosystems::Ecosystem::Cargo.manifest_name());
-        drop(write_crate_file(
+        drop(dx_testing::write_at(
             &runfiles,
             &manifest,
             "[package]\nname = \"demo\"\nversion = \"1.2.3\"\nedition = \"2024\"\n",
         ));
-        drop(write_crate_file(
+        drop(dx_testing::write_at(
             &runfiles,
             "crate/src/lib.rs",
             "pub fn hello() {}\n",
         ));
-        drop(write_crate_file(&runfiles, "maven/demo-1.2.3.jar", "jar"));
-        drop(write_crate_file(&runfiles, "maven/demo-1.2.3.pom", "pom"));
+        drop(dx_testing::write_at(
+            &runfiles,
+            "maven/demo-1.2.3.jar",
+            "jar",
+        ));
+        drop(dx_testing::write_at(
+            &runfiles,
+            "maven/demo-1.2.3.pom",
+            "pom",
+        ));
         let attestations = vec![
             Attestation {
                 registry: "crates".to_owned(),

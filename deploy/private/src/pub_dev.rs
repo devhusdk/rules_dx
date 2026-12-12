@@ -910,7 +910,7 @@ mod tests {
     fn write_package(root: &Path, pubspec: &str, changelog: Option<&str>) -> Vec<String> {
         let mut rlocs = Vec::new();
         let mut put = |rel: &str, body: &str| {
-            let path = write_crate_file(root, rel, body);
+            let path = dx_testing::write_at(root, rel, body);
             rlocs.push(path.display().to_string());
         };
         put(&format!("pkg/{}", manifest_name()), pubspec);
@@ -1124,7 +1124,7 @@ mod tests {
         fs::write(&report, APITOOL_REPORT).expect("report");
         let (fake, args_log, env_log) = fake_apitool(scratch.path(), &report);
         let staging = scratch.path().join("stage");
-        drop(write_crate_file(&staging, manifest_name(), PUBSPEC));
+        drop(dx_testing::write_at(&staging, manifest_name(), PUBSPEC));
         let client = http::test_client();
         let run_with =
             |name: &str, version: &str, tree: &Path, flutter_sdk: Option<(&Path, &Path)>| {
@@ -1178,7 +1178,7 @@ mod tests {
         ));
         assert_eq!(run("missing", "1.0.0", &staging), Outcome::FirstRelease);
         let flutter = scratch.path().join("flutter");
-        drop(write_crate_file(
+        drop(dx_testing::write_at(
             &flutter,
             manifest_name(),
             "name: pub_demo\ndependencies:\n  flutter:\n    sdk: flutter\n",

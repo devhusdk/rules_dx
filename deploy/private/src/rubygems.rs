@@ -586,8 +586,8 @@ mod tests {
         let scratch = scratch_dir();
         let root = scratch.path().join("in/pkg");
         let files = vec![
-            write_crate_file(&root, "demo.gemspec", GEMSPEC),
-            write_crate_file(&root, "lib/demo.rb", ""),
+            dx_testing::write_at(&root, "demo.gemspec", GEMSPEC),
+            dx_testing::write_at(&root, "lib/demo.rb", ""),
         ];
         let mapped = rubygems_package_paths(&files, "demo").expect("paths");
         let rels: Vec<&str> = mapped
@@ -615,8 +615,8 @@ mod tests {
         let scratch = scratch_dir();
         let root = scratch.path().join("in/pkg");
         let files = vec![
-            write_crate_file(&root, "demo.gemspec", GEMSPEC),
-            write_crate_file(&root, "lib/demo.rb", ""),
+            dx_testing::write_at(&root, "demo.gemspec", GEMSPEC),
+            dx_testing::write_at(&root, "lib/demo.rb", ""),
         ];
         let mapped = rubygems_package_paths(&files, "demo").expect("paths");
         let prebuilt = scratch.path().join("prebuilt.gem");

@@ -101,7 +101,7 @@ mod tests {
         }
 
         fn write(&self, rel: &str, text: &str) {
-            self.write_bytes(rel, text.as_bytes());
+            dx_testing::write(&self.root.join(rel), text);
         }
 
         fn write_bytes(&self, rel: &str, bytes: &[u8]) {

@@ -430,12 +430,12 @@ mod tests {
 
     fn git_fixture(scratch: &Path) -> PathBuf {
         let base = dx_testing::cached_tree("dx-go-api-repo", |repo| {
-            drop(write_crate_file(
+            drop(dx_testing::write_at(
                 repo,
                 &format!("lib/{}", manifest_name()),
                 "module example.com/lib\n\ngo 1.22\n",
             ));
-            drop(write_crate_file(
+            drop(dx_testing::write_at(
                 repo,
                 "lib/lib.go",
                 "package lib\n\nfunc Hello() {}\n",
@@ -534,7 +534,7 @@ mod tests {
         let go_dir = go_checked.parent().expect("go dir").to_path_buf();
         let scratch = scratch_dir();
         let repo = git_fixture(scratch.path());
-        drop(write_crate_file(&repo, "lib/lib.go", "package lib\n"));
+        drop(dx_testing::write_at(&repo, "lib/lib.go", "package lib\n"));
         let cache = scratch.path().join("gocache");
         let path = env::join_paths(
             iter::once(go_dir).chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),

@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/rules_cuda#562
+Upstream: bazel-contrib/rules_cuda#563, bazel-contrib/rules_cuda#562
 --- a/cuda/private/toolchain_configs/nvcc_msvc.bzl
 +++ b/cuda/private/toolchain_configs/nvcc_msvc.bzl
 @@ -221,6 +221,25 @@

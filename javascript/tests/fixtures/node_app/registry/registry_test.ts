@@ -94,6 +94,37 @@ test("rejects malformed registries with a code", () => {
 	expect(failure('[{"name":"a","versions":[1]}]').code).toBe("bad_version");
 });
 
+test("refusals carry the code the CLI maps to an exit status", () => {
+	const edge: Entry = { name: "edge", versions: ["0.1.0-alpha.1"] };
+	const refusal = (action: () => unknown): RegistryError => {
+		try {
+			action();
+		} catch (error) {
+			return error as RegistryError;
+		}
+		throw new Error("the call did not throw");
+	};
+	const noStable = refusal(() => nextVersion(edge, "patch"));
+	expect(noStable.code).toBe("no_stable");
+	expect(noStable.message).toBe("package edge has no stable release");
+	const badRange = refusal(() => satisfying(core, "not a range"));
+	expect(badRange.code).toBe("bad_range");
+	expect(badRange.message).toBe("not a range is not a valid range");
+});
+
+test("malformed registries explain themselves", () => {
+	expect(failure('[{"name":"core"}]').message).toBe(
+		"each package needs a name and a versions array",
+	);
+	expect(failure('[{"name":"core","versions":["1.0"]}]').message).toBe(
+		"package core has an invalid version 1.0",
+	);
+	expect(failure("{}").message).toBe("registry file must hold an array");
+	expect(failure("this is not json {").message).toBe(
+		"registry file is not valid JSON",
+	);
+});
+
 test("reads the generated schema number", () => {
 	expect(schema()).toBe(1);
 });

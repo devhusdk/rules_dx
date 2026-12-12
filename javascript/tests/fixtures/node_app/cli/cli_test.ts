@@ -72,7 +72,9 @@ test("usage mistakes exit 2", () => {
 		expect(result.code).toBe(2);
 		expect(result.err).toEqual([USAGE]);
 	}
-	expect(exec(["satisfy", "core", "not a range"]).code).toBe(2);
+	const badRange = exec(["satisfy", "core", "not a range"]);
+	expect(badRange.code).toBe(2);
+	expect(badRange.err).toEqual(["registry: not a range is not a valid range"]);
 });
 
 test("missing data exits 3 or 4", () => {
@@ -86,7 +88,14 @@ test("missing data exits 3 or 4", () => {
 	expect(exec(["latest", "absent"]).code).toBe(4);
 	expect(exec(["latest", "edge"]).code).toBe(4);
 	expect(exec(["next", "edge", "patch"]).code).toBe(4);
-	expect(exec(["satisfy", "core", ">=9.0.0"]).code).toBe(4);
+	const noMatch = exec(["satisfy", "core", ">=9.0.0"]);
+	expect(noMatch.code).toBe(4);
+	expect(noMatch.err).toEqual([
+		"registry: no version of core satisfies >=9.0.0",
+	]);
+	expect(exec(["next", "edge", "patch"]).err).toEqual([
+		"registry: package edge has no stable release",
+	]);
 });
 
 test("schema needs no registry file", () => {

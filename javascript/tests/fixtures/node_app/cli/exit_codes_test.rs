@@ -53,33 +53,10 @@ mod tests {
     }
 
     #[test]
-    fn bad_bump_and_bad_range_exit_2() {
-        assert_eq!(
-            registry(&["next", "core", "huge"], None).status.code(),
-            Some(2i32)
-        );
-        let run = registry(&["satisfy", "core", "not a range"], None);
-        assert_exit_code(&run, 2);
-        assert_eq!(stderr(&run), "registry: not a range is not a valid range\n");
-    }
-
-    #[test]
-    fn unknown_package_and_no_match_exit_4() {
+    fn unknown_package_exits_4() {
         let run = registry(&["latest", "absent"], None);
         assert_exit_code(&run, 4);
         assert_eq!(stderr(&run), "registry: no package absent\n");
-        let satisfy_run = registry(&["satisfy", "core", ">=9.0.0"], None);
-        assert_exit_code(&satisfy_run, 4);
-        assert_eq!(
-            stderr(&satisfy_run),
-            "registry: no version of core satisfies >=9.0.0\n"
-        );
-        let next_run = registry(&["next", "edge", "patch"], None);
-        assert_exit_code(&next_run, 4);
-        assert_eq!(
-            stderr(&next_run),
-            "registry: package edge has no stable release\n"
-        );
     }
 
     #[test]
@@ -87,32 +64,6 @@ mod tests {
         let run = registry(&["--file", "absent.json", "list"], None);
         assert_exit_code(&run, 3);
         assert_eq!(stderr(&run), "registry: cannot read registry file\n");
-    }
-
-    #[test]
-    fn malformed_files_exit_3_with_their_reason() {
-        let cases = [
-            (
-                "REGISTRY_BAD_ENTRY",
-                "each package needs a name and a versions array",
-            ),
-            (
-                "REGISTRY_BAD_VERSION",
-                "package core has an invalid version 1.0",
-            ),
-            ("REGISTRY_DUPLICATE", "duplicate package core"),
-            ("REGISTRY_NOT_ARRAY", "registry file must hold an array"),
-            ("REGISTRY_NOT_JSON", "registry file is not valid JSON"),
-        ];
-        for (var, reason) in cases {
-            let file = dx_testing::env_file(var);
-            let run = registry(
-                &["--file", file.to_str().expect("utf-8 path"), "list"],
-                None,
-            );
-            assert_eq!(run.status.code(), Some(3i32), "{var}");
-            assert_eq!(stderr(&run), format!("registry: {reason}\n"), "{var}");
-        }
     }
 
     #[test]

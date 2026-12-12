@@ -351,14 +351,8 @@ fn hex_publish(env: &Env, files: &[PathBuf], package_name: &str, version: &str, 
 mod tests {
     use super::*;
     use crate::test_support::*;
+    use dx_testing::write_at;
     use std::fs;
-
-    fn write(root: &Path, rel: &str, text: &str) -> PathBuf {
-        let path = root.join(rel);
-        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-        fs::write(&path, text).expect("write");
-        path
-    }
 
     #[test]
     fn mix_version_reads_attribute_or_project_field() {
@@ -387,12 +381,12 @@ mod tests {
         let scratch = scratch_dir();
         let root = scratch.path().join("in");
         let files = vec![
-            write(
+            write_at(
                 &root,
                 Ecosystem::Hex.manifest_name(),
                 "version: \"1.0.0\",\n",
             ),
-            write(&root, "lib/demo.ex", ""),
+            write_at(&root, "lib/demo.ex", ""),
         ];
         let staging = scratch.path().join("staging");
         assert_eq!(
@@ -415,8 +409,8 @@ mod tests {
 
         let erl = scratch.path().join("erl");
         let erl_files = vec![
-            write(&erl, "rebar.config", "{erl_opts, []}.\n"),
-            write(
+            write_at(&erl, "rebar.config", "{erl_opts, []}.\n"),
+            write_at(
                 &erl,
                 "src/demo.app.src",
                 "{application, demo, [{vsn, \"0.2.0\"}]}.\n",
@@ -441,9 +435,12 @@ mod tests {
         assert!(unknown.to_string().contains("unknown tool"), "{unknown}");
 
         let latin = scratch.path().join("latin");
-        let app_src = write(&latin, "src/demo.app.src", "");
+        let app_src = write_at(&latin, "src/demo.app.src", "");
         fs::write(&app_src, b"\xff").expect("write");
-        let latin_files = vec![write(&latin, "rebar.config", "{erl_opts, []}.\n"), app_src];
+        let latin_files = vec![
+            write_at(&latin, "rebar.config", "{erl_opts, []}.\n"),
+            app_src,
+        ];
         let latin_staging = scratch.path().join("latin_staging");
         let unreadable =
             hex_stage_checked(&latin_files, &latin_staging, "rebar3", "").expect_err("not utf-8");
@@ -453,7 +450,7 @@ mod tests {
     #[test]
     fn package_root_needs_the_tool_manifest() {
         let scratch = scratch_dir();
-        let files = vec![write(scratch.path(), "src/demo.app.src", "")];
+        let files = vec![write_at(scratch.path(), "src/demo.app.src", "")];
         let error = hex_package_paths(&files, "rebar3").expect_err("no rebar.config");
         assert!(error.to_string().contains("no rebar.config"), "{error}");
     }

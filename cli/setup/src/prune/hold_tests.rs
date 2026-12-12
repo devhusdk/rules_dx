@@ -111,10 +111,6 @@ fn hold_current_without_selection_is_none() {
     ));
 }
 
-fn link_dir(target: &Path, link: &Path) {
-    dx_os_sys_core::fs::symlink_dir(target, link).expect("link");
-}
-
 #[test]
 fn hold_current_waits_for_commit_lock_then_reads_new_current() {
     let _fork = dx_testing::holding();
@@ -138,7 +134,7 @@ fn hold_current_waits_for_commit_lock_then_reads_new_current() {
     });
     starts.recv_timeout(WAIT).expect("the reader starts");
     dx_test_scratch::remove_directory_link(&current).expect("unlink current");
-    link_dir(&second_target, &current);
+    dx_testing::link_dir(&second_target, &current).expect("link");
     let released = Instant::now();
     drop(lock);
     let (pair, held_at) = reader.join().expect("reader");
@@ -171,7 +167,7 @@ fn hold_current_refuses_missing_or_foreign_generation_dir() {
     fs::remove_file(&gen_dir).expect("remove file");
     let elsewhere = workspace.join("elsewhere");
     fs::create_dir_all(&elsewhere).expect("create link target");
-    link_dir(&elsewhere, &gen_dir);
+    dx_testing::link_dir(&elsewhere, &gen_dir).expect("link");
     refused("link");
     assert!(
         exclusive_free(&workspace, GenerationUse::Environment, &digest('1')),

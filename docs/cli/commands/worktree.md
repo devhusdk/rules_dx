@@ -305,6 +305,13 @@ never waits or refuses because of them.
 | `77` | `hook bazel` refused the Bazel call. |
 | `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `list --disk`, `prune` or the memory wait of `hook bazel`. |
 
+## Remote cache
+
+`dx build`, `test`, `coverage` and `run` in a slot read the remote cache but do not
+upload to it. The slots share the local disk cache, so uploads add little. The main
+checkout and `CI=true` runs are unchanged. To upload from a slot, set
+`DX_REMOTE_CACHE_READ_ONLY=0` for the run.
+
 ## Shared disk cache
 
 The main checkout and every slot share one Bazel disk cache at

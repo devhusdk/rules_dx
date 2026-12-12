@@ -21,6 +21,42 @@ fn read_only_remote_cache_turns_uploads_off() {
     assert!(!Machine::local().policy().remote_cache_read_only);
 }
 
+fn slot_policy(machine: &Machine) -> BazelRcPolicy {
+    BazelRcPolicy::from_env_in(
+        &|name| machine.env.get(name).cloned(),
+        Path::new("/ws"),
+        &|path| machine.files.get(path).cloned(),
+        Some(LANE),
+    )
+}
+
+#[test]
+fn slots_default_to_a_read_only_remote_cache() {
+    let slot = slot_policy(&Machine::local());
+    assert!(slot.remote_cache_read_only);
+    assert!(
+        slot.verb_options("build", &[])
+            .contains(&"--noremote_upload_local_results".to_owned())
+    );
+    assert!(!Machine::local().policy().remote_cache_read_only);
+}
+
+#[test]
+fn slot_uploads_come_back_with_the_opt_out() {
+    for value in ["0", "false", "no"] {
+        let machine = Machine::local().env("DX_REMOTE_CACHE_READ_ONLY", value);
+        assert!(!slot_policy(&machine).remote_cache_read_only, "{value}");
+    }
+    let empty = Machine::local().env("DX_REMOTE_CACHE_READ_ONLY", "");
+    assert!(slot_policy(&empty).remote_cache_read_only);
+}
+
+#[test]
+fn slots_on_ci_keep_uploading() {
+    let machine = Machine::local().env("CI", "true");
+    assert!(!slot_policy(&machine).remote_cache_read_only);
+}
+
 const BUILDBUDDY: &str = "grpcs://remote.buildbuddy.io";
 
 fn buildbuddy_key_file() -> PathBuf {
@@ -269,6 +305,7 @@ impl Machine {
             state.helper = Some(PathBuf::from("/xdg/helper.sh"));
         }
         policy.sandbox_base = None;
+        policy.remote_cache_read_only = false;
         policy
     }
 }

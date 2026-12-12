@@ -449,7 +449,10 @@ impl BazelRcPolicy {
             rc_color: BazelRcColor::from_lines(&lines),
             read_user_rc: true,
             remote: None,
-            remote_cache_read_only: is_ci_value(env_get("DX_REMOTE_CACHE_READ_ONLY").as_deref()),
+            remote_cache_read_only: match env_get("DX_REMOTE_CACHE_READ_ONLY") {
+                Some(value) if !value.is_empty() => is_ci_value(Some(&value)),
+                _ => lane.is_some() && !ci,
+            },
             sandbox_base: choose_sandbox_base(
                 &lines,
                 Os::host(),

@@ -152,7 +152,7 @@ pub(super) fn execute_configured(
             .iter()
             .any(|outcome| outcome.status == SetStatus::Updated)
     {
-        root_lock::refresh(runner, workspace, &invocation.bazel_head()).err()
+        root_lock::refresh(runner, workspace, &lock_refresh_head(invocation)).err()
     } else {
         None
     };
@@ -177,6 +177,10 @@ pub(super) fn execute_configured(
         refresh_failure: refresh_failure
             .map(|error| format!("{} not refreshed: {error}", root_lock::ROOT_LOCK)),
     })
+}
+
+fn lock_refresh_head(invocation: &Invocation) -> dx_process::BazelHead {
+    dx_process::BazelHead::default().with_startup(invocation.bazel_startup_options.clone())
 }
 
 fn run_configured_target(

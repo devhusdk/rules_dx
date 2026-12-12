@@ -225,3 +225,9 @@ fn shell_code_maps_a_signal_to_128_plus_the_signal() {
     captured.signal = Some(9);
     assert_eq!(captured.shell_code(), 137);
 }
+
+#[test]
+fn combined_text_joins_stdout_then_stderr() {
+    let captured = Captured::new(Some(0), "x".to_owned(), b"err".to_vec(), b"out".to_vec());
+    assert_eq!(captured.combined_text(), "outerr");
+}

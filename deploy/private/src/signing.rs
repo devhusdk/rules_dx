@@ -389,8 +389,7 @@ pub fn check_pin(pin: &CosignPin<'_>) -> Result<(), CosignError> {
     }
     let argv = vec![pin.path.to_owned(), "version".to_owned()];
     let out = run_output(&argv)?;
-    let mut text = out.stdout_text();
-    text.push_str(&String::from_utf8_lossy(&out.stderr));
+    let text = out.combined_text();
     if !out.success() || !signing_version_ok(&text, pin.version) {
         return Err(CosignError::Version {
             want: pin.version.to_owned(),

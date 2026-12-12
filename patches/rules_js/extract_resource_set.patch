@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only until the upstream issue and pull request are filed)
+Upstream: aspect-build/rules_js#3113, aspect-build/rules_js#3114
 diff --git a/npm/private/npm_package_store.bzl b/npm/private/npm_package_store.bzl
 index dab5c134..90f88cba 100644
 --- a/npm/private/npm_package_store.bzl

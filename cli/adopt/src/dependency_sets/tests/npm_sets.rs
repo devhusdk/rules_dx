@@ -1,0 +1,234 @@
+use super::registry;
+use crate::dependency_sets::validation::hub_set;
+use crate::dependency_sets::{
+    DependencySetsError, Ecosystem, NpmBackend, Registry, ResolvedSet, ResolvedTarget,
+    SUPPORTED_ECOSYSTEMS, Selection, check_backend_settings, npm_backend, npm_ignore_workspace,
+    resolve,
+};
+use dx_testing::cli::strings;
+use std::fs;
+
+fn two_npm() -> Registry {
+    registry(&[
+        (
+            "frontend",
+            Ecosystem::Npm,
+            &["apps/web/package.json"],
+            &["apps/web/pnpm-lock.yaml"],
+        ),
+        (
+            "worker",
+            Ecosystem::Npm,
+            &["services/worker/package.json"],
+            &["services/worker/pnpm-lock.yaml"],
+        ),
+    ])
+}
+
+#[test]
+fn npm_sets_load_under_their_own_names() {
+    let registry = two_npm();
+    assert_eq!(registry.names(), vec!["frontend", "worker"]);
+    let frontend = registry.find("frontend").expect("frontend");
+    assert_eq!(frontend.ecosystem, Ecosystem::Npm);
+    assert_eq!(frontend.manifests, vec!["apps/web/package.json"]);
+    assert_eq!(frontend.locks, vec!["apps/web/pnpm-lock.yaml"]);
+    assert_eq!(ResolvedSet::of(frontend).dir, "apps/web");
+    assert_eq!(Ecosystem::parse("npm"), Some(Ecosystem::Npm));
+    assert_eq!(Ecosystem::Npm.name(), "npm");
+    assert_eq!(Ecosystem::Npm.supported_check(), "check");
+    assert_eq!(Ecosystem::Npm.supported_update(), "update");
+    assert_eq!(Ecosystem::Npm.supported_audit(), "audit");
+    for name in SUPPORTED_ECOSYSTEMS.split(", ") {
+        assert!(Ecosystem::parse(name).is_some(), "{name}");
+    }
+    assert!(SUPPORTED_ECOSYSTEMS.split(", ").any(|name| name == "npm"));
+}
+
+#[test]
+fn advisory_families_follow_the_ecosystem_never_the_set_name() {
+    assert_eq!(Ecosystem::Uv.advisory_family(), Some("pypi"));
+    assert_eq!(Ecosystem::Npm.advisory_family(), Some("npm"));
+    assert_eq!(Ecosystem::Bazel.advisory_family(), None);
+    assert_eq!(Ecosystem::Ruby.advisory_family(), Some("rubygems"));
+    assert_eq!(Ecosystem::PowerShell.advisory_family(), None);
+    let registry = two_npm();
+    for set in &registry.sets {
+        assert_eq!(set.ecosystem.advisory_family(), Some("npm"), "{}", set.name);
+    }
+}
+
+#[test]
+fn manifests_must_carry_the_ecosystem_file_name() {
+    for (ecosystem, manifest, want) in [
+        ("uv", "a/package.json", "pyproject.toml"),
+        ("uv", "a/pyproject.toml.bak", "pyproject.toml"),
+        ("npm", "a/pyproject.toml", "package.json"),
+        ("npm", "a/package.json5", "package.json"),
+        ("npm", "package.yaml", "package.json"),
+        ("bazel", "a/package.json", "MODULE.bazel"),
+        ("ruby", "a/gems.rb", "Gemfile"),
+        ("ruby", "a/Gemfile.lock", "Gemfile"),
+        ("cargo", "a/cargo.toml", "Cargo.toml"),
+        ("cargo", "a/Cargo.lock", "Cargo.toml"),
+        (
+            "powershell",
+            "a/requirements.psd1",
+            "PSGallery.requirements.psd1",
+        ),
+    ] {
+        let kind = Ecosystem::parse(ecosystem).expect("known");
+        let error = hub_set("a", kind, strings(&[manifest]), strings(&["a/lock"]))
+            .expect_err("wrong manifest name");
+        assert_eq!(
+            error,
+            DependencySetsError::InvalidManifest {
+                ecosystem: Ecosystem::parse(ecosystem).expect("known").name(),
+                name: "a".to_owned(),
+                path: manifest.to_owned(),
+                want,
+            },
+            "{ecosystem} {manifest}"
+        );
+        assert!(error.to_string().contains(want), "{error}");
+    }
+    let _ok_a = hub_set(
+        "root",
+        Ecosystem::Npm,
+        strings(&["package.json"]),
+        strings(&["pnpm-lock.yaml"]),
+    )
+    .unwrap();
+}
+
+#[test]
+fn npm_packages_allow_one_scope_and_lowercase_names() {
+    let registry = two_npm();
+    for package in [
+        "react",
+        "@types/node",
+        "lodash.merge",
+        "a-b_c",
+        "@scope/x.y",
+    ] {
+        let resolved = resolve(&registry, &[format!("frontend:{package}")])
+            .unwrap_or_else(|error| panic!("{package}: {error}"));
+        assert_eq!(
+            resolved,
+            vec![ResolvedTarget {
+                request: Selection::Packages(vec![package.to_owned()]),
+                set: ResolvedSet::of(registry.find("frontend").expect("frontend")),
+            }]
+        );
+    }
+    for package in [
+        "React",
+        "@types",
+        "@/node",
+        "@types/",
+        "@a/b/c",
+        ".hidden",
+        "_private",
+        "a b",
+        "a;rm",
+        "--registry=x",
+        "pkg@1.0.0",
+    ] {
+        assert!(
+            matches!(
+                resolve(&registry, &[format!("frontend:{package}")]),
+                Err(DependencySetsError::InvalidPackage {
+                    package: _package,
+                    reason: _reason,
+                    set: _set
+                })
+            ),
+            "{package} must be rejected"
+        );
+    }
+}
+
+fn npm_workspace(name: &str) -> dx_test_scratch::TempDir {
+    let scratch = dx_test_scratch::tempdir(&format!("dx-dependency-sets-npm-{name}-"));
+    let workspace = scratch.path().to_path_buf();
+    fs::create_dir_all(workspace.join("apps/web")).expect("set dir");
+    fs::write(workspace.join("apps/web/package.json"), "{}\n").expect("manifest");
+    scratch
+}
+
+#[test]
+fn npm_sets_need_their_own_pnpm_lock_and_no_parent_pnpm_workspace() {
+    let registry = two_npm();
+    let frontend = ResolvedSet::of(registry.find("frontend").expect("frontend"));
+    let scratch = npm_workspace("plain");
+    let workspace = scratch.path().to_path_buf();
+    assert_eq!(check_backend_settings(&workspace, &frontend), Ok(()));
+    fs::write(
+        workspace.join("apps/web/pnpm-workspace.yaml"),
+        "packages: []\n",
+    )
+    .expect("own workspace");
+    assert_eq!(check_backend_settings(&workspace, &frontend), Ok(()));
+    for parent in ["apps/pnpm-workspace.yaml", "pnpm-workspace.yaml"] {
+        let scratch_3 = npm_workspace(&parent.replace('/', "-"));
+        let workspace_3 = scratch_3.path().to_path_buf();
+        fs::write(workspace_3.join(parent), "packages: [\"apps/*\"]\n").expect("parent workspace");
+        assert_eq!(
+            check_backend_settings(&workspace_3, &frontend),
+            Err(DependencySetsError::UnsupportedNpmLayout {
+                detail: format!("{parent} makes pnpm write the parent workspace lock"),
+                dir: "apps/web".to_owned(),
+                name: "frontend".to_owned(),
+            }),
+            "{parent}"
+        );
+    }
+    let scratch_4 = npm_workspace("root-only");
+    let workspace_4 = scratch_4.path().to_path_buf();
+    fs::write(
+        workspace_4.join("pnpm-workspace.yaml"),
+        "packages:\n  - \".\" # root\nallowBuilds: {}\n",
+    )
+    .expect("root-only workspace");
+    assert_eq!(check_backend_settings(&workspace_4, &frontend), Ok(()));
+    assert!(npm_ignore_workspace(&workspace_4, &frontend).expect("hub"));
+    fs::write(
+        workspace_4.join("apps/web/pnpm-workspace.yaml"),
+        "packages: []\n",
+    )
+    .expect("own workspace");
+    assert!(!npm_ignore_workspace(&workspace_4, &frontend).expect("hub"));
+    let scratch_5 = npm_workspace("members");
+    let workspace_5 = scratch_5.path().to_path_buf();
+    fs::write(
+        workspace_5.join("pnpm-workspace.yaml"),
+        "packages: [\"apps/*\"]\n",
+    )
+    .expect("members workspace");
+    assert!(!npm_ignore_workspace(&workspace_5, &frontend).expect("hub"));
+    let scratch_6 = npm_workspace("other-lock");
+    let workspace_6 = scratch_6.path().to_path_buf();
+    let mut other = frontend;
+    other.locks = vec!["apps/web/bun.lockb".to_owned()];
+    assert_eq!(
+        check_backend_settings(&workspace_6, &other),
+        Err(DependencySetsError::UnsupportedNpmLayout {
+            detail: "locks must include apps/web/pnpm-lock.yaml, apps/web/yarn.lock, or apps/web/package-lock.json"
+                .to_owned(),
+            dir: "apps/web".to_owned(),
+            name: "frontend".to_owned(),
+        })
+    );
+    for (lock, backend) in [
+        ("apps/web/yarn.lock", NpmBackend::Yarn),
+        ("apps/web/package-lock.json", NpmBackend::Npm),
+    ] {
+        other.locks = vec![lock.to_owned()];
+        assert_eq!(
+            check_backend_settings(&workspace_6, &other),
+            Ok(()),
+            "{lock}"
+        );
+        assert_eq!(npm_backend(&other).expect("hub"), Some(backend));
+    }
+}

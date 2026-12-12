@@ -1,4 +1,4 @@
-use dx_os_sys_core::fs::{is_link, link_dir, symlink_file};
+use dx_os_sys_core::fs::{is_link, link_dir, link_file};
 use dx_path::host::Os;
 use std::fs;
 use std::io;
@@ -49,7 +49,7 @@ pub fn materialize_file(
     destination: &Path,
     policy: LinkPolicy,
 ) -> io::Result<Mechanism> {
-    materialize_file_with(source, destination, policy, &symlink_file)
+    materialize_file_with(source, destination, policy, &link_file)
 }
 
 #[inline]
@@ -148,7 +148,7 @@ pub fn create_pointer(target: &Path, pointer: &Path, kind: PointerKind) -> io::R
 
 fn file_pointer(target: &Path, pointer: &Path, hard: bool) -> io::Result<()> {
     if !hard {
-        return symlink_file(target, pointer);
+        return link_file(target, pointer);
     }
     let resolved = pointer
         .parent()
@@ -240,6 +240,7 @@ fn unlink_entry(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_os_sys_core::fs::symlink_file;
     use dx_test_scratch::scratch;
 
     fn refuses_link(_target: &Path, _pointer: &Path) -> io::Result<()> {

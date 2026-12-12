@@ -1105,6 +1105,7 @@ fn real_fs_symlinked_root_canonicalizes() {
     scratch.close().expect("cleanup");
 }
 
+#[cfg(unix)]
 #[test]
 fn real_fs_broken_marker_carries_io_hint() {
     let scratch = dx_test_scratch::scratch("dx-workspace-broken-").unwrap();
@@ -1512,7 +1513,7 @@ pub(crate) fn link(target: &Path, link: &Path) -> io::Result<()> {
     if target.is_dir() {
         dx_testing::link_dir(target, link)
     } else {
-        std::os::windows::fs::symlink_file(target, link)
+        std::fs::hard_link(target, link)
     }
 }
 

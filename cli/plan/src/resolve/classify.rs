@@ -1024,6 +1024,7 @@ mod tests {
         assert_eq!(lib_filter, strings(&["crate/src/lib.rs"]));
     }
 
+    #[cfg(unix)]
     #[test]
     fn symlinks_are_neither_file_nor_dir() {
         let scratch = dx_test_scratch::scratch("dx-resolve-test-symlink-kind-").unwrap();

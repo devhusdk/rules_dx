@@ -2058,30 +2058,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn servers_are_read_from_ps_lines_with_paths_that_hold_spaces() {
-        let text = "  10 2048 /usr/bin/other --workspace_directory=/x\n\
- 4242 1024 bazel(app) -Xmx4g -jar /i/A-server.jar --max_idle_secs=300 --output_user_root=/home/u/.cache/bazel/_bazel_u --output_base=/home/u/.cache/bazel/_bazel_u/abc --workspace_directory=/home/u/my repo/slot --default_system_javabase=/jdk\n\
- 77 notanumber bazel(app) A-server.jar\n";
-        let servers = parse_servers(text);
-        assert_eq!(servers.len(), 1);
-        assert_eq!(servers[0].pid, 4242);
-        assert_eq!(servers[0].rss_bytes, 1024 * 1024);
-        assert_eq!(
-            servers[0].workspace,
-            Some(PathBuf::from("/home/u/my repo/slot"))
-        );
-        assert_eq!(
-            servers[0].output_base,
-            Some(PathBuf::from("/home/u/.cache/bazel/_bazel_u/abc"))
-        );
-        assert_eq!(
-            servers[0].output_user_root,
-            Some(PathBuf::from("/home/u/.cache/bazel/_bazel_u"))
-        );
-    }
-
     #[test]
     fn a_writable_mount_of_the_whole_home_does_not_hold_every_slot() {
         let slot = &rooted("/home/me/.cache/dx/worktrees/rules_dx/3");
@@ -2115,94 +2091,6 @@ mod tests {
         assert_eq!(verdict(Vec::new()), Some(false));
         assert_eq!(Processes::unknown().inside(root), None);
         assert_eq!(Processes::unknown().inside_besides_ancestors(root), None);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn another_users_process_counts_when_it_mounts_or_may_enter_the_directory() {
-        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
-        let scratch = dx_test_scratch::scratch("dx-wt-foreign-").unwrap();
-        let slot = resolved(&scratch.path().join("pool/3"));
-        fs::create_dir_all(&slot).expect("slot");
-        let meta = fs::metadata(&slot).expect("meta");
-        let owner = meta.uid();
-        let stranger = owner + 1;
-        let verdict =
-            |foreign: Foreign| Processes::known(vec![Seen::Foreign(foreign)]).inside(&slot);
-        let mounting =
-            |uid: u32| Foreign::new(uid, Vec::new(), vec![Mounted::new(slot.join("src"), false)]);
-        let plain = |uid: u32, groups: Vec<u32>| Foreign::new(uid, groups, Vec::new());
-        fs::set_permissions(&slot, fs::Permissions::from_mode(0o700)).expect("private");
-        assert_eq!(verdict(mounting(0)), Some(true));
-        assert_eq!(verdict(mounting(stranger)), Some(true));
-        assert_eq!(verdict(plain(0, Vec::new())), Some(false));
-        assert_eq!(verdict(plain(stranger, vec![meta.gid()])), Some(false));
-        assert_eq!(verdict(plain(owner, Vec::new())), None);
-        fs::set_permissions(&slot, fs::Permissions::from_mode(0o710)).expect("group");
-        assert_eq!(verdict(plain(stranger, Vec::new())), Some(false));
-        fs::set_permissions(&slot, fs::Permissions::from_mode(0o600)).expect("closed");
-        assert_eq!(verdict(plain(owner, Vec::new())), Some(false));
-        assert_eq!(
-            verdict(Foreign::new(
-                0,
-                Vec::new(),
-                vec![Mounted::new(scratch.path().to_path_buf(), true)]
-            )),
-            Some(true)
-        );
-        assert_eq!(
-            verdict(Foreign::new(
-                0,
-                Vec::new(),
-                vec![Mounted::new(scratch.path().to_path_buf(), false)]
-            )),
-            Some(false)
-        );
-        assert_eq!(
-            verdict(Foreign::new(
-                0,
-                Vec::new(),
-                vec![Mounted::new(slot.clone(), false)]
-            )),
-            Some(true)
-        );
-        let sibling = slot.with_file_name("30");
-        assert_eq!(
-            verdict(Foreign::new(
-                0,
-                Vec::new(),
-                vec![
-                    Mounted::new(sibling.clone(), true),
-                    Mounted::new(sibling.join("src"), true)
-                ]
-            )),
-            Some(false)
-        );
-        fs::set_permissions(&slot, fs::Permissions::from_mode(0o755)).expect("restore");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn another_user_lets_itself_in_through_the_execute_bit_of_its_class() {
-        let owner = (1000, 1000);
-        let cases = [
-            (0o700, 1000, &[][..], true),
-            (0o600, 1000, &[], false),
-            (0o710, 2000, &[1000][..], true),
-            (0o701, 2000, &[1000][..], false),
-            (0o711, 2000, &[], true),
-            (0o751, 2000, &[1000][..], true),
-            (0o704, 2000, &[], false),
-            (0o770, 2000, &[], false),
-            (0o755, 2000, &[], true),
-        ];
-        for (mode, uid, groups, want) in cases {
-            assert_eq!(
-                mode_lets_in(mode, owner, uid, groups),
-                want,
-                "{mode:o} {uid}"
-            );
-        }
     }
 
     #[test]
@@ -2421,31 +2309,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn du_stops_when_the_stop_probe_fires() {
-        let scratch = dx_test_scratch::scratch("dx-wt-stop-du-").unwrap();
-        assert_eq!(du_bytes(scratch.path(), &|| Some(15i32)), None);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn du_measures_a_tree_when_not_stopped() {
-        let scratch = dx_test_scratch::scratch("dx-wt-du-").unwrap();
-        fs::write(scratch.path().join("f"), vec![1u8; 64 * 1024]).expect("file");
-        assert!(du_bytes(scratch.path(), &|| None).is_some_and(|bytes| bytes > 0));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_huge_rss_saturates_instead_of_overflowing() {
-        let text =
-            "4242 18446744073709551615 bazel(app) -jar /i/A-server.jar --workspace_directory=/x\n";
-        let servers = parse_servers(text);
-        assert_eq!(servers.len(), 1);
-        assert_eq!(servers[0].rss_bytes, u64::MAX);
-    }
-
     #[test]
     fn the_workspace_shutdown_never_waits_for_a_lock_and_keeps_the_server_detachable() {
         let spec = shutdown_spec(Path::new("/bin/bazel"), &["--nohome_rc"], Path::new("/w"));
@@ -2543,13 +2406,6 @@ mod tests {
         assert!(!host.process_alive(pid));
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn a_missing_ps_is_unknown_not_empty() {
-        let listed = list_servers_with("dx-no-such-ps");
-        assert_eq!(listed, None);
-    }
-
     fn absolute(path: &str) -> String {
         if Os::host() == Os::Windows {
             format!("C:{path}")
@@ -2597,20 +2453,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn rc_output_roots_skip_an_rc_that_links_to_a_device() {
-        let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
-        fs::write(
-            dir.path().join(".bazelrc"),
-            "import %workspace%/zero.rc\nstartup --output_user_root=cache/bazel\n",
-        )
-        .expect("rc");
-        symlink("/dev/zero", dir.path().join("zero.rc")).expect("zero");
-        let roots = rc_output_roots(vec![dir.path().join(".bazelrc")], dir.path());
-        assert_eq!(roots, vec![dir.path().join("cache/bazel")]);
-    }
-
     #[test]
     fn rc_output_roots_keep_quoted_paths_with_spaces() {
         let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
@@ -2628,6 +2470,161 @@ mod tests {
         let mut roots = rc_output_roots(vec![dir.path().join(".bazelrc")], dir.path());
         roots.sort();
         assert_eq!(roots, vec![PathBuf::from(mine), PathBuf::from(other)]);
+    }
+
+    #[cfg(unix)]
+    mod unix {
+        use super::*;
+
+        #[test]
+        fn servers_are_read_from_ps_lines_with_paths_that_hold_spaces() {
+            let text = "  10 2048 /usr/bin/other --workspace_directory=/x\n\
+     4242 1024 bazel(app) -Xmx4g -jar /i/A-server.jar --max_idle_secs=300 --output_user_root=/home/u/.cache/bazel/_bazel_u --output_base=/home/u/.cache/bazel/_bazel_u/abc --workspace_directory=/home/u/my repo/slot --default_system_javabase=/jdk\n\
+     77 notanumber bazel(app) A-server.jar\n";
+            let servers = parse_servers(text);
+            assert_eq!(servers.len(), 1);
+            assert_eq!(servers[0].pid, 4242);
+            assert_eq!(servers[0].rss_bytes, 1024 * 1024);
+            assert_eq!(
+                servers[0].workspace,
+                Some(PathBuf::from("/home/u/my repo/slot"))
+            );
+            assert_eq!(
+                servers[0].output_base,
+                Some(PathBuf::from("/home/u/.cache/bazel/_bazel_u/abc"))
+            );
+            assert_eq!(
+                servers[0].output_user_root,
+                Some(PathBuf::from("/home/u/.cache/bazel/_bazel_u"))
+            );
+        }
+
+        #[test]
+        fn another_users_process_counts_when_it_mounts_or_may_enter_the_directory() {
+            use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+            let scratch = dx_test_scratch::scratch("dx-wt-foreign-").unwrap();
+            let slot = resolved(&scratch.path().join("pool/3"));
+            fs::create_dir_all(&slot).expect("slot");
+            let meta = fs::metadata(&slot).expect("meta");
+            let owner = meta.uid();
+            let stranger = owner + 1;
+            let verdict =
+                |foreign: Foreign| Processes::known(vec![Seen::Foreign(foreign)]).inside(&slot);
+            let mounting = |uid: u32| {
+                Foreign::new(uid, Vec::new(), vec![Mounted::new(slot.join("src"), false)])
+            };
+            let plain = |uid: u32, groups: Vec<u32>| Foreign::new(uid, groups, Vec::new());
+            fs::set_permissions(&slot, fs::Permissions::from_mode(0o700)).expect("private");
+            assert_eq!(verdict(mounting(0)), Some(true));
+            assert_eq!(verdict(mounting(stranger)), Some(true));
+            assert_eq!(verdict(plain(0, Vec::new())), Some(false));
+            assert_eq!(verdict(plain(stranger, vec![meta.gid()])), Some(false));
+            assert_eq!(verdict(plain(owner, Vec::new())), None);
+            fs::set_permissions(&slot, fs::Permissions::from_mode(0o710)).expect("group");
+            assert_eq!(verdict(plain(stranger, Vec::new())), Some(false));
+            fs::set_permissions(&slot, fs::Permissions::from_mode(0o600)).expect("closed");
+            assert_eq!(verdict(plain(owner, Vec::new())), Some(false));
+            assert_eq!(
+                verdict(Foreign::new(
+                    0,
+                    Vec::new(),
+                    vec![Mounted::new(scratch.path().to_path_buf(), true)]
+                )),
+                Some(true)
+            );
+            assert_eq!(
+                verdict(Foreign::new(
+                    0,
+                    Vec::new(),
+                    vec![Mounted::new(scratch.path().to_path_buf(), false)]
+                )),
+                Some(false)
+            );
+            assert_eq!(
+                verdict(Foreign::new(
+                    0,
+                    Vec::new(),
+                    vec![Mounted::new(slot.clone(), false)]
+                )),
+                Some(true)
+            );
+            let sibling = slot.with_file_name("30");
+            assert_eq!(
+                verdict(Foreign::new(
+                    0,
+                    Vec::new(),
+                    vec![
+                        Mounted::new(sibling.clone(), true),
+                        Mounted::new(sibling.join("src"), true)
+                    ]
+                )),
+                Some(false)
+            );
+            fs::set_permissions(&slot, fs::Permissions::from_mode(0o755)).expect("restore");
+        }
+
+        #[test]
+        fn another_user_lets_itself_in_through_the_execute_bit_of_its_class() {
+            let owner = (1000, 1000);
+            let cases = [
+                (0o700, 1000, &[][..], true),
+                (0o600, 1000, &[], false),
+                (0o710, 2000, &[1000][..], true),
+                (0o701, 2000, &[1000][..], false),
+                (0o711, 2000, &[], true),
+                (0o751, 2000, &[1000][..], true),
+                (0o704, 2000, &[], false),
+                (0o770, 2000, &[], false),
+                (0o755, 2000, &[], true),
+            ];
+            for (mode, uid, groups, want) in cases {
+                assert_eq!(
+                    mode_lets_in(mode, owner, uid, groups),
+                    want,
+                    "{mode:o} {uid}"
+                );
+            }
+        }
+
+        #[test]
+        fn du_stops_when_the_stop_probe_fires() {
+            let scratch = dx_test_scratch::scratch("dx-wt-stop-du-").unwrap();
+            assert_eq!(du_bytes(scratch.path(), &|| Some(15i32)), None);
+        }
+
+        #[test]
+        fn du_measures_a_tree_when_not_stopped() {
+            let scratch = dx_test_scratch::scratch("dx-wt-du-").unwrap();
+            fs::write(scratch.path().join("f"), vec![1u8; 64 * 1024]).expect("file");
+            assert!(du_bytes(scratch.path(), &|| None).is_some_and(|bytes| bytes > 0));
+        }
+
+        #[test]
+        fn a_huge_rss_saturates_instead_of_overflowing() {
+            let text = "4242 18446744073709551615 bazel(app) -jar /i/A-server.jar --workspace_directory=/x\n";
+            let servers = parse_servers(text);
+            assert_eq!(servers.len(), 1);
+            assert_eq!(servers[0].rss_bytes, u64::MAX);
+        }
+
+        #[test]
+        fn a_missing_ps_is_unknown_not_empty() {
+            let listed = list_servers_with("dx-no-such-ps");
+            assert_eq!(listed, None);
+        }
+
+        #[test]
+        fn rc_output_roots_skip_an_rc_that_links_to_a_device() {
+            let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
+            fs::write(
+                dir.path().join(".bazelrc"),
+                "import %workspace%/zero.rc\nstartup --output_user_root=cache/bazel\n",
+            )
+            .expect("rc");
+            symlink("/dev/zero", dir.path().join("zero.rc")).expect("zero");
+            let roots = rc_output_roots(vec![dir.path().join(".bazelrc")], dir.path());
+            assert_eq!(roots, vec![dir.path().join("cache/bazel")]);
+        }
     }
 
     #[cfg(target_os = "linux")]

@@ -1,0 +1,41 @@
+use super::MODULE_FILE;
+use crate::AdoptError;
+use core::fmt;
+use dx_families::Hub;
+
+pub(super) fn hub_of(ecosystem: &str) -> Result<&'static Hub, AdoptError> {
+    dx_families::hub(ecosystem)
+        .ok_or_else(|| refuse(format!("no setup.hubs entry for {ecosystem}")))
+}
+
+#[inline]
+pub fn lock_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
+    registry(ecosystem)?
+        .lock
+        .as_deref()
+        .ok_or_else(|| refuse(format!("setup.hubs entry {ecosystem} has no lock")))
+}
+
+#[inline]
+pub fn manifest_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
+    Ok(&registry(ecosystem)?.manifest)
+}
+
+pub(super) fn refuse(detail: impl fmt::Display) -> AdoptError {
+    AdoptError::ModulePin {
+        path: MODULE_FILE.to_owned(),
+        detail: detail.to_string(),
+    }
+}
+
+pub(super) fn registry(ecosystem: &str) -> Result<&'static Hub, AdoptError> {
+    hub_of(ecosystem)
+}
+
+#[inline]
+pub fn state_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
+    registry(ecosystem)?
+        .state
+        .as_deref()
+        .ok_or_else(|| refuse(format!("setup.hubs entry {ecosystem} has no state")))
+}

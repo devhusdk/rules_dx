@@ -1,0 +1,133 @@
+use super::{MODULE, expand, new_text, plan};
+use crate::lock_hubs::lookup::hub_of;
+use crate::lock_hubs::planner::LOCK_TAG_ECOSYSTEMS;
+use crate::lock_hubs::{LockHubs, MODULE_FILE, lock_of, manifest_of, plan_lock_hubs};
+use dx_test_scratch::{tempdir, write};
+
+#[test]
+fn a_hand_written_stanza_is_left_alone() {
+    let module = format!(
+        "{MODULE}\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(\n    name = \"web\",\n    pnpm_lock = \"//:{}\",\n)\nuse_repo(npm, \"web\")\n",
+        lock_of("npm").expect("hub")
+    );
+    let dir = tempdir("lock_hubs_manual");
+    write(dir.path(), MODULE_FILE, &module).unwrap();
+    write(dir.path(), expand("<npm:lock>"), "").unwrap();
+    write(
+        dir.path(),
+        expand("<npm:manifest>"),
+        "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+    )
+    .unwrap();
+    assert_eq!(
+        plan_lock_hubs(dir.path()).expect("plan"),
+        LockHubs::default()
+    );
+}
+
+#[test]
+fn a_lock_tag_lock_without_its_manifest_is_ignored() {
+    let hubs = plan(&[(lock_of("hex").expect("hub"), "")]);
+    assert_eq!(hubs.edit, None);
+}
+
+#[test]
+fn a_lock_without_its_manifest_is_ignored() {
+    assert_eq!(
+        plan(&[(expand("<cargo:lock>"), ""), (expand("<uv:lock>"), "")]),
+        LockHubs::default()
+    );
+}
+
+#[test]
+fn a_second_run_plans_nothing() {
+    let dir = tempdir("lock_hubs_twice");
+    write(dir.path(), MODULE_FILE, MODULE).unwrap();
+    write(dir.path(), expand("<cargo:lock>"), "").unwrap();
+    write(dir.path(), expand("<cargo:manifest>"), "").unwrap();
+    write(dir.path(), expand("<uv:lock>"), "").unwrap();
+    write(dir.path(), expand("<uv:manifest>"), "").unwrap();
+    write(dir.path(), expand("<npm:lock>"), "").unwrap();
+    write(
+        dir.path(),
+        expand("<npm:manifest>"),
+        "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+    )
+    .unwrap();
+    let first = plan_lock_hubs(dir.path()).expect("plan");
+    write(dir.path(), MODULE_FILE, new_text(&first)).unwrap();
+    assert_eq!(
+        plan_lock_hubs(dir.path()).expect("plan"),
+        LockHubs::default()
+    );
+}
+
+#[test]
+fn a_stanza_for_a_gone_lock_is_reported_and_kept() {
+    let module = format!(
+        "{MODULE}\nuv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(\n    hub_name = \"pypi\",\n    lock = \"//svc:{}\",\n    pyproject = \"//svc:{}\",\n)\n",
+        lock_of("uv").expect("hub"),
+        manifest_of("uv").expect("hub")
+    );
+    let dir = tempdir("lock_hubs_gone");
+    write(dir.path(), MODULE_FILE, &module).unwrap();
+    let hubs = plan_lock_hubs(dir.path()).expect("plan");
+    assert_eq!(hubs.edit, None);
+    assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
+    assert!(
+        hubs.notes[0].contains(expand("svc/<uv:lock>")),
+        "{:?}",
+        hubs.notes
+    );
+}
+
+#[test]
+fn a_wired_lock_tag_ecosystem_is_left_alone() {
+    let dir = tempdir("lock_hubs");
+    let module = format!(
+        "{MODULE}hex = use_extension(\"@rules_dx//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"deps\", lock = \"//:{}\")\nuse_repo(hex, \"deps\")\n",
+        lock_of("hex").expect("hub")
+    );
+    write(dir.path(), MODULE_FILE, &module).unwrap();
+    write(dir.path(), lock_of("hex").expect("hub"), "").unwrap();
+    write(dir.path(), manifest_of("hex").expect("hub"), "").unwrap();
+    assert_eq!(plan_lock_hubs(dir.path()).expect("plan").edit, None);
+}
+
+#[test]
+fn fixture_testdata_and_example_locks_are_ignored() {
+    let hubs = plan(&[
+        (expand("a/testdata/<uv:lock>"), ""),
+        (expand("a/testdata/<uv:manifest>"), ""),
+        (expand("fixtures/x/<npm:lock>"), ""),
+        (
+            expand("fixtures/x/<npm:manifest>"),
+            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+        ),
+        (expand("examples/app/<npm:lock>"), ""),
+        (
+            expand("examples/app/<npm:manifest>"),
+            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+        ),
+    ]);
+    assert_eq!(hubs, LockHubs::default());
+}
+
+#[test]
+fn lock_tag_ecosystems_get_a_hub_each() {
+    for ecosystem in LOCK_TAG_ECOSYSTEMS {
+        let eco = hub_of(ecosystem).expect("hub");
+        let lock = eco.lock.as_deref().expect("lock").replace('*', "app");
+        let manifest = eco.manifest.replace('*', "app");
+        let hubs = plan(&[(lock.as_str(), ""), (manifest.as_str(), "")]);
+        let text = new_text(&hubs);
+        let tag = eco.tag.as_deref().expect("tag");
+        assert!(
+            text.contains(&format!(
+                "{}.{tag}(\n    name = \"{}\",\n    lock = \"//:{lock}\",\n)\nuse_repo({}, \"{}\")\n",
+                eco.ecosystem, eco.hub, eco.ecosystem, eco.hub
+            )),
+            "{ecosystem}: {text}"
+        );
+    }
+}

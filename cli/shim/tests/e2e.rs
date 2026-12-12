@@ -246,11 +246,6 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn git(root: &Path, args: &[&str]) {
-        drop(dx_test_scratch::git(root, root, args).expect("git"));
-    }
-
-    #[cfg(unix)]
     #[test]
     fn worktree_in_the_main_checkout_runs_dx_built_from_head_elsewhere() {
         let fixture = Fixture::new();
@@ -276,9 +271,13 @@ mod tests {
         };
         fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
         fs::write(root.join("marker"), "one").expect("marker");
-        git(root, &["init", "-q"]);
-        git(root, &["add", "."]);
-        git(root, &["commit", "-q", "-m", "one"]);
+        drop(dx_test_scratch::git_ok(root, root, &["init", "-q"]));
+        drop(dx_test_scratch::git_ok(root, root, &["add", "."]));
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["commit", "-q", "-m", "one"],
+        ));
         fs::write(root.join("dirty"), "uncommitted").expect("dirty");
 
         let here = fs::canonicalize(root).expect("canonical");
@@ -309,10 +308,14 @@ mod tests {
         );
         assert!(!src.join("dirty").exists());
 
-        git(root, &["rm", "-q", "marker"]);
+        drop(dx_test_scratch::git_ok(root, root, &["rm", "-q", "marker"]));
         fs::write(root.join("other"), "two").expect("other");
-        git(root, &["add", "other"]);
-        git(root, &["commit", "-q", "-m", "two"]);
+        drop(dx_test_scratch::git_ok(root, root, &["add", "other"]));
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["commit", "-q", "-m", "two"],
+        ));
         assert_eq!(run(&["worktree", "list"]), expected);
         assert_eq!(fs::read_to_string(&log).expect("log"), built.repeat(2));
         assert!(!src.join("marker").exists());

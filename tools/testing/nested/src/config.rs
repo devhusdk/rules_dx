@@ -1,0 +1,115 @@
+use crate::bazelrc::remote_flags;
+use crate::layout::nested_root;
+use crate::shared;
+use dx_path::host::Os;
+use std::env;
+use std::ffi::OsString;
+use std::path;
+use std::path::PathBuf;
+
+pub const DEFAULT_HEAP: &str = "1536m";
+
+pub const PINNED_ENV: &str = "DX_NESTED_BAZEL_PINNED";
+
+pub const SHIM_ENV: &str = "DX_NESTED_BAZEL_SHIM";
+
+pub const TMPDIR_ENV: &str = "TEST_TMPDIR";
+
+const REMOTE_ENV: &str = "BB_ARGS";
+
+pub const SHARED_ENV: &str = "DX_NESTED_SHARED";
+
+pub const SHARED_LIMIT_ENV: &str = "DX_NESTED_SHARED_LIMIT";
+
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct Config {
+    pub bazel: PathBuf,
+    pub heap: String,
+    pub limit: u64,
+    pub remote: Vec<String>,
+    pub root: PathBuf,
+    pub shared: Option<PathBuf>,
+    pub shim: Option<PathBuf>,
+}
+
+impl Config {
+    #[inline]
+    pub fn from_env() -> Result<Self, String> {
+        Self::from_parts(&|name| env::var_os(name), &resolve_runfile)
+    }
+
+    #[inline]
+    pub fn from_parts(
+        lookup: &dyn Fn(&str) -> Option<OsString>,
+        resolve: &dyn Fn(&str, &str) -> Result<PathBuf, String>,
+    ) -> Result<Self, String> {
+        let text = |name: &str| {
+            let value = lookup(name)?;
+            value.to_str().map(str::to_owned)
+        };
+        let tmpdir = env_path(lookup, TMPDIR_ENV).ok_or_else(|| {
+            format!("{TMPDIR_ENV} is not set; a nested Bazel runs only inside a test")
+        })?;
+        let root = nested_root(Os::host(), &tmpdir);
+        let heap = text("DX_NESTED_BAZEL_HEAP")
+            .filter(|heap| !heap.is_empty())
+            .unwrap_or_else(|| DEFAULT_HEAP.to_owned());
+        let pinned = text(PINNED_ENV)
+            .filter(|key| !key.is_empty())
+            .ok_or_else(|| {
+                format!("{PINNED_ENV} is not set; declare the test with nested_bazel_test")
+            })?;
+        let bazel = pinned_bazel(resolve(PINNED_ENV, &pinned)?)?;
+        let shim = match text(SHIM_ENV).filter(|key| !key.is_empty()) {
+            Some(key) => Some(resolve(SHIM_ENV, &key)?),
+            None => None,
+        };
+        let shared = match env_path(lookup, SHARED_ENV) {
+            Some(path) => Some(
+                path::absolute(&path)
+                    .map_err(|error| format!("{SHARED_ENV} {}: {error}", path.display()))?,
+            ),
+            _ => None,
+        };
+        let limit = match text(SHARED_LIMIT_ENV).filter(|limit| !limit.is_empty()) {
+            Some(limit) => limit
+                .parse()
+                .map_err(|error| format!("{SHARED_LIMIT_ENV}={limit}: {error}"))?,
+            None => shared::DEFAULT_LIMIT,
+        };
+        let remote = text(REMOTE_ENV)
+            .map(|args| remote_flags(&args))
+            .unwrap_or_default();
+        Ok(Self {
+            bazel,
+            heap,
+            limit,
+            remote,
+            root,
+            shared,
+            shim,
+        })
+    }
+}
+
+#[inline]
+pub fn resolve_runfile(name: &str, key: &str) -> Result<PathBuf, String> {
+    let found = dx_testing::rlocation(key)
+        .map_err(|error| format!("{name} {key} is not in the runfiles: {error}"))?;
+    path::absolute(&found).map_err(|error| format!("{name} {}: {error}", found.display()))
+}
+
+fn env_path(lookup: &dyn Fn(&str) -> Option<OsString>, name: &str) -> Option<PathBuf> {
+    lookup(name)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+#[inline]
+pub fn pinned_bazel(pinned: PathBuf) -> Result<PathBuf, String> {
+    if pinned.is_file() {
+        return Ok(pinned);
+    }
+    Err(format!("{PINNED_ENV} {} is not a file", pinned.display()))
+}

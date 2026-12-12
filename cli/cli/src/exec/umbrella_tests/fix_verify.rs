@@ -187,7 +187,7 @@ fn check_apply_unsafe_reaches_the_quality_phases() {
 }
 
 #[test]
-fn whole_repo_check_discards_the_analysis_state_between_phases() {
+fn whole_repo_check_discards_the_analysis_state_of_its_build_phases() {
     let discards = |argv: &[String]| {
         [
             "--notrack_incremental_state",
@@ -205,8 +205,15 @@ fn whole_repo_check_discards_the_analysis_state_between_phases() {
     let builds = whole.build_argv.borrow();
     assert_eq!(builds.len(), 4, "{builds:?}");
     for argv in builds.iter() {
-        assert_eq!(discards(argv), [true, true, true], "{argv:?}");
+        let generate = argv.iter().any(|arg| arg == "run");
+        assert_eq!(discards(argv), [!generate; 3], "{argv:?}");
     }
+    assert!(
+        builds
+            .iter()
+            .any(|argv| argv.iter().any(|arg| arg == "run")),
+        "{builds:?}"
+    );
     let scoped = Harness::umbrella_findings("umbrella-scoped-keeps-analysis");
     let (_, out_2, err_2) = scoped.run(&["check", "//test:corpus", "--output=text"]);
     let scoped_builds = scoped.build_argv.borrow();

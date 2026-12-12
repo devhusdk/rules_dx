@@ -113,6 +113,7 @@ pub struct UmbrellaRequest {
     pub coverage: Option<Box<Invocation>>,
     pub fail_on: Threshold,
     pub format_targets: Vec<String>,
+    pub generate_bazel_options: Vec<String>,
     pub generate_targets: Vec<String>,
     pub lint_targets: Vec<String>,
     pub mode: OperationMode,
@@ -210,7 +211,7 @@ impl UmbrellaRequest {
         GenerateRequest {
             mode,
             targets: self.generate_targets.clone(),
-            bazel_options: self.bazel_options.clone(),
+            bazel_options: self.generate_bazel_options.clone(),
             bazel_startup_options: self.bazel_startup_options.clone(),
             workspace: self.workspace.clone(),
             common: self.common_with(reports),
@@ -744,6 +745,7 @@ impl Invocation {
                 .as_ref()
                 .and_then(|handoff| handoff.base.clone()),
             bazel_options: self.quiet_bazel_options(),
+            generate_bazel_options: self.quiet_bazel_options(),
             bazel_startup_options: self.bazel_startup_options.clone(),
             workspace: self.workspace.clone(),
             common: self.common_options(),

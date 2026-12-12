@@ -996,7 +996,9 @@ fn umbrella_request(invocation: &Invocation) -> Result<UmbrellaRequest, dx_error
     }
     let mut discarding = invocation.clone();
     discarding.discard_analysis_state();
-    discarding.umbrella_request()
+    let mut request = discarding.umbrella_request()?;
+    request.generate_bazel_options = invocation.quiet_bazel_options();
+    Ok(request)
 }
 
 pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {

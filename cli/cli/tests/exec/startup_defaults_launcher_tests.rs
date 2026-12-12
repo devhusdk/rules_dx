@@ -1,6 +1,6 @@
 use dx_adopt::defaults::DX_OUTPUT_ENV;
 use dx_adopt::{DX_VERSION, MODULE_VERSION};
-use dx_plan::args::parse_with;
+use dx_plan::args::{ArgsError, parse_with};
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -76,7 +76,6 @@ fn sample_workspace(name: &str) -> dx_test_scratch::TempDir {
 type StartupCase = (
     &'static [&'static str],
     &'static [(&'static str, &'static str)],
-    bool,
     &'static str,
 );
 
@@ -85,38 +84,38 @@ fn startup_argument_failures_report_structured_json() {
     let scratch = dx_test_scratch::scratch("dx-startup-json-usage-").unwrap();
     fs::write(scratch.path().join("MODULE.bazel"), sample_module()).expect("module");
     let root = scratch.path();
-    let cases: [StartupCase; 5] = [
-        (&["lint", ":oops", "--output=json"], &[], true, "json flag"),
+    let cases: [StartupCase; 2] = [
+        (&["lint", ":oops", "--output=json"], &[], "json flag"),
         (
             &["lint", ":oops"],
             &[(DX_OUTPUT_ENV, "json")],
-            true,
             "json environment",
         ),
-        (&["lint", ":oops"], &[], false, "text mode stays event-free"),
-        (
-            &["lint", ":oops", "--output=xml"],
-            &[],
-            false,
-            "a junk output value stays text-only",
-        ),
-        (
-            &["lint", ":oops", "-o", "text"],
-            &[(DX_OUTPUT_ENV, "json")],
-            false,
-            "a short text flag beats the environment",
-        ),
     ];
-    for (args, env, json, context) in cases {
+    for (args, env, context) in cases {
         let (code, out, err) = run_dx(root, args, env);
         assert_eq!(code, Some(2i32), "{context}: {err}");
-        if json {
-            assert_startup_outcome(&out, "invalid_arguments", 2);
-        } else {
-            assert!(out.is_empty(), "{context}: {out}");
-        }
+        assert_startup_outcome(&out, "invalid_arguments", 2);
     }
     scratch.close().expect("cleanup");
+}
+
+#[test]
+fn text_mode_argument_failures_are_rejected_by_the_parser() {
+    let no_env = |_: &str| None;
+    let json_env = |name: &str| (name == DX_OUTPUT_ENV).then(|| "json".to_owned());
+    assert!(matches!(
+        parse_with(&["lint", ":oops"], &no_env),
+        Err(ArgsError::RelativeLabel { scope }) if scope == ":oops"
+    ));
+    assert!(matches!(
+        parse_with(&["lint", ":oops", "--output=xml"], &no_env),
+        Err(ArgsError::BadOutput { value }) if value == "xml"
+    ));
+    assert!(matches!(
+        parse_with(&["lint", ":oops", "-o", "text"], &json_env),
+        Err(ArgsError::RelativeLabel { scope }) if scope == ":oops"
+    ));
 }
 
 #[test]

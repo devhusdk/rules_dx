@@ -5,6 +5,7 @@ load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":crate_build_script_tests.bzl", "raw_build_script_coverage_env_test", "raw_build_script_prefix_map_test")
 load(":cross_link_tests.bzl", "cross_link_tests")
 load(":cross_lint_fixtures.bzl", "cross_lint_fixture")
@@ -247,10 +248,7 @@ build_test(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob([
-        "*.bzl",
-        "*.rs",
-    ]) + ["BUILD.bazel"],
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
 

@@ -1531,6 +1531,7 @@ fn a_command_line_sandbox_base_keeps_dx_from_adding_its_own() {
     assert_eq!(policy.verb_options("query", &[]), Vec::<String>::new());
 }
 
+#[cfg(unix)]
 const NESTED_RC: &str = "common --enable_platform_specific_config\nbuild:linux --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested\nbuild:macos --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested\nbuild:windows --test_env=DX_NESTED_SHARED=D:/dx-nested\n";
 
 fn nested_options(policy: &BazelRcPolicy, verb: &str, user: &[String]) -> Vec<String> {

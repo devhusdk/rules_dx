@@ -839,7 +839,6 @@ rust_test(
     crate_name = "cuda_gpu_facts_test",
     crate_root = "cuda_gpu_test.rs",
     deps = [
-        "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
     ],
 )

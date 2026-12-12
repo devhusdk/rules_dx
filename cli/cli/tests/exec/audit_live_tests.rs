@@ -1231,7 +1231,7 @@ fn real_secret_paths(harness: &Harness) -> (Vec<String>, Option<String>) {
     let mut paths: Vec<String> = findings
         .into_iter()
         .filter_map(|finding| finding.path)
-        .map(|path| dx_testing::posix_str(&path))
+        .map(|path| dx_path::posix_str(&path))
         .collect();
     paths.sort();
     paths.dedup();

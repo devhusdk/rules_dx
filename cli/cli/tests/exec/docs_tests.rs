@@ -143,7 +143,7 @@ fn docs_without_a_site_aggregates_every_shard_in_scope() {
     let (code, out, err) = harness.run(&["docs", "--output=text"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(err.contains("docs_index_failed"), "{err}");
-    let err_3 = dx_testing::posix_str(&err);
+    let err_3 = dx_path::posix_str(&err);
     assert!(
         err_3.contains("site_aggregate: shard '") && err_3.contains("/a/a.shard"),
         "{err_3}"

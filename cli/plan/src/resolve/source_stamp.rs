@@ -616,7 +616,7 @@ mod tests {
 
     #[test]
     fn a_directory_symlink_is_never_shared() {
-        use dx_testing::link_dir;
+        use dx_os_sys_core::fs::link_dir;
         let source = workspace();
         let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());

@@ -100,7 +100,7 @@ mod tests {
         fn changed_kept_files(&self) -> Vec<String> {
             let mut changed = Vec::new();
             for (path, bytes) in self.case.files() {
-                let rel = dx_testing::posix(&path);
+                let rel = dx_path::posix(&path);
                 if GENERATED.iter().any(|dir| rel.starts_with(dir)) {
                     continue;
                 }

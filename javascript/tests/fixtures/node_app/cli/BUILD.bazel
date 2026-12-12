@@ -64,6 +64,7 @@ rust_test(
         "REGISTRY_JSON": "$(rlocationpath //javascript/tests/fixtures/node_app/registry:packages.json)",
     },
     deps = [
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],

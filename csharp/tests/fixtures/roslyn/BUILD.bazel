@@ -54,7 +54,10 @@ rust_test(
     },
     tags = ["no-coverage"],
     target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
 )
 
 real_source_target(

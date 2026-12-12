@@ -35,9 +35,8 @@ mod tests {
         fn new(name: &str, options: &str) -> Self {
             let scratch = dx_test_scratch::tempdir(&format!("dart_analyze_{name}"));
             fs::create_dir_all(scratch.path().join("lib")).expect("mkdir");
-            let root = dx_testing::without_verbatim(
-                &fs::canonicalize(scratch.path()).expect("canonicalize"),
-            );
+            let root =
+                dx_path::without_verbatim(&fs::canonicalize(scratch.path()).expect("canonicalize"));
             let project = Self {
                 _scratch: scratch,
                 root,

@@ -938,7 +938,7 @@ mod tests {
         ] {
             fs::write(root.join(marker), "").expect("marker");
         }
-        dx_testing::link_dir(&root.join("pkg/a"), &root.join("linked")).expect("symlink");
+        dx_os_sys_core::fs::link_dir(&root.join("pkg/a"), &root.join("linked")).expect("symlink");
         fs::write(root.join("linked/BUILD.bazel"), "").expect("marker");
         let mut got = label_candidates_from_workspace(root, "", 100);
         got.sort();

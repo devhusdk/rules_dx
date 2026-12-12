@@ -102,7 +102,7 @@ fn maven_file_repo_rejects_symlinked_parents() {
     let outside = scratch.path().join("outside");
     fs::create_dir_all(&outside).expect("outside");
     fs::write(outside.join("sentinel"), b"keep").expect("sentinel");
-    dx_testing::link_dir(&outside, &outdir.join("demo-repo")).expect("link");
+    dx_os_sys_core::fs::link_dir(&outside, &outdir.join("demo-repo")).expect("link");
     let error = maven_build_file_repo(
         &MavenFiles {
             jar: &jar,

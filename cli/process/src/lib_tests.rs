@@ -1511,7 +1511,7 @@ pub(crate) fn link(target: &Path, link: &Path) -> io::Result<()> {
 #[cfg(windows)]
 pub(crate) fn link(target: &Path, link: &Path) -> io::Result<()> {
     if target.is_dir() {
-        dx_testing::link_dir(target, link)
+        dx_os_sys_core::fs::link_dir(target, link)
     } else {
         std::fs::hard_link(target, link)
     }

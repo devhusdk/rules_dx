@@ -473,7 +473,7 @@ mod tests {
         let root = temp();
         fs::create_dir_all(root.join("e2e/internal_bzl")).expect("dir");
         fs::create_dir_all(root.join("execroot/bazel-out")).expect("execroot");
-        dx_testing::link_dir(
+        dx_os_sys_core::fs::link_dir(
             &root.join("execroot/bazel-out"),
             &root.join("e2e/internal_bzl/bazel-out"),
         )

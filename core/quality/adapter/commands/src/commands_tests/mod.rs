@@ -16,7 +16,7 @@ fn argv_strings(invocation: &Invocation) -> Vec<String> {
     invocation
         .argv
         .iter()
-        .map(|arg| dx_testing::posix(Path::new(arg)))
+        .map(|arg| dx_path::posix(Path::new(arg)))
         .collect()
 }
 

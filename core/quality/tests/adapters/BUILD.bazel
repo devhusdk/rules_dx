@@ -65,6 +65,7 @@ rust_test(
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/adapter/markup:quality_parsers_markup",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 

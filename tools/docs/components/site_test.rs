@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use documentation_ir::proto::DocIr;
-    use dx_testing as _;
     use shard_test_support::shard;
 
     fn fixture() -> DocIr {

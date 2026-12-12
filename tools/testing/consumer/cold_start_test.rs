@@ -5,8 +5,7 @@ mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
 
-    use dx_testing::serde_json;
-    use dx_testing::serde_json::Value;
+    use serde_json::Value;
 
     const ANALYSIS_SUFFIX: &str = "_check";
 
@@ -117,7 +116,8 @@ mod tests {
     #[test]
     fn a_build_list_without_a_budget_and_a_budget_without_a_list_are_reported() {
         let stems: BTreeSet<&str> = ["go", "java", "java_check"].into_iter().collect();
-        let budget = dx_testing::serde_json::json!({"go": 1000i32, "java": 0i32, "rust": 7i32, "java_check": 3i32});
+        let budget =
+            serde_json::json!({"go": 1000i32, "java": 0i32, "rust": 7i32, "java_check": 3i32});
         assert_eq!(
             budget_problems(&stems, &budget),
             [

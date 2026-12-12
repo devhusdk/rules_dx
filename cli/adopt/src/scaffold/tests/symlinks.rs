@@ -1,6 +1,6 @@
 use crate::scaffold::tests::apply_init;
 use crate::scaffold::{entries as applied, scaffold_dest_within_root};
-use dx_testing::link_dir;
+use dx_os_sys_core::fs::link_dir;
 use std::fs;
 use std::path::Path;
 

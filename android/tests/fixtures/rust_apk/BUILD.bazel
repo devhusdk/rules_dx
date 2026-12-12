@@ -299,6 +299,7 @@ rust_test(
     tags = ["row:android"],
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
     deps = [
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
@@ -330,6 +331,7 @@ rust_test(
     },
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
     deps = [
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
@@ -361,6 +363,7 @@ rust_test(
     },
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
     deps = [
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
@@ -400,6 +403,7 @@ rust_test(
     },
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
     deps = [
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
@@ -428,6 +432,7 @@ rust_test(
     },
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
     deps = [
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],

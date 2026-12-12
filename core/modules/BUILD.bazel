@@ -76,6 +76,7 @@ rust_test(
         normal_dev = True,
     ) + [
         ":dx_platforms",
+        "//cli/path:dx_path",
         "//tools/testing:dx_testing",
     ],
 )

@@ -238,6 +238,7 @@ rust_test(
     tags = ["no-coverage"],
     deps = [
         "@dx_crates//flate2",
+        "@dx_crates//serde_json",
         "@dx_crates//tar",
         "@rules_dx//cli/test_scratch:dx_test_scratch",
         "@rules_dx//tools/testing:dx_testing",

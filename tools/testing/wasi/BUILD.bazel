@@ -13,6 +13,7 @@ rust_binary(
     deps = [
         "//rust:wasi_run",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 

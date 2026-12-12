@@ -19,7 +19,7 @@ pub(crate) fn combined(run: &Output) -> String {
 pub(crate) fn real_path(path: &Path) -> PathBuf {
     let resolved = fs::canonicalize(path)
         .unwrap_or_else(|error| panic!("resolve {}: {error}", path.display()));
-    dx_testing::without_verbatim(&resolved)
+    dx_path::without_verbatim(&resolved)
 }
 
 pub(crate) fn javabase() -> PathBuf {

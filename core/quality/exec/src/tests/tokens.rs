@@ -311,7 +311,7 @@ fn a_capture_names_the_exec_root_and_its_real_copy_only_by_token() {
     fs::create_dir_all(real.join("bin")).expect("bin");
     spawn::copy_executable(Path::new(&fake_tool()), &real.join("bin").join(&tool_name))
         .expect("copy tool");
-    dx_testing::link_dir(&real.join("bin"), &exec_root.join("bin")).expect("link bin");
+    dx_os_sys_core::fs::link_dir(&real.join("bin"), &exec_root.join("bin")).expect("link bin");
     let parent = root.join("scratch");
     fs::create_dir_all(&parent).expect("scratch parent");
     let tool = format!("{EXECROOT}/bin/{tool_name}");
@@ -402,7 +402,8 @@ fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
         &repo.join("bin").join(dx_path::host::host_filename("tool")),
     )
     .expect("copy tool");
-    dx_testing::link_dir(&repo, &exec_root.join("external").join("repo")).expect("link repo");
+    dx_os_sys_core::fs::link_dir(&repo, &exec_root.join("external").join("repo"))
+        .expect("link repo");
     let parent = root.join("scratch");
     fs::create_dir_all(&parent).expect("scratch parent");
     let output = joined(&root, &["out", "execroot", "_main", "bazel-out", "x"]);

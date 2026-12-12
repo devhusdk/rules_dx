@@ -81,6 +81,7 @@ E2E_CONSUMER_ENV = {
 }
 
 E2E_CONSUMER_DEPS = [
+    "//cli/path:dx_path",
     "//tools/testing:dx_testing",
     "//tools/testing/nested:dx_nested",
     "@dx_crates//serde_json",
@@ -204,6 +205,7 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
         "@dx_crates//toml",
     ],
 )
@@ -236,6 +238,7 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
         "@dx_crates//toml",
     ],
 )
@@ -500,6 +503,7 @@ rust_test(
     deps = [
         "//core/modules:dx_platforms",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 

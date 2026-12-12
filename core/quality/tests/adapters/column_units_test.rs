@@ -6,11 +6,11 @@ use quality_finding::common::FileFinding;
 use quality_parsers_markup::eslint::parse_eslint;
 use std::path::Path;
 
-use dx_testing::serde_json::Value;
 use quality_adapter::place_finding;
 use quality_commands::commands::{self, Invocation};
 use quality_commands::launch::ResolvedTool;
 use quality_finding::ColumnEncoding;
+use serde_json::Value;
 
 struct Run {
     code: Option<i32>,
@@ -68,7 +68,7 @@ fn byte_of(text: &str, marker: &str) -> u64 {
 }
 
 fn sarif_facts(stdout: &str) -> (String, Option<String>) {
-    let log: Value = dx_testing::must(dx_testing::serde_json::from_str(stdout), "SARIF output");
+    let log: Value = dx_testing::must(serde_json::from_str(stdout), "SARIF output");
     let version = log
         .pointer("/runs/0/tool/driver/version")
         .and_then(Value::as_str)

@@ -106,9 +106,7 @@ mod tests {
                     continue;
                 }
                 if path.extension().is_some_and(|ext| ext == "html") {
-                    out.push(dx_testing::posix(
-                        path.strip_prefix(root).expect("under root"),
-                    ));
+                    out.push(dx_path::posix(path.strip_prefix(root).expect("under root")));
                 }
             }
         }

@@ -8,7 +8,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use dx_testing::serde_json::{self, Value, json};
+    use serde_json::{self, Value, json};
 
     const MEMBER_ROOT: &str = "path+file:///rules_dx";
 

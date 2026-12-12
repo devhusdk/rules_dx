@@ -25,11 +25,11 @@ fn kubeconform_pins_local_schema_locations() {
     let invocation = kubeconform_check(Path::new(BIN), &config, &[doc]).expect("argv");
     let core = format!(
         "{}/{{{{.ResourceKind}}}}{{{{.KindSuffix}}}}.json",
-        dx_testing::posix(&config.core_dir)
+        dx_path::posix(&config.core_dir)
     );
     let crd = format!(
         "{}/{{{{.Group}}}}/{{{{.ResourceKind}}}}_{{{{.ResourceAPIVersion}}}}.json",
-        dx_testing::posix(&config.crd_dir)
+        dx_path::posix(&config.crd_dir)
     );
     assert_argv(
         &invocation,

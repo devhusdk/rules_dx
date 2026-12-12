@@ -104,7 +104,7 @@ fn scratch_root_resolves_a_symlinked_parent() {
     let real = base.join("real");
     fs::create_dir_all(&real).expect("real parent");
     let link = base.join("link");
-    dx_testing::link_dir(&real, &link).expect("parent link");
+    dx_os_sys_core::fs::link_dir(&real, &link).expect("parent link");
     let scratch = Scratch::create(&link).expect("scratch");
     assert!(scratch.root().starts_with(without_verbatim(
         real.canonicalize().expect("canonical real")
@@ -116,7 +116,7 @@ fn scratch_root_resolves_a_symlinked_parent() {
 #[test]
 fn scratch_root_is_a_drive_path_with_backslashes() {
     let base = temp("drive");
-    let forward = PathBuf::from(dx_testing::posix(&base));
+    let forward = PathBuf::from(dx_path::posix(&base));
     let scratch = Scratch::create(&forward).expect("scratch");
     let text = scratch.root().to_string_lossy().into_owned();
     assert!(!text.contains('/') && !text.starts_with(r"\\"), "{text}");

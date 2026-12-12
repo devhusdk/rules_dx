@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use documentation_ir::validate_shard;
-    use dx_testing as _;
     use shard_test_support::{line_of, shard, symbol};
 
     #[test]

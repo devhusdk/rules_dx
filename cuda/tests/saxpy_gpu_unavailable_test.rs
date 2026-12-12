@@ -4,8 +4,8 @@ mod tests {
 
     use dx_testing::assert_exit_code;
     use dx_testing::env_file;
-    use dx_testing::serde_json::{Value, from_str, json};
     use dx_testing_image::fatbin;
+    use serde_json::{Value, from_str, json};
 
     #[test]
     fn a_host_without_a_visible_gpu_fails_as_unavailable() {

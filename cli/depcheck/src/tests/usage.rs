@@ -42,7 +42,7 @@ fn a_starred_manifest_matches_any_stem() {
 fn a_symlink_back_to_an_ancestor_is_not_walked() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     dx_testing::write(&dir.path().join("src/lib.rs"), "fn main() {}\n");
-    dx_testing::link_dir(dir.path(), &dir.path().join("src/loop")).expect("link");
+    dx_os_sys_core::fs::link_dir(dir.path(), &dir.path().join("src/loop")).expect("link");
     let files = usage::collect_sources(dir.path(), None).expect("walk");
     assert_eq!(files, vec![dir.path().join("src/lib.rs")]);
     dx_testing::write(&dir.path().join("main.go"), "package main\n");
@@ -58,9 +58,9 @@ fn an_unreadable_go_source_fails_the_missing_scan() {
     let locked = dir.path().join("main.go");
     let partner = dir.path().join("partner");
     fs::create_dir_all(&partner).expect("partner");
-    dx_testing::link_dir(&partner, &locked).expect("link");
+    dx_os_sys_core::fs::link_dir(&partner, &locked).expect("link");
     fs::remove_dir(&partner).expect("remove partner");
-    dx_testing::link_dir(&locked, &partner).expect("link back");
+    dx_os_sys_core::fs::link_dir(&locked, &partner).expect("link back");
     let found = find_missing_go(&manifest, dir.path(), &[]);
     assert_unreadable_sources(found.expect_err("unreadable source"), &locked);
 }

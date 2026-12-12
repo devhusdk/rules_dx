@@ -108,7 +108,7 @@ mod tests {
         let dir = scratch.path().to_path_buf();
         let run = registry(&["where", "--flag", "two words"], Some(dir.as_path()));
         assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
-        let text = dx_testing::posix_str(&stdout(&run));
+        let text = dx_path::posix_str(&stdout(&run));
         let lines: Vec<&str> = text.lines().collect();
         let entry = lines[0].strip_prefix("entry ").expect("entry line");
         assert!(

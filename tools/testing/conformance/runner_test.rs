@@ -281,7 +281,7 @@ mod tests {
     #[cfg(windows)]
     fn link_entry(target: &Path, link: &Path) -> io::Result<()> {
         if target.is_dir() {
-            dx_testing::link_dir(target, link)
+            dx_os_sys_core::fs::link_dir(target, link)
         } else {
             std::os::windows::fs::symlink_file(target, link)
         }

@@ -110,19 +110,17 @@ fn a_symlink_is_keyed_by_its_target_not_the_target_content() {
 }
 
 #[test]
-fn bazelignore_hides_a_directory_and_everything_below_it() {
+fn bazelignored_trees_count_and_node_modules_does_not() {
     let root = tempdir("dx-digest-ignore-");
-    write(
-        root.path(),
-        ".bazelignore",
-        "# vendored\nvendor/\n./third_party\n",
-    )
-    .unwrap();
-    write(root.path(), "vendor/lib/a.txt", "x\n").unwrap();
-    write(root.path(), "third_party/b.txt", "x\n").unwrap();
-    write(root.path(), "src/vendor/c.txt", "x\n").unwrap();
+    write(root.path(), ".bazelignore", "lua/tests/consumer\n").unwrap();
+    write(root.path(), "lua/tests/consumer/hello.lua", "x\n").unwrap();
+    write(root.path(), "node_modules/a/index.js", "x\n").unwrap();
+    write(root.path(), "web/node_modules/b/index.js", "x\n").unwrap();
     let table = fresh(root.path());
-    assert_eq!(paths(&table), [".bazelignore", "src/vendor/c.txt"]);
+    assert_eq!(
+        paths(&table),
+        [".bazelignore", "lua/tests/consumer/hello.lua"]
+    );
 }
 
 #[test]

@@ -3,7 +3,6 @@ use std::sync::OnceLock;
 use alloc::collections::{BTreeMap, BTreeSet};
 
 use crate::resolve::RuleGraph;
-use crate::resolve::extension_scope::Scope;
 
 pub(super) const ROOT_MODULE: &str = "MODULE.bazel";
 
@@ -31,15 +30,6 @@ pub struct AffectedSelection {
     pub targets: Vec<String>,
     pub widened: Vec<WidenedScope>,
 }
-
-pub(super) struct ModuleEdit {
-    pub(super) loads: Vec<String>,
-    pub(super) modules: BTreeSet<String>,
-    pub(super) path: String,
-    pub(super) scopes: BTreeSet<Scope>,
-}
-
-pub(super) type ModuleFiles = (Vec<Option<String>>, Vec<dx_module_bazel::ModuleFile>);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Fallback {

@@ -14,12 +14,10 @@ pub mod graph_memo;
 pub mod implicit_cache;
 pub mod info_cache;
 pub(crate) mod lock_inputs;
-pub(crate) mod module_diff;
 pub(crate) mod module_inputs;
 pub mod module_scan;
 pub mod packages;
 pub mod query;
-pub(crate) mod rc_diff;
 pub mod repository_query;
 pub mod rule_graph;
 pub mod run_deploy;
@@ -29,11 +27,12 @@ pub mod source_stamp;
 pub mod test_map;
 pub mod types;
 
+pub use changed::digest_table::Table;
 pub use changed::{
-    AffectedSelection, AspectWidening, RepoDigests, WidenedScope, changed_repos, collect_range,
-    collect_working_tree, git_exit_detail, local_override_changes, merge_base,
-    missing_base_shallow_error, repo_digests, resolve_affected, resolve_changed_repos,
-    shallow_clone,
+    AffectedSelection, AspectWidening, Baseline, BaselineStore, Comparison, LocalBaselineStore,
+    ModuleState, RepoDigests, WidenedScope, baseline_id, baseline_key, changed_repos, compare,
+    git_exit_detail, head_state, merge_base, missing_base_shallow_error, repo_digests,
+    resolve_affected, resolve_changed_repos, shallow_clone,
 };
 pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, owners_in_graph, parse_owners,

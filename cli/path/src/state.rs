@@ -34,6 +34,7 @@ pub const GENERATE_CLEAN: &str = "generate_clean";
 pub const MODULE_FRESH: &str = "module_fresh";
 pub const REMOTE_CACHE_LAST_RUN: &str = "remote_cache_last_run.json";
 pub const DIGEST_STAT_CACHE: &str = "digest_stat_cache";
+pub const AFFECTED_BASELINE: &str = "affected_baseline";
 
 pub const LOCAL_ENTRIES: [&str; 13] = [
     SETUPS,
@@ -51,7 +52,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_FINGERPRINT,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 21] = [
+pub const CLEAN_ENTRIES: [&str; 22] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -73,6 +74,7 @@ pub const CLEAN_ENTRIES: [&str; 21] = [
     MODULE_FRESH,
     REMOTE_CACHE_LAST_RUN,
     DIGEST_STAT_CACHE,
+    AFFECTED_BASELINE,
 ];
 
 #[must_use]
@@ -115,6 +117,12 @@ pub fn sync_lock_path(workspace: &Path) -> PathBuf {
 #[inline]
 pub fn digest_stat_cache_path(workspace: &Path) -> PathBuf {
     local_dir(workspace).join(DIGEST_STAT_CACHE)
+}
+
+#[must_use]
+#[inline]
+pub fn affected_baseline_dir(workspace: &Path) -> PathBuf {
+    local_dir(workspace).join(AFFECTED_BASELINE)
 }
 
 #[must_use]

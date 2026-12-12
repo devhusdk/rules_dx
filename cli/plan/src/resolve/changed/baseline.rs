@@ -1,0 +1,486 @@
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use alloc::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::digest_table::{self, Diff, StatCache, Table};
+use super::repo_digest::{RepoDigests, changed_repos, repo_digests};
+use super::scope::is_build_input;
+use super::types::{ROOT_LOCK, ROOT_MODULE};
+use super::workspace_inputs::{is_lock_input, module_inputs_of};
+use crate::resolve::QueryRunner;
+use crate::resolve::module_inputs::registered_repo;
+
+const MAGIC: [u8; 4] = *b"DXBL";
+const VERSION: u8 = 1;
+const REGISTRATIONS: [&str; 2] = ["register_toolchains", "register_execution_platforms"];
+
+pub trait BaselineStore {
+    fn load(&self, key: &str) -> Result<Option<Vec<u8>>, dx_error::DxError>;
+    fn save(&self, key: &str, blob: &[u8]) -> Result<(), dx_error::DxError>;
+}
+
+#[derive(Debug, Clone)]
+pub struct LocalBaselineStore {
+    dir: PathBuf,
+}
+
+impl LocalBaselineStore {
+    #[inline]
+    #[must_use]
+    pub fn new(workspace: &Path) -> Self {
+        Self {
+            dir: dx_path::state::affected_baseline_dir(workspace),
+        }
+    }
+}
+
+impl BaselineStore for LocalBaselineStore {
+    #[inline]
+    fn load(&self, key: &str) -> Result<Option<Vec<u8>>, dx_error::DxError> {
+        let path = self.dir.join(key);
+        match fs::read(&path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(dx_error::DxError::from_io(
+                format!("cannot read {}: {error}", path.display()),
+                &error,
+            )),
+        }
+    }
+
+    #[inline]
+    fn save(&self, key: &str, blob: &[u8]) -> Result<(), dx_error::DxError> {
+        let path = self.dir.join(key);
+        fs::create_dir_all(&self.dir)
+            .and_then(|()| dx_atomic_fs::write_atomic(&path, blob))
+            .map_err(|error| {
+                dx_error::DxError::from_io(
+                    format!("cannot write {}: {error}", path.display()),
+                    &error,
+                )
+            })
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModuleState {
+    pub mapping: BTreeMap<String, String>,
+    pub registrations: Vec<String>,
+    pub repos: RepoDigests,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Extras {
+    builds: BTreeMap<String, String>,
+    config: String,
+    module: ModuleState,
+    outside: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Baseline {
+    pub builds: BTreeMap<String, String>,
+    pub config: String,
+    pub module: ModuleState,
+    pub outside: BTreeMap<String, String>,
+    pub table: Table,
+}
+
+impl Baseline {
+    #[inline]
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let table = self.table.encode();
+        let extras = Extras {
+            builds: self.builds.clone(),
+            config: self.config.clone(),
+            module: self.module.clone(),
+            outside: self.outside.clone(),
+        };
+        let mut out = MAGIC.to_vec();
+        out.push(VERSION);
+        out.extend_from_slice(&(table.len() as u64).to_le_bytes());
+        out.extend_from_slice(&table);
+        out.extend_from_slice(&serde_json::to_vec(&extras).unwrap_or_default());
+        out
+    }
+
+    #[inline]
+    pub fn decode(bytes: &[u8]) -> Result<Self, dx_error::DxError> {
+        let malformed = || {
+            dx_error::DxError::infra(format!(
+                "the stored baseline is not version {VERSION} or is truncated"
+            ))
+        };
+        let rest = bytes
+            .strip_prefix(&MAGIC)
+            .and_then(|tail| tail.strip_prefix(&[VERSION]))
+            .ok_or_else(malformed)?;
+        let (len, rest) = rest.split_first_chunk::<8>().ok_or_else(malformed)?;
+        let len = usize::try_from(u64::from_le_bytes(*len)).map_err(|_ignored| malformed())?;
+        let (table, extras) = rest.split_at_checked(len).ok_or_else(malformed)?;
+        let table = Table::decode(table).map_err(|_ignored| malformed())?;
+        let extras: Extras = serde_json::from_slice(extras).map_err(|_ignored| malformed())?;
+        Ok(Self {
+            builds: extras.builds,
+            config: extras.config,
+            module: extras.module,
+            outside: extras.outside,
+            table,
+        })
+    }
+}
+
+#[inline]
+#[must_use]
+pub fn baseline_id(blob: &[u8]) -> String {
+    dx_digest::Digest::blake3(blob)
+        .to_hex()
+        .chars()
+        .take(12)
+        .collect()
+}
+
+#[inline]
+#[must_use]
+pub fn baseline_key(parts: &[&str]) -> String {
+    let mut fields = dx_digest::Fields::new();
+    fields.field(&[VERSION]);
+    for part in parts {
+        fields.field(part.as_bytes());
+    }
+    dx_digest::to_hex(&fields.blake3())
+}
+
+#[inline]
+pub fn head_state(
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+    previous: Option<&Baseline>,
+) -> Result<Baseline, dx_error::DxError> {
+    let table = digest_table::scan(workspace)
+        .map_err(|error| dx_error::DxError::infra(format!("cannot digest the tree: {error}")))?;
+    let module = match previous {
+        Some(base)
+            if !reaches_module(&digest_table::diff(&base.table, &table), base, workspace) =>
+        {
+            base.module.clone()
+        }
+        _ => module_state(workspace, runner, startup_options)?,
+    };
+    Ok(Baseline {
+        builds: build_files(workspace, &table, previous),
+        config: config_digest(workspace)?,
+        module,
+        outside: outside_digests(workspace),
+        table,
+    })
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Comparison {
+    pub changes: Vec<dx_adopt::GitChange>,
+    pub full_run: Vec<String>,
+    pub repos: BTreeSet<String>,
+}
+
+#[inline]
+#[must_use]
+pub fn compare(base: &Baseline, head: &Baseline, workspace: &Path) -> Comparison {
+    let diff = digest_table::diff(&base.table, &head.table);
+    let mut full_run = Vec::new();
+    if base.config != head.config {
+        full_run.push(format!("{} config changed", dx_path::state::DX_DIR));
+    }
+    for (path, digest) in &head.outside {
+        if base.outside.get(path) != Some(digest) {
+            full_run.push(format!("local_path_override {path}"));
+        }
+    }
+    if base.module.registrations != head.module.registrations {
+        full_run.push("toolchain registration changed".to_owned());
+    }
+    let mut repos = changed_repos(&base.module.repos, &head.module.repos);
+    for (name, canonical) in &head.module.mapping {
+        if base.module.mapping.get(name) != Some(canonical) {
+            repos.extend([canonical.clone()]);
+            repos.extend(base.module.mapping.get(name).cloned());
+        }
+    }
+    let head_repos = head.module.repos.map();
+    for removed in base
+        .module
+        .repos
+        .map()
+        .keys()
+        .filter(|repo| !head_repos.contains_key(*repo))
+    {
+        match hub_prefix(removed) {
+            Some(prefix) => repos.extend(
+                head_repos
+                    .keys()
+                    .filter(|repo| repo.starts_with(prefix))
+                    .cloned(),
+            ),
+            None => full_run.push(format!("removed external repo @@{removed}")),
+        }
+    }
+    repos.retain(|repo| head_repos.contains_key(repo));
+    let toolchain_repos: BTreeSet<&String> = head
+        .module
+        .registrations
+        .iter()
+        .flat_map(|pattern| registered_names(pattern))
+        .filter_map(|name| head.module.mapping.get(name))
+        .filter_map(|canonical| {
+            canonical
+                .split_once('+')
+                .map(|(module, _)| format!("{module}+"))
+        })
+        .filter_map(|prefix| repos.iter().find(|repo| repo.starts_with(&prefix)))
+        .collect();
+    full_run.extend(
+        toolchain_repos
+            .into_iter()
+            .map(|repo| format!("changed toolchain repo @@{repo}")),
+    );
+    if repos.is_empty() {
+        let (hubs, inputs) = module_inputs_of(workspace);
+        full_run.extend(
+            diff.paths()
+                .into_iter()
+                .filter(|path| !is_module_file(path))
+                .filter(|path| {
+                    is_lock_input(path, &hubs)
+                        || inputs.contains(path)
+                        || inputs.routed.contains(*path)
+                })
+                .map(|path| format!("{path} changed, but no external repo did")),
+        );
+    }
+    full_run.sort();
+    full_run.dedup();
+    Comparison {
+        changes: changes_of(&diff),
+        full_run,
+        repos,
+    }
+}
+
+fn build_files(
+    workspace: &Path,
+    table: &Table,
+    previous: Option<&Baseline>,
+) -> BTreeMap<String, String> {
+    table
+        .iter()
+        .filter(|(path, _)| is_build_input(path))
+        .filter_map(|(path, entry)| {
+            let kept = previous
+                .filter(|base| base.table.get(path) == Some(entry))
+                .and_then(|base| base.builds.get(path).cloned());
+            let text = kept.or_else(|| fs::read_to_string(workspace.join(path)).ok())?;
+            Some((path.to_owned(), text))
+        })
+        .collect()
+}
+
+fn changes_of(diff: &Diff) -> Vec<dx_adopt::GitChange> {
+    let change = |path: &String, kind| dx_adopt::GitChange {
+        from: None,
+        kind,
+        path: path.clone(),
+    };
+    let mut changes: Vec<dx_adopt::GitChange> = diff
+        .added
+        .iter()
+        .map(|path| change(path, dx_adopt::ChangeKind::Added))
+        .chain(
+            diff.removed
+                .iter()
+                .map(|path| change(path, dx_adopt::ChangeKind::Deleted)),
+        )
+        .chain(
+            diff.modified
+                .iter()
+                .map(|path| change(path, dx_adopt::ChangeKind::Modified)),
+        )
+        .collect();
+    changes.sort_by(|left, right| left.path.cmp(&right.path));
+    changes
+}
+
+fn hub_prefix(repo: &str) -> Option<&str> {
+    let (prefix, name) = repo.rsplit_once('+')?;
+    if prefix.contains('+') && !name.is_empty() {
+        repo.get(..=prefix.len())
+    } else {
+        None
+    }
+}
+
+fn registered_names(pattern: &str) -> impl Iterator<Item = &str> {
+    pattern.split(['"', '\'']).filter_map(registered_repo)
+}
+
+fn is_module_file(path: &str) -> bool {
+    path == ROOT_MODULE || path == ROOT_LOCK || path.ends_with(".MODULE.bazel")
+}
+
+fn reaches_module(diff: &Diff, base: &Baseline, workspace: &Path) -> bool {
+    let paths = diff.paths();
+    if paths.is_empty() {
+        return false;
+    }
+    let (hubs, inputs) = module_inputs_of(workspace);
+    paths.into_iter().any(|path| {
+        is_module_file(path)
+            || Path::new(path).extension().is_some_and(|ext| ext == "bzl")
+            || base.module.repos.files().contains(path)
+            || is_lock_input(path, &hubs)
+            || inputs.contains(path)
+            || inputs.routed.contains(path)
+    })
+}
+
+fn module_state(
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<ModuleState, dx_error::DxError> {
+    Ok(ModuleState {
+        mapping: main_mapping(workspace, runner, startup_options)?,
+        registrations: registrations(workspace)?,
+        repos: repo_digests(workspace, runner, startup_options)?,
+    })
+}
+
+fn main_mapping(
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<BTreeMap<String, String>, dx_error::DxError> {
+    let mut argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Mod, startup_options);
+    argv.extend(["dump_repo_mapping".to_owned(), String::new()]);
+    let result = runner.run_query(&argv, workspace).map_err(|error| {
+        dx_error::DxError::infra(format!("bazel mod dump_repo_mapping: {error}"))
+    })?;
+    if result.code != Some(0i32) {
+        return Err(dx_error::DxError::infra(format!(
+            "bazel mod dump_repo_mapping exited with {}: {}",
+            result
+                .code
+                .map_or_else(|| "a signal".to_owned(), |code| code.to_string()),
+            String::from_utf8_lossy(&result.stderr).trim()
+        )));
+    }
+    let mapping: Value = serde_json::from_slice(&result.stdout).map_err(|error| {
+        dx_error::DxError::infra(format!("bazel mod dump_repo_mapping output: {error}"))
+    })?;
+    Ok(mapping
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, canonical)| Some((name.clone(), canonical.as_str()?.to_owned())))
+        .collect())
+}
+
+fn registrations(workspace: &Path) -> Result<Vec<String>, dx_error::DxError> {
+    let read = |rel: &str| {
+        fs::read_to_string(workspace.join(rel)).map_err(|error| format!("{rel}: {error}"))
+    };
+    let text = match read(ROOT_MODULE) {
+        Ok(text) => text,
+        Err(_) if !workspace.join(ROOT_MODULE).exists() => return Ok(Vec::new()),
+        Err(error) => return Err(dx_error::DxError::infra(format!("cannot read {error}"))),
+    };
+    let read_include = |label: &str| read(&dx_module_bazel::label_path(label)?);
+    let files = dx_module_bazel::load_with_includes(&text, &read_include)
+        .map_err(|error| dx_error::DxError::infra(format!("cannot read {ROOT_MODULE}: {error}")))?;
+    let mut found: Vec<String> = files
+        .iter()
+        .flat_map(|file| {
+            file.calls()
+                .iter()
+                .filter(|call| REGISTRATIONS.contains(&call.name.as_str()))
+                .map(|call| {
+                    file.source()
+                        .get(call.span.clone())
+                        .unwrap_or_default()
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+        })
+        .collect();
+    found.sort();
+    Ok(found)
+}
+
+fn config_digest(workspace: &Path) -> Result<String, dx_error::DxError> {
+    let root = dx_path::state::dx_dir(workspace);
+    let local = dx_path::state::local_dir(workspace);
+    let mut fields = dx_digest::Fields::new();
+    let mut pending = vec![root.clone()];
+    let mut files = Vec::new();
+    while let Some(dir) = pending.pop() {
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                return Err(dx_error::DxError::from_io(
+                    format!("cannot read {}: {error}", dir.display()),
+                    &error,
+                ));
+            }
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if path == local {
+                continue;
+            }
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                pending.push(path);
+            } else {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    for path in files {
+        let bytes = fs::read(&path).map_err(|error| {
+            dx_error::DxError::from_io(format!("cannot read {}: {error}", path.display()), &error)
+        })?;
+        fields.field(dx_path::posix(path.strip_prefix(&root).unwrap_or(&path)).as_bytes());
+        fields.field(&dx_digest::blake3(&bytes));
+    }
+    Ok(dx_digest::to_hex(&fields.blake3()))
+}
+
+fn outside_digests(workspace: &Path) -> BTreeMap<String, String> {
+    let text = fs::read_to_string(workspace.join(ROOT_MODULE)).unwrap_or_default();
+    dx_adopt::local_path_overrides(&text)
+        .into_iter()
+        .map(|path| path.replace('\\', "/"))
+        .filter(|path| Path::new(path).is_absolute() || path.split('/').any(|part| part == ".."))
+        .map(|path| {
+            let digest = digest_table::scan_with(
+                &workspace.join(&path),
+                &mut StatCache::default(),
+                SystemTime::now(),
+            )
+            .map_or_else(
+                |error| format!("unreadable: {error}"),
+                |(table, _stats)| dx_digest::Digest::blake3(&table.encode()).to_hex(),
+            );
+            (path, digest)
+        })
+        .collect()
+}

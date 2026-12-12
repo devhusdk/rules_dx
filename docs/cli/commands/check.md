@@ -21,12 +21,12 @@ Locally, run `dx check` on the paths you changed:
 dx check --apply //pkg/...
 ```
 
-In a CI pull request job, run `dx check --affected --base=HEAD^1`.
+In a CI pull request job, run `dx check --affected`.
 
 ## Usage
 
 ```text
-dx check [--here] [--coverage] [--affected [--since <ref>|--base <ref>] [--plan-only] [--lint-scope direct|closure]] [--apply] [--diff] [--unsafe] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources|results=<dest>] [scope...] [-- bazel-options...]
+dx check [--here] [--coverage] [--affected [--plan-only] [--lint-scope direct|closure]] [--apply] [--diff] [--unsafe] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources|results=<dest>] [scope...] [-- bazel-options...]
 ```
 
 Args after `--` go to Bazel.
@@ -41,8 +41,6 @@ Args after `--` go to Bazel.
 | `--here` | Use the current directory tree: `//path/...`, or `//...` at the workspace root. |
 | `--affected` | Only targets affected by changes since the base (for CI PR jobs). Runs only their tests in the last phase. |
 | `--coverage` | With `--affected` or the whole `//...` scope, run the tests that take coverage under coverage. With a narrower scope, `--here` or `--apply`, exits `2`. |
-| `--since <ref>` | With `--affected`: compare against this git ref instead of the merge-base with the default branch. Without `--affected`, exits `2`. |
-| `--base <ref>` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. Without `--affected`, exits `2`. |
 | `--plan-only` | With `--affected`: print the affected plan and exit `0` without building, linting or testing. Without `--affected`, exits `2`. |
 | `--lint-scope direct\|closure` | With `--affected`: the lint phase adds the direct dependents (`direct`, the default) or every dependent (`closure`). Without `--affected`, exits `2`. |
 | `--fail-on info\|warning\|error` | Fail on findings of this severity or worse. Applies to `format`, `lint` and `typecheck`. |
@@ -64,7 +62,7 @@ Args after `--` go to Bazel.
 A scope picks what to check. Pass a label such as `//pkg:target` (one Bazel target), a pattern such as `//pkg/...` (every target in `pkg` and below), or a workspace file or directory. With no scope, dx checks `//...`, every target in the workspace.
 
 - `--here` uses the current directory tree.
-- `--affected` uses the targets changed since the merge-base with the default branch (or with `--base <ref>`), or since `--since <ref>`, plus the targets that depend on them. Targets tagged `manual` are left out unless you name them. A changed file no target uses, such as a README, selects nothing. See [Scope defaults](scope-defaults.md#--affected) for what each kind of change selects. The format phase uses only the targets that read a changed file. The lint phase adds the targets that depend on them directly. It adds every target that depends on them with `--lint-scope closure` or when a dependency version changes. The format, lint and typecheck phases leave out `filegroup`, `genquery`, `genrule`, `starlark_doc_extract` and `test_suite` targets, which report no findings. A format, lint or typecheck phase with no affected targets prints `no affected targets` and runs nothing. A package that fails to load is left out of the affected targets and listed under `skipped_packages` in the `--output=json` `affected` result, and dx prints one `dx: warning: skipped ... packages that fail to load` line. The run fails only when a changed file is in such a package.
+- `--affected` uses the targets whose files changed since the last green run of the same command, plus the targets that depend on them. It is for CI pull request jobs. Targets tagged `manual` are left out unless you name them. A changed file no target uses, such as a README, selects nothing. See [Scope defaults](scope-defaults.md#--affected) for what each kind of change selects. The format phase uses only the targets that read a changed file. The lint phase adds the targets that depend on them directly. It adds every target that depends on them with `--lint-scope closure` or when a dependency version changes. The format, lint and typecheck phases leave out `filegroup`, `genquery`, `genrule`, `starlark_doc_extract` and `test_suite` targets, which report no findings. A format, lint or typecheck phase with no affected targets prints `no affected targets` and runs nothing. A package that fails to load is left out of the affected targets and listed under `skipped_packages` in the `--output=json` `affected` result, and dx prints one `dx: warning: skipped ... packages that fail to load` line. The run fails only when a changed file is in such a package.
 - `--here` does not combine with scopes or `--affected`.
 - `--affected` with scopes keeps only the affected targets inside them.
 - With nothing affected, dx prints `no affected targets`, runs no phase, and exits `0`. With `--diff`, that line goes to stderr and stdout stays empty.
@@ -101,11 +99,11 @@ Set this in `dx.toml` to lint commit subjects:
 commits = "conventional"
 ```
 
-Then `dx check --affected` checks every commit subject since the merge-base. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. The check runs even when nothing is affected. It does not run under `--apply`. Without the key, it is off.
+Then `dx check --affected` checks every commit subject since the merge base of `HEAD` with `[affected] base` in `dx.toml`, else the default branch. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. The check runs even when nothing is affected. It does not run under `--apply`. Without the key, it is off.
 
 ### Released patch fixes
 
-In a workspace with `patches/upstream.py`, as in rules_dx itself, `dx check --affected` reads the `Upstream:` line of each patch of a `single_version_override` whose version changed since the merge-base. It runs `//patches:upstream` for them. A patch whose upstream fixes are all in a release at or below the new version is a `warning`, and the run exits `1`. When `//patches:upstream` cannot run, dx prints a warning and goes on. It does not run under `--apply`.
+In a workspace with `patches/upstream.py`, as in rules_dx itself, `dx check --affected` reads the `Upstream:` line of each patch of a `single_version_override` whose version changed since the baseline. It runs `//patches:upstream` for them. A patch whose upstream fixes are all in a release at or below the new version is a `warning`, and the run exits `1`. When `//patches:upstream` cannot run, dx prints a warning and goes on. It does not run under `--apply`.
 
 ### Build output check
 

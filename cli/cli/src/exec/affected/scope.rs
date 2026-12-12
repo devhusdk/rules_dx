@@ -9,10 +9,9 @@ use dx_plan::args::Command;
 use dx_plan::plan::registry;
 use dx_plan::resolve::base::PlanError;
 use dx_plan::resolve::{
-    AffectedSelection, AspectWidening, QueryRunner, RuleGraph, WidenedScope, collect_range,
-    collect_working_tree, exclude, local_override_changes, resolve_affected,
+    AffectedSelection, AspectWidening, Baseline, Comparison, QueryRunner, RuleGraph, WidenedScope,
+    exclude, resolve_affected,
 };
-use dx_process_core::capture;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -103,36 +102,31 @@ pub(super) fn scope_to_graph(
     Ok(())
 }
 
+pub(crate) struct Changes {
+    pub(crate) base: String,
+    pub(crate) comparison: Comparison,
+    pub(crate) previous: Option<Baseline>,
+}
+
 pub(crate) fn plan(
     command: Command,
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
     aspect_labels: &[String],
-    base: String,
+    changes: Changes,
     scoping: Scoping<'_>,
 ) -> Result<AffectedPlan, PlanError> {
-    let git = capture::git_program().to_path_buf();
-    let mut changes = collect_range(&git, workspace, runner, &base, "HEAD")
-        .map_err(|error| PlanError::Git(error.to_string()))?;
-    changes.extend(
-        collect_working_tree(&git, workspace, runner)
-            .map_err(|error| PlanError::Git(error.to_string()))?,
-    );
-    let changes_2 = dx_adopt::dedupe_changes(changes);
-    let overrides = local_override_changes(&git, workspace, runner, &base)
-        .map_err(|error| PlanError::Git(error.to_string()))?;
-    let mut changed_files: Vec<String> = overrides.clone();
-    for change in &changes_2 {
-        changed_files.push(change.path.clone());
-        if let Some(from) = change.from.as_ref() {
-            changed_files.push(from.clone());
-        }
-    }
+    let Comparison {
+        changes: diff,
+        full_run,
+        repos,
+    } = changes.comparison;
+    let mut changed_files: Vec<String> = diff.iter().map(|change| change.path.clone()).collect();
     changed_files.sort();
     changed_files.dedup();
     let mut plan = AffectedPlan {
-        base,
+        base: changes.base,
         changed_files,
         coverage_tests: None,
         format: Vec::new(),
@@ -148,31 +142,46 @@ pub(crate) fn plan(
         whole_repo: false,
         widened: Vec::new(),
     };
-    if changes_2.is_empty() && overrides.is_empty() {
+    if !full_run.is_empty() {
+        plan.widened = full_run.into_iter().map(everything_for).collect();
+        if command == Command::Generate {
+            plan.targets = vec!["//...".to_owned()];
+            plan.whole_repo = true;
+            return Ok(plan);
+        }
+        let mut selection = AffectedSelection {
+            targets: vec!["//...".to_owned()],
+            widened: Vec::new(),
+            aspect_widened: Vec::new(),
+            graph: None,
+        };
+        whole_repo_plan(
+            &mut plan,
+            &mut selection,
+            command,
+            workspace,
+            runner,
+            startup_options,
+            scoping,
+        )?;
+        return Ok(plan);
+    }
+    if diff.is_empty() && repos.is_empty() {
         return Ok(plan);
     }
     if command == Command::Generate {
         plan.targets = generate_scope(workspace, &plan.changed_files);
         return Ok(plan);
     }
-    let mut selection = if changes_2.is_empty() {
-        AffectedSelection {
-            targets: Vec::new(),
-            widened: Vec::new(),
-            aspect_widened: Vec::new(),
-            graph: None,
-        }
-    } else {
-        resolve_affected(
-            &changes_2,
-            workspace,
-            runner,
-            startup_options,
-            aspect_labels,
-            Some((git.as_path(), plan.base.as_str())),
-        )?
-    };
-    widen_overrides(&mut selection, &overrides);
+    let mut selection = resolve_affected(
+        &diff,
+        &repos,
+        workspace,
+        runner,
+        startup_options,
+        aspect_labels,
+        changes.previous.as_ref(),
+    )?;
     if let Some(graph) = selection.graph.as_ref() {
         plan.skipped_packages = graph.unloaded_packages();
     }
@@ -221,19 +230,6 @@ pub(crate) fn plan(
         )?;
     }
     Ok(plan)
-}
-
-pub(super) fn widen_overrides(selection: &mut AffectedSelection, overrides: &[String]) {
-    for path in overrides {
-        selection.widened.push(WidenedScope {
-            scope: "//...".to_owned(),
-            reason: format!("local_path_override {path}"),
-            repos: Vec::new(),
-        });
-    }
-    if !overrides.is_empty() {
-        selection.targets = vec!["//...".to_owned()];
-    }
 }
 
 pub(super) fn whole_repo_plan(

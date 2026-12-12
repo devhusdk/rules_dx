@@ -431,11 +431,11 @@ where
     if here && !targets.is_empty() {
         return Err(ArgsError::ConflictingHere);
     }
-    if since.is_some() && !affected {
-        return Err(ArgsError::SinceNeedsAffected);
+    if since.is_some() {
+        return Err(ArgsError::SinceRemoved);
     }
-    if base.is_some() && !affected {
-        return Err(ArgsError::BaseNeedsAffected);
+    if base.is_some() {
+        return Err(ArgsError::BaseRemoved);
     }
     if lint_scope.is_some() && !affected {
         return Err(ArgsError::LintScopeNeedsAffected);
@@ -798,8 +798,6 @@ where
         to,
         here,
         affected,
-        since,
-        base,
         lint_closure: lint_scope.as_deref() == Some("closure"),
         plan_only,
         affected_handoff: None,

@@ -70,7 +70,7 @@ mod tests {
                     "TESTS",
                     "--test_tag_filters=-audit --build_tag_filters=-resources:nested_bazel:1",
                 ),
-                ("SCOPE", "--affected --base=HEAD^1"),
+                ("SCOPE", "--affected"),
             ],
             &[
                 ("BAZEL_CONFIG", "--config=ci --config=ci-pr"),

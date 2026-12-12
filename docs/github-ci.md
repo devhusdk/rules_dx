@@ -105,6 +105,7 @@ On pull requests, `check` and `build` run with `--affected`, which picks only th
 - `build` still runs: `check` builds only what its phases and the tests need, not every target in scope.
 - Set `affected_on_pr: false` to use `//...` on pull requests.
 - When the checkout is not a merge commit, scoped checks warn and run `//...`.
+- `--affected` compares with the baseline the last green run on the runner saved in `.dx/local`. A runner without one runs `//...`.
 - When nothing is affected, the check passes and uploads no reports.
 
 ## Read a failure
@@ -218,7 +219,7 @@ min = 80
 min_changed_lines = 90
 ```
 
-`min` fails the coverage run below that line-coverage percent. `min_changed_lines` fails when fewer of the executable lines the change adds are covered. It compares against the merge base with the same base ref `--affected` uses. On pull requests the workflow points `origin/HEAD` at the pull request base. On other events it points `origin/HEAD` at the commit itself, so the changed-line minimum has no lines to check. See [Build, test, and coverage](cli/commands/build-test-coverage.md) for output lines and error codes.
+`min` fails the coverage run below that line-coverage percent. `min_changed_lines` fails when fewer of the executable lines the change adds are covered. It compares against the merge base with `[affected] base`, else the default branch. On pull requests the workflow points `origin/HEAD` at the pull request base. On other events it points `origin/HEAD` at the commit itself, so the changed-line minimum has no lines to check. See [Build, test, and coverage](cli/commands/build-test-coverage.md) for output lines and error codes.
 
 ## Docs workflow
 

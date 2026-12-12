@@ -74,15 +74,15 @@ lookup of the targets that use it.
 dx test //app:server_test
 dx lint app/server.py
 dx lint --here
-dx test --affected --since origin/release
+dx test --affected
 ```
 
 - No scope means `//...` for commands that take scopes.
 - `--here` uses the directory tree you are in. It does not combine with
   explicit scopes.
-- `--affected` uses the targets your git changes reach: the changed targets
-  and everything that depends on them. It compares against the merge-base with
-  the default branch, or the ref you pass with `--since`. It does not combine
+- `--affected` uses the targets your changes reach: the changed targets and
+  everything that depends on them. It compares the tree with the last green run
+  of the same command, and runs everything when there is none. It does not combine
   with `--here`. With scopes, `build`, `test`, `coverage`, `fetch`, `lint`,
   `typecheck`, `format` and `check` keep only the affected targets inside them.
   Other commands reject scopes with it. Use it in CI pull request jobs, not
@@ -118,7 +118,7 @@ pages list the rest.
 | `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
 | `--diff` | Print the edits as a patch. | `lint`, `typecheck`, `format`, `generate`, `check`. |
 | `--here` | Scope to the current directory tree. | See [Scopes](#scopes). |
-| `--affected`, `--since <ref>` | Scope to what your changes reach. | See [Scopes](#scopes). |
+| `--affected` | Scope to what your changes reach. | See [Scopes](#scopes). |
 | `--offline` | Use no network. | `security`, `license`, `update`. |
 | `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
 | `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `watch`. |

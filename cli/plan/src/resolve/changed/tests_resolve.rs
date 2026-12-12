@@ -3,6 +3,7 @@ use super::tests_support::{change, graph};
 use super::types::WidenedScope;
 use crate::resolve::ResolveError;
 use crate::resolve::{FakeQuery, NeverQuery, resolve};
+use alloc::collections::BTreeSet;
 use dx_test_scratch::write;
 use dx_testing::cli::strings;
 
@@ -27,6 +28,7 @@ fn affected_matches_plain_resolve_for_attributed_files() {
                 .iter()
                 .map(|path| change(path, dx_adopt::ChangeKind::Modified))
                 .collect::<Vec<_>>(),
+            &BTreeSet::new(),
             &workspace,
             &affected_query,
             &[],
@@ -71,6 +73,7 @@ fn resolve_rejects_deleted_paths_that_affected_widens() {
     let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &[])])]);
     let selection = resolve_affected(
         &[change("pkg/gone.py", dx_adopt::ChangeKind::Deleted)],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -89,6 +92,7 @@ fn control_names_fail_before_any_query() {
     write(&workspace, "pkg/ok.py", "x = 1\n").unwrap();
     let err = resolve_affected(
         &[change("pkg/we\nird.py", dx_adopt::ChangeKind::Added)],
+        &BTreeSet::new(),
         &workspace,
         &NeverQuery,
         &[],
@@ -111,6 +115,7 @@ fn escaping_paths_fail_before_any_query() {
     for scope in ["../escape.py", "pkg/../../escape.py", "/abs/path.py"] {
         let err = resolve_affected(
             &[change(scope, dx_adopt::ChangeKind::Modified)],
+            &BTreeSet::new(),
             &workspace,
             &NeverQuery,
             &[],
@@ -135,6 +140,7 @@ fn files_without_enclosing_package_select_nothing() {
     write(&workspace, "docs/guide.md", "# guide\n").unwrap();
     let selection = resolve_affected(
         &[change("docs/guide.md", dx_adopt::ChangeKind::Added)],
+        &BTreeSet::new(),
         &workspace,
         &NeverQuery,
         &[],
@@ -155,6 +161,7 @@ fn nested_packages_widen_to_the_nearest_pattern() {
     let query = FakeQuery::new(vec![graph(&[("//outer/inner:lib", &[])])]);
     let selection = resolve_affected(
         &[change("outer/inner/gone.py", dx_adopt::ChangeKind::Deleted)],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],

@@ -56,7 +56,7 @@ jobs:
         env:
           DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
           DX_RESULTS_DIR: ${{ runner.temp }}/dx-test-results
-          SCOPE: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '--affected --base=HEAD^1' || (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') }}
+          SCOPE: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '--affected' || (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') }}
         run: tools/ci/check.sh
       - name: Summarize the slowest tests
         if: ${{ always() }}

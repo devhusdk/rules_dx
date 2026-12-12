@@ -22,7 +22,7 @@ A few Bazel words this page uses:
 Build targets.
 
 ```text
-dx build [--offline] [--here] [--affected [--since <ref>|--base <ref>]] [--plan-only] [--debug|--release] [--timings] [--report failures=<path>] [scope...] [-- bazel-options...]
+dx build [--offline] [--here] [--affected] [--plan-only] [--debug|--release] [--timings] [--report failures=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -35,7 +35,7 @@ dx build --release //app -- --local_resources=cpu=4
 Build and run tests.
 
 ```text
-dx test [--offline] [--here] [--affected [--since <ref>|--base <ref>]] [--plan-only] [--debug|--release] [--timings] [--report junit|failures|results=<path>] [scope...] [-- bazel-options...]
+dx test [--offline] [--here] [--affected] [--plan-only] [--debug|--release] [--timings] [--report junit|failures|results=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -45,14 +45,14 @@ dx test //pkg:test -- --test_filter=case_name
 
 ## When to use `--affected`
 
-Locally, pass the paths or labels you changed. In a CI pull request job, run `dx test --affected --base=HEAD^1`.
+Locally, pass the paths or labels you changed. In a CI pull request job, run `dx test --affected`.
 
 ## `dx coverage`
 
 Run tests and collect LCOV coverage. With a `dx.toml [coverage]` table, also fail below its minimums, see [Coverage minimums](#coverage-minimums).
 
 ```text
-dx coverage [--here] [--affected [--since <ref>|--base <ref>]] [--plan-only] [--timings] [--fail-on info|warning|error] [--report lcov|sources|failures|results=<path>] [scope...] [-- bazel-options...]
+dx coverage [--here] [--affected] [--plan-only] [--timings] [--fail-on info|warning|error] [--report lcov|sources|failures|results=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -89,8 +89,6 @@ dx run --release //app -- --port 8080
 | `--offline` | `build`, `test` | Never download. Use only what [`dx fetch`](fetch.md) fetched. Passes `--repository_disable_download` to Bazel and to the scope queries. |
 | `--here` | `build`, `test`, `coverage` | Use the current directory tree: `//path/...`, or `//...` at the workspace root. |
 | `--affected` | `build`, `test`, `coverage` | Only targets affected by changes since the base (for CI PR jobs). |
-| `--since <ref>` | `build`, `test`, `coverage` | With `--affected`: compare against this git ref instead of the merge-base with the default branch. Without `--affected`, exits `2`. |
-| `--base <ref>` | `build`, `test`, `coverage` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. Without `--affected`, exits `2`. |
 | `--plan-only` | `build`, `test`, `coverage` | Print the targets that would run and exit `0` without building or running tests. Works with `--affected` or with file and label scopes, so `dx test src/lib.rs --plan-only` shows what that file runs. With neither, exits `2`. |
 | `--debug` | `build`, `test`, `run` | Compile with the `dx_build_debug` build mode. |
 | `--release` | `build`, `test`, `run` | Compile with the `dx_build_release` build mode. |
@@ -129,7 +127,7 @@ A scope picks what to run. Pass labels, patterns, files, or directories. With no
 - A test tagged `manual` runs only when it owns the file. A *tag* is a word in a target's `tags` list.
 - For `test` and `coverage`, a pattern leaves out `testonly` targets that are not tests. They still build when a test depends on them.
 - `--here` uses the current directory tree.
-- `--affected` uses the targets changed since the merge-base with the default branch (or with `--base <ref>`), or since `--since <ref>`, plus the targets that depend on them. Targets tagged `manual` are left out unless you name them. A changed file no target uses, such as a README, selects nothing. See [Scope defaults](scope-defaults.md#--affected) for what each kind of change selects. On `test` and `coverage` it runs only the affected tests. When the changes select `//...`, it runs every test. With nothing affected, dx prints `no affected targets` and exits `0`. A package that fails to load is left out of the affected targets and listed under `skipped_packages` in the `--output=json` `affected` result, and dx prints one `dx: warning: skipped ... packages that fail to load` line. The run fails only when a changed file is in such a package.
+- `--affected` uses the targets whose files changed since the last green run of the same command, plus the targets that depend on them. It is for CI pull request jobs. Targets tagged `manual` are left out unless you name them. A changed file no target uses, such as a README, selects nothing. See [Scope defaults](scope-defaults.md#--affected) for what each kind of change selects. On `test` and `coverage` it runs only the affected tests. When the changes select `//...`, it runs every test. With nothing affected, dx prints `no affected targets` and exits `0`. A package that fails to load is left out of the affected targets and listed under `skipped_packages` in the `--output=json` `affected` result, and dx prints one `dx: warning: skipped ... packages that fail to load` line. The run fails only when a changed file is in such a package.
 - `--here` does not combine with scopes or `--affected`.
 - `--affected` with scopes keeps only the affected targets inside them, for example `dx test --affected //svc/...`.
 
@@ -269,7 +267,7 @@ No flag sets a minimum. See [`[coverage]`](config.md#dxtoml-coverage) for the ke
 
 A passing gate prints `coverage <percent>% (<covered>/<eligible> lines) meets minimum <n>% in cell <cell>`. A failing gate exits `1` with `coverage_below_minimum`.
 
-`min_changed_lines` checks the lines added since the base `--affected` uses. With `--since <ref>` that is `<ref>`. Otherwise it is the merge base of `HEAD` with `--base`, else `dx.toml [affected] base`, else `origin/HEAD`, `main`, or `master`. The base and the merge base must be in the Git history; a shallow clone or a missing base fails with `changed_line_coverage_unavailable`. It exits `1` below the minimum, for a changed source the LCOV never saw, or on a Git failure.
+`min_changed_lines` checks the lines added since the merge base of `HEAD` with `dx.toml [affected] base`, else `origin/HEAD`, `main`, or `master`. The base and the merge base must be in the Git history; a shallow clone or a missing base fails with `changed_line_coverage_unavailable`. It exits `1` below the minimum, for a changed source the LCOV never saw, or on a Git failure.
 
 A whole-workspace run (`//...`) also fails on a tracked source that no Bazel target owns. Add the file to a rule or delete it.
 

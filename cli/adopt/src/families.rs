@@ -538,10 +538,10 @@ fn git_files(root: &Path) -> Option<Vec<String>> {
 #[must_use]
 #[inline]
 pub fn tree_paths(root: &Path) -> Vec<String> {
-    walk(root, true, &bazelignore(root))
+    walk(root, true, &["node_modules"])
 }
 
-fn walk(root: &Path, links: bool, ignored: &[String]) -> Vec<String> {
+fn walk(root: &Path, links: bool, skipped: &[&str]) -> Vec<String> {
     let mut files = Vec::new();
     let mut pending = vec![(root.to_path_buf(), String::new())];
     while let Some((dir, prefix)) = pending.pop() {
@@ -564,7 +564,7 @@ fn walk(root: &Path, links: bool, ignored: &[String]) -> Vec<String> {
                     if name != ".git"
                         && name != state::DX_DIR
                         && !name.starts_with("bazel-")
-                        && !ignored.contains(&rel)
+                        && !skipped.contains(&name.as_str())
                     {
                         pending.push((entry.path(), format!("{rel}/")));
                     }

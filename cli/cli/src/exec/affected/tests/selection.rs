@@ -345,7 +345,7 @@ fn empty_selection_reports_mode_for_every_affected_command() {
             finished_empty(
                 &invocation,
                 &plan,
-                Path::new("/nonexistent"),
+                (None, Path::new("/nonexistent")),
                 &mut out,
                 &mut Vec::new()
             ),
@@ -457,42 +457,30 @@ fn merge_base_diff_working_tree_and_untracked_files_count() {
 }
 
 #[test]
-fn since_replaces_the_merge_base() {
+fn the_first_run_runs_everything_and_a_green_run_becomes_the_baseline() {
     let dir = repo();
     let root = dir.path();
-    write(root, "a/a.txt", "first\n").unwrap();
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["commit", "--quiet", "-am", "first"],
-    ));
-    write(root, "a/b.txt", "second\n").unwrap();
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["commit", "--quiet", "-am", "second"],
-    ));
-    let runner = GitRunner::new(&[]);
-    let base = since_base(root, &runner, "HEAD~1").expect("base");
+    let invocation = args::parse(&cli::strings(&["build", "--affected"])).expect("parses");
     let graph = graph();
-    let runner_3 = GitRunner::new(&[&graph]);
-    let plan = plan(
-        Command::Build,
-        root,
-        &runner_3,
-        &[],
-        &[],
-        base.clone(),
-        Scoping {
-            lint: LintScope::DirectUsers,
-            named: &[],
-        },
-    )
-    .expect("plan");
-    assert_eq!(plan.changed_files, ["a/b.txt"]);
-    assert_eq!(plan.base, base);
-    let (all, _) = run(root, Command::Build, &[&graph]);
-    assert_eq!(all.changed_files, ["a/a.txt", "a/b.txt"]);
+    let runner = GitRunner::new(&[&graph, &graph]);
+    let (first, pending) =
+        resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("first");
+    assert!(first.whole_repo);
+    assert_eq!(first.base, "none");
+    assert_eq!(
+        first.widened[0].reason,
+        "no baseline from an earlier green run"
+    );
+    let mut err = Vec::new();
+    save_baseline(1i32, None, root, &mut err);
+    save_baseline(0i32, pending, root, &mut err);
+    assert_eq!(String::from_utf8_lossy(&err), "");
+    write(root, "a/b.txt", "second\n").unwrap();
+    let (second, _) =
+        resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("second");
+    assert_eq!(second.changed_files, ["a/b.txt"]);
+    assert_eq!(second.base.len(), 12);
+    assert_eq!(second.targets, ["//a:lib", "//a:t"]);
 }
 
 #[test]
@@ -540,10 +528,10 @@ fn renames_count_both_paths_and_keep_owners() {
 #[test]
 fn workspace_inputs_widen_to_everything_with_a_reason() {
     let dir = repo();
-    write(dir.path(), "MODULE.bazel", "module(name = \"y\")\n").unwrap();
+    write(dir.path(), ".bazelversion", "9.0.0\n").unwrap();
     let (plan, _) = run(dir.path(), Command::Test, &[&graph()]);
     assert_eq!(plan.targets, ["//a:t"]);
     assert_eq!(plan.widened[0].scope, "//...");
-    assert_eq!(plan.widened[0].reason, "MODULE.bazel changes module");
+    assert_eq!(plan.widened[0].reason, "workspace input .bazelversion");
     assert!(plan.summary().contains("widened to //..."));
 }

@@ -1039,16 +1039,9 @@ fn fetch_takes_scopes_affected_and_an_optional_vendor_dir() {
             .expect("affected")
             .affected
     );
-    let narrowed = parse(&strings(&[
-        "fetch",
-        "--affected",
-        "--base",
-        "release",
-        "//svc/...",
-    ]))
-    .expect("affected with scopes and base");
+    let narrowed =
+        parse(&strings(&["fetch", "--affected", "//svc/..."])).expect("affected with scopes");
     assert_eq!(narrowed.targets, ["//svc/..."]);
-    assert_eq!(narrowed.base.as_deref(), Some("release"));
     drop(parse(&strings(&["fetch", "--vendor="])).unwrap_err());
     assert!(
         parse(&strings(&["fetch", "--release"]))

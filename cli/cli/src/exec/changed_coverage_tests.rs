@@ -1,7 +1,6 @@
 use super::test_support::*;
 use dx_exec_test_reports::changed_lines;
 use dx_plan::args::AffectedHandoff;
-use dx_plan::args::Invocation;
 use dx_plan::resolve::base;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_testing::CommandExt as _;
@@ -308,22 +307,6 @@ fn changed_line_minimum_comes_from_dx_toml() {
     assert_eq!(gate_event(&out)["result"], "fail");
 }
 
-fn run_phase(harness: &Harness, base: impl Fn(&mut Invocation)) -> (i32, String) {
-    let mut phase = dx_plan::args::apply_here(
-        &invocation(&["coverage", "--output=json"]),
-        &harness.workspace,
-        &harness.cwd,
-    )
-    .expect("resolve workspace");
-    coverage_minimums(harness, "min_changed_lines = 80");
-    base(&mut phase);
-    let runner = harness.runner();
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let (code, _, _) =
-        super::workflow::execute_workflow_phase(&phase, harness.env(&runner, &mut out, &mut err));
-    (code, String::from_utf8(out).expect("stdout"))
-}
-
 #[test]
 fn check_coverage_phase_applies_the_dx_toml_minimum() {
     let harness_101 = gate_harness("cov-threshold-config-check", OWNS_A, HALF_LCOV);
@@ -352,57 +335,6 @@ fn check_coverage_phase_applies_the_dx_toml_minimum() {
     let err_2 = String::from_utf8(err).expect("stderr");
     assert_eq!(code, 1i32, "{err_2}");
     assert!(err_2.contains("coverage_below_minimum"), "{err_2}");
-}
-
-#[test]
-fn changed_lines_compare_against_the_base_flag() {
-    let harness = gate_harness("changed-base-flag", OWNS_A, HALF_LCOV);
-    harness.query.script_git(0, "def456\n");
-    harness.query.script_git(0, "abc123\n");
-    harness.query.script_git(0, &diff_adding("src/a.py", 1, 1));
-    harness.query.script_git(0, "");
-    let (code, out) = run_phase(&harness, |phase| {
-        phase.base = Some("origin/release".to_owned());
-    });
-    assert_eq!(code, 0i32, "{out}");
-    assert_eq!(gate_event(&out)["base"], "origin/release");
-    let calls = harness.query.git_calls.borrow();
-    let merge_base = calls
-        .iter()
-        .find(|argv| argv.iter().any(|arg| arg == "merge-base"))
-        .expect("merge-base call");
-    assert!(
-        merge_base.iter().any(|arg| arg == "origin/release"),
-        "{merge_base:?}"
-    );
-}
-
-#[test]
-fn changed_lines_compare_against_the_since_commit() {
-    let harness = gate_harness("changed-since", OWNS_A, HALF_LCOV);
-    harness.query.script_checkout_git(128, "");
-    harness.query.script_checkout_git(128, "");
-    harness.query.script_checkout_git(0, "true\n");
-    harness.query.script_git(0, "abc123\n");
-    harness.query.script_git(0, &diff_adding("src/a.py", 1, 1));
-    harness.query.script_git(0, "");
-    let (code, out) = run_phase(&harness, |phase| {
-        phase.since = Some("HEAD~3".to_owned());
-    });
-    assert_eq!(code, 0i32, "{out}");
-    assert_eq!(gate_event(&out)["base"], "HEAD~3");
-    let calls = harness.query.git_calls.borrow();
-    assert!(
-        !calls
-            .iter()
-            .any(|argv| argv.iter().any(|arg| arg == "merge-base")),
-        "{calls:?}"
-    );
-    let diff = calls
-        .iter()
-        .find(|argv| argv.iter().any(|arg| arg == "-U0"))
-        .expect("diff call");
-    assert_eq!(diff.last().map(String::as_str), Some("abc123"));
 }
 
 #[test]
@@ -440,7 +372,7 @@ fn real_git_counts_renames_untracked_files_and_a_nested_workspace() {
     write("ws/.dx/local/state.txt", "ignored\n");
     let workspace = root.join("ws");
     let (branch, base) =
-        base::named_base(&workspace, &RealGit, None).unwrap_or_else(|_| panic!("merge-base"));
+        base::named_base(&workspace, &RealGit).unwrap_or_else(|_| panic!("merge-base"));
     assert_eq!(branch, "main");
     let added = changed_lines(&workspace, &RealGit, &base).expect("changed lines");
     let keys: Vec<&str> = added.keys().map(String::as_str).collect();
@@ -477,12 +409,16 @@ fn bare_test_runs_everything_without_git() {
 }
 
 #[test]
-fn explicit_affected_without_git_exits_2() {
+fn explicit_affected_runs_no_git() {
     let harness = Harness::new("explicit-no-git");
     let words = cli::strings(&["test", "--affected", "--output=text"]);
     let inv = dx_plan::args::parse(&words).expect("parse");
-    let (code, _, err) = harness.execute_with(&inv, &harness.runner());
-    assert_eq!(code, 2i32, "{err}");
+    let (_, _, err) = harness.execute_with(&inv, &harness.runner());
+    assert!(harness.query.git_calls.borrow().is_empty());
+    assert!(
+        err.starts_with("dx: affected: resolving changes since baseline none\n"),
+        "{err}"
+    );
 }
 
 #[test]

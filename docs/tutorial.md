@@ -151,13 +151,12 @@ dx test //...
 
 ## Test only what changed
 
-`--affected` tests only what your changes reach. It compares your work with
-the `main` branch, so commit everything on `main` first.
+`--affected` tests only what changed since the last green run of the same
+command. The first run has no baseline, so it tests everything. It is meant for
+CI pull request jobs.
 
 ```sh
-git init -b main
-git add .
-git commit -m "hello"
+dx test --affected
 ```
 
 Now edit `hello/hello.py`, for example change its docstring, and run the

@@ -17,9 +17,9 @@ dx format --apply //cli/...
 ## Usage
 
 ```text
-dx lint [--apply] [--diff] [--unsafe] [--online] [--platforms <host,...>] [--breaking-against[=REF]] [--here] [--affected [--since <ref>|--base <ref>] [--lint-scope direct|closure]] [scope ...] [-- bazel-options ...]
-dx typecheck [--apply] [--diff] [--unsafe] [--here] [--affected [--since <ref>|--base <ref>]] [scope ...] [-- bazel-options ...]
-dx format [--apply] [--diff] [--unsafe] [--here] [--affected [--since <ref>|--base <ref>]] [scope ...] [-- bazel-options ...]
+dx lint [--apply] [--diff] [--unsafe] [--online] [--platforms <host,...>] [--breaking-against[=REF]] [--here] [--affected [--lint-scope direct|closure]] [scope ...] [-- bazel-options ...]
+dx typecheck [--apply] [--diff] [--unsafe] [--here] [--affected] [scope ...] [-- bazel-options ...]
+dx format [--apply] [--diff] [--unsafe] [--here] [--affected] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
@@ -39,8 +39,6 @@ dx format [--apply] [--diff] [--unsafe] [--here] [--affected [--since <ref>|--ba
 | `--max-findings <n>` | Print at most `n` `diagnostic` events per tool in JSON output. Default `50`; `0` prints all. Needs `--output json`, else exit `2`. A `findings_truncated` notice says how many were left out, and `command_finished` carries `findings.omitted`, `findings.by_tool` and `findings.by_rule` with exact counts. |
 | `--here` | Scope to the current directory tree. |
 | `--affected` | Scope to targets your changes reach. A changed file no target uses selects nothing. `format` takes only the targets that read a changed file. `lint` adds the targets that depend on them directly. It adds every target that depends on them with `--lint-scope closure` or when a dependency version changes. With none, prints `no affected targets` and exits `0`. With `--diff`, the line goes to stderr and stdout stays empty. |
-| `--since <ref>` | With `--affected`: diff from this ref instead of the merge-base. Without `--affected`, exit `2`. |
-| `--base <ref>` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. Without `--affected`, exit `2`. |
 | `--lint-scope direct\|closure` | `lint` only. With `--affected`: add the direct dependents (`direct`, the default) or every dependent (`closure`). Without `--affected`, exit `2`. |
 | `--workspace <dir>` | Use this workspace dir. |
 | `-q, --quiet` | Hide summaries. Findings and failures still print. |

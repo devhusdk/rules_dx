@@ -188,7 +188,7 @@ jobs:
           for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
             echo "$var=" >> "$GITHUB_ENV"
           done
-      - name: Pin the base for --affected and the changed-line minimum
+      - name: Pin the base for the changed-line minimum
         env:
           GITHUB_BASE_REF: ${{ github.base_ref }}
           DX_PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -697,18 +697,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          AFFECTED: ${{ github.event_name == 'pull_request' && inputs.affected_on_pr }}
         run: |
           set -euo pipefail
-          args=()
-          if [ "$AFFECTED" = "true" ] && git rev-parse --verify -q 'HEAD^2' >/dev/null; then
-            args=(--affected --since HEAD^1)
-          else
-            args=(--affected --since "$(git rev-list --max-parents=0 HEAD | tail -n 1)")
-          fi
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
           set -- --lockfile_mode=error "${bazel_args[@]}"
-          bazel run "$@" @rules_dx//dx/launch:dx -- deploy "${args[@]}" < /dev/null
+          bazel run "$@" @rules_dx//dx/launch:dx -- deploy --affected < /dev/null
   bench:
     name: bench
     needs: [validate]

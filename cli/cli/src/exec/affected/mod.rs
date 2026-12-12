@@ -13,11 +13,15 @@ use dx_path::posix;
 use dx_plan::args::AffectedHandoff;
 use dx_plan::args::{Command, Invocation, TagFilter};
 use dx_plan::plan::registry;
-use dx_plan::resolve::base::{PlanError, affected_base, since_base};
-use dx_plan::resolve::{QueryRunner, RuleGraph, exclude, resolve};
+use dx_plan::resolve::base::{PlanError, affected_base};
+use dx_plan::resolve::{
+    Baseline, BaselineStore as _, Comparison, LocalBaselineStore, QueryRunner, RuleGraph,
+    baseline_id, baseline_key, compare, exclude, head_state, resolve,
+};
 use model::{AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, resolving_line};
-use scope::{Scoping, plan};
+use scope::{Changes, Scoping, plan};
 use serde_json::Value;
+use std::env;
 use std::io;
 use std::io::Write;
 use std::path::Path;
@@ -51,10 +55,11 @@ fn started_with_plan(
 fn finished_empty(
     invocation: &Invocation,
     plan: &AffectedPlan,
-    workspace: &Path,
+    commits: (Option<String>, &Path),
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
+    let (commits_base, workspace) = commits;
     let lint = invocation.command == Command::Check && !invocation.apply && !invocation.plan_only;
     let json = invocation.output == OutputMode::Json;
     if json {
@@ -69,9 +74,9 @@ fn finished_empty(
         return 1;
     }
     let mut code = 0i32;
-    if lint {
+    if let Some(base) = commits_base.filter(|_| lint) {
         match lint_commits(
-            &plan.base,
+            &base,
             invocation.command,
             invocation.output,
             workspace,
@@ -108,22 +113,51 @@ fn resolve_plan(
     query_runner: &dyn QueryRunner,
     err: &mut dyn Write,
     text: bool,
-) -> Result<AffectedPlan, PlanError> {
+) -> Result<(AffectedPlan, Option<Pending>), PlanError> {
     let runs = query_runner.bazel_runs();
-    let base = match invocation.since.as_deref() {
-        Some(rev) => since_base(workspace, query_runner, rev),
-        None => affected_base(workspace, query_runner, invocation.base.as_deref()),
-    }?;
+    let store = LocalBaselineStore::new(workspace);
+    let key = baseline_key_of(invocation);
+    let stored = store.load(&key).and_then(|blob| {
+        blob.map(|blob| Baseline::decode(&blob).map(|base| (baseline_id(&blob), base)))
+            .transpose()
+    });
+    let previous = stored.as_ref().ok().and_then(Option::as_ref);
+    let head = head_state(
+        workspace,
+        query_runner,
+        &invocation.bazel_startup_options,
+        previous.map(|entry| &entry.1),
+    );
+    let base = previous.map_or_else(|| "none".to_owned(), |entry| entry.0.clone());
     if text {
         dx_output::write_stderr(err, format_args!("{}\n", resolving_line(&base)));
     }
+    let comparison = match (&stored, &head) {
+        (Err(error), _) | (_, Err(error)) => Comparison {
+            full_run: vec![error.message().to_owned()],
+            ..Comparison::default()
+        },
+        (Ok(None), Ok(_)) => Comparison {
+            full_run: vec!["no baseline from an earlier green run".to_owned()],
+            ..Comparison::default()
+        },
+        (Ok(Some(entry)), Ok(head)) => compare(&entry.1, head, workspace),
+    };
+    let pending = head.ok().map(|head| Pending {
+        blob: head.encode(),
+        key,
+    });
     let mut plan = plan(
         invocation.command,
         workspace,
         query_runner,
         &invocation.bazel_startup_options,
         &registry::all_aspect_labels(),
-        base,
+        Changes {
+            base,
+            comparison,
+            previous: stored.ok().flatten().map(|entry| entry.1),
+        },
         Scoping {
             lint: if invocation.lint_closure {
                 LintScope::Dependents
@@ -152,7 +186,50 @@ fn resolve_plan(
         )?;
     }
     plan.queried_bazel = query_runner.bazel_runs() != runs;
-    Ok(plan)
+    Ok((plan, pending))
+}
+
+struct Pending {
+    blob: Vec<u8>,
+    key: String,
+}
+
+fn baseline_key_of(invocation: &Invocation) -> String {
+    let flags = format!(
+        "apply={} coverage={} debug={} release={} lint_closure={}",
+        invocation.apply,
+        invocation.coverage,
+        invocation.debug,
+        invocation.release,
+        invocation.lint_closure
+    );
+    let mut parts = vec![
+        invocation.command.name(),
+        env::consts::OS,
+        env::consts::ARCH,
+        flags.as_str(),
+    ];
+    parts.extend(invocation.targets.iter().map(String::as_str));
+    parts.push("--");
+    parts.extend(invocation.bazel_startup_options.iter().map(String::as_str));
+    parts.push("--");
+    parts.extend(invocation.bazel_options.iter().map(String::as_str));
+    baseline_key(&parts)
+}
+
+fn save_baseline(code: i32, pending: Option<Pending>, workspace: &Path, err: &mut dyn Write) {
+    let Some(pending) = pending.filter(|_| code == 0i32) else {
+        return;
+    };
+    if let Err(error) = LocalBaselineStore::new(workspace).save(&pending.key, &pending.blob) {
+        dx_output::write_stderr(
+            err,
+            format_args!(
+                "dx: warning: affected: cannot save the baseline: {}\n",
+                error.message()
+            ),
+        );
+    }
 }
 
 fn split_tests(
@@ -197,10 +274,15 @@ fn narrow_to_scope(plan: &mut AffectedPlan, scope: &[String]) {
     plan.generate = dx_plan::plan::generate_package_scope_within(&plan.generate, scope);
 }
 
-fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
+fn scope_handoff(
+    next: &mut Invocation,
+    plan: &AffectedPlan,
+    commits_base: Option<String>,
+    workspace: &Path,
+) {
     next.targets.clone_from(&plan.targets);
     next.affected_handoff = Some(AffectedHandoff {
-        base: Some(plan.base.clone()),
+        base: commits_base,
         coverage_tests: plan.coverage_tests.clone().unwrap_or_default(),
         format: plan.format.clone(),
         generate: plan.generate.clone(),
@@ -276,12 +358,19 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         edit_commit_json,
     } = env;
     let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { quiet: _quiet });
-    let plan = match resolve_plan(invocation, workspace, query_runner, err, text) {
-        Ok(plan) => plan,
+    let (plan, pending) = match resolve_plan(invocation, workspace, query_runner, err, text) {
+        Ok(resolved) => resolved,
         Err(failure) => return report(&failure, invocation.output, out, err),
     };
+    let commits_base = (invocation.command == Command::Check)
+        .then(|| affected_base(workspace, query_runner).ok())
+        .flatten();
     if plan.empty() {
-        return finished_empty(invocation, &plan, workspace, out, err);
+        let code = finished_empty(invocation, &plan, (commits_base, workspace), out, err);
+        if !invocation.plan_only {
+            save_baseline(code, pending, workspace, err);
+        }
+        return code;
     }
     if text {
         dx_output::write_stderr(err, format_args!("{}\n", plan.summary()));
@@ -318,11 +407,12 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 code = step;
             }
         }
+        save_baseline(code, pending, workspace, err);
         return code;
     }
-    scope_handoff(&mut next, &plan, workspace);
+    scope_handoff(&mut next, &plan, commits_base, workspace);
     if invocation.output != OutputMode::Json {
-        return execute(
+        let code = execute(
             &next,
             Env {
                 workspace,
@@ -340,6 +430,8 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 edit_commit_json,
             },
         );
+        save_baseline(code, pending, workspace, err);
+        return code;
     }
     let mut injector = InjectAffected::new(out, plan.json(invocation.command));
     let code = execute(
@@ -360,7 +452,9 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
             edit_commit_json,
         },
     );
-    exit_after_finish(code, injector.finish())
+    let code = exit_after_finish(code, injector.finish());
+    save_baseline(code, pending, workspace, err);
+    code
 }
 
 fn exit_after_finish(code: i32, finished: io::Result<()>) -> i32 {

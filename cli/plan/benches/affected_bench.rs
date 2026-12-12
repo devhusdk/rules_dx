@@ -1,3 +1,6 @@
+extern crate alloc;
+
+use alloc::collections::BTreeSet;
 use core::cell::Cell;
 use core::hint::black_box;
 use core::time::Duration;
@@ -67,8 +70,16 @@ fn select(root: &Path, bazel: &CountingQuery) -> Result<Vec<String>, String> {
     }];
     let runner = PersistentGraphQuery::new(bazel);
     let aspects = all_aspect_labels();
-    let mut selection = resolve_affected(&changes, root, &runner, &[], &aspects, None)
-        .map_err(|error| error.to_string())?;
+    let mut selection = resolve_affected(
+        &changes,
+        &BTreeSet::new(),
+        root,
+        &runner,
+        &[],
+        &aspects,
+        None,
+    )
+    .map_err(|error| error.to_string())?;
     let graph = selection
         .graph
         .take()

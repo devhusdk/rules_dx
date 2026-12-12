@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn widened_deploy_selects_every_release_deployment() {
     let dir = repo();
-    write(dir.path(), "MODULE.bazel", "module(name = \"y\")\n").unwrap();
+    write(dir.path(), ".bazelversion", "9.0.0\n").unwrap();
     let graph = deploy_graph(&["release"]);
     let (plan, runner) = run(dir.path(), Command::Deploy, &[&graph]);
     assert_eq!(plan.targets, ["//a:ship"]);
@@ -14,7 +14,7 @@ fn widened_deploy_selects_every_release_deployment() {
 #[test]
 fn widened_deploy_without_release_deployments_selects_nothing() {
     let dir = repo();
-    write(dir.path(), "MODULE.bazel", "module(name = \"y\")\n").unwrap();
+    write(dir.path(), ".bazelversion", "9.0.0\n").unwrap();
     let graph = deploy_graph(&["release-notes"]);
     let (plan, _) = run(dir.path(), Command::Deploy, &[&graph]);
     assert!(plan.targets.is_empty(), "{:?}", plan.targets);

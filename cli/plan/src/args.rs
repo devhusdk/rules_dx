@@ -43,8 +43,8 @@ pub enum ArgsError {
         "unknown --bazel-startup-option {value:?}: want --output_base=<path>|--output_user_root=<path>"
     )]
     BadStartupOption { value: String },
-    #[error("option \"--base\" requires \"--affected\"")]
-    BaseNeedsAffected,
+    #[error("option \"--base\" was removed: --affected compares the tree with the last green run")]
+    BaseRemoved,
     #[error("option \"--affected\" cannot be combined with explicit scopes")]
     ConflictingAffected,
     #[error("option \"--here\" cannot be combined with explicit scopes")]
@@ -83,8 +83,8 @@ pub enum ArgsError {
     RelativeLabel { scope: String },
     #[error("option \"--report={format}\" requires \"--coverage\"")]
     ReportNeedsCoverage { format: String },
-    #[error("option \"--since\" requires \"--affected\"")]
-    SinceNeedsAffected,
+    #[error("option \"--since\" was removed: --affected compares the tree with the last green run")]
+    SinceRemoved,
     #[error("unknown option {option:?}")]
     UnknownOption { option: String },
     #[error("unknown shell {shell:?}: want {}", COMPLETION_SHELLS.join("|"))]

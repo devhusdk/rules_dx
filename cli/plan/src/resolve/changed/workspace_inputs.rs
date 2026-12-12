@@ -2,11 +2,9 @@ use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 
-use super::module_change::show_at_base;
+use super::baseline::Baseline;
 use super::types::ROOT_LOCK;
-use crate::resolve::QueryRunner;
 use crate::resolve::lock_inputs::{self, Hub, LockKind};
-use crate::resolve::rc_diff;
 use dx_adopt::dependency_sets::Ecosystem;
 
 pub(super) struct ModuleInputPaths {
@@ -123,6 +121,7 @@ pub(super) fn is_workspace_input(path: &str, rc_files: &BTreeSet<String>) -> boo
             | ".bazelversion"
             | ".bazeliskrc"
             | ".bazelignore"
+            | "dx.toml"
     ) || is_workspace_rc(path, rc_files)
 }
 
@@ -154,37 +153,14 @@ pub(super) fn watched_lock_files(workspace: &Path) -> Vec<String> {
     out
 }
 
-pub(super) fn rc_keeps_builds(
-    path: &str,
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    base: Option<(&Path, &str)>,
-) -> bool {
-    use std::fs;
-    let Some((git, base)) = base else {
-        return false;
-    };
-    let Ok(head) = fs::read_to_string(workspace.join(path)) else {
-        return false;
-    };
-    matches!(
-        show_at_base(git, workspace, runner, base, path),
-        Ok(Some(old)) if !rc_diff::changes_builds(&old, &head)
-    )
-}
-
 pub(super) fn edited_build_targets(
     path: &str,
     workspace: &Path,
-    runner: &dyn QueryRunner,
-    base: Option<(&Path, &str)>,
+    base: Option<&Baseline>,
 ) -> Option<BTreeSet<String>> {
-    use dx_module_bazel::build_edit;
-    use std::fs;
-    let (git, base) = base?;
-    let head = fs::read_to_string(workspace.join(path)).ok()?;
-    let old = show_at_base(git, workspace, runner, base, path).ok()??;
-    build_edit::edited_targets(&old, &head)
+    let old = base?.builds.get(path)?;
+    let head = std::fs::read_to_string(workspace.join(path)).ok()?;
+    dx_module_bazel::build_edit::edited_targets(old, &head)
 }
 
 pub(super) fn is_lock_input(path: &str, hubs: &[Hub]) -> bool {

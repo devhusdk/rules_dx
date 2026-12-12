@@ -94,91 +94,41 @@ fn scoped_commands_run_everything_without_a_scope() {
 }
 
 #[test]
-fn since_needs_affected() {
-    let got = parse(&strings(&["test", "--affected", "--since", "HEAD~1"])).expect("since");
-    assert_eq!(got.since.as_deref(), Some("HEAD~1"));
-    assert!(matches!(
-        parse(&strings(&["test", "--since", "HEAD~1"])),
-        Err(ArgsError::SinceNeedsAffected)
-    ));
+fn base_and_since_are_removed() {
+    for command in ["test", "check", "deploy", "fetch", "license", "watch"] {
+        for (words, want) in [
+            (
+                vec![command, "--affected", "--base", "origin/develop"],
+                ArgsError::BaseRemoved,
+            ),
+            (
+                vec![command, "--base=origin/develop"],
+                ArgsError::BaseRemoved,
+            ),
+            (
+                vec![command, "--affected", "--since=main"],
+                ArgsError::SinceRemoved,
+            ),
+            (vec![command, "--since", "HEAD~1"], ArgsError::SinceRemoved),
+        ] {
+            assert_eq!(parse(&strings(&words)), Err(want), "{words:?}");
+        }
+    }
+    assert_eq!(
+        ArgsError::BaseRemoved.to_string(),
+        "option \"--base\" was removed: --affected compares the tree with the last green run"
+    );
 }
 
 #[test]
-fn deploy_takes_affected_and_since_but_no_label() {
-    let invocation = parse(&strings(&["deploy", "--affected", "--since=main"])).expect("parses");
+fn deploy_takes_affected_but_no_label() {
+    let invocation = parse(&strings(&["deploy", "--affected"])).expect("parses");
     assert!(invocation.affected);
     assert_eq!(invocation.targets, Vec::<String>::new());
     assert_eq!(
         parse(&strings(&["deploy", "--affected", "//a:b"])),
         Err(ArgsError::ConflictingAffected)
     );
-    drop(parse(&strings(&["deploy", "--since=main"])).unwrap_err());
-}
-
-#[test]
-fn base_needs_affected_and_excludes_since() {
-    let got = parse(&strings(&[
-        "test",
-        "--affected",
-        "--base",
-        "origin/develop",
-    ]))
-    .expect("base");
-    assert_eq!(got.base.as_deref(), Some("origin/develop"));
-    assert_eq!(got.since, None);
-    assert!(matches!(
-        parse(&strings(&["test", "--base", "origin/develop"])),
-        Err(ArgsError::BaseNeedsAffected)
-    ));
-    drop(parse(&strings(&["test", "--affected", "--base=a", "--since=b"])).unwrap_err());
-    drop(parse(&strings(&["test", "--affected", "--base="])).unwrap_err());
-}
-
-#[test]
-fn quality_base_needs_affected() {
-    for command in ["lint", "typecheck", "format"] {
-        assert_eq!(
-            parse(&strings(&[command, "--base=origin/develop"])),
-            Err(ArgsError::BaseNeedsAffected),
-            "{command}"
-        );
-        let got =
-            parse(&strings(&[command, "--affected", "--base=origin/develop"])).expect(command);
-        assert_eq!(got.base.as_deref(), Some("origin/develop"), "{command}");
-    }
-}
-
-#[test]
-fn base_needs_affected_on_every_affected_command() {
-    for command in ["build", "test", "coverage", "check", "fetch"] {
-        assert_eq!(
-            parse(&strings(&[command, "--base=origin/develop"])),
-            Err(ArgsError::BaseNeedsAffected),
-            "{command}"
-        );
-    }
-    assert_eq!(
-        parse(&strings(&["deploy", "//a:b", "--base=origin/develop"])),
-        Err(ArgsError::BaseNeedsAffected)
-    );
-    assert_eq!(
-        parse(&strings(&["deploy", "//a:b", "--since=main"])),
-        Err(ArgsError::SinceNeedsAffected)
-    );
-}
-
-#[test]
-fn audit_base_needs_affected() {
-    for command in ["security", "license"] {
-        assert_eq!(
-            parse(&strings(&[command, "--base=origin/develop"])),
-            Err(ArgsError::BaseNeedsAffected),
-            "{command}"
-        );
-        let got =
-            parse(&strings(&[command, "--affected", "--base=origin/develop"])).expect(command);
-        assert_eq!(got.base.as_deref(), Some("origin/develop"), "{command}");
-    }
 }
 
 #[test]

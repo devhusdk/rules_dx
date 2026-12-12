@@ -779,7 +779,7 @@ mod tests {
     }
 
     #[test]
-    fn affected_state_errors_print_one_line_and_no_usage() {
+    fn affected_query_errors_print_the_query_diagnostic_and_no_usage() {
         let harness = Harness::new("exec-affected-state");
         for _ in 0i32..5i32 {
             harness.query.outputs.borrow_mut().push(QueryResult {
@@ -792,7 +792,12 @@ mod tests {
         assert_eq!(code, dx_process::pre_exec_code());
         assert!(err.starts_with("dx: "), "{err}");
         assert!(!err.contains("usage:"), "{err}");
-        assert_eq!(err.lines().count(), 1, "{err}");
+        let lines: Vec<&str> = err.lines().collect();
+        assert_eq!(
+            lines[0], "dx: affected: resolving changes since baseline none",
+            "{err}"
+        );
+        assert!(lines[1].starts_with("dx: query_failed: "), "{err}");
     }
 
     #[test]

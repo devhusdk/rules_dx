@@ -1,10 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use core::fmt::Write as _;
-
     use super::*;
-
-    const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
     fn manifest_of(ecosystem: Ecosystem) -> &'static str {
         ecosystem.manifest_name()
@@ -32,65 +28,8 @@ go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
         )
     }
 
-    fn lock(packages: &[(&str, &str, &[&str])]) -> String {
-        let mut out = String::from("version = 3\n");
-        for &(name, version, deps) in packages {
-            writeln!(
-                out,
-                "\n[[package]]\nname = \"{name}\"\nversion = \"{version}\"\nsource = \"{REGISTRY}\""
-            )
-            .unwrap_or_default();
-            if !deps.is_empty() {
-                let list: Vec<String> = deps.iter().map(|dep| format!(" \"{dep}\",")).collect();
-                writeln!(out, "dependencies = [\n{}\n]", list.join("\n")).unwrap_or_default();
-            }
-        }
-        out
-    }
-
-    fn crates(entries: &[(&str, &[&str])]) -> ChangedCrates {
-        entries
-            .iter()
-            .map(|&(name, versions)| {
-                (
-                    (*name).to_owned(),
-                    versions.iter().map(ToString::to_string).collect(),
-                )
-            })
-            .collect()
-    }
-
     #[test]
-    fn maven_artifacts_diff_by_entry() {
-        let base = r#"{"artifacts":{"com.a:b-c":{"version":"1","shasums":{"jar":"x"}},"d:e":{"version":"2"}}}"#;
-        let head = r#"{"artifacts":{"com.a:b-c":{"version":"1","shasums":{"jar":"x"}},"d:e":{"version":"3"},"f:g":{"version":"1"}}}"#;
-        let changed = changed_maven_artifacts(base, head).expect("diff");
-        assert_eq!(changed.keys().cloned().collect::<Vec<_>>(), ["d_e", "f_g"]);
-        let _unused = changed_maven_artifacts("{}", head).unwrap_err();
-        let hub = dx_families::hub("maven")
-            .expect("setup.hubs entry maven")
-            .hub
-            .as_str();
-        let at = |label: &str| label.replace("{hub}", hub);
-        let labels = [
-            "@@//:x",
-            "@@{hub}//:d_e",
-            "@@{hub}//:other",
-            "@@rules_jvm_external++maven+{hub}_f_g//jar:jar",
-        ]
-        .map(at);
-        assert_eq!(
-            maven_seeds(labels.iter().map(String::as_str), hub, &changed),
-            [
-                "@@{hub}//:d_e",
-                "@@rules_jvm_external++maven+{hub}_f_g//jar:jar"
-            ]
-            .map(at)
-        );
-    }
-
-    #[test]
-    fn gem_hubs_and_changed_gems() {
+    fn gem_hubs_classify_ruby_locks() {
         let ruby = dx_families::hub("ruby").expect("ruby hub");
         let module = format!(
             "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//third_party/ruby:{}\")\n",
@@ -110,20 +49,6 @@ go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
         assert_eq!(
             classify(Ecosystem::Cargo.lockfile(), &hubs),
             LockKind::Unknown
-        );
-        let lock = |rake: &str| {
-            format!(
-                "GEM\n  remote: https://rubygems.org/\n  specs:\n    rake ({rake})\n    racc (1.8.1)\n\nPLATFORMS\n  ruby\n"
-            )
-        };
-        let change = changed_gems(&lock("13.0.0"), &lock("13.1.0")).expect("diff");
-        assert_eq!(change.crates, crates(&[("rake", &["13.0.0", "13.1.0"])]));
-        assert_eq!(
-            changed_gems(&lock("1"), &lock("1"))
-                .expect("same")
-                .crates
-                .len(),
-            0
         );
     }
 
@@ -194,7 +119,7 @@ go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
     }
 
     #[test]
-    fn go_deps_files_classify_and_select_every_go_deps_repo() {
+    fn go_deps_files_classify() {
         let module = &format!(
             "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//third_party/go:{}\")\n",
             manifest_of(Ecosystem::Go)
@@ -216,47 +141,6 @@ go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
             kind
         );
         assert_eq!(classify(Ecosystem::Go.lockfile(), &hubs), LockKind::Unknown);
-        let every = LockChange {
-            go: true,
-            ..LockChange::default()
-        };
-        let base = "module x\n\ngo 1.22\n\nrequire (\n\tgithub.com/a/b v1.0.0\n\tgolang.org/x/net v0.1.0 // indirect\n)\n";
-        let head = base.replace("v1.0.0", "v1.1.0");
-        assert_eq!(
-            changed_go(manifest_of(Ecosystem::Go), base, &head).ok(),
-            Some(every.clone())
-        );
-        let toolchain = base.replace("go 1.22", "go 1.23");
-        let _unused = changed_go(manifest_of(Ecosystem::Go), base, &toolchain).unwrap_err();
-        let sum = &format!(
-            "github.com/a/b v1.0.0 h1:x\ngithub.com/a/b v1.0.0/{} h1:y\n",
-            manifest_of(Ecosystem::Go)
-        );
-        let sum_head = sum.replace("h1:x", "h1:w");
-        assert_eq!(
-            changed_go(Ecosystem::Go.lockfile(), sum, &sum_head).ok(),
-            Some(every)
-        );
-        let labels = [
-            "@@gazelle++go_deps+com_github_a_b//:b",
-            "@@gazelle++go_deps+org_golang_x_net//:net",
-            "@@rules_dx++go+com_github_c_d//:d",
-            "@@+go_deps+com_github_e_f//:f",
-            "@@rules_go++go_sdk+go_sdk//:sdk",
-            "@@go_deps+//:x",
-        ];
-        assert_eq!(
-            go_seeds(labels.iter().copied(), "go_deps"),
-            [
-                "@@+go_deps+com_github_e_f//:f",
-                "@@gazelle++go_deps+com_github_a_b//:b",
-                "@@gazelle++go_deps+org_golang_x_net//:net",
-            ]
-        );
-        assert_eq!(
-            go_seeds(labels.iter().copied(), "go"),
-            ["@@rules_dx++go+com_github_c_d//:d"]
-        );
     }
 
     #[test]
@@ -277,191 +161,12 @@ go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
     }
 
     #[test]
-    fn one_version_update_changes_only_that_crate() {
-        let base = lock(&[("serde", "1.0.1", &[]), ("itoa", "1.0.0", &[])]);
-        let head = lock(&[("serde", "1.0.2", &[]), ("itoa", "1.0.0", &[])]);
-        assert_eq!(
-            changed_crates(&base, &head),
-            Ok(crates(&[("serde", &["1.0.1", "1.0.2"])]))
-        );
-        assert_eq!(changed_crates(&base, &base), Ok(ChangedCrates::new()));
-        let _unused = changed_crates(&base, "not toml [[[").unwrap_err();
-    }
-
-    #[test]
-    fn a_crate_from_two_sources_keeps_both_entries() {
-        let entry = |source: &str| {
-            format!("\n[[package]]\nname = \"foo\"\nversion = \"1.0.0\"\nsource = \"{source}\"\n")
-        };
-        let git = |rev: &str| entry(&format!("git+https://example.com/foo#{rev}"));
-        let base = format!("version = 3\n{}{}", git("aaa"), entry(REGISTRY));
-        let head = format!("version = 3\n{}{}", git("bbb"), entry(REGISTRY));
-        assert_eq!(
-            changed_crates(&base, &head),
-            Ok(crates(&[("foo", &["1.0.0"])]))
-        );
-    }
-
-    #[test]
-    fn a_updated_dependency_selects_every_crate_that_reaches_it() {
-        let base = lock(&[
-            ("mio", "1.0.0", &[]),
-            ("tokio", "1.40.0", &["mio"]),
-            ("hyper", "1.0.0", &["tokio"]),
-            ("serde", "1.0.0", &[]),
-        ]);
-        let head = lock(&[
-            ("mio", "1.0.1", &[]),
-            ("tokio", "1.40.0", &["mio"]),
-            ("hyper", "1.0.0", &["tokio"]),
-            ("serde", "1.0.0", &[]),
-        ]);
-        assert_eq!(
-            changed_crates(&base, &head),
-            Ok(crates(&[
-                ("hyper", &["1.0.0"]),
-                ("mio", &["1.0.0", "1.0.1"]),
-                ("tokio", &["1.40.0"]),
-            ]))
-        );
-    }
-
-    #[test]
-    fn seeds_match_hub_names_versioned_names_and_spoke_repos() {
-        let hub = dx_families::hub("cargo")
-            .expect("setup.hubs entry cargo")
-            .hub
-            .as_str();
-        let at = |label: &str| label.replace("{hub}", hub);
-        let labels = [
-            "@@rules_rs++crate+{hub}//:serde",
-            "@@rules_rs++crate+{hub}//:serde-1.0.2",
-            "@@rules_rs++crate+{hub}//:serde_json",
-            "@@rules_rs++crate+{hub}__serde-1.0.1//:serde",
-            "@@rules_rs~~crate~{hub}__serde-1.0.3//:serde",
-            "@@rules_rs++crate+{hub}__serde-1.0.2//:serde",
-            "@@rules_rs++crate+my_{hub}//:serde",
-            "@@{hub}//:serde",
-            "@@my{hub}+//:serde",
-            "@@{hub}+//:serde",
-            "//a:serde",
-            "@@rules_rs++crate+{hub}//:serde__bin",
-            "@@rules_rs++crate+{hub}//:serde-1.0.2__bin",
-            "@@rules_rs++crate+{hub}//serde:serde",
-            "@@rules_rs++crate+{hub}//:serde1",
-            "@@rules_rs++crate+{hub}//:serde_json__x",
-            "@@rules_rs++crate+{hub}//:serdex",
-            "@@rules_rs++crate+{hub}//:serde-1.0.3__x",
-        ]
-        .map(at);
-        assert_eq!(
-            seeds(
-                labels.iter().map(String::as_str),
-                hub,
-                &crates(&[("serde", &["1.0.1", "1.0.2"])]),
-            ),
-            [
-                "@@{hub}+//:serde",
-                "@@{hub}//:serde",
-                "@@rules_rs++crate+{hub}//:serde",
-                "@@rules_rs++crate+{hub}//:serde-1.0.2",
-                "@@rules_rs++crate+{hub}//:serde-1.0.2__bin",
-                "@@rules_rs++crate+{hub}//:serde__bin",
-                "@@rules_rs++crate+{hub}//serde:serde",
-                "@@rules_rs++crate+{hub}__serde-1.0.1//:serde",
-                "@@rules_rs++crate+{hub}__serde-1.0.2//:serde",
-            ]
-            .map(at)
-        );
-    }
-
-    #[test]
-    fn seeds_match_per_crate_hub_packages() {
-        let hub = dx_families::hub("cargo")
-            .expect("setup.hubs entry cargo")
-            .hub
-            .as_str();
-        let at = |label: &str| label.replace("{hub}", hub);
-        let labels = [
-            "@@rules_rs++crate+{hub}//serde:serde",
-            "@@rules_rs++crate+{hub}//serde-1.0.2:serde-1.0.2",
-            "@@rules_rs++crate+{hub}//serde__bin:serde__bin",
-            "@@rules_rs++crate+{hub}//serde-1.0.2__bin:serde-1.0.2__bin",
-            "@@rules_rs++crate+{hub}//serde_json:serde_json",
-            "@@rules_rs++crate+{hub}//serde-1.0.3:serde-1.0.3",
-            "@@rules_rs++crate+{hub}//app:data.bzl",
-        ]
-        .map(at);
-        assert_eq!(
-            seeds(
-                labels.iter().map(String::as_str),
-                hub,
-                &crates(&[("serde", &["1.0.2"])]),
-            ),
-            [
-                "@@rules_rs++crate+{hub}//serde-1.0.2:serde-1.0.2",
-                "@@rules_rs++crate+{hub}//serde-1.0.2__bin:serde-1.0.2__bin",
-                "@@rules_rs++crate+{hub}//serde:serde",
-                "@@rules_rs++crate+{hub}//serde__bin:serde__bin",
-            ]
-            .map(at)
-        );
-    }
-
-    #[test]
-    fn pip_requirements_diff_by_package() {
-        let base = "requests==2.0 \\\n    --hash=sha256:a\nFoo_Bar==1\n# c\nnumpy==1\n";
-        let head = "requests==2.1 \\\n    --hash=sha256:b\nfoo-bar==1\nflask==3\n";
-        let changed = changed_requirements(base, head).expect("diff");
-        let names: Vec<&str> = changed.keys().map(String::as_str).collect();
-        assert_eq!(names, ["flask", "numpy", "requests"]);
-    }
-
-    #[test]
-    fn pip_editable_rev_change_names_the_package() {
-        let base =
-            "-e git+https://x/foo@aaa#egg=Foo_Bar\n--editable=bar[extra] @ git+https://x/bar@aaa\n";
-        let head =
-            "-e git+https://x/foo@bbb#egg=Foo_Bar\n--editable=bar[extra] @ git+https://x/bar@bbb\n";
-        let changed = changed_requirements(base, head).expect("diff");
-        let names: Vec<&str> = changed.keys().map(String::as_str).collect();
-        assert_eq!(names, ["bar", "foo-bar"]);
-        assert!(changed_requirements(base, base).expect("diff").is_empty());
-    }
-
-    #[test]
-    fn pip_unnamed_option_change_widens() {
-        for (base, head) in [
-            ("-r other.txt\nfoo==1\n", "-r another.txt\nfoo==1\n"),
-            ("--index-url https://a\n", "--index-url https://b\n"),
-            ("-e ./libs/foo\n", "-e ./libs/bar\n"),
-        ] {
-            assert!(changed_requirements(base, head).is_err(), "{head}");
-        }
-        assert!(
-            changed_requirements("-r other.txt\nfoo==1\n", "-r other.txt\nfoo==2\n")
-                .is_ok_and(|changed| changed.contains_key("foo"))
-        );
-    }
-
-    #[test]
-    fn pip_hubs_and_seeds() {
+    fn pip_hubs_classify_requirements() {
         let module = "pip = use_extension(\"@rules_python//python/extensions:pip.bzl\", \"pip\")\npip.parse(hub_name = \"pypi\", requirements_lock = \"//py:requirements_lock.txt\")\n";
         let hubs = pip_hubs(module);
         assert_eq!(
             classify("py/requirements_lock.txt", &hubs),
             LockKind::Pip(vec!["pypi".to_owned()])
-        );
-        let changed = changed_requirements("foo-bar==1\n", "foo-bar==2\n").expect("diff");
-        let labels = [
-            "@@rules_python++pip+pypi//foo_bar:pkg",
-            "@@rules_python++pip+pypi_311_foo_bar//:pkg",
-            "@@rules_python++pip+pypi//other:pkg",
-            "@@rules_python++pip+pypi_311_other//:pkg",
-        ];
-        assert_eq!(
-            pip_seeds(labels.iter().copied(), "pypi", &changed),
-            [labels[0], labels[1]]
         );
     }
 
@@ -473,18 +178,6 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
 "#,
             Ecosystem::Npm.lockfile()
         )
-    }
-
-    fn pnpm_lock(packages: &[(&str, &str)], settings: &str) -> String {
-        let mut out = format!("lockfileVersion: '9.0'\n\nsettings:\n  {settings}\n\npackages:\n");
-        for &(name, version) in packages {
-            writeln!(
-                out,
-                "\n  {name}@{version}:\n    resolution: {{integrity: sha512-abc}}"
-            )
-            .unwrap_or_default();
-        }
-        out
     }
 
     #[test]
@@ -529,51 +222,16 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
             .unwrap_err(),
         );
     }
-
-    #[test]
-    fn pnpm_diff_names_changed_packages_only() {
-        let base = pnpm_lock(&[("left-pad", "1.0.0"), ("lodash", "4.0.0")], "a: 1");
-        let head = pnpm_lock(&[("left-pad", "1.0.0"), ("lodash", "4.1.0")], "a: 1");
-        let change = changed_npm_packages(&base, &head).expect("diff");
-        assert!(change.npm);
-        assert_eq!(change.crates, crates(&[("lodash", &["4.0.0", "4.1.0"])]));
-        let settings = pnpm_lock(&[("left-pad", "1.0.0"), ("lodash", "4.0.0")], "a: 2");
-        let _unused = changed_npm_packages(&base, &settings).unwrap_err();
-    }
-
-    #[test]
-    fn npm_seeds_match_hub_targets_and_version_spokes() {
-        let labels = [
-            "@@aspect_rules_js++npm+npm//lodash:pkg",
-            "@@aspect_rules_js++npm+npm//left-pad:pkg",
-            "@@aspect_rules_js++npm+npm__lodash__4.1.0//:pkg",
-            "@@aspect_rules_js++npm+npm__lodash__3.0.0//:pkg",
-            "@@aspect_rules_js++npm+npm__at_scope_a__1.0.0//:pkg",
-        ];
-        let changed = crates(&[("lodash", &["4.1.0"]), ("@scope/a", &["1.0.0"])]);
-        assert_eq!(
-            npm_seeds(labels.iter().copied(), "npm", &changed),
-            [
-                "@@aspect_rules_js++npm+npm//lodash:pkg",
-                "@@aspect_rules_js++npm+npm__at_scope_a__1.0.0//:pkg",
-                "@@aspect_rules_js++npm+npm__lodash__4.1.0//:pkg",
-            ]
-        );
-    }
 }
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::fmt::Write as _;
 
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_module_bazel::{Call, ModuleFile};
 use dx_path::label::{Label, Repo};
 
-use super::extension_scope::Scope;
-use super::rule_graph::apparent_repo_matches;
 use dx_adopt::dependency_sets;
-use dx_audit::locks;
 
 const CRATE_EXTENSION_BZL: &str = "//rs:extensions.bzl";
 const NPM_EXTENSION_BZL: &str = "npm:extensions.bzl";
@@ -589,17 +247,6 @@ const PIP_REQUIREMENT_ARGS: &[&str] = &[
 ];
 
 const MAVEN_EXTENSION: &str = "extensions.bzl";
-
-pub(crate) type ChangedCrates = BTreeMap<String, BTreeSet<String>>;
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) struct LockChange {
-    pub crates: ChangedCrates,
-    pub go: bool,
-    pub maven: bool,
-    pub npm: bool,
-    pub pip: bool,
-}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Hub {
@@ -622,65 +269,6 @@ pub(crate) enum LockKind {
     Pnpm(Vec<String>),
     Ruby(Vec<String>),
     Unknown,
-}
-
-impl LockKind {
-    pub(crate) fn changed(&self, base: &str, head: &str) -> Result<LockChange, dx_error::DxError> {
-        match *self {
-            Self::Cargo(_) => Ok(LockChange {
-                crates: changed_crates(base, head)?,
-                pip: false,
-                maven: false,
-                go: false,
-                npm: false,
-            }),
-            Self::Pip(_) => Ok(LockChange {
-                crates: changed_requirements(base, head)?,
-                pip: true,
-                maven: false,
-                go: false,
-                npm: false,
-            }),
-            Self::Maven(_) => Ok(LockChange {
-                crates: changed_maven_artifacts(base, head)?,
-                pip: false,
-                maven: true,
-                go: false,
-                npm: false,
-            }),
-            Self::Go(_) => Err(dx_error::DxError::failure("use changed_go".to_owned())),
-            Self::Pnpm(_) => changed_npm_packages(base, head),
-            Self::Ruby(_) => changed_gems(base, head),
-            Self::Unknown => Err(dx_error::DxError::failure("unknown lock format".to_owned())),
-        }
-    }
-    pub(crate) fn hubs(&self) -> &[String] {
-        match *self {
-            Self::Cargo(ref hubs)
-            | Self::Pip(ref hubs)
-            | Self::Maven(ref hubs)
-            | Self::Go(ref hubs)
-            | Self::Pnpm(ref hubs)
-            | Self::Ruby(ref hubs) => hubs,
-            Self::Unknown => &[],
-        }
-    }
-}
-
-type Key = (String, String);
-
-#[derive(Debug, PartialEq, Eq)]
-struct Node {
-    content: String,
-    deps: Vec<Key>,
-}
-
-type Nodes = BTreeMap<Key, Node>;
-
-#[derive(Default)]
-struct Requirements {
-    named: BTreeMap<String, String>,
-    options: BTreeSet<String>,
 }
 
 pub(crate) fn is_crate_extension(bzl: &str, name: &str) -> bool {
@@ -889,157 +477,6 @@ fn go_hubs(module: &ModuleFile) -> Vec<Hub> {
     hubs
 }
 
-fn go_mod_directives(text: &str) -> BTreeSet<String> {
-    text.lines()
-        .map(|line| {
-            let line_second = line.split("//").next().unwrap_or_default().trim();
-            line_second.strip_prefix("require ").unwrap_or(line_second).trim()
-        })
-        .filter(|line| {
-            let words: Vec<&str> = line.split_whitespace().collect();
-            let requirement = matches!(words.as_slice(), [module, version] if version.starts_with('v') && *module != "go");
-            !requirement && !line.is_empty() && *line != "require (" && *line != ")"
-        })
-        .map(str::to_owned)
-        .collect()
-}
-
-pub(crate) fn changed_go(
-    path: &str,
-    base: &str,
-    head: &str,
-) -> Result<LockChange, dx_error::DxError> {
-    if path.ends_with(Ecosystem::Go.manifest_name())
-        && go_mod_directives(base) != go_mod_directives(head)
-    {
-        return Err(dx_error::DxError::failure(format!(
-            "{} changed beyond its requirements",
-            Ecosystem::Go.manifest_name()
-        )));
-    }
-    Ok(LockChange {
-        go: true,
-        ..LockChange::default()
-    })
-}
-
-pub(crate) fn go_seeds<'src>(
-    labels: impl Iterator<Item = &'src str>,
-    extension: &str,
-) -> Vec<String> {
-    let in_extension = |repo: &str| {
-        let base = repo
-            .split_once("++")
-            .map_or_else(String::new, |(module, _)| format!("{module}+"));
-        Scope::extension(&base, extension).matches(repo)
-    };
-    let mut out: Vec<String> = labels
-        .filter(|label| {
-            label
-                .strip_prefix("@@")
-                .and_then(|rest| rest.split_once("//"))
-                .is_some_and(|(repo, _)| in_extension(repo))
-        })
-        .map(str::to_owned)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
-fn closure(base: &Nodes, head: &Nodes) -> ChangedCrates {
-    let mut changed: BTreeSet<&Key> = BTreeSet::new();
-    for (key, node) in base {
-        if head.get(key) != Some(node) {
-            let _inserted = changed.insert(key);
-        }
-    }
-    changed.extend(head.keys().filter(|key| !base.contains_key(*key)));
-    loop {
-        let before = changed.len();
-        for nodes in [base, head] {
-            for (key, node) in nodes {
-                if !changed.contains(key) && node.deps.iter().any(|dep| changed.contains(dep)) {
-                    let _inserted = changed.insert(key);
-                }
-            }
-        }
-        if changed.len() == before {
-            break;
-        }
-    }
-    let mut out = ChangedCrates::new();
-    for entry in changed {
-        let (name, version) = (&entry.0, &entry.1);
-        let _inserted = out.entry(name.clone()).or_default().insert(version.clone());
-    }
-    out
-}
-
-fn cargo_nodes(text: &str) -> Result<Nodes, dx_error::DxError> {
-    let mut nodes = Nodes::new();
-    for entry in locks::cargo_lock_graph(text)? {
-        let content = format!(
-            "{:?} {:?} {:?}",
-            entry.source, entry.checksum, entry.dependencies
-        );
-        let node = nodes.entry((entry.name, entry.version)).or_insert(Node {
-            content: String::new(),
-            deps: Vec::new(),
-        });
-        node.content.push_str(&content);
-        node.deps.extend(entry.dependencies);
-    }
-    Ok(nodes)
-}
-
-pub(crate) fn changed_crates(base: &str, head: &str) -> Result<ChangedCrates, dx_error::DxError> {
-    Ok(closure(&cargo_nodes(base)?, &cargo_nodes(head)?))
-}
-
-pub(crate) fn seeds<'src>(
-    labels: impl Iterator<Item = &'src str>,
-    hub: &str,
-    crates: &ChangedCrates,
-) -> Vec<String> {
-    let mut names: BTreeSet<String> = BTreeSet::new();
-    let mut prefixes: Vec<String> = Vec::new();
-    let mut spokes: BTreeSet<String> = BTreeSet::new();
-    for (name, versions) in crates {
-        let _inserted = names.insert(name.clone());
-        prefixes.push(format!("{name}__"));
-        for version in versions {
-            let _inserted_second = names.insert(format!("{name}-{version}"));
-            prefixes.push(format!("{name}-{version}__"));
-            let _inserted_third = spokes.insert(format!("{hub}__{name}-{version}"));
-        }
-    }
-    let mut out: Vec<String> = labels
-        .filter(|label| {
-            let Some(Label {
-                repo: Repo::Canonical(repo),
-                name,
-                package: _package,
-                relative: _relative,
-            }) = Label::parse(label)
-            else {
-                return false;
-            };
-            if apparent_repo_matches(repo, hub) {
-                return names.contains(name)
-                    || prefixes.iter().any(|prefix| name.starts_with(prefix));
-            }
-            spokes
-                .iter()
-                .any(|spoke| apparent_repo_matches(repo, spoke))
-        })
-        .map(str::to_owned)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
 pub(crate) fn pip_hubs(module_text: &str) -> Vec<Hub> {
     let Ok(module) = ModuleFile::parse(module_text) else {
         return Vec::new();
@@ -1096,143 +533,6 @@ pub(crate) fn pip_hubs(module_text: &str) -> Vec<Hub> {
     hubs
 }
 
-fn leading_name(text: &str) -> (String, &str) {
-    let end = text
-        .find(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.')))
-        .unwrap_or(text.len());
-    (
-        dx_ecosystems::pep503_name(text.get(..end).unwrap_or_default()),
-        text.get(end..).unwrap_or_default(),
-    )
-}
-
-fn editable_name(target: &str) -> Option<String> {
-    if let Some((_, fragment)) = target.split_once("#egg=") {
-        let (name, _) = leading_name(fragment);
-        return (!name.is_empty()).then_some(name);
-    }
-    let (name, rest) = leading_name(target);
-    let rest_second = rest.trim_start();
-    let rest_third = rest_second.strip_prefix('[').map_or(rest_second, |extras| {
-        extras.split_once(']').map_or("", |(_, after)| after)
-    });
-    (!name.is_empty() && rest_third.trim_start().starts_with('@')).then_some(name)
-}
-
-fn editable_target(line: &str) -> Option<&str> {
-    ["--editable", "-e"].iter().find_map(|flag| {
-        let rest = line.strip_prefix(flag)?;
-        rest.strip_prefix('=')
-            .or_else(|| rest.strip_prefix(' '))
-            .or_else(|| (*flag == "-e" && !rest.is_empty()).then_some(rest))
-    })
-}
-
-fn requirement_lines(text: &str) -> Requirements {
-    let mut out = Requirements::default();
-    let mut logical = String::new();
-    let mut flush = |buffer: &mut String| {
-        let line = buffer.split_whitespace().collect::<Vec<_>>().join(" ");
-        buffer.clear();
-        if line.is_empty() {
-            return;
-        }
-        if line.starts_with('-') {
-            match editable_target(&line).and_then(editable_name) {
-                Some(name) => {
-                    let entry = out.named.entry(name).or_default();
-                    writeln!(entry, "{line}").unwrap_or_default();
-                }
-                None => {
-                    let _inserted = out.options.insert(line);
-                }
-            }
-            return;
-        }
-        let (name, rest) = leading_name(&line);
-        if !name.is_empty() {
-            let entry = out.named.entry(name.clone()).or_default();
-            writeln!(entry, "{name}{rest}").unwrap_or_default();
-        }
-    };
-    for raw in text.lines() {
-        let line = raw.trim();
-        if line.starts_with('#') {
-            continue;
-        }
-        if let Some(rest) = line.strip_suffix('\\') {
-            logical.push_str(rest);
-            logical.push(' ');
-        } else {
-            logical.push_str(line);
-            flush(&mut logical);
-        }
-    }
-    flush(&mut logical);
-    out
-}
-
-pub(crate) fn changed_requirements(
-    base: &str,
-    head: &str,
-) -> Result<ChangedCrates, dx_error::DxError> {
-    let (base_parsed, head_parsed) = (requirement_lines(base), requirement_lines(head));
-    if let Some(line) = base_parsed
-        .options
-        .symmetric_difference(&head_parsed.options)
-        .next()
-    {
-        return Err(dx_error::DxError::failure(format!(
-            "changed option line names no package: {line}"
-        )));
-    }
-    let mut out = ChangedCrates::new();
-    for name in base_parsed.named.keys().chain(head_parsed.named.keys()) {
-        if base_parsed.named.get(name) != head_parsed.named.get(name) {
-            let _entry = out.entry(name.clone()).or_default();
-        }
-    }
-    Ok(out)
-}
-
-pub(crate) fn pip_seeds<'src>(
-    labels: impl Iterator<Item = &'src str>,
-    hub: &str,
-    packages: &ChangedCrates,
-) -> Vec<String> {
-    let forms: BTreeSet<String> = packages
-        .keys()
-        .flat_map(|name| [name.clone(), name.replace('-', "_")])
-        .collect();
-    let mut out: Vec<String> = labels
-        .filter(|label| {
-            let Some(Label {
-                repo: Repo::Canonical(repo),
-                package,
-                name: _name,
-                relative: _relative,
-            }) = Label::parse(label)
-            else {
-                return false;
-            };
-            if apparent_repo_matches(repo, hub) {
-                let top = package.split('/').next().unwrap_or_default();
-                return forms.contains(&dx_ecosystems::pep503_name(top)) || forms.contains(top);
-            }
-            let last = repo.rsplit('+').next().unwrap_or(repo);
-            last.strip_prefix(&format!("{hub}_")).is_some_and(|rest| {
-                forms
-                    .iter()
-                    .any(|form| rest.ends_with(&format!("_{form}")) || rest == form)
-            })
-        })
-        .map(str::to_owned)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
 pub(crate) fn maven_hubs(module_text: &str) -> Vec<Hub> {
     let Ok(module) = ModuleFile::parse(module_text) else {
         return Vec::new();
@@ -1286,67 +586,6 @@ pub(crate) fn maven_hubs(module_text: &str) -> Vec<Hub> {
         }
     }
     hubs
-}
-
-fn maven_name(coordinate: &str) -> String {
-    coordinate.replace(['.', '-', ':'], "_")
-}
-
-fn maven_artifacts(text: &str) -> Result<BTreeMap<String, String>, dx_error::DxError> {
-    let value: serde_json::Value = serde_json::from_str(text)
-        .map_err(|error| dx_error::DxError::failure(format!("invalid JSON: {error}")))?;
-    let artifacts = value
-        .get("artifacts")
-        .and_then(serde_json::Value::as_object)
-        .ok_or_else(|| dx_error::DxError::failure("no artifacts table".to_owned()))?;
-    Ok(artifacts
-        .iter()
-        .map(|(key, entry)| (maven_name(key), entry.to_string()))
-        .collect())
-}
-
-pub(crate) fn changed_maven_artifacts(
-    base: &str,
-    head: &str,
-) -> Result<ChangedCrates, dx_error::DxError> {
-    let (base_parsed, head_parsed) = (maven_artifacts(base)?, maven_artifacts(head)?);
-    let mut out = ChangedCrates::new();
-    for name in base_parsed.keys().chain(head_parsed.keys()) {
-        if base_parsed.get(name) != head_parsed.get(name) {
-            let _entry = out.entry(name.clone()).or_default();
-        }
-    }
-    Ok(out)
-}
-
-pub(crate) fn maven_seeds<'src>(
-    labels: impl Iterator<Item = &'src str>,
-    hub: &str,
-    artifacts: &ChangedCrates,
-) -> Vec<String> {
-    let mut out: Vec<String> = labels
-        .filter(|label| {
-            let Some(Label {
-                repo: Repo::Canonical(repo),
-                name,
-                package: _package,
-                relative: _relative,
-            }) = Label::parse(label)
-            else {
-                return false;
-            };
-            if apparent_repo_matches(repo, hub) {
-                return artifacts.contains_key(name);
-            }
-            let last = repo.rsplit('+').next().unwrap_or(repo);
-            last.strip_prefix(&format!("{hub}_"))
-                .is_some_and(|rest| artifacts.contains_key(rest))
-        })
-        .map(str::to_owned)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
 }
 
 pub(crate) fn classify(path: &str, hubs: &[Hub]) -> LockKind {
@@ -1471,153 +710,4 @@ pub(crate) fn gem_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError>
         });
     }
     Ok(hubs)
-}
-
-fn changed_gems(base: &str, head: &str) -> Result<LockChange, dx_error::DxError> {
-    let gems = |text: &str| -> Result<BTreeSet<(String, String)>, dx_error::DxError> {
-        Ok(locks::parse_gemfile_lock(text)?
-            .into_iter()
-            .map(|package| {
-                let version = match package.platform {
-                    Some(platform) => format!("{}-{platform}", package.version),
-                    None => package.version,
-                };
-                (package.name, version)
-            })
-            .collect())
-    };
-    let (base_parsed, head_parsed) = (gems(base)?, gems(head)?);
-    let mut crates = ChangedCrates::new();
-    for entry in base_parsed.symmetric_difference(&head_parsed) {
-        let (name, version) = (&entry.0, &entry.1);
-        let _inserted = crates
-            .entry(name.clone())
-            .or_default()
-            .insert(version.clone());
-    }
-    Ok(LockChange {
-        crates,
-        pip: false,
-        maven: false,
-        go: false,
-        npm: false,
-    })
-}
-
-pub(crate) fn gem_seeds<'src>(labels: impl Iterator<Item = &'src str>, hub: &str) -> Vec<String> {
-    let mut out: Vec<String> = labels
-        .filter(|label| {
-            label
-                .strip_prefix("@@")
-                .and_then(|rest| rest.split_once("//"))
-                .is_some_and(|(repo, _)| apparent_repo_matches(repo, hub))
-        })
-        .map(str::to_owned)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
-fn pnpm_settings(text: &str) -> BTreeMap<String, String> {
-    let mut out: BTreeMap<String, String> = BTreeMap::new();
-    let mut key: Option<String> = None;
-    for line in text.lines() {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if !line.starts_with(' ') && !line.starts_with('-') {
-            let name = line.split(':').next().unwrap_or(line).to_owned();
-            key = Some(name);
-        }
-        if let Some(ref section) = key
-            && !matches!(section.as_str(), "importers" | "packages" | "snapshots")
-        {
-            let entry = out.entry(section.clone()).or_default();
-            entry.push_str(line);
-            entry.push('\n');
-        }
-    }
-    out
-}
-
-pub(crate) fn changed_npm_packages(
-    base: &str,
-    head: &str,
-) -> Result<LockChange, dx_error::DxError> {
-    if pnpm_settings(base) != pnpm_settings(head) {
-        return Err(dx_error::DxError::failure(
-            "pnpm lock settings changed".to_owned(),
-        ));
-    }
-    let packages = |text: &str| -> Result<BTreeSet<(String, String)>, dx_error::DxError> {
-        Ok(locks::parse_pnpm_lock(text)?
-            .into_iter()
-            .map(|package| (package.name, package.version))
-            .collect())
-    };
-    let (base_parsed, head_parsed) = (packages(base)?, packages(head)?);
-    let mut crates = ChangedCrates::new();
-    for entry in base_parsed.symmetric_difference(&head_parsed) {
-        let (name, version) = (&entry.0, &entry.1);
-        let _inserted = crates
-            .entry(name.clone())
-            .or_default()
-            .insert(version.clone());
-    }
-    Ok(LockChange {
-        crates,
-        pip: false,
-        maven: false,
-        go: false,
-        npm: true,
-    })
-}
-
-fn npm_repo_name(name: &str) -> String {
-    name.strip_prefix('@').map_or_else(
-        || name.to_owned(),
-        |scoped| format!("at_{}", scoped.replace('/', "_")),
-    )
-}
-
-pub(crate) fn npm_seeds<'src>(
-    labels: impl Iterator<Item = &'src str>,
-    hub: &str,
-    packages: &ChangedCrates,
-) -> Vec<String> {
-    let mut packages_dirs: BTreeSet<&str> = BTreeSet::new();
-    let mut prefixes: Vec<String> = Vec::new();
-    for (name, versions) in packages {
-        let _inserted = packages_dirs.insert(name);
-        let repo = npm_repo_name(name);
-        for version in versions {
-            prefixes.push(format!("{hub}__{repo}__{version}"));
-        }
-    }
-    let mut out: Vec<String> = labels
-        .filter(|label| {
-            let Some(Label {
-                repo: Repo::Canonical(repo),
-                package,
-                name: _name,
-                relative: _relative,
-            }) = Label::parse(label)
-            else {
-                return false;
-            };
-            if apparent_repo_matches(repo, hub) {
-                let package_second = package.strip_prefix("node_modules/").unwrap_or(package);
-                return packages_dirs.contains(package_second);
-            }
-            prefixes.iter().any(|prefix| {
-                let local = repo.rsplit('+').next().unwrap_or(repo);
-                local.starts_with(prefix.as_str())
-            })
-        })
-        .map(str::to_owned)
-        .collect();
-    out.sort();
-    out.dedup();
-    out
 }

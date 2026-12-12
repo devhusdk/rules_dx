@@ -11,32 +11,43 @@ use crate::resolve::QueryRunner;
 use crate::resolve::extension_scope::{self, Scope};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct RepoDigests(BTreeMap<String, String>);
+pub struct RepoDigests {
+    digests: BTreeMap<String, String>,
+    files: BTreeSet<String>,
+}
 
 impl RepoDigests {
     #[inline]
     #[must_use]
     pub fn from_map(digests: BTreeMap<String, String>) -> Self {
-        Self(digests)
+        Self {
+            digests,
+            files: BTreeSet::new(),
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn files(&self) -> &BTreeSet<String> {
+        &self.files
     }
 
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.digests.is_empty()
     }
 
     #[inline]
     #[must_use]
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.digests.len()
     }
 
     #[inline]
     #[must_use]
     pub fn map(&self) -> &BTreeMap<String, String> {
-        &self.0
+        &self.digests
     }
 }
 
@@ -64,6 +75,7 @@ pub fn repo_digests(
     })?;
     let specs = lock_specs(workspace)?;
     let mut digests = BTreeMap::new();
+    let mut referenced = BTreeSet::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let repo: Value = serde_json::from_str(line).map_err(|error| {
             dx_error::DxError::infra(format!("bazel mod show_repo output: {error}"))
@@ -84,6 +96,7 @@ pub fn repo_digests(
                 (path, digest)
             })
             .collect();
+        referenced.extend(files.keys().cloned());
         let entry = json!({"attrs": repo, "files": files, "lock": specs.get(name)});
         let bytes = serde_json::to_vec(&entry).map_err(|error| {
             dx_error::DxError::infra(format!("cannot digest repo {name}: {error}"))
@@ -95,15 +108,18 @@ pub fn repo_digests(
             "bazel mod show_repo listed no repos".to_owned(),
         ));
     }
-    Ok(RepoDigests(digests))
+    Ok(RepoDigests {
+        digests,
+        files: referenced,
+    })
 }
 
 #[inline]
 #[must_use]
 pub fn changed_repos(base: &RepoDigests, head: &RepoDigests) -> BTreeSet<String> {
-    head.0
+    head.digests
         .iter()
-        .filter(|entry| base.0.get(entry.0) != Some(entry.1))
+        .filter(|entry| base.digests.get(entry.0) != Some(entry.1))
         .map(|entry| entry.0.clone())
         .collect()
 }

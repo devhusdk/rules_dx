@@ -10,7 +10,7 @@ use dx_adopt::dependency_sets::Ecosystem;
 use dx_output::OutputMode;
 use dx_plan::args::Command;
 use dx_plan::plan::registry;
-use dx_plan::resolve::base::{PlanError, since_base};
+use dx_plan::resolve::base::PlanError;
 use dx_plan::resolve::{AspectWidening, WidenedScope};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -32,11 +32,16 @@ use std::sync::OnceLock;
 
 const COMMITS_ON: &str = "schema_version = 1\n[check]\ncommits = \"conventional\"\n";
 
+const BAZEL_TOOLS: &str =
+    r#"{"canonicalName":"bazel_tools","repoRuleName":"local_repository","attribute":[]}"#;
+
 const OVERRIDE: &str = "module(name = \"x\")\nbazel_dep(name = \"lib\", version = \"0\")\nlocal_path_override(module_name = \"lib\", path = \"../lib\")\n";
 
 struct GitRunner {
     bazel: RefCell<Vec<String>>,
     expressions: RefCell<Vec<String>>,
+    base_repos: String,
+    repos: String,
 }
 
 impl GitRunner {
@@ -44,7 +49,26 @@ impl GitRunner {
         Self {
             bazel: RefCell::new(answers.iter().map(ToString::to_string).collect()),
             expressions: RefCell::new(Vec::new()),
+            base_repos: BAZEL_TOOLS.to_owned(),
+            repos: BAZEL_TOOLS.to_owned(),
         }
+    }
+
+    fn with_repos(answers: &[&str], base: &str, head: &str) -> Self {
+        Self {
+            base_repos: base.to_owned(),
+            repos: head.to_owned(),
+            ..Self::new(answers)
+        }
+    }
+
+    fn module_answer(&self, argv: &[String]) -> Option<String> {
+        if argv.iter().any(|arg| arg == "dump_repo_mapping") {
+            return Some("{}".to_owned());
+        }
+        argv.iter()
+            .any(|arg| arg == "show_repo")
+            .then(|| self.repos.clone())
     }
 }
 
@@ -63,6 +87,13 @@ impl QueryRunner for GitRunner {
                 code: out.status.code(),
                 stderr: out.stderr,
                 stdout: out.stdout,
+            });
+        }
+        if let Some(answer) = self.module_answer(argv) {
+            return Ok(QueryResult {
+                code: Some(0),
+                stderr: Vec::new(),
+                stdout: answer.into_bytes(),
             });
         }
         let seen = if let Some(path) = argv
@@ -212,20 +243,60 @@ fn run_naming(
     named: &[String],
     answers: &[&str],
 ) -> (AffectedPlan, GitRunner) {
-    let runner = GitRunner::new(answers);
-    let base = affected_base(root, &runner, None).expect("base");
-    let plan = plan(
-        command,
+    run_on(
         root,
-        &runner,
-        &[],
-        aspects,
-        base,
+        command,
         Scoping { lint, named },
+        aspects,
+        GitRunner::new(answers),
     )
-    .expect("plan");
+}
+
+fn run_on(
+    root: &Path,
+    command: Command,
+    scoping: Scoping<'_>,
+    aspects: &[String],
+    runner: GitRunner,
+) -> (AffectedPlan, GitRunner) {
+    let changes = changes_since_main(root, &runner);
+    let plan = plan(command, root, &runner, &[], aspects, changes, scoping).expect("plan");
     assert!(runner.bazel.borrow().is_empty(), "unused bazel answers");
     (plan, runner)
+}
+
+fn main_baseline(workspace: &Path, repos: &str) -> Baseline {
+    let prefix = dx_test_git::git_ok(workspace, workspace, &["rev-parse", "--show-prefix"]);
+    let scratch = dx_test_scratch::tempdir("dx-cli-main-");
+    let checkout = scratch.path().join("main");
+    let target = checkout.to_string_lossy().into_owned();
+    drop(dx_test_git::git_ok(
+        workspace,
+        workspace,
+        &["worktree", "add", "--quiet", "--detach", &target, "main"],
+    ));
+    fs::remove_file(checkout.join(".git")).expect("worktree pointer");
+    let dir = checkout.join(prefix);
+    head_state(&dir, &GitRunner::with_repos(&[], "", repos), &[], None).expect("main state")
+}
+
+fn changes_since_main(root: &Path, runner: &GitRunner) -> Changes {
+    let base = main_baseline(root, &runner.base_repos);
+    let head = head_state(root, runner, &[], Some(&base)).expect("head state");
+    Changes {
+        base: "main".to_owned(),
+        comparison: compare(&base, &head, root),
+        previous: Some(base),
+    }
+}
+
+fn seed_baseline(root: &Path, invocation: &Invocation) {
+    LocalBaselineStore::new(root)
+        .save(
+            &baseline_key_of(invocation),
+            &main_baseline(root, BAZEL_TOOLS).encode(),
+        )
+        .expect("seed baseline");
 }
 
 fn commits_repo(subject: &str) -> dx_test_scratch::TempDir {
@@ -256,7 +327,13 @@ fn empty_exit(root: &Path, words: &[&str]) -> (i32, String, String) {
     assert!(plan.empty());
     let invocation = args::parse(&cli::strings(words)).expect("parses");
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = finished_empty(&invocation, &plan, root, &mut out, &mut err);
+    let code = finished_empty(
+        &invocation,
+        &plan,
+        (Some("main".to_owned()), root),
+        &mut out,
+        &mut err,
+    );
     (
         code,
         String::from_utf8(out).expect("utf8"),
@@ -356,6 +433,15 @@ fn cargo_lock(serde: &str) -> String {
     )
 }
 
+fn crates_hub(serde: &str) -> String {
+    json!({
+        "canonicalName": "rules_rs++crate+crates",
+        "repoRuleName": "crates_hub",
+        "attribute": [{"name": "serde", "type": "STRING", "stringValue": serde}],
+    })
+    .to_string()
+}
+
 fn bumped_cargo_lock() -> (dx_test_scratch::TempDir, &'static str) {
     let dir = repo();
     let root = dir.path();
@@ -400,6 +486,7 @@ fn bumped_cargo_lock() -> (dx_test_scratch::TempDir, &'static str) {
 
 fn drive(root: &Path, words: &[&str], answers: &[&str]) -> (i32, Vec<Value>, usize) {
     let invocation = args::parse(&cli::strings(words)).expect("parses");
+    seed_baseline(root, &invocation);
     let mut padded = answers.to_vec();
     padded.extend(["", "", "", "", "", "", "", ""]);
     let query = GitRunner::new(&padded);

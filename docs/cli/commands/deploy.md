@@ -34,7 +34,7 @@ In a CI pull request job, deploy every release deployment your change reaches:
 
 ```sh
 dx deploy --affected
-dx deploy --apply --affected --since origin/release
+dx deploy --apply --affected
 ```
 
 A module, Starlark or deleted-file change selects every release deployment.
@@ -43,7 +43,7 @@ A module, Starlark or deleted-file change selects every release deployment.
 
 ```text
 dx deploy [--apply] [--debug|--release] <label> [-- app-args ...]
-dx deploy [--apply] [--debug|--release] --affected [--since <ref>|--base <ref>]
+dx deploy [--apply] [--debug|--release] --affected
 ```
 
 ## Dry run
@@ -64,7 +64,7 @@ NPM_PUBLISH_APPROVED=1 dx deploy --apply //pkg:npm
 
 ## Affected deployments
 
-`--affected` finds the files changed since the merge base with the default branch. It then deploys every `deployment` tagged `release` that those changes reach, one after another. `--base <ref>`, else `[affected] base` in `dx.toml`, takes the merge base with that branch instead. `--since <ref>` compares against `<ref>` instead. `--affected` takes no label. Targets under `[scope] exclude` in `dx.toml` are skipped. When nothing is affected, dx prints `no affected targets` and exits `0`.
+`--affected` finds the files changed since the last green `dx deploy --affected` run. It then deploys every `deployment` tagged `release` that those changes reach, one after another. `--affected` takes no label. Targets under `[scope] exclude` in `dx.toml` are skipped. When nothing is affected, dx prints `no affected targets` and exits `0`.
 
 ## Agent sessions
 
@@ -88,8 +88,6 @@ PHP, opam and CPAN have deploy rules: `packagist_deploy`, `opam_deploy` and `cpa
 | `--debug` | Build in debug mode. |
 | `--release` | Build in release mode. |
 | `--affected` | Deploy every `deployment` tagged `release` that your change reaches. Takes no label. |
-| `--since <ref>` | With `--affected`, compare against `<ref>` instead of the merge base with the default branch. Without `--affected`, exit `2`. |
-| `--base <ref>` | With `--affected`, take the merge base with this branch instead of the default branch. Not with `--since`. Without `--affected`, exit `2`. |
 | `--workspace <dir>` | Run in this workspace. |
 | `-q, --quiet` | Hide summaries. |
 | `-v, --verbose` | Show more logs. |

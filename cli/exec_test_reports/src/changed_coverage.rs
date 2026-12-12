@@ -9,7 +9,7 @@ use dx_lcov::LcovError;
 use dx_lcov::{AddedLines, CellAccount, all_lines, changed_account, parse_added_lines};
 use dx_output::{ChangedLineCoverageEvent, OutputMode};
 use dx_plan::resolve::QueryRunner;
-use dx_plan::resolve::base::{PlanError, named_base, since_base};
+use dx_plan::resolve::base::{PlanError, named_base};
 use std::fs;
 use std::io::ErrorKind;
 use std::io::Write;
@@ -17,12 +17,10 @@ use std::path::Path;
 
 pub(super) struct ChangedGate<'a> {
     pub(super) account: Option<&'a CellAccount>,
-    pub(super) base: Option<&'a str>,
     pub(super) lcov_documents: &'a [String],
     pub(super) minimum: Option<u32>,
     pub(super) output: OutputMode,
     pub(super) runner: &'a dyn QueryRunner,
-    pub(super) since: Option<&'a str>,
     pub(super) workspace: &'a Path,
 }
 
@@ -171,13 +169,7 @@ fn verdict(gate: &ChangedGate<'_>, minimum: u32) -> Verdict {
         error: Some((CODE_CHANGED_LINE_UNAVAILABLE, message)),
         lines: Vec::new(),
     };
-    let named = match gate.since {
-        Some(rev) => {
-            since_base(gate.workspace, gate.runner, rev).map(|commit| (rev.to_owned(), commit))
-        }
-        None => named_base(gate.workspace, gate.runner, gate.base),
-    };
-    let (branch, merge_base) = match named {
+    let (branch, merge_base) = match named_base(gate.workspace, gate.runner) {
         Ok(named) => named,
         Err(PlanError::Git(message)) => return unavailable(event, message),
         Err(PlanError::Resolve(error)) => return unavailable(event, error.to_string()),

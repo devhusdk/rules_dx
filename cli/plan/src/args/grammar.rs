@@ -576,21 +576,21 @@ flag_group! {
 
 flag_group! {
     AffectedFlag, {
-        #[arg(long, overrides_with = "affected", help = "Only targets affected by changes since the base (for CI PR jobs)")]
+        #[arg(long, overrides_with = "affected", help = "Only targets affected by changes since the last green run (for CI PR jobs)")]
         affected: bool,
     }
 }
 
 flag_group! {
     SinceFlag, {
-        #[arg(long, allow_negative_numbers = true, overrides_with = "since", value_name = "REF", value_parser = non_empty, help = "With --affected, compare against this ref instead of the default branch merge-base")]
+        #[arg(long, hide = true, allow_negative_numbers = true, overrides_with = "since", value_name = "REF", help = "Removed")]
         since: Option<String>,
     }
 }
 
 flag_group! {
     BaseFlag, {
-        #[arg(long, allow_negative_numbers = true, overrides_with = "base", conflicts_with = "since", value_name = "REF", value_parser = non_empty, help = "With --affected, take the merge-base with this branch instead of the default branch")]
+        #[arg(long, hide = true, allow_negative_numbers = true, overrides_with = "base", value_name = "REF", help = "Removed")]
         base: Option<String>,
     }
 }

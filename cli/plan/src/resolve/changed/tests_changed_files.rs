@@ -4,10 +4,13 @@ use super::tests_support::{ROOT_BUILD, change, graph, renamed};
 use super::types::{AffectedSelection, WidenedScope};
 use crate::resolve::ResolveError;
 use crate::resolve::{FakeQuery, NeverQuery, QueryFailure};
+use alloc::collections::BTreeSet;
 use dx_test_scratch::write;
 use dx_testing::cli::strings;
 
-use super::tests_lock_inputs::base;
+use super::baseline::Baseline;
+use super::digest_table::{StatCache, scan_with};
+use std::time::SystemTime;
 
 #[test]
 fn package_all_keeps_the_repo_and_drops_the_name() {
@@ -33,6 +36,7 @@ fn deleted_unowned_file_widens_to_its_package() {
     let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &["//pkg:a.py"])])]);
     let selection = resolve_affected(
         &[change("pkg/gone.py", dx_adopt::ChangeKind::Deleted)],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -86,6 +90,7 @@ fn broken_packages_fail_affected_only_when_a_change_is_inside_them() {
         let query = FakeQuery::new(vec![partial]);
         let result = resolve_affected(
             &[change(path, dx_adopt::ChangeKind::Modified)],
+            &BTreeSet::new(),
             &workspace,
             &query,
             &[],
@@ -125,6 +130,7 @@ fn deleted_file_still_named_by_a_rule_selects_it() {
     let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &["//pkg:gone.py"])])]);
     let selection = resolve_affected(
         &[change("pkg/gone.py", dx_adopt::ChangeKind::Deleted)],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -145,6 +151,7 @@ fn deleted_build_file_selects_the_package_that_takes_its_files() {
     fs::create_dir_all(workspace.join("pkg")).expect("mkdir");
     let selection = resolve_affected(
         &[change("pkg/BUILD.bazel", dx_adopt::ChangeKind::Deleted)],
+        &BTreeSet::new(),
         &workspace,
         &NeverQuery,
         &[],
@@ -164,6 +171,7 @@ fn deleted_file_without_package_selects_nothing() {
     fs::create_dir_all(workspace.join("docs")).expect("mkdir");
     let selection = resolve_affected(
         &[change("docs/gone.md", dx_adopt::ChangeKind::Deleted)],
+        &BTreeSet::new(),
         &workspace,
         &NeverQuery,
         &[],
@@ -183,6 +191,7 @@ fn deleted_root_file_widens_to_root_package() {
     let query = FakeQuery::new(vec![graph(&[("//:lib", &[])])]);
     let selection = resolve_affected(
         &[change("gone.py", dx_adopt::ChangeKind::Deleted)],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -202,6 +211,7 @@ fn rename_keeps_target_and_widens_missing_source_to_its_package() {
     let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &["//pkg:a.py"])])]);
     let selection = resolve_affected(
         &[renamed("pkg/was.py", "pkg/a.py")],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -234,6 +244,7 @@ fn build_inputs_add_their_package_and_owners() {
             change("pkg/space name.py", dx_adopt::ChangeKind::Added),
             change("pkg/BUILD.bazel", dx_adopt::ChangeKind::Modified),
         ],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -267,6 +278,7 @@ fn build_edit_selects_its_package_and_unowned_files_add_nothing() {
             change("pkg/a.py", dx_adopt::ChangeKind::Modified),
             change("pkg/BUILD.bazel", dx_adopt::ChangeKind::Modified),
         ],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -292,6 +304,7 @@ fn build_only_edit_with_sole_corpus_owner_selects_package() {
     ])]);
     let selection = resolve_affected(
         &[change("pkg/BUILD.bazel", dx_adopt::ChangeKind::Modified)],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -318,6 +331,7 @@ fn added_build_file_without_a_base_selects_its_tree_and_parent_package() {
     let query = FakeQuery::new(vec![graph(&[])]);
     let selection = resolve_affected(
         &[change("pkg/new/BUILD.bazel", dx_adopt::ChangeKind::Added)],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -338,20 +352,35 @@ fn added_build_file_without_a_base_selects_its_tree_and_parent_package() {
 #[test]
 fn added_build_file_in_a_directory_new_since_the_base_scopes_to_it_and_its_parent() {
     let cases = [
-        (FakeQuery::ok(""), "pkg", vec!["//pkg/new/...", "//pkg:all"]),
-        (FakeQuery::ok(""), "", vec!["//:all", "//pkg/new/..."]),
+        (None, "pkg", vec!["//pkg/new/...", "//pkg:all"]),
+        (None, "", vec!["//:all", "//pkg/new/..."]),
         (
-            FakeQuery::ok("pkg/new/old.txt\n"),
+            Some("pkg/new/old.txt"),
             "pkg",
             vec!["//pkg/new:all", "//pkg:all"],
         ),
         (
-            FakeQuery::failed("fatal: Not a valid object name base"),
+            Some("pkg/other.txt"),
             "pkg",
             vec!["//pkg/new/...", "//pkg:all"],
         ),
     ];
-    for (listing, parent_package, want) in cases {
+    for (based, parent_package, want) in cases {
+        let base_dir = dx_test_scratch::tempdir("dx-changed-build-base-");
+        write(base_dir.path(), "BUILD.bazel", "").unwrap();
+        if let Some(path) = based {
+            write(base_dir.path(), path, "").unwrap();
+        }
+        let base = Baseline {
+            table: scan_with(
+                base_dir.path(),
+                &mut StatCache::default(),
+                SystemTime::now(),
+            )
+            .expect("scan base")
+            .0,
+            ..Baseline::default()
+        };
         let scratch = dx_test_scratch::tempdir("dx-changed-build-new-dir-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "BUILD.bazel", "").unwrap();
@@ -359,14 +388,15 @@ fn added_build_file_in_a_directory_new_since_the_base_scopes_to_it_and_its_paren
             write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         }
         write(&workspace, "pkg/new/BUILD.bazel", "").unwrap();
-        let query = FakeQuery::new(vec![listing, graph(&[])]);
+        let query = FakeQuery::new(vec![graph(&[])]);
         let selection = resolve_affected(
             &[change("pkg/new/BUILD.bazel", dx_adopt::ChangeKind::Added)],
+            &BTreeSet::new(),
             &workspace,
             &query,
             &[],
             &[],
-            Some(base()),
+            Some(&base),
         )
         .expect("new package resolves");
         let scopes: Vec<&str> = selection
@@ -374,7 +404,7 @@ fn added_build_file_in_a_directory_new_since_the_base_scopes_to_it_and_its_paren
             .iter()
             .map(|widened| widened.scope.as_str())
             .collect();
-        assert_eq!(scopes, want, "{parent_package}");
+        assert_eq!(scopes, want, "{parent_package} {based:?}");
         assert!(
             selection
                 .widened
@@ -392,6 +422,7 @@ fn root_build_edit_selects_root_package() {
     let query = FakeQuery::new(vec![graph(&[])]);
     let selection = resolve_affected(
         &[change("BUILD", dx_adopt::ChangeKind::Modified)],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -408,24 +439,26 @@ pub(super) fn root_build_edit(prefix: &str, head: &str) -> AffectedSelection {
     let scratch = dx_test_scratch::tempdir(prefix);
     let workspace = scratch.path();
     write(workspace, "BUILD.bazel", head).unwrap();
-    let query = FakeQuery::new(vec![
-        FakeQuery::ok(ROOT_BUILD),
-        graph(&[
-            ("//:a", &["//:a.txt"]),
-            ("//:a_test", &["//:a"]),
-            ("//:b", &["//:b.txt"]),
-            ("//:b_test", &["//:b"]),
-            ("//:corpus_starlark", &["//:BUILD.bazel"]),
-            ("//pkg:uses_a", &["//:a"]),
-        ]),
-    ]);
+    let base = Baseline {
+        builds: [("BUILD.bazel".to_owned(), ROOT_BUILD.to_owned())].into(),
+        ..Baseline::default()
+    };
+    let query = FakeQuery::new(vec![graph(&[
+        ("//:a", &["//:a.txt"]),
+        ("//:a_test", &["//:a"]),
+        ("//:b", &["//:b.txt"]),
+        ("//:b_test", &["//:b"]),
+        ("//:corpus_starlark", &["//:BUILD.bazel"]),
+        ("//pkg:uses_a", &["//:a"]),
+    ])]);
     resolve_affected(
         &[change("BUILD.bazel", dx_adopt::ChangeKind::Modified)],
+        &BTreeSet::new(),
         workspace,
         &query,
         &[],
         &[],
-        Some(base()),
+        Some(&base),
     )
     .expect("root build edit resolves")
 }
@@ -492,6 +525,7 @@ fn single_unowned_file_selects_nothing() {
     let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &[])])]);
     let selection = resolve_affected(
         &[change("pkg/a.py", dx_adopt::ChangeKind::Modified)],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],

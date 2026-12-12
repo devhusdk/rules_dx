@@ -104,7 +104,7 @@ mod tests {
         assert_eq!(
             text_at(check, "/env/SCOPE"),
             format!(
-                "${{{{ {ON_A_CHANGE} && '--affected --base=HEAD^1' || (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') }}}}"
+                "${{{{ {ON_A_CHANGE} && '--affected' || (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') }}}}"
             )
         );
     }

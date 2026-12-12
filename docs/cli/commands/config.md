@@ -166,7 +166,7 @@ A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entri
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `base` | string | detected | The branch, such as `"origin/develop"`, whose merge base with `HEAD` `--affected` diffs from. Left out, dx uses `origin/HEAD`, else `main` or `master`. A base given on the command line overrides it, see [Scope defaults](scope-defaults.md#--affected). |
+| `base` | string | detected | The branch, such as `"origin/develop"`, whose merge base with `HEAD` the commit subject check of `dx check --affected` and `min_changed_lines` start from. Left out, dx uses `origin/HEAD`, else `main` or `master`. `--affected` itself compares with the last green run, see [Scope defaults](scope-defaults.md#--affected). |
 
 ### dx.toml `[coverage]`
 
@@ -175,7 +175,7 @@ A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entri
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `min` | integer | off | Whole percent, 0 to 100, of the eligible lines of the production sources in scope. Below it the run exits `1`. |
-| `min_changed_lines` | integer | off | Whole percent, 0 to 100, of the executable lines added since the base `--affected` uses: `--since`, else the merge base with `--base`, `[affected] base`, or the default branch. Below it the run exits `1`. It needs that base in the Git history. |
+| `min_changed_lines` | integer | off | Whole percent, 0 to 100, of the executable lines added since the merge base with `[affected] base`, else the default branch. Below it the run exits `1`. It needs that base in the Git history. |
 
 ### dx.toml `[cache]`
 

@@ -111,7 +111,7 @@ fn aspects_a_command_does_not_apply_do_not_widen_it_but_its_own_still_do() {
 #[test]
 fn check_widened_to_everything_keeps_generate_and_format_repo_wide() {
     let dir = repo();
-    write(dir.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
+    write(dir.path(), ".bazelversion", "9.0.0\n").unwrap();
     let (plan, _) = run(dir.path(), Command::Check, &[&graph()]);
     assert_eq!(
         plan.targets,
@@ -126,7 +126,7 @@ fn check_widened_to_everything_keeps_generate_and_format_repo_wide() {
 #[test]
 fn json_reports_whole_repo_only_when_every_target_is_selected() {
     let dir = repo();
-    write(dir.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
+    write(dir.path(), ".bazelversion", "9.0.0\n").unwrap();
     for command in [Command::Check, Command::Build] {
         let (plan, _) = run(dir.path(), command, &[&graph()]);
         assert_eq!(plan.json(command)["whole_repo"], json!(true), "{command:?}");
@@ -145,6 +145,7 @@ fn a_file_added_during_the_graph_query_stays_out_of_the_check_phase_key() {
     let dir = repo();
     write(dir.path(), "a/a.txt", "changed\n").unwrap();
     let invocation = args::parse(&cli::strings(&["check", "--affected"])).expect("parses");
+    seed_baseline(dir.path(), &invocation);
     let git = GitRunner::new(&[&graph()]);
     let growing = Growing {
         inner: &git,
@@ -155,6 +156,7 @@ fn a_file_added_during_the_graph_query_stays_out_of_the_check_phase_key() {
         let cached = PersistentGraphQuery::new(runner);
         resolve_plan(&invocation, dir.path(), &cached, &mut Vec::new(), false)
             .expect("plan")
+            .0
             .json(Command::Check)
     };
     assert_eq!(resolve(&growing)["resolved_by"], json!("bazel"));
@@ -167,7 +169,7 @@ fn a_file_added_during_the_graph_query_stays_out_of_the_check_phase_key() {
 fn only_a_whole_repo_plan_discards_the_analysis_state_between_phases() {
     let discards = |plan: &AffectedPlan, root: &Path| {
         let mut next = args::parse(&cli::strings(&["check"])).expect("parses");
-        scope_handoff(&mut next, plan, root);
+        scope_handoff(&mut next, plan, None, root);
         next.raw_bazel_options()
             .iter()
             .any(|option| option == "--notrack_incremental_state")
@@ -177,7 +179,7 @@ fn only_a_whole_repo_plan_discards_the_analysis_state_between_phases() {
     let (narrow, _) = run(dir.path(), Command::Check, &[&graph()]);
     assert!(!discards(&narrow, dir.path()));
     let dir_2 = repo();
-    write(dir_2.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
+    write(dir_2.path(), ".bazelversion", "9.0.0\n").unwrap();
     let (whole, _) = run(dir_2.path(), Command::Check, &[&graph()]);
     assert!(whole.whole_repo);
     assert!(discards(&whole, dir_2.path()));
@@ -188,11 +190,13 @@ fn a_cached_rule_graph_resolves_from_files_and_a_miss_from_bazel() {
     let dir = repo();
     write(dir.path(), "a/a.txt", "changed\n").unwrap();
     let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    seed_baseline(dir.path(), &invocation);
     let runner = GitRunner::new(&[&graph()]);
     let cached = PersistentGraphQuery::new(&runner);
     let resolve = || {
         resolve_plan(&invocation, dir.path(), &cached, &mut Vec::new(), false)
             .expect("plan")
+            .0
             .json(Command::Test)
     };
     let cold = resolve();
@@ -216,7 +220,10 @@ fn check_json_reports_the_selected_tests() {
 fn resolving_line_uses_the_summary_base() {
     let base = "0123456789abcdef0123456789abcdef01234567";
     let line = resolving_line(base);
-    assert_eq!(line, "dx: affected: resolving changes since 0123456789ab");
+    assert_eq!(
+        line,
+        "dx: affected: resolving changes since baseline 0123456789ab"
+    );
     let plan = AffectedPlan {
         base: base.to_owned(),
         changed_files: Vec::new(),
@@ -236,7 +243,7 @@ fn resolving_line_uses_the_summary_base() {
     };
     assert!(
         plan.summary()
-            .ends_with(&format!("since {}", short_base(base)))
+            .ends_with(&format!("since baseline {}", short_base(base)))
     );
     assert!(line.ends_with(&short_base(base)));
 }
@@ -284,46 +291,49 @@ fn json_reports_base_files_targets_and_widening() {
     assert_eq!(value["changed_files"], json!(["a/a.txt"]));
     assert_eq!(value["targets"], json!(["//a:lib", "//a:t"]));
     assert_eq!(value["widened"], json!([]));
-    assert_eq!(value["base"].as_str().map(str::len), Some(40));
+    assert_eq!(value["base"], json!("main"));
 }
 
 #[test]
-fn json_reports_the_crates_a_cargo_lock_update_selects() {
+fn json_reports_the_external_repos_a_cargo_lock_update_changes() {
     let (dir, lock) = bumped_cargo_lock();
     let root = dir.path();
-    let graph = [
+    let graph = rules_graph(&[
         json!({"name": "//a:serde_user", "ruleInput": ["@@rules_rs++crate+crates//serde:serde"]}),
         json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
-    ]
-    .iter()
-    .map(|rule| json!({"type": "RULE", "rule": rule}).to_string())
-    .collect::<Vec<_>>()
-    .join("\n");
-    let (plan, runner) = run(root, Command::Build, &[&graph]);
+    ]);
+    let (plan, runner) = run_on(
+        root,
+        Command::Build,
+        Scoping {
+            lint: LintScope::DirectUsers,
+            named: &[],
+        },
+        &[],
+        GitRunner::with_repos(&[&graph], &crates_hub("1.0.1"), &crates_hub("1.0.2")),
+    );
     assert_eq!(plan.changed_files, [lock]);
     assert_eq!(plan.targets, ["//a:serde_user"]);
-    let serde = format!(
-        "@{}//serde",
-        dx_families::hub("cargo")
-            .expect("setup.hubs entry cargo")
-            .hub
-    );
     assert_eq!(
         plan.json(Command::Build)["widened"],
         json!([{
-            "scope": format!("rdeps(//..., {serde})"),
-            "reason": format!("changed crates in {lock}"),
-            "repos": [serde],
+            "scope": "rdeps(//..., @@rules_rs++crate+crates)",
+            "reason": "changed external repos",
+            "repos": ["@@rules_rs++crate+crates"],
         }])
     );
-    assert!(
-        plan.summary().contains(&format!(
-            "widened to rdeps(//..., {serde}) (changed crates in {lock})"
-        )),
-        "{}",
-        plan.summary()
-    );
     assert_eq!(*runner.expressions.borrow(), ["kind('rule', //...)"]);
+}
+
+#[test]
+fn a_lock_update_that_changes_no_external_repo_runs_everything() {
+    let (dir, lock) = bumped_cargo_lock();
+    let (plan, _) = run(dir.path(), Command::Build, &[&graph()]);
+    assert!(plan.whole_repo);
+    assert_eq!(
+        plan.widened[0].reason,
+        format!("{lock} changed, but no external repo did")
+    );
 }
 
 #[test]
@@ -335,7 +345,16 @@ fn check_lints_dependents_when_a_lock_update_changes_external_crates() {
         json!({"name": "//a:serde_user", "ruleInput": ["@@rules_rs++crate+crates//serde:serde"]}),
         json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
     ]);
-    let (plan, _) = run(root, Command::Check, &[&graph]);
+    let (plan, _) = run_on(
+        root,
+        Command::Check,
+        Scoping {
+            lint: LintScope::DirectUsers,
+            named: &[],
+        },
+        &[],
+        GitRunner::with_repos(&[&graph], &crates_hub("1.0.1"), &crates_hub("1.0.2")),
+    );
     assert_eq!(plan.targets, ["//a:lib", "//a:serde_user"]);
     assert_eq!(plan.format, ["//a:lib"]);
     assert_eq!(plan.lint, ["//a:lib", "//a:serde_user"]);
@@ -405,7 +424,7 @@ fn injector_adds_affected_to_the_first_line_only() {
 #[test]
 fn plan_only_emits_the_started_event_of_a_whole_repo_plan() {
     let dir = repo();
-    write(dir.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
+    write(dir.path(), ".bazelversion", "9.0.0\n").unwrap();
     let graph = graph();
     for command in ["build", "test", "check"] {
         let _runs =
@@ -529,5 +548,5 @@ fn local_path_override_change_outside_the_workspace_widens() {
     write(dir.path(), "lib/l.txt", "changed\n").unwrap();
     let (plan, _) = run(&workspace, Command::Test, &[&graph()]);
     assert_eq!(plan.targets, ["//a:t"]);
-    assert_eq!(plan.widened[0].reason, "local_path_override ../lib/l.txt");
+    assert_eq!(plan.widened[0].reason, "local_path_override ../lib");
 }

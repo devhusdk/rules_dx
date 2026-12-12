@@ -2,9 +2,10 @@ use std::path::Path;
 
 use alloc::collections::BTreeMap;
 
+use super::baseline::Baseline;
 use super::types::{AspectWidening, Extensions, Fallback, SHOWN_REPOS, WidenedScope};
 use super::workspace_inputs::file_name_of;
-use crate::resolve::{QueryRunner, ResolveError, RuleGraph};
+use crate::resolve::{ResolveError, RuleGraph};
 use dx_path::bazel_package::is_package_dir;
 use dx_path::label::Label;
 
@@ -60,25 +61,14 @@ pub(super) fn enclosing_package_all(workspace: &Path, dir: &str) -> Option<Strin
 pub(super) fn new_package_scopes(
     path: &str,
     workspace: &Path,
-    runner: &dyn QueryRunner,
-    base: Option<(&Path, &str)>,
+    base: Option<&Baseline>,
 ) -> Vec<String> {
     let Some((dir, _)) = path.rsplit_once('/') else {
         return vec!["//:all".to_owned()];
     };
-    let existed = base.is_some_and(|(git, base_ref)| {
-        let argv = vec![
-            git.to_string_lossy().into_owned(),
-            "ls-tree".to_owned(),
-            "--name-only".to_owned(),
-            base_ref.to_owned(),
-            "--".to_owned(),
-            format!("./{dir}"),
-        ];
-        runner
-            .run_query(&argv, workspace)
-            .is_ok_and(|listing| listing.code == Some(0i32) && !listing.stdout.is_empty())
-    });
+    let prefix = format!("{dir}/");
+    let existed =
+        base.is_some_and(|base| base.table.iter().any(|(file, _)| file.starts_with(&prefix)));
     let own = if existed {
         format!("//{dir}:all")
     } else {

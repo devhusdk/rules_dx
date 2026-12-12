@@ -3,7 +3,7 @@ use std::thread;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 
-use super::module_change::{lock_change, lock_repos, module_change};
+use super::baseline::Baseline;
 use super::scope::{
     adds_package, enclosing_package_all, is_build_input, is_starlark_module, new_package_scopes,
     package_all, push_widened, rdeps_scope, unowned, valid_change_path, widen_impact,
@@ -14,13 +14,10 @@ use super::types::{
 };
 use super::users::Users;
 use super::workspace_inputs::{
-    edited_build_targets, is_lock_input, is_workspace_input, is_workspace_rc, module_inputs_of,
-    rc_keeps_builds, workspace_rc_files,
+    edited_build_targets, is_lock_input, is_workspace_input, module_inputs_of, workspace_rc_files,
 };
 use crate::resolve::consumer_fixtures;
 use crate::resolve::extension_scope::{self, Scope};
-use crate::resolve::lock_inputs::{self, LockChange};
-use crate::resolve::module_inputs;
 use crate::resolve::{PackageCache, QueryRunner, ResolveError, RuleGraph};
 use dx_path::bazel_package::is_package_dir;
 use dx_path::label::Label;
@@ -28,11 +25,12 @@ use dx_path::label::Label;
 #[inline]
 pub fn resolve_affected(
     changes: &[dx_adopt::GitChange],
+    repos: &BTreeSet<String>,
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
     aspect_labels: &[String],
-    base: Option<(&Path, &str)>,
+    base: Option<&Baseline>,
 ) -> Result<AffectedSelection, ResolveError> {
     let mut targets: Vec<String> = Vec::new();
     let mut widened: Vec<WidenedScope> = Vec::new();
@@ -40,8 +38,6 @@ pub fn resolve_affected(
     let mut candidates: Vec<(String, String, Fallback)> = Vec::new();
     let mut edited: Vec<(String, String, BTreeSet<String>)> = Vec::new();
     let mut bzl_paths: Vec<String> = Vec::new();
-    let mut lock_paths: Vec<String> = Vec::new();
-    let mut module_paths: Vec<String> = Vec::new();
     let mut fixtures: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut rules_dx_root = None;
     let mut cache = PackageCache::default();
@@ -63,15 +59,12 @@ pub fn resolve_affected(
                 }
                 continue;
             }
-            if is_lock_input(&path, &hubs) {
-                lock_paths.push(path);
+            if path == ROOT_MODULE || path == ROOT_LOCK {
                 continue;
             }
-            if path == ROOT_MODULE || path == ROOT_LOCK || inputs.routed.contains(&path) {
-                module_paths.push(path);
-                continue;
-            }
-            if is_workspace_rc(&path, &rc_files) && rc_keeps_builds(&path, workspace, runner, base)
+            if is_lock_input(&path, &hubs)
+                || inputs.routed.contains(&path)
+                || inputs.contains(&path)
             {
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path, label, Fallback::Keep)),
@@ -80,7 +73,7 @@ pub fn resolve_affected(
                 }
                 continue;
             }
-            if is_workspace_input(&path, &rc_files) || inputs.contains(&path) {
+            if is_workspace_input(&path, &rc_files) {
                 push_widened(
                     &mut widened,
                     "//...".to_owned(),
@@ -126,11 +119,10 @@ pub fn resolve_affected(
                 Ok(label) if is_build_input(&path) => {
                     if adds_package(change, &path) {
                         let reason = format!("new package {path}");
-                        for scope in new_package_scopes(&path, workspace, runner, base) {
+                        for scope in new_package_scopes(&path, workspace, base) {
                             push_widened(&mut widened, scope, reason.clone());
                         }
-                    } else if let Some(names) = edited_build_targets(&path, workspace, runner, base)
-                    {
+                    } else if let Some(names) = edited_build_targets(&path, workspace, base) {
                         edited.push((path.clone(), label.clone(), names));
                     } else {
                         push_widened(
@@ -160,89 +152,11 @@ pub fn resolve_affected(
             &mut extensions,
         );
     }
-    lock_paths.sort_unstable();
-    lock_paths.dedup();
-    let mut narrowed: Vec<(String, Vec<(String, LockChange)>)> = Vec::new();
-    for path in lock_paths {
-        match lock_change(&path, &hubs, workspace, runner, base) {
-            Err(reason) => push_widened(
-                &mut widened,
-                "//...".to_owned(),
-                reason.message().to_owned(),
-            ),
-            Ok(narrowing) => {
-                let readers = inputs.readers.get(&path).cloned().unwrap_or_default();
-                let repos = match lock_repos(&path, &readers, workspace, runner, startup_options) {
-                    Ok(repos) => repos,
-                    Err(reason) => {
-                        push_widened(
-                            &mut widened,
-                            "//...".to_owned(),
-                            reason.message().to_owned(),
-                        );
-                        continue;
-                    }
-                };
-                let impact = dx_adopt::repo_impact(workspace, &repos, aspect_labels);
-                widen_impact(
-                    impact,
-                    "@",
-                    &mut widened,
-                    &mut aspect_widened,
-                    &mut extensions,
-                );
-                match cache.file_label(workspace, &path, &path) {
-                    Ok(label) => candidates.push((path.clone(), label, Fallback::Keep)),
-                    Err(ResolveError::NotAPackage { scope: _scope }) => {}
-                    Err(error) => return Err(error),
-                }
-                narrowed.push((path, narrowing));
-            }
-        }
-    }
-    module_paths.sort_unstable();
-    module_paths.dedup();
-    let mut update = None;
-    if !module_paths.is_empty() {
-        match module_change(&module_paths, workspace, runner, base, startup_options) {
-            Err(reason) => push_widened(
-                &mut widened,
-                "//...".to_owned(),
-                reason.message().to_owned(),
-            ),
-            Ok(found) => {
-                let impact = dx_adopt::repo_impact(workspace, &found.loads, aspect_labels);
-                widen_impact(
-                    impact,
-                    "@",
-                    &mut widened,
-                    &mut aspect_widened,
-                    &mut extensions,
-                );
-                for path in module_paths
-                    .iter()
-                    .filter(|path| *path != ROOT_MODULE && *path != ROOT_LOCK)
-                {
-                    match cache.file_label(workspace, path, path) {
-                        Ok(label) => candidates.push((path.clone(), label, Fallback::Keep)),
-                        Err(ResolveError::NotAPackage { scope: _scope }) => {}
-                        Err(error) => return Err(error),
-                    }
-                }
-                update = Some(found)
-                    .filter(|found| !found.modules.is_empty() || !found.scopes.is_empty());
-            }
-        }
-    }
     candidates.sort();
     candidates.dedup();
     let mut graph = None;
     let implicit = Implicit::new();
-    if !candidates.is_empty()
-        || !narrowed.is_empty()
-        || update.is_some()
-        || !extensions.is_empty()
-        || !fixtures.is_empty()
+    if !candidates.is_empty() || !repos.is_empty() || !extensions.is_empty() || !fixtures.is_empty()
     {
         let snapshot = dx_adopt::FileSnapshot::handle();
         let loaded = thread::scope(|scope| {
@@ -288,122 +202,40 @@ pub fn resolve_affected(
                 &mut targets,
             );
             targets.extend(seeds);
-            let repos = vec![scope.display()];
+            let hub = vec![scope.display()];
             widened.push(WidenedScope {
-                scope: rdeps_scope(&repos),
+                scope: rdeps_scope(&hub),
                 reason: format!("changed module extension {name} in {}", files.join(", ")),
-                repos,
+                repos: hub,
             });
         }
-        if let Some(ref update) = update {
-            let mut seeds = if update.modules.is_empty() {
-                Vec::new()
-            } else {
-                module_inputs::module_seeds(loaded.external_inputs(), &update.modules)
-            };
-            seeds.extend(extension_scope::seeds(
-                loaded.external_inputs(),
-                &update.scopes,
-            ));
+        if !repos.is_empty() {
+            let seeds: Vec<String> = loaded
+                .external_inputs()
+                .filter(|label| {
+                    label
+                        .strip_prefix("@@")
+                        .and_then(|rest| rest.split_once("//"))
+                        .is_some_and(|(repo, _)| repos.contains(repo))
+                })
+                .map(str::to_owned)
+                .collect::<BTreeSet<String>>()
+                .into_iter()
+                .collect();
             users.widen_repo_users(
                 &seeds,
-                &format!("changed modules in {}", update.path),
+                "changed external repos",
                 &mut widened,
                 &mut aspect_widened,
                 &mut targets,
             );
             targets.extend(seeds);
-            let repos: Vec<String> = update
-                .modules
-                .iter()
-                .map(|module| format!("@{module}"))
-                .chain(update.scopes.iter().map(Scope::display))
-                .collect();
+            let repos: Vec<String> = repos.iter().map(|repo| format!("@@{repo}")).collect();
             widened.push(WidenedScope {
                 scope: rdeps_scope(&repos),
-                reason: format!("changed modules in {}", update.path),
+                reason: "changed external repos".to_owned(),
                 repos,
             });
-        }
-        let gem_hubs: BTreeSet<&String> = hubs
-            .iter()
-            .filter(|hub| hub.gems)
-            .map(|hub| &hub.name)
-            .collect();
-        for slot in &narrowed {
-            let (path, locks) = (&slot.0, &slot.1);
-            let mut repos: BTreeSet<String> = BTreeSet::new();
-            let mut seeds: Vec<String> = Vec::new();
-            let go_changed = locks.iter().any(|pair| pair.1.go);
-            for entry in locks {
-                let (hub, change) = (&entry.0, &entry.1);
-                let LockChange {
-                    ref crates,
-                    ref pip,
-                    ref maven,
-                    ref go,
-                    ref npm,
-                } = *change;
-                if gem_hubs.contains(hub) {
-                    seeds.extend(lock_inputs::gem_seeds(loaded.external_inputs(), hub));
-                    repos.extend(crates.keys().map(|name| format!("@{hub}//:{name}")));
-                    continue;
-                }
-                if *maven {
-                    seeds.extend(lock_inputs::maven_seeds(
-                        loaded.external_inputs(),
-                        hub,
-                        crates,
-                    ));
-                    repos.extend(crates.keys().map(|name| format!("@{hub}//:{name}")));
-                    continue;
-                }
-                if *pip {
-                    seeds.extend(lock_inputs::pip_seeds(
-                        loaded.external_inputs(),
-                        hub,
-                        crates,
-                    ));
-                    repos.extend(crates.keys().map(|name| format!("@{hub}//{name}")));
-                    continue;
-                }
-                if *npm {
-                    seeds.extend(lock_inputs::npm_seeds(
-                        loaded.external_inputs(),
-                        hub,
-                        crates,
-                    ));
-                    repos.extend(crates.keys().map(|name| format!("@{hub}//{name}")));
-                    continue;
-                }
-                if *go {
-                    seeds.extend(lock_inputs::go_seeds(loaded.external_inputs(), hub));
-                    repos.extend([format!("@@*+{hub}+*")]);
-                    continue;
-                }
-                seeds.extend(lock_inputs::seeds(loaded.external_inputs(), hub, crates));
-                repos.extend(crates.keys().map(|name| format!("@{hub}//{name}")));
-            }
-            users.widen_repo_users(
-                &seeds,
-                &format!("changed crates in {path}"),
-                &mut widened,
-                &mut aspect_widened,
-                &mut targets,
-            );
-            targets.extend(seeds);
-            if !repos.is_empty() {
-                let repos: Vec<String> = repos.into_iter().collect();
-                widened.push(WidenedScope {
-                    scope: rdeps_scope(&repos),
-                    reason: if go_changed {
-                        format!("changed Go modules in {path}")
-                    } else {
-                        format!("changed crates in {path}")
-                    },
-                    repos,
-                });
-            }
         }
         for (lang, paths) in &mut fixtures {
             paths.sort_unstable();

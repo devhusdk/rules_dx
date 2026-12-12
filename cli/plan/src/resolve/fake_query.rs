@@ -1,6 +1,3 @@
-extern crate alloc;
-
-use alloc::collections::BTreeMap;
 use core::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -19,7 +16,6 @@ struct Call {
 pub(crate) struct FakeQuery {
     calls: RefCell<Vec<Call>>,
     outputs: RefCell<Vec<QueryResult>>,
-    registry: BTreeMap<String, Vec<u8>>,
 }
 
 impl FakeQuery {
@@ -54,7 +50,6 @@ impl FakeQuery {
         Self {
             calls: RefCell::new(Vec::new()),
             outputs: RefCell::new(outputs),
-            registry: BTreeMap::new(),
         }
     }
 
@@ -68,14 +63,6 @@ impl FakeQuery {
             stdout,
             stderr: Vec::new(),
         }
-    }
-
-    pub(crate) fn serving(mut self, url: &str, body: &str) -> Self {
-        drop(
-            self.registry
-                .insert(url.to_owned(), body.as_bytes().to_vec()),
-        );
-        self
     }
 
     pub(crate) fn verbs(&self) -> Vec<String> {
@@ -94,8 +81,8 @@ impl FakeQuery {
 }
 
 impl QueryRunner for FakeQuery {
-    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
-        self.registry.get(url).cloned()
+    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+        None
     }
     fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
         None

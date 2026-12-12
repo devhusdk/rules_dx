@@ -44,7 +44,7 @@ fn require_work_tree(runner: &dyn QueryRunner, workspace: &Path) -> Result<(), P
     match git_text(runner, workspace, &["rev-parse", "--is-inside-work-tree"]).as_deref() {
         Some("true") => Ok(()),
         _ => Err(PlanError::Git(format!(
-            "{} is not inside a git work tree; --affected compares against git history, so run it in a git checkout",
+            "{} is not inside a git work tree; commit and changed-line checks compare against git history, so run them in a git checkout",
             workspace.display()
         ))),
     }
@@ -63,17 +63,9 @@ fn affected_config(workspace: &Path) -> Result<dx_config::AffectedConfig, PlanEr
     }
 }
 
-fn base_branch(
-    runner: &dyn QueryRunner,
-    workspace: &Path,
-    requested: Option<&str>,
-) -> Result<String, PlanError> {
-    let (name, source) = match requested {
-        Some(name) => (name.to_owned(), "--base"),
-        None => match configured_base(workspace)? {
-            Some(name) => (name, "dx.toml [affected] base"),
-            None => return default_branch(runner, workspace),
-        },
+fn base_branch(runner: &dyn QueryRunner, workspace: &Path) -> Result<String, PlanError> {
+    let Some(name) = configured_base(workspace)? else {
+        return default_branch(runner, workspace);
     };
     if resolves_to_commit(runner, workspace, &name) {
         return Ok(name);
@@ -82,7 +74,7 @@ fn base_branch(
         return Err(PlanError::Git(missing_base_shallow_error()));
     }
     Err(PlanError::Git(format!(
-        "{source} {name:?} does not name a commit"
+        "dx.toml [affected] base {name:?} does not name a commit"
     )))
 }
 
@@ -117,39 +109,18 @@ fn default_branch(runner: &dyn QueryRunner, workspace: &Path) -> Result<String, 
 }
 
 #[inline]
-pub fn since_base(
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    rev: &str,
-) -> Result<String, PlanError> {
+pub fn affected_base(workspace: &Path, runner: &dyn QueryRunner) -> Result<String, PlanError> {
     require_work_tree(runner, workspace)?;
-    let spec = format!("{rev}^{{commit}}");
-    git_text(
-        runner,
-        workspace,
-        &["rev-parse", "--verify", "--quiet", &spec],
-    )
-    .ok_or_else(|| PlanError::Git(format!("--since {rev:?} does not name a commit")))
-}
-
-#[inline]
-pub fn affected_base(
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    requested: Option<&str>,
-) -> Result<String, PlanError> {
-    require_work_tree(runner, workspace)?;
-    named_base(workspace, runner, requested).map(|(_, base)| base)
+    named_base(workspace, runner).map(|(_, base)| base)
 }
 
 #[inline]
 pub fn named_base(
     workspace: &Path,
     runner: &dyn QueryRunner,
-    requested: Option<&str>,
 ) -> Result<(String, String), PlanError> {
     let git = capture::git_program().to_path_buf();
-    let branch = base_branch(runner, workspace, requested)?;
+    let branch = base_branch(runner, workspace)?;
     let base = merge_base(&git, workspace, runner, &branch, "HEAD")
         .map_err(|error| PlanError::Git(error.to_string()))?;
     Ok((branch, base))
@@ -214,7 +185,7 @@ mod tests {
         let dir = dev_repo();
         let runner = GitRunner;
         assert!(matches!(
-            affected_base(dir.path(), &runner, None),
+            affected_base(dir.path(), &runner),
             Err(PlanError::Git(_))
         ));
     }
@@ -238,7 +209,7 @@ mod tests {
             ],
         ));
         let runner = GitRunner;
-        let Ok((branch, _)) = named_base(root, &runner, None) else {
+        let Ok((branch, _)) = named_base(root, &runner) else {
             panic!("expected a base");
         };
         assert_eq!(branch, "origin/main");
@@ -248,7 +219,7 @@ mod tests {
     fn missing_default_branch_error_names_the_refs_tried() {
         let dir = dev_repo();
         let runner = GitRunner;
-        let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner, None) else {
+        let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner) else {
             panic!("expected a git error");
         };
         assert!(message.contains("origin/main"), "{message}");
@@ -259,7 +230,7 @@ mod tests {
         let dir = dev_repo();
         write(dir.path(), ".git/shallow", "").unwrap();
         let runner = GitRunner;
-        let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner, None) else {
+        let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner) else {
             panic!("expected a git error");
         };
         assert!(message.contains("shallow"), "{message}");
@@ -270,21 +241,14 @@ mod tests {
     fn outside_git_says_so_instead_of_blaming_the_default_branch() {
         let dir = dx_test_scratch::tempdir("dx-plan-");
         let runner = GitRunner;
-        let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner, None) else {
+        let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner) else {
             panic!("expected a git error");
         };
         assert!(message.contains("not inside a git work tree"), "{message}");
-        let Err(PlanError::Git(since_message)) = since_base(dir.path(), &runner, "HEAD") else {
-            panic!("expected a git error");
-        };
-        assert!(
-            since_message.contains("not inside a git work tree"),
-            "{since_message}"
-        );
     }
 
     #[test]
-    fn base_comes_from_the_flag_then_dx_toml_then_detection() {
+    fn base_comes_from_dx_toml_then_detection() {
         let dir = repo();
         let root = dir.path();
         drop(dx_test_git::git_ok(
@@ -292,48 +256,28 @@ mod tests {
             root,
             &["branch", "develop", "main"],
         ));
-        drop(dx_test_git::git_ok(
-            root,
-            root,
-            &["branch", "release", "main"],
-        ));
         let runner = GitRunner;
-        let branch = |requested| named_base(root, &runner, requested).map(|(branch, _)| branch);
-        assert!(matches!(branch(None).as_deref(), Ok("main")));
+        let branch = || named_base(root, &runner).map(|(branch, _)| branch);
+        assert!(matches!(branch().as_deref(), Ok("main")));
         write(
             root,
             "dx.toml",
             "schema_version = 1\n\n[affected]\nbase = \"develop\"\n",
         )
         .unwrap();
-        assert!(matches!(branch(None).as_deref(), Ok("develop")));
-        assert!(matches!(branch(Some("release")).as_deref(), Ok("release")));
-        let Err(PlanError::Git(message)) = branch(Some("nope")) else {
-            panic!("expected a git error");
-        };
-        assert!(message.contains("--base \"nope\""), "{message}");
+        assert!(matches!(branch().as_deref(), Ok("develop")));
         write(
             root,
             "dx.toml",
             "schema_version = 1\n\n[affected]\nbase = \"gone\"\n",
         )
         .unwrap();
-        let Err(PlanError::Git(none_message)) = branch(None) else {
+        let Err(PlanError::Git(none_message)) = branch() else {
             panic!("expected a git error");
         };
         assert!(
             none_message.contains("dx.toml [affected] base \"gone\""),
             "{none_message}"
         );
-    }
-
-    #[test]
-    fn since_rejects_a_ref_that_names_no_commit() {
-        let dir = repo();
-        let runner = GitRunner;
-        let Err(PlanError::Git(message)) = since_base(dir.path(), &runner, "nope") else {
-            panic!("expected a git error");
-        };
-        assert!(message.contains("nope"), "{message}");
     }
 }

@@ -141,9 +141,7 @@ deploy_dry_run:
     DX_REPORT: reports/deploy.log
   script:
     - status=0
-    - since="$(git rev-list --max-parents=0 HEAD | tail -n 1)" || status=$?
-    - '[ -z "${CI_MERGE_REQUEST_IID:-}" ] || [ "$[[ inputs.affected_on_pr ]]" != true ] || since="$(git merge-base HEAD origin/HEAD)" || status=$?'
-    - bazel run --lockfile_mode=error @rules_dx//dx/launch:dx -- deploy --affected --since "$since" < /dev/null > reports/deploy.log 2>&1 || status=$?
+    - bazel run --lockfile_mode=error @rules_dx//dx/launch:dx -- deploy --affected < /dev/null > reports/deploy.log 2>&1 || status=$?
     - cat reports/deploy.log || status=$?
     - !reference [.dx_finish, script]
 

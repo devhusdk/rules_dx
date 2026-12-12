@@ -30,8 +30,16 @@ pub(super) fn bzl_resolve(
     query: &FakeQuery,
     aspects: &[&str],
 ) -> AffectedSelection {
-    let selection = resolve_affected(changes, workspace, query, &[], &strings(aspects), None)
-        .expect("bzl resolves");
+    let selection = resolve_affected(
+        changes,
+        &BTreeSet::new(),
+        workspace,
+        query,
+        &[],
+        &strings(aspects),
+        None,
+    )
+    .expect("bzl resolves");
     for (argv, _) in query.calls() {
         assert!(
             !argv.iter().any(|arg| arg.contains("rbuildfiles")),

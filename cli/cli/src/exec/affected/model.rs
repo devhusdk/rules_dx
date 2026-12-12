@@ -106,7 +106,7 @@ impl AffectedPlan {
             }
         };
         format!(
-            "dx: affected: {} targets from {} changed files since {base}{suffix}",
+            "dx: affected: {} targets from {} changed files since baseline {base}{suffix}",
             self.targets.len(),
             self.changed_files.len()
         )
@@ -192,7 +192,10 @@ pub(super) fn short_base(base: &str) -> String {
 }
 
 pub(super) fn resolving_line(base: &str) -> String {
-    format!("dx: affected: resolving changes since {}", short_base(base))
+    format!(
+        "dx: affected: resolving changes since baseline {}",
+        short_base(base)
+    )
 }
 
 pub(super) const fn tests_only(command: Command) -> bool {

@@ -3,6 +3,7 @@ use super::tests_support::{change, graph};
 use super::types::WidenedScope;
 use crate::resolve::ResolveError;
 use crate::resolve::{FakeQuery, QueryFailure};
+use alloc::collections::BTreeSet;
 use dx_test_scratch::write;
 use dx_testing::cli::strings;
 
@@ -23,6 +24,7 @@ fn readme_outside_every_rule_selects_nothing() {
             change("README.md", dx_adopt::ChangeKind::Modified),
             change("pkg/README.md", dx_adopt::ChangeKind::Added),
         ],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -46,6 +48,7 @@ fn added_file_a_glob_matches_selects_its_owner() {
     ])]);
     let selection = resolve_affected(
         &[change("pkg/new.py", dx_adopt::ChangeKind::Added)],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -66,6 +69,7 @@ fn spaced_names_resolve_verbatim() {
     let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &["//pkg:space name.py"])])]);
     let selection = resolve_affected(
         &[change("pkg/space name.py", dx_adopt::ChangeKind::Added)],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -86,6 +90,7 @@ fn ownership_failures_stay_query_failed() {
     let query = FakeQuery::new(vec![FakeQuery::failed("ERROR: no such package\nmore\n")]);
     let err = resolve_affected(
         &[change("pkg/a.py", dx_adopt::ChangeKind::Modified)],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],
@@ -115,6 +120,7 @@ fn partially_owned_batches_select_only_the_owners() {
             change("pkg/owned.py", dx_adopt::ChangeKind::Modified),
             change("pkg/orphan.py", dx_adopt::ChangeKind::Modified),
         ],
+        &BTreeSet::new(),
         &workspace,
         &query,
         &[],

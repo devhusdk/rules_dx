@@ -1,0 +1,12 @@
+name: dx_dart_padded_archive_probe
+publish_to: none
+version: 0.0.1
+
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  nested: 1.0.0

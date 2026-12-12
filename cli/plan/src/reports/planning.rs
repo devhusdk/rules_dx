@@ -873,7 +873,7 @@ mod tests {
                 "case variants collide on a case-insensitive directory"
             );
         } else {
-            assert!(result.is_ok(), "case variants stay distinct here");
+            let _planned = result.expect("case variants stay distinct here");
         }
     }
 }

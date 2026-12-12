@@ -258,7 +258,11 @@ mod tests {
             "1.5.0.post1",
             "5.6.15.Final",
         ] {
-            assert!(Version::parse(text).is_err(), "{text:?}");
+            let err = Version::parse(text).expect_err(text);
+            assert!(
+                err.to_string().contains("invalid version"),
+                "{text:?}: {err}"
+            );
         }
         assert!(matches!(
             Version::parse("99999999999999999999"),

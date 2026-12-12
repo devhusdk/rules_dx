@@ -925,7 +925,8 @@ mod tests {
                 Some(BuildMode::Dev),
                 &[],
             );
-            assert!(got.is_err(), "{flag} must conflict");
+            let err = got.expect_err("flag must conflict");
+            assert!(err.kind() == ErrorKind::Usage, "{flag} produced {err:?}");
         }
     }
 }

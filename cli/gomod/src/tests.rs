@@ -102,7 +102,8 @@ fn mod_malformed_lines_fail_instead_of_being_dropped() {
         "module example.com/root\n)",
         "modulegithub.com/no-space\n",
     ] {
-        assert!(parse_mod(text).is_err(), "{text}");
+        let err = parse_mod(text).expect_err(text);
+        assert!(err.contains("invalid"), "{text}: {err}");
     }
 }
 

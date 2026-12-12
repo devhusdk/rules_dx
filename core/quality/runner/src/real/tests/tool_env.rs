@@ -1,7 +1,6 @@
 use super::super::explicit_steps::staged_path;
 use super::*;
 use crate::FileInput;
-use dx_path::host::Os;
 use quality_exec::expanded;
 use quality_exec::schema::{Command, FILES, FILES_COMMA_JOINED, Runfiles, SCRATCH, SCRATCH_JSON};
 use std::sync::{Mutex, PoisonError};

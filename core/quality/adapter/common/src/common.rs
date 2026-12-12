@@ -880,9 +880,15 @@ mod tests {
                 known_native_for("biome", &files, "src/a.js", os),
                 Ok("src/a.js")
             );
-            assert!(known_native_for("biome", &files, "src/b.js", os).is_err());
+            assert!(matches!(
+                known_native_for("biome", &files, "src/b.js", os),
+                Err(ParseError::UnknownFile { .. })
+            ));
         }
-        assert!(known_native_for("biome", &files, "src\\a.js", Os::Linux).is_err());
+        assert!(matches!(
+            known_native_for("biome", &files, "src\\a.js", Os::Linux),
+            Err(ParseError::UnknownFile { .. })
+        ));
         assert_eq!(
             known_native_for("biome", &files, "src\\a.js", Os::Windows),
             Ok("src/a.js")

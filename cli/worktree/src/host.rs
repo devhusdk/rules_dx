@@ -400,7 +400,7 @@ impl Host for System {
 
     #[inline]
     fn config_output_roots(&self) -> Vec<PathBuf> {
-        let mut roots = default_output_roots(&|name| env::var(name).ok());
+        let mut roots = default_output_roots(&|name| env::var(name).ok(), Os::host());
         if let Ok(workspace) = env::current_dir() {
             let mut files = vec![workspace.join(".bazelrc")];
             if let Some(home) = home(&|name| env::var(name).ok()) {
@@ -539,7 +539,9 @@ impl Host for System {
         {
             procs::command_lines()
                 .into_iter()
-                .filter_map(|info| server_from(info.pid, info.rss_bytes, &info.command_line))
+                .filter_map(|info| {
+                    server_from(info.pid, info.rss_bytes, &info.command_line, Os::host())
+                })
                 .collect()
         }
     }
@@ -652,7 +654,7 @@ pub fn same_path(left: &Path, right: &Path) -> bool {
 }
 
 pub(crate) fn path_key(path: &Path) -> String {
-    normalize(&resolved(path))
+    normalize(&resolved(path), Os::host())
 }
 
 pub(crate) fn resolved(path: &Path) -> PathBuf {
@@ -671,18 +673,18 @@ pub(crate) fn resolved(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
-fn normalize(path: &Path) -> String {
+fn normalize(path: &Path, os: Os) -> String {
     let text = dx_path::posix(&dx_path::without_verbatim(path));
     let trimmed = text.trim_end_matches('/').to_owned();
-    if cfg!(windows) {
+    if os == Os::Windows {
         trimmed.to_lowercase()
     } else {
         trimmed
     }
 }
 
-fn flag_value(args: &str, flag: &str) -> Option<PathBuf> {
-    if cfg!(windows) {
+fn flag_value(args: &str, flag: &str, os: Os) -> Option<PathBuf> {
+    if os == Os::Windows {
         windows_flag_value(args, flag)
     } else {
         ps_flag_value(args, flag)
@@ -759,24 +761,24 @@ fn windows_args(line: &str) -> Vec<String> {
     args
 }
 
-pub(crate) fn server_from(pid: u32, rss_bytes: u64, args: &str) -> Option<Server> {
+pub(crate) fn server_from(pid: u32, rss_bytes: u64, args: &str, os: Os) -> Option<Server> {
     let padded = format!(" {}", args.trim_start());
     if !padded.contains("A-server.jar") {
         return None;
     }
-    let tokens = if cfg!(windows) {
+    let tokens = if os == Os::Windows {
         windows_args(&padded)
     } else {
         padded.split_whitespace().map(str::to_owned).collect()
     };
     Some(Server {
         heap_ceiling: heap_ceiling(&tokens),
-        install_base: flag_value(&padded, "--install_base"),
-        output_base: flag_value(&padded, "--output_base"),
-        output_user_root: flag_value(&padded, "--output_user_root"),
+        install_base: flag_value(&padded, "--install_base", os),
+        output_base: flag_value(&padded, "--output_base", os),
+        output_user_root: flag_value(&padded, "--output_user_root", os),
         pid,
         rss_bytes,
-        workspace: flag_value(&padded, "--workspace_directory"),
+        workspace: flag_value(&padded, "--workspace_directory", os),
     })
 }
 
@@ -828,7 +830,12 @@ pub(crate) fn parse_servers(text: &str) -> Vec<Server> {
         let (Ok(pid_value), Ok(rss_value)) = (pid.parse::<u32>(), rss.parse::<u64>()) else {
             continue;
         };
-        servers.extend(server_from(pid_value, rss_value.saturating_mul(1024), args));
+        servers.extend(server_from(
+            pid_value,
+            rss_value.saturating_mul(1024),
+            args,
+            Os::host(),
+        ));
     }
     servers
 }
@@ -1337,13 +1344,13 @@ pub(crate) fn remember_roots(
 }
 
 #[inline]
-pub fn default_output_roots(env_get: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
+pub fn default_output_roots(env_get: &dyn Fn(&str) -> Option<String>, os: Os) -> Vec<PathBuf> {
     let user = user_name(env_get);
     let mut roots = Vec::new();
     if let Some(cache) = rc::user_cache_dir(env_get) {
         roots.push(cache.join("bazel").join(format!("_bazel_{user}")));
     }
-    if cfg!(windows)
+    if os == Os::Windows
         && let Some(home) = home(env_get)
     {
         roots.push(home.join(format!("_bazel_{user}")));
@@ -1882,12 +1889,15 @@ mod tests {
     #[test]
     fn default_output_roots_follow_the_user_cache_dir() {
         let roots = |pairs: &'static [(&'static str, &'static str)]| {
-            default_output_roots(&|name| {
-                pairs
-                    .iter()
-                    .find(|&&(key, _)| key == name)
-                    .map(|&(_, value)| value.to_owned())
-            })
+            default_output_roots(
+                &|name| {
+                    pairs
+                        .iter()
+                        .find(|&&(key, _)| key == name)
+                        .map(|&(_, value)| value.to_owned())
+                },
+                Os::host(),
+            )
         };
         let paths = |items: &[&str]| items.iter().map(PathBuf::from).collect::<Vec<_>>();
         let home_root: &[&str] = if cfg!(windows) { &["/h/_bazel_u"] } else { &[] };
@@ -1913,17 +1923,21 @@ mod tests {
     #[test]
     fn server_from_reads_a_windows_command_line() {
         let line = r"C:\jdk\bin\java.exe -jar C:\i\A-server.jar --output_base=C:\x --workspace_directory=C:\w";
-        let server = server_from(9, 5, line).expect("server");
+        let server = server_from(9, 5, line, Os::Windows).expect("server");
         assert_eq!(server.pid, 9);
         assert_eq!(server.rss_bytes, 5);
         assert_eq!(server.workspace, Some(PathBuf::from(r"C:\w")));
         assert_eq!(server.output_base, Some(PathBuf::from(r"C:\x")));
-        assert!(server_from(9, 5, r"C:\other.exe").is_none());
+        assert!(server_from(9, 5, r"C:\other.exe", Os::Windows).is_none());
     }
 
     #[test]
     fn the_last_heap_flag_before_the_jar_is_the_ceiling() {
-        let ceiling = |line: &str| server_from(1, 0, line).expect("server").heap_ceiling;
+        let ceiling = |line: &str| {
+            server_from(1, 0, line, Os::host())
+                .expect("server")
+                .heap_ceiling
+        };
         for (line, want) in [
             (
                 "bazel(a) -Xmx2g -Xms1g -Xmx512m -jar /i/A-server.jar -Xmx9g",
@@ -1958,8 +1972,13 @@ mod tests {
             heap_ceiling(&windows_args(line)),
             Some(Heap::Bytes(3 << 30i32))
         );
-        let server = server_from(9, 5, r"C:\jdk\bin\java.exe -Xmx6g -jar C:\i\A-server.jar")
-            .expect("server");
+        let server = server_from(
+            9,
+            5,
+            r"C:\jdk\bin\java.exe -Xmx6g -jar C:\i\A-server.jar",
+            Os::Windows,
+        )
+        .expect("server");
         assert_eq!(server.heap_ceiling, Some(Heap::Bytes(6 << 30i32)));
     }
 
@@ -2201,9 +2220,39 @@ mod tests {
         assert!(!same_path(Path::new("/a/b"), Path::new("/a/c")));
         assert!(same_path(Path::new("\\\\?\\C:\\a\\b"), Path::new("C:/a/b")));
         assert_eq!(
-            normalize(Path::new("\\\\?\\UNC\\srv\\s\\x")),
-            normalize(Path::new("//srv/s/x"))
+            normalize(Path::new("\\\\?\\UNC\\srv\\s\\x"), Os::host()),
+            normalize(Path::new("//srv/s/x"), Os::host())
         );
+    }
+
+    #[test]
+    fn normalize_folds_case_only_on_windows() {
+        let path = Path::new("/A/B/");
+        assert_eq!(normalize(path, Os::Windows), "/a/b");
+        assert_eq!(normalize(path, Os::Linux), "/A/B");
+        assert_eq!(normalize(path, Os::Macos), "/A/B");
+    }
+
+    #[test]
+    fn server_from_tokenizes_per_os() {
+        let line = r#"java "-Xmx3g" -jar /i/A-server.jar --output_base=/x"#;
+        let windows = server_from(1, 0, line, Os::Windows).expect("server");
+        assert_eq!(windows.heap_ceiling, Some(Heap::Bytes(3 << 30i32)));
+        let unix = server_from(1, 0, line, Os::Linux).expect("server");
+        assert_eq!(unix.heap_ceiling, None);
+    }
+
+    #[test]
+    fn output_roots_add_the_home_root_only_on_windows() {
+        let env = |name: &str| match name {
+            "USER" => Some("u".to_owned()),
+            "HOME" | "USERPROFILE" => Some("/h".to_owned()),
+            _ => None,
+        };
+        let home = PathBuf::from("/h/_bazel_u");
+        assert!(default_output_roots(&env, Os::Windows).contains(&home));
+        assert!(!default_output_roots(&env, Os::Linux).contains(&home));
+        assert!(!default_output_roots(&env, Os::Macos).contains(&home));
     }
 
     #[test]

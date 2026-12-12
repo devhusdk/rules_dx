@@ -81,8 +81,6 @@ pub fn run_process(args: &[OsString]) -> i32 {
 mod tests {
     use super::*;
     use core::iter;
-    use std::env;
-    use std::path::PathBuf;
 
     fn text(old: &str, new: &str) -> String {
         String::from_utf8(unified("a", "b", old.as_bytes(), new.as_bytes())).expect("utf-8")
@@ -140,13 +138,10 @@ mod tests {
             .collect()
     }
 
-    fn scratch() -> PathBuf {
-        PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"))
-    }
-
     #[test]
     fn run_exits_zero_and_prints_nothing_for_equal_files() {
-        let (old, new) = (scratch().join("same_a"), scratch().join("same_b"));
+        let dir = dx_test_scratch::scratch("dx-diff-same-").expect("scratch");
+        let (old, new) = (dir.path().join("a"), dir.path().join("b"));
         fs::write(&old, "x\n").expect("write");
         fs::write(&new, "x\n").expect("write");
         let mut out = Vec::new();
@@ -156,7 +151,8 @@ mod tests {
 
     #[test]
     fn run_exits_one_and_names_both_files_when_they_differ() {
-        let (old, new) = (scratch().join("differ_a"), scratch().join("differ_b"));
+        let dir = dx_test_scratch::scratch("dx-diff-differ-").expect("scratch");
+        let (old, new) = (dir.path().join("a"), dir.path().join("b"));
         fs::write(&old, "x\n").expect("write");
         fs::write(&new, "y\n").expect("write");
         let mut out = Vec::new();
@@ -180,7 +176,8 @@ mod tests {
 
     #[test]
     fn run_reports_a_missing_file() {
-        let missing = scratch().join("missing");
+        let dir = dx_test_scratch::scratch("dx-diff-missing-").expect("scratch");
+        let missing = dir.path().join("missing");
         let mut out = Vec::new();
         let error = run(&args(&[&missing, &missing]), &mut out).expect_err("missing file");
         assert!(error.contains("missing"), "{error}");

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 fn symlink(target: &Path, link: &Path) -> io::Result<()> {
-    dx_os_sys::fs::symlink_dir(target, link)
+    dx_os_sys::fs::link_dir(target, link)
 }
 
 fn set_age(path: &Path, now: u64, age: u64) {

@@ -12,7 +12,7 @@ use alloc::sync::Arc;
 use core::fmt::Debug;
 use core::fmt::Write as _;
 use core::time::Duration;
-use dx_os_sys_core::fs::{symlink_dir, symlink_file};
+use dx_os_sys_core::fs::symlink_file;
 use dx_path::host::EXECUTABLE_SUFFIXES;
 pub use dx_path::{posix, posix_str, without_verbatim};
 use dx_process_core::lifecycle::Descendants;
@@ -1204,7 +1204,7 @@ const fn suffixes() -> &'static [&'static str] {
 #[track_caller]
 fn symlink(destination: &Path, link: &Path, source: &Path) {
     let make = if source.is_dir() {
-        symlink_dir
+        link_dir
     } else {
         symlink_file
     };

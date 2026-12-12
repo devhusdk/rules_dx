@@ -124,7 +124,7 @@ pub(crate) fn managed_tools_check(workspace: &Path) -> StatusCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_os_sys_core::fs::{symlink_dir, symlink_file};
+    use dx_os_sys_core::fs::{link_dir, symlink_file};
     use std::path::PathBuf;
 
     const ENV: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -137,17 +137,17 @@ mod tests {
         fs::create_dir_all(root.join(".dx/local/generated").join(GEN)).expect("gen");
         let record = root.join(".dx/local/setups").join(SETUP);
         fs::create_dir_all(&record).expect("record");
-        symlink_dir(
+        link_dir(
             Path::new(&format!("../../environments/{ENV}/")),
             &record.join("environment"),
         )
         .expect("symlink");
-        symlink_dir(
+        link_dir(
             Path::new(&format!("../../generated/{GEN}/")),
             &record.join("generated"),
         )
         .expect("symlink");
-        symlink_dir(Path::new(SETUP), &root.join(".dx/local/setups/current")).expect("symlink");
+        link_dir(Path::new(SETUP), &root.join(".dx/local/setups/current")).expect("symlink");
         env
     }
 

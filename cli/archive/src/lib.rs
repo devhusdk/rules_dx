@@ -3,7 +3,7 @@ mod tests;
 mod write;
 
 use core::fmt::Display;
-use dx_os_sys_core::fs::{link_dir, set_file_executable, symlink_dir, symlink_file};
+use dx_os_sys_core::fs::{link_dir, set_file_executable, symlink_file};
 use flate2::read::GzDecoder;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -500,7 +500,7 @@ fn make_link(kind: LinkKind, target: &str, source: Option<&Path>, path: &Path) -
     match (kind, source) {
         (LinkKind::Symlink { dir }, _) => {
             let native = target.replace('/', MAIN_SEPARATOR_STR);
-            let make = if dir { symlink_dir } else { symlink_file };
+            let make = if dir { link_dir } else { symlink_file };
             make(Path::new(&native), path)
         }
         (LinkKind::Junction, Some(source)) => link_dir(&std::path::absolute(source)?, path),

@@ -440,7 +440,7 @@ fn link_or_copy(from: &Path, to: &Path) -> io::Result<()> {
 
 fn link_entry(from: &Path, to: &Path) -> io::Result<()> {
     let linked = if from.is_dir() {
-        dx_os_sys_core::fs::symlink_dir(from, to)
+        dx_os_sys_core::fs::link_dir(from, to)
     } else {
         dx_os_sys_core::fs::symlink_file(from, to)
     };

@@ -162,7 +162,7 @@ mod tests {
     use std::fs::{create_dir_all, read_dir, remove_file};
     use std::sync::{Mutex, MutexGuard};
 
-    use dx_os_sys_core::fs::symlink_dir;
+    use dx_os_sys_core::fs::link_dir;
     use dx_path::workspace::LEAVES_WORKSPACE;
 
     use super::super::envelope::{ENVELOPE_VERSION, FileOperation};
@@ -533,7 +533,7 @@ mod tests {
         let outside = scratch.path().join("outside");
         create_dir_all(&workspace).expect("workspace");
         create_dir_all(&outside).expect("outside");
-        symlink_dir(&outside, &workspace.join("link")).expect("symlink");
+        link_dir(&outside, &workspace.join("link")).expect("symlink");
         let envelope = Envelope {
             operations: vec![FileOperation {
                 content: "x\n".to_owned(),

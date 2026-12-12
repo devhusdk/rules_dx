@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/rules_rs#418
+Upstream: hermeticbuild/rules_rs#418, hermeticbuild/rules_rs#424
 The rules_rs PR follows once rules_rs pins a rules_rust with hermeticbuild/rules_rust#147, which adds ProcMacroExecInfo.
 --- a/rs/experimental/miri/private/compile.bzl
 +++ b/rs/experimental/miri/private/compile.bzl
@@ -10,7 +10,18 @@ The rules_rs PR follows once rules_rs pins a rules_rust with hermeticbuild/rules
      "TestCrateInfo",
  )
  load("@rules_rust//rust/private:rustc.bzl", "rustc_compile")
-@@ -357,6 +358,12 @@
+@@ -344,9 +345,7 @@
+         skip_expanding_rustc_env = True,
+     )
+ 
+-    transitive_inputs = [result.compile_inputs]
+-    if crate.type == "proc-macro":
+-        transitive_inputs.append(crate.data)
++    transitive_inputs = [crate.data] if crate.type == "proc-macro" else [result.compile_inputs]
+ 
+     return struct(
+         crate_info = result.crate_info,
+@@ -357,6 +356,12 @@
      )
  
  def _miri_compile_aspect_impl(target, ctx):
@@ -23,7 +34,7 @@ The rules_rs PR follows once rules_rs pins a rules_rust with hermeticbuild/rules
      crate = _crate_provider(target)
      if not crate:
          return []
-@@ -422,7 +429,7 @@
+@@ -422,7 +427,7 @@
  
  miri_compile_aspect = aspect(
      implementation = _miri_compile_aspect_impl,

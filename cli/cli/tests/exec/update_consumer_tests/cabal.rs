@@ -1,0 +1,110 @@
+use super::harness::consumer_harness;
+use super::harness::read_bytes;
+use super::harness::run_with;
+use crate::test_support::Harness;
+use crate::update_live::ScriptRunner;
+
+const CABAL_MODULE: &str = "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//hs:cabal.lock.json\")\n";
+const CABAL_FILES: [&str; 4] = [
+    "hs/cabal.project",
+    "hs/cabal.project.freeze",
+    "hs/cabal.lock.json",
+    "hs/app.cabal",
+];
+
+fn cabal_harness(name: &str) -> Harness {
+    let harness = consumer_harness(name, CABAL_MODULE, true);
+    harness.write_source("hs/cabal.project", "packages: .\n");
+    harness.write_source(
+        "hs/cabal.project.freeze",
+        "constraints: any.base ==4.20.2.0,\n             any.safe ==0.3.21\nindex-state: hackage.haskell.org 2026-09-30T23:43:34Z\n",
+    );
+    harness.write_source(
+        "hs/cabal.lock.json",
+        "{\"packages\":[{\"name\":\"base\",\"version\":\"4.20.2.0\"},{\"name\":\"safe\",\"version\":\"0.3.21\"}]}\n",
+    );
+    harness.write_source(
+        "hs/app.cabal",
+        "cabal-version: 3.0\nname: app\nversion: 0.1.0.0\nbuild-type: Simple\n\nlibrary\n  build-depends: base, safe ==0.3.21\n",
+    );
+    harness
+}
+
+fn cabal_bytes(harness: &Harness) -> Vec<Vec<u8>> {
+    CABAL_FILES
+        .iter()
+        .map(|rel| read_bytes(harness, rel))
+        .collect()
+}
+
+#[test]
+fn consumer_cabal_check_runs_the_lock_step_in_check_mode() {
+    let harness = cabal_harness("cabal-check");
+    let before = cabal_bytes(&harness);
+    let runner = ScriptRunner::new(&[]);
+    let (code, out, err) = run_with(&["update", "hackage"], &runner, &harness);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let launches = runner.launches.borrow();
+    assert_eq!(launches.len(), 1, "{launches:?}");
+    assert_eq!(launches[0].argv.last().map(String::as_str), Some("--check"));
+    assert_eq!(cabal_bytes(&harness), before);
+}
+
+#[test]
+fn consumer_cabal_apply_runs_the_lock_step() {
+    let harness = cabal_harness("cabal-apply");
+    let runner = ScriptRunner::new(&[]);
+    let (code, out, err) = run_with(&["update", "--apply", "hackage"], &runner, &harness);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let launches = runner.launches.borrow();
+    assert_eq!(launches.len(), 1, "{launches:?}");
+    assert_eq!(
+        launches[0].argv.iter().nth_back(3).map(String::as_str),
+        Some("@rules_dx//haskell/private/tools/lock")
+    );
+}
+
+#[test]
+fn consumer_cabal_apply_package_rewrites_the_bound_then_resolves() {
+    let harness = cabal_harness("cabal-bound");
+    let runner = ScriptRunner::new(&[]);
+    let (code, out, err) = run_with(
+        &["update", "--apply", "hackage:safe", "0.3.22"],
+        &runner,
+        &harness,
+    );
+    assert_eq!(code, 0i32, "{out}{err}");
+    let cabal = String::from_utf8(read_bytes(&harness, "hs/app.cabal")).expect("utf8");
+    assert!(cabal.contains("safe ==0.3.22"), "{cabal}");
+    let launches = runner.launches.borrow();
+    assert_eq!(launches.len(), 1, "{launches:?}");
+    assert_eq!(
+        launches[0].argv.iter().nth_back(3).map(String::as_str),
+        Some("@rules_dx//haskell/private/tools/lock")
+    );
+}
+
+#[test]
+fn consumer_cabal_refusals_launch_nothing() {
+    let harness = cabal_harness("cabal-refuse");
+    let before = cabal_bytes(&harness);
+    let runner = ScriptRunner::new(&[]);
+    let (code, _, err) = run_with(&["update", "--offline", "hackage"], &runner, &harness);
+    assert_eq!(code, 1i32, "{err}");
+    assert!(err.contains("offline_required"), "{err}");
+    let (code_3, _, err_3) = run_with(
+        &["update", "--apply", "--frozen", "hackage"],
+        &runner,
+        &harness,
+    );
+    assert_eq!(code_3, 1i32, "{err_3}");
+    assert!(err_3.contains("frozen_locked"), "{err_3}");
+    let (code_2, _, err_2) = run_with(
+        &["update", "--apply", "hackage:missing", "1.0"],
+        &runner,
+        &harness,
+    );
+    assert_ne!(code_2, 0i32, "{err_2}");
+    assert!(runner.launches.borrow().is_empty());
+    assert_eq!(cabal_bytes(&harness), before);
+}

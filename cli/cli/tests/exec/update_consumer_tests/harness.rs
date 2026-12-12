@@ -1,0 +1,74 @@
+use crate::test_support::Harness;
+use crate::test_support::PYPROJECT;
+use crate::test_support::UV_LOCK;
+use crate::update_live::ScriptRunner;
+use crate::update_live::fake_pinned;
+use std::fs;
+
+pub(super) const UV_MODULE: &str = "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"deps\", pyproject = \"//apps/frontend:pyproject.toml\", lock = \"//apps/frontend:uv.lock\")\nuv.project(hub_name = \"deps\", pyproject = \"//services/worker:pyproject.toml\", lock = \"//services/worker:uv.lock\")\n";
+
+pub(super) fn uv_call(check: bool, dir: &str) -> Vec<String> {
+    let mut argv = vec![fake_pinned("uv"), "lock".to_owned()];
+    if check {
+        argv.push("--check".to_owned());
+    }
+    for word in [
+        "--directory",
+        dir,
+        "--no-config",
+        "--no-cache",
+        "--no-python-downloads",
+        "--python",
+    ] {
+        argv.push(word.to_owned());
+    }
+    argv.push(fake_pinned("python3"));
+    argv
+}
+
+pub(super) fn consumer_harness(name: &str, module: &str, with_locks: bool) -> Harness {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let id = COUNTER.fetch_add(1, Ordering::SeqCst);
+    let harness = Harness::new(&format!("update-consumer-{name}-{id}"));
+    harness.write_source("MODULE.bazel", module);
+    harness.write_source("apps/frontend/pyproject.toml", PYPROJECT);
+    harness.write_source("services/worker/pyproject.toml", PYPROJECT);
+    if with_locks {
+        harness.write_source("apps/frontend/uv.lock", UV_LOCK);
+        harness.write_source("services/worker/uv.lock", UV_LOCK);
+    }
+    harness
+}
+
+pub(super) fn run_with(
+    argv: &[&str],
+    runner: &ScriptRunner,
+    harness: &Harness,
+) -> (i32, String, String) {
+    let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
+    let invocation = dx_plan::args::parse(&words).expect("parse");
+    harness.execute_with(&invocation, runner)
+}
+
+pub(super) fn run_consumer(argv: &[&str], runner: &ScriptRunner) -> (i32, String, String, Harness) {
+    let harness = consumer_harness("sets", UV_MODULE, true);
+    let (code, out, err) = run_with(argv, runner, &harness);
+    (code, out, err, harness)
+}
+
+pub(super) fn read_bytes(harness: &Harness, rel: &str) -> Vec<u8> {
+    fs::read(harness.workspace.join(rel)).unwrap_or_else(|error| panic!("{rel}: {error}"))
+}
+
+pub(super) fn stage(runner: &ScriptRunner, files: &[(&str, &str)]) {
+    runner.staged_outputs.borrow_mut().extend(
+        files
+            .iter()
+            .map(|entry| (entry.0.to_owned(), entry.1.as_bytes().to_vec())),
+    );
+}
+
+pub(super) fn strings_of(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
+}

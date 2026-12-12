@@ -752,6 +752,13 @@ fn main() -> ExitCode {
     u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from)
 }
 
+fn require_windows_for_console_flags(plan: &Plan, windows: bool) -> Result<(), Failure> {
+    if !windows && (plan.ctrl_c_console.is_some() || plan.ignore_console_ctrl) {
+        return Err(fail(EXIT_USAGE, "the console Ctrl-C flags need windows"));
+    }
+    Ok(())
+}
+
 fn run() -> Result<i32, Failure> {
     if let Some(dir) = env::var_os(BAZEL_DIR).filter(|dir| !dir.is_empty()) {
         return run_fake_bazel(Path::new(&dir));
@@ -792,10 +799,7 @@ fn run() -> Result<i32, Failure> {
             })?;
         }
     }
-    #[cfg(not(windows))]
-    if plan.ctrl_c_console.is_some() || plan.ignore_console_ctrl {
-        return Err(fail(EXIT_USAGE, "the console Ctrl-C flags need windows"));
-    }
+    require_windows_for_console_flags(&plan, cfg!(windows))?;
     check_environment(&plan)?;
     let _alive = match plan.alive_lock.as_deref().map(hold_alive_lock) {
         Some(Err(error)) => {
@@ -853,7 +857,7 @@ fn run() -> Result<i32, Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse;
+    use super::{EXIT_USAGE, parse, require_windows_for_console_flags};
 
     fn rejected(arg: &str) -> String {
         parse(&[arg.to_owned()]).expect_err(arg)
@@ -911,5 +915,21 @@ mod tests {
         .expect("valid flags");
         assert_eq!(plan.ctrl_c_console, Some(7));
         assert!(plan.ignore_console_ctrl);
+    }
+
+    #[test]
+    fn the_console_ctrl_flags_need_windows() {
+        for arg in ["--ctrl-c-console=1", "--ignore-console-ctrl"] {
+            let plan = parse(&[arg.to_owned()]).expect(arg);
+            let failure = require_windows_for_console_flags(&plan, false).expect_err(arg);
+            assert_eq!(failure.code, EXIT_USAGE, "{arg}");
+            assert!(failure.message.contains("need windows"), "{arg}");
+            assert!(
+                require_windows_for_console_flags(&plan, true).is_ok(),
+                "{arg}"
+            );
+        }
+        let plain = parse(&[]).expect("no flags");
+        assert!(require_windows_for_console_flags(&plain, false).is_ok());
     }
 }

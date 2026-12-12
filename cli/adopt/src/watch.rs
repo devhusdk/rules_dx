@@ -2,6 +2,7 @@ use super::AdoptError;
 use alloc::collections::BTreeSet;
 use core::time::Duration;
 use dx_error::stdio;
+use dx_path::host::Os;
 use dx_path::state;
 use notify::{Config, ErrorKind, PollWatcher, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::Config as DebounceConfig;
@@ -12,11 +13,19 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-const PLANS_WATCHES: bool = cfg!(target_os = "linux");
+const fn plans_watches(os: Os) -> bool {
+    matches!(os, Os::Linux)
+}
 
 const POLLED_FILESYSTEMS: &[&str] = &["9p", "drvfs", "fuse.drvfs", "nfs", "nfs4", "cifs", "smb3"];
 
-const REPLAYS_EARLIER_CHANGES: bool = cfg!(target_os = "macos");
+const fn replays_earlier_changes(os: Os) -> bool {
+    matches!(os, Os::Macos)
+}
+
+const fn filters_directory_touches(os: Os) -> bool {
+    matches!(os, Os::Windows)
+}
 
 pub const WATCHABLE_COMMANDS: &[&str] = &[
     "build",
@@ -86,7 +95,7 @@ impl notify::Watcher for ChangeWatcher {
         F: notify::EventHandler,
     {
         let polled = config.poll_interval() == Some(WATCH_POLL_INTERVAL);
-        let mut live = polled || !REPLAYS_EARLIER_CHANGES;
+        let mut live = polled || !replays_earlier_changes(Os::host());
         let created = Instant::now();
         let filtered = move |event: notify::Result<notify::Event>| {
             if let Ok(ref found) = event
@@ -100,7 +109,8 @@ impl notify::Watcher for ChangeWatcher {
             }
             let relevant = match event {
                 Ok(ref changed) => {
-                    is_change(&changed.kind) && !(cfg!(windows) && is_directory_touch(changed))
+                    is_change(&changed.kind)
+                        && !(filters_directory_touches(Os::host()) && is_directory_touch(changed))
                 }
                 Err(_) => true,
             };
@@ -135,7 +145,7 @@ impl notify::Watcher for ChangeWatcher {
 impl Watches {
     fn add(&mut self, root: &Path, dir: &Path, bazelignore: &[PathBuf]) -> notify::Result<()> {
         let mut plan = Vec::new();
-        if PLANS_WATCHES {
+        if plans_watches(Os::host()) {
             let _pruned = plan_watches(root, dir, bazelignore, &mut plan);
         } else {
             plan.push((dir.to_path_buf(), RecursiveMode::Recursive));
@@ -262,7 +272,7 @@ impl WatchSession {
             .map_err(|error| AdoptError::WatchSpawn {
                 detail: watch_error(&error),
             })?;
-        if REPLAYS_EARLIER_CHANGES && !poll {
+        if replays_earlier_changes(Os::host()) && !poll {
             let marker = watch_root.join(format!(
                 "{WATCH_START_MARKER}{}-{}",
                 process::id(),
@@ -497,8 +507,12 @@ fn read_bazelignore(root: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
+const fn polls_mounts(os: Os) -> bool {
+    matches!(os, Os::Linux)
+}
+
 fn should_poll(root: &Path) -> bool {
-    if !cfg!(target_os = "linux") {
+    if !polls_mounts(Os::host()) {
         return false;
     }
     let canonical = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
@@ -567,6 +581,20 @@ mod tests {
     use notify::{Error, Event};
     use notify_debouncer_mini::{DebouncedEvent, DebouncedEventKind};
     use std::thread;
+
+    #[test]
+    fn each_os_arm_of_the_watch_policy() {
+        for (os, plans, replays, touches, polls) in [
+            (Os::Linux, true, false, false, true),
+            (Os::Macos, false, true, false, false),
+            (Os::Windows, false, false, true, false),
+        ] {
+            assert_eq!(plans_watches(os), plans, "plans: {os:?}");
+            assert_eq!(replays_earlier_changes(os), replays, "replays: {os:?}");
+            assert_eq!(filters_directory_touches(os), touches, "touches: {os:?}");
+            assert_eq!(polls_mounts(os), polls, "polls: {os:?}");
+        }
+    }
 
     #[test]
     fn bazelignore_lists_relative_dirs() {

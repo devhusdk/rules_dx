@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    BootstrapError, Command, Options, default_install_dir, host_launcher, is_plain_date,
-    manifest_entry, parse_args, pinned, run,
+    BootstrapError, Command, Options, default_install_dir, host_launcher, installed_name,
+    is_plain_date, manifest_entry, parse_args, pinned, run,
 };
 use core::error::Error;
 use core::time::Duration;
@@ -486,4 +486,12 @@ fn a_symlink_in_advisory_data_is_refused() {
         "{error:?}"
     );
     assert!(error.to_string().ends_with("npm.json"), "{error}");
+}
+
+#[test]
+fn the_installed_bazel_keeps_the_exe_suffix_of_its_launcher() {
+    assert_eq!(installed_name("bazelisk-windows-amd64.exe"), "bazel.exe");
+    assert_eq!(installed_name("bazelisk-windows-arm64.exe"), "bazel.exe");
+    assert_eq!(installed_name("bazelisk-linux-amd64"), "bazel");
+    assert_eq!(installed_name("bazelisk-darwin-arm64"), "bazel");
 }

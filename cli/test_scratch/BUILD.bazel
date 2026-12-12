@@ -15,6 +15,7 @@ rust_library(
     crate_root = "src/lib.rs",
     visibility = ["//:__subpackages__"],
     deps = all_crate_deps(normal = True) + [
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
     ] + on_windows(
         [],
@@ -32,6 +33,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
     ] + on_windows(
         [],

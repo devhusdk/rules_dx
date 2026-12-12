@@ -423,6 +423,17 @@ fn verify(dir: &Path) -> Result<String, BootstrapError> {
     Ok(manifest)
 }
 
+fn installed_name(asset: &str) -> &'static str {
+    if Path::new(asset)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+    {
+        "bazel.exe"
+    } else {
+        "bazel"
+    }
+}
+
 fn install(
     source: &Path,
     install_dir: &str,
@@ -431,15 +442,7 @@ fn install(
 ) -> Result<PathBuf, BootstrapError> {
     let dir = Path::new(install_dir);
     fs::create_dir_all(dir).map_err(|cause| BootstrapError::Create(dir.to_path_buf(), cause))?;
-    let name = if Path::new(asset)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
-    {
-        "bazel.exe"
-    } else {
-        "bazel"
-    };
-    let target = dir.join(name);
+    let target = dir.join(installed_name(asset));
     copy(source, &target)?;
     let got = digest(&target)?;
     if got != want {

@@ -2,7 +2,7 @@
 mod cargo;
 #[path = "request_opam.rs"]
 mod opam;
-#[path = "request_plans.rs"]
+#[path = "request_plans/mod.rs"]
 pub(crate) mod plans;
 #[path = "request_pyproject.rs"]
 pub(crate) mod pyproject;

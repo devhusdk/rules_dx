@@ -6,7 +6,9 @@ use crate::schema::{
 };
 use crate::scratch::{Scratch, ShortTmp};
 use crate::spawn::{self, Output};
-use crate::{Root, expanded, file_url, launcher, quoted_parent_dirs, scrubbed, tokenized, wrapper};
+use crate::{
+    Os, Root, expanded, file_url, launcher, quoted_parent_dirs, scrubbed, tokenized, wrapper,
+};
 use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
@@ -541,9 +543,7 @@ impl Engine<'_> {
     ) -> Result<Spawned, ExecError> {
         let root = utf8_root(scratch)?;
         let argv = self.expand(command, root, files)?;
-        if cfg!(windows)
-            && let Some(max) = command.argv_limit
-        {
+        if let Some(max) = enforced_argv_limit(Os::HOST, command.argv_limit) {
             let units = argv_units(&argv)
                 .1
                 .saturating_add(argv.len().saturating_mul(2));
@@ -568,7 +568,7 @@ impl Engine<'_> {
                 )
             })
             .collect();
-        if cfg!(windows) {
+        if inherits_host_env(Os::HOST) {
             for key in &command.inherit {
                 if let (false, Some(value)) = (env_key::has(&env, key), env::var_os(key)) {
                     env.push((OsString::from(key), value));
@@ -582,7 +582,7 @@ impl Engine<'_> {
         if let Some(program) = argv.first() {
             env.extend(launcher::runfiles_env(command.runfiles, Path::new(program)));
         }
-        let short_tmp = if command.short_tmp && cfg!(unix) {
+        let short_tmp = if uses_short_tmp(Os::HOST, command.short_tmp) {
             let dir = ShortTmp::create().map_err(|err| failed(tool, format!("temp dir: {err}")))?;
             for pair in &mut env {
                 if ["TMPDIR", "TEMP", "TMP"].contains(&pair.0.to_string_lossy().as_ref()) {
@@ -1132,5 +1132,56 @@ pub(crate) fn without_verbatim(path: PathBuf) -> PathBuf {
     match path.to_str().and_then(|text| text.strip_prefix(r"\\?\")) {
         Some(plain) if !plain.starts_with("UNC\\") => PathBuf::from(plain),
         _ => path,
+    }
+}
+
+const fn enforced_argv_limit(os: Os, limit: Option<u64>) -> Option<u64> {
+    if os.is_windows() { limit } else { None }
+}
+
+const fn inherits_host_env(os: Os) -> bool {
+    os.is_windows()
+}
+
+const fn uses_short_tmp(os: Os, requested: bool) -> bool {
+    requested && os.is_unix()
+}
+
+#[cfg(test)]
+mod os_tests {
+    use super::{enforced_argv_limit, inherits_host_env, uses_short_tmp};
+    use crate::Os;
+
+    const ALL: [Os; 3] = [Os::Linux, Os::Macos, Os::Windows];
+
+    #[test]
+    fn argv_limit_is_enforced_only_on_windows() {
+        for (os, want) in [(Os::Linux, None), (Os::Macos, None), (Os::Windows, Some(7))] {
+            assert_eq!(enforced_argv_limit(os, Some(7)), want, "{os:?}");
+        }
+        for os in ALL {
+            assert_eq!(enforced_argv_limit(os, None), None, "{os:?}");
+        }
+    }
+
+    #[test]
+    fn host_env_is_inherited_only_on_windows() {
+        for (os, want) in [(Os::Linux, false), (Os::Macos, false), (Os::Windows, true)] {
+            assert_eq!(inherits_host_env(os), want, "{os:?}");
+        }
+    }
+
+    #[test]
+    fn short_tmp_needs_a_request_and_a_unix_host() {
+        for (os, requested, want) in [
+            (Os::Linux, true, true),
+            (Os::Linux, false, false),
+            (Os::Macos, true, true),
+            (Os::Macos, false, false),
+            (Os::Windows, true, false),
+            (Os::Windows, false, false),
+        ] {
+            assert_eq!(uses_short_tmp(os, requested), want, "{os:?} {requested}");
+        }
     }
 }

@@ -1221,5 +1221,5 @@ fn bazel(head: &dx_process::BazelHead, verb: &str, args: &[&str]) -> Vec<String>
 }
 
 #[cfg(test)]
-#[path = "backend_tests.rs"]
+#[path = "backend_tests/mod.rs"]
 mod tests;

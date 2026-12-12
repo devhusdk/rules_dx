@@ -208,7 +208,7 @@ fn scratch_bases_are_kept_when_reclaim_cannot_vouch_for_them() {
                 std::fs::create_dir_all(&elsewhere).expect("elsewhere");
                 std::os::unix::fs::symlink(&elsewhere, path.join(".tmp")).expect("link");
                 let base = output_base(&path.join(".tmp"), "ob_stale", &path);
-                link_out(&path, &base);
+                linked::link_out(&path, &base);
                 base
             }
             #[cfg(unix)]
@@ -216,7 +216,7 @@ fn scratch_bases_are_kept_when_reclaim_cannot_vouch_for_them() {
                 let base = output_base(&fixture.cache.join("elsewhere"), "ob", &path);
                 let alias = fixture.cache.join("alias");
                 std::os::unix::fs::symlink(&base, &alias).expect("alias");
-                link_out(&path, &alias);
+                linked::link_out(&path, &alias);
                 base
             }
         };
@@ -292,71 +292,71 @@ fn low_disk_drops_stale_bases_two_levels_inside_any_slot() {
 }
 
 #[cfg(unix)]
-fn link_out(slot: &Path, base: &Path) {
-    let out = base.join("execroot").join("_main").join("bazel-out");
-    std::fs::create_dir_all(&out).expect("execroot");
-    std::os::unix::fs::symlink(&out, slot.join("bazel-out")).expect("link");
-}
+mod linked {
+    use super::*;
 
-#[cfg(unix)]
-fn linked_base(fixture: &Fixture, slot: &Path, name: &str) -> PathBuf {
-    let base = output_base(&fixture.cache.join("elsewhere"), name, slot);
-    link_out(slot, &base);
-    base
-}
+    pub(super) fn link_out(slot: &Path, base: &Path) {
+        let out = base.join("execroot").join("_main").join("bazel-out");
+        std::fs::create_dir_all(&out).expect("execroot");
+        std::os::unix::fs::symlink(&out, slot.join("bazel-out")).expect("link");
+    }
 
-#[cfg(unix)]
-#[derive(Clone, Copy, Debug)]
-enum Linked {
-    Free,
-    Held,
-    Served,
-}
+    fn linked_base(fixture: &Fixture, slot: &Path, name: &str) -> PathBuf {
+        let base = output_base(&fixture.cache.join("elsewhere"), name, slot);
+        link_out(slot, &base);
+        base
+    }
 
-#[cfg(unix)]
-#[test]
-fn low_disk_drops_a_linked_output_base_elsewhere_only_for_a_free_unserved_slot() {
-    for linked in [Linked::Free, Linked::Held, Linked::Served] {
+    #[derive(Clone, Copy, Debug)]
+    enum Linked {
+        Free,
+        Held,
+        Served,
+    }
+
+    #[test]
+    fn low_disk_drops_a_linked_output_base_elsewhere_only_for_a_free_unserved_slot() {
+        for linked in [Linked::Free, Linked::Held, Linked::Served] {
+            let fixture = Fixture::new();
+            let pool = fixture.pool();
+            let host = new_host();
+            let (slot, path) = match linked {
+                Linked::Held => add_slot(&pool, &host),
+                Linked::Free | Linked::Served => free_slot(&pool, &host),
+            };
+            let base = linked_base(&fixture, &path, "ob");
+            if matches!(linked, Linked::Served) {
+                host.servers
+                    .lock()
+                    .expect("servers")
+                    .push(server_for(70, &base));
+            }
+            let reclaimed = reclaim_low(&pool, &host, None);
+            let message = &reclaimed.warning.message;
+            let dropped = matches!(linked, Linked::Free);
+            assert_eq!(base.exists(), !dropped, "{linked:?}: {message}");
+            assert_eq!(
+                message.contains(&format!(
+                    "; removed the output bases of free slot(s) {slot};"
+                )),
+                dropped,
+                "{linked:?}: {message}"
+            );
+        }
+    }
+
+    #[test]
+    fn low_disk_keeps_a_free_slots_linked_base_that_belongs_to_another_live_workspace() {
         let fixture = Fixture::new();
         let pool = fixture.pool();
         let host = new_host();
-        let (slot, path) = match linked {
-            Linked::Held => add_slot(&pool, &host),
-            Linked::Free | Linked::Served => free_slot(&pool, &host),
-        };
-        let base = linked_base(&fixture, &path, "ob");
-        if matches!(linked, Linked::Served) {
-            host.servers
-                .lock()
-                .expect("servers")
-                .push(server_for(70, &base));
-        }
+        let (_slot, path) = free_slot(&pool, &host);
+        let other = fixture.cache.join("other-ws");
+        std::fs::create_dir_all(&other).expect("workspace");
+        let base = output_base(&fixture.cache.join("elsewhere"), "ob", &other);
+        link_out(&path, &base);
         let reclaimed = reclaim_low(&pool, &host, None);
-        let message = &reclaimed.warning.message;
-        let dropped = matches!(linked, Linked::Free);
-        assert_eq!(base.exists(), !dropped, "{linked:?}: {message}");
-        assert_eq!(
-            message.contains(&format!(
-                "; removed the output bases of free slot(s) {slot};"
-            )),
-            dropped,
-            "{linked:?}: {message}"
-        );
+        assert!(base.exists(), "{}", reclaimed.warning.message);
+        assert!(!reclaimed.removed, "{}", reclaimed.warning.message);
     }
-}
-
-#[cfg(unix)]
-#[test]
-fn low_disk_keeps_a_free_slots_linked_base_that_belongs_to_another_live_workspace() {
-    let fixture = Fixture::new();
-    let pool = fixture.pool();
-    let host = new_host();
-    let (_slot, path) = free_slot(&pool, &host);
-    let other = fixture.cache.join("other-ws");
-    std::fs::create_dir_all(&other).expect("workspace");
-    let base = output_base(&fixture.cache.join("elsewhere"), "ob", &other);
-    link_out(&path, &base);
-    let reclaimed = reclaim_low(&pool, &host, None);
-    assert!(base.exists(), "{}", reclaimed.warning.message);
-    assert!(!reclaimed.removed, "{}", reclaimed.warning.message);
 }

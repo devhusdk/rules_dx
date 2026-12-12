@@ -616,7 +616,7 @@ fn add_reuses_the_released_slot_its_callers_shell_sits_in_and_never_grows_past_t
     let _second = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     let _unused = ops::release(&pool, &host, &me, &first.path, true).expect("release");
     host.max_slots.store(2, Ordering::SeqCst);
-    let shell = ShellIn::start(&first.path);
+    let shell = shell_in::ShellIn::start(&first.path);
     *host.scan_as.lock().expect("scan as") = Some(shell.caller);
     let mut neighbour = process::Command::new("sleep")
         .arg("600")

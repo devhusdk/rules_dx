@@ -987,7 +987,7 @@ fn prune_and_surplus_deletion_count_the_callers_shell_as_live() {
     let (other, _) = held_slot_with_base(&fixture, &host, &pool, "feature/b", "s1", 10);
     host.kill(10);
     host.advance(ops::RELEASE_IDLE_SECS);
-    let shell = ShellIn::start(&idle);
+    let shell = shell_in::ShellIn::start(&idle);
     *host.scan_as.lock().expect("scan as") = Some(shell.caller);
     let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
     assert!(!released_paths(&pruned).contains(&idle));

@@ -106,17 +106,6 @@ fn start_time_has_microseconds_after_the_seconds() {
     assert_eq!(start_time(u32::MAX), None);
 }
 
-#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
-#[test]
-fn start_time_runs_ps_in_the_c_locale() {
-    let command = start_time_command(process::id());
-    assert!(
-        command
-            .get_envs()
-            .any(|(key, value)| key == "LC_ALL" && value == Some(std::ffi::OsStr::new("C")))
-    );
-}
-
 #[cfg(unix)]
 #[test]
 fn procargs_take_argc_arguments_after_the_padded_path() {

@@ -1,4 +1,4 @@
-Upstream: none
+Upstream: none (rules_dx only: depends on the rules_cc cc_common target that exists in our pinned rules_cc)
 --- a/julia/private/BUILD.bazel
 +++ b/julia/private/BUILD.bazel
 @@ -38,6 +38,6 @@

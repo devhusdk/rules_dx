@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/rules_go#4810
+Upstream: bazel-contrib/rules_go#4818
 diff --git a/go/private/extensions.bzl b/go/private/extensions.bzl
 --- a/go/private/extensions.bzl
 +++ b/go/private/extensions.bzl

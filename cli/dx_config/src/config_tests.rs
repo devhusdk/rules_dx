@@ -88,6 +88,7 @@ fn errors_name_the_line_and_column() {
     assert!(no_equals.contains("dx.toml:2:"), "{no_equals}");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_dangling_symlink_is_not_a_missing_file() {
     let scratch = dx_test_scratch::scratch("dx_config_").unwrap();

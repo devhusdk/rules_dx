@@ -132,6 +132,21 @@ pub fn set_file_executable(file: &std::fs::File, executable: bool) -> io::Result
     };
 }
 
+/// Links a file without privileges: a symlink on unix, a hard link falling back to a copy on Windows.
+#[inline]
+pub fn link_file(target: &Path, link: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    return std::fs::hard_link(target, link).or_else(|error| {
+        if error.kind() == io::ErrorKind::AlreadyExists {
+            Err(error)
+        } else {
+            std::fs::copy(target, link).map(drop)
+        }
+    });
+}
+
 /// Creates a symbolic link to a file; on Windows a file symlink, which may need privileges.
 #[inline]
 pub fn symlink_file(target: &Path, link: &Path) -> io::Result<()> {

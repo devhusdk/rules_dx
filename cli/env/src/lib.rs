@@ -8,7 +8,7 @@ use dx_atomic_fs::commit::{
     CommitError, LockError, ManagedRoot, TreeSwap, acquire_commit_lock, busy_message,
     publish_tree_swap, recover_tree_swap,
 };
-use dx_os_sys_core::fs::{link_dir, symlink_file};
+use dx_os_sys_core::fs::{link_dir, link_file};
 use dx_path::{host, state};
 use marker_proto::dx::env::v1::{EnvIdentity, EnvMarker, ToolEntry};
 use prost::Message as _;
@@ -508,7 +508,7 @@ fn link_entry(target: &Path, link: &Path, os: host::Os) -> io::Result<()> {
             }
         })
     } else {
-        symlink_file(target, link)
+        link_file(target, link)
     }
 }
 

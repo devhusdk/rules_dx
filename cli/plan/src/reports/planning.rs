@@ -833,6 +833,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn planning_rejects_symlink_alias_collisions() {
         use dx_os_sys_core::fs::symlink_file as symlink;

@@ -150,10 +150,12 @@ fn failed_write_keeps_other_written_files() {
     );
 }
 
+#[cfg(unix)]
 fn file_link(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
     dx_os_sys_core::fs::symlink_file(target, link)
 }
 
+#[cfg(unix)]
 #[test]
 fn symlinked_source_is_written_through_the_link() {
     let workspace = write_workspace("apply-link", &[("common/shared.py", b"BAD\n")]);
@@ -187,6 +189,7 @@ fn symlinked_source_is_written_through_the_link() {
     assert!(outcome.not_applied.is_empty(), "{:?}", outcome.not_applied);
 }
 
+#[cfg(unix)]
 #[test]
 fn symlink_leaving_workspace_is_not_applied() {
     let outside = write_workspace("apply-link-outside", &[("shared.py", b"BAD\n")]);

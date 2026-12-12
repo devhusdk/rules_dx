@@ -463,6 +463,7 @@ mod tests {
     use super::*;
     use core::error::Error;
     use core::fmt::Write as _;
+    #[cfg(unix)]
     use dx_os_sys_core::fs::symlink_file;
     use dx_testing::link_dir;
 
@@ -524,6 +525,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn apply_within_writes_through_a_file_link_inside_the_workspace() {
         let dir = workspace_with(b"");

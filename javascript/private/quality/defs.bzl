@@ -1,7 +1,7 @@
 r"""Platform-correct launchers for the generated JavaScript tool binaries."""
 
 load("@bazel_lib//lib:directory_path.bzl", "DirectoryPathInfo")
-load("//core:platform_key.bzl", "on_windows", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "exe_name", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
 
 _NODE_OPTIONS = ["--preserve-symlinks-main"]
@@ -86,7 +86,7 @@ def _js_tool_binary_impl(ctx):
     descriptor = ctx.actions.declare_file(ctx.label.name + ".launcher.txt")
     ctx.actions.write(descriptor, "\n".join(lines) + "\n")
     launcher = ctx.executable.windows_launcher
-    link = ctx.actions.declare_file(ctx.label.name + ".exe")
+    link = ctx.actions.declare_file(exe_name(ctx.label.name, True))
     ctx.actions.symlink(output = link, target_file = launcher, is_executable = True)
     return [DefaultInfo(
         executable = link,

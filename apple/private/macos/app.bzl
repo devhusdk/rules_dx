@@ -13,7 +13,7 @@ load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "platform_identity", "single_platform_attrs")
-load("//core:platform_key.bzl", "arch_name", "macos_os_attr", "target_is_macos")
+load("//core:platform_key.bzl", "arch_name", "macos_os_attr", "target_has", "target_is_macos")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
@@ -90,15 +90,12 @@ _macos_selection = rule(
     } | single_platform_attrs("apple_macos_app"),
 )
 
-def _has(ctx, constraint):
-    return ctx.target_platform_has_constraint(constraint[platform_common.ConstraintValueInfo])
-
 def _target_cell(ctx):
     if not target_is_macos(ctx):
         return ""
-    if _has(ctx, ctx.attr._arm64):
+    if target_has(ctx, ctx.attr._arm64):
         return "macos/arm64"
-    if _has(ctx, ctx.attr._x86_64):
+    if target_has(ctx, ctx.attr._x86_64):
         return "macos/x86_64"
     return "macos/unknown"
 

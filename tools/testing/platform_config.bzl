@@ -1,5 +1,6 @@
 """Analysis test that a rule's platform transition changes the configuration of its dependency."""
 
+load("//core:platform_key.bzl", "target_has")
 load("//core/private/testing:defs.bzl", "starlark_test")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 
@@ -12,7 +13,7 @@ def _constraint_probe_impl(ctx):
     names = [
         c.label.name
         for c in ctx.attr.constraints
-        if ctx.target_platform_has_constraint(c[platform_common.ConstraintValueInfo])
+        if target_has(ctx, c)
     ]
     return [_ConstraintsSeenInfo(names = names)]
 

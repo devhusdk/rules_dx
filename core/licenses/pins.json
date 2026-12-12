@@ -12,7 +12,7 @@
     "url": "https://docs.nvidia.com/cuda/eula/index.html"
   },
   "visual-studio-build-tools": {
-    "terms_sha256": "9284a30da91bfdf5c56a681a6c007a0376cec75f069596dc6d28c3218c9e23d3",
+    "terms_sha256": "3a6b4f656ef527d164dc7d0ba1410752c1d147f2c430c1f59ddc86cc16d3a64f",
     "url": "https://visualstudio.microsoft.com/license-terms/"
   },
   "windows-sdk-buildtools": {

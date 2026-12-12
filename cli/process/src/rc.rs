@@ -30,6 +30,7 @@ pub const DISK_CACHE_GC_MAX_AGE: &str = "14d";
 const GC_MAX_SIZE_FLAG: &str = "--experimental_disk_cache_gc_max_size";
 const GC_MAX_AGE_FLAG: &str = "--experimental_disk_cache_gc_max_age";
 const UPLOAD_FLAG: &str = "--remote_upload_local_results";
+const DISK_CACHE_FLAGS: &[&str] = &["--disk_cache", "--nodisk_cache"];
 const GC_IDLE_DELAY_FLAG: &str = "--experimental_disk_cache_gc_idle_delay";
 const SANDBOX_BASE_FLAG: &str = "--sandbox_base";
 const SHM_DIR: &str = "/dev/shm";
@@ -401,9 +402,13 @@ impl BazelRcPolicy {
         }
         let ci = is_ci_value(env_get("CI").as_deref());
         let lines = sections::load_rc(env_get, workspace, read_file, true, &[]);
+        let build = sections::effective_options(&lines, "build", &[]);
         let (disk_cache, bazel_disk_cache) =
-            if sections::any_line_sets(&lines, &["--disk_cache", "--nodisk_cache"]) {
-                let build = sections::effective_options(&lines, "build", &[]);
+            if sections::any_unscoped_line_sets(&lines, DISK_CACHE_FLAGS)
+                || DISK_CACHE_FLAGS
+                    .iter()
+                    .any(|name| options_set(&build, name))
+            {
                 let value = sections::last_disk_cache(&build);
                 (None, value.map(|raw| expand_path(raw, env_get, workspace)))
             } else if ci {
@@ -528,11 +533,16 @@ impl BazelRcPolicy {
 
     fn slot_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
         let user_sets_flag = |name: &str| options_set(user_options, name);
+        let enabled =
+            sections::effective_options(&self.rc_lines, bazel_command, &config_flags(user_options));
         let mut options = Vec::new();
-        if let Some(path) = self.disk_cache.as_ref() {
+        if let Some(path) = self.disk_cache.as_ref().filter(|_| {
+            !DISK_CACHE_FLAGS
+                .iter()
+                .any(|name| options_set(&enabled, name))
+        }) {
             options.push(format!("--disk_cache={path}"));
-            let user_sets_cache =
-                user_sets_flag("--disk_cache") || user_sets_flag("--nodisk_cache");
+            let user_sets_cache = DISK_CACHE_FLAGS.iter().any(|name| user_sets_flag(name));
             if self.gc.disk
                 && !user_sets_cache
                 && !user_sets_flag(GC_MAX_SIZE_FLAG)
@@ -724,6 +734,22 @@ fn rc_line(command: &str, option: &str) -> String {
     } else {
         format!("{command} {option}")
     }
+}
+
+fn config_flags(options: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut iter = options.iter();
+    while let Some(option) = iter.next() {
+        if option.starts_with("--config=") {
+            out.push(option.clone());
+        } else if option == "--config"
+            && let Some(name) = iter.next()
+        {
+            out.push(option.clone());
+            out.push(name.clone());
+        }
+    }
+    out
 }
 
 fn options_set(options: &[String], name: &str) -> bool {

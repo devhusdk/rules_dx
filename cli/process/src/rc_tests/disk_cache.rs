@@ -83,7 +83,6 @@ fn disk_cache_only_follows_build_verbs() {
 fn any_rc_disk_cache_setting_skips_the_default() {
     let cases = [
         ("/ws/.bazelrc", "build --disk_cache=/d\n", Some("/d")),
-        ("/ws/.bazelrc", "build:remote --disk_cache=\n", None),
         ("/ws/.bazelrc", "common --nodisk_cache\n", None),
         (
             "/ws/.bazelrc",
@@ -108,6 +107,51 @@ fn any_rc_disk_cache_setting_skips_the_default() {
             "{path}: {text}"
         );
     }
+}
+
+#[test]
+fn disk_cache_in_a_config_skips_the_default_only_when_enabled() {
+    let preset = "common:ci --disk_cache=\n";
+    let off = Machine::local().file("/ws/.dx/bazelrc", preset);
+    let policy = off
+        .file("/ws/.bazelrc", "import %workspace%/.dx/bazelrc\n")
+        .policy();
+    assert_eq!(policy.disk_cache, Some(local_cache()));
+    assert_eq!(policy.bazel_disk_cache, Some(PathBuf::from(local_cache())));
+    assert_eq!(policy.verb_options("build", &[]), cache_and_gc());
+    let enabled = ["--config=ci".to_owned()];
+    assert_eq!(
+        policy.verb_options("build", &enabled),
+        <[String; 0]>::default()
+    );
+    let ci = Machine::local()
+        .env("CI", "true")
+        .file("/ws/.bazelrc", preset)
+        .policy();
+    assert_eq!(ci.disk_cache, None);
+    assert_eq!(ci.verb_options("build", &enabled), <[String; 0]>::default());
+    let via_rc = Machine::local()
+        .file("/ws/.dx/bazelrc", preset)
+        .file(
+            "/ws/.bazelrc",
+            "import %workspace%/.dx/bazelrc\nbuild --config=ci\n",
+        )
+        .policy();
+    assert_eq!(via_rc.disk_cache, None);
+    assert_eq!(via_rc.bazel_disk_cache, None);
+}
+
+#[test]
+fn user_disk_cache_beats_the_default_in_bazel_order() {
+    let workspace = Machine::local()
+        .file("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n")
+        .file("/ws/user.bazelrc", "common --disk_cache=/u\n")
+        .file("/ws/.dx/bazelrc", "common:ci --disk_cache=\n");
+    let policy = workspace.policy();
+    assert_eq!(policy.bazel_disk_cache, Some(PathBuf::from("/u")));
+    assert_eq!(policy.verb_options("build", &[]), <[String; 0]>::default());
+    let home = workspace.file("/home/u/.bazelrc", "build --disk_cache=/h\n");
+    assert_eq!(resolved(&home), Some(PathBuf::from("/h")));
 }
 
 fn resolved(machine: &Machine) -> Option<PathBuf> {

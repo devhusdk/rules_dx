@@ -278,6 +278,17 @@ pub(super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
     })
 }
 
+pub(super) fn any_unscoped_line_sets(lines: &[Line], names: &[&str]) -> bool {
+    any_line_sets(
+        &lines
+            .iter()
+            .filter(|line| line.config.is_none())
+            .cloned()
+            .collect::<Vec<_>>(),
+        names,
+    )
+}
+
 pub(super) fn last_disk_cache(options: &[String]) -> Option<&str> {
     let mut winner = None;
     for (index, option) in options.iter().enumerate() {

@@ -308,7 +308,8 @@ never waits or refuses because of them.
 
 The main checkout and every slot share one Bazel disk cache at
 `<cache>/dx/disk-cache`. `dx build`, `test`, `coverage`, `run` and `deploy` add
-`--disk_cache` unless an rc file sets `--disk_cache` or `--nodisk_cache`. Under
+`--disk_cache` unless an rc file sets `--disk_cache` or `--nodisk_cache`, or a
+`--config` you enable does (`--config=ci` turns the disk cache off). Under
 `CI=true` and inside Bazel tests no disk cache is added. Turn it off for one run:
 
 ```sh

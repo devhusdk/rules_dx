@@ -1420,3 +1420,23 @@ fn network_env_covers_proxy_ca_and_cargo_transport_only() {
         assert!(!is_network_env(key), "{key}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn network_env_skips_entries_that_are_not_unicode() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt as _;
+    let vars = vec![
+        (
+            OsString::from("HTTPS_PROXY"),
+            OsString::from("http://proxy:3128"),
+        ),
+        (OsString::from("HTTP_PROXY"), OsString::from_vec(vec![0xff])),
+        (OsString::from_vec(vec![0xff]), OsString::from("x")),
+        (OsString::from("PATH"), OsString::from("/bin")),
+    ];
+    assert_eq!(
+        network_env_of(vars.into_iter()),
+        [("HTTPS_PROXY".to_owned(), "http://proxy:3128".to_owned())]
+    );
+}

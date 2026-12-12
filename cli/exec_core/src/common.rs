@@ -31,6 +31,7 @@ use dx_process::{Runner, broken_pipe_code, operational_code, pre_exec_code, stdo
 use dx_process_core::capture;
 use std::collections::BTreeSet;
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::fs::File;
 use std::io::{self, BufReader, Write};
@@ -569,7 +570,15 @@ pub fn is_network_env(key: &str) -> bool {
 #[inline]
 #[must_use]
 pub fn network_env() -> Vec<(String, String)> {
-    env::vars().filter(|var| is_network_env(&var.0)).collect()
+    network_env_of(env::vars_os())
+}
+
+#[inline]
+#[must_use]
+pub fn network_env_of(vars: impl Iterator<Item = (OsString, OsString)>) -> Vec<(String, String)> {
+    vars.filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
+        .filter(|var| is_network_env(&var.0))
+        .collect()
 }
 
 #[inline]

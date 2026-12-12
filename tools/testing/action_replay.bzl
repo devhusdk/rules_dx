@@ -11,7 +11,10 @@ _ReplayInfo = provider(
     },
 )
 
-_PARAM_FILE_MNEMONICS = ["JavaDeployJar"]
+_PARAM_FILES = {
+    "JavaDeployJar": {"head": 0, "prefix": "@", "tail": 0},
+    "JavaLauncherMaker": {"head": 1, "prefix": "", "tail": 1},
+}
 
 _EDGES = ["actual", "deps", "upstream"]
 
@@ -50,7 +53,7 @@ def _replay_aspect_impl(target, ctx):
             "label": str(target.label),
             "mnemonic": action.mnemonic,
             "outputs": [[f.path, f.is_directory] for f in action.outputs.to_list()],
-            "param_file": action.mnemonic in _PARAM_FILE_MNEMONICS,
+            "param_file": _PARAM_FILES.get(action.mnemonic),
             "runfiles_trees": trees,
         }))
     deps = []

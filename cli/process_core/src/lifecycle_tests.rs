@@ -579,8 +579,12 @@ fn daemon_probe(cwd: &Path, lock: &Path, sleep_ms: u32, descendants: Descendants
         probe_argv(&[
             "--detached-descendant",
             "--descendant-own-group",
-            "--descendant-sleep-ms=5000",
+            "--descendant-sleep-ms=30000",
             &format!("--descendant-alive-lock={}", lock.display()),
+            &format!(
+                "--descendant-gate={}",
+                cwd.join("descendant.gate").display()
+            ),
             &format!("--sleep-ms={sleep_ms}"),
         ]),
         Duration::from_millis(300),
@@ -602,6 +606,8 @@ fn a_detachable_run_leaves_a_detached_server_running() {
         ChildOutcome::TimedOut
     );
     assert_still_held(&lock);
+    fs::write(scratch.path().join("descendant.gate"), b"").expect("open the descendant gate");
+    assert_released(&lock);
 }
 
 #[test]
@@ -1389,8 +1395,12 @@ fn streamed_self_exit_leaves_a_detached_server_running() {
         probe_argv(&[
             "--detached-descendant",
             "--descendant-own-group",
-            "--descendant-sleep-ms=5000",
+            "--descendant-sleep-ms=30000",
             &format!("--descendant-alive-lock={}", lock.display()),
+            &format!(
+                "--descendant-gate={}",
+                scratch.path().join("descendant.gate").display()
+            ),
         ]),
         &sink,
         StreamGroup::Owned,
@@ -1400,6 +1410,8 @@ fn streamed_self_exit_leaves_a_detached_server_running() {
         StreamOutcome::Exited(Exit::Code(0))
     );
     assert_still_held(&lock);
+    fs::write(scratch.path().join("descendant.gate"), b"").expect("open the descendant gate");
+    assert_released(&lock);
 }
 
 #[test]
@@ -1614,6 +1626,7 @@ fn streamed_sibling_spawn_does_not_inherit_held() {
     let child_alive = scratch.path().join("child.alive");
     let sibling_alive = scratch.path().join("sibling.alive");
     let child_gate = scratch.path().join("child.gate");
+    let sibling_gate = scratch.path().join("sibling.gate");
     let held_sink = Sink::default();
     let mut held_spec = streamed(
         scratch.path(),
@@ -1634,8 +1647,9 @@ fn streamed_sibling_spawn_does_not_inherit_held() {
         probe_argv(&[
             "--detached-descendant",
             "--descendant-own-group",
-            "--descendant-sleep-ms=8000",
+            "--descendant-sleep-ms=30000",
             &format!("--descendant-alive-lock={}", sibling_alive.display()),
+            &format!("--descendant-gate={}", sibling_gate.display()),
         ]),
         &sibling_sink,
         StreamGroup::Owned,
@@ -1654,6 +1668,8 @@ fn streamed_sibling_spawn_does_not_inherit_held() {
         dx_testing::alive_lock_held(&sibling_alive),
         "the lease came free only because the sibling's descendant died"
     );
+    fs::write(&sibling_gate, b"").expect("open the sibling gate");
+    assert_released(&sibling_alive);
 }
 
 #[cfg(unix)]
@@ -1663,6 +1679,7 @@ fn streamed_without_held_is_unchanged() {
     let scratch = dx_test_scratch::scratch("dx-stream-unheld").unwrap();
     let lease = scratch.path().join("lease.lock");
     let alive = scratch.path().join("descendant.alive");
+    let gate = scratch.path().join("descendant.gate");
     let parent_lock = held_lease(&lease);
     let sink = Sink::default();
     let spec = streamed(
@@ -1670,8 +1687,9 @@ fn streamed_without_held_is_unchanged() {
         probe_argv(&[
             "--detached-descendant",
             "--descendant-own-group",
-            "--descendant-sleep-ms=8000",
+            "--descendant-sleep-ms=30000",
             &format!("--descendant-alive-lock={}", alive.display()),
+            &format!("--descendant-gate={}", gate.display()),
         ]),
         &sink,
         StreamGroup::Owned,
@@ -1686,6 +1704,8 @@ fn streamed_without_held_is_unchanged() {
         dx_testing::alive_lock_held(&alive),
         "a descendant must not inherit a lock the caller did not hand over"
     );
+    fs::write(&gate, b"").expect("open the descendant gate");
+    assert_released(&alive);
 }
 
 #[test]

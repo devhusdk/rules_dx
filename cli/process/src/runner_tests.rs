@@ -232,11 +232,12 @@ fn a_failing_version_probe_does_not_report_a_stop() {
     assert_eq!(runner().tool_version(&tool), None);
 }
 
-fn detached_descendant_argv() -> Vec<String> {
+fn detached_descendant_argv(gate: &Path) -> Vec<String> {
     probe_argv(&[
         "--detached-descendant",
         "--descendant-own-group",
-        "--descendant-sleep-ms=3000",
+        "--descendant-sleep-ms=30000",
+        &format!("--descendant-gate={}", gate.display()),
     ])
 }
 
@@ -275,13 +276,14 @@ fn run_app_hands_held_lock_to_detached_descendant() {
     let _serial = dx_testing::spawning();
     let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
     let cwd = scratch.path();
+    let gate = cwd.join("descendant.gate");
     let held_scratch = dx_test_scratch::scratch("dx-run-app-held").unwrap();
     let path = held_scratch.path().join("busy");
     let held = lease::try_lock_file_shared(&path, true)
         .expect("lock")
         .expect("free");
     let status = runner()
-        .run_app(&detached_descendant_argv(), cwd, &[], None, &[&held])
+        .run_app(&detached_descendant_argv(&gate), cwd, &[], None, &[&held])
         .expect("run_app")
         .expect("ran");
     assert_eq!(status.code, Some(0i32));
@@ -290,6 +292,8 @@ fn run_app_hands_held_lock_to_detached_descendant() {
         lease::try_lock_file(&path, false).expect("probe").is_none(),
         "the descendant keeps the lock"
     );
+    fs::write(&gate, b"").expect("open the descendant gate");
+    assert!(lock_comes_free(&path), "the descendant ends at the gate");
 }
 
 #[test]
@@ -297,6 +301,7 @@ fn holding_run_does_not_inherit_held() {
     let _serial = dx_testing::spawning();
     let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
     let cwd = scratch.path();
+    let gate = cwd.join("descendant.gate");
     let holding_scratch = dx_test_scratch::scratch("dx-holding-run").unwrap();
     let path = holding_scratch.path().join("busy");
     let held = lease::try_lock_file_shared(&path, true)
@@ -305,7 +310,7 @@ fn holding_run_does_not_inherit_held() {
     let inner = runner();
     let holding = Holding::new(&inner, vec![&held]);
     let status = holding
-        .run(&detached_descendant_argv(), cwd, &[])
+        .run(&detached_descendant_argv(&gate), cwd, &[])
         .expect("run");
     assert_eq!(status.code, Some(0i32));
     drop(held);
@@ -314,6 +319,7 @@ fn holding_run_does_not_inherit_held() {
         "plain runs carry no held handle; holders: {}",
         lock_holders(&path) // LCOV_EXCL_LINE - reason: failure-only message, issue: 8104
     );
+    fs::write(&gate, b"").expect("open the descendant gate");
 }
 
 fn lock_comes_free(path: &Path) -> bool {

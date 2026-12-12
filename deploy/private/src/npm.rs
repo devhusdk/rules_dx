@@ -941,8 +941,6 @@ mod tests {
     use dx_testing::CommandExt as _;
     use flate2::read::GzDecoder;
     use std::env;
-    #[cfg(unix)]
-    use std::fs::Permissions;
     use std::io::Read as _;
     use std::process::Command;
 
@@ -1167,11 +1165,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn npm_pack_keeps_executable_modes() {
-        use std::os::unix::fs::PermissionsExt as _;
         let scratch = scratch_dir();
         let srcs = nested_npm_package(&scratch.path().join("in/pkg"));
         let cli = &srcs[4];
-        fs::set_permissions(cli, Permissions::from_mode(0o755)).expect("chmod");
+        dx_os_sys_core::fs::set_executable(cli).expect("chmod");
         let tgz = scratch.path().join("modes.tgz");
         drop(
             npm_create_pack(&NpmPack {

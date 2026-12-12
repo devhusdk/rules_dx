@@ -1,8 +1,6 @@
 #[cfg(test)]
 mod tests {
     use std::fs;
-    #[cfg(unix)]
-    use std::fs::Permissions;
     use std::path::{Path, PathBuf};
 
     use dx_release_tools::candidate::{
@@ -77,12 +75,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         dx_testing::write(&repo.join("a.cmd"), "@echo off\nrem candidate\n");
         dx_testing::write(&repo.join("b=c.txt"), "equals\n");
         dx_testing::write(&repo.join("tool.sh"), TOOL_SH);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            fs::set_permissions(repo.join("tool.sh"), Permissions::from_mode(0o755))
-                .expect("chmod");
-        }
+        dx_os_sys_core::fs::set_executable(&repo.join("tool.sh")).expect("chmod");
         dx_testing::write(
             &repo.join("lib/BUILD.bazel"),
             "exports_files([\"defs.bzl\"], visibility = [\"//visibility:public\"])\n",

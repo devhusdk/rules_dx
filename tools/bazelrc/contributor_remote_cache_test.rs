@@ -3,9 +3,6 @@ mod tests {
     use core::fmt::Write as _;
     use dx_nested as nested;
     use dx_testing::env_file;
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt;
-    use std::path::Path;
 
     const ACTIONS: usize = 32;
 
@@ -16,12 +13,6 @@ mod tests {
     const STAMP_BZL: &str = "def _impl(ctx):\n    out = ctx.actions.declare_file(ctx.label.name + \".txt\")\n    ctx.actions.run(executable = ctx.executable.tool, arguments = [out.path, ctx.attr.nonce], outputs = [out])\n    return [DefaultInfo(files = depset([out]))]\n\nstamp = rule(\n    implementation = _impl,\n    attrs = {\n        \"nonce\": attr.string(),\n        \"tool\": attr.label(default = \":stamp.sh\", executable = True, cfg = \"exec\", allow_single_file = True),\n    },\n)\n";
 
     const STAMP_SH: &str = "#!/bin/sh\nprintf '%s\\n' \"$2\" > \"$1\"\n";
-
-    fn executable(path: &Path) {
-        let mut permissions = fs::metadata(path).expect("stat").permissions();
-        PermissionsExt::set_mode(&mut permissions, 0o755);
-        fs::set_permissions(path, permissions).expect("chmod");
-    }
 
     fn contributor_rc() -> String {
         let root = dx_testing::read(&env_file("DX_ROOT_BAZELRC"));
@@ -54,10 +45,11 @@ mod tests {
             "tools/buildbuddy-credential-helper.sh",
             &dx_testing::read(&env_file("DX_BUILDBUDDY_HELPER_SH")),
         );
-        executable(&case.join("tools/buildbuddy-credential-helper.sh"));
+        dx_os_sys_core::fs::set_executable(&case.join("tools/buildbuddy-credential-helper.sh"))
+            .expect("chmod");
         case.write("stamp.bzl", STAMP_BZL);
         case.write("stamp.sh", STAMP_SH);
-        executable(&case.join("stamp.sh"));
+        dx_os_sys_core::fs::set_executable(&case.join("stamp.sh")).expect("chmod");
         let mut build =
             String::from("load(\":stamp.bzl\", \"stamp\")\n\nexports_files([\"stamp.sh\"])\n");
         for index in 0..ACTIONS {

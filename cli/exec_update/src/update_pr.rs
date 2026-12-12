@@ -994,11 +994,7 @@ mod tests {
                 ),
             )
             .expect("hook");
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt as _;
-                fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod");
-            }
+            dx_os_sys::fs::set_executable(&path).expect("chmod");
         }
         let argv = dir.path().join("gh-argv");
         let forge = Recorder {

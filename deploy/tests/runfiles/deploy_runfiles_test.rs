@@ -236,11 +236,7 @@ mod tests {
             format!("@if \"%1 %2\"==\"release view\" exit /b 1\r\n@echo ran> \"{shown}\"\r\n"),
         )
         .expect("fake gh");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            fs::set_permissions(dir.join("gh"), fs::Permissions::from_mode(0o755)).expect("chmod");
-        }
+        dx_os_sys_core::fs::set_executable(&dir.join("gh")).expect("chmod");
     }
 
     #[test]

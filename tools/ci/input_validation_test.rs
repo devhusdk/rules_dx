@@ -6,8 +6,6 @@ mod tests {
     use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
-    #[cfg(unix)]
-    use std::fs::Permissions;
     use std::path::Path;
     use std::process::Command;
 
@@ -737,7 +735,6 @@ mod tests {
 
     #[cfg(unix)]
     fn bazel_args_of(job: &str, step: &Value, bazel_config: &str) -> String {
-        use std::os::unix::fs::PermissionsExt as _;
         let scratch = dx_test_scratch::scratch("consumer_step_flags").unwrap();
         let bin = scratch.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
@@ -747,7 +744,7 @@ mod tests {
             "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$DX_FAKE_LOG\"\n",
         )
         .unwrap();
-        fs::set_permissions(&fake, Permissions::from_mode(0o755)).unwrap();
+        dx_os_sys_core::fs::set_executable(&fake).unwrap();
         let log = scratch.path().join("log");
         let code = ci_workflow::step_code(step).join("\n");
         let done = Command::new("bash")
@@ -797,7 +794,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_checks_step_runs_the_tests_once_under_coverage_for_every_scope() {
-        use std::os::unix::fs::PermissionsExt as _;
         let jobs = consumer_jobs();
         let checks = &jobs
             .iter()
@@ -829,7 +825,7 @@ mod tests {
             fs::create_dir_all(&bin).unwrap();
             let executable = |path: &Path, text: &str| {
                 fs::write(path, text).unwrap();
-                fs::set_permissions(path, Permissions::from_mode(0o755)).unwrap();
+                dx_os_sys_core::fs::set_executable(path).unwrap();
             };
             executable(
                 &bin.join("bazel"),

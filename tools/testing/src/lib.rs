@@ -556,7 +556,6 @@ pub fn env_text(var: &str) -> String {
 #[inline]
 pub fn executable_script(path: &Path, body: &str) {
     use std::io::Write as _;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::process::Stdio;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
@@ -580,7 +579,7 @@ pub fn executable_script(path: &Path, body: &str) {
         .expect("write script body");
     let status = child.wait().expect("wait sh");
     assert!(status.success(), "write {}: {status}", path.display());
-    fs::set_permissions(path, Permissions::from_mode(0o755)).expect("chmod script");
+    dx_os_sys_core::fs::set_executable(path).expect("chmod script");
 }
 
 #[cfg(not(unix))]

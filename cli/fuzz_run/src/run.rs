@@ -193,11 +193,19 @@ fn locate(arg: &str) -> PathBuf {
     if given.is_absolute() || given.exists() {
         return absolute(given);
     }
-    runfiles::Runfiles::create()
-        .ok()
-        .and_then(|runfiles| runfiles.rlocation(arg))
+    resolver()
+        .and_then(|resolver| resolver.lookup(arg).ok())
         .filter(|found| found.exists())
         .map_or_else(|| absolute(given), |found| absolute(&found))
+}
+
+fn resolver() -> Option<dx_path::Resolver> {
+    dx_path::Resolver::for_environment()
+        .or_else(|_unset| {
+            let exe = env::current_exe()?;
+            dx_path::Resolver::for_executable(&exe)
+        })
+        .ok()
 }
 
 fn from_user(arg: &str) -> PathBuf {

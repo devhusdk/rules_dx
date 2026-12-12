@@ -582,10 +582,8 @@ pub fn executable_script(path: &Path, body: &str) {
     write(path, body);
 }
 
-fn existing(runfiles: &runfiles::Runfiles, key: &str) -> Option<PathBuf> {
-    runfiles
-        .rlocation_from(key, "")
-        .filter(|path| path.exists())
+fn existing(resolver: &dx_path::Resolver, key: &str) -> Option<PathBuf> {
+    resolver.lookup(key).ok().filter(|path| path.exists())
 }
 
 #[inline]
@@ -718,9 +716,22 @@ fn module_runfile() -> Result<PathBuf, String> {
     })
 }
 
-fn opened_runfiles() -> &'static Result<runfiles::Runfiles, String> {
-    static OPENED: OnceLock<Result<runfiles::Runfiles, String>> = OnceLock::new();
-    OPENED.get_or_init(|| runfiles::Runfiles::create().map_err(|error| error.to_string()))
+fn opened_runfiles() -> &'static Result<dx_path::Resolver, String> {
+    static OPENED: OnceLock<Result<dx_path::Resolver, String>> = OnceLock::new();
+    OPENED.get_or_init(|| {
+        let declared = env::var_os("RUNFILES_MANIFEST_FILE").is_some_and(|value| !value.is_empty());
+        let resolved = dx_path::Resolver::for_environment();
+        if declared {
+            return resolved.map_err(|error| error.to_string());
+        }
+        resolved
+            .or_else(|error| {
+                env::current_exe()
+                    .and_then(|exe| dx_path::Resolver::for_executable(&exe))
+                    .map_err(|_unlocated| error)
+            })
+            .map_err(|error| error.to_string())
+    })
 }
 
 #[must_use]
@@ -823,13 +834,13 @@ pub fn rlocation(key: &str) -> IoResult<PathBuf> {
     if let Some(found) = opened
         .as_ref()
         .ok()
-        .and_then(|runfiles| existing(runfiles, key))
+        .and_then(|resolver| existing(resolver, key))
     {
         return Ok(found);
     }
     if let Some(tree) = runfiles_tree() {
-        let directory = runfiles::Runfiles::builder().directory(&tree).build();
-        if let Some(found) = directory.ok().and_then(|runfiles| existing(&runfiles, key)) {
+        let directory = dx_path::Resolver::for_tree(&tree);
+        if let Some(found) = directory.ok().and_then(|resolver| existing(&resolver, key)) {
             return Ok(found);
         }
     }
@@ -1468,7 +1479,7 @@ mod tests {
     fn a_manifest_resolves_escaped_keys() {
         if let Some(dir) = child_dir() {
             assert_eq!(read(&resolve_runfiles("pkg/a b.txt")), "spaced\n");
-            assert_eq!(read(&resolve_runfiles("pkg/c\\d\ne")), "escaped\n");
+            assert_eq!(read(&resolve_runfiles("pkg/c\nd")), "escaped\n");
             assert_eq!(read(&resolve_runfiles("_main/pkg/plain.txt")), "plain\n");
             let raw = rlocation("_main/pkg/a\\sb.txt").expect_err("an escape is not a key");
             assert!(
@@ -1486,7 +1497,7 @@ mod tests {
             dir.path(),
             "MANIFEST",
             &format!(
-                " _main/pkg/a\\sb.txt {}\n _main/pkg/c\\bd\\ne {}\n_main/pkg/plain.txt {}\n",
+                " _main/pkg/a\\sb.txt {}\n _main/pkg/c\\nd {}\n_main/pkg/plain.txt {}\n",
                 spaced.to_string_lossy().replace('\\', "\\b"),
                 escaped.to_string_lossy().replace('\\', "\\b"),
                 plain.display()

@@ -617,8 +617,9 @@ mod tests {
 
     #[test]
     fn delivered_env_matches_the_policy() {
-        let scratch = Scratch::create(&dx_testing::scratch_dir("delivered_env_matches_the_policy"))
-            .expect("scratch");
+        let parent =
+            dx_test_scratch::scratch("delivered_env_matches_the_policy").expect("scratch parent");
+        let scratch = Scratch::create(parent.path()).expect("scratch");
         let root = scratch.root().to_owned();
         let env = hermetic_env(&root, &[], &hostile_ambient());
         let probe = dx_testing::process_probe();
@@ -679,10 +680,9 @@ mod tests {
 
     #[test]
     fn pinned_node_starts_and_sees_pinned_temp() {
-        let scratch = Scratch::create(&dx_testing::scratch_dir(
-            "pinned_node_starts_and_sees_pinned_temp",
-        ))
-        .expect("scratch");
+        let parent = dx_test_scratch::scratch("pinned_node_starts_and_sees_pinned_temp")
+            .expect("scratch parent");
+        let scratch = Scratch::create(parent.path()).expect("scratch");
         let root = scratch.root().to_owned();
         let ambient: Vec<(OsString, OsString)> = std::env::vars_os().collect();
         let env = hermetic_env(&root, &[], &ambient);
@@ -710,10 +710,9 @@ mod tests {
 
     #[test]
     fn pinned_python_starts_and_sees_pinned_temp() {
-        let scratch = Scratch::create(&dx_testing::scratch_dir(
-            "pinned_python_starts_and_sees_pinned_temp",
-        ))
-        .expect("scratch");
+        let parent = dx_test_scratch::scratch("pinned_python_starts_and_sees_pinned_temp")
+            .expect("scratch parent");
+        let scratch = Scratch::create(parent.path()).expect("scratch");
         let root = scratch.root().to_owned();
         let ambient: Vec<(OsString, OsString)> = std::env::vars_os().collect();
         let env = hermetic_env(&root, &[], &ambient);
@@ -739,7 +738,9 @@ mod tests {
     #[test]
     fn spawn_runs_absolute_binaries_without_path() {
         let probe = dx_testing::process_probe();
-        let cwd = dx_testing::scratch_dir("spawn_runs_absolute_binaries_without_path");
+        let cwd_scratch = dx_test_scratch::scratch("spawn_runs_absolute_binaries_without_path")
+            .expect("cwd scratch");
+        let cwd = cwd_scratch.path().to_path_buf();
         let ambient: Vec<(OsString, OsString)> = Vec::new();
         let env = hermetic_env(&cwd, &[], &ambient);
         let ok = spawn(
@@ -764,7 +765,9 @@ mod tests {
     #[test]
     fn spawn_enforces_timeout_and_kills_the_child() {
         let probe = dx_testing::process_probe();
-        let cwd = dx_testing::scratch_dir("spawn_enforces_timeout_and_kills_the_child");
+        let cwd_scratch = dx_test_scratch::scratch("spawn_enforces_timeout_and_kills_the_child")
+            .expect("cwd scratch");
+        let cwd = cwd_scratch.path().to_path_buf();
         let ambient: Vec<(OsString, OsString)> = Vec::new();
         let env = hermetic_env(&cwd, &[], &ambient);
         let err = spawn_with_timeout(
@@ -785,7 +788,10 @@ mod tests {
     #[test]
     fn spawn_kills_a_descendant_holding_the_pipes_on_timeout() {
         let probe = dx_testing::process_probe();
-        let cwd = dx_testing::scratch_dir("spawn_kills_a_descendant_holding_the_pipes_on_timeout");
+        let cwd_scratch =
+            dx_test_scratch::scratch("spawn_kills_a_descendant_holding_the_pipes_on_timeout")
+                .expect("cwd scratch");
+        let cwd = cwd_scratch.path().to_path_buf();
         let ambient: Vec<(OsString, OsString)> = Vec::new();
         let env = hermetic_env(&cwd, &[], &ambient);
         let scratch = descendant_scratch();
@@ -812,7 +818,10 @@ mod tests {
     #[test]
     fn spawn_ends_a_descendant_that_outlives_a_clean_exit() {
         let probe = dx_testing::process_probe();
-        let cwd = dx_testing::scratch_dir("spawn_ends_a_descendant_that_outlives_a_clean_exit");
+        let cwd_scratch =
+            dx_test_scratch::scratch("spawn_ends_a_descendant_that_outlives_a_clean_exit")
+                .expect("cwd scratch");
+        let cwd = cwd_scratch.path().to_path_buf();
         let ambient: Vec<(OsString, OsString)> = Vec::new();
         let env = hermetic_env(&cwd, &[], &ambient);
         let scratch = descendant_scratch();
@@ -851,7 +860,10 @@ mod tests {
     #[test]
     fn spawn_drains_large_output_without_faking_a_timeout() {
         let probe = dx_testing::process_probe();
-        let cwd = dx_testing::scratch_dir("spawn_drains_large_output_without_faking_a_timeout");
+        let cwd_scratch =
+            dx_test_scratch::scratch("spawn_drains_large_output_without_faking_a_timeout")
+                .expect("cwd scratch");
+        let cwd = cwd_scratch.path().to_path_buf();
         let ambient: Vec<(OsString, OsString)> = Vec::new();
         let env = hermetic_env(&cwd, &[], &ambient);
         let out = spawn_with_timeout(
@@ -869,7 +881,9 @@ mod tests {
     #[test]
     fn spawn_captures_exact_stdout_and_stderr_bytes() {
         let probe = dx_testing::process_probe();
-        let cwd = dx_testing::scratch_dir("spawn_captures_exact_stdout_and_stderr_bytes");
+        let cwd_scratch = dx_test_scratch::scratch("spawn_captures_exact_stdout_and_stderr_bytes")
+            .expect("cwd scratch");
+        let cwd = cwd_scratch.path().to_path_buf();
         let ambient: Vec<(OsString, OsString)> = Vec::new();
         let env = hermetic_env(&cwd, &[], &ambient);
         let out = spawn_with_timeout(
@@ -894,7 +908,9 @@ mod tests {
     #[test]
     fn spawn_captures_output_beyond_eight_mebibytes() {
         let probe = dx_testing::process_probe();
-        let cwd = dx_testing::scratch_dir("spawn_captures_output_beyond_eight_mebibytes");
+        let cwd_scratch = dx_test_scratch::scratch("spawn_captures_output_beyond_eight_mebibytes")
+            .expect("cwd scratch");
+        let cwd = cwd_scratch.path().to_path_buf();
         let ambient: Vec<(OsString, OsString)> = Vec::new();
         let env = hermetic_env(&cwd, &[], &ambient);
         let size = 8 * 1024 * 1024 + 1;

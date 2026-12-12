@@ -916,7 +916,17 @@ def wrapper_resource_tags_tests(name):
             expect_equal(
                 "bundler actions grow on macOS",
                 [dx_bundler_resources("linux", 0), dx_bundler_resources("osx", 0)],
-                [{"cpu": 1, "memory": 1536}, {"cpu": 1, "memory": 2048}],
+                [{"cpu": 1, "memory": 512}, {"cpu": 1, "memory": 1024}],
+            ),
+            expect_equal(
+                "bundler actions fit the macOS CI budget",
+                dx_bundler_resources("osx", 0)["memory"] <= _SMALLEST_CI_BUDGET_MB,
+                True,
+            ),
+            expect_equal(
+                "bundler actions reserve the light memory on every host",
+                [dx_bundler_resources("linux", 0), dx_bundler_resources("osx", 0)],
+                [dx_quality_resource_set(["light"])("linux", 0), dx_quality_resource_set(["light"])("osx", 0)],
             ),
             expect_equal(
                 "light quality actions grow on macOS",

@@ -33,12 +33,12 @@ python_test(
     size = "small",
     srcs = ["spawn_patch_test.py"],
     data = [
+        "fixtures/_spawn_patch.py",
         ":grpcio_tools_spawn_call.patch",
-        "@sdist__grpcio_tools__2f02a2256a659558//file",
     ],
     env = {
         "PATCH": "$(rootpath :grpcio_tools_spawn_call.patch)",
-        "SDIST": "$(rootpath @sdist__grpcio_tools__2f02a2256a659558//file)",
+        "UPSTREAM": "$(rootpath fixtures/_spawn_patch.py)",
     },
     main = "spawn_patch_test.py",
     runner = "plain",

@@ -321,10 +321,12 @@ fn a_streamed_child_keeps_its_selection_through_cleanup() {
         .expect("hold")
         .expect("a selection");
     let alive = scratch.path().join("child.alive");
+    let gate = scratch.path().join("child.gate");
     let mut spec = StreamSpec::new(
         vec![
             dx_testing::process_probe().into_os_string(),
-            "--sleep-ms=2000".into(),
+            "--sleep-ms=30000".into(),
+            format!("--gate={}", gate.display()).into(),
             format!("--alive-lock={}", alive.display()).into(),
         ],
         workspace.clone(),
@@ -347,6 +349,7 @@ fn a_streamed_child_keeps_its_selection_through_cleanup() {
         old_gen.join(SENTINEL).is_file(),
         "the child's generation survives"
     );
+    fs::write(&gate, b"").expect("open the child gate");
     assert_eq!(
         run.join().expect("run thread").expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))

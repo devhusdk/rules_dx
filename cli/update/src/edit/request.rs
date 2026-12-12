@@ -753,5 +753,5 @@ pub(crate) fn parse_foreign_selector(
 }
 
 #[cfg(test)]
-#[path = "request_tests.rs"]
+#[path = "request_tests/mod.rs"]
 mod tests;

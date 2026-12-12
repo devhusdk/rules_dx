@@ -132,7 +132,7 @@ _INERT_KINDS = [
     _kind(None, "genrule"),
     _kind(Label("//rust/private/quality:lint_test.bzl"), "cross_lint_test"),
     _kind(Label("//core/quality:fixtures.bzl"), "_real_source_target"),
-    _kind(Label("@bazel_skylib//rules:native_binary.bzl"), "native_test"),
+    _kind(Label("//core:native_test.bzl"), "native_test"),
 ]
 
 def sources_registry_tests(name):

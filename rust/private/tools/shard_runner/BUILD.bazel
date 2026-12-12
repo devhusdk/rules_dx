@@ -10,8 +10,8 @@ rust_library(
     crate_root = "src/lib.rs",
     visibility = ["//cli/runtime:__pkg__"],
     deps = [
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

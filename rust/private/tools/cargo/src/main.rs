@@ -4,6 +4,7 @@ use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, 
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::io;
 use std::iter;
 use std::path::PathBuf;
 use std::process::{self, ExitCode};
@@ -25,12 +26,24 @@ fn main() -> ExitCode {
     }
 }
 
+fn open_runfiles() -> io::Result<dx_path::Resolver> {
+    let resolved = dx_path::Resolver::for_environment();
+    if env::var_os("RUNFILES_MANIFEST_FILE").is_some_and(|value| !value.is_empty()) {
+        return resolved;
+    }
+    resolved.or_else(|error| {
+        env::current_exe()
+            .and_then(|exe| dx_path::Resolver::for_executable(&exe))
+            .map_err(|_unlocated| error)
+    })
+}
+
 fn run() -> Result<ExitCode, String> {
-    let runfiles =
-        runfiles::Runfiles::create().map_err(|error| format!("cannot open runfiles: {error}"))?;
+    let resolver = open_runfiles().map_err(|error| format!("cannot open runfiles: {error}"))?;
     let tool = |key: &str| {
-        runfiles
-            .rlocation(key)
+        resolver
+            .lookup(key)
+            .ok()
             .filter(|path| path.exists())
             .ok_or_else(|| format!("{key} is not in the runfiles"))
     };

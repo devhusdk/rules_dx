@@ -49,6 +49,9 @@ rust_library(
         "//javascript/private/quality/launcher:__pkg__",
         "//php/private/coverage:__pkg__",
         "//rego:__subpackages__",
+        "//rust/private/tools/cargo:__pkg__",
+        "//rust/private/tools/clippy_findings:__pkg__",
+        "//rust/private/tools/shard_runner:__pkg__",
         "//thrift/tests:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [

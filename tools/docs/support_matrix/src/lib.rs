@@ -44,7 +44,7 @@ pub enum SupportMatrixError {
         path: String,
         source: PathIoError,
     },
-    Runfiles(runfiles::RunfilesError),
+    Runfiles(std::io::Error),
     UndeclaredSuiteTest {
         row: String,
         test: String,

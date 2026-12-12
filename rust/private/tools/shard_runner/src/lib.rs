@@ -104,13 +104,25 @@ fn run() -> Result<ExitCode, String> {
     Ok(code)
 }
 
+fn open_runfiles() -> io::Result<dx_path::Resolver> {
+    let resolved = dx_path::Resolver::for_environment();
+    if env::var_os("RUNFILES_MANIFEST_FILE").is_some_and(|value| !value.is_empty()) {
+        return resolved;
+    }
+    resolved.or_else(|error| {
+        env::current_exe()
+            .and_then(|exe| dx_path::Resolver::for_executable(&exe))
+            .map_err(|_unlocated| error)
+    })
+}
+
 fn test_binary() -> Result<PathBuf, String> {
     let key = env::var("DX_TEST_BINARY")
         .map_err(|error| format!("DX_TEST_BINARY is not set: {error}"))?;
-    let runfiles =
-        runfiles::Runfiles::create().map_err(|error| format!("cannot open runfiles: {error}"))?;
-    runfiles
-        .rlocation(&key)
+    let resolver = open_runfiles().map_err(|error| format!("cannot open runfiles: {error}"))?;
+    resolver
+        .lookup(&key)
+        .ok()
         .filter(|path| path.exists())
         .ok_or_else(|| format!("{key} is not in the runfiles"))
 }

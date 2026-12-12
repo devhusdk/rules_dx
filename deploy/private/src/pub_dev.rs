@@ -464,12 +464,7 @@ fn write_flutter_shim(bin: &Path, dart: &Path, os: Os) -> io::Result<()> {
     let shim = bin.join("flutter");
     let quoted = dx_process_core::shell::quote(&dart);
     fs::write(&shim, format!("#!/bin/sh\nexec {quoted} pub \"$@\"\n"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755))?;
-    }
-    Ok(())
+    dx_os_sys_core::fs::set_executable(&shim)
 }
 
 fn flutter_sdk_tree(flutter_dart: &Path, work: &Path) -> Result<PathBuf, PubError> {

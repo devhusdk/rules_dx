@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER", _ANSIBLE_HOOKS = "HOOKS")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect", _RUST_MEMBER = "MEMBER")
+load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEMBER")
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_ALL = "MEMBER", _YAML_HOOKS = "HOOKS")
@@ -16,6 +17,7 @@ _LINT_MEMBERS = [_CORE_MEMBER, _BIOME_MEMBER, _VALE_MEMBER, _RUST_MEMBER, _TEXT_
 
 _FORMAT_BUNDLE = real_make_bundle_aspect("format", _FORMAT_MEMBERS)
 _LINT_BUNDLE = real_make_bundle_aspect("lint", _LINT_MEMBERS)
+_PRODUCER_BUNDLE = real_make_bundle_aspect("lint", [_CORE_MEMBER, _TEXT_MEMBER, _ZIG_MEMBER])
 
 def _fake_cfg(shard, suffix, attrs):
     return real_config({}, {shard: {"capability": "lint", "doc": shard, "shard": shard, "suffix": suffix, "extra_attrs": attrs}})
@@ -119,15 +121,33 @@ def _rows_impl(rows, bundle):
 
     return _impl
 
-def bundle_rows_test(rows, aspects, bundle = ""):
-    """Makes an analysis test that the aspects produce exactly the quality action rows; a named bundle batches in its own output directory."""
-    config = {"//command_line_option:platform_suffix": bundle} if bundle else {}
-    return analysistest.make(_rows_impl(rows, bundle), extra_target_under_test_aspects = aspects, config_settings = config)
+def bundle_rows_test(rows, aspects, bundle = False):
+    """Makes an analysis test that the aspects produce exactly the quality action rows."""
+    return analysistest.make(_rows_impl(rows, bundle), extra_target_under_test_aspects = aspects)
+
+def _one_producer_impl(ctx):
+    env = analysistest.begin(ctx)
+    producers = {}
+    batched = False
+    for action in analysistest.target_under_test(env).actions:
+        if action.mnemonic not in ["DxQualityPlan", "DxQualityParse"]:
+            continue
+        outputs = sorted([f.path for f in action.outputs.to_list()])
+        batched = batched or len(outputs) > 1
+        key = action.mnemonic + " " + " ".join(action.argv) + " -> " + " ".join(outputs)
+        for path in outputs:
+            if key not in producers.setdefault(path, []):
+                producers[path].append(key)
+    asserts.true(env, batched, "the bundle batches its split shards")
+    asserts.equals(env, [], sorted([path for path, keys in producers.items() if len(keys) > 1]), "plan and parse outputs with more than one producing action")
+    return analysistest.end(env)
+
+_one_producer_test = analysistest.make(_one_producer_impl, extra_target_under_test_aspects = [_PRODUCER_BUNDLE, real_lint_aspect, real_text_lint_aspect, real_zig_lint_aspect])
 
 _separate_format_test = bundle_rows_test(FORMAT_ROWS, [real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_rust_format_aspect])
-_bundle_format_test = bundle_rows_test(FORMAT_ROWS, [_FORMAT_BUNDLE], bundle = "dx-test-format-bundle")
+_bundle_format_test = bundle_rows_test(FORMAT_ROWS, [_FORMAT_BUNDLE], bundle = True)
 _separate_lint_test = bundle_rows_test(LINT_ROWS, [real_lint_aspect, real_biome_lint_aspect, real_vale_lint_aspect, real_rust_lint_aspect, real_text_lint_aspect])
-_bundle_lint_test = bundle_rows_test(LINT_ROWS, [_LINT_BUNDLE], bundle = "dx-test-lint-bundle")
+_bundle_lint_test = bundle_rows_test(LINT_ROWS, [_LINT_BUNDLE], bundle = True)
 
 def bundle_analysis_tests(name):
     """Instantiates the bundle tests; the bundle and its separate members must match one shared expectation."""
@@ -136,4 +156,6 @@ def bundle_analysis_tests(name):
     _bundle_format_test(name = name + "_bundle_format", target_under_test = target)
     _separate_lint_test(name = name + "_separate_lint", target_under_test = target)
     _bundle_lint_test(name = name + "_bundle_lint", target_under_test = target)
-    native.test_suite(name = name, tests = [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint"])
+    _one_producer_test(name = name + "_one_producer_zig", target_under_test = "//zig/tests/fixtures/hello:greet")
+    _one_producer_test(name = name + "_one_producer_mixed", target_under_test = target)
+    native.test_suite(name = name, tests = [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed"])

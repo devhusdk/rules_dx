@@ -57,9 +57,9 @@ _FORMAT_ROWS = [row for row in FORMAT_ROWS if " real_rust_format -> " in row]
 _LINT_ROWS = [row for row in LINT_ROWS if " real_rust_lint -> " in row or " real_text_lint -> " in row]
 
 _separate_format_test = bundle_rows_test(_FORMAT_ROWS, [real_rust_format_aspect])
-_bundle_format_test = bundle_rows_test(_FORMAT_ROWS, [format], bundle = "dx-quality-format")
+_bundle_format_test = bundle_rows_test(_FORMAT_ROWS, [format], bundle = True)
 _separate_lint_test = bundle_rows_test(_LINT_ROWS, [real_rust_lint_aspect, real_text_lint_aspect])
-_bundle_lint_test = bundle_rows_test(_LINT_ROWS, [lint], bundle = "dx-quality-lint")
+_bundle_lint_test = bundle_rows_test(_LINT_ROWS, [lint], bundle = True)
 
 def dx_quality_analysis_tests(name):
     """Instantiates the tests that the bundles of a rust,text set match their separate members; run with --repo_env=DX_QUALITY_SET=rust,text."""

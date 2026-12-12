@@ -1,0 +1,400 @@
+use super::b::composer_set;
+use super::*;
+
+#[test]
+fn generate_runs_repo_wide_and_preserves_bazel_status() {
+    let harness = Harness::generate_witness("xyz\n", "generate-text");
+    let (code, out, err) = harness.run(&["generate", "--apply", "--output=text"]);
+    assert_eq!(code, 0i32, "{err}");
+    assert!(out.contains("Running generate for //..."), "{out}");
+    assert!(
+        out.contains("Modified rust/tests/fixtures/hello/BUILD.bazel"),
+        "{out}"
+    );
+    assert_eq!(err, "", "{err}");
+    assert!(
+        harness.query.calls.borrow().is_empty(),
+        "repo-wide generate issues no ownership queries"
+    );
+
+    let mut failing = Harness::generate_witness("xyz\n", "generate-fails");
+    failing.bazel_code = 2i32;
+    let (code_9, _, _) = failing.run(&["generate", "--apply", "--output=text"]);
+    assert_eq!(code_9, 2i32);
+}
+
+#[test]
+fn generate_json_reports_changes_mutations_and_notices() {
+    let mut harness = Harness::new("generate-json");
+    harness.write_source("rust/tests/fixtures/hello/BUILD.bazel", "xyz\n");
+    harness.intended = Some(intended_witness(
+        "default",
+        true,
+        &intended_modify("rust/tests/fixtures/hello/BUILD.bazel", b"abc\n", b"xyz\n"),
+        &intended_ignored("rust/tests/fixtures/hello/BUILD.bazel", "rust", "serde"),
+    ));
+    let (code, out, err) = harness.run(&["generate", "--apply", "--output=json"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(out.contains("\"command_started\""), "{out}");
+    assert!(out.contains("\"mode\":\"default\""), "{out}");
+    assert!(out.contains("\"event\":\"change\""), "{out}");
+    assert!(!out.contains("\"event\":\"mutation\""), "{out}");
+    assert!(out.contains("\"effect\":\"applied\""), "{out}");
+    assert!(!out.contains("\"edits\""), "{out}");
+    assert!(out.contains("\"code\":\"ignored_import\""), "{out}");
+    assert!(out.contains("\"results_complete\":true"), "{out}");
+    assert!(
+        out.contains("\"changes\":{\"applied\":1,\"create\":0,\"modify\":1,\"refused\":0}"),
+        "{out}"
+    );
+    assert!(out.contains("\"exit_code\":0"), "{out}");
+}
+
+fn lock_workspace(name: &str, mode: &str) -> Harness {
+    let mut harness = Harness::new(name);
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source(Ecosystem::Npm.lockfile(), "");
+    harness.write_source(
+        manifest_of(Ecosystem::Npm),
+        "{\"dependencies\":{\"left-pad\":\"1.3.0\"}}",
+    );
+    harness.intended = Some(intended_witness(mode, true, "", ""));
+    harness
+}
+
+#[test]
+fn generate_apply_wires_the_root_lock_files() {
+    let harness = lock_workspace("generate-lock-apply", "default");
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+    assert!(
+        module.contains(&format!("pnpm_lock = \"//:{}\"", Ecosystem::Npm.lockfile())),
+        "{module}"
+    );
+    let settings =
+        fs::read_to_string(harness.workspace.join("pnpm-workspace.yaml")).expect("pnpm settings");
+    assert_eq!(settings, dx_adopt::PNPM_SETTINGS);
+    assert!(err.contains("wrote pnpm-workspace.yaml"), "{err}");
+}
+
+#[test]
+fn generate_check_only_reports_the_lock_stanzas() {
+    let harness = lock_workspace("generate-lock-check", "check");
+    let (code, out, err) = harness.run(&["generate"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(err.contains("run dx generate --apply"), "{err}");
+    let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+    assert_eq!(module, "module(name = \"app\")\n");
+}
+
+fn module_lock_workspace(name: &str, mode: &str, recorded: &str) -> Harness {
+    let mut harness = Harness::new(name);
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source("BUILD.bazel", "");
+    harness.write_source("MODULE.bazel.lock", "kept\n");
+    harness.intended = Some(intended_witness(mode, true, "", ""));
+    harness.recorded_lock = Some(recorded.as_bytes().to_vec());
+    harness
+}
+
+fn write_settled(harness: &Harness, path: &str, text: &str) {
+    dx_test_scratch::write_settled(&harness.workspace, path, text).expect("write");
+}
+
+#[test]
+fn a_clean_check_is_not_rerun_until_an_input_changes() {
+    let harness = module_lock_workspace("generate-clean-stamp", "check", "kept\n");
+    write_settled(&harness, "pkg/BUILD.bazel", "");
+    write_settled(&harness, "pkg/defs.bzl", "");
+    write_settled(&harness, "pkg/a.py", "x = 1\n");
+    let launches = || harness.build_argv.borrow().len();
+    let run = |label: &str| {
+        let (code, out, err) = harness.run(&["generate"]);
+        assert_eq!(code, 0i32, "{label}: {out}{err}");
+    };
+    run("first");
+    let first = launches();
+    assert!(first > 0, "the first check runs generate");
+    run("second");
+    assert_eq!(launches(), first, "an unchanged workspace launches nothing");
+    for (path, text) in [
+        ("pkg/BUILD.bazel", "# edit\n"),
+        ("pkg/defs.bzl", "# edit\n"),
+        ("pkg/a.py", "x = 22\n"),
+        ("MODULE.bazel", "module(name = \"app\", version = \"1\")\n"),
+        (".bazelrc", "build --jobs=2\n"),
+        (".bazelversion", "9.4.0\n"),
+    ] {
+        let before = launches();
+        write_settled(&harness, path, text);
+        run(path);
+        assert!(launches() > before, "{path} reruns generate");
+        let settled = launches();
+        run(path);
+        assert_eq!(
+            launches(),
+            settled,
+            "{path}: the next check is skipped again"
+        );
+    }
+    let outside = dx_test_scratch::tempdir("dx-generate-outside-rc-");
+    let rc = outside.path().join("extra.rc");
+    dx_test_scratch::write_settled(outside.path(), "extra.rc", "build --jobs=1\n").expect("rc");
+    write_settled(&harness, ".bazelrc", &format!("import {}\n", rc.display()));
+    run("import");
+    let imported = launches();
+    dx_test_scratch::write_settled(outside.path(), "extra.rc", "build --jobs=2\n").expect("rc");
+    run("outside rc");
+    assert!(
+        launches() > imported,
+        "an rc file outside the workspace reruns generate"
+    );
+}
+
+#[test]
+fn a_clean_scoped_apply_is_not_rerun_until_an_input_changes() {
+    let mut harness = Harness::new("generate-clean-apply-stamp");
+    harness.write_source("BUILD.bazel", "");
+    harness.intended = Some(intended_witness("check", true, "", ""));
+    write_settled(&harness, "pkg/BUILD.bazel", "");
+    write_settled(&harness, "pkg/a.py", "x = 1\n");
+    let generates = || harness.build_argv.borrow().len();
+    let run = || {
+        let (_, out, err) = harness.run(&["check", "--apply", "pkg/a.py"]);
+        assert!(
+            out.contains("Running generate") || err.contains("phase generate"),
+            "{out}{err}"
+        );
+    };
+    run();
+    let first = generates();
+    assert!(first > 0, "the first apply runs generate");
+    run();
+    assert_eq!(generates(), first, "an unchanged workspace skips generate");
+    write_settled(&harness, "pkg/a.py", "x = 22\n");
+    run();
+    assert!(generates() > first, "an edited input reruns generate");
+}
+
+#[test]
+fn a_clean_check_skips_the_wiring_but_still_checks_the_locks() {
+    let (mut harness, hub) = composer_set("generate-clean-notes");
+    write_settled(&harness, &format!("php/{}", hub.manifest), "{}");
+    harness.intended = Some(intended_witness("check", true, "", ""));
+    let resolver = hub.resolver.as_deref().expect("resolver");
+    let note =
+        format!("dx: lock of web not checked: {resolver} is incompatible with this platform");
+    let mut launches = Vec::new();
+    for label in ["first", "second"] {
+        harness
+            .query
+            .script_stdout(&format!("@{resolver}:lock incompatible\n"));
+        let (code, out, err) = harness.run(&["generate"]);
+        assert_eq!(code, 0i32, "{label}: {out}{err}");
+        assert_eq!(err.matches(&note).count(), 1, "{label}: {err}");
+        launches.push(harness.build_argv.borrow().len());
+    }
+    assert_eq!(launches[1], launches[0], "the second check is a clean hit");
+    let calls = harness.query.calls.borrow();
+    assert_eq!(calls.len(), 2, "every check probes the resolver: {calls:?}");
+}
+
+#[test]
+fn a_clean_record_keeps_the_notes_around_the_lock_checks() {
+    let mut wiring = Wiring::default();
+    let mut err = Vec::new();
+    for note in ["before", "lock", "after"] {
+        wiring.info(&mut err, note.to_owned());
+    }
+    let body = clean_body(&wiring, 1..2);
+    assert_eq!(
+        recorded_notes(&body),
+        Some((vec!["before".to_owned()], vec!["after".to_owned()]))
+    );
+    assert_eq!(recorded_notes(b"clean\n[\"old\"]"), None, "an older record");
+}
+
+fn module_launches(harness: &Harness) -> usize {
+    harness
+        .build_argv
+        .borrow()
+        .iter()
+        .filter(|argv| argv.iter().any(|arg| arg == "mod") && argv.iter().any(|arg| arg == "deps"))
+        .count()
+}
+
+#[test]
+fn a_rust_comment_edit_skips_generate_and_other_edits_skip_only_the_module_check() {
+    let harness = module_lock_workspace("generate-fact-stamp", "check", "kept\n");
+    write_settled(&harness, "pkg/BUILD.bazel", "");
+    write_settled(&harness, "pkg/lib.rs", "use serde::Serialize;\nfn f() {}\n");
+    let run = |label: &str| {
+        let (code, out, err) = harness.run(&["generate"]);
+        assert_eq!(code, 0i32, "{label}: {out}{err}");
+        (harness.build_argv.borrow().len(), module_launches(&harness))
+    };
+    let (first, first_mods) = run("first");
+    assert!(first_mods > 0, "the first check reads the module graph");
+
+    write_settled(
+        &harness,
+        "pkg/lib.rs",
+        "// note\nuse serde::Serialize;\nfn f() {} /* x */\n",
+    );
+    assert_eq!(
+        run("comment"),
+        (first, first_mods),
+        "a comment edit launches nothing"
+    );
+    assert_eq!(run("comment again"), (first, first_mods));
+
+    for (path, text) in [
+        ("pkg/lib.rs", "use serde::Deserialize;\nfn f() {}\n"),
+        ("pkg/new.rs", "fn g() {}\n"),
+        ("pkg/a.py", "x = 1\n"),
+    ] {
+        let (before, before_mods) = run("before");
+        write_settled(&harness, path, text);
+        let (after, after_mods) = run(path);
+        assert!(after > before, "{path} reruns generate");
+        assert_eq!(after_mods, before_mods, "{path} keeps the module check");
+    }
+
+    for (path, text) in [
+        ("MODULE.bazel", "module(name = \"app\", version = \"1\")\n"),
+        (".bazelrc", "common --registry=file:///r\n"),
+        (".bazelversion", "9.4.0\n"),
+        ("pkg/Cargo.toml", "[package]\n"),
+    ] {
+        let (_, before_mods) = run("before");
+        write_settled(&harness, path, text);
+        let (_, after_mods) = run(path);
+        assert!(after_mods > before_mods, "{path} reruns the module check");
+    }
+}
+
+fn module_lock(harness: &Harness) -> String {
+    fs::read_to_string(harness.workspace.join("MODULE.bazel.lock")).expect("lock")
+}
+
+#[test]
+fn generate_check_fails_a_stale_module_lock_without_writing_it() {
+    for (name, recorded, want, steps) in [
+        ("stale", "fresh\n", 1i32, vec![vec!["deps"]]),
+        ("current", "kept\n", 0i32, vec![vec!["deps"], vec!["tidy"]]),
+    ] {
+        let harness =
+            module_lock_workspace(&format!("generate-module-lock-{name}"), "check", recorded);
+        let (code, out, err) = harness.run(&["generate"]);
+        assert_eq!(code, want, "{name}: {out}{err}");
+        assert_eq!(
+            err.contains("MODULE.bazel.lock is stale"),
+            want == 1i32,
+            "{name}: {err}"
+        );
+        assert_eq!(module_lock(&harness), "kept\n", "{name}");
+        let argvs = harness.build_argv.borrow();
+        let mods: Vec<_> = argvs
+            .iter()
+            .filter(|argv| argv.iter().any(|arg| arg == "mod"))
+            .collect();
+        let ran: Vec<Vec<&str>> = mods
+            .iter()
+            .map(|argv| {
+                let at = argv.iter().position(|arg| arg == "mod").expect("mod");
+                argv.get(at + 1..)
+                    .expect("subcommand")
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|arg| *arg != "--lockfile_mode=error")
+                    .collect()
+            })
+            .collect();
+        assert_eq!(ran, steps, "{name}: {argvs:?}");
+        assert!(
+            mods.iter()
+                .all(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=error")
+                    && !argv.iter().any(|arg| arg.starts_with("--config="))),
+            "{name}: {mods:?}"
+        );
+    }
+}
+
+#[test]
+fn generate_apply_below_the_root_refreshes_the_lock_without_tidying() {
+    for (name, scope, root_steps) in [("narrow", "//sub:all", false), ("root", "//...", true)] {
+        let harness = module_lock_workspace(
+            &format!("generate-module-lock-apply-{name}"),
+            "default",
+            "kept\n",
+        );
+        harness.write_source("sub/BUILD.bazel", "");
+        let (code, out, err) = harness.run(&["generate", "--apply", scope]);
+        assert_eq!(code, 0i32, "{name}: {out}{err}");
+        let argvs = harness.build_argv.borrow();
+        let mods: Vec<_> = argvs
+            .iter()
+            .filter(|argv| argv.iter().any(|arg| arg == "mod"))
+            .collect();
+        assert!(
+            mods.iter()
+                .any(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=update")),
+            "{name}: {mods:?}"
+        );
+        assert_eq!(
+            mods.iter().any(|argv| argv.iter().any(|arg| arg == "tidy")),
+            root_steps,
+            "{name}: {mods:?}"
+        );
+    }
+}
+
+#[test]
+fn generate_checks_the_module_lock_when_the_scope_reaches_a_crate_input() {
+    let module = "module(name = \"app\")\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//sub:Cargo.lock\", cargo_toml = \"//sub:Cargo.toml\")\nuse_repo(crate, \"crates\")\n";
+    for (name, scope, apply, checked) in [
+        ("crate package", "//sub:all", false, true),
+        ("crate package applied", "//sub:all", true, false),
+        ("other package", "//other:all", false, false),
+        ("other package applied", "//other:all", true, false),
+    ] {
+        let harness = module_lock_workspace(
+            &format!("generate-module-lock-crates-{}", name.replace(' ', "-")),
+            if apply { "default" } else { "check" },
+            "kept\n",
+        );
+        harness.write_source("MODULE.bazel", module);
+        harness.write_source("sub/BUILD.bazel", "");
+        harness.write_source("sub/Cargo.toml", "[package]\nname = \"sub\"\n");
+        harness.write_source("other/BUILD.bazel", "");
+        let mut args = vec!["generate"];
+        if apply {
+            args.push("--apply");
+        }
+        args.push(scope);
+        let (code, out, err) = harness.run(&args);
+        assert_eq!(code, 0i32, "{name}: {out}{err}");
+        let build_commands = harness.build_argv.borrow();
+        let mods: Vec<_> = build_commands
+            .iter()
+            .filter(|argv| argv.iter().any(|arg| arg == "mod"))
+            .collect();
+        assert_eq!(
+            mods.iter()
+                .any(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=error")),
+            checked,
+            "{name}: {mods:?}"
+        );
+        assert_eq!(
+            mods.iter()
+                .any(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=update")),
+            apply,
+            "{name}: {mods:?}"
+        );
+        assert!(
+            !mods.iter().any(|argv| argv.iter().any(|arg| arg == "tidy")),
+            "{name}: {mods:?}"
+        );
+    }
+}

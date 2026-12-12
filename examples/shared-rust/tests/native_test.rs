@@ -22,7 +22,7 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
     fn relocated() -> (dx_test_scratch::TempDir, PathBuf) {
         let _hold = dx_testing::holding();
         let rel = env::var("DX_TASKS").expect("DX_TASKS names the native binary");
-        let scratch = dx_test_scratch::scratch("tasks-native").unwrap();
+        let scratch = dx_test_scratch::tempdir("tasks-native");
         let dir = scratch.path();
         let source = dx_testing::resolve_runfiles(&rel);
         let bin = dir.join(source.file_name().expect("binary file name"));

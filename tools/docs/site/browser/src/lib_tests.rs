@@ -96,7 +96,7 @@ fn a_frame_refuses_a_length_that_is_not_a_number() {
 
 #[test]
 fn the_active_port_is_read_from_the_profile() {
-    let scratch_tmp = dx_test_scratch::scratch("browser-active-port").unwrap();
+    let scratch_tmp = dx_test_scratch::tempdir("browser-active-port");
     let home = scratch_tmp.path();
     let missing = active_port(home).expect_err("no file yet");
     assert_eq!(missing.kind(), ErrorKind::NotFound);
@@ -109,7 +109,7 @@ fn the_active_port_is_read_from_the_profile() {
 
 #[test]
 fn a_browser_connects_to_the_port_its_profile_names() {
-    let scratch_tmp = dx_test_scratch::scratch("browser-connects").unwrap();
+    let scratch_tmp = dx_test_scratch::tempdir("browser-connects");
     let home = scratch_tmp.path();
     let listener = TcpListener::bind("127.0.0.1:0").expect("a listener");
     let port = listener.local_addr().expect("an address").port();
@@ -131,7 +131,7 @@ fn a_browser_connects_to_the_port_its_profile_names() {
 
 #[test]
 fn the_acquired_firefox_layout_names_the_browser_binary() {
-    let scratch = dx_test_scratch::scratch("dx-browser-tests").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-browser-tests");
     let root = scratch.path().to_path_buf();
     assert_eq!(firefox_executable(&root), "");
     let browser = root.join("extracted/firefox/firefox");
@@ -148,7 +148,7 @@ fn a_missing_browser_tree_is_reported_as_empty() {
 
 #[test]
 fn a_browser_that_exits_at_launch_fails_with_its_log() {
-    let scratch_tmp = dx_test_scratch::scratch("browser-exits").unwrap();
+    let scratch_tmp = dx_test_scratch::tempdir("browser-exits");
     let scratch = scratch_tmp.path().to_path_buf();
     let firefox = fake_firefox(
         &scratch,
@@ -173,7 +173,7 @@ fn a_browser_that_exits_at_launch_fails_with_its_log() {
 
 #[test]
 fn a_browser_missing_system_libraries_names_each_one_once() {
-    let scratch_tmp = dx_test_scratch::scratch("browser-libraries").unwrap();
+    let scratch_tmp = dx_test_scratch::tempdir("browser-libraries");
     let scratch = scratch_tmp.path().to_path_buf();
     let firefox = fake_firefox(
         &scratch,
@@ -206,7 +206,7 @@ fn a_browser_missing_system_libraries_names_each_one_once() {
 
 #[test]
 fn a_log_without_a_loader_error_names_no_library() {
-    let scratch_tmp = dx_test_scratch::scratch("browser-no-loader").unwrap();
+    let scratch_tmp = dx_test_scratch::tempdir("browser-no-loader");
     let log = scratch_tmp.path().join("browser.log");
     fs::write(&log, "Segmentation fault\nexit\n").expect("a browser log");
     assert_eq!(missing_libraries(&log), "");
@@ -214,7 +214,7 @@ fn a_log_without_a_loader_error_names_no_library() {
 
 #[test]
 fn a_browser_that_never_opens_its_port_reports_the_timeout() {
-    let scratch_tmp = dx_test_scratch::scratch("browser-silent").unwrap();
+    let scratch_tmp = dx_test_scratch::tempdir("browser-silent");
     let scratch = scratch_tmp.path().to_path_buf();
     let log = scratch.join("browser.log");
     fs::write(&log, "still starting\n").expect("a browser log");

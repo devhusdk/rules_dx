@@ -6,7 +6,7 @@ mod tests {
     use std::process::Command;
 
     fn repo() -> (dx_test_scratch::TempDir, PathBuf) {
-        let sandbox = dx_test_scratch::scratch("clean-tree").expect("scratch");
+        let sandbox = dx_test_scratch::tempdir("clean-tree");
         let root = sandbox.path().join("repo");
         dx_test_scratch::write(&root, ".gitignore", "/e2e/.dx/\n").expect("write");
         dx_test_scratch::write(&root, "e2e/MODULE.bazel", "module(name = \"c\")\n").expect("write");

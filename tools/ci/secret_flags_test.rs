@@ -96,7 +96,7 @@ mod tests {
             ("path missing", &[key, header], None, 0, None),
         ];
         for &(name, env, content, status, expected) in cases {
-            let dir = dx_test_scratch::scratch("secret-scan").unwrap();
+            let dir = dx_test_scratch::tempdir("secret-scan");
             let upload = dir.path().join("upload");
             if let Some(body) = content {
                 fs::create_dir_all(&upload).expect("create upload dir");
@@ -185,7 +185,7 @@ mod tests {
             ("corrupt zstd clean", corrupt(&zstd, "clean"), 0i32),
         ];
         for (name, content, status) in cases {
-            let dir = dx_test_scratch::scratch("secret-scan-gzip").unwrap();
+            let dir = dx_test_scratch::tempdir("secret-scan-gzip");
             let upload = dir.path().join("upload");
             fs::create_dir_all(&upload).expect("create upload dir");
             fs::write(upload.join("trace.json.gz"), content).expect("write gzip");
@@ -208,7 +208,7 @@ mod tests {
             ("dangling link", "../missing", Some("failed")),
         ];
         for (name, target, expected) in cases {
-            let dir = dx_test_scratch::scratch("secret-scan-link").unwrap();
+            let dir = dx_test_scratch::tempdir("secret-scan-link");
             let upload = dir.path().join("upload");
             fs::create_dir_all(&upload).expect("create upload dir");
             fs::write(dir.path().join("outside.txt"), "has k3y").expect("write outside");
@@ -299,7 +299,7 @@ mod tests {
             ("nothing set", &[], 0, None),
         ];
         for &(name, env, status, args) in cases {
-            let dir = dx_test_scratch::scratch("helper-action-node").unwrap();
+            let dir = dx_test_scratch::tempdir("helper-action-node");
             let (code, output, written) = run_helper_node(dir.path(), env);
             assert_eq!(code, status, "{name}: {output}");
             assert_no_secret_printed(name, &output);
@@ -340,7 +340,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn every_helper_prints_the_header_json_bazel_reads() {
-        let dir = dx_test_scratch::scratch("helper-action-run").unwrap();
+        let dir = dx_test_scratch::tempdir("helper-action-run");
         let header = [("REMOTE_CACHE_HEADER", "x-t=s3cr3t")];
         let (code, output, written) = run_helper_node(
             dir.path(),

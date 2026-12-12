@@ -38,7 +38,7 @@ mod tests {
 
     #[test]
     fn isolation_denies_network_masks_tools_and_config_and_keeps_the_real_user() {
-        let scratch = dx_test_scratch::scratch("isolation-probe").unwrap();
+        let scratch = dx_test_scratch::tempdir("isolation-probe");
         let root = scratch.path().join("isolation probe");
         fs::create_dir_all(&root).expect("scratch root");
         let shim_path = root.join("ambient-tool");

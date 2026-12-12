@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use dx_path::Resolver;
-    use dx_test_scratch::scratch;
+    use dx_test_scratch::tempdir;
     use dx_testing::CommandExt as _;
     use dx_testing::assert_exit_code;
     use dx_testing::assert_success;
@@ -110,12 +110,12 @@ mod tests {
 
     #[test]
     fn an_archive_launcher_releases_what_its_own_runfiles_name() {
-        let decoy_dir = scratch("decoy").unwrap();
+        let decoy_dir = tempdir("decoy");
         let decoy = decoy_dir.path();
         for real in archive_inputs() {
             dx_testing::write(&decoy.join(&real.key), b"decoy");
         }
-        let out_dir = scratch("own").unwrap();
+        let out_dir = tempdir("own");
         let out = out_dir.path();
         let config = config_for("DX_ARCHIVE_PROGRAM");
         let run = dx_testing::run(
@@ -134,24 +134,24 @@ mod tests {
 
     #[test]
     fn an_archive_launcher_reads_the_tree_it_is_handed() {
-        let tree_dir = scratch("tree").unwrap();
+        let tree_dir = tempdir("tree");
         let tree = tree_dir.path();
         for real in archive_inputs() {
             dx_testing::write(&tree.join(&real.key), bytes(&real.path));
         }
-        let out_dir = scratch("tree-out").unwrap();
+        let out_dir = tempdir("tree-out");
         let out = out_dir.path();
         let run = launch("DX_ARCHIVE_PROGRAM", out, &[("RUNFILES_DIR", tree)]);
         assert!(run.status.success(), "{}", stderr(&run));
         assert_released_the_real_archive(out);
 
-        let decoy_dir = scratch("decoy-tree").unwrap();
+        let decoy_dir = tempdir("decoy-tree");
         let decoy = decoy_dir.path();
         for real in archive_inputs() {
             dx_testing::write(&decoy.join(&real.key), b"decoy");
         }
         let tarball = decoy.join(input("DX_TARBALL").key);
-        let decoy_out_dir = scratch("decoy-out").unwrap();
+        let decoy_out_dir = tempdir("decoy-out");
         let decoy_out = decoy_out_dir.path();
         let decoy_run = launch("DX_ARCHIVE_PROGRAM", decoy_out, &[("RUNFILES_DIR", decoy)]);
         assert!(!decoy_run.status.success(), "a decoy tree must not release");
@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn an_archive_launcher_reads_escaped_manifest_entries() {
-        let root_dir = scratch("escaped").unwrap();
+        let root_dir = tempdir("escaped");
         let root = root_dir.path();
         let dir = if cfg!(windows) {
             root.join("dir with space")
@@ -185,7 +185,7 @@ mod tests {
             .map(|entry| (entry.0.as_str(), entry.1.as_path()))
             .collect();
         let manifest = write_manifest(root, &borrowed);
-        let out_dir = scratch("escaped-out").unwrap();
+        let out_dir = tempdir("escaped-out");
         let out = out_dir.path();
         let run = launch(
             "DX_ARCHIVE_PROGRAM",
@@ -199,7 +199,7 @@ mod tests {
     #[test]
     fn an_archive_launcher_names_a_missing_key_and_releases_nothing() {
         let [app, tarball, checksum] = archive_inputs();
-        let root_dir = scratch("missing").unwrap();
+        let root_dir = tempdir("missing");
         let root = root_dir.path();
         let manifest = write_manifest(
             root,
@@ -208,7 +208,7 @@ mod tests {
                 (tarball.key.as_str(), tarball.path.as_path()),
             ],
         );
-        let out_dir = scratch("missing-out").unwrap();
+        let out_dir = tempdir("missing-out");
         let out = out_dir.path();
         let run = launch(
             "DX_ARCHIVE_PROGRAM",
@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn a_github_launcher_stages_an_external_input_without_publishing() {
-        let root_dir = scratch("github").unwrap();
+        let root_dir = tempdir("github");
         let root = root_dir.path();
         let marker = root.join("gh-ran");
         let bin = root.join("bin");
@@ -274,7 +274,7 @@ mod tests {
     fn a_github_launcher_names_a_missing_external_key() {
         let tarball = input("DX_TARBALL");
         let notice = input("DX_NOTICE");
-        let root_dir = scratch("github-missing").unwrap();
+        let root_dir = tempdir("github-missing");
         let root = root_dir.path();
         let manifest = write_manifest(root, &[(tarball.key.as_str(), tarball.path.as_path())]);
         let out = root.join("out");

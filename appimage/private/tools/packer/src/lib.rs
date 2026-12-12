@@ -430,7 +430,7 @@ mod tests {
 
     impl Fixture {
         fn new(tool_body: &str) -> Self {
-            let dir = dx_test_scratch::scratch("dx-packer-").unwrap();
+            let dir = dx_test_scratch::tempdir("dx-packer-");
             let root = dir.path();
             fs::create_dir_all(root.join("tools")).unwrap();
             let tool = root.join("tools/appimagetool");
@@ -534,7 +534,7 @@ mod tests {
 
     #[test]
     fn desktop_exec_must_match_the_name() {
-        let dir = dx_test_scratch::scratch("dx-packer-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-packer-");
         let file = dir.path().join("app.desktop");
         fs::write(&file, "[Desktop Entry]\nExec=app %U\n").unwrap();
         check_desktop(&file, "app").unwrap();
@@ -545,7 +545,7 @@ mod tests {
 
     #[test]
     fn copy_makes_files_readable_and_not_writable_by_others() {
-        let dir = dx_test_scratch::scratch("dx-packer-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-packer-");
         let src = dir.path().join("src");
         fs::write(&src, "x").unwrap();
         fs::set_permissions(&src, fs::Permissions::from_mode(0o400)).unwrap();
@@ -557,7 +557,7 @@ mod tests {
 
     #[test]
     fn copy_refuses_an_existing_destination() {
-        let dir = dx_test_scratch::scratch("dx-packer-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-packer-");
         let src = dir.path().join("src");
         fs::write(&src, "new").unwrap();
         let dest = dir.path().join("dest");
@@ -621,7 +621,7 @@ mod tests {
 
     #[test]
     fn copy_reports_an_uncreatable_parent() {
-        let dir = dx_test_scratch::scratch("dx-packer-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-packer-");
         let src = dir.path().join("src");
         fs::write(&src, "x").unwrap();
         let blocker = dir.path().join("blocker");
@@ -736,7 +736,7 @@ mod tests {
 
     #[test]
     fn walk_reports_unreadable_directories_and_foreign_roots() {
-        let dir = dx_test_scratch::scratch("dx-packer-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-packer-");
         let mut out = BTreeMap::new();
         assert!(walk(&dir.path().join("none"), dir.path(), &mut out).is_err());
         fs::write(dir.path().join("f"), "").unwrap();
@@ -746,7 +746,7 @@ mod tests {
 
     #[test]
     fn hash_file_reports_unreadable_paths() {
-        let dir = dx_test_scratch::scratch("dx-packer-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-packer-");
         let _missing = hash_file(&dir.path().join("none")).unwrap_err();
         let _directory = hash_file(dir.path()).unwrap_err();
         let file = dir.path().join("big");

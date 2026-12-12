@@ -20,7 +20,7 @@ mod tests {
             "the deployment program must be x86_64, the execution platform"
         );
 
-        let scratch = dx_test_scratch::scratch("dx-cross-release").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-cross-release");
         let out = scratch.path().to_path_buf();
         let config = path::absolute(release_file("/cross_release_config.deploy.json"))
             .expect("absolute config path");

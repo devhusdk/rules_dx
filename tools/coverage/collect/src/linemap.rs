@@ -358,7 +358,7 @@ mod tests {
         int b;\n";
 
     fn scratch(name: &str, text: &str) -> (TempDir, PathBuf) {
-        let dir = dx_test_scratch::scratch(&format!("linemap_{name}")).unwrap();
+        let dir = dx_test_scratch::tempdir(&format!("linemap_{name}"));
         let path = dir.path().join("greet.compute_120.cudafe1.cpp");
         fs::write(&path, text).unwrap();
         (dir, path)

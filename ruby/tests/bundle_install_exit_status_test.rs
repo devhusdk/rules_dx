@@ -50,7 +50,7 @@ mod tests {
     fn bundle_install_propagates_exit_status() {
         let template_path = env_rlocation("TEMPLATE");
         let template = read(&template_path);
-        let scratch = dx_test_scratch::scratch("dx-bundle-install-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-bundle-install-");
         let work = scratch.path();
 
         assert!(

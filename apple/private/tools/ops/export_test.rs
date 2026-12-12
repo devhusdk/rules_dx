@@ -5,7 +5,7 @@ use dx_apple_ops::export::{build_version, listing, now};
 use dx_apple_ops::util::{Cmd, Output};
 use dx_apple_ops::xcode::{CODESIGN, DITTO, OPENSSL, PLUTIL, SECURITY, Tools, XCRUN};
 use dx_apple_ops_fake::{Fake, args, env, fail, ok};
-use dx_test_scratch::{scratch, write};
+use dx_test_scratch::{tempdir, write};
 
 const SHA1: &str = "0A1B2C3D4E5F60718293A4B5C6D7E8F901234567";
 const DETAILS: &str =
@@ -22,7 +22,7 @@ struct Setup {
 }
 
 fn setup(prefix: &str, with_extension: bool) -> Setup {
-    let root = scratch(prefix).unwrap();
+    let root = tempdir(prefix);
     write(root.path(), "profile.mobileprovision", "profile-bytes").unwrap();
     write(root.path(), "id.p12", "p12").unwrap();
     write(root.path(), "pass", "secret").unwrap();

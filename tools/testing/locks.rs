@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn a_fresh_record_fails_on_other_bytes_and_restores_the_checked_in_lock() {
-        let scratch = dx_test_scratch::scratch("dx-locks-fresh-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-locks-fresh-");
         let dir = scratch.path();
         let lock = dir.join(LOCK);
         let record = |text: &'static str| {

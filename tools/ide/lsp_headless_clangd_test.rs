@@ -20,7 +20,7 @@ mod tests {
     }
 
     fn stage_cpp(tag: &str, clang: &Path) -> CppFixture {
-        let root_tmp = dx_test_scratch::scratch(tag).unwrap();
+        let root_tmp = dx_test_scratch::tempdir(tag);
         let root = root_tmp.path().to_path_buf();
         let gen_dir = root.join("gen");
         let header = gen_dir.join("probe_generated.h");
@@ -131,14 +131,14 @@ mod tests {
 
     #[test]
     fn clangd_missing_context_is_explicit() {
-        let empty_tmp = dx_test_scratch::scratch("lsp-clangd-empty").unwrap();
+        let empty_tmp = dx_test_scratch::tempdir("lsp-clangd-empty");
         let empty = empty_tmp.path().to_path_buf();
         let err = require_context(&empty, cc_context::DATABASE_FILE)
             .expect_err("missing context must fail");
         assert!(matches!(err, Error::MissingContext(_)), "unexpected {err}");
         let clang = dx_testing::env_file("DX_LSP_CLANG");
         let staged = stage_cpp("lsp-clangd-bare", &clang);
-        let bare_tmp = dx_test_scratch::scratch("lsp-clangd-bare-tree").unwrap();
+        let bare_tmp = dx_test_scratch::tempdir("lsp-clangd-bare-tree");
         let bare = bare_tmp.path().to_path_buf();
         let main = bare.join("main.cc");
         write_text(&main, &staged.main_text).expect("write fixture");
@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn clangd_unsupported_request_reports_method_not_found() {
-        let root_tmp = dx_test_scratch::scratch("lsp-clangd-errors").unwrap();
+        let root_tmp = dx_test_scratch::tempdir("lsp-clangd-errors");
         let root = root_tmp.path().to_path_buf();
         let vars = scoped_env(&root).expect("scoped env");
         let clangd = dx_testing::env_file("DX_LSP_CLANGD");
@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn clangd_wrong_target_reports_server_error() {
-        let root_tmp = dx_test_scratch::scratch("lsp-clangd-target").unwrap();
+        let root_tmp = dx_test_scratch::tempdir("lsp-clangd-target");
         let root = root_tmp.path().to_path_buf();
         let vars = scoped_env(&root).expect("scoped env");
         let clangd = dx_testing::env_file("DX_LSP_CLANGD");
@@ -234,7 +234,7 @@ mod tests {
 
     #[test]
     fn lsp_wait_timeout_reports_cancellation() {
-        let root_tmp = dx_test_scratch::scratch("lsp-quiet").unwrap();
+        let root_tmp = dx_test_scratch::tempdir("lsp-quiet");
         let root = root_tmp.path().to_path_buf();
         let vars = scoped_env(&root).expect("scoped env");
         let clangd = dx_testing::env_file("DX_LSP_CLANGD");

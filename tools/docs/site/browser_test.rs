@@ -35,7 +35,7 @@ mod tests {
     }
 
     fn browser_at(base: &str) -> ProfiledBrowser {
-        let profile = dx_test_scratch::scratch("firefox-profile").unwrap();
+        let profile = dx_test_scratch::tempdir("firefox-profile");
         let browser = Browser::start(&firefox_binary(), profile.path())
             .unwrap_or_else(|error| panic!("start Firefox for the {base} base: {error}"));
         ProfiledBrowser {

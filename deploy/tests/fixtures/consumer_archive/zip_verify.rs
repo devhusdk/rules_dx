@@ -41,7 +41,7 @@ mod tests {
             let expected = if entry.0 == app { 0o755u32 } else { 0o644u32 };
             assert_eq!(entry.1 & 0o7777, expected, "{}", entry.0);
         }
-        let scratch_dir = dx_test_scratch::scratch("consumer-extract").unwrap();
+        let scratch_dir = dx_test_scratch::tempdir("consumer-extract");
         let scratch = scratch_dir.path();
         let dir = scratch.join("dx install \u{e9} \u{fc}");
         let extracted = dx_deploy_tools::archive_extract(&archive, &dir).expect("extract");

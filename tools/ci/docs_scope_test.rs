@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn the_binary_runs_bazel_without_a_shell() {
-        let scratch = dx_test_scratch::scratch("docs-scope").unwrap();
+        let scratch = dx_test_scratch::tempdir("docs-scope");
         let bin = scratch.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
         dx_testing::copy_executable(

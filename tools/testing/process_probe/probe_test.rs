@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn a_gate_file_ends_the_sleep() {
-        let scratch = dx_test_scratch::scratch("probe-gate").unwrap();
+        let scratch = dx_test_scratch::tempdir("probe-gate");
         let gate = scratch.path().join("gate");
         fs::write(&gate, b"").expect("gate");
         let run = run(&[
@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn a_logged_call_records_its_call_and_answers_from_the_environment() {
-        let scratch_tmp = dx_test_scratch::scratch("probe-call").unwrap();
+        let scratch_tmp = dx_test_scratch::tempdir("probe-call");
         let scratch = scratch_tmp.path().to_path_buf();
         let log = scratch.join("argv.txt");
         let log_text = log.to_string_lossy().into_owned();
@@ -318,7 +318,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_started_file_exists_while_the_probe_still_sleeps() {
-        let scratch_tmp = dx_test_scratch::scratch("dx-probe-started").unwrap();
+        let scratch_tmp = dx_test_scratch::tempdir("dx-probe-started");
         let started = scratch_tmp.path().join("started");
         let gate = scratch_tmp.path().join("gate");
         let mut child = Command::new(probe())
@@ -338,7 +338,7 @@ mod tests {
 
     #[test]
     fn a_waited_descendant_marker_records_a_normal_end() {
-        let scratch_tmp = dx_test_scratch::scratch("dx-probe-waited-marker").unwrap();
+        let scratch_tmp = dx_test_scratch::tempdir("dx-probe-waited-marker");
         let scratch = scratch_tmp.path().to_path_buf();
         let marker = scratch.join("descendant.finished");
         let run = run(&[
@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn a_detached_descendant_runs_without_supplying_the_exit_status() {
-        let scratch_tmp = dx_test_scratch::scratch("dx-probe-detached-marker").unwrap();
+        let scratch_tmp = dx_test_scratch::tempdir("dx-probe-detached-marker");
         let scratch = scratch_tmp.path().to_path_buf();
         let marker = scratch.join("descendant.finished");
         let run = run(&[
@@ -418,7 +418,7 @@ mod tests {
         unsafe extern "C" {
             fn kill(pid: i32, signo: i32) -> i32;
         }
-        let scratch_tmp = dx_test_scratch::scratch("dx-probe-sigint").unwrap();
+        let scratch_tmp = dx_test_scratch::tempdir("dx-probe-sigint");
         let scratch = scratch_tmp.path().to_path_buf();
         let log = scratch.join("sigint.log");
         let gate = scratch.join("probe.release");
@@ -459,7 +459,7 @@ mod tests {
             fn kill(pid: i32, signo: i32) -> i32;
         }
         use dx_os_sys::process::{SIGCONT, SIGTSTP};
-        let scratch_tmp = dx_test_scratch::scratch("dx-probe-stop").unwrap();
+        let scratch_tmp = dx_test_scratch::tempdir("dx-probe-stop");
         let scratch = scratch_tmp.path().to_path_buf();
         let log = scratch.join("stopped");
         let gate = scratch.join("probe.release");
@@ -490,7 +490,7 @@ mod tests {
 
     #[test]
     fn an_own_group_descendant_does_not_hold_the_parent_output() {
-        let scratch_tmp = dx_test_scratch::scratch("dx-probe-own-group").unwrap();
+        let scratch_tmp = dx_test_scratch::tempdir("dx-probe-own-group");
         let scratch = scratch_tmp.path().to_path_buf();
         let marker = scratch.join("descendant.finished");
         let lock = scratch.join("descendant.alive");
@@ -521,7 +521,7 @@ mod tests {
 
     #[test]
     fn an_alive_lock_is_held_until_the_probe_dies() {
-        let scratch_tmp = dx_test_scratch::scratch("dx-probe-alive-lock").unwrap();
+        let scratch_tmp = dx_test_scratch::tempdir("dx-probe-alive-lock");
         let scratch = scratch_tmp.path().to_path_buf();
         let lock = scratch.join("probe.alive");
         let mut child = Command::new(probe())
@@ -542,7 +542,7 @@ mod tests {
 
     #[test]
     fn a_detached_descendant_holds_its_lock_before_the_parent_exits() {
-        let scratch_tmp = dx_test_scratch::scratch("dx-probe-descendant-lock").unwrap();
+        let scratch_tmp = dx_test_scratch::tempdir("dx-probe-descendant-lock");
         let scratch = scratch_tmp.path().to_path_buf();
         let lock = scratch.join("descendant.alive");
         let release = Release(scratch.join("descendant.release"));
@@ -568,7 +568,7 @@ mod tests {
 
     #[test]
     fn a_fake_bazel_run_records_its_launch_and_holds_an_app() {
-        let scratch_tmp = dx_test_scratch::scratch("probe-fake-bazel").unwrap();
+        let scratch_tmp = dx_test_scratch::tempdir("probe-fake-bazel");
         let dir = scratch_tmp.path().to_path_buf();
         let dir_text = dir.to_string_lossy().into_owned();
         let envs = [("PROCESS_PROBE_BAZEL_DIR", dir_text.as_str())];

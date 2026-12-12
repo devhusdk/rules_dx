@@ -209,7 +209,7 @@ mod tests {
 
     #[test]
     fn converts_a_clover_report_on_disk() {
-        let dir = dx_test_scratch::scratch("coverage_run").unwrap();
+        let dir = dx_test_scratch::tempdir("coverage_run");
         let clover = dir.path().join("clover.xml");
         let out = dir.path().join("out.lcov");
         fs::write(
@@ -227,7 +227,7 @@ mod tests {
     fn a_tree_of_linked_files_resolves_to_where_the_files_live() {
         use std::os::unix::fs::symlink;
 
-        let dir = dx_test_scratch::scratch("coverage_run_tree").unwrap();
+        let dir = dx_test_scratch::tempdir("coverage_run_tree");
         let real = dir.path().join("out").join("t.php");
         let linked = dir.path().join("runfiles").join("t.php");
         fs::create_dir_all(real.join("vendor")).unwrap();

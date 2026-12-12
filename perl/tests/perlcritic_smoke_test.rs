@@ -51,14 +51,14 @@ sub run {
 
     #[test]
     fn clean_file_passes() {
-        let scratch = dx_test_scratch::scratch("dx-perlcritic-clean-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-perlcritic-clean-");
         let out = perlcritic("CLEAN", scratch.path());
         assert_success(&out);
     }
 
     #[test]
     fn dirty_file_reports_require_use_strict() {
-        let scratch = dx_test_scratch::scratch("dx-perlcritic-dirty-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-perlcritic-dirty-");
         let out = perlcritic("DIRTY", scratch.path());
         assert_exit_code(&out, 2);
         assert!(
@@ -70,7 +70,7 @@ sub run {
 
     #[test]
     fn bound_profile_ignores_working_directory_profile() {
-        let scratch = dx_test_scratch::scratch("dx-perlcritic-profile-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-perlcritic-profile-");
         let work = scratch.path();
         write(
             &work.join(".perlcriticrc"),
@@ -86,7 +86,7 @@ sub run {
     }
 
     fn config_findings(name: &str, text: &str) -> Run {
-        let scratch = dx_test_scratch::scratch("dx-perlcritic-config-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-perlcritic-config-");
         let work = scratch.path();
         let source = work.join(name);
         write(&source, text);

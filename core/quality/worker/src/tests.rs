@@ -13,7 +13,7 @@ const ECHO: Handler = |args| match args.first().map(String::as_str) {
 fn serve_answers_each_request_by_id() {
     let input =
         "{\"arguments\":[\"ok\"],\"requestId\":3}\n\n{\"arguments\":[\"no\"],\"requestId\":4}\n";
-    let scratch = dx_test_scratch::scratch("dx-worker-serve-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-worker-serve-");
     let sink = scratch.path().join("responses.jsonl");
     serve(ECHO, Cursor::new(input), File::create(&sink).expect("sink")).expect("serve");
     let text = fs::read_to_string(&sink).expect("responses");
@@ -40,7 +40,7 @@ fn serve_answers_each_request_by_id() {
 
 #[test]
 fn serve_rejects_a_request_that_is_not_json() {
-    let scratch = dx_test_scratch::scratch("dx-worker-not-json-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-worker-not-json-");
     let sink = scratch.path().join("responses.jsonl");
     let err = serve(
         ECHO,
@@ -53,7 +53,7 @@ fn serve_rejects_a_request_that_is_not_json() {
 
 #[test]
 fn params_files_expand_one_argument_per_line() {
-    let scratch = dx_test_scratch::scratch("dx-worker-params-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-worker-params-");
     let params = scratch.path().join("args.params");
     fs::write(&params, "ok\n\n").expect("params");
     let arg = format!("@{}", params.display());

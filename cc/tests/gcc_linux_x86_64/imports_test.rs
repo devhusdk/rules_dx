@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_test_scratch::scratch;
+    use dx_test_scratch::tempdir;
     use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use std::path::Path;
@@ -21,7 +21,7 @@ mod tests {
     #[test]
     fn missing_libstdcxx_member_fails_the_import_check() {
         let app = env_file("APP");
-        let guard = scratch("gcc-imports").unwrap();
+        let guard = tempdir("gcc-imports");
         let scratch = guard.path();
         let member = format!("hello_cxx_gcc={}", app.display());
         let out = archiver(scratch, &["--check", "hello_cxx_gcc", &member]);
@@ -37,7 +37,7 @@ mod tests {
     #[test]
     fn provided_libstdcxx_passes_the_import_check() {
         let app = env_file("APP");
-        let guard = scratch("gcc-imports-ok").unwrap();
+        let guard = tempdir("gcc-imports-ok");
         let scratch = guard.path();
         let member = format!("hello_cxx_gcc={}", app.display());
         let out = archiver(scratch, &["--provides", "libstdc++.so.6", &member]);

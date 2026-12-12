@@ -252,7 +252,7 @@ fn dsym_check_rejects_missing_uuid_and_non_macho() {
 
 #[test]
 fn dwarf_file_needs_exactly_one_file_in_the_bundle() {
-    let scratch = dx_test_scratch::scratch("dsym-dwarf-one").unwrap();
+    let scratch = dx_test_scratch::tempdir("dsym-dwarf-one");
     let bundle = scratch.path().to_path_buf();
     let err = dwarf_file(&bundle).unwrap_err().to_string();
     assert!(err.contains("cannot read dSYM"), "{err}");
@@ -282,7 +282,7 @@ fn dwarf_file_needs_exactly_one_file_in_the_bundle() {
 #[test]
 fn manifest_records_uuid_arch_digest_and_tool() {
     let uuid = [9u8; 16];
-    let scratch = dx_test_scratch::scratch("dsym-manifest").unwrap();
+    let scratch = dx_test_scratch::tempdir("dsym-manifest");
     let root = scratch.path();
     let bin = macho(ARM64, MH_EXECUTE, Some(uuid));
     fs::write(root.join("app"), &bin).unwrap();
@@ -385,7 +385,7 @@ fn entries_reject_bad_flags() {
 
 #[test]
 fn split_without_input_discards_its_outputs() {
-    let scratch = dx_test_scratch::scratch("split-entry-missing").unwrap();
+    let scratch = dx_test_scratch::tempdir("split-entry-missing");
     let dir = scratch.path();
     let path = |name: &str| dir.join(name).to_str().unwrap().to_owned();
     for name in ["stripped", "debug", "manifest"] {
@@ -412,7 +412,7 @@ fn split_without_input_discards_its_outputs() {
 
 #[test]
 fn dsym_and_pdb_entries_write_no_manifest_on_failure() {
-    let scratch = dx_test_scratch::scratch("symbols-entry-fail").unwrap();
+    let scratch = dx_test_scratch::tempdir("symbols-entry-fail");
     let dir = scratch.path();
     let path = |name: &str| dir.join(name).to_str().unwrap().to_owned();
     let dsym = entry::dsym(&argv(&[

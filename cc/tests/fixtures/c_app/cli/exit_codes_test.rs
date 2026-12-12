@@ -8,7 +8,7 @@ mod tests {
     }
 
     fn scratch() -> dx_test_scratch::TempDir {
-        dx_test_scratch::scratch("c-app-exit").unwrap()
+        dx_test_scratch::tempdir("c-app-exit")
     }
 
     #[test]

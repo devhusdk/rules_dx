@@ -37,7 +37,7 @@ mod tests {
 
     #[test]
     fn adapter_sends_the_expected_adb_argv() {
-        let scratch = dx_test_scratch::scratch("adapter").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("adapter");
         let capture = scratch.path().join("adb_capture");
         fs::write(&capture, "").expect("capture file");
         let op = dx_testing::env_text("ADAPTER_OP");

@@ -18,7 +18,7 @@ mod tests {
     }
 
     fn pantry(args: &[&str], working_dir: Option<&PathBuf>, runfiles: bool) -> Output {
-        let scratch = dx_test_scratch::scratch("pantry").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("pantry");
         let binary = dx_testing::env_file("PANTRY_BIN");
         let program = if runfiles {
             binary

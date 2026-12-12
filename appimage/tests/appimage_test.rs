@@ -29,7 +29,7 @@ mod tests {
 
     fn relocate(source: &Path, dir: &str) -> (impl Drop + use<>, PathBuf) {
         let _guard = dx_testing::holding();
-        let scratch_guard = dx_test_scratch::scratch("appimage").unwrap();
+        let scratch_guard = dx_test_scratch::tempdir("appimage");
         let scratch = scratch_guard.path();
         let moved = scratch.join(dir);
         fs::create_dir_all(&moved).expect("create directory");

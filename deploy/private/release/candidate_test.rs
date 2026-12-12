@@ -136,7 +136,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
 
         fn new() -> Self {
             let base = dx_testing::cached_tree("dx-candidate-base", build_base);
-            let dir = dx_test_scratch::scratch("dx-candidate-").expect("scratch");
+            let dir = dx_test_scratch::tempdir("dx-candidate-");
             dx_testing::copy_tree(base, dir.path());
             let repo = dir.path().join("repo");
             let head = dx_test_scratch::git(&repo, &repo, &["rev-parse", "HEAD"]).unwrap();

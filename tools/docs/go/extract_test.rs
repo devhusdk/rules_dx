@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn the_driver_fails_on_a_broken_package_and_writes_nothing() {
-        let dir_tmp = dx_test_scratch::scratch("go-driver").unwrap();
+        let dir_tmp = dx_test_scratch::tempdir("go-driver");
         let dir = dir_tmp.path().to_path_buf();
         fs::write(dir.join("broken.go"), "package broken\n\nfunc Broken( {\n").expect("write");
         fs::write(dir.join("srcs.tsv"), "broken.go\tpkg/broken.go\t0\n").expect("write");
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn the_converter_rejects_bad_json_and_writes_no_shard() {
-        let dir_tmp = dx_test_scratch::scratch("go-extract").unwrap();
+        let dir_tmp = dx_test_scratch::tempdir("go-extract");
         let dir = dir_tmp.path().to_path_buf();
         let json =
             fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("driver json");

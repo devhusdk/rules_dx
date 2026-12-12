@@ -25,7 +25,7 @@ mod tests {
             ("C:\\Program Files\\Git\\usr\\bin\\bash.exe", "C:\\Windows"),
             ("D:\\tools\\git\\usr\\bin\\bash.exe", "D:\\WINNT"),
         ] {
-            let scratch = dx_test_scratch::scratch("setup_windows_path").unwrap();
+            let scratch = dx_test_scratch::tempdir("setup_windows_path");
             let work = scratch.path();
             let mounts = work.join("mounts");
             let git = mounts.join("c/Program Files/Git/cmd");

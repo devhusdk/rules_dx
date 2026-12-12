@@ -9,7 +9,7 @@ mod tests {
 
     #[test]
     fn a_host_without_a_visible_gpu_fails_as_unavailable() {
-        let outputs_guard = dx_test_scratch::scratch("gpu-outputs").unwrap();
+        let outputs_guard = dx_test_scratch::tempdir("gpu-outputs");
         let outputs = outputs_guard.path();
         let outputs_dir = outputs.to_str().unwrap();
         let run = dx_testing::run(
@@ -60,7 +60,7 @@ mod tests {
 
     #[test]
     fn missing_declarations_fail_before_any_cuda_call() {
-        let outputs_guard = dx_test_scratch::scratch("gpu-declared").unwrap();
+        let outputs_guard = dx_test_scratch::tempdir("gpu-declared");
         let outputs = outputs_guard.path();
         let run = dx_testing::run(
             &env_file("DX_GPU_TEST"),
@@ -86,7 +86,7 @@ mod tests {
     #[test]
     fn an_undeclared_device_fails_before_any_cuda_call() {
         let undeclared = env_file("DX_GPU_TEST_UNDECLARED");
-        let outputs_guard = dx_test_scratch::scratch("gpu-undeclared").unwrap();
+        let outputs_guard = dx_test_scratch::tempdir("gpu-undeclared");
         let outputs = outputs_guard.path();
         let run = dx_testing::run(
             &undeclared,

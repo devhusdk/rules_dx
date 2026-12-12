@@ -23,7 +23,7 @@ mod tests {
 
     #[test]
     fn hashes_are_the_hashes_of_the_shipped_bytes() {
-        let dir = dx_test_scratch::scratch("dx-release-").expect("dir");
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let shipped = runtime(dir.path(), "vc", "app_local", true);
         let records = build(core::slice::from_ref(&shipped)).expect("builds");
         let bytes = std::fs::read(&shipped.files[0]).expect("read");
@@ -37,7 +37,7 @@ mod tests {
 
     #[test]
     fn runtimes_that_cannot_ship_fail() {
-        let dir = dx_test_scratch::scratch("dx-release-").expect("dir");
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let build_only = runtime(dir.path(), "sdk", "build_only", false);
         let error = build(&[build_only]).expect_err("build_only");
         assert!(
@@ -90,7 +90,7 @@ mod tests {
             schema_error.to_string(),
             "runtimes: schema \"runtime-inventory/v0\", want \"runtime-inventory/v1\""
         );
-        let dir = dx_test_scratch::scratch("dx-release-").expect("dir");
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let io_error = read_records(&dir.path().join("absent.json")).expect_err("missing");
         assert!(matches!(io_error, RuntimesError::Io(_)), "{io_error:?}");
         assert!(
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn section_lists_runtimes_by_name_and_strips_cleanly() {
-        let dir = dx_test_scratch::scratch("dx-release-").expect("dir");
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let records = build(&[
             runtime(dir.path(), "zeta", "app_local", true),
             runtime(dir.path(), "alpha", "os_supplied", false),

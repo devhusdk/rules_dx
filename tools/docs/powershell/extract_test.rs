@@ -260,7 +260,7 @@ mod tests {
     #[test]
     fn the_mapper_fails_without_writing_on_bad_api_json() {
         let mapper = dx_testing::env_file("DX_POWERSHELL_EXTRACT");
-        let scratch = dx_test_scratch::scratch("bad_api").expect("scratch dir");
+        let scratch = dx_test_scratch::tempdir("bad_api");
         let dir = scratch.path();
         for (name, json) in [
             (

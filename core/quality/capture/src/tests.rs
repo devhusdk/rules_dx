@@ -132,7 +132,7 @@ fn plain_arguments_pass_through() {
 
 #[test]
 fn stderr_and_status_are_recorded_and_stdout_is_left_alone() {
-    let dir = dx_test_scratch::scratch("capture-stderr").unwrap();
+    let dir = dx_test_scratch::tempdir("capture-stderr");
     let log = dir.path().join("a.log");
     let status = dir.path().join("a.exit");
     let request = Request {
@@ -153,7 +153,7 @@ fn stderr_and_status_are_recorded_and_stdout_is_left_alone() {
 
 #[test]
 fn one_file_for_both_streams_holds_both() {
-    let dir = dx_test_scratch::scratch("capture-merged").unwrap();
+    let dir = dx_test_scratch::tempdir("capture-merged");
     let log = dir.path().join("b.log");
     let request = Request {
         command: vec![
@@ -173,7 +173,7 @@ fn one_file_for_both_streams_holds_both() {
 
 #[test]
 fn separate_files_split_the_streams() {
-    let dir = dx_test_scratch::scratch("capture-split").unwrap();
+    let dir = dx_test_scratch::tempdir("capture-split");
     let out = dir.path().join("c.out");
     let err = dir.path().join("c.err");
     let request = Request {
@@ -203,7 +203,7 @@ fn exit_code_passes_through_without_status_or_ignore_exit() {
 
 #[test]
 fn expanded_arguments_reach_the_program() {
-    let dir = dx_test_scratch::scratch("capture-expand").unwrap();
+    let dir = dx_test_scratch::tempdir("capture-expand");
     let log = dir.path().join("d.log");
     let request = Request {
         command: vec![
@@ -224,7 +224,7 @@ fn expanded_arguments_reach_the_program() {
 
 #[test]
 fn unexpandable_placeholder_does_not_run_the_program() {
-    let dir = dx_test_scratch::scratch("capture-unset").unwrap();
+    let dir = dx_test_scratch::tempdir("capture-unset");
     let log = dir.path().join("e.log");
     let request = Request {
         command: vec![
@@ -248,7 +248,7 @@ fn unexpandable_placeholder_does_not_run_the_program() {
 
 #[test]
 fn missing_program_is_status_127_with_the_error_in_the_log() {
-    let dir = dx_test_scratch::scratch("capture-missing").unwrap();
+    let dir = dx_test_scratch::tempdir("capture-missing");
     let log = dir.path().join("f.log");
     let status = dir.path().join("f.exit");
     let missing = dir
@@ -274,7 +274,7 @@ fn fail_exits_one_without_running_anything() {
 }
 
 fn relativized_log(name: &str, root: &str, tool_args: &[&str]) -> Vec<u8> {
-    let dir = dx_test_scratch::scratch(name).unwrap();
+    let dir = dx_test_scratch::tempdir(name);
     let log = dir.path().join("t.log");
     let mut command = vec![
         fake_tool(),

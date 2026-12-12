@@ -5,7 +5,7 @@ mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
     use core::cell::RefCell;
     use core::fmt::Write as _;
-    use dx_test_scratch::scratch;
+    use dx_test_scratch::tempdir;
     use std::fs;
     use std::path::Path;
 
@@ -165,7 +165,7 @@ mod tests {
     }
 
     fn release_dir(text: &str, bundle: bool) -> dx_test_scratch::TempDir {
-        let dir = scratch("fill_pins").unwrap();
+        let dir = tempdir("fill_pins");
         for (name, manifest) in manifests(text, &gazelle_manifest()) {
             fs::write(dir.path().join(name), manifest).unwrap();
         }

@@ -93,7 +93,7 @@ cc_static_library(
             "{{\"linux_x86_64_gnu.2.28\": {{\"url\": \"file://{}\", \"sha256\": \"{sha256}\"}}}}\n",
             archive.display()
         );
-        let rules_scratch = dx_test_scratch::scratch("rules_dx").expect("scratch");
+        let rules_scratch = dx_test_scratch::tempdir("rules_dx");
         let rules = rules_scratch.path();
         let source = dx_testing::must(
             dx_testing::rules_dx_runfiles(),
@@ -111,7 +111,7 @@ cc_static_library(
         case.write("main.cc", MAIN_CC);
         case.write("greet.h", GREET_H);
         case.write("greet.cc", GREET_CC);
-        let absent = dx_test_scratch::scratch("absent").expect("scratch");
+        let absent = dx_test_scratch::tempdir("absent");
         let missing = absent.path().join("llvm-project");
         let override_flag = format!("--override_repository={LLVM_PROJECT}={}", missing.display());
         let bazel = |command: &str, targets: &[&str]| {

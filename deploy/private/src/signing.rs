@@ -791,7 +791,7 @@ mod tests {
     fn docker_config_keys_the_registry_host() {
         assert_eq!(docker_auth_key("ghcr.io/example"), "ghcr.io");
         assert_eq!(docker_auth_key("docker.io"), "https://index.docker.io/v1/");
-        let dir = dx_test_scratch::scratch("dx-deploy-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-deploy-");
         write_docker_config(dir.path(), "localhost:5000", "u", "p").expect("write");
         let body: serde_json::Value =
             serde_json::from_slice(&fs::read(dir.path().join("config.json")).expect("read"))

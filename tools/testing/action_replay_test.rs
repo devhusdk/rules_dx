@@ -216,7 +216,7 @@ mod tests {
             )
             .unwrap();
         }
-        let replay_scratch = dx_test_scratch::scratch("replay").expect("scratch");
+        let replay_scratch = dx_test_scratch::tempdir("replay");
         let base = short_base(replay_scratch.path());
         let scratch = base.0.as_path();
         let actions = list(&manifest["actions"]);

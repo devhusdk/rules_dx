@@ -8,7 +8,7 @@ mod tests {
         let expected = env_file("DX_DEVCONTAINER_EXPECTED");
         let dx = env_file("DX_DX_BIN");
 
-        let scratch_guard = dx_test_scratch::scratch("devcontainer-parity-").unwrap();
+        let scratch_guard = dx_test_scratch::tempdir("devcontainer-parity-");
 
         let scratch = scratch_guard.path();
         fs::write(scratch.join("MODULE.bazel"), b"").expect("write module");

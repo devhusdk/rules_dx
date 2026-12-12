@@ -495,7 +495,7 @@ mod tests {
 
     #[test]
     fn failed_tag_check_uploads_nothing() {
-        let scratch = dx_test_scratch::scratch("rd-noup").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("rd-noup");
         let dir = scratch.path();
         let program = fake_gh(&dir.join("bin"), "", "", 0);
         let asset = dir.join("a.bin");
@@ -525,7 +525,7 @@ mod tests {
         assert_eq!(workspace_dir_of(None), None);
         assert_eq!(workspace_dir_of(Some(OsString::new())), None);
         assert_eq!(workspace_dir_of(Some(OsString::from("repo"))), None);
-        let scratch = dx_test_scratch::scratch("dx-release-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-release-");
         let absolute = scratch.path().to_path_buf();
         assert_eq!(
             workspace_dir_of(Some(absolute.clone().into_os_string())),
@@ -553,7 +553,7 @@ mod tests {
 
     #[test]
     fn gh_failure_output_never_leaks_the_token() {
-        let scratch = dx_test_scratch::scratch("rd-leak").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("rd-leak");
         let dir = scratch.path();
         let asset = dir.join("a.bin");
         std::fs::write(&asset, b"x").expect("asset");
@@ -575,7 +575,7 @@ mod tests {
 
     #[test]
     fn matching_draft_release_validates_and_publish_stays_unauthorized() {
-        let scratch = dx_test_scratch::scratch("rd-ok").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("rd-ok");
         let dir = scratch.path();
         let asset = dir.join("a.bin");
         std::fs::write(&asset, b"x").expect("asset");
@@ -601,7 +601,7 @@ mod tests {
 
     #[test]
     fn view_lists_releases_and_filters_by_tag() {
-        let scratch = dx_test_scratch::scratch("rd-view").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("rd-view");
         let dir = scratch.path();
         let program = fake_gh(&dir.join("bin"), "{\"draft\":true}\n", "", 0);
         let args = fake_gh_args(&program);
@@ -628,7 +628,7 @@ mod tests {
 
     #[test]
     fn view_without_a_matching_release_fails_naming_the_tag() {
-        let scratch = dx_test_scratch::scratch("rd-none").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("rd-none");
         let dir = scratch.path();
         let asset = dir.join("a.bin");
         std::fs::write(&asset, b"x").expect("asset");

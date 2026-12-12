@@ -33,7 +33,7 @@ mod tests {
 
     #[test]
     fn writes_lcov_with_every_greet_line_run() {
-        let scratch = dx_test_scratch::scratch("sancov_coverage").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("sancov_coverage");
         let dir = scratch.path();
         let run = launch(Some(dir));
         assert!(run.status.success(), "launcher failed:\n{}", run.combined());

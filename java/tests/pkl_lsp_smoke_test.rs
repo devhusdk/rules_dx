@@ -4,7 +4,7 @@ use dx_testing::{env_file, resolve_runfiles};
 use std::process::{Command, Output};
 
 fn run(fixture: &str) -> Output {
-    let scratch = dx_test_scratch::scratch(&format!("home_{fixture}")).expect("scratch");
+    let scratch = dx_test_scratch::tempdir(&format!("home_{fixture}"));
     let tmp = scratch.path();
     let file = resolve_runfiles(&format!("_main/java/tests/{fixture}"));
     Command::new(env_file("LSP_CHECK"))

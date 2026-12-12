@@ -792,7 +792,7 @@ mod tests {
 
     #[test]
     fn system_verifier_io_uses_real_files() {
-        let scratch = dx_test_scratch::scratch("dx-install-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-install-");
         let file = scratch.path().join("dx");
         fs::write(&file, b"standalone-dx-bytes-v1").expect("write file");
         let empty = scratch.path().join("empty");

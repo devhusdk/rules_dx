@@ -7,7 +7,7 @@ use dx_apple_ops::util::{Cmd, Output};
 use dx_apple_ops::xcframework_check::{parse_slice, run};
 use dx_apple_ops::xcode::{PLUTIL, Tools, XCRUN};
 use dx_apple_ops_fake::{Fake, args, fail, ok};
-use dx_test_scratch::scratch;
+use dx_test_scratch::tempdir;
 
 const ROOT_PLIST: &str = "XCFrameworkFormatVersion=1.0
 AvailableLibraries.0.LibraryIdentifier=ios-arm64
@@ -145,7 +145,7 @@ fn tool(cmd: &Cmd) -> Output {
 
 fn check_with(tree: &Tree, slices: &str, resources: &str) -> Checked {
     use std::fs;
-    let root = scratch("xcframework-check").unwrap();
+    let root = tempdir("xcframework-check");
     let out_dir = root.path().join("out");
     fs::create_dir_all(&out_dir).unwrap();
     let archive = root.path().join("Share_bundle.xcframework.zip");
@@ -474,7 +474,7 @@ fn a_broken_archive_fails() {
         "binary ios-arm64/Share.framework/Share is not a Mach-O file",
     );
 
-    let root = scratch("xcframework-not-zip").unwrap();
+    let root = tempdir("xcframework-not-zip");
     let out_dir = root.path().join("out");
     fs::create_dir_all(&out_dir).unwrap();
     let archive = root.path().join("Share_bundle.xcframework.zip");

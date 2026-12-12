@@ -31,7 +31,7 @@ mod tests {
         let bundle_id = dx_testing::env_text("BUNDLE_ID");
         let platform_name = dx_testing::env_text("PLATFORM_NAME");
         let platform_id = dx_testing::env_text("LOAD_PLATFORM");
-        let scratch = dx_test_scratch::scratch("check_ipa").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("check_ipa");
 
         let listing = zip_listing(&ipa);
         let plist_entry = listing

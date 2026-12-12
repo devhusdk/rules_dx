@@ -42,7 +42,7 @@ mod tests {
         }
 
         fn new(name: &str) -> Self {
-            let scratch = dx_test_scratch::scratch(name).unwrap();
+            let scratch = dx_test_scratch::tempdir(name);
             let dir = scratch.path().to_path_buf();
             let root = dx_testing::env_file("DX_CIRCLE_JAVA")
                 .ancestors()

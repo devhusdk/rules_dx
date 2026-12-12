@@ -61,7 +61,7 @@ impl AsRef<Path> for TempRoot {
 }
 
 pub(crate) fn temp(name: &str) -> TempRoot {
-    let guard = dx_test_scratch::scratch(name).expect("test scratch");
+    let guard = dx_test_scratch::tempdir(name);
     TempRoot {
         path: guard.path().to_path_buf(),
         _guard: guard,

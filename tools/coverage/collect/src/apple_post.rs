@@ -353,7 +353,7 @@ mod tests {
 
     #[test]
     fn profile_candidates_lists_profiles_within_the_depth() {
-        let scratch = dx_test_scratch::scratch("apple_post_profile_candidates").unwrap();
+        let scratch = dx_test_scratch::tempdir("apple_post_profile_candidates");
         let root = scratch.path().to_path_buf();
         let profdata = root.join("t/derived_data/x/Coverage.profdata");
         let deep = root.join("1/2/3/4/5/6/7/8/9.profraw");
@@ -377,7 +377,7 @@ mod tests {
 
     #[test]
     fn raw_profiles_gives_absolute_profraw_paths_only() {
-        let scratch = dx_test_scratch::scratch("apple_post_raw_profiles").unwrap();
+        let scratch = dx_test_scratch::tempdir("apple_post_raw_profiles");
         let root = scratch.path().to_path_buf();
         let raw = root.join("test_tmp_dir.x/SIM-ID/A-1.profraw");
         for file in [&raw, &root.join("t/Coverage.profdata"), &root.join("b.txt")] {
@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn profile_candidates_of_a_missing_root_is_empty() {
-        let scratch = dx_test_scratch::scratch("apple_post_no_such_root").unwrap();
+        let scratch = dx_test_scratch::tempdir("apple_post_no_such_root");
         assert_eq!(
             profile_candidates(&scratch.path().join("missing")).len(),
             0usize

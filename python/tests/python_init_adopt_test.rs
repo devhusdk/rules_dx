@@ -6,7 +6,7 @@ mod tests {
 
     #[test]
     fn init_adopts_an_existing_python_tree() {
-        let scratch = dx_test_scratch::scratch("python-service-adopt").unwrap();
+        let scratch = dx_test_scratch::tempdir("python-service-adopt");
         let dir = scratch.path();
         write(
             &dir.join("pyproject.toml"),
@@ -14,7 +14,7 @@ mod tests {
         );
         write(&dir.join("MODULE.bazel"), "module(name = \"shop\")\n");
         write(&dir.join("app/main.py"), "print(\"hi\")\n");
-        let home = dx_test_scratch::scratch("python-service-adopt-home").unwrap();
+        let home = dx_test_scratch::tempdir("python-service-adopt-home");
         let invoke = |args: &[&str]| {
             let mut command = Command::new(dx_testing::dx_binary());
             let _configured = command.current_dir(dir).args(args);

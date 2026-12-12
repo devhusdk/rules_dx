@@ -19,7 +19,7 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 
     fn stage(prefix: &str, artifact: &Path, name: &str) -> (dx_test_scratch::TempDir, PathBuf) {
         let _hold = dx_testing::holding();
-        let scratch = dx_test_scratch::scratch(prefix).unwrap();
+        let scratch = dx_test_scratch::tempdir(prefix);
         let dir = scratch.path();
         let target = dir.join(name);
         let _copied = fs::copy(artifact, &target).expect("relocate the artifact");

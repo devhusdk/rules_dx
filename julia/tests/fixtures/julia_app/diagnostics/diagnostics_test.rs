@@ -30,7 +30,7 @@ mod tests {
     }
 
     fn run_file(name: &str, var: &str) -> dx_testing::Run {
-        let scratch = dx_test_scratch::scratch(name).unwrap();
+        let scratch = dx_test_scratch::tempdir(name);
         let home = scratch.path();
         let path = dx_testing::env_file(var).to_string_lossy().into_owned();
         let run = julia(home, &["--startup-file=no", "--color=no", path.as_str()]);

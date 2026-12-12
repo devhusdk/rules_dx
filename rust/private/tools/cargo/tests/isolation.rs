@@ -59,7 +59,7 @@ fn lock(dir: &Path, host: &Path) -> String {
 
 #[test]
 fn host_cargo_config_does_not_reach_the_lock_and_the_lock_is_stable() {
-    let scratch = dx_test_scratch::scratch("isolation").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("isolation");
     let root = scratch.path();
     let host = root.join("host");
     write(&host.join(".cargo/config.toml"), "this is not toml\n");

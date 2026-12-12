@@ -201,7 +201,7 @@ pub(crate) fn static_registry(files: impl FnOnce(&str) -> Vec<(String, Vec<u8>)>
 }
 
 pub(crate) fn scratch_dir() -> TempDir {
-    dx_test_scratch::scratch("dx-deploy-rules-").expect("scratch")
+    dx_test_scratch::tempdir("dx-deploy-rules-")
 }
 
 pub(crate) fn fake_env(vars: &[(&str, Option<&str>)]) -> Env {

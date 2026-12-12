@@ -35,7 +35,7 @@ mod tests {
 
     #[test]
     fn finds_and_reproduces_the_planted_crash() {
-        let scratch = dx_test_scratch::scratch("fuzz-run").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("fuzz-run");
         let seeds = std::env::var("FUZZ_SEED").ok().map(|rel| {
             dx_testing::resolve_runfiles(&rel)
                 .parent()

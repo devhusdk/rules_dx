@@ -31,7 +31,7 @@ mod tests {
     #[test]
     fn symbolizes_known_function_from_debug_file() {
         let (_, debug, _) = known_split();
-        let scratch = dx_test_scratch::scratch("symbols").unwrap();
+        let scratch = dx_test_scratch::tempdir("symbols");
         let tmp = scratch.path();
         let copy = tmp.join("known.debug");
         assert!(fs::copy(&debug, &copy).unwrap() > 0u64);
@@ -113,7 +113,7 @@ mod tests {
 
     #[test]
     fn split_without_build_id_writes_nothing() {
-        let scratch = dx_test_scratch::scratch("symbols-nobuildid").unwrap();
+        let scratch = dx_test_scratch::tempdir("symbols-nobuildid");
         let tmp = scratch.path();
         let out = |name: &str| tmp.join(name).to_str().unwrap().to_owned();
         let args = [
@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn split_missing_input_fails() {
-        let scratch = dx_test_scratch::scratch("symbols-missing").unwrap();
+        let scratch = dx_test_scratch::tempdir("symbols-missing");
         let tmp = scratch.path();
         let missing = tmp.join("missing");
         let out = |name: &str| tmp.join(name).to_str().unwrap().to_owned();

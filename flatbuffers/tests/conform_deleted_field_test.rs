@@ -9,7 +9,7 @@ mod tests {
         let flatc = env::var("FLATC").expect("flatc path");
         let baseline = env::var("BASELINE").expect("baseline schema");
         let library = env::var("LIBRARY").expect("library schema");
-        let scratch = dx_test_scratch::scratch("conform_deleted").unwrap();
+        let scratch = dx_test_scratch::tempdir("conform_deleted");
         let out = scratch.path();
         let output = Command::new(flatc)
             .args(["--binary", "--schema", "-I", ".", "--conform", &baseline])

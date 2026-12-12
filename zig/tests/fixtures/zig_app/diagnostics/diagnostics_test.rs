@@ -6,7 +6,7 @@ mod tests {
     use dx_testing::assert_success;
     use std::env;
     fn zig(args: &[&str]) -> dx_testing::Run {
-        let scratch = dx_test_scratch::scratch("zig-diagnostics").unwrap();
+        let scratch = dx_test_scratch::tempdir("zig-diagnostics");
         let tmp = scratch.path();
         let local = tmp.join("zig-local-cache");
         let global = tmp.join("zig-global-cache");

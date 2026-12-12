@@ -23,7 +23,7 @@ mod tests {
     fn format_fixes_what_check_flags() {
         let buildifier = env_file("BUILDIFIER");
         let config = env_files("CONFIGS").into_iter().next().expect("config");
-        let scratch = dx_test_scratch::scratch("dx-buildifier-parity-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-buildifier-parity-");
         let dir = scratch.path().to_path_buf();
         write(&dir.join(".buildifier.json"), read(&config));
         let build = dir.join("BUILD.bazel");
@@ -60,7 +60,7 @@ mod tests {
     #[test]
     fn configs_have_no_unexpected_warning() {
         let buildifier = env_file("BUILDIFIER");
-        let scratch = dx_test_scratch::scratch("dx-buildifier-config-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-buildifier-config-");
         let build_path = scratch.path().join("BUILD.bazel");
         write(&build_path, "load(\"//a:b.bzl\", \"c\")\n");
         let build = path_text(&build_path);

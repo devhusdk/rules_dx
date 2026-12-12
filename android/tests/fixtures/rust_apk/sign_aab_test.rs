@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn signs_verifies_and_refuses() {
-        let scratch = dx_test_scratch::scratch("sign").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("sign");
         let work = scratch.path();
         let javabase = javabase();
         let signer_bin = dx_testing::env_file("SIGN_SIGNER");

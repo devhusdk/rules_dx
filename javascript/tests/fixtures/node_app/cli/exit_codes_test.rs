@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn packaged_registry_is_found_from_any_directory() {
-        let scratch = dx_test_scratch::scratch("node-app-elsewhere").unwrap();
+        let scratch = dx_test_scratch::tempdir("node-app-elsewhere");
         let dir = scratch.path().to_path_buf();
         let run = registry(&["list"], Some(dir.as_path()));
         assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn environment_file_is_used_when_no_flag_is_given() {
-        let scratch = dx_test_scratch::scratch("node-app-env").unwrap();
+        let scratch = dx_test_scratch::tempdir("node-app-env");
         let dir = scratch.path().to_path_buf();
         let file = dir.join("mine.json");
         fs::write(&file, r#"[{"name":"solo","versions":["4.5.6"]}]"#).expect("write file");
@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn where_reports_the_staged_entry_and_the_pinned_dependency() {
-        let scratch = dx_test_scratch::scratch("node-app-where").unwrap();
+        let scratch = dx_test_scratch::tempdir("node-app-where");
         let dir = scratch.path().to_path_buf();
         let run = registry(&["where", "--flag", "two words"], Some(dir.as_path()));
         assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
@@ -135,7 +135,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn staged_symlink_runs_the_same_entry() {
-        let scratch = dx_test_scratch::scratch("node-app-staged").unwrap();
+        let scratch = dx_test_scratch::tempdir("node-app-staged");
         let dir = scratch.path().to_path_buf();
         let link = dir.join("registry-link");
         drop(fs::remove_file(&link));

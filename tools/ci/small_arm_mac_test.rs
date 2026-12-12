@@ -5,7 +5,7 @@ mod tests {
     use std::process::Command;
 
     fn run(os: &str, arch: &str) -> (String, String) {
-        let scratch = dx_test_scratch::scratch("small_arm_mac").unwrap();
+        let scratch = dx_test_scratch::tempdir("small_arm_mac");
         let work = scratch.path();
         let rc = work.join("user.bazelrc");
         let env_file = work.join("github_env");

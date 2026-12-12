@@ -41,7 +41,7 @@ fn fixture(lang: &str) -> Result<BTreeMap<String, String>, String> {
 }
 
 fn workspace(files: &BTreeMap<String, String>) -> dx_test_scratch::TempDir {
-    let scratch = dx_test_scratch::scratch(WORKSPACE).expect("consumer scratch");
+    let scratch = dx_test_scratch::tempdir(WORKSPACE);
     let root = scratch.path().join(WORKSPACE);
     for (rel, text) in files {
         if !written(rel) {

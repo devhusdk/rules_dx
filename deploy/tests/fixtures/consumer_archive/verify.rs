@@ -108,7 +108,7 @@ mod tests {
     fn archive_relocates_and_runs() {
         let tarball = env_file("DX_ARCHIVE_TARBALL");
         let app_name = var("DX_ARCHIVE_APP");
-        let scratch_dir = dx_test_scratch::scratch(&app_name).unwrap();
+        let scratch_dir = dx_test_scratch::tempdir(&app_name);
         let scratch = scratch_dir.path();
         let extracted = dx_testing::run(
             &PathBuf::from("tar"),

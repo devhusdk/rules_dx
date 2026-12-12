@@ -432,7 +432,7 @@ fn tool_request(
     capability: &str,
     text: &str,
 ) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
-    let dir = dx_test_scratch::scratch("split").unwrap();
+    let dir = dx_test_scratch::tempdir("split");
     let root = dir.path().to_path_buf();
     let source = root.join(tool.file);
     fs::create_dir_all(source.parent().unwrap()).unwrap();
@@ -2484,7 +2484,7 @@ fn dialyzer_plans_the_beams_inside_an_owned_directory() {
 
 #[test]
 fn only_tools_that_read_staged_names_have_directories_expanded() {
-    let root = dx_test_scratch::scratch("split_named_files").unwrap();
+    let root = dx_test_scratch::tempdir("split_named_files");
     let hie = root.path().join("hie");
     fs::create_dir_all(&hie).unwrap();
     fs::write(hie.join("a.hie"), "").unwrap();

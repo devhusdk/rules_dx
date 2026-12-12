@@ -475,7 +475,7 @@ mod declared_input_tests {
 
     #[test]
     fn dependencies_inside_the_root_pass_and_escapes_fail() {
-        let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-quality-");
         let root = fs::canonicalize(dir.path()).expect("root");
         fs::create_dir_all(root.join("root/pkg")).expect("pkg");
         fs::write(root.join("root/pkg/a.fbs"), "table A {}").expect("a");
@@ -500,7 +500,7 @@ mod declared_input_tests {
 
     #[test]
     fn avdl_imports_outside_the_root_fail() {
-        let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-quality-");
         let root = fs::canonicalize(dir.path()).expect("root");
         fs::create_dir_all(root.join("pkg")).expect("pkg");
         let file = root.join("pkg/a.avdl");
@@ -521,7 +521,7 @@ mod declared_input_tests {
 
     #[test]
     fn thrift_absolute_and_parent_includes_outside_the_root_fail() {
-        let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-quality-");
         let root = fs::canonicalize(dir.path()).expect("root");
         fs::create_dir_all(root.join("root/pkg")).expect("pkg");
         fs::write(root.join("root/pkg/a.thrift"), "struct A {}").expect("a");

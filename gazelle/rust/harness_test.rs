@@ -7,7 +7,7 @@ mod tests {
     use std::process::Command;
 
     fn workspace(prefix: &str) -> dx_test_scratch::TempDir {
-        dx_test_scratch::scratch(prefix).unwrap()
+        dx_test_scratch::tempdir(prefix)
     }
 
     fn run_gazelle(root: &Path, extra_env: &[(&str, &str)]) -> dx_testing::Run {

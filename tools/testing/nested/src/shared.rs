@@ -454,7 +454,7 @@ mod tests {
 
     #[test]
     fn eviction_drops_the_least_recently_used_entries_and_keeps_the_disk_cache() {
-        let dir = dx_test_scratch::scratch("dx-tools-testing-shared-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
         let oldest = entry(root, "repo-contents/v2/old", 100, DAY * 3);
         let older = entry(
@@ -482,7 +482,7 @@ mod tests {
     #[test]
     fn eviction_moves_and_deletes_a_read_only_cached_repository() {
         use std::os::unix::fs::PermissionsExt as _;
-        let dir = dx_test_scratch::scratch("dx-tools-testing-shared-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
         let repo = entry(root, "repo-contents/v2/ro", 100, DAY);
         let fresh = entry(root, "repo-contents/v2/new", 100, Duration::ZERO);
@@ -504,7 +504,7 @@ mod tests {
 
     #[test]
     fn an_unused_install_base_goes_before_recent_repositories_despite_its_future_stamps() {
-        let dir = dx_test_scratch::scratch("dx-tools-testing-shared-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
         let install = root.join("install/k");
         fs::create_dir_all(&install).expect("mkdir");
@@ -521,7 +521,7 @@ mod tests {
 
     #[test]
     fn a_repository_ages_by_its_files_not_its_directory() {
-        let dir = dx_test_scratch::scratch("dx-tools-testing-shared-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
         let recent = entry(root, "repo-contents/v2/recent", 100, DAY);
         let stale = root.join("repo-contents/v2/stale");
@@ -537,7 +537,7 @@ mod tests {
 
     #[test]
     fn a_running_lease_keeps_its_install_base_downloads_and_used_repositories() {
-        let dir = dx_test_scratch::scratch("dx-tools-testing-shared-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
         let install = entry(root, "install/a", 100, DAY * 3);
         let download = entry(
@@ -560,7 +560,7 @@ mod tests {
 
     #[test]
     fn a_lease_whose_test_died_is_removed_and_holds_nothing() {
-        let dir = dx_test_scratch::scratch("dx-tools-testing-shared-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
         let dead = holds(root, "a", "");
         let install = entry(root, "install/a", 100, Duration::ZERO);
@@ -588,7 +588,7 @@ mod tests {
 
     #[test]
     fn a_starting_lease_sweeps_output_roots_no_running_test_holds_and_never_evicts_for_them() {
-        let dir = dx_test_scratch::scratch("dx-tools-testing-shared-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
         let first = lease(root, u64::MAX, &holds(root, "a", "")).expect("lease");
         let live = entry(root, "out/a", 10_000, Duration::ZERO);
@@ -601,7 +601,7 @@ mod tests {
 
     #[test]
     fn a_repository_that_gained_files_since_the_last_lease_is_measured_again() {
-        let dir = dx_test_scratch::scratch("dx-tools-testing-shared-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
         let grown = entry(root, "repo-contents/v2/grown", 100, DAY * 2);
         let fresh = entry(root, "repo-contents/v2/fresh", 100, Duration::ZERO);
@@ -617,7 +617,7 @@ mod tests {
 
     #[test]
     fn an_unreadable_size_index_is_rebuilt() {
-        let dir = dx_test_scratch::scratch("dx-tools-testing-shared-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
         let old = entry(root, "repo-contents/v2/old", 100, DAY);
         let fresh = entry(root, "repo-contents/v2/fresh", 100, Duration::ZERO);
@@ -628,7 +628,7 @@ mod tests {
 
     #[test]
     fn an_interrupted_eviction_leaves_whole_entries_and_its_trash_is_emptied() {
-        let dir = dx_test_scratch::scratch("dx-tools-testing-shared-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
         let half = entry(root, "_trash/1-2-0/half", 100, DAY);
         let bazel_trash = entry(root, "repo-contents/v2/_trash/x", 100, DAY * 9);

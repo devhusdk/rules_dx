@@ -718,7 +718,7 @@ mod tests {
 
     #[test]
     fn join_reads_licenses_and_renders_exact_manifest() {
-        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let crates = vec![
             shipped(
                 dir.path(),
@@ -759,7 +759,7 @@ mod tests {
 
     #[test]
     fn same_basename_in_two_crates_stays_per_crate() {
-        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let crates = [
             shipped(
                 dir.path(),
@@ -814,7 +814,7 @@ mod tests {
 
     #[test]
     fn runtimes_reach_the_records_and_the_verified_notice() {
-        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let lib = dx_testing::write_at(dir.path(), "vc/vcruntime.dll", "runtime bytes");
         let notice_file = dx_testing::write_at(dir.path(), "vc/NOTICE", "Runtime words.\n");
         let doc = serde_json::json!({
@@ -869,7 +869,7 @@ mod tests {
 
     #[test]
     fn join_fails_closed() {
-        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let missing_license = format!(
             "inventory: missing@9.9.9 (@{}//:missing) declares no license in its {}",
             cargo_hub(),
@@ -941,7 +941,7 @@ mod tests {
     #[test]
     fn licenses_come_from_each_cargo_toml() {
         let manifest = Ecosystem::Cargo.manifest_name();
-        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let mut krate = shipped(
             dir.path(),
             "bytes",
@@ -989,7 +989,7 @@ mod tests {
 
     #[test]
     fn licenses_toml_exception_approves_missing_words() {
-        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let policy = r#"schema_version = 1
 
 [[exception]]
@@ -1068,7 +1068,7 @@ expires = "2099-01-01"
 
     #[test]
     fn licenses_toml_inventory_texts_supply_words() {
-        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let words = ["mit words\n", "apache words\n"];
         let policy = inventory_policy(&words);
         let texts = fetched(dir.path(), &words);
@@ -1160,7 +1160,7 @@ expires = "2099-01-01"
 
     #[test]
     fn write_inventory_reads_fetched_texts() {
-        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let words = ["beta words"];
         let doc = serde_json::json!({
             "schema": SCHEMA,
@@ -1192,7 +1192,7 @@ expires = "2099-01-01"
 
     #[test]
     fn write_inventory_reports_io_and_join_errors() {
-        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let missing = dir.path().join("missing.json");
         let out = dir.path().join("m.txt");
         let error =

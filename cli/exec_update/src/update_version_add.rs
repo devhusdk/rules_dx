@@ -3,7 +3,7 @@ use dx_error::DxError;
 use dx_exec_core::common::{
     CODE_ADD_DECLARED, CODE_UPDATE_WIDEN_FAILED, operational, report_dx_error,
 };
-use dx_path::workspace;
+use dx_path_resolve::workspace;
 use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
 use dx_update::edit::AddError;

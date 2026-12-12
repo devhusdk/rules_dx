@@ -255,7 +255,7 @@ fn read_manifest(manifest: &Path) -> io::Result<String> {
 
 fn is_plain_key(key: &str) -> bool {
     !key.is_empty()
-        && (crate::is_absolute(key)
+        && (dx_path::is_absolute(key)
             || !key.contains('\\') && key.split('/').all(|part| !matches!(part, "." | "..")))
 }
 

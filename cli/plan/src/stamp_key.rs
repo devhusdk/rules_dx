@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use dx_path::host::Os;
-use dx_path::lookup::find_command_in;
+use dx_path_resolve::lookup::find_command_in;
 use dx_process::rc::sections::load_rc;
 
 const DX_VARS: [&str; 6] = [

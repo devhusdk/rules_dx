@@ -2,7 +2,7 @@ use super::{DEFAULT_RAM_PERCENT, Heap, SHUTDOWN_TIMEOUT, Server};
 use core::iter;
 use core::mem;
 use dx_path::host::Os;
-use dx_path::lookup;
+use dx_path_resolve::lookup;
 use dx_process_core::lifecycle::{CapturePolicy, Descendants, EnvPolicy, SpawnSpec};
 use std::env;
 use std::ffi::OsString;

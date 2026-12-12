@@ -1,7 +1,7 @@
 use crate::env_inputs::env_file;
 use crate::files::{copy_executable, write};
 use dx_path::host::{Os, host_filename};
-use dx_path::lookup;
+use dx_path_resolve::lookup;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;

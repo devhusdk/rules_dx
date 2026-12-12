@@ -25,7 +25,7 @@ rust_library(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/lcov:dx_lcov",
-        "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
     ],
 )

@@ -425,7 +425,7 @@ fn write_checked(workspace: &Path, file: &FileResult) -> (WriteOutcome, &'static
     let Ok(candidate) = generation_result::candidate(file) else {
         return (WriteOutcome::NotApplied, FAILURE_WRITE_MISMATCH);
     };
-    let target = match dx_path::resolve_target_in_workspace(workspace, &file.path) {
+    let target = match dx_path_resolve::resolve_target_in_workspace(workspace, &file.path) {
         Ok(target) => target,
         Err(err) if err.kind() == ErrorKind::InvalidInput => {
             return (WriteOutcome::NotApplied, FAILURE_OUTSIDE_SCOPE);

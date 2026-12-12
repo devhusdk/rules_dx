@@ -6,7 +6,7 @@ use dx_exec_core::common::{
     SourceRead, apply_to_bytes, read_verified,
 };
 use dx_output::{DiagnosticEvent, Threshold, meets_threshold};
-use dx_path::workspace;
+use dx_path_resolve::workspace;
 use dx_plan::resolve::path_in_filter;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};

@@ -1,6 +1,6 @@
 use alloc::collections::BTreeMap;
 use dx_error::DxError;
-use dx_path::workspace;
+use dx_path_resolve::workspace;
 use dx_update::backend::StagedRun;
 use std::fs;
 #[cfg(unix)]

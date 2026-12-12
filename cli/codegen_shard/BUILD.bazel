@@ -20,6 +20,7 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/output:dx_output",
         "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/shard_writer:dx_shard_writer",
         "//core/codegen/proto:codegen_proto_rs",
     ],

@@ -199,8 +199,8 @@ fn locate(arg: &str) -> PathBuf {
         .map_or_else(|| absolute(given), |found| absolute(&found))
 }
 
-fn resolver() -> Option<dx_path::Resolver> {
-    dx_path::Resolver::for_process().ok()
+fn resolver() -> Option<dx_path_resolve::Resolver> {
+    dx_path_resolve::Resolver::for_process().ok()
 }
 
 fn from_user(arg: &str) -> PathBuf {

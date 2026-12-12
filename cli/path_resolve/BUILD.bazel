@@ -1,0 +1,63 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_PLATFORM", "VIS_TOOLS_CLI_TEST")
+
+package(default_visibility = VIS_CLI_PLATFORM)
+
+rust_library(
+    name = "dx_path_resolve",
+    srcs = [
+        "src/lib.rs",
+        "src/lookup.rs",
+        "src/runfiles.rs",
+        "src/workspace.rs",
+    ],
+    crate_name = "dx_path_resolve",
+    crate_root = "src/lib.rs",
+    visibility = VIS_CLI_PLATFORM + VIS_TOOLS_CLI_TEST,
+    deps = [
+        "//cli/path:dx_path",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "dx_path_resolve_test",
+    size = "small",
+    crate = ":dx_path_resolve",
+    visibility = VIS_CLI_PLATFORM + [
+        "//cli/launcher:__pkg__",
+        "//javascript/private/quality/launcher:__pkg__",
+        "//rego:__subpackages__",
+    ],
+    deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/path:dx_path",
+        "//cli/test_scratch:dx_test_scratch",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

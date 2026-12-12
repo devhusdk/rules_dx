@@ -525,6 +525,7 @@ filegroup(
         "//cli/os_sys_core:module_srcs",
         "//cli/output:module_srcs",
         "//cli/path:module_srcs",
+        "//cli/path_resolve:module_srcs",
         "//cli/plan:module_srcs",
         "//cli/prebuilt:module_srcs",
         "//cli/process:module_srcs",

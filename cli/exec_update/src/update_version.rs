@@ -9,7 +9,7 @@ use dx_exec_core::common::{
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
 };
-use dx_path::workspace;
+use dx_path_resolve::workspace;
 use dx_plan::args::Invocation;
 use dx_plan::reports::plan_reports;
 use dx_update::discover::Fetch;

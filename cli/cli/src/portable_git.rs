@@ -7,7 +7,7 @@ use std::io::Cursor;
 use dx_http::Client;
 use dx_http::Settings;
 use dx_path::host::Os;
-use dx_path::lookup;
+use dx_path_resolve::lookup;
 use dx_process_core::EnvChange;
 use dx_shim::protocol;
 use dx_shim::protocol::EnvGet;

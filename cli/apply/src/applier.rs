@@ -32,7 +32,7 @@ impl FileSystem for RealFileSystem {
 
     #[inline]
     fn resolve(&self, root: &Path, relative: &str) -> io::Result<PathBuf> {
-        dx_path::resolve_target_in_workspace(root, relative)
+        dx_path_resolve::resolve_target_in_workspace(root, relative)
     }
 
     #[inline]
@@ -163,7 +163,7 @@ mod tests {
     use std::sync::{Mutex, MutexGuard};
 
     use dx_os_sys_core::fs::link_dir;
-    use dx_path::workspace::LEAVES_WORKSPACE;
+    use dx_path_resolve::workspace::LEAVES_WORKSPACE;
 
     use super::super::envelope::{ENVELOPE_VERSION, FileOperation};
     use super::*;

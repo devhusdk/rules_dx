@@ -1,6 +1,6 @@
 use crate::opa::{opa_args, parse, run, stage};
 use core::fmt::Write as _;
-use dx_path::Resolver;
+use dx_path_resolve::Resolver;
 use std::fs;
 use std::path::{Path, PathBuf};
 

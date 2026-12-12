@@ -859,7 +859,7 @@ use core::fmt::Display;
 use core::time::Duration;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_deploy_tools::Env;
-use dx_path::lookup;
+use dx_path_resolve::lookup;
 use dx_process_core::capture;
 use std::fs;
 use std::process::Command;

@@ -14,7 +14,7 @@ rust_library(
     visibility = ["//cli/runtime:__pkg__"],
     deps = [
         "//cli/error:dx_error",
-        "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "@dx_crates//tempfile",
     ],
@@ -33,7 +33,7 @@ rust_test(
     crate_root = "src/lib.rs",
     deps = [
         "//cli/error:dx_error",
-        "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

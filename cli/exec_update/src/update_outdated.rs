@@ -12,7 +12,7 @@ use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, error_event,
     notice_event,
 };
-use dx_path::workspace;
+use dx_path_resolve::workspace;
 use dx_plan::args::Invocation;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;

@@ -4,7 +4,7 @@ use crate::{Source, SupportMatrixError};
 use dx_atomic_fs::path_io;
 
 pub struct RunfilesSource {
-    resolver: dx_path::Resolver,
+    resolver: dx_path_resolve::Resolver,
 }
 
 impl fmt::Debug for RunfilesSource {
@@ -17,7 +17,7 @@ impl fmt::Debug for RunfilesSource {
 impl RunfilesSource {
     #[inline]
     pub fn create() -> Result<Self, SupportMatrixError> {
-        dx_path::Resolver::for_process()
+        dx_path_resolve::Resolver::for_process()
             .map(|resolver| Self { resolver })
             .map_err(SupportMatrixError::Runfiles)
     }

@@ -50,7 +50,7 @@ fn for_each_parallel_propagates_a_panic_from_any_case() {
 #[test]
 fn a_child_tool_reads_its_own_runfiles_not_the_parent_runfiles() {
     let probe = process_probe();
-    let own = dx_path::Resolver::for_binary(&probe)
+    let own = dx_path_resolve::Resolver::for_binary(&probe)
         .expect("the probe carries its own runfiles")
         .source()
         .to_path_buf();

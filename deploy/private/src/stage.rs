@@ -144,9 +144,9 @@ pub fn resolve_runfile(env: &Env, rloc: &str) -> io::Result<PathBuf> {
     }
 }
 
-fn resolver_from(env: &Env) -> io::Result<dx_path::Resolver> {
+fn resolver_from(env: &Env) -> io::Result<dx_path_resolve::Resolver> {
     let var = |key: &str| env.var_os(key).map(OsStr::to_os_string);
-    dx_path::Resolver::for_launch(
+    dx_path_resolve::Resolver::for_launch(
         [
             var("RUNFILES_MANIFEST_FILE"),
             var("RUNFILES_DIR"),
@@ -318,7 +318,7 @@ pub(crate) fn plain_token_refusal(tool: &str, token: &str, forbidden: &[char]) -
 }
 
 pub(crate) fn which_on_path(env: &Env, tool: &str) -> Option<PathBuf> {
-    dx_path::lookup::find_command_in(
+    dx_path_resolve::lookup::find_command_in(
         env.var_os("PATH").unwrap_or_default(),
         tool,
         dx_path::host::Os::host(),

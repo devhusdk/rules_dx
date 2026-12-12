@@ -10,7 +10,7 @@ use dx_exec_core::common::{
 };
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
-use dx_path::workspace;
+use dx_path_resolve::workspace;
 use dx_plan::args::Invocation;
 use dx_process::root_lock;
 use dx_update::backend;

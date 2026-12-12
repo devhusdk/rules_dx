@@ -14,7 +14,7 @@ use dx_exec_reports::uv_tools;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event, notice_event,
 };
-use dx_path::workspace;
+use dx_path_resolve::workspace;
 use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
 use dx_update::backend;

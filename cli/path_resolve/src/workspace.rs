@@ -1,5 +1,5 @@
-use super::{PathProblem, classify};
 use alloc::fmt;
+use dx_path::{PathProblem, classify};
 use std::ffi::OsString;
 use std::fs;
 use std::io;

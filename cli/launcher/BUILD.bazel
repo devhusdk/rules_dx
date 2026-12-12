@@ -17,6 +17,7 @@ rust_binary(
     deps = [
         "//cli/error:dx_error",
         "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
     ],
 )
@@ -42,6 +43,7 @@ rust_test(
     deps = [
         "//cli/error:dx_error",
         "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

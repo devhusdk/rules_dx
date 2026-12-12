@@ -10,7 +10,7 @@ use super::npm::check_npm_layout;
 use super::types::{DependencySetsError, ResolvedSet};
 use super::uv::check_uv_settings;
 use dx_ecosystems::Ecosystem;
-use dx_path::workspace;
+use dx_path_resolve::workspace;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;

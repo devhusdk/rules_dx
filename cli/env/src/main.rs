@@ -155,7 +155,7 @@ fn run() -> Result<(), DxError> {
 }
 
 fn locate_default_tree() -> Option<(PathBuf, PathBuf)> {
-    let resolver = dx_path::Resolver::for_process().ok()?;
+    let resolver = dx_path_resolve::Resolver::for_process().ok()?;
     for candidate in METADATA_CANDIDATES {
         let (path, source_repo) = *candidate;
         if let Ok(metadata) = resolver.lookup_from(path, source_repo)

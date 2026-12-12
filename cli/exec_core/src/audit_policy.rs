@@ -4,7 +4,7 @@ mod tests;
 use dx_audit::exception;
 use dx_audit::exception::SecurityPolicy;
 use dx_audit::exception::SecurityProblem;
-use dx_path::workspace;
+use dx_path_resolve::workspace;
 use std::fs;
 use std::io::Error;
 use std::io::ErrorKind;

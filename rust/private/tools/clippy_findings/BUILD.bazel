@@ -10,7 +10,7 @@ rust_binary(
     crate_root = "src/main.rs",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
         "@dx_crates//serde_json",
     ],
 )

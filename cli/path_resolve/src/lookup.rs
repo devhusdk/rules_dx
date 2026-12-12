@@ -1,5 +1,5 @@
-use crate::host::{EXECUTABLE_SUFFIXES, Os};
 use core::iter;
+use dx_path::host::{EXECUTABLE_SUFFIXES, Os};
 use std::env::{self, JoinPathsError};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -62,7 +62,7 @@ mod tests {
     use std::path::Path;
 
     use super::{command_names, find_command_in, find_in, join_around, search_dirs};
-    use crate::host::Os;
+    use dx_path::host::Os;
 
     #[test]
     fn a_command_is_its_bare_name_then_each_suffix() {

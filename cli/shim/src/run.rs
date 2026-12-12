@@ -58,7 +58,7 @@ pub(crate) fn resolve_on(
     let Some(platform) = protocol::platform(os, arch) else {
         return Err(protocol::unsupported_platform(&version, os, arch));
     };
-    let root = cache_dir(env_get, platform.os == Os::Windows)?;
+    let root = cache_dir(env_get, platform.os)?;
     let bin = protocol::bin_path(&root, &version, platform);
     Ok(Launch::Release(Resolved {
         bin,
@@ -69,9 +69,9 @@ pub(crate) fn resolve_on(
     }))
 }
 
-fn cache_dir(env_get: protocol::EnvGet<'_>, windows: bool) -> Result<PathBuf, LaunchError> {
-    protocol::cache_root(env_get, windows)?.ok_or_else(|| {
-        LaunchError::failure(if windows {
+fn cache_dir(env_get: protocol::EnvGet<'_>, os: Os) -> Result<PathBuf, LaunchError> {
+    protocol::cache_root(env_get, os)?.ok_or_else(|| {
+        LaunchError::failure(if os == Os::Windows {
             "USERPROFILE is not set; set DX_CACHE_DIR"
         } else {
             "HOME is not set; set DX_CACHE_DIR"
@@ -130,7 +130,7 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
                 .and_then(Path::parent)
                 && head::runs_from_head(own, root, &args)
             {
-                let cache = cache_dir(&env_get, cfg!(windows))?;
+                let cache = cache_dir(&env_get, Os::host())?;
                 let bin = head::dx_from_head(root, &head::build_dir(&cache, root))?;
                 return exec(&bin, args);
             }

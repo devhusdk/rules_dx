@@ -20,6 +20,7 @@ use dx_adopt::dependency_sets::NpmBackend;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, Selection};
 use dx_adopt::lock_hubs;
 use dx_error::DxError;
+use dx_path::host::Os;
 use dx_process::rc;
 use dx_process::root_lock;
 use dx_process_core::shell;
@@ -403,14 +404,17 @@ fn configured_node_argv(
 
 #[must_use]
 #[inline]
-pub const fn null_device() -> &'static str {
-    if cfg!(windows) { "NUL" } else { "/dev/null" }
+pub const fn null_device(os: Os) -> &'static str {
+    match os {
+        Os::Windows => "NUL",
+        _ => "/dev/null",
+    }
 }
 
 fn npm_env() -> Vec<(String, String)> {
     NPM_CONFIG_ENV
         .iter()
-        .map(|key| ((*key).to_owned(), null_device().to_owned()))
+        .map(|key| ((*key).to_owned(), null_device(Os::host()).to_owned()))
         .collect()
 }
 

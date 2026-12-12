@@ -1761,6 +1761,13 @@ fn npm_set(name: &str, dir: &str) -> ResolvedSet {
     }
 }
 
+#[test]
+fn null_device_names_the_os_null_file() {
+    assert_eq!(null_device(Os::Windows), "NUL");
+    assert_eq!(null_device(Os::Linux), "/dev/null");
+    assert_eq!(null_device(Os::Macos), "/dev/null");
+}
+
 fn npm_env_expected() -> Vec<(String, String)> {
     let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
     vec![

@@ -6,6 +6,7 @@ use std::io::Cursor;
 
 use dx_http::Client;
 use dx_http::Settings;
+use dx_path::host::Os;
 use dx_process_core::EnvChange;
 use dx_shim::protocol;
 use dx_shim::protocol::EnvGet;
@@ -197,7 +198,7 @@ pub fn extract_sfx(archive: &Path, dest: &Path) -> Result<(), String> {
 pub fn provision(env_get: EnvGet<'_>) -> Result<PortableGit, String> {
     let arch = ARCH;
     let pin = pin_for(arch).ok_or_else(|| format!("no PortableGit is pinned for {arch}"))?;
-    let cache_root = protocol::cache_root(env_get, true)
+    let cache_root = protocol::cache_root(env_get, Os::Windows)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "cannot find a cache directory; set DX_CACHE_DIR".to_owned())?;
     ensure(&cache_root, pin, &|dest| fetch(pin, dest))

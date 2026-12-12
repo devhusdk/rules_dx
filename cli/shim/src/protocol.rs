@@ -272,7 +272,7 @@ pub fn cache_file_name(platform: Platform) -> String {
 }
 
 #[inline]
-pub fn cache_root(env_get: EnvGet<'_>, windows: bool) -> Result<Option<PathBuf>, LaunchError> {
+pub fn cache_root(env_get: EnvGet<'_>, os: Os) -> Result<Option<PathBuf>, LaunchError> {
     let non_empty = |name: &str| env_get(name).filter(|value| !value.is_empty());
     if let Some(dir) = non_empty("DX_CACHE_DIR") {
         let path = PathBuf::from(dir);
@@ -289,7 +289,6 @@ pub fn cache_root(env_get: EnvGet<'_>, windows: bool) -> Result<Option<PathBuf>,
     {
         return Ok(Some(xdg.join("dx")));
     }
-    let os = if windows { Os::Windows } else { Os::Linux };
     let name = home_var(os);
     let Some(home) = home_for(env_get, os).map(PathBuf::from) else {
         return Ok(None);

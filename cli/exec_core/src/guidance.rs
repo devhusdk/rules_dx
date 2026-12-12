@@ -1,7 +1,7 @@
 use dx_plan::args::{HintScope, QualityRequest};
 use dx_plan::plan::quality;
 
-pub use dx_plan::plan::shell_quote as quote;
+use dx_plan::plan::shell_quote;
 
 pub const EVIDENCE_GAP_NEXT: &str =
     "next: fix the test or coverage problem reported above and run the command again.";
@@ -43,10 +43,10 @@ pub fn command_line(request: &QualityRequest, apply: bool) -> String {
     }
     if let Some(workspace) = request.workspace.as_ref() {
         words.push("--workspace".to_owned());
-        words.push(quote(workspace));
+        words.push(shell_quote(workspace));
     }
     for option in echoed(&request.bazel_startup_options).0 {
-        words.push(quote(&format!("--bazel-startup-option={option}")));
+        words.push(shell_quote(&format!("--bazel-startup-option={option}")));
     }
     let targets = match request.origin.as_ref().map(|origin| &origin.scope) {
         Some(HintScope::Affected) => {
@@ -56,11 +56,11 @@ pub fn command_line(request: &QualityRequest, apply: bool) -> String {
         Some(HintScope::Targets(targets)) => &**targets,
         None => &*request.targets,
     };
-    words.extend(targets.iter().map(|target| quote(target)));
+    words.extend(targets.iter().map(|target| shell_quote(target)));
     let options: Vec<String> = echoed(&request.bazel_options)
         .0
         .iter()
-        .map(|option| quote(option))
+        .map(|option| shell_quote(option))
         .collect();
     if !options.is_empty() {
         words.push("--".to_owned());
@@ -163,11 +163,11 @@ mod tests {
 
     #[test]
     fn quote_leaves_plain_words_and_wraps_the_rest() {
-        assert_eq!(quote("//a:one"), "//a:one");
-        assert_eq!(quote("a b"), "'a b'");
-        assert_eq!(quote("it's"), "'it'\\''s'");
-        assert_eq!(quote("$(x)"), "'$(x)'");
-        assert_eq!(quote(""), "''");
+        assert_eq!(shell_quote("//a:one"), "//a:one");
+        assert_eq!(shell_quote("a b"), "'a b'");
+        assert_eq!(shell_quote("it's"), "'it'\\''s'");
+        assert_eq!(shell_quote("$(x)"), "'$(x)'");
+        assert_eq!(shell_quote(""), "''");
     }
 
     #[test]

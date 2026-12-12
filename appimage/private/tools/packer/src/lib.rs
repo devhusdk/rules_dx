@@ -265,7 +265,7 @@ fn pack_in(request: &Request, work: &Path) -> Result<(), String> {
 
     let exe = app.join("usr/bin").join(name);
     copy(&request.binary, &exe)?;
-    fs::set_permissions(&exe, fs::Permissions::from_mode(0o755))
+    dx_os_sys_core::fs::set_executable(&exe)
         .map_err(|error| format!("chmod {}: {error}", exe.display()))?;
     let desktop = app.join(format!("{name}.desktop"));
     copy(&request.desktop, &desktop)?;
@@ -435,7 +435,7 @@ mod tests {
             fs::create_dir_all(root.join("tools")).unwrap();
             let tool = root.join("tools/appimagetool");
             fs::write(&tool, format!("#!/bin/sh\n{tool_body}\n")).unwrap();
-            fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+            dx_os_sys_core::fs::set_executable(&tool).unwrap();
             fs::write(root.join("runtime"), "runtime").unwrap();
             fs::write(
                 root.join("bin"),

@@ -7,6 +7,7 @@ load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
 
 package(
     default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + [
+        "//appimage/private/tools/packer:__pkg__",
         "//appimage/tests:__pkg__",
         "//examples/shared-rust:__pkg__",
         "//javascript/tests:__pkg__",

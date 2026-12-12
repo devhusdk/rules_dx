@@ -340,6 +340,7 @@ fn directories_and_inner_symlinks_are_extracted_in_both_formats() {
         );
         assert!(dest.join("pkg/empty").is_dir(), "{format:?}");
         let link = dest.join("pkg/bin/tool");
+        #[cfg(unix)]
         assert!(
             fs::symlink_metadata(&link)
                 .expect("link")
@@ -1337,5 +1338,61 @@ fn extract_errors_name_the_member_and_archive() {
     assert!(
         member_error.to_string().contains("missing.zip"),
         "{member_error}"
+    );
+}
+
+#[test]
+fn link_kind_avoids_symlinks_on_windows() {
+    assert_eq!(link_kind(false, true), LinkKind::Symlink { dir: true });
+    assert_eq!(link_kind(false, false), LinkKind::Symlink { dir: false });
+    assert_eq!(link_kind(true, true), LinkKind::Junction);
+    assert_eq!(link_kind(true, false), LinkKind::Copy);
+}
+
+#[test]
+fn windows_links_become_junctions_and_copies_after_regular_entries() {
+    let dir = scratch();
+    let dest = dir.path().join("out");
+    let keep = |_: &str| true;
+    let mut run = Extraction::new(&dest, &keep, Limits::default());
+    run.windows = true;
+    prepare_dest(&dest).expect("dest");
+    let link = |target: &str| Kind::Symlink {
+        target: target.to_owned(),
+    };
+    run.add("a/file".to_owned(), link("../b/real"), &mut io::empty())
+        .expect("file link");
+    run.add("a/dirlink".to_owned(), link("../b"), &mut io::empty())
+        .expect("dir link");
+    run.add(
+        "a/dangling".to_owned(),
+        link("../missing"),
+        &mut io::empty(),
+    )
+    .expect("dangling link");
+    run.add("b/".to_owned(), Kind::Dir, &mut io::empty())
+        .expect("dir");
+    run.add(
+        "b/real".to_owned(),
+        Kind::File { mode: None },
+        &mut &b"body"[..],
+    )
+    .expect("file");
+    run.create_links().expect("links");
+    assert_eq!(fs::read(dest.join("a/file")).expect("read"), b"body");
+    assert_eq!(
+        fs::read(dest.join("a/dirlink/real")).expect("read"),
+        b"body"
+    );
+    drop(fs::symlink_metadata(dest.join("a/dangling")).expect_err("dangling link is skipped"));
+    assert_eq!(
+        fs::read_link(dest.join("a/dirlink")).expect("target"),
+        std::path::absolute(dest.join("b")).expect("absolute")
+    );
+    assert!(
+        !fs::symlink_metadata(dest.join("a/file"))
+            .expect("meta")
+            .file_type()
+            .is_symlink()
     );
 }

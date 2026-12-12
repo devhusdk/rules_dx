@@ -3,9 +3,6 @@ use crate::prune::apply::apply_plan;
 use crate::prune::fixtures::{digest, setup_pair, workspace_of};
 use crate::prune::inventory::collect_inventory;
 use crate::{GenerationId, setup_hex};
-use core::sync::atomic::AtomicBool;
-use core::sync::atomic::Ordering;
-use std::sync::Arc;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Instant;
@@ -248,13 +245,12 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
     let _fork = dx_testing::holding();
     let (_scratch, workspace) = workspace("dx-prune-hold-race-");
     select(&workspace, &iteration_pair(0));
-    let done = Arc::new(AtomicBool::new(false));
+    let (turns, ticks) = mpsc::channel::<()>();
     let reader = {
         let reader_workspace = workspace.clone();
-        let flag = Arc::clone(&done);
         thread::spawn(move || {
-            let mut holds = 0usize;
-            while !flag.load(Ordering::SeqCst) {
+            let mut holds = 0u64;
+            while ticks.recv().is_ok() {
                 let held = hold_current(&reader_workspace, WAIT)
                     .expect("hold")
                     .expect("a selection");
@@ -276,10 +272,11 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
     };
     for round in 1..=ROUNDS {
         select(&workspace, &iteration_pair(round));
+        turns.send(()).expect("reader is listening");
         let _unused = prune(&workspace);
     }
-    done.store(true, Ordering::SeqCst);
-    assert!(reader.join().expect("reader") > 0);
+    drop(turns);
+    assert_eq!(reader.join().expect("reader"), ROUNDS);
     let outcome = prune(&workspace);
     assert!(outcome.skipped_leased_generations.is_empty(), "{outcome:?}");
     let last = iteration_pair(ROUNDS);

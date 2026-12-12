@@ -52,7 +52,7 @@ def native_test_tests(name):
         name = name + "_target_src",
         size = "small",
         target_under_test = ":" + name + "_subject",
-        src = "//core/quality:real_result_check",
+        src = "//core/tests:wrapper_forward_exit_zero",
         upstream_declared = native.existing_rule(name + "_subject_upstream") != None,
     )
     _file_src_test(

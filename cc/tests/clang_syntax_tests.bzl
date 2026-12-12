@@ -201,6 +201,16 @@ def clang_syntax_unit_tests(name, **kwargs):
                 ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/nologo", "/DX=1", "/I", "inc"],
             ),
             expect_equal(
+                "clang-tidy maps cl.exe /Wall to /W4 instead of clang-cl -Weverything",
+                clang_tidy_argv("tidy", ["cl.exe", "/W4", "/Wall", "-Wall", "/std:c++17", "/c", "a.cc"], "a.cc", _CL).argv,
+                ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.cc", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/W4", "/W4", "/W4", "/std:c++17"],
+            ),
+            expect_equal(
+                "clang-tidy keeps clang-cl /Wall",
+                clang_tidy_argv("tidy", ["clang-cl.exe", "/Wall", "/c", "a.cc"], "a.cc", _CLANG_CL).argv,
+                ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.cc", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/Wall"],
+            ),
+            expect_equal(
                 "clang-tidy turns the action INCLUDE into /imsvc for MSVC",
                 clang_tidy_argv("tidy", ["cl.exe", "/c", "a.c"], "a.c", _CL, "", {"INCLUDE": "C:\\crt\\include;C:\\sdk\\ucrt;", "EXTERNAL_INCLUDE": "D:\\ext"}).argv,
                 ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/imsvcC:/crt/include", "/imsvcC:/sdk/ucrt", "/imsvcD:/ext", "/X"],

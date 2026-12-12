@@ -114,7 +114,7 @@ fn filter_reaches_rust_test_binaries_as_a_libtest_filter() {
         assert_eq!(
             query.last().map(String::as_str),
             Some(
-                "let tests = tests(\"//...\") + labels(upstream, tests(\"//...\")) in $tests + labels(src, $tests) + labels(upstream, labels(src, $tests))"
+                "let tests = tests(\"//...\") + labels(upstream, tests(\"//...\")) in $tests + labels(upstream, $tests)"
             ),
             "{query:?}"
         );

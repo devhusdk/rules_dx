@@ -103,6 +103,7 @@ Test | Passes when
 ## Wrapper upstream
 
 - A public test wrapper is the test. Its private `<name>_upstream` target is the executable the wrapper runs.
+- `native_test` has no `<name>_upstream` target. Its `upstream` is its `src`: an executable target, or a single executable file.
 - `DX_UPSTREAM_TAG` in `core/wrapper.bzl` is `manual`. `dx_upstream_tags` is its only writer.
 - Every private upstream target carries `DX_UPSTREAM_TAG`. Nothing else does.
 - Expected-tag data names the upstream tag as `DX_UPSTREAM_TAG`, never as a string.

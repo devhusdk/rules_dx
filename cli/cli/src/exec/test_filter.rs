@@ -5,14 +5,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 pub(crate) const SUPPORTED_CASE_KINDS: [&str; 2] = ["rust_test", "_rust_forward_test"];
-const NATIVE_KIND: &str = "native_test";
-const RULE_ATTRS: &str = "--proto:output_rule_attrs=src,upstream,use_libtest_harness";
+const NATIVE_KIND: &str = "_native_forward_test";
+const RULE_ATTRS: &str = "--proto:output_rule_attrs=upstream,use_libtest_harness";
 
 struct QueriedRule {
     harness_off: bool,
     kind: String,
     name: String,
-    src: Option<String>,
     upstream: Option<String>,
 }
 
@@ -65,7 +64,7 @@ pub(crate) fn rust_filter_args(
         return Ok(Vec::new());
     };
     let expr = format!(
-        "let tests = {tests} + labels(upstream, {tests}) in $tests + labels(src, $tests) + labels(upstream, labels(src, $tests))"
+        "let tests = {tests} + labels(upstream, {tests}) in $tests + labels(upstream, $tests)"
     );
     let argv = selection
         .unconfigured_view()
@@ -106,8 +105,7 @@ fn selects_only_rust(rules: &[QueriedRule]) -> bool {
         .collect();
     let hidden: HashSet<&str> = rules
         .iter()
-        .flat_map(|rule| [rule.upstream.as_deref(), rule.src.as_deref()])
-        .flatten()
+        .filter_map(|rule| rule.upstream.as_deref())
         .collect();
     let mut kinds = rules
         .iter()
@@ -118,17 +116,12 @@ fn selects_only_rust(rules: &[QueriedRule]) -> bool {
 }
 
 fn effective_kind<'a>(rule: &'a QueriedRule, by_name: &HashMap<&str, &'a QueriedRule>) -> &'a str {
-    let native = if rule.kind == NATIVE_KIND {
-        Some(rule)
-    } else {
-        rule.upstream
-            .as_deref()
-            .and_then(|upstream| by_name.get(upstream).copied())
-            .filter(|upstream| upstream.kind == NATIVE_KIND)
-    };
-    native
-        .and_then(|found| found.src.as_deref())
-        .and_then(|src| by_name.get(src))
+    if rule.kind != NATIVE_KIND {
+        return &rule.kind;
+    }
+    rule.upstream
+        .as_deref()
+        .and_then(|upstream| by_name.get(upstream))
         .map_or(rule.kind.as_str(), |wrapped| wrapped.kind.as_str())
 }
 
@@ -158,9 +151,6 @@ fn parse_rules(stdout: &[u8]) -> Vec<QueriedRule> {
                 harness_off: attribute("use_libtest_harness").is_some_and(has_false_branch),
                 kind: rule.get("ruleClass")?.as_str()?.to_owned(),
                 name: rule.get("name")?.as_str()?.to_owned(),
-                src: attribute("src")
-                    .and_then(|found| found.get("stringValue")?.as_str())
-                    .map(str::to_owned),
                 upstream: attribute("upstream")
                     .and_then(|found| found.get("stringValue")?.as_str())
                     .map(str::to_owned),
@@ -243,12 +233,7 @@ mod tests {
 
     fn native_over(src: &str, src_kind: &str) -> Vec<String> {
         vec![
-            rule_line(
-                "//a:n",
-                "_native_forward_test",
-                &[("upstream", "//a:n_upstream")],
-            ),
-            rule_line("//a:n_upstream", NATIVE_KIND, &[("src", src)]),
+            rule_line("//a:n", NATIVE_KIND, &[("upstream", src)]),
             rule_line(src, src_kind, &[]),
         ]
     }
@@ -260,16 +245,26 @@ mod tests {
     }
 
     #[test]
+    fn a_native_test_over_a_dx_rust_test_and_its_upstream_counts_as_rust() {
+        assert!(only_rust(&[
+            rule_line("//a:n", NATIVE_KIND, &[("upstream", "//a:r")]),
+            rule_line(
+                "//a:r",
+                "_rust_forward_test",
+                &[("upstream", "//a:r_upstream")]
+            ),
+            rule_line("//a:r_upstream", "rust_test", &[]),
+        ]));
+    }
+
+    #[test]
     fn a_native_test_over_a_shell_binary_does_not_count_as_rust() {
         assert!(!only_rust(&native_over("//a:s", "sh_binary")));
-        assert!(!only_rust(&[
-            rule_line(
-                "//a:n",
-                "_native_forward_test",
-                &[("upstream", "//a:n_upstream")]
-            ),
-            rule_line("//a:n_upstream", NATIVE_KIND, &[("src", "//a:tool.sh")]),
-        ]));
+        assert!(!only_rust(&[rule_line(
+            "//a:n",
+            NATIVE_KIND,
+            &[("upstream", "//a:tool.sh")]
+        )]));
     }
 
     #[test]

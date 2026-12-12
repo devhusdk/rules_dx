@@ -18,6 +18,7 @@ use alloc::collections::BTreeMap;
 use core::error::Error;
 use core::fmt;
 use dx_ecosystems::Ecosystem;
+use dx_os_sys_core::fs::is_executable;
 use dx_process_core::capture::RunError;
 use std::ffi::OsString;
 use std::fs;
@@ -890,17 +891,10 @@ pub(crate) fn npm_create_pack(pack: &NpmPack<'_>) -> io::Result<String> {
     for (src, rel) in npm_package_paths(srcs)? {
         let data = fs::read(&src)?;
         let member = format!("package/{rel}");
-        let mode = {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt as _;
-                let bits = fs::metadata(&src)?.permissions().mode();
-                if bits & 0o111 != 0 { 0o755 } else { 0o644 }
-            }
-            #[cfg(not(unix))]
-            {
-                0o644
-            }
+        let mode = if is_executable(&fs::metadata(&src)?) {
+            0o755
+        } else {
+            0o644
         };
         drop(members.insert(member, (data, mode)));
     }

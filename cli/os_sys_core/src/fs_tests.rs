@@ -199,3 +199,18 @@ fn link_dir_accepts_forward_slash_paths() {
         "body"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn is_executable_follows_the_execute_bits() {
+    let dir = dx_test_scratch::scratch("dx-os-sys-exec-").expect("scratch");
+    let file = dir.path().join("tool");
+    fs::write(&file, b"x").expect("write");
+    assert!(!crate::fs::is_executable(
+        &fs::metadata(&file).expect("metadata")
+    ));
+    crate::fs::set_executable(&file).expect("chmod");
+    assert!(crate::fs::is_executable(
+        &fs::metadata(&file).expect("metadata")
+    ));
+}

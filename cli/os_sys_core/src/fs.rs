@@ -118,6 +118,19 @@ pub fn set_executable(path: &Path) -> io::Result<()> {
     };
 }
 
+/// Whether any execute bit is set in the metadata; always false on Windows.
+#[inline]
+#[must_use]
+pub fn is_executable(metadata: &std::fs::Metadata) -> bool {
+    #[cfg(unix)]
+    return std::os::unix::fs::PermissionsExt::mode(&metadata.permissions()) & 0o111 != 0;
+    #[cfg(windows)]
+    return {
+        let _: &std::fs::Metadata = metadata;
+        false
+    };
+}
+
 /// Sets mode 0755 when `executable`, else 0644, on an open file; a no-op on Windows.
 #[inline]
 pub fn set_file_executable(file: &std::fs::File, executable: bool) -> io::Result<()> {

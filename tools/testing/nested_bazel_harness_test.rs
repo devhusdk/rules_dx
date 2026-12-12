@@ -134,7 +134,7 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
         let rel = env::var("DX_NESTED_PROBE")
             .unwrap_or_else(|_| panic!("DX_NESTED_PROBE must name the probe"));
         let version = read_runfiles(".bazelversion");
-        let probe_tmp = dx_test_scratch::scratch("probe").unwrap().keep();
+        let probe_tmp = dx_test_scratch::tempdir("probe").keep();
         let env = [
             ("TEST_TMPDIR", probe_tmp.to_string_lossy().into_owned()),
             (nested::SHARED_ENV, shared.to_owned()),

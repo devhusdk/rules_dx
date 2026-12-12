@@ -6,7 +6,7 @@ use super::shared::fake_check;
 #[cfg(unix)]
 fn qmllint_settings_replace_read_only_copies_and_links() {
     use std::os::unix::fs::PermissionsExt as _;
-    let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("dx-quality-");
     let config = dir.path().join("qmllint.ini");
     std::fs::write(&config, b"[General]\n").expect("config");
     std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o444)).expect("chmod");
@@ -39,7 +39,7 @@ fn qmllint_settings_replace_read_only_copies_and_links() {
 
 #[test]
 fn qml_import_roots_come_from_declared_module_uris() {
-    let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("dx-quality-");
     let write = |rel: &str, text: &str| {
         let path = dir.path().join(rel);
         std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
@@ -219,7 +219,7 @@ fn buf_breaking_runs_only_with_a_base_image_and_honours_reserved() {
         "syntax = \"proto3\";\n\npackage hello.v1;\n\nmessage Hello {\n  string name = 2;\n}\n";
     const REMOVED: &str = "syntax = \"proto3\";\n\npackage hello.v1;\n\nmessage Hello {\n}\n";
     const RESERVED: &str = "syntax = \"proto3\";\n\npackage hello.v1;\n\nmessage Hello {\n  reserved 2;\n  reserved \"name\";\n}\n";
-    let image = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let image = dx_test_scratch::tempdir("dx-quality-");
     let image = image.path().join("base.binpb");
     std::fs::write(&image, BASE).expect("write base image");
     let run = |head: &str, base: Option<&Path>| {

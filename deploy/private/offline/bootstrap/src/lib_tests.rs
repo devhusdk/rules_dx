@@ -128,7 +128,7 @@ fn a_bundle_dir_that_is_absent_is_refused() {
 
 #[test]
 fn a_bundle_without_a_bazelisk_dir_is_refused() {
-    let root = dx_test_scratch::scratch("dx-bootstrap-shape-").unwrap();
+    let root = dx_test_scratch::tempdir("dx-bootstrap-shape-");
     let options = Options {
         bundle: Some(root.path().to_string_lossy().into_owned()),
         advisory: None,
@@ -146,7 +146,7 @@ fn a_bundle_without_a_bazelisk_dir_is_refused() {
 
 #[test]
 fn an_unsupported_host_is_refused() {
-    let root = dx_test_scratch::scratch("dx-bootstrap-host-").unwrap();
+    let root = dx_test_scratch::tempdir("dx-bootstrap-host-");
     fs::create_dir_all(root.path().join("bazelisk")).expect("bazelisk dir");
     let options = Options {
         bundle: Some(root.path().to_string_lossy().into_owned()),
@@ -165,7 +165,7 @@ fn an_unsupported_host_is_refused() {
 }
 
 fn bundle_with_launcher(name: &str, bytes: &[u8]) -> (dx_test_scratch::TempDir, Options) {
-    let root = dx_test_scratch::scratch(name).unwrap();
+    let root = dx_test_scratch::tempdir(name);
     let options = stage_bundle(root.path(), bytes);
     (root, options)
 }

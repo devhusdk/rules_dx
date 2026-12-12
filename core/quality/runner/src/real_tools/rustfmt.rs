@@ -76,7 +76,7 @@ fn never_spawns(
 }
 
 fn assert_keeps_without_scratch(tool_id: &str, tool: RealTool, capability: &str) {
-    let parent = dx_test_scratch::scratch("dx-quality-").expect("scratch parent");
+    let parent = dx_test_scratch::tempdir("dx-quality-");
     let backend = RealBackend {
         tools: BTreeMap::from([(tool_id.to_owned(), tool)]),
         scratch_parent: parent.path().to_path_buf(),

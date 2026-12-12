@@ -286,7 +286,7 @@ fn parse_reads_every_flag() {
 
 #[test]
 fn run_writes_nothing_on_failure() {
-    let scratch = dx_test_scratch::scratch("component_extract").unwrap();
+    let scratch = dx_test_scratch::tempdir("component_extract");
     let dir = scratch.path();
     let meta = dir.join("meta.json");
     let out = dir.join("out.pb");

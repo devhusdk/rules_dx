@@ -5,7 +5,7 @@ use dx_apple_ops::signing::Identity;
 use dx_apple_ops::util::{Cmd, Output};
 use dx_apple_ops::xcode::{CODESIGN, DITTO, OPENSSL, PLUTIL, SECURITY, Tools};
 use dx_apple_ops_fake::{Fake, args, env, fail, ok};
-use dx_test_scratch::{scratch, write};
+use dx_test_scratch::{tempdir, write};
 
 const MACHO: &[u8] = &[0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0];
 const DETAILS: &str = "CodeDirectory v=20500 size=1 flags=0x10000(runtime) hashes=1\nAuthority=Developer ID Application: Ledger (TEAM123456)\nTeamIdentifier=TEAM123456\nTimestamp=Jan 1, 2027 at 10:00:00\n";
@@ -19,7 +19,7 @@ struct Setup {
 }
 
 fn setup(prefix: &str) -> Setup {
-    let root = scratch(prefix).unwrap();
+    let root = tempdir(prefix);
     write(root.path(), "Ledger.zip", "PK").unwrap();
     write(root.path(), "out/keep", "").unwrap();
     write(root.path(), "tmp/keep", "").unwrap();

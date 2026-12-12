@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn owner_only_dir_drops_group_and_other_access() {
         use std::os::unix::fs::PermissionsExt as _;
-        let scratch = dx_test_scratch::scratch("owner_only").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("owner_only");
         let dir = scratch.path().join("home");
         owner_only_dir(&dir).unwrap();
         owner_only_dir(&dir).unwrap();
@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn mirror_writes_manifest_inside_and_beside_root() {
-        let scratch = dx_test_scratch::scratch("mirror").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("mirror");
         let base = scratch.path();
         let root = base.join("runfiles");
         let entries = [Entry {

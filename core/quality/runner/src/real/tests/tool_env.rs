@@ -1882,7 +1882,7 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
     let _serial = dx_testing::serial();
     let exec_root = std::env::current_dir().expect("exec root");
     let exec_root_text = text_of(exec_root.as_os_str());
-    let root = dx_test_scratch::scratch("split-spawns").expect("scratch");
+    let root = dx_test_scratch::tempdir("split-spawns");
     for case in CASES {
         WRAPPERS
             .lock()
@@ -1980,7 +1980,7 @@ fn placeholder_joined(rel: &str) -> String {
 
 #[test]
 fn split_commands_name_the_dirs_and_files_their_tools_need() {
-    let root = dx_test_scratch::scratch("split-made").expect("scratch");
+    let root = dx_test_scratch::tempdir("split-made");
     let mut by_tool: Vec<(&str, Command)> = Vec::new();
     for case in CASES
         .iter()
@@ -2035,7 +2035,7 @@ fn split_commands_name_the_dirs_and_files_their_tools_need() {
 #[test]
 fn staged_dependencies_reach_the_spawn_of_sorbet_and_phpstan() {
     let _serial = dx_testing::serial();
-    let root = dx_test_scratch::scratch("split-deps").expect("scratch");
+    let root = dx_test_scratch::tempdir("split-deps");
     let staged = vec![
         ("dx-sorbet/dep/b/B.rb".to_owned(), "exec/b".to_owned()),
         ("dx-sorbet/dep/a/A.rbi".to_owned(), "exec/a".to_owned()),
@@ -2087,7 +2087,7 @@ fn staged_dependencies_reach_the_spawn_of_sorbet_and_phpstan() {
 
 #[test]
 fn bicep_plans_its_pinned_config_in_place_of_the_bound_one() {
-    let root = dx_test_scratch::scratch("split-bicep").expect("scratch");
+    let root = dx_test_scratch::tempdir("split-bicep");
     let case = CASES
         .iter()
         .find(|case| case.tool_id == "bicep" && case.config.is_some())
@@ -2141,7 +2141,7 @@ fn bicep_plans_its_pinned_config_in_place_of_the_bound_one() {
 
 #[test]
 fn bicep_passes_a_non_utf8_config_through_as_the_bound_file() {
-    let root = dx_test_scratch::scratch("split-bicep-bytes").expect("scratch");
+    let root = dx_test_scratch::tempdir("split-bicep-bytes");
     let case = CASES
         .iter()
         .find(|case| case.tool_id == "bicep" && case.config.is_some())
@@ -2313,7 +2313,7 @@ fn widened_case(tool_id: &str) -> &'static Case {
 #[test]
 fn the_plan_and_the_full_runner_agree_on_taplo_stand_ins() {
     let case = widened_case("taplo");
-    let root = dx_test_scratch::scratch("split-widened").expect("scratch");
+    let root = dx_test_scratch::tempdir("split-widened");
     let schemas = br#"{"schemas":[{"schema":"s.json","url":"https://example.com/s.json"}]}"#;
     let make = || RealTool {
         tool_files: vec![
@@ -2342,7 +2342,7 @@ fn the_plan_and_the_full_runner_agree_on_taplo_stand_ins() {
 #[test]
 fn the_plan_and_the_full_runner_agree_on_cue_module_roots_from_resolves() {
     let case = widened_case("cue");
-    let root = dx_test_scratch::scratch("split-widened").expect("scratch");
+    let root = dx_test_scratch::tempdir("split-widened");
     let make = || case_tool(case, root.path()).0;
     let around = Around {
         resolves: &[("cue.mod/module.cue", "module: \"example.test\"\n")],
@@ -2366,7 +2366,7 @@ fn the_plan_and_the_full_runner_agree_on_cue_module_roots_from_resolves() {
 #[test]
 fn the_plan_and_the_full_runner_agree_on_markdown_siblings() {
     let case = widened_case("markdown_check");
-    let root = dx_test_scratch::scratch("split-widened").expect("scratch");
+    let root = dx_test_scratch::tempdir("split-widened");
     let make = || case_tool(case, root.path()).0;
     let around = Around {
         resolves: &[],
@@ -2396,7 +2396,7 @@ fn staged_paths_join_one_component_at_a_time_as_the_scratch_does() {
 }
 
 fn dx_adapter_scratch() -> (dx_test_scratch::TempDir, Scratch) {
-    let parent = dx_test_scratch::scratch("adapter_scratch").expect("scratch parent");
+    let parent = dx_test_scratch::tempdir("adapter_scratch");
     let scratch = Scratch::create(parent.path()).expect("scratch");
     (parent, scratch)
 }

@@ -27,7 +27,7 @@ mod tests {
             "long member missing\n{}",
             listed.stdout
         );
-        let scratch_dir = dx_test_scratch::scratch("long-path").unwrap();
+        let scratch_dir = dx_test_scratch::tempdir("long-path");
         let scratch = scratch_dir.path();
         let extraction = tar(&[
             "-xzf",

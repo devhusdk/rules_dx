@@ -43,7 +43,7 @@ mod tests {
     }
 
     fn stage_rust(tag: &str, feature: bool) -> RustFixture {
-        let root_tmp = dx_test_scratch::scratch(tag).unwrap();
+        let root_tmp = dx_test_scratch::tempdir(tag);
         let root = root_tmp.path().to_path_buf();
         let src = root.join("src");
         let lib = src.join("lib.rs");

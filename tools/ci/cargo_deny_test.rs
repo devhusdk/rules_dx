@@ -264,7 +264,7 @@ mod tests {
     }
 
     fn deny(packages: &[Package], licenses: &Licenses, online: bool) -> Outcome {
-        let scratch = dx_test_scratch::scratch("cargo-deny").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("cargo-deny");
         let root = scratch.path();
         let home = root.join("cargo-home");
         let temp = root.join("tmp");

@@ -94,7 +94,7 @@ fn delegated_diagnostics_fail_closed_when_missing_or_malformed() {
         "kubeconform",
         "checkmake",
     ] {
-        let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-quality-");
         let tool = delegated_tool(scratch.path().join("missing"));
         let backend = backend_for(tool_id, tool, must_not_spawn);
         let capability = if tool_id == "rustc" || tool_id == "gotype" {
@@ -1784,7 +1784,7 @@ fn roslyn_pivots(scratch: &Path, pivots: &[(&str, &str, Option<&str>)]) -> RealT
 
 #[test]
 fn delegated_roslyn_reports_a_finding_shared_by_every_framework_once() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let shared = roslyn_sarif(&[roslyn_result("CA1822", 1, "shared")]);
     let tool = roslyn_pivots(
         scratch.path(),
@@ -1801,7 +1801,7 @@ fn delegated_roslyn_reports_a_finding_shared_by_every_framework_once() {
 }
 #[test]
 fn delegated_roslyn_marks_a_finding_with_the_frameworks_that_report_it() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let net8 = roslyn_sarif(&[
         roslyn_result("CA1822", 1, "shared"),
         roslyn_result("CA1822", 2, "only net8"),
@@ -1824,7 +1824,7 @@ fn delegated_roslyn_marks_a_finding_with_the_frameworks_that_report_it() {
 
 #[test]
 fn delegated_roslyn_fails_closed_without_a_framework_exit_status() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let tool = roslyn_pivots(
         scratch.path(),
         &[
@@ -1843,7 +1843,7 @@ fn delegated_roslyn_fails_closed_without_a_framework_exit_status() {
 
 #[test]
 fn delegated_roslyn_clean_framework_never_hides_a_failed_one() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let tool = roslyn_pivots(
         scratch.path(),
         &[
@@ -1859,7 +1859,7 @@ fn delegated_roslyn_clean_framework_never_hides_a_failed_one() {
 
 #[test]
 fn delegated_roslyn_fails_closed_on_one_malformed_framework_log() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let tool = roslyn_pivots(
         scratch.path(),
         &[
@@ -1873,7 +1873,7 @@ fn delegated_roslyn_fails_closed_on_one_malformed_framework_log() {
 }
 #[test]
 fn delegated_csc_keeps_compiler_diagnostics_and_drops_analyzers() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let sarif = roslyn_sarif(&[
         roslyn_result("CS0029", 1, "cannot convert"),
         roslyn_result("CA1822", 2, "static"),
@@ -1888,7 +1888,7 @@ fn delegated_csc_keeps_compiler_diagnostics_and_drops_analyzers() {
 
 #[test]
 fn delegated_csc_requires_the_exit_status() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let sarif = roslyn_sarif(&[]);
     let tool = roslyn_pivots(scratch.path(), &[("net8.0", &sarif, None)]);
     let error = backend_for("csc", tool, must_not_spawn)
@@ -1915,7 +1915,7 @@ fn fsc_pivots(scratch: &Path, pivots: &[(&str, &str, Option<&str>)]) -> RealTool
 
 #[test]
 fn delegated_fsc_reports_errors_reanchored_to_the_staged_source() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let tool = fsc_pivots(scratch.path(), &[("net10.0", FSC_ERROR, Some("1"))]);
     let findings = backend_for("fsc", tool, must_not_spawn)
         .diagnose("fsc", "typecheck", &single("src/a.fs", ROSLYN_SOURCE))
@@ -1927,7 +1927,7 @@ fn delegated_fsc_reports_errors_reanchored_to_the_staged_source() {
 
 #[test]
 fn delegated_fsc_requires_the_exit_status() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let tool = fsc_pivots(scratch.path(), &[("net10.0", "", None)]);
     let error = backend_for("fsc", tool, must_not_spawn)
         .diagnose("fsc", "typecheck", &single("src/a.fs", ROSLYN_SOURCE))
@@ -1937,7 +1937,7 @@ fn delegated_fsc_requires_the_exit_status() {
 
 #[test]
 fn delegated_fsc_merges_frameworks_and_fails_on_a_silent_failure() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let tool = fsc_pivots(
         scratch.path(),
         &[
@@ -1960,7 +1960,7 @@ fn delegated_fsc_merges_frameworks_and_fails_on_a_silent_failure() {
 
 #[test]
 fn delegated_erlc_reports_warnings_reanchored_to_the_staged_source() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let log = scratch.path().join("beam_files.log");
     std::fs::write(&log, ERLC_LOG).expect("write erlc log");
     let mut tool = delegated_tool(log);
@@ -1977,7 +1977,7 @@ fn delegated_erlc_reports_warnings_reanchored_to_the_staged_source() {
 
 #[test]
 fn delegated_erlc_requires_the_exit_status() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let log = scratch.path().join("beam_files.log");
     std::fs::write(&log, ERLC_LOG).expect("write erlc log");
     let mut tool = delegated_tool(log);
@@ -1990,7 +1990,7 @@ fn delegated_erlc_requires_the_exit_status() {
 
 #[test]
 fn delegated_elixirc_reports_warnings_reanchored_to_the_staged_source() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let log = scratch.path().join("beam_files.log");
     std::fs::write(&log, ELIXIRC_LOG).expect("write elixirc log");
     let mut tool = delegated_tool(log);
@@ -2007,7 +2007,7 @@ fn delegated_elixirc_reports_warnings_reanchored_to_the_staged_source() {
 
 #[test]
 fn delegated_elixirc_requires_the_exit_status() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let log = scratch.path().join("beam_files.log");
     std::fs::write(&log, ELIXIRC_LOG).expect("write elixirc log");
     let mut tool = delegated_tool(log);
@@ -2563,7 +2563,7 @@ fn go_lint_tools_fail_closed_without_exactly_one_report() {
 
 #[test]
 fn rustc_unused_dependency_is_a_diagnostic_without_a_path() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let stream = concat!(
         r#"{"$message_type":"dx_crate_deps","package":"p","target":"lib","crate":"lib","deps":{"serde":"serde"}}"#,
         "\n",
@@ -2592,7 +2592,7 @@ fn rustc_unused_dependency_is_a_diagnostic_without_a_path() {
 
 #[test]
 fn scalac_unused_dependency_is_a_diagnostic_without_a_path() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let log = scratch.path().join("lib.json");
     std::fs::write(
         &log,
@@ -2626,7 +2626,7 @@ fn scalac_unused_dependency_is_a_diagnostic_without_a_path() {
 
 #[test]
 fn scalac_missing_dependency_is_a_missing_deps_diagnostic() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let log = scratch.path().join("lib.json");
     std::fs::write(
         &log,
@@ -2668,7 +2668,7 @@ fn unused_reference_sarif(labels: &[&str]) -> String {
 
 #[test]
 fn roslyn_unused_dependency_is_reported_only_when_every_framework_agrees() {
-    let scratch = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-quality-");
     let net8 = unused_reference_sarif(&["//p:gone", "//p:partly"]);
     let net10 = unused_reference_sarif(&["//p:gone"]);
     let mut tool = roslyn_pivots(

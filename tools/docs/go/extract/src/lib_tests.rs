@@ -167,7 +167,7 @@ fn malformed_documents_are_rejected() {
 
 #[test]
 fn run_reports_an_unreadable_input() {
-    let scratch = dx_test_scratch::scratch("go-extract-missing-").unwrap();
+    let scratch = dx_test_scratch::tempdir("go-extract-missing-");
     let missing = scratch.path().join("missing.json");
     let options = Options {
         json: missing.display().to_string(),
@@ -204,7 +204,7 @@ fn argv_is_parsed() {
 
 #[test]
 fn run_writes_nothing_on_failure() {
-    let scratch = dx_test_scratch::scratch("go-extract-").unwrap();
+    let scratch = dx_test_scratch::tempdir("go-extract-");
     let dir = scratch.path();
     let json = dir.join("in.json");
     let out = dir.join("out.pb");

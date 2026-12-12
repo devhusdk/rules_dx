@@ -43,7 +43,7 @@ mod tests {
 
     #[test]
     fn clean_file_passes() {
-        let scratch = dx_test_scratch::scratch("dart-format").unwrap();
+        let scratch = dx_test_scratch::tempdir("dart-format");
         let file = source(scratch.path(), "clean", CLEAN);
         let out = run(&CHECK, &file);
         assert_exit_code(&out, 0);
@@ -51,7 +51,7 @@ mod tests {
 
     #[test]
     fn dirty_file_is_listed_then_fixed() {
-        let scratch = dx_test_scratch::scratch("dart-format").unwrap();
+        let scratch = dx_test_scratch::tempdir("dart-format");
         let file = source(scratch.path(), "dirty", DIRTY);
         let out = run(&CHECK, &file);
         assert_exit_code(&out, 1);
@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn syntax_error_exits_65_with_a_location() {
-        let scratch = dx_test_scratch::scratch("dart-format").unwrap();
+        let scratch = dx_test_scratch::tempdir("dart-format");
         let file = source(scratch.path(), "broken", BROKEN);
         let out = run(&CHECK, &file);
         assert_exit_code(&out, 65);

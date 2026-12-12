@@ -837,7 +837,7 @@ mod clamp_tests {
 
     fn clamped(text: &str, encoding: ColumnEncoding) -> (TextPosition, Option<u64>) {
         use std::fs;
-        let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-quality-");
         let path = dir.path().join("BUILD.bazel");
         fs::write(&path, text).expect("write");
         let mut found = FileFinding {

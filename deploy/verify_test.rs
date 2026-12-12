@@ -66,7 +66,7 @@ mod tests {
 
     fn homebrew_case() {
         let prog = env_file("DX_HOMEBREW_PROG");
-        let outdir_dir = dx_test_scratch::scratch("homebrew-out").unwrap();
+        let outdir_dir = dx_test_scratch::tempdir("homebrew-out");
         let outdir = outdir_dir.path();
         let run = run_deploy(
             &prog,
@@ -284,7 +284,7 @@ mod tests {
     }
 
     fn helm_case() {
-        let outdir_dir = dx_test_scratch::scratch("helm-demo").unwrap();
+        let outdir_dir = dx_test_scratch::tempdir("helm-demo");
         let outdir = outdir_dir.path();
         let run = run_deploy(
             &env_file("DX_HELM_PROG"),
@@ -303,7 +303,7 @@ mod tests {
     }
 
     fn rubygems_case() {
-        let outdir_dir = dx_test_scratch::scratch("rubygems-demo").unwrap();
+        let outdir_dir = dx_test_scratch::tempdir("rubygems-demo");
         let outdir = outdir_dir.path();
         let run = run_deploy(
             &env_file("DX_RUBYGEMS_PROG"),
@@ -320,7 +320,7 @@ mod tests {
     }
 
     fn demo_case() {
-        let outdir_dir = dx_test_scratch::scratch("demo-dry-run").unwrap();
+        let outdir_dir = dx_test_scratch::tempdir("demo-dry-run");
         let outdir = outdir_dir.path();
         let want = env::var("DX_DEMO_WANT").expect("DX_DEMO_WANT must name the output line");
         let run = run_deploy(
@@ -336,7 +336,7 @@ mod tests {
     }
 
     fn oci_stage(prog: &Path, config_var: &str, name: &str) -> (dx_test_scratch::TempDir, PathBuf) {
-        let outdir = dx_test_scratch::scratch(name).unwrap();
+        let outdir = dx_test_scratch::tempdir(name);
         let run = run_deploy(
             prog,
             config_var,
@@ -467,7 +467,7 @@ mod tests {
         target_name: &str,
     ) -> (dx_test_scratch::TempDir, PathBuf) {
         let prog = env_file(var);
-        let outdir = dx_test_scratch::scratch("pypi-out").unwrap();
+        let outdir = dx_test_scratch::tempdir("pypi-out");
         let run = run_deploy(
             &prog,
             config_var,
@@ -509,8 +509,8 @@ mod tests {
     fn install_output(url: &str, spelling: &str) -> (process::Output, dx_test_scratch::TempDir) {
         let uv = env_file("DX_PYPI_UV");
         let python = env_file("DX_PYPI_PYTHON");
-        let cache = dx_test_scratch::scratch("pypi-uv-cache").unwrap();
-        let target = dx_test_scratch::scratch("pypi-target").unwrap();
+        let cache = dx_test_scratch::tempdir("pypi-uv-cache");
+        let target = dx_test_scratch::tempdir("pypi-target");
         let mut command = process::Command::new(&uv);
         kept_env(&mut command);
         let _configured = command
@@ -646,7 +646,7 @@ mod tests {
         );
 
         let prog = env_file("DX_PYPI_MISMATCH_PROG");
-        let outdir_dir = dx_test_scratch::scratch("pypi-mismatch").unwrap();
+        let outdir_dir = dx_test_scratch::tempdir("pypi-mismatch");
         let outdir = outdir_dir.path();
         let run = run_deploy(
             &prog,
@@ -730,7 +730,7 @@ mod tests {
         if cfg!(windows) {
             return None;
         }
-        let empty = dx_test_scratch::scratch("pypi-empty-path").unwrap();
+        let empty = dx_test_scratch::tempdir("pypi-empty-path");
         let _path = command.env("PATH", empty.path());
         Some(empty)
     }
@@ -831,7 +831,7 @@ mod tests {
             assert_native_links(natives[0]);
         }
 
-        let cwd_dir = dx_test_scratch::scratch("pypi-native-cwd").unwrap();
+        let cwd_dir = dx_test_scratch::tempdir("pypi-native-cwd");
         let cwd = cwd_dir.path();
         let output = import_from(target, cwd);
         assert!(
@@ -867,7 +867,7 @@ mod tests {
     }
 
     fn pypi_wrong_abi() {
-        let outdir_dir = dx_test_scratch::scratch("pypi-wrongabi").unwrap();
+        let outdir_dir = dx_test_scratch::tempdir("pypi-wrongabi");
         let outdir = outdir_dir.path();
         let run = run_deploy(
             &env_file("DX_NATIVE_WRONGABI_PROG"),
@@ -900,7 +900,7 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        let cwd_dir = dx_test_scratch::scratch("pypi-native-nocore-cwd").unwrap();
+        let cwd_dir = dx_test_scratch::tempdir("pypi-native-nocore-cwd");
         let nocore_output = import_from(target, cwd_dir.path());
         assert!(!nocore_output.status.success(), "import must fail");
         assert!(
@@ -915,7 +915,7 @@ mod tests {
         check: &str,
         provides: &[&str],
     ) -> process::Output {
-        let out_dir = dx_test_scratch::scratch("pypi-imports").unwrap();
+        let out_dir = dx_test_scratch::tempdir("pypi-imports");
         let out = out_dir.path().join("ok");
         let mut command = process::Command::new(env_file("DX_ARCHIVER"));
         let _unused = command
@@ -1015,7 +1015,7 @@ mod tests {
             "{runtimeless_stderr}"
         );
 
-        let cwd_dir = dx_test_scratch::scratch("pypi-native-msvc-cwd").unwrap();
+        let cwd_dir = dx_test_scratch::tempdir("pypi-native-msvc-cwd");
         let cwd = cwd_dir.path();
         let imported = import_from(target, cwd);
         assert!(

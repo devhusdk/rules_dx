@@ -9,7 +9,7 @@ mod tests {
         let scalafmt = env_file("SCALAFMT");
         let good = path_text(&env_file("GOOD_CONFIG"));
         let bad = path_text(&env_file("BAD_CONFIG"));
-        let scratch = dx_test_scratch::scratch("dx-scalafmt-errors-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-scalafmt-errors-");
         let work = scratch.path();
         let broken = work.join("Broken.scala");
         let fine = work.join("Fine.scala");

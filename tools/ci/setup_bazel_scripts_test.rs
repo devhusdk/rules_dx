@@ -39,7 +39,7 @@ mod tests {
 
     #[test]
     fn dx_is_built_and_located_without_analyzing_again() {
-        let scratch = dx_test_scratch::scratch("build_dx").unwrap();
+        let scratch = dx_test_scratch::tempdir("build_dx");
         let work = scratch.path();
         let out = work.join("out");
         fs::create_dir_all(out.join("cli/cli")).expect("out dir");
@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn the_wait_ends_after_the_xcode_deletes_but_not_the_android_one() {
-        let scratch = dx_test_scratch::scratch("free_macos").unwrap();
+        let scratch = dx_test_scratch::tempdir("free_macos");
         let work = scratch.path();
         let mac = mac(
             "no-such-app",
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn a_failed_delete_of_the_moved_xcode_fails_the_cleanup() {
-        let scratch = dx_test_scratch::scratch("free_macos_fail").unwrap();
+        let scratch = dx_test_scratch::tempdir("free_macos_fail");
         let work = scratch.path();
         let mac = mac("Xcode_15.trash", work, &["Xcode_16.app", "Xcode_15.app"]);
         fs::write(work.join("android_go"), "").expect("release the Android delete");
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn an_xcode_that_cannot_be_entered_does_not_stop_the_others() {
-        let scratch = dx_test_scratch::scratch("free_macos_cd").unwrap();
+        let scratch = dx_test_scratch::tempdir("free_macos_cd");
         let work = scratch.path();
         let mac = mac("no-such-app", work, &["Xcode_16.app", "Xcode_15.app"]);
         fs::write(mac.apps.join("Xcode_13.app"), "not a directory").expect("broken app");
@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn an_xcode_on_the_same_volume_is_unregistered_and_moved_aside() {
-        let scratch = dx_test_scratch::scratch("free_macos_move").unwrap();
+        let scratch = dx_test_scratch::tempdir("free_macos_move");
         let work = scratch.path();
         let mut mac = mac("no-such-app", work, &["Xcode_16.app", "Xcode_15.app"]);
         set_var(
@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn a_trash_on_another_volume_deletes_in_place_and_blocks_the_wait() {
-        let scratch = dx_test_scratch::scratch("free_macos_volume").unwrap();
+        let scratch = dx_test_scratch::tempdir("free_macos_volume");
         let work = scratch.path();
         let mut mac = mac("no-such-app", work, &["Xcode_16.app", "Xcode_15.app"]);
         set_var(
@@ -292,7 +292,7 @@ mod tests {
 
     #[test]
     fn the_wait_ends_once_only_the_kept_xcode_is_listed() {
-        let scratch = dx_test_scratch::scratch("free_macos_listed").unwrap();
+        let scratch = dx_test_scratch::tempdir("free_macos_listed");
         let work = scratch.path();
         let mut mac = mac("no-such-app", work, &["Xcode_16.app", "Xcode_15.app"]);
         set_var(
@@ -363,7 +363,7 @@ mod tests {
 
     #[test]
     fn a_listing_that_still_has_a_moved_xcode_keeps_the_wait_going() {
-        let scratch = dx_test_scratch::scratch("free_macos_stale").unwrap();
+        let scratch = dx_test_scratch::tempdir("free_macos_stale");
         let work = scratch.path();
         let mut mac = held_mac(work);
         set_var(&mut mac, "STALE_LISTINGS", "100000".to_owned());
@@ -379,7 +379,7 @@ mod tests {
 
     #[test]
     fn an_empty_listing_does_not_end_the_wait() {
-        let scratch = dx_test_scratch::scratch("free_macos_empty").unwrap();
+        let scratch = dx_test_scratch::tempdir("free_macos_empty");
         let work = scratch.path();
         let mut mac = held_mac(work);
         set_var(&mut mac, "DX_XCODE_POLL_SECONDS", "60".to_owned());
@@ -394,7 +394,7 @@ mod tests {
 
     #[test]
     fn a_poll_that_times_out_falls_back_to_the_full_wait() {
-        let scratch = dx_test_scratch::scratch("free_macos_timeout").unwrap();
+        let scratch = dx_test_scratch::tempdir("free_macos_timeout");
         let work = scratch.path();
         let mut mac = held_mac(work);
         set_var(&mut mac, "STALE_LISTINGS", "100000".to_owned());
@@ -409,7 +409,7 @@ mod tests {
 
     #[test]
     fn an_xcode_that_cannot_be_unregistered_is_deleted_in_place() {
-        let scratch = dx_test_scratch::scratch("free_macos_unreg").unwrap();
+        let scratch = dx_test_scratch::tempdir("free_macos_unreg");
         let work = scratch.path();
         let mut mac = mac("no-such-app", work, &["Xcode_16.app", "Xcode_15.app"]);
         set_var(&mut mac, "LS_FAIL_UNREGISTER", "1".to_owned());
@@ -424,7 +424,7 @@ mod tests {
 
     #[test]
     fn waiting_without_a_cleanup_returns_at_once() {
-        let scratch = dx_test_scratch::scratch("free_macos_idle").unwrap();
+        let scratch = dx_test_scratch::tempdir("free_macos_idle");
         let done = run("DX_FREE_MACOS_SH", &["wait-xcode"], scratch.path(), &[]);
         dx_testing::assert_success(&done);
     }

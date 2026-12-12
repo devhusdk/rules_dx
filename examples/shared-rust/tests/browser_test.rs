@@ -117,11 +117,11 @@ mod tests {
     fn relocated_release_app_renders_and_drives_the_shared_board() {
         let index = dx_testing::resolve_runfiles(&format!("{APP}/index.html"));
         let root = index.parent().expect("app dir").to_path_buf();
-        let scratch = dx_test_scratch::scratch("shared-relocated").unwrap();
+        let scratch = dx_test_scratch::tempdir("shared-relocated");
         let relocated = scratch.path();
         dx_testing::copy_tree(&root, relocated);
         let server = Server::start(relocated);
-        let profile_scratch = dx_test_scratch::scratch("firefox-profile").unwrap();
+        let profile_scratch = dx_test_scratch::tempdir("firefox-profile");
         let profile = profile_scratch.path();
         let mut browser =
             Browser::start(&firefox_binary(), profile).expect("start Firefox for the shared app");

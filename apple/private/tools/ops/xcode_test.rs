@@ -5,7 +5,7 @@ use dx_apple_ops::xcode::{
     version_matches,
 };
 use dx_apple_ops_fake::{Fake, env, ok};
-use dx_test_scratch::{scratch, write};
+use dx_test_scratch::{tempdir, write};
 
 const PLIST: &str = "<plist><dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>15.2</string>\n</dict></plist>";
 
@@ -33,7 +33,7 @@ fn a_configured_version_matches_the_installed_short_version() {
 
 #[test]
 fn the_developer_directory_is_the_installed_xcode_of_that_version() {
-    let root = scratch("xcode-find").unwrap();
+    let root = tempdir("xcode-find");
     let wanted = install(root.path(), "Xcode-15.2.app", "15.2");
     let _other = install(root.path(), "Xcode-16.app", "16.0");
     write(root.path(), "Notes.txt", "x").unwrap();
@@ -45,7 +45,7 @@ fn the_developer_directory_is_the_installed_xcode_of_that_version() {
 
 #[test]
 fn a_preset_developer_directory_wins_only_for_the_same_version() {
-    let root = scratch("xcode-preset").unwrap();
+    let root = tempdir("xcode-preset");
     let other = install(root.path(), "Other.app", "15.2");
     let first = install(root.path(), "A.app", "15.2");
     let preset = other.to_string_lossy().into_owned();
@@ -59,7 +59,7 @@ fn a_preset_developer_directory_wins_only_for_the_same_version() {
 
 #[test]
 fn a_missing_or_unset_version_fails_instead_of_guessing() {
-    let root = scratch("xcode-missing").unwrap();
+    let root = tempdir("xcode-missing");
     let _installed = install(root.path(), "Xcode.app", "15.2");
     let missing = developer_dir("14.0", None, root.path()).unwrap_err();
     assert_eq!(missing.code, 127);

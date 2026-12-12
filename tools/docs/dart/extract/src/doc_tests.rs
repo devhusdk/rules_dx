@@ -136,7 +136,7 @@ fn parse_reads_every_flag() {
 
 #[test]
 fn rows_name_the_bad_line_and_the_unread_file() {
-    let scratch = dx_test_scratch::scratch("dart_doc_rows").unwrap();
+    let scratch = dx_test_scratch::tempdir("dart_doc_rows");
     let file = scratch.path().join("rows.tsv");
     fs::write(&file, "a\tb\nnotab\n").unwrap();
     let path = file.display().to_string();
@@ -154,7 +154,7 @@ fn rows_name_the_bad_line_and_the_unread_file() {
 
 #[test]
 fn empty_dir_keeps_the_directory_and_drops_its_entries() {
-    let scratch = dx_test_scratch::scratch("dart_doc_empty_dir").unwrap();
+    let scratch = dx_test_scratch::tempdir("dart_doc_empty_dir");
     let dir = scratch.path();
     fs::create_dir_all(dir.join("stage/pkg/lib")).unwrap();
     fs::write(dir.join("stage/pkg/lib/a.dart"), "").unwrap();

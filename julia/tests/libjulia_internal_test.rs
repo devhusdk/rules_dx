@@ -136,7 +136,7 @@ mod tests {
     #[test]
     fn julia_starts_on_the_built_library() {
         let root = julia_root();
-        let scratch = dx_test_scratch::scratch("libjulia_internal").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("libjulia_internal");
         let tree = scratch.path().join("julia");
         let copy = |from: &Path, to: &Path| {
             fs::create_dir_all(to.parent().expect("parent")).expect("mkdir");

@@ -81,7 +81,7 @@ mod tests {
     #[test]
     fn standalone_binary_runs_after_runfiles_are_copied() {
         let rel = env::var("DX_HELLO_BIN").expect("DX_HELLO_BIN is set");
-        let root_guard = dx_test_scratch::scratch("relocate").unwrap();
+        let root_guard = dx_test_scratch::tempdir("relocate");
         let root = root_guard.path();
         let runfiles = root.join("runfiles");
         relocate(&runfiles);

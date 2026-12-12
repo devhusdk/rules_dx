@@ -52,7 +52,7 @@ mod tests {
 
     #[test]
     fn response_files_keep_their_encoding() {
-        let scratch = dx_test_scratch::scratch("rsp").unwrap();
+        let scratch = dx_test_scratch::tempdir("rsp");
         let dir = scratch.path();
         let rewriter = Rewriter::new(ROOT, "");
         let text = "\"C:\\b\\out\\execroot\\_main\\bazel-out\\a.rlib\"\r\n\"/OUT:say \\\"hi\\\"\"\r\nkernel32.lib\n";
@@ -93,7 +93,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlinked_inputs_are_rewritten_by_their_resolved_root() {
-        let scratch = dx_test_scratch::scratch("resolved").unwrap();
+        let scratch = dx_test_scratch::tempdir("resolved");
         let real = scratch.path().join("out").join("execroot").join("_main");
         let sandbox = scratch
             .path()
@@ -121,7 +121,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_symlink_to_a_different_tail_teaches_no_root() {
-        let scratch = dx_test_scratch::scratch("retargeted").unwrap();
+        let scratch = dx_test_scratch::tempdir("retargeted");
         let real = scratch.path().join("out").join("execroot").join("_main");
         let sandbox = scratch.path().join("sandbox");
         fs::create_dir_all(real.join("bazel-out/bin/x/y")).unwrap();
@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn execroot_is_the_nearest_dir_with_bazel_out() {
-        let scratch = dx_test_scratch::scratch("execroot").unwrap();
+        let scratch = dx_test_scratch::tempdir("execroot");
         let dir = scratch.path();
         let cwd = dir.join("external").join("ring");
         fs::create_dir_all(dir.join("bazel-out")).unwrap();

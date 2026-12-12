@@ -136,7 +136,7 @@ mod tests {
 
     #[test]
     fn rewrites_nested_files() {
-        let scratch = dx_test_scratch::scratch("rustdoc_relativize").unwrap();
+        let scratch = dx_test_scratch::tempdir("rustdoc_relativize");
         let dir = scratch.path();
         fs::create_dir_all(dir.join("nested")).unwrap();
         fs::write(dir.join("nested/a.json"), r#"{"f":"/exec/x.rs"}"#).unwrap();

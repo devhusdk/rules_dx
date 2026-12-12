@@ -31,7 +31,7 @@ mod tests {
     }
 
     fn launch_in(name: &str, repo: &str, key: &str, coverage: Option<&Path>) -> Launch {
-        let scratch = dx_test_scratch::scratch(name).expect("scratch");
+        let scratch = dx_test_scratch::tempdir(name);
         let dir = scratch.path();
         let upstream = env::current_exe().expect("the test binary path");
         let manifest = dir.join("MANIFEST");
@@ -149,7 +149,7 @@ mod tests {
 
     #[test]
     fn passthrough_returns_under_coverage() {
-        let scratch = dx_test_scratch::scratch("dx-runfile-coverage-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-runfile-coverage-");
         let coverage = scratch.path().join("cov");
         let launch = launch(
             "passthrough_returns_under_coverage_run",

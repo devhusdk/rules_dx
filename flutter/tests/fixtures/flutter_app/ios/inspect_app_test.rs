@@ -86,7 +86,7 @@ fn simulator_platform(bytes: &[u8]) -> Option<u32> {
 
 #[test]
 fn the_app_is_an_arm64_simulator_bundle() {
-    let tmp = dx_test_scratch::scratch("inspect_app").expect("scratch must create");
+    let tmp = dx_test_scratch::tempdir("inspect_app");
     let app = bundle(&env("DX_IOS_APP"), tmp.path());
     let bundle_id = env("DX_IOS_BUNDLE_ID");
 

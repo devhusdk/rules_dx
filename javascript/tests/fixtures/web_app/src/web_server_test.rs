@@ -321,7 +321,7 @@ mod tests {
 
     #[test]
     fn missing_index_fails() {
-        let empty = dx_test_scratch::scratch("web-empty").unwrap();
+        let empty = dx_test_scratch::tempdir("web-empty");
         let root = empty.path().to_string_lossy().into_owned();
         let (code, stderr) = run_once(SERVE, &[&format!("--root={root}")]);
         assert_eq!(code, Some(2i32), "a missing index must fail");
@@ -333,7 +333,7 @@ mod tests {
 
     #[test]
     fn missing_wasm_fails() {
-        let scratch = dx_test_scratch::scratch("web-broken").unwrap();
+        let scratch = dx_test_scratch::tempdir("web-broken");
         let broken = scratch.path();
         fs::write(broken.join("index.html"), "<html></html>").expect("write index");
         fs::write(
@@ -356,7 +356,7 @@ mod tests {
             ("pwa", "{\"name\": \"app\", \"start_url\": \"/\"}"),
             ("list", "[]"),
         ] {
-            let scratch = dx_test_scratch::scratch(&format!("web-{name}")).unwrap();
+            let scratch = dx_test_scratch::tempdir(&format!("web-{name}"));
             let app = scratch.path();
             fs::write(app.join("index.html"), "<html></html>").expect("write index");
             fs::write(app.join("manifest.json"), text).expect("write manifest");

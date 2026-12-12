@@ -91,7 +91,7 @@ mod tests {
     }
 
     fn include_cleaner_findings(config: &Path, name: &str) -> String {
-        let scratch = dx_test_scratch::scratch(&format!("dx-clang-tidy-{name}-")).expect("scratch");
+        let scratch = dx_test_scratch::tempdir(&format!("dx-clang-tidy-{name}-"));
         let root = scratch.path();
         let sdk = root.join("sdk");
         fs::create_dir_all(&sdk).expect("sdk dir");
@@ -129,7 +129,7 @@ mod tests {
             !shipped.contains("no header providing"),
             "the shipped config must not demand a private SDK header: {shipped}"
         );
-        let scratch = dx_test_scratch::scratch("dx-clang-tidy-plain-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-clang-tidy-plain-");
         let plain = scratch.path().join("plain.cfg");
         fs::write(&plain, "Checks: 'misc-include-cleaner'\n").expect("plain config");
         let control = include_cleaner_findings(&plain, "control");

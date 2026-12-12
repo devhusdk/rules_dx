@@ -35,7 +35,7 @@ mod tests {
     }
 
     fn stage(name: &str) -> Env {
-        let root = dx_test_scratch::scratch(name).unwrap();
+        let root = dx_test_scratch::tempdir(name);
         let tree = root.path().join("execroot");
         fs::create_dir_all(&tree).expect("execroot");
         let tidy = root.path().join("clang-tidy");

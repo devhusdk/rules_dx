@@ -148,7 +148,7 @@ fn the_required_arguments_are_checked_in_order() {
 
 #[test]
 fn a_shard_without_symbols_names_no_symbols() {
-    let guard = dx_test_scratch::scratch("empty-ids").unwrap();
+    let guard = dx_test_scratch::tempdir("empty-ids");
     let dir = guard.path();
     write_file(dir, "book.toml", "title = \"demo\"\n");
     write_file(dir, "api.md", "# API\n");
@@ -161,7 +161,7 @@ fn a_shard_without_symbols_names_no_symbols() {
 
 #[test]
 fn a_shard_that_does_not_decode_is_refused() {
-    let guard = dx_test_scratch::scratch("bad-shard").unwrap();
+    let guard = dx_test_scratch::tempdir("bad-shard");
     let dir = guard.path();
     write_file(dir, "book.toml", "title = \"demo\"\n");
     write_file(dir, "api.md", "# API\n");
@@ -196,14 +196,14 @@ fn anchor_site(dir: &Path, guide_links: &str) -> Result<(), CheckError> {
 
 #[test]
 fn an_anchor_with_underscores_or_dashes_resolves() {
-    let guard = dx_test_scratch::scratch("anchor-ok").unwrap();
+    let guard = dx_test_scratch::tempdir("anchor-ok");
     let result = anchor_site(guard.path(), "[a](api.md#rust_library) [b](#--affected)");
     assert!(result.is_ok(), "{result:?}");
 }
 
 #[test]
 fn a_fragment_without_underscores_is_dangling() {
-    let guard = dx_test_scratch::scratch("frag-bad").unwrap();
+    let guard = dx_test_scratch::tempdir("frag-bad");
     let error = anchor_site(guard.path(), "[a](api.md#dxrustcrate)").unwrap_err();
     assert!(
         matches!(error, CheckError::DanglingFragment { .. }),
@@ -214,7 +214,7 @@ fn a_fragment_without_underscores_is_dangling() {
 
 #[test]
 fn a_collapsed_dash_anchor_is_dangling() {
-    let guard = dx_test_scratch::scratch("anchor-bad").unwrap();
+    let guard = dx_test_scratch::tempdir("anchor-bad");
     let error = anchor_site(guard.path(), "[a](#-affected)").unwrap_err();
     assert!(
         matches!(error, CheckError::DanglingAnchor { .. }),
@@ -225,7 +225,7 @@ fn a_collapsed_dash_anchor_is_dangling() {
 
 #[test]
 fn a_fragment_of_the_wrong_case_is_dangling() {
-    let guard = dx_test_scratch::scratch("frag-case").unwrap();
+    let guard = dx_test_scratch::tempdir("frag-case");
     let error = anchor_site(guard.path(), "[a](api.md#DX_RUST_CRATE)").unwrap_err();
     assert!(
         matches!(error, CheckError::DanglingFragment { .. }),
@@ -239,14 +239,14 @@ fn a_fragment_of_the_wrong_case_is_dangling() {
 
 #[test]
 fn a_percent_encoded_anchor_resolves() {
-    let guard = dx_test_scratch::scratch("anchor-pct").unwrap();
+    let guard = dx_test_scratch::tempdir("anchor-pct");
     let result = anchor_site(guard.path(), "[a](#%E4%B8%AD%E6%96%87)");
     assert!(result.is_ok(), "{result:?}");
 }
 
 #[test]
 fn a_site_with_nothing_linked_holds_together() {
-    let guard = dx_test_scratch::scratch("plain").unwrap();
+    let guard = dx_test_scratch::tempdir("plain");
     let dir = guard.path();
     write_file(dir, "book.toml", "title = \"demo\"\n");
     write_file(
@@ -269,7 +269,7 @@ fn each_unreadable_input_is_reported_with_its_path() {
         "shard.ir.pb",
         "records.json",
     ] {
-        let guard = dx_test_scratch::scratch("unreadable").unwrap();
+        let guard = dx_test_scratch::tempdir("unreadable");
         let dir = guard.path();
         write_file(dir, "book.toml", "title = \"demo\"\n");
         write_file(
@@ -310,11 +310,11 @@ fn records_site(dir: &Path, records: &str) -> Result<(), CheckError> {
 #[test]
 fn a_search_record_url_must_resolve_to_a_rendered_page() {
     let good = "[{\"url\": \"api/rust/demo/T.html\", \"title\": \"demo::T\"}]";
-    let ok_guard = dx_test_scratch::scratch("records-ok").unwrap();
+    let ok_guard = dx_test_scratch::tempdir("records-ok");
     let result = records_site(ok_guard.path(), good);
     assert!(result.is_ok(), "{result:?}");
     let bad = "[{\"title\": \"x\", \"url\": \"api/rust/demo/Gone.html\"}]";
-    let bad_guard = dx_test_scratch::scratch("records-bad").unwrap();
+    let bad_guard = dx_test_scratch::tempdir("records-bad");
     let error = records_site(bad_guard.path(), bad).unwrap_err();
     assert!(
         matches!(error, CheckError::RecordUrl { ref url } if url == "api/rust/demo/Gone.html"),

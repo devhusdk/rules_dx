@@ -31,7 +31,7 @@ mod tests {
 
     #[test]
     fn clean_file_gives_an_empty_report() {
-        let scratch = dx_test_scratch::scratch("julia-jet").unwrap();
+        let scratch = dx_test_scratch::tempdir("julia-jet");
         let (out, report) = run(scratch.path(), "clean.jl");
         assert_exit_code(&out, 0);
         assert_eq!(fs::read_to_string(report).unwrap(), "");
@@ -39,7 +39,7 @@ mod tests {
 
     #[test]
     fn undefined_global_is_reported_at_its_line() {
-        let scratch = dx_test_scratch::scratch("julia-jet").unwrap();
+        let scratch = dx_test_scratch::tempdir("julia-jet");
         let (out, report) = run(scratch.path(), "buggy.jl");
         assert_exit_code(&out, 0);
         let body = fs::read_to_string(report).unwrap();

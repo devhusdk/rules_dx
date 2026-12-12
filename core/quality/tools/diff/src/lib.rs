@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn run_exits_zero_and_prints_nothing_for_equal_files() {
-        let dir = dx_test_scratch::scratch("dx-diff-same-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-diff-same-");
         let (old, new) = (dir.path().join("a"), dir.path().join("b"));
         fs::write(&old, "x\n").expect("write");
         fs::write(&new, "x\n").expect("write");
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn run_exits_one_and_names_both_files_when_they_differ() {
-        let dir = dx_test_scratch::scratch("dx-diff-differ-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-diff-differ-");
         let (old, new) = (dir.path().join("a"), dir.path().join("b"));
         fs::write(&old, "x\n").expect("write");
         fs::write(&new, "y\n").expect("write");
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn run_reports_a_missing_file() {
-        let dir = dx_test_scratch::scratch("dx-diff-missing-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-diff-missing-");
         let missing = dir.path().join("missing");
         let mut out = Vec::new();
         let error = run(&args(&[&missing, &missing]), &mut out).expect_err("missing file");

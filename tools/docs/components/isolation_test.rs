@@ -56,7 +56,7 @@ mod tests {
             .chars()
             .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '-' })
             .collect();
-        let scratch = dx_test_scratch::scratch(&format!("{label}-{slug}")).unwrap();
+        let scratch = dx_test_scratch::tempdir(&format!("{label}-{slug}"));
         for &(var, package) in stages {
             stage(var, package, scratch.path());
         }
@@ -65,7 +65,7 @@ mod tests {
 
     #[test]
     fn plugins_in_an_extended_config_are_rejected_and_never_loaded() {
-        let scratch = dx_test_scratch::scratch("vue-hostile").unwrap();
+        let scratch = dx_test_scratch::tempdir("vue-hostile");
         let root = scratch.path();
         stage("DX_HOSTILE_FILES", "fixture/hostile/", root);
         let output = launch(&launcher(), root, "tsconfig.json", "src/Hostile.vue");

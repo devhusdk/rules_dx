@@ -171,7 +171,7 @@ fn trivy_image_config_tool(
 
 #[test]
 fn trivy_image_config_reports_the_image_on_the_build_file() {
-    let layout = dx_test_scratch::scratch("dx-quality-").expect("layout");
+    let layout = dx_test_scratch::tempdir("dx-quality-");
     let image = layout.path().join("image");
     std::fs::create_dir_all(image.join("blobs/sha256")).expect("blobs");
     std::fs::write(image.join("oci-layout"), "{}").expect("marker");

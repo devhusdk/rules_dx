@@ -31,7 +31,7 @@ fn str_of(path: &Path) -> &str {
 
 #[test]
 fn symbolizes_known_function_from_the_pdb() {
-    let scratch = dx_test_scratch::scratch("pdb-symbolize").unwrap();
+    let scratch = dx_test_scratch::tempdir("pdb-symbolize");
     let tmp = scratch.path();
     let exe = tmp.join("known.exe");
     let pdb = tmp.join("known.pdb");
@@ -125,7 +125,7 @@ fn pdb_of_another_binary_fails() {
 
 #[test]
 fn truncated_pdb_fails() {
-    let scratch = dx_test_scratch::scratch("pdb-truncated").unwrap();
+    let scratch = dx_test_scratch::tempdir("pdb-truncated");
     let tmp = scratch.path();
     let bytes = dx_testing::read_bytes(&known_pdb());
     let short = tmp.join("short.pdb");

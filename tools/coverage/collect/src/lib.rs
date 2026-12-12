@@ -456,7 +456,7 @@ mod tests {
 
     #[test]
     fn remove_scratch_removes_a_file() {
-        let scratch = dx_test_scratch::scratch("dx-collect-file-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-collect-file-");
         let file = scratch.path().join("merged.profdata");
         fs::write(&file, "data").unwrap();
         remove_scratch(&file);
@@ -465,7 +465,7 @@ mod tests {
 
     #[test]
     fn remove_scratch_removes_a_directory_tree() {
-        let scratch = dx_test_scratch::scratch("dx-collect-tree-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-collect-tree-");
         let dir = scratch.path().join("profile");
         fs::create_dir_all(dir.join("nested")).unwrap();
         fs::write(dir.join("nested").join("a.profraw"), "data").unwrap();
@@ -475,7 +475,7 @@ mod tests {
 
     #[test]
     fn remove_scratch_ignores_a_missing_path() {
-        let scratch = dx_test_scratch::scratch("dx-collect-missing-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-collect-missing-");
         let missing = scratch.path().join("absent");
         remove_scratch(&missing);
         assert!(!missing.exists());

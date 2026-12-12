@@ -373,7 +373,7 @@ mod tests {
             .find(|case| case.status() == 0i32 && !case.input.is_empty())
             .expect("an accepted case with inputs");
         let expected = validate_case(case).expect("accepted case").outputs;
-        let scratch = dx_test_scratch::scratch("input-validation").unwrap();
+        let scratch = dx_test_scratch::tempdir("input-validation");
         let output = scratch.path().join("outputs");
         let bin = env_file("DX_INPUT_VALIDATION");
         let mut command = Command::new(bin);
@@ -406,7 +406,7 @@ mod tests {
             .iter()
             .find(|case| case.status() == 1i32)
             .expect("a rejected case");
-        let scratch = dx_test_scratch::scratch("input-validation-reject").unwrap();
+        let scratch = dx_test_scratch::tempdir("input-validation-reject");
         let output = scratch.path().join("outputs");
         let mut command = Command::new(binary());
         for name in INPUTS {
@@ -732,7 +732,7 @@ mod tests {
 
     #[cfg(unix)]
     fn bazel_args_of(job: &str, step: &Value, bazel_config: &str) -> String {
-        let scratch = dx_test_scratch::scratch("consumer_step_flags").unwrap();
+        let scratch = dx_test_scratch::tempdir("consumer_step_flags");
         let bin = scratch.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
         let fake = bin.join("bazel");
@@ -811,7 +811,7 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         for (affected, scope) in [("true", "--affected"), ("false", "//...")] {
-            let scratch = dx_test_scratch::scratch("consumer_checks_step").unwrap();
+            let scratch = dx_test_scratch::tempdir("consumer_checks_step");
             let root = scratch.path();
             let bin = root.join("bin");
             fs::create_dir_all(&bin).unwrap();

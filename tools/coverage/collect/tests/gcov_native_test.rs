@@ -71,7 +71,7 @@ mod tests {
 
     fn setup(name: &str) -> Run {
         let fixture = read_fixture("GCOV_FIXTURE");
-        let scratch = dx_test_scratch::scratch(name).expect("scratch");
+        let scratch = dx_test_scratch::tempdir(name);
         let base = scratch.path().to_path_buf();
         let root = base.join("root");
         let coverage_dir = base.join("cov");
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn merged_runs_add_hit_counts() {
         let source = "cc/tests/fixtures/gcc_coverage/lib.c";
-        let merge_scratch = dx_test_scratch::scratch("merged").expect("scratch");
+        let merge_scratch = dx_test_scratch::tempdir("merged");
         let merge_dir = merge_scratch.path();
         let mut single = Vec::new();
         for name in ["first", "second"] {

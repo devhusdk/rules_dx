@@ -48,7 +48,7 @@ fn lock_entries_render_as_package_urls() {
 }
 
 fn scratch_dir() -> dx_test_scratch::TempDir {
-    dx_test_scratch::scratch("dx-release-lib-").expect("scratch")
+    dx_test_scratch::tempdir("dx-release-lib-")
 }
 
 fn write_artifact(dir: &Path, name: &str, data: &[u8]) -> PathBuf {

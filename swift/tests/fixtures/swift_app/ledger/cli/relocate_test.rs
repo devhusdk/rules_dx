@@ -7,7 +7,7 @@ mod tests {
 
     #[test]
     fn relocated_binary_runs_and_embeds_no_build_path() {
-        let scratch = dx_test_scratch::scratch("reloc dir").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("reloc dir");
         let work = scratch.path();
         let ledger = work.join("ledger");
         copy_executable(&env_rlocation("LEDGER"), &ledger);

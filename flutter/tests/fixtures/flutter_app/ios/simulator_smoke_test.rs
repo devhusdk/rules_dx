@@ -166,7 +166,7 @@ fn the_app_launches_on_the_booted_template() {
     step(start, "find");
     let deadline = Instant::now() + Duration::from_secs(40);
 
-    let scratch = dx_test_scratch::scratch("simulator_app").expect("scratch must create");
+    let scratch = dx_test_scratch::tempdir("simulator_app");
     let app = bundle(&env("DX_SIMCTL_APP"), scratch.path());
     let app = app.to_string_lossy();
     let bundle_id = env("DX_SIMCTL_BUNDLE_ID");

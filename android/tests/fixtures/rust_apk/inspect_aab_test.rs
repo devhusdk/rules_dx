@@ -30,7 +30,7 @@ mod tests {
         let min_sdk = dx_testing::env_text("INSPECT_MIN_SDK");
         let version_code = dx_testing::env_text("INSPECT_VERSION_CODE");
         let version_name = dx_testing::env_text("INSPECT_VERSION_NAME");
-        let scratch = dx_test_scratch::scratch("inspect_aab").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("inspect_aab");
         let tmp = scratch.path();
 
         let facts = [

@@ -91,7 +91,7 @@ mod tests {
     fn the_home_rc_drops_the_shared_output_base_on_every_host() {
         let script = dx_testing::env_file("DX_SETUP_STARTUP_SH");
         for host in HOSTS {
-            let scratch = dx_test_scratch::scratch("setup_startup").unwrap();
+            let scratch = dx_test_scratch::tempdir("setup_startup");
             let work = scratch.path();
             let home = work.join("home");
             let profile = if host.own_profile {
@@ -154,7 +154,7 @@ mod tests {
             .expect("the root rc step");
         let windows = dx_testing::env_file("DX_SETUP_WINDOWS_SH");
         for (os, extra) in [("Linux", None), ("Windows", Some(&windows))] {
-            let scratch = dx_test_scratch::scratch("setup_root_rc").unwrap();
+            let scratch = dx_test_scratch::tempdir("setup_root_rc");
             let work = scratch.path();
             let temp = work.join("temp");
             fs::create_dir_all(&temp).expect("temp");

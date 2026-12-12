@@ -106,7 +106,7 @@ exit "${PROBE_EXIT:-0}"
 
     #[test]
     fn a_launcher_runs_the_planned_argv_with_the_planned_environment() {
-        let scratch = dx_test_scratch::scratch("e2e").unwrap();
+        let scratch = dx_test_scratch::tempdir("e2e");
         let dir = scratch.path();
         let sub = dir.join("work");
         fs::create_dir_all(&sub).expect("work");
@@ -163,7 +163,7 @@ exit "${PROBE_EXIT:-0}"
 
     #[test]
     fn a_launcher_keeps_ambient_values_over_its_defaults() {
-        let scratch = dx_test_scratch::scratch("ambient").unwrap();
+        let scratch = dx_test_scratch::tempdir("ambient");
         let dir = scratch.path();
         let (run, _, _) = run_launcher(
             dir,
@@ -183,7 +183,7 @@ exit "${PROBE_EXIT:-0}"
 
     #[test]
     fn a_launcher_passes_the_runtime_exit_code_through() {
-        let scratch = dx_test_scratch::scratch("exit").unwrap();
+        let scratch = dx_test_scratch::tempdir("exit");
         let dir = scratch.path();
         let (run, _, _) = run_launcher(
             dir,
@@ -198,7 +198,7 @@ exit "${PROBE_EXIT:-0}"
 
     #[test]
     fn a_launcher_ignores_the_inherited_manifest() {
-        let scratch = dx_test_scratch::scratch("inherited").unwrap();
+        let scratch = dx_test_scratch::tempdir("inherited");
         let dir = scratch.path();
         let parent = dir.join("parent");
         fs::create_dir_all(&parent).expect("parent");
@@ -309,7 +309,7 @@ fn a_descriptor_is_named_after_the_launcher() {
 
 #[test]
 fn a_descriptor_names_every_launch_input() {
-    let scratch = dx_test_scratch::scratch("descriptor").unwrap();
+    let scratch = dx_test_scratch::tempdir("descriptor");
     let dir = scratch.path();
     let path = write_at(
         dir,
@@ -326,7 +326,7 @@ fn a_descriptor_names_every_launch_input() {
 
 #[test]
 fn an_incomplete_descriptor_names_the_missing_key() {
-    let scratch = dx_test_scratch::scratch("incomplete").unwrap();
+    let scratch = dx_test_scratch::tempdir("incomplete");
     let dir = scratch.path();
     for missing in ["entry", "node", "require", "wrapper"] {
         let mut body = String::new();
@@ -348,7 +348,7 @@ fn an_incomplete_descriptor_names_the_missing_key() {
 
 #[test]
 fn a_repeated_single_key_fails() {
-    let scratch = dx_test_scratch::scratch("repeated").unwrap();
+    let scratch = dx_test_scratch::tempdir("repeated");
     let dir = scratch.path();
     let path = write_at(
         dir,
@@ -364,7 +364,7 @@ fn a_repeated_single_key_fails() {
 
 #[test]
 fn a_launcher_runs_node_flags_before_the_entry_and_script_args_after() {
-    let scratch = dx_test_scratch::scratch("flags").unwrap();
+    let scratch = dx_test_scratch::tempdir("flags");
     let dir = scratch.path();
     let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
     let args = [
@@ -410,7 +410,7 @@ fn a_launcher_runs_node_flags_before_the_entry_and_script_args_after() {
 
 #[test]
 fn a_launcher_reads_its_own_descriptor_and_not_another_tools() {
-    let scratch = dx_test_scratch::scratch("own-descriptor").unwrap();
+    let scratch = dx_test_scratch::tempdir("own-descriptor");
     let dir = scratch.path();
     let first = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
     let other = staged(dir, "other", "_main/pkg/bin/other.mjs");
@@ -427,7 +427,7 @@ fn a_launcher_reads_its_own_descriptor_and_not_another_tools() {
 
 #[test]
 fn a_tool_whose_package_path_has_spaces_runs() {
-    let scratch = dx_test_scratch::scratch("spaced").unwrap();
+    let scratch = dx_test_scratch::tempdir("spaced");
     let dir = scratch.path();
     let fix = staged(dir, "tool", "_main/pkg with space/bin/tool.mjs");
     let planned = plan_in(&fix.exe, &[], dir).expect("plan");
@@ -441,7 +441,7 @@ fn a_tool_whose_package_path_has_spaces_runs() {
 
 #[test]
 fn a_launcher_sets_the_execution_environment() {
-    let scratch = dx_test_scratch::scratch("env").unwrap();
+    let scratch = dx_test_scratch::tempdir("env");
     let dir = scratch.path();
     let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
     let planned = plan_in(&fix.exe, &[], dir).expect("plan");
@@ -474,7 +474,7 @@ fn a_launcher_sets_the_execution_environment() {
 
 #[test]
 fn a_key_below_a_mapped_directory_resolves() {
-    let scratch = dx_test_scratch::scratch("mapped-dir").unwrap();
+    let scratch = dx_test_scratch::tempdir("mapped-dir");
     let dir = scratch.path();
     let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
     let _written = write_at(
@@ -494,7 +494,7 @@ fn a_key_below_a_mapped_directory_resolves() {
 
 #[test]
 fn a_dotted_key_below_a_mapped_directory_resolves() {
-    let scratch = dx_test_scratch::scratch("mapped-dotted").unwrap();
+    let scratch = dx_test_scratch::tempdir("mapped-dotted");
     let dir = scratch.path();
     let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
     let _written = write_at(
@@ -524,7 +524,7 @@ fn a_dotted_key_below_a_mapped_directory_resolves() {
 
 #[test]
 fn a_missing_file_below_a_mapped_directory_says_so() {
-    let scratch = dx_test_scratch::scratch("mapped-absent").unwrap();
+    let scratch = dx_test_scratch::tempdir("mapped-absent");
     let dir = scratch.path();
     let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
     let _written = write_at(
@@ -557,7 +557,7 @@ fn a_missing_file_below_a_mapped_directory_says_so() {
 
 #[test]
 fn a_launcher_without_a_descriptor_names_the_file_it_read() {
-    let scratch = dx_test_scratch::scratch("no-descriptor").unwrap();
+    let scratch = dx_test_scratch::tempdir("no-descriptor");
     let dir = scratch.path();
     let exe = write_at(dir, "tool.exe", "launcher\n");
     let error = plan(&exe, &[]).expect_err("no descriptor");
@@ -571,7 +571,7 @@ fn a_launcher_without_a_descriptor_names_the_file_it_read() {
 
 #[test]
 fn a_key_the_manifest_does_not_name_says_so() {
-    let scratch = dx_test_scratch::scratch("absent-key").unwrap();
+    let scratch = dx_test_scratch::tempdir("absent-key");
     let dir = scratch.path();
     let exe = write_at(dir, "tool.exe", "launcher\n");
     let _written = write_at(
@@ -594,7 +594,7 @@ fn a_key_the_manifest_does_not_name_says_so() {
 
 #[test]
 fn a_launcher_without_its_own_runfiles_says_so() {
-    let scratch = dx_test_scratch::scratch("no-runfiles").unwrap();
+    let scratch = dx_test_scratch::tempdir("no-runfiles");
     let dir = scratch.path();
     let exe = write_at(dir, "tool.exe", "launcher\n");
     let _written = write_at(
@@ -616,7 +616,7 @@ fn a_launcher_without_its_own_runfiles_says_so() {
 
 #[test]
 fn a_launcher_resolves_a_runfiles_tree_beside_the_binary() {
-    let scratch = dx_test_scratch::scratch("tree").unwrap();
+    let scratch = dx_test_scratch::tempdir("tree");
     let dir = scratch.path();
     let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
     fs::remove_file(dir.join("tool.exe.runfiles_manifest")).expect("drop manifest");

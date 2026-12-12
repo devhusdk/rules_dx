@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn relocated_mode_fails_a_spawn_that_missed_the_cache() {
-        let scratch = dx_test_scratch::scratch("relocated_mode").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("relocated_mode");
         let dir = scratch.path();
         fs::write(dir.join("first.zst"), CACHE_FIRST).unwrap();
         fs::write(dir.join("second.zst"), CACHE_SECOND).unwrap();
@@ -244,7 +244,7 @@ mod tests {
 
     #[test]
     fn diff_mode_reads_two_logs() {
-        let scratch = dx_test_scratch::scratch("diff_mode").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("diff_mode");
         let dir = scratch.path();
         fs::write(dir.join("cache_first.log.zst"), CACHE_FIRST).unwrap();
         fs::write(dir.join("cache_second.log.zst"), CACHE_SECOND).unwrap();

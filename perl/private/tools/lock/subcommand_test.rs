@@ -7,7 +7,7 @@ mod tests {
     #[test]
     fn a_manifest_without_a_lock_is_stale() {
         let lock = dx_testing::env_rlocation("LOCK");
-        let dir = dx_test_scratch::scratch("dx-lock-subcommand-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-lock-subcommand-");
         fs::write(dir.path().join("cpanfile"), "requires 'Clone::PP';\n").expect("cpanfile");
         let output = Command::new(lock)
             .arg("--dir")

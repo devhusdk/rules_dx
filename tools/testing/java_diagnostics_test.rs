@@ -17,7 +17,7 @@ fn javac(label: &str, source: &str) -> dx_testing::Run {
 }
 
 fn pmd(source: &str) -> dx_testing::Run {
-    let ruleset_scratch = dx_test_scratch::scratch("ruleset").expect("scratch");
+    let ruleset_scratch = dx_test_scratch::tempdir("ruleset");
     let ruleset_file = ruleset_scratch.path().join("ruleset.xml");
     fs::write(
         &ruleset_file,
@@ -26,7 +26,7 @@ fn pmd(source: &str) -> dx_testing::Run {
     .expect("write ruleset");
     let ruleset = ruleset_file.to_string_lossy().into_owned();
     let original = file(source);
-    let scratch = dx_test_scratch::scratch(&format!("pmd-{source}")).expect("scratch");
+    let scratch = dx_test_scratch::tempdir(&format!("pmd-{source}"));
     let dir = scratch.path();
     let copy = dir.join(original.file_name().expect("source has a file name"));
     let _bytes = fs::copy(&original, &copy).expect("copy source");

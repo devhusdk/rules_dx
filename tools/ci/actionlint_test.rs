@@ -66,7 +66,7 @@ mod tests {
     }
 
     fn stage(files: &[(String, String)]) -> dx_test_scratch::TempDir {
-        let staged = dx_test_scratch::scratch("actionlint").unwrap();
+        let staged = dx_test_scratch::tempdir("actionlint");
         let root = staged.path();
         fs::create_dir_all(root.join(PROJECT_MARKER)).expect("project marker");
         for entry in files {

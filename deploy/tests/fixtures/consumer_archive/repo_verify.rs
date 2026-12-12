@@ -49,7 +49,7 @@ mod tests {
                 tarball.display()
             );
         }
-        let scratch_dir = dx_test_scratch::scratch(name).unwrap();
+        let scratch_dir = dx_test_scratch::tempdir(name);
         let scratch = scratch_dir.path();
         let extracted = tar(&[
             "-xzf",

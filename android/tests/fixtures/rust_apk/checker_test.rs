@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn checker_reports_each_row() {
-        let scratch = dx_test_scratch::scratch("checker").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("checker");
         let tmp = scratch.path();
         if let Ok(source) = std::env::var("CHECK_MALFORMED") {
             let _bytes = fs::copy(

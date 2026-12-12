@@ -10,7 +10,7 @@ mod tests {
     const FIXTURES: [&str; 3] = ["buggy.jl", "clean.jl", "unicode.jl"];
 
     fn lint_all() -> String {
-        let scratch = dx_test_scratch::scratch("julia-lint").unwrap();
+        let scratch = dx_test_scratch::tempdir("julia-lint");
         let dir = scratch.path();
         let files: Vec<_> = FIXTURES
             .iter()

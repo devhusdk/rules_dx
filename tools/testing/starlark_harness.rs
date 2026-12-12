@@ -496,7 +496,7 @@ mod tests {
 
     fn evaluated(value: &serde_json::Value) -> Report {
         let mut report = evaluate(value).expect("manifest evaluates");
-        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
         let resolver = Resolver::for_tree(dir).expect("tree resolver");
         evaluate_files(value, &resolver, &mut report).expect("files evaluate");
@@ -734,7 +734,7 @@ mod tests {
 
     #[test]
     fn file_entries_check_every_needle_against_raw_bytes() {
-        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
         let _unused = dx_testing::write_at(
             dir,
@@ -765,7 +765,7 @@ mod tests {
 
     #[test]
     fn a_missing_substring_reports_needle_and_path() {
-        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
         let _unused = dx_testing::write_at(dir, "_main/pkg/present.txt", b"here\n");
         let value = manifest(
@@ -785,7 +785,7 @@ mod tests {
 
     #[test]
     fn a_multiline_needle_matches_only_contiguous_lines() {
-        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
         let _unused = dx_testing::write_at(dir, "_main/pkg/joined.txt", b"a\nb\n");
         let _split = dx_testing::write_at(dir, "_main/pkg/split.txt", b"a\nx\nb\n");
@@ -809,7 +809,7 @@ mod tests {
 
     #[test]
     fn a_missing_multiline_needle_reports_only_the_missing_line() {
-        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
         let _unused = dx_testing::write_at(dir, "_main/pkg/block.txt", b"a\nb\nc\n");
         let value = manifest(
@@ -829,7 +829,7 @@ mod tests {
 
     #[test]
     fn an_out_of_order_needle_line_is_reported() {
-        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
         let _split = dx_testing::write_at(dir, "_main/pkg/split.txt", b"a\nx\nb\n");
         let value = manifest(
@@ -855,7 +855,7 @@ mod tests {
 
     #[test]
     fn a_missing_runfile_is_an_error() {
-        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
         let value = manifest(
             serde_json::json!([]),
@@ -871,7 +871,7 @@ mod tests {
     }
 
     fn endings_report(bytes: &[u8], kind: &str) -> Report {
-        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
         let _unused = dx_testing::write_at(dir, "_main/pkg/t.txt", bytes);
         let value = manifest(
@@ -913,7 +913,7 @@ mod tests {
 
     #[test]
     fn an_unknown_line_ending_kind_is_an_error() {
-        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
         let _unused = dx_testing::write_at(dir, "_main/pkg/t.txt", b"a\n");
         let value = manifest(
@@ -930,7 +930,7 @@ mod tests {
 
     #[test]
     fn a_file_entry_without_needles_is_an_error() {
-        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
         let _unused = dx_testing::write_at(dir, "_main/pkg/empty.txt", b"x\n");
         let value = manifest(
@@ -1057,7 +1057,7 @@ mod tests {
 
     #[test]
     fn run_with_rejects_an_unknown_manifest_key() {
-        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
         let exe = dx_testing::write_at(dir, "probe_test", b"stand-in");
         fs::create_dir_all(dir.join("probe_test.runfiles/_main/pkg")).expect("empty tree");

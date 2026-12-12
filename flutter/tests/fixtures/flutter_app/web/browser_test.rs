@@ -75,7 +75,7 @@ mod tests {
 
     #[test]
     fn relocated_bundle_counts_offline() {
-        let scratch = dx_test_scratch::scratch("flutter-web").unwrap();
+        let scratch = dx_test_scratch::tempdir("flutter-web");
         let relocated = scratch.path();
         let bundles = env::var("DX_BUNDLE").expect("DX_BUNDLE must be set");
         let bundle = bundles
@@ -84,7 +84,7 @@ mod tests {
             .expect("the bundle directory");
         dx_testing::copy_tree(&dx_testing::resolve_runfiles(bundle), relocated);
         let port = serve(relocated.to_path_buf());
-        let profile_scratch = dx_test_scratch::scratch("firefox-profile").unwrap();
+        let profile_scratch = dx_test_scratch::tempdir("firefox-profile");
         let profile = profile_scratch.path();
         let mut browser =
             Browser::start(&dx_testing::env_file("DX_FIREFOX"), profile).expect("start Firefox");

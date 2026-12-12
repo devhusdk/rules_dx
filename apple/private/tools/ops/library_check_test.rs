@@ -1,7 +1,7 @@
 use dx_apple_ops::library_check::run;
 use dx_apple_ops::xcode::{Tools, XCRUN};
 use dx_apple_ops_fake::{Fake, args, fail, ok};
-use dx_test_scratch::scratch;
+use dx_test_scratch::tempdir;
 use std::path::PathBuf;
 
 const SIM_LOADS: &str = "libledger.a(ledger.o):
@@ -54,7 +54,7 @@ fn check(
             other => panic!("unexpected {other:?}"),
         }
     });
-    let root = scratch("library-check").unwrap();
+    let root = tempdir("library-check");
     let report = root.path().join("cell.txt");
     let text = report.to_string_lossy().into_owned();
     let mut argv = vec![kind, text.as_str()];

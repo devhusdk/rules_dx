@@ -53,7 +53,7 @@ mod tests {
     #[test]
     fn kcov_reports_a_covered_line() {
         let (kcov, bin) = tools();
-        let scratch = dx_test_scratch::scratch("kcov_out").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("kcov_out");
         let text = report(&kcov, &[], scratch.path(), &bin);
         let covered = text
             .split("hits=\"")
@@ -70,7 +70,7 @@ mod tests {
             "--replace-src-path=^.*?/(?=(smoke.c|tools/coverage/kcov/smoke.c)$):{}/",
             cwd.display()
         );
-        let scratch = dx_test_scratch::scratch("kcov_out_lazy").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("kcov_out_lazy");
         let text = report(&kcov, &[&replace], scratch.path(), &bin);
         let kept = text
             .split("filename=\"")

@@ -2,7 +2,7 @@ use dx_apple_ops::notarize::run;
 use dx_apple_ops::util::{Cmd, Output};
 use dx_apple_ops::xcode::{CODESIGN, DITTO, PLUTIL, SPCTL, Tools, XCRUN};
 use dx_apple_ops_fake::{Fake, args, env, fail, ok};
-use dx_test_scratch::{scratch, write};
+use dx_test_scratch::{tempdir, write};
 
 const DETAILS: &str =
     "CodeDirectory v=20500 flags=0x10000(runtime) hashes=1\nSignature size=9000\n";
@@ -13,7 +13,7 @@ struct Setup {
 }
 
 fn setup(prefix: &str) -> Setup {
-    let root = scratch(prefix).unwrap();
+    let root = tempdir(prefix);
     write(root.path(), "dist/Ledger.app/Contents/Info.plist", "plist").unwrap();
     write(root.path(), "tmp/keep", "").unwrap();
     let tmp = root.path().join("tmp").to_string_lossy().into_owned();

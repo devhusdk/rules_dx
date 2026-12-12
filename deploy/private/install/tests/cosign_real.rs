@@ -54,7 +54,7 @@ mod tests {
     }
 
     fn verify(identity: &str, issuer: &str, subject: &Path) -> Result<String, String> {
-        let scratch = dx_test_scratch::scratch("cosign_verify").unwrap();
+        let scratch = dx_test_scratch::tempdir("cosign_verify");
         let scratch = scratch.path();
         let wrapper = trusting_cosign(scratch);
         let bundle = fixture("artifact.bundle");
@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn tampered_bytes_fail() {
-        let scratch = dx_test_scratch::scratch("cosign_tamper").unwrap();
+        let scratch = dx_test_scratch::tempdir("cosign_tamper");
         let scratch = scratch.path();
         let tampered = scratch.join("artifact.bin");
         let mut bytes = fs::read(fixture("artifact.bin")).expect("read");
@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn sign_blob_argv_parses_with_pinned_cosign() {
-        let scratch = dx_test_scratch::scratch("cosign_sign").unwrap();
+        let scratch = dx_test_scratch::tempdir("cosign_sign");
         let scratch = scratch.path();
         let bundle = scratch.join("out.bundle");
         let signing_config = scratch.join("signing_config.json");

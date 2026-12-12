@@ -94,7 +94,7 @@ mod tests {
     }
 
     fn assert_runfile_image(name: &str, platform: &str) {
-        let tmp = dx_test_scratch::scratch("cross").expect("scratch must create");
+        let tmp = dx_test_scratch::tempdir("cross");
         let srcdir = env::var("TEST_SRCDIR").unwrap_or_default();
         let runfiles = env::var("RUNFILES_DIR").unwrap_or(srcdir);
         let manifest = super::runfiles_manifest::manifest_file(&runfiles, tmp.path());

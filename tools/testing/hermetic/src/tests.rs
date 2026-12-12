@@ -283,7 +283,7 @@ fn passwd_and_status_name_the_real_user() {
 #[cfg(unix)]
 #[test]
 fn ambient_tools_resolve_links_once() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let bin = dir.path().join("bin");
     let usr = dir.path().join("usr bin");
     fs::create_dir_all(&bin).unwrap();
@@ -389,7 +389,7 @@ fn built_query_drops_manual_targets_from_every_pattern() {
 
 #[test]
 fn artifacts_hash_and_identify_each_listed_file() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let out = dir.path().join("bazel-out/bin");
     fs::create_dir_all(out.join("tree")).unwrap();
     let mut elf = vec![0x7f, b'E', b'L', b'F', 2, 1, 1, 0];
@@ -413,7 +413,7 @@ fn artifacts_hash_and_identify_each_listed_file() {
 
 #[test]
 fn artifacts_records_wasm32_for_modules() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let out = dir.path().join("bazel-out/bin");
     fs::create_dir_all(&out).unwrap();
     let module = b"\0asm\x01\0\0\0";
@@ -525,7 +525,7 @@ fn verify_rejects_evidence_for_other_languages() {
 
 #[test]
 fn ambient_tools_include_versioned_variants() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     for name in ["gcc-12", "g++-12", "clang-16", "gccx", "tar", "gcc-ar"] {
         fs::write(dir.path().join(dx_path::host::host_filename(name)), "").unwrap();
     }
@@ -716,7 +716,7 @@ fn the_cpp_rust_target_names_a_real_consumer() {
 #[test]
 fn the_consumer_materializes_from_dx_init() {
     let manifest = runfiles_manifest();
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let workspace = dir.path().join(&manifest.workspace_dir);
     let source = dir.path().join("rules dx source");
     materialize(&manifest, &workspace, &source, "cc").unwrap();
@@ -800,7 +800,7 @@ fn the_consumer_materializes_from_dx_init() {
 #[test]
 fn materialize_reports_each_missing_input() {
     let real = runfiles_manifest();
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let source = Path::new("/src");
     let blocked = dir.path().join("file");
     fs::write(&blocked, "").unwrap();
@@ -831,7 +831,7 @@ fn materialize_reports_each_missing_input() {
 }
 
 fn fake_host() -> FakeHost {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let root = dir.path();
     for sub in ["sbin", "bin", "sdk", "sdk/bin", "kept-sdk"] {
         fs::create_dir_all(root.join(sub)).unwrap();
@@ -966,7 +966,7 @@ fn plan_with_keep_covering_every_sdk_masks_none() {
 
 #[test]
 fn capture_keeps_exit_and_both_streams() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-capture-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-capture-");
     let tool = dx_testing::sidecar_tool(dir.path(), "out", "err", 3);
     let command = Command::new(&tool);
     let outcome = capture(command).unwrap();
@@ -1076,7 +1076,7 @@ fn each_output_root_has_its_own_dx_disk_cache() {
 
 #[test]
 fn probes_carry_the_dx_settings_only_on_build_like_verbs_of_a_rust_consumer() {
-    let scratch = dx_test_scratch::scratch("dx-hermetic-settings").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-hermetic-settings");
     let session = Session {
         workspace: scratch.path().to_path_buf(),
         ..fixture_session()
@@ -1202,7 +1202,7 @@ fn dx_windows_path_puts_bash_ahead_of_system32() {
 
 #[test]
 fn detected_windows_sh_reads_the_rules_shell_build() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     assert_eq!(detected_windows_sh(dir.path()), None);
     let repo = dir
         .path()
@@ -1321,7 +1321,7 @@ fn relocatable_rejects_only_a_pe_with_stripped_relocations() {
 
 #[test]
 fn read_head_reads_at_most_a_page() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let file = dir.path().join("bazel.exe");
     fs::write(&file, vec![0u8; 5000]).unwrap();
     assert_eq!(read_head(&file).unwrap().len(), 4096);
@@ -1335,7 +1335,7 @@ fn read_head_reads_at_most_a_page() {
 
 #[test]
 fn git_reports_clean_dirty_and_failing_trees() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let _unused2 = git(dir.path(), &["init", "-q"]).unwrap();
     assert_eq!(git(dir.path(), &["status", "--porcelain"]).unwrap(), "");
     fs::write(dir.path().join("new"), "").unwrap();
@@ -1359,7 +1359,7 @@ fn fake_elf() -> Vec<u8> {
 
 #[test]
 fn bazelisk_comes_from_the_override_then_path() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let first = dir.path().join("first");
     let second = dir.path().join("second");
     fs::create_dir_all(&first).unwrap();
@@ -1395,7 +1395,7 @@ fn bazelisk_comes_from_the_override_then_path() {
 
 #[test]
 fn bazelisk_adds_the_executable_suffix_only_on_windows() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let chosen = dir.path().join("chosen");
     fs::write(&chosen, fake_elf()).unwrap();
     let exe = dir.path().join("chosen.exe");
@@ -1409,7 +1409,7 @@ fn bazelisk_adds_the_executable_suffix_only_on_windows() {
 
 #[test]
 fn bazelisk_refuses_wrapper_scripts() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let wrapper = dir.path().join(dx_path::host::host_filename("bazel"));
     fs::write(&wrapper, "#!/usr/bin/env bash\nexec bazelisk \"$@\"\n").unwrap();
     let err = find_bazelisk(Os::host(), Some(&wrapper.to_string_lossy()), "").unwrap_err();
@@ -1454,7 +1454,7 @@ fn bazelisk_refuses_wrapper_scripts() {
 #[test]
 fn file_helpers_create_parents_and_name_the_failing_path() {
     use std::os::unix::fs::PermissionsExt as _;
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let target = dir.path().join("a/b/c.txt");
     write(&target, "hi").unwrap();
     copy(&target, &dir.path().join("d/e.txt")).unwrap();
@@ -1499,7 +1499,7 @@ fn file_helpers_create_parents_and_name_the_failing_path() {
 #[test]
 fn remove_root_clears_read_only_trees_without_following_links() {
     use std::os::unix::fs::PermissionsExt as _;
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let outside = dir.path().join("outside");
     fs::create_dir_all(&outside).unwrap();
     fs::write(outside.join("keep"), "").unwrap();
@@ -2088,7 +2088,7 @@ fn macos_evidence_is_checked_against_macos_markers() {
 
 #[test]
 fn windows_tool_dirs_lists_python_node_jdk_and_llvm() {
-    let scratch = dx_test_scratch::scratch("dx-hermetic-win").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-hermetic-win");
     let root = scratch.path().to_path_buf();
     let pf = root.join("pf");
     let local = root.join("local");
@@ -2119,7 +2119,7 @@ fn windows_tool_dirs_lists_python_node_jdk_and_llvm() {
 
 #[test]
 fn canonical_paths_have_no_verbatim_prefix() {
-    let scratch = dx_test_scratch::scratch("dx-hermetic-canonical").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-hermetic-canonical");
     let dir = scratch.path().to_path_buf();
     let real = canonical(&dir).unwrap();
     assert_eq!(dx_path::without_verbatim(&real), real);
@@ -2225,7 +2225,7 @@ fn leaks_build_host_picks_the_package_for_the_os() {
 
 #[test]
 fn windows_msvc_denies_lists_the_existing_visual_studio_and_sdk_trees() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let pf = dir.path().join("pf");
     let pf86 = dir.path().join("pf86");
     for path in [
@@ -2295,7 +2295,7 @@ fn only_the_windows_ambient_probe_takes_the_isolated_path() {
 
 #[test]
 fn windows_bash_prefers_bazel_sh_then_the_first_existing_candidate() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let file = |name: &str| {
         let path = dir.path().join(name);
         fs::write(&path, "").unwrap();
@@ -2325,7 +2325,7 @@ fn windows_bash_prefers_bazel_sh_then_the_first_existing_candidate() {
 
 #[test]
 fn rename_preset_points_the_preset_at_the_consumer_repo_name() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let layer = dir.path().join(dx_preset::PRESET_FILE);
     fs::create_dir_all(layer.parent().unwrap()).unwrap();
     fs::write(
@@ -2342,7 +2342,7 @@ fn rename_preset_points_the_preset_at_the_consumer_repo_name() {
 
 #[test]
 fn copy_latest_profile_takes_the_newest_trace() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-");
     let base = dir.path().join("base");
     fs::create_dir_all(&base).unwrap();
     let now = SystemTime::now();
@@ -2680,7 +2680,7 @@ fn plan_with_computes_denies_only_on_windows() {
 
 #[test]
 fn bazel_bin_links_an_exe_on_windows_and_writes_a_script_elsewhere() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-bazel-bin-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-bazel-bin-");
     let mut session = fixture_session();
     session.root = dir.path().to_path_buf();
     session.bazel = dir.path().join("real-bazel");
@@ -2701,7 +2701,7 @@ fn bazel_bin_links_an_exe_on_windows_and_writes_a_script_elsewhere() {
 
 #[test]
 fn windows_env_is_empty_off_windows() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-windows-env-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-windows-env-");
     let mut session = fixture_session();
     session.root = dir.path().to_path_buf();
     let home = dir.path().join("home");
@@ -2726,7 +2726,7 @@ fn windows_env_is_empty_off_windows() {
 
 #[test]
 fn external_dirs_follow_the_os() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-external-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-external-");
     let root = dir.path().join("out");
     fs::create_dir_all(root.join("base/external")).unwrap();
     fs::create_dir_all(root.join("empty")).unwrap();
@@ -2802,7 +2802,7 @@ fn applets_dir_is_empty_on_windows_and_the_coreutils_parent_elsewhere() {
 
 #[test]
 fn host_bash_is_resolved_only_on_windows() {
-    let dir = dx_test_scratch::scratch("dx-hermetic-host-bash-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-hermetic-host-bash-");
     let bash = dir.path().join("bash.exe");
     fs::write(&bash, "").unwrap();
     for os in [Os::Linux, Os::Macos] {

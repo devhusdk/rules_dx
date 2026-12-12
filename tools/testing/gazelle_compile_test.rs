@@ -82,7 +82,7 @@ mod tests {
         }
 
         fn generate(name: &str) -> Self {
-            let scratch = dx_test_scratch::scratch(name).unwrap();
+            let scratch = dx_test_scratch::tempdir(name);
             let root = scratch.path().to_path_buf();
             copy_tree(&fixture_dir(), &root);
             let run = gazelle(&root);
@@ -349,7 +349,7 @@ mod tests {
                     .split_whitespace()
                     .nth(1)
                     .expect("resolve names an import");
-                let scratch = dx_test_scratch::scratch(&format!("unresolved-{checked}")).unwrap();
+                let scratch = dx_test_scratch::tempdir(&format!("unresolved-{checked}"));
                 let root = scratch.path().to_path_buf();
                 copy_tree(&fixture_dir(), &root);
                 let kept: Vec<&str> = lines

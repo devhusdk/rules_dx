@@ -763,7 +763,7 @@ mod tests {
         let absolute = absolute_argv(&relative);
         assert!(Path::new(&absolute[0]).is_absolute());
         assert_eq!(absolute[1], relative[1]);
-        let scratch = dx_test_scratch::scratch("real-out").unwrap();
+        let scratch = dx_test_scratch::tempdir("real-out");
         let already = [out(&scratch).join("bin").join("tool").into_os_string()];
         assert_eq!(absolute_argv(&already)[0], already[0]);
         assert_eq!(absolute_argv(&[]), Vec::<OsString>::new());
@@ -786,7 +786,7 @@ mod tests {
 
     #[test]
     fn the_manifest_sits_beside_the_binary() {
-        let scratch = dx_test_scratch::scratch("real-out").unwrap();
+        let scratch = dx_test_scratch::tempdir("real-out");
         let binary = out(&scratch).join("bin").join("pydoclint");
         let env = launcher_env("pydoclint", &binary);
         assert_eq!(
@@ -800,7 +800,7 @@ mod tests {
 
     #[test]
     fn a_windows_launcher_keeps_its_own_suffix() {
-        let scratch = dx_test_scratch::scratch("real-out").unwrap();
+        let scratch = dx_test_scratch::tempdir("real-out");
         for name in ["prettier_/prettier.bat", "prettier.exe"] {
             let binary = out(&scratch).join("bin").join(name);
             let env = launcher_env("pydoclint", &binary);
@@ -816,7 +816,7 @@ mod tests {
 
     #[test]
     fn a_launcher_without_a_manifest_gets_its_runfiles_tree() {
-        let scratch = dx_test_scratch::scratch("real-out").unwrap();
+        let scratch = dx_test_scratch::tempdir("real-out");
         let binary = out(&scratch).join("bin").join("rst2html");
         let tree = out(&scratch).join("bin").join("rst2html.runfiles");
         std::fs::create_dir_all(tree.join("_main")).expect("runfiles tree");
@@ -829,7 +829,7 @@ mod tests {
 
     #[test]
     fn a_manifest_wins_over_the_tree() {
-        let scratch = dx_test_scratch::scratch("real-out").unwrap();
+        let scratch = dx_test_scratch::tempdir("real-out");
         let binary = out(&scratch).join("bin").join("rst2html");
         std::fs::create_dir_all(out(&scratch).join("bin").join("rst2html.runfiles"))
             .expect("runfiles tree");
@@ -846,7 +846,7 @@ mod tests {
 
     #[test]
     fn a_manifest_named_without_the_suffix_is_taken_when_it_exists() {
-        let dir = dx_test_scratch::scratch("dx-quality-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-quality-");
         let bare = dir.path().join("prettier");
         let named = format!("{}.runfiles_manifest", bare.display());
         std::fs::write(&named, "").expect("wrote manifest");
@@ -911,7 +911,7 @@ mod tests {
 
     #[test]
     fn a_javascript_manifest_is_taken_only_when_it_exists() {
-        let dir = dx_test_scratch::scratch("dx-quality-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-quality-");
         let binary = dir.path().join("prettier");
         std::fs::create_dir_all(dir.path().join("prettier.runfiles")).expect("runfiles tree");
         assert_eq!(launcher_env("prettier", &binary), Vec::new());
@@ -928,7 +928,7 @@ mod tests {
 
     #[test]
     fn a_tool_that_finds_its_own_tree_is_left_alone() {
-        let dir = dx_test_scratch::scratch("dx-quality-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-quality-");
         let binary = dir.path().join("biome");
         std::fs::write(dir.path().join("biome.runfiles_manifest"), "").expect("wrote manifest");
         for tool_id in ["buildifier", "biome"] {

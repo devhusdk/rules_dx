@@ -687,7 +687,7 @@ mod tests {
 
     #[test]
     fn clear_dir_removes_a_stale_tree_and_reports_what_it_cannot_remove() {
-        let dir = dx_test_scratch::scratch("release_cell").expect("scratch");
+        let dir = dx_test_scratch::tempdir("release_cell");
         let stale = dir.path().join("out");
         fs::create_dir_all(stale.join("nested")).expect("stale tree");
         fs::write(stale.join("nested/asset"), "old").expect("stale asset");

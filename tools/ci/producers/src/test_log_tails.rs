@@ -202,7 +202,7 @@ mod tests {
 
     #[test]
     fn bep_keeps_the_last_attempt_of_each_failing_test() {
-        let dir = dx_test_scratch::scratch("test_log_tails").expect("scratch");
+        let dir = dx_test_scratch::tempdir("test_log_tails");
         let log = dir.path().join("test.log");
         fs::write(&log, "boom\n").expect("log");
         let stream = [
@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn bep_counts_failures_without_a_log() {
-        let dir = dx_test_scratch::scratch("test_log_tails").expect("scratch");
+        let dir = dx_test_scratch::tempdir("test_log_tails");
         let bep = dir.path().join("bep.bin");
         let event = r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"FAILED"}}"#;
         fs::write(&bep, dx_bep_testing::encode_stream(event).expect("encode")).expect("bep");
@@ -252,7 +252,7 @@ mod tests {
 
     #[test]
     fn render_groups_the_tail_and_fences_workflow_commands() {
-        let dir = dx_test_scratch::scratch("test_log_tails").expect("scratch");
+        let dir = dx_test_scratch::tempdir("test_log_tails");
         let log = dir.path().join("test.log");
         let lines: Vec<String> = (1u32..=100u32).map(|n| format!("line {n}")).collect();
         fs::write(&log, format!("{}\n::endgroup::\n", lines.join("\n"))).expect("log");

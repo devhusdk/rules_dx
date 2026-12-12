@@ -280,7 +280,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> (TempDir, PathBuf) {
-        let dir = dx_test_scratch::scratch(&format!("haskell_config_{name}")).unwrap();
+        let dir = dx_test_scratch::tempdir(&format!("haskell_config_{name}"));
         let root =
             dx_testing::without_verbatim(&fs::canonicalize(dir.path()).expect("canonicalize"));
         (dir, root)

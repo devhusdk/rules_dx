@@ -4,7 +4,7 @@ use dx_apple_ops::app_check::{parse_loads, run};
 use dx_apple_ops::util::Output;
 use dx_apple_ops::xcode::{CODESIGN, PLUTIL, Tools, XCRUN};
 use dx_apple_ops_fake::{Fake, args, fail, ok};
-use dx_test_scratch::scratch;
+use dx_test_scratch::tempdir;
 
 const WANT: Want<'static> = Want {
     bundle_id: "com.example.ledger",
@@ -164,7 +164,7 @@ fn tool(cmd: &dx_apple_ops::util::Cmd, codesign: &str) -> Output {
 }
 
 fn check_with(bundle: &Bundle, want: &Want<'_>, arch: &str) -> Checked {
-    let root = scratch("macos-app-check").unwrap();
+    let root = tempdir("macos-app-check");
     let out_dir = root.path().join("out");
     std::fs::create_dir_all(&out_dir).unwrap();
     let archive = root.path().join("Ledger_bundle.zip");
@@ -470,7 +470,7 @@ fn an_escaping_symlink_fails_without_publishing() {
 
 #[test]
 fn a_bad_archive_fails_without_publishing() {
-    let root = scratch("macos-app-zip").unwrap();
+    let root = tempdir("macos-app-zip");
     std::fs::create_dir_all(root.path().join("out")).unwrap();
     let archive = root.path().join("Ledger_bundle.zip");
     std::fs::write(&archive, "not a zip").unwrap();

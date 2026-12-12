@@ -30,7 +30,7 @@ mod tests {
             );
         }
 
-        let scratch = dx_test_scratch::scratch("outputs").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("outputs");
         let outputs = scratch.path();
         let outputs_text = outputs.display().to_string();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();

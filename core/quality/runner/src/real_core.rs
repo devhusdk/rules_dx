@@ -1091,7 +1091,7 @@ pub(super) fn clippy_delegated_fix_applies_maybe_incorrect_only_with_unsafe() {
 
 #[test]
 pub(super) fn clippy_delegated_missing_file_fails_the_action() {
-    let scratch = dx_test_scratch::scratch("dx-delegated-clippy-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-delegated-clippy-");
     let missing = scratch.path().join("absent");
     let backend = backend_for("clippy", delegated_tool(missing), no_spawn);
     let _unused = backend
@@ -1177,7 +1177,7 @@ pub(super) fn clang_tidy_without_upstream_context_fails_closed() {
 
 #[test]
 pub(super) fn xml_check_without_a_declared_binary_fails_closed() {
-    let scratch = dx_test_scratch::scratch("dx-xml-check-missing-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-xml-check-missing-");
     let tool = RealTool {
         binary: scratch.path().join("quality_xml"),
         ..plain_tool()
@@ -1195,7 +1195,7 @@ pub(super) fn xml_check_without_a_declared_binary_fails_closed() {
 
 #[test]
 pub(super) fn rustc_delegated_missing_file_fails_the_action() {
-    let scratch = dx_test_scratch::scratch("dx-delegated-rustc-").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("dx-delegated-rustc-");
     let missing = scratch.path().join("absent");
     let backend = backend_for("rustc", delegated_tool(missing), no_spawn);
     let _unused = backend

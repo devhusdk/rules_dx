@@ -12,7 +12,7 @@ mod tests {
     }
 
     fn record(env: &[(&str, &str)]) -> Recorded {
-        let dir = dx_test_scratch::scratch("check-flags").unwrap();
+        let dir = dx_test_scratch::tempdir("check-flags");
         let recorder = dir.path().join("dx");
         let record = dir.path().join("record");
         dx_testing::executable_script(&recorder, RECORDER);
@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn nested_consumer_tests_get_the_cache_flags_but_never_the_key() {
-        let dir = dx_test_scratch::scratch("check-e2e-flags").unwrap();
+        let dir = dx_test_scratch::tempdir("check-e2e-flags");
         let recorder = dir.path().join("dx");
         let record = dir.path().join("record");
         dx_testing::executable_script(

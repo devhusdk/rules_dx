@@ -75,7 +75,7 @@ mod tests {
 
     #[test]
     fn a_missing_manifest_env_exits_one() {
-        let scratch = dx_test_scratch::scratch("starlark-harness-exit-noenv").unwrap();
+        let scratch = dx_test_scratch::tempdir("starlark-harness-exit-noenv");
         let dir = scratch.path();
         let exe = dir.join(dx_path::host::host_filename("probe_test"));
         let mut cmd = Command::new(&exe);

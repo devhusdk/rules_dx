@@ -7,7 +7,7 @@ use std::fs;
 
 #[test]
 fn replay_restores_every_root_a_capture_names_by_token() {
-    let scratch = dx_test_scratch::scratch("replay-roots").expect("scratch");
+    let scratch = dx_test_scratch::tempdir("replay-roots");
     let root = scratch.path().to_str().expect("utf8").to_owned();
     let cwd = env::current_dir().expect("cwd");
     let exec_root = cwd.to_str().expect("utf8");

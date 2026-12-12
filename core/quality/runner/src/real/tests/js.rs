@@ -260,7 +260,7 @@ fn recording_eslint(
 
 #[test]
 fn eslint_launch_keeps_argv_cwd_env_runfiles_and_diagnostics() {
-    let dir = dx_test_scratch::scratch("dx-quality-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-quality-");
     let binary = dir.path().join("eslint");
     fs::write(&binary, "launcher\n").expect("stage launcher");
     fs::write(

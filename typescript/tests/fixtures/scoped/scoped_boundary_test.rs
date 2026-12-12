@@ -49,7 +49,7 @@ mod tests {
 
     #[test]
     fn scoped_tsconfig_lists_only_its_own_sources() {
-        let dir_guard = dx_test_scratch::scratch("scoped-boundary").unwrap();
+        let dir_guard = dx_test_scratch::tempdir("scoped-boundary");
         let dir = dir_guard.path();
         stage(dir);
 

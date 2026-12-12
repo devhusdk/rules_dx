@@ -513,7 +513,7 @@ mod tests {
 
     #[test]
     fn rewrites_every_file() {
-        let dir = dx_test_scratch::scratch("dx-release-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-release-");
         fixture(dir.path());
         assert!(bump(dir.path(), "1.2.3", NEW).unwrap() > 0);
         assert!(read_file(dir.path(), "MODULE.bazel").contains("    version = \"1.2.3\","));
@@ -592,7 +592,7 @@ mod tests {
 
     #[test]
     fn a_bump_leaves_no_pin_mismatch() {
-        let dir = dx_test_scratch::scratch("dx-release-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-release-");
         fixture(dir.path());
         let _unused = bump(dir.path(), "1.2.3", NEW).unwrap();
         let dx_version = quoted_after(
@@ -606,7 +606,7 @@ mod tests {
 
     #[test]
     fn running_twice_changes_nothing() {
-        let dir = dx_test_scratch::scratch("dx-release-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-release-");
         fixture(dir.path());
         let _unused = bump(dir.path(), "1.2.3", NEW).unwrap();
         assert_eq!(bump(dir.path(), "1.2.3", NEW).unwrap(), 0);
@@ -614,7 +614,7 @@ mod tests {
 
     #[test]
     fn refuses_unknown_version_formats() {
-        let dir = dx_test_scratch::scratch("dx-release-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-release-");
         fixture(dir.path());
         for bad in ["1.2", "v1.2.3", "01.2.3", "1.2.x", "1.2.3-", ""] {
             let error = bump(dir.path(), bad, NEW).unwrap_err();
@@ -645,7 +645,7 @@ mod tests {
 
     #[test]
     fn names_a_missing_file() {
-        let dir = dx_test_scratch::scratch("dx-release-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-release-");
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
         assert!(
             matches!(error, BumpError::Io(PathIoError::Read { .. })),
@@ -656,7 +656,7 @@ mod tests {
 
     #[test]
     fn names_a_file_without_its_marker() {
-        let dir = dx_test_scratch::scratch("dx-release-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-release-");
         fixture(dir.path());
         fs::write(dir.path().join("cli/prebuilt/pins.bzl"), "x\n").unwrap();
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
@@ -669,7 +669,7 @@ mod tests {
 
     #[test]
     fn keeps_the_pins_of_an_unchanged_version() {
-        let dir = dx_test_scratch::scratch("dx-release-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-release-");
         fixture(dir.path());
         let _unused = bump(dir.path(), "0.0.0", NEW).unwrap();
         assert!(
@@ -679,7 +679,7 @@ mod tests {
 
     #[test]
     fn names_a_pins_file_without_pins() {
-        let dir = dx_test_scratch::scratch("dx-release-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-release-");
         fixture(dir.path());
         fs::write(
             dir.path().join("cli/prebuilt/pins.bzl"),
@@ -696,7 +696,7 @@ mod tests {
 
     #[test]
     fn names_a_malformed_digest_line() {
-        let dir = dx_test_scratch::scratch("dx-release-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-release-");
         fixture(dir.path());
         fs::write(dir.path().join(DIGEST_RECORD), "nospace\n").unwrap();
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
@@ -710,7 +710,7 @@ mod tests {
     #[test]
     fn rejects_bad_arguments_before_running_git() {
         let args = |list: &[&str]| list.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
-        let scratch = dx_test_scratch::scratch("dx-release-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-release-");
         let root = Some(scratch.path().join("nonexistent-checkout"));
         let error = run(&args(&["1.2.3", "--workflow-ref"]), root.clone()).unwrap_err();
         assert!(matches!(error, BumpError::WorkflowRefValue));

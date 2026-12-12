@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn scratch_materializes_and_cleans_up() {
-        let parent_tmp = dx_test_scratch::scratch("dx-materialize-").expect("materialize parent");
+        let parent_tmp = dx_test_scratch::tempdir("dx-materialize-");
         let parent = parent_tmp.path().to_path_buf();
         std::fs::create_dir_all(&parent).expect("materialize parent");
         let source = parent.join("native-taplo.toml");
@@ -322,7 +322,7 @@ mod tests {
 
     #[test]
     fn materialize_copies_closure_entry_when_link_path_exists() {
-        let parent_tmp = dx_test_scratch::scratch("dx-fallback-").expect("fallback parent");
+        let parent_tmp = dx_test_scratch::tempdir("dx-fallback-");
         let parent = parent_tmp.path().to_path_buf();
         std::fs::create_dir_all(&parent).expect("fallback parent");
         let source = parent.join("native.toml");
@@ -361,7 +361,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn materialize_rejects_symlink_directory_escape() {
-        let parent_tmp = dx_test_scratch::scratch("dx-symlink-dir-").expect("symlink parent");
+        let parent_tmp = dx_test_scratch::tempdir("dx-symlink-dir-");
         let parent = parent_tmp.path().to_path_buf();
         let outside = parent.join("outside");
         std::fs::create_dir_all(&outside).expect("outside dir");
@@ -388,7 +388,7 @@ mod tests {
 
     #[test]
     fn materialize_rejects_a_directory_source() {
-        let parent_tmp = dx_test_scratch::scratch("dx-mirror-dir-").expect("mirror dir parent");
+        let parent_tmp = dx_test_scratch::tempdir("dx-mirror-dir-");
         let parent = parent_tmp.path().to_path_buf();
         let outside = parent.join("outside");
         std::fs::create_dir_all(outside.join("nested")).expect("outside dir");
@@ -411,7 +411,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn materialize_rejects_symlink_file_overwrite() {
-        let parent_tmp = dx_test_scratch::scratch("dx-symlink-file-").expect("symlink parent");
+        let parent_tmp = dx_test_scratch::tempdir("dx-symlink-file-");
         let parent = parent_tmp.path().to_path_buf();
         let outside = parent.join("secret");
         std::fs::write(&outside, b"secret\n").expect("outside file");
@@ -617,8 +617,7 @@ mod tests {
 
     #[test]
     fn delivered_env_matches_the_policy() {
-        let parent =
-            dx_test_scratch::scratch("delivered_env_matches_the_policy").expect("scratch parent");
+        let parent = dx_test_scratch::tempdir("delivered_env_matches_the_policy");
         let scratch = Scratch::create(parent.path()).expect("scratch");
         let root = scratch.root().to_owned();
         let env = hermetic_env(&root, &[], &hostile_ambient());
@@ -782,7 +781,7 @@ mod tests {
     }
 
     fn descendant_scratch() -> dx_test_scratch::TempDir {
-        dx_test_scratch::scratch("dx-descendant-").expect("descendant marker scratch")
+        dx_test_scratch::tempdir("dx-descendant-")
     }
 
     #[test]

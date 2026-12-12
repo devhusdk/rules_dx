@@ -114,7 +114,7 @@ mod tests {
     #[test]
     fn dx_passes_host_check() {
         let dx = dx_testing::env_file("DX_PREFLIGHT_DX");
-        let scratch_tmp = dx_test_scratch::scratch("preflight-host").unwrap();
+        let scratch_tmp = dx_test_scratch::tempdir("preflight-host");
         let scratch = scratch_tmp.path().to_path_buf();
         let output = dx_testing::command_for(&dx, &[])
             .expect("dx command")

@@ -679,7 +679,7 @@ fn extract(json: &Path, out: &Path) -> Result<(i32, String), String> {
 
 #[test]
 fn the_converter_rejects_a_new_format_and_truncated_json() {
-    let dir_tmp = dx_test_scratch::scratch("ruby-extract").unwrap();
+    let dir_tmp = dx_test_scratch::tempdir("ruby-extract");
     let dir = dir_tmp.path().to_path_buf();
     let json = fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("driver json");
     assert!(json.contains("\"format\": 1,"));

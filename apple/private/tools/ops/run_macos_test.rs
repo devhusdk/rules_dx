@@ -4,7 +4,7 @@ use dx_apple_ops::run_macos::run;
 use dx_apple_ops::util::Output;
 use dx_apple_ops::xcode::{DITTO, PLUTIL, Tools};
 use dx_apple_ops_fake::{Fake, args, env, fail, ok};
-use dx_test_scratch::{scratch, write};
+use dx_test_scratch::{tempdir, write};
 
 fn tools(fake: &Fake) -> Tools<'_> {
     Tools {
@@ -29,7 +29,7 @@ fn scripted(app: bool) -> Fake {
 
 #[test]
 fn the_app_is_unpacked_and_run_with_the_arguments() {
-    let root = scratch("macos-run").unwrap();
+    let root = tempdir("macos-run");
     write(root.path(), "Ledger.zip", "PK").unwrap();
     let zipped = root
         .path()
@@ -62,7 +62,7 @@ fn the_app_is_unpacked_and_run_with_the_arguments() {
 
 #[test]
 fn the_exit_code_of_the_app_is_kept() {
-    let root = scratch("macos-code").unwrap();
+    let root = tempdir("macos-code");
     write(root.path(), "Ledger.zip", "PK").unwrap();
     let zipped = root
         .path()
@@ -98,7 +98,7 @@ fn a_missing_archive_or_argument_fails_before_running_anything() {
 
 #[test]
 fn a_host_without_ditto_fails_with_127() {
-    let root = scratch("macos-noditto").unwrap();
+    let root = tempdir("macos-noditto");
     write(root.path(), "Ledger.zip", "PK").unwrap();
     let zipped = root
         .path()
@@ -118,7 +118,7 @@ fn a_host_without_ditto_fails_with_127() {
 
 #[test]
 fn an_archive_without_an_app_fails() {
-    let root = scratch("macos-noapp").unwrap();
+    let root = tempdir("macos-noapp");
     write(root.path(), "Ledger.zip", "PK").unwrap();
     let zipped = root
         .path()
@@ -134,7 +134,7 @@ fn an_archive_without_an_app_fails() {
 
 #[test]
 fn a_failed_unpack_keeps_the_ditto_exit_code() {
-    let root = scratch("macos-badzip").unwrap();
+    let root = tempdir("macos-badzip");
     write(root.path(), "Ledger.zip", "PK").unwrap();
     let zipped = root
         .path()

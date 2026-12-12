@@ -73,7 +73,7 @@ const DEEP: &str = r##"<!DOCTYPE html>
 "##;
 
 fn site(name: &str) -> dx_test_scratch::TempDir {
-    let guard = dx_test_scratch::scratch(name).unwrap();
+    let guard = dx_test_scratch::tempdir(name);
     let dir = guard.path();
     write_file(dir, "index.html", HOME);
     write_file(dir, "page.html", PAGE);
@@ -309,7 +309,7 @@ fn a_page_without_a_title_or_heading_fails() {
 
 #[test]
 fn an_empty_site_fails() {
-    let guard = dx_test_scratch::scratch("rendered-empty").unwrap();
+    let guard = dx_test_scratch::tempdir("rendered-empty");
     let dir = guard.path();
     let findings = check_rendered(&rendered(dir), &[]);
     assert!(
@@ -531,7 +531,7 @@ fn an_unreadable_search_index_is_reported_with_its_path() {
 
 #[test]
 fn a_missing_root_is_reported_as_unlisted() {
-    let guard = dx_test_scratch::scratch("rendered-no-root").unwrap();
+    let guard = dx_test_scratch::tempdir("rendered-no-root");
     let root = guard.path().join("absent");
     let findings = check_rendered(&rendered(&root), &[]);
     assert!(
@@ -558,7 +558,7 @@ fn a_vanished_page_fails_the_forbid_scan() {
 
 #[test]
 fn an_asset_resolves_to_its_exact_or_hashed_file() {
-    let guard = dx_test_scratch::scratch("rendered-asset-resolve").unwrap();
+    let guard = dx_test_scratch::tempdir("rendered-asset-resolve");
     let dir = guard.path();
     write_file(dir, "css/general-0a1b.css", "");
     write_file(dir, "book.js", "");
@@ -575,7 +575,7 @@ fn an_asset_resolves_to_its_exact_or_hashed_file() {
 
 #[test]
 fn an_asset_that_is_missing_or_repeated_is_refused() {
-    let guard = dx_test_scratch::scratch("rendered-asset-refused").unwrap();
+    let guard = dx_test_scratch::tempdir("rendered-asset-refused");
     let dir = guard.path();
     write_file(dir, "css/general.css", "");
     write_file(dir, "css/general-00ff.css", "");

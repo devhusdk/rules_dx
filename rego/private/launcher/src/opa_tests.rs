@@ -76,7 +76,7 @@ fn fake_runfiles(dir: &Path) -> PathBuf {
 
 #[test]
 fn stages_from_a_manifest_only_runfiles() {
-    let scratch = dx_test_scratch::scratch("rego_launcher_stage").unwrap();
+    let scratch = dx_test_scratch::tempdir("rego_launcher_stage");
     let dir = scratch.path().to_path_buf();
     let exe = fake_runfiles(&dir);
     let resolver = Resolver::for_executable(&exe).unwrap();
@@ -96,7 +96,7 @@ fn stages_from_a_manifest_only_runfiles() {
 
 #[test]
 fn names_the_missing_opa() {
-    let scratch = dx_test_scratch::scratch("rego_launcher_noopa").unwrap();
+    let scratch = dx_test_scratch::tempdir("rego_launcher_noopa");
     let dir = scratch.path().to_path_buf();
     let exe = fake_runfiles(&dir);
     fs::write(dir.join("desc"), GOOD).unwrap();

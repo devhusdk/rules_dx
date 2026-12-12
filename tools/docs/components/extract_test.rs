@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn the_converter_fails_without_writing_on_bad_metadata() {
-        let scratch = dx_test_scratch::scratch("component_extract").unwrap();
+        let scratch = dx_test_scratch::tempdir("component_extract");
         let dir = scratch.path();
         let meta = fs::read_to_string(dx_testing::env_file("DX_FIXTURE_META")).expect("meta");
         let cases = [

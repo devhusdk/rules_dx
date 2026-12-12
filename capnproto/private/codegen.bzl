@@ -6,6 +6,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//core:resources.bzl", "dx_tiny_resources")
 load("//core:stage.bzl", "check_import_paths")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_package_file", "codegen_rust_library_kwargs", "codegen_srcjar", "codegen_tree_file")
@@ -311,6 +312,7 @@ def _rust_srcs_impl(ctx):
         outputs = generated + [lib],
         arguments = [args],
         mnemonic = "CapnpRust",
+        resource_set = dx_tiny_resources,
         progress_message = "capnp compile --rust " + display_label(ctx.attr.library.label),
     )
     return [

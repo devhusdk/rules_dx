@@ -1,6 +1,7 @@
 """The rule that runs moc, uic, rcc, lrelease and qmltyperegistrar for one Qt target."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//core:resources.bzl", "dx_tiny_resources")
 load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", "QT_TOOL_ENV")
 load(":providers.bzl", "QtInfo")
 load(":text.bzl", "qt_identifier", "qt_module_path", "qt_qmldir", "qt_qrc", "qt_relative", "qt_stem", "qt_version_parts")
@@ -81,6 +82,7 @@ def _collect(ctx, metatypes):
         outputs = [out],
         env = QT_TOOL_ENV,
         mnemonic = "QtMocCollect",
+        resource_set = dx_tiny_resources,
         progress_message = "Collecting moc metatypes for %{label}",
     )
     return out

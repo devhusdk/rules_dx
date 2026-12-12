@@ -1,0 +1,185 @@
+use super::{NO_ADVISORIES, clean_runner, consumer_harness, manifest_of, named, run_with};
+use crate::audit_live_tests::write_advisory;
+use crate::test_support::Harness;
+use dx_adopt::dependency_sets;
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::lock_hubs;
+
+const GEMFILE_LOCK: &str = "GEM\n  remote: https://rubygems.org/\n  specs:\n    rack (2.2.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  rack\n";
+const RACK_ADVISORY: &str = r#"[{
+        "id": "GHSA-rack-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "RubyGems", "name": "rack"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "2.0.0"}, {"fixed": "2.2.8"}]}]
+        }]
+    }]"#;
+const COMPOSER_MODULE: &str = "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//apps/php:vendor.lock.json\")\n";
+const COMPOSER_LOCK: &str = r#"{"packages": [{"name": "psr/http-message", "version": "v2.0", "dist": {"reference": "402d35bc"}}], "packages-dev": []}"#;
+const COMPOSER_ADVISORY: &str = r#"[{
+        "id": "GHSA-psr-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Packagist", "name": "psr/http-message"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0.0"}, {"fixed": "2.1.0"}]}]
+        }]
+    }]"#;
+const OPAM_ADVISORY: &str = r#"[{
+        "id": "OSV-OPAM-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "opam", "name": "astring"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.8.6"}]}]
+        }]
+    }]"#;
+
+fn pinned_module() -> String {
+    let lock = lock_hubs::lock_of("ruby").expect("ruby lock");
+    format!(
+        "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//apps/rb:{lock}\")\n"
+    )
+}
+
+fn pinned_harness(name: &str) -> Harness {
+    let harness = consumer_harness(name, &pinned_module(), false);
+    harness.write_source(
+        &format!("apps/rb/{}", manifest_of(Ecosystem::Ruby)),
+        "source \"https://rubygems.org\"\ngem \"rack\"\n",
+    );
+    harness.write_source(
+        &format!(
+            "apps/rb/{}",
+            dependency_sets::gemfile_lock().expect("state")
+        ),
+        GEMFILE_LOCK,
+    );
+    harness.write_source(
+        &format!("apps/rb/{}", lock_hubs::lock_of("ruby").expect("ruby lock")),
+        "{\"ecosystem\": \"ruby\", \"packages\": []}\n",
+    );
+    harness
+}
+
+#[test]
+fn consumer_ruby_set_reads_its_gemfile_lock_and_the_rubygems_snapshot() {
+    let harness = pinned_harness("ruby-vuln");
+    write_advisory(&harness, "rubygems", RACK_ADVISORY);
+    let runner = clean_runner();
+    let (code, out, err) = run_with(&["security", "--output=json", "gems"], &runner, &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(out.contains("vuln/GHSA-rack-0001"), "{out}");
+    assert!(
+        out.contains(&format!(
+            "apps/rb/{}",
+            dependency_sets::gemfile_lock().expect("state")
+        )),
+        "{out}"
+    );
+    assert!(!out.contains("pypi"), "{out}");
+    harness.write_source(
+        "security.toml",
+        "schema_version = 1\n[[exception]]\nadvisory = \"GHSA-rack-0001\"\n\
+         package = \"rack\"\nset = \"gems\"\nversions = \">= 2.0.0\"\n\
+         reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
+    );
+    let (code_11, out_12, err_10) =
+        run_with(&["security", "--output=json", "gems"], &runner, &harness);
+    assert_eq!(code_11, 0i32, "{out_12}{err_10}");
+    assert!(!out_12.contains("vuln/GHSA"), "{out_12}");
+}
+
+#[test]
+fn consumer_composer_set_reads_its_composer_lock_and_the_packagist_snapshot() {
+    let harness = consumer_harness("composer-vuln", COMPOSER_MODULE, false);
+    harness.write_source(
+        &format!(
+            "apps/php/{}",
+            dependency_sets::composer_lock().expect("hub")
+        ),
+        COMPOSER_LOCK,
+    );
+    harness.write_source("apps/php/vendor.lock.json", "{}");
+    write_advisory(&harness, "packagist", COMPOSER_ADVISORY);
+    let runner = clean_runner();
+    let (code, out, err) = run_with(&["security", "--output=json", "vendor"], &runner, &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(out.contains("vuln/GHSA-psr-0001"), "{out}");
+    assert!(
+        out.contains(&format!(
+            "apps/php/{}",
+            dependency_sets::composer_lock().expect("hub")
+        )),
+        "{out}"
+    );
+}
+
+fn opam_module() -> String {
+    format!(
+        "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"ocaml_app\", lock = \"//apps/ml:{}\")\n",
+        named(Ecosystem::Opam, ".json")
+    )
+}
+
+#[test]
+fn consumer_opam_set_reads_its_opam_locked_and_the_opam_snapshot() {
+    let harness = consumer_harness("opam-vuln", &opam_module(), false);
+    harness.write_source("apps/ml/ocaml_app.opam", "opam-version: \"2.0\"\n");
+    harness.write_source(
+        &format!("apps/ml/{}", named(Ecosystem::Opam, ".json")),
+        r#"{"ecosystem": "opam", "inputs": {"ocaml_app.opam": "00", "ocaml_app.opam.locked": "11"}, "packages": []}"#,
+    );
+    harness.write_source(
+        "apps/ml/ocaml_app.opam.locked",
+        "opam-version: \"2.0\"\ndepends: [\n  \"astring\" {= \"0.8.5\"}\n]\n",
+    );
+    write_advisory(&harness, "opam", OPAM_ADVISORY);
+    let runner = clean_runner();
+    let (code, out, err) = run_with(
+        &["security", "--output=json", "ocaml_app"],
+        &runner,
+        &harness,
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(out.contains("vuln/OSV-OPAM-0001"), "{out}");
+    assert!(out.contains("apps/ml/ocaml_app.opam.locked"), "{out}");
+}
+
+#[test]
+fn consumer_ruby_missing_snapshot_fails_and_is_never_clean() {
+    for extra in [None, Some("--offline")] {
+        let harness = pinned_harness("ruby-missing");
+        write_advisory(&harness, "pypi", NO_ADVISORIES);
+        let runner = clean_runner();
+        let mut argv = vec!["security", "--output=json"];
+        argv.extend(extra);
+        argv.push("gems");
+        let (code, out, err) = run_with(&argv, &runner, &harness);
+        assert_ne!(code, 0i32, "{extra:?} {out}{err}");
+        assert!(out.contains("failed to assess gems"), "{out}{err}");
+        assert!(out.contains("rubygems advisories"), "{out}{err}");
+        assert!(!out.contains("no advisory coverage"), "{out}");
+        assert!(!out.contains("audit_security_clean"), "{out}");
+        if extra.is_some() {
+            assert!(out.contains("offline_required"), "{out}{err}");
+        }
+    }
+}
+
+#[test]
+fn consumer_pinned_license_uses_the_ecosystem_inventory_keys() {
+    let harness = pinned_harness("pinned-license");
+    let runner = clean_runner();
+    let (_, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
+    assert!(out.contains("rack"), "{out}{err}");
+    assert!(out.contains("UNKNOWN"), "{out}");
+    assert!(!out.contains("failed to assess"), "{out}");
+    harness.write_source(
+        "license.toml",
+        "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\", \"Apache-2.0\"]\nreview = []\ndeny = []\n\n\
+         [[inventory]]\npackage = \"rack\"\nset = \"ruby\"\nlicense = \"MIT\"\n\
+         versions = \"2.2.0\"\ntext_present = true\n",
+    );
+    let (code, out_11, err_9) = run_with(&["license", "--output=json"], &runner, &harness);
+    assert_eq!(code, 0i32, "{out_11}{err_9}");
+    assert!(!out_11.contains("UNKNOWN"), "{out_11}");
+}

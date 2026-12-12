@@ -1,0 +1,466 @@
+use super::{NO_ADVISORIES, clean_runner, consumer_harness, manifest_of, named, run_with};
+use crate::audit_live_tests::{write_advisory, write_cached};
+use crate::test_support::Harness;
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::lock_hubs;
+use dx_audit::advisory_fetch;
+
+const PUB_ADVISORY: &str = r#"[{
+        "id": "GHSA-pub-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Pub", "name": "http"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "0.13.3"}]}]
+        }]
+    }]"#;
+const SWIFT_MODULE: &str = "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"swiftpm\", lock = \"//apps/swift:deps.lock.json\")\n";
+const SWIFT_ADVISORY: &str = r#"[{
+        "id": "GHSA-swift-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "SwiftURL", "name": "github.com/apple/swift-argument-parser"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.8.3"}]}]
+        }]
+    }]"#;
+const HEX_ADVISORY: &str = r#"[{
+        "id": "GHSA-hex-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Hex", "name": "plug"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.15.1"}]}]
+        }]
+    }]"#;
+const MAVEN_ADVISORY: &str = r#"[{
+        "id": "GHSA-maven-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Maven", "name": "com.example:lib"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0"}, {"fixed": "1.2"}]}]
+        }]
+    }]"#;
+const NUGET_ADVISORY: &str = r#"[{
+        "id": "GHSA-nuget-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "NuGet", "name": "Example.Lib"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0"}, {"fixed": "1.2"}]}]
+        }]
+    }]"#;
+const GO_ADVISORY: &str = r#"[{
+        "id": "GHSA-go-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Go", "name": "github.com/example/lib"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}]
+        }]
+    }]"#;
+const CPANSA: &str = "{\"Mojolicious\":{\"distribution\":\"Mojolicious\",\"advisories\":[{\"id\":\"CPANSA-Mojolicious-2018-03\",\"affected_versions\":[\">=7.0,<7.58\"],\"fixed_versions\":[\">=7.58\"],\"severity\":\"high\"}]}}";
+const HACKAGE_ADVISORY: &str = r#"[{
+        "id": "HSEC-2026-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Hackage", "name": "safe"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.3.22"}]}]
+        }]
+    }]"#;
+
+fn pub_module() -> String {
+    let v0 = Ecosystem::Pub.lockfile();
+    format!(
+        "pub = use_extension(\"@rules_dart//dart/pub:extensions.bzl\", \"pub\")\npub.from_lock(name = \"dart_deps\", lock = \"//apps/dart:{v0}\")\n"
+    )
+}
+
+fn pub_harness(name: &str, version: &str) -> Harness {
+    let harness = consumer_harness(name, &pub_module(), false);
+    harness.write_source(
+        &format!("apps/dart/{}", manifest_of(Ecosystem::Pub)),
+        "name: app\ndependencies:\n  http: ^0.13.0\n",
+    );
+    harness.write_source(
+        &format!("apps/dart/{}", Ecosystem::Pub.lockfile()),
+        &format!(
+            "packages:\n  http:\n    dependency: \"direct main\"\n    description:\n      name: http\n      url: \"https://pub.dev\"\n    source: hosted\n    version: \"{version}\"\n"
+        ),
+    );
+    harness
+}
+
+#[test]
+fn consumer_pub_set_reports_a_vulnerable_lock_and_passes_the_fixed_one() {
+    let harness = pub_harness("pub-vuln", "0.13.2");
+    write_advisory(&harness, "pub", PUB_ADVISORY);
+    let runner = clean_runner();
+    let (code, out, err) = run_with(
+        &["security", "--output=json", "dart_deps"],
+        &runner,
+        &harness,
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(out.contains("vuln/GHSA-pub-0001"), "{out}");
+    assert!(
+        out.contains(&format!("apps/dart/{}", Ecosystem::Pub.lockfile())),
+        "{out}"
+    );
+    let fixed = pub_harness("pub-fixed", "0.13.3");
+    write_advisory(&fixed, "pub", PUB_ADVISORY);
+    let (code_9, out_9, err_7) =
+        run_with(&["security", "--output=json", "dart_deps"], &runner, &fixed);
+    assert_eq!(code_9, 0i32, "{out_9}{err_7}");
+    assert!(!out_9.contains("vuln/GHSA"), "{out_9}");
+}
+
+fn swift_harness(name: &str, version: &str) -> Harness {
+    let harness = consumer_harness(name, SWIFT_MODULE, false);
+    harness.write_source(
+        &format!("apps/swift/{}", manifest_of(Ecosystem::SwiftPm)),
+        "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: \"app\", dependencies: [.package(url: \"https://github.com/apple/swift-argument-parser\", exact: \"1.8.2\")], targets: [])\n",
+    );
+    harness.write_source("apps/swift/deps.lock.json", "{}");
+    harness.write_source(
+        &format!("apps/swift/{}", Ecosystem::SwiftPm.lockfile()),
+        &format!(
+            "{{\"pins\":[{{\"identity\":\"swift-argument-parser\",\"kind\":\"remoteSourceControl\",\"location\":\"https://github.com/apple/swift-argument-parser\",\"state\":{{\"revision\":\"abc\",\"version\":\"{version}\"}}}}],\"version\":3}}"
+        ),
+    );
+    harness
+}
+
+fn hex_module() -> String {
+    let v0 = Ecosystem::Hex.lockfile();
+    format!(
+        "hex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"deps\", lock = \"//third_party/elixir:{v0}\")\n"
+    )
+}
+
+fn hex_harness(name: &str, version: &str) -> Harness {
+    let harness = consumer_harness(name, &hex_module(), false);
+    harness.write_source(
+        &format!("third_party/elixir/{}", manifest_of(Ecosystem::Hex)),
+        "defmodule App do\nend\n",
+    );
+    harness.write_source(
+        &format!("third_party/elixir/{}", Ecosystem::Hex.lockfile()),
+        &format!(
+            "{{\"ecosystem\":\"hex\",\"packages\":[{{\"name\":\"plug\",\"version\":\"{version}\"}}]}}"
+        ),
+    );
+    harness
+}
+
+#[test]
+fn consumer_swiftpm_set_reports_a_vulnerable_pin_and_passes_the_fixed_one() {
+    let harness = swift_harness("swift-vuln", "1.8.2");
+    write_advisory(&harness, "swifturl", SWIFT_ADVISORY);
+    let runner = clean_runner();
+    let (code, out, err) = run_with(&["security", "--output=json", "swiftpm"], &runner, &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(out.contains("vuln/GHSA-swift-0001"), "{out}");
+    assert!(
+        out.contains(&format!("apps/swift/{}", Ecosystem::SwiftPm.lockfile())),
+        "{out}"
+    );
+    let fixed = swift_harness("swift-fixed", "1.8.3");
+    write_advisory(&fixed, "swifturl", SWIFT_ADVISORY);
+    let (code_8, out_8, err_6) =
+        run_with(&["security", "--output=json", "swiftpm"], &runner, &fixed);
+    assert_eq!(code_8, 0i32, "{out_8}{err_6}");
+    assert!(!out_8.contains("vuln/GHSA"), "{out_8}");
+}
+
+#[test]
+fn consumer_hex_set_reports_a_vulnerable_lock_and_passes_the_fixed_one() {
+    let harness = hex_harness("hex-vuln", "1.15.0");
+    write_advisory(&harness, "hex", HEX_ADVISORY);
+    let runner = clean_runner();
+    let (code, out, err) = run_with(&["security", "--output=json", "deps"], &runner, &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(out.contains("vuln/GHSA-hex-0001"), "{out}");
+    assert!(
+        out.contains(&format!("third_party/elixir/{}", Ecosystem::Hex.lockfile())),
+        "{out}"
+    );
+    let fixed = hex_harness("hex-fixed", "1.15.1");
+    write_advisory(&fixed, "hex", HEX_ADVISORY);
+    let (code_7, out_7, err_5) = run_with(&["security", "--output=json", "deps"], &runner, &fixed);
+    assert_eq!(code_7, 0i32, "{out_7}{err_5}");
+    assert!(!out_7.contains("GHSA-hex"), "{out_7}");
+}
+
+fn maven_module() -> String {
+    let v0 = Ecosystem::Maven.lockfile();
+    format!(
+        "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(lock_file = \"//third_party:{v0}\")\nuse_repo(maven, \"maven\")\n"
+    )
+}
+
+fn maven_harness(name: &str) -> Harness {
+    let harness = consumer_harness(name, &maven_module(), false);
+    harness.write_source(
+        &format!("third_party/{}", Ecosystem::Maven.lockfile()),
+        "{\"__INPUT_ARTIFACTS_HASH\":1,\"__RESOLVED_ARTIFACTS_HASH\":2,\"artifacts\":{\"com.example:lib\":{\"shasums\":{\"jar\":\"x\"},\"version\":\"1.1\"}}}\n",
+    );
+    harness
+}
+
+#[test]
+fn consumer_maven_set_reads_its_declared_lock_and_the_maven_snapshot() {
+    let harness = maven_harness("maven-vuln");
+    write_advisory(&harness, "maven", MAVEN_ADVISORY);
+    let runner = clean_runner();
+    let (code, out, err) = run_with(&["security", "--output=json", "maven"], &runner, &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(out.contains("GHSA-maven-0001"), "{out}");
+    assert!(
+        out.contains(&format!("third_party/{}", Ecosystem::Maven.lockfile())),
+        "{out}"
+    );
+    harness.write_source(
+        "security.toml",
+        "schema_version = 1\n[[exception]]\nadvisory = \"GHSA-maven-0001\"\n\
+         package = \"com.example:lib\"\nset = \"maven\"\nversions = \"1.1\"\n\
+         reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
+    );
+    let (code_6, out_6, err_4) =
+        run_with(&["security", "--output=json", "maven"], &runner, &harness);
+    assert_eq!(code_6, 0i32, "{out_6}{err_4}");
+    assert!(!out_6.contains("vuln/GHSA"), "{out_6}");
+}
+
+#[test]
+fn consumer_maven_missing_snapshot_fails_and_is_never_clean() {
+    for extra in [None, Some("--offline")] {
+        let harness = maven_harness("maven-missing");
+        write_advisory(&harness, "pypi", NO_ADVISORIES);
+        let runner = clean_runner();
+        let mut argv = vec!["security", "--output=json"];
+        argv.extend(extra);
+        argv.push("maven");
+        let (code, out, err) = run_with(&argv, &runner, &harness);
+        assert_ne!(code, 0i32, "{extra:?} {out}{err}");
+        assert!(out.contains("failed to assess maven"), "{out}{err}");
+        assert!(out.contains("maven advisories"), "{out}{err}");
+        assert!(!out.contains("audit_security_clean"), "{out}");
+        if extra.is_some() {
+            assert!(out.contains("offline_required"), "{out}{err}");
+        }
+    }
+}
+
+fn nuget_module() -> String {
+    format!(
+        "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"nuget\", lock = \"//dn:{}\")\n",
+        Ecosystem::Nuget.lockfiles()[0]
+    )
+}
+
+fn nuget_harness(name: &str) -> Harness {
+    let harness = consumer_harness(name, &nuget_module(), false);
+    harness.write_source(&format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]), "{}\n");
+    harness.write_source(
+        &format!("dn/{}", manifest_of(Ecosystem::Nuget)),
+        "source https://api.nuget.org/v3/index.json\nnuget Example.Lib\n",
+    );
+    harness.write_source(
+        &format!("dn/{}", lock_hubs::state_of("nuget").expect("hub")),
+        "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    Example.Lib (1.1)\n",
+    );
+    harness
+}
+
+#[test]
+fn consumer_nuget_set_reads_its_paket_lock_and_the_nuget_snapshot() {
+    let harness = nuget_harness("nuget-vuln");
+    write_advisory(&harness, "nuget", NUGET_ADVISORY);
+    let runner = clean_runner();
+    let (code, out, err) = run_with(&["security", "--output=json", "nuget"], &runner, &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(out.contains("GHSA-nuget-0001"), "{out}");
+    assert!(
+        out.contains(&format!(
+            "dn/{}",
+            lock_hubs::state_of("nuget").expect("hub")
+        )),
+        "{out}"
+    );
+}
+
+#[test]
+fn consumer_nuget_missing_snapshot_fails_and_is_never_clean() {
+    let harness = nuget_harness("nuget-missing");
+    write_advisory(&harness, "pypi", NO_ADVISORIES);
+    let runner = clean_runner();
+    let (code, out, err) = run_with(&["security", "--output=json", "nuget"], &runner, &harness);
+    assert_ne!(code, 0i32, "{out}{err}");
+    assert!(out.contains("failed to assess nuget"), "{out}{err}");
+    assert!(out.contains("nuget advisories"), "{out}{err}");
+    assert!(!out.contains("audit_security_clean"), "{out}");
+}
+
+fn go_module() -> String {
+    let v0 = manifest_of(Ecosystem::Go);
+    format!(
+        "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//g:{v0}\")\n"
+    )
+}
+
+fn go_harness(name: &str) -> Harness {
+    let harness = consumer_harness(name, &go_module(), false);
+    harness.write_source(
+        &format!("g/{}", manifest_of(Ecosystem::Go)),
+        "module example.com/m\n\ngo 1.22\n\nrequire github.com/example/lib v1.1.0\n",
+    );
+    harness.write_source(
+        &format!("g/{}", Ecosystem::Go.lockfile()),
+        "github.com/example/lib v1.1.0 h1:abc=\n",
+    );
+    harness
+}
+
+#[test]
+fn consumer_go_set_reads_its_go_mod_and_the_go_snapshot() {
+    let harness = go_harness("go-vuln");
+    write_advisory(&harness, "go", GO_ADVISORY);
+    let runner = clean_runner();
+    let (code, out, err) = run_with(&["security", "--output=json", "go"], &runner, &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(out.contains("GHSA-go-0001"), "{out}");
+    assert!(
+        out.contains(&format!("g/{}", manifest_of(Ecosystem::Go))),
+        "{out}"
+    );
+    harness.write_source(
+        "security.toml",
+        "schema_version = 1\n[[exception]]\nadvisory = \"GHSA-go-0001\"\n\
+         package = \"github.com/example/lib\"\nset = \"go\"\nversions = \"1.1.0\"\n\
+         reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
+    );
+    let (code_5, out_5, err_3) = run_with(&["security", "--output=json", "go"], &runner, &harness);
+    assert_eq!(code_5, 0i32, "{out_5}{err_3}");
+    assert!(!out_5.contains("vuln/GHSA"), "{out_5}");
+}
+
+#[test]
+fn consumer_go_missing_snapshot_fails_and_is_never_clean() {
+    for extra in [None, Some("--offline")] {
+        let harness = go_harness("go-missing");
+        write_advisory(&harness, "pypi", NO_ADVISORIES);
+        let runner = clean_runner();
+        let mut argv = vec!["security", "--output=json"];
+        argv.extend(extra);
+        argv.push("go");
+        let (code, out, err) = run_with(&argv, &runner, &harness);
+        assert_ne!(code, 0i32, "{extra:?} {out}{err}");
+        assert!(out.contains("failed to assess go"), "{out}{err}");
+        assert!(out.contains("go advisories"), "{out}{err}");
+        assert!(!out.contains("audit_security_clean"), "{out}");
+        if extra.is_some() {
+            assert!(out.contains("offline_required"), "{out}{err}");
+        }
+    }
+}
+
+fn cpan_lock() -> String {
+    dx_families::hub("cpan")
+        .and_then(|hub| hub.lock.clone())
+        .expect("cpan has a lock")
+}
+
+fn cpan_module() -> String {
+    format!(
+        "cpan = use_extension(\"@rules_dx//perl:extensions.bzl\", \"cpan\")\ncpan.lock(name = \"perl_app_cpan\", lock = \"//perl/third_party:{}\")\n",
+        cpan_lock()
+    )
+}
+
+fn cpan_harness(name: &str, release: &str) -> Harness {
+    let harness = consumer_harness(name, &cpan_module(), false);
+    harness.write_source(
+        &format!("perl/third_party/{}", manifest_of(Ecosystem::Cpan)),
+        "requires 'Mojolicious';\n",
+    );
+    harness.write_source(
+        &format!("perl/third_party/{}", Ecosystem::Cpan.lockfile()),
+        &format!(
+            "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  {release}\n    pathname: S/SR/SRI/{release}.tar.gz\n    provides:\n      Mojolicious {}\n",
+            release.trim_start_matches("Mojolicious-")
+        ),
+    );
+    harness.write_source(
+        &format!("perl/third_party/{}", cpan_lock()),
+        &format!("{{\"packages\":[{{\"name\":\"Mojolicious\",\"archives\":[{{\"strip_prefix\":\"{release}\"}}]}}]}}\n"),
+    );
+    let records =
+        advisory_fetch::cpan_records(&format!("{{\"dists\":{CPANSA}}}")).expect("cpan records");
+    write_cached(
+        &harness,
+        "cpan",
+        super::super::test_support::TEST_AUDIT_TODAY,
+        core::str::from_utf8(&records).expect("utf8"),
+    );
+    harness
+}
+
+#[test]
+fn consumer_cpan_set_reads_its_snapshot_and_the_cpansa_advisories() {
+    let harness = cpan_harness("cpan-vuln", "Mojolicious-7.57");
+    let runner = clean_runner();
+    let (code, out, err) = run_with(
+        &["security", "--output=json", "perl_app_cpan"],
+        &runner,
+        &harness,
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(out.contains("vuln/CPANSA-Mojolicious-2018-03"), "{out}");
+    assert!(
+        out.contains(&format!("perl/third_party/{}", Ecosystem::Cpan.lockfile())),
+        "{out}"
+    );
+    assert!(!out.contains("no advisory coverage"), "{out}");
+}
+
+#[test]
+fn consumer_cpan_set_with_the_patched_release_is_clean() {
+    let harness = cpan_harness("cpan-clean", "Mojolicious-7.58");
+    let runner = clean_runner();
+    let (code, out, err) = run_with(
+        &["security", "--output=json", "perl_app_cpan"],
+        &runner,
+        &harness,
+    );
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(!out.contains("vuln/CPANSA"), "{out}");
+}
+
+fn cabal_module() -> String {
+    let v0 = named(Ecosystem::Cabal, "lock.json");
+    format!(
+        "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//hs:{v0}\")\n"
+    )
+}
+
+#[test]
+fn consumer_cabal_set_reads_its_freeze_and_the_hackage_snapshot() {
+    let harness = consumer_harness("cabal-vuln", &cabal_module(), false);
+    harness.write_source(
+        &format!("hs/{}", manifest_of(Ecosystem::Cabal)),
+        "packages: .\n",
+    );
+    harness.write_source(
+        &format!("hs/{}", Ecosystem::Cabal.lockfile()),
+        "constraints: any.base ==4.20.2.0,\n             any.safe ==0.3.21\nindex-state: hackage.haskell.org 2026-09-30T23:43:34Z\n",
+    );
+    harness.write_source(
+        &format!("hs/{}", named(Ecosystem::Cabal, "lock.json")),
+        "{\"packages\":[{\"name\":\"base\",\"version\":\"4.20.2.0\"},{\"name\":\"safe\",\"version\":\"0.3.21\"}]}\n",
+    );
+    write_advisory(&harness, "hackage", HACKAGE_ADVISORY);
+    let runner = clean_runner();
+    let (code, out, err) = run_with(&["security", "--output=json", "hackage"], &runner, &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(out.contains("vuln/HSEC-2026-0001"), "{out}");
+    assert!(
+        out.contains(&format!("hs/{}", Ecosystem::Cabal.lockfile())),
+        "{out}"
+    );
+}

@@ -287,6 +287,7 @@ nested_bazel_test(
         "//:.bazelversion",
     ],
     env = {"DX_NESTED_PROBE": "$(rootpath :nested_bazel_probe)"},
+    shard_count = 4,
     deps = [
         ":dx_testing",
         "//cli/test_scratch:dx_test_scratch",

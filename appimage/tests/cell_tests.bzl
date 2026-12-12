@@ -36,9 +36,11 @@ data_paths_test = platform_analysistest(
     config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64"))},
 )
 
-def _dedup_impl(env, actions):
+def _dedup_impl(env, _actions):
     """Checks that each duplicated lib, notice and data file reaches the packer once."""
-    action = [a for a in actions if a.mnemonic == "DxAppImage"][0]
+    action = single_action(env, "DxAppImage")
+    if not action:
+        return
     for kind in ["lib:", "notice:", "data:"]:
         entries = [arg for arg in action.argv if arg.startswith(kind)]
         asserts.equals(env, 1, len(entries), kind + " entries " + str(entries))

@@ -1,9 +1,10 @@
 """Analysis tests for FlatBuffers include staging."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/private/testing:defs.bzl", "actions_test", "target_test")
 load("//flatbuffers/private:codegen.bzl", "FlatBuffersCcStageInfo", "FlatBuffersJavaStageInfo")
 load("//flatbuffers/private:defs.bzl", "FlatBuffersInfo")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 load("//tools/testing/conformance:staging.bzl", "stage_info_test", "undeclared_input_test")
 
 def _stage_args_impl(env, actions):
@@ -36,7 +37,7 @@ flatbuffers_cc_stage_test = stage_info_test(FlatBuffersCcStageInfo, "/_fbs_stage
 
 def _chain_stage_impl(env, target):
     info = target[FlatBuffersInfo]
-    symlinks = [a for a in analysistest.target_actions(env) if a.mnemonic == "Symlink"]
+    symlinks = actions_with_mnemonic(env, "Symlink")
     asserts.equals(env, ["c.fbs"], [f.basename for a in symlinks for f in a.outputs.to_list()])
     asserts.equals(env, ["a.fbs", "b.fbs", "c.fbs"], sorted([f.basename for f in info.staged.to_list()]))
     asserts.equals(env, 1, len(info.stage_roots.to_list()))

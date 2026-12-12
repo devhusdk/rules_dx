@@ -2,13 +2,14 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _is_shim(arg, subcommand):
     return strip_exe(arg).endswith("/" + subcommand)
 
 def _dx_extract_test_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == ctx.attr.mnemonic]
+    actions = actions_with_mnemonic(env, ctx.attr.mnemonic)
     asserts.equals(env, 1, len(actions), "actions with mnemonic " + ctx.attr.mnemonic)
     if actions:
         argv = actions[0].argv

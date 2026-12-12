@@ -2,10 +2,11 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
-    links = [a for a in analysistest.target_actions(env) if a.mnemonic == "CppLink"]
+    links = actions_with_mnemonic(env, "CppLink")
     if not links:
         analysistest.fail(env, "no CppLink action")
         return analysistest.end(env)

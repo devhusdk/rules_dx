@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "starlark_test")
+load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 load(":validate_nuget.bzl", "NUGET_DEFAULT_REGISTRY_URL", "nuget_id_error", "nuget_nupkg_error", "nuget_registry_url_error", "nuget_version_error")
 
 def nuget_unit_tests(name, size = "small"):
@@ -85,10 +86,8 @@ def nuget_unit_tests(name, size = "small"):
         ],
     )
 
-def _config_content_test_impl(env, actions):
-    writes = [a for a in actions if a.mnemonic == "FileWrite"]
-    asserts.equals(env, 1, len(writes), "want one FileWrite action")
-    content = writes[0].content if writes else ""
+def _config_content_test_impl(env, _actions):
+    content = sole_file_write(env)
     asserts.true(env, "\"api_compat\":\"fail\"" in content, "config must default api_compat to fail: " + content)
     asserts.true(env, "\"api_baseline\":\"registry\"" in content, "config must default api_baseline to registry: " + content)
     asserts.true(env, "Microsoft.DotNet.ApiCompat.Tool.dll" in content, "config must carry the ApiCompat dll: " + content)

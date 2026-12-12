@@ -1,12 +1,13 @@
 """Analysis tests for capnproto_library."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//capnproto/private:codegen.bzl", "capnproto_cc_library")
 load("//capnproto/private:defs.bzl", "capnproto_library", "std_import_path")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/private/testing:defs.bzl", "target_test")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _closure_impl(env, target):
     info = target[CapnprotoInfo]
@@ -24,7 +25,7 @@ _closure_test = target_test(_closure_impl)
 
 def _chain_impl(env, target):
     info = target[CapnprotoInfo]
-    symlinks = [a for a in analysistest.target_actions(env) if a.mnemonic == "Symlink"]
+    symlinks = actions_with_mnemonic(env, "Symlink")
     asserts.equals(env, ["leaf.capnp"], [f.basename for a in symlinks for f in a.outputs.to_list()])
     own = [f for f in info.staged.to_list() if "/_capnp_stage/" in f.path]
     asserts.equals(env, ["base.capnp", "leaf.capnp", "top.capnp"], sorted([f.basename for f in own]))

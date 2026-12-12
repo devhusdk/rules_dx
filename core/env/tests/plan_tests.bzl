@@ -18,6 +18,7 @@ load(
     "env_plan_value_error",
 )
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _record_a():
     return env_plan_record(
@@ -288,7 +289,7 @@ def env_plan_analysis_tests(name):
 
 def _shard_argv_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "DxEnvShard"]
+    actions = actions_with_mnemonic(env, "DxEnvShard")
     asserts.equals(env, 1, len(actions))
     argv = actions[0].argv
     asserts.true(env, argv[0].endswith("/env_shard_writer"), "action runs " + argv[0])

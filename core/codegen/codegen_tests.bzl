@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 load(
     ":codegen.bzl",
     "DX_CODEGEN_PLAN_OUTPUT_GROUP",
@@ -420,7 +421,7 @@ def codegen_plan_analysis_tests(name):
 
 def _shard_argv_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "DxCodegenShard"]
+    actions = actions_with_mnemonic(env, "DxCodegenShard")
     asserts.equals(env, 1, len(actions))
     argv = actions[0].argv
     asserts.true(env, strip_exe(argv[0]).endswith("/codegen_shard_writer"), "action runs " + argv[0])

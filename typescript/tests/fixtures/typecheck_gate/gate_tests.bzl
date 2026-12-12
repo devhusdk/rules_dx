@@ -2,10 +2,11 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _reads_exit_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "TscGate"]
+    actions = actions_with_mnemonic(env, "TscGate")
     asserts.equals(env, 1, len(actions))
     inputs = [f.path for f in actions[0].inputs.to_list()]
     asserts.true(env, any([p.endswith("dx_tsc/" + ctx.attr.project + ".exit") for p in inputs]), "no dx_tsc/%s.exit input in %s" % (ctx.attr.project, inputs))

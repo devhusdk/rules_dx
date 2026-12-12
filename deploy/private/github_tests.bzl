@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "starlark_test")
+load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 load(":validate_github.bzl", "github_asset_collision_error", "github_notes_error", "github_tag_error")
 
 def github_unit_tests(name):
@@ -110,10 +111,9 @@ def github_unit_tests(name):
         ],
     )
 
-def _attested_config_test_impl(env, actions):
-    writes = [a for a in actions if a.mnemonic == "FileWrite"]
-    asserts.equals(env, 1, len(writes), "want one FileWrite action")
-    config = json.decode(writes[0].content)["config"] if writes else {}
+def _attested_config_test_impl(env, _actions):
+    content = sole_file_write(env)
+    config = json.decode(content)["config"] if content else {}
     attestations = config.get("attestations", [])
     asserts.equals(env, ["crates", "maven"], [a["registry"] for a in attestations])
     asserts.equals(env, "crates_demo", attestations[0]["crate_name"] if attestations else "")

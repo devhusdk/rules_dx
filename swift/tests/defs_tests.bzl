@@ -7,6 +7,7 @@ load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
 load("//core:platform_key.bzl", "on_os", "strip_exe")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _library_impl(ctx):
     env = analysistest.begin(ctx)
@@ -94,7 +95,7 @@ def swift_test_coverage_test(name, target_under_test, **kwargs):
 
 def _warnings_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "SwiftCompile"]
+    actions = actions_with_mnemonic(env, "SwiftCompile")
     asserts.true(env, len(actions) > 0, "no SwiftCompile action")
     for action in actions:
         asserts.equals(env, ctx.attr.expect, "-warnings-as-errors" in action.argv, "SwiftCompile argv: " + " ".join(action.argv))
@@ -120,7 +121,7 @@ def swift_warnings_as_errors_tests(name, target_under_test, **kwargs):
 
 def _strict_concurrency_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "SwiftCompile"]
+    actions = actions_with_mnemonic(env, "SwiftCompile")
     asserts.true(env, len(actions) > 0, "no SwiftCompile action")
     for action in actions:
         asserts.true(env, "-strict-concurrency=complete" in action.argv, "SwiftCompile argv: " + " ".join(action.argv))
@@ -134,7 +135,7 @@ def swift_strict_concurrency_test(name, target_under_test, **kwargs):
 
 def _index_store_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "SwiftCompile"]
+    actions = actions_with_mnemonic(env, "SwiftCompile")
     asserts.true(env, len(actions) > 0, "no SwiftCompile action")
     stores = [f.path for a in actions for f in a.outputs.to_list() if f.path.endswith(".indexstore")]
     asserts.equals(env, ctx.attr.expect, len(stores) > 0, "index stores: {}".format(stores))

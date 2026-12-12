@@ -3,7 +3,6 @@ use super::host::{Host as _, OutputBase};
 use super::ops;
 use super::pool::Pool;
 use crate::tests::*;
-use std::fs;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -107,7 +106,7 @@ fn a_link_through_another_path_to_the_output_base_still_protects_its_config() {
 #[cfg(unix)]
 fn read_only(dir: &Path) {
     use std::os::unix::fs::PermissionsExt as _;
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).expect("read-only");
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o555)).expect("read-only");
 }
 
 #[test]

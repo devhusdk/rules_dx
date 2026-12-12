@@ -210,7 +210,7 @@ mod tests {
     #[test]
     fn a_plain_http_url_is_refused() {
         let error = HttpFetch::new()
-            .sha256("http://127.0.0.1:9/archive")
+            .sha256(&format!("{}/archive", dx_testing::closed_port_url()))
             .expect_err("refused");
         assert!(
             error.to_string().to_lowercase().contains("https"),

@@ -30,6 +30,7 @@ use std::io::ErrorKind;
 use std::io::Read;
 use std::io::Result as IoResult;
 use std::io::Write as _;
+use std::net::TcpListener;
 #[cfg(unix)]
 use std::os::unix::fs::symlink as unix_symlink;
 use std::path::{Path, PathBuf};
@@ -43,6 +44,16 @@ use std::sync::OnceLock;
 use std::sync::PoisonError;
 use std::thread;
 use std::thread::JoinHandle;
+
+/// An `http://127.0.0.1:<port>` URL whose port was just released, so connecting is refused.
+#[must_use]
+#[inline]
+pub fn closed_port_url() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let port = listener.local_addr().expect("local addr").port();
+    drop(listener);
+    format!("http://127.0.0.1:{port}")
+}
 
 pub fn path_value<I, P>(dirs: I) -> OsString
 where

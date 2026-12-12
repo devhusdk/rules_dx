@@ -60,9 +60,10 @@ fn urls_name_the_configured_repository() {
 
 #[test]
 fn a_missing_token_is_reported_before_any_request() {
-    let github = GitHub::new("http://127.0.0.1:1", None, Path::new("."), Path::new("git"));
+    let closed = dx_testing::closed_port_url();
+    let github = GitHub::new(&closed, None, Path::new("."), Path::new("git"));
     let error = github
-        .send(Method::Get, "http://127.0.0.1:1/x", None)
+        .send(Method::Get, &format!("{closed}/x"), None)
         .expect_err("no token");
     assert!(error.to_string().contains("GITHUB_TOKEN"), "{error}");
 }

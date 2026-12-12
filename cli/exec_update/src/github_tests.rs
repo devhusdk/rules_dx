@@ -27,8 +27,13 @@ fn a_pull_request_from_another_repository_is_marked_cross() {
 #[test]
 fn a_missing_token_is_reported_before_any_request() {
     let github = GitHub {
-        api: Api::new("http://127.0.0.1:1", None, Path::new("."), Path::new("git"))
-            .with_repo("o/r"),
+        api: Api::new(
+            &dx_testing::closed_port_url(),
+            None,
+            Path::new("."),
+            Path::new("git"),
+        )
+        .with_repo("o/r"),
         git: PathBuf::from("git"),
         root: PathBuf::from("."),
     };

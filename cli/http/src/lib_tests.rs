@@ -266,7 +266,7 @@ fn head_returns_the_headers() {
 #[test]
 fn https_only_refuses_plain_http() {
     let error = client(Settings::default())
-        .bytes("http://127.0.0.1:9/a", &[], 1024)
+        .bytes(&format!("{}/a", dx_testing::closed_port_url()), &[], 1024)
         .expect_err("refused");
     assert!(error.to_string().contains("https"), "{error}");
 }

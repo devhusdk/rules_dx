@@ -45,11 +45,11 @@ mod tests {
         fs::create_dir_all(out.join("cli/cli")).expect("out dir");
         fs::write(out.join("cli/cli/dx"), "dx binary").expect("dx");
         let fake = format!(
-            "#!/bin/sh\necho \"$*\" >> '{log}'\ncase \"$1\" in\n  info) echo '{out}' ;;\nesac\n",
+            "echo \"$*\" >> '{log}'\ncase \"$1\" in\n  info) echo '{out}' ;;\nesac\n",
             log = work.join("calls").display(),
             out = out.display()
         );
-        dx_testing::executable_script(&work.join("bazel_fake"), &fake);
+        dx_testing::shell_script(&work.join("bazel_fake"), &fake);
         let done = run(
             "DX_BUILD_DX_SH",
             &[],
@@ -89,44 +89,44 @@ mod tests {
         }
         let android = work.join("android");
         fs::create_dir_all(&android).expect("android");
-        dx_testing::executable_script(
+        dx_testing::shell_script(
             &work.join("bin/xcode-select"),
             &format!(
-                "#!/bin/sh\necho '{}'\n",
+                "echo '{}'\n",
                 apps.join("Xcode_16.app/Contents/Developer").display()
             ),
         );
-        dx_testing::executable_script(&work.join("bin/df"), "#!/bin/sh\n");
-        dx_testing::executable_script(
+        dx_testing::shell_script(&work.join("bin/df"), "");
+        dx_testing::shell_script(
             &work.join("bin/sleep"),
             &format!(
-                "#!/bin/sh\n[ \"$1\" != 1 ] || echo x >> {}/full_waits\nexec /bin/sleep \"$@\"\n",
+                "[ \"$1\" != 1 ] || echo x >> {}/full_waits\nexec /bin/sleep \"$@\"\n",
                 work.display()
             ),
         );
-        dx_testing::executable_script(
+        dx_testing::shell_script(
             &work.join("bin/sudo"),
-            "#!/bin/sh\ncase \"$*\" in\n  *\"$ANDROID_HOME\"*) while [ ! -e \"$ANDROID_GO\" ]; do sleep 0.1; done ;;\n  *\"rm -rf\"*\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) while [ -n \"$XCODE_HOLD\" ] && [ ! -e \"$XCODE_HOLD\" ]; do sleep 0.1; done ;;\nesac\nexec \"$@\"\n",
+            "case \"$*\" in\n  *\"$ANDROID_HOME\"*) while [ ! -e \"$ANDROID_GO\" ]; do sleep 0.1; done ;;\n  *\"rm -rf\"*\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) while [ -n \"$XCODE_HOLD\" ] && [ ! -e \"$XCODE_HOLD\" ]; do sleep 0.1; done ;;\nesac\nexec \"$@\"\n",
         );
-        dx_testing::executable_script(
+        dx_testing::shell_script(
             &work.join("bin/taskpolicy"),
             &format!(
-                "#!/bin/sh\necho \"$1\" >> {}/taskpolicy_calls\nshift\nexec \"$@\"\n",
+                "echo \"$1\" >> {}/taskpolicy_calls\nshift\nexec \"$@\"\n",
                 work.display()
             ),
         );
-        dx_testing::executable_script(
+        dx_testing::shell_script(
             &work.join("bin/lsregister"),
             &format!(
-                "#!/bin/sh\nw={0}\ncase \"$1\" in\n  -u) echo \"$*\" >> \"$w/lsregister_calls\"; [ -z \"$LS_FAIL_UNREGISTER\" ] ;;\n  -dump)\n    echo x >> \"$w/dump_calls\"\n    [ ! -e \"$w/ls_empty\" ] || exit 0\n    printf 'path:   /Applications/Other.app (0x1)\\nidentifier:   com.example.other (0x1)\\n\\n'\n    printf 'path:   {1} (0x2)\\nidentifier:   com.apple.dt.Xcode (0x2)\\n\\n'\n    [ -e \"$w/ls_clean\" ] || [ \"$(wc -l < \"$w/dump_calls\")\" -gt \"$STALE_LISTINGS\" ] || printf 'path:   {2} (0x3)\\nidentifier:   com.apple.dt.Xcode (0x3)\\n'\n    ;;\nesac\n",
+                "w={0}\ncase \"$1\" in\n  -u) echo \"$*\" >> \"$w/lsregister_calls\"; [ -z \"$LS_FAIL_UNREGISTER\" ] ;;\n  -dump)\n    echo x >> \"$w/dump_calls\"\n    [ ! -e \"$w/ls_empty\" ] || exit 0\n    printf 'path:   /Applications/Other.app (0x1)\\nidentifier:   com.example.other (0x1)\\n\\n'\n    printf 'path:   {1} (0x2)\\nidentifier:   com.apple.dt.Xcode (0x2)\\n\\n'\n    [ -e \"$w/ls_clean\" ] || [ \"$(wc -l < \"$w/dump_calls\")\" -gt \"$STALE_LISTINGS\" ] || printf 'path:   {2} (0x3)\\nidentifier:   com.apple.dt.Xcode (0x3)\\n'\n    ;;\nesac\n",
                 work.display(),
                 apps.join("Xcode_16.app").display(),
                 apps.join("Xcode_15.app").display()
             ),
         );
-        dx_testing::executable_script(
+        dx_testing::shell_script(
             &work.join("bin/stat"),
-            "#!/bin/sh\nfor path; do :; done\ncase \"$path\" in\n  *othervolume*) echo 2 ;;\n  *) echo 1 ;;\nesac\n",
+            "for path; do :; done\ncase \"$path\" in\n  *othervolume*) echo 2 ;;\n  *) echo 1 ;;\nesac\n",
         );
         fs::create_dir_all(work.join("temp")).expect("temp");
         let vars = vec![

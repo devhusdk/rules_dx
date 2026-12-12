@@ -1,5 +1,5 @@
 use super::*;
-use dx_path::host::home_with;
+use dx_host_env::home_with;
 
 use std::collections::{HashMap, HashSet};
 #[cfg(unix)]

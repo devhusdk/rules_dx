@@ -73,7 +73,7 @@ fn cache_dir(env_get: protocol::EnvGet<'_>, os: Os) -> Result<PathBuf, LaunchErr
     protocol::cache_root(env_get, os)?.ok_or_else(|| {
         LaunchError::failure(format!(
             "{} is not set; set DX_CACHE_DIR",
-            dx_path::host::home_var(os)
+            dx_host_env::home_var(os)
         ))
     })
 }
@@ -259,7 +259,7 @@ mod tests {
                 error.to_string(),
                 format!(
                     "dx: {} is not set; set DX_CACHE_DIR",
-                    dx_path::host::home_var(os)
+                    dx_host_env::home_var(os)
                 )
             );
         }

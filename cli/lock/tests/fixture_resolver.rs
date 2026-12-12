@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread;
 
-use dx_path::host::{Os, home_var};
+use dx_host_env::home_var;
+use dx_path::host::Os;
 use serde_json::{Value, json};
 
 static NULL: Value = Value::Null;

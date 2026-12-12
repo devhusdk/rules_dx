@@ -1,7 +1,7 @@
 use crate::capture;
 use core::time::Duration;
-use dx_path::host;
-use dx_path::host::{Arch, Os};
+use dx_host_env::{Arch, host_arch as host_arch_for};
+use dx_path::host::Os;
 use dx_path_resolve::lookup;
 use std::env;
 use std::env::consts::ARCH;
@@ -23,7 +23,7 @@ pub fn read_sysctl(key: &str) -> Option<String> {
 #[inline]
 #[must_use]
 pub fn host_arch() -> Option<Arch> {
-    Some(host::host_arch(
+    Some(host_arch_for(
         Os::host(),
         Arch::parse(ARCH)?,
         &read_sysctl,

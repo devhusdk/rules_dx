@@ -1,4 +1,5 @@
-use dx_path::host::{Arch, Os, host_arch as host_arch_for};
+use dx_host_env::{Arch, host_arch as host_arch_for};
+use dx_path::host::Os;
 use dx_testing::CommandExt as _;
 use std::env::consts::ARCH;
 use std::env::consts::OS;

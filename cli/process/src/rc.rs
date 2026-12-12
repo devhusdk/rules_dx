@@ -901,7 +901,7 @@ pub fn repository_caches(
         let mut bases: Vec<PathBuf> = Vec::new();
         bases.extend(non_empty("TEST_TMPDIR").map(PathBuf::from));
         bases.extend(non_empty("XDG_CACHE_HOME").map(|cache| PathBuf::from(cache).join("bazel")));
-        if let Some(home) = dx_path::host::home_path_with(env_get) {
+        if let Some(home) = dx_host_env::home_path_with(env_get) {
             bases.push(home.join(".cache").join("bazel"));
             bases.push(home.join("Library").join("Caches").join("bazel"));
         }
@@ -952,7 +952,7 @@ pub fn downloader_config(
 fn expand_path(value: &str, env_get: &dyn Fn(&str) -> Option<String>, workspace: &Path) -> PathBuf {
     let expanded = match (
         value.strip_prefix('~'),
-        dx_path::host::home_path_with(env_get),
+        dx_host_env::home_path_with(env_get),
     ) {
         (Some(rest), Some(home)) if rest.is_empty() || rest.starts_with('/') => {
             home.join(rest.trim_start_matches('/'))

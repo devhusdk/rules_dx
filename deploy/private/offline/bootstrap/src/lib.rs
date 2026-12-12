@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_deploy_tools::Env;
-use dx_path::host::{Arch, Os};
+use dx_host_env::Arch;
+use dx_path::host::Os;
 use dx_path::state;
 use dx_path::state::ADVISORY;
 use std::env;

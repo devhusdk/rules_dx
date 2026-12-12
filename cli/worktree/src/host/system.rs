@@ -58,7 +58,7 @@ impl Host for System {
         let mut roots = default_output_roots(&|name| env::var(name).ok(), Os::host());
         if let Ok(workspace) = env::current_dir() {
             let mut files = vec![workspace.join(".bazelrc")];
-            if let Some(home) = dx_path::host::home_path_with(|name| env::var(name).ok()) {
+            if let Some(home) = dx_host_env::home_path_with(|name| env::var(name).ok()) {
                 files.push(home.join(".bazelrc"));
             }
             for root in rc_output_roots(files, &workspace) {

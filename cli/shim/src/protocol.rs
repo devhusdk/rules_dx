@@ -5,7 +5,8 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use dx_path::host::{Arch, Os, home_for, home_var, host_arch};
+use dx_host_env::{Arch, home_for, home_var, host_arch};
+use dx_path::host::Os;
 use dx_process_core::host;
 
 pub(crate) const DEFAULT_RELEASE_BASE: &str =

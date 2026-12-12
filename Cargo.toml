@@ -88,6 +88,7 @@ members = [
   "tools/testing/floor",
   "cli/generate",
   "cli/gomod",
+  "cli/host_env",
   "cli/http",
   "cli/ide",
   "deploy/private/install",

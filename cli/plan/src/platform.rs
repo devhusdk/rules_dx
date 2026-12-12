@@ -2,7 +2,8 @@ use core::num::NonZeroUsize;
 use std::{env, fs, thread};
 
 pub use dx_adopt::platform_key;
-use dx_path::host::{Arch, Os};
+use dx_host_env::Arch;
+use dx_path::host::Os;
 use dx_shim::protocol;
 
 fn display_host(os: &str, arch: &str) -> String {

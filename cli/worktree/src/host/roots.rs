@@ -58,7 +58,7 @@ pub fn default_output_roots(env_get: &dyn Fn(&str) -> Option<String>, os: Os) ->
         roots.push(cache.join("bazel").join(format!("_bazel_{user}")));
     }
     if os == Os::Windows
-        && let Some(home) = dx_path::host::home_path_with(env_get)
+        && let Some(home) = dx_host_env::home_path_with(env_get)
     {
         roots.push(home.join(format!("_bazel_{user}")));
     }

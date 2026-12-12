@@ -99,16 +99,9 @@ pub fn plan_secrets(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_path::host::Os;
-    use std::env::consts::EXE_SUFFIX;
 
     fn hermetic_gitleaks() -> String {
-        let root = if Os::host() == Os::Windows {
-            r"C:\hermetic\"
-        } else {
-            "/hermetic/"
-        };
-        format!("{root}gitleaks{EXE_SUFFIX}")
+        dx_testing::hermetic_tool("gitleaks", true)
     }
 
     #[test]

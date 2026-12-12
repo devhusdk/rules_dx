@@ -236,9 +236,5 @@ fn maven_pin() -> String {
 }
 
 pub(super) fn fake_pinned(name: &str) -> String {
-    if cfg!(windows) {
-        format!("C:\\hermetic\\{name}")
-    } else {
-        format!("/hermetic/{name}")
-    }
+    dx_testing::hermetic_tool(name, false)
 }

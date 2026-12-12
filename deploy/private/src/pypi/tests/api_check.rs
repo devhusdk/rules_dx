@@ -1,0 +1,79 @@
+use crate::Env;
+use crate::api_compat::Outcome;
+use crate::pypi::PypiApiCheck;
+use crate::pypi::api_check::{griffe_changes, pypi_api_check, pypi_previous_wheel};
+use crate::test_support::{scratch_dir, stub_tool};
+use std::fs;
+use std::path::Path;
+
+#[test]
+fn api_check_with_a_git_baseline_runs_griffe_against_the_tag() {
+    let scratch = scratch_dir();
+    let repo = scratch.path().join("repo");
+    fs::create_dir_all(&repo).expect("repo dir");
+    let _unused2 = dx_testing::write_at(&repo, "src/pkg/__init__.py", "def hello(): ...\n");
+    dx_test_scratch::init_main(&repo, &repo);
+    dx_test_scratch::commit_all(&repo, &repo, "x");
+    dx_test_scratch::tag(&repo, &repo, "v1.2.0");
+    let args_log = scratch.path().join("args");
+    let fake = stub_tool(scratch.path(), "griffe");
+    let check = PypiApiCheck {
+        mode: "fail",
+        baseline: "git",
+        package: "pkg",
+        src: "src",
+        griffe_rloc: "",
+        attestations_rloc: "",
+    };
+    let run = |version: &str| {
+        {
+            pypi_api_check(
+                &Env::default(),
+                &fake,
+                ("pkg", version),
+                Path::new("unused.whl"),
+                &check,
+                &repo,
+            )
+        }
+    };
+    let outcome = run("1.3.0").expect("ran");
+    assert_eq!(
+        outcome,
+        Outcome::Compared {
+            previous: "1.2.0".to_owned(),
+            changes: vec!["src/pkg/__init__.py:1: pkg.hello: Public object was removed".to_owned()],
+        }
+    );
+    let logged = fs::read_to_string(&args_log).expect("args");
+    assert!(logged.contains("--against v1.2.0"), "{logged}");
+    assert_eq!(run("1.0.0").expect("ran"), Outcome::FirstRelease);
+}
+
+#[test]
+fn griffe_output_counts_one_breaking_change_per_line() {
+    let text = "src/a.py:3: a.f: Parameter was removed\nsrc/b.py:9: b.g: Public object was removed\nnote: x\n";
+    assert_eq!(griffe_changes(text).len(), 2);
+}
+
+#[test]
+fn pypi_previous_wheel_picks_the_release_below_and_its_wheel() {
+    let body = r#"{"releases":{
+        "1.0.0":[{"packagetype":"sdist","url":"https://f/p-1.0.0.tar.gz"},{"packagetype":"bdist_wheel","url":"https://f/p-1.0.0-py3-none-any.whl"}],
+        "1.1.0":[{"packagetype":"sdist","url":"https://f/p-1.1.0.tar.gz"}],
+        "2.0.0rc1":[],
+        "2.0.0":[]}}"#;
+    assert_eq!(
+        pypi_previous_wheel(body, "1.1.0"),
+        Some((
+            "1.0.0".to_owned(),
+            Some("https://f/p-1.0.0-py3-none-any.whl".to_owned())
+        ))
+    );
+    assert_eq!(
+        pypi_previous_wheel(body, "1.2.0"),
+        Some(("1.1.0".to_owned(), None))
+    );
+    assert_eq!(pypi_previous_wheel(body, "1.0.0"), None);
+    assert_eq!(pypi_previous_wheel("not json", "1.0.0"), None);
+}

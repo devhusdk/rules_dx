@@ -297,7 +297,7 @@ mod tests {
     }
 
     #[test]
-    fn test_srcdir_stands_in_for_a_missing_runfiles_dir() {
+    fn a_missing_runfiles_dir_falls_back_to_test_srcdir() {
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-test-srcdir-").unwrap();
         let dir = scratch.path().to_path_buf();
         let target = write(&dir, "tree/_main/pkg/real.txt", "x");

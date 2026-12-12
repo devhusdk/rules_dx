@@ -8,7 +8,7 @@ use crate::stage::tempfile_stage_dir;
 use core::error::Error;
 use core::fmt;
 use dx_ecosystems::Ecosystem;
-use dx_path::lookup;
+use dx_path_resolve::lookup;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use std::fs;

@@ -41,7 +41,7 @@ rust_library(
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
     ],
 )
 

@@ -2,7 +2,7 @@ use crate::launch::{
     Item, Plan, arguments, child_env, command, copy_into, descriptor_candidates, descriptor_keys,
     descriptor_path, parse, plan, run, run_with, runfiles_env,
 };
-use dx_path::Resolver;
+use dx_path_resolve::Resolver;
 use dx_testing::CommandExt as _;
 use std::env::current_dir;
 use std::ffi::{OsStr, OsString};

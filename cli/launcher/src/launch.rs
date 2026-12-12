@@ -8,7 +8,7 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
-use dx_path::Resolver;
+use dx_path_resolve::Resolver;
 use dx_process_core::lifecycle::run_command_streamed;
 
 #[derive(Debug, PartialEq, Eq)]

@@ -40,7 +40,7 @@ pub(crate) fn scaffold_dest_within_root(
 }
 
 fn ensure_physically_within(root: &Path, relative: &str) -> Result<(), AdoptError> {
-    match dx_path::resolve_target_in_workspace(root, relative) {
+    match dx_path_resolve::resolve_target_in_workspace(root, relative) {
         Err(error) if error.kind() == ErrorKind::InvalidInput => {
             Err(AdoptError::ScaffoldEscapesRoot {
                 path: relative.to_owned(),

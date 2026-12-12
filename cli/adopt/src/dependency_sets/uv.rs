@@ -2,7 +2,7 @@ use super::MODULE_BAZEL;
 use super::file_checks::uv_workspace_root;
 use super::types::{DependencySetsError, ResolvedSet};
 use crate::lock_hubs::manifest_of;
-use dx_path::workspace;
+use dx_path_resolve::workspace;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;

@@ -21,6 +21,7 @@ rust_library(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
     ],
 )
 
@@ -36,6 +37,7 @@ rust_test(
         "//cli/digest:dx_digest",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/test_scratch:dx_test_scratch",
     ],
 )

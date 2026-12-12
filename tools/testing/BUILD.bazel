@@ -75,6 +75,7 @@ rust_library(
         "//cli/digest:dx_digest",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
@@ -124,6 +125,7 @@ rust_test(
         "//cli/digest:dx_digest",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
@@ -407,6 +409,7 @@ rust_binary(
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
     deps = [
         "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
         "@dx_crates//serde_json",
     ],
 )

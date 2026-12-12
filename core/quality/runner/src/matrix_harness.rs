@@ -5,7 +5,7 @@ extern crate alloc;
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use core::time::Duration;
-use dx_path::Resolver;
+use dx_path_resolve::Resolver;
 use dx_process_core::capture;
 use quality_result::{decode_validated, proto};
 use std::env;

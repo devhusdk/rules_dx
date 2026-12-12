@@ -102,6 +102,7 @@ members = [
   "cli/os_sys_core",
   "cli/output",
   "cli/path",
+  "cli/path_resolve",
   "cli/plan",
   "tools/bazelrc",
   "cli/process",

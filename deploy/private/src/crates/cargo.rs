@@ -7,7 +7,7 @@ use crate::run;
 use crate::run::{DeployRun, PUBLISH_CHILD_ENV_KEEP, exit_text, run_publish, scrubbed_command};
 use crate::stage::{stage_mapped, tempfile_stage_dir};
 use dx_atomic_fs::path_io;
-use dx_path::lookup;
+use dx_path_resolve::lookup;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

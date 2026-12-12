@@ -26,7 +26,7 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<ExitCode, String> {
-    let resolver = dx_path::Resolver::for_process()
+    let resolver = dx_path_resolve::Resolver::for_process()
         .map_err(|error| format!("cannot open runfiles: {error}"))?;
     let tool = |key: &str| {
         resolver

@@ -62,7 +62,7 @@ fn child_timeout() -> Duration {
 pub fn command_for(bin: &Path, envs: &[(&str, &str)]) -> IoResult<Command> {
     let mut command = Command::new(bin);
     let _unused1 = command.envs(envs.iter().copied());
-    match dx_path::Resolver::for_binary(bin) {
+    match dx_path_resolve::Resolver::for_binary(bin) {
         Ok(own) => {
             let source = own.source().to_path_buf();
             if source.is_dir() {

@@ -11,14 +11,11 @@ exports_files([
     "src/host.rs",
     "src/label.rs",
     "src/lib.rs",
-    "src/lookup.rs",
     "src/proto_validate.rs",
-    "src/runfiles.rs",
     "src/spelling.rs",
     "src/state.rs",
     "src/uri.rs",
     "src/verbatim.rs",
-    "src/workspace.rs",
 ])
 
 rust_library(
@@ -28,21 +25,17 @@ rust_library(
         "src/host.rs",
         "src/label.rs",
         "src/lib.rs",
-        "src/lookup.rs",
         "src/proto_validate.rs",
-        "src/runfiles.rs",
         "src/spelling.rs",
         "src/state.rs",
         "src/uri.rs",
         "src/verbatim.rs",
-        "src/workspace.rs",
     ],
     crate_name = "dx_path",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI_PLATFORM + VIS_TOOLS_CLI_TEST,
     deps = all_crate_deps(normal = True) + [
         "//rust:prost",
-        "@rules_rust//rust/runfiles",
     ],
 )
 
@@ -59,10 +52,8 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
         "//rust:prost",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_path::Resolver;
+    use dx_path_resolve::Resolver;
     use dx_test_scratch::tempdir;
     use dx_testing::CommandExt as _;
     use dx_testing::assert_exit_code;

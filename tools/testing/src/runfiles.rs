@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 
 const POWERSHELL_SUFFIXES: [&str; 1] = [".ps1"];
 
-fn existing(resolver: &dx_path::Resolver, key: &str) -> Option<PathBuf> {
+fn existing(resolver: &dx_path_resolve::Resolver, key: &str) -> Option<PathBuf> {
     resolver.lookup(key).ok().filter(|path| path.exists())
 }
 
@@ -38,9 +38,10 @@ fn module_runfile() -> Result<PathBuf, String> {
     })
 }
 
-fn opened_runfiles() -> &'static Result<dx_path::Resolver, String> {
-    static OPENED: OnceLock<Result<dx_path::Resolver, String>> = OnceLock::new();
-    OPENED.get_or_init(|| dx_path::Resolver::for_process().map_err(|error| error.to_string()))
+fn opened_runfiles() -> &'static Result<dx_path_resolve::Resolver, String> {
+    static OPENED: OnceLock<Result<dx_path_resolve::Resolver, String>> = OnceLock::new();
+    OPENED
+        .get_or_init(|| dx_path_resolve::Resolver::for_process().map_err(|error| error.to_string()))
 }
 
 #[must_use]
@@ -84,7 +85,7 @@ pub fn rlocation(key: &str) -> IoResult<PathBuf> {
         return Ok(found);
     }
     if let Some(tree) = runfiles_tree() {
-        let directory = dx_path::Resolver::for_tree(&tree);
+        let directory = dx_path_resolve::Resolver::for_tree(&tree);
         if let Some(found) = directory.ok().and_then(|resolver| existing(&resolver, key)) {
             return Ok(found);
         }

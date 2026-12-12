@@ -6,7 +6,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dx_path::Resolver;
+use dx_path_resolve::Resolver;
 use dx_process_core::capture::run_captured;
 
 pub(crate) const MANIFEST_ENV: &str = "DX_REGO_TEST_MANIFEST";

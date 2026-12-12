@@ -1,7 +1,8 @@
 use crate::capture;
 use core::time::Duration;
+use dx_path::host;
 use dx_path::host::{Arch, Os};
-use dx_path::{host, lookup};
+use dx_path_resolve::lookup;
 use std::env;
 use std::env::consts::ARCH;
 use std::process::Command;

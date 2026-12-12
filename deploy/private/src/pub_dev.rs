@@ -17,7 +17,7 @@ use core::fmt;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
 use dx_path::host::Os;
-use dx_path::lookup;
+use dx_path_resolve::lookup;
 use dx_process_core::capture::RunError;
 use std::env::JoinPathsError;
 use std::ffi::OsStr;

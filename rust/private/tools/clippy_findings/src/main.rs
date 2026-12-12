@@ -88,7 +88,7 @@ fn measure(keys: &[String]) -> Result<Counts, String> {
     if keys.is_empty() {
         return Err(format!("{LINTED_ENV} names no diagnostics file"));
     }
-    let resolver = dx_path::Resolver::for_process()
+    let resolver = dx_path_resolve::Resolver::for_process()
         .map_err(|error| format!("cannot open runfiles: {error}"))?;
     let mut counts = Counts::new();
     for key in keys {

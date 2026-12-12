@@ -107,7 +107,7 @@ fn run() -> Result<ExitCode, String> {
 fn test_binary() -> Result<PathBuf, String> {
     let key = env::var("DX_TEST_BINARY")
         .map_err(|error| format!("DX_TEST_BINARY is not set: {error}"))?;
-    let resolver = dx_path::Resolver::for_process()
+    let resolver = dx_path_resolve::Resolver::for_process()
         .map_err(|error| format!("cannot open runfiles: {error}"))?;
     resolver
         .lookup(&key)

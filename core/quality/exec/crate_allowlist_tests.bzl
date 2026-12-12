@@ -169,7 +169,6 @@ QUALITY_PLAN_CRATES = [
     "regex_automata",
     "regex_syntax",
     "result_proto",
-    "runfiles",
     "rustix",
     "saphyr_parser",
     "scopeguard",

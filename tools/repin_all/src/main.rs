@@ -57,7 +57,7 @@ fn main() -> ExitCode {
 
 fn resolve_dx() -> Option<PathBuf> {
     let rel = env::var("DX_REPIN_DX").ok().filter(|rel| !rel.is_empty())?;
-    let resolver = dx_path::Resolver::for_process().ok()?;
+    let resolver = dx_path_resolve::Resolver::for_process().ok()?;
     resolver.lookup(&rel).ok().filter(|path| path.exists())
 }
 

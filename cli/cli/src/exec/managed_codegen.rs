@@ -3,7 +3,8 @@ use alloc::collections::BTreeMap;
 use core::fmt::Display;
 use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{ExecError, collect_targets};
-use dx_path::{PathProblem, WorkspaceRelativePath};
+use dx_path::PathProblem;
+use dx_path_resolve::WorkspaceRelativePath;
 use std::fs;
 use std::path::Path;
 

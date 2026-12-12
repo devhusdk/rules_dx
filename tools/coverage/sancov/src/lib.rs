@@ -12,7 +12,7 @@ use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, 
 
 const TOOL_TIMEOUT: Duration = Duration::from_mins(10);
 
-fn resolve(resolver: &dx_path::Resolver, var: &str) -> Result<PathBuf, String> {
+fn resolve(resolver: &dx_path_resolve::Resolver, var: &str) -> Result<PathBuf, String> {
     let key = env::var(var).map_err(|error| format!("{var}: {error}"))?;
     resolver
         .lookup(&key)
@@ -68,7 +68,7 @@ fn symbolize(
 
 fn run(args: &[OsString]) -> Result<u8, String> {
     let runfiles =
-        dx_path::Resolver::for_process().map_err(|error| format!("runfiles: {error}"))?;
+        dx_path_resolve::Resolver::for_process().map_err(|error| format!("runfiles: {error}"))?;
     let test = resolve(&runfiles, "DX_SANCOV_UPSTREAM")?;
     let coverage_dir = env::var_os("COVERAGE_DIR").filter(|dir| !dir.is_empty());
     let scratch = env::var_os("TEST_TMPDIR")

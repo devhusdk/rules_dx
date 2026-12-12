@@ -3,7 +3,8 @@ extern crate alloc;
 pub mod writer;
 
 use alloc::collections::BTreeSet;
-use dx_path::{PathProblem, WorkspaceRelativePath, proto_validate};
+use dx_path::{PathProblem, proto_validate};
+use dx_path_resolve::WorkspaceRelativePath;
 use proto::{DxCodegenEntry, DxCodegenShard};
 
 pub use codegen_proto::dx::codegen::v1 as proto;

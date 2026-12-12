@@ -99,7 +99,7 @@ pub fn plan(exe: &Path, args: &[String]) -> io::Result<Plan> {
 #[inline]
 pub fn plan_in(exe: &Path, args: &[String], cwd: &Path) -> io::Result<Plan> {
     let owned = descriptor(&descriptor_path(exe))?;
-    let runfiles = dx_path::Resolver::for_binary(exe)?;
+    let runfiles = dx_path_resolve::Resolver::for_binary(exe)?;
     let entry = resolve(&runfiles, &owned.entry)?;
     let program = resolve(&runfiles, &owned.node)?;
     let patches = resolve(&runfiles, &owned.require)?;
@@ -144,7 +144,7 @@ pub fn plan_in(exe: &Path, args: &[String], cwd: &Path) -> io::Result<Plan> {
     })
 }
 
-fn resolve(runfiles: &dx_path::Resolver, key: &str) -> io::Result<PathBuf> {
+fn resolve(runfiles: &dx_path_resolve::Resolver, key: &str) -> io::Result<PathBuf> {
     if let Ok(path) = runfiles.lookup(key) {
         return Ok(path);
     }
@@ -166,7 +166,7 @@ fn resolve(runfiles: &dx_path::Resolver, key: &str) -> io::Result<PathBuf> {
     runfiles.lookup(key)
 }
 
-fn runfiles_root(runfiles: &dx_path::Resolver) -> PathBuf {
+fn runfiles_root(runfiles: &dx_path_resolve::Resolver) -> PathBuf {
     let source = runfiles.source();
     if source.is_dir() {
         return source.to_path_buf();

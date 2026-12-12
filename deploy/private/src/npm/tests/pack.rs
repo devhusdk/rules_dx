@@ -8,6 +8,7 @@ use crate::npm::policy::npm_publish_args;
 use crate::npm::publish::npm_npmrc_line;
 use crate::stage::resolve_runfile;
 use crate::test_support::{fake_env, raw_tar_gz, runfiles_env, scratch_dir};
+#[cfg(unix)]
 use alloc::collections::BTreeMap;
 use core::slice;
 use dx_testing::CommandExt as _;

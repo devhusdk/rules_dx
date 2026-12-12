@@ -8,9 +8,9 @@ use crate::stage::tempfile_stage_dir;
 use core::error::Error;
 use core::fmt;
 use dx_ecosystems::Ecosystem;
+use dx_path::lookup;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
-use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -245,9 +245,12 @@ pub(crate) fn go_api_check(
         modules
     };
     let path_env = go.and_then(Path::parent).map(|dir| {
-        let mut dirs = vec![dir.to_path_buf()];
-        dirs.extend(env::split_paths(env.var_os("PATH").unwrap_or_default()));
-        env::join_paths(dirs).map_or_else(
+        lookup::join_around(
+            [dir.to_path_buf()],
+            env.var_os("PATH").unwrap_or_default(),
+            [],
+        )
+        .map_or_else(
             |_| String::new(),
             |joined| joined.to_string_lossy().into_owned(),
         )
@@ -377,6 +380,7 @@ mod tests {
     use crate::stage;
     use crate::test_support::*;
     use core::iter;
+    use std::env;
 
     #[test]
     fn counts_only_incompatible_lines() {

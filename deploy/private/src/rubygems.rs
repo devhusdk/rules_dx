@@ -13,9 +13,9 @@ use alloc::fmt;
 use core::error;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_path::host::Os;
+use dx_path::lookup;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
-use std::env;
 use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -246,15 +246,13 @@ fn gem_stream_lines(stdout: &[u8], stderr: &[u8], token: &str) -> Vec<String> {
 }
 
 fn gem_path(env: &Env, program: &Path) -> String {
-    let mut dirs: Vec<PathBuf> = program
-        .parent()
-        .map(Path::to_path_buf)
-        .into_iter()
-        .collect();
-    dirs.extend(env::split_paths(env.var_os("PATH").unwrap_or_default()));
-    env::join_paths(dirs)
-        .map(|path| path.to_string_lossy().into_owned())
-        .unwrap_or_default()
+    lookup::join_around(
+        program.parent().map(Path::to_path_buf),
+        env.var_os("PATH").unwrap_or_default(),
+        [],
+    )
+    .map(|path| path.to_string_lossy().into_owned())
+    .unwrap_or_default()
 }
 
 fn gem_build(

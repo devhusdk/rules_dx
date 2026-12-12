@@ -949,11 +949,7 @@ mod tests {
                 root,
                 &["init", "-q", "--bare", "-b", "main", "origin.git"],
             ));
-            drop(dx_test_scratch::git_ok(
-                &work,
-                &work,
-                &["init", "-q", "-b", "main"],
-            ));
+            dx_test_scratch::init_main(&work, &work);
             fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\n").expect("write");
             drop(dx_test_scratch::git_ok(&work, &work, &["add", "-A"]));
             drop(dx_test_scratch::git_ok(
@@ -1596,11 +1592,7 @@ mod tests {
         if let Some(index_next) = index {
             fs::write(dir.join("serde"), index_next).expect("index");
         }
-        drop(dx_test_scratch::git_ok(
-            root,
-            root,
-            &["init", "-q", "-b", "main"],
-        ));
+        dx_test_scratch::init_main(root, root);
         drop(dx_test_scratch::git_ok(root, root, &["add", "-A"]));
         drop(dx_test_scratch::git_ok(
             root,
@@ -1701,11 +1693,7 @@ mod tests {
             fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
             fs::write(path, text).expect("write");
         }
-        drop(dx_test_scratch::git_ok(
-            root,
-            root,
-            &["init", "-q", "-b", "main"],
-        ));
+        dx_test_scratch::init_main(root, root);
         drop(dx_test_scratch::git_ok(root, root, &["add", "-A"]));
         drop(dx_test_scratch::git_ok(
             root,

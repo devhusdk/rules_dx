@@ -421,7 +421,7 @@ mod tests {
         fs::create_dir_all(&main).expect("main");
         fs::create_dir_all(scratch.path().join("pool").join(".dx")).expect("meta");
         let git = |args: &[&str]| dx_test_scratch::git_ok(&main, scratch.path(), args);
-        drop(git(&["init", "--quiet", "--initial-branch=main"]));
+        dx_test_scratch::init_main(&main, scratch.path());
         drop(git(&["commit", "--quiet", "--allow-empty", "-m", "base"]));
         drop(git(&[
             "worktree",

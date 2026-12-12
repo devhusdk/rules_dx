@@ -511,13 +511,7 @@ fn merged_runs(harness: &Harness) -> Vec<Value> {
 #[test]
 fn check_rejects_build_output_and_names_the_file() {
     let harness = Harness::umbrella_clean("umbrella-check-build-output");
-    let git = |args: &[&str]| {
-        drop(
-            dx_test_scratch::git(&harness.workspace, &harness.workspace, args)
-                .unwrap_or_else(|error| panic!("{error}")),
-        );
-    };
-    git(&["init", "-q"]);
+    dx_test_scratch::init_main(&harness.workspace, &harness.workspace);
     harness.write_source("cli/target/debug/dx", "binary");
     let (code, out, err) = harness.run(&["check", "--output=text"]);
     assert_eq!(code, 1i32, "{out}{err}");
@@ -528,10 +522,7 @@ fn check_rejects_build_output_and_names_the_file() {
 
 fn dirty_build_output(name: &str) -> Harness {
     let harness = Harness::umbrella_clean(name);
-    drop(
-        dx_test_scratch::git(&harness.workspace, &harness.workspace, &["init", "-q"])
-            .unwrap_or_else(|error| panic!("{error}")),
-    );
+    dx_test_scratch::init_main(&harness.workspace, &harness.workspace);
     harness.write_source("cli/target/debug/dx", "binary");
     harness
 }
@@ -591,7 +582,7 @@ fn check_ignores_source_named_target_committed_on_main() {
     let git = |args: &[&str]| {
         drop(dx_test_scratch::git_ok(&root, &root, args));
     };
-    git(&["init", "-q", "-b", "main"]);
+    dx_test_scratch::init_main(&root, &root);
     harness.write_source("src/x/target/Foo.java", "class Foo {}");
     git(&["add", "-A"]);
     git(&["commit", "-q", "-m", "init"]);
@@ -603,13 +594,7 @@ fn check_ignores_source_named_target_committed_on_main() {
 #[test]
 fn check_reports_a_git_failure_from_the_build_output_check() {
     let harness = Harness::umbrella_clean("umbrella-check-git-failed");
-    let git = |args: &[&str]| {
-        drop(
-            dx_test_scratch::git(&harness.workspace, &harness.workspace, args)
-                .unwrap_or_else(|error| panic!("{error}")),
-        );
-    };
-    git(&["init", "-q"]);
+    dx_test_scratch::init_main(&harness.workspace, &harness.workspace);
     fs::write(harness.workspace.join(".git/index"), b"garbage").expect("index");
     let (code, out, err) = harness.run(&["check", "--output=text"]);
     assert_eq!(code, 2i32, "{out}{err}");
@@ -2844,7 +2829,7 @@ fn commits_harness(name: &str, config: &str, subject: &str) -> (Harness, Invocat
     let harness = Harness::umbrella_clean(name);
     let root = harness.workspace.clone();
     let git = |args: &[&str]| dx_test_scratch::git_ok(&root, &root, args);
-    drop(git(&["init", "-q"]));
+    dx_test_scratch::init_main(&root, &root);
     drop(git(&["commit", "-q", "--allow-empty", "-m", "base"]));
     let base = git(&["rev-parse", "HEAD"]);
     harness.write_source("dx.toml", config);
@@ -2901,7 +2886,7 @@ fn patches_harness(name: &str, version: &str, output: &str) -> (Harness, Invocat
     let harness = Harness::umbrella_clean(name);
     let root = harness.workspace.clone();
     let git = |args: &[&str]| dx_test_scratch::git_ok(&root, &root, args);
-    drop(git(&["init", "-q"]));
+    dx_test_scratch::init_main(&root, &root);
     harness.write_source("MODULE.bazel", PATCHED_MODULE);
     harness.write_source("patches/upstream.py", "");
     drop(git(&["add", "-A"]));

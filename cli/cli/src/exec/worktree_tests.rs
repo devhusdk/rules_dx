@@ -117,7 +117,7 @@ fn release_keeps_a_preset_this_dx_would_write_differently() {
             origin.to_str().expect("utf8"),
         ],
     ));
-    drop(git(&main, &["init", "--quiet", "--initial-branch=main"]));
+    dx_test_scratch::init_main(&main, base);
     fs::write(main.join("MODULE.bazel"), "module(name = \"acme\")\n").expect("module");
     fs::write(main.join(".dx/bazelrc"), STALE_PRESET).expect("preset");
     drop(git(&main, &["add", "."]));

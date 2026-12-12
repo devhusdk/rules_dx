@@ -437,7 +437,7 @@ mod tests {
         let scratch = tempdir("dx-preset-tracked-");
         let root = scratch.path().join("repo");
         fs::create_dir_all(&root).expect("dir");
-        drop(git_ok(&root, scratch.path(), &["init", "-q"]));
+        dx_test_scratch::init_main(&root, scratch.path());
         drop(apply(&root));
         drop(write(&root, PRESET_FILE, "build --jobs=2\n").expect("preset"));
         drop(git_ok(&root, scratch.path(), &["add", "-f", PRESET_FILE]));

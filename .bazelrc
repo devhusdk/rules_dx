@@ -69,6 +69,12 @@ build:linux --//rust/private/toolchain:test_browser=firefox
 
 build --//ruby/private/quality:rubocop=@gems//bin:rubocop
 
+# Many cache lookups in flight hide the round trip to the remote cache; these override the preset.
+common --jobs=256
+common --experimental_async_execution
+common --remote_max_connections=256
+common:ci --remote_max_connections=256
+
 try-import %workspace%/.dx/local/remote_cache.bazelrc
 try-import %workspace%/user.bazelrc
 

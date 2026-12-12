@@ -183,8 +183,32 @@ off. More for agents: [`dx worktree`](worktree.md).
 | `2` | Usage error: a bad flag, scope or owner. |
 | `3` | Infrastructure failure, such as a host I/O error. |
 | Bazel's code | Bazel failed. `build`, `test`, `coverage`, `run` and the other commands whose help says so pass Bazel's code on. `lint`, `typecheck` and `format` exit `1` instead. |
+| `1` after success | A dx-owned Bazel call lost Bazel state. See [Bazel State Loss](#bazel-state-loss). |
 | `101` | dx crashed. |
 | `128` plus the signal | A signal stopped dx. Ctrl-C gives `130`. |
+
+## Bazel State Loss
+
+dx reads the stderr and build event file of every Bazel call it runs. When
+Bazel throws away server or analysis state, dx prints a `dx: error:` line on
+stderr and, with `--output json`, a `diagnostic` event with `severity`
+`error`, `tool` `bazel` and one of these `rule` values before
+`command_finished`:
+
+| Rule | Bazel event |
+| --- | --- |
+| `bazel_server_restarted` | Bazel killed its server: the startup options differ, the server runs another Bazel version, or it did not respond. The message names the options only in the old and only in the new server. |
+| `bazel_analysis_discarded` | Bazel discarded its analysis cache: a build option changed, or `--discard_analysis_cache` ran before. The message names the changed options. |
+| `bazel_action_conflict` | Two actions write the same file, or one output path is a prefix of another. |
+
+The message names the Bazel command, such as `bazel build`.
+
+A finding fails the command with exit code `1` when dx caused it: any Bazel
+call after dx's first one in the run, and every call when the dx shim started
+dx through `bazel run`. dx's first Bazel call in a run only reports: its lost
+state comes from Bazel use outside dx, such as a plain `bazel` call or an rc
+edit since the last run. `command_finished` then keeps `exit_code` `0`, and
+`diagnostics.error` counts the finding.
 
 ## Disk Space
 

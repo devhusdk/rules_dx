@@ -16,6 +16,7 @@ rust_library(
         "src/lib.rs",
         "src/lifecycle.rs",
         "src/shell.rs",
+        "src/state_loss.rs",
     ] + on_windows(
         [
             "src/groups_windows.rs",
@@ -86,6 +87,8 @@ rust_test(
         "src/procs_tests.rs",
         "src/shell.rs",
         "src/shell_tests.rs",
+        "src/state_loss.rs",
+        "src/state_loss_tests.rs",
     ] + on_windows(
         [
             "src/groups_windows.rs",

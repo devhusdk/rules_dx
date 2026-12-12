@@ -7,7 +7,6 @@ use std::env;
 use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::io::{self, IsTerminal as _, Write};
-use std::path::Path;
 use std::sync::Mutex;
 use std::sync::PoisonError;
 
@@ -64,11 +63,7 @@ pub fn last_bazel_stderr() -> String {
 }
 
 pub(crate) fn wanted(program: &OsStr) -> bool {
-    let name = Path::new(program)
-        .file_stem()
-        .and_then(|name| name.to_str())
-        .unwrap_or("");
-    name.starts_with("bazel")
+    dx_process_core::state_loss::is_bazel(program)
 }
 
 pub(crate) fn copy_wanted(program: &OsStr) -> bool {

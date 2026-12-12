@@ -11,7 +11,7 @@ use crate::lifecycle::{
     self, CleanupBudget, EnvPolicy, StreamGroup, StreamOutcome, StreamOutput, StreamSpec,
     StreamStdin,
 };
-use crate::{ChildStatus, Runner, stderr_tail};
+use crate::{ChildStatus, Runner, state_loss, stderr_tail};
 
 const STREAM_CLEANUP: CleanupBudget = CleanupBudget::new(
     Duration::from_secs(5),
@@ -71,8 +71,16 @@ impl BinaryLauncher {
 
     #[inline]
     pub fn stream(&self, spec: StreamSpec) -> io::Result<Option<ChildStatus>> {
-        let outcome = lifecycle::run_streamed(spec, self.cleanup, &self.stop)?;
+        let outcome = watched(spec, |spec| {
+            lifecycle::run_streamed(spec, self.cleanup, &self.stop)
+        })?;
         Ok(self.child_status(outcome))
+    }
+
+    fn stream_until(&self, spec: StreamSpec, poll: &dyn Fn() -> bool) -> io::Result<StreamOutcome> {
+        watched(spec, |spec| {
+            lifecycle::run_streamed_until(spec, self.cleanup, &self.stop, poll)
+        })
     }
 }
 
@@ -111,7 +119,7 @@ impl Runner for BinaryLauncher {
         };
         spec.stdin = StreamStdin::Null;
         spec.group = StreamGroup::Owned;
-        let outcome = lifecycle::run_streamed_until(spec, self.cleanup, &self.stop, poll)?;
+        let outcome = self.stream_until(spec, poll)?;
         Ok(self.child_status(outcome))
     }
     #[inline]
@@ -133,7 +141,7 @@ impl Runner for BinaryLauncher {
         watch: &dyn Fn(),
     ) -> io::Result<ChildStatus> {
         let spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, Vec::new(), true);
-        let outcome = lifecycle::run_streamed_until(spec, self.cleanup, &self.stop, &|| {
+        let outcome = self.stream_until(spec, &|| {
             watch();
             false
         })?;
@@ -154,7 +162,7 @@ impl Runner for BinaryLauncher {
         let mut spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, Vec::new(), true);
         spec.stdin = StreamStdin::Null;
         spec.group = StreamGroup::Owned;
-        let outcome = lifecycle::run_streamed_until(spec, self.cleanup, &self.stop, withdraw)?;
+        let outcome = self.stream_until(spec, withdraw)?;
         Ok(self.child_status(outcome))
     }
 
@@ -260,6 +268,18 @@ impl Runner for Holding<'_> {
     fn tool_version(&self, path: &Path) -> Option<String> {
         self.inner.tool_version(path)
     }
+}
+
+fn watched<T>(
+    mut spec: StreamSpec,
+    run: impl FnOnce(StreamSpec) -> io::Result<T>,
+) -> io::Result<T> {
+    let watch = dx_process_core::state_loss::watch(&mut spec);
+    let result = run(spec);
+    if let Some(watch) = watch {
+        watch.finish(state_loss::bep_stderr);
+    }
+    result
 }
 
 fn stream_spec(

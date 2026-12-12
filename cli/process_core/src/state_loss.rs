@@ -1,0 +1,386 @@
+#[cfg(test)]
+#[path = "state_loss_tests.rs"]
+mod state_loss_tests;
+use crate::lifecycle::{StreamOutput, StreamSpec};
+use core::mem;
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use dx_error::stdio;
+use std::ffi::OsStr;
+use std::io::{self, Write};
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+
+const RESTART: &str = "server needs to be killed, because";
+const RESTART_OPTIONS: &str = "following startup options are different";
+const ONLY_IN: &str = "- Only in ";
+const OTHER_VERSION: &str = "Killing running server because it is using another version";
+const UNRESPONSIVE: &str = "Killed non-responsive server process";
+const DISCARDING: &str = ", discarding analysis cache";
+const WOULD_DISCARD: &str = ", analysis cache would have been discarded";
+const DISCARD: &str = "discarding analysis cache";
+const CONFLICT: &str = "conflicting actions";
+const PREFIX_CONFLICT: &str = "These actions cannot be simultaneously present";
+const MARKERS: [&str; 8] = [
+    RESTART,
+    ONLY_IN,
+    OTHER_VERSION,
+    UNRESPONSIVE,
+    DISCARD,
+    WOULD_DISCARD,
+    CONFLICT,
+    PREFIX_CONFLICT,
+];
+const LEVELS: [&str; 4] = ["WARNING: ", "INFO: ", "ERROR: ", "DEBUG: "];
+
+static LOSSES: Mutex<Vec<Loss>> = Mutex::new(Vec::new());
+static CALLS: AtomicUsize = AtomicUsize::new(0);
+static SHIM_LAUNCHED: AtomicBool = AtomicBool::new(false);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    ActionConflict,
+    AnalysisDiscarded,
+    ServerRestarted,
+}
+
+impl Kind {
+    #[inline]
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::ServerRestarted => "bazel_server_restarted",
+            Self::AnalysisDiscarded => "bazel_analysis_discarded",
+            Self::ActionConflict => "bazel_action_conflict",
+        }
+    }
+
+    const fn what(self) -> &'static str {
+        match self {
+            Self::ServerRestarted => "restarted the Bazel server and lost its state",
+            Self::AnalysisDiscarded => "discarded the Bazel analysis cache",
+            Self::ActionConflict => "found conflicting actions",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Event {
+    pub detail: String,
+    pub kind: Kind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Loss {
+    pub command: String,
+    pub event: Event,
+    pub fails: bool,
+}
+
+impl Loss {
+    #[inline]
+    #[must_use]
+    pub fn message(&self) -> String {
+        format!(
+            "`{}` {}: {}",
+            self.command,
+            self.event.kind.what(),
+            self.event.detail
+        )
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn line(&self) -> String {
+        let reported = if self.fails {
+            ""
+        } else {
+            " (reported, not failing: the lost state came from Bazel use outside this dx run)"
+        };
+        format!(
+            "dx: error: {}: {}{reported}",
+            self.event.kind.code(),
+            self.message()
+        )
+    }
+}
+
+#[inline]
+#[must_use]
+pub fn detect(text: &str) -> Vec<Event> {
+    let plain = without_escapes(text);
+    let lines: Vec<&str> = plain
+        .split(['\n', '\r'])
+        .map(message)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let mut found: Vec<Event> = Vec::new();
+    for (at, line) in lines.iter().enumerate() {
+        let following = lines.get(at.saturating_add(1)..).unwrap_or_default();
+        if let Some(event) = classify(line, following)
+            && !found.contains(&event)
+        {
+            found.push(event);
+        }
+    }
+    found
+}
+
+fn classify(line: &str, following: &[&str]) -> Option<Event> {
+    let (kind, detail) = if line.contains(RESTART) {
+        (Kind::ServerRestarted, restart_detail(line, following))
+    } else if line.contains(OTHER_VERSION) {
+        (
+            Kind::ServerRestarted,
+            "the running server was another Bazel version".to_owned(),
+        )
+    } else if line.contains(UNRESPONSIVE) {
+        (Kind::ServerRestarted, line.to_owned())
+    } else if let Some(cause) = discard_cause(line) {
+        (Kind::AnalysisDiscarded, cause.to_owned())
+    } else if line.contains(CONFLICT) || line.contains(PREFIX_CONFLICT) {
+        (Kind::ActionConflict, line.trim_end_matches(':').to_owned())
+    } else {
+        return None;
+    };
+    Some(Event { detail, kind })
+}
+
+fn restart_detail(line: &str, following: &[&str]) -> String {
+    if !line.contains(RESTART_OPTIONS) {
+        return "the startup options differ".to_owned();
+    }
+    let sides: Vec<String> = following
+        .iter()
+        .map_while(|next| next.strip_prefix(ONLY_IN))
+        .map(|side| match side.split_once(':') {
+            Some((name, options)) if options.trim().is_empty() => format!("only in {name}: none"),
+            Some((name, options)) => format!("only in {name}: {}", options.trim()),
+            None => format!("only in {side}"),
+        })
+        .collect();
+    if sides.is_empty() {
+        "the startup options differ".to_owned()
+    } else {
+        format!("the startup options differ, {}", sides.join("; "))
+    }
+}
+
+fn discard_cause(line: &str) -> Option<&str> {
+    [DISCARDING, WOULD_DISCARD]
+        .iter()
+        .find_map(|marker| line.split_once(marker).map(|(cause, _)| cause))
+        .filter(|cause| !cause.is_empty())
+        .or_else(|| line.to_ascii_lowercase().contains(DISCARD).then_some(line))
+}
+
+fn message(line: &str) -> &str {
+    let trimmed = line.trim();
+    LEVELS
+        .iter()
+        .find_map(|level| trimmed.strip_prefix(level))
+        .unwrap_or(trimmed)
+        .trim()
+}
+
+fn without_escapes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch != '\u{1b}' {
+            out.push(ch);
+            continue;
+        }
+        if chars.next_if_eq(&'[').is_some() {
+            while chars
+                .next()
+                .is_some_and(|code| !('@'..='~').contains(&code))
+            {}
+        }
+    }
+    out
+}
+
+fn relevant(line: &str) -> bool {
+    MARKERS.iter().any(|marker| line.contains(marker))
+        || line.to_ascii_lowercase().contains(DISCARD)
+}
+
+#[derive(Debug, Default)]
+struct Seen {
+    kept: String,
+    partial: Vec<u8>,
+}
+
+impl Seen {
+    fn take(&mut self, bytes: &[u8]) {
+        self.partial.extend_from_slice(bytes);
+        while let Some(end) = self
+            .partial
+            .iter()
+            .position(|byte| matches!(byte, b'\n' | b'\r'))
+        {
+            let line: Vec<u8> = self.partial.drain(..=end).collect();
+            self.keep(&line);
+        }
+    }
+
+    fn keep(&mut self, line: &[u8]) {
+        let text = String::from_utf8_lossy(line);
+        if relevant(&text) {
+            self.kept.push_str(text.trim_end());
+            self.kept.push('\n');
+        }
+    }
+
+    fn finish(&mut self) -> String {
+        let rest = mem::take(&mut self.partial);
+        self.keep(&rest);
+        mem::take(&mut self.kept)
+    }
+}
+
+struct Scanner {
+    inner: Box<dyn Write + Send>,
+    seen: Arc<Mutex<Seen>>,
+}
+
+impl Write for Scanner {
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let written = self.inner.write(buf)?;
+        self.seen
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take(buf.get(..written).unwrap_or(buf));
+        Ok(written)
+    }
+}
+
+#[derive(Debug)]
+pub struct Watch {
+    argv: Vec<String>,
+    owned: bool,
+    seen: Option<Arc<Mutex<Seen>>>,
+}
+
+impl Watch {
+    #[inline]
+    pub fn finish(self, unwatched: impl FnOnce(&[String]) -> Option<String>) {
+        let text = match self.seen.as_ref() {
+            Some(seen) => seen.lock().unwrap_or_else(PoisonError::into_inner).finish(),
+            None => unwatched(&self.argv).unwrap_or_default(),
+        };
+        record(&self.argv, self.owned, &text);
+    }
+}
+
+#[inline]
+#[must_use]
+pub fn is_bazel(program: &OsStr) -> bool {
+    Path::new(program)
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("bazel"))
+}
+
+#[inline]
+pub fn watch(spec: &mut StreamSpec) -> Option<Watch> {
+    let argv = strings(spec.argv.iter().map(AsRef::as_ref))?;
+    let owned = owned(&argv);
+    let seen = match mem::replace(&mut spec.stderr, StreamOutput::Inherit) {
+        StreamOutput::Forward(inner) => {
+            let seen = Arc::new(Mutex::new(Seen::default()));
+            spec.stderr = StreamOutput::Forward(Box::new(Scanner {
+                inner,
+                seen: Arc::clone(&seen),
+            }));
+            Some(seen)
+        }
+        other => {
+            spec.stderr = other;
+            None
+        }
+    };
+    Some(Watch { argv, owned, seen })
+}
+
+#[inline]
+pub fn observe<'arg>(argv: impl Iterator<Item = &'arg OsStr>, stderr: &[u8]) {
+    if let Some(argv) = strings(argv) {
+        record(&argv, owned(&argv), &String::from_utf8_lossy(stderr));
+    }
+}
+
+fn strings<'arg>(mut argv: impl Iterator<Item = &'arg OsStr>) -> Option<Vec<String>> {
+    let program = argv.next().filter(|program| is_bazel(program))?;
+    Some(
+        core::iter::once(program)
+            .chain(argv)
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect(),
+    )
+}
+
+fn owned(argv: &[String]) -> bool {
+    let earlier = verb(argv).is_some() && CALLS.fetch_add(1, Ordering::Relaxed) > 0;
+    earlier || SHIM_LAUNCHED.load(Ordering::Relaxed)
+}
+
+fn verb(argv: &[String]) -> Option<&str> {
+    argv.iter()
+        .skip(1)
+        .map(String::as_str)
+        .find(|arg| !arg.starts_with('-'))
+}
+
+fn record(argv: &[String], fails: bool, text: &str) {
+    let command = command_of(argv);
+    let mut losses = LOSSES.lock().unwrap_or_else(PoisonError::into_inner);
+    for event in detect(text) {
+        let loss = Loss {
+            command: command.clone(),
+            event,
+            fails,
+        };
+        stdio::eprint_line(format_args!("{}", loss.line()));
+        losses.push(loss);
+    }
+}
+
+fn command_of(argv: &[String]) -> String {
+    verb(argv).map_or_else(|| "bazel".to_owned(), |verb| format!("bazel {verb}"))
+}
+
+#[inline]
+pub fn launched_by_shim(env_get: &dyn Fn(&str) -> Option<String>) -> bool {
+    ["DX_SHIM", "BUILD_WORKSPACE_DIRECTORY"]
+        .iter()
+        .all(|name| env_get(name).is_some_and(|value| !value.is_empty()))
+}
+
+#[inline]
+pub fn set_launched_by_shim(launched: bool) {
+    SHIM_LAUNCHED.store(launched, Ordering::Relaxed);
+}
+
+#[inline]
+#[must_use]
+pub fn recorded() -> Vec<Loss> {
+    LOSSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+#[inline]
+#[must_use]
+pub fn exit_code(code: i32) -> i32 {
+    if code == dx_error::EXIT_SUCCESS && recorded().iter().any(|loss| loss.fails) {
+        dx_error::EXIT_FAILURE
+    } else {
+        code
+    }
+}

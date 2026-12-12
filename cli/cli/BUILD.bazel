@@ -83,6 +83,7 @@ rust_library(
         "src/multicall.rs",
         "src/portable_git.rs",
         "src/startup.rs",
+        "src/state_loss_output.rs",
     ],
     compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_cli",
@@ -375,6 +376,8 @@ rust_test(
         "src/portable_git.rs",
         "src/portable_git_tests.rs",
         "src/startup.rs",
+        "src/state_loss_output.rs",
+        "src/state_loss_output_tests.rs",
         "src/test_support.rs",
     ],
     compile_data = [

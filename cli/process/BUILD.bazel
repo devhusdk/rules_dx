@@ -19,6 +19,7 @@ rust_library(
         "src/root_lock.rs",
         "src/runner.rs",
         "src/slot_pool.rs",
+        "src/state_loss.rs",
         "src/stderr_tail.rs",
     ],
     crate_name = "dx_process",
@@ -26,6 +27,7 @@ rust_library(
     visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + ["//dx:__subpackages__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/bep:dx_bep",
         "//cli/error:dx_error",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys:dx_os_sys",
@@ -63,6 +65,8 @@ rust_test(
         "src/runner_tests.rs",
         "src/slot_pool.rs",
         "src/slot_pool_tests.rs",
+        "src/state_loss.rs",
+        "src/state_loss_tests.rs",
         "src/stderr_tail.rs",
     ],
     coverage_lib = ":dx_process",
@@ -81,6 +85,8 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/bep:dx_bep",
+        "//cli/bep/testing:dx_bep_testing",
         "//cli/error:dx_error",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys:dx_os_sys",

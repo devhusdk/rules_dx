@@ -16,6 +16,7 @@ use dx_cli::exec::preset_sync;
 use dx_cli::exec::remote_cache;
 use dx_cli::portable_git;
 use dx_cli::startup;
+use dx_cli::state_loss_output::StateLossOutput;
 use dx_cli::{ActionTally, Env, execute, print_actions};
 use dx_docs_dart_extract::doc;
 use dx_exec_core::common;
@@ -50,6 +51,7 @@ use dx_process_core::groups;
 use dx_process_core::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED;
 use dx_process_core::groups::Reaped;
 use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
+use dx_process_core::state_loss;
 use dx_tool_resolve::cli;
 use dx_worktree::pool::lease_for_dir;
 use env_shard::writer;
@@ -637,7 +639,13 @@ fn run() -> i32 {
     if let Some(notice) = first_run::first_run_notice(&invocation, &workspace, &env_get) {
         write_stderr(&mut err, format_args!("{notice}\n"));
     }
-    let mut after_first = AfterFirstLine::new(&mut out, pending);
+    state_loss::set_launched_by_shim(state_loss::launched_by_shim(&env_get));
+    let mut reported = StateLossOutput::new(
+        &mut out,
+        invocation.output == OutputMode::Json,
+        state_loss::recorded,
+    );
+    let mut after_first = AfterFirstLine::new(&mut reported, pending);
     let audit_today = env::var(AUDIT_TODAY_ENV).ok();
     let edit_commit_json = env::var(COMMIT_JSON_ENV).ok();
     let actions = ActionTally::default();
@@ -665,8 +673,12 @@ fn run() -> i32 {
             )
         },
     );
+    drop(after_first);
+    match reported.flush() {
+        Ok(()) | Err(_) => {}
+    }
     print_actions(invocation.output, &actions, &mut err);
     remote_cache::record_last_run(&workspace, &actions);
     remove_run_dir(temp_dir);
-    code
+    state_loss::exit_code(code)
 }

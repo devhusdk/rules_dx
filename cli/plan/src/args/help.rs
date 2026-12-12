@@ -257,11 +257,11 @@ pub(crate) fn exit_codes(command: Command) -> &'static str {
         command,
         Command::Lint | Command::Typecheck | Command::Format
     ) {
-        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 findings and operational failures; Bazel failures preserve Bazel's code."
+        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 findings and operational failures; Bazel failures preserve Bazel's code; 1 when a dx-owned Bazel call lost Bazel state."
     } else if !runs_bazel(command) {
-        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 operational failures."
+        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 operational failures; 1 when a dx-owned Bazel call lost Bazel state."
     } else {
-        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 operational failures; Bazel-authoritative failures preserve Bazel's code."
+        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 operational failures; Bazel-authoritative failures preserve Bazel's code; 1 when a dx-owned Bazel call lost Bazel state."
     }
 }
 

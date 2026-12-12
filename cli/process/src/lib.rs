@@ -79,6 +79,7 @@ pub mod remote_cache;
 pub mod root_lock;
 pub mod runner;
 pub mod slot_pool;
+pub mod state_loss;
 pub mod stderr_tail;
 
 extern crate alloc;

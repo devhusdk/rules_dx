@@ -15,6 +15,7 @@ pub mod procs;
 #[path = "procs_tests.rs"]
 mod procs_tests;
 pub mod shell;
+pub mod state_loss;
 
 use core::sync::atomic::{AtomicI32, Ordering};
 use dx_path::host::Os;

@@ -527,6 +527,24 @@ fn started_event(path: &Path) -> io::Result<Option<BuildEvent>> {
 }
 
 #[inline]
+pub fn progress_stderr<R: BufRead>(reader: R) -> Result<String, BepError> {
+    let mut stderr = String::new();
+    visit_kinds(
+        reader,
+        &[build_event_id::Id::Progress(
+            build_event_id::ProgressId::default(),
+        )],
+        |event| {
+            if let Some(build_event::Payload::Progress(progress)) = event.payload {
+                stderr.push_str(&progress.stderr);
+            }
+            false
+        },
+    )?;
+    Ok(stderr)
+}
+
+#[inline]
 pub fn stream_started(path: &Path) -> io::Result<bool> {
     Ok(started_event(path)?
         .is_some_and(|event| matches!(event.payload, Some(build_event::Payload::Started(_)))))
@@ -1494,6 +1512,19 @@ mod tests {
         if let Ok(version) = stream_build_tool_version(dir.path()) {
             assert_eq!(version, None);
         }
+    }
+
+    #[test]
+    fn progress_stderr_joins_the_stderr_of_progress_events_in_order() {
+        let stream = encoded(concat!(
+            "{\"id\":{\"progress\":{}},\"progress\":{\"stderr\":\"WARNING: one\\n\",\"stdout\":\"out\"}}\n",
+            "{\"id\":{\"started\":{}},\"started\":{}}\n",
+            "{\"id\":{\"progress\":{\"opaqueCount\":1}},\"progress\":{\"stderr\":\"INFO: two\\n\"}}",
+        ));
+        assert_eq!(
+            progress_stderr(stream.as_slice()).expect("read"),
+            "WARNING: one\nINFO: two\n"
+        );
     }
 
     #[test]

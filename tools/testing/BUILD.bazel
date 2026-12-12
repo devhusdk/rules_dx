@@ -342,6 +342,19 @@ nested_bazel_test(
 )
 
 nested_bazel_test(
+    name = "bazel_state_loss_test",
+    srcs = ["bazel_state_loss_test.rs"],
+    crate_name = "bazel_state_loss_test",
+    crate_root = "bazel_state_loss_test.rs",
+    data = ["//cli/cli:dx"],
+    deps = [
+        ":dx_testing",
+        "//tools/testing/nested:dx_nested",
+        "@dx_crates//serde_json",
+    ],
+)
+
+nested_bazel_test(
     name = "scoped_sources_test",
     srcs = ["scoped_sources_test.rs"],
     crate_name = "scoped_sources_test",

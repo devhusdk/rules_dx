@@ -8,6 +8,7 @@ pub mod exec;
 pub mod multicall;
 pub mod portable_git;
 pub mod startup;
+pub mod state_loss_output;
 #[cfg(test)]
 mod test_support;
 

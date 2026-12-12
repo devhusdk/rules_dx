@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 use crate::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, Exit, run_command_with_input,
 };
+use crate::state_loss;
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -346,19 +347,25 @@ pub fn run_captured_with(
             exit,
             stdout,
             stderr,
-        } => Ok(Captured {
-            command: label,
-            code: match exit {
-                Exit::Code(code) => Some(code),
-                Exit::Signal(_) => None,
-            },
-            signal: match exit {
-                Exit::Code(_) => None,
-                Exit::Signal(signal) => Some(signal),
-            },
-            stdout,
-            stderr,
-        }),
+        } => {
+            state_loss::observe(
+                once(command.get_program()).chain(command.get_args()),
+                &stderr,
+            );
+            Ok(Captured {
+                command: label,
+                code: match exit {
+                    Exit::Code(code) => Some(code),
+                    Exit::Signal(_) => None,
+                },
+                signal: match exit {
+                    Exit::Code(_) => None,
+                    Exit::Signal(signal) => Some(signal),
+                },
+                stdout,
+                stderr,
+            })
+        }
         ChildOutcome::TimedOut => Err(RunError::TimedOut {
             command: label,
             timeout,

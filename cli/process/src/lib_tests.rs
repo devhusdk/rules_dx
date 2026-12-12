@@ -147,7 +147,7 @@ fn bazel_run_dir_keeps_absolute_values_and_falls_back_to_cwd() {
 
 #[test]
 fn current_directory_is_the_process_cwd_outside_bazel_run() {
-    assert!(env::var_os("BUILD_WORKING_DIRECTORY").is_none());
+    assert_eq!(env::var_os("BUILD_WORKING_DIRECTORY"), None);
     assert_eq!(
         current_directory().expect("current directory"),
         canonicalize_or_keep(&env::current_dir().expect("cwd"))
@@ -330,8 +330,8 @@ fn startup_and_binary_args_are_detected() {
     assert!(is_test_binary_arg("--test_arg=fast"));
     assert!(!is_test_binary_arg("--jobs=4"));
     assert!(!is_test_binary_arg("plain"));
-    assert!(flag_name("--").is_none());
-    assert!(flag_name("plain").is_none());
+    assert_eq!(flag_name("--"), None);
+    assert_eq!(flag_name("plain"), None);
 }
 
 #[test]
@@ -1440,12 +1440,12 @@ fn runner_defaults_honor_withdrawal() {
     let withdrawn = Plain
         .run_withdrawable(&argv, cwd, &[], &|| true)
         .expect("ok");
-    assert!(withdrawn.is_none());
+    assert_eq!(withdrawn, None);
     let withdraw: &dyn Fn() -> bool = &|| true;
     let app = Plain
         .run_app(&argv, cwd, &[], Some(withdraw), &[])
         .expect("ok");
-    assert!(app.is_none());
+    assert_eq!(app, None);
 }
 
 #[test]

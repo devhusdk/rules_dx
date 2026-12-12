@@ -591,12 +591,19 @@ fn output_contract_has_no_silent_ignore() {
 
 #[test]
 fn bazel_is_an_unknown_command() {
-    for words in [
-        vec!["bazel", "build", "//...", "--", "--jobs=4"],
-        vec!["bazel", "--jobs=4"],
-        vec!["--output=json", "bazel", "status"],
+    for (words, needle) in [
+        (
+            vec!["bazel", "build", "//...", "--", "--jobs=4"],
+            "unrecognized subcommand 'bazel'",
+        ),
+        (vec!["bazel", "--jobs=4"], "unrecognized subcommand 'bazel'"),
+        (
+            vec!["--output=json", "bazel", "status"],
+            "unexpected argument '--output'",
+        ),
     ] {
-        assert!(parse(&strings(&words)).is_err(), "words: {words:?}");
+        let err = parse(&strings(&words)).expect_err("bazel is not a command");
+        assert_usage(&words, err, &[needle]);
     }
 }
 
@@ -817,7 +824,8 @@ fn owners_deps_and_why_are_unknown_commands() {
         vec!["deps", "--configured", "//a:one"],
         vec!["why", "src/a.rs", "//a:one"],
     ] {
-        assert!(parse(&strings(&words)).is_err(), "words: {words:?}");
+        let err = parse(&strings(&words)).expect_err("command was removed");
+        assert_usage(&words, err, &["unrecognized subcommand", words[0]]);
     }
 }
 
@@ -890,10 +898,8 @@ fn here_selects_cwd_scope_only_via_explicit_flag() {
         assert!(got.here, "command: {command}");
         assert!(got.targets.is_empty(), "command: {command}");
         assert!(got.command.supports_here(), "command: {command}");
-        assert!(
-            parse(&strings(&[command, "--cwd"])).is_err(),
-            "command: {command}"
-        );
+        let err = parse(&strings(&[command, "--cwd"])).expect_err("--cwd is not a flag");
+        assert_usage(command, err, &["unexpected argument '--cwd'"]);
         let bare = parse(&strings(&[command])).expect("bare parses");
         assert!(!bare.here, "command: {command}");
         assert!(bare.targets.is_empty(), "command: {command}");
@@ -1248,7 +1254,8 @@ fn generate_refuses_external_labels_but_takes_main_repo_forms() {
 fn init_rejects_with_and_full() {
     for name in ["with", "full"] {
         let flag = format!("--{name}");
-        assert!(parse(&strings(&["init", &flag])).is_err(), "{flag}");
+        let err = parse(&strings(&["init", &flag])).expect_err("init rejects the flag");
+        assert_usage(&flag, err, &["unexpected argument", &flag]);
     }
 }
 
@@ -1274,7 +1281,8 @@ fn explain_is_not_a_command_or_a_flag() {
         vec!["coverage", "--explain"],
         vec!["check", "--explain"],
     ] {
-        assert!(parse(&strings(&words)).is_err(), "{words:?}");
+        let err = parse(&strings(&words)).expect_err("explain was removed");
+        assert_usage(&words, err, &["explain"]);
     }
 }
 
@@ -1286,7 +1294,8 @@ fn mutate_and_env_are_unknown_commands() {
         vec!["env"],
         vec!["env", "--apply"],
     ] {
-        assert!(parse(&strings(&words)).is_err(), "{words:?}");
+        let err = parse(&strings(&words)).expect_err("command does not exist");
+        assert_usage(&words, err, &["unrecognized subcommand", words[0]]);
     }
 }
 

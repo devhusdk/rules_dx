@@ -1078,7 +1078,7 @@ fn profile_dir_gives_each_build_call_its_own_trace_and_execution_log() {
         };
         let trace = value("--profile=", ".json.gz");
         let log = value("--execution_log_compact_file=", ".execlog.zst");
-        assert!(trace.is_some(), "{options:?}");
+        assert_ne!(trace, None, "{options:?}");
         assert_eq!(log, trace, "{options:?}");
     }
     for log in [
@@ -1504,7 +1504,10 @@ fn an_rc_sandbox_base_keeps_dx_from_adding_its_own() {
         }
     }
     let unrelated = Machine::local().file("/ws/.bazelrc", "build --sandbox_debug\n");
-    assert!(shm_choice(&unrelated, Os::Linux, false, Some(64 * GIB)).is_some());
+    drop(
+        shm_choice(&unrelated, Os::Linux, false, Some(64 * GIB))
+            .expect("unrelated rc keeps the shm choice"),
+    );
 }
 
 #[test]
@@ -1771,7 +1774,10 @@ fn a_remote_cache_from_the_rc_files_or_command_line_wins() {
         )
         .remote_policy("/ws", true);
     assert_eq!(remote_flags(&rc, "build", &[]), Vec::<String>::new());
-    assert!(rc.remote_cache_gap("build", &[]).is_some());
+    drop(
+        rc.remote_cache_gap("build", &[])
+            .expect("other remote cache leaves a gap"),
+    );
     assert_eq!(
         remote_flags(&rc, "build", &["--config=bb"]),
         Vec::<String>::new()
@@ -1813,7 +1819,11 @@ fn an_rc_naming_the_same_cache_still_gets_the_dx_credentials() {
         .file("/ws/user.bazelrc", &rc)
         .file("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n")
         .remote_policy("/ws", true);
-    assert!(keyless.remote_cache_gap("build", &[]).is_some());
+    drop(
+        keyless
+            .remote_cache_gap("build", &[])
+            .expect("keyless rc leaves a gap"),
+    );
 }
 
 #[test]

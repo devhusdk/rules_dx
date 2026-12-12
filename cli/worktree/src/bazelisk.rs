@@ -280,14 +280,14 @@ mod tests {
     fn windows_home_is_under_localappdata() {
         let local = from_env(&env(&[("LOCALAPPDATA", "C:/l")]), Os::Windows).unwrap();
         assert_eq!(local.home, PathBuf::from("C:/l").join("bazelisk"));
-        assert!(from_env(&env(&[("HOME", "/h")]), Os::Windows).is_none());
+        assert_eq!(from_env(&env(&[("HOME", "/h")]), Os::Windows), None);
     }
 
     #[test]
     fn macos_home_is_under_library_caches() {
         let mac = from_env(&env(&[("HOME", "/h"), ("XDG_CACHE_HOME", "/x")]), Os::Macos).unwrap();
         assert_eq!(mac.home, PathBuf::from("/h/Library/Caches/bazelisk"));
-        assert!(from_env(&env(&[("XDG_CACHE_HOME", "/x")]), Os::Macos).is_none());
+        assert_eq!(from_env(&env(&[("XDG_CACHE_HOME", "/x")]), Os::Macos), None);
     }
 
     #[test]
@@ -297,7 +297,7 @@ mod tests {
         let relative =
             from_env(&env(&[("HOME", "/h"), ("XDG_CACHE_HOME", "x")]), Os::Linux).unwrap();
         assert_eq!(relative.home, PathBuf::from("/h/.cache/bazelisk"));
-        assert!(from_env(&env(&[]), Os::Linux).is_none());
+        assert_eq!(from_env(&env(&[]), Os::Linux), None);
     }
 
     #[test]

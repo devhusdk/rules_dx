@@ -310,7 +310,7 @@ fn bypass_mode_exports_the_bypass_variable_to_dx() {
         panic!("dx is rewritten");
     };
     let specific = &output["hookSpecificOutput"];
-    assert!(specific.get("permissionDecision").is_none(), "{output}");
+    assert_eq!(specific.get("permissionDecision"), None, "{output}");
     assert_eq!(
         specific["updatedInput"]["command"],
         "export DX_WORKTREE_HOLDER='a2'\nexport DX_AGENT_BYPASS=1\ntools/dx deploy --apply //x:y"
@@ -508,14 +508,14 @@ fn guard_names_the_session_only_for_agents_whose_shells_lack_one() {
         "export DX_WORKTREE_SESSION='k'\\''1'\ntools/dx test //x"
     );
     assert_eq!(output["updatedInput"]["working_directory"], "/r/sub");
-    assert!(output.get("permissionDecision").is_none());
+    assert_eq!(output.get("permissionDecision"), None);
     let Guard::Rewrite(gemini) = guard(&payload("gemini", "cd sub && tools/dx worktree add b"))
     else {
         panic!("gemini dx commands are rewritten");
     };
     let gemini_output = &gemini["hookSpecificOutput"];
     assert_eq!(gemini_output["hookEventName"], "BeforeTool");
-    assert!(gemini_output.get("updatedInput").is_none());
+    assert_eq!(gemini_output.get("updatedInput"), None);
     assert_eq!(
         gemini_output["tool_input"]["command"],
         "export DX_WORKTREE_SESSION='m1'\ncd sub && tools/dx worktree add b"
@@ -635,43 +635,46 @@ fn guard_blocks_git_worktree_add_remove_and_prune_only() {
             .expect("remove")
             .contains("release")
     );
-    assert!(block("git worktree prune").is_some());
-    assert!(block("/usr/bin/git worktree add x").is_some());
-    assert!(block("git worktree list").is_none());
-    assert!(block("git status").is_none());
-    assert!(block("echo git worktree add").is_none());
-    assert!(block("dx worktree add feature/x").is_none());
+    drop(block("git worktree prune").expect("command must be blocked"));
+    drop(block("/usr/bin/git worktree add x").expect("command must be blocked"));
+    assert_eq!(block("git worktree list"), None);
+    assert_eq!(block("git status"), None);
+    assert_eq!(block("echo git worktree add"), None);
+    assert_eq!(block("dx worktree add feature/x"), None);
     assert_eq!(guard(&serde_json::json!({})), Guard::Allow);
 }
 
 #[test]
 fn guard_parses_words_and_ignores_heredocs_and_quotes() {
     let block = blocked;
-    assert!(block("python3 - <<EOF\ngit worktree prune\nEOF").is_none());
-    assert!(block("cat <<'EOF' > f\ngit worktree remove x\nEOF\nls").is_none());
-    assert!(block("cat <<-EOF\n\tgit worktree add x\n\tEOF\n").is_none());
-    assert!(block("cat <<EOF\nx\nEOF\ngit worktree prune").is_some());
-    assert!(block("echo 'git worktree add x'").is_none());
-    assert!(block("echo \"a; git worktree prune\"").is_none());
-    assert!(block("grep -r \"git worktree remove\" docs").is_none());
-    assert!(block("git -C dir worktree add x").is_some());
-    assert!(block("git -C 'my dir' worktree add x").is_some());
-    assert!(block("cd x && git worktree prune").is_some());
-    assert!(block("\"git\" worktree remove x").is_some());
-    assert!(block("FOO=1 git worktree add x").is_some());
+    assert_eq!(block("python3 - <<EOF\ngit worktree prune\nEOF"), None);
+    assert_eq!(
+        block("cat <<'EOF' > f\ngit worktree remove x\nEOF\nls"),
+        None
+    );
+    assert_eq!(block("cat <<-EOF\n\tgit worktree add x\n\tEOF\n"), None);
+    drop(block("cat <<EOF\nx\nEOF\ngit worktree prune").expect("command must be blocked"));
+    assert_eq!(block("echo 'git worktree add x'"), None);
+    assert_eq!(block("echo \"a; git worktree prune\""), None);
+    assert_eq!(block("grep -r \"git worktree remove\" docs"), None);
+    drop(block("git -C dir worktree add x").expect("command must be blocked"));
+    drop(block("git -C 'my dir' worktree add x").expect("command must be blocked"));
+    drop(block("cd x && git worktree prune").expect("command must be blocked"));
+    drop(block("\"git\" worktree remove x").expect("command must be blocked"));
+    drop(block("FOO=1 git worktree add x").expect("command must be blocked"));
 }
 
 #[test]
 fn guard_blocks_substitutions_here_strings_and_shifts() {
     let block = blocked;
-    assert!(block("out=\"$(git worktree add ../x b)\"").is_some());
-    assert!(block("echo \"$(git worktree prune)\"").is_some());
-    assert!(block("echo \"`git worktree prune`\"").is_some());
-    assert!(block("echo $(git worktree prune)").is_some());
-    assert!(block("cat <<< hi\ngit worktree prune").is_some());
-    assert!(block("echo $((1<<2))\ngit worktree prune").is_some());
-    assert!(block("echo \"$(echo hi)\"").is_none());
-    assert!(block("echo $((1<<2))").is_none());
+    drop(block("out=\"$(git worktree add ../x b)\"").expect("command must be blocked"));
+    drop(block("echo \"$(git worktree prune)\"").expect("command must be blocked"));
+    drop(block("echo \"`git worktree prune`\"").expect("command must be blocked"));
+    drop(block("echo $(git worktree prune)").expect("command must be blocked"));
+    drop(block("cat <<< hi\ngit worktree prune").expect("command must be blocked"));
+    drop(block("echo $((1<<2))\ngit worktree prune").expect("command must be blocked"));
+    assert_eq!(block("echo \"$(echo hi)\""), None);
+    assert_eq!(block("echo $((1<<2))"), None);
 }
 
 #[test]
@@ -711,7 +714,7 @@ fn guard_blocks_git_after_keywords_wrappers_and_valued_options() {
         "git --super-prefix p worktree prune",
         "git --git-dir=.git worktree add x",
     ] {
-        assert!(block(command).is_some(), "{command}");
+        drop(block(command).unwrap_or_else(|| panic!("{command} must be blocked")));
     }
     for command in [
         "env",
@@ -723,7 +726,7 @@ fn guard_blocks_git_after_keywords_wrappers_and_valued_options() {
         "git --git-dir .git worktree list",
         "command -v git",
     ] {
-        assert!(block(command).is_none(), "{command}");
+        assert_eq!(block(command), None, "{command}");
     }
 }
 

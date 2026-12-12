@@ -107,15 +107,16 @@ dx sizes lanes, heaps and action memory from one budget, in GiB:
 - `LANE`: `DX_BUILD_SLOT_MEMORY`, default 8.
 - Lanes `L = floor(U / LANE)`, at least 1 and at most 16. CPUs do not limit
   lanes.
-- Heap `<n> = floor(0.6 * (T - R) / L)`, at least 5 and at most 18. The heap
+- Heap `<n> = floor(0.6 * (T - R) / L)`, at least 8 and at most 18. The heap
   stays the same for every command in a slot.
 - Workers `W = 0.2 * (T - R) / L`, in whole MiB.
 
 | Machine | `U` | Lanes | Heap | Workers |
 | --- | --- | --- | --- | --- |
 | 16 GiB, 8 cores | 14 | 1 | `-Xmx8g` | 2867 MiB |
-| 30 GiB, 16 cores | 26.25 | 3 | `-Xmx5g` | 1792 MiB |
-| 64 GiB, 16 cores | 56 | 7 | `-Xmx5g` | 1638 MiB |
+| 30 GiB, 16 cores | 26.25 | 3 | `-Xmx8g` | 1792 MiB |
+| 64 GiB, 16 cores | 56 | 7 | `-Xmx8g` | 1638 MiB |
+| 128 GiB, 32 cores | 120 | 15 | `-Xmx8g` | 1638 MiB |
 
 When dx cannot read the machine memory the heap is `-Xmx8g` and dx sets no
 worker limit.

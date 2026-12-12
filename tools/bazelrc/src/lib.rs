@@ -277,7 +277,7 @@ const RESOURCE_FLAGS: [Flag; 22] = [
     ),
     (
         "common --experimental_repository_cache_gc_max_size=30G",
-        "Keep the repository cache downloads under 30 GB, so that they and the repository contents cache share 100 GB.",
+        "Keep the repository cache downloads under 30 GB.",
     ),
     (
         "common --experimental_repository_cache_gc_max_age=30d",
@@ -288,8 +288,8 @@ const RESOURCE_FLAGS: [Flag; 22] = [
         "Collect the repository cache downloads once the server has idled for 2 minutes.",
     ),
     (
-        "common --repo_contents_cache_gc_max_size=52G",
-        "Keep the repository contents cache under 52 GB of file contents, which its many small files make about 70 GB on disk, so that it and the repository cache downloads share 100 GB.",
+        "common --repo_contents_cache_gc_max_size=80G",
+        "Keep the repository contents cache under 80 GB of file contents, about 108 GB on disk.",
     ),
     (
         "common --repo_contents_cache_gc_idle_delay=2m",
@@ -823,7 +823,7 @@ mod tests {
     }
 
     #[test]
-    fn repository_cache_downloads_and_contents_share_100_gb() {
+    fn repository_cache_downloads_and_contents_fit_140_gb() {
         let rendered = render("my_dx");
         let gigabytes = |flag: &str| -> u32 {
             let line = rendered
@@ -834,7 +834,7 @@ mod tests {
         };
         let on_disk = 3 * gigabytes("experimental_repository_cache_gc_max_size")
             + 4 * gigabytes("repo_contents_cache_gc_max_size");
-        assert!(on_disk <= 300, "{on_disk}");
+        assert!(on_disk <= 420, "{on_disk}");
     }
 
     #[test]

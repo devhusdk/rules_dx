@@ -6,7 +6,7 @@ use std::path::Path;
 
 pub const MAX_HEAP_GIB: u64 = 18;
 
-pub const MIN_HEAP_GIB: u64 = 5;
+pub const MIN_HEAP_GIB: u64 = 8;
 
 pub const UNKNOWN_MEMORY_HEAP_GIB: u64 = 8;
 

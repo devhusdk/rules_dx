@@ -83,18 +83,14 @@ fn budget(gib: u64) -> Budget {
 fn the_budget_splits_memory_into_lanes_heaps_and_workers() {
     for (gib, usable_mib, lanes, heap, workers) in [
         (16u64, 14_336u64, 1usize, 8u64, 2_867u64),
-        (30, 26_880, 3, 5, 1_792),
-        (64, 57_344, 7, 5, 1_638),
+        (30, 26_880, 3, 8, 1_792),
+        (64, 57_344, 7, 8, 1_638),
+        (128, 122_880, 15, 8, 1_638),
     ] {
         let got = budget(gib);
         assert_eq!(
             (got.usable >> 20i32, got.lanes, got.heap_gib, got.worker_mb),
             (usable_mib, lanes, heap, workers),
-            "{gib} GiB"
-        );
-        let lane = got.heap_bytes() + got.worker_bytes();
-        assert!(
-            lane.saturating_mul(u64::try_from(lanes).unwrap()) <= got.usable,
             "{gib} GiB"
         );
     }

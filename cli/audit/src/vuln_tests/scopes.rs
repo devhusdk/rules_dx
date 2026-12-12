@@ -1,0 +1,160 @@
+use super::advisory;
+use crate::exception::version_in_scope;
+use crate::vuln::{
+    Advisory, LockedPackage, Unassessed, go_in_scope, match_packages, strip_go_v, version_affected,
+};
+
+#[test]
+fn go_comparators_respect_partial_versions_and_zero_major_caret() {
+    for (scope, version, expected) in [
+        (">1.2.3", "1.2.4", true),
+        (">1.2.3", "1.2.3", false),
+        (">1.2", "1.3.0", true),
+        (">1.2", "1.2.9", false),
+        (">1", "2.0.0", true),
+        (">1", "1.9.9", false),
+        ("<1.2.3", "1.2.2", true),
+        ("<1.2.3", "1.2.3", false),
+        ("<1.2", "1.1.9", true),
+        ("<1.2", "1.2.0", false),
+        ("<1", "0.9.9", true),
+        ("<1", "1.0.0", false),
+        ("<=1.2.3", "1.2.3", true),
+        ("<=1.2.3", "1.2.4", false),
+        ("~1.2.3", "1.2.4", true),
+        ("~1.2.3", "1.3.0", false),
+        ("~1.2", "1.2.9", true),
+        ("~1.2", "1.3.0", false),
+        ("^1", "1.9.9", true),
+        ("^1", "2.0.0", false),
+        ("^1.2", "1.3.0", true),
+        ("^0.2", "0.3.0", false),
+        ("^0.2.3", "0.2.4", true),
+        ("^0.2.3", "0.3.0", false),
+        ("^0.0.3", "0.0.4", false),
+        ("^0.0.3", "0.0.3", true),
+    ] {
+        assert_eq!(
+            version_affected("go", scope, version),
+            expected,
+            "{scope} {version}"
+        );
+    }
+    assert!(version_affected("unknown", " 1.0.0 ", "1.0.0"));
+    assert!(!version_affected("unknown", "", ""));
+}
+
+#[test]
+fn go_scopes_normalize_v_prefix() {
+    assert!(go_in_scope(">=1.0.0, <2.0.0", "v1.5.0"));
+    assert!(go_in_scope(">=v1.0.0, <v2.0.0", "1.5.0"));
+    assert!(go_in_scope(">=v1.0.0, <v2.0.0", "v1.5.0"));
+    assert!(!go_in_scope(">=v1.0.0, <v2.0.0", "v2.0.0"));
+    assert!(version_affected("go", ">=v1.0.0, <v2.0.0", "v1.5.0"));
+    assert!(!version_affected("go", ">=v1.0.0, <v2.0.0", "v2.0.0"));
+    assert!(go_in_scope("^v1.2.0", "v1.9.0"));
+    assert!(!go_in_scope("^v1.2.0", "v2.0.0"));
+    assert!(go_in_scope("=v1.2.0", "v1.2.0"));
+    assert!(!go_in_scope("=v1.2.0", "v1.2.1"));
+    assert!(go_in_scope(
+        ">=v0.0.0-20250930140053-2eb4fccefb52, <v99.0.0",
+        "v0.0.0-20250930140053-2eb4fccefb52"
+    ));
+    assert!(go_in_scope(">=v1.0.0, <v3.0.0", "v2.0.0+incompatible"));
+    assert!(!version_in_scope(
+        ">=1.0.0, <2.0.0",
+        "1.2.4-0.20240101120000-abcdef123456"
+    ));
+    assert!(go_in_scope(
+        ">=v1.0.0, <v2.0.0",
+        "v1.2.4-0.20240101120000-abcdef123456"
+    ));
+    assert!(version_affected(
+        "go",
+        ">=v1.0.0, <v2.0.0",
+        "v1.2.4-0.20240101120000-abcdef123456"
+    ));
+    assert!(go_in_scope(
+        ">=v1.0.0, <v1.2.4",
+        "v1.2.4-0.20240101120000-abcdef123456"
+    ));
+    assert!(!go_in_scope(
+        ">=v1.2.4, <v2.0.0",
+        "v1.2.4-0.20240101120000-abcdef123456"
+    ));
+    assert!(go_in_scope("*", "v1.2.4-0.20240101120000-abcdef123456"));
+    assert!(go_in_scope(
+        "^v1.2.0",
+        "v1.9.0-0.20240101120000-abcdef123456"
+    ));
+    assert!(go_in_scope(
+        "~v1.2.3",
+        "v1.2.9-0.20240101120000-abcdef123456"
+    ));
+    assert!(!go_in_scope(
+        "~v1.2.3",
+        "v1.3.0-0.20240101120000-abcdef123456"
+    ));
+    assert!(!go_in_scope(
+        "=v1.2.4",
+        "v1.2.4-0.20240101120000-abcdef123456"
+    ));
+    assert!(go_in_scope("=v2.0.0", "v2.0.0+incompatible"));
+    assert!(go_in_scope(
+        ">=v1.0.0, <v3.0.0",
+        "v2.0.0-0.20240101120000-abcdef123456+incompatible"
+    ));
+    assert_eq!(strip_go_v("very"), "very");
+    assert_eq!(strip_go_v(">=v1.0.0, <v2.0.0"), ">=1.0.0, <2.0.0");
+    assert!(!go_in_scope("not a range", "v1.2.0"));
+    assert!(!go_in_scope(">=v1.0.0", "banana"));
+    assert!(!go_in_scope("", "v1.0.0"));
+    assert!(!go_in_scope(">=v1.0.0", ""));
+}
+
+#[test]
+fn npm_ranges_cover_star_or_hyphen_and_prerelease() {
+    assert!(version_affected("npm", "*", "18.2.0"));
+    assert!(version_affected("npm", "1.2.7 || >=1.2.9 <2.0.0", "1.2.7"));
+    assert!(version_affected("npm", "1.2.7 || >=1.2.9 <2.0.0", "1.2.9"));
+    assert!(!version_affected("npm", "1.2.7 || >=1.2.9 <2.0.0", "1.2.8"));
+    assert!(version_affected("npm", "1.2.3 - 2.3.4", "2.0.0"));
+    assert!(!version_affected("npm", "1.2.3 - 2.3.4", "2.3.5"));
+    assert!(version_affected("npm", ">=1.2.7 <1.3.0", "1.2.9"));
+    assert!(!version_affected("npm", ">=1.2.7 <1.3.0", "1.3.0"));
+    assert!(version_affected("npm", "1.2.3", "1.2.3"));
+    assert!(!version_affected("npm", "1.2.3", "1.2.4"));
+    assert!(!version_affected("npm", ">=1.0.0", "2.0.0-alpha"));
+    assert!(version_affected(
+        "npm",
+        ">=1.0.0-alpha, <2.0.0",
+        "1.0.0-alpha"
+    ));
+    assert!(version_affected("cargo", "1.2.0", "1.2.1"));
+    assert!(!version_affected("cargo", "1.0.0 || 2.0.0", "1.0.0"));
+    assert!(!version_affected("cargo", "1.2.3 - 2.3.4", "1.5.0"));
+    assert!(!version_affected("npm", "", "1.2.3"));
+    assert!(!version_affected("npm", "not a range", "1.2.3"));
+    assert!(!version_affected("npm", ">=1.2.7 <1.3.0", "banana"));
+}
+
+#[test]
+fn npm_range_advisories_report_findings() {
+    let packages = vec![LockedPackage::new("npm", "react", "18.2.0")];
+    let advisories = vec![
+        Advisory {
+            fixed: vec!["18.3.0".to_owned()],
+            severity: "high".to_owned(),
+            ..advisory("npm", "GHSA-npm-range", "react", ">=18.0.0 <18.3.0")
+        },
+        Advisory {
+            severity: "high".to_owned(),
+            ..advisory("npm", "GHSA-npm-miss", "react", ">=18.3.0 <19.0.0")
+        },
+    ];
+    let (findings, unassessed) = match_packages(&packages, &advisories);
+    assert_eq!(unassessed, Vec::<Unassessed>::new());
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].advisory, "GHSA-npm-range");
+    assert_eq!(findings[0].version, "18.2.0");
+}

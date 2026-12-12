@@ -13,7 +13,7 @@ mod vuln_ruby;
 #[path = "vuln_snapshot.rs"]
 mod vuln_snapshot;
 #[cfg(test)]
-#[path = "vuln_tests.rs"]
+#[path = "vuln_tests/mod.rs"]
 mod vuln_tests;
 #[path = "vuln_types.rs"]
 mod vuln_types;

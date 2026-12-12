@@ -2,33 +2,25 @@
 
 visibility(["//android/...", "//api_spec/...", "//apple/...", "//cc/...", "//core/...", "//dotnet/...", "//erlang/...", "//go/...", "//java/...", "//javascript/...", "//kotlin/...", "//rust/...", "//scala/...", "//tools/...", "//typescript/..."])
 
-_EXTRA_MEMORY_MB = 512
-
-def _memory(os_name, linux_mb):
-    """Returns the memory estimate for one host OS."""
-    if os_name.startswith("win") or os_name in ("osx", "macos", "darwin"):
-        return linux_mb + _EXTRA_MEMORY_MB
-    return linux_mb
-
-def dx_bundler_resources(os_name, _inputs_size):
+def dx_bundler_resources(_os_name, _inputs_size):
     """Resource set for JavaScript bundler actions."""
-    return {"cpu": 1, "memory": _memory(os_name, 512)}
+    return {"cpu": 1, "memory": 512}
 
-def dx_light_resources(os_name, _inputs_size):
+def dx_light_resources(_os_name, _inputs_size):
     """Resource set for actions that run only native single-binary tools."""
-    return {"cpu": 1, "memory": _memory(os_name, 512)}
+    return {"cpu": 1, "memory": 512}
 
-def dx_medium_resources(os_name, _inputs_size):
+def dx_medium_resources(_os_name, _inputs_size):
     """Resource set for actions whose heaviest tool is an interpreter or BEAM VM, measured below 150 MB on one core."""
-    return {"cpu": 1, "memory": _memory(os_name, 512)}
+    return {"cpu": 1, "memory": 512}
 
-def dx_heavy_resources(os_name, _inputs_size):
+def dx_heavy_resources(_os_name, _inputs_size):
     """Resource set for actions that run a JVM, dotnet, node, compiler or Xcode tool, measured below 500 MB with the JVM tools capped at -Xmx384m."""
-    return {"cpu": 2, "memory": _memory(os_name, 768)}
+    return {"cpu": 2, "memory": 768}
 
-def dx_syntax_resources(os_name, _inputs_size):
+def dx_syntax_resources(_os_name, _inputs_size):
     """Resource set for a one-file compiler syntax check or clang-tidy run, which peaks near 300 MB on one core."""
-    return {"cpu": 1, "memory": _memory(os_name, 512)}
+    return {"cpu": 1, "memory": 512}
 
 def dx_quality_worker_resources(_os_name, _inputs_size):
     """Resource set for a quality plan or parse request in a persistent worker."""

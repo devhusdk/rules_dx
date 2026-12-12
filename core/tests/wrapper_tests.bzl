@@ -914,9 +914,9 @@ def wrapper_resource_tags_tests(name):
                 ["large", "enormous"],
             ),
             expect_equal(
-                "bundler actions grow on macOS",
-                [dx_bundler_resources("linux", 0), dx_bundler_resources("osx", 0)],
-                [{"cpu": 1, "memory": 512}, {"cpu": 1, "memory": 1024}],
+                "bundler actions reserve the same memory on every host",
+                [dx_bundler_resources("linux", 0), dx_bundler_resources("osx", 0), dx_bundler_resources("windows", 0)],
+                [{"cpu": 1, "memory": 512}] * 3,
             ),
             expect_equal(
                 "bundler actions fit the macOS CI budget",
@@ -929,9 +929,9 @@ def wrapper_resource_tags_tests(name):
                 [dx_quality_resource_set(["light"])("linux", 0), dx_quality_resource_set(["light"])("osx", 0)],
             ),
             expect_equal(
-                "light quality actions grow on macOS",
-                [dx_quality_resource_set(["light"])("linux", 0), dx_quality_resource_set(["light"])("osx", 0)],
-                [{"cpu": 1, "memory": 512}, {"cpu": 1, "memory": 1024}],
+                "light quality actions reserve the same memory on every host",
+                [dx_quality_resource_set(["light"])(host, 0) for host in ["linux", "osx", "windows"]],
+                [{"cpu": 1, "memory": 512}] * 3,
             ),
             expect_equal(
                 "syntax checks reserve the light memory on every host",
@@ -947,12 +947,18 @@ def wrapper_resource_tags_tests(name):
                 [{"cpu": 2, "memory": 768}, {"cpu": 1, "memory": 512}],
             ),
             expect_equal(
-                "medium and heavy quality actions grow on macOS",
+                "medium and heavy quality actions reserve the same memory on every host",
                 [
-                    dx_quality_resource_set(["medium"])("osx", 0),
-                    dx_quality_resource_set(["heavy"])("osx", 0),
+                    dx_quality_resource_set([tier])(host, 0)
+                    for tier in ["medium", "heavy"]
+                    for host in ["linux", "osx", "windows"]
                 ],
-                [{"cpu": 1, "memory": 1024}, {"cpu": 2, "memory": 1280}],
+                [{"cpu": 1, "memory": 512}] * 3 + [{"cpu": 2, "memory": 768}] * 3,
+            ),
+            expect_equal(
+                "a heavy and a light quality action fit the smallest CI budget together",
+                dx_quality_resource_set(["heavy"])("osx", 0)["memory"] + dx_quality_resource_set(["light"])("osx", 0)["memory"] <= _SMALLEST_CI_BUDGET_MB,
+                True,
             ),
             expect_equal(
                 "no quality tier reserves more than the smallest CI budget on any host",

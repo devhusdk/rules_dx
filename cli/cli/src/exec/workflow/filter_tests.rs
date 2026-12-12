@@ -113,7 +113,9 @@ fn filter_reaches_rust_test_binaries_as_a_libtest_filter() {
         );
         assert_eq!(
             query.last().map(String::as_str),
-            Some("tests(\"//...\") + labels(upstream, tests(\"//...\"))"),
+            Some(
+                "let tests = tests(\"//...\") + labels(upstream, tests(\"//...\")) in $tests + labels(src, $tests) + labels(upstream, labels(src, $tests))"
+            ),
             "{query:?}"
         );
         let argv = &run.argv[0];

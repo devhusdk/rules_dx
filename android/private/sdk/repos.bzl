@@ -3,7 +3,7 @@
 load("//core:cells.bzl", "unsupported_constraint")
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell")
-load("//core:platform_key.bzl", "exe_suffix", "platform_constraints", "platform_name")
+load("//core:platform_key.bzl", "exe_suffix", "platform_constraints", "platform_key", "platform_name")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/private/pins:dx_android.bzl", "DATA")
 
@@ -15,7 +15,7 @@ ANDROID_NDK_CLANG_VERSION = "18"
 
 NDK_PREBUILT = {host: "toolchains/llvm/prebuilt/" + platform_name(host, "ndk") for host in ["linux_x86_64", "macos_arm64", "macos_x86_64", "windows_arm64", "windows_x86_64"]}
 
-NDK_TOOL_SUFFIX = {host: exe_suffix(host.startswith("windows")) for host in NDK_PREBUILT}
+NDK_TOOL_SUFFIX = {host: exe_suffix(platform_key(host)[0] == "windows") for host in NDK_PREBUILT}
 
 NDK_TRIPLES = ["aarch64-linux-android", "x86_64-linux-android"]
 

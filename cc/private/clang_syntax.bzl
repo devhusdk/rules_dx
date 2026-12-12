@@ -145,6 +145,8 @@ _MSVC_TIDY_UNSUPPORTED = {
 
 _MSVC_ALL_WARNINGS = ["/Wall", "-Wall"]
 
+_CL_ONLY_FLAGS = ["/external:anglebrackets", "-external:anglebrackets"]
+
 _MSVC_TIDY_DANGLING_INCLUDE_NAME_CHECKS = [
     "readability-duplicate-include",
     "modernize-deprecated-headers",
@@ -196,6 +198,8 @@ def _msvc_tidy_argv(tidy, argv, src, identity, config, env, disabled_checks):
             continue
         if identity.family == "msvc" and arg in _MSVC_ALL_WARNINGS:
             flags.append("/W4")
+            continue
+        if identity.family == "msvc" and arg in _CL_ONLY_FLAGS:
             continue
         flags.append(arg)
     target = ["--target=" + identity.target] if identity.target else []

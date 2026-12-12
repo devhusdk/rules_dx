@@ -206,6 +206,11 @@ def clang_syntax_unit_tests(name, **kwargs):
                 ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.cc", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/W4", "/W4", "/W4", "/std:c++17"],
             ),
             expect_equal(
+                "clang-tidy drops the cl.exe-only /external:anglebrackets that clang-cl rejects",
+                clang_tidy_argv("tidy", ["cl.exe", "/external:W0", "/external:anglebrackets", "/external:env:INCLUDE", "/c", "a.cc"], "a.cc", _CL).argv,
+                ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.cc", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/external:W0", "/external:env:INCLUDE"],
+            ),
+            expect_equal(
                 "clang-tidy keeps clang-cl /Wall",
                 clang_tidy_argv("tidy", ["clang-cl.exe", "/Wall", "/c", "a.cc"], "a.cc", _CLANG_CL).argv,
                 ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.cc", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/Wall"],

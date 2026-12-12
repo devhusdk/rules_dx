@@ -222,7 +222,6 @@ mod tests {
     }
 
     fn fake_gh(dir: &Path, marker: &Path) {
-        fs::create_dir_all(dir).expect("fake bin");
         let shown = marker.display();
         dx_testing::executable_script(
             &dir.join("gh"),

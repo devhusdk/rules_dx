@@ -298,6 +298,7 @@ fn add_skips_a_free_slot_with_a_process_in_it() {
 #[test]
 fn a_process_holding_a_file_open_in_a_slot_is_found() {
     use process::{Command, Stdio};
+    use std::io::{BufRead as _, BufReader};
     let slot = dx_test_scratch::tempdir("dx-worktree-activity-");
     let elsewhere = dx_test_scratch::tempdir("dx-worktree-activity-");
     #[cfg(target_os = "linux")]
@@ -305,14 +306,21 @@ fn a_process_holding_a_file_open_in_a_slot_is_found() {
     #[cfg(target_os = "macos")]
     let scan = || crate::host::SYSTEM.processes();
     assert_ne!(scan().inside(slot.path()), Some(true));
-    let log = fs::File::create(slot.path().join("out.log")).expect("log");
-    let mut child = Command::new("sleep")
-        .arg("60")
+    let mut child = Command::new("sh")
+        .arg("-c")
+        .arg("exec 3>\"$1\"; echo open; exec sleep 60")
+        .arg("sh")
+        .arg(slot.path().join("out.log"))
         .current_dir(elsewhere.path())
         .stdin(Stdio::null())
-        .stdout(log)
+        .stdout(Stdio::piped())
         .spawn()
         .expect("spawn");
+    let mut line = String::new();
+    let _read = BufReader::new(child.stdout.take().expect("stdout"))
+        .read_line(&mut line)
+        .expect("ready");
+    assert_eq!(line, "open\n");
     let found = scan().inside(slot.path());
     child.kill().expect("kill");
     let _unused = child.wait().expect("wait");

@@ -278,6 +278,34 @@ fn symlink(destination: &Path, link: &Path, source: &Path) {
 
 #[track_caller]
 #[inline]
+pub fn shadow_tree(from: &Path, to: &Path, rel: &Path, text: &str) {
+    let mut components = rel.components();
+    let first = components
+        .next()
+        .unwrap_or_else(|| panic!("shadow_tree: empty path"));
+    let rest = components.as_path();
+    fs::create_dir_all(to).unwrap_or_else(|error| panic!("create {}: {error}", to.display()));
+    for entry in
+        fs::read_dir(from).unwrap_or_else(|error| panic!("read {}: {error}", from.display()))
+    {
+        let name = entry
+            .unwrap_or_else(|error| panic!("entry of {}: {error}", from.display()))
+            .file_name();
+        let skipped = name.to_string_lossy().starts_with("bazel-") || name == ".git";
+        if name != first.as_os_str() && !skipped {
+            let source = from.join(&name);
+            symlink(&source, &to.join(&name), &source);
+        }
+    }
+    if rest.as_os_str().is_empty() {
+        write(&to.join(first), text);
+    } else {
+        shadow_tree(&from.join(first), &to.join(first), rest, text);
+    }
+}
+
+#[track_caller]
+#[inline]
 pub fn write(path: &Path, contents: impl AsRef<[u8]>) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)

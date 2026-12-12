@@ -3,7 +3,6 @@ mod tests {
     use dx_nested::Case;
     use dx_nested::compose;
     use std::fs;
-    use std::os::unix::fs::symlink;
     use std::path::Path;
 
     const INDEX: &str = "cc/llvm/runtimes_prebuilt.json";
@@ -62,26 +61,6 @@ cc_static_library(
 
     const MAIN_CC: &str = "#include <iostream>\n#include <string>\n\nint main() {\n    std::string text = \"from c++\";\n    std::cout << text << std::endl;\n    return 0;\n}\n";
 
-    fn shadow(from: &Path, to: &Path, rel: &Path, text: &str) {
-        let mut components = rel.components();
-        let first = dx_testing::must(components.next().ok_or(rel), "a path component");
-        let rest = components.as_path();
-        let () = dx_testing::must(fs::create_dir_all(to), "create the shadow directory");
-        for entry in dx_testing::must(fs::read_dir(from), "list the checkout") {
-            let name = dx_testing::must(entry, "read an entry").file_name();
-            let skipped = name.to_string_lossy().starts_with("bazel-") || name == ".git";
-            if name != first.as_os_str() && !skipped {
-                let () =
-                    dx_testing::must(symlink(from.join(&name), to.join(&name)), "link an entry");
-            }
-        }
-        if rest.as_os_str().is_empty() {
-            dx_testing::write(&to.join(first), text);
-        } else {
-            shadow(&from.join(first), &to.join(first), rest, text);
-        }
-    }
-
     #[test]
     fn c_and_cxx_build_with_llvm_project_missing() {
         let archive = dx_testing::must(
@@ -99,7 +78,7 @@ cc_static_library(
             dx_testing::rules_dx_runfiles(),
             "find the rules_dx runfiles",
         );
-        shadow(&source, rules, Path::new(INDEX), &index);
+        dx_testing::shadow_tree(&source, rules, Path::new(INDEX), &index);
 
         let case = Case::consumer_at("prebuilt_runtimes_consumer", rules, USER_PATCHES);
         let _include = dx_testing::must(

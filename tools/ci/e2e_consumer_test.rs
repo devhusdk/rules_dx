@@ -5,14 +5,10 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::env;
     use std::env::consts::{ARCH, OS};
-    #[cfg(unix)]
-    use std::fs;
     use std::iter;
-    #[cfg(unix)]
-    use std::os::unix::fs::symlink;
     use std::path::Path;
-    use std::process;
     use std::process::Stdio;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     const NOT_VISIBLE: &str = "is not visible for loading";
 
@@ -30,13 +26,10 @@ mod tests {
 
     const AFFECTED_EDIT: &str = "\n\ndef unrelated_edit() -> int:\n    return 0\n";
 
-    #[cfg(unix)]
     const UNRELATED_DX_EDIT: &str = "\n\ndef unrelated_dx_edit():\n    return None\n";
 
-    #[cfg(unix)]
     const UPGRADED_FILE: &str = "core/platform_key.bzl";
 
-    #[cfg(unix)]
     const STAMP_BUILD: &str = r#"load("@rules_dx//core:platform_key.bzl", "platform_key")
 
 genrule(
@@ -157,25 +150,11 @@ genrule(
         }
     }
 
-    #[cfg(unix)]
-    fn shadow(from: &Path, to: &Path, rel: &Path, text: &str) {
-        let mut components = rel.components();
-        let first = dx_testing::must(components.next().ok_or(rel), "a path component");
-        let rest = components.as_path();
-        let () = dx_testing::must(fs::create_dir_all(to), "create the shadow directory");
-        for entry in dx_testing::must(fs::read_dir(from), "list the checkout") {
-            let name = dx_testing::must(entry, "read an entry").file_name();
-            let skipped = name.to_string_lossy().starts_with("bazel-") || name == ".git";
-            if name != first.as_os_str() && !skipped {
-                let () =
-                    dx_testing::must(symlink(from.join(&name), to.join(&name)), "link an entry");
-            }
-        }
-        if rest.as_os_str().is_empty() {
-            dx_testing::write(&to.join(first), text);
-        } else {
-            shadow(&from.join(first), &to.join(first), rest, text);
-        }
+    fn nonce() -> u128 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("the clock is after the epoch")
+            .as_nanos()
     }
 
     fn host_path() -> String {
@@ -292,7 +271,6 @@ genrule(
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn upgrading_rules_dx_by_an_unrelated_edit_reruns_no_action() {
         let before = dx_testing::must(dx_testing::rules_dx_source(), "find the rules_dx source");
@@ -300,11 +278,11 @@ genrule(
         let edited = format!("{}{UNRELATED_DX_EDIT}", dx_testing::read(&file));
         let scratch = dx_test_scratch::tempdir("rules_dx_upgrade");
         let after = scratch.path();
-        shadow(&before, after, Path::new(UPGRADED_FILE), &edited);
+        dx_testing::shadow_tree(&before, after, Path::new(UPGRADED_FILE), &edited);
         let case = Case::consumer_at("upgrade_consumer", &before, "");
         case.write(
             "BUILD.bazel",
-            &STAMP_BUILD.replace("{run}", &process::id().to_string()),
+            &STAMP_BUILD.replace("{run}", &nonce().to_string()),
         );
         let build = ["build", "--color=no", "--curses=no", "//:stamp"];
         let first = case.bazel(&build);

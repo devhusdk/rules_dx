@@ -264,11 +264,15 @@ void WriteReport(std::string_view text) {
 }
 
 LONG CALLBACK OnFault(EXCEPTION_POINTERS *info) noexcept {
-  if (info->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
-    static Report report;
-    report = Report{};
-    Describe(*info, report);
-    WriteReport(report.View());
+  try {
+    if (info->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
+      static Report report;
+      report = Report{};
+      Describe(*info, report);
+      WriteReport(report.View());
+    }
+  } catch (...) {
+    return EXCEPTION_CONTINUE_SEARCH;
   }
   return EXCEPTION_CONTINUE_SEARCH;
 }

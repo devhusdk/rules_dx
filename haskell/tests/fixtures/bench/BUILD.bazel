@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
-load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
+load("//core:fuzz_bench_tests.bzl", "dx_sized_bench_test")
 load("//haskell:defs.bzl", "haskell_bench")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
 
@@ -40,15 +40,14 @@ dx_bench_output_test(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
 )
 
-haskell_bench(
+dx_sized_bench_test(
     name = "sized_bench",
-    size = "large",
-    timeout = "long",
     srcs = ["bench_src/Sum.hs"],
     args = [
         "--stdev",
         "100",
     ],
+    bench = haskell_bench,
     tags = [
         "dx-bench",
         "extra",
@@ -58,26 +57,6 @@ haskell_bench(
         "@dx_haskell_toolchains//lib:base",
         "@haskell_bench_hackage//:tasty-bench",
     ],
-)
-
-dx_runner_attr_test(
-    name = "sized_bench_attrs",
-    expected = {
-        "args": [
-            "$(rootpath :sized_bench_bin)",
-            "--stdev",
-            "100",
-        ],
-        "size": "large",
-        "tags": [
-            "dx-bench",
-            "extra",
-            "resources:memory:2048",
-        ],
-        "test_cpu": 2,
-        "timeout": "long",
-    },
-    runner = "sized_bench",
 )
 
 real_source_target(

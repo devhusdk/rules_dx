@@ -149,12 +149,12 @@
   },
   "MacroTools": {
     "deps": [],
-    "integrity": "sha256-PP3xRpCoGsdZMzaa0QYcpAV9o5dgC2PynlFKHO9MT94=",
+    "integrity": "sha256-pxRW1kJwjBt1J+ChhsY4MUxZM8a3z2ERmYT7ajiy1Nc=",
     "urls": [
-      "https://pkg.julialang.org/package/1914dd2f-81c6-5fcd-8719-6d5c9610ff09/1e0228a030642014fe5cfe68c2c0a818f9e3f522"
+      "https://pkg.julialang.org/package/1914dd2f-81c6-5fcd-8719-6d5c9610ff09/8411b920f59d8c0e5bab56748e0619275dc13bbb"
     ],
     "uuid": "1914dd2f-81c6-5fcd-8719-6d5c9610ff09",
-    "version": "0.5.16"
+    "version": "0.5.17"
   },
   "Parsers": {
     "deps": [
@@ -183,12 +183,12 @@
     "deps": [
       "TOML"
     ],
-    "integrity": "sha256-N0v9QOmOO1Bz75161jsRCbtoodjAqfPb5ElDDsUemJE=",
+    "integrity": "sha256-birvB13sK50xf2yN37EjsfoBKiKBEhiAbkNDaDerBqk=",
     "urls": [
-      "https://pkg.julialang.org/package/21216c6a-2e73-6563-6e65-726566657250/0f27480397253da18fe2c12a4ba4eb9eb208bf3d"
+      "https://pkg.julialang.org/package/21216c6a-2e73-6563-6e65-726566657250/aef1987d90dcc2e2cbd919ad10b2d25bcce4f418"
     ],
     "uuid": "21216c6a-2e73-6563-6e65-726566657250",
-    "version": "1.5.0"
+    "version": "1.6.1"
   },
   "Runic": {
     "deps": [

@@ -1,11 +1,23 @@
 {
   "CoverageTools": {
-    "deps": [],
-    "integrity": "sha256-SA9/6UP7eMZ6ykwctItjNDwYgitDjXkwk2vbBaBeEtQ=",
+    "deps": [
+      "JuliaSyntax",
+      "TOML"
+    ],
+    "integrity": "sha256-K3aAuZnTq3f1h5eNg+NdDHvBApJ7mDxHG5Xz/DjNCXA=",
     "urls": [
-      "https://pkg.julialang.org/package/c36e975a-824b-4404-a568-ef97ca766997/72ded72062bedff105dc69dfc0cb07d2197c1669"
+      "https://pkg.julialang.org/package/c36e975a-824b-4404-a568-ef97ca766997/6952d1820defc01a3b36408e52429fd7ae183b04"
     ],
     "uuid": "c36e975a-824b-4404-a568-ef97ca766997",
-    "version": "1.3.2"
+    "version": "1.4.2"
+  },
+  "JuliaSyntax": {
+    "deps": [],
+    "integrity": "sha256-wXev2U7QI1bxXYy7NhRKhJfrbM+TZmElZq7hcwxxr3M=",
+    "urls": [
+      "https://pkg.julialang.org/package/70703baa-626e-46a2-a12c-08ffd08c73b4/0d4b3dab95018bcf3925204475693d9f09dc45b8"
+    ],
+    "uuid": "70703baa-626e-46a2-a12c-08ffd08c73b4",
+    "version": "1.0.2"
   }
 }

@@ -2672,7 +2672,7 @@ oci.pull(
 )
 oci.pull(
     name = "dotnet_runtime",
-    digest = "sha256:4f1f30cf0bb4ab0c8b2daa84613051683456f8df4a9bf7c812e20d74962992ac",
+    digest = "sha256:2aab48e9619381d996363a9cdfc23d7f3b3c33a4d86f79e8c5c5b9be716ed7ab",
     image = "mcr.microsoft.com/dotnet/runtime",
     platforms = [
         "linux/amd64",

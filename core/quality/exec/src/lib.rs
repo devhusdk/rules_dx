@@ -22,6 +22,31 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::Path;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Os {
+    Linux,
+    Macos,
+    Windows,
+}
+
+impl Os {
+    pub(crate) const HOST: Self = if cfg!(windows) {
+        Self::Windows
+    } else if cfg!(target_os = "macos") {
+        Self::Macos
+    } else {
+        Self::Linux
+    };
+
+    pub(crate) const fn is_windows(self) -> bool {
+        matches!(self, Self::Windows)
+    }
+
+    pub(crate) const fn is_unix(self) -> bool {
+        !self.is_windows()
+    }
+}
+
 const USAGE: &str = "usage: quality_exec --plan PLAN.json --capture CAPTURE.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

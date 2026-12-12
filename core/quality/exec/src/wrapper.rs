@@ -1,3 +1,4 @@
+use crate::Os;
 use core::fmt::Write as _;
 use std::path::Path;
 
@@ -52,6 +53,20 @@ fn windows_wrapper(
     Ok(out)
 }
 
+fn path_wrapper(
+    os: Os,
+    name: &str,
+    binary: &str,
+    args: &[String],
+    env: &[(String, String)],
+) -> Result<(String, String), String> {
+    if os.is_windows() {
+        Ok((format!("{name}.cmd"), windows_wrapper(binary, args, env)?))
+    } else {
+        Ok((name.to_owned(), unix_wrapper(binary, args, env)))
+    }
+}
+
 #[inline]
 pub fn write_path_wrapper(
     dir: &Path,
@@ -60,14 +75,8 @@ pub fn write_path_wrapper(
     args: &[String],
     env: &[(String, String)],
 ) -> Result<(), String> {
-    if cfg!(windows) {
-        let body = windows_wrapper(binary, args, env)?;
-        crate::spawn::write_executable(&dir.join(format!("{name}.cmd")), body.as_bytes())
-            .map_err(|err| err.to_string())
-    } else {
-        crate::spawn::write_executable(&dir.join(name), unix_wrapper(binary, args, env).as_bytes())
-            .map_err(|err| err.to_string())
-    }
+    let (file, body) = path_wrapper(Os::HOST, name, binary, args, env)?;
+    crate::spawn::write_executable(&dir.join(file), body.as_bytes()).map_err(|err| err.to_string())
 }
 
 #[cfg(test)]
@@ -89,6 +98,24 @@ mod tests {
             .collect();
         let out = crate::spawn::run(&argv, dir, &env, crate::spawn::TIMEOUT).expect("run");
         String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    #[test]
+    fn the_wrapper_file_and_body_follow_the_os() {
+        let env = [("K".to_owned(), "v".to_owned())];
+        for os in [super::Os::Linux, super::Os::Macos, super::Os::Windows] {
+            let (file, body) = super::path_wrapper(os, "tool", "/b/t", &[], &env).expect("wrapper");
+            if os.is_windows() {
+                assert_eq!(file, "tool.cmd", "{os:?}");
+                assert_eq!(
+                    body,
+                    super::windows_wrapper("/b/t", &[], &env).expect("cmd")
+                );
+            } else {
+                assert_eq!(file, "tool", "{os:?}");
+                assert_eq!(body, super::unix_wrapper("/b/t", &[], &env));
+            }
+        }
     }
 
     #[test]

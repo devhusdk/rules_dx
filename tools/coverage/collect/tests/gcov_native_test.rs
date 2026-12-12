@@ -18,6 +18,7 @@ mod tests {
         gcov: PathBuf,
         manifest: PathBuf,
         root: PathBuf,
+        _scratch: dx_test_scratch::TempDir,
     }
 
     impl Run {
@@ -70,7 +71,8 @@ mod tests {
 
     fn setup(name: &str) -> Run {
         let fixture = read_fixture("GCOV_FIXTURE");
-        let base = dx_testing::scratch_dir(name);
+        let scratch = dx_test_scratch::scratch(name).expect("scratch");
+        let base = scratch.path().to_path_buf();
         let root = base.join("root");
         let coverage_dir = base.join("cov");
         fs::create_dir_all(&coverage_dir).unwrap();
@@ -97,6 +99,7 @@ mod tests {
             gcov: fixture.gcov,
             manifest: manifest_path,
             root,
+            _scratch: scratch,
         }
     }
 

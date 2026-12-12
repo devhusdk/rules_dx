@@ -1495,13 +1495,13 @@ mod tests {
         );
     }
 
-    fn probe_spec(flags: &[&str], max_bytes: usize) -> SpawnSpec {
+    fn probe_spec(cwd: &Path, flags: &[&str], max_bytes: usize) -> SpawnSpec {
         let mut argv = vec![dx_testing::process_probe().into_os_string()];
         argv.extend(flags.iter().map(OsString::from));
         SpawnSpec::new(
             argv,
             CapturePolicy::new(max_bytes),
-            dx_testing::scratch_dir("probe_spec"),
+            cwd.to_path_buf(),
             Descendants::Detachable,
             EnvPolicy::Inherited { extra: Vec::new() },
             QUERY_TIMEOUT,
@@ -1510,12 +1510,15 @@ mod tests {
 
     #[test]
     fn a_probe_listing_labels_yields_whole_label_records() {
+        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
         let spec = probe_spec(
+            scratch.path(),
             &["--stdout-text=//pkg:two\n//pkg:one\nnoise line\n//pkg:one\n"],
             QUERY_MAX_BYTES,
         );
         assert_eq!(run_label_query(&spec), vec!["//pkg:one", "//pkg:two"]);
         let failing = probe_spec(
+            scratch.path(),
             &["--stdout-text=//pkg:one\n", "--exit-code=7"],
             QUERY_MAX_BYTES,
         );
@@ -1524,7 +1527,8 @@ mod tests {
 
     #[test]
     fn a_probe_past_the_byte_bound_falls_back_without_waiting() {
-        let spec = probe_spec(&["--stdout-bytes=1048576"], QUERY_MAX_BYTES);
+        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
+        let spec = probe_spec(scratch.path(), &["--stdout-bytes=1048576"], QUERY_MAX_BYTES);
         let outcome = lifecycle::run_within(&spec, QUERY_CLEANUP);
         assert!(
             matches!(outcome, Ok(ChildOutcome::OutputTooLarge { limit: _limit })),
@@ -1538,6 +1542,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
         let lock = scratch.path().join("blocked.alive");
         let spec = probe_spec(
+            scratch.path(),
             &[
                 "--stdout-text=//pkg:late\n",
                 "--sleep-ms=30000",
@@ -1554,6 +1559,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
         let lock = scratch.path().join("descendant.alive");
         let spec = probe_spec(
+            scratch.path(),
             &[
                 "--stdout-text=//pkg:one\n",
                 "--detached-descendant",

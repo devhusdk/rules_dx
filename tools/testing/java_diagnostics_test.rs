@@ -17,7 +17,8 @@ fn javac(label: &str, source: &str) -> dx_testing::Run {
 }
 
 fn pmd(source: &str) -> dx_testing::Run {
-    let ruleset_file = dx_testing::scratch_dir("ruleset").join("ruleset.xml");
+    let ruleset_scratch = dx_test_scratch::scratch("ruleset").expect("scratch");
+    let ruleset_file = ruleset_scratch.path().join("ruleset.xml");
     fs::write(
         &ruleset_file,
         "<?xml version=\"1.0\"?>\n<ruleset name=\"t\" xmlns=\"http://pmd.sourceforge.net/ruleset/2.0.0\">\n  <description>t</description>\n  <rule ref=\"category/java/codestyle.xml/UnnecessaryImport\"/>\n</ruleset>\n",
@@ -25,7 +26,8 @@ fn pmd(source: &str) -> dx_testing::Run {
     .expect("write ruleset");
     let ruleset = ruleset_file.to_string_lossy().into_owned();
     let original = file(source);
-    let dir = dx_testing::scratch_dir(&format!("pmd-{source}"));
+    let scratch = dx_test_scratch::scratch(&format!("pmd-{source}")).expect("scratch");
+    let dir = scratch.path();
     let copy = dir.join(original.file_name().expect("source has a file name"));
     let _bytes = fs::copy(&original, &copy).expect("copy source");
     let path = copy.to_string_lossy().into_owned();

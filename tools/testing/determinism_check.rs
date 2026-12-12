@@ -217,11 +217,12 @@ mod tests {
 
     #[test]
     fn relocated_mode_fails_a_spawn_that_missed_the_cache() {
-        let dir = dx_testing::scratch_dir("relocated_mode");
+        let scratch = dx_test_scratch::scratch("relocated_mode").expect("scratch");
+        let dir = scratch.path();
         fs::write(dir.join("first.zst"), CACHE_FIRST).unwrap();
         fs::write(dir.join("second.zst"), CACHE_SECOND).unwrap();
         let args = ["first.zst".to_owned(), "second.zst".to_owned()];
-        let found = relocated_mode(&args, &dir).unwrap();
+        let found = relocated_mode(&args, dir).unwrap();
         assert!(
             found
                 .iter()
@@ -233,26 +234,24 @@ mod tests {
             !found.iter().any(|line| line.contains("`//:same ")),
             "{found:?}"
         );
-        drop(relocated_mode(&args[..1], &dir).unwrap_err());
+        drop(relocated_mode(&args[..1], dir).unwrap_err());
         let missing_out = ["--bazel".to_owned(), "bazel".to_owned(), "//a".to_owned()];
         assert_eq!(
-            relocated_mode(&missing_out, &dir).unwrap_err(),
+            relocated_mode(&missing_out, dir).unwrap_err(),
             "--out is required"
         );
     }
 
     #[test]
     fn diff_mode_reads_two_logs() {
-        let dir = dx_testing::scratch_dir("diff_mode");
+        let scratch = dx_test_scratch::scratch("diff_mode").expect("scratch");
+        let dir = scratch.path();
         fs::write(dir.join("cache_first.log.zst"), CACHE_FIRST).unwrap();
         fs::write(dir.join("cache_second.log.zst"), CACHE_SECOND).unwrap();
         let args =
             |list: &[&str]| -> Vec<String> { list.iter().map(|left| (*left).to_owned()).collect() };
-        let lines = diff_mode(
-            &args(&["cache_first.log.zst", "cache_second.log.zst"]),
-            &dir,
-        )
-        .unwrap();
+        let lines =
+            diff_mode(&args(&["cache_first.log.zst", "cache_second.log.zst"]), dir).unwrap();
         assert!(
             lines
                 .iter()
@@ -261,7 +260,7 @@ mod tests {
         );
         let top_lines = diff_mode(
             &args(&["--top", "1", "cache_first.log.zst", "cache_second.log.zst"]),
-            &dir,
+            dir,
         )
         .unwrap();
         assert!(
@@ -279,8 +278,8 @@ mod tests {
         assert_eq!(top_lines[3], "not remote cacheable, ran every time:");
         assert!(top_lines[4].starts_with("  Genrule: 1, "), "{top_lines:?}");
         assert_eq!(top_lines.len(), 5, "{top_lines:?}");
-        drop(diff_mode(&args(&["cache_first.log.zst"]), &dir).unwrap_err());
-        drop(diff_mode(&args(&["--top", "x", "a", "b"]), &dir).unwrap_err());
-        drop(diff_mode(&args(&["missing", "cache_second.log.zst"]), &dir).unwrap_err());
+        drop(diff_mode(&args(&["cache_first.log.zst"]), dir).unwrap_err());
+        drop(diff_mode(&args(&["--top", "x", "a", "b"]), dir).unwrap_err());
+        drop(diff_mode(&args(&["missing", "cache_second.log.zst"]), dir).unwrap_err());
     }
 }

@@ -175,8 +175,8 @@ mod tests {
     #[test]
     fn merged_runs_add_hit_counts() {
         let source = "cc/tests/fixtures/gcc_coverage/lib.c";
-        let merge_dir = dx_testing::scratch_dir("merged");
-        fs::create_dir_all(&merge_dir).unwrap();
+        let merge_scratch = dx_test_scratch::scratch("merged").expect("scratch");
+        let merge_dir = merge_scratch.path();
         let mut single = Vec::new();
         for name in ["first", "second"] {
             let run = setup(name);

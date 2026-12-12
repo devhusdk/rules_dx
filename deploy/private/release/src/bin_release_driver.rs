@@ -495,7 +495,8 @@ mod tests {
 
     #[test]
     fn failed_tag_check_uploads_nothing() {
-        let dir = dx_testing::scratch_dir("rd-noup");
+        let scratch = dx_test_scratch::scratch("rd-noup").expect("scratch");
+        let dir = scratch.path();
         let program = fake_gh(&dir.join("bin"), "", "", 0);
         let asset = dir.join("a.bin");
         std::fs::write(&asset, b"x").expect("asset");
@@ -552,7 +553,8 @@ mod tests {
 
     #[test]
     fn gh_failure_output_never_leaks_the_token() {
-        let dir = dx_testing::scratch_dir("rd-leak");
+        let scratch = dx_test_scratch::scratch("rd-leak").expect("scratch");
+        let dir = scratch.path();
         let asset = dir.join("a.bin");
         std::fs::write(&asset, b"x").expect("asset");
         let backend = GhBackend {
@@ -573,7 +575,8 @@ mod tests {
 
     #[test]
     fn matching_draft_release_validates_and_publish_stays_unauthorized() {
-        let dir = dx_testing::scratch_dir("rd-ok");
+        let scratch = dx_test_scratch::scratch("rd-ok").expect("scratch");
+        let dir = scratch.path();
         let asset = dir.join("a.bin");
         std::fs::write(&asset, b"x").expect("asset");
         let sha = dx_digest::sha256_file_hex(&asset).expect("sha");
@@ -598,7 +601,8 @@ mod tests {
 
     #[test]
     fn view_lists_releases_and_filters_by_tag() {
-        let dir = dx_testing::scratch_dir("rd-view");
+        let scratch = dx_test_scratch::scratch("rd-view").expect("scratch");
+        let dir = scratch.path();
         let program = fake_gh(&dir.join("bin"), "{\"draft\":true}\n", "", 0);
         let args = fake_gh_args(&program);
         let backend = GhBackend {
@@ -624,7 +628,8 @@ mod tests {
 
     #[test]
     fn view_without_a_matching_release_fails_naming_the_tag() {
-        let dir = dx_testing::scratch_dir("rd-none");
+        let scratch = dx_test_scratch::scratch("rd-none").expect("scratch");
+        let dir = scratch.path();
         let asset = dir.join("a.bin");
         std::fs::write(&asset, b"x").expect("asset");
         let backend = GhBackend {

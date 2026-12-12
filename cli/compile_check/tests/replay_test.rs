@@ -1,4 +1,4 @@
-use dx_testing::{path_text, scratch_dir};
+use dx_testing::path_text;
 use std::env;
 use std::fmt::Debug;
 use std::fs;
@@ -202,9 +202,10 @@ fn failures(env: &Env) -> Result<(), String> {
 
 fn replay() -> Result<(), String> {
     let exe = env::current_exe().map_err(|error| format!("current exe: {error}"))?;
+    let scratch = dx_test_scratch::scratch("compile_check").expect("scratch");
     let env = Env {
         me: path_text(&exe),
-        tmp: scratch_dir("compile_check"),
+        tmp: scratch.path().to_path_buf(),
     };
     basics(&env)?;
     aliases(&env)?;

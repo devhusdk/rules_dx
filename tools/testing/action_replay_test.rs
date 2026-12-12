@@ -216,7 +216,8 @@ mod tests {
             )
             .unwrap();
         }
-        let base = short_base(&dx_testing::scratch_dir("replay"));
+        let replay_scratch = dx_test_scratch::scratch("replay").expect("scratch");
+        let base = short_base(replay_scratch.path());
         let scratch = base.0.as_path();
         let actions = list(&manifest["actions"]);
         let jobs = actions.len() * 2;

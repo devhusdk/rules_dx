@@ -153,6 +153,7 @@ def action_replay_test(name, targets, tools = [], size = "small", **kwargs):
         env = {"DX_REPLAY_MANIFEST": "$(rootpath :%s_actions)" % name},
         deps = [
             Label("//cli/process_core:dx_process_core"),
+            Label("//cli/test_scratch:dx_test_scratch"),
             Label("//tools/testing:dx_testing"),
             Label("@dx_crates//serde_json"),
         ],

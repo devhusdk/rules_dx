@@ -148,7 +148,10 @@ def _build_script_cc_env_impl(ctx):
         host_cxxflags = ""
     msvc = rust.target_triple.str.endswith("-windows-msvc")
     clang_cl = msvc and paths.basename(target_tools["CC"]).startswith("clang-cl")
-    msvc_tools = [ctx.attr.msvc_lib[DefaultInfo], ctx.attr.clang_cl[DefaultInfo]] if msvc else []
+    msvc_tools = [ctx.attr.clang_cl[DefaultInfo]] if msvc else []
+    msvc_lib = ctx.actions.declare_file(ctx.label.name + "/msvc_lib.exe") if msvc else None
+    if msvc:
+        ctx.actions.symlink(output = msvc_lib, target_file = ctx.executable.msvc_lib, is_executable = True)
     variables = {
         "DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC": "1" if clang_cl else "",
         "DX_BS_CFLAGS": MSVC_LEGACY_WIDE_STDIO if coverage and msvc else "",
@@ -156,14 +159,14 @@ def _build_script_cc_env_impl(ctx):
         "DX_BS_CXXFLAGS": "",
         "DX_BS_HOST_CFLAGS": host_cflags,
         "DX_BS_HOST_CXXFLAGS": host_cxxflags,
-        "DX_BS_MSVC_LIB": _pwd_tool(msvc_tools[0].files_to_run.executable.path) if msvc else "",
+        "DX_BS_MSVC_LIB": _pwd_tool(msvc_lib.path) if msvc else "",
     }
     for name in ["AR", "CC", "CXX"]:
         variables["DX_BS_HOST_" + name] = host_tools[name]
         variables["DX_BS_TARGET_" + name] = target_tools[name]
     return [
         platform_common.TemplateVariableInfo({k: v.replace("$", "$$") for k, v in variables.items()}),
-        platform_common.ToolchainInfo(all_files = depset(transitive = ([exec_cc_toolchain.all_files] if cross else []) + [depset(transitive = [tool.files, tool.default_runfiles.files]) for tool in msvc_tools])),
+        platform_common.ToolchainInfo(all_files = depset(([msvc_lib, ctx.executable.msvc_lib] if msvc else []), transitive = ([exec_cc_toolchain.all_files] if cross else []) + [depset(transitive = [tool.files, tool.default_runfiles.files]) for tool in msvc_tools])),
     ]
 
 build_script_cc_env = rule(
@@ -180,8 +183,9 @@ build_script_cc_env = rule(
             cfg = "exec",
         ),
         "msvc_lib": attr.label(
-            doc = "The exec MSVC archiver, set when the target is Windows.",
+            doc = "The exec dx binary serving as the MSVC archiver, set when the target is Windows.",
             cfg = "exec",
+            executable = True,
         ),
     },
     fragments = ["cpp"],

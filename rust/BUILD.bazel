@@ -15,7 +15,7 @@ exports_files([
 build_script_cc_env(
     name = "build_script_cc_env",
     clang_cl = on_windows("//rust/private/tools/msvc_paths:clang_cl", None),
-    msvc_lib = on_windows("//rust/private/tools/msvc_paths:msvc_lib", None),
+    msvc_lib = on_windows("@dx_prebuilt//dx:msvc_lib", None),
     visibility = ["//visibility:public"],
 )
 

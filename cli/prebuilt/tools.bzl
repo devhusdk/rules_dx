@@ -127,6 +127,7 @@ DX_SUBCOMMANDS = {
 
 DX_ARGV0_TOOLS = {
     "ghc_musl": "@rules_dx//haskell/private/tools/ghc_musl:ghc_musl_tool",
+    "msvc_lib": "@rules_dx//rust/private/tools/msvc_paths:msvc_lib",
 }
 
 TOOLS = {

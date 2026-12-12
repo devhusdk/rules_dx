@@ -164,8 +164,8 @@ use core::error::Error;
 use core::time::Duration;
 use std::env;
 use std::fs;
-use std::io;
-use std::path::{Path, PathBuf};
+use std::io::{self, Write as _};
+use std::path::{self, Path, PathBuf};
 use std::process::{Command, ExitCode, ExitStatus};
 use std::thread;
 use std::time::Instant;
@@ -453,4 +453,36 @@ pub fn run_bounded(command: &mut Command, limit: Duration) -> io::Result<ExitSta
         }
         thread::sleep(Duration::from_millis(20));
     }
+}
+
+const LIB_TOOL_LIMIT: Duration = Duration::from_hours(1);
+
+#[must_use]
+#[inline]
+pub fn run_lib(args: Vec<String>) -> i32 {
+    match lib_status(args) {
+        Ok(status) => status.code().unwrap_or(1),
+        Err(err) => {
+            writeln!(io::stderr().lock(), "msvc_lib: {err}").unwrap_or_default();
+            1
+        }
+    }
+}
+
+fn lib_status(mut args: Vec<String>) -> io::Result<ExitStatus> {
+    let root = execroot(&env::current_dir()?)?;
+    let rewriter = Rewriter::new(&root.to_string_lossy(), "");
+    let tool = env::var_os("TARGET_AR").ok_or_else(|| io::Error::other("TARGET_AR is not set"))?;
+    let ar = path::absolute(Path::new(&tool))?;
+    edit_args(&mut args, |arg| Ok(rewriter.rewrite(arg)))?;
+    for arg in &mut args {
+        if let Some(file) = arg.strip_prefix('@') {
+            let absolute = path::absolute(file)?;
+            *arg = format!("@{}", rewriter.rewrite(&absolute.to_string_lossy()));
+        }
+    }
+    run_bounded(
+        Command::new(ar).args(&args).current_dir(&root),
+        LIB_TOOL_LIMIT,
+    )
 }

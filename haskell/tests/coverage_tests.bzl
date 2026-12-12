@@ -2,36 +2,29 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe")
-
-def _descriptor(env):
-    for action in analysistest.target_actions(env):
-        for output in action.outputs.to_list():
-            if output.basename.endswith(".launch"):
-                return action.content
-    return None
+load("//tools/testing:analysis_actions.bzl", "launch_descriptor_lines")
 
 def _coverage_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    descriptor = _descriptor(env)
+    lines = launch_descriptor_lines(env)
     exe = target[DefaultInfo].files_to_run.executable
     if ctx.attr.expect_lcov:
-        asserts.true(env, descriptor != None, "no coverage descriptor written")
+        asserts.true(env, len(lines) > 0, "no coverage descriptor written")
         asserts.equals(env, target.label.name, strip_exe(exe.basename))
-        lines = (descriptor or "").splitlines()
-        asserts.true(env, len(lines) >= 6, descriptor)
-        asserts.true(env, lines[0].startswith("program=") and strip_exe(lines[0]).endswith("cli/runtime/dx_runtime"), descriptor)
-        asserts.equals(env, "env=DX_RUNTIME_TOOL\thpc_coverage", lines[1], descriptor)
-        asserts.true(env, lines[2].startswith("path=") and "greeter_test_upstream" in lines[2] and not lines[2].endswith(".sh"), descriptor)
-        asserts.true(env, lines[3].startswith("path=") and strip_exe(lines[3]).endswith("haskell/private/coverage/hpc_lcov_source"), descriptor)
-        asserts.true(env, all([line.startswith("path=") and line.endswith(".mix") for line in lines[4:-1]]), descriptor)
-        asserts.equals(env, "arg=--", lines[-1], descriptor)
+        asserts.true(env, len(lines) >= 6, lines)
+        asserts.true(env, lines[0].startswith("program=") and strip_exe(lines[0]).endswith("cli/runtime/dx_runtime"), lines)
+        asserts.equals(env, "env=DX_RUNTIME_TOOL\thpc_coverage", lines[1], lines)
+        asserts.true(env, lines[2].startswith("path=") and "greeter_test_upstream" in lines[2] and not lines[2].endswith(".sh"), lines)
+        asserts.true(env, lines[3].startswith("path=") and strip_exe(lines[3]).endswith("haskell/private/coverage/hpc_lcov_source"), lines)
+        asserts.true(env, all([line.startswith("path=") and line.endswith(".mix") for line in lines[4:-1]]), lines)
+        asserts.equals(env, "arg=--", lines[-1], lines)
         runfiles = [strip_exe(f.short_path) for f in target[DefaultInfo].default_runfiles.files.to_list()]
         asserts.true(env, "haskell/private/coverage/hpc_lcov_source" in runfiles, str(runfiles))
         asserts.true(env, "cli/runtime/dx_runtime" in runfiles, str(runfiles))
         asserts.true(env, target.label.package + "/" + target.label.name + ".launch" in runfiles, str(runfiles))
     else:
-        asserts.equals(env, None, descriptor)
+        asserts.equals(env, [], lines)
     return analysistest.end(env)
 
 _coverage_on_test = analysistest.make(

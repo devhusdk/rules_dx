@@ -6,6 +6,7 @@ load("@rules_rust//rust/private:providers.bzl", "ProcMacroExecInfo", "RustAnalyz
 load("@rules_rust//rust/private:utils.bzl", "encode_label_as_crate_name")
 load("//deploy/private:sbom.bzl", "DxSbomInfo", "dx_sbom_aspect", "sbom_crate_line")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 _FIXTURES = "//rust/tests/fixtures/proc_macro_exec:"
 
@@ -24,9 +25,7 @@ def _check_crates(env, ctx, target):
     """Each fixture crate the action reads is built in exec exactly when it is a proc macro."""
     asserts.equals(env, [], target[_ExecDepsInfo].labels, "deps are copied into the exec-configured proc_macro_deps")
     crates = {}
-    for action in analysistest.target_actions(env):
-        if action.mnemonic != ctx.attr.mnemonic:
-            continue
+    for action in actions_with_mnemonic(env, ctx.attr.mnemonic):
         for f in action.inputs.to_list():
             if f.extension in ("dll", "dylib", "rlib", "rmeta", "so") and f.short_path.startswith(_FIXTURE_PATH):
                 crates.setdefault(f.basename.split("-")[0].removeprefix("lib"), {})[f.root.path] = True

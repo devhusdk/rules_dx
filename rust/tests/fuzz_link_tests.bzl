@@ -2,14 +2,14 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 _SUBSYSTEM = "-Clink-arg=/SUBSYSTEM:CONSOLE"
 
 def _rustc_args(env):
     return [
         arg
-        for action in analysistest.target_actions(env)
-        if action.mnemonic == "Rustc"
+        for action in actions_with_mnemonic(env, "Rustc")
         for arg in action.argv
     ]
 

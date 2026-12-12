@@ -55,7 +55,7 @@ mod tests {
         let written = dx_testing::read(&dir.join("pubspec.lock"));
         dx_testing::write(
             &dir.join("pubspec.yaml"),
-            &format!("{PUBSPEC}description: edited\n"),
+            format!("{PUBSPEC}description: edited\n"),
         );
         assert_eq!(lock(&dart(), &request(dir, true)), Ok(Outcome::Stale));
         assert_eq!(dx_testing::read(&dir.join("pubspec.lock")), written);

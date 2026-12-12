@@ -94,7 +94,7 @@ mod tests {
         for launcher in LAUNCHERS {
             write(
                 &staged.join("bazelisk").join(launcher),
-                &format!("launcher {launcher}\n"),
+                format!("launcher {launcher}\n"),
             );
         }
         manifest(&staged.join("bazelisk"), &launcher_names(), true);

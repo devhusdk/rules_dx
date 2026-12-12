@@ -208,7 +208,7 @@ mod tests {
         );
         write(
             &root.join("MODULE.bazel"),
-            &format!(
+            format!(
                 "module(name = \"consumer\")\n\nbazel_dep(name = \"rules_dx\", version = \"{version}\")\n"
             ),
         );

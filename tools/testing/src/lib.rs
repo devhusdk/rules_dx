@@ -718,20 +718,7 @@ fn module_runfile() -> Result<PathBuf, String> {
 
 fn opened_runfiles() -> &'static Result<dx_path::Resolver, String> {
     static OPENED: OnceLock<Result<dx_path::Resolver, String>> = OnceLock::new();
-    OPENED.get_or_init(|| {
-        let declared = env::var_os("RUNFILES_MANIFEST_FILE").is_some_and(|value| !value.is_empty());
-        let resolved = dx_path::Resolver::for_environment();
-        if declared {
-            return resolved.map_err(|error| error.to_string());
-        }
-        resolved
-            .or_else(|error| {
-                env::current_exe()
-                    .and_then(|exe| dx_path::Resolver::for_executable(&exe))
-                    .map_err(|_unlocated| error)
-            })
-            .map_err(|error| error.to_string())
-    })
+    OPENED.get_or_init(|| dx_path::Resolver::for_process().map_err(|error| error.to_string()))
 }
 
 #[must_use]
@@ -1461,7 +1448,7 @@ mod tests {
         let manifest = write_at(
             dir.path(),
             "MANIFEST",
-            &format!(
+            format!(
                 "_main/pkg/tool.bat {}\n_main/pkg/both.exe {}\n_main/pkg/both {}\n",
                 launcher.display(),
                 launcher.display(),
@@ -1496,7 +1483,7 @@ mod tests {
         let manifest = write_at(
             dir.path(),
             "MANIFEST",
-            &format!(
+            format!(
                 " _main/pkg/a\\sb.txt {}\n _main/pkg/c\\nd {}\n_main/pkg/plain.txt {}\n",
                 spaced.to_string_lossy().replace('\\', "\\b"),
                 escaped.to_string_lossy().replace('\\', "\\b"),
@@ -1533,7 +1520,7 @@ mod tests {
         let manifest = write_at(
             dir.path(),
             "MANIFEST",
-            &format!(
+            format!(
                 "_main/pkg/stale.txt {}\n",
                 dir.path().join("gone.txt").display()
             ),
@@ -1620,7 +1607,7 @@ mod tests {
         let manifest = write_at(
             dir.path(),
             "MANIFEST",
-            &format!(
+            format!(
                 "_repo_mapping {}\ndep+1.0.0+/pkg/data.txt {}\n",
                 mapping.display(),
                 data.display()

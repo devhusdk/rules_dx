@@ -30,7 +30,7 @@ fn run_case(name: &str, expected: &str, actual: &str) -> Result<Output, String> 
     });
     dx_testing::write(
         &dir.join("probe_test.runfiles/_main/pkg/case.starlark_manifest.json"),
-        &manifest.to_string(),
+        manifest.to_string(),
     );
     let mut cmd = Command::new(&exe);
     let _unused = cmd

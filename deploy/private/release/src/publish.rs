@@ -23,7 +23,7 @@ mod tests {
         let manifest = dx_testing::write_at(
             dir,
             "inventory.txt",
-            &format!(
+            format!(
                 "demo-lib-b|npm|2.3.4|Apache-2.0|demo-lib-b.txt|{}\ndemo-lib-a|cargo|1.0.0|MIT|demo-lib-a.txt|{}\n",
                 crate::notice_text_sha256(words_b),
                 crate::notice_text_sha256(words_a)
@@ -35,8 +35,7 @@ mod tests {
     }
 
     fn valid_inputs(dir: &Path, release: &Release) -> PublishDryRunInputs {
-        let matrix =
-            dx_testing::write_at(dir, "release_matrix.json", &matrix_json(&release.matrix));
+        let matrix = dx_testing::write_at(dir, "release_matrix.json", matrix_json(&release.matrix));
         let sbom_artifact = write_bytes(dir, "demo.tar.gz", b"demo artifact\n");
         let digest = dx_digest::sha256_file_hex(&sbom_artifact).expect("digest demo");
         let spdx_text =
@@ -80,7 +79,7 @@ mod tests {
         let module_bazel = dx_testing::write_at(
             dir,
             "MODULE.bazel",
-            &format!(
+            format!(
                 "module(\n    name = \"rules_dx\",\n    version = \"{}\",\n)\nbazel_dep(name = \"x\", version = \"9.9.9\")\n",
                 release.expected.version
             ),

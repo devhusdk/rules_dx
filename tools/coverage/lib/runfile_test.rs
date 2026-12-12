@@ -37,11 +37,11 @@ mod tests {
         let mapping = dir.join("_repo_mapping");
         dx_testing::write(
             &mapping,
-            &format!(",rules_dx,{repo}\n{repo},rules_dx,{repo}\n"),
+            format!(",rules_dx,{repo}\n{repo},rules_dx,{repo}\n"),
         );
         dx_testing::write(
             &manifest,
-            &format!(
+            format!(
                 "_repo_mapping {}\nbazel_tools/tools/bash/runfiles/runfiles.bash {}\n{repo}/tools/coverage/lib/runfile.sh {}\n{UPSTREAM} {}\n {} {}\n",
                 mapping.display(),
                 runfiles_bash().display(),

@@ -77,6 +77,38 @@ impl Resolver {
     }
 
     #[inline]
+    pub fn for_process() -> io::Result<Self> {
+        Self::for_launch(
+            [
+                env::var_os("RUNFILES_MANIFEST_FILE"),
+                env::var_os("RUNFILES_DIR"),
+                env::var_os("TEST_SRCDIR"),
+            ],
+            env::args_os().next().map(PathBuf::from).as_deref(),
+            env::current_exe().ok().as_deref(),
+        )
+    }
+
+    fn for_launch(
+        [manifest, tree, test_srcdir]: [Option<OsString>; 3],
+        argv0: Option<&Path>,
+        exe: Option<&Path>,
+    ) -> io::Result<Self> {
+        let declared = manifest.as_ref().is_some_and(|value| !value.is_empty());
+        let resolved = Self::for_variables(manifest, tree, test_srcdir);
+        if declared {
+            return resolved;
+        }
+        resolved.or_else(|error| {
+            argv0
+                .into_iter()
+                .chain(exe)
+                .find_map(|binary| Self::for_executable(binary).ok())
+                .ok_or(error)
+        })
+    }
+
+    #[inline]
     pub fn for_variables(
         manifest: Option<OsString>,
         tree: Option<OsString>,
@@ -571,6 +603,53 @@ mod tests {
             Some(PathBuf::from("/b/case.runfiles"))
         );
         assert_eq!(tree_ancestor(Path::new("/out/bin/tool")), None);
+    }
+
+    #[test]
+    fn a_launch_resolves_beside_argv0_before_the_current_exe() {
+        let scratch = dx_test_scratch::scratch("dx-path-runfiles-launch-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        let invoked = write(&dir, "sandbox/tool.exe", "binary\n");
+        let target = write(
+            &dir,
+            "sandbox/tool.exe.runfiles/_main/pkg/tool.txt",
+            "from argv0\n",
+        );
+        let real = write(&dir, "real/tool.exe", "binary\n");
+        let resolver = Resolver::for_launch([None, None, None], Some(&invoked), Some(&real))
+            .expect("resolver");
+        assert_eq!(found(&resolver, "_main/pkg/tool.txt"), target);
+    }
+
+    #[test]
+    fn a_launch_falls_back_to_the_current_exe() {
+        let scratch = dx_test_scratch::scratch("dx-path-runfiles-launch-exe-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        let real = write(&dir, "real/tool.exe", "binary\n");
+        let target = write(
+            &dir,
+            "real/tool.exe.runfiles/_main/pkg/tool.txt",
+            "from the exe\n",
+        );
+        let resolver = Resolver::for_launch(
+            [None, None, None],
+            Some(&dir.join("missing/tool.exe")),
+            Some(&real),
+        )
+        .expect("resolver");
+        assert_eq!(found(&resolver, "_main/pkg/tool.txt"), target);
+    }
+
+    #[test]
+    fn a_launch_with_a_declared_manifest_does_not_fall_back() {
+        let scratch = dx_test_scratch::scratch("dx-path-runfiles-launch-declared-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        let real = write(&dir, "real/tool.exe", "binary\n");
+        put(&dir, "real/tool.exe.runfiles/_main/pkg/tool.txt", "x\n");
+        let declared = Some(dir.join("absent.manifest").into_os_string());
+        let error = Resolver::for_launch([declared, None, None], Some(&real), Some(&real))
+            .expect_err("declared manifest");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

@@ -21,10 +21,10 @@ mod tests {
         let mapping = dir.join("_repo_mapping");
         dx_testing::write(
             &mapping,
-            &format!(",rules_dx,{REPO}\n{REPO},rules_dx,{REPO}\n"),
+            format!(",rules_dx,{REPO}\n{REPO},rules_dx,{REPO}\n"),
         );
         let sources = dir.join("sources");
-        dx_testing::write(&sources, &format!("{SOURCE}\n"));
+        dx_testing::write(&sources, format!("{SOURCE}\n"));
         let entries = [
             ("_repo_mapping".to_owned(), mapping),
             (
@@ -43,7 +43,7 @@ mod tests {
         let manifest = dir.join("MANIFEST");
         dx_testing::write(
             &manifest,
-            &entries.iter().fold(String::new(), |mut acc, entry| {
+            entries.iter().fold(String::new(), |mut acc, entry| {
                 let _unused = writeln!(acc, "{} {}", entry.0, entry.1.display());
                 acc
             }),

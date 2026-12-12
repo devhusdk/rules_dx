@@ -1,6 +1,3 @@
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-use std::process::{Command, Stdio};
-
 #[cfg(target_os = "macos")]
 use dx_os_sys::macos;
 use dx_os_sys::process::{self, Presence};
@@ -38,13 +35,6 @@ pub fn command_line_table() -> Vec<(u32, String)> {
         .collect()
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-#[inline]
-#[must_use]
-pub const fn command_line_table() -> Vec<(u32, String)> {
-    Vec::new()
-}
-
 #[cfg(target_os = "linux")]
 #[inline]
 #[must_use]
@@ -74,13 +64,6 @@ pub fn parent_and_name(pid: u32) -> Option<(u32, String)> {
 #[must_use]
 pub fn parent_and_name(pid: u32) -> Option<(u32, String)> {
     macos::parent_and_name(i32::try_from(pid).ok()?)
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-#[inline]
-#[must_use]
-pub const fn parent_and_name(_pid: u32) -> Option<(u32, String)> {
-    None
 }
 
 #[inline]
@@ -121,36 +104,10 @@ pub fn pid_alive(pid: u32) -> bool {
     )
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[inline]
 #[must_use]
 pub fn start_time(pid: u32) -> Option<String> {
     process::start_time(pid)
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-#[inline]
-#[must_use]
-pub fn start_time(pid: u32) -> Option<String> {
-    let output = start_time_command(pid).output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&output.stdout);
-    let joined = text.split_whitespace().collect::<Vec<_>>().join("_");
-    (!joined.is_empty()).then_some(joined)
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub(crate) fn start_time_command(pid: u32) -> Command {
-    let mut command = Command::new("ps");
-    let _: &mut Command = command
-        .args(["-o", "lstart=", "-p", &pid.to_string()])
-        .env("LC_ALL", "C")
-        .env("LANG", "C")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null());
-    command
 }
 
 #[cfg(target_os = "linux")]
@@ -168,11 +125,4 @@ pub fn zombie(pid: u32) -> bool {
 #[must_use]
 pub fn zombie(pid: u32) -> bool {
     macos::zombie(pid)
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-#[inline]
-#[must_use]
-pub const fn zombie(_pid: u32) -> bool {
-    false
 }

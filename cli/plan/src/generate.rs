@@ -267,6 +267,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             related_command: None,
             scope: None,
             path: Some(ignored.path.clone()),
+            labels: None,
             language: Some(ignored.language.clone()),
             import: Some(ignored.import.clone()),
         });

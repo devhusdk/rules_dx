@@ -11,7 +11,7 @@ use dx_exec_core::common::{
 use dx_exec_deploy::execute_deploy;
 use dx_exec_reports::build_failures::report_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
-use dx_exec_reports::skipped_targets::{group_skipped, read_skipped, skipped_notice};
+use dx_exec_reports::skipped_targets::{read_skipped, skipped_notice};
 use dx_exec_test_reports::{LiveTests, Streamed, TestReportsRequest, execute_test_reports};
 use dx_output::{
     ActionCounts, FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started,
@@ -75,7 +75,6 @@ struct BuildTail<'a> {
     bazel_code: i32,
     bep: &'a Path,
     failure_reports: &'a [PlannedReport],
-    query_runner: &'a dyn QueryRunner,
     workspace: &'a Path,
 }
 
@@ -336,7 +335,6 @@ fn launch_plan(
             bazel_code,
             bep,
             failure_reports: &reports.failure,
-            query_runner,
             workspace,
         };
         return finish_build(invocation, out, err, tail);
@@ -597,7 +595,6 @@ fn finish_build(
 ) -> i32 {
     let BuildTail {
         workspace,
-        query_runner,
         bep,
         bazel_code,
         actions,
@@ -609,8 +606,7 @@ fn finish_build(
         super::remove_scratch(bep);
         return kept_child(err, bazel_code, exit);
     }
-    let groups = group_skipped(&read_skipped(bep), invocation, workspace, query_runner);
-    if let Err(exit) = skipped_notice(invocation.output, out, err, &groups) {
+    if let Err(exit) = skipped_notice(invocation.output, out, err, &read_skipped(bep)) {
         super::remove_scratch(bep);
         return kept_child(err, bazel_code, exit);
     }

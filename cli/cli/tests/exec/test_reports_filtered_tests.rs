@@ -355,6 +355,101 @@ fn skipped_targets_print_a_summary_line_and_keep_the_exit_code() {
     assert_eq!(err.matches("dx: skipped 1 target ").count(), 1, "{err}");
 }
 
+fn skipped_line(label: &str, configuration: &str) -> String {
+    serde_json::json!({
+        "id": {"targetCompleted": {"label": label, "configuration": {"id": configuration}}},
+        "aborted": {"reason": "SKIPPED"},
+    })
+    .to_string()
+}
+
+fn skipped_harness(name: &str, verb: &str, skips: &[(&str, &str)]) -> Harness {
+    let harness = Harness::new(name);
+    let mut lines = Vec::new();
+    if verb == "test" {
+        for (label, _) in skips {
+            lines.push(
+                serde_json::json!({
+                    "id": {"targetConfigured": {"label": label}},
+                    "configured": {"targetKind": "sh_test rule", "testSize": "SMALL"},
+                })
+                .to_string(),
+            );
+        }
+        let uri = write_bep_artifact(&harness, "ok.xml", MINIMAL_TEST_XML.as_bytes());
+        lines.push(test_result_line(
+            "//a:t",
+            &[(String::from("test.xml"), uri)],
+        ));
+    }
+    lines.extend(skips.iter().map(|(label, cfg)| skipped_line(label, cfg)));
+    Harness {
+        raw_bep: Some(lines),
+        ..harness
+    }
+}
+
+fn skipped_notices(out: &str) -> Vec<serde_json::Value> {
+    let events = json_events(out);
+    events_of_kind(&events, "notice")
+        .into_iter()
+        .filter(|notice| notice["code"] == "targets_skipped")
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn json_lists_sorted_unique_skipped_labels_for_test_and_build() {
+    for verb in ["test", "build"] {
+        let skips = [("//b:z", "c1"), ("//a:x", "c1"), ("//b:z", "c2")];
+        let harness = skipped_harness("skipped-labels", verb, &skips);
+        let (code, out, _) = harness.run(&[verb, "--output=json"]);
+        assert_eq!(code, 0i32, "{verb}: {out}");
+        let notices = skipped_notices(&out);
+        assert_eq!(notices.len(), 1, "{verb}: {out}");
+        assert_eq!(
+            notices[0]["labels"],
+            serde_json::json!(["//a:x", "//b:z"]),
+            "{verb}: {out}"
+        );
+        assert_eq!(
+            notices[0]["message"],
+            "skipped 2 targets incompatible with this platform (docs/support-matrix.md)",
+            "{verb}: {out}"
+        );
+        assert!(notices[0].get("language").is_none(), "{verb}: {out}");
+    }
+}
+
+#[test]
+fn text_prints_one_skipped_line_for_test_and_build() {
+    for verb in ["test", "build"] {
+        let harness = skipped_harness("skipped-text", verb, &[("//a:x", "c1"), ("//b:z", "c1")]);
+        let (code, _, err) = harness.run(&[verb, "--output=text"]);
+        assert_eq!(code, 0i32, "{verb}: {err}");
+        assert_eq!(
+            err.matches(
+                "dx: skipped 2 targets incompatible with this platform (docs/support-matrix.md)\n"
+            )
+            .count(),
+            1,
+            "{verb}: {err}"
+        );
+    }
+}
+
+#[test]
+fn no_skips_print_no_notice_for_test_and_build() {
+    for verb in ["test", "build"] {
+        let harness = skipped_harness("skipped-none", verb, &[]);
+        let (code, out, err) = harness.run(&[verb, "--output=json"]);
+        assert_eq!(code, 0i32, "{verb}: {out}{err}");
+        assert!(skipped_notices(&out).is_empty(), "{verb}: {out}");
+        let (_, _, text) = harness.run(&[verb, "--output=text"]);
+        assert!(!text.contains("dx: skipped"), "{verb}: {text}");
+    }
+}
+
 #[test]
 fn filtered_targets_print_a_stderr_line_in_text_mode() {
     let harness = Harness::new("test-filtered-text");

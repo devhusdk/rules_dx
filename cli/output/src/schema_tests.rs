@@ -316,6 +316,7 @@ fn tail_samples() -> Vec<Value> {
     notice.path = Some("a".to_owned());
     notice.language = Some("rust".to_owned());
     notice.import = Some("x".to_owned());
+    notice.labels = Some(vec!["//a:b".to_owned()]);
     let plan = PlanFindingEvent {
         after: "a".to_owned(),
         before: "b".to_owned(),

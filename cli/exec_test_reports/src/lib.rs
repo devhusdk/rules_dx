@@ -29,7 +29,7 @@ use dx_exec_core::guidance;
 use dx_exec_core::guidance::EVIDENCE_GAP_NEXT;
 use dx_exec_reports::build_failures::report_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
-use dx_exec_reports::skipped_targets::{group_skipped, skipped_notice};
+use dx_exec_reports::skipped_targets::skipped_notice;
 use dx_lcov::{CellAccount, SOURCES_OUTPUT_GROUP, SourceManifest, parse_source_manifest};
 use dx_output::Severity;
 
@@ -322,8 +322,7 @@ fn emit_phase(
         streamed,
     )
     .map_err(|exit| kept_child(err, bazel_code, exit))?;
-    let groups = group_skipped(&events.skipped, invocation, workspace, query_runner);
-    skipped_notice(invocation.output, out, err, &groups)
+    skipped_notice(invocation.output, out, err, &events.skipped)
         .map_err(|exit| kept_child(err, bazel_code, exit))?;
     let mut sink = ReportSink {
         out: &mut *out,

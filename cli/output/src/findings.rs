@@ -163,6 +163,7 @@ type RelatedKey<'a> = (
 pub struct NoticeEvent {
     pub code: String,
     pub import: Option<String>,
+    pub labels: Option<Vec<String>>,
     pub language: Option<String>,
     pub message: String,
     pub path: Option<String>,
@@ -176,6 +177,7 @@ impl NoticeEvent {
         Self {
             code: code.to_owned(),
             import: None,
+            labels: None,
             language: None,
             message,
             path: None,
@@ -543,6 +545,17 @@ pub fn notice_value(notice: &NoticeEvent) -> Value {
     if let Some(import) = notice.import.as_ref() {
         let _unused34 = map.insert("import".to_owned(), Value::String(import.clone()));
     }
+    if let Some(labels) = notice.labels.as_ref() {
+        let _unused35 = map.insert(
+            "labels".to_owned(),
+            Value::Array(
+                labels
+                    .iter()
+                    .map(|label| Value::String(label.clone()))
+                    .collect(),
+            ),
+        );
+    }
     Value::Object(map)
 }
 
@@ -756,6 +769,7 @@ mod tests {
         let notice = NoticeEvent {
             code: "ignored_import".to_owned(),
             import: Some("optional_runtime_module".to_owned()),
+            labels: None,
             language: Some("python".to_owned()),
             message: "ignored".to_owned(),
             path: Some("src/plugin.py".to_owned()),
@@ -812,6 +826,7 @@ mod tests {
         let notice = NoticeEvent {
             code: "ignored_import".to_owned(),
             import: Some("optional_runtime_module".to_owned()),
+            labels: None,
             language: Some("python".to_owned()),
             message: "ignored".to_owned(),
             path: Some("src/plugin.py".to_owned()),
@@ -831,6 +846,7 @@ mod tests {
         let plain = NoticeEvent {
             code: "other".to_owned(),
             import: None,
+            labels: None,
             language: None,
             message: "m".to_owned(),
             path: None,
@@ -854,6 +870,7 @@ mod tests {
             let literal = NoticeEvent {
                 code: "other".to_owned(),
                 import: None,
+                labels: None,
                 language: None,
                 message: "m".to_owned(),
                 path: None,
@@ -910,6 +927,7 @@ mod tests {
         let mut bad_level = NoticeEvent {
             code: "other".to_owned(),
             import: None,
+            labels: None,
             language: None,
             message: "m".to_owned(),
             path: None,
@@ -936,6 +954,7 @@ mod tests {
         let mut import = NoticeEvent {
             code: "ignored_import".to_owned(),
             import: Some("mod".to_owned()),
+            labels: None,
             language: Some("python".to_owned()),
             message: "ignored".to_owned(),
             path: Some("src/plugin.py".to_owned()),

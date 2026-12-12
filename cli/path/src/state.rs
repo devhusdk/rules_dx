@@ -29,7 +29,6 @@ pub const SYNC_LOCK: &str = "sync.lock";
 pub const SYNC_FINGERPRINT: &str = "sync.fingerprint";
 pub const RULE_GRAPH: &str = "rule_graph";
 pub const TEST_SUPPORT: &str = "test_support";
-pub const SKIPPED_TARGETS: &str = "skipped_targets";
 pub const SCOPED_SOURCES: &str = "scoped_sources";
 pub const GENERATE_CLEAN: &str = "generate_clean";
 pub const MODULE_FRESH: &str = "module_fresh";
@@ -67,7 +66,7 @@ pub const CLEAN_ENTRIES: [&str; 20] = [
     SYNC_FINGERPRINT,
     RULE_GRAPH,
     TEST_SUPPORT,
-    SKIPPED_TARGETS,
+    "skipped_targets",
     SCOPED_SOURCES,
     GENERATE_CLEAN,
     MODULE_FRESH,

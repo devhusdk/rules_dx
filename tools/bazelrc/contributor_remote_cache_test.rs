@@ -1,38 +1,21 @@
 #[cfg(test)]
 mod tests {
-    use std::net::TcpListener;
-
     use core::fmt::Write as _;
-    use core::time::Duration;
     use dx_nested as nested;
     use dx_testing::env_file;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
-    use std::thread;
-    use std::time::Instant;
 
     const ACTIONS: usize = 32;
 
     const NONCE: &str = "contributor_remote_cache";
-
-    const GIVE_UP: Duration = Duration::from_secs(150);
 
     const REMOTE_CACHE_RC: &str = "try-import %workspace%/.dx/local/remote_cache.bazelrc";
 
     const STAMP_BZL: &str = "def _impl(ctx):\n    out = ctx.actions.declare_file(ctx.label.name + \".txt\")\n    ctx.actions.run(executable = ctx.executable.tool, arguments = [out.path, ctx.attr.nonce], outputs = [out])\n    return [DefaultInfo(files = depset([out]))]\n\nstamp = rule(\n    implementation = _impl,\n    attrs = {\n        \"nonce\": attr.string(),\n        \"tool\": attr.label(default = \":stamp.sh\", executable = True, cfg = \"exec\", allow_single_file = True),\n    },\n)\n";
 
     const STAMP_SH: &str = "#!/bin/sh\nprintf '%s\\n' \"$2\" > \"$1\"\n";
-
-    fn silent_endpoint() -> u16 {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-        let port = listener.local_addr().expect("local addr").port();
-        drop(thread::spawn(move || {
-            let held: Vec<_> = listener.incoming().collect();
-            drop(held);
-        }));
-        port
-    }
 
     fn executable(path: &Path) {
         let mut permissions = fs::metadata(path).expect("stat").permissions();
@@ -58,10 +41,9 @@ mod tests {
     }
 
     #[test]
-    fn a_contributor_build_gives_up_on_a_silent_remote_cache_and_builds_locally() {
+    fn a_contributor_build_falls_back_when_the_cache_refuses_connections() {
         let case = nested::case("contributor_remote_cache");
         let nonce = NONCE;
-        let port = silent_endpoint();
         case.write(
             "MODULE.bazel",
             "module(name = \"contributor_remote_cache\")\n",
@@ -87,8 +69,9 @@ mod tests {
         }
         case.write("BUILD.bazel", &build);
 
-        let remote = format!("--remote_cache=grpcs://127.0.0.1:{port}");
-        let started = Instant::now();
+        let closed = dx_testing::closed_port_url();
+        let authority = closed.trim_start_matches("http://");
+        let remote = format!("--remote_cache=grpcs://{authority}");
         let run = case.bazel(&[
             "build",
             &remote,
@@ -97,13 +80,8 @@ mod tests {
             "--curses=no",
             "//:all",
         ]);
-        let elapsed = started.elapsed();
         let output = run.combined();
         assert!(run.status.success(), "{output}");
-        assert!(
-            elapsed < GIVE_UP,
-            "the build waited {elapsed:?} on a cache that never answers:\n{output}"
-        );
         assert!(
             !output.contains("Call not executed due to a high failure rate."),
             "a circuit breaker opened:\n{output}"

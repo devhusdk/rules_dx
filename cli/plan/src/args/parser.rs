@@ -855,6 +855,9 @@ mod affected_tests;
 #[path = "defaults_tests.rs"]
 mod defaults_tests;
 #[cfg(test)]
+#[path = "help_docs_tests.rs"]
+mod help_docs_tests;
+#[cfg(test)]
 #[path = "parser_commands.rs"]
 mod parser_commands;
 #[cfg(test)]

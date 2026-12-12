@@ -1850,15 +1850,6 @@ impl Case {
             .unwrap_or_else(|error| panic!("nested bazel: {error}"))
     }
 
-    #[must_use]
-    #[track_caller]
-    #[inline]
-    pub fn command_with_shim(&self, bin: &Path, envs: &[(&str, &str)], shim_dir: &Path) -> Command {
-        self.server()
-            .command_with_front(bin, envs, &[shim_dir])
-            .unwrap_or_else(|error| panic!("nested bazel: {error}"))
-    }
-
     #[inline]
     pub fn consumer(name: &str, extra_module: &str) -> Result<Self, String> {
         Ok(Self::consumer_at(
@@ -1892,11 +1883,6 @@ impl Case {
     #[inline]
     pub fn files(&self) -> Vec<(PathBuf, Vec<u8>)> {
         files_under(&self.root)
-    }
-
-    #[inline]
-    pub fn language_consumer(name: &str, lang: &str, extra_module: &str) -> Result<Self, String> {
-        Self::languages_consumer(name, &[lang], extra_module)
     }
 
     #[inline]
@@ -1990,19 +1976,6 @@ impl Case {
         capture(command, &bin.display().to_string())
     }
 
-    #[must_use]
-    #[inline]
-    pub fn run_with_shim(
-        &self,
-        bin: &Path,
-        args: &[&str],
-        envs: &[(&str, &str)],
-        shim_dir: &Path,
-    ) -> Run {
-        let mut command = self.command_with_shim(bin, envs, shim_dir);
-        let _args = command.args(args);
-        capture(command, &bin.display().to_string())
-    }
     #[inline]
     pub fn seed_rules_dx_lock(&self) -> Result<(), String> {
         seed_rules_dx_lock(&self.root, &dx_testing::rules_dx_source()?);
@@ -2085,20 +2058,6 @@ maven.install(
 use_repo(maven, "maven")
 "#
     )
-}
-
-#[inline]
-pub fn stage_consumer_maven_lock(root: &Path) -> Result<(), String> {
-    let key = env::var(CONSUMER_MAVEN_LOCK_ENV).map_err(|error| {
-        format!("{CONSUMER_MAVEN_LOCK_ENV} is not set; add CONSUMER_MAVEN_ENV: {error}")
-    })?;
-    let lock = dx_testing::rlocation(&key).map_err(|error| format!("rlocation {key}: {error}"))?;
-    let name = lock
-        .file_name()
-        .ok_or_else(|| format!("{key} names no file"))?;
-    let text = dx_testing::read(&lock);
-    dx_testing::write(&root.join(name), &text);
-    Ok(())
 }
 
 fn fnv1a(text: &str) -> u64 {
@@ -2642,15 +2601,6 @@ fn slot_owns(cmdline: &str, user_root: &Path, workspaces: &Path) -> bool {
 fn kill_slot_servers(user_root: &Path, workspaces: &Path) -> Vec<u32> {
     kill_pids(slot_servers(user_root, workspaces), &|line| {
         slot_owns(line, user_root, workspaces)
-    })
-}
-
-#[must_use]
-#[inline]
-pub fn kill_servers(user_root: &Path) -> Vec<u32> {
-    let root = user_root.to_string_lossy();
-    kill_pids(servers(user_root), &|line| {
-        names_dir(Os::host(), line, "", &root)
     })
 }
 

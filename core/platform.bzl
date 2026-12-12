@@ -1,5 +1,7 @@
 """Reads the operating system and cpu of a Bazel platform label for rules that record them."""
 
+load("//core:platform_key.bzl", "windows_os_attr")
+
 visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//msix/...", "//qt/...", "//rust/...", "//swift/..."])
 
 DxProbePlatformInfo = provider(
@@ -67,7 +69,7 @@ platform_probe = rule(
         "_cpu_x86_64": attr.label(default = Label("@platforms//cpu:x86_64")),
         "_os_linux": attr.label(default = Label("@platforms//os:linux")),
         "_os_macos": attr.label(default = Label("@platforms//os:macos")),
-        "_os_windows": attr.label(default = Label("@platforms//os:windows")),
+        "_os_windows": windows_os_attr(),
     },
 )
 

@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
+load("//core:platform_key.bzl", "path_list_separator")
 
 def _directory_path(target):
     if DirectoryInfo in target:
@@ -21,6 +22,6 @@ search_path = rule(
     implementation = _search_path_impl,
     attrs = {
         "directories": attr.label_list(mandatory = True),
-        "separator": attr.string(default = ";"),
+        "separator": attr.string(default = path_list_separator(True)),
     },
 )

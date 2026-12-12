@@ -48,10 +48,6 @@ pub fn terms_sha256(id: &str) -> Option<&'static str> {
     TERMS.get(id)?.get("terms_sha256")?.as_str()
 }
 
-fn is_sha256(word: &str) -> bool {
-    word.len() == 64 && word.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
-
 #[must_use]
 #[inline]
 pub fn known_license_ids() -> BTreeSet<String> {
@@ -177,7 +173,7 @@ pub fn accepted_license_ids(module: &str) -> BTreeSet<String> {
                 ids.extend(
                     quoted(call_body(after))
                         .into_iter()
-                        .filter(|word| !is_sha256(word)),
+                        .filter(|word| !dx_digest::is_sha256_hex_any_case(word)),
                 );
             }
             rest = after;
@@ -263,7 +259,10 @@ mod tests {
     #[test]
     fn every_known_id_has_a_terms_hash() {
         for id in known_license_ids() {
-            assert!(terms_sha256(&id).is_some_and(is_sha256), "{id}");
+            assert!(
+                terms_sha256(&id).is_some_and(dx_digest::is_sha256_hex_any_case),
+                "{id}"
+            );
         }
         assert_eq!(terms_sha256("nope"), None);
         let pinned: BTreeSet<String> = TERMS

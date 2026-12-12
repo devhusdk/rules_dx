@@ -67,16 +67,9 @@ impl ExclusiveLease {
     }
 }
 
-fn valid_hex(hex: &str) -> bool {
-    hex.len() == 64
-        && hex
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-}
-
 #[inline]
 pub fn lease_path(root: &Path, kind: GenerationUse, hex: &str) -> io::Result<PathBuf> {
-    if !valid_hex(hex) {
+    if !dx_digest::is_sha256_hex(hex) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("refusing to lease {hex:?}: want 64 lowercase hex chars"),

@@ -185,6 +185,18 @@ pub fn is_lower_hex(text: &str, byte_len: usize) -> bool {
 
 #[must_use]
 #[inline]
+pub fn is_sha256_hex(text: &str) -> bool {
+    is_lower_hex(text, DIGEST_LEN)
+}
+
+#[must_use]
+#[inline]
+pub fn is_sha256_hex_any_case(text: &str) -> bool {
+    is_hex_any_case(text, DIGEST_LEN)
+}
+
+#[must_use]
+#[inline]
 pub fn is_hex_any_case(text: &str, byte_len: usize) -> bool {
     match hex::decode(text) {
         Ok(bytes) => bytes.len() == byte_len,

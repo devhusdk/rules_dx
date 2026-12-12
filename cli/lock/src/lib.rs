@@ -298,7 +298,7 @@ use globset::{Glob, GlobSetBuilder};
 
 use dx_error::stdio;
 pub use http::{DOWNLOADER_CONFIG_ENV, HttpFetch};
-pub use model::{Archive, Lock, Package, Resolution, SCHEMA, is_sha256};
+pub use model::{Archive, Lock, Package, Resolution, SCHEMA};
 pub use scratch::{RESOLVER_TIMEOUT, Scratch};
 use std::fs;
 use std::thread;
@@ -639,7 +639,7 @@ fn fetched(fetch: &dyn Fetch, package: &Package, archive: &Archive) -> Result<St
     let mut failures = Vec::new();
     for url in &archive.urls {
         match fetch.sha256(url) {
-            Ok(digest) if is_sha256(&digest) => return Ok(digest),
+            Ok(digest) if dx_digest::is_sha256_hex(&digest) => return Ok(digest),
             Ok(digest) => failures.push(format!("{url}: got the digest {digest:?}")),
             Err(error) => failures.push(format!("{url}: {error}")),
         }

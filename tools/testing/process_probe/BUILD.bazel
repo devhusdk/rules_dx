@@ -28,6 +28,13 @@ rust_binary(
 )
 
 rust_test(
+    name = "process_probe_parse_test",
+    size = "small",
+    crate = ":process_probe",
+    deps = [],
+)
+
+rust_test(
     name = "process_probe_test",
     size = "small",
     srcs = ["probe_test.rs"],

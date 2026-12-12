@@ -850,3 +850,66 @@ fn run() -> Result<i32, Failure> {
     }
     Ok(exit_code)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    fn rejected(arg: &str) -> String {
+        parse(&[arg.to_owned()]).expect_err(arg)
+    }
+
+    #[test]
+    fn a_missing_value_is_rejected() {
+        for arg in [
+            "--exit-code",
+            "--stdout-bytes",
+            "--require-env",
+            "--forbid-env",
+            "--print-env",
+            "--marker",
+            "--descendant-marker",
+            "--alive-lock",
+            "--descendant-alive-lock",
+            "--ctrl-c-console",
+        ] {
+            assert!(rejected(arg).contains("needs a value"), "{arg}");
+        }
+        for arg in ["--alive-lock=", "--descendant-alive-lock="] {
+            assert!(rejected(arg).contains("needs a path"), "{arg}");
+        }
+    }
+
+    #[test]
+    fn a_malformed_value_is_rejected() {
+        for arg in ["--exit-code=abc", "--exit-code=256", "--sleep-ms=-1"] {
+            assert!(!rejected(arg).is_empty(), "{arg}");
+        }
+        assert!(rejected("--nope=1").contains("unknown flag --nope"));
+        assert!(rejected("--ctrl-c-console=abc").contains("needs a number"));
+    }
+
+    #[test]
+    fn a_switch_with_a_value_is_rejected() {
+        for arg in [
+            "--print-cwd=1",
+            "--print-argv=",
+            "--spawn-descendant=yes",
+            "--detached-descendant=1",
+            "--ignore-console-ctrl=1",
+        ] {
+            assert!(rejected(arg).contains("takes no value"), "{arg}");
+        }
+    }
+
+    #[test]
+    fn the_console_ctrl_flags_parse() {
+        let plan = parse(&[
+            "--ctrl-c-console=7".to_owned(),
+            "--ignore-console-ctrl".to_owned(),
+        ])
+        .expect("valid flags");
+        assert_eq!(plan.ctrl_c_console, Some(7));
+        assert!(plan.ignore_console_ctrl);
+    }
+}

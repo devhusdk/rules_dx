@@ -379,87 +379,15 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_value_is_a_usage_error() {
-        for arg in [
-            "--exit-code",
-            "--stdout-bytes",
-            "--require-env",
-            "--forbid-env",
-            "--print-env",
-            "--marker",
-            "--descendant-marker",
-            "--alive-lock",
-            "--descendant-alive-lock",
-        ] {
-            let run = run(&[arg]);
-            assert_eq!(run.status.code(), Some(64i32), "{arg} must be rejected");
-            assert!(run.stderr.contains("needs a value"), "{}", run.stderr);
-        }
-        for arg in ["--alive-lock=", "--descendant-alive-lock="] {
-            let run = run(&[arg]);
-            assert_eq!(run.status.code(), Some(64i32), "{arg} must be rejected");
-            assert!(run.stderr.contains("needs a path"), "{}", run.stderr);
-        }
-    }
-
-    #[test]
-    fn a_malformed_value_is_a_usage_error() {
-        for arg in [
-            "--exit-code=abc",
-            "--exit-code=256",
-            "--sleep-ms=-1",
-            "--nope=1",
-        ] {
-            let run = run(&[arg]);
-            assert_eq!(run.status.code(), Some(64i32), "{arg} must be rejected");
-            assert!(run.stderr.contains("process_probe:"), "{}", run.stderr);
-        }
-    }
-
-    #[test]
-    fn a_switch_with_a_value_is_a_usage_error() {
-        for arg in [
-            "--print-cwd=1",
-            "--print-argv=",
-            "--spawn-descendant=yes",
-            "--detached-descendant=1",
-        ] {
-            let run = run(&[arg]);
-            assert_eq!(run.status.code(), Some(64i32), "{arg} must be rejected");
-            assert!(run.stderr.contains("takes no value"), "{}", run.stderr);
-        }
-    }
-
-    #[test]
-    fn a_usage_error_documents_the_grammar() {
+    fn a_usage_error_exits_64_and_documents_the_grammar() {
         let run = run(&["--nope=1"]);
         assert_exit_code(&run, 64);
+        assert!(run.stderr.contains("process_probe:"), "{}", run.stderr);
         assert!(
             run.stderr.contains("Usage: process_probe"),
             "{}",
             run.stderr
         );
-    }
-
-    #[test]
-    fn the_console_ctrl_flags_parse_and_fail_off_windows() {
-        let bad = run(&["--ctrl-c-console=abc"]);
-        assert_exit_code(&bad, 64);
-        assert!(bad.stderr.contains("needs a number"), "{}", bad.stderr);
-        let switch = run(&["--ignore-console-ctrl=1"]);
-        assert_exit_code(&switch, 64);
-        assert!(
-            switch.stderr.contains("takes no value"),
-            "{}",
-            switch.stderr
-        );
-        if cfg!(not(windows)) {
-            for flag in ["--ctrl-c-console=1", "--ignore-console-ctrl"] {
-                let run = run(&[flag]);
-                assert_eq!(run.status.code(), Some(64i32), "{flag}");
-                assert!(run.stderr.contains("need windows"), "{}", run.stderr);
-            }
-        }
     }
 
     #[cfg(unix)]

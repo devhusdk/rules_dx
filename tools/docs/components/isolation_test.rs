@@ -1,10 +1,12 @@
 #[cfg(test)]
 mod tests {
+    use dx_test_scratch::TempDir;
     use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
+    use std::thread;
 
     fn runfile(rel: &str) -> PathBuf {
         dx_testing::resolve_runfiles(rel)
@@ -26,11 +28,18 @@ mod tests {
         runfile(&env::var("DX_VUE_COMPONENT_META").expect("DX_VUE_COMPONENT_META"))
     }
 
-    fn run(cwd: &Path, args: &[&str]) -> Output {
-        Command::new(launcher())
+    fn launch(launcher: &Path, cwd: &Path, tsconfig: &str, entry: &str) -> Output {
+        Command::new(launcher)
             .env("BAZEL_BINDIR", ".")
             .current_dir(cwd)
-            .args(args)
+            .args([
+                "--tsconfig",
+                tsconfig,
+                "--out",
+                "out.json",
+                "--entry",
+                entry,
+            ])
             .run_output()
             .expect("run the launcher")
     }
@@ -43,22 +52,37 @@ mod tests {
         )
     }
 
+    fn case_scratch(label: &str, name: &str, stages: &[(&str, &str)]) -> TempDir {
+        let slug: String = name
+            .chars()
+            .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '-' })
+            .collect();
+        let scratch = dx_test_scratch::scratch(&format!("{label}-{slug}")).unwrap();
+        for &(var, package) in stages {
+            stage(var, package, scratch.path());
+        }
+        scratch
+    }
+
+    fn for_each_parallel<T: Sync>(items: &[T], check: impl Fn(&T) + Sync) {
+        let check = &check;
+        thread::scope(|scope| {
+            let tasks: Vec<_> = items
+                .iter()
+                .map(|item| scope.spawn(move || check(item)))
+                .collect();
+            for task in tasks {
+                task.join().expect("case thread");
+            }
+        });
+    }
+
     #[test]
     fn plugins_in_an_extended_config_are_rejected_and_never_loaded() {
         let scratch = dx_test_scratch::scratch("vue-hostile").unwrap();
         let root = scratch.path();
         stage("DX_HOSTILE_FILES", "fixture/hostile/", root);
-        let output = run(
-            root,
-            &[
-                "--tsconfig",
-                "tsconfig.json",
-                "--out",
-                "out.json",
-                "--entry",
-                "src/Hostile.vue",
-            ],
-        );
+        let output = launch(&launcher(), root, "tsconfig.json", "src/Hostile.vue");
         dx_testing::assert_exit_code(&output, 1);
         assert!(
             text(&output).contains("vueCompilerOptions.plugins"),
@@ -74,72 +98,37 @@ mod tests {
 
     #[test]
     fn bad_inputs_fail_without_a_stub() {
-        let scratch = dx_test_scratch::scratch("vue-bad").unwrap();
-        let root = scratch.path();
-        stage("DX_BAD_FILES", "fixture/bad/", root);
-        for (name, expected, args) in [
-            (
-                "type error",
-                "TS2322",
-                vec![
-                    "--tsconfig",
-                    "tsconfig.json",
-                    "--out",
-                    "out.json",
-                    "--entry",
-                    "src/TypeError.vue",
-                ],
-            ),
+        let cases = [
+            ("type error", "TS2322", "tsconfig.json", "src/TypeError.vue"),
             (
                 "missing type dependency",
                 "TS2307",
-                vec![
-                    "--tsconfig",
-                    "tsconfig.json",
-                    "--out",
-                    "out.json",
-                    "--entry",
-                    "src/MissingImport.vue",
-                ],
+                "tsconfig.json",
+                "src/MissingImport.vue",
             ),
             (
                 "no default export",
                 "Export 'default' not found",
-                vec![
-                    "--tsconfig",
-                    "tsconfig.json",
-                    "--out",
-                    "out.json",
-                    "--entry",
-                    "src/NoDefault.ts",
-                ],
+                "tsconfig.json",
+                "src/NoDefault.ts",
             ),
             (
                 "missing tsconfig",
                 "cannot read",
-                vec![
-                    "--tsconfig",
-                    "missing.json",
-                    "--out",
-                    "out.json",
-                    "--entry",
-                    "src/TypeError.vue",
-                ],
+                "missing.json",
+                "src/TypeError.vue",
             ),
             (
                 "missing entry",
                 "does not exist",
-                vec![
-                    "--tsconfig",
-                    "tsconfig.json",
-                    "--out",
-                    "out.json",
-                    "--entry",
-                    "src/Gone.vue",
-                ],
+                "tsconfig.json",
+                "src/Gone.vue",
             ),
-        ] {
-            let output = run(root, &args);
+        ];
+        for_each_parallel(&cases, |&(name, expected, tsconfig, entry)| {
+            let scratch = case_scratch("vue-bad", name, &[("DX_BAD_FILES", "fixture/bad/")]);
+            let root = scratch.path();
+            let output = launch(&launcher(), root, tsconfig, entry);
             assert!(
                 matches!(output.status.code(), Some(1i32 | 2i32)),
                 "{name}: {:?} {}",
@@ -155,7 +144,7 @@ mod tests {
                 !root.join("out.json").exists(),
                 "{name}: a stub was written"
             );
-        }
+        });
     }
 
     fn svelte_launcher() -> PathBuf {
@@ -164,27 +153,21 @@ mod tests {
 
     #[test]
     fn svelte_bad_inputs_fail_without_a_stub_and_the_config_never_loads() {
-        let scratch = dx_test_scratch::scratch("svelte-bad").unwrap();
-        let root = scratch.path();
-        stage("DX_BAD_FILES", "fixture/bad/", root);
-        stage("DX_SVELTE_FILES", "fixture/svelte/", root);
-        for (name, entry) in [
+        let cases = [
             ("parse error", "src/Broken.svelte"),
             ("type error", "src/WrongDefault.svelte"),
-        ] {
-            let output = Command::new(svelte_launcher())
-                .env("BAZEL_BINDIR", ".")
-                .current_dir(root)
-                .args([
-                    "--tsconfig",
-                    "tsconfig.json",
-                    "--out",
-                    "out.json",
-                    "--entry",
-                    entry,
-                ])
-                .run_output()
-                .expect("run the launcher");
+        ];
+        for_each_parallel(&cases, |&(name, entry)| {
+            let scratch = case_scratch(
+                "svelte-bad",
+                name,
+                &[
+                    ("DX_BAD_FILES", "fixture/bad/"),
+                    ("DX_SVELTE_FILES", "fixture/svelte/"),
+                ],
+            );
+            let root = scratch.path();
+            let output = launch(&svelte_launcher(), root, "tsconfig.json", entry);
             assert_eq!(
                 output.status.code(),
                 Some(2i32),
@@ -200,7 +183,7 @@ mod tests {
                 !root.join("svelte_config_loaded.marker").exists(),
                 "{name}: svelte.config.js ran"
             );
-        }
+        });
     }
 
     fn astro_launcher() -> PathBuf {
@@ -209,27 +192,21 @@ mod tests {
 
     #[test]
     fn astro_bad_inputs_fail_without_a_stub_and_the_config_never_loads() {
-        let scratch = dx_test_scratch::scratch("astro-bad").unwrap();
-        let root = scratch.path();
-        stage("DX_BAD_FILES", "fixture/bad/", root);
-        stage("DX_ASTRO_FILES", "fixture/astro/", root);
-        for (name, entry) in [
+        let cases = [
             ("parse error", "src/AstroBroken.astro"),
             ("type error", "src/AstroTypeError.astro"),
-        ] {
-            let output = Command::new(astro_launcher())
-                .env("BAZEL_BINDIR", ".")
-                .current_dir(root)
-                .args([
-                    "--tsconfig",
-                    "tsconfig.json",
-                    "--out",
-                    "out.json",
-                    "--entry",
-                    entry,
-                ])
-                .run_output()
-                .expect("run the launcher");
+        ];
+        for_each_parallel(&cases, |&(name, entry)| {
+            let scratch = case_scratch(
+                "astro-bad",
+                name,
+                &[
+                    ("DX_BAD_FILES", "fixture/bad/"),
+                    ("DX_ASTRO_FILES", "fixture/astro/"),
+                ],
+            );
+            let root = scratch.path();
+            let output = launch(&astro_launcher(), root, "tsconfig.json", entry);
             assert_eq!(
                 output.status.code(),
                 Some(2i32),
@@ -245,7 +222,7 @@ mod tests {
                 !root.join("astro_config_loaded.marker").exists(),
                 "{name}: astro.config.mjs ran"
             );
-        }
+        });
     }
 
     fn mdx_launcher() -> PathBuf {
@@ -254,28 +231,22 @@ mod tests {
 
     #[test]
     fn mdx_bad_inputs_fail_without_a_stub_and_imports_never_run() {
-        let scratch = dx_test_scratch::scratch("mdx-bad").unwrap();
-        let root = scratch.path();
-        stage("DX_BAD_FILES", "fixture/bad/", root);
-        stage("DX_MDX_FILES", "fixture/mdx/", root);
-        for (name, entry) in [
+        let cases = [
             ("syntax error", "src/Broken.mdx"),
             ("type error", "src/TypeError.mdx"),
             ("side effect import", "src/Intro.mdx"),
-        ] {
-            let output = Command::new(mdx_launcher())
-                .env("BAZEL_BINDIR", ".")
-                .current_dir(root)
-                .args([
-                    "--tsconfig",
-                    "tsconfig.json",
-                    "--out",
-                    "out.json",
-                    "--entry",
-                    entry,
-                ])
-                .run_output()
-                .expect("run the launcher");
+        ];
+        for_each_parallel(&cases, |&(name, entry)| {
+            let scratch = case_scratch(
+                "mdx-bad",
+                name,
+                &[
+                    ("DX_BAD_FILES", "fixture/bad/"),
+                    ("DX_MDX_FILES", "fixture/mdx/"),
+                ],
+            );
+            let root = scratch.path();
+            let output = launch(&mdx_launcher(), root, "tsconfig.json", entry);
             if name == "side effect import" {
                 dx_testing::assert_exit_code(&output, 0);
                 fs::remove_file(root.join("out.json")).expect("out.json");
@@ -296,6 +267,6 @@ mod tests {
                 !root.join("mdx_side_effect.marker").exists(),
                 "{name}: an import ran"
             );
-        }
+        });
     }
 }

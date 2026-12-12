@@ -20,7 +20,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_biome"),
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "biome",
     },
     "buildifier": {
@@ -72,7 +72,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_tombi"),
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "core",
     },
     "vale": {

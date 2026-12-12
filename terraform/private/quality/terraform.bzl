@@ -19,7 +19,7 @@ TOOLS = {
         "engine": "split",
         "env": [["CHECKPOINT_DISABLE", "1"]],
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "terraform",
     },
     "trivy_config": {

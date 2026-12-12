@@ -18,7 +18,7 @@ TOOLS = {
         "engine": "split",
         "fallback": "a gofumpt binary",
         "kind": "setting",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "go",
     },
     "gotype": {

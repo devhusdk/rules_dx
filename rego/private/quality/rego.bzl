@@ -7,7 +7,7 @@ TOOLS = {
     "opa": {
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "rego",
         "split_typecheck": True,
     },

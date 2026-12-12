@@ -14,14 +14,14 @@ TOOLS = {
     "zig_ast_check": {
         "engine": "split",
         "kind": "setting",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "zig",
         "target_tool": real_target_tool("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//config:tool_zig_ast_check_fallback"),
     },
     "zig_fmt": {
         "engine": "split",
         "kind": "setting",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "zig",
         "target_tool": real_target_tool("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//config:tool_zig_fmt_fallback"),
     },

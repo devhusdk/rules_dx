@@ -8,7 +8,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_dscanner"),
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "d",
     },
     "ldc": {

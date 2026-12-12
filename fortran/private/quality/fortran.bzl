@@ -15,7 +15,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_fortitude"),
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "fortran",
     },
 }

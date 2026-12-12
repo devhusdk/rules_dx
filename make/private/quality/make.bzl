@@ -7,7 +7,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_checkmake"),
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "make",
     },
     "mbake": {

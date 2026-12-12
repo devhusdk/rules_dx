@@ -9,14 +9,14 @@ TOOLS = {
         "config": real_config_flag("//config:config_yamlfmt"),
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "yaml",
     },
     "yamllint": {
         "config": real_config_flag("//config:config_yamllint"),
         "engine": "split",
         "kind": "executable",
-        "resources": "medium",
+        "resources": "tiny",
         "shard": "yaml",
     },
 }

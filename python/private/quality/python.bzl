@@ -16,7 +16,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_ruff"),
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "py",
     },
     "ty": {
@@ -26,7 +26,7 @@ TOOLS = {
         "reads_resolves": True,
         "reads_search_paths": True,
         "reads_sources": True,
-        "resources": "medium",
+        "resources": "tiny",
         "shard": "py",
         "split_typecheck": True,
     },

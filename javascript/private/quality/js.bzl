@@ -39,7 +39,7 @@ TOOLS = {
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
-        "resources": "medium",
+        "resources": "light",
         "shard": "prettier",
     },
     "redocly": {
@@ -48,7 +48,7 @@ TOOLS = {
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
-        "resources": "medium",
+        "resources": "light",
         "shard": "redocly",
     },
     "remark": {
@@ -57,7 +57,7 @@ TOOLS = {
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
-        "resources": "medium",
+        "resources": "light",
         "shard": "remark",
     },
     "stylelint": {

@@ -11,11 +11,11 @@ def dx_tiny_resources(_os_name, _inputs_size):
     return {"cpu": 0.25, "memory": 64}
 
 def dx_light_resources(_os_name, _inputs_size):
-    """Resource set for actions that run only native single-binary tools."""
-    return {"cpu": 1, "memory": 512}
+    """Resource set for actions whose heaviest tool is a native binary, JVM or node script measured below 166 MB in about 3 s."""
+    return {"cpu": 0.5, "memory": 208}
 
 def dx_medium_resources(_os_name, _inputs_size):
-    """Resource set for actions whose heaviest tool is an interpreter or BEAM VM, measured below 150 MB on one core."""
+    """Resource set for actions whose heaviest tool is an interpreter, BEAM VM or Dart or Julia tool, measured up to 623 MB on one core."""
     return {"cpu": 1, "memory": 512}
 
 def dx_node_resources(_os_name, _inputs_size):
@@ -31,8 +31,8 @@ def dx_check_resources(_os_name, _inputs_size):
     return {"cpu": 0, "memory": 16}
 
 def dx_syntax_resources(_os_name, _inputs_size):
-    """Resource set for a one-file compiler syntax check or clang-tidy run, which peaks near 300 MB on one core."""
-    return {"cpu": 1, "memory": 512}
+    """Resource set for a one-file compiler syntax check or clang-tidy run, which peaks at 359 MB on one core."""
+    return {"cpu": 1, "memory": 450}
 
 def dx_quality_worker_resources(_os_name, _inputs_size):
     """Resource set for a quality plan or parse request."""

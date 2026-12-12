@@ -87,7 +87,7 @@ TOOLS = {
         "fallback": "@rules_dx//config:tool_qmllint_default",
         "kind": "setting",
         "reads_resolves": True,
-        "resources": "medium",
+        "resources": "tiny",
         "shard": "cc",
         "split_typecheck": True,
     },

@@ -948,10 +948,10 @@ def real_pipeline_unit_tests(name):
                     {"cpu": 0.25, "memory": 64},
                     {"cpu": 1, "memory": 512},
                     {"cpu": 2, "memory": 768},
-                    {"cpu": 1, "memory": 512},
-                    {"cpu": 1, "memory": 512},
+                    {"cpu": 0.25, "memory": 64},
+                    {"cpu": 0.5, "memory": 208},
                     {"cpu": 1, "memory": 640},
-                    {"cpu": 1, "memory": 512},
+                    {"cpu": 0.5, "memory": 208},
                 ],
             ),
             expect_equal(

@@ -924,19 +924,19 @@ def wrapper_resource_tags_tests(name):
                 True,
             ),
             expect_equal(
-                "bundler actions reserve the light memory on every host",
+                "bundler actions reserve the medium tier on every host",
                 [dx_bundler_resources("linux", 0), dx_bundler_resources("osx", 0)],
-                [dx_quality_resource_set(["light"])("linux", 0), dx_quality_resource_set(["light"])("osx", 0)],
+                [dx_quality_resource_set(["medium"])("linux", 0), dx_quality_resource_set(["medium"])("osx", 0)],
             ),
             expect_equal(
-                "light quality actions reserve the same memory on every host",
+                "light quality actions reserve half a cpu and 208 MB on every host",
                 [dx_quality_resource_set(["light"])(host, 0) for host in ["linux", "osx", "windows"]],
-                [{"cpu": 1, "memory": 512}] * 3,
+                [{"cpu": 0.5, "memory": 208}] * 3,
             ),
             expect_equal(
-                "syntax checks reserve the light memory on every host",
-                [dx_syntax_resources("linux", 0), dx_syntax_resources("osx", 0)],
-                [dx_quality_resource_set(["light"])("linux", 0), dx_quality_resource_set(["light"])("osx", 0)],
+                "syntax checks reserve one cpu and 450 MB on every host",
+                [dx_syntax_resources(host, 0) for host in ["linux", "osx", "windows"]],
+                [{"cpu": 1, "memory": 450}] * 3,
             ),
             expect_equal(
                 "tiny quality actions reserve a quarter cpu and 64 MB on every host",
@@ -946,7 +946,7 @@ def wrapper_resource_tags_tests(name):
             expect_equal(
                 "a tiny tool beside a light one reserves the light tier",
                 dx_quality_resource_set(["tiny", "light"])("linux", 0),
-                {"cpu": 1, "memory": 512},
+                {"cpu": 0.5, "memory": 208},
             ),
             expect_equal(
                 "quality actions take the costliest tier",
@@ -1001,7 +1001,7 @@ def wrapper_resource_tags_tests(name):
             expect_equal(
                 "quality actions with no launched tool are light",
                 dx_quality_resource_set([])("linux", 0),
-                {"cpu": 1, "memory": 512},
+                {"cpu": 0.5, "memory": 208},
             ),
         ],
     )

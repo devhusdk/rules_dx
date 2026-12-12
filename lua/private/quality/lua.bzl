@@ -18,7 +18,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_selene"),
         "engine": "split",
         "kind": "executable",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "lua",
     },
     "stylua": {

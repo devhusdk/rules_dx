@@ -7,14 +7,14 @@ TOOLS = {
         "config": real_config_flag("//config:config_cmakelint"),
         "engine": "split",
         "kind": "executable",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "cmake",
     },
     "gersemi": {
         "config": real_config_flag("//config:config_gersemi"),
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "cmake",
     },
 }

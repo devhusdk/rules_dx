@@ -9,14 +9,14 @@ TOOLS = {
         "config": real_config_flag("//config:config_shellcheck"),
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "shell",
     },
     "shfmt": {
         "config": real_config_flag("//config:config_shfmt"),
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "shell",
     },
 }

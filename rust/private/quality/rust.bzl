@@ -30,7 +30,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_rustfmt"),
         "engine": "split",
         "kind": "toolchain",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "rust",
         "toolchain_file": "rustfmt",
     },

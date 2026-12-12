@@ -1,5 +1,6 @@
 use dx_exec_core::audit_policy;
 use dx_output::{DiagnosticEvent, Severity};
+use dx_path::posix_str;
 use std::path::Path;
 
 const TOOLS: [&str; 2] = ["trivy_config", "trivy_image_config"];
@@ -38,7 +39,7 @@ pub(crate) fn drop_excepted_findings(
         else {
             return true;
         };
-        let path = diagnostic.path.as_deref().unwrap_or("").replace('\\', "/");
+        let path = posix_str(diagnostic.path.as_deref().unwrap_or(""));
         !exceptions.iter().any(|exception| {
             exception.versions.trim() == "*"
                 && diagnostic.rule.as_deref() == Some(exception.advisory.as_str())

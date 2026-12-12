@@ -6,6 +6,7 @@ use crate::ecosystem::swift;
 use crate::usage;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_ecosystems::{Ecosystem, Language};
+use dx_path::posix;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -105,11 +106,7 @@ pub fn find_missing_go(
         let Some(bytes) = usage::read_source(&path)? else {
             continue;
         };
-        let rel = path
-            .strip_prefix(sources)
-            .unwrap_or(&path)
-            .to_string_lossy()
-            .replace('\\', "/");
+        let rel = posix(path.strip_prefix(sources).unwrap_or(&path));
         let source = String::from_utf8_lossy(&bytes);
         for (line, import) in go_imports(&source)? {
             let first = import.split('/').next().unwrap_or("");

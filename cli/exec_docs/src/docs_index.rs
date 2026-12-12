@@ -164,6 +164,7 @@ pub(crate) fn build_index(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_path::posix_str;
 
     #[test]
     fn external_tools_resolve_under_the_execution_root() {
@@ -180,17 +181,13 @@ mod tests {
         assert_eq!(agg, Path::new("/w").join("bazel-out/k8/bin/agg"));
     }
 
-    fn slashes(path: &str) -> String {
-        path.replace('\\', "/")
-    }
-
     #[test]
     fn aggregate_gets_every_shard_once_in_order() {
         let shards = [PathBuf::from("/w/a/a.shard"), PathBuf::from("/w/b/b.shard")];
         let options = aggregate_options(&shards, Path::new("/w/.dx/local/docs/work"));
-        let listed: Vec<String> = options.shards.iter().map(|item| slashes(item)).collect();
+        let listed: Vec<String> = options.shards.iter().map(|item| posix_str(item)).collect();
         assert_eq!(listed, ["/w/a/a.shard", "/w/b/b.shard"]);
-        assert_eq!(slashes(&options.api_tree), "/w/.dx/local/docs/work/api");
+        assert_eq!(posix_str(&options.api_tree), "/w/.dx/local/docs/work/api");
         assert!(options.source_url.is_empty(), "{options:?}");
     }
 
@@ -201,10 +198,10 @@ mod tests {
             Path::new("/w/work"),
             Path::new("/w/index"),
         );
-        assert_eq!(slashes(&options.mdbook), "/t/mdbook");
-        assert_eq!(slashes(&options.book), "/w/work/book.toml");
-        assert_eq!(slashes(&options.out), "/w/index");
-        assert_eq!(slashes(&options.api_summary), "/w/work/api_summary.md");
+        assert_eq!(posix_str(&options.mdbook), "/t/mdbook");
+        assert_eq!(posix_str(&options.book), "/w/work/book.toml");
+        assert_eq!(posix_str(&options.out), "/w/index");
+        assert_eq!(posix_str(&options.api_summary), "/w/work/api_summary.md");
     }
 
     #[test]

@@ -13,7 +13,7 @@ use core::fmt::Debug;
 use core::fmt::Write as _;
 use core::time::Duration;
 use dx_os_sys_core::fs::symlink_file;
-use dx_path::host::{EXECUTABLE_SUFFIXES, Os};
+use dx_path::host::{EXECUTABLE_SUFFIXES, Os, host_filename};
 use dx_path::lookup;
 pub use dx_path::{posix, posix_str, without_verbatim};
 use dx_process_core::lifecycle::Descendants;
@@ -65,12 +65,11 @@ pub fn hermetic_tool(name: &str, exe_suffix: bool) -> String {
     } else {
         "/hermetic/"
     };
-    let suffix = if exe_suffix {
-        env::consts::EXE_SUFFIX
+    if exe_suffix {
+        format!("{root}{}", host_filename(name))
     } else {
-        ""
-    };
-    format!("{root}{name}{suffix}")
+        format!("{root}{name}")
+    }
 }
 
 /// Runs `check` on every item in its own scoped thread and panics if any case panicked.
@@ -678,7 +677,7 @@ pub fn expect_contains(path: &Path, patterns: &[&str]) -> Result<(), String> {
 pub fn fake_generate_bazel_path(dir: &Path, tool: &Path) -> String {
     fs::create_dir_all(dir).expect("fake bazel dir");
     for name in ["bazel", "uv", "python"] {
-        let target = dir.join(dx_path::host::host_filename(name));
+        let target = dir.join(host_filename(name));
         dx_atomic_fs::discard_file(&target);
         #[cfg(unix)]
         unix_symlink(tool, &target).expect("link fake generate tool");
@@ -1142,7 +1141,7 @@ pub fn shell_script(path: &Path, body: &str) {
 #[inline]
 pub fn sidecar_tool(dir: &Path, stdout: &str, stderr: &str, exit: i32) -> PathBuf {
     fs::create_dir_all(dir).unwrap_or_else(|error| panic!("mkdir {}: {error}", dir.display()));
-    let tool = dir.join(dx_path::host::host_filename("sidecar"));
+    let tool = dir.join(host_filename("sidecar"));
     copy_executable(&env_file("DX_STUB_TOOL"), &tool);
     write(&tool.with_extension("stdout"), stdout);
     write(&tool.with_extension("stderr"), stderr);
@@ -1782,7 +1781,7 @@ mod tests {
         let path = fake_generate_bazel_path(&bin, &tool);
         assert_eq!(path, bin.display().to_string());
         for name in ["bazel", "uv", "python"] {
-            let file = bin.join(dx_path::host::host_filename(name));
+            let file = bin.join(host_filename(name));
             assert!(file.exists(), "{}", file.display());
         }
     }

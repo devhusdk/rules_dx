@@ -2077,6 +2077,7 @@ use dx_exec_core::common::{
     Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed, set_field,
 };
 use dx_output::{FinishedCounts, OutputMode, command_finished, command_started};
+use dx_path::posix;
 use dx_plan::args::AffectedHandoff;
 use dx_plan::args::{Command, Invocation, TagFilter};
 use dx_plan::plan::registry;
@@ -2748,7 +2749,7 @@ fn generate_scope(workspace: &Path, changed_files: &[String]) -> Vec<String> {
                 }
                 dir = path.parent();
             }
-            let dir_4 = dir.map(|path| path.to_string_lossy().replace('\\', "/"));
+            let dir_4 = dir.map(posix);
             format!("//{}:all", dir_4.unwrap_or_default())
         })
         .chain(
@@ -2963,7 +2964,7 @@ pub(crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<
                 .map(|name| path.join(name))
                 .find(|candidate| workspace.join(candidate).is_file());
             if let Some(found) = build {
-                paths.push(found.to_string_lossy().replace('\\', "/"));
+                paths.push(posix(&found));
                 break;
             }
             dir = path.parent();

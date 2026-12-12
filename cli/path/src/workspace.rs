@@ -121,7 +121,7 @@ mod tests {
     fn link(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
         let target = target.as_ref();
         if target.is_dir() {
-            dx_os_sys_core::fs::symlink_dir(target, link.as_ref())
+            dx_os_sys_core::fs::link_dir(target, link.as_ref())
         } else {
             dx_os_sys_core::fs::symlink_file(target, link.as_ref())
         }

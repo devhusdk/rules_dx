@@ -109,6 +109,7 @@ fn fix(mode: &str, batch_budget: u64) -> Fix {
         accept: vec![0],
         batch_budget,
         cell_sources: false,
+        clean_skips_fix: false,
         command: command(mode),
         crash: Vec::new(),
         groups: Vec::new(),

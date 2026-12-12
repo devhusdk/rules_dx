@@ -531,6 +531,7 @@ fn split_stage_in(
                 accept: fixer.accept,
                 batch_budget: u64::try_from(fixer.batch_budget).unwrap_or(u64::MAX),
                 cell_sources: fixer.cell_sources,
+                clean_skips_fix: fixer.clean_skips_fix,
                 crash: fixer.crash,
                 match_newlines: fixer.match_newlines,
                 outputs_only: fixer.outputs_only,

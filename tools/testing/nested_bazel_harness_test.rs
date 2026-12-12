@@ -203,7 +203,7 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
             .trim()
             .parse()
             .unwrap_or_else(|_| panic!("probe printed no server pid: {}", probe.combined()));
-        if let Err(error) = dx_test_wait::pid_gone(pid, Duration::from_secs(3)) {
+        if let Err(error) = dx_test_wait::pid_gone(pid, Duration::ZERO) {
             panic!("nested Bazel server {pid} outlived its test binary: {error}");
         }
     }

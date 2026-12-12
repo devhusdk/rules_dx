@@ -17,7 +17,7 @@ mod tests {
 
     const VERSION: &str = "1.2.3-rc1";
     const TAG: &str = "v1.2.3-rc1";
-    const TOOL_SH: &[u8] = b"#!/bin/sh\necho tool\n";
+    const TOOL_SH: &str = "#!/bin/sh\necho tool\n";
 
     const MODULE: &str = r#"module(
     name = "rules_dx",
@@ -62,7 +62,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
 
     impl Fixture {
         fn advance(&self) -> String {
-            write(&self.repo.join("later.txt"), b"later\n");
+            dx_testing::write(&self.repo.join("later.txt"), "later\n");
             let _unused7 =
                 dx_test_scratch::git(&self.repo, &self.repo, &["add", "later.txt"]).unwrap();
             let _unused8 =
@@ -95,38 +95,38 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             let repo = dir.path().join("repo");
             fs::create_dir_all(&repo).expect("repo");
             let _unused1 = dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap();
-            write(&repo.join("MODULE.bazel"), MODULE.as_bytes());
-            write(
+            dx_testing::write(&repo.join("MODULE.bazel"), MODULE);
+            dx_testing::write(
                 &repo.join("patches/BUILD.bazel"),
-                b"exports_files([\"x.patch\"])\n",
+                "exports_files([\"x.patch\"])\n",
             );
-            write(
+            dx_testing::write(
                 &repo.join("patches/x.patch"),
-                b"--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n",
+                "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n",
             );
-            write(&repo.join(".gitattributes"), b"*.cmd text eol=crlf\n");
-            write(&repo.join("a.cmd"), b"@echo off\nrem candidate\n");
-            write(&repo.join("b=c.txt"), b"equals\n");
-            write(&repo.join("tool.sh"), TOOL_SH);
+            dx_testing::write(&repo.join(".gitattributes"), "*.cmd text eol=crlf\n");
+            dx_testing::write(&repo.join("a.cmd"), "@echo off\nrem candidate\n");
+            dx_testing::write(&repo.join("b=c.txt"), "equals\n");
+            dx_testing::write(&repo.join("tool.sh"), TOOL_SH);
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt as _;
                 fs::set_permissions(repo.join("tool.sh"), Permissions::from_mode(0o755))
                     .expect("chmod");
             }
-            write(
+            dx_testing::write(
                 &repo.join("lib/BUILD.bazel"),
-                b"exports_files([\"defs.bzl\"], visibility = [\"//visibility:public\"])\n",
+                "exports_files([\"defs.bzl\"], visibility = [\"//visibility:public\"])\n",
             );
-            write(
+            dx_testing::write(
                 &repo.join("lib/defs.bzl"),
-                b"def hello():\n    return \"hello\"\n",
+                "def hello():\n    return \"hello\"\n",
             );
             for unshipped in UNSHIPPED {
-                write(&repo.join(unshipped), b"consumers never load this\n");
+                dx_testing::write(&repo.join(unshipped), "consumers never load this\n");
             }
-            write(&repo.join(PINS_PATH), b"SHA256 = {\"dx\": \"\"}\n");
-            write(&repo.join(RUNTIMES_PATH), b"{}\n");
+            dx_testing::write(&repo.join(PINS_PATH), "SHA256 = {\"dx\": \"\"}\n");
+            dx_testing::write(&repo.join(RUNTIMES_PATH), "{}\n");
             let _unused2 = dx_test_scratch::git(&repo, &repo, &["add", "-A"]).unwrap();
             let _unused3 =
                 dx_test_scratch::git(&repo, &repo, &["update-index", "--chmod=+x", "tool.sh"])
@@ -189,11 +189,6 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         }
     }
 
-    fn write(path: &Path, bytes: &[u8]) {
-        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-        fs::write(path, bytes).expect("write");
-    }
-
     fn members(archive: &Path) -> Vec<(String, Vec<u8>, u32)> {
         dx_deploy_tools::archive_listing(archive)
             .expect("listing")
@@ -232,13 +227,13 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         }))
     }
 
-    fn commit_consumer(fixture: &mut Fixture, extra: &[(&str, &[u8])]) {
+    fn commit_consumer(fixture: &mut Fixture, extra: &[(&str, &str)]) {
         let consumer = fixture.repo.join("e2e");
-        write(&consumer.join("MODULE.bazel"), CONSUMER_MODULE.as_bytes());
-        write(&consumer.join("BUILD.bazel"), b"");
-        write(&consumer.join("tool.py"), b"print(1)\n");
+        dx_testing::write(&consumer.join("MODULE.bazel"), CONSUMER_MODULE);
+        dx_testing::write(&consumer.join("BUILD.bazel"), "");
+        dx_testing::write(&consumer.join("tool.py"), "print(1)\n");
         for (path, data) in extra {
-            write(&consumer.join(path), data);
+            dx_testing::write(&consumer.join(path), data);
         }
         let _unused10 = dx_test_scratch::git(&fixture.repo, &fixture.repo, &["add", "-A"]).unwrap();
         let _unused11 = dx_test_scratch::git(
@@ -299,7 +294,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     fn a_committed_consumer_dx_file_is_refused_so_no_stale_pin_can_ship() {
         for path in [".dx/pins", "third_party/rules_dx/rules_dx.MODULE.bazel"] {
             let mut fixture = Fixture::new();
-            commit_consumer(&mut fixture, &[(path, b"0.0.2\n")]);
+            commit_consumer(&mut fixture, &[(path, "0.0.2\n")]);
             let error = build_source_archive(
                 &fixture.repo,
                 &fixture.candidate(),
@@ -407,11 +402,11 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     #[test]
     fn archive_applies_checkout_attributes_only_where_they_change_bytes() {
         let fixture = Fixture::new();
-        write(
+        dx_testing::write(
             &fixture.repo.join(".gitattributes"),
-            b"* text=auto eol=lf\n*.cmd text eol=crlf\n*.id ident\n",
+            "* text=auto eol=lf\n*.cmd text eol=crlf\n*.id ident\n",
         );
-        write(&fixture.repo.join("v.id"), b"$Id$\n");
+        dx_testing::write(&fixture.repo.join("v.id"), "$Id$\n");
         let _unused12 = dx_test_scratch::git(&fixture.repo, &fixture.repo, &["add", "-A"]).unwrap();
         let _unused13 = dx_test_scratch::git(
             &fixture.repo,
@@ -443,10 +438,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     #[test]
     fn archive_reads_attributes_from_the_commit_not_the_checkout() {
         let fixture = Fixture::new();
-        write(
-            &fixture.repo.join(".gitattributes"),
-            b"*.sh text eol=crlf\n",
-        );
+        dx_testing::write(&fixture.repo.join(".gitattributes"), "*.sh text eol=crlf\n");
         let _unused15 =
             dx_test_scratch::git(&fixture.repo, &fixture.repo, &["add", ".gitattributes"]).unwrap();
         let archive = fixture.archive("committed.tar.gz");
@@ -455,7 +447,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
                 .expect(name)
         };
         assert_eq!(member("a.cmd"), b"@echo off\r\nrem candidate\r\n");
-        assert_eq!(member("tool.sh"), TOOL_SH);
+        assert_eq!(member("tool.sh"), TOOL_SH.as_bytes());
         assert_eq!(member(".gitattributes"), b"*.cmd text eol=crlf\n");
     }
 
@@ -743,7 +735,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let other = fixture.path("other");
         fs::create_dir_all(&other).expect("other");
         let _unused23 = dx_test_scratch::git(&other, &other, &["init", "-q"]).unwrap();
-        write(&other.join("x.txt"), b"x\n");
+        dx_testing::write(&other.join("x.txt"), "x\n");
         let _unused24 = dx_test_scratch::git(&other, &other, &["add", "-A"]).unwrap();
         let _unused25 =
             dx_test_scratch::git(&other, &other, &["commit", "-q", "-m", "foreign"]).unwrap();
@@ -769,7 +761,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     fn archive_rejects_symlinks() {
         let fixture = Fixture::new();
         let target = fixture.path("link-target");
-        write(&target, b"MODULE.bazel");
+        dx_testing::write(&target, "MODULE.bazel");
         let blob = dx_test_scratch::git(
             &fixture.repo,
             &fixture.repo,
@@ -1075,10 +1067,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let fixture = Fixture::new();
         let _unused35 = dx_test_scratch::git(&fixture.repo, &fixture.repo, &["tag", TAG]).unwrap();
         let before = fixture.refs();
-        write(
-            &fixture.repo.join("MODULE.bazel"),
-            b"module(name = \"x\")\n",
-        );
+        dx_testing::write(&fixture.repo.join("MODULE.bazel"), "module(name = \"x\")\n");
         assert_eq!(
             live_run(&fixture, &fixture.head),
             Err("release: tree is dirty; release requires a clean tree".to_owned())
@@ -1175,7 +1164,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             .to_string();
         assert!(error.contains("must be absolute"), "{error}");
         let out = fixture.path("conflict");
-        write(&out.join("source.json"), b"{}\n");
+        dx_testing::write(&out.join("source.json"), "{}\n");
         let conflict_error = write_release_source(&fixture.repo, &candidate, &out, &[])
             .expect_err("conflict")
             .to_string();

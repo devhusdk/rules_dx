@@ -33,8 +33,9 @@ mod tests {
 
     #[test]
     fn writes_lcov_with_every_greet_line_run() {
-        let dir = dx_testing::scratch_dir("sancov_coverage");
-        let run = launch(Some(&dir));
+        let scratch = dx_test_scratch::scratch("sancov_coverage").expect("scratch");
+        let dir = scratch.path();
+        let run = launch(Some(dir));
         assert!(run.status.success(), "launcher failed:\n{}", run.combined());
         let report = dx_testing::read(&dir.join("sancov.dat"));
         assert!(

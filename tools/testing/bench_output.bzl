@@ -16,7 +16,10 @@ def dx_bench_output_test(name, command, names, data, native = False, env = {}, s
         name = name,
         srcs = [Label("//tools/testing:bench_output_test.rs")],
         data = data + [Label("//tools/testing:bench_json_check")],
-        deps = [Label("//tools/testing:dx_testing")],
+        deps = [
+            Label("//cli/test_scratch:dx_test_scratch"),
+            Label("//tools/testing:dx_testing"),
+        ],
         env = bench_env,
         size = size,
         timeout = timeout,

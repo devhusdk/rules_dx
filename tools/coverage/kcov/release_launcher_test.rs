@@ -15,7 +15,8 @@ mod tests {
 
     #[test]
     fn launcher_writes_lcov_with_the_release_tools() {
-        let dir = dx_testing::scratch_dir("release_launcher");
+        let scratch = dx_test_scratch::scratch("release_launcher").expect("scratch");
+        let dir = scratch.path();
         let runfiles_bash = dx_testing::rlocation("bazel_tools/tools/bash/runfiles/runfiles.bash")
             .expect("runfiles.bash is in the runfiles");
         let mapping = dir.join("_repo_mapping");

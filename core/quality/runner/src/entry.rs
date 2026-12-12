@@ -457,8 +457,8 @@ mod tests {
     #[test]
     fn a_missing_input_names_the_role_that_could_not_read_it() {
         type Unreadable = fn(String, String) -> RunnerError;
-        let missing =
-            dx_testing::scratch_dir("absent_input").join("quality_runner_absent_input.py");
+        let scratch = dx_test_scratch::scratch("absent_input").expect("scratch");
+        let missing = scratch.path().join("quality_runner_absent_input.py");
         let mappings = [("a.py".to_owned(), missing.display().to_string())];
         let cases: [(Unreadable, &str); 3] = [
             (unreadable_source, "cannot read \"a.py\""),
@@ -713,8 +713,8 @@ mod tests {
 
     #[test]
     fn request_failures_name_the_request() {
-        let missing =
-            dx_testing::scratch_dir("absent_request").join("quality_runner_absent_request.json");
+        let scratch = dx_test_scratch::scratch("absent_request").expect("scratch");
+        let missing = scratch.path().join("quality_runner_absent_request.json");
         let missed = run_request(
             &missing.display().to_string(),
             &missing.display().to_string(),

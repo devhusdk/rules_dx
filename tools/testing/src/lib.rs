@@ -18,6 +18,7 @@ pub use dx_path::{posix, posix_str, without_verbatim};
 use dx_process_core::lifecycle::Descendants;
 use dx_process_core::lifecycle::ProcessTree;
 pub use serde_json;
+use std::collections::BTreeMap;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -403,6 +404,22 @@ pub fn copy_test_logs(testlogs: &Path, dest: &Path) -> String {
         .unwrap_or_default();
     }
     text
+}
+
+/// Builds the tree for `key` once per test process and returns its read-only root.
+#[track_caller]
+pub fn cached_tree(key: &'static str, build: impl FnOnce(&Path)) -> &'static Path {
+    static TREES: Mutex<BTreeMap<&'static str, &'static dx_test_scratch::TempDir>> =
+        Mutex::new(BTreeMap::new());
+    let mut trees = TREES.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(tree) = trees.get(key) {
+        return tree.path();
+    }
+    let scratch = dx_test_scratch::scratch(key).expect("cached tree scratch");
+    build(scratch.path());
+    let tree: &'static dx_test_scratch::TempDir = Box::leak(Box::new(scratch));
+    let _prior = trees.insert(key, tree);
+    tree.path()
 }
 
 #[track_caller]

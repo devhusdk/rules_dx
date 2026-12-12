@@ -940,28 +940,46 @@ mod tests {
         hook: Option<&str>,
         fail: Option<(&str, &str)>,
     ) -> Fixture {
+        let base = dx_testing::cached_tree("dx-exec-update-test-update-pr-base", |root| {
+            let origin = root.join("origin.git");
+            let work = root.join("work");
+            fs::create_dir_all(&work).expect("mkdir");
+            let _unused5 = dx_test_scratch::git(
+                root,
+                root,
+                &["init", "-q", "--bare", "-b", "main", "origin.git"],
+            )
+            .unwrap();
+            let _unused6 =
+                dx_test_scratch::git(&work, &work, &["init", "-q", "-b", "main"]).unwrap();
+            fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\n").expect("write");
+            let _unused7 = dx_test_scratch::git(&work, &work, &["add", "-A"]).unwrap();
+            let _unused8 =
+                dx_test_scratch::git(&work, &work, &["commit", "-q", "-m", "init"]).unwrap();
+            let _unused9 = dx_test_scratch::git(
+                &work,
+                &work,
+                &["remote", "add", "origin", origin.to_str().expect("utf8")],
+            )
+            .unwrap();
+            let _unused10 =
+                dx_test_scratch::git(&work, &work, &["push", "-q", "origin", "main"]).unwrap();
+        });
         let dir = dx_test_scratch::scratch("dx-exec-update-test-update-pr-").unwrap();
+        dx_testing::copy_tree(base, dir.path());
         let origin = dir.path().join("origin.git");
         let work = dir.path().join("work");
-        fs::create_dir_all(&work).expect("mkdir");
-        let _unused5 = dx_test_scratch::git(
-            dir.path(),
-            dir.path(),
-            &["init", "-q", "--bare", "-b", "main", "origin.git"],
-        )
-        .unwrap();
-        let _unused6 = dx_test_scratch::git(&work, &work, &["init", "-q", "-b", "main"]).unwrap();
-        fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\n").expect("write");
-        let _unused7 = dx_test_scratch::git(&work, &work, &["add", "-A"]).unwrap();
-        let _unused8 = dx_test_scratch::git(&work, &work, &["commit", "-q", "-m", "init"]).unwrap();
-        let _unused9 = dx_test_scratch::git(
+        let _unused11 = dx_test_scratch::git(
             &work,
             &work,
-            &["remote", "add", "origin", origin.to_str().expect("utf8")],
+            &[
+                "remote",
+                "set-url",
+                "origin",
+                origin.to_str().expect("utf8"),
+            ],
         )
         .unwrap();
-        let _unused10 =
-            dx_test_scratch::git(&work, &work, &["push", "-q", "origin", "main"]).unwrap();
         if let Some(message) = hook {
             let stub = origin
                 .join("hooks")

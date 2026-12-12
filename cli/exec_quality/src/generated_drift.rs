@@ -115,23 +115,30 @@ mod tests {
         committed_in("")
     }
 
-    fn committed_in(dir: &str) -> dx_test_scratch::TempDir {
+    fn committed_in(dir: &'static str) -> dx_test_scratch::TempDir {
+        let key = if dir.is_empty() {
+            "dx-drift-root"
+        } else {
+            "dx-drift-e2e"
+        };
+        let base = dx_testing::cached_tree(key, |repo| {
+            let root = repo.join(dir);
+            dx_test_scratch::write(&root, "MODULE.bazel", "").unwrap();
+            dx_test_scratch::write(&root, "dx.toml", "schema_version = 1\n").unwrap();
+            dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
+            let _unused2 = dx_generate::sync(
+                &root,
+                dx_generate::Mode::Full,
+                &mut dx_adopt::detected_families,
+            )
+            .expect("sync");
+            let _unused3 = dx_test_scratch::git(repo, repo, &["init", "--quiet"]).unwrap();
+            let _unused4 = dx_test_scratch::git(repo, repo, &["add", "."]).unwrap();
+            let _unused5 =
+                dx_test_scratch::git(repo, repo, &["commit", "--quiet", "-m", "base"]).unwrap();
+        });
         let scratch = dx_test_scratch::scratch("dx-drift-").unwrap();
-        let repo = scratch.path();
-        let root = repo.join(dir);
-        dx_test_scratch::write(&root, "MODULE.bazel", "").unwrap();
-        dx_test_scratch::write(&root, "dx.toml", "schema_version = 1\n").unwrap();
-        dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
-        let _unused2 = dx_generate::sync(
-            &root,
-            dx_generate::Mode::Full,
-            &mut dx_adopt::detected_families,
-        )
-        .expect("sync");
-        let _unused3 = dx_test_scratch::git(repo, repo, &["init", "--quiet"]).unwrap();
-        let _unused4 = dx_test_scratch::git(repo, repo, &["add", "."]).unwrap();
-        let _unused5 =
-            dx_test_scratch::git(repo, repo, &["commit", "--quiet", "-m", "base"]).unwrap();
+        dx_testing::copy_tree(base, scratch.path());
         scratch
     }
 

@@ -39,8 +39,7 @@ mod tests {
         let tree = root.path().join("execroot");
         fs::create_dir_all(&tree).expect("execroot");
         let tidy = root.path().join("clang-tidy");
-        let _tidy_bytes =
-            fs::copy(dx_testing::env_rlocation("DX_CLANG_TIDY"), &tidy).expect("clang-tidy staged");
+        dx_testing::copy_executable(&dx_testing::env_rlocation("DX_CLANG_TIDY"), &tidy);
         let source = tree.join("cc/tests/fixtures/compilation_db");
         fs::create_dir_all(&source).expect("source dir");
         let _probe_bytes = fs::copy(

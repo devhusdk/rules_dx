@@ -400,9 +400,7 @@ pub fn copy_test_logs(testlogs: &Path, dest: &Path) -> String {
 pub fn cached_tree(key: &'static str, build: impl FnOnce(&Path)) -> &'static Path {
     static TREES: Mutex<BTreeMap<&'static str, &'static dx_test_scratch::TempDir>> =
         Mutex::new(BTreeMap::new());
-    let mut trees = TREES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let mut trees = TREES.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(tree) = trees.get(key) {
         return tree.path();
     }

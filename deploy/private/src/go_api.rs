@@ -440,14 +440,9 @@ mod tests {
                 "lib/lib.go",
                 "package lib\n\nfunc Hello() {}\n",
             ));
-            for args in [
-                &["init", "-q"][..],
-                &["add", "."],
-                &["commit", "-q", "-m", "x"],
-                &["tag", "v1.2.0"],
-            ] {
-                drop(dx_test_scratch::git(repo, repo, args).unwrap());
-            }
+            dx_test_scratch::init_main(repo, repo);
+            dx_test_scratch::commit_all(repo, repo, "x");
+            dx_test_scratch::tag(repo, repo, "v1.2.0");
         });
         let repo = scratch.join("repo");
         dx_testing::copy_tree(base, &repo);

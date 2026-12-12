@@ -622,10 +622,9 @@ mod tests {
 
     fn repo_on_main() -> Fixture {
         let root = temp();
-        git(&root, &["init", "-q", "-b", "main"]);
+        dx_test_scratch::init_main(&root, sandbox_of(&root));
         dx_testing::write(&root.join("README.md"), b"x");
-        git(&root, &["add", "-A"]);
-        git(&root, &["commit", "-q", "-m", "init"]);
+        dx_test_scratch::commit_all(&root, sandbox_of(&root), "init");
         root
     }
 
@@ -738,10 +737,9 @@ mod tests {
     #[test]
     fn missing_default_branch_checks_the_working_tree_and_says_so() {
         let root = temp();
-        git(&root, &["init", "-q", "-b", "trunk"]);
+        dx_test_scratch::init_branch(&root, sandbox_of(&root), "trunk");
         dx_testing::write(&root.join("a.rs"), b"x");
-        git(&root, &["add", "-A"]);
-        git(&root, &["commit", "-q", "-m", "init"]);
+        dx_test_scratch::commit_all(&root, sandbox_of(&root), "init");
         dx_testing::write(&root.join("target/x"), b"x");
         let report = scan_isolated(&root).expect("scan");
         assert_eq!(report.findings.len(), 1);
@@ -751,7 +749,7 @@ mod tests {
     #[test]
     fn unborn_head_has_no_note() {
         let root = temp();
-        git(&root, &["init", "-q", "-b", "main"]);
+        dx_test_scratch::init_main(&root, sandbox_of(&root));
         dx_testing::write(&root.join("target/x"), b"x");
         let report = scan_isolated(&root).expect("scan");
         assert_eq!(report.findings.len(), 1);

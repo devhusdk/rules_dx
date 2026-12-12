@@ -346,7 +346,7 @@ pub fn plan_invocation_batches_with_budget<'a, E>(
     Ok(batches)
 }
 
-#[path = "../commands_tests.rs"]
+#[path = "../commands_tests/mod.rs"]
 #[cfg(test)]
 mod commands_tests;
 

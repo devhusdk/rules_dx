@@ -1575,7 +1575,7 @@ fn streamed_held_lock_is_held_while_the_child_runs() {
         run.join().expect("run thread").expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
-    wait_lease_free(&lease);
+    assert!(lease_free(&lease), "the lease is free");
 }
 
 #[cfg(unix)]
@@ -1663,7 +1663,7 @@ fn streamed_sibling_spawn_does_not_inherit_held() {
         held_run.join().expect("run thread").expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
-    wait_lease_free(&lease);
+    assert!(lease_free(&lease), "the lease is free");
     assert!(
         dx_testing::alive_lock_held(&sibling_alive),
         "the lease came free only because the sibling's descendant died"
@@ -1699,7 +1699,7 @@ fn streamed_without_held_is_unchanged() {
         StreamOutcome::Exited(Exit::Code(0))
     );
     drop(parent_lock);
-    wait_lease_free(&lease);
+    assert!(lease_free(&lease), "the lease is free");
     assert!(
         dx_testing::alive_lock_held(&alive),
         "a descendant must not inherit a lock the caller did not hand over"

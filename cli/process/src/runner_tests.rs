@@ -315,7 +315,7 @@ fn holding_run_does_not_inherit_held() {
     assert_eq!(status.code, Some(0i32));
     drop(held);
     assert!(
-        lock_comes_free(&path),
+        lease::try_lock_file(&path, false).expect("probe").is_some(),
         "plain runs carry no held handle; holders: {}",
         lock_holders(&path) // LCOV_EXCL_LINE - reason: failure-only message, issue: 8104
     );

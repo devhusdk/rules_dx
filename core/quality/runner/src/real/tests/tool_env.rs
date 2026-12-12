@@ -1,6 +1,7 @@
 use super::super::explicit_steps::staged_path;
 use super::*;
 use crate::FileInput;
+use dx_path::host::Os;
 use quality_exec::expanded;
 use quality_exec::schema::{Command, FILES, FILES_COMMA_JOINED, Runfiles, SCRATCH, SCRATCH_JSON};
 use std::sync::{Mutex, PoisonError};
@@ -1730,7 +1731,7 @@ fn assert_wrappers(
             &case_tool(case, root).0,
             None,
             &mut host,
-            cfg!(windows),
+            Os::host(),
         )
         .expect("tool env plan");
         let expected = host
@@ -2401,11 +2402,10 @@ fn dx_adapter_scratch() -> Scratch {
 
 #[test]
 fn windows_only_env_rows_apply_only_when_planning_for_windows() {
-    let planned = |windows: bool| {
+    let planned = |os: Os| {
         let mut env = Vec::new();
-        let made =
-            super::super::tool_env::plan("latexindent", &plain_tool(), None, &mut env, windows)
-                .expect("tool env plan");
+        let made = super::super::tool_env::plan("latexindent", &plain_tool(), None, &mut env, os)
+            .expect("tool env plan");
         (env, made)
     };
     let lc_all = |env: &[(OsString, OsString)]| {
@@ -2413,7 +2413,7 @@ fn windows_only_env_rows_apply_only_when_planning_for_windows() {
             .find(|pair| pair.0 == "LC_ALL")
             .map(|pair| text_of(&pair.1))
     };
-    let (windows_env, windows_made) = planned(true);
+    let (windows_env, windows_made) = planned(Os::Windows);
     assert_eq!(lc_all(&windows_env).as_deref(), Some("C"));
     assert!(
         windows_made
@@ -2421,7 +2421,7 @@ fn windows_only_env_rows_apply_only_when_planning_for_windows() {
             .iter()
             .any(|dir| dir.ends_with("dx-latexindent-par"))
     );
-    let (other_env, other_made) = planned(false);
+    let (other_env, other_made) = planned(Os::Linux);
     assert_eq!(lc_all(&other_env), None);
     assert!(
         other_made

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::{MAX_IMPORT_DEPTH, flag_value, import_path, sets_flag, tokenize, unquote};
-use std::env::consts::OS;
+use dx_path::host::Os;
 
 const MAX_CONFIG_DEPTH: usize = 32;
 
@@ -38,7 +38,10 @@ impl Line {
     pub(super) fn is_user_test(&self) -> bool {
         self.command == "test"
             && !self.preset
-            && self.config.as_deref().is_none_or(|config| config == OS)
+            && self
+                .config
+                .as_deref()
+                .is_none_or(|config| config == Os::host().as_str())
     }
 
     pub(super) fn source(&self) -> &Path {
@@ -138,7 +141,14 @@ pub fn startup_output_paths(
     read_user_rc: bool,
     startup: &[String],
 ) -> StartupPaths {
-    startup_output_paths_for_os(env_get, workspace, read_file, read_user_rc, startup, OS)
+    startup_output_paths_for_os(
+        env_get,
+        workspace,
+        read_file,
+        read_user_rc,
+        startup,
+        Os::host().as_str(),
+    )
 }
 
 fn startup_output_paths_for_os(
@@ -240,7 +250,7 @@ pub(super) fn effective_options(lines: &[Line], command: &str, flags: &[String])
     let mut stack = Vec::new();
     expand(lines, levels, None, &mut stack, &mut out);
     if platform_config_enabled(&out) {
-        expand_config(lines, levels, OS, &mut stack, &mut out);
+        expand_config(lines, levels, Os::host().as_str(), &mut stack, &mut out);
     }
     expand_tokens(lines, levels, flags, &mut stack, &mut out);
     out

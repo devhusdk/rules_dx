@@ -12,7 +12,7 @@ pub struct Env {
 impl Default for Env {
     #[inline]
     fn default() -> Self {
-        Self::from_pairs(host_os(), Vec::<(OsString, OsString)>::new())
+        Self::from_pairs(Os::host(), Vec::<(OsString, OsString)>::new())
     }
 }
 
@@ -74,7 +74,7 @@ where
 {
     #[inline]
     fn from_iter<I: IntoIterator<Item = (K, V)>>(iter: I) -> Self {
-        Self::from_pairs(host_os(), iter)
+        Self::from_pairs(Os::host(), iter)
     }
 }
 
@@ -86,16 +86,6 @@ where
     #[inline]
     fn from(pairs: [(K, V); N]) -> Self {
         pairs.into_iter().collect()
-    }
-}
-
-fn host_os() -> Os {
-    if cfg!(windows) {
-        Os::Windows
-    } else if cfg!(target_os = "macos") {
-        Os::Macos
-    } else {
-        Os::Linux
     }
 }
 

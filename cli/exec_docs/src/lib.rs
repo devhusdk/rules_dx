@@ -11,7 +11,6 @@ use dx_path::host::Os;
 use dx_plan::args::Invocation;
 use dx_plan::plan::{Consumer, DOCS_SITE_OUTPUT_GROUP, bep_path, plan_docs};
 use dx_plan::resolve::resolve;
-use std::env::consts;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -76,7 +75,7 @@ fn opener_argv_for(os: &str, url: &str) -> Vec<String> {
 }
 
 fn opener_argv(url: &str) -> Vec<String> {
-    opener_argv_for(consts::OS, url)
+    opener_argv_for(Os::host().as_str(), url)
 }
 
 fn built_sites(bep: &Path, workspace: &Path) -> Result<Vec<PathBuf>, dx_error::DxError> {

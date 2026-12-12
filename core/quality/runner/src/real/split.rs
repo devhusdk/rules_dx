@@ -6,6 +6,7 @@ use super::{
     cleaned, commands, exec, execution, scripting, staging, tool_env,
 };
 use alloc::collections::{BTreeSet, VecDeque};
+use dx_path::host::Os;
 use quality_exec::schema::{
     Command, FILE_DIRS, FILES, Fix, FixGroup, PathTool, Run, SCRATCH, SCRATCH_JSON, SCRATCH_URL,
     Stage, Step,
@@ -296,7 +297,7 @@ fn planned_command(
         tool,
         invocation.argv.first().map(Path::new),
         &mut planned,
-        cfg!(windows),
+        Os::host(),
     )?;
     let mut env = Vec::new();
     for (key, value) in planned {

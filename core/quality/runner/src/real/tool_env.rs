@@ -2,6 +2,7 @@ use super::{
     BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, Scratch, TERRAFORM_PLUGIN_DIRS_ENV,
     execution,
 };
+use dx_path::host::Os;
 use quality_exec::env_key;
 use quality_exec::schema::{EXECROOT, Runfiles, SCRATCH, SCRATCH_PARENT};
 use std::ffi::OsString;
@@ -211,7 +212,7 @@ fn changes(
     tool_id: &str,
     tool: &RealTool,
     program: Option<&Path>,
-    windows: bool,
+    os: Os,
 ) -> Result<Vec<Change>, RunnerError> {
     let rows = ROWS.iter().filter(|row| {
         row.tool == tool_id
@@ -227,7 +228,7 @@ fn changes(
             Op::MakeDir(rel) => Change::MakeDir(rel),
             Op::Unset(key) => Change::Unset(key),
             Op::UnsetPrefix(prefix) => Change::UnsetPrefix(prefix),
-            Op::WindowsSet(..) if !windows => continue,
+            Op::WindowsSet(..) if os != Os::Windows => continue,
             Op::Set(key, value) | Op::WindowsSet(key, value) => {
                 let planned = template(tool_id, tool, value)?;
                 if matches!(value, Value::System32) && planned.is_none() {
@@ -342,9 +343,9 @@ pub(super) fn apply(
     program: Option<&Path>,
     scratch: &Scratch,
     env: &mut Vec<(OsString, OsString)>,
-    windows: bool,
+    os: Os,
 ) -> Result<(), RunnerError> {
-    let changes = changes(tool_id, tool, program, windows)?;
+    let changes = changes(tool_id, tool, program, os)?;
     if changes.is_empty() {
         return Ok(());
     }
@@ -409,10 +410,10 @@ pub(super) fn plan(
     tool: &RealTool,
     program: Option<&Path>,
     env: &mut Vec<(OsString, OsString)>,
-    windows: bool,
+    os: Os,
 ) -> Result<Made, RunnerError> {
     let mut made = Made::default();
-    for change in changes(tool_id, tool, program, windows)? {
+    for change in changes(tool_id, tool, program, os)? {
         let (key, value, planned) = match change {
             Change::MakeDir(rel) => {
                 made.dirs

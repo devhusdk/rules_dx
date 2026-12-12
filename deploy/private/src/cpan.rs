@@ -610,7 +610,8 @@ mod tests {
     fn live_upload_reports_an_unreadable_dist() {
         let dir = scratch_dir();
         let missing = dir.path().join("Demo-1.2.0.tar.gz");
-        let error = upload_to("http://127.0.0.1:1/", &missing).expect_err("missing");
+        let error = upload_to(&format!("{}/", dx_testing::closed_port_url()), &missing)
+            .expect_err("missing");
         assert!(matches!(&error, CpanError::Read(io) if io.path() == missing));
         assert!(
             error.to_string().starts_with("cpan_deploy: cannot read "),

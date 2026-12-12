@@ -257,8 +257,8 @@ fn run_returns_while_a_descendant_keeps_stdout() {
     let tight = BinaryLauncher {
         cleanup: CleanupBudget::new(
             Duration::from_millis(400),
-            Duration::from_millis(300),
-            Duration::from_millis(300),
+            STREAM_CLEANUP.forced,
+            STREAM_CLEANUP.graceful,
         ),
         ..runner()
     };

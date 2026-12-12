@@ -1,5 +1,5 @@
 use core::time::Duration;
-use dx_os_sys::process::{Presence, SIGINT, SIGKILL, SIGTERM, probe, signal};
+use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM, signal};
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::plan::SKIP_INCOMPATIBLE_FLAG;
 use std::fs;
@@ -26,7 +26,7 @@ n=$((starts + 1))
 trap 'echo "interrupted $$" >> "$log"; kill "$child" 2>/dev/null; wait "$child"; exit 8' INT TERM
 pause="${FAKE_BAZEL_SLEEP_MS:-0}"
 case " $* " in *" build "*) pause="${FAKE_BAZEL_BUILD_SLEEP_MS:-$pause}" ;; esac
-"$FAKE_PROBE" --started="$log.up.$n" --sleep-ms="$pause" --gate="$FAKE_BAZEL_GATE" &
+"$FAKE_PROBE" --started="$log.up.$n" --alive-lock="$log.alive.$n" --sleep-ms="$pause" --gate="$FAKE_BAZEL_GATE" &
 child=$!
 echo "child $child" >> "$log"
 wait "$child"
@@ -70,6 +70,11 @@ impl Probe {
                 .count()
         });
         self.count("child ") == expected && up == expected
+    }
+
+    fn child_alive(&self, launch: usize) -> bool {
+        let base = self.log.parent().expect("log dir");
+        dx_testing::alive_lock_held(&base.join(format!("bazel.log.alive.{launch}")))
     }
 
     fn count(&self, prefix: &str) -> usize {
@@ -264,26 +269,6 @@ fn assert_interrupted(status: ExitStatus) {
     );
 }
 
-fn alive(pid: i32) -> bool {
-    probe(pid) == Presence::Reachable && !zombie(pid)
-}
-
-#[cfg(target_os = "linux")]
-fn zombie(pid: i32) -> bool {
-    fs::read_to_string(format!("/proc/{pid}/stat"))
-        .ok()
-        .and_then(|stat| {
-            let (_, rest) = stat.rsplit_once(')')?;
-            rest.trim_start().chars().next()
-        })
-        .is_some_and(|state| state == 'Z' || state == 'X')
-}
-
-#[cfg(not(target_os = "linux"))]
-fn zombie(_pid: i32) -> bool {
-    false
-}
-
 fn starts_before_previous_end(log: &str) -> bool {
     let mut running = false;
     for line in log.lines() {
@@ -469,13 +454,7 @@ fn ctrl_c_during_a_command_stops_it_its_descendants_and_the_watch() {
             &[("FAKE_BAZEL_SLEEP_MS", "30000")],
         );
         probe.until("the command's descendant", |probe| probe.children_up(1));
-        let descendant: i32 = probe
-            .log()
-            .lines()
-            .find_map(|line| line.strip_prefix("child "))
-            .and_then(|pid| pid.trim().parse().ok())
-            .expect("descendant pid");
-        assert!(alive(descendant));
+        assert!(probe.child_alive(1));
         probe.signal(SIGINT, group);
         let status = probe.exit();
         assert!(
@@ -490,8 +469,8 @@ fn ctrl_c_during_a_command_stops_it_its_descendants_and_the_watch() {
             probe.log()
         );
         assert!(
-            !alive(descendant),
-            "group={group}: descendant {descendant} survived dx exit\nlog:\n{}",
+            !probe.child_alive(1),
+            "group={group}: descendant survived dx exit\nlog:\n{}",
             probe.log()
         );
         assert_eq!(probe.count("start "), 1, "no launch after the signal");
@@ -535,15 +514,6 @@ fn json_watch_keeps_every_stdout_line_an_event() {
         status.code() != Some(130i32) || stderr.contains("stopped"),
         "stopped: {stderr}"
     );
-}
-
-fn descendants(probe: &Probe) -> Vec<i32> {
-    probe
-        .log()
-        .lines()
-        .filter_map(|line| line.strip_prefix("child "))
-        .filter_map(|pid| pid.trim().parse().ok())
-        .collect()
 }
 
 #[test]
@@ -605,13 +575,14 @@ fn watch_run_stops_the_running_app_tree_before_each_relaunch() {
             pair[1]
         );
     }
-    let pids = descendants(&probe);
-    let (last, old) = pids.split_last().expect("children");
-    for &pid in old {
-        assert!(!alive(pid), "old descendant {pid} survived:\n{log}");
+    let launches = probe.count("child ");
+    for launch in 1..launches {
+        assert!(
+            !probe.child_alive(launch),
+            "old descendant {launch} survived:\n{log}"
+        );
     }
-    let current = *last;
-    assert!(alive(current));
+    assert!(probe.child_alive(launches));
     let stdout = probe.stdout();
     assert_eq!(stdout.matches("changed ").count(), 2, "{stdout}");
     assert!(stdout.contains("iteration=3"), "{stdout}");
@@ -622,8 +593,8 @@ fn watch_run_stops_the_running_app_tree_before_each_relaunch() {
         probe.stderr()
     );
     assert!(
-        !alive(current),
-        "last app {current} survived dx exit\nlog:\n{}",
+        !probe.child_alive(launches),
+        "last app {launches} survived dx exit\nlog:\n{}",
         probe.log()
     );
     assert_eq!(probe.count("start "), 6, "no launch after the signal");

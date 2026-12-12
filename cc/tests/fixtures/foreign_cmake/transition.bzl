@@ -1,5 +1,6 @@
 """Links an arm64 archive with the target cc toolchain."""
 
+load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
@@ -37,19 +38,16 @@ def _wrong_arch_link_impl(ctx):
         action_name = ACTION_NAMES.cpp_link_executable,
         variables = variables,
     )
-    command = " ".join([tool] + [_quote(a) for a in args])
+    command = " ".join([tool] + [shell.quote(a) for a in args])
     ctx.actions.run_shell(
         outputs = [log],
         inputs = depset([archives[0]], transitive = [cc_toolchain.all_files]),
         env = env,
-        command = "%s > %s 2>&1; echo exit=$? >> %s" % (command, _quote(log.path), _quote(log.path)),
+        command = "%s > %s 2>&1; echo exit=$? >> %s" % (command, shell.quote(log.path), shell.quote(log.path)),
         mnemonic = "WrongArchLink",
         progress_message = "Linking %s for the wrong architecture" % archives[0].short_path,
     )
     return [DefaultInfo(files = depset([log]))]
-
-def _quote(value):
-    return "'" + value.replace("'", "'\\''") + "'"
 
 wrong_arch_link = rule(
     implementation = _wrong_arch_link_impl,

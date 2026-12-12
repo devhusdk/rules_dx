@@ -4,6 +4,8 @@ use super::*;
 use crate::lib_tests::{link, probe_argv};
 use dx_atomic_fs::lease;
 use dx_path::host::Os;
+#[cfg(not(unix))]
+use dx_test_wait as _;
 use std::fs;
 use std::path::PathBuf;
 
@@ -322,6 +324,7 @@ fn holding_run_does_not_inherit_held() {
     fs::write(&gate, b"").expect("open the descendant gate");
 }
 
+#[cfg(unix)]
 fn lock_comes_free(path: &Path) -> bool {
     dx_test_wait::lock_free(path, Duration::from_secs(2)).is_ok()
 }

@@ -939,6 +939,16 @@ def wrapper_resource_tags_tests(name):
                 [dx_quality_resource_set(["light"])("linux", 0), dx_quality_resource_set(["light"])("osx", 0)],
             ),
             expect_equal(
+                "tiny quality actions reserve a quarter cpu and 64 MB on every host",
+                [dx_quality_resource_set(["tiny"])(host, 0) for host in ["linux", "osx", "windows"]],
+                [{"cpu": 0.25, "memory": 64}] * 3,
+            ),
+            expect_equal(
+                "a tiny tool beside a light one reserves the light tier",
+                dx_quality_resource_set(["tiny", "light"])("linux", 0),
+                {"cpu": 1, "memory": 512},
+            ),
+            expect_equal(
                 "quality actions take the costliest tier",
                 [
                     dx_quality_resource_set(["light", "heavy"])("linux", 0),

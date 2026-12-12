@@ -8,14 +8,14 @@ TOOLS = {
     "keep_sorted": {
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "text",
     },
     "typos": {
         "config": real_config_flag("//config:config_typos"),
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "text",
     },
 }

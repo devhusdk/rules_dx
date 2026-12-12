@@ -943,7 +943,7 @@ def real_pipeline_unit_tests(name):
                     real_quality_resource_set([])("linux", 0),
                 ],
                 [
-                    {"cpu": 1, "memory": 512},
+                    {"cpu": 0.25, "memory": 64},
                     {"cpu": 1, "memory": 512},
                     {"cpu": 2, "memory": 768},
                     {"cpu": 1, "memory": 512},

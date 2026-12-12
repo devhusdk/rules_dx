@@ -1,12 +1,13 @@
 """Analysis test that a crate's compile actions read the sources of the crates whose macros it may expand."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 _EXPECTED = ["rust/tests/fixtures/dep_srcs/inner.rs", "rust/tests/fixtures/dep_srcs/outer.rs"]
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic in ("Rustc", "RustcMetadata")]
+    actions = actions_with_mnemonic(env, "Rustc") + actions_with_mnemonic(env, "RustcMetadata")
     asserts.equals(env, ["Rustc", "RustcMetadata"], sorted([a.mnemonic for a in actions]))
     for action in actions:
         inputs = [f.short_path for f in action.inputs.to_list()]

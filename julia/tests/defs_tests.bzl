@@ -5,13 +5,11 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//julia/private:platforms.bzl", "JULIA_PLATFORMS")
+load("//tools/testing:analysis_actions.bzl", "file_writes_named")
 
 def _config_content(env):
-    for action in analysistest.target_actions(env):
-        for output in action.outputs.to_list():
-            if output.basename.endswith(".julia_coverage.cfg"):
-                return action.content
-    return None
+    writes = file_writes_named(env, ".julia_coverage.cfg")
+    return writes[0].content if writes else None
 
 _JuliaFlagsInfo = provider("The julia_flags of the upstream julia_test.", fields = ["flags"])
 

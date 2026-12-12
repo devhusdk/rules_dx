@@ -7,6 +7,7 @@ load("@rules_dx//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
 load("@rules_dx//core:platform_analysistest.bzl", "platform_analysistest")
 load("@rules_dx//core:platform_key.bzl", "platform_constraints")
 load("@rules_dx//rust/tests:crate_build_script_tests.bzl", "build_script_runs", "build_script_runs_aspect")
+load("@rules_dx//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "single_action")
 
 def _relative(value):
     if value.startswith("${pwd}/"):
@@ -15,13 +16,7 @@ def _relative(value):
 
 def _tool_inputs_test_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [
-        a
-        for a in analysistest.target_actions(env)
-        if a.mnemonic == "CargoBuildScriptRun"
-    ]
-    asserts.equals(env, 1, len(actions))
-    action = actions[0]
+    action = single_action(env, "CargoBuildScriptRun")
     inputs = {f.path: True for f in action.inputs.to_list()}
     for name in ["CC", "CXX", "AR", "HOST_CC", "HOST_CXX", "HOST_AR", "TARGET_CC", "TARGET_CXX", "TARGET_AR"]:
         value = _relative(action.env.get(name, ""))
@@ -68,13 +63,7 @@ _TOOLCHAINS = str(Label("@rules_dx//config:toolchains"))
 _LINKER_PREFERENCE = str(Label("@rules_rust//rust/settings:toolchain_linker_preference"))
 
 def _run_action(env):
-    actions = [
-        a
-        for a in analysistest.target_actions(env)
-        if a.mnemonic == "CargoBuildScriptRun"
-    ]
-    asserts.equals(env, 1, len(actions))
-    return actions[0]
+    return single_action(env, "CargoBuildScriptRun")
 
 def _gcc_impl(ctx):
     env = analysistest.begin(ctx)
@@ -184,11 +173,7 @@ _msvc_test = platform_analysistest(_msvc_impl, config_settings = {_COMPILER: "ms
 
 def _libstdcxx_impl(ctx):
     env = analysistest.begin(ctx)
-    links = [
-        a
-        for a in analysistest.target_actions(env)
-        if a.mnemonic == "Rustc"
-    ]
+    links = actions_with_mnemonic(env, "Rustc")
     asserts.true(env, len(links) > 0, "no rustc action")
     for action in links:
         archives = [f.path for f in action.inputs.to_list() if f.path.endswith("/lib64/libstdc++.a")]
@@ -318,13 +303,7 @@ def build_script_msvc_test(name, target):
     )
 
 def _rustc_action(env):
-    actions = [
-        a
-        for a in analysistest.target_actions(env)
-        if a.mnemonic == "Rustc"
-    ]
-    asserts.equals(env, 1, len(actions))
-    return actions[0]
+    return single_action(env, "Rustc")
 
 def _link_args(action):
     linker = ""

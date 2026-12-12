@@ -99,9 +99,10 @@ pub fn plan_secrets(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_path::host::Os;
 
     fn hermetic_gitleaks() -> String {
-        if cfg!(windows) {
+        if Os::host() == Os::Windows {
             r"C:\hermetic\gitleaks.exe".to_owned()
         } else {
             "/hermetic/gitleaks".to_owned()

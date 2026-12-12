@@ -1900,7 +1900,11 @@ mod tests {
             )
         };
         let paths = |items: &[&str]| items.iter().map(PathBuf::from).collect::<Vec<_>>();
-        let home_root: &[&str] = if cfg!(windows) { &["/h/_bazel_u"] } else { &[] };
+        let home_root: &[&str] = if Os::host() == Os::Windows {
+            &["/h/_bazel_u"]
+        } else {
+            &[]
+        };
         let with_home = |mut head: Vec<&'static str>| {
             head.extend_from_slice(home_root);
             head.push("/private/var/tmp/_bazel_u");
@@ -2528,7 +2532,7 @@ mod tests {
     fn this_process_is_alive_and_a_reaped_child_is_not() {
         let host = SYSTEM;
         assert!(host.process_alive(process::id()));
-        let mut child = if cfg!(windows) {
+        let mut child = if Os::host() == Os::Windows {
             Command::new("cmd").args(["/C", "exit 0"]).spawn()
         } else {
             Command::new("true").spawn()
@@ -2547,7 +2551,7 @@ mod tests {
     }
 
     fn absolute(path: &str) -> String {
-        if cfg!(windows) {
+        if Os::host() == Os::Windows {
             format!("C:{path}")
         } else {
             path.to_owned()

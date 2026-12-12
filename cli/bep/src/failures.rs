@@ -407,13 +407,18 @@ where
 mod tests {
     use super::*;
     use crate::fixture::stream;
+    use dx_path::host::Os;
 
     fn collect(lines: &[&str]) -> BuildFailures {
         collect_build_failures(stream(&lines.join("\n")))
     }
 
     fn action_line(label: &str, config: &str, mnemonic: &str, output: &str) -> String {
-        let root = if cfg!(windows) { "C:/out" } else { "out" };
+        let root = if Os::host() == Os::Windows {
+            "C:/out"
+        } else {
+            "out"
+        };
         let stderr = format!("file:///{root}/stderr-1");
         format!(
             r#"{{"id":{{"actionCompleted":{{"primaryOutput":"{output}","label":"{label}","configuration":{{"id":"{config}"}}}}}},"action":{{"success":false,"type":"{mnemonic}","exitCode":1,"stderr":{{"name":"stderr","uri":"{stderr}"}}}}}}"#

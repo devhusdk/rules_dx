@@ -661,10 +661,10 @@ mod tests {
             "TZ",
             "__LLVM_PROFILE_RT_INIT_ONCE",
         ];
-        if cfg!(windows) {
+        if Os::host() == Os::Windows {
             allowed.push("SystemRoot");
         }
-        if cfg!(target_vendor = "apple") {
+        if Os::host() == Os::Macos {
             allowed.push("__CF_USER_TEXT_ENCODING");
         }
         for line in text.lines() {

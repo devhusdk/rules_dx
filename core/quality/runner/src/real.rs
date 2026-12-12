@@ -34,6 +34,7 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use dx_path::host::Os;
 use quality_commands::commands::{self, Invocation};
 use quality_commands::exec::{self, ChildOutput, MirrorFile};
 use quality_exec::schema::Run;
@@ -245,7 +246,7 @@ impl RealBackend {
             invocation.argv.first().map(Path::new),
             scratch,
             &mut env,
-            cfg!(windows),
+            Os::host(),
         )?;
         let argv = spawn_argv(tool_id, invocation);
         if let Some(max) = argv.first().and_then(|program| (self.argv_limit)(program)) {

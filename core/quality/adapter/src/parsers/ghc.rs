@@ -1,3 +1,4 @@
+use dx_path::host::Os;
 use serde_json::Value;
 
 use crate::ToolSeverity;
@@ -13,14 +14,14 @@ pub fn parse_ghc(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    parse_ghc_for(output, code, files, cfg!(windows))
+    parse_ghc_for(output, code, files, Os::host())
 }
 
 fn parse_ghc_for(
     output: &[u8],
     code: Option<i32>,
     files: &[&str],
-    windows: bool,
+    os: Os,
 ) -> Result<Vec<FileFinding>, ParseError> {
     let mut found = Vec::new();
     for raw in as_text(TOOL, output)?.lines() {
@@ -72,12 +73,12 @@ fn parse_ghc_for(
             }
             continue;
         };
-        let native = native_slashes(path, windows);
+        let native = native_slashes(path, os);
         let name = native.strip_prefix("./").unwrap_or(&native);
         let Some(file) = files
             .iter()
             .copied()
-            .find(|file| native_slashes(file, windows) == name)
+            .find(|file| native_slashes(file, os) == name)
         else {
             if severity == ToolSeverity::Error {
                 return Err(ParseError::UnknownFile {
@@ -111,8 +112,8 @@ fn parse_ghc_for(
     Ok(found)
 }
 
-fn native_slashes(path: &str, windows: bool) -> alloc::borrow::Cow<'_, str> {
-    if windows && path.contains('\\') {
+fn native_slashes(path: &str, os: Os) -> alloc::borrow::Cow<'_, str> {
+    if os == Os::Windows && path.contains('\\') {
         alloc::borrow::Cow::Owned(path.replace('\\', "/"))
     } else {
         alloc::borrow::Cow::Borrowed(path)
@@ -219,7 +220,7 @@ mod tests {
     #[test]
     fn ghc_backslash_separates_only_on_windows() {
         let text = line("hs\\\\A.hs", "Error", "1", "e");
-        assert!(parse_ghc_for(text.as_bytes(), Some(1i32), &[FILE], true).is_ok());
-        assert!(parse_ghc_for(text.as_bytes(), Some(1i32), &[FILE], false).is_err());
+        assert!(parse_ghc_for(text.as_bytes(), Some(1i32), &[FILE], Os::Windows).is_ok());
+        assert!(parse_ghc_for(text.as_bytes(), Some(1i32), &[FILE], Os::Linux).is_err());
     }
 }

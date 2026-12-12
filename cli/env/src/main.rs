@@ -126,13 +126,13 @@ fn run() -> Result<(), DxError> {
     };
     let options = RefreshOptions::new(
         lock_timeout,
-        env::consts::OS,
+        Os::host().as_str(),
         staged_bin,
         metadata.clone(),
         start,
     );
     let tools = match fs::read_to_string(&metadata) {
-        Ok(text) => match parse_staged(&text, Os::parse(env::consts::OS) == Some(Os::Windows)) {
+        Ok(text) => match parse_staged(&text, Os::host() == Os::Windows) {
             Ok(tools) => tools,
             Err(error) => return Err(DxError::failure(format!("dx sync: {error}"))),
         },

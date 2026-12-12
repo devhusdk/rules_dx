@@ -124,7 +124,7 @@ fn a_test_only_option_does_not_count() {
 
 #[test]
 fn platform_configs_expand_when_enabled() {
-    let os = OS;
+    let os = Os::host().as_str();
     let text = format!("common --enable_platform_specific_config\nbuild:{os} --probe=on://a\n");
     assert!(Host::new().file(WS_RC, &text).probe(&[]));
     let off = format!("build:{os} --probe=on://a\n");
@@ -133,7 +133,7 @@ fn platform_configs_expand_when_enabled() {
 
 #[test]
 fn platform_config_accepts_every_bazel_boolean_spelling() {
-    let os = OS;
+    let os = Os::host().as_str();
     for on in ["True", "TRUE", "yes", "t", "y", "1"] {
         let text =
             format!("common --enable_platform_specific_config={on}\nbuild:{os} --probe=on://a\n");

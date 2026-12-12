@@ -117,6 +117,12 @@ pub fn tempdir(prefix: &str) -> TempDir {
 }
 
 #[must_use]
+#[inline]
+pub const fn null_device() -> &'static str {
+    if cfg!(windows) { "NUL" } else { "/dev/null" }
+}
+
+#[must_use]
 #[track_caller]
 #[inline]
 pub fn read_file(root: &Path, rel: &str) -> String {

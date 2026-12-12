@@ -93,6 +93,14 @@ impl Captured {
 
     #[inline]
     #[must_use]
+    pub fn combined_text(&self) -> String {
+        let mut text = self.stdout_text();
+        text.push_str(&String::from_utf8_lossy(&self.stderr));
+        text
+    }
+
+    #[inline]
+    #[must_use]
     pub fn stderr_text(&self) -> String {
         String::from_utf8_lossy(&self.stderr).trim().to_owned()
     }

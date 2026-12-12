@@ -108,14 +108,10 @@ pub(crate) fn caller_path(value: &str) -> PathBuf {
 
 pub(crate) fn capture(command: &mut Command) -> Captured {
     match run_captured(command, TOOL_TIMEOUT) {
-        Ok(output) => {
-            let mut text = output.stdout_text();
-            text.push_str(&String::from_utf8_lossy(&output.stderr));
-            Captured {
-                code: output.code,
-                text,
-            }
-        }
+        Ok(output) => Captured {
+            code: output.code,
+            text: output.combined_text(),
+        },
         Err(error) => Captured {
             code: None,
             text: error.to_string(),

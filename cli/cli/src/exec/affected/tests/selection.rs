@@ -216,14 +216,14 @@ fn generate_scope_keeps_crate_inputs_under_an_excluded_path() {
 fn a_check_with_only_excluded_changes_skips_generate() {
     let dir = repo();
     let root = dir.path();
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["checkout", "--quiet", "main"],
     ));
     write(root, "BUILD.bazel", "# gazelle:exclude a\n").unwrap();
-    dx_test_scratch::commit_all(root, root, "exclude");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(root, root, "exclude");
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["checkout", "--quiet", "-B", "topic"],
@@ -441,7 +441,7 @@ fn merge_base_diff_working_tree_and_untracked_files_count() {
     let dir = repo();
     let root = dir.path();
     write(root, "a/a.txt", "committed\n").unwrap();
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["commit", "--quiet", "-am", "topic"],
@@ -461,13 +461,13 @@ fn since_replaces_the_merge_base() {
     let dir = repo();
     let root = dir.path();
     write(root, "a/a.txt", "first\n").unwrap();
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["commit", "--quiet", "-am", "first"],
     ));
     write(root, "a/b.txt", "second\n").unwrap();
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["commit", "--quiet", "-am", "second"],
@@ -522,7 +522,7 @@ fn rules_that_reach_unloadable_or_other_platform_repos_do_not_matter() {
 fn renames_count_both_paths_and_keep_owners() {
     let dir = repo();
     let root = dir.path();
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["mv", "a/a.txt", "a/c.txt"],

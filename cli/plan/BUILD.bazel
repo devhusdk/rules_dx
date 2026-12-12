@@ -284,6 +284,7 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//cli/setup:dx_setup",
         "//cli/shim:dx_shim",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",

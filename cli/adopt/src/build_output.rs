@@ -452,7 +452,7 @@ mod tests {
     fn scan_isolated(root: &Path) -> Result<ScanReport, DxError> {
         let sandbox = sandbox_of(root);
         scan_with(root, &|command| {
-            let _isolated = dx_test_scratch::isolate_git(command, sandbox);
+            let _isolated = dx_test_git::isolate_git(command, sandbox);
         })
     }
 
@@ -618,9 +618,9 @@ mod tests {
 
     fn repo_on_main() -> Fixture {
         let root = temp();
-        dx_test_scratch::init_main(&root, sandbox_of(&root));
+        dx_test_git::init_main(&root, sandbox_of(&root));
         dx_testing::write(&root.join("README.md"), b"x");
-        dx_test_scratch::commit_all(&root, sandbox_of(&root), "init");
+        dx_test_git::commit_all(&root, sandbox_of(&root), "init");
         root
     }
 
@@ -645,34 +645,34 @@ mod tests {
             )),
             b"{}",
         );
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["add", "-f", "-A"],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["commit", "-q", "-m", "legacy"],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["switch", "-q", "-c", "feature"],
         ));
         dx_testing::write(&root.join("src/lib.rs"), b"x");
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["add", "-A"],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["commit", "-q", "-m", "work"],
         ));
         assert_eq!(found(&root), Vec::<String>::new());
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["switch", "-q", "main"],
@@ -688,20 +688,20 @@ mod tests {
     #[test]
     fn output_is_flagged_committed_staged_and_untracked() {
         let root = repo_on_main();
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["switch", "-q", "-c", "feature"],
         ));
         dx_testing::write(&root.join("cli/target/debug/dx"), b"x");
         assert_eq!(found(&root), ["cli/target/debug/dx"]);
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["add", "-f", "-A"],
         ));
         assert_eq!(found(&root), ["cli/target/debug/dx"]);
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["commit", "-q", "-m", "oops"],
@@ -721,17 +721,17 @@ mod tests {
     fn modified_files_are_only_size_checked() {
         let root = repo_on_main();
         dx_testing::write(&root.join("target/x"), b"x");
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["add", "-f", "-A"],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["commit", "-q", "-m", "legacy"],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["switch", "-q", "-c", "feature"],
@@ -745,7 +745,7 @@ mod tests {
     #[test]
     fn allow_file_exempts_both_rules() {
         let root = repo_on_main();
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["switch", "-q", "-c", "feature"],
@@ -767,12 +767,12 @@ mod tests {
     fn symlinks_to_large_files_pass() {
         let root = repo_on_main();
         dx_testing::write(&root.join("outside.bin"), big());
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["add", "-A"],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             sandbox_of(&root),
             &["commit", "-q", "-m", "big"],
@@ -793,9 +793,9 @@ mod tests {
     #[test]
     fn missing_default_branch_checks_the_working_tree_and_says_so() {
         let root = temp();
-        dx_test_scratch::init_branch(&root, sandbox_of(&root), "trunk");
+        dx_test_git::init_branch(&root, sandbox_of(&root), "trunk");
         dx_testing::write(&root.join("a.rs"), b"x");
-        dx_test_scratch::commit_all(&root, sandbox_of(&root), "init");
+        dx_test_git::commit_all(&root, sandbox_of(&root), "init");
         dx_testing::write(&root.join("target/x"), b"x");
         let report = scan_isolated(&root).expect("scan");
         assert_eq!(report.findings.len(), 1);
@@ -805,7 +805,7 @@ mod tests {
     #[test]
     fn unborn_head_has_no_note() {
         let root = temp();
-        dx_test_scratch::init_main(&root, sandbox_of(&root));
+        dx_test_git::init_main(&root, sandbox_of(&root));
         dx_testing::write(&root.join("target/x"), b"x");
         let report = scan_isolated(&root).expect("scan");
         assert_eq!(report.findings.len(), 1);
@@ -868,7 +868,7 @@ mod tests {
         let report = scan_with(&root, &|command| {
             let _global = command.env("GIT_CONFIG_GLOBAL", ambient.join("gitconfig"));
             let _xdg = command.env("XDG_CONFIG_HOME", &ambient);
-            let _isolated = dx_test_scratch::isolate_git(command, sandbox);
+            let _isolated = dx_test_git::isolate_git(command, sandbox);
         })
         .expect("scan");
         let paths: Vec<String> = report

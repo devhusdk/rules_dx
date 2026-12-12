@@ -418,8 +418,8 @@ mod tests {
     #[test]
     fn override_copies_the_base_behind_a_header() {
         let scratch = workspace(FILES);
-        let git = |args: &[&str]| dx_test_scratch::git_ok(scratch.path(), scratch.path(), args);
-        dx_test_scratch::init_main(scratch.path(), scratch.path());
+        let git = |args: &[&str]| dx_test_git::git_ok(scratch.path(), scratch.path(), args);
+        dx_test_git::init_main(scratch.path(), scratch.path());
         let (code, out) = run(scratch.path(), &["config", "override", "hlint"]);
         assert_eq!(code, 0i32, "{out}");
         let sha = git(&["hash-object", ".dx/config/hlint/base.yaml"]);
@@ -476,7 +476,7 @@ mod tests {
     #[test]
     fn json_override_is_one_event_with_the_written_file() {
         let scratch = workspace(FILES);
-        dx_test_scratch::init_main(scratch.path(), scratch.path());
+        dx_test_git::init_main(scratch.path(), scratch.path());
         let (code, out) = run(
             scratch.path(),
             &["config", "override", "hlint", "--output=json"],
@@ -496,7 +496,7 @@ mod tests {
     #[test]
     fn diff_of_a_fresh_override_shows_no_header() {
         let scratch = workspace(FILES);
-        dx_test_scratch::init_main(scratch.path(), scratch.path());
+        dx_test_git::init_main(scratch.path(), scratch.path());
         assert_eq!(
             run(scratch.path(), &["config", "override", "hlint"]).0,
             0i32

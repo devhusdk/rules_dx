@@ -113,7 +113,7 @@ fn git_runs_in_the_given_directory() {
     let scratch = dx_test_scratch::tempdir("dx-process-git-");
     let mut command = git(scratch.path());
     let _: &mut Command = command.args(["init", "-q"]);
-    let _: &mut Command = dx_test_scratch::isolate_git(&mut command, scratch.path());
+    let _: &mut Command = dx_test_git::isolate_git(&mut command, scratch.path());
     let _unused: Captured = run_checked(&mut command, DEFAULT_TIMEOUT).expect("init");
     assert!(scratch.path().join(".git").is_dir());
 }
@@ -124,11 +124,11 @@ fn input_reaches_stdin_of_the_child() {
     let scratch = dx_test_scratch::tempdir("dx-process-input-");
     let mut init = git(scratch.path());
     let _: &mut Command = init.args(["init", "-q"]);
-    let _: &mut Command = dx_test_scratch::isolate_git(&mut init, scratch.path());
+    let _: &mut Command = dx_test_git::isolate_git(&mut init, scratch.path());
     let _unused: Captured = run_checked(&mut init, DEFAULT_TIMEOUT).expect("init");
     let mut hash = git(scratch.path());
     let _: &mut Command = hash.args(["hash-object", "--stdin"]);
-    let _: &mut Command = dx_test_scratch::isolate_git(&mut hash, scratch.path());
+    let _: &mut Command = dx_test_git::isolate_git(&mut hash, scratch.path());
     let captured = run_captured_with_input(&mut hash, Some(b"hello\n"), DEFAULT_TIMEOUT)
         .expect("hash")
         .into_success()

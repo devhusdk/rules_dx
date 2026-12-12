@@ -19,7 +19,7 @@ const BES_EVENTS: &str = concat!(
 #[test]
 fn check_rejects_build_output_and_names_the_file() {
     let harness = Harness::umbrella_clean("umbrella-check-build-output");
-    dx_test_scratch::init_main(&harness.workspace, &harness.workspace);
+    dx_test_git::init_main(&harness.workspace, &harness.workspace);
     harness.write_source("cli/target/debug/dx", "binary");
     let (code, out, err) = harness.run(&["check", "--output=text"]);
     assert_eq!(code, 1i32, "{out}{err}");
@@ -30,7 +30,7 @@ fn check_rejects_build_output_and_names_the_file() {
 
 fn dirty_build_output(name: &str) -> Harness {
     let harness = Harness::umbrella_clean(name);
-    dx_test_scratch::init_main(&harness.workspace, &harness.workspace);
+    dx_test_git::init_main(&harness.workspace, &harness.workspace);
     harness.write_source("cli/target/debug/dx", "binary");
     harness
 }
@@ -88,9 +88,9 @@ fn check_ignores_source_named_target_committed_on_main() {
     let harness = Harness::umbrella_clean("umbrella-check-source-target");
     let root = harness.workspace.clone();
     let git = |args: &[&str]| {
-        drop(dx_test_scratch::git_ok(&root, &root, args));
+        drop(dx_test_git::git_ok(&root, &root, args));
     };
-    dx_test_scratch::init_main(&root, &root);
+    dx_test_git::init_main(&root, &root);
     harness.write_source("src/x/target/Foo.java", "class Foo {}");
     git(&["add", "-A"]);
     git(&["commit", "-q", "-m", "init"]);
@@ -102,7 +102,7 @@ fn check_ignores_source_named_target_committed_on_main() {
 #[test]
 fn check_reports_a_git_failure_from_the_build_output_check() {
     let harness = Harness::umbrella_clean("umbrella-check-git-failed");
-    dx_test_scratch::init_main(&harness.workspace, &harness.workspace);
+    dx_test_git::init_main(&harness.workspace, &harness.workspace);
     fs::write(harness.workspace.join(".git/index"), b"garbage").expect("index");
     let (code, out, err) = harness.run(&["check", "--output=text"]);
     assert_eq!(code, 2i32, "{out}{err}");

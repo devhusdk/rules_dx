@@ -86,8 +86,8 @@ fn aspects_a_command_does_not_apply_do_not_widen_it_but_its_own_still_do() {
         .unwrap();
         write(root, "core/shared.bzl", "S = 1\n").unwrap();
         write(root, "core/env_only.bzl", "E = 1\n").unwrap();
-        dx_test_scratch::commit_all(root, root, "aspects");
-        drop(dx_test_scratch::git_ok(
+        dx_test_git::commit_all(root, root, "aspects");
+        drop(dx_test_git::git_ok(
             root,
             root,
             &["branch", "--force", "main"],
@@ -396,8 +396,8 @@ fn plan_only_emits_the_started_event_of_a_widened_plan() {
     let root = dir.path();
     write(root, "defs.bzl", "x = 1\n").unwrap();
     write(root, "a/BUILD.bazel", "load(\"//:defs.bzl\", \"x\")\n").unwrap();
-    dx_test_scratch::commit_all(root, root, "defs");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(root, root, "defs");
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["branch", "--force", "main"],

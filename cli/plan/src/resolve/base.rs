@@ -182,10 +182,10 @@ mod tests {
 
     fn repo() -> dx_test_scratch::TempDir {
         let base = dx_testing::cached_tree("dx-plan-topic", |root| {
-            dx_test_scratch::init_main(root, root);
+            dx_test_git::init_main(root, root);
             write(root, "a.txt", "a\n").unwrap();
-            dx_test_scratch::commit_all(root, root, "base");
-            drop(dx_test_scratch::git_ok(
+            dx_test_git::commit_all(root, root, "base");
+            drop(dx_test_git::git_ok(
                 root,
                 root,
                 &["checkout", "--quiet", "-b", "topic"],
@@ -196,9 +196,9 @@ mod tests {
 
     fn dev_repo() -> dx_test_scratch::TempDir {
         let base = dx_testing::cached_tree("dx-plan-dev", |root| {
-            dx_test_scratch::init_branch(root, root, "dev");
+            dx_test_git::init_branch(root, root, "dev");
             write(root, "x", "x").unwrap();
-            dx_test_scratch::commit_all(root, root, "x");
+            dx_test_git::commit_all(root, root, "x");
         });
         copied(base)
     }
@@ -223,12 +223,12 @@ mod tests {
     fn dangling_origin_head_falls_through_to_origin_main() {
         let dir = repo();
         let root = dir.path();
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             root,
             root,
             &["update-ref", "refs/remotes/origin/main", "HEAD"],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             root,
             root,
             &[
@@ -287,12 +287,12 @@ mod tests {
     fn base_comes_from_the_flag_then_dx_toml_then_detection() {
         let dir = repo();
         let root = dir.path();
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             root,
             root,
             &["branch", "develop", "main"],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             root,
             root,
             &["branch", "release", "main"],

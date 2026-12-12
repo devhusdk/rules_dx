@@ -12,9 +12,9 @@ fn api_check_with_a_git_baseline_runs_griffe_against_the_tag() {
     let repo = scratch.path().join("repo");
     fs::create_dir_all(&repo).expect("repo dir");
     let _unused2 = dx_testing::write_at(&repo, "src/pkg/__init__.py", "def hello(): ...\n");
-    dx_test_scratch::init_main(&repo, &repo);
-    dx_test_scratch::commit_all(&repo, &repo, "x");
-    dx_test_scratch::tag(&repo, &repo, "v1.2.0");
+    dx_test_git::init_main(&repo, &repo);
+    dx_test_git::commit_all(&repo, &repo, "x");
+    dx_test_git::tag(&repo, &repo, "v1.2.0");
     let args_log = scratch.path().join("args");
     let fake = stub_tool(scratch.path(), "griffe");
     let check = PypiApiCheck {

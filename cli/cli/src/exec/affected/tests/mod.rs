@@ -126,13 +126,13 @@ fn base_repo() -> &'static Path {
         .get_or_init(|| {
             let dir = dx_test_scratch::tempdir("dx-cli-base-");
             let root = dir.path();
-            dx_test_scratch::init_main(root, root);
+            dx_test_git::init_main(root, root);
             write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
             write(root, "a/BUILD.bazel", "").unwrap();
             write(root, "a/a.txt", "a\n").unwrap();
             write(root, "a/b.txt", "b\n").unwrap();
-            dx_test_scratch::commit_all(root, root, "base");
-            drop(dx_test_scratch::git_ok(
+            dx_test_git::commit_all(root, root, "base");
+            drop(dx_test_git::git_ok(
                 root,
                 root,
                 &["checkout", "--quiet", "-b", "topic"],
@@ -193,19 +193,19 @@ fn run_with_aspects(
 fn commits_repo(subject: &str) -> dx_test_scratch::TempDir {
     let dir = repo();
     let root = dir.path();
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["checkout", "--quiet", "main"],
     ));
     write(root, "dx.toml", COMMITS_ON).unwrap();
-    dx_test_scratch::commit_all(root, root, "chore: config");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(root, root, "chore: config");
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["checkout", "--quiet", "-B", "topic"],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["commit", "--quiet", "--allow-empty", "-m", subject],
@@ -240,7 +240,7 @@ fn deploy_graph(ship_tags: &[&str]) -> String {
 fn fixture_repo() -> dx_test_scratch::TempDir {
     let dir = dx_test_scratch::tempdir("dx-cli-");
     let root = dir.path();
-    dx_test_scratch::init_main(root, root);
+    dx_test_git::init_main(root, root);
     write(root, "MODULE.bazel", "module(name = \"rules_dx\")\n").unwrap();
     write(
         root,
@@ -254,8 +254,8 @@ fn fixture_repo() -> dx_test_scratch::TempDir {
     }
     write(root, "lua/tests/consumer/hello.lua", "print(1)\n").unwrap();
     write(root, "tools/testing/consumer/BUILD.bazel", "").unwrap();
-    dx_test_scratch::commit_all(root, root, "base");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(root, root, "base");
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["checkout", "--quiet", "-b", "topic"],
@@ -350,8 +350,8 @@ fn bumped_cargo_lock() -> (dx_test_scratch::TempDir, &'static str) {
     )
     .unwrap();
     write(root, lock, &cargo_lock("1.0.1")).unwrap();
-    dx_test_scratch::commit_all(root, root, "crates");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(root, root, "crates");
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["branch", "--force", "main"],
@@ -420,15 +420,15 @@ fn plan_only_matches_the_started_event_of_the_build(
 fn nested_repo(module: &str) -> (dx_test_scratch::TempDir, PathBuf) {
     let dir = dx_test_scratch::tempdir("dx-cli-");
     let root = dir.path();
-    dx_test_scratch::init_main(root, root);
+    dx_test_git::init_main(root, root);
     write(root, "sub/MODULE.bazel", module).unwrap();
     write(root, "sub/a/BUILD.bazel", "").unwrap();
     write(root, "sub/a/a.txt", "a\n").unwrap();
     write(root, "frontend/x.ts", "x\n").unwrap();
     write(root, "lib/MODULE.bazel", "module(name = \"lib\")\n").unwrap();
     write(root, "lib/l.txt", "l\n").unwrap();
-    dx_test_scratch::commit_all(root, root, "base");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(root, root, "base");
+    drop(dx_test_git::git_ok(
         root,
         root,
         &["checkout", "--quiet", "-b", "topic"],

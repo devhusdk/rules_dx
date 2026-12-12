@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 pub(crate) fn git(source: &Path, args: &[&str]) -> Result<String, String> {
-    let mut command = Command::new(dx_test_scratch::git_program());
+    let mut command = Command::new(dx_test_git::git_program());
     let _unused25 = command.arg("-C").arg(source).args(args);
     let outcome = capture(command)?;
     if outcome.exit != 0i32 {

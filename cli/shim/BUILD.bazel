@@ -114,6 +114,7 @@ rust_test(
     deps = [
         ":dx_shim",
         ":release_server",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ] + on_windows(

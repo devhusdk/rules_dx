@@ -91,8 +91,8 @@ fn check_affected_hints_name_dx_check_apply_with_the_affected_flag() {
 fn commits_harness(name: &str, config: &str, subject: &str) -> (Harness, Invocation) {
     let harness = Harness::umbrella_clean(name);
     let root = harness.workspace.clone();
-    let git = |args: &[&str]| dx_test_scratch::git_ok(&root, &root, args);
-    dx_test_scratch::init_main(&root, &root);
+    let git = |args: &[&str]| dx_test_git::git_ok(&root, &root, args);
+    dx_test_git::init_main(&root, &root);
     drop(git(&["commit", "-q", "--allow-empty", "-m", "base"]));
     let base = git(&["rev-parse", "HEAD"]);
     harness.write_source("dx.toml", config);
@@ -148,8 +148,8 @@ fn check_affected_skips_the_commits_phase_without_the_key() {
 fn patches_harness(name: &str, version: &str, output: &str) -> (Harness, Invocation) {
     let harness = Harness::umbrella_clean(name);
     let root = harness.workspace.clone();
-    let git = |args: &[&str]| dx_test_scratch::git_ok(&root, &root, args);
-    dx_test_scratch::init_main(&root, &root);
+    let git = |args: &[&str]| dx_test_git::git_ok(&root, &root, args);
+    dx_test_git::init_main(&root, &root);
     harness.write_source("MODULE.bazel", PATCHED_MODULE);
     harness.write_source("patches/upstream.py", "");
     drop(git(&["add", "-A"]));

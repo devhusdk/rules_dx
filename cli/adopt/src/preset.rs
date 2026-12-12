@@ -261,7 +261,8 @@ pub fn preset_drift(root: &Path) -> PresetDrift {
 #[cfg(test)]
 mod tests {
     use dx_preset::IMPORT_COMMENT;
-    use dx_test_scratch::{git_ok, tempdir};
+    use dx_test_git::git_ok;
+    use dx_test_scratch::tempdir;
 
     use super::*;
 
@@ -437,7 +438,7 @@ mod tests {
         let scratch = tempdir("dx-preset-tracked-");
         let root = scratch.path().join("repo");
         fs::create_dir_all(&root).expect("dir");
-        dx_test_scratch::init_main(&root, scratch.path());
+        dx_test_git::init_main(&root, scratch.path());
         drop(apply(&root));
         drop(write(&root, PRESET_FILE, "build --jobs=2\n").expect("preset"));
         drop(git_ok(&root, scratch.path(), &["add", "-f", PRESET_FILE]));

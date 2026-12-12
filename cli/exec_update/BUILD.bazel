@@ -116,6 +116,7 @@ rust_test(
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/update:dx_update",
         "//tools/testing:dx_testing",

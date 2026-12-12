@@ -111,6 +111,7 @@ rust_test(
         "//cli/error:dx_error",
         "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",

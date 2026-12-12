@@ -504,7 +504,7 @@ impl Fixture {
     pub(crate) fn clone_origin(&self) -> PathBuf {
         let root = self.cache.parent().expect("parent");
         let clone = root.join("other");
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             root,
             root,
             &[
@@ -560,7 +560,7 @@ impl Fixture {
         let fixture = Self::new();
         let root = fixture.cache.parent().expect("root").to_path_buf();
         let sep = root.join("sep");
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &root,
             &root,
             &[
@@ -572,7 +572,7 @@ impl Fixture {
             ],
         ));
         let main = fs::canonicalize(&sep).expect("canonical sep");
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &main,
             &main,
             &["remote", "set-head", "origin", "main"],
@@ -585,8 +585,8 @@ impl Fixture {
         let root = fixture.cache.parent().expect("root").to_path_buf();
         let outer = root.join("super");
         fs::create_dir_all(&outer).expect("super dir");
-        dx_test_scratch::init_main(&outer, &outer);
-        drop(dx_test_scratch::git_ok(
+        dx_test_git::init_main(&outer, &outer);
+        drop(dx_test_git::git_ok(
             &outer,
             &outer,
             &[
@@ -599,18 +599,18 @@ impl Fixture {
                 "mod",
             ],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &outer,
             &outer,
             &["commit", "--quiet", "-m", "add mod"],
         ));
         let main = fs::canonicalize(outer.join("mod")).expect("canonical mod");
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &main,
             &main,
             &["checkout", "--quiet", "main"],
         ));
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             &main,
             &main,
             &["remote", "set-head", "origin", "main"],
@@ -695,14 +695,14 @@ pub(crate) fn build_template(root: &Path) {
     let origin = root.join("origin.git");
     let main = root.join("repo");
     fs::create_dir_all(&origin).expect("origin dir");
-    dx_test_scratch::init_bare(&origin, &origin);
+    dx_test_git::init_bare(&origin, &origin);
     fs::create_dir_all(&main).expect("main dir");
-    dx_test_scratch::init_main(&main, &main);
+    dx_test_git::init_main(&main, &main);
     for (repo, hooks) in [
         (&origin, origin.join("hooks")),
         (&main, main.join(".git").join("hooks")),
     ] {
-        drop(dx_test_scratch::git_ok(
+        drop(dx_test_git::git_ok(
             repo,
             repo,
             &["config", "maintenance.auto", "false"],
@@ -713,18 +713,18 @@ pub(crate) fn build_template(root: &Path) {
     }
     fs::write(main.join("a.txt"), "one\n").expect("write");
     fs::write(main.join("MODULE.bazel.lock"), "{}\n").expect("lock");
-    dx_test_scratch::commit_all(&main, &main, "first");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(&main, &main, "first");
+    drop(dx_test_git::git_ok(
         &main,
         &main,
         &["remote", "add", "origin", &origin.to_string_lossy()],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &main,
         &main,
         &["push", "--quiet", "-u", "origin", "main"],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &main,
         &main,
         &["remote", "set-head", "origin", "main"],
@@ -786,7 +786,7 @@ pub(crate) fn assert_leases_a_slot(fixture: &Fixture) {
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     assert_eq!(added.slot, 1);
     assert_eq!(
-        dx_test_scratch::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
+        dx_test_git::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
         "feature/a"
     );
     let listing = ops::list(&pool, &host, false).expect("list");
@@ -877,8 +877,8 @@ pub(crate) fn assert_refused(refuse: impl Fn(&FakeHost, &ops::Added)) {
 
 pub(super) fn commit_in(path: &Path, name: &str) {
     fs::write(path.join(name), "n\n").expect("write");
-    drop(dx_test_scratch::git_ok(path, path, &["add", name]));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(path, path, &["add", name]));
+    drop(dx_test_git::git_ok(
         path,
         path,
         &["commit", "--quiet", "-m", "local"],
@@ -981,8 +981,8 @@ pub(crate) fn include_user_bazelrc(fixture: &Fixture) {
 pub(crate) fn include_files(fixture: &Fixture, names: &str) {
     fs::write(fixture.main.join(".gitignore"), names).expect("ignore");
     fs::write(fixture.main.join(".worktreeinclude"), names).expect("include");
-    dx_test_scratch::commit_all(&fixture.main, &fixture.main, "include");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(&fixture.main, &fixture.main, "include");
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &["push", "--quiet", "origin", "main"],
@@ -997,7 +997,7 @@ pub(crate) fn with_slot_settings(user: &str) -> String {
 
 pub(crate) fn hand_checkout(fixture: &Fixture, name: &str) -> PathBuf {
     let hand = fixture.cache.parent().expect("parent").join(name);
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &[
@@ -1014,7 +1014,7 @@ pub(crate) fn hand_checkout(fixture: &Fixture, name: &str) -> PathBuf {
 
 pub(crate) fn detached_checkout(fixture: &Fixture, name: &str, rev: &str) -> PathBuf {
     let hand = fixture.cache.parent().expect("parent").join(name);
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &[
@@ -1030,7 +1030,7 @@ pub(crate) fn detached_checkout(fixture: &Fixture, name: &str, rev: &str) -> Pat
 }
 
 pub(crate) fn age_checkout(checkout: &Path, secs: u64) {
-    let admin = PathBuf::from(dx_test_scratch::git_ok(
+    let admin = PathBuf::from(dx_test_git::git_ok(
         checkout,
         checkout,
         &["rev-parse", "--absolute-git-dir"],
@@ -1073,13 +1073,13 @@ pub(crate) fn merge_into_main(fixture: &Fixture, checkout: &Path) {
         ),
         (&fixture.main, vec!["push", "--quiet", "origin", "HEAD"]),
     ] {
-        drop(dx_test_scratch::git_ok(dir, dir, &args));
+        drop(dx_test_git::git_ok(dir, dir, &args));
     }
 }
 
 pub(crate) fn tracking_checkout(fixture: &Fixture, name: &str, upstream: &str) -> PathBuf {
     let hand = fixture.cache.parent().expect("parent").join(name);
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &[
@@ -1099,23 +1099,23 @@ pub(crate) fn tracking_checkout(fixture: &Fixture, name: &str, upstream: &str) -
 pub(crate) fn upstream_deleted_checkout(fixture: &Fixture) -> PathBuf {
     let hand = hand_checkout(fixture, "topic");
     fs::write(hand.join("t.txt"), "t").expect("t");
-    dx_test_scratch::commit_all(&hand, &hand, "topic");
-    drop(dx_test_scratch::git_ok(
+    dx_test_git::commit_all(&hand, &hand, "topic");
+    drop(dx_test_git::git_ok(
         &hand,
         &hand,
         &["push", "--quiet", "-u", "origin", "topic"],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &hand,
         &hand,
         &["push", "--quiet", "origin", "topic:kept"],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &["push", "--quiet", "origin", "--delete", "topic"],
     ));
-    drop(dx_test_scratch::git_ok(
+    drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &["fetch", "--quiet", "--prune", "origin"],
@@ -1306,7 +1306,7 @@ pub(crate) fn block(host: &FakeHost, path: &Path, blocker: Blocker) {
         Blocker::Blind => host.blind.store(true, Ordering::SeqCst),
         Blocker::Dirty => fs::write(path.join("wip.txt"), "x").expect("wip"),
         Blocker::Ignored => {
-            let common = dx_test_scratch::git_ok(
+            let common = dx_test_git::git_ok(
                 path,
                 path,
                 &["rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -1318,18 +1318,18 @@ pub(crate) fn block(host: &FakeHost, path: &Path, blocker: Blocker) {
         }
         Blocker::NoGit => fs::remove_file(path.join(".git")).expect("no .git"),
         Blocker::Operation => {
-            let admin = dx_test_scratch::git_ok(path, path, &["rev-parse", "--absolute-git-dir"]);
+            let admin = dx_test_git::git_ok(path, path, &["rev-parse", "--absolute-git-dir"]);
             fs::create_dir_all(PathBuf::from(admin.trim()).join("rebase-merge")).expect("rebase");
         }
         Blocker::Unpushed => {
-            drop(dx_test_scratch::git_ok(
+            drop(dx_test_git::git_ok(
                 path,
                 path,
                 &["checkout", "--quiet", "--detach"],
             ));
             fs::write(path.join("local.txt"), "x").expect("local");
-            drop(dx_test_scratch::git_ok(path, path, &["add", "local.txt"]));
-            drop(dx_test_scratch::git_ok(
+            drop(dx_test_git::git_ok(path, path, &["add", "local.txt"]));
+            drop(dx_test_git::git_ok(
                 path,
                 path,
                 &["commit", "--quiet", "-m", "local only"],

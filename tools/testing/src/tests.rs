@@ -1,12 +1,14 @@
+#[cfg(unix)]
+use crate::copy_test_logs;
 use crate::process::CommandExt as _;
 #[cfg(unix)]
 use crate::shell_script;
 use crate::{
     Finished, alive_lock_held, assert_alive_lock_released, assert_exit_code, assert_success,
-    assert_valid_json, copy_test_logs, expect_absent, expect_contains, fake_generate_bazel_path,
-    for_each_parallel, forking, holding, process_probe, read, read_json, resolve_runfiles,
-    rlocation, rlocation_key, rules_dx_source, rules_dx_version, run, run_within, snapshot_diff,
-    starlark_const, workflow_paths, write, write_at, write_json,
+    assert_valid_json, expect_absent, expect_contains, fake_generate_bazel_path, for_each_parallel,
+    forking, holding, process_probe, read, read_json, resolve_runfiles, rlocation, rlocation_key,
+    rules_dx_source, rules_dx_version, run, run_within, snapshot_diff, starlark_const,
+    workflow_paths, write, write_at, write_json,
 };
 #[cfg(unix)]
 use core::fmt::Write as _;

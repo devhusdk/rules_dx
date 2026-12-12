@@ -19,6 +19,7 @@ use dx_testing::CommandExt as _;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+#[cfg(unix)]
 use std::process;
 
 struct SignedPush {

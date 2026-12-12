@@ -437,7 +437,7 @@ impl BazelRcPolicy {
             },
             disk_cache,
             gc_idle_delay_secs,
-            nested_shared: nested_shared_dir(&lines),
+            nested_shared: nested_shared_dir(&lines, Os::host()),
             profile_dir: env_get(PROFILE_DIR_ENV)
                 .filter(|dir| !dir.is_empty())
                 .map(|dir| expand_path(&dir, env_get, workspace)),
@@ -625,8 +625,8 @@ impl BazelRcPolicy {
     }
 }
 
-fn nested_shared_dir(lines: &[sections::Line]) -> Option<PathBuf> {
-    if !cfg!(unix) || sections::any_line_sets(lines, &[WRITABLE_PATH_FLAG]) {
+fn nested_shared_dir(lines: &[sections::Line], os: Os) -> Option<PathBuf> {
+    if os == Os::Windows || sections::any_line_sets(lines, &[WRITABLE_PATH_FLAG]) {
         return None;
     }
     let test = sections::effective_options(lines, "test", &[]);

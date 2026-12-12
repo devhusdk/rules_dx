@@ -13,7 +13,7 @@ use core::fmt::Debug;
 use core::fmt::Write as _;
 use core::time::Duration;
 use dx_os_sys_core::fs::symlink_file;
-use dx_path::host::EXECUTABLE_SUFFIXES;
+use dx_path::host::{EXECUTABLE_SUFFIXES, Os};
 use dx_path::lookup;
 pub use dx_path::{posix, posix_str, without_verbatim};
 use dx_process_core::lifecycle::Descendants;
@@ -680,7 +680,7 @@ fn find_runfile(rel: &str) -> IoResult<PathBuf> {
         Ok(found) => return Ok(found),
         Err(error) => error,
     };
-    suffixed(&key)
+    suffixed(&key, Os::host())
         .iter()
         .find_map(|candidate| rlocation(candidate).ok())
         .ok_or(error)
@@ -1210,20 +1210,20 @@ pub fn starlark_const(text: &str, name: &str, file: &str) -> String {
         .to_owned()
 }
 
-fn suffixed(key: &str) -> Vec<String> {
+fn suffixed(key: &str, os: Os) -> Vec<String> {
     if Path::new(key).extension().is_some() {
         return Vec::new();
     }
     EXECUTABLE_SUFFIXES
         .iter()
         .copied()
-        .chain(suffixes().iter().copied())
+        .chain(suffixes(os).iter().copied())
         .map(|suffix| format!("{key}{suffix}"))
         .collect()
 }
 
-const fn suffixes() -> &'static [&'static str] {
-    if cfg!(windows) {
+const fn suffixes(os: Os) -> &'static [&'static str] {
+    if matches!(os, Os::Windows) {
         &POWERSHELL_SUFFIXES
     } else {
         &[]
@@ -1387,6 +1387,21 @@ mod tests {
     use std::fs::File;
     use std::panic;
     use std::sync::mpsc;
+
+    #[test]
+    fn runfile_candidates_add_powershell_only_on_windows() {
+        let native = ["tool.exe", "tool.bat", "tool.cmd", "tool.com"];
+        for (os, extra) in [
+            (Os::Linux, None),
+            (Os::Macos, None),
+            (Os::Windows, Some("tool.ps1")),
+        ] {
+            let mut expected: Vec<String> = native.iter().map(|name| (*name).to_owned()).collect();
+            expected.extend(extra.map(str::to_owned));
+            assert_eq!(suffixed("tool", os), expected, "{os:?}");
+        }
+        assert_eq!(suffixed("tool.sh", Os::Windows), Vec::<String>::new());
+    }
 
     #[test]
     fn a_child_tool_reads_its_own_runfiles_not_the_parent_runfiles() {

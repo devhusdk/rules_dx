@@ -1,0 +1,269 @@
+use super::runners::FailAt;
+use super::runners::Rewrite;
+use crate::exec::test_support::FakeRunner;
+use crate::exec::test_support::Harness;
+use crate::exec::test_support::LAST_EVENT;
+use crate::exec::test_support::SeenEnv;
+use crate::exec::test_support::encode_bep;
+use crate::exec::test_support::failed_target;
+use crate::exec::test_support::intended_witness;
+use crate::exec::test_support::invocation;
+use alloc::rc::Rc;
+use core::cell::Cell;
+use dx_plan::args::Invocation;
+use dx_plan::plan::GENERATE_ENV_INTENDED;
+use dx_process::ChildStatus;
+use dx_process::Runner;
+use serde_json::Value;
+use std::fs;
+use std::io;
+use std::io::Write;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process;
+
+pub(super) struct RewriteOnWrite {
+    pub(super) capture: PathBuf,
+    pub(super) done: bool,
+    pub(super) out: Vec<u8>,
+    pub(super) rewrite: Rewrite,
+}
+
+impl Write for RewriteOnWrite {
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if !self.done && self.capture.exists() {
+            self.done = true;
+            self.rewrite.apply(&self.capture);
+        }
+        self.out.write(buf)
+    }
+}
+
+pub(super) struct StagedRunner {
+    pub(super) apply_files: Vec<(PathBuf, Vec<u8>)>,
+    pub(super) apply_intended: Option<Vec<u8>>,
+    pub(super) bep_lines: Vec<String>,
+    pub(super) clean_files: Vec<(PathBuf, Vec<u8>)>,
+    pub(super) clean_from: usize,
+    pub(super) code: Option<i32>,
+    pub(super) launches: Cell<usize>,
+    pub(super) quality_launches: Cell<usize>,
+    pub(super) seen_env: SeenEnv,
+    pub(super) verify_files: Vec<(PathBuf, Vec<u8>)>,
+    pub(super) verify_from: usize,
+    pub(super) verify_intended: Option<Vec<u8>>,
+}
+
+impl Runner for StagedRunner {
+    fn run(&self, argv: &[String], _cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let launch = self.launches.get();
+        self.launches.set(launch.saturating_add(1));
+        let generate = env.iter().any(|&(key, _)| key == GENERATE_ENV_INTENDED);
+        let quality_launch = self.quality_launches.get();
+        if !generate {
+            self.quality_launches.set(quality_launch.saturating_add(1));
+        }
+        let (files, intended) = if launch >= self.verify_from {
+            (&self.verify_files, &self.verify_intended)
+        } else if !generate && quality_launch >= self.clean_from {
+            (&self.clean_files, &self.apply_intended)
+        } else {
+            (&self.apply_files, &self.apply_intended)
+        };
+        for entry in files {
+            let (path, bytes) = (&entry.0, &entry.1);
+            fs::write(path, bytes)?;
+        }
+        if let Some(path) = env
+            .iter()
+            .find_map(|&(key, value)| (key == GENERATE_ENV_INTENDED).then_some(value))
+            && let Some(witness) = intended.as_ref()
+        {
+            fs::write(path, witness)?;
+        }
+        self.seen_env.borrow_mut().push(
+            env.iter()
+                .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+                .collect(),
+        );
+        if let Some(bep) = argv
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
+        {
+            fs::write(bep, encode_bep(&self.bep_lines.join("\n"))?)?;
+        }
+        Ok(ChildStatus::new(self.code, None))
+    }
+}
+
+pub(super) fn capture_path(harness: &Harness, phase: &str, index: u64) -> PathBuf {
+    harness
+        .temp
+        .join(format!("umbrella-{phase}-{}-{index}.sarif", process::id()))
+}
+
+pub(super) fn umbrella_invocation(harness: &Harness, words: &[&str]) -> Invocation {
+    let parsed = invocation(words);
+    dx_plan::args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("resolve workspace")
+}
+
+pub(super) fn fail_shared_build_under(
+    harness: &Harness,
+    aspect: &str,
+    code: i32,
+) -> FailAt<FakeRunner> {
+    FailAt {
+        at: 1,
+        bep_line: failed_target("//app:bin", aspect),
+        code,
+        inner: harness.runner(),
+        launches: Cell::new(0),
+    }
+}
+
+pub(super) fn umbrella_with_broken_capture(
+    harness: Harness,
+    rewrite: Rewrite,
+    words: &[&str],
+) -> (Harness, i32, String, String) {
+    let mut out = RewriteOnWrite {
+        capture: capture_path(&harness, "lint", 2),
+        done: false,
+        out: Vec::new(),
+        rewrite,
+    };
+    let mut err = Vec::new();
+    let inv = umbrella_invocation(&harness, words);
+    let code = harness.run_streams(&inv, &harness.runner(), &mut out, &mut err);
+    (
+        harness,
+        code,
+        String::from_utf8(out.out).expect("stdout"),
+        String::from_utf8(err).expect("stderr"),
+    )
+}
+
+pub(super) fn staged_runner(
+    harness: &Harness,
+    verify_files: Vec<(PathBuf, Vec<u8>)>,
+    verify_intended: Option<Vec<u8>>,
+    verify_from: usize,
+) -> StagedRunner {
+    let staged = harness.staged_artifacts();
+    let files: Vec<Value> = staged
+        .iter()
+        .map(|entry| {
+            let artifact = &entry.0;
+            serde_json::json!({"uri": format!("file://{}", artifact.to_string_lossy())})
+        })
+        .collect();
+    StagedRunner {
+        apply_files: staged,
+        apply_intended: harness.intended.clone(),
+        bep_lines: vec![
+            serde_json::json!({
+                "id": {"namedSet": {"id": "0"}},
+                "namedSetOfFiles": {"files": files},
+            })
+            .to_string(),
+            serde_json::json!({
+                "id": {"targetCompleted": {"label": "//test:corpus"}},
+                "completed": {
+                    "success": true,
+                    "outputGroup": [{"name": "dx_results", "fileSets": [{"id": "0"}]}],
+                },
+            })
+            .to_string(),
+            LAST_EVENT.to_owned(),
+        ],
+        clean_files: Vec::new(),
+        clean_from: verify_from,
+        code: Some(0),
+        launches: Cell::new(0),
+        quality_launches: Cell::new(0),
+        seen_env: Rc::clone(&harness.seen_env),
+        verify_files,
+        verify_from,
+        verify_intended,
+    }
+}
+
+pub(super) fn fix_apply_with_staged_verify(
+    harness: &Harness,
+    verify_files: Vec<(PathBuf, Vec<u8>)>,
+    verify_intended: Option<Vec<u8>>,
+    verify_from: usize,
+    words: &[&str],
+) -> (i32, String, String) {
+    let runner = staged_runner(harness, verify_files, verify_intended, verify_from);
+    let inv = umbrella_invocation(harness, words);
+    harness.execute_with(&inv, &runner)
+}
+
+pub(super) fn fix_apply_format_edit_then_verify(
+    harness: &Harness,
+    verify_files: Vec<(PathBuf, Vec<u8>)>,
+    verify_intended: Option<Vec<u8>>,
+    verify_from: usize,
+    words: &[&str],
+) -> (i32, String, String) {
+    let mut runner = staged_runner(harness, verify_files, verify_intended, verify_from);
+    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
+    runner.clean_files = runner
+        .apply_files
+        .iter()
+        .map(|entry| {
+            let path = &entry.0;
+            (path.clone(), clean.clone())
+        })
+        .collect();
+    runner.clean_from = 1;
+    let inv = umbrella_invocation(harness, words);
+    harness.execute_with(&inv, &runner)
+}
+
+pub(super) fn merged_runs(harness: &Harness) -> Vec<Value> {
+    let document: Value =
+        serde_json::from_slice(&fs::read(harness.workspace.join("out.sarif")).expect("sarif"))
+            .expect("SARIF JSON");
+    assert_eq!(document["version"], serde_json::json!("2.1.0"));
+    assert_eq!(
+        document["$schema"],
+        serde_json::json!("https://json.schemastore.org/sarif-2.1.0.json")
+    );
+    document["runs"].as_array().expect("runs").clone()
+}
+
+pub(super) fn without_phase_noise(err: &str) -> String {
+    err.lines()
+        .filter(|line| *line != "no findings in 1 target(s)" && !line.starts_with("dx: phase "))
+        .flat_map(|line| [line, "\n"])
+        .collect()
+}
+
+pub(super) fn refused_format(name: &str) -> Harness {
+    let mut harness = Harness::new(name);
+    harness.write_source("src/a.py", "x = 1\n");
+    drop(harness.results.insert(
+        "//test:corpus".to_owned(),
+        harness.valid_result(vec![], vec![harness.replacement(b"y")]),
+    ));
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    harness.write_source("src/a.py", "z = 2\n");
+    harness
+}
+
+pub(super) fn partial_failure_harness(name: &str) -> Harness {
+    let mut harness = Harness::new(name);
+    harness.write_source("src/a.py", "x = 1\n");
+    drop(harness.results.insert(
+        "//test:corpus".to_owned(),
+        harness.valid_result(vec![], vec![harness.replacement(b"y")]),
+    ));
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    harness
+}

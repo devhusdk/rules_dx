@@ -7,10 +7,6 @@ mod tests {
     const TAR: &str = "dx-linux-x86_64-tar-gz";
     const ZIP: &str = "dx-linux-x86_64-zip";
 
-    fn scratch() -> dx_test_scratch::TempDir {
-        dx_test_scratch::scratch("dx-publish-").expect("scratch")
-    }
-
     fn write_bytes(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
         let path = dir.join(name);
         std::fs::write(&path, bytes).expect("write fixture");
@@ -119,7 +115,7 @@ mod tests {
     #[test]
     fn qualified_cells_verify_and_report_from_records() {
         let release = release();
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let inputs = valid_inputs(dir.path(), &release);
         let outcome = publish_dry_run_check(&inputs).expect("valid stage verifies");
         assert!(outcome.qualified, "{}", outcome.verification);
@@ -185,7 +181,7 @@ mod tests {
     #[test]
     fn report_release_matrix_follows_matrix_order() {
         let release = release();
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let outcome = publish_dry_run_check(&valid_inputs(dir.path(), &release)).expect("ok");
         let names: Vec<String> = report_of(&outcome)["release_matrix"]
             .as_array()
@@ -197,7 +193,7 @@ mod tests {
     }
 
     fn rejected(release: &Release) -> PublishDryRunOutcome {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let outcome = publish_dry_run_check(&valid_inputs(dir.path(), release))
             .expect("a rejected cell still renders the report");
         assert!(!outcome.qualified);
@@ -294,7 +290,7 @@ mod tests {
 
     #[test]
     fn approved_flag_is_recorded_without_publishing() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
         inputs.approve = true;
@@ -312,7 +308,7 @@ mod tests {
 
     #[test]
     fn mismatched_sbom_digest_fails_closed() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
         let zeros = "0".repeat(64);
@@ -328,7 +324,7 @@ mod tests {
 
     #[test]
     fn malformed_spdx_json_fails_actionable() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
         inputs.spdx = dx_testing::write_at(dir.path(), "broken.spdx.json", "{not json");
@@ -342,7 +338,7 @@ mod tests {
 
     #[test]
     fn forged_provenance_builder_is_unapproved() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
         let digest = dx_digest::sha256_file_hex(&inputs.sbom_artifact).expect("digest");
@@ -360,7 +356,7 @@ mod tests {
 
     #[test]
     fn redacted_notice_fails_closed() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
         let text = std::fs::read_to_string(&inputs.notice).expect("read notice");
@@ -376,7 +372,7 @@ mod tests {
 
     #[test]
     fn release_list_missing_an_entry_fails() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
         inputs.release_artifacts_list = dx_testing::write_at(
@@ -403,7 +399,7 @@ mod tests {
 
     #[test]
     fn unmarked_bcr_log_without_dry_run_marker_fails() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
         let submitted = dx_testing::write_at(dir.path(), "bcr-unmarked.log", "submitted\n");
@@ -424,7 +420,7 @@ mod tests {
 
     #[test]
     fn a_module_version_other_than_the_printed_one_fails() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let inputs = valid_inputs(dir.path(), &release);
         std::fs::write(
@@ -444,7 +440,7 @@ mod tests {
 
     #[test]
     fn no_bcr_log_fails() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
         inputs.bcr_logs.clear();
@@ -458,7 +454,7 @@ mod tests {
 
     #[test]
     fn draft_log_without_placeholder_fails() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
         inputs.draft_log = dx_testing::write_at(dir.path(), "draft.log", "--draft --verify-tag\n");
@@ -481,7 +477,7 @@ mod tests {
 
     #[test]
     fn draft_log_without_publishing_nothing_fails() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
         inputs.draft_log = dx_testing::write_at(
@@ -509,7 +505,7 @@ mod tests {
 
     #[test]
     fn signing_log_without_cosign_fails() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
         inputs.signing_log = dx_testing::write_at(
@@ -536,7 +532,7 @@ mod tests {
 
     #[test]
     fn missing_matrix_is_a_read_error_with_a_source() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
         inputs.matrix = dir.path().join("absent-matrix.json");
@@ -559,7 +555,7 @@ mod tests {
 
     #[test]
     fn bad_matrix_json_is_a_matrix_error() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
         let mut inputs = valid_inputs(dir.path(), &release);
         inputs.matrix = dx_testing::write_at(dir.path(), "bad-matrix.json", "{not json");
@@ -575,7 +571,7 @@ mod tests {
 
     #[test]
     fn sbom_subject_digest_errors_are_typed() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-publish-");
         let bad = dx_testing::write_at(dir.path(), "bad.spdx.json", "{not json");
         let error = sbom_subject_digest(&bad).expect_err("bad JSON");
         assert!(matches!(error, PublishError::SpdxJson(_)), "got {error:?}");

@@ -364,7 +364,7 @@ pub fn compile_jvm(
     sources: &[PathBuf],
     classpath_vars: &[&str],
 ) -> Run {
-    let classes = dx_test_scratch::scratch(&format!("classes-{label}")).expect("scratch");
+    let classes = dx_test_scratch::tempdir(&format!("classes-{label}"));
     let out = path_text(classes.path());
     let path = classpath(classpath_vars);
     let names: Vec<String> = sources
@@ -450,7 +450,7 @@ pub fn cached_tree(key: &'static str, build: impl FnOnce(&Path)) -> &'static Pat
     if let Some(tree) = trees.get(key) {
         return tree.path();
     }
-    let scratch = dx_test_scratch::scratch(key).expect("cached tree scratch");
+    let scratch = dx_test_scratch::tempdir(key);
     build(scratch.path());
     let tree: &'static dx_test_scratch::TempDir = Box::leak(Box::new(scratch));
     let _prior = trees.insert(key, tree);
@@ -772,7 +772,7 @@ pub fn path_text(path: &Path) -> String {
 #[track_caller]
 #[inline]
 pub fn pinned_dir(paths: &[PathBuf]) -> (Option<dx_test_scratch::TempDir>, PathBuf) {
-    let scratch = dx_test_scratch::scratch("pinned").expect("pinned scratch");
+    let scratch = dx_test_scratch::tempdir("pinned");
     for path in paths {
         let name = path.file_name().expect("pinned file name");
         let _bytes = fs::copy(path, scratch.path().join(name))
@@ -1511,7 +1511,7 @@ mod tests {
             assert_eq!(read(&resolve_runfiles("pkg/both")), "exact\n");
             return;
         }
-        let dir = scratch("dx-testing-suffix-");
+        let dir = dx_test_scratch::tempdir("dx-testing-suffix-");
         let launcher = write_at(dir.path(), "tool.bat", "launcher\n");
         let exact = write_at(dir.path(), "both", "exact\n");
         let manifest = write_at(
@@ -1545,7 +1545,7 @@ mod tests {
             );
             return;
         }
-        let dir = scratch("dx-testing-escaped-");
+        let dir = dx_test_scratch::tempdir("dx-testing-escaped-");
         let spaced = write_at(dir.path(), "real dir/a b.txt", "spaced\n");
         let escaped = write_at(dir.path(), "escaped.txt", "escaped\n");
         let plain = write_at(dir.path(), "plain.txt", "plain\n");
@@ -1585,7 +1585,7 @@ mod tests {
             assert!(text.contains(&manifest), "{text}");
             return;
         }
-        let dir = scratch("dx-testing-missing-");
+        let dir = dx_test_scratch::tempdir("dx-testing-missing-");
         let manifest = write_at(
             dir.path(),
             "MANIFEST",
@@ -1613,7 +1613,7 @@ mod tests {
             assert_eq!(read(&resolve_runfiles("../dep+/data.txt")), "external\n");
             return;
         }
-        let dir = scratch("dx-testing-tree-");
+        let dir = dx_test_scratch::tempdir("dx-testing-tree-");
         let _unused1 = write_at(dir.path(), "tree/_main/pkg/tool.txt", "tool\n");
         let _unused2 = write_at(dir.path(), "tree/dep+/data.txt", "external\n");
         in_child(
@@ -1646,7 +1646,7 @@ mod tests {
 
     #[test]
     fn an_alive_lock_reads_held_until_its_holder_drops() {
-        let dir = scratch("dx-testing-alive-lock");
+        let dir = dx_test_scratch::tempdir("dx-testing-alive-lock");
         let lock = dir.path().join("probe.alive");
         let holder = File::create(&lock).expect("lock file");
         holder.try_lock().expect("lock taken");
@@ -1670,7 +1670,7 @@ mod tests {
             let _unused = rlocation("other/pkg/data.txt").unwrap_err();
             return;
         }
-        let dir = scratch("dx-testing-mapping-");
+        let dir = dx_test_scratch::tempdir("dx-testing-mapping-");
         let data = write_at(dir.path(), "data.txt", "dep\n");
         let mapping = write_at(dir.path(), "repo_mapping", ",dep,dep+1.0.0+\n");
         let manifest = write_at(
@@ -1703,7 +1703,7 @@ mod tests {
             assert_eq!(read(&golden), "old\n");
             return;
         }
-        let dir = scratch("dx-testing-update-");
+        let dir = dx_test_scratch::tempdir("dx-testing-update-");
         let golden = write_at(dir.path(), "runfiles/_main/pkg/golden.txt", "old\n");
         let _unused = write_at(dir.path(), "actual.txt", "new\n");
         let mut perms = fs::metadata(&golden).expect("meta").permissions();
@@ -1724,7 +1724,7 @@ mod tests {
 
     #[test]
     fn assert_valid_json_checks_the_file_parses() {
-        let dir = scratch("dx-testing-");
+        let dir = dx_test_scratch::tempdir("dx-testing-");
         let expected = write_at(dir.path(), "e.json", "{\"b\": 1, \"a\": 2}\n");
         assert_valid_json(&expected).unwrap();
         let invalid = write_at(dir.path(), "bad.json", "not json\n");
@@ -1738,7 +1738,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn copy_test_logs_keeps_layout_and_returns_heads() {
-        let dir = scratch("testlogs");
+        let dir = dx_test_scratch::tempdir("testlogs");
         let logs = dir.path().join("bazel-testlogs");
         let case = logs.join("javascript/cli/exit_codes_test");
         fs::create_dir_all(&case).unwrap();
@@ -1766,7 +1766,7 @@ mod tests {
 
     #[test]
     fn expect_helpers_report_missing_and_present() {
-        let dir = scratch("dx-testing-");
+        let dir = dx_test_scratch::tempdir("dx-testing-");
         let path = write_at(dir.path(), "f.txt", "alpha\nbeta\n");
         expect_contains(&path, &["alpha", "beta"]).unwrap();
         assert!(expect_contains(&path, &["alpha", "nope"]).is_err());
@@ -1776,7 +1776,7 @@ mod tests {
 
     #[test]
     fn fake_generate_bazel_path_places_the_three_tools() {
-        let dir = scratch("dx-fake-generate");
+        let dir = dx_test_scratch::tempdir("dx-fake-generate");
         let tool = write_at(dir.path(), "fake_tool", "x");
         let bin = dir.path().join("bin");
         let path = fake_generate_bazel_path(&bin, &tool);
@@ -1863,7 +1863,7 @@ mod tests {
 
     #[test]
     fn read_panics_naming_the_missing_path() {
-        let dir = scratch("dx-testing-read-");
+        let dir = dx_test_scratch::tempdir("dx-testing-read-");
         let path = dir.path().join("missing.txt");
         let payload = panic::catch_unwind(|| read(&path)).expect_err("panics");
         let text = payload
@@ -1895,7 +1895,7 @@ mod tests {
 
     #[test]
     fn run_within_kills_a_child_past_its_deadline_and_reports_its_output() {
-        let dir = scratch("dx-testing-run-within");
+        let dir = dx_test_scratch::tempdir("dx-testing-run-within");
         let lock = dir.path().join("sleeper.alive");
         let error = run_within(
             &process_probe(),
@@ -1988,19 +1988,15 @@ mod tests {
 
     #[test]
     fn runfiles_resolution_prefers_an_existing_file() {
-        let dir = scratch("dx-testing-runfiles-");
+        let dir = dx_test_scratch::tempdir("dx-testing-runfiles-");
         let direct = write_at(dir.path(), "pkg/tool", "#!/bin/sh\n");
         assert_eq!(resolve_runfiles(&direct.to_string_lossy()), direct);
     }
 
-    fn scratch(prefix: &str) -> dx_test_scratch::TempDir {
-        dx_test_scratch::scratch(prefix).expect("scratch tempdir")
-    }
-
     #[test]
     fn scratch_json_and_run_helpers() {
-        let first_scratch = scratch("dx-helper-");
-        let second_scratch = scratch("dx-helper-");
+        let first_scratch = dx_test_scratch::tempdir("dx-helper-");
+        let second_scratch = dx_test_scratch::tempdir("dx-helper-");
         let first = first_scratch.path();
         assert_ne!(first, second_scratch.path());
         let path = first.join("doc.json");
@@ -2023,7 +2019,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn shell_script_writes_a_runnable_file() {
-        let dir = scratch("dx-exec-script");
+        let dir = dx_test_scratch::tempdir("dx-exec-script");
         let path = dir.path().join("tool");
         shell_script(&path, "echo hi\n");
         let out = Command::new(&path).run_output().expect("run");
@@ -2032,7 +2028,7 @@ mod tests {
 
     #[test]
     fn snapshot_pass_and_fail() {
-        let dir = scratch("dx-testing-");
+        let dir = dx_test_scratch::tempdir("dx-testing-");
         let expected = write_at(dir.path(), "expected.txt", "same\n");
         let actual = write_at(dir.path(), "actual.txt", "same\n");
         snapshot_diff(&expected, &actual, None).unwrap();
@@ -2090,7 +2086,7 @@ mod tests {
 
     #[test]
     fn write_creates_parents_and_read_returns_text() {
-        let dir = scratch("dx-testing-write-");
+        let dir = dx_test_scratch::tempdir("dx-testing-write-");
         let path = dir.path().join("a/b/c.txt");
         write(&path, "hello\n");
         assert_eq!(read(&path), "hello\n");
@@ -2098,7 +2094,7 @@ mod tests {
 
     #[test]
     fn write_panics_when_the_parent_is_a_file() {
-        let dir = scratch("dx-testing-write-file-");
+        let dir = dx_test_scratch::tempdir("dx-testing-write-file-");
         let blocker = write_at(dir.path(), "blocker", "file\n");
         let path = blocker.join("child.txt");
         let payload = panic::catch_unwind(|| write(&path, "text")).expect_err("panics");
@@ -2111,7 +2107,7 @@ mod tests {
 
     #[test]
     fn write_creates_parents_and_read_reads_it_back() {
-        let dir = scratch("dx-testing-text-");
+        let dir = dx_test_scratch::tempdir("dx-testing-text-");
         let path = dir.path().join("a/b/c.txt");
         write(&path, "hello\n");
         assert_eq!(read(&path), "hello\n");

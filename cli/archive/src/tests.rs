@@ -40,10 +40,6 @@ enum ZipEntry<'raw> {
 
 type Seen = (String, EntryKind, Option<String>, Vec<u8>);
 
-fn scratch() -> dx_test_scratch::TempDir {
-    dx_test_scratch::scratch("dx-archive-").expect("tempdir")
-}
-
 fn tar_gz(path: &Path, members: &[(&str, &[u8], u32)]) {
     let mut builder = tar::Builder::new(Vec::new());
     for &(name, data, mode) in members {
@@ -79,7 +75,7 @@ fn zip_file(path: &Path, members: &[(&str, &[u8], u32)]) {
 }
 
 fn round_trip(format: Format, build: BuildArchive) {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join(format!("dx{}", format.suffix()));
     build(&archive, MEMBERS);
     let dest = dir.path().join("out \u{3b3} dir");
@@ -156,13 +152,13 @@ fn expect_refused(format: Format, archive: &Path) -> String {
 #[test]
 fn unsafe_names_are_refused() {
     for name in ["/etc/passwd", "a/../b", "..", "a\\b", "a//b", "./a", "C:x"] {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-archive-");
         let archive = dir.path().join("bad.zip");
         zip_file(&archive, &[(name, b"x", 0o644)]);
         let error = expect_refused(Format::Zip, &archive);
         assert!(error.contains("archive member name"), "{name}: {error}");
     }
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("bad.tar.gz");
     tar_gz(&archive, &[("../escape", b"x", 0o644)]);
     assert!(expect_refused(Format::TarGz, &archive).contains("'..'"));
@@ -196,7 +192,7 @@ fn names_that_only_look_like_reserved_ones_are_accepted() {
 
 #[test]
 fn duplicates_are_refused_case_insensitively() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("dup.tar.gz");
     tar_gz(&archive, &[("dx", b"1", 0o755), ("DX", b"2", 0o755)]);
     assert!(expect_refused(Format::TarGz, &archive).contains("duplicate"));
@@ -204,7 +200,7 @@ fn duplicates_are_refused_case_insensitively() {
 
 #[test]
 fn absolute_names_are_refused_in_both_formats() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let tar = dir.path().join("abs.tar.gz");
     tar_gz(&tar, &[("/dx-archive-abs", b"x", 0o644)]);
     assert!(expect_refused(Format::TarGz, &tar).contains("must be relative"));
@@ -216,7 +212,7 @@ fn absolute_names_are_refused_in_both_formats() {
 #[test]
 fn dot_dot_names_are_refused_in_both_formats() {
     for name in ["../escape", "lib/../../escape"] {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-archive-");
         let tar = dir.path().join("up.tar.gz");
         tar_gz(&tar, &[(name, b"x", 0o644)]);
         assert!(
@@ -274,7 +270,7 @@ fn zip_entries(path: &Path, entries: &[ZipEntry<'_>]) {
 
 #[test]
 fn hardlinks_and_devices_are_refused() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     for (kind, link) in [
         (tar::EntryType::Link, "/etc/passwd"),
         (tar::EntryType::Link, "other"),
@@ -290,7 +286,7 @@ fn hardlinks_and_devices_are_refused() {
 
 #[test]
 fn directories_and_inner_symlinks_are_extracted_in_both_formats() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let tar = dir.path().join("tree.tar.gz");
     tar_entries(
         &tar,
@@ -366,7 +362,7 @@ fn directories_and_inner_symlinks_are_extracted_in_both_formats() {
 
 #[test]
 fn links_to_links_resolve_before_any_is_created() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let tar = dir.path().join("chain.tar.gz");
     tar_entries(
         &tar,
@@ -420,7 +416,7 @@ fn links_to_links_resolve_before_any_is_created() {
 
 #[test]
 fn pax_global_headers_are_skipped() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("git.tar.gz");
     tar_entries(
         &archive,
@@ -466,7 +462,7 @@ fn escaping_symlink_targets_are_named() {
 #[test]
 fn escaping_symlinks_are_refused_in_both_formats() {
     for &(name, target) in ESCAPING_LINKS {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-archive-");
         let tar = dir.path().join("link.tar.gz");
         tar_entries(&tar, &[(name, tar::EntryType::Symlink, target, b"", 0o777)]);
         let zip = dir.path().join("link.zip");
@@ -487,7 +483,7 @@ fn escaping_symlinks_are_refused_in_both_formats() {
 
 #[test]
 fn members_below_a_symlink_are_refused_in_both_formats() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let tar = dir.path().join("through.tar.gz");
     tar_entries(
         &tar,
@@ -518,7 +514,7 @@ fn members_below_a_symlink_are_refused_in_both_formats() {
 
 #[test]
 fn caps_are_enforced() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("big.tar.gz");
     tar_gz(
         &archive,
@@ -548,7 +544,7 @@ fn caps_are_enforced() {
 
 #[test]
 fn magic_must_match_the_format() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("dx.zip");
     tar_gz(&archive, MEMBERS);
     assert!(expect_refused(Format::Zip, &archive).contains("does not look like"));
@@ -559,7 +555,7 @@ fn magic_must_match_the_format() {
 
 #[test]
 fn destination_must_be_new_or_empty() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("dx.tar.gz");
     tar_gz(&archive, MEMBERS);
     let dest: PathBuf = dir.path().join("dest");
@@ -582,7 +578,7 @@ fn destination_must_be_new_or_empty() {
 
 #[test]
 fn zip_names_lists_the_central_directory_in_order() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("dx.zip");
     zip_entries(
         &archive,
@@ -722,7 +718,7 @@ fn zip_writer_deflates_unix_members_at_the_dos_epoch() {
 
 #[test]
 fn writers_add_dirs_and_inner_symlinks() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let mut tar = TarWriter::new();
     let mut zip = ZipWriter::new();
     tar.add_dir("d", 0o755).expect("dir");
@@ -841,7 +837,7 @@ fn visit_all(format: Format, bytes: &[u8], limits: Limits) -> io::Result<Vec<(St
 
 #[test]
 fn visit_reads_every_format_and_keeps_repeated_names() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let members: &[RawMember<'_>] = &[("a/x", b"one", 0o644), ("a/x", b"two", 0o644)];
     let tar = plain_tar(members);
     let expected = vec![
@@ -1073,7 +1069,7 @@ fn visit_strips_dot_slash_and_skips_the_root_dir() {
             ),
         ]
     );
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let gz = dir.path().join("a.tar.gz");
     write_gz(&gz, &tar);
     let gz_bytes = fs::read(&gz).expect("read");
@@ -1123,7 +1119,7 @@ fn visit_reports_link_targets() {
 
 #[test]
 fn extract_matching_writes_only_the_kept_members() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("fat.zip");
     zip_file(
         &archive,
@@ -1158,7 +1154,7 @@ fn extract_matching_writes_only_the_kept_members() {
 
 #[test]
 fn extract_matching_refuses_a_kept_dot_dot_member() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("up.zip");
     zip_file(&archive, &[("keep/../../escape", b"x", 0o644)]);
     let error = extract_matching(
@@ -1175,7 +1171,7 @@ fn extract_matching_refuses_a_kept_dot_dot_member() {
 
 #[test]
 fn check_zip_reads_every_member_under_the_caps() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("ok.zip");
     zip_entries(
         &archive,
@@ -1220,7 +1216,7 @@ fn check_zip_fails_on_a_crc_mismatch() {
 
 #[test]
 fn check_zip_refuses_a_dot_dot_member() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("up.zip");
     zip_file(&archive, &[("../escape", b"x", 0o644)]);
     let error =
@@ -1244,7 +1240,7 @@ fn format_names_ignore_case_and_accept_bare_suffixes() {
 
 #[test]
 fn unlimited_caps_do_not_overflow() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("a.tar.gz");
     tar_gz(&archive, &[("a", b"data", 0o644)]);
     let unlimited = Limits {
@@ -1263,7 +1259,7 @@ fn unlimited_caps_do_not_overflow() {
 
 #[test]
 fn extract_refuses_a_corrupt_gzip_trailer() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let mut whole = written(Format::TarGz, |add| add("x", &[7u8; 4096], 0o644));
     let crc = whole.len() - 8;
     *whole.get_mut(crc).expect("crc byte") ^= 0xff;
@@ -1302,7 +1298,7 @@ fn tar_writer_names_a_directory_that_does_not_fit() {
 
 #[test]
 fn extract_errors_name_the_member_and_archive() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("clash.zip");
     zip_entries(
         &archive,
@@ -1352,7 +1348,7 @@ fn link_kind_avoids_symlinks_on_windows() {
 
 #[test]
 fn windows_links_become_junctions_and_copies_after_regular_entries() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-archive-");
     let dest = dir.path().join("out");
     let keep = |_: &str| true;
     let mut run = Extraction::new(&dest, &keep, Limits::default());

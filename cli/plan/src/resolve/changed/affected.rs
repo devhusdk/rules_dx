@@ -70,10 +70,9 @@ pub fn resolve_affected(
                 }
                 continue;
             }
-            if path == ROOT_MODULE || path == ROOT_LOCK {
-                continue;
-            }
-            if is_lock_input(&path, &hubs)
+            if path == ROOT_MODULE
+                || path == ROOT_LOCK
+                || is_lock_input(&path, &hubs)
                 || inputs.routed.contains(&path)
                 || inputs.contains(&path)
             {

@@ -477,3 +477,30 @@ def rust_shard_runner_tests(name, sharded, unsharded, size):
     _shard_runner_test(name = name + "_sharded", size = size, target_under_test = sharded, sharded = True)
     _shard_runner_test(name = name + "_unsharded", size = size, target_under_test = unsharded, sharded = False)
     native.test_suite(name = name, tests = [name + "_sharded", name + "_unsharded"])
+
+def _rustc_out_dir(env, target):
+    rustc = [a for a in target.actions if a.mnemonic == "Rustc"]
+    asserts.equals(env, 1, len(rustc), "want one Rustc action in %s" % target.label)
+    out_dirs = [arg[len("--out-dir="):] for a in rustc for arg in a.argv if arg.startswith("--out-dir=")]
+    asserts.equals(env, 1, len(out_dirs), "want one --out-dir in %s" % target.label)
+    return out_dirs[0] if out_dirs else None
+
+def _private_out_dir_impl(ctx):
+    env = analysistest.begin(ctx)
+    out_dirs = [_rustc_out_dir(env, crate) for crate in ctx.attr.crates]
+    asserts.equals(env, len(out_dirs), len({out_dir: None for out_dir in out_dirs}), "Rustc actions share an --out-dir: %s" % out_dirs)
+    return analysistest.end(env)
+
+_private_out_dir_test = analysistest.make(
+    _private_out_dir_impl,
+    attrs = {"crates": attr.label_list(doc = "Crates whose Rustc actions must each have their own --out-dir.")},
+)
+
+def rust_private_out_dir_tests(name, crates):
+    """Asserts the Rustc actions of crates, which share a crate_name, write to distinct --out-dir directories."""
+    _private_out_dir_test(
+        name = name,
+        size = "small",
+        crates = crates,
+        target_under_test = crates[0],
+    )

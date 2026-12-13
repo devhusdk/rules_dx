@@ -198,10 +198,6 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             base='HEAD^1'
             if ! git rev-parse --verify -q 'HEAD^2' >/dev/null; then
-              if [ "$DX_AFFECTED" = "true" ]; then
-                echo "::warning::checkout is not a merge commit; falling back to //..."
-                echo "DX_AFFECTED=false" >> "$GITHUB_ENV"
-              fi
               base="$DX_PR_BASE"
             fi
           fi
@@ -688,7 +684,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && inputs.affected_on_pr && 2 || 0 }}
+          fetch-depth: 1
           persist-credentials: false
       - *setup-bazel
       - *remote-cache-helper

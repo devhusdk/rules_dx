@@ -104,7 +104,6 @@ On pull requests, `check` and `build` run with `--affected`, which picks only th
 
 - `build` still runs: `check` builds only what its phases and the tests need, not every target in scope.
 - Set `affected_on_pr: false` to use `//...` on pull requests.
-- When the checkout is not a merge commit, scoped checks warn and run `//...`.
 - `--affected` compares with the baseline of the last green run. dx reads it from `.dx/local`, then from the remote cache, and a run with none runs `//...`. See [Remote baselines](cli/commands/scope-defaults.md#remote-baselines).
 - A run on the default branch with a writable remote cache publishes the baseline when it exits `0`. Run `dx check --affected --shadow --output=json` there: it runs everything, so the baseline always follows a full green run. Pull requests and merge queues run with `--noremote_upload_local_results` (`--config=ci-pr`), so they read the baseline and never replace it.
 - On a pull request, `dx check --affected --shadow --output=json` runs everything and reports what `--affected` would have selected and any failed or uncached target outside it. Keep the JSON as an artifact, and read `shadow.missed` in `command_finished` before you switch the job to `--affected`.

@@ -103,14 +103,23 @@ local function item_json(item)
   }
 end
 
+--- Returns the path with forward slashes and a lowercase drive letter.
+local function slash_path(path)
+  local slashed = path:gsub("\\", "/")
+  local lowered = slashed:gsub("^(%a):", function(drive)
+    return drive:lower() .. ":"
+  end)
+  return lowered
+end
+
 --- Receives the module list of LDoc and writes the JSON named by DX_LDOC_OUT.
 function M.write(modules)
   local sources = read_sources(assert(os.getenv("DX_LDOC_SRCS"), "DX_LDOC_SRCS is not set"))
   local out = assert(os.getenv("DX_LDOC_OUT"), "DX_LDOC_OUT is not set")
-  local cwd = require("lfs").currentdir():gsub("\\", "/")
+  local cwd = slash_path(require("lfs").currentdir())
   local result = {}
   for module in modules:iter() do
-    local file = module.file:gsub("\\", "/")
+    local file = slash_path(module.file)
     if file:sub(1, #cwd + 1) == cwd .. "/" then
       file = file:sub(#cwd + 2)
     end

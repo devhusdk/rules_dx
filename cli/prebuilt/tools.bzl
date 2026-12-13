@@ -204,11 +204,12 @@ def target_tools():
     return sorted([tool for tool, entry in TOOLS.items() if entry.role == "target"])
 
 def _runtimes_platforms():
-    """The llvm names of the non-Windows hosts, each also with musl where the host has it."""
+    """The llvm names of the hosts, Windows with its MSVC ABI, each also with musl where the host has it."""
     names = []
     for key in HOST_PLATFORMS:
         row = PLATFORMS[key]
         if row["os"] == "windows":
+            names.append(row["names"]["release"] + "_msvc")
             continue
         names.append(row["names"].get("llvm", row["names"]["release"]))
         if "musl" in row["libc"]:

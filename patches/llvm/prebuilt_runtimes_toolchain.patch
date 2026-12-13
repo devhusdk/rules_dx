@@ -14,7 +14,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
 diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
 --- a/runtimes/prebuilt.bzl
 +++ b/runtimes/prebuilt.bzl
-@@ -2,6 +2,15 @@
+@@ -2,6 +2,26 @@
  
  load("@bazel_skylib//lib:selects.bzl", "selects")
  load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES")
@@ -27,18 +27,43 @@ diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
 +    if os == "linux" and libc == default_libc(os, cpu):
 +        configs.append("//platforms/config:{}_unconstrained".format(target))
 +    return configs
++
++def _windows_constraints(platform):
++    target, _, abi = platform.rpartition("_")
++    os, _, cpu = target.partition("_")
++    return [
++        "@platforms//cpu:" + cpu,
++        "@platforms//os:" + os,
++        "//constraints/cxxstdlib:libcxx",
++        "//constraints/windows/abi:" + abi,
++        "//constraints/windows/crt:ucrt",
++    ]
  
  def prebuilt_runtimes_settings(platforms = PREBUILT_RUNTIMES):
      """Declares the config settings that match when the prebuilt runtimes of a platform apply.
-@@ -11,12 +20,18 @@
+@@ -11,19 +31,44 @@
              `prebuilt_enabled`, which matches for any of them.
      """
      for platform in platforms:
-+        selects.config_setting_group(
-+            name = "prebuilt_" + platform + "_target",
-+            match_any = _platform_configs(platform),
-+            visibility = ["//visibility:public"],
-+        )
++        if platform.startswith("windows_"):
++            native.config_setting(
++                name = "prebuilt_" + platform + "_constraints",
++                constraint_values = _windows_constraints(platform),
++            )
++            native.alias(
++                name = "prebuilt_" + platform + "_target",
++                actual = select({
++                    "//toolchain/features/msvc:static_crt_config": ":prebuilt_never",
++                    "//conditions:default": ":prebuilt_" + platform + "_constraints",
++                }),
++                visibility = ["//visibility:public"],
++            )
++        else:
++            selects.config_setting_group(
++                name = "prebuilt_" + platform + "_target",
++                match_any = _platform_configs(platform),
++                visibility = ["//visibility:public"],
++            )
          selects.config_setting_group(
              name = "prebuilt_" + platform,
              match_all = [
@@ -49,14 +74,34 @@ diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
 +            visibility = ["//visibility:public"],
          )
  
++    native.config_setting(
++        name = "prebuilt_never",
++        constraint_values = ["@platforms//:incompatible"],
++    )
++
      settings = [":prebuilt_" + platform for platform in platforms]
+     if len(settings) == 0:
+-        native.config_setting(
++        native.alias(
+             name = "prebuilt_enabled",
+-            constraint_values = ["@platforms//:incompatible"],
++            actual = ":prebuilt_never",
+         )
+     else:
+         selects.config_setting_group(
 diff --git a/tests/prebuilt_runtimes/BUILD.bazel b/tests/prebuilt_runtimes/BUILD.bazel
 --- a/tests/prebuilt_runtimes/BUILD.bazel
 +++ b/tests/prebuilt_runtimes/BUILD.bazel
-@@ -4,6 +4,14 @@
+@@ -2,7 +2,28 @@
+ load("//runtimes:prebuilt.bzl", "prebuilt_runtimes_settings", "prebuilt_select")
+ load(":prebuilt_runtimes_test.bzl", "prebuilt_runtimes_tests")
  
- _INDEX = {"linux_x86_64_gnu.2.28": ["probe"]}
- 
+-_INDEX = {"linux_x86_64_gnu.2.28": ["probe"]}
++_INDEX = {
++    "linux_x86_64_gnu.2.28": ["probe"],
++    "windows_x86_64_msvc": ["probe"],
++}
++
 +platform(
 +    name = "linux_x86_64_no_libc",
 +    constraint_values = [
@@ -65,13 +110,22 @@ diff --git a/tests/prebuilt_runtimes/BUILD.bazel b/tests/prebuilt_runtimes/BUILD
 +    ],
 +)
 +
++platform(
++    name = "windows_x86_64_msvcstl",
++    constraint_values = [
++        "@platforms//cpu:x86_64",
++        "@platforms//os:windows",
++        "//constraints/cxxstdlib:msvcstl",
++        "//constraints/windows/abi:msvc",
++    ],
++)
+ 
  prebuilt_runtimes_settings(_INDEX)
  
- write_file(
 diff --git a/tests/prebuilt_runtimes/consumer/BUILD.bazel b/tests/prebuilt_runtimes/consumer/BUILD.bazel
 --- a/tests/prebuilt_runtimes/consumer/BUILD.bazel
 +++ b/tests/prebuilt_runtimes/consumer/BUILD.bazel
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,44 @@
 +load("@bazel_skylib//rules:write_file.bzl", "write_file")
 +load("//runtimes:prebuilt.bzl", "prebuilt_select")
 +load("//tests/prebuilt_runtimes:prebuilt_runtimes_test.bzl", "prebuilt_runtimes_tests")
@@ -95,7 +149,10 @@ diff --git a/tests/prebuilt_runtimes/consumer/BUILD.bazel b/tests/prebuilt_runti
 +    actual = prebuilt_select(
 +        "probe",
 +        ":source_probe",
-+        platforms = {"linux_x86_64_gnu.2.28": ["probe"]},
++        platforms = {
++            "linux_x86_64_gnu.2.28": ["probe"],
++            "windows_x86_64_msvc": ["probe"],
++        },
 +        prebuilt = "//tests/prebuilt_runtimes/consumer:prebuilt_{name}",
 +        settings = "//tests/prebuilt_runtimes:prebuilt_",
 +    ),
@@ -116,16 +173,18 @@ diff --git a/tests/prebuilt_runtimes/consumer/BUILD.bazel b/tests/prebuilt_runti
 diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
 --- a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
 +++ b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
-@@ -3,6 +3,8 @@
+@@ -3,7 +3,10 @@
  load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
  
  _PLATFORM = "//command_line_option:platforms"
 +_EXEC_PLATFORMS = "//command_line_option:extra_execution_platforms"
 +_OTHER_PLATFORM = str(Label("//platforms:linux_aarch64_gnu.2.28"))
  _INDEXED_PLATFORM = str(Label("//platforms:linux_x86_64_gnu.2.28"))
++_WINDOWS_PLATFORM = str(Label("//platforms:windows_x86_64_msvc"))
  
  def _file_test_impl(ctx):
-@@ -50,6 +52,39 @@
+     env = analysistest.begin(ctx)
+@@ -50,6 +53,69 @@
      config_settings = _config(**{str(Label("//runtimes:prefer_prebuilt")): False}),
  )
  
@@ -153,6 +212,36 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
 +    config_settings = _config(**{_EXEC_PLATFORMS: [_OTHER_PLATFORM]}),
 +)
 +
++_windows_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {_PLATFORM: _WINDOWS_PLATFORM},
++)
++
++_windows_static_crt_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {_PLATFORM: _WINDOWS_PLATFORM, "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"]},
++)
++
++_windows_msvcstl_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {_PLATFORM: str(Label("//tests/prebuilt_runtimes:windows_x86_64_msvcstl"))},
++)
++
++_windows_mingw_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {_PLATFORM: str(Label("//platforms:windows_x86_64"))},
++)
++
++_windows_other_cpu_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {_PLATFORM: str(Label("//platforms:windows_aarch64_msvc"))},
++)
++
 +def _exec_probe_impl(ctx):
 +    return [DefaultInfo(files = ctx.attr.tool[DefaultInfo].files)]
 +
@@ -165,13 +254,18 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
  _other_platform_test = analysistest.make(
      _file_test_impl,
      attrs = _file_test_attrs,
-@@ -72,8 +107,17 @@
+@@ -72,8 +138,22 @@
          "source_bootstrap": (_source_bootstrap_test, with_index, "source.txt"),
          "not_preferred": (_not_preferred_test, with_index, "source.txt"),
          "other_platform": (_other_platform_test, with_index, "source.txt"),
 +        "no_libc_platform": (_no_libc_platform_test, with_index, "prebuilt.txt"),
 +        "other_libc": (_other_libc_test, with_index, "source.txt"),
          "empty_index": (_prebuilt_test, with_empty_index, "source.txt"),
++        "windows": (_windows_test, with_index, "prebuilt.txt"),
++        "windows_static_crt": (_windows_static_crt_test, with_index, "source.txt"),
++        "windows_msvcstl": (_windows_msvcstl_test, with_index, "source.txt"),
++        "windows_mingw": (_windows_mingw_test, with_index, "source.txt"),
++        "windows_other_cpu": (_windows_other_cpu_test, with_index, "source.txt"),
 +        "exec_indexed": (_exec_indexed_test, ":" + name + "_exec_probe", "prebuilt.txt"),
 +        "exec_other": (_exec_other_test, ":" + name + "_exec_probe", "source.txt"),
      }

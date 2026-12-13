@@ -4,6 +4,7 @@ mod tests {
     extern crate alloc;
 
     use alloc::collections::BTreeMap;
+    use std::env;
     use std::fs;
     use std::path::Path;
 
@@ -37,11 +38,13 @@ mod tests {
             names(&source),
             "the archive and the source differ in files"
         );
+        let builtins = dx_testing::must(
+            env::var("DX_RUNTIMES_BUILTINS"),
+            "read DX_RUNTIMES_BUILTINS",
+        );
         assert!(
-            archive
-                .keys()
-                .any(|name| name == "lib/libclang_rt.builtins.a"),
-            "the archive has no builtins: {:?}",
+            archive.contains_key(&builtins),
+            "the archive has no {builtins}: {:?}",
             names(&archive)
         );
         let differing: Vec<_> = archive

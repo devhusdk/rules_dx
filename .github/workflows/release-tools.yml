@@ -158,6 +158,9 @@ jobs:
           - host: macos-arm64
             runner: macos-15
             platforms: macos_aarch64 macos_x86_64
+          - host: windows-msvc
+            runner: ubuntu-latest
+            platforms: windows_x86_64_msvc windows_aarch64_msvc
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:
@@ -187,7 +190,11 @@ jobs:
           for platform in $PLATFORMS; do
             built="$root/$(bazel cquery --output=files "@llvm//prebuilt/runtimes:$platform")"
             cp "$built" "$out/dx-llvm-runtimes-$platform.tar.zst"
-            tar -tf "$out/dx-llvm-runtimes-$platform.tar.zst" | grep -E '^(\./)?lib/libclang_rt\.builtins\.a$' > /dev/null || { echo "dx-llvm-runtimes-$platform.tar.zst has no lib/libclang_rt.builtins.a" >&2; exit 1; }
+            case "$platform" in
+              windows_*) builtins=lib/clang_rt.builtins.lib ;;
+              *) builtins=lib/libclang_rt.builtins.a ;;
+            esac
+            tar -tf "$out/dx-llvm-runtimes-$platform.tar.zst" | grep -Fx -e "$builtins" -e "./$builtins" > /dev/null || { echo "dx-llvm-runtimes-$platform.tar.zst has no $builtins" >&2; exit 1; }
           done
           bazel test //tools/testing:cc_action_replay_test
           bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" "${targets[@]}"

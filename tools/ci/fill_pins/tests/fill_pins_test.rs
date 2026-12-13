@@ -717,6 +717,56 @@ mod tests {
     }
 
     #[test]
+    fn the_fingerprint_follows_the_tags_of_an_input_extension() {
+        let files = [
+            input("patches/llvm/a.patch", "a"),
+            input("cc/windows.bzl", "w"),
+        ];
+        let module = |version: &str| {
+            format!(
+                "{MODULE}w = use_extension(\"//cc:windows.bzl\", \"w\")\nw.sdk(version = \"{version}\")\no = use_extension(\"//cc:other.bzl\", \"o\")\no.tag(version = \"{version}\")\n"
+            )
+        };
+        let base = fill_pins::fingerprint(&module("1"), "llvm", &["p1"], &files).unwrap();
+        assert_ne!(
+            fill_pins::fingerprint(&module("2"), "llvm", &["p1"], &files).unwrap(),
+            base
+        );
+        let unrelated = module("1").replace("o.tag(version = \"1\")", "o.tag(version = \"2\")");
+        assert_eq!(
+            fill_pins::fingerprint(&unrelated, "llvm", &["p1"], &files).unwrap(),
+            base
+        );
+    }
+
+    #[test]
+    fn a_json_input_keeps_only_its_pointers() {
+        let dir = tempdir("fill_pins");
+        let path = dir.path().join("pins.json");
+        let arg = format!("{}=/a,/b/c", dx_testing::path_text(&path));
+        let read = |text: &str| {
+            fs::write(&path, text).unwrap();
+            fill_pins::read_input(&arg)
+        };
+        let base = read(r#"{"a": 1, "b": {"c": [2], "d": 3}, "e": 4}"#).unwrap();
+        assert_eq!(base.path, arg);
+        assert_eq!(
+            read(r#"{"a": 1, "b": {"c": [2], "d": 5}, "e": 6}"#)
+                .unwrap()
+                .bytes,
+            base.bytes
+        );
+        assert_ne!(
+            read(r#"{"a": 1, "b": {"c": [7], "d": 3}, "e": 4}"#)
+                .unwrap()
+                .bytes,
+            base.bytes
+        );
+        let error = read(r#"{"a": 1}"#).unwrap_err();
+        assert!(error.ends_with("has no /b/c"), "{error}");
+    }
+
+    #[test]
     fn the_fingerprint_needs_every_override_patch_as_an_input() {
         let error =
             fill_pins::fingerprint(MODULE, "llvm", &["p1"], &[input("config/reset.bzl", "r")])

@@ -427,11 +427,27 @@ pub fn fingerprint(
             return Err(format!("{patch} of the {module} override is not an input"));
         }
     }
-    let declared = format!(
+    let mut declared = format!(
         "bazel_dep {module} {version}\npatches {}\nplatforms {}\n",
         patches.join(" "),
         platforms.join(" ")
     );
+    for (bzl, name) in parsed.extensions() {
+        if !label_path(bzl).is_ok_and(|path| files.iter().any(|file| file.path == path)) {
+            continue;
+        }
+        for (binding, _line) in parsed.extension_bindings(bzl, name) {
+            let prefix = format!("{binding}.");
+            for call in parsed
+                .calls()
+                .iter()
+                .filter(|call| call.name.starts_with(&prefix))
+            {
+                let text = parsed.source().get(call.span.clone()).unwrap_or_default();
+                let _infallible = writeln!(declared, "tag {bzl} {name} {text}");
+            }
+        }
+    }
     let _unused = stream.insert(String::new(), declared.into_bytes());
     for file in files {
         if stream
@@ -448,6 +464,30 @@ pub fn fingerprint(
         bytes.extend_from_slice(content);
     }
     Ok(dx_digest::sha256_hex(&bytes))
+}
+
+pub fn read_input(arg: &str) -> Result<Input, String> {
+    let Some((path, pointers)) = arg.split_once('=') else {
+        return std::fs::read(arg)
+            .map(|bytes| Input {
+                path: arg.to_owned(),
+                bytes,
+            })
+            .map_err(|error| format!("read {arg}: {error}"));
+    };
+    let document: serde_json::Value = serde_json::from_str(&read(Path::new(path))?)
+        .map_err(|error| format!("{path}: {error}"))?;
+    let mut bytes = Vec::new();
+    for pointer in pointers.split(',') {
+        let value = document
+            .pointer(pointer)
+            .ok_or_else(|| format!("{path} has no {pointer}"))?;
+        bytes.extend_from_slice(format!("{pointer}\0{value}\n").as_bytes());
+    }
+    Ok(Input {
+        path: arg.to_owned(),
+        bytes,
+    })
 }
 
 fn label_path(label: &str) -> Result<String, String> {

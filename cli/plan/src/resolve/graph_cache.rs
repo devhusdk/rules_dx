@@ -216,13 +216,11 @@ impl QueryRunner for PersistentGraphQuery<'_> {
             .and_then(|expression| with_loads(expression))
             .and_then(|expression| query_file(&expression));
         let start = Instant::now();
-        let raw = match &file {
-            Some(file) => self
-                .inner
-                .run_query(&packages_argv(argv, file.path()), cwd)?,
-            None => self.inner.run_query(argv, cwd)?,
+        let run = || match &file {
+            Some(file) => self.inner.run_query(&packages_argv(argv, file.path()), cwd),
+            None => self.inner.run_query(argv, cwd),
         };
-        let completed = self.complete(argv, cwd, raw, &[], start)?;
+        let completed = self.complete(argv, cwd, &run, &[], start)?;
         let mut result = completed.result;
         let errors = if result.code == Some(0i32) {
             Some(Vec::new())
@@ -275,14 +273,16 @@ impl PersistentGraphQuery<'_> {
         &self,
         argv: &[String],
         cwd: &Path,
-        result: QueryResult,
+        run: &dyn Fn() -> io::Result<QueryResult>,
         asked: &[String],
         start: Instant,
     ) -> io::Result<Completed> {
+        let first = run()?;
         let query = start.elapsed();
-        let completed = complete(self.inner, argv, cwd, result, asked)?;
+        let completed = complete(self.inner, argv, cwd, run, first, asked)?;
         *self.timing.borrow_mut() = Some(GraphTiming {
             closure: start.elapsed().saturating_sub(query),
+            fetched: completed.fetched,
             query,
             rounds: completed.rounds,
             unfetched: completed.unfetched,
@@ -326,10 +326,8 @@ impl PersistentGraphQuery<'_> {
                 return Ok(None);
             };
             let start = Instant::now();
-            let raw = self
-                .inner
-                .run_query(&packages_argv(argv, file.path()), cwd)?;
-            let completed = self.complete(argv, cwd, raw, &labels, start)?;
+            let run = || self.inner.run_query(&packages_argv(argv, file.path()), cwd);
+            let completed = self.complete(argv, cwd, &run, &labels, start)?;
             let result = completed.result;
             let found = if result.code == Some(0i32) {
                 Some(Vec::new())

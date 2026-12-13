@@ -239,8 +239,9 @@ fn resolve_plan(
 
 fn timing_line(timing: &GraphTiming) -> String {
     format!(
-        "dx: affected: rule graph query took {:.1}s; {} repos left unfetched, {:.1}s in {} queries for the labels their definitions name",
+        "dx: affected: rule graph query took {:.1}s; fetched for {} targets that use unfetched repos, {} repos left unfetched, {:.1}s in {} queries for the labels their definitions name",
         timing.query.as_secs_f64(),
+        timing.fetched,
         timing.unfetched,
         timing.closure.as_secs_f64(),
         timing.rounds

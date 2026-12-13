@@ -12,6 +12,7 @@ use std::time::Duration;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GraphTiming {
     pub closure: Duration,
+    pub fetched: usize,
     pub query: Duration,
     pub rounds: usize,
     pub unfetched: usize,
@@ -19,6 +20,7 @@ pub struct GraphTiming {
 
 pub(crate) struct Completed {
     pub(crate) described: bool,
+    pub(crate) fetched: usize,
     pub(crate) result: QueryResult,
     pub(crate) rounds: usize,
     pub(crate) unfetched: usize,
@@ -41,6 +43,30 @@ impl Definitions {
                 .get(repo.strip_prefix('@')?)
                 .map(String::as_str),
         }
+    }
+
+    fn named_by(&self, repo: &str) -> Vec<String> {
+        let extension = repo.rsplit_once('+').map(|(extension, _)| extension);
+        let resolved = |label: &String| {
+            let sibling = label
+                .strip_prefix('@')
+                .filter(|tail| !tail.starts_with('@'))
+                .and_then(|tail| tail.split_once("//"))
+                .filter(|(name, _)| !self.canonical.contains_key(*name))
+                .zip(extension)
+                .map(|((name, rest), extension)| (format!("{extension}+{name}"), rest))
+                .filter(|(sibling, _)| self.labels.contains_key(sibling));
+            match sibling {
+                Some((sibling, rest)) => format!("@@{sibling}//{rest}"),
+                None => label.clone(),
+            }
+        };
+        self.labels
+            .get(repo)
+            .into_iter()
+            .flatten()
+            .flat_map(|label| self.forms(&resolved(label)))
+            .collect()
     }
 
     fn forms(&self, label: &str) -> Vec<String> {
@@ -105,11 +131,22 @@ fn mod_output(
         .filter(|_| result.code == Some(0i32)))
 }
 
+fn is_label(text: &str) -> bool {
+    (text.starts_with("//") || text.starts_with('@'))
+        && text.contains("//")
+        && !text.contains(char::is_whitespace)
+}
+
 fn labels_in(value: &Value, out: &mut Vec<String>) {
     match value {
-        Value::String(text) if text.starts_with("//") || text.starts_with('@') => {
-            out.push(text.clone());
-        }
+        Value::String(text) if is_label(text) => out.push(text.clone()),
+        Value::String(text) => out.extend(
+            text.split('"')
+                .skip(1)
+                .step_by(2)
+                .filter(|quoted| is_label(quoted))
+                .map(str::to_owned),
+        ),
         Value::Array(items) => items.iter().for_each(|item| labels_in(item, out)),
         Value::Object(fields) => fields
             .iter()
@@ -164,12 +201,6 @@ fn definitions(
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter(|attribute| {
-                attribute
-                    .get("type")
-                    .and_then(Value::as_str)
-                    .is_some_and(|kind| kind.starts_with("LABEL"))
-            })
         {
             labels_in(attribute, &mut found);
         }
@@ -187,11 +218,67 @@ fn definitions(
     }))
 }
 
+fn is_module(repo: &str) -> bool {
+    !repo.starts_with('+') && repo.matches('+').count() <= 1
+}
+
+fn module_mappings(
+    runner: &dyn QueryRunner,
+    head: &[String],
+    cwd: &Path,
+    repos: &[&String],
+) -> io::Result<HashMap<String, Vec<String>>> {
+    let mut command = vec!["dump_repo_mapping"];
+    command.extend(repos.iter().map(|repo| repo.as_str()));
+    let Some(text) = mod_output(runner, head, &command, cwd)? else {
+        return Ok(HashMap::new());
+    };
+    Ok(repos
+        .iter()
+        .zip(text.lines())
+        .filter_map(|(repo, line)| {
+            let Ok(Value::Object(mapping)) = serde_json::from_str::<Value>(line) else {
+                return None;
+            };
+            let mut deps: Vec<String> = mapping
+                .values()
+                .filter_map(Value::as_str)
+                .filter(|dep| !dep.is_empty() && dep != repo)
+                .map(|dep| format!("@@{dep}//:BUILD"))
+                .collect();
+            deps.sort_unstable();
+            deps.dedup();
+            Some(((*repo).clone(), deps))
+        })
+        .collect())
+}
+
+fn fetch_for_host(
+    runner: &dyn QueryRunner,
+    head: &[String],
+    cwd: &Path,
+    users: &BTreeSet<&String>,
+) -> io::Result<()> {
+    let mut file = tempfile::NamedTempFile::new()?;
+    for user in users {
+        writeln!(file, "{user}")?;
+    }
+    let mut argv = head.to_vec();
+    argv.extend([
+        "fetch".to_owned(),
+        "--keep_going".to_owned(),
+        format!("--target_pattern_file={}", file.path().display()),
+    ]);
+    drop(runner.run_query(&argv, cwd)?);
+    Ok(())
+}
+
 #[derive(Default)]
 struct Known {
     nodes: HashSet<String>,
     referenced: BTreeMap<String, BTreeSet<String>>,
     repos: HashSet<String>,
+    users: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Known {
@@ -202,11 +289,16 @@ impl Known {
             }
             for input in record.inputs.iter().filter(|input| input.starts_with('@')) {
                 if let Some(repo) = defs.repo_of(input) {
-                    let _inserted = self
+                    let _referenced = self
                         .referenced
                         .entry(repo.to_owned())
                         .or_default()
                         .insert(input.to_string());
+                    let _user = self
+                        .users
+                        .entry(repo.to_owned())
+                        .or_default()
+                        .insert(record.name.clone());
                 }
             }
             self.nodes.extend(record.produced);
@@ -224,39 +316,55 @@ fn quoted_set(labels: &BTreeSet<String>) -> String {
     format!("set({})", quoted.join(" "))
 }
 
+fn known_in(result: &QueryResult, defs: &Definitions) -> Option<Known> {
+    let mut known = Known::default();
+    known.add(core::str::from_utf8(&result.stdout).ok()?, defs)?;
+    Some(known)
+}
+
 pub(crate) fn complete(
     runner: &dyn QueryRunner,
     argv: &[String],
     cwd: &Path,
-    mut result: QueryResult,
+    rerun: &dyn Fn() -> io::Result<QueryResult>,
+    first: QueryResult,
     asked: &[String],
 ) -> io::Result<Completed> {
-    let mut unfetched = unfetched_repos(&String::from_utf8_lossy(&result.stderr));
-    let unchanged = |kept| Completed {
-        described: true,
+    let unchanged = |kept, described| Completed {
+        described,
+        fetched: 0,
         result: kept,
         rounds: 0,
         unfetched: 0,
     };
+    let mut unfetched = unfetched_repos(&String::from_utf8_lossy(&first.stderr));
     if unfetched.is_empty() {
-        return Ok(unchanged(result));
+        return Ok(unchanged(first, true));
     }
-    let defs = match launcher_head(argv) {
-        Some(head) => definitions(runner, head, cwd)?,
-        None => None,
+    let Some(head) = launcher_head(argv) else {
+        return Ok(unchanged(first, false));
     };
-    let Some(defs) = defs else {
-        return Ok(Completed {
-            described: false,
-            ..unchanged(result)
-        });
+    let Some(defs) = definitions(runner, head, cwd)? else {
+        return Ok(unchanged(first, false));
     };
-    let mut known = Known::default();
-    let parsed = core::str::from_utf8(&result.stdout)
-        .ok()
-        .and_then(|text| known.add(text, &defs));
-    if parsed.is_none() {
-        return Ok(unchanged(result));
+    let Some(mut known) = known_in(&first, &defs) else {
+        return Ok(unchanged(first, false));
+    };
+    let users: BTreeSet<&String> = unfetched
+        .iter()
+        .filter_map(|repo| known.users.get(repo))
+        .flatten()
+        .collect();
+    let fetched = users.len();
+    let mut result = first;
+    if fetched > 0 {
+        fetch_for_host(runner, head, cwd, &users)?;
+        result = rerun()?;
+        unfetched = unfetched_repos(&String::from_utf8_lossy(&result.stderr));
+        let Some(again) = known_in(&result, &defs) else {
+            return Ok(unchanged(result, false));
+        };
+        known = again;
     }
     for label in asked {
         if let Some(repo) = defs.repo_of(label) {
@@ -270,16 +378,10 @@ pub(crate) fn complete(
     let mut queried: HashSet<String> = HashSet::new();
     let mut rounds = 0usize;
     loop {
-        let missing: Vec<&String> = unfetched
+        let wanted: BTreeSet<String> = unfetched
             .iter()
-            .filter(|repo| !known.repos.contains(*repo))
-            .collect();
-        let wanted: BTreeSet<String> = missing
-            .iter()
-            .filter(|repo| known.referenced.contains_key(**repo))
-            .filter_map(|repo| defs.labels.get(*repo))
-            .flatten()
-            .flat_map(|label| defs.forms(label))
+            .filter(|repo| !known.repos.contains(*repo) && known.referenced.contains_key(*repo))
+            .flat_map(|repo| defs.named_by(repo))
             .filter(|label| {
                 label.starts_with('@')
                     && !known.nodes.contains(label)
@@ -302,26 +404,31 @@ pub(crate) fn complete(
             .filter(|text| known.add(text, &defs).is_some())
         else {
             return Ok(Completed {
-                described: false,
-                ..unchanged(result)
+                fetched,
+                ..unchanged(result, false)
             });
         };
         unfetched.extend(unfetched_repos(&String::from_utf8_lossy(&round.stderr)));
         result.stdout.extend_from_slice(text.as_bytes());
         result.stderr.extend_from_slice(&round.stderr);
     }
-    let missing: BTreeSet<&String> = unfetched
+    let missing: Vec<&String> = unfetched
         .iter()
-        .filter(|repo| !known.repos.contains(*repo))
+        .filter(|repo| !known.repos.contains(*repo) && known.referenced.contains_key(*repo))
         .collect();
+    let modules: Vec<&String> = missing
+        .iter()
+        .copied()
+        .filter(|repo| is_module(repo))
+        .collect();
+    let mapped = if modules.is_empty() {
+        HashMap::new()
+    } else {
+        module_mappings(runner, head, cwd, &modules)?
+    };
     for repo in &missing {
-        let inputs: Vec<String> = defs
-            .labels
-            .get(*repo)
-            .into_iter()
-            .flatten()
-            .flat_map(|label| defs.forms(label))
-            .collect();
+        let mut inputs = defs.named_by(repo);
+        inputs.extend(mapped.get(*repo).into_iter().flatten().cloned());
         for label in known.referenced.get(*repo).into_iter().flatten() {
             let line = json!({"type": "RULE", "rule": {"name": label, "ruleInput": inputs}});
             if !result.stdout.ends_with(b"\n") && !result.stdout.is_empty() {
@@ -333,6 +440,7 @@ pub(crate) fn complete(
     }
     Ok(Completed {
         described: true,
+        fetched,
         result,
         rounds,
         unfetched: missing.len(),

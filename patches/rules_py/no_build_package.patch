@@ -23,26 +23,3 @@ index 1845e6d..59b12e1 100644
                  override_key = (normalize_name(package["name"]), package["version"])
                  pkg_override = package_overrides.get(override_key)
                  sbuild_console_scripts = package_console_scripts.get(override_key)
-diff --git a/uv/private/whl_install/repository.bzl b/uv/private/whl_install/repository.bzl
---- a/uv/private/whl_install/repository.bzl
-+++ b/uv/private/whl_install/repository.bzl
-@@ -228,8 +228,8 @@
-             ),
-         )
- 
--    # select_arms derives from prebuilds, so prebuilds alone decides.
--    if prebuilds and not default_target:
-+    # A no-build-package with no wheel installs nothing on any platform.
-+    if not default_target:
-         default_target = ":whl_missing"
-         content.append(
-             """
-@@ -247,8 +247,6 @@
-     # can pick a non-host wheel, forcing Gazelle to fetch it — defeating lazy
-     # fetching and failing outright if that wheel is unreachable/incompatible
-     # while the host's is valid.
--    if not prebuilds and not default_target:
--        fail("Cannot identify a wheel or sbuild of {} to analyze\n{}".format(repository_ctx.name, pprint(repository_ctx.attr)))
- 
-     # Only when no wheel matches does indexing take another wheel instead: the
-     # chain would otherwise end at `whl_missing`, making the whole manifest

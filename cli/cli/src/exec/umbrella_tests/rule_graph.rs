@@ -12,7 +12,7 @@ fn graph_calls(harness: &Harness) -> usize {
         .calls
         .borrow()
         .iter()
-        .filter(|argv| argv.last().map(String::as_str) == Some("kind('rule', //...)"))
+        .filter(|argv| argv.last().map(String::as_str) == Some("kind('rule', deps(//...))"))
         .count()
 }
 

@@ -281,3 +281,41 @@ fn a_changed_repo_selects_rules_whose_rule_class_it_defines() {
         strings(&["//:store", "//web:store_test"])
     );
 }
+
+#[test]
+fn a_changed_repo_selects_users_that_reach_it_through_other_external_repos() {
+    let scratch = dx_test_scratch::tempdir("dx-changed-chained-repo-");
+    let query = FakeQuery::new(vec![graph_with_kinds(&[
+        (
+            "//web:typecheck_test",
+            "ts_test",
+            &["@@aspect_rules_js++npm+npm_typescript//:tsc"],
+        ),
+        (
+            "@@aspect_rules_js++npm+npm_typescript//:tsc",
+            "js_binary",
+            &["@@aspect_rules_js++npm+npm_typescript//:tsc_worker"],
+        ),
+        (
+            "@@aspect_rules_js++npm+npm_typescript//:tsc_worker",
+            "js_binary",
+            &["@@aspect_rules_js+//js/private:js_binary.cjs.tpl"],
+        ),
+        ("//other:z_test", "sh_test", &["@@zlib+//:z"]),
+    ])]);
+    let selection = resolve_affected(
+        &[],
+        &BTreeSet::from(["aspect_rules_js+".to_owned()]),
+        scratch.path(),
+        &query,
+        &[],
+        &[],
+        None,
+    )
+    .expect("changed repo resolves");
+    let graph = selection.graph.as_ref().expect("graph");
+    assert_eq!(
+        graph.affected(&selection.targets),
+        strings(&["//web:typecheck_test"])
+    );
+}

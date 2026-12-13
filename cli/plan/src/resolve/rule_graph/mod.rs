@@ -5,7 +5,6 @@ use dx_process::SettinglessVerb;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-mod back_edges;
 mod load;
 mod ownership;
 mod reach;
@@ -17,16 +16,15 @@ mod test_selection;
 mod tests;
 mod unloaded;
 
-pub(crate) use back_edges::with_back_edges;
 pub use reach::Chain;
 pub(crate) use records::compact;
 pub(crate) use scope::{apparent_repo_matches, is_pattern};
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
 
-const EXPRESSION: &str = "kind('rule', //...)";
+const EXPRESSION: &str = "kind('rule', deps(//...))";
 
-const ROOT_EXPRESSION: &str = "kind('rule', //... + @dx_prebuilt//...)";
+const ROOT_EXPRESSION: &str = "kind('rule', deps(//... + @dx_prebuilt//...))";
 
 const SOURCE_EDGES: [&str; 6] = [
     "aspect_hints",

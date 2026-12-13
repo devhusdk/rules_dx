@@ -323,7 +323,7 @@ fn json_reports_the_external_repos_a_cargo_lock_update_changes() {
             "repos": ["@@rules_rs++crate+crates"],
         }])
     );
-    assert_eq!(*runner.expressions.borrow(), ["kind('rule', //...)"]);
+    assert_eq!(*runner.expressions.borrow(), ["kind('rule', deps(//...))"]);
 }
 
 #[test]

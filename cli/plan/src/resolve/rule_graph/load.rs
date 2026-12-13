@@ -1,4 +1,4 @@
-use super::records::parse_records;
+use super::records::{links, parse_records};
 use super::unloaded::broken_packages;
 use super::{Kind, Record, RuleGraph, Unloaded, expression, query_argv};
 use crate::resolve::{QueryFailure, QueryRunner, ResolveError};
@@ -35,7 +35,7 @@ impl RuleGraph {
         for (name, inputs) in external {
             for input in inputs
                 .iter()
-                .filter(|input| input.starts_with("//") || names.contains(&***input))
+                .filter(|input| links(name, input, |label| names.contains(label)))
             {
                 add_user(&mut self.users, input, name);
             }

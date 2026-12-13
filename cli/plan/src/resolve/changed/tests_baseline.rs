@@ -162,6 +162,34 @@ fn a_module_edit_asks_bazel_for_the_mapping_and_repos() {
 }
 
 #[test]
+fn a_rerun_on_the_same_module_files_reuses_the_module_state_bazel_gave_last() {
+    let scratch = dx_test_scratch::tempdir("dx-baseline-module-rerun-");
+    write(scratch.path(), "MODULE.bazel", "module(name = \"root\")\n").unwrap();
+    write(scratch.path(), "pkg/a.py", "x = 1\n").unwrap();
+    let repo = serde_json::json!({"canonicalName": "rules_go+", "repoRuleName": "http_archive"});
+    let answers = || {
+        FakeQuery::new(vec![
+            FakeQuery::ok("{\"\": \"\", \"rules_go\": \"rules_go+\"}"),
+            FakeQuery::ok(&repo.to_string()),
+        ])
+    };
+    let first = head_state(scratch.path(), &answers(), &[], None).expect("first");
+    write(scratch.path(), "pkg/a.py", "x = 2\n").unwrap();
+    let rerun = head_state(scratch.path(), &NeverQuery, &[], None).expect("rerun");
+    assert_eq!(rerun.module, first.module);
+    write(
+        scratch.path(),
+        "MODULE.bazel",
+        "module(name = \"root\")\nbazel_dep(name = \"rules_go\")\n",
+    )
+    .unwrap();
+    let query = answers();
+    let edited = head_state(scratch.path(), &query, &[], None).expect("edited");
+    assert_eq!(query.calls().len(), 2, "a module edit asks bazel again");
+    assert_eq!(edited.module, first.module);
+}
+
+#[test]
 fn config_registration_and_outside_override_changes_run_everything() {
     let scratch = dx_test_scratch::tempdir("dx-baseline-full-");
     let base = state(&[(HUB, "1")]);

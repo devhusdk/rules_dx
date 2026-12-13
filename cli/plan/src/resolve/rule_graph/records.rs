@@ -3,7 +3,7 @@ use crate::resolve::graph_cache::par_map;
 use crate::resolve::{QueryFailure, ResolveError};
 use alloc::sync::Arc;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 pub(super) fn is_test_kind(kind: &str) -> bool {
     kind.ends_with("_test")
@@ -22,12 +22,28 @@ fn strings_of(rule: &Value, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+pub(super) fn links(name: &str, input: &str, is_rule_or_output: impl Fn(&str) -> bool) -> bool {
+    repo_of(input) != repo_of(name) || is_rule_or_output(input)
+}
+
+fn repo_of(label: &str) -> Option<&str> {
+    label.split_once("//").map(|(repo, _)| repo)
+}
+
 fn record_of(value: &Value) -> Option<Record> {
     let rule = value.get("rule")?;
     let name = rule.get("name").and_then(Value::as_str)?.to_owned();
     let inputs: Vec<Arc<str>> = strings_of(rule, "ruleInput")
         .into_iter()
         .map(Arc::from)
+        .chain(
+            rule.get("ruleClassKey")
+                .and_then(Value::as_str)
+                .and_then(|key| key.split_once('%'))
+                .map(|(bzl, _)| bzl)
+                .filter(|bzl| bzl.starts_with('@'))
+                .map(Arc::from),
+        )
         .collect();
     if name.starts_with('@') {
         return Some(Record {
@@ -43,15 +59,6 @@ fn record_of(value: &Value) -> Option<Record> {
             upstream: Vec::new(),
         });
     }
-    let mut inputs = inputs;
-    inputs.extend(
-        rule.get("ruleClassKey")
-            .and_then(Value::as_str)
-            .and_then(|key| key.split_once('%'))
-            .map(|(bzl, _)| bzl)
-            .filter(|bzl| bzl.starts_with('@'))
-            .map(Arc::from),
-    );
     let tags = tags_of(rule);
     let kind = rule
         .get("ruleClass")
@@ -179,6 +186,17 @@ pub(crate) fn compact(text: &str) -> Option<Vec<u8>> {
     let mut records = Vec::with_capacity(parsed.len());
     for entry in parsed {
         records.extend(entry?);
+    }
+    let nodes: HashSet<String> = records
+        .iter()
+        .flat_map(|record| core::iter::once(&record.name).chain(&record.produced))
+        .cloned()
+        .collect();
+    for Record { name, inputs, .. } in records
+        .iter_mut()
+        .filter(|record| record.name.starts_with('@'))
+    {
+        inputs.retain(|input| links(name, input, |label| nodes.contains(label)));
     }
     let mut strings = Interner::default();
     let mut body = Vec::new();

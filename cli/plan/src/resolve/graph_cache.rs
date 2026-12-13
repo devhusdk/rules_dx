@@ -6,8 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::changed::digest_table;
 use super::module_scan::ModuleScan;
-use super::rule_graph::{compact, is_graph_query, with_back_edges};
-use super::types::KEEP_GOING_PARTIAL;
+use super::rule_graph::{compact, is_graph_query};
 use super::{QueryResult, QueryRunner};
 use crate::stamp_key::{self, Host};
 use dx_adopt::load_graph;
@@ -22,7 +21,7 @@ use std::panic;
 use std::sync::{LazyLock, Mutex};
 use std::thread;
 
-const FORMAT: &str = "dx-rule-graph-v6";
+const FORMAT: &str = "dx-rule-graph-v7";
 
 const KEEP: usize = 4;
 
@@ -182,9 +181,7 @@ impl QueryRunner for PersistentGraphQuery<'_> {
             });
         }
         let mut result = self.inner.run_query(argv, cwd)?;
-        let complete = matches!(result.code, Some(0i32 | KEEP_GOING_PARTIAL))
-            && with_back_edges(self.inner, argv, cwd, &mut result.stdout)?;
-        if complete && result.code == Some(0i32) {
+        if result.code == Some(0i32) {
             if let Some(records) = core::str::from_utf8(&result.stdout).ok().and_then(compact) {
                 result.stdout = records;
             }

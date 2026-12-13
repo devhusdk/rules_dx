@@ -490,7 +490,7 @@ fn the_universe_query_never_names_rdeps_or_external_repos() {
     let graph = graph();
     let (_, runner) = run(dir.path(), Command::Build, &[&graph]);
     for expression in runner.expressions.borrow().iter() {
-        assert_eq!(expression, "kind('rule', //...)");
+        assert_eq!(expression, "kind('rule', deps(//...))");
     }
 }
 

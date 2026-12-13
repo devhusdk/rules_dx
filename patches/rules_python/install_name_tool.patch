@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/rules_python#4528 (install_name_tool); none for the batched pycache mkdir
+Upstream: bazel-contrib/rules_python#4528, bazel-contrib/rules_python#4656, bazel-contrib/rules_python#4657
 --- a/python/private/python_repository.bzl
 +++ b/python/private/python_repository.bzl
 @@ -114,6 +114,7 @@

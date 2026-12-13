@@ -1,4 +1,4 @@
-Upstream: bazelbuild/rules_android (no PR yet)
+Upstream: bazelbuild/rules_android#619, bazelbuild/rules_android#620
 --- a/rules/android_application/BUILD
 +++ b/rules/android_application/BUILD
 @@ -33,6 +33,7 @@

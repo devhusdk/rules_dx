@@ -1,3 +1,4 @@
+Upstream: aspect-build/rules_py#1783, aspect-build/rules_py#1784
 diff --git a/uv/private/extension/defs.bzl b/uv/private/extension/defs.bzl
 index 1845e6d..59b12e1 100644
 --- a/uv/private/extension/defs.bzl

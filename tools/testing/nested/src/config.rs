@@ -51,7 +51,6 @@ impl Config {
         let tmpdir = env_path(lookup, TMPDIR_ENV).ok_or_else(|| {
             format!("{TMPDIR_ENV} is not set; a nested Bazel runs only inside a test")
         })?;
-        let root = nested_root(Os::host(), &tmpdir);
         let heap = text("DX_NESTED_BAZEL_HEAP")
             .filter(|heap| !heap.is_empty())
             .unwrap_or_else(|| DEFAULT_HEAP.to_owned());
@@ -72,6 +71,7 @@ impl Config {
             ),
             _ => None,
         };
+        let root = nested_root(Os::host(), &tmpdir, shared.as_deref());
         let limit = match text(SHARED_LIMIT_ENV).filter(|limit| !limit.is_empty()) {
             Some(limit) => limit
                 .parse()

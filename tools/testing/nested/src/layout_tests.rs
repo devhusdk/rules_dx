@@ -9,10 +9,27 @@ use std::path::Path;
 #[test]
 fn nested_root_is_hashed_only_on_windows() {
     let tmpdir = Path::new("/t/tmp");
-    assert_eq!(nested_root(Os::Linux, tmpdir), tmpdir.join("nested"));
-    assert_eq!(nested_root(Os::Macos, tmpdir), tmpdir.join("nested"));
-    assert_eq!(nested_root(Os::Windows, tmpdir), windows_root(tmpdir));
-    assert_ne!(nested_root(Os::Windows, tmpdir), tmpdir.join("nested"));
+    assert_eq!(nested_root(Os::Linux, tmpdir, None), tmpdir.join("nested"));
+    assert_eq!(nested_root(Os::Macos, tmpdir, None), tmpdir.join("nested"));
+    assert_eq!(
+        nested_root(Os::Windows, tmpdir, None),
+        windows_root(tmpdir, None)
+    );
+    assert_ne!(
+        nested_root(Os::Windows, tmpdir, None),
+        tmpdir.join("nested")
+    );
+}
+
+#[test]
+fn the_windows_root_sits_on_the_shared_drive_when_there_is_one() {
+    let tmpdir = Path::new("C:/bz/x/_tmp/abc");
+    let shared = Path::new("D:/dx-nested");
+    let on_shared = windows_root(tmpdir, Some(shared));
+    let on_tmp = windows_root(tmpdir, None);
+    assert!(on_shared.starts_with("D:/"), "{on_shared:?}");
+    assert!(on_tmp.starts_with("C:/"), "{on_tmp:?}");
+    assert_eq!(on_shared.file_name(), on_tmp.file_name());
 }
 
 #[test]

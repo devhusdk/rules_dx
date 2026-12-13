@@ -56,7 +56,10 @@ const TARGET_SET_ENV: &[&str] = &[
 fn the_config_derives_the_root_from_the_test_tmpdir_and_fails_without_one() {
     let fixture = Fixture::new();
     let tmpdir = fixture.tmpdir();
-    assert_eq!(fixture.config(&[]).root, nested_root(Os::host(), &tmpdir));
+    assert_eq!(
+        fixture.config(&[]).root,
+        nested_root(Os::host(), &tmpdir, None)
+    );
     let bazel = fixture.dir.path().join("bazel").into_os_string();
     let error =
         Config::from_parts(&lookup(vec![(PINNED_ENV, bazel)]), &resolve).expect_err("no tmpdir");

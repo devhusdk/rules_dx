@@ -151,6 +151,20 @@ fn resolve_plan(
         },
         (Ok(Some(entry)), Ok(head)) => compare(&entry.1, head, workspace),
     };
+    let graph_key = baseline_key(&[&key, "rule-graph"]);
+    if comparison.full_run.is_empty() && comparison.repos.is_empty() {
+        match store.load(&graph_key) {
+            Ok(Some(graph)) => query_runner.offer_graph(graph),
+            Ok(None) => {}
+            Err(error) => dx_output::write_stderr(
+                err,
+                format_args!(
+                    "dx: warning: affected: cannot load the rule graph: {}\n",
+                    error.message()
+                ),
+            ),
+        }
+    }
     let mut keys = vec![key];
     if invocation.command == Command::Check && invocation.coverage {
         let mut plain = invocation.clone();
@@ -159,6 +173,7 @@ fn resolve_plan(
     }
     let pending = head.ok().map(|head| Pending {
         blob: head.encode(),
+        graph: None,
         keys,
         store,
     });
@@ -201,11 +216,13 @@ fn resolve_plan(
         )?;
     }
     plan.queried_bazel = query_runner.bazel_runs() != runs;
-    Ok((plan, pending))
+    let graph = query_runner.served_graph();
+    Ok((plan, pending.map(|pending| Pending { graph, ..pending })))
 }
 
 struct Pending {
     blob: Vec<u8>,
+    graph: Option<Vec<u8>>,
     keys: Vec<String>,
     store: Baselines,
 }
@@ -255,6 +272,19 @@ fn save_baseline(code: i32, pending: Option<Pending>, err: &mut dyn Write) {
         return;
     };
     for key in &pending.keys {
+        if let Some(graph) = &pending.graph
+            && let Err(error) = pending
+                .store
+                .save(&baseline_key(&[key, "rule-graph"]), graph)
+        {
+            dx_output::write_stderr(
+                err,
+                format_args!(
+                    "dx: warning: affected: cannot save the rule graph: {}\n",
+                    error.message()
+                ),
+            );
+        }
         if let Err(error) = pending.store.save(key, &pending.blob) {
             dx_output::write_stderr(
                 err,

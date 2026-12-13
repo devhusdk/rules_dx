@@ -190,6 +190,14 @@ pub trait QueryRunner {
         self.run_query(argv, cwd)
     }
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult>;
+
+    #[inline]
+    fn offer_graph(&self, _graph: Vec<u8>) {}
+
+    #[inline]
+    fn served_graph(&self) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 // LCOV_EXCL_START - reason: test guard, issue: 1055

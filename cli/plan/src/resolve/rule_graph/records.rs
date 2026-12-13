@@ -178,6 +178,10 @@ fn encode_record<'a>(record: &'a Record, strings: &mut Interner<'a>, out: &mut V
 }
 
 pub(crate) fn compact(text: &str) -> Option<Vec<u8>> {
+    Some(encode(&json_records(text)?))
+}
+
+pub(super) fn json_records(text: &str) -> Option<Vec<Record>> {
     let lines = lines_of(text);
     let parsed = par_map(&lines, |line| {
         let value = serde_json::from_str::<Value>(line).ok()?;
@@ -198,10 +202,14 @@ pub(crate) fn compact(text: &str) -> Option<Vec<u8>> {
     {
         inputs.retain(|input| links(name, input, |label| nodes.contains(label)));
     }
+    Some(records)
+}
+
+pub(super) fn encode(records: &[Record]) -> Vec<u8> {
     let mut strings = Interner::default();
     let mut body = Vec::new();
     put(&mut body, records.len());
-    for record in &records {
+    for record in records {
         encode_record(record, &mut strings, &mut body);
     }
     let mut out = COMPACT_HEADER.to_vec();
@@ -211,7 +219,13 @@ pub(crate) fn compact(text: &str) -> Option<Vec<u8>> {
         out.extend_from_slice(entry.as_bytes());
     }
     out.extend_from_slice(&body);
-    Some(out)
+    out
+}
+
+pub(super) fn compact_records(bytes: &[u8]) -> Option<Vec<Record>> {
+    decode(bytes.strip_prefix(COMPACT_HEADER)?)?
+        .into_iter()
+        .collect()
 }
 
 struct Reader<'a> {

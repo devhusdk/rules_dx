@@ -107,10 +107,10 @@ end
 function M.write(modules)
   local sources = read_sources(assert(os.getenv("DX_LDOC_SRCS"), "DX_LDOC_SRCS is not set"))
   local out = assert(os.getenv("DX_LDOC_OUT"), "DX_LDOC_OUT is not set")
-  local cwd = require("lfs").currentdir()
+  local cwd = require("lfs").currentdir():gsub("\\", "/")
   local result = {}
   for module in modules:iter() do
-    local file = module.file
+    local file = module.file:gsub("\\", "/")
     if file:sub(1, #cwd + 1) == cwd .. "/" then
       file = file:sub(#cwd + 2)
     end

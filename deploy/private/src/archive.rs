@@ -1188,7 +1188,10 @@ mod tests {
         );
         assert_eq!(
             archive_modes(&out).expect("modes"),
-            vec![("p/b=c.txt".to_owned(), 0o644), ("p/run.sh".to_owned(), 0o755)]
+            vec![
+                ("p/b=c.txt".to_owned(), 0o644),
+                ("p/run.sh".to_owned(), 0o755)
+            ]
         );
         assert_eq!(
             archive_read_member(&out, "p/run.sh").expect("member"),

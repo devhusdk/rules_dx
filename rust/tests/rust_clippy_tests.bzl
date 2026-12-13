@@ -1,6 +1,7 @@
 """Tests of the dx clippy aspect."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT_CONFIG")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//rust/private/quality:rust_clippy.bzl", "ALLOW_UNSAFE_CODE", "DxClippyInfo", "dx_clippy_aspect", "test_crate_flags")
 
@@ -94,5 +95,6 @@ def _clippy_linker_inputs_test_impl(ctx):
 clippy_linker_inputs_test = analysistest.make(
     _clippy_linker_inputs_test_impl,
     attrs = {"native": attr.label(doc = "A native library the crate under test links.")},
+    config_settings = MSVC_STATIC_CRT_CONFIG,
     extra_target_under_test_aspects = [dx_clippy_aspect],
 )

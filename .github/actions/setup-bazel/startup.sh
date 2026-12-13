@@ -8,10 +8,12 @@ case "${RUNNER_OS:?}" in
     else
       root=C:/bz
     fi
+    root_option="startup:windows"
     rcs=("${HOME}/.bazelrc" "$(cygpath -u "${USERPROFILE:?}")/.bazelrc")
     ;;
   *)
     root="${DISK_ROOT:+${DISK_ROOT}/bazel}"
+    root_option="startup"
     rcs=("${HOME}/.bazelrc")
     ;;
 esac
@@ -29,7 +31,7 @@ for rc in "${rcs[@]}"; do
       printf '%s\n' "${kept}"
     fi
     if [[ -n "${root}" ]]; then
-      echo "startup --output_user_root=${root}"
+      echo "${root_option} --output_user_root=${root}"
     fi
     if [[ "${REMOTE_REPO_CONTENTS_CACHE:-}" == true ]]; then
       echo "startup --experimental_remote_repo_contents_cache"

@@ -239,6 +239,7 @@ fn resolving_line_uses_the_summary_base() {
         unscoped: false,
         skipped_packages: Vec::new(),
         whole_repo: false,
+        why: Vec::new(),
         widened: Vec::new(),
     };
     assert!(
@@ -379,6 +380,7 @@ fn scopes_narrow_the_affected_plan() {
         unscoped: false,
         skipped_packages: Vec::new(),
         whole_repo: false,
+        why: Vec::new(),
         widened: Vec::new(),
     };
     narrow_to_scope(&mut plan, &labels(&["//svc/api/...", "//svc:bin"]));
@@ -549,4 +551,72 @@ fn local_path_override_change_outside_the_workspace_widens() {
     let (plan, _) = run(&workspace, Command::Test, &[&graph()]);
     assert_eq!(plan.targets, ["//a:t"]);
     assert_eq!(plan.widened[0].reason, "local_path_override ../lib");
+}
+
+#[test]
+fn shadow_relay_reports_failed_and_rebuilt_targets_outside_the_selection() {
+    let mut plan = widened_plan(&[]);
+    plan.targets = vec!["//a:lib".to_owned(), "//b:all".to_owned()];
+    plan.tests = vec!["//a:t".to_owned()];
+    let stream = [
+        json!({"event": "command_started", "command": "test"}),
+        json!({"event": "test_outcome", "target": "//a:t", "outcome": "failed"}),
+        json!({"event": "test_outcome", "target": "//b:x", "outcome": "passed", "cached": true}),
+        json!({"event": "test_outcome", "target": "//c:old", "outcome": "failed", "final": false}),
+        json!({"event": "test_outcome", "target": "//c:t", "outcome": "passed", "cached": false}),
+        json!({"event": "test_outcome", "target": "//d:t", "outcome": "timeout"}),
+        json!({"event": "build_failure", "target": "//d:t"}),
+        json!({"event": "diagnostic", "severity": "error", "origins": [{"producer": "p", "target": "//e:lib", "configuration": "c"}]}),
+        json!({"event": "diagnostic", "severity": "warning", "origins": [{"producer": "p", "target": "//f:lib", "configuration": "c"}]}),
+        json!({"event": "command_finished", "exit_code": 1, "status": "failed"}),
+    ]
+    .iter()
+    .map(Value::to_string)
+    .collect::<Vec<_>>()
+    .join("\n");
+    let mut sink: Vec<u8> = Vec::new();
+    {
+        let mut relay = ShadowRelay::new(&mut sink, &plan, json!({"shadow": true}));
+        for chunk in stream.as_bytes().chunks(7) {
+            relay.write_all(chunk).expect("write");
+        }
+        relay.write_all(b"\n").expect("write");
+        relay.finish().expect("finish");
+    }
+    let text = String::from_utf8(sink).expect("utf8");
+    let events: Vec<Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("json"))
+        .collect();
+    assert_eq!(events.len(), 10);
+    assert_eq!(events[0]["affected"], json!({"shadow": true}));
+    assert_eq!(
+        events[9]["shadow"],
+        json!({
+            "selected": 2,
+            "missed": [
+                {"target": "//d:t", "outcome": "failed"},
+                {"target": "//e:lib", "outcome": "failed"},
+                {"target": "//c:t", "outcome": "rebuilt"},
+            ],
+        })
+    );
+}
+
+#[test]
+fn shadow_relay_reports_nothing_missed_for_a_whole_repo_selection() {
+    let mut plan = widened_plan(&[]);
+    plan.whole_repo = true;
+    plan.targets = vec!["//...".to_owned()];
+    let mut sink: Vec<u8> = Vec::new();
+    {
+        let mut relay = ShadowRelay::new(&mut sink, &plan, json!({}));
+        relay
+            .write_all(b"{\"event\":\"build_failure\",\"target\":\"//z:z\"}\n{\"event\":\"command_finished\"}\n")
+            .expect("write");
+        relay.finish().expect("finish");
+    }
+    let text = String::from_utf8(sink).expect("utf8");
+    let last: Value = serde_json::from_str(text.lines().last().expect("line")).expect("json");
+    assert_eq!(last["shadow"], json!({"selected": 1, "missed": []}));
 }

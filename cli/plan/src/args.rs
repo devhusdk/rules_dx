@@ -75,6 +75,12 @@ pub enum ArgsError {
     NeedsJson { option: &'static str },
     #[error("option \"--plan-only\" requires \"--affected\" or a scope")]
     PlanOnlyNeedsAffected,
+    #[error("option \"--shadow\" requires \"--affected\"")]
+    ShadowNeedsAffected,
+    #[error(
+        "option \"--shadow\" runs everything unchanged; it cannot be combined with --apply or --plan-only"
+    )]
+    ShadowIsReadOnly,
     #[error("option \"--platforms\" lints only; it cannot be combined with --apply or --diff")]
     PlatformsNeedCheck,
     #[error(

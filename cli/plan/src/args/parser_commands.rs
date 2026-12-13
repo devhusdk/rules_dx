@@ -20,7 +20,7 @@ fn assert_unsupported(words: &[&str], option: &str) {
     }
 }
 
-const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 10] = [
+const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 11] = [
     ("--breaking-against", &["--breaking-against"], &["lint"]),
     (
         "--lint-scope",
@@ -30,6 +30,11 @@ const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 10] = [
     (
         "--plan-only",
         &["--affected", "--plan-only"],
+        &["build", "test", "coverage", "check"],
+    ),
+    (
+        "--shadow",
+        &["--affected", "--shadow"],
         &["build", "test", "coverage", "check"],
     ),
     ("--online", &["--online"], &["lint"]),

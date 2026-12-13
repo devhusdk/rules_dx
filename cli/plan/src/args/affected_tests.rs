@@ -211,3 +211,36 @@ fn check_coverage_takes_the_affected_or_the_whole_repository_scope() {
         );
     }
 }
+
+#[test]
+fn shadow_needs_affected_and_does_not_combine_with_apply_or_plan_only() {
+    for command in ["build", "test", "coverage", "check"] {
+        let shadow = parse(&strings(&[command, "--affected", "--shadow"])).expect("shadow");
+        assert!(shadow.shadow, "{command}");
+        assert!(
+            !parse(&strings(&[command, "--affected"]))
+                .expect("plain")
+                .shadow
+        );
+        assert_eq!(
+            parse(&strings(&[command, "--shadow"])),
+            Err(ArgsError::ShadowNeedsAffected)
+        );
+        assert_eq!(
+            parse(&strings(&[
+                command,
+                "--affected",
+                "--shadow",
+                "--plan-only"
+            ])),
+            Err(ArgsError::ShadowIsReadOnly)
+        );
+    }
+    assert_eq!(
+        parse(&strings(&["check", "--affected", "--shadow", "--apply"])),
+        Err(ArgsError::ShadowIsReadOnly)
+    );
+    for command in ["lint", "format", "typecheck", "deploy"] {
+        drop(parse(&strings(&[command, "--affected", "--shadow"])).unwrap_err());
+    }
+}

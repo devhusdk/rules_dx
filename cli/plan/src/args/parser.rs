@@ -342,6 +342,7 @@ where
         base,
         lint_scope,
         plan_only,
+        shadow,
         serve,
         port,
         host,
@@ -442,6 +443,12 @@ where
     }
     if plan_only && !affected && (command == Command::Check || targets.is_empty()) {
         return Err(ArgsError::PlanOnlyNeedsAffected);
+    }
+    if shadow && !affected {
+        return Err(ArgsError::ShadowNeedsAffected);
+    }
+    if shadow && (apply || plan_only) {
+        return Err(ArgsError::ShadowIsReadOnly);
     }
     if affected && here {
         return Err(ArgsError::AffectedWithHere);
@@ -800,6 +807,7 @@ where
         affected,
         lint_closure: lint_scope.as_deref() == Some("closure"),
         plan_only,
+        shadow,
         affected_handoff: None,
         serve,
         port,

@@ -1,4 +1,7 @@
-use super::model::{AffectedPlan, BAZEL_LOCK, LintScope, audit_owned, lint_scope, tests_only};
+use super::model::{
+    AffectedPlan, BAZEL_LOCK, Cause, LintScope, Why, audit_owned, label_path, lint_scope,
+    tests_only,
+};
 use core::mem;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -9,8 +12,8 @@ use dx_plan::args::Command;
 use dx_plan::plan::registry;
 use dx_plan::resolve::base::PlanError;
 use dx_plan::resolve::{
-    AffectedSelection, AspectWidening, Baseline, Comparison, QueryRunner, RuleGraph, WidenedScope,
-    exclude, resolve_affected,
+    AffectedSelection, AspectWidening, Baseline, Chain, Comparison, QueryRunner, RuleGraph,
+    WidenedScope, exclude, resolve_affected,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -140,6 +143,7 @@ pub(crate) fn plan(
         unscoped: false,
         skipped_packages: Vec::new(),
         whole_repo: false,
+        why: Vec::new(),
         widened: Vec::new(),
     };
     if !full_run.is_empty() {
@@ -164,6 +168,7 @@ pub(crate) fn plan(
             startup_options,
             scoping,
         )?;
+        explain(&mut plan, &[]);
         return Ok(plan);
     }
     if diff.is_empty() && repos.is_empty() {
@@ -171,6 +176,7 @@ pub(crate) fn plan(
     }
     if command == Command::Generate {
         plan.targets = generate_scope(workspace, &plan.changed_files);
+        explain(&mut plan, &[]);
         return Ok(plan);
     }
     let mut selection = resolve_affected(
@@ -202,8 +208,10 @@ pub(crate) fn plan(
             startup_options,
             scoping,
         )?;
+        explain(&mut plan, &[]);
         return Ok(plan);
     }
+    let seeds = selection.targets.clone();
     scope_to_graph(
         &mut plan,
         &mut selection,
@@ -229,7 +237,131 @@ pub(crate) fn plan(
             startup_options,
         )?;
     }
+    explain(&mut plan, &seeds);
     Ok(plan)
+}
+
+fn explain(plan: &mut AffectedPlan, seeds: &[String]) {
+    if plan.whole_repo {
+        plan.why = plan
+            .widened
+            .iter()
+            .filter(|entry| entry.scope == "//..." && entry.repos.is_empty())
+            .map(|entry| Why {
+                cause: Some(Cause::Scope(entry.scope.clone())),
+                chain: Vec::new(),
+                reason: entry.reason.clone(),
+                target: entry.scope.clone(),
+            })
+            .collect();
+        return;
+    }
+    let mut wanted: Vec<String> = plan
+        .targets
+        .iter()
+        .chain(&plan.tests)
+        .chain(plan.coverage_tests.iter().flatten())
+        .cloned()
+        .collect();
+    wanted.sort();
+    wanted.dedup();
+    let chains = plan
+        .graph
+        .as_ref()
+        .map(|graph| graph.chains(seeds, &wanted))
+        .unwrap_or_default();
+    let why = wanted
+        .into_iter()
+        .map(|target| match chains.get(&target) {
+            Some(chain) => chained(plan, &target, chain),
+            None => unchained(plan, target),
+        })
+        .collect();
+    plan.why = why;
+}
+
+fn chained(plan: &AffectedPlan, target: &str, chain: &Chain) -> Why {
+    let origin = chain.origin.as_str();
+    let mut steps = chain.path.clone();
+    let (cause, reason) = if let Some(entry) = plan
+        .widened
+        .iter()
+        .find(|entry| entry.repos.is_empty() && entry.scope == origin)
+    {
+        (Some(Cause::Scope(origin.to_owned())), entry.reason.clone())
+    } else if let Some(rest) = origin.strip_prefix("@@") {
+        let repo = rest.split_once("//").map_or(rest, |(name, _)| name);
+        let reason = plan
+            .widened
+            .iter()
+            .find(|entry| {
+                entry
+                    .repos
+                    .iter()
+                    .any(|owner| origin.starts_with(&format!("{owner}//")))
+            })
+            .map_or_else(
+                || format!("changed external repo {repo}"),
+                |entry| entry.reason.clone(),
+            );
+        (Some(Cause::Repo(format!("@@{repo}"))), reason)
+    } else if let Some(path) = label_path(origin).filter(|path| plan.changed_files.contains(path)) {
+        let reason = format!("changed file {path}");
+        (Some(Cause::Path(path)), reason)
+    } else if let Some((label, path)) = plan.graph.as_ref().and_then(|graph| {
+        graph.inputs_declared_by(origin).iter().find_map(|input| {
+            label_path(input)
+                .filter(|path| plan.changed_files.contains(path))
+                .map(|path| (input.clone(), path))
+        })
+    }) {
+        steps.insert(0, label);
+        let reason = format!("changed file {path}");
+        (Some(Cause::Path(path)), reason)
+    } else {
+        (None, format!("changed input {origin}"))
+    };
+    Why {
+        cause,
+        chain: steps,
+        reason,
+        target: target.to_owned(),
+    }
+}
+
+fn unchained(plan: &AffectedPlan, target: String) -> Why {
+    let widened = plan.widened.iter().find(|entry| {
+        entry.repos.is_empty() && (entry.scope == target || entry.scope.starts_with("kind("))
+    });
+    if let Some(entry) = widened {
+        return Why {
+            cause: Some(Cause::Scope(entry.scope.clone())),
+            chain: vec![target.clone()],
+            reason: entry.reason.clone(),
+            target,
+        };
+    }
+    let package = target
+        .strip_prefix("//")
+        .and_then(|rest| rest.split_once(':'))
+        .map_or("", |(package, _)| package);
+    let file = plan.changed_files.iter().find(|file| {
+        package.is_empty() || file.as_str() == package || file.starts_with(&format!("{package}/"))
+    });
+    match file {
+        Some(file) => Why {
+            cause: Some(Cause::Path(file.clone())),
+            chain: vec![target.clone()],
+            reason: format!("owner or test of changed file {file}"),
+            target,
+        },
+        None => Why {
+            cause: None,
+            chain: vec![target.clone()],
+            reason: "owner or test of a changed input".to_owned(),
+            target,
+        },
+    }
 }
 
 pub(super) fn whole_repo_plan(

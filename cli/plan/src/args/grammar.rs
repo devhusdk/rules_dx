@@ -224,6 +224,7 @@ pub(crate) struct Flags {
     pub repo: Option<String>,
     pub report: Vec<ReportRequest>,
     pub serve: bool,
+    pub shadow: bool,
     pub since: Option<String>,
     pub timings: bool,
     pub to: Option<String>,
@@ -613,6 +614,14 @@ flag_group! {
     PlanOnlyFlag, {
         #[arg(long = "plan-only", overrides_with = "plan_only", help = "Print the targets that would run (affected, or the given scopes) and exit without building")]
         plan_only: bool,
+    }
+}
+
+flag_group! {
+    const
+    ShadowFlag, {
+        #[arg(long, overrides_with = "shadow", help = "With --affected, run everything as usual and report the affected selection and any target it would have missed")]
+        shadow: bool,
     }
 }
 
@@ -1042,6 +1051,7 @@ command_args! {
         since: SinceFlag,
         base: BaseFlag,
         plan_only: PlanOnlyFlag,
+        shadow: ShadowFlag,
     };
     Test => 7, BazelTail, {
         output: OutputFlag,
@@ -1054,6 +1064,7 @@ command_args! {
         since: SinceFlag,
         base: BaseFlag,
         plan_only: PlanOnlyFlag,
+        shadow: ShadowFlag,
     };
     Coverage => 8, BazelTail, {
         output: OutputFlag,
@@ -1065,6 +1076,7 @@ command_args! {
         since: SinceFlag,
         base: BaseFlag,
         plan_only: PlanOnlyFlag,
+        shadow: ShadowFlag,
     };
     Bench => 9, BazelTail, {
         output: OutputFlag,
@@ -1099,6 +1111,7 @@ command_args! {
         since: SinceFlag,
         base: BaseFlag,
         plan_only: PlanOnlyFlag,
+        shadow: ShadowFlag,
         coverage: CoverageFlag,
         lint_scope: LintScopeFlag,
     };

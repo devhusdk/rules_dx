@@ -1,12 +1,13 @@
 mod model;
 mod scope;
+mod shadow;
 #[cfg(test)]
 mod tests;
 
 use super::execute;
 use super::umbrella::lint_commits;
 use dx_exec_core::common::{
-    Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed,
+    Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed, set_field,
 };
 use dx_output::{FinishedCounts, OutputMode, command_finished, command_started};
 use dx_path::posix;
@@ -18,9 +19,12 @@ use dx_plan::resolve::{
     Baseline, BaselineStore as _, Comparison, LocalBaselineStore, QueryRunner, RuleGraph,
     baseline_id, baseline_key, compare, exclude, head_state, resolve,
 };
-use model::{AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, resolving_line};
+use model::{
+    AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, WHY_LINES_SHOWN, resolving_line,
+};
 use scope::{Changes, Scoping, plan};
-use serde_json::Value;
+use serde_json::{Value, json};
+use shadow::ShadowRelay;
 use std::env;
 use std::io;
 use std::io::Write;
@@ -362,6 +366,59 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(resolved) => resolved,
         Err(failure) => return report(&failure, invocation.output, out, err),
     };
+    if invocation.shadow {
+        if text {
+            announce(&plan, err);
+        }
+        let mut next = invocation.clone();
+        next.affected = false;
+        next.shadow = false;
+        let code = if invocation.output == OutputMode::Json {
+            let mut affected = plan.json(invocation.command);
+            set_field(&mut affected, "shadow", json!(true));
+            let mut relay = ShadowRelay::new(out, &plan, affected);
+            let code = execute(
+                &next,
+                Env {
+                    workspace,
+                    runner,
+                    query_runner,
+                    temp_dir,
+                    pid,
+                    nonce,
+                    out: &mut relay,
+                    err: &mut *err,
+                    ci,
+                    audit_today,
+                    actions,
+                    proc_root,
+                    edit_commit_json,
+                },
+            );
+            exit_after_finish(code, relay.finish())
+        } else {
+            execute(
+                &next,
+                Env {
+                    workspace,
+                    runner,
+                    query_runner,
+                    temp_dir,
+                    pid,
+                    nonce,
+                    out,
+                    err: &mut *err,
+                    ci,
+                    audit_today,
+                    actions,
+                    proc_root,
+                    edit_commit_json,
+                },
+            )
+        };
+        save_baseline(code, pending, workspace, err);
+        return code;
+    }
     let commits_base = (invocation.command == Command::Check)
         .then(|| affected_base(workspace, query_runner).ok())
         .flatten();
@@ -373,10 +430,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         return code;
     }
     if text {
-        dx_output::write_stderr(err, format_args!("{}\n", plan.summary()));
-        if let Some(warning) = plan.skipped_warning() {
-            dx_output::write_stderr(err, format_args!("{warning}\n"));
-        }
+        announce(&plan, err);
     }
     if invocation.plan_only {
         return list_plan(invocation, &plan, out);
@@ -455,6 +509,27 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     let code = exit_after_finish(code, injector.finish());
     save_baseline(code, pending, workspace, err);
     code
+}
+
+fn announce(plan: &AffectedPlan, err: &mut dyn Write) {
+    dx_output::write_stderr(err, format_args!("{}\n", plan.summary()));
+    if let Some(warning) = plan.skipped_warning() {
+        dx_output::write_stderr(err, format_args!("{warning}\n"));
+    }
+    for entry in plan.why.iter().take(WHY_LINES_SHOWN) {
+        dx_output::write_stderr(err, format_args!("{}\n", entry.line()));
+    }
+    if let Some(more) = plan
+        .why
+        .len()
+        .checked_sub(WHY_LINES_SHOWN)
+        .filter(|more| *more > 0)
+    {
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: affected: and {more} more targets (--output=json lists every why)\n"),
+        );
+    }
 }
 
 fn exit_after_finish(code: i32, finished: io::Result<()>) -> i32 {

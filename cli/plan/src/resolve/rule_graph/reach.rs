@@ -1,12 +1,97 @@
 use super::RuleGraph;
 use super::scope::{apparent_repo_matches, is_pattern, matches_scope};
-use std::collections::HashSet;
+use alloc::collections::BTreeMap;
+use std::collections::{HashMap, HashSet, VecDeque};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chain {
+    pub origin: String,
+    pub path: Vec<String>,
+}
 
 impl RuleGraph {
     #[must_use]
     #[inline]
     pub fn affected(&self, scopes: &[String]) -> Vec<String> {
         self.keep(self.reach(scopes), |_| true)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn inputs_declared_by(&self, rule: &str) -> &[String] {
+        self.inputs.get(rule).map_or(&[], Vec::as_slice)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn chains(&self, scopes: &[String], wanted: &[String]) -> BTreeMap<String, Chain> {
+        let mut roots: BTreeMap<&str, &str> = BTreeMap::new();
+        for scope in scopes {
+            let exact = self
+                .users
+                .get_key_value(scope.as_str())
+                .map(|entry| entry.0)
+                .or_else(|| {
+                    self.inputs
+                        .get_key_value(scope.as_str())
+                        .map(|entry| entry.0)
+                });
+            if let Some(label) = exact {
+                let _kept = roots.entry(label.as_str()).or_insert(scope.as_str());
+            }
+        }
+        let patterns: Vec<&str> = scopes
+            .iter()
+            .map(String::as_str)
+            .filter(|scope| is_pattern(scope))
+            .collect();
+        for rule in self.inputs.keys() {
+            if let Some(pattern) = patterns.iter().find(|scope| matches_scope(scope, rule)) {
+                let _kept = roots.entry(rule.as_str()).or_insert(pattern);
+            }
+        }
+        let mut parents: HashMap<&str, Option<&str>> = HashMap::new();
+        let mut queue: VecDeque<&str> = VecDeque::new();
+        for label in roots.keys() {
+            let _fresh = parents.insert(label, None);
+            queue.push_back(label);
+        }
+        while let Some(label) = queue.pop_front() {
+            let mut users: Vec<&str> = self
+                .users
+                .get(label)
+                .map_or_else(Vec::new, |list| list.iter().map(String::as_str).collect());
+            users.sort_unstable();
+            for user in users {
+                if !parents.contains_key(user) {
+                    let _fresh = parents.insert(user, Some(label));
+                    queue.push_back(user);
+                }
+            }
+        }
+        let mut chains = BTreeMap::new();
+        for target in wanted {
+            if !parents.contains_key(target.as_str()) {
+                continue;
+            }
+            let mut path = vec![target.clone()];
+            let mut at = target.as_str();
+            while let Some(Some(parent)) = parents.get(at) {
+                path.push((*parent).to_owned());
+                at = parent;
+            }
+            path.reverse();
+            if let Some(origin) = roots.get(at) {
+                let _first = chains.insert(
+                    target.clone(),
+                    Chain {
+                        origin: (*origin).to_owned(),
+                        path,
+                    },
+                );
+            }
+        }
+        chains
     }
 
     pub(crate) fn dependents_of_kind(

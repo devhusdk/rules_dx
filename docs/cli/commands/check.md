@@ -26,7 +26,7 @@ In a CI pull request job, run `dx check --affected`.
 ## Usage
 
 ```text
-dx check [--here] [--coverage] [--affected [--plan-only] [--lint-scope direct|closure]] [--apply] [--diff] [--unsafe] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources|results=<dest>] [scope...] [-- bazel-options...]
+dx check [--here] [--coverage] [--affected [--plan-only] [--shadow] [--lint-scope direct|closure]] [--apply] [--diff] [--unsafe] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources|results=<dest>] [scope...] [-- bazel-options...]
 ```
 
 Args after `--` go to Bazel.
@@ -42,6 +42,7 @@ Args after `--` go to Bazel.
 | `--affected` | Only targets affected by changes since the base (for CI PR jobs). Runs only their tests in the last phase. |
 | `--coverage` | With `--affected` or the whole `//...` scope, run the tests that take coverage under coverage. With a narrower scope, `--here` or `--apply`, exits `2`. |
 | `--plan-only` | With `--affected`: print the affected plan and exit `0` without building, linting or testing. Without `--affected`, exits `2`. |
+| `--shadow` | With `--affected`: run every phase on the whole scope as without it, and report the affected selection and any failed or uncached target outside it. See [Shadow mode](scope-defaults.md#shadow-mode). Without `--affected`, or with `--apply` or `--plan-only`, exits `2`. |
 | `--lint-scope direct\|closure` | With `--affected`: the lint phase adds the direct dependents (`direct`, the default) or every dependent (`closure`). Without `--affected`, exits `2`. |
 | `--fail-on info\|warning\|error` | Fail on findings of this severity or worse. Applies to `format`, `lint` and `typecheck`. |
 | `--include-edits` | Add full edits to JSON change records. Needs `--output json`. |

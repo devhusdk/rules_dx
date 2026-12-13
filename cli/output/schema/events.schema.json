@@ -719,6 +719,42 @@
         "event": {
           "const": "command_finished"
         },
+        "shadow": {
+          "type": "object",
+          "properties": {
+            "selected": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "missed": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "enum": [
+                      "failed",
+                      "rebuilt"
+                    ]
+                  }
+                },
+                "required": [
+                  "target",
+                  "outcome"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "selected",
+            "missed"
+          ],
+          "additionalProperties": false
+        },
         "findings": {
           "type": "object",
           "properties": {
@@ -835,6 +871,50 @@
             },
             "whole_repo": {
               "type": "boolean"
+            },
+            "shadow": {
+              "type": "boolean"
+            },
+            "why": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "repo": {
+                        "type": "string"
+                      },
+                      "scope": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "chain": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "target",
+                  "reason",
+                  "chain"
+                ],
+                "additionalProperties": false
+              }
             },
             "skipped_packages": {
               "type": "array",

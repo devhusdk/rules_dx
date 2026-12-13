@@ -510,6 +510,65 @@ fn rules_that_reach_unloadable_or_other_platform_repos_do_not_matter() {
 }
 
 #[test]
+fn why_chains_run_from_the_changed_file_to_each_selected_target() {
+    let dir = repo();
+    write(dir.path(), "a/a.txt", "changed\n").unwrap();
+    let graph = graph();
+    let (plan, _) = run(dir.path(), Command::Build, &[&graph]);
+    assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
+    let by_target = |name: &str| plan.why.iter().find(|why| why.target == name).expect(name);
+    let lib = by_target("//a:lib");
+    assert_eq!(lib.chain, ["//a:a.txt", "//a:lib"]);
+    assert_eq!(lib.cause, Some(Cause::Path("a/a.txt".to_owned())));
+    assert_eq!(lib.reason, "changed file a/a.txt");
+    let test = by_target("//a:t");
+    assert_eq!(test.chain, ["//a:a.txt", "//a:lib", "//a:t"]);
+    assert_eq!(
+        test.line(),
+        "dx: affected: //a:t: a/a.txt -> //a:lib -> //a:t (changed file a/a.txt)"
+    );
+    assert_eq!(
+        plan.json(Command::Build)["why"][1],
+        json!({
+            "target": "//a:t",
+            "reason": "changed file a/a.txt",
+            "chain": ["//a:a.txt", "//a:lib", "//a:t"],
+            "from": {"path": "a/a.txt"},
+        })
+    );
+}
+
+#[test]
+fn why_for_a_whole_repo_run_names_each_reason_once() {
+    let dir = repo();
+    write(dir.path(), ".bazelrc", "build --foo\n").unwrap();
+    let graph = graph();
+    let (plan, _) = run(dir.path(), Command::Build, &[&graph]);
+    assert!(plan.whole_repo);
+    assert_eq!(plan.why.len(), plan.widened.len());
+    assert_eq!(plan.why[0].target, "//...");
+    assert_eq!(plan.why[0].cause, Some(Cause::Scope("//...".to_owned())));
+    assert_eq!(
+        plan.why[0].line(),
+        format!("dx: affected: //... ({})", plan.why[0].reason)
+    );
+}
+
+#[test]
+fn long_why_chains_keep_the_first_two_and_last_two_steps() {
+    let why = Why {
+        cause: Some(Cause::Repo("@@dep".to_owned())),
+        chain: (0..9).map(|n| format!("//p:n{n}")).collect(),
+        reason: "changed external repo dep".to_owned(),
+        target: "//p:n8".to_owned(),
+    };
+    assert_eq!(
+        why.line(),
+        "dx: affected: //p:n8: @@dep -> //p:n0 -> //p:n1 -> ... -> //p:n7 -> //p:n8 (changed external repo dep)"
+    );
+}
+
+#[test]
 fn renames_count_both_paths_and_keep_owners() {
     let dir = repo();
     let root = dir.path();

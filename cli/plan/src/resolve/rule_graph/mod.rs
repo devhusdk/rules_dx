@@ -16,6 +16,7 @@ mod test_selection;
 mod tests;
 mod unloaded;
 
+pub use reach::Chain;
 pub(crate) use records::compact;
 pub(crate) use scope::{apparent_repo_matches, is_pattern};
 

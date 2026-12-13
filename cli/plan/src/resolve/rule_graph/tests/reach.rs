@@ -287,3 +287,41 @@ fn output_files_link_their_generating_rule_to_consumers() {
         ["//app:fg", "//app:g", "//app:t"]
     );
 }
+
+#[test]
+fn chains_walk_the_shortest_path_from_a_seed_to_each_target() {
+    let graph = graph(&[
+        rule("//a:lib", &["//a:a.txt"], &[]),
+        rule("//b:mid", &["//a:lib"], &[]),
+        rule("//c:t", &["//b:mid", "//a:lib"], &[]),
+        rule("//d:far", &["//c:t"], &[]),
+        rule("//e:other", &["//e:e.txt"], &[]),
+    ]);
+    let chains = graph.chains(
+        &strings(&["//a:a.txt"]),
+        &strings(&["//a:lib", "//c:t", "//d:far", "//e:other"]),
+    );
+    assert_eq!(chains["//a:lib"].path, strings(&["//a:a.txt", "//a:lib"]));
+    assert_eq!(
+        chains["//c:t"].path,
+        strings(&["//a:a.txt", "//a:lib", "//c:t"])
+    );
+    assert_eq!(
+        chains["//d:far"].path,
+        strings(&["//a:a.txt", "//a:lib", "//c:t", "//d:far"])
+    );
+    assert_eq!(chains["//d:far"].origin, "//a:a.txt");
+    assert!(!chains.contains_key("//e:other"));
+}
+
+#[test]
+fn chains_start_at_the_rules_a_pattern_selects() {
+    let graph = graph(&[
+        rule("//a:lib", &["//a:a.txt"], &[]),
+        rule("//b:t", &["//a:lib"], &[]),
+    ]);
+    let chains = graph.chains(&strings(&["//a:all"]), &strings(&["//a:lib", "//b:t"]));
+    assert_eq!(chains["//a:lib"].path, strings(&["//a:lib"]));
+    assert_eq!(chains["//b:t"].path, strings(&["//a:lib", "//b:t"]));
+    assert_eq!(chains["//b:t"].origin, "//a:all");
+}

@@ -157,6 +157,7 @@ fn widened_plan(entries: &[(&str, &str)]) -> AffectedPlan {
         unscoped: false,
         skipped_packages: Vec::new(),
         whole_repo: false,
+        why: Vec::new(),
         widened: entries
             .iter()
             .map(|&(scope, reason)| WidenedScope {

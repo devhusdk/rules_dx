@@ -9,6 +9,8 @@ use std::io::Write;
 use std::path::Path;
 
 pub(super) const SUMMARY_WIDENED_LIMIT: usize = 3;
+pub(super) const WHY_CHAIN_LIMIT: usize = 6;
+pub(super) const WHY_LINES_SHOWN: usize = 20;
 pub(super) const BAZEL_LOCK: &str = "MODULE.bazel.lock";
 pub(super) const BUILD_FILE_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
 
@@ -27,7 +29,72 @@ pub(crate) struct AffectedPlan {
     pub typecheck: Vec<String>,
     pub unscoped: bool,
     pub whole_repo: bool,
+    pub why: Vec<Why>,
     pub widened: Vec<WidenedScope>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Cause {
+    Path(String),
+    Repo(String),
+    Scope(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Why {
+    pub cause: Option<Cause>,
+    pub chain: Vec<String>,
+    pub reason: String,
+    pub target: String,
+}
+
+impl Why {
+    pub(super) fn json(&self) -> Value {
+        let mut value = json!({"target": self.target, "reason": self.reason, "chain": self.chain});
+        let from = match self.cause.as_ref() {
+            Some(Cause::Path(path)) => Some(json!({"path": path})),
+            Some(Cause::Repo(repo)) => Some(json!({"repo": repo})),
+            Some(Cause::Scope(scope)) => Some(json!({"scope": scope})),
+            None => None,
+        };
+        if let Some(from) = from {
+            set_field(&mut value, "from", from);
+        }
+        value
+    }
+
+    pub(super) fn line(&self) -> String {
+        let mut steps: Vec<String> = Vec::new();
+        match self.cause.as_ref() {
+            Some(Cause::Path(name) | Cause::Repo(name)) => steps.push(name.clone()),
+            Some(Cause::Scope(scope)) if self.chain.first().is_some_and(|first| first != scope) => {
+                steps.push(scope.clone());
+            }
+            Some(Cause::Scope(_)) | None => {}
+        }
+        let skip = usize::from(match (self.cause.as_ref(), self.chain.first()) {
+            (Some(Cause::Path(path)), Some(first)) => label_path(first).as_deref() == Some(path),
+            _ => false,
+        });
+        let kept: Vec<&String> = self.chain.iter().skip(skip).collect();
+        if kept.len() > WHY_CHAIN_LIMIT {
+            let tail = kept.len() - 2;
+            steps.extend(kept.iter().take(2).map(|label| (*label).clone()));
+            steps.push("...".to_owned());
+            steps.extend(kept.iter().skip(tail).map(|label| (*label).clone()));
+        } else {
+            steps.extend(kept.into_iter().cloned());
+        }
+        if steps.is_empty() || steps == [self.target.clone()] {
+            return format!("dx: affected: {} ({})", self.target, self.reason);
+        }
+        format!(
+            "dx: affected: {}: {} ({})",
+            self.target,
+            steps.join(" -> "),
+            self.reason
+        )
+    }
 }
 
 impl AffectedPlan {
@@ -53,6 +120,7 @@ impl AffectedPlan {
             "targets": self.targets,
             "widened": widened,
             "whole_repo": self.whole_repo,
+            "why": self.why.iter().map(Why::json).collect::<Vec<_>>(),
             "resolved_by": if self.queried_bazel { "bazel" } else { "files" },
         });
         if !self.skipped_packages.is_empty() {
@@ -185,6 +253,15 @@ impl Write for InjectAffected<'_> {
         }
         Ok(buf.len())
     }
+}
+
+pub(super) fn label_path(label: &str) -> Option<String> {
+    let (package, name) = label.strip_prefix("//")?.split_once(':')?;
+    Some(if package.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{package}/{name}")
+    })
 }
 
 pub(super) fn short_base(base: &str) -> String {

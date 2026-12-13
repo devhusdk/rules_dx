@@ -82,6 +82,16 @@ With `--plan-only` on `build`, `test`, `coverage` or `check`, `--output=json` pr
 
 With `--plan-only` and file or label scopes on `build`, `test` or `coverage`, text prints one target per line and `--output=json` adds `targets` to `command_started`.
 
+### Why each target was selected
+
+Text prints one line per selected target after the summary, up to 20, then a count of the rest: `dx: affected: //svc:test: svc/handler.rs -> //svc:lib -> //svc:test (changed file svc/handler.rs)`. The chain is the shortest path from the changed file, external repo or widened scope to the target, and a chain longer than six steps shows its first two and last two with `...` between. `--output=json` adds `why` to `affected`, one entry per selected target with `target`, `reason`, `chain` (every label from the changed input to the target) and `from` (`path`, `repo` or `scope`, absent when no changed input is known). When the changes select every target, `why` has one entry for `//...` per reason.
+
+### Shadow mode
+
+`--shadow` with `--affected` on `build`, `test`, `coverage` or `check` runs everything, as without `--affected`, and also computes the affected selection. Use it for a CI window before you switch a job to `--affected`. The exit code is that of the full run, and a green full run still saves the baseline.
+
+Text prints the summary and why lines, then runs. `--output=json` adds `affected` with `shadow` set to `true` to `command_started`, and adds `shadow` to `command_finished`: `selected` (the number of selected targets) and `missed`, the targets outside the selection that failed (`failed`: a failed test, a build failure or an error finding) or ran uncached (`rebuilt`: a test that executed instead of coming from the cache). An empty `missed` over a clean window means the selection did not miss anything it should have run. A run that selects every target reports no `missed`.
+
 ### Errors
 
 All exit `2` unless noted.
@@ -90,3 +100,4 @@ All exit `2` unless noted.
 - `--affected` with `--here`, or with scopes on `generate`, `security`, `license`, or `deploy`.
 - `--base` or `--since`: `option "--base" was removed: --affected compares the tree with the last green run`.
 - `--plan-only` without `--affected` or a scope, or `check --plan-only` without `--affected`.
+- `--shadow` without `--affected`, or with `--apply` or `--plan-only`.

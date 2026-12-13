@@ -201,6 +201,7 @@ fn stop_and_remove_hooks_warn_instead_of_failing_in_bypass_mode() {
 #[test]
 fn pool_hooks_fail_with_exit_1() {
     let dir = dx_test_scratch::tempdir("dx-exec-worktree-");
+    fs::write(dir.path().join(".git"), "not a gitfile").expect("write .git");
     let named = serde_json::json!({ "name": "x", "cwd": dir.path() }).to_string();
     for (kind, stdin) in [
         (Kind::Create, ""),

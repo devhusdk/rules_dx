@@ -272,6 +272,7 @@ pub const fn runs_bazel(command: Command) -> bool {
         command,
         Command::Security
             | Command::License
+            | Command::Config
             | Command::Clean
             | Command::Update
             | Command::Upgrade
@@ -736,5 +737,11 @@ mod tests {
             text.contains("bash|zsh|fish|powershell"),
             "completion help:\n{text}"
         );
+    }
+
+    #[test]
+    fn config_does_not_run_bazel() {
+        assert!(!super::runs_bazel(Command::Config));
+        assert!(super::runs_bazel(Command::Build));
     }
 }

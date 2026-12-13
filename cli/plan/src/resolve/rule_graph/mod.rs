@@ -11,6 +11,7 @@ mod reach;
 mod records;
 mod rule_selection;
 mod scope;
+mod splice;
 mod test_selection;
 #[cfg(test)]
 mod tests;
@@ -19,6 +20,7 @@ mod unloaded;
 pub use reach::Chain;
 pub(crate) use records::compact;
 pub(crate) use scope::{apparent_repo_matches, is_pattern};
+pub(crate) use splice::splice;
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
 
@@ -117,6 +119,13 @@ pub(crate) fn query_argv(workspace: &Path, startup_options: &[String]) -> Vec<St
     argv.extend(QUERY_FLAGS.iter().map(|flag| (*flag).to_owned()));
     argv.push(expression(workspace).to_owned());
     argv
+}
+
+pub(crate) fn packages_argv(argv: &[String], query_file: &Path) -> Vec<String> {
+    let flags = argv.len().saturating_sub(2);
+    let mut packages: Vec<String> = argv.iter().take(flags).cloned().collect();
+    packages.push(format!("--query_file={}", query_file.display()));
+    packages
 }
 
 pub(crate) fn is_graph_query(argv: &[String]) -> bool {

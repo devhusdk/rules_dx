@@ -1,3 +1,5 @@
+use alloc::collections::BTreeSet;
+use core::cell::RefCell;
 use core::fmt::{self, Write as _};
 use core::num::NonZeroUsize;
 use std::io;
@@ -6,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::changed::digest_table;
 use super::module_scan::ModuleScan;
-use super::rule_graph::{compact, is_graph_query};
+use super::rule_graph::{compact, is_graph_query, packages_argv, splice};
 use super::{QueryResult, QueryRunner};
 use crate::stamp_key::{self, Host};
 use dx_adopt::load_graph;
@@ -15,13 +17,14 @@ use dx_path::state::DX_DIR;
 use dx_path::state::LOCAL_DIR;
 use dx_path::state::RULE_GRAPH;
 use dx_worktree::pool::Pool;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::Write as _;
 use std::panic;
 use std::sync::{LazyLock, Mutex};
 use std::thread;
 
-const FORMAT: &str = "dx-rule-graph-v7";
+const FORMAT: &str = "dx-rule-graph-v8";
 
 const KEEP: usize = 4;
 
@@ -31,6 +34,8 @@ static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
 /// Persistent graph query.
 pub struct PersistentGraphQuery<'runner> {
     inner: &'runner dyn QueryRunner,
+    seed: RefCell<Option<Vec<u8>>>,
+    served: RefCell<Option<Vec<u8>>>,
 }
 
 impl fmt::Debug for PersistentGraphQuery<'_> {
@@ -46,7 +51,11 @@ impl<'runner> PersistentGraphQuery<'runner> {
     #[inline]
     #[must_use]
     pub fn new(inner: &'runner dyn QueryRunner) -> Self {
-        PersistentGraphQuery { inner }
+        PersistentGraphQuery {
+            inner,
+            seed: RefCell::new(None),
+            served: RefCell::new(None),
+        }
     }
 }
 
@@ -84,9 +93,14 @@ impl GraphCache {
     #[inline]
     #[must_use]
     pub fn pooled(workspace: &Path, file: &str, argv: &[String]) -> Self {
+        Self::pooled_key(workspace, file, names_key(argv, workspace))
+    }
+
+    fn pooled_key(workspace: &Path, file: &str, key: Option<String>) -> Self {
         Self {
+            dir: state::local_dir(workspace).join(file),
+            key,
             shared: Pool::open_slot(workspace).map(|pool| state::local_dir(&pool.base).join(file)),
-            ..Self::new(workspace, file, argv)
         }
     }
 
@@ -172,23 +186,247 @@ impl QueryRunner for PersistentGraphQuery<'_> {
         if !is_graph_query(argv) {
             return self.inner.run_query(argv, cwd);
         }
-        let cache = GraphCache::pooled(cwd, RULE_GRAPH, argv);
-        if let Some(stdout) = cache.read() {
-            return Ok(QueryResult {
-                code: Some(0),
-                stdout,
-                stderr: Vec::new(),
-            });
+        let head = manifest(argv, cwd);
+        let key = head
+            .as_deref()
+            .map(|text| dx_digest::sha256_hex(text.as_bytes()));
+        let cache = GraphCache::pooled_key(cwd, RULE_GRAPH, key);
+        if let Some(body) = cache.read()
+            && let Some((_, records)) = unpack(&body)
+        {
+            let stdout = records.to_vec();
+            *self.served.borrow_mut() = Some(body);
+            return Ok(answer(stdout));
+        }
+        if let Some(head) = head.as_deref()
+            && let Some(records) = self.refresh(argv, cwd, head)?
+        {
+            self.keep(&cache, head, &records);
+            return Ok(answer(records));
         }
         let mut result = self.inner.run_query(argv, cwd)?;
         if result.code == Some(0i32) {
             if let Some(records) = core::str::from_utf8(&result.stdout).ok().and_then(compact) {
                 result.stdout = records;
             }
-            cache.write(&result.stdout);
+            if let Some(head) = head.as_deref() {
+                self.keep(&cache, head, &result.stdout);
+            }
         }
         Ok(result)
     }
+
+    #[inline]
+    fn offer_graph(&self, graph: Vec<u8>) {
+        *self.seed.borrow_mut() = Some(graph);
+    }
+
+    #[inline]
+    fn served_graph(&self) -> Option<Vec<u8>> {
+        self.served.borrow().clone()
+    }
+}
+
+impl PersistentGraphQuery<'_> {
+    fn keep(&self, cache: &GraphCache, head: &str, records: &[u8]) {
+        let body = pack(head, records);
+        cache.write(&body);
+        *self.served.borrow_mut() = Some(body);
+    }
+
+    fn refresh(&self, argv: &[String], cwd: &Path, head: &str) -> io::Result<Option<Vec<u8>>> {
+        let seed = self.seed.borrow();
+        let Some((base, records)) = seed.as_deref().and_then(unpack) else {
+            return Ok(None);
+        };
+        let Some(Stale { packages, live }) = stale_packages(base, head) else {
+            return Ok(None);
+        };
+        if packages.is_empty() {
+            return Ok(Some(records.to_vec()));
+        }
+        let mut fresh = String::new();
+        if !live.is_empty() {
+            let Some(file) = query_file(&packages_expression(&live)) else {
+                return Ok(None);
+            };
+            let result = self
+                .inner
+                .run_query(&packages_argv(argv, file.path()), cwd)?;
+            let text = String::from_utf8(result.stdout).ok();
+            match text.filter(|_| result.code == Some(0i32)) {
+                Some(text) => fresh = text,
+                None => return Ok(None),
+            }
+        }
+        Ok(splice(records, &fresh, &packages))
+    }
+}
+
+fn answer(stdout: Vec<u8>) -> QueryResult {
+    QueryResult {
+        code: Some(0),
+        stdout,
+        stderr: Vec::new(),
+    }
+}
+
+fn query_file(expression: &str) -> Option<tempfile::NamedTempFile> {
+    let mut file = tempfile::NamedTempFile::new().ok()?;
+    file.write_all(expression.as_bytes()).ok()?;
+    Some(file)
+}
+
+fn packages_expression(packages: &[String]) -> String {
+    let patterns: Vec<String> = packages
+        .iter()
+        .map(|package| dx_codegen::quote_label(&format!("//{package}:all")))
+        .collect();
+    format!("kind('rule', deps({}))", patterns.join(" + "))
+}
+
+fn pack(manifest: &str, records: &[u8]) -> Vec<u8> {
+    let mut body = format!("{}\n{manifest}", manifest.len()).into_bytes();
+    body.extend_from_slice(records);
+    body
+}
+
+fn unpack(body: &[u8]) -> Option<(&str, &[u8])> {
+    let newline = body.iter().position(|byte| *byte == b'\n')?;
+    let (size, rest) = body.split_at(newline);
+    let size: usize = core::str::from_utf8(size).ok()?.parse().ok()?;
+    let (manifest, records) = rest.get(1..)?.split_at_checked(size)?;
+    Some((core::str::from_utf8(manifest).ok()?, records))
+}
+
+#[derive(Default)]
+struct Listing<'a> {
+    files: HashSet<&'a str>,
+    inputs: HashMap<&'a str, &'a str>,
+    request: Vec<&'a str>,
+}
+
+impl<'a> Listing<'a> {
+    fn of(manifest: &'a str) -> Self {
+        let mut listing = Listing::default();
+        let mut lines = manifest.lines();
+        listing.request.extend(lines.by_ref().take(2));
+        for line in lines {
+            if let Some(file) = line.strip_prefix("- ") {
+                let _unused = listing.files.insert(file);
+            } else if let Some((digest, path)) = line.split_once(' ')
+                && digest != "environment"
+            {
+                let _unused = listing.inputs.insert(path, digest);
+            }
+        }
+        listing
+    }
+
+    fn packages(&self) -> HashSet<&'a str> {
+        self.inputs
+            .keys()
+            .filter_map(|path| match path.rsplit_once('/') {
+                Some((dir, name)) => is_build_file(name).then_some(dir),
+                None => is_build_file(path).then_some(""),
+            })
+            .collect()
+    }
+
+    fn names(&self) -> impl Iterator<Item = &&'a str> {
+        self.files.iter().chain(self.inputs.keys())
+    }
+}
+
+struct Stale {
+    live: Vec<String>,
+    packages: BTreeSet<String>,
+}
+
+fn is_build_file(name: &str) -> bool {
+    matches!(name, "BUILD" | "BUILD.bazel")
+}
+
+fn is_repo_boundary(name: &str) -> bool {
+    matches!(
+        name,
+        "MODULE.bazel" | "REPO.bazel" | "WORKSPACE" | "WORKSPACE.bazel"
+    )
+}
+
+fn parent(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn ancestors(path: &str) -> impl Iterator<Item = &str> {
+    core::iter::successors(Some(path), |dir| (!dir.is_empty()).then(|| parent(dir))).skip(1)
+}
+
+fn stale_packages(base: &str, head: &str) -> Option<Stale> {
+    let (base, head) = (Listing::of(base), Listing::of(head));
+    if base.request.len() < 2 || base.request != head.request {
+        return None;
+    }
+    let boundaries: HashSet<&str> = base
+        .names()
+        .chain(head.names())
+        .filter_map(|path| {
+            let (dir, name) = path.rsplit_once('/')?;
+            is_repo_boundary(name).then_some(dir)
+        })
+        .collect();
+    let bounded = |path: &str| ancestors(path).any(|dir| boundaries.contains(dir));
+    let (base_packages, head_packages) = (base.packages(), head.packages());
+    let owner = |packages: &HashSet<&str>, dir: &str| {
+        core::iter::once(dir)
+            .chain(ancestors(dir))
+            .find(|candidate| packages.contains(candidate))
+            .map(str::to_owned)
+    };
+    let mut packages = BTreeSet::new();
+    let changed_inputs = head
+        .inputs
+        .iter()
+        .filter(|(path, digest)| base.inputs.get(*path) != Some(digest))
+        .map(|(path, _)| *path)
+        .chain(
+            base.inputs
+                .keys()
+                .filter(|path| !head.inputs.contains_key(*path))
+                .copied(),
+        );
+    for path in changed_inputs {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        if !is_build_file(name) || bounded(path) {
+            return None;
+        }
+        let dir = parent(path);
+        let _unused = packages.insert(dir.to_owned());
+        if base.inputs.contains_key(path) != head.inputs.contains_key(path) {
+            for listing in [&base_packages, &head_packages] {
+                packages.extend(
+                    ancestors(dir)
+                        .find(|up| listing.contains(up))
+                        .map(str::to_owned),
+                );
+            }
+        }
+    }
+    let changed_files = head.files.symmetric_difference(&base.files).copied();
+    for path in changed_files {
+        if bounded(path) {
+            return None;
+        }
+        for listing in [&base_packages, &head_packages] {
+            packages.extend(owner(listing, parent(path)));
+        }
+    }
+    let live = packages
+        .iter()
+        .filter(|package| head_packages.contains(package.as_str()))
+        .cloned()
+        .collect();
+    Some(Stale { live, packages })
 }
 
 pub(super) struct Walked {
@@ -381,13 +619,17 @@ pub(super) fn data_lines(
     Some(())
 }
 
-fn names_key(argv: &[String], workspace: &Path) -> Option<String> {
+fn manifest(argv: &[String], workspace: &Path) -> Option<String> {
     let Walked { inputs, files } = walk(workspace)?;
     let mut text = head_text(argv, workspace, stamp_key::startup_of(argv), &inputs)?;
     for rel in &files {
         writeln!(text, "- {rel}").ok()?;
     }
-    Some(dx_digest::sha256_hex(text.as_bytes()))
+    Some(text)
+}
+
+fn names_key(argv: &[String], workspace: &Path) -> Option<String> {
+    manifest(argv, workspace).map(|text| dx_digest::sha256_hex(text.as_bytes()))
 }
 
 fn prune(dir: &Path) {
@@ -410,6 +652,10 @@ fn prune(dir: &Path) {
         drop(fs::remove_file(stale));
     }
 }
+
+#[cfg(test)]
+#[path = "graph_seed_tests.rs"]
+mod seed_tests;
 
 #[cfg(test)]
 mod tests {

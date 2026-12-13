@@ -60,6 +60,16 @@ impl QueryRunner for RepositoryOptionsQuery<'_> {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_query(&self.argv(argv), cwd)
     }
+
+    #[inline]
+    fn offer_graph(&self, graph: Vec<u8>) {
+        self.inner.offer_graph(graph);
+    }
+
+    #[inline]
+    fn served_graph(&self) -> Option<Vec<u8>> {
+        self.inner.served_graph()
+    }
 }
 
 #[must_use]

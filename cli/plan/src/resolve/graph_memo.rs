@@ -84,6 +84,16 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
         }
         Ok(result)
     }
+
+    #[inline]
+    fn offer_graph(&self, graph: Vec<u8>) {
+        self.inner.offer_graph(graph);
+    }
+
+    #[inline]
+    fn served_graph(&self) -> Option<Vec<u8>> {
+        self.inner.served_graph()
+    }
 }
 
 fn cache_key(argv: &[String]) -> Option<Vec<String>> {

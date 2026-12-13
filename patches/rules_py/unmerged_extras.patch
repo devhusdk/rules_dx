@@ -1,4 +1,4 @@
-Upstream: the parts of the old pep517_msvc, venv_bin_files, sdist_build_paths, uv_extensions_bzl patches that aspect-build/rules_py#1662, #1670, #1732 and #1698 did not merge
+Upstream: aspect-build/rules_py#1763, aspect-build/rules_py#1764
 diff --git a/py/private/py_venv/venv.bzl b/py/private/py_venv/venv.bzl
 index c561c94..7caa440 100644
 --- a/py/private/py_venv/venv.bzl

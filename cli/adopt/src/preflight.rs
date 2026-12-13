@@ -22,7 +22,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("libpfm", "4.11.0.bcr.2"),
     ("rules_python", "2.5.1"),
     ("zlib", "1.4"),
-    ("rules_go", "0.65.0"),
+    ("rules_go", "0.66.0"),
     ("gazelle", "0.54.0"),
     ("rules_shell", "0.10.0"),
     ("apple_support", "2.13.0"),

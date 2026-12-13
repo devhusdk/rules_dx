@@ -29,17 +29,17 @@ fn fnv1a(text: &str) -> u64 {
         })
 }
 
-pub(crate) fn nested_root(os: Os, tmpdir: &Path) -> PathBuf {
+pub(crate) fn nested_root(os: Os, tmpdir: &Path, shared: Option<&Path>) -> PathBuf {
     match os {
-        Os::Windows => windows_root(tmpdir),
+        Os::Windows => windows_root(tmpdir, shared),
         _ => tmpdir.join("nested"),
     }
 }
 
-pub(crate) fn windows_root(tmpdir: &Path) -> PathBuf {
+pub(crate) fn windows_root(tmpdir: &Path, shared: Option<&Path>) -> PathBuf {
     let hash = fnv1a(&tmpdir.to_string_lossy());
     let mut root = PathBuf::new();
-    for component in tmpdir.components().take(2) {
+    for component in shared.unwrap_or(tmpdir).components().take(2) {
         root.push(component);
     }
     root.join(format!("n{:06x}", hash >> 40i32))

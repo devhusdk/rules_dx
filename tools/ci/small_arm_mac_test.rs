@@ -29,7 +29,7 @@ mod tests {
     }
 
     #[test]
-    fn macos_arm64_untracks_build_state_keeps_query_state_shrinks_local_actions_and_nested_heap() {
+    fn macos_arm64_untracks_build_state_and_shrinks_local_actions_server_and_nested_heap() {
         let (rc, env) = run("macOS", "ARM64");
         let lines: Vec<&str> = rc.lines().collect();
         assert_eq!(
@@ -40,6 +40,7 @@ mod tests {
                 "cquery --track_incremental_state",
                 "aquery --track_incremental_state",
                 "common --local_resources=memory=HOST_RAM*.2",
+                "startup --host_jvm_args=-Xmx4g",
             ]
         );
         assert_eq!(env, "DX_NESTED_BAZEL_HEAP=1g\n");

@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/rules_rust#123
+Upstream: bazelbuild/rules_rust#4554, bazelbuild/rules_rust#4526
 diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
 index 6ea4564..c9e2112 100644
 --- a/rust/private/clippy.bzl

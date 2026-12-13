@@ -1,4 +1,4 @@
-Upstream: aspect-build/rules_py#1708, aspect-build/rules_py#1709
+Upstream: aspect-build/rules_py#1709
 diff --git a/py/private/interpreter/extension.bzl b/py/private/interpreter/extension.bzl
 --- a/py/private/interpreter/extension.bzl
 +++ b/py/private/interpreter/extension.bzl

@@ -40,23 +40,49 @@ fn a_lock_file_selects_its_owners_and_the_users_of_changed_repos() {
 }
 
 #[test]
-fn root_module_files_are_left_to_the_repo_diff() {
+fn root_module_files_select_the_rules_that_read_them() {
     let scratch = crate_workspace("dx-changed-root-module-");
     let workspace = scratch.path();
-    for changed in ["MODULE.bazel", "MODULE.bazel.lock"] {
-        write(workspace, changed, "x\n").unwrap();
+    write(
+        workspace,
+        "MODULE.bazel",
+        &format!("{}include(\"//deps:rust.MODULE.bazel\")\n", crate_module()),
+    )
+    .unwrap();
+    write(workspace, "MODULE.bazel.lock", "{}\n").unwrap();
+    write(workspace, "deps/BUILD.bazel", "").unwrap();
+    write(workspace, "deps/rust.MODULE.bazel", "\n").unwrap();
+    for (changed, owner) in [
+        ("MODULE.bazel", "//a:module_test"),
+        ("MODULE.bazel.lock", "//a:lock_test"),
+        ("deps/rust.MODULE.bazel", "//a:segment_test"),
+    ] {
+        let query = FakeQuery::new(vec![graph(&[
+            ("//:module", &["//:MODULE.bazel"]),
+            ("//a:module_test", &["//:module"]),
+            ("//a:lock_test", &["//:MODULE.bazel.lock"]),
+            ("//a:segment_test", &["//deps:rust.MODULE.bazel"]),
+            ("//b:lib", &["//b:lib.rs"]),
+        ])]);
         let selection = resolve_affected(
             &[change(changed, dx_adopt::ChangeKind::Modified)],
             &BTreeSet::new(),
             workspace,
-            &crate::resolve::NeverQuery,
+            &query,
             &[],
             &[],
             None,
         )
         .expect("module file resolves");
-        assert_eq!(selection.targets, Vec::<String>::new(), "{changed}");
-        assert_eq!(selection.widened.len(), 0, "{changed}");
+        let graph = selection.graph.as_ref().expect("graph");
+        let mut selected = graph.affected(&selection.targets);
+        selected.retain(|label| label.ends_with("_test"));
+        assert_eq!(selected, strings(&[owner]), "{changed}");
+        assert!(
+            selection.widened.is_empty(),
+            "{changed}: {:?}",
+            selection.widened
+        );
     }
 }
 

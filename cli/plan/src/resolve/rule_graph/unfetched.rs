@@ -256,6 +256,7 @@ fn module_mappings(
 fn fetch_for_host(
     runner: &dyn QueryRunner,
     head: &[String],
+    build_options: &[String],
     cwd: &Path,
     users: &BTreeSet<&String>,
 ) -> io::Result<()> {
@@ -264,8 +265,10 @@ fn fetch_for_host(
         writeln!(file, "{user}")?;
     }
     let mut argv = head.to_vec();
+    argv.push("fetch".to_owned());
+    argv.extend(build_options.iter().cloned());
+    argv.extend(crate::plan::shared_settings("fetch"));
     argv.extend([
-        "fetch".to_owned(),
         "--keep_going".to_owned(),
         format!("--target_pattern_file={}", file.path().display()),
     ]);
@@ -325,6 +328,7 @@ fn known_in(result: &QueryResult, defs: &Definitions) -> Option<Known> {
 pub(crate) fn complete(
     runner: &dyn QueryRunner,
     argv: &[String],
+    build_options: &[String],
     cwd: &Path,
     rerun: &dyn Fn() -> io::Result<QueryResult>,
     first: QueryResult,
@@ -358,7 +362,7 @@ pub(crate) fn complete(
     let fetched = users.len();
     let mut result = first;
     if fetched > 0 {
-        fetch_for_host(runner, head, cwd, &users)?;
+        fetch_for_host(runner, head, build_options, cwd, &users)?;
         result = rerun()?;
         unfetched = unfetched_repos(&String::from_utf8_lossy(&result.stderr));
         let Some(again) = known_in(&result, &defs) else {

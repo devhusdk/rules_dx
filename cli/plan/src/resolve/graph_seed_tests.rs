@@ -475,6 +475,71 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
 }
 
 #[test]
+fn the_host_fetch_carries_the_run_build_options_and_the_query_options() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let run_options: Vec<String> = [
+        "--lockfile_mode=error",
+        "--allow_analysis_cache_discard=false",
+        "--//config:cross_tests",
+        "--config=ci",
+        "--nobuild_runfile_links",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let stderr = format!(
+        "ERROR: {}/pkg/BUILD.bazel:1:1: no such package '@@+ext+x//': download is disabled\n",
+        root.display()
+    );
+    let used = lines(&[("//pkg:a", &["@x//:lib", "//pkg:a.py"])]);
+    let definition = serde_json::json!({"canonicalName": "+ext+x"});
+    let fake = FakeQuery::new(vec![
+        partial(&used, &stderr),
+        FakeQuery::ok(r#"{"x": "+ext+x"}"#),
+        FakeQuery::ok(&format!("{definition}\n")),
+        FakeQuery::ok(""),
+        FakeQuery::ok(&lines(&[
+            ("//pkg:a", &["@x//:lib", "//pkg:a.py"]),
+            ("@x//:lib", &[]),
+        ])),
+    ]);
+    drop(crate::resolve::with_analysis_query(
+        &fake,
+        &run_options,
+        crate::args::BuildMode::Dev,
+        |runner| RuleGraph::load(root, runner, &[]).expect("graph loads"),
+    ));
+    let calls: Vec<Vec<String>> = fake.calls().into_iter().map(|(argv, _)| argv).collect();
+    let split = |argv: &[String], verb: &str| {
+        let at = argv.iter().position(|arg| arg == verb).expect("the verb");
+        (argv[..at].to_vec(), argv[at + 1..].to_vec())
+    };
+    let (query_head, query_options) = split(&calls[0], "query");
+    let fetch = calls
+        .iter()
+        .find(|argv| argv.contains(&"fetch".to_owned()))
+        .expect("the unfetched user is fetched");
+    let (fetch_head, fetch_options) = split(fetch, "fetch");
+    assert_eq!(fetch_head, query_head);
+    let mut want = vec!["--config=dx_build_dev".to_owned()];
+    want.extend(run_options.iter().cloned());
+    want.extend(crate::plan::shared_settings("fetch"));
+    assert_eq!(fetch_options[..want.len()], want[..], "{fetch:?}");
+    for option in query_options
+        .iter()
+        .take_while(|option| *option != "--")
+        .filter(|option| {
+            !rule_graph::QUERY_FLAGS.contains(&option.as_str())
+                && !option.starts_with("--query_file=")
+        })
+    {
+        assert!(fetch_options.contains(option), "{option}: {fetch:?}");
+    }
+    assert!(query_options.contains(&"--repository_disable_download".to_owned()));
+    assert!(!fetch.contains(&"--repository_disable_download".to_owned()));
+}
+
+#[test]
 fn a_package_that_fails_to_load_is_kept_and_queried_again_on_the_next_change() {
     let scratch = workspace();
     let root = scratch.path();

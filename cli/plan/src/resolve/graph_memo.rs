@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::rule_graph::is_graph_query;
 use super::types::KEEP_GOING_PARTIAL;
-use super::{QueryResult, QueryRunner};
+use super::{QueryResult, QueryRunner, SeedRepos};
 
 const QUERY_FILE: &str = "--query_file=";
 
@@ -86,8 +86,8 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
     }
 
     #[inline]
-    fn offer_graph(&self, graph: Vec<u8>) {
-        self.inner.offer_graph(graph);
+    fn offer_graph(&self, graph: Vec<u8>, repos: Option<SeedRepos>) {
+        self.inner.offer_graph(graph, repos);
     }
 
     #[inline]

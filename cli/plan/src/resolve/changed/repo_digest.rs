@@ -14,6 +14,8 @@ use crate::resolve::extension_scope::{self, Scope};
 pub struct RepoDigests {
     digests: BTreeMap<String, String>,
     files: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    origins: BTreeMap<String, String>,
 }
 
 impl RepoDigests {
@@ -23,7 +25,14 @@ impl RepoDigests {
         Self {
             digests,
             files: BTreeSet::new(),
+            origins: BTreeMap::new(),
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn origins(&self) -> &BTreeMap<String, String> {
+        &self.origins
     }
 
     #[inline]
@@ -76,6 +85,7 @@ pub fn repo_digests(
     let specs = lock_specs(workspace)?;
     let mut digests = BTreeMap::new();
     let mut referenced = BTreeSet::new();
+    let mut origins = BTreeMap::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let repo: Value = serde_json::from_str(line).map_err(|error| {
             dx_error::DxError::infra(format!("bazel mod show_repo output: {error}"))
@@ -97,6 +107,14 @@ pub fn repo_digests(
             })
             .collect();
         referenced.extend(files.keys().cloned());
+        if let Some(origin) = repo
+            .get("repoRuleBzlLabel")
+            .and_then(Value::as_str)
+            .and_then(|label| label.strip_prefix("@@"))
+            .and_then(|label| label.split_once("//"))
+        {
+            let _previous = origins.insert(name.to_owned(), origin.0.to_owned());
+        }
         let entry = json!({"attrs": repo, "files": files, "lock": specs.get(name)});
         let bytes = serde_json::to_vec(&entry).map_err(|error| {
             dx_error::DxError::infra(format!("cannot digest repo {name}: {error}"))
@@ -111,6 +129,7 @@ pub fn repo_digests(
     Ok(RepoDigests {
         digests,
         files: referenced,
+        origins,
     })
 }
 

@@ -3,7 +3,7 @@ use std::io;
 use std::path::Path;
 
 use super::selection::repository_options;
-use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner};
+use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner, SeedRepos};
 
 const GRAPH_VERBS: [&str; 3] = ["query", "cquery", "aquery"];
 
@@ -62,8 +62,8 @@ impl QueryRunner for RepositoryOptionsQuery<'_> {
     }
 
     #[inline]
-    fn offer_graph(&self, graph: Vec<u8>) {
-        self.inner.offer_graph(graph);
+    fn offer_graph(&self, graph: Vec<u8>, repos: Option<SeedRepos>) {
+        self.inner.offer_graph(graph, repos);
     }
 
     #[inline]

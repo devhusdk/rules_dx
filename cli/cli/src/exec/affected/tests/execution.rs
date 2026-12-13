@@ -228,8 +228,8 @@ fn a_green_run_saves_its_rule_graph_and_the_next_run_queries_only_the_changed_pa
     assert_eq!(
         *runner.expressions.borrow(),
         [
-            "kind('rule', deps(//...))",
-            "kind('rule', deps(\"//a:all\"))"
+            "let graph = deps(//...) in kind('rule', $graph) + buildfiles($graph)",
+            "let graph = deps(\"//a:all\") in kind('rule', $graph) + buildfiles($graph)"
         ]
     );
     assert_eq!(second["targets"], first["targets"]);

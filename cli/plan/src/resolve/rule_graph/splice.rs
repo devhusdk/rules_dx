@@ -4,9 +4,16 @@ use alloc::collections::BTreeSet;
 use std::collections::{HashMap, HashSet};
 
 fn package_of(name: &str) -> Option<&str> {
-    name.strip_prefix("//")?
-        .split_once(':')
-        .map(|(package, _)| package)
+    name.split_once(':').map(|(package, _)| package)
+}
+
+pub(crate) fn record_names(seed: &[u8]) -> Option<Vec<String>> {
+    Some(
+        compact_records(seed)?
+            .into_iter()
+            .map(|record| record.name)
+            .collect(),
+    )
 }
 
 fn is_local(record: &Record) -> bool {

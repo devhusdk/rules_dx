@@ -149,6 +149,7 @@ mod tests {
         ));
     }
 }
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -167,6 +168,12 @@ pub struct QueryResult {
     pub code: Option<i32>,
     pub stderr: Vec<u8>,
     pub stdout: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SeedRepos {
+    pub changed: BTreeSet<String>,
+    pub mapping: BTreeMap<String, String>,
 }
 
 pub trait QueryRunner {
@@ -192,7 +199,7 @@ pub trait QueryRunner {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult>;
 
     #[inline]
-    fn offer_graph(&self, _graph: Vec<u8>) {}
+    fn offer_graph(&self, _graph: Vec<u8>, _repos: Option<SeedRepos>) {}
 
     #[inline]
     fn served_graph(&self) -> Option<Vec<u8>> {

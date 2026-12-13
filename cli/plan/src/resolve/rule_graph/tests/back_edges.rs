@@ -69,7 +69,7 @@ fn a_main_test_behind_an_external_repo_that_depends_back_on_a_changed_main_targe
     );
     assert_eq!(
         fake.expressions(),
-        ["kind('rule', deps(//...))"],
+        ["let graph = deps(//...) in kind('rule', $graph) + buildfiles($graph)"],
         "one query returns the main rules and their external closure"
     );
     let calls = fake.calls().len();

@@ -20,7 +20,7 @@ mod unloaded;
 pub use reach::Chain;
 pub(crate) use records::compact;
 pub(crate) use scope::{apparent_repo_matches, is_pattern};
-pub(crate) use splice::splice;
+pub(crate) use splice::{record_names, splice};
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
 

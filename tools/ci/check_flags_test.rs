@@ -128,15 +128,21 @@ mod tests {
         assert_eq!(dx_testing::read(&record), format!("{flags}\n"));
     }
 
-    #[test]
-    fn a_shadow_run_keeps_the_report_and_prints_the_selection_and_misses() {
+    struct Shadow {
+        code: Option<i32>,
+        report: String,
+        stdout: String,
+        summary: String,
+    }
+
+    fn shadow_run(events: &str, exit: i32) -> Shadow {
         let dir = dx_test_scratch::tempdir("check-shadow");
         let recorder = dir.path().join("dx");
         let report = dir.path().join("out").join("shadow.json");
         let summary = dir.path().join("summary");
         dx_testing::executable_script(
             &recorder,
-            "#!/bin/sh\nprintf '%s\\n' '{\"event\":\"command_started\",\"affected\":{\"tests\":[\"//a:t\",\"//b:t\"]}}'\nprintf '%s\\n' '{\"event\":\"command_finished\",\"tests\":{\"passed\":5,\"failed\":1,\"cached\":2,\"no_cases\":0,\"skipped\":1},\"shadow\":{\"selected\":2,\"missed\":[{\"target\":\"//c:t\",\"outcome\":\"failed\"}]}}'\nexit 3\n",
+            &format!("#!/bin/sh\ncat <<'EVENTS'\n{events}EVENTS\nexit {exit}\n"),
         );
         let done = Command::new("bash")
             .arg(dx_testing::env_file("DX_CHECK_SCRIPT"))
@@ -148,11 +154,45 @@ mod tests {
             .env("SCOPE", "--affected --shadow --output=json")
             .run_output()
             .expect("run check.sh");
-        assert_eq!(done.status.code(), Some(3));
+        Shadow {
+            code: done.status.code(),
+            report: dx_testing::read(&report),
+            stdout: String::from_utf8_lossy(&done.stdout).into_owned(),
+            summary: dx_testing::read(&summary),
+        }
+    }
+
+    #[test]
+    fn a_shadow_run_keeps_the_report_and_prints_the_selection_and_misses() {
+        let run = shadow_run(
+            concat!(
+                "{\"event\":\"command_started\",\"affected\":{\"tests\":[\"//a:t\",\"//b:t\"]}}\n",
+                "{\"event\":\"command_finished\",\"results_complete\":true,\"tests\":{\"passed\":5,\"failed\":1,\"cached\":2,\"no_cases\":0,\"skipped\":1},\"shadow\":{\"selected\":2,\"missed\":[{\"target\":\"//c:t\",\"outcome\":\"failed\"}]}}\n",
+            ),
+            3,
+        );
+        assert_eq!(run.code, Some(3));
         let line = "affected shadow: selected 2 of 7 tests, misses 1\n";
-        assert!(String::from_utf8_lossy(&done.stdout).ends_with(line));
-        assert_eq!(dx_testing::read(&summary), line);
-        assert!(dx_testing::read(&report).contains("command_finished"));
+        assert!(run.stdout.ends_with(line));
+        assert_eq!(run.summary, line);
+        assert!(run.report.contains("command_finished"));
+    }
+
+    #[test]
+    fn a_shadow_run_with_incomplete_results_reports_no_comparison() {
+        let run = shadow_run(
+            concat!(
+                "{\"event\":\"command_started\",\"affected\":{\"tests\":[\"//a:t\",\"//b:t\"]}}\n",
+                "{\"event\":\"command_finished\",\"results_complete\":false,\"shadow\":{\"selected\":2,\"missed\":[]}}\n",
+            ),
+            37,
+        );
+        assert_eq!(run.code, Some(37));
+        let line =
+            "affected shadow: comparison skipped: run results incomplete, selected 2 tests\n";
+        assert!(run.stdout.ends_with(line));
+        assert_eq!(run.summary, line);
+        assert!(!run.stdout.contains("misses 0"));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
+load("//core:resources.bzl", "dx_quality_worker_resources")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/quality:bundles.bzl", "format", "lint")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
@@ -57,16 +58,18 @@ quality_cache_key_shared_test = target_test(
     config_settings = _SHARED,
 )
 
-_CACHE_SKIPS = ["no-cache", "no-remote", "no-remote-cache"]
+_CACHE_SKIPS = ["local", "no-cache", "no-remote", "no-remote-cache"]
 
 def quality_requirements_test(name):
-    """Declares the test that plan, exec and parse use the remote cache and plan and parse run as workers."""
+    """Declares the test that plan, exec and parse use the remote cache and plan and parse run as zero-resource workers."""
     checks = []
     for kind in ["plan", "exec", "parse"]:
         requirements = quality_execution_requirements(kind)
         checks.append(expect_equal(kind + " skips the remote cache", [tag for tag in _CACHE_SKIPS if tag in requirements], []))
     for kind in ["plan", "parse"]:
         checks.append(expect_equal(kind + " runs as a worker", quality_execution_requirements(kind).get("supports-workers"), "1"))
+    for os_name in ["linux", "osx", "windows"]:
+        checks.append(expect_equal("plan and parse reserve local resources on " + os_name, dx_quality_worker_resources(os_name, 1 << 30), {"cpu": 0, "memory": 0}))
     starlark_test(name = name, mode = "unit", checks = checks)
 
 _PIPELINE_BINARIES = ["quality_parse", "quality_plan", "quality_runner"]

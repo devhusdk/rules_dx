@@ -171,7 +171,7 @@ mod tests {
     }
 
     #[test]
-    fn a_push_to_main_runs_the_check_and_the_newest_push_wins() {
+    fn a_push_to_main_runs_the_check_and_only_pull_requests_cancel() {
         let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
         let triggers = ci_workflow::triggers(".github/workflows/ci.yml").expect("triggers");
         assert_eq!(
@@ -180,7 +180,7 @@ mod tests {
         );
         assert_eq!(
             text_at(&document, "/concurrency/cancel-in-progress"),
-            "${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"
+            "${{ github.event_name == 'pull_request' }}"
         );
     }
 

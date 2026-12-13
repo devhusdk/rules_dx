@@ -124,7 +124,7 @@ fn a_rules_dx_root_follows_the_dx_prebuilt_alias_back_to_the_source_built_dx() {
     );
     assert_eq!(
         graph.affected(&strings(&["@@other+//:tool"])),
-        Vec::<String>::new()
+        ["//go:lint_test"]
     );
     assert!(
         !graph.inputs.keys().any(|rule| rule.starts_with('@')),

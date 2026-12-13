@@ -8,7 +8,7 @@ fn widened_deploy_selects_every_release_deployment() {
     let (plan, runner) = run(dir.path(), Command::Deploy, &[&graph]);
     assert_eq!(plan.targets, ["//a:ship"]);
     assert_eq!(plan.widened[0].scope, "//...");
-    assert_eq!(*runner.expressions.borrow(), ["kind('rule', //...)"]);
+    assert_eq!(*runner.expressions.borrow(), ["kind('rule', deps(//...))"]);
 }
 
 #[test]

@@ -20,7 +20,10 @@ fn query_stays_inside_the_workspace_and_keeps_implicit_and_tool_deps() {
         assert!(!argv.contains(&flag.to_owned()), "{flag}: {argv:?}");
     }
     assert!(argv.contains(&"--output_base=/o".to_owned()));
-    assert_eq!(argv.last().map(String::as_str), Some("kind('rule', //...)"));
+    assert_eq!(
+        argv.last().map(String::as_str),
+        Some("kind('rule', deps(//...))")
+    );
     assert!(!argv.iter().any(|arg| arg.contains("rdeps")), "{argv:?}");
 }
 

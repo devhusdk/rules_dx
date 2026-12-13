@@ -139,7 +139,7 @@ mod tests {
         argv.extend(startup.iter().map(|item| (*item).to_owned()));
         argv.push("query".to_owned());
         argv.extend(QUERY_FLAGS.map(str::to_owned));
-        argv.push("kind('rule', //...)".to_owned());
+        argv.push("kind('rule', deps(//...))".to_owned());
         assert!(is_graph_query(&argv), "{argv:?}");
         argv
     }

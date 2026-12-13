@@ -61,7 +61,7 @@ mod tests {
         assert_eq!(calls[0].1, workspace, "expansion runs in the workspace");
         assert_eq!(
             calls[0].0.last().expect("expression"),
-            "kind('rule', //...)"
+            "kind('rule', deps(//...))"
         );
         assert_no_rdeps(&calls);
     }
@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(
             err,
             ResolveError::QueryFailed {
-                label: "kind('rule', //...)".to_owned(),
+                label: "kind('rule', deps(//...))".to_owned(),
                 failure: QueryFailure::exit_for_test(2, "  query failed: blah\nmore"),
             }
         );

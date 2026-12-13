@@ -101,7 +101,7 @@ fn ownership_failures_stay_query_failed() {
     assert_eq!(
         err,
         ResolveError::QueryFailed {
-            label: "kind('rule', //...)".to_owned(),
+            label: "kind('rule', deps(//...))".to_owned(),
             failure: QueryFailure::exit_for_test(2, "ERROR: no such package\nmore"),
         }
     );

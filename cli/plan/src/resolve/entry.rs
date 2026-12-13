@@ -218,7 +218,7 @@ mod tests {
             let (code, stdout) =
                 if expression.contains("rdeps(//...") || expression.contains("@@android") {
                     (7i32, String::new())
-                } else if expression == "kind('rule', //...)" {
+                } else if expression == "kind('rule', deps(//...))" {
                     (
                         0i32,
                         graph_stdout(&[
@@ -354,7 +354,7 @@ mod tests {
                 .expect("resolve"),
             );
             let expressions = query.expressions.borrow();
-            assert_eq!(*expressions, ["kind('rule', //...)"]);
+            assert_eq!(*expressions, ["kind('rule', deps(//...))"]);
         }
     }
 
@@ -397,7 +397,7 @@ mod tests {
         assert_eq!(got.scope, Scope::ResolvedOwners(strings(&["//pkg:lib"])));
         assert_eq!(
             *query.expressions.borrow(),
-            strings(&["kind('rule', //...)"])
+            strings(&["kind('rule', deps(//...))"])
         );
     }
 

@@ -57,7 +57,7 @@ mod tests {
     use crate::resolve::{NeverQuery, QueryFailure};
     use dx_testing::cli::{graph_rule, graph_rule_of_kind as kind, strings};
 
-    const GRAPH: &str = "kind('rule', //...)";
+    const GRAPH: &str = "kind('rule', deps(//...))";
 
     fn lib_graph() -> QueryResult {
         FakeQuery::graph(&[

@@ -15,10 +15,12 @@ use super::types::{ROOT_LOCK, ROOT_MODULE};
 use super::workspace_inputs::{is_lock_input, module_inputs_of};
 use crate::resolve::QueryRunner;
 use crate::resolve::module_inputs::registered_repo;
+use crate::stamp_key::{self, Host};
 
 const MAGIC: [u8; 4] = *b"DXBL";
 const VERSION: u8 = 1;
 const REGISTRATIONS: [&str; 2] = ["register_toolchains", "register_execution_platforms"];
+const MODULE_HEAD: &str = "module_head";
 
 pub trait BaselineStore {
     fn load(&self, key: &str) -> Result<Option<Vec<u8>>, dx_error::DxError>;
@@ -167,13 +169,24 @@ pub fn head_state(
 ) -> Result<Baseline, dx_error::DxError> {
     let table = digest_table::scan(workspace)
         .map_err(|error| dx_error::DxError::infra(format!("cannot digest the tree: {error}")))?;
-    let module = match previous {
-        Some(base)
-            if !reaches_module(&digest_table::diff(&base.table, &table), base, workspace) =>
-        {
-            base.module.clone()
+    let reusable = |base: &Baseline| {
+        !reaches_module(&digest_table::diff(&base.table, &table), base, workspace)
+    };
+    let module = if let Some(base) = previous.filter(|base| reusable(base)) {
+        base.module.clone()
+    } else {
+        let last = ModuleHead::new(workspace, startup_options);
+        if let Some(known) = last.load().filter(|known| reusable(known)) {
+            known.module
+        } else {
+            let module = module_state(workspace, runner, startup_options)?;
+            last.save(&Baseline {
+                module: module.clone(),
+                table: table.clone(),
+                ..Baseline::default()
+            });
+            module
         }
-        _ => module_state(workspace, runner, startup_options)?,
     };
     Ok(Baseline {
         builds: build_files(workspace, &table, previous),
@@ -182,6 +195,49 @@ pub fn head_state(
         outside: outside_digests(workspace),
         table,
     })
+}
+
+struct ModuleHead {
+    key: Option<String>,
+    path: PathBuf,
+}
+
+impl ModuleHead {
+    fn new(workspace: &Path, startup_options: &[String]) -> Self {
+        let key = stamp_key::environment(workspace, startup_options, &Host::current()).map(
+            |environment| {
+                dx_digest::sha256_hex(
+                    format!("{environment}\0{}", startup_options.join("\0")).as_bytes(),
+                )
+            },
+        );
+        Self {
+            key,
+            path: dx_path::state::affected_baseline_dir(workspace).join(MODULE_HEAD),
+        }
+    }
+
+    fn load(&self) -> Option<Baseline> {
+        let bytes = fs::read(&self.path).ok()?;
+        let body = bytes
+            .strip_prefix(self.key.as_deref()?.as_bytes())?
+            .strip_prefix(b"\n")?;
+        Baseline::decode(body).ok()
+    }
+
+    fn save(&self, head: &Baseline) {
+        let Some(key) = self.key.as_deref() else {
+            return;
+        };
+        let mut content = format!("{key}\n").into_bytes();
+        content.extend_from_slice(&head.encode());
+        let saved = self
+            .path
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| dx_atomic_fs::write_atomic(&self.path, &content));
+        drop(saved);
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

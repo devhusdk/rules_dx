@@ -120,7 +120,7 @@ mod tests {
         assert_eq!(calls.len(), 2);
         assert_eq!(
             calls[0].0.last().expect("expression"),
-            "kind('rule', //...)"
+            "kind('rule', deps(//...))"
         );
         assert_eq!(calls[1].0[3], "cquery");
         assert!(calls[1].0.contains(&"--output=starlark".to_owned()));
@@ -377,7 +377,7 @@ mod tests {
         assert_eq!(calls.len(), 2);
         assert_eq!(
             calls[0].0.last().expect("expression"),
-            "kind('rule', //...)"
+            "kind('rule', deps(//...))"
         );
         assert_eq!(calls[1].0[3], "cquery");
     }

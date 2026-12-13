@@ -876,6 +876,7 @@ filegroup(
         "//ocaml/private/toolchain/platform/executor:module_srcs",
         "//ocaml/private/tools/lock:module_srcs",
         "//patches:module_srcs",
+        "//patches/actionlint:module_srcs",
         "//patches/apple_support:module_srcs",
         "//patches/aspect_bazel_lib:module_srcs",
         "//patches/aspect_tools_telemetry:module_srcs",

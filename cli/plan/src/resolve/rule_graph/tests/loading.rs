@@ -9,7 +9,7 @@ use std::path::Path;
 fn query_stays_inside_the_workspace_and_keeps_implicit_and_tool_deps() {
     let answer = Answer {
         code: Some(0i32),
-        stdout: String::new(),
+        stdout: Vec::new(),
         argv: RefCell::new(Vec::new()),
     };
     let _unused =
@@ -28,7 +28,7 @@ fn query_stays_inside_the_workspace_and_keeps_implicit_and_tool_deps() {
 fn an_unattributed_partial_or_failed_result_is_an_error() {
     let line = rule("//a:lib", &[], &[]);
     for code in [3i32, 7i32] {
-        for stdout in [String::new(), line.clone()] {
+        for stdout in [Vec::new(), line.clone().into_bytes()] {
             let failed = Answer {
                 code: Some(code),
                 stdout,
@@ -102,7 +102,7 @@ fn a_compacted_answer_loads_the_same_graph() {
     let load = |stdout: Vec<u8>| {
         let answer = Answer {
             code: Some(0i32),
-            stdout: String::from_utf8(stdout).expect("utf8"),
+            stdout,
             argv: RefCell::new(Vec::new()),
         };
         RuleGraph::load(Path::new("/w"), &answer, &[]).expect("graph")
@@ -115,5 +115,28 @@ fn a_compacted_answer_loads_the_same_graph() {
     assert_eq!(direct.filter_tags, packed.filter_tags);
     assert_eq!(direct.test_tags, packed.test_tags);
     assert_eq!(direct.source_readers, packed.source_readers);
+    assert_eq!(direct.generators, packed.generators);
+    assert_eq!(direct.upstreams, packed.upstreams);
+    assert_eq!(direct.opt_in, packed.opt_in);
+    assert_eq!(direct.release, packed.release);
     assert_eq!(crate::resolve::rule_graph::compact("not json\n"), None);
+}
+
+#[test]
+fn a_truncated_compacted_answer_is_a_typed_failure() {
+    let raw = dx_testing::cli::graph_stdout(&[rule("//a:lib", &["//a:a.txt"], &[])]);
+    let mut packed = crate::resolve::rule_graph::compact(&raw).expect("compact");
+    packed.truncate(packed.len() - 2);
+    let answer = Answer {
+        code: Some(0i32),
+        stdout: packed,
+        argv: RefCell::new(Vec::new()),
+    };
+    assert!(matches!(
+        RuleGraph::load(Path::new("/w"), &answer, &[]),
+        Err(ResolveError::QueryFailed {
+            label: _label,
+            failure: _failure
+        })
+    ));
 }

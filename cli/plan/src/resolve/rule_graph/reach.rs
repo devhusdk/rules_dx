@@ -1,6 +1,7 @@
 use super::RuleGraph;
 use super::scope::{apparent_repo_matches, is_pattern, matches_scope};
 use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,7 +19,7 @@ impl RuleGraph {
 
     #[must_use]
     #[inline]
-    pub fn inputs_declared_by(&self, rule: &str) -> &[String] {
+    pub fn inputs_declared_by(&self, rule: &str) -> &[Arc<str>] {
         self.inputs.get(rule).map_or(&[], Vec::as_slice)
     }
 
@@ -60,7 +61,7 @@ impl RuleGraph {
             let mut users: Vec<&str> = self
                 .users
                 .get(label)
-                .map_or_else(Vec::new, |list| list.iter().map(String::as_str).collect());
+                .map_or_else(Vec::new, |list| list.iter().map(|name| &**name).collect());
             users.sort_unstable();
             for user in users {
                 if !parents.contains_key(user) {
@@ -168,7 +169,7 @@ impl RuleGraph {
                 continue;
             }
             if let Some(users) = self.users.get(label) {
-                pending.extend(users.iter().map(String::as_str));
+                pending.extend(users.iter().map(|name| &**name));
             }
         }
         seen

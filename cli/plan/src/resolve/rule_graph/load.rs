@@ -3,17 +3,23 @@ use super::unloaded::broken_packages;
 use super::{Kind, Record, RuleGraph, Unloaded, expression, query_argv};
 use crate::resolve::{QueryFailure, QueryRunner, ResolveError};
 use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 use dx_path::label::{Label, Repo};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+fn add_user(users: &mut HashMap<String, Vec<Arc<str>>>, input: &str, name: &Arc<str>) {
+    if let Some(known) = users.get_mut(input) {
+        known.push(Arc::clone(name));
+    } else {
+        let _unused = users.insert(input.to_owned(), vec![Arc::clone(name)]);
+    }
+}
+
 impl RuleGraph {
-    fn link_back_into_main_repo(&mut self, name: &str, inputs: &[String]) {
+    fn link_back_into_main_repo(&mut self, name: &Arc<str>, inputs: &[Arc<str>]) {
         for input in inputs.iter().filter(|input| input.starts_with("//")) {
-            self.users
-                .entry(input.clone())
-                .or_default()
-                .push(name.to_owned());
+            add_user(&mut self.users, input, name);
         }
     }
 
@@ -38,14 +44,6 @@ impl RuleGraph {
                 packages,
             })
         };
-        let text = String::from_utf8(result.stdout).ok().ok_or_else(|| {
-            ResolveError::query(
-                expression,
-                QueryFailure::Output {
-                    detail: "query output is not UTF-8".to_owned(),
-                },
-            )
-        })?;
         let mut outputs: Vec<(String, Vec<String>)> = Vec::new();
         let mut graph = Self {
             inputs: BTreeMap::new(),
@@ -61,7 +59,10 @@ impl RuleGraph {
             unloaded,
             upstreams: HashMap::new(),
         };
-        for record in parse_records(&text, expression)?.into_iter().flatten() {
+        for record in parse_records(&result.stdout, expression)?
+            .into_iter()
+            .flatten()
+        {
             let Record {
                 name,
                 inputs,
@@ -74,19 +75,16 @@ impl RuleGraph {
                 kind,
                 upstream,
             } = record;
+            let shared: Arc<str> = Arc::from(name.as_str());
             if name.starts_with('@') {
-                graph.link_back_into_main_repo(&name, &inputs);
+                graph.link_back_into_main_repo(&shared, &inputs);
                 continue;
             }
             if !produced.is_empty() {
                 outputs.push((name.clone(), produced));
             }
             for input in &inputs {
-                graph
-                    .users
-                    .entry(input.clone())
-                    .or_default()
-                    .push(name.clone());
+                add_user(&mut graph.users, input, &shared);
             }
             for read in reads {
                 graph
@@ -130,7 +128,7 @@ impl RuleGraph {
             let _unused = graph.inputs.insert(name, inputs);
         }
         for (name, produced) in outputs {
-            let consumers: Vec<String> = produced
+            let consumers: Vec<Arc<str>> = produced
                 .iter()
                 .filter_map(|output| graph.users.get(output))
                 .flatten()
@@ -141,7 +139,7 @@ impl RuleGraph {
                     .source_readers
                     .entry(name.clone())
                     .or_default()
-                    .extend(consumers.iter().cloned());
+                    .extend(consumers.iter().map(ToString::to_string));
                 graph.users.entry(name).or_default().extend(consumers);
             }
         }

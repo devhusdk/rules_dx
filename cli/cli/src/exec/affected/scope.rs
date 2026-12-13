@@ -312,7 +312,7 @@ fn chained(plan: &AffectedPlan, target: &str, chain: &Chain) -> Why {
         graph.inputs_declared_by(origin).iter().find_map(|input| {
             label_path(input)
                 .filter(|path| plan.changed_files.contains(path))
-                .map(|path| (input.clone(), path))
+                .map(|path| (input.to_string(), path))
         })
     }) {
         steps.insert(0, label);

@@ -21,7 +21,7 @@ use std::panic;
 use std::sync::{LazyLock, Mutex};
 use std::thread;
 
-const FORMAT: &str = "dx-rule-graph-v4";
+const FORMAT: &str = "dx-rule-graph-v5";
 
 const KEEP: usize = 4;
 

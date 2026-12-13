@@ -70,9 +70,9 @@ impl RuleGraph {
         let suite_tags = self.filter_tags.get(rule).map_or(&[][..], Vec::as_slice);
         let mut tests = Vec::new();
         let members = self.inputs.get(rule).into_iter().flatten();
-        for member in members.filter(|member| {
-            reached.is_none_or(|reached| reached.reached.contains(member.as_str()))
-        }) {
+        for member in members
+            .filter(|member| reached.is_none_or(|reached| reached.reached.contains(&***member)))
+        {
             for test in self.expand_tests(member, reached, stack) {
                 let tags = self.filter_tags.get(test).map_or(&[][..], Vec::as_slice);
                 if suite_admits(suite_tags, tags) {

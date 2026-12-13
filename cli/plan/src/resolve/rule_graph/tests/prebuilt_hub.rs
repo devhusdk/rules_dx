@@ -14,7 +14,7 @@ fn load_in(module: &str, lines: &[String]) -> (RuleGraph, Vec<String>) {
     dx_test_scratch::write(scratch.path(), "MODULE.bazel", module).expect("MODULE.bazel");
     let answer = Answer {
         code: Some(0i32),
-        stdout: graph_stdout(lines),
+        stdout: graph_stdout(lines).into_bytes(),
         argv: RefCell::new(Vec::new()),
     };
     let graph = RuleGraph::load(scratch.path(), &answer, &[]).expect("graph");

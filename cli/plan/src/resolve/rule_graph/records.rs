@@ -1,7 +1,9 @@
 use super::{Kind, OPT_IN_TAG, Record, SOURCE_EDGES};
 use crate::resolve::graph_cache::par_map;
 use crate::resolve::{QueryFailure, ResolveError};
+use alloc::sync::Arc;
 use serde_json::Value;
+use std::collections::HashMap;
 
 pub(super) fn is_test_kind(kind: &str) -> bool {
     kind.ends_with("_test")
@@ -23,7 +25,10 @@ fn strings_of(rule: &Value, key: &str) -> Vec<String> {
 fn record_of(value: &Value) -> Option<Record> {
     let rule = value.get("rule")?;
     let name = rule.get("name").and_then(Value::as_str)?.to_owned();
-    let inputs = strings_of(rule, "ruleInput");
+    let inputs: Vec<Arc<str>> = strings_of(rule, "ruleInput")
+        .into_iter()
+        .map(Arc::from)
+        .collect();
     if name.starts_with('@') {
         return Some(Record {
             name,
@@ -71,7 +76,15 @@ fn record_of(value: &Value) -> Option<Record> {
     })
 }
 
-const COMPACT_HEADER: &str = "dx-rule-records-v1\n";
+const COMPACT_HEADER: &[u8] = b"dx-rule-records-v2\n";
+
+const HAS_KIND: u8 = 1;
+const HAS_SIZE: u8 = 2;
+const IS_SUITE: u8 = 4;
+const IS_MANUAL: u8 = 8;
+const IS_OPT_IN: u8 = 16;
+const IS_RELEASE: u8 = 32;
+const HAS_GENERATOR: u8 = 64;
 
 fn lines_of(text: &str) -> Vec<&str> {
     text.lines()
@@ -79,47 +92,242 @@ fn lines_of(text: &str) -> Vec<&str> {
         .collect()
 }
 
-pub(crate) fn compact(text: &str) -> Option<Vec<u8>> {
-    let lines = lines_of(text);
-    let encoded = par_map(&lines, |line| {
-        let value = serde_json::from_str::<Value>(line).ok()?;
-        let Some(record) = record_of(&value) else {
-            return Some(Vec::new());
-        };
-        let mut bytes = serde_json::to_vec(&record).ok()?;
-        bytes.push(b'\n');
-        Some(bytes)
-    });
-    let mut out = COMPACT_HEADER.as_bytes().to_vec();
-    for bytes in encoded {
-        out.extend_from_slice(&bytes?);
-    }
-    Some(out)
+#[derive(Default)]
+struct Interner<'a> {
+    ids: HashMap<&'a str, u32>,
+    order: Vec<&'a str>,
 }
 
-pub(super) fn parse_records(
-    text: &str,
-    expression: &'static str,
-) -> Result<Vec<Option<Record>>, ResolveError> {
-    let compacted = text.strip_prefix(COMPACT_HEADER);
-    let lines = lines_of(compacted.unwrap_or(text));
-    let parsed = par_map(&lines, |line| {
-        if compacted.is_some() {
-            serde_json::from_str::<Record>(line).map(Some)
-        } else {
-            serde_json::from_str::<Value>(line).map(|value| record_of(&value))
+impl<'a> Interner<'a> {
+    fn id(&mut self, text: &'a str) -> u32 {
+        if let Some(id) = self.ids.get(text) {
+            return *id;
         }
+        let id = u32::try_from(self.order.len()).unwrap_or(u32::MAX);
+        let _unused = self.ids.insert(text, id);
+        self.order.push(text);
+        id
+    }
+
+    fn ids_of<T: AsRef<str>>(&mut self, items: &'a [T], out: &mut Vec<u8>) {
+        put(out, items.len());
+        for item in items {
+            let id = self.id(item.as_ref());
+            put(out, id as usize);
+        }
+    }
+}
+
+fn put(out: &mut Vec<u8>, value: usize) {
+    let mut rest = value;
+    while rest >= 0x80 {
+        out.push(u8::try_from(rest & 0x7f).unwrap_or(0) | 0x80);
+        rest >>= 7;
+    }
+    out.push(u8::try_from(rest).unwrap_or(0));
+}
+
+fn encode_record<'a>(record: &'a Record, strings: &mut Interner<'a>, out: &mut Vec<u8>) {
+    let kind = record.kind.as_ref();
+    let mut flags = 0u8;
+    for (set, bit) in [
+        (kind.is_some(), HAS_KIND),
+        (kind.is_some_and(|kind| kind.size.is_some()), HAS_SIZE),
+        (kind.is_some_and(|kind| kind.suite), IS_SUITE),
+        (record.manual, IS_MANUAL),
+        (record.opt_in, IS_OPT_IN),
+        (record.release, IS_RELEASE),
+        (record.generator.is_some(), HAS_GENERATOR),
+    ] {
+        if set {
+            flags |= bit;
+        }
+    }
+    out.push(flags);
+    put(out, strings.id(&record.name) as usize);
+    strings.ids_of(&record.inputs, out);
+    strings.ids_of(&record.produced, out);
+    strings.ids_of(&record.reads, out);
+    strings.ids_of(&record.upstream, out);
+    if let Some(generator) = &record.generator {
+        put(out, strings.id(generator) as usize);
+    }
+    if let Some(kind) = kind {
+        put(out, strings.id(&kind.class) as usize);
+        if let Some(size) = &kind.size {
+            put(out, strings.id(size) as usize);
+        }
+        strings.ids_of(&kind.tags, out);
+    }
+}
+
+pub(crate) fn compact(text: &str) -> Option<Vec<u8>> {
+    let lines = lines_of(text);
+    let parsed = par_map(&lines, |line| {
+        let value = serde_json::from_str::<Value>(line).ok()?;
+        Some(record_of(&value))
     });
     let mut records = Vec::with_capacity(parsed.len());
     for entry in parsed {
-        records.push(entry.map_err(|error| {
-            ResolveError::query(
-                expression,
-                QueryFailure::Output {
-                    detail: format!("query output is not JSON: {error}"),
-                },
-            )
-        })?);
+        records.extend(entry?);
+    }
+    let mut strings = Interner::default();
+    let mut body = Vec::new();
+    put(&mut body, records.len());
+    for record in &records {
+        encode_record(record, &mut strings, &mut body);
+    }
+    let mut out = COMPACT_HEADER.to_vec();
+    put(&mut out, strings.order.len());
+    for entry in &strings.order {
+        put(&mut out, entry.len());
+        out.extend_from_slice(entry.as_bytes());
+    }
+    out.extend_from_slice(&body);
+    Some(out)
+}
+
+struct Reader<'a> {
+    bytes: &'a [u8],
+}
+
+impl<'a> Reader<'a> {
+    fn byte(&mut self) -> Option<u8> {
+        let (first, rest) = self.bytes.split_first()?;
+        self.bytes = rest;
+        Some(*first)
+    }
+
+    fn number(&mut self) -> Option<usize> {
+        let mut value = 0usize;
+        let mut shift = 0u32;
+        loop {
+            let byte = self.byte()?;
+            value |= usize::from(byte & 0x7f).checked_shl(shift)?;
+            if byte & 0x80 == 0 {
+                return Some(value);
+            }
+            shift = shift.checked_add(7)?;
+        }
+    }
+
+    fn text(&mut self) -> Option<&'a str> {
+        let len = self.number()?;
+        let (head, rest) = self.bytes.split_at_checked(len)?;
+        self.bytes = rest;
+        core::str::from_utf8(head).ok()
+    }
+
+    fn shared(&mut self, table: &[Arc<str>]) -> Option<Arc<str>> {
+        table.get(self.number()?).cloned()
+    }
+
+    fn string(&mut self, table: &[Arc<str>]) -> Option<String> {
+        Some(self.shared(table)?.to_string())
+    }
+
+    fn strings(&mut self, table: &[Arc<str>]) -> Option<Vec<String>> {
+        Some(
+            self.shareds(table)?
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+        )
+    }
+
+    fn shareds(&mut self, table: &[Arc<str>]) -> Option<Vec<Arc<str>>> {
+        let count = self.number()?;
+        let mut items = Vec::with_capacity(count.min(self.bytes.len()));
+        for _ in 0..count {
+            items.push(self.shared(table)?);
+        }
+        Some(items)
+    }
+
+    fn record(&mut self, table: &[Arc<str>]) -> Option<Record> {
+        let flags = self.byte()?;
+        let has = |bit: u8| flags & bit != 0;
+        let name = self.string(table)?;
+        let inputs = self.shareds(table)?;
+        let produced = self.strings(table)?;
+        let reads = self.strings(table)?;
+        let upstream = self.strings(table)?;
+        let generator = if has(HAS_GENERATOR) {
+            Some(self.string(table)?)
+        } else {
+            None
+        };
+        let kind = if has(HAS_KIND) {
+            let class = self.string(table)?;
+            let size = if has(HAS_SIZE) {
+                Some(self.string(table)?)
+            } else {
+                None
+            };
+            Some(Kind {
+                class,
+                size,
+                suite: has(IS_SUITE),
+                tags: self.strings(table)?,
+            })
+        } else {
+            None
+        };
+        Some(Record {
+            generator,
+            inputs,
+            kind,
+            manual: has(IS_MANUAL),
+            name,
+            opt_in: has(IS_OPT_IN),
+            produced,
+            reads,
+            release: has(IS_RELEASE),
+            upstream,
+        })
+    }
+}
+
+fn decode(bytes: &[u8]) -> Option<Vec<Option<Record>>> {
+    let mut reader = Reader { bytes };
+    let count = reader.number()?;
+    let mut table = Vec::with_capacity(count.min(reader.bytes.len()));
+    for _ in 0..count {
+        table.push(Arc::from(reader.text()?));
+    }
+    let total = reader.number()?;
+    let mut records = Vec::with_capacity(total.min(reader.bytes.len()));
+    for _ in 0..total {
+        records.push(Some(reader.record(&table)?));
+    }
+    Some(records)
+}
+
+fn not_json(detail: String, expression: &'static str) -> ResolveError {
+    ResolveError::query(expression, QueryFailure::Output { detail })
+}
+
+pub(super) fn parse_records(
+    bytes: &[u8],
+    expression: &'static str,
+) -> Result<Vec<Option<Record>>, ResolveError> {
+    if let Some(packed) = bytes.strip_prefix(COMPACT_HEADER) {
+        return decode(packed)
+            .ok_or_else(|| not_json("cached rule records are corrupt".to_owned(), expression));
+    }
+    let text = core::str::from_utf8(bytes)
+        .map_err(|_utf8| not_json("query output is not UTF-8".to_owned(), expression))?;
+    let lines = lines_of(text);
+    let parsed = par_map(&lines, |line| {
+        serde_json::from_str::<Value>(line).map(|value| record_of(&value))
+    });
+    let mut records = Vec::with_capacity(parsed.len());
+    for entry in parsed {
+        records.push(
+            entry.map_err(|error| {
+                not_json(format!("query output is not JSON: {error}"), expression)
+            })?,
+        );
     }
     Ok(records)
 }

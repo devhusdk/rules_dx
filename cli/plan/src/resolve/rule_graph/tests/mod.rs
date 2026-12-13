@@ -14,7 +14,7 @@ mod suites;
 pub(crate) struct Answer {
     pub(crate) argv: RefCell<Vec<Vec<String>>>,
     pub(crate) code: Option<i32>,
-    pub(crate) stdout: String,
+    pub(crate) stdout: Vec<u8>,
 }
 
 impl QueryRunner for Answer {
@@ -22,7 +22,7 @@ impl QueryRunner for Answer {
         self.argv.borrow_mut().push(argv.to_vec());
         Ok(QueryResult {
             code: self.code,
-            stdout: self.stdout.clone().into_bytes(),
+            stdout: self.stdout.clone(),
             stderr: b"ERROR: no such package\n".to_vec(),
         })
     }
@@ -31,7 +31,7 @@ impl QueryRunner for Answer {
 fn graph(lines: &[String]) -> RuleGraph {
     let answer = Answer {
         code: Some(0i32),
-        stdout: graph_stdout(lines),
+        stdout: graph_stdout(lines).into_bytes(),
         argv: RefCell::new(Vec::new()),
     };
     RuleGraph::load(Path::new("/w"), &answer, &[]).expect("graph")

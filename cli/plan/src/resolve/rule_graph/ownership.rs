@@ -9,7 +9,7 @@ impl RuleGraph {
             .iter()
             .filter_map(|rule| self.users.get(*rule))
             .flatten()
-            .map(String::as_str)
+            .map(|name| &**name)
             .collect();
         let mut users: HashSet<&str> = HashSet::new();
         while let Some(user) = pending.pop() {
@@ -19,7 +19,7 @@ impl RuleGraph {
                         .get(user)
                         .into_iter()
                         .flatten()
-                        .map(String::as_str),
+                        .map(|name| &**name),
                 );
             }
         }
@@ -31,7 +31,7 @@ impl RuleGraph {
             .iter()
             .filter_map(|rule| self.inputs.get(rule))
             .flatten()
-            .map(String::as_str)
+            .map(|name| &**name)
             .collect()
     }
 
@@ -98,7 +98,7 @@ impl RuleGraph {
                     .get(rule)
                     .into_iter()
                     .flatten()
-                    .map(String::as_str)
+                    .map(|name| &**name)
                     .filter(|user| forwards || self.is_kind(user, "alias")),
             );
         }
@@ -110,7 +110,7 @@ impl RuleGraph {
             .iter()
             .filter_map(|label| self.users.get(label))
             .flatten()
-            .cloned()
+            .map(ToString::to_string)
             .collect();
         owners.sort();
         owners.dedup();

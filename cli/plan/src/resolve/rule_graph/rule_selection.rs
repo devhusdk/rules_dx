@@ -104,7 +104,7 @@ impl RuleGraph {
                 continue;
             }
             for input in self.inputs.get(label).into_iter().flatten() {
-                if input != label && selected.contains(input.as_str()) {
+                if **input != *label && selected.contains(&**input) {
                     let _unused = covered.insert(input);
                 }
                 pending.push(input);

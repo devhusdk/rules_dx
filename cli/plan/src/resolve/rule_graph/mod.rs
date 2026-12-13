@@ -1,7 +1,7 @@
 use crate::resolve::QueryFailure;
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::sync::Arc;
 use dx_process::SettinglessVerb;
-use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -59,7 +59,7 @@ pub const QUERY_FLAGS: [&str; 7] = [
 pub struct RuleGraph {
     filter_tags: HashMap<String, Vec<String>>,
     generators: HashMap<String, String>,
-    inputs: BTreeMap<String, Vec<String>>,
+    inputs: BTreeMap<String, Vec<Arc<str>>>,
     kinds: HashMap<String, String>,
     manual: HashSet<String>,
     opt_in: HashSet<String>,
@@ -68,7 +68,7 @@ pub struct RuleGraph {
     test_tags: HashMap<String, Vec<String>>,
     unloaded: Option<Unloaded>,
     upstreams: HashMap<String, Vec<String>>,
-    users: HashMap<String, Vec<String>>,
+    users: HashMap<String, Vec<Arc<str>>>,
 }
 
 #[derive(Debug)]
@@ -83,7 +83,6 @@ struct Reached<'a> {
     seeds: &'a [String],
 }
 
-#[derive(Serialize, Deserialize)]
 struct Kind {
     class: String,
     size: Option<String>,
@@ -91,10 +90,9 @@ struct Kind {
     tags: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize)]
 struct Record {
     generator: Option<String>,
-    inputs: Vec<String>,
+    inputs: Vec<Arc<str>>,
     kind: Option<Kind>,
     manual: bool,
     name: String,

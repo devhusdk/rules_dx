@@ -102,22 +102,18 @@ mod tests {
         assert_eq!(text_at(&check_job(), "/env/TESTS"), "--test_tag_filters=");
         assert_eq!(
             text_at(&dx_check_step(), "/env/SCOPE"),
-            "${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage //...') || '--affected --shadow --output=json' }}"
+            "${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage --affected --shadow --output=json') || '--affected --shadow --output=json' }}"
         );
     }
 
     #[test]
-    fn main_runs_coverage_after_the_baseline_even_when_it_fails() {
+    fn main_publishes_the_baseline_from_the_one_dx_check_run() {
         let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let names: Vec<&str> = steps
+        let runs: Vec<&Value> = steps
             .iter()
-            .filter_map(|step| step.get("name").and_then(Value::as_str))
+            .filter(|step| step.get("run").and_then(Value::as_str) == Some("tools/ci/check.sh"))
             .collect();
-        let at = |name: &str| names.iter().position(|found| *found == name);
-        assert!(
-            at("Publish the affected baseline") < at("dx check"),
-            "{names:?}"
-        );
+        assert_eq!(runs.len(), 1, "{runs:?}");
         assert_eq!(
             text_at(&dx_check_step(), "/if"),
             "${{ !cancelled() && steps.setup.outcome == 'success' }}"
@@ -147,25 +143,6 @@ mod tests {
                 "github.ref_name != github.event.repository.default_branch && '--config=ci --config=ci-pr'"
             ),
             "{config}"
-        );
-    }
-
-    #[test]
-    fn main_publishes_the_baseline_on_every_host() {
-        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let publish = steps
-            .iter()
-            .find(|step| {
-                step.get("name").and_then(Value::as_str) == Some("Publish the affected baseline")
-            })
-            .expect("publish step");
-        assert_eq!(
-            text_at(publish, "/env/SCOPE"),
-            "--affected --shadow --output=json"
-        );
-        assert_eq!(
-            text_at(publish, "/if"),
-            "${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && matrix.platform == 'linux_x86_64' }}"
         );
     }
 

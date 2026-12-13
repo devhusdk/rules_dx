@@ -45,6 +45,7 @@ rules_rust.patch(
         "//patches/rules_rust:proc_macro_exec_forward.patch",
         "//patches/rules_rust:dep_srcs_inputs.patch",
         "//patches/rules_rust:cc_common_bzl_library.patch",
+        "//patches/rules_rust:clippy_no_linker_inputs.patch",
     ],
     strip = 1,
 )

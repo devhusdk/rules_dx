@@ -77,3 +77,22 @@ def rust_clippy_test_suite(name, size = "small"):
             expect_equal("test crates keep the other lints", test_crate_flags(kept), kept),
         ],
     )
+
+def _clippy_linker_inputs_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = analysistest.target_under_test(env).actions
+    clippy = [a for a in actions if a.mnemonic == "Clippy"]
+    asserts.equals(env, 1, len(clippy), "want one Clippy action")
+    native = ctx.attr.native.label
+    linked = [f for a in actions if a.mnemonic == "Rustc" for f in a.inputs.to_list() if f.owner == native]
+    asserts.true(env, len(linked) > 0, "the Rustc action links no output of %s" % native)
+    if len(clippy) == 1:
+        staged = [f.path for f in clippy[0].inputs.to_list() if f.owner == native]
+        asserts.equals(env, [], staged, "Clippy stages linker inputs of %s" % native)
+    return analysistest.end(env)
+
+clippy_linker_inputs_test = analysistest.make(
+    _clippy_linker_inputs_test_impl,
+    attrs = {"native": attr.label(doc = "A native library the crate under test links.")},
+    extra_target_under_test_aspects = [dx_clippy_aspect],
+)

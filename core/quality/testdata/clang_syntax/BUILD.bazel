@@ -213,12 +213,14 @@ cc_objc_library(
 cc_objc_library(
     name = "dirty_objc",
     srcs = ["dirty.m"],
+    tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )
 
 cc_objc_library(
     name = "tidy_dirty_objc",
     srcs = ["tidy_dirty.m"],
+    tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )
 

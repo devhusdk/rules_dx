@@ -228,6 +228,30 @@ fn a_changed_repo_requeries_its_packages_and_the_packages_that_load_from_it() {
 }
 
 #[test]
+fn a_requeried_external_rule_that_nothing_reaches_any_more_is_dropped() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let seed = served(root);
+    write(root, "MODULE.bazel", "module(name = \"w\", version = \"1\")\n").unwrap();
+    write(root, "pkg/defs.bzl", "# edit\n").unwrap();
+    let fresh = graph_stdout(&[
+        graph_rule("//pkg:a", &["//pkg:a.py"], &[]),
+        graph_rule("//other:b", &["//other:b.py"], &[]),
+        graph_rule("@ext//:lib", &[], &[]),
+        graph_rule("@ext//:toolchain_type", &["@ext//:BUILD"], &[]),
+        graph_rule("@ext//:tc", &[], &[]),
+    ]);
+    let fake = FakeQuery::new(vec![FakeQuery::ok(&fresh)]);
+    let got = seeded_with(root, seed, Some(ext_changed()), &fake);
+    let names = |bytes: &[u8]| rule_graph::record_names(bytes).expect("records");
+    assert_eq!(
+        names(&got.stdout),
+        ["//pkg:a", "//other:b", "@ext//:toolchain_type", "@ext//:tc"],
+        "a rule nothing reaches any more is dropped, a new one may sit behind a toolchain"
+    );
+}
+
+#[test]
 fn a_seed_is_not_used_when_the_change_cannot_be_narrowed() {
     let module = "module(name = \"w\")\n";
     let extension = "e = use_extension(\"//pkg:ext.bzl\", \"e\")\nuse_repo(e, \"r\")\n";

@@ -63,6 +63,7 @@ pub(crate) fn splice(seed: &[u8], fresh: &str, stale: &BTreeSet<String>) -> Opti
         .filter(|(_, seen)| !*seen)
         .map(|(record, _)| record.name.clone())
         .collect();
+    let known: HashSet<String> = seed.iter().map(|record| record.name.clone()).collect();
     let refreshed: HashSet<&str> = fresh.iter().map(|record| record.name.as_str()).collect();
     let mut merged: Vec<Record> = seed
         .into_iter()
@@ -74,7 +75,9 @@ pub(crate) fn splice(seed: &[u8], fresh: &str, stale: &BTreeSet<String>) -> Opti
     let kept = merged.len();
     merged.extend(fresh);
     let live = reached(&merged, |index, record| {
-        index >= kept || is_local(record) || hidden.contains(&record.name)
+        is_local(record)
+            || hidden.contains(&record.name)
+            || index >= kept && !known.contains(record.name.as_str())
     });
     let records: Vec<Record> = merged
         .into_iter()

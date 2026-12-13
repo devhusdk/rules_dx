@@ -63,7 +63,7 @@ jobs:
           DX_RESULTS_DIR: ${{ runner.temp }}/dx-test-results
           DX_SHADOW_REPORT: ${{ runner.temp }}/dx-affected-shadow/shadow.json
           SCOPE: ${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage --affected --shadow --output=json') || '--affected --shadow --output=json' }}
-        run: tools/ci/check.sh
+        run: tools/ci/disk_watch.sh tools/ci/check.sh
       - name: Collect the Bazel server logs when dx check failed
         if: ${{ failure() && steps.setup.outcome == 'success' }}
         run: |

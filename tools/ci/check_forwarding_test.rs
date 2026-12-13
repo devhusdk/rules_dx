@@ -72,7 +72,7 @@ mod tests {
                     for code in ci_workflow::step_code(step) {
                         let mut sources = vec![(path.clone(), code.to_owned())];
                         for line in code.lines() {
-                            if let Some(script) = line.split_whitespace().next().filter(|word| {
+                            for script in line.split_whitespace().filter(|word| {
                                 word.starts_with("tools/")
                                     && Path::new(word)
                                         .extension()

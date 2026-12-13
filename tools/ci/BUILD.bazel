@@ -557,6 +557,7 @@ rust_test(
     crate_root = "check_forwarding_test.rs",
     data = [
         "check.sh",
+        "disk_watch.sh",
         "test_timings.sh",
         "//.github:workflows",
     ],
@@ -602,6 +603,23 @@ rust_test(
 )
 
 rust_test(
+    name = "disk_watch_test",
+    size = "small",
+    srcs = ["disk_watch_test.rs"],
+    crate_name = "disk_watch_test",
+    crate_root = "disk_watch_test.rs",
+    data = ["disk_watch.sh"],
+    env = {
+        "DX_DISK_WATCH_SCRIPT": "$(rootpath disk_watch.sh)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
     name = "test_timings_test",
     size = "small",
     srcs = ["test_timings_test.rs"],
@@ -637,6 +655,7 @@ real_source_target(
     name = "corpus_shell",
     shell_srcs = [
         "check.sh",
+        "disk_watch.sh",
         "small_arm_mac.sh",
         "test_timings.sh",
     ],

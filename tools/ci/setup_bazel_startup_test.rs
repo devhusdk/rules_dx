@@ -250,12 +250,15 @@ mod tests {
                 || step.replace("/var/tmp/dx-nested", "./dx-nested"),
                 |path| format!("bash '{}'\n{step}", path.display()),
             );
+            let github_env = work.join("github_env");
             bash(
                 work,
                 &script,
                 &[
                     ("RUNNER_TEMP", &temp),
                     ("DX_WINDOWS_MOUNTS", &work.join("mounts")),
+                    ("GITHUB_ENV", &github_env),
+                    ("HOME", work),
                 ],
                 &[
                     ("RUNNER_OS", os),
@@ -263,7 +266,28 @@ mod tests {
                     ("LOCAL_CACHE", "false"),
                 ],
             );
+            let watched = fs::read_to_string(&github_env).unwrap_or_default();
+            if os == "Linux" {
+                assert_eq!(
+                    watched,
+                    format!(
+                        "DX_DISK_WATCH_PATHS={}/.cache/bazel {}/dx-repo-contents ./dx-nested\n",
+                        work.display(),
+                        temp.display()
+                    )
+                );
+            } else {
+                assert_eq!(watched, "", "{os}");
+            }
             let rc = fs::read_to_string(work.join("user.bazelrc")).expect("user.bazelrc");
+            let capped = rc
+                .lines()
+                .filter(|line| {
+                    line.starts_with("common --repo_contents_cache_gc_max_size=")
+                        || line.starts_with("common --experimental_disk_cache_gc_max_size=")
+                })
+                .count();
+            assert_eq!(capped, if os == "Linux" { 2 } else { 0 }, "{os}: {rc}");
             let startup: Vec<&str> = rc
                 .lines()
                 .filter(|line| line.starts_with("startup"))

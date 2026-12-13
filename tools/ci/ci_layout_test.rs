@@ -111,7 +111,10 @@ mod tests {
         let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
         let runs: Vec<&Value> = steps
             .iter()
-            .filter(|step| step.get("run").and_then(Value::as_str) == Some("tools/ci/check.sh"))
+            .filter(|step| {
+                step.get("run").and_then(Value::as_str)
+                    == Some("tools/ci/disk_watch.sh tools/ci/check.sh")
+            })
             .collect();
         assert_eq!(runs.len(), 1, "{runs:?}");
         assert_eq!(

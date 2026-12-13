@@ -149,9 +149,15 @@ fn resolve_plan(
         },
         (Ok(Some(entry)), Ok(head)) => compare(&entry.1, head, workspace),
     };
+    let mut keys = vec![key];
+    if invocation.command == Command::Check && invocation.coverage {
+        let mut plain = invocation.clone();
+        plain.coverage = false;
+        keys.push(baseline_key_of(&plain));
+    }
     let pending = head.ok().map(|head| Pending {
         blob: head.encode(),
-        key,
+        keys,
         store,
     });
     let mut plan = plan(
@@ -198,7 +204,7 @@ fn resolve_plan(
 
 struct Pending {
     blob: Vec<u8>,
-    key: String,
+    keys: Vec<String>,
     store: Baselines,
 }
 
@@ -229,14 +235,16 @@ fn save_baseline(code: i32, pending: Option<Pending>, err: &mut dyn Write) {
     let Some(pending) = pending.filter(|_| code == 0i32) else {
         return;
     };
-    if let Err(error) = pending.store.save(&pending.key, &pending.blob) {
-        dx_output::write_stderr(
-            err,
-            format_args!(
-                "dx: warning: affected: cannot save the baseline: {}\n",
-                error.message()
-            ),
-        );
+    for key in &pending.keys {
+        if let Err(error) = pending.store.save(key, &pending.blob) {
+            dx_output::write_stderr(
+                err,
+                format_args!(
+                    "dx: warning: affected: cannot save the baseline: {}\n",
+                    error.message()
+                ),
+            );
+        }
     }
 }
 

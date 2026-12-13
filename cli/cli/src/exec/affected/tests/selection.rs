@@ -484,6 +484,45 @@ fn the_first_run_runs_everything_and_a_green_run_becomes_the_baseline() {
 }
 
 #[test]
+fn a_green_coverage_check_is_also_the_baseline_of_the_plain_check() {
+    let dir = repo();
+    let root = dir.path();
+    let coverage =
+        args::parse(&cli::strings(&["check", "--coverage", "--affected"])).expect("parses");
+    let plain = args::parse(&cli::strings(&["check", "--affected"])).expect("parses");
+    let graph = graph();
+    let runner = GitRunner::new(&[&graph, &graph, &graph, &graph]);
+    let (_, pending) =
+        resolve_plan(&coverage, root, &runner, &mut Vec::new(), false).expect("coverage");
+    let mut err = Vec::new();
+    save_baseline(0i32, pending, &mut err);
+    assert_eq!(String::from_utf8_lossy(&err), "");
+    write(root, "a/b.txt", "second\n").unwrap();
+    for invocation in [&plain, &coverage] {
+        let (next, _) =
+            resolve_plan(invocation, root, &runner, &mut Vec::new(), false).expect("next");
+        assert_eq!(next.changed_files, ["a/b.txt"]);
+        assert_eq!(next.base.len(), 12);
+    }
+}
+
+#[test]
+fn a_green_plain_check_is_not_the_baseline_of_the_coverage_check() {
+    let dir = repo();
+    let root = dir.path();
+    let coverage =
+        args::parse(&cli::strings(&["check", "--coverage", "--affected"])).expect("parses");
+    let plain = args::parse(&cli::strings(&["check", "--affected"])).expect("parses");
+    let graph = graph();
+    let runner = GitRunner::new(&[&graph, &graph, &graph, &graph]);
+    let (_, pending) = resolve_plan(&plain, root, &runner, &mut Vec::new(), false).expect("plain");
+    save_baseline(0i32, pending, &mut Vec::new());
+    let (next, _) =
+        resolve_plan(&coverage, root, &runner, &mut Vec::new(), false).expect("coverage");
+    assert_eq!(next.base, "none");
+}
+
+#[test]
 fn the_universe_query_never_names_rdeps_or_external_repos() {
     let dir = repo();
     write(dir.path(), "a/a.txt", "changed\n").unwrap();

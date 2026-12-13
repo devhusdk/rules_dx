@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use dx_baseline_store::{Key, KeyParts, Store, inherited_env};
 use dx_error::DxError;
 use dx_module_bazel::ModuleFile;
-use dx_plan::args::{Command, Invocation};
+use dx_plan::args::Invocation;
 use dx_plan::resolve::{BaselineStore, LocalBaselineStore};
 
 #[derive(Debug)]
@@ -43,14 +43,12 @@ fn module_name(workspace: &Path) -> String {
 
 impl Baselines {
     pub(super) fn new(workspace: &Path, invocation: &Invocation) -> Self {
-        let verb = match invocation.command {
-            Command::Coverage => "coverage",
-            Command::Test => "test",
-            _ => "build",
-        };
         Self {
             local: LocalBaselineStore::new(workspace),
-            options: dx_process::rc::current().command_options(verb, &invocation.bazel_options),
+            options: dx_process::rc::current().command_options(
+                super::rc_verb(invocation.command),
+                &invocation.bazel_options,
+            ),
             remote: OnceCell::new(),
             workspace: workspace.to_path_buf(),
         }

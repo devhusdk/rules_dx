@@ -58,6 +58,15 @@ fn transport_flag(name: &str) -> bool {
 
 #[must_use]
 #[inline]
+pub fn keyed_flags(options: &[String]) -> Vec<(String, Option<String>)> {
+    flag_pairs(options)
+        .into_iter()
+        .filter(|(name, _)| !transport_flag(name))
+        .collect()
+}
+
+#[must_use]
+#[inline]
 pub fn inherited_env(
     options: &[String],
     get: &dyn Fn(&str) -> Option<String>,
@@ -91,10 +100,7 @@ impl Key {
         push_field(&mut material, parts.baseline);
         push_field(&mut material, parts.workspace);
         push_field(&mut material, parts.bazel_version);
-        for (name, value) in flag_pairs(parts.options) {
-            if transport_flag(&name) {
-                continue;
-            }
+        for (name, value) in keyed_flags(parts.options) {
             push_field(&mut material, &format!("--{name}"));
             push_field(&mut material, value.as_deref().unwrap_or(""));
         }

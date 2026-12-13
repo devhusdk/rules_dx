@@ -8,6 +8,7 @@ mod tests;
 use super::execute;
 use super::umbrella::lint_commits;
 use baselines::Baselines;
+use dx_baseline_store::keyed_flags;
 use dx_exec_core::common::{
     Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed, set_field,
 };
@@ -21,6 +22,7 @@ use dx_plan::resolve::{
     Baseline, BaselineStore as _, Comparison, QueryRunner, RuleGraph, baseline_id, baseline_key,
     compare, exclude, head_state, resolve,
 };
+use dx_process::rc::BazelRcPolicy;
 use model::{
     AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, WHY_LINES_SHOWN, resolving_line,
 };
@@ -208,7 +210,24 @@ struct Pending {
     store: Baselines,
 }
 
+fn rc_verb(command: Command) -> &'static str {
+    match command {
+        Command::Coverage => "coverage",
+        Command::Test => "test",
+        _ => "build",
+    }
+}
+
 fn baseline_key_of(invocation: &Invocation) -> String {
+    baseline_key_with(invocation, dx_process::rc::current())
+}
+
+fn baseline_key_with(invocation: &Invocation, policy: &BazelRcPolicy) -> String {
+    let options = policy.command_options(rc_verb(invocation.command), &invocation.bazel_options);
+    let keyed: Vec<String> = keyed_flags(&options)
+        .into_iter()
+        .flat_map(|(name, value)| [format!("--{name}"), value.unwrap_or_default()])
+        .collect();
     let flags = format!(
         "apply={} coverage={} debug={} release={} lint_closure={}",
         invocation.apply,
@@ -227,7 +246,7 @@ fn baseline_key_of(invocation: &Invocation) -> String {
     parts.push("--");
     parts.extend(invocation.bazel_startup_options.iter().map(String::as_str));
     parts.push("--");
-    parts.extend(invocation.bazel_options.iter().map(String::as_str));
+    parts.extend(keyed.iter().map(String::as_str));
     baseline_key(&parts)
 }
 

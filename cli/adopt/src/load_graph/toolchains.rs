@@ -15,10 +15,12 @@ pub(super) fn toolchain_build_roots(
     roots: &ModuleRoots,
     bazelrc: &BazelrcRoots,
     builds: &[(String, String)],
+    platforms_only: bool,
 ) -> Result<Vec<String>, DxError> {
     let patterns = roots
         .toolchains
         .iter()
+        .filter(|entry| !platforms_only || roots.platforms.contains(*entry))
         .map(|entry| {
             let (pattern, package) = (&entry.0, &entry.1);
             (pattern.as_str(), package.as_str())
@@ -27,6 +29,7 @@ pub(super) fn toolchain_build_roots(
             bazelrc
                 .toolchains
                 .iter()
+                .filter(|pattern| !platforms_only || bazelrc.platforms.contains(*pattern))
                 .map(|pattern| (pattern.as_str(), "")),
         );
     let mut found = Vec::new();

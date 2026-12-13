@@ -10,7 +10,7 @@ use dx_testing::cli::strings;
 const PYTHON_TYPE: &str = "@bazel_tools//tools/python:toolchain_type";
 const CC_TYPE: &str = "@bazel_tools//tools/cpp:toolchain_type";
 
-fn toolchain(name: &str, toolchain_type: &str, implementation: &str) -> String {
+pub(super) fn toolchain(name: &str, toolchain_type: &str, implementation: &str) -> String {
     serde_json::json!({"type": "RULE", "rule": {
         "name": name,
         "ruleClass": "toolchain",

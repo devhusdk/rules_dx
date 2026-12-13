@@ -46,8 +46,8 @@ pub use licenses::{
     render_license_accept,
 };
 pub use load_graph::{
-    BzlImpact, ImplicitDependencies, bazelrc_flag_targets, bzl_impact, external_repos,
-    implicit_dependencies, module_inputs, repo_impact,
+    BzlImpact, ImplicitDependencies, bazelrc_flag_targets, bzl_impact, compared_bzl_impact,
+    external_repos, implicit_dependencies, module_inputs, repo_impact, roots_loading,
 };
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{

@@ -10,7 +10,7 @@ use super::seed_repos::owner;
 use super::types::WidenedScope;
 use crate::resolve::module_inputs::registered_repo;
 use crate::resolve::query::{quote_label, quote_set, run_partial_label_query_file};
-use crate::resolve::{QueryFailure, QueryRunner, ResolveError};
+use crate::resolve::{QueryFailure, QueryRunner, ResolveError, RuleGraph};
 
 const TOOLCHAIN_FLAGS: [&str; 6] = [
     "--output=streamed_jsonproto",
@@ -23,6 +23,12 @@ const TOOLCHAIN_FLAGS: [&str; 6] = [
 
 #[derive(Debug)]
 struct ChangedToolchain {
+    label: String,
+    toolchain_type: String,
+}
+
+struct ToolchainRule {
+    implementation: Option<String>,
     label: String,
     toolchain_type: String,
 }
@@ -40,17 +46,12 @@ fn external_toolchain_patterns(registrations: &[String]) -> Vec<String> {
     patterns
 }
 
-fn changed_toolchains(
-    repos: &BTreeSet<String>,
-    base: &Baseline,
+fn toolchain_rules(
+    patterns: &[String],
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-) -> Result<Vec<ChangedToolchain>, ResolveError> {
-    let patterns = external_toolchain_patterns(&base.module.registrations);
-    if patterns.is_empty() || repos.is_empty() {
-        return Ok(Vec::new());
-    }
+) -> Result<Vec<ToolchainRule>, ResolveError> {
     let quoted: Vec<String> = patterns
         .iter()
         .map(|pattern| quote_label(pattern))
@@ -61,9 +62,7 @@ fn changed_toolchains(
     argv.extend(TOOLCHAIN_FLAGS.map(str::to_owned));
     argv.push(expression.clone());
     let result = ResolveError::run(runner, &argv, workspace, &expression)?;
-    let tainted = tainted(repos, base.module.repos.origins());
-    let known = base.module.repos.map();
-    let mut changed = Vec::new();
+    let mut rules = Vec::new();
     for line in String::from_utf8_lossy(&result.stdout).lines() {
         let record: Value = serde_json::from_str(line).map_err(|error| {
             ResolveError::query(
@@ -84,14 +83,37 @@ fn changed_toolchains(
                 .get("stringValue")?
                 .as_str()
         };
-        let (Some(label), Some(toolchain_type)) = (
+        if let (Some(label), Some(toolchain_type)) = (
             rule.get("name").and_then(Value::as_str),
             attribute("toolchain_type"),
-        ) else {
-            continue;
-        };
-        let home = repo_of(label, None, &base.module.mapping, known);
-        let implementation = attribute("toolchain").map_or_else(
+        ) {
+            rules.push(ToolchainRule {
+                implementation: attribute("toolchain").map(str::to_owned),
+                label: label.to_owned(),
+                toolchain_type: toolchain_type.to_owned(),
+            });
+        }
+    }
+    Ok(rules)
+}
+
+fn changed_toolchains(
+    repos: &BTreeSet<String>,
+    base: &Baseline,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<Vec<ChangedToolchain>, ResolveError> {
+    let patterns = external_toolchain_patterns(&base.module.registrations);
+    if patterns.is_empty() || repos.is_empty() {
+        return Ok(Vec::new());
+    }
+    let tainted = tainted(repos, base.module.repos.origins());
+    let known = base.module.repos.map();
+    let mut changed = Vec::new();
+    for rule in toolchain_rules(&patterns, workspace, runner, startup_options)? {
+        let home = repo_of(&rule.label, None, &base.module.mapping, known);
+        let implementation = rule.implementation.as_deref().map_or_else(
             || home.clone(),
             |target| repo_of(target, home.as_deref(), &base.module.mapping, known),
         );
@@ -100,8 +122,8 @@ fn changed_toolchains(
             .any(|repo| repo.as_deref().is_none_or(|repo| touches(repo, &tainted)))
         {
             changed.push(ChangedToolchain {
-                label: label.to_owned(),
-                toolchain_type: toolchain_type.to_owned(),
+                label: rule.label,
+                toolchain_type: rule.toolchain_type,
             });
         }
     }
@@ -156,6 +178,70 @@ pub(super) fn widen_toolchain_users(
             "//...".to_owned(),
             format!("cannot list the users of changed toolchains: {error}"),
         ),
+    }
+}
+
+pub(super) fn widen_reached_toolchains(
+    reached: BTreeMap<String, String>,
+    graph: &RuleGraph,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+    widened: &mut Vec<WidenedScope>,
+    targets: &mut Vec<String>,
+) {
+    let mut seen: BTreeSet<String> = reached.keys().cloned().collect();
+    let mut known_types: BTreeSet<String> = BTreeSet::new();
+    let mut pending = reached;
+    while let Some((first, what)) = pending.first_key_value() {
+        let reason = match pending.len() {
+            1 => format!("{what} reach toolchain {first}"),
+            count => format!(
+                "{what} reach toolchain {first} and {} more",
+                count.saturating_sub(1)
+            ),
+        };
+        let labels: Vec<String> = pending.keys().cloned().collect();
+        let found =
+            toolchain_rules(&labels, workspace, runner, startup_options).and_then(|rules| {
+                let types: Vec<String> = rules
+                    .into_iter()
+                    .map(|rule| rule.toolchain_type)
+                    .filter(|toolchain_type| known_types.insert(toolchain_type.clone()))
+                    .collect::<BTreeSet<String>>()
+                    .into_iter()
+                    .collect();
+                if types.is_empty() {
+                    return Ok((types, Vec::new()));
+                }
+                let users = toolchain_users(&types, workspace, runner, startup_options)?;
+                Ok((types, users))
+            });
+        let (types, users) = match found {
+            Ok(found) => found,
+            Err(error) => {
+                push_widened(
+                    widened,
+                    "//...".to_owned(),
+                    format!("{reason}, but its users cannot be listed: {error}"),
+                );
+                return;
+            }
+        };
+        pending = graph
+            .reached_of_kind(&users, |kind| kind == "toolchain")
+            .into_iter()
+            .filter(|label| seen.insert(label.clone()))
+            .map(|label| (label, format!("users of {}", types.join(", "))))
+            .collect();
+        if !types.is_empty() {
+            targets.extend(users);
+            widened.push(WidenedScope {
+                scope: rdeps_scope(&types),
+                reason,
+                repos: types,
+            });
+        }
     }
 }
 

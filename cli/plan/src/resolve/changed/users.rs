@@ -3,13 +3,14 @@ use std::path::Path;
 use alloc::collections::BTreeSet;
 
 use super::scope::{push_aspect_widened, push_widened, rdeps_scope};
-use super::types::{AspectWidening, Implicit, WidenedScope};
+use super::types::{AspectWidening, Implicit, Toolchains, WidenedScope};
 use crate::resolve::{RuleGraph, implicit_cache};
 
 pub(super) struct Users<'a> {
     pub(super) aspect_labels: &'a [String],
     pub(super) graph: &'a RuleGraph,
     pub(super) implicit: &'a Implicit,
+    pub(super) toolchains: &'a Toolchains,
     pub(super) workspace: &'a Path,
 }
 
@@ -31,7 +32,7 @@ impl Users<'_> {
         aspect_widened: &mut Vec<AspectWidening>,
         targets: &mut Vec<String>,
     ) {
-        self.widen_toolchain(seeds, what, widened);
+        self.widen_toolchain(seeds, what);
         let implicit =
             match Self::implicit_of(self.implicit, self.workspace, self.aspect_labels).as_ref() {
                 Ok(found) => found,
@@ -76,7 +77,7 @@ impl Users<'_> {
         }) {
             let settings: Vec<String> = settings.iter().cloned().collect();
             let readers = self.graph.readers_of(&settings);
-            self.widen_toolchain(&readers, &format!("readers of {value}"), widened);
+            self.widen_toolchain(&readers, &format!("readers of {value}"));
             targets.extend(readers);
             widened.push(WidenedScope {
                 scope: rdeps_scope(&settings),
@@ -130,22 +131,15 @@ impl Users<'_> {
         );
     }
 
-    pub(super) fn widen_toolchain(
-        &self,
-        seeds: &[String],
-        what: &str,
-        widened: &mut Vec<WidenedScope>,
-    ) {
-        if let Some(toolchain) = self
+    pub(super) fn widen_toolchain(&self, seeds: &[String], what: &str) {
+        let mut toolchains = self.toolchains.borrow_mut();
+        for toolchain in self
             .graph
             .reached_of_kind(seeds, |kind| kind == "toolchain")
-            .first()
         {
-            push_widened(
-                widened,
-                "//...".to_owned(),
-                format!("{what} reach toolchain {toolchain}"),
-            );
+            let _what = toolchains
+                .entry(toolchain)
+                .or_insert_with(|| what.to_owned());
         }
     }
 }

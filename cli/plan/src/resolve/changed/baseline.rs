@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use super::digest_table::{self, Diff, StatCache, Table};
 use super::repo_digest::{RepoDigests, changed_repos, repo_digests};
-use super::scope::is_build_input;
+use super::scope::{is_build_input, is_starlark_module};
 use super::seed_repos::owner;
 use super::types::{ROOT_LOCK, ROOT_MODULE};
 use super::workspace_inputs::{is_lock_input, module_inputs_of};
@@ -271,6 +271,7 @@ pub fn compare(base: &Baseline, head: &Baseline, workspace: &Path) -> Comparison
             repos.extend(base.module.mapping.get(name).cloned());
         }
     }
+    repos.extend(repos_loading(&diff, head, workspace, &mut full_run));
     let head_repos = head.module.repos.map();
     for removed in base
         .module
@@ -324,6 +325,41 @@ pub fn compare(base: &Baseline, head: &Baseline, workspace: &Path) -> Comparison
         changes: changes_of(&diff),
         full_run,
         repos,
+    }
+}
+
+fn repos_loading(
+    diff: &Diff,
+    head: &Baseline,
+    workspace: &Path,
+    full_run: &mut Vec<String>,
+) -> Vec<String> {
+    let rules = head.module.repos.rules();
+    let changed: Vec<String> = diff
+        .paths()
+        .into_iter()
+        .filter(|path| is_starlark_module(path))
+        .map(str::to_owned)
+        .collect();
+    if changed.is_empty() || rules.is_empty() {
+        return Vec::new();
+    }
+    let files: Vec<String> = rules
+        .values()
+        .cloned()
+        .collect::<BTreeSet<String>>()
+        .into_iter()
+        .collect();
+    match dx_adopt::roots_loading(workspace, &files, &changed) {
+        Ok(loading) => rules
+            .iter()
+            .filter(|entry| loading.contains(entry.1))
+            .map(|entry| entry.0.clone())
+            .collect(),
+        Err(error) => {
+            full_run.push(format!("cannot read load graph: {}", error.message()));
+            Vec::new()
+        }
     }
 }
 

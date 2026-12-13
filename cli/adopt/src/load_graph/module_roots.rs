@@ -22,6 +22,7 @@ pub(super) struct ModuleRoots {
     pub(super) inputs: ModuleInputs,
     pub(super) names: Vec<String>,
     pub(super) passes_computed: bool,
+    pub(super) platforms: BTreeSet<(String, String)>,
     pub(super) referenced: BTreeSet<String>,
     pub(super) toolchains: Vec<(String, String)>,
 }
@@ -46,6 +47,7 @@ pub(super) fn module_roots(workspace: &Path) -> Result<ModuleRoots, DxError> {
         },
         names: Vec::new(),
         passes_computed: false,
+        platforms: BTreeSet::new(),
         referenced: BTreeSet::new(),
         toolchains: Vec::new(),
     };
@@ -110,9 +112,11 @@ pub(super) fn module_call(
             let Value::Str(pattern) = value else {
                 return Err(no_pattern(rel, call));
             };
-            roots
-                .toolchains
-                .push((pattern.value.clone(), package.to_owned()));
+            let entry = (pattern.value.clone(), package.to_owned());
+            if call.name == "register_execution_platforms" {
+                let _inserted = roots.platforms.insert(entry.clone());
+            }
+            roots.toolchains.push(entry);
         }
         return Ok(());
     }

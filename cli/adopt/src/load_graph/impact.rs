@@ -58,6 +58,7 @@ pub(super) struct ImpactGraph<'a> {
     pub(super) loaders: BTreeMap<String, Vec<String>>,
     pub(super) module_repos: Option<BTreeSet<String>>,
     pub(super) packages: BTreeMap<String, String>,
+    pub(super) platform_inputs: BTreeSet<String>,
     pub(super) toolchain_inputs: BTreeSet<String>,
 }
 
@@ -228,19 +229,59 @@ pub fn bzl_impact(
     changed_bzl: &[String],
     aspect_labels: &[String],
 ) -> Result<BTreeMap<String, BzlImpact>, DxError> {
+    impact_of(workspace, changed_bzl, aspect_labels, false)
+}
+
+/// Bzl impact when changed repos are compared one by one.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn compared_bzl_impact(
+    workspace: &Path,
+    changed_bzl: &[String],
+    aspect_labels: &[String],
+) -> Result<BTreeMap<String, BzlImpact>, DxError> {
+    impact_of(workspace, changed_bzl, aspect_labels, true)
+}
+
+fn impact_of(
+    workspace: &Path,
+    changed_bzl: &[String],
+    aspect_labels: &[String],
+    compared: bool,
+) -> Result<BTreeMap<String, BzlImpact>, DxError> {
     let graph = impact_graph(workspace, aspect_labels)?;
     let mut impact = BTreeMap::new();
     for path in changed_bzl {
-        let extensions = graph.extensions_using(|inputs| inputs.contains(path));
-        let effect = match extensions {
-            None => BzlImpact::Global(format!("module extension input {path}")),
-            Some(_) if graph.toolchain_inputs.contains(path) => {
-                BzlImpact::Global(format!("toolchain input {path}"))
+        let matched = match graph.extensions_using(|inputs| inputs.contains(path)) {
+            Some(matched) => matched,
+            None if compared => graph
+                .extensions
+                .iter()
+                .filter(|extension| {
+                    extension.name.is_some()
+                        && extension.inputs.contains(path)
+                        && !extension.global.contains(path)
+                })
+                .collect(),
+            None => {
+                let _inserted = impact.insert(
+                    path.clone(),
+                    BzlImpact::Global(format!("module extension input {path}")),
+                );
+                continue;
             }
-            Some(_) if graph.bazelrc_aspect_inputs.contains(path) => {
-                BzlImpact::Global(format!("bazelrc aspect input {path}"))
-            }
-            Some(matched) => graph.effect(
+        };
+        let effect = if !compared && graph.toolchain_inputs.contains(path) {
+            BzlImpact::Global(format!("toolchain input {path}"))
+        } else if compared && graph.platform_inputs.contains(path) {
+            BzlImpact::Global(format!("platform input {path}"))
+        } else if graph.bazelrc_aspect_inputs.contains(path) {
+            BzlImpact::Global(format!("bazelrc aspect input {path}"))
+        } else {
+            graph.effect(
                 &matched,
                 graph.loading_packages(vec![path.as_str()]),
                 graph
@@ -248,7 +289,7 @@ pub fn bzl_impact(
                     .contains(path)
                     .then(|| graph.aspects_whose(|inputs| inputs.contains(path)))
                     .map(|users| (format!("aspect input {path}"), users)),
-            ),
+            )
         };
         let _inserted = impact.insert(path.clone(), effect);
     }

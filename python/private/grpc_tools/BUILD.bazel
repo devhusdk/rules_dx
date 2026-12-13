@@ -6,6 +6,7 @@ package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "grpcio_tools_spawn_call.patch",
+    "grpcio_tools_upb_encode_clang_cl_arm64.patch",
     "pyproject.toml",
     "uv.lock",
 ])

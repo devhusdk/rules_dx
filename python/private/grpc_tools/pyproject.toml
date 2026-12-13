@@ -9,3 +9,6 @@ dependencies = [
   "wheel",
   "cython~=3.2",
 ]
+
+[tool.uv]
+override-dependencies = ["grpcio; sys_platform == 'never'"]

@@ -181,7 +181,7 @@ runs:
       run: bash "$ACTION_PATH/free_macos.sh" wait-xcode
     - name: Start the Bazel server
       shell: bash
-      run: bazel info output_base >/dev/null 2>&1 &
+      run: bazel info output_base > "$RUNNER_TEMP/dx-output-base" 2>/dev/null &
     - name: Locate the Bazel repository cache
       id: repo-cache
       if: ${{ inputs.locate-repository-cache == 'true' }}

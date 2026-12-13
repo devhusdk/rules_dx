@@ -70,6 +70,23 @@ jobs:
           DX_SHADOW_REPORT: ${{ runner.temp }}/dx-affected-shadow/shadow.json
           SCOPE: ${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage //...') || '--affected --shadow --output=json' }}
         run: tools/ci/check.sh
+      - name: Collect the Bazel server logs when dx check failed
+        if: ${{ failure() && steps.setup.outcome == 'success' }}
+        run: |
+          logs="$RUNNER_TEMP/bazel-server-logs"
+          mkdir -p "$logs"
+          base="$(cat "$RUNNER_TEMP/dx-output-base")"
+          for log in "$base/server/jvm.out" "$base"/java.log.*; do
+            if [ -f "$log" ]; then
+              cp "$log" "$logs/"
+            fi
+          done
+      - name: Upload the Bazel server logs when dx check failed
+        if: ${{ failure() && steps.setup.outcome == 'success' }}
+        uses: ./.github/actions/upload-scanned
+        with:
+          name: bazel-server-logs-${{ matrix.platform }}
+          path: ${{ runner.temp }}/bazel-server-logs
       - name: Upload the affected shadow report
         if: ${{ always() }}
         uses: ./.github/actions/upload-scanned

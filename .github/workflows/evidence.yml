@@ -117,6 +117,7 @@ jobs:
         platform: ${{ fromJSON(inputs.platforms) }}
     runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] || 'ubuntu-latest' }}
     env:
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && (github.ref_name != github.event.repository.default_branch && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
     permissions:
       contents: read
@@ -145,7 +146,7 @@ jobs:
           DX_RELOCATE: ${{ inputs.relocate }}
         run: |
           cache=()
-          [ -z "${BB_ARGS:-}" ] || read -ra cache <<< "--config=ci $BB_ARGS"
+          [ -z "${BB_ARGS:-}" ] || read -ra cache <<< "$BAZEL_CONFIG $BB_ARGS"
           bazel run --noshow_progress "${cache[@]}" //tools/ci/producers:producers_bin -- --evidence-inputs
       - name: Build and qualify the release cell
         if: ${{ inputs.release_cell }}
@@ -169,7 +170,7 @@ jobs:
         run: |
           [ -n "${BB_ARGS:-}" ] || exit 0
           {
-            echo "common --config=ci"
+            echo "common $BAZEL_CONFIG"
             echo "common $BB_ARGS"
           } >> user.bazelrc
       - name: Enable KVM

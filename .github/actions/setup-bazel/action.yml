@@ -46,6 +46,10 @@ runs:
       if: ${{ runner.os == 'Windows' }}
       shell: pwsh
       run: Get-PSDrive C,D | Format-Table Name,@{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}},@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
+    - name: Exclude the Bazel trees from Defender real-time scanning
+      if: ${{ runner.os == 'Windows' }}
+      shell: pwsh
+      run: Add-MpPreference -ExclusionPath 'C:\bz','D:\dx-nested',$env:RUNNER_TEMP
     - name: Prepare Windows paths and Bazel flags
       if: ${{ runner.os == 'Windows' }}
       shell: bash

@@ -47,6 +47,8 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+      - name: Print disk at the start of the job
+        run: df -h
       - id: setup
         uses: ./.github/actions/setup-bazel
         with:
@@ -119,3 +121,10 @@ jobs:
         uses: ./.github/actions/assert-clean-tree
         with:
           path: .dx
+      - name: Print disk at the end of the job
+        if: ${{ always() }}
+        run: |
+          df -h
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo du -xsh /var/tmp/dx-nested /home/runner/.cache /home/runner/work /mnt/dx 2>/dev/null || true
+          fi

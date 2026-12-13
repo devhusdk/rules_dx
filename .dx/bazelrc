@@ -161,14 +161,8 @@ build:ci --noexperimental_inmemory_sandbox_stashes
 # On Linux, drop the configuration from output paths of actions that support it.
 common:linux --experimental_output_paths=strip
 
-# On Linux, let C++ compiles share a cache entry across configurations, such as a runtime built for a tool and for a target.
-common:linux --modify_execution_info=CppCompile=+supports-path-mapping
-
 # On macOS, drop the configuration from output paths too.
 common:macos --experimental_output_paths=strip
-
-# On macOS, let C++ compiles share a cache entry across configurations too.
-common:macos --modify_execution_info=CppCompile=+supports-path-mapping
 
 # Compress remote cache transfers with zstd.
 common --remote_cache_compression

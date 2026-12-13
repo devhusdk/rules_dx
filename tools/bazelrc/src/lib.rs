@@ -348,22 +348,14 @@ const SANDBOX_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 4] = [
+const OUTPUT_PATH_FLAGS: [Flag; 2] = [
     (
         "common:linux --experimental_output_paths=strip",
         "On Linux, drop the configuration from output paths of actions that support it.",
     ),
     (
-        "common:linux --modify_execution_info=CppCompile=+supports-path-mapping",
-        "On Linux, let C++ compiles share a cache entry across configurations, such as a runtime built for a tool and for a target.",
-    ),
-    (
         "common:macos --experimental_output_paths=strip",
         "On macOS, drop the configuration from output paths too.",
-    ),
-    (
-        "common:macos --modify_execution_info=CppCompile=+supports-path-mapping",
-        "On macOS, let C++ compiles share a cache entry across configurations too.",
     ),
 ];
 

@@ -180,7 +180,6 @@
     "newexpr": true,
     "nilfunc": true,
     "nilness": true,
-    "omitzero": true,
     "plusbuild": true,
     "printf": true,
     "rangeint": true,

@@ -3,24 +3,24 @@
 DATA = {
     "cells": {
         "linux_arm64": {
-            "sha256": "b136462898353d94c7fab50f9cdaa6d8f0d4c190153916936aa0a03353a26bf2",
+            "sha256": "ed459b696ed0f854e19facbd7f231b2282f1d707fe0c48d153e8ba4e872c846b",
             "type": "zip",
             "urls": [
-                "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.18/linux-arm64/chrome-headless-shell-linux-arm64.zip",
+                "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/linux-arm64/chrome-headless-shell-linux-arm64.zip",
             ],
         },
         "linux_x86_64": {
-            "sha256": "18352d22cb0cdf520cbff2ad8c41391f0e02a72886cb53b0fde4bdfc4bd075d6",
+            "sha256": "0809928b7d89fff5fbb0f135afd93b950be8d4260631eda83f9ab7bda23e5e2b",
             "type": "zip",
             "urls": [
-                "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.18/linux64/chrome-headless-shell-linux64.zip",
+                "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/linux64/chrome-headless-shell-linux64.zip",
             ],
         },
         "macos_arm64": {
-            "sha256": "f34261d2aad94fb71b336597acabf20166ee5a2f14926c731f33d04c5da6cd3f",
+            "sha256": "b3d3f679305164de15141ae6d47ee77684aeaf27df18385e0e511601e38ca3da",
             "type": "zip",
             "urls": [
-                "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.18/mac-arm64/chrome-headless-shell-mac-arm64.zip",
+                "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/mac-arm64/chrome-headless-shell-mac-arm64.zip",
             ],
         },
     },
@@ -808,7 +808,7 @@ DATA = {
             },
         },
     },
-    "playwright": "1.65.0",
-    "revision": "1254",
-    "version": "158.0.8127.18",
+    "playwright": "1.66.0",
+    "revision": "1259",
+    "version": "160.0.8195.19",
 }

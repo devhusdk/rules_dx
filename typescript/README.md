@@ -59,7 +59,7 @@ lint = ["+eslint"]
 
 `typescript_playwright_test` runs Playwright tests in a pinned headless
 Chromium. Bazel downloads the browser and the Linux libraries it loads, so
-you install nothing. Add `@playwright/test` 1.65.0 to the root
+you install nothing. Add `@playwright/test` 1.66.0 to the root
 `package.json`. With another version, the test fails and names the version to
 install.
 

@@ -420,14 +420,18 @@ impl<'a> Listing<'a> {
         listing
     }
 
-    fn packages(&self) -> HashSet<&'a str> {
-        self.inputs
-            .keys()
-            .filter_map(|path| match path.rsplit_once('/') {
-                Some((dir, name)) => is_build_file(name).then_some(dir),
-                None => is_build_file(path).then_some(""),
-            })
-            .collect()
+    fn packages(&self) -> HashMap<&'a str, &'a str> {
+        let mut packages = HashMap::new();
+        for path in self.inputs.keys() {
+            let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+            if is_build_file(name) {
+                let file = packages.entry(dir).or_insert(name);
+                if name == "BUILD.bazel" {
+                    *file = name;
+                }
+            }
+        }
+        packages
     }
 
     fn names(&self) -> impl Iterator<Item = &&'a str> {
@@ -508,10 +512,10 @@ fn stale_packages(
         .collect();
     let bounded = |path: &str| ancestors(path).any(|dir| boundaries.contains(dir));
     let (base_packages, head_packages) = (base.packages(), head.packages());
-    let owner = |packages: &HashSet<&str>, dir: &str| {
+    let owner = |packages: &HashMap<&str, &str>, dir: &str| {
         core::iter::once(dir)
             .chain(ancestors(dir))
-            .find(|candidate| packages.contains(candidate))
+            .find(|candidate| packages.contains_key(candidate))
             .map(str::to_owned)
     };
     let mut packages: BTreeSet<String> = BTreeSet::new();
@@ -541,7 +545,7 @@ fn stale_packages(
                 for listing in [&base_packages, &head_packages] {
                     packages.extend(
                         ancestors(dir)
-                            .find(|up| listing.contains(up))
+                            .find(|up| listing.contains_key(up))
                             .map(str::to_owned),
                     );
                 }
@@ -610,9 +614,12 @@ fn stale_packages(
     }
     let mut terms: Vec<String> = stale
         .iter()
-        .filter_map(|package| package.strip_prefix("//"))
-        .filter(|dir| head_packages.contains(dir))
-        .map(|dir| dx_codegen::quote_label(&format!("//{dir}:all")))
+        .filter_map(|package| {
+            let dir = package.strip_prefix("//")?;
+            let build = head_packages.get(dir)?;
+            let label = dx_codegen::quote_label(&format!("//{dir}:{build}"));
+            Some(format!("siblings({label})"))
+        })
         .collect();
     terms.extend(
         names

@@ -115,7 +115,7 @@ fn a_seed_requeries_only_the_packages_whose_build_file_or_file_names_changed() {
         ("@ext//:new", &[]),
     ]))]);
     let got = seeded(root, seed, &fake);
-    assert_eq!(fake.expressions(), [full("\"//pkg:all\"")]);
+    assert_eq!(fake.expressions(), [full("siblings(\"//pkg:BUILD.bazel\")")]);
     assert!(
         fake.calls()[0]
             .0
@@ -178,7 +178,7 @@ fn an_added_build_file_requeries_its_package_and_the_one_that_held_its_files() {
     drop(seeded(root, seed, &fake));
     assert_eq!(
         fake.expressions(),
-        [full("\"//pkg:all\" + \"//pkg/sub:all\"")]
+        [full("siblings(\"//pkg:BUILD.bazel\") + siblings(\"//pkg/sub:BUILD.bazel\")")]
     );
 }
 
@@ -193,7 +193,7 @@ fn a_changed_bzl_requeries_only_the_packages_that_load_it() {
         &["@ext//:lib", "//pkg:a.py"],
     )]))]);
     drop(seeded(root, seed.clone(), &fake));
-    assert_eq!(fake.expressions(), [full("\"//pkg:all\"")]);
+    assert_eq!(fake.expressions(), [full("siblings(\"//pkg:BUILD.bazel\")")]);
 
     write(root, "pkg/shared.bzl", "# added\n").unwrap();
     let fresh = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
@@ -201,7 +201,7 @@ fn a_changed_bzl_requeries_only_the_packages_that_load_it() {
     assert_eq!(
         fresh.expressions(),
         [full(
-            "\"//pkg:all\" + \"@ext//:lib\" + \"@ext//:toolchain_type\""
+            "siblings(\"//pkg:BUILD.bazel\") + \"@ext//:lib\" + \"@ext//:toolchain_type\""
         )],
         "an external package that loads it re-queries its rules, an added file its package"
     );
@@ -218,7 +218,7 @@ fn a_changed_repo_requeries_its_packages_and_the_packages_that_load_from_it() {
     assert_eq!(
         fake.expressions(),
         [full(
-            "\"//other:all\" + \"@ext//:lib\" + \"@ext//:toolchain_type\""
+            "siblings(\"//other:BUILD.bazel\") + \"@ext//:lib\" + \"@ext//:toolchain_type\""
         )]
     );
 
@@ -300,7 +300,7 @@ fn a_seed_for_other_options_or_a_failed_package_query_runs_the_whole_query() {
     let got = seeded(root, seed, &failing);
     assert_eq!(
         failing.expressions(),
-        [full("\"//pkg:all\""), full("//...")]
+        [full("siblings(\"//pkg:BUILD.bazel\")"), full("//...")]
     );
     assert_eq!(got.stdout, compact(&base_graph()).unwrap());
 }

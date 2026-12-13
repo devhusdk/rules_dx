@@ -2,7 +2,8 @@
 set -euo pipefail
 case "${RUNNER_OS:?}" in
   Windows)
-    if [[ -d "${DX_WINDOWS_MOUNTS:-}/d" ]]; then
+    d_drive="${DX_WINDOWS_MOUNTS:+${DX_WINDOWS_MOUNTS}/d}"
+    if [[ -d "${d_drive:-D:/}" ]]; then
       root=D:/bz
     else
       root=C:/bz

@@ -209,3 +209,12 @@ texts = [
   { url = "https://raw.githubusercontent.com/facebook/buck2/af3200de22dadb3a87c6ef19ad87e4c3ee877179/LICENSE-MIT", sha256 = "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93" },
   { url = "https://raw.githubusercontent.com/facebook/buck2/af3200de22dadb3a87c6ef19ad87e4c3ee877179/LICENSE-APACHE", sha256 = "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a" },
 ]
+
+[[inventory]]
+package = "tonic-prost"
+set = "cargo"
+license = "MIT"
+versions = "=0.14.10"
+texts = [
+  { url = "https://raw.githubusercontent.com/hyperium/tonic/d58edc2d0013a5a8644209555423416ce4594202/LICENSE", sha256 = "5c686e0f7978412b49187ae0e9f77e9b52eea9d8d2e6c0de8694b35817d873b1" },
+]

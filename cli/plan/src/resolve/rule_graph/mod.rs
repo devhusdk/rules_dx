@@ -5,6 +5,7 @@ use dx_process::SettinglessVerb;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+mod back_edges;
 mod load;
 mod ownership;
 mod reach;
@@ -16,6 +17,7 @@ mod test_selection;
 mod tests;
 mod unloaded;
 
+pub(crate) use back_edges::with_back_edges;
 pub use reach::Chain;
 pub(crate) use records::compact;
 pub(crate) use scope::{apparent_repo_matches, is_pattern};
@@ -45,13 +47,14 @@ const UNCHECKED_KINDS: [&str; 5] = [
     "test_suite",
 ];
 
-pub const QUERY_FLAGS: [&str; 7] = [
+pub const QUERY_FLAGS: [&str; 8] = [
     "--keep_going",
     "--output=streamed_jsonproto",
     "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",
     "--noproto:default_values",
     "--noproto:locations",
     "--noproto:instantiation_stack",
+    "--proto:rule_classes",
     "--",
 ];
 

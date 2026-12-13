@@ -1,12 +1,13 @@
 use super::affected::resolve_affected;
-use super::tests_support::{change, graph, manifest_of};
+use super::baseline::{Baseline, ModuleState};
+use super::tests_support::{change, graph, graph_with_kinds, manifest_of};
 use super::workspace_inputs::module_inputs_of;
 use crate::resolve::lock_inputs::{self, LockKind};
 use crate::resolve::{FakeQuery, QueryResult};
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_test_scratch::write;
-use dx_testing::cli::strings;
+use dx_testing::cli::{graph_rule_of_kind, strings};
 use std::path::Path;
 
 fn lock_change(workspace: &Path, changed: &str, repos: &[&str]) -> Vec<String> {
@@ -204,4 +205,79 @@ fn crate_graph() -> QueryResult {
             &["@@rules_rs++crate+crates//itoa:itoa", "//b:b.rs"],
         ),
     ])
+}
+
+#[test]
+fn a_changed_repo_selects_users_that_name_it_by_its_apparent_name() {
+    let scratch = dx_test_scratch::tempdir("dx-changed-apparent-repo-");
+    let query = FakeQuery::new(vec![graph_with_kinds(&[
+        (
+            "//web:app",
+            "js_binary",
+            &["@aspect_rules_js//js/private:launcher.sh"],
+        ),
+        ("//web:app_test", "sh_test", &["//web:app"]),
+        ("//other:z_test", "sh_test", &["@zlib//:z"]),
+    ])]);
+    let base = Baseline {
+        module: ModuleState {
+            mapping: BTreeMap::from([
+                ("aspect_rules_js".to_owned(), "aspect_rules_js+".to_owned()),
+                ("zlib".to_owned(), "zlib+".to_owned()),
+            ]),
+            ..ModuleState::default()
+        },
+        ..Baseline::default()
+    };
+    let selection = resolve_affected(
+        &[],
+        &BTreeSet::from(["aspect_rules_js+".to_owned()]),
+        scratch.path(),
+        &query,
+        &[],
+        &[],
+        Some(&base),
+    )
+    .expect("changed repo resolves");
+    let graph = selection.graph.as_ref().expect("graph");
+    assert_eq!(
+        graph.affected(&selection.targets),
+        strings(&["//web:app", "//web:app_test"])
+    );
+}
+
+#[test]
+fn a_changed_repo_selects_rules_whose_rule_class_it_defines() {
+    let scratch = dx_test_scratch::tempdir("dx-changed-rule-class-repo-");
+    let store = serde_json::json!({
+        "type": "RULE",
+        "rule": {
+            "name": "//:store",
+            "ruleClass": "npm_package_store_internal",
+            "ruleClassKey": "@@aspect_rules_js+//npm/private:npm_package_store_internal.bzl%npm_package_store_internal",
+            "ruleInput": ["//:package.json"],
+        }
+    })
+    .to_string();
+    let rules = [
+        store,
+        graph_rule_of_kind("//web:store_test", "sh_test", &["//:store"], &[]),
+        graph_rule_of_kind("//other:z_test", "sh_test", &["//:other.txt"], &[]),
+    ];
+    let query = FakeQuery::new(vec![FakeQuery::graph(&rules)]);
+    let selection = resolve_affected(
+        &[],
+        &BTreeSet::from(["aspect_rules_js+".to_owned()]),
+        scratch.path(),
+        &query,
+        &[],
+        &[],
+        None,
+    )
+    .expect("changed repo resolves");
+    let graph = selection.graph.as_ref().expect("graph");
+    assert_eq!(
+        graph.affected(&selection.targets),
+        strings(&["//:store", "//web:store_test"])
+    );
 }

@@ -33,7 +33,7 @@ fn record_of(value: &Value) -> Option<Record> {
         return Some(Record {
             name,
             inputs,
-            produced: Vec::new(),
+            produced: strings_of(rule, "ruleOutput"),
             reads: Vec::new(),
             generator: None,
             manual: false,
@@ -43,6 +43,15 @@ fn record_of(value: &Value) -> Option<Record> {
             upstream: Vec::new(),
         });
     }
+    let mut inputs = inputs;
+    inputs.extend(
+        rule.get("ruleClassKey")
+            .and_then(Value::as_str)
+            .and_then(|key| key.split_once('%'))
+            .map(|(bzl, _)| bzl)
+            .filter(|bzl| bzl.starts_with('@'))
+            .map(Arc::from),
+    );
     let tags = tags_of(rule);
     let kind = rule
         .get("ruleClass")

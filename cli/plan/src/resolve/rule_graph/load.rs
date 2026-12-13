@@ -17,9 +17,28 @@ fn add_user(users: &mut HashMap<String, Vec<Arc<str>>>, input: &str, name: &Arc<
 }
 
 impl RuleGraph {
-    fn link_back_into_main_repo(&mut self, name: &Arc<str>, inputs: &[Arc<str>]) {
-        for input in inputs.iter().filter(|input| input.starts_with("//")) {
-            add_user(&mut self.users, input, name);
+    fn link_external(
+        &mut self,
+        external: &[(Arc<str>, Vec<Arc<str>>)],
+        outputs: &[(String, Vec<String>)],
+    ) {
+        let names: HashSet<&str> = external
+            .iter()
+            .map(|entry| &*entry.0)
+            .chain(
+                outputs
+                    .iter()
+                    .filter(|entry| entry.0.starts_with('@'))
+                    .flat_map(|entry| entry.1.iter().map(String::as_str)),
+            )
+            .collect();
+        for (name, inputs) in external {
+            for input in inputs
+                .iter()
+                .filter(|input| input.starts_with("//") || names.contains(&***input))
+            {
+                add_user(&mut self.users, input, name);
+            }
         }
     }
 
@@ -45,6 +64,7 @@ impl RuleGraph {
             })
         };
         let mut outputs: Vec<(String, Vec<String>)> = Vec::new();
+        let mut external: Vec<(Arc<str>, Vec<Arc<str>>)> = Vec::new();
         let mut graph = Self {
             inputs: BTreeMap::new(),
             users: HashMap::new(),
@@ -76,12 +96,12 @@ impl RuleGraph {
                 upstream,
             } = record;
             let shared: Arc<str> = Arc::from(name.as_str());
-            if name.starts_with('@') {
-                graph.link_back_into_main_repo(&shared, &inputs);
-                continue;
-            }
             if !produced.is_empty() {
                 outputs.push((name.clone(), produced));
+            }
+            if name.starts_with('@') {
+                external.push((shared, inputs));
+                continue;
             }
             for input in &inputs {
                 add_user(&mut graph.users, input, &shared);
@@ -127,6 +147,7 @@ impl RuleGraph {
             }
             let _unused = graph.inputs.insert(name, inputs);
         }
+        graph.link_external(&external, &outputs);
         for (name, produced) in outputs {
             let consumers: Vec<Arc<str>> = produced
                 .iter()

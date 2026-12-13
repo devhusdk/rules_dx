@@ -104,34 +104,6 @@ mod tests {
     }
 
     #[test]
-    fn prebuild_builds_each_target_in_order_with_the_flags_of_the_check() {
-        let dir = dx_test_scratch::tempdir("check-prebuild");
-        let recorder = dir.path().join("dx");
-        let record = dir.path().join("record");
-        dx_testing::executable_script(
-            &recorder,
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$DX_RECORD\"\n",
-        );
-        let done = Command::new("bash")
-            .arg(dx_testing::env_file("DX_CHECK_SCRIPT"))
-            .args(["--prebuild", "//a:one", "//b:two"])
-            .env_clear()
-            .env("PATH", env::var_os("PATH").unwrap_or_default())
-            .env("DX_RECORD", &record)
-            .env("DX_CHECK_BIN", &recorder)
-            .env("BAZEL_CONFIG", "--config=ci")
-            .env("SCOPE", "--affected")
-            .run_output()
-            .expect("run check.sh");
-        dx_testing::assert_success(&done);
-        let flags = "--lockfile_mode=error --allow_analysis_cache_discard=false --//config:cross_tests --config=ci";
-        assert_eq!(
-            dx_testing::read(&record),
-            format!("build //a:one -- {flags}\nbuild //b:two -- {flags}\n")
-        );
-    }
-
-    #[test]
     fn nested_consumer_tests_get_the_cache_flags_but_never_the_key() {
         let dir = dx_test_scratch::tempdir("check-e2e-flags");
         let recorder = dir.path().join("dx");

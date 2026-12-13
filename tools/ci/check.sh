@@ -7,13 +7,6 @@ read -ra select <<< "${TESTS-} --keep_going"
 dx_settings=(--@rules_dx//config:clippy_output_diagnostics=true --@rules_dx//config:rustc_output_diagnostics=true)
 export DX_LAUNCHER_BAZEL_FLAGS="${build[*]} ${dx_settings[*]}"
 export DX_NESTED_BAZEL_FLAGS="${BB_ARGS-}"
-if [[ ${1-} == --prebuild ]]; then
-  shift
-  for target in "$@"; do
-    "${dx}" build "${target}" -- "${build[@]}" < /dev/null
-  done
-  exit 0
-fi
 reports=()
 if [[ -n ${DX_RESULTS_DIR-} ]]; then
   mkdir -p "${DX_RESULTS_DIR}"

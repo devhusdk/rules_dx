@@ -59,9 +59,6 @@ jobs:
           persist-rule-graph: true
           persist-nested-repository-cache: true
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
-      - name: Build the gRPC Python wheels first on Windows arm64
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.platform == 'windows_arm64' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-        run: tools/ci/disk_watch.sh tools/ci/check.sh --prebuild //gazelle/protobuf/tests/grpc:greeter_py_grpc_srcs //gazelle/protobuf/tests/grpc:client_test
       - name: dx check
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env:

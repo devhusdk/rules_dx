@@ -17,8 +17,8 @@ mod toolchains;
 
 pub use bazelrc::bazelrc_flag_targets;
 pub use build_files::build_file_labels;
-pub use graph::external_repos;
-pub use impact::{BzlImpact, bzl_impact, repo_impact};
+pub use graph::{external_repos, roots_loading};
+pub use impact::{BzlImpact, bzl_impact, compared_bzl_impact, repo_impact};
 pub use implicit::{ImplicitDependencies, implicit_dependencies};
 pub use module_inputs::{ModuleInput, ModuleInputs, module_inputs};
 pub use source::{is_racy, read_bazelignore, read_cached, walk_workspace};

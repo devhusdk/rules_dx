@@ -3,7 +3,7 @@ use super::baseline::{
     compare, head_state,
 };
 use super::digest_table::{StatCache, Table, scan_with};
-use super::repo_digest::RepoDigests;
+use super::repo_digest::{RepoDigests, repo_digests};
 use crate::resolve::{FakeQuery, NeverQuery};
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -321,4 +321,49 @@ fn a_lock_file_change_without_a_changed_repo_runs_everything() {
     let comparison = compare(&base, &head, workspace);
     assert_eq!(comparison.full_run, Vec::<String>::new());
     assert_eq!(comparison.repos.into_iter().collect::<Vec<_>>(), [HUB]);
+}
+
+#[test]
+fn a_changed_bzl_selects_the_repos_whose_main_repo_rule_loads_it() {
+    let scratch = dx_test_scratch::tempdir("dx-baseline-repo-rule-");
+    let root = scratch.path();
+    write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
+    write(root, "tools/BUILD.bazel", "").unwrap();
+    write(root, "tools/repo.bzl", "load(\":versions.bzl\", \"V\")\n").unwrap();
+    write(root, "tools/versions.bzl", "V = 1\n").unwrap();
+    write(root, "tools/other.bzl", "O = 1\n").unwrap();
+    let show_repo = [
+        ("+ext+mine", "@@//tools:repo.bzl"),
+        ("rules_x+", "@@rules_x+//:repo.bzl"),
+    ]
+    .map(|(name, rule)| {
+        serde_json::json!({"canonicalName": name, "repoRuleBzlLabel": rule}).to_string()
+    })
+    .join("\n");
+    let query = FakeQuery::new(vec![FakeQuery::ok(&show_repo)]);
+    let digests = repo_digests(root, &query, &[]).expect("digests");
+    assert_eq!(
+        digests.rules(),
+        &BTreeMap::from([("+ext+mine".to_owned(), "tools/repo.bzl".to_owned())])
+    );
+    let base = Baseline {
+        module: ModuleState {
+            repos: digests,
+            ..ModuleState::default()
+        },
+        table: table(root),
+        ..Baseline::default()
+    };
+    write(root, "tools/other.bzl", "O = 2\n").unwrap();
+    let mut head = base.clone();
+    head.table = table(root);
+    assert!(compare(&base, &head, root).repos.is_empty());
+    write(root, "tools/versions.bzl", "V = 2\n").unwrap();
+    head.table = table(root);
+    let comparison = compare(&base, &head, root);
+    assert_eq!(comparison.full_run, Vec::<String>::new());
+    assert_eq!(
+        comparison.repos.into_iter().collect::<Vec<_>>(),
+        ["+ext+mine"]
+    );
 }

@@ -142,7 +142,7 @@ pub(super) fn widen_impact(
     widened: &mut Vec<WidenedScope>,
     aspect_widened: &mut Vec<AspectWidening>,
     extensions: &mut Extensions,
-) {
+) -> Vec<String> {
     let impact = match impact {
         Ok(impact) => impact,
         Err(detail) => {
@@ -151,7 +151,7 @@ pub(super) fn widen_impact(
                 "//...".to_owned(),
                 format!("cannot read load graph: {detail}"),
             );
-            return;
+            return Vec::new();
         }
     };
     let mut loaders: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -189,7 +189,12 @@ pub(super) fn widen_impact(
                 .extend([format!("{prefix}{path}")]);
         }
     }
-    for (package, files) in loaders {
-        push_widened(widened, package, format!("loads {}", files.join(", ")));
+    for (package, files) in &loaders {
+        push_widened(
+            widened,
+            package.clone(),
+            format!("loads {}", files.join(", ")),
+        );
     }
+    loaders.into_keys().collect()
 }

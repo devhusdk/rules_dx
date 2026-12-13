@@ -16,6 +16,8 @@ pub struct RepoDigests {
     files: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     origins: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    rules: BTreeMap<String, String>,
 }
 
 impl RepoDigests {
@@ -26,7 +28,14 @@ impl RepoDigests {
             digests,
             files: BTreeSet::new(),
             origins: BTreeMap::new(),
+            rules: BTreeMap::new(),
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn rules(&self) -> &BTreeMap<String, String> {
+        &self.rules
     }
 
     #[inline]
@@ -86,6 +95,7 @@ pub fn repo_digests(
     let mut digests = BTreeMap::new();
     let mut referenced = BTreeSet::new();
     let mut origins = BTreeMap::new();
+    let mut rules = BTreeMap::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let repo: Value = serde_json::from_str(line).map_err(|error| {
             dx_error::DxError::infra(format!("bazel mod show_repo output: {error}"))
@@ -107,13 +117,21 @@ pub fn repo_digests(
             })
             .collect();
         referenced.extend(files.keys().cloned());
-        if let Some(origin) = repo
+        if let Some((origin, path)) = repo
             .get("repoRuleBzlLabel")
             .and_then(Value::as_str)
             .and_then(|label| label.strip_prefix("@@"))
             .and_then(|label| label.split_once("//"))
         {
-            let _previous = origins.insert(name.to_owned(), origin.0.to_owned());
+            let _previous = origins.insert(name.to_owned(), origin.to_owned());
+            if let Some((package, file)) = path.split_once(':').filter(|_| origin.is_empty()) {
+                let rel = if package.is_empty() {
+                    file.to_owned()
+                } else {
+                    format!("{package}/{file}")
+                };
+                let _replaced = rules.insert(name.to_owned(), rel);
+            }
         }
         let entry = json!({"attrs": repo, "files": files, "lock": specs.get(name)});
         let bytes = serde_json::to_vec(&entry).map_err(|error| {
@@ -130,6 +148,7 @@ pub fn repo_digests(
         digests,
         files: referenced,
         origins,
+        rules,
     })
 }
 

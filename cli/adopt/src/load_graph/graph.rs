@@ -242,6 +242,36 @@ pub(super) fn loaders_of(graph: &LoadGraph<'_>) -> BTreeMap<String, Vec<String>>
     loaders
 }
 
+/// Roots whose load closure contains a changed file.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn roots_loading(
+    workspace: &Path,
+    roots: &[String],
+    changed: &[String],
+) -> Result<BTreeSet<String>, DxError> {
+    let mut graph = LoadGraph {
+        external: BTreeMap::new(),
+        loads: BTreeMap::new(),
+        names: module_roots(workspace)?.names,
+        parsed: Parsed::default(),
+        workspace,
+    };
+    let mut found = BTreeSet::new();
+    for rel in roots {
+        let package = rel.rsplit_once('/').map_or("", |(package, _)| package);
+        graph.add(rel, package)?;
+        let closure = graph.closure(core::slice::from_ref(rel));
+        if changed.iter().any(|path| closure.contains(path)) {
+            let _inserted = found.insert(rel.clone());
+        }
+    }
+    Ok(found)
+}
+
 /// External repos.
 ///
 /// # Errors

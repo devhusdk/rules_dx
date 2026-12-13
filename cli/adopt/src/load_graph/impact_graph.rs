@@ -59,7 +59,8 @@ pub(super) fn impact_graph<'a>(
         let (rel, package) = (&entry.0, &entry.1);
         graph.add(rel, package)?;
     }
-    let toolchain_roots = toolchain_build_roots(&mut graph, &roots, &bazelrc, &builds)?;
+    let toolchain_roots = toolchain_build_roots(&mut graph, &roots, &bazelrc, &builds, false)?;
+    let platform_roots = toolchain_build_roots(&mut graph, &roots, &bazelrc, &builds, true)?;
     let aspect_inputs = graph.closure(&aspect_roots);
     let mut labels_by_file: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for (label, rel) in aspect_files {
@@ -135,6 +136,7 @@ pub(super) fn impact_graph<'a>(
             .cloned(),
     );
     let toolchain_inputs = graph.closure(&toolchain_roots);
+    let platform_inputs = graph.closure(&platform_roots);
     let slices = extension_slices(&graph, &roots.extensions)?;
     let closures: Vec<BTreeSet<String>> = slices.iter().map(|slice| slice.inputs.clone()).collect();
     let input_repos = input_repos_of(
@@ -178,6 +180,7 @@ pub(super) fn impact_graph<'a>(
         loaders,
         module_repos,
         packages,
+        platform_inputs,
         toolchain_inputs,
     })
 }

@@ -1,4 +1,4 @@
-use super::support::{extension, global, impact, packages};
+use super::support::{compared, extension, global, impact, packages};
 use crate::load_graph::impact::bzl_impact;
 use crate::load_graph::module_inputs::{ModuleInput, module_inputs};
 use crate::lock_hubs::{lock_of, manifest_of};
@@ -199,6 +199,19 @@ dep = use_extension(\"//e:dep.bzl\", \"dep\")\nuse_repo(dep, \"dep_repo\")\n",
             extension("e/sink.bzl", &["sink"], &[]),
             global("e/src.bzl", "module extension input"),
             global("e/tc.bzl", "module extension input"),
+        ]
+    );
+    assert_eq!(
+        compared(root, &changed),
+        [
+            packages("e/dep.bzl", &[]),
+            packages("e/dyn.bzl", &[]),
+            packages("e/iso.bzl", &[]),
+            extension("e/plain.bzl", &["plain"], &["//app:all"]),
+            packages("e/rc.bzl", &[]),
+            extension("e/sink.bzl", &["sink"], &[]),
+            packages("e/src.bzl", &[]),
+            packages("e/tc.bzl", &[]),
         ]
     );
     write(root, ".bazelrc", "build --@@+plain+plain_repo//:flag=1\n").unwrap();

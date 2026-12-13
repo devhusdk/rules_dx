@@ -1,4 +1,4 @@
-use super::support::{global, impact, packages};
+use super::support::{compared, global, impact, packages};
 use crate::load_graph::graph::{LoadGraph, Parsed};
 use crate::load_graph::impact::bzl_impact;
 use crate::load_graph::labels::{is_main_label, label_path, repo_matches};
@@ -86,6 +86,34 @@ fn deleted_bzl_still_matches_its_loaders() {
             packages("tools/gone.bzl", &["//app:all"]),
             global("tools/tc_gone.bzl", "toolchain input"),
         ]
+    );
+    assert_eq!(
+        compared(root, &["tools/gone.bzl", "tools/tc_gone.bzl"]),
+        [
+            packages("tools/gone.bzl", &["//app:all"]),
+            packages("tools/tc_gone.bzl", &["//tc:all"]),
+        ]
+    );
+    write(
+        root,
+        "MODULE.bazel",
+        "module(name = \"demo\")\nregister_execution_platforms(\"//tc:all\")\n",
+    )
+    .unwrap();
+    assert_eq!(
+        compared(root, &["tools/tc_gone.bzl"]),
+        [global("tools/tc_gone.bzl", "platform input")]
+    );
+    write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
+    write(root, ".bazelrc", "build --platforms=//tc:host\n").unwrap();
+    assert_eq!(
+        compared(root, &["tools/tc_gone.bzl"]),
+        [global("tools/tc_gone.bzl", "platform input")]
+    );
+    write(root, ".bazelrc", "build --extra_toolchains=//tc:host\n").unwrap();
+    assert_eq!(
+        compared(root, &["tools/tc_gone.bzl"]),
+        [packages("tools/tc_gone.bzl", &["//tc:all"])]
     );
 }
 

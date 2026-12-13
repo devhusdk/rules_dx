@@ -8,10 +8,10 @@ use super::scope::{
     adds_package, enclosing_package_all, is_build_input, is_starlark_module, new_package_scopes,
     package_all, push_widened, rdeps_scope, unowned, valid_change_path, widen_impact,
 };
-use super::toolchains::widen_toolchain_users;
+use super::toolchains::{widen_reached_toolchains, widen_toolchain_users};
 use super::types::{
     AffectedSelection, AspectWidening, Extensions, Fallback, Implicit, ROOT_LOCK, ROOT_MODULE,
-    WidenedScope,
+    Toolchains, WidenedScope,
 };
 use super::users::Users;
 use super::workspace_inputs::{
@@ -153,21 +153,36 @@ pub fn resolve_affected(
     bzl_paths.sort_unstable();
     bzl_paths.dedup();
     let mut extensions = Extensions::new();
+    let mut loaders = Vec::new();
     if !bzl_paths.is_empty() {
-        let impact = dx_adopt::bzl_impact(workspace, &bzl_paths, aspect_labels);
-        widen_impact(
-            impact,
-            "",
-            &mut widened,
-            &mut aspect_widened,
-            &mut extensions,
-        );
+        if base.is_some() {
+            loaders = widen_impact(
+                dx_adopt::compared_bzl_impact(workspace, &bzl_paths, aspect_labels),
+                "",
+                &mut widened,
+                &mut aspect_widened,
+                &mut extensions,
+            );
+        } else {
+            let _global_toolchains = widen_impact(
+                dx_adopt::bzl_impact(workspace, &bzl_paths, aspect_labels),
+                "",
+                &mut widened,
+                &mut aspect_widened,
+                &mut extensions,
+            );
+        }
     }
     candidates.sort();
     candidates.dedup();
     let mut graph = None;
     let implicit = Implicit::new();
-    if !candidates.is_empty() || !repos.is_empty() || !extensions.is_empty() || !fixtures.is_empty()
+    let toolchains = Toolchains::default();
+    if !candidates.is_empty()
+        || !repos.is_empty()
+        || !extensions.is_empty()
+        || !fixtures.is_empty()
+        || !loaders.is_empty()
     {
         let snapshot = dx_adopt::FileSnapshot::handle();
         let loaded = thread::scope(|scope| {
@@ -186,7 +201,9 @@ pub fn resolve_affected(
             aspect_labels,
             graph: &loaded,
             implicit: &implicit,
+            toolchains: &toolchains,
         };
+        users.widen_toolchain(&loaders, "packages that load changed .bzl files");
         for entry in &edited {
             let (path, label, names) = (&entry.0, &entry.1, &entry.2);
             let package = Label::parse(label).map_or("", |label| label.package);
@@ -300,6 +317,7 @@ pub fn resolve_affected(
             aspect_labels,
             graph: loaded,
             implicit: &implicit,
+            toolchains: &toolchains,
         };
         users.widen_implicit_users(
             &labels,
@@ -329,6 +347,17 @@ pub fn resolve_affected(
             }
             targets.extend(owners);
         }
+    }
+    if let Some(loaded) = graph.as_ref() {
+        widen_reached_toolchains(
+            toolchains.take(),
+            loaded,
+            workspace,
+            runner,
+            startup_options,
+            &mut widened,
+            &mut targets,
+        );
     }
     targets.sort();
     targets.dedup();

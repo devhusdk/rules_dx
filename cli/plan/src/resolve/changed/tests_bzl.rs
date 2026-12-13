@@ -1,6 +1,8 @@
 use super::affected::resolve_affected;
+use super::baseline::Baseline;
 use super::tests_aspects::aspect_widened;
-use super::tests_support::{change, graph};
+use super::tests_support::{change, graph, graph_with_kinds};
+use super::tests_toolchains::toolchain;
 use super::types::{AffectedSelection, AspectWidening, WidenedScope};
 use crate::resolve::FakeQuery;
 use alloc::collections::BTreeSet;
@@ -222,6 +224,68 @@ fn extension_helper_bzl_widens_when_its_repos_register_toolchains() {
     assert_eq!(
         selection.widened,
         widened(&[("//...", "module extension input tools/defs.bzl")])
+    );
+}
+
+#[test]
+fn compared_extension_and_toolchain_input_bzl_selects_its_loaders_and_toolchain_users() {
+    let scratch = bzl_workspace("dx-changed-bzl-compared-");
+    let workspace = scratch.path();
+    write(
+        workspace,
+        "MODULE.bazel",
+        "module(name = \"demo\")\nx = use_extension(\"//tools:ext.bzl\", \"x\")\nuse_repo(x, \"xr\")\nregister_toolchains(\"@xr//:all\", \"//tc:all\")\n",
+    )
+    .unwrap();
+    write(workspace, "tools/ext.bzl", "load(\":defs.bzl\", \"x\")\n").unwrap();
+    write(
+        workspace,
+        "tc/BUILD.bazel",
+        "load(\"//tools:defs.bzl\", \"x\")\n",
+    )
+    .unwrap();
+    let query = FakeQuery::new(vec![
+        graph_with_kinds(&[
+            ("//tc:linter", "toolchain", &[]),
+            ("//app:lint_test", "sh_test", &[]),
+        ]),
+        FakeQuery::ok(&toolchain("//tc:linter", "//tc:linter_type", "//tc:impl")),
+        FakeQuery::ok("//app:lint_test\n"),
+    ]);
+    let selection = resolve_affected(
+        &[change("tools/defs.bzl", dx_adopt::ChangeKind::Modified)],
+        &BTreeSet::new(),
+        workspace,
+        &query,
+        &[],
+        &[],
+        Some(&Baseline::default()),
+    )
+    .expect("bzl resolves");
+    assert_eq!(
+        selection.targets,
+        strings(&["//app:all", "//app:lint_test", "//tc:all"])
+    );
+    assert_eq!(
+        selection.widened,
+        vec![
+            WidenedScope {
+                scope: "//app:all".to_owned(),
+                reason: "loads tools/defs.bzl".to_owned(),
+                repos: Vec::new(),
+            },
+            WidenedScope {
+                scope: "//tc:all".to_owned(),
+                reason: "loads tools/defs.bzl".to_owned(),
+                repos: Vec::new(),
+            },
+            WidenedScope {
+                scope: "rdeps(//..., //tc:linter_type)".to_owned(),
+                reason: "packages that load changed .bzl files reach toolchain //tc:linter"
+                    .to_owned(),
+                repos: strings(&["//tc:linter_type"]),
+            },
+        ]
     );
 }
 

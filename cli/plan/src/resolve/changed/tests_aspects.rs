@@ -1,5 +1,6 @@
 use super::tests_bzl::{bzl_resolve, bzl_workspace, widened};
 use super::tests_support::{change, graph, graph_with_kinds};
+use super::tests_toolchains::toolchain;
 use super::types::{AspectWidening, WidenedScope};
 use crate::resolve::{FakeQuery, QueryResult};
 use alloc::collections::BTreeSet;
@@ -312,22 +313,32 @@ fn tool_config_in_a_consumer_selects_the_readers_of_the_external_setting() {
 }
 
 #[test]
-fn a_toolchain_reading_the_setting_widens() {
+fn a_toolchain_reading_the_setting_selects_the_users_of_its_type() {
     let scratch = policy_workspace("dx-changed-policy-toolchain-", "demo");
     let workspace = scratch.path();
-    let query = FakeQuery::new(vec![graph_with_kinds(&[
-        (
-            "//.dx:typos",
-            "typos_config",
-            &["//.dx:config/typos/base.toml"],
-        ),
-        ("//.dx:policy", "dx_generated_policy", &["//.dx:typos"]),
-        (
-            "//tc:linter",
-            "toolchain",
-            &["@@rules_dx+//config:workspace"],
-        ),
-    ])]);
+    let query = FakeQuery::new(vec![
+        graph_with_kinds(&[
+            (
+                "//.dx:typos",
+                "typos_config",
+                &["//.dx:config/typos/base.toml"],
+            ),
+            ("//.dx:policy", "dx_generated_policy", &["//.dx:typos"]),
+            (
+                "//tc:linter",
+                "toolchain",
+                &["@@rules_dx+//config:workspace"],
+            ),
+            ("//tc:wrapper", "lint_wrapper", &[]),
+            ("//tc:outer", "toolchain", &["//tc:wrapper"]),
+            ("//app:lint_test", "sh_test", &[]),
+            ("//app:outer_test", "sh_test", &[]),
+        ]),
+        FakeQuery::ok(&toolchain("//tc:linter", "//tc:linter_type", "//tc:impl")),
+        FakeQuery::ok("//app:lint_test\n//tc:wrapper\n"),
+        FakeQuery::ok(&toolchain("//tc:outer", "//tc:outer_type", "//tc:wrapper")),
+        FakeQuery::ok("//app:outer_test\n"),
+    ]);
     let selection = bzl_resolve(
         workspace,
         &[change(
@@ -337,12 +348,29 @@ fn a_toolchain_reading_the_setting_widens() {
         &query,
         &["@rules_dx//core/quality:aspects.bzl%lint_aspect"],
     );
-    assert!(selection.targets.contains(&"//...".to_owned()));
-    assert!(
-        selection.widened.iter().any(|entry| entry.scope == "//..."
-            && entry.reason == "readers of //.dx:policy reach toolchain //tc:linter"),
-        "{:?}",
-        selection.widened
+    assert!(!selection.targets.contains(&"//...".to_owned()));
+    for user in ["//app:lint_test", "//tc:wrapper", "//app:outer_test"] {
+        assert!(selection.targets.contains(&user.to_owned()), "{user}");
+    }
+    let toolchain_scopes: Vec<&WidenedScope> = selection
+        .widened
+        .iter()
+        .filter(|entry| entry.reason.contains("reach toolchain"))
+        .collect();
+    assert_eq!(
+        toolchain_scopes,
+        [
+            &WidenedScope {
+                scope: "rdeps(//..., //tc:linter_type)".to_owned(),
+                reason: "readers of //.dx:policy reach toolchain //tc:linter".to_owned(),
+                repos: strings(&["//tc:linter_type"]),
+            },
+            &WidenedScope {
+                scope: "rdeps(//..., //tc:outer_type)".to_owned(),
+                reason: "users of //tc:linter_type reach toolchain //tc:outer".to_owned(),
+                repos: strings(&["//tc:outer_type"]),
+            },
+        ]
     );
 }
 

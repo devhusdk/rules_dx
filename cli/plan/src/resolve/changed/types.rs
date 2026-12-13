@@ -1,3 +1,4 @@
+use core::cell::RefCell;
 use std::sync::OnceLock;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -40,3 +41,5 @@ pub(super) enum Fallback {
 pub(super) type Extensions = BTreeMap<String, BTreeSet<String>>;
 
 pub(super) type Implicit = OnceLock<Result<dx_adopt::ImplicitDependencies, dx_error::DxError>>;
+
+pub(super) type Toolchains = RefCell<BTreeMap<String, String>>;

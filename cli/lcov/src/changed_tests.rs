@@ -44,7 +44,7 @@ fn gate(
 ) -> ChangedAccount {
     let manifests = [parse_source_manifest(manifest).unwrap()];
     let load = sources(files);
-    let cell = account(&manifests, report, &load);
+    let cell = account(&manifests, report, &|_| true, &load);
     changed_account(&cell, report, changes, &load)
 }
 

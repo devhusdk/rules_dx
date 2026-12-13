@@ -208,7 +208,9 @@ A finding fails the command with exit code `1` when dx caused it: any Bazel
 call after dx's first one in the run, and every call when the dx shim started
 dx through `bazel run`. dx's first Bazel call in a run only reports: its lost
 state comes from Bazel use outside dx, such as a plain `bazel` call or an rc
-edit since the last run. `command_finished` then keeps `exit_code` `0`, and
+edit since the last run. A `bazel_analysis_discarded` finding fails only after
+an earlier `build`, `test`, `coverage`, `run`, `cquery` or `aquery` call of the
+run, because `query` and `info` calls never touch the analysis cache. `command_finished` then keeps `exit_code` `0`, and
 `diagnostics.error` counts the finding.
 
 ## Disk Space

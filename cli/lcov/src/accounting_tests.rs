@@ -151,7 +151,12 @@ fn unexecuted_module_is_reported_even_when_every_reported_line_is_hit() {
         ("lib/lib.rs", "fn a() {}\n"),
         ("lib/split.rs", "fn b() {}\n"),
     ]);
-    let result = account(&manifests, &[lcov("lib/lib.rs", &[(1, 3)])], &load);
+    let result = account(
+        &manifests,
+        &[lcov("lib/lib.rs", &[(1, 3)])],
+        &|_| true,
+        &load,
+    );
     assert_eq!(
         result.errors,
         vec!["production source absent from coverage report: lib/split.rs"]
@@ -165,10 +170,86 @@ fn unexecuted_module_is_reported_even_when_every_reported_line_is_hit() {
 }
 
 #[test]
+fn in_scope_follows_the_requested_targets() {
+    let scoped = strings(&["//cli/plan/...", "//lib:unit", "//:root"]);
+    assert!(in_scope(&scoped, "cli/plan/src/a.rs"));
+    assert!(in_scope(&scoped, "lib/src/a.rs"));
+    assert!(in_scope(&scoped, "root.rs"));
+    assert!(!in_scope(&scoped, "cli/planner/a.rs"));
+    assert!(!in_scope(&scoped, "cli/adopt/src/error.rs"));
+    assert!(!in_scope(&scoped, "library/a.rs"));
+    assert!(!in_scope(&scoped, "lib2/a.rs"));
+    assert!(in_scope(&strings(&["//..."]), "any/where.rs"));
+    assert!(in_scope(&[], "any/where.rs"));
+    assert!(in_scope(&strings(&["tools/..."]), "any/where.rs"));
+}
+
+#[test]
+fn scoped_run_does_not_flag_unreported_sources_outside_the_scope() {
+    let manifests = [manifest(
+        "v2 cell linux_x86_64\ntest source cli/plan/a_test.rs\nprod source cli/plan/a.rs\nprod source cli/adopt/error.rs\n",
+    )];
+    let load = sources(&[
+        ("cli/plan/a.rs", "fn a() {}\n"),
+        ("cli/adopt/error.rs", "fn e() {}\n"),
+    ]);
+    let documents = [lcov("cli/plan/a.rs", &[(1, 1)])];
+    let scope = strings(&["//cli/plan/..."]);
+    let scoped = account(
+        &manifests,
+        &documents,
+        &|path| in_scope(&scope, path),
+        &load,
+    );
+    assert!(scoped.errors.is_empty(), "{:?}", scoped.errors);
+    assert_eq!(scoped.absent, Vec::<String>::new());
+    assert_eq!(scoped.files["cli/adopt/error.rs"], Disposition::Support);
+    let full_scope = strings(&["//..."]);
+    let full = account(
+        &manifests,
+        &documents,
+        &|path| in_scope(&full_scope, path),
+        &load,
+    );
+    assert_eq!(
+        full.errors,
+        vec!["production source absent from coverage report: cli/adopt/error.rs"]
+    );
+    assert_eq!(full.absent, vec!["cli/adopt/error.rs"]);
+}
+
+#[test]
+fn scoped_run_still_flags_an_unreported_source_inside_the_scope() {
+    let manifests = [manifest(
+        "v2 cell linux_x86_64\nprod source cli/plan/a.rs\nprod source cli/plan/b.rs\n",
+    )];
+    let load = sources(&[
+        ("cli/plan/a.rs", "fn a() {}\n"),
+        ("cli/plan/b.rs", "fn b() {}\n"),
+    ]);
+    let scope = strings(&["//cli/plan/..."]);
+    let result = account(
+        &manifests,
+        &[lcov("cli/plan/a.rs", &[(1, 1)])],
+        &|path| in_scope(&scope, path),
+        &load,
+    );
+    assert_eq!(
+        result.errors,
+        vec!["production source absent from coverage report: cli/plan/b.rs"]
+    );
+}
+
+#[test]
 fn orphan_report_path_is_an_error() {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
     let documents = [lcov("a.rs", &[(1, 1)]), lcov("stray.rs", &[(1, 1)])];
-    let result = account(&manifests, &documents, &sources(&[("a.rs", "fn a() {}\n")]));
+    let result = account(
+        &manifests,
+        &documents,
+        &|_| true,
+        &sources(&[("a.rs", "fn a() {}\n")]),
+    );
     assert_eq!(
         result.errors,
         vec!["coverage report path not owned by any target: stray.rs"]
@@ -179,7 +260,12 @@ fn orphan_report_path_is_an_error() {
 fn zero_hit_file_is_eligible_and_counted() {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
     let load = sources(&[("a.rs", "fn a() {\n}\n")]);
-    let result = account(&manifests, &[lcov("a.rs", &[(1, 0), (2, 0)])], &load);
+    let result = account(
+        &manifests,
+        &[lcov("a.rs", &[(1, 0), (2, 0)])],
+        &|_| true,
+        &load,
+    );
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert_eq!(result.files["a.rs"], Disposition::Eligible);
     assert_eq!((result.raw_lines, result.eligible_lines), (2, 2));
@@ -193,7 +279,12 @@ fn excluded_lines_are_counted_apart() {
         marker("_LINE")
     );
     let load = sources(&[("a.rs", source.as_str())]);
-    let result = account(&manifests, &[lcov("a.rs", &[(1, 1), (2, 0)])], &load);
+    let result = account(
+        &manifests,
+        &[lcov("a.rs", &[(1, 1), (2, 0)])],
+        &|_| true,
+        &load,
+    );
     assert_eq!(
         (
             result.raw_lines,
@@ -207,7 +298,12 @@ fn excluded_lines_are_counted_apart() {
 #[test]
 fn unreadable_reported_source_counts_every_line() {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
-    let result = account(&manifests, &[lcov("a.rs", &[(1, 1)])], &sources(&[]));
+    let result = account(
+        &manifests,
+        &[lcov("a.rs", &[(1, 1)])],
+        &|_| true,
+        &sources(&[]),
+    );
     assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
     assert_eq!(result.eligible_lines, 1);
 }
@@ -218,7 +314,12 @@ fn header_without_lines_is_support() {
         "v2 cell linux_x86_64\nprod source cc/a.h\nprod source cc/a.cc\n",
     )];
     let documents = [lcov("cc/a.h", &[]), lcov("cc/a.cc", &[(1, 1)])];
-    let result = account(&manifests, &documents, &sources(&[("cc/a.cc", "int a;\n")]));
+    let result = account(
+        &manifests,
+        &documents,
+        &|_| true,
+        &sources(&[("cc/a.cc", "int a;\n")]),
+    );
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert_eq!(result.files["cc/a.h"], Disposition::Support);
     assert_eq!(result.support_files, 1);
@@ -234,6 +335,7 @@ fn header_absent_from_the_report_is_support() {
     let result = account(
         &manifests,
         &documents,
+        &|_| true,
         &sources(&[("cc/decl.hpp", "int a();\n"), ("cc/a.cc", "int a;\n")]),
     );
     assert!(result.errors.is_empty(), "{:?}", result.errors);
@@ -246,7 +348,7 @@ fn declaration_stubs_are_support() {
     let manifests = [manifest(
         "v2 cell linux_x86_64\nprod source ts/a.d.ts\nprod source ts/b.d.mts\n",
     )];
-    let result = account(&manifests, &[], &blank_sources());
+    let result = account(&manifests, &[], &|_| true, &blank_sources());
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert_eq!(result.files["ts/a.d.ts"], Disposition::Support);
     assert_eq!(result.files["ts/b.d.mts"], Disposition::Support);
@@ -260,7 +362,7 @@ fn generated_report_path_matches_its_short_path() {
         "v2 cell linux_x86_64\nprod generated gen/out.cc\n",
     )];
     let documents = [lcov("bazel-out/k8-fastbuild/bin/gen/out.cc", &[(1, 1)])];
-    let result = account(&manifests, &documents, &blank_sources());
+    let result = account(&manifests, &documents, &|_| true, &blank_sources());
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert_eq!(result.files["gen/out.cc"], Disposition::Eligible);
 }
@@ -278,7 +380,7 @@ fn bazel_out_path_without_bin_keeps_its_spelling() {
 fn dot_slash_report_path_matches() {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
     let documents = [lcov("./a.rs", &[(1, 1)])];
-    let result = account(&manifests, &documents, &blank_sources());
+    let result = account(&manifests, &documents, &|_| true, &blank_sources());
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert_eq!(result.eligible_files, 1);
 }
@@ -291,10 +393,10 @@ fn cell_only_file_is_required_in_that_cell_only() {
     )];
     let documents = [lcov("a.rs", &[(1, 1)])];
     assert_eq!(
-        account(&x86, &documents, &blank_sources()).errors,
+        account(&x86, &documents, &|_| true, &blank_sources()).errors,
         Vec::<String>::new()
     );
-    let result = account(&arm, &documents, &blank_sources());
+    let result = account(&arm, &documents, &|_| true, &blank_sources());
     assert_eq!(result.cell, "linux_arm64");
     assert_eq!(
         result.errors,
@@ -309,7 +411,7 @@ fn mixed_cells_are_an_error() {
         manifest("v2 cell linux_arm64\nprod source b.rs\n"),
     ];
     let documents = [lcov("a.rs", &[(1, 1)]), lcov("b.rs", &[(1, 1)])];
-    let result = account(&manifests, &documents, &blank_sources());
+    let result = account(&manifests, &documents, &|_| true, &blank_sources());
     assert_eq!(
         result.errors,
         vec!["coverage source manifests name more than one cell: linux_arm64, linux_x86_64"]
@@ -318,7 +420,7 @@ fn mixed_cells_are_an_error() {
 
 #[test]
 fn empty_manifest_set_is_an_error() {
-    let result = account(&[], &[lcov("a.rs", &[(1, 1)])], &blank_sources());
+    let result = account(&[], &[lcov("a.rs", &[(1, 1)])], &|_| true, &blank_sources());
     assert_eq!(result.cell, "unknown");
     assert_eq!(
         result.errors,
@@ -332,7 +434,12 @@ fn empty_manifest_set_is_an_error() {
 #[test]
 fn invalid_report_is_an_error() {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
-    let result = account(&manifests, &["DA:1,1\n".to_owned()], &blank_sources());
+    let result = account(
+        &manifests,
+        &["DA:1,1\n".to_owned()],
+        &|_| true,
+        &blank_sources(),
+    );
     assert_eq!(result.errors.len(), 2, "{:?}", result.errors);
     assert!(result.errors[0].starts_with("invalid coverage report: "));
     assert_eq!(
@@ -349,7 +456,7 @@ fn prod_wins_over_test_across_manifests() {
         manifest("v2 cell linux_x86_64\nprod source b.rs\n"),
         manifest("v2 cell linux_x86_64\ntest source b.rs\n"),
     ];
-    let result = account(&manifests, &[], &blank_sources());
+    let result = account(&manifests, &[], &|_| true, &blank_sources());
     assert_eq!(
         result.errors,
         vec![
@@ -367,6 +474,7 @@ fn library_dep_of_a_test_counts_when_the_manifest_marks_it_prod() {
     let result = account(
         &manifests,
         &[lcov("greet.rs", &[(1, 1), (2, 0)])],
+        &|_| true,
         &blank_sources(),
     );
     assert!(result.errors.is_empty(), "{:?}", result.errors);
@@ -382,6 +490,7 @@ fn testonly_sources_are_support_even_when_absent() {
     let result = account(
         &manifests,
         &[lcov("helper.rs", &[(1, 0)])],
+        &|_| true,
         &blank_sources(),
     );
     assert!(result.errors.is_empty(), "{:?}", result.errors);
@@ -394,7 +503,7 @@ fn unsupported_files_are_listed_and_counted() {
     let manifests = [manifest(
         "v2 cell linux_x86_64\nprod source tool.sh\nprod source rules.bzl\n",
     )];
-    let result = account(&manifests, &[], &blank_sources());
+    let result = account(&manifests, &[], &|_| true, &blank_sources());
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert_eq!(result.unsupported_files, 2);
     assert_eq!(result.files["tool.sh"], Disposition::Unsupported);
@@ -417,7 +526,12 @@ fn every_cell_requires_cc() {
         "windows_arm64",
     ] {
         let manifests = [cc_manifest(cell)];
-        let result = account(&manifests, &[lcov("a.rs", &[(1, 1)])], &blank_sources());
+        let result = account(
+            &manifests,
+            &[lcov("a.rs", &[(1, 1)])],
+            &|_| true,
+            &blank_sources(),
+        );
         assert_eq!(result.absent, vec!["lua/runtime/launcher.cc"], "{cell}");
     }
 }
@@ -426,7 +540,12 @@ fn every_cell_requires_cc() {
 fn whole_file_exclusion_accounts_an_absent_source() {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
     let source = format!("\n{}", excluded_source());
-    let result = account(&manifests, &[], &sources(&[("a.rs", source.as_str())]));
+    let result = account(
+        &manifests,
+        &[],
+        &|_| true,
+        &sources(&[("a.rs", source.as_str())]),
+    );
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert_eq!(result.files["a.rs"], Disposition::Excluded);
     assert_eq!(result.excluded_files, 1);
@@ -448,7 +567,12 @@ fn whole_file_exclusion_reads_each_comment_syntax() {
         let manifests = [manifest(&format!(
             "v2 cell linux_x86_64\nprod source {path}\n"
         ))];
-        let result = account(&manifests, &[], &sources(&[(path, source.as_str())]));
+        let result = account(
+            &manifests,
+            &[],
+            &|_| true,
+            &sources(&[(path, source.as_str())]),
+        );
         assert_eq!(result.excluded_files, 1, "{path}: {:?}", result.errors);
     }
 }
@@ -460,7 +584,12 @@ fn partial_or_invalid_exclusion_does_not_account_an_absent_source() {
     let invalid = format!("fn a() {{}} // {}\n", marker("_LINE"));
     for source in [partial, unmarked, invalid] {
         let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
-        let result = account(&manifests, &[], &sources(&[("a.rs", source.as_str())]));
+        let result = account(
+            &manifests,
+            &[],
+            &|_| true,
+            &sources(&[("a.rs", source.as_str())]),
+        );
         assert_eq!(
             result.errors,
             vec!["production source absent from coverage report: a.rs"],
@@ -504,7 +633,12 @@ fn absent_lists_only_missing_production_sources() {
     let manifests = [manifest(
         "v2 cell linux_x86_64\nprod source a.rs\nprod source missing.rs\ntest source t_test.rs\nprod source cc/decl.hpp\n",
     )];
-    let result = account(&manifests, &[lcov("a.rs", &[(1, 1)])], &blank_sources());
+    let result = account(
+        &manifests,
+        &[lcov("a.rs", &[(1, 1)])],
+        &|_| true,
+        &blank_sources(),
+    );
     assert_eq!(result.absent, vec!["missing.rs".to_owned()]);
 }
 
@@ -512,7 +646,12 @@ fn absent_lists_only_missing_production_sources() {
 fn whole_file_excluded_source_is_not_absent() {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
     let source = format!("\n{}", excluded_source());
-    let result = account(&manifests, &[], &sources(&[("a.rs", source.as_str())]));
+    let result = account(
+        &manifests,
+        &[],
+        &|_| true,
+        &sources(&[("a.rs", source.as_str())]),
+    );
     assert_eq!(result.absent, Vec::<String>::new());
 }
 
@@ -520,7 +659,12 @@ fn whole_file_excluded_source_is_not_absent() {
 fn zero_hit_eligible_line_fails_only_a_nonzero_minimum() {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
     let load = sources(&[("a.rs", "fn a() {\n}\n")]);
-    let result = account(&manifests, &[lcov("a.rs", &[(1, 1), (2, 0)])], &load);
+    let result = account(
+        &manifests,
+        &[lcov("a.rs", &[(1, 1), (2, 0)])],
+        &|_| true,
+        &load,
+    );
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert_eq!((result.covered_lines, result.eligible_lines), (1, 2));
     assert!(!result.meets(100));
@@ -532,7 +676,12 @@ fn zero_hit_eligible_line_fails_only_a_nonzero_minimum() {
 fn fully_covered_cell_meets_one_hundred() {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
     let load = sources(&[("a.rs", "fn a() {\n}\n")]);
-    let result = account(&manifests, &[lcov("a.rs", &[(1, 1), (2, 4)])], &load);
+    let result = account(
+        &manifests,
+        &[lcov("a.rs", &[(1, 1), (2, 4)])],
+        &|_| true,
+        &load,
+    );
     assert_eq!((result.covered_lines, result.eligible_lines), (2, 2));
     assert!(result.meets(100));
 }
@@ -540,7 +689,7 @@ fn fully_covered_cell_meets_one_hundred() {
 #[test]
 fn empty_denominator_never_meets() {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source tool.sh\n")];
-    let result = account(&manifests, &[], &blank_sources());
+    let result = account(&manifests, &[], &|_| true, &blank_sources());
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert_eq!(result.eligible_lines, 0);
     assert!(!result.meets(0));
@@ -551,7 +700,12 @@ fn invalid_marker_in_a_reported_source_is_an_error() {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
     let source = format!("// {}\nfn a() {{}}\n", marker("_LINE"));
     let load = sources(&[("a.rs", source.as_str())]);
-    let result = account(&manifests, &[lcov("a.rs", &[(1, 1), (2, 1)])], &load);
+    let result = account(
+        &manifests,
+        &[lcov("a.rs", &[(1, 1), (2, 1)])],
+        &|_| true,
+        &load,
+    );
     assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
     assert!(result.errors[0].contains("a.rs"), "{:?}", result.errors);
     assert_eq!((result.covered_lines, result.eligible_lines), (2, 2));
@@ -564,6 +718,7 @@ fn unloadable_source_counts_raw_with_hits() {
     let result = account(
         &manifests,
         &[lcov("a.rs", &[(1, 1), (2, 0)])],
+        &|_| true,
         &sources(&[]),
     );
     assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
@@ -583,7 +738,12 @@ fn reported_unsupported_language_stays_out_of_the_denominator() {
         "v2 cell linux_x86_64\nprod source a.rs\nprod source tool.sh\n",
     )];
     let documents = [lcov("a.rs", &[(1, 1)]), lcov("tool.sh", &[(1, 0), (2, 0)])];
-    let result = account(&manifests, &documents, &sources(&[("a.rs", "fn a() {}\n")]));
+    let result = account(
+        &manifests,
+        &documents,
+        &|_| true,
+        &sources(&[("a.rs", "fn a() {}\n")]),
+    );
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert_eq!((result.covered_lines, result.eligible_lines), (1, 1));
     assert_eq!(result.files["tool.sh"], Disposition::Unsupported);
@@ -598,7 +758,12 @@ fn excluded_lines_leave_the_covered_count() {
         marker("_LINE")
     );
     let load = sources(&[("a.rs", source.as_str())]);
-    let result = account(&manifests, &[lcov("a.rs", &[(1, 1), (2, 3)])], &load);
+    let result = account(
+        &manifests,
+        &[lcov("a.rs", &[(1, 1), (2, 3)])],
+        &|_| true,
+        &load,
+    );
     assert_eq!((result.covered_lines, result.eligible_lines), (1, 1));
 }
 
@@ -610,7 +775,7 @@ fn duplicate_records_union_with_max_hits() {
         lcov("a.rs", &[(1, 3), (3, 0)]),
     ];
     let load = sources(&[("a.rs", "fn a() {}\nfn b() {}\nfn c() {}\n")]);
-    let result = account(&manifests, &documents, &load);
+    let result = account(&manifests, &documents, &|_| true, &load);
     assert_eq!((result.covered_lines, result.eligible_lines), (2, 3));
 }
 
@@ -666,7 +831,12 @@ fn unreadable_source_is_an_error_for_reported_and_absent_files() {
     let manifests = [manifest(
         "v2 cell linux_x86_64\nprod source a.rs\nprod source b.rs\n",
     )];
-    let result = account(&manifests, &[lcov("a.rs", &[(1, 1)])], &sources(&[]));
+    let result = account(
+        &manifests,
+        &[lcov("a.rs", &[(1, 1)])],
+        &|_| true,
+        &sources(&[]),
+    );
     assert!(
         result
             .errors
@@ -696,14 +866,14 @@ fn dart_runner_uris_resolve_to_owned_paths_and_drop_pub_packages() {
         lcov("package:other/none.dart", &[(1, 1)]),
     ]
     .concat();
-    let result = account(&[parsed], &[report], &blank_sources());
+    let result = account(&[parsed], &[report], &|_| true, &blank_sources());
     assert_eq!(result.errors, Vec::<String>::new());
 }
 
 fn hygiene_errors(source: &str, lines: &[(u32, u64)]) -> Vec<String> {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
     let load = sources(&[("a.rs", source)]);
-    account(&manifests, &[lcov("a.rs", lines)], &load).errors
+    account(&manifests, &[lcov("a.rs", lines)], &|_| true, &load).errors
 }
 
 #[test]
@@ -775,6 +945,7 @@ fn merges_hits_of_report_paths_that_share_one_key() {
     let cell = account(
         &[manifest("v2 cell linux\nprod source src/a.py\n")],
         &report,
+        &|_| true,
         &blank_sources(),
     );
     assert_eq!((cell.covered_lines, cell.eligible_lines), (1, 2));
@@ -795,7 +966,12 @@ fn suffix_rules_ignore_ascii_case() {
     let manifests = [manifest(
         "v2 cell linux_x86_64\nprod source cc/A.H\nprod source ts/a.D.TS\nprod source a.rs\n",
     )];
-    let result = account(&manifests, &[lcov("a.rs", &[(1, 1)])], &blank_sources());
+    let result = account(
+        &manifests,
+        &[lcov("a.rs", &[(1, 1)])],
+        &|_| true,
+        &blank_sources(),
+    );
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert_eq!(result.files["cc/A.H"], Disposition::Support);
     assert_eq!(result.files["ts/a.D.TS"], Disposition::Support);

@@ -16,7 +16,7 @@ mod xml;
 
 pub use accounting::{
     CellAccount, Disposition, SOURCES_ASPECT, SOURCES_OUTPUT_GROUP, SourceManifest, SourceRow,
-    account, orphan_candidates, parse_source_manifest,
+    account, in_scope, orphan_candidates, parse_source_manifest,
 };
 pub use changed::{
     AddedLines, ChangedAccount, ChangedLine, ChangedResult, all_lines, changed_account,

@@ -73,6 +73,7 @@ struct Ctx<'input> {
     invocation: &'input Invocation,
     query_runner: &'input dyn QueryRunner,
     streamed: &'input Streamed,
+    targets: &'input [String],
     verb: WorkflowVerb,
     whole_repo: bool,
     workspace: &'input Path,
@@ -145,6 +146,7 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
         actions,
         whole_repo,
         streamed,
+        targets,
     } = request;
     let ctx = Ctx {
         bazel_code,
@@ -152,6 +154,7 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
         invocation,
         query_runner,
         streamed,
+        targets,
         verb,
         whole_repo,
         workspace,
@@ -299,6 +302,7 @@ fn emit_phase(
         query_runner,
         whole_repo,
         streamed,
+        targets,
         ..
     } = *ctx;
     let Gathered {
@@ -351,6 +355,7 @@ fn emit_phase(
             workspace,
             query_runner,
             whole_repo,
+            targets,
         )
     });
     let sources_document = account
@@ -506,8 +511,9 @@ fn account_coverage(
     workspace: &Path,
     query_runner: &dyn QueryRunner,
     whole_repo: bool,
+    targets: &[String],
 ) -> CellAccount {
-    let mut account = account_sources(sources, lcov_documents, workspace);
+    let mut account = account_sources(sources, lcov_documents, targets, workspace);
     sources.candidate = candidate(workspace, query_runner);
     if whole_repo {
         match tracked_orphans(workspace, query_runner, &invocation.bazel_startup_options) {

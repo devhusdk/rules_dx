@@ -38,6 +38,7 @@ static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
 
 /// Persistent graph query.
 pub struct PersistentGraphQuery<'runner> {
+    build_options: Vec<String>,
     inner: &'runner dyn QueryRunner,
     seed: RefCell<Option<(Vec<u8>, Option<SeedRepos>)>>,
     served: RefCell<Option<Vec<u8>>>,
@@ -58,10 +59,19 @@ impl<'runner> PersistentGraphQuery<'runner> {
     #[must_use]
     pub fn new(inner: &'runner dyn QueryRunner) -> Self {
         PersistentGraphQuery {
+            build_options: Vec::new(),
             inner,
             seed: RefCell::new(None),
             served: RefCell::new(None),
             timing: RefCell::new(None),
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn with_build_options(self, build_options: Vec<String>) -> Self {
+        Self {
+            build_options,
+            ..self
         }
     }
 }
@@ -279,7 +289,15 @@ impl PersistentGraphQuery<'_> {
     ) -> io::Result<Completed> {
         let first = run()?;
         let query = start.elapsed();
-        let completed = complete(self.inner, argv, cwd, run, first, asked)?;
+        let completed = complete(
+            self.inner,
+            argv,
+            &self.build_options,
+            cwd,
+            run,
+            first,
+            asked,
+        )?;
         *self.timing.borrow_mut() = Some(GraphTiming {
             closure: start.elapsed().saturating_sub(query),
             fetched: completed.fetched,

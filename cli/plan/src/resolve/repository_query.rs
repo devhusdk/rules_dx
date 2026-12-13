@@ -4,6 +4,8 @@ use std::path::Path;
 
 use super::selection::repository_options;
 use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner, SeedRepos};
+use crate::args::BuildMode;
+use crate::plan;
 
 const GRAPH_VERBS: [&str; 3] = ["query", "cquery", "aquery"];
 
@@ -111,13 +113,15 @@ pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<Strin
 pub fn with_analysis_query<R, Body>(
     base: &dyn QueryRunner,
     bazel_options: &[String],
+    build_mode: BuildMode,
     body: Body,
 ) -> R
 where
     Body: FnOnce(&dyn QueryRunner) -> R,
 {
     let info = CachedInfo::new(base);
-    let graph = PersistentGraphQuery::new(&info);
+    let graph = PersistentGraphQuery::new(&info)
+        .with_build_options(plan::build_mode_options(Some(build_mode), bazel_options));
     body(&RepositoryOptionsQuery::new(&graph, bazel_options))
 }
 
@@ -227,7 +231,7 @@ mod tests {
             FakeQuery::ok("three\n"),
         ]);
         let run = |options: &[&str]| {
-            with_analysis_query(&fake, &strings(options), |runner| {
+            with_analysis_query(&fake, &strings(options), BuildMode::Dev, |runner| {
                 runner.run_query(&argv, root).unwrap().stdout
             })
         };

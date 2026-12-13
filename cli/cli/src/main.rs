@@ -653,6 +653,7 @@ fn run() -> i32 {
     let code = resolve::with_analysis_query(
         &bazel_query_runner,
         invocation.raw_bazel_options(),
+        invocation.build_mode(),
         |query_runner| {
             execute(
                 &invocation,

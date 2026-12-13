@@ -1,7 +1,46 @@
-Upstream: bazel-contrib/rules_python#4528
+Upstream: bazel-contrib/rules_python#4528 (install_name_tool); none for the batched pycache mkdir
 --- a/python/private/python_repository.bzl
 +++ b/python/private/python_repository.bzl
-@@ -224,12 +224,13 @@
+@@ -114,6 +114,7 @@
+     pycache_root_str = str(pycache_root) if pycache_root else None
+ 
+     queue = [rctx.path(".")]
++    links = []
+ 
+     # Starlark doesn't support recursion, use a loop with a queue.
+     # Using a large range as a safeguard.
+@@ -141,9 +142,7 @@
+                 pycache_relative = repo_utils.repo_root_relative_path(rctx, pycache_dir)
+                 target_dir = pycache_root.get_child(pycache_relative)
+ 
+-                repo_utils.mkdir(rctx, target_dir)
+-                rctx.delete(pycache_dir)
+-                rctx.symlink(target_dir, pycache_dir)
++                links.append((pycache_dir, target_dir))
+             else:
+                 rctx.delete(pycache_dir)
+ 
+@@ -154,6 +153,19 @@
+                 # generation, so use that.
+                 rctx.file(pycache_dir, content = "", executable = False)
+ 
++    if links:
++        mkdir_bin = repo_utils.which_checked(rctx, "mkdir")
++        for i in range(0, len(links), 50):
++            repo_utils.execute_checked(
++                rctx,
++                op = "python_repository.MakePycacheDirs",
++                arguments = [mkdir_bin, "-p"] + [str(target_dir) for _, target_dir in links[i:i + 50]],
++                logger = logger,
++            )
++        for pycache_dir, target_dir in links:
++            rctx.delete(pycache_dir)
++            rctx.symlink(target_dir, pycache_dir)
++
+ def _python_repository_impl(rctx):
+     if rctx.attr.distutils and rctx.attr.distutils_content:
+         fail("Only one of (distutils, distutils_content) should be set.")
+@@ -224,12 +236,13 @@
          # it appears in the Bazel workspace as its LC_ID_DYLIB using
          # the `install_name_tool` bundled with macOS.
          dylib = "libpython{}.dylib".format(python_short_version)

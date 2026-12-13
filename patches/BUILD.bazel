@@ -60,6 +60,17 @@ python_test(
 )
 
 python_test(
+    name = "pycache_symlinks_test",
+    size = "small",
+    srcs = ["pycache_symlinks_test.py"],
+    data = ["//patches/rules_python:install_name_tool.patch"],
+    dep_group = "dx-python-tools-test",
+    env = {"PATCH": "$(rootpath //patches/rules_python:install_name_tool.patch)"},
+    imports = ["."],
+    deps = ["@dx_quality_pypi//pytest"],
+)
+
+python_test(
     name = "shipped_index_test",
     size = "small",
     srcs = ["shipped_index_test.py"],

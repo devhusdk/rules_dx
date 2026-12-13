@@ -17,6 +17,9 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#endif
 #endif
 
 #include "rules_cc/cc/runfiles/runfiles.h"
@@ -97,6 +100,12 @@ int spawn(const std::string &exe, const std::vector<std::string> &args,
   return code;
 }
 #else
+#ifdef __APPLE__
+char **process_environment() { return *_NSGetEnviron(); }
+#else
+char **process_environment() { return environ; }
+#endif
+
 int spawn(const std::string &exe, const std::vector<std::string> &args,
           const std::string &out_path, const std::string &err_path) {
   std::vector<std::string> words = {exe};
@@ -119,8 +128,8 @@ int spawn(const std::string &exe, const std::vector<std::string> &args,
                                        out_path.c_str(), flags, kMode) == 0 &&
       posix_spawn_file_actions_addopen(&actions, STDERR_FILENO,
                                        err_path.c_str(), flags, kMode) == 0 &&
-      posix_spawn(&pid, exe.c_str(), &actions, nullptr, argv.data(), environ) ==
-          0) {
+      posix_spawn(&pid, exe.c_str(), &actions, nullptr, argv.data(),
+                  process_environment()) == 0) {
     int status = 0;
     if (waitpid(pid, &status, 0) == pid) {
       constexpr unsigned kSignalMask = 0x7fU;

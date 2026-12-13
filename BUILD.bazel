@@ -1349,6 +1349,7 @@ real_source_target(
         "//rust/tests/fixtures/fuzz:BUILD.bazel",
         "//rust/tests/fixtures/out_dir_paths:BUILD.bazel",
         "//rust/tests/fixtures/proc_macro_exec:BUILD.bazel",
+        "//rust/tests/fixtures/same_crate_name:BUILD.bazel",
         "//rust/tests/fixtures/shared_rust_checks:BUILD.bazel",
         "//toolchains/d:BUILD.bazel",
         "//toolchains/dotnet:BUILD.bazel",

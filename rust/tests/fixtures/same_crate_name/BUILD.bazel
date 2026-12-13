@@ -1,0 +1,42 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+load("@rules_dx//rust/tests:defs_tests.bzl", "rust_private_out_dir_tests")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+[
+    rust_binary(
+        name = copy,
+        srcs = [copy + ".rs"],
+        crate_name = "same_crate",
+        crate_root = copy + ".rs",
+        edition = "2021",
+    )
+    for copy in ("first", "second")
+]
+
+rust_private_out_dir_tests(
+    name = "private_out_dir_test",
+    crates = [
+        ":first_upstream",
+        ":second_upstream",
+    ],
+)
+
+rust_test(
+    name = "same_crate_name_test",
+    size = "small",
+    srcs = ["same_crate_name_test.rs"],
+    data = [
+        ":first",
+        ":second",
+    ],
+    edition = "2021",
+    env = {
+        "SAME_CRATE_FIRST": "$(rlocationpath :first)",
+        "SAME_CRATE_SECOND": "$(rlocationpath :second)",
+    },
+    deps = ["//tools/testing:dx_testing"],
+)

@@ -14,6 +14,7 @@ exports_files([
     "exec_scope_universal.patch",
     "metadata_emit_obj.patch",
     "msvc_pdb_output.patch",
+    "private_rustc_out_dir.patch",
     "proc_macro_exec_forward.patch",
     "prost_metadata_subdir.patch",
     "rust_analyzer_rustc_lib.patch",

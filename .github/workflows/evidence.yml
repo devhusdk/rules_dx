@@ -339,7 +339,7 @@ jobs:
               echo "build_scripts: $(wc -l < "$covered.labels") cargo_build_script instances configured with coverage on" | tee -a "$log"
               cat "$covered"
             elif [ "$DX_TASK" = "coverage" ]; then
-              bazel run --noshow_progress "${profile[@]}" //cli/cli:dx -- coverage "${patterns[@]}" ${flags[@]:+-- "${flags[@]}"} 2>&1 | tee "$log"
+              DX_PROFILE_DIR="$RUNNER_TEMP/evidence/dx-profiles" bazel run --noshow_progress "${profile[@]}" //cli/cli:dx -- coverage "${patterns[@]}" ${flags[@]:+-- "${flags[@]}"} 2>&1 | tee "$log"
             else
               bazel "${startup[@]}" test --keep_going --noshow_progress --skip_incompatible_explicit_targets "${profile[@]}" "--build_event_binary_file=$RUNNER_TEMP/bep/$(basename "$log" .log).bin" --nobuild_event_binary_file_path_conversion --nozip_undeclared_test_outputs --test_timeout="$DX_TEST_TIMEOUT" "${downloads[@]}" "${extra[@]}" "${patterns[@]}" "${flags[@]}" 2>&1 | tee "$log"
             fi

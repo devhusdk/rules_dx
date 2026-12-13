@@ -96,6 +96,7 @@ impl Consumer {
             .envs(dx_testing::hermetic_vars(&self.base))
             .env("TMPDIR", self.base.join("tmp"))
             .env(WARN_BELOW_ENV, "0")
+            .env("BAZEL_SH", "bash")
             .env("FAKE_LOG", self.log())
             .env("FAKE_BEPS", &self.base)
             .stdin(Stdio::null());

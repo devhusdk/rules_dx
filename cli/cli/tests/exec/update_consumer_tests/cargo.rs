@@ -69,14 +69,20 @@ fn cargo_update(harness: &Harness, dir: &str, packages: &[&str]) -> Vec<String> 
 fn cargo_update_env() -> Vec<(String, String)> {
     let cache = dx_process::rc::user_cache_dir(&|var| std::env::var(var).ok()).expect("cache");
     let home = cache.join("dx").join("update").join("cargo").join("home");
-    vec![
+    let mut env = vec![
         ("CARGO_HOME".to_owned(), home.to_string_lossy().into_owned()),
         ("RUSTC".to_owned(), fake_pinned("rustc")),
         (
             "CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS".to_owned(),
             "fallback".to_owned(),
         ),
-    ]
+    ];
+    env.extend(
+        dx_exec_core::common::windows_env()
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value)),
+    );
+    env
 }
 
 fn cargo_bytes(harness: &Harness) -> Vec<Vec<u8>> {

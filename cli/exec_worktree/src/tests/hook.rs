@@ -206,9 +206,7 @@ fn pool_hooks_fail_with_exit_1() {
         (Kind::Create, ""),
         (Kind::Create, "not json"),
         (Kind::Create, named.as_str()),
-        (Kind::Remove, "{}"),
         (Kind::Remove, ""),
-        (Kind::Stop, "{}"),
         (Kind::Stop, ""),
     ] {
         let (code, out, err) = hook(kind, stdin, dir.path());

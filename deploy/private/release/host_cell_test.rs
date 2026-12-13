@@ -41,8 +41,8 @@ mod tests {
     #[test]
     fn host_cell_ships_exactly_its_members() {
         let (cell, archive) = host_cell();
-        let listing = dx_deploy_tools::archive_listing(&archive).expect("archive listing");
-        let have: BTreeSet<String> = listing.iter().map(|(name, _, _)| name.clone()).collect();
+        let listing = dx_deploy_tools::archive_modes(&archive).expect("archive modes");
+        let have: BTreeSet<String> = listing.iter().map(|(name, _)| name.clone()).collect();
         let mut want: BTreeSet<String> = ["LICENSE", "NOTICE", "IDENTITY.txt"]
             .into_iter()
             .map(str::to_owned)
@@ -51,7 +51,7 @@ mod tests {
         want.extend(cell.runtime.iter().cloned());
         want.extend(cell.notices.iter().map(|n| format!("notices/{n}")));
         assert_eq!(have, want);
-        for (name, mode, _) in &listing {
+        for (name, mode) in &listing {
             let expected = if *name == cell.exe { 0o755 } else { 0o644 };
             assert_eq!(*mode, expected, "{name}");
         }

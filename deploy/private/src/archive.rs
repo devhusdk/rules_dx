@@ -332,6 +332,11 @@ pub fn archive_listing(path: &Path) -> io::Result<Vec<(String, u32, String)>> {
 }
 
 #[inline]
+pub fn archive_modes(path: &Path) -> io::Result<Vec<(String, u32)>> {
+    archive_entries(path, LISTING_LIMITS, |name, mode, _| Ok(Some((name, mode))))
+}
+
+#[inline]
 pub fn archive_read_member(path: &Path, member: &str) -> io::Result<Vec<u8>> {
     let mut found = archive_entries(path, LISTING_LIMITS, |name, _, body| {
         if name != member {
@@ -1180,6 +1185,10 @@ mod tests {
                     dx_digest::sha256_hex(b"run\n")
                 ),
             ]
+        );
+        assert_eq!(
+            archive_modes(&out).expect("modes"),
+            vec![("p/b=c.txt".to_owned(), 0o644), ("p/run.sh".to_owned(), 0o755)]
         );
         assert_eq!(
             archive_read_member(&out, "p/run.sh").expect("member"),

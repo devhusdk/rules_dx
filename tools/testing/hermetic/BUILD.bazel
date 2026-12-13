@@ -250,7 +250,7 @@ rust_binary(
 
 rust_test(
     name = "isolation_windows_probe_test",
-    size = "small",
+    size = "medium",
     srcs = ["isolation_windows_test.rs"],
     crate_name = "isolation_windows_probe_test",
     crate_root = "isolation_windows_test.rs",

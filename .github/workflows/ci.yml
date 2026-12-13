@@ -1,6 +1,8 @@
 name: ci
 
 on:
+  push:
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, closed]
   merge_group:
@@ -15,13 +17,13 @@ permissions:
   contents: read
 
 env:
-  BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && (github.ref_name != github.event.repository.default_branch && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
+  BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && (github.ref_name != github.event.repository.default_branch && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
   BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
   MSYS2_ARG_CONV_EXCL: "//"
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
   check:
@@ -41,6 +43,7 @@ jobs:
       contents: read
     env:
       DX_REMOTE_CACHE_ARG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
+      DX_BASELINE_PUBLISH: ${{ github.ref_name == github.event.repository.default_branch }}
       TESTS: --test_tag_filters=
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

@@ -1,4 +1,4 @@
-use super::super::baselines::Baselines;
+use super::super::baselines::{Baselines, publishes};
 use dx_plan::args;
 use dx_plan::resolve::{BaselineStore as _, LocalBaselineStore};
 use dx_testing::cli;
@@ -55,4 +55,14 @@ fn a_read_only_or_absent_remote_saves_locally_only() {
     let absent = store(root, &[]);
     assert_eq!(absent.load("key").expect("local"), Some(b"green".to_vec()));
     assert_eq!(absent.load("other").expect("no remote"), None);
+}
+
+#[test]
+fn only_an_explicit_false_stops_the_remote_publish() {
+    let with = |value: Option<&'static str>| publishes(&|_| value.map(str::to_owned));
+    assert!(with(None));
+    assert!(with(Some("true")));
+    assert!(with(Some("")));
+    assert!(!with(Some("false")));
+    assert!(!with(Some(" false ")));
 }

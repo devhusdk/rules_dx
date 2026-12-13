@@ -69,6 +69,12 @@ impl GitRunner {
         if argv.iter().any(|arg| arg == "dump_repo_mapping") {
             return Some("{}".to_owned());
         }
+        if argv
+            .last()
+            .is_some_and(|expression| expression.starts_with("kind('package group'"))
+        {
+            return Some(String::new());
+        }
         argv.iter()
             .any(|arg| arg == "show_repo")
             .then(|| self.repos.clone())

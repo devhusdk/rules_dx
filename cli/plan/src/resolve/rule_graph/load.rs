@@ -66,6 +66,7 @@ impl RuleGraph {
         let mut outputs: Vec<(String, Vec<String>)> = Vec::new();
         let mut external: Vec<(Arc<str>, Vec<Arc<str>>)> = Vec::new();
         let mut graph = Self {
+            digests: HashMap::new(),
             inputs: BTreeMap::new(),
             users: HashMap::new(),
             manual: HashSet::new(),
@@ -84,6 +85,7 @@ impl RuleGraph {
             .flatten()
         {
             let Record {
+                digest,
                 name,
                 inputs,
                 produced,
@@ -115,6 +117,9 @@ impl RuleGraph {
             }
             if !upstream.is_empty() {
                 let _unused = graph.upstreams.insert(name.clone(), upstream);
+            }
+            if let Some(evaluated) = digest {
+                let _unused = graph.digests.insert(name.clone(), evaluated);
             }
             if let Some(parent) = generator {
                 let _unused = graph.generators.insert(name.clone(), parent);

@@ -6,7 +6,8 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use super::baseline::Baseline;
 use super::scope::{
     adds_package, enclosing_package_all, is_build_input, is_starlark_module, new_package_scopes,
-    package_all, push_widened, rdeps_scope, unowned, valid_change_path, widen_impact,
+    package_all, push_loaders, push_widened, rdeps_scope, sets_package_features, unowned,
+    valid_change_path, widen_impact,
 };
 use super::toolchains::{widen_reached_toolchains, widen_toolchain_users};
 use super::types::{
@@ -19,7 +20,9 @@ use super::workspace_inputs::{
 };
 use crate::resolve::consumer_fixtures;
 use crate::resolve::extension_scope::{self, Scope};
-use crate::resolve::{PackageCache, QueryRunner, ResolveError, RuleGraph};
+use crate::resolve::{
+    PackageCache, QueryRunner, ResolveError, RuleDigests, RuleGraph, package_group_digests,
+};
 use dx_path::bazel_package::is_package_dir;
 use dx_path::label::Label;
 
@@ -32,6 +35,109 @@ fn canonical_repo<'a>(
         Some(canonical) => Some(canonical),
         None => mapping?.get(repo.strip_prefix('@')?).map(String::as_str),
     }
+}
+
+fn package_of(scope: &str) -> Option<&str> {
+    scope.strip_prefix("//")?.strip_suffix(":all")
+}
+
+type Loaders<'a> = BTreeMap<&'a String, &'a Vec<String>>;
+
+fn widen_evaluated(
+    users: &Users<'_>,
+    loaders: &BTreeMap<String, Vec<String>>,
+    rules: &RuleDigests,
+    head_groups: impl FnOnce() -> Result<BTreeMap<String, String>, ResolveError>,
+    widened: &mut Vec<WidenedScope>,
+    aspect_widened: &mut Vec<AspectWidening>,
+    targets: &mut Vec<String>,
+) -> Vec<String> {
+    let (whole, compared): (Loaders<'_>, Loaders<'_>) = loaders.iter().partition(|entry| {
+        rules.package_groups.is_none()
+            || package_of(entry.0).is_none_or(|package| {
+                users.graph.is_unloaded(package) || sets_package_features(users.workspace, package)
+            })
+    });
+    let whole_packages: BTreeSet<&str> =
+        whole.keys().filter_map(|scope| package_of(scope)).collect();
+    for package in &whole_packages {
+        targets.extend(users.graph.inputs_in(package));
+    }
+    let whole = push_loaders(widened, whole);
+    let files: BTreeMap<&str, String> = compared
+        .into_iter()
+        .filter_map(|(scope, files)| Some((package_of(scope)?, files.join(", "))))
+        .collect();
+    let loads = |label: &str| {
+        Label::parse(label)
+            .and_then(|label| files.get(label.package))
+            .map(|paths| format!(" after changes to {paths}"))
+            .unwrap_or_default()
+    };
+    let mut changed = users
+        .graph
+        .evaluated_differently(&whole_packages, &rules.digests);
+    for rule in &changed {
+        if users.graph.has_rule(rule) {
+            widened.push(WidenedScope {
+                scope: rule.clone(),
+                reason: format!("evaluates differently{}", loads(rule)),
+                repos: Vec::new(),
+            });
+        } else if rules.toolchains.contains(rule) {
+            push_widened(
+                widened,
+                "//...".to_owned(),
+                format!("toolchain {rule} is gone{}", loads(rule)),
+            );
+        } else {
+            widened.push(WidenedScope {
+                scope: rule.clone(),
+                reason: format!("is gone{}", loads(rule)),
+                repos: Vec::new(),
+            });
+        }
+    }
+    if let Some(base) = rules.package_groups.as_ref() {
+        match head_groups() {
+            Ok(head) => {
+                let outside = |group: &&String| {
+                    Label::parse(group).is_some_and(|label| !whole_packages.contains(label.package))
+                };
+                let groups: BTreeSet<&String> = head
+                    .iter()
+                    .filter(|(group, digest)| outside(group) && base.get(*group) != Some(*digest))
+                    .map(|entry| entry.0)
+                    .chain(
+                        base.keys()
+                            .filter(|group| outside(group) && !head.contains_key(*group)),
+                    )
+                    .collect();
+                for group in groups {
+                    widened.push(WidenedScope {
+                        scope: group.clone(),
+                        reason: format!("package group differs{}", loads(group)),
+                        repos: Vec::new(),
+                    });
+                    changed.push(group.clone());
+                }
+            }
+            Err(error) => push_widened(
+                widened,
+                "//...".to_owned(),
+                format!("cannot list package groups: {error}"),
+            ),
+        }
+    }
+    users.widen_repo_users(
+        &changed,
+        "targets that evaluate differently",
+        widened,
+        aspect_widened,
+        targets,
+    );
+    targets.extend(changed);
+    whole
 }
 
 #[inline]
@@ -153,24 +259,26 @@ pub fn resolve_affected(
     bzl_paths.sort_unstable();
     bzl_paths.dedup();
     let mut extensions = Extensions::new();
-    let mut loaders = Vec::new();
+    let mut loaders = BTreeMap::new();
+    let evaluated = base.and_then(|known| known.rules.as_ref());
     if !bzl_paths.is_empty() {
-        if base.is_some() {
-            loaders = widen_impact(
-                dx_adopt::compared_bzl_impact(workspace, &bzl_paths, aspect_labels),
-                "",
-                &mut widened,
-                &mut aspect_widened,
-                &mut extensions,
-            );
+        let impact = if base.is_some() {
+            dx_adopt::compared_bzl_impact(workspace, &bzl_paths, aspect_labels)
         } else {
-            let _global_toolchains = widen_impact(
-                dx_adopt::bzl_impact(workspace, &bzl_paths, aspect_labels),
-                "",
-                &mut widened,
-                &mut aspect_widened,
-                &mut extensions,
-            );
+            dx_adopt::bzl_impact(workspace, &bzl_paths, aspect_labels)
+        };
+        let found = widen_impact(
+            impact,
+            "",
+            &mut widened,
+            &mut aspect_widened,
+            &mut extensions,
+        );
+        if evaluated.is_none() {
+            let _whole = push_loaders(&mut widened, &found);
+        }
+        if base.is_some() {
+            loaders = found;
         }
     }
     candidates.sort();
@@ -203,7 +311,19 @@ pub fn resolve_affected(
             implicit: &implicit,
             toolchains: &toolchains,
         };
-        users.widen_toolchain(&loaders, "packages that load changed .bzl files");
+        let whole = match evaluated.filter(|_| !bzl_paths.is_empty() || !repos.is_empty()) {
+            Some(rules) => widen_evaluated(
+                &users,
+                &loaders,
+                rules,
+                || package_group_digests(workspace, runner, startup_options),
+                &mut widened,
+                &mut aspect_widened,
+                &mut targets,
+            ),
+            None => loaders.keys().cloned().collect(),
+        };
+        users.widen_toolchain(&whole, "packages that load changed .bzl files");
         for entry in &edited {
             let (path, label, names) = (&entry.0, &entry.1, &entry.2);
             let package = Label::parse(label).map_or("", |label| label.package);

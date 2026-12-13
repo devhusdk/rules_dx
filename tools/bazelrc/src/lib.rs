@@ -146,7 +146,19 @@ const RUNFILES_FLAGS: [Flag; 1] = [(
     "On Windows, build runfiles trees only for actions that run.",
 )];
 
-const WINDOWS_FLAGS: [Flag; 5] = [
+const WINDOWS_FLAGS: [Flag; 8] = [
+    (
+        r"common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0",
+        "On Windows, give actions the same PATH on every host, the shell's own /usr/bin and then the system directories.",
+    ),
+    (
+        r"common:windows --host_action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0",
+        "On Windows, give host-tool actions that PATH too.",
+    ),
+    (
+        "common:windows --repo_env=RULES_ZIG_CACHE_PREFIX_WINDOWS=bazel-out/zig-cache",
+        "On Windows, keep the Zig cache in the execution root.",
+    ),
     (
         "build:windows --enable_runfiles",
         "On Windows, give tests a runfiles directory instead of only a manifest.",
@@ -898,6 +910,9 @@ mod tests {
                 let (other_name, other_value) = option_value(other_option);
                 let same_setting = if ["features", "host_features"].contains(&name) {
                     other_value.trim_start_matches('-') == value.trim_start_matches('-')
+                } else if name.ends_with("_env") {
+                    other_value.split_once('=').map(|pair| pair.0)
+                        == value.split_once('=').map(|pair| pair.0)
                 } else {
                     true
                 };

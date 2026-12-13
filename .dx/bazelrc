@@ -69,6 +69,15 @@ build:linux --sandbox_default_allow_network=false
 # On Windows, build runfiles trees only for actions that run.
 build:windows --nobuild_runfile_links
 
+# On Windows, give actions the same PATH on every host, the shell's own /usr/bin and then the system directories.
+common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0
+
+# On Windows, give host-tool actions that PATH too.
+common:windows --host_action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0
+
+# On Windows, keep the Zig cache in the execution root.
+common:windows --repo_env=RULES_ZIG_CACHE_PREFIX_WINDOWS=bazel-out/zig-cache
+
 # On Windows, give tests a runfiles directory instead of only a manifest.
 build:windows --enable_runfiles
 

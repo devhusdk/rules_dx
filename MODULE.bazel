@@ -2938,7 +2938,10 @@ dx_grpc_uv.project(
 dx_grpc_uv.override_package(
     name = "grpcio-tools",
     lock = "//python/private/grpc_tools:uv.lock",
-    pre_build_patches = ["//python/private/grpc_tools:grpcio_tools_spawn_call.patch"],
+    pre_build_patches = [
+        "//python/private/grpc_tools:grpcio_tools_spawn_call.patch",
+        "//python/private/grpc_tools:grpcio_tools_upb_encode_clang_cl_arm64.patch",
+    ],
 )
 use_repo(dx_grpc_uv, "dx_grpc_pypi")
 
@@ -2954,6 +2957,11 @@ uv_fixtures.project(
     hub_name = "dx_pypi_tests",
     lock = "//gazelle/protobuf/tests/grpc:uv.lock",
     pyproject = "//gazelle/protobuf/tests/grpc:pyproject.toml",
+)
+uv_fixtures.override_package(
+    name = "grpcio",
+    lock = "//gazelle/protobuf/tests/grpc:uv.lock",
+    pre_build_patches = ["//gazelle/protobuf/tests/grpc:grpcio_upb_encode_clang_cl_arm64.patch"],
 )
 uv_fixtures.declare_hub(hub_name = "dx_pypi_fixtures")
 uv_fixtures.project(

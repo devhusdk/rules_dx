@@ -41,6 +41,7 @@ mod tests {
                 .env("BAZEL_SH", shell)
                 .env("SYSTEMROOT", system)
                 .env("DX_WINDOWS_MOUNTS", &mounts)
+                .env("GITHUB_ENV", work.join("github_env"))
                 .run_output()
                 .expect("run bash");
             dx_testing::assert_success(&done);
@@ -51,6 +52,8 @@ mod tests {
                 .expect("a test PATH line")
                 .to_owned();
             seen.push(line);
+            let env = fs::read_to_string(work.join("github_env")).expect("github_env");
+            assert_eq!(env, "BAZEL_SH=C:/Program Files/Git/usr/bin/bash.exe\n");
         }
         assert_eq!(seen.len(), 2usize);
         assert_eq!(seen[0], seen[1], "the PATH followed the host");

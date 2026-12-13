@@ -16,6 +16,7 @@ DxRustcInfo = provider(
 )
 
 def _metadata_action(ctx, crate_info):
+    """Declares the RustcCheck action, which stages no linker inputs because rustc never links here."""
     toolchain = find_toolchain(ctx)
     cc_toolchain, feature_configuration = find_cc_toolchain(ctx)
     diagnostics = ctx.actions.declare_file(ctx.label.name + ".dx_rustc/diagnostics", sibling = crate_info.output)
@@ -50,6 +51,7 @@ def _metadata_action(ctx, crate_info):
         build_info,
         lint_files,
         depend_on_metadata = True,
+        experimental_use_cc_common_link = True,
     )
     args, env = construct_arguments(
         ctx = ctx,

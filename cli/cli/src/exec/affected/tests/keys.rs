@@ -47,6 +47,20 @@ fn a_pull_request_config_reads_the_key_main_writes() {
 }
 
 #[test]
+fn uploading_to_the_cache_keeps_the_key() {
+    let main = key(&["--config=ci"]);
+    assert_eq!(key(&["--config=ci", "--remote_upload_local_results"]), main);
+    assert_eq!(
+        key(&["--config=ci", "--remote_upload_local_results=true"]),
+        main
+    );
+    assert_eq!(
+        key(&["--config=ci", "--remote_upload_local_results=false"]),
+        main
+    );
+}
+
+#[test]
 fn a_flag_that_changes_outputs_changes_the_key() {
     let main = key(&["--config=ci"]);
     assert_ne!(key(&["--config=ci", "--compilation_mode=opt"]), main);

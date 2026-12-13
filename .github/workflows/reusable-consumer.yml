@@ -70,7 +70,8 @@ permissions:
   contents: read
 
 env:
-  BAZEL_CONFIG: ${{ (inputs.remote_cache != '' || secrets.BUILDBUDDY_API_KEY != '') && (github.event_name == 'pull_request' && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
+  BAZEL_CONFIG: ${{ (inputs.remote_cache != '' || secrets.BUILDBUDDY_API_KEY != '') && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
+  DX_BASELINE_PUBLISH: ${{ github.ref_name == github.event.repository.default_branch }}
   DX_REMOTE_CACHE_ARG: ${{ inputs.remote_cache != '' && format('--remote_cache={0}', inputs.remote_cache) || '' }}
   BUILDBUDDY_API_KEY: ${{ secrets.REMOTE_CACHE_HEADER == '' && secrets.BUILDBUDDY_API_KEY || '' }}
   REMOTE_CACHE_HEADER: ${{ secrets.REMOTE_CACHE_HEADER }}

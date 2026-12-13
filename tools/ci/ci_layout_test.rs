@@ -138,14 +138,49 @@ mod tests {
     }
 
     #[test]
-    fn only_the_default_branch_writes_the_cache_and_the_baseline() {
+    fn only_a_fork_pull_request_reads_the_cache_without_writing_it() {
         let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
         let config = text_at(&document, "/env/BAZEL_CONFIG");
-        assert!(
-            config.contains(
-                "github.ref_name != github.event.repository.default_branch && '--config=ci --config=ci-pr'"
-            ),
-            "{config}"
+        for needle in [
+            "github.ref_name != github.event.repository.default_branch",
+            "github.event_name != 'merge_group'",
+            "github.event.pull_request.head.repo.full_name != github.repository",
+            "'--config=ci --config=ci-pr'",
+        ] {
+            assert!(config.contains(needle), "{needle} in {config}");
+        }
+        for path in [
+            ".github/workflows/reusable-consumer.yml",
+            ".github/workflows/reusable-docs.yml",
+        ] {
+            let called = ci_workflow::document(path).expect("workflow parses");
+            let called_config = text_at(&called, "/env/BAZEL_CONFIG");
+            assert!(
+                called_config.contains("github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr'"),
+                "{path}: {called_config}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_default_branch_publishes_the_baseline() {
+        assert_eq!(
+            text_at(&check_job(), "/env/DX_BASELINE_PUBLISH"),
+            "${{ github.ref_name == github.event.repository.default_branch }}"
+        );
+    }
+
+    #[test]
+    fn a_push_to_main_runs_the_check_and_the_newest_push_wins() {
+        let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
+        let triggers = ci_workflow::triggers(".github/workflows/ci.yml").expect("triggers");
+        assert_eq!(
+            triggers.pointer("/push/branches"),
+            Some(&serde_json::json!(["main"]))
+        );
+        assert_eq!(
+            text_at(&document, "/concurrency/cancel-in-progress"),
+            "${{ github.event_name == 'pull_request' || github.event_name == 'push' }}"
         );
     }
 

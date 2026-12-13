@@ -13,6 +13,7 @@ use dx_plan::resolve::{BaselineStore, LocalBaselineStore};
 pub(super) struct Baselines {
     local: LocalBaselineStore,
     options: Vec<String>,
+    publish: bool,
     remote: OnceCell<Result<Option<Store>, String>>,
     workspace: PathBuf,
 }
@@ -28,6 +29,10 @@ fn bazel_version(workspace: &Path) -> String {
         .or_else(|| fs::read_to_string(workspace.join(".bazelversion")).ok())
         .map(|version| version.trim().to_owned())
         .unwrap_or_default()
+}
+
+pub(super) fn publishes(get: &dyn Fn(&str) -> Option<String>) -> bool {
+    get("DX_BASELINE_PUBLISH").is_none_or(|value| value.trim() != "false")
 }
 
 fn module_name(workspace: &Path) -> String {
@@ -49,6 +54,7 @@ impl Baselines {
                 super::rc_verb(invocation.command),
                 &invocation.bazel_options,
             ),
+            publish: publishes(&|name| env::var(name).ok()),
             remote: OnceCell::new(),
             workspace: workspace.to_path_buf(),
         }
@@ -89,6 +95,9 @@ impl BaselineStore for Baselines {
 
     fn save(&self, key: &str, blob: &[u8]) -> Result<(), DxError> {
         self.local.save(key, blob)?;
+        if !self.publish {
+            return Ok(());
+        }
         match self.remote()? {
             Some(store) if !store.read_only() => {
                 store.put(&self.key(key), blob).map_err(remote_error)

@@ -2,7 +2,16 @@ use alloc::collections::BTreeSet;
 use dx_path::posix;
 use std::path::Path;
 
-pub(super) fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSet<String>> {
+pub(crate) fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSet<String>> {
+    Some(
+        package_errors(workspace, stderr)?
+            .into_iter()
+            .map(|(package, _)| package)
+            .collect(),
+    )
+}
+
+pub(crate) fn package_errors(workspace: &Path, stderr: &[u8]) -> Option<Vec<(String, String)>> {
     let roots: Vec<String> = [Some(workspace.to_path_buf()), workspace.canonicalize().ok()]
         .into_iter()
         .flatten()
@@ -10,17 +19,17 @@ pub(super) fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSe
         .collect();
     let text = String::from_utf8_lossy(stderr);
     let mut found = false;
-    let mut packages = BTreeSet::new();
+    let mut errors = Vec::new();
     for line in text.lines().filter_map(|line| line.strip_prefix("ERROR: ")) {
         let Some(package) = error_package(line, &roots) else {
             continue;
         };
         found = true;
         if let ErrorPackage::Main(package) = package {
-            let _unused = packages.insert(package);
+            errors.push((package, line.to_owned()));
         }
     }
-    found.then_some(packages)
+    found.then_some(errors)
 }
 
 enum ErrorPackage {
@@ -29,7 +38,7 @@ enum ErrorPackage {
 }
 
 fn error_package(line: &str, roots: &[String]) -> Option<ErrorPackage> {
-    build_file_package(line, roots).or_else(|| named_package(line))
+    named_package(line).or_else(|| build_file_package(line, roots))
 }
 
 fn build_file_package(line: &str, roots: &[String]) -> Option<ErrorPackage> {

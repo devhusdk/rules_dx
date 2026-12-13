@@ -202,6 +202,11 @@ pub trait QueryRunner {
     fn offer_graph(&self, _graph: Vec<u8>, _repos: Option<SeedRepos>) {}
 
     #[inline]
+    fn graph_timing(&self) -> Option<super::rule_graph::GraphTiming> {
+        None
+    }
+
+    #[inline]
     fn served_graph(&self) -> Option<Vec<u8>> {
         None
     }

@@ -1,0 +1,82 @@
+Upstream: rhysd/actionlint#783
+diff --git a/action_metadata.go b/action_metadata.go
+index 9f211209cf..2105235229 100644
+--- a/action_metadata.go
++++ b/action_metadata.go
+@@ -1,6 +1,7 @@
+ package actionlint
+ 
+ import (
++	"errors"
+ 	"fmt"
+ 	"io"
+ 	"os"
+@@ -268,12 +269,13 @@ func (c *LocalActionsCache) FindMetadata(spec string) (*ActionMetadata, bool, er
+ 
+ 		// Unwrap type error when a single type error occurs to simplify the error message
+ 		var m string
+-		if te, ok := err.(*yaml.TypeError); ok {
+-			if len(te.Errors) == 1 {
+-				m = te.Errors[0].Error()
+-			} else {
+-				m = strings.ReplaceAll(te.Error(), "\n", "")
+-			}
++		var les *yaml.LoadErrors
++		var le *yaml.LoadError
++		if errors.As(err, &les) && len(les.Errors) == 1 {
++			e := les.Errors[0]
++			m = fmt.Sprintf("line %d: %s", e.Mark.Line, e.Message)
++		} else if les == nil && errors.As(err, &le) {
++			m = fmt.Sprintf("yaml: line %d: %s", le.Mark.Line, le.Message)
+ 		} else {
+ 			m = err.Error()
+ 		}
+diff --git a/parse.go b/parse.go
+index 77c8921683..dbf9a71327 100644
+--- a/parse.go
++++ b/parse.go
+@@ -1,6 +1,7 @@
+ package actionlint
+ 
+ import (
++	"errors"
+ 	"fmt"
+ 	"iter"
+ 	"math"
+@@ -1564,13 +1565,14 @@ func (p *parser) parse(n *yaml.Node) *Workflow {
+ // }
+ 
+ func handleYAMLUnmarshalError(err error) []*Error {
+-	if te, ok := err.(*yaml.TypeError); ok {
+-		errs := make([]*Error, 0, len(te.Errors))
+-		for _, e := range te.Errors {
++	var les *yaml.LoadErrors
++	if errors.As(err, &les) {
++		errs := make([]*Error, 0, len(les.Errors))
++		for _, e := range les.Errors {
+ 			errs = append(errs, &Error{
+-				Message: fmt.Sprintf("could not parse as YAML: %s", e.Err.Error()),
+-				Line:    e.Line,
+-				Column:  e.Column,
++				Message: fmt.Sprintf("could not parse as YAML: %s", e.Message),
++				Line:    e.Mark.Line,
++				Column:  e.Mark.Column,
+ 				Kind:    "syntax-check",
+ 			})
+ 		}
+@@ -1580,10 +1582,11 @@ func handleYAMLUnmarshalError(err error) []*Error {
+ 	var m string
+ 	var l int
+ 	var c int
+-	if pe, ok := err.(*yaml.ParserError); ok {
+-		l = pe.Line
+-		c = pe.Column
+-		m = pe.Message
++	var le *yaml.LoadError
++	if errors.As(err, &le) {
++		l = le.Mark.Line
++		c = le.Mark.Column
++		m = le.Message
+ 	} else {
+ 		m = err.Error() // Fallback. I believe this line should be unreachable
+ 	}

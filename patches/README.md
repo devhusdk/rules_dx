@@ -231,6 +231,10 @@ directly by `//` parses (baz-scm/gomod-parser#52, merged) with `glued_comment.pa
 rules_dx's own `dx_crates` and needs nothing from consumers. Remove it once a
 gomod-parser release after 0.6.0 carries the fix.
 
+## actionlint (go_deps module)
+
+`MODULE.bazel` patches actionlint v1.7.13-0.20260419144658-011a6d15e749 with `yaml_v4.patch` so it compiles against `go.yaml.in/yaml/v4` v4.0.0, which the shared go_deps hub resolves (rhysd/actionlint#783). It is applied to rules_dx's own build and needs nothing from consumers. Remove it once an actionlint release requires yaml v4.0.0.
+
 ## gotreesitter (go_repository)
 
 `MODULE.bazel` patches the `com_github_odvcencio_gotreesitter` `go_repository` with `embed.patch`. It is applied to rules_dx's own build and needs nothing from consumers.

@@ -47,24 +47,26 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: ./.github/actions/setup-bazel
+      - id: setup
+        uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
           persist-rule-graph: true
           persist-nested-repository-cache: true
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
-      - name: dx check
-        env:
-          DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
-          DX_RESULTS_DIR: ${{ runner.temp }}/dx-test-results
-          DX_SHADOW_REPORT: ${{ runner.temp }}/dx-affected-shadow/shadow.json
-          SCOPE: ${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage') || '--affected --shadow --output=json' }}
-        run: tools/ci/check.sh
       - name: Publish the affected baseline
         if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && matrix.platform == 'linux_x86_64' }}
         env:
           DX_SHADOW_REPORT: ${{ runner.temp }}/dx-affected-shadow/shadow.json
           SCOPE: --affected --shadow --output=json
+        run: tools/ci/check.sh
+      - name: dx check
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
+          DX_RESULTS_DIR: ${{ runner.temp }}/dx-test-results
+          DX_SHADOW_REPORT: ${{ runner.temp }}/dx-affected-shadow/shadow.json
+          SCOPE: ${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage //...') || '--affected --shadow --output=json' }}
         run: tools/ci/check.sh
       - name: Upload the affected shadow report
         if: ${{ always() }}

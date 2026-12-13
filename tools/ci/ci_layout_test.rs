@@ -102,7 +102,25 @@ mod tests {
         assert_eq!(text_at(&check_job(), "/env/TESTS"), "--test_tag_filters=");
         assert_eq!(
             text_at(&dx_check_step(), "/env/SCOPE"),
-            "${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage') || '--affected --shadow --output=json' }}"
+            "${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage //...') || '--affected --shadow --output=json' }}"
+        );
+    }
+
+    #[test]
+    fn main_runs_coverage_after_the_baseline_even_when_it_fails() {
+        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
+        let names: Vec<&str> = steps
+            .iter()
+            .filter_map(|step| step.get("name").and_then(Value::as_str))
+            .collect();
+        let at = |name: &str| names.iter().position(|found| *found == name);
+        assert!(
+            at("Publish the affected baseline") < at("dx check"),
+            "{names:?}"
+        );
+        assert_eq!(
+            text_at(&dx_check_step(), "/if"),
+            "${{ !cancelled() && steps.setup.outcome == 'success' }}"
         );
     }
 

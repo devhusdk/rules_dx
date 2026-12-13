@@ -340,7 +340,7 @@ diff --git a/prebuilt/runtimes/BUILD.bazel b/prebuilt/runtimes/BUILD.bazel
 diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
 --- a/prebuilt/runtimes/layout.bzl
 +++ b/prebuilt/runtimes/layout.bzl
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,75 @@
 +"""Layout of the prebuilt runtimes archives."""
 +
 +PREBUILT_RUNTIMES_PLATFORMS = [
@@ -350,22 +350,36 @@ diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
 +    "linux_aarch64_musl",
 +    "macos_x86_64",
 +    "macos_aarch64",
++    "windows_x86_64_msvc",
++    "windows_aarch64_msvc",
 +]
 +
 +def _entry(path, source, names, directory = False, subdirectory = False, executable = False):
 +    return struct(path = path, source = source, names = names, directory = directory, subdirectory = subdirectory, executable = executable)
 +
-+_COMMON = [
-+    _entry("lib/libclang_rt.builtins.a", "@llvm-project//compiler-rt:clang_rt.builtins.static", ["clang_rt.builtins.static"]),
++_HEADERS = [
 +    _entry("include/libcxx", "@llvm-project//libcxx:libcxx_headers_include_search_directory", ["libcxx_headers_include_search_directory"], directory = True),
 +    _entry("include/libcxx_public", "@llvm-project//libcxx:libcxx_public_headers_directory", ["libcxx_public_headers_directory"], directory = True),
 +    _entry("include/libcxx_detail", "@llvm-project//libcxx:libcxx_detail_headers_directory", ["libcxx_detail_headers_directory"], directory = True),
-+    _entry("include/libcxxabi", "@llvm-project//libcxxabi:libcxxabi_headers_include_search_directory", ["libcxxabi_headers_include_search_directory"], directory = True),
 +    _entry("include/compiler-rt", "@llvm-project//compiler-rt:sanitizers_headers_include_search_directory", ["sanitizers_headers_include_search_directory"], subdirectory = True),
-+    _entry("bin/header-parser", "@llvm//tools/internal:header-parser", ["header-parser"], executable = True),
-+    _entry("bin/module-map-generator", "@llvm//tools/internal:module-map-generator", ["module-map-generator"], executable = True),
-+    _entry("bin/static-library-validator", "@llvm//tools/internal:static-library-validator", ["static-library-validator"], executable = True),
-+    _entry("bin/link-wrapper-clang++", "@llvm//tools/internal:link-wrapper", ["link-wrapper"], executable = True),
++]
++
++def _tools(suffix):
++    return [
++        _entry("bin/header-parser" + suffix, "@llvm//tools/internal:header-parser", ["header-parser"], executable = True),
++        _entry("bin/module-map-generator" + suffix, "@llvm//tools/internal:module-map-generator", ["module-map-generator"], executable = True),
++        _entry("bin/static-library-validator" + suffix, "@llvm//tools/internal:static-library-validator", ["static-library-validator"], executable = True),
++        _entry("bin/link-wrapper-clang++" + suffix, "@llvm//tools/internal:link-wrapper", ["link-wrapper"], executable = True),
++    ]
++
++_UNIX = _HEADERS + _tools("") + [
++    _entry("lib/libclang_rt.builtins.a", "@llvm-project//compiler-rt:clang_rt.builtins.static", ["clang_rt.builtins.static"]),
++    _entry("include/libcxxabi", "@llvm-project//libcxxabi:libcxxabi_headers_include_search_directory", ["libcxxabi_headers_include_search_directory"], directory = True),
++]
++
++_WINDOWS_MSVC = _HEADERS + _tools(".exe") + [
++    _entry("lib/clang_rt.builtins.lib", "@llvm-project//compiler-rt:clang_rt.builtins.static", ["clang_rt.builtins.static"]),
++    _entry("lib/libcxx/libc++.lib", "@llvm-project//libcxx:libcxx.static", ["libcxx.static"]),
 +]
 +
 +_LINUX = [
@@ -393,9 +407,11 @@ diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
 +    """Returns the files of the archive of a platform, each with the targets it provides."""
 +    if platform not in PREBUILT_RUNTIMES_PLATFORMS:
 +        fail("No prebuilt runtimes for platform '{}'".format(platform))
++    if platform.startswith("windows_"):
++        return _WINDOWS_MSVC
 +    if platform.startswith("linux_"):
-+        return _COMMON + _LINUX + (_LINUX_GNU if "_gnu." in platform else [])
-+    return _COMMON
++        return _UNIX + _LINUX + (_LINUX_GNU if "_gnu." in platform else [])
++    return _UNIX
 +
 +def prebuilt_runtimes_names(platform):
 +    """Returns the names of the targets that the archive of a platform provides."""
@@ -450,8 +466,8 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
 +)
 +
 +# The prebuilt runtimes match no sanitizer, no coverage, profile or FDO
-+# instrumentation and a compiler that is not built from source. The runtime
-+# linkmode only changes Windows builds, which have no prebuilt runtimes.
++# instrumentation and a compiler that is not built from source. Stage0 always
++# builds the runtimes static, so the runtime linkmode does not change them.
 +selects.config_setting_group(
 +    name = "prebuilt_eligible",
 +    match_all = [

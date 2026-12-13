@@ -178,28 +178,47 @@ test_suite(
     tests = ["@llvm//tests/internal_symbolizer_linkmode:internal_symbolizer_linkmode_test"],
 )
 
-prebuilt_runtimes_parity(
-    name = "linux_x86_64_gnu_2_28",
-    testonly = True,
-    platform = "linux_x86_64_gnu.2.28",
-    tags = ["manual"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
+_PARITY_BUILTINS = {
+    "linux_x86_64_gnu.2.28": "lib/libclang_rt.builtins.a",
+    "windows_aarch64_msvc": "lib/clang_rt.builtins.lib",
+    "windows_x86_64_msvc": "lib/clang_rt.builtins.lib",
+}
 
-rust_test(
+[
+    prebuilt_runtimes_parity(
+        name = platform.replace(".", "_"),
+        testonly = True,
+        force_pic = not platform.startswith("windows_"),
+        platform = platform,
+        tags = ["manual"],
+        target_compatible_with = ["@platforms//os:linux"],
+    )
+    for platform in _PARITY_BUILTINS
+]
+
+[
+    rust_test(
+        name = "prebuilt_runtimes_parity_{}_test".format(platform.replace(".", "_")),
+        size = "small",
+        srcs = ["prebuilt_runtimes_parity_test.rs"],
+        data = [
+            ":{}_archive".format(platform.replace(".", "_")),
+            ":{}_source".format(platform.replace(".", "_")),
+        ],
+        env = {
+            "DX_RUNTIMES_ARCHIVE": "$(rootpath :{}_archive)".format(platform.replace(".", "_")),
+            "DX_RUNTIMES_BUILTINS": builtins,
+            "DX_RUNTIMES_SOURCE": "$(rootpath :{}_source)".format(platform.replace(".", "_")),
+        },
+        target_compatible_with = ["@platforms//os:linux"],
+        deps = ["//tools/testing:dx_testing"],
+    )
+    for platform, builtins in _PARITY_BUILTINS.items()
+]
+
+test_suite(
     name = "prebuilt_runtimes_parity_test",
-    size = "small",
-    srcs = ["prebuilt_runtimes_parity_test.rs"],
-    data = [
-        ":linux_x86_64_gnu_2_28_archive",
-        ":linux_x86_64_gnu_2_28_source",
-    ],
-    env = {
-        "DX_RUNTIMES_ARCHIVE": "$(rootpath :linux_x86_64_gnu_2_28_archive)",
-        "DX_RUNTIMES_SOURCE": "$(rootpath :linux_x86_64_gnu_2_28_source)",
-    },
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    tests = ["prebuilt_runtimes_parity_{}_test".format(platform.replace(".", "_")) for platform in _PARITY_BUILTINS],
 )
 
 nested_bazel_test(

@@ -7,7 +7,7 @@ use std::io::{self, Write as _};
 use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: prebuilt_inputs [--drop] <archive> <module> <inputs.json out> <index out> <index> <layout platforms> <MODULE.bazel> -- <file>...";
+const USAGE: &str = "usage: prebuilt_inputs [--drop] <archive> <module> <inputs.json out> <index out> <index> <layout platforms> <MODULE.bazel> -- <file>[=<json pointer>,...]...";
 
 fn main() -> ExitCode {
     match run(&env::args().skip(1).collect::<Vec<_>>()) {
@@ -59,14 +59,8 @@ fn run(args: &[String]) -> Result<(), String> {
     }
     let inputs_files = files
         .iter()
-        .map(|path| {
-            fs::read(path)
-                .map(|bytes| fill_pins::Input {
-                    path: path.clone(),
-                    bytes,
-                })
-                .map_err(|error| format!("read {path}: {error}"))
-        })
+        .map(String::as_str)
+        .map(fill_pins::read_input)
         .collect::<Result<Vec<_>, String>>()?;
     let fingerprint = fill_pins::fingerprint(
         &fill_pins::read(Path::new(module_bazel))?,

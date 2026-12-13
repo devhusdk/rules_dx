@@ -322,6 +322,7 @@ rust_test(
         "src/exec/affected/shadow.rs",
         "src/exec/affected/tests/baselines.rs",
         "src/exec/affected/tests/execution.rs",
+        "src/exec/affected/tests/keys.rs",
         "src/exec/affected/tests/mod.rs",
         "src/exec/affected/tests/plans.rs",
         "src/exec/affected/tests/selection.rs",

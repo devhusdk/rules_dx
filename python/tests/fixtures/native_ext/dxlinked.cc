@@ -9,6 +9,10 @@
 #include <pytypedefs.h>
 #include <tupleobject.h>
 
+#ifdef _WIN32
+#include <pyconfig.h>
+#endif
+
 #include <array>
 #include <limits>
 #include <optional>

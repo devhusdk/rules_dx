@@ -50,7 +50,7 @@ impl Runner for FakeBazel {
         if argv.iter().any(|arg| arg == "--lockfile_mode=error") {
             let module = fs::read_to_string(cwd.join("MODULE.bazel"))?;
             let current = fs::read_to_string(cwd.join(ROOT_LOCK))? == format!("lock of {module}");
-            return Ok(ChildStatus::exited(if current { self.exit } else { 37 }));
+            return Ok(ChildStatus::exited(if current { self.exit } else { 48 }));
         }
         if self.exit == 0i32 {
             let module = fs::read_to_string(cwd.join("MODULE.bazel"))?;
@@ -139,7 +139,7 @@ fn the_refresh_runs_mod_deps_in_update_mode() {
 fn the_check_fails_a_stale_lock_without_writing_it() {
     let scratch = dx_test_scratch::tempdir("dx-root-lock-check-");
     for (name, module, outcome) in [
-        ("stale", "new", Freshness::Stale { code: 37i32 }),
+        ("stale", "new", Freshness::Stale { code: 48i32 }),
         ("current", "old", Freshness::Current),
     ] {
         let dir = scratch.path().join(name);
@@ -164,6 +164,20 @@ fn the_check_fails_a_stale_lock_without_writing_it() {
         check(&FakeBazel::exiting(0), &absent, &head()),
         Ok(Freshness::Absent)
     );
+}
+
+#[test]
+fn the_check_reports_a_failed_fetch_as_an_error_not_a_stale_lock() {
+    let scratch = dx_test_scratch::tempdir("dx-root-lock-fetch-");
+    fs::write(scratch.path().join("MODULE.bazel"), "old").unwrap();
+    fs::write(scratch.path().join(ROOT_LOCK), "lock of old").unwrap();
+    for code in [32i32, 36i32, 37i32] {
+        let got = check(&FakeBazel::exiting(code), scratch.path(), &head());
+        assert!(
+            matches!(got, Err(RefreshError::Exited { code: exited, .. }) if exited == code),
+            "exit {code}: {got:?}"
+        );
+    }
 }
 
 fn tidy_cases() -> [TidyCase; 8] {

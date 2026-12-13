@@ -11,6 +11,8 @@ pub const ROOT_LOCK: &str = "MODULE.bazel.lock";
 
 pub const ROOT_MODULE: &str = "MODULE.bazel";
 
+const EXTERNAL_DEPS_EXIT: i32 = 48;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RootLock {
@@ -130,7 +132,10 @@ fn freshness(
         })?;
     match status.code {
         Some(0) => Ok(Freshness::Current),
-        Some(code) => Ok(Freshness::Stale { code }),
+        Some(EXTERNAL_DEPS_EXIT) => Ok(Freshness::Stale {
+            code: EXTERNAL_DEPS_EXIT,
+        }),
+        Some(code) => Err(RefreshError::Exited { argv: joined, code }),
         None => Err(RefreshError::Signaled { argv: joined }),
     }
 }

@@ -1,4 +1,5 @@
 #include <array>
+#include <cstdio>
 #include <exception>
 #include <iostream>
 
@@ -26,7 +27,8 @@ int main(int argc, char ** /*argv*/) {
               << '\n';
     return static_cast<int>(output.at(kLength - 1)) == kExpectedLast ? 0 : 1;
   } catch (const std::exception &error) {
-    std::cerr << error.what() << '\n';
+    (void)std::fputs(error.what(), stderr);
+    (void)std::fputc('\n', stderr);
     return 1;
   }
 }

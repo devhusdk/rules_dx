@@ -892,7 +892,7 @@ impl Runner for FakeRunner {
                 return Ok(ChildStatus::exited(0));
             }
             let current = std::fs::read(&path)? == *lock;
-            return Ok(ChildStatus::exited(if current { 0 } else { 37 }));
+            return Ok(ChildStatus::exited(if current { 0 } else { 48 }));
         }
         if bazel_subcommand(argv) == Some("run")
             || argv.first().map(String::as_str) != Some(dx_process_core::launcher_argv0())

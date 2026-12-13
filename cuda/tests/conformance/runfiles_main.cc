@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <exception>
 #include <fstream>
 #include <iostream>
@@ -27,7 +28,8 @@ int main(int argc, char *const *argv) {
     std::cout << content.str();
     return 0;
   } catch (const std::exception &failure) {
-    std::cerr << failure.what() << '\n';
+    (void)std::fputs(failure.what(), stderr);
+    (void)std::fputc('\n', stderr);
     return 1;
   }
 }

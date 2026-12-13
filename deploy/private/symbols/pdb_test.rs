@@ -114,7 +114,7 @@ fn fails_and_writes_nothing(name: &str, pdb: Option<&Path>) {
     }
     let args: Vec<String> = args.into_iter().map(str::to_owned).collect();
     let error = dx_symbols::entry::try_pdb(&args).unwrap_err();
-    assert!(!error.is_empty());
+    assert_ne!(error, "");
     assert!(!manifest.exists());
 }
 

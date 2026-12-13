@@ -90,23 +90,21 @@ mod tests {
         assert_eq!(warnings_as_errors(), "'*'");
     }
 
-    fn include_cleaner_findings(config: &Path, name: &str) -> String {
+    fn include_cleaner_findings(
+        config: &Path,
+        name: &str,
+        headers: &[(&str, &str)],
+        main: &str,
+    ) -> String {
         let scratch = dx_test_scratch::tempdir(&format!("dx-clang-tidy-{name}-"));
         let root = scratch.path();
         let sdk = root.join("sdk");
         fs::create_dir_all(&sdk).expect("sdk dir");
-        fs::write(sdk.join("probe.h"), "#pragma once\n#include \"_probe.h\"\n").expect("probe.h");
-        fs::write(
-            sdk.join("_probe.h"),
-            "#pragma once\nint dx_probe_symbol(void);\n",
-        )
-        .expect("_probe.h");
+        for (header, text) in headers {
+            fs::write(sdk.join(header), text).expect("sdk header");
+        }
         let source = root.join("main.c");
-        fs::write(
-            &source,
-            "#include \"probe.h\"\n\nint main(void) {\n  return dx_probe_symbol();\n}\n",
-        )
-        .expect("main.c");
+        fs::write(&source, main).expect("main.c");
         let output = Command::new(dx_testing::env_file("DX_CLANG_TIDY"))
             .arg(format!("--config-file={}", config.display()))
             .arg("--checks=-*,misc-include-cleaner")
@@ -122,20 +120,53 @@ mod tests {
         )
     }
 
+    fn plain_findings(name: &str, headers: &[(&str, &str)], main: &str) -> String {
+        let scratch = dx_test_scratch::tempdir("dx-clang-tidy-plain-");
+        let plain = scratch.path().join("plain.cfg");
+        fs::write(&plain, "Checks: 'misc-include-cleaner'\n").expect("plain config");
+        include_cleaner_findings(&plain, name, headers, main)
+    }
+
+    const PRIVATE_SDK: &[(&str, &str)] = &[
+        ("probe.h", "#pragma once\n#include \"_probe.h\"\n"),
+        ("_probe.h", "#pragma once\nint dx_probe_symbol(void);\n"),
+    ];
+    const PRIVATE_MAIN: &str =
+        "#include \"probe.h\"\n\nint main(void) {\n  return dx_probe_symbol();\n}\n";
+
+    const UMBRELLA_SDK: &[(&str, &str)] = &[
+        ("windows.h", "#pragma once\n#include <probeapi.h>\n"),
+        ("probeapi.h", "#pragma once\nint dx_probe_symbol(void);\n"),
+    ];
+    const UMBRELLA_MAIN: &str = "#include <windows.h>\n\n#include <probeapi.h>\n\nint main(void) {\n  return dx_probe_symbol();\n}\n";
+
     #[test]
     fn include_cleaner_accepts_the_public_header_over_a_private_sdk_header() {
-        let shipped = include_cleaner_findings(&config_file(), "shipped");
+        let shipped =
+            include_cleaner_findings(&config_file(), "shipped", PRIVATE_SDK, PRIVATE_MAIN);
         assert!(
             !shipped.contains("no header providing"),
             "the shipped config must not demand a private SDK header: {shipped}"
         );
-        let scratch = dx_test_scratch::tempdir("dx-clang-tidy-plain-");
-        let plain = scratch.path().join("plain.cfg");
-        fs::write(&plain, "Checks: 'misc-include-cleaner'\n").expect("plain config");
-        let control = include_cleaner_findings(&plain, "control");
+        let control = plain_findings("control", PRIVATE_SDK, PRIVATE_MAIN);
         assert!(
             control.contains("no header providing \"dx_probe_symbol\""),
             "without the option the probe must be flagged, or the test proves nothing: {control}"
+        );
+    }
+
+    #[test]
+    fn include_cleaner_keeps_the_windows_umbrella_header_before_its_sub_headers() {
+        let shipped =
+            include_cleaner_findings(&config_file(), "umbrella", UMBRELLA_SDK, UMBRELLA_MAIN);
+        assert!(
+            !shipped.contains("not used directly"),
+            "the shipped config must keep windows.h, which its sub-headers need first: {shipped}"
+        );
+        let control = plain_findings("umbrella-control", UMBRELLA_SDK, UMBRELLA_MAIN);
+        assert!(
+            control.contains("included header windows.h is not used directly"),
+            "without the option windows.h must be flagged, or the test proves nothing: {control}"
         );
     }
 }

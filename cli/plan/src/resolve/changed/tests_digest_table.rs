@@ -1,4 +1,4 @@
-use super::digest_table::{DigestTableError, StatCache, Table, diff, scan, scan_with};
+use super::digest_table::{DigestTableError, StatCache, Table, diff, digests_of, scan, scan_with};
 use dx_os_sys_core::fs as os_fs;
 use dx_test_scratch::{tempdir, write};
 use std::fs;
@@ -205,4 +205,30 @@ fn a_table_round_trips_and_rejects_other_versions_or_truncation() {
         Table::decode(b"junk"),
         Err(DigestTableError::Malformed)
     ));
+}
+
+#[test]
+fn input_digests_follow_content_and_skip_unchanged_reads() {
+    let root = tempdir("dx-digest-inputs-");
+    write(root.path(), "a.bzl", "aaaa\n").unwrap();
+    write(root.path(), "b.bzl", "bbbb\n").unwrap();
+    settle(&root.path().join("a.bzl"));
+    settle(&root.path().join("b.bzl"));
+    let rels = vec!["a.bzl".to_owned(), "b.bzl".to_owned()];
+    let first = digests_of(root.path(), &rels).unwrap();
+    assert_ne!(first[0], first[1]);
+    assert_eq!(digests_of(root.path(), &rels).unwrap(), first);
+    assert!(dx_path::state::input_stat_cache_path(root.path()).is_file());
+    write(root.path(), "a.bzl", "AAAA\n").unwrap();
+    let changed = digests_of(root.path(), &rels).unwrap();
+    assert_ne!(changed[0], first[0]);
+    assert_eq!(changed[1], first[1]);
+}
+
+#[test]
+fn input_digests_are_unavailable_for_a_missing_file() {
+    let root = tempdir("dx-digest-inputs-missing-");
+    write(root.path(), "a.bzl", "aaaa\n").unwrap();
+    let rels = vec!["a.bzl".to_owned(), "gone.bzl".to_owned()];
+    assert!(digests_of(root.path(), &rels).is_none());
 }

@@ -244,6 +244,59 @@ pub fn scan(root: &Path) -> Result<Table, DigestTableError> {
     Ok(table)
 }
 
+/// Content digests of `rels` under `root`, in order, or `None` when one cannot be read.
+///
+/// Files whose size, mtime and inode match the last call are not read again.
+#[must_use]
+#[inline]
+pub fn digests_of(root: &Path, rels: &[String]) -> Option<Vec<RawDigest>> {
+    let path = dx_path::state::input_stat_cache_path(root);
+    let mut cache = StatCache::load(&path);
+    let scanned = nanos(SystemTime::now());
+    let mut known: Vec<Option<RawDigest>> = Vec::with_capacity(rels.len());
+    let mut pending = Vec::new();
+    let mut next = BTreeMap::new();
+    for (index, rel) in rels.iter().enumerate() {
+        let full = root.join(rel);
+        let meta = fs::metadata(&full).ok().filter(fs::Metadata::is_file)?;
+        let stamp = Stamp {
+            size: meta.len(),
+            mtime: meta.modified().map_or(0, nanos),
+            inode: os_fs::inode(&meta),
+        };
+        let trusted = cache.trusts(rel, stamp);
+        if let Some(content) = trusted {
+            let _unused = next.insert(rel.clone(), Cached { stamp, content });
+        } else {
+            pending.push((index, rel.clone(), full, stamp));
+        }
+        known.push(trusted);
+    }
+    let hashed = hash_all(
+        &pending
+            .iter()
+            .map(|(_, rel, full, stamp)| (rel.clone(), full.clone(), *stamp, false))
+            .collect::<Vec<_>>(),
+    )
+    .ok()?;
+    if hashed.len() != pending.len() {
+        return None;
+    }
+    for ((index, _, _, _), (rel, stamp, _, content)) in pending.iter().zip(hashed) {
+        let _unused = next.insert(rel, Cached { stamp, content });
+        *known.get_mut(*index)? = Some(content);
+    }
+    if !pending.is_empty() || next.len() != cache.files.len() {
+        cache = StatCache {
+            scanned,
+            files: next,
+        };
+        drop(fs::create_dir_all(dx_path::state::local_dir(root)));
+        drop(cache.store(&path));
+    }
+    known.into_iter().collect()
+}
+
 #[inline]
 pub fn scan_with(
     root: &Path,

@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::changed::digest_table;
 use super::module_scan::ModuleScan;
 use super::rule_graph::{compact, is_graph_query};
 use super::{QueryResult, QueryRunner};
@@ -344,9 +345,18 @@ pub(super) fn input_lines(
     prefix: &str,
     inputs: &[String],
 ) -> Option<()> {
-    let digests = par_map(inputs, |rel| input_digest(&root.join(rel)));
+    let digests: Vec<String> = if prefix.is_empty() {
+        digest_table::digests_of(root, inputs)?
+            .iter()
+            .map(dx_digest::to_hex)
+            .collect()
+    } else {
+        par_map(inputs, |rel| input_digest(&root.join(rel)))
+            .into_iter()
+            .collect::<Option<_>>()?
+    };
     for (rel, digest) in inputs.iter().zip(digests) {
-        writeln!(text, "{} {prefix}{rel}", digest?).ok()?;
+        writeln!(text, "{digest} {prefix}{rel}").ok()?;
     }
     Some(())
 }

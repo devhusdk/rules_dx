@@ -5,6 +5,7 @@ load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo", _PyWheelsInfo = "PyWheelsInfo
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
+load("//core:platform.bzl", "platform_transition")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -29,6 +30,13 @@ _DX_PY_SOURCE_EXTS = [".py", ".pyi"]
 
 _PYTHON = dx_language_spec(what = "python_*", quality_specs = _DX_PY_SOURCE_SPECS, allow_files = _DX_PY_SOURCE_EXTS)
 
+_EMULATION_ATTRS = {"platform": attr.label(
+    doc = "Platform the target is built for, or the current one when unset.",
+    providers = [platform_common.PlatformInfo],
+)}
+
+_WINDOWS_X86_64 = Label("//tools/platforms:windows_x86_64")
+
 _python_library_forward = dx_library_forward_rule(
     _PYTHON,
     dx_forward_spec(
@@ -45,6 +53,8 @@ _python_binary_forward = dx_executable_forward_rule(
         provides = _DX_PY_BINARY_PROVIDES,
         required_providers = [(_PyInfo, "PyInfo")],
         upstream_providers = [[_PyInfo]],
+        extra_attrs = _EMULATION_ATTRS,
+        upstream_cfg = platform_transition,
         runtime = "mandatory",
     ),
 )
@@ -56,7 +66,8 @@ _python_forward_test = dx_executable_forward_rule(
         provides = _DX_PY_BINARY_PROVIDES,
         required_providers = [(_PyInfo, "PyInfo")],
         upstream_providers = [[_PyInfo]],
-        extra_attrs = dx_lcov_merger_attr(),
+        extra_attrs = dict(dx_lcov_merger_attr(), **_EMULATION_ATTRS),
+        upstream_cfg = platform_transition,
         runtime = "mandatory",
     ),
 )
@@ -101,13 +112,23 @@ def python_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over py_library."""
     dx_wrap(name, _py_library, _python_library_forward, srcs, visibility = visibility, **kwargs)
 
+def _x86_64_on_windows_arm64(kwargs):
+    """Returns the forwarder kwargs that build the target for x86_64 Windows when the current platform is Windows arm64."""
+    if not kwargs.pop("x86_64_on_windows_arm64", False):
+        return None
+    return {"platform": select({
+        Label("//python/private:windows_arm64"): _WINDOWS_X86_64,
+        "//conditions:default": None,
+    })}
+
 def python_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """Wrapper over py_binary that infers main."""
+    """Wrapper over py_binary that infers main. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
+    emulation = _x86_64_on_windows_arm64(kwargs)
     if main != None:
         kwargs["main"] = main
     srcs = srcs if srcs != None else []
     upstream_kwargs = _python_main_kwargs("python_binary", name, srcs, kwargs)
-    dx_wrap_binary(name, _py_binary, _python_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = dx_entry_quality_srcs(main if main != None else python_main(name, srcs), srcs), **kwargs)
+    dx_wrap_binary(name, _py_binary, _python_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main if main != None else python_main(name, srcs), srcs), **kwargs)
 
 def python_test_rejection(runner, kwargs):
     """Returns the rejection for a bad python_test runner or kwargs, or None."""
@@ -130,7 +151,8 @@ _python_runner_plugin = dx_private_dep_rule(
 )
 
 def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility = None, **kwargs):
-    """Wrapper over py_pytest_test, or py_test for the plain runner. The interpreter runs with -Werror unless warnings_as_errors is False."""
+    """Wrapper over py_pytest_test, or py_test for the plain runner. The interpreter runs with -Werror unless warnings_as_errors is False. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
+    emulation = _x86_64_on_windows_arm64(kwargs)
     if main != None:
         kwargs["main"] = main
     rejection = python_test_rejection(runner, kwargs)
@@ -146,9 +168,9 @@ def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility
     kwargs = dx_warnings_flags(kwargs, "interpreter_options", ["-Werror"])
     if runner == "plain":
         upstream_kwargs = _python_main_kwargs("python_test", name, srcs, kwargs)
-        dx_wrap_test(name, _py_test, _python_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = dx_entry_quality_srcs(main if main != None else python_main(name, srcs), srcs), **kwargs)
+        dx_wrap_test(name, _py_test, _python_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main if main != None else python_main(name, srcs), srcs), **kwargs)
     else:
-        dx_wrap_test(name, _py_pytest_test, _python_forward_test, srcs, visibility = visibility, **kwargs)
+        dx_wrap_test(name, _py_pytest_test, _python_forward_test, srcs, visibility = visibility, extra_forward_kwargs = emulation, **kwargs)
 
 def python_fuzz_test(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """An atheris fuzz binary plus a runner for dx fuzz."""

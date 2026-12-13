@@ -47,6 +47,7 @@ ROOT_ONLY_PATCHES = {
     "rules_py": [
         "bazel_placeholders.patch",
         "hub_unknown_dep_group.patch",
+        "no_build_package.patch",
         "pinned_pbs_index.patch",
         "unmerged_extras.patch",
     ],

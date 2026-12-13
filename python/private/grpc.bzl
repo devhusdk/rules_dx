@@ -81,6 +81,7 @@ def python_grpc_library(name, proto, py_proto, grpc_tools = None, grpc = "@pypi/
         tags = ["manual"],
         visibility = ["//visibility:private"],
         testonly = kwargs.get("testonly", False),
+        x86_64_on_windows_arm64 = True,
     )
     _py_grpc_srcs(
         name = name + "_srcs",

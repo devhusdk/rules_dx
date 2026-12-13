@@ -5,6 +5,7 @@ exports_files([
     "bazel_placeholders.patch",
     "unmerged_extras.patch",
     "hub_unknown_dep_group.patch",
+    "no_build_package.patch",
     "pinned_pbs_index.patch",
 ])
 

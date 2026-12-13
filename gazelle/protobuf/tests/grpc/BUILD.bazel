@@ -12,8 +12,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-exports_files(["grpcio_upb_encode_clang_cl_arm64.patch"])
-
 exports_files(
     ["package_tests.bzl"],
     visibility = ["//:__subpackages__"],
@@ -62,6 +60,7 @@ python_test(
     data = [":server"],
     dep_group = "grpc-tests",
     env = {"GREETER_SERVER": "$(rootpath :server)"},
+    x86_64_on_windows_arm64 = True,
     deps = [
         ":echo_py_grpc",
         ":echo_py_proto",

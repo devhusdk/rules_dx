@@ -1,4 +1,4 @@
-Upstream: aspect-build/rules_py (issue and PR needed: keep Bazel placeholders such as __BAZEL_XCODE_SDKROOT__ unabsolutized)
+Upstream: aspect-build/rules_py#1765 (issue), aspect-build/rules_py#1766 (merged, unreleased); drop on the next rules_py pin bump
 diff --git a/uv/private/pep517_whl/cc_layer.bzl b/uv/private/pep517_whl/cc_layer.bzl
 --- a/uv/private/pep517_whl/cc_layer.bzl
 +++ b/uv/private/pep517_whl/cc_layer.bzl

@@ -21,9 +21,9 @@ kotlin_library(
 
 kt_kotlinc_options(
     name = "jvm21_opts",
-    api_version = "2.2",
+    api_version = "2.3",
     jvm_target = "21",
-    language_version = "2.2",
+    language_version = "2.3",
 )
 
 kotlin_library(

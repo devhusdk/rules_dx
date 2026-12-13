@@ -5,6 +5,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.Strictness
 import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
 import java.io.IOException
 import java.io.InputStreamReader
 import java.io.Reader
@@ -43,7 +44,7 @@ object GradeReader {
             JsonReader(reader).use { json ->
                 json.strictness = Strictness.STRICT
                 val root = GSON.getAdapter(JsonElement::class.java).read(json)
-                json.peek()
+                if (json.peek() != JsonToken.END_DOCUMENT) throw IOException("trailing data")
                 return root
             }
         } catch (e: IOException) {

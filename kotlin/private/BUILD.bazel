@@ -12,8 +12,8 @@ package(default_visibility = [
 
 kt_kotlinc_options(
     name = "base_opts",
-    api_version = "2.2",
-    language_version = "2.2",
+    api_version = "2.3",
+    language_version = "2.3",
 )
 
 kotlin_warnings_as_errors_opts(

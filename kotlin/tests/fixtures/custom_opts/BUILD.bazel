@@ -10,8 +10,8 @@ package(
 
 kt_kotlinc_options(
     name = "custom",
-    api_version = "2.2",
-    language_version = "2.2",
+    api_version = "2.3",
+    language_version = "2.3",
     warn = "report",
     x_no_param_assertions = True,
 )

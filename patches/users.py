@@ -7,7 +7,7 @@ import sys
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
-_OVERRIDE = "single_version_override"
+_OVERRIDES = ("single_version_override", "archive_override")
 _DEP = "bazel_dep"
 LABEL = re.compile(r'"(?:@rules_dx)?//patches/([^:"]+):([^"]+\.patch)"')
 _RULES_DX_LABEL = re.compile(r'["\']@@?rules_dx\+?//')
@@ -78,7 +78,7 @@ def patched_modules(module_text: str) -> list[PatchedModule]:
             "dev_dependency = True" in body,
         )
     found: list[PatchedModule] = []
-    for body in _bodies(module_text, _OVERRIDE):
+    for body in (b for call in _OVERRIDES for b in _bodies(module_text, call)):
         name = _group(r'module_name = "([^"]+)"', body)
         labels = LABEL.findall(body)
         if not labels:
@@ -102,6 +102,7 @@ def plan(
     module_text: str,
     users: Iterable[str],
     root_only: Iterable[Label] = frozenset(),
+    consumer_only: Iterable[tuple[str, str, str]] = (),
 ) -> list[PlannedModule]:
     """Return [(module, version, strip, dev_only, [(package, file)])] for consumers."""
     modules = patched_modules(module_text)
@@ -114,7 +115,16 @@ def plan(
             "which MODULE.bazel does not apply"
         )
         raise SystemExit(msg)
+    extra: dict[str, list[Label]] = {}
+    for name, package, file in consumer_only:
+        extra.setdefault(name, []).append((package, file))
     patched = {module[0] for module in modules}
+    for name in sorted(set(extra) - patched):
+        msg = (
+            f"patches/users.bzl: CONSUMER_ONLY_PATCHES lists {name}, "
+            "which MODULE.bazel does not patch"
+        )
+        raise SystemExit(msg)
     for name in sorted(set(users) - patched):
         msg = (
             f"patches/users.bzl: USER_MODULES lists {name}, "
@@ -139,7 +149,7 @@ def plan(
             (package, file)
             for package, file in all_labels
             if (name, file) not in root_only
-        ]
+        ] + extra.get(name, [])
         out.append((name, version, strip, dev_only, labels))
     return out
 
@@ -216,6 +226,7 @@ def main(argv: Sequence[str]) -> None:
     parser.add_argument("--copies", required=True)
     parser.add_argument("--user", action="append", default=[])
     parser.add_argument("--root-only", action="append", default=[])
+    parser.add_argument("--consumer-only", action="append", default=[])
     parser.add_argument("--go-version", required=True)
     parser.add_argument("--go-sdk", action="append", default=[])
     args = parser.parse_args(argv[1:])
@@ -224,7 +235,11 @@ def main(argv: Sequence[str]) -> None:
         (package, file)
         for package, file in (entry.split(":", 1) for entry in args.root_only)
     }
-    modules = plan(module_text, set(args.user), root_only)
+    consumer_only = [
+        (name, package, file)
+        for name, package, file in (entry.split(":", 2) for entry in args.consumer_only)
+    ]
+    modules = plan(module_text, set(args.user), root_only, consumer_only)
     with Path(args.out).open("w", encoding="utf-8", newline="\n") as handle:
         handle.write(rust(modules, args.copies, args.go_version, args.go_sdk))
 

@@ -29,6 +29,7 @@ USER_MODULES = {
     "rules_kotlin": "rules_kotlin",
     "rules_m4": "rules_m4",
     "rules_oci": "rules_oci",
+    "rules_py": "rules_py",
     "rules_python": "rules_python",
     "rules_rs": "rules_rs",
     "rules_swift": "rules_swift",
@@ -43,12 +44,24 @@ ROOT_ONLY_PATCHES = {
     "rules_flutter": [
         "lock_extension.patch",
     ],
+    "rules_py": [
+        "bazel_placeholders.patch",
+        "hub_unknown_dep_group.patch",
+        "pinned_pbs_index.patch",
+        "unmerged_extras.patch",
+    ],
     "windows_support": [
         "asan_packages.patch",
         "dx_cc_extension.patch",
         "license_ids.patch",
         "pins.patch",
         "reproducible_extensions.patch",
+    ],
+}
+
+CONSUMER_ONLY_PATCHES = {
+    "rules_py": [
+        "host_libc_glibc.patch",
     ],
 }
 
@@ -69,6 +82,10 @@ def _user_patches_rs_impl(ctx):
     args.add_all(
         ["{}:{}".format(module, file) for module, files in ROOT_ONLY_PATCHES.items() for file in files],
         before_each = "--root-only",
+    )
+    args.add_all(
+        ["{}:{}:{}".format(module, USER_MODULES[module], file) for module, files in CONSUMER_ONLY_PATCHES.items() for file in files],
+        before_each = "--consumer-only",
     )
     args.add("--go-version", GO_SDK_VERSION)
     args.add_all(

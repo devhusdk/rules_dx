@@ -90,6 +90,31 @@ class TestUsers:
             [("foo", "a.patch")],
         )
 
+    def test_archive_override_patches_are_planned(self) -> None:
+        """Check archive override patches are planned."""
+        module = (
+            'bazel_dep(name = "pin", version = "4.0")\n'
+            "archive_override(\n"
+            '    module_name = "pin",\n'
+            "    patch_strip = 1,\n"
+            '    patches = ["//patches/pin:root.patch"],\n'
+            '    urls = ["https://example.com/pin.tar.gz"],\n'
+            ")\n"
+        )
+        assert users.plan(
+            module,
+            {"pin"},
+            {("pin", "root.patch")},
+            [("pin", "pin", "consumer.patch")],
+        ) == [("pin", "4.0", 1, False, [("pin", "consumer.patch")])]
+
+    def test_consumer_only_patch_of_unpatched_module(self) -> None:
+        """Check consumer only patch of unpatched module."""
+        with pytest.raises(SystemExit):
+            users.plan(
+                MODULE, {"foo", "bar"}, consumer_only=[("qux", "qux", "a.patch")]
+            )
+
     def test_stale_root_only_patch(self) -> None:
         """Check stale root only patch."""
         with pytest.raises(SystemExit):

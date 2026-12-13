@@ -519,7 +519,6 @@ rust_test(
     data = _EXEC_TEST_DATA,
     env = _EXEC_TEST_ENV,
     shard_count = 4,
-    tags = ["resources:cpu:2"],
     deps = [
         ":dx_cli",
         ":dx_cli_testing",
@@ -568,7 +567,6 @@ rust_test(
         DX_STUB_TOOL = "$(rlocationpath //tools/testing/stub_tool)",
     ),
     shard_count = 4,
-    tags = ["resources:cpu:2"],
     deps = [
         ":dx_cli",
         ":dx_cli_testing",
@@ -619,7 +617,6 @@ rust_test(
     data = _EXEC_TEST_DATA,
     env = _EXEC_TEST_ENV,
     shard_count = 4,
-    tags = ["resources:cpu:2"],
     deps = [
         ":dx_cli",
         ":dx_cli_testing",
@@ -663,7 +660,6 @@ rust_test(
     data = _EXEC_TEST_DATA,
     env = _EXEC_TEST_ENV,
     shard_count = 4,
-    tags = ["resources:cpu:2"],
     deps = [
         ":dx_cli",
         ":dx_cli_testing",
@@ -709,7 +705,6 @@ rust_test(
     data = _EXEC_TEST_DATA,
     env = _EXEC_TEST_ENV,
     shard_count = 4,
-    tags = ["resources:cpu:2"],
     deps = [
         ":dx_cli",
         ":dx_cli_testing",
@@ -761,7 +756,6 @@ rust_test(
     data = _EXEC_TEST_DATA,
     env = _EXEC_TEST_ENV,
     shard_count = 4,
-    tags = ["resources:cpu:2"],
     deps = [
         ":dx_cli",
         ":dx_cli_testing",

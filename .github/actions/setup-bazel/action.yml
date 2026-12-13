@@ -21,6 +21,10 @@ inputs:
     description: true restores the dx rule graph an earlier run on this ref or its base saved. The caller saves it after dx check. It is about 1 MB.
     required: false
     default: "false"
+  persist-nested-repository-cache:
+    description: true restores the repository cache of the shared nested Bazel root an earlier run saved, keyed on the host and the MODULE.bazel.lock files. Only default-branch and scheduled runs save it.
+    required: false
+    default: "false"
 outputs:
   repository-cache-root:
     description: The Bazel repository cache directory, set when locate-repository-cache is "true".
@@ -96,6 +100,20 @@ runs:
           echo "test --sandbox_writable_path=$nested"
           echo "common --local_resources=memory=HOST_RAM*$memory"
         } >> user.bazelrc
+    - name: Restore the nested repository cache
+      if: ${{ inputs.persist-nested-repository-cache == 'true' && !(github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.os == 'Windows' && 'D:/dx-nested/repository-cache' || '/var/tmp/dx-nested/repository-cache' }}
+        key: dx-nested-repository-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/MODULE.bazel.lock') }}
+        restore-keys: dx-nested-repository-cache-${{ runner.os }}-${{ runner.arch }}-
+    - name: Restore the nested repository cache and save it when the lock files changed
+      if: ${{ inputs.persist-nested-repository-cache == 'true' && (github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.os == 'Windows' && 'D:/dx-nested/repository-cache' || '/var/tmp/dx-nested/repository-cache' }}
+        key: dx-nested-repository-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/MODULE.bazel.lock') }}
+        restore-keys: dx-nested-repository-cache-${{ runner.os }}-${{ runner.arch }}-
     - name: Fit the 7 GB macOS arm64 runner
       shell: bash
       run: bash tools/ci/small_arm_mac.sh

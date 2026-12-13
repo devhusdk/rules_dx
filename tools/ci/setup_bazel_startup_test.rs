@@ -138,6 +138,94 @@ mod tests {
     }
 
     #[test]
+    fn only_default_branch_and_scheduled_runs_save_the_nested_repository_cache() {
+        let action =
+            ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");
+        let steps = action
+            .pointer("/runs/steps")
+            .and_then(Value::as_array)
+            .expect("steps");
+        let cache_steps: Vec<&Value> = steps
+            .iter()
+            .filter(|step| {
+                step.pointer("/with/key")
+                    .and_then(Value::as_str)
+                    .is_some_and(|key| key.starts_with("dx-nested-repository-cache-"))
+            })
+            .collect();
+        assert_eq!(cache_steps.len(), 2, "one restore-only and one saving step");
+        let text = |step: &Value, pointer: &str| {
+            step.pointer(pointer)
+                .and_then(Value::as_str)
+                .unwrap_or_else(|| panic!("no string at {pointer}"))
+                .to_owned()
+        };
+        let mut paths = Vec::new();
+        for step in &cache_steps {
+            let uses = text(step, "/uses");
+            let (_, pin) = uses.split_once('@').expect("pinned action");
+            assert!(
+                pin.len() == 40 && pin.chars().all(|ch| ch.is_ascii_hexdigit()),
+                "{uses} is not pinned by SHA"
+            );
+            let key = text(step, "/with/key");
+            for part in [
+                "runner.os",
+                "runner.arch",
+                "hashFiles('**/MODULE.bazel.lock')",
+            ] {
+                assert!(key.contains(part), "{key} misses {part}");
+            }
+            let path = text(step, "/with/path");
+            for root in [
+                "'/var/tmp/dx-nested/repository-cache'",
+                "'D:/dx-nested/repository-cache'",
+            ] {
+                assert!(path.contains(root), "{path} misses {root}");
+            }
+            assert!(
+                text(step, "/with/restore-keys")
+                    .starts_with("dx-nested-repository-cache-${{ runner.os }}-${{ runner.arch }}-"),
+                "restore-keys fallback per host"
+            );
+            paths.push((uses, text(step, "/if")));
+        }
+        let (restore, saving): (Vec<_>, Vec<_>) = paths
+            .iter()
+            .partition(|(uses, _)| uses.starts_with("actions/cache/restore@"));
+        assert_eq!((restore.len(), saving.len()), (1, 1));
+        let on_main = "github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)";
+        assert!(saving[0].0.starts_with("actions/cache@"));
+        assert!(
+            saving[0].1.contains(&format!("&& ({on_main})")),
+            "{}",
+            saving[0].1
+        );
+        assert!(
+            restore[0].1.contains(&format!("&& !({on_main})")),
+            "{}",
+            restore[0].1
+        );
+    }
+
+    #[test]
+    fn the_check_job_persists_the_nested_repository_cache() {
+        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
+        let setup = steps
+            .iter()
+            .find(|step| {
+                step.get("uses").and_then(Value::as_str) == Some("./.github/actions/setup-bazel")
+            })
+            .expect("setup-bazel step");
+        assert_eq!(
+            setup
+                .pointer("/with/persist-nested-repository-cache")
+                .and_then(Value::as_bool),
+            Some(true)
+        );
+    }
+
+    #[test]
     fn the_root_only_rc_sets_no_startup_option() {
         let action =
             ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");

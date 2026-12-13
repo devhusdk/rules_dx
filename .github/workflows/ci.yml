@@ -51,6 +51,7 @@ jobs:
         with:
           free-disk: true
           persist-rule-graph: true
+          persist-nested-repository-cache: true
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: dx check
         env:

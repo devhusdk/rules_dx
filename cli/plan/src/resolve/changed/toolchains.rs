@@ -1,0 +1,240 @@
+use std::path::Path;
+
+use alloc::collections::{BTreeMap, BTreeSet};
+
+use serde_json::Value;
+
+use super::baseline::Baseline;
+use super::scope::{push_widened, rdeps_scope};
+use super::seed_repos::owner;
+use super::types::WidenedScope;
+use crate::resolve::module_inputs::registered_repo;
+use crate::resolve::query::{quote_label, quote_set, run_partial_label_query_file};
+use crate::resolve::{QueryFailure, QueryRunner, ResolveError};
+
+const TOOLCHAIN_FLAGS: [&str; 6] = [
+    "--output=streamed_jsonproto",
+    "--noproto:default_values",
+    "--noproto:locations",
+    "--noproto:instantiation_stack",
+    "--proto:output_rule_attrs=toolchain,toolchain_type",
+    "--",
+];
+
+#[derive(Debug)]
+struct ChangedToolchain {
+    label: String,
+    toolchain_type: String,
+}
+
+fn external_toolchain_patterns(registrations: &[String]) -> Vec<String> {
+    let mut patterns: Vec<String> = registrations
+        .iter()
+        .filter(|call| call.starts_with("register_toolchains"))
+        .flat_map(|call| call.split(['"', '\'']))
+        .filter(|piece| registered_repo(piece).is_some())
+        .map(str::to_owned)
+        .collect();
+    patterns.sort();
+    patterns.dedup();
+    patterns
+}
+
+fn changed_toolchains(
+    repos: &BTreeSet<String>,
+    base: &Baseline,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<Vec<ChangedToolchain>, ResolveError> {
+    let patterns = external_toolchain_patterns(&base.module.registrations);
+    if patterns.is_empty() || repos.is_empty() {
+        return Ok(Vec::new());
+    }
+    let quoted: Vec<String> = patterns
+        .iter()
+        .map(|pattern| quote_label(pattern))
+        .collect();
+    let expression = format!("kind(toolchain, {})", quoted.join(" + "));
+    let mut argv =
+        dx_process::settingless_argv(dx_process::SettinglessVerb::Query, startup_options);
+    argv.extend(TOOLCHAIN_FLAGS.map(str::to_owned));
+    argv.push(expression.clone());
+    let result = ResolveError::run(runner, &argv, workspace, &expression)?;
+    let tainted = tainted(repos, base.module.repos.origins());
+    let known = base.module.repos.map();
+    let mut changed = Vec::new();
+    for line in String::from_utf8_lossy(&result.stdout).lines() {
+        let record: Value = serde_json::from_str(line).map_err(|error| {
+            ResolveError::query(
+                &expression,
+                QueryFailure::Output {
+                    detail: format!("toolchain query output: {error}"),
+                },
+            )
+        })?;
+        let Some(rule) = record.get("rule") else {
+            continue;
+        };
+        let attribute = |name: &str| {
+            rule.get("attribute")?
+                .as_array()?
+                .iter()
+                .find(|attr| attr.get("name").and_then(Value::as_str) == Some(name))?
+                .get("stringValue")?
+                .as_str()
+        };
+        let (Some(label), Some(toolchain_type)) = (
+            rule.get("name").and_then(Value::as_str),
+            attribute("toolchain_type"),
+        ) else {
+            continue;
+        };
+        let home = repo_of(label, None, &base.module.mapping, known);
+        let implementation = attribute("toolchain").map_or_else(
+            || home.clone(),
+            |target| repo_of(target, home.as_deref(), &base.module.mapping, known),
+        );
+        if [home, implementation]
+            .iter()
+            .any(|repo| repo.as_deref().is_none_or(|repo| touches(repo, &tainted)))
+        {
+            changed.push(ChangedToolchain {
+                label: label.to_owned(),
+                toolchain_type: toolchain_type.to_owned(),
+            });
+        }
+    }
+    Ok(changed)
+}
+
+pub(super) fn widen_toolchain_users(
+    repos: &BTreeSet<String>,
+    base: &Baseline,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+    widened: &mut Vec<WidenedScope>,
+    targets: &mut Vec<String>,
+) {
+    let found =
+        changed_toolchains(repos, base, workspace, runner, startup_options).and_then(|changed| {
+            let types: Vec<String> = changed
+                .iter()
+                .map(|toolchain| toolchain.toolchain_type.clone())
+                .collect::<BTreeSet<String>>()
+                .into_iter()
+                .collect();
+            if types.is_empty() {
+                return Ok(None);
+            }
+            let users = toolchain_users(&types, workspace, runner, startup_options)?;
+            Ok(Some((changed, types, users)))
+        });
+    match found {
+        Ok(None) => {}
+        Ok(Some((changed, types, users))) => {
+            let first = changed
+                .first()
+                .map_or("", |toolchain| toolchain.label.as_str());
+            let reason = match changed.len() {
+                1 => format!("changed external repos reach toolchain {first}"),
+                count => format!(
+                    "changed external repos reach toolchain {first} and {} more",
+                    count.saturating_sub(1)
+                ),
+            };
+            targets.extend(users);
+            widened.push(WidenedScope {
+                scope: rdeps_scope(&types),
+                reason,
+                repos: types,
+            });
+        }
+        Err(error) => push_widened(
+            widened,
+            "//...".to_owned(),
+            format!("cannot list the users of changed toolchains: {error}"),
+        ),
+    }
+}
+
+fn toolchain_users(
+    types: &[String],
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<Vec<String>, ResolveError> {
+    let expression = format!(
+        "kind(rule, rdeps(//..., set({}))) intersect //...",
+        quote_set(types)
+    );
+    run_partial_label_query_file(
+        &expression,
+        "users of changed toolchains",
+        workspace,
+        runner,
+        startup_options,
+    )
+}
+
+fn tainted(repos: &BTreeSet<String>, origins: &BTreeMap<String, String>) -> BTreeSet<String> {
+    let mut tainted = repos.clone();
+    loop {
+        let before = tainted.len();
+        let reached: Vec<String> = origins
+            .iter()
+            .filter(|(_, origin)| tainted.contains(*origin))
+            .map(|(repo, _)| repo.clone())
+            .collect();
+        tainted.extend(reached);
+        if tainted.len() == before {
+            return tainted;
+        }
+    }
+}
+
+fn touches(repo: &str, tainted: &BTreeSet<String>) -> bool {
+    if repo.is_empty() {
+        return false;
+    }
+    if tainted.contains(repo) {
+        return true;
+    }
+    match owner(repo) {
+        (module, Some(extension)) => {
+            tainted.contains(&module)
+                || tainted
+                    .iter()
+                    .any(|other| owner(other) == (module.clone(), Some(extension)))
+        }
+        (_, None) => false,
+    }
+}
+
+fn repo_of(
+    label: &str,
+    home: Option<&str>,
+    mapping: &BTreeMap<String, String>,
+    known: &BTreeMap<String, String>,
+) -> Option<String> {
+    if let Some(rest) = label.strip_prefix("@@") {
+        return Some(
+            rest.split_once("//")
+                .map_or(rest, |(repo, _)| repo)
+                .to_owned(),
+        );
+    }
+    let Some(rest) = label.strip_prefix('@') else {
+        return Some(home.unwrap_or_default().to_owned());
+    };
+    let apparent = rest.split_once("//").map_or(rest, |(repo, _)| repo);
+    let sibling = home.and_then(|home| match owner(home) {
+        (module, Some(extension)) => Some(format!("{module}+{extension}+{apparent}")),
+        (_, None) => None,
+    });
+    sibling
+        .filter(|repo| known.contains_key(repo))
+        .or_else(|| mapping.get(apparent).cloned())
+        .or_else(|| Some(format!("{apparent}+")).filter(|repo| known.contains_key(repo)))
+}

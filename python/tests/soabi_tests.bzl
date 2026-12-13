@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:python.bzl", "PYTHON_VERSION")
 
 _PY_CC_TOOLCHAIN_TYPE = "@rules_python//python/cc:toolchain_type"
@@ -54,5 +55,6 @@ def soabi_resolution_tests(name, soabi, target_under_test):
             name = "{}_{}_test".format(name, platform),
             size = "small",
             soabi = soabi,
+            target_compatible_with = platform_constraints(platform),
             target_under_test = target_under_test,
         )

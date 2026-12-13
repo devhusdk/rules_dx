@@ -1,6 +1,7 @@
 load("@rules_dx//cli/prebuilt:tools.bzl", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//core:platform_key.bzl", "only_on")
 load(":bundle.bzl", "python_tool_bundle")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
@@ -42,6 +43,7 @@ _PROJECTS = {
         project = _PROJECTS[tool][0] + ":pyproject.toml",
         python_files = "@{}//:files".format(_PLATFORMS[platform][1]),
         python_marker = "@{}//:BUILD.bazel".format(_PLATFORMS[platform][1]),
+        target_compatible_with = only_on(["//config:python_bundles_or_" + platform]),
         tool_main = "//core/quality/tools/python:{}_main.py".format(PYTHON_BUNDLE_TOOLS[tool].launcher),
         tool_modules = ["//core/quality/tools/python:tool_bootstrap.py"] + _MODULES.get(tool, []),
         uv_platform = _PLATFORMS[platform][0],

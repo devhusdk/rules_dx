@@ -27,6 +27,8 @@ config_setting(
 
 cross_tests_flag(name = "cross_tests")
 
+cross_tests_flag(name = "python_bundles")
+
 label_flag(
     name = "buf_breaking_against",
     build_setting_default = ":buf_breaking_none",

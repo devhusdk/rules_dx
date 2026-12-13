@@ -218,9 +218,9 @@ jobs:
           rm -rf "$out"
           mkdir -p "$out"
           target=//core/quality/tools/python_bundle:release_assets
-          bazel build "$target"
+          bazel build --//config:python_bundles "$target"
           root="$(bazel info execution_root)"
-          bazel cquery --output=files "$target" | while read -r built; do
+          bazel cquery --//config:python_bundles --output=files "$target" | while read -r built; do
             cp "$root/$built" "$out/"
           done
           for asset in "$out"/*.tar.gz; do
@@ -231,7 +231,7 @@ jobs:
             test "$(tar -tzf "$asset" | grep -cE "$want")" -eq 1 || { echo "$asset has no single bin/ launcher" >&2; exit 1; }
           done
           bazel test //tools/testing:python_action_replay_test
-          bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" "$target"
+          bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" --//config:python_bundles "$target"
           ls -l "$out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

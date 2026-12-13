@@ -12,11 +12,10 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+exports_files(["grpcio_upb_encode_clang_cl_arm64.patch"])
+
 exports_files(
-    [
-        "grpcio_upb_encode_clang_cl_arm64.patch",
-        "package_tests.bzl",
-    ],
+    ["package_tests.bzl"],
     visibility = ["//:__subpackages__"],
 )
 

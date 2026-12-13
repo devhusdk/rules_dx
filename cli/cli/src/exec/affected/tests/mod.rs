@@ -3,6 +3,7 @@ mod execution;
 mod keys;
 mod plans;
 mod selection;
+mod shadow;
 
 use super::super::test_support::Harness;
 use super::model::*;

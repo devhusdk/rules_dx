@@ -434,6 +434,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         let mut next = invocation.clone();
         next.affected = false;
         next.shadow = false;
+        widen_shadow_scope(&mut next);
         let code = if invocation.output == OutputMode::Json {
             let mut affected = plan.json(invocation.command);
             set_field(&mut affected, "shadow", json!(true));
@@ -570,6 +571,12 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     let code = exit_after_finish(code, injector.finish());
     save_baseline(code, pending, err);
     code
+}
+
+fn widen_shadow_scope(next: &mut Invocation) {
+    if next.coverage && next.targets.is_empty() {
+        next.targets = vec!["//...".to_owned()];
+    }
 }
 
 fn announce(plan: &AffectedPlan, err: &mut dyn Write) {

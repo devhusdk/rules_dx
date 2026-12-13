@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/hermetic-llvm#1000
+Upstream: hermeticbuild/hermetic-llvm#1000, hermeticbuild/hermetic-llvm#1055
 
 --- a/tests/runtime_reset/BUILD.bazel
 +++ b/tests/runtime_reset/BUILD.bazel
@@ -64,3 +64,251 @@ Upstream: hermeticbuild/hermetic-llvm#1000
      )
  
      if sanitizers == False:
+diff --git a/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel b/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel
+index 498dee7..c901eb3 100644
+--- a/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel
++++ b/3rd_party/llvm-project/x.x/libcxx/libcxx.BUILD.bazel
+@@ -7,6 +7,7 @@ load("@llvm//3rd_party/llvm-project/22.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEA
+ load("@llvm//3rd_party/llvm-project/23.x/libcxx:libcxx_headers.bzl", "LIBCXX_HEADERS_FILES_23")
+ load("@llvm//runtimes/cxxstdlib:libcxx_headers.bzl", "split_libcxx_headers")
+ load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_asan_shared_library")
++load("@llvm//toolchain/runtimes:cc_runtime_stage0_deps.bzl", "cc_runtime_stage0_deps")
+ load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_asan_static_library", "cc_runtime_stage0_static_library")
+ load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
+ load("@rules_cc//cc:cc_library.bzl", "cc_library")
+@@ -588,6 +589,19 @@ copy_file(
+     visibility = ["//visibility:public"],
+ )
+ 
++cc_runtime_stage0_deps(
++    # Only :windows_static reads the linkmode, so elsewhere the shared runtime
++    # links the objects of the static one.
++    name = "libcxx.stage0_deps",
++    linkmode = select({
++        "@platforms//os:windows": "dynamic",
++        "//conditions:default": "static",
++    }),
++    deps = [
++        ":libcxx",
++    ],
++)
++
+ cc_runtime_stage1_asan_shared_library(
+     name = "libcxx.shared.default",
+     shared_lib_name = "libc++.so.1",
+@@ -596,7 +610,7 @@ cc_runtime_stage1_asan_shared_library(
+     ],
+     visibility = ["//visibility:public"],
+     deps = [
+-        ":libcxx",
++        ":libcxx.stage0_deps",
+     ],
+ )
+ 
+diff --git a/3rd_party/llvm-project/x.x/libunwind/libunwind.BUILD.bazel b/3rd_party/llvm-project/x.x/libunwind/libunwind.BUILD.bazel
+index a197ba5..5d2a44a 100644
+--- a/3rd_party/llvm-project/x.x/libunwind/libunwind.BUILD.bazel
++++ b/3rd_party/llvm-project/x.x/libunwind/libunwind.BUILD.bazel
+@@ -1,6 +1,7 @@
+ load("@bazel_skylib//lib:selects.bzl", "selects")
+ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+ load("@llvm//toolchain/runtimes:cc_runtime_shared_library.bzl", "cc_runtime_stage1_shared_library")
++load("@llvm//toolchain/runtimes:cc_runtime_stage0_deps.bzl", "cc_runtime_stage0_deps")
+ load("@llvm//toolchain/runtimes:cc_runtime_static_library.bzl", "cc_runtime_stage0_static_library")
+ load("@rules_cc//cc:cc_library.bzl", "cc_library")
+ 
+@@ -180,6 +181,19 @@ copy_file(
+     visibility = ["//visibility:public"],
+ )
+ 
++cc_runtime_stage0_deps(
++    # Only :windows_static reads the linkmode, so elsewhere the shared runtime
++    # links the objects of the static one.
++    name = "libunwind.stage0_deps",
++    linkmode = select({
++        "@platforms//os:windows": "dynamic",
++        "//conditions:default": "static",
++    }),
++    deps = [
++        ":libunwind",
++    ],
++)
++
+ # Stage1 because libunwind.so must have CRTs
+ cc_runtime_stage1_shared_library(
+     name = "libunwind.shared",
+@@ -189,6 +203,6 @@ cc_runtime_stage1_shared_library(
+     ],
+     visibility = ["//visibility:public"],
+     deps = [
+-        ":libunwind",
++        ":libunwind.stage0_deps",
+     ],
+ )
+diff --git a/tests/stage0_deps/BUILD.bazel b/tests/stage0_deps/BUILD.bazel
+new file mode 100644
+index 0000000..0b04793
+--- /dev/null
++++ b/tests/stage0_deps/BUILD.bazel
+@@ -0,0 +1,32 @@
++load("//toolchain/runtimes:cc_runtime_stage0_deps.bzl", "cc_runtime_stage0_deps")
++load(":stage0_deps_test.bzl", "cc_probe", "stage0_deps_roots", "stage0_deps_test", "stage0_static_deps", "stage1_shared_deps")
++
++cc_probe(name = "probe")
++
++cc_runtime_stage0_deps(
++    name = "probe.stage0_deps",
++    linkmode = "static",
++    deps = [":probe"],
++)
++
++stage0_static_deps(
++    name = "static",
++    deps = [":probe"],
++)
++
++stage1_shared_deps(
++    name = "shared",
++    deps = [":probe.stage0_deps"],
++)
++
++stage0_deps_roots(
++    name = "roots",
++    shared = ":shared",
++    static = ":static",
++    tags = ["manual"],
++)
++
++stage0_deps_test(
++    name = "stage0_deps_test",
++    target_under_test = ":roots",
++)
+diff --git a/tests/stage0_deps/stage0_deps_test.bzl b/tests/stage0_deps/stage0_deps_test.bzl
+new file mode 100644
+index 0000000..d9c50b3
+--- /dev/null
++++ b/tests/stage0_deps/stage0_deps_test.bzl
+@@ -0,0 +1,64 @@
++"""Tests that a stage1 shared runtime compiles its deps with the stage0 static runtime."""
++
++load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
++load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
++load("@with_cfg.bzl", "with_cfg")
++load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "configure_builder_for_runtimes")
++
++def _cc_probe_impl(ctx):
++    out = ctx.actions.declare_file(ctx.label.name + ".txt")
++    ctx.actions.write(out, "")
++    return [CcInfo(), DefaultInfo(files = depset([out]))]
++
++cc_probe = rule(
++    implementation = _cc_probe_impl,
++)
++
++def _deps_files_impl(ctx):
++    return [DefaultInfo(files = depset(transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps]))]
++
++_deps_files = rule(
++    implementation = _deps_files_impl,
++    attrs = {"deps": attr.label_list()},
++)
++
++stage0_static_deps, _stage0_static_deps_internal = configure_builder_for_runtimes(
++    with_cfg(_deps_files),
++    "stage0",
++).build()
++
++stage1_shared_deps, _stage1_shared_deps_internal = configure_builder_for_runtimes(
++    with_cfg(_deps_files),
++    "stage1",
++    "dynamic",
++).build()
++
++Stage0DepsRootsInfo = provider(
++    doc = "Output roots of the probe reached through a static and a shared runtime.",
++    fields = ["shared", "static"],
++)
++
++def _roots(target):
++    return [file.root.path for file in target[DefaultInfo].files.to_list()]
++
++def _stage0_deps_roots_impl(ctx):
++    return [Stage0DepsRootsInfo(
++        shared = _roots(ctx.attr.shared),
++        static = _roots(ctx.attr.static),
++    )]
++
++stage0_deps_roots = rule(
++    implementation = _stage0_deps_roots_impl,
++    attrs = {
++        "shared": attr.label(),
++        "static": attr.label(),
++    },
++)
++
++def _stage0_deps_test_impl(ctx):
++    env = analysistest.begin(ctx)
++    roots = analysistest.target_under_test(env)[Stage0DepsRootsInfo]
++    asserts.equals(env, roots.static, roots.shared)
++    return analysistest.end(env)
++
++stage0_deps_test = analysistest.make(_stage0_deps_test_impl)
+diff --git a/toolchain/runtimes/BUILD.bazel b/toolchain/runtimes/BUILD.bazel
+index f0c2534..4c5a1e2 100644
+--- a/toolchain/runtimes/BUILD.bazel
++++ b/toolchain/runtimes/BUILD.bazel
+@@ -323,6 +323,13 @@ bzl_library(
+     ],
+ )
+ 
++bzl_library(
++    name = "cc_runtime_stage0_deps",
++    srcs = ["cc_runtime_stage0_deps.bzl"],
++    visibility = ["//visibility:public"],
++    deps = ["@rules_cc//cc/common"],
++)
++
+ bzl_library(
+     name = "cc_runtime_shared_library",
+     srcs = ["cc_runtime_shared_library.bzl"],
+diff --git a/toolchain/runtimes/cc_runtime_stage0_deps.bzl b/toolchain/runtimes/cc_runtime_stage0_deps.bzl
+new file mode 100644
+index 0000000..318a60a
+--- /dev/null
++++ b/toolchain/runtimes/cc_runtime_stage0_deps.bzl
+@@ -0,0 +1,35 @@
++"""Compiles runtime libraries in the stage0 configuration for later-stage runtimes."""
++
++load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
++load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
++
++_LINKMODE = "//runtimes:linkmode"
++_RUNTIME_STAGE = "//toolchain:runtime_stage"
++
++def _stage0_deps_transition_impl(_settings, attr):
++    return {
++        _LINKMODE: attr.linkmode,
++        _RUNTIME_STAGE: "stage0",
++    }
++
++_stage0_deps_transition = transition(
++    implementation = _stage0_deps_transition_impl,
++    inputs = [],
++    outputs = [_LINKMODE, _RUNTIME_STAGE],
++)
++
++def _cc_runtime_stage0_deps_impl(ctx):
++    return [
++        cc_common.merge_cc_infos(cc_infos = [dep[CcInfo] for dep in ctx.attr.deps]),
++        DefaultInfo(files = depset(transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps])),
++    ]
++
++cc_runtime_stage0_deps = rule(
++    doc = "Forwards deps compiled in the stage0 configuration with the linkmode their compile reads.",
++    implementation = _cc_runtime_stage0_deps_impl,
++    attrs = {
++        "deps": attr.label_list(cfg = _stage0_deps_transition, providers = [CcInfo]),
++        "linkmode": attr.string(mandatory = True, values = ["dynamic", "static"]),
++    },
++    provides = [CcInfo],
++)

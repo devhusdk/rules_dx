@@ -254,6 +254,11 @@ test_suite(
     tests = ["@llvm//tests/stage0_features:stage0_features_test"],
 )
 
+test_suite(
+    name = "stage0_deps_test",
+    tests = ["@llvm//tests/stage0_deps:stage0_deps_test"],
+)
+
 real_source_target(
     name = "corpus_starlark",
     testonly = True,

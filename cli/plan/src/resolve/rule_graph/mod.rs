@@ -15,12 +15,16 @@ mod splice;
 mod test_selection;
 #[cfg(test)]
 mod tests;
+mod unfetched;
 mod unloaded;
 
 pub use reach::Chain;
 pub(crate) use records::compact;
 pub(crate) use scope::{apparent_repo_matches, is_pattern};
 pub(crate) use splice::{record_names, splice};
+pub use unfetched::GraphTiming;
+pub(crate) use unfetched::{Completed, complete};
+pub(crate) use unloaded::package_errors;
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
 
@@ -47,8 +51,9 @@ const UNCHECKED_KINDS: [&str; 5] = [
     "test_suite",
 ];
 
-pub const QUERY_FLAGS: [&str; 8] = [
+pub const QUERY_FLAGS: [&str; 9] = [
     "--keep_going",
+    "--repository_disable_download",
     "--output=streamed_jsonproto",
     "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",
     "--noproto:default_values",

@@ -1,5 +1,6 @@
 use super::*;
 use crate::resolve::FakeQuery;
+use crate::resolve::RuleGraph;
 use crate::resolve::rule_graph;
 use dx_test_scratch::write_settled as write;
 use dx_testing::cli::{graph_rule, graph_stdout};
@@ -390,4 +391,119 @@ fn a_cache_hit_serves_the_entry() {
     drop(query.run_query(&graph_argv(), root).unwrap());
     assert_eq!(fake.calls(), []);
     assert_eq!(query.served_graph(), Some(seed));
+}
+
+fn partial(stdout: &str, stderr: &str) -> QueryResult {
+    QueryResult {
+        code: Some(KEEP_GOING_PARTIAL),
+        stdout: stdout.as_bytes().to_vec(),
+        stderr: stderr.as_bytes().to_vec(),
+    }
+}
+
+#[test]
+fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let definition = serde_json::json!({
+        "canonicalName": "+ext+x",
+        "repoRuleBzlLabel": "@@//pkg:defs.bzl",
+        "attribute": [
+            {"name": "build_script", "type": "LABEL", "stringValue": "//other:b"},
+            {"name": "deps", "type": "LABEL_LIST", "stringListValue": ["@@y+//:dep"]},
+            {"name": "build_file_content", "type": "STRING",
+             "stringValue": "deps = [\"@sib//:s\", \"not a label\"]"},
+        ],
+    });
+    let sibling = serde_json::json!({"canonicalName": "+ext+sib"});
+    let stderr = format!(
+        "ERROR: {0}/pkg/BUILD.bazel:1:1: no such package '@@+ext+x//': download is disabled\n\
+         ERROR: {0}/pkg/BUILD.bazel:2:1: no such package '@@m+//': download is disabled\n",
+        root.display()
+    );
+    let listed = lines(&[
+        ("//pkg:a", &["@x//:lib", "//pkg:a.py"]),
+        ("//pkg:c", &["@m//:lib"]),
+        ("//other:b", &["//other:b.py"]),
+    ]);
+    let fake = FakeQuery::new(vec![
+        partial(&listed, &stderr),
+        FakeQuery::ok(r#"{"x": "+ext+x", "y": "y+", "m": "m+"}"#),
+        FakeQuery::ok(&format!("{definition}\n{sibling}\n")),
+        FakeQuery::failed("ERROR: still unavailable on this host\n"),
+        partial(&listed, &stderr),
+        FakeQuery::ok(&lines(&[
+            ("@y//:dep", &["//other:b.py"]),
+            ("@@+ext+sib//:s", &["//other:s.py"]),
+        ])),
+        FakeQuery::ok("{\"\": \"\", \"dep\": \"y+\", \"m\": \"m+\"}\n"),
+    ]);
+    let query = PersistentGraphQuery::new(&fake);
+    let graph = RuleGraph::load(root, &query, &[]).expect("partial graph loads");
+    let expressions = fake.expressions();
+    assert_eq!(expressions.len(), 7, "{expressions:?}");
+    assert_eq!(expressions[1], "");
+    let fetch = &fake.calls()[3].0;
+    assert!(fetch.contains(&"fetch".to_owned()), "{fetch:?}");
+    assert!(!fetch.contains(&"--repository_disable_download".to_owned()));
+    assert_eq!(
+        expressions[5],
+        full("set(\"@@+ext+sib//:s\" \"@@y+//:dep\" \"@y//:dep\")")
+    );
+    assert!(
+        fake.calls()[5]
+            .0
+            .contains(&"--repository_disable_download".to_owned())
+    );
+    assert_eq!(expressions[6], "m+");
+    assert_eq!(graph.unloaded_packages(), Vec::<String>::new());
+    let seeds = |label: &str| graph.affected(&[label.to_owned()]);
+    assert!(seeds("//other:b").contains(&"//pkg:a".to_owned()));
+    assert!(seeds("//other:b.py").contains(&"//pkg:a".to_owned()));
+    assert!(seeds("//other:s.py").contains(&"//pkg:a".to_owned()));
+    assert!(seeds("//pkg:defs.bzl").contains(&"//pkg:a".to_owned()));
+    assert!(seeds("@@y+//:BUILD").contains(&"//pkg:c".to_owned()));
+    assert!(!seeds("//other:s.py").contains(&"//pkg:c".to_owned()));
+    let timing = query.graph_timing().expect("a run query is timed");
+    assert_eq!((timing.fetched, timing.rounds, timing.unfetched), (2, 1, 2));
+    let warm = FakeQuery::new(Vec::new());
+    let cached = PersistentGraphQuery::new(&warm)
+        .run_query(&graph_argv(), root)
+        .unwrap();
+    assert_eq!(cached.code, Some(0i32), "no workspace package failed");
+    assert_eq!(warm.calls(), []);
+}
+
+#[test]
+fn a_package_that_fails_to_load_is_kept_and_queried_again_on_the_next_change() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let fake = FakeQuery::new(vec![partial(
+        &lines(&[("//pkg:a", &["//pkg:a.py"])]),
+        &format!(
+            "ERROR: {}/other/BUILD.bazel:1:1: name 'nope' is not defined\n",
+            root.display()
+        ),
+    )]);
+    let query = PersistentGraphQuery::new(&fake);
+    drop(query.run_query(&graph_argv(), root).unwrap());
+    let seed = query.served_graph().expect("a partial graph is kept");
+    let warm = FakeQuery::new(Vec::new());
+    let graph = RuleGraph::load(root, &PersistentGraphQuery::new(&warm), &[]).expect("cached");
+    assert_eq!(warm.calls(), []);
+    assert_eq!(graph.unloaded_packages(), ["//other"]);
+    write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
+    let edited = FakeQuery::new(vec![FakeQuery::ok(&lines(&[
+        ("//pkg:a", &["//pkg:a.py"]),
+        ("//other:b", &["//other:b.py"]),
+    ]))]);
+    let got = seeded(root, seed, &edited);
+    assert_eq!(
+        edited.expressions(),
+        [full(
+            "siblings(\"//other:BUILD.bazel\") + siblings(\"//pkg:BUILD.bazel\")"
+        )]
+    );
+    assert_eq!(got.code, Some(0i32));
+    assert_eq!(got.stderr, b"");
 }

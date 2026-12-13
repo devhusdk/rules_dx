@@ -94,6 +94,11 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
     fn served_graph(&self) -> Option<Vec<u8>> {
         self.inner.served_graph()
     }
+
+    #[inline]
+    fn graph_timing(&self) -> Option<super::GraphTiming> {
+        self.inner.graph_timing()
+    }
 }
 
 fn cache_key(argv: &[String]) -> Option<Vec<String>> {

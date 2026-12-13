@@ -70,6 +70,11 @@ impl QueryRunner for RepositoryOptionsQuery<'_> {
     fn served_graph(&self) -> Option<Vec<u8>> {
         self.inner.served_graph()
     }
+
+    #[inline]
+    fn graph_timing(&self) -> Option<super::GraphTiming> {
+        self.inner.graph_timing()
+    }
 }
 
 #[must_use]

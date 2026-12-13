@@ -19,8 +19,8 @@ use dx_plan::args::{Command, Invocation, TagFilter};
 use dx_plan::plan::registry;
 use dx_plan::resolve::base::{PlanError, affected_base};
 use dx_plan::resolve::{
-    Baseline, BaselineStore as _, Comparison, QueryRunner, RuleGraph, baseline_id, baseline_key,
-    compare, exclude, head_state, resolve, seed_repos,
+    Baseline, BaselineStore as _, Comparison, GraphTiming, QueryRunner, RuleGraph, baseline_id,
+    baseline_key, compare, exclude, head_state, resolve, seed_repos,
 };
 use dx_process::rc::BazelRcPolicy;
 use model::{
@@ -163,18 +163,21 @@ fn resolve_plan(
         ),
         _ => None,
     };
-    if let Some(repos) = seed {
-        match store.load(&graph_key) {
-            Ok(Some(graph)) => query_runner.offer_graph(graph, Some(repos)),
-            Ok(None) => {}
-            Err(error) => dx_output::write_stderr(
+    let offered = match store.load(&graph_key) {
+        Ok(graph) => graph,
+        Err(error) => {
+            dx_output::write_stderr(
                 err,
                 format_args!(
                     "dx: warning: affected: cannot load the rule graph: {}\n",
                     error.message()
                 ),
-            ),
+            );
+            None
         }
+    };
+    if let Some(graph) = offered.clone() {
+        query_runner.offer_graph(graph, seed);
     }
     let mut keys = vec![key];
     if invocation.command == Command::Check && invocation.coverage {
@@ -182,12 +185,7 @@ fn resolve_plan(
         plain.coverage = false;
         keys.push(baseline_key_of(&plain));
     }
-    let pending = head.ok().map(|head| Pending {
-        blob: head.encode(),
-        graph: None,
-        keys,
-        store,
-    });
+    let pending = head.ok().map(|head| head.encode());
     let mut plan = plan(
         invocation.command,
         workspace,
@@ -227,13 +225,45 @@ fn resolve_plan(
         )?;
     }
     plan.queried_bazel = query_runner.bazel_runs() != runs;
-    let graph = query_runner.served_graph();
-    Ok((plan, pending.map(|pending| Pending { graph, ..pending })))
+    if text && let Some(timing) = query_runner.graph_timing() {
+        dx_output::write_stderr(err, format_args!("{}\n", timing_line(&timing)));
+    }
+    if let Some(graph) = query_runner
+        .served_graph()
+        .filter(|graph| offered.as_ref() != Some(graph))
+    {
+        save_graph(&store, &keys, &graph, err);
+    }
+    Ok((plan, pending.map(|blob| Pending { blob, keys, store })))
+}
+
+fn timing_line(timing: &GraphTiming) -> String {
+    format!(
+        "dx: affected: rule graph query took {:.1}s; fetched for {} targets that use unfetched repos, {} repos left unfetched, {:.1}s in {} queries for the labels their definitions name",
+        timing.query.as_secs_f64(),
+        timing.fetched,
+        timing.unfetched,
+        timing.closure.as_secs_f64(),
+        timing.rounds
+    )
+}
+
+fn save_graph(store: &Baselines, keys: &[String], graph: &[u8], err: &mut dyn Write) {
+    for key in keys {
+        if let Err(error) = store.save(&baseline_key(&[key, "rule-graph"]), graph) {
+            dx_output::write_stderr(
+                err,
+                format_args!(
+                    "dx: warning: affected: cannot save the rule graph: {}\n",
+                    error.message()
+                ),
+            );
+        }
+    }
 }
 
 struct Pending {
     blob: Vec<u8>,
-    graph: Option<Vec<u8>>,
     keys: Vec<String>,
     store: Baselines,
 }
@@ -283,19 +313,6 @@ fn save_baseline(code: i32, pending: Option<Pending>, err: &mut dyn Write) {
         return;
     };
     for key in &pending.keys {
-        if let Some(graph) = &pending.graph
-            && let Err(error) = pending
-                .store
-                .save(&baseline_key(&[key, "rule-graph"]), graph)
-        {
-            dx_output::write_stderr(
-                err,
-                format_args!(
-                    "dx: warning: affected: cannot save the rule graph: {}\n",
-                    error.message()
-                ),
-            );
-        }
         if let Err(error) = pending.store.save(key, &pending.blob) {
             dx_output::write_stderr(
                 err,

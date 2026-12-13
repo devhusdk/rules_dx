@@ -236,6 +236,34 @@ fn a_green_run_saves_its_rule_graph_and_the_next_run_queries_only_the_changed_pa
 }
 
 #[test]
+fn a_red_run_without_a_baseline_still_saves_its_rule_graph_for_the_next_run() {
+    let dir = repo();
+    let root = dir.path();
+    write(root, "a/a.txt", "changed\n").unwrap();
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    let runner = GitRunner::new(&[&graph(), &graph()]);
+    let resolve = || {
+        let cached = PersistentGraphQuery::new(&runner);
+        let (plan, pending) =
+            resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
+        save_baseline(1, pending, &mut Vec::new());
+        plan.json(Command::Test)
+    };
+    let first = resolve();
+    write(root, "a/new.txt", "new\n").unwrap();
+    let second = resolve();
+    assert_eq!(second["base"], json!("none"));
+    assert_eq!(
+        *runner.expressions.borrow(),
+        [
+            "let graph = deps(//...) in kind('rule', $graph) + buildfiles($graph)",
+            "let graph = deps(siblings(\"//a:BUILD.bazel\")) in kind('rule', $graph) + buildfiles($graph)"
+        ]
+    );
+    assert_eq!(second["targets"], first["targets"]);
+}
+
+#[test]
 fn check_json_reports_the_selected_tests() {
     let dir = repo();
     write(dir.path(), "a/a.txt", "changed\n").unwrap();

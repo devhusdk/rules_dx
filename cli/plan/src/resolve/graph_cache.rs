@@ -4,12 +4,16 @@ use core::fmt::{self, Write as _};
 use core::num::NonZeroUsize;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use super::changed::digest_table;
 use super::changed::module_overrides;
 use super::module_scan::ModuleScan;
-use super::rule_graph::{compact, is_graph_query, packages_argv, record_names, splice};
+use super::rule_graph::{
+    Completed, GraphTiming, compact, complete, is_graph_query, package_errors, packages_argv,
+    record_names, splice,
+};
+use super::types::KEEP_GOING_PARTIAL;
 use super::{QueryResult, QueryRunner, SeedRepos};
 use crate::stamp_key::{self, Host};
 use dx_adopt::load_graph;
@@ -25,7 +29,7 @@ use std::panic;
 use std::sync::{LazyLock, Mutex};
 use std::thread;
 
-const FORMAT: &str = "dx-rule-graph-v9";
+const FORMAT: &str = "dx-rule-graph-v10";
 
 const KEEP: usize = 4;
 
@@ -37,6 +41,7 @@ pub struct PersistentGraphQuery<'runner> {
     inner: &'runner dyn QueryRunner,
     seed: RefCell<Option<(Vec<u8>, Option<SeedRepos>)>>,
     served: RefCell<Option<Vec<u8>>>,
+    timing: RefCell<Option<GraphTiming>>,
 }
 
 impl fmt::Debug for PersistentGraphQuery<'_> {
@@ -56,6 +61,7 @@ impl<'runner> PersistentGraphQuery<'runner> {
             inner,
             seed: RefCell::new(None),
             served: RefCell::new(None),
+            timing: RefCell::new(None),
         }
     }
 }
@@ -195,34 +201,40 @@ impl QueryRunner for PersistentGraphQuery<'_> {
         if let Some(body) = cache.read()
             && let Some(seed) = Seed::unpack(&body)
         {
-            let stdout = seed.records.to_vec();
+            let result = answer(seed.records.to_vec(), seed.failed);
             *self.served.borrow_mut() = Some(body);
-            return Ok(answer(stdout));
+            return Ok(result);
         }
         if let Some(head) = head.as_deref()
-            && let Some((loads, records)) = self.refresh(argv, cwd, head)?
+            && let Some(fresh) = self.refresh(argv, cwd, head)?
         {
-            self.keep(&cache, head, &loads, &records);
-            return Ok(answer(records));
+            self.keep(&cache, head, &fresh.loads, &fresh.failed, &fresh.records);
+            return Ok(answer(fresh.records, &fresh.failed));
         }
         let file = argv
             .last()
             .and_then(|expression| with_loads(expression))
             .and_then(|expression| query_file(&expression));
-        let mut result = match &file {
-            Some(file) => self
-                .inner
-                .run_query(&packages_argv(argv, file.path()), cwd)?,
-            None => self.inner.run_query(argv, cwd)?,
+        let start = Instant::now();
+        let run = || match &file {
+            Some(file) => self.inner.run_query(&packages_argv(argv, file.path()), cwd),
+            None => self.inner.run_query(argv, cwd),
         };
-        if result.code == Some(0i32) {
+        let completed = self.complete(argv, cwd, &run, &[], start)?;
+        let mut result = completed.result;
+        let errors = if result.code == Some(0i32) {
+            Some(Vec::new())
+        } else {
+            package_errors(cwd, &result.stderr)
+        };
+        if let Some(errors) = errors.filter(|_| completed.described) {
             let text = core::str::from_utf8(&result.stdout).ok();
             let loads = text.map(loads_of).unwrap_or_default();
             if let Some(records) = text.and_then(compact) {
                 result.stdout = records;
             }
             if let Some(head) = head.as_deref() {
-                self.keep(&cache, head, &loads, &result.stdout);
+                self.keep(&cache, head, &loads, &failed_text(&errors), &result.stdout);
             }
         }
         Ok(result)
@@ -237,21 +249,48 @@ impl QueryRunner for PersistentGraphQuery<'_> {
     fn served_graph(&self) -> Option<Vec<u8>> {
         self.served.borrow().clone()
     }
+
+    #[inline]
+    fn graph_timing(&self) -> Option<GraphTiming> {
+        *self.timing.borrow()
+    }
+}
+
+struct Fresh {
+    failed: String,
+    loads: String,
+    records: Vec<u8>,
 }
 
 impl PersistentGraphQuery<'_> {
-    fn keep(&self, cache: &GraphCache, head: &str, loads: &str, records: &[u8]) {
-        let body = pack(head, loads, records);
+    fn keep(&self, cache: &GraphCache, head: &str, loads: &str, failed: &str, records: &[u8]) {
+        let body = pack(head, loads, failed, records);
         cache.write(&body);
         *self.served.borrow_mut() = Some(body);
     }
 
-    fn refresh(
+    fn complete(
         &self,
         argv: &[String],
         cwd: &Path,
-        head: &str,
-    ) -> io::Result<Option<(String, Vec<u8>)>> {
+        run: &dyn Fn() -> io::Result<QueryResult>,
+        asked: &[String],
+        start: Instant,
+    ) -> io::Result<Completed> {
+        let first = run()?;
+        let query = start.elapsed();
+        let completed = complete(self.inner, argv, cwd, run, first, asked)?;
+        *self.timing.borrow_mut() = Some(GraphTiming {
+            closure: start.elapsed().saturating_sub(query),
+            fetched: completed.fetched,
+            query,
+            rounds: completed.rounds,
+            unfetched: completed.unfetched,
+        });
+        Ok(completed)
+    }
+
+    fn refresh(&self, argv: &[String], cwd: &Path, head: &str) -> io::Result<Option<Fresh>> {
         let offered = self.seed.borrow();
         let Some((graph, repos)) = offered.as_ref() else {
             return Ok(None);
@@ -260,39 +299,98 @@ impl PersistentGraphQuery<'_> {
             return Ok(None);
         };
         let expression = argv.last().map_or("", String::as_str);
-        let Some(Stale { packages, terms }) =
-            stale_packages(&seed, head, cwd, repos.as_ref(), expression)
+        let Some(Stale {
+            labels,
+            packages,
+            terms,
+        }) = stale_packages(&seed, head, cwd, repos.as_ref(), expression)
         else {
             return Ok(None);
         };
         if packages.is_empty() && terms.is_empty() {
-            return Ok(Some((seed.loads.to_owned(), seed.records.to_vec())));
+            return Ok(Some(Fresh {
+                failed: seed.failed.to_owned(),
+                loads: seed.loads.to_owned(),
+                records: seed.records.to_vec(),
+            }));
         }
         let mut fresh = String::new();
+        let mut failed: Vec<&str> = failed_entries(seed.failed)
+            .filter(|(package, _)| !packages.contains(&format!("//{package}")))
+            .map(|(_, line)| line)
+            .collect();
+        let mut errors = Vec::new();
         if !terms.is_empty() {
             let Some(file) = query_file(&loads_query(&format!("deps({})", terms.join(" + "))))
             else {
                 return Ok(None);
             };
-            let result = self
-                .inner
-                .run_query(&packages_argv(argv, file.path()), cwd)?;
+            let start = Instant::now();
+            let run = || self.inner.run_query(&packages_argv(argv, file.path()), cwd);
+            let completed = self.complete(argv, cwd, &run, &labels, start)?;
+            let result = completed.result;
+            let found = if result.code == Some(0i32) {
+                Some(Vec::new())
+            } else {
+                package_errors(cwd, &result.stderr)
+            };
             let text = String::from_utf8(result.stdout).ok();
-            match text.filter(|_| result.code == Some(0i32)) {
-                Some(text) => fresh = text,
-                None => return Ok(None),
+            match (text, found) {
+                (Some(text), Some(found)) if completed.described => {
+                    fresh = text;
+                    errors = found;
+                }
+                _ => return Ok(None),
             }
         }
+        let added = failed_text(&errors);
+        failed.extend(added.lines());
         let loads = merge_loads(seed.loads, &loads_of(&fresh));
-        Ok(splice(seed.records, &fresh, &packages).map(|records| (loads, records)))
+        Ok(
+            splice(seed.records, &fresh, &packages).map(|records| Fresh {
+                failed: failed.iter().flat_map(|line| [*line, "\n"]).collect(),
+                loads,
+                records,
+            }),
+        )
     }
 }
 
-fn answer(stdout: Vec<u8>) -> QueryResult {
+fn failed_text(errors: &[(String, String)]) -> String {
+    errors
+        .iter()
+        .flat_map(|(package, line)| [package.as_str(), "\t", line.as_str(), "\n"])
+        .collect()
+}
+
+fn failed_entries(failed: &str) -> impl Iterator<Item = (&str, &str)> {
+    failed
+        .lines()
+        .filter_map(|line| line.split_once('\t').map(|(package, _)| (package, line)))
+}
+
+fn answer(stdout: Vec<u8>, failed: &str) -> QueryResult {
+    let stderr: String = failed
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .flat_map(|(package, line)| {
+            [
+                "ERROR: package contains errors: ",
+                package,
+                ": ",
+                line,
+                "\n",
+            ]
+        })
+        .collect();
     QueryResult {
-        code: Some(0),
+        code: Some(if stderr.is_empty() {
+            0
+        } else {
+            KEEP_GOING_PARTIAL
+        }),
         stdout,
-        stderr: Vec::new(),
+        stderr: stderr.into_bytes(),
     }
 }
 
@@ -309,7 +407,7 @@ fn with_loads(expression: &str) -> Option<String> {
     Some(loads_query(deps))
 }
 
-fn loads_query(deps: &str) -> String {
+pub(crate) fn loads_query(deps: &str) -> String {
     format!("let graph = {deps} in kind('rule', $graph) + buildfiles($graph)")
 }
 
@@ -364,13 +462,20 @@ fn merge_loads(seed: &str, fresh: &str) -> String {
     out
 }
 
-fn pack(manifest: &str, loads: &str, records: &[u8]) -> Vec<u8> {
-    let mut body = format!("{}\n{manifest}{}\n{loads}", manifest.len(), loads.len()).into_bytes();
+fn pack(manifest: &str, loads: &str, failed: &str, records: &[u8]) -> Vec<u8> {
+    let mut body = format!(
+        "{}\n{manifest}{}\n{loads}{}\n{failed}",
+        manifest.len(),
+        loads.len(),
+        failed.len()
+    )
+    .into_bytes();
     body.extend_from_slice(records);
     body
 }
 
 struct Seed<'a> {
+    failed: &'a str,
     loads: &'a str,
     manifest: &'a str,
     records: &'a [u8],
@@ -379,8 +484,10 @@ struct Seed<'a> {
 impl<'a> Seed<'a> {
     fn unpack(body: &'a [u8]) -> Option<Self> {
         let (manifest, rest) = sized(body)?;
-        let (loads, records) = sized(rest)?;
+        let (loads, rest) = sized(rest)?;
+        let (failed, records) = sized(rest)?;
         Some(Seed {
+            failed: core::str::from_utf8(failed).ok()?,
             loads: core::str::from_utf8(loads).ok()?,
             manifest: core::str::from_utf8(manifest).ok()?,
             records,
@@ -444,6 +551,7 @@ impl<'a> Listing<'a> {
 }
 
 struct Stale {
+    labels: Vec<String>,
     packages: BTreeSet<String>,
     terms: Vec<String>,
 }
@@ -587,7 +695,12 @@ fn stale_packages(
     if reaches_repos(&bzls, workspace)? {
         return None;
     }
-    let mut stale: BTreeSet<String> = packages.iter().map(|dir| format!("//{dir}")).collect();
+    let mut stale: BTreeSet<String> = packages
+        .iter()
+        .map(String::as_str)
+        .chain(failed_entries(seed.failed).map(|(package, _)| package))
+        .map(|dir| format!("//{dir}"))
+        .collect();
     let labels: HashSet<String> = bzls.iter().map(|path| bzl_label(path)).collect();
     let changed = repos
         .map(|repos| &repos.changed)
@@ -632,17 +745,17 @@ fn stale_packages(
             Some(format!("siblings({label})"))
         })
         .collect();
-    terms.extend(
-        names
-            .iter()
-            .filter(|name| {
-                !name.starts_with("//")
-                    && name
-                        .split_once(':')
-                        .is_some_and(|(package, _)| stale.contains(package))
-            })
-            .map(|name| dx_codegen::quote_label(name)),
-    );
+    let external: Vec<String> = names
+        .iter()
+        .filter(|name| {
+            !name.starts_with("//")
+                && name
+                    .split_once(':')
+                    .is_some_and(|(package, _)| stale.contains(package))
+        })
+        .cloned()
+        .collect();
+    terms.extend(external.iter().map(|name| dx_codegen::quote_label(name)));
     for pattern in expression.split([' ', '(', ')', '+']) {
         if let Some(repo) = pattern.strip_suffix("//...")
             && repo.starts_with('@')
@@ -652,6 +765,7 @@ fn stale_packages(
         }
     }
     Some(Stale {
+        labels: external,
         packages: stale,
         terms,
     })

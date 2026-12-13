@@ -364,3 +364,22 @@ fn the_slot_rc_holds_exactly_the_flags_a_slot_injects_apart_from_the_remote_cach
         }
     }
 }
+
+#[test]
+fn command_options_expand_configs_and_keep_slot_read_only() {
+    let machine = Machine::local().file(
+        "/ws/.bazelrc",
+        "build:cache --remote_cache=grpc://cache.test:9092\nbuild --remote_header=x-team=core\n",
+    );
+    let user = ["--config=cache".to_owned()];
+    let local = machine.policy().command_options("test", &user);
+    let slot = slot_policy(&machine).command_options("test", &user);
+    for options in [&local, &slot] {
+        assert!(options.contains(&"--remote_cache=grpc://cache.test:9092".to_owned()));
+        assert!(options.contains(&"--remote_header=x-team=core".to_owned()));
+        assert!(!options.contains(&"--config=cache".to_owned()));
+    }
+    let read_only = "--noremote_upload_local_results".to_owned();
+    assert!(!local.contains(&read_only), "{local:?}");
+    assert!(slot.contains(&read_only), "{slot:?}");
+}

@@ -1,0 +1,32 @@
+[package]
+license = "Apache-2.0"
+name = "dx_baseline_store"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "dx_baseline_store"
+path = "src/lib.rs"
+
+[dependencies]
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+prost = "0.14"
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "time"] }
+tokio-stream = { version = "0.1", default-features = false }
+tonic = { version = "0.14", default-features = false, features = [
+  "channel",
+  "codegen",
+  "tls-native-roots",
+  "tls-ring",
+] }
+tonic-prost = "0.14"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["net"] }
+tokio-stream = { version = "0.1", features = ["net"] }
+tonic = { version = "0.14", default-features = false, features = [
+  "router",
+  "server",
+] }

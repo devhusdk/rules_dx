@@ -135,9 +135,6 @@ dependencies = [
 [[package]]
 name = "ansible_lock"
 version = "0.0.0"
-dependencies = [
- "tempfile",
-]
 
 [[package]]
 name = "anstream"
@@ -211,7 +208,6 @@ name = "appimage_packer"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -304,6 +300,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "axum"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
+dependencies = [
+ "axum-core",
+ "bytes",
+ "futures-util",
+ "http",
+ "http-body",
+ "http-body-util",
+ "itoa",
+ "matchit",
+ "memchr",
+ "mime",
+ "percent-encoding",
+ "pin-project-lite",
+ "serde_core",
+ "sync_wrapper",
+ "tower",
+ "tower-layer",
+ "tower-service",
+]
+
+[[package]]
+name = "axum-core"
+version = "0.5.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "08c78f31d7b1291f7ee735c1c6780ccde7785daae9a9206026862dab7d8792d1"
+dependencies = [
+ "bytes",
+ "futures-core",
+ "http",
+ "http-body",
+ "http-body-util",
+ "mime",
+ "pin-project-lite",
+ "sync_wrapper",
+ "tower-layer",
+ "tower-service",
+]
+
+[[package]]
 name = "base16ct"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -345,7 +384,6 @@ name = "bicep_lock"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -1602,7 +1640,6 @@ name = "dub_lock"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -1694,7 +1731,6 @@ dependencies = [
  "serde-sarif",
  "serde_json",
  "spdx",
- "tempfile",
  "thiserror 2.0.20",
  "toml",
  "url",
@@ -1703,11 +1739,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_baseline_store"
+version = "0.0.0"
+dependencies = [
+ "flate2",
+ "prost",
+ "serde_json",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+ "tonic-prost",
+]
+
+[[package]]
 name = "dx_bep"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
  "thiserror 2.0.20",
 ]
 
@@ -1735,7 +1784,6 @@ dependencies = [
  "serde-sarif",
  "serde_json",
  "sevenz-rust2",
- "tempfile",
  "tracing",
 ]
 
@@ -1782,7 +1830,6 @@ dependencies = [
  "regex",
  "semver",
  "serde_json",
- "tempfile",
  "thiserror 2.0.20",
  "toml",
  "yaml_serde",
@@ -1822,7 +1869,6 @@ dependencies = [
  "hex",
  "proptest",
  "sha2 0.11.1",
- "tempfile",
  "thiserror 2.0.20",
 ]
 
@@ -1888,7 +1934,6 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "serde_json",
- "tempfile",
  "thiserror 2.0.20",
  "tracing",
 ]
@@ -1906,7 +1951,6 @@ name = "dx_exec_quality"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
  "thiserror 2.0.20",
  "tracing",
 ]
@@ -1917,7 +1961,6 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -1925,7 +1968,6 @@ name = "dx_exec_test_reports"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -1943,7 +1985,6 @@ name = "dx_exec_worktree"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -2011,9 +2052,6 @@ dependencies = [
 [[package]]
 name = "dx_install_tools"
 version = "0.0.0"
-dependencies = [
- "tempfile",
-]
 
 [[package]]
 name = "dx_js_launcher"
@@ -2069,7 +2107,6 @@ name = "dx_nested"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -2214,7 +2251,6 @@ name = "dx_shim"
 version = "0.0.0"
 dependencies = [
  "semver",
- "tempfile",
 ]
 
 [[package]]
@@ -2251,7 +2287,6 @@ dependencies = [
  "object",
  "serde_json",
  "starlark_syntax",
- "tempfile",
  "windows-sys 0.61.2",
 ]
 
@@ -2303,7 +2338,6 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -2446,7 +2480,6 @@ dependencies = [
 name = "env_shard"
 version = "0.0.0"
 dependencies = [
- "tempfile",
  "thiserror 2.0.20",
 ]
 
@@ -2619,7 +2652,6 @@ dependencies = [
 name = "fpm_lock"
 version = "0.0.0"
 dependencies = [
- "tempfile",
  "toml",
 ]
 
@@ -2828,6 +2860,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "h2"
+version = "0.4.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b634322c4924093fe6a6e05ecbe5717cd3c6014934455f4ae8e5cf14ba3264a8"
+dependencies = [
+ "atomic-waker",
+ "bytes",
+ "fnv",
+ "futures-core",
+ "futures-sink",
+ "http",
+ "indexmap",
+ "slab",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "hash32"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2906,9 +2957,6 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 [[package]]
 name = "hex_lock"
 version = "0.0.0"
-dependencies = [
- "tempfile",
-]
 
 [[package]]
 name = "hkdf"
@@ -2968,6 +3016,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
+name = "httpdate"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
+
+[[package]]
 name = "hybrid-array"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2978,21 +3032,37 @@ dependencies = [
 
 [[package]]
 name = "hyper"
-version = "1.12.0"
+version = "1.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c3e324da4c95177d6291d4c8730197c0d1822f8a9766814a4a44fa5ab797c9c"
+checksum = "0b4103e2402359816f712c8d94e2258d6a1af36030e67bdec27448b22526eb0c"
 dependencies = [
  "atomic-waker",
  "bytes",
+ "futures-channel",
  "futures-core",
+ "h2",
  "http",
  "http-body",
  "httparse",
+ "httpdate",
  "itoa",
  "pin-project-lite",
  "smallvec",
  "tokio",
  "want",
+]
+
+[[package]]
+name = "hyper-timeout"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b90d566bffbce6a75bd8b09a05aa8c2cb1fabb6cb348f8840c9e4c90a0d83b0"
+dependencies = [
+ "hyper",
+ "hyper-util",
+ "pin-project-lite",
+ "tokio",
+ "tower-service",
 ]
 
 [[package]]
@@ -3696,7 +3766,6 @@ name = "lua_lock"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -3725,11 +3794,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "matchit"
+version = "0.8.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
+
+[[package]]
 name = "maven_lock"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
  "toml",
 ]
 
@@ -3754,6 +3828,12 @@ name = "micromap"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a86d3146ed3995b5913c414f6664344b9617457320782e64f0bb44afd49d74"
+
+[[package]]
+name = "mime"
+version = "0.3.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
 
 [[package]]
 name = "miniz_oxide"
@@ -3909,7 +3989,6 @@ version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -4094,7 +4173,6 @@ name = "opam_lock"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -4298,9 +4376,6 @@ dependencies = [
 [[package]]
 name = "perl_lock"
 version = "0.0.0"
-dependencies = [
- "tempfile",
-]
 
 [[package]]
 name = "pgp"
@@ -4384,7 +4459,26 @@ version = "0.0.0"
 dependencies = [
  "md-5",
  "serde_json",
- "tempfile",
+]
+
+[[package]]
+name = "pin-project"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a6c2123f4708bbd422630a6dae7c03f678b1ce1f1c99e4c4b3beac69c8174cc9"
+dependencies = [
+ "pin-project-internal",
+]
+
+[[package]]
+name = "pin-project-internal"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "358938fd6df944c1e44bb328b60fb275f13c804aac47ba26a1165d45a3f87756"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.5",
 ]
 
 [[package]]
@@ -4466,9 +4560,6 @@ dependencies = [
 [[package]]
 name = "powershell_lock"
 version = "0.0.0"
-dependencies = [
- "tempfile",
-]
 
 [[package]]
 name = "ppv-lite86"
@@ -4576,6 +4667,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "prost"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ef0b569d1d907ab3a28596aee62cf1f61dacb0529a4bedcd8e7460e2d5228b4"
+dependencies = [
+ "bytes",
+ "prost-derive",
+]
+
+[[package]]
+name = "prost-derive"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
+dependencies = [
+ "anyhow",
+ "itertools",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "protobuf_extract"
 version = "0.0.0"
 
@@ -4658,7 +4772,6 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "tempfile",
  "thiserror 2.0.20",
  "url",
 ]
@@ -4725,7 +4838,6 @@ version = "0.0.0"
 dependencies = [
  "saphyr-parser",
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -5940,7 +6052,6 @@ name = "swift_lock"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -6052,7 +6163,6 @@ name = "terraform_lock"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -6135,7 +6245,40 @@ dependencies = [
  "mio",
  "pin-project-lite",
  "socket2",
+ "tokio-macros",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "tokio-macros"
+version = "2.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.5",
+]
+
+[[package]]
+name = "tokio-rustls"
+version = "0.26.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c9cc2678c2cdd569ef8215e2afd7954ada2ae20b4fdd2c5fe6139a3b02d105db"
+dependencies = [
+ "rustls",
+ "tokio",
+]
+
+[[package]]
+name = "tokio-stream"
+version = "0.1.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a3d06f0b082ba57c26b79407372e57cf2a1e28124f78e9479fe80322cf53420b"
+dependencies = [
+ "futures-core",
+ "pin-project-lite",
+ "tokio",
 ]
 
 [[package]]
@@ -6147,6 +6290,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "libc",
  "pin-project-lite",
  "tokio",
 ]
@@ -6204,6 +6348,49 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2"
 
 [[package]]
+name = "tonic"
+version = "0.14.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4afa42e3e9b8699a6306ba7dc44fb6f276300b0e1ea1a53f6e7a1571575c7673"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "h2",
+ "http",
+ "http-body",
+ "http-body-util",
+ "hyper",
+ "hyper-timeout",
+ "hyper-util",
+ "percent-encoding",
+ "pin-project",
+ "rustls-native-certs",
+ "socket2",
+ "sync_wrapper",
+ "tokio",
+ "tokio-rustls",
+ "tokio-stream",
+ "tokio-util",
+ "tower",
+ "tower-layer",
+ "tower-service",
+ "tracing",
+]
+
+[[package]]
+name = "tonic-prost"
+version = "0.14.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "661635665bad9a3fe07d971e82b445144a7821a2e30658a8ba42ac16a7018179"
+dependencies = [
+ "bytes",
+ "prost",
+ "tonic",
+]
+
+[[package]]
 name = "tower"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6211,11 +6398,15 @@ checksum = "ebe5ef63511595f1344e2d5cfa636d973292adc0eec1f0ad45fae9f0851ab1d4"
 dependencies = [
  "futures-core",
  "futures-util",
+ "indexmap",
  "pin-project-lite",
+ "slab",
  "sync_wrapper",
  "tokio",
+ "tokio-util",
  "tower-layer",
  "tower-service",
+ "tracing",
 ]
 
 [[package]]
@@ -7091,7 +7282,6 @@ dependencies = [
  "lzma-rs",
  "ruzstd",
  "serde_json",
- "tempfile",
 ]
 
 [[package]]

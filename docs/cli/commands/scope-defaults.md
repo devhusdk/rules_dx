@@ -52,6 +52,14 @@ Each changed file maps to the targets that use it as an input, then to their rev
 - `check --affected` runs the checks, then the affected tests. `check --apply --affected` skips the tests.
 - With no changes or no affected targets, dx prints `no affected targets` and exits `0`. With `--diff`, the line goes to stderr and stdout stays empty.
 
+### Remote baselines
+
+When the Bazel options set `--remote_cache` or `--remote_executor`, a run that exits `0` also stores its baseline in that cache. dx supports `grpc://`, `grpcs://`, `http://` and `https://` caches. It sends the same `--remote_header`, `--remote_cache_header`, credential helper and TLS settings as Bazel, and never prints header values. The baseline is compressed and stored as an action cache entry that points at a CAS blob.
+
+When there is no local baseline, dx reads the baseline from the remote cache. So a fresh CI runner can plan from the last green run of a job that writes to the cache. The remote entry is keyed by the same command, flags and scopes as the local baseline. The key also covers the module name, the Bazel version and the values of pass-through `--action_env`, `--repo_env` and `--test_env` variables. Flags that only say how to reach the cache are left out of the key, so read-only jobs share entries with the job that writes them.
+
+With `--noremote_upload_local_results`, the default in `dx worktree` slots, dx reads remote baselines but never writes them. With `--noremote_accept_cached`, it does not read them. If the remote cache fails on a miss, the run runs everything and the reason names the error. If saving to the cache fails, dx prints a warning, keeps the local baseline and keeps the run's exit code.
+
 ### What widens the scope
 
 | Change | Selects |

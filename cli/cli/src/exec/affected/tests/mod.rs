@@ -1,3 +1,4 @@
+mod baselines;
 mod execution;
 mod plans;
 mod selection;
@@ -11,7 +12,7 @@ use dx_output::OutputMode;
 use dx_plan::args::Command;
 use dx_plan::plan::registry;
 use dx_plan::resolve::base::PlanError;
-use dx_plan::resolve::{AspectWidening, WidenedScope};
+use dx_plan::resolve::{AspectWidening, LocalBaselineStore, WidenedScope};
 use serde_json::{Value, json};
 use std::path::Path;
 

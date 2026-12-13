@@ -57,6 +57,7 @@ members = [
   "cli/atomic_fs",
   "cli/atomic_fs_core",
   "cli/audit",
+  "cli/baseline_store",
   "cli/bep",
   "cli/binfmt",
   "deploy/private/offline/bootstrap",

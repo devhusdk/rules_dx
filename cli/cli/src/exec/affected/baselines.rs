@@ -1,0 +1,101 @@
+use core::cell::OnceCell;
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use dx_baseline_store::{Key, KeyParts, Store, inherited_env};
+use dx_error::DxError;
+use dx_module_bazel::ModuleFile;
+use dx_plan::args::{Command, Invocation};
+use dx_plan::resolve::{BaselineStore, LocalBaselineStore};
+
+#[derive(Debug)]
+pub(super) struct Baselines {
+    local: LocalBaselineStore,
+    options: Vec<String>,
+    remote: OnceCell<Result<Option<Store>, String>>,
+    workspace: PathBuf,
+}
+
+fn remote_error(error: impl core::fmt::Display) -> DxError {
+    DxError::infra(format!("remote baseline: {error}"))
+}
+
+fn bazel_version(workspace: &Path) -> String {
+    env::var("USE_BAZEL_VERSION")
+        .ok()
+        .filter(|version| !version.trim().is_empty())
+        .or_else(|| fs::read_to_string(workspace.join(".bazelversion")).ok())
+        .map(|version| version.trim().to_owned())
+        .unwrap_or_default()
+}
+
+fn module_name(workspace: &Path) -> String {
+    fs::read_to_string(workspace.join("MODULE.bazel"))
+        .ok()
+        .and_then(|text| {
+            let file = ModuleFile::parse(&text).ok()?;
+            let name = file.calls_named("module").next()?.str("name")?.to_owned();
+            Some(name)
+        })
+        .unwrap_or_default()
+}
+
+impl Baselines {
+    pub(super) fn new(workspace: &Path, invocation: &Invocation) -> Self {
+        let verb = match invocation.command {
+            Command::Coverage => "coverage",
+            Command::Test => "test",
+            _ => "build",
+        };
+        Self {
+            local: LocalBaselineStore::new(workspace),
+            options: dx_process::rc::current().command_options(verb, &invocation.bazel_options),
+            remote: OnceCell::new(),
+            workspace: workspace.to_path_buf(),
+        }
+    }
+
+    fn remote(&self) -> Result<Option<&Store>, DxError> {
+        self.remote
+            .get_or_init(|| {
+                Store::open(&self.options, &self.workspace).map_err(|error| error.to_string())
+            })
+            .as_ref()
+            .map(Option::as_ref)
+            .map_err(remote_error)
+    }
+
+    fn key(&self, baseline: &str) -> Key {
+        let env = inherited_env(&self.options, &|name| env::var(name).ok());
+        Key::new(&KeyParts {
+            baseline,
+            bazel_version: &bazel_version(&self.workspace),
+            env: &env,
+            options: &self.options,
+            workspace: &module_name(&self.workspace),
+        })
+    }
+}
+
+impl BaselineStore for Baselines {
+    fn load(&self, key: &str) -> Result<Option<Vec<u8>>, DxError> {
+        if let Some(blob) = self.local.load(key)? {
+            return Ok(Some(blob));
+        }
+        let Some(store) = self.remote()? else {
+            return Ok(None);
+        };
+        store.get(&self.key(key)).map_err(remote_error)
+    }
+
+    fn save(&self, key: &str, blob: &[u8]) -> Result<(), DxError> {
+        self.local.save(key, blob)?;
+        match self.remote()? {
+            Some(store) if !store.read_only() => {
+                store.put(&self.key(key), blob).map_err(remote_error)
+            }
+            _ => Ok(()),
+        }
+    }
+}

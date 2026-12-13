@@ -589,6 +589,14 @@ impl BazelRcPolicy {
 
     #[must_use]
     #[inline]
+    pub fn command_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
+        let mut flags = user_options.to_vec();
+        flags.extend(self.verb_options(bazel_command, user_options));
+        sections::effective_options(&self.rc_lines, bazel_command, &flags)
+    }
+
+    #[must_use]
+    #[inline]
     pub fn verb_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
         if !matches!(bazel_command, "build" | "test" | "coverage" | "run") {
             return Vec::new();

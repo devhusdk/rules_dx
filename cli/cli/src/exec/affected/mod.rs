@@ -1,3 +1,4 @@
+mod baselines;
 mod model;
 mod scope;
 mod shadow;
@@ -6,6 +7,7 @@ mod tests;
 
 use super::execute;
 use super::umbrella::lint_commits;
+use baselines::Baselines;
 use dx_exec_core::common::{
     Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed, set_field,
 };
@@ -16,8 +18,8 @@ use dx_plan::args::{Command, Invocation, TagFilter};
 use dx_plan::plan::registry;
 use dx_plan::resolve::base::{PlanError, affected_base};
 use dx_plan::resolve::{
-    Baseline, BaselineStore as _, Comparison, LocalBaselineStore, QueryRunner, RuleGraph,
-    baseline_id, baseline_key, compare, exclude, head_state, resolve,
+    Baseline, BaselineStore as _, Comparison, QueryRunner, RuleGraph, baseline_id, baseline_key,
+    compare, exclude, head_state, resolve,
 };
 use model::{
     AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, WHY_LINES_SHOWN, resolving_line,
@@ -119,7 +121,7 @@ fn resolve_plan(
     text: bool,
 ) -> Result<(AffectedPlan, Option<Pending>), PlanError> {
     let runs = query_runner.bazel_runs();
-    let store = LocalBaselineStore::new(workspace);
+    let store = Baselines::new(workspace, invocation);
     let key = baseline_key_of(invocation);
     let stored = store.load(&key).and_then(|blob| {
         blob.map(|blob| Baseline::decode(&blob).map(|base| (baseline_id(&blob), base)))
@@ -150,6 +152,7 @@ fn resolve_plan(
     let pending = head.ok().map(|head| Pending {
         blob: head.encode(),
         key,
+        store,
     });
     let mut plan = plan(
         invocation.command,
@@ -196,6 +199,7 @@ fn resolve_plan(
 struct Pending {
     blob: Vec<u8>,
     key: String,
+    store: Baselines,
 }
 
 fn baseline_key_of(invocation: &Invocation) -> String {
@@ -221,11 +225,11 @@ fn baseline_key_of(invocation: &Invocation) -> String {
     baseline_key(&parts)
 }
 
-fn save_baseline(code: i32, pending: Option<Pending>, workspace: &Path, err: &mut dyn Write) {
+fn save_baseline(code: i32, pending: Option<Pending>, err: &mut dyn Write) {
     let Some(pending) = pending.filter(|_| code == 0i32) else {
         return;
     };
-    if let Err(error) = LocalBaselineStore::new(workspace).save(&pending.key, &pending.blob) {
+    if let Err(error) = pending.store.save(&pending.key, &pending.blob) {
         dx_output::write_stderr(
             err,
             format_args!(
@@ -416,7 +420,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 },
             )
         };
-        save_baseline(code, pending, workspace, err);
+        save_baseline(code, pending, err);
         return code;
     }
     let commits_base = (invocation.command == Command::Check)
@@ -425,7 +429,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     if plan.empty() {
         let code = finished_empty(invocation, &plan, (commits_base, workspace), out, err);
         if !invocation.plan_only {
-            save_baseline(code, pending, workspace, err);
+            save_baseline(code, pending, err);
         }
         return code;
     }
@@ -461,7 +465,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 code = step;
             }
         }
-        save_baseline(code, pending, workspace, err);
+        save_baseline(code, pending, err);
         return code;
     }
     scope_handoff(&mut next, &plan, commits_base, workspace);
@@ -484,7 +488,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 edit_commit_json,
             },
         );
-        save_baseline(code, pending, workspace, err);
+        save_baseline(code, pending, err);
         return code;
     }
     let mut injector = InjectAffected::new(out, plan.json(invocation.command));
@@ -507,7 +511,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         },
     );
     let code = exit_after_finish(code, injector.finish());
-    save_baseline(code, pending, workspace, err);
+    save_baseline(code, pending, err);
     code
 }
 

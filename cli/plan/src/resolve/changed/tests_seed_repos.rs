@@ -48,8 +48,14 @@ fn changed(repos: &[&str], injected: &BTreeSet<(String, String)>) -> Vec<String>
 #[test]
 fn canonical_names_split_into_their_module_and_extension() {
     assert_eq!(owner("rules_js+"), ("rules_js+".to_owned(), None));
-    assert_eq!(owner("user+1.0+ext+r"), ("user+1.0".to_owned(), Some("ext")));
-    assert_eq!(owner("rules_js++npm+pkg"), ("rules_js+".to_owned(), Some("npm")));
+    assert_eq!(
+        owner("user+1.0+ext+r"),
+        ("user+1.0".to_owned(), Some("ext"))
+    );
+    assert_eq!(
+        owner("rules_js++npm+pkg"),
+        ("rules_js+".to_owned(), Some("npm"))
+    );
     assert_eq!(owner("+pins+x"), (String::new(), Some("pins")));
 }
 
@@ -110,6 +116,11 @@ fn module_overrides_record_each_override_with_its_extension() {
         ]
         .into()
     );
-    write(root, "MODULE.bazel", "override_repo(unknown, q = \"mine\")\n").unwrap();
+    write(
+        root,
+        "MODULE.bazel",
+        "override_repo(unknown, q = \"mine\")\n",
+    )
+    .unwrap();
     assert!(module_overrides(root).is_none(), "an unknown extension");
 }

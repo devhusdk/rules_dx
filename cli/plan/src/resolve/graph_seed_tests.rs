@@ -91,7 +91,7 @@ fn seeded_with(
             .served_graph()
             .as_deref()
             .and_then(Seed::unpack)
-            .map(|seed| seed.records.to_vec()),
+            .map(|served| served.records.to_vec()),
         Some(result.stdout.clone()),
         "the answer is served for the next baseline"
     );
@@ -115,7 +115,10 @@ fn a_seed_requeries_only_the_packages_whose_build_file_or_file_names_changed() {
         ("@ext//:new", &[]),
     ]))]);
     let got = seeded(root, seed, &fake);
-    assert_eq!(fake.expressions(), [full("siblings(\"//pkg:BUILD.bazel\")")]);
+    assert_eq!(
+        fake.expressions(),
+        [full("siblings(\"//pkg:BUILD.bazel\")")]
+    );
     assert!(
         fake.calls()[0]
             .0
@@ -178,7 +181,9 @@ fn an_added_build_file_requeries_its_package_and_the_one_that_held_its_files() {
     drop(seeded(root, seed, &fake));
     assert_eq!(
         fake.expressions(),
-        [full("siblings(\"//pkg:BUILD.bazel\") + siblings(\"//pkg/sub:BUILD.bazel\")")]
+        [full(
+            "siblings(\"//pkg:BUILD.bazel\") + siblings(\"//pkg/sub:BUILD.bazel\")"
+        )]
     );
 }
 
@@ -193,7 +198,10 @@ fn a_changed_bzl_requeries_only_the_packages_that_load_it() {
         &["@ext//:lib", "//pkg:a.py"],
     )]))]);
     drop(seeded(root, seed.clone(), &fake));
-    assert_eq!(fake.expressions(), [full("siblings(\"//pkg:BUILD.bazel\")")]);
+    assert_eq!(
+        fake.expressions(),
+        [full("siblings(\"//pkg:BUILD.bazel\")")]
+    );
 
     write(root, "pkg/shared.bzl", "# added\n").unwrap();
     let fresh = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
@@ -212,7 +220,12 @@ fn a_changed_repo_requeries_its_packages_and_the_packages_that_load_from_it() {
     let scratch = workspace();
     let root = scratch.path();
     let seed = served(root);
-    write(root, "MODULE.bazel", "module(name = \"w\", version = \"1\")\n").unwrap();
+    write(
+        root,
+        "MODULE.bazel",
+        "module(name = \"w\", version = \"1\")\n",
+    )
+    .unwrap();
     let fake = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
     drop(seeded_with(root, seed.clone(), Some(ext_changed()), &fake));
     assert_eq!(
@@ -224,15 +237,24 @@ fn a_changed_repo_requeries_its_packages_and_the_packages_that_load_from_it() {
 
     let unchanged = FakeQuery::new(Vec::new());
     drop(seeded(root, seed, &unchanged));
-    assert_eq!(unchanged.calls(), [], "a MODULE.bazel edit that changes no repo");
+    assert_eq!(
+        unchanged.calls(),
+        [],
+        "a MODULE.bazel edit that changes no repo"
+    );
 }
 
 #[test]
-fn a_requeried_external_rule_that_nothing_reaches_any_more_is_dropped() {
+fn a_required_external_rule_that_nothing_reaches_any_more_is_dropped() {
     let scratch = workspace();
     let root = scratch.path();
     let seed = served(root);
-    write(root, "MODULE.bazel", "module(name = \"w\", version = \"1\")\n").unwrap();
+    write(
+        root,
+        "MODULE.bazel",
+        "module(name = \"w\", version = \"1\")\n",
+    )
+    .unwrap();
     write(root, "pkg/defs.bzl", "# edit\n").unwrap();
     let fresh = graph_stdout(&[
         graph_rule("//pkg:a", &["//pkg:a.py"], &[]),
@@ -243,7 +265,7 @@ fn a_requeried_external_rule_that_nothing_reaches_any_more_is_dropped() {
     ]);
     let fake = FakeQuery::new(vec![FakeQuery::ok(&fresh)]);
     let got = seeded_with(root, seed, Some(ext_changed()), &fake);
-    let names = |bytes: &[u8]| rule_graph::record_names(bytes).expect("records");
+    let names = |bytes: &[u8]| record_names(bytes).expect("records");
     assert_eq!(
         names(&got.stdout),
         ["//pkg:a", "//other:b", "@ext//:toolchain_type", "@ext//:tc"],
@@ -257,11 +279,36 @@ fn a_seed_is_not_used_when_the_change_cannot_be_narrowed() {
     let extension = "e = use_extension(\"//pkg:ext.bzl\", \"e\")\nuse_repo(e, \"r\")\n";
     let overridden = "override_repo(e, r = \"other\")\n";
     let edits: [(&str, &str, &str, Option<SeedRepos>); 6] = [
-        ("MODULE.bazel", "", "module(name = \"w\", version = \"1\")\n", None),
-        ("user.bazelrc", "", "build --jobs=3\n", Some(SeedRepos::default())),
-        ("nested/MODULE.bazel", "", "module(name = \"n\")\n", Some(SeedRepos::default())),
-        ("pkg/ext.bzl", extension, "# edit\n", Some(SeedRepos::default())),
-        ("MODULE.bazel", extension, overridden, Some(SeedRepos::default())),
+        (
+            "MODULE.bazel",
+            "",
+            "module(name = \"w\", version = \"1\")\n",
+            None,
+        ),
+        (
+            "user.bazelrc",
+            "",
+            "build --jobs=3\n",
+            Some(SeedRepos::default()),
+        ),
+        (
+            "nested/MODULE.bazel",
+            "",
+            "module(name = \"n\")\n",
+            Some(SeedRepos::default()),
+        ),
+        (
+            "pkg/ext.bzl",
+            extension,
+            "# edit\n",
+            Some(SeedRepos::default()),
+        ),
+        (
+            "MODULE.bazel",
+            extension,
+            overridden,
+            Some(SeedRepos::default()),
+        ),
         (
             "MODULE.bazel",
             "",
@@ -286,7 +333,11 @@ fn a_seed_is_not_used_when_the_change_cannot_be_narrowed() {
         write(root, rel, &edited).unwrap();
         let fake = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
         drop(seeded_with(root, seed, repos, &fake));
-        assert_eq!(fake.expressions(), [full("//...")], "{rel} runs the whole query");
+        assert_eq!(
+            fake.expressions(),
+            [full("//...")],
+            "{rel} runs the whole query"
+        );
     }
 }
 

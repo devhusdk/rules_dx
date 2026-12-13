@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::changed::digest_table;
+use super::changed::module_overrides;
 use super::module_scan::ModuleScan;
 use super::rule_graph::{compact, is_graph_query, packages_argv, record_names, splice};
-use super::changed::module_overrides;
 use super::{QueryResult, QueryRunner, SeedRepos};
 use crate::stamp_key::{self, Host};
 use dx_adopt::load_graph;
@@ -303,7 +303,9 @@ fn query_file(expression: &str) -> Option<tempfile::NamedTempFile> {
 }
 
 fn with_loads(expression: &str) -> Option<String> {
-    let deps = expression.strip_prefix("kind('rule', ")?.strip_suffix(')')?;
+    let deps = expression
+        .strip_prefix("kind('rule', ")?
+        .strip_suffix(')')?;
     Some(loads_query(deps))
 }
 
@@ -421,17 +423,19 @@ impl<'a> Listing<'a> {
     }
 
     fn packages(&self) -> HashMap<&'a str, &'a str> {
-        let mut packages = HashMap::new();
-        for path in self.inputs.keys() {
-            let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-            if is_build_file(name) {
+        self.inputs
+            .keys()
+            .filter_map(|path| {
+                let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+                is_build_file(name).then_some((dir, name))
+            })
+            .fold(HashMap::new(), |mut packages, (dir, name)| {
                 let file = packages.entry(dir).or_insert(name);
                 if name == "BUILD.bazel" {
                     *file = name;
                 }
-            }
-        }
-        packages
+                packages
+            })
     }
 
     fn names(&self) -> impl Iterator<Item = &&'a str> {
@@ -449,7 +453,8 @@ fn is_build_file(name: &str) -> bool {
 }
 
 fn is_bzl(name: &str) -> bool {
-    name.ends_with(".bzl") || name.ends_with(".scl")
+    name.rsplit_once('.')
+        .is_some_and(|(_, extension)| matches!(extension, "bzl" | "scl"))
 }
 
 fn is_module_input(path: &str) -> bool {
@@ -574,7 +579,9 @@ fn stale_packages(
             packages.extend(owner(listing, parent(path)));
         }
     }
-    if module_changed && (repos.is_none() || base.overrides.is_none() || base.overrides != head.overrides) {
+    if module_changed
+        && (repos.is_none() || base.overrides.is_none() || base.overrides != head.overrides)
+    {
         return None;
     }
     if reaches_repos(&bzls, workspace)? {
@@ -582,7 +589,9 @@ fn stale_packages(
     }
     let mut stale: BTreeSet<String> = packages.iter().map(|dir| format!("//{dir}")).collect();
     let labels: HashSet<String> = bzls.iter().map(|path| bzl_label(path)).collect();
-    let changed = repos.map(|repos| &repos.changed).filter(|changed| !changed.is_empty());
+    let changed = repos
+        .map(|repos| &repos.changed)
+        .filter(|changed| !changed.is_empty());
     let repo_changed = |label: &str| -> Option<bool> {
         let Some(changed) = changed else {
             return Some(false);
@@ -607,7 +616,9 @@ fn stale_packages(
     }
     let names = record_names(seed.records)?;
     for name in &names {
-        let package = name.split_once(':').map_or(name.as_str(), |(package, _)| package);
+        let package = name
+            .split_once(':')
+            .map_or(name.as_str(), |(package, _)| package);
         if !package.starts_with("//") && repo_changed(package)? {
             let _inserted = stale.insert(package.to_owned());
         }

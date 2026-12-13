@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
@@ -16,9 +17,8 @@ pub(crate) struct Overrides {
 pub(crate) fn module_overrides(workspace: &Path) -> Option<Overrides> {
     let root = fs::read_to_string(workspace.join("MODULE.bazel")).ok()?;
     let read_include = |label: &str| {
-        label_path(label).and_then(|rel| {
-            fs::read_to_string(workspace.join(&rel)).map_err(|error| format!("{rel}: {error}"))
-        })
+        let rel = label_path(label)?;
+        fs::read_to_string(workspace.join(&rel)).map_err(|error| format!("{rel}: {error}"))
     };
     let files = load_with_includes(&root, &read_include).ok()?;
     let mut overrides = Overrides {
@@ -41,7 +41,11 @@ fn overrides_in(file: &ModuleFile, overrides: &mut Overrides) -> Option<()> {
                     .first()
                     .or_else(|| call.arg("extension_bzl_file")),
             )?;
-            let name = literal(call.positional.get(1).or_else(|| call.arg("extension_name")))?;
+            let name = literal(
+                call.positional
+                    .get(1)
+                    .or_else(|| call.arg("extension_name")),
+            )?;
             Some((call.binding.as_deref()?, (bzl, name)))
         })
         .collect();
@@ -56,7 +60,7 @@ fn overrides_in(file: &ModuleFile, overrides: &mut Overrides) -> Option<()> {
             .and_then(Value::as_ident)
             .and_then(|binding| proxies.get(binding))?;
         let source = file.source().get(call.span.clone())?;
-        overrides.text.push_str(&format!("{bzl} {name} {source}\n"));
+        writeln!(overrides.text, "{bzl} {name} {source}").ok()?;
         let _inserted = overrides.extensions.insert((bzl.clone(), name.clone()));
     }
     Some(())
@@ -102,13 +106,13 @@ fn module_of_label(label: &str, mapping: &BTreeMap<String, String>) -> Option<St
     if label.starts_with("//") {
         return Some(String::new());
     }
-    let repo = label
-        .strip_prefix("@@")
-        .map(|rest| rest.split_once("//").map(|(repo, _)| repo.to_owned()))
-        .unwrap_or_else(|| {
+    let repo = label.strip_prefix("@@").map_or_else(
+        || {
             let apparent = label.strip_prefix('@')?.split_once("//")?.0;
             mapping.get(apparent).cloned()
-        })?;
+        },
+        |rest| rest.split_once("//").map(|(repo, _)| repo.to_owned()),
+    )?;
     Some(owner(&repo).0)
 }
 

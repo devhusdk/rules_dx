@@ -208,21 +208,57 @@ fn config_registration_and_outside_override_changes_run_everything() {
 }
 
 #[test]
-fn a_changed_repo_of_a_registered_toolchain_module_runs_everything() {
+fn a_changed_repo_of_a_registered_platform_module_runs_everything() {
+    let scratch = dx_test_scratch::tempdir("dx-baseline-platform-");
+    let mut base = state(&[("rules_go++go_sdk+go_sdk", "1"), (HUB, "1")]);
+    base.module.registrations = strings(&["register_execution_platforms(\"@rules_go//go:all\")"]);
+    base.module.mapping = BTreeMap::from([("rules_go".to_owned(), "rules_go+".to_owned())]);
+    let mut head = base.clone();
+    head.module.repos = repos(&[("rules_go++go_sdk+go_sdk", "2"), (HUB, "1")]);
+    assert_eq!(
+        reasons(&base, &head, scratch.path()),
+        strings(&["changed execution platform repo @@rules_go++go_sdk+go_sdk"])
+    );
+    head.module.repos = repos(&[("rules_go++go_sdk+go_sdk", "1"), (HUB, "2")]);
+    let comparison = compare(&base, &head, scratch.path());
+    assert_eq!(comparison.full_run, Vec::<String>::new());
+    assert_eq!(comparison.repos.into_iter().collect::<Vec<_>>(), [HUB]);
+}
+
+#[test]
+fn a_root_extension_platform_repo_ignores_other_root_extensions() {
+    let scratch = dx_test_scratch::tempdir("dx-baseline-root-platform-");
+    let mut base = state(&[
+        ("+bazel_version+dx_bazel_version", "1"),
+        ("+platforms+dx_platforms", "1"),
+    ]);
+    base.module.registrations = strings(&["register_execution_platforms(\"@dx_platforms//:all\")"]);
+    base.module.mapping = BTreeMap::from([(
+        "dx_platforms".to_owned(),
+        "+platforms+dx_platforms".to_owned(),
+    )]);
+    let mut head = base.clone();
+    head.module.repos = repos(&[
+        ("+bazel_version+dx_bazel_version", "2"),
+        ("+platforms+dx_platforms", "1"),
+    ]);
+    assert_eq!(reasons(&base, &head, scratch.path()), Vec::<String>::new());
+}
+
+#[test]
+fn a_changed_repo_of_a_registered_toolchain_module_does_not_run_everything() {
     let scratch = dx_test_scratch::tempdir("dx-baseline-toolchain-");
     let mut base = state(&[("rules_go++go_sdk+go_sdk", "1"), (HUB, "1")]);
     base.module.registrations = strings(&["register_toolchains(\"@rules_go//go:all\")"]);
     base.module.mapping = BTreeMap::from([("rules_go".to_owned(), "rules_go+".to_owned())]);
     let mut head = base.clone();
     head.module.repos = repos(&[("rules_go++go_sdk+go_sdk", "2"), (HUB, "1")]);
-    assert_eq!(
-        reasons(&base, &head, scratch.path()),
-        strings(&["changed toolchain repo @@rules_go++go_sdk+go_sdk"])
-    );
-    head.module.repos = repos(&[("rules_go++go_sdk+go_sdk", "1"), (HUB, "2")]);
     let comparison = compare(&base, &head, scratch.path());
     assert_eq!(comparison.full_run, Vec::<String>::new());
-    assert_eq!(comparison.repos.into_iter().collect::<Vec<_>>(), [HUB]);
+    assert_eq!(
+        comparison.repos.into_iter().collect::<Vec<_>>(),
+        ["rules_go++go_sdk+go_sdk"]
+    );
 }
 
 #[test]

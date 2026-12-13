@@ -11,6 +11,7 @@ use serde_json::Value;
 use super::digest_table::{self, Diff, StatCache, Table};
 use super::repo_digest::{RepoDigests, changed_repos, repo_digests};
 use super::scope::is_build_input;
+use super::seed_repos::owner;
 use super::types::{ROOT_LOCK, ROOT_MODULE};
 use super::workspace_inputs::{is_lock_input, module_inputs_of};
 use crate::resolve::QueryRunner;
@@ -289,23 +290,19 @@ pub fn compare(base: &Baseline, head: &Baseline, workspace: &Path) -> Comparison
         }
     }
     repos.retain(|repo| head_repos.contains_key(repo));
-    let toolchain_repos: BTreeSet<&String> = head
+    let platform_repos: BTreeSet<&String> = head
         .module
         .registrations
         .iter()
+        .filter(|call| call.starts_with("register_execution_platforms"))
         .flat_map(|pattern| registered_names(pattern))
         .filter_map(|name| head.module.mapping.get(name))
-        .filter_map(|canonical| {
-            canonical
-                .split_once('+')
-                .map(|(module, _)| format!("{module}+"))
-        })
-        .filter_map(|prefix| repos.iter().find(|repo| repo.starts_with(&prefix)))
+        .filter_map(|registered| repos.iter().find(|repo| same_family(repo, registered)))
         .collect();
     full_run.extend(
-        toolchain_repos
+        platform_repos
             .into_iter()
-            .map(|repo| format!("changed toolchain repo @@{repo}")),
+            .map(|repo| format!("changed execution platform repo @@{repo}")),
     );
     if repos.is_empty() {
         let (hubs, inputs) = module_inputs_of(workspace);
@@ -379,6 +376,15 @@ fn hub_prefix(repo: &str) -> Option<&str> {
         repo.get(..=prefix.len())
     } else {
         None
+    }
+}
+
+fn same_family(repo: &str, registered: &str) -> bool {
+    let registered = owner(registered);
+    if registered.0.is_empty() {
+        owner(repo) == registered
+    } else {
+        owner(repo).0 == registered.0
     }
 }
 

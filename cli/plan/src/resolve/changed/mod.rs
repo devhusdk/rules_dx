@@ -32,6 +32,9 @@ mod tests_resolve;
 mod tests_seed_repos;
 #[cfg(test)]
 mod tests_support;
+#[cfg(test)]
+mod tests_toolchains;
+mod toolchains;
 mod types;
 mod users;
 mod workspace_inputs;

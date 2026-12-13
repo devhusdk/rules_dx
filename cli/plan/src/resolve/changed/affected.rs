@@ -8,6 +8,7 @@ use super::scope::{
     adds_package, enclosing_package_all, is_build_input, is_starlark_module, new_package_scopes,
     package_all, push_widened, rdeps_scope, unowned, valid_change_path, widen_impact,
 };
+use super::toolchains::widen_toolchain_users;
 use super::types::{
     AffectedSelection, AspectWidening, Extensions, Fallback, Implicit, ROOT_LOCK, ROOT_MODULE,
     WidenedScope,
@@ -244,6 +245,17 @@ pub fn resolve_affected(
                 reason: "changed external repos".to_owned(),
                 repos,
             });
+        }
+        if let Some(base) = base.filter(|_| !repos.is_empty()) {
+            widen_toolchain_users(
+                repos,
+                base,
+                workspace,
+                runner,
+                startup_options,
+                &mut widened,
+                &mut targets,
+            );
         }
         for (lang, paths) in &mut fixtures {
             paths.sort_unstable();

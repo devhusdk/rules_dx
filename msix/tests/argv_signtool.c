@@ -86,8 +86,8 @@ int main(void) {
   wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
   wchar_t path[kPathChars] = {0};
   wchar_t code[kCodeChars] = {0};
-  DWORD length = GetEnvironmentVariableW(L"DX_MSIX_ARGV_FILE", path,
-                                         (DWORD)(sizeof(path) / sizeof(path[0])));
+  DWORD length = GetEnvironmentVariableW(
+      L"DX_MSIX_ARGV_FILE", path, (DWORD)(sizeof(path) / sizeof(path[0])));
   if (argv != NULL && length > 0 && length < sizeof(path) / sizeof(path[0])) {
     FILE *out = _wfopen(path, L"a, ccs=UTF-8");
     if (out != NULL) {
@@ -105,8 +105,9 @@ int main(void) {
       (void)fclose(out);
     }
   }
-  (void)LocalFree(argv);
+  (void)LocalFree((HLOCAL)argv);
   length = GetEnvironmentVariableW(L"DX_MSIX_ARGV_EXIT", code,
                                    (DWORD)(sizeof(code) / sizeof(code[0])));
-  return length > 0 && length < sizeof(code) / sizeof(code[0]) ? _wtoi(code) : 0;
+  return length > 0 && length < sizeof(code) / sizeof(code[0]) ? _wtoi(code)
+                                                               : 0;
 }

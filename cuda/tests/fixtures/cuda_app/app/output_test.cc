@@ -11,6 +11,18 @@
 
 #ifdef _WIN32
 #include <windows.h>
+
+#include <fileapi.h>
+#include <handleapi.h>
+#include <minwinbase.h>
+#include <minwindef.h>
+#include <processenv.h>
+#include <processthreadsapi.h>
+#include <stringapiset.h>
+#include <synchapi.h>
+#include <winbase.h>
+#include <winnls.h>
+#include <winnt.h>
 #else
 #include <fcntl.h>
 #include <spawn.h>

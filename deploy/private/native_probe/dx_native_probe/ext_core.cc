@@ -7,10 +7,18 @@
 #include <pytypedefs.h>
 #include <unicodeobject.h>
 
+#ifdef _WIN32
+#include <pyconfig.h>
+#endif
+
 #include <array>
 #include <cstddef>
 #include <cstring>
 #include <string_view>
+
+#ifdef _MSC_VER
+#include <exception>
+#endif
 
 static_assert(PY_MAJOR_VERSION == 3, "Python 3 is required");
 
@@ -22,14 +30,16 @@ constexpr Py_ssize_t kNoModuleState = -1;
 PyObject *Greet(PyObject * /*self*/, PyObject * /*unused*/) {
   const volatile size_t size = kGreeting.size();
   std::array<char, kGreeting.size() + 1> buffer{};
-  std::memcpy(buffer.data(), kGreeting.data(), size);
 #ifdef _MSC_VER
   try {
     if (size != 0) {
-      throw static_cast<int>(size);
+      throw std::exception();
     }
-  } catch (int) {
+  } catch (const std::exception &) {
+    std::memcpy(buffer.data(), kGreeting.data(), size);
   }
+#else
+  std::memcpy(buffer.data(), kGreeting.data(), size);
 #endif
   return PyUnicode_FromString(buffer.data());
 }

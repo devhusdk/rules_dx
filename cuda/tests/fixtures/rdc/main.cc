@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <cstdio>
 #include <exception>
 #include <iostream>
 #include <vector>
@@ -32,7 +33,8 @@ int main() {
     std::cout << "rdc n=" << kCount << " sum=" << sum << '\n';
     return 0;
   } catch (const std::exception &error) {
-    std::cerr << error.what() << '\n';
+    (void)std::fputs(error.what(), stderr);
+    (void)std::fputc('\n', stderr);
     return 1;
   }
 }

@@ -12,6 +12,10 @@
 #include <tupleobject.h>
 #include <unicodeobject.h>
 
+#ifdef _WIN32
+#include <pyconfig.h>
+#endif
+
 #include <array>
 #include <cstddef>
 #include <string>

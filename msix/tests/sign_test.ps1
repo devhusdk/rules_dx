@@ -369,7 +369,7 @@ Test-KeyGone -KeyLine $script:lastKey -Label 'argv'
 $script:lastKey = ''
 $case = Test-ArgvSign -Label 'argv timestamp' -LogName 'argv2.log' -Extra @{} -ExpectedExit 0 -ExpectedCalls 2 -SignArguments @('-Pfx', $good, '-Out', (Join-Path $work 'argv2.msix'), '-Timestamp', 'http://127.0.0.1:1/')
 if ($case.Calls.Count -eq 2) {
-    Assert-That -Condition ($case.Calls[1] -ccontains '/tr') -What 'argv timestamp: second signtool call has no /tr'
+    Assert-That -Condition ([Array]::IndexOf($case.Calls[1], '/tr') -ge 0) -What 'argv timestamp: second signtool call has no /tr'
 }
 Test-NoStoreCert -Thumbprint $certificate.Thumbprint -Label 'argv timestamp'
 Test-KeyGone -KeyLine $script:lastKey -Label 'argv timestamp'

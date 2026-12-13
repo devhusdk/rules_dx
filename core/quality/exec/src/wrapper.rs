@@ -81,7 +81,6 @@ pub fn write_path_wrapper(
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
     use std::fs;
     #[cfg(unix)]
     use std::path::Path;
@@ -170,6 +169,20 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    #[test]
+    fn write_path_wrapper_writes_the_host_file_and_body() {
+        let scratch = dx_test_scratch::tempdir("path_wrapper_host");
+        let env = [("K".to_owned(), "v".to_owned())];
+        let args = ["buf_diff".to_owned()];
+        super::write_path_wrapper(scratch.path(), "tool", "/b/t", &args, &env).expect("wrapper");
+        let (file, body) =
+            super::path_wrapper(super::Os::HOST, "tool", "/b/t", &args, &env).expect("body");
+        assert_eq!(
+            fs::read_to_string(scratch.path().join(file)).expect("read"),
+            body
+        );
     }
 
     #[cfg(unix)]

@@ -1513,7 +1513,7 @@ pub(crate) fn link(target: &Path, link: &Path) -> io::Result<()> {
     if target.is_dir() {
         dx_os_sys_core::fs::link_dir(target, link)
     } else {
-        std::fs::hard_link(target, link)
+        fs::hard_link(target, link)
     }
 }
 

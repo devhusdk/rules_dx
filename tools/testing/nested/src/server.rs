@@ -197,10 +197,12 @@ impl Drop for Server {
         {
             shared::remove(&self.user_root);
         }
-        if left.is_empty() && resets_home(Os::host()) && !std::thread::panicking() {
-            if let Err(error) = reset(&self.home) {
-                shared::warn(&format!("nested bazel: {error}"));
-            }
+        if left.is_empty()
+            && resets_home(Os::host())
+            && !std::thread::panicking()
+            && let Err(error) = reset(&self.home)
+        {
+            shared::warn(&format!("nested bazel: {error}"));
         }
         if !left.is_empty() {
             shared::warn(&format!(

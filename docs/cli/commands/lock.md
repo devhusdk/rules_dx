@@ -45,7 +45,7 @@ dx lock: MODULE.bazel.lock is current
 
 JSON emits `command_started`, one `notice` with `path` set to `MODULE.bazel.lock`, then `command_finished`. The notice code is `lock_updated` or `lock_current`.
 
-With `--check`, any non-zero Bazel exit emits a `lock_stale` error. That includes a stale lock, an error in `MODULE.bazel` and an unreachable registry. A missing lock emits `lock_missing`. A Bazel that cannot start or is stopped by a signal emits `lock_failed`. Without `--check`, any failed Bazel run emits `lock_failed`.
+With `--check`, Bazel exit `48` emits a `lock_stale` error. That includes a stale lock and an error in `MODULE.bazel`. A missing lock emits `lock_missing`. Any other non-zero Bazel exit, such as a failed download or an unreachable registry, emits `lock_failed`, as does a Bazel that cannot start or is stopped by a signal. Without `--check`, any failed Bazel run emits `lock_failed`.
 
 `dx lock` writes no reports.
 

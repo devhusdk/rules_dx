@@ -497,4 +497,4 @@ Checks: >
   readability-use-std-min-max
 CheckOptions:
   misc-use-internal-linkage.FixMode: None
-  misc-include-cleaner.IgnoreHeaders: '(.*/)?_[A-Za-z0-9_]+\.h'
+  misc-include-cleaner.IgnoreHeaders: '(.*/)?_[A-Za-z0-9_]+\.h;(^|.*[/\\])[Ww]indows\.h'

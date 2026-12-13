@@ -1,3 +1,5 @@
 #include "greet.hpp"
 
-std::string dx_greet_static_suffix() { return "!"; }
+#include <string_view>
+
+std::string_view dx_greet_static_suffix() { return "!"; }

@@ -4,9 +4,16 @@ use alloc::collections::BTreeSet;
 use std::collections::{HashMap, HashSet};
 
 fn package_of(name: &str) -> Option<&str> {
-    name.strip_prefix("//")?
-        .split_once(':')
-        .map(|(package, _)| package)
+    name.split_once(':').map(|(package, _)| package)
+}
+
+pub(crate) fn record_names(seed: &[u8]) -> Option<Vec<String>> {
+    Some(
+        compact_records(seed)?
+            .into_iter()
+            .map(|record| record.name)
+            .collect(),
+    )
 }
 
 fn is_local(record: &Record) -> bool {
@@ -56,6 +63,7 @@ pub(crate) fn splice(seed: &[u8], fresh: &str, stale: &BTreeSet<String>) -> Opti
         .filter(|(_, seen)| !*seen)
         .map(|(record, _)| record.name.clone())
         .collect();
+    let known: HashSet<String> = seed.iter().map(|record| record.name.clone()).collect();
     let refreshed: HashSet<&str> = fresh.iter().map(|record| record.name.as_str()).collect();
     let mut merged: Vec<Record> = seed
         .into_iter()
@@ -67,7 +75,9 @@ pub(crate) fn splice(seed: &[u8], fresh: &str, stale: &BTreeSet<String>) -> Opti
     let kept = merged.len();
     merged.extend(fresh);
     let live = reached(&merged, |index, record| {
-        index >= kept || is_local(record) || hidden.contains(&record.name)
+        is_local(record)
+            || hidden.contains(&record.name)
+            || index >= kept && !known.contains(record.name.as_str())
     });
     let records: Vec<Record> = merged
         .into_iter()

@@ -32,7 +32,7 @@ pub use changed::{
     AffectedSelection, AspectWidening, Baseline, BaselineStore, Comparison, LocalBaselineStore,
     ModuleState, RepoDigests, WidenedScope, baseline_id, baseline_key, changed_repos, compare,
     git_exit_detail, head_state, merge_base, missing_base_shallow_error, repo_digests,
-    resolve_affected, resolve_changed_repos, shallow_clone,
+    resolve_affected, resolve_changed_repos, seed_repos, shallow_clone,
 };
 pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, owners_in_graph, parse_owners,
@@ -64,7 +64,7 @@ pub use test_map::set_expression;
 pub(crate) use test_map::tests_for_owners;
 #[cfg(test)]
 pub(crate) use types::NeverQuery;
-pub use types::{QueryFailure, QueryResult, QueryRunner, ResolveError, ResolvedScope};
+pub use types::{QueryFailure, QueryResult, QueryRunner, ResolveError, ResolvedScope, SeedRepos};
 
 #[cfg(test)]
 mod tests {

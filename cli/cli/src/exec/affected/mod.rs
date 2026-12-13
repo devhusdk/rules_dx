@@ -20,7 +20,7 @@ use dx_plan::plan::registry;
 use dx_plan::resolve::base::{PlanError, affected_base};
 use dx_plan::resolve::{
     Baseline, BaselineStore as _, Comparison, QueryRunner, RuleGraph, baseline_id, baseline_key,
-    compare, exclude, head_state, resolve,
+    compare, exclude, head_state, resolve, seed_repos,
 };
 use dx_process::rc::BazelRcPolicy;
 use model::{
@@ -152,9 +152,20 @@ fn resolve_plan(
         (Ok(Some(entry)), Ok(head)) => compare(&entry.1, head, workspace),
     };
     let graph_key = baseline_key(&[&key, "rule-graph"]);
-    if comparison.full_run.is_empty() && comparison.repos.is_empty() {
+    let seed = match (&stored, &head) {
+        (Ok(Some(entry)), Ok(head)) if comparison.full_run.is_empty() => seed_repos(
+            &entry.1.module,
+            &head.module,
+            &comparison.repos,
+            workspace,
+            query_runner,
+            &invocation.bazel_startup_options,
+        ),
+        _ => None,
+    };
+    if let Some(repos) = seed {
         match store.load(&graph_key) {
-            Ok(Some(graph)) => query_runner.offer_graph(graph),
+            Ok(Some(graph)) => query_runner.offer_graph(graph, Some(repos)),
             Ok(None) => {}
             Err(error) => dx_output::write_stderr(
                 err,

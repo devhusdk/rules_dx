@@ -5,6 +5,7 @@ mod git;
 mod repo_affected;
 mod repo_digest;
 mod scope;
+mod seed_repos;
 #[cfg(test)]
 mod tests_aspects;
 #[cfg(test)]
@@ -28,6 +29,8 @@ mod tests_repo_digest;
 #[cfg(test)]
 mod tests_resolve;
 #[cfg(test)]
+mod tests_seed_repos;
+#[cfg(test)]
 mod tests_support;
 mod types;
 mod users;
@@ -42,4 +45,6 @@ pub(crate) use self::git::common_git_dir;
 pub use self::git::{git_exit_detail, merge_base, missing_base_shallow_error, shallow_clone};
 pub use self::repo_affected::resolve_changed_repos;
 pub use self::repo_digest::{RepoDigests, changed_repos, repo_digests};
+pub(crate) use self::seed_repos::module_overrides;
+pub use self::seed_repos::seed_repos;
 pub use self::types::{AffectedSelection, AspectWidening, WidenedScope};

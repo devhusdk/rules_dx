@@ -28,30 +28,70 @@ fn lines(rules: &[(&str, &[&str])]) -> String {
     graph_stdout(&rendered)
 }
 
+fn build_file(name: &str, loads: &[&str]) -> String {
+    serde_json::json!({
+        "type": "SOURCE_FILE",
+        "sourceFile": {"name": name, "subinclude": loads},
+    })
+    .to_string()
+}
+
 fn base_graph() -> String {
-    lines(&[
+    let mut text = lines(&[
         ("//pkg:a", &["@ext//:lib", "//pkg:a.py"]),
         ("//other:b", &["//other:b.py"]),
         ("@ext//:lib", &[]),
         ("@ext//:toolchain_type", &["@ext//:BUILD"]),
-    ])
+    ]);
+    for line in [
+        build_file("//pkg:BUILD.bazel", &["//pkg:defs.bzl"]),
+        build_file("//other:BUILD.bazel", &["@ext//:x.bzl", "@ext//:y.bzl"]),
+        build_file("@ext//:BUILD", &["//pkg:shared.bzl"]),
+    ] {
+        text.push_str(&line);
+        text.push('\n');
+    }
+    text
+}
+
+fn full(deps: &str) -> String {
+    format!("let graph = deps({deps}) in kind('rule', $graph) + buildfiles($graph)")
+}
+
+fn ext_changed() -> SeedRepos {
+    SeedRepos {
+        changed: ["ext+".to_owned()].into(),
+        mapping: [("ext".to_owned(), "ext+".to_owned())].into(),
+    }
 }
 
 fn served(root: &Path) -> Vec<u8> {
     let fake = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
     let query = PersistentGraphQuery::new(&fake);
     drop(query.run_query(&graph_argv(), root).unwrap());
+    assert_eq!(fake.expressions(), [full("//...")]);
     query.served_graph().expect("a full query serves its graph")
 }
 
 fn seeded(root: &Path, seed: Vec<u8>, fake: &FakeQuery) -> QueryResult {
+    seeded_with(root, seed, Some(SeedRepos::default()), fake)
+}
+
+fn seeded_with(
+    root: &Path,
+    seed: Vec<u8>,
+    repos: Option<SeedRepos>,
+    fake: &FakeQuery,
+) -> QueryResult {
     let query = PersistentGraphQuery::new(fake);
-    query.offer_graph(seed);
+    query.offer_graph(seed, repos);
     let result = query.run_query(&graph_argv(), root).unwrap();
     assert_eq!(
         query
             .served_graph()
-            .and_then(|body| unpack(&body).map(|(_, records)| records.to_vec())),
+            .as_deref()
+            .and_then(Seed::unpack)
+            .map(|served| served.records.to_vec()),
         Some(result.stdout.clone()),
         "the answer is served for the next baseline"
     );
@@ -75,7 +115,10 @@ fn a_seed_requeries_only_the_packages_whose_build_file_or_file_names_changed() {
         ("@ext//:new", &[]),
     ]))]);
     let got = seeded(root, seed, &fake);
-    assert_eq!(fake.expressions(), ["kind('rule', deps(\"//pkg:all\"))"]);
+    assert_eq!(
+        fake.expressions(),
+        [full("siblings(\"//pkg:BUILD.bazel\")")]
+    );
     assert!(
         fake.calls()[0]
             .0
@@ -138,28 +181,161 @@ fn an_added_build_file_requeries_its_package_and_the_one_that_held_its_files() {
     drop(seeded(root, seed, &fake));
     assert_eq!(
         fake.expressions(),
-        ["kind('rule', deps(\"//pkg:all\" + \"//pkg/sub:all\"))"]
+        [full(
+            "siblings(\"//pkg:BUILD.bazel\") + siblings(\"//pkg/sub:BUILD.bazel\")"
+        )]
     );
 }
 
 #[test]
-fn a_seed_is_not_used_when_more_than_build_files_and_file_names_changed() {
-    let edits: [(&str, &str); 4] = [
-        ("pkg/defs.bzl", "# edit\n"),
-        ("MODULE.bazel", "module(name = \"w\", version = \"1\")\n"),
-        ("user.bazelrc", "build --jobs=3\n"),
-        ("nested/MODULE.bazel", "module(name = \"n\")\n"),
+fn a_changed_bzl_requeries_only_the_packages_that_load_it() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let seed = served(root);
+    write(root, "pkg/defs.bzl", "# edit\n").unwrap();
+    let fake = FakeQuery::new(vec![FakeQuery::ok(&lines(&[(
+        "//pkg:a",
+        &["@ext//:lib", "//pkg:a.py"],
+    )]))]);
+    drop(seeded(root, seed.clone(), &fake));
+    assert_eq!(
+        fake.expressions(),
+        [full("siblings(\"//pkg:BUILD.bazel\")")]
+    );
+
+    write(root, "pkg/shared.bzl", "# added\n").unwrap();
+    let fresh = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
+    drop(seeded(root, seed, &fresh));
+    assert_eq!(
+        fresh.expressions(),
+        [full(
+            "siblings(\"//pkg:BUILD.bazel\") + \"@ext//:lib\" + \"@ext//:toolchain_type\""
+        )],
+        "an external package that loads it re-queries its rules, an added file its package"
+    );
+}
+
+#[test]
+fn a_changed_repo_requeries_its_packages_and_the_packages_that_load_from_it() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let seed = served(root);
+    write(
+        root,
+        "MODULE.bazel",
+        "module(name = \"w\", version = \"1\")\n",
+    )
+    .unwrap();
+    let fake = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
+    drop(seeded_with(root, seed.clone(), Some(ext_changed()), &fake));
+    assert_eq!(
+        fake.expressions(),
+        [full(
+            "siblings(\"//other:BUILD.bazel\") + \"@ext//:lib\" + \"@ext//:toolchain_type\""
+        )]
+    );
+
+    let unchanged = FakeQuery::new(Vec::new());
+    drop(seeded(root, seed, &unchanged));
+    assert_eq!(
+        unchanged.calls(),
+        [],
+        "a MODULE.bazel edit that changes no repo"
+    );
+}
+
+#[test]
+fn a_required_external_rule_that_nothing_reaches_any_more_is_dropped() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let seed = served(root);
+    write(
+        root,
+        "MODULE.bazel",
+        "module(name = \"w\", version = \"1\")\n",
+    )
+    .unwrap();
+    write(root, "pkg/defs.bzl", "# edit\n").unwrap();
+    let fresh = graph_stdout(&[
+        graph_rule("//pkg:a", &["//pkg:a.py"], &[]),
+        graph_rule("//other:b", &["//other:b.py"], &[]),
+        graph_rule("@ext//:lib", &[], &[]),
+        graph_rule("@ext//:toolchain_type", &["@ext//:BUILD"], &[]),
+        graph_rule("@ext//:tc", &[], &[]),
+    ]);
+    let fake = FakeQuery::new(vec![FakeQuery::ok(&fresh)]);
+    let got = seeded_with(root, seed, Some(ext_changed()), &fake);
+    let names = |bytes: &[u8]| record_names(bytes).expect("records");
+    assert_eq!(
+        names(&got.stdout),
+        ["//pkg:a", "//other:b", "@ext//:toolchain_type", "@ext//:tc"],
+        "a rule nothing reaches any more is dropped, a new one may sit behind a toolchain"
+    );
+}
+
+#[test]
+fn a_seed_is_not_used_when_the_change_cannot_be_narrowed() {
+    let module = "module(name = \"w\")\n";
+    let extension = "e = use_extension(\"//pkg:ext.bzl\", \"e\")\nuse_repo(e, \"r\")\n";
+    let overridden = "override_repo(e, r = \"other\")\n";
+    let edits: [(&str, &str, &str, Option<SeedRepos>); 6] = [
+        (
+            "MODULE.bazel",
+            "",
+            "module(name = \"w\", version = \"1\")\n",
+            None,
+        ),
+        (
+            "user.bazelrc",
+            "",
+            "build --jobs=3\n",
+            Some(SeedRepos::default()),
+        ),
+        (
+            "nested/MODULE.bazel",
+            "",
+            "module(name = \"n\")\n",
+            Some(SeedRepos::default()),
+        ),
+        (
+            "pkg/ext.bzl",
+            extension,
+            "# edit\n",
+            Some(SeedRepos::default()),
+        ),
+        (
+            "MODULE.bazel",
+            extension,
+            overridden,
+            Some(SeedRepos::default()),
+        ),
+        (
+            "MODULE.bazel",
+            "",
+            "",
+            Some(SeedRepos {
+                mapping: BTreeMap::new(),
+                ..ext_changed()
+            }),
+        ),
     ];
-    for (rel, text) in edits {
+    for (rel, setup, text, repos) in edits {
         let scratch = workspace();
         let root = scratch.path();
+        write(root, "MODULE.bazel", &format!("{module}{setup}")).unwrap();
+        write(root, "pkg/ext.bzl", "").unwrap();
         let seed = served(root);
-        write(root, rel, text).unwrap();
+        let edited = if rel == "MODULE.bazel" {
+            format!("{module}{setup}{text}# edit\n")
+        } else {
+            text.to_owned()
+        };
+        write(root, rel, &edited).unwrap();
         let fake = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
-        drop(seeded(root, seed, &fake));
+        drop(seeded_with(root, seed, repos, &fake));
         assert_eq!(
-            fake.calls()[0].0,
-            graph_argv(),
+            fake.expressions(),
+            [full("//...")],
             "{rel} runs the whole query"
         );
     }
@@ -174,7 +350,7 @@ fn a_build_file_inside_a_nested_repo_runs_the_whole_query() {
     write(root, "nested/BUILD.bazel", "").unwrap();
     let fake = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
     drop(seeded(root, seed, &fake));
-    assert_eq!(fake.calls()[0].0, graph_argv());
+    assert_eq!(fake.expressions(), [full("//...")]);
 }
 
 #[test]
@@ -186,9 +362,10 @@ fn a_seed_for_other_options_or_a_failed_package_query_runs_the_whole_query() {
     other.insert(1, "--output_base=/o".to_owned());
     let fake = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
     let query = PersistentGraphQuery::new(&fake);
-    query.offer_graph(seed.clone());
+    query.offer_graph(seed.clone(), Some(SeedRepos::default()));
     drop(query.run_query(&other, root).unwrap());
-    assert_eq!(fake.calls()[0].0, other, "the request must match");
+    assert_eq!(fake.calls()[0].0[1], other[1], "the request must match");
+    assert_eq!(fake.expressions(), [full("//...")]);
 
     write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
     let failing = FakeQuery::new(vec![
@@ -196,8 +373,10 @@ fn a_seed_for_other_options_or_a_failed_package_query_runs_the_whole_query() {
         FakeQuery::ok(&base_graph()),
     ]);
     let got = seeded(root, seed, &failing);
-    assert_eq!(failing.calls().len(), 2);
-    assert_eq!(failing.calls()[1].0, graph_argv());
+    assert_eq!(
+        failing.expressions(),
+        [full("siblings(\"//pkg:BUILD.bazel\")"), full("//...")]
+    );
     assert_eq!(got.stdout, compact(&base_graph()).unwrap());
 }
 

@@ -42,6 +42,10 @@ runs:
         fi
         [ ! -f tools/bazelisk/pin.env ] || test -n "$version"
         echo "version=$version" >> "$GITHUB_OUTPUT"
+    - name: Show free space on C and D
+      if: ${{ runner.os == 'Windows' }}
+      shell: pwsh
+      run: Get-PSDrive C,D | Format-Table Name,@{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}},@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
     - name: Prepare Windows paths and Bazel flags
       if: ${{ runner.os == 'Windows' }}
       shell: bash

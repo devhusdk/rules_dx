@@ -101,6 +101,7 @@ runs:
             echo "common --repository_cache="
           fi
           echo "common --repo_contents_cache=$contents"
+          echo "common --noexperimental_check_external_repository_files"
           echo "test --sandbox_writable_path=$nested"
           echo "common --local_resources=memory=HOST_RAM*$memory"
           if [ "$RUNNER_OS" = Linux ]; then

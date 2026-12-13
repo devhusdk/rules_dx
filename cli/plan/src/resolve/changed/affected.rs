@@ -22,6 +22,17 @@ use crate::resolve::{PackageCache, QueryRunner, ResolveError, RuleGraph};
 use dx_path::bazel_package::is_package_dir;
 use dx_path::label::Label;
 
+fn canonical_repo<'a>(
+    label: &'a str,
+    mapping: Option<&'a BTreeMap<String, String>>,
+) -> Option<&'a str> {
+    let (repo, _) = label.split_once("//")?;
+    match repo.strip_prefix("@@") {
+        Some(canonical) => Some(canonical),
+        None => mapping?.get(repo.strip_prefix('@')?).map(String::as_str),
+    }
+}
+
 #[inline]
 pub fn resolve_affected(
     changes: &[dx_adopt::GitChange],
@@ -210,13 +221,11 @@ pub fn resolve_affected(
             });
         }
         if !repos.is_empty() {
+            let mapping = base.map(|base| &base.module.mapping);
             let seeds: Vec<String> = loaded
-                .external_inputs()
+                .external_labels()
                 .filter(|label| {
-                    label
-                        .strip_prefix("@@")
-                        .and_then(|rest| rest.split_once("//"))
-                        .is_some_and(|(repo, _)| repos.contains(repo))
+                    canonical_repo(label, mapping).is_some_and(|repo| repos.contains(repo))
                 })
                 .map(str::to_owned)
                 .collect::<BTreeSet<String>>()

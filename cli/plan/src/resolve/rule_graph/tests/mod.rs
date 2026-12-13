@@ -4,6 +4,7 @@ use core::cell::RefCell;
 use dx_testing::cli::{graph_rule as rule, graph_stdout, strings};
 use std::path::Path;
 
+mod back_edges;
 mod loading;
 mod ownership;
 mod prebuilt_hub;

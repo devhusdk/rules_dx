@@ -1,0 +1,91 @@
+use crate::resolve::rule_graph::RuleGraph;
+use crate::resolve::{FakeQuery, PersistentGraphQuery};
+use dx_testing::cli::{graph_rule_of_kind, strings};
+
+const PROBE: &str = "@dx_consumer_entry//:consumer_dx_probe";
+
+const QT_MOC: &str = "@dx_qt//:moc";
+
+const QTBASE_MOC: &str = "@@+qt+dx_qt_linux_x86_64_qtbase//:moc";
+
+const LAUNCHER: &str = "@qt_launcher//:launcher";
+
+const COMPLETION: &str = "@dx_consumer_completion//:argv.txt";
+
+fn generating(name: &str, inputs: &[&str], output: &str) -> String {
+    serde_json::json!({
+        "type": "RULE",
+        "rule": {"name": name, "ruleInput": inputs, "ruleOutput": [output]},
+    })
+    .to_string()
+}
+
+fn answers() -> FakeQuery {
+    FakeQuery::new(vec![
+        FakeQuery::graph(&[
+            graph_rule_of_kind("//cli/cli:dx", "rust_binary", &["//cli/cli:main.rs"], &[]),
+            graph_rule_of_kind(
+                "//cli/launcher:exec_launcher",
+                "rust_binary",
+                &["//cli/launcher:main.rs"],
+                &[],
+            ),
+            graph_rule_of_kind("//entry:consumer_test", "sh_test", &[PROBE], &[]),
+            graph_rule_of_kind("//qt/tests:moc_test", "sh_test", &[QT_MOC], &[]),
+            graph_rule_of_kind("//entry:completion_test", "sh_test", &[COMPLETION], &[]),
+            graph_rule_of_kind("//other:tool_test", "sh_test", &["@rules_x//:tool"], &[]),
+        ]),
+        FakeQuery::graph(&[
+            graph_rule_of_kind(PROBE, "sh_binary", &["//cli/cli:dx"], &[]),
+            graph_rule_of_kind(QT_MOC, "alias", &[QTBASE_MOC], &[]),
+            graph_rule_of_kind(QTBASE_MOC, "qt_tool", &[LAUNCHER, "@@rules_x+//:lib"], &[]),
+            graph_rule_of_kind(LAUNCHER, "alias", &["//cli/launcher:exec_launcher"], &[]),
+            generating(
+                "@dx_consumer_completion//:probe",
+                &["//cli/cli:dx"],
+                COMPLETION,
+            ),
+        ]),
+    ])
+}
+
+fn tests_of(graph: &RuleGraph, changed: &str) -> Vec<String> {
+    let seeds = strings(&[changed]);
+    graph.affected_tests(&seeds, &graph.affected(&seeds))
+}
+
+#[test]
+fn a_main_test_behind_an_external_repo_that_depends_back_on_a_changed_main_target_is_selected() {
+    let scratch = dx_test_scratch::tempdir("dx-resolve-back-edges-");
+    dx_test_scratch::write(scratch.path(), "MODULE.bazel", "module(name = \"w\")\n")
+        .expect("MODULE.bazel");
+    let fake = answers();
+    let load =
+        || RuleGraph::load(scratch.path(), &PersistentGraphQuery::new(&fake), &[]).expect("graph");
+    let graph = load();
+    assert_eq!(
+        tests_of(&graph, "//cli/cli:main.rs"),
+        ["//entry:completion_test", "//entry:consumer_test"]
+    );
+    assert_eq!(
+        tests_of(&graph, "//cli/launcher:main.rs"),
+        ["//qt/tests:moc_test"]
+    );
+    assert_eq!(
+        fake.expressions().get(1..),
+        Some(&*strings(&[&format!(
+            "let x = deps(set(\"{COMPLETION}\" \"{PROBE}\" \"{QT_MOC}\" \"@rules_x//:tool\")) in kind('rule', rdeps($x, $x intersect //...) except //...)"
+        )]))
+    );
+    let calls = fake.calls().len();
+    let warm = load();
+    assert_eq!(
+        fake.calls().len(),
+        calls,
+        "a warm load reads one cache entry"
+    );
+    assert_eq!(
+        tests_of(&warm, "//cli/launcher:main.rs"),
+        ["//qt/tests:moc_test"]
+    );
+}

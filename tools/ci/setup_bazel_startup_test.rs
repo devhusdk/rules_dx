@@ -20,7 +20,7 @@ mod tests {
             disk_root: "/mnt/dx",
             d_drive: false,
             own_profile: false,
-            user_root: Some("/mnt/dx/bazel"),
+            user_root: Some("startup --output_user_root=/mnt/dx/bazel"),
         },
         Host {
             os: "macOS",
@@ -34,14 +34,14 @@ mod tests {
             disk_root: "",
             d_drive: true,
             own_profile: true,
-            user_root: Some("D:/bz"),
+            user_root: Some("startup:windows --output_user_root=D:/bz"),
         },
         Host {
             os: "Windows",
             disk_root: "",
             d_drive: false,
             own_profile: false,
-            user_root: Some("C:/bz"),
+            user_root: Some("startup:windows --output_user_root=C:/bz"),
         },
     ];
 
@@ -81,7 +81,7 @@ mod tests {
 
     fn expected_rc(user_root: Option<&str>) -> Vec<String> {
         let mut lines = vec!["common --color=yes".to_owned()];
-        lines.extend(user_root.map(|root| format!("startup --output_user_root={root}")));
+        lines.extend(user_root.map(str::to_owned));
         lines.push("startup --experimental_remote_repo_contents_cache".to_owned());
         lines.push("startup --host_jvm_args=-XX:MaxRAMPercentage=75".to_owned());
         lines

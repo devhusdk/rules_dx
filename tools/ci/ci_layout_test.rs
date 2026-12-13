@@ -81,9 +81,6 @@ mod tests {
             .unwrap_or_else(|| panic!("check job has no string at {pointer}"))
     }
 
-    const ON_A_CHANGE: &str =
-        "(github.event_name == 'pull_request' || github.event_name == 'merge_group')";
-
     #[test]
     fn the_check_job_keeps_the_host_name_the_ruleset_requires() {
         assert_eq!(
@@ -92,20 +89,65 @@ mod tests {
         );
     }
 
+    fn dx_check_step() -> Value {
+        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
+        steps
+            .into_iter()
+            .find(|step| step.get("name").and_then(Value::as_str) == Some("dx check"))
+            .expect("dx check step")
+    }
+
     #[test]
     fn a_change_checks_every_test_it_affects_whatever_the_tags() {
-        let job = check_job();
-        assert_eq!(text_at(&job, "/env/TESTS"), "--test_tag_filters=");
-        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let check = steps
-            .iter()
-            .find(|step| step.get("name").and_then(Value::as_str) == Some("dx check"))
-            .expect("dx check step");
+        assert_eq!(text_at(&check_job(), "/env/TESTS"), "--test_tag_filters=");
         assert_eq!(
-            text_at(check, "/env/SCOPE"),
-            format!(
-                "${{{{ {ON_A_CHANGE} && '--affected' || (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') }}}}"
-            )
+            text_at(&dx_check_step(), "/env/SCOPE"),
+            "${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage') || '--affected --shadow --output=json' }}"
+        );
+    }
+
+    #[test]
+    fn the_checkout_has_no_history() {
+        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
+        let checkout = steps
+            .iter()
+            .find(|step| {
+                step.get("uses")
+                    .and_then(Value::as_str)
+                    .is_some_and(|uses| uses.starts_with("actions/checkout@"))
+            })
+            .expect("checkout step");
+        assert_eq!(checkout.pointer("/with/fetch-depth"), Some(&Value::from(1)));
+    }
+
+    #[test]
+    fn only_the_default_branch_writes_the_cache_and_the_baseline() {
+        let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
+        let config = text_at(&document, "/env/BAZEL_CONFIG");
+        assert!(
+            config.contains(
+                "github.ref_name != github.event.repository.default_branch && '--config=ci --config=ci-pr'"
+            ),
+            "{config}"
+        );
+    }
+
+    #[test]
+    fn main_publishes_the_baseline_on_every_host() {
+        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
+        let publish = steps
+            .iter()
+            .find(|step| {
+                step.get("name").and_then(Value::as_str) == Some("Publish the affected baseline")
+            })
+            .expect("publish step");
+        assert_eq!(
+            text_at(publish, "/env/SCOPE"),
+            "--affected --shadow --output=json"
+        );
+        assert_eq!(
+            text_at(publish, "/if"),
+            "${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && matrix.platform == 'linux_x86_64' }}"
         );
     }
 

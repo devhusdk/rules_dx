@@ -127,4 +127,43 @@ mod tests {
         dx_testing::assert_success(&done);
         assert_eq!(dx_testing::read(&record), format!("{flags}\n"));
     }
+
+    #[test]
+    fn a_shadow_run_keeps_the_report_and_prints_the_selection_and_misses() {
+        let dir = dx_test_scratch::tempdir("check-shadow");
+        let recorder = dir.path().join("dx");
+        let report = dir.path().join("out").join("shadow.json");
+        let summary = dir.path().join("summary");
+        dx_testing::executable_script(
+            &recorder,
+            "#!/bin/sh\nprintf '%s\\n' '{\"event\":\"command_started\",\"affected\":{\"tests\":[\"//a:t\",\"//b:t\"]}}'\nprintf '%s\\n' '{\"event\":\"command_finished\",\"tests\":{\"passed\":5,\"failed\":1,\"cached\":2,\"no_cases\":0,\"skipped\":1},\"shadow\":{\"selected\":2,\"missed\":[{\"target\":\"//c:t\",\"outcome\":\"failed\"}]}}'\nexit 3\n",
+        );
+        let done = Command::new("bash")
+            .arg(dx_testing::env_file("DX_CHECK_SCRIPT"))
+            .env_clear()
+            .env("PATH", env::var_os("PATH").unwrap_or_default())
+            .env("DX_CHECK_BIN", &recorder)
+            .env("DX_SHADOW_REPORT", &report)
+            .env("GITHUB_STEP_SUMMARY", &summary)
+            .env("SCOPE", "--affected --shadow --output=json")
+            .run_output()
+            .expect("run check.sh");
+        assert_eq!(done.status.code(), Some(3));
+        let line = "affected shadow: selected 2 of 7 tests, misses 1\n";
+        assert!(String::from_utf8_lossy(&done.stdout).ends_with(line));
+        assert_eq!(dx_testing::read(&summary), line);
+        assert!(dx_testing::read(&report).contains("command_finished"));
+    }
+
+    #[test]
+    fn a_run_without_shadow_writes_no_report() {
+        let dir = dx_test_scratch::tempdir("check-no-shadow");
+        let report = dir.path().join("shadow.json");
+        let recorded = record(&[
+            ("SCOPE", "--affected"),
+            ("DX_SHADOW_REPORT", report.to_str().expect("utf-8 path")),
+        ]);
+        assert!(recorded.check.iter().any(|word| word == "--keep_going"));
+        assert!(!report.exists());
+    }
 }

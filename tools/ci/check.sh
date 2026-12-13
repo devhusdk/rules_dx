@@ -12,4 +12,21 @@ if [[ -n ${DX_RESULTS_DIR-} ]]; then
   mkdir -p "${DX_RESULTS_DIR}"
   reports=(--report "results=${DX_RESULTS_DIR}/results.json")
 fi
-exec "${dx}" check ${scope[@]+"${scope[@]}"} ${reports[@]+"${reports[@]}"} -- "${build[@]}" "${select[@]}" < /dev/null
+if [[ -z ${DX_SHADOW_REPORT-} || " ${scope[*]-} " != *" --shadow "* ]]; then
+  exec "${dx}" check ${scope[@]+"${scope[@]}"} ${reports[@]+"${reports[@]}"} -- "${build[@]}" "${select[@]}" < /dev/null
+fi
+mkdir -p "$(dirname "${DX_SHADOW_REPORT}")"
+code=0
+"${dx}" check ${scope[@]+"${scope[@]}"} ${reports[@]+"${reports[@]}"} -- "${build[@]}" "${select[@]}" < /dev/null | tee "${DX_SHADOW_REPORT}" || code=$?
+line=$(jq -R -r -s '
+  [split("\n")[] | fromjson? | select(type == "object")] as $events
+  | ($events | map(select(.event == "command_started")) | first.affected // {}) as $plan
+  | ($events | map(select(.event == "command_finished")) | first // {}) as $done
+  | ($done.tests // {}) as $tests
+  | "affected shadow: selected \($plan.tests // [] | length) of \(($tests.passed // 0) + ($tests.failed // 0) + ($tests.skipped // 0) + ($tests.no_cases // 0)) tests, misses \($done.shadow.missed // [] | length)"
+' "${DX_SHADOW_REPORT}" 2> /dev/null || true)
+if [[ -n ${line} ]]; then
+  echo "${line}"
+  echo "${line}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+fi
+exit "${code}"

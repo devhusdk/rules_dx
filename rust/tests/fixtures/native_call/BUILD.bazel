@@ -9,6 +9,7 @@ load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_libra
 load("@rules_dx//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//rust/tests:rust_clippy_tests.bzl", "clippy_linker_inputs_test")
 load("//rust/tests:rust_rustc_tests.bzl", "rustc_check_linker_inputs_test")
 load(":build_script_tests.bzl", "build_script_absolute_tool_test", "build_script_compiler_tests", "build_script_host_env_test", "build_script_hub_env_test", "build_script_libstdcxx_test", "build_script_msvc_coverage_test", "build_script_msvc_test", "build_script_tool_inputs_test", "cross_build_script_identity_tests", "cross_build_script_tool_inputs_test", "mixed_crt_actions", "rust_link_compiler_tests", "rust_link_windows_test", "rust_msvc_crt_library_tests", "rust_msvc_crt_mixed_actions_test", "rust_msvc_crt_tests", "rust_static_archive_link_test")
 
@@ -181,6 +182,13 @@ cross_build_script_tool_inputs_test(
 cross_build_script_identity_tests(
     name = "native_cc_build_script_cross_identity_tests",
     target = ":native_cc_build_script",
+)
+
+clippy_linker_inputs_test(
+    name = "native_call_test_clippy_linker_inputs_test",
+    size = "small",
+    native = ":native_c_upstream",
+    target_under_test = ":native_call_test_upstream",
 )
 
 rustc_check_linker_inputs_test(

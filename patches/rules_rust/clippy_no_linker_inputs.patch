@@ -1,0 +1,11 @@
+Upstream: bazelbuild/rules_rust#4588
+--- a/rust/private/clippy.bzl
++++ b/rust/private/clippy.bzl
+@@ -203,6 +203,7 @@
+         lint_files,
+         sysroot_files = clippy_toolchain.all_files,
+         depend_on_metadata = True,
++        experimental_use_cc_common_link = True,
+     )
+ 
+     if clippy_diagnostics_file:

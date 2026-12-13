@@ -21,6 +21,7 @@ _NOT_WINDOWS = DxMsvcCrtInfo(crt_static = False, dynamic = depset())
 MSVC_CRT_FROM_RUST = "//core:msvc_crt_from_rust"
 MSVC_STATIC_CRT = ["-dynamic_link_msvcrt", "static_link_msvcrt"]
 _FEATURES = "//command_line_option:features"
+MSVC_STATIC_CRT_CONFIG = {_FEATURES: MSVC_STATIC_CRT, str(Label(MSVC_CRT_FROM_RUST)): True}
 _COPT = "//command_line_option:copt"
 
 MSVC_LEGACY_WIDE_STDIO = "/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"

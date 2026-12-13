@@ -1,6 +1,7 @@
 """Tests of the dx rustc typecheck aspect."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT_CONFIG")
 load("//rust/private/quality:rust_rustc.bzl", "dx_rustc_aspect")
 
 def _rustc_check_linker_inputs_test_impl(ctx):
@@ -19,5 +20,6 @@ def _rustc_check_linker_inputs_test_impl(ctx):
 rustc_check_linker_inputs_test = analysistest.make(
     _rustc_check_linker_inputs_test_impl,
     attrs = {"native": attr.label(doc = "A native library the crate under test links.")},
+    config_settings = MSVC_STATIC_CRT_CONFIG,
     extra_target_under_test_aspects = [dx_rustc_aspect],
 )

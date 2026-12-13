@@ -456,7 +456,7 @@ fn a_manual_target_named_on_the_command_line_is_still_selected() {
 }
 
 #[test]
-fn a_bazelrc_global_or_a_toolchain_widens_lint_and_tests() {
+fn a_bazelrc_global_widens_lint_and_tests() {
     let dir = repo();
     let root = dir.path();
     write(root, ".bazelrc", "build --extra_toolchains=//a:policy\n").unwrap();
@@ -467,29 +467,73 @@ fn a_bazelrc_global_or_a_toolchain_widens_lint_and_tests() {
         &["branch", "--force", "main"],
     ));
     write(root, "a/a.txt", "changed\n").unwrap();
-    for (user, user_label, reason) in [
-        (
-            json!({"name": "//a:policy", "ruleInput": ["//a:lib"]}),
-            "//a:policy",
-            "changed files reach //a:policy, which bazelrc flags use",
-        ),
-        (
-            json!({"name": "//a:tc", "ruleClass": "toolchain", "ruleInput": ["//a:lib"]}),
-            "//a:tc",
-            "changed files reach toolchain //a:tc",
-        ),
-    ] {
-        let graph = rules_graph(&[json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}), user]);
-        let (plan, _) = run(root, Command::Check, &[&graph]);
-        assert_eq!(plan.widened[0].reason, reason);
-        assert_eq!(plan.targets, ["//a:lib", user_label]);
-        assert_eq!(plan.lint, ["//..."]);
-        assert_eq!(plan.tests, Vec::<String>::new());
-        let (plan_8, _) = run(root, Command::Lint, &[&graph]);
-        assert_eq!(plan_8.targets, ["//..."]);
-        let (plan_7, _) = run(root, Command::Test, &[&graph]);
-        assert_eq!(plan_7.targets, Vec::<String>::new());
-    }
+    let graph = rules_graph(&[
+        json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
+        json!({"name": "//a:policy", "ruleInput": ["//a:lib"]}),
+    ]);
+    let (plan, _) = run(root, Command::Check, &[&graph]);
+    assert_eq!(
+        plan.widened[0].reason,
+        "changed files reach //a:policy, which bazelrc flags use"
+    );
+    assert_eq!(plan.targets, ["//a:lib", "//a:policy"]);
+    assert_eq!(plan.lint, ["//..."]);
+    assert_eq!(plan.tests, Vec::<String>::new());
+    let (plan_8, _) = run(root, Command::Lint, &[&graph]);
+    assert_eq!(plan_8.targets, ["//..."]);
+    let (plan_7, _) = run(root, Command::Test, &[&graph]);
+    assert_eq!(plan_7.targets, Vec::<String>::new());
+}
+
+#[test]
+fn a_reached_toolchain_selects_the_users_of_its_type() {
+    let dir = repo();
+    let root = dir.path();
+    write(root, "a/a.txt", "changed\n").unwrap();
+    let graph = rules_graph(&[
+        json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
+        json!({"name": "//a:type", "ruleClass": "toolchain_type"}),
+        json!({"name": "//a:tc", "ruleClass": "toolchain", "ruleInput": ["//a:lib", "//a:type"]}),
+        json!({"name": "//b:other_test", "ruleClass": "sh_test", "ruleInput": ["//b:b.txt"]}),
+        json!({"name": "//b:tool_test", "ruleClass": "sh_test", "ruleInput": ["//a:type"]}),
+    ]);
+    let toolchain = rules_graph(&[json!({"name": "//a:tc", "ruleClass": "toolchain",
+        "attribute": [{"name": "toolchain_type", "stringValue": "//a:type"}]})]);
+    let users = "//a:tc\n//a:type\n//b:tool_test\n";
+    let answers = [graph.as_str(), toolchain.as_str(), users];
+    let (plan, runner) = run(root, Command::Check, &answers);
+    assert_eq!(
+        runner.expressions.borrow()[1..],
+        [
+            r#"kind(toolchain, "//a:tc")"#,
+            r#"kind(rule, rdeps(//..., set("//a:type"))) intersect //..."#,
+        ]
+    );
+    assert_eq!(
+        plan.widened,
+        [WidenedScope {
+            scope: "rdeps(//..., //a:type)".to_owned(),
+            reason: "changed files reach toolchain //a:tc".to_owned(),
+            repos: vec!["//a:type".to_owned()],
+        }]
+    );
+    assert_eq!(
+        plan.targets,
+        ["//a:lib", "//a:tc", "//a:type", "//b:tool_test"]
+    );
+    assert_eq!(
+        plan.lint,
+        ["//a:lib", "//a:tc", "//a:type", "//b:tool_test"]
+    );
+    assert_eq!(plan.tests, ["//b:tool_test"]);
+    let cached = [graph.as_str(), toolchain.as_str()];
+    let (lint, _) = run(root, Command::Lint, &cached);
+    assert_eq!(
+        lint.targets,
+        ["//a:lib", "//a:tc", "//a:type", "//b:tool_test"]
+    );
+    let (tests, _) = run(root, Command::Test, &cached);
+    assert_eq!(tests.targets, ["//b:tool_test"]);
 }
 
 #[test]

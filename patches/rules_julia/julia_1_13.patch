@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: default Julia version is 1.13.4; a package whose artifact has no variant for the target platform is incompatible there instead of failing loading)
+Upstream: none (rules_dx only: default Julia version is 1.13.4; a non-Linux libc tag such as Windows msvcrt does not make an artifact unselectable; a package whose artifact has no variant for the target platform is incompatible there instead of failing loading)
 diff --git a/julia/private/versions.bzl b/julia/private/versions.bzl
 --- a/julia/private/versions.bzl
 +++ b/julia/private/versions.bzl
@@ -123,3 +123,15 @@ diff --git a/julia/pkg/private/pkg.bzl b/julia/pkg/private/pkg.bzl
                  prefix = prefix,
                  repo_name = repo_name,
                  version = version,
+diff --git a/julia/private/platforms.bzl b/julia/private/platforms.bzl
+--- a/julia/private/platforms.bzl
++++ b/julia/private/platforms.bzl
+@@ -118,6 +118,8 @@
+             constraint_values.append(ARCH_CONSTRAINTS[value])
+             name_parts.append(value)
+         elif key == "libc":
++            if tags.get("os") != "linux":
++                continue
+             if value != ASSUMED_LINUX_LIBC:
+                 unsupported = "libc `{}` is not selectable; `{}` is assumed on Linux".format(value, ASSUMED_LINUX_LIBC)
+                 break

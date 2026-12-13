@@ -184,8 +184,24 @@ fn bazel_is_any_program_named_bazel_or_bazelisk() {
 fn a_later_call_in_the_same_run_fails() {
     let _first = watch(&mut spec(&["bazel", "info"])).expect("watched");
     let second = watch(&mut spec(&["bazel", "info"])).expect("watched");
-    assert!(second.owned);
+    assert!(second.owned.any);
     assert!(watch(&mut spec(&["git", "status"])).is_none());
+}
+
+#[test]
+fn only_an_earlier_analysis_makes_a_discard_fail() {
+    let queried = Owned {
+        analysis: false,
+        any: true,
+    };
+    let analyzed = Owned {
+        analysis: true,
+        any: true,
+    };
+    assert!(!queried.fails(Kind::AnalysisDiscarded));
+    assert!(analyzed.fails(Kind::AnalysisDiscarded));
+    assert!(queried.fails(Kind::ServerRestarted));
+    assert!(queried.fails(Kind::ActionConflict));
 }
 
 #[test]

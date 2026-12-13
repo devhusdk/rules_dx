@@ -190,6 +190,8 @@ JSON adds a `test_outcome` event per result that did not plainly pass. A failed 
 
 `dx coverage` prints the total, such as `dx: coverage 83.4% (1204/1444 lines)`. With a `[coverage] min`, the minimum check prints the total instead. Then it lists up to ten least covered files as `percent covered/eligible path`. JSON carries the totals in the `coverage` event.
 
+A production source that no test reported is a `coverage_sources_incomplete` gap when it sits in a package of the requested scope. With a scope such as `//pkg/...`, an unreported source of a dependency in another package is not a gap. `dx coverage //...` and `dx coverage` without a scope check every source.
+
 `--output json` streams events while the command runs. An agent session defaults to `--output=json`. `--output` and `DX_OUTPUT` win.
 
 ## Reports

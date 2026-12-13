@@ -347,9 +347,11 @@ pub(super) fn coverage_summary(
 pub(super) fn account_sources(
     sources: &Sources,
     lcov_documents: &[String],
+    targets: &[String],
     workspace: &Path,
 ) -> CellAccount {
-    dx_lcov::account(&sources.manifests, lcov_documents, &|path| {
+    let in_scope = |path: &str| dx_lcov::in_scope(targets, path);
+    dx_lcov::account(&sources.manifests, lcov_documents, &in_scope, &|path| {
         fs::read(workspace.join(path))
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
             .map_err(|error| LcovError::Io {

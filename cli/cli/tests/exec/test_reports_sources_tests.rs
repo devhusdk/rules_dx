@@ -43,6 +43,47 @@ fn coverage_absent_production_source_is_a_notice() {
         );
 }
 
+const OUT_OF_SCOPE_MANIFEST: &str =
+    "v2 cell linux_x86_64\nprod source src/a.py\nprod source other/b.py\n";
+
+const OUT_OF_SCOPE_MESSAGE: &str =
+    "dx: coverage_sources_incomplete: production source absent from coverage report: other/b.py";
+
+#[test]
+fn coverage_scoped_run_ignores_unreported_sources_outside_the_scope() {
+    let harness = sources_harness("cov-scope-outside", OUT_OF_SCOPE_MANIFEST, MINIMAL_LCOV);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text", "//src:lib"]);
+    assert_eq!(code, 0i32, "{err}");
+    assert!(!err.contains("coverage_sources_incomplete"), "{err}");
+}
+
+#[test]
+fn coverage_scoped_run_flags_unreported_sources_inside_the_scope() {
+    let harness = sources_harness(
+        "cov-scope-inside",
+        "v2 cell linux_x86_64\nprod source src/a.py\nprod source src/b.py\n",
+        MINIMAL_LCOV,
+    );
+    let (code, _, err) = harness.run(&["coverage", "--output=text", "//src:lib"]);
+    assert_eq!(code, 0i32, "{err}");
+    assert!(
+        err.contains(
+            "dx: coverage_sources_incomplete: production source absent from coverage report: src/b.py"
+        ),
+        "{err}"
+    );
+}
+
+#[test]
+fn coverage_full_run_flags_unreported_sources_anywhere() {
+    let harness = sources_harness("cov-scope-full", OUT_OF_SCOPE_MANIFEST, MINIMAL_LCOV);
+    coverage_minimums(&harness, "min = 100");
+    let (code, _, err) = harness.run(&["coverage", "--output=text", "//..."]);
+    assert_ne!(code, 0i32, "{err}");
+    assert!(err.contains(OUT_OF_SCOPE_MESSAGE), "{err}");
+}
+
 #[test]
 fn coverage_sources_report_lists_owned_and_absent() {
     let harness = sources_harness(

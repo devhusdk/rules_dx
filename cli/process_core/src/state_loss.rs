@@ -34,6 +34,8 @@ const LEVELS: [&str; 4] = ["WARNING: ", "INFO: ", "ERROR: ", "DEBUG: "];
 
 static LOSSES: Mutex<Vec<Loss>> = Mutex::new(Vec::new());
 static CALLS: AtomicUsize = AtomicUsize::new(0);
+static ANALYSES: AtomicUsize = AtomicUsize::new(0);
+const ANALYZING_VERBS: [&str; 6] = ["build", "test", "coverage", "run", "cquery", "aquery"];
 static SHIM_LAUNCHED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,6 +76,21 @@ pub struct Loss {
     pub command: String,
     pub event: Event,
     pub fails: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Owned {
+    analysis: bool,
+    any: bool,
+}
+
+impl Owned {
+    const fn fails(self, kind: Kind) -> bool {
+        match kind {
+            Kind::AnalysisDiscarded => self.analysis,
+            Kind::ActionConflict | Kind::ServerRestarted => self.any,
+        }
+    }
 }
 
 impl Loss {
@@ -262,7 +279,7 @@ impl Write for Scanner {
 #[derive(Debug)]
 pub struct Watch {
     argv: Vec<String>,
-    owned: bool,
+    owned: Owned,
     seen: Option<Arc<Mutex<Seen>>>,
 }
 
@@ -324,9 +341,19 @@ fn strings<'arg>(mut argv: impl Iterator<Item = &'arg OsStr>) -> Option<Vec<Stri
     )
 }
 
-fn owned(argv: &[String]) -> bool {
+fn owned(argv: &[String]) -> Owned {
+    let shim = SHIM_LAUNCHED.load(Ordering::Relaxed);
     let earlier = verb(argv).is_some() && CALLS.fetch_add(1, Ordering::Relaxed) > 0;
-    earlier || SHIM_LAUNCHED.load(Ordering::Relaxed)
+    let analyzes = verb(argv).is_some_and(|verb| ANALYZING_VERBS.contains(&verb));
+    let earlier_analysis = if analyzes {
+        ANALYSES.fetch_add(1, Ordering::Relaxed) > 0
+    } else {
+        ANALYSES.load(Ordering::Relaxed) > 0
+    };
+    Owned {
+        analysis: earlier_analysis || shim,
+        any: earlier || shim,
+    }
 }
 
 fn verb(argv: &[String]) -> Option<&str> {
@@ -336,14 +363,14 @@ fn verb(argv: &[String]) -> Option<&str> {
         .find(|arg| !arg.starts_with('-'))
 }
 
-fn record(argv: &[String], fails: bool, text: &str) {
+fn record(argv: &[String], owned: Owned, text: &str) {
     let command = command_of(argv);
     let mut losses = LOSSES.lock().unwrap_or_else(PoisonError::into_inner);
     for event in detect(text) {
         let loss = Loss {
             command: command.clone(),
+            fails: owned.fails(event.kind),
             event,
-            fails,
         };
         stdio::eprint_line(format_args!("{}", loss.line()));
         losses.push(loss);

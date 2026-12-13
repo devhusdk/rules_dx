@@ -361,9 +361,31 @@ fn ignore_hygiene_errors(path: &str, hits: &FileHits, ignores: &Ignores) -> Vec<
 
 #[must_use]
 #[inline]
+pub fn in_scope(targets: &[String], path: &str) -> bool {
+    if targets.is_empty() {
+        return true;
+    }
+    targets.iter().any(|target| {
+        let Some(label) = target.strip_prefix("//") else {
+            return true;
+        };
+        let package = label.split_once(':').map_or(label, |(package, _)| package);
+        match package.strip_suffix("...") {
+            Some(prefix) => path.starts_with(prefix),
+            None if package.is_empty() => !path.contains('/'),
+            None => path
+                .strip_prefix(package)
+                .is_some_and(|rest| rest.starts_with('/')),
+        }
+    })
+}
+
+#[must_use]
+#[inline]
 pub fn account(
     manifests: &[SourceManifest],
     lcov_documents: &[String],
+    in_scope: &dyn Fn(&str) -> bool,
     load_source: &dyn Fn(&str) -> Result<String, LcovError>,
 ) -> CellAccount {
     let mut result = CellAccount::default();
@@ -419,7 +441,7 @@ pub fn account(
             }
         } else if whole_file_excluded(path, &load_text(&mut result, load_source, path)) {
             Disposition::Excluded
-        } else if is_header(path) {
+        } else if is_header(path) || !in_scope(path) {
             Disposition::Support
         } else {
             result.errors.push(format!(

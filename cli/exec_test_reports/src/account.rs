@@ -33,6 +33,7 @@ pub struct TestReportsRequest<'input> {
     pub run_id: &'input str,
     pub stdout_report: bool,
     pub streamed: &'input super::Streamed,
+    pub targets: &'input [String],
     pub verb: WorkflowVerb,
     pub whole_repo: bool,
     pub workspace: &'input Path,
@@ -52,6 +53,7 @@ impl std::fmt::Debug for TestReportsRequest<'_> {
             .field("run_id", &self.run_id)
             .field("stdout_report", &self.stdout_report)
             .field("streamed", &self.streamed)
+            .field("targets", &self.targets)
             .field("verb", &self.verb)
             .field("whole_repo", &self.whole_repo)
             .field("workspace", &self.workspace)

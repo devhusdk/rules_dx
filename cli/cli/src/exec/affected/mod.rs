@@ -237,11 +237,12 @@ fn resolve_plan(
         let startup = &invocation.bazel_startup_options;
         head.rules = match plan.graph.as_ref() {
             _ if invocation.plan_only => None,
-            None if unchanged => previous_rules,
             Some(graph) => Some(graph.rule_digests()),
-            None => RuleGraph::load(workspace, query_runner, startup)
-                .ok()
-                .map(|graph| graph.rule_digests()),
+            None => previous_rules.or_else(|| {
+                RuleGraph::load(workspace, query_runner, startup)
+                    .ok()
+                    .map(|graph| graph.rule_digests())
+            }),
         }
         .map(|mut rules| {
             if rules.package_groups.is_none() {

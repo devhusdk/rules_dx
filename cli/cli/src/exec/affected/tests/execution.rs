@@ -236,6 +236,24 @@ fn a_green_run_saves_its_rule_graph_and_the_next_run_queries_only_the_changed_pa
 }
 
 #[test]
+fn a_run_over_a_baseline_without_rule_digests_stores_them() {
+    let dir = repo();
+    let root = dir.path();
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    seed_baseline(root, &invocation);
+    let runner = GitRunner::new(&[&graph()]);
+    let cached = PersistentGraphQuery::new(&runner);
+    let (_plan, pending) =
+        resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
+    save_baseline(0, pending, &mut Vec::new());
+    let blob = LocalBaselineStore::new(root)
+        .load(&baseline_key_of(&invocation))
+        .expect("loads")
+        .expect("saved");
+    assert!(Baseline::decode(&blob).expect("decodes").rules.is_some());
+}
+
+#[test]
 fn a_red_run_without_a_baseline_still_saves_its_rule_graph_for_the_next_run() {
     let dir = repo();
     let root = dir.path();

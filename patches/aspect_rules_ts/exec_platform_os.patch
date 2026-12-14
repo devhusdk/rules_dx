@@ -1,4 +1,4 @@
-Upstream: aspect-build/rules_ts#1014
+Upstream: aspect-build/rules_ts#1014, aspect-build/rules_ts#1015
 diff -ruN a/ts/BUILD.bazel b/ts/BUILD.bazel
 --- a/ts/BUILD.bazel
 +++ b/ts/BUILD.bazel
@@ -62,7 +62,7 @@ diff -ruN a/ts/private/BUILD.bazel b/ts/private/BUILD.bazel
 diff -ruN a/ts/private/exec_os.bzl b/ts/private/exec_os.bzl
 --- /dev/null
 +++ b/ts/private/exec_os.bzl
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,17 @@
 +"Detects the operating system of the execution platform"
 +
 +ExecOsInfo = provider(
@@ -80,14 +80,6 @@ diff -ruN a/ts/private/exec_os.bzl b/ts/private/exec_os.bzl
 +        "_windows_constraint": attr.label(default = "@platforms//os:windows"),
 +    },
 +)
-+
-+EXEC_OS_ATTR = {
-+    "_exec_os": attr.label(
-+        default = "//ts/private:exec_os",
-+        cfg = "exec",
-+        providers = [ExecOsInfo],
-+    ),
-+}
 diff -ruN a/ts/private/ts_project.bzl b/ts/private/ts_project.bzl
 --- a/ts/private/ts_project.bzl
 +++ b/ts/private/ts_project.bzl
@@ -100,7 +92,7 @@ diff -ruN a/ts/private/ts_project.bzl b/ts/private/ts_project.bzl
  load("@aspect_rules_js//js:libs.bzl", "js_lib_helpers")
  load("@aspect_rules_js//js:providers.bzl", "JsInfo", "js_info")
  load("@bazel_skylib//lib:dicts.bzl", "dicts")
-+load(":exec_os.bzl", "EXEC_OS_ATTR", "ExecOsInfo")
++load(":exec_os.bzl", "ExecOsInfo")
  load(":options.bzl", "OptionsInfo", "transpiler_selection_required")
  load(":ts_config.bzl", "TsConfigInfo")
  load(":ts_lib.bzl", "COMPILER_OPTION_ATTRS", "OUTPUT_ATTRS", "STD_ATTRS", _lib = "lib")
@@ -120,12 +112,18 @@ diff -ruN a/ts/private/ts_project.bzl b/ts/private/ts_project.bzl
  See https://github.com/aspect-build/rules_ts/issues/228 for more details.
  """)
  
-@@ -429,7 +428,7 @@
+@@ -429,7 +428,13 @@
  
  lib = struct(
      implementation = _ts_project_impl,
 -    attrs = dicts.add(COMPILER_OPTION_ATTRS, STD_ATTRS, OUTPUT_ATTRS, resource_set_attr),
-+    attrs = dicts.add(COMPILER_OPTION_ATTRS, STD_ATTRS, OUTPUT_ATTRS, resource_set_attr, EXEC_OS_ATTR),
++    attrs = dicts.add(COMPILER_OPTION_ATTRS, STD_ATTRS, OUTPUT_ATTRS, resource_set_attr, {
++        "_exec_os": attr.label(
++            default = "//ts/private:exec_os",
++            cfg = "exec",
++            providers = [ExecOsInfo],
++        ),
++    }),
  )
  
  ts_project = rule(
@@ -139,7 +137,7 @@ diff -ruN a/ts/private/ts_proto_library.bzl b/ts/private/ts_proto_library.bzl
 -load("@aspect_bazel_lib//lib:platform_utils.bzl", "platform_utils")
  load("@rules_proto//proto:defs.bzl", "ProtoInfo", "proto_common")
  load("@rules_proto//proto:proto_common.bzl", proto_toolchains = "toolchains")
-+load(":exec_os.bzl", "EXEC_OS_ATTR", "ExecOsInfo")
++load(":exec_os.bzl", "ExecOsInfo")
  
  _PROTO_TOOLCHAIN_TYPE = "@rules_proto//proto:toolchain_type"
  
@@ -176,11 +174,15 @@ diff -ruN a/ts/private/ts_proto_library.bzl b/ts/private/ts_proto_library.bzl
          for (key, value) in options.items():
              args.add_joined(["--connect-query_opt", key, value], join_with = "=")
          args.add_joined(["--connect-query_out", plugin_output], join_with = "=")
-@@ -207,6 +206,7 @@
+@@ -207,6 +206,11 @@
              executable = True,
              cfg = "exec",
          ),
-+        "_exec_os": EXEC_OS_ATTR["_exec_os"],
++        "_exec_os": attr.label(
++            default = "//ts/private:exec_os",
++            cfg = "exec",
++            providers = [ExecOsInfo],
++        ),
      }, **proto_toolchains.if_legacy_toolchain({
          "protoc": attr.label(default = "@com_google_protobuf//:protoc", executable = True, cfg = "exec"),
      })),

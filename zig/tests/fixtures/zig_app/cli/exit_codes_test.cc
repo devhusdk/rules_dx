@@ -24,14 +24,16 @@
 #include <winnls.h>
 #include <winnt.h>
 #else
-#include <fcntl.h>
-#include <spawn.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <unistd.h>
 #ifdef __APPLE__
 #include <crt_externs.h>
+#include <sys/fcntl.h>
+#else
+#include <fcntl.h>
+#include <sys/types.h>
 #endif
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 #include "rules_cc/cc/runfiles/runfiles.h"
@@ -128,7 +130,7 @@ int spawn(const std::string &exe, const std::vector<std::string> &args,
     argv.push_back(word.data());
   }
   argv.push_back(nullptr);
-  posix_spawn_file_actions_t actions;
+  posix_spawn_file_actions_t actions{};
   if (posix_spawn_file_actions_init(&actions) != 0) {
     return -1;
   }

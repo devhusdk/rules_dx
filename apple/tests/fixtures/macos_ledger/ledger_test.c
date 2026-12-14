@@ -3,8 +3,8 @@
 #include "ledger.h"
 
 int main(void) {
-  ledger_entry entries[] = {{"a", 1}, {"b", -3}, {"c", 10}};
-  if (ledger_total(entries, 3) != 8) {
+  ledger_entry entries[] = {{"a", 1}, {"b", -3}, {"c", 4}};
+  if (ledger_total(entries, 3) != 2) {
     return 1;
   }
   if (ledger_total(entries, 0) != 0) {

@@ -1,6 +1,5 @@
 //! Exports a C greeting for the native linker conformance fixture.
 
-
 use core::ffi::c_char;
 
 /// Returns a static NUL-terminated greeting.

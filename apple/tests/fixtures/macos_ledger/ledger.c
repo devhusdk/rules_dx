@@ -1,7 +1,5 @@
 #include "ledger.h"
 
-#include <TargetConditionals.h>
-
 long ledger_total(const ledger_entry *entries, int count) {
   long total = 0;
   for (int i = 0; i < count; i++) {

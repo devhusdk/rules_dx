@@ -1,0 +1,28 @@
+Upstream: none (rules_dx only: goes with asan_packages.patch, which adds _download_vsix_packages)
+diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/extensions/msvc_runtime.bzl
+--- a/windows/private/extensions/msvc_runtime.bzl
++++ b/windows/private/extensions/msvc_runtime.bzl
+@@ -94,12 +94,14 @@
+     fail("failed to find installer manifest URL in Visual Studio channel manifest")
+ 
+ def _download_installer_manifest(module_ctx, installer_manifest_url, installer_manifest_integrity):
+-    return _download_json(
++    installer_manifest = _download_json(
+         module_ctx,
+         installer_manifest_url,
+         "{}/installer_manifest.json".format(_INSTALLER_MANIFEST_DOWNLOADS_DIR),
+         installer_manifest_integrity,
+     )
++    module_ctx.delete(_INSTALLER_MANIFEST_DOWNLOADS_DIR)
++    return installer_manifest
+ 
+ def _download_json(module_ctx, url, output, integrity = ""):
+     """Downloads the JSON pointed by the given URL to the given output path.
+@@ -262,6 +264,7 @@
+ 
+     for vsix_path in vsix_paths:
+         repository_ctx.extract(vsix_path, output = sysroot_dir)
++    repository_ctx.delete("msvc_runtime_downloads")
+     return all_downloaded_payloads_have_sha256
+ 
+ def _basename(path):

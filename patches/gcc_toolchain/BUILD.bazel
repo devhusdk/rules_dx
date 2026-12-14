@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
+    "extracted_archive.patch",
     "native_include_layout.patch",
     "reproducible_toolchain.patch",
     "runtime_libs.patch",

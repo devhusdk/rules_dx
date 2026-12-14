@@ -278,6 +278,7 @@ PINS_DATA_INPUTS = [
     "//capnproto:pins.json",
     "//cc:pins.json",
     "//core/coreutils:pins.json",
+    "//core/msys2:pins.json",
     "//core/patchelf:pins.json",
     "//core/quality/artifacts:lock.json",
     "//core/quality/artifacts:pins.json",

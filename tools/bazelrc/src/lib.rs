@@ -146,7 +146,7 @@ const RUNFILES_FLAGS: [Flag; 1] = [(
     "On Windows, build runfiles trees only for actions that run.",
 )];
 
-const WINDOWS_FLAGS: [Flag; 8] = [
+const WINDOWS_FLAGS: [Flag; 9] = [
     (
         r"common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0",
         "On Windows, give actions the same PATH on every host, the shell's own /usr/bin and then the system directories.",
@@ -154,6 +154,10 @@ const WINDOWS_FLAGS: [Flag; 8] = [
     (
         r"common:windows --host_action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0",
         "On Windows, give host-tool actions that PATH too.",
+    ),
+    (
+        "common:windows --shell_executable_target=@rules_dx//core/msys2:bash",
+        "On Windows, run genrules and shell actions with the pinned MSYS2 bash, an input of each action.",
     ),
     (
         "common:windows --repo_env=RULES_ZIG_CACHE_PREFIX_WINDOWS=bazel-out/zig-cache",

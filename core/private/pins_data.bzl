@@ -218,6 +218,19 @@ PINS = {
         },
         "version": "3.19.2",
     },
+    "dx_msys2": {
+        "cells": {
+            "windows_x86_64": {
+                "binary": "usr/bin/bash.exe",
+                "sha256": "8a2095647afbf799d113d0cae35f7544589d059819042635504e75bd2179bd02",
+                "strip_prefix": "msys64",
+                "urls": [
+                    "https://github.com/msys2/msys2-installer/releases/download/2026-09-27/msys2-base-x86_64-20260927.tar.zst",
+                ],
+            },
+        },
+        "version": "20260927",
+    },
     "dx_php": {
         "cells": {
             "linux_arm64": {

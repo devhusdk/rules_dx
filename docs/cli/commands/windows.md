@@ -16,20 +16,29 @@ Other hosts download nothing. The download follows the settings in
 `dx` uses that PortableGit in three ways:
 
 - It runs every `git` command of its own with PortableGit's `git.exe`.
-- It sets `BAZEL_SH` to PortableGit's `usr\bin\bash.exe` for Bazel, so genrules get a real bash.
+- It sets `BAZEL_SH` to PortableGit's `usr\bin\bash.exe` for Bazel. Tests and `bazel run` use that bash.
 - It puts PortableGit's `cmd` directory first and its `usr\bin` directory last on the `PATH` Bazel sees.
 
 Your own shell and your own `git` commands are not changed. Install Git for Windows if you want
 `git` there, for example with `winget install --id Git.Git -e`.
 
+Genrules, `ctx.actions.run_shell` and other shell actions don't use `BAZEL_SH`. The consumer
+preset sets `common:windows --shell_executable_target=@rules_dx//core/msys2:bash`, a pinned MSYS2
+bash. Bazel downloads it like any other pinned tool, and its `usr/bin` files are inputs of each
+shell action. Each action then has the same key on every Windows host, whatever the install
+path, so these actions share remote cache hits. Windows on Arm runs the same x86_64 bash under
+emulation.
+
 To use another bash, set `BAZEL_SH`. `dx` then does not download PortableGit and keeps your value
 and the git on your `PATH`. Inside `bazel run`, `dx` removes a `BAZEL_SH` that the outer Bazel
 auto-detected. If the download or unpacking fails, `dx` prints a warning and leaves the shell choice to Bazel.
 
-To set the shell for Bazel only, use `user.bazelrc`:
+To set the shell for Bazel only, use `user.bazelrc`. `--shell_executable` sets the shell of tests and
+`bazel run`; `--shell_executable_target` takes a target whose executable is the shell of the other actions:
 
 ```text
 build:windows "--shell_executable=C:/Program Files/Git/usr/bin/bash.exe"
+build:windows --shell_executable_target=//tools:my_bash
 ```
 
 ## The dx shim

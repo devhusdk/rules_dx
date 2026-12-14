@@ -51,7 +51,7 @@ def msvc_cc_toolchain(name, msvc_version, sdk_version, vc_repo = "", sdk_repo = 
         msvc_link_path = layout.link,
         msvc_lib_path = layout.lib,
         cxx_builtin_include_directories = layout.include_dirs,
-        archiver_flags = [machine],
+        archiver_flags = [machine, "/Brepro"],
         default_link_flags = [machine, "/PDBALTPATH:%%_PDB%%"],
         cxx_flags = MSVC_CXX_CONFORMANCE_FLAGS,
         dbg_mode_debug_flag = "/DEBUG",

@@ -1,7 +1,6 @@
 //! Exports the share C ABI for the native linker fixture.
 
-
-use core::ffi::{CStr, c_char};
+use core::ffi::{c_char, CStr};
 
 /// # Safety
 /// `raw` must be null or point to a NUL-terminated string.

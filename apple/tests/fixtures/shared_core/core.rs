@@ -1,9 +1,8 @@
 //! Exports the shared task core to Swift through a C ABI.
 
+use core::ffi::{c_char, CStr};
 
-use core::ffi::{CStr, c_char};
-
-use shared_tasks::{Board, reply};
+use shared_tasks::{reply, Board};
 
 /// # Safety
 /// `board` must be null or point to a NUL-terminated string.

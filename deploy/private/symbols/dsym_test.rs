@@ -78,7 +78,11 @@ fn symbolizes_known_function_from_the_dsym_alone() {
 fn manifest_matches_the_binary_and_its_dsym() {
     let binary = env_file("DX_KNOWN_BINARY");
     let dwarf = dx_symbols::dwarf_file(&known_bundle()).unwrap();
-    let pair = dx_symbols::check_dsym(&dx_testing::read_bytes(&binary), &dx_testing::read_bytes(&dwarf)).unwrap();
+    let pair = dx_symbols::check_dsym(
+        &dx_testing::read_bytes(&binary),
+        &dx_testing::read_bytes(&dwarf),
+    )
+    .unwrap();
     let json = dx_testing::read_json(&known_manifest()).unwrap();
     assert_eq!(json["uuid"], pair.uuid);
     assert_eq!(json["arch"], pair.arch);

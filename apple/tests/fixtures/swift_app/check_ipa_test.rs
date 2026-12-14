@@ -90,7 +90,8 @@ mod tests {
         assert!(
             load_commands
                 .lines()
-                .any(|line| line.starts_with(' ') && line.trim() == format!("platform {platform_id}")),
+                .any(|line| line.starts_with(' ')
+                    && line.trim() == format!("platform {platform_id}")),
             "platform {platform_id} not found"
         );
         assert!(

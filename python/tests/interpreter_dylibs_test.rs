@@ -1,8 +1,8 @@
+use dx_testing::CommandExt as _;
 use std::collections::BTreeSet;
 use std::io::Read as _;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
-use dx_testing::CommandExt as _;
 
 const REPO: &str = "+python+python_3_12_aarch64_apple_darwin";
 const MACHO_MAGIC: [[u8; 4]; 3] = [

@@ -3,7 +3,7 @@
 use core::error::Error;
 use std::io::{self, Write as _};
 
-use shared_tasks::{Board, CORE_VERSION, reply};
+use shared_tasks::{reply, Board, CORE_VERSION};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut board = Board::load("")?;

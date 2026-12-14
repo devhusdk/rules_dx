@@ -1,11 +1,11 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core:cells.bzl", "cell_settings", "cells_compatible_with")
-load("//core:platform_key.bzl", "on_windows", "windows_host_only")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/modules:cuda.bzl", "CUDA_CELLS", "cuda_qualified_cells")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load(":static_runtime.bzl", "cuda_windows_static_runtime")
-load(":toolkit_check.bzl", "cuda_toolkit_check")
+load(":toolkit_check.bzl", "NEEDS_TOOLCHAIN_ON_WINDOWS", "cuda_toolchain_flag", "cuda_toolkit_check")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -56,16 +56,21 @@ alias(
     tags = ["manual"],
 )
 
+cuda_toolchain_flag(name = "toolchain_flag")
+
+config_setting(
+    name = "windows_without_toolchain",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {":toolchain_flag": "false"},
+)
+
 cuda_toolkit_check(
     name = "toolkit_check",
     target_compatible_with = cells_compatible_with(
         CUDA_CELLS,
         "//cuda/private/toolchain",
         cuda_qualified_cells(),
-    ) + on_windows(
-        windows_host_only(),
-        [],
-    ),
+    ) + NEEDS_TOOLCHAIN_ON_WINDOWS,
 )
 
 real_source_target(

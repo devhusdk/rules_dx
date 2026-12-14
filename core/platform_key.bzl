@@ -1,6 +1,5 @@
 """The platform key and the constraints it names."""
 
-load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 
 visibility("public")
@@ -61,10 +60,6 @@ def on_os(default, windows = None, macos = None, linux = None):
     if linux != None:
         cases[Label("@platforms//os:linux")] = linux
     return select(cases)
-
-def windows_host_only():
-    """Returns no constraint on a Windows host and the incompatible constraint elsewhere."""
-    return [] if "@platforms//os:windows" in HOST_CONSTRAINTS else [Label("@platforms//:incompatible")]
 
 def only_on(settings):
     """Returns a select that is compatible under any of the settings and incompatible elsewhere."""

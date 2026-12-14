@@ -1,5 +1,7 @@
 """MSIX tool toolchain."""
 
+load("//core:toolchain_flag.bzl", "toolchain_flag_rule")
+
 def _msix_toolchain_impl(ctx):
     tools = [f for f in [ctx.file.makeappx, ctx.file.signtool] if f]
     return [DefaultInfo(files = depset(tools), runfiles = ctx.runfiles(files = ctx.files.files)), platform_common.ToolchainInfo(
@@ -38,3 +40,10 @@ msix_signtool = rule(
     doc = "Provides the signtool that runs on the execution platform.",
     toolchains = [config_common.toolchain_type("//msix:toolchain_type", mandatory = False)],
 )
+
+msix_tools_flag = toolchain_flag_rule(Label("//msix:toolchain_type"))
+
+NEEDS_TOOLS_ON_WINDOWS = select({
+    Label(":windows_without_tools"): [Label("@platforms//:incompatible")],
+    "//conditions:default": [],
+})

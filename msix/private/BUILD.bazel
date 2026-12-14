@@ -1,6 +1,5 @@
-load("//core:platform_key.bzl", "windows_host_only")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//msix/private:toolchain.bzl", "msix_signtool")
+load("//msix/private:toolchain.bzl", "NEEDS_TOOLS_ON_WINDOWS", "msix_signtool", "msix_tools_flag")
 
 package(default_visibility = [
     "//:__pkg__",
@@ -18,9 +17,17 @@ exports_files([
     "validate.bzl",
 ])
 
+msix_tools_flag(name = "tools_flag")
+
+config_setting(
+    name = "windows_without_tools",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {":tools_flag": "false"},
+)
+
 msix_signtool(
     name = "signtool",
-    target_compatible_with = ["@platforms//os:windows"] + windows_host_only(),
+    target_compatible_with = ["@platforms//os:windows"] + NEEDS_TOOLS_ON_WINDOWS,
     visibility = ["//visibility:public"],
 )
 

@@ -4,8 +4,9 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("//cc/private/toolchain/msvc:exec.bzl", "MSVC_EXEC_ONLY")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
-load("//core:platform_key.bzl", "platform_constraints", "windows_host_only")
+load("//core:platform_key.bzl", "platform_constraints")
 
 _COMPILER = str(Label("//cc:compiler"))
 
@@ -187,7 +188,7 @@ def cc_msvc_action_tests(name, compile_target, link_target):
             name = test,
             size = "small",
             testonly = True,
-            target_compatible_with = platform_constraints("windows_x86_64") + windows_host_only(),
+            target_compatible_with = platform_constraints("windows_x86_64") + MSVC_EXEC_ONLY,
             target_under_test = target,
         )
         tests.append(test)
@@ -203,7 +204,7 @@ def cc_msvc_arm64_action_tests(name, compile_target, link_target):
             size = "small",
             testonly = True,
             exec_compatible_with = platform_constraints("windows_x86_64"),
-            target_compatible_with = platform_constraints("windows_x86_64") + windows_host_only(),
+            target_compatible_with = platform_constraints("windows_x86_64") + MSVC_EXEC_ONLY,
             target_under_test = target,
         )
         tests.append(test)

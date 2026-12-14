@@ -1,10 +1,18 @@
 """Analysis-time check that the resolved CUDA toolchain is the pinned nvcc toolkit."""
 
 load("@rules_cuda//cuda/private:providers.bzl", "CudaToolkitInfo")
+load("//core:toolchain_flag.bzl", "toolchain_flag_rule")
 load("//core/modules:cuda.bzl", "cuda_qualified_cells")
 load(":check.bzl", "toolkit_errors")
 
 _TOOLCHAIN_TYPE = "//cuda:toolchain_type"
+
+cuda_toolchain_flag = toolchain_flag_rule(Label(_TOOLCHAIN_TYPE))
+
+NEEDS_TOOLCHAIN_ON_WINDOWS = select({
+    Label(":windows_without_toolchain"): [Label("@platforms//:incompatible")],
+    "//conditions:default": [],
+})
 
 def _toolkit_check_impl(ctx):
     toolchain = ctx.toolchains[_TOOLCHAIN_TYPE]

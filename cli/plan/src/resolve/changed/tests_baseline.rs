@@ -66,9 +66,9 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
     assert_eq!(Baseline::decode(&blob).expect("decodes"), baseline);
     assert_eq!(baseline_id(&blob).len(), 12);
     let mut newer = blob.clone();
-    newer[4] = 2;
+    newer[4] = 3;
     let error = Baseline::decode(&newer).expect_err("other version");
-    assert!(error.message().contains("not version 1"), "{error}");
+    assert!(error.message().contains("not version 2"), "{error}");
     drop(Baseline::decode(&blob[..blob.len() - 1]).expect_err("truncated"));
     drop(Baseline::decode(b"DXBL").expect_err("short"));
 }

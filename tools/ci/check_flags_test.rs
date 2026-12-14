@@ -4,11 +4,12 @@ mod tests {
     use std::env;
     use std::process::Command;
 
-    const RECORDER: &str = "#!/bin/sh\n{\n  printf 'launcher\\n'\n  for word in $DX_LAUNCHER_BAZEL_FLAGS; do printf '%s\\n' \"$word\"; done\n  printf 'check\\n'\n  after=\n  for arg in \"$@\"; do\n    if [ -n \"$after\" ]; then printf '%s\\n' \"$arg\"; fi\n    if [ \"$arg\" = -- ]; then after=1; fi\n  done\n} > \"$DX_RECORD\"\n";
+    const RECORDER: &str = "#!/bin/sh\n{\n  printf 'stop_at %s\\n' \"${DX_STOP_AT-unset}\"\n  printf 'launcher\\n'\n  for word in $DX_LAUNCHER_BAZEL_FLAGS; do printf '%s\\n' \"$word\"; done\n  printf 'check\\n'\n  after=\n  for arg in \"$@\"; do\n    if [ -n \"$after\" ]; then printf '%s\\n' \"$arg\"; fi\n    if [ \"$arg\" = -- ]; then after=1; fi\n  done\n} > \"$DX_RECORD\"\n";
 
     struct Recorded {
         check: Vec<String>,
         launcher: Vec<String>,
+        stop_at: String,
     }
 
     fn record(env: &[(&str, &str)]) -> Recorded {
@@ -33,11 +34,15 @@ mod tests {
         let mut lines = Recorded {
             check: Vec::new(),
             launcher: Vec::new(),
+            stop_at: String::new(),
         };
         let mut into_check = false;
         for line in text.lines() {
             match line {
                 "launcher" => {}
+                stop if stop.starts_with("stop_at ") => {
+                    stop.clone_into(&mut lines.stop_at);
+                }
                 "check" => into_check = true,
                 word if into_check => lines.check.push(word.to_owned()),
                 word => lines.launcher.push(word.to_owned()),
@@ -94,6 +99,22 @@ mod tests {
                 assert!(recorded.launcher.iter().any(|word| word == flag), "{env:?}");
                 assert!(recorded.check.iter().any(|word| word == flag), "{env:?}");
             }
+        }
+    }
+
+    #[test]
+    fn the_check_stops_five_minutes_before_the_job_timeout() {
+        let started = record(&[
+            ("DX_JOB_STARTED", "1000000"),
+            ("DX_JOB_TIMEOUT_MINUTES", "50"),
+        ]);
+        assert_eq!(started.stop_at, "stop_at 1002700");
+        for env in [
+            &[][..],
+            &[("DX_JOB_STARTED", "1000000")][..],
+            &[("DX_JOB_TIMEOUT_MINUTES", "50")][..],
+        ] {
+            assert_eq!(record(env).stop_at, "stop_at unset", "{env:?}");
         }
     }
 

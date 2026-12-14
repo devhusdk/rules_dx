@@ -81,8 +81,8 @@ dx test --affected
 - `--here` uses the directory tree you are in. It does not combine with
   explicit scopes.
 - `--affected` uses the targets your changes reach: the changed targets and
-  everything that depends on them. It compares the tree with the last green run
-  of the same command, and runs everything when there is none. It does not combine
+  everything that depends on them. It compares the tree with the last run
+  of the same command, adds the targets that run did not see pass, and runs everything when there is none. It does not combine
   with `--here`. With scopes, `build`, `test`, `coverage`, `fetch`, `lint`,
   `typecheck`, `format` and `check` keep only the affected targets inside them.
   Other commands reject scopes with it. Use it in CI pull request jobs, not
@@ -254,6 +254,7 @@ A flag on the command line wins over these.
 | `DX_OUTPUT=<mode>` | Default for `--output`. |
 | `DX_BUILD_SLOT_MEMORY=<size>` | Memory planned per `dx worktree` lane. Default `8g`. |
 | `DX_DISK_WARN_BELOW_BYTES=<bytes>` | Overrides the low-disk notice threshold in bytes. Default 20 GiB. |
+| `DX_STOP_AT=<seconds>` | Unix time at which dx stops the run as on Ctrl-C, kills what still runs after 10 seconds, writes its results and the `--affected` baseline, and exits non-zero. |
 | `DX_AGENT_BYPASS=1` | Turns worktree slot-cap and lease refusals into warnings, in `dx worktree` and in commands run in a leased slot. `dx worktree hook guard` sets it in `bypassPermissions` mode. See [bypass mode](worktree.md#bypass-mode). |
 | `NO_COLOR=<non-empty>` | Turn off color in `auto` mode. |
 | `BUILD_WORKSPACE_DIRECTORY=<dir>` | Where dx starts looking for the workspace under `bazel run`. |

@@ -8,6 +8,7 @@ use core::iter;
 use core::iter::Peekable;
 use core::mem;
 use core::sync::atomic::{AtomicUsize, Ordering};
+use core::time::Duration;
 use dx_cli::after_first_line::AfterFirstLine;
 use dx_cli::exec;
 use dx_cli::exec::AUDIT_TODAY_ENV;
@@ -66,6 +67,9 @@ use std::process;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
+use std::time::UNIX_EPOCH;
+
+const STOP_AT_ENV: &str = "DX_STOP_AT";
 
 #[derive(Clone, Default)]
 struct Captured(Arc<Mutex<Vec<u8>>>);
@@ -163,9 +167,31 @@ fn install_forwarding() {
     }
 }
 
+fn install_deadline() {
+    let Some(text) = env::var_os(STOP_AT_ENV) else {
+        return;
+    };
+    match text
+        .to_str()
+        .and_then(|text| text.trim().parse::<u64>().ok())
+    {
+        Some(seconds) => {
+            lifecycle::stop_at(UNIX_EPOCH + Duration::from_secs(seconds), announce_deadline);
+        }
+        None => eprintln!(
+            "dx: warning: ignoring {STOP_AT_ENV}={}: want seconds since the Unix epoch",
+            text.to_string_lossy()
+        ),
+    }
+}
+
+fn announce_deadline() {
+    eprintln!("dx: {STOP_AT_ENV} reached: stopping and writing the results so far");
+}
+
 #[cfg(unix)]
 fn die_by_signal(signo: i32) {
-    if signo > 0 {
+    if signo > 0 && !lifecycle::deadline_passed() {
         let _cleaned = plan::clean_for_stop();
         if let Err(error) = signals::raise_default(signo) {
             eprintln!("dx: cannot re-raise signal {signo}: {error}");
@@ -205,6 +231,7 @@ fn main() {
         process::exit(code);
     }
     install_forwarding();
+    install_deadline();
     exec::install_panic_hint();
     let code = run();
     process::exit(code);

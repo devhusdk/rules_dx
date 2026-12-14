@@ -2,10 +2,10 @@
 use super::support::{STREAM_BUDGET, Sink, streamed};
 #[cfg(unix)]
 use crate::lifecycle::{FORWARD_SLOTS, StreamGroup, StreamOutcome, backend, run_streamed};
-use crate::lifecycle::{Forwarding, Slot, forward_from};
+use crate::lifecycle::{Forwarding, Slot, escalates, forward_from, stop_when_due};
 #[cfg(unix)]
 use core::sync::atomic::AtomicUsize;
-use core::sync::atomic::{AtomicI32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 #[cfg(unix)]
 use core::time::Duration;
 #[cfg(unix)]
@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::process::{Child, Command};
 use std::sync::Mutex;
+use std::time::{Instant, SystemTime};
 
 #[cfg(unix)]
 struct Probe(Child);
@@ -188,4 +189,44 @@ fn a_zero_target_takes_no_slot() {
 fn a_zero_target_is_never_signaled() {
     backend::send(0, 2);
     assert!(!backend::tree_alive(0));
+}
+
+#[test]
+fn a_deadline_marks_itself_then_announces_and_stops_with_sigint() {
+    static REACHED: AtomicBool = AtomicBool::new(false);
+    static STEPS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    fn announce() {
+        let reached = REACHED.load(Ordering::SeqCst);
+        STEPS
+            .lock()
+            .unwrap()
+            .push(format!("announce reached={reached}"));
+    }
+    fn stop(signo: i32) {
+        STEPS.lock().unwrap().push(format!("stop {signo}"));
+    }
+    let started = Instant::now();
+    stop_when_due(
+        SystemTime::now() + Duration::from_millis(50),
+        &REACHED,
+        announce,
+        stop,
+    );
+    assert!(started.elapsed() >= Duration::from_millis(50));
+    stop_when_due(SystemTime::UNIX_EPOCH, &REACHED, announce, stop);
+    assert_eq!(
+        *STEPS.lock().unwrap(),
+        [
+            "announce reached=true",
+            "stop 2",
+            "announce reached=true",
+            "stop 2"
+        ]
+    );
+}
+
+#[test]
+fn only_owned_runs_escalate_before_a_deadline() {
+    assert!(escalates(true));
+    assert!(!escalates(false));
 }

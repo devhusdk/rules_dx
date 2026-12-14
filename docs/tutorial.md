@@ -151,9 +151,9 @@ dx test //...
 
 ## Test only what changed
 
-`--affected` tests only what changed since the last green run of the same
-command. The first run has no baseline, so it tests everything. It is meant for
-CI pull request jobs.
+`--affected` tests only what changed since the last run of the same
+command, plus what that run did not see pass. The first run has no baseline,
+so it tests everything. It is meant for CI pull request jobs.
 
 ```sh
 dx test --affected

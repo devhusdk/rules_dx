@@ -36,8 +36,11 @@ mod tests_seed_repos;
 mod tests_support;
 #[cfg(test)]
 mod tests_toolchains;
+#[cfg(test)]
+mod tests_unverified;
 mod toolchains;
 mod types;
+pub mod unverified;
 mod users;
 mod workspace_inputs;
 

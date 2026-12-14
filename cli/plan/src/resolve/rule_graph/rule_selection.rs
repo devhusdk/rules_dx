@@ -1,4 +1,4 @@
-use super::scope::{local_label, matches_scope};
+use super::scope::{is_pattern, local_label, matches_scope};
 use super::{RuleDigests, RuleGraph, UNCHECKED_KINDS};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_path::label::{Label, Repo};
@@ -78,6 +78,16 @@ impl RuleGraph {
         self.unloaded
             .as_ref()
             .is_some_and(|unloaded| unloaded.packages.contains(package))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn still_selects(&self, label: &str) -> bool {
+        if is_pattern(label) {
+            return self.selects_any_rule(label);
+        }
+        self.has_rule(label)
+            || local_label(label).is_some_and(|parsed| self.is_unloaded(parsed.package))
     }
 
     pub(crate) fn inputs_in(&self, package: &str) -> Vec<String> {

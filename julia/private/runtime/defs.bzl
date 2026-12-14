@@ -6,7 +6,7 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
+load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy", "coreutils_copy_tree")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 
 _JULIA_TOOLCHAIN = str(Label("//julia:toolchain_type"))
@@ -14,6 +14,19 @@ _VERSION_SETTING = str(Label("//julia/private/runtime:version"))
 _STOCK_SETTING = str(Label("//julia/private/runtime:stock"))
 
 _LIBRARY = "libjulia-internal.so." + JULIA_RUNTIME_VERSION
+
+_COPIED_TREES = [
+    "share/julia/Compiler",
+    "share/julia/base",
+    "share/julia/stdlib",
+    "share/julia/terminfo",
+]
+
+def _copied_tree(rel):
+    for tree in _COPIED_TREES:
+        if rel.startswith(tree + "/"):
+            return tree
+    return None
 
 def source_exec_compatible_with(downloaded, source_constraints):
     """Returns the exec constraints of the source toolchain: none when @dx_prebuilt downloads julia_internal for linux_x86_64, else source_constraints."""
@@ -135,11 +148,16 @@ def _julia_source_toolchain_impl(ctx):
     internal = alias_dir + _LIBRARY
     aliases = [alias_dir + "libjulia-internal.so", internal.rpartition(".")[0]]
     tree = {}
+    copied = {}
     links = []
     for f in stock.all_files.to_list():
         if not f.path.startswith(root):
             fail("{} lies outside the Julia tree {}".format(f.path, root))
         rel = f.path[len(root):]
+        copied_tree = _copied_tree(rel)
+        if copied_tree:
+            copied.setdefault(copied_tree, []).append(f)
+            continue
         if rel in tree:
             continue
         out = ctx.actions.declare_file(ctx.label.name + "/" + rel)
@@ -157,6 +175,9 @@ def _julia_source_toolchain_impl(ctx):
         fail("the Julia toolchain ships no " + internal)
     for rel in links:
         ctx.actions.symlink(output = tree[rel], target_file = tree[internal])
+    for rel, srcs in copied.items():
+        tree[rel] = ctx.actions.declare_directory(ctx.label.name + "/" + rel)
+        coreutils_copy_tree(ctx, root + rel, srcs, tree[rel], "JuliaRuntimeCopy")
 
     julia = tree[stock.julia.path[len(root):]]
     make_variable_info = platform_common.TemplateVariableInfo({

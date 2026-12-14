@@ -4,9 +4,7 @@ load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//swift/private/platforms:settings.bzl", "swift_platform_settings")
 
 _APPLE = "@@+x+local_config_apple_cc_toolchains//:all"
-_LINUX_X86_64 = ["@platforms//cpu:x86_64", "@platforms//os:linux"]
-_LINUX_AARCH64 = ["@platforms//cpu:aarch64", "@platforms//os:linux"]
-_MACOS = ["@platforms//cpu:aarch64", "@platforms//os:macos"]
+_EXEC_HOST = str(Label("//swift/private/platforms:exec_host"))
 
 def _settings(toolchains = []):
     return {
@@ -17,8 +15,8 @@ def _settings(toolchains = []):
 def _attr(platforms = [], toolchains = []):
     return struct(platforms = platforms, _swift_extra_toolchains = toolchains)
 
-def _run(settings, attr, *host_constraints):
-    return swift_platform_settings(settings, attr, attr.platforms, *host_constraints)
+def _run(settings, attr):
+    return swift_platform_settings(settings, attr, attr.platforms)
 
 def transition_test_suite(name):
     """Declares the transition tests."""
@@ -27,8 +25,7 @@ def transition_test_suite(name):
     apple = _attr([], [_APPLE])
     apple_once = _run(_settings(["//a:b"]), apple)
     cross_target = str(Label("//swift/private/platforms:exec_linux_aarch64"))
-    cross_host = str(Label("//swift/private/platforms:exec_linux_x86_64"))
-    cross = _run(_settings(), _attr([cross_target]), _LINUX_X86_64)
+    cross = _run(_settings(), _attr([cross_target]))
     starlark_test(
         name = name,
         mode = "unit",
@@ -39,24 +36,24 @@ def transition_test_suite(name):
                 ["//a:b"],
             ),
             expect_equal(
-                "a cross build adds the host platform",
+                "the host comes before the requested platform",
                 cross[platforms],
-                [cross_host],
+                [_EXEC_HOST, cross_target],
             ),
             expect_equal(
-                "a cross build transition is idempotent",
-                _run(cross, _attr([cross_target]), _LINUX_X86_64),
+                "the transition is idempotent",
+                _run(cross, _attr([cross_target])),
                 cross,
             ),
             expect_equal(
-                "a native arm64 linux build keeps the target platform",
-                _run(_settings(), _attr([cross_target]), _LINUX_AARCH64)[platforms],
-                [cross_target],
+                "requesting the host platform lists it once",
+                _run(_settings(), _attr([_EXEC_HOST]))[platforms],
+                [_EXEC_HOST],
             ),
             expect_equal(
-                "a macos host keeps the requested platform",
-                _run(_settings(), _attr(["//a:p"]), _MACOS)[platforms],
-                ["//a:p"],
+                "existing execution platforms follow",
+                _run({platforms: ["//a:p"], toolchains: []}, _attr([cross_target]))[platforms],
+                [_EXEC_HOST, cross_target, "//a:p"],
             ),
             expect_equal(
                 "the apple toolchain comes first",

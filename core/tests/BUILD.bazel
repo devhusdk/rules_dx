@@ -11,6 +11,7 @@ load(":aspect_tests.bzl", "aspect_subject_tests")
 load(":cells_tests.bzl", "cells_tests")
 load(":config_tests.bzl", "config_subject_tests")
 load(":entry_tests.bzl", "entry_tests")
+load(":exec_tests.bzl", "exec_gate_tests")
 load(":execution_tests.bzl", "fixture_execution_tests")
 load(":fuzz_tests.bzl", "fuzz_binary_tests")
 load(":ghcr_tests.bzl", "ghcr_unit_tests")
@@ -97,6 +98,8 @@ lock_hub_tests(
 )
 
 entry_tests(name = "entry")
+
+exec_gate_tests(name = "exec_gate")
 
 license_tests(name = "license")
 
@@ -321,6 +324,7 @@ real_source_target(
         "config_tests.bzl",
         "direct_sources.bzl",
         "entry_tests.bzl",
+        "exec_tests.bzl",
         "execution_tests.bzl",
         "fuzz_tests.bzl",
         "ghcr_tests.bzl",

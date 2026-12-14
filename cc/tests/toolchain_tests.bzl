@@ -1,6 +1,5 @@
 """Identity tests pinning the hermetic C++ toolchain binding."""
 
-load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_compiler_identity", "cc_toolchain_identity")
 load("//cc/private/toolchain:pins.bzl", "GCC_GLIBC", "GCC_VERSION", "LLVM_CLANG_VERSION")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
@@ -126,16 +125,6 @@ EXPECTED_MSVC_ARM64_NATIVE_IDENTITY_OBSERVATIONS = EXPECTED_MSVC_ARM64_IDENTITY_
 )
 
 _LINUX_X86_64 = platform_constraints("linux_x86_64")
-
-def gcc_cross_build_host(host_constraints, cpu):
-    """Returns the target_compatible_with that allows only a Linux build host with the given cpu."""
-    if "@platforms//os:linux" in host_constraints and "@platforms//cpu:" + cpu in host_constraints:
-        return []
-    return [Label("@platforms//:incompatible")]
-
-GCC_CROSS_BUILD_HOST = gcc_cross_build_host(HOST_CONSTRAINTS, "x86_64")
-
-GCC_X86_64_CROSS_BUILD_HOST = gcc_cross_build_host(HOST_CONSTRAINTS, "arm64")
 
 def cc_toolchain_identity_tests(name):
     """Defines the cc toolchain type and compiler identity tests."""

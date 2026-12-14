@@ -28,6 +28,12 @@ package(default_visibility = ["//visibility:public"])
     ]
 ]
 
+platform(
+    name = "exec_host",
+    constraint_values = ["@llvm//constraints/libc:gnu.2.35"],
+    parents = ["@platforms//host"],
+)
+
 [
     config_setting(
         name = "is_linux_" + platform_name(key, "swift"),

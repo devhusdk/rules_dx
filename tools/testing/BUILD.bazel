@@ -355,6 +355,20 @@ nested_bazel_test(
 )
 
 nested_bazel_test(
+    name = "host_independent_test",
+    srcs = ["host_independent_test.rs"],
+    crate_name = "host_independent_test",
+    crate_root = "host_independent_test.rs",
+    data = ["//:module_srcs"],
+    deps = [
+        ":dx_testing",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing/nested:dx_nested",
+        "@dx_crates//serde_json",
+    ],
+)
+
+nested_bazel_test(
     name = "scoped_sources_test",
     srcs = ["scoped_sources_test.rs"],
     crate_name = "scoped_sources_test",

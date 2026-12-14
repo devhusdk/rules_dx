@@ -1,0 +1,86 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(
+    ":defs.bzl",
+    "exec_linux_arm64_flag",
+    "exec_linux_x86_64_flag",
+    "exec_macos_arm64_flag",
+    "exec_macos_flag",
+    "exec_macos_x86_64_flag",
+    "exec_probe",
+    "exec_windows_arm64_flag",
+    "exec_windows_x86_64_flag",
+)
+
+package(default_visibility = ["//visibility:public"])
+
+exec_probe(name = "probe")
+
+[
+    toolchain_type(name = key + "_toolchain_type")
+    for key in [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos",
+        "macos_arm64",
+        "macos_x86_64",
+        "windows_arm64",
+        "windows_x86_64",
+    ]
+]
+
+exec_linux_arm64_flag(name = "linux_arm64_flag")
+
+exec_linux_x86_64_flag(name = "linux_x86_64_flag")
+
+exec_macos_flag(name = "macos_flag")
+
+exec_macos_arm64_flag(name = "macos_arm64_flag")
+
+exec_macos_x86_64_flag(name = "macos_x86_64_flag")
+
+exec_windows_arm64_flag(name = "windows_arm64_flag")
+
+exec_windows_x86_64_flag(name = "windows_x86_64_flag")
+
+[
+    config_setting(
+        name = key,
+        flag_values = {":" + key + "_flag": "true"},
+    )
+    for key in [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos",
+        "macos_arm64",
+        "macos_x86_64",
+        "windows_arm64",
+        "windows_x86_64",
+    ]
+]
+
+[
+    config_setting(
+        name = "no_" + key,
+        flag_values = {":" + key + "_flag": "false"},
+    )
+    for key in [
+        "windows_arm64",
+        "windows_x86_64",
+    ]
+]
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    tags = ["corpus"],
+)

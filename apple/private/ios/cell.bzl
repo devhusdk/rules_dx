@@ -1,8 +1,8 @@
 """Shared iOS library cell constants and helpers for apps, frameworks and libraries."""
 
-load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("@rules_dx//core:platform_key.bzl", "target_has", "target_is_os")
 load("@rules_dx//core:platform_support.bzl", "compatible_with", "platform_support")
+load("@rules_dx//core/exec:defs.bzl", "exec_only")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 
 MULTI_CPUS = {
@@ -25,21 +25,7 @@ PLATFORM_SUPPORT = platform_support(
 
 APPLE_HOSTS = compatible_with(PLATFORM_SUPPORT)
 
-def apple_build_host(host_constraints):
-    """Returns the target_compatible_with that allows only a macOS build host."""
-    if "@platforms//os:osx" in host_constraints:
-        return []
-    return [Label("@platforms//:incompatible")]
-
-APPLE_BUILD_HOST = apple_build_host(HOST_CONSTRAINTS)
-
-def ios_host_simulator(host_constraints):
-    """Returns the iOS simulator platform whose arch the build host runs."""
-    if "@platforms//cpu:x86_64" in host_constraints:
-        return Label("@apple_support//platforms:ios_x86_64")
-    return Label("@apple_support//platforms:ios_sim_arm64")
-
-IOS_HOST_SIMULATOR = ios_host_simulator(HOST_CONSTRAINTS)
+APPLE_BUILD_HOST = exec_only("macos")
 
 def target_cell(ctx):
     """Returns the environment/arch cell of the target platform, or empty off iOS."""

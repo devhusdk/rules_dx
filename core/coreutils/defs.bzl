@@ -78,6 +78,21 @@ def coreutils_copy(ctx, src, out, mnemonic):
         toolchain = COREUTILS_TOOLCHAIN_TYPE,
     )
 
+def coreutils_copy_tree(ctx, src, srcs, out, mnemonic):
+    """Copies the directory src, whose files are srcs, into the tree artifact out with the pinned cp."""
+    tools = coreutils(ctx)
+    ctx.actions.run(
+        mnemonic = mnemonic,
+        executable = tools.path + "/" + applet_file_name("cp", tools.binary.basename),
+        arguments = ["-R", "-L", "-T", src, out.path],
+        inputs = srcs,
+        tools = tools.files,
+        outputs = [out],
+        env = {"PATH": tools.path},
+        progress_message = "Copying %{output}",
+        toolchain = COREUTILS_TOOLCHAIN_TYPE,
+    )
+
 def _coreutils_applet_test_impl(ctx):
     tools = coreutils(ctx)
     out = ctx.actions.declare_file(ctx.label.name + ".txt")

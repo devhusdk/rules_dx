@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use dx_os_sys_core::fs::link_file;
     use dx_process_core::capture::{DEFAULT_TIMEOUT, run_checked};
     use serde_json::{Map, Value};
     use std::env;
@@ -22,16 +23,6 @@ mod tests {
         value.as_array().map_or(&[], Vec::as_slice)
     }
 
-    #[cfg(unix)]
-    fn place(real: &Path, dest: &Path) -> io::Result<()> {
-        std::os::unix::fs::symlink(real, dest)
-    }
-
-    #[cfg(not(unix))]
-    fn place(real: &Path, dest: &Path) -> io::Result<()> {
-        fs::copy(real, dest).map(drop)
-    }
-
     fn link(source: &Path, dest: &Path) -> io::Result<()> {
         if source.is_dir() {
             fs::create_dir_all(dest)?;
@@ -47,7 +38,7 @@ mod tests {
         if dest.exists() {
             return Ok(());
         }
-        place(&fs::canonicalize(source)?, dest)
+        link_file(&fs::canonicalize(source)?, dest)
     }
 
     fn mapped(path: &str, strip: bool) -> String {

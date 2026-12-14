@@ -349,6 +349,7 @@ jobs:
           fi
           run_task "$RUNNER_TEMP/evidence/evidence.log"
           if [ "$DX_RELOCATE" = true ] && [ "$DX_TASK" = build ]; then
+            bazel shutdown
             bazel test --noshow_progress //tools/testing:action_replay_tests 2>&1 | tee "$RUNNER_TEMP/evidence/replay.log"
           fi
           if [ "$DX_RELOCATE" = true ]; then

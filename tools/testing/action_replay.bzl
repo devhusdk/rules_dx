@@ -147,6 +147,7 @@ def action_replay_test(name, targets, tools = [], size = "small", **kwargs):
         data = [":" + name + "_actions"],
         env = {"DX_REPLAY_MANIFEST": "$(rootpath :%s_actions)" % name},
         deps = [
+            Label("//cli/os_sys_core:dx_os_sys_core"),
             Label("//cli/process_core:dx_process_core"),
             Label("//cli/test_scratch:dx_test_scratch"),
             Label("//tools/testing:dx_testing"),

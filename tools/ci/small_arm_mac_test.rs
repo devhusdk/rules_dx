@@ -41,6 +41,7 @@ mod tests {
                 "aquery --track_incremental_state",
                 "common --local_resources=memory=HOST_RAM*.2",
                 "startup --host_jvm_args=-Xmx4g",
+                "startup --host_jvm_args=-XX:+UseCompactObjectHeaders",
             ]
         );
         assert_eq!(env, "DX_NESTED_BAZEL_HEAP=1g\n");

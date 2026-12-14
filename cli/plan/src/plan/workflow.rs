@@ -3,7 +3,7 @@ use dx_process::{ProtectedFlag, describe_scope};
 
 use super::{
     BuildPlan, SKIP_INCOMPATIBLE_FLAG, bazel_argv, bep_guards, bep_options, build_mode_options,
-    download_flag, download_guards, workflow_bazel_labels,
+    report_download_guards, report_download_options, workflow_bazel_labels,
 };
 use crate::resolve::ResolvedScope;
 
@@ -68,7 +68,7 @@ pub fn workflow_options(
         required.push(bench_host_flag());
     }
     if verb.collects_reports() {
-        required.push(download_flag(bazel_options).to_owned());
+        required.extend(report_download_options(bazel_options));
     }
     if let Some(path) = bep_path {
         required.extend(bep_options(path));
@@ -111,7 +111,7 @@ pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
         }
     }
     if verb.collects_reports() {
-        protected.extend(download_guards());
+        protected.extend(report_download_guards());
     }
     protected.extend(bep_guards());
     protected
@@ -152,7 +152,9 @@ mod tests {
     use super::*;
     use crate::plan::CLIPPY_DIAGNOSTICS_FLAG;
     use crate::plan::DOWNLOAD_ALL_FLAG;
+    use crate::plan::DOWNLOAD_MINIMAL_FLAG;
     use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
+    use crate::plan::REPORT_DOWNLOAD_REGEX_FLAG;
     use crate::plan::RUSTC_DIAGNOSTICS_FLAG;
     use crate::plan::resolved;
     use dx_error::ErrorKind;
@@ -193,7 +195,8 @@ mod tests {
                 SKIP_INCOMPATIBLE_FLAG,
                 "--@rules_dx//config:clippy_output_diagnostics=true",
                 "--@rules_dx//config:rustc_output_diagnostics=true",
-                "--remote_download_outputs=toplevel",
+                "--remote_download_outputs=minimal",
+                "--remote_download_regex=.*/testlogs/.*|.*\\.dx_coverage_sources\\.txt",
                 "//...",
             ]
         );
@@ -687,13 +690,14 @@ mod tests {
         let remote = position("--config=remote");
         for flag in [
             COVERAGE_COMBINED_REPORT_FLAG,
-            DOWNLOAD_TOPLEVEL_FLAG,
+            DOWNLOAD_MINIMAL_FLAG,
+            REPORT_DOWNLOAD_REGEX_FLAG,
             "--build_event_binary_file=/tmp/bep.json",
             "--build_event_binary_file_path_conversion=false",
         ] {
             assert!(position(flag) > remote, "{flag}: {plan:?}");
         }
-        assert!(position("--jobs=4") < position(DOWNLOAD_TOPLEVEL_FLAG));
+        assert!(position("--jobs=4") < position(DOWNLOAD_MINIMAL_FLAG));
     }
 
     #[test]
@@ -721,30 +725,45 @@ mod tests {
                 "--jobs=4",
                 CLIPPY_DIAGNOSTICS_FLAG,
                 RUSTC_DIAGNOSTICS_FLAG,
-                DOWNLOAD_TOPLEVEL_FLAG,
+                DOWNLOAD_MINIMAL_FLAG,
+                REPORT_DOWNLOAD_REGEX_FLAG,
                 "//...",
             ]
         );
     }
 
     #[test]
-    fn report_verbs_reject_download_expansion_flags() {
-        for verb in [WorkflowVerb::Test, WorkflowVerb::Coverage] {
-            for (option, flag) in [
-                ("--remote_download_minimal", "remote_download_minimal"),
-                (
-                    "--remote_download_outputs=minimal",
-                    "remote_download_outputs",
-                ),
-            ] {
-                let err = plan_workflow(verb, &resolved(&[]), &strings(&[option]), None, None, &[])
-                    .expect_err("download override must fail");
-                assert_eq!(
-                    err,
-                    dx_process::conflicting_option(flag),
-                    "{verb:?} {option}"
+    fn report_verbs_accept_minimal_and_refuse_unknown_download_modes() {
+        for verb in [
+            WorkflowVerb::Test,
+            WorkflowVerb::Coverage,
+            WorkflowVerb::Bench,
+        ] {
+            for option in ["--remote_download_minimal", DOWNLOAD_MINIMAL_FLAG] {
+                let plan =
+                    plan_workflow(verb, &resolved(&[]), &strings(&[option]), None, None, &[])
+                        .expect("minimal is the report default");
+                assert!(
+                    plan.argv
+                        .iter()
+                        .any(|arg| arg == REPORT_DOWNLOAD_REGEX_FLAG),
+                    "{verb:?} {option}: {plan:?}"
                 );
             }
+            let err = plan_workflow(
+                verb,
+                &resolved(&[]),
+                &strings(&["--remote_download_outputs=everything"]),
+                None,
+                None,
+                &[],
+            )
+            .expect_err("unknown download mode must fail");
+            assert_eq!(
+                err,
+                dx_process::conflicting_option("remote_download_outputs"),
+                "{verb:?}"
+            );
         }
         for option in ["--remote_download_minimal", "--remote_download_toplevel"] {
             let plan = plan_workflow(
@@ -765,11 +784,17 @@ mod tests {
         let last_download = |argv: &[String]| {
             argv.iter()
                 .rev()
-                .find(|arg| arg.starts_with("--remote_download"))
+                .find(|arg| arg.starts_with("--remote_download_outputs="))
                 .cloned()
         };
         for verb in [WorkflowVerb::Test, WorkflowVerb::Coverage] {
             for (options, expected) in [
+                (vec![], DOWNLOAD_MINIMAL_FLAG),
+                (vec!["--remote_download_minimal"], DOWNLOAD_MINIMAL_FLAG),
+                (
+                    vec!["--remote_download_all", "--remote_download_minimal"],
+                    DOWNLOAD_MINIMAL_FLAG,
+                ),
                 (vec!["--remote_download_toplevel"], DOWNLOAD_TOPLEVEL_FLAG),
                 (
                     vec!["--remote_download_outputs=toplevel"],
@@ -787,6 +812,13 @@ mod tests {
                 assert_eq!(
                     last_download(&plan.argv).as_deref(),
                     Some(expected),
+                    "{verb:?} {options:?}"
+                );
+                assert_eq!(
+                    plan.argv
+                        .iter()
+                        .any(|arg| arg == REPORT_DOWNLOAD_REGEX_FLAG),
+                    expected == DOWNLOAD_MINIMAL_FLAG,
                     "{verb:?} {options:?}"
                 );
             }

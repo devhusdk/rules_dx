@@ -305,18 +305,19 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn distinct_non_utf8_names_stay_distinct() {
-        use std::os::unix::ffi::OsStrExt as _;
         let scratch = dx_test_scratch::tempdir("dx-prune-test-non-utf8-");
         let workspace = workspace_of(scratch.path());
         let environments = state::local_dir(&workspace).join("environments");
         fs::create_dir_all(&environments).expect("environments");
-        for raw in [&b"a\xff"[..], &b"b\xfe"[..]] {
-            fs::create_dir_all(environments.join(OsStr::from_bytes(raw))).expect("odd name");
-        }
+        let made = ["a", "b"].map(|prefix| {
+            dx_test_scratch::create_non_utf8(&environments, prefix, "", |path| {
+                fs::create_dir_all(path)
+            })
+            .expect("odd name")
+        });
         let inventory = collect_inventory(&workspace, &[], &[]).expect("collect");
-        assert_eq!(inventory.unmanaged_names.len(), 2);
+        assert_eq!(inventory.unmanaged_names.len(), made.len());
     }
 }

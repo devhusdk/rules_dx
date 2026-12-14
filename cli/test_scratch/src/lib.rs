@@ -149,6 +149,55 @@ pub fn write_at(root: &Path, rel: &str, text: &str) -> PathBuf {
     root.join(rel)
 }
 
+#[must_use]
+#[inline]
+pub fn non_utf8_name(prefix: &str, suffix: &str) -> OsString {
+    #[cfg(unix)]
+    let name = {
+        use std::os::unix::ffi::OsStringExt as _;
+        OsString::from_vec([prefix.as_bytes(), b"\xff", suffix.as_bytes()].concat())
+    };
+    #[cfg(windows)]
+    let name = {
+        use std::os::windows::ffi::OsStringExt as _;
+        let units: Vec<u16> = prefix
+            .encode_utf16()
+            .chain([0xd800])
+            .chain(suffix.encode_utf16())
+            .collect();
+        OsString::from_wide(&units)
+    };
+    name
+}
+
+const EILSEQ: i32 = if cfg!(target_vendor = "apple") {
+    92
+} else {
+    84
+};
+
+fn refuses_non_utf8(error: &io::Error) -> bool {
+    error.kind() == ErrorKind::PermissionDenied
+        || cfg!(unix) && error.raw_os_error() == Some(EILSEQ)
+}
+
+#[inline]
+pub fn create_non_utf8(
+    dir: &Path,
+    prefix: &str,
+    suffix: &str,
+    create: impl Fn(&Path) -> io::Result<()>,
+) -> io::Result<PathBuf> {
+    let path = dir.join(non_utf8_name(prefix, suffix));
+    match create(&path) {
+        Err(error) if refuses_non_utf8(&error) => {
+            let lossy = dir.join(format!("{prefix}\u{fffd}{suffix}"));
+            create(&lossy).map(|()| lossy)
+        }
+        created => created.map(|()| path),
+    }
+}
+
 #[inline]
 pub fn remove_directory_link(path: &Path) -> io::Result<()> {
     #[cfg(windows)]
@@ -345,5 +394,44 @@ mod tests {
         assert!(made.path().is_absolute());
         let relative = scratch_in(Path::new("."), "dx-rel-").unwrap();
         assert!(relative.path().is_absolute(), "{:?}", relative.path());
+    }
+
+    #[test]
+    fn non_utf8_names_keep_their_prefix_and_suffix() {
+        let name = non_utf8_name("in-", ".xml");
+        assert_eq!(name.to_str(), None);
+        assert_eq!(name.to_string_lossy(), "in-\u{fffd}.xml");
+    }
+
+    #[test]
+    fn create_non_utf8_makes_the_name_or_its_lossy_form() {
+        let dir = scratch("dx-test-scratch-odd-").unwrap();
+        let made = create_non_utf8(dir.path(), "a", ".txt", |path| fs::write(path, "x")).unwrap();
+        assert_eq!(made.parent(), Some(dir.path()));
+        assert_eq!(made.file_name().unwrap().to_string_lossy(), "a\u{fffd}.txt");
+        assert_eq!(fs::read_to_string(&made).unwrap(), "x");
+    }
+
+    #[test]
+    fn a_refused_non_utf8_name_falls_back_to_its_lossy_form() {
+        let dir = scratch("dx-test-scratch-refused-").unwrap();
+        let refusing = |path: &Path| {
+            if path.to_str().is_some() {
+                fs::create_dir_all(path)
+            } else {
+                Err(ErrorKind::PermissionDenied.into())
+            }
+        };
+        let made = create_non_utf8(dir.path(), "b", "", refusing).unwrap();
+        assert_eq!(made, dir.path().join("b\u{fffd}"));
+        assert!(made.is_dir());
+    }
+
+    #[test]
+    fn other_create_errors_are_returned() {
+        let dir = scratch("dx-test-scratch-missing-").unwrap();
+        let missing = dir.path().join("missing");
+        let error = create_non_utf8(&missing, "c", "", |path| fs::write(path, "x")).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::NotFound);
     }
 }

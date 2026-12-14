@@ -1,8 +1,9 @@
 use core::convert::Infallible;
 use core::future::{Ready, ready};
 use std::collections::HashMap;
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-use std::net::{TcpListener, TcpStream};
+use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
@@ -56,6 +57,60 @@ impl FakeCache {
     pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap()
     }
+}
+
+#[derive(Debug)]
+pub(crate) struct Proxy {
+    dropped: Arc<AtomicUsize>,
+    live: Arc<Mutex<Vec<TcpStream>>>,
+    pub(crate) url: String,
+}
+
+impl Proxy {
+    pub(crate) fn start(upstream: &FakeCache) -> Self {
+        let (scheme, address) = upstream.url.split_once("://").unwrap();
+        let address = address.to_owned();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("{scheme}://{}", listener.local_addr().unwrap());
+        let dropped = Arc::new(AtomicUsize::new(0));
+        let live = Arc::new(Mutex::new(Vec::new()));
+        let (refuse, held) = (Arc::clone(&dropped), Arc::clone(&live));
+        drop(thread::spawn(move || {
+            for client in listener.incoming() {
+                let client = client.unwrap();
+                let pending = refuse.load(Ordering::SeqCst);
+                if pending > 0 {
+                    refuse.store(pending - 1, Ordering::SeqCst);
+                    client.shutdown(Shutdown::Both).unwrap();
+                    continue;
+                }
+                let server = TcpStream::connect(&address).unwrap();
+                held.lock()
+                    .unwrap()
+                    .extend([client.try_clone().unwrap(), server.try_clone().unwrap()]);
+                pipe(client.try_clone().unwrap(), server.try_clone().unwrap());
+                pipe(server, client);
+            }
+        }));
+        Self { dropped, live, url }
+    }
+
+    pub(crate) fn drop_next(&self, connections: usize) {
+        self.dropped.store(connections, Ordering::SeqCst);
+    }
+
+    pub(crate) fn sever(&self) {
+        for stream in self.live.lock().unwrap().drain(..) {
+            drop(stream.shutdown(Shutdown::Both));
+        }
+    }
+}
+
+fn pipe(mut from: TcpStream, mut to: TcpStream) {
+    drop(thread::spawn(move || {
+        drop(io::copy(&mut from, &mut to));
+        drop(to.shutdown(Shutdown::Both));
+    }));
 }
 
 fn record(state: &Mutex<State>, headers: &http::HeaderMap) {

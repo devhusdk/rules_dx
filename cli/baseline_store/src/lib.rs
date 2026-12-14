@@ -47,8 +47,8 @@ pub enum StoreError {
 }
 
 enum Backend {
-    Grpc(GrpcCache),
-    Http(HttpCache),
+    Grpc(Box<GrpcCache>),
+    Http(Box<HttpCache>),
 }
 
 pub struct Store {
@@ -127,8 +127,10 @@ impl Store {
         };
         headers.extend(endpoint.headers.iter().cloned());
         let backend = match endpoint.protocol {
-            Protocol::Grpc { .. } => Backend::Grpc(GrpcCache::connect(&endpoint, &headers)?),
-            Protocol::Http => Backend::Http(HttpCache::connect(&endpoint, headers)?),
+            Protocol::Grpc { .. } => {
+                Backend::Grpc(Box::new(GrpcCache::connect(&endpoint, &headers)?))
+            }
+            Protocol::Http => Backend::Http(Box::new(HttpCache::connect(&endpoint, headers)?)),
         };
         Ok(Some(Self { backend, endpoint }))
     }

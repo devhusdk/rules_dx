@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::config::{Endpoint, Protocol as Wire};
-use crate::fake_cache::{FakeCache, Protocol};
+use crate::fake_cache::{FakeCache, Protocol, Proxy};
 use crate::{Key, KeyParts, Store, StoreError, inherited_env};
 
 const SECRET: &str = "s3cret-header";
@@ -76,6 +76,47 @@ fn a_baseline_round_trips_through_each_protocol() {
             );
         }
     }
+}
+
+#[test]
+fn a_dropped_connection_between_calls_or_at_connect_is_not_an_error() {
+    let cache = FakeCache::start(Protocol::Grpc);
+    let proxy = Proxy::start(&cache);
+    let store = Store::open(
+        &options(&[&format!("--remote_cache={}", proxy.url)]),
+        Path::new("."),
+    )
+    .unwrap()
+    .unwrap();
+    let main = key(&[], &[]);
+    assert_eq!(store.get(&main).unwrap(), None);
+    proxy.sever();
+    let table = blob(3 << 20);
+    store.put(&main, &table).unwrap();
+    proxy.sever();
+    assert_eq!(store.get(&main).unwrap(), Some(table.clone()));
+    proxy.drop_next(2);
+    assert_eq!(store.get(&main).unwrap(), Some(table));
+}
+
+#[test]
+fn a_cache_that_never_answers_fails_after_the_retries() {
+    let cache = FakeCache::start(Protocol::Grpc);
+    let proxy = Proxy::start(&cache);
+    proxy.drop_next(usize::MAX);
+    let store = Store::open(
+        &options(&[
+            &format!("--remote_cache={}", proxy.url),
+            "--remote_retries=1",
+        ]),
+        Path::new("."),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(matches!(
+        store.get(&key(&[], &[])),
+        Err(StoreError::Remote { .. })
+    ));
 }
 
 #[test]
@@ -199,12 +240,14 @@ fn endpoints_follow_bazel_flag_rules() {
         "--credential_helper=other.example=/other",
         "--remote_instance_name=main",
         "--remote_timeout=5s",
+        "--remote_retries=2",
     ])
     .unwrap()
     .unwrap();
     assert_eq!(helpers.helper, Some(workspace.join("wild")));
     assert_eq!(helpers.instance_name, "main");
     assert_eq!(helpers.timeout.as_secs(), 5);
+    assert_eq!(helpers.retries, 2);
     let exact = endpoint(&[
         "--remote_cache=grpcs://eu.cache.example",
         "--credential_helper=eu.cache.example=/exact",

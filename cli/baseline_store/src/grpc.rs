@@ -1,4 +1,5 @@
 use core::ops::Range;
+use core::time::Duration;
 use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -22,13 +23,31 @@ use crate::{StoreError, error_chain};
 
 const CHUNK: usize = 1 << 20;
 const MAX_MESSAGE: usize = 64 << 20;
+const FIRST_BACKOFF: Duration = Duration::from_millis(100);
+const MAX_BACKOFF: Duration = Duration::from_secs(5);
 
 pub(crate) struct GrpcCache {
-    channel: Channel,
     instance_name: String,
     metadata: Vec<(AsciiMetadataKey, AsciiMetadataValue)>,
+    retries: u32,
     runtime: Runtime,
+    target: Target,
     url: String,
+}
+
+enum Failure {
+    Final(StoreError),
+    Transport(String),
+}
+
+impl From<StoreError> for Failure {
+    fn from(error: StoreError) -> Self {
+        Self::Final(error)
+    }
+}
+
+fn is_transport(status: &Status) -> bool {
+    status.code() == Code::Unavailable || std::error::Error::source(status).is_some()
 }
 
 fn config(flag: &str, reason: String) -> StoreError {
@@ -152,23 +171,29 @@ impl GrpcCache {
                 .tls_config(tls_config(endpoint)?)
                 .map_err(|error| config("--tls_certificate", error_chain(&error)))?;
         }
-        let channel = {
-            let _entered = runtime.enter();
-            target.connect_lazy()
-        };
         Ok(Self {
-            channel,
             instance_name: endpoint.instance_name.clone(),
             metadata: metadata(headers)?,
+            retries: endpoint.retries,
             runtime,
+            target,
             url: endpoint.url.clone(),
         })
     }
 
-    fn failed(&self, status: &Status) -> StoreError {
+    fn remote(&self, reason: String) -> StoreError {
         StoreError::Remote {
             url: self.url.clone(),
-            reason: format!("{}: {}", status.code(), status.message()),
+            reason,
+        }
+    }
+
+    fn failed(&self, status: &Status) -> Failure {
+        let reason = format!("{}: {}", status.code(), status.message());
+        if is_transport(status) {
+            Failure::Transport(reason)
+        } else {
+            Failure::Final(self.remote(reason))
         }
     }
 
@@ -189,13 +214,45 @@ impl GrpcCache {
         }
     }
 
-    async fn client(&self) -> Result<Grpc<Channel>, StoreError> {
-        let mut grpc = Grpc::new(self.channel.clone()).max_decoding_message_size(MAX_MESSAGE);
-        grpc.ready().await.map_err(|error| StoreError::Remote {
-            url: self.url.clone(),
-            reason: error_chain(&error),
-        })?;
+    async fn client(&self) -> Result<Grpc<Channel>, Failure> {
+        let channel = self
+            .target
+            .connect()
+            .await
+            .map_err(|error| Failure::Transport(error_chain(&error)))?;
+        let mut grpc = Grpc::new(channel).max_decoding_message_size(MAX_MESSAGE);
+        grpc.ready()
+            .await
+            .map_err(|error| Failure::Transport(error_chain(&error)))?;
         Ok(grpc)
+    }
+
+    fn call<T>(
+        &self,
+        call: impl AsyncFn(Grpc<Channel>) -> Result<T, Failure>,
+    ) -> Result<T, StoreError> {
+        self.runtime.block_on(async {
+            let mut backoff = FIRST_BACKOFF;
+            let mut attempt = 0u32;
+            loop {
+                let outcome = match self.client().await {
+                    Ok(grpc) => call(grpc).await,
+                    Err(failure) => Err(failure),
+                };
+                match outcome {
+                    Ok(value) => return Ok(value),
+                    Err(Failure::Final(error)) => return Err(error),
+                    Err(Failure::Transport(reason)) if attempt >= self.retries => {
+                        return Err(self.remote(reason));
+                    }
+                    Err(Failure::Transport(_)) => {
+                        tokio::time::sleep(backoff).await;
+                        backoff = backoff.saturating_mul(2).min(MAX_BACKOFF);
+                        attempt = attempt.saturating_add(1);
+                    }
+                }
+            }
+        })
     }
 
     pub(crate) fn action_result(
@@ -208,11 +265,10 @@ impl GrpcCache {
             action_digest: Some(action.clone()),
             inline_output_files: vec![inline.to_owned()],
         };
-        self.runtime.block_on(async {
-            let mut grpc = self.client().await?;
+        self.call(async |mut grpc| {
             let path = PathAndQuery::from_static(GET_ACTION_RESULT);
             match grpc
-                .unary(self.request(message), path, ProstCodec::new())
+                .unary(self.request(message.clone()), path, ProstCodec::new())
                 .await
             {
                 Ok(response) => Ok(Some(response.into_inner())),
@@ -232,10 +288,9 @@ impl GrpcCache {
             action_digest: Some(action.clone()),
             action_result: Some(result),
         };
-        self.runtime.block_on(async {
-            let mut grpc = self.client().await?;
+        self.call(async |mut grpc| {
             let path = PathAndQuery::from_static(UPDATE_ACTION_RESULT);
-            grpc.unary::<_, ActionResult, _>(self.request(message), path, ProstCodec::new())
+            grpc.unary::<_, ActionResult, _>(self.request(message.clone()), path, ProstCodec::new())
                 .await
                 .map(drop)
                 .map_err(|status| self.failed(&status))
@@ -257,12 +312,11 @@ impl GrpcCache {
             read_offset: 0,
             read_limit: 0,
         };
-        self.runtime.block_on(async {
-            let mut grpc = self.client().await?;
+        self.call(async |mut grpc| {
             let path = PathAndQuery::from_static(BYTESTREAM_READ);
             let mut stream = match grpc
                 .server_streaming(
-                    self.request(message),
+                    self.request(message.clone()),
                     path,
                     ProstCodec::<ReadRequest, ReadResponse>::new(),
                 )
@@ -278,9 +332,9 @@ impl GrpcCache {
                     Ok(Some(chunk)) => {
                         data.extend(chunk.data);
                         if data.len() > limit {
-                            return Err(StoreError::Corrupt {
+                            return Err(Failure::Final(StoreError::Corrupt {
                                 url: self.url.clone(),
-                            });
+                            }));
                         }
                     }
                     Ok(None) => return Ok(Some(data)),
@@ -292,18 +346,18 @@ impl GrpcCache {
     }
 
     pub(crate) fn write_blob(&self, digest: &Digest, data: &[u8]) -> Result<(), StoreError> {
-        let resource = format!(
-            "{}uploads/{}/blobs/{}/{}",
-            self.prefix(),
-            upload_id(&digest.hash),
-            digest.hash,
-            digest.size_bytes
-        );
-        let requests = write_requests(&resource, data);
-        self.runtime.block_on(async {
-            let mut grpc = self.client().await?;
+        let resource = || {
+            format!(
+                "{}uploads/{}/blobs/{}/{}",
+                self.prefix(),
+                upload_id(&digest.hash),
+                digest.hash,
+                digest.size_bytes
+            )
+        };
+        self.call(async |mut grpc| {
             let path = PathAndQuery::from_static(BYTESTREAM_WRITE);
-            let stream = tokio_stream::iter(requests);
+            let stream = tokio_stream::iter(write_requests(&resource(), data));
             match grpc
                 .client_streaming::<_, _, crate::proto::WriteResponse, _>(
                     self.request(stream),
@@ -313,14 +367,11 @@ impl GrpcCache {
                 .await
             {
                 Ok(response) if response.get_ref().committed_size == digest.size_bytes => Ok(()),
-                Ok(response) => Err(StoreError::Remote {
-                    url: self.url.clone(),
-                    reason: format!(
-                        "the cache kept {} of {} bytes",
-                        response.get_ref().committed_size,
-                        digest.size_bytes
-                    ),
-                }),
+                Ok(response) => Err(Failure::Final(self.remote(format!(
+                    "the cache kept {} of {} bytes",
+                    response.get_ref().committed_size,
+                    digest.size_bytes
+                )))),
                 Err(status) if status.code() == Code::AlreadyExists => Ok(()),
                 Err(status) => Err(self.failed(&status)),
             }

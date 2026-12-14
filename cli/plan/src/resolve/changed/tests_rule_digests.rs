@@ -128,6 +128,61 @@ fn rules_outside_the_loading_packages_that_evaluate_differently_are_selected() {
 }
 
 #[test]
+fn external_rules_that_evaluate_differently_are_selected() {
+    let scratch = toolchain_workspace("dx-changed-digest-external-");
+    let workspace = scratch.path();
+    let base = digests_of(
+        workspace,
+        &[
+            evaluated("@@ext+//:runtime", "cc_library", "r1", &[]),
+            evaluated("@@ext+//:kept", "cc_library", "k", &[]),
+            evaluated("//app:bin", "cc_binary", "b", &["@@ext+//:runtime"]),
+        ],
+    );
+    let query = FakeQuery::new(vec![
+        answer(&[
+            evaluated("@@ext+//:runtime", "cc_library", "r2", &[]),
+            evaluated("@@ext+//:kept", "cc_library", "k", &[]),
+            evaluated("@@ext+//:added", "cc_library", "a", &[]),
+            evaluated("//app:bin", "cc_binary", "b", &["@@ext+//:runtime"]),
+        ]),
+        no_groups(),
+    ]);
+    let selection = resolve_bzl(workspace, &query, &base_with(base));
+    assert_eq!(selection.targets, strings(&["@@ext+//:runtime"]));
+    assert_eq!(
+        selection.widened,
+        widened(&[("@@ext+//:runtime", "evaluates differently")])
+    );
+}
+
+#[test]
+fn a_bzl_that_only_external_repos_load_selects_the_rules_it_changes() {
+    let scratch = bzl_workspace("dx-changed-digest-external-only-");
+    let workspace = scratch.path();
+    write(workspace, "tools/runtime.bzl", "y = 1\n").unwrap();
+    let base = digests_of(
+        workspace,
+        &[evaluated("@@ext+//:runtime", "cc_library", "r1", &[])],
+    );
+    let query = FakeQuery::new(vec![
+        answer(&[evaluated("@@ext+//:runtime", "cc_library", "r2", &[])]),
+        no_groups(),
+    ]);
+    let selection = resolve_affected(
+        &[change("tools/runtime.bzl", dx_adopt::ChangeKind::Modified)],
+        &BTreeSet::new(),
+        workspace,
+        &query,
+        &[],
+        &[],
+        Some(&base_with(base)),
+    )
+    .expect("bzl resolves");
+    assert_eq!(selection.targets, strings(&["@@ext+//:runtime"]));
+}
+
+#[test]
 fn bzl_change_that_reevaluates_a_toolchain_selects_its_type_users() {
     let scratch = toolchain_workspace("dx-changed-digest-toolchain-");
     let workspace = scratch.path();
@@ -401,7 +456,10 @@ fn rule_digests_round_trip_through_the_baseline() {
             evaluated("@@ext+//:lib", "py_library", "e", &[]),
         ],
     );
-    assert_eq!(rules.digests.keys().collect::<Vec<_>>(), ["//tc:linter"]);
+    assert_eq!(
+        rules.digests.keys().collect::<Vec<_>>(),
+        ["//tc:linter", "@@ext+//:lib"]
+    );
     assert_eq!(rules.toolchains.iter().collect::<Vec<_>>(), ["//tc:linter"]);
     let base = base_with(rules);
     assert_eq!(Baseline::decode(&base.encode()).expect("decodes"), base);

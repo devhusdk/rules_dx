@@ -101,6 +101,9 @@ impl RuleGraph {
             if !produced.is_empty() {
                 outputs.push((name.clone(), produced));
             }
+            if let Some(evaluated) = digest {
+                let _unused = graph.digests.insert(name.clone(), evaluated);
+            }
             if name.starts_with('@') {
                 external.push((shared, inputs));
                 continue;
@@ -117,9 +120,6 @@ impl RuleGraph {
             }
             if !upstream.is_empty() {
                 let _unused = graph.upstreams.insert(name.clone(), upstream);
-            }
-            if let Some(evaluated) = digest {
-                let _unused = graph.digests.insert(name.clone(), evaluated);
             }
             if let Some(parent) = generator {
                 let _unused = graph.generators.insert(name.clone(), parent);

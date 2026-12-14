@@ -78,7 +78,7 @@ fn widen_evaluated(
         .graph
         .evaluated_differently(&whole_packages, &rules.digests);
     for rule in &changed {
-        if users.graph.has_rule(rule) {
+        if users.graph.has_rule(rule) || users.graph.has_digest(rule) {
             widened.push(WidenedScope {
                 scope: rule.clone(),
                 reason: format!("evaluates differently{}", loads(rule)),

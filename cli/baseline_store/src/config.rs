@@ -5,6 +5,7 @@ use crate::StoreError;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
 const DEFAULT_HELPER_TIMEOUT: Duration = Duration::from_secs(10);
+const DEFAULT_RETRIES: u32 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Protocol {
@@ -23,6 +24,7 @@ pub(crate) struct Endpoint {
     pub(crate) origin: String,
     pub(crate) protocol: Protocol,
     pub(crate) read_only: bool,
+    pub(crate) retries: u32,
     pub(crate) timeout: Duration,
     pub(crate) tls_certificate: Option<PathBuf>,
     pub(crate) tls_client_certificate: Option<PathBuf>,
@@ -246,6 +248,9 @@ impl Endpoint {
             origin,
             protocol,
             read_only: !boolean(&pairs, "remote_upload_local_results", true),
+            retries: last(&pairs, "remote_retries")
+                .and_then(|count| count.trim().parse().ok())
+                .unwrap_or(DEFAULT_RETRIES),
             timeout: duration(last(&pairs, "remote_timeout"), DEFAULT_TIMEOUT),
             tls_certificate: path("tls_certificate"),
             tls_client_certificate: path("tls_client_certificate"),

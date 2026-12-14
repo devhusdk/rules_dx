@@ -8,7 +8,6 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::digest_table::{self, Diff, StatCache, Table};
 use super::repo_digest::{RepoDigests, changed_repos, repo_digests};
 use super::scope::{is_build_input, is_starlark_module};
 use super::seed_repos::owner;
@@ -17,7 +16,8 @@ use super::unverified::Unverified;
 use super::workspace_inputs::{is_lock_input, module_inputs_of};
 use crate::resolve::module_inputs::registered_repo;
 use crate::resolve::{QueryRunner, RuleDigests};
-use crate::stamp_key::{self, Host};
+use dx_tree_digest::digest_table::{self, Diff, StatCache, Table};
+use dx_tree_digest::stamp_key::{self, Host};
 
 const MAGIC: [u8; 4] = *b"DXBL";
 const VERSION: u8 = 2;

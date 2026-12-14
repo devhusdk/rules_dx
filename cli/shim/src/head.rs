@@ -14,7 +14,7 @@ use dx_process_core::lifecycle::{
 use crate::protocol::LaunchError;
 
 const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
-const TARGET: &str = "//cli/cli:dx";
+pub(crate) const TARGET: &str = "//cli/cli:dx";
 const SERVER_IDLE: &str = "--max_idle_secs=600";
 const CHECKOUT_FILE: &str = "checkout";
 
@@ -51,7 +51,7 @@ pub(crate) fn dx_from_head(root: &Path, dir: &Path) -> Result<PathBuf, LaunchErr
         .env("GIT_INDEX_FILE", dir.join("index"))
         .arg(work_tree)
         .args(["read-tree", "--reset", "-u", &tree]))?;
-    build(&src)?;
+    build(&src, &[SERVER_IDLE.to_owned()], "cannot build dx from HEAD")?;
     fs::write(&stamp, &tree).map_err(|error| io_failure("write", &stamp, &error))?;
     Ok(bin)
 }
@@ -62,25 +62,19 @@ fn git(command: &mut Command) -> Result<String, LaunchError> {
         .map_err(|error| LaunchError::failure(format!("cannot copy HEAD for dx worktree: {error}")))
 }
 
-fn build(src: &Path) -> Result<(), LaunchError> {
+pub(crate) fn build(dir: &Path, startup: &[String], context: &str) -> Result<(), LaunchError> {
+    let mut argv = vec![OsString::from("bazel")];
+    argv.extend(startup.iter().map(OsString::from));
+    argv.extend([OsString::from("build"), TARGET.into()]);
     let mut spec = StreamSpec::new(
-        vec![
-            "bazel".into(),
-            SERVER_IDLE.into(),
-            "build".into(),
-            TARGET.into(),
-        ],
-        src.to_path_buf(),
+        argv,
+        dir.to_path_buf(),
         EnvPolicy::Inherited { extra: Vec::new() },
         lifecycle::stream_group(),
     );
     spec.stdout = StreamOutput::Forward(Box::new(io::stderr()));
-    let failed = |detail: String| {
-        LaunchError::failure(format!(
-            "cannot build dx from HEAD in {}: {detail}",
-            src.display()
-        ))
-    };
+    let failed =
+        |detail: String| LaunchError::failure(format!("{context} in {}: {detail}", dir.display()));
     match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None) {
         Ok(StreamOutcome::Exited(Exit::Code(0))) => Ok(()),
         Ok(outcome) => Err(failed(format!(

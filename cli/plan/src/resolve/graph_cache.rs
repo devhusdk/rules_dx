@@ -6,7 +6,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use super::changed::digest_table;
 use super::changed::module_overrides;
 use super::module_scan::ModuleScan;
 use super::rule_graph::{
@@ -15,12 +14,13 @@ use super::rule_graph::{
 };
 use super::types::KEEP_GOING_PARTIAL;
 use super::{QueryResult, QueryRunner, SeedRepos};
-use crate::stamp_key::{self, Host};
 use dx_adopt::load_graph;
 use dx_path::state;
 use dx_path::state::DX_DIR;
 use dx_path::state::LOCAL_DIR;
 use dx_path::state::RULE_GRAPH;
+use dx_tree_digest::digest_table;
+use dx_tree_digest::stamp_key::{self, Host};
 use dx_worktree::pool::Pool;
 use std::collections::{HashMap, HashSet};
 use std::fs;

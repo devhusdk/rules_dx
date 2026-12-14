@@ -7,6 +7,7 @@ use dx_error::stdio::write_line;
 
 use crate::fetch::{self, ChecksumSource, Request};
 use crate::head;
+use crate::own;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
 use dx_error::stdio;
 use dx_path::host::Os;
@@ -19,7 +20,6 @@ use std::io::ErrorKind;
 use std::process::Command;
 
 const DX: &str = "@rules_dx//:dx";
-const OWN_DX: &str = "//cli/cli:dx";
 
 pub(crate) enum Launch {
     Bazel { own: bool },
@@ -219,10 +219,9 @@ fn startup_args(
     dx_process::startup_args(&policy, &[])
 }
 
-fn source_argv(startup: Vec<String>, own: bool, args: Vec<OsString>) -> Vec<OsString> {
-    let target = if own { OWN_DX } else { DX };
+fn source_argv(startup: Vec<String>, args: Vec<OsString>) -> Vec<OsString> {
     let mut full: Vec<OsString> = startup.into_iter().map(OsString::from).collect();
-    full.extend([OsString::from("run"), target.into(), "--".into()]);
+    full.extend([OsString::from("run"), DX.into(), "--".into()]);
     full.extend(args);
     full
 }
@@ -231,7 +230,11 @@ fn from_source(own: bool, workspace: &Path, args: Vec<OsString>) -> Result<i32, 
     let env_get = |name: &str| env::var(name).ok();
     let lane = lease_for_dir(workspace).map(|_| worktree_lane(&env_get));
     let startup = startup_args(&env_get, workspace, &rc::read_file, lane);
-    exec(Path::new("bazel"), source_argv(startup, own, args))
+    if own {
+        let bin = own::dx(workspace, &startup)?;
+        return exec(&bin, args);
+    }
+    exec(Path::new("bazel"), source_argv(startup, args))
 }
 
 #[cfg(unix)]
@@ -287,9 +290,9 @@ mod tests {
     }
 
     #[test]
-    fn bazel_runs_the_root_dx_alias_or_the_own_binary() {
+    fn bazel_runs_the_root_dx_alias_or_builds_the_own_binary() {
         assert_eq!(DX, "@rules_dx//:dx");
-        assert_eq!(OWN_DX, "//cli/cli:dx");
+        assert_eq!(head::TARGET, "//cli/cli:dx");
     }
 
     #[test]
@@ -303,11 +306,7 @@ mod tests {
                 "run",
                 &[],
             );
-            let shim = source_argv(
-                startup_args(&env, workspace, &none, lane),
-                false,
-                Vec::new(),
-            );
+            let shim = source_argv(startup_args(&env, workspace, &none, lane), Vec::new());
             let verb = dx.iter().position(|arg| arg == "run").expect("run verb");
             let want: Vec<OsString> = dx[1..verb].iter().map(OsString::from).collect();
             assert_eq!(shim[..verb - 1], want[..]);

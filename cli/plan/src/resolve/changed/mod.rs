@@ -1,6 +1,5 @@
 mod affected;
 mod baseline;
-pub mod digest_table;
 mod git;
 mod repo_affected;
 mod repo_digest;
@@ -14,8 +13,6 @@ mod tests_baseline;
 mod tests_bzl;
 #[cfg(test)]
 mod tests_changed_files;
-#[cfg(test)]
-mod tests_digest_table;
 #[cfg(test)]
 mod tests_edge_cases;
 #[cfg(test)]

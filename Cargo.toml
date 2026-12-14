@@ -127,6 +127,7 @@ members = [
   "tools/testing/image",
   "tools/testing/msix",
   "cli/tool_resolve",
+  "cli/tree_digest",
   "cli/update",
   "cli/worktree",
   "core/env/private/tools/env_shard",

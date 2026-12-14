@@ -1,4 +1,4 @@
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(
     default_testonly = True,
@@ -37,4 +37,11 @@ rust_library(
     crate_root = "user.rs",
     edition = "2024",
     deps = [":outer"],
+)
+
+rust_test(
+    name = "user_test",
+    size = "small",
+    crate = ":user",
+    edition = "2024",
 )

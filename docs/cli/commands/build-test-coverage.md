@@ -160,7 +160,7 @@ dx sets these Bazel flags. If you pass another value after `--`, dx exits `2` be
 
 - In a workspace with Rust, `--@rules_dx//config:clippy_output_diagnostics=true` and `--@rules_dx//config:rustc_output_diagnostics=true`, plus the same settings under `@rules_rust//rust/settings`.
 - `--build_event_binary_file` and `--build_event_binary_file_path_conversion`.
-- `--remote_download_outputs=toplevel` for `test` and `coverage`. Pass `--remote_download_outputs=all` or `--remote_download_all` to download everything. `--remote_download_minimal` is refused.
+- `--remote_download_outputs=minimal` and `--remote_download_regex=.*/testlogs/.*|.*\.dx_coverage_sources\.txt` for `test`, `coverage` and `bench`, so only test logs and coverage files are downloaded. Pass `--remote_download_toplevel` to also download the outputs of the targets, or `--remote_download_all` to download everything.
 - `--combined_report=lcov` for `coverage`.
 - `--build_tests_only` for `coverage`. Only `--build_tests_only=false` is accepted.
 

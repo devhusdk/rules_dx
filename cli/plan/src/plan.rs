@@ -56,6 +56,8 @@ pub const DOCS_TOOLS_OUTPUT_GROUP: &str = "dx_docs_tools";
 
 pub(crate) const DOWNLOAD_ALL_FLAG: &str = "--remote_download_outputs=all";
 
+pub(crate) const DOWNLOAD_MINIMAL_FLAG: &str = "--remote_download_outputs=minimal";
+
 pub(crate) const DOWNLOAD_TOPLEVEL_FLAG: &str = "--remote_download_outputs=toplevel";
 
 pub(crate) const KEEP_GOING_FLAG: &str = "--keep_going";
@@ -69,6 +71,9 @@ static PATTERN_DIR: OnceLock<PathBuf> = OnceLock::new();
 const PATTERN_FILE_BYTES: usize = 4096;
 
 const PATTERN_FILE_VERBS: [&str; 3] = ["build", "test", "coverage"];
+
+pub(crate) const REPORT_DOWNLOAD_REGEX_FLAG: &str =
+    r"--remote_download_regex=.*/testlogs/.*|.*\.dx_coverage_sources\.txt";
 
 const RULES_DX: &str = "rules_dx";
 
@@ -227,6 +232,35 @@ pub(crate) fn download_flag(user_options: &[String]) -> &'static str {
         }
     }
     flag
+}
+
+pub(crate) fn report_download_options(user_options: &[String]) -> Vec<String> {
+    let mut flag = DOWNLOAD_MINIMAL_FLAG;
+    for option in user_options {
+        match option.as_str() {
+            DOWNLOAD_ALL_FLAG | "--remote_download_all" => flag = DOWNLOAD_ALL_FLAG,
+            DOWNLOAD_TOPLEVEL_FLAG | "--remote_download_toplevel" => flag = DOWNLOAD_TOPLEVEL_FLAG,
+            DOWNLOAD_MINIMAL_FLAG | "--remote_download_minimal" => flag = DOWNLOAD_MINIMAL_FLAG,
+            _ => {}
+        }
+    }
+    if flag == DOWNLOAD_MINIMAL_FLAG {
+        vec![flag.to_owned(), REPORT_DOWNLOAD_REGEX_FLAG.to_owned()]
+    } else {
+        vec![flag.to_owned()]
+    }
+}
+
+pub(crate) fn report_download_guards() -> Vec<ProtectedFlag> {
+    vec![ProtectedFlag::new(
+        vec![
+            DOWNLOAD_TOPLEVEL_FLAG.to_owned(),
+            DOWNLOAD_ALL_FLAG.to_owned(),
+            DOWNLOAD_MINIMAL_FLAG.to_owned(),
+        ],
+        "remote_download_outputs".to_owned(),
+        None,
+    )]
 }
 
 pub(crate) fn download_guards() -> Vec<ProtectedFlag> {

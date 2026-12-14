@@ -1,3 +1,4 @@
+#include <exception>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -6,7 +7,9 @@
 
 #include "rules_cc/cc/runfiles/runfiles.h"
 
-int main(int argc, char *const *argv) {
+namespace {
+
+int run(int argc, char *const *argv) {
   using rules_cc::cc::runfiles::Runfiles;
   std::string error;
   std::unique_ptr<Runfiles> runfiles(
@@ -24,4 +27,17 @@ int main(int argc, char *const *argv) {
   content << data.rdbuf();
   std::cout << content.str();
   return 0;
+}
+
+} // namespace
+
+int main(int argc, char *const *argv) {
+  try {
+    return run(argc, argv);
+  } catch (const std::exception &e) {
+    std::cerr << e.what() << "\n";
+  } catch (...) {
+    std::cerr << "unknown error\n";
+  }
+  return 1;
 }

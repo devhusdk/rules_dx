@@ -314,7 +314,7 @@ Attributes:
   the target's package directory, not a subdirectory.
 - `srcs`, `crate_root`, `crate_name`, `crate_features`, `rustc_flags`, `deps`:
   the Rust crate. It builds as `<name>_rust`, a `rust_static_library` with the
-  `cxx` and `cxx-qt` crates added.
+  `cxx` and `cxx-qt` crates added and `allow_unsafe_code = True`.
 - `cxx`, `cxx_qt`: the `cxx` and `cxx-qt` crate targets. They default to the
   pinned crates; point them at your own to build against another version.
 - `generator`: the bridge generator executable for `cxx_qt`. It defaults to

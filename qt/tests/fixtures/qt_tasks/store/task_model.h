@@ -47,7 +47,7 @@ signals:
   void countChanged();
   void remainingChanged();
   void pathChanged();
-  void failed(const QString &reason);
+  void failed(const QString &);
 
 private:
   bool valid(int row) const;

@@ -11,7 +11,7 @@ AssetCatalog::AssetCatalog(QObject *parent) : QObject(parent) {
     return;
   }
   const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
-  for (const QJsonValue &value : document.array()) {
+  for (const auto &value : document.array()) {
     const QJsonObject object = value.toObject();
     assets_.insert(object.value(QStringLiteral("id")).toString(),
                    Asset{object.value(QStringLiteral("kind")).toString(),

@@ -7,6 +7,7 @@
 #include <QSaveFile>
 
 #include <algorithm>
+#include <iterator>
 
 int TaskModel::rowCount(const QModelIndex &parent) const {
   return parent.isValid() ? 0 : static_cast<int>(tasks_.size());
@@ -65,7 +66,8 @@ bool TaskModel::toggle(int row) {
   if (!valid(row)) {
     return false;
   }
-  tasks_[row].done = !tasks_[row].done;
+  Task &task = *std::next(tasks_.begin(), row);
+  task.done = !task.done;
   const QModelIndex changed = index(row);
   emit dataChanged(changed, changed, {DoneRole});
   emit remainingChanged();
@@ -117,7 +119,7 @@ bool TaskModel::load() {
     return false;
   }
   QVector<Task> tasks;
-  for (const QJsonValue &value : document.array()) {
+  for (const auto &value : document.array()) {
     const QJsonObject object = value.toObject();
     tasks.append(Task{object.value(QStringLiteral("title")).toString(),
                       object.value(QStringLiteral("asset")).toString(),

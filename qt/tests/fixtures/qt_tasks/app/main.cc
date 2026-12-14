@@ -8,6 +8,8 @@
 
 #include <fmt/base.h>
 
+#include <cstdio>
+
 #include "qt/tests/fixtures/qt_tasks/catalog/asset_catalog.h"
 #include "qt/tests/fixtures/qt_tasks/store/task_model.h"
 

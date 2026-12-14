@@ -1,5 +1,7 @@
 #include <QTextStream>
 
+#include <cstdio>
+
 #include "greet.h"
 
 int main() {

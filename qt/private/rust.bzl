@@ -47,6 +47,7 @@ def qt_rust_library(
         crate_features = crate_features,
         rustc_flags = rustc_flags,
         deps = deps + [cxx, cxx_qt],
+        allow_unsafe_code = True,
         visibility = visibility,
         **crate
     )

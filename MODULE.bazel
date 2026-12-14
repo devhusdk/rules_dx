@@ -97,6 +97,7 @@ single_version_override(
         "//patches/gcc_toolchain:target_identity.patch",
         "//patches/gcc_toolchain:native_include_layout.patch",
         "//patches/gcc_toolchain:reproducible_toolchain.patch",
+        "//patches/gcc_toolchain:extracted_archive.patch",
     ],
     version = "0.13.0",
 )
@@ -240,6 +241,7 @@ single_version_override(
         "//patches/windows_support:dx_cc_extension.patch",
         "//patches/windows_support:license_ids.patch",
         "//patches/windows_support:asan_packages.patch",
+        "//patches/windows_support:drop_downloads.patch",
     ],
     version = "0.5.0",
 )
@@ -771,6 +773,7 @@ register_toolchains("//cc/private/toolchain/launcher:all")
 gcc_toolchains = use_extension("@gcc_toolchain//toolchain:module_extensions.bzl", "gcc_toolchains", dev_dependency = True)
 gcc_toolchains.toolchain(
     name = "custom_gcc_x86_64",
+    extracted_archive = "@dx_gcc_linux_x86_64_16_2_0//:BUILD.bazel",
     gcc_version = "16.2.0",
     gcc_versions = """{"16.2.0": {"x86_64": {
         "url": "https://github.com/f0rmiga/gcc-builds/releases/download/10082026/gcc-toolchain-16.2.0-x86_64.tar.xz",
@@ -781,7 +784,7 @@ gcc_toolchains.toolchain(
 use_repo(gcc_toolchains, "custom_gcc_x86_64")
 
 cc = use_extension("//cc:extensions.bzl", "cc")
-use_repo(cc, "dx_cc_toolchains", "dx_gcc_linux_aarch64", "dx_gcc_linux_aarch64_cross", "dx_gcc_linux_x86_64", "dx_gcc_linux_x86_64_cross", "dx_gcc_runtime_notice", "dx_msvc")
+use_repo(cc, "dx_cc_toolchains", "dx_gcc_linux_aarch64", "dx_gcc_linux_aarch64_cross", "dx_gcc_linux_x86_64", "dx_gcc_linux_x86_64_16_2_0", "dx_gcc_linux_x86_64_cross", "dx_gcc_runtime_notice", "dx_msvc")
 
 cc_windows = use_extension("//cc:windows_extensions.bzl", "cc_windows")
 cc_windows.msvc_runtime(
@@ -1007,6 +1010,7 @@ dx_pins.archive(
         "//patches/windows_support:dx_cc_extension.patch",
         "//patches/windows_support:license_ids.patch",
         "//patches/windows_support:asan_packages.patch",
+        "//patches/windows_support:drop_downloads.patch",
     ],
     pins = "//cc:pins.json",
 )

@@ -44,6 +44,9 @@ ROOT_ONLY_PATCHES = {
     "aspect_tools_telemetry": [
         "lockfile_notice_fact.patch",
     ],
+    "gcc_toolchain": [
+        "extracted_archive.patch",
+    ],
     "rules_flutter": [
         "lock_extension.patch",
     ],
@@ -56,6 +59,7 @@ ROOT_ONLY_PATCHES = {
     ],
     "windows_support": [
         "asan_packages.patch",
+        "drop_downloads.patch",
         "dx_cc_extension.patch",
         "license_ids.patch",
         "pins.patch",

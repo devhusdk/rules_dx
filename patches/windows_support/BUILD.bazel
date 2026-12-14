@@ -4,6 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "asan_packages.patch",
     "dx_cc_extension.patch",
+    "drop_downloads.patch",
     "dx_msvc_layout.patch",
     "host_tools.patch",
     "hostarm64_packages.patch",

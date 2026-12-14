@@ -1,0 +1,76 @@
+Upstream: none (rules_dx only: lets the custom_gcc fixture reuse the archive the cc extension extracts)
+diff --git a/toolchain/defs.bzl b/toolchain/defs.bzl
+--- a/toolchain/defs.bzl
++++ b/toolchain/defs.bzl
+@@ -25,6 +25,8 @@
+ 
+ _AUTO_BINARY_PREFIX = "auto"
+ 
++_GENERATED_ENTRIES = ["BUILD", "BUILD.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel", "tool_paths.bzl", "xbin"]
++
+ _TRIPLE_BINARY_PREFIXES = {
+     "aarch64": "aarch64-linux-",
+     "armv7": "arm-linux-gnueabihf-",
+@@ -54,11 +56,16 @@
+     versions = json.decode(rctx.attr.gcc_versions)
+     url = versions[rctx.attr.gcc_version][rctx.attr.target_arch]["url"]
+     sha256 = versions[rctx.attr.gcc_version][rctx.attr.target_arch]["sha256"]
+-    rctx.download_and_extract(
+-        url = url,
+-        sha256 = sha256,
+-        auth = use_netrc(read_user_netrc(rctx), [url], {}),
+-    )
++    if rctx.attr.extracted_archive:
++        for entry in rctx.path(rctx.attr.extracted_archive).dirname.readdir():
++            if entry.basename not in _GENERATED_ENTRIES:
++                rctx.symlink(entry, entry.basename)
++    else:
++        rctx.download_and_extract(
++            url = url,
++            sha256 = sha256,
++            auth = use_netrc(read_user_netrc(rctx), [url], {}),
++        )
+ 
+     absolute_toolchain_root = str(rctx.path("."))
+     execroot = paths.normalize(paths.join(absolute_toolchain_root, "..", ".."))
+@@ -282,7 +289,7 @@
+     ))
+ 
+     if hasattr(rctx, "repo_metadata"):
+-        return rctx.repo_metadata(reproducible = bool(sha256))
++        return rctx.repo_metadata(reproducible = bool(sha256) and not rctx.attr.extracted_archive)
+ 
+ def _fortran_vars(enable_fortran, gcc_toolchain_workspace_name, include_prefix, binary_prefix):
+     load_ = ""
+@@ -419,6 +426,12 @@
+         doc = "Enable Fortran support in the toolchain (the default).",
+         default = True,
+     ),
++    "extracted_archive": attr.label(
++        doc = "A file at the root of a repository that holds the GCC archive of this version and" +
++              " target_arch already extracted, such as another gcc_toolchain repository. Its entries" +
++              " are symlinked instead of downloading the archive from gcc_versions.",
++        allow_single_file = True,
++    ),
+     "extra_cflags": attr.string_list(
+         doc = "Extra flags for compiling C.",
+         default = [],
+@@ -682,6 +695,7 @@
+         "extra_known_features",
+         "extra_target_compatible_with",
+         "extra_target_settings",
++        "extracted_archive",
+         "supports_param_files",
+         "target_libc",
+     ]
+diff --git a/toolchain/module_extensions.bzl b/toolchain/module_extensions.bzl
+--- a/toolchain/module_extensions.bzl
++++ b/toolchain/module_extensions.bzl
+@@ -24,6 +24,7 @@
+                 extra_known_features = declare.extra_known_features,
+                 extra_target_compatible_with = declare.extra_target_compatible_with,
+                 extra_target_settings = declare.extra_target_settings,
++                extracted_archive = declare.extracted_archive,
+                 supports_param_files = declare.supports_param_files,
+                 target_libc = declare.target_libc,
+             )

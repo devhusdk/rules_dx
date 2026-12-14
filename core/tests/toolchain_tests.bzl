@@ -3,6 +3,7 @@
 load("//core:pins.bzl", "is_sha256")
 load("//core:toolchain.bzl", "digest_problems", "hub_checks")
 load("//core:toolchain_hub.bzl", "exec_alias_hub", "pins_hub", "toolchain_target")
+load("//core/msys2/sh:extensions.bzl", "sh_toolchain_build")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 
 _DIGEST = "0123456789abcdef" * 4
@@ -199,6 +200,8 @@ alias(
     visibility = ["//visibility:public"],
 )
 """),
+        expect_equal("an sh_toolchain without a shell attribute gets no toolchain", sh_toolchain_build('"path": attr.string(', "//b:bash"), ""),
+        expect_true("an sh_toolchain with a shell attribute gets the pinned bash", 'shell = "//b:bash"' in sh_toolchain_build('"shell": attr.label(', "//b:bash")),
     ] + hub_checks(full + "\n" + minimal, "//t:type", 2, forbidden = ["@other"])
 
 def toolchain_tests(name, size = "small"):

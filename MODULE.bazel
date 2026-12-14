@@ -311,6 +311,12 @@ single_version_override(
 
 # floor: equals tested
 bazel_dep(name = "rules_shell", version = "0.10.0")
+single_version_override(
+    module_name = "rules_shell",
+    patch_strip = 1,
+    patches = ["//patches/rules_shell:shell_label.patch"],
+    version = "0.10.0",
+)
 
 # floor: equals tested
 bazel_dep(name = "apple_support", version = "2.13.0")
@@ -814,6 +820,11 @@ register_toolchains("//flutter/private/toolchain:all")
 register_toolchains("//toolchains/powershell:all")
 
 register_toolchains("@dx_toolchains//dx_coreutils:all")
+
+dx_msys2_sh = use_extension("//core/msys2/sh:extensions.bzl", "dx_msys2_sh")
+use_repo(dx_msys2_sh, "dx_msys2_sh")
+
+register_toolchains("@dx_msys2_sh//:all")
 
 bazel_dep(name = "bazel_features", version = "1.56.0")
 

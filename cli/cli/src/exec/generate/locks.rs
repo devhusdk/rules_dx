@@ -36,7 +36,7 @@ pub(super) fn root_lock(
     at_root: bool,
 ) {
     use dx_process::root_lock::{self, ROOT_LOCK, ROOT_MODULE, RootLock};
-    let head = dx_process::BazelHead::default().with_startup(request.bazel_head().startup);
+    let head = dx_plan::resolve::module_head(&request.bazel_options, request.bazel_head().startup);
     if !env.workspace.join(ROOT_LOCK).exists() {
         return;
     }

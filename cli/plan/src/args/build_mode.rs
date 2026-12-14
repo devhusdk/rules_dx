@@ -72,6 +72,25 @@ fn is_dx_build_mode_config(value: &str) -> bool {
         .any(|build_mode| build_mode.config() == value)
 }
 
+pub(crate) fn without_build_mode_configs(options: &[String]) -> Vec<String> {
+    let mut kept = Vec::with_capacity(options.len());
+    let mut index = 0;
+    while let Some(arg) = options.get(index) {
+        let (value, consumed) = match arg.strip_prefix("--config=") {
+            Some(inline) => (Some(inline), 1),
+            None if arg == "--config" => {
+                (options.get(index.saturating_add(1)).map(String::as_str), 2)
+            }
+            None => (None, 1),
+        };
+        if !value.is_some_and(is_dx_build_mode_config) {
+            kept.extend(options.iter().skip(index).take(consumed).cloned());
+        }
+        index = index.saturating_add(consumed);
+    }
+    kept
+}
+
 pub(crate) fn filter_build_mode_configs(
     options: &[String],
     selected: Option<BuildMode>,

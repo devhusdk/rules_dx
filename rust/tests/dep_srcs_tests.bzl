@@ -31,7 +31,8 @@ def dep_srcs_inputs_test(name, size, **kwargs):
 def _diagnostics_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    for mnemonic in ["Rustc", "Clippy", "RustcCheck"]:
+    asserts.equals(env, [], [a for a in target.actions if a.mnemonic == "RustcCheck"], "RustcCheck repeats the Clippy typecheck")
+    for mnemonic in ["Rustc", "Clippy"]:
         actions = [a for a in target.actions if a.mnemonic == mnemonic]
         asserts.equals(env, 1, len(actions), "want one {} action".format(mnemonic))
         for action in actions:
@@ -43,7 +44,7 @@ def _diagnostics_impl(ctx):
 _diagnostics_dep_srcs_test = analysistest.make(_diagnostics_impl, extra_target_under_test_aspects = [dx_clippy_aspect, dx_rustc_aspect])
 
 def diagnostics_dep_srcs_test(name, size, **kwargs):
-    """Fails when the Clippy or RustcCheck action of the fixture test reads a transitive dependency's sources."""
+    """Fails when the fixture test's Clippy action reads a transitive dependency's sources or a RustcCheck repeats it."""
     _diagnostics_dep_srcs_test(name = name, target_under_test = "//rust/tests/fixtures/dep_srcs:user_test", size = size, **kwargs)
 
 def _exports_macros_impl(ctx):

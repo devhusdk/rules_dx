@@ -136,7 +136,8 @@ def _rustc_hook(target, ctx, _resolved, _capability, what, shared):
         fail(what + ": rustc needs the Rust family aspect")
     diagnostics = []
     if DxRustcInfo in target and target[DxRustcInfo].diagnostics:
-        diagnostics = target[DxRustcInfo].diagnostics + _crate_deps_files(target, ctx, "rustc")
+        info = target[DxRustcInfo]
+        diagnostics = info.diagnostics + ([] if info.from_clippy else _crate_deps_files(target, ctx, "rustc"))
     return real_context(upstream = diagnostics, late_inputs = diagnostics, delegated = len(diagnostics) > 0)
 
 def _rust_sources(target, ctx):

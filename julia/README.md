@@ -30,6 +30,8 @@ julia.from_manifest(
 use_repo(julia, "app_pkgs")
 ```
 
+Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for those `<arch>-<os>` pairs. On other platforms a package that needs a non-lazy artifact is incompatible.
+
 ## Generate
 
 `dx generate` reads `Project.toml` only.

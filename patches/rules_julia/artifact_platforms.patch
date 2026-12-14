@@ -1,0 +1,85 @@
+Upstream: none (rules_dx only: limits Julia artifact repositories to the six hosts rules_dx supports)
+diff -ruN a/julia/pkg/extensions.bzl b/julia/pkg/extensions.bzl
+--- a/julia/pkg/extensions.bzl
++++ b/julia/pkg/extensions.bzl
+@@ -25,6 +25,9 @@
+         doc = "The name of the hub repository to create.",
+         mandatory = True,
+     ),
++    "platforms": attr.string_list(
++        doc = "Artifact platforms to fetch, as `<arch>-<os>` pairs such as `x86_64-linux` or `aarch64-macos`. Variants for other platforms get no repository and packages needing them are incompatible there. Empty fetches every selectable platform.",
++    ),
+     "pkg_server": attr.string(
+         doc = "The Julia package server to fetch tarballs from when `manifests` is set.",
+         default = _DEFAULT_PKG_SERVER,
+diff -ruN a/julia/pkg/private/pkg.bzl b/julia/pkg/private/pkg.bzl
+--- a/julia/pkg/private/pkg.bzl
++++ b/julia/pkg/private/pkg.bzl
+@@ -359,7 +359,7 @@
+             result += "_"
+     return result
+ 
+-def _artifact_repositories(*, hub, prefix, package, artifacts, pkg_server, config_settings):
++def _artifact_repositories(*, hub, prefix, package, artifacts, pkg_server, platforms, config_settings):
+     """Define repositories for a package's artifacts and render its `ARTIFACTS` deps.
+ 
+     Args:
+@@ -368,6 +368,7 @@
+         package (str): The package name.
+         artifacts (dict): Artifact variants keyed by artifact name.
+         pkg_server (str): The package server, used as a mirror for artifacts.
++        platforms (list[str]): `<arch>-<os>` pairs to define repositories for; empty means all.
+         config_settings (dict): Accumulates `config_setting` texts keyed by name.
+ 
+     Returns:
+@@ -379,7 +380,7 @@
+     incompatible = []
+     for artifact_name in sorted(artifacts.keys()):
+         variants = artifacts[artifact_name]
+-        choice = choose_variants(variants)
++        choice = choose_variants(variants, platforms)
+ 
+         # Julia downloads lazy artifacts on first use, so a package may well
+         # not have one for every platform it supports. Such an artifact is
+@@ -546,6 +547,7 @@
+             package = package_name,
+             artifacts = package_data.get("artifacts", {}),
+             pkg_server = attrs.pkg_server,
++            platforms = attrs.platforms,
+             config_settings = config_settings,
+         )
+ 
+diff -ruN a/julia/private/platforms.bzl b/julia/private/platforms.bzl
+--- a/julia/private/platforms.bzl
++++ b/julia/private/platforms.bzl
+@@ -187,7 +187,7 @@
+     versions = [_version_tuple(extra[key]) for key in sorted(extra.keys())]
+     return (-len(extra), versions)
+ 
+-def choose_variants(variants):
++def choose_variants(variants, platforms = []):
+     """Pick the variants to offer for every selectable platform.
+ 
+     Variants differing in ABI tags are all kept, since the ABI is decided at
+@@ -197,6 +197,8 @@
+     Args:
+         variants (list[dict]): Artifact variants as returned by
+             `parse_artifacts_toml`.
++        platforms (list[str]): `<arch>-<os>` pairs to keep. Platform
++            independent variants are always kept; empty keeps every platform.
+ 
+     Returns:
+         struct: With fields `selected`, a dict mapping a `selection_key` name
+@@ -207,7 +209,11 @@
+     groups = {}
+     skipped = []
+     for variant in variants:
+-        key = selection_key(variant["tags"])
++        tags = variant["tags"]
++        if platforms and "os" in tags and "{}-{}".format(tags.get("arch"), tags["os"]) not in platforms:
++            skipped.append((variant, "platform `{}-{}` is not in `platforms`".format(tags.get("arch"), tags["os"])))
++            continue
++        key = selection_key(tags)
+         if not key.supported:
+             skipped.append((variant, key.reason))
+             continue

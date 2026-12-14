@@ -1,0 +1,186 @@
+Upstream: aspect-build/rules_ts#1014
+diff -ruN a/ts/BUILD.bazel b/ts/BUILD.bazel
+--- a/ts/BUILD.bazel
++++ b/ts/BUILD.bazel
+@@ -189,7 +189,6 @@
+         "//ts/private:ts_proto_library",
+         "@aspect_bazel_lib//lib:copy_to_directory",
+         "@aspect_bazel_lib//lib:directory_path",
+-        "@aspect_bazel_lib//lib:platform_utils",
+         "@aspect_bazel_lib//lib:write_source_files",
+         "@aspect_rules_js//js:defs",
+         "@aspect_rules_js//js:libs",
+diff -ruN a/ts/private/BUILD.bazel b/ts/private/BUILD.bazel
+--- a/ts/private/BUILD.bazel
++++ b/ts/private/BUILD.bazel
+@@ -1,4 +1,5 @@
+ load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
++load(":exec_os.bzl", "exec_os")
+ 
+ exports_files(
+     glob(["*.bzl"]) + [
+@@ -40,11 +41,23 @@
+     ],
+ )
+ 
++exec_os(
++    name = "exec_os",
++    visibility = ["//visibility:public"],
++)
++
++bzl_library(
++    name = "exec_os_bzl",
++    srcs = ["exec_os.bzl"],
++    visibility = ["//ts:__subpackages__"],
++)
++
+ bzl_library(
+     name = "ts_project",
+     srcs = ["ts_project.bzl"],
+     visibility = ["//ts:__subpackages__"],
+     deps = [
++        ":exec_os_bzl",
+         ":options",
+         ":ts_config",
+         ":ts_lib",
+@@ -52,7 +65,6 @@
+         "@aspect_bazel_lib//lib:copy_file",
+         "@aspect_bazel_lib//lib:copy_to_bin",
+         "@aspect_bazel_lib//lib:paths",
+-        "@aspect_bazel_lib//lib:platform_utils",
+         "@aspect_bazel_lib//lib:resource_sets",
+         "@aspect_rules_js//js:libs",
+         "@aspect_rules_js//js:providers",
+@@ -79,6 +91,7 @@
+     srcs = ["ts_proto_library.bzl"],
+     visibility = ["//ts:__subpackages__"],
+     deps = [
++        ":exec_os_bzl",
+         "@bazel_skylib//lib:paths",
+         "@rules_proto//proto:defs",
+     ],
+diff -ruN a/ts/private/exec_os.bzl b/ts/private/exec_os.bzl
+--- /dev/null
++++ b/ts/private/exec_os.bzl
+@@ -0,0 +1,25 @@
++"Detects the operating system of the execution platform"
++
++ExecOsInfo = provider(
++    doc = "The operating system of the platform an exec-configured dependency on `exec_os` is built for.",
++    fields = {"is_windows": "Whether that platform is Windows"},
++)
++
++def _exec_os_impl(ctx):
++    return [ExecOsInfo(is_windows = ctx.target_platform_has_constraint(ctx.attr._windows_constraint[platform_common.ConstraintValueInfo]))]
++
++exec_os = rule(
++    implementation = _exec_os_impl,
++    doc = "Reports whether the platform it is built for is Windows, so that an exec-configured dependency on it tells a rule where its actions run.",
++    attrs = {
++        "_windows_constraint": attr.label(default = "@platforms//os:windows"),
++    },
++)
++
++EXEC_OS_ATTR = {
++    "_exec_os": attr.label(
++        default = "//ts/private:exec_os",
++        cfg = "exec",
++        providers = [ExecOsInfo],
++    ),
++}
+diff -ruN a/ts/private/ts_project.bzl b/ts/private/ts_project.bzl
+--- a/ts/private/ts_project.bzl
++++ b/ts/private/ts_project.bzl
+@@ -3,11 +3,11 @@
+ load("@aspect_bazel_lib//lib:copy_file.bzl", "copy_file_action")
+ load("@aspect_bazel_lib//lib:copy_to_bin.bzl", "COPY_FILE_TO_BIN_TOOLCHAINS", "copy_file_to_bin_action", "copy_files_to_bin_actions")
+ load("@aspect_bazel_lib//lib:paths.bzl", "to_output_relative_path")
+-load("@aspect_bazel_lib//lib:platform_utils.bzl", "platform_utils")
+ load("@aspect_bazel_lib//lib:resource_sets.bzl", "resource_set", "resource_set_attr")
+ load("@aspect_rules_js//js:libs.bzl", "js_lib_helpers")
+ load("@aspect_rules_js//js:providers.bzl", "JsInfo", "js_info")
+ load("@bazel_skylib//lib:dicts.bzl", "dicts")
++load(":exec_os.bzl", "EXEC_OS_ATTR", "ExecOsInfo")
+ load(":options.bzl", "OptionsInfo", "transpiler_selection_required")
+ load(":ts_config.bzl", "TsConfigInfo")
+ load(":ts_lib.bzl", "COMPILER_OPTION_ATTRS", "OUTPUT_ATTRS", "STD_ATTRS", _lib = "lib")
+@@ -150,13 +150,12 @@
+     elif ctx.attr.supports_workers == 0:
+         supports_workers = False
+ 
+-    host_is_windows = platform_utils.host_platform_is_windows()
+-    if host_is_windows and supports_workers:
++    if ctx.attr._exec_os[ExecOsInfo].is_windows and supports_workers:
+         supports_workers = False
+ 
+         # buildifier: disable=print
+         print("""\
+-WARNING: disabling ts_project workers which are not currently supported on Windows hosts.
++WARNING: disabling ts_project workers which are not currently supported on Windows.
+ See https://github.com/aspect-build/rules_ts/issues/228 for more details.
+ """)
+ 
+@@ -429,7 +428,7 @@
+ 
+ lib = struct(
+     implementation = _ts_project_impl,
+-    attrs = dicts.add(COMPILER_OPTION_ATTRS, STD_ATTRS, OUTPUT_ATTRS, resource_set_attr),
++    attrs = dicts.add(COMPILER_OPTION_ATTRS, STD_ATTRS, OUTPUT_ATTRS, resource_set_attr, EXEC_OS_ATTR),
+ )
+ 
+ ts_project = rule(
+diff -ruN a/ts/private/ts_proto_library.bzl b/ts/private/ts_proto_library.bzl
+--- a/ts/private/ts_proto_library.bzl
++++ b/ts/private/ts_proto_library.bzl
+@@ -1,16 +1,15 @@
+ "Private implementation details for ts_proto_library"
+ 
+ load("@aspect_bazel_lib//lib:copy_to_bin.bzl", "COPY_FILE_TO_BIN_TOOLCHAINS")
+-load("@aspect_bazel_lib//lib:platform_utils.bzl", "platform_utils")
+ load("@rules_proto//proto:defs.bzl", "ProtoInfo", "proto_common")
+ load("@rules_proto//proto:proto_common.bzl", proto_toolchains = "toolchains")
++load(":exec_os.bzl", "EXEC_OS_ATTR", "ExecOsInfo")
+ 
+ _PROTO_TOOLCHAIN_TYPE = "@rules_proto//proto:toolchain_type"
+ 
+-def _windows_path_normalize(path):
+-    """Changes forward slashs to backslashs for Windows paths."""
+-    host_is_windows = platform_utils.host_platform_is_windows()
+-    if host_is_windows:
++def _windows_path_normalize(ctx, path):
++    """Changes forward slashs to backslashs when the action runs on Windows."""
++    if ctx.attr._exec_os[ExecOsInfo].is_windows:
+         return path.replace("/", "\\")
+     return path
+ 
+@@ -80,19 +79,19 @@
+         fail("protoc_gen_options.target must be 'js+dts'")
+ 
+     args = ctx.actions.args()
+-    args.add_joined(["--plugin", "protoc-gen-es", _windows_path_normalize(ctx.executable.protoc_gen_es.path)], join_with = "=")
++    args.add_joined(["--plugin", "protoc-gen-es", _windows_path_normalize(ctx, ctx.executable.protoc_gen_es.path)], join_with = "=")
+     for (key, value) in options.items():
+         args.add_joined(["--es_opt", key, value], join_with = "=")
+     args.add_joined(["--es_out", plugin_output], join_with = "=")
+ 
+     if ctx.attr.gen_connect_es:
+-        args.add_joined(["--plugin", "protoc-gen-connect-es", _windows_path_normalize(ctx.executable.protoc_gen_connect_es.path)], join_with = "=")
++        args.add_joined(["--plugin", "protoc-gen-connect-es", _windows_path_normalize(ctx, ctx.executable.protoc_gen_connect_es.path)], join_with = "=")
+         for (key, value) in options.items():
+             args.add_joined(["--connect-es_opt", key, value], join_with = "=")
+         args.add_joined(["--connect-es_out", plugin_output], join_with = "=")
+ 
+     if ctx.attr.gen_connect_query:
+-        args.add_joined(["--plugin", "protoc-gen-connect-query", _windows_path_normalize(ctx.executable.protoc_gen_connect_query.path)], join_with = "=")
++        args.add_joined(["--plugin", "protoc-gen-connect-query", _windows_path_normalize(ctx, ctx.executable.protoc_gen_connect_query.path)], join_with = "=")
+         for (key, value) in options.items():
+             args.add_joined(["--connect-query_opt", key, value], join_with = "=")
+         args.add_joined(["--connect-query_out", plugin_output], join_with = "=")
+@@ -207,6 +206,7 @@
+             executable = True,
+             cfg = "exec",
+         ),
++        "_exec_os": EXEC_OS_ATTR["_exec_os"],
+     }, **proto_toolchains.if_legacy_toolchain({
+         "protoc": attr.label(default = "@com_google_protobuf//:protoc", executable = True, cfg = "exec"),
+     })),

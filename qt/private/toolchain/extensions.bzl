@@ -5,6 +5,17 @@ load(":hub_repo.bzl", "qt_hub")
 load(":pins.bzl", "MODULES", "QT_VERSION")
 load(":repos.bzl", "HUB_NAME", "cell_repository_name", "cell_spec", "consumer_cells", "default_request", "effective_cells", "hub_build", "module_repository_name", "no_match_error", "pin_errors", "qt_cell_repo", "qualified_cells", "request_errors")
 
+_HOST_BUILD = """load("@bazel_skylib//rules:common_settings.bzl", "string_setting")
+load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
+load("{platform_bzl}", "qt_host_cell")
+
+string_setting(
+    name = "cell",
+    build_setting_default = qt_host_cell(HOST_CONSTRAINTS),
+    visibility = ["//visibility:public"],
+)
+"""
+
 def _merge(requests):
     """Returns the one request the configure tags of every module add up to."""
     request = default_request()
@@ -104,12 +115,16 @@ def _qt_impl(module_ctx):
             no_match_error(table),
         )},
     )
+    qt_hub(
+        name = "qt_host",
+        files = {"BUILD.bazel": _HOST_BUILD.format(platform_bzl = str(Label("//qt/private:platform.bzl")))},
+    )
     native_launcher_repos(name = "qt_launcher", modules = module_ctx.modules, ext = "qt")
     return module_ctx.extension_metadata(reproducible = True)
 
 qt = module_extension(
     implementation = _qt_impl,
-    doc = "Acquires the pinned Qt SDK, its runtime closure and the native launcher on first use.",
+    doc = "Acquires the pinned Qt SDK, its runtime closure, the native launcher and the Qt cell of the host on first use.",
     tag_classes = {
         "from_source": FROM_SOURCE,
         "configure": tag_class(

@@ -15,7 +15,13 @@ mod tests {
     const SCOPE: &str = "kind(rule, //... + @rules_dx//apple/private/... + @rules_dx//cc/private/toolchain/... + @rules_dx//core/exec:all + @rules_dx//swift/private/...)";
 
     const BUILD: &str = r#"load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
+load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
+load("@rules_dx//flutter:defs.bzl", "flutter_android_app", "flutter_application", "flutter_library")
+load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
+load("@rules_dx//qt:defs.bzl", "qt_cc_binary")
 load("@rules_dx//swift:defs.bzl", "swift_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
 
 cc_binary(
     name = "hello",
@@ -26,6 +32,50 @@ swift_library(
     name = "greet",
     srcs = ["Greet.swift"],
     module_name = "Greet",
+)
+
+qt_cc_binary(
+    name = "window",
+    srcs = ["hello.c"],
+)
+
+typescript_library(
+    name = "shout",
+    srcs = ["shout.ts"],
+)
+
+csharp_library(
+    name = "hello_cs",
+    srcs = ["Hello.cs"],
+)
+
+fsharp_library(
+    name = "hello_fs",
+    srcs = ["Hello.fs"],
+)
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "consumer",
+)
+
+flutter_library(
+    name = "flutter_lib",
+    srcs = ["lib/greet.dart"],
+    package = ":pubspec-metadata",
+)
+
+flutter_application(
+    name = "flutter_app",
+    main = "lib/main.dart",
+    package = ":pubspec-metadata",
+    deps = [":flutter_lib"],
+)
+
+flutter_android_app(
+    name = "flutter_apk",
+    application = ":flutter_app",
+    application_id = "dk.devhus.hostindependent",
 )
 "#;
 
@@ -136,6 +186,15 @@ swift_library(
         case.write("BUILD.bazel", BUILD);
         case.write("hello.c", "int main(void) { return 0; }\n");
         case.write("Greet.swift", "public func greet() -> String { \"hi\" }\n");
+        case.write("tsconfig.json", "{}\n");
+        case.write(
+            "shout.ts",
+            "export const shout = (s: string) => s.toUpperCase();\n",
+        );
+        case.write("Hello.cs", "public static class Hello { }\n");
+        case.write("Hello.fs", "module Hello\n");
+        case.write("lib/greet.dart", "String greet() => 'hi';\n");
+        case.write("lib/main.dart", "void main() {}\n");
         let here = table(&case, &[]);
         assert!(
             here.keys()

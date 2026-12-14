@@ -1,0 +1,8 @@
+load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
+
+toolchain(
+    name = "local_machine_toolchain",
+    exec_compatible_with = HOST_CONSTRAINTS,
+    toolchain = "@bazel_tools//tools/test:empty_toolchain",
+    toolchain_type = "@rules_dx//flutter/private/toolchain:local_machine_toolchain_type",
+)

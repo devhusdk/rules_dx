@@ -69,6 +69,9 @@
       "visual-studio-build-tools",
       "windows-sdk-buildtools"
     ],
+    "core/msys2/pins.json": [
+      "cells"
+    ],
     "core/patchelf/pins.json": [
       "cells"
     ],

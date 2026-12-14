@@ -26,7 +26,7 @@ fn policy() -> BazelRcPolicy {
 }
 
 fn key(options: &[&str]) -> String {
-    let mut words = vec!["check", "--affected", "--shadow", "--"];
+    let mut words = vec!["check", "--affected", "--"];
     words.extend(options);
     let invocation = args::parse(&cli::strings(&words)).expect("parses");
     baseline_key_with(&invocation, &policy())

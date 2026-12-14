@@ -22,7 +22,7 @@ A few Bazel words this page uses:
 Build targets.
 
 ```text
-dx build [--offline] [--here] [--affected] [--shadow] [--plan-only] [--debug|--release] [--timings] [--report failures=<path>] [scope...] [-- bazel-options...]
+dx build [--offline] [--here] [--affected] [--plan-only] [--debug|--release] [--timings] [--report failures=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -35,7 +35,7 @@ dx build --release //app -- --local_resources=cpu=4
 Build and run tests.
 
 ```text
-dx test [--offline] [--here] [--affected] [--shadow] [--plan-only] [--debug|--release] [--timings] [--report junit|failures|results=<path>] [scope...] [-- bazel-options...]
+dx test [--offline] [--here] [--affected] [--plan-only] [--debug|--release] [--timings] [--report junit|failures|results=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -52,7 +52,7 @@ Locally, pass the paths or labels you changed. In a CI pull request job, run `dx
 Run tests and collect LCOV coverage. With a `dx.toml [coverage]` table, also fail below its minimums, see [Coverage minimums](#coverage-minimums).
 
 ```text
-dx coverage [--here] [--affected] [--shadow] [--plan-only] [--timings] [--fail-on info|warning|error] [--report lcov|sources|failures|results=<path>] [scope...] [-- bazel-options...]
+dx coverage [--here] [--affected] [--plan-only] [--timings] [--fail-on info|warning|error] [--report lcov|sources|failures|results=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -88,8 +88,7 @@ dx run --release //app -- --port 8080
 | --- | --- | --- |
 | `--offline` | `build`, `test` | Never download. Use only what [`dx fetch`](fetch.md) fetched. Passes `--repository_disable_download` to Bazel and to the scope queries. |
 | `--here` | `build`, `test`, `coverage` | Use the current directory tree: `//path/...`, or `//...` at the workspace root. |
-| `--affected` | `build`, `test`, `coverage` | Only targets affected by changes since the base (for CI PR jobs). |
-| `--shadow` | `build`, `test`, `coverage` | With `--affected`: run everything as without it, and report the affected selection, why each target is in it, and with `--output=json` the failed or uncached targets outside it. See [Shadow mode](scope-defaults.md#shadow-mode). Exits `2` without `--affected` or with `--plan-only`. |
+| `--affected` | `build`, `test`, `coverage` | Only targets affected by changes since the last run of the same command (for CI PR jobs). |
 | `--plan-only` | `build`, `test`, `coverage` | Print the targets that would run and exit `0` without building or running tests. Works with `--affected` or with file and label scopes, so `dx test src/lib.rs --plan-only` shows what that file runs. With neither, exits `2`. |
 | `--debug` | `build`, `test`, `run` | Compile with the `dx_build_debug` build mode. |
 | `--release` | `build`, `test`, `run` | Compile with the `dx_build_release` build mode. |

@@ -3,7 +3,6 @@ mod execution;
 mod keys;
 mod plans;
 mod selection;
-mod shadow;
 mod unverified;
 
 use super::super::test_support::Harness;

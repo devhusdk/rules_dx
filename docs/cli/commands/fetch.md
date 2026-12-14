@@ -23,7 +23,7 @@ dx fetch [--vendor[=DIR]] [--here] [--affected] [--debug|--release] [scope ...] 
 | --- | --- |
 | `--vendor[=DIR]` | Run `bazel vendor` into `DIR` instead of `bazel fetch`. Default `vendor_src`. |
 | `--here` | Use the current directory tree. |
-| `--affected` | Only targets affected by changes since the base (for CI PR jobs). |
+| `--affected` | Only targets affected by changes since the last run of the same command (for CI PR jobs). |
 | `--debug` | Fetch for the `dx_build_debug` build mode. |
 | `--release` | Fetch for the `dx_build_release` build mode. No flag uses `dx_build_dev`. |
 | `-o, --output text\|json` | Choose the output format. |

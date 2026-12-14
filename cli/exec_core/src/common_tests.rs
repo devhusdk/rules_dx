@@ -1369,8 +1369,15 @@ fn print_phase_splits_the_tally_per_phase_and_shows_the_url_once() {
     });
     let mut first = Vec::new();
     let output = OutputMode::Text { quiet: false };
-    let phase =
-        |err: &mut Vec<u8>| print_phase(output, &tally, ("build", Duration::from_secs(1)), err);
+    let phase = |err: &mut Vec<u8>| {
+        print_phase(
+            output,
+            &tally,
+            ("build", Duration::from_secs(1)),
+            tally.take_phase(),
+            err,
+        )
+    };
     assert_eq!(
         phase(&mut first).map(|counts| counts.process_total),
         Some(2)
@@ -1386,6 +1393,22 @@ fn print_phase_splits_the_tally_per_phase_and_shows_the_url_once() {
         "dx: phase build: 1.0s\n"
     );
     assert_eq!(tally.total().map(|counts| counts.process_total), Some(2));
+}
+
+#[test]
+fn restore_phase_puts_back_the_phase_counts_and_keeps_the_total() {
+    let tally = ActionTally::default();
+    let counts = |total: u64| ActionCounts {
+        process_total: total,
+        ..ActionCounts::default()
+    };
+    tally.record(&counts(2));
+    let prior = tally.take_phase();
+    tally.record(&counts(5));
+    assert_eq!(tally.take_phase(), Some(counts(5)));
+    tally.restore_phase(prior);
+    assert_eq!(tally.take_phase(), Some(counts(2)));
+    assert_eq!(tally.total().map(|total| total.process_total), Some(7));
 }
 
 #[test]

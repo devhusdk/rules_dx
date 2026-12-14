@@ -40,7 +40,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub(crate) const UMBRELLA_PHASES: [Command; 4] = [
     Command::Generate,
@@ -49,6 +49,7 @@ pub(crate) const UMBRELLA_PHASES: [Command; 4] = [
     Command::Typecheck,
 ];
 const RERUN_GENERATE: &str = "rerun/generate";
+const SHARED_BUILD: &str = "build";
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SARIF_VERSION: &str = "2.1.0";
 
@@ -1187,6 +1188,10 @@ fn execute_phase(
     }
 }
 
+fn wall_ms(elapsed: Duration) -> u64 {
+    u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+}
+
 fn run_step(
     base: &Base<'_>,
     memo: &MemoizedGraphQuery<'_>,
@@ -1249,11 +1254,31 @@ fn run_step(
             err,
         )
     };
-    let elapsed = started.elapsed();
+    let mut elapsed = started.elapsed();
+    if let Some(build) = run.shared.as_mut().and_then(SharedChecks::take_timing) {
+        elapsed = elapsed.saturating_sub(build.wall);
+        let counts = print_phase(
+            output,
+            base.actions,
+            (SHARED_BUILD, build.wall),
+            build.actions,
+            err,
+        );
+        run.walls.push(
+            PhaseWall::new(SHARED_BUILD.to_owned(), wall_ms(build.wall), counts)
+                .with_build(build.critical_path_ms, build.mnemonics),
+        );
+    }
     run.walls.push(PhaseWall::new(
         label.to_owned(),
-        u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
-        print_phase(output, base.actions, (label, elapsed), err),
+        wall_ms(elapsed),
+        print_phase(
+            output,
+            base.actions,
+            (label, elapsed),
+            base.actions.take_phase(),
+            err,
+        ),
     ));
     if effects.touched() {
         run.last_touched = Some(index);

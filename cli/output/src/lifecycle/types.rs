@@ -247,6 +247,8 @@ pub struct FinishedCounts {
 #[non_exhaustive]
 pub struct PhaseWall {
     pub actions: Option<ActionCounts>,
+    pub critical_path_ms: Option<u64>,
+    pub mnemonics: Vec<MnemonicCpu>,
     pub phase: String,
     pub wall_ms: u64,
 }
@@ -257,10 +259,31 @@ impl PhaseWall {
     pub const fn new(phase: String, wall_ms: u64, actions: Option<ActionCounts>) -> Self {
         Self {
             actions,
+            critical_path_ms: None,
+            mnemonics: Vec::new(),
             phase,
             wall_ms,
         }
     }
+
+    #[must_use]
+    #[inline]
+    pub fn with_build(
+        mut self,
+        critical_path_ms: Option<u64>,
+        mnemonics: Vec<MnemonicCpu>,
+    ) -> Self {
+        self.critical_path_ms = critical_path_ms;
+        self.mnemonics = mnemonics;
+        self
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MnemonicCpu {
+    pub cpu_ms: u64,
+    pub executed: u64,
+    pub mnemonic: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

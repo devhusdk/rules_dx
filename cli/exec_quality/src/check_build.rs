@@ -8,13 +8,16 @@ use dx_exec_core::common::{
     BAZEL_INTERRUPTED, Env, PhaseKind, own_account, read_output_events, resolve_failed, server_died,
 };
 use dx_exec_reports::build_failures::read_build_failures;
-use dx_output::ActionCounts;
+use dx_output::{ActionCounts, MnemonicCpu};
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
 };
 use dx_plan::resolve::{QueryRunner, ResolveError, ResolvedScope, resolve};
+use std::fs::File;
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use std::rc::Rc;
 
@@ -24,6 +27,17 @@ pub struct SharedChecks {
     memo: ScopeMemo,
     notified: bool,
     pending: Vec<QualityRequest>,
+    timing: Option<BuildTiming>,
+}
+
+const TOP_MNEMONICS: usize = 5;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildTiming {
+    pub actions: Option<ActionCounts>,
+    pub critical_path_ms: Option<u64>,
+    pub mnemonics: Vec<MnemonicCpu>,
+    pub wall: Duration,
 }
 
 type ScopeKey = (Vec<String>, Vec<String>);
@@ -135,7 +149,13 @@ impl SharedChecks {
             memo: ScopeMemo::default(),
             notified: false,
             pending,
+            timing: None,
         }
+    }
+
+    #[inline]
+    pub const fn take_timing(&mut self) -> Option<BuildTiming> {
+        self.timing.take()
     }
 
     pub(crate) const fn notified(&self) -> bool {
@@ -158,6 +178,7 @@ impl SharedChecks {
             .as_ref()
             .is_some_and(|build| build.serves(request, resolved));
         if !joins {
+            let started = Instant::now();
             self.discard();
             let memo = &mut self.memo;
             let mut members = vec![(raw.command, resolved.clone())];
@@ -177,8 +198,32 @@ impl SharedChecks {
                         shares_build(&scope, resolved).then_some((pending.command, scope))
                     }),
             );
-            match SharedBuild::run(&members, request, env, kind, memo)? {
+            let prior = env.actions.take_phase();
+            let ran = SharedBuild::run(&members, request, env, kind, memo);
+            let ran_actions = env.actions.take_phase();
+            env.actions.restore_phase(prior);
+            match ran? {
                 Some((build, counts)) => {
+                    let totals = File::open(&build.bep)
+                        .ok()
+                        .and_then(|file| dx_bep::collect_build_totals(BufReader::new(file)))
+                        .unwrap_or_default();
+                    self.timing = Some(BuildTiming {
+                        actions: ran_actions,
+                        critical_path_ms: totals.critical_path_ms,
+                        mnemonics: totals
+                            .mnemonics
+                            .into_iter()
+                            .filter(|row| row.cpu_ms > 0)
+                            .take(TOP_MNEMONICS)
+                            .map(|row| MnemonicCpu {
+                                cpu_ms: row.cpu_ms,
+                                executed: row.executed,
+                                mnemonic: row.mnemonic,
+                            })
+                            .collect(),
+                        wall: started.elapsed(),
+                    });
                     self.build = Some(build);
                     actions = counts;
                 }

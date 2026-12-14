@@ -102,7 +102,7 @@ mod tests {
         assert_eq!(text_at(&check_job(), "/env/TESTS"), "--test_tag_filters=");
         assert_eq!(
             text_at(&dx_check_step(), "/env/SCOPE"),
-            "${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage --affected --shadow --output=json') || '--affected --shadow --output=json' }}"
+            "${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage --affected --output=json') || '--affected --output=json' }}"
         );
     }
 

@@ -67,8 +67,7 @@ jobs:
           DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
           DX_JOB_TIMEOUT_MINUTES: ${{ fromJSON('{"linux_x86_64":50,"linux_arm64":50,"macos_arm64":70,"macos_x86_64":70,"windows_x86_64":80,"windows_arm64":80}')[matrix.platform] }}
           DX_RESULTS_DIR: ${{ runner.temp }}/dx-test-results
-          DX_SHADOW_REPORT: ${{ runner.temp }}/dx-affected-shadow/shadow.json
-          SCOPE: ${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage --affected --shadow --output=json') || '--affected --shadow --output=json' }}
+          SCOPE: ${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage --affected --output=json') || '--affected --output=json' }}
         run: tools/ci/disk_watch.sh tools/ci/check.sh
       - name: Collect the Bazel server logs when dx check failed
         if: ${{ failure() && steps.setup.outcome == 'success' }}
@@ -87,12 +86,6 @@ jobs:
         with:
           name: bazel-server-logs-${{ matrix.platform }}
           path: ${{ runner.temp }}/bazel-server-logs
-      - name: Upload the affected shadow report
-        if: ${{ always() }}
-        uses: ./.github/actions/upload-scanned
-        with:
-          name: affected-shadow-${{ matrix.platform }}
-          path: ${{ runner.temp }}/dx-affected-shadow
       - name: Summarize the slowest tests
         if: ${{ always() }}
         env:

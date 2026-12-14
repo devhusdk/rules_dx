@@ -2,7 +2,6 @@ mod baselines;
 mod model;
 mod observed;
 mod scope;
-mod shadow;
 #[cfg(test)]
 mod tests;
 
@@ -11,7 +10,7 @@ use super::umbrella::lint_commits;
 use baselines::Baselines;
 use dx_baseline_store::keyed_flags;
 use dx_exec_core::common::{
-    Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed, set_field,
+    Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed,
 };
 use dx_output::{FinishedCounts, OutputMode, command_finished, command_started};
 use dx_path::posix;
@@ -33,8 +32,7 @@ use model::{
 };
 use observed::Observed;
 use scope::{Changes, Scoping, plan};
-use serde_json::{Value, json};
-use shadow::ShadowRelay;
+use serde_json::Value;
 use std::env;
 use std::io;
 use std::io::Write;
@@ -617,63 +615,6 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(resolved) => resolved,
         Err(failure) => return report(&failure, invocation.output, out, err),
     };
-    if invocation.shadow {
-        if text {
-            announce(&plan, err);
-        }
-        let mut next = invocation.clone();
-        next.affected = false;
-        next.shadow = false;
-        widen_shadow_scope(&mut next);
-        let (code, record) = if invocation.output == OutputMode::Json {
-            let mut affected = plan.json(invocation.command);
-            set_field(&mut affected, "shadow", json!(true));
-            let mut observed = Observed::new(out);
-            let mut relay = ShadowRelay::new(&mut observed, &plan, affected);
-            let code = execute(
-                &next,
-                Env {
-                    workspace,
-                    runner,
-                    query_runner,
-                    temp_dir,
-                    pid,
-                    nonce,
-                    out: &mut relay,
-                    err: &mut *err,
-                    ci,
-                    audit_today,
-                    actions,
-                    proc_root,
-                    edit_commit_json,
-                },
-            );
-            let code = exit_after_finish(code, relay.finish());
-            (code, observed.into_record())
-        } else {
-            let code = execute(
-                &next,
-                Env {
-                    workspace,
-                    runner,
-                    query_runner,
-                    temp_dir,
-                    pid,
-                    nonce,
-                    out,
-                    err: &mut *err,
-                    ci,
-                    audit_today,
-                    actions,
-                    proc_root,
-                    edit_commit_json,
-                },
-            );
-            (code, RunRecord::default())
-        };
-        save_baseline(code, pending, &record, err);
-        return code;
-    }
     let commits_base = (invocation.command == Command::Check)
         .then(|| affected_base(workspace, query_runner).ok())
         .flatten();
@@ -768,12 +709,6 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     let code = exit_after_finish(code, injector.finish());
     save_baseline(code, pending, &observed.into_record(), err);
     code
-}
-
-fn widen_shadow_scope(next: &mut Invocation) {
-    if next.coverage && next.targets.is_empty() {
-        next.targets = vec!["//...".to_owned()];
-    }
 }
 
 fn announce(plan: &AffectedPlan, err: &mut dyn Write) {

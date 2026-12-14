@@ -43,7 +43,9 @@ pub enum ArgsError {
         "unknown --bazel-startup-option {value:?}: want --output_base=<path>|--output_user_root=<path>"
     )]
     BadStartupOption { value: String },
-    #[error("option \"--base\" was removed: --affected compares the tree with the last green run")]
+    #[error(
+        "option \"--base\" was removed: --affected compares the tree with the last run of the same command"
+    )]
     BaseRemoved,
     #[error("option \"--affected\" cannot be combined with explicit scopes")]
     ConflictingAffected,
@@ -75,12 +77,6 @@ pub enum ArgsError {
     NeedsJson { option: &'static str },
     #[error("option \"--plan-only\" requires \"--affected\" or a scope")]
     PlanOnlyNeedsAffected,
-    #[error("option \"--shadow\" requires \"--affected\"")]
-    ShadowNeedsAffected,
-    #[error(
-        "option \"--shadow\" runs everything unchanged; it cannot be combined with --apply or --plan-only"
-    )]
-    ShadowIsReadOnly,
     #[error("option \"--platforms\" lints only; it cannot be combined with --apply or --diff")]
     PlatformsNeedCheck,
     #[error(
@@ -89,7 +85,9 @@ pub enum ArgsError {
     RelativeLabel { scope: String },
     #[error("option \"--report={format}\" requires \"--coverage\"")]
     ReportNeedsCoverage { format: String },
-    #[error("option \"--since\" was removed: --affected compares the tree with the last green run")]
+    #[error(
+        "option \"--since\" was removed: --affected compares the tree with the last run of the same command"
+    )]
     SinceRemoved,
     #[error("unknown option {option:?}")]
     UnknownOption { option: String },

@@ -2051,16 +2051,14 @@ single_version_override(
 )
 
 # floor: equals tested
-bazel_dep(name = "bazel_linux_packages", version = "0.4.1")
+bazel_dep(name = "bazel_linux_packages", version = "0.5.0")
 single_version_override(
     module_name = "bazel_linux_packages",
     patch_strip = 1,
     patches = [
-        "//patches/bazel_linux_packages:reproducible_repos.patch",
-        "//patches/bazel_linux_packages:in_repo_install.patch",
         "//patches/bazel_linux_packages:compressed_downloads.patch",
     ],
-    version = "0.4.1",
+    version = "0.5.0",
 )
 
 apt = use_extension("@bazel_linux_packages//apt:extensions.bzl", "apt")

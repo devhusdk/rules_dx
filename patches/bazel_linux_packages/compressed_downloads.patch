@@ -1,16 +1,9 @@
 Upstream: lukasoyen/bazel_linux_packages#267
 diff --git a/apt/private/deb_download.bzl b/apt/private/deb_download.bzl
-index 88af91f..d229536 100644
+index b83e483..a22857b 100644
 --- a/apt/private/deb_download.bzl
 +++ b/apt/private/deb_download.bzl
-@@ -1,6 +1,5 @@
- "repository rule for downloading and uncompressing debian archive files"
- 
--load("@bazel_skylib//lib:paths.bzl", "paths")
- load("//apt/private:deb_repository.bzl", "deb_repository")
- load("//apt/private:deb_resolver.bzl", "dependency_resolver")
- load("//apt/private:lockfile.bzl", "lockfile")
-@@ -138,24 +137,7 @@ def _find_data_file(rctx, folder, package_key):
+@@ -132,24 +132,7 @@ def _find_data_file(rctx, folder, package_key):
              return path
      fail("{}: unable to find data file for {}".format(rctx.name, package_key))
  
@@ -35,8 +28,8 @@ index 88af91f..d229536 100644
      data_files = dict()
  
      package_folder = "packages"
-@@ -176,8 +158,6 @@ def _extract_packages(rctx, lockf):
-         )
+@@ -185,8 +168,6 @@ def _extract_packages(rctx, lockf):
+         rctx.delete(archive)
  
          path = _find_data_file(rctx, package_folder, package_key)
 -        if not path.endswith(".tar"):
@@ -45,19 +38,29 @@ index 88af91f..d229536 100644
          arch = package["arch"]
          if arch not in data_files:
 diff --git a/apt/private/deb_install.bzl b/apt/private/deb_install.bzl
-index 1b15b35..247472a 100644
+index ed23afe..7907b38 100644
 --- a/apt/private/deb_install.bzl
 +++ b/apt/private/deb_install.bzl
-@@ -30,6 +30,22 @@ def _correct_symlinks(rctx, busybox, path):
+@@ -32,9 +32,6 @@ def _correct_symlinks(rctx, busybox, path):
              if target == "." and name != "./":
                  rctx.delete(name)
  
+-# Exposed for tests only.
+-testing = struct(correct_symlinks = _correct_symlinks)
+-
+ def _extract_data_file(rctx, busybox, path):
+     cmd = [busybox, "tar", "-xf", str(path)]
+     result = rctx.execute(cmd)
+@@ -64,6 +61,37 @@ def _list_for_manifest(rctx, busybox, path):
+             paths.append(line)
+     return paths
+ 
 +def _decompress_data_file(rctx, zstd, path):
-+    if path.basename.endswith(".bz2"):
++    if path.endswith(".bz2"):
 +        fail("{}: unsupported bzip2 compression for {}".format(rctx.name, path))
 +
-+    output = rctx.path(".data.tar")
-+    cmd = [zstd, "--decompress", "--force", "-o", str(output), str(path)]
++    output = str(rctx.path(".data.tar"))
++    cmd = [zstd, "--decompress", "--force", "-o", output, path]
 +    result = rctx.execute(cmd)
 +    if result.return_code:
 +        fail("Failed to decompress data file: {} ({}, {}, {})".format(
@@ -68,32 +71,40 @@ index 1b15b35..247472a 100644
 +        ))
 +    return output
 +
- def _extract_data_file(rctx, busybox, path):
-     cmd = [busybox, "tar", "-xf", str(path)]
-     result = rctx.execute(cmd)
-@@ -181,6 +197,7 @@ def is_install_reproducible(attrs):
++def _install_data_file(rctx, busybox, zstd, path):
++    """Extracts a package data archive into the repository and returns the files it holds."""
++    tar = path if path.endswith(".tar") else _decompress_data_file(rctx, zstd, path)
++    _extract_data_file(rctx, busybox, tar)
++    files = _list_for_manifest(rctx, busybox, tar)
++    if tar != path:
++        rctx.delete(tar)
++    return files
++
++# Exposed for tests only.
++testing = struct(
++    correct_symlinks = _correct_symlinks,
++    install_data_file = _install_data_file,
++)
++
+ def _list_files(rctx, busybox, directory = ".", *args):
+     if not rctx.path(directory).exists:
+         return []
+@@ -235,6 +263,7 @@ def is_install_reproducible(attrs):
  def _deb_install_impl(rctx):
      busybox = util.get_host_tool(rctx, "busybox", "bin/busybox")
      patchelf = util.get_host_tool(rctx, "patchelf", "bin/patchelf")
 +    zstd = util.get_host_tool(rctx, "zstd", "zstd")
      index = json.decode(rctx.read(util.get_repo_path(rctx, rctx.attr.source, "index.json")))
+     interpreter_path = None
  
-     # otherwise assume we are in the initial lockfile generation
-@@ -198,8 +215,15 @@ def _deb_install_impl(rctx):
+@@ -254,8 +283,8 @@ def _deb_install_impl(rctx):
              path = rctx.path(label)
              rctx.watch(path)
              rctx.report_progress("Extracting data from package {}/{}".format(path.dirname.basename, path.basename))
 -            _extract_data_file(rctx, busybox, path)
 -            manifest["{}".format(label.name)] = _list_for_manifest(rctx, busybox, path)
-+            name = label.name
-+            tar = path
-+            if not name.endswith(".tar"):
-+                name = name.rsplit(".", 1)[0]
-+                tar = _decompress_data_file(rctx, zstd, path)
-+            _extract_data_file(rctx, busybox, tar)
-+            manifest[name] = _list_for_manifest(rctx, busybox, tar)
-+            if tar != path:
-+                rctx.delete(tar)
++            data_tar = label.name.rpartition("/")[0] + "/data.tar"
++            manifest[data_tar] = _install_data_file(rctx, busybox, zstd, str(path))
  
          if rctx.attr.fix_rpath_with_patchelf:
-             _fixup_executables(
+             interpreter_path = _fixup_executables(rctx, busybox, patchelf, arch, multiarch, loader)

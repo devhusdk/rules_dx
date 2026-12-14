@@ -114,6 +114,28 @@ fn an_interrupted_check_runs_every_phase_it_did_not_finish_again() {
 }
 
 #[test]
+fn a_whole_repo_check_keeps_its_quality_phases_on_one_scope_with_carried_targets() {
+    let dir = repo();
+    let root = dir.path();
+    write(root, "a/a.txt", "changed\n").unwrap();
+    let invocation = args::parse(&cli::strings(&["check", "--affected"])).expect("parses");
+    seed_baseline(root, &invocation);
+    let runner = answers();
+    let failed = record(&[json!({"event": "build_failure", "target": "//a:lib"})]);
+    let first = resolve_then_save(&invocation, root, &runner, 1, &failed);
+    assert!(!first.whole_repo);
+    assert_ne!(first.format, first.typecheck);
+    write(root, ".bazelversion", "9.0.0\n").unwrap();
+    let whole = resolve_then_save(&invocation, root, &runner, 0, &RunRecord::default());
+    assert!(whole.whole_repo);
+    assert_eq!(whole.generate, ["//..."]);
+    assert_eq!(whole.format, ["//..."]);
+    assert_eq!(whole.lint, ["//..."]);
+    assert_eq!(whole.typecheck, ["//..."]);
+    assert_eq!(whole.tests, ["//a:t"]);
+}
+
+#[test]
 fn the_observer_passes_output_through_and_records_split_lines() {
     let mut out = Vec::new();
     let mut observed = Observed::new(&mut out);

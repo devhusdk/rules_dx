@@ -4,6 +4,7 @@ use std::io;
 use std::path::Path;
 
 use super::graph_cache::GraphCache;
+use super::rule_graph::host_fetch_argv;
 use super::{QueryFailure, QueryRunner, ResolveError, parse_owners};
 use dx_path::state::SCOPED_SOURCES;
 use std::io::Write;
@@ -123,12 +124,11 @@ fn fetch_for_host(
     for user in users {
         writeln!(file, "{user}").map_err(prepare)?;
     }
-    let mut argv = dx_process::rc::current().command_head(startup_options, "fetch", &[]);
-    argv.extend(crate::plan::shared_settings("fetch"));
-    argv.extend([
-        "--keep_going".to_owned(),
-        format!("--target_pattern_file={}", file.path().display()),
-    ]);
+    let argv = host_fetch_argv(
+        dx_process::rc::current().command_head(startup_options, "fetch", &[]),
+        runner.build_options(),
+        file.path(),
+    );
     drop(
         runner
             .run_query(&argv, workspace)
@@ -173,8 +173,9 @@ pub(crate) fn run_query_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::args::BuildMode;
     use crate::resolve::types::KEEP_GOING_PARTIAL;
-    use crate::resolve::{FakeQuery, QueryResult, first_line, resolve};
+    use crate::resolve::{FakeQuery, QueryResult, first_line, resolve, with_analysis_query};
     use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;
@@ -287,6 +288,38 @@ mod tests {
             !fetch.contains(&"--repository_disable_download".to_owned()),
             "{fetch:?}"
         );
+    }
+
+    #[test]
+    fn host_fetches_analyze_with_the_build_options_of_the_run() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-query-fetch-options-");
+        let unfetched = "ERROR: /o/external/hub/BUILD.bazel:2:6: no such package '@@crate//': java.io.IOException: Failed to download repository @@crate: download is disabled. and referenced by '@@hub//:tool'\n";
+        let query = FakeQuery::new(vec![
+            QueryResult {
+                code: Some(KEEP_GOING_PARTIAL),
+                stdout: Vec::new(),
+                stderr: unfetched.as_bytes().to_vec(),
+            },
+            FakeQuery::ok(""),
+            FakeQuery::ok("//pkg:a\n"),
+        ]);
+        let options = strings(&[
+            "--allow_analysis_cache_discard=false",
+            "--config=ci",
+            "--//config:cross_tests",
+            "--nobuild_runfile_links",
+        ]);
+        let labels = with_analysis_query(&query, &options, BuildMode::Dev, |runner| {
+            run_partial_label_query_file("//pkg:a", "users", scratch.path(), runner, &[])
+        })
+        .expect("query");
+        assert_eq!(labels, vec!["//pkg:a"]);
+        let calls = query.calls();
+        let fetch = &calls[1].0;
+        assert!(fetch.contains(&"fetch".to_owned()), "{fetch:?}");
+        for option in &options {
+            assert!(fetch.contains(option), "{option}: {fetch:?}");
+        }
     }
 
     #[test]

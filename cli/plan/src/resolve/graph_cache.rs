@@ -195,6 +195,11 @@ impl QueryRunner for PersistentGraphQuery<'_> {
     }
 
     #[inline]
+    fn build_options(&self) -> &[String] {
+        &self.build_options
+    }
+
+    #[inline]
     fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_info(argv, cwd)
     }

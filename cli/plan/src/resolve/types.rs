@@ -193,6 +193,11 @@ pub trait QueryRunner {
     }
 
     #[inline]
+    fn build_options(&self) -> &[String] {
+        &[]
+    }
+
+    #[inline]
     fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.run_query(argv, cwd)
     }

@@ -234,12 +234,15 @@ mod tests {
     }
 
     #[test]
-    fn query_verb_keeps_only_repository_options() {
+    fn query_verb_keeps_only_fetch_options() {
         let selection =
             SelectionContext::for_test_execution(BuildMode::Dev, &query_test_options(), &[])
                 .unconfigured_view();
         let expected = strings(&[
+            "--config=ci",
             "--override_repository=a=/p",
+            "--config",
+            "ci",
             "--repo_env=K=V",
             "--keep_going",
             "--override_module",
@@ -249,10 +252,8 @@ mod tests {
             .selection_argv("query", &[], "tests(//...)")
             .expect("argv");
         assert_eq!(argv[3], "query");
-        assert_eq!(argv[4..9], expected, "{argv:?}");
+        assert_eq!(argv[4..12], expected, "{argv:?}");
         for dropped in [
-            "--config=ci",
-            "--config",
             "--config=dx_build_dev",
             "--test_filter=x",
             "--test_filter",
@@ -260,7 +261,6 @@ mod tests {
             "--platforms=//:x",
             "--jobs=2",
             "--nobuild_tests_only",
-            "ci",
             "x",
         ] {
             assert!(!argv.contains(&dropped.to_owned()), "{dropped}: {argv:?}");
@@ -268,7 +268,7 @@ mod tests {
         let file_argv = selection
             .selection_query_file_argv("query", &[], Path::new("/tmp/q.txt"))
             .expect("argv");
-        assert_eq!(file_argv[4..9], expected, "{file_argv:?}");
+        assert_eq!(file_argv[4..12], expected, "{file_argv:?}");
         assert!(!file_argv.contains(&"--config=dx_build_dev".to_owned()));
     }
 
@@ -615,9 +615,14 @@ fn kept_options(options: &[String], keep: impl Fn(&str) -> bool) -> Vec<String> 
 }
 
 fn query_options(options: &[String]) -> Vec<String> {
-    kept_options(options, |arg| {
-        option_in(arg, REPOSITORY_OPTIONS) || option_in(arg, QUERY_ONLY_OPTIONS)
-    })
+    let kept = kept_options(options, |arg| {
+        is_fetch_option(arg) || option_in(arg, QUERY_ONLY_OPTIONS)
+    });
+    args::without_build_mode_configs(&kept)
+}
+
+fn is_fetch_option(arg: &str) -> bool {
+    option_in(arg, REPOSITORY_OPTIONS) || option_in(arg, MODULE_FETCH_OPTIONS)
 }
 
 #[must_use]
@@ -628,11 +633,14 @@ pub fn repository_options(options: &[String]) -> Vec<String> {
 
 #[must_use]
 #[inline]
+pub fn fetch_options(options: &[String]) -> Vec<String> {
+    args::without_build_mode_configs(&kept_options(options, is_fetch_option))
+}
+
+#[must_use]
+#[inline]
 pub fn module_head(bazel_options: &[String], startup: Vec<String>) -> dx_process::BazelHead {
-    let kept = kept_options(bazel_options, |arg| {
-        option_in(arg, REPOSITORY_OPTIONS) || option_in(arg, MODULE_FETCH_OPTIONS)
-    });
     dx_process::BazelHead::default()
         .with_startup(startup)
-        .with_options(args::without_build_mode_configs(&kept))
+        .with_options(fetch_options(bazel_options))
 }

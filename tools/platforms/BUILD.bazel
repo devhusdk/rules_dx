@@ -3,6 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 load(":defs.bzl", "WINDOWS_MSVC_HOST_CONSTRAINTS")
+load(":exec_platform_tests.bzl", "exec_platform_tests")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
@@ -54,11 +55,14 @@ platform(
     for libc, variant in PLATFORMS[name]["libc"].items()
 ]
 
+exec_platform_tests(name = "windows_msvc_host_test")
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "exec_platform_tests.bzl",
     ],
     tags = ["corpus"],
 )

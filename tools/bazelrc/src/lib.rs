@@ -305,7 +305,7 @@ const RESOURCE_FLAGS: [Flag; 23] = [
     ),
     (
         "common --repo_contents_cache_gc_max_size=80G",
-        "Keep the repository contents cache under 80 GB of file contents, about 108 GB on disk.",
+        "Keep the repository contents cache under 80 GB of file contents, about 85 GiB on disk.",
     ),
     (
         "common --repo_contents_cache_gc_idle_delay=2m",

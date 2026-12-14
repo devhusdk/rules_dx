@@ -185,6 +185,15 @@ mod tests {
     }
 
     #[test]
+    fn every_push_to_main_has_its_own_concurrency_group() {
+        let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
+        assert_eq!(
+            text_at(&document, "/concurrency/group"),
+            "ci-${{ github.workflow }}-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.sha) || github.ref }}"
+        );
+    }
+
+    #[test]
     fn the_consumer_runs_as_tests_inside_dx_check() {
         let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
         let outside: Vec<String> = steps

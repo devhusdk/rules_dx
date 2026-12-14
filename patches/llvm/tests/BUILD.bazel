@@ -11,10 +11,16 @@ load(
     ":coverage_instrumentation_test.bzl",
     "linux_gcc_instrumented_test",
     "linux_gcc_not_instrumented_test",
+    "linux_gcc_shared_instrumented_test",
+    "linux_gcc_shared_not_instrumented_test",
     "linux_llvm_instrumented_test",
     "linux_llvm_not_instrumented_test",
+    "linux_llvm_shared_instrumented_test",
+    "linux_llvm_shared_not_instrumented_test",
     "msvc_llvm_instrumented_test",
     "msvc_llvm_not_instrumented_test",
+    "msvc_llvm_shared_instrumented_test",
+    "msvc_llvm_shared_not_instrumented_test",
 )
 load(":crt1_runtime_configuration_test.bzl", "crt1_runtime_configuration_test")
 load(":fuzzer_build.bzl", "fuzzer_build")
@@ -334,6 +340,32 @@ cc_binary(
         "coverage_linux_llvm_not_instrumented_test": linux_llvm_not_instrumented_test,
         "coverage_msvc_llvm_instrumented_test": msvc_llvm_instrumented_test,
         "coverage_msvc_llvm_not_instrumented_test": msvc_llvm_not_instrumented_test,
+    }.items()
+]
+
+cc_binary(
+    name = "coverage_shared",
+    testonly = True,
+    srcs = [
+        "coverage_shared.c",
+        "coverage_shared.h",
+    ],
+    linkshared = True,
+)
+
+[
+    test(
+        name = name,
+        size = "small",
+        target_under_test = ":coverage_shared",
+    )
+    for name, test in {
+        "coverage_linux_gcc_shared_instrumented_test": linux_gcc_shared_instrumented_test,
+        "coverage_linux_gcc_shared_not_instrumented_test": linux_gcc_shared_not_instrumented_test,
+        "coverage_linux_llvm_shared_instrumented_test": linux_llvm_shared_instrumented_test,
+        "coverage_linux_llvm_shared_not_instrumented_test": linux_llvm_shared_not_instrumented_test,
+        "coverage_msvc_llvm_shared_instrumented_test": msvc_llvm_shared_instrumented_test,
+        "coverage_msvc_llvm_shared_not_instrumented_test": msvc_llvm_shared_not_instrumented_test,
     }.items()
 ]
 

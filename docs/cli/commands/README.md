@@ -233,8 +233,8 @@ cache downloads with
 `--experimental_repository_cache_gc_max_size=30G` and
 `--experimental_repository_cache_gc_max_age=30d`, and the repository contents
 cache with `--repo_contents_cache_gc_max_size=80G`. Bazel limits the file
-contents, and the many small files of fetched repositories take about a third
-more on disk, so 80 GB of contents fill about 108 GB. It also sets
+contents, and the many small files of fetched repositories take a few more GiB
+on disk, so 80 GB of contents fill about 85 GiB. It also sets
 `--repo_contents_cache_gc_idle_delay=2m` and
 `--experimental_repository_cache_gc_idle_delay=2m`, so both caches are
 collected once the server has idled for 2 minutes. With

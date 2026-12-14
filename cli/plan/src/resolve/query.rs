@@ -1,4 +1,6 @@
+use alloc::collections::BTreeSet;
 use dx_process::SettinglessVerb;
+use std::io;
 use std::path::Path;
 
 use super::graph_cache::GraphCache;
@@ -70,13 +72,69 @@ pub(crate) fn run_partial_label_query_file(
     }
     let file = write_query_file(expression, label)?;
     let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
-    argv.push("--keep_going".to_owned());
+    argv.extend(["--keep_going", "--repository_disable_download"].map(str::to_owned));
     argv.push(format!("--query_file={}", file.path().display()));
-    let result = ResolveError::run_partial(runner, &argv, workspace, label)?;
+    let mut result = ResolveError::run_partial(runner, &argv, workspace, label)?;
+    let mut fetched = BTreeSet::new();
+    loop {
+        let users: BTreeSet<String> = unfetched_users(&result.stderr)
+            .into_iter()
+            .filter(|user| !fetched.contains(user))
+            .collect();
+        if users.is_empty() {
+            break;
+        }
+        fetch_for_host(runner, startup_options, workspace, &users, label)?;
+        fetched.extend(users);
+        result = ResolveError::run_partial(runner, &argv, workspace, label)?;
+    }
     if result.code == Some(0i32) {
         cache.write(&result.stdout);
     }
     parse_owners(&result.stdout, label)
+}
+
+fn unfetched_users(stderr: &[u8]) -> BTreeSet<String> {
+    String::from_utf8_lossy(stderr)
+        .lines()
+        .filter(|line| line.starts_with("ERROR: ") && line.contains("download is disabled"))
+        .filter_map(|line| line.split_once("referenced by '"))
+        .filter_map(|(_, tail)| tail.split_once('\''))
+        .map(|(user, _)| user.to_owned())
+        .collect()
+}
+
+fn fetch_for_host(
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+    workspace: &Path,
+    users: &BTreeSet<String>,
+    label: &str,
+) -> Result<(), ResolveError> {
+    let prepare = |error: io::Error| {
+        ResolveError::query(
+            label,
+            QueryFailure::Prepare {
+                detail: format!("cannot write the fetch target file: {error}"),
+            },
+        )
+    };
+    let mut file = tempfile::NamedTempFile::new().map_err(prepare)?;
+    for user in users {
+        writeln!(file, "{user}").map_err(prepare)?;
+    }
+    let mut argv = dx_process::rc::current().command_head(startup_options, "fetch", &[]);
+    argv.extend(crate::plan::shared_settings("fetch"));
+    argv.extend([
+        "--keep_going".to_owned(),
+        format!("--target_pattern_file={}", file.path().display()),
+    ]);
+    drop(
+        runner
+            .run_query(&argv, workspace)
+            .map_err(|error| ResolveError::query(label, QueryFailure::launch(&error)))?,
+    );
+    Ok(())
 }
 
 fn write_query_file(
@@ -115,6 +173,7 @@ pub(crate) fn run_query_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resolve::types::KEEP_GOING_PARTIAL;
     use crate::resolve::{FakeQuery, QueryResult, first_line, resolve};
     use core::cell::RefCell;
     use dx_test_scratch::write;
@@ -186,6 +245,48 @@ mod tests {
         }
         assert_eq!(argvs[0], argvs[1]);
         assert_eq!(argvs[0], argvs[2]);
+    }
+
+    #[test]
+    fn partial_label_queries_fetch_only_what_the_host_builds_of_their_users_need() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-query-offline-");
+        let unfetched = "ERROR: /o/external/hub/BUILD.bazel:2:6: no such package '@@crate//': java.io.IOException: Failed to download repository @@crate: download is disabled. and referenced by '@@hub//:tool'\nERROR: Evaluation of query failed\n";
+        let query = FakeQuery::new(vec![
+            QueryResult {
+                code: Some(KEEP_GOING_PARTIAL),
+                stdout: b"//pkg:a\n".to_vec(),
+                stderr: unfetched.as_bytes().to_vec(),
+            },
+            FakeQuery::ok(""),
+            QueryResult {
+                code: Some(KEEP_GOING_PARTIAL),
+                stdout: b"//pkg:a\n//pkg:b\n".to_vec(),
+                stderr: unfetched.as_bytes().to_vec(),
+            },
+        ]);
+        let labels = run_partial_label_query_file(
+            "kind(rule, rdeps(//..., set(\"//tc:type\"))) intersect //...",
+            "users",
+            scratch.path(),
+            &query,
+            &[],
+        )
+        .expect("query");
+        assert_eq!(labels, vec!["//pkg:a", "//pkg:b"]);
+        assert_eq!(query.verbs(), strings(&["query", "", "query"]));
+        let calls = query.calls();
+        for (argv, _) in [&calls[0], &calls[2]] {
+            assert!(
+                argv.contains(&"--repository_disable_download".to_owned()),
+                "{argv:?}"
+            );
+        }
+        let fetch = &calls[1].0;
+        assert!(fetch.contains(&"fetch".to_owned()), "{fetch:?}");
+        assert!(
+            !fetch.contains(&"--repository_disable_download".to_owned()),
+            "{fetch:?}"
+        );
     }
 
     #[test]

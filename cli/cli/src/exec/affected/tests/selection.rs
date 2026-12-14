@@ -481,6 +481,44 @@ fn the_first_run_runs_everything_and_a_green_run_becomes_the_baseline() {
 }
 
 #[test]
+fn a_run_without_changes_leaves_the_saved_baseline_untouched() {
+    let dir = repo();
+    let root = dir.path();
+    let invocation = args::parse(&cli::strings(&["build", "--affected"])).expect("parses");
+    let graph = graph();
+    let runner = GitRunner::new(&[&graph, &graph]);
+    let saved = dx_path::state::affected_baseline_dir(root).join(baseline_key_of(&invocation));
+    let modified = || {
+        fs::metadata(&saved)
+            .expect("saved")
+            .modified()
+            .expect("mtime")
+    };
+    let run = || {
+        let (plan, pending) =
+            resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("plan");
+        let mut err = Vec::new();
+        save_baseline(0i32, pending, &RunRecord::default(), &mut err);
+        assert_eq!(String::from_utf8_lossy(&err), "");
+        plan
+    };
+    assert!(run().whole_repo);
+    let old = std::time::UNIX_EPOCH + core::time::Duration::from_hours(24);
+    fs::File::options()
+        .write(true)
+        .open(&saved)
+        .and_then(|file| file.set_modified(old))
+        .expect("backdates the baseline");
+    let unchanged = run();
+    assert!(unchanged.empty());
+    assert_eq!(modified(), old);
+    write(root, "a/b.txt", "second\n").unwrap();
+    let changed = run();
+    assert_eq!(changed.changed_files, ["a/b.txt"]);
+    assert_ne!(modified(), old);
+}
+
+#[test]
 fn a_green_coverage_check_is_also_the_baseline_of_the_plain_check() {
     let dir = repo();
     let root = dir.path();

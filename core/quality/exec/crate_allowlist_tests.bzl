@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_rust//rust:rust_common.bzl", "rust_common")
 
 visibility([
+    "//core/quality/capture",
     "//core/quality/exec",
     "//core/quality/parse",
     "//core/quality/plan",

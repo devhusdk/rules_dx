@@ -287,6 +287,42 @@ mod tests {
     }
 
     #[test]
+    fn module_head_keeps_the_fetch_options_and_drops_build_options() {
+        let options = strings(&[
+            "--config=ci",
+            "--config",
+            "dx_build_release",
+            "--config=dx_build_dev",
+            "--experimental_remote_downloader=grpcs://cache.example",
+            "--experimental_remote_downloader_local_fallback",
+            "--remote_cache",
+            "grpcs://cache.example",
+            "--credential_helper=cache.example=/helper.sh",
+            "--noremote_upload_local_results",
+            "--registry=https://bcr.example",
+            "--allow_analysis_cache_discard=false",
+            "--test_tag_filters=",
+            "--//config:cross_tests",
+        ]);
+        let head = module_head(&options, strings(&["--output_base=/ob"]));
+        assert_eq!(head.startup, strings(&["--output_base=/ob"]));
+        assert_eq!(
+            head.options,
+            strings(&[
+                "--config=ci",
+                "--experimental_remote_downloader=grpcs://cache.example",
+                "--experimental_remote_downloader_local_fallback",
+                "--remote_cache",
+                "grpcs://cache.example",
+                "--credential_helper=cache.example=/helper.sh",
+                "--noremote_upload_local_results",
+                "--registry=https://bcr.example",
+            ])
+        );
+        assert!(head.settings.is_empty(), "{head:?}");
+    }
+
+    #[test]
     fn cquery_verb_keeps_every_option_and_the_build_mode() {
         let options = query_test_options();
         let selection = SelectionContext::for_test_execution(
@@ -371,6 +407,28 @@ const REPOSITORY_OPTIONS: &[&str] = &[
 ];
 
 const QUERY_ONLY_OPTIONS: &[&str] = &["keep_going", "loading_phase_threads"];
+
+const MODULE_FETCH_OPTIONS: &[&str] = &[
+    "config",
+    "credential_helper",
+    "credential_helper_cache_duration",
+    "credential_helper_timeout",
+    "experimental_remote_downloader",
+    "experimental_remote_downloader_local_fallback",
+    "google_credentials",
+    "google_default_credentials",
+    "remote_accept_cached",
+    "remote_cache",
+    "remote_downloader_header",
+    "remote_header",
+    "remote_instance_name",
+    "remote_proxy",
+    "remote_timeout",
+    "remote_upload_local_results",
+    "tls_certificate",
+    "tls_client_certificate",
+    "tls_client_key",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SelectionContext {
@@ -566,4 +624,15 @@ fn query_options(options: &[String]) -> Vec<String> {
 #[inline]
 pub fn repository_options(options: &[String]) -> Vec<String> {
     kept_options(options, |arg| option_in(arg, REPOSITORY_OPTIONS))
+}
+
+#[must_use]
+#[inline]
+pub fn module_head(bazel_options: &[String], startup: Vec<String>) -> dx_process::BazelHead {
+    let kept = kept_options(bazel_options, |arg| {
+        option_in(arg, REPOSITORY_OPTIONS) || option_in(arg, MODULE_FETCH_OPTIONS)
+    });
+    dx_process::BazelHead::default()
+        .with_startup(startup)
+        .with_options(args::without_build_mode_configs(&kept))
 }

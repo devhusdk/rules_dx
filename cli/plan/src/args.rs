@@ -8,8 +8,8 @@ pub mod parser;
 pub mod test_tags;
 pub mod tokenizer;
 
-pub(crate) use build_mode::filter_build_mode_configs;
 pub use build_mode::{BuildMode, DX_BUILD_MODE_ENV, resolve_build_mode};
+pub(crate) use build_mode::{filter_build_mode_configs, without_build_mode_configs};
 pub use command::{Command, WorkflowVerb};
 pub use completion::{
     COMPLETE_VAR, COMPLETION_SHELLS, registers_callback, render_completion, try_complete,

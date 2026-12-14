@@ -199,6 +199,20 @@ mod tests {
     }
 
     #[test]
+    fn the_repo_config_falls_back_to_the_bcr_mirror_for_github_release_assets() {
+        let rewrites = parsed(include_str!("../../../tools/workspace/downloader.cfg"));
+        let origin = "https://github.com/a/b/releases/download/7.2/b-7.2.tar.gz";
+        assert_eq!(
+            rewrites.amend(origin),
+            Ok(vec![
+                origin.to_owned(),
+                "https://bcr.cloudflaremirrors.com/github.com/a/b/releases/download/7.2/b-7.2.tar.gz"
+                    .to_owned(),
+            ])
+        );
+    }
+
+    #[test]
     fn the_repo_config_sends_central_only_groups_to_central() {
         let rewrites = parsed(include_str!("../../../tools/workspace/downloader.cfg"));
         assert_eq!(

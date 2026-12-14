@@ -350,6 +350,42 @@ fn generate_check_fails_a_stale_module_lock_without_writing_it() {
 }
 
 #[test]
+fn module_lock_commands_fetch_with_the_run_remote_downloader_and_configs() {
+    let harness = module_lock_workspace("generate-module-lock-fetch", "check", "fresh\n");
+    let (code, out, err) = harness.run(&[
+        "generate",
+        "--",
+        "--config=ci",
+        "--experimental_remote_downloader=grpcs://cache.example",
+        "--credential_helper=cache.example=/helper.sh",
+        "--allow_analysis_cache_discard=false",
+    ]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    let argvs = harness.build_argv.borrow();
+    let mods: Vec<_> = argvs
+        .iter()
+        .filter(|argv| argv.iter().any(|arg| arg == "mod"))
+        .collect();
+    assert_eq!(mods.len(), 2, "{argvs:?}");
+    for argv in &mods {
+        for kept in [
+            "--config=ci",
+            "--experimental_remote_downloader=grpcs://cache.example",
+            "--credential_helper=cache.example=/helper.sh",
+        ] {
+            assert!(argv.iter().any(|arg| arg == kept), "{kept}: {argv:?}");
+        }
+        assert!(
+            !argv
+                .iter()
+                .any(|arg| arg.starts_with("--allow_analysis_cache_discard")
+                    || arg.contains("dx_build_")),
+            "{argv:?}"
+        );
+    }
+}
+
+#[test]
 fn generate_apply_below_the_root_refreshes_the_lock_without_tidying() {
     for (name, scope, root_steps) in [("narrow", "//sub:all", false), ("root", "//...", true)] {
         let harness = module_lock_workspace(

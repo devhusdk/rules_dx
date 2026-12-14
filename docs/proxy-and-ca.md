@@ -46,12 +46,14 @@ The file rewrites URLs.
 rewrite github.com/(.*) mirror.example.com/github/$1
 ```
 
-When your proxy blocks GitHub source archives, fetch them from the Bazel mirrors instead. Bazel tries the URLs in order and checks each archive's checksum. The last line keeps the GitHub URL.
+When your proxy blocks GitHub source archives or release assets, fetch them from the Bazel mirrors instead. Bazel tries the URLs in order and checks each archive's checksum. The last line keeps the GitHub URL.
 
 ```text
 rewrite (github\.com/[^/]+/[^/]+/archive/.+) mirror.bazel.build/$1
 rewrite (github\.com/[^/]+/[^/]+/archive/.+) bcr.cloudflaremirrors.com/$1
 rewrite (github\.com/[^/]+/[^/]+/archive/.+) $1
+rewrite (github\.com/[^/]+/[^/]+/releases/download/.+) bcr.cloudflaremirrors.com/$1
+rewrite (github\.com/[^/]+/[^/]+/releases/download/.+) $1
 rewrite codeload\.github\.com/([^/]+)/([^/]+)/(tar\.gz|zip)/(.+) mirror.bazel.build/github.com/$1/$2/archive/$4.$3
 rewrite codeload\.github\.com/([^/]+)/([^/]+)/(tar\.gz|zip)/(.+) bcr.cloudflaremirrors.com/github.com/$1/$2/archive/$4.$3
 rewrite codeload\.github\.com/([^/]+)/([^/]+)/(tar\.gz|zip)/(.+) codeload.github.com/$1/$2/$3/$4

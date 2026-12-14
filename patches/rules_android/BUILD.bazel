@@ -7,6 +7,7 @@ exports_files([
     "public_bzl_library.patch",
     "python_explicit_init.patch",
     "java8_dex_runfiles.patch",
+    "jvm_no_initial_heap.patch",
     "r8_globals_deterministic.patch",
     "zipper_genrules.patch",
 ])

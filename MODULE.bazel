@@ -821,7 +821,10 @@ register_toolchains("//toolchains/powershell:all")
 
 register_toolchains("@dx_toolchains//dx_coreutils:all")
 
-register_toolchains("//core/msys2/sh:all")
+dx_msys2_sh = use_extension("//core/msys2/sh:extensions.bzl", "dx_msys2_sh")
+use_repo(dx_msys2_sh, "dx_msys2_sh")
+
+register_toolchains("@dx_msys2_sh//:all")
 
 bazel_dep(name = "bazel_features", version = "1.56.0")
 

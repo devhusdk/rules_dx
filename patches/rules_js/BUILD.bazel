@@ -5,6 +5,7 @@ exports_files([
     "extract_resource_set.patch",
     "hub_links_defs.patch",
     "manifest_only_runfiles.patch",
+    "windows_shell_runfiles.patch",
 ])
 
 real_source_target(

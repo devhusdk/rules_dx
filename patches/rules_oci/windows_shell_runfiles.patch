@@ -1,0 +1,145 @@
+Upstream: bazel-contrib/bazel-lib#1330
+diff --git a/oci/private/image.bzl b/oci/private/image.bzl
+index d8fdbf8..4e4ebe7 100644
+--- a/oci/private/image.bzl
++++ b/oci/private/image.bzl
+@@ -123,12 +123,12 @@ def _calculate_descriptor(ctx, idx, layer, zstd, jq, coreutils, regctl):
+                 regctl.regctl_info.binary.dirname,
+             ]),
+         },
+-        tools = [
++        tools = depset([
+             ctx.executable._descriptor_sh, jq.jqinfo.bin,
+             zstd.zstdinfo.binary,
+             coreutils.coreutils_info.bin,
+             regctl.regctl_info.binary,
+-        ],
++        ], transitive = [util.windows_launcher_runfiles(ctx).files]),
+         mnemonic = "OCIDescriptor",
+         progress_message = "OCI Descriptor %{input}",
+     )
+@@ -254,11 +254,11 @@ def _oci_image_impl(ctx):
+         outputs = [output],
+         env = action_env,
+         executable = util.maybe_wrap_launcher_for_windows(ctx, builder),
+-        tools = [
++        tools = depset([
+             regctl.regctl_info.binary,
+             jq.jqinfo.bin,
+             coreutils.coreutils_info.bin,
+-        ],
++        ], transitive = [util.windows_launcher_runfiles(ctx).files]),
+         mnemonic = "OCIImage",
+         progress_message = "OCI Image %{label}",
+         resource_set = resource_set(ctx.attr),
+diff --git a/oci/private/image_index.bzl b/oci/private/image_index.bzl
+index e156bbf..6b222e4 100644
+--- a/oci/private/image_index.bzl
++++ b/oci/private/image_index.bzl
+@@ -137,7 +137,7 @@ def _oci_image_index_impl(ctx):
+         arguments = [args],
+         outputs = [output],
+         executable = util.maybe_wrap_launcher_for_windows(ctx, launcher),
+-        tools = [launcher, jq.jqinfo.bin, coreutils.coreutils_info.bin],
++        tools = depset([launcher, jq.jqinfo.bin, coreutils.coreutils_info.bin], transitive = [util.windows_launcher_runfiles(ctx).files]),
+         mnemonic = "OCIIndex",
+         progress_message = "OCI Index %{label}",
+         toolchain = None,
+diff --git a/oci/private/load.bzl b/oci/private/load.bzl
+index 5b543fa..59af08e 100644
+--- a/oci/private/load.bzl
++++ b/oci/private/load.bzl
+@@ -190,10 +190,10 @@ def _load_impl(ctx):
+         executable = util.maybe_wrap_launcher_for_windows(ctx, executable),
+         inputs = mtree_inputs,
+         outputs = mtree_outputs,
+-        tools = [
++        tools = depset([
+             jq.jqinfo.bin,
+             coreutils.coreutils_info.bin,
+-        ],
++        ], transitive = [util.windows_launcher_runfiles(ctx).files]),
+         mnemonic = "OCITarballManifest",
+     )
+ 
+diff --git a/oci/private/push.bzl b/oci/private/push.bzl
+index f034ed9..6570d47 100644
+--- a/oci/private/push.bzl
++++ b/oci/private/push.bzl
+@@ -228,6 +228,7 @@ def _impl(ctx):
+     runfiles = runfiles.merge(ctx.attr.image[DefaultInfo].default_runfiles)
+     runfiles = runfiles.merge(crane.default.default_runfiles)
+     runfiles = runfiles.merge(ctx.attr._runfiles.default_runfiles)
++    runfiles = runfiles.merge(util.windows_launcher_runfiles(ctx))
+ 
+     return DefaultInfo(executable = util.maybe_wrap_launcher_for_windows(ctx, executable), runfiles = runfiles)
+ 
+diff --git a/oci/private/util.bzl b/oci/private/util.bzl
+index 1bdb392..8c20cf6 100644
+--- a/oci/private/util.bzl
++++ b/oci/private/util.bzl
+@@ -201,6 +201,7 @@ def _maybe_wrap_launcher_for_windows(ctx, bash_launcher, name = None):
+     - add IS_EXEC_PLATFORM_WINDOWS_ATTRS to the rule attrs
+     - make sure the bash_launcher is in the inputs to the action
+     - @bazel_tools//tools/sh:toolchain_type should appear in the rules toolchains
++    - add windows_launcher_runfiles(ctx) to the action tools or the rule runfiles
+     """
+     if not is_windows_exec(ctx):
+         return bash_launcher
+@@ -210,15 +211,21 @@ def _maybe_wrap_launcher_for_windows(ctx, bash_launcher, name = None):
+         launcher = "%parent_dir%" + paths.relativize(bash_launcher.path, win_launcher.dirname)
+     else:
+         launcher = bash_launcher.path
++    sh_toolchain = ctx.toolchains["@bazel_tools//tools/sh:toolchain_type"]
++    shell = getattr(sh_toolchain, "shell", None)
++    if shell:
++        bash_bin = "%parent_dir%" + "../" * len(win_launcher.dirname.split("/")) + shell.path
++    else:
++        bash_bin = sh_toolchain.path
+     ctx.actions.write(
+         output = win_launcher,
+         content = r"""@echo off
+ SETLOCAL ENABLEEXTENSIONS
+ SETLOCAL ENABLEDELAYEDEXPANSION
+-for %%a in ("{bash_bin}") do set "bash_bin_dir=%%~dpa"
+-set PATH=%bash_bin_dir%;%PATH%
+ set "parent_dir=%~dp0"
+ set "parent_dir=!parent_dir:\=/!"
++for %%a in ("{bash_bin}") do set "bash_bin_dir=%%~dpa"
++set PATH=%bash_bin_dir%;%PATH%
+ set args=%*
+ rem Escape \ and * in args before passing it with double quote
+ if defined args (
+@@ -227,7 +234,7 @@ if defined args (
+ )
+ "{bash_bin}" -c "{launcher} !args!"
+ """.format(
+-            bash_bin = ctx.toolchains["@bazel_tools//tools/sh:toolchain_type"].path,
++            bash_bin = bash_bin,
+             launcher = launcher,
+         ),
+         is_executable = True,
+@@ -235,6 +242,15 @@ if defined args (
+ 
+     return win_launcher
+ 
++def _windows_launcher_runfiles(ctx):
++    """The runfiles of the shell that maybe_wrap_launcher_for_windows runs, empty if it runs a path."""
++    if not is_windows_exec(ctx):
++        return ctx.runfiles()
++    sh_toolchain = ctx.toolchains["@bazel_tools//tools/sh:toolchain_type"]
++    if not getattr(sh_toolchain, "shell", None):
++        return ctx.runfiles()
++    return sh_toolchain.shell_runfiles
++
+ def _file_exists(rctx, path):
+     result = rctx.execute(["stat", path])
+     return result.return_code == 0
+@@ -330,6 +346,7 @@ util = struct(
+     validate_image_platform = _validate_image_platform,
+     warning = _warning,
+     maybe_wrap_launcher_for_windows = _maybe_wrap_launcher_for_windows,
++    windows_launcher_runfiles = _windows_launcher_runfiles,
+     file_exists = _file_exists,
+     build_manifest_json = _build_manifest_json,
+     assert_crane_version_at_least = _assert_crane_version_at_least,

@@ -885,6 +885,7 @@ filegroup(
         "//patches/aspect_rules_ts:module_srcs",
         "//patches/aspect_tools_telemetry:module_srcs",
         "//patches/avro-cpp:module_srcs",
+        "//patches/bazel_lib:module_srcs",
         "//patches/bazel_linux_packages:module_srcs",
         "//patches/capnproto:module_srcs",
         "//patches/cxx-qt-gen:module_srcs",

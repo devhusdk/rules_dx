@@ -170,11 +170,8 @@ build:macos --experimental_inmemory_sandbox_stashes
 # Under --config=ci, keep sandboxes on disk.
 build:ci --noexperimental_inmemory_sandbox_stashes
 
-# On Linux, drop the configuration from output paths of actions that support it.
-common:linux --experimental_output_paths=strip
-
-# On macOS, drop the configuration from output paths too.
-common:macos --experimental_output_paths=strip
+# Drop the configuration from output paths of actions that support it.
+common --experimental_output_paths=strip
 
 # Compress remote cache transfers with zstd.
 common --remote_cache_compression

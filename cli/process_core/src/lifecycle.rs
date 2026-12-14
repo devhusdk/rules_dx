@@ -36,7 +36,7 @@ use std::process::{Child, ChildStderr, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use crate::groups::{self, GroupLease};
 
@@ -57,8 +57,11 @@ const OS_TREE: Tree = Tree {
 
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
+const DEADLINE_SIGNAL: i32 = 2;
+
 const WITHDRAW_SIGNAL: i32 = 15;
 
+static DEADLINE: AtomicBool = AtomicBool::new(false);
 static FORWARDS: [Slot; FORWARD_SLOTS] = [const { Slot::new() }; FORWARD_SLOTS];
 static REGISTER: Mutex<()> = Mutex::new(());
 
@@ -699,6 +702,32 @@ pub fn forward_stop(signo: i32) {
 }
 // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
+#[inline]
+pub fn stop_at(at: SystemTime, announce: fn()) {
+    drop(thread::spawn(move || {
+        stop_when_due(at, &DEADLINE, announce, forward_stop);
+    }));
+}
+
+#[inline]
+#[must_use]
+pub fn deadline_passed() -> bool {
+    DEADLINE.load(Ordering::SeqCst)
+}
+
+fn stop_when_due(at: SystemTime, reached: &AtomicBool, announce: fn(), stop: fn(i32)) {
+    if let Ok(wait) = at.duration_since(SystemTime::now()) {
+        thread::sleep(wait);
+    }
+    reached.store(true, Ordering::SeqCst);
+    announce();
+    stop(DEADLINE_SIGNAL);
+}
+
+fn escalates(owned: bool) -> bool {
+    owned || deadline_passed()
+}
+
 fn forward_from(slots: &[Slot], signo: i32, record: fn(i32), send: fn(i32, i32)) {
     let mut targets = [0i32; FORWARD_SLOTS];
     for (copy, slot) in targets.iter_mut().zip(slots) {
@@ -965,7 +994,7 @@ fn wait_streamed(
     let mut stopped = initial;
     let mut withdrawn = false;
     let mut escalate_at = stopped
-        .filter(|_| watch.owned)
+        .filter(|_| escalates(watch.owned))
         .map(|_| after(Instant::now(), cleanup.graceful));
     let mut abandon_at = None;
     let status = loop {
@@ -984,7 +1013,11 @@ fn wait_streamed(
         }
         if stopped.is_none() {
             stopped = (watch.stop)();
-            if stopped.is_some() && watch.owned && escalate_at.is_none() && abandon_at.is_none() {
+            if stopped.is_some()
+                && escalates(watch.owned)
+                && escalate_at.is_none()
+                && abandon_at.is_none()
+            {
                 escalate_at = Some(after(Instant::now(), cleanup.graceful));
             }
         }

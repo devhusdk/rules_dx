@@ -13,13 +13,14 @@ use super::repo_digest::{RepoDigests, changed_repos, repo_digests};
 use super::scope::{is_build_input, is_starlark_module};
 use super::seed_repos::owner;
 use super::types::{ROOT_LOCK, ROOT_MODULE};
+use super::unverified::Unverified;
 use super::workspace_inputs::{is_lock_input, module_inputs_of};
 use crate::resolve::module_inputs::registered_repo;
 use crate::resolve::{QueryRunner, RuleDigests};
 use crate::stamp_key::{self, Host};
 
 const MAGIC: [u8; 4] = *b"DXBL";
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 const REGISTRATIONS: [&str; 2] = ["register_toolchains", "register_execution_platforms"];
 const MODULE_HEAD: &str = "module_head";
 
@@ -85,6 +86,7 @@ struct Extras {
     module: ModuleState,
     outside: BTreeMap<String, String>,
     rules: Option<RuleDigests>,
+    unverified: Unverified,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -95,6 +97,7 @@ pub struct Baseline {
     pub outside: BTreeMap<String, String>,
     pub rules: Option<RuleDigests>,
     pub table: Table,
+    pub unverified: Unverified,
 }
 
 impl Baseline {
@@ -108,6 +111,7 @@ impl Baseline {
             module: self.module.clone(),
             outside: self.outside.clone(),
             rules: self.rules.clone(),
+            unverified: self.unverified.clone(),
         };
         let mut out = MAGIC.to_vec();
         out.push(VERSION);
@@ -140,6 +144,7 @@ impl Baseline {
             outside: extras.outside,
             rules: extras.rules,
             table,
+            unverified: extras.unverified,
         })
     }
 }
@@ -200,6 +205,7 @@ pub fn head_state(
         outside: outside_digests(workspace),
         rules: None,
         table,
+        unverified: Unverified::new(),
     })
 }
 

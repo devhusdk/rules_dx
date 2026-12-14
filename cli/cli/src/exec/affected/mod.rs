@@ -1,5 +1,6 @@
 mod baselines;
 mod model;
+mod observed;
 mod scope;
 mod shadow;
 #[cfg(test)]
@@ -18,14 +19,19 @@ use dx_plan::args::AffectedHandoff;
 use dx_plan::args::{Command, Invocation, TagFilter};
 use dx_plan::plan::registry;
 use dx_plan::resolve::base::{PlanError, affected_base};
+use dx_plan::resolve::changed::unverified::{
+    COVERAGE_TESTS, FAILED, FORMAT, GENERATE, LINT, RunRecord, TARGETS, TESTS, TYPECHECK,
+    Unverified, carried,
+};
 use dx_plan::resolve::{
     Baseline, BaselineStore as _, Comparison, GraphTiming, QueryRunner, RuleGraph, baseline_id,
     baseline_key, compare, exclude, head_state, package_group_digests, resolve, seed_repos,
 };
 use dx_process::rc::BazelRcPolicy;
 use model::{
-    AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, WHY_LINES_SHOWN, resolving_line,
+    AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, WHY_LINES_SHOWN, Why, resolving_line,
 };
+use observed::Observed;
 use scope::{Changes, Scoping, plan};
 use serde_json::{Value, json};
 use shadow::ShadowRelay;
@@ -146,7 +152,7 @@ fn resolve_plan(
             ..Comparison::default()
         },
         (Ok(None), Ok(_)) => Comparison {
-            full_run: vec!["no baseline from an earlier green run".to_owned()],
+            full_run: vec!["no baseline from an earlier run".to_owned()],
             ..Comparison::default()
         },
         (Ok(Some(entry)), Ok(head)) => compare(&entry.1, head, workspace),
@@ -185,6 +191,7 @@ fn resolve_plan(
         plain.coverage = false;
         keys.push(baseline_key_of(&plain));
     }
+    let listed = listed_by(previous.map(|entry| &entry.1), &store, &keys);
     let unchanged = comparison.changes.is_empty()
         && comparison.repos.is_empty()
         && comparison.full_run.is_empty();
@@ -211,6 +218,7 @@ fn resolve_plan(
             named: &invocation.targets,
         },
     )?;
+    carry(&mut plan, invocation, &listed, workspace, query_runner)?;
     if !invocation.targets.is_empty() && !plan.empty() {
         let scope = resolve(
             &invocation.targets,
@@ -250,7 +258,7 @@ fn resolve_plan(
             }
             rules
         });
-        head.encode()
+        head
     });
     if let Some(graph) = query_runner
         .served_graph()
@@ -258,7 +266,134 @@ fn resolve_plan(
     {
         save_graph(&store, &keys, &graph, err);
     }
-    Ok((plan, pending.map(|blob| Pending { blob, keys, store })))
+    let selected = selected_by(invocation.command, &plan);
+    Ok((
+        plan,
+        pending.map(|saved| Pending {
+            head: saved,
+            keys,
+            selected,
+            store,
+        }),
+    ))
+}
+
+fn listed_by(previous: Option<&Baseline>, store: &Baselines, keys: &[String]) -> Unverified {
+    let mut listed = previous
+        .map(|base| base.unverified.clone())
+        .unwrap_or_default();
+    for key in keys.iter().skip(1) {
+        let other = store
+            .load(key)
+            .ok()
+            .flatten()
+            .and_then(|blob| Baseline::decode(&blob).ok());
+        for (category, labels) in other.into_iter().flat_map(|base| base.unverified) {
+            listed.entry(category).or_default().extend(labels);
+        }
+    }
+    listed
+}
+
+fn carry(
+    plan: &mut AffectedPlan,
+    invocation: &Invocation,
+    listed: &Unverified,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+) -> Result<(), PlanError> {
+    if listed.is_empty() {
+        return Ok(());
+    }
+    let graph = match plan.graph.take() {
+        Some(graph) => graph,
+        None => RuleGraph::load(workspace, runner, &invocation.bazel_startup_options)?,
+    };
+    let check = invocation.command == Command::Check;
+    let kept = carried(listed, |category, label| {
+        if category == GENERATE || invocation.command == Command::Generate {
+            package_dir(label).is_some_and(|dir| workspace.join(dir).is_dir())
+        } else {
+            graph.still_selects(label)
+        }
+    });
+    for (category, labels) in &kept {
+        for label in labels {
+            if !plan.targets.contains(label) {
+                plan.why.push(Why {
+                    cause: None,
+                    chain: vec![label.clone()],
+                    reason: "not verified by the run that saved the baseline".to_owned(),
+                    target: label.clone(),
+                });
+                plan.targets.push(label.clone());
+            }
+        }
+        if !check {
+            continue;
+        }
+        match category.as_str() {
+            TESTS | COVERAGE_TESTS => plan.tests.extend(labels.iter().cloned()),
+            FORMAT => plan.format.extend(labels.iter().cloned()),
+            LINT => plan.lint.extend(labels.iter().cloned()),
+            TYPECHECK => plan.typecheck.extend(labels.iter().cloned()),
+            GENERATE => plan.generate.extend(labels.iter().cloned()),
+            FAILED => {
+                let checked = graph.checked(labels.clone());
+                plan.format.extend(checked.iter().cloned());
+                plan.lint.extend(checked.iter().cloned());
+                plan.typecheck.extend(checked);
+                plan.tests.extend(graph.tests_of(labels));
+            }
+            _ => {}
+        }
+    }
+    for bucket in [
+        &mut plan.targets,
+        &mut plan.tests,
+        &mut plan.format,
+        &mut plan.lint,
+        &mut plan.typecheck,
+        &mut plan.generate,
+    ] {
+        bucket.sort();
+        bucket.dedup();
+    }
+    plan.graph = Some(graph);
+    Ok(())
+}
+
+fn package_dir(label: &str) -> Option<&str> {
+    let rest = label.strip_prefix("//")?;
+    let package = rest.split_once(':').map_or(rest, |(package, _)| package);
+    Some(
+        package
+            .strip_suffix("...")
+            .map_or(package, |root| root.trim_end_matches('/')),
+    )
+}
+
+fn selected_by(command: Command, plan: &AffectedPlan) -> Unverified {
+    let categories: Vec<(&str, &[String])> = if command == Command::Check {
+        vec![
+            (TESTS, &plan.tests),
+            (
+                COVERAGE_TESTS,
+                plan.coverage_tests.as_deref().unwrap_or_default(),
+            ),
+            (FORMAT, &plan.format),
+            (LINT, &plan.lint),
+            (TYPECHECK, &plan.typecheck),
+            (GENERATE, &plan.generate),
+        ]
+    } else {
+        vec![(TARGETS, &plan.targets)]
+    };
+    categories
+        .into_iter()
+        .filter(|(_, labels)| !labels.is_empty())
+        .map(|(category, labels)| (category.to_owned(), labels.to_vec()))
+        .collect()
 }
 
 fn timing_line(timing: &GraphTiming) -> String {
@@ -287,8 +422,9 @@ fn save_graph(store: &Baselines, keys: &[String], graph: &[u8], err: &mut dyn Wr
 }
 
 struct Pending {
-    blob: Vec<u8>,
+    head: Baseline,
     keys: Vec<String>,
+    selected: Unverified,
     store: Baselines,
 }
 
@@ -332,12 +468,14 @@ fn baseline_key_with(invocation: &Invocation, policy: &BazelRcPolicy) -> String 
     baseline_key(&parts)
 }
 
-fn save_baseline(code: i32, pending: Option<Pending>, err: &mut dyn Write) {
-    let Some(pending) = pending.filter(|_| code == 0i32) else {
+fn save_baseline(code: i32, pending: Option<Pending>, record: &RunRecord, err: &mut dyn Write) {
+    let Some(mut pending) = pending else {
         return;
     };
+    pending.head.unverified = record.unverified(&pending.selected, code);
+    let blob = pending.head.encode();
     for key in &pending.keys {
-        if let Err(error) = pending.store.save(key, &pending.blob) {
+        if let Err(error) = pending.store.save(key, &blob) {
             dx_output::write_stderr(
                 err,
                 format_args!(
@@ -487,10 +625,11 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         next.affected = false;
         next.shadow = false;
         widen_shadow_scope(&mut next);
-        let code = if invocation.output == OutputMode::Json {
+        let (code, record) = if invocation.output == OutputMode::Json {
             let mut affected = plan.json(invocation.command);
             set_field(&mut affected, "shadow", json!(true));
-            let mut relay = ShadowRelay::new(out, &plan, affected);
+            let mut observed = Observed::new(out);
+            let mut relay = ShadowRelay::new(&mut observed, &plan, affected);
             let code = execute(
                 &next,
                 Env {
@@ -509,9 +648,10 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                     edit_commit_json,
                 },
             );
-            exit_after_finish(code, relay.finish())
+            let code = exit_after_finish(code, relay.finish());
+            (code, observed.into_record())
         } else {
-            execute(
+            let code = execute(
                 &next,
                 Env {
                     workspace,
@@ -528,9 +668,10 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                     proc_root,
                     edit_commit_json,
                 },
-            )
+            );
+            (code, RunRecord::default())
         };
-        save_baseline(code, pending, err);
+        save_baseline(code, pending, &record, err);
         return code;
     }
     let commits_base = (invocation.command == Command::Check)
@@ -539,7 +680,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     if plan.empty() {
         let code = finished_empty(invocation, &plan, (commits_base, workspace), out, err);
         if !invocation.plan_only {
-            save_baseline(code, pending, err);
+            save_baseline(code, pending, &RunRecord::default(), err);
         }
         return code;
     }
@@ -553,6 +694,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     next.affected = false;
     if invocation.command == Command::Deploy {
         let mut code = 0i32;
+        let mut record = RunRecord::default();
         for label in &plan.targets {
             next.targets = vec![label.clone()];
             let env_2 = Env {
@@ -571,11 +713,13 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 edit_commit_json,
             };
             let step = execute(&next, env_2);
-            if code == 0i32 {
+            if step == 0i32 {
+                record.verify(label);
+            } else if code == 0i32 {
                 code = step;
             }
         }
-        save_baseline(code, pending, err);
+        save_baseline(code, pending, &record, err);
         return code;
     }
     scope_handoff(&mut next, &plan, commits_base, workspace);
@@ -598,10 +742,11 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 edit_commit_json,
             },
         );
-        save_baseline(code, pending, err);
+        save_baseline(code, pending, &RunRecord::default(), err);
         return code;
     }
-    let mut injector = InjectAffected::new(out, plan.json(invocation.command));
+    let mut observed = Observed::new(out);
+    let mut injector = InjectAffected::new(&mut observed, plan.json(invocation.command));
     let code = execute(
         &next,
         Env {
@@ -621,7 +766,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         },
     );
     let code = exit_after_finish(code, injector.finish());
-    save_baseline(code, pending, err);
+    save_baseline(code, pending, &observed.into_record(), err);
     code
 }
 

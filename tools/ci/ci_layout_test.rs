@@ -124,6 +124,20 @@ mod tests {
     }
 
     #[test]
+    fn the_check_stops_before_the_job_timeout_from_the_job_start() {
+        assert_eq!(
+            text_at(&dx_check_step(), "/env/DX_JOB_TIMEOUT_MINUTES"),
+            text_at(&check_job(), "/timeout-minutes")
+        );
+        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
+        let first = steps.first().expect("check steps");
+        assert_eq!(
+            text_at(first, "/run"),
+            "echo \"DX_JOB_STARTED=$(date +%s)\" >> \"$GITHUB_ENV\""
+        );
+    }
+
+    #[test]
     fn the_checkout_has_no_history() {
         let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
         let checkout = steps

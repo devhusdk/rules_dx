@@ -219,7 +219,7 @@ fn a_green_run_saves_its_rule_graph_and_the_next_run_queries_only_the_changed_pa
         let cached = PersistentGraphQuery::new(&runner);
         let (plan, pending) =
             resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
-        save_baseline(0, pending, &mut Vec::new());
+        save_baseline(0, pending, &RunRecord::default(), &mut Vec::new());
         plan.json(Command::Test)
     };
     let first = resolve();
@@ -245,7 +245,7 @@ fn a_run_over_a_baseline_without_rule_digests_stores_them() {
     let cached = PersistentGraphQuery::new(&runner);
     let (_plan, pending) =
         resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
-    save_baseline(0, pending, &mut Vec::new());
+    save_baseline(0, pending, &RunRecord::default(), &mut Vec::new());
     let blob = LocalBaselineStore::new(root)
         .load(&baseline_key_of(&invocation))
         .expect("loads")
@@ -254,7 +254,7 @@ fn a_run_over_a_baseline_without_rule_digests_stores_them() {
 }
 
 #[test]
-fn a_red_run_without_a_baseline_still_saves_its_rule_graph_for_the_next_run() {
+fn a_red_run_without_a_baseline_saves_its_baseline_and_rule_graph_for_the_next_run() {
     let dir = repo();
     let root = dir.path();
     write(root, "a/a.txt", "changed\n").unwrap();
@@ -264,13 +264,14 @@ fn a_red_run_without_a_baseline_still_saves_its_rule_graph_for_the_next_run() {
         let cached = PersistentGraphQuery::new(&runner);
         let (plan, pending) =
             resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
-        save_baseline(1, pending, &mut Vec::new());
+        save_baseline(1, pending, &RunRecord::default(), &mut Vec::new());
         plan.json(Command::Test)
     };
     let first = resolve();
     write(root, "a/new.txt", "new\n").unwrap();
     let second = resolve();
-    assert_eq!(second["base"], json!("none"));
+    assert_eq!(first["base"], json!("none"));
+    assert_ne!(second["base"], json!("none"));
     assert_eq!(
         *runner.expressions.borrow(),
         [

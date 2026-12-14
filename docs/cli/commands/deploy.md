@@ -64,7 +64,7 @@ NPM_PUBLISH_APPROVED=1 dx deploy --apply //pkg:npm
 
 ## Affected deployments
 
-`--affected` finds the files changed since the last green `dx deploy --affected` run. It then deploys every `deployment` tagged `release` that those changes reach, one after another. `--affected` takes no label. Targets under `[scope] exclude` in `dx.toml` are skipped. When nothing is affected, dx prints `no affected targets` and exits `0`.
+`--affected` finds the files changed since the last `dx deploy --affected` run, plus the deployments that run did not see succeed. It then deploys every `deployment` tagged `release` that those changes reach, one after another. `--affected` takes no label. Targets under `[scope] exclude` in `dx.toml` are skipped. When nothing is affected, dx prints `no affected targets` and exits `0`.
 
 ## Agent sessions
 

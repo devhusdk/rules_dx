@@ -467,13 +467,10 @@ fn the_first_run_runs_everything_and_a_green_run_becomes_the_baseline() {
         resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("first");
     assert!(first.whole_repo);
     assert_eq!(first.base, "none");
-    assert_eq!(
-        first.widened[0].reason,
-        "no baseline from an earlier green run"
-    );
+    assert_eq!(first.widened[0].reason, "no baseline from an earlier run");
     let mut err = Vec::new();
-    save_baseline(1i32, None, &mut err);
-    save_baseline(0i32, pending, &mut err);
+    save_baseline(1i32, None, &RunRecord::default(), &mut err);
+    save_baseline(0i32, pending, &RunRecord::default(), &mut err);
     assert_eq!(String::from_utf8_lossy(&err), "");
     write(root, "a/b.txt", "second\n").unwrap();
     let (second, _) =
@@ -495,7 +492,7 @@ fn a_green_coverage_check_is_also_the_baseline_of_the_plain_check() {
     let (_, pending) =
         resolve_plan(&coverage, root, &runner, &mut Vec::new(), false).expect("coverage");
     let mut err = Vec::new();
-    save_baseline(0i32, pending, &mut err);
+    save_baseline(0i32, pending, &RunRecord::default(), &mut err);
     assert_eq!(String::from_utf8_lossy(&err), "");
     write(root, "a/b.txt", "second\n").unwrap();
     for invocation in [&plain, &coverage] {
@@ -516,7 +513,7 @@ fn a_green_plain_check_is_not_the_baseline_of_the_coverage_check() {
     let graph = graph();
     let runner = GitRunner::new(&[&graph, &graph, &graph, &graph]);
     let (_, pending) = resolve_plan(&plain, root, &runner, &mut Vec::new(), false).expect("plain");
-    save_baseline(0i32, pending, &mut Vec::new());
+    save_baseline(0i32, pending, &RunRecord::default(), &mut Vec::new());
     let (next, _) =
         resolve_plan(&coverage, root, &runner, &mut Vec::new(), false).expect("coverage");
     assert_eq!(next.base, "none");

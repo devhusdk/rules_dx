@@ -166,7 +166,7 @@ A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entri
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `base` | string | detected | The branch, such as `"origin/develop"`, whose merge base with `HEAD` the commit subject check of `dx check --affected` and `min_changed_lines` start from. Left out, dx uses `origin/HEAD`, else `main` or `master`. `--affected` itself compares with the last green run, see [Scope defaults](scope-defaults.md#--affected). |
+| `base` | string | detected | The branch, such as `"origin/develop"`, whose merge base with `HEAD` the commit subject check of `dx check --affected` and `min_changed_lines` start from. Left out, dx uses `origin/HEAD`, else `main` or `master`. `--affected` itself compares with the last run, see [Scope defaults](scope-defaults.md#--affected). |
 
 ### dx.toml `[coverage]`
 

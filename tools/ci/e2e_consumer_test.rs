@@ -349,19 +349,22 @@ genrule(
     fn dx_test_affected_selects_only_the_edited_target() {
         let consumer = Consumer::new(&[]);
         consumer.generate("");
-        let root = consumer.case.root();
-        let sandbox = dx_test_scratch::tempdir("e2e_affected_git");
-        dx_test_git::init_main(root, sandbox.path());
-        dx_test_git::commit_all(root, sandbox.path(), "baseline");
-        let path = root.join("pytools/rectangles.py");
+        let seeded = consumer.dx("", &["test", "--affected"], &[]);
+        assert!(
+            seeded.status.success(),
+            "dx test --affected (seed):\n{}",
+            seeded.combined()
+        );
+        let path = consumer.case.root().join("pytools/rectangles.py");
         let text = dx_testing::read(&path);
         dx_testing::write(&path, format!("{text}{AFFECTED_EDIT}"));
         let tested = consumer.dx("", &["test", "--affected"], &[]);
         let output = tested.combined();
         assert!(tested.status.success(), "dx test --affected:\n{output}");
         let labels: BTreeSet<&str> = output
-            .split_whitespace()
-            .filter(|word| word.starts_with("//") && word.contains(':'))
+            .lines()
+            .filter_map(|line| line.strip_prefix("Running test for "))
+            .flat_map(str::split_whitespace)
             .collect();
         assert_eq!(
             labels,

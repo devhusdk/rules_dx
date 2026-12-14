@@ -19,11 +19,14 @@
 #include <QTest>
 
 #include <algorithm>
+#include <initializer_list>
 #include <iostream>
 #include <memory>
 
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
+
+#include <cstdint>
 #elif defined(_WIN32)
 #include <windows.h>
 // psapi.h must follow windows.h.
@@ -134,8 +137,9 @@ QStringList DuplicateFrameworks() {
   }
   QStringList twice;
   for (const QString &name : frameworks) {
-    if (frameworks.count(name) > 1 && !twice.contains(name)) {
-      twice.append(name);
+    const QString problem = name + QStringLiteral(" is loaded more than once");
+    if (frameworks.count(name) > 1 && !twice.contains(problem)) {
+      twice.append(problem);
     }
   }
   return twice;
@@ -185,6 +189,17 @@ QStringList HostLeaks(QSet<QString> &names) {
     }
   }
   return leaks;
+}
+
+QStringList MissingLibraries(const QSet<QString> &names,
+                             std::initializer_list<const char *> wanted) {
+  QStringList missing;
+  for (const char *name : wanted) {
+    if (!names.contains(QLatin1String(name))) {
+      missing.append(QLatin1String(name) + QStringLiteral(" is not loaded"));
+    }
+  }
+  return missing;
 }
 
 std::unique_ptr<QObject> CreateRedBlueWindow(QQmlEngine &engine) {
@@ -279,30 +294,26 @@ void GuiTest::loadsOnlyPinnedLibraries() {
       std::cerr << "dx-module: " << path.toUtf8().constData() << "\n";
     }
   }
-  for (const char *name : {"Qt6Core.dll", "Qt6Qml.dll", "Qt6Quick.dll"}) {
-    QVERIFY2(names.contains(QLatin1String(name)), name);
-  }
+  const QStringList problems =
+      MissingLibraries(names, {"Qt6Core.dll", "Qt6Qml.dll", "Qt6Quick.dll"});
 #elif defined(__APPLE__)
-  const QStringList twice = DuplicateFrameworks();
-  QVERIFY2(twice.isEmpty(), qPrintable(twice.join(QLatin1Char(' '))));
-  for (const char *name :
-       {"libqoffscreen.dylib", "QtWidgets", "QtQuick", "QtGui", "QtCore"}) {
-    QVERIFY2(names.contains(QLatin1String(name)), name);
-  }
+  const QStringList problems =
+      DuplicateFrameworks() +
+      MissingLibraries(names, {"libqoffscreen.dylib", "QtWidgets", "QtQuick",
+                               "QtGui", "QtCore"});
 #else
-  for (const char *name : {
-           "libqoffscreen.so",
-           "libQt6Widgets.so.6",
-           "libQt6Quick.so.6",
-           "libfontconfig.so.1",
-           "libfreetype.so.6",
-           "libdbus-1.so.3",
-           "libGL.so.1",
-           "libxkbcommon.so.0",
-       }) {
-    QVERIFY2(names.contains(QLatin1String(name)), name);
-  }
+  const QStringList problems = MissingLibraries(names, {
+                                                           "libqoffscreen.so",
+                                                           "libQt6Widgets.so.6",
+                                                           "libQt6Quick.so.6",
+                                                           "libfontconfig.so.1",
+                                                           "libfreetype.so.6",
+                                                           "libdbus-1.so.3",
+                                                           "libGL.so.1",
+                                                           "libxkbcommon.so.0",
+                                                       });
 #endif
+  QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
 }
 
 void GuiTest::loadsOneQtCore() {

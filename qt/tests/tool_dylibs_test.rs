@@ -1,10 +1,9 @@
 //! Tests the dynamic libraries of the Qt tools.
 
-
+use dx_testing::CommandExt as _;
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
-use dx_testing::CommandExt as _;
 
 const TOOLS: [&str; 7] = [
     "bin/lrelease",
@@ -32,9 +31,7 @@ fn normalize(path: &Path) -> PathBuf {
     for part in path.components() {
         match part {
             Component::CurDir => {}
-            Component::ParentDir if out.file_name().is_some() => {
-                out.pop();
-            }
+            Component::ParentDir if out.file_name().is_some() && out.pop() => {}
             other => out.push(other),
         }
     }
@@ -59,9 +56,9 @@ fn rpaths(image: &Path) -> Vec<String> {
     let mut want = false;
     for line in text.lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
-        match words.as_slice() {
-            &["cmd", "LC_RPATH"] => want = true,
-            &["path", path, ..] if want => {
+        match *words.as_slice() {
+            ["cmd", "LC_RPATH"] => want = true,
+            ["path", path, ..] if want => {
                 found.push(path.to_owned());
                 want = false;
             }

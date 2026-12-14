@@ -68,7 +68,7 @@ const MODULE_FLAGS: [Flag; 2] = [
     ),
 ];
 
-const COVERAGE_FLAGS: [Flag; 7] = [
+const COVERAGE_FLAGS: [Flag; 6] = [
     (
         "common --enable_platform_specific_config",
         "Apply the linux, macos and windows config lines on matching hosts.",
@@ -84,10 +84,6 @@ const COVERAGE_FLAGS: [Flag; 7] = [
     (
         "coverage --test_tag_filters=-no-coverage",
         "Skip tests tagged no-coverage during coverage runs.",
-    ),
-    (
-        "coverage --enable_runfiles",
-        "Coverage collectors read their inputs from a runfiles tree.",
     ),
     (
         "coverage --instrumentation_filter=^//",

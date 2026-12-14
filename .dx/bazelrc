@@ -48,9 +48,6 @@ coverage --combined_report=lcov
 # Skip tests tagged no-coverage during coverage runs.
 coverage --test_tag_filters=-no-coverage
 
-# Coverage collectors read their inputs from a runfiles tree.
-coverage --enable_runfiles
-
 # Instrument only targets in the main repository.
 coverage --instrumentation_filter=^//
 

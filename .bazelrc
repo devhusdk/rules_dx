@@ -62,7 +62,6 @@ coverage:ci --config=ci-cov
 common:ci-cov --collect_code_coverage
 common:ci-cov --instrument_test_targets
 common:ci-cov --instrumentation_filter=^//
-common:ci-cov --enable_runfiles
 
 build:linux --//rust/private/toolchain:test_browser=firefox
 

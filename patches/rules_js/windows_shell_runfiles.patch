@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/bazel-lib#1330
+Upstream: aspect-build/rules_js#3115, aspect-build/rules_js#3116
 diff --git a/js/private/coverage/merger.bzl b/js/private/coverage/merger.bzl
 index a5fe7e5..b2f7485 100644
 --- a/js/private/coverage/merger.bzl

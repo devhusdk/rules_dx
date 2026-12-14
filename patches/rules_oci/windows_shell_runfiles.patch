@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/bazel-lib#1330
+Upstream: bazel-contrib/rules_oci#925, bazel-contrib/rules_oci#926
 diff --git a/oci/private/image.bzl b/oci/private/image.bzl
 index d8fdbf8..4e4ebe7 100644
 --- a/oci/private/image.bzl

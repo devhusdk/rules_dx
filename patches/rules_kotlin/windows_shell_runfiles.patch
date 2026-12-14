@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/bazel-lib#1330
+Upstream: bazel-contrib/rules_kotlin#1877, bazel-contrib/rules_kotlin#1878
 diff --git a/kotlin/internal/lint/ktlint_fix.bzl b/kotlin/internal/lint/ktlint_fix.bzl
 index 19260e4..247dd59 100755
 --- a/kotlin/internal/lint/ktlint_fix.bzl

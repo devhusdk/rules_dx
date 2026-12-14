@@ -4,6 +4,11 @@ mod tests {
     use super::*;
     use std::path::MAIN_SEPARATOR_STR;
 
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink as symlink_file;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_file;
+
     const ROOT: &str = r"C:\b\out\execroot\_main";
 
     #[test]
@@ -140,6 +145,43 @@ mod tests {
     }
 
     #[test]
+    fn canonical_inputs_map_to_the_local_config_dir() {
+        let scratch = dx_test_scratch::tempdir("mapped");
+        let real = scratch.path().join("out").join("execroot").join("_main");
+        let sandbox = scratch.path().join("sandbox").join("_main");
+        let bin = Path::new("bazel-out").join("k8-fastbuild").join("bin");
+        fs::create_dir_all(real.join(&bin)).unwrap();
+        fs::write(real.join(&bin).join("a.rlib"), "a").unwrap();
+        fs::write(real.join(&bin).join("b.rlib"), "b").unwrap();
+        fs::create_dir_all(sandbox.join("bazel-out").join("cfg").join("bin")).unwrap();
+        fs::create_dir_all(sandbox.join("bazel-out").join("empty")).unwrap();
+        symlink_file(
+            real.join(&bin).join("a.rlib"),
+            sandbox
+                .join("bazel-out")
+                .join("cfg")
+                .join("bin")
+                .join("a.rlib"),
+        )
+        .unwrap();
+        let resolved = fs::canonicalize(real.join(&bin)).unwrap();
+        let a = resolved.join("a.rlib").to_string_lossy().into_owned();
+        let b = resolved.join("b.rlib").to_string_lossy().into_owned();
+        let mut rewriter = Rewriter::new(&sandbox.to_string_lossy(), "../");
+        rewriter.learn_resolved_roots(&sandbox, &[b.clone(), "/NOLOGO".to_owned()]);
+        assert_eq!(rewriter.rewrite(&b), b);
+        rewriter.learn_resolved_roots(&sandbox, &[a.clone()]);
+        assert_eq!(
+            rewriter.rewrite(&a).replace('\\', "/"),
+            "../bazel-out/cfg/bin/a.rlib"
+        );
+        assert_eq!(
+            rewriter.rewrite(&b).replace('\\', "/"),
+            "../bazel-out/cfg/bin/b.rlib"
+        );
+    }
+
+    #[test]
     fn execroot_is_the_nearest_dir_with_bazel_out() {
         let scratch = dx_test_scratch::tempdir("execroot");
         let dir = scratch.path();
@@ -173,7 +215,7 @@ use std::time::Instant;
 #[derive(Debug)]
 pub struct Rewriter {
     prefix: String,
-    roots: Vec<String>,
+    roots: Vec<(String, String)>,
 }
 
 impl Rewriter {
@@ -196,13 +238,55 @@ impl Rewriter {
         let Some(root) = resolved.ancestors().nth(depth) else {
             return;
         };
+        let replacement = self.prefix.clone();
+        self.learn_root(root, replacement);
+    }
+
+    #[inline]
+    pub fn learn_mapped_root(&mut self, cwd: &Path, absolute: &str) {
+        let path = Path::new(absolute);
+        if !path.is_absolute() || self.rewrite(absolute) != absolute {
+            return;
+        }
+        let (Ok(target), Some(parent)) = (fs::canonicalize(path), path.parent()) else {
+            return;
+        };
+        let (Ok(theirs), Ok(ours)) = (execroot(parent), execroot(cwd)) else {
+            return;
+        };
+        let Ok(tail) = path.strip_prefix(theirs.join("bazel-out")) else {
+            return;
+        };
+        let mut parts = tail.components();
+        let (Some(config), rest) = (parts.next(), parts.as_path()) else {
+            return;
+        };
+        let Ok(entries) = fs::read_dir(ours.join("bazel-out")) else {
+            return;
+        };
+        let mut configs: Vec<_> = entries
+            .filter_map(|entry| Some(entry.ok()?.file_name()))
+            .collect();
+        configs.sort();
+        let Some(local) = configs.into_iter().find(|name| {
+            fs::canonicalize(ours.join("bazel-out").join(name).join(rest))
+                .is_ok_and(|found| found == target)
+        }) else {
+            return;
+        };
+        let replacement = format!("{}bazel-out/{}/", self.prefix, local.to_string_lossy());
+        self.learn_root(&theirs.join("bazel-out").join(config), replacement);
+    }
+
+    fn learn_root(&mut self, root: &Path, replacement: String) {
         let spelled = root.to_string_lossy();
         let plain = spelled.strip_prefix(r"\\?\").unwrap_or(&spelled);
         let trimmed = plain.trim_end_matches(is_sep_char);
-        if !self.roots.iter().any(|known| known == trimmed) {
-            self.roots.push(trimmed.to_owned());
+        if !self.roots.iter().any(|(known, _)| known == trimmed) {
+            self.roots.push((trimmed.to_owned(), replacement));
         }
     }
+
     #[inline]
     pub fn learn_resolved_roots(&mut self, cwd: &Path, args: &[String]) {
         for arg in args {
@@ -211,6 +295,9 @@ impl Rewriter {
                 self.learn_resolved_root(cwd, value);
             }
         }
+        for arg in args {
+            self.learn_mapped_root(cwd, split_option(arg).1);
+        }
     }
 
     #[inline]
@@ -218,7 +305,10 @@ impl Rewriter {
         let bare = root.strip_prefix(r"\\?\").unwrap_or(root);
         Self {
             prefix: prefix.to_owned(),
-            roots: vec![bare.trim_end_matches(is_sep_char).to_owned()],
+            roots: vec![(
+                bare.trim_end_matches(is_sep_char).to_owned(),
+                prefix.to_owned(),
+            )],
         }
     }
 
@@ -232,9 +322,9 @@ impl Rewriter {
                 let Some((head, tail)) = rest.split_at_checked(i) else {
                     continue;
                 };
-                if let Some(after) = self.strip_root(tail) {
+                if let Some((replacement, after)) = self.strip_root(tail) {
                     out.push_str(head.strip_suffix(r"\\?\").unwrap_or(head));
-                    out.push_str(&self.prefix);
+                    out.push_str(replacement);
                     rest = after;
                     continue 'scan;
                 }
@@ -245,23 +335,28 @@ impl Rewriter {
         out
     }
 
-    fn strip_root<'text>(&self, text: &'text str) -> Option<&'text str> {
-        self.roots.iter().find_map(|candidate| {
-            let root = candidate.as_bytes();
-            let bytes = text.as_bytes();
-            if root.is_empty() || !is_sep(*bytes.get(root.len())?) {
-                return None;
-            }
-            let same = root
-                .iter()
-                .zip(bytes.get(..root.len())?)
-                .all(|(lhs, rhs)| lhs.eq_ignore_ascii_case(rhs) || (is_sep(*lhs) && is_sep(*rhs)));
-            if same {
-                text.get(root.len().saturating_add(1)..)
-            } else {
-                None
-            }
-        })
+    fn strip_root<'this, 'text>(&'this self, text: &'text str) -> Option<(&'this str, &'text str)> {
+        self.roots
+            .iter()
+            .filter_map(|(candidate, replacement)| {
+                let root = candidate.as_bytes();
+                let bytes = text.as_bytes();
+                if root.is_empty() || !is_sep(*bytes.get(root.len())?) {
+                    return None;
+                }
+                let same = root.iter().zip(bytes.get(..root.len())?).all(|(lhs, rhs)| {
+                    lhs.eq_ignore_ascii_case(rhs) || (is_sep(*lhs) && is_sep(*rhs))
+                });
+                if same {
+                    Some((
+                        replacement.as_str(),
+                        text.get(root.len().saturating_add(1)..)?,
+                    ))
+                } else {
+                    None
+                }
+            })
+            .min_by_key(|(_, rest)| rest.len())
     }
 }
 

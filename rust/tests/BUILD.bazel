@@ -10,7 +10,7 @@ load(":crate_build_script_tests.bzl", "raw_build_script_coverage_env_test", "raw
 load(":cross_link_tests.bzl", "cross_link_tests")
 load(":cross_lint_fixtures.bzl", "cross_lint_fixture")
 load(":defs_tests.bzl", "rust_wrapper_registry_tests")
-load(":dep_srcs_tests.bzl", "dep_srcs_inputs_test", "diagnostics_dep_srcs_test")
+load(":dep_srcs_tests.bzl", "crate_exports_macros_test", "dep_srcs_inputs_test", "diagnostics_dep_srcs_test")
 load(":identity_subject.bzl", "toolchain_identity_subject")
 load(":musl_toolchain_tests.bzl", "musl_toolchain_tests")
 load(":platform_config_tests.bzl", "rust_platform_config_test")
@@ -101,6 +101,20 @@ toolchain_identity_tests(
 cross_link_tests(
     name = "cross_link",
     size = "small",
+)
+
+crate_exports_macros_test(
+    name = "crate_exports_macros_test",
+    size = "small",
+    exports_macros = True,
+    target_under_test = "@dx_crates//anyhow-1.0.104",
+)
+
+crate_exports_macros_test(
+    name = "crate_no_exported_macros_test",
+    size = "small",
+    exports_macros = False,
+    target_under_test = "@dx_crates//aho-corasick-1.1.5",
 )
 
 dep_srcs_inputs_test(

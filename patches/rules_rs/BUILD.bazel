@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
+    "crate_exports_macros.patch",
     "metadata_link_deps.patch",
     "miri_proc_macro_exec.patch",
     "msvc_stdlib_ntdll.patch",

@@ -19,6 +19,7 @@ single_version_override(
         "//patches/rules_rs:wasm_bindgen_ring_clang_cl.patch",
         "//patches/rules_rs:metadata_link_deps.patch",
         "//patches/rules_rs:miri_proc_macro_exec.patch",
+        "//patches/rules_rs:crate_exports_macros.patch",
     ],
     version = "0.2.6",
 )

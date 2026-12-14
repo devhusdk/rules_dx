@@ -1,4 +1,4 @@
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_proc_macro", "rust_test")
 
 package(
     default_testonly = True,
@@ -27,7 +27,26 @@ rust_library(
     crate_name = "dep_srcs_outer",
     crate_root = "outer.rs",
     edition = "2024",
+    exports_macros = False,
     deps = [":inner"],
+)
+
+rust_proc_macro(
+    name = "derive",
+    srcs = ["derive.rs"],
+    crate_name = "dep_srcs_derive",
+    crate_root = "derive.rs",
+    edition = "2024",
+)
+
+rust_library(
+    name = "generated",
+    srcs = ["generated.rs"],
+    crate_name = "dep_srcs_generated",
+    crate_root = "generated.rs",
+    edition = "2024",
+    exports_macros = False,
+    proc_macro_deps = [":derive"],
 )
 
 rust_library(
@@ -36,7 +55,10 @@ rust_library(
     crate_name = "dep_srcs_user",
     crate_root = "user.rs",
     edition = "2024",
-    deps = [":outer"],
+    deps = [
+        ":generated",
+        ":outer",
+    ],
 )
 
 rust_test(

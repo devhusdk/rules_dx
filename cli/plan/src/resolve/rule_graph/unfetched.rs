@@ -264,16 +264,24 @@ fn fetch_for_host(
     for user in users {
         writeln!(file, "{user}")?;
     }
-    let mut argv = head.to_vec();
-    argv.push("fetch".to_owned());
-    argv.extend(build_options.iter().cloned());
-    argv.extend(crate::plan::shared_settings("fetch"));
-    argv.extend([
-        "--keep_going".to_owned(),
-        format!("--target_pattern_file={}", file.path().display()),
-    ]);
-    drop(runner.run_query(&argv, cwd)?);
+    let mut fetch = head.to_vec();
+    fetch.push("fetch".to_owned());
+    drop(runner.run_query(&host_fetch_argv(fetch, build_options, file.path()), cwd)?);
     Ok(())
+}
+
+pub(crate) fn host_fetch_argv(
+    mut fetch_head: Vec<String>,
+    build_options: &[String],
+    file: &Path,
+) -> Vec<String> {
+    fetch_head.extend(build_options.iter().cloned());
+    fetch_head.extend(crate::plan::shared_settings("fetch"));
+    fetch_head.extend([
+        "--keep_going".to_owned(),
+        format!("--target_pattern_file={}", file.display()),
+    ]);
+    fetch_head
 }
 
 #[derive(Default)]

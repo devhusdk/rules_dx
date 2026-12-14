@@ -476,7 +476,7 @@ mod tests {
             argv.contains(&"--override_repository=foo=/x".to_owned()),
             "{argv:?}"
         );
-        assert!(!argv.contains(&"--config=ci".to_owned()), "{argv:?}");
+        assert!(argv.contains(&"--config=ci".to_owned()), "{argv:?}");
         assert!(
             query.expressions()[0].contains("except set(\"//pkg:named_lib\")"),
             "{argv:?}"

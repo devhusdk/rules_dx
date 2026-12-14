@@ -2,7 +2,7 @@ use core::fmt;
 use std::io;
 use std::path::Path;
 
-use super::selection::repository_options;
+use super::selection::fetch_options;
 use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner, SeedRepos};
 use crate::args::BuildMode;
 use crate::plan;
@@ -33,7 +33,7 @@ impl<'runner> RepositoryOptionsQuery<'runner> {
     pub fn new(inner: &'runner dyn QueryRunner, bazel_options: &[String]) -> Self {
         RepositoryOptionsQuery {
             inner,
-            options: repository_options(bazel_options),
+            options: fetch_options(bazel_options),
         }
     }
 }
@@ -52,6 +52,11 @@ impl QueryRunner for RepositoryOptionsQuery<'_> {
     #[inline]
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         self.inner.free_disk_bytes(path)
+    }
+
+    #[inline]
+    fn build_options(&self) -> &[String] {
+        self.inner.build_options()
     }
 
     #[inline]
@@ -97,8 +102,7 @@ pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<Strin
         .take_while(|arg| *arg != "--")
         .cloned()
         .collect();
-    if !GRAPH_VERBS.contains(&verb) || options.is_empty() || repository_options(&present) == options
-    {
+    if !GRAPH_VERBS.contains(&verb) || options.is_empty() || fetch_options(&present) == options {
         return argv.to_vec();
     }
     argv.iter()
@@ -141,11 +145,11 @@ mod tests {
     ];
 
     #[test]
-    fn graph_verbs_gain_the_repository_options_after_the_verb() {
-        let options = repository_options(&strings(&USER));
+    fn graph_verbs_gain_the_fetch_options_after_the_verb() {
+        let options = fetch_options(&strings(&USER));
         assert_eq!(
             options,
-            strings(&["--lockfile_mode=error", "--repo_env", "A=1"])
+            strings(&["--lockfile_mode=error", "--config=ci", "--repo_env", "A=1"])
         );
         for verb in GRAPH_VERBS {
             let argv = strings(&[
@@ -163,6 +167,7 @@ mod tests {
                     "--output_base=/o",
                     verb,
                     "--lockfile_mode=error",
+                    "--config=ci",
                     "--repo_env",
                     "A=1",
                     "--keep_going",
@@ -209,6 +214,7 @@ mod tests {
                     "bazel",
                     "query",
                     "--lockfile_mode=error",
+                    "--config=ci",
                     "--repo_env",
                     "A=1",
                     "--",

@@ -172,7 +172,7 @@ fn filter_kind_query_failure_stops_before_bazel() {
 }
 
 #[test]
-fn filter_kind_query_forwards_only_repository_options() {
+fn filter_kind_query_forwards_only_fetch_options() {
     for command in ["test", "coverage"] {
         let harness = Harness::new("wf-rust-filter-options");
         harness.query.script_stdout(&queried_rules(&[(
@@ -195,14 +195,17 @@ fn filter_kind_query_forwards_only_repository_options() {
         let queries = harness.query.calls.borrow();
         assert_eq!(queries.len(), 1, "{command}: {queries:?}");
         for query in queries.iter() {
-            for kept in ["--override_repository=foo=/x", "--repo_env=K=V"] {
+            for kept in [
+                "--override_repository=foo=/x",
+                "--repo_env=K=V",
+                "--config=ci",
+            ] {
                 assert!(query.contains(&kept.to_owned()), "{kept}: {query:?}");
             }
             for dropped in [
                 "--test_filter=slots",
                 "--test_tag_filters=unit",
                 "--platforms=//:x",
-                "--config=ci",
             ] {
                 assert!(!query.contains(&dropped.to_owned()), "{dropped}: {query:?}");
             }

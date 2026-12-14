@@ -7,12 +7,13 @@ mod tests {
     use std::io;
     use std::path::Path;
 
+    use dx_plan::args::parser::OFFLINE_OPTION;
     use dx_plan::args::{Command, WorkflowVerb};
     use dx_plan::plan::quality::QUALITY_SET_ENV;
     use dx_plan::plan::{plan_build, plan_generate, plan_workflow};
     use dx_plan::resolve::{
         QueryResult, QueryRunner, RepositoryOptionsQuery, ResolvedScope, RuleGraph,
-        SelectionContext, repository_options, run_label_query_file,
+        SelectionContext, fetch_options, repository_options, run_label_query_file,
     };
     use dx_process::Scope;
 
@@ -78,7 +79,7 @@ mod tests {
         let quality_set = format!("--repo_env={QUALITY_SET_ENV}=");
         repository_options(options.get(..end).unwrap_or_default())
             .into_iter()
-            .filter(|option| !option.starts_with(&quality_set))
+            .filter(|option| !option.starts_with(&quality_set) && option != OFFLINE_OPTION)
             .collect()
     }
 
@@ -104,6 +105,17 @@ mod tests {
             .into_iter()
             .zip(calls)
             .collect()
+    }
+
+    #[test]
+    fn every_query_phase_fetches_like_the_module_commands() {
+        let expected = fetch_options(&user());
+        assert!(expected.contains(&"--config=ci".to_owned()), "{expected:?}");
+        for (phase, argv) in query_phases() {
+            for option in &expected {
+                assert!(argv.contains(option), "{phase} lacks {option}: {argv:?}");
+            }
+        }
     }
 
     #[test]

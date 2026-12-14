@@ -558,6 +558,7 @@ pub fn relocation(first: &ExecLog, second: &ExecLog) -> (usize, Vec<String>) {
     let (old, new) = (digests(first), digests(second));
     let mut out = Vec::new();
     let mut hits = 0;
+    let mut missed = BTreeSet::new();
     for spawn in &second.spawns {
         let key = second.key(spawn);
         if spawn.cache_hit {
@@ -567,15 +568,18 @@ pub fn relocation(first: &ExecLog, second: &ExecLog) -> (usize, Vec<String>) {
                 "`{key}` was not a cache hit in the second build ({})",
                 spawn.runner
             ));
+            let _unused = missed.insert(key);
         }
     }
     for (key, digest) in &new {
         match old.get(key) {
-            None => out.push(format!("`{key}` is only in the second build")),
+            None if missed.contains(key) => {
+                out.push(format!("`{key}` is only in the second build"));
+            }
             Some(before) if before != digest => out.push(format!(
                 "`{key}` has a different action key: {before} then {digest}"
             )),
-            Some(_) => {}
+            None | Some(_) => {}
         }
     }
     for key in old.keys().filter(|key| !new.contains_key(*key)) {
@@ -1051,6 +1055,60 @@ mod tests {
         );
         let (all, none) = relocation(&second, &second);
         assert_eq!((all, none.len()), (1, 1), "{none:?}");
+    }
+
+    fn relocated(spawns: Vec<Spawn>) -> ExecLog {
+        ExecLog {
+            spawns,
+            ..ExecLog::default()
+        }
+    }
+
+    fn cached(label: &str, output: u64, digest: &str, cache_hit: bool) -> Spawn {
+        Spawn {
+            cache_hit,
+            ..genrule(label, 0, output, digest, 0)
+        }
+    }
+
+    #[test]
+    fn relocation_accepts_a_second_only_cache_hit() {
+        let first = relocated(vec![cached("//:a", 1, "d1", false)]);
+        let second = relocated(vec![
+            cached("//:a", 1, "d1", true),
+            cached("//:c", 3, "d4", true),
+        ]);
+        assert_eq!(relocation(&first, &second), (2, Vec::new()));
+    }
+
+    #[test]
+    fn relocation_fails_a_second_only_miss() {
+        let first = relocated(vec![cached("//:a", 1, "d1", false)]);
+        let second = relocated(vec![
+            cached("//:a", 1, "d1", true),
+            cached("//:c", 3, "d4", false),
+        ]);
+        let (hits, found) = relocation(&first, &second);
+        assert_eq!(hits, 1);
+        assert_eq!(
+            found,
+            [
+                "`//:c Genrule ` was not a cache hit in the second build (linux-sandbox)",
+                "`//:c Genrule ` is only in the second build",
+            ]
+        );
+    }
+
+    #[test]
+    fn relocation_fails_a_digest_mismatch_even_on_a_cache_hit() {
+        let first = relocated(vec![cached("//:a", 1, "d1", false)]);
+        let second = relocated(vec![cached("//:a", 1, "d2", true)]);
+        let (hits, found) = relocation(&first, &second);
+        assert_eq!(hits, 1);
+        assert_eq!(
+            found,
+            ["`//:a Genrule ` has a different action key: d1 then d2"]
+        );
     }
 
     #[test]

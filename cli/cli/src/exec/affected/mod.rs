@@ -332,15 +332,15 @@ fn carry(
         }
         match category.as_str() {
             TESTS | COVERAGE_TESTS => plan.tests.extend(labels.iter().cloned()),
-            FORMAT => plan.format.extend(labels.iter().cloned()),
-            LINT => plan.lint.extend(labels.iter().cloned()),
-            TYPECHECK => plan.typecheck.extend(labels.iter().cloned()),
-            GENERATE => plan.generate.extend(labels.iter().cloned()),
+            FORMAT => add_to_scope(&mut plan.format, labels),
+            LINT => add_to_scope(&mut plan.lint, labels),
+            TYPECHECK => add_to_scope(&mut plan.typecheck, labels),
+            GENERATE => add_to_scope(&mut plan.generate, labels),
             FAILED => {
                 let checked = graph.checked(labels.clone());
-                plan.format.extend(checked.iter().cloned());
-                plan.lint.extend(checked.iter().cloned());
-                plan.typecheck.extend(checked);
+                add_to_scope(&mut plan.format, &checked);
+                add_to_scope(&mut plan.lint, &checked);
+                add_to_scope(&mut plan.typecheck, &checked);
                 plan.tests.extend(graph.tests_of(labels));
             }
             _ => {}
@@ -359,6 +359,12 @@ fn carry(
     }
     plan.graph = Some(graph);
     Ok(())
+}
+
+fn add_to_scope(scope: &mut Vec<String>, labels: &[String]) {
+    if !scope.iter().any(|pattern| pattern == "//...") {
+        scope.extend(labels.iter().cloned());
+    }
 }
 
 fn package_dir(label: &str) -> Option<&str> {

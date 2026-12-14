@@ -395,7 +395,8 @@ pub(super) fn whole_repo_plan(
     if command == Command::Check {
         plan.generate.clone_from(&everything);
         plan.format.clone_from(&everything);
-        plan.lint = everything;
+        plan.lint.clone_from(&everything);
+        plan.typecheck = everything;
     }
     plan.whole_repo = true;
     Ok(())

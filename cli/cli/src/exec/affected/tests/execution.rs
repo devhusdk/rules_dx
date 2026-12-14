@@ -109,7 +109,7 @@ fn aspects_a_command_does_not_apply_do_not_widen_it_but_its_own_still_do() {
 }
 
 #[test]
-fn check_widened_to_everything_keeps_generate_and_format_repo_wide() {
+fn check_widened_to_everything_keeps_every_quality_phase_repo_wide() {
     let dir = repo();
     write(dir.path(), ".bazelversion", "9.0.0\n").unwrap();
     let (plan, _) = run(dir.path(), Command::Check, &[&graph()]);
@@ -121,6 +121,7 @@ fn check_widened_to_everything_keeps_generate_and_format_repo_wide() {
     assert_eq!(plan.generate, ["//..."]);
     assert_eq!(plan.format, ["//..."]);
     assert_eq!(plan.lint, ["//..."]);
+    assert_eq!(plan.typecheck, ["//..."]);
 }
 
 #[test]

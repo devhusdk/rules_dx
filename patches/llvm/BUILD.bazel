@@ -23,6 +23,7 @@ exports_files([
     "runtime_consumer_reset.patch",
     "mingw_sanitizer_ms_extensions.patch",
     "runtime_lcov_reset.patch",
+    "coverage_instrumentation_filter.patch",
 ])
 
 real_source_target(

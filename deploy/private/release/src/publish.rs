@@ -42,7 +42,7 @@ mod tests {
                 .expect("render");
         let provenance = dx_testing::write_at(dir, "sbom_demo.provenance.json", &prov_text);
         let (notice_manifest, notice_texts) = notice_fixture(dir);
-        let joined = crate::join_notice_entries(
+        let joined = dx_release_notice::join_notice_entries(
             &std::fs::read_to_string(&notice_manifest).expect("manifest"),
             &notice_texts,
         )

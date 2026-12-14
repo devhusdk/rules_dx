@@ -187,7 +187,7 @@ _shipped_inventory = rule(
         "_licenses": attr.label(default = Label("//:license.toml"), allow_single_file = True),
         "_tool": attr.label(
             cfg = "exec",
-            default = Label("//deploy/private/release:release_tool"),
+            default = Label("//deploy/private/release:notice_tool"),
             executable = True,
         ),
     },

@@ -1,4 +1,3 @@
-use super::scratch_dir;
 use crate::{
     NoticeError, NoticeTextError, join_notice_entries, notice_entry_body, notice_entry_header,
     notice_header_count, notice_text_matches, notice_text_sha256, notice_verify_files,
@@ -9,6 +8,10 @@ use core::slice;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+
+fn scratch_dir() -> dx_test_scratch::TempDir {
+    dx_test_scratch::tempdir("dx-release-lib-")
+}
 
 const FIXTURE_WORDS_A: &str = "Fixture words for demo-lib-a (MIT placeholder).\n";
 const FIXTURE_WORDS_B: &str = "Fixture words for demo-lib-b (Apache-2.0 placeholder).\n";

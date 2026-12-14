@@ -37,10 +37,10 @@ def notice_bundle(name, root, inventory, texts, runtimes = None, target_compatib
         srcs = [inventory] + texts + ([runtimes] if runtimes else []),
         outs = [notice],
         target_compatible_with = target_compatible_with,
-        tools = ["//deploy/private/release:release_tool"],
+        tools = ["//deploy/private/release:notice_tool"],
         cmd = "list=$(OUTS).texts && printf '%s\\n' " +
               " ".join(["$(execpaths " + text + ")" for text in texts]) + " > $$list && " +
-              "$(execpath //deploy/private/release:release_tool) notice $(execpath " + inventory + ") $(OUTS) " + genrule_arg(root) + " " +
+              "$(execpath //deploy/private/release:notice_tool) notice $(execpath " + inventory + ") $(OUTS) " + genrule_arg(root) + " " +
               ("--runtimes=$(execpath " + runtimes + ") " if runtimes else "") + "@$$list && rm -f $$list",
     )
 

@@ -1,0 +1,12 @@
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+
+use std::env;
+use std::process;
+
+// LCOV_EXCL_START - reason: process shim, issue: 1055
+fn main() {
+    process::exit(dx_release_notice::notice_tool_run(
+        &env::args().collect::<Vec<_>>(),
+    ));
+}
+// LCOV_EXCL_STOP - reason: end process shim, issue: 1055

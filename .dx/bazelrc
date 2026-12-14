@@ -292,6 +292,9 @@ build --worker_max_instances=KotlincCheck=2
 # Run at most two scalac check workers.
 build --worker_max_instances=ScalacCheck=2
 
+# Give free local CPUs to compile actions before lint actions, which no other action waits on.
+common --modify_execution_info=(Clippy|ClangTidy|CompileCheck|JavacCheck|KotlincCheck|RustcCheck|ScalacCheck|DxRealQuality.*)=+low-local-priority
+
 # Under --config=ci, schedule local actions on every CPU.
 common:ci --local_resources=cpu=HOST_CPUS
 

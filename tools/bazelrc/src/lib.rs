@@ -258,7 +258,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 22] = [
+const RESOURCE_FLAGS: [Flag; 23] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -346,6 +346,10 @@ const RESOURCE_FLAGS: [Flag; 22] = [
     (
         "build --worker_max_instances=ScalacCheck=2",
         "Run at most two scalac check workers.",
+    ),
+    (
+        "common --modify_execution_info=(Clippy|ClangTidy|CompileCheck|JavacCheck|KotlincCheck|RustcCheck|ScalacCheck|DxRealQuality.*)=+low-local-priority",
+        "Give free local CPUs to compile actions before lint actions, which no other action waits on.",
     ),
 ];
 

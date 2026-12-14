@@ -167,6 +167,43 @@ fn a_captured_run_is_observed() {
 }
 
 #[test]
+fn a_declared_switch_on_the_call_that_sets_it_is_not_a_loss() {
+    expect_switch("--platforms");
+    let discarded = |argv: &[&str], stderr: &str| {
+        observe(argv.iter().map(OsStr::new), stderr.as_bytes());
+        recorded()
+            .iter()
+            .any(|loss| stderr.contains(&loss.event.detail))
+    };
+    let switched = [
+        "bazel",
+        "build",
+        "--platforms=//tools/platforms:windows_x86_64",
+        "//:a",
+    ];
+    assert!(!discarded(
+        &switched,
+        "WARNING: Build option --platforms has changed, discarding analysis cache.\n"
+    ));
+    assert!(discarded(
+        &switched,
+        "WARNING: Build options --platforms and --copt have changed, discarding analysis cache.\n"
+    ));
+    assert!(discarded(
+        &switched,
+        "WARNING: Build options --platforms, --copt, --cpu and 2 more have changed, discarding analysis cache.\n"
+    ));
+    assert!(discarded(
+        &["bazel", "cquery", "//:a"],
+        "WARNING: Build option --platforms has changed, analysis cache would have been discarded.\n"
+    ));
+    assert!(discarded(
+        &["bazel", "build", "--extra_toolchains=//:t", "//:a"],
+        "WARNING: Build option --extra_toolchains has changed, discarding analysis cache.\n"
+    ));
+}
+
+#[test]
 fn bazel_is_any_program_named_bazel_or_bazelisk() {
     let cases = [
         ("/usr/bin/bazel", true),

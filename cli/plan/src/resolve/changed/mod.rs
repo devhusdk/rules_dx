@@ -29,6 +29,8 @@ mod tests_repo_digest;
 #[cfg(test)]
 mod tests_resolve;
 #[cfg(test)]
+mod tests_rule_digests;
+#[cfg(test)]
 mod tests_seed_repos;
 #[cfg(test)]
 mod tests_support;

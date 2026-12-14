@@ -30,6 +30,44 @@ fn repo_of(label: &str) -> Option<&str> {
     label.split_once("//").map(|(repo, _)| repo)
 }
 
+fn digest_of(rule: &Value) -> Option<String> {
+    let hash = |name: &str| {
+        attribute(rule, name)
+            .and_then(|found| found.get("stringValue"))
+            .and_then(Value::as_str)
+    };
+    let mut fields = dx_digest::Fields::new();
+    fields.field(rule.get("ruleClass").and_then(Value::as_str)?.as_bytes());
+    fields.field(hash(ATTRIBUTE_HASH)?.as_bytes());
+    fields.field(hash(IMPLEMENTATION_HASH).unwrap_or_default().as_bytes());
+    Some(
+        dx_digest::to_hex(&fields.blake3())
+            .chars()
+            .take(16)
+            .collect(),
+    )
+}
+
+pub(super) fn package_group_digest(group: &Value) -> Option<(String, String)> {
+    let name = group.get("name").and_then(Value::as_str)?.to_owned();
+    let mut fields = dx_digest::Fields::new();
+    for key in ["containedPackage", "includedPackageGroup"] {
+        let mut labels = strings_of(group, key);
+        labels.sort();
+        fields.field(key.as_bytes());
+        for label in labels {
+            fields.field(label.as_bytes());
+        }
+    }
+    Some((
+        name,
+        dx_digest::to_hex(&fields.blake3())
+            .chars()
+            .take(16)
+            .collect(),
+    ))
+}
+
 fn record_of(value: &Value) -> Option<Record> {
     let rule = value.get("rule")?;
     let name = rule.get("name").and_then(Value::as_str)?.to_owned();
@@ -52,6 +90,7 @@ fn record_of(value: &Value) -> Option<Record> {
             produced: strings_of(rule, "ruleOutput"),
             reads: Vec::new(),
             generator: None,
+            digest: None,
             manual: false,
             opt_in: false,
             release: false,
@@ -76,6 +115,7 @@ fn record_of(value: &Value) -> Option<Record> {
             tags: tags.clone(),
         });
     Some(Record {
+        digest: digest_of(rule),
         produced: strings_of(rule, "ruleOutput"),
         reads: edge_labels(rule, &SOURCE_EDGES),
         upstream: edge_labels(rule, &["upstream"]),
@@ -92,7 +132,11 @@ fn record_of(value: &Value) -> Option<Record> {
     })
 }
 
-const COMPACT_HEADER: &[u8] = b"dx-rule-records-v2\n";
+const COMPACT_HEADER: &[u8] = b"dx-rule-records-v3\n";
+
+const ATTRIBUTE_HASH: &str = "$internal_attr_hash";
+
+const IMPLEMENTATION_HASH: &str = "$rule_implementation_hash";
 
 const HAS_KIND: u8 = 1;
 const HAS_SIZE: u8 = 2;
@@ -101,6 +145,7 @@ const IS_MANUAL: u8 = 8;
 const IS_OPT_IN: u8 = 16;
 const IS_RELEASE: u8 = 32;
 const HAS_GENERATOR: u8 = 64;
+const HAS_DIGEST: u8 = 128;
 
 fn lines_of(text: &str) -> Vec<&str> {
     text.lines()
@@ -154,6 +199,7 @@ fn encode_record<'a>(record: &'a Record, strings: &mut Interner<'a>, out: &mut V
         (record.opt_in, IS_OPT_IN),
         (record.release, IS_RELEASE),
         (record.generator.is_some(), HAS_GENERATOR),
+        (record.digest.is_some(), HAS_DIGEST),
     ] {
         if set {
             flags |= bit;
@@ -167,6 +213,9 @@ fn encode_record<'a>(record: &'a Record, strings: &mut Interner<'a>, out: &mut V
     strings.ids_of(&record.upstream, out);
     if let Some(generator) = &record.generator {
         put(out, strings.id(generator) as usize);
+    }
+    if let Some(digest) = &record.digest {
+        put(out, strings.id(digest) as usize);
     }
     if let Some(kind) = kind {
         put(out, strings.id(&kind.class) as usize);
@@ -298,6 +347,11 @@ impl<'a> Reader<'a> {
         } else {
             None
         };
+        let digest = if has(HAS_DIGEST) {
+            Some(self.string(table)?)
+        } else {
+            None
+        };
         let kind = if has(HAS_KIND) {
             let class = self.string(table)?;
             let size = if has(HAS_SIZE) {
@@ -315,6 +369,7 @@ impl<'a> Reader<'a> {
             None
         };
         Some(Record {
+            digest,
             generator,
             inputs,
             kind,

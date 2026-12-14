@@ -2,11 +2,13 @@ use crate::resolve::QueryFailure;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use dx_process::SettinglessVerb;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 mod load;
 mod ownership;
+mod package_groups;
 mod reach;
 mod records;
 mod rule_selection;
@@ -18,6 +20,7 @@ mod tests;
 mod unfetched;
 mod unloaded;
 
+pub use package_groups::package_group_digests;
 pub use reach::Chain;
 pub(crate) use records::compact;
 pub(crate) use scope::{apparent_repo_matches, is_pattern};
@@ -51,7 +54,7 @@ const UNCHECKED_KINDS: [&str; 5] = [
     "test_suite",
 ];
 
-pub const QUERY_FLAGS: [&str; 9] = [
+pub const QUERY_FLAGS: [&str; 10] = [
     "--keep_going",
     "--repository_disable_download",
     "--output=streamed_jsonproto",
@@ -60,11 +63,20 @@ pub const QUERY_FLAGS: [&str; 9] = [
     "--noproto:locations",
     "--noproto:instantiation_stack",
     "--proto:rule_classes",
+    "--proto:include_synthetic_attribute_hash",
     "--",
 ];
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleDigests {
+    pub digests: BTreeMap<String, String>,
+    pub toolchains: BTreeSet<String>,
+    pub package_groups: Option<BTreeMap<String, String>>,
+}
+
 #[derive(Debug)]
 pub struct RuleGraph {
+    digests: HashMap<String, String>,
     filter_tags: HashMap<String, Vec<String>>,
     generators: HashMap<String, String>,
     inputs: BTreeMap<String, Vec<Arc<str>>>,
@@ -99,6 +111,7 @@ struct Kind {
 }
 
 struct Record {
+    digest: Option<String>,
     generator: Option<String>,
     inputs: Vec<Arc<str>>,
     kind: Option<Kind>,

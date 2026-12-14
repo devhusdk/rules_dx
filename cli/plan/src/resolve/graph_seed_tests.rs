@@ -217,6 +217,56 @@ fn a_changed_bzl_requeries_only_the_packages_that_load_it() {
 }
 
 #[test]
+fn a_changed_bzl_requeries_a_package_that_loads_it_without_a_listed_build_file() {
+    let scratch = workspace();
+    let root = scratch.path();
+    write(
+        root,
+        "other/BUILD.bazel",
+        "load(\"//pkg:defs.bzl\", \"x\")\n",
+    )
+    .unwrap();
+    let seed = served(root);
+    write(root, "pkg/defs.bzl", "# edit\n").unwrap();
+    let fake = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
+    drop(seeded(root, seed, &fake));
+    assert_eq!(
+        fake.expressions(),
+        [full(
+            "siblings(\"//other:BUILD.bazel\") + siblings(\"//pkg:BUILD.bazel\")"
+        )],
+        "the query can list a BUILD file without its loads, so the files are read as well"
+    );
+}
+
+#[test]
+fn a_changed_repo_requeries_the_packages_without_listed_loads() {
+    let scratch = workspace();
+    let root = scratch.path();
+    write(root, "third/BUILD.bazel", "").unwrap();
+    let mut graph = base_graph();
+    graph.push_str(&lines(&[("//third:c", &[])]));
+    let fake = FakeQuery::new(vec![FakeQuery::ok(&graph)]);
+    let query = PersistentGraphQuery::new(&fake);
+    drop(query.run_query(&graph_argv(), root).unwrap());
+    let seed = query.served_graph().expect("a full query serves its graph");
+    write(
+        root,
+        "MODULE.bazel",
+        "module(name = \"w\", version = \"1\")\n",
+    )
+    .unwrap();
+    let fresh = FakeQuery::new(vec![FakeQuery::ok(&graph)]);
+    drop(seeded_with(root, seed, Some(ext_changed()), &fresh));
+    assert_eq!(
+        fresh.expressions(),
+        [full(
+            "siblings(\"//other:BUILD.bazel\") + siblings(\"//third:BUILD.bazel\") + \"@ext//:lib\" + \"@ext//:toolchain_type\""
+        )]
+    );
+}
+
+#[test]
 fn a_changed_repo_requeries_its_packages_and_the_packages_that_load_from_it() {
     let scratch = workspace();
     let root = scratch.path();

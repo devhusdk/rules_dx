@@ -14,8 +14,8 @@ use super::scope::{is_build_input, is_starlark_module};
 use super::seed_repos::owner;
 use super::types::{ROOT_LOCK, ROOT_MODULE};
 use super::workspace_inputs::{is_lock_input, module_inputs_of};
-use crate::resolve::QueryRunner;
 use crate::resolve::module_inputs::registered_repo;
+use crate::resolve::{QueryRunner, RuleDigests};
 use crate::stamp_key::{self, Host};
 
 const MAGIC: [u8; 4] = *b"DXBL";
@@ -84,6 +84,7 @@ struct Extras {
     config: String,
     module: ModuleState,
     outside: BTreeMap<String, String>,
+    rules: Option<RuleDigests>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -92,6 +93,7 @@ pub struct Baseline {
     pub config: String,
     pub module: ModuleState,
     pub outside: BTreeMap<String, String>,
+    pub rules: Option<RuleDigests>,
     pub table: Table,
 }
 
@@ -105,6 +107,7 @@ impl Baseline {
             config: self.config.clone(),
             module: self.module.clone(),
             outside: self.outside.clone(),
+            rules: self.rules.clone(),
         };
         let mut out = MAGIC.to_vec();
         out.push(VERSION);
@@ -135,6 +138,7 @@ impl Baseline {
             config: extras.config,
             module: extras.module,
             outside: extras.outside,
+            rules: extras.rules,
             table,
         })
     }
@@ -194,6 +198,7 @@ pub fn head_state(
         config: config_digest(workspace)?,
         module,
         outside: outside_digests(workspace),
+        rules: None,
         table,
     })
 }

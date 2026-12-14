@@ -29,7 +29,7 @@ use std::panic;
 use std::sync::{LazyLock, Mutex};
 use std::thread;
 
-const FORMAT: &str = "dx-rule-graph-v10";
+const FORMAT: &str = "dx-rule-graph-v11";
 
 const KEEP: usize = 4;
 
@@ -609,17 +609,25 @@ fn bzl_label(path: &str) -> String {
     }
 }
 
-fn reaches_repos(bzls: &[String], workspace: &Path) -> Option<bool> {
+fn bzl_loaders(bzls: &[String], workspace: &Path) -> Option<BTreeSet<String>> {
     if bzls.is_empty() {
-        return Some(false);
+        return Some(BTreeSet::new());
     }
     let impact = dx_adopt::bzl_impact(workspace, bzls, &[]).ok()?;
-    Some(impact.values().any(|effect| {
-        matches!(
-            effect,
-            dx_adopt::BzlImpact::Global(_) | dx_adopt::BzlImpact::Extensions { .. }
-        )
-    }))
+    let mut loaders = BTreeSet::new();
+    for effect in impact.values() {
+        let packages = match *effect {
+            dx_adopt::BzlImpact::Global(_) | dx_adopt::BzlImpact::Extensions { .. } => {
+                return None;
+            }
+            dx_adopt::BzlImpact::Packages(ref packages)
+            | dx_adopt::BzlImpact::Aspect { ref packages, .. } => packages,
+        };
+        for scope in packages {
+            let _inserted = loaders.insert(scope.strip_suffix(":all")?.to_owned());
+        }
+    }
+    Some(loaders)
 }
 
 fn stale_packages(
@@ -710,14 +718,13 @@ fn stale_packages(
     {
         return None;
     }
-    if reaches_repos(&bzls, workspace)? {
-        return None;
-    }
+    let loaders = bzl_loaders(&bzls, workspace)?;
     let mut stale: BTreeSet<String> = packages
         .iter()
         .map(String::as_str)
         .chain(failed_entries(seed.failed).map(|(package, _)| package))
         .map(|dir| format!("//{dir}"))
+        .chain(loaders)
         .collect();
     let labels: HashSet<String> = bzls.iter().map(|path| bzl_label(path)).collect();
     let changed = repos
@@ -736,7 +743,9 @@ fn stale_packages(
         };
         Some(changed.contains(canonical))
     };
+    let mut listed: HashSet<&str> = HashSet::new();
     for (package, mut loaded) in load_entries(seed.loads) {
+        let _listed = listed.insert(package);
         let mut hit = repo_changed(package)?;
         for label in loaded.by_ref() {
             hit = hit || labels.contains(label) || repo_changed(label)?;
@@ -750,7 +759,8 @@ fn stale_packages(
         let package = name
             .split_once(':')
             .map_or(name.as_str(), |(package, _)| package);
-        if !package.starts_with("//") && repo_changed(package)? {
+        let unlisted = changed.is_some() && !listed.contains(package);
+        if unlisted || (!package.starts_with("//") && repo_changed(package)?) {
             let _inserted = stale.insert(package.to_owned());
         }
     }

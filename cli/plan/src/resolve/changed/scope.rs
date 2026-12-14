@@ -142,7 +142,7 @@ pub(super) fn widen_impact(
     widened: &mut Vec<WidenedScope>,
     aspect_widened: &mut Vec<AspectWidening>,
     extensions: &mut Extensions,
-) -> Vec<String> {
+) -> BTreeMap<String, Vec<String>> {
     let impact = match impact {
         Ok(impact) => impact,
         Err(detail) => {
@@ -151,7 +151,7 @@ pub(super) fn widen_impact(
                 "//...".to_owned(),
                 format!("cannot read load graph: {detail}"),
             );
-            return Vec::new();
+            return BTreeMap::new();
         }
     };
     let mut loaders: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -189,12 +189,53 @@ pub(super) fn widen_impact(
                 .extend([format!("{prefix}{path}")]);
         }
     }
-    for (package, files) in &loaders {
-        push_widened(
-            widened,
-            package.clone(),
-            format!("loads {}", files.join(", ")),
-        );
+    loaders
+}
+
+pub(super) fn push_loaders<'a>(
+    widened: &mut Vec<WidenedScope>,
+    loaders: impl IntoIterator<Item = (&'a String, &'a Vec<String>)>,
+) -> Vec<String> {
+    loaders
+        .into_iter()
+        .map(|(package, files)| {
+            push_widened(
+                widened,
+                package.clone(),
+                format!("loads {}", files.join(", ")),
+            );
+            package.clone()
+        })
+        .collect()
+}
+
+pub(super) fn sets_package_features(workspace: &Path, package: &str) -> bool {
+    let dir = workspace.join(package);
+    let Some(text) = ["BUILD.bazel", "BUILD"]
+        .iter()
+        .find_map(|name| std::fs::read_to_string(dir.join(name)).ok())
+    else {
+        return true;
+    };
+    package_args(&text).is_some_and(|args| args.contains("features"))
+}
+
+fn package_args(text: &str) -> Option<&str> {
+    let start = text.match_indices("package(").find_map(|(at, call)| {
+        let before = text.get(..at)?.chars().next_back();
+        before
+            .is_none_or(|char| !(char.is_alphanumeric() || char == '_' || char == '.'))
+            .then_some(at + call.len())
+    })?;
+    let args = text.get(start..)?;
+    let mut depth = 0usize;
+    for (at, char) in args.char_indices() {
+        match char {
+            '(' => depth += 1,
+            ')' if depth == 0 => return args.get(..at),
+            ')' => depth -= 1,
+            _ => {}
+        }
     }
-    loaders.into_keys().collect()
+    Some(args)
 }

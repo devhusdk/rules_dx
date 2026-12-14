@@ -1,6 +1,6 @@
 use super::scope::{local_label, matches_scope};
-use super::{RuleGraph, UNCHECKED_KINDS};
-use alloc::collections::BTreeSet;
+use super::{RuleDigests, RuleGraph, UNCHECKED_KINDS};
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_path::label::{Label, Repo};
 use std::collections::HashSet;
 
@@ -43,6 +43,75 @@ impl RuleGraph {
             })
         });
         let labels: BTreeSet<&String> = rules.collect();
+        labels.into_iter().cloned().collect()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn rule_digests(&self) -> RuleDigests {
+        let local = |rule: &&String| rule.starts_with("//");
+        RuleDigests {
+            digests: self
+                .digests
+                .iter()
+                .filter(|entry| local(&entry.0))
+                .map(|(rule, digest)| (rule.clone(), digest.clone()))
+                .collect(),
+            toolchains: self
+                .kinds
+                .iter()
+                .filter(|(rule, class)| local(rule) && class.as_str() == "toolchain")
+                .map(|(rule, _)| rule.clone())
+                .collect(),
+            package_groups: None,
+        }
+    }
+
+    pub(crate) fn has_rule(&self, label: &str) -> bool {
+        self.inputs.contains_key(label)
+    }
+
+    pub(crate) fn is_unloaded(&self, package: &str) -> bool {
+        self.unloaded
+            .as_ref()
+            .is_some_and(|unloaded| unloaded.packages.contains(package))
+    }
+
+    pub(crate) fn inputs_in(&self, package: &str) -> Vec<String> {
+        let labels: BTreeSet<&str> = self
+            .users
+            .keys()
+            .map(|label| &**label)
+            .filter(|label| {
+                Label::parse(label).is_some_and(|label| {
+                    label.repo == Repo::Local && !label.relative && label.package == package
+                })
+            })
+            .collect();
+        labels.into_iter().map(str::to_owned).collect()
+    }
+
+    pub(crate) fn evaluated_differently(
+        &self,
+        whole: &BTreeSet<&str>,
+        base: &BTreeMap<String, String>,
+    ) -> Vec<String> {
+        let compared = |label: &str| {
+            Label::parse(label).is_some_and(|label| {
+                label.repo == Repo::Local && !label.relative && !whole.contains(label.package)
+            })
+        };
+        let changed = self.inputs.keys().filter(|rule| {
+            compared(rule)
+                && self
+                    .digests
+                    .get(*rule)
+                    .is_none_or(|digest| base.get(*rule) != Some(digest))
+        });
+        let removed = base
+            .keys()
+            .filter(|rule| !self.inputs.contains_key(*rule) && compared(rule));
+        let labels: BTreeSet<&String> = changed.chain(removed).collect();
         labels.into_iter().cloned().collect()
     }
 

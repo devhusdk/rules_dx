@@ -99,6 +99,12 @@ fn a_compacted_answer_loads_the_same_graph() {
         rule("//b:t", &["//a:lib", "@@ruby+x//:ruby"], &[]),
         rule("//c:m", &["//a:lib"], &["manual"]),
         rule("@@ruby+x//:ruby", &["//a:lib"], &[]),
+        serde_json::json!({"type": "RULE", "rule": {
+            "name": "//d:hashed",
+            "ruleClass": "py_library",
+            "attribute": [{"name": "$internal_attr_hash", "type": "STRING", "stringValue": "h"}],
+        }})
+        .to_string(),
     ];
     let raw = dx_testing::cli::graph_stdout(&lines);
     let compacted = crate::resolve::rule_graph::compact(&raw).expect("compact");
@@ -122,6 +128,8 @@ fn a_compacted_answer_loads_the_same_graph() {
     assert_eq!(direct.upstreams, packed.upstreams);
     assert_eq!(direct.opt_in, packed.opt_in);
     assert_eq!(direct.release, packed.release);
+    assert_eq!(direct.digests, packed.digests);
+    assert_eq!(direct.digests.keys().collect::<Vec<_>>(), ["//d:hashed"]);
     assert_eq!(crate::resolve::rule_graph::compact("not json\n"), None);
 }
 

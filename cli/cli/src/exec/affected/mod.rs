@@ -20,7 +20,7 @@ use dx_plan::plan::registry;
 use dx_plan::resolve::base::{PlanError, affected_base};
 use dx_plan::resolve::{
     Baseline, BaselineStore as _, Comparison, GraphTiming, QueryRunner, RuleGraph, baseline_id,
-    baseline_key, compare, exclude, head_state, resolve, seed_repos,
+    baseline_key, compare, exclude, head_state, package_group_digests, resolve, seed_repos,
 };
 use dx_process::rc::BazelRcPolicy;
 use model::{
@@ -185,7 +185,12 @@ fn resolve_plan(
         plain.coverage = false;
         keys.push(baseline_key_of(&plain));
     }
-    let pending = head.ok().map(|head| head.encode());
+    let unchanged = comparison.changes.is_empty()
+        && comparison.repos.is_empty()
+        && comparison.full_run.is_empty();
+    let previous_rules = previous
+        .filter(|_| unchanged)
+        .and_then(|entry| entry.1.rules.clone());
     let mut plan = plan(
         invocation.command,
         workspace,
@@ -228,6 +233,25 @@ fn resolve_plan(
     if text && let Some(timing) = query_runner.graph_timing() {
         dx_output::write_stderr(err, format_args!("{}\n", timing_line(&timing)));
     }
+    let pending = head.ok().map(|mut head| {
+        let startup = &invocation.bazel_startup_options;
+        head.rules = match plan.graph.as_ref() {
+            _ if invocation.plan_only => None,
+            Some(graph) => Some(graph.rule_digests()),
+            None => previous_rules.or_else(|| {
+                RuleGraph::load(workspace, query_runner, startup)
+                    .ok()
+                    .map(|graph| graph.rule_digests())
+            }),
+        }
+        .map(|mut rules| {
+            if rules.package_groups.is_none() {
+                rules.package_groups = package_group_digests(workspace, query_runner, startup).ok();
+            }
+            rules
+        });
+        head.encode()
+    });
     if let Some(graph) = query_runner
         .served_graph()
         .filter(|graph| offered.as_ref() != Some(graph))

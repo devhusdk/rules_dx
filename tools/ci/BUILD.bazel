@@ -102,7 +102,6 @@ E2E_PREBUILT_ENV = dict(
 
 E2E_CONSUMER_DEPS = [
     "//cli/path:dx_path",
-    "//cli/test_git:dx_test_git",
     "//cli/test_scratch:dx_test_scratch",
     "//tools/testing:dx_testing",
     "//tools/testing/consumer:consumer_network",

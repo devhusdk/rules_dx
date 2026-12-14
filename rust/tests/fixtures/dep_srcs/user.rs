@@ -6,3 +6,9 @@
 pub fn ff() -> String {
     dep_srcs_outer::hex!(255)
 }
+
+#[inline]
+#[must_use]
+pub const fn answer() -> u32 {
+    dep_srcs_generated::answer()
+}

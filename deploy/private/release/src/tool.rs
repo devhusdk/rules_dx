@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_atomic_fs::path_io::PathIoError;
     use dx_ecosystems::Ecosystem;
 
     fn argv_of(parts: &[&str]) -> Vec<String> {
@@ -15,12 +16,7 @@ mod tests {
 
     #[test]
     fn arity_is_checked_per_kind() {
-        for (name, exact, unbounded) in [
-            ("provenance", 3, false),
-            ("bcr-source", 3, false),
-            ("notice", 4, true),
-            ("inventory", 4, true),
-        ] {
+        for (name, exact, unbounded) in [("provenance", 3, false), ("bcr-source", 3, false)] {
             assert!(parse(&argv_for(name, exact)).is_ok(), "{name} exact");
             assert_eq!(
                 parse(&argv_for(name, 0)),
@@ -44,7 +40,6 @@ mod tests {
                 "{name} long"
             );
         }
-        let _unused1 = parse(&argv_for("notice", 9)).unwrap();
         let _unused2 = parse(&argv_for("spdx", 4)).unwrap();
         let _unused3 = parse(&argv_for("spdx", 5)).unwrap();
         let _unused4 = parse(&argv_for("spdx", 3)).unwrap_err();
@@ -160,115 +155,6 @@ mod tests {
     }
 
     #[test]
-    fn notice_keeps_texts_in_order() {
-        let single = parse(&argv_of(&[
-            PROG,
-            "notice",
-            "manifest",
-            "out",
-            "//demo:root",
-            "a.txt",
-        ]));
-        assert_eq!(
-            single,
-            Ok(Invocation::Notice {
-                manifest: PathBuf::from("manifest"),
-                dst: PathBuf::from("out"),
-                root: "//demo:root".to_owned(),
-                texts: vec![PathBuf::from("a.txt")],
-                runtimes: None,
-            })
-        );
-        let Ok(Invocation::Notice { texts, .. }) = parse(&argv_of(&[
-            PROG,
-            "notice",
-            "manifest",
-            "out",
-            "//demo:root",
-            "a.txt",
-            "b.txt",
-        ])) else {
-            panic!("multi-text notice argv parses");
-        };
-        assert_eq!(texts, vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]);
-    }
-
-    #[test]
-    fn notice_text_lists_expand_in_order() {
-        let dir = dx_test_scratch::tempdir("dx-release-");
-        let list = dir.path().join("texts.txt");
-        std::fs::write(&list, "a.txt\n\nb.txt\n").expect("list");
-        let texts = vec![
-            PathBuf::from(format!("@{}", list.display())),
-            PathBuf::from("c.txt"),
-        ];
-        assert_eq!(
-            expand_text_lists(&texts).expect("expand"),
-            vec![
-                PathBuf::from("a.txt"),
-                PathBuf::from("b.txt"),
-                PathBuf::from("c.txt")
-            ]
-        );
-    }
-
-    #[test]
-    fn unreadable_text_lists_and_inventories_keep_their_errors() {
-        let dir = dx_test_scratch::tempdir("dx-release-");
-        let missing = dir.path().join("missing.txt");
-        let error = execute(&Invocation::Notice {
-            manifest: dir.path().join("inventory.txt"),
-            dst: dir.path().join("NOTICE"),
-            root: "//demo:root".to_owned(),
-            texts: vec![PathBuf::from(format!("@{}", missing.display()))],
-            runtimes: None,
-        })
-        .expect_err("missing list");
-        assert!(matches!(error, ToolError::TextList(_)), "{error:?}");
-        assert!(error.to_string().starts_with("cannot read "), "{error}");
-
-        let shipped = dir.path().join("shipped.json");
-        std::fs::write(&shipped, "{}").expect("shipped");
-        let inventory_error = execute(&Invocation::Inventory {
-            shipped: dir.path().join("absent.json"),
-            licenses: shipped,
-            dst: dir.path().join("manifest.txt"),
-            texts: dir.path().join("texts"),
-            runtimes: None,
-        })
-        .expect_err("missing shipped file");
-        assert!(
-            matches!(inventory_error, ToolError::Inventory(InventoryError::Io(_))),
-            "{inventory_error:?}"
-        );
-        assert!(
-            inventory_error.to_string().starts_with("cannot read "),
-            "{inventory_error}"
-        );
-    }
-
-    #[test]
-    fn inventory_keeps_all_fields() {
-        assert_eq!(
-            parse(&argv_of(&[
-                PROG,
-                "inventory",
-                "shipped.json",
-                "license.toml",
-                "manifest.txt",
-                "texts"
-            ])),
-            Ok(Invocation::Inventory {
-                shipped: PathBuf::from("shipped.json"),
-                licenses: PathBuf::from("license.toml"),
-                dst: PathBuf::from("manifest.txt"),
-                texts: PathBuf::from("texts"),
-                runtimes: None,
-            })
-        );
-    }
-
-    #[test]
     fn unknown_or_missing_kind_exits_one() {
         assert_eq!(parse(&argv_of(&[PROG])), Err(ParseError::UnknownKind));
         assert_eq!(parse(&argv_of(&[])), Err(ParseError::UnknownKind));
@@ -321,22 +207,6 @@ mod tests {
                 unwritable.to_str().expect("utf-8 path"),
                 "rules_dx",
                 "1.2.3",
-            ]),
-            argv_of(&[
-                PROG,
-                "notice",
-                "/definitely/missing/inventory.txt",
-                "/definitely/missing/NOTICE",
-                "//demo:root",
-                "/definitely/missing/a.txt",
-            ]),
-            argv_of(&[
-                PROG,
-                "inventory",
-                "/definitely/missing/shipped.json",
-                "/definitely/missing/license.toml",
-                "/definitely/missing/manifest.txt",
-                "/definitely/missing/texts",
             ]),
         ] {
             assert_eq!(release_tool_run(&argv), 1i32, "{argv:?}");
@@ -408,10 +278,6 @@ mod tests {
 use alloc::fmt;
 use std::path::{Path, PathBuf};
 
-use dx_atomic_fs::path_io::{self, PathIoError};
-
-use crate::inventory::InventoryError;
-
 const PROG: &str = "release_tool";
 
 const KINDS: &[KindSpec] = &[
@@ -433,25 +299,11 @@ const KINDS: &[KindSpec] = &[
         usage: "<out> <module> <version>",
         arity: Arity::Exactly(3),
     },
-    KindSpec {
-        kind: Kind::Notice,
-        name: "notice",
-        usage: "<manifest> <out> <root> [--runtimes=<runtimes.json>] <text|@list> [<text|@list> ...]",
-        arity: Arity::AtLeast(4),
-    },
-    KindSpec {
-        kind: Kind::Inventory,
-        name: "inventory",
-        usage: "<shipped.json> <license.toml> <manifest> <texts_dir> [<runtimes.json>]",
-        arity: Arity::Between(4, 5),
-    },
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     BcrSource,
-    Inventory,
-    Notice,
     Provenance,
     Spdx,
 }
@@ -459,7 +311,6 @@ enum Kind {
 #[derive(Clone, Copy)]
 enum Arity {
     AtLeast(usize),
-    Between(usize, usize),
     Exactly(usize),
 }
 
@@ -468,7 +319,6 @@ impl Arity {
         match self {
             Self::Exactly(n) => count == n,
             Self::AtLeast(n) => count >= n,
-            Self::Between(low, high) => (low..=high).contains(&count),
         }
     }
 }
@@ -486,20 +336,6 @@ enum Invocation {
         dst: PathBuf,
         module: String,
         version: String,
-    },
-    Inventory {
-        dst: PathBuf,
-        licenses: PathBuf,
-        runtimes: Option<PathBuf>,
-        shipped: PathBuf,
-        texts: PathBuf,
-    },
-    Notice {
-        dst: PathBuf,
-        manifest: PathBuf,
-        root: String,
-        runtimes: Option<PathBuf>,
-        texts: Vec<PathBuf>,
     },
     Provenance {
         builder: String,
@@ -522,9 +358,7 @@ impl Invocation {
         match *self {
             Self::Spdx { ref dst, .. }
             | Self::Provenance { ref dst, .. }
-            | Self::BcrSource { ref dst, .. }
-            | Self::Notice { ref dst, .. }
-            | Self::Inventory { ref dst, .. } => dst,
+            | Self::BcrSource { ref dst, .. } => dst,
         }
     }
 }
@@ -542,20 +376,14 @@ enum ParseError {
 #[derive(Debug)]
 enum ToolError {
     Bcr(crate::BcrError),
-    Inventory(InventoryError),
-    Notice(crate::NoticeError),
     Sbom(crate::SbomError),
-    TextList(PathIoError),
 }
 
 impl fmt::Display for ToolError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Bcr(ref source) => write!(f, "{source}"),
-            Self::TextList(ref source) => write!(f, "{source}"),
-            Self::Inventory(ref source) => write!(f, "{source}"),
             Self::Sbom(ref source) => write!(f, "{source}"),
-            Self::Notice(ref source) => write!(f, "{source}"),
         }
     }
 }
@@ -564,10 +392,7 @@ impl core::error::Error for ToolError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match *self {
             Self::Bcr(ref source) => Some(source),
-            Self::TextList(ref source) => Some(source),
-            Self::Inventory(ref source) => Some(source),
             Self::Sbom(ref source) => Some(source),
-            Self::Notice(ref source) => Some(source),
         }
     }
 }
@@ -581,12 +406,6 @@ impl From<crate::BcrError> for ToolError {
 impl From<crate::SbomError> for ToolError {
     fn from(source: crate::SbomError) -> Self {
         Self::Sbom(source)
-    }
-}
-
-impl From<crate::NoticeError> for ToolError {
-    fn from(source: crate::NoticeError) -> Self {
-        Self::Notice(source)
     }
 }
 
@@ -668,37 +487,6 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
                 version: version.clone(),
             }
         }
-        Kind::Notice => {
-            let [manifest, dst, root, third, ..] = rest else {
-                return Err(arity_error());
-            };
-            let runtimes = third.strip_prefix("--runtimes=").map(PathBuf::from);
-            let texts_from = if runtimes.is_some() { 4 } else { 3 };
-            Invocation::Notice {
-                manifest: PathBuf::from(manifest),
-                dst: PathBuf::from(dst),
-                root: root.clone(),
-                texts: rest
-                    .get(texts_from..)
-                    .unwrap_or(&[])
-                    .iter()
-                    .map(PathBuf::from)
-                    .collect(),
-                runtimes,
-            }
-        }
-        Kind::Inventory => {
-            let [shipped, licenses, dst, texts, rest @ ..] = rest else {
-                return Err(arity_error());
-            };
-            Invocation::Inventory {
-                shipped: PathBuf::from(shipped),
-                licenses: PathBuf::from(licenses),
-                dst: PathBuf::from(dst),
-                texts: PathBuf::from(texts),
-                runtimes: rest.first().map(PathBuf::from),
-            }
-        }
     })
 }
 
@@ -725,27 +513,7 @@ const fn kind_name(invocation: &Invocation) -> &'static str {
         Invocation::Spdx { .. } => "spdx",
         Invocation::Provenance { .. } => "provenance",
         Invocation::BcrSource { .. } => "bcr-source",
-        Invocation::Notice { .. } => "notice",
-        Invocation::Inventory { .. } => "inventory",
     }
-}
-
-fn expand_text_lists(texts: &[PathBuf]) -> Result<Vec<PathBuf>, PathIoError> {
-    let mut out = Vec::with_capacity(texts.len());
-    for text in texts {
-        match text.to_str().and_then(|text| text.strip_prefix('@')) {
-            Some(list) => {
-                let body = path_io::read_to_string(Path::new(list))?;
-                out.extend(
-                    body.lines()
-                        .filter(|line| !line.is_empty())
-                        .map(PathBuf::from),
-                );
-            }
-            None => out.push(text.clone()),
-        }
-    }
-    Ok(out)
 }
 
 fn execute(invocation: &Invocation) -> Result<(), ToolError> {
@@ -775,24 +543,6 @@ fn execute(invocation: &Invocation) -> Result<(), ToolError> {
             module,
             version,
         } => crate::write_bcr_source(dst, module, version)?,
-        Invocation::Notice {
-            manifest,
-            dst,
-            root,
-            texts,
-            runtimes,
-        } => {
-            let texts = expand_text_lists(texts).map_err(ToolError::TextList)?;
-            crate::write_notice(manifest, dst, root, &texts, runtimes.as_deref())?;
-        }
-        Invocation::Inventory {
-            shipped,
-            licenses,
-            dst,
-            texts,
-            runtimes,
-        } => crate::inventory::write_inventory(shipped, licenses, dst, texts, runtimes.as_deref())
-            .map_err(ToolError::Inventory)?,
     }
     Ok(())
 }

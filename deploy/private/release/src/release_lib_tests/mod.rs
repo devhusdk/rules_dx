@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 
 mod candidate;
 mod golden_renders;
-mod notice;
 mod release;
 mod sbom_verify;
 mod signing;

@@ -1,9 +1,9 @@
 """Run a test or build a binary under an explicitly selected C++ toolchain."""
 
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("//cc/private/toolchain/msvc:exec.bzl", "MSVC_EXEC_ONLY")
 load("//core:native_coverage.bzl", "dx_gcov_tool")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:platform_key.bzl", "windows_host_only")
 load("//core:wrapper.bzl", "dx_lcov_merger_attr", "dx_symlink_executable", "dx_symlink_executable_name")
 load(":bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
 
@@ -143,24 +143,24 @@ _cc_toolchain_binary = rule(
     executable = True,
 )
 
-def _msvc_on_windows_host(kwargs):
-    """Returns kwargs that also need a Windows host when the compiler is msvc."""
+def _msvc_needs_exec(kwargs):
+    """Returns kwargs that also need an MSVC execution platform when the compiler is msvc."""
     if kwargs.get("compiler") == "msvc":
         compatible = kwargs.get("target_compatible_with")
-        kwargs["target_compatible_with"] = ([] if compatible == None else compatible) + windows_host_only()
+        kwargs["target_compatible_with"] = ([] if compatible == None else compatible) + MSVC_EXEC_ONLY
     return kwargs
 
 def cc_toolchain_test(name, **kwargs):
     """Runs a test built with the selected C++ toolchain."""
-    _cc_toolchain_test(name = name, **_msvc_on_windows_host(kwargs))
+    _cc_toolchain_test(name = name, **_msvc_needs_exec(kwargs))
 
 def cc_toolchain_files(name, **kwargs):
     """Exposes the outputs of targets built with the selected compiler for the given platforms."""
-    _cc_toolchain_files(name = name, **_msvc_on_windows_host(kwargs))
+    _cc_toolchain_files(name = name, **_msvc_needs_exec(kwargs))
 
 def cc_toolchain_binary(name, **kwargs):
     """Exposes one executable built with the selected compiler for the given platforms."""
-    _cc_toolchain_binary(name = name, **_msvc_on_windows_host(kwargs))
+    _cc_toolchain_binary(name = name, **_msvc_needs_exec(kwargs))
 
 _FILTER = "//command_line_option:instrumentation_filter"
 

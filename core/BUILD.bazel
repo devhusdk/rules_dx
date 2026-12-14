@@ -58,6 +58,7 @@ exports_files([
     "seven_zip.bzl",
     "tag_probe.bzl",
     "toolchain.bzl",
+    "toolchain_flag.bzl",
     "toolchain_hub.bzl",
     "wrapper.bzl",
 ])
@@ -102,6 +103,7 @@ real_source_target(
         "resources.bzl",
         "tag_probe.bzl",
         "toolchain.bzl",
+        "toolchain_flag.bzl",
         "toolchain_hub.bzl",
         "wrapper.bzl",
         "stage.bzl",

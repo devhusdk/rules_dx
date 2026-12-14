@@ -1,4 +1,4 @@
-"""The dx_cc_toolchains hub: the registered C and C++ toolchains in order, plus unregistered LLVM bootstrap stages."""
+"""The dx_cc_toolchains hub: the registered C and C++ toolchains in order, the MSVC execution probes, plus unregistered LLVM bootstrap stages."""
 
 load("@llvm//platforms:common.bzl", "MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS", "MSVC_TARGET_STAGE0_SUPPORTED_EXECS", "SUPPORTED_EXECS", "SUPPORTED_TARGETS", "WINDOWS_TARGETS")
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
@@ -10,6 +10,7 @@ CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 
 _GCC = str(Label("//cc/private/toolchain:gcc_selected"))
 _MSVC = str(Label("//cc/private/toolchain:msvc_selected"))
+_MSVC_EXEC_TOOLCHAIN_TYPE = str(Label("//cc/private/toolchain/msvc:exec_toolchain_type"))
 _ON = str(Label("//config:toolchains_on"))
 _STAGE0 = str(Label("@llvm//toolchain:bootstrap_stage0_prebuilt_seed"))
 
@@ -31,13 +32,14 @@ _MSVC_SUFFIX = {
 def _platform(os, cpu):
     return ["@platforms//os:" + os, "@platforms//cpu:" + cpu]
 
-def _entry(name, toolchain, target_settings, exec_compatible_with = None, target_compatible_with = None):
+def _entry(name, toolchain, target_settings, exec_compatible_with = None, target_compatible_with = None, toolchain_type = CC_TOOLCHAIN_TYPE):
     return struct(
         name = name,
         exec_compatible_with = exec_compatible_with,
         target_compatible_with = target_compatible_with,
         target_settings = target_settings,
         toolchain = str(Label(toolchain)),
+        toolchain_type = toolchain_type,
     )
 
 def _gcc():
@@ -69,6 +71,18 @@ def _msvc():
         )
         for cell in SUPPORTED_CELLS
     ] + [_entry(name = "msvc_unsupported", target_settings = [_MSVC], toolchain = "//cc/private/toolchain/msvc:unsupported")]
+
+def _msvc_exec():
+    return [
+        _entry(
+            name = "msvc_exec_windows_" + _MSVC_CPU[cpu],
+            exec_compatible_with = _platform("windows", _MSVC_CPU[cpu]),
+            target_settings = [],
+            toolchain = "//cc/private/toolchain/msvc:exec_probe",
+            toolchain_type = _MSVC_EXEC_TOOLCHAIN_TYPE,
+        )
+        for cpu in sorted({exec_cpu: True for exec_cpu, _ in SUPPORTED_CELLS})
+    ]
 
 def _fuzzer():
     return [
@@ -163,7 +177,7 @@ def cc_hub_bootstrap_entries():
 
 def cc_hub_entries():
     """Returns the C and C++ toolchains in the order they must be registered."""
-    return _gcc() + _msvc() + _fuzzer() + _apple() + _clang_cl() + _llvm()
+    return _gcc() + _msvc() + _fuzzer() + _apple() + _clang_cl() + _llvm() + _msvc_exec()
 
 def cc_hub_names():
     """Returns the hub target names; sorting them yields the registration order."""
@@ -179,7 +193,7 @@ def _build(names, entries):
             target_compatible_with = e.target_compatible_with,
             target_settings = e.target_settings,
             toolchain = e.toolchain,
-            toolchain_type = CC_TOOLCHAIN_TYPE,
+            toolchain_type = e.toolchain_type,
             visibility = ["//visibility:public"],
         )
         for name, e in zip(names, entries)

@@ -76,9 +76,39 @@ data_paths_test = platform_analysistest(
     },
 )
 
-unsupported_cell_test = _failure_test("//msix:windows_x86_32")
+unsupported_cell_test = _failure_test("//msix:windows_x86_32", ["//msix/tests:fake_toolchain"])
 
-no_windows_exec_test = _failure_test("//tools/platforms:windows_x86_64_no_msvc")
+_GateInfo = provider(doc = "The constraints a gate resolved to.", fields = ["labels"])
+
+def _gate_probe_impl(ctx):
+    return [_GateInfo(labels = [str(target.label) for target in ctx.attr.gate])]
+
+gate_probe = rule(
+    implementation = _gate_probe_impl,
+    attrs = {"gate": attr.label_list()},
+)
+
+def _gate_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.equals(env, ctx.attr.expected, analysistest.target_under_test(env)[_GateInfo].labels)
+    return analysistest.end(env)
+
+def _gate_test(extra_toolchains):
+    riscv = str(Label("//tools/platforms:linux_riscv64"))
+    return platform_analysistest(
+        _gate_impl,
+        attrs = {"expected": attr.string_list()},
+        config_settings = {
+            "//command_line_option:extra_execution_platforms": [riscv],
+            "//command_line_option:extra_toolchains": [str(Label(t)) for t in extra_toolchains],
+            "//command_line_option:host_platform": riscv,
+            "//command_line_option:platforms": str(Label("//tools/platforms:windows_x86_64_no_msvc")),
+        },
+    )
+
+no_windows_exec_test = _gate_test([])
+
+tools_resolved_test = _gate_test(["//msix/tests:fake_toolchain"])
 
 unaccepted_license_test = _failure_test("//tools/platforms:windows_x86_64_no_msvc", ["//msix/tests:unaccepted_toolchain"])
 

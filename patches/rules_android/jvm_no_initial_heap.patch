@@ -1,0 +1,131 @@
+Upstream: bazelbuild/rules_android#622
+--- a/mobile_install/utils.bzl
++++ b/mobile_install/utils.bzl
+@@ -184,7 +184,6 @@
+     # Performance-related JVM flags for the desugar tool.
+     jvm_flags = BASE_JVMOPTS + [
+         # b/71513487
+-        "-Xms8g",
+         "-Xmx8g",
+     ]
+ 
+--- a/rules/android_sdk_repository/helper.bzl
++++ b/rules/android_sdk_repository/helper.bzl
+@@ -434,7 +434,6 @@
+             "-XX:+TieredCompilation",
+             "-XX:TieredStopAtLevel=1",
+             # Consistent with what we use for desugar.
+-            "-Xms8g",
+             "-Xmx8g",
+         ],
+         main_class = "com.android.tools.r8.GenerateMainDexList",
+--- a/rules/desugar.bzl
++++ b/rules/desugar.bzl
+@@ -20,6 +20,14 @@
+ 
+ visibility(PROJECT_VISIBILITY)
+ 
++# Memory the local scheduler reserves for each Desugar action. The desugar tool
++# caps its heap with -Xmx8g but commits heap on demand.
++_DESUGAR_MEMORY_MB = 1024
++
++def _resource_set_for_desugar(_os, _inputs_size):
++    # parameters are unused but required by the resource_set API
++    return {"memory": _DESUGAR_MEMORY_MB, "cpu": 1}
++
+ def _desugar(
+         ctx,
+         input,
+@@ -79,6 +87,7 @@
+         mnemonic = "Desugar",
+         progress_message = "Desugaring %{input} for Android",
+         execution_requirements = {"supports-workers": "1", "supports-path-mapping": "1"},
++        resource_set = _resource_set_for_desugar,
+         use_default_shell_env = True,
+         toolchain = toolchain_type,
+     )
+--- a/rules/java.bzl
++++ b/rules/java.bzl
+@@ -28,6 +28,10 @@
+ # TODO(b/283499746): Reduce singlejar memory if possible.
+ _SINGLEJAR_MEMORY_FOR_DEPLOY_JAR_MB = 1600
+ 
++# Memory the local scheduler reserves for each java.run action. The JVM commits
++# heap on demand up to -Xmx, so this is an estimate of the usual need, not the cap.
++_JAVA_TOOL_MEMORY_MB = 1024
++
+ def _segment_idx(path_segments):
+     """Finds the index of the segment in the path that preceeds the source root.
+ 
+@@ -463,8 +467,10 @@
+     execution_requirements = dict(execution_requirements)
+ 
+     # Set reasonable max heap default. Required to prevent runaway memory usage.
+-    # Can still be overridden by callers of this method.
+-    jvm_flags = ["-Xms3G", "-Xmx3G", "-XX:+ExitOnOutOfMemoryError"] + jvm_flags
++    # Can still be overridden by callers of this method. There is no -Xms: an
++    # initial heap equal to -Xmx makes every JVM commit the full heap up front,
++    # which runs out of commit charge on Windows when several actions run in parallel.
++    jvm_flags = ["-Xmx3G", "-XX:+ExitOnOutOfMemoryError"] + jvm_flags
+ 
+     # executable should be a File or a FilesToRunProvider
+     jar = args.get("executable")
+@@ -495,6 +501,9 @@
+         if supports_multiplex_workers:
+             execution_requirements["supports-multiplex-workers"] = "1"
+ 
++    if "resource_set" not in args:
++        args["resource_set"] = _resource_set_for_java_tool
++
+     ctx.actions.run(execution_requirements = execution_requirements, mnemonic = mnemonic, **args)
+ 
+ def _create_deploy_jar(
+@@ -588,6 +597,10 @@
+     # parameters are unused but required by the resource_set API
+     return {"memory": _SINGLEJAR_MEMORY_FOR_DEPLOY_JAR_MB, "cpu": 1}
+ 
++def _resource_set_for_java_tool(_os, _inputs_size):
++    # parameters are unused but required by the resource_set API
++    return {"memory": _JAVA_TOOL_MEMORY_MB, "cpu": 1}
++
+ java = struct(
+     compile = _compile,
+     compile_android = _compile_android,
+--- a/src/tools/java/com/google/devtools/build/android/r8/BUILD
++++ b/src/tools/java/com/google/devtools/build/android/r8/BUILD
+@@ -83,7 +83,6 @@
+         # b/71513487
+         "-XX:+TieredCompilation",
+         "-XX:TieredStopAtLevel=1",
+-        "-Xms8g",
+         "-Xmx8g",
+     ],
+     main_class = "com.google.devtools.build.android.r8.Desugar",
+--- a/tools/android/BUILD
++++ b/tools/android/BUILD
+@@ -264,7 +264,6 @@
+     "-XX:+TieredCompilation",
+     "-XX:TieredStopAtLevel=1",
+     # Consistent with what we use for desugar.
+-    "-Xms8g",
+     "-Xmx8g",
+ ]
+ 
+@@ -374,7 +373,6 @@
+         "-XX:+TieredCompilation",
+         "-XX:TieredStopAtLevel=1",
+         # Consistent with what we use for desugar.
+-        "-Xms8g",
+         "-Xmx8g",
+     ],
+     main_class = "com.android.tools.r8.GlobalSyntheticsGenerator",
+--- a/tools/jdk/jvmopts.bzl
++++ b/tools/jdk/jvmopts.bzl
+@@ -20,7 +20,6 @@
+     # b/71513487
+     "-XX:+TieredCompilation",
+     "-XX:TieredStopAtLevel=1",
+-    "-Xms8g",
+     "-Xmx8g",
+ ]
+ 

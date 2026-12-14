@@ -25,6 +25,7 @@ def transition_test_suite(name):
     apple = _attr([], [_APPLE])
     apple_once = _run(_settings(["//a:b"]), apple)
     cross_target = str(Label("//swift/private/platforms:exec_linux_aarch64"))
+    native_target = str(Label("//swift/private/platforms:exec_linux_x86_64"))
     cross = _run(_settings(), _attr([cross_target]))
     starlark_test(
         name = name,
@@ -36,9 +37,19 @@ def transition_test_suite(name):
                 ["//a:b"],
             ),
             expect_equal(
-                "the host comes before the requested platform",
+                "the host comes before every linux platform",
                 cross[platforms],
-                [_EXEC_HOST, cross_target],
+                [_EXEC_HOST, cross_target, native_target],
+            ),
+            expect_equal(
+                "every linux cpu gets the same execution platforms",
+                _run(_settings(), _attr([native_target]))[platforms],
+                cross[platforms],
+            ),
+            expect_equal(
+                "the host comes before another requested platform",
+                _run(_settings(), _attr(["//a:windows"]))[platforms],
+                [_EXEC_HOST, "//a:windows"],
             ),
             expect_equal(
                 "the transition is idempotent",
@@ -53,7 +64,7 @@ def transition_test_suite(name):
             expect_equal(
                 "existing execution platforms follow",
                 _run({platforms: ["//a:p"], toolchains: []}, _attr([cross_target]))[platforms],
-                [_EXEC_HOST, cross_target, "//a:p"],
+                [_EXEC_HOST, cross_target, native_target, "//a:p"],
             ),
             expect_equal(
                 "the apple toolchain comes first",

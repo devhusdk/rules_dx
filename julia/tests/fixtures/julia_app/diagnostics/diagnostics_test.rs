@@ -12,7 +12,7 @@ mod tests {
     fn julia_bin() -> PathBuf {
         let file = dx_testing::env_file("DX_JULIA_PATH_FILE");
         let key = fs::read_to_string(file).expect("julia path file is readable");
-        dx_testing::resolve_runfiles(&key)
+        dx_testing::rlocation(&key).unwrap_or_else(|error| panic!("runfile {key}: {error}"))
     }
 
     fn julia(home: &Path, args: &[&str]) -> dx_testing::Run {

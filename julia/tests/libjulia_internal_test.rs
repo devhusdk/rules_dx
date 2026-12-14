@@ -204,7 +204,8 @@ mod tests {
     #[test]
     fn the_registered_toolchain_runs_on_the_built_library() {
         let rel = env::var("DX_TOOLCHAIN_JULIA").expect("DX_TOOLCHAIN_JULIA must be set");
-        let julia = dx_testing::resolve_runfiles(&rel);
+        let julia =
+            dx_testing::rlocation(&rel).unwrap_or_else(|error| panic!("runfile {rel}: {error}"));
         let run = dx_testing::run(
             &julia,
             &[

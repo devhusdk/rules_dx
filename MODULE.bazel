@@ -862,6 +862,13 @@ dx_pins.pin(
     toolchain_type = "//core/coreutils:toolchain_type",
 )
 dx_pins.pin(
+    name = "dx_msys2",
+    build = "//core/msys2:bash.BUILD.bazel",
+    exec_aliases = ["bash"],
+    pins = "//core/msys2:pins.json",
+    served_by = {"windows_arm64": "windows_x86_64"},
+)
+dx_pins.pin(
     name = "dx_powershell_toolchains",
     build = "//powershell/private:pwsh.BUILD.bazel",
     pins = "//powershell:pins.json",
@@ -1895,6 +1902,7 @@ use_repo(
     "dx_luacov_reporter_lcov",
     "dx_luafilesystem",
     "dx_luals",
+    "dx_msys2",
     "dx_ocaml_dune",
     "dx_opam_repository",
     "dx_paket",

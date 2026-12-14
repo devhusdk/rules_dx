@@ -83,7 +83,8 @@ Read [Scope defaults](scope-defaults.md) for details.
 - With `--apply`, the run also stops when a phase fails to compile. The remaining phases are skipped.
 - With `--apply`, dx runs `generate` again after `typecheck` when a phase wrote a file.
 - A check of `//...` ends with a `test` phase that runs every test. `--affected` narrows it to the affected tests. A check of a narrower scope has no `test` phase. `--apply` skips it. See [Scope defaults](scope-defaults.md#--affected).
-- With `--coverage`, a `coverage` phase runs each affected test, or with `//...` every test, that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`.
+- With `--coverage`, a `coverage` phase runs each affected test, or with `//...` every test, that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`. No test runs in both phases.
+- Bazel throws away its analysis cache, the configured targets it keeps between commands, when coverage turns on. The `coverage` phase passes `--allow_analysis_cache_discard`, so this switch does not fail the phase when you pass `--allow_analysis_cache_discard=false`. Any other changed option still fails it with `bazel_analysis_discarded`.
 - The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the same base as `--affected`. See [Coverage minimums](build-test-coverage.md#coverage-minimums).
 - A `test` or `coverage` phase with no tests is skipped.
 - The `test` and `coverage` phases print a failed test as soon as it finishes, with the last 40 lines of its `test.log`, as in [`dx test`](build-test-coverage.md#output). They print `dx: <phase>: <finished>/<total> tests finished, <failed> failed, <elapsed>` on stderr every 60 seconds.

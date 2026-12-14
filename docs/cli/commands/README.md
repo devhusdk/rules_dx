@@ -214,7 +214,10 @@ run. `command_finished` then keeps `exit_code` `0`, and
 `diagnostics.error` counts the finding.
 
 A `dx lint --platforms` host build that discards the analysis cache only
-because `--platforms` changed is not a finding.
+because `--platforms` changed is not a finding. Neither is a discard caused
+only by switching between coverage and plain runs, when the changed options are
+`--collect_code_coverage` and, at most, `--instrument_test_targets` and
+`--instrumentation_filter`.
 
 ## Disk Space
 

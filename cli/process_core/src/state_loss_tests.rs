@@ -204,6 +204,34 @@ fn a_declared_switch_on_the_call_that_sets_it_is_not_a_loss() {
 }
 
 #[test]
+fn switching_between_coverage_and_plain_runs_is_not_a_loss() {
+    let discarded = |argv: &[&str], stderr: &str| {
+        observe(argv.iter().map(OsStr::new), stderr.as_bytes());
+        recorded()
+            .iter()
+            .any(|loss| stderr.contains(&loss.event.detail))
+    };
+    let coverage = ["bazel", "coverage", "//:a_test"];
+    let test = ["bazel", "test", "//:a_test"];
+    assert!(!discarded(
+        &coverage,
+        "WARNING: Build options --collect_code_coverage, --instrument_test_targets, and --instrumentation_filter have changed, discarding analysis cache.\n"
+    ));
+    assert!(!discarded(
+        &test,
+        "WARNING: Build option --collect_code_coverage has changed, discarding analysis cache.\n"
+    ));
+    assert!(discarded(
+        &coverage,
+        "WARNING: Build options --collect_code_coverage and --compilation_mode have changed, discarding analysis cache.\n"
+    ));
+    assert!(discarded(
+        &coverage,
+        "WARNING: Build option --instrumentation_filter has changed, discarding analysis cache.\n"
+    ));
+}
+
+#[test]
 fn bazel_is_any_program_named_bazel_or_bazelisk() {
     let cases = [
         ("/usr/bin/bazel", true),

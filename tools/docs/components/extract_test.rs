@@ -153,7 +153,7 @@ mod tests {
         );
         assert!(
             config(&strict).contains(
-                ";meta-json=dx-component-meta/1;vue-component-meta=3.3.14;typescript=6.0.3"
+                ";meta-json=dx-component-meta/1;vue-component-meta=3.4.1;typescript=6.0.3"
             )
         );
     }

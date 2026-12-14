@@ -85,6 +85,7 @@ mod tests {
             &["core/fetch.bzl", "core/ghcr.bzl"],
         ),
         ("core/lock_repo.bzl", &["core/fetch.bzl"]),
+        ("core/msys2/sh/extensions.bzl", &[]),
         ("core/pinned_archive.bzl", &["core/fetch.bzl"]),
         ("core/quality/artifacts/tests/hub/repos.bzl", &[]),
         (
@@ -655,13 +656,19 @@ mod tests {
     fn function_body(text: &str, name: &str) -> Option<String> {
         let header = format!("def {name}(");
         let mut lines = text.lines().skip_while(|line| !line.starts_with(&header));
-        let mut body = lines.next()?.to_owned();
+        let first = lines.next()?;
+        let mut in_string = first.matches(r#"""""#).count() % 2 == 1;
+        let mut body = first.to_owned();
         for line in lines {
-            let continues = line.trim().is_empty()
+            let continues = in_string
+                || line.trim().is_empty()
                 || line.starts_with(char::is_whitespace)
                 || line.starts_with(')');
             if !continues {
                 break;
+            }
+            if line.matches(r#"""""#).count() % 2 == 1 {
+                in_string = !in_string;
             }
             body.push('\n');
             body.push_str(line);
@@ -998,6 +1005,15 @@ mod tests {
         assert_eq!(
             cache_misses(&texts(&[("a.bzl", &off)]), &[]),
             ["a.bzl r does not return reproducible = True"]
+        );
+    }
+
+    #[test]
+    fn a_template_at_column_zero_does_not_end_the_implementation() {
+        let template = "\"\"\"Repos.\"\"\"\n\nr = repository_rule(implementation = _impl)\n\ndef _impl(rctx):\n    rctx.file(\"BUILD.bazel\", \"\"\"load(\":a.bzl\", \"a\")\n\na(\n    name = \"a\",\n)\n\"\"\")\n    return rctx.repo_metadata(reproducible = True)\n";
+        assert_eq!(
+            cache_misses(&texts(&[("a.bzl", template)]), &[]),
+            Vec::<String>::new()
         );
     }
 

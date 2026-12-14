@@ -2317,6 +2317,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_tree_digest"
+version = "0.0.0"
+dependencies = [
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "dx_update"
 version = "0.0.0"
 dependencies = [

@@ -9,7 +9,7 @@ use dx_test_scratch::write;
 use dx_testing::cli::strings;
 
 use super::baseline::Baseline;
-use super::digest_table::{StatCache, scan_with};
+use dx_tree_digest::digest_table::{StatCache, scan_with};
 use std::time::SystemTime;
 
 #[test]

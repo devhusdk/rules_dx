@@ -549,6 +549,7 @@ filegroup(
         "//cli/test_wait:module_srcs",
         "//cli/tests/entrypoint:module_srcs",
         "//cli/tool_resolve:module_srcs",
+        "//cli/tree_digest:module_srcs",
         "//cli/update:module_srcs",
         "//cli/web_server:module_srcs",
         "//cli/worktree:module_srcs",

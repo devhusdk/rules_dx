@@ -65,6 +65,15 @@ mod tests {
                 .expect("run launcher")
         }
 
+        fn place_built_dx(&self) {
+            let dir = self.workspace.path().join("bazel-bin/cli/cli");
+            fs::create_dir_all(&dir).expect("bazel-bin");
+            dx_testing::copy_executable(
+                &dx_testing::env_file("DX_FAKE_BIN"),
+                &dir.join(dx_path::host::host_filename("dx")),
+            );
+        }
+
         fn stub_bazel() -> (dx_test_scratch::TempDir, PathBuf) {
             let bin = dx_test_scratch::tempdir("dx-shim-");
             let log = bin.path().join("calls");
@@ -238,9 +247,37 @@ mod tests {
             format!("module(name = \"rules_dx\")\n{}", module(VERSION)),
         )
         .expect("override");
-        dx_testing::assert_success(&fixture.run_with_bazel(bin.path(), &["b"]));
+        fixture.place_built_dx();
+        let output = fixture.run_with_bazel(bin.path(), &["b"]);
+        dx_testing::assert_success(&output);
+        assert_eq!(stdout(&output), "shim=1\narg=[b]\n");
         let calls = fs::read_to_string(log).expect("log");
-        assert_eq!(calls, "run @rules_dx//:dx -- a\nrun //cli/cli:dx -- b\n");
+        assert_eq!(calls, "run @rules_dx//:dx -- a\nbuild //cli/cli:dx\n");
+        assert_eq!(fixture.server.hits(), 0usize);
+    }
+
+    #[test]
+    fn the_rules_dx_repo_rebuilds_dx_only_when_its_tree_changes() {
+        let fixture = Fixture::new();
+        let root = fixture.workspace.path();
+        let (bin, log) = Fixture::stub_bazel();
+        fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
+        fs::write(root.join("main.rs"), "fn main() {}\n").expect("source");
+        fixture.place_built_dx();
+        let run = |arg: &str| {
+            let output = fixture.run_with_bazel(bin.path(), &[arg]);
+            dx_testing::assert_success(&output);
+            assert_eq!(stdout(&output), format!("shim=1\narg=[{arg}]\n"));
+            fs::read_to_string(&log).expect("log")
+        };
+        let built = "build //cli/cli:dx\n";
+        assert_eq!(run("one"), built);
+        assert_eq!(run("two"), built);
+        fs::write(root.join("main.rs"), "fn main() { edited() }\n").expect("edit");
+        assert_eq!(run("three"), built.repeat(2));
+        assert_eq!(run("four"), built.repeat(2));
+        fs::write(root.join("new.rs"), "\n").expect("add");
+        assert_eq!(run("five"), built.repeat(3));
         assert_eq!(fixture.server.hits(), 0usize);
     }
 
@@ -315,14 +352,14 @@ mod tests {
         assert!(!src.join("marker").exists());
         assert_eq!(fs::read_to_string(src.join("other")).expect("other"), "two");
 
-        assert_eq!(run(&["check"]), "");
+        assert_eq!(
+            run(&["check"]),
+            format!("shim=1 cwd={} check\n", here.display())
+        );
         let calls = fs::read_to_string(&log).expect("log");
         assert_eq!(
             calls,
-            format!(
-                "{built}{built}{} run //cli/cli:dx -- check\n",
-                here.display()
-            )
+            format!("{built}{built}{} build //cli/cli:dx\n", here.display())
         );
     }
 

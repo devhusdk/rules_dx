@@ -306,7 +306,7 @@ pub fn scan_with(
     let scanned = nanos(now);
     let mut files = Vec::new();
     let mut entries = Vec::new();
-    for rel in dx_adopt::tree_paths(root) {
+    for rel in crate::tree_paths(root) {
         let full = root.join(&rel);
         let Some(meta) = ok_or_vanished(&full, fs::symlink_metadata(&full))? else {
             continue;
@@ -505,3 +505,7 @@ impl<'bytes> Reader<'bytes> {
             .ok_or(DigestTableError::Malformed)
     }
 }
+
+#[cfg(test)]
+#[path = "digest_table_tests.rs"]
+mod tests;

@@ -290,7 +290,10 @@ How it picks and runs dx:
    `local_path_override`, `git_override` or `archive_override` exists, or
    there is no `bazel_dep` line, or the dep spans several lines or is not a
    literal. In the rules_dx repo itself it
-   runs `bazel run //cli/cli:dx -- ...` for every command. The one exception
+   runs `bazel build //cli/cli:dx` and then `bazel-bin/cli/cli/dx`. It skips
+   Bazel when nothing changed since that build: the same files in the
+   checkout, rc files, `BAZEL*` variables and startup options, and the same
+   built binary. It keeps that record in `.dx/local/launcher`. The one exception
    is `dx worktree ...` in the main checkout, where `.git` is a directory:
    the shim copies the committed `HEAD` tree to `<cache>/source/<id>/src`,
    runs `bazel --max_idle_secs=600 build //cli/cli:dx` there, and runs

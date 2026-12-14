@@ -2,13 +2,13 @@ use super::baseline::{
     Baseline, BaselineStore as _, LocalBaselineStore, ModuleState, baseline_id, baseline_key,
     compare, head_state,
 };
-use super::digest_table::{StatCache, Table, scan_with};
 use super::repo_digest::{RepoDigests, repo_digests};
 use crate::resolve::{FakeQuery, NeverQuery};
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_test_scratch::write;
 use dx_testing::cli::strings;
+use dx_tree_digest::digest_table::{StatCache, Table, scan_with};
 use std::path::Path;
 use std::time::SystemTime;
 

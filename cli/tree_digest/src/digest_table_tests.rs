@@ -1,4 +1,4 @@
-use super::digest_table::{DigestTableError, StatCache, Table, diff, digests_of, scan, scan_with};
+use super::{DigestTableError, StatCache, Table, diff, digests_of, scan, scan_with};
 use dx_os_sys_core::fs as os_fs;
 use dx_test_scratch::{tempdir, write};
 use std::fs;

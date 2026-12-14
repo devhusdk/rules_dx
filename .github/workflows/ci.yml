@@ -70,9 +70,9 @@ jobs:
           SCOPE: ${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage --affected --output=json') || '--affected --output=json' }}
         run: |
           mkdir -p "$DX_PROFILE_DIR"
-          (while :; do
+          (set +e +o pipefail; while :; do
             echo "t=$(date +%s) $(sysctl -n vm.swapusage | awk '{print "swap_used=" $6}') $(vm_stat | awk -F: '/compressor|Decompressions|Swapouts|Pageouts|Pages free/ {gsub(/[ .]/,"",$1); gsub(/[ .]/,"",$2); printf "%s=%s ", $1, $2}')"
-            ps -axo rss=,comm= | sort -rn | head -n 6 | awk '{printf "  %d MB %s\n", $1/1024, $2}'
+            ps -axo rss=,comm= | sort -rn 2>/dev/null | head -n 6 | awk '{printf "  %d MB %s\n", $1/1024, $2}'
             sleep 5
           done) > "$DX_PROFILE_DIR/mem.txt" 2>&1 &
           tools/ci/disk_watch.sh tools/ci/check.sh

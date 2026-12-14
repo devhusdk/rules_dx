@@ -35,6 +35,17 @@ def _compile_flags(ctx, cc_toolchain, requested, action_name = ACTION_NAMES.cpp_
     )
     return [f for f in flags if f in keep]
 
+def _link_line(cc_toolchain, config, action_name, output_file):
+    return cc_common.get_memory_inefficient_command_line(
+        feature_configuration = config,
+        action_name = action_name,
+        variables = cc_common.create_link_variables(
+            cc_toolchain = cc_toolchain,
+            feature_configuration = config,
+            output_file = output_file,
+        ),
+    )
+
 def _env(config, action, variables):
     return cc_common.get_environment_variables(
         feature_configuration = config,
@@ -79,6 +90,17 @@ def _msvc_toolchain_subject_impl(ctx):
         variables = link_variables,
     )
     fields["dll_link.has_dll_flag"] = str("/DLL" in dll_line)
+    fields["flags.brepro"] = " ".join([
+        key
+        for key, line in [
+            ("c_compile", _compile_flags(ctx, cc_toolchain, [], ACTION_NAMES.c_compile, ["/Brepro"])),
+            ("cpp_compile", _compile_flags(ctx, cc_toolchain, [], ACTION_NAMES.cpp_compile, ["/Brepro"])),
+            ("archive", _link_line(cc_toolchain, config, ACTION_NAMES.cpp_link_static_library, "a.lib")),
+            ("exe_link", _link_line(cc_toolchain, config, ACTION_NAMES.cpp_link_executable, "a.exe")),
+            ("dll_link", dll_line),
+        ]
+        if "/Brepro" in line
+    ]) or "none"
     fields["cc.compiler"] = cc_toolchain.compiler
     fields["cc.cpu"] = cc_toolchain.cpu
     fields["cc.target_system"] = cc_toolchain.target_gnu_system_name

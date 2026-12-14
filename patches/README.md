@@ -233,6 +233,15 @@ directly by `//` parses (baz-scm/gomod-parser#52, merged) with `glued_comment.pa
 rules_dx's own `dx_crates` and needs nothing from consumers. Remove it once a
 gomod-parser release after 0.6.0 carries the fix.
 
+## cxx-qt-gen (crate annotation)
+
+`MODULE.bazel` patches cxx-qt-gen 0.10.0 with `generated_code_lints.patch` so
+the code a `#[cxx_qt::bridge]` expands to passes `dx lint`: the hidden signal
+helpers use call-site spans, and the Box-returning constructor functions allow
+`clippy::unnecessary_box_returns` on the shim CXX wraps them in (KDAB/cxx-qt#1530).
+It is applied to the `dx_crates` that `qt_rust_library` builds against, so
+consumers get it too. Remove it once a cxx-qt-gen release carries the fix.
+
 ## actionlint (go_deps module)
 
 `MODULE.bazel` patches actionlint v1.7.13-0.20260419144658-011a6d15e749 with `yaml_v4.patch` so it compiles against `go.yaml.in/yaml/v4` v4.0.0, which the shared go_deps hub resolves (rhysd/actionlint#783). It is applied to rules_dx's own build and needs nothing from consumers. Remove it once an actionlint release requires yaml v4.0.0.

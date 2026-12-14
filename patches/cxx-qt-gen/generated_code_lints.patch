@@ -1,0 +1,112 @@
+Upstream: KDAB/cxx-qt#1530
+--- a/src/generator/naming/signals.rs
++++ b/src/generator/naming/signals.rs
+@@ -3,6 +3,7 @@
+ //
+ // SPDX-License-Identifier: MIT OR Apache-2.0
+ use crate::{naming::Name, parser::signals::ParsedSignal};
++use proc_macro2::Span;
+ use quote::format_ident;
+ use syn::{Ident, Result};
+ 
+@@ -75,7 +76,8 @@
+         let connect_name = Name::new(format_ident!(
+             "{}_{}",
+             qobject_name.rust_unqualified(),
+-            idents.connect_name.rust_unqualified()
++            idents.connect_name.rust_unqualified(),
++            span = Span::call_site()
+         ))
+         .with_cxx_name(format!(
+             "{}_{}",
+--- a/src/generator/rust/constructor.rs
++++ b/src/generator/rust/constructor.rs
+@@ -79,6 +79,7 @@
+         extern "Rust" {
+             #[cxx_name = "createRs"]
+             #[namespace = #namespace_internals]
++            #[allow(clippy::unnecessary_box_returns)]
+             #(#cfgs)*
+             fn #create_rs_ident() -> Box<#rust_struct_ident>;
+         }
+@@ -396,6 +397,7 @@
+ 
+                     #[namespace = #namespace_internals]
+                     #[cxx_name = #new_cxx]
++                    #[allow(clippy::unnecessary_box_returns)]
+                     #new_safety fn #new_rust #new_lifetime (args: #new_arguments_rust #new_lifetime) -> Box<#rust_struct_name_rust>;
+ 
+                     #[namespace = #namespace_internals]
+--- a/src/generator/rust/signals.rs
++++ b/src/generator/rust/signals.rs
+@@ -135,9 +135,10 @@
+         });
+     }
+ 
++    // The helpers below are internal to CXX-Qt, so they use call-site spans rather than the span of
++    // the signal. Lints then treat them as macro generated code instead of code the user wrote.
+     cxx_mod_contents.extend(vec![
+-        parse_quote_spanned! {
+-            span=>
++        parse_quote! {
+             #(#cfgs)*
+             unsafe extern "C++" {
+                 #[doc(hidden)]
+@@ -150,8 +151,7 @@
+                 fn #free_connect_ident_rust(self_value: #self_type_cxx, signal_handler: #signal_handler_alias, conn_type: CxxQtConnectionType) -> CxxQtQMetaObjectConnection;
+             }
+         },
+-        parse_quote_spanned! {
+-            span=>
++        parse_quote! {
+             #[namespace = #namespace_str]
+             #(#cfgs)*
+             extern "Rust" {
+@@ -204,27 +204,23 @@
+                     }
+                 }
+             },
+-            parse_quote_spanned! {
+-                span =>
++            parse_quote! {
+                 #(#cfgs)*
+                 #[doc(hidden)]
+                 pub struct #closure_struct {}
+             },
+-            parse_quote_spanned! {
+-                span =>
++            parse_quote! {
+                 #(#cfgs)*
+                 impl cxx_qt::signalhandler::CxxQtSignalHandlerClosure for #closure_struct {
+                     type Id = cxx::type_id!(#signal_handler_alias_namespaced_str);
+                     type FnType = dyn FnMut(#self_type_qualified, #(#parameters_qualified_type),*) + Send;
+                 }
+             },
+-            parse_quote_spanned! {
+-                span =>
++            parse_quote! {
+                 #(#cfgs)*
+                 use core::mem::drop as #signal_handler_drop;
+             },
+-            parse_quote_spanned! {
+-                span =>
++            parse_quote! {
+                 #(#cfgs)*
+                 fn #signal_handler_call(
+                     handler: &mut cxx_qt::signalhandler::CxxQtSignalHandler<#closure_struct>,
+@@ -234,13 +230,11 @@
+                     handler.closure()(self_value, #(#parameters_name),*);
+                 }
+             },
+-            parse_quote_spanned! {
+-                span =>
++            parse_quote! {
+                 #(#cfgs)*
+                 cxx_qt::static_assertions::assert_eq_align!(cxx_qt::signalhandler::CxxQtSignalHandler<#closure_struct>, usize);
+             },
+-            parse_quote_spanned! {
+-                span =>
++            parse_quote! {
+                 #(#cfgs)*
+                 cxx_qt::static_assertions::assert_eq_size!(cxx_qt::signalhandler::CxxQtSignalHandler<#closure_struct>, [usize; 2]);
+             },

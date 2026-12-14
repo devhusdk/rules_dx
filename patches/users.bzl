@@ -32,6 +32,7 @@ USER_MODULES = {
     "rules_py": "rules_py",
     "rules_python": "rules_python",
     "rules_rs": "rules_rs",
+    "rules_shell": "rules_shell",
     "rules_swift": "rules_swift",
     "windows_support": "windows_support",
     "with_cfg.bzl": "with_cfg",

@@ -1,0 +1,28 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_shell//shell/toolchains:sh_toolchain.bzl", "sh_toolchain")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+sh_toolchain(
+    name = "sh",
+    launcher = "@bazel_tools//tools/launcher",
+    shell = "//core/msys2:bash",
+)
+
+toolchain(
+    name = "sh_toolchain",
+    target_compatible_with = ["@platforms//os:windows"],
+    toolchain = ":sh",
+    toolchain_type = "@rules_shell//shell:toolchain_type",
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

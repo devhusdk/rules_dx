@@ -1,6 +1,5 @@
 """Windows launcher toolchains that build Bazel's launcher against the MSVC STL."""
 
-load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("//core:platform_key.bzl", "platform_constraints", "platform_cpu")
 
 visibility(["//cc/tests"])
@@ -32,15 +31,9 @@ msvcstl_launcher = rule(
     },
 )
 
-def launcher_cpus(host_constraints):
-    """Returns the Windows CPUs that Bazel's prebuilt launcher does not cover."""
-    if "@platforms//os:windows" not in host_constraints:
-        return sorted(_CPUS)
-    return sorted([cpu for cpu in _CPUS if "@platforms//cpu:" + cpu not in host_constraints])
-
 def launcher_toolchains(name):
-    """Declares an msvcstl launcher toolchain per uncovered Windows CPU."""
-    for cpu in launcher_cpus(HOST_CONSTRAINTS):
+    """Declares an msvcstl launcher toolchain per Windows CPU that no registered Windows execution platform's prebuilt launcher covers."""
+    for cpu in sorted(_CPUS):
         prefix = name + "_" + _CPUS[cpu]
         native.platform(
             name = prefix + "_msvcstl",
@@ -56,6 +49,7 @@ def launcher_toolchains(name):
         native.toolchain(
             name = prefix,
             target_compatible_with = platform_constraints(_CPUS[cpu]) + ["@llvm//constraints/cxxstdlib:libcxx"],
+            target_settings = [Label("//core/exec:no_" + _CPUS[cpu])],
             toolchain = ":" + prefix + "_binary",
             toolchain_type = "@bazel_tools//tools/launcher:launcher_toolchain_type",
         )

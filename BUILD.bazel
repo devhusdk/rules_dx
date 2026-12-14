@@ -565,6 +565,7 @@ filegroup(
         "//core/env/private/stubs:module_srcs",
         "//core/env/private/tools/env_shard:module_srcs",
         "//core/env/tests:module_srcs",
+        "//core/exec:module_srcs",
         "//core/hermetic_launcher:module_srcs",
         "//core/modules:module_srcs",
         "//core/msys2:module_srcs",

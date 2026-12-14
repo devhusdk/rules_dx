@@ -1,26 +1,19 @@
 """Execution platforms and toolchains Swift targets build with."""
 
-load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("//core:platform.bzl", "prepend_toolchains")
 
 _EXEC = "//command_line_option:extra_execution_platforms"
 _TOOLCHAINS = "//command_line_option:extra_toolchains"
+_EXEC_HOST = str(Label("//swift/private/platforms:exec_host"))
 
-def swift_exec_platform(platform, host_constraints):
-    """Returns the execution platform that builds for a platform."""
-    if "@platforms//os:linux" not in host_constraints:
-        return platform
-    cpu = "aarch64" if "@platforms//cpu:aarch64" in host_constraints else "x86_64"
-    return str(Label("//swift/private/platforms:exec_linux_" + cpu))
-
-def swift_platform_settings(settings, attr, platforms, host_constraints = HOST_CONSTRAINTS):
-    """Returns the execution platforms and toolchains for Swift."""
+def swift_platform_settings(settings, attr, platforms):
+    """Returns the execution platforms and toolchains for Swift: the host, then the requested platform."""
     toolchains = prepend_toolchains(attr._swift_extra_toolchains, settings[_TOOLCHAINS])
     if len(platforms) == 0:
         return {_EXEC: settings[_EXEC], _TOOLCHAINS: toolchains}
-    exec_platform = swift_exec_platform(platforms[0], host_constraints)
+    first = [_EXEC_HOST] + [p for p in [str(platforms[0])] if p != _EXEC_HOST]
     return {
-        _EXEC: [exec_platform] + [str(p) for p in settings[_EXEC] if str(p) != exec_platform],
+        _EXEC: first + [str(p) for p in settings[_EXEC] if str(p) not in first],
         _TOOLCHAINS: toolchains,
     }
 

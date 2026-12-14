@@ -1,8 +1,19 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core/exec:defs.bzl", "exec_probe_toolchains")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":defs.bzl", "launcher_toolchains")
 
 launcher_toolchains(name = "launcher")
+
+exec_probe_toolchains(
+    name = "exec_probes",
+    keys = [
+        "linux_arm64",
+        "linux_x86_64",
+        "windows_arm64",
+        "windows_x86_64",
+    ],
+)
 
 filegroup(
     name = "module_srcs",

@@ -1,7 +1,8 @@
 use super::{
-    ActionCounts, FailureFacts, FindingCounts, FinishedCounts, GenerationDetail, PhaseWall,
-    command_finished, command_started, error_event, failure_event, generation_error_event,
-    operation_event, quality_started, report_event, schema, selection_event,
+    ActionCounts, FailureFacts, FindingCounts, FinishedCounts, GenerationDetail, MnemonicCpu,
+    PhaseWall, command_finished, command_started, error_event, failure_event,
+    generation_error_event, operation_event, quality_started, report_event, schema,
+    selection_event,
 };
 use crate::diagnostics::Excerpt;
 use serde_json::Value;
@@ -327,7 +328,16 @@ fn finished_renders_bes_url_and_phase_walls() {
                 }),
                 phase: "test".to_owned(),
                 wall_ms: 134_000,
+                ..PhaseWall::default()
             },
+            PhaseWall::new("build".to_owned(), 90, None).with_build(
+                Some(60),
+                vec![MnemonicCpu {
+                    cpu_ms: 40,
+                    executed: 2,
+                    mnemonic: "Rustc".to_owned(),
+                }],
+            ),
             PhaseWall {
                 phase: "lint".to_owned(),
                 wall_ms: 5,
@@ -342,6 +352,7 @@ fn finished_renders_bes_url_and_phase_walls() {
         event["phases"],
         serde_json::json!([
             {"phase": "test", "wall_ms": 134_000u64, "processes": {"total": 2u64, "by_kind": {"local": 2u64}}},
+            {"phase": "build", "wall_ms": 90u64, "critical_path_ms": 60u64, "mnemonics": [{"mnemonic": "Rustc", "cpu_ms": 40u64, "executed": 2u64}]},
             {"phase": "lint", "wall_ms": 5u64},
         ])
     );

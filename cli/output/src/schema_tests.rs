@@ -2,14 +2,15 @@ use crate::{
     ActionCounts, BuildFailureEvent, CapabilityEvent, ChangeEffect, ChangeEvent, ChangeKind,
     ChangedLineCoverageEvent, ConfigFileEvent, CoverageEvent, DiagnosticEvent, EVENTS, Edit,
     Excerpt, FailureDiagnostic, FailureFacts, FailureRelated, FamilyToolsEvent, FindingRecord,
-    FinishedCounts, GenerationDetail, NoticeEvent, Origin, OwnedFileEvent, PackageRef, PhaseWall,
-    PlanFindingEvent, Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR, ServerRss, Severity,
-    SlotEvent, StatusEvent, SummaryEvent, TestCase, TestCounts, TestOutcome, build_failure_event,
-    capability_event, change_event, changed_line_coverage_event, command_finished, command_started,
-    config_file_event, coverage_event, diagnostic_event, error_event, failure_event,
-    family_tools_event, finding_value, generation_error_event, init_plan_event, nest_phase_event,
-    notice_event, notice_value, operation_event, owned_file_event, report_event, selection_event,
-    slot_event, status_event, summary_event, test_outcome_event, with_correlation,
+    FinishedCounts, GenerationDetail, MnemonicCpu, NoticeEvent, Origin, OwnedFileEvent, PackageRef,
+    PhaseWall, PlanFindingEvent, Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR, ServerRss,
+    Severity, SlotEvent, StatusEvent, SummaryEvent, TestCase, TestCounts, TestOutcome,
+    build_failure_event, capability_event, change_event, changed_line_coverage_event,
+    command_finished, command_started, config_file_event, coverage_event, diagnostic_event,
+    error_event, failure_event, family_tools_event, finding_value, generation_error_event,
+    init_plan_event, nest_phase_event, notice_event, notice_value, operation_event,
+    owned_file_event, report_event, selection_event, slot_event, status_event, summary_event,
+    test_outcome_event, with_correlation,
 };
 use jsonschema::draft202012;
 use serde_json::{Value, json};
@@ -55,11 +56,17 @@ fn finished() -> Value {
         diagnostics: Some([1, 2, 3]),
         effects: Some([1, 0]),
         findings: None,
-        phases: vec![PhaseWall {
-            actions: Some(ActionCounts::default()),
-            phase: "test".to_owned(),
-            wall_ms: 1500,
-        }],
+        phases: vec![
+            PhaseWall::new("test".to_owned(), 1500, Some(ActionCounts::default())),
+            PhaseWall::new("build".to_owned(), 900, None).with_build(
+                Some(600),
+                vec![MnemonicCpu {
+                    cpu_ms: 400,
+                    executed: 3,
+                    mnemonic: "Rustc".to_owned(),
+                }],
+            ),
+        ],
         results_complete: Some(true),
         run_id: Some("r1".to_owned()),
         tests: Some(TestCounts::default()),

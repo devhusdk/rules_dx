@@ -183,18 +183,26 @@ fn check_text_prints_the_bes_url_once_and_a_line_per_phase() {
         .iter()
         .filter_map(|line| line.strip_prefix("dx: phase ")?.split(':').next())
         .collect();
-    assert_eq!(labels, ["generate", "format", "lint", "typecheck"], "{err}");
-    let format = lines
-        .iter()
-        .find(|line| line.contains("phase format"))
-        .expect("format");
     assert_eq!(
-        format.split_once(", ").map(|(_, processes)| processes),
+        labels,
+        ["generate", "build", "format", "lint", "typecheck"],
+        "{err}"
+    );
+    let processes = |phase: &str| {
+        lines
+            .iter()
+            .find(|line| line.starts_with(&format!("dx: phase {phase}:")))
+            .and_then(|line| line.split_once(", "))
+            .map(|(_, processes)| processes)
+    };
+    assert_eq!(
+        processes("build"),
         Some("9 processes: 2 disk cache hit, 3 remote cache hit, 4 linux-sandbox"),
         "{err}"
     );
+    assert_eq!(processes("format"), None, "{err}");
     let url = err.find("dx: BES results:").expect("url");
-    assert!(url < err.find("dx: phase format").expect("format"), "{err}");
+    assert!(url < err.find("dx: phase build").expect("build"), "{err}");
 }
 
 #[test]
@@ -232,12 +240,50 @@ fn check_json_carries_the_bes_url_and_phase_times() {
         .iter()
         .filter_map(|entry| entry["phase"].as_str())
         .collect();
-    assert_eq!(names, ["generate", "format", "lint", "typecheck"], "{out}");
+    assert_eq!(
+        names,
+        ["generate", "build", "format", "lint", "typecheck"],
+        "{out}"
+    );
     assert!(
         phases.iter().all(|phase| phase["wall_ms"].is_u64()),
         "{out}"
     );
     assert_eq!(phases[1]["processes"]["total"], 9i32, "{out}");
+    assert!(phases[2].get("processes").is_none(), "{out}");
+}
+
+#[test]
+fn check_json_breaks_the_shared_build_down_by_mnemonic() {
+    let mut harness = Harness::umbrella_clean("umbrella-check-phase-mnemonics");
+    harness.build_metrics = Some(String::from(
+        r#"{"id":{"buildMetrics":{}},"buildMetrics":{"timingMetrics":{"criticalPathTime":"1.250s"},"actionSummary":{"actionData":[{"mnemonic":"Clippy","actionsExecuted":"2","userTime":"0.300s","systemTime":"0.100s"},{"mnemonic":"Rustc","actionsExecuted":"3","userTime":"2s","systemTime":"0.500s"},{"mnemonic":"CopyFile","actionsExecuted":"0"}]}},"lastMessage":true}"#,
+    ));
+    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let events = json_events(&out);
+    let finished = events.last().expect("last");
+    let phases = finished["phases"].as_array().expect("phases");
+    let build = phases
+        .iter()
+        .find(|phase| phase["phase"] == "build")
+        .expect("build");
+    assert_eq!(build["critical_path_ms"], 1250i32, "{out}");
+    assert_eq!(
+        build["mnemonics"],
+        serde_json::json!([
+            {"mnemonic": "Rustc", "cpu_ms": 2500i32, "executed": 3i32},
+            {"mnemonic": "Clippy", "cpu_ms": 400i32, "executed": 2i32},
+        ]),
+        "{out}"
+    );
+    assert!(
+        phases
+            .iter()
+            .filter(|phase| phase["phase"] != "build")
+            .all(|phase| phase.get("mnemonics").is_none()),
+        "{out}"
+    );
 }
 
 #[test]

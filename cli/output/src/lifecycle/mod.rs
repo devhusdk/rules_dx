@@ -26,8 +26,9 @@ pub use finished::{command_finished, write_event};
 pub use types::{
     ActionCounts, BuildFailureEvent, CapabilityEvent, ChangedLineCoverageEvent, ConfigFileEvent,
     CoverageEvent, FailureDiagnostic, FailureFacts, FailureRelated, FamilyToolsEvent,
-    FindingCounts, FinishedCounts, GenerationDetail, OwnedFileEvent, PhaseWall, PlanFindingEvent,
-    ServerRss, SlotEvent, StatusEvent, SummaryEvent, TestCase, TestCounts, TestOutcome,
+    FindingCounts, FinishedCounts, GenerationDetail, MnemonicCpu, OwnedFileEvent, PhaseWall,
+    PlanFindingEvent, ServerRss, SlotEvent, StatusEvent, SummaryEvent, TestCase, TestCounts,
+    TestOutcome,
 };
 
 pub const SCHEMA_MAJOR: u64 = 4;

@@ -346,6 +346,11 @@ impl ActionTally {
     }
 
     #[inline]
+    pub fn restore_phase(&self, counts: Option<ActionCounts>) {
+        *self.phase.borrow_mut() = counts;
+    }
+
+    #[inline]
     pub fn take_unshown_bes_url(&self) -> Option<String> {
         let url = self
             .bes_url
@@ -660,9 +665,9 @@ pub fn print_phase(
     output: OutputMode,
     tally: &ActionTally,
     (label, elapsed): (&str, Duration),
+    counts: Option<ActionCounts>,
     err: &mut dyn Write,
 ) -> Option<ActionCounts> {
-    let counts = tally.take_phase();
     let unshown = tally.take_unshown_bes_url();
     if !dx_output::dx_text_visible(&output) {
         return counts;

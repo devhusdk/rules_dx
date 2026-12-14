@@ -1,0 +1,146 @@
+Upstream: bazel-contrib/rules_dotnet#671
+diff -ruN a/dotnet/private/transitions/bootstrap_tool_transition.bzl b/dotnet/private/transitions/bootstrap_tool_transition.bzl
+--- a/dotnet/private/transitions/bootstrap_tool_transition.bzl
++++ b/dotnet/private/transitions/bootstrap_tool_transition.bzl
+@@ -11,18 +11,18 @@
+     "//dotnet/private/transitions:common.bzl",
+     "FRAMEWORK_COMPATABILITY_TRANSITION_OUTPUTS",
+     "FRAMEWORK_FROM_CONSUMER",
++    "HOST_RID",
+     "NO_READY_TO_RUN",
+     "TFM_RID_TRANSITION_OUTPUTS",
+-    "platform_to_rid",
+     "rid_compatability_transition_outputs",
+ )
+ 
+-def _impl(_settings, attr):
++def _impl(settings, attr):
+     if len(attr.target_frameworks) != 1:
+         fail("{} is a tool of rules_dotnet's, so its `target_frameworks` names the one framework it builds for".format(attr.name))
+ 
+     tfm = attr.target_frameworks[0]
+-    rid = platform_to_rid()
++    rid = settings[HOST_RID]
+     return dicts.add(
+         {"//dotnet:target_framework": tfm, "//dotnet:rid": rid, FRAMEWORK_FROM_CONSUMER: True},
+         FRAMEWORK_COMPATABILITY_TRANSITION_OUTPUTS[tfm],
+@@ -32,6 +32,6 @@
+ 
+ bootstrap_tool_transition = transition(
+     implementation = _impl,
+-    inputs = [],
++    inputs = [HOST_RID],
+     outputs = TFM_RID_TRANSITION_OUTPUTS,
+ )
+diff -ruN a/dotnet/private/transitions/BUILD.bazel b/dotnet/private/transitions/BUILD.bazel
+--- a/dotnet/private/transitions/BUILD.bazel
++++ b/dotnet/private/transitions/BUILD.bazel
+@@ -1,5 +1,14 @@
+ load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+-load("@bazel_skylib//rules:common_settings.bzl", "bool_setting")
++load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "string_setting")
++load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
++load(":common.bzl", "constraints_to_rid")
++
++# The RID of the host. See HOST_RID in common.bzl.
++string_setting(
++    name = "host_rid",
++    build_setting_default = constraints_to_rid(HOST_CONSTRAINTS),
++    visibility = ["//visibility:public"],
++)
+ 
+ # Set on the edges from a .NET target to its dependencies, so that each picks
+ # the framework its consumer can use. See tfm_transition.bzl.
+@@ -18,7 +27,6 @@
+         "//dotnet/private:common",
+         "//dotnet/private:portable_rids",
+         "@bazel_skylib//lib:sets",
+-        "@platforms//host:constraints_lib",
+     ],
+ )
+ 
+diff -ruN a/dotnet/private/transitions/common.bzl b/dotnet/private/transitions/common.bzl
+--- a/dotnet/private/transitions/common.bzl
++++ b/dotnet/private/transitions/common.bzl
+@@ -1,7 +1,6 @@
+ "Common functionality for transitions"
+ 
+ load("@bazel_skylib//lib:sets.bzl", "sets")
+-load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
+ load(
+     "//dotnet/private:common.bzl",
+     "FRAMEWORK_COMPATIBILITY",
+@@ -35,15 +34,24 @@
+                              ["//dotnet:rid_compatible_%s" % rid for rid in PORTABLE_RUNTIME_GRAPH.keys()] + \
+                              NO_READY_TO_RUN.keys()
+ 
+-def platform_to_rid():
+-    """Determines the .Net runtime identifier (RID) of the host that Bazel is running on.
++# The RID of the host Bazel runs on. The host's constraints are read once, by
++# the BUILD file that declares this setting, so that the transitions take the
++# RID as an input instead of loading @platforms//host into every rule that
++# uses them.
++HOST_RID = "//dotnet/private/transitions:host_rid"
++
++def constraints_to_rid(constraints):
++    """Determines the .Net runtime identifier (RID) of a platform.
++
++    Args:
++        constraints: The constraint values of the platform, e.g. HOST_CONSTRAINTS.
+ 
+     Returns:
+-        The .Net RID of the host platform, e.g. "osx-arm64", "linux-x64" or "win-x64".
++        The .Net RID of the platform, e.g. "osx-arm64", "linux-x64" or "win-x64".
+     """
+     cpu_constraint = None
+     os_constraint = None
+-    for platform in HOST_CONSTRAINTS:
++    for platform in constraints:
+         if platform.startswith("@platforms//cpu"):
+             cpu_constraint = platform.split(":")[1]
+         if platform.startswith("@platforms//os"):
+diff -ruN a/dotnet/private/transitions/tfm_transition.bzl b/dotnet/private/transitions/tfm_transition.bzl
+--- a/dotnet/private/transitions/tfm_transition.bzl
++++ b/dotnet/private/transitions/tfm_transition.bzl
+@@ -15,6 +15,7 @@
+     "//dotnet/private/transitions:common.bzl",
+     "FRAMEWORK_COMPATABILITY_TRANSITION_OUTPUTS",
+     "FRAMEWORK_FROM_CONSUMER",
++    "HOST_RID",
+     "NATIVE_COMPILER",
+     "NO_READY_TO_RUN",
+     "PUBLISHED",
+@@ -22,7 +23,6 @@
+     "READY_TO_RUN_SHARED_FRAMEWORKS",
+     "TFM_RID_TRANSITION_OUTPUTS",
+     "TRIMMED",
+-    "platform_to_rid",
+     "rid_compatability_transition_outputs",
+ )
+ 
+@@ -87,7 +87,7 @@
+             runtime_identifier = netframework_runtime_identifier(runtime_identifier)
+     elif runtime_identifier == "base":
+         # Nothing above this target picked one.
+-        runtime_identifier = platform_to_rid()
++        runtime_identifier = settings[HOST_RID]
+ 
+         # .NET Framework only runs on Windows, whatever platform builds it.
+         if is_netframework(transitioned_tfm):
+@@ -102,7 +102,7 @@
+ 
+ tfm_transition = transition(
+     implementation = _impl,
+-    inputs = ["//dotnet:target_framework", "//dotnet:rid", FRAMEWORK_FROM_CONSUMER] + NO_READY_TO_RUN.keys(),
++    inputs = ["//dotnet:target_framework", "//dotnet:rid", FRAMEWORK_FROM_CONSUMER, HOST_RID] + NO_READY_TO_RUN.keys(),
+     outputs = TFM_RID_TRANSITION_OUTPUTS,
+ )
+ 
+@@ -140,6 +140,6 @@
+ # `native_tools`, the native compiler for the binary's framework.
+ publish_binary_transition = transition(
+     implementation = _publish_binary_impl,
+-    inputs = ["//dotnet:target_framework", "//dotnet:rid", FRAMEWORK_FROM_CONSUMER] + NO_READY_TO_RUN.keys(),
++    inputs = ["//dotnet:target_framework", "//dotnet:rid", FRAMEWORK_FROM_CONSUMER, HOST_RID] + NO_READY_TO_RUN.keys(),
+     outputs = TFM_RID_TRANSITION_OUTPUTS,
+ )

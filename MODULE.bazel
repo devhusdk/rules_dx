@@ -815,7 +815,10 @@ register_toolchains("//apple/private/toolchain:all")
 
 register_toolchains("//dart/private/toolchain:all")
 
-register_toolchains("//flutter/private/toolchain:all")
+register_toolchains(
+    "//flutter/private/toolchain:all",
+    "@dx_toolchains//flutter:all",
+)
 
 register_toolchains("//toolchains/powershell:all")
 
@@ -1159,6 +1162,7 @@ dx_pins.archive(
         "//patches/rules_dotnet:fsharp_pdb_path.patch",
         "//patches/rules_dotnet:exec_compiler_wrapper.patch",
         "//patches/rules_dotnet:cc_common_bzl_library.patch",
+        "//patches/rules_dotnet:host_rid_setting.patch",
     ],
     pins = "//dotnet:pins.json",
 )
@@ -2130,6 +2134,7 @@ single_version_override(
     patches = [
         "//patches/rules_flutter:lock_extension.patch",
         "//patches/rules_flutter:registered_toolchains_lazy.patch",
+        "//patches/rules_flutter:local_machine_toolchain.patch",
     ],
     version = "0.4.0",
 )
@@ -2210,6 +2215,10 @@ dx_toolchains = use_extension("//core/private:toolchains_hub.bzl", "dx_toolchain
 dx_toolchains.package(
     name = "cuda",
     build = "//cuda/private:toolchains.BUILD.bazel",
+)
+dx_toolchains.package(
+    name = "flutter",
+    build = "//flutter/private/toolchain:local_machine.BUILD.bazel",
 )
 dx_toolchains.package(
     name = "julia",
@@ -2770,6 +2779,12 @@ single_version_override(
 
 # floor: equals tested
 bazel_dep(name = "aspect_rules_ts", version = "3.10.1")
+single_version_override(
+    module_name = "aspect_rules_ts",
+    patch_strip = 1,
+    patches = ["//patches/aspect_rules_ts:exec_platform_os.patch"],
+    version = "3.10.1",
+)
 
 # floor: equals tested
 bazel_dep(name = "aspect_rules_jest", version = "0.26.0")
@@ -3921,7 +3936,7 @@ qt.msvc_runtime(
     notice = "@dx_msvc//:vcruntime_NOTICE.txt",
     runtime = "@dx_msvc_runtime//:BUILD.bazel",
 )
-use_repo(qt, "dx_qt", "qt_launcher")
+use_repo(qt, "dx_qt", "qt_host", "qt_launcher")
 
 rules_kotlin_extensions = use_extension("@rules_kotlin//src/main/starlark/core/repositories:bzlmod_setup.bzl", "rules_kotlin_extensions")
 use_repo(rules_kotlin_extensions, "btapi_impl", "com_github_google_ksp", "com_github_jetbrains_kotlin", "com_github_jetbrains_kotlin_git", "com_github_pinterest_ktlint", "jarjar", "kotlin_build_tools_api", "kotlinx_coroutines_core_jvm", "kotlinx_serialization_core_jvm", "kotlinx_serialization_json", "kotlinx_serialization_json_jvm")

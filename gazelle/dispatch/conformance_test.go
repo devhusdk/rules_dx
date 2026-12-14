@@ -27,6 +27,8 @@ type conformanceRow struct {
 	defs    string
 	inert   []string
 	oldSrcs []string
+	oldKind string
+	oldName string
 }
 
 const webScript = "export const x = 1;\n"
@@ -39,10 +41,12 @@ var conformanceRows = map[string]conformanceRow{
 	"cc": {
 		files: map[string]string{"demo.cc": "#include <string>\n"},
 		kind:  "cc_library", target: "demo", defs: "cc:defs.bzl",
+		oldSrcs: []string{"old.cc"},
 	},
 	"csharp": {
 		files: map[string]string{"Demo.cs": "namespace Demo;\n\nclass Demo\n"},
 		kind:  "csharp_library", target: "demo", defs: "@rules_dx//csharp:defs.bzl",
+		oldSrcs: []string{"Old.cs"},
 	},
 	"d": {
 		files: map[string]string{"demo.d": "module demo;\n"},
@@ -76,6 +80,7 @@ var conformanceRows = map[string]conformanceRow{
 	"fsharp": {
 		files: map[string]string{"Demo.fs": "namespace Demo\n\ntype Demo = class end\n"},
 		kind:  "fsharp_library", target: "demo", defs: "@rules_dx//fsharp:defs.bzl",
+		oldSrcs: []string{"Old.fs"},
 	},
 	"go": {
 		files: map[string]string{"demo.go": "package demo\n"},
@@ -89,6 +94,7 @@ var conformanceRows = map[string]conformanceRow{
 	"java": {
 		files: map[string]string{"Demo.java": "package demo;\n\npublic class Demo {}\n"},
 		kind:  "java_library", target: "demo", defs: "java:defs.bzl",
+		oldSrcs: []string{"Old.java"},
 	},
 	"javascript": {
 		files: map[string]string{"demo.js": "export const x = 1;\n"},
@@ -106,10 +112,12 @@ var conformanceRows = map[string]conformanceRow{
 	"kotlin": {
 		files: map[string]string{"Demo.kt": "package demo\n\nclass Demo\n"},
 		kind:  "kotlin_library", target: "demo", defs: "kotlin:defs.bzl",
+		oldSrcs: []string{"Old.kt"},
 	},
 	"lua": {
 		files: map[string]string{"demo.lua": "return {}\n"},
 		kind:  "lua_library", target: "demo", defs: "lua:defs.bzl",
+		oldSrcs: []string{"old.lua"},
 		inert:   []string{"demo.txt"},
 	},
 	"mdx": {
@@ -119,6 +127,7 @@ var conformanceRows = map[string]conformanceRow{
 	"ownership": {
 		files: map[string]string{"Dockerfile": "FROM scratch\n", "CMakeLists.txt": "project(demo)\n", "main.bicep": "targetScope = 'subscription'\n", "guide.adoc": "= Guide\n"},
 		kind:  "dockerfile_library", target: "dockerfile", defs: "dockerfile:defs.bzl",
+		oldKind: "sql_library", oldName: "sql",
 	},
 	"perl": {
 		files: map[string]string{"Demo.pm": "package Demo;\n1;\n"},
@@ -159,6 +168,7 @@ var conformanceRows = map[string]conformanceRow{
 	"python": {
 		files: map[string]string{"demo.py": "x = 1\n"},
 		kind:  "python_library", target: "demo", defs: "python:defs.bzl",
+		oldSrcs: []string{"old.py"},
 		inert:   []string{"notes.txt", "orphan.pyi"},
 	},
 	"rego": {
@@ -168,6 +178,7 @@ var conformanceRows = map[string]conformanceRow{
 	"ruby": {
 		files: map[string]string{"demo.rb": "module Demo\nend\n"},
 		kind:  "ruby_library", target: "demo", defs: "ruby:defs.bzl",
+		oldSrcs: []string{"old.rb"},
 	},
 	"rust": {
 		rel:   "crates/demo",
@@ -177,6 +188,7 @@ var conformanceRows = map[string]conformanceRow{
 	"scala": {
 		files: map[string]string{"Demo.scala": "package demo\n\nclass Demo\n"},
 		kind:  "scala_library", target: "demo", defs: "scala:defs.bzl",
+		oldSrcs: []string{"Old.scala"},
 	},
 	"svelte": {
 		files: map[string]string{"demo.svelte": "<script>\n" + webScript + "</script>\n\n<div>hello</div>\n"},
@@ -189,6 +201,7 @@ var conformanceRows = map[string]conformanceRow{
 	"swift": {
 		files: map[string]string{"Demo.swift": "import Foundation\n"},
 		kind:  "swift_library", target: "demo", defs: "swift:defs.bzl",
+		oldSrcs: []string{"Old.swift"},
 	},
 	"typescript": {
 		files: map[string]string{"demo.ts": "export const x = 1;\n", "tsconfig.json": "{}\n"},
@@ -202,6 +215,7 @@ var conformanceRows = map[string]conformanceRow{
 	"zig": {
 		files: map[string]string{"demo.zig": "const std = @import(\"std\");\n"},
 		kind:  "zig_library", target: "demo", defs: "zig:defs.bzl",
+		oldSrcs: []string{"old.zig"},
 	},
 }
 
@@ -210,6 +224,17 @@ func (r conformanceRow) relPath() string {
 		return "pkg/demo"
 	}
 	return r.rel
+}
+
+func (r conformanceRow) staleRule() (kind, name string) {
+	kind, name = r.oldKind, r.oldName
+	if kind == "" {
+		kind = r.kind
+	}
+	if name == "" {
+		name = "old"
+	}
+	return kind, name
 }
 
 func (r conformanceRow) inertFiles() []string {
@@ -439,7 +464,7 @@ func generateRow(t *testing.T, lang language.Language, row conformanceRow, files
 
 func staleFile(row conformanceRow, directives ...rule.Directive) *rule.File {
 	f := rule.EmptyFile("BUILD.bazel", row.relPath())
-	old := rule.NewRule(row.kind, "old")
+	old := rule.NewRule(row.staleRule())
 	if row.oldSrcs != nil {
 		old.SetAttr("srcs", row.oldSrcs)
 	}
@@ -469,6 +494,7 @@ func checkStaleSweep(t *testing.T, row conformanceRow, lang language.Language) {
 	lm := lifecycle(t, lang)
 	lm.Before(context.Background())
 	result := generateRow(t, lang, row, row.files, staleFile(row))
+	_, stale := row.staleRule()
 	if len(result.Gen) == 0 {
 		t.Errorf("generated no rules from %v", slices.Sorted(mapKeys(row.files)))
 	}
@@ -476,8 +502,8 @@ func checkStaleSweep(t *testing.T, row conformanceRow, lang language.Language) {
 	for _, r := range result.Empty {
 		empty = append(empty, r.Name())
 	}
-	if len(empty) == 0 || slices.ContainsFunc(empty, func(name string) bool { return name != "old" }) {
-		t.Errorf("empty rules = %v, want only old", empty)
+	if len(empty) == 0 || slices.ContainsFunc(empty, func(name string) bool { return name != stale }) {
+		t.Errorf("empty rules = %v, want only %s", empty, stale)
 	}
 	lm.AfterResolvingDeps(context.Background())
 	if got := common.Errors.Take(); got != nil {

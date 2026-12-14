@@ -105,7 +105,12 @@ pub fn parse_rustc(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    parse_rust_diagnostics("rustc", stderr, code, files)
+    let mut findings = parse_rust_diagnostics("rustc", stderr, code, files)?;
+    findings.retain(|found| {
+        !found.finding.rule_id.starts_with("clippy::")
+            && found.finding.rule_id != super::rust_unused_deps::RULE_ID
+    });
+    Ok(findings)
 }
 
 fn parse_rust_diagnostics(
@@ -435,6 +440,22 @@ mod tests {
         .expect_err("unplaced failure");
         assert!(err.to_string().contains("rustc"));
         assert!(err.to_string().contains("aborting due to"));
+    }
+
+    #[test]
+    fn rustc_keeps_only_rustc_findings_of_clippy_output() {
+        let unused = r#"{"$message_type":"diagnostic","message":"extern crate `x` is unused in crate `y`","code":{"code":"unused_crate_dependencies","explanation":null},"level":"warning","spans":[{"file_name":"/s/type.rs","byte_start":0,"byte_end":0,"line_start":1,"line_end":1,"column_start":1,"column_end":1,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"rendered":null}"#;
+        let output = [CLIPPY_LINT, unused, RUSTC_TYPE_ERROR].join("\n");
+        let findings = parse_rustc(output.as_bytes(), Some(0i32), &["/s/len.rs", "/s/type.rs"])
+            .expect("parsed");
+        let rules: Vec<&str> = findings
+            .iter()
+            .map(|found| found.finding.rule_id.as_str())
+            .collect();
+        assert_eq!(rules, ["E0308"]);
+        let lint = parse_clippy(output.as_bytes(), Some(0i32), &["/s/len.rs", "/s/type.rs"])
+            .expect("parsed");
+        assert_eq!(lint.len(), 3);
     }
 
     #[test]

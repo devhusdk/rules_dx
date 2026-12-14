@@ -2,19 +2,21 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT_CONFIG")
-load("//rust/private/quality:rust_rustc.bzl", "dx_rustc_aspect")
+load("//rust/private/quality:rust_rustc.bzl", "DxRustcInfo", "dx_rustc_aspect")
 
 def _rustc_check_linker_inputs_test_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = analysistest.target_under_test(env).actions
-    check = [a for a in actions if a.mnemonic == "RustcCheck"]
-    asserts.equals(env, 1, len(check), "want one RustcCheck action")
+    target = analysistest.target_under_test(env)
+    actions = target.actions
+    diagnostics = target[DxRustcInfo].diagnostics
+    check = [a for a in actions if [f for f in a.outputs.to_list() if f in diagnostics]]
+    asserts.equals(env, ["Clippy"], [a.mnemonic for a in check], "want the Clippy action to write the rustc diagnostics")
     native = ctx.attr.native.label
     linked = [f for a in actions if a.mnemonic == "Rustc" for f in a.inputs.to_list() if f.owner == native]
     asserts.true(env, len(linked) > 0, "the Rustc action links no output of %s" % native)
     if len(check) == 1:
         staged = [f.path for f in check[0].inputs.to_list() if f.owner == native]
-        asserts.equals(env, [], staged, "RustcCheck stages linker inputs of %s" % native)
+        asserts.equals(env, [], staged, "the diagnostics action stages linker inputs of %s" % native)
     return analysistest.end(env)
 
 rustc_check_linker_inputs_test = analysistest.make(

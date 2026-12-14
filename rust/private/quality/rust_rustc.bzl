@@ -7,12 +7,15 @@ load("@rules_rust//rust/private:providers.bzl", "LintsInfo")
 load("@rules_rust//rust/private:rust.bzl", "get_rust_test_flags")
 load("@rules_rust//rust/private:rustc.bzl", "collect_deps", "collect_inputs", "construct_arguments", "get_error_format")
 load("@rules_rust//rust/private:utils.bzl", "determine_output_hash", "find_cc_toolchain", "find_toolchain")
-load("//rust/private/quality:rust_clippy.bzl", "forwarded_info")
+load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect", "forwarded_info")
 load("//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE")
 
 DxRustcInfo = provider(
     doc = "The rustc diagnostics dx typecheck reads for a crate.",
-    fields = {"diagnostics": "list of File"},
+    fields = {
+        "diagnostics": "list of File",
+        "from_clippy": "bool: diagnostics is the Clippy output, which also holds clippy and unused dependency findings",
+    },
 )
 
 def _metadata_action(ctx, crate_info):
@@ -96,16 +99,18 @@ def _dx_rustc_aspect_impl(target, ctx):
     if forwarded != None:
         return [forwarded]
     if OutputGroupInfo not in target:
-        return [DxRustcInfo(diagnostics = [])]
+        return [DxRustcInfo(diagnostics = [], from_clippy = False)]
     groups = target[OutputGroupInfo]
     if hasattr(groups, "rustc_rmeta_output"):
-        return [DxRustcInfo(diagnostics = groups.rustc_rmeta_output.to_list())]
+        return [DxRustcInfo(diagnostics = groups.rustc_rmeta_output.to_list(), from_clippy = False)]
     if not hasattr(groups, "rustc_output"):
-        return [DxRustcInfo(diagnostics = [])]
+        return [DxRustcInfo(diagnostics = [], from_clippy = False)]
     crate_info = _crate_info(target)
     if not crate_info or not (crate_info.is_test or crate_info.type == "bin") or target.label.repo_root.startswith("external"):
-        return [DxRustcInfo(diagnostics = groups.rustc_output.to_list())]
-    return [DxRustcInfo(diagnostics = [_metadata_action(ctx, crate_info)])]
+        return [DxRustcInfo(diagnostics = groups.rustc_output.to_list(), from_clippy = False)]
+    if DxClippyInfo in target and target[DxClippyInfo].diagnostics:
+        return [DxRustcInfo(diagnostics = target[DxClippyInfo].diagnostics, from_clippy = True)]
+    return [DxRustcInfo(diagnostics = [_metadata_action(ctx, crate_info)], from_clippy = False)]
 
 def _crate_info(target):
     if rust_common.crate_info in target:
@@ -117,7 +122,7 @@ def _crate_info(target):
 dx_rustc_aspect = aspect(
     implementation = _dx_rustc_aspect_impl,
     attr_aspects = ["upstream", "wasm_file"],
-    doc = "Typechecks a crate with rustc --emit=metadata and keeps its JSON diagnostics.",
+    doc = "Keeps a crate's rustc JSON diagnostics, from Clippy for tests and binaries when Clippy runs.",
     fragments = ["cpp"],
     attrs = {
         "_error_format": attr.label(default = "@rules_rust//rust/settings:error_format"),
@@ -127,6 +132,7 @@ dx_rustc_aspect = aspect(
         "_process_wrapper": attr.label(default = "@rules_rust//util/process_wrapper", executable = True, cfg = "exec"),
     },
     provides = [DxRustcInfo],
+    requires = [dx_clippy_aspect],
     required_providers = [
         [rust_common.crate_info],
         [rust_common.test_crate_info],

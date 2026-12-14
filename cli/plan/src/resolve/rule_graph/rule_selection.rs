@@ -54,7 +54,6 @@ impl RuleGraph {
             digests: self
                 .digests
                 .iter()
-                .filter(|entry| local(&entry.0))
                 .map(|(rule, digest)| (rule.clone(), digest.clone()))
                 .collect(),
             toolchains: self
@@ -69,6 +68,10 @@ impl RuleGraph {
 
     pub(crate) fn has_rule(&self, label: &str) -> bool {
         self.inputs.contains_key(label)
+    }
+
+    pub(crate) fn has_digest(&self, label: &str) -> bool {
+        self.digests.contains_key(label)
     }
 
     pub(crate) fn is_unloaded(&self, package: &str) -> bool {
@@ -108,10 +111,17 @@ impl RuleGraph {
                     .get(*rule)
                     .is_none_or(|digest| base.get(*rule) != Some(digest))
         });
+        let external = self.digests.iter().filter(|(rule, digest)| {
+            Label::parse(rule).is_some_and(|label| label.repo != Repo::Local)
+                && base.get(*rule).is_some_and(|known| known != *digest)
+        });
         let removed = base
             .keys()
             .filter(|rule| !self.inputs.contains_key(*rule) && compared(rule));
-        let labels: BTreeSet<&String> = changed.chain(removed).collect();
+        let labels: BTreeSet<&String> = changed
+            .chain(removed)
+            .chain(external.map(|entry| entry.0))
+            .collect();
         labels.into_iter().cloned().collect()
     }
 

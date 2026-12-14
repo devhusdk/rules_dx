@@ -90,7 +90,7 @@ fn record_of(value: &Value) -> Option<Record> {
             produced: strings_of(rule, "ruleOutput"),
             reads: Vec::new(),
             generator: None,
-            digest: None,
+            digest: digest_of(rule),
             manual: false,
             opt_in: false,
             release: false,

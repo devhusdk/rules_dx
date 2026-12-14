@@ -3,8 +3,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "compressed_downloads.patch",
-    "in_repo_install.patch",
-    "reproducible_repos.patch",
 ])
 
 real_source_target(

@@ -112,7 +112,7 @@ CONSUMER_BAZEL_DEPS = {
     "bazel_lib": struct(floor = BAZEL_LIB_VERSION, tested = BAZEL_LIB_VERSION),
     "rules_jvm_external": struct(floor = TESTED_RULES_JVM_EXTERNAL, tested = TESTED_RULES_JVM_EXTERNAL),
     "rules_swift": struct(floor = RULES_SWIFT_VERSION, tested = RULES_SWIFT_VERSION),
-    "bazel_linux_packages": struct(floor = "0.4.1", tested = "0.4.1"),
+    "bazel_linux_packages": struct(floor = "0.5.0", tested = "0.5.0"),
     "toml.bzl": struct(floor = "0.5.0", tested = "0.5.0"),
     "rules_dart": struct(floor = RULES_DART_VERSION, tested = RULES_DART_VERSION),
     "rules_flutter": struct(floor = RULES_FLUTTER_VERSION, tested = RULES_FLUTTER_VERSION),

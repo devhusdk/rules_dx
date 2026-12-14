@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: limits Julia artifact repositories to the six hosts rules_dx supports)
+Upstream: periareon/rules_julia#79
 diff -ruN a/julia/pkg/extensions.bzl b/julia/pkg/extensions.bzl
 --- a/julia/pkg/extensions.bzl
 +++ b/julia/pkg/extensions.bzl

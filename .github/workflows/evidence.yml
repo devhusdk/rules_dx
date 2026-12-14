@@ -288,6 +288,17 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/evidence"
+          if [ "$RUNNER_OS" = macOS ]; then
+            (set +e +o pipefail; while :; do
+              server="$(pgrep -f A-server.jar | head -n1)"
+              srv=none
+              [ -z "$server" ] || srv="$(top -l 1 -pid "$server" -stats rsize,mem,cmprs | tail -n 1 | tr -s ' ' ',')"
+              vm="$(vm_stat | awk -F: '/Decompressions|Compressions|stored in compressor|occupied by compressor|Pages free|Swapouts/ {gsub(/[ .]/,"",$1); gsub(/[ .]/,"",$2); printf "%s=%s ", $1, $2}')"
+              top4="$(ps -axo rss=,comm= | sort -rn | head -n 5 | awk '{n=split($2,a,"/"); printf "%s:%dM,", a[n], $1/1024}')"
+              echo "t=$(date +%s) server=$srv all_rss_kb=$(ps -axo rss= | awk '{s+=$1} END {print s}') $vm top=$top4"
+              sleep 3
+            done) > "$RUNNER_TEMP/evidence/mem.txt" 2>&1 &
+          fi
           read -ra patterns <<< "$DX_SCOPE"
           read -ra flags <<< "$DX_FLAGS"
           startup=()

@@ -105,10 +105,10 @@ pub(super) fn scope_to_graph(
     Ok(())
 }
 
-pub(crate) struct Changes {
+pub(crate) struct Changes<'previous> {
     pub(crate) base: String,
     pub(crate) comparison: Comparison,
-    pub(crate) previous: Option<Baseline>,
+    pub(crate) previous: Option<&'previous Baseline>,
 }
 
 pub(crate) fn plan(
@@ -117,7 +117,7 @@ pub(crate) fn plan(
     runner: &dyn QueryRunner,
     startup_options: &[String],
     aspect_labels: &[String],
-    changes: Changes,
+    changes: Changes<'_>,
     scoping: Scoping<'_>,
 ) -> Result<AffectedPlan, PlanError> {
     let Comparison {
@@ -186,7 +186,7 @@ pub(crate) fn plan(
         runner,
         startup_options,
         aspect_labels,
-        changes.previous.as_ref(),
+        changes.previous,
     )?;
     if let Some(graph) = selection.graph.as_ref() {
         plan.skipped_packages = graph.unloaded_packages();

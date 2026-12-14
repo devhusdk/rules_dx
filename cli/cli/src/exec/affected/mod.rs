@@ -129,8 +129,11 @@ fn resolve_plan(
     let runs = query_runner.bazel_runs();
     let store = Baselines::new(workspace, invocation);
     let key = baseline_key_of(invocation);
-    let stored = store.load(&key).and_then(|blob| {
-        blob.map(|blob| Baseline::decode(&blob).map(|base| (baseline_id(&blob), base)))
+    let loaded = store.load_with_origin(&key);
+    let stored_locally = matches!(loaded, Ok(Some(ref entry)) if entry.local);
+    let stored = loaded.and_then(|loaded| {
+        loaded
+            .map(|entry| Baseline::decode(&entry.blob).map(|base| (baseline_id(&entry.blob), base)))
             .transpose()
     });
     let previous = stored.as_ref().ok().and_then(Option::as_ref);
@@ -205,7 +208,7 @@ fn resolve_plan(
         Changes {
             base,
             comparison,
-            previous: stored.ok().flatten().map(|entry| entry.1),
+            previous: previous.map(|entry| &entry.1),
         },
         Scoping {
             lint: if invocation.lint_closure {
@@ -270,6 +273,11 @@ fn resolve_plan(
         pending.map(|saved| Pending {
             head: saved,
             keys,
+            saved_locally: stored
+                .ok()
+                .flatten()
+                .filter(|_| stored_locally)
+                .map(|entry| entry.1),
             selected,
             store,
         }),
@@ -422,6 +430,7 @@ fn save_graph(store: &Baselines, keys: &[String], graph: &[u8], err: &mut dyn Wr
 struct Pending {
     head: Baseline,
     keys: Vec<String>,
+    saved_locally: Option<Baseline>,
     selected: Unverified,
     store: Baselines,
 }
@@ -471,9 +480,11 @@ fn save_baseline(code: i32, pending: Option<Pending>, record: &RunRecord, err: &
         return;
     };
     pending.head.unverified = record.unverified(&pending.selected, code);
-    let blob = pending.head.encode();
-    for key in &pending.keys {
-        if let Err(error) = pending.store.save(key, &blob) {
+    let unchanged = pending.saved_locally.as_ref() == Some(&pending.head);
+    let mut blob = None;
+    for key in pending.keys.iter().skip(usize::from(unchanged)) {
+        let blob = blob.get_or_insert_with(|| pending.head.encode());
+        if let Err(error) = pending.store.save(key, blob) {
             dx_output::write_stderr(
                 err,
                 format_args!(

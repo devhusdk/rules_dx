@@ -269,7 +269,8 @@ fn run_on(
     aspects: &[String],
     runner: GitRunner,
 ) -> (AffectedPlan, GitRunner) {
-    let changes = changes_since_main(root, &runner);
+    let base = main_baseline(root, &runner.base_repos);
+    let changes = changes_since(&base, root, &runner);
     let plan = plan(command, root, &runner, &[], aspects, changes, scoping).expect("plan");
     assert!(runner.bazel.borrow().is_empty(), "unused bazel answers");
     (plan, runner)
@@ -290,12 +291,11 @@ fn main_baseline(workspace: &Path, repos: &str) -> Baseline {
     head_state(&dir, &GitRunner::with_repos(&[], "", repos), &[], None).expect("main state")
 }
 
-fn changes_since_main(root: &Path, runner: &GitRunner) -> Changes {
-    let base = main_baseline(root, &runner.base_repos);
-    let head = head_state(root, runner, &[], Some(&base)).expect("head state");
+fn changes_since<'base>(base: &'base Baseline, root: &Path, runner: &GitRunner) -> Changes<'base> {
+    let head = head_state(root, runner, &[], Some(base)).expect("head state");
     Changes {
         base: "main".to_owned(),
-        comparison: compare(&base, &head, root),
+        comparison: compare(base, &head, root),
         previous: Some(base),
     }
 }

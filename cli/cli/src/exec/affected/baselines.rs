@@ -18,6 +18,11 @@ pub(super) struct Baselines {
     workspace: PathBuf,
 }
 
+pub(super) struct Loaded {
+    pub(super) blob: Vec<u8>,
+    pub(super) local: bool,
+}
+
 fn remote_error(error: impl core::fmt::Display) -> DxError {
     DxError::infra(format!("remote baseline: {error}"))
 }
@@ -70,6 +75,19 @@ impl Baselines {
             .map_err(remote_error)
     }
 
+    pub(super) fn load_with_origin(&self, key: &str) -> Result<Option<Loaded>, DxError> {
+        if let Some(blob) = self.local.load(key)? {
+            return Ok(Some(Loaded { blob, local: true }));
+        }
+        let Some(store) = self.remote()? else {
+            return Ok(None);
+        };
+        Ok(store
+            .get(&self.key(key))
+            .map_err(remote_error)?
+            .map(|blob| Loaded { blob, local: false }))
+    }
+
     fn key(&self, baseline: &str) -> Key {
         let env = inherited_env(&self.options, &|name| env::var(name).ok());
         Key::new(&KeyParts {
@@ -84,13 +102,7 @@ impl Baselines {
 
 impl BaselineStore for Baselines {
     fn load(&self, key: &str) -> Result<Option<Vec<u8>>, DxError> {
-        if let Some(blob) = self.local.load(key)? {
-            return Ok(Some(blob));
-        }
-        let Some(store) = self.remote()? else {
-            return Ok(None);
-        };
-        store.get(&self.key(key)).map_err(remote_error)
+        Ok(self.load_with_origin(key)?.map(|loaded| loaded.blob))
     }
 
     fn save(&self, key: &str, blob: &[u8]) -> Result<(), DxError> {

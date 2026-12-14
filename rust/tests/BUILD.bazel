@@ -10,7 +10,7 @@ load(":crate_build_script_tests.bzl", "raw_build_script_coverage_env_test", "raw
 load(":cross_link_tests.bzl", "cross_link_tests")
 load(":cross_lint_fixtures.bzl", "cross_lint_fixture")
 load(":defs_tests.bzl", "rust_wrapper_registry_tests")
-load(":dep_srcs_tests.bzl", "dep_srcs_inputs_test")
+load(":dep_srcs_tests.bzl", "dep_srcs_inputs_test", "diagnostics_dep_srcs_test")
 load(":identity_subject.bzl", "toolchain_identity_subject")
 load(":musl_toolchain_tests.bzl", "musl_toolchain_tests")
 load(":platform_config_tests.bzl", "rust_platform_config_test")
@@ -105,6 +105,11 @@ cross_link_tests(
 
 dep_srcs_inputs_test(
     name = "dep_srcs_inputs_test",
+    size = "small",
+)
+
+diagnostics_dep_srcs_test(
+    name = "diagnostics_dep_srcs_test",
     size = "small",
 )
 

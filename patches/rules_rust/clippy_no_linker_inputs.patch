@@ -6,6 +6,6 @@ Upstream: bazelbuild/rules_rust#4588
          sysroot_files = clippy_toolchain.all_files,
          depend_on_metadata = True,
 +        experimental_use_cc_common_link = True,
+         include_transitive_srcs = False,
      )
  
-     if clippy_diagnostics_file:

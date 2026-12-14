@@ -6,7 +6,6 @@ load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test", "target_test")
-load("//ruby/private:toolchain.bzl", "PORTABLE_RUBY_CHECKSUMS")
 
 _TOOLCHAIN_TYPE = "@rules_ruby//ruby:toolchain_type"
 
@@ -73,7 +72,6 @@ def ruby_gems_frozen_tests(name, size):
 def _checks():
     return [
         expect_true("sorbet gems", all([c["type"] == "gem" for c in PINS["dx_sorbet"]["cells"].values() if "urls" in c])),
-        expect_equal("msys2 base from dx_msys2", PORTABLE_RUBY_CHECKSUMS.get("msys2-base-x86_64-20260927.tar.zst"), PINS["dx_msys2"]["cells"]["windows_x86_64"]["sha256"]),
         expect_true("sorbet windows stub", "stub" in PINS["dx_sorbet"]["cells"]["windows_x86_64"]),
         expect_equal("reproducible pinned linux portable", _reproducible("3.4.12", platform = "x86_64_linux"), True),
         expect_equal("reproducible pinned windows portable", _reproducible("3.4.12", platform = "x86_64_windows", is_windows_target = True), True),

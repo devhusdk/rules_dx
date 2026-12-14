@@ -3,7 +3,6 @@
 load("@rules_ruby//ruby:deps.bzl", "rb_register_toolchains")
 load("//core:pins.bzl", "lock_tag")
 load("//core/modules:langs.bzl", "LANGS")
-load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/pins:dx_ruby.bzl", "DATA")
 load(":gems.bzl", "ruby_gems_repos")
 
@@ -11,9 +10,7 @@ _PORTABLE_RUBY = DATA["portable_ruby"]
 
 RUBY_VERSION = _PORTABLE_RUBY["version"]
 
-_MSYS2 = PINS["dx_msys2"]["cells"]["windows_x86_64"]
-
-PORTABLE_RUBY_CHECKSUMS = _PORTABLE_RUBY["sha256"] | {_MSYS2["urls"][0].rpartition("/")[2]: _MSYS2["sha256"]}
+PORTABLE_RUBY_CHECKSUMS = _PORTABLE_RUBY["sha256"]
 
 _GEMFILE = [hub for hub in LANGS["ruby"]["setup"]["hubs"] if hub["ecosystem"] == "ruby"][0]["manifest"]
 

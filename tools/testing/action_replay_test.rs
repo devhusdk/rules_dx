@@ -126,6 +126,16 @@ mod tests {
         Base(scratch.to_path_buf())
     }
 
+    fn staged_program(root: &Path, program: &str) -> PathBuf {
+        let staged = root.join(program);
+        let mut exe = staged.clone().into_os_string();
+        exe.push(env::consts::EXE_SUFFIX);
+        [staged, PathBuf::from(exe)]
+            .into_iter()
+            .find(|path| path.is_file())
+            .unwrap_or_else(|| PathBuf::from(program))
+    }
+
     fn replay(action: &Value, tools: &Value, root: &Path) -> Replayed {
         let argv: Vec<String> = list(&action["argv"]).iter().map(text).collect();
         let strip = argv.iter().any(|arg| arg.contains("bazel-out/cfg/"));
@@ -145,13 +155,13 @@ mod tests {
             }
         }
         let (program, rest) = argv.split_first().ok_or("empty argv")?;
-        let staged = root.join(program);
-        let mut command = Command::new(if staged.exists() {
-            staged
-        } else {
-            PathBuf::from(program)
-        });
-        let _unused = command.current_dir(root).env_clear();
+        let mut command = Command::new(staged_program(root, program));
+        let tmp = root.join("tmp");
+        fs::create_dir_all(&tmp).map_err(|err| format!("{}: {err}", tmp.display()))?;
+        let _unused = command
+            .current_dir(root)
+            .env_clear()
+            .envs(["TMPDIR", "TMP", "TEMP"].map(|key| (key, &tmp)));
         match action["param_file"].as_object() {
             Some(spec) => {
                 let head = count(spec, "head")?;

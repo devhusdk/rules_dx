@@ -371,6 +371,13 @@ def _link_windows_impl(ctx):
         asserts.false(env, crt in default_libs, "the cc toolchain CRT reached the Rust link, rustc picks it: {}".format(link_args))
     for part in action.argv:
         asserts.false(env, "/clang:" in part, "clang-cl arg passed to rust-lld: {}".format(part))
+    for flag in ["/PDBALTPATH:%_PDB%", "/pdbsourcepath:.", "/lldignoreenv"]:
+        asserts.true(env, flag in link_args, "the Rust link lacks the reproducible flag {}: {}".format(flag, link_args))
+    for arg in link_args:
+        if arg.startswith(("/", "-")) and ":" not in arg:
+            continue
+        value = arg.split(":", 1)[-1] if arg.startswith(("/", "-")) else arg
+        asserts.false(env, value.startswith("/") or value[1:3] in [":/", ":\\"], "the Rust link has an absolute path: {}".format(arg))
     return analysistest.end(env)
 
 _link_gcc_test = platform_analysistest(_link_gcc_impl, config_settings = {_COMPILER: "gcc"}, attrs = _GCC_ATTRS)
@@ -384,7 +391,7 @@ _link_windows_test = platform_analysistest(_link_windows_impl, config_settings =
 })
 
 def rust_link_windows_test(name, target):
-    """Asserts the Rust link step uses msvc_link and not clang-cl on Windows x64."""
+    """Asserts the Rust link step uses msvc_link with reproducible flags and not clang-cl on Windows x64."""
     _link_windows_test(
         name = name,
         size = "small",

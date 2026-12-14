@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core:cells.bzl", "cell_settings", "cells_compatible_with")
-load("//core:platform_key.bzl", "on_windows")
+load("//core:platform_key.bzl", "on_windows", "windows_host_only")
 load("//core/modules:cuda.bzl", "CUDA_CELLS", "cuda_qualified_cells")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load(":static_runtime.bzl", "cuda_windows_static_runtime")
@@ -62,6 +62,9 @@ cuda_toolkit_check(
         CUDA_CELLS,
         "//cuda/private/toolchain",
         cuda_qualified_cells(),
+    ) + on_windows(
+        windows_host_only(),
+        [],
     ),
 )
 

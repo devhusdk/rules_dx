@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "windows_host_only")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//msix/private:toolchain.bzl", "msix_signtool")
 
@@ -19,7 +20,7 @@ exports_files([
 
 msix_signtool(
     name = "signtool",
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = ["@platforms//os:windows"] + windows_host_only(),
     visibility = ["//visibility:public"],
 )
 

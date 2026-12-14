@@ -3,7 +3,7 @@
 load("//core:cells.bzl", "unsupported_constraint")
 load("//core:packaging.bzl", "claim_dest", "data_path")
 load("//core:platform.bzl", "platform_identity", "platforms_transition", "single_platform_attrs")
-load("//core:platform_key.bzl", "arch_name", "on_windows")
+load("//core:platform_key.bzl", "arch_name", "on_windows", "windows_host_only")
 load("//powershell:defs.bzl", "powershell_binary")
 load(":pins.bzl", "MAX_VERSION_TESTED", "MIN_VERSION")
 load(":validate.bzl", "msix_alias_errors", "msix_application_errors", "msix_identity_errors", "msix_named_version_errors", "msix_publisher_errors", "msix_version_errors")
@@ -22,7 +22,7 @@ MsixInfo = provider(
 
 TOOLCHAIN_TYPE = str(Label("//msix:toolchain_type"))
 
-WINDOWS_ONLY = on_windows([], [Label("@platforms//:incompatible"), unsupported_constraint("msix")])
+WINDOWS_ONLY = on_windows(windows_host_only(), [Label("@platforms//:incompatible"), unsupported_constraint("msix")])
 
 def extra_constraints(constraints):
     """Returns the caller's target constraints without the Windows constraint."""

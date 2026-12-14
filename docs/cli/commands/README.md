@@ -213,6 +213,9 @@ an earlier `build`, `test`, `coverage`, `run`, `cquery` or `aquery` call of the
 run. `command_finished` then keeps `exit_code` `0`, and
 `diagnostics.error` counts the finding.
 
+A `dx lint --platforms` host build that discards the analysis cache only
+because `--platforms` changed is not a finding.
+
 ## Disk Space
 
 Before each Bazel run, dx checks free space on the workspace, the Bazel output

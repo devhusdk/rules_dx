@@ -37,6 +37,9 @@ static CALLS: AtomicUsize = AtomicUsize::new(0);
 static ANALYSES: AtomicUsize = AtomicUsize::new(0);
 const ANALYZING_VERBS: [&str; 6] = ["build", "test", "coverage", "run", "cquery", "aquery"];
 static SHIM_LAUNCHED: AtomicBool = AtomicBool::new(false);
+static SWITCHED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+const CHANGED_ONE: (&str, &str) = ("Build option ", " has changed");
+const CHANGED_MANY: (&str, &str) = ("Build options ", " have changed");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -367,6 +370,9 @@ fn record(argv: &[String], owned: Owned, text: &str) {
     let command = command_of(argv);
     let mut losses = LOSSES.lock().unwrap_or_else(PoisonError::into_inner);
     for event in detect(text) {
+        if event.kind == Kind::AnalysisDiscarded && switched_only(&event.detail, argv) {
+            continue;
+        }
         let loss = Loss {
             command: command.clone(),
             fails: owned.fails(event.kind),
@@ -375,6 +381,41 @@ fn record(argv: &[String], owned: Owned, text: &str) {
         stdio::eprint_line(format_args!("{}", loss.line()));
         losses.push(loss);
     }
+}
+
+#[inline]
+pub fn expect_switch(option: &str) {
+    let mut switched = SWITCHED.lock().unwrap_or_else(PoisonError::into_inner);
+    if !switched.iter().any(|known| known == option) {
+        switched.push(option.to_owned());
+    }
+}
+
+fn switched_only(detail: &str, argv: &[String]) -> bool {
+    let Some(changed) = changed_options(detail) else {
+        return false;
+    };
+    let switched = SWITCHED.lock().unwrap_or_else(PoisonError::into_inner);
+    changed.iter().all(|option| {
+        switched.iter().any(|known| known == option)
+            && argv.iter().any(|arg| {
+                arg.strip_prefix(option)
+                    .is_some_and(|value| value.starts_with('='))
+            })
+    })
+}
+
+fn changed_options(detail: &str) -> Option<Vec<&str>> {
+    let list = [CHANGED_ONE, CHANGED_MANY]
+        .iter()
+        .find_map(|(head, tail)| detail.strip_prefix(head)?.strip_suffix(tail))?;
+    let names: Vec<&str> = list
+        .split(", ")
+        .flat_map(|part| part.split(" and "))
+        .map(|name| name.trim().trim_start_matches("and ").trim())
+        .filter(|name| !name.is_empty())
+        .collect();
+    (!names.is_empty() && names.iter().all(|name| name.starts_with("--"))).then_some(names)
 }
 
 fn command_of(argv: &[String]) -> String {

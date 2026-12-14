@@ -599,6 +599,7 @@ fn run_rounds(
         };
         return run_round(request, raw, env, kind, round, slot);
     };
+    dx_process_core::state_loss::expect_switch("--platforms");
     let hosted = |key: &String| {
         let mut hosted = request.clone();
         hosted.bazel_options.push(platform_option(key));

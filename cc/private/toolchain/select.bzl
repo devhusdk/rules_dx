@@ -3,6 +3,7 @@
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("//core:native_coverage.bzl", "dx_gcov_tool")
 load("//core:platform.bzl", "platforms_transition")
+load("//core:platform_key.bzl", "windows_host_only")
 load("//core:wrapper.bzl", "dx_lcov_merger_attr", "dx_symlink_executable", "dx_symlink_executable_name")
 load(":bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
 
@@ -80,7 +81,7 @@ def _test_impl(ctx):
     providers.append(coverage_common.instrumented_files_info(ctx, dependency_attributes = ["test"]))
     return providers
 
-cc_toolchain_test = rule(
+_cc_toolchain_test = rule(
     implementation = _test_impl,
     doc = "Runs a test built with the selected C++ toolchain.",
     attrs = {
@@ -113,7 +114,7 @@ def _files_impl(ctx):
     files = depset(transitive = [src[DefaultInfo].files for src in ctx.attr.srcs])
     return [DefaultInfo(files = files, runfiles = ctx.runfiles(transitive_files = files))]
 
-cc_toolchain_files = rule(
+_cc_toolchain_files = rule(
     implementation = _files_impl,
     doc = "Exposes the outputs of targets built with the selected compiler for the given platforms.",
     attrs = {
@@ -129,7 +130,7 @@ def _binary_impl(ctx):
     exe = dx_symlink_executable(ctx, inner)
     return [DefaultInfo(executable = exe, files = depset([exe]), runfiles = ctx.runfiles(files = [inner]))]
 
-cc_toolchain_binary = rule(
+_cc_toolchain_binary = rule(
     implementation = _binary_impl,
     doc = "Exposes one executable built with the selected compiler for the given platforms, so consumer_archive can package it.",
     attrs = {
@@ -141,6 +142,25 @@ cc_toolchain_binary = rule(
     },
     executable = True,
 )
+
+def _msvc_on_windows_host(kwargs):
+    """Returns kwargs that also need a Windows host when the compiler is msvc."""
+    if kwargs.get("compiler") == "msvc":
+        compatible = kwargs.get("target_compatible_with")
+        kwargs["target_compatible_with"] = ([] if compatible == None else compatible) + windows_host_only()
+    return kwargs
+
+def cc_toolchain_test(name, **kwargs):
+    """Runs a test built with the selected C++ toolchain."""
+    _cc_toolchain_test(name = name, **_msvc_on_windows_host(kwargs))
+
+def cc_toolchain_files(name, **kwargs):
+    """Exposes the outputs of targets built with the selected compiler for the given platforms."""
+    _cc_toolchain_files(name = name, **_msvc_on_windows_host(kwargs))
+
+def cc_toolchain_binary(name, **kwargs):
+    """Exposes one executable built with the selected compiler for the given platforms."""
+    _cc_toolchain_binary(name = name, **_msvc_on_windows_host(kwargs))
 
 _FILTER = "//command_line_option:instrumentation_filter"
 

@@ -2,11 +2,20 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
-load("@rules_cc//cc:defs.bzl", "cc_library", "cc_shared_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
+load(
+    ":coverage_instrumentation_test.bzl",
+    "linux_gcc_instrumented_test",
+    "linux_gcc_not_instrumented_test",
+    "linux_llvm_instrumented_test",
+    "linux_llvm_not_instrumented_test",
+    "msvc_llvm_instrumented_test",
+    "msvc_llvm_not_instrumented_test",
+)
 load(":crt1_runtime_configuration_test.bzl", "crt1_runtime_configuration_test")
 load(":fuzzer_build.bzl", "fuzzer_build")
 load(
@@ -283,6 +292,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "coverage_instrumentation_test.bzl",
         "crt1_runtime_configuration_test.bzl",
         "fuzzer_build.bzl",
         "prebuilt_runtimes_parity.bzl",
@@ -304,6 +314,28 @@ cc_library(
     srcs = ["msvc_fixture.cc"],
     hdrs = ["msvc_fixture.h"],
 )
+
+cc_binary(
+    name = "coverage_main",
+    testonly = True,
+    srcs = ["coverage_main.c"],
+)
+
+[
+    test(
+        name = name,
+        size = "small",
+        target_under_test = ":coverage_main",
+    )
+    for name, test in {
+        "coverage_linux_gcc_instrumented_test": linux_gcc_instrumented_test,
+        "coverage_linux_gcc_not_instrumented_test": linux_gcc_not_instrumented_test,
+        "coverage_linux_llvm_instrumented_test": linux_llvm_instrumented_test,
+        "coverage_linux_llvm_not_instrumented_test": linux_llvm_not_instrumented_test,
+        "coverage_msvc_llvm_instrumented_test": msvc_llvm_instrumented_test,
+        "coverage_msvc_llvm_not_instrumented_test": msvc_llvm_not_instrumented_test,
+    }.items()
+]
 
 features_probe(
     name = "msvc_features",

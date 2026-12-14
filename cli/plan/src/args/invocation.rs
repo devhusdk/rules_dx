@@ -640,6 +640,12 @@ impl Invocation {
         Some(Box::new(phase))
     }
 
+    fn coverage_options(&self) -> Vec<String> {
+        let mut options = super::exclude_tags(&self.bazel_options, &super::COVERAGE_EXCLUDED_TAGS);
+        options.push("--allow_analysis_cache_discard".to_owned());
+        options
+    }
+
     #[inline]
     pub fn umbrella_request(&self) -> Result<UmbrellaRequest, dx_error::DxError> {
         if self.command != Command::Check {
@@ -661,7 +667,7 @@ impl Invocation {
                     Command::Coverage,
                     &handoff.coverage_tests,
                     self.coverage_reports(),
-                    super::exclude_tags(&self.bazel_options, &super::COVERAGE_EXCLUDED_TAGS),
+                    self.coverage_options(),
                 ),
             ),
             None if !self.applies() && self.targets == ["//..."] && self.coverage => {
@@ -690,10 +696,7 @@ impl Invocation {
                                     Command::Coverage,
                                     &self.targets,
                                     self.coverage_reports(),
-                                    super::exclude_tags(
-                                        &self.bazel_options,
-                                        &super::COVERAGE_EXCLUDED_TAGS,
-                                    ),
+                                    self.coverage_options(),
                                 ),
                             )
                         },
@@ -1038,7 +1041,10 @@ mod tests {
     #[test]
     fn coverage_handoff_splits_the_tests_into_two_phases() {
         let mut check = invocation_for(Command::Check, &["//a:x"]);
-        check.bazel_options = vec!["--test_tag_filters=-audit".to_owned()];
+        check.bazel_options = vec![
+            "--allow_analysis_cache_discard=false".to_owned(),
+            "--test_tag_filters=-audit".to_owned(),
+        ];
         check.reports = vec![
             ReportRequest {
                 format: "sarif".to_owned(),
@@ -1059,16 +1065,21 @@ mod tests {
         assert_eq!(test.command, Command::Test);
         assert_eq!(test.targets, ["//a:plain_test"]);
         assert_eq!(test.reports, []);
+        assert_eq!(test.bazel_options, check.bazel_options);
         let coverage = request.coverage.expect("coverage phase");
         assert_eq!(coverage.command, Command::Coverage);
         assert_eq!(coverage.targets, ["//a:x_test"]);
         assert_eq!(coverage.reports, check.reports[1..]);
         assert_eq!(
             coverage.bazel_options,
-            [format!(
-                "--test_tag_filters=-audit,-{}",
-                COVERAGE_EXCLUDED_TAGS.join(",-")
-            )]
+            [
+                "--allow_analysis_cache_discard=false".to_owned(),
+                format!(
+                    "--test_tag_filters=-audit,-{}",
+                    COVERAGE_EXCLUDED_TAGS.join(",-")
+                ),
+                "--allow_analysis_cache_discard".to_owned(),
+            ]
         );
     }
 
@@ -1149,6 +1160,10 @@ mod tests {
         assert_eq!(coverage.command, Command::Coverage);
         assert_eq!(coverage.targets, ["//..."]);
         assert_eq!(coverage.reports, check.reports);
+        assert_eq!(
+            coverage.bazel_options.last().map(String::as_str),
+            Some("--allow_analysis_cache_discard")
+        );
         let test = request.test.expect("test phase");
         assert_eq!(test.command, Command::Test);
         assert_eq!(test.targets, ["//..."]);

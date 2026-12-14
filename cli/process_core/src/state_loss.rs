@@ -40,6 +40,12 @@ static SHIM_LAUNCHED: AtomicBool = AtomicBool::new(false);
 static SWITCHED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 const CHANGED_ONE: (&str, &str) = ("Build option ", " has changed");
 const CHANGED_MANY: (&str, &str) = ("Build options ", " have changed");
+const COVERAGE_MODE: &str = "--collect_code_coverage";
+const COVERAGE_SWITCH: [&str; 3] = [
+    COVERAGE_MODE,
+    "--instrument_test_targets",
+    "--instrumentation_filter",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -370,7 +376,9 @@ fn record(argv: &[String], owned: Owned, text: &str) {
     let command = command_of(argv);
     let mut losses = LOSSES.lock().unwrap_or_else(PoisonError::into_inner);
     for event in detect(text) {
-        if event.kind == Kind::AnalysisDiscarded && switched_only(&event.detail, argv) {
+        if event.kind == Kind::AnalysisDiscarded
+            && (switched_only(&event.detail, argv) || coverage_switch(&event.detail))
+        {
             continue;
         }
         let loss = Loss {
@@ -402,6 +410,15 @@ fn switched_only(detail: &str, argv: &[String]) -> bool {
                 arg.strip_prefix(option)
                     .is_some_and(|value| value.starts_with('='))
             })
+    })
+}
+
+fn coverage_switch(detail: &str) -> bool {
+    changed_options(detail).is_some_and(|changed| {
+        changed.contains(&COVERAGE_MODE)
+            && changed
+                .iter()
+                .all(|option| COVERAGE_SWITCH.contains(option))
     })
 }
 

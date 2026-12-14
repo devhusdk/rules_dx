@@ -256,11 +256,13 @@ dx_data_coverage_aspect = aspect(
     doc = "Collects coverage files of a test's data deps.",
 )
 
-def dx_forward_data_attr():
-    """Returns the data attribute forwarders use to expand args."""
+def dx_forward_data_attr(cfg = None):
+    """Returns the data attribute forwarders use to expand args, built in cfg so it matches the upstream data."""
+    kwargs = {"cfg": cfg} if cfg != None else {}
     return {"data": attr.label_list(
         doc = "Runtime data files made available to the wrapped target.",
         allow_files = True,
+        **kwargs
     )}
 
 def dx_forward_attrs(allow_files, upstream_providers, extra_attrs = None, upstream_cfg = None, upstream_aspects = None, upstream_allow_files = False):
@@ -581,7 +583,7 @@ def dx_executable_forward_rule(language, kind, spec):
         return providers
 
     attrs = _dx_forward_rule_attrs(language, spec)
-    attrs.update(dx_forward_data_attr())
+    attrs.update(dx_forward_data_attr(spec.upstream_cfg))
     attrs.update(dx_run_env_attrs())
     if kind == "test":
         attrs.update(dx_test_cpu_attr())

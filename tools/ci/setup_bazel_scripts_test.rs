@@ -440,10 +440,11 @@ mod tests {
         }
     }
 
+    /// Above Linux's `PID_MAX_LIMIT` and macOS's highest pid, so no process can have it.
+    const GONE_PID: u32 = 4_194_305;
+
     fn finished_cleanup(work: &Path, status: &str) {
-        let mut cleanup = Command::new("true").spawn().expect("spawn the cleanup");
-        assert!(cleanup.wait().expect("finish the cleanup").success());
-        cleanup_state(work, cleanup.id(), Some(status));
+        cleanup_state(work, GONE_PID, Some(status));
     }
 
     fn report(work: &Path, level: &str) -> (Output, Vec<String>) {

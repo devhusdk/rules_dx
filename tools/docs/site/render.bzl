@@ -91,6 +91,20 @@ def mdbook_page_list(chapters):
         pages.append(None if chapter.kind == "index" else chapter.source)
     return routes, pages
 
+def mdbook_manifest(routes, pages):
+    """Returns the route-to-file manifest text for (label, file paths) pages in route order, and one error per page that is not exactly one file."""
+    if len(routes) != len(pages):
+        return "", ["docs_site: {} routes for {} pages".format(len(routes), len(pages))]
+    lines = []
+    errors = []
+    for index in range(len(routes)):
+        label, paths = pages[index]
+        if len(paths) != 1:
+            errors.append("docs_site: page {} for route '{}' must be one file, not {}".format(label, routes[index], len(paths)))
+        else:
+            lines.append(routes[index] + "\t" + paths[0] + "\n")
+    return "".join(lines), errors
+
 def mdbook_summary_text(chapters, api_title = ""):
     """Returns the mdBook SUMMARY text one curated chapter list renders."""
     lines = ["# Summary", ""]
@@ -134,7 +148,13 @@ mdbook_text = rule(
 )
 
 def _mdbook_site_impl(ctx):
-    lines = [route + "\t" + page.path + "\n" for route, page in zip(ctx.attr.routes, ctx.files.pages)]
+    text, errors = mdbook_manifest(
+        ctx.attr.routes,
+        [(str(page.label), [file.path for file in page.files.to_list()]) for page in ctx.attr.pages],
+    )
+    if errors:
+        fail("; ".join(errors) + " (in " + str(ctx.label) + ")")
+    lines = [text]
     inputs = [ctx.file.book_toml, ctx.file.mdbook, ctx.file.summary] + ctx.files.pages
     arguments = []
     if ctx.attr.api:

@@ -186,11 +186,13 @@ func cgoProcessed(files []string, src, dst, root string) ([]string, error) {
 	return kept, nil
 }
 
+// relative also turns separators to slashes: cgo line directives are joined
+// with the host separator, while OwnedFiles are Bazel exec paths.
 func relative(posn, root string) string {
 	if root == "" {
 		return posn
 	}
-	return strings.TrimPrefix(posn, root+string(filepath.Separator))
+	return filepath.ToSlash(strings.TrimPrefix(posn, root+string(filepath.Separator)))
 }
 
 func fileOf(posn string) string {
@@ -210,7 +212,7 @@ func filterOwned(tree map[string]map[string]json.RawMessage, owned []string, roo
 	}
 	set := map[string]bool{}
 	for _, path := range owned {
-		set[path] = true
+		set[filepath.ToSlash(path)] = true
 	}
 	for id, byAnalyzer := range tree {
 		for name, raw := range byAnalyzer {
@@ -222,7 +224,7 @@ func filterOwned(tree map[string]map[string]json.RawMessage, owned []string, roo
 			for _, d := range list {
 				d.Posn = relative(d.Posn, root)
 				d.End = relative(d.End, root)
-				if len(owned) == 0 || set[fileOf(d.Posn)] {
+				if len(owned) == 0 || set[filepath.ToSlash(fileOf(d.Posn))] {
 					kept = append(kept, d)
 				}
 			}

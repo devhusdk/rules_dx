@@ -216,7 +216,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 	return errs
 }
 
-func hasFile(root, rel string) bool {
+func HasFile(root, rel string) bool {
 	info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
 	return err == nil && !info.IsDir()
 }

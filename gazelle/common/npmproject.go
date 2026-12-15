@@ -15,7 +15,7 @@ func OwningPackageJSON(repoRoot, pkg string) string {
 		if dir == "." {
 			dir = ""
 		}
-		if hasFile(repoRoot, path.Join(dir, npmManifestFile)) {
+		if HasFile(repoRoot, path.Join(dir, npmManifestFile)) {
 			return path.Join(dir, npmManifestFile)
 		}
 		if dir == "" {
@@ -75,7 +75,7 @@ var JestConfigs = []string{"jest.config.js", "jest.config.mjs", "jest.config.cjs
 
 func JestConfig(repoRoot, pkg string) string {
 	for _, name := range JestConfigs {
-		if hasFile(repoRoot, path.Join(pkg, name)) {
+		if HasFile(repoRoot, path.Join(pkg, name)) {
 			return name
 		}
 	}
@@ -115,7 +115,7 @@ func NearestTSConfig(repoRoot, rel string) string {
 		if dir == "." {
 			dir = ""
 		}
-		if hasFile(repoRoot, path.Join(dir, "tsconfig.json")) {
+		if HasFile(repoRoot, path.Join(dir, "tsconfig.json")) {
 			if dir == rel {
 				return ":tsconfig"
 			}

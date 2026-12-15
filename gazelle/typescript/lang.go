@@ -1,7 +1,6 @@
 package typescript
 
 import (
-	"os"
 	"path"
 	"path/filepath"
 	"sort"
@@ -238,7 +237,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if args.Config != nil {
 		repoRoot = args.Config.RepoRoot
 	}
-	if args.Dir != "" && fileExists(filepath.Join(args.Dir, "tsconfig.json")) {
+	if args.Dir != "" && common.HasFile(args.Dir, "tsconfig.json") {
 		parents, err := common.TSConfigParents(repoRoot, args.Rel)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
@@ -459,11 +458,6 @@ func generatedBinary(r *rule.Rule) bool {
 	}
 	srcs := r.AttrStrings("srcs")
 	return len(srcs) == 1 && IsEntryFile(srcs[0]) && ModuleName(srcs[0]) == target
-}
-
-func fileExists(name string) bool {
-	info, err := os.Stat(name)
-	return err == nil && !info.IsDir()
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

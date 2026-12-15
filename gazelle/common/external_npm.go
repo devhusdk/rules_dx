@@ -16,7 +16,7 @@ type npmManifest struct {
 }
 
 func npmBelow(root, rel string) bool {
-	return hasFile(root, path.Join(rel, npmLockFile)) || IsPnpmWorkspaceMember(root, rel)
+	return HasFile(root, path.Join(rel, npmLockFile)) || IsPnpmWorkspaceMember(root, rel)
 }
 
 func placeNpmManifest(m externalManifest, rel string) externalManifest {

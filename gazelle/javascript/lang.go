@@ -1,7 +1,6 @@
 package javascript
 
 import (
-	"os"
 	"path"
 	"path/filepath"
 	"sort"
@@ -120,7 +119,7 @@ const npmHubKey = "javascript:npm_hub"
 
 func configureExt(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
 	common.ConfigureTSPathsExt(c, rel, f, rep)
-	if !fileExists(filepath.Join(c.RepoRoot, filepath.FromSlash(rel), npmLockFile)) {
+	if !common.HasFile(c.RepoRoot, path.Join(rel, npmLockFile)) {
 		return
 	}
 	ours := c.Exts[npmHubKey] == true
@@ -161,12 +160,12 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	sort.Strings(sources)
 	var result language.GenerateResult
 	member := args.Config != nil && common.IsPnpmWorkspaceMember(args.Config.RepoRoot, args.Rel)
-	if fileExists(filepath.Join(args.Dir, npmLockFile)) || member {
+	if common.HasFile(args.Dir, npmLockFile) || member {
 		link := rule.NewRule(linkKind, "node_modules")
 		result.Gen = append(result.Gen, link)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	if args.Rel == "" && fileExists(filepath.Join(args.Dir, npmManifestFile)) {
+	if args.Rel == "" && common.HasFile(args.Dir, npmManifestFile) {
 		pj := rule.NewRule(libraryKind, packageJSONName)
 		pj.SetAttr("srcs", []string{npmManifestFile})
 		pj.SetAttr("visibility", []string{"//visibility:public"})
@@ -312,11 +311,6 @@ func mergeStale(file *rule.File, result language.GenerateResult) language.Genera
 		}
 		return true
 	})
-}
-
-func fileExists(name string) bool {
-	info, err := os.Stat(name)
-	return err == nil && !info.IsDir()
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

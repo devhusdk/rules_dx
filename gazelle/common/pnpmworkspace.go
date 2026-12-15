@@ -8,7 +8,7 @@ import (
 )
 
 func IsPnpmWorkspaceMember(repoRoot, rel string) bool {
-	if rel == "" || repoRoot == "" || !hasFile(repoRoot, path.Join(rel, npmManifestFile)) {
+	if rel == "" || repoRoot == "" || !HasFile(repoRoot, path.Join(rel, npmManifestFile)) {
 		return false
 	}
 	for dir := path.Dir(rel); ; dir = path.Dir(dir) {
@@ -16,7 +16,7 @@ func IsPnpmWorkspaceMember(repoRoot, rel string) bool {
 			dir = ""
 		}
 		abs := filepath.Join(repoRoot, filepath.FromSlash(dir))
-		if hasFile(repoRoot, path.Join(dir, npmLockFile)) {
+		if HasFile(repoRoot, path.Join(dir, npmLockFile)) {
 			sub := strings.TrimPrefix(strings.TrimPrefix(rel, dir), "/")
 			if matchesWorkspace(workspacePatterns(abs), sub) {
 				return true

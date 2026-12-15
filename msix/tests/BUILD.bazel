@@ -469,7 +469,7 @@ msix_variant(
     name = "app_arm64",
     testonly = True,
     src = "//msix/tests/fixtures/msix_app/app",
-    platform = "//tools/platforms:windows_arm64_no_msvc",
+    platform = "//tools/platforms:windows_arm64",
     target_compatible_with = _WINDOWS,
 )
 
@@ -477,7 +477,7 @@ msix_variant(
     name = "app_x64",
     testonly = True,
     src = "//msix/tests/fixtures/msix_app/app",
-    platform = "//tools/platforms:windows_x86_64_no_msvc",
+    platform = "//tools/platforms:windows_x86_64",
     target_compatible_with = _WINDOWS,
 )
 
@@ -486,7 +486,7 @@ msix_variant(
     testonly = True,
     src = "//msix/tests/fixtures/msix_app/app",
     copts = ["-DDX_CONSUMER_PROBE"],
-    platform = "//tools/platforms:windows_x86_64_no_msvc",
+    platform = "//tools/platforms:windows_x86_64",
     target_compatible_with = _WINDOWS,
 )
 

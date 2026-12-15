@@ -7,6 +7,7 @@ mod gcov;
 mod linemap;
 
 use core::time::Duration;
+use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
@@ -48,7 +49,12 @@ impl Context {
         let Ok(manifest) = env::var("COVERAGE_MANIFEST") else {
             return Ok(Vec::new());
         };
-        let text = read_text(&collect::resolve(&self.execroot, &manifest))?;
+        self.objects_in(&manifest)
+    }
+
+    fn objects_in(&self, manifest: &str) -> Result<Vec<PathBuf>, String> {
+        let text = read_text(&collect::resolve(&self.execroot, manifest))?;
+        let mut seen: HashSet<PathBuf> = HashSet::new();
         let mut objects: Vec<PathBuf> = Vec::new();
         for list in collect::runtime_object_lists(&text) {
             let list_text = read_text(&collect::resolve(&self.execroot, &list))?;
@@ -57,7 +63,7 @@ impl Context {
                     debug_log!("Skipping missing object {line}");
                     continue;
                 };
-                if !objects.contains(&object) {
+                if seen.insert(object.clone()) {
                     objects.push(object);
                 }
             }
@@ -203,8 +209,7 @@ fn collect_gcov(ctx: &Context, gcov: &str) -> Result<String, String> {
     };
     let notes = gcov::gcno_by_key(&manifest);
     let workspace = env::var("TEST_WORKSPACE").unwrap_or_default();
-    let mut gcdas = Vec::new();
-    gcov::gcda_files(&ctx.coverage_dir, &mut gcdas);
+    let gcdas = gcov::gcda_files(&ctx.coverage_dir);
     let tool = ctx.tool(gcov);
     let mut report = gcov::Report::new();
     for gcda in gcdas {
@@ -451,6 +456,31 @@ mod tests {
         assert!(
             err.contains("version mismatch") && err.contains("cc broke"),
             "{err}"
+        );
+    }
+
+    #[test]
+    fn manifest_objects_keep_the_first_of_each_object_in_list_order() {
+        let scratch = dx_test_scratch::tempdir("dx-collect-objects-");
+        let root = scratch.path();
+        for object in ["a.o", "b.o", "c.o"] {
+            fs::write(root.join(object), "").unwrap();
+        }
+        fs::write(root.join("x_runtime_objects_list.txt"), "b.o\na.o\ngone.o\n").unwrap();
+        fs::write(root.join("y_runtime_objects_list.txt"), "a.o\nc.o\nb.o\n").unwrap();
+        fs::write(
+            root.join("manifest.txt"),
+            "x_runtime_objects_list.txt\nsrc.c\ny_runtime_objects_list.txt\n",
+        )
+        .unwrap();
+        let ctx = Context {
+            coverage_dir: root.to_path_buf(),
+            execroot: root.to_path_buf(),
+            runfiles_dir: None,
+        };
+        assert_eq!(
+            ctx.objects_in("manifest.txt").unwrap(),
+            ["b.o", "a.o", "c.o"].map(|object| root.join(object))
         );
     }
 

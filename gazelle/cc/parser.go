@@ -23,9 +23,6 @@ type lexed struct {
 	main    bool
 }
 
-// lexCache holds one directory's lexed sources. Generation asks several
-// questions of each file (includes, main, Android entry points, Qt use), and
-// each lex is a tree-sitter parse, so a file is lexed once per directory.
 type lexCache map[string]lexed
 
 func (c lexCache) get(content []byte) lexed {
@@ -148,10 +145,6 @@ func collectInclude(tree *treesitter.Tree, n *treesitter.Node, guarded bool, set
 	}
 }
 
-func ParseSystemIncludes(content []byte) []SystemInclude {
-	return lex(content).systems
-}
-
 var qtHeaderRe = regexp.MustCompile(`^Qt[A-Z][A-Za-z]*$`)
 
 func IsQtInclude(p string) bool {
@@ -216,12 +209,6 @@ func usesQt(parsed lexCache, contents map[string][]byte) bool {
 var entryRe = regexp.MustCompile(`(^|[^A-Za-z0-9_])(ANativeActivity_onCreate|JNI_OnLoad|Java_[A-Za-z0-9_]+)\s*\(([^()]*)\)\s*\{`)
 
 func (l lexed) definesAndroidEntry() bool { return entryRe.Match(l.code) }
-
-func ParseQuotedIncludes(content []byte) []string { return lex(content).quoted }
-
-func DefinesMain(content []byte) bool {
-	return lex(content).main
-}
 
 func atLineStart(b []byte, pos int) bool {
 	for j := pos - 1; j >= 0 && b[j] != '\n'; j-- {

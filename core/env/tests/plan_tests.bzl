@@ -105,6 +105,26 @@ def env_plan_defs_unit_tests(name):
                 ],
             ),
             expect_equal(
+                "env_plan_exec_error rejects C0, DEL and C1 control characters like the shard writer",
+                [
+                    env_plan_exec_error("gen/\000/rustc"),
+                    env_plan_exec_error("gen/\n/rustc"),
+                    env_plan_exec_error("gen/\177/rustc"),
+                    env_plan_exec_error("gen/\302\205/rustc"),
+                ],
+                [
+                    "invalid env plan exec path 'gen/\000/rustc': must not contain a control character",
+                    "invalid env plan exec path 'gen/\n/rustc': must not contain a control character",
+                    "invalid env plan exec path 'gen/\177/rustc': must not contain a control character",
+                    "invalid env plan exec path 'gen/\302\205/rustc': must not contain a control character",
+                ],
+            ),
+            expect_equal(
+                "env_plan_exec_error accepts non-control UTF-8 that shares the C1 lead byte",
+                [env_plan_exec_error("gen/\302\240/rustc"), env_plan_exec_error("gen/\303\251t\303\251/rustc")],
+                ["", ""],
+            ),
+            expect_equal(
                 "env_plan_exec_error keeps the drive rung inside the absolute one",
                 [
                     env_plan_exec_error("C:/out/rustc"),

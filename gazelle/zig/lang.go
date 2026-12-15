@@ -67,6 +67,15 @@ func (l *zigLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolv
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	parsed := make(map[string]fileFacts)
+	facts := func(content []byte) fileFacts {
+		f, ok := parsed[string(content)]
+		if !ok {
+			f = analyze(content)
+			parsed[string(content)] = f
+		}
+		return f
+	}
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -76,10 +85,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		},
 		DirName:      DirTargetName,
 		RootHint:     rootHint,
-		DefinesMain:  DefinesMain,
+		DefinesMain:  func(content []byte) bool { return facts(content).main },
 		MainRule:     "zig_binary",
 		MainPhrase:   "pub fn main sources",
-		ParseImports: ParseImports,
+		ParseImports: func(content []byte) []string { return facts(content).imports },
 		IsStdLib:     IsStdLib,
 		OrderSrcs: func(name string, sources []string, _ map[string][]byte) ([]string, error) {
 			return OrderRootFirst(name, sources)
@@ -93,7 +102,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return r
 		},
 		Extend: func(r *rule.Rule, files []string, contents map[string][]byte) error {
-			return trackFileRefs(r, files, contents, args.File)
+			return trackFileRefs(r, files, contents, facts, args.File)
 		},
 		Wrap: common.WrapImportSet,
 		Tests: &common.TestSpec{
@@ -111,7 +120,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}, rep)
 }
 
-func trackFileRefs(r *rule.Rule, files []string, contents map[string][]byte, build *rule.File) error {
+func trackFileRefs(r *rule.Rule, files []string, contents map[string][]byte, facts func([]byte) fileFacts, build *rule.File) error {
 	tracked := map[string]bool{r.AttrString("main"): true}
 	for _, src := range r.AttrStrings("srcs") {
 		tracked[src] = true
@@ -128,7 +137,7 @@ func trackFileRefs(r *rule.Rule, files []string, contents map[string][]byte, bui
 	sort.Strings(sources)
 	extra := make(map[string]bool)
 	for _, src := range sources {
-		for _, raw := range ParseFileRefs(contents[src]) {
+		for _, raw := range facts(contents[src]).fileRefs {
 			ref := path.Clean(raw)
 			switch {
 			case strings.ContainsAny(ref, "/\\"):

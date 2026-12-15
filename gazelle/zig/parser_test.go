@@ -20,7 +20,7 @@ const quote = '"';
 const json = @import("json_lib");
 const again = @import("greet");
 `
-	got := strings.Join(ParseImports([]byte(src)), ",")
+	got := strings.Join(analyze([]byte(src)).imports, ",")
 	if got != "greet,json_lib,std" {
 		t.Errorf("imports = %q, want greet,json_lib,std", got)
 	}
@@ -28,7 +28,7 @@ const again = @import("greet");
 
 func TestParseImportsIgnoresDynamicArguments(t *testing.T) {
 	src := "const name = \"x\";\nconst m = @import(name);\nconst n = @import(\"a\" ++ \"b\");\n"
-	if got := ParseImports([]byte(src)); len(got) != 0 {
+	if got := analyze([]byte(src)).imports; len(got) != 0 {
 		t.Errorf("imports = %v, want none", got)
 	}
 }
@@ -38,14 +38,14 @@ func TestParseImportsSurvivesUnterminatedText(t *testing.T) {
 		"const s = \"open", "const s = \"x\\", "@import(", "'",
 		"@import(\"greet\n)", "@embedFile(\"a.txt\n)", "@import(\"a.zig\n)", "@import(\"std",
 	} {
-		if got := ParseImports([]byte(src)); len(got) != 0 {
-			t.Errorf("ParseImports(%q) = %v, want none", src, got)
+		if got := analyze([]byte(src)).imports; len(got) != 0 {
+			t.Errorf("imports of %q = %v, want none", src, got)
 		}
-		if got := ParseFileRefs([]byte(src)); len(got) != 0 {
-			t.Errorf("ParseFileRefs(%q) = %v, want none", src, got)
+		if got := analyze([]byte(src)).fileRefs; len(got) != 0 {
+			t.Errorf("fileRefs of %q = %v, want none", src, got)
 		}
-		if DefinesMain([]byte(src)) {
-			t.Errorf("DefinesMain(%q) = true, want false", src)
+		if analyze([]byte(src)).main {
+			t.Errorf("main of %q = true, want false", src)
 		}
 	}
 }
@@ -61,8 +61,8 @@ func TestDefinesMain(t *testing.T) {
 		"const x = struct {\n    pub fn other() void {}\n};\n": false,
 	}
 	for src, want := range cases {
-		if got := DefinesMain([]byte(src)); got != want {
-			t.Errorf("DefinesMain(%q) = %v, want %v", src, got, want)
+		if got := analyze([]byte(src)).main; got != want {
+			t.Errorf("main of %q = %v, want %v", src, got, want)
 		}
 	}
 }
@@ -93,7 +93,7 @@ const name = "dynamic.txt";
 const dynamic = @embedFile(name);
 const empty = @embedFile("");
 `
-	got := strings.Join(ParseFileRefs([]byte(src)), ",")
+	got := strings.Join(analyze([]byte(src)).fileRefs, ",")
 	if got != "data.zon,greeting.txt,util.zig" {
 		t.Errorf("file refs = %q, want data.zon,greeting.txt,util.zig", got)
 	}

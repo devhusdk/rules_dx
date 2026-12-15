@@ -59,15 +59,34 @@ func IsLocalImport(name string) bool {
 	return strings.HasSuffix(name, ".zig") || strings.HasSuffix(name, ".zon")
 }
 
-func literalCalls(content []byte, builtin string) []string {
+type fileFacts struct {
+	imports  []string
+	fileRefs []string
+	main     bool
+}
+
+// analyze scans a source once for its module imports, the files it reads
+// (.zig/.zon imports and @embedFile) and whether it defines pub fn main.
+func analyze(content []byte) fileFacts {
 	toks := scan(content)
-	var out []string
+	var imports, refs []string
+	main := false
 	for i := 0; i+3 < len(toks); i++ {
-		if toks[i].is(builtin) && toks[i+1].is("(") && toks[i+2].literal && toks[i+3].is(")") && toks[i+2].text != "" {
-			out = append(out, toks[i+2].text)
+		if toks[i].is("pub") && toks[i+1].is("fn") && toks[i+2].is("main") && toks[i+3].is("(") {
+			main = true
+		}
+		if !toks[i+1].is("(") || !toks[i+2].literal || !toks[i+3].is(")") || toks[i+2].text == "" {
+			continue
+		}
+		arg := toks[i+2].text
+		switch {
+		case toks[i].is("@import") && IsLocalImport(arg), toks[i].is("@embedFile"):
+			refs = append(refs, arg)
+		case toks[i].is("@import"):
+			imports = append(imports, arg)
 		}
 	}
-	return out
+	return fileFacts{imports: sortedUnique(imports), fileRefs: sortedUnique(refs), main: main}
 }
 
 func sortedUnique(names []string) []string {
@@ -81,34 +100,4 @@ func sortedUnique(names []string) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-func ParseImports(content []byte) []string {
-	var names []string
-	for _, name := range literalCalls(content, "@import") {
-		if !IsLocalImport(name) {
-			names = append(names, name)
-		}
-	}
-	return sortedUnique(names)
-}
-
-func ParseFileRefs(content []byte) []string {
-	var names []string
-	for _, name := range literalCalls(content, "@import") {
-		if IsLocalImport(name) {
-			names = append(names, name)
-		}
-	}
-	return sortedUnique(append(names, literalCalls(content, "@embedFile")...))
-}
-
-func DefinesMain(content []byte) bool {
-	toks := scan(content)
-	for i := 0; i+3 < len(toks); i++ {
-		if toks[i].is("pub") && toks[i+1].is("fn") && toks[i+2].is("main") && toks[i+3].is("(") {
-			return true
-		}
-	}
-	return false
 }

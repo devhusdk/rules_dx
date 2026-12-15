@@ -97,6 +97,17 @@ module vnet 'br/public:avm/res/network/virtual-network:0.1.0' = {
     }
 
     #[test]
+    fn an_apostrophe_in_a_multi_line_string_keeps_the_references_after_it() {
+        let text = "var note = '''\nit's 'br:example.com/quoted:9'\n'''\nvar empty = ''\nmodule m 'br:example.com/m:1' = {}\n";
+        let found: Vec<(String, String)> = references(text)
+            .expect("references")
+            .into_iter()
+            .map(|reference| (reference.name, reference.tag))
+            .collect();
+        assert_eq!(found, [("example.com/m".to_owned(), "1".to_owned())]);
+    }
+
+    #[test]
     fn a_bicepconfig_alias_reference_fails_instead_of_going_unlocked() {
         let error = references("module m 'br/contoso:app/storage:1.0' = {}\n")
             .expect_err("alias reference");

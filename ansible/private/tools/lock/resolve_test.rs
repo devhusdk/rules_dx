@@ -63,8 +63,19 @@ collections:
         assert_refused("collections:\n  - name: Tiny\n    version: 1.0.0\n");
         assert_refused("collections:\n  - name: dxtest.tiny\n    source: x\n");
         assert_refused("collections: []\n");
+        assert_refused("collections: [{name: a.b, version: 1.0.0}]\n");
         assert_refused(
             "collections:\n  - name: a.b\n    version: 1\n  - name: a.b\n    version: 2\n",
+        );
+    }
+
+    #[test]
+    fn a_byte_order_mark_and_an_empty_roles_list_are_read() {
+        let text =
+            "\u{feff}---\r\nroles: []\r\ncollections:\r\n- name: a.b\r\n  version: 1.0.0\r\n";
+        assert_eq!(
+            parse_requirements(text).expect("requirements"),
+            [("a.b".to_owned(), "1.0.0".to_owned())]
         );
     }
 }

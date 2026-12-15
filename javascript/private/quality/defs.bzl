@@ -42,22 +42,10 @@ def _one_key(ctx, files, matches, what):
         fail("js_tool_binary " + ctx.label.name + ": want one " + what + ", have " + str(len(found)))
     return found[0]
 
-def _node_key(ctx, target):
-    """Returns the runfiles key naming the node runtime."""
-    files = target[DefaultInfo].default_runfiles.files.to_list()
-    return _one_key(ctx, files, lambda f: f.basename == "node.exe", "node runtime")
-
-def _patches_key(ctx, target):
-    """Returns the runfiles key naming the node bootstrap patches."""
-    files = target[DefaultInfo].default_runfiles.files.to_list()
-    return _one_key(ctx, files, lambda f: f.basename == "bootstrap.cjs", "node bootstrap")
-
 _NODE_WRAPPERS = ("node_bin/node", "node_bin_windows/node.bat")
 
-def _wrapper_key(ctx, target):
-    """Returns the runfiles key naming the node wrapper."""
-    files = target[DefaultInfo].default_runfiles.files.to_list()
-    return _one_key(ctx, files, lambda f: f.short_path.replace("\\", "/").endswith(_NODE_WRAPPERS), "node wrapper")
+def _is_node_wrapper(f):
+    return f.short_path.replace("\\", "/").endswith(_NODE_WRAPPERS)
 
 def _js_tool_binary_impl(ctx):
     target = ctx.attr.js_binary[DefaultInfo]
@@ -76,11 +64,12 @@ def _js_tool_binary_impl(ctx):
         )]
 
     entry = _entry_point_path(ctx.attr.entry_point)
+    files = target.default_runfiles.files.to_list()
     lines = [
         "entry=" + _key(ctx, entry),
-        "node=" + _node_key(ctx, ctx.attr.js_binary),
-        "require=" + _patches_key(ctx, ctx.attr.js_binary),
-        "wrapper=" + _wrapper_key(ctx, ctx.attr.js_binary),
+        "node=" + _one_key(ctx, files, lambda f: f.basename == "node.exe", "node runtime"),
+        "require=" + _one_key(ctx, files, lambda f: f.basename == "bootstrap.cjs", "node bootstrap"),
+        "wrapper=" + _one_key(ctx, files, _is_node_wrapper, "node wrapper"),
     ]
     lines.extend(["node_option=" + option for option in _NODE_OPTIONS])
     descriptor = ctx.actions.declare_file(ctx.label.name + ".launcher.txt")

@@ -118,9 +118,6 @@ pub fn plan_in(exe: &Path, args: &[String], cwd: &Path) -> io::Result<Plan> {
     let execroot = lossy(cwd);
     let tree = lossy(&root);
     let binary = lossy(&program);
-    // rules_js's bootstrap.cjs splits the roots on Node's path.delimiter,
-    // which is ';' on Windows: a ':' join there would leave one root that
-    // names neither directory, since both start with a drive letter.
     let roots = env::join_paths([cwd, root.as_path()]).map_err(|error| {
         bad(format!(
             "cannot list {execroot} and {tree} as fs patch roots: {error}"

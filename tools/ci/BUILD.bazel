@@ -116,6 +116,7 @@ nested_bazel_test(
     args = [
         "--exact",
         "tests::dx_check_passes_on_the_generated_consumer",
+        "tests::dx_test_affected_selects_only_the_edited_target",
     ],
     crate_name = "e2e_consumer_test",
     crate_root = "e2e_consumer_test.rs",
@@ -150,21 +151,6 @@ nested_bazel_test(
     crate_name = "e2e_consumer_test",
     crate_root = "e2e_consumer_test.rs",
     data = ["//tools/testing/consumer:guard_module_srcs"],
-    deps = E2E_CONSUMER_DEPS,
-)
-
-nested_bazel_test(
-    name = "e2e_affected_test",
-    size = "enormous",
-    srcs = ["e2e_consumer_test.rs"],
-    args = [
-        "--exact",
-        "tests::dx_test_affected_selects_only_the_edited_target",
-    ],
-    crate_name = "e2e_consumer_test",
-    crate_root = "e2e_consumer_test.rs",
-    data = E2E_CONSUMER_DATA,
-    env = E2E_CONSUMER_ENV,
     deps = E2E_CONSUMER_DEPS,
 )
 

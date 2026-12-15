@@ -1,4 +1,5 @@
 use crate::command::command_head;
+use crate::shared;
 use core::time::Duration;
 use dx_path::host::Os;
 #[cfg(unix)]
@@ -84,14 +85,14 @@ pub fn capture(mut command: Command, what: &str) -> Run {
     let head = command_head(&command);
     let started = Instant::now();
     let run = output_within(&mut command, limit);
-    eprintln!(
+    shared::warn(&format!(
         "nested {what}: {:.1}s: {head}",
         started.elapsed().as_secs_f64()
-    );
+    ));
     if let Ok(done) = &run
         && let Some(summary) = process_summary(&done.combined())
     {
-        eprintln!("nested {what}: {summary}");
+        shared::warn(&format!("nested {what}: {summary}"));
     }
     run.unwrap_or_else(|error| panic!("run {what}: {error}"))
 }

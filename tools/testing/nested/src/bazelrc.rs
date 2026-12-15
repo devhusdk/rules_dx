@@ -14,6 +14,8 @@ const REMOTE_FLAGS: &[&str] = &[
     "--experimental_remote_downloader",
 ];
 
+const REMOTE_REPO_CONTENTS_CACHE: &str = "--experimental_remote_repo_contents_cache";
+
 const DISK_CACHE: &str = "disk-cache";
 
 const DISK_CACHE_GC_MAX_SIZE: &str = "2G";
@@ -34,8 +36,11 @@ pub fn wrapper_argv(config: &Config, user_root: &Path, rc: &Path) -> Vec<String>
     argv.extend([
         format!("--max_idle_secs={MAX_IDLE_SECS}"),
         format!("--host_jvm_args=-Xmx{}", config.heap),
-        format!("--bazelrc={}", rc.display()),
     ]);
+    if !config.remote.is_empty() {
+        argv.push(REMOTE_REPO_CONTENTS_CACHE.to_owned());
+    }
+    argv.push(format!("--bazelrc={}", rc.display()));
     argv
 }
 

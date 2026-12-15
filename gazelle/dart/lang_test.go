@@ -146,6 +146,59 @@ func TestGenerateErrors(t *testing.T) {
 	}
 }
 
+func TestGenerateShipsRelativelyImportedPackageFiles(t *testing.T) {
+	result, errs := generate(t, map[string]string{
+		"pubspec.yaml":         pubspec,
+		"lib/greet.dart":       "import '../tool/format.dart';\n",
+		"lib/src/a.dart":       "",
+		"tool/format.dart":     "import 'shared.dart';\n",
+		"tool/shared.dart":     "",
+		"tool/unused.dart":     "",
+		"bin/greet.dart":       "import '../lib/src/a.dart';\nimport '../tool/shared.dart';\n",
+		"test/greet_test.dart": "import '../bin/greet.dart';\n",
+	}, "")
+	if len(errs) > 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	want := []string{
+		"dart_binary greet_bin main=bin/greet.dart srcs=tool/shared.dart",
+		"dart_library greet main= srcs=lib/greet.dart,lib/src/a.dart,tool/format.dart,tool/shared.dart",
+		"dart_test greet_test main=test/greet_test.dart srcs=bin/greet.dart,tool/shared.dart",
+	}
+	if got := summary(result); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	for i, r := range result.Gen {
+		if r.Kind() == MetadataKind || r.Kind() == LibraryKind {
+			continue
+		}
+		if got := result.Imports[i].(common.ImportSet).Names; strings.Join(got, ",") != "greet" {
+			t.Errorf("%s imports %v, want the library that ships lib/src/a.dart", r.Name(), got)
+		}
+	}
+}
+
+func TestGenerateHonorsExcludedNestedPackage(t *testing.T) {
+	files := map[string]string{
+		"pubspec.yaml":        pubspec,
+		"lib/a.dart":          "",
+		"lib/sub/BUILD.bazel": "",
+		"lib/sub/b.dart":      "",
+	}
+	result, errs := generate(t, files, "# gazelle:exclude lib/sub\n")
+	if len(errs) > 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if got := summary(result); strings.Join(got, "\n") != "dart_library greet main= srcs=lib/a.dart" {
+		t.Errorf("got %v, want the library without the excluded package", got)
+	}
+	files["lib/a.dart"] = "import 'sub/b.dart';\n"
+	_, errs = generate(t, files, "# gazelle:exclude lib/sub\n")
+	if msg := strings.Join(errs, "\n"); !strings.Contains(msg, "lib/sub, which has its own BUILD file") {
+		t.Errorf("errors = %v, want the import into lib/sub named", errs)
+	}
+}
+
 func TestGenerateTestMayUseDevDependency(t *testing.T) {
 	_, errs := generate(t, map[string]string{"pubspec.yaml": pubspec, "test/a_test.dart": "import 'package:test/test.dart';\n"}, "")
 	if len(errs) != 0 {
@@ -258,7 +311,7 @@ func TestDartFilesFollowsSymlinks(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := linkTree(t, tc.files, tc.links)
-			got, err := dartFiles(filepath.Join(root, "pkg"), "lib")
+			got, err := dartFiles(filepath.Join(root, "pkg"), "lib", nil)
 			if err != nil {
 				t.Fatal(err)
 			}

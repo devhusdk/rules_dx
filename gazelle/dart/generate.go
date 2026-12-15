@@ -25,17 +25,19 @@ func hasBuildFile(dir string) bool {
 	return false
 }
 
-func dartFiles(dir, root string) ([]string, error) {
+// dartFiles lists the .dart files under root, skipping the paths the pub
+// package's BUILD file excludes with # gazelle:exclude.
+func dartFiles(dir, root string, excludes []string) ([]string, error) {
 	var out []string
 	if _, err := os.Stat(filepath.Join(dir, root)); err != nil {
 		return nil, nil
 	}
-	err := walkDart(dir, root, map[string]bool{}, &out)
+	err := walkDart(dir, root, excludes, map[string]bool{}, &out)
 	sort.Strings(out)
 	return out, err
 }
 
-func walkDart(dir, rel string, active map[string]bool, out *[]string) error {
+func walkDart(dir, rel string, excludes []string, active map[string]bool, out *[]string) error {
 	p := filepath.Join(dir, filepath.FromSlash(rel))
 	target, err := filepath.EvalSymlinks(p)
 	if err != nil {
@@ -53,6 +55,9 @@ func walkDart(dir, rel string, active map[string]bool, out *[]string) error {
 	for _, e := range entries {
 		name := e.Name()
 		child := rel + "/" + name
+		if isExcluded(excludes, child) {
+			continue
+		}
 		info, err := os.Stat(filepath.Join(p, name))
 		if err != nil {
 			return err
@@ -64,7 +69,7 @@ func walkDart(dir, rel string, active map[string]bool, out *[]string) error {
 			if hasBuildFile(filepath.Join(p, name)) {
 				return &nestedBuildError{rel: child}
 			}
-			if err := walkDart(dir, child, active, out); err != nil {
+			if err := walkDart(dir, child, excludes, active, out); err != nil {
 				return err
 			}
 			continue
@@ -76,13 +81,53 @@ func walkDart(dir, rel string, active map[string]bool, out *[]string) error {
 	return nil
 }
 
+// excludePatterns returns the # gazelle:exclude patterns of the pub package's
+// own BUILD file, which are relative to the package like the walked paths.
+func excludePatterns(f *rule.File) []string {
+	if f == nil {
+		return nil
+	}
+	var out []string
+	for _, d := range f.Directives {
+		if d.Key == "exclude" {
+			out = append(out, d.Value)
+		}
+	}
+	return out
+}
+
+func isExcluded(patterns []string, rel string) bool {
+	for _, p := range patterns {
+		if ok, _ := path.Match(p, rel); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// nestedPackage returns the directory between the pub package and rel that
+// has its own BUILD file, or "" when rel belongs to the pub package.
+func nestedPackage(dir, rel string) string {
+	for d := path.Dir(rel); d != "."; d = path.Dir(d) {
+		if hasBuildFile(filepath.Join(dir, filepath.FromSlash(d))) {
+			return d
+		}
+	}
+	return ""
+}
+
 type nestedBuildError struct{ rel string }
 
 func (e *nestedBuildError) Error() string {
-	return e.rel + " has its own BUILD file; a pub package is one Bazel package, so remove it or add # gazelle:exclude " + e.rel
+	return e.rel + " has its own BUILD file; a pub package is one Bazel package, so remove it or add # gazelle:exclude " + e.rel + " to this BUILD file"
 }
 
 func isTestFile(file string) bool { return strings.HasSuffix(file, "_test.dart") }
+
+func isFile(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && !info.IsDir()
+}
 
 type entry struct {
 	kind    string
@@ -129,12 +174,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		fail("%s: %v", pubManifestFile, err)
 		return language.GenerateResult{}
 	}
+	excludes := excludePatterns(args.File)
 	var lib, bin, test []string
 	for _, group := range []struct {
 		root string
 		out  *[]string
 	}{{"lib", &lib}, {"bin", &bin}, {"test", &test}} {
-		files, err := dartFiles(args.Dir, group.root)
+		files, err := dartFiles(args.Dir, group.root, excludes)
 		if err != nil {
 			fail("%v", err)
 			return language.GenerateResult{}
@@ -149,10 +195,32 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	genOuts := common.GenruleOutputs(args.File)
 
-	scan := func(files []string, isLib, isTest bool) (pkgs, generated []string) {
+	libFiles := make(map[string]bool, len(lib))
+	for _, f := range lib {
+		libFiles[f] = true
+	}
+
+	// scan reads files, the sources one rule ships, and follows their relative
+	// URIs. It returns the packages they import and the files outside files
+	// that the rule must ship too: genrule outputs and, transitively, any
+	// package source they reach, such as a bin/ or tool/ helper. A lib/ file
+	// reached from a binary or test comes through the library rule instead.
+	scan := func(files []string, isLib, isTest bool) (pkgs, extra []string) {
 		seenPkg := map[string]bool{}
-		seenGen := map[string]bool{}
-		for _, file := range files {
+		addPkg := func(name string) {
+			if !seenPkg[name] {
+				seenPkg[name] = true
+				pkgs = append(pkgs, name)
+			}
+		}
+		ships := make(map[string]bool, len(files))
+		for _, f := range files {
+			ships[f] = true
+		}
+		queue := slices.Clone(files)
+		for len(queue) > 0 {
+			file := queue[0]
+			queue = queue[1:]
 			src, err := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file)))
 			if err != nil {
 				fail("read %s: %v", file, err)
@@ -173,9 +241,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 						continue
 					}
 					if name == spec.Name {
-						if !isLib && !seenPkg[name] {
-							seenPkg[name] = true
-							pkgs = append(pkgs, name)
+						if !isLib {
+							addPkg(name)
 						}
 						continue
 					}
@@ -187,10 +254,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 						fail("%s imports package:%s, which %s does not declare; add it to %s", file, name, pubManifestFile, where)
 						continue
 					}
-					if !seenPkg[name] {
-						seenPkg[name] = true
-						pkgs = append(pkgs, name)
-					}
+					addPkg(name)
 				case strings.Contains(d.URI, ":"):
 					fail("%s: unsupported URI %q; only dart:, package: and relative URIs are supported", file, d.URI)
 				default:
@@ -198,28 +262,31 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 					switch {
 					case strings.HasPrefix(target, "../") || target == "..":
 						fail("%s: %s %q leaves the package", file, d.Kind, d.URI)
-					case onDisk[target]:
-					case genOuts[target]:
-						if !seenGen[target] {
-							seenGen[target] = true
-							generated = append(generated, target)
-						}
-					default:
-						if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(target))); err == nil {
+					case ships[target]:
+					case !isLib && libFiles[target]:
+						addPkg(spec.Name)
+					case !onDisk[target] && genOuts[target]:
+						ships[target] = true
+						extra = append(extra, target)
+					case onDisk[target] || isFile(filepath.Join(args.Dir, filepath.FromSlash(target))):
+						if pkg := nestedPackage(args.Dir, target); pkg != "" {
+							fail("%s: %s %q is in %s, which has its own BUILD file; a pub package is one Bazel package, so remove that BUILD file or move %s into this package", file, d.Kind, d.URI, pkg, target)
 							continue
 						}
-						if d.Kind == "part" {
-							fail("%s: part %q is not produced by any rule in this BUILD file; hand-write the generator rule", file, d.URI)
-						} else {
-							fail("%s: %s %q does not exist", file, d.Kind, d.URI)
-						}
+						ships[target] = true
+						extra = append(extra, target)
+						queue = append(queue, target)
+					case d.Kind == "part":
+						fail("%s: part %q is not produced by any rule in this BUILD file; hand-write the generator rule", file, d.URI)
+					default:
+						fail("%s: %s %q does not exist", file, d.Kind, d.URI)
 					}
 				}
 			}
 		}
 		sort.Strings(pkgs)
-		sort.Strings(generated)
-		return pkgs, generated
+		sort.Strings(extra)
+		return pkgs, extra
 	}
 
 	libKind, testKind := LibraryKind, TestKind

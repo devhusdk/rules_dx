@@ -1,10 +1,11 @@
 mod docs_index;
 
-use docs_index::{CODE_INDEX_FAILED, build_index, built_shards, execution_root};
+use docs_index::{CODE_INDEX_FAILED, build_index, built_shards, execution_root, group_account};
+use dx_bep::OutputEvents;
 use dx_exec_core::common::{
-    Env, bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write,
-    collect_output_account, emit_built, emit_event, kept_child, operational, pre_exec,
-    report_dx_error, resolve_failed, run_bazel, temp_path_not_utf8,
+    Env, bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write, emit_built,
+    emit_event, kept_child, operational, pre_exec, read_output_events, report_dx_error,
+    resolve_failed, run_bazel, temp_path_not_utf8,
 };
 use dx_output::{FinishedCounts, OutputMode, command_finished, command_started, operation_event};
 use dx_path::host::Os;
@@ -78,8 +79,8 @@ fn opener_argv(url: &str) -> Vec<String> {
     opener_argv_for(Os::host().as_str(), url)
 }
 
-fn built_sites(bep: &Path, workspace: &Path) -> Result<Vec<PathBuf>, dx_error::DxError> {
-    let account = collect_output_account(bep, DOCS_SITE_OUTPUT_GROUP, workspace)?;
+fn built_sites(events: &OutputEvents, workspace: &Path) -> BuiltSites {
+    let account = group_account(events, DOCS_SITE_OUTPUT_GROUP, workspace)?;
     let mut sites: Vec<PathBuf> = account
         .targets
         .into_iter()
@@ -269,13 +270,17 @@ fn locate_sites(
 ) -> Result<(BuiltSites, Option<PathBuf>), i32> {
     let workspace = env.workspace;
     let json = invocation.output == OutputMode::Json;
-    let sites = built_sites(bep, workspace);
+    let events = match read_output_events(bep) {
+        Ok(events) => events,
+        Err(error) => return Ok((Err(error), None)),
+    };
+    let sites = built_sites(&events, workspace);
     let mut index = None;
     if matches!(&sites, Ok(sites) if sites.is_empty()) {
-        match built_shards(bep, workspace) {
+        match built_shards(&events, workspace) {
             Ok(shards) if shards.is_empty() => {}
             Ok(shards) => match build_index(
-                bep,
+                &events,
                 workspace,
                 execution_root(
                     env.query_runner,

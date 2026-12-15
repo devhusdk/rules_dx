@@ -61,6 +61,15 @@ _one_copy_test = analysistest.make(
     attrs = {"short_path": attr.string()},
 )
 
+def data_one_copy_test(name, target_under_test, short_path):
+    """Asserts the runfiles of target_under_test hold one file at short_path."""
+    _one_copy_test(
+        name = name,
+        size = "small",
+        target_under_test = target_under_test,
+        short_path = short_path,
+    )
+
 def wrapper_data_cfg_tests(name):
     """Declares a test forwarder whose upstream_cfg changes the configuration and checks its runfiles hold one copy of its data."""
     _generated(name = name + "_data", testonly = True)
@@ -73,9 +82,8 @@ def wrapper_data_cfg_tests(name):
         data = [":" + name + "_data"],
         env = {"DX_DATA": "$(rootpath :{}_data)".format(name)},
     )
-    _one_copy_test(
+    data_one_copy_test(
         name = name,
-        size = "small",
         target_under_test = ":" + name + "_subject",
         short_path = "{}/{}_data.txt".format(native.package_name(), name),
     )

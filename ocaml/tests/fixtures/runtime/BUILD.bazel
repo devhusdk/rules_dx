@@ -1,5 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/tests:wrapper_data_cfg_tests.bzl", "data_one_copy_test")
 load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_library", "ocaml_module", "ocaml_signature", "ocaml_test")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_coverage_files_test", "ocaml_coverage_manifest_test")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
@@ -48,6 +50,27 @@ ocaml_test(
     size = "small",
     data = ["data.txt"],
     main = ":main",
+)
+
+write_file(
+    name = "generated_data",
+    testonly = True,
+    out = "generated_data.txt",
+    content = ["generated"],
+)
+
+ocaml_test(
+    name = "generated_data_subject_test",
+    data = [":generated_data"],
+    env = {"DX_OCAML_DATA": "$(rootpath :generated_data)"},
+    main = ":main",
+    tags = ["manual"],
+)
+
+data_one_copy_test(
+    name = "generated_data_one_copy_test",
+    short_path = "ocaml/tests/fixtures/runtime/generated_data.txt",
+    target_under_test = ":generated_data_subject_test",
 )
 
 ocaml_module(

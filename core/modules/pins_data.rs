@@ -1,6 +1,7 @@
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
+use core::borrow::Borrow;
 use core::fmt::Write as _;
 use std::env;
 use std::fs;
@@ -32,10 +33,12 @@ struct Rendered {
     quality: String,
 }
 
-struct Tables {
-    archives: BTreeMap<String, Value>,
-    data: BTreeMap<String, Value>,
-    pins: BTreeMap<String, Value>,
+/// Tag tables over the parsed pins files: a pin or data tag borrows its whole
+/// file and an archive tag one archives entry, so no tag copies a JSON tree.
+struct Tables<'files> {
+    archives: BTreeMap<String, &'files Value>,
+    data: BTreeMap<String, &'files Value>,
+    pins: BTreeMap<String, &'files Value>,
     toolchains: BTreeMap<String, Value>,
 }
 
@@ -78,20 +81,27 @@ fn literal(out: &mut String, value: &Value, depth: usize) -> Result<(), String> 
         let map = value
             .as_object()
             .ok_or_else(|| format!("{value}: not a JSON value"))?;
-        if map.is_empty() {
-            out.push_str("{}");
-            return Ok(());
-        }
-        out.push_str("{\n");
-        let mut keys: Vec<(&String, &Value)> = map.iter().collect();
-        keys.sort_by(|left, right| left.0.cmp(right.0));
-        for (key, item) in keys {
-            write!(out, "{inner}{}: ", quote(key)?).map_err(|error| error.to_string())?;
-            literal(out, item, depth.saturating_add(1))?;
-            out.push_str(",\n");
-        }
-        write!(out, "{outer}}}").map_err(|error| error.to_string())
+        let mut entries: Vec<(&str, &Value)> =
+            map.iter().map(|(key, item)| (key.as_str(), item)).collect();
+        entries.sort_by(|left, right| left.0.cmp(right.0));
+        dict_literal(out, &entries, depth)
     }
+}
+
+/// Writes a Starlark dict of entries already sorted by key.
+fn dict_literal(out: &mut String, entries: &[(&str, &Value)], depth: usize) -> Result<(), String> {
+    if entries.is_empty() {
+        out.push_str("{}");
+        return Ok(());
+    }
+    let inner = "    ".repeat(depth.saturating_add(1));
+    out.push_str("{\n");
+    for (key, item) in entries {
+        write!(out, "{inner}{}: ", quote(key)?).map_err(|error| error.to_string())?;
+        literal(out, item, depth.saturating_add(1))?;
+        out.push_str(",\n");
+    }
+    write!(out, "{}}}", "    ".repeat(depth)).map_err(|error| error.to_string())
 }
 
 fn path_of(label: &str) -> Result<String, String> {
@@ -113,7 +123,10 @@ fn required<'call>(call: &'call Call, key: &str) -> Result<&'call str, String> {
         .ok_or_else(|| format!("line {}: {} needs a literal {key}", call.line, call.name))
 }
 
-fn tables(module: &ModuleFile, files: &BTreeMap<String, Value>) -> Result<Tables, String> {
+fn tables<'files>(
+    module: &ModuleFile,
+    files: &'files BTreeMap<String, Value>,
+) -> Result<Tables<'files>, String> {
     let mut tables = Tables {
         archives: BTreeMap::new(),
         data: BTreeMap::new(),
@@ -144,9 +157,8 @@ fn tables(module: &ModuleFile, files: &BTreeMap<String, Value>) -> Result<Tables
             pins.get("archives")
                 .and_then(|archives| archives.get(key))
                 .ok_or_else(|| format!("{label}: no archives entry {key}"))?
-                .clone()
         } else {
-            pins.clone()
+            pins
         };
         if table.insert(name.clone(), value).is_some() {
             return Err(format!(
@@ -185,7 +197,7 @@ fn render_value(out: &mut String, name: &str, value: &Value) -> Result<(), Strin
 fn render_decoded(
     out: &mut String,
     name: &str,
-    table: &BTreeMap<String, Value>,
+    table: &BTreeMap<&str, &Value>,
 ) -> Result<(), String> {
     let json = serde_json::to_string_pretty(table).map_err(|error| error.to_string())?;
     if json.contains("\"\"\"") {
@@ -195,23 +207,26 @@ fn render_decoded(
         .map_err(|error| error.to_string())
 }
 
-fn render_table(
+fn render_table<V: Borrow<Value>>(
     out: &mut String,
     name: &str,
-    table: &BTreeMap<String, Value>,
+    table: &BTreeMap<String, V>,
 ) -> Result<(), String> {
-    render_value(
-        out,
-        name,
-        &Value::Object(table.clone().into_iter().collect()),
-    )
+    let entries: Vec<(&str, &Value)> = table
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.borrow()))
+        .collect();
+    write!(out, "\n{name} = ").map_err(|error| error.to_string())?;
+    dict_literal(out, &entries, 0)?;
+    out.push('\n');
+    Ok(())
 }
 
-fn render(tables: &Tables) -> Result<Rendered, String> {
-    let (quality, data): (BTreeMap<_, _>, BTreeMap<_, _>) = tables
+fn render(tables: &Tables<'_>) -> Result<Rendered, String> {
+    let (quality, data): (BTreeMap<&str, &Value>, BTreeMap<&str, &Value>) = tables
         .data
         .iter()
-        .map(|(name, value)| (name.clone(), value.clone()))
+        .map(|(name, value)| (name.as_str(), *value))
         .partition(|entry| entry.0.starts_with(QUALITY_PREFIX));
     let mut main = header(AGGREGATE);
     if !data.is_empty() {
@@ -237,8 +252,8 @@ fn render(tables: &Tables) -> Result<Rendered, String> {
     let mut files = BTreeMap::new();
     for (name, value) in data {
         let mut text = header(ENTRY);
-        render_value(&mut text, "DATA", &value)?;
-        let _previous = files.insert(name, text);
+        render_value(&mut text, "DATA", value)?;
+        let _previous = files.insert(name.to_owned(), text);
     }
     Ok(Rendered {
         data: files,
@@ -427,6 +442,20 @@ dx_pins.archive(name = "dx_arch", key = "one", pins = "//a:pins.json")
             error,
             format!("line {line}: dx_pins.data dx_data is declared twice")
         );
+    }
+
+    #[test]
+    fn a_borrowed_table_renders_like_the_same_object() {
+        let one = serde_json::json!({"b": [1, true], "a": null});
+        let two = serde_json::json!({});
+        let table = BTreeMap::from([("z".to_owned(), &one), ("m".to_owned(), &two)]);
+        let mut borrowed = String::new();
+        render_table(&mut borrowed, "T", &table).expect("table");
+        let mut owned = String::new();
+        let object = serde_json::json!({"z": one.clone(), "m": two.clone()});
+        render_value(&mut owned, "T", &object).expect("value");
+        assert_eq!(borrowed, owned);
+        assert!(borrowed.starts_with("\nT = {\n    \"m\": {},\n    \"z\": {\n"), "{borrowed}");
     }
 
     #[test]

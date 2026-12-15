@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/ruby"
@@ -13,9 +14,13 @@ import (
 
 var grammar = sync.OnceValue(func() *ts.Language { return ruby.Language() })
 
-func ParseImports(content []byte, rel string) []string {
+func Parse(content []byte, rel string) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
+	return common.ParsedSource{Main: treeDefinesMain(tree), Imports: treeImports(tree, rel)}
+}
+
+func treeImports(tree *treesitter.Tree, rel string) []string {
 	set := make(map[string]struct{})
 	var visit func(n *treesitter.Node) bool
 	visit = func(n *treesitter.Node) bool {
@@ -135,9 +140,7 @@ func normalizeImport(req string) string {
 	return strings.TrimSuffix(req, ".so")
 }
 
-func DefinesMain(content []byte) bool {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
+func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		if found {

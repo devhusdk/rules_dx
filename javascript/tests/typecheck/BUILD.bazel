@@ -44,6 +44,14 @@ typescript_library(
     tsconfig = "typed.tsconfig.json",
 )
 
+# ref(1).value is a number only when vue's own types resolve; an unresolved
+# vue import is TS2307 and leaves ref untyped, so the TS2322 is missing.
+js_library(
+    name = "npm_import",
+    srcs = ["npm_import.js"],
+    deps = ["//:node_modules/vue"],
+)
+
 js_library(
     name = "ts_dep",
     srcs = ["use_typed.js"],
@@ -59,6 +67,7 @@ js_library(
     for case in [
         "default_config",
         "loose",
+        "npm_import",
         "ts_dep",
     ]
     for kind in [
@@ -94,6 +103,7 @@ js_library(
     for case in [
         "default_config",
         "loose",
+        "npm_import",
         "ts_dep",
     ]
 ]
@@ -117,6 +127,8 @@ js_library(
         diagnostics = {
             "default_config": """implicit_any.js(1,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
 """,
+            "npm_import": """npm_import.js(4,14): error TS2322: Type 'number' is not assignable to type 'string'.
+""",
             "ts_dep": """use_typed.js(3,29): error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
 """,
         }.get(case, ""),
@@ -126,6 +138,7 @@ js_library(
     for case in [
         "default_config",
         "loose",
+        "npm_import",
         "ts_dep",
     ]
 ]

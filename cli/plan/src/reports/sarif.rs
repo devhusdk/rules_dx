@@ -843,6 +843,7 @@ mod tests {
     #[test]
     fn shape_helpers_reject_locally() {
         let snapshots = BTreeMap::new();
+        let mut lines = SnapshotLines::new(&snapshots);
         assert_eq!(
             location(
                 &DiagnosticEvent {
@@ -850,12 +851,12 @@ mod tests {
                     path: None,
                     ..finding("lint-tool", Severity::Error, None)
                 },
-                &snapshots,
+                &mut lines,
             ),
             Err(ReportError::RangeWithoutPath)
         );
         assert_eq!(
-            location(&finding("lint-tool", Severity::Error, None), &snapshots),
+            location(&finding("lint-tool", Severity::Error, None), &mut lines),
             Ok(None)
         );
         assert_eq!(
@@ -864,7 +865,7 @@ mod tests {
                     range: Some((1, 0)),
                     ..ranged("src/a.py", 1, 0)
                 },
-                &snapshots,
+                &mut lines,
             ),
             Err(ReportError::InvertedRange)
         );
@@ -874,7 +875,7 @@ mod tests {
                     tool: String::new(),
                     ..finding("lint-tool", Severity::Error, None)
                 },
-                &snapshots,
+                &mut lines,
                 None,
             ),
             Err(ReportError::InvalidFinding {
@@ -887,7 +888,7 @@ mod tests {
                     message: String::new(),
                     ..finding("lint-tool", Severity::Error, None)
                 },
-                &snapshots,
+                &mut lines,
                 None,
             ),
             Err(ReportError::InvalidFinding {

@@ -13,7 +13,7 @@ The job lists and steps live in the YAML; this table says when each workflow run
 | `release.yml` | dispatch | Builds and uploads a release through `release-cells.yml` and `release-tools.yml`. |
 | `release-consumer.yml` | release published, dispatch | Checks the published archives on every host. |
 | `release-e2e.yml` | tag `v0.0.0-e2e.*` | Runs `reusable-release.yml` against the e2e fixtures. |
-| `docs.yml` | push to `main` touching the docs | One job: checks, builds and publishes the book. |
+| `docs.yml` | push to `main` touching the docs or the sources of a crate whose API reference the book publishes | One job: checks, builds and publishes the book. |
 | `comment-command.yml` | issue or pull request comment | Runs the slash commands. |
 | `hosts.yml` | called | Reads `tools/ci/input_validation/hosts.txt` for every workflow that fans out over hosts. |
 | `release-cells.yml`, `release-tools.yml` | called by `release.yml` | One archive per release cell; the tool binaries. |

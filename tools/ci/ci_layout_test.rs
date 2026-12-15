@@ -232,6 +232,43 @@ mod tests {
     }
 
     #[test]
+    fn a_push_that_changes_a_published_api_crate_publishes_the_docs() {
+        let paths: Vec<String> = ci_workflow::triggers(".github/workflows/docs.yml")
+            .expect("docs triggers")
+            .pointer("/push/paths")
+            .and_then(Value::as_array)
+            .expect("docs.yml runs on a push to listed paths")
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        let api = dx_testing::read_runfiles("tools/docs/site/user/api.bzl");
+        let packages: Vec<&str> = api
+            .split('"')
+            .filter_map(|text| text.strip_prefix("//"))
+            .filter_map(|label| label.split_once(':'))
+            .map(|(package, _)| package)
+            .collect();
+        assert!(!packages.is_empty(), "api.bzl lists no crate:\n{api}");
+        // Each crate keeps its sources under src/ in its package.
+        let uncovered: Vec<&str> = packages
+            .into_iter()
+            .filter(|package| {
+                let sources = format!("{package}/src/");
+                !paths.iter().any(|path| {
+                    path.strip_suffix("**")
+                        .is_some_and(|prefix| sources.starts_with(prefix))
+                })
+            })
+            .collect();
+        assert_eq!(
+            uncovered,
+            Vec::<&str>::new(),
+            "docs.yml publishes their API reference but does not run when they change"
+        );
+    }
+
+    #[test]
     fn only_nightly_calls_the_check_workflow() {
         let mut callers = Vec::new();
         for (path, document) in ci_workflow::all().expect("workflows parse") {

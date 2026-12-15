@@ -22,6 +22,10 @@ rust_test(
     name = "dx_lsp_test",
     size = "small",
     crate = ":dx_lsp",
+    data = ["//tools/testing/process_probe"],
+    env = {
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
+    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -29,6 +33,7 @@ rust_test(
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
+        "//tools/testing:dx_testing",
     ],
 )
 

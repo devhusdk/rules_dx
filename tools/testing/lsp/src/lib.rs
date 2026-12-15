@@ -916,7 +916,6 @@ mod tests {
         assert!(matches!(missing, Error::Io(_)), "unexpected {missing}");
     }
 
-    #[cfg(unix)]
     #[test]
     fn lsp_log_keeps_publications_and_stderr() {
         let publish = |diagnostics: serde_json::Value| {
@@ -930,13 +929,17 @@ mod tests {
             )
             .expect("frame is utf8")
         };
-        let script = format!(
-            "printf '%s' '{}{}'; echo boom >&2; read -r _",
+        let frames = format!(
+            "{}{}",
             publish(serde_json::json!([])),
             publish(serde_json::json!([{"message": "bad"}])),
         );
-        let mut command = Command::new("/bin/sh");
-        let _unused11 = command.args(["-c", &script]);
+        let mut command = Command::new(dx_testing::process_probe());
+        let _unused11 = command.args([
+            format!("--stdout-text={frames}"),
+            "--stderr-text=boom\n".to_owned(),
+            "--sleep-ms=600000".to_owned(),
+        ]);
         let session = Session::from_command(command).expect("fake server starts");
         let soon = || Instant::now() + Duration::from_secs(10);
         let first = session

@@ -422,6 +422,27 @@ def rust_browser_binary_tests(name, target):
         target_under_test = target,
     )
 
+def _browser_wasm_bindgen_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    names = [dep.dep.name for dep in target[rust_common.dep_info].direct_crates.to_list()]
+    asserts.equals(env, ctx.attr.direct, "wasm_bindgen" in names, "wasm_bindgen in the direct crates {}".format(names))
+    return analysistest.end(env)
+
+_browser_wasm_bindgen_test = analysistest.make(
+    _browser_wasm_bindgen_impl,
+    attrs = {"direct": attr.bool()},
+)
+
+def rust_browser_wasm_bindgen_tests(name, target, direct):
+    """Asserts a rust_wasm_bindgen_binary gets wasm_bindgen as a direct crate only when no dep brings it."""
+    _browser_wasm_bindgen_test(
+        name = name,
+        size = "small",
+        direct = direct,
+        target_under_test = target,
+    )
+
 def _msvc_opt_pdb_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

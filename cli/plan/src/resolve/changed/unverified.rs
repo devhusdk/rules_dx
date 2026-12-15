@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use std::collections::HashSet;
 
 use serde_json::Value;
 
@@ -93,10 +94,11 @@ impl RunRecord {
                 drop(kept.insert(category.clone(), left));
             }
         }
+        let listed: HashSet<&str> = selected.values().flatten().map(String::as_str).collect();
         let outside: Vec<String> = self
             .failed
             .iter()
-            .filter(|label| !selected.values().flatten().any(|listed| listed == *label))
+            .filter(|label| !listed.contains(label.as_str()))
             .cloned()
             .collect();
         if !outside.is_empty() {

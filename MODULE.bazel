@@ -22,6 +22,7 @@ single_version_override(
         "//patches/rules_rs:crate_exports_macros.patch",
         "//patches/rules_rs:crate_env_export.patch",
         "//patches/rules_rs:toolchain_decls_once.patch",
+        "//patches/rules_rs:uefi_target_constraint.patch",
     ],
     version = "0.2.6",
 )
@@ -2381,6 +2382,10 @@ use_repo(julia_pkg, "dx_julia_coverage", "dx_julia_docs", "dx_julia_format", "dx
 
 single_version_override(
     module_name = "rules_perl",
+    patch_strip = 1,
+    patches = [
+        "//patches/rules_perl_bcr:toolchain_decls_once.patch",
+    ],
     version = "2.1.0",
 )
 

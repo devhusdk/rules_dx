@@ -8,8 +8,8 @@ use crate::scratch::{Scratch, ShortTmp};
 use crate::semanticdb;
 use crate::spawn::{self, Output};
 use crate::{
-    Os, Root, crash_line, expanded, file_url, launcher, quoted_parent_dirs, scrubbed, tokenized,
-    wrapper,
+    Os, Root, crash_line, expanded, file_url, launcher, quoted_parent_dirs, scrubbed, sorted_json,
+    tokenized, wrapper,
 };
 use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -435,6 +435,7 @@ impl Engine<'_> {
         let roots = spawned.roots(root, exec_root);
         let files = Self::captured(tool, command, root, exec_root, &roots)?;
         let fixed = |bytes: &[u8]| scrubbed(&tokenized(bytes, &roots), &command.scrub);
+        let stdout = fixed(&spawned.out.stdout);
         Ok(Run {
             code: spawned.out.code,
             files: files
@@ -443,7 +444,11 @@ impl Engine<'_> {
                 .collect(),
             optional,
             stderr: fixed(&spawned.out.stderr),
-            stdout: fixed(&spawned.out.stdout),
+            stdout: if command.sort_json {
+                sorted_json(&stdout)
+            } else {
+                stdout
+            },
             args: spawned.args,
         })
     }

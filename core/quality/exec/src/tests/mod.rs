@@ -68,6 +68,7 @@ fn command(mode: &str) -> Command {
         runfiles: Runfiles::None,
         scrub: Vec::new(),
         short_tmp: false,
+        sort_json: false,
         resolve_program: false,
         resolve_args: Vec::new(),
     }

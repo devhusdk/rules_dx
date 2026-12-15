@@ -1,5 +1,6 @@
 """Rust browser binaries and tests bundled with wasm-bindgen."""
 
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "RustWasmBindgenInfo", _rust_wasm_bindgen = "rust_wasm_bindgen", _rust_wasm_bindgen_test = "rust_wasm_bindgen_test")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
@@ -18,15 +19,61 @@ _WASM32_PLATFORM = Label("@rules_rust//rust/platform:wasm32")
 
 _WASM_BINDGEN_CRATE = Label("@rules_rs//rs/private/wasm_bindgen:wasm_bindgen")
 
-def _with_wasm_bindgen(deps):
-    """deps plus the wasm_bindgen crate."""
+def _brings_crate(target, name):
+    """Whether a rust_binary dep is, or depends on, a crate called name."""
+    if _rust_common.crate_group_info in target:
+        variants = [(v.crate_info, v.dep_info) for v in target[_rust_common.crate_group_info].dep_variant_infos.to_list()]
+    elif _rust_common.crate_info in target:
+        variants = [(target[_rust_common.crate_info], target[_rust_common.dep_info])]
+    else:
+        return False
+    for crate_info, dep_info in variants:
+        if crate_info and crate_info.name == name:
+            return True
+        if dep_info and [crate for crate in dep_info.transitive_crates.to_list() if crate.name == name]:
+            return True
+    return False
+
+def _rust_wasm_bindgen_dep_impl(ctx):
+    """The wasm_bindgen crate as a crate group, empty when another dep already brings it."""
+    crate = ctx.attr.deps[0]
+    name = crate[_rust_common.crate_info].name
+    if [dep for dep in ctx.attr.reached_by if _brings_crate(dep, name)]:
+        return [_rust_common.crate_group_info(dep_variant_infos = depset()), DefaultInfo()]
+    variant = _rust_common.dep_variant_info(
+        crate_info = crate[_rust_common.crate_info],
+        dep_info = crate[_rust_common.dep_info],
+        build_info = None,
+        cc_info = crate[CcInfo] if CcInfo in crate else None,
+        crate_group_info = None,
+    )
+    return [
+        _rust_common.crate_group_info(dep_variant_infos = depset([variant])),
+        DefaultInfo(runfiles = crate[DefaultInfo].default_runfiles),
+    ]
+
+_rust_wasm_bindgen_dep = rule(
+    implementation = _rust_wasm_bindgen_dep_impl,
+    doc = "Adds the wasm_bindgen crate to a browser binary unless another dep already brings a crate of that name.",
+    attrs = {
+        "deps": attr.label_list(
+            doc = "The wasm_bindgen crate; named deps so rust-analyzer sees it through the group.",
+            mandatory = True,
+            providers = [_rust_common.crate_info],
+        ),
+        "reached_by": attr.label_list(doc = "The binary's other deps."),
+    },
+    provides = [_rust_common.crate_group_info],
+)
+
+def _with_wasm_bindgen(name, deps, private):
+    """deps plus the wasm_bindgen crate when no dep brings one, so an unused direct dep never reaches clippy."""
     if deps == None:
-        return [_WASM_BINDGEN_CRATE]
-    if type(deps) != "list":
-        return deps + [_WASM_BINDGEN_CRATE]
-    if _WASM_BINDGEN_CRATE in [native.package_relative_label(dep) for dep in deps]:
+        deps = []
+    if type(deps) == "list" and _WASM_BINDGEN_CRATE in [native.package_relative_label(dep) for dep in deps]:
         return deps
-    return deps + [_WASM_BINDGEN_CRATE]
+    _rust_wasm_bindgen_dep(name = name, deps = [_WASM_BINDGEN_CRATE], reached_by = deps, **private)
+    return deps + [":" + name]
 
 def _rust_wasm_input_impl(ctx):
     """Forwards one Wasm module built without coverage instrumentation."""
@@ -99,7 +146,7 @@ def rust_wasm_bindgen_binary(
         visibility = None,
         allow_unsafe_code = False,
         **kwargs):
-    """A Rust binary built for the browser and bundled with wasm-bindgen; deps already has the wasm_bindgen crate. allow_unsafe_code = True lets the crate use unsafe code."""
+    """A Rust binary built for the browser and bundled with wasm-bindgen; deps gets the wasm_bindgen crate unless a dep already brings one. allow_unsafe_code = True lets the crate use unsafe code."""
     if srcs == None:
         fail("rust_wasm_bindgen_binary //" + native.package_name() + ":" + name + " needs srcs")
     kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_wasm_bindgen_binary", name, kwargs, allow_unsafe_code))
@@ -107,17 +154,17 @@ def rust_wasm_bindgen_binary(
     upstream = name + "_upstream"
     wasm_input = name + "_wasm_input"
     bindgen = name + "_bindgen"
-    kwargs["deps"] = _with_wasm_bindgen(kwargs.get("deps"))
-    _rust_binary(
-        name = upstream,
-        **dx_wrap_upstream_kwargs(rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = True), srcs)
-    )
     private = {
         "tags": dx_upstream_tags(None),
         "testonly": kwargs.get("testonly"),
         "target_compatible_with": kwargs.get("target_compatible_with"),
         "visibility": ["//visibility:private"],
     }
+    kwargs["deps"] = _with_wasm_bindgen(name + "_wasm_bindgen", kwargs.get("deps"), private)
+    _rust_binary(
+        name = upstream,
+        **dx_wrap_upstream_kwargs(rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = True), srcs)
+    )
     _rust_wasm_input(name = wasm_input, wasm_file = upstream, **private)
     _rust_wasm_bindgen(name = bindgen, wasm_file = wasm_input, target = "web", out_name = name, **private)
     _rust_browser_forward(

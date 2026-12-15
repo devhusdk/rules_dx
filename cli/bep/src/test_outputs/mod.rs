@@ -1,5 +1,6 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::LazyCell;
+use core::fmt;
 use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 use std::path::PathBuf;
@@ -187,16 +188,72 @@ where
     let mut scan = TestScan::default();
     let mut stream = Events::new(reader);
     while let Some((number, event)) = stream.next_event()? {
+        scan.ledger.observe(&event);
         scan_event(&mut scan, event, number)?;
     }
-    let results = resolve_results(&scan, &lazy_locations)?;
-    let summaries = summary_records(&scan.summaries);
+    let pending: Vec<&PendingResult> = scan.pending.iter().collect();
+    let results = resolve_results(&scan, &pending, &lazy_locations)?;
+    let summaries = summary_records(scan.summaries.iter());
     let events = finish_events(scan, results, summaries);
     Ok((events, stream.tail))
 }
 
+// Test events scanned one at a time while Bazel still writes the stream, so a
+// live run decodes each event once instead of rereading the whole stream every
+// time a test finishes.
+#[derive(Default)]
+pub struct TestEventScan(TestScan);
+
+impl fmt::Debug for TestEventScan {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TestEventScan")
+            .field("results", &self.0.pending.len())
+            .field("summaries", &self.0.summaries.len())
+            .finish()
+    }
+}
+
+impl TestEventScan {
+    // `number` is the event's 1-based position in the stream, for errors.
+    #[inline]
+    pub fn observe(&mut self, event: BuildEvent, number: u64) -> Result<(), BepError> {
+        scan_event(&mut self.0, event, number)
+    }
+
+    // Run, shard and attempt totals are per label, so resolving only `labels`
+    // gives the same records a whole-stream scan gives for them.
+    #[inline]
+    pub fn events_for<L>(
+        &self,
+        labels: &BTreeSet<String>,
+        locations: L,
+    ) -> Result<TestEvents, BepError>
+    where
+        L: FnOnce() -> Option<OutputLocations>,
+    {
+        let pending: Vec<&PendingResult> = self
+            .0
+            .pending
+            .iter()
+            .filter(|result| labels.contains(&result.label))
+            .collect();
+        let results = resolve_results(&self.0, &pending, &LazyCell::new(locations))?;
+        let summaries = summary_records(
+            self.0
+                .summaries
+                .iter()
+                .filter(|summary| labels.contains(&summary.label)),
+        );
+        Ok(TestEvents {
+            results,
+            summaries,
+            ..TestEvents::default()
+        })
+    }
+}
+
 fn scan_event(scan: &mut TestScan, event: BuildEvent, number: u64) -> Result<(), BepError> {
-    scan.ledger.observe(&event);
     let Some(id) = event.id.and_then(|wrapper| wrapper.id) else {
         return Err(BepError::MalformedEvent {
             event: number,
@@ -341,16 +398,17 @@ fn pending_files(reported: &[File], number: u64) -> Result<Vec<PendingFile>, Bep
 
 fn resolve_results<L>(
     scan: &TestScan,
+    pending: &[&PendingResult],
     locations: &LazyCell<Option<OutputLocations>, L>,
 ) -> Result<Vec<TestResultRecord>, BepError>
 where
     L: FnOnce() -> Option<OutputLocations>,
 {
-    let run_totals = run_totals(&scan.pending);
-    let attempt_totals = attempt_totals(&scan.pending);
-    let shard_maxima = shard_maxima(&scan.pending);
-    let mut results = Vec::new();
-    for result in &scan.pending {
+    let run_totals = run_totals(pending);
+    let attempt_totals = attempt_totals(pending);
+    let shard_maxima = shard_maxima(pending);
+    let mut results = Vec::with_capacity(pending.len());
+    for &result in pending {
         let run_total = run_totals.get(result.label.as_str()).copied().unwrap_or(1);
         let shard_total = scan
             .shard_counts
@@ -438,9 +496,10 @@ where
     Ok(files)
 }
 
-fn summary_records(summaries: &[PendingSummary]) -> Vec<TestSummaryRecord> {
+fn summary_records<'scan>(
+    summaries: impl Iterator<Item = &'scan PendingSummary>,
+) -> Vec<TestSummaryRecord> {
     let mut records: Vec<TestSummaryRecord> = summaries
-        .iter()
         .map(|summary| TestSummaryRecord {
             attempt_count: summary.attempt_count,
             configuration: summary.configuration.clone(),
@@ -589,9 +648,9 @@ fn record_shard_count(
     Ok(())
 }
 
-fn run_totals(pending: &[PendingResult]) -> HashMap<&str, u32> {
+fn run_totals<'scan>(pending: &[&'scan PendingResult]) -> HashMap<&'scan str, u32> {
     let mut totals: HashMap<&str, u32> = HashMap::new();
-    for result in pending {
+    for &result in pending {
         if result.files.is_empty() {
             continue;
         }
@@ -601,9 +660,9 @@ fn run_totals(pending: &[PendingResult]) -> HashMap<&str, u32> {
     totals
 }
 
-fn attempt_totals(pending: &[PendingResult]) -> HashMap<(&str, u32, u32), u32> {
+fn attempt_totals<'scan>(pending: &[&'scan PendingResult]) -> HashMap<(&'scan str, u32, u32), u32> {
     let mut totals: HashMap<(&str, u32, u32), u32> = HashMap::new();
-    for result in pending {
+    for &result in pending {
         if result.files.is_empty() {
             continue;
         }
@@ -614,9 +673,9 @@ fn attempt_totals(pending: &[PendingResult]) -> HashMap<(&str, u32, u32), u32> {
     totals
 }
 
-fn shard_maxima(pending: &[PendingResult]) -> HashMap<&str, u32> {
+fn shard_maxima<'scan>(pending: &[&'scan PendingResult]) -> HashMap<&'scan str, u32> {
     let mut maxima: HashMap<&str, u32> = HashMap::new();
-    for result in pending {
+    for &result in pending {
         if result.files.is_empty() {
             continue;
         }

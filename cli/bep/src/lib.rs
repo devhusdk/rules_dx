@@ -29,7 +29,7 @@ pub use metrics::{
 };
 pub use outputs::{OutputAccount, OutputEvents, read_output_events};
 pub use test_outputs::{
-    TestEvents, TestResultFile, TestResultRecord, TestSummaryRecord, UnbuiltTest,
+    TestEventScan, TestEvents, TestResultFile, TestResultRecord, TestSummaryRecord, UnbuiltTest,
     collect_test_events, configured_test, finished_test,
 };
 

@@ -50,8 +50,15 @@ jobs:
         run: echo "DX_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 1
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
           persist-credentials: false
+      - name: Pin origin/HEAD to the pull request base
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+        run: |
+          git update-ref "refs/remotes/origin/$GITHUB_BASE_REF" 'HEAD^1'
+          git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$GITHUB_BASE_REF"
       - name: Print disk at the start of the job
         run: df -h
       - id: setup

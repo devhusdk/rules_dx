@@ -629,7 +629,12 @@ impl BazelRcPolicy {
             if !user_sets_flag(PROFILE_FLAG) {
                 options.push(format!("{PROFILE_FLAG}={}.json.gz", stem.display()));
             }
-            if !EXECUTION_LOG_FLAGS.into_iter().any(user_sets_flag) {
+            let effective =
+                sections::effective_options(&self.rc_lines, bazel_command, user_options);
+            if !EXECUTION_LOG_FLAGS
+                .into_iter()
+                .any(|name| options_set(&effective, name))
+            {
                 options.push(format!(
                     "{EXECUTION_LOG_FLAG}={}.execlog.zst",
                     stem.display()

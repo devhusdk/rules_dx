@@ -79,13 +79,11 @@ mod tests {
         dx_testing::assert_success(&done);
     }
 
-    fn expected_rc(os: &str, user_root: Option<&str>) -> Vec<String> {
+    fn expected_rc(user_root: Option<&str>) -> Vec<String> {
         let mut lines = vec!["common --color=yes".to_owned()];
         lines.extend(user_root.map(str::to_owned));
         lines.push("startup --experimental_remote_repo_contents_cache".to_owned());
-        if os != "Linux" {
-            lines.push("startup --host_jvm_args=-XX:MaxRAMPercentage=75".to_owned());
-        }
+        lines.push("startup --host_jvm_args=-Xmx4096m".to_owned());
         lines
     }
 
@@ -123,6 +121,7 @@ mod tests {
                     ("RUNNER_OS", host.os),
                     ("DISK_ROOT", host.disk_root),
                     ("REMOTE_REPO_CONTENTS_CACHE", "true"),
+                    ("DX_BAZEL_HEAP", "4096m"),
                 ],
             );
             for rc in [&home, &profile] {
@@ -130,7 +129,7 @@ mod tests {
                 let lines: Vec<String> = text.lines().map(str::to_owned).collect();
                 assert_eq!(
                     lines,
-                    expected_rc(host.os, host.user_root),
+                    expected_rc(host.user_root),
                     "{} {}",
                     host.os,
                     rc.display()

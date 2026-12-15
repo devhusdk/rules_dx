@@ -243,7 +243,7 @@ def _worker_args(ctx):
     return args
 
 def _split_actions(ctx, splits):
-    """Runs split shards as one plan, an exec each and one parse; a multi-shard batch writes under its shard names."""
+    """Runs split shards as one plan, one exec per toolchain and one parse; a multi-shard batch writes under its shard names."""
     capability = splits[0].shard.capability
     names = ", ".join([split.shard.name for split in splits])
     batch = "" if len(splits) == 1 else "+".join([split.shard.name for split in splits]) + "/"
@@ -265,24 +265,30 @@ def _split_actions(ctx, splits):
         resource_set = dx_quality_worker_resources,
         progress_message = "Dx quality plan " + capability + " (" + names + ") %{label}",
     )
+    by_toolchain = {}
+    for (index, split) in enumerate(splits):
+        by_toolchain.setdefault(str(split.shard.toolchain), []).append(index)
+    for indexes in by_toolchain.values():
+        shards = [splits[index].shard for index in indexes]
+        exec_args = _worker_args(ctx)
+        for index in indexes:
+            exec_args.add("--plan", plans[index])
+            exec_args.add("--capture", captures[index])
+        ctx.actions.run(
+            executable = ctx.executable._quality_exec,
+            inputs = depset([plans[index] for index in indexes], transitive = [splits[index].exec_inputs for index in indexes]),
+            tools = [tool for shard in shards for tool in shard.tools],
+            outputs = [captures[index] for index in indexes],
+            arguments = [exec_args],
+            mnemonic = shards[0].mnemonic,
+            execution_requirements = quality_execution_requirements("exec"),
+            resource_set = dx_quality_resource_set([tier for shard in shards for tier in shard.tiers]),
+            progress_message = "Dx real quality " + capability + " (" + ", ".join([shard.name for shard in shards]) + ") %{label}",
+            toolchain = shards[0].toolchain,
+        )
     parse_args = _worker_args(ctx)
     for (index, split) in enumerate(splits):
         shard = split.shard
-        exec_args = _worker_args(ctx)
-        exec_args.add("--plan", plans[index])
-        exec_args.add("--capture", captures[index])
-        ctx.actions.run(
-            executable = ctx.executable._quality_exec,
-            inputs = depset([plans[index]], transitive = [split.exec_inputs]),
-            tools = shard.tools,
-            outputs = [captures[index]],
-            arguments = [exec_args],
-            mnemonic = shard.mnemonic,
-            execution_requirements = quality_execution_requirements("exec"),
-            resource_set = shard.resource_set,
-            progress_message = "Dx real quality " + capability + " (" + shard.name + ") %{label}",
-            toolchain = shard.toolchain,
-        )
         parse_args.add("--request", split.request_file)
         parse_args.add("--capture", captures[index])
         parse_args.add("--output", outs[index])
@@ -833,6 +839,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         name = shard_name,
         prefix = prefix,
         resource_set = real_quality_resource_set(cfg, sorted(tool_binaries.keys())),
+        tiers = [cfg.tools[tool]["resources"] for tool in sorted(tool_binaries.keys())],
         toolchain = cfg.toolchain.type if has_toolchain else None,
         tools = [ftr for (_, ftr) in run_tools],
     )

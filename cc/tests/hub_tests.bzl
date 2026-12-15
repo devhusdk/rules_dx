@@ -23,6 +23,19 @@ _STAGE0 = str(Label("@llvm//toolchain:bootstrap_stage0_prebuilt_seed"))
 
 _LATER_STAGES = [str(Label("@llvm//toolchain:bootstrap_" + stage)) for stage in ["stage1_from_source", "stage2_lto_and_fdo_instrumented", "stage3_lto_and_fdo_applied"]]
 
+_MSVC_ABI = str(Label("@llvm//constraints/windows/abi:msvc"))
+
+_MSVC_ABI_SETTINGS = [str(Label("@llvm//platforms/config:windows_%s_msvc" % cpu)) for cpu in ["aarch64", "x86_64"]]
+
+def _msvc_abi_constrained(entries):
+    return [e.name for e in entries if _MSVC_ABI in (e.target_compatible_with or [])]
+
+def _msvc_abi_targets(entries):
+    return [e.name for e in entries if e.name.startswith("clang_cl_") or (e.name.startswith("llvm_") and e.name.endswith("_msvc"))]
+
+def _msvc_abi_settings(entries):
+    return [e.name for e in entries if [s for s in e.target_settings if s in _MSVC_ABI_SETTINGS]]
+
 def _stages(entries):
     return sorted({s: True for e in entries for s in e.target_settings if s == _STAGE0 or s in _LATER_STAGES}.keys())
 
@@ -47,6 +60,9 @@ def cc_hub_tests(name, size):
             expect_equal("gcc, msvc and the fuzzer come first, each guard last", names[:len(_FIRST)], _FIRST),
             expect_true("xcode before clang-cl before llvm", _first(rest, "xcode_") < _first(rest, "clang_cl_") and _first(rest, "clang_cl_") < _first(rest, "llvm_")),
             expect_equal("registered llvm toolchains select stage0 only", _stages(entries), [_STAGE0]),
+            expect_true("some registered toolchains target the msvc abi", len(_msvc_abi_targets(entries)) > 0),
+            expect_equal("clang-cl and llvm msvc toolchains constrain the target abi", _msvc_abi_constrained(entries), _msvc_abi_targets(entries)),
+            expect_equal("no toolchain needs a config_setting for the msvc abi", _msvc_abi_settings(entries), []),
         ],
     )
     starlark_test(
@@ -56,6 +72,8 @@ def cc_hub_tests(name, size):
         checks = hub_checks(cc_hub_bootstrap(), CC_TOOLCHAIN_TYPE, len(bootstrap)) + [
             expect_equal("the bootstrap package holds stage1 to stage3", _stages(bootstrap), sorted(_LATER_STAGES)),
             expect_equal("bootstrap names are unique", len({e.name: True for e in bootstrap}), len(bootstrap)),
+            expect_equal("bootstrap msvc toolchains constrain the target abi", _msvc_abi_constrained(bootstrap), _msvc_abi_targets(bootstrap)),
+            expect_equal("no bootstrap toolchain needs a config_setting for the msvc abi", _msvc_abi_settings(bootstrap), []),
             expect_equal("every bootstrap toolchain is gated on toolchains_on", [e.name for e in bootstrap if str(Label("//config:toolchains_on")) not in e.target_settings], []),
         ],
     )

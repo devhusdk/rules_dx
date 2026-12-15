@@ -12,35 +12,35 @@ use engine::{TIMEOUT, execute};
 use quality_exec_schema::{Os, spawn};
 pub use quality_exec_schema::{
     Root, crash_line, detokenized, env_key, expanded, file_url, launcher, oci, quoted_parent_dirs,
-    replaced, schema, scratch, scrubbed, tokenized, wrapper,
+    replaced, schema, scratch, scrubbed, sorted_json, tokenized, wrapper,
 };
 use std::env;
 use std::fs;
 use std::path::Path;
 
-const USAGE: &str = "usage: quality_exec --plan PLAN.json --capture CAPTURE.json";
+const USAGE: &str = "usage: quality_exec --plan PLAN.json --capture CAPTURE.json [--plan PLAN.json --capture CAPTURE.json]...";
 
-fn parse(args: &[String]) -> Result<(String, String), String> {
-    let mut plan = None;
-    let mut capture = None;
+fn parse(args: &[String]) -> Result<Vec<(String, String)>, String> {
+    let mut plans = Vec::new();
+    let mut captures = Vec::new();
     let mut remaining = args.iter();
     while let Some(arg) = remaining.next() {
-        let slot = match arg.as_str() {
-            "--plan" => &mut plan,
-            "--capture" => &mut capture,
+        let paths = match arg.as_str() {
+            "--plan" => &mut plans,
+            "--capture" => &mut captures,
             other => return Err(format!("unknown argument {other}\n{USAGE}")),
         };
-        *slot = Some(
+        paths.push(
             remaining
                 .next()
                 .cloned()
                 .ok_or_else(|| format!("{arg} needs a value\n{USAGE}"))?,
         );
     }
-    match (plan, capture) {
-        (Some(plan_path), Some(capture_path)) => Ok((plan_path, capture_path)),
-        _ => Err(USAGE.to_owned()),
+    if plans.is_empty() || plans.len() != captures.len() {
+        return Err(USAGE.to_owned());
     }
+    Ok(plans.into_iter().zip(captures).collect())
 }
 
 #[inline]
@@ -59,15 +59,18 @@ pub fn run_files(
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let (plan_path, capture_path) = parse(args)?;
+    let pairs = parse(args)?;
     let exec_root = env::current_dir().map_err(|err| format!("current dir: {err}"))?;
-    run_files(
-        Path::new(&plan_path),
-        Path::new(&capture_path),
-        &exec_root,
-        &env::temp_dir(),
-    )
-    .map_err(|err| err.to_string())
+    let scratch_parent = env::temp_dir();
+    pairs.iter().try_for_each(|pair| {
+        run_files(
+            Path::new(&pair.0),
+            Path::new(&pair.1),
+            &exec_root,
+            &scratch_parent,
+        )
+        .map_err(|err| err.to_string())
+    })
 }
 
 #[inline]

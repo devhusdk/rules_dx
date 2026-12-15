@@ -288,10 +288,14 @@ pub(super) fn result_codes(tool_id: &str) -> Vec<i32> {
     }
 }
 
+pub(super) fn sort_json(tool_id: &str) -> bool {
+    tool_id == "lychee"
+}
+
 pub(super) fn scrub(tool_id: &str) -> Vec<String> {
     let patterns: &[&str] = match tool_id {
         "biome" => &[r#""duration":#"#, r#""scannerDuration":#"#],
-        "checkmake" => &["#/#/# #:#:# "],
+        "checkmake" => &["#/#/# #:#:# ", "Running rule '*'..."],
         "container_structure_test" => &[r#"time="*""#],
         "dart" => &["in #.# seconds"],
         "lychee" => &[r#""secs": #"#, r#""nanos": #"#],

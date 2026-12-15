@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 21;
+pub const SCHEMA_VERSION: u64 = 22;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -50,6 +50,7 @@ pub struct Command {
     pub runfiles: Runfiles,
     pub scrub: Vec<String>,
     pub short_tmp: bool,
+    pub sort_json: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -232,6 +233,7 @@ impl Command {
                 .collect::<Result<_, _>>()?,
             runfiles: Runfiles::from_name(&text(field(doc, "runfiles")?, "runfiles")?)?,
             short_tmp: flag(field(doc, "short_tmp")?, "short_tmp")?,
+            sort_json: flag(field(doc, "sort_json")?, "sort_json")?,
             scrub: texts(field(doc, "scrub")?, "scrub")?,
             resolve_args: texts(field(doc, "resolve_args")?, "resolve_args")?,
             resolve_program: flag(field(doc, "resolve_program")?, "resolve_program")?,
@@ -261,6 +263,7 @@ impl Command {
             ("runfiles", Value::String(self.runfiles.name().to_owned())),
             ("scrub", string_array(&self.scrub)),
             ("short_tmp", Value::Bool(self.short_tmp)),
+            ("sort_json", Value::Bool(self.sort_json)),
             ("resolve_args", string_array(&self.resolve_args)),
             ("resolve_program", Value::Bool(self.resolve_program)),
         ])

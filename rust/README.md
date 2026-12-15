@@ -292,9 +292,11 @@ set `linkstatic = True` on those `cc_library` targets.
 `rust_wasm_bindgen_binary` builds for `wasm32-unknown-unknown` and emits
 the JavaScript bindings: `<name>.js`, `<name>_bg.wasm` and the type
 declarations. Guard browser-only code with
-`#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]`. The
-`wasm_bindgen` crate is already in `deps`, so `use wasm_bindgen::prelude::*`
-works without another `bazel_dep`.
+`#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]`. When no dep
+brings the `wasm_bindgen` crate, it is added to `deps`, so
+`use wasm_bindgen::prelude::*` works without another `bazel_dep`. When a dep
+already brings it, it is not added; a binary that also uses it in its own code
+lists `@rules_rs//rs/private/wasm_bindgen` in `deps`.
 
 To test browser code, write `#[wasm_bindgen_test]` cases in a file with a
 `fn main`:

@@ -363,13 +363,13 @@ rust_test(
 )
 
 rust_test(
-    name = "small_arm_mac_test",
+    name = "memory_budget_test",
     size = "small",
-    srcs = ["small_arm_mac_test.rs"],
-    crate_name = "small_arm_mac_test",
-    crate_root = "small_arm_mac_test.rs",
-    data = ["small_arm_mac.sh"],
-    env = {"DX_SMALL_ARM_MAC_SH": "$(rootpath small_arm_mac.sh)"},
+    srcs = ["memory_budget_test.rs"],
+    crate_name = "memory_budget_test",
+    crate_root = "memory_budget_test.rs",
+    data = ["memory_budget.sh"],
+    env = {"DX_MEMORY_BUDGET_SH": "$(rootpath memory_budget.sh)"},
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -643,7 +643,7 @@ real_source_target(
     shell_srcs = [
         "check.sh",
         "disk_watch.sh",
-        "small_arm_mac.sh",
+        "memory_budget.sh",
         "test_timings.sh",
     ],
     tags = [

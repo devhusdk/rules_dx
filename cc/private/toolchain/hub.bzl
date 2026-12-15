@@ -13,6 +13,7 @@ _MSVC = str(Label("//cc/private/toolchain:msvc_selected"))
 _MSVC_EXEC_TOOLCHAIN_TYPE = str(Label("//cc/private/toolchain/msvc:exec_toolchain_type"))
 _ON = str(Label("//config:toolchains_on"))
 _STAGE0 = str(Label("@llvm//toolchain:bootstrap_stage0_prebuilt_seed"))
+_WINDOWS_MSVC_ABI = str(Label("@llvm//constraints/windows/abi:msvc"))
 
 _BOOTSTRAP_STAGES = [
     ("stage3", str(Label("@llvm//toolchain:bootstrap_stage3_lto_and_fdo_applied"))),
@@ -114,8 +115,8 @@ def _clang_cl():
         _entry(
             name = "clang_cl_%s_%s_to_%s_%s" % (exec_os, exec_cpu, target_os, target_cpu),
             exec_compatible_with = ["@platforms//cpu:" + exec_cpu, "@platforms//os:" + exec_os],
-            target_compatible_with = ["@platforms//cpu:" + target_cpu, "@platforms//os:" + target_os],
-            target_settings = [_ON, _STAGE0, str(Label("@llvm//platforms/config:windows_%s_msvc" % target_cpu))],
+            target_compatible_with = ["@platforms//cpu:" + target_cpu, "@platforms//os:" + target_os, _WINDOWS_MSVC_ABI],
+            target_settings = [_ON, _STAGE0],
             toolchain = "//cc/private/toolchain/clang_cl:%s_%s_cc_toolchain" % (exec_os, exec_cpu),
         )
         for (exec_os, exec_cpu) in MSVC_TARGET_STAGE0_SUPPORTED_EXECS
@@ -135,9 +136,10 @@ def _llvm_pair(prefix, exec_os, exec_cpu, target_os, target_cpu, stage_setting, 
     if target_os == "windows" and (exec_os, exec_cpu) in msvc_execs:
         entries.append(_entry(
             name = name + "_msvc",
-            target_settings = [_ON, stage_setting, str(Label("@llvm//platforms/config:windows_{}_msvc".format(target_cpu)))],
+            exec_compatible_with = constraints["exec_compatible_with"],
+            target_compatible_with = constraints["target_compatible_with"] + [_WINDOWS_MSVC_ABI],
+            target_settings = [_ON, stage_setting],
             toolchain = cc_toolchain,
-            **constraints
         ))
     return entries
 

@@ -116,7 +116,7 @@ With neither `--debug` nor `--release`, dx uses the `dx_build_dev` build mode. `
 
 The trace goes to `.dx/local/timings/<run id>.json.gz`. dx keeps the last five. The report goes to `.dx/local/timings/report.json`. With `--output=json`, the report is the message of a `timings_report` notice.
 
-To keep a trace of every Bazel `build`, `test`, `coverage` and `run` call dx makes, including the ones inside `dx check`, set `DX_PROFILE_DIR=<dir>`. dx creates the directory if it is missing and stops if it cannot. Each call writes a trace to `<dir>/<time>-<pid>-<n>-<verb>.json.gz` and a compact execution log, which lists every action with its cache result, to `<dir>/<time>-<pid>-<n>-<verb>.execlog.zst`. dx keeps them all and prints no report. A `--profile` in your Bazel options turns off the dx trace. A `--execution_log_compact_file`, `--execution_log_json_file` or `--execution_log_binary_file` turns off the dx execution log.
+To keep a trace of every Bazel `build`, `test`, `coverage` and `run` call dx makes, including the ones inside `dx check`, set `DX_PROFILE_DIR=<dir>`. dx creates the directory if it is missing and stops if it cannot. Each call writes a trace to `<dir>/<time>-<pid>-<n>-<verb>.json.gz` and a compact execution log, which lists every action with its cache result, to `<dir>/<time>-<pid>-<n>-<verb>.execlog.zst`. dx keeps them all and prints no report. A `--profile` in your Bazel options turns off the dx trace. A `--execution_log_compact_file`, `--execution_log_json_file` or `--execution_log_binary_file` in your Bazel options or in a `.bazelrc` line that applies to the call turns off the dx execution log.
 
 ## Scopes
 

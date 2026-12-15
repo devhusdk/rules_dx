@@ -89,7 +89,7 @@ def _basenames(files):
     return [f.basename for f in files.to_list()]
 
 def _exec_key_impl(ctx):
-    """Checks a split shard's exec action keys on its plan and quality_exec, never on the request, the runner, its adapters or cli crates."""
+    """Checks a split shard's exec action keys on its plans and quality_exec, never on the request, the runner, its adapters or cli crates."""
     env = analysistest.begin(ctx)
     actions = analysistest.target_under_test(env).actions
     plans = [a for a in actions if a.mnemonic == "DxQualityPlan"]
@@ -108,9 +108,11 @@ def _exec_key_impl(ctx):
             inputs = action.inputs.to_list()
             asserts.equals(env, [], [str(f.owner) for f in inputs if _runner_owned(f)], "%s keys on runner, adapter or cli files" % action.mnemonic)
             asserts.true(env, len([f for f in inputs if f.owner == _EXEC_BINARY]) > 0, "%s does not run quality_exec" % action.mnemonic)
-            capture = _basenames(action.outputs)
-            asserts.equals(env, [plan_file.replace("-plan.json", "-capture.json")], capture, "%s writes only its capture" % action.mnemonic)
-            asserts.equals(env, 1, len([p for p in parses if capture[0] in _basenames(p.inputs)]), "%s feeds one parse" % capture[0])
+            captures = _basenames(action.outputs)
+            asserts.true(env, plan_file.replace("-plan.json", "-capture.json") in captures, "%s writes the capture of %s" % (action.mnemonic, plan_file))
+            asserts.equals(env, [], [c for c in captures if not c.endswith("-capture.json")], "%s writes only captures" % action.mnemonic)
+            for capture in captures:
+                asserts.equals(env, 1, len([p for p in parses if capture in _basenames(p.inputs)]), "%s feeds one parse" % capture)
     return analysistest.end(env)
 
 quality_exec_key_test = analysistest.make(

@@ -251,6 +251,32 @@ fn profile_dir_gives_each_build_call_its_own_trace_and_execution_log() {
     assert_eq!(Machine::local().policy().profile_dir, None);
 }
 
+fn profiled_execution_logs(rc: &str, verb: &str, user: &[String]) -> Vec<String> {
+    Machine::local()
+        .env("DX_PROFILE_DIR", "/traces")
+        .file("/ws/.bazelrc", rc)
+        .policy()
+        .verb_options(verb, user)
+        .into_iter()
+        .filter(|option| option.starts_with("--execution_log"))
+        .collect()
+}
+
+#[test]
+fn profile_dir_leaves_the_execution_log_to_a_bazelrc_that_sets_one() {
+    let unset = <[String; 0]>::default();
+    let always = "build --execution_log_json_file=/rc.json\n";
+    assert_eq!(profiled_execution_logs(always, "build", &[]), unset);
+    assert_eq!(profiled_execution_logs(always, "test", &[]), unset);
+    let mine = "build:mine --execution_log_binary_file=/rc.bin\n";
+    let own = profiled_execution_logs(mine, "build", &[]);
+    assert_eq!(own.len(), 1, "{own:?}");
+    assert_eq!(
+        profiled_execution_logs(mine, "build", &["--config=mine".to_owned()]),
+        unset
+    );
+}
+
 #[test]
 fn ensure_profile_dir_creates_the_directory_or_reports_why_not() {
     let scratch = dx_test_scratch::tempdir("dx-rc-profile-");

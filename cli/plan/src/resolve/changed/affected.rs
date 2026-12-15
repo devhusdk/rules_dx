@@ -60,9 +60,7 @@ fn widen_evaluated(
     });
     let whole_packages: BTreeSet<&str> =
         whole.keys().filter_map(|scope| package_of(scope)).collect();
-    for package in &whole_packages {
-        targets.extend(users.graph.inputs_in(package));
-    }
+    targets.extend(users.graph.inputs_in(&whole_packages));
     let whole = push_loaders(widened, whole);
     let files: BTreeMap<&str, String> = compared
         .into_iter()

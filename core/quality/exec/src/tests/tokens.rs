@@ -3,7 +3,7 @@ use crate::engine::without_verbatim;
 use crate::schema::{EXECROOT, SCRATCH_PARENT, SCRATCH_URL, Step};
 #[cfg(unix)]
 use crate::scratch::{SHORT_PREFIX, ShortTmp};
-use crate::{Root, detokenized, execute, expanded, file_url, scrubbed, tokenized};
+use crate::{Root, detokenized, execute, expanded, file_url, scrubbed, sorted_json, tokenized};
 use core::time::Duration;
 use dx_testing::fake_tool;
 use std::fs;
@@ -243,7 +243,7 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
 
 #[test]
 fn scrub_patterns_fix_timestamps_durations_and_ids_in_place() {
-    let cases: [(&str, &str, &str); 9] = [
+    let cases: [(&str, &str, &str); 10] = [
         (
             r#""duration":#"#,
             r#"{"duration":1002521,"errors":0}"#,
@@ -253,6 +253,11 @@ fn scrub_patterns_fix_timestamps_durations_and_ids_in_place() {
             "#/#/# #:#:# ",
             "2026/12/07 06:56:21 Using output mode: json\n2026/12/07 06:56:22 done",
             "0/0/0 0:0:0 Using output mode: json\n0/0/0 0:0:0 done",
+        ),
+        (
+            "Running rule '*'...",
+            "0/0/0 0:0:0 Running rule 'minphony'...\n0/0/0 0:0:0 Running rule 'maxbodylength'...\n",
+            "0/0/0 0:0:0 Running rule ''...\n0/0/0 0:0:0 Running rule ''...\n",
         ),
         (
             r#"time="*""#,
@@ -298,6 +303,39 @@ fn scrub_patterns_fix_timestamps_durations_and_ids_in_place() {
     assert_eq!(
         String::from_utf8_lossy(&capture.runs[0].stdout),
         "a.yaml: validated in 0ms\n"
+    );
+}
+
+#[test]
+fn sorted_json_orders_keys_and_array_items_and_keeps_other_output() {
+    let cases = [
+        (
+            r#"{"error_map": {"b.md": [{"url": "y"}, {"url": "x"}], "a.md": []}, "total": 2}"#,
+            r#"{"error_map":{"a.md":[],"b.md":[{"url":"x"},{"url":"y"}]},"total":2}"#,
+        ),
+        ("not json\n", "not json\n"),
+        ("", ""),
+    ];
+    for (output, sorted) in cases {
+        assert_eq!(
+            String::from_utf8_lossy(&sorted_json(output.as_bytes())),
+            sorted,
+            "{output}"
+        );
+    }
+    let root = temp("sort-json");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![
+        fake_tool(),
+        "echo".to_owned(),
+        r#"{"b": [2, 1], "a": 0}"#.to_owned(),
+    ]);
+    check.sort_json = true;
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    assert_eq!(
+        String::from_utf8_lossy(&capture.runs[0].stdout),
+        r#"{"a":0,"b":[1,2]}"#
     );
 }
 

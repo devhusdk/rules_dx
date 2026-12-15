@@ -12,6 +12,7 @@ pub mod wrapper;
 
 use core::cmp::Reverse;
 use core::fmt::Write as _;
+use serde_json::Value;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -276,6 +277,32 @@ pub fn scrubbed(bytes: &[u8], patterns: &[String]) -> Vec<u8> {
     patterns.iter().fold(bytes.to_vec(), |text, pattern| {
         scrubbed_by(&text, pattern.as_bytes())
     })
+}
+
+#[inline]
+#[must_use]
+pub fn sorted_json(bytes: &[u8]) -> Vec<u8> {
+    serde_json::from_slice::<Value>(bytes)
+        .ok()
+        .and_then(|value| serde_json::to_vec(&sorted_value(value)).ok())
+        .unwrap_or_else(|| bytes.to_vec())
+}
+
+fn sorted_value(value: Value) -> Value {
+    match value {
+        Value::Array(items) => {
+            let mut sorted: Vec<Value> = items.into_iter().map(sorted_value).collect();
+            sorted.sort_by_cached_key(Value::to_string);
+            Value::Array(sorted)
+        }
+        Value::Object(fields) => Value::Object(
+            fields
+                .into_iter()
+                .map(|(key, field)| (key, sorted_value(field)))
+                .collect(),
+        ),
+        other => other,
+    }
 }
 
 fn scrubbed_by(text: &[u8], pattern: &[u8]) -> Vec<u8> {

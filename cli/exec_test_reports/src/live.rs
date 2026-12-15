@@ -1,13 +1,13 @@
 use super::{
-    Evidence, OutputMode, Path, Sources, TestEvents, TestOutcome, WorkflowVerb, Write,
-    collect_lcov, collect_test_xml, emit_outcome, mark_superseded_attempts, summary_statuses,
+    Evidence, OutputMode, Path, Sources, TestOutcome, WorkflowVerb, Write, collect_lcov,
+    collect_test_xml, emit_outcome, mark_superseded_attempts, summary_statuses,
 };
 use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
 use core::mem;
 use core::time::Duration;
 use dx_bep::{
-    BepError, OutputLocations, collect_test_events, complete_events, configured_test, finished_test,
+    BepError, OutputLocations, TestEventScan, complete_events, configured_test, finished_test,
 };
 use dx_exec_core::common::FsArtifacts;
 use std::fs::File;
@@ -39,14 +39,19 @@ impl Streamed {
 #[derive(Debug)]
 pub struct LiveTests<'input> {
     bep: &'input Path,
+    // Bytes read past `offset` that do not yet form a whole event.
+    buffer: Vec<u8>,
     closed: bool,
-    events: Vec<u8>,
     failed: BTreeSet<String>,
     finished: BTreeSet<String>,
+    number: u64,
+    offset: u64,
     output: OutputMode,
     progress_at: Instant,
     read_at: Option<Instant>,
-    scanned: usize,
+    // None after a malformed test event: no more outcomes stream, as a
+    // whole-stream scan would fail on that event too.
+    scan: Option<TestEventScan>,
     started: Instant,
     streamed: Streamed,
     tests: BTreeSet<String>,
@@ -99,8 +104,10 @@ impl<'input> LiveTests<'input> {
             started: now,
             progress_at: now,
             read_at: None,
-            events: Vec::new(),
-            scanned: 0,
+            buffer: Vec::new(),
+            number: 0,
+            offset: 0,
+            scan: Some(TestEventScan::default()),
             tests: BTreeSet::new(),
             finished: BTreeSet::new(),
             failed: BTreeSet::new(),
@@ -168,36 +175,61 @@ impl<'input> LiveTests<'input> {
         let Ok(mut file) = File::open(self.bep) else {
             return Ok(());
         };
-        let have = u64::try_from(self.events.len()).unwrap_or(u64::MAX);
-        if file.metadata().is_ok_and(|meta| meta.len() < have) {
-            self.events.clear();
-            self.scanned = 0;
+        if file
+            .metadata()
+            .is_ok_and(|meta| meta.len() < self.read_end())
+        {
+            self.buffer.clear();
+            self.offset = 0;
+            self.number = 0;
+            self.scan = Some(TestEventScan::default());
             self.tests.clear();
             self.finished.clear();
             self.failed.clear();
             self.unsent.clear();
         }
-        let start = u64::try_from(self.events.len()).unwrap_or(u64::MAX);
-        if file.seek(SeekFrom::Start(start)).is_err()
-            || io::Read::read_to_end(&mut file, &mut self.events).is_err()
+        if file.seek(SeekFrom::Start(self.read_end())).is_err()
+            || io::Read::read_to_end(&mut file, &mut self.buffer).is_err()
         {
             return Ok(());
         }
-        let (events, scanned) = complete_events(&self.events, self.scanned)?;
-        self.scanned = scanned;
-        for event in &events {
-            if let Some(label) = configured_test(event) {
+        let offset = self.offset;
+        let (events, scanned) = complete_events(&self.buffer, 0).map_err(|error| match error {
+            BepError::BadFrameLength { offset: at } => BepError::BadFrameLength {
+                offset: usize::try_from(offset)
+                    .unwrap_or(usize::MAX)
+                    .saturating_add(at),
+            },
+            other => other,
+        })?;
+        // Only the unscanned tail stays in memory; the events already seen
+        // live on in `scan`.
+        drop(self.buffer.drain(..scanned));
+        self.offset = offset.saturating_add(u64::try_from(scanned).unwrap_or(u64::MAX));
+        for event in events {
+            if let Some(label) = configured_test(&event) {
                 let _new_test = self.tests.insert(label.to_owned());
             }
-            if let Some((label, passed)) = finished_test(event) {
+            if let Some((label, passed)) = finished_test(&event) {
                 if !passed {
                     let _new_failure = self.failed.insert(label.to_owned());
                 }
                 let _new_finish = self.finished.insert(label.to_owned());
                 let _new_unsent = self.unsent.insert(label.to_owned());
             }
+            self.number = self.number.saturating_add(1);
+            if let Some(ref mut scan) = self.scan
+                && scan.observe(event, self.number).is_err()
+            {
+                self.scan = None;
+            }
         }
         Ok(())
+    }
+
+    fn read_end(&self) -> u64 {
+        self.offset
+            .saturating_add(u64::try_from(self.buffer.len()).unwrap_or(u64::MAX))
     }
 
     fn send(&mut self, out: &mut dyn Write, err: &mut dyn Write) -> Result<(), i32> {
@@ -205,25 +237,14 @@ impl<'input> LiveTests<'input> {
             return Ok(());
         }
         let unsent = mem::take(&mut self.unsent);
-        let complete = self.events.get(..self.scanned).unwrap_or_default();
-        let Ok(all) = collect_test_events(complete, || Some(OutputLocations::new(self.workspace)))
+        let Some(Ok(mut events)) = self
+            .scan
+            .as_ref()
+            .map(|scan| scan.events_for(&unsent, || Some(OutputLocations::new(self.workspace))))
         else {
             return Ok(());
         };
-        let events = TestEvents {
-            results: all
-                .results
-                .into_iter()
-                .filter(|result| unsent.contains(&result.label))
-                .collect(),
-            summaries: all
-                .summaries
-                .into_iter()
-                .filter(|summary| unsent.contains(&summary.label))
-                .collect(),
-            ended: true,
-            ..TestEvents::default()
-        };
+        events.ended = true;
         let summaries = summary_statuses(&events);
         let mut reported = if self.verb == WorkflowVerb::Coverage {
             collect_lcov(

@@ -93,14 +93,16 @@ def _jet_hook(target, ctx, resolved, _capability, _what, shared):
     tool_files = []
     inputs = []
     stage(tool_files, inputs, "dx-jet/config.toml", config)
-
     for f in info.srcs.to_list():
         if not f.is_directory:
             stage(tool_files, inputs, _JET_RF + rlocation_path(ctx, f), f)
     return real_context(
         tool_files = tool_files,
         inputs = inputs,
-        dep_lists = [(info.transitive_srcs, jet_source_line), (info.runfiles.files, jet_project_line)],
+        dep_lists = [
+            (info.transitive_srcs, jet_source_line),
+            (depset([f for f in info.runfiles.files.to_list() if jet_project_line(f) != None]), jet_source_line),
+        ],
     )
 
 HOOK_ORDER = ["jet"]

@@ -141,6 +141,24 @@ fn a_watched_stream_detects_events_split_across_writes() {
 }
 
 #[test]
+fn seen_keeps_the_same_lines_however_the_writes_split() {
+    let text = format!("{DISCARDED}{CONFLICTING}WARNING: Discarding Analysis Cache\rtrailing");
+    let mut whole = Seen::default();
+    whole.take(text.as_bytes());
+    let expected = whole.finish();
+    assert!(expected.contains("Discarding Analysis Cache"), "{expected}");
+    assert!(expected.contains("conflicting actions"), "{expected}");
+    assert!(!expected.contains("Loading:"), "{expected}");
+    for size in [1, 7, 64] {
+        let mut seen = Seen::default();
+        for chunk in text.as_bytes().chunks(size) {
+            seen.take(chunk);
+        }
+        assert_eq!(seen.finish(), expected, "chunks of {size}");
+    }
+}
+
+#[test]
 fn an_unwatched_stream_takes_the_fallback_text() {
     let mut spec = spec(&["bazel", "cquery", "//:a"]);
     watch(&mut spec).expect("bazel is watched").finish(|argv| {

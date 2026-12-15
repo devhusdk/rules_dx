@@ -228,7 +228,22 @@ fn without_escapes(text: &str) -> String {
 
 fn relevant(line: &str) -> bool {
     MARKERS.iter().any(|marker| line.contains(marker))
-        || line.to_ascii_lowercase().contains(DISCARD)
+        || line
+            .as_bytes()
+            .windows(DISCARD.len())
+            .any(|window| window.eq_ignore_ascii_case(DISCARD.as_bytes()))
+}
+
+const fn ends_line(byte: u8) -> bool {
+    matches!(byte, b'\n' | b'\r')
+}
+
+fn keep(kept: &mut String, line: &[u8]) {
+    let text = String::from_utf8_lossy(line);
+    if relevant(&text) {
+        kept.push_str(text.trim_end());
+        kept.push('\n');
+    }
 }
 
 #[derive(Debug, Default)]
@@ -239,28 +254,22 @@ struct Seen {
 
 impl Seen {
     fn take(&mut self, bytes: &[u8]) {
-        self.partial.extend_from_slice(bytes);
-        while let Some(end) = self
-            .partial
-            .iter()
-            .position(|byte| matches!(byte, b'\n' | b'\r'))
-        {
-            let line: Vec<u8> = self.partial.drain(..=end).collect();
-            self.keep(&line);
-        }
-    }
-
-    fn keep(&mut self, line: &[u8]) {
-        let text = String::from_utf8_lossy(line);
-        if relevant(&text) {
-            self.kept.push_str(text.trim_end());
-            self.kept.push('\n');
+        for piece in bytes.split_inclusive(|&byte| ends_line(byte)) {
+            if !piece.last().is_some_and(|&byte| ends_line(byte)) {
+                self.partial.extend_from_slice(piece);
+            } else if self.partial.is_empty() {
+                keep(&mut self.kept, piece);
+            } else {
+                self.partial.extend_from_slice(piece);
+                keep(&mut self.kept, &self.partial);
+                self.partial.clear();
+            }
         }
     }
 
     fn finish(&mut self) -> String {
-        let rest = mem::take(&mut self.partial);
-        self.keep(&rest);
+        keep(&mut self.kept, &self.partial);
+        self.partial.clear();
         mem::take(&mut self.kept)
     }
 }

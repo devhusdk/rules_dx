@@ -2,7 +2,6 @@ package common
 
 import (
 	"encoding/json"
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -31,7 +30,7 @@ func IsPnpmWorkspaceMember(repoRoot, rel string) bool {
 
 func workspacePatterns(dir string) []string {
 	var patterns []string
-	if data, err := os.ReadFile(filepath.Join(dir, "pnpm-workspace.yaml")); err == nil {
+	if data, err := ReadSource(filepath.Join(dir, "pnpm-workspace.yaml")); err == nil {
 		inPackages := false
 		for _, line := range strings.Split(string(data), "\n") {
 			trimmed := strings.TrimSpace(line)
@@ -57,7 +56,7 @@ func workspacePatterns(dir string) []string {
 			}
 		}
 	}
-	if data, err := os.ReadFile(filepath.Join(dir, npmManifestFile)); err == nil {
+	if data, err := ReadSource(filepath.Join(dir, npmManifestFile)); err == nil {
 		var pkg struct {
 			Workspaces json.RawMessage `json:"workspaces"`
 		}

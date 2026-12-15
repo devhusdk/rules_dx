@@ -393,6 +393,7 @@ func TestPnpmWorkspaceMemberSyntax(t *testing.T) {
 		{"flow", "packages: ['apps/*', \"libs/*\"]  # all\n", []string{"apps/ui", "libs/core"}, []string{"other"}},
 		{"empty", "packages: []\n", nil, []string{"apps/ui"}},
 		{"negation", "packages:\n  - 'apps/*'\n  - '!apps/skip'\n", []string{"apps/ui"}, []string{"apps/skip"}},
+		{"bom", "\xEF\xBB\xBFpackages:\n  - apps/*\n", []string{"apps/ui"}, []string{"other"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

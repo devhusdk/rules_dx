@@ -2,7 +2,6 @@ package common
 
 import (
 	"encoding/json"
-	"os"
 	"path"
 	"path/filepath"
 )
@@ -39,7 +38,7 @@ type packageJSON struct {
 
 func readPackageJSON(repoRoot, rel string) (packageJSON, bool) {
 	var pkg packageJSON
-	data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+	data, err := ReadSource(filepath.Join(repoRoot, filepath.FromSlash(rel)))
 	if err != nil || json.Unmarshal(data, &pkg) != nil {
 		return pkg, false
 	}
@@ -106,7 +105,7 @@ func NearestTSConfig(repoRoot, rel string) string {
 }
 
 func TSConfigParents(repoRoot, rel string) ([]string, error) {
-	data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel), "tsconfig.json"))
+	data, err := ReadSource(filepath.Join(repoRoot, filepath.FromSlash(rel), "tsconfig.json"))
 	if err != nil {
 		return nil, err
 	}

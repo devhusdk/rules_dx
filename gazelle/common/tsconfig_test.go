@@ -247,3 +247,22 @@ func TestUnmarshalJSONC(t *testing.T) {
 		t.Errorf("unmarshalJSONC = %+v", got)
 	}
 }
+
+func TestNpmConfigsWithBOM(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"package.json":       "\xEF\xBB\xBF" + `{"type": "module", "devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`,
+		"tsconfig.base.json": "{}",
+		"app/tsconfig.json":  "\xEF\xBB\xBF" + `{"extends": "../tsconfig.base.json"}`,
+	})
+	if !IsESMPackage(root, "app/src") {
+		t.Error("IsESMPackage ignored a package.json with a BOM")
+	}
+	if !RootDeclares(root, "jest-cli", "jest-junit") {
+		t.Error("RootDeclares ignored a package.json with a BOM")
+	}
+	parents, err := TSConfigParents(root, "app")
+	if err != nil || len(parents) != 1 || parents[0] != "//:tsconfig.base.json" {
+		t.Errorf("TSConfigParents = %q, %v, want [//:tsconfig.base.json]", parents, err)
+	}
+}

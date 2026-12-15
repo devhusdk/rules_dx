@@ -106,11 +106,10 @@ func loadTSConfig(repoRoot, file string, stack map[string]bool) (tsRawOptions, e
 	}
 	stack[file] = true
 	defer delete(stack, file)
-	data, err := os.ReadFile(file)
+	data, err := ReadSource(file)
 	if err != nil {
 		return tsRawOptions{}, err
 	}
-	data = StripBOM(data)
 	var doc struct {
 		Extends         json.RawMessage `json:"extends"`
 		CompilerOptions struct {

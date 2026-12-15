@@ -55,6 +55,31 @@ mod tests {
     }
 
     #[test]
+    fn reports_memory_beside_the_disk() {
+        let dir = dx_test_scratch::tempdir("disk-watch-memory");
+        let meminfo = dir.path().join("meminfo");
+        std::fs::write(
+            &meminfo,
+            "MemTotal:       16777216 kB\nMemFree:          524288 kB\nMemAvailable:    1048576 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\n",
+        )
+        .expect("write meminfo");
+        let meminfo = meminfo.display().to_string();
+        let done = watch(
+            &roots(dir.path()),
+            &[("DX_DISK_WATCH_MEMINFO", &meminfo)],
+            &["true"],
+        );
+        let out = text(&done);
+        assert_eq!(done.status.code(), Some(0), "{out}");
+        assert!(
+            out.contains(
+                "memory: MemTotal: 16384 MB MemAvailable: 1024 MB SwapTotal: 0 MB SwapFree: 0 MB\n"
+            ),
+            "{out}"
+        );
+    }
+
+    #[test]
     fn reports_again_while_the_command_runs() {
         let dir = dx_test_scratch::tempdir("disk-watch-every");
         let done = watch(

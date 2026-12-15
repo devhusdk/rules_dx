@@ -690,12 +690,13 @@ def _staged(known, ws_path):
             return files[ws_path]
     return None
 
-def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_suffix, has_toolchain, shard_name, splits):
-    what = "real_aspect (" + str(target.label) + ")"
+def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_suffix, has_toolchain, shard_name, splits, what):
     (resolved, direct_files, path_to_file) = real_resolved_stages(cfg, target, ctx, capability, what)
     if len(resolved) == 0:
         return []
     resolved = filter_pipeline_by_tools(resolved, allowed_tools)
+    if len(resolved) == 0:
+        return []
     resolved = restrict_pipeline_classes(
         resolved,
         {tool: spec["classes"] for tool, spec in cfg.tools.items() if "classes" in spec},
@@ -1051,10 +1052,41 @@ def _follow_crate(found, ctx):
         return found
     return [OutputGroupInfo(**merged)]
 
-def _shard_impl(cfg, shard_name, target, ctx, splits):
+def _shard_impl(cfg, shard_name, target, ctx, splits, what):
     """Runs one shard's pipeline on the target, adding a split shard to splits."""
     shard = cfg.shards[shard_name]
-    return _real_pipeline_action(cfg, target, ctx, shard["capability"], shard["tools"], shard["suffix"], shard["has_toolchain"], shard_name, splits)
+    return _real_pipeline_action(cfg, target, ctx, shard["capability"], shard["tools"], shard["suffix"], shard["has_toolchain"], shard_name, splits, what)
+
+def _live_pairs(pairs):
+    """Indexes the pairs by what lets their real_resolved_stages resolve stages or fail."""
+    by_tool = {}
+    for index, (cfg, name) in enumerate(pairs):
+        for tool in cfg.shards[name]["tools"]:
+            by_tool.setdefault(tool, []).append(index)
+    return struct(
+        all = pairs,
+        by_tool = by_tool,
+        idle = [(cfg, name) for (cfg, name) in pairs if cfg.check_policy],
+        harness_indices = [index for index, (cfg, _) in enumerate(pairs) if cfg.check_policy or cfg.harness_sources != None],
+        recognized = [(cfg, name) for (cfg, name) in pairs if cfg.check_policy or len(cfg.source_recognizers) > 0],
+    )
+
+def _target_pairs(live, target, ctx, capability):
+    """Picks the pairs real_resolved_stages can act on for this target, in pair order."""
+    if aspect_capability_blocked(ctx.rule.attr, capability) or target.label.repo_name != "":
+        return live.idle
+    if QualitySourcesInfo in target:
+        found = target[RealClassInfo]
+        if found.failures.get(capability, "") != "":
+            return live.all
+        picked = {index: True for index in live.harness_indices}
+        for stage in found.resolved.get(capability, []):
+            for index in live.by_tool.get(stage["tool"], []):
+                picked[index] = True
+        return [live.all[index] for index in sorted(picked.keys())]
+    if target.label.name.endswith("_upstream"):
+        return live.idle
+    return live.recognized
 
 _BUNDLE_SHARED_ATTRS = _REAL_BASE_ATTRS.keys() + ["unsafe_fixes"]
 
@@ -1123,12 +1155,15 @@ def real_make_bundle_aspect(capability, members):
         attrs |= shard["attrs"]
     follows_crate = capability == "format" and any([member.follows_crate for member in members])
     names = ", ".join([shard_name for (_, shard_name) in pairs])
+    live = _live_pairs(pairs)
 
     def _impl(target, ctx):
         found = []
         splits = []
-        for (cfg, shard_name) in pairs:
-            found += _shard_impl(cfg, shard_name, target, ctx, splits)
+        run = _target_pairs(live, target, ctx, capability)
+        what = "real_aspect (" + str(target.label) + ")"
+        for (cfg, shard_name) in run:
+            found += _shard_impl(cfg, shard_name, target, ctx, splits, what)
         if len(splits) > 0:
             found += _split_actions(ctx, splits)
         if len(pairs) > 1:

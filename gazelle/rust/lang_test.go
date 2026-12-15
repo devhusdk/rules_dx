@@ -132,6 +132,20 @@ func TestGenerateSourceOnlySharedTestModules(t *testing.T) {
 	}
 }
 
+func TestGenerateDoesNotWalkDirectoriesOfAncestorCrate(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "crates/demo/src/lib.rs", "")
+	l := &rustLang{}
+	result := l.GenerateRules(language.GenerateArgs{
+		Config: &config.Config{RepoRoot: root},
+		Dir:    filepath.Join(root, "crates/demo/src/unwalkable"),
+		Rel:    "crates/demo/src/unwalkable",
+	})
+	if len(l.errors) != 0 || len(result.Gen) != 0 || len(result.Empty) != 0 {
+		t.Errorf("errors = %v, gen = %v, empty = %v; want the ancestor-owned directory left unwalked", l.errors, result.Gen, result.Empty)
+	}
+}
+
 func TestGenerateSkipsModulesOfAncestorCrate(t *testing.T) {
 	cases := []struct {
 		name     string

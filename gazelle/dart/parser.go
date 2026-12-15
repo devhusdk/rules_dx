@@ -63,9 +63,14 @@ func ParseDirectives(content []byte) ([]Directive, error) {
 func directiveText(tree *treesitter.Tree, n *treesitter.Node) string {
 	text := tree.Text(n)
 	for _, c := range n.Children() {
-		if typ := tree.Type(c); typ != "annotation" && !strings.Contains(typ, "comment") {
-			return text[c.StartByte()-n.StartByte():]
+		typ := tree.Type(c)
+		if typ == "annotation" || strings.Contains(typ, "comment") {
+			continue
 		}
+		if strings.HasPrefix(tree.Text(c), "@") {
+			return directiveText(tree, c)
+		}
+		return text[c.StartByte()-n.StartByte():]
 	}
 	return text
 }

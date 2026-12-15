@@ -7,7 +7,6 @@ load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_test")
 load("//python/private:defs.bzl", "python_main", "python_main_rejection", "python_test_rejection")
-load("//python/private/quality:python.bzl", "ty_import_dir")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":dep_group_tests.bzl", "dep_group_tests")
@@ -16,6 +15,7 @@ load(":exec_tools_tests.bzl", "py_exec_tools_toolchain_test", "resolved_py_exec_
 load(":runtime_tests.bzl", "python_runtime_unit_tests")
 load(":sdist_cargo_vendor.bzl", "parse_cargo_lock", "parse_uv_lock_sdist")
 load(":soabi_tests.bzl", "resolved_py_cc_toolchain", "soabi_resolution_tests", "soabi_test")
+load(":ty_search_tests.bzl", "ty_search_unit_tests")
 
 # gazelle:dx_ignore_import python rpds
 
@@ -105,6 +105,8 @@ py_exec_tools_toolchain_test(
 
 python_runtime_unit_tests(name = "runtime_unit")
 
+ty_search_unit_tests(name = "ty_search_unit")
+
 rust_test(
     name = "interpreter_dylibs_test",
     size = "small",
@@ -148,6 +150,7 @@ real_source_target(
         "sdist_cargo_vendor.bzl",
         "sdist_cargo_vendor_extension.bzl",
         "soabi_tests.bzl",
+        "ty_search_tests.bzl",
         "exec_python_version_tests.bzl",
         "exec_tools_tests.bzl",
     ],
@@ -200,26 +203,6 @@ dx_wrapper_contract_tests(
             "rules_python registers hub toolchains for 3.12 only",
             PYTHON_VERSIONS,
             ["3.12.16"],
-        ),
-        expect_equal(
-            "ty searches the output root for the main repository root import rules_py always adds",
-            ty_import_dir("bazel-out/k8-fastbuild/bin", "_main", "_main"),
-            "bazel-out/k8-fastbuild/bin",
-        ),
-        expect_equal(
-            "ty searches a main repository package import under the output root",
-            ty_import_dir("bazel-out/k8-fastbuild/bin", "_main/pkg/src", "_main"),
-            "bazel-out/k8-fastbuild/bin/pkg/src",
-        ),
-        expect_equal(
-            "ty searches an external repository root import under external",
-            ty_import_dir("bazel-out/k8-fastbuild/bin", "ext+", "_main"),
-            "bazel-out/k8-fastbuild/bin/external/ext+",
-        ),
-        expect_equal(
-            "ty searches an external repository package import under external",
-            ty_import_dir("bazel-out/k8-fastbuild/bin", "ext+/pkg", "_main"),
-            "bazel-out/k8-fastbuild/bin/external/ext+/pkg",
         ),
         expect_equal(
             "main rejection names pytest",

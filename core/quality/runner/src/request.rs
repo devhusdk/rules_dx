@@ -135,8 +135,23 @@ pub struct RequestTool {
     pub file_lists: Vec<PathBuf>,
     pub files: Vec<(String, String)>,
     pub path_tools: Vec<PathTool>,
+    pub search_lists: Vec<SearchList>,
     pub search_paths: Vec<PathBuf>,
     pub upstream: Vec<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchList {
+    pub keys: Option<PathBuf>,
+    pub list: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearchListDoc {
+    #[serde(default)]
+    keys: Option<String>,
+    list: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,6 +204,8 @@ struct ToolDoc {
     files: Vec<ToolFileDoc>,
     #[serde(default)]
     path_tools: Vec<PathToolDoc>,
+    #[serde(default)]
+    search_lists: Vec<SearchListDoc>,
     #[serde(default)]
     search_paths: Vec<String>,
     #[serde(default)]
@@ -301,6 +318,26 @@ fn check_resolve_lists(docs: &[ResolveListDoc]) -> Result<Vec<ResolveList>, Requ
     Ok(out)
 }
 
+fn check_search_lists(
+    tool_id: &str,
+    docs: &[SearchListDoc],
+) -> Result<Vec<SearchList>, RequestError> {
+    let mut out = Vec::with_capacity(docs.len());
+    for doc in docs {
+        if doc.list.is_empty() || doc.keys.as_deref() == Some("") {
+            return Err(RequestError::EmptyExec {
+                role: "tool search list".to_owned(),
+                workspace: tool_id.to_owned(),
+            });
+        }
+        out.push(SearchList {
+            keys: doc.keys.as_ref().map(PathBuf::from),
+            list: PathBuf::from(&doc.list),
+        });
+    }
+    Ok(out)
+}
+
 fn check_tool(
     tool_id: &str,
     doc: &ToolDoc,
@@ -361,6 +398,7 @@ fn check_tool(
     }
     let upstream = non_empty_paths("upstream diagnostics", tool_id, &doc.upstream)?;
     let search_paths = non_empty_paths("tool search path", tool_id, &doc.search_paths)?;
+    let search_lists = check_search_lists(tool_id, &doc.search_lists)?;
     let file_lists = non_empty_paths("tool file list", tool_id, &doc.file_lists)?;
     let dep_lists = non_empty_paths("tool dependency list", tool_id, &doc.dep_lists)?;
     let classpath_lists = non_empty_paths("tool classpath list", tool_id, &doc.classpath_lists)?;
@@ -382,6 +420,7 @@ fn check_tool(
         classpath_lists,
         env,
         upstream,
+        search_lists,
         search_paths,
         path_tools,
     })
@@ -1038,6 +1077,45 @@ mod tests {
             request.tools["ty"].search_paths,
             [PathBuf::from("wheels/click.install")]
         );
+    }
+
+    #[test]
+    fn tools_carry_search_lists() {
+        let ty = |lists: serde_json::Value| {
+            serde_json::to_vec(&json!({
+                "schema_version": 1i32,
+                "producer": "//pkg:target",
+                "capability": "typecheck",
+                "stages": [{"tool": "ty", "classes": ["python"], "sources": ["a.py"]}],
+                "sources": [{"workspace": "a.py", "exec": "exec/a.py"}],
+                "siblings": [],
+                "resolves": [],
+                "tools": {"ty": {"binary": "bin/ty", "files": [], "env": [], "upstream": [], "search_lists": lists}},
+            }))
+            .expect("encodes")
+        };
+        let request = parse_real_request(&ty(json!([
+            {"list": "out/trees.txt"},
+            {"list": "out/roots.txt", "keys": "out/imports.txt"},
+        ])))
+        .expect("parses");
+        assert_eq!(
+            request.tools["ty"].search_lists,
+            [
+                SearchList {
+                    keys: None,
+                    list: PathBuf::from("out/trees.txt"),
+                },
+                SearchList {
+                    keys: Some(PathBuf::from("out/imports.txt")),
+                    list: PathBuf::from("out/roots.txt"),
+                },
+            ]
+        );
+        assert!(matches!(
+            parse_real_request(&ty(json!([{"list": "out/roots.txt", "keys": ""}]))),
+            Err(RequestError::EmptyExec { .. })
+        ));
     }
 
     #[test]

@@ -207,6 +207,42 @@ pub(crate) fn read_tool_list(
         .collect()
 }
 
+pub(crate) fn listed_search_paths(
+    tool_id: &str,
+    entry: &RequestTool,
+) -> Result<Vec<PathBuf>, RunnerError> {
+    let read = |list: &Path| {
+        fs::read_to_string(list).map_err(|error| RunnerError::UnreadableToolFile {
+            detail: error.to_string(),
+            rel: list.display().to_string(),
+            tool: tool_id.to_owned(),
+        })
+    };
+    let mut out = entry.search_paths.clone();
+    for search in &entry.search_lists {
+        let mut keyed: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+        for line in read(&search.list)?.lines().filter(|line| !line.is_empty()) {
+            match line.split_once('\t') {
+                Some((key, path)) => keyed
+                    .entry(key.to_owned())
+                    .or_default()
+                    .push(PathBuf::from(path)),
+                None => out.push(PathBuf::from(line)),
+            }
+        }
+        if let Some(keys) = search.keys.as_deref() {
+            for key in read(keys)?.lines() {
+                if let Some(paths) = keyed.remove(key) {
+                    out.extend(paths);
+                }
+            }
+        }
+    }
+    let mut seen = BTreeSet::new();
+    out.retain(|path| seen.insert(path.clone()));
+    Ok(out)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ClasspathRole {
     Owned,
@@ -401,10 +437,9 @@ fn real_tool(
             .iter()
             .map(|exec| absolute(cwd, exec.clone()))
             .collect(),
-        search_paths: entry
-            .search_paths
-            .iter()
-            .map(|dir| site_packages(absolute(cwd, dir.clone())))
+        search_paths: listed_search_paths(tool_id, entry)?
+            .into_iter()
+            .map(|dir| site_packages(absolute(cwd, dir)))
             .collect(),
         path_tools: entry
             .path_tools

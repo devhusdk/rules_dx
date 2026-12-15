@@ -327,6 +327,10 @@ def real_resolve_list(files, extensions = [], map_each = None, strip_roots = Non
     """A depset the runner resolves as map_each `workspace<TAB>exec` lines, less the longest strip_roots prefix."""
     return struct(files = files, extensions = extensions, map_each = map_each or _resolve_line, strip_roots = strip_roots)
 
+def real_search_list(values, map_each, keys = None):
+    """A depset the runner reads as search paths: map_each makes `path` lines, and `key<TAB>path` lines kept for the strings in the keys depset, in its order."""
+    return struct(values = values, map_each = map_each, keys = keys)
+
 def real_context(
         resolved = None,
         early_inputs = [],
@@ -340,6 +344,7 @@ def real_context(
         late_inputs = [],
         late_staged = [],
         dep_lists = [],
+        search_lists = [],
         classpath = None,
         upstream = [],
         with_config = None,
@@ -347,7 +352,7 @@ def real_context(
         run_tools = [],
         options = {},
         delegated = False):
-    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, transitive_inputs depsets the tool reads in place, unstaged, and classpath a real_classpath."""
+    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, transitive_inputs depsets the tool reads in place, unstaged, and classpath a real_classpath."""
     return struct(
         classpath = classpath,
         resolved = resolved,
@@ -362,6 +367,7 @@ def real_context(
         late_inputs = late_inputs,
         late_staged = late_staged,
         dep_lists = dep_lists,
+        search_lists = search_lists,
         upstream = upstream,
         with_config = with_config,
         env = env,
@@ -828,6 +834,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         inputs.append(f)
 
     request_tools = {}
+    search_depsets = {}
     upstream_inputs = []
     upstream_tool_inputs = []
     config_inputs = []
@@ -836,6 +843,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         found = contexts.get(tool)
         file_lists = []
         dep_lists = []
+        search_lists = []
         classpath_lists = []
         binary_path = None
         if tool not in delegated and cfg.tools[tool]["kind"] != "upstream":
@@ -887,6 +895,20 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                 inputs.append(dep_lists[-1])
                 list_files.append(dep_lists[-1])
                 staged_inputs.append(files)
+            for (index, entry) in enumerate(found.search_lists):
+                prefix = target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-search-" + str(index)
+                listed = _resolve_list(ctx, prefix + ".txt", entry.values, entry.map_each)
+                request_list = {"list": listed.path}
+                inputs.append(listed)
+                list_files.append(listed)
+                if entry.keys != None:
+                    keys = _resolve_list(ctx, prefix + "-keys.txt", entry.keys, None)
+                    request_list["keys"] = keys.path
+                    inputs.append(keys)
+                    list_files.append(keys)
+                search_lists.append(request_list)
+                staged_inputs.append(entry.values)
+                search_depsets.setdefault(tool, []).append(entry.values)
             if found.classpath != None:
                 classpath_lists.append(_classpath_list(ctx, target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-classpath.txt", found.classpath))
                 inputs.append(classpath_lists[-1])
@@ -907,6 +929,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             env = tool_env_entries.get(tool, []),
             upstream = [f.path for f in (found.upstream if found != None else [])],
             search_paths = options.get("search_paths", []),
+            search_lists = search_lists,
             path_tools = [_path_tool(helper) for helper in options.get("path_tools", [])],
         )
 
@@ -947,16 +970,18 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         plan_resolves = resolve_pairs.values() if reads_resolves else []
         plan_depsets = resolve_depsets if reads_resolves else []
         search_inputs = []
+        search_values = []
         for tool in stage_tools:
             if (cfg.tools[tool].get("reads_search_paths", False) or cfg.tools[tool].get("reads_staged_names", False)) and contexts.get(tool) != None:
                 search_inputs.extend(contexts[tool].early_inputs)
+                search_values.extend(search_depsets.get(tool, []))
         splits.append(struct(
             shard = shard,
             request_file = request_file,
             plan_inputs = list_files + config_inputs + plan_tool_inputs + plan_sources + plan_resolves + search_inputs,
-            plan_depsets = plan_depsets,
+            plan_depsets = plan_depsets + search_values,
             exec_inputs = exec_inputs,
-            parse_inputs = _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + plan_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values() + search_inputs, resolve_depsets),
+            parse_inputs = _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + plan_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values() + search_inputs, resolve_depsets + search_values),
             groups = groups,
         ))
         return []

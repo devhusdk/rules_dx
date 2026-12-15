@@ -1124,6 +1124,11 @@ def real_pipeline_unit_tests(name):
                 {"binary": "bin/sqlfluff", "dialect": "postgresql", "env": [], "files": [], "upstream": []},
             ),
             expect_equal(
+                "real_request_tool carries search lists only when set",
+                real_request_tool(binary_path = "bin/ty", search_lists = [{"keys": "out/imports.txt", "list": "out/search.txt"}]),
+                {"binary": "bin/ty", "env": [], "files": [], "search_lists": [{"keys": "out/imports.txt", "list": "out/search.txt"}], "upstream": []},
+            ),
+            expect_equal(
                 "sql_dialect_error accepts a matching suffix and ignores unknown segments",
                 [
                     sql_dialect_error(["a.postgresql.sql", "b.sql", "foo.v2.sql"], "postgresql"),

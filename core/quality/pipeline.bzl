@@ -156,7 +156,7 @@ def real_request_tool_env(key, value):
     """Builds one tool env entry of the request document."""
     return {"key": key, "value": value}
 
-def real_request_tool(binary_path = None, config_rel = None, edition = None, files = [], file_lists = [], dep_lists = [], env = [], upstream = [], search_paths = [], dialect = None, path_tools = [], args = [], classpath_lists = []):
+def real_request_tool(binary_path = None, config_rel = None, edition = None, files = [], file_lists = [], dep_lists = [], env = [], upstream = [], search_paths = [], dialect = None, path_tools = [], args = [], classpath_lists = [], search_lists = []):
     """Builds one tool entry of the versioned runner request document."""
     entry = {"env": env, "files": files, "upstream": upstream}
     if file_lists:
@@ -167,6 +167,8 @@ def real_request_tool(binary_path = None, config_rel = None, edition = None, fil
         entry["classpath_lists"] = classpath_lists
     if search_paths:
         entry["search_paths"] = search_paths
+    if search_lists:
+        entry["search_lists"] = search_lists
     if path_tools:
         entry["path_tools"] = path_tools
     if args:

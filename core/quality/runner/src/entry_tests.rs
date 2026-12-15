@@ -1,5 +1,5 @@
 use super::*;
-use crate::request::ResolveList;
+use crate::request::{ResolveList, SearchList};
 
 #[test]
 fn a_missing_input_names_the_role_that_could_not_read_it() {
@@ -67,6 +67,7 @@ fn dep_lists_stage_each_exec_once_and_skip_source_execs() {
         file_lists: Vec::new(),
         files: Vec::new(),
         path_tools: Vec::new(),
+        search_lists: Vec::new(),
         search_paths: Vec::new(),
         upstream: vec![PathBuf::from("out/phpstan.diag")],
     };
@@ -107,6 +108,7 @@ fn directory_tool_files_are_staged_file_by_file_in_sorted_order() {
             ("owned/1/empty".to_owned(), empty.display().to_string()),
         ],
         path_tools: Vec::new(),
+        search_lists: Vec::new(),
         search_paths: Vec::new(),
         upstream: Vec::new(),
     };
@@ -254,6 +256,7 @@ fn classpath_lists_stage_the_deduped_auxiliary_jars() {
         file_lists: Vec::new(),
         files: Vec::new(),
         path_tools: Vec::new(),
+        search_lists: Vec::new(),
         search_paths: Vec::new(),
         upstream: vec![PathBuf::from("out/spotbugs.diag")],
     };
@@ -312,6 +315,7 @@ fn file_lists_stage_each_rel_once_and_skip_sources() {
         file_lists: vec![list],
         files: vec![("pkg/tsconfig.json".to_owned(), types.display().to_string())],
         path_tools: Vec::new(),
+        search_lists: Vec::new(),
         search_paths: Vec::new(),
         upstream: vec![PathBuf::from("out/eslint.diag")],
     };
@@ -444,6 +448,7 @@ fn request_tools_become_real_tools() {
         file_lists: Vec::new(),
         files: vec![("ruff.toml".to_owned(), file.display().to_string())],
         path_tools: Vec::new(),
+        search_lists: Vec::new(),
         search_paths: vec![venv],
         upstream: vec![PathBuf::from("out/ruff.diag")],
     };
@@ -479,6 +484,7 @@ fn request_tools_become_real_tools() {
         file_lists: Vec::new(),
         files: Vec::new(),
         path_tools: Vec::new(),
+        search_lists: Vec::new(),
         search_paths: Vec::new(),
         upstream: vec![PathBuf::from("/abs/ty.diag")],
     };
@@ -513,6 +519,67 @@ fn request_tools_become_real_tools() {
         }
         Err(other) => panic!("unexpected error: {other:?}"),
         Ok(_) => panic!("an unreadable tool file must fail"),
+    }
+}
+
+#[test]
+fn search_lists_add_plain_paths_then_keyed_paths_in_key_order() {
+    let dir = dx_test_scratch::tempdir("dx-quality-");
+    let list = dir.path().join("search.txt");
+    let keys = dir.path().join("keys.txt");
+    fs::write(
+        &list,
+        "out/click.install\n_main\tout\n_main/pkg\tout/pkg\next+\tout/external/ext+\nout/click.install\n",
+    )
+    .expect("list");
+    fs::write(&keys, "ext+\n_main/pkg\n_main/absent\n").expect("keys");
+    let entry = RequestTool {
+        args: Vec::new(),
+        binary: Some(PathBuf::from("bin/ty")),
+        classpath_lists: Vec::new(),
+        config_rel: None,
+        dep_lists: Vec::new(),
+        dialect: None,
+        edition: None,
+        env: Vec::new(),
+        file_lists: Vec::new(),
+        files: Vec::new(),
+        path_tools: Vec::new(),
+        search_lists: vec![SearchList {
+            keys: Some(keys),
+            list: list.clone(),
+        }],
+        search_paths: vec![PathBuf::from("wheels/site")],
+        upstream: Vec::new(),
+    };
+    assert_eq!(
+        listed_search_paths("ty", &entry).expect("lists"),
+        [
+            PathBuf::from("wheels/site"),
+            PathBuf::from("out/click.install"),
+            PathBuf::from("out/external/ext+"),
+            PathBuf::from("out/pkg"),
+        ]
+    );
+    let unkeyed = RequestTool {
+        search_lists: vec![SearchList { keys: None, list }],
+        search_paths: Vec::new(),
+        ..entry.clone()
+    };
+    assert_eq!(
+        listed_search_paths("ty", &unkeyed).expect("lists"),
+        [PathBuf::from("out/click.install")]
+    );
+    let missing = RequestTool {
+        search_lists: vec![SearchList {
+            keys: None,
+            list: dir.path().join("absent.txt"),
+        }],
+        ..entry
+    };
+    match listed_search_paths("ty", &missing) {
+        Err(RunnerError::UnreadableToolFile { tool, .. }) => assert_eq!(tool, "ty"),
+        other => panic!("an unreadable search list must fail: {other:?}"),
     }
 }
 

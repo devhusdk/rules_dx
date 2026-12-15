@@ -415,6 +415,7 @@ pub fn resolve_affected(
             widen_toolchain_users(
                 repos,
                 base,
+                &users,
                 workspace,
                 runner,
                 startup_options,

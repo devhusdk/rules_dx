@@ -8,6 +8,7 @@ use super::baseline::Baseline;
 use super::scope::{push_widened, rdeps_scope};
 use super::seed_repos::owner;
 use super::types::WidenedScope;
+use super::users::Users;
 use crate::resolve::module_inputs::registered_repo;
 use crate::resolve::query::{quote_label, quote_set, run_partial_label_query_file};
 use crate::resolve::{QueryFailure, QueryRunner, ResolveError, RuleGraph};
@@ -130,16 +131,21 @@ fn changed_toolchains(
     Ok(changed)
 }
 
+// In-repo toolchains among the users of the changed types are noted on
+// `users`, so the later reached-toolchain pass also selects the users of
+// their types: a toolchain whose implementation needs a changed toolchain
+// type is itself changed.
 pub(super) fn widen_toolchain_users(
     repos: &BTreeSet<String>,
     base: &Baseline,
+    users: &Users<'_>,
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
     widened: &mut Vec<WidenedScope>,
     targets: &mut Vec<String>,
 ) {
-    let found =
+    let resolved =
         changed_toolchains(repos, base, workspace, runner, startup_options).and_then(|changed| {
             let types: Vec<String> = changed
                 .iter()
@@ -150,12 +156,12 @@ pub(super) fn widen_toolchain_users(
             if types.is_empty() {
                 return Ok(None);
             }
-            let users = toolchain_users(&types, workspace, runner, startup_options)?;
-            Ok(Some((changed, types, users)))
+            let found = toolchain_users(&types, workspace, runner, startup_options)?;
+            Ok(Some((changed, types, found)))
         });
-    match found {
+    match resolved {
         Ok(None) => {}
-        Ok(Some((changed, types, users))) => {
+        Ok(Some((changed, types, found))) => {
             let first = changed
                 .first()
                 .map_or("", |toolchain| toolchain.label.as_str());
@@ -166,7 +172,8 @@ pub(super) fn widen_toolchain_users(
                     count.saturating_sub(1)
                 ),
             };
-            targets.extend(users);
+            users.widen_toolchain(&found, &format!("users of {}", types.join(", ")));
+            targets.extend(found);
             widened.push(WidenedScope {
                 scope: rdeps_scope(&types),
                 reason,
@@ -245,15 +252,20 @@ pub(super) fn widen_reached_toolchains(
     }
 }
 
+// A `toolchain` may name its type through an `alias`, while toolchain
+// resolution matches on the actual `toolchain_type`, so rules that require
+// the actual type or another alias of it use the toolchain too. The users
+// are the reverse dependencies of the named types and of every
+// `toolchain_type` they resolve to.
 fn toolchain_users(
     types: &[String],
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<Vec<String>, ResolveError> {
+    let named = format!("set({})", quote_set(types));
     let expression = format!(
-        "kind(rule, rdeps(//..., set({}))) intersect //...",
-        quote_set(types)
+        "kind(rule, rdeps(//..., {named} + kind(\"^toolchain_type rule$\", deps({named})))) intersect //..."
     );
     run_partial_label_query_file(
         &expression,

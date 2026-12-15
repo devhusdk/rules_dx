@@ -677,6 +677,22 @@ func TestParseTopLevelMacroItems(t *testing.T) {
 	}
 }
 
+func TestParseNestedMacroItemsKeepFilePositions(t *testing.T) {
+	facts := mustParse(t, "src/lib.rs", "wrap! { odd + syntax { mod inner; use dep::X; } }\nuse real::Dep;\n")
+	if len(facts.Modules) != 1 || facts.Modules[0].Name != "inner" || strings.Join(usePaths(facts), ",") != "dep::X,real::Dep" {
+		t.Errorf("facts = %+v", facts)
+	}
+	src := "// lead\nwrap! {\n  odd + syntax {\n    #[cfg(any(test, unix))]\n    mod m;\n  }\n}\n"
+	_, err := ParseFacts("src/lib.rs", []byte(src))
+	var amb *AmbiguousError
+	if !errors.As(err, &amb) {
+		t.Fatalf("expected ambiguous-context error, got %v", err)
+	}
+	if amb.Line != 4 || amb.Col != 5 || src[amb.StartByte:amb.EndByte] != "#[cfg(any(test, unix))]" {
+		t.Errorf("got %d:%d span %q", amb.Line, amb.Col, src[amb.StartByte:amb.EndByte])
+	}
+}
+
 func TestParseCfgIfBranches(t *testing.T) {
 	facts := mustParse(t, "src/lib.rs", "cfg_if::cfg_if! { if #[cfg(unix)] { mod unix; pub use libc::*; } else { mod windows; } }\n")
 	if len(facts.Modules) != 2 || facts.Modules[0].Name != "unix" || facts.Modules[1].Name != "windows" || len(facts.Uses) != 1 || facts.Uses[0].Path != "libc::*" {

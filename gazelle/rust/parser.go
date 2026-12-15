@@ -292,18 +292,12 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 }
 
 func (w *walker) tokenItems(tt syntaxNode, testScope bool, facts *FileFacts) error {
-	src := w.tree.src
 	lo, hi := tt.start()+1, tt.end()-1
 	if hi > lo {
-		buf := make([]byte, len(src))
-		for i, b := range src {
-			if i >= lo && i < hi || b == '\n' {
-				buf[i] = b
-			} else {
-				buf[i] = ' '
-			}
-		}
-		sub, err := parseSyntax(buf)
+		// Parse only the token tree's interior: a nested macro that does not
+		// parse as items recurses per child token tree, so copying the whole
+		// file each time would be quadratic in the file size.
+		sub, err := parseRange(w.tree.src, lo, hi)
 		if err == nil {
 			defer sub.release()
 			if !sub.root.n.HasErrorOrMissing() {

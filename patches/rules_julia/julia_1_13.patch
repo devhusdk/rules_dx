@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: default Julia version is 1.13.4; a non-Linux libc tag such as Windows msvcrt does not make an artifact unselectable; a package whose artifact has no variant for the target platform is incompatible there instead of failing loading)
+Upstream: periareon/rules_julia#80, periareon/rules_julia#81, periareon/rules_julia#82, periareon/rules_julia#83
 diff --git a/julia/private/versions.bzl b/julia/private/versions.bzl
 --- a/julia/private/versions.bzl
 +++ b/julia/private/versions.bzl

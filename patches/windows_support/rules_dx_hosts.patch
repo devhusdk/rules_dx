@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: turns host_tools on by default under rules_dx and drops the Windows SDK MIDL, WMI and schema sources from the include directories)
+Upstream: none (rules_dx only: turns host_tools on by default under rules_dx and drops the Windows SDK MIDL, WMI and schema sources from the include directories; the case-insensitive child match is hermeticbuild/windows_support#27)
 diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/extensions/msvc_runtime.bzl
 --- a/windows/private/extensions/msvc_runtime.bzl
 +++ b/windows/private/extensions/msvc_runtime.bzl

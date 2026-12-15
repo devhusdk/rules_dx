@@ -28,6 +28,7 @@ func TestParseProject(t *testing.T) {
 		{"digit name", "name = \"Foo_1\"\n", "Foo_1", ""},
 		{"invalid toml", "name = \n", "", "invalid TOML"},
 		{"bad uuid", "name = \"Demo\"\n[deps]\nFoo = \"nope\"\n", "", "[deps] Foo must be a UUID"},
+		{"first bad uuid in name order", "name = \"Demo\"\n[deps]\nZed = \"nope\"\nAlpha = \"nope\"\nMid = \"nope\"\n", "", "[deps] Alpha must be a UUID"},
 		{"non-string uuid", "name = \"Demo\"\n[extras]\nFoo = 3\n", "", "[extras] Foo must be a UUID"},
 		{"absent test extra", "name = \"Demo\"\n[targets]\ntest = [\"Test\"]\n", "", `"Test", which is not in [extras]`},
 	}

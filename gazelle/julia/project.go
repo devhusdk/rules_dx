@@ -82,9 +82,14 @@ func isASCII(s string) bool {
 }
 
 func uuidTable(path, table string, raw map[string]any) (map[string]string, error) {
+	names := make([]string, 0, len(raw))
+	for name := range raw {
+		names = append(names, name)
+	}
+	sort.Strings(names)
 	out := make(map[string]string, len(raw))
-	for name, value := range raw {
-		id, ok := value.(string)
+	for _, name := range names {
+		id, ok := raw[name].(string)
 		if !ok || !uuidPattern.MatchString(id) {
 			return nil, fmt.Errorf("%s: [%s] %s must be a UUID string", path, table, name)
 		}

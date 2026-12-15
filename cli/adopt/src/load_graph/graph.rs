@@ -8,7 +8,7 @@ use dx_path::label::repo_of;
 use std::path::Path;
 
 use super::labels::{is_starlark_file, label_path, main_repo};
-use super::module_roots::module_roots;
+use super::module_roots::main_repo_names;
 use super::prefixes::computed_prefixes;
 use super::source::read;
 use super::tokens::string_literals;
@@ -256,7 +256,7 @@ pub fn roots_loading(
     let mut graph = LoadGraph {
         external: BTreeMap::new(),
         loads: BTreeMap::new(),
-        names: module_roots(workspace)?.names,
+        names: main_repo_names(workspace)?,
         parsed: Parsed::default(),
         workspace,
     };
@@ -285,7 +285,7 @@ pub fn external_repos(
     let mut graph = LoadGraph {
         external: BTreeMap::new(),
         loads: BTreeMap::new(),
-        names: module_roots(workspace)?.names,
+        names: main_repo_names(workspace)?,
         parsed: Parsed::default(),
         workspace,
     };

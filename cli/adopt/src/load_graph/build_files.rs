@@ -5,7 +5,7 @@ use dx_path::label::repo_of;
 use std::path::Path;
 
 use super::labels::main_repo;
-use super::module_roots::module_roots;
+use super::module_roots::main_repo_names;
 use super::source::{read, walk_workspace};
 
 /// Returns the external labels that BUILD files load.
@@ -15,7 +15,7 @@ use super::source::{read, walk_workspace};
 /// Fails when a BUILD file cannot be read or parsed.
 #[inline]
 pub fn build_file_labels(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
-    let names = module_roots(workspace)?.names;
+    let names = main_repo_names(workspace)?;
     let mut out = BTreeSet::new();
     for (rel, _) in build_files(workspace)? {
         let Some(source) = read(workspace, &rel)? else {

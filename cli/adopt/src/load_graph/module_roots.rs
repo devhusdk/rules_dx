@@ -92,6 +92,15 @@ pub(super) fn module_roots(workspace: &Path) -> Result<ModuleRoots, DxError> {
     Ok(roots)
 }
 
+pub(super) fn main_repo_names(workspace: &Path) -> Result<Vec<String>, DxError> {
+    let Some(source) = read(workspace, "MODULE.bazel")? else {
+        return Ok(Vec::new());
+    };
+    let file = ModuleFile::parse(&source)
+        .map_err(|error| DxError::failure(format!("MODULE.bazel: {error}")))?;
+    Ok(own_names(&file))
+}
+
 pub(super) fn module_call(
     roots: &mut ModuleRoots,
     modules: &mut Vec<(String, String)>,

@@ -95,4 +95,17 @@ module vnet 'br/public:avm/res/network/virtual-network:0.1.0' = {
             0
         );
     }
+
+    #[test]
+    fn a_bicepconfig_alias_reference_fails_instead_of_going_unlocked() {
+        let error = references("module m 'br/contoso:app/storage:1.0' = {}\n")
+            .expect_err("alias reference");
+        assert!(error.to_string().contains("br/contoso"), "{error}");
+        assert_eq!(
+            references("param note string = 'br/not an alias'\n")
+                .expect("plain string")
+                .len(),
+            0
+        );
+    }
 }

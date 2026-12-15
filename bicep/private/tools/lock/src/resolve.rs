@@ -220,11 +220,26 @@ fn strings(text: &str) -> Vec<String> {
 
 #[inline]
 pub fn references(text: &str) -> Result<Vec<Reference>, Error> {
-    strings(text)
-        .iter()
-        .filter(|value| value.starts_with("br:") || value.starts_with("br/public:"))
-        .map(|value| Reference::parse(value))
-        .collect()
+    let mut found = Vec::new();
+    for value in strings(text) {
+        if value.starts_with("br:") || value.starts_with("br/public:") {
+            found.push(Reference::parse(&value)?);
+        } else if let Some(alias) = module_alias(&value) {
+            return Err(Error::new(format!(
+                "{value}: the module alias br/{alias} is defined in bicepconfig.json, which the lock step does not read; write br:HOST/PATH:TAG"
+            )));
+        }
+    }
+    Ok(found)
+}
+
+fn module_alias(value: &str) -> Option<&str> {
+    let (alias, _) = value.strip_prefix("br/")?.split_once(':')?;
+    (!alias.is_empty()
+        && alias
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_')))
+    .then_some(alias)
 }
 
 fn hex(digest: &str) -> Option<&str> {

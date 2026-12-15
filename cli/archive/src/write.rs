@@ -158,7 +158,6 @@ impl<W: Write> TarStream<W> {
         let end = self.written.saturating_add(1024);
         let total = end.div_ceil(RECORD_BYTES).saturating_mul(RECORD_BYTES);
         self.pad(usize::try_from(total.saturating_sub(self.written)).map_err(io::Error::other)?)?;
-        self.sink.flush()?;
         Ok(self.sink)
     }
     #[inline]

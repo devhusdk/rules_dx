@@ -136,6 +136,8 @@ fn renders_python() {
 
     package(default_visibility = ["//visibility:public"])
 
+    exports_files(["bazelrc"])
+
     ruff_config(
         name = "ruff",
         src = "//:ruff.toml",
@@ -187,6 +189,8 @@ fn renders_no_dx_toml() {
     load("@rules_dx//core:defs.bzl", "dx_generated_policy")
 
     package(default_visibility = ["//visibility:public"])
+
+    exports_files(["bazelrc"])
 
     dx_generated_policy(
         name = "policy",
@@ -466,6 +470,8 @@ fn renders_existing_exports() {
 
     package(default_visibility = ["//visibility:public"])
 
+    exports_files(["bazelrc"])
+
     ruff_config(
         name = "ruff",
         src = "//:ruff.toml",
@@ -542,6 +548,8 @@ fn renders_no_root_build() {
 
     package(default_visibility = ["//visibility:public"])
 
+    exports_files(["bazelrc"])
+
     ruff_config(
         name = "ruff",
         src = "//:ruff.toml",
@@ -591,6 +599,8 @@ fn renders_rust() {
     load("@rules_dx//core:defs.bzl", "dx_generated_policy")
 
     package(default_visibility = ["//visibility:public"])
+
+    exports_files(["bazelrc"])
 
     dx_generated_policy(
         name = "policy",

@@ -78,6 +78,7 @@ test_suite(
         "//erlang/tests/fixtures/negative/declared_dep:declared_dep_shows_header_test",
         "//erlang/tests/fixtures/negative/declared_dep:erlc_fails_on_warnings_test",
         "//erlang/tests/fixtures/negative/declared_dep:erlc_follows_flag_off_test",
+        "//erlang/tests/fixtures/negative/declared_dep:eunit_dep_brings_its_deps_test",
         "//erlang/tests/fixtures/negative/declared_header:nif_define_passthrough_test",
         "//erlang/tests/fixtures/negative/declared_header:nif_header_visible_test",
         "//erlang/tests/fixtures/negative/declared_header:nif_lint_test",

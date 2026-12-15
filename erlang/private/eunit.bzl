@@ -1,7 +1,7 @@
 """eunit_test: runs EUnit on the modules of one application or on named modules."""
 
 load(":launch.bzl", "ERLANG_TEST_ATTRS", "erlang_test_launcher", "expand_test_env", "package_relative_dirnames")
-load(":providers.bzl", "ErlangAppInfo")
+load(":providers.bzl", "ErlangAppInfo", "flat_deps")
 
 visibility(["//erlang/..."])
 
@@ -14,20 +14,16 @@ def _eunit_test_impl(ctx):
     target = ctx.attr.target
     if (target == None) == (ctx.attr.eunit_mods == []):
         fail("{}: set exactly one of target and eunit_mods".format(ctx.label))
-    candidates = list(ctx.attr.deps)
+    apps = list(ctx.attr.deps)
     mods = list(ctx.attr.eunit_mods)
     if target != None:
         info = target[ErlangAppInfo]
-        candidates += info.deps + [target]
+        apps += info.deps + [target]
         beams = [f for f in info.beam if f.extension == "beam"] + ctx.files.compiled_suites
         mods += [_module(f) for f in beams if not _module(f).endswith("_tests")]
-    deps = []
-    seen = {}
-    for dep in candidates:
-        name = dep[ErlangAppInfo].app_name
-        if name not in seen:
-            seen[name] = True
-            deps.append(dep)
+
+    # The deps load the applications they depend on too, as they do under ct_test.
+    deps = flat_deps(apps)
     package = ctx.label.package
     flags = ["--package=" + package, "--opts=" + ",".join(ctx.attr.eunit_opts)]
     flags.extend(["--module=" + m for m in mods])

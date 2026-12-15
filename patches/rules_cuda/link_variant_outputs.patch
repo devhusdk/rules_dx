@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: replace with the bazel-contrib/rules_cuda pull request once it is open)
+Upstream: bazel-contrib/rules_cuda#566, bazel-contrib/rules_cuda#565
 diff --git a/cuda/private/rules/cuda_library.bzl b/cuda/private/rules/cuda_library.bzl
 index 5d31406..e26d06e 100644
 --- a/cuda/private/rules/cuda_library.bzl

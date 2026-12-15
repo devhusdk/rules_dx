@@ -137,6 +137,20 @@ class TestShippedIn:
             == "release-1.12.2"
         )
 
+    def test_skips_snapshot_releases(self) -> None:
+        """Check a source snapshot release is no module release."""
+        sha = "2ea8d0ade7437669b56f41d407a8598669447ffe"
+        api = FakeGitHub(
+            {
+                "/repos/o/r/releases?per_page=20": [
+                    _release(f"source-{sha}", "2026-03-01T00:00:00Z"),
+                ],
+                "/repos/o/r/tags?per_page=20": [{"name": f"source-{sha}"}],
+                f"/repos/o/r/compare/source-{sha}...abc": {"status": "behind"},
+            }
+        )
+        assert upstream.shipped_in(api, "o/r", "abc", "2026-02-01T00:00:00Z") is None
+
     def test_tags_oldest_first_without_releases(self) -> None:
         """Check a repository with only tags names the oldest tag with the fix."""
         api = FakeGitHub(

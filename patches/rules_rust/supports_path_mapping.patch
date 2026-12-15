@@ -1,4 +1,184 @@
 Upstream: bazelbuild/rules_rust#4554, bazelbuild/rules_rust#4526
+diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
+index 07b7c2f..75eab55 100644
+--- a/cargo/private/cargo_build_script.bzl
++++ b/cargo/private/cargo_build_script.bzl
+@@ -851,6 +851,7 @@ def _cargo_build_script_impl(ctx):
+             cdylib_link_flags = cdylib_link_flags,
+             build_script_data = depset(transitive = script_data),
+             compile_data = depset([runfiles_dir] + extra_output),
++            runfiles_dir = runfiles_dir,
+         ),
+         OutputGroupInfo(
+             **output_groups
+diff --git a/cargo/private/cargo_build_script_runner/bin.rs b/cargo/private/cargo_build_script_runner/bin.rs
+index c745245..359e8d9 100644
+--- a/cargo/private/cargo_build_script_runner/bin.rs
++++ b/cargo/private/cargo_build_script_runner/bin.rs
+@@ -267,6 +267,7 @@ fn run_buildrs() -> Result<(), String> {
+         &buildrs_outputs,
+         &exec_root.to_string_lossy(),
+         &out_dir,
++        &cargo_manifest_maker.output_dir().to_string_lossy(),
+     );
+ 
+     write(&compile_flags_file, compile_flags.as_bytes())
+diff --git a/cargo/private/cargo_build_script_runner/lib.rs b/cargo/private/cargo_build_script_runner/lib.rs
+index d9179b7..7e5ff27 100644
+--- a/cargo/private/cargo_build_script_runner/lib.rs
++++ b/cargo/private/cargo_build_script_runner/lib.rs
+@@ -76,7 +76,7 @@ impl BuildScriptOutput {
+                     BuildScriptOutput::LinkSearch(value) => (
+                         "rustc-link-search",
+                         value,
+-                        Self::redact_flags(value, exec_root, out_dir),
++                        Self::redact_flags(value, exec_root, &[out_dir]),
+                     ),
+                     BuildScriptOutput::Env(value) => (
+                         "rustc-env",
+@@ -323,10 +323,15 @@ impl BuildScriptOutput {
+     }
+ 
+     /// Convert a vector of [BuildScriptOutput] into a flagfile.
++    ///
++    /// Paths under `out_dir` or `runfiles_dir` (the directory holding
++    /// `CARGO_MANIFEST_DIR`) become substitution tokens, so a path mapped
++    /// consumer can find them.
+     pub fn outputs_to_flags(
+         outputs: &[BuildScriptOutput],
+         exec_root: &str,
+         out_dir: &str,
++        runfiles_dir: &str,
+     ) -> CompileAndLinkFlags {
+         let mut cfgs = Vec::new();
+         let mut compile_flags = Vec::new();
+@@ -357,20 +362,25 @@ impl BuildScriptOutput {
+         cfgs.sort();
+         cfgs.append(&mut compile_flags);
+ 
++        let build_script_dirs = [out_dir, runfiles_dir];
+         CompileAndLinkFlags {
+             compile_flags: cfgs.join("\n"),
+-            link_flags: Self::redact_flags(&link_flags.join("\n"), exec_root, out_dir),
++            link_flags: Self::redact_flags(&link_flags.join("\n"), exec_root, &build_script_dirs),
+             link_search_paths: Self::redact_flags(
+                 &link_search_paths.join("\n"),
+                 exec_root,
+-                out_dir,
++                &build_script_dirs,
+             ),
+             cdylib_link_flags: Self::redact_flags(
+                 &cdylib_link_flags.join("\n"),
+                 exec_root,
+-                out_dir,
++                &build_script_dirs,
++            ),
++            bin_link_flags: Self::redact_flags(
++                &bin_link_flags.join("\n"),
++                exec_root,
++                &build_script_dirs,
+             ),
+-            bin_link_flags: Self::redact_flags(&bin_link_flags.join("\n"), exec_root, out_dir),
+         }
+     }
+ 
+@@ -405,18 +415,18 @@ impl BuildScriptOutput {
+     }
+ 
+     /// Redact for flags (link flags, link search paths): uses the full
+-    /// `out_dir` relative path as the substitution key so each build
+-    /// script gets a unique token. This avoids collisions when flag files
+-    /// are consumed transitively by a target whose `--out-dir` points to
+-    /// a different build script. The corresponding `--subst` entries are
+-    /// added on the Starlark side for every transitive build info.
+-    fn redact_flags(value: &str, exec_root: &str, out_dir: &str) -> String {
+-        let with_pwd = Self::redact_exec_root(value, exec_root);
+-        if out_dir.is_empty() {
+-            with_pwd
+-        } else {
+-            with_pwd.replace(out_dir, &format!("${{{out_dir}}}"))
+-        }
++    /// relative path of each build script directory as the substitution
++    /// key so each build script gets a unique token. This avoids collisions
++    /// when flag files are consumed transitively by a target whose
++    /// `--out-dir` points to a different build script. The corresponding
++    /// `--subst` entries are added on the Starlark side for every
++    /// transitive build info.
++    fn redact_flags(value: &str, exec_root: &str, dirs: &[&str]) -> String {
++        dirs.iter()
++            .filter(|dir| !dir.is_empty())
++            .fold(Self::redact_exec_root(value, exec_root), |redacted, dir| {
++                redacted.replace(dir, &format!("${{{dir}}}"))
++            })
+     }
+ 
+     // The process-wrapper treats trailing backslashes as escapes for following newlines.
+@@ -484,7 +494,7 @@ mod tests {
+             "FOO=BAR\nBAR=FOO\nSOME_PATH=${pwd}/beep\nno_trailing_newline=true".to_owned()
+         );
+         assert_eq!(
+-            BuildScriptOutput::outputs_to_flags(&result, "/some/absolute/path", ""),
++            BuildScriptOutput::outputs_to_flags(&result, "/some/absolute/path", "", ""),
+             CompileAndLinkFlags {
+                 // -Lblah was output as a rustc-flags, so even though it probably _should_ be a link
+                 // flag, we don't treat it like one.
+@@ -535,7 +545,7 @@ non-assignment-instructions-are-ignored",
+              cargo::rustc-link-arg-bins=-after",
+         );
+         let result = BuildScriptOutput::outputs_from_reader(BufReader::new(buff), false);
+-        let flags = BuildScriptOutput::outputs_to_flags(&result, "/exec", "out");
++        let flags = BuildScriptOutput::outputs_to_flags(&result, "/exec", "out", "");
+         assert_eq!(
+             flags.cdylib_link_flags,
+             "-Clink-arg=-first\n-Clink-arg=-second"
+@@ -594,7 +604,7 @@ non-assignment-instructions-are-ignored",
+             BuildScriptOutput::Cfg("feature=\"a\"".to_owned()),
+         ];
+         assert_eq!(
+-            BuildScriptOutput::outputs_to_flags(&outputs, "/root", "").compile_flags,
++            BuildScriptOutput::outputs_to_flags(&outputs, "/root", "", "").compile_flags,
+             "--cfg=feature=\"a\"\n--cfg=feature=\"b\"\n-Lblah"
+         );
+     }
+@@ -745,6 +755,7 @@ cargo::rustc-link-search=/abs/exec_root/other/path
+                 &result,
+                 "/abs/exec_root",
+                 "bazel-out/cfg/bin/pkg/_bs.out_dir",
++                "bazel-out/cfg/bin/pkg/_bs.crf",
+             ),
+             CompileAndLinkFlags {
+                 compile_flags: "".to_owned(),
+@@ -757,6 +768,30 @@ cargo::rustc-link-search=/abs/exec_root/other/path
+         );
+     }
+ 
++    /// Link search paths into `CARGO_MANIFEST_DIR`, such as the import
++    /// libraries of the `windows_*_msvc` crates, use the runfiles directory
++    /// as their substitution key, so path mapped consumers find them.
++    #[test]
++    fn runfiles_dir_in_flags_uses_full_path_as_substitution_key() {
++        let buff = Cursor::new(
++            "
++cargo::rustc-link-search=native=/abs/exec_root/bazel-out/x-ST-1/bin/pkg/_bs.crf/m/lib
++",
++        );
++        let reader = BufReader::new(buff);
++        let result = BuildScriptOutput::outputs_from_reader(reader, true);
++        assert_eq!(
++            BuildScriptOutput::outputs_to_flags(
++                &result,
++                "/abs/exec_root",
++                "bazel-out/x-ST-1/bin/pkg/_bs.out_dir",
++                "bazel-out/x-ST-1/bin/pkg/_bs.crf",
++            )
++            .link_search_paths,
++            "-Lnative=${pwd}/${bazel-out/x-ST-1/bin/pkg/_bs.crf}/m/lib",
++        );
++    }
++
+     #[test]
+     fn nonhermetic_absolute_paths_are_detected() {
+         let existing_path = std::env::current_dir().unwrap();
 diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
 index 6ea4564..c9e2112 100644
 --- a/rust/private/clippy.bzl
@@ -12,11 +192,23 @@ index 6ea4564..c9e2112 100644
      )
  
  def _clippy_aspect_impl(target, ctx):
+diff --git a/rust/private/providers.bzl b/rust/private/providers.bzl
+index 055b3d8..27d8807 100644
+--- a/rust/private/providers.bzl
++++ b/rust/private/providers.bzl
+@@ -90,6 +90,7 @@ BuildInfo = provider(
+         "link_search_paths": "Optional[File]: file containing search paths to pass to rustc and linker",
+         "linker_flags": "Optional[File]: file containing flags to pass to the linker invoked by rustc or cc_common.link",
+         "out_dir": "Optional[File]: directory containing the result of a build script",
++        "runfiles_dir": "Optional[File]: directory holding the build script's `CARGO_MANIFEST_DIR`",
+         "rustc_env": "Optional[File]: file containing additional environment variables to set for rustc.",
+     },
+ )
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
-index e65ddc3..7a140e4 100644
+index 32b39f4..90edba8 100644
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -669,6 +669,11 @@ def _split_os_version(os_version):
+@@ -662,6 +662,11 @@ def _split_os_version(os_version):
              return os_version[:i], os_version[i:]
      return os_version, ""
  
@@ -28,7 +220,43 @@ index e65ddc3..7a140e4 100644
  def apple_deployment_target_env(link_args):
      """Derives the Apple deployment target variable rustc expects from linker arguments.
  
-@@ -1577,6 +1582,7 @@ def construct_arguments(
+@@ -1373,20 +1378,22 @@ def construct_arguments(
+         )
+ 
+     # Build-script flag files (link search paths, link flags) embed the
+-    # build script's `out_dir` as a `${<path>}` substitution token, using
+-    # the full analysis-time path as the key so each build script gets a
+-    # unique token. Add a `--subst` entry for every direct and transitive
+-    # build script `out_dir` so `process_wrapper` can resolve each token.
+-    # Routing through `File`-typed `Args` entries lets Bazel path mapping
+-    # rewrite the value at execution time.
++    # build script's `out_dir` and `CARGO_MANIFEST_DIR` runfiles directory
++    # as `${<path>}` substitution tokens, using the full analysis-time path
++    # as the key so each build script gets a unique token. Add a `--subst`
++    # entry for every direct and transitive build script directory so
++    # `process_wrapper` can resolve each token. Routing through `File`-typed
++    # `Args` entries lets Bazel path mapping rewrite the value at execution
++    # time.
+     for dep_build_info in dep_info.transitive_build_infos.to_list():
+-        if dep_build_info.out_dir:
+-            process_wrapper_flags.add_all(
+-                [dep_build_info.out_dir],
+-                before_each = "--subst",
+-                format_each = dep_build_info.out_dir.path + "=%s",
+-                expand_directories = False,
+-            )
++        for build_script_dir in [dep_build_info.out_dir, getattr(dep_build_info, "runfiles_dir", None)]:
++            if build_script_dir:
++                process_wrapper_flags.add_all(
++                    [build_script_dir],
++                    before_each = "--subst",
++                    format_each = build_script_dir.path + "=%s",
++                    expand_directories = False,
++                )
+     if out_dir != None:
+         process_wrapper_flags.add_all(
+             [out_dir],
+@@ -1569,6 +1576,7 @@ def construct_arguments(
          rustc_flags.add(toolchain.dlltool, format = "--codegen=dlltool=%s")
  
      # Link!
@@ -36,7 +264,7 @@ index e65ddc3..7a140e4 100644
      if ("link" in emit and crate_info.type not in ["rlib", "lib"]) or add_flags_for_binary:
          # Rust's built-in linker can handle linking wasm files. We don't want to attempt to use the cc
          # linker since it won't understand.
-@@ -1617,6 +1623,7 @@ def construct_arguments(
+@@ -1609,6 +1617,7 @@ def construct_arguments(
              ld_is_direct_driver = linker_config.is_direct_driver
              link_env = _get_linker_env(linker_config)
              env.update(link_env)
@@ -44,7 +272,7 @@ index e65ddc3..7a140e4 100644
  
              # Only expand C++ linker arguments during analysis when the target
              # or an explicit --linkopt selects an Apple deployment target.
-@@ -1897,7 +1904,7 @@ def construct_arguments(
+@@ -1889,7 +1898,7 @@ def construct_arguments(
          rustc_path = rustc_path,
          rustc_flags = rustc_flags,
          extra_rustc_flags = rust_flags_args,
@@ -53,7 +281,7 @@ index e65ddc3..7a140e4 100644
          all = all_args,
      )
  
-@@ -2521,7 +2528,7 @@ def rustc_compile(
+@@ -2513,7 +2522,7 @@ def rustc_compile(
              progress_message = progress_message or "Compiling Rust {} %{{label}} ({})".format(crate_info.type, mnemonic),
              toolchain = toolchain,
              resource_set = get_rustc_resource_set(rust_toolchain),
@@ -62,7 +290,7 @@ index e65ddc3..7a140e4 100644
          )
          if args_metadata:
              ctx.actions.run(
-@@ -2533,7 +2540,7 @@ def rustc_compile(
+@@ -2525,7 +2534,7 @@ def rustc_compile(
                  mnemonic = metadata_mnemonic,
                  progress_message = metadata_progress_message or "Compiling Rust metadata {} %{{label}} ({})".format(crate_info.type, metadata_mnemonic),
                  toolchain = toolchain,
@@ -71,7 +299,7 @@ index e65ddc3..7a140e4 100644
              )
      else:
          # Run without process_wrapper
-@@ -2549,7 +2556,7 @@ def rustc_compile(
+@@ -2541,7 +2550,7 @@ def rustc_compile(
              progress_message = progress_message or "Compiling Rust (without process_wrapper) {} %{{label}} ({})".format(crate_info.type, mnemonic),
              toolchain = toolchain,
              resource_set = get_rustc_resource_set(rust_toolchain),

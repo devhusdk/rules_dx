@@ -1,0 +1,12 @@
+Upstream: Metalnem/libfuzzer-dotnet#32
+--- a/libfuzzer-dotnet.cc
++++ b/libfuzzer-dotnet.cc
+@@ -202,6 +202,8 @@
+             printf("short read: expected %d bytes, got %zd bytes\n", LEN_FLD_SIZE, result);
+             exit(1);
+         }
++
++        remove_shm();
+     }
+ 
+     return 0;

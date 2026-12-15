@@ -48,6 +48,7 @@ use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::runner::BinaryLauncher;
 use dx_process::slot_pool::worktree_lane;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
+use dx_process_core::bazel_prints;
 use dx_process_core::groups;
 use dx_process_core::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED;
 use dx_process_core::groups::Reaped;
@@ -122,15 +123,23 @@ impl QueryRunner for BinaryQueryRunner {
         }
         let stdout = Captured::default();
         let stderr = Captured::default();
+        let bazel = argv
+            .first()
+            .is_some_and(|program| state_loss::is_bazel(program.as_ref()));
+        let (launched, captured): (Vec<String>, Box<dyn Write + Send>) = if bazel {
+            bazel_prints::print_filtered(argv.to_vec(), Box::new(stderr.clone()))
+        } else {
+            (argv.to_vec(), Box::new(stderr.clone()))
+        };
         let mut spec = StreamSpec::new(
-            argv.iter().map(Into::into).collect(),
+            launched.iter().map(Into::into).collect(),
             cwd.to_path_buf(),
             EnvPolicy::Inherited { extra: Vec::new() },
             lifecycle::stream_group(),
         );
         spec.stdin = StreamStdin::Null;
         spec.stdout = StreamOutput::Forward(Box::new(stdout.clone()));
-        spec.stderr = StreamOutput::Forward(Box::new(stderr.clone()));
+        spec.stderr = StreamOutput::Forward(captured);
         let status = self.runner.stream(spec).map_err(|error| {
             if error.kind() == ErrorKind::InvalidInput {
                 io::Error::new(ErrorKind::InvalidInput, "query needs a binary")
@@ -138,10 +147,14 @@ impl QueryRunner for BinaryQueryRunner {
                 error
             }
         })?;
+        let stderr = stderr.take();
+        if bazel {
+            bazel_prints::forward_print_warnings(&stderr);
+        }
         Ok(QueryResult {
             code: status.and_then(|status| status.code),
             stdout: stdout.take(),
-            stderr: stderr.take(),
+            stderr,
         })
     }
 }

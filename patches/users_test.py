@@ -41,7 +41,7 @@ class TestUsers:
     def test_patched_modules(self) -> None:
         """Check patched modules."""
         assert users.patched_modules(MODULE) == [
-            ("foo", "2.0", 1, [("foo", "a.patch"), ("foo", "b.patch")], False, False),
+            ("foo", "2.0", 1, [("foo", "a.patch"), ("foo", "b.patch")], False, True),
             ("bar", "3.0", 0, [("bar", "c.patch")], False, False),
         ]
 
@@ -73,6 +73,20 @@ class TestUsers:
             [("bar", "c.patch")],
         )
 
+    def test_module_without_bazel_dep_marks_opt_in(self) -> None:
+        """Check a module reached only through another module's deps is opt in."""
+        module = (
+            'bazel_dep(name = "grpc", version = "1.0", dev_dependency = True)\n'
+            "single_version_override(\n"
+            '    module_name = "rules_perl",\n'
+            '    patches = ["//patches/rules_perl_bcr:a.patch"],\n'
+            '    version = "2.1.0",\n'
+            ")\n"
+        )
+        assert users.plan(module, {"rules_perl"}) == [
+            ("rules_perl", "2.1.0", 0, True, [("rules_perl_bcr", "a.patch")]),
+        ]
+
     def test_plan_lists_every_patched_module(self) -> None:
         """Check plan lists every patched module."""
         assert [found[0] for found in users.plan(MODULE, {"foo", "bar"})] == [
@@ -86,7 +100,7 @@ class TestUsers:
             "foo",
             "2.0",
             1,
-            False,
+            True,
             [("foo", "a.patch")],
         )
 

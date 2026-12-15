@@ -26,19 +26,13 @@ inputs:
     required: false
     default: "false"
   persist-nested-repository-cache:
-    description: true restores the repository cache of the shared nested Bazel root an earlier run saved, keyed on the host and the MODULE.bazel.lock files. The caller saves it after dx check.
+    description: true restores the repository cache of the shared nested Bazel root an earlier run saved, keyed on the host and the MODULE.bazel.lock files. Only default-branch and scheduled runs save it.
     required: false
     default: "false"
 outputs:
   repository-cache-root:
     description: The Bazel repository cache directory, set when locate-repository-cache is "true".
     value: ${{ steps.repo-cache.outputs.path }}
-  nested-repository-cache-key:
-    description: The key the nested repository cache saves under, set when persist-nested-repository-cache is "true".
-    value: ${{ steps.nested-repository-cache.outputs.cache-primary-key }}
-  nested-repository-cache-hit:
-    description: true when the restore found that exact key, so there is nothing new to save.
-    value: ${{ steps.nested-repository-cache.outputs.cache-hit }}
 runs:
   using: composite
   steps:
@@ -123,9 +117,15 @@ runs:
           echo "DX_DISK_WATCH_PATHS=$user_root $contents $nested" >> "$GITHUB_ENV"
         fi
     - name: Restore the nested repository cache
-      id: nested-repository-cache
-      if: ${{ inputs.persist-nested-repository-cache == 'true' }}
+      if: ${{ inputs.persist-nested-repository-cache == 'true' && !(github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.os == 'Windows' && 'D:/dx-nested/repository-cache' || '/var/tmp/dx-nested/repository-cache' }}
+        key: dx-nested-repository-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/MODULE.bazel.lock') }}
+        restore-keys: dx-nested-repository-cache-${{ runner.os }}-${{ runner.arch }}-
+    - name: Restore the nested repository cache and save it when the lock files changed
+      if: ${{ inputs.persist-nested-repository-cache == 'true' && (github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.os == 'Windows' && 'D:/dx-nested/repository-cache' || '/var/tmp/dx-nested/repository-cache' }}
         key: dx-nested-repository-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/MODULE.bazel.lock') }}

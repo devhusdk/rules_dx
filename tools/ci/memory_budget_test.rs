@@ -113,10 +113,7 @@ mod tests {
                     .map(str::to_owned),
                 );
             }
-            lines.push(format!(
-                "common --local_resources=memory={}",
-                host.spawn_mb
-            ));
+            lines.push(format!("common --local_resources=memory={}", host.spawn_mb));
             assert_eq!(rc.lines().collect::<Vec<_>>(), lines, "{label}");
             let nested = if small_mac {
                 "DX_NESTED_BAZEL_HEAP=1g\n"

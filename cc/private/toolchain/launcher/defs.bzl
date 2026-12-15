@@ -6,17 +6,28 @@ visibility(["//cc/tests"])
 
 _PLATFORMS = "//command_line_option:platforms"
 
+_EXTRA_TOOLCHAINS = "//command_line_option:extra_toolchains"
+
+_EMPTY_RC = "@bazel_tools//tools/res:2_empty_rc_toolchain"
+
 _LAUNCHER = "@bazel_tools//tools/launcher:launcher"
 
 _CPUS = {platform_cpu(key): key for key in ["windows_arm64", "windows_x86_64"]}
 
-def _msvcstl_transition_impl(_settings, attr):
-    return {_PLATFORMS: [str(attr.platform)]}
+def msvcstl_launcher_settings(platform, extra_toolchains):
+    """Returns the launcher transition settings, without the host Windows SDK resource compiler."""
+    return {
+        _EXTRA_TOOLCHAINS: [t for t in extra_toolchains if t != _EMPTY_RC] + [_EMPTY_RC],
+        _PLATFORMS: [platform],
+    }
+
+def _msvcstl_transition_impl(settings, attr):
+    return msvcstl_launcher_settings(str(attr.platform), settings[_EXTRA_TOOLCHAINS])
 
 _msvcstl_transition = transition(
     implementation = _msvcstl_transition_impl,
-    inputs = [],
-    outputs = [_PLATFORMS],
+    inputs = [_EXTRA_TOOLCHAINS],
+    outputs = [_EXTRA_TOOLCHAINS, _PLATFORMS],
 )
 
 def _msvcstl_launcher_impl(ctx):

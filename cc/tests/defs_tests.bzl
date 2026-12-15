@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/common:objc_info.bzl", "ObjcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_coverage_features", "cc_coverage_mismatch", "cc_coverage_settings", "cc_coverage_unsupported", "cc_param_file_features")
+load("//cc/private/toolchain/launcher:defs.bzl", "msvcstl_launcher_settings")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
 load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "target_test")
@@ -69,6 +70,8 @@ def cc_wrapper_contract_tests(name, size = "small"):
             expect_equal("msvc without coverage keeps ISO wide stdio", msvc_coverage_copts([], True, False), []),
             expect_equal("non-msvc coverage keeps copts", msvc_coverage_copts([], False, True), []),
             expect_equal("msvc coverage reported", "msvc-cl" in cc_coverage_unsupported("msvc-cl"), True),
+            expect_equal("the msvcstl launcher skips the host Windows SDK resource compiler", msvcstl_launcher_settings("//p", []), {"//command_line_option:extra_toolchains": ["@bazel_tools//tools/res:2_empty_rc_toolchain"], "//command_line_option:platforms": ["//p"]}),
+            expect_equal("the msvcstl launcher ranks the empty resource compiler above inherited toolchains", msvcstl_launcher_settings("//p", ["@bazel_tools//tools/res:2_empty_rc_toolchain", "//t"])["//command_line_option:extra_toolchains"], ["//t", "@bazel_tools//tools/res:2_empty_rc_toolchain"]),
         ],
     )
 

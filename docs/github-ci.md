@@ -257,7 +257,7 @@ jobs:
       id-token: write
 ```
 
-`docs-publish (GitHub Pages)` does not run on pull requests.
+`docs-publish (GitHub Pages)` does not run on pull requests. It deploys the site `docs-check` rendered, validated and uploaded, and checks out the repository only to run `smoke_test`.
 
 | Input | Meaning |
 |---|---|

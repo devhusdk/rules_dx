@@ -34,6 +34,8 @@ startup:windows --windows_enable_symlinks
 
 build:windows --@rules_rust//rust/settings:extra_rustc_flag=-Ctarget-feature=+crt-static
 build:windows --@rules_rust//rust/settings:extra_exec_rustc_flag=-Ctarget-feature=+crt-static
+build:windows --host_features=-dynamic_link_msvcrt
+build:windows --host_features=static_link_msvcrt
 build --@rules_rust//rust/settings:toolchain_linker_wrapper=//rust/private/tools/msvc_paths:toolchain_linker
 
 # Apple Clang profiles cannot merge with the hermetic LLVM in Rust test wrappers.

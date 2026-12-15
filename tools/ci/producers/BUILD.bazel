@@ -10,12 +10,14 @@ rust_binary(
     srcs = ["src/blocker_refs.rs"],
     crate_name = "blocker_refs",
     crate_root = "src/blocker_refs.rs",
+    deps = [],
 )
 
 rust_test(
     name = "blocker_refs_test",
     size = "small",
     crate = ":blocker_refs",
+    deps = [],
 )
 
 rust_binary(

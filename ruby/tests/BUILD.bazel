@@ -39,13 +39,26 @@ starlark_test(
     checks = [
         expect_equal(
             "a name a gem ships in both bin/ and exe/ makes one shim",
-            executable_names([["rake", "rake"]]),
+            executable_names([[
+                "rake",
+                "rake",
+            ]]),
             ["rake"],
         ),
         expect_equal(
             "a name two gems ship makes one shim, and shims sort by name",
-            executable_names([["rspec", "rake"], ["rake"], []]),
-            ["rake", "rspec"],
+            executable_names([
+                [
+                    "rspec",
+                    "rake",
+                ],
+                ["rake"],
+                [],
+            ]),
+            [
+                "rake",
+                "rspec",
+            ],
         ),
     ],
     mode = "unit",

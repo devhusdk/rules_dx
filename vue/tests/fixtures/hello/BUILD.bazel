@@ -47,3 +47,19 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+vue_library(
+    name = "HelloGreeting",
+    srcs = ["HelloGreeting.vue"],
+    deps = [":helper_lib"],
+)
+
+vue_library(
+    name = "OptionsGreeting",
+    srcs = ["OptionsGreeting.vue"],
+)
+
+vue_library(
+    name = "StaticGreeting",
+    srcs = ["StaticGreeting.vue"],
+)

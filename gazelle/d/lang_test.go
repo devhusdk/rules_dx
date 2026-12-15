@@ -254,3 +254,29 @@ func TestDubRootMismatchFails(t *testing.T) {
 		t.Fatalf("errors: %s", errorsOf(lang))
 	}
 }
+
+func TestDirSourcesReadAndAnalyzeEachFileOnce(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.d")
+	if err := os.WriteFile(file, []byte("module a;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srcs := newDirSources(dir)
+	first, err := srcs.read("a.d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("module b;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := srcs.read("a.d"); err != nil || string(again) != string(first) {
+		t.Errorf("second read = %q, %v; want the first read %q", again, err, first)
+	}
+	srcs.analyses[string(first)] = analysis{info: Info{Module: "seen"}}
+	if info, err := srcs.analyze([]byte("module a;\n")); err != nil || info.Module != "seen" {
+		t.Errorf("analyze = %+v, %v; want the analysis already stored for that content", info, err)
+	}
+	if _, err := srcs.read("missing.d"); err == nil {
+		t.Error("read of a missing file succeeded")
+	}
+}

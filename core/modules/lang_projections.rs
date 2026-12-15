@@ -90,6 +90,7 @@ fn render(
     manifests: &BTreeMap<String, Value>,
     core: &Value,
     named: &BTreeMap<&str, PathBuf>,
+    platforms: Option<&Value>,
 ) -> Result<String, String> {
     match kind {
         "all_languages.bzl" => {
@@ -107,15 +108,12 @@ fn render(
         "lock_registry.json" => lock_registry_json(&lock_registry_entries(manifests)?),
         "quality_members.bzl" => quality_members_bzl(manifests, core),
         "platforms.bzl" | "platforms.rs" => {
-            let table = read_manifest(
-                named
-                    .get("platforms_json")
-                    .ok_or("platforms outputs need platforms_json=<platforms.json>")?,
-            )?;
+            let table =
+                platforms.ok_or("platforms outputs need platforms_json=<platforms.json>")?;
             if kind == "platforms.bzl" {
-                platforms_bzl(&table)
+                platforms_bzl(table)
             } else {
-                platforms_rs(&table)
+                platforms_rs(table)
             }
         }
         _ => {
@@ -125,12 +123,9 @@ fn render(
             let manifest = manifests
                 .get(lang)
                 .ok_or_else(|| format!("{kind}: no lang.json for {lang}"))?;
-            let table = read_manifest(
-                named
-                    .get("platforms_json")
-                    .ok_or("toolchains outputs need platforms_json=<platforms.json>")?,
-            )?;
-            toolchains_build(lang, manifest, &table)
+            let table =
+                platforms.ok_or("toolchains outputs need platforms_json=<platforms.json>")?;
+            toolchains_build(lang, manifest, table)
         }
     }
 }
@@ -146,6 +141,12 @@ fn run(args: &[OsString]) -> Result<(), String> {
             .get("core_aspects")
             .ok_or("needs core_aspects=<core_aspects.json>")?,
     )?;
+    // One run renders platforms.bzl, platforms.rs and every toolchains/<lang>
+    // output from the same table, so it is parsed once here, not per output.
+    let platforms = named
+        .get("platforms_json")
+        .map(|path| read_manifest(path))
+        .transpose()?;
     for (kind, path) in &named {
         if matches!(
             *kind,
@@ -153,7 +154,7 @@ fn run(args: &[OsString]) -> Result<(), String> {
         ) {
             continue;
         }
-        let text = render(kind, &manifests, &core, &named)?;
+        let text = render(kind, &manifests, &core, &named, platforms.as_ref())?;
         fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))?;
     }
     Ok(())

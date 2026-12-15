@@ -1,9 +1,10 @@
 use crate::aspects::{
     EXPORTS_BEGIN, EXPORTS_END, LOADS_BEGIN, LOADS_END, SHARDS_BEGIN, SHARDS_END, TABLES_BEGIN,
-    TABLES_END, TOOLS, all_languages_bzl, load_lines, parse_loads, splice, table_symbols,
+    TABLES_END, TOOLS, all_languages_bzl, aspect_names, load_lines, parse_loads, splice,
+    table_symbols,
 };
 use crate::manifests::{core_families, manifests};
-use crate::parse;
+use crate::{parse, render};
 use crate::platforms::{platform_table, platforms_bzl, platforms_rs};
 use crate::quality::{QualityMember, conformance_quality_bzl, quality_members_bzl, quality_rows};
 use crate::registries::{
@@ -341,6 +342,31 @@ fn helper_aspects_get_no_shard_and_no_conformance_subject() {
 }
 
 #[test]
+fn aspect_names_read_a_list_or_groups_and_reject_other_shapes() {
+    assert_eq!(aspect_names(&Value::Null).unwrap(), Vec::<String>::new());
+    assert_eq!(
+        aspect_names(&serde_json::json!(["a", "b"])).unwrap(),
+        ["a", "b"]
+    );
+    assert_eq!(
+        aspect_names(&serde_json::json!({"format": ["a"], "lint": ["b"]})).unwrap(),
+        ["a", "b"]
+    );
+    assert_eq!(
+        aspect_names(&serde_json::json!("real_x_lint")).unwrap_err(),
+        "aspects is \"real_x_lint\", not a list of aspect names or an object of lists"
+    );
+    assert_eq!(
+        aspect_names(&serde_json::json!({"lint": "real_x_lint"})).unwrap_err(),
+        "aspects.lint is not a list of aspect names"
+    );
+    assert_eq!(
+        aspect_names(&serde_json::json!([1])).unwrap_err(),
+        "aspect is not a string"
+    );
+}
+
+#[test]
 fn core_rows_join_the_generated_blocks() {
     let core = serde_json::json!({
         "quality": [
@@ -564,6 +590,24 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
     assert_eq!(
         platforms_rs(&sample_platforms()).unwrap(),
         "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
+    );
+}
+
+#[test]
+fn platform_outputs_render_from_the_table_parsed_once_by_run() {
+    let named = BTreeMap::new();
+    let table = sample_platforms();
+    assert_eq!(
+        render("platforms.rs", &sample(), &no_core(), &named, Some(&table)).unwrap(),
+        platforms_rs(&table).unwrap()
+    );
+    assert_eq!(
+        render("platforms.bzl", &sample(), &no_core(), &named, None).unwrap_err(),
+        "platforms outputs need platforms_json=<platforms.json>"
+    );
+    assert_eq!(
+        render("toolchains/py", &sample(), &no_core(), &named, None).unwrap_err(),
+        "toolchains outputs need platforms_json=<platforms.json>"
     );
 }
 

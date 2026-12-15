@@ -28,22 +28,36 @@ pub(super) const HOOKS: (&str, &str) = ("HOOKS", " | ");
 
 type Loads = BTreeMap<String, BTreeSet<(String, String)>>;
 
+/// Lists the aspect names of a manifest `aspects` value: a list of names, or an
+/// object of capability groups that each hold a list. An absent value (null)
+/// lists nothing; any other shape is a manifest error, not an empty list.
 pub(super) fn aspect_names(value: &Value) -> Result<Vec<String>, String> {
-    let items: Vec<&Value> = value.as_array().map_or_else(
-        || {
-            value.as_object().map_or_else(Vec::new, |groups| {
-                groups
-                    .values()
-                    .flat_map(|group| group.as_array().into_iter().flatten())
-                    .collect()
-            })
-        },
-        |listed| listed.iter().collect(),
-    );
-    items
-        .into_iter()
-        .map(|name| str_at(name, "aspect").map(str::to_owned))
-        .collect()
+    let mut names = Vec::new();
+    match value {
+        Value::Null => {}
+        Value::Array(listed) => push_names(&mut names, listed)?,
+        Value::Object(groups) => {
+            for (group, listed) in groups {
+                let listed = listed
+                    .as_array()
+                    .ok_or_else(|| format!("aspects.{group} is not a list of aspect names"))?;
+                push_names(&mut names, listed)?;
+            }
+        }
+        Value::Bool(_) | Value::Number(_) | Value::String(_) => {
+            return Err(format!(
+                "aspects is {value}, not a list of aspect names or an object of lists"
+            ));
+        }
+    }
+    Ok(names)
+}
+
+fn push_names(names: &mut Vec<String>, listed: &[Value]) -> Result<(), String> {
+    for name in listed {
+        names.push(str_at(name, "aspect")?.to_owned());
+    }
+    Ok(())
 }
 
 pub(super) fn is_shard(name: &str) -> bool {

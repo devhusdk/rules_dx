@@ -152,12 +152,21 @@ cuda_binary(
     ],
 )
 
+cuda_binary(
+    name = "gpu_probe_undeclared",
+    testonly = True,
+    srcs = ["gpu_probe.cc"],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+    deps = ["//cuda/private/gpu:gpu_main"],
+)
+
 with_gpu_device(
-    name = "saxpy_gpu_probe",
+    name = "gpu_probe",
     testonly = True,
     compute_capability = "12.0",
     driver = "13.4",
-    target = ":saxpy_gpu_probe_undeclared",
+    target = ":gpu_probe_undeclared",
     target_compatible_with = CUDA_COMPATIBLE_WITH,
 )
 
@@ -186,11 +195,11 @@ rust_test(
     crate_name = "saxpy_gpu_unavailable_test",
     crate_root = "saxpy_gpu_unavailable_test.rs",
     data = [
-        ":saxpy_gpu_probe",
+        ":gpu_probe",
         ":saxpy_gpu_probe_undeclared",
     ],
     env = cuda_gpu_env("8.9", "13.0") | {
-        "DX_GPU_TEST": "$(rootpath :saxpy_gpu_probe)",
+        "DX_GPU_TEST": "$(rootpath :gpu_probe)",
         "DX_GPU_TEST_UNDECLARED": "$(rootpath :saxpy_gpu_probe_undeclared)",
     },
     target_compatible_with = CUDA_COMPATIBLE_WITH,

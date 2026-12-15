@@ -1,17 +1,60 @@
 use alloc::collections::BTreeMap;
+use serde_json::{Value, json};
 use std::path::Path;
-
-use dx_adopt::user_patches::{MODULES, Module, Patch, apply, plan_with};
-use std::fs;
-
-const USER_PATCHES_INCLUDE: &str = "third_party/rules_dx/rules_dx.MODULE.bazel";
 
 const LICENSE_EXTENSION: &str =
     "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")";
 
 const LICENSE_ACCEPT: &str = "dx_licenses.accept(";
 
-const RULES_DX_PATCHES_INCLUDE: &str = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")";
+pub const RULES_DX_PATCHES_INCLUDE: &str =
+    "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")";
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Composed {
+    pub files: BTreeMap<String, String>,
+    pub module_body: String,
+    pub preset: String,
+}
+
+impl Composed {
+    #[inline]
+    pub fn from_value(value: &Value) -> Result<Self, String> {
+        let field = |key: &str| {
+            value
+                .get(key)
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .ok_or_else(|| format!("composed consumer: no `{key}` string"))
+        };
+        let files = value
+            .get("files")
+            .and_then(Value::as_object)
+            .ok_or("composed consumer: no `files` object")?
+            .iter()
+            .map(|(rel, text)| {
+                text.as_str()
+                    .map(|body| (rel.clone(), body.to_owned()))
+                    .ok_or_else(|| format!("composed consumer: {rel} is not a string"))
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            files,
+            module_body: field("module_body")?,
+            preset: field("preset")?,
+        })
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn to_value(&self) -> Value {
+        json!({
+            "files": self.files,
+            "module_body": self.module_body,
+            "preset": self.preset,
+        })
+    }
+}
 
 fn starlark_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
@@ -130,48 +173,6 @@ pub fn compose_module(
 }
 
 #[inline]
-pub fn write_user_patches(workspace: &Path, skip: &[(&str, &str)]) -> Result<String, String> {
-    for &(module, file) in skip {
-        if !MODULES.iter().any(|known| {
-            known.name == module && known.patches.iter().any(|patch| patch.file == file)
-        }) {
-            return Err(format!("rules_dx gives no {module} patch {file}"));
-        }
-    }
-    let modules = MODULES.iter().map(|module| {
-        if !skip.iter().any(|&(name, _)| name == module.name) {
-            return module;
-        }
-        let patches: Vec<Patch> = module
-            .patches
-            .iter()
-            .filter(|patch| !skip.contains(&(module.name, patch.file)))
-            .map(|patch| Patch {
-                file: patch.file,
-                text: patch.text,
-            })
-            .collect();
-        &*Box::leak(Box::new(Module {
-            name: module.name,
-            version: module.version,
-            patch_strip: module.patch_strip,
-            opt_in: module.opt_in,
-            patches: Vec::leak(patches),
-        }))
-    });
-    let plan = plan_with(workspace, modules).map_err(|error| error.to_string())?;
-    drop(apply(workspace, &plan).map_err(|error| error.to_string())?);
-    let include = workspace.join(USER_PATCHES_INCLUDE);
-    fs::read_to_string(&include).map_err(|error| {
-        format!(
-            "dx generate wrote no {}: {error}; {}",
-            include.display(),
-            plan.notes.join("; ")
-        )
-    })
-}
-
-#[inline]
 pub fn consumer_fixture(snapshot: &str, lang: &str) -> Result<BTreeMap<String, String>, String> {
     let prefix = format!("{lang}/tests/consumer/");
     let files: BTreeMap<String, String> =
@@ -251,9 +252,6 @@ mod tests {
 
     const SNIPPET: &str = "bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_cc\", version = \"0.2.22\")\nregister_toolchains(\"@llvm//toolchain:all\")\n";
 
-    const CONSUMER: &str =
-        "module(name = \"m\")\n\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-
     #[test]
     fn compose_module_points_snippet_labels_at_the_repo_name() {
         let snippet = format!(
@@ -327,63 +325,15 @@ mod tests {
     }
 
     #[test]
-    fn user_patches_are_the_ones_dx_generate_gives_without_the_skipped_files() {
-        let dir = dx_test_scratch::tempdir("dx-tools-testing-compose-");
-        fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
-        let include =
-            write_user_patches(dir.path(), &[("apple_support", "toolchains_gate.patch")]).unwrap();
-        assert!(
-            include.contains("module_name = \"apple_support\""),
-            "{include}"
-        );
-        let patches = dir.path().join("third_party/rules_dx");
-        assert!(
-            patches
-                .join("apple_support.registered_toolchains_lazy.patch")
-                .is_file()
-        );
-        assert!(!patches.join("apple_support.toolchains_gate.patch").exists());
-        assert!(!patches.join("rules_flutter.lock_extension.patch").exists());
-        assert!(!patches.join("windows_support.pins.patch").exists());
-        let _include = write_user_patches(dir.path(), &[]).unwrap();
-        assert!(
-            patches
-                .join("apple_support.toolchains_gate.patch")
-                .is_file()
-        );
-        let module = fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
-        assert_eq!(
-            module.matches(RULES_DX_PATCHES_INCLUDE).count(),
-            1,
-            "{module}"
-        );
-    }
-
-    #[test]
-    fn user_patches_keep_the_include_a_fixture_has() {
-        let dir = dx_test_scratch::tempdir("dx-tools-testing-compose-");
-        fs::write(
-            dir.path().join("MODULE.bazel"),
-            format!("{CONSUMER}{RULES_DX_PATCHES_INCLUDE}\n"),
-        )
-        .unwrap();
-        let _include = write_user_patches(dir.path(), &[]).unwrap();
-        let module = fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
-        assert_eq!(
-            module.matches(RULES_DX_PATCHES_INCLUDE).count(),
-            1,
-            "{module}"
-        );
-    }
-
-    #[test]
-    fn user_patches_refuse_an_unknown_skip_and_a_module_without_rules_dx() {
-        let dir = dx_test_scratch::tempdir("dx-tools-testing-compose-");
-        fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
-        let error = write_user_patches(dir.path(), &[("apple_support", "gone.patch")]).unwrap_err();
-        assert!(error.contains("gone.patch"), "{error}");
-        fs::write(dir.path().join("MODULE.bazel"), "module(name = \"m\")\n").unwrap();
-        let _failure = write_user_patches(dir.path(), &[]).unwrap_err();
+    fn composed_round_trips_through_json() {
+        let composed = Composed {
+            files: BTreeMap::from([("go/BUILD.bazel".to_owned(), "g".to_owned())]),
+            module_body: "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n".to_owned(),
+            preset: "common --x\n".to_owned(),
+        };
+        assert_eq!(Composed::from_value(&composed.to_value()), Ok(composed));
+        let error = Composed::from_value(&json!({"files": {"a": 1}})).expect_err("not a string");
+        assert!(error.contains("a is not a string"), "{error}");
     }
 
     #[test]

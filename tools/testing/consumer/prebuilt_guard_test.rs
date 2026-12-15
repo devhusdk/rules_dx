@@ -1,10 +1,11 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_nested::Case;
+use dx_nested_core::Case;
+use dx_nested_core::compose::Composed;
 use prebuilt_guard::{
     BundleTool, DOCS_FOREIGN, TargetRoot, allowlist, bundle_tools, command_roots,
     compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos, foreign_docs_labels,
-    guard_aspects, jvm_sources_query, lazy_repos, missing_target_repos, problems, real_input,
-    recorded_rules_dx_inputs, release_platform, resolver_roots, stale_repos, stub_bundle, stub_url,
+    guard_aspects, guard_consumer, jvm_sources_query, lazy_repos, missing_target_repos, problems,
+    real_input, recorded_rules_dx_inputs, release_platform, stale_repos, stub_bundle, stub_url,
     target_guard_build, target_guard_bzl, upstream_rust_repos, wrapper_build, wrapper_bzl,
 };
 use std::env::consts::ARCH;
@@ -31,9 +32,10 @@ fn asset_tag(tool: &str, os: &str, cpu: &str, url: &str, sha256: &str) -> String
 
 #[inline]
 pub fn compiles_no_rules_dx_tool(var: &str) {
-    let names_text = dx_testing::env_text(var);
-    let langs: Vec<&str> = names_text.split_whitespace().collect();
-    assert!(!langs.is_empty(), "{var} names no language");
+    let guard = guard_consumer(&runfile(var)).unwrap_or_else(|error| panic!("{var}: {error}"));
+    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    let composed =
+        Composed::from_value(&guard.consumer).unwrap_or_else(|error| panic!("{var}: {error}"));
     let joined = langs.join(" ");
     let list = allowlist(&runfile("DX_PREBUILT_GUARD_ALLOWLIST")).unwrap_or_else(|error| {
         panic!("prebuilt_guard_allowlist.txt: {error}");
@@ -53,10 +55,10 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         .unwrap_or_else(|error| panic!("python_hub_targets.txt: {error}"));
     let extra = stub_pins(&tools, &targeted, &bundle, (os, cpu));
     let mut roots = vec!["//...".to_owned()];
-    roots.extend(command_roots("@rules_dx", &langs));
-    roots.extend(resolver_roots(&langs));
+    roots.extend(command_roots("@rules_dx", &guard.commands));
+    roots.extend(guard.resolvers.iter().cloned());
     let target_roots = guard_roots(&tools, &targeted, &names, &bundle, &key, &langs, &mut roots);
-    let (case, rules) = guard_consumer(&langs, &extra);
+    let (case, rules) = consumer_case(langs[0], &composed, &extra);
     let listed = case.bazel(&[
         "query",
         "--color=no",
@@ -87,9 +89,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
             "bazel query found no {package} rule in the {joined} consumer"
         );
     }
-    let mut marks = dx_adopt::file_extensions(case.root());
-    marks.extend(dx_adopt::content_marks(case.root()));
-    let (check, docs) = guard_aspects(&runfile("DX_GUARD_INPUTS"), &marks)
+    let (check, docs) = guard_aspects(&runfile("DX_GUARD_INPUTS"), &guard.marks)
         .unwrap_or_else(|error| panic!("{error}"));
     let check_labels: Vec<&str> = check.iter().map(String::as_str).collect();
     let docs_labels: Vec<&str> = docs.iter().map(String::as_str).collect();
@@ -97,7 +97,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     let query = format!("deps({})", roots.join(" + "));
     let run = cquery(&case, "--output=label_kind", &query);
     assert!(run.status.success(), "bazel cquery: {}", run.combined());
-    let command_labels: Vec<String> = command_roots("@@rules_dx+", &langs);
+    let command_labels: Vec<String> = command_roots("@@rules_dx+", &guard.commands);
     assert_cquery_reaches(&run.stdout, &command_labels);
     let mut found = compiled_binaries(&run.stdout);
     let rule_set_repos = list.repos_for(&langs);
@@ -149,11 +149,10 @@ fn cquery(case: &Case, output: &str, query: &str) -> dx_testing::Run {
     ])
 }
 
-fn guard_consumer(langs: &[&str], extra: &str) -> (Case, PathBuf) {
+fn consumer_case(first: &str, composed: &Composed, extra: &str) -> (Case, PathBuf) {
     let rules = dx_testing::rules_dx_runfiles().unwrap_or_else(|error| panic!("{error}"));
-    let name = format!("{}_prebuilt_guard", langs[0]);
-    let case = Case::languages_consumer_at(&name, langs, &rules, extra)
-        .unwrap_or_else(|error| panic!("{error}"));
+    let name = format!("{first}_prebuilt_guard");
+    let case = Case::composed_consumer_at(&name, &rules, composed, extra);
     (case, rules)
 }
 

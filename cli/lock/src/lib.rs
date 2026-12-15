@@ -718,11 +718,17 @@ pub fn run(
     }
     fill_all_digests(&mut lock, old.as_ref(), fetch)?;
     let state = named_files(scratch.set(), &spec.state)?;
+    let dropped = dropped_state(spec, dir, &inputs.state, scratch.set(), old.as_ref())?;
     for name in &state {
         let bytes = read(&scratch.set().join(name))?;
         if fs::read(dir.join(name)).ok().as_ref() != Some(&bytes) {
             write(&dir.join(name), &bytes)?;
         }
+    }
+    for name in &dropped {
+        let path = dir.join(name);
+        fs::remove_file(&path)
+            .map_err(|error| Error::new(format!("{}: {error}", path.display())))?;
     }
     lock.inputs = Inputs {
         manifest: inputs.manifest,
@@ -735,6 +741,33 @@ pub fn run(
         write(&lock_path, text.as_bytes())?;
     }
     Ok(Outcome::Written)
+}
+
+fn dropped_state(
+    spec: &Spec,
+    dir: &Path,
+    before: &[String],
+    resolved: &Path,
+    old: Option<&Lock>,
+) -> Result<Vec<String>, Error> {
+    let mut dropped = Vec::new();
+    for name in before {
+        if resolved.join(name).is_file() {
+            continue;
+        }
+        let path = dir.join(name);
+        let digest = dx_digest::sha256_hex(&read(&path)?);
+        if old.and_then(|lock| lock.inputs.get(name)) != Some(&digest) {
+            return Err(Error::new(format!(
+                "{}: the resolver deleted this file, but {} does not record this copy; \
+                 delete it if the set no longer needs it, then run `dx generate --apply`",
+                path.display(),
+                spec.lock_name()
+            )));
+        }
+        dropped.push(name.clone());
+    }
+    Ok(dropped)
 }
 
 #[must_use]

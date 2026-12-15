@@ -37,6 +37,7 @@ QUALITY_EXEC_CRATES = [
     "quality_exec_schema",
     "quality_manifest",
     "quality_notebook",
+    "quality_worker",
     "rand_core",
     "rustix",
     "ryu",

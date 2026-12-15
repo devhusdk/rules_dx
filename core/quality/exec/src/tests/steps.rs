@@ -31,6 +31,27 @@ fn cli_writes_the_capture() {
 }
 
 #[test]
+fn cli_reads_its_arguments_from_a_params_file() {
+    let root = temp("cli_params");
+    let planned = plan(&root, &[("a.toml", "A")], vec![stage(&["a.toml"], None)]);
+    let plan_path = root.join("plan.json");
+    fs::write(&plan_path, planned.to_json()).expect("plan");
+    let capture_path = root.join("capture.json");
+    let params = root.join("exec.params");
+    let lines = [
+        "--plan",
+        plan_path.to_str().expect("utf8"),
+        "--capture",
+        capture_path.to_str().expect("utf8"),
+    ];
+    fs::write(&params, lines.join("\n")).expect("params");
+    let flagfile = format!("@{}", params.to_str().expect("utf8"));
+    assert_eq!(run_cli(&[flagfile]), 0i32);
+    let capture = Capture::from_json(&fs::read(&capture_path).expect("capture")).expect("parse");
+    assert_eq!(capture.runs.len(), 1usize);
+}
+
+#[test]
 fn an_optional_step_records_an_optional_run() {
     let root = temp("optional_step");
     let mut only = stage(&["a.toml"], None);

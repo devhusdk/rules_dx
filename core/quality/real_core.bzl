@@ -231,11 +231,9 @@ _QUALITY_WORKER = {
 }
 
 def quality_execution_requirements(kind):
-    """Returns the execution requirements of a split shard action: plan and parse are cacheable workers, exec is a cacheable spawn."""
-    if kind in ["plan", "parse"]:
+    """Returns the execution requirements of a split shard action: plan, exec and parse are cacheable workers."""
+    if kind in ["plan", "exec", "parse"]:
         return dict(_QUALITY_WORKER)
-    if kind == "exec":
-        return {}
     fail("unknown quality action kind: " + kind)
 
 def _worker_args(ctx):
@@ -270,7 +268,7 @@ def _split_actions(ctx, splits):
     parse_args = _worker_args(ctx)
     for (index, split) in enumerate(splits):
         shard = split.shard
-        exec_args = ctx.actions.args()
+        exec_args = _worker_args(ctx)
         exec_args.add("--plan", plans[index])
         exec_args.add("--capture", captures[index])
         ctx.actions.run(

@@ -16,7 +16,6 @@ pub use quality_exec_schema::{
 };
 use std::env;
 use std::fs;
-use std::io::{self, Write as _};
 use std::path::Path;
 
 const USAGE: &str = "usage: quality_exec --plan PLAN.json --capture CAPTURE.json";
@@ -74,11 +73,5 @@ fn run(args: &[String]) -> Result<(), String> {
 #[inline]
 #[must_use]
 pub fn run_cli(args: &[String]) -> i32 {
-    match run(args) {
-        Ok(()) => 0,
-        Err(message) => {
-            drop(writeln!(io::stderr(), "quality_exec: {message}"));
-            1
-        }
-    }
+    quality_worker::main_with("quality_exec", run, args)
 }

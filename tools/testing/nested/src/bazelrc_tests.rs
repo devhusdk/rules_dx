@@ -30,7 +30,7 @@ fn the_wrapper_pins_the_startup_options_and_the_rc_names_the_repository_cache() 
 }
 
 #[test]
-fn the_rc_forwards_only_the_remote_flags_of_the_nested_flags_and_never_uploads() {
+fn the_remote_flags_reach_the_rc_without_uploads_and_the_server_reads_remote_repo_contents() {
     let flags = remote_flags(
         "--remote_cache=grpcs://r.example --credential_helper=r.example=/t/helper.sh --experimental_remote_downloader=grpcs://r.example --experimental_remote_downloader_local_fallback --jobs=3",
     );
@@ -55,6 +55,15 @@ fn the_rc_forwards_only_the_remote_flags_of_the_nested_flags_and_never_uploads()
         "{rc}"
     );
     assert!(!rc.contains("common --remote_cache=\n"), "{rc}");
+    assert_eq!(
+        shim_args(&wrapper_argv(
+            &config,
+            Path::new("/b/0/u"),
+            Path::new("/b/0/bazelrc")
+        ))
+        .expect("args"),
+        "/usr/bin/bazel\n--output_user_root=/b/0/u\n--max_idle_secs=5\n--host_jvm_args=-Xmx1536m\n--experimental_remote_repo_contents_cache\n--bazelrc=/b/0/bazelrc\n"
+    );
 }
 
 #[test]

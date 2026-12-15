@@ -2,7 +2,7 @@
 
 load("@rules_rust//rust:defs.bzl", _rust_binary = "rust_binary", _rust_common = "rust_common")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "RustWasmBindgenInfo", _rust_wasm_bindgen = "rust_wasm_bindgen", _rust_wasm_bindgen_test = "rust_wasm_bindgen_test")
-load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:platform_key.bzl", "only_on")
 load("//core:resources.bzl", "dx_test_cpu", "dx_test_resource_tags")
@@ -10,8 +10,6 @@ load("//core:wrapper.bzl", "dx_forwarded_test_kwargs", "dx_quality_sources", "dx
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
 load(":defs.bzl", "RUST_SOURCE_EXTS", "RUST_SOURCE_SPECS", "rust_allow_unsafe_code", "rust_crate_name", "rust_libstdcxx_upstream")
 load(":edition.bzl", "RUST_EDITION")
-
-_COVERAGE = "//command_line_option:collect_code_coverage"
 
 _WASM32_PLATFORM = Label("@rules_rust//rust/platform:wasm32")
 
@@ -53,12 +51,13 @@ _rust_wasm_input = rule(
     provides = [_rust_common.crate_info, _rust_common.dep_info],
 )
 
-def _no_coverage_settings(_settings, _attr, _platforms):
-    return {_COVERAGE: False}
+def _no_coverage_settings(settings, _attr, _platforms):
+    return coverage_settings(settings)
 
 _wasm32_transition = platforms_transition(
     _no_coverage_settings,
-    outputs = [_COVERAGE],
+    inputs = COVERAGE_SETTINGS,
+    outputs = COVERAGE_SETTINGS,
     platforms = lambda _attr, _current: [str(_WASM32_PLATFORM)],
 )
 
@@ -156,12 +155,12 @@ rust_browser_crate = rule(
 def _browser_transition_impl(settings, attr):
     """Pins the managed test browser for the qualified platform cell."""
     browser = attr.browser or settings[_TEST_BROWSER]
-    return {_TEST_BROWSER: browser, _COVERAGE: False}
+    return coverage_settings(settings) | {_TEST_BROWSER: browser}
 
 _browser_transition = transition(
     implementation = _browser_transition_impl,
-    inputs = [_TEST_BROWSER],
-    outputs = [_TEST_BROWSER, _COVERAGE],
+    inputs = [_TEST_BROWSER] + COVERAGE_SETTINGS,
+    outputs = [_TEST_BROWSER] + COVERAGE_SETTINGS,
 )
 
 def _rust_wasm_bindgen_browser_test_impl(ctx):

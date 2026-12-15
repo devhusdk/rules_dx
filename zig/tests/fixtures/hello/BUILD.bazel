@@ -1,5 +1,6 @@
 # gazelle:ignore
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core/tests:no_coverage_tests.bzl", "no_coverage_options_test")
 load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
 load("@rules_dx//zig/tests:mode_tests.bzl", "zig_make_variables")
 
@@ -85,4 +86,16 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+no_coverage_options_test(
+    name = "greet_test_coverage_options_test",
+    size = "small",
+    target_under_test = ":greet_test",
+)
+
+no_coverage_options_test(
+    name = "hello_coverage_options_test",
+    size = "small",
+    target_under_test = ":hello",
 )

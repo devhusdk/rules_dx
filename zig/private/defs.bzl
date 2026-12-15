@@ -5,6 +5,7 @@ load("@rules_zig//zig/private/providers:zig_module_info.bzl", _ZigModuleInfo = "
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
+load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "single_target")
 load("//tools/coverage/kcov:kcov.bzl", "dx_kcov_attrs", "dx_kcov_test_coverage")
@@ -62,22 +63,18 @@ def _validate_release_fast(ctx):
 
 def _zig_binary_upstream_impl(settings, _attr):
     """Builds the Zig binary upstream without coverage, in ReleaseSafe unless a mode is set."""
-    return {
-        "//command_line_option:collect_code_coverage": False,
-        _ZIG_MODE: _upstream_mode(settings),
-    }
+    return coverage_settings(settings) | {_ZIG_MODE: _upstream_mode(settings)}
 
 _zig_binary_upstream = transition(
     implementation = _zig_binary_upstream_impl,
-    inputs = [_ZIG_MODE],
-    outputs = ["//command_line_option:collect_code_coverage", _ZIG_MODE],
+    inputs = [_ZIG_MODE] + COVERAGE_SETTINGS,
+    outputs = [_ZIG_MODE] + COVERAGE_SETTINGS,
 )
 
 def _zig_test_upstream_impl(settings, _attr):
     """Builds the Zig test upstream in ReleaseSafe, and for kcov or sancov under coverage: Debug, LLVM DWARF, unstripped."""
     coverage = settings["//command_line_option:collect_code_coverage"]
-    return {
-        "//command_line_option:collect_code_coverage": False,
+    return coverage_settings(settings) | {
         "//command_line_option:strip": "never" if coverage else settings["//command_line_option:strip"],
         "//zig:kcov": coverage,
         _ZIG_MODE: _upstream_mode(settings, coverage),
@@ -86,16 +83,14 @@ def _zig_test_upstream_impl(settings, _attr):
 _zig_test_upstream = transition(
     implementation = _zig_test_upstream_impl,
     inputs = [
-        "//command_line_option:collect_code_coverage",
         "//command_line_option:strip",
         _ZIG_MODE,
-    ],
+    ] + COVERAGE_SETTINGS,
     outputs = [
-        "//command_line_option:collect_code_coverage",
         "//command_line_option:strip",
         "//zig:kcov",
         _ZIG_MODE,
-    ],
+    ] + COVERAGE_SETTINGS,
 )
 
 def _release_mode_attrs(upstream_cfg):

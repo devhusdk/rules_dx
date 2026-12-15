@@ -1,5 +1,6 @@
 load("@rules_dx//core:platform_key.bzl", "on_windows")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core/tests:no_coverage_tests.bzl", "no_coverage_options_test")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
 load("@rules_dx//rust/tests:defs_tests.bzl", "rust_wasi_binary_tests")
 load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
@@ -150,4 +151,10 @@ real_source_target(
         "corpus",
         "no-format",
     ],
+)
+
+no_coverage_options_test(
+    name = "consumer_wasi_module_coverage_options_test",
+    size = "small",
+    target_under_test = ":consumer_wasi_module",
 )

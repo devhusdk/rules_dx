@@ -102,6 +102,42 @@ def no_coverage_build_scripts_test(name, target_under_test, size, **kwargs):
     """Fails when target_under_test, built with coverage on, configures a cargo_build_script with coverage on."""
     _build_scripts_test(name = name, target_under_test = target_under_test, size = size, **kwargs)
 
+_CoverageOptionsKeptInfo = provider(doc = "Target configurations that turned coverage off but kept a coverage-only option.", fields = ["labels"])
+
+def _coverage_options_kept_aspect_impl(target, ctx):
+    transitive = []
+    for name in dir(ctx.rule.attr):
+        for dep in _dep_targets(getattr(ctx.rule.attr, name)):
+            if _CoverageOptionsKeptInfo in dep:
+                transitive.append(dep[_CoverageOptionsKeptInfo].labels)
+    root = ctx.bin_dir.path
+    seen = ctx.attr._seen[_CoverageSeenInfo]
+    kept = not seen.enabled and not seen.defaults and "-exec" not in root and "noconfig" not in root
+    return [_CoverageOptionsKeptInfo(labels = depset(["{} in {}".format(target.label, root)] if kept else [], transitive = transitive))]
+
+_coverage_options_kept_aspect = aspect(
+    implementation = _coverage_options_kept_aspect_impl,
+    attr_aspects = ["*"],
+    attrs = {"_seen": attr.label(default = "//core/tests:no_coverage_reader")},
+)
+
+def _coverage_options_impl(env, target):
+    asserts.equals(env, [], target[_CoverageOptionsKeptInfo].labels.to_list(), "coverage turned off without resetting the coverage-only options")
+
+_coverage_options_test = target_test(
+    _coverage_options_impl,
+    config_settings = {
+        "//command_line_option:collect_code_coverage": True,
+        "//command_line_option:instrument_test_targets": True,
+        "//command_line_option:instrumentation_filter": "^//",
+    },
+    extra_target_under_test_aspects = [_coverage_options_kept_aspect],
+)
+
+def no_coverage_options_test(name, target_under_test, size, **kwargs):
+    """Fails when target_under_test, built with coverage on, turns coverage off for a target dependency but keeps a coverage-only option, splitting the uninstrumented configuration."""
+    _coverage_options_test(name = name, target_under_test = target_under_test, size = size, **kwargs)
+
 def no_coverage_tests(name):
     """Declares the coverage-off probes and the test that reads them, all prefixed with name."""
     native.config_setting(

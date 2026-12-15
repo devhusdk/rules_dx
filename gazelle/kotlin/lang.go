@@ -3,7 +3,6 @@ package kotlin
 import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
@@ -37,26 +36,11 @@ func NewLanguage() language.Language {
 		Tests: &common.TestSpec{
 			Kind: TestKind,
 			Name: TestTargetName,
-			Make: makeTest,
 		},
-		TestMergeable: []string{"test_class"},
+		TestClass: true,
 	})
 }
 
 func TestTargetName(src string) (string, error) { return common.SnakeName(src, SupportedExts) }
-
-func makeTest(name, src string, _ []byte, parsed common.ParsedSource) (*rule.Rule, error) {
-	if parsed.PackageErr != nil {
-		return nil, parsed.PackageErr
-	}
-	class := common.ClassIdentity(src, SupportedExts)
-	if parsed.Package != "" {
-		class = parsed.Package + "." + class
-	}
-	r := rule.NewRule(TestKind, name)
-	r.SetAttr("srcs", []string{src})
-	r.SetAttr("test_class", class)
-	return r, nil
-}
 
 func init() { common.RegisterLanguage(NewLanguage) }

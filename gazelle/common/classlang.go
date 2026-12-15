@@ -25,7 +25,7 @@ type ClassLangSpec struct {
 	MakeRule       func(name string, sources []string, headers []string) *rule.Rule
 	External       string
 	Tests          *TestSpec
-	TestMergeable  []string
+	TestClass      bool
 	API            *ClassAPISpec
 }
 
@@ -38,6 +38,21 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		t := *s.Tests
 		if t.IsSource == nil {
 			t.IsSource = func(name string) bool { return isSource(name) && isTest(name) }
+		}
+		if s.TestClass {
+			t.Make = func(name, src string, _ []byte, parsed ParsedSource) (*rule.Rule, error) {
+				if parsed.PackageErr != nil {
+					return nil, parsed.PackageErr
+				}
+				class := identity(src)
+				if parsed.Package != "" {
+					class = parsed.Package + "." + class
+				}
+				r := rule.NewRule(t.Kind, name)
+				r.SetAttr("srcs", []string{src})
+				r.SetAttr("test_class", class)
+				return r, nil
+			}
 		}
 		tests = &t
 	}
@@ -80,7 +95,11 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		spec.KindDefs = map[string]string{v.Kind: v.DefsPackage}
 	}
 	if tests != nil {
-		spec.Kinds[tests.Kind] = TestKindInfo(s.TestMergeable...)
+		if s.TestClass {
+			spec.Kinds[tests.Kind] = TestKindInfo("test_class")
+		} else {
+			spec.Kinds[tests.Kind] = TestKindInfo()
+		}
 		spec.ExtraKinds = append(spec.ExtraKinds, tests.Kind)
 	}
 	if s.ClassIDs {

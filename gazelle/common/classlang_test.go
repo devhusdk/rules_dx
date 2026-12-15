@@ -464,3 +464,49 @@ func TestAndroidVariantLoads(t *testing.T) {
 		t.Fatalf("loads = %v", got)
 	}
 }
+
+func TestClassLangTestClass(t *testing.T) {
+	spec := clsSpec()
+	spec.Parse = func(content []byte) ParsedSource {
+		src := clsParse(content)
+		if strings.Contains(string(content), "package bad") {
+			src.PackageErr = errors.New("two packages")
+		}
+		return src
+	}
+	spec.Tests = &TestSpec{Kind: "cls_test", Name: func(src string) (string, error) { return SnakeName(src, spec.Exts) }}
+	spec.TestClass = true
+	for _, tc := range []struct {
+		name, content, want string
+	}{
+		{"packaged", "package demo\n", "demo.DemoTest"},
+		{"default package", "import other.Thing\n", "DemoTest"},
+		{"package error", "package bad\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := NewClassLang(spec)
+			l.Before(context.Background())
+			if !l.Kinds()["cls_test"].MergeableAttrs["test_class"] {
+				t.Fatal("cls_test does not merge test_class")
+			}
+			result := clsGenerate(t, l, map[string]string{"DemoTest.cls": tc.content})
+			if tc.want == "" {
+				if !l.Failed() || len(result.Gen) != 0 || !strings.Contains(strings.Join(l.Errors(), "\n"), "DemoTest.cls: two packages") {
+					t.Fatalf("gen = %d errors = %v, want the package error", len(result.Gen), l.Errors())
+				}
+				return
+			}
+			if l.Failed() || len(result.Gen) != 1 {
+				t.Fatalf("failed = %v errors = %v gen = %d", l.Failed(), l.Errors(), len(result.Gen))
+			}
+			r := result.Gen[0]
+			if r.Kind() != "cls_test" || r.Name() != "demo_test" || r.AttrString("test_class") != tc.want || r.AttrString("size") != "small" {
+				t.Errorf("test = %s(%s) test_class = %q size = %q, want cls_test(demo_test) %q small", r.Kind(), r.Name(), r.AttrString("test_class"), r.AttrString("size"), tc.want)
+			}
+		})
+	}
+	spec.TestClass = false
+	if NewClassLang(spec).Kinds()["cls_test"].MergeableAttrs["test_class"] {
+		t.Error("cls_test merges test_class without TestClass")
+	}
+}

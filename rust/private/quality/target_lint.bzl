@@ -14,6 +14,8 @@ _CROSS_LINT = "cross_lint"
 
 _CROSS_LINT_ON = Label("//rust/private/quality:cross_lint_on")
 
+_NO_COVERAGE = "no-coverage"
+
 def clippy_host():
     """Returns a select for the platform key of the host a lint test runs on, empty when it is not one of the HOST_PLATFORMS."""
     return select({Label("//core/env:" + host): host for host in HOST_PLATFORMS} | {"//conditions:default": ""})
@@ -90,12 +92,12 @@ def rust_target_lint(name, tags = None):
         visibility = ["//:__subpackages__"],
     )
     manual = [tag for tag in tags or [] if tag == "manual"]
-    lint_test(name = name + "_lint_test", tags = [CLIPPY_LINT_TAG] + manual, **common)
+    lint_test(name = name + "_lint_test", tags = [CLIPPY_LINT_TAG, _NO_COVERAGE] + manual, **common)
     for lint_host in CLIPPY_HOSTS:
         cross_lint_test(
             name = _cross_name(name, lint_host),
             lint_host = lint_host,
-            tags = [CLIPPY_LINT_TAG, CLIPPY_ALL_HOSTS_TAG] + manual,
+            tags = [CLIPPY_LINT_TAG, CLIPPY_ALL_HOSTS_TAG, _NO_COVERAGE] + manual,
             target_compatible_with = cross_lint_compatible_with(lint_host),
             **common
         )

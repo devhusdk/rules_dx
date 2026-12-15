@@ -12,6 +12,7 @@ exports_files([
     "clippy_process_wrapper.patch",
     "dep_srcs_inputs.patch",
     "exec_scope_universal.patch",
+    "exec_strip_debuginfo.patch",
     "metadata_emit_obj.patch",
     "msvc_pdb_output.patch",
     "private_rustc_out_dir.patch",

@@ -62,6 +62,7 @@ rust_test(
         "src/audit_error.rs",
         "src/audit_families.rs",
         "src/audit_images.rs",
+        "src/audit_images_tests.rs",
         "src/audit_license.rs",
         "src/audit_locks.rs",
         "src/audit_reports.rs",

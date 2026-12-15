@@ -155,7 +155,7 @@ pub fn zig_guard(file: &str, source: &str) -> Vec<FileFinding> {
                 None
             }
             (Kind::Word, "fn") => {
-                statement_fn = true;
+                statement_fn |= !is_punct(rest.first(), "(");
                 None
             }
             (Kind::Word, "catch") => catch_rule(rest),
@@ -283,7 +283,7 @@ fn brace_head<'t, 'a>(
 
 fn opens_fn_body(head: Option<&Token<'_>>) -> bool {
     head.is_some_and(|token| match token.kind {
-        Kind::Punct => token.text == "}",
+        Kind::Punct => matches!(token.text, "}" | "!" | "?"),
         Kind::Word => {
             token.text != "switch"
                 && !BLOCK_KEYWORDS.contains(&token.text)
@@ -654,6 +654,34 @@ mod tests {
         assert_eq!(rules(method), one("unsafe_cast", 4, 16));
         let after = "fn f() void {\n    // SAFETY: inside.\n}\nconst x: u8 = @intCast(n);\n";
         assert_eq!(rules(after), one("unsafe_cast", 4, 15));
+        let grouped = "// SAFETY: n fits.\nfn f(n: u32) !(u8) {\n    return @intCast(n);\n}\n";
+        assert_eq!(rules(grouped), one("unsafe_cast", 3, 12));
+        let after_grouped = "fn f() !(u8) {\n    // SAFETY: inside.\n    return 0;\n}\nconst x: u8 = @intCast(n);\n";
+        assert_eq!(rules(after_grouped), one("unsafe_cast", 5, 15));
+        let after_field = "const S = struct {\n\
+                           \x20   f: *const fn () void,\n\
+                           \x20   comptime {\n\
+                           \x20       // SAFETY: inside.\n\
+                           \x20   }\n\
+                           \x20   const x: u8 = @intCast(n);\n\
+                           };\n";
+        assert_eq!(rules(after_field), one("unsafe_cast", 6, 19));
+    }
+
+    #[test]
+    fn a_safety_comment_covers_a_statement_that_names_a_fn_type() {
+        let switch = "// SAFETY: each prong points at a fn of this type.\n\
+                      const h: *const fn () void = switch (k) {\n\
+                      \x20   .a => @ptrCast(&a),\n\
+                      };\n";
+        assert_eq!(rules(switch), hits(&[]));
+        let init = "// SAFETY: a has this fn type.\n\
+                    const t = Table(fn () void){\n\
+                    \x20   .a = @ptrCast(&a),\n\
+                    };\n";
+        assert_eq!(rules(init), hits(&[]));
+        let bare = "const h: *const fn () void = switch (k) {\n    .a => @ptrCast(&a),\n};\n";
+        assert_eq!(rules(bare), one("unsafe_cast", 2, 11));
     }
 
     #[test]

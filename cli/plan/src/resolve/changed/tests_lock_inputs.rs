@@ -375,25 +375,52 @@ fn watched_lock_files_are_the_main_repo_file_values_of_a_valid_lock() {
     assert_eq!(watched_lock_files(workspace), Vec::<String>::new());
 }
 
+fn watching_lock(file: &str) -> String {
+    format!(
+        r#"{{"lockFileVersion": 24, "moduleExtensions": {{"//ext:a.bzl%a": {{"general": {{"recordedInputs": ["FILE:@@//deps:{file} 00"]}}}}}}}}"#
+    )
+}
+
 #[test]
 fn module_input_cache_reads_once_and_again_after_a_lock_rewrite() {
     let scratch = dx_test_scratch::tempdir("dx-changed-module-cache-");
     let workspace = scratch.path();
-    let lock = |file: &str| {
-        format!(
-            r#"{{"lockFileVersion": 24, "moduleExtensions": {{"//ext:a.bzl%a": {{"general": {{"recordedInputs": ["FILE:@@//deps:{file} 00"]}}}}}}}}"#
-        )
-    };
     write(workspace, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
-    write(workspace, "MODULE.bazel.lock", &lock("a.json")).unwrap();
+    write(workspace, "MODULE.bazel.lock", &watching_lock("a.json")).unwrap();
     let cache = ModuleInputCache::new(workspace);
     let first = cache.current();
     assert!(first.contains("deps/a.json"));
     assert!(Rc::ptr_eq(&first, &cache.current()), "an unchanged lock is not read again");
     // Bazel may rewrite the lock between two steps of one run; the longer
     // name changes the size, so the rewrite shows on any mtime granularity.
-    write(workspace, "MODULE.bazel.lock", &lock("rewritten.json")).unwrap();
+    write(workspace, "MODULE.bazel.lock", &watching_lock("rewritten.json")).unwrap();
     let after = cache.current();
     assert!(after.contains("deps/rewritten.json"));
+    assert!(!after.contains("deps/a.json"));
+}
+
+#[test]
+fn module_input_cache_sees_a_same_size_lock_rewrite_with_the_old_mtime() {
+    let scratch = dx_test_scratch::tempdir("dx-changed-module-cache-");
+    let workspace = scratch.path();
+    let lock_path = workspace.join("MODULE.bazel.lock");
+    write(workspace, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
+    write(workspace, "MODULE.bazel.lock", &watching_lock("a.json")).unwrap();
+    let before = std::fs::metadata(&lock_path).unwrap();
+    let modified = before.modified().unwrap();
+    let cache = ModuleInputCache::new(workspace);
+    assert!(cache.current().contains("deps/a.json"));
+    write(workspace, "MODULE.bazel.lock", &watching_lock("b.json")).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&lock_path)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    let meta = std::fs::metadata(&lock_path).unwrap();
+    assert_eq!(meta.len(), before.len());
+    assert_eq!(meta.modified().unwrap(), modified);
+    let after = cache.current();
+    assert!(after.contains("deps/b.json"));
     assert!(!after.contains("deps/a.json"));
 }

@@ -2,7 +2,6 @@ use alloc::rc::Rc;
 use core::cell::RefCell;
 use core::fmt;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
@@ -34,11 +33,9 @@ impl ModuleInputPaths {
 /// `compare` and `resolve_affected`.
 #[derive(Debug)]
 pub struct ModuleInputCache {
-    found: RefCell<Option<(Option<LockStamp>, Rc<Found>)>>,
+    found: RefCell<Option<(Option<dx_digest::RawDigest>, Rc<Found>)>>,
     workspace: PathBuf,
 }
-
-type LockStamp = (u64, Option<SystemTime>);
 
 #[derive(Debug)]
 pub(super) struct Found {
@@ -68,12 +65,10 @@ impl ModuleInputCache {
     /// The answer for the files as they are now. Bazel never edits
     /// MODULE.bazel or its includes, but a `bazel mod` or query between two
     /// steps may rewrite MODULE.bazel.lock, whose watched files feed the
-    /// answer; a lock with another size or mtime is read again, so every
+    /// answer; a lock with other content is read again, so every
     /// step sees what it would have seen reading the files itself.
     pub(super) fn current(&self) -> Rc<Found> {
-        let stamp = std::fs::metadata(self.workspace.join(ROOT_LOCK))
-            .ok()
-            .map(|meta| (meta.len(), meta.modified().ok()));
+        let stamp = dx_digest::blake3_file(&self.workspace.join(ROOT_LOCK)).ok();
         let mut found = self.found.borrow_mut();
         if let Some((seen, answer)) = found.as_ref()
             && *seen == stamp

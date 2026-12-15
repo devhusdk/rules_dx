@@ -1,7 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
 load("//sql:defs.bzl", "sql_library")
-load(":defs_tests.bzl", "owns_sql_class_test")
+load(":defs_tests.bzl", "dialect_unit_tests", "owns_sql_class_test")
 
 sql_library(
     name = "docs",
@@ -25,6 +25,8 @@ failure_test(
     expected_failure_substring = "misplaced here",
     target = ":bad_extension",
 )
+
+dialect_unit_tests(name = "dialect_unit")
 
 real_source_target(
     name = "corpus_starlark",

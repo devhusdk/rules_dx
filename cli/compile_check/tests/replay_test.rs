@@ -161,6 +161,33 @@ fn appends(env: &Env) -> Result<(), String> {
     Ok(())
 }
 
+fn scratch(env: &Env) -> Result<(), String> {
+    let dir = env.path("h/scratch");
+    ensure_eq(
+        &env.run("h", &["--scratch", &dir], &[&["x", "0"]]),
+        &0i32,
+        "a scratch replay exits 0",
+    )?;
+    ensure_eq(
+        &env.tmp.join("h/scratch").is_dir(),
+        &true,
+        "the replay creates the scratch directory",
+    )?;
+    ensure_eq(&env.read("h.log")?, &"x", "the step runs")?;
+
+    fs::write(env.tmp.join("blocker"), "").map_err(|error| format!("write blocker: {error}"))?;
+    let blocked = env.path("blocker/scratch");
+    let _unused = env.run("i", &["--scratch", &blocked], &[&["step ran", "0"]]);
+    ensure_eq(&env.read("i.exit")?, &"2", "an uncreatable scratch is an error")?;
+    let log = env.read("i.log")?;
+    ensure_eq(
+        &(log.starts_with(&format!("compile_check: {blocked}: ")) && !log.contains("step ran")),
+        &true,
+        "the error names the scratch and no step runs",
+    )?;
+    Ok(())
+}
+
 fn basics(env: &Env) -> Result<(), String> {
     ensure_eq(
         &env.run("a", &[], &[&["one", "0"], &["two", "3"]]),
@@ -210,6 +237,7 @@ fn replay() -> Result<(), String> {
     basics(&env)?;
     aliases(&env)?;
     appends(&env)?;
+    scratch(&env)?;
     failures(&env)?;
     writeln!(io::stdout(), "PASS").map_err(|error| format!("write stdout: {error}"))
 }

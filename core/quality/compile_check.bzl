@@ -277,19 +277,19 @@ def zig_replayable(argv):
     return False
 
 _SPECS = {
-    "CompileOCamlExecModule": struct(tool = "ocaml", rewrite = ocaml_check_argv, scratch = True),
-    "CompileOCamlModule": struct(tool = "ocaml", rewrite = ocaml_check_argv, scratch = True),
-    "CompileOcamlSignature": struct(tool = "ocaml", rewrite = ocaml_check_argv, scratch = True),
-    "Dcompile": struct(tool = "ldc", rewrite = ldc_check_argv, scratch = False),
-    "FortranCompile": struct(tool = "flang", rewrite = flang_check_argv, scratch = True),
-    "HaskellBuildBinary": struct(tool = "ghc", rewrite = ghc_check_argv, scratch = True),
-    "HaskellBuildLibrary": struct(tool = "ghc", rewrite = ghc_check_argv, scratch = True),
-    "SwiftCompile": struct(tool = "swiftc", rewrite = swiftc_check_argv, scratch = False),
-    "ZigBuildExe": struct(tool = "zig", rewrite = zig_check_argv, scratch = False),
-    "ZigBuildLib": struct(tool = "zig", rewrite = zig_check_argv, scratch = False),
-    "ZigBuildSharedLib": struct(tool = "zig", rewrite = zig_check_argv, scratch = False),
-    "ZigBuildStaticLib": struct(tool = "zig", rewrite = zig_check_argv, scratch = False),
-    "ZigBuildTest": struct(tool = "zig", rewrite = zig_check_argv, scratch = False),
+    "CompileOCamlExecModule": struct(tool = "ocaml", rewrite = ocaml_check_argv, scratch = "private"),
+    "CompileOCamlModule": struct(tool = "ocaml", rewrite = ocaml_check_argv, scratch = "private"),
+    "CompileOcamlSignature": struct(tool = "ocaml", rewrite = ocaml_check_argv, scratch = "private"),
+    "Dcompile": struct(tool = "ldc", rewrite = ldc_check_argv, scratch = ""),
+    "FortranCompile": struct(tool = "flang", rewrite = flang_check_argv, scratch = "private"),
+    "HaskellBuildBinary": struct(tool = "ghc", rewrite = ghc_check_argv, scratch = "tree"),
+    "HaskellBuildLibrary": struct(tool = "ghc", rewrite = ghc_check_argv, scratch = "tree"),
+    "SwiftCompile": struct(tool = "swiftc", rewrite = swiftc_check_argv, scratch = ""),
+    "ZigBuildExe": struct(tool = "zig", rewrite = zig_check_argv, scratch = ""),
+    "ZigBuildLib": struct(tool = "zig", rewrite = zig_check_argv, scratch = ""),
+    "ZigBuildSharedLib": struct(tool = "zig", rewrite = zig_check_argv, scratch = ""),
+    "ZigBuildStaticLib": struct(tool = "zig", rewrite = zig_check_argv, scratch = ""),
+    "ZigBuildTest": struct(tool = "zig", rewrite = zig_check_argv, scratch = ""),
 }
 
 COMPILE_CHECK_TOOLS = sorted({spec.tool: True for spec in _SPECS.values()}.keys())
@@ -330,21 +330,24 @@ def _compile_check_impl(target, ctx):
         if argv == None:
             fail("compile_check: Bazel does not expose the command line of the %s action of %s" % (action.mnemonic, target.label))
         stem = "%s_%d" % (target.label.name, i)
+        log = ctx.actions.declare_file("dx_compile_check/%s.log" % stem)
+        status = ctx.actions.declare_file("dx_compile_check/%s.exit" % stem)
         outputs = []
+        options = []
         scratch = ""
-        if spec.scratch:
+        if spec.scratch == "tree":
             scratch_dir = ctx.actions.declare_directory("dx_compile_check/%s.scratch" % stem)
             outputs.append(scratch_dir)
+            scratch_dirs.append(scratch_dir)
             scratch = scratch_dir.path
-            if tool == "ghc":
-                scratch_dirs.append(scratch_dir)
+        elif spec.scratch == "private":
+            scratch = "%s/%s.scratch" % (log.dirname, stem)
+            options = ["--scratch", scratch]
         rewritten = spec.rewrite(list(argv), scratch)
         if rewritten.error != "":
             fail("compile_check: " + str(target.label) + ": " + rewritten.error)
-        log = ctx.actions.declare_file("dx_compile_check/%s.log" % stem)
-        status = ctx.actions.declare_file("dx_compile_check/%s.exit" % stem)
         steps = getattr(rewritten, "steps", None) or [rewritten.argv]
-        command = [log.path, status.path] + getattr(rewritten, "options", [])
+        command = [log.path, status.path] + options + getattr(rewritten, "options", [])
         source = rewritten.source
         if spec.tool == "ghc":
             srcs = [f.path for f in ctx.rule.files.srcs if f.path.endswith((".hs", ".lhs"))]

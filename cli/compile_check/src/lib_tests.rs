@@ -16,6 +16,8 @@ fn parse_splits_options_and_steps() {
         "--alias",
         "a",
         "b",
+        "--scratch",
+        "w",
         "--",
         "x",
         "1",
@@ -33,6 +35,7 @@ fn parse_splits_options_and_steps() {
                 lines: strings(&["-c", "-d e"]),
             }),
             log: "l".to_owned(),
+            scratch: Some("w".to_owned()),
             status: "s".to_owned(),
             steps: vec![strings(&["x", "1"]), strings(&["y"])],
         }
@@ -46,6 +49,10 @@ fn parse_rejects_bad_command_lines() {
     assert!(
         parse(&strings(&["l", "s", "--alias", "a"])).is_err(),
         "short alias"
+    );
+    assert!(
+        parse(&strings(&["l", "s", "--scratch"])).is_err(),
+        "scratch without a directory"
     );
     assert!(
         parse(&strings(&["l", "s", "--append", "x", "d", "--"])).is_err(),

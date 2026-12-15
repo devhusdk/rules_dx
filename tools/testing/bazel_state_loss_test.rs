@@ -7,11 +7,13 @@ mod tests {
 
     const STARTUP: &str = "--host_jvm_args=-Ddx.state_loss=1";
 
+    const NEVER_IDLE: &str = "--max_idle_secs=0";
+
     fn build(case: &nested::Case, envs: &[(&str, &str)]) -> (i32, Vec<Value>, String) {
         let mut command = case.command(&case.wrapper(), &[]);
         let _configured = command
             .current_dir(case.root())
-            .args([STARTUP, "info", "release"]);
+            .args([STARTUP, NEVER_IDLE, "info", "release"]);
         let plain = nested::capture(command, "nested bazel");
         assert!(plain.status.success(), "{}", plain.combined());
         let root = case.root().display().to_string();

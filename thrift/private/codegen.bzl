@@ -3,12 +3,12 @@
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cpp_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_rust//rust:defs.bzl", "rust_library")
 load("//core:stage.bzl", "check_import_paths")
 load("//core:wrapper.bzl", "dx_quality_sources")
-load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_package_file", "codegen_rust_library_kwargs", "codegen_srcjar", "codegen_tree_file")
+load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_package_file", "codegen_rust_library_kwargs", "codegen_tree_file")
+load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "schema_java_aspect_outputs", "schema_java_library_providers")
 load(":defs.bzl", "ThriftInfo")
 
 ThriftCcAspectInfo = provider(
@@ -126,39 +126,25 @@ ThriftJavaAspectInfo = provider(
     },
 )
 
-_JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
-
-def _java_aspect_impl(target, ctx):
-    info = target[ThriftInfo]
-    name = target.label.name
-    dep_infos = [dep[ThriftJavaAspectInfo].java_info for dep in ctx.rule.attr.deps]
-    runtime = ctx.attr._runtime[JavaInfo]
-    if not info.direct_srcs:
-        return [ThriftJavaAspectInfo(java_info = java_common.merge(dep_infos + [runtime]), srcjar = None)]
-    tree = ctx.actions.declare_directory("_thrift_java/" + name + "_src")
+def _java_args(ctx, info, tree):
     args = ctx.actions.args()
     args.add("--gen", "java:generated_annotations=suppress")
     args.add_all(info.stage_roots, before_each = "-I")
     args.add("-out", tree.path)
     args.add_all(info.direct_staged)
-    ctx.actions.run(
-        executable = ctx.executable._thrift,
-        toolchain = None,
-        inputs = info.staged,
-        outputs = [tree],
-        arguments = [args],
-        mnemonic = "ThriftJava",
-        progress_message = "thrift --gen java " + str(target.label),
-    )
-    srcjar = codegen_srcjar(ctx, tree, "_thrift_java/" + name + ".srcjar", "ThriftJavaSrcjar")
-    jar = ctx.actions.declare_file("_thrift_java/" + name + ".jar")
-    java_info = java_common.compile(
+    return args
+
+def _java_aspect_impl(target, ctx):
+    java_info, srcjar = schema_java_aspect_outputs(
         ctx,
-        source_jars = [srcjar],
-        deps = dep_infos + [runtime],
-        output = jar,
-        java_toolchain = ctx.toolchains[_JAVA_TOOLCHAIN].java,
-        javac_opts = ["-Xlint:none", "-nowarn"],
+        target,
+        target[ThriftInfo],
+        ThriftJavaAspectInfo,
+        "_thrift_java",
+        ctx.executable._thrift,
+        _java_args,
+        "ThriftJava",
+        "thrift --gen java",
     )
     return [ThriftJavaAspectInfo(java_info = java_info, srcjar = srcjar)]
 
@@ -172,20 +158,13 @@ _java_aspect = aspect(
     },
     required_providers = [ThriftInfo],
     provides = [ThriftJavaAspectInfo],
-    toolchains = [_JAVA_TOOLCHAIN],
+    toolchains = [SCHEMA_JAVA_TOOLCHAIN],
     fragments = ["java"],
 )
 
 def _java_library_impl(ctx):
     _check_deps(ctx)
-    aspect_infos = [dep[ThriftJavaAspectInfo] for dep in ctx.attr.deps]
-    srcjars = [info.srcjar for info in aspect_infos if info.srcjar]
-    java_info = java_common.merge([info.java_info for info in aspect_infos] + [ctx.attr._runtime[JavaInfo]])
-    return [
-        DefaultInfo(files = depset(srcjars)),
-        java_info,
-        dx_quality_sources([], [], str(ctx.label)),
-    ] + codegen_library_providers(ctx, "thrift", "java", [codegen_package_file(f) for f in srcjars])
+    return schema_java_library_providers(ctx, "thrift", ThriftJavaAspectInfo)
 
 thrift_java_library = rule(
     implementation = _java_library_impl,

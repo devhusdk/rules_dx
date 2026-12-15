@@ -35,8 +35,15 @@ def bundle_members(ids, members):
             found.append(_member(entry))
     return found
 
+CHECK_BUNDLES = {
+    "check": ["format", "lint", "typecheck"],
+    "check_format_lint": ["format", "lint"],
+    "check_format_typecheck": ["format", "typecheck"],
+    "check_lint_typecheck": ["lint", "typecheck"],
+}
+
 def bundles_bzl(ids, members):
-    """Renders bundles.bzl: one bundle aspect per capability over the members that have it."""
+    """Renders bundles.bzl: one bundle aspect per capability and one per CHECK_BUNDLES set, over the members that have them."""
     loaded = bundle_members(ids, members)
     lines = [
         '"""Quality bundles of DX_QUALITY_SET=' + ",".join(ids) + '."""',
@@ -45,18 +52,20 @@ def bundles_bzl(ids, members):
     ]
     for index, (bzl, symbol) in enumerate(loaded):
         lines.append('load("{}", _member_{} = "{}")'.format(bzl, index, symbol))
-    for capability in CAPABILITIES:
-        indexes = [index for index, member in enumerate(loaded) if capability in _capabilities(ids, members, member)]
+    present = [capability for capability in CAPABILITIES if any([capability in _capabilities(ids, members, member) for member in loaded])]
+    for name, capabilities in [(capability, [capability]) for capability in CAPABILITIES] + CHECK_BUNDLES.items():
+        missing = [capability for capability in capabilities if capability not in present]
         lines.append("")
-        if indexes:
-            lines.append('{} = real_make_bundle_aspect("{}", [{}])'.format(capability, capability, ", ".join(["_member_" + str(index) for index in indexes])))
-        else:
+        if missing:
             lines += [
-                "def _no_{}_impl(target, ctx):".format(capability),
-                '    fail("DX_QUALITY_SET={} has no {} member")'.format(",".join(ids), capability),
+                "def _no_{}_impl(target, ctx):".format(name),
+                '    fail("DX_QUALITY_SET={} has no {} member")'.format(",".join(ids), " or ".join(missing)),
                 "",
-                '{} = aspect(implementation = _no_{}_impl, doc = "Fails: no selected family has a {} member.")'.format(capability, capability, capability),
+                '{} = aspect(implementation = _no_{}_impl, doc = "Fails: no selected family has a {} member.")'.format(name, name, " or ".join(missing)),
             ]
+            continue
+        indexes = [index for index, member in enumerate(loaded) if any([capability in _capabilities(ids, members, member) for capability in capabilities])]
+        lines.append("{} = real_make_bundle_aspect([{}], [{}])".format(name, ", ".join(['"' + capability + '"' for capability in capabilities]), ", ".join(["_member_" + str(index) for index in indexes])))
     return "\n".join(lines) + "\n"
 
 def _capabilities(ids, members, member):
@@ -82,5 +91,5 @@ dx_quality_repo = repository_rule(
     implementation = _dx_quality_repo_impl,
     attrs = {"members": attr.string(mandatory = True, doc = "JSON of family id to its bzl label and capabilities.")},
     environ = ["DX_QUALITY_SET"],
-    doc = "Generates bundles.bzl with the format, lint and typecheck bundle aspects of the families in --repo_env=DX_QUALITY_SET.",
+    doc = "Generates bundles.bzl with the format, lint, typecheck and check bundle aspects of the families in --repo_env=DX_QUALITY_SET.",
 )

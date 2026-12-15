@@ -580,15 +580,15 @@ impl<C: Cli> Harness<C> {
 
     pub fn runner(&self) -> FakeRunner {
         if let Some(raw) = self.raw_bep.as_ref() {
-            let mut bep = encode_bep(&raw.join("\n")).expect("fake build events");
-            bep.extend_from_slice(&self.bep_tail);
+            let mut bep_tail = self.bep_tail.clone();
             if !self.unterminated_bep {
-                bep.extend(encode_bep(&self.last_event()).expect("last build event"));
+                bep_tail.extend(encode_bep(&self.last_event()).expect("last build event"));
             }
             return FakeRunner {
                 app_code: self.app_code,
                 app_signal: self.app_signal,
-                bep,
+                bep_events: raw.join("\n"),
+                bep_tail,
                 build_argv: Rc::clone(&self.build_argv),
                 code: Some(self.bazel_code),
                 free_disk_bytes: self.free_disk_bytes,
@@ -647,7 +647,8 @@ impl<C: Cli> Harness<C> {
         FakeRunner {
             app_code: self.app_code,
             app_signal: self.app_signal,
-            bep: encode_bep(&lines.join("\n")).expect("fake build events"),
+            bep_events: lines.join("\n"),
+            bep_tail: Vec::new(),
             build_argv: Rc::clone(&self.build_argv),
             code: if self.signalled {
                 None
@@ -816,7 +817,8 @@ impl Runner for ArgvProbe {
 pub struct FakeRunner {
     pub app_code: Option<i32>,
     pub app_signal: Option<i32>,
-    pub bep: Vec<u8>,
+    pub bep_events: String,
+    pub bep_tail: Vec<u8>,
     pub build_argv: Rc<RefCell<Vec<Vec<String>>>>,
     pub code: Option<i32>,
     pub free_disk_bytes: Option<u64>,
@@ -861,7 +863,9 @@ impl Runner for FakeRunner {
                 .iter()
                 .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
         {
-            std::fs::write(bep, &self.bep)?;
+            let mut bytes = encode_bep(&requested_events(argv, &self.bep_events))?;
+            bytes.extend_from_slice(&self.bep_tail);
+            std::fs::write(bep, bytes)?;
         }
         if let (Some(payload), Some(path)) = (
             self.patch.as_ref(),
@@ -966,14 +970,32 @@ impl<R: Runner> Runner for AspectRunner<R> {
                     })
                 })
         };
+        let combined = combined_capabilities(&passed);
         let mut lines = Vec::new();
+        let mut merged: Vec<serde_json::Value> = Vec::new();
         let mut failed = false;
         for &(owner, ref line) in &self.events {
-            if owner.is_none_or(|name| passed.contains(dx_bep::aspect_key(name))) && built(line) {
-                failed |= line.contains(r#""success":false"#);
-                lines.push(line.clone());
+            let capability = owner.map(|name| {
+                dx_bep::aspect_key(name)
+                    .rsplit('%')
+                    .next()
+                    .unwrap_or_default()
+            });
+            let in_combined = capability.is_some_and(|name| combined.contains(&name));
+            let wanted =
+                in_combined || owner.is_none_or(|name| passed.contains(dx_bep::aspect_key(name)));
+            if !wanted || !built(line) {
+                continue;
+            }
+            failed |= line.contains(r#""success":false"#);
+            match capability {
+                Some(name) if in_combined && line.contains("targetCompleted") => {
+                    merge_completion(&mut merged, line, name, &combined);
+                }
+                _ => lines.push(line.clone()),
             }
         }
+        lines.extend(merged.iter().map(serde_json::Value::to_string));
         lines.push(LAST_EVENT.to_owned());
         if let Some(bep) = argv
             .iter()
@@ -983,6 +1005,146 @@ impl<R: Runner> Runner for AspectRunner<R> {
         }
         Ok(ChildStatus::exited(i32::from(failed)))
     }
+}
+
+fn combined_capabilities(passed: &BTreeSet<String>) -> Vec<&str> {
+    passed
+        .iter()
+        .find_map(|key| {
+            let name = key.strip_prefix(":bundles.bzl%")?;
+            match name {
+                "check" => Some(vec!["format", "lint", "typecheck"]),
+                _ => Some(name.strip_prefix("check_")?.split('_').collect()),
+            }
+        })
+        .unwrap_or_default()
+}
+
+fn merge_completion(
+    merged: &mut Vec<serde_json::Value>,
+    line: &str,
+    capability: &str,
+    combined: &[&str],
+) {
+    let mut event: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
+    let label = event["id"]["targetCompleted"]["label"].clone();
+    let success = event["completed"]["success"].as_bool().unwrap_or(true);
+    let mut groups = event["completed"]["outputGroup"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    for group in &mut groups {
+        let name = group["name"].as_str().unwrap_or_default().to_owned();
+        group["name"] = serde_json::Value::from(format!("{name}_{capability}"));
+        if !success {
+            group["incomplete"] = serde_json::Value::from(true);
+        }
+    }
+    let index = merged
+        .iter()
+        .position(|seen| seen["id"]["targetCompleted"]["label"] == label)
+        .unwrap_or_else(|| {
+            event["id"]["targetCompleted"]["aspect"] =
+                serde_json::Value::from(combined_aspect(combined));
+            event["completed"] = serde_json::json!({"success": true, "outputGroup": []});
+            merged.push(event.clone());
+            merged.len() - 1
+        });
+    let entry = &mut merged[index]["completed"];
+    if !success {
+        entry["success"] = serde_json::Value::from(false);
+    }
+    if let Some(all) = entry["outputGroup"].as_array_mut() {
+        all.extend(groups);
+    }
+}
+
+#[must_use]
+pub fn requested_events(argv: &[String], lines: &str) -> String {
+    let requested: Vec<&str> = argv
+        .iter()
+        .filter_map(|arg| arg.strip_prefix("--output_groups="))
+        .flat_map(|groups| groups.split(','))
+        .map(|group| group.trim_start_matches(['+', '-']))
+        .collect();
+    let capabilities: Vec<&str> = ["format", "lint", "typecheck"]
+        .into_iter()
+        .filter(|capability| requested.contains(&format!("dx_results_{capability}").as_str()))
+        .collect();
+    if capabilities.is_empty() {
+        return lines.to_owned();
+    }
+    let convert = |line: &str| -> String {
+        let Ok(mut event) = serde_json::from_str::<serde_json::Value>(line) else {
+            return line.to_owned();
+        };
+        if event["id"]["targetCompleted"].is_null() || event["completed"].is_null() {
+            return line.to_owned();
+        }
+        let owner = event["id"]["targetCompleted"]["aspect"]
+            .as_str()
+            .map(|aspect| {
+                dx_bep::aspect_key(aspect)
+                    .rsplit('%')
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned()
+            });
+        let reported: Vec<&str> = match owner.as_deref() {
+            None => capabilities.clone(),
+            Some(name) if capabilities.contains(&name) => vec![name],
+            Some(_) => return line.to_owned(),
+        };
+        let success = event["completed"]["success"].as_bool().unwrap_or(true);
+        let groups = event["completed"]["outputGroup"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let mut renamed: Vec<serde_json::Value> = groups
+            .iter()
+            .flat_map(|group| {
+                let name = group["name"].as_str().unwrap_or_default().to_owned();
+                reported
+                    .iter()
+                    .filter(|capability| {
+                        requested.contains(&format!("{name}_{capability}").as_str())
+                    })
+                    .map(|capability| {
+                        let mut one = group.clone();
+                        one["name"] = serde_json::Value::from(format!("{name}_{capability}"));
+                        if !success {
+                            one["incomplete"] = serde_json::Value::from(true);
+                        }
+                        one
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        if owner.is_some() {
+            event["id"]["targetCompleted"]["aspect"] =
+                serde_json::Value::from(combined_aspect(&capabilities));
+            renamed.extend(
+                capabilities
+                    .iter()
+                    .filter(|capability| !reported.contains(capability))
+                    .map(|capability| {
+                        serde_json::json!({"name": format!("dx_results_{capability}"), "fileSets": []})
+                    }),
+            );
+        }
+        event["completed"]["outputGroup"] = serde_json::Value::from(renamed);
+        event.to_string()
+    };
+    lines.lines().map(convert).collect::<Vec<_>>().join("\n")
+}
+
+fn combined_aspect(capabilities: &[&str]) -> String {
+    let name = if capabilities.len() == 3 {
+        "check".to_owned()
+    } else {
+        format!("check_{}", capabilities.join("_"))
+    };
+    format!(r#"@@+dx_quality+dx_quality//:bundles.bzl%{name}[unsafe_fixes="false"]"#)
 }
 
 pub fn encode_bep(lines: &str) -> io::Result<Vec<u8>> {

@@ -83,8 +83,17 @@ impl OutputEvents {
             if config.is_foreign(Some(&completion.label), completion.aspect.as_deref()) {
                 continue;
             }
-            let (set_ids, incomplete) = output_group_sets(completion, config);
-            if completion.success
+            let (own_sets, own_incomplete) = output_group_sets(completion, config);
+            let success = completion.success
+                || (config.shares_targets()
+                    && !own_incomplete
+                    && mentions_group(&completion.output_groups, config.output_group()));
+            let (set_ids, incomplete) = if success {
+                (own_sets, own_incomplete)
+            } else {
+                (Vec::new(), false)
+            };
+            if success
                 && set_ids.is_empty()
                 && !mentions_group(&completion.output_groups, config.output_group())
             {
@@ -92,7 +101,7 @@ impl OutputEvents {
                     label: completion.label.clone(),
                     aspect: completion.aspect.clone(),
                     configuration: completion.configuration.clone(),
-                    success: completion.success,
+                    success,
                     declared: false,
                     incomplete: false,
                     artifacts: Vec::new(),
@@ -107,7 +116,7 @@ impl OutputEvents {
                 event: completion.event,
                 label: completion.label.clone(),
                 set_ids,
-                success: completion.success,
+                success,
             });
         }
         if let Some(error) = self.error.as_ref() {
@@ -249,11 +258,7 @@ fn read_completion(
             .filter(|config_id| !config_id.is_empty()),
         event: number,
         label: target.label,
-        output_groups: if completed.success {
-            completed.output_group
-        } else {
-            Vec::new()
-        },
+        output_groups: completed.output_group,
         success: completed.success,
     });
     Ok(())
@@ -484,7 +489,7 @@ mod tests {
         };
         let foreign = crate::Foreign {
             aspects: ["q:f.bzl%real_lint_aspect".to_owned()].into(),
-            labels: BTreeSet::new(),
+            ..crate::Foreign::default()
         };
         let account = collect_account(
             events(&stream),
@@ -522,8 +527,8 @@ mod tests {
             files: HashMap::new(),
         };
         let foreign = crate::Foreign {
-            aspects: BTreeSet::new(),
             labels: ["//a:x".to_owned()].into(),
+            ..crate::Foreign::default()
         };
         let account = collect_account(
             events(&stream),
@@ -680,6 +685,61 @@ mod tests {
         let account =
             collect_account(events(&stream), &config(), &no_artifacts(), None).expect("account");
         assert!(account.targets[0].incomplete);
+    }
+
+    #[test]
+    fn a_capability_reads_its_own_group_of_a_target_another_capability_failed() {
+        let format = r#"{"name": "dx_results_format", "fileSets": [{"id": "1"}]}"#;
+        let lint = r#"{"name": "dx_results_lint", "incomplete": true, "fileSets": [{"id": "1"}]}"#;
+        let stream = [
+            r#"{"id": {"namedSet": {"id": "1"}}}"#.to_owned(),
+            completed("//q:a", false, &format!("{format},{lint}")),
+            completed("//q:b", false, format),
+        ]
+        .join("\n");
+        let read = |capability: &str| {
+            let foreign = crate::Foreign {
+                capability: Some(capability.to_owned()),
+                ..crate::Foreign::default()
+            };
+            let account = collect_account(
+                events(&stream),
+                &config().without(foreign),
+                &no_artifacts(),
+                None,
+            )
+            .expect("account");
+            account
+                .targets
+                .iter()
+                .chain(&account.no_work)
+                .map(|target| (target.label.clone(), target.success, target.incomplete))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            read("format"),
+            [
+                ("//q:a".to_owned(), true, false),
+                ("//q:b".to_owned(), true, false)
+            ]
+        );
+        assert_eq!(
+            read("lint"),
+            [
+                ("//q:a".to_owned(), false, false),
+                ("//q:b".to_owned(), false, false)
+            ]
+        );
+        let plain =
+            collect_account(events(&stream), &config(), &no_artifacts(), None).expect("plain");
+        assert!(
+            plain
+                .targets
+                .iter()
+                .chain(&plain.no_work)
+                .all(|target| !target.success),
+            "{plain:?}"
+        );
     }
 
     #[test]
@@ -1332,8 +1392,8 @@ mod tests {
         assert_eq!(links.targets, Vec::<TargetOutput>::new());
         assert_eq!(links.no_work[0].label, "//a:x");
         let foreign = crate::Foreign {
-            aspects: BTreeSet::new(),
             labels: ["//a:x".to_owned(), "//b:y".to_owned()].into(),
+            ..crate::Foreign::default()
         };
         let none = account(&config().without(foreign));
         assert!(none.targets.is_empty() && none.no_work.is_empty() && none.gaps.is_empty());

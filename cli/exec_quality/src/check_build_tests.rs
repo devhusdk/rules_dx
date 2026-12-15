@@ -1,3 +1,4 @@
+use alloc::collections::BTreeSet;
 use dx_plan::args::Command;
 use dx_plan::resolve::{QueryResult, QueryRunner, ResolvedScope};
 use std::io;
@@ -37,6 +38,7 @@ fn member(command: Command, aspects: &[&str], resolved: ResolvedScope) -> super:
     super::Member {
         command,
         aspects: aspects.iter().map(|name| (*name).to_owned()).collect(),
+        capability: None,
         resolved,
     }
 }
@@ -55,15 +57,19 @@ fn shared_build(
         ],
         bazel_options: Vec::new(),
         code: 1,
-        failing: failing.map(|failing| {
-            failing
-                .iter()
-                .map(|(label, aspect)| (label.map(str::to_owned), aspect.map(str::to_owned)))
-                .collect()
-        }),
+        failing: [Command::Format, Command::Lint]
+            .map(|command| (command, failing.map(owned)))
+            .into(),
         failures: None,
         unread: 2,
     }
+}
+
+fn owned(failing: &[(Option<&str>, Option<&str>)]) -> BTreeSet<super::Failing> {
+    failing
+        .iter()
+        .map(|(label, aspect)| (label.map(str::to_owned), aspect.map(str::to_owned)))
+        .collect()
 }
 
 fn failed_build(failing: Option<&[Option<&str>]>) -> super::SharedBuild {
@@ -150,6 +156,37 @@ fn a_failure_goes_only_to_the_phases_that_own_its_target() {
         (1i32, 1i32),
         "unlisted label"
     );
+}
+
+#[test]
+fn a_combined_aspect_reads_each_phase_from_its_own_capability_groups() {
+    let mut build = shared_build([labels(&["//..."]), labels(&["//..."])], None);
+    for (member, capability) in build.members.iter_mut().zip(["format", "lint"]) {
+        member.aspects.clear();
+        member.capability = Some(capability.to_owned());
+    }
+    let failed = [(Some("//a:x"), Some("q:bundles.bzl%check"))];
+    build.failing = vec![
+        (Command::Format, Some(owned(&[]))),
+        (Command::Lint, Some(owned(&failed))),
+    ];
+    let format = build.foreign(Command::Format);
+    assert_eq!(format.capability.as_deref(), Some("format"));
+    assert!(format.aspects.is_empty(), "{format:?}");
+    assert_eq!(
+        build.foreign(Command::Lint).capability.as_deref(),
+        Some("lint")
+    );
+    assert_eq!(
+        (
+            build.phase_code(Command::Format),
+            build.phase_code(Command::Lint)
+        ),
+        (0i32, 1i32),
+        "a lint failure leaves format clean"
+    );
+    build.failing[0].1 = None;
+    assert_eq!(build.phase_code(Command::Format), 1i32, "unreadable events");
 }
 
 #[test]

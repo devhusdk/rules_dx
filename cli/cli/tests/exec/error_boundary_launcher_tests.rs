@@ -177,7 +177,7 @@ impl Consumer {
         .to_string();
         let bep = encode(&[
             &named,
-            r#"{"id":{"targetCompleted":{"label":"//test:corpus"}},"completed":{"success":true,"outputGroup":[{"name":"dx_results","fileSets":[{"id":"0"}]}]}}"#,
+            r#"{"id":{"targetCompleted":{"label":"//test:corpus"}},"completed":{"success":true,"outputGroup":[{"name":"dx_results_format","fileSets":[{"id":"0"}]},{"name":"dx_results_lint","fileSets":[{"id":"0"}]},{"name":"dx_results_typecheck","fileSets":[{"id":"0"}]}]}}"#,
             r#"{"id":{"buildMetrics":{}},"lastMessage":true}"#,
         ]);
         fs::write(self.base.join("findings.bep"), bep).expect("findings bep");

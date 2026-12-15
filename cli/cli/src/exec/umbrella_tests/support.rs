@@ -8,6 +8,7 @@ use crate::exec::test_support::encode_bep;
 use crate::exec::test_support::failed_target;
 use crate::exec::test_support::intended_witness;
 use crate::exec::test_support::invocation;
+use crate::exec::test_support::requested_events;
 use alloc::rc::Rc;
 use core::cell::Cell;
 use dx_plan::args::Invocation;
@@ -94,7 +95,10 @@ impl Runner for StagedRunner {
             .iter()
             .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
         {
-            fs::write(bep, encode_bep(&self.bep_lines.join("\n"))?)?;
+            fs::write(
+                bep,
+                encode_bep(&requested_events(argv, &self.bep_lines.join("\n")))?,
+            )?;
         }
         Ok(ChildStatus::new(self.code, None))
     }

@@ -304,13 +304,12 @@ fn check_runs_generate_and_one_quality_build_with_every_command_aspect() {
     let builds = harness.build_argv.borrow();
     assert_eq!(builds.len(), 2, "{builds:?}");
     let passed = aspects_of(&builds[1]);
-    for command in [Command::Format, Command::Lint, Command::Typecheck] {
-        for aspect in plan::bundles(&[command], None).aspects {
-            assert!(
-                passed.iter().any(|name| name == aspect),
-                "{aspect} missing from {passed:?}"
-            );
-        }
+    let commands = [Command::Format, Command::Lint, Command::Typecheck];
+    for aspect in plan::bundles(&commands, None).aspects {
+        assert!(
+            passed.iter().any(|name| name == aspect),
+            "{aspect} missing from {passed:?}"
+        );
     }
     let sets = builds[1]
         .iter()

@@ -53,6 +53,7 @@ pub struct CollectorConfig {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Foreign {
     pub aspects: BTreeSet<String>,
+    pub capability: Option<String>,
     pub labels: BTreeSet<String>,
 }
 
@@ -94,8 +95,17 @@ impl CollectorConfig {
     #[must_use]
     #[inline]
     pub fn without(mut self, foreign: Foreign) -> Self {
+        if let Some(capability) = &foreign.capability {
+            self.output_group = format!("{}_{capability}", self.output_group);
+        }
         self.foreign = foreign;
         self
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn shares_targets(&self) -> bool {
+        self.foreign.capability.is_some()
     }
 }
 

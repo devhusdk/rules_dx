@@ -12,7 +12,7 @@ use dx_exec_reports::build_failures::read_build_failures;
 use dx_output::{ActionCounts, MnemonicCpu};
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
-    Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
+    Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, capability, plan_shared_build,
 };
 use dx_plan::resolve::{QueryRunner, ResolveError, ResolvedScope, resolve};
 use std::path::{Path, PathBuf};
@@ -87,7 +87,7 @@ struct SharedBuild {
     bep: PathBuf,
     code: i32,
     events: Option<Rc<dx_bep::OutputEvents>>,
-    failing: Option<BTreeSet<Failing>>,
+    failing: Vec<(Command, Option<BTreeSet<Failing>>)>,
     failures: Option<Rc<dx_bep::BuildFailures>>,
     members: Vec<Member>,
     unread: usize,
@@ -96,6 +96,7 @@ struct SharedBuild {
 #[derive(Debug)]
 struct Member {
     aspects: BTreeSet<String>,
+    capability: Option<String>,
     command: Command,
     resolved: ResolvedScope,
 }
@@ -265,6 +266,7 @@ impl SharedBuild {
                 .filter(|aspect| !own_aspects.contains(aspect))
                 .cloned()
                 .collect(),
+            capability: own.iter().find_map(|member| member.capability.clone()),
             labels: others
                 .iter()
                 .flat_map(|member| target_keys(&member.resolved).unwrap_or_default())
@@ -279,8 +281,8 @@ impl SharedBuild {
         }
         let foreign = self.foreign(command);
         let owns = |(label, aspect): &Failing| !foreign.covers(label.as_deref(), aspect.as_deref());
-        match &self.failing {
-            Some(failing) if !failing.iter().any(owns) => 0,
+        match self.failing.iter().find(|(member, _)| *member == command) {
+            Some((_, Some(failing))) if !failing.iter().any(owns) => 0,
             Some(_) | None => self.code,
         }
     }
@@ -337,21 +339,46 @@ impl SharedBuild {
         };
         let (code, readout) = run_build(request, env, kind, &plan.argv, &bep)?;
         let events = read_output_events(&bep).ok().map(Rc::new);
-        let failing = failing_targets(events.as_deref(), code, env);
         let failures = (code != 0i32)
             .then(|| read_build_failures(&bep))
             .flatten()
             .map(Rc::new);
-        let resolved_members = members
+        let combined = bundles(&commands, consumer).is_combined();
+        let resolved_members: Vec<Member> = members
             .iter()
             .map(|(command, resolved)| Member {
                 command: *command,
-                aspects: bundles(&[*command], consumer)
-                    .aspects
-                    .into_iter()
-                    .filter_map(bundle_event_key)
-                    .collect(),
+                aspects: if combined {
+                    BTreeSet::new()
+                } else {
+                    bundles(&[*command], consumer)
+                        .aspects
+                        .into_iter()
+                        .filter_map(bundle_event_key)
+                        .collect()
+                },
+                capability: combined
+                    .then(|| capability(*command).map(str::to_owned))
+                    .flatten(),
                 resolved: resolved.clone(),
+            })
+            .collect();
+        let overall = failing_targets(events.as_deref(), code, env, &Foreign::default())
+            .filter(|failing| code == 0i32 || !failing.is_empty());
+        let failing = resolved_members
+            .iter()
+            .map(|member| {
+                let failing = match &member.capability {
+                    None => overall.clone(),
+                    Some(capability) => overall.as_ref().and_then(|_| {
+                        let own = Foreign {
+                            capability: Some(capability.clone()),
+                            ..Foreign::default()
+                        };
+                        failing_targets(events.as_deref(), code, env, &own)
+                    }),
+                };
+                (member.command, failing)
             })
             .collect();
         let build = Self {
@@ -427,6 +454,7 @@ fn failing_targets(
     events: Option<&dx_bep::OutputEvents>,
     code: i32,
     env: &Env<'_>,
+    own: &Foreign,
 ) -> Option<BTreeSet<Failing>> {
     if code == 0i32 {
         return Some(BTreeSet::new());
@@ -434,7 +462,7 @@ fn failing_targets(
     if server_died(code) || code == BAZEL_INTERRUPTED {
         return None;
     }
-    let account = own_account(events?, OUTPUT_GROUP, env.workspace, &Foreign::default()).ok()?;
+    let account = own_account(events?, OUTPUT_GROUP, env.workspace, own).ok()?;
     if account.problem.is_some() || !account.ended {
         return None;
     }
@@ -459,5 +487,5 @@ fn failing_targets(
                 .map(|gap| key(gap.label.as_ref(), gap.aspect.as_ref())),
         )
         .collect();
-    (!failing.is_empty()).then_some(failing)
+    Some(failing)
 }

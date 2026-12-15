@@ -1,4 +1,5 @@
 use crate::exec::test_support::encode_bep;
+use crate::exec::test_support::requested_events;
 use core::cell::Cell;
 use dx_process::ChildStatus;
 use dx_process::Runner;
@@ -78,7 +79,7 @@ impl<R: Runner> Runner for FailAt<R> {
             .iter()
             .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
         {
-            let mut bytes = encode_bep(&self.bep_line)?;
+            let mut bytes = encode_bep(&requested_events(argv, &self.bep_line))?;
             bytes.extend(fs::read(bep).unwrap_or_default());
             fs::write(bep, bytes)?;
         }

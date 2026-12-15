@@ -24,11 +24,45 @@ const BUNDLES_FILE: &str = "core/quality:bundles.bzl";
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Bundles {
     pub aspects: Vec<&'static str>,
+    pub capabilities: Vec<&'static str>,
     pub families: Vec<String>,
     pub providers: Vec<&'static str>,
 }
 
 impl Bundles {
+    #[must_use]
+    #[inline]
+    pub const fn is_combined(&self) -> bool {
+        self.capabilities.len() > 1
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn output_groups(&self, online: bool) -> String {
+        let mut groups = Vec::new();
+        let suffixes: Vec<String> = if self.is_combined() {
+            self.capabilities
+                .iter()
+                .map(|capability| format!("_{capability}"))
+                .collect()
+        } else {
+            vec![String::new()]
+        };
+        for suffix in &suffixes {
+            groups.push(format!("{OUTPUT_GROUP}{suffix}"));
+            groups.push(format!("{SKIP_OUTPUT_GROUP}{suffix}"));
+        }
+        if online {
+            groups.extend(
+                suffixes
+                    .iter()
+                    .filter(|suffix| !self.is_combined() || suffix.as_str() == "_lint")
+                    .map(|suffix| format!("{LINK_REQUEST_OUTPUT_GROUP}{suffix}")),
+            );
+        }
+        groups.join(",")
+    }
+
     #[must_use]
     #[inline]
     pub fn repo_env(&self) -> Option<String> {
@@ -59,7 +93,9 @@ pub fn bundle_event_key(label: &str) -> Option<String> {
     Some(format!(":bundles.bzl%{name}"))
 }
 
-const fn capability(command: Command) -> Option<&'static str> {
+#[must_use]
+#[inline]
+pub const fn capability(command: Command) -> Option<&'static str> {
     match command {
         Command::Format => Some("format"),
         Command::Lint => Some("lint"),
@@ -96,6 +132,16 @@ fn bundle_label(capability: &str) -> &'static str {
         "format" => "core/quality:bundles.bzl%format",
         "lint" => "core/quality:bundles.bzl%lint",
         _ => "core/quality:bundles.bzl%typecheck",
+    }
+}
+
+fn check_label(capabilities: &[&str]) -> &'static str {
+    let has = |wanted: &str| capabilities.contains(&wanted);
+    match (has("format"), has("lint"), has("typecheck")) {
+        (true, true, false) => "core/quality:bundles.bzl%check_format_lint",
+        (true, false, true) => "core/quality:bundles.bzl%check_format_typecheck",
+        (false, true, true) => "core/quality:bundles.bzl%check_lint_typecheck",
+        _ => "core/quality:bundles.bzl%check",
     }
 }
 
@@ -140,9 +186,8 @@ pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles 
                 found.providers.push(label);
             }
         }
-        let label = bundle_label(capability);
-        if !found.aspects.contains(&label) {
-            found.aspects.push(label);
+        if !found.capabilities.contains(&capability) {
+            found.capabilities.push(capability);
         }
         for family in families {
             if !found.families.contains(&family) {
@@ -151,6 +196,16 @@ pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles 
         }
     }
     found.families.sort_unstable();
+    found.capabilities.sort_unstable();
+    found.aspects = if found.is_combined() {
+        vec![check_label(&found.capabilities)]
+    } else {
+        found
+            .capabilities
+            .iter()
+            .map(|capability| bundle_label(capability))
+            .collect()
+    };
     found
 }
 
@@ -347,11 +402,7 @@ fn selected_options(
     selection: Selection<'_>,
 ) -> Vec<String> {
     let aspects = bundle_labels(bundles);
-    let mut groups = format!("{OUTPUT_GROUP},{SKIP_OUTPUT_GROUP}");
-    if selection.online {
-        groups.push(',');
-        groups.push_str(LINK_REQUEST_OUTPUT_GROUP);
-    }
+    let groups = bundles.output_groups(selection.online);
     let mut required = shaped_options(&aspects, &groups, bazel_options, bep_path);
     if selection.unsafe_fixes {
         required.push("--aspects_parameters=unsafe_fixes=true".to_owned());
@@ -822,10 +873,23 @@ mod tests {
         };
         let at = aspects_of(&shared);
         assert_eq!(shared[at], format!("--aspects={}", bundle_labels(&union)));
+        assert!(
+            union.aspects == ["core/quality:bundles.bzl%check"],
+            "{union:?}"
+        );
+        assert!(
+            shared.contains(
+                &"--output_groups=dx_results_format,dx_skips_format,dx_results_lint,dx_skips_lint,dx_results_typecheck,dx_skips_typecheck".to_owned()
+            ),
+            "{shared:?}"
+        );
         let without = |argv: &[String], removed: usize| {
             let mut rest = argv.to_vec();
             drop(rest.remove(removed));
-            rest.retain(|arg| !arg.starts_with("--repo_env=DX_QUALITY_SET="));
+            rest.retain(|arg| {
+                !arg.starts_with("--repo_env=DX_QUALITY_SET=")
+                    && !arg.starts_with("--output_groups=")
+            });
             rest
         };
         assert_eq!(without(&shared, at), without(&lint, aspects_of(&lint)));
@@ -860,6 +924,37 @@ mod tests {
                 .contains(&"--output_groups=dx_results,dx_skips,dx_link_requests".to_owned())
         );
         assert!(build(false).contains(&"--output_groups=dx_results,dx_skips".to_owned()));
+    }
+
+    #[test]
+    fn a_combined_bundle_asks_for_each_capability_group_and_lint_link_requests() {
+        let combined = |capabilities: &[&'static str]| Bundles {
+            capabilities: capabilities.to_vec(),
+            ..Bundles::default()
+        };
+        assert_eq!(
+            combined(&["format", "lint"]).output_groups(true),
+            "dx_results_format,dx_skips_format,dx_results_lint,dx_skips_lint,dx_link_requests_lint"
+        );
+        assert_eq!(
+            combined(&["format", "typecheck"]).output_groups(true),
+            "dx_results_format,dx_skips_format,dx_results_typecheck,dx_skips_typecheck"
+        );
+        assert_eq!(
+            combined(&["lint"]).output_groups(true),
+            "dx_results,dx_skips,dx_link_requests"
+        );
+        for (capabilities, label) in [
+            (vec!["format", "lint"], "check_format_lint"),
+            (vec!["format", "typecheck"], "check_format_typecheck"),
+            (vec!["lint", "typecheck"], "check_lint_typecheck"),
+            (vec!["format", "lint", "typecheck"], "check"),
+        ] {
+            assert_eq!(
+                check_label(&capabilities),
+                format!("core/quality:bundles.bzl%{label}")
+            );
+        }
     }
 
     #[test]
@@ -941,14 +1036,8 @@ mod tests {
             &[Command::Format, Command::Lint, Command::Typecheck],
             Some(Consumer { extensions: &rust }),
         );
-        assert_eq!(
-            found.aspects,
-            [
-                "core/quality:bundles.bzl%format",
-                "core/quality:bundles.bzl%lint",
-                "core/quality:bundles.bzl%typecheck",
-            ]
-        );
+        assert_eq!(found.aspects, ["core/quality:bundles.bzl%check"]);
+        assert_eq!(found.capabilities, ["format", "lint", "typecheck"]);
         assert!(found.families.contains(&"rust".to_owned()), "{found:?}");
         assert!(!found.families.contains(&"go".to_owned()), "{found:?}");
         let mut sorted = found.families.clone();
@@ -1003,7 +1092,7 @@ mod tests {
 
     #[test]
     fn bundle_event_keys_match_the_aspect_bazel_reports() {
-        for capability in ["format", "lint", "typecheck"] {
+        for capability in ["format", "lint", "typecheck", "check", "check_format_lint"] {
             let label = format!("core/quality:bundles.bzl%{capability}");
             let key = format!(":bundles.bzl%{capability}");
             assert_eq!(bundle_event_key(&label), Some(key.clone()));
@@ -1068,11 +1157,7 @@ mod tests {
         let aspects = flag(&argv, "--aspects=").expect("aspects");
         assert_eq!(
             aspects,
-            format!(
-                "{},{}",
-                rules_dx_label("core/quality:bundles.bzl%format"),
-                rules_dx_label("core/quality:bundles.bzl%lint")
-            )
+            rules_dx_label("core/quality:bundles.bzl%check_format_lint")
         );
         assert!(!aspects.contains("families/"), "{aspects}");
         let sets: Vec<&String> = argv

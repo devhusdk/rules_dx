@@ -244,11 +244,10 @@ def _worker_args(ctx):
     args.set_param_file_format("multiline")
     return args
 
-def _split_actions(ctx, splits):
-    """Runs split shards as one plan, one exec per toolchain and one parse; a multi-shard batch writes under its shard names."""
-    capability = splits[0].shard.capability
+def _split_actions(ctx, splits, batch):
+    """Runs split shards as one plan, one exec per capability and toolchain and one parse, declaring their files under batch."""
+    capability = "+".join(_union_unique([[split.shard.capability for split in splits]]))
     names = ", ".join([split.shard.name for split in splits])
-    batch = "" if len(splits) == 1 else "+".join([split.shard.name for split in splits]) + "/"
     requests = [split.request_file for split in splits]
     plans = [ctx.actions.declare_file(batch + split.shard.prefix + "-plan.json") for split in splits]
     captures = [ctx.actions.declare_file(batch + split.shard.prefix + "-capture.json") for split in splits]
@@ -267,10 +266,10 @@ def _split_actions(ctx, splits):
         resource_set = dx_quality_worker_resources,
         progress_message = "Dx quality plan " + capability + " (" + names + ") %{label}",
     )
-    by_toolchain = {}
+    by_exec = {}
     for (index, split) in enumerate(splits):
-        by_toolchain.setdefault(str(split.shard.toolchain), []).append(index)
-    for indexes in by_toolchain.values():
+        by_exec.setdefault((split.shard.capability, str(split.shard.toolchain)), []).append(index)
+    for indexes in by_exec.values():
         shards = [splits[index].shard for index in indexes]
         exec_args = _worker_args(ctx)
         for index in indexes:
@@ -285,7 +284,7 @@ def _split_actions(ctx, splits):
             mnemonic = shards[0].mnemonic,
             execution_requirements = quality_execution_requirements("exec"),
             resource_set = dx_quality_resource_set([tier for shard in shards for tier in shard.tiers]),
-            progress_message = "Dx real quality " + capability + " (" + ", ".join([shard.name for shard in shards]) + ") %{label}",
+            progress_message = "Dx real quality " + shards[0].capability + " (" + ", ".join([shard.name for shard in shards]) + ") %{label}",
             toolchain = shards[0].toolchain,
         )
     parse_args = _worker_args(ctx)
@@ -306,6 +305,13 @@ def _split_actions(ctx, splits):
         progress_message = "Dx quality parse " + capability + " (" + names + ") %{label}",
     )
     return [OutputGroupInfo(dx_results = depset([outs[index]]), **split.groups) for (index, split) in enumerate(splits)]
+
+def _self_contained(files, written, binaries, built):
+    """Whether a split reads only sources, the lists its shard wrote and tool binaries, so no build failure elsewhere can block it."""
+    if built:
+        return False
+    known = {f: True for f in written + binaries}
+    return all([f.is_source or f in known for f in files])
 
 def _parse_inputs(files, resolve_depsets):
     """The parse reads the sources, siblings, resolves and the lists naming them, so each must be an input beside the capture."""
@@ -635,8 +641,9 @@ def _staged(known, ws_path):
             return files[ws_path]
     return None
 
-def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_suffix, has_toolchain, shard_name, splits):
+def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_suffix, has_toolchain, shard_name, splits, out_dir):
     what = "real_aspect (" + str(target.label) + ")"
+    stem = out_dir + target.label.name + "-real-" + capability + output_suffix
     (resolved, direct_files, path_to_file) = real_resolved_stages(cfg, target, ctx, capability, what)
     if len(resolved) == 0:
         return []
@@ -674,7 +681,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     if len(unavailable) > 0:
         resolved = [stage for stage in resolved if stage["tool"] not in unavailable]
         notes = real_skip_notes(unavailable, support_unsupported_reasons(unavailable))
-        note_file = ctx.actions.declare_file(target.label.name + "-real-" + capability + output_suffix + "-skips.txt")
+        note_file = ctx.actions.declare_file(stem + "-skips.txt")
         ctx.actions.write(note_file, "\n".join(notes) + "\n")
         skip_groups = {"dx_skips": depset([note_file])}
         if len(resolved) == 0:
@@ -730,6 +737,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     resolve_pairs = {}
     request_resolve_lists = []
     staged_inputs = []
+    built_depsets = []
     resolve_depsets = []
     tool_env_entries = launch.env
     run_tools = launch.run_tools
@@ -746,7 +754,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                 continue
             resolve_pairs[ws_path] = f
         for (index, entry) in enumerate(found.resolve_lists):
-            prefix = target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-resolves-" + str(index)
+            prefix = stem + "-" + tool + "-resolves-" + str(index)
             listed = _resolve_list(ctx, prefix + ".txt", entry.files, entry.map_each)
             request_list = {"extensions": entry.extensions, "list": listed.path}
             inputs.append(listed)
@@ -758,6 +766,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                 list_files.append(roots)
             request_resolve_lists.append(request_list)
             staged_inputs.append(entry.files)
+            built_depsets.append(entry.files)
             resolve_depsets.append(entry.files)
         for (ws_path, error) in found.reserved:
             if _staged([path_to_file, sibling_pairs, resolve_pairs], ws_path) != None:
@@ -828,21 +837,24 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             if len(found.upstream) > 0:
                 upstream_tool_inputs.extend([f for (_, f) in tool_files])
             if found.late_staged:
-                file_lists.append(_staged_file_list(ctx, target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-staged.txt", found.late_staged))
+                file_lists.append(_staged_file_list(ctx, stem + "-" + tool + "-staged.txt", found.late_staged))
                 inputs.append(file_lists[-1])
                 list_files.append(file_lists[-1])
                 staged_inputs.extend(found.late_staged)
+                built_depsets.extend(found.late_staged)
             for (index, (files, map_each)) in enumerate(found.dep_lists):
-                dep_lists.append(_resolve_list(ctx, target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-deps-" + str(index) + ".txt", files, map_each))
+                dep_lists.append(_resolve_list(ctx, stem + "-" + tool + "-deps-" + str(index) + ".txt", files, map_each))
                 inputs.append(dep_lists[-1])
                 list_files.append(dep_lists[-1])
                 staged_inputs.append(files)
+                built_depsets.append(files)
             if found.classpath != None:
-                classpath_lists.append(_classpath_list(ctx, target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-classpath.txt", found.classpath))
+                classpath_lists.append(_classpath_list(ctx, stem + "-" + tool + "-classpath.txt", found.classpath))
                 inputs.append(classpath_lists[-1])
                 inputs.extend(found.classpath.owned)
                 list_files.append(classpath_lists[-1])
                 staged_inputs.extend(found.classpath.runtime + found.classpath.compile + found.classpath.extra)
+                built_depsets.extend(found.classpath.runtime + found.classpath.compile + found.classpath.extra)
         plan_tool_inputs.extend([f for (_, f) in tool_files])
         request_tools[tool] = real_request_tool(
             binary_path = binary_path,
@@ -871,7 +883,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         resolve_lists = request_resolve_lists,
         unsafe_fixes = ctx.attr.unsafe_fixes == "true",
     )
-    prefix = target.label.name + "-real-" + capability + output_suffix
+    prefix = stem
     request_file = ctx.actions.declare_file(prefix + "-request.json")
     ctx.actions.write(output = request_file, content = json.encode(doc))
     shard = struct(
@@ -908,6 +920,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             exec_inputs = exec_inputs,
             parse_inputs = _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + plan_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values() + search_inputs, resolve_depsets),
             groups = groups,
+            self_contained = _self_contained(inputs, list_files + [request_file], tool_binaries.values(), len(built_depsets) + len(upstream_inputs) > 0),
         ))
         return []
     out = ctx.actions.declare_file(shard.prefix + ".pb")
@@ -944,10 +957,12 @@ def real_tool_table_error(cfg):
             return "real aspects: table tool '" + tool + "' has a capability no shard runs"
     return ""
 
+_QUALITY_GROUPS = ["dx_results", "dx_skips", "dx_link_requests", "dx_inputs"]
+
 def real_merged_output_groups(groups):
     """Merges the dx_results, dx_skips, dx_link_requests and dx_inputs output groups of several targets."""
     merged = {}
-    for name in ["dx_results", "dx_skips", "dx_link_requests", "dx_inputs"]:
+    for name in _QUALITY_GROUPS:
         parts = [group[name] for group in groups if name in group]
         if len(parts) > 0:
             merged[name] = depset(transitive = parts)
@@ -964,48 +979,54 @@ def real_member(cfg, shards = None, follows_crate = False):
     """Names the shards of one family config a bundle runs; all of them by default."""
     return struct(cfg = cfg, shards = shards, follows_crate = follows_crate)
 
-def _follow_crate(found, ctx):
-    """Merges the in-workspace crate's output groups into the format results of a test rule."""
+def _follow_crate(found, ctx, multi):
+    """Merges the in-workspace crate's format output groups into the format results of a test rule."""
     crate = _workspace_crate(ctx)
     if crate == None:
         return found
-    merged = real_merged_output_groups(found + [crate[OutputGroupInfo]])
+    crate_groups = crate[OutputGroupInfo]
+    if multi:
+        crate_groups = {name: crate_groups[name + "_format"] for name in _QUALITY_GROUPS if name + "_format" in crate_groups}
+    merged = real_merged_output_groups(found + [crate_groups])
     if len(merged) == 0:
         return found
     return [OutputGroupInfo(**merged)]
 
-def _shard_impl(cfg, shard_name, target, ctx, splits):
+def _shard_impl(cfg, shard_name, target, ctx, splits, out_dir):
     """Runs one shard's pipeline on the target, adding a split shard to splits."""
     shard = cfg.shards[shard_name]
-    return _real_pipeline_action(cfg, target, ctx, shard["capability"], shard["tools"], shard["suffix"], shard["has_toolchain"], shard_name, splits)
+    return _real_pipeline_action(cfg, target, ctx, shard["capability"], shard["tools"], shard["suffix"], shard["has_toolchain"], shard_name, splits, out_dir)
 
 _BUNDLE_SHARED_ATTRS = _REAL_BASE_ATTRS.keys() + ["unsafe_fixes"]
 
-def _bundle_shards(capability, members):
-    """Lists the (cfg, shard name) pairs of the capability, in member order."""
-    pairs = []
-    for member in members:
-        names = member.shards if member.shards != None else member.cfg.shards.keys()
-        pairs += [(member.cfg, name) for name in names if member.cfg.shards[name]["capability"] == capability]
-    return pairs
+def _bundle_shards(capabilities, members):
+    """Lists the (cfg, shard name, follows crate) triples of the capabilities, in capability then member order."""
+    triples = []
+    for capability in capabilities:
+        for member in members:
+            names = member.shards if member.shards != None else member.cfg.shards.keys()
+            triples += [(member.cfg, name, member.follows_crate) for name in names if member.cfg.shards[name]["capability"] == capability]
+    return triples
 
 def _shares_tool_attr(name, shard, other):
     """Whether both shards run the tool that the attr name, or its _config attr, stands for."""
     tool = name[1:-len("_config")] if name.endswith("_config") and name[1:-len("_config")] in shard["tools"] else name[1:]
     return name.startswith("_") and tool in shard["tools"] and tool in other["tools"]
 
-def real_bundle_error(capability, members):
-    """Returns why the members cannot share one bundle aspect, or an empty string."""
-    pairs = _bundle_shards(capability, members)
-    if len(pairs) == 0:
-        return "needs at least one " + capability + " shard"
+def real_bundle_error(capabilities, members):
+    """Returns why the members cannot share one bundle aspect over the capabilities, or an empty string."""
+    triples = _bundle_shards(capabilities, members)
+    for capability in capabilities:
+        if not any([cfg.shards[shard_name]["capability"] == capability for (cfg, shard_name, _) in triples]):
+            return "needs at least one " + capability + " shard"
     owners = {}
     suffixes = {}
-    for (cfg, shard_name) in pairs:
+    for (cfg, shard_name, _) in triples:
         shard = cfg.shards[shard_name]
-        if shard["suffix"] in suffixes:
-            return shard_name + " and " + suffixes[shard["suffix"]] + " share the output suffix " + shard["suffix"]
-        suffixes[shard["suffix"]] = shard_name
+        stem = shard["capability"] + shard["suffix"]
+        if stem in suffixes:
+            return shard_name + " and " + suffixes[stem] + " share the output suffix " + shard["suffix"]
+        suffixes[stem] = shard_name
         for name in shard["attrs"]:
             if name in owners and name not in _BUNDLE_SHARED_ATTRS and not _shares_tool_attr(name, shard, owners[name][1]):
                 return shard_name + " and " + owners[name][0] + " both declare attr " + name
@@ -1034,34 +1055,58 @@ def _union_unique(lists):
                 out.append(value)
     return out
 
-def real_make_bundle_aspect(capability, members):
-    """Builds one aspect that runs the capability shards of several family members."""
-    error = real_bundle_error(capability, members)
+def real_split_groups(splits, crate_shards):
+    """Batches split shards: capabilities that read no other target's outputs share one batch; the rest, and crate-following format, keep their own."""
+    by_capability = {}
+    for split in splits:
+        by_capability.setdefault(split.shard.capability, []).append(split)
+    shared = []
+    own = []
+    for capability, members in by_capability.items():
+        follows = capability == "format" and any([split.shard.name in crate_shards for split in members])
+        if follows or not all([split.self_contained for split in members]):
+            own.append(members)
+        else:
+            shared += members
+    return ([shared] if shared else []) + own
+
+def real_make_bundle_aspect(capabilities, members):
+    """Builds one aspect that runs the shards of the capabilities across several family members."""
+    error = real_bundle_error(capabilities, members)
     if error != "":
         fail("real_make_bundle_aspect: " + error)
-    pairs = _bundle_shards(capability, members)
-    shards = [cfg.shards[shard_name] for (cfg, shard_name) in pairs]
+    triples = _bundle_shards(capabilities, members)
+    shards = [cfg.shards[shard_name] for (cfg, shard_name, _) in triples]
     attrs = {}
     for shard in shards:
         attrs |= shard["attrs"]
-    follows_crate = capability == "format" and any([member.follows_crate for member in members])
-    names = ", ".join([shard_name for (_, shard_name) in pairs])
+    follows_crate = "format" in capabilities and any([member.follows_crate for member in members])
+    crate_shards = {shard_name: True for (_, shard_name, follows) in triples if follows}
+    multi = len(capabilities) > 1
+    out_dir = "+".join(capabilities) + "/" if multi else ""
+    names = ", ".join([shard_name for (_, shard_name, _) in triples])
 
     def _impl(target, ctx):
-        found = []
+        found = {capability: [] for capability in capabilities}
         splits = []
-        for (cfg, shard_name) in pairs:
-            found += _shard_impl(cfg, shard_name, target, ctx, splits)
-        if len(splits) > 0:
-            found += _split_actions(ctx, splits)
-        if len(pairs) > 1:
-            merged = real_merged_output_groups(found)
-            found = [OutputGroupInfo(**merged)] if len(merged) > 0 else []
-        return _follow_crate(found, ctx) if follows_crate else found
+        for (cfg, shard_name, _) in triples:
+            found[cfg.shards[shard_name]["capability"]] += _shard_impl(cfg, shard_name, target, ctx, splits, out_dir)
+        for group in real_split_groups(splits, crate_shards):
+            batch = "" if multi or len(group) == 1 else "+".join([split.shard.name for split in group]) + "/"
+            for (split, info) in zip(group, _split_actions(ctx, group, batch)):
+                found[split.shard.capability].append(info)
+        if follows_crate:
+            found["format"] = _follow_crate(found["format"], ctx, multi)
+        merged = {}
+        for capability in capabilities:
+            suffix = "_" + capability if multi else ""
+            for (name, files) in real_merged_output_groups(found[capability]).items():
+                merged[name + suffix] = files
+        return [OutputGroupInfo(**merged)] if len(merged) > 0 else []
 
     return aspect(
         implementation = _impl,
-        doc = shards[0]["doc"] if len(shards) == 1 else "Bundle of the " + capability + " shards: " + names + ".",
+        doc = shards[0]["doc"] if len(shards) == 1 else "Bundle of the " + "+".join(capabilities) + " shards: " + names + ".",
         attr_aspects = ["aspect_hints", "crate"] if follows_crate else ["aspect_hints"],
         propagation_predicate = real_in_main_repo,
         attrs = attrs,
@@ -1073,7 +1118,7 @@ def real_make_bundle_aspect(capability, members):
 def real_make_aspect(cfg, shard_name):
     """Builds one shard aspect as a bundle of that shard alone."""
     shard = cfg.shards[shard_name]
-    return real_make_bundle_aspect(shard["capability"], [real_member(cfg, [shard_name], shard["capability"] == "format")])
+    return real_make_bundle_aspect([shard["capability"]], [real_member(cfg, [shard_name], shard["capability"] == "format")])
 
 def real_shard_result_stems(cfg):
     """Maps each shard's dx_results stem ("real-" + capability + suffix) to its shard name."""

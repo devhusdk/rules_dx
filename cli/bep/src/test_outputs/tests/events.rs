@@ -1,7 +1,11 @@
 use super::{
     after_undecodable, bep, out_uri, test_result, test_result_with_identity, test_summary,
 };
-use crate::test_outputs::{TestResultFile, TestSummaryRecord, collect_test_events, rule_language};
+use crate::Events;
+use crate::test_outputs::{
+    TestEventScan, TestResultFile, TestSummaryRecord, collect_test_events, rule_language,
+};
+use alloc::collections::BTreeSet;
 
 #[test]
 fn events_capture_result_metadata() {
@@ -266,4 +270,40 @@ fn events_carry_the_test_size_and_timeout_of_each_result() {
     assert_eq!(sized.label, "//a:t");
     assert_eq!(sized.size.as_deref(), Some("large"));
     assert_eq!(sized.timeout_seconds, Some(900));
+}
+
+#[test]
+fn an_incremental_scan_gives_the_whole_stream_records_of_the_asked_labels() {
+    let stream = [
+        test_result_with_identity("//a:t", 1, 1, 1, &[("test.xml", &out_uri("a1.xml"))]),
+        test_result_with_identity("//b:t", 1, 1, 1, &[("test.xml", &out_uri("b.xml"))]),
+        test_result_with_identity("//a:t", 1, 2, 1, &[("test.xml", &out_uri("a2.xml"))]),
+        test_result_with_identity("//a:t", 1, 2, 2, &[("test.xml", &out_uri("a3.xml"))]),
+        test_summary("//a:t", Some(2)),
+        test_summary("//b:t", None),
+    ]
+    .join("\n");
+    let whole = collect_test_events(bep(&stream), || None).expect("whole");
+    let mut scan = TestEventScan::default();
+    let mut events = Events::new(bep(&stream));
+    while let Some((number, event)) = events.next_event().expect("event") {
+        scan.observe(event, number).expect("observe");
+    }
+    let labels = BTreeSet::from(["//a:t".to_owned()]);
+    let asked = scan.events_for(&labels, || None).expect("asked");
+    let want_results: Vec<_> = whole
+        .results
+        .iter()
+        .filter(|result| result.label == "//a:t")
+        .cloned()
+        .collect();
+    let want_summaries: Vec<_> = whole
+        .summaries
+        .iter()
+        .filter(|summary| summary.label == "//a:t")
+        .cloned()
+        .collect();
+    assert_eq!(want_results.len(), 3);
+    assert_eq!(asked.results, want_results);
+    assert_eq!(asked.summaries, want_summaries);
 }

@@ -410,7 +410,7 @@ pub(crate) fn find_first_imports(
 ) -> Result<BTreeMap<String, (String, usize)>, DepcheckError> {
     let skips = skip_names();
     let suffixes = source_suffixes(eco);
-    let mut texts: Vec<(String, String)> = Vec::new();
+    let mut texts: Vec<(String, String, Option<String>)> = Vec::new();
     for file in collect_sources(root, Some(nested))? {
         let Some(owned) = file.file_name().map(|n| n.to_string_lossy().into_owned()) else {
             continue;
@@ -427,7 +427,9 @@ pub(crate) fn find_first_imports(
             continue;
         };
         let rel = file.strip_prefix(root).unwrap_or(&file);
-        texts.push((dx_path::posix(rel), source_text(&bytes)));
+        let text = source_text(&bytes);
+        let folded = (eco == Language::Powershell).then(|| text.to_lowercase());
+        texts.push((dx_path::posix(rel), text, folded));
     }
     let mut out = BTreeMap::new();
     for name in names {
@@ -437,18 +439,13 @@ pub(crate) fn find_first_imports(
         if eco == Language::Haskell {
             forms.extend(haskell::module_prefixes(name));
         }
-        let hits: Vec<&(String, String)> = texts
+        let hits: Vec<&(String, String, Option<String>)> = texts
             .iter()
             .filter(|entry| {
-                let text = &entry.1;
                 if eco == Language::Php {
                     return true;
                 }
-                let haystack = if eco == Language::Powershell {
-                    text.to_lowercase()
-                } else {
-                    text.clone()
-                };
+                let haystack = entry.2.as_ref().unwrap_or(&entry.1);
                 forms.iter().any(|form| haystack.contains(form.as_str()))
             })
             .collect();

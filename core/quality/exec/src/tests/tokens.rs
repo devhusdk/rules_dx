@@ -144,7 +144,7 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
         Root::execroot("/x"),
         Root::short_tmp("/t"),
     ];
-    let cases: [TokenCase<'_>; 12] = [
+    let cases: [TokenCase<'_>; 13] = [
         (
             &windows,
             &windows_replay,
@@ -176,9 +176,16 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
         (
             &windows,
             &windows_replay,
-            r#"{"uri":"C:\/e\/execroot\/_main\/x.cs"}"#,
-            r#"{"uri":"${execroot_json_slashes}\/x.cs"}"#,
-            r#"{"uri":"D:\\x\/x.cs"}"#,
+            r#"{"uri":"file:\/\/\/C:\/e\/execroot\/_main\/x.cs","path":"C:\/e\/execroot\/_main"}"#,
+            r#"{"uri":"file:\/\/\/${execroot_fwd_json_slashes}\/x.cs","path":"${execroot_fwd_json_slashes}"}"#,
+            r#"{"uri":"file:\/\/\/D:\/x\/x.cs","path":"D:\/x"}"#,
+        ),
+        (
+            &windows,
+            &windows_replay,
+            r#"{"artifactLocation":{"uri":"file:///C:/s/dx-scratch-1/A.java"},"base":"file:///c:/e/execroot/_main/","file":"C:\\s\\dx-scratch-1\\A.java"}"#,
+            r#"{"artifactLocation":{"uri":"file:///${scratch_fwd}/A.java"},"base":"file:///${execroot_fwd}/","file":"${scratch_json}\\A.java"}"#,
+            r#"{"artifactLocation":{"uri":"file:///D:/t/dx-scratch-9/A.java"},"base":"file:///D:/x/","file":"D:\\t\\dx-scratch-9\\A.java"}"#,
         ),
         (
             &unix,

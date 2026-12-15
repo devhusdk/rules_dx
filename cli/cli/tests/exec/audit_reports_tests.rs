@@ -18,8 +18,6 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
-const CLEAN_SARIF: &str =
-    r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[]}]}"#;
 const USER_CONFIG: &str = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"example\"]\n";
 
 #[test]
@@ -73,6 +71,67 @@ fn secrets_launch_failure_is_incomplete_without_a_clean_result() {
         incomplete
             .expect("incomplete")
             .contains("failed to launch secrets auditor")
+    );
+}
+
+#[test]
+fn secrets_report_that_cannot_be_read_fails_a_clean_exit() {
+    // gitleaks exits 0 but its report path is a directory, so reading it fails with an error
+    // other than NotFound on every OS.
+    struct DirectoryReport;
+    impl dx_process::Runner for DirectoryReport {
+        fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
+            if var == TOOL_ENV_VAR {
+                dx_process::PinnedVar::Path(PathBuf::from(hermetic_gitleaks()))
+            } else {
+                dx_process::PinnedVar::Unset
+            }
+        }
+        fn run(
+            &self,
+            argv: &[String],
+            _: &Path,
+            _: &[(&str, &str)],
+        ) -> io::Result<dx_process::ChildStatus> {
+            let at = argv
+                .iter()
+                .position(|arg| arg == "--report-path")
+                .expect("--report-path");
+            fs::create_dir_all(&argv[at + 1])?;
+            Ok(dx_process::ChildStatus::new(Some(0i32), None))
+        }
+        fn run_hermetic(
+            &self,
+            argv: &[String],
+            cwd: &Path,
+            env: &[(&str, &str)],
+        ) -> io::Result<dx_process::ChildStatus> {
+            self.run(argv, cwd, env)
+        }
+    }
+    let harness = Harness::new("audit-secrets-unreadable-report");
+    harness.query.script_git(0, "");
+    let bazel = dx_exec_reports::pinned_tool::QueryBazel {
+        query_runner: &harness.query,
+        startup: &[],
+        workspace: &harness.workspace,
+    };
+    let (findings, incomplete, _) = dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
+        bazel: &bazel,
+        nonce: 5,
+        offline: false,
+        pid: 9,
+        query_runner: &harness.query,
+        runner: &DirectoryReport,
+        temp_dir: &harness.temp,
+        workspace: &harness.workspace,
+    });
+    assert!(findings.is_empty(), "{findings:?}");
+    let error = incomplete.expect("an unreadable report is incomplete");
+    assert!(
+        error.contains("cannot read the gitleaks SARIF report")
+            && error.contains("audit-gitleaks-9-5.sarif"),
+        "{error}"
     );
 }
 
@@ -425,6 +484,7 @@ fn secrets_process_status_and_report_content_are_both_authoritative() {
         (Some(0i32), Some("{"), 1i32, "invalid gitleaks SARIF"),
         (Some(1i32), Some("{"), 1i32, "invalid gitleaks SARIF"),
         (Some(1i32), Some(clean), 1i32, "no SARIF results"),
+        (Some(0i32), None, 1i32, "exited 0 without a SARIF report"),
         (Some(1i32), None, 1i32, "without a SARIF report"),
         (Some(7i32), None, 1i32, "exited 7"),
         (None, None, 1i32, "terminated by signal"),

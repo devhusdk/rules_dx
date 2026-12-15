@@ -11,6 +11,7 @@ use dx_plan::resolve::QueryRunner;
 use dx_plan::resolve::exclude;
 use dx_process_core::capture;
 use std::fs;
+use std::io;
 use std::path;
 use std::path::Path;
 use std::path::PathBuf;
@@ -183,10 +184,8 @@ pub fn run_secrets(
         }
         Ok(status) => status,
     };
-    let sarif_text = fs::read(&report_file)
-        .ok()
-        .and_then(|bytes| String::from_utf8(bytes).ok());
-    secrets_outcome(status.code, sarif_text, trust_warning)
+    let sarif = fs::read_to_string(&report_file);
+    secrets_outcome(status.code, &report_file, sarif, trust_warning)
 }
 
 fn finding_diagnostics(
@@ -211,55 +210,41 @@ fn finding_diagnostics(
 
 fn secrets_outcome(
     code: Option<i32>,
-    sarif_text: Option<String>,
+    report: &Path,
+    sarif: io::Result<String>,
     trust_warning: Vec<DiagnosticEvent>,
 ) -> SecretsOutcome {
-    let clean = matches!(code, Some(0i32));
-    match code {
-        Some(0..=2) => {}
-        Some(other) => {
-            return (
-                Vec::new(),
-                Some(format!("secrets auditor exited {other}")),
-                Vec::new(),
-            );
+    let incomplete =
+        |message: String| -> SecretsOutcome { (Vec::new(), Some(message), Vec::new()) };
+    let status = match code {
+        Some(status @ 0..=2) => status,
+        Some(other) => return incomplete(format!("secrets auditor exited {other}")),
+        None => return incomplete("secrets auditor terminated by signal".to_owned()),
+    };
+    let text = match sarif {
+        Ok(text) => text,
+        // gitleaks writes --report-path on every scan it finishes, clean or not, so a missing
+        // report means the scan did not finish and exit 0 alone must not pass the audit.
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return incomplete(format!(
+                "secrets auditor exited {status} without a SARIF report at {}",
+                report.display()
+            ));
         }
-        None => {
-            return (
-                Vec::new(),
-                Some("secrets auditor terminated by signal".to_owned()),
-                Vec::new(),
-            );
+        Err(error) => {
+            return incomplete(format!(
+                "cannot read the gitleaks SARIF report {}: {error}",
+                report.display()
+            ));
         }
-    }
-    let Some(text) = sarif_text else {
-        return if clean {
-            (Vec::new(), None, Vec::new())
-        } else {
-            (
-                Vec::new(),
-                Some("secrets auditor reported leaks-or-errors without a SARIF report".to_owned()),
-                Vec::new(),
-            )
-        };
     };
     let findings = match secrets::triage_sarif(&text) {
         Ok(findings) => findings,
-        Err(detail) => {
-            return (
-                Vec::new(),
-                Some(format!("invalid gitleaks SARIF: {detail}")),
-                Vec::new(),
-            );
-        }
+        Err(detail) => return incomplete(format!("invalid gitleaks SARIF: {detail}")),
     };
     if findings.is_empty() {
-        let message = (!clean).then(|| {
-            format!(
-                "secrets auditor exited {} with no SARIF results",
-                code.unwrap_or(1i32)
-            )
-        });
+        let message = (status != 0i32)
+            .then(|| format!("secrets auditor exited {status} with no SARIF results"));
         return (Vec::new(), message, trust_warning);
     }
     let diagnostics = finding_diagnostics(&findings, trust_warning);

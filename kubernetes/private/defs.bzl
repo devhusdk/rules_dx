@@ -33,7 +33,16 @@ kubernetes_library = rule(
     },
 )
 
+def _lowercase_error(what, basename):
+    """kubeconform lowercases the kind in schema paths, so a capital letter matches only on case-insensitive filesystems."""
+    if basename != basename.lower():
+        return what + " '" + basename + "' must be lowercase; kubeconform looks schemas up by lowercased kind"
+    return ""
+
 def _crd_name_error(basename):
+    case_error = _lowercase_error("CRD schema", basename)
+    if case_error != "":
+        return case_error
     stem = basename[:-len(".json")] if basename.endswith(".json") else ""
     if stem == "" or "_" not in stem:
         return "CRD schema '" + basename + "' must be named <kind>_<version>.json"
@@ -50,6 +59,9 @@ def _kubernetes_schemas_impl(ctx):
     links = []
     seen = {}
     for f in ctx.files.schemas:
+        case_error = _lowercase_error("schema", f.basename)
+        if case_error != "":
+            fail("kubernetes_schemas " + str(ctx.label) + ": " + case_error)
         if f.basename in seen:
             fail("kubernetes_schemas " + str(ctx.label) + ": duplicate schema basename '" + f.basename + "'")
         seen[f.basename] = True
@@ -97,7 +109,7 @@ kubernetes_schemas = rule(
     attrs = {
         "crd_schemas": attr.label_keyed_string_dict(
             allow_files = [".json"],
-            doc = "CRD schema files named <kind>_<version>.json mapped to their API group.",
+            doc = "CRD schema files named <kind>_<version>.json in lowercase, mapped to their API group.",
             default = {},
         ),
         "kubernetes_version": attr.string(
@@ -106,7 +118,7 @@ kubernetes_schemas = rule(
         ),
         "schemas": attr.label_list(
             allow_files = [".json"],
-            doc = "Core schema files named like kubernetes-json-schema, such as deployment-apps-v1.json.",
+            doc = "Core schema files named in lowercase like kubernetes-json-schema, such as deployment-apps-v1.json.",
             default = [],
         ),
         "skip_kinds": attr.string_list(doc = "Resource kinds kubeconform skips.", default = []),

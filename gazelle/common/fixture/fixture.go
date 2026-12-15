@@ -1,4 +1,3 @@
-// Package fixture builds throwaway source trees and runs a gazelle language over them.
 package fixture
 
 import (
@@ -14,7 +13,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
-// Write creates the slash-separated file name under root with content, making parent directories.
 func Write(t testing.TB, root, name, content string) {
 	t.Helper()
 	file := filepath.Join(root, filepath.FromSlash(name))
@@ -26,7 +24,6 @@ func Write(t testing.TB, root, name, content string) {
 	}
 }
 
-// WriteAll calls Write for every name and content in files.
 func WriteAll(t testing.TB, root string, files map[string]string) {
 	t.Helper()
 	for name, content := range files {
@@ -34,7 +31,6 @@ func WriteAll(t testing.TB, root string, files map[string]string) {
 	}
 }
 
-// Args writes files into a temporary repo and returns the GenerateArgs for package rel with regular as its files.
 func Args(t testing.TB, rel string, files map[string]string, regular []string) language.GenerateArgs {
 	t.Helper()
 	root := t.TempDir()
@@ -47,19 +43,16 @@ func Args(t testing.TB, rel string, files map[string]string, regular []string) l
 	}
 }
 
-// GenerateAt runs lang.GenerateRules on package rel of a temporary repo holding files.
 func GenerateAt(t testing.TB, lang language.Language, rel string, files map[string]string, regular []string) language.GenerateResult {
 	t.Helper()
 	return lang.GenerateRules(Args(t, rel, files, regular))
 }
 
-// Generate runs lang.GenerateRules on pkg/demo of a temporary repo holding files, with regular as its files.
 func Generate(t testing.TB, lang language.Language, files map[string]string, regular []string) language.GenerateResult {
 	t.Helper()
 	return GenerateAt(t, lang, "pkg/demo", files, regular)
 }
 
-// GenerateRoot runs lang.GenerateRules on the root package of a temporary repo named repoName holding files.
 func GenerateRoot(t testing.TB, lang language.Language, repoName string, files map[string]string) language.GenerateResult {
 	t.Helper()
 	root := t.TempDir()
@@ -78,7 +71,6 @@ func GenerateRoot(t testing.TB, lang language.Language, repoName string, files m
 	})
 }
 
-// CheckRootLibrary checks that lang turns files into one library of kind named after the repo, or lib, with srcs.
 func CheckRootLibrary(t *testing.T, lang language.Language, kind string, files map[string]string, srcs string) {
 	t.Helper()
 	for _, tc := range []struct{ repoName, want string }{{"demo-repo", "demo_repo"}, {"", "lib"}} {
@@ -92,7 +84,6 @@ func CheckRootLibrary(t *testing.T, lang language.Language, kind string, files m
 	}
 }
 
-// Refusal returns the one failure message lang recorded in common.Errors.
 func Refusal(t testing.TB, lang language.Language) string {
 	t.Helper()
 	lm, ok := lang.(language.LifecycleManager)
@@ -107,7 +98,6 @@ func Refusal(t testing.TB, lang language.Language) string {
 	return got[0].Message
 }
 
-// Refuse generates pkg/demo from files with lang, requires that no rule came out, and returns its Refusal.
 func Refuse(t testing.TB, lang language.Language, files map[string]string, regular []string) string {
 	t.Helper()
 	result := Generate(t, lang, files, regular)

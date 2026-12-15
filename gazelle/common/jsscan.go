@@ -511,8 +511,6 @@ func IncompleteJS(src []byte) bool {
 	return len(stack) > 0
 }
 
-func ScanEmbedded(src []byte, add func(string)) { Scan(src, add) }
-
 func isPrecededByDot(src []byte, pos int) bool {
 	j := pos - 1
 	for j >= 0 && (src[j] == ' ' || src[j] == '\t' || src[j] == '\r' || src[j] == '\n') {

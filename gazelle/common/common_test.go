@@ -119,14 +119,6 @@ func collectScan(src []byte) []string {
 	return out
 }
 
-func collectEmbedded(src []byte) []string {
-	var out []string
-	ScanEmbedded(src, func(spec string) {
-		out = append(out, normalizeJSSpec(spec))
-	})
-	return out
-}
-
 func TestScanPlain(t *testing.T) {
 	got := collectScan([]byte("import hello from \"./hello.js\";\n"))
 	if !reflect.DeepEqual(got, []string{"hello"}) {
@@ -138,10 +130,10 @@ func TestScanEmbedded(t *testing.T) {
 	src := []byte("<template><p>x</p></template><script>import y from \"./why.js\";</script><script setup>import z from \"./zed.js\";</script>")
 	var got []string
 	for _, script := range ExtractScripts(src, TopLevel) {
-		got = append(got, collectEmbedded(script)...)
+		got = append(got, collectScan(script)...)
 	}
 	if !reflect.DeepEqual(got, []string{"why", "zed"}) {
-		t.Fatalf("ScanEmbedded = %q, want [why zed]", got)
+		t.Fatalf("Scan = %q, want [why zed]", got)
 	}
 }
 
@@ -155,9 +147,6 @@ func TestScanTemplateSubstitution(t *testing.T) {
 	for _, tc := range cases {
 		if got := collectScan([]byte(tc.src)); !reflect.DeepEqual(got, []string{"hidden"}) {
 			t.Errorf("Scan %s = %q, want [hidden]", tc.name, got)
-		}
-		if got := collectEmbedded([]byte(tc.src)); !reflect.DeepEqual(got, []string{"hidden"}) {
-			t.Errorf("ScanEmbedded %s = %q, want [hidden]", tc.name, got)
 		}
 	}
 }
@@ -173,8 +162,8 @@ func TestScanEmbeddedNoSemicolons(t *testing.T) {
 		for _, f := range followers {
 			for _, semi := range []string{"", ";"} {
 				src := prefix + semi + "\n" + f.src + semi + "\n"
-				if got := collectEmbedded([]byte(src)); !reflect.DeepEqual(got, []string{f.want}) {
-					t.Errorf("ScanEmbedded %q = %q, want [%s]", src, got, f.want)
+				if got := collectScan([]byte(src)); !reflect.DeepEqual(got, []string{f.want}) {
+					t.Errorf("Scan %q = %q, want [%s]", src, got, f.want)
 				}
 			}
 		}
@@ -191,8 +180,8 @@ func TestScanEmbeddedNoSemicolons(t *testing.T) {
 		{"export type { T } from './t.js'", []string{"t"}},
 	}
 	for _, tc := range cases {
-		if got := collectEmbedded([]byte(tc.src)); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("ScanEmbedded %q = %q, want %q", tc.src, got, tc.want)
+		if got := collectScan([]byte(tc.src)); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("Scan %q = %q, want %q", tc.src, got, tc.want)
 		}
 	}
 }
@@ -229,8 +218,8 @@ func TestScanEmbeddedTricks(t *testing.T) {
 		{"template double quote", "`outer ${\"x\"} inner`; import y from \"./real.js\";", []string{"real"}},
 	}
 	for _, tc := range cases {
-		if got := collectEmbedded([]byte(tc.src)); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("ScanEmbedded %s = %q, want %q", tc.name, got, tc.want)
+		if got := collectScan([]byte(tc.src)); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("Scan %s = %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }

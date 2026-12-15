@@ -7,7 +7,7 @@ import (
 func ParseImports(content []byte, dir string) []common.ImportRef {
 	set := common.RefSet{Dir: dir}
 	for _, region := range extractESMRegions(content) {
-		common.ScanEmbedded(region, set.Add)
+		common.Scan(region, set.Add)
 	}
 	return set.Refs()
 }

@@ -37,7 +37,7 @@ func NewWebComponentLang(name string, exts []string, parseImports func([]byte, s
 func ParseScriptImports(content []byte, dir string) []ImportRef {
 	set := RefSet{Dir: dir}
 	for _, script := range ExtractScripts(content, TopLevel) {
-		ScanEmbedded(script, set.Add)
+		Scan(script, set.Add)
 	}
 	return set.Refs()
 }

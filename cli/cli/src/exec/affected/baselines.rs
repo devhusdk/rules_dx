@@ -16,6 +16,13 @@ pub(super) struct Baselines {
     publish: bool,
     remote: OnceCell<Result<Option<Store>, String>>,
     workspace: PathBuf,
+    workspace_facts: OnceCell<WorkspaceFacts>,
+}
+
+#[derive(Debug)]
+struct WorkspaceFacts {
+    bazel_version: String,
+    module_name: String,
 }
 
 pub(super) struct Loaded {
@@ -62,6 +69,7 @@ impl Baselines {
             publish: publishes(&|name| env::var(name).ok()),
             remote: OnceCell::new(),
             workspace: workspace.to_path_buf(),
+            workspace_facts: OnceCell::new(),
         }
     }
 
@@ -88,14 +96,18 @@ impl Baselines {
             .map(|blob| Loaded { blob, local: false }))
     }
 
-    fn key(&self, baseline: &str) -> Key {
+    pub(super) fn key(&self, baseline: &str) -> Key {
+        let facts = self.workspace_facts.get_or_init(|| WorkspaceFacts {
+            bazel_version: bazel_version(&self.workspace),
+            module_name: module_name(&self.workspace),
+        });
         let env = inherited_env(&self.options, &|name| env::var(name).ok());
         Key::new(&KeyParts {
             baseline,
-            bazel_version: &bazel_version(&self.workspace),
+            bazel_version: &facts.bazel_version,
             env: &env,
             options: &self.options,
-            workspace: &module_name(&self.workspace),
+            workspace: &facts.module_name,
         })
     }
 }

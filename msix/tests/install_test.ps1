@@ -8,6 +8,7 @@ $runfiles = [Runfiles]::Create()
 $case = $env:DX_INSTALL_CASE
 $failures = [System.Collections.Generic.List[string]]::new()
 $windowsPowerShell = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
+$windowsModules = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\Modules'
 $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $userProfile = (Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid").ProfileImagePath
 $aliases = Join-Path $userProfile 'AppData\Local\Microsoft\WindowsApps'
@@ -37,10 +38,13 @@ function Assert-Equal {
 }
 
 function Invoke-Process {
-    param([string]$File, [string[]]$Arguments)
+    param([string]$File, [string[]]$Arguments, [hashtable]$Environment = @{})
     $start = [System.Diagnostics.ProcessStartInfo]::new($File)
     foreach ($argument in $Arguments) {
         $start.ArgumentList.Add($argument)
+    }
+    foreach ($name in $Environment.Keys) {
+        $start.Environment[$name] = $Environment[$name]
     }
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
@@ -51,18 +55,23 @@ function Invoke-Process {
     return [pscustomobject]@{ Exit = $process.ExitCode; Output = $output; Stderr = $errors.Result }
 }
 
+function Invoke-WindowsPowerShell {
+    param([string]$Command)
+    return Invoke-Process -File $windowsPowerShell -Arguments @('-NoLogo', '-NoProfile', '-NonInteractive', '-Command', "Import-Module Appx; $Command") -Environment @{ PSModulePath = $windowsModules }
+}
+
 function Invoke-Appx {
     param([string]$Command)
-    $result = Invoke-Process -File $windowsPowerShell -Arguments @('-NoLogo', '-NoProfile', '-NonInteractive', '-Command', "`$ErrorActionPreference = 'Stop'; $Command")
+    $result = Invoke-WindowsPowerShell -Command "`$ErrorActionPreference = 'Stop'; $Command"
     if ($result.Exit -ne 0) {
         throw "Windows PowerShell failed ($($result.Exit)) running: $Command`n$($result.Stderr)"
     }
     return $result.Output
 }
 
-function Clear-TestPackage {
+function Get-ClearCommand {
     param([string]$Name)
-    Invoke-Appx -Command "Get-AppxPackage -Name '$Name' | Remove-AppxPackage" | Out-Null
+    return "Get-AppxPackage -Name '$Name' | Remove-AppxPackage"
 }
 
 function Test-Install {
@@ -71,10 +80,9 @@ function Test-Install {
     $identity = Get-Content -LiteralPath (Find-Runfile -Paths $Paths -Suffix '.msix.identity.json') -Raw | ConvertFrom-Json -AsHashtable
     $layout = Join-Path $env:TEST_TMPDIR $Label
     [System.IO.Compression.ZipFile]::ExtractToDirectory($package, $layout)
-    Clear-TestPackage -Name $identity.name
+    $clear = Get-ClearCommand -Name $identity.name
     try {
-        Invoke-Appx -Command "Add-AppxPackage -Register '$layout\AppxManifest.xml'" | Out-Null
-        $installed = Invoke-Appx -Command "Get-AppxPackage -Name '$($identity.name)' | Select-Object PackageFullName, PackageFamilyName, PublisherId, Publisher, Version, Architecture, SignatureKind | ConvertTo-Json" | ConvertFrom-Json
+        $installed = Invoke-Appx -Command "$clear; Add-AppxPackage -Register '$layout\AppxManifest.xml' | Out-Null; Get-AppxPackage -Name '$($identity.name)' | Select-Object PackageFullName, PackageFamilyName, PublisherId, Publisher, Version, Architecture, SignatureKind | ConvertTo-Json" | ConvertFrom-Json
         Assert-Equal -Expected $identity.package_full_name -Actual $installed.PackageFullName -What "$Label installed full name"
         Assert-Equal -Expected $identity.package_family_name -Actual $installed.PackageFamilyName -What "$Label installed family name"
         Assert-Equal -Expected $identity.publisher_id -Actual $installed.PublisherId -What "$Label installed publisher id"
@@ -84,9 +92,8 @@ function Test-Install {
         & $Check $identity $run
     }
     finally {
-        Clear-TestPackage -Name $identity.name
+        $left = Invoke-Appx -Command "$clear; @(Get-AppxPackage -Name '$($identity.name)').Count"
     }
-    $left = Invoke-Appx -Command "@(Get-AppxPackage -Name '$($identity.name)').Count"
     Assert-Equal -Expected '0' -Actual $left.Trim() -What "$Label is still installed"
     Assert-That -Condition (-not (Test-Path -LiteralPath (Join-Path $aliases $identity.alias))) -What "$Label alias is still present"
 }
@@ -141,17 +148,16 @@ if ($case -eq 'untrusted') {
     if (-not $signScript.EndsWith('.ps1')) { throw "DX_MSIX_SIGN is not a .ps1: $signScript" }
     $sign = Invoke-Process -File (Get-Process -Id $PID).Path -Arguments @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $signScript, '-Pfx', $pfx, '-Out', $signed)
     Assert-Equal -Expected 0 -Actual $sign.Exit -What "untrusted sign exit ($($sign.Stderr))"
-    Clear-TestPackage -Name $identity.name
+    $clear = Get-ClearCommand -Name $identity.name
     try {
-        $install = Invoke-Process -File $windowsPowerShell -Arguments @('-NoLogo', '-NoProfile', '-NonInteractive', '-Command', "Add-AppxPackage -Path '$signed'")
+        $install = Invoke-WindowsPowerShell -Command "$clear; Add-AppxPackage -Path '$signed'"
         Assert-That -Condition ($install.Exit -ne 0) -What 'a package signed by an untrusted certificate installed'
         Assert-That -Condition ("$($install.Output)$($install.Stderr)".Contains('0x800B0109')) -What "untrusted install error: $($install.Stderr)"
-        $left = Invoke-Appx -Command "@(Get-AppxPackage -Name '$($identity.name)').Count"
-        Assert-Equal -Expected '0' -Actual $left.Trim() -What 'untrusted package is installed'
     }
     finally {
-        Clear-TestPackage -Name $identity.name
+        $left = Invoke-Appx -Command "@(Get-AppxPackage -Name '$($identity.name)').Count; $clear"
     }
+    Assert-Equal -Expected '0' -Actual $left.Trim() -What 'untrusted package is installed'
 }
 
 if ($failures.Count -gt 0) {

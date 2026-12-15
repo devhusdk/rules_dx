@@ -10,13 +10,12 @@ fn connect(addr: &str) -> Result<(), String> {
         .map_err(|err| err.to_string())
 }
 
-fn resolve(host: &str) -> Result<(), String> {
+fn resolve(host: &str) -> Result<String, String> {
     let addrs: Vec<SocketAddr> = (host, 443)
         .to_socket_addrs()
         .map_err(|err| err.to_string())?
         .collect();
-    writeln!(std::io::stdout(), "{addrs:?}").map_err(|err| err.to_string())?;
-    Ok(())
+    Ok(format!("{addrs:?}"))
 }
 
 fn loopback() -> Result<(), String> {
@@ -73,33 +72,45 @@ fn parent() -> Result<(), String> {
     }
 }
 
-fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let result = match *args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        ["connect", addr] => connect(addr),
+fn step(args: &[&str]) -> Result<String, String> {
+    match *args {
+        ["connect", addr] => connect(addr).map(|()| String::new()),
         ["resolve", host] => resolve(host),
-        ["loopback"] => loopback(),
-        ["serve"] => serve(),
-        ["parent"] => parent(),
-        ["read", path] => std::fs::read_to_string(path)
-            .map(|text| drop(writeln!(std::io::stdout(), "{text}")))
-            .map_err(|err| err.to_string()),
+        ["loopback"] => loopback().map(|()| String::new()),
+        ["parent"] => parent().map(|()| String::new()),
+        ["read", path] => std::fs::read_to_string(path).map_err(|err| err.to_string()),
         ["canon", path] => std::fs::canonicalize(path)
-            .map(|real| drop(writeln!(std::io::stdout(), "{}", real.display())))
+            .map(|real| real.display().to_string())
             .map_err(|err| err.to_string()),
         _ => Err(
-            "usage: connect ADDR | resolve HOST | loopback | serve | parent | read PATH | canon PATH"
+            "usage: STEP [+ STEP]..., STEP = connect ADDR | resolve HOST | loopback | parent | read PATH | canon PATH"
                 .to_owned(),
         ),
-    };
-    match result {
-        Ok(()) => {
-            drop(writeln!(std::io::stdout(), "ok"));
-            ExitCode::SUCCESS
-        }
-        Err(err) => {
-            drop(writeln!(std::io::stderr(), "error: {err}"));
-            ExitCode::FAILURE
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["serve"] {
+        return match serve() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                drop(writeln!(std::io::stderr(), "error: {err}"));
+                ExitCode::FAILURE
+            }
+        };
+    }
+    let mut code = ExitCode::SUCCESS;
+    for (index, words) in args.split(|arg| arg == "+").enumerate() {
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        match step(&words) {
+            Ok(payload) => drop(writeln!(std::io::stdout(), "step {index}: ok {payload:?}")),
+            Err(err) => {
+                drop(writeln!(std::io::stdout(), "step {index}: error: {err}"));
+                drop(writeln!(std::io::stderr(), "error: {err}"));
+                code = ExitCode::FAILURE;
+            }
         }
     }
+    code
 }

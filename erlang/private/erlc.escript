@@ -3,6 +3,7 @@
 main(Argv) ->
     {Flags, Srcs} = flags(Argv, []),
     Out = value("out", Flags),
+    ok = filelib:ensure_path(Out),
     Env = case value("erl-libs", Flags) of
         undefined -> [];
         Libs -> [{"ERL_LIBS", Libs}]

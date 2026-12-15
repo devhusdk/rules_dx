@@ -22,13 +22,12 @@ def _replay(ctx, bytecode):
     name = bytecode.label.name
     log = ctx.actions.declare_file("dx_erlc/%s/%s.log" % (name, name))
     status = ctx.actions.declare_file("dx_erlc/%s/%s.exit" % (name, name))
-    out_tree = ctx.actions.declare_directory("dx_erlc/%s/out" % name)
     escript = ctx.attr._escript[DefaultInfo].files_to_run
     args = ctx.actions.args()
     args.add(ctx.file._driver)
     args.add(log, format = "--log=%s")
     args.add(status, format = "--status=%s")
-    args.add(out_tree.path, format = "--out=%s")
+    args.add(log.dirname + "/scratch", format = "--out=%s")
     erlc_arguments(args, info, [opt for opt in info.opts if opt not in ["+warnings_as_errors", "-Werror"]])
     ctx.actions.run(
         mnemonic = "ErlcWarnings",
@@ -37,7 +36,7 @@ def _replay(ctx, bytecode):
         arguments = [args],
         tools = [escript],
         inputs = depset([ctx.file._driver] + info.srcs + info.hdrs + info.beam + info.staged),
-        outputs = [log, status, out_tree],
+        outputs = [log, status],
         resource_set = dx_medium_resources,
         toolchain = _TOOLCHAIN,
     )

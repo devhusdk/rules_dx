@@ -4,7 +4,6 @@ pub mod compose {
     pub use dx_nested_core::compose::*;
 
     use dx_adopt::user_patches::{MODULES, Module, Patch, apply, plan_with};
-    use dx_nested_core::compose::{Composed, consumer_fixtures, module_body};
     use std::fs;
     use std::path::Path;
 

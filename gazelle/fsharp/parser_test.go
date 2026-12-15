@@ -125,6 +125,7 @@ func TestParseReferencedNames(t *testing.T) {
 		{"type variables", "namespace Demo\n\nlet f (x: 'Helper) = x\nlet x' = 1\n", "Demo", []string{"f", "let", "x", "x'"}},
 		{"header lines skipped", "namespace Demo\n\nopen Helper\nopen Acme.Widget\n", "Demo", nil},
 		{"numbers", "namespace Demo\n\nlet n = 1e5 + 0x1F + 2.0\n", "Demo", []string{"let", "n"}},
+		{"interpolation holes", "namespace Demo\n\nlet s = $\"{Helper.run x:N2} {{Ghost.y}}\"\n", "Demo", []string{"Helper", "let", "s", "x"}},
 	} {
 		got := ParseReferencedNames([]byte(tc.src), tc.pkg)
 		if len(got) == 0 && len(tc.want) == 0 {

@@ -730,6 +730,13 @@ func TestMaskFSharpStyle(t *testing.T) {
 		{"operator inside comment", "(* (*) open hidden.C *) open d.E\n", "                        open d.E\n"},
 		{"empty comment", "(**) open d.E\n", "     open d.E\n"},
 		{"unclosed stays", "let c = 'ab\nopen A.B\n", "let c = 'ab\nopen A.B\n"},
+		{"interpolation hole", "let s = $\"n={Helper.run x}\"\n", "let s =      Helper.run x  \n"},
+		{"escaped interpolation braces", "let s = $\"{{Hidden.C}}\"\n", "let s =                \n"},
+		{"interpolation format clause", "let s = $\"{price:N2}\"\n", "let s =    price     \n"},
+		{"verbatim interpolation", "let s = $@\"a\"\"b{Path.Combine(dir, \"x\")}\"\n", "let s =         Path.Combine(dir,    )  \n"},
+		{"at-dollar interpolation", "let s = @$\"{Helper.x}\"\n", "let s =     Helper.x  \n"},
+		{"extended triple interpolation", "let s = $$\"\"\"{lit} {{Real.Ref}}\"\"\"\n", "let s =              Real.Ref     \n"},
+		{"cons in interpolation", "let s = $\"{x :: xs}\"\n", "let s =    x :: xs  \n"},
 	}
 	for _, tc := range cases {
 		if got := string(MaskFSharpStyle([]byte(tc.in))); got != tc.want {

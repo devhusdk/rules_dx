@@ -1611,6 +1611,8 @@ quality_exec_key_rust_format_test(
     name = "quality_exec_key_rust_format_test",
     size = "small",
     plans = 1,
+    # rustfmt loads the toolchain's rustc_driver library at run time.
+    runtime = ["rustc_driver"],
     target_under_test = ":fixture_upstream_rust",
 )
 

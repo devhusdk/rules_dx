@@ -166,11 +166,8 @@ fn a_server_that_starts_during_reclaim_keeps_its_scratch_base() {
 #[derive(Clone, Copy, Debug)]
 enum Blind {
     UnknownServers,
-    #[cfg(unix)]
     LinkedTmp,
-    #[cfg(unix)]
     LinkThroughLinkedTmp,
-    #[cfg(unix)]
     LinkedBaseDir,
 }
 
@@ -178,11 +175,8 @@ enum Blind {
 fn scratch_bases_are_kept_when_reclaim_cannot_vouch_for_them() {
     let blinds = [
         Blind::UnknownServers,
-        #[cfg(unix)]
         Blind::LinkedTmp,
-        #[cfg(unix)]
         Blind::LinkThroughLinkedTmp,
-        #[cfg(unix)]
         Blind::LinkedBaseDir,
     ];
     for blind in blinds {
@@ -195,27 +189,24 @@ fn scratch_bases_are_kept_when_reclaim_cannot_vouch_for_them() {
                 host.ps_missing.store(true, Ordering::SeqCst);
                 scratch_base(&host, &path, "ob_stale", MONTH)
             }
-            #[cfg(unix)]
             Blind::LinkedTmp => {
                 let elsewhere = fixture.cache.join("elsewhere");
                 std::fs::create_dir_all(&elsewhere).expect("elsewhere");
-                std::os::unix::fs::symlink(&elsewhere, path.join(".tmp")).expect("link");
+                dx_os_sys_core::fs::link_dir(&elsewhere, &path.join(".tmp")).expect("link");
                 scratch_base(&host, &path, "ob_stale", MONTH)
             }
-            #[cfg(unix)]
             Blind::LinkThroughLinkedTmp => {
                 let elsewhere = fixture.cache.join("elsewhere");
                 std::fs::create_dir_all(&elsewhere).expect("elsewhere");
-                std::os::unix::fs::symlink(&elsewhere, path.join(".tmp")).expect("link");
+                dx_os_sys_core::fs::link_dir(&elsewhere, &path.join(".tmp")).expect("link");
                 let base = output_base(&path.join(".tmp"), "ob_stale", &path);
                 linked::link_out(&path, &base);
                 base
             }
-            #[cfg(unix)]
             Blind::LinkedBaseDir => {
                 let base = output_base(&fixture.cache.join("elsewhere"), "ob", &path);
                 let alias = fixture.cache.join("alias");
-                std::os::unix::fs::symlink(&base, &alias).expect("alias");
+                dx_os_sys_core::fs::link_dir(&base, &alias).expect("alias");
                 linked::link_out(&path, &alias);
                 base
             }
@@ -291,14 +282,13 @@ fn low_disk_drops_stale_bases_two_levels_inside_any_slot() {
     );
 }
 
-#[cfg(unix)]
 mod linked {
     use super::*;
 
     pub(super) fn link_out(slot: &Path, base: &Path) {
         let out = base.join("execroot").join("_main").join("bazel-out");
         std::fs::create_dir_all(&out).expect("execroot");
-        std::os::unix::fs::symlink(&out, slot.join("bazel-out")).expect("link");
+        dx_os_sys_core::fs::link_dir(&out, &slot.join("bazel-out")).expect("link");
     }
 
     fn linked_base(fixture: &Fixture, slot: &Path, name: &str) -> PathBuf {

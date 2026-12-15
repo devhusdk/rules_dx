@@ -149,9 +149,9 @@ _copy = rule(
     },
 )
 
-def _check_prebuilt(name, erlc_opts, extras):
-    if erlc_opts != None:
-        fail(name + ": erlc_opts cannot be combined with beam_files, hdrs, srcs, priv or license_files")
+def _check_prebuilt(name, beam_files, erlc_opts, extras):
+    if beam_files != None and erlc_opts != None:
+        fail(name + ": erlc_opts cannot be combined with beam_files")
     for attr, value in extras.items():
         if value:
             fail(name + ": " + attr + " cannot be combined with beam_files, hdrs, srcs, priv or license_files")
@@ -185,7 +185,7 @@ def _app(
         license_files = None):
     common = {"tags": tags, "target_compatible_with": target_compatible_with}
     if beam_files != None or hdrs != None or srcs != None or priv != None or license_files != None:
-        _check_prebuilt(name, erlc_opts, {
+        _check_prebuilt(name, beam_files, erlc_opts, {
             "extra_hdrs": extra_hdrs,
             "extra_srcs": extra_srcs,
             "extra_priv": extra_priv,
@@ -195,9 +195,16 @@ def _app(
         erlc_opts = DEFAULT_TEST_ERLC_OPTS if test else DEFAULT_ERLC_OPTS
 
     if beam_files == None:
-        erl = native.glob(["src/**/*.erl"], exclude = extra_srcs, allow_empty = True) + extra_srcs
-        private_hdrs = native.glob(["src/**/*.hrl"], exclude = extra_hdrs, allow_empty = True)
-        public_hdrs = native.glob(["include/**/*.hrl"], exclude = extra_hdrs, allow_empty = True) + extra_hdrs
+        if srcs == None:
+            erl = native.glob(["src/**/*.erl"], exclude = extra_srcs, allow_empty = True) + extra_srcs
+            private_hdrs = native.glob(["src/**/*.hrl"], exclude = extra_hdrs, allow_empty = True)
+        else:
+            erl = [src for src in srcs if not src.endswith((".hrl", ".app.src"))]
+            private_hdrs = [src for src in srcs if src.endswith(".hrl")]
+        if hdrs == None:
+            public_hdrs = native.glob(["include/**/*.hrl"], exclude = extra_hdrs, allow_empty = True) + extra_hdrs
+        else:
+            public_hdrs = hdrs
         srcs = erl + private_hdrs + public_hdrs
         hdrs = private_hdrs + public_hdrs if test else public_hdrs
         bytecode = "test_beam_files" if test else "beam_files"
@@ -277,7 +284,7 @@ def _app(
     )
 
 def erlang_app(name = "erlang_app", **kwargs):
-    """Compiles src/ into ebin/, writes ebin/<app_name>.app and provides ErlangAppInfo."""
+    """Compiles srcs, or src/ when unset, into ebin/, writes ebin/<app_name>.app and provides ErlangAppInfo."""
     _app(False, name = name, **kwargs)
 
 def test_erlang_app(name = "test_erlang_app", **kwargs):

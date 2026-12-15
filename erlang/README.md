@@ -32,7 +32,9 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
 `dx generate` writes an `erlang_app` for each directory that holds a
 `src/*.app.src` or a `rebar.config`.
 
-- `srcs` lists `src/**/*.erl`, `src/**/*.hrl` and `include/**/*.hrl`.
+- `srcs` lists `src/**/*.erl` and `src/**/*.hrl`, and `hdrs` lists
+  `include/**/*.hrl`. The build compiles exactly those files, with the same
+  erlc options as an `erlang_app` that lists no sources.
 - The name, `vsn`, `description` and `mod` come from the `.app.src`.
   The build writes `ebin/<app>.app` from the `.app.src`, keeps all of its
   keys and fills in `modules` and `applications`.

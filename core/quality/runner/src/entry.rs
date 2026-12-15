@@ -207,26 +207,169 @@ pub(crate) fn read_tool_list(
         .collect()
 }
 
+/// The classpath a jar line of a classpath list came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ClasspathRole {
+    /// A jar the target itself compiles; never auxiliary.
+    Owned,
+    /// A jar of the runtime classpath; always auxiliary unless owned.
+    Runtime,
+    /// A jar of the compile classpath; auxiliary unless an owned or runtime jar is its library.
+    Compile,
+    /// A jar added beside the classpath, such as the Android SDK or the JaCoCo runtime.
+    Extra,
+}
+
+/// One `role<TAB>owner<TAB>short_path<TAB>exec` line of a classpath list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ClasspathJar {
+    pub(crate) exec: String,
+    /// The label of the target that made the jar, or empty when it has none.
+    pub(crate) owner: String,
+    pub(crate) role: ClasspathRole,
+    pub(crate) short_path: String,
+}
+
+pub(crate) fn read_classpath_list(
+    tool_id: &str,
+    list: &Path,
+) -> Result<Vec<ClasspathJar>, RunnerError> {
+    let unreadable = |detail: String| RunnerError::UnreadableToolFile {
+        detail,
+        rel: list.display().to_string(),
+        tool: tool_id.to_owned(),
+    };
+    let text = fs::read_to_string(list).map_err(|error| unreadable(error.to_string()))?;
+    let mut jars = Vec::new();
+    for line in text.lines().filter(|line| !line.is_empty()) {
+        let malformed = || {
+            unreadable(format!(
+                "line {line:?} is not role<TAB>owner<TAB>short_path<TAB>exec"
+            ))
+        };
+        let mut fields = line.splitn(4, '\t');
+        let (Some(role), Some(owner), Some(short_path), Some(exec)) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            return Err(malformed());
+        };
+        let role = match role {
+            "owned" => ClasspathRole::Owned,
+            "runtime" => ClasspathRole::Runtime,
+            "compile" => ClasspathRole::Compile,
+            "extra" => ClasspathRole::Extra,
+            _ => return Err(malformed()),
+        };
+        if short_path.is_empty() || exec.is_empty() {
+            return Err(malformed());
+        }
+        jars.push(ClasspathJar {
+            exec: exec.to_owned(),
+            owner: owner.to_owned(),
+            role,
+            short_path: short_path.to_owned(),
+        });
+    }
+    Ok(jars)
+}
+
+/// Names a jar and its header or interface jar alike: its directory and its basename without
+/// the `header_` prefix or the `-hjar`/`-ijar` suffix.
+fn jar_key(short_path: &str) -> String {
+    let (dir, base) = short_path.rsplit_once('/').unwrap_or(("", short_path));
+    let name = base.strip_prefix("header_").unwrap_or(base);
+    let name = ["-hjar.jar", "-ijar.jar"]
+        .iter()
+        .find_map(|suffix| name.strip_suffix(suffix))
+        .map_or_else(|| name.to_owned(), |stem| format!("{stem}.jar"));
+    format!("{dir}/{name}")
+}
+
+/// The auxiliary classpath of a target's owned jars as `dx-<tool>/aux/<index>-<basename>`
+/// (rel, exec) pairs in exec path order.
+///
+/// Analysis hands the transitive runtime and compile classpaths over as depsets, so the dedupe
+/// that keeps a header or interface jar from shadowing its full jar happens here: a compile jar
+/// joins only when no owned or runtime jar shares its key or its owner. Every runtime and extra
+/// jar joins unless the target owns it.
+pub(crate) fn auxiliary_classpath(tool_id: &str, jars: &[ClasspathJar]) -> Vec<(String, String)> {
+    let of = |role: ClasspathRole| jars.iter().filter(move |jar| jar.role == role);
+    let owned: BTreeSet<&str> = of(ClasspathRole::Owned)
+        .map(|jar| jar.exec.as_str())
+        .collect();
+    let mut keys: BTreeSet<String> = BTreeSet::new();
+    let mut owners: BTreeSet<&str> = BTreeSet::new();
+    let mut auxiliary: BTreeMap<&str, &ClasspathJar> = BTreeMap::new();
+    for jar in of(ClasspathRole::Owned).chain(of(ClasspathRole::Runtime)) {
+        if jar.role == ClasspathRole::Runtime {
+            if owned.contains(jar.exec.as_str()) {
+                continue;
+            }
+            _ = auxiliary.insert(&jar.exec, jar);
+        }
+        _ = keys.insert(jar_key(&jar.short_path));
+        if !jar.owner.is_empty() {
+            _ = owners.insert(&jar.owner);
+        }
+    }
+    for jar in of(ClasspathRole::Compile) {
+        if owned.contains(jar.exec.as_str())
+            || auxiliary.contains_key(jar.exec.as_str())
+            || keys.contains(&jar_key(&jar.short_path))
+            || (!jar.owner.is_empty() && owners.contains(jar.owner.as_str()))
+        {
+            continue;
+        }
+        let _unused = auxiliary.insert(&jar.exec, jar);
+    }
+    for jar in of(ClasspathRole::Extra) {
+        if !owned.contains(jar.exec.as_str()) {
+            let _unused = auxiliary.entry(&jar.exec).or_insert(jar);
+        }
+    }
+    auxiliary
+        .values()
+        .enumerate()
+        .map(|(index, jar)| {
+            let basename = jar
+                .short_path
+                .rsplit_once('/')
+                .map_or(jar.short_path.as_str(), |(_, base)| base);
+            (
+                format!("dx-{tool_id}/aux/{index}-{basename}"),
+                jar.exec.clone(),
+            )
+        })
+        .collect()
+}
+
 pub(crate) fn dep_entries(
     tool_id: &str,
     entry: &RequestTool,
     sources: &SourcePaths<'_>,
     staged: &mut BTreeSet<String>,
 ) -> Result<Vec<(String, String)>, RunnerError> {
+    let mut listed = Vec::new();
+    for list in &entry.dep_lists {
+        listed.extend(read_tool_list(tool_id, list)?);
+    }
+    let mut classpath = Vec::new();
+    for list in &entry.classpath_lists {
+        classpath.extend(read_classpath_list(tool_id, list)?);
+    }
+    listed.extend(auxiliary_classpath(tool_id, &classpath));
     let mut dep_execs: BTreeSet<String> = BTreeSet::new();
     let mut out = Vec::new();
-    for list in &entry.dep_lists {
-        for (rel, exec) in read_tool_list(tool_id, list)? {
-            if sources.rels.contains(rel.as_str())
-                || sources.execs.contains(exec.as_str())
-                || dep_execs.contains(&exec)
-                || !staged.insert(rel.clone())
-            {
-                continue;
-            }
-            let _unused = dep_execs.insert(exec.clone());
-            out.push((rel, exec));
+    for (rel, exec) in listed {
+        if sources.rels.contains(rel.as_str())
+            || sources.execs.contains(exec.as_str())
+            || dep_execs.contains(&exec)
+            || !staged.insert(rel.clone())
+        {
+            continue;
         }
+        let _unused = dep_execs.insert(exec.clone());
+        out.push((rel, exec));
     }
     Ok(out)
 }

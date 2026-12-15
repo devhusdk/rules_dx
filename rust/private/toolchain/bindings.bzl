@@ -37,8 +37,8 @@ def rust_toolchain_toolchains(mandatory = True):
     ]
 
 def rust_toolchain_runtime_files(ctx):
-    """Return the files the selected toolchains' rustc, clippy_driver and rustfmt load at run time."""
+    """Return a depset of the files the selected toolchains' rustc, clippy_driver and rustfmt load at run time."""
     rust = _resolved(ctx, RUST_TOOLCHAIN_TYPE)
     clippy = _clippy(ctx, rust)
     rustfmt = _resolved(ctx, RUSTFMT_TOOLCHAIN_TYPE)
-    return depset(transitive = [rust.rustc_lib, clippy.all_files, rustfmt.rustc_lib]).to_list()
+    return depset(transitive = [rust.rustc_lib, clippy.all_files, rustfmt.rustc_lib])

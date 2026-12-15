@@ -59,6 +59,41 @@ class TestUsers:
         module = MODULE.replace('"//patches/bar', '"@rules_dx//patches/bar')
         assert users.patched_modules(module)[1][3] == [("bar", "c.patch")]
 
+    def test_reads_calls_not_text(self) -> None:
+        """Check comments and parentheses in strings do not change what is read."""
+        module = (
+            "# single_version_override(\n"
+            '#     patches = ["//patches/old:x.patch"],\n'
+            "# )\n"
+            "bazel_dep(\n"
+            '    name = "bar",\n'
+            '    version = "3.0)",  # not dev_dependency = True\n'
+            ")\n" + MODULE.replace('bazel_dep(name = "bar", version = "3.0")\n', "")
+        )
+        assert users.patched_modules(module)[1] == (
+            "bar",
+            "3.0)",
+            0,
+            [("bar", "c.patch")],
+            False,
+            False,
+        )
+        assert ("old", "x.patch") not in users.patch_labels(module)
+
+    def test_patch_outside_patches_package(self) -> None:
+        """Check a patch dx generate cannot copy fails with its line."""
+        module = MODULE.replace('"//patches/bar:c.patch"', '"//third_party:c.patch"')
+        with pytest.raises(SystemExit, match=r"MODULE\.bazel:\d+: the bar override"):
+            users.patched_modules(module)
+
+    def test_patches_must_be_a_literal(self) -> None:
+        """Check a computed patches list fails instead of being skipped."""
+        module = MODULE.replace(
+            'patches = ["//patches/bar:c.patch"]', "patches = BAR_PATCHES"
+        )
+        with pytest.raises(SystemExit, match="patches must be a literal"):
+            users.patched_modules(module)
+
     def test_dev_dependency_marks_opt_in(self) -> None:
         """Check dev dependency marks opt in."""
         module = (
@@ -158,7 +193,7 @@ class TestUsers:
         module = Path(os.environ["ROOT_MODULE"]).read_text(encoding="utf-8")
         directories = set(re.findall(r'"//patches/([^:"]+):module_srcs"', build))
         assert len(directories) > MIN_PATCH_DIRECTORIES
-        used = {package for package, _ in users.LABEL.findall(module)}
+        used = {package for package, _ in users.patch_labels(module)}
         assert sorted(directories - used) == [], (
             "patches/ directories no MODULE.bazel label applies"
         )

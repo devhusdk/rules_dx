@@ -126,6 +126,9 @@ struct RequestDoc {
 pub struct RequestTool {
     pub args: Vec<String>,
     pub binary: Option<PathBuf>,
+    /// Lists of `role<TAB>owner<TAB>short_path<TAB>exec` JVM jar lines the runner dedupes
+    /// into the tool's `dx-<tool>/aux/` classpath.
+    pub classpath_lists: Vec<PathBuf>,
     pub config_rel: Option<String>,
     pub dep_lists: Vec<PathBuf>,
     pub dialect: Option<String>,
@@ -170,6 +173,8 @@ struct ToolDoc {
     args: Vec<String>,
     #[serde(default)]
     binary: Option<String>,
+    #[serde(default)]
+    classpath_lists: Vec<String>,
     #[serde(default)]
     config: Option<String>,
     #[serde(default)]
@@ -360,6 +365,7 @@ fn check_tool(
     let search_paths = non_empty_paths("tool search path", tool_id, &doc.search_paths)?;
     let file_lists = non_empty_paths("tool file list", tool_id, &doc.file_lists)?;
     let dep_lists = non_empty_paths("tool dependency list", tool_id, &doc.dep_lists)?;
+    let classpath_lists = non_empty_paths("tool classpath list", tool_id, &doc.classpath_lists)?;
     let path_tools = check_path_tools(tool_id, doc)?;
     if binary.is_none() && upstream.is_empty() {
         return Err(RequestError::ToolWithoutBinary {
@@ -375,6 +381,7 @@ fn check_tool(
         files,
         file_lists,
         dep_lists,
+        classpath_lists,
         env,
         upstream,
         search_paths,

@@ -125,7 +125,7 @@ pub(crate) fn send_kill(target: i32) {
     send(target, SIGKILL);
 }
 
-pub(crate) fn force_stream(_child: &mut Child, target: i32) {
+pub(crate) fn force_stream(_child: &mut Child, _tree: &StreamTree, target: i32) {
     send_kill(target);
 }
 

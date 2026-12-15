@@ -71,17 +71,17 @@ impl Job {
     }
 }
 
-impl Drop for Job {
-    fn drop(&mut self) {
-        if self.descendants == Descendants::Detachable {
-            let _stopped = self.stop_attached();
-        }
-    }
-}
-
 pub(crate) struct OwnedChild {
     child: Child,
     job: Job,
+}
+
+impl Drop for OwnedChild {
+    fn drop(&mut self) {
+        if self.job.descendants == Descendants::Detachable {
+            let _stopped = self.job.stop_attached();
+        }
+    }
 }
 
 impl OwnedChild {
@@ -134,7 +134,7 @@ pub(crate) fn spawn_owned(
 }
 
 pub(crate) struct StreamTree {
-    _job: Option<Job>,
+    job: Job,
 }
 
 pub(crate) fn spawn_streamed(
@@ -143,10 +143,12 @@ pub(crate) fn spawn_streamed(
     held: &[std::fs::File],
 ) -> io::Result<(Child, StreamTree)> {
     use std::os::windows::process::CommandExt as _;
-    if held.is_empty() && !matches!(group, super::Group::Owned) {
-        return Ok((command.spawn()?, StreamTree { _job: None }));
-    }
-    let job = Job::create(Descendants::Owned)?;
+    let descendants = if held.is_empty() && !matches!(group, super::Group::Owned) {
+        Descendants::Detachable
+    } else {
+        Descendants::Owned
+    };
+    let job = Job::create(descendants)?;
     let mut child = command.creation_flags(CREATE_SUSPENDED).spawn()?;
     if let Err(err) = job.start(&child) {
         // LCOV_EXCL_START - reason: Win32 call fails only when the OS is out of resources, issue: 8104
@@ -156,7 +158,7 @@ pub(crate) fn spawn_streamed(
         return Err(err);
         // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
-    Ok((child, StreamTree { _job: Some(job) }))
+    Ok((child, StreamTree { job }))
 }
 
 pub(crate) fn terminate_graceful(owned: &OwnedChild) {
@@ -180,7 +182,8 @@ pub(crate) fn send(_target: i32, _signo: i32) {}
 
 pub(crate) fn send_kill(_target: i32) {}
 
-pub(crate) fn force_stream(child: &mut Child, _target: i32) {
+pub(crate) fn force_stream(child: &mut Child, tree: &StreamTree, _target: i32) {
+    tree.job.stop();
     drop(child.kill());
 }
 

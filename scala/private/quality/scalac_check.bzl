@@ -36,11 +36,11 @@ def wartremover_attr(version):
     return "_wartremover_" + version.replace(".", "_")
 
 def _wartremover(ctx, version, scala3):
-    """Returns (plugin jars, wart list files) for the toolchain's Scala version."""
+    """Returns (plugin jar depset, wart list files) for the toolchain's Scala version."""
     name = wartremover_attr(version)
     if name == None:
         fail("wartremover has no pinned plugin for Scala {}; the supported versions are {}".format(version, ", ".join(_WARTREMOVER_VERSIONS)))
-    jars = getattr(ctx.attr, name)[JavaInfo].transitive_runtime_jars.to_list()
+    jars = getattr(ctx.attr, name)[JavaInfo].transitive_runtime_jars
     return (jars, [ctx.file._warts, ctx.file._warts_scala3 if scala3 else ctx.file._warts_scala2])
 
 def _is_scala3(version):
@@ -189,7 +189,7 @@ def _scalac_check(target, ctx, attrs):
         progress_message = "scalac check %{label}",
         executable = ctx.attr._scalac_check.files_to_run,
         arguments = [args],
-        inputs = depset(sources + srcjars + wart_jars + wart_files, transitive = [classpath, jars.compiler, plugin_jars, analyzer_jars]),
+        inputs = depset(sources + srcjars + wart_files, transitive = [classpath, jars.compiler, plugin_jars, wart_jars, analyzer_jars]),
         outputs = [log],
         execution_requirements = JVM_CHECK_WORKER,
         resource_set = dx_heavy_resources,

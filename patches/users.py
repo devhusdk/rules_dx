@@ -1,30 +1,24 @@
 """Writes the Rust source that embeds the patches dx generate gives consumers."""
 
 import argparse
+import ast
 import json
 import re
 import sys
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 _OVERRIDES = ("single_version_override", "archive_override")
 _DEP = "bazel_dep"
-LABEL = re.compile(r'"(?:@rules_dx)?//patches/([^:"]+):([^"]+\.patch)"')
+_PATCH_LABEL = re.compile(r"(?:@rules_dx)?//patches/([^:]+):(.+\.patch)")
 _RULES_DX_LABEL = re.compile(r'["\']@@?rules_dx\+?//')
 _RULES_DX_DEP = re.compile(r'bazel_dep\([^)]*\bname\s*=\s*["\']rules_dx["\']')
 
 Label = tuple[str, str]
 PatchedModule = tuple[str, str, int, list[Label], bool, bool]
 PlannedModule = tuple[str, str, int, bool, list[Label]]
-
-
-def _group(pattern: str, body: str) -> str:
-    """Return the first group of the pattern's match, which the body must contain."""
-    match = re.search(pattern, body)
-    if match is None:
-        msg = f"{pattern!r} not found in {body!r}"
-        raise ValueError(msg)
-    return str(match.group(1))
+Value = Any
 
 
 def rules_dx_dependencies(patch_text: str) -> list[str]:
@@ -42,57 +36,98 @@ def rules_dx_dependencies(patch_text: str) -> list[str]:
     return found
 
 
-def _bodies(module_text: str, call: str) -> Iterator[str]:
-    """Return the text between the parentheses of each top-level `call` in MODULE."""
-    for start in re.finditer(rf"^{call}\(", module_text, re.MULTILINE):
-        depth = 1
-        quote: str | None = None
-        index = start.end()
-        while depth:
-            char = module_text[index]
-            if quote is not None:
-                if char == "\\":
-                    index += 1
-                elif char == quote:
-                    quote: str | None = None
-            elif char in "\"'":
-                quote = char
-            elif char == "#":
-                index = module_text.index("\n", index)
-            elif char == "(":
-                depth += 1
-            elif char == ")":
-                depth -= 1
-            index += 1
-        yield module_text[start.end() : index - 1]
+def _calls(module_text: str, names: Iterable[str]) -> Iterator[ast.Call]:
+    """Return each top-level call statement of MODULE.bazel to one of names.
+
+    MODULE.bazel is Starlark, whose syntax Python parses.
+    """
+    for statement in ast.parse(module_text).body:
+        if (
+            isinstance(statement, ast.Expr)
+            and isinstance(statement.value, ast.Call)
+            and isinstance(statement.value.func, ast.Name)
+            and statement.value.func.id in names
+        ):
+            yield statement.value
+
+
+def _keywords(call: ast.Call) -> dict[str, ast.expr]:
+    """Return the keyword arguments of a call by name, unevaluated."""
+    return {
+        keyword.arg: keyword.value
+        for keyword in call.keywords
+        if keyword.arg is not None
+    }
+
+
+def _literal(keywords: dict[str, ast.expr], key: str, default: Value = None) -> Value:
+    """Return the literal value of the keyword argument key, or default."""
+    node = keywords.get(key)
+    if node is None:
+        return default
+    try:
+        return ast.literal_eval(node)
+    except ValueError:
+        msg = f"MODULE.bazel:{node.lineno}: {key} must be a literal"
+        raise SystemExit(msg) from None
+
+
+def _patch_label(label: str) -> Label | None:
+    """Return (package, file) of a //patches label, or None for another label."""
+    match = _PATCH_LABEL.fullmatch(label)
+    if match is None:
+        return None
+    return (str(match.group(1)), str(match.group(2)))
+
+
+def patch_labels(module_text: str) -> list[Label]:
+    """Return (package, file) of every //patches label string in MODULE.bazel."""
+    return [
+        label
+        for node in ast.walk(ast.parse(module_text))
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        for label in [_patch_label(node.value)]
+        if label is not None
+    ]
 
 
 def patched_modules(module_text: str) -> list[PatchedModule]:
     """Return [(module, version, strip, [(package, file)], cmds, dev_only)]; dev_only is also true without a bazel_dep."""
     deps: dict[str, tuple[str, bool]] = {}
-    for body in _bodies(module_text, _DEP):
-        name = _group(r'(?<!\w)name = "([^"]+)"', body)
-        version = re.search(r'(?<!\w)version = "([^"]+)"', body)
-        deps[name] = (
-            version.group(1) if version else "",
-            "dev_dependency = True" in body,
+    for call in _calls(module_text, (_DEP,)):
+        keywords = _keywords(call)
+        deps[_literal(keywords, "name", "")] = (
+            _literal(keywords, "version", ""),
+            _literal(keywords, "dev_dependency", default=False) is True,
         )
     found: list[PatchedModule] = []
-    for body in (b for call in _OVERRIDES for b in _bodies(module_text, call)):
-        name = _group(r'module_name = "([^"]+)"', body)
-        labels = LABEL.findall(body)
+    # Every single_version_override before every archive_override, the order
+    # dx generate writes them to consumers in.
+    for call in (c for kind in _OVERRIDES for c in _calls(module_text, (kind,))):
+        keywords = _keywords(call)
+        name = _literal(keywords, "module_name", "")
+        labels: list[Label] = []
+        for patch in _literal(keywords, "patches", []):
+            label = _patch_label(patch)
+            if label is None:
+                msg = (
+                    f"MODULE.bazel:{call.lineno}: the {name} override applies "
+                    f"{patch}, which dx generate cannot copy: "
+                    "put the patch in patches/<module>/"
+                )
+                raise SystemExit(msg)
+            labels.append(label)
         if not labels:
             continue
-        version = re.search(r'(?<!\w)version = "([^"]+)"', body)
-        strip = re.search(r"patch_strip = (\d+)", body)
+        dep_version, dev_only = deps.get(name, ("", True))
         found.append(
             (
                 name,
-                version.group(1) if version else deps.get(name, ("", False))[0],
-                int(strip.group(1)) if strip else 0,
+                _literal(keywords, "version", "") or dep_version,
+                _literal(keywords, "patch_strip", 0),
                 labels,
-                "patch_cmds" in body,
-                deps.get(name, ("", True))[1],
+                "patch_cmds" in keywords,
+                dev_only,
             )
         )
     return found

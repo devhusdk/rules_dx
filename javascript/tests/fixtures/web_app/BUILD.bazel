@@ -227,6 +227,34 @@ failure_test(
     target = ":app_collision",
 )
 
+javascript_web_app(
+    name = "app_shadows_index",
+    assets = {"assets/data.txt": "index.html"},
+    bindgen = "//rust/tests/fixtures/wasm_bindgen:wasm_hello_web",
+    html = ":index.html",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "asset_shadows_app_file_test",
+    expected_failure_substring = "collides with the app's own 'index.html'",
+    target = ":app_shadows_index",
+)
+
+javascript_web_app(
+    name = "app_shadows_snippets",
+    assets = {"assets/data.txt": "snippets/data.txt"},
+    bindgen = "//rust/tests/fixtures/wasm_bindgen:wasm_hello_web",
+    html = ":index.html",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "asset_shadows_snippets_test",
+    expected_failure_substring = "collides with the app's own 'snippets'",
+    target = ":app_shadows_snippets",
+)
+
 javascript_web_server_launcher(
     name = "serve_bad_header",
     app = ":app",

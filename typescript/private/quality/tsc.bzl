@@ -83,12 +83,16 @@ def _tsc_js_run(ctx, target, name, framework, files, base, up):
     args.add("--project", bin_relative(ctx, tsconfig))
     args.add("--pretty", "false")
     npm = [target[JsInfo].npm_sources] if framework != None else []
+
+    # transitive_types carries the declarations of ts_project deps. Without
+    # them an import of a dep resolves to its compiled .js, so the check runs
+    # against inferred types instead of the declared ones.
     js_binary_lib.run_binary_action(
         ctx,
         mnemonic = "TscDiagnostics",
         progress_message = "tsc diagnostics (js) %{label}",
         executable = _launcher(ctx, framework),
-        inputs = depset([tsconfig, defaults, base] + extra, transitive = [target[JsInfo].sources, target[JsInfo].transitive_sources, target[JsInfo].types] + npm),
+        inputs = depset([tsconfig, defaults, base] + extra, transitive = [target[JsInfo].sources, target[JsInfo].transitive_sources, target[JsInfo].transitive_types] + npm),
         outputs = [stdout, status],
         arguments = [args],
         env = {

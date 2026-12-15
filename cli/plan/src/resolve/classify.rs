@@ -359,7 +359,7 @@ pub(crate) fn owners_in_graph(
 ) -> Result<Vec<String>, ResolveError> {
     let labels: Vec<String> = files.iter().map(|file| file.label.clone()).collect();
     graph.require_loaded(labels.iter().map(String::as_str))?;
-    let owners = graph.owners_of(&labels);
+    let owners = graph.file_owners(&labels);
     if owners.is_empty() {
         return Err(no_owner_error(files));
     }
@@ -504,6 +504,76 @@ mod tests {
         expected.extend(strings(&QUERY_FLAGS));
         expected.push("kind('rule', deps(//...))".to_owned());
         assert_eq!(calls[0].0, expected);
+    }
+
+    #[test]
+    fn a_file_shared_with_manual_fixtures_scopes_to_its_regular_owners() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-file-manual-");
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "tool/BUILD.bazel", "").unwrap();
+        write(&workspace, "tool/driver.escript", "x\n").unwrap();
+        write(&workspace, "fixtures/BUILD.bazel", "").unwrap();
+        write(&workspace, "fixtures/only_manual.py", "x = 1\n").unwrap();
+        let query = || {
+            FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
+                graph_rule("//lib:compile", &["//tool:driver.escript"], &[]),
+                graph_rule(
+                    "//fixtures:bad_config_subject",
+                    &["//tool:driver.escript"],
+                    &["manual"],
+                ),
+                graph_rule(
+                    "//fixtures:opted_in",
+                    &["//tool:driver.escript"],
+                    &["dx-clippy-all-hosts"],
+                ),
+                graph_rule(
+                    "//fixtures:negative",
+                    &["//fixtures:only_manual.py"],
+                    &["manual"],
+                ),
+            ]))])
+        };
+        let got = resolve(
+            &strings(&["tool/driver.escript"]),
+            &workspace,
+            &query(),
+            &[],
+        )
+        .expect("resolve");
+        assert_eq!(
+            got.targets,
+            strings(&["//fixtures:opted_in", "//lib:compile"]),
+            "a manual fixture that only carries the tool is not selected"
+        );
+        let only = resolve(
+            &strings(&["fixtures/only_manual.py"]),
+            &workspace,
+            &query(),
+            &[],
+        )
+        .expect("resolve");
+        assert_eq!(
+            only.targets,
+            strings(&["//fixtures:negative"]),
+            "a file owned by nothing but a manual target still resolves to it"
+        );
+        let both = resolve(
+            &strings(&["tool/driver.escript", "fixtures/only_manual.py"]),
+            &workspace,
+            &query(),
+            &[],
+        )
+        .expect("resolve");
+        assert_eq!(
+            both.targets,
+            strings(&[
+                "//fixtures:negative",
+                "//fixtures:opted_in",
+                "//lib:compile"
+            ]),
+            "the manual fallback is per file"
+        );
     }
 
     #[test]

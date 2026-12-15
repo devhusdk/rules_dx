@@ -72,7 +72,11 @@ def real_skip_notes(tools, reasons):
     return notes
 
 def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, what):
-    """Resolves each launched tool's binary, extra inputs, run tools and env from the tool table."""
+    """Resolves each launched tool's binary, extra inputs, run tools and env from the tool table.
+
+    Extra inputs stay depsets: a toolchain's or tool's runfiles can be thousands of
+    files, and every target and shard would otherwise hold its own flat copy.
+    """
     binaries = {}
     extra = {}
     run_tools = []
@@ -96,17 +100,15 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             binaries[tool] = files[0]
         elif kind == "file":
             binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
-            runtime = tool_target[DefaultInfo].default_runfiles.files.to_list()
-            if runtime:
-                extra[tool] = runtime
+            extra[tool] = tool_target[DefaultInfo].default_runfiles.files
         elif kind == "executable":
             if DxUnavailableToolInfo in tool_target:
                 fail(what + ": " + tool + " is unavailable on this execution platform")
             binaries[tool] = quality_tool_executable(getattr(ctx.attr, "_" + tool), flag).executable
             if spec.get("extra") == "files":
-                extra[tool] = tool_target[DefaultInfo].files.to_list()
+                extra[tool] = tool_target[DefaultInfo].files
             elif spec.get("extra") == "runfiles":
-                extra[tool] = tool_target[DefaultInfo].default_runfiles.files.to_list()
+                extra[tool] = tool_target[DefaultInfo].default_runfiles.files
             if spec.get("run_tool", True):
                 run_tools.append((tool, tool_target[DefaultInfo].files_to_run))
         elif "target_tool" in spec:
@@ -337,14 +339,16 @@ def real_context(
         late_inputs = [],
         late_staged = [],
         dep_lists = [],
+        classpath = None,
         upstream = [],
         with_config = None,
         env = [],
         run_tools = [],
         options = {},
         delegated = False):
-    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries and dep_lists (depset, map_each) pairs."""
+    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs and classpath a real_classpath."""
     return struct(
+        classpath = classpath,
         resolved = resolved,
         early_inputs = early_inputs,
         resolve_pairs = resolve_pairs,
@@ -363,6 +367,34 @@ def real_context(
         options = options,
         delegated = delegated,
     )
+
+def real_classpath(owned, runtime = [], compile = [], extra = []):
+    """A JVM classpath the runner stages as dx-<tool>/aux/<index>-<basename> jars.
+
+    owned lists the target's own jars; runtime, compile and extra are lists of depsets. They
+    reach the runner as one lazily written list, and the runner drops the compile jars that
+    share a library with an owned or runtime jar, so analysis never flattens the transitive
+    classpath.
+    """
+    return struct(owned = owned, runtime = runtime, compile = compile, extra = extra)
+
+def _classpath_line(f):
+    return "%s\t%s\t%s" % (str(f.owner) if f.owner != None else "", f.short_path, f.path)
+
+def _classpath_list(ctx, name, classpath):
+    """Writes one `role<TAB>owner<TAB>short_path<TAB>exec` line per classpath jar without flattening the depsets."""
+    out = ctx.actions.declare_file(name)
+    args = ctx.actions.args()
+    args.set_param_file_format("multiline")
+    for (role, files) in [
+        ("owned", depset(classpath.owned)),
+        ("runtime", depset(transitive = classpath.runtime)),
+        ("compile", depset(transitive = classpath.compile)),
+        ("extra", depset(transitive = classpath.extra)),
+    ]:
+        args.add_all(files, map_each = _classpath_line, format_each = role + "\t%s", expand_directories = False, uniquify = True)
+    ctx.actions.write(out, args)
+    return out
 
 def _staged_line(f):
     rel = native_config_scratch_rel(f.short_path)
@@ -755,12 +787,14 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         found = contexts.get(tool)
         file_lists = []
         dep_lists = []
+        classpath_lists = []
         binary_path = None
         if tool not in delegated and cfg.tools[tool]["kind"] != "upstream":
             binary = tool_binaries[tool]
             binary_path = binary.path
             inputs.append(binary)
-            inputs.extend(tool_extra.get(tool, []))
+            if tool in tool_extra:
+                staged_inputs.append(tool_extra[tool])
         tool_files = []
         options = {}
         if found != None:
@@ -803,6 +837,12 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                 inputs.append(dep_lists[-1])
                 list_files.append(dep_lists[-1])
                 staged_inputs.append(files)
+            if found.classpath != None:
+                classpath_lists.append(_classpath_list(ctx, target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-classpath.txt", found.classpath))
+                inputs.append(classpath_lists[-1])
+                inputs.extend(found.classpath.owned)
+                list_files.append(classpath_lists[-1])
+                staged_inputs.extend(found.classpath.runtime + found.classpath.compile + found.classpath.extra)
         plan_tool_inputs.extend([f for (_, f) in tool_files])
         request_tools[tool] = real_request_tool(
             binary_path = binary_path,
@@ -813,6 +853,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             files = [real_request_tool_file(rel, f.path) for (rel, f) in tool_files],
             file_lists = [f.path for f in file_lists],
             dep_lists = [f.path for f in dep_lists],
+            classpath_lists = [f.path for f in classpath_lists],
             env = tool_env_entries.get(tool, []),
             upstream = [f.path for f in (found.upstream if found != None else [])],
             search_paths = options.get("search_paths", []),

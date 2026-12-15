@@ -908,7 +908,7 @@ pub(crate) fn run_streamed_in(
     if let Some(recorder) = lease.as_ref() {
         recorder.record_from_child(&mut command);
     }
-    let (mut child, _tree) = backend::spawn_streamed(&mut command, group, &held)?;
+    let (mut child, tree) = backend::spawn_streamed(&mut command, group, &held)?;
     drop(command);
     if let Some(recorder) = lease.as_ref()
         && let Err(error) = recorder.record_unwritten(child.id().cast_signed())
@@ -937,7 +937,7 @@ pub(crate) fn run_streamed_in(
     if let (StreamOutput::Forward(sink), Some(stderr)) = (spec.stderr, child.stderr.take()) {
         drained.push(copy_out(stderr, sink));
     }
-    let waited = match wait_streamed(&mut child, job.as_ref(), &watch, initial) {
+    let waited = match wait_streamed(&mut child, &tree, job.as_ref(), &watch, initial) {
         Ok(waited) => waited,
         Err(err) => {
             let _taken = job.take();
@@ -986,6 +986,7 @@ fn streamed_command(spec: &StreamSpec) -> io::Result<Command> {
 
 fn wait_streamed(
     child: &mut Child,
+    tree: &backend::StreamTree,
     job: Option<&TerminalJob>,
     watch: &StreamWatch<'_>,
     initial: Option<i32>,
@@ -1003,7 +1004,7 @@ fn wait_streamed(
             Ok(None) => {}
             // LCOV_EXCL_START - reason: try_wait failing on a live child cannot be provoked, issue: 8104
             Err(err) => {
-                backend::force_stream(child, watch.target);
+                backend::force_stream(child, tree, watch.target);
                 return Err(err);
             } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
         }
@@ -1028,7 +1029,7 @@ fn wait_streamed(
         }
         let now = Instant::now();
         if escalate_at.is_some_and(|at| now >= at) {
-            backend::force_stream(child, watch.target);
+            backend::force_stream(child, tree, watch.target);
             escalate_at = None;
             abandon_at = Some(after(now, cleanup.forced));
         }

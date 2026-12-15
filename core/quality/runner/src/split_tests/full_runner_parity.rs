@@ -269,6 +269,7 @@ fn only_tools_that_read_staged_names_have_directories_expanded() {
     let tool = RequestTool {
         args: Vec::new(),
         binary: None,
+        classpath_lists: Vec::new(),
         config_rel: None,
         dep_lists: Vec::new(),
         dialect: None,

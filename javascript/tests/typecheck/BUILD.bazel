@@ -2,6 +2,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//typescript:defs.bzl", "typescript_library")
 load("//typescript/private/quality:tsc_report.bzl", "tsc_report", "tsc_stdout_test")
 
 package(
@@ -32,6 +33,23 @@ js_library(
     deps = ["//:node_modules/vue"],
 )
 
+# parse takes a string only in typed.d.ts; the compiled typed.js leaves the
+# parameter untyped, so the call in use_typed.js is an error only when the
+# checker sees the dep's declarations.
+typescript_library(
+    name = "typed",
+    srcs = ["typed.ts"],
+    declaration = True,
+    transpiler = "tsc",
+    tsconfig = "typed.tsconfig.json",
+)
+
+js_library(
+    name = "ts_dep",
+    srcs = ["use_typed.js"],
+    deps = [":typed"],
+)
+
 [
     tsc_report(
         name = "%s_%s_report" % (case, kind),
@@ -41,6 +59,7 @@ js_library(
     for case in [
         "default_config",
         "loose",
+        "ts_dep",
     ]
     for kind in [
         "stdout",
@@ -75,6 +94,7 @@ js_library(
     for case in [
         "default_config",
         "loose",
+        "ts_dep",
     ]
 ]
 
@@ -97,6 +117,8 @@ js_library(
         diagnostics = {
             "default_config": """implicit_any.js(1,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
 """,
+            "ts_dep": """use_typed.js(3,29): error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
+""",
         }.get(case, ""),
         expected = "%s.stdout.expected" % case,
         report = ":%s_stdout_report" % case,
@@ -104,6 +126,7 @@ js_library(
     for case in [
         "default_config",
         "loose",
+        "ts_dep",
     ]
 ]
 

@@ -17,6 +17,12 @@ _DRIVERS = {
     "staticcheck": "_staticcheck",
 }
 
+_CONFIG_ARGS = {
+    "errcheck": lambda path: ["-exclude=" + path],
+    "govet": lambda path: ["-config=" + path],
+    "staticcheck": lambda path: ["-config", path],
+}
+
 _MNEMONICS = {
     "errcheck": "GoErrcheck",
     "gotype": "GoTypeCheck",
@@ -75,23 +81,17 @@ def _importpath(attrs, ctx):
         return declared
     return "test/" + ctx.label.package + "/" + ctx.label.name
 
-def _bound_config(target, ctx, tool):
-    """Returns the native config of one tool bound to the target, or None."""
+def _bound_configs(target, ctx):
+    """Returns the native configs bound to the target, keyed by driver."""
     flags = [ctx.attr._errcheck_config, ctx.attr._govet_config, ctx.attr._staticcheck_config]
     targets = bound_config_targets(ctx.rule.attr, policy_config_targets(ctx.attr._policy[QualityPolicyInfo], flags), str(target.label))
-    bound = collect_native_configs([], [tool], str(target.label), {name: t[DxNativeConfigInfo] for name, t in targets.items()})
-    return bound.get(tool)
+    return collect_native_configs([], sorted(_CONFIG_ARGS), str(target.label), {name: t[DxNativeConfigInfo] for name, t in targets.items()})
 
-def _tool_arguments(target, ctx, tool):
-    """Returns the driver arguments and extra inputs for one tool."""
-    info = _bound_config(target, ctx, tool)
-    if tool == "staticcheck":
-        if info != None:
-            return (["-config", info.config.path], info.closure)
-    elif tool == "govet" or tool == "errcheck":
-        if info != None:
-            return ([("-exclude=" if tool == "errcheck" else "-config=") + info.config.path], info.closure)
-    return [], depset()
+def _tool_arguments(info, tool):
+    """Returns the driver arguments and extra inputs for one tool and its bound config."""
+    if info == None:
+        return [], depset()
+    return (_CONFIG_ARGS[tool](info.config.path), info.closure)
 
 def _go_analysis_impl(target, ctx):
     attrs = ctx.rule.attr
@@ -153,10 +153,11 @@ def _go_analysis_impl(target, ctx):
     }
     config_file = ctx.actions.declare_file("dx_go_analysis/%s.config.json" % target.label.name)
     ctx.actions.write(config_file, json.encode(config))
+    configs = _bound_configs(target, ctx)
     reports = {}
     for tool in sorted(_DRIVERS):
         report = ctx.actions.declare_file("dx_go_analysis/%s/%s.json" % (tool, target.label.name))
-        (extra_args, extra_inputs) = _tool_arguments(target, ctx, tool)
+        (extra_args, extra_inputs) = _tool_arguments(configs.get(tool), tool)
         ctx.actions.run(
             mnemonic = _MNEMONICS[tool],
             progress_message = tool + " %{label}",

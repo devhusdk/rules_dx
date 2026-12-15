@@ -69,7 +69,7 @@ def _flag(argv, name):
     return argv[argv.index(name) + 1] if name in argv else None
 
 def _summary(env):
-    """Lists each quality action as its mnemonic, shard and result basenames."""
+    """Lists each shard run of a quality action as its mnemonic, shard and result basename."""
     actions = analysistest.target_under_test(env).actions
     parsed = {}
     for action in actions:
@@ -83,11 +83,10 @@ def _summary(env):
     for action in actions:
         if action.mnemonic.startswith("DxRealQuality"):
             outputs = action.outputs.to_list()
-            split = parsed.get(outputs[0].path)
-            if split:
-                shard, result = split
+            splits = [parsed[f.path] for f in outputs if f.path in parsed]
+            for (shard, result) in splits:
                 rows.append(action.mnemonic + " " + shard + " -> " + result)
-            else:
+            if not splits:
                 rows.append(action.mnemonic + " " + _flag(action.argv, "--shard") + " -> " + ",".join([f.basename for f in outputs]))
     return sorted(rows)
 
@@ -128,21 +127,27 @@ def bundle_rows_test(rows, aspects, bundle = False):
 def _one_producer_impl(ctx):
     env = analysistest.begin(ctx)
     producers = {}
-    batched = False
+    batched = {}
     for action in analysistest.target_under_test(env).actions:
-        if action.mnemonic not in ["DxQualityPlan", "DxQualityParse"]:
+        if action.mnemonic not in ["DxQualityPlan", "DxQualityParse", "DxRealQualityLint"]:
             continue
         outputs = sorted([f.path for f in action.outputs.to_list()])
-        batched = batched or len(outputs) > 1
+        if len(outputs) > 1:
+            batched[action.mnemonic] = True
         key = action.mnemonic + " " + " ".join(action.argv) + " -> " + " ".join(outputs)
         for path in outputs:
             if key not in producers.setdefault(path, []):
                 producers[path].append(key)
-    asserts.true(env, batched, "the bundle batches its split shards")
-    asserts.equals(env, [], sorted([path for path, keys in producers.items() if len(keys) > 1]), "plan and parse outputs with more than one producing action")
+    wanted = ["DxQualityPlan", "DxQualityParse"] + (["DxRealQualityLint"] if ctx.attr.exec_batched else [])
+    asserts.equals(env, wanted, [mnemonic for mnemonic in wanted if batched.get(mnemonic)], "the bundle batches its split shards")
+    asserts.equals(env, [], sorted([path for path, keys in producers.items() if len(keys) > 1]), "plan, exec and parse outputs with more than one producing action")
     return analysistest.end(env)
 
-_one_producer_test = analysistest.make(_one_producer_impl, extra_target_under_test_aspects = [_PRODUCER_BUNDLE, real_lint_aspect, real_text_lint_aspect, real_zig_lint_aspect])
+_one_producer_test = analysistest.make(
+    _one_producer_impl,
+    attrs = {"exec_batched": attr.bool(doc = "The split shards share a toolchain, so one exec action runs them all.")},
+    extra_target_under_test_aspects = [_PRODUCER_BUNDLE, real_lint_aspect, real_text_lint_aspect, real_zig_lint_aspect],
+)
 
 _separate_format_test = bundle_rows_test(FORMAT_ROWS, [real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_rust_format_aspect])
 _bundle_format_test = bundle_rows_test(FORMAT_ROWS, [_FORMAT_BUNDLE], bundle = True)
@@ -157,5 +162,5 @@ def bundle_analysis_tests(name):
     _separate_lint_test(name = name + "_separate_lint", target_under_test = target)
     _bundle_lint_test(name = name + "_bundle_lint", target_under_test = target)
     _one_producer_test(name = name + "_one_producer_zig", target_under_test = "//zig/tests/fixtures/hello:greet")
-    _one_producer_test(name = name + "_one_producer_mixed", target_under_test = target)
+    _one_producer_test(name = name + "_one_producer_mixed", target_under_test = target, exec_batched = True)
     native.test_suite(name = name, tests = [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed"])

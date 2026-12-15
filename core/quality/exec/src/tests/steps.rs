@@ -28,6 +28,39 @@ fn cli_writes_the_capture() {
     assert_eq!(capture.runs.len(), 1usize);
     assert_eq!(run_cli(&["--plan".to_owned()]), 1i32);
     assert_eq!(run_cli(&["--bogus".to_owned(), "x".to_owned()]), 1i32);
+    let path = plan_path.to_str().expect("utf8").to_owned();
+    assert_eq!(run_cli(&["--plan".to_owned(), path]), 1i32);
+}
+
+#[test]
+fn cli_writes_one_capture_per_plan_of_a_batch() {
+    let root = temp("cli_batch");
+    let mut argv = Vec::new();
+    let mut captures = Vec::new();
+    for (name, text) in [("a", "A"), ("b", "B")] {
+        let file = format!("{name}.toml");
+        let planned = plan(
+            &root,
+            &[(file.as_str(), text)],
+            vec![stage(&[file.as_str()], None)],
+        );
+        let plan_path = root.join(format!("{name}-plan.json"));
+        fs::write(&plan_path, planned.to_json()).expect("plan");
+        let capture_path = root.join(format!("{name}-capture.json"));
+        argv.extend([
+            "--plan".to_owned(),
+            plan_path.to_str().expect("utf8").to_owned(),
+            "--capture".to_owned(),
+            capture_path.to_str().expect("utf8").to_owned(),
+        ]);
+        captures.push(capture_path);
+    }
+    assert_eq!(run_cli(&argv), 0i32);
+    for capture_path in captures {
+        let capture =
+            Capture::from_json(&fs::read(&capture_path).expect("capture")).expect("parse");
+        assert_eq!(capture.runs.len(), 1usize, "{}", capture_path.display());
+    }
 }
 
 #[test]

@@ -57,14 +57,15 @@ impl ModuleInputCache {
     }
 
     pub(super) fn current(&self) -> Rc<Found> {
-        let stamp = dx_digest::blake3_file(&self.workspace.join(ROOT_LOCK)).ok();
+        let lock = std::fs::read(self.workspace.join(ROOT_LOCK)).ok();
+        let stamp = lock.as_deref().map(dx_digest::blake3);
         let mut found = self.found.borrow_mut();
         if let Some((seen, answer)) = found.as_ref()
             && *seen == stamp
         {
             return Rc::clone(answer);
         }
-        let (hubs, paths) = module_inputs_of(&self.workspace);
+        let (hubs, paths) = module_inputs_of(&self.workspace, lock.as_deref());
         let answer = Rc::new(Found { hubs, paths });
         *found = Some((stamp, Rc::clone(&answer)));
         answer
@@ -175,12 +176,9 @@ pub(super) fn is_workspace_input(path: &str, rc_files: &BTreeSet<String>) -> boo
     ) || is_workspace_rc(path, rc_files)
 }
 
-pub(super) fn watched_lock_files(workspace: &Path) -> Vec<String> {
+pub(super) fn watched_lock_files(lock: &[u8]) -> Vec<String> {
     let mut out = Vec::new();
-    let Ok(text) = std::fs::read_to_string(workspace.join(ROOT_LOCK)) else {
-        return out;
-    };
-    let mut deserializer = serde_json::Deserializer::from_str(&text);
+    let mut deserializer = serde_json::Deserializer::from_slice(lock);
     let parsed = WatchedFiles(&mut out)
         .deserialize(&mut deserializer)
         .and_then(|()| deserializer.end());
@@ -298,7 +296,10 @@ pub(super) fn is_crate_lock_input(extension: Option<&(String, String)>, tag: &st
     })
 }
 
-pub(super) fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
+pub(super) fn module_inputs_of(
+    workspace: &Path,
+    lock: Option<&[u8]>,
+) -> (Vec<Hub>, ModuleInputPaths) {
     use std::fs;
     let hubs_of = |path: &Path| {
         let text = fs::read_to_string(path).ok()?;
@@ -365,7 +366,9 @@ pub(super) fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths)
             inputs.paths.extend([file.path]);
         }
     }
-    inputs.paths.extend(watched_lock_files(workspace));
+    if let Some(lock) = lock {
+        inputs.paths.extend(watched_lock_files(lock));
+    }
     if !segments_ok {
         hubs.clear();
     }

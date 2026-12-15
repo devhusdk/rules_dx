@@ -177,7 +177,7 @@ fn included_segment_crate_hubs_count_as_lock_inputs() {
     .unwrap();
     write(workspace, "deps/BUILD.bazel", "").unwrap();
     write(workspace, "deps/rust.MODULE.bazel", &crate_module()).unwrap();
-    let (hubs, _) = module_inputs_of(workspace);
+    let (hubs, _) = module_inputs_of(workspace, None);
     assert_ne!(
         lock_inputs::classify(Ecosystem::Cargo.lockfile(), &hubs),
         LockKind::Unknown
@@ -203,7 +203,7 @@ fn root_extension_binding_does_not_reach_a_segment() {
         ),
     )
     .unwrap();
-    let (hubs, _) = module_inputs_of(workspace);
+    let (hubs, _) = module_inputs_of(workspace, None);
     assert_eq!(
         lock_inputs::classify(Ecosystem::Cargo.lockfile(), &hubs),
         LockKind::Unknown
@@ -348,8 +348,6 @@ fn a_changed_repo_selects_users_that_reach_it_through_other_external_repos() {
 
 #[test]
 fn watched_lock_files_are_the_main_repo_file_values_of_a_valid_lock() {
-    let scratch = dx_test_scratch::tempdir("dx-changed-watched-lock-");
-    let workspace = scratch.path();
     let lock = r#"{
   "lockFileVersion": 24,
   "FILE:@@//ignored:key": true,
@@ -365,14 +363,17 @@ fn watched_lock_files_are_the_main_repo_file_values_of_a_valid_lock() {
   }
 }
 "#;
-    write(workspace, "MODULE.bazel.lock", lock).unwrap();
-    let mut watched = watched_lock_files(workspace);
+    let mut watched = watched_lock_files(lock.as_bytes());
     watched.sort();
     assert_eq!(watched, strings(&["deps/versions.json", "esc/a.b", "top.txt"]));
-    write(workspace, "MODULE.bazel.lock", &format!("{lock}trailing")).unwrap();
-    assert_eq!(watched_lock_files(workspace), Vec::<String>::new());
-    write(workspace, "MODULE.bazel.lock", lock.trim_end().trim_end_matches('}')).unwrap();
-    assert_eq!(watched_lock_files(workspace), Vec::<String>::new());
+    assert_eq!(
+        watched_lock_files(format!("{lock}trailing").as_bytes()),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        watched_lock_files(lock.trim_end().trim_end_matches('}').as_bytes()),
+        Vec::<String>::new()
+    );
 }
 
 fn watching_lock(file: &str) -> String {

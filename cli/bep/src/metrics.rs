@@ -32,6 +32,7 @@ pub struct MnemonicTime {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BuildTotals {
+    pub bytes_received: Option<u64>,
     pub critical_path_ms: Option<u64>,
     pub mnemonics: Vec<MnemonicTime>,
     pub peak_heap_bytes: Option<u64>,
@@ -113,10 +114,7 @@ pub fn collect_bytes_received<R>(reader: R) -> Option<u64>
 where
     R: BufRead,
 {
-    let stats = last_metrics(reader)?
-        .network_metrics?
-        .system_network_stats?;
-    Some(stats.bytes_recv)
+    collect_build_totals(reader)?.bytes_received
 }
 
 #[must_use]
@@ -148,6 +146,11 @@ fn parse_totals(metrics: &BuildMetrics) -> BuildTotals {
     });
     let timing = metrics.timing_metrics.as_ref();
     BuildTotals {
+        bytes_received: metrics
+            .network_metrics
+            .as_ref()
+            .and_then(|network| network.system_network_stats.as_ref())
+            .map(|stats| stats.bytes_recv),
         critical_path_ms: timing
             .and_then(|times| times.critical_path_time.as_ref())
             .map(|time| duration_ms(Some(time))),

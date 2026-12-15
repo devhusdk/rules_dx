@@ -671,12 +671,10 @@ pub(super) fn announce_profile(
         remote: count.remote,
         local: count.local,
     });
-    let bytes = bep
-        .and_then(open_bep)
-        .and_then(|file| dx_bep::collect_bytes_received(BufReader::new(file)));
     let totals = bep
         .and_then(open_bep)
         .and_then(|file| dx_bep::collect_build_totals(BufReader::new(file)));
+    let bytes = totals.as_ref().and_then(|found| found.bytes_received);
     let parsed = profile_report::read_trace(Path::new(trace))
         .map_err(|error| error.to_string())
         .and_then(|text| {

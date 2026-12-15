@@ -1,5 +1,6 @@
 use core::fmt::Display;
 use core::time::Duration;
+use std::collections::BTreeSet;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
@@ -33,6 +34,7 @@ fn bad(message: impl Display) -> io::Error {
 pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
     let mut opa_name: Option<String> = None;
     let mut files: Vec<(String, String)> = Vec::new();
+    let mut dests: BTreeSet<&str> = BTreeSet::new();
     for line in text.lines().filter(|line| !line.is_empty()) {
         if let Some(value) = line.strip_prefix("opa=") {
             if value.is_empty() || opa_name.is_some() {
@@ -47,7 +49,7 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
             if key.is_empty() {
                 return Err(bad(format!("file line has an empty key: {line}")));
             }
-            if files.iter().any(|entry| entry.1 == dest) {
+            if !dests.insert(dest) {
                 return Err(bad(format!("duplicate destination {dest}")));
             }
             files.push((key.to_owned(), dest.to_owned()));

@@ -226,7 +226,6 @@ fn evict(root: &Path, limit: u64, held: &[Holds], tag: &str) {
     }
 }
 
-/// Renames `from`, granting the owner write bit Linux needs to reparent a read-only cached repo.
 fn move_entry(from: &Path, to: &Path) -> io::Result<()> {
     match fs::rename(from, to) {
         #[cfg(unix)]

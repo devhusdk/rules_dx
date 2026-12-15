@@ -4035,6 +4035,9 @@ LANGS = json.decode("""{
           "lock": "terraform.lock.json",
           "manifest": "*.tf",
           "resolver": "@rules_dx//terraform/private/tools/lock",
+          "sources": [
+            "*.tf.json"
+          ],
           "state": ".terraform.lock.hcl",
           "tag": "lock"
         }

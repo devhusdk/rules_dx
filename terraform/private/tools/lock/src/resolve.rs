@@ -4,6 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::fs;
 use std::io::{self, Write as _};
+use std::iter::Peekable;
+use std::path::{Path, PathBuf};
+use std::str::Chars;
 
 use dx_lock::{
     Archive, Download as _, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
@@ -22,6 +25,8 @@ const PLATFORMS: [(&str, &str, &str); 6] = [
 ];
 
 type Candidate = (Version, String, Vec<(String, String)>);
+
+type Parse = fn(&str) -> Result<Vec<Requirement>, Error>;
 
 pub trait Registry {
     fn get(&self, url: &str) -> Result<Vec<u8>, Error>;
@@ -69,6 +74,7 @@ pub struct Requirement {
 
 pub struct Terraform<'a> {
     registry: &'a dyn Registry,
+    sources: Vec<String>,
     state: String,
 }
 
@@ -76,6 +82,7 @@ impl fmt::Debug for Terraform<'_> {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Terraform")
+            .field("sources", &self.sources)
             .field("state", &self.state)
             .finish_non_exhaustive()
     }
@@ -92,6 +99,7 @@ impl<'a> Terraform<'a> {
     pub fn new(registry: &'a dyn Registry, hub: &dx_families::Hub) -> Self {
         Self {
             registry,
+            sources: hub.sources.clone(),
             state: hub.state.clone().unwrap_or_default(),
         }
     }
@@ -138,7 +146,10 @@ impl<'a> Terraform<'a> {
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
             ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
+            manifest: core::iter::once(&hub.manifest)
+                .chain(&hub.sources)
+                .cloned()
+                .collect(),
             state: hub.state.iter().cloned().collect(),
         }
     }
@@ -227,7 +238,7 @@ impl Resolver for Terraform<'_> {
 
     #[inline]
     fn sources(&self) -> Vec<String> {
-        Vec::new()
+        self.sources.clone()
     }
 }
 
@@ -249,6 +260,23 @@ fn uncommented(text: &str) -> String {
                 }
                 out.push(' ');
             }
+            '<' if chars.peek() == Some(&'<') => {
+                let mut probe = chars.clone();
+                let _second = probe.next();
+                if let Some(body) = heredoc(&mut probe) {
+                    chars = probe;
+                    out.push('"');
+                    for next in body.chars() {
+                        if matches!(next, '\\' | '"') {
+                            out.push('\\');
+                        }
+                        out.push(next);
+                    }
+                    out.push('"');
+                } else {
+                    out.push(ch);
+                }
+            }
             '"' => {
                 out.push(ch);
                 while let Some(next) = chars.next() {
@@ -264,6 +292,42 @@ fn uncommented(text: &str) -> String {
         }
     }
     out
+}
+
+fn heredoc(chars: &mut Peekable<Chars<'_>>) -> Option<String> {
+    let _indented = chars.next_if_eq(&'-');
+    let mut marker: String = chars
+        .next_if(|ch| ch.is_alphabetic() || *ch == '_')
+        .into_iter()
+        .collect();
+    if marker.is_empty() {
+        return None;
+    }
+    while let Some(next) = chars.next_if(|ch| ch.is_alphanumeric() || matches!(*ch, '_' | '-')) {
+        marker.push(next);
+    }
+    let _carriage = chars.next_if_eq(&'\r');
+    let _newline = chars.next_if_eq(&'\n')?;
+    let mut body = String::new();
+    loop {
+        let mut line = String::new();
+        let mut ended = false;
+        for next in chars.by_ref() {
+            if next == '\n' {
+                ended = true;
+                break;
+            }
+            line.push(next);
+        }
+        if line.trim_end_matches('\r').trim_start() == marker {
+            return Some(body);
+        }
+        if !ended {
+            return None;
+        }
+        body.push_str(&line);
+        body.push('\n');
+    }
 }
 
 fn skip_line(chars: &mut impl Iterator<Item = char>, out: &mut String) {
@@ -376,6 +440,52 @@ pub fn requirements(text: &str) -> Result<Vec<Requirement>, Error> {
     Ok(found)
 }
 
+#[inline]
+pub fn json_requirements(text: &str) -> Result<Vec<Requirement>, Error> {
+    let root: serde_json::Value =
+        serde_json::from_str(text).map_err(|error| Error::new(format!("not JSON: {error}")))?;
+    let mut found = Vec::new();
+    for terraform in json_blocks(root.get("terraform")) {
+        for providers in json_blocks(terraform.get("required_providers")) {
+            for (name, value) in providers.iter().filter(|entry| entry.0 != "//") {
+                let (source, constraint) = match *value {
+                    serde_json::Value::String(ref constraint) => (None, constraint.as_str()),
+                    serde_json::Value::Object(ref fields) => (
+                        fields.get("source").and_then(serde_json::Value::as_str),
+                        fields
+                            .get("version")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or_default(),
+                    ),
+                    _ => {
+                        return Err(Error::new(format!(
+                            "provider {name}: want a version string or an object, got {value}"
+                        )));
+                    }
+                };
+                found.push(Requirement {
+                    constraint: constraint.to_owned(),
+                    source: source_address(name, source)?,
+                });
+            }
+        }
+    }
+    Ok(found)
+}
+
+fn json_blocks(
+    value: Option<&serde_json::Value>,
+) -> Vec<&serde_json::Map<String, serde_json::Value>> {
+    match value {
+        Some(serde_json::Value::Object(body)) => vec![body],
+        Some(serde_json::Value::Array(bodies)) => bodies
+            .iter()
+            .filter_map(serde_json::Value::as_object)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn entries(block: &[Token]) -> Result<Vec<Requirement>, Error> {
     let mut out = Vec::new();
     let mut cursor = 0;
@@ -482,14 +592,14 @@ fn text<'a>(value: &'a serde_json::Value, key: &str, what: &str) -> Result<&'a s
 fn read_requirements(scratch: &Scratch) -> Result<BTreeMap<String, BTreeSet<String>>, Error> {
     let entries = fs::read_dir(scratch.set())
         .map_err(|error| Error::new(format!("{}: {error}", scratch.set().display())))?;
-    let mut files: Vec<_> = entries
+    let mut files: Vec<(PathBuf, Parse)> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "tf"))
+        .filter_map(|path| parser(&path).map(|parse| (path, parse)))
         .collect();
-    files.sort();
+    files.sort_by(|left, right| left.0.cmp(&right.0));
     let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for file in files {
+    for (file, parse) in files {
         let shown = file
             .file_name()
             .unwrap_or_default()
@@ -498,7 +608,7 @@ fn read_requirements(scratch: &Scratch) -> Result<BTreeMap<String, BTreeSet<Stri
         let source =
             fs::read_to_string(&file).map_err(|error| Error::new(format!("{shown}: {error}")))?;
         for requirement in
-            requirements(&source).map_err(|error| Error::new(format!("{shown}: {error}")))?
+            parse(&source).map_err(|error| Error::new(format!("{shown}: {error}")))?
         {
             let constraints = found.entry(requirement.source).or_default();
             if !requirement.constraint.is_empty() {
@@ -507,6 +617,18 @@ fn read_requirements(scratch: &Scratch) -> Result<BTreeMap<String, BTreeSet<Stri
         }
     }
     Ok(found)
+}
+
+fn parser(path: &Path) -> Option<Parse> {
+    let extension = path.extension()?;
+    if extension == "tf" {
+        return Some(requirements);
+    }
+    let stem = Path::new(path.file_stem()?);
+    if extension == "json" && stem.extension().is_some_and(|inner| inner == "tf") {
+        return Some(json_requirements);
+    }
+    None
 }
 
 #[must_use]

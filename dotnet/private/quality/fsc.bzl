@@ -89,7 +89,6 @@ def _fsc_impl(target, ctx):
 
     log = ctx.actions.declare_file("dx_fsc/%s/%s.log" % (target.label.name, tfm))
     status = ctx.actions.declare_file("dx_fsc/%s/%s.exit" % (target.label.name, tfm))
-    out_tree = ctx.actions.declare_directory("dx_fsc/%s/%s.out" % (target.label.name, tfm))
 
     debug = ctx.var["COMPILATION_MODE"] in ["dbg", "fastbuild"]
     args = ctx.actions.args()
@@ -114,7 +113,7 @@ def _fsc_impl(target, ctx):
         args.add_all(["--optimize-", "--define:TRACE", "--define:DEBUG", "--tailcalls-"])
     else:
         args.add_all(["--optimize+", "--define:TRACE", "--define:RELEASE"])
-    args.add("%s/%s.dll" % (out_tree.path, assembly_name), format = "--out:%s")
+    args.add("%s/%s.out/%s.dll" % (log.dirname, tfm, assembly_name), format = "--out:%s")
     args.add_all(depset(transitive = [framework_files, refs]), format_each = "-r:%s")
     args.add_all(ctx.rule.files.srcs)
     args.add_all(framework_preprocessor_symbols(tfm) + list(attrs.defines), format_each = "-d:%s")
@@ -139,12 +138,12 @@ def _fsc_impl(target, ctx):
         executable = ctx.executable._capture,
         arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--relativize", "--", wrapper.path, runtime.path, fsc.path, args],
         inputs = inputs,
-        outputs = [log, status, out_tree],
+        outputs = [log, status],
         env = {"DOTNET_CLI_HOME": runtime.dirname},
         resource_set = dx_heavy_resources,
         toolchain = _TOOLCHAIN,
     )
-    return [FscInfo(logs = [log], statuses = [status], tfms = [tfm]), OutputGroupInfo(dx_fsc_out = [out_tree])]
+    return [FscInfo(logs = [log], statuses = [status], tfms = [tfm])]
 
 fsc_aspect = aspect(
     implementation = _fsc_impl,

@@ -101,6 +101,7 @@ def _elixir_stdlib_impl(ctx):
             srcs = [],
             deps = [],
             lib_root = lib.lib_root,
+            lib_runfiles_root = lib.lib_runfiles_root,
             lib = lib.lib,
         ),
     ]
@@ -128,6 +129,7 @@ def _elixir_app_info_impl(ctx):
             srcs = ctx.files.srcs,
             deps = flat_deps(ctx.attr.deps),
             lib_root = lib.lib_root,
+            lib_runfiles_root = lib.lib_runfiles_root,
             lib = lib.lib,
         ),
         DefaultInfo(files = depset(ctx.files.beam), runfiles = runfiles),

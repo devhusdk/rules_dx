@@ -6,7 +6,7 @@ main([Mode | Argv]) ->
     ok = io:setopts(standard_io, [{encoding, latin1}]),
     Flags = [flag(Arg) || Arg <- Argv],
     Root = filename:join(os:getenv("TEST_SRCDIR"), os:getenv("TEST_WORKSPACE")),
-    setup(Mode, Root, Flags),
+    setup(Mode, Flags),
     halt(run(Mode, Root, Flags)).
 
 flag("--" ++ Flag) ->
@@ -21,14 +21,14 @@ value(Key, Flags) ->
 values(Key, Flags) ->
     [V || {K, V} <- Flags, K =:= Key].
 
-setup(Mode, Root, Flags) ->
+setup(Mode, Flags) ->
     case os:type() of
         {win32, _} -> ok;
         _ -> os:putenv("HOME", os:getenv("TEST_TMPDIR"))
     end,
-    case value("erl_libs", Flags) of
-        undefined -> ok;
-        Libs -> os:putenv("ERL_LIBS", filename:nativename(filename:join(Root, Libs)))
+    case values("erl_lib", Flags) of
+        [] -> ok;
+        Libs -> os:putenv("ERL_LIBS", erl_libs(Libs))
     end,
     lists:foreach(
         fun(Env) ->
@@ -47,6 +47,18 @@ setup(Mode, Root, Flags) ->
         {"ct", Status} when Status =/= false -> ok = file:write_file(Status, <<>>);
         _ -> ok
     end.
+
+%% Each application links itself into an ERL_LIBS root of its own, named
+%% below the runfiles root, so ERL_LIBS lists one root per application.
+erl_libs(Libs) ->
+    Separator = case os:type() of
+        {win32, _} -> ";";
+        _ -> ":"
+    end,
+    lists:flatten(lists:join(Separator, [filename:nativename(runfile(Lib)) || Lib <- Libs])).
+
+runfile(Path) ->
+    filename:join(os:getenv("TEST_SRCDIR"), Path).
 
 expand(Text) ->
     lists:flatten(expand_chars(Text)).
@@ -77,8 +89,8 @@ package_dir(Root, Flags) ->
 covering(Flags) ->
     value("coverage", Flags) =:= true andalso os:getenv("COVERAGE", "") =/= "".
 
-cover_dirs(Root, Flags) ->
-    [filename:join(Root, Dir) || Dir <- values("cover_dir", Flags)].
+cover_dirs(Flags) ->
+    [runfile(Dir) || Dir <- values("cover_dir", Flags)].
 
 pa_args(Flags) ->
     lists:append([["-pa", Dir] || Dir <- values("pa", Flags)]).
@@ -99,7 +111,7 @@ run("eunit", Root, Flags) ->
     Out = os:getenv("COVERAGE_OUTPUT_FILE"),
     Expr = case covering(Flags) of
         true ->
-            Dirs = lists:join(",", [io_lib:write_string(D) || D <- cover_dirs(Root, Flags)]),
+            Dirs = lists:join(",", [io_lib:write_string(D) || D <- cover_dirs(Flags)]),
             [
                 "[case cover:compile_beam_directory(D) of {error, _} -> halt(1); _ -> ok end || D <- [",
                 Dirs,
@@ -174,7 +186,7 @@ ct_run(Root, Filter, Logdir, Flags) ->
             Spec = filename:join(os:getenv("TEST_UNDECLARED_OUTPUTS_DIR"), "ct.cover.spec"),
             Terms = [
                 {incl_app, list_to_atom(App), details},
-                {incl_dirs, cover_dirs(Root, Flags)},
+                {incl_dirs, cover_dirs(Flags)},
                 {export, filename:join([os:getenv("COVERAGE_OUTPUT_FILE")])}
             ],
             ok = file:write_file(Spec, [io_lib:format("~tp.~n", [T]) || T <- Terms]),

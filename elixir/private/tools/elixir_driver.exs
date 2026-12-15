@@ -29,7 +29,7 @@ defmodule DxElixirDriver do
   end
 
   def main(["ex_unit" | args]) do
-    config = parse(args, %{stage: [], opts: [], requires: [], package: ""})
+    config = parse(args, %{stage: [], opts: [], requires: [], package: "", erl_libs: []})
     tmp = System.fetch_env!("TEST_TMPDIR")
 
     for {dest, src} <- config.stage do
@@ -42,7 +42,9 @@ defmodule DxElixirDriver do
     File.mkdir_p!(dir)
     bins = [Path.join(elixir_root(), "bin"), Path.join(to_string(:code.root_dir()), "bin")]
     path = Enum.join(bins ++ [System.get_env("PATH", "")], path_separator())
-    env = [{"HOME", dir}, {"PATH", path}]
+    # Each application links itself into an ERL_LIBS root of its own, named below the runfiles root.
+    srcdir = System.fetch_env!("TEST_SRCDIR")
+    env = [{"HOME", dir}, {"PATH", path} | erl_libs_env(Enum.map(config.erl_libs, &Path.join(srcdir, &1)))]
     requires = Enum.flat_map(config.requires, &["-r", &1])
 
     port =
@@ -72,6 +74,7 @@ defmodule DxElixirDriver do
   defp parse([], config), do: config
   defp parse(["--stage", dest, src | rest], config), do: parse(rest, %{config | stage: config.stage ++ [{dest, src}]})
   defp parse(["--package", package | rest], config), do: parse(rest, %{config | package: package})
+  defp parse(["--erl-lib", dir | rest], config), do: parse(rest, %{config | erl_libs: config.erl_libs ++ [dir]})
   defp parse(["--opt", opt | rest], config), do: parse(rest, %{config | opts: config.opts ++ [opt]})
   defp parse(["--require", file | rest], config), do: parse(rest, %{config | requires: config.requires ++ [file]})
 

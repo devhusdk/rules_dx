@@ -3,7 +3,7 @@ load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
 load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("@rules_dx//elixir/private/toolchain:pins.bzl", "ELIXIR_VERSION")
 load("@rules_dx//erlang/private/toolchain:pins.bzl", "OTP_RELEASE")
-load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_beam_info_test")
+load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_beam_info_test", "erlang_test_erl_libs_test")
 
 elixir_app(
     name = "erlang_app",
@@ -43,6 +43,16 @@ elixir_test(
         ":erlang_app",
         ":test_support",
     ],
+)
+
+erlang_test_erl_libs_test(
+    name = "probe_test_erl_libs_test",
+    roots = [
+        "_main/elixir/tests/fixtures/runtime/dx_erl_libs/erlang_app_upstream",
+        "_main/elixir/tests/fixtures/runtime/dx_erl_libs/test_support_upstream",
+    ],
+    target = ":probe_test_upstream",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 
 exports_files(

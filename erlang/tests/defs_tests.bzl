@@ -10,7 +10,7 @@ load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal")
 load("//erlang/private:defs.bzl", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
 load("//erlang/private:kwargs.bzl", "erlang_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "release_priv_path")
 load("//erlang/private:providers.bzl", "BeamInfo")
-load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_descriptor_lines")
 
 def _glob(patterns, exclude = [], **_kwargs):
     return [",".join(patterns) + "!" + ",".join(exclude)]
@@ -131,6 +131,32 @@ _release_layout_test = analysistest.make(
 def erlang_release_layout_test(name, target, paths, **kwargs):
     """Asserts an erlang_release copies files to the given paths below its tree."""
     _release_layout_test(name = name, size = "small", target_under_test = target, paths = paths, **kwargs)
+
+def _test_erl_libs_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    links = [a.outputs.to_list()[0].short_path for a in actions_with_mnemonic(env, "Symlink")]
+    asserts.equals(env, 1, len(links), "a test links only its launcher; each app brings the ERL_LIBS root it links once: " + str(links))
+    lines = launch_descriptor_lines(env)
+
+    # The Erlang runner reads --erl_lib=<root>, the Elixir driver --erl-lib <root>.
+    roots = [line.removeprefix("arg=--erl_lib=") for line in lines if line.startswith("arg=--erl_lib=")]
+    roots += [lines[i + 1].removeprefix("arg=") for i in range(len(lines) - 1) if lines[i] == "arg=--erl-lib"]
+    runfiles = [f.short_path for f in target[DefaultInfo].default_runfiles.files.to_list()]
+    for root in ctx.attr.roots:
+        asserts.true(env, root in roots, "ERL_LIBS lacks {}: {}".format(root, roots))
+        prefix = root.removeprefix(ctx.workspace_name + "/") + "/"
+        asserts.true(env, [path for path in runfiles if path.startswith(prefix)] != [], "the runfiles lack the files of " + root)
+    return analysistest.end(env)
+
+_test_erl_libs_test = analysistest.make(
+    _test_erl_libs_impl,
+    attrs = {"roots": attr.string_list(mandatory = True, doc = "Main repository ERL_LIBS roots below the runfiles root the test must list.")},
+)
+
+def erlang_test_erl_libs_test(name, target, roots, **kwargs):
+    """Asserts an eunit, ct or ExUnit test puts the apps' own ERL_LIBS roots on ERL_LIBS and in its runfiles, and links nothing but its launcher."""
+    _test_erl_libs_test(name = name, size = "small", target_under_test = target, roots = roots, **kwargs)
 
 def dialyzer_plt_needs_input_test(name, target, size):
     """Asserts a dialyzer_plt with neither apps nor beams fails analysis."""

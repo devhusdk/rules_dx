@@ -11,6 +11,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -210,4 +211,27 @@ func TestGenerateLeavesModulesAnotherLibraryOwns(t *testing.T) {
 		}
 	}
 	t.Fatalf("no pkg library in %v", result.Gen)
+}
+
+func TestGenerateFollowsSymlinkedLibDirectoriesOnce(t *testing.T) {
+	root := t.TempDir()
+	fixture.WriteAll(t, root, map[string]string{
+		"shared/Acme/Widget.pm": "1;\n",
+		"pkg/lib/Top.pm":        "1;\n",
+	})
+	lib := filepath.Join(root, "pkg", "lib")
+	linktest.Link(t, filepath.Join("..", "..", "shared", "Acme"), filepath.Join(lib, "Acme"))
+	linktest.Link(t, ".", filepath.Join(lib, "Loop"))
+	l := NewLanguage().(*perlLang)
+	l.Before(context.Background())
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"})
+	if l.Failed() {
+		t.Fatalf("errors = %v", l.Errors())
+	}
+	if len(result.Gen) != 1 {
+		t.Fatalf("generated %d rules, want one perl_library", len(result.Gen))
+	}
+	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "lib/Acme/Widget.pm,lib/Top.pm" {
+		t.Errorf("library srcs = %q, want lib/Acme/Widget.pm,lib/Top.pm", got)
+	}
 }

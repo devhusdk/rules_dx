@@ -28,7 +28,7 @@ pub fn graph_rule_with_aspect(
         "name": name,
         "ruleInput": rule_inputs,
         "attribute": [
-            {"name": "_driver", "type": "LABEL_LIST", "stringListValue": aspect_inputs},
+            {"name": "$driver", "type": "LABEL_LIST", "stringListValue": aspect_inputs},
             {"name": "tags", "stringListValue": tags},
         ],
     }})

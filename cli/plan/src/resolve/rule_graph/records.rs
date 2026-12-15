@@ -629,11 +629,11 @@ fn is_aspect_label(attribute: &Attribute<'_>) -> bool {
         .type_name
         .text()
         .is_some_and(|kind| kind == "LABEL" || kind == "LABEL_LIST");
-    let named = attribute
+    let private = attribute
         .name
         .text()
-        .is_some_and(|name| !SOURCE_EDGES.contains(&name));
-    typed && named
+        .is_some_and(|name| name.starts_with('$'));
+    typed && private
 }
 
 fn aspect_only_inputs(rule: &Rule<'_>) -> Vec<Arc<str>> {

@@ -1,4 +1,4 @@
-Upstream: fmeum/with_cfg.bzl#284
+Upstream: fmeum/with_cfg.bzl#284, fmeum/with_cfg.bzl#288
 
 diff --git a/with_cfg/private/builder.bzl b/with_cfg/private/builder.bzl
 --- a/with_cfg/private/builder.bzl
@@ -56,7 +56,7 @@ diff --git a/with_cfg/private/builder.bzl b/with_cfg/private/builder.bzl
 diff --git a/with_cfg/private/transition.bzl b/with_cfg/private/transition.bzl
 --- a/with_cfg/private/transition.bzl
 +++ b/with_cfg/private/transition.bzl
-@@ -3,12 +3,13 @@ load(":utils.bzl", "is_label", "is_string")
+@@ -3,12 +3,15 @@ load(":utils.bzl", "is_label", "is_string")
  
  visibility("private")
  
@@ -66,35 +66,42 @@ diff --git a/with_cfg/private/transition.bzl b/with_cfg/private/transition.bzl
      if original_settings_label:
          keys.append(str(original_settings_label))
      implementation = _make_transition_impl(
-         operations = operations,
-+        fixed_values = fixed_values,
+-        operations = operations,
++        steps = [
++            (_get_settings_key(setting), validate_and_get_attr_name(setting), operation, setting in fixed_values, fixed_values.get(setting))
++            for setting, operation in operations.items()
++        ],
          original_settings_label = original_settings_label,
      )
      return transition(
-@@ -17,15 +18,16 @@ def make_transition(*, operations, original_settings_label):
+@@ -17,15 +20,15 @@ def make_transition(*, operations, original_settings_label):
          outputs = keys,
      )
  
 -def _make_transition_impl(*, operations, original_settings_label):
-+def _make_transition_impl(*, operations, fixed_values, original_settings_label):
++def _make_transition_impl(*, steps, original_settings_label):
      return lambda settings, attr: _transition_base_impl(
          settings,
          attr,
-         operations = operations,
-+        fixed_values = fixed_values,
+-        operations = operations,
++        steps = steps,
          original_settings_label = original_settings_label,
      )
  
 -def _transition_base_impl(settings, attr, *, operations, original_settings_label):
-+def _transition_base_impl(settings, attr, *, operations, fixed_values, original_settings_label):
++def _transition_base_impl(settings, attr, *, steps, original_settings_label):
      # internal_only_reset may be missing if this transition is attached to an extended rule rather
      # than a transitioning alias.
      if original_settings_label and getattr(attr, "internal_only_reset", False):
-@@ -44,14 +46,15 @@ def _transition_base_impl(settings, attr, *, operations, original_settings_label
-     for setting, operation in operations.items():
-         attr_name = validate_and_get_attr_name(setting)
-         key = _get_settings_key(setting)
-+        value = fixed_values[setting] if setting in fixed_values else getattr(attr, attr_name)
+@@ -41,17 +44,16 @@ def _transition_base_impl(settings, attr, *, operations, original_settings_label
+             return {}
+ 
+     new_settings = {}
+-    for setting, operation in operations.items():
+-        attr_name = validate_and_get_attr_name(setting)
+-        key = _get_settings_key(setting)
++    for key, attr_name, operation, is_fixed, fixed_value in steps:
++        value = fixed_value if is_fixed else getattr(attr, attr_name)
          if operation == "set":
              # Always idempotent.
 -            new_settings[key] = getattr(attr, attr_name)

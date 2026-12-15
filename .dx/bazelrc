@@ -27,6 +27,9 @@ common --@rules_dx//config:toolchains=true
 # Resolve those toolchains for tools built in the exec configuration.
 common --experimental_propagate_custom_flag=@rules_dx//config:toolchains
 
+# Analyze a toolchain declaration once, not once per configuration, when it doesn't depend on one.
+common --experimental_analyze_toolchain_declarations_once
+
 # Include headers from external repositories as system headers.
 build --features=external_include_paths
 

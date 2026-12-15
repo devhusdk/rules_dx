@@ -126,6 +126,26 @@ fn reach_finds_plain_label_seeds_and_expands_patterns() {
 }
 
 #[test]
+fn reached_rules_take_a_rule_named_like_a_pattern_as_that_rule() {
+    let graph = graph(&[
+        rule("//a:lib", &[], &[]),
+        graph_rule_of_kind("//a:all", "test_suite", &["//a:t"], &[]),
+        rule("//a:t", &["//a:lib"], &[]),
+        graph_rule_of_kind("//a:tc", "toolchain", &["//a:all"], &[]),
+    ]);
+    let seeds = strings(&["//a:all"]);
+    assert_eq!(graph.reached_rules(&seeds), ["//a:all", "//a:tc"]);
+    assert_eq!(
+        graph.reached_rules_of_kind(&seeds, |kind| kind == "toolchain"),
+        ["//a:tc"]
+    );
+    assert_eq!(
+        graph.affected(&seeds),
+        ["//a:all", "//a:lib", "//a:t", "//a:tc"]
+    );
+}
+
+#[test]
 fn shards_are_found_through_a_transitive_chain() {
     let graph = shard_graph();
     let shards = graph.dependents_of_kind("//gen:schema", dx_codegen::is_library_kind);

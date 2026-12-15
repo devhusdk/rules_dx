@@ -271,6 +271,36 @@ fn build_setting_values_stay_apart_from_global_flag_values() {
 }
 
 #[test]
+fn propagated_and_aliased_flags_name_build_settings() {
+    let scratch = dx_test_scratch::tempdir("dx-load-implicit-propagated-");
+    let root = scratch.path();
+    write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
+    write(
+        root,
+        ".bazelrc",
+        "common --experimental_propagate_custom_flag=@demo//cfg:toolchains\nbuild --mode=//cfg:fast\nbuild --flag_alias=mode=//cfg:mode\nbuild --host_platform=//cfg:host\n",
+    )
+    .unwrap();
+    assert_eq!(
+        implicit_dependencies(root, &[]).unwrap(),
+        ImplicitDependencies {
+            global: BTreeSet::from(["//cfg:host".to_owned()]),
+            aspect_tools: BTreeMap::new(),
+            settings: BTreeMap::from([
+                (
+                    "//cfg:fast".to_owned(),
+                    BTreeSet::from(["//cfg:mode".to_owned()]),
+                ),
+                (
+                    "//cfg:toolchains".to_owned(),
+                    BTreeSet::from(["//cfg:toolchains".to_owned()]),
+                ),
+            ]),
+        }
+    );
+}
+
+#[test]
 fn aspect_input_match_keeps_the_extension_repo_fallback() {
     let scratch = dx_test_scratch::tempdir("dx-ext-aspect-both-");
     let root = scratch.path();

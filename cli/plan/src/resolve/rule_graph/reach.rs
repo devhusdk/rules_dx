@@ -142,7 +142,6 @@ impl RuleGraph {
     }
 
     pub(super) fn reach<'a>(&'a self, scopes: &'a [String]) -> HashSet<&'a str> {
-        let mut seen: HashSet<&str> = HashSet::new();
         let mut pending: Vec<&str> = Vec::new();
         let patterns: Vec<&str> = scopes
             .iter()
@@ -164,6 +163,24 @@ impl RuleGraph {
                 }
             }
         }
+        self.walk_users(pending)
+    }
+
+    fn reach_labels<'a>(&'a self, labels: &'a [String]) -> HashSet<&'a str> {
+        let mut pending: Vec<&str> = Vec::new();
+        for label in labels {
+            if self.users.contains_key(label.as_str()) {
+                pending.push(label);
+            }
+            if let Some((rule, _)) = self.inputs.get_key_value(label.as_str()) {
+                pending.push(rule);
+            }
+        }
+        self.walk_users(pending)
+    }
+
+    fn walk_users<'a>(&'a self, mut pending: Vec<&'a str>) -> HashSet<&'a str> {
+        let mut seen: HashSet<&str> = HashSet::new();
         while let Some(label) = pending.pop() {
             if !seen.insert(label) {
                 continue;
@@ -185,8 +202,18 @@ impl RuleGraph {
         })
     }
 
-    pub(crate) fn reached_rules(&self, seeds: &[String]) -> Vec<String> {
-        self.keep(self.reach(seeds), |_| true)
+    pub(crate) fn reached_rules(&self, labels: &[String]) -> Vec<String> {
+        self.keep(self.reach_labels(labels), |_| true)
+    }
+
+    pub(crate) fn reached_rules_of_kind(
+        &self,
+        labels: &[String],
+        kind: impl Fn(&str) -> bool,
+    ) -> Vec<String> {
+        self.keep(self.reach_labels(labels), |rule| {
+            self.kinds.get(rule).is_some_and(|class| kind(class))
+        })
     }
 
     pub(crate) fn readers_of(&self, settings: &[String]) -> Vec<String> {
@@ -194,7 +221,7 @@ impl RuleGraph {
             .iter()
             .flat_map(|setting| self.seeds_for(setting))
             .collect();
-        self.keep(self.reach(&seeds), |rule| !is_pattern(rule))
+        self.keep(self.reach_labels(&seeds), |rule| !is_pattern(rule))
     }
 
     fn seeds_for(&self, label: &str) -> Vec<String> {

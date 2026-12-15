@@ -7,14 +7,8 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
-    use std::path::Path;
-    #[cfg(unix)]
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::process::Command;
-
-    use dx_testing::read_runfiles;
-
-    const LOCAL_HELPER: &str = "tools/buildbuddy-credential-helper.sh";
 
     type HelperCase<'case> = (
         &'case str,
@@ -314,14 +308,22 @@ mod tests {
                 written.starts_with("BB_ARGS=") && written.contains(wanted),
                 "{name}: {written}"
             );
-            if cfg!(unix) {
-                let helper = fs::read_to_string(helper_path(&written)).expect("read helper");
-                assert_eq!(helper, read_runfiles(LOCAL_HELPER), "{name}");
-            }
+            assert_eq!(
+                helper_json(Path::new(&helper_path(&written)), env),
+                helper_json(&repo_helper(), env),
+                "{name}: the action's helper and the contributor helper disagree"
+            );
         }
     }
 
-    #[cfg(unix)]
+    fn repo_helper() -> PathBuf {
+        dx_testing::env_file(if cfg!(windows) {
+            "DX_BUILDBUDDY_HELPER_BAT"
+        } else {
+            "DX_BUILDBUDDY_HELPER_SH"
+        })
+    }
+
     fn helper_json(helper: &Path, env: &[(&str, &str)]) -> String {
         let done = Command::new(helper)
             .env_remove("BUILDBUDDY_API_KEY")
@@ -337,7 +339,6 @@ mod tests {
         String::from_utf8_lossy(&done.stdout).trim().to_owned()
     }
 
-    #[cfg(unix)]
     #[test]
     fn every_helper_prints_the_header_json_bazel_reads() {
         let dir = dx_test_scratch::tempdir("helper-action-run");
@@ -362,12 +363,19 @@ mod tests {
             "a nested Bazel gets no key in its env, so the helper reads the saved header"
         );
         let saved = written_helper.with_file_name("header");
-        let mode = fs::metadata(&saved)
-            .expect("saved header")
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o600, "{}", saved.display());
-        let repo_helper = dx_testing::env_file("DX_BUILDBUDDY_HELPER_SH");
+        assert_eq!(
+            fs::read_to_string(&saved).expect("saved header"),
+            "x-t=s3cr3t\n"
+        );
+        #[cfg(unix)]
+        {
+            let mode = fs::metadata(&saved)
+                .expect("saved header")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "{}", saved.display());
+        }
+        let repo_helper = repo_helper();
         assert_eq!(helper_json(&repo_helper, &header), want);
         assert_eq!(
             helper_json(&repo_helper, &[("BUILDBUDDY_API_KEY", "k3y")]),

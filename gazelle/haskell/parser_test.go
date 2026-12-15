@@ -37,6 +37,9 @@ func TestParseModule(t *testing.T) {
 func TestDefinesMain(t *testing.T) {
 	for src, want := range map[string]bool{
 		"module Main where\n":               true,
+		"module Main (main) where\n":        true,
+		"module Main.Utils where\nx = 1\n":  false,
+		"module Main_ where\nx = 1\n":       false,
 		"main :: IO ()\nmain = pure ()":     true,
 		"module Greet where\n-- main = 1\n": false,
 		"module Greet where\nmainly = 1\n":  false,

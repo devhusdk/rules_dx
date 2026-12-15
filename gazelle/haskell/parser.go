@@ -9,7 +9,6 @@ import (
 var (
 	importRe = regexp.MustCompile(`^import\s+(?:safe\s+)?(?:qualified\s+)?(?:"[^"]*"\s+)?(?:qualified\s+)?([A-Z][A-Za-z0-9_']*(?:\.[A-Z][A-Za-z0-9_']*)*)`)
 	moduleRe = regexp.MustCompile(`^module\s+([A-Z][A-Za-z0-9_']*(?:\.[A-Z][A-Za-z0-9_']*)*)`)
-	mainRe   = regexp.MustCompile(`^module\s+Main\b`)
 	mainSig  = regexp.MustCompile(`^main\s*(?:::|=)`)
 )
 
@@ -57,16 +56,22 @@ func ParseImports(content []byte) []string {
 }
 
 func DefinesMain(content []byte) bool {
-	for _, line := range codeLines(content) {
-		if mainRe.MatchString(line) || mainSig.MatchString(line) {
+	lines := codeLines(content)
+	if moduleOf(lines) == "Main" {
+		return true
+	}
+	for _, line := range lines {
+		if mainSig.MatchString(line) {
 			return true
 		}
 	}
 	return false
 }
 
-func ParseModule(content []byte) string {
-	for _, line := range codeLines(content) {
+func ParseModule(content []byte) string { return moduleOf(codeLines(content)) }
+
+func moduleOf(lines []string) string {
+	for _, line := range lines {
 		if m := moduleRe.FindStringSubmatch(line); m != nil {
 			return m[1]
 		}

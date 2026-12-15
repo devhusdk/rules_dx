@@ -15,7 +15,7 @@ use dx_plan::resolve::{
     AffectedSelection, AspectWidening, Baseline, Chain, Comparison, QueryRunner, RuleGraph, Scopes,
     WidenedScope, exclude, resolve_affected,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
 #[derive(Clone, Copy)]
@@ -271,17 +271,18 @@ fn explain(plan: &mut AffectedPlan, seeds: Scopes<'_>) {
         .as_ref()
         .map(|graph| graph.chains(seeds, &wanted))
         .unwrap_or_default();
+    let changed: HashSet<&str> = plan.changed_files.iter().map(String::as_str).collect();
     let why = wanted
         .into_iter()
         .map(|target| match chains.get(&target) {
-            Some(chain) => chained(plan, &target, chain),
+            Some(chain) => chained(plan, &changed, &target, chain),
             None => unchained(plan, target),
         })
         .collect();
     plan.why = why;
 }
 
-fn chained(plan: &AffectedPlan, target: &str, chain: &Chain) -> Why {
+fn chained(plan: &AffectedPlan, changed: &HashSet<&str>, target: &str, chain: &Chain) -> Why {
     let origin = chain.origin.as_str();
     let mut steps = chain.path.clone();
     let (cause, reason) = if let Some(entry) = plan
@@ -296,23 +297,24 @@ fn chained(plan: &AffectedPlan, target: &str, chain: &Chain) -> Why {
             .widened
             .iter()
             .find(|entry| {
-                entry
-                    .repos
-                    .iter()
-                    .any(|owner| origin.starts_with(&format!("{owner}//")))
+                entry.repos.iter().any(|owner| {
+                    origin
+                        .strip_prefix(owner.as_str())
+                        .is_some_and(|rest| rest.starts_with("//"))
+                })
             })
             .map_or_else(
                 || format!("changed external repo {repo}"),
                 |entry| entry.reason.clone(),
             );
         (Some(Cause::Repo(format!("@@{repo}"))), reason)
-    } else if let Some(path) = label_path(origin).filter(|path| plan.changed_files.contains(path)) {
+    } else if let Some(path) = label_path(origin).filter(|path| changed.contains(path.as_str())) {
         let reason = format!("changed file {path}");
         (Some(Cause::Path(path)), reason)
     } else if let Some((label, path)) = plan.graph.as_ref().and_then(|graph| {
         graph.inputs_declared_by(origin).iter().find_map(|input| {
             label_path(input)
-                .filter(|path| plan.changed_files.contains(path))
+                .filter(|path| changed.contains(path.as_str()))
                 .map(|path| (input.to_string(), path))
         })
     }) {
@@ -347,7 +349,10 @@ fn unchained(plan: &AffectedPlan, target: String) -> Why {
         .and_then(|rest| rest.split_once(':'))
         .map_or("", |(package, _)| package);
     let file = plan.changed_files.iter().find(|file| {
-        package.is_empty() || file.as_str() == package || file.starts_with(&format!("{package}/"))
+        package.is_empty()
+            || file
+                .strip_prefix(package)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     });
     match file {
         Some(file) => Why {

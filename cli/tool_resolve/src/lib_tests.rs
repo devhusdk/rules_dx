@@ -377,25 +377,23 @@ fn env_lines_reject_nul_in_the_path() {
     let _unused = env_line("TOOL", Path::new("/base/to\0ol")).unwrap_err();
 }
 
-#[cfg(unix)]
 #[test]
 fn env_lines_reject_paths_that_are_not_utf8() {
-    use std::os::unix::ffi::OsStrExt as _;
-    let path = Path::new(OsStr::from_bytes(b"/base/\xff/tool"));
-    let _unused = env_line("TOOL", path).unwrap_err();
+    let path = dx_test_scratch::non_utf8_name("/base/", "/tool");
+    let _unused = env_line("TOOL", Path::new(&path)).unwrap_err();
 }
 
-#[cfg(unix)]
 #[test]
 fn env_lines_quote_the_exact_bytes_of_a_non_utf8_path() {
-    use std::os::unix::ffi::OsStrExt as _;
-    let path = Path::new(OsStr::from_bytes(b"/base/\xff\n\x1b[31m/tool"));
-    let ResolveError::Usage { detail } = env_line("TOOL", path).unwrap_err() else {
+    let path = dx_test_scratch::non_utf8_name("/base/", "\n\x1b[31m/tool");
+    let ResolveError::Usage { detail } = env_line("TOOL", Path::new(&path)).unwrap_err() else {
         panic!("non-UTF-8 paths are a usage error");
     };
+    let odd = dx_test_scratch::non_utf8_name("", "");
+    let odd = odd.as_encoded_bytes().escape_ascii();
     assert_eq!(
         detail,
-        r#"resolved path "/base/\xff\n\x1b[31m/tool" is not valid UTF-8"#
+        format!(r#"resolved path "/base/{odd}\n\x1b[31m/tool" is not valid UTF-8"#)
     );
 }
 

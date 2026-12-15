@@ -67,7 +67,6 @@ jobs:
           free-disk: true
           build-dx: true
           persist-rule-graph: true
-          persist-nested-repository-cache: true
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: dx check
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

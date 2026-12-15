@@ -464,3 +464,198 @@ fn rule_digests_round_trip_through_the_baseline() {
     let base = base_with(rules);
     assert_eq!(Baseline::decode(&base.encode()).expect("decodes"), base);
 }
+
+fn suite_named_all(suite: &str) -> Vec<String> {
+    vec![
+        evaluated("//app:lib", "py_library", "a", &[]),
+        evaluated("//app:lib_test", "py_test", "t", &["//app:lib"]),
+        evaluated("//app:all", "test_suite", suite, &["//app:lib_test"]),
+        evaluated("//other:bin", "py_binary", "b", &["//app:lib"]),
+    ]
+}
+
+#[test]
+fn a_rule_named_all_that_evaluates_differently_stays_that_rule() {
+    let scratch = toolchain_workspace("dx-changed-digest-named-all-");
+    let workspace = scratch.path();
+    let base = digests_of(workspace, &suite_named_all("s1"));
+    let query = FakeQuery::new(vec![answer(&suite_named_all("s2")), no_groups()]);
+    let mut selection = resolve_bzl(workspace, &query, &base_with(base));
+    assert_eq!(selection.targets, strings(&["//app:all"]));
+    assert_eq!(selection.exact, BTreeSet::from(["//app:all".to_owned()]));
+    let graph = selection.graph.take().expect("graph");
+    assert_eq!(graph.affected(selection.scopes()), strings(&["//app:all"]));
+    assert_eq!(
+        graph.affected_tests(selection.scopes(), &graph.affected(selection.scopes())),
+        strings(&["//app:lib_test"])
+    );
+    assert_eq!(
+        graph.affected(&selection.targets),
+        strings(&["//app:all", "//app:lib", "//app:lib_test", "//other:bin"])
+    );
+}
+
+#[test]
+fn a_package_widening_spelled_like_a_changed_rule_keeps_the_whole_package() {
+    let scratch = toolchain_workspace("dx-changed-digest-named-all-package-");
+    let workspace = scratch.path();
+    let base = digests_of(workspace, &suite_named_all("s1"));
+    let query = FakeQuery::new(vec![answer(&suite_named_all("s2")), no_groups()]);
+    let mut selection = resolve_affected(
+        &[
+            change("tools/defs.bzl", dx_adopt::ChangeKind::Modified),
+            change("app/BUILD.bazel", dx_adopt::ChangeKind::Modified),
+        ],
+        &BTreeSet::new(),
+        workspace,
+        &query,
+        &[],
+        &[],
+        Some(&base_with(base)),
+    )
+    .expect("resolves");
+    assert_eq!(selection.targets, strings(&["//app:all"]));
+    assert!(selection.exact.is_empty(), "{:?}", selection.exact);
+    let graph = selection.graph.take().expect("graph");
+    assert_eq!(
+        graph.affected(selection.scopes()),
+        strings(&["//app:all", "//app:lib", "//app:lib_test", "//other:bin"])
+    );
+}
+
+const LISTED: &str =
+    "load(\"//tools:defs.bzl\", \"lib\")\n\nlib(name = \"lib\")\n\nlib(name = \"old\")\n";
+
+fn producing(name: &str, outputs: &[&str]) -> String {
+    serde_json::json!({"type": "RULE", "rule": {
+        "name": name,
+        "ruleClass": "genrule",
+        "ruleOutput": outputs,
+        "attribute": [
+            {"name": "$internal_attr_hash", "type": "STRING", "stringValue": "g"},
+            {"name": "$rule_implementation_hash", "type": "STRING", "stringValue": "impl"},
+        ],
+    }})
+    .to_string()
+}
+
+fn listed_base() -> Vec<String> {
+    vec![
+        evaluated("//app:lib", "py_library", "l", &[]),
+        evaluated("//app:old", "py_library", "o", &[]),
+        evaluated("//app:all", "test_suite", "s1", &["//app:lib_test"]),
+        evaluated("//app:lib_test", "py_test", "t", &["//app:lib"]),
+        evaluated("//other:uses_lib", "py_library", "u", &["//app:lib"]),
+        evaluated("//other:reads_data", "py_library", "r", &["//app:data.txt"]),
+    ]
+}
+
+fn listed_head() -> Vec<String> {
+    vec![
+        evaluated("//app:lib", "py_library", "l", &[]),
+        evaluated(
+            "//app:all",
+            "test_suite",
+            "s2",
+            &["//app:lib_test", "//app:new_test"],
+        ),
+        evaluated("//app:lib_test", "py_test", "t", &["//app:lib"]),
+        evaluated("//app:new_test", "py_test", "n", &["//app:lib"]),
+        producing("//app:gen", &["//app:data.txt"]),
+        evaluated("//other:uses_lib", "py_library", "u", &["//app:lib"]),
+        evaluated("//other:reads_data", "py_library", "r", &["//app:data.txt"]),
+    ]
+}
+
+const RELISTED: &str = "load(\"//tools:defs.bzl\", \"lib\")\n\nlib(name = \"lib\")\n\nlib(name = \"new_test\")\n\nlib(name = \"gen\")\n";
+
+fn resolve_relisted(prefix: &str, old: &str, head: &str, groups: bool) -> AffectedSelection {
+    let scratch = bzl_workspace(prefix);
+    let workspace = scratch.path();
+    write(workspace, "app/BUILD.bazel", head).unwrap();
+    let mut rules = digests_of(workspace, &listed_base());
+    if groups {
+        let _groups = rules.package_groups.get_or_insert_default();
+    }
+    let base = Baseline {
+        builds: [("app/BUILD.bazel".to_owned(), old.to_owned())].into(),
+        rules: Some(rules),
+        ..Baseline::default()
+    };
+    let query = FakeQuery::new(vec![answer(&listed_head()), no_groups()]);
+    resolve_affected(
+        &[change("app/BUILD.bazel", dx_adopt::ChangeKind::Modified)],
+        &BTreeSet::new(),
+        workspace,
+        &query,
+        &[],
+        &[],
+        Some(&base),
+    )
+    .expect("build edit resolves")
+}
+
+#[test]
+fn a_changed_target_list_selects_the_rules_that_evaluate_differently() {
+    let mut selection = resolve_relisted("dx-changed-relisted-", LISTED, RELISTED, true);
+    assert_eq!(
+        selection.targets,
+        strings(&["//app:all", "//app:gen", "//app:new_test", "//app:old"])
+    );
+    assert_eq!(selection.exact, BTreeSet::from(["//app:all".to_owned()]));
+    let differs = "evaluates differently after changes to app/BUILD.bazel";
+    assert_eq!(
+        selection.widened,
+        widened(&[
+            ("//app:all", differs),
+            ("//app:gen", differs),
+            ("//app:new_test", differs),
+            ("//app:old", "is gone after changes to app/BUILD.bazel"),
+        ])
+    );
+    let graph = selection.graph.take().expect("graph");
+    assert_eq!(
+        graph.affected(selection.scopes()),
+        strings(&[
+            "//app:all",
+            "//app:gen",
+            "//app:new_test",
+            "//other:reads_data"
+        ])
+    );
+}
+
+#[test]
+fn a_changed_target_list_with_package_features_keeps_the_whole_package() {
+    let features = "package(features = [\"-layering_check\"])\n\n";
+    let selection = resolve_relisted(
+        "dx-changed-relisted-features-",
+        &format!("{features}{LISTED}"),
+        &format!("{features}{RELISTED}"),
+        true,
+    );
+    assert_eq!(selection.targets, strings(&["//app:all"]));
+    assert!(selection.exact.is_empty(), "{:?}", selection.exact);
+    assert_eq!(
+        selection.widened,
+        widened(&[("//app:all", "build file app/BUILD.bazel")])
+    );
+}
+
+#[test]
+fn a_changed_target_list_without_baseline_package_groups_keeps_the_whole_package() {
+    let selection = resolve_relisted("dx-changed-relisted-groups-", LISTED, RELISTED, false);
+    assert_eq!(selection.targets, strings(&["//app:all"]));
+    assert!(selection.exact.is_empty(), "{:?}", selection.exact);
+}
+
+#[test]
+fn a_target_list_change_beside_an_exports_files_edit_keeps_the_whole_package() {
+    let head = format!("{RELISTED}\nexports_files([\"data.txt\"])\n");
+    let selection = resolve_relisted("dx-changed-relisted-exports-", LISTED, &head, true);
+    assert_eq!(selection.targets, strings(&["//app:all"]));
+    assert_eq!(
+        selection.widened,
+        widened(&[("//app:all", "build file app/BUILD.bazel")])
+    );
+}

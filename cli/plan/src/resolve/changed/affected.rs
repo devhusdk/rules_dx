@@ -16,10 +16,12 @@ use super::types::{
 };
 use super::users::Users;
 use super::workspace_inputs::{
-    edited_build_targets, is_lock_input, is_workspace_input, module_inputs_of, workspace_rc_files,
+    edited_build_targets, edits_only_targets, is_lock_input, is_workspace_input, module_inputs_of,
+    workspace_rc_files,
 };
 use crate::resolve::consumer_fixtures;
 use crate::resolve::extension_scope::{self, Scope};
+use crate::resolve::rule_graph::is_pattern;
 use crate::resolve::{
     PackageCache, QueryRunner, ResolveError, RuleDigests, RuleGraph, package_group_digests,
 };
@@ -51,7 +53,8 @@ fn widen_evaluated(
     widened: &mut Vec<WidenedScope>,
     aspect_widened: &mut Vec<AspectWidening>,
     targets: &mut Vec<String>,
-) -> Vec<String> {
+) -> (Vec<String>, Vec<WidenedScope>) {
+    let mut named = Vec::new();
     let (whole, compared): (Loaders<'_>, Loaders<'_>) = loaders.iter().partition(|entry| {
         rules.package_groups.is_none()
             || package_of(entry.0).is_none_or(|package| {
@@ -77,7 +80,7 @@ fn widen_evaluated(
         .evaluated_differently(&whole_packages, &rules.digests);
     for rule in &changed {
         if users.graph.has_rule(rule) || users.graph.has_digest(rule) {
-            widened.push(WidenedScope {
+            named.push(WidenedScope {
                 scope: rule.clone(),
                 reason: format!("evaluates differently{}", loads(rule)),
                 repos: Vec::new(),
@@ -89,7 +92,7 @@ fn widen_evaluated(
                 format!("toolchain {rule} is gone{}", loads(rule)),
             );
         } else {
-            widened.push(WidenedScope {
+            named.push(WidenedScope {
                 scope: rule.clone(),
                 reason: format!("is gone{}", loads(rule)),
                 repos: Vec::new(),
@@ -112,7 +115,7 @@ fn widen_evaluated(
                     )
                     .collect();
                 for group in groups {
-                    widened.push(WidenedScope {
+                    named.push(WidenedScope {
                         scope: group.clone(),
                         reason: format!("package group differs{}", loads(group)),
                         repos: Vec::new(),
@@ -135,7 +138,7 @@ fn widen_evaluated(
         targets,
     );
     targets.extend(changed);
-    whole
+    (whole, named)
 }
 
 #[inline]
@@ -151,8 +154,10 @@ pub fn resolve_affected(
     let mut targets: Vec<String> = Vec::new();
     let mut widened: Vec<WidenedScope> = Vec::new();
     let mut aspect_widened: Vec<AspectWidening> = Vec::new();
+    let mut evaluated_rules: Vec<WidenedScope> = Vec::new();
     let mut candidates: Vec<(String, String, Fallback)> = Vec::new();
     let mut edited: Vec<(String, String, BTreeSet<String>)> = Vec::new();
+    let mut reshaped: Vec<(String, String)> = Vec::new();
     let mut bzl_paths: Vec<String> = Vec::new();
     let mut fixtures: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut rules_dx_root = None;
@@ -239,6 +244,10 @@ pub fn resolve_affected(
                         }
                     } else if let Some(names) = edited_build_targets(&path, workspace, base) {
                         edited.push((path.clone(), label.clone(), names));
+                    } else if base.is_some_and(|known| {
+                        known.rules.is_some() && edits_only_targets(&path, workspace, known)
+                    }) {
+                        reshaped.push((path.clone(), label.clone()));
                     } else {
                         push_widened(
                             &mut widened,
@@ -309,16 +318,37 @@ pub fn resolve_affected(
             implicit: &implicit,
             toolchains: &toolchains,
         };
-        let whole = match evaluated.filter(|_| !bzl_paths.is_empty() || !repos.is_empty()) {
-            Some(rules) => widen_evaluated(
-                &users,
-                &loaders,
-                rules,
-                || package_group_digests(workspace, runner, startup_options),
-                &mut widened,
-                &mut aspect_widened,
-                &mut targets,
-            ),
+        let mut compared_builds = false;
+        for entry in &reshaped {
+            let (path, label) = (&entry.0, &entry.1);
+            let scope = package_all(label);
+            let whole = evaluated.is_none_or(|rules| rules.package_groups.is_none())
+                || package_of(&scope).is_none_or(|package| {
+                    loaded.is_unloaded(package) || sets_package_features(workspace, package)
+                });
+            if whole {
+                push_widened(&mut widened, scope, format!("build file {path}"));
+            } else {
+                loaders.entry(scope).or_default().push(path.clone());
+                compared_builds = true;
+            }
+        }
+        let whole = match evaluated
+            .filter(|_| !bzl_paths.is_empty() || !repos.is_empty() || compared_builds)
+        {
+            Some(rules) => {
+                let (whole, exact) = widen_evaluated(
+                    &users,
+                    &loaders,
+                    rules,
+                    || package_group_digests(workspace, runner, startup_options),
+                    &mut widened,
+                    &mut aspect_widened,
+                    &mut targets,
+                );
+                evaluated_rules = exact;
+                whole
+            }
             None => loaders.keys().cloned().collect(),
         };
         users.widen_toolchain(&whole, "packages that load changed .bzl files");
@@ -479,6 +509,17 @@ pub fn resolve_affected(
     }
     targets.sort();
     targets.dedup();
+    let wildcards: BTreeSet<&str> = widened
+        .iter()
+        .filter(|entry| entry.repos.is_empty())
+        .map(|entry| entry.scope.as_str())
+        .collect();
+    let exact: BTreeSet<String> = targets
+        .iter()
+        .filter(|target| is_pattern(target) && !wildcards.contains(target.as_str()))
+        .cloned()
+        .collect();
+    widened.extend(evaluated_rules);
     widened.sort_by(|left, right| {
         left.scope
             .cmp(&right.scope)
@@ -494,6 +535,7 @@ pub fn resolve_affected(
     targets.dedup();
     Ok(AffectedSelection {
         aspect_widened,
+        exact,
         graph,
         targets,
         widened,

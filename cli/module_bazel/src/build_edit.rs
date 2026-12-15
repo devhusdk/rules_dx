@@ -22,13 +22,23 @@ struct Entry {
 #[must_use]
 #[inline]
 pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
+    changed_targets(old, new, true)
+}
+
+#[must_use]
+#[inline]
+pub fn edits_only_targets(old: &str, new: &str) -> bool {
+    changed_targets(old, new, false).is_some()
+}
+
+fn changed_targets(old: &str, new: &str, same_targets: bool) -> Option<BTreeSet<String>> {
     let old_entries = entries(old)?;
     let new_entries = entries(new)?;
     let keys = |entries: &[Entry]| -> BTreeSet<String> {
         entries.iter().map(|entry| entry.key.clone()).collect()
     };
     let (old_keys, new_keys) = (keys(&old_entries), keys(&new_entries));
-    if declared(&old_entries) != declared(&new_entries) {
+    if same_targets && declared(&old_entries) != declared(&new_entries) {
         return None;
     }
     let mut targets = BTreeSet::new();
@@ -186,7 +196,7 @@ fn target_name(expr: &AstExpr) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::edited_targets;
+    use super::{edited_targets, edits_only_targets};
     use alloc::collections::BTreeSet;
 
     const BASE: &str = r#"
@@ -292,6 +302,24 @@ pkg(name = "c", deps = [":b"])
     #[test]
     fn unparsable_edit_reaches_the_whole_package() {
         assert_eq!(edit("SRCS =", "SRCS"), None);
+    }
+
+    #[test]
+    fn target_list_changes_still_edit_only_targets() {
+        let only = |from: &str, to: &str| edits_only_targets(BASE, &BASE.replacen(from, to, 1));
+        assert!(only("lib(name = \"b\"", "lib(name = \"d\""));
+        assert!(only(
+            "pkg(name = \"c\"",
+            "load(\"//rules:more.bzl\", \"bin\")\n\nbin(name = \"x\")\n\npkg(name = \"c\""
+        ));
+        assert!(only("pkg(name = \"c\", deps = [\":b\"])", ""));
+        assert!(!only("//visibility:public", "//visibility:private"));
+        assert!(!only(
+            "lib(name = \"b\"",
+            "exports_files([\"b.txt\"])\n\nlib(name = \"b\""
+        ));
+        assert!(!only("SRCS = [", "X = my_macro(name = \"m\")\nSRCS = ["));
+        assert!(!only("SRCS =", "SRCS"));
     }
 
     #[test]

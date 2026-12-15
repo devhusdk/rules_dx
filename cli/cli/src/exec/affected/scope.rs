@@ -12,7 +12,7 @@ use dx_plan::args::Command;
 use dx_plan::plan::registry;
 use dx_plan::resolve::base::PlanError;
 use dx_plan::resolve::{
-    AffectedSelection, AspectWidening, Baseline, Chain, Comparison, QueryRunner, RuleGraph,
+    AffectedSelection, AspectWidening, Baseline, Chain, Comparison, QueryRunner, RuleGraph, Scopes,
     WidenedScope, exclude, resolve_affected,
 };
 use std::collections::BTreeSet;
@@ -44,17 +44,17 @@ pub(super) fn scope_to_graph(
         .map_or_else(|| RuleGraph::load(workspace, runner, startup_options), Ok)?;
     let excludes = exclude::load(workspace)?;
     if command == Command::Deploy {
-        let mut deployments = graph.deployments(&selection.targets);
+        let mut deployments = graph.deployments(selection.scopes());
         deployments.retain(|rule| !exclude::covered(&excludes, rule));
         plan.targets = deployments;
         return Ok(());
     }
-    let reached = graph.affected(&selection.targets);
+    let reached = graph.affected(selection.scopes());
     let admitted = graph.buildable(reached, scoping.named);
     let mut rules = admitted.clone();
     rules.retain(|rule| !exclude::covered(&excludes, rule));
     let tests = if tests_only(command) || command == Command::Check {
-        let mut tests = graph.affected_tests(&selection.targets, &admitted);
+        let mut tests = graph.affected_tests(selection.scopes(), &admitted);
         tests.retain(|test| !exclude::covered(&excludes, test));
         tests
     } else {
@@ -62,7 +62,7 @@ pub(super) fn scope_to_graph(
     };
     let quality = matches!(command, Command::Format | Command::Lint | Command::Check);
     let mut owners = if quality {
-        graph.checked(graph.own_sources(&selection.targets))
+        graph.checked(graph.own_sources(selection.scopes()))
     } else {
         Vec::new()
     };
@@ -71,7 +71,7 @@ pub(super) fn scope_to_graph(
     let mut lint = if quality && lint_scope(selection, scoping.lint) == LintScope::Dependents {
         checked.clone()
     } else if quality {
-        graph.checked(graph.own_sources_and_direct_users(&selection.targets))
+        graph.checked(graph.own_sources_and_direct_users(selection.scopes()))
     } else {
         Vec::new()
     };
@@ -154,6 +154,7 @@ pub(crate) fn plan(
             return Ok(plan);
         }
         let mut selection = AffectedSelection {
+            exact: BTreeSet::new(),
             targets: vec!["//...".to_owned()],
             widened: Vec::new(),
             aspect_widened: Vec::new(),
@@ -168,7 +169,7 @@ pub(crate) fn plan(
             startup_options,
             scoping,
         )?;
-        explain(&mut plan, &[]);
+        explain(&mut plan, Scopes::default());
         return Ok(plan);
     }
     if diff.is_empty() && repos.is_empty() {
@@ -176,7 +177,7 @@ pub(crate) fn plan(
     }
     if command == Command::Generate {
         plan.targets = generate_scope(workspace, &plan.changed_files);
-        explain(&mut plan, &[]);
+        explain(&mut plan, Scopes::default());
         return Ok(plan);
     }
     let mut selection = resolve_affected(
@@ -208,10 +209,10 @@ pub(crate) fn plan(
             startup_options,
             scoping,
         )?;
-        explain(&mut plan, &[]);
+        explain(&mut plan, Scopes::default());
         return Ok(plan);
     }
-    let seeds = selection.targets.clone();
+    let seeds = (selection.targets.clone(), selection.exact.clone());
     scope_to_graph(
         &mut plan,
         &mut selection,
@@ -237,11 +238,11 @@ pub(crate) fn plan(
             startup_options,
         )?;
     }
-    explain(&mut plan, &seeds);
+    explain(&mut plan, Scopes::new(&seeds.0, &seeds.1));
     Ok(plan)
 }
 
-fn explain(plan: &mut AffectedPlan, seeds: &[String]) {
+fn explain(plan: &mut AffectedPlan, seeds: Scopes<'_>) {
     if plan.whole_repo {
         plan.why = plan
             .widened

@@ -1,4 +1,4 @@
-use super::scope::in_scopes;
+use super::scope::Scopes;
 use super::{FORWARDING_KINDS, RuleGraph};
 use dx_path::label::{Label, Repo};
 use std::collections::HashSet;
@@ -65,24 +65,26 @@ impl RuleGraph {
 
     #[must_use]
     #[inline]
-    pub fn own_sources(&self, scopes: &[String]) -> Vec<String> {
-        self.keep(self.owned(scopes), |rule| !self.manual.contains(rule))
+    pub fn own_sources<'a>(&self, scopes: impl Into<Scopes<'a>>) -> Vec<String> {
+        self.keep(self.owned(scopes.into()), |rule| {
+            !self.manual.contains(rule)
+        })
     }
 
     #[must_use]
     #[inline]
-    pub fn own_sources_and_direct_users(&self, scopes: &[String]) -> Vec<String> {
-        let mut reached = self.owned(scopes);
+    pub fn own_sources_and_direct_users<'a>(&self, scopes: impl Into<Scopes<'a>>) -> Vec<String> {
+        let mut reached = self.owned(scopes.into());
         reached.extend(self.direct_users(&reached));
         self.keep(reached, |rule| !self.manual.contains(rule))
     }
 
-    fn owned<'a>(&'a self, scopes: &[String]) -> HashSet<&'a str> {
+    fn owned(&self, scopes: Scopes<'_>) -> HashSet<&str> {
         let mut pending: Vec<&str> = self
             .inputs
             .keys()
             .map(String::as_str)
-            .filter(|rule| in_scopes(scopes, rule))
+            .filter(|rule| scopes.contains(rule))
             .collect();
         let mut seen: HashSet<&str> = HashSet::new();
         while let Some(rule) = pending.pop() {

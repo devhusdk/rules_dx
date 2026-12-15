@@ -1,5 +1,5 @@
 use super::records::is_test_kind;
-use super::scope::in_scopes;
+use super::scope::Scopes;
 use super::{Reached, RuleGraph};
 use crate::args::{TagFilter, takes_coverage};
 use std::collections::HashSet;
@@ -17,7 +17,12 @@ impl RuleGraph {
 
     #[must_use]
     #[inline]
-    pub fn affected_tests(&self, seeds: &[String], rules: &[String]) -> Vec<String> {
+    pub fn affected_tests<'a>(
+        &'a self,
+        seeds: impl Into<Scopes<'a>>,
+        rules: &[String],
+    ) -> Vec<String> {
+        let seeds = seeds.into();
         let reached = self.reach(seeds);
         self.collect_tests(rules, Some(&Reached { reached, seeds }))
     }
@@ -66,7 +71,7 @@ impl RuleGraph {
             return Vec::new();
         }
         stack.push(rule);
-        let reached = reached.filter(|reached| !in_scopes(reached.seeds, rule));
+        let reached = reached.filter(|reached| !reached.seeds.contains(rule));
         let suite_tags = self.filter_tags.get(rule).map_or(&[][..], Vec::as_slice);
         let mut tests = Vec::new();
         let members = self.inputs.get(rule).into_iter().flatten();

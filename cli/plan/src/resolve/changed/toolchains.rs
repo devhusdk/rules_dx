@@ -229,7 +229,7 @@ pub(super) fn widen_reached_toolchains(
             }
         };
         pending = graph
-            .reached_of_kind(&users, |kind| kind == "toolchain")
+            .reached_rules_of_kind(&users, |kind| kind == "toolchain")
             .into_iter()
             .filter(|label| seen.insert(label.clone()))
             .map(|label| (label, format!("users of {}", types.join(", "))))

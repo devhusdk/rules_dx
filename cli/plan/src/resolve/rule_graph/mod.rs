@@ -23,6 +23,7 @@ mod unloaded;
 pub use package_groups::package_group_digests;
 pub use reach::Chain;
 pub(crate) use records::compact;
+pub use scope::Scopes;
 pub(crate) use scope::{apparent_repo_matches, is_pattern};
 pub(crate) use splice::{record_names, splice};
 pub use unfetched::GraphTiming;
@@ -100,7 +101,7 @@ struct Unloaded {
 
 struct Reached<'a> {
     reached: HashSet<&'a str>,
-    seeds: &'a [String],
+    seeds: Scopes<'a>,
 }
 
 struct Kind {

@@ -2,13 +2,12 @@
 
 use crate::win32::{
     Access, CREATE_SUSPENDED, creation_time, disinherit_std_handles, exit_code, is_running, open,
-    processes, resume, resume_thread, resume_threads, suspend, system_dirs, terminate,
+    processes, resume, resume_child, resume_thread, suspend, system_dirs, terminate,
     total_physical_memory, wait, working_set_bytes,
 };
 use core::time::Duration;
 use std::env;
 use std::fs::File;
-use std::io::ErrorKind;
 use std::os::windows::io::AsHandle as _;
 use std::os::windows::process::CommandExt as _;
 use std::process::{self, Command, Stdio};
@@ -83,14 +82,8 @@ fn a_suspended_child_resumes() {
         .creation_flags(CREATE_SUSPENDED)
         .spawn()
         .expect("spawn");
-    resume_threads(child.id()).expect("resume");
+    resume_child(&child).expect("resume");
     assert_eq!(child.wait().expect("wait").code(), Some(3i32));
-}
-
-#[test]
-fn a_pid_without_threads_is_not_found() {
-    let err = resume_threads(u32::MAX - 2).expect_err("no threads");
-    assert_eq!(err.kind(), ErrorKind::NotFound);
 }
 
 #[test]

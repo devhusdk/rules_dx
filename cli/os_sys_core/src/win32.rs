@@ -3,9 +3,10 @@ use std::ffi::OsString;
 use std::io;
 use std::os::windows::ffi::OsStringExt as _;
 use std::os::windows::io::{
-    AsHandle as _, AsRawHandle as _, BorrowedHandle, HandleOrInvalid, HandleOrNull, OwnedHandle,
+    AsRawHandle as _, BorrowedHandle, HandleOrInvalid, HandleOrNull, OwnedHandle,
 };
 use std::path::PathBuf;
+use std::process::Child;
 use windows_sys::Win32::Foundation::{
     FILETIME, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, NTSTATUS, SetHandleInformation,
     WAIT_ABANDONED, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
@@ -15,7 +16,6 @@ use windows_sys::Win32::System::Console::{
 };
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
-    TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
 use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
 use windows_sys::Win32::System::SystemInformation::{
@@ -23,9 +23,9 @@ use windows_sys::Win32::System::SystemInformation::{
 };
 use windows_sys::Win32::System::Threading;
 use windows_sys::Win32::System::Threading::{
-    GetExitCodeProcess, GetProcessTimes, INFINITE, OpenProcess, OpenThread, PROCESS_DUP_HANDLE,
+    GetExitCodeProcess, GetProcessTimes, INFINITE, OpenProcess, PROCESS_DUP_HANDLE,
     PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SUSPEND_RESUME, PROCESS_SYNCHRONIZE,
-    PROCESS_TERMINATE, ResumeThread, THREAD_SUSPEND_RESUME, TerminateProcess, WaitForSingleObject,
+    PROCESS_TERMINATE, ResumeThread, TerminateProcess, WaitForSingleObject,
 };
 
 pub const CREATE_BREAKAWAY_FROM_JOB: u32 = Threading::CREATE_BREAKAWAY_FROM_JOB;
@@ -259,40 +259,11 @@ pub fn processes() -> io::Result<Vec<ProcessEntry>> {
     Ok(entries)
 }
 
-fn open_thread(thread_id: u32) -> io::Result<OwnedHandle> {
-    // SAFETY: OpenThread takes plain integers.
-    let raw = unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0i32, thread_id) };
-    // SAFETY: OpenThread returns a new handle owned by the caller, or null.
-    let handle = unsafe { HandleOrNull::from_raw_handle(raw) };
-    owned_or_last_error(handle)
-}
-
 #[inline]
-pub fn resume_threads(pid: u32) -> io::Result<()> {
-    let snapshot = snapshot(TH32CS_SNAPTHREAD)?;
-    let mut entry = THREADENTRY32 {
-        dwSize: struct_size::<THREADENTRY32>()?,
-        ..Default::default()
-    };
-    let mut resumed = false;
-    // SAFETY: snapshot is a live thread snapshot and entry has its size set.
-    let mut more = unsafe { Thread32First(snapshot.as_raw_handle(), &raw mut entry) } != 0i32;
-    while more {
-        if entry.th32OwnerProcessID == pid {
-            let thread = open_thread(entry.th32ThreadID)?;
-            resume_thread(thread.as_handle())?;
-            resumed = true;
-        }
-        // SAFETY: as above.
-        more = unsafe { Thread32Next(snapshot.as_raw_handle(), &raw mut entry) } != 0i32;
-    }
-    if !resumed {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            format!("process {pid} has no thread"),
-        ));
-    }
-    Ok(())
+pub fn resume_child(child: &Child) -> io::Result<()> {
+    // SAFETY: child owns its process handle, which CreateProcess opened with full access.
+    let status = unsafe { NtResumeProcess(child.as_raw_handle()) };
+    nt_status("NtResumeProcess", child.id(), status)
 }
 
 #[inline]

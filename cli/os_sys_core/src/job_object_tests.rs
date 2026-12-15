@@ -1,7 +1,7 @@
 #![cfg(windows)]
 
 use crate::job_object::{JobObject, Limit};
-use crate::win32::{CREATE_SUSPENDED, resume_threads};
+use crate::win32::{CREATE_SUSPENDED, resume_child};
 use crate::win32_tests::child;
 use core::time::Duration;
 use std::io;
@@ -22,7 +22,7 @@ fn a_member_is_listed_counted_and_ended_with_the_job() {
     let job = JobObject::new(Limit::KillOnClose).expect("job");
     let mut child = suspended_child();
     job.assign(child.as_handle()).expect("assign");
-    resume_threads(child.id()).expect("resume");
+    resume_child(&child).expect("resume");
     assert!(job.process_ids().expect("ids").contains(&child.id()));
     assert!(job.active_processes().expect("count") >= 1);
     job.terminate(7).expect("terminate");
@@ -77,7 +77,7 @@ fn termination_posts_zero_and_a_drained_port_still_reads_empty() {
     let job = JobObject::with_completion_port(Limit::KillOnClose).expect("job");
     let mut child = suspended_child();
     job.assign(child.as_handle()).expect("assign");
-    resume_threads(child.id()).expect("resume");
+    resume_child(&child).expect("resume");
     job.terminate(7).expect("terminate");
     let port = job.port().expect("port");
     assert!(

@@ -2,7 +2,7 @@ use super::{Command, Descendants, ExitStatus};
 use core::convert::Infallible;
 use dx_os_sys::console::{self, CtrlEvent, CtrlHandler};
 use dx_os_sys::job_object::{JobObject, Limit};
-use dx_os_sys::win32::{self, CREATE_BREAKAWAY_FROM_JOB, CREATE_SUSPENDED, resume_threads};
+use dx_os_sys::win32::{self, CREATE_BREAKAWAY_FROM_JOB, CREATE_SUSPENDED, resume_child};
 use std::io;
 use std::os::windows::io::AsHandle as _;
 use std::process::{Child, ChildStderr, ChildStdout};
@@ -47,7 +47,7 @@ impl Job {
 
     fn start(&self, child: &Child) -> io::Result<()> {
         self.job.assign(child.as_handle())?;
-        resume_threads(child.id())
+        resume_child(child)
     }
 
     fn stop(&self) {

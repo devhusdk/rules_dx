@@ -5,6 +5,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:msvc_crt.bzl", "DxMsvcCrtInfo", "dx_msvc_crt_aspect")
+load("//core:platform_analysistest.bzl", "analysistest_make")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:native_config.bzl", "DxClangTidyProfileInfo")
@@ -40,6 +41,7 @@ def _unit_checks():
         expect_equal("chosen platform keeps", qt_platforms(struct(platforms = []), [Label("//qt:linux_arm64")], "linux_x86_64"), []),
         expect_equal("host build takes the host cell", qt_platforms(struct(platforms = []), [Label("@platforms//host")], "windows_x86_64"), [QT_PLATFORMS["windows_x86_64"]]),
         expect_equal("host without a cell keeps", qt_platforms(struct(platforms = []), [Label("@platforms//host")], ""), []),
+        expect_equal("macos host build takes the shared platform", qt_platforms(struct(platforms = []), [Label("@platforms//host")], "macos_arm64"), [str(Label("//tools/platforms:macos_arm64"))]),
         expect_equal("windows qt platform builds with msvc", qt_platform_settings({_COMPILER: "", _FEATURES: []}, [QT_PLATFORMS["windows_x86_64"]]), {_COMPILER: "msvc", _FEATURES: []}),
         expect_equal("linux qt platform keeps compiler", qt_platform_settings({_COMPILER: "gcc", _FEATURES: []}, [QT_PLATFORMS["linux_x86_64"]]), {_COMPILER: "gcc", _FEATURES: []}),
         expect_equal("current platform keeps compiler", qt_platform_settings({_COMPILER: "clang", _FEATURES: []}, []), {_COMPILER: "clang", _FEATURES: []}),
@@ -413,6 +415,15 @@ def _module_test_impl(ctx):
 
 _module_test = analysistest.make(_module_test_impl)
 
+def _platforms_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.equals(env, sorted(QT_PLATFORMS.values()), sorted([str(p.label) for p in ctx.attr._qt_platforms]))
+    return analysistest.end(env)
+
+_platforms_test = analysistest_make(_platforms_test_impl, attrs = {
+    "_qt_platforms": attr.label_list(default = [Label(p) for p in QT_PLATFORMS.values()], providers = [platform_common.PlatformInfo]),
+})
+
 def _rust_module_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -666,6 +677,11 @@ def qt_rules_tests(name):
         target_under_test = "//qt/tests/fixtures/qt_app/tally",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
+    _platforms_test(
+        name = name + "_platforms",
+        size = "small",
+        target_under_test = ":plain",
+    )
     _runtime_compile_test(
         name = name + "_runtime_compile",
         target_under_test = "@dx_qt//:cxx_qt",
@@ -810,5 +826,5 @@ def qt_rules_tests(name):
         )
     native.test_suite(
         name = name,
-        tests = [":" + name + "_" + suffix for suffix in ["unit", "tidy_profile_qt", "tidy_profile_qt_test", "tidy_profile_plain", "module", "rust_module", "rust_dynamic_crt", "rust_static_crt", "bridge", "bridge_generator", "compile", "moc", "uic", "widgets", "lrelease", "runpath", "test_runpath", "frameworks", "linux_frameworks", "bundle", "macos_runpath", "macos_test_runpath", "macos_bundle", "macos_library_link", "linux_library_link"] + sorted(failures.keys())],
+        tests = [":" + name + "_" + suffix for suffix in ["unit", "tidy_profile_qt", "tidy_profile_qt_test", "tidy_profile_plain", "platforms", "module", "rust_module", "rust_dynamic_crt", "rust_static_crt", "bridge", "bridge_generator", "compile", "moc", "uic", "widgets", "lrelease", "runpath", "test_runpath", "frameworks", "linux_frameworks", "bundle", "macos_runpath", "macos_test_runpath", "macos_bundle", "macos_library_link", "linux_library_link"] + sorted(failures.keys())],
     )

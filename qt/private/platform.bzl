@@ -20,7 +20,12 @@ _HOST_PLATFORMS = [
     str(Label("@platforms//host")),
 ]
 
-QT_PLATFORMS = {cell: str(Label("//qt:" + cell)) for cell in qualified_cells()}
+_SHARED_PLATFORM_CELLS = ["macos_arm64"]
+
+QT_PLATFORMS = {
+    cell: str(Label(("//tools/platforms:" if cell in _SHARED_PLATFORM_CELLS else "//qt:") + cell))
+    for cell in qualified_cells()
+}
 
 QT_MSVC_PLATFORM_FLAGS = ["--{}=msvc".format(_COMPILER)]
 

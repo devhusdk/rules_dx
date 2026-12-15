@@ -19,8 +19,9 @@ pub fn package_group_digests(
     argv.extend(["--output=streamed_jsonproto", "--", EXPRESSION].map(str::to_owned));
     let cache = GraphCache::new(workspace, SCOPED_SOURCES, &argv);
     let cached = cache.read();
-    let stdout = match cached.as_ref() {
-        Some(stdout) => stdout.clone(),
+    let fresh = cached.is_none();
+    let stdout = match cached {
+        Some(stdout) => stdout,
         None => ResolveError::run(runner, &argv, workspace, EXPRESSION)?.stdout,
     };
     let malformed = |detail: &str| {
@@ -44,7 +45,7 @@ pub fn package_group_digests(
             package_group_digest(group).ok_or_else(|| malformed("package group has no name"))?;
         let _previous = digests.insert(name, digest);
     }
-    if cached.is_none() {
+    if fresh {
         cache.write(&stdout);
     }
     Ok(digests)

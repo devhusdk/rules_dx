@@ -316,22 +316,21 @@ impl<'a> Reader<'a> {
         Some(self.shared(table)?.to_string())
     }
 
-    fn strings(&mut self, table: &[Arc<str>]) -> Option<Vec<String>> {
-        Some(
-            self.shareds(table)?
-                .iter()
-                .map(ToString::to_string)
-                .collect(),
-        )
-    }
-
-    fn shareds(&mut self, table: &[Arc<str>]) -> Option<Vec<Arc<str>>> {
+    fn list<T>(&mut self, table: &[Arc<str>], item: fn(&Arc<str>) -> T) -> Option<Vec<T>> {
         let count = self.number()?;
         let mut items = Vec::with_capacity(count.min(self.bytes.len()));
         for _ in 0..count {
-            items.push(self.shared(table)?);
+            items.push(item(table.get(self.number()?)?));
         }
         Some(items)
+    }
+
+    fn strings(&mut self, table: &[Arc<str>]) -> Option<Vec<String>> {
+        self.list(table, ToString::to_string)
+    }
+
+    fn shareds(&mut self, table: &[Arc<str>]) -> Option<Vec<Arc<str>>> {
+        self.list(table, Arc::clone)
     }
 
     fn record(&mut self, table: &[Arc<str>]) -> Option<Record> {

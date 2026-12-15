@@ -114,6 +114,10 @@ def typescript_transpiler(transpiler):
         return "tsc"
     return transpiler
 
+def typescript_needs_typecheck_gate(ts_kwargs):
+    """Returns whether a ts_project's emit skips type-checking, so a separate tsc run must gate it: an isolated typecheck, rules_ts's default False when unset, or a transpiler other than tsc."""
+    return ts_kwargs.get("isolated_typecheck", False) != False or ts_kwargs["transpiler"] != "tsc"
+
 _DX_TSCONFIG_EXTS = (".ts", ".tsx", ".mts", ".cts")
 
 def dx_tsconfig_is_source(basename):
@@ -407,7 +411,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration
         visibility = ["//visibility:private"],
         **scoped
     )
-    if scoped.get("isolated_typecheck", None) != False or scoped["transpiler"] != "tsc":
+    if typescript_needs_typecheck_gate(scoped):
         tsc_gate(
             name = name + "_typecheck",
             project = ":" + name + "_ts",

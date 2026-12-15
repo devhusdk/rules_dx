@@ -76,6 +76,32 @@ fn log_tail_is_none_for_blank_input() {
 }
 
 #[test]
+fn a_log_tail_read_from_the_end_of_the_file_matches_the_tail_of_the_whole_log() {
+    let dir = dx_test_scratch::tempdir("dx-exec-test-reports-log-tail-");
+    let numbered: String = (0i32..5000i32).map(|num| format!("line {num}\n")).collect();
+    let wide: String = (0i32..100i32)
+        .map(|num| format!("{num:03}{}\r\n", "\u{65e5}".repeat(150)))
+        .collect();
+    let one_line = "x".repeat(4 * LOG_TAIL_BYTES);
+    for (name, text) in [
+        ("short", "a\nb\n"),
+        ("numbered", numbered.as_str()),
+        ("wide", wide.as_str()),
+        ("one_line", one_line.as_str()),
+        ("blank", "\n\n"),
+    ] {
+        let log = dir.path().join(name);
+        fs::write(&log, text).expect("log");
+        assert_eq!(
+            account::read_log_tail(&log),
+            account::log_tail(text.as_bytes()),
+            "{name}"
+        );
+    }
+    assert_eq!(account::read_log_tail(&dir.path().join("missing")), None);
+}
+
+#[test]
 fn log_tail_tolerates_invalid_utf8() {
     assert!(account::log_tail(b"ok\n\xff\xfe bad\n").is_some());
 }

@@ -7,7 +7,7 @@ use super::{
 use core::fmt::Write as _;
 use std::fs::File;
 use std::io;
-use std::io::Read as _;
+use std::io::{Read as _, Seek as _, SeekFrom};
 
 pub(super) const BAZEL_TESTS_FAILED: i32 = 3;
 
@@ -296,20 +296,23 @@ pub(super) fn tally_cases(
     }
 }
 
-pub(super) fn attach_log(
-    outcome: &mut TestOutcome,
-    result: &TestResultRecord,
-    reader: &dyn ArtifactReader,
-) {
+pub(super) fn read_log_tail(path: &Path) -> Option<String> {
+    let mut file = File::open(path).ok()?;
+    let window = u64::try_from(LOG_TAIL_BYTES).ok()?.saturating_mul(2);
+    let size = file.metadata().ok()?.len();
+    let _start = file.seek(SeekFrom::Start(size.saturating_sub(window))).ok()?;
+    let mut bytes = Vec::new();
+    let _read = file.take(window).read_to_end(&mut bytes).ok()?;
+    log_tail(&bytes)
+}
+
+pub(super) fn attach_log(outcome: &mut TestOutcome, result: &TestResultRecord) {
     if outcome.outcome == "passed" {
         return;
     }
     if let Some(log) = result.files.iter().find(|file| file.name == "test.log") {
         outcome.log_path = Some(log.exec_path.to_string_lossy().into_owned());
-        outcome.log_tail = reader
-            .read_artifact(&log.exec_path)
-            .ok()
-            .and_then(|bytes| log_tail(&bytes));
+        outcome.log_tail = read_log_tail(&log.exec_path);
     }
     if let Some(zip) = result
         .files

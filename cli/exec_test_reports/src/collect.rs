@@ -153,7 +153,7 @@ pub(super) fn collect_test_xml(
         {
             "no_cases".clone_into(&mut outcome.outcome);
         }
-        attach_log(&mut outcome, result, reader);
+        attach_log(&mut outcome, result);
         outcome.cases = cases_seen;
         reported.push(outcome);
     }
@@ -254,7 +254,7 @@ pub(super) fn collect_lcov(
                 }
             }
             outcome.cases = cases_seen;
-            attach_log(&mut outcome, result, reader);
+            attach_log(&mut outcome, result);
         }
         reported.push(outcome);
     }

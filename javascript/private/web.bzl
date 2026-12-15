@@ -55,14 +55,16 @@ def _javascript_web_app_impl(ctx):
     if info.snippets == None:
         fail("javascript_web_app " + str(ctx.label) + ": " +
              display_label(bindgen.label) + " produces no snippets directory")
+    modules = info.js.to_list()
     entry_out = _web_stage_file(ctx, prefix, staged, entry)
     wasm_out = _web_stage_file(ctx, prefix, staged, info.wasm)
-    for module in info.js.to_list():
+    for module in modules:
         if module != entry:
             _web_stage_file(ctx, prefix, staged, module)
     snippets_out = ctx.actions.declare_directory(prefix + info.snippets.basename)
     ctx.actions.symlink(output = snippets_out, target_file = info.snippets)
     staged.append(snippets_out)
+    reserved = ["index.html", "manifest.json", info.wasm.basename, info.snippets.basename] + [m.basename for m in modules]
     entries = []
     for target in ctx.attr.assets:
         logical = ctx.attr.assets[target]
@@ -70,6 +72,9 @@ def _javascript_web_app_impl(ctx):
         if path_error != "":
             fail("javascript_web_app " + str(ctx.label) + ": invalid path '" + logical +
                  "' from " + display_label(target.label) + ": " + path_error)
+        if logical.split("/")[0] in reserved:
+            fail("javascript_web_app " + str(ctx.label) + ": path '" + logical + "' from " +
+                 display_label(target.label) + " collides with the app's own '" + logical.split("/")[0] + "'")
         entries.append((target, logical))
     mapping_error = resource_mapping_error([item[1] for item in entries])
     if mapping_error != "":

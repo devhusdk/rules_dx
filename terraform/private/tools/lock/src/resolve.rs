@@ -314,10 +314,11 @@ fn tokens(text: &str) -> Vec<Token> {
 
 fn source_address(name: &str, source: Option<&str>) -> Result<String, Error> {
     let declared = source.map_or_else(|| format!("hashicorp/{name}"), str::to_owned);
-    let parts: Vec<&str> = declared.split('/').collect();
+    let normalized = declared.to_ascii_lowercase();
+    let parts: Vec<&str> = normalized.split('/').collect();
     let full = match parts[..] {
         [namespace, kind] => format!("{HOST}/{namespace}/{kind}"),
-        [host, _, _] if host == HOST => declared.clone(),
+        [host, _, _] if host == HOST => normalized.clone(),
         _ => {
             return Err(Error::new(format!(
                 "provider {name}: source {declared:?} is not NAMESPACE/TYPE or {HOST}/NAMESPACE/TYPE"

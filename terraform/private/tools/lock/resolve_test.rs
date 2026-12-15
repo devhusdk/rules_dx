@@ -112,6 +112,20 @@ mod tests {
     }
 
     #[test]
+    fn source_addresses_compare_in_lowercase_like_terraform() {
+        let found = requirements(
+            "terraform { required_providers {
+  a = { source = \"HashiCorp/Null\", version = \"~> 3.2\" }
+  b = { source = \"Registry.Terraform.io/hashicorp/NULL\" }
+  Null = \">= 3.0\"
+} }",
+        )
+        .expect("mixed-case sources");
+        let sources: Vec<&str> = found.iter().map(|item| item.source.as_str()).collect();
+        assert_eq!(sources, ["registry.terraform.io/hashicorp/null"; 3], "{found:?}");
+    }
+
+    #[test]
     fn an_unreadable_constraint_fails() {
         let _first = satisfies("1.0.0", "~> latest").unwrap_err();
         let _second = satisfies("1.0.0", ">= 1.x").unwrap_err();

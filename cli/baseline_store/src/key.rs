@@ -5,7 +5,11 @@ use crate::proto::Digest;
 
 const DOMAIN: &str = "dx-affected-baseline";
 
-const TRANSPORT_FLAGS: [&str; 22] = [
+// Flags that only say where caches live, how large they may grow or how the
+// run reaches them. None changes what a target builds to, and CI derives some
+// from the runner (free disk, RAM), so keying on them would turn every runner
+// difference into a full run.
+const TRANSPORT_FLAGS: [&str; 25] = [
     "announce_rc",
     "bes_",
     "build_event_",
@@ -15,8 +19,10 @@ const TRANSPORT_FLAGS: [&str; 22] = [
     "curses",
     "disk_cache",
     "execution_log_",
+    "experimental_disk_cache_gc",
     "experimental_execution_log",
     "experimental_remote",
+    "experimental_total_worker_memory_limit_mb",
     "google_",
     "invocation_id",
     "jobs",
@@ -25,6 +31,7 @@ const TRANSPORT_FLAGS: [&str; 22] = [
     "profile",
     "progress_",
     "remote_",
+    "repo_contents_cache",
     "repository_cache",
     "sandbox_base",
     "tls_",

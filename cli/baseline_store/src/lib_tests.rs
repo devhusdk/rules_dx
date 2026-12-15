@@ -293,6 +293,34 @@ fn keys_ignore_cache_transport_flags_but_not_build_flags() {
 }
 
 #[test]
+fn keys_ignore_cache_location_size_and_memory_flags() {
+    let small = key(
+        &options(&[
+            "--repo_contents_cache=/tmp/a",
+            "--repo_contents_cache_gc_max_size=40G",
+            "--experimental_disk_cache_gc_max_size=20G",
+            "--experimental_disk_cache_gc_max_age=7d",
+            "--experimental_disk_cache_gc_idle_delay=30s",
+            "--experimental_total_worker_memory_limit_mb=4096",
+            "--copt=-O2",
+        ]),
+        &[],
+    );
+    let large = key(
+        &options(&[
+            "--repo_contents_cache=/mnt/dx/a",
+            "--repo_contents_cache_gc_max_size=41G",
+            "--experimental_disk_cache_gc_max_size=21G",
+            "--experimental_total_worker_memory_limit_mb=8192",
+            "--copt=-O2",
+        ]),
+        &[],
+    );
+    assert_eq!(small, large);
+    assert_ne!(small, key(&options(&["--copt=-O3"]), &[]));
+}
+
+#[test]
 fn baselines_travel_compressed() {
     for protocol in [Protocol::Grpc, Protocol::Http] {
         let cache = FakeCache::start(protocol);

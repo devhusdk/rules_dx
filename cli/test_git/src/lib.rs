@@ -103,7 +103,6 @@ pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String>
     }
 }
 
-/// Runs `git` like [`git`] and returns its trimmed stdout, panicking with the error on failure.
 #[inline]
 #[must_use]
 pub fn git_ok(root: &Path, sandbox: &Path, args: &[&str]) -> String {
@@ -113,13 +112,11 @@ pub fn git_ok(root: &Path, sandbox: &Path, args: &[&str]) -> String {
     }
 }
 
-/// Runs `git init --quiet --initial-branch=main` in `root`, panicking on failure.
 #[inline]
 pub fn init_main(root: &Path, sandbox: &Path) {
     init_branch(root, sandbox, "main");
 }
 
-/// Runs `git init --quiet --bare --initial-branch=main <path>`, panicking on failure.
 #[inline]
 pub fn init_bare(path: &Path, sandbox: &Path) {
     let path = path.to_string_lossy();
@@ -130,27 +127,21 @@ pub fn init_bare(path: &Path, sandbox: &Path) {
     ));
 }
 
-/// Runs `git init --quiet --initial-branch=<branch>` in `root`, panicking on failure.
 #[inline]
 pub fn init_branch(root: &Path, sandbox: &Path, branch: &str) {
     let initial = format!("--initial-branch={branch}");
-    drop(git(root, sandbox, &["init", "--quiet", &initial]).unwrap_or_else(|err| panic!("{err}")));
+    drop(git_ok(root, sandbox, &["init", "--quiet", &initial]));
 }
 
-/// Stages everything in `root` and commits it with `message`, panicking on failure.
 #[inline]
 pub fn commit_all(root: &Path, sandbox: &Path, message: &str) {
-    drop(git(root, sandbox, &["add", "."]).unwrap_or_else(|err| panic!("{err}")));
-    drop(
-        git(root, sandbox, &["commit", "--quiet", "-m", message])
-            .unwrap_or_else(|err| panic!("{err}")),
-    );
+    drop(git_ok(root, sandbox, &["add", "."]));
+    drop(git_ok(root, sandbox, &["commit", "--quiet", "-m", message]));
 }
 
-/// Tags `HEAD` in `root` with `name`, panicking on failure.
 #[inline]
 pub fn tag(root: &Path, sandbox: &Path, name: &str) {
-    drop(git(root, sandbox, &["tag", name]).unwrap_or_else(|err| panic!("{err}")));
+    drop(git_ok(root, sandbox, &["tag", name]));
 }
 
 #[cfg(test)]

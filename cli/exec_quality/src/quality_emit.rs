@@ -13,7 +13,7 @@ use dx_exec_core::common::{
     emit_event, text_finding,
 };
 use dx_plan::args::QualityRequest;
-use dx_plan::reports::sarif::byte_to_line;
+use dx_plan::reports::sarif::SnapshotLines;
 
 const DEFAULT_MAX_FINDINGS: u32 = 50;
 
@@ -58,16 +58,16 @@ fn cap_per_tool(
 }
 
 fn span_of(
-    snapshots: &Snapshots,
+    lines: &mut SnapshotLines<'_>,
     snapshot: Snapshot,
     file_path: Option<&String>,
     range: Option<(u64, u64)>,
 ) -> Option<Span> {
     let path = file_path?;
     let (start, end) = range?;
-    let text = snapshots.get(&(snapshot, path.clone()))?;
-    let (start_line, start_column) = byte_to_line(path, text, start).ok()?;
-    let (end_line, end_column) = byte_to_line(path, text, end).ok()?;
+    let text = lines.get(snapshot, path)?;
+    let (start_line, start_column) = text.line_col(path, start).ok()?;
+    let (end_line, end_column) = text.line_col(path, end).ok()?;
     Some((
         Position {
             line: start_line,
@@ -103,6 +103,7 @@ pub(crate) fn finding_records(
     terminal_digests: &BTreeMap<String, [u8; 32]>,
 ) -> Vec<FindingRecord> {
     let mut records: Vec<FindingRecord> = Vec::new();
+    let mut lines = SnapshotLines::new(snapshots);
     for diagnostic in status {
         let proven = diagnostic
             .path
@@ -130,7 +131,7 @@ pub(crate) fn finding_records(
         }
         let mut record = FindingRecord::single(diagnostic.clone());
         record.span = span_of(
-            snapshots,
+            &mut lines,
             diagnostic.snapshot,
             diagnostic.path.as_ref(),
             diagnostic.range,
@@ -140,7 +141,7 @@ pub(crate) fn finding_records(
             .iter()
             .map(|item| {
                 span_of(
-                    snapshots,
+                    &mut lines,
                     diagnostic.snapshot,
                     item.path.as_ref(),
                     item.range,

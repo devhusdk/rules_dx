@@ -1,6 +1,7 @@
 package d
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -104,6 +105,11 @@ func NewLanguage() language.Language {
 	return l
 }
 
+func (l *dLang) Before(ctx context.Context) {
+	clear(l.declared)
+	l.SingleLang.Before(ctx)
+}
+
 func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind || f == nil {
 		return nil
@@ -130,6 +136,7 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 
 func (l *dLang) declaredModule(file string) (string, bool) {
 	if module, ok := l.declared[file]; ok {
+		delete(l.declared, file)
 		return module, true
 	}
 	content, err := common.ReadSource(file)

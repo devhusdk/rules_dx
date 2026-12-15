@@ -1,6 +1,7 @@
 package d
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -198,7 +199,7 @@ func TestImportsIndexExactModules(t *testing.T) {
 	}
 }
 
-func TestImportsReuseModulesDeclaredDuringGeneration(t *testing.T) {
+func TestImportsReuseModulesDeclaredDuringGenerationOnce(t *testing.T) {
 	lang := NewLanguage()
 	root := t.TempDir()
 	dir := filepath.Join(root, "src", "app")
@@ -206,29 +207,44 @@ func TestImportsReuseModulesDeclaredDuringGeneration(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(dir, "util.d")
-	if err := os.WriteFile(file, []byte("module app.util;\n"), 0o644); err != nil {
-		t.Fatal(err)
+	write := func(module string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte("module "+module+";\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	result := lang.GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          dir,
-		Rel:          "src/app",
-		RegularFiles: []string{"util.d"},
-	})
-	if failed(lang) || len(result.Gen) != 1 {
-		t.Fatalf("generated %d rules: %s", len(result.Gen), errorsOf(lang))
-	}
-	if err := os.WriteFile(file, []byte("module app.changed;\n"), 0o644); err != nil {
-		t.Fatal(err)
+	gen := func() {
+		t.Helper()
+		result := lang.GenerateRules(language.GenerateArgs{
+			Config:       &config.Config{RepoRoot: root},
+			Dir:          dir,
+			Rel:          "src/app",
+			RegularFiles: []string{"util.d"},
+		})
+		if failed(lang) || len(result.Gen) != 1 {
+			t.Fatalf("generated %d rules: %s", len(result.Gen), errorsOf(lang))
+		}
 	}
 	f, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "src/app", []byte("d_library(name = \"app\", srcs = [\"util.d\"])\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	specs := lang.(*dLang).Imports(nil, f.Rules[0], f)
-	if len(specs) != 1 || specs[0].Imp != "app.util" {
-		t.Errorf("indexed %v, want the app.util module generation already read", specs)
+	indexed := func(want string) {
+		t.Helper()
+		specs := lang.(*dLang).Imports(nil, f.Rules[0], f)
+		if len(specs) != 1 || specs[0].Imp != want {
+			t.Errorf("indexed %v, want %s", specs, want)
+		}
 	}
+	write("app.util")
+	gen()
+	write("app.changed")
+	indexed("app.util")
+	indexed("app.changed")
+	gen()
+	write("app.next")
+	lang.(*dLang).Before(context.Background())
+	indexed("app.next")
 }
 
 func dubGenerate(t *testing.T, dubJSON, rel string, files map[string]string) (language.Language, language.GenerateResult) {

@@ -148,9 +148,12 @@ fn make_writable(path: &Path) {
 #[cfg(not(unix))]
 #[track_caller]
 fn make_writable(path: &Path) {
-    let bytes = fs::read(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
-    fs::remove_file(path).unwrap_or_else(|error| panic!("remove {}: {error}", path.display()));
-    fs::write(path, bytes).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+    dx_os_sys_core::fs::make_writable(path);
+    let readonly = fs::metadata(path)
+        .unwrap_or_else(|error| panic!("stat {}: {error}", path.display()))
+        .permissions()
+        .readonly();
+    assert!(!readonly, "cannot make {} writable", path.display());
 }
 
 #[track_caller]

@@ -557,7 +557,7 @@ action_replay_test(
 action_replay_test(
     name = "rust_action_replay_test",
     targets = [
-        "//core/quality/tools/xml:quality_xml",
+        "//rust/tests/fixtures/hello",
         "//rust/tests/fixtures/hello:hello_derive",
         "//tools/testing/exec_log:dx_testing_exec_log",
     ],

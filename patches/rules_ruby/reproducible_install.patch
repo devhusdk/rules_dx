@@ -1,13 +1,15 @@
 Upstream: bazel-contrib/rules_ruby#463
 diff --git a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
-index d5212aa..60b78a3 100644
+index d5212aa..cd4b5fc 100644
 --- a/ruby/private/bundle_install.bzl
 +++ b/ruby/private/bundle_install.bzl
-@@ -11,6 +11,18 @@ load(
+@@ -11,6 +11,30 @@ load(
      _to_rlocation_path = "to_rlocation_path",
  )
  
-+# Loaded into every Ruby the install starts: maps the sandbox and output paths out of debug info.
++# Loaded into every Ruby the install starts: maps the sandbox, output and toolchain paths out of
++# debug info and drops the RUNPATH to the toolchain. Extensions get libruby from the Ruby that
++# loads them, so that RUNPATH only recorded where the toolchain was unpacked.
 +_REPRODUCIBLE_PATHS_RB = """require "rbconfig"
 +root = ENV["RULES_RUBY_BUILD_ROOT"].to_s
 +unless root.empty?
@@ -15,14 +17,24 @@ index d5212aa..60b78a3 100644
 +  config["RULES_RUBY_BUILD_ROOT"] = root
 +  config["RULES_RUBY_BUNDLE_PATH"] = ENV["RULES_RUBY_BUNDLE_PATH"]
 +  flags = "-gno-record-gcc-switches -ffile-prefix-map=$(RULES_RUBY_BUILD_ROOT)=/proc/self/cwd -ffile-prefix-map=$(RULES_RUBY_BUNDLE_PATH)=/vendor/bundle"
++  prefix = RbConfig::CONFIG["prefix"].to_s
++  unless prefix.empty? || prefix.include?(" ")
++    ENV["RULES_RUBY_PREFIX"] = config["RULES_RUBY_PREFIX"] = prefix
++    flags += " -ffile-prefix-map=$(RULES_RUBY_PREFIX)=/ruby"
++  end
 +  %w[CC CXX].each { |name| config[name] = "#{config[name]} #{flags}" }
++  config["RPATHFLAG"] = ""
++  config.keys.each do |key|
++    value = config[key]
++    config[key] = value.gsub(/ ?-Wl,-rpath,[^ ]+/, "") if value.is_a?(String) && value.include?("-Wl,-rpath,")
++  end
 +end
 +"""
 +
  def _jars_home(ctx, jars, jars_path):
      # Runtime environment includes JARS_HOME for JRuby to find pre-downloaded JARs,
      # but it needs to be an rlocation path that can be resolved at runtime.
-@@ -128,10 +140,15 @@ def _rb_bundle_install_impl(ctx):
+@@ -128,10 +152,15 @@ def _rb_bundle_install_impl(ctx):
      else:
          binstubs_cmd = 'mkdir -p "{}"'.format(binstubs.path)
  
@@ -38,7 +50,7 @@ index d5212aa..60b78a3 100644
              "{env}": _convert_env_to_script(ctx, env),
              "{bundler_exe}": _normalize_path(ctx, bundler_exe),
              "{ruby_path}": _normalize_path(ctx, toolchain.ruby.path),
-@@ -146,7 +163,7 @@ def _rb_bundle_install_impl(ctx):
+@@ -146,7 +175,7 @@ def _rb_bundle_install_impl(ctx):
      ctx.actions.run(
          exec_group = "ruby",
          executable = script,
@@ -48,10 +60,10 @@ index d5212aa..60b78a3 100644
          mnemonic = "BundleInstall",
          progress_message = "Running bundle install (%{label})",
 diff --git a/ruby/private/bundle_install/bundle_install.sh.tpl b/ruby/private/bundle_install/bundle_install.sh.tpl
-index 78e060b..98b4a91 100644
+index 78e060b..bd8b21f 100644
 --- a/ruby/private/bundle_install/bundle_install.sh.tpl
 +++ b/ruby/private/bundle_install/bundle_install.sh.tpl
-@@ -2,7 +2,23 @@
+@@ -2,7 +2,25 @@
  
  {env}
  
@@ -67,8 +79,10 @@ index 78e060b..98b4a91 100644
  {binstubs_cmd}
 +binstubs_status=$?
 +
-+# The build logs name the sandbox and a random temporary directory.
-+find "{bundle_path}" -name gem_make.out -delete
++# The build logs and the extension Makefiles name the sandbox, a random temporary directory and
++# the Ruby toolchain. mkmf writes each Makefile next to its extconf.rb; nothing reads it after the build.
++find "{bundle_path}" \( -name gem_make.out -o -name mkmf.log \) -delete
++find "{bundle_path}" -name extconf.rb | while IFS= read -r extconf; do rm -f "${extconf%/*}/Makefile"; done
 +
 +# The script has no `set -e`: report the first failure, not the cleanup's status.
 +if [ "$install_status" -ne 0 ]; then exit "$install_status"; fi

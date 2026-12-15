@@ -1,0 +1,26 @@
+load("//rust:defs.bzl", "rust_test")
+
+package(default_visibility = ["//visibility:private"])
+
+filegroup(
+    name = "installed_gems",
+    testonly = True,
+    srcs = ["@gems"],
+    output_group = "gems",
+)
+
+rust_test(
+    name = "toolchain_path_test",
+    size = "small",
+    srcs = ["toolchain_path_test.rs"],
+    data = [
+        ":installed_gems",
+        "@ruby//:ruby_file",
+    ],
+    env = {
+        "GEMS": "$(rootpaths :installed_gems)",
+        "RUBY": "$(rlocationpath @ruby//:ruby_file)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//tools/testing:dx_testing"],
+)

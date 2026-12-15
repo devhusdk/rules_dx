@@ -1,7 +1,7 @@
 defmodule DxElixirDriver do
   @moduledoc false
 
-  def main(["compile", out, warnings_as_errors | rest]) do
+  def main(["compile", out, app_file, warnings_as_errors | rest]) do
     {erl_libs, rest} = erl_libs(rest, [])
     {opts, ["--" | srcs]} = Enum.split_while(rest, &(&1 != "--"))
     env = [{"ERL_COMPILER_OPTIONS", "deterministic"} | erl_libs_env(erl_libs)]
@@ -24,7 +24,9 @@ defmodule DxElixirDriver do
 
       true ->
         cwd = File.cwd!()
-        Enum.each(Path.wildcard(Path.join(out, "*.beam")), &DxBeamScrub.rewrite(&1, cwd))
+        beams = out |> Path.join("*.beam") |> Path.wildcard() |> Enum.sort()
+        Enum.each(beams, &DxBeamScrub.rewrite(&1, cwd))
+        write_app(out, app_file, beams)
     end
   end
 
@@ -68,6 +70,17 @@ defmodule DxElixirDriver do
       true ->
         System.halt(0)
     end
+  end
+
+  # app_file holds every key but the modules, which only exist once elixirc ran; the
+  # .app joins the beams here so the application has one ebin tree. The term is printed
+  # the way app_file.escript prints it, keeping the modules key where app_file put it.
+  defp write_app(out, app_file, beams) do
+    {:ok, [{:application, name, props}]} = :file.consult(app_file)
+    modules = Enum.map(beams, &String.to_atom(Path.basename(&1, ".beam")))
+    app = {:application, name, List.keystore(props, :modules, 0, {:modules, modules})}
+    text = :unicode.characters_to_binary(:io_lib.format(~c"~tp.~n", [app]))
+    File.write!(Path.join(out, "#{name}.app"), text)
   end
 
   defp parse([], config), do: config

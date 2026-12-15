@@ -45,7 +45,7 @@ def elixirc_command(env_program, elixir_home, erlang_root, coreutils_path, erl_l
 def _elixirc_impl(target, ctx):
     attrs = ctx.rule.attr
     if ctx.rule.kind != "elixir_bytecode":
-        infos = [t[ElixircInfo] for name in ["upstream", "beam", "beam_files_dir"] for t in _targets(attrs, name) if ElixircInfo in t]
+        infos = [t[ElixircInfo] for name in ["upstream", "beam"] for t in _targets(attrs, name) if ElixircInfo in t]
         if len(infos) == 0:
             return []
         return [ElixircInfo(
@@ -97,7 +97,7 @@ def _elixirc_impl(target, ctx):
 elixirc_aspect = aspect(
     implementation = _elixirc_impl,
     doc = "Replays the elixirc compilation of a target and records the compiler warnings.",
-    attr_aspects = ["upstream", "beam", "beam_files_dir"],
+    attr_aspects = ["upstream", "beam"],
     propagation_predicate = helper_admits,
     attrs = {
         "_capture": attr.label(

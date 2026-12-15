@@ -19,20 +19,29 @@ def _compile_impl(ctx):
     if ctx.attr.flag:
         script = " ".join(action.argv)
         asserts.true(env, ctx.attr.flag in script, "ELIXIRC argv lacks " + ctx.attr.flag)
+    if ctx.attr.app:
+        # The compile writes the .app into its own ebin tree; no second action copies the beams.
+        app_inputs = [p for p in inputs if p.endswith("/" + ctx.attr.app)]
+        asserts.equals(env, 1, len(app_inputs), "ELIXIRC inputs lack " + ctx.attr.app + ": " + str(inputs))
+        outputs = action.outputs.to_list()
+        asserts.equals(env, ["ebin"], [f.basename for f in outputs if f.is_directory], "ELIXIRC outputs: " + str(outputs))
+        asserts.equals(env, outputs, analysistest.target_under_test(env)[DefaultInfo].files.to_list())
     return analysistest.end(env)
 
 _compile_test = analysistest.make(_compile_impl, attrs = {
+    "app": attr.string(),
     "dep": attr.string(),
     "dep_present": attr.bool(),
     "flag": attr.string(),
 })
 
-def elixir_compile_test(name, target, dep = "", dep_present = False, flag = "", **kwargs):
-    """Checks the flag and the dependency files of the compile of target."""
+def elixir_compile_test(name, target, app = "", dep = "", dep_present = False, flag = "", **kwargs):
+    """Checks the flag, the dependency files and the .app file of the compile of target."""
     _compile_test(
         name = name,
         size = "small",
         target_under_test = target,
+        app = app,
         dep = dep,
         dep_present = dep_present,
         flag = flag,

@@ -54,6 +54,13 @@ elixir_compile_test(
 )
 
 elixir_compile_test(
+    name = "app_file_in_ebin_test",
+    app = "base_dep.app",
+    target = ":base_dep_upstream_beam_files",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+elixir_compile_test(
     name = "warnings_are_errors_test",
     flag = "--warnings-as-errors",
     target = ":strict_upstream_beam_files",

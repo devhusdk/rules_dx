@@ -1,6 +1,6 @@
 """Compiles Elixir sources into an Erlang application."""
 
-load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils", "coreutils_copy_tree")
+load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy_tree")
 load("//elixir/private/toolchain:elixir.bzl", "elixir_dirs")
 load("//erlang/private:app.bzl", "app_file")
 load("//erlang/private:erl_libs.bzl", "app_lib", "erl_libs_roots")
@@ -23,6 +23,7 @@ def _elixir_bytecode_impl(ctx):
     args = ctx.actions.args()
     args.add("compile")
     args.add(out.path)
+    args.add(ctx.file.app_file)
     args.add("true" if "--warnings-as-errors" in ctx.attr.elixirc_opts else "false")
     args.add_all(erl_libs.roots, before_each = "--erl-libs")
     args.add_all(ctx.attr.elixirc_opts)
@@ -33,15 +34,16 @@ def _elixir_bytecode_impl(ctx):
         progress_message = "Compiling %{label} with elixirc",
         executable = ctx.attr._driver[DefaultInfo].files_to_run,
         arguments = [args],
-        inputs = depset(ctx.files.srcs + ctx.files.data, transitive = [erl_libs.files]),
+        inputs = depset(ctx.files.srcs + ctx.files.data + [ctx.file.app_file], transitive = [erl_libs.files]),
         outputs = [out],
     )
     return [DefaultInfo(files = depset([out]))]
 
 elixir_bytecode = rule(
     implementation = _elixir_bytecode_impl,
-    doc = "Compiles Elixir sources into one directory of .beam files.",
+    doc = "Compiles Elixir sources into one ebin directory: the .beam files and the .app file listing them.",
     attrs = {
+        "app_file": attr.label(allow_single_file = [".app"], mandatory = True, doc = "The .app file with an empty modules key; the action writes it into the directory with the compiled modules."),
         "data": attr.label_list(allow_files = True, doc = "Files the compiler reads."),
         "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications the sources need at compile time."),
         "dest": attr.string(mandatory = True, doc = "The output directory below the package."),
@@ -49,38 +51,6 @@ elixir_bytecode = rule(
         "srcs": attr.label_list(allow_files = [".ex"], doc = "Elixir sources."),
         "_driver": _DRIVER_ATTR,
     },
-)
-
-def _elixir_ebin_dir_impl(ctx):
-    out = ctx.actions.declare_directory(ctx.attr.dest)
-    tools = coreutils(ctx)
-    args = ctx.actions.args()
-    args.add("-r")
-    args.add("-t", out.path)
-    args.add(ctx.file.beam_files_dir.path + "/.")
-    args.add(ctx.file.app_file)
-    ctx.actions.run(
-        mnemonic = "DxElixirEbin",
-        progress_message = "Assembling %{output}",
-        executable = tools.path + "/" + applet_file_name("cp", tools.binary.basename),
-        arguments = [args],
-        inputs = [ctx.file.beam_files_dir, ctx.file.app_file],
-        tools = tools.files,
-        outputs = [out],
-        env = {"PATH": tools.path},
-        toolchain = COREUTILS_TOOLCHAIN_TYPE,
-    )
-    return [DefaultInfo(files = depset([out]))]
-
-elixir_ebin_dir = rule(
-    implementation = _elixir_ebin_dir_impl,
-    doc = "Puts the compiled .beam files and the .app file of one application into one ebin directory.",
-    attrs = {
-        "app_file": attr.label(allow_single_file = [".app"], mandatory = True, doc = "The .app file."),
-        "beam_files_dir": attr.label(allow_single_file = True, mandatory = True, doc = "The elixir_bytecode directory."),
-        "dest": attr.string(mandatory = True, doc = "The output directory below the package."),
-    },
-    toolchains = [COREUTILS_TOOLCHAIN_TYPE],
 )
 
 def _elixir_stdlib_impl(ctx):
@@ -153,36 +123,32 @@ elixir_app_info = rule(
 def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = [], deps = [], priv = [], target_compatible_with = None, testonly = False, tags = None, **kwargs):
     """Compiles `srcs` into the application `app_name`; kwargs go to its .app file."""
     common = dict(target_compatible_with = target_compatible_with, testonly = testonly, tags = tags)
-    elixir_bytecode(
-        name = name + "_beam_files",
-        srcs = srcs,
-        data = data,
-        dest = name + "/beam_files",
-        elixirc_opts = elixirc_opts,
-        deps = deps,
-        **common
-    )
+    # The .app file needs the compiled module names, so the compile action fills them in
+    # and writes it next to the beams: one ebin tree, no second copy of the beams.
     app_file(
         name = name + "_app_file",
         out = app_name + ".app",
         app_name = app_name,
         extra_apps = ["elixir"] + extra_apps,
-        modules = [":" + name + "_beam_files"],
+        modules_from_compile = True,
         deps = deps,
         **(common | kwargs)
     )
-    elixir_ebin_dir(
-        name = name + "_ebin",
-        beam_files_dir = ":" + name + "_beam_files",
+    elixir_bytecode(
+        name = name + "_beam_files",
+        srcs = srcs,
+        data = data,
         app_file = ":" + name + "_app_file",
         dest = name + "/ebin",
+        elixirc_opts = elixirc_opts,
+        deps = deps,
         **common
     )
     elixir_app_info(
         name = name,
         srcs = srcs,
         app_name = app_name,
-        beam = [":" + name + "_ebin"],
+        beam = [":" + name + "_beam_files"],
         extra_apps = extra_apps,
         license_files = native.glob(["LICENSE*"], allow_empty = True),
         priv = priv,

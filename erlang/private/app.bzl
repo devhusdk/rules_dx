@@ -26,7 +26,8 @@ def _terms(args, *terms):
 
 def _app_file_impl(ctx):
     app_module = ctx.attr.app_module or ctx.attr.app_name + "_app"
-    if any([f.is_directory for f in ctx.files.modules]):
+    if ctx.attr.modules_from_compile or any([f.is_directory for f in ctx.files.modules]):
+        # The module list is unknown here, so only an explicit app_module makes a mod key.
         has_mod = ctx.attr.app_module != ""
     else:
         has_mod = app_module in [f.basename.removesuffix(".beam") for f in ctx.files.modules]
@@ -92,6 +93,7 @@ app_file = rule(
         "app_extra_keys": attr.string(doc = "More comma separated {Key, Value} entries."),
         "extra_apps": attr.string_list(doc = "Applications listed before those of deps."),
         "modules": attr.label_list(allow_files = True, doc = "The compiled .beam files or directories of them."),
+        "modules_from_compile": attr.bool(doc = "Write an empty modules key for the compile action, which owns the ebin directory, to fill in."),
         "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications listed after extra_apps."),
         "out": attr.output(mandatory = True, doc = "The .app file."),
         "_driver": attr.label(default = Label("//erlang/private:app_file.escript"), allow_single_file = True, doc = "Writes the .app file."),

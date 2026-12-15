@@ -19,6 +19,7 @@ elixir_wrapper_contract_tests(name = "wrapper_contract_tests")
 test_suite(
     name = "fixture_tests",
     tests = [
+        "//elixir/tests/fixtures/negative:app_file_in_ebin_test",
         "//elixir/tests/fixtures/negative:declared_dep_is_an_input_test",
         "//elixir/tests/fixtures/negative:undeclared_dep_is_not_an_input_test",
         "//elixir/tests/fixtures/negative:warnings_are_errors_test",

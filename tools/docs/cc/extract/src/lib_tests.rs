@@ -255,14 +255,88 @@ fn numbers_ids_that_collide() {
 
 #[test]
 fn rejects_empty_and_bad_input() {
-    let _error1 =
-        convert(&[NAMESPACE_XML], MANIFEST, "shapes", "cc").expect_err("expected an error");
-    let _error2 = convert(&[FILE_XML], MANIFEST, "a:b", "cc").expect_err("expected an error");
-    let _error3 = convert(&[FILE_XML], MANIFEST, "shapes", "d").expect_err("expected an error");
-    let _error4 = convert(&["<doxygen"], MANIFEST, "shapes", "cc").expect_err("expected an error");
-    let _error5 = convert(&["<other/>"], MANIFEST, "shapes", "cc").expect_err("expected an error");
-    let _error6 =
-        convert(&[FILE_XML], "broken line", "shapes", "cc").expect_err("expected an error");
+    let cases: [(&[&str], &str, &str, &str, fn(&CcExtractError) -> bool, &str); 7] = [
+        (
+            &[NAMESPACE_XML],
+            MANIFEST,
+            "shapes",
+            "cc",
+            |error| matches!(*error, CcExtractError::NoPublicApi { .. }),
+            "Doxygen XML lists no public cc API of package 'shapes'",
+        ),
+        (
+            &[FILE_XML],
+            MANIFEST,
+            "a:b",
+            "cc",
+            |error| matches!(*error, CcExtractError::InvalidPackage { .. }),
+            "invalid package 'a:b'",
+        ),
+        (
+            &[FILE_XML],
+            MANIFEST,
+            "shapes",
+            "d",
+            |error| matches!(*error, CcExtractError::UnknownLanguage { .. }),
+            "unknown language 'd', expected cc or cuda",
+        ),
+        (
+            &["<doxygen"],
+            MANIFEST,
+            "shapes",
+            "cc",
+            |error| matches!(*error, CcExtractError::MalformedXml { .. }),
+            "Doxygen XML is malformed: ",
+        ),
+        (
+            &["<other/>"],
+            MANIFEST,
+            "shapes",
+            "cc",
+            |error| matches!(*error, CcExtractError::WrongRoot { .. }),
+            "Doxygen XML root is <other>, want <doxygen>",
+        ),
+        (
+            &["<doxygen>&nope;</doxygen>"],
+            MANIFEST,
+            "shapes",
+            "cc",
+            |error| matches!(*error, CcExtractError::UnknownEntity { .. }),
+            "Doxygen XML uses unknown entity &nope;",
+        ),
+        (
+            &[FILE_XML],
+            "broken line",
+            "shapes",
+            "cc",
+            |error| matches!(*error, CcExtractError::Sources(_)),
+            "bad srcs manifest line 'broken line'",
+        ),
+    ];
+    for (documents, manifest, package, language, is_expected, message) in cases {
+        let error = convert(documents, manifest, package, language).expect_err("expected an error");
+        assert!(is_expected(&error), "{error:?}");
+        let text = error.to_string();
+        assert!(text.starts_with(message), "{text}");
+    }
+}
+
+#[test]
+fn run_reports_a_missing_xml_directory() {
+    let scratch = dx_test_scratch::tempdir("cc-extract-missing-");
+    let missing = scratch.path().join("missing");
+    let options = Options {
+        language: "cc".to_owned(),
+        out: scratch.path().join("out.bin").display().to_string(),
+        package: "shapes".to_owned(),
+        srcs: scratch.path().join("srcs.tsv").display().to_string(),
+        xml: missing.display().to_string(),
+    };
+    let error = run(&options).expect_err("missing directory");
+    assert!(
+        matches!(error, CcExtractError::Io(PathIoError::List { ref path, .. }) if *path == missing),
+        "{error:?}"
+    );
 }
 
 #[test]

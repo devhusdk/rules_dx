@@ -158,9 +158,9 @@ def env_plan_merge_records(records):
         env_plan_record,
     )
 
-def env_plan_fingerprint(records):
-    """Renders the normalized complete-plan hash input."""
-    return plan_shard_fingerprint(records, env_plan_merge_records, _env_plan_encode_record)
+def env_plan_fingerprint(merged):
+    """Renders the normalized complete-plan hash input from env_plan_merge_records output."""
+    return plan_shard_fingerprint(merged, _env_plan_encode_record)
 
 def env_plan_integration_error(integration):
     """Validates one language integration against the admitted set."""
@@ -333,11 +333,12 @@ def _env_plan_subject_impl(ctx):
     if conflict != "":
         fail("env_plan_subject on " + display_label(target.label) + ": " + conflict)
     shard_files = plan_shard_subject_files(target, DX_ENV_PLAN_OUTPUT_GROUP)
+    merged = env_plan_merge_records(records)
     plan = {
         "files": ",".join([f.basename for f in shard_files]),
-        "fingerprint": env_plan_fingerprint(records),
+        "fingerprint": env_plan_fingerprint(merged),
         "label": display_label(ctx.attr.target.label),
-        "record_count": str(len(env_plan_merge_records(records))),
+        "record_count": str(len(merged)),
     }
     return [
         DefaultInfo(files = depset([])),

@@ -208,9 +208,9 @@ def codegen_merge_records(records):
         codegen_record,
     )
 
-def codegen_plan_fingerprint(records):
-    """Renders the normalized complete-plan hash input."""
-    return plan_shard_fingerprint(records, codegen_merge_records, _codegen_encode_record)
+def codegen_plan_fingerprint(merged):
+    """Renders the normalized complete-plan hash input from codegen_merge_records output."""
+    return plan_shard_fingerprint(merged, _codegen_encode_record)
 
 def codegen_pair_error(schema_kind, language):
     """Validates one generator/language pair against the admitted pairs."""
@@ -371,11 +371,12 @@ def _codegen_plan_subject_impl(ctx):
     if conflict != "":
         fail("codegen_plan_subject on " + display_label(target.label) + ": " + conflict)
     shard_files = plan_shard_subject_files(target, DX_CODEGEN_PLAN_OUTPUT_GROUP)
+    merged = codegen_merge_records(records)
     plan = {
         "files": ",".join([f.basename for f in shard_files]),
-        "fingerprint": codegen_plan_fingerprint(records),
+        "fingerprint": codegen_plan_fingerprint(merged),
         "label": display_label(ctx.attr.target.label),
-        "record_count": str(len(codegen_merge_records(records))),
+        "record_count": str(len(merged)),
     }
     return [
         DefaultInfo(files = depset([])),

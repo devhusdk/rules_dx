@@ -107,9 +107,8 @@ def plan_shard_conflict_error(records, owner_of, entry_key_of, claim_key_of, con
         return ""
     return conflict_prefix + ": " + "; ".join(conflicts)
 
-def plan_shard_fingerprint(records, merge_fn, encode_record):
-    """Renders the normalized complete-plan hash input."""
-    merged = merge_fn(records)
+def plan_shard_fingerprint(merged, encode_record):
+    """Renders the normalized complete-plan hash input from already merged records."""
     return json.encode([encode_record(record) for record in merged])
 
 def plan_shard_aspect_inputs(target, ctx, direct_info, collected_info, output_group, attr_names):

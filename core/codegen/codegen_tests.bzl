@@ -338,18 +338,18 @@ def codegen_defs_unit_tests(name):
             ),
             expect_equal(
                 "codegen_plan_fingerprint renders the normalized hash input (snapshot)",
-                codegen_plan_fingerprint([_record_b(), _record_a(), _record_a()]),
+                codegen_plan_fingerprint(codegen_merge_records([_record_b(), _record_a(), _record_a()])),
                 "[{\"entries\":[{\"exec_path\":\"\",\"import_root\":\"src\",\"logical_path\":\"src/alpha.rs\",\"namespace\":\"alpha\",\"read_only\":true,\"replaces\":\"\"}],\"language\":\"rust\",\"producer\":\"//gen:alpha\"}," +
                 "{\"entries\":[{\"exec_path\":\"\",\"import_root\":\"src\",\"logical_path\":\"src/beta.rs\",\"namespace\":\"beta\",\"read_only\":true,\"replaces\":\"\"}],\"language\":\"rust\",\"producer\":\"//gen:beta\"}]",
             ),
             expect_equal(
                 "codegen_plan_fingerprint binds exec paths (snapshot)",
-                codegen_plan_fingerprint([codegen_record("//gen:a", "rust", [codegen_entry("a", "b", "", "out/a.rs")])]),
+                codegen_plan_fingerprint(codegen_merge_records([codegen_record("//gen:a", "rust", [codegen_entry("a", "b", "", "out/a.rs")])])),
                 "[{\"entries\":[{\"exec_path\":\"out/a.rs\",\"import_root\":\"b\",\"logical_path\":\"a\",\"namespace\":\"\",\"read_only\":true,\"replaces\":\"\"}],\"language\":\"rust\",\"producer\":\"//gen:a\"}]",
             ),
             expect_equal(
                 "codegen_plan_fingerprint binds the replacement contract (snapshot)",
-                codegen_plan_fingerprint([codegen_record("//gen:a", "rust", [codegen_entry("a", "b", "", "out/a.rs", "a")])]),
+                codegen_plan_fingerprint(codegen_merge_records([codegen_record("//gen:a", "rust", [codegen_entry("a", "b", "", "out/a.rs", "a")])])),
                 "[{\"entries\":[{\"exec_path\":\"out/a.rs\",\"import_root\":\"b\",\"logical_path\":\"a\",\"namespace\":\"\",\"read_only\":true,\"replaces\":\"a\"}],\"language\":\"rust\",\"producer\":\"//gen:a\"}]",
             ),
             expect_equal(

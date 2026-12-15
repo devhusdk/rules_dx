@@ -238,13 +238,13 @@ def env_plan_defs_unit_tests(name):
             ),
             expect_equal(
                 "env_plan_fingerprint renders the normalized hash input",
-                env_plan_fingerprint([_record_b(), _record_a(), _record_a()]),
+                env_plan_fingerprint(env_plan_merge_records([_record_b(), _record_a(), _record_a()])),
                 "[{\"entries\":[{\"exec_path\":\"\",\"key\":\"runtime\",\"value\":\"stable-x86_64\"}],\"integration\":\"rust\",\"producer\":\"//core/env:alpha\"}," +
                 "{\"entries\":[{\"exec_path\":\"\",\"key\":\"runtime\",\"value\":\"stable-aarch64\"}],\"integration\":\"rust\",\"producer\":\"//core/env:beta\"}]",
             ),
             expect_equal(
                 "env_plan_fingerprint binds exec paths",
-                env_plan_fingerprint([env_plan_record("//core/env:a", "rust", [env_plan_entry("k", "v", "out/rustc")])]),
+                env_plan_fingerprint(env_plan_merge_records([env_plan_record("//core/env:a", "rust", [env_plan_entry("k", "v", "out/rustc")])])),
                 "[{\"entries\":[{\"exec_path\":\"out/rustc\",\"key\":\"k\",\"value\":\"v\"}],\"integration\":\"rust\",\"producer\":\"//core/env:a\"}]",
             ),
             expect_equal(

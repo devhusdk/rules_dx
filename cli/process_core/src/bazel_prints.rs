@@ -90,7 +90,8 @@ pub fn print_filtered(
 }
 
 fn print_warnings(stderr: &[u8]) -> Vec<String> {
-    let text = without_escapes(&String::from_utf8_lossy(stderr));
+    let raw = String::from_utf8_lossy(stderr);
+    let text = without_escapes(&raw);
     let mut warnings = Vec::new();
     let mut in_warning = false;
     for line in text.lines() {

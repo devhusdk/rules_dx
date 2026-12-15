@@ -1,7 +1,12 @@
 use super::{Kind, OPT_IN_TAG, Record, SOURCE_EDGES};
 use crate::resolve::graph_cache::par_map;
 use crate::resolve::{QueryFailure, ResolveError};
+use alloc::borrow::Cow;
 use alloc::sync::Arc;
+use core::fmt;
+use core::marker::PhantomData;
+use serde::Deserialize;
+use serde::de::{self, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
@@ -30,14 +35,10 @@ fn repo_of(label: &str) -> Option<&str> {
     label.split_once("//").map(|(repo, _)| repo)
 }
 
-fn digest_of(rule: &Value) -> Option<String> {
-    let hash = |name: &str| {
-        attribute(rule, name)
-            .and_then(|found| found.get("stringValue"))
-            .and_then(Value::as_str)
-    };
+fn digest_of(rule: &Rule<'_>) -> Option<String> {
+    let hash = |name: &str| rule.attribute(name).and_then(|found| found.string_value.text());
     let mut fields = dx_digest::Fields::new();
-    fields.field(rule.get("ruleClass").and_then(Value::as_str)?.as_bytes());
+    fields.field(rule.rule_class.text()?.as_bytes());
     fields.field(hash(ATTRIBUTE_HASH)?.as_bytes());
     fields.field(hash(IMPLEMENTATION_HASH).unwrap_or_default().as_bytes());
     Some(
@@ -68,27 +69,29 @@ pub(super) fn package_group_digest(group: &Value) -> Option<(String, String)> {
     ))
 }
 
-fn record_of(value: &Value) -> Option<Record> {
-    let rule = value.get("rule")?;
-    let name = rule.get("name").and_then(Value::as_str)?.to_owned();
-    let inputs: Vec<Arc<str>> = strings_of(rule, "ruleInput")
-        .into_iter()
+fn record_of(line: &Line<'_>) -> Option<Record> {
+    let rule = line.rule.as_ref()?;
+    let name = rule.name.text()?.to_owned();
+    let inputs: Vec<Arc<str>> = rule
+        .rule_input
+        .texts()
         .map(Arc::from)
         .chain(
-            rule.get("ruleClassKey")
-                .and_then(Value::as_str)
+            rule.rule_class_key
+                .text()
                 .and_then(|key| key.split_once('%'))
                 .map(|(bzl, _)| bzl)
                 .filter(|bzl| bzl.starts_with('@'))
                 .map(Arc::from),
         )
         .collect();
+    let produced = rule.rule_output.texts().map(str::to_owned).collect();
     if name.starts_with('@') {
         return Some(Record {
             aspect_only: Vec::new(),
             name,
             inputs,
-            produced: strings_of(rule, "ruleOutput"),
+            produced,
             reads: Vec::new(),
             generator: None,
             digest: digest_of(rule),
@@ -101,22 +104,18 @@ fn record_of(value: &Value) -> Option<Record> {
     }
     let tags = tags_of(rule);
     let opt_in = tags.iter().any(|tag| tag == OPT_IN_TAG);
-    let manual = has_manual_tag(rule) || opt_in;
-    let kind = rule
-        .get("ruleClass")
-        .and_then(Value::as_str)
-        .map(|class| Kind {
-            class: class.to_owned(),
-            size: is_test_kind(class).then(|| {
-                attribute(rule, "size")
-                    .and_then(|size| size.get("stringValue"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("medium")
-                    .to_owned()
-            }),
-            suite: class == "test_suite",
-            tags: tags.clone(),
-        });
+    let manual = has_tag(rule, "manual") || opt_in;
+    let kind = rule.rule_class.text().map(|class| Kind {
+        class: class.to_owned(),
+        size: is_test_kind(class).then(|| {
+            rule.attribute("size")
+                .and_then(|size| size.string_value.text())
+                .unwrap_or("medium")
+                .to_owned()
+        }),
+        suite: class == "test_suite",
+        tags: tags.clone(),
+    });
     Some(Record {
         aspect_only: if manual && !opt_in {
             aspect_only_inputs(rule)
@@ -124,12 +123,12 @@ fn record_of(value: &Value) -> Option<Record> {
             Vec::new()
         },
         digest: digest_of(rule),
-        produced: strings_of(rule, "ruleOutput"),
+        produced,
         reads: edge_labels(rule, &SOURCE_EDGES),
         upstream: edge_labels(rule, &["upstream"]),
-        generator: attribute(rule, "generator_name")
-            .and_then(|generator| generator.get("stringValue"))
-            .and_then(Value::as_str)
+        generator: rule
+            .attribute("generator_name")
+            .and_then(|generator| generator.string_value.text())
             .map(str::to_owned),
         manual,
         opt_in,
@@ -242,8 +241,8 @@ pub(crate) fn compact(text: &str) -> Option<Vec<u8>> {
 pub(super) fn json_records(text: &str) -> Option<Vec<Record>> {
     let lines = lines_of(text);
     let parsed = par_map(&lines, |line| {
-        let value = serde_json::from_str::<Value>(line).ok()?;
-        Some(record_of(&value))
+        let line = serde_json::from_str::<Line<'_>>(line).ok()?;
+        Some(record_of(&line))
     });
     let mut records = Vec::with_capacity(parsed.len());
     for entry in parsed {
@@ -425,7 +424,7 @@ pub(super) fn parse_records(
         .map_err(|_utf8| not_json("query output is not UTF-8".to_owned(), expression))?;
     let lines = lines_of(text);
     let parsed = par_map(&lines, |line| {
-        serde_json::from_str::<Value>(line).map(|value| record_of(&value))
+        serde_json::from_str::<Line<'_>>(line).map(|line| record_of(&line))
     });
     let mut records = Vec::with_capacity(parsed.len());
     for entry in parsed {
@@ -438,87 +437,220 @@ pub(super) fn parse_records(
     Ok(records)
 }
 
-fn attribute<'a>(rule: &'a Value, wanted: &str) -> Option<&'a Value> {
-    rule.get("attribute")
-        .and_then(Value::as_array)?
-        .iter()
-        .find(|attribute| attribute.get("name").and_then(Value::as_str) == Some(wanted))
+/// One `streamed_jsonproto` line, decoded straight into the rule fields a
+/// record keeps: strings borrow from the line unless they hold escapes,
+/// and every other field and attribute value is skipped, never built into
+/// a JSON tree. The shapes are Bazel's Build proto; a string or string
+/// list of another type reads as absent, as it did through `Value`.
+#[derive(Deserialize)]
+struct Line<'a> {
+    #[serde(borrow, default)]
+    rule: Option<Rule<'a>>,
 }
 
-fn edge_labels(rule: &Value, edges: &[&str]) -> Vec<String> {
-    let attributes = rule.get("attribute").and_then(Value::as_array);
-    attributes
-        .into_iter()
-        .flatten()
-        .filter(|attribute| {
-            attribute
-                .get("name")
-                .and_then(Value::as_str)
-                .is_some_and(|name| edges.contains(&name))
-        })
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Rule<'a> {
+    #[serde(borrow, default)]
+    attribute: Option<Vec<Attribute<'a>>>,
+    #[serde(borrow, default)]
+    name: Loose<'a>,
+    #[serde(borrow, default)]
+    rule_class: Loose<'a>,
+    #[serde(borrow, default)]
+    rule_class_key: Loose<'a>,
+    #[serde(borrow, default)]
+    rule_input: Loose<'a>,
+    #[serde(borrow, default)]
+    rule_output: Loose<'a>,
+}
+
+impl<'a> Rule<'a> {
+    fn attributes(&self) -> impl Iterator<Item = &Attribute<'a>> {
+        self.attribute.iter().flatten()
+    }
+
+    /// The first attribute called `wanted`.
+    fn attribute(&self, wanted: &str) -> Option<&Attribute<'a>> {
+        self.attributes()
+            .find(|attribute| attribute.name.text() == Some(wanted))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Attribute<'a> {
+    #[serde(borrow, default)]
+    name: Loose<'a>,
+    #[serde(borrow, default)]
+    selector_list: Option<SelectorList<'a>>,
+    #[serde(borrow, default)]
+    string_list_value: Loose<'a>,
+    #[serde(borrow, default)]
+    string_value: Loose<'a>,
+    #[serde(borrow, default, rename = "type")]
+    type_name: Loose<'a>,
+}
+
+#[derive(Deserialize)]
+struct SelectorList<'a> {
+    #[serde(borrow, default)]
+    elements: Option<Vec<Selector<'a>>>,
+}
+
+#[derive(Deserialize)]
+struct Selector<'a> {
+    #[serde(borrow, default)]
+    entries: Option<Vec<SelectorEntry<'a>>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SelectorEntry<'a> {
+    #[serde(borrow, default)]
+    string_list_value: Loose<'a>,
+    #[serde(borrow, default)]
+    string_value: Loose<'a>,
+}
+
+/// The `stringValue` and then each `stringListValue` item, the order the
+/// edge and aspect labels were always read in.
+fn values<'v>(string_value: &'v Loose<'_>, list: &'v Loose<'_>) -> impl Iterator<Item = &'v str> {
+    string_value.text().into_iter().chain(list.texts())
+}
+
+/// A JSON value kept only as far as a string or a list of strings: other
+/// values, and the non-string items of a list, are skipped unread.
+#[derive(Default)]
+enum Loose<'a> {
+    List(Vec<Cow<'a, str>>),
+    #[default]
+    Other,
+    Text(Cow<'a, str>),
+}
+
+impl Loose<'_> {
+    fn text(&self) -> Option<&str> {
+        match self {
+            Self::Text(text) => Some(text.as_ref()),
+            Self::List(_) | Self::Other => None,
+        }
+    }
+
+    fn texts(&self) -> impl Iterator<Item = &str> {
+        let items: &[Cow<'_, str>] = match self {
+            Self::List(items) => items,
+            Self::Text(_) | Self::Other => &[],
+        };
+        items.iter().map(AsRef::as_ref)
+    }
+}
+
+impl<'de: 'a, 'a> Deserialize<'de> for Loose<'a> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(LooseVisitor(PhantomData))
+    }
+}
+
+struct LooseVisitor<'a>(PhantomData<&'a ()>);
+
+impl<'de: 'a, 'a> Visitor<'de> for LooseVisitor<'a> {
+    type Value = Loose<'a>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("any JSON value")
+    }
+
+    fn visit_bool<E: de::Error>(self, _value: bool) -> Result<Self::Value, E> {
+        Ok(Loose::Other)
+    }
+
+    fn visit_i64<E: de::Error>(self, _value: i64) -> Result<Self::Value, E> {
+        Ok(Loose::Other)
+    }
+
+    fn visit_u64<E: de::Error>(self, _value: u64) -> Result<Self::Value, E> {
+        Ok(Loose::Other)
+    }
+
+    fn visit_f64<E: de::Error>(self, _value: f64) -> Result<Self::Value, E> {
+        Ok(Loose::Other)
+    }
+
+    fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
+        Ok(Loose::Other)
+    }
+
+    fn visit_none<E: de::Error>(self) -> Result<Self::Value, E> {
+        Ok(Loose::Other)
+    }
+
+    fn visit_borrowed_str<E: de::Error>(self, value: &'de str) -> Result<Self::Value, E> {
+        Ok(Loose::Text(Cow::Borrowed(value)))
+    }
+
+    fn visit_str<E: de::Error>(self, value: &str) -> Result<Self::Value, E> {
+        Ok(Loose::Text(Cow::Owned(value.to_owned())))
+    }
+
+    fn visit_string<E: de::Error>(self, value: String) -> Result<Self::Value, E> {
+        Ok(Loose::Text(Cow::Owned(value)))
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        let mut items = Vec::new();
+        while let Some(item) = seq.next_element::<Loose<'a>>()? {
+            if let Loose::Text(text) = item {
+                items.push(text);
+            }
+        }
+        Ok(Loose::List(items))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+        Ok(Loose::Other)
+    }
+}
+
+fn edge_labels(rule: &Rule<'_>, edges: &[&str]) -> Vec<String> {
+    rule.attributes()
+        .filter(|attribute| attribute.name.text().is_some_and(|name| edges.contains(&name)))
         .flat_map(|attribute| {
             let branches = attribute
-                .get("selectorList")
-                .and_then(|selects| selects.get("elements"))
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|select| select.get("entries").and_then(Value::as_array))
-                .flatten();
-            core::iter::once(attribute).chain(branches)
+                .selector_list
+                .iter()
+                .flat_map(|selects| selects.elements.iter().flatten())
+                .flat_map(|select| select.entries.iter().flatten())
+                .flat_map(|entry| values(&entry.string_value, &entry.string_list_value));
+            values(&attribute.string_value, &attribute.string_list_value).chain(branches)
         })
-        .flat_map(|value| {
-            let lists = value
-                .get("stringListValue")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten();
-            value.get("stringValue").into_iter().chain(lists)
-        })
-        .filter_map(Value::as_str)
         .map(str::to_owned)
         .collect()
 }
 
-fn is_aspect_label(attribute: &Value) -> bool {
+fn is_aspect_label(attribute: &Attribute<'_>) -> bool {
     let typed = attribute
-        .get("type")
-        .and_then(Value::as_str)
+        .type_name
+        .text()
         .is_some_and(|kind| kind == "LABEL" || kind == "LABEL_LIST");
     let named = attribute
-        .get("name")
-        .and_then(Value::as_str)
+        .name
+        .text()
         .is_some_and(|name| !SOURCE_EDGES.contains(&name));
     typed && named
 }
 
-fn aspect_only_inputs(rule: &Value) -> Vec<Arc<str>> {
+fn aspect_only_inputs(rule: &Rule<'_>) -> Vec<Arc<str>> {
     let carried: HashSet<&str> = rule
-        .get("attribute")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+        .attributes()
         .filter(|attribute| is_aspect_label(attribute))
-        .flat_map(|attribute| {
-            let lists = attribute
-                .get("stringListValue")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten();
-            attribute.get("stringValue").into_iter().chain(lists)
-        })
-        .filter_map(Value::as_str)
+        .flat_map(|attribute| values(&attribute.string_value, &attribute.string_list_value))
         .collect();
     if carried.is_empty() {
         return Vec::new();
     }
-    let inputs: Vec<&str> = rule
-        .get("ruleInput")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
+    let inputs: Vec<&str> = rule.rule_input.texts().collect();
     let mut once: HashSet<&str> = HashSet::new();
     let twice: HashSet<&str> = inputs
         .iter()
@@ -532,31 +664,18 @@ fn aspect_only_inputs(rule: &Value) -> Vec<Arc<str>> {
         .collect()
 }
 
-fn tags_of(rule: &Value) -> Vec<String> {
-    attribute(rule, "tags")
-        .and_then(|tags| tags.get("stringListValue"))
-        .and_then(Value::as_array)
+fn tags_of(rule: &Rule<'_>) -> Vec<String> {
+    rule.attribute("tags")
         .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
+        .flat_map(|tags| tags.string_list_value.texts())
         .map(str::to_owned)
         .collect()
 }
 
-fn has_manual_tag(rule: &Value) -> bool {
-    has_tag(rule, "manual")
-}
-
-fn has_tag(rule: &Value, wanted: &str) -> bool {
-    let Some(attributes) = rule.get("attribute").and_then(Value::as_array) else {
-        return false;
-    };
-    attributes
-        .iter()
-        .filter(|attribute| attribute.get("name").and_then(Value::as_str) == Some("tags"))
-        .filter_map(|attribute| attribute.get("stringListValue").and_then(Value::as_array))
-        .flatten()
-        .filter_map(Value::as_str)
+fn has_tag(rule: &Rule<'_>, wanted: &str) -> bool {
+    rule.attributes()
+        .filter(|attribute| attribute.name.text() == Some("tags"))
+        .flat_map(|attribute| attribute.string_list_value.texts())
         .any(|tag| {
             tag.split(|ch: char| !(ch.is_alphanumeric() || ch == '_'))
                 .any(|word| word == wanted)

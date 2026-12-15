@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:common.bzl", "collect_compile_info", "framework_preprocessor_symbols")
-load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo")
+load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetBinaryInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
@@ -92,8 +92,9 @@ def _roslyn_impl(target, ctx):
     tfm = attrs._target_framework[BuildSettingInfo].value
     csc = toolchain.csharp_compiler.files_to_run.executable
     runtime = toolchain.runtime.files_to_run.executable
-    worker = [f for f in ctx.attr._worker[DefaultInfo].default_runfiles.files.to_list() if f.basename in ("roslyn_worker.dll", "roslyn_worker.runtimeconfig.json")]
-    worker_dll = [f for f in worker if f.extension == "dll"][0]
+    worker_info = ctx.attr._worker[DotnetBinaryInfo]
+    worker_dll = worker_info.dll
+    worker = [worker_dll, worker_info.runtimeconfig_json]
 
     assembly_name = getattr(attrs, "out", "") or target.label.name
     exports = getattr(attrs, "exports", [])
@@ -208,6 +209,7 @@ roslyn_aspect = aspect(
     attrs = {
         "_worker": attr.label(
             default = "//dotnet/private/quality/tools/roslyn_worker:roslyn_worker_pinned",
+            providers = [DotnetBinaryInfo],
             cfg = "exec",
             doc = "Hosts csc.dll in-process, one-shot or as a persistent worker.",
         ),

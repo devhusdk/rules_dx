@@ -1,5 +1,7 @@
 """Pins .NET tool drivers to one target framework, matching the net10.0 lines of the nuget manifest."""
 
+load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetBinaryInfo")
+
 DOTNET_TOOL_FRAMEWORK = "net10.0"
 
 def _pin_impl(_settings, _attr):
@@ -14,7 +16,13 @@ _pin = transition(
 def _framework_pinned_impl(ctx):
     actual = ctx.attr.actual[0][DefaultInfo]
     runfiles = ctx.runfiles(transitive_files = actual.files).merge(actual.default_runfiles)
-    return [DefaultInfo(files = actual.files, runfiles = runfiles)]
+    providers = [DefaultInfo(files = actual.files, runfiles = runfiles)]
+
+    # A consumer that starts the assembly itself takes its dll and
+    # runtimeconfig from here rather than searching the runfiles for them.
+    if DotnetBinaryInfo in ctx.attr.actual[0]:
+        providers.append(ctx.attr.actual[0][DotnetBinaryInfo])
+    return providers
 
 framework_pinned = rule(
     implementation = _framework_pinned_impl,

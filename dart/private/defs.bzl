@@ -35,9 +35,18 @@ _dart_library_forward = dx_library_forward_rule(
 
 def _dart_launcher_config(ctx):
     """Links the upstream launcher configuration beside the forwarder's link, which the launcher reads before following the link."""
-    exe = dx_upstream(ctx)[DefaultInfo].files_to_run.executable
+    upstream = dx_upstream(ctx)
+    exe = upstream[DefaultInfo].files_to_run.executable
+
+    # A binary compiled to `exe` (the default) runs as itself, with no
+    # launcher and so no configuration: skip flattening its runfiles.
+    if DartCompileInfo in upstream and upstream[DartCompileInfo].executable == exe:
+        return None
+
+    # rules_dart exposes no other handle on the configuration, so a launched
+    # binary or a test still searches its runfiles for it.
     stem = strip_exe(exe.short_path)
-    configs = [f for f in dx_upstream(ctx)[DefaultInfo].default_runfiles.files.to_list() if f.short_path == stem + ".launcher.json"]
+    configs = [f for f in upstream[DefaultInfo].default_runfiles.files.to_list() if f.short_path == stem + ".launcher.json"]
     if not configs:
         return None
     config = ctx.actions.declare_file(ctx.label.name + ".launcher.json")

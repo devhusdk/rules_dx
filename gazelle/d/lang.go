@@ -82,10 +82,12 @@ func (d *dubConfig) importRootOf(rel string) (string, bool) {
 
 type dLang struct {
 	*common.SingleLang
+	declared map[string]string
 }
 
 func NewLanguage() language.Language {
-	return &dLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
+	l := &dLang{declared: make(map[string]string)}
+	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          dKinds,
@@ -97,8 +99,9 @@ func NewLanguage() language.Language {
 		IsImportSource: isSupported,
 		IsStdLib:       IsStdLib,
 		UnresolvedHint: unresolvedHint,
-		Generate:       generateRules,
-	})}
+		Generate:       l.generateRules,
+	})
+	return l
 }
 
 func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
@@ -111,15 +114,11 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 		if !isSupported(src) {
 			continue
 		}
-		content, err := common.ReadSource(filepath.Join(filepath.Dir(f.Path), filepath.FromSlash(src)))
-		if err != nil {
+		declared, ok := l.declaredModule(filepath.Join(filepath.Dir(f.Path), filepath.FromSlash(src)))
+		if !ok {
 			continue
 		}
-		info, err := Analyze(content)
-		if err != nil {
-			continue
-		}
-		module, err := ModuleOf(f.Pkg, path.Base(src), info.Module)
+		module, err := ModuleOf(f.Pkg, path.Base(src), declared)
 		if err != nil || seen[module] {
 			continue
 		}
@@ -127,6 +126,18 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: module})
 	}
 	return specs
+}
+
+func (l *dLang) declaredModule(file string) (string, bool) {
+	if module, ok := l.declared[file]; ok {
+		return module, true
+	}
+	content, err := common.ReadSource(file)
+	if err != nil {
+		return "", false
+	}
+	info, err := Analyze(content)
+	return info.Module, err == nil
 }
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
@@ -171,10 +182,22 @@ func (s *dirSources) analyze(content []byte) (Info, error) {
 	return a.info, a.err
 }
 
-func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+func (s *dirSources) declaredModules(into map[string]string) {
+	for file, r := range s.files {
+		if r.err != nil {
+			continue
+		}
+		if a, ok := s.analyses[string(r.content)]; ok && a.err == nil {
+			into[filepath.Join(s.dir, file)] = a.info.Module
+		}
+	}
+}
+
+func (l *dLang) generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	dub := dubOf(args.Config)
 	dubRoot, underDub := dub.importRootOf(args.Rel)
 	srcs := newDirSources(args.Dir)
+	defer srcs.declaredModules(l.declared)
 	var mains map[string][]byte
 	if !(dubRoot == args.Rel && underDub && dub.project.TargetType == "executable") {
 		mains = mainFiles(args, srcs)

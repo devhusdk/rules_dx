@@ -198,6 +198,39 @@ func TestImportsIndexExactModules(t *testing.T) {
 	}
 }
 
+func TestImportsReuseModulesDeclaredDuringGeneration(t *testing.T) {
+	lang := NewLanguage()
+	root := t.TempDir()
+	dir := filepath.Join(root, "src", "app")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "util.d")
+	if err := os.WriteFile(file, []byte("module app.util;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result := lang.GenerateRules(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          dir,
+		Rel:          "src/app",
+		RegularFiles: []string{"util.d"},
+	})
+	if failed(lang) || len(result.Gen) != 1 {
+		t.Fatalf("generated %d rules: %s", len(result.Gen), errorsOf(lang))
+	}
+	if err := os.WriteFile(file, []byte("module app.changed;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "src/app", []byte("d_library(name = \"app\", srcs = [\"util.d\"])\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	specs := lang.(*dLang).Imports(nil, f.Rules[0], f)
+	if len(specs) != 1 || specs[0].Imp != "app.util" {
+		t.Errorf("indexed %v, want the app.util module generation already read", specs)
+	}
+}
+
 func dubGenerate(t *testing.T, dubJSON, rel string, files map[string]string) (language.Language, language.GenerateResult) {
 	t.Helper()
 	root := t.TempDir()

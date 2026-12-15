@@ -63,7 +63,7 @@ _rustc_check_dep_srcs_test = analysistest.make(_rustc_check_impl, extra_target_u
 
 def rustc_check_dep_srcs_test(name, size, **kwargs):
     """Fails when the fixture test's RustcCheck action, run without Clippy, reads a transitive dependency's sources."""
-    _rustc_check_dep_srcs_test(name = name, target_under_test = "//rust/tests/fixtures/dep_srcs:user_test", size = size, **kwargs)
+    _rustc_check_dep_srcs_test(name = name, target_under_test = "//rust/tests/fixtures/dep_srcs:user_test_no_clippy", size = size, **kwargs)
 
 def _exports_macros_impl(ctx):
     env = analysistest.begin(ctx)

@@ -80,6 +80,81 @@ class TestHeader:
         assert not upstream.is_carry_file("notes.txt")
 
 
+def _release(tag: str, published_at: str) -> upstream.Json:
+    """Return a published release of tag as the releases API lists it."""
+    return {
+        "tag_name": tag,
+        "draft": False,
+        "prerelease": False,
+        "published_at": published_at,
+    }
+
+
+class TestShippedIn:
+    """Tests for shipped_in."""
+
+    def test_names_the_oldest_release_with_the_fix(self) -> None:
+        """Check a bump to the first release with the fix can drop the patch."""
+        api = FakeGitHub(
+            {
+                "/repos/o/r/releases?per_page=20": [
+                    _release("v3", "2026-04-01T00:00:00Z"),
+                    _release("v2", "2026-03-01T00:00:00Z"),
+                    _release("v1", "2026-01-01T00:00:00Z"),
+                ],
+                "/repos/o/r/compare/v3...abc": {"status": "behind"},
+                "/repos/o/r/compare/v2...abc": {"status": "behind"},
+            }
+        )
+        assert upstream.shipped_in(api, "o/r", "abc", "2026-02-01T00:00:00Z") == "v2"
+
+    def test_skips_side_artifact_releases(self) -> None:
+        """Check a toolchain build next to module releases is no module release."""
+        api = FakeGitHub(
+            {
+                "/repos/o/r/releases?per_page=20": [
+                    _release("llvm-22.1.8-5", "2026-04-01T00:00:00Z"),
+                    _release("v0.8.27", "2026-03-01T00:00:00Z"),
+                ],
+                "/repos/o/r/compare/llvm-22.1.8-5...abc": {"status": "behind"},
+                "/repos/o/r/compare/v0.8.27...abc": {"status": "ahead"},
+            }
+        )
+        assert upstream.shipped_in(api, "o/r", "abc", "2026-02-01T00:00:00Z") is None
+
+    def test_keeps_prefixed_releases_when_none_is_a_version(self) -> None:
+        """Check a repository that prefixes every release tag still reports one."""
+        api = FakeGitHub(
+            {
+                "/repos/o/r/releases?per_page=20": [
+                    _release("release-1.12.2", "2026-03-01T00:00:00Z"),
+                ],
+                "/repos/o/r/compare/release-1.12.2...abc": {"status": "behind"},
+            }
+        )
+        assert (
+            upstream.shipped_in(api, "o/r", "abc", "2026-02-01T00:00:00Z")
+            == "release-1.12.2"
+        )
+
+    def test_tags_oldest_first_without_releases(self) -> None:
+        """Check a repository with only tags names the oldest tag with the fix."""
+        api = FakeGitHub(
+            {
+                "/repos/o/r/releases?per_page=20": [],
+                "/repos/o/r/tags?per_page=20": [
+                    {"name": "0.3"},
+                    {"name": "0.2"},
+                    {"name": "0.1"},
+                ],
+                "/repos/o/r/compare/0.3...abc": {"status": "behind"},
+                "/repos/o/r/compare/0.2...abc": {"status": "behind"},
+                "/repos/o/r/compare/0.1...abc": {"status": "ahead"},
+            }
+        )
+        assert upstream.shipped_in(api, "o/r", "abc", "2026-02-01T00:00:00Z") == "0.2"
+
+
 class TestReport:
     """Tests for report."""
 

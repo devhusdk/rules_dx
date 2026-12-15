@@ -15,6 +15,7 @@ _HEADER = re.compile(r"^Upstream:\s*(.+?)\s*$")
 _CARRY = re.compile(r"^\s*#\s*Upstream:\s*(.+?)\s*$")
 _REF = re.compile(r"^([\w.-]+/[\w.-]+)#(\d+)$")
 _COMMIT = re.compile(r"^([\w.-]+/[\w.-]+)@([0-9a-f]{40})$")
+_VERSION_TAG = re.compile(r"^v?\d")
 _FIXED = re.compile(r"^fixed upstream in (\S+)$")
 _CONSUMER_FIX = re.compile(r"Consumer fix: #(\d+)")
 _REPO = "devhusdk/rules_dx"
@@ -126,24 +127,39 @@ class GitHub:
             raise
 
 
+def module_tags(names: list[str]) -> list[str]:
+    """Return the version tags among names, or all names when none is one.
+
+    hermetic-llvm publishes toolchain builds such as `llvm-22.1.8-5` next to its
+    `v0.8.27` module releases, and hermetic-launcher `binaries-*`; a fix that only
+    such a build carries is not in a version a module can be bumped to. A repository
+    whose module releases all have a prefix, such as `release-1.12.2`, keeps them.
+    """
+    versions = [name for name in names if _VERSION_TAG.match(name)]
+    return versions or names
+
+
 def shipped_in(api: Api, repo: str, sha: str, merged_at: str) -> str | None:
-    """Return the newest release or tag of repo that contains sha, else None."""
-    releases = api.get(f"/repos/{repo}/releases?per_page={_RECENT}") or []
-    names: list[str] = [
-        r["tag_name"] for r in releases if not r["draft"] and not r["prerelease"]
+    """Return the oldest release of repo that contains sha, else None.
+
+    The oldest one, so that `dx update` drops the patch on a bump to any release
+    from it on, not only to the newest.
+    """
+    releases = [
+        r
+        for r in api.get(f"/repos/{repo}/releases?per_page={_RECENT}") or []
+        if not r["draft"] and not r["prerelease"]
     ]
-    if names:
+    if releases:
+        tags = set(module_tags([r["tag_name"] for r in releases]))
         names = [
             r["tag_name"]
-            for r in releases
-            if not r["draft"]
-            and not r["prerelease"]
-            and (r.get("published_at") or "") >= merged_at
+            for r in sorted(releases, key=lambda r: r.get("published_at") or "")
+            if r["tag_name"] in tags and (r.get("published_at") or "") >= merged_at
         ]
     else:
-        names = [
-            t["name"] for t in api.get(f"/repos/{repo}/tags?per_page={_RECENT}") or []
-        ]
+        tags_newest_first = api.get(f"/repos/{repo}/tags?per_page={_RECENT}") or []
+        names = module_tags([t["name"] for t in reversed(tags_newest_first)])
     for name in names:
         compare = api.get(f"/repos/{repo}/compare/{name}...{sha}")
         if compare and compare["status"] in ("behind", "identical"):

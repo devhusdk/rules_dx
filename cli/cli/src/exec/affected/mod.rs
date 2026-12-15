@@ -33,6 +33,7 @@ use model::{
 use observed::Observed;
 use scope::{Changes, Scoping, plan};
 use serde_json::Value;
+use std::collections::HashSet;
 use std::env;
 use std::io;
 use std::io::Write;
@@ -323,9 +324,10 @@ fn carry(
             graph.still_selects(label)
         }
     });
+    let mut present: HashSet<String> = plan.targets.iter().cloned().collect();
     for (category, labels) in &kept {
         for label in labels {
-            if !plan.targets.contains(label) {
+            if present.insert(label.clone()) {
                 plan.why.push(Why {
                     cause: None,
                     chain: vec![label.clone()],

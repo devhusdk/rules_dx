@@ -1,5 +1,5 @@
 use dx_os_sys_core::job_object::{JobObject, Limit};
-use dx_os_sys_core::win32::{CREATE_SUSPENDED, resume_threads};
+use dx_os_sys_core::win32::{CREATE_SUSPENDED, resume_child};
 use std::io;
 use std::os::windows::io::AsHandle as _;
 use std::os::windows::process::CommandExt as _;
@@ -22,7 +22,7 @@ impl Tree {
         let started = tree
             .job
             .assign(child.as_handle())
-            .and_then(|()| resume_threads(child.id()));
+            .and_then(|()| resume_child(&child));
         if let Err(err) = started {
             tree.kill();
             drop(child.kill());

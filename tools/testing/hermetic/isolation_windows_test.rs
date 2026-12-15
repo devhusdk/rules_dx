@@ -5,7 +5,7 @@ use std::sync::{PoisonError, RwLock, RwLockReadGuard};
 
 use dx_path::host::Os;
 use dx_testing::CommandExt as _;
-use hermetic::{AclGroup, Isolation, Net, Outcome, WINDOWS_DENIED_MARKER, capture};
+use hermetic::{AclGroup, Isolation, Net, WINDOWS_DENIED_MARKER, capture};
 
 const OUTSIDE: &str = "1.1.1.1:443";
 
@@ -56,11 +56,47 @@ fn scene(name: &str) -> Result<Scene, String> {
 }
 
 impl Scene {
-    fn run(&self, net: Net, args: &[&str]) -> Result<Outcome, String> {
+    fn run(&self, net: Net, steps: &[&[&str]]) -> Result<Vec<String>, String> {
         let mut command = vec![self.probe.to_string_lossy().into_owned()];
-        command.extend(args.iter().map(|arg| (*arg).to_owned()));
-        capture(self.isolation.command(Os::host(), net, &command))
+        for (index, step) in steps.iter().enumerate() {
+            if index > 0 {
+                command.push("+".to_owned());
+            }
+            command.extend(step.iter().map(|arg| (*arg).to_owned()));
+        }
+        let outcome = capture(self.isolation.command(Os::host(), net, &command))?;
+        (0..steps.len())
+            .map(|index| {
+                let prefix = format!("step {index}: ");
+                outcome
+                    .stdout
+                    .lines()
+                    .find_map(|line| line.strip_prefix(prefix.as_str()))
+                    .map(str::to_owned)
+                    .ok_or_else(|| {
+                        format!(
+                            "step {index} did not report (exit {}): {}{}",
+                            outcome.exit, outcome.stdout, outcome.stderr
+                        )
+                    })
+            })
+            .collect()
     }
+}
+
+fn assert_ok(result: &str) {
+    assert!(result.starts_with("ok "), "{result}");
+}
+
+fn assert_failed(result: &str) {
+    assert!(result.starts_with("error: "), "{result}");
+}
+
+fn assert_network_denied(result: &str) {
+    assert!(
+        result.starts_with("error: ") && result.contains(WINDOWS_DENIED_MARKER),
+        "{result}"
+    );
 }
 
 fn text(path: &Path) -> String {
@@ -68,51 +104,26 @@ fn text(path: &Path) -> String {
 }
 
 #[test]
-fn network_denied_blocks_outbound_but_keeps_loopback() {
+fn network_denied_blocks_outbound_names_and_the_resolver_port_but_keeps_loopback() {
     let _shared = shared();
     let scene = scene("denied").expect("scene");
-    let outbound = scene
-        .run(Net::Denied, &["connect", OUTSIDE])
+    let results = scene
+        .run(
+            Net::Denied,
+            &[
+                &["connect", OUTSIDE],
+                &["resolve", "example.com"],
+                &["connect", "127.0.0.1:53"],
+                &["loopback"],
+                &["parent"],
+            ],
+        )
         .expect("probe runs");
-    assert_ne!(outbound.exit, 0, "{}", outbound.stdout);
-    assert!(
-        outbound.stderr.contains(WINDOWS_DENIED_MARKER),
-        "{}",
-        outbound.stderr
-    );
-    let single = scene.run(Net::Denied, &["loopback"]).expect("probe runs");
-    assert_eq!(single.exit, 0, "{}", single.stderr);
-    let pair = scene.run(Net::Denied, &["parent"]).expect("probe runs");
-    assert_eq!(pair.exit, 0, "{}", pair.stderr);
-}
-
-#[test]
-fn network_denied_cannot_resolve_names() {
-    let _shared = shared();
-    let scene = scene("resolve").expect("scene");
-    let denied = scene
-        .run(Net::Denied, &["resolve", "example.com"])
-        .expect("probe runs");
-    assert_ne!(denied.exit, 0, "{}", denied.stdout);
-    let allowed = scene
-        .run(Net::Allowed, &["resolve", "example.com"])
-        .expect("probe runs");
-    assert_eq!(allowed.exit, 0, "{}", allowed.stderr);
-}
-
-#[test]
-fn network_denied_blocks_a_local_resolver_port() {
-    let _shared = shared();
-    let scene = scene("resolver").expect("scene");
-    let denied = scene
-        .run(Net::Denied, &["connect", "127.0.0.1:53"])
-        .expect("probe runs");
-    assert_ne!(denied.exit, 0, "{}", denied.stdout);
-    assert!(
-        denied.stderr.contains(WINDOWS_DENIED_MARKER),
-        "{}",
-        denied.stderr
-    );
+    assert_network_denied(&results[0]);
+    assert_failed(&results[1]);
+    assert_network_denied(&results[2]);
+    assert_ok(&results[3]);
+    assert_ok(&results[4]);
 }
 
 #[test]
@@ -123,15 +134,14 @@ fn files_are_visible_only_where_granted() {
     std::fs::write(&secret, "hidden").expect("secret");
     let open = scene.granted.join("open.txt");
     std::fs::write(&open, "visible").expect("open");
-    let denied = scene
-        .run(Net::Denied, &["read", &text(&secret)])
+    let results = scene
+        .run(
+            Net::Denied,
+            &[&["read", &text(&secret)], &["read", &text(&open)]],
+        )
         .expect("probe runs");
-    assert_ne!(denied.exit, 0, "{}", denied.stdout);
-    let allowed = scene
-        .run(Net::Denied, &["read", &text(&open)])
-        .expect("probe runs");
-    assert_eq!(allowed.exit, 0, "{}", allowed.stderr);
-    assert!(allowed.stdout.contains("visible"));
+    assert_failed(&results[0]);
+    assert_eq!(results[1], "ok \"visible\"");
 }
 
 #[test]
@@ -155,15 +165,14 @@ fn a_group_set_up_once_denies_its_members_until_teardown() {
             .expect("icacls")
             .contains("dxh-host")
     );
-    let denied = scene
-        .run(Net::Denied, &["read", &text(&secret)])
+    let results = scene
+        .run(
+            Net::Denied,
+            &[&["read", &text(&secret)], &["read", &text(&open)]],
+        )
         .expect("probe runs");
-    assert_ne!(denied.exit, 0, "{}", denied.stdout);
-    let allowed = scene
-        .run(Net::Denied, &["read", &text(&open)])
-        .expect("probe runs");
-    assert_eq!(allowed.exit, 0, "{}", allowed.stderr);
-    assert!(allowed.stdout.contains("visible"));
+    assert_failed(&results[0]);
+    assert_eq!(results[1], "ok \"visible\"");
     drop(group);
     let _unused2 = trail.mark("group dropped").expect("mark");
     let dropped = std::fs::read_to_string(out.join("logs").join("timeline.log")).unwrap();
@@ -335,20 +344,24 @@ fn directories_above_a_grant_keep_their_acls() {
     let scene = scene("above").expect("scene");
     let before = icacls(&scene.root).expect("icacls");
     let canon = scene
-        .run(Net::Denied, &["canon", &text(&scene.granted)])
+        .run(Net::Denied, &[&["canon", &text(&scene.granted)]])
         .expect("probe runs");
-    assert_eq!(canon.exit, 0, "{}", canon.stderr);
+    assert_ok(&canon[0]);
     assert_eq!(icacls(&scene.root).expect("icacls"), before);
 }
 
 #[test]
-fn network_allowed_reaches_the_outside() {
+fn network_allowed_reaches_the_outside_and_resolves_names() {
     let _shared = shared();
-    let outcome = scene("allowed")
+    let results = scene("allowed")
         .expect("scene")
-        .run(Net::Allowed, &["connect", OUTSIDE])
+        .run(
+            Net::Allowed,
+            &[&["connect", OUTSIDE], &["resolve", "example.com"]],
+        )
         .expect("probe runs");
-    assert_eq!(outcome.exit, 0, "{}", outcome.stderr);
+    assert_ok(&results[0]);
+    assert_ok(&results[1]);
 }
 
 #[test]
@@ -366,13 +379,12 @@ fn the_msvc_denies_hide_visual_studio_and_restore_its_acls() {
     let above = scene.root.join("above.txt");
     std::fs::write(&above, "hidden").expect("above");
     let read_before = scene
-        .run(Net::Denied, &["read", &text(&above)])
+        .run(Net::Denied, &[&["read", &text(&above)]])
         .expect("probe runs");
-    assert_ne!(
-        read_before.exit,
-        0,
+    assert!(
+        read_before[0].starts_with("error: "),
         "readable before the deny: {}{}",
-        read_before.stdout,
+        read_before[0],
         icacls(&scene.root).expect("icacls")
     );
     let before: Vec<String> = denies
@@ -400,13 +412,12 @@ fn the_msvc_denies_hide_visual_studio_and_restore_its_acls() {
         );
     }
     let read_after = scene
-        .run(Net::Denied, &["read", &text(&above)])
+        .run(Net::Denied, &[&["read", &text(&above)]])
         .expect("probe runs");
-    assert_ne!(
-        read_after.exit,
-        0,
+    assert!(
+        read_after[0].starts_with("error: "),
         "readable after the deny: {}{}",
-        read_after.stdout,
+        read_after[0],
         icacls(&scene.root).expect("icacls")
     );
 }

@@ -81,7 +81,10 @@ def _gofumpt_lang(ctx, what):
     toolchain = ctx.toolchains[GO_TOOLCHAIN_TYPE]
     if toolchain == None:
         fail(what + ": gofumpt needs a registered rules_go Go toolchain to derive -lang")
-    return go_lang_version(toolchain.sdk.version)
+    version = go_lang_version(toolchain.sdk.version)
+    if version == None:
+        fail(what + ": gofumpt cannot derive -lang from Go SDK version '" + toolchain.sdk.version + "'; register a Go SDK whose version starts with <major>.<minor>")
+    return version
 
 def _go_analysis_hook(tool):
     def _hook(target, _ctx, resolved, _capability, what, _shared):

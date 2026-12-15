@@ -38,7 +38,7 @@ GoAnalysisInfo = provider(
 )
 
 def go_lang_version(sdk_version):
-    """Returns the go<major>.<minor> language version for one Go SDK version."""
+    """Returns the go<major>.<minor> language version for one Go SDK version, or None when it has none."""
     parts = sdk_version.removeprefix("go").split(".")
     minor = ""
     if len(parts) >= 2:
@@ -47,8 +47,14 @@ def go_lang_version(sdk_version):
                 break
             minor += c
     if len(parts) < 2 or not parts[0].isdigit() or minor == "":
-        fail("gofumpt: cannot derive -lang from Go SDK version '" + sdk_version + "'")
+        return None
     return "go" + parts[0] + "." + minor
+
+def _analysis_lang(toolchain, label):
+    version = go_lang_version(toolchain.sdk.version)
+    if version == None:
+        fail(str(label) + ": the Go analysis aspect cannot derive GoVersion from Go SDK version '" + toolchain.sdk.version + "'; register a Go SDK whose version starts with <major>.<minor>")
+    return version
 
 def _install_suffix(mode):
     suffix = mode.goos + "_" + mode.goarch
@@ -143,7 +149,7 @@ def _go_analysis_impl(target, ctx):
         "GOARCH": mode.goarch,
         "GOOS": mode.goos,
         "GoFiles": [f.path for f in sources],
-        "GoVersion": go_lang_version(toolchain.sdk.version) if toolchain != None else "",
+        "GoVersion": _analysis_lang(toolchain, target.label) if toolchain != None else "",
         "ImportMap": import_map,
         "ImportPath": importpath,
         "OwnedFiles": [f.path for f in _go_files(ctx.rule.files.srcs) if f.is_source],

@@ -974,6 +974,11 @@ def real_pipeline_unit_tests(name):
                 ["go1.26", "go1.26", "go1.27", "go1.26"],
             ),
             expect_equal(
+                "go_lang_version leaves an SDK version without a major and minor to its caller to name",
+                [go_lang_version("devel go1.27-abc"), go_lang_version("go1"), go_lang_version("1.x"), go_lang_version("x.26")],
+                [None, None, None, None],
+            ),
+            expect_equal(
                 "family_section_error accepts a selected capability",
                 family_section_error(
                     "toml",

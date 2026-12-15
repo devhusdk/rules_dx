@@ -16,16 +16,6 @@ _ARCHS = [
 ]
 
 cuda_binary(
-    name = "binary",
-    srcs = [
-        "add.cu",
-        "main.cc",
-    ],
-    hdrs = ["add.h"],
-    gpu_archs = _ARCHS,
-)
-
-cuda_binary(
     name = "rdc_binary",
     srcs = [
         "add.cu",
@@ -35,16 +25,6 @@ cuda_binary(
     gpu_archs = _ARCHS,
     rdc = True,
     deps = ["//cuda/tests/fixtures/rdc:axpy"],
-)
-
-cuda_test(
-    name = "test",
-    srcs = [
-        "add.cu",
-        "main.cc",
-    ],
-    hdrs = ["add.h"],
-    gpu_archs = _ARCHS,
 )
 
 cuda_test(

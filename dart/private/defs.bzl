@@ -34,14 +34,15 @@ _dart_library_forward = dx_library_forward_rule(
 )
 
 def _dart_launcher_config(ctx):
+    """Links the upstream launcher configuration beside the forwarder's link, which the launcher reads before following the link."""
     exe = dx_upstream(ctx)[DefaultInfo].files_to_run.executable
     stem = strip_exe(exe.short_path)
     configs = [f for f in dx_upstream(ctx)[DefaultInfo].default_runfiles.files.to_list() if f.short_path == stem + ".launcher.json"]
     if not configs:
-        return []
+        return None
     config = ctx.actions.declare_file(ctx.label.name + ".launcher.json")
     ctx.actions.symlink(output = config, target_file = configs[0])
-    return [config]
+    return ctx.runfiles(files = [config])
 
 _dart_binary_forward = dx_executable_forward_rule(
     _DART,
@@ -50,7 +51,7 @@ _dart_binary_forward = dx_executable_forward_rule(
         provides = DX_EXEC_PROVIDES + [DartAnalyzableInfo, DartCompileInfo, QualityToolsInfo],
         required_providers = [(DartAnalyzableInfo, "DartAnalyzableInfo"), (DartCompileInfo, "DartCompileInfo")],
         upstream_providers = [[DartAnalyzableInfo, DartCompileInfo]],
-        sibling_files = _dart_launcher_config,
+        coverage_runfiles = _dart_launcher_config,
     ),
 )
 
@@ -72,7 +73,7 @@ _dart_forward_test = dx_executable_forward_rule(
         required_providers = [(DartAnalyzableInfo, "DartAnalyzableInfo")],
         upstream_providers = [[DartAnalyzableInfo]],
         extra_attrs = dx_lcov_merger_attr(),
-        sibling_files = _dart_launcher_config,
+        coverage_runfiles = _dart_launcher_config,
     ),
 )
 

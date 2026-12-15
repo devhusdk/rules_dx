@@ -129,10 +129,6 @@ func relativeImport(rel, spec string) string {
 	return "//" + id
 }
 
-func ParsePackage(content []byte) (string, error) {
-	return "", nil
-}
-
 func normalizeImport(req string) string {
 	req = strings.TrimSpace(req)
 	req = strings.TrimSuffix(req, ".rb")

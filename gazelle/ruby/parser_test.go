@@ -79,12 +79,6 @@ func TestParseImportsBlockCommentsAndEmptyInert(t *testing.T) {
 	}
 }
 
-func TestParsePackageAlwaysEmpty(t *testing.T) {
-	if got, err := ParsePackage([]byte("module Demo; end\n")); err != nil || got != "" {
-		t.Errorf("ParsePackage = %q, %v; want empty", got, err)
-	}
-}
-
 func TestDefinesMain(t *testing.T) {
 	if !DefinesMain([]byte("puts Hello.hello(\"world\") if __FILE__ == $0\n")) {
 		t.Error("DefinesMain missed an executable guard")

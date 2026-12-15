@@ -25,6 +25,8 @@ mod tests {
 
     const MINIMAL: &str = "--remote_download_outputs=minimal";
 
+    const SOURCE_DX: &str = "@rules_dx//cli/cli:dx";
+
     const PREBUILT: [&str; 2] = ["internal_bzl", "root_only_tag"];
 
     const AFFECTED_EDIT: &str = "\n\ndef unrelated_edit() -> int:\n    return 0\n";
@@ -261,6 +263,12 @@ genrule(
             checked.status.success(),
             "dx check:\n{}",
             checked.combined()
+        );
+        let analyzed = consumer.bazel("", "build", &["--nobuild", SOURCE_DX]);
+        assert!(
+            analyzed.status.success(),
+            "bazel build --nobuild {SOURCE_DX}:\n{}",
+            analyzed.combined()
         );
     }
 

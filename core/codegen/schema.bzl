@@ -1,11 +1,46 @@
-"""Java generation shared by the schema codegen rules of thrift, capnproto, flatbuffers and avro."""
+"""C++ and Java generation shared by the schema codegen rules of thrift, capnproto, flatbuffers and avro."""
 
+load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cpp_toolchain")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":codegen.bzl", "codegen_library_providers", "codegen_package_file", "codegen_srcjar")
 
 SCHEMA_JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
+
+def schema_cc_compile(ctx, name, srcs, public_hdrs, includes, quote_includes, user_compile_flags, runtime, dep_infos):
+    """Compiles one library's generated C++ against the runtime and its deps' CcInfos and returns its own CcInfo."""
+    cc_toolchain = find_cpp_toolchain(ctx)
+    feature_configuration = cc_common.configure_features(
+        ctx = ctx,
+        cc_toolchain = cc_toolchain,
+        requested_features = ctx.features,
+        unsupported_features = ctx.disabled_features,
+    )
+    compilation_context, outputs = cc_common.compile(
+        name = name,
+        actions = ctx.actions,
+        feature_configuration = feature_configuration,
+        cc_toolchain = cc_toolchain,
+        srcs = srcs,
+        public_hdrs = public_hdrs,
+        includes = includes,
+        quote_includes = quote_includes,
+        compilation_contexts = [runtime.compilation_context] + [d.compilation_context for d in dep_infos],
+        user_compile_flags = user_compile_flags,
+    )
+    linking_context, _ = cc_common.create_linking_context_from_compilation_outputs(
+        name = name,
+        disallow_dynamic_library = True,
+        actions = ctx.actions,
+        feature_configuration = feature_configuration,
+        cc_toolchain = cc_toolchain,
+        compilation_outputs = outputs,
+        linking_contexts = [runtime.linking_context] + [d.linking_context for d in dep_infos],
+    )
+    return CcInfo(compilation_context = compilation_context, linking_context = linking_context)
 
 def schema_java_compile(ctx, srcjar, jar_name, deps):
     """Compiles one generated srcjar against deps into the declared jar_name and returns its JavaInfo."""

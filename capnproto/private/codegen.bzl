@@ -1,6 +1,6 @@
 """Cap'n Proto C++, Rust and Java code generation from the pinned source archives."""
 
-load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cpp_toolchain", "use_cc_toolchain")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
@@ -9,7 +9,7 @@ load("//core:resources.bzl", "dx_tiny_resources")
 load("//core:stage.bzl", "check_import_paths")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_rust_library_kwargs", "codegen_tree_file")
-load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "schema_java_aspect_outputs", "schema_java_library_providers")
+load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "schema_cc_compile", "schema_java_aspect_outputs", "schema_java_library_providers")
 load("//core/private/testing:providers.bzl", "display_label")
 load(":providers.bzl", "CapnprotoInfo")
 
@@ -76,35 +76,17 @@ def _cc_aspect_impl(target, ctx):
         mnemonic = "CapnpCpp",
         progress_message = "capnp compile --c++ " + str(target.label),
     )
-    cc_toolchain = find_cpp_toolchain(ctx)
-    feature_configuration = cc_common.configure_features(
-        ctx = ctx,
-        cc_toolchain = cc_toolchain,
-        requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features,
-    )
-    compilation_context, outputs = cc_common.compile(
+    own = schema_cc_compile(
+        ctx,
         name = name + "_capnp_cc",
-        actions = ctx.actions,
-        feature_configuration = feature_configuration,
-        cc_toolchain = cc_toolchain,
         srcs = sources,
         public_hdrs = headers,
-        quote_includes = [out_root],
         includes = [out_root],
-        compilation_contexts = [runtime.compilation_context] + [d.compilation_context for d in dep_infos],
+        quote_includes = [out_root],
         user_compile_flags = ["-std=c++17"],
+        runtime = runtime,
+        dep_infos = dep_infos,
     )
-    linking_context, _ = cc_common.create_linking_context_from_compilation_outputs(
-        name = name + "_capnp_cc",
-        disallow_dynamic_library = True,
-        actions = ctx.actions,
-        feature_configuration = feature_configuration,
-        cc_toolchain = cc_toolchain,
-        compilation_outputs = outputs,
-        linking_contexts = [runtime.linking_context] + [d.linking_context for d in dep_infos],
-    )
-    own = CcInfo(compilation_context = compilation_context, linking_context = linking_context)
     return [CapnpCcAspectInfo(
         cc_info = cc_common.merge_cc_infos(cc_infos = [own] + dep_infos),
         generated = headers + sources,

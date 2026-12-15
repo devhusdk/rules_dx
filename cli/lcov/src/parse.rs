@@ -1,5 +1,6 @@
 use alloc::collections::BTreeMap;
 use alloc::collections::btree_map::Entry;
+use core::fmt::Write as _;
 
 use super::LcovError;
 use lcov::Record;
@@ -263,6 +264,19 @@ where
 #[inline]
 pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
     walk(report, true, drop)
+}
+
+pub(crate) fn line_records(files: &BTreeMap<String, BTreeMap<u32, u64>>) -> String {
+    let mut out = String::new();
+    for (path, lines) in files {
+        writeln!(out, "SF:{path}").unwrap_or_default();
+        for (num, count) in lines {
+            writeln!(out, "DA:{num},{count}").unwrap_or_default();
+        }
+        let hit = lines.values().filter(|count| **count > 0).count();
+        writeln!(out, "LF:{}\nLH:{hit}\nend_of_record", lines.len()).unwrap_or_default();
+    }
+    out
 }
 
 #[cfg(test)]

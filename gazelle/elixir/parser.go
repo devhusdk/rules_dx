@@ -275,13 +275,14 @@ func analyze(content []byte) fileInfo {
 	toks := lex(string(content))
 	var stack []frame
 	depth := 0
-	aliases := make(map[string]string)
-	defs := make(map[string]bool)
-	type rawRef struct {
-		name     string
-		absolute bool
+	scopes := []map[string]string{{}}
+	alias := func(short, full string) { scopes[len(scopes)-1][short] = full }
+	enter := func() {
+		depth++
+		scopes = append(scopes, map[string]string{})
 	}
-	var raws []rawRef
+	defs := make(map[string]bool)
+	refs := make(map[string]bool)
 	cur := func() string {
 		if len(stack) == 0 {
 			return ""
@@ -301,11 +302,13 @@ func analyze(content []byte) fileInfo {
 			return strings.TrimPrefix(name, "Elixir.")
 		}
 		head, rest, _ := strings.Cut(name, ".")
-		if target, ok := aliases[head]; ok {
-			if rest == "" {
-				return target
+		for i := len(scopes) - 1; i >= 0; i-- {
+			if target, ok := scopes[i][head]; ok {
+				if rest == "" {
+					return target
+				}
+				return target + "." + rest
 			}
-			return target + "." + rest
 		}
 		return name
 	}
@@ -324,12 +327,15 @@ func analyze(content []byte) fileInfo {
 			}
 			switch t.val {
 			case "do", "fn":
-				depth++
+				enter()
 			case "end":
 				if len(stack) > 0 && stack[len(stack)-1].depth == depth {
 					stack = stack[:len(stack)-1]
 				}
 				depth--
+				if len(scopes) > 1 {
+					scopes = scopes[:len(scopes)-1]
+				}
 			case "defmodule", "defprotocol":
 				name := at(i + 1)
 				if name.kind != tkAlias || name.val == moduleKeyword {
@@ -341,7 +347,7 @@ func analyze(content []byte) fileInfo {
 					full = expand(full)
 				case cur() != "":
 					head, _, _ := strings.Cut(full, ".")
-					aliases[head] = cur() + "." + head
+					alias(head, cur()+"."+head)
 					full = cur() + "." + full
 				}
 				if full == "" {
@@ -350,7 +356,7 @@ func analyze(content []byte) fileInfo {
 				defs[full] = true
 				i++
 				if at(i+1).is(tkIdent, "do") {
-					depth++
+					enter()
 					stack = append(stack, frame{module: full, depth: depth})
 					i++
 				}
@@ -368,18 +374,18 @@ func analyze(content []byte) fileInfo {
 						i++
 						if toks[i].kind == tkAlias && base != "" {
 							full := base + "." + toks[i].val
-							aliases[lastSegment(full)] = full
+							alias(lastSegment(full), full)
 						}
 					}
 					i++
 				case at(i+1).is(tkPunct, ",") && at(i+2).is(tkKey, "as") && at(i+3).kind == tkAlias:
 					if base != "" {
-						aliases[at(i+3).val] = base
+						alias(at(i+3).val, base)
 					}
 					i += 3
 				default:
 					if base != "" {
-						aliases[lastSegment(base)] = base
+						alias(lastSegment(base), base)
 					}
 				}
 			}
@@ -387,22 +393,10 @@ func analyze(content []byte) fileInfo {
 			if t.afterDot || t.val == moduleKeyword {
 				continue
 			}
-			if strings.HasPrefix(t.val, moduleKeyword) || strings.HasPrefix(t.val, "Elixir.") {
-				if name := expand(t.val); name != "" {
-					raws = append(raws, rawRef{name: name, absolute: true})
-				}
-				continue
+			if name := expand(t.val); name != "" {
+				refs[name] = true
 			}
-			raws = append(raws, rawRef{name: t.val})
 		}
-	}
-	refs := make(map[string]bool)
-	for _, r := range raws {
-		name := r.name
-		if !r.absolute {
-			name = expand(name)
-		}
-		refs[name] = true
 	}
 	return fileInfo{defs: sortedSet(defs), refs: sortedSet(refs)}
 }

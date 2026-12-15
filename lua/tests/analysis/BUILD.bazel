@@ -27,10 +27,17 @@ lua_library(
     ],
 )
 
+lua_binary(
+    name = "dup_main",
+    main = "a/main.lua",
+    tags = ["manual"],
+    deps = [":dup_both"],
+)
+
 failure_test(
     name = "duplicate_module_test",
     expected_failure_substring = "module 'dup' is provided by both",
-    target = ":dup_both",
+    target = ":dup_main",
 )
 
 lua_binary(

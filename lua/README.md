@@ -28,8 +28,8 @@ and its `deps`:
 
 - A module that is not in `deps` fails with
   `no module '<name>' in the deps of this target`.
-- Two targets that provide the same module name fail the build and name
-  both.
+- Two targets that provide the same module name fail the build of every
+  `lua_binary` and `lua_test` that reaches both, and the error names both.
 - `package.path` and `package.cpath` are empty. `LUA_PATH`, `LUA_CPATH` and
   `LUA_INIT` are ignored, and C modules never load.
 

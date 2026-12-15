@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
+load(":coverage_tests.bzl", "instrumented_files_test")
 load(":quality_tests.bzl", "main_outside_srcs_test")
 
 package(
@@ -48,11 +49,29 @@ ruby_test(
     deps = [":hello_lib"],
 )
 
+instrumented_files_test(
+    name = "hello_lib_instrumented_files_test",
+    size = "small",
+    expect = ["ruby/tests/fixtures/hello/hello.rb"],
+    target_under_test = ":hello_lib",
+)
+
+instrumented_files_test(
+    name = "hello_test_instrumented_files_test",
+    size = "small",
+    expect = [
+        "ruby/tests/fixtures/hello/hello.rb",
+        "ruby/tests/fixtures/hello/hello_test.rb",
+    ],
+    target_under_test = ":hello_test",
+)
+
 real_source_target(
     name = "corpus_starlark",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "coverage_tests.bzl",
         "quality_tests.bzl",
     ],
     tags = ["corpus"],

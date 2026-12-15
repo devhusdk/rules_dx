@@ -81,7 +81,7 @@ def _path_mapping_exec_impl(env, subject):
 
 path_mapping_exec_test = target_test(
     _path_mapping_exec_impl,
-    config_settings = _PATH_MAPPING_SETTINGS,
+    config_settings = _PATH_MAPPING_SETTINGS | {"//command_line_option:collect_code_coverage": False},
 )
 
 def path_mapping_tests(name, library, binary, proc_macro, env_file_library, size = "small"):

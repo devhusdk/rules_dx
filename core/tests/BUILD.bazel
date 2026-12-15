@@ -8,6 +8,7 @@ load("//core/tests/fixtures/starlark_futures:aspect_subjects.bzl", "aspect_group
 load("//core/tests/fixtures/starlark_futures:config_subjects.bzl", "config_group", "config_leaf")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":analysis_tests.bzl", "runner_shape_tests", "subject_analysis_tests")
+load(":analysistest_coverage_tests.bzl", "analysistest_coverage_tests")
 load(":aspect_tests.bzl", "aspect_subject_tests")
 load(":cells_tests.bzl", "cells_tests")
 load(":config_tests.bzl", "config_subject_tests")
@@ -133,6 +134,8 @@ no_coverage_build_scripts_test(
 toolchain_tests(name = "toolchain")
 
 subject_analysis_tests(name = "subject_analysis")
+
+analysistest_coverage_tests(name = "analysistest_coverage")
 
 runner_shape_tests(name = "runner_shape_analysis")
 
@@ -332,6 +335,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "analysis_tests.bzl",
+        "analysistest_coverage_tests.bzl",
         "aspect_tests.bzl",
         "cells_tests.bzl",
         "config_tests.bzl",

@@ -12,6 +12,7 @@ package(default_visibility = [
 
 exports_files([
     "bench_main.rb",
+    "rules_dx_coverage_paths.rb",
     "defs.bzl",
     "sorbet.BUILD.bazel",
 ])
@@ -31,7 +32,10 @@ real_source_target(
 
 ruby_library(
     name = "private",
-    srcs = ["bench_main.rb"],
+    srcs = [
+        "bench_main.rb",
+        "rules_dx_coverage_paths.rb",
+    ],
 )
 
 filegroup(

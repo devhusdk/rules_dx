@@ -4,7 +4,6 @@ load("@rules_dart//dart:defs.bzl", _dart_binary = "dart_binary", _dart_codegen =
 load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartCompileInfo", "DartInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
-load("//core:platform_key.bzl", "strip_exe")
 load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
@@ -35,18 +34,14 @@ _dart_library_forward = dx_library_forward_rule(
 
 def _dart_launcher_config(ctx):
     """Links the upstream launcher configuration beside the forwarder's link, which the launcher reads before following the link."""
-    upstream = dx_upstream(ctx)
-    exe = upstream[DefaultInfo].files_to_run.executable
+    groups = dx_upstream(ctx)[OutputGroupInfo]
 
-    # A binary compiled to `exe` (the default) runs as itself, with no
-    # launcher and so no configuration: skip flattening its runfiles.
-    if DartCompileInfo in upstream and upstream[DartCompileInfo].executable == exe:
-        return None
-
-    # rules_dart exposes no other handle on the configuration, so a launched
-    # binary or a test still searches its runfiles for it.
-    stem = strip_exe(exe.short_path)
-    configs = [f for f in upstream[DefaultInfo].default_runfiles.files.to_list() if f.short_path == stem + ".launcher.json"]
+    # //patches/rules_dart:launcher_config_output_group.patch names the
+    # configuration in this group; it is empty for a binary compiled to `exe`,
+    # which runs as itself with no launcher.
+    if not hasattr(groups, "launcher_config"):
+        fail("%s: rules_dart names no launcher_config output group; apply @rules_dx//patches/rules_dart:launcher_config_output_group.patch in the rules_dart single_version_override (dx generate --apply writes it)" % ctx.label)
+    configs = groups.launcher_config.to_list()
     if not configs:
         return None
     config = ctx.actions.declare_file(ctx.label.name + ".launcher.json")

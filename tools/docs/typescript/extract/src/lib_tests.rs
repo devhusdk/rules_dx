@@ -2,6 +2,7 @@ use super::*;
 use crate::types::render_type;
 use documentation_ir::proto::DocIr;
 use serde_json::{Value, json};
+use std::fs;
 
 fn settings() -> Settings {
     Settings {
@@ -199,7 +200,10 @@ fn a_dangling_re_export_is_an_error() {
         "flags": {}, "target": 99_i32
     });
     let error = convert(&project(&json!([alias])), &settings()).expect_err("no target");
-    assert!(error.contains("does not resolve"), "{error}");
+    let TypescriptExtractError::UnresolvedReexport { ref alias } = error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(alias, "resize");
 }
 
 #[test]
@@ -328,14 +332,18 @@ fn interface_call_and_index_signatures_are_rendered() {
 fn a_wrong_or_missing_schema_version_fails() {
     let mut document: Value = serde_json::from_str(&project(&json!([scale()]))).expect("json");
     document["schemaVersion"] = json!("3.0");
-    let wrong_version = convert(&document.to_string(), &settings()).expect_err("wrong version");
-    assert!(
-        wrong_version.contains("schemaVersion '3.0'"),
-        "{wrong_version}"
-    );
-    document["schemaVersion"] = json!("1.0");
-    let old_version = convert(&document.to_string(), &settings()).expect_err("old version");
-    assert!(old_version.contains("schemaVersion '1.0'"), "{old_version}");
+    for found in ["3.0", "1.0"] {
+        document["schemaVersion"] = json!(found);
+        let error = convert(&document.to_string(), &settings()).expect_err(found);
+        assert!(
+            matches!(error, TypescriptExtractError::UnsupportedSchema { .. }),
+            "{error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            format!("TypeDoc JSON schemaVersion '{found}' is not supported, expected '2.0'")
+        );
+    }
     document["schemaVersion"] = json!("2.0");
     let _unused1 = convert(&document.to_string(), &settings()).expect("2.0 is supported");
     let _unused2 = document
@@ -344,20 +352,28 @@ fn a_wrong_or_missing_schema_version_fails() {
         .remove("schemaVersion");
     let missing_version = convert(&document.to_string(), &settings()).expect_err("no version");
     assert!(
-        missing_version.contains("no schemaVersion"),
-        "{missing_version}"
+        matches!(missing_version, TypescriptExtractError::NoSchemaVersion),
+        "{missing_version:?}"
     );
 }
 
 #[test]
 fn malformed_and_empty_extractions_fail() {
-    let malformed = convert("{not json", &settings()).expect_err("malformed");
-    assert!(malformed.contains("malformed"), "{malformed}");
-    let not_project =
-        convert("{\"variant\": \"declaration\"}", &settings()).expect_err("not a project");
-    assert!(not_project.contains("not a project"), "{not_project}");
-    let empty = convert(&project(&json!([])), &settings()).expect_err("empty");
-    assert!(empty.contains("no public symbols"), "{empty}");
+    let cases: [(String, fn(&TypescriptExtractError) -> bool); 3] = [
+        ("{not json".to_owned(), |error| {
+            matches!(*error, TypescriptExtractError::Malformed(_))
+        }),
+        ("{\"variant\": \"declaration\"}".to_owned(), |error| {
+            matches!(*error, TypescriptExtractError::NotProject)
+        }),
+        (project(&json!([])), |error| {
+            matches!(*error, TypescriptExtractError::NoPublicApi)
+        }),
+    ];
+    for (json, is_expected) in cases {
+        let error = convert(&json, &settings()).expect_err(&json);
+        assert!(is_expected(&error), "{error:?}");
+    }
 }
 
 #[test]
@@ -366,20 +382,29 @@ fn unsupported_kinds_and_unsafe_sources_fail() {
         json!({"id": 1_i32, "name": "x", "variant": "declaration", "kind": 8192_i32, "flags": {}});
     let unsupported = convert(&project(&json!([odd])), &settings()).expect_err("unsupported kind");
     assert!(
-        unsupported.contains("unsupported TypeDoc reflection kind 8192"),
-        "{unsupported}"
+        matches!(
+            unsupported,
+            TypescriptExtractError::UnsupportedReflectionKind { kind: 8192, .. }
+        ),
+        "{unsupported:?}"
     );
     let mut escaping = scale();
     escaping["signatures"][0]["sources"] = source("../outside.ts", 1);
     let escaping_error =
         convert(&project(&json!([escaping])), &settings()).expect_err("escaping source");
-    assert!(escaping_error.contains("invalid IR"), "{escaping_error}");
+    assert!(
+        matches!(escaping_error, TypescriptExtractError::InvalidIr(_)),
+        "{escaping_error:?}"
+    );
 }
 
 #[test]
 fn duplicate_ids_fail() {
     let error = convert(&project(&json!([scale(), scale()])), &settings()).expect_err("duplicate");
-    assert!(error.contains("invalid IR"), "{error}");
+    assert!(
+        matches!(error, TypescriptExtractError::InvalidIr(_)),
+        "{error:?}"
+    );
 }
 
 fn rendered(ty: &Value) -> String {
@@ -509,14 +534,14 @@ fn advanced_types_render() {
 #[test]
 fn unsupported_types_fail() {
     let unknown_kind = render_type(&json!({"type": "mystery"})).expect_err("unsupported");
-    assert!(
-        unknown_kind.contains("unsupported TypeDoc type kind 'mystery'"),
-        "{unknown_kind}"
+    assert_eq!(
+        unknown_kind.to_string(),
+        "unsupported TypeDoc type kind 'mystery'"
     );
     let missing_field = render_type(&json!({"type": "array"})).expect_err("missing field");
-    assert!(
-        missing_field.contains("no 'elementType'"),
-        "{missing_field}"
+    assert_eq!(
+        missing_field.to_string(),
+        "TypeDoc type 'array' has no 'elementType'"
     );
 }
 
@@ -529,8 +554,10 @@ fn a_symbol_without_sources_is_an_error_naming_it() {
         .remove("sources");
     let _unused4 = bare.as_object_mut().expect("node").remove("sources");
     let error = convert(&project(&json!([bare])), &settings()).expect_err("no sources");
-    assert!(error.contains("'scale'"), "{error}");
-    assert!(error.contains("no sources"), "{error}");
+    let TypescriptExtractError::NoSources { ref qualified } = error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(qualified, "scale");
 }
 
 fn args(items: &[&str]) -> Vec<String> {
@@ -583,10 +610,19 @@ fn run_writes_a_valid_shard_and_reports_file_errors() {
     let shard = documentation_ir::decode_shard(&bytes).expect("a valid shard");
     assert_eq!(shard.language, "typescript");
     let missing = run(&options(path("missing.json"), path("o.pb"))).expect_err("missing");
-    assert!(missing.contains("cannot read"), "{missing}");
+    assert!(
+        matches!(missing, TypescriptExtractError::Read(PathIoError::Read { .. })),
+        "{missing:?}"
+    );
     fs::write(path("bad.json"), "{").expect("write");
     let malformed = run(&options(path("bad.json"), path("o.pb"))).expect_err("malformed");
-    assert!(malformed.contains("malformed"), "{malformed}");
+    assert!(
+        matches!(malformed, TypescriptExtractError::Malformed(_)),
+        "{malformed:?}"
+    );
     let unwritable = run(&options(path("ok.json"), path("ok.json/o.pb"))).expect_err("unwritable");
-    assert!(unwritable.contains("cannot write"), "{unwritable}");
+    assert!(
+        matches!(unwritable, TypescriptExtractError::Write(_)),
+        "{unwritable:?}"
+    );
 }

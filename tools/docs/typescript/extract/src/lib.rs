@@ -2,9 +2,123 @@ mod convert;
 mod types;
 
 pub use convert::{Settings, convert};
-use documentation_ir::tool;
+use core::fmt;
+use documentation_ir::tool::{self, FlagError, PathIoError, WriteShardError, path_io};
+use std::path::Path;
 
-use std::fs;
+#[derive(Debug)]
+pub enum TypescriptExtractError {
+    AccessorWithoutSignatures { name: String },
+    ArrayLiteral,
+    IndexKeyWithoutType,
+    IndexSignatureWithoutKey,
+    IndexSignatureWithoutType,
+    InvalidIr(documentation_ir::Error),
+    Malformed(serde_json::Error),
+    NoFileName,
+    NoPublicApi,
+    NoSchemaVersion,
+    NoSignatures { qualified: String },
+    NoSources { qualified: String },
+    NotProject,
+    Read(PathIoError),
+    TemplateTailNotPair,
+    TypeMissingField { key: String, kind: String },
+    UnknownReexportTarget { alias: String, target: String },
+    UnresolvedReexport { alias: String },
+    UnsupportedReflectionKind { kind: u64, qualified: String },
+    UnsupportedSchema { found: String },
+    UnsupportedTypeKind { kind: String },
+    UntypedParameter { name: String },
+    Write(WriteShardError),
+}
+
+impl fmt::Display for TypescriptExtractError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::AccessorWithoutSignatures { ref name } => {
+                write!(f, "accessor '{name}' has no signatures")
+            }
+            Self::ArrayLiteral => f.write_str("TypeDoc literal type holds an array"),
+            Self::IndexKeyWithoutType => f.write_str("TypeDoc index signature key has no type"),
+            Self::IndexSignatureWithoutKey => f.write_str("TypeDoc index signature has no key"),
+            Self::IndexSignatureWithoutType => f.write_str("TypeDoc index signature has no type"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Malformed(ref error) => write!(f, "TypeDoc JSON is malformed: {error}"),
+            Self::NoFileName => f.write_str("TypeDoc source has no fileName"),
+            Self::NoPublicApi => f.write_str("TypeDoc found no public symbols"),
+            Self::NoSchemaVersion => f.write_str("TypeDoc JSON has no schemaVersion"),
+            Self::NoSignatures { ref qualified } => {
+                write!(f, "TypeDoc reflection '{qualified}' has no signatures")
+            }
+            Self::NoSources { ref qualified } => {
+                write!(f, "TypeDoc symbol '{qualified}' has no sources entry")
+            }
+            Self::NotProject => f.write_str("TypeDoc JSON is not a project reflection"),
+            Self::Read(ref error) => error.fmt(f),
+            Self::TemplateTailNotPair => f.write_str("TypeDoc template literal tail is not a pair"),
+            Self::TypeMissingField { ref key, ref kind } => {
+                write!(f, "TypeDoc type '{kind}' has no '{key}'")
+            }
+            Self::UnknownReexportTarget {
+                ref alias,
+                ref target,
+            } => write!(f, "re-export '{alias}' targets unknown symbol '{target}'"),
+            Self::UnresolvedReexport { ref alias } => {
+                write!(f, "re-export '{alias}' does not resolve to a documented symbol")
+            }
+            Self::UnsupportedReflectionKind {
+                kind,
+                ref qualified,
+            } => write!(
+                f,
+                "unsupported TypeDoc reflection kind {kind} for '{qualified}'"
+            ),
+            Self::UnsupportedSchema { ref found } => write!(
+                f,
+                "TypeDoc JSON schemaVersion '{found}' is not supported, expected '{}'",
+                convert::SCHEMA_VERSION
+            ),
+            Self::UnsupportedTypeKind { ref kind } => {
+                write!(f, "unsupported TypeDoc type kind '{kind}'")
+            }
+            Self::UntypedParameter { ref name } => write!(f, "parameter '{name}' has no type"),
+            Self::Write(ref error) => error.fmt(f),
+        }
+    }
+}
+
+impl core::error::Error for TypescriptExtractError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match *self {
+            Self::Malformed(ref error) => Some(error),
+            Self::Read(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::AccessorWithoutSignatures { .. }
+            | Self::ArrayLiteral
+            | Self::IndexKeyWithoutType
+            | Self::IndexSignatureWithoutKey
+            | Self::IndexSignatureWithoutType
+            | Self::InvalidIr(_)
+            | Self::NoFileName
+            | Self::NoPublicApi
+            | Self::NoSchemaVersion
+            | Self::NoSignatures { .. }
+            | Self::NoSources { .. }
+            | Self::NotProject
+            | Self::TemplateTailNotPair
+            | Self::TypeMissingField { .. }
+            | Self::UnknownReexportTarget { .. }
+            | Self::UnresolvedReexport { .. }
+            | Self::UnsupportedReflectionKind { .. }
+            | Self::UnsupportedSchema { .. }
+            | Self::UnsupportedTypeKind { .. }
+            | Self::UntypedParameter { .. } => None,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
@@ -28,7 +142,7 @@ pub const fn usage() -> &'static str {
 }
 
 #[inline]
-pub fn parse(args: &[String]) -> Result<Options, String> {
+pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(
         args,
         &[
@@ -54,9 +168,9 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
 }
 
 #[inline]
-pub fn run(options: &Options) -> Result<(), String> {
-    let json = fs::read_to_string(&options.typedoc)
-        .map_err(|error| format!("cannot read {}: {error}", options.typedoc))?;
+pub fn run(options: &Options) -> Result<(), TypescriptExtractError> {
+    let json = path_io::read_to_string(Path::new(&options.typedoc))
+        .map_err(TypescriptExtractError::Read)?;
     let shard = convert(
         &json,
         &Settings {
@@ -65,8 +179,7 @@ pub fn run(options: &Options) -> Result<(), String> {
             source_prefix: options.source_prefix.clone(),
         },
     )?;
-    documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
-    tool::write_shard(&options.out, &shard).map_err(String::from)
+    tool::write_shard(&options.out, &shard).map_err(TypescriptExtractError::Write)
 }
 
 #[cfg(test)]

@@ -1,3 +1,4 @@
+use crate::TypescriptExtractError;
 use core::fmt::Write as _;
 use serde_json::Value;
 
@@ -31,7 +32,7 @@ pub(crate) fn flag(node: &Value, flag: &str) -> bool {
         .unwrap_or(false)
 }
 
-pub(crate) fn render_type(node: &Value) -> Result<String, String> {
+pub(crate) fn render_type(node: &Value) -> Result<String, TypescriptExtractError> {
     let kind = text(node, "type");
     match kind {
         "intrinsic" | "unknown" => Ok(text(node, "name").to_owned()),
@@ -102,16 +103,21 @@ pub(crate) fn render_type(node: &Value) -> Result<String, String> {
             };
             Ok(format!("infer {}{constraint}", text(node, "name")))
         }
-        other => Err(format!("unsupported TypeDoc type kind '{other}'")),
+        other => Err(TypescriptExtractError::UnsupportedTypeKind {
+            kind: other.to_owned(),
+        }),
     }
 }
 
-fn field<'input>(node: &'input Value, key: &str) -> Result<&'input Value, String> {
+fn field<'input>(node: &'input Value, key: &str) -> Result<&'input Value, TypescriptExtractError> {
     node.get(key)
-        .ok_or_else(|| format!("TypeDoc type '{}' has no '{key}'", text(node, "type")))
+        .ok_or_else(|| TypescriptExtractError::TypeMissingField {
+            key: key.to_owned(),
+            kind: text(node, "type").to_owned(),
+        })
 }
 
-fn wrapped(node: &Value, slot: Slot) -> Result<String, String> {
+fn wrapped(node: &Value, slot: Slot) -> Result<String, TypescriptExtractError> {
     let rendered = render_type(node)?;
     let kind = text(node, "type");
     let function = kind == "reflection"
@@ -142,7 +148,7 @@ fn wrapped(node: &Value, slot: Slot) -> Result<String, String> {
     }
 }
 
-fn joined(items: &[Value], separator: &str, slot: Slot) -> Result<String, String> {
+fn joined(items: &[Value], separator: &str, slot: Slot) -> Result<String, TypescriptExtractError> {
     let parts = items
         .iter()
         .map(|item| wrapped(item, slot))
@@ -150,7 +156,7 @@ fn joined(items: &[Value], separator: &str, slot: Slot) -> Result<String, String
     Ok(parts.join(separator))
 }
 
-fn literal(node: &Value) -> Result<String, String> {
+fn literal(node: &Value) -> Result<String, TypescriptExtractError> {
     match node.get("value") {
         Some(Value::String(value)) => Ok(Value::String(value.clone()).to_string()),
         Some(Value::Number(value)) => Ok(value.to_string()),
@@ -164,11 +170,11 @@ fn literal(node: &Value) -> Result<String, String> {
             };
             Ok(format!("{sign}{}n", text(object, "value")))
         }
-        Some(&Value::Array(_)) => Err("TypeDoc literal type holds an array".to_owned()),
+        Some(&Value::Array(_)) => Err(TypescriptExtractError::ArrayLiteral),
     }
 }
 
-fn reference(node: &Value) -> Result<String, String> {
+fn reference(node: &Value) -> Result<String, TypescriptExtractError> {
     let name = {
         let qualified = text(node, "qualifiedName");
         let shown = text(node, "name");
@@ -189,7 +195,7 @@ fn reference(node: &Value) -> Result<String, String> {
     Ok(format!("{name}<{}>", rendered.join(", ")))
 }
 
-fn predicate(node: &Value) -> Result<String, String> {
+fn predicate(node: &Value) -> Result<String, TypescriptExtractError> {
     let asserts = if node.get("asserts").and_then(Value::as_bool) == Some(true) {
         "asserts "
     } else {
@@ -205,7 +211,7 @@ fn predicate(node: &Value) -> Result<String, String> {
     }
 }
 
-fn mapped(node: &Value) -> Result<String, String> {
+fn mapped(node: &Value) -> Result<String, TypescriptExtractError> {
     let readonly = match text(node, "readonlyModifier") {
         "+" => "readonly ",
         "-" => "-readonly ",
@@ -228,15 +234,15 @@ fn mapped(node: &Value) -> Result<String, String> {
     ))
 }
 
-fn template_literal(node: &Value) -> Result<String, String> {
+fn template_literal(node: &Value) -> Result<String, TypescriptExtractError> {
     let mut out = String::from("`");
     out.push_str(text(node, "head"));
     for pair in list(node, "tail") {
         let items = pair
             .as_array()
-            .ok_or_else(|| "TypeDoc template literal tail is not a pair".to_owned())?;
+            .ok_or(TypescriptExtractError::TemplateTailNotPair)?;
         let (Some(part), Some(tail)) = (items.first(), items.get(1)) else {
-            return Err("TypeDoc template literal tail is not a pair".to_owned());
+            return Err(TypescriptExtractError::TemplateTailNotPair);
         };
         write!(
             out,
@@ -250,7 +256,7 @@ fn template_literal(node: &Value) -> Result<String, String> {
     Ok(out)
 }
 
-fn reflection(declaration: &Value) -> Result<String, String> {
+fn reflection(declaration: &Value) -> Result<String, TypescriptExtractError> {
     let signatures = list(declaration, "signatures");
     if let Some(signature) = signatures.first() {
         if signatures.len() == 1 {
@@ -259,13 +265,13 @@ fn reflection(declaration: &Value) -> Result<String, String> {
         let parts = signatures
             .iter()
             .map(|overload| Ok(format!("{{ {} }}", call_signature(overload)?)))
-            .collect::<Result<Vec<_>, String>>()?;
+            .collect::<Result<Vec<_>, TypescriptExtractError>>()?;
         return Ok(parts.join(" & "));
     }
     object_literal(declaration)
 }
 
-pub(crate) fn object_literal(declaration: &Value) -> Result<String, String> {
+pub(crate) fn object_literal(declaration: &Value) -> Result<String, TypescriptExtractError> {
     let mut members = Vec::new();
     for child in list(declaration, "children") {
         members.push(member(child)?);
@@ -273,7 +279,7 @@ pub(crate) fn object_literal(declaration: &Value) -> Result<String, String> {
     for index in list(declaration, "indexSignatures") {
         let parameter = list(index, "parameters")
             .first()
-            .ok_or_else(|| "TypeDoc index signature has no key".to_owned())?;
+            .ok_or(TypescriptExtractError::IndexSignatureWithoutKey)?;
         members.push(format!(
             "[{}: {}]: {}",
             text(parameter, "name"),
@@ -287,7 +293,7 @@ pub(crate) fn object_literal(declaration: &Value) -> Result<String, String> {
     Ok(format!("{{ {} }}", members.join("; ")))
 }
 
-fn member(child: &Value) -> Result<String, String> {
+fn member(child: &Value) -> Result<String, TypescriptExtractError> {
     let signatures = list(child, "signatures");
     if !signatures.is_empty() {
         let parts = signatures
@@ -299,7 +305,7 @@ fn member(child: &Value) -> Result<String, String> {
                     call_signature(signature)?
                 ))
             })
-            .collect::<Result<Vec<_>, String>>()?;
+            .collect::<Result<Vec<_>, TypescriptExtractError>>()?;
         return Ok(parts.join("; "));
     }
     let optional = if flag(child, FLAG_OPTIONAL) { "?" } else { "" };
@@ -319,7 +325,7 @@ fn member_prefix(child: &Value) -> &'static str {
     }
 }
 
-pub(crate) fn type_parameters(node: &Value) -> Result<String, String> {
+pub(crate) fn type_parameters(node: &Value) -> Result<String, TypescriptExtractError> {
     let items = list(node, "typeParameters");
     if items.is_empty() {
         return Ok(String::new());
@@ -338,7 +344,7 @@ pub(crate) fn type_parameters(node: &Value) -> Result<String, String> {
     Ok(format!("<{}>", parts.join(", ")))
 }
 
-pub(crate) fn parameters(signature: &Value) -> Result<String, String> {
+pub(crate) fn parameters(signature: &Value) -> Result<String, TypescriptExtractError> {
     let mut parts = Vec::new();
     for parameter in list(signature, "parameters") {
         let name = text(parameter, "name");
@@ -363,7 +369,7 @@ pub(crate) fn parameters(signature: &Value) -> Result<String, String> {
     Ok(format!("({})", parts.join(", ")))
 }
 
-pub(crate) fn call_signature(signature: &Value) -> Result<String, String> {
+pub(crate) fn call_signature(signature: &Value) -> Result<String, TypescriptExtractError> {
     let generics = type_parameters(signature)?;
     let params = parameters(signature)?;
     let returns = match signature.get("type") {
@@ -376,7 +382,7 @@ pub(crate) fn call_signature(signature: &Value) -> Result<String, String> {
     ))
 }
 
-fn function_type(signature: &Value) -> Result<String, String> {
+fn function_type(signature: &Value) -> Result<String, TypescriptExtractError> {
     let generics = type_parameters(signature)?;
     let params = parameters(signature)?;
     let returns = match signature.get("type") {

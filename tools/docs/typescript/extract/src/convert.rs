@@ -1,3 +1,4 @@
+use crate::TypescriptExtractError;
 use crate::types::{
     call_signature, comment_text, flag, list, modifiers, object_literal, parameters, render_type,
     text, type_parameters,
@@ -13,7 +14,7 @@ use std::collections::BTreeMap;
 const LANGUAGE: &str = "typescript";
 const KEY_CONFIG: &str = "typescript.config";
 
-const SCHEMA_VERSION: &str = "2.0";
+pub(crate) const SCHEMA_VERSION: &str = "2.0";
 
 const KIND_MODULE: u64 = 2;
 const KIND_NAMESPACE: u64 = 4;
@@ -58,7 +59,7 @@ impl Walker<'_> {
         node: &Value,
         signature: Option<&Value>,
         draft: Draft,
-    ) -> Result<Symbol, String> {
+    ) -> Result<Symbol, TypescriptExtractError> {
         let commented = signature.unwrap_or(node);
         let comment = commented.get("comment").or_else(|| node.get("comment"));
         let mut doc = comment
@@ -80,7 +81,9 @@ impl Walker<'_> {
         let source = signature
             .and_then(|text_value| list(text_value, "sources").first())
             .or_else(|| list(node, "sources").first())
-            .ok_or_else(|| format!("TypeDoc symbol '{}' has no sources entry", draft.qualified))
+            .ok_or_else(|| TypescriptExtractError::NoSources {
+                qualified: draft.qualified.clone(),
+            })
             .and_then(|source| self.source(source))
             .map(Some)?;
         let parent_ids = member_of(self, &draft.parent);
@@ -107,13 +110,17 @@ impl Walker<'_> {
         })
     }
 
-    fn callable(&mut self, node: &Value, parent: &str, kind: u64) -> Result<(), String> {
+    fn callable(
+        &mut self,
+        node: &Value,
+        parent: &str,
+        kind: u64,
+    ) -> Result<(), TypescriptExtractError> {
         let signatures = list(node, "signatures");
         if signatures.is_empty() {
-            return Err(format!(
-                "TypeDoc reflection '{}' has no signatures",
-                qualify(parent, text(node, "name"))
-            ));
+            return Err(TypescriptExtractError::NoSignatures {
+                qualified: qualify(parent, text(node, "name")),
+            });
         }
         let name = text(node, "name");
         let qualified = qualify(parent, name);
@@ -167,18 +174,20 @@ impl Walker<'_> {
                     Ok(Param {
                         name: text(parameter, "name").to_owned(),
                         r#type: render_type(parameter.get("type").ok_or_else(|| {
-                            format!("parameter '{}' has no type", text(parameter, "name"))
+                            TypescriptExtractError::UntypedParameter {
+                                name: text(parameter, "name").to_owned(),
+                            }
                         })?)?,
                         doc: summary(parameter),
                     })
                 })
-                .collect::<Result<Vec<_>, String>>()?;
+                .collect::<Result<Vec<_>, TypescriptExtractError>>()?;
             self.symbols.push(symbol);
         }
         Ok(())
     }
 
-    fn children(&mut self, node: &Value, parent: &str) -> Result<(), String> {
+    fn children(&mut self, node: &Value, parent: &str) -> Result<(), TypescriptExtractError> {
         for child in list(node, "children") {
             if flag(child, "isPrivate") || flag(child, "isProtected") {
                 continue;
@@ -188,7 +197,7 @@ impl Walker<'_> {
         Ok(())
     }
 
-    fn declaration(&mut self, node: &Value, parent: &str) -> Result<(), String> {
+    fn declaration(&mut self, node: &Value, parent: &str) -> Result<(), TypescriptExtractError> {
         let kind = node.get("kind").and_then(Value::as_u64).unwrap_or(0);
         match kind {
             KIND_FUNCTION | KIND_METHOD | KIND_CONSTRUCTOR => self.callable(node, parent, kind),
@@ -200,7 +209,12 @@ impl Walker<'_> {
         }
     }
 
-    fn declaration_named(&mut self, node: &Value, parent: &str, kind: u64) -> Result<(), String> {
+    fn declaration_named(
+        &mut self,
+        node: &Value,
+        parent: &str,
+        kind: u64,
+    ) -> Result<(), TypescriptExtractError> {
         let name = text(node, "name");
         let qualified = node
             .get("id")
@@ -294,9 +308,10 @@ impl Walker<'_> {
                     .or_else(|| node.get("setSignature"));
                 self.push(node, signature, draft(SymbolKind::Property, text))
             }
-            other => Err(format!(
-                "unsupported TypeDoc reflection kind {other} for '{qualified}'"
-            )),
+            other => Err(TypescriptExtractError::UnsupportedReflectionKind {
+                kind: other,
+                qualified,
+            }),
         }
     }
 
@@ -304,16 +319,14 @@ impl Walker<'_> {
         format!("{LANGUAGE}:{}:{qualified}", self.settings.package)
     }
 
-    fn link_aliases(&mut self) -> Result<(), String> {
+    fn link_aliases(&mut self) -> Result<(), TypescriptExtractError> {
         for (target, alias) in mem::take(&mut self.aliases) {
             let Some(found) = self
                 .symbols
                 .iter_mut()
                 .find(|text_value| text_value.id == target)
             else {
-                return Err(format!(
-                    "re-export '{alias}' targets unknown symbol '{target}'"
-                ));
+                return Err(TypescriptExtractError::UnknownReexportTarget { alias, target });
             };
             let relations = found.relations.get_or_insert_with(Relations::default);
             relations.reexported_as.push(alias);
@@ -328,23 +341,20 @@ impl Walker<'_> {
         node: &Value,
         signature: Option<&Value>,
         draft: Draft,
-    ) -> Result<(), String> {
+    ) -> Result<(), TypescriptExtractError> {
         let symbol = self.build(node, signature, draft)?;
         self.symbols.push(symbol);
         Ok(())
     }
 
-    fn reference(&mut self, node: &Value, parent: &str) -> Result<(), String> {
+    fn reference(&mut self, node: &Value, parent: &str) -> Result<(), TypescriptExtractError> {
         let name = text(node, "name");
         let target = node
             .get("target")
             .and_then(Value::as_i64)
             .and_then(|id| self.names.get(&id).cloned())
-            .ok_or_else(|| {
-                format!(
-                    "re-export '{}' does not resolve to a documented symbol",
-                    qualify(parent, name)
-                )
+            .ok_or_else(|| TypescriptExtractError::UnresolvedReexport {
+                alias: qualify(parent, name),
             })?;
         let mut target_id = self.id(&target);
         if !self
@@ -362,7 +372,7 @@ impl Walker<'_> {
         Ok(())
     }
 
-    fn references(&mut self) -> Result<(), String> {
+    fn references(&mut self) -> Result<(), TypescriptExtractError> {
         let pending = mem::take(&mut self.pending);
         for (node, parent) in pending {
             self.reference(&node, &parent)?;
@@ -371,10 +381,10 @@ impl Walker<'_> {
         Ok(())
     }
 
-    fn source(&self, source: &Value) -> Result<SourceRef, String> {
+    fn source(&self, source: &Value) -> Result<SourceRef, TypescriptExtractError> {
         let file = text(source, "fileName");
         if file.is_empty() {
-            return Err("TypeDoc source has no fileName".to_owned());
+            return Err(TypescriptExtractError::NoFileName);
         }
         let line = source.get("line").and_then(Value::as_u64).unwrap_or(0);
         let prefix = &self.settings.source_prefix;
@@ -392,20 +402,19 @@ impl Walker<'_> {
 }
 
 #[inline]
-pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
-    let root: Value = serde_json::from_str(json)
-        .map_err(|error| format!("TypeDoc JSON is malformed: {error}"))?;
+pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, TypescriptExtractError> {
+    let root: Value = serde_json::from_str(json).map_err(TypescriptExtractError::Malformed)?;
     if text(&root, "variant") != "project" {
-        return Err("TypeDoc JSON is not a project reflection".to_owned());
+        return Err(TypescriptExtractError::NotProject);
     }
     match root.get("schemaVersion").and_then(Value::as_str) {
         Some(SCHEMA_VERSION) => {}
         Some(other) => {
-            return Err(format!(
-                "TypeDoc JSON schemaVersion '{other}' is not supported, expected '{SCHEMA_VERSION}'"
-            ));
+            return Err(TypescriptExtractError::UnsupportedSchema {
+                found: other.to_owned(),
+            });
         }
-        None => return Err("TypeDoc JSON has no schemaVersion".to_owned()),
+        None => return Err(TypescriptExtractError::NoSchemaVersion),
     }
     let mut names = BTreeMap::new();
     index_names(&root, "", &mut names);
@@ -419,7 +428,7 @@ pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
     walker.children(&root, "")?;
     walker.references()?;
     if walker.symbols.is_empty() {
-        return Err("TypeDoc found no public symbols".to_owned());
+        return Err(TypescriptExtractError::NoPublicApi);
     }
     let mut symbols = walker.symbols;
     symbols.sort_by(|left_value, second| left_value.id.cmp(&second.id));
@@ -428,7 +437,7 @@ pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
         package: settings.package.clone(),
         symbols,
     };
-    documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
+    documentation_ir::validate_shard(&shard).map_err(TypescriptExtractError::InvalidIr)?;
     Ok(shard)
 }
 
@@ -498,14 +507,14 @@ fn block(node: &Value, tag: &str) -> Option<String> {
         .map(|found| comment_text(list(found, "content")))
 }
 
-fn type_suffix(node: &Value) -> Result<String, String> {
+fn type_suffix(node: &Value) -> Result<String, TypescriptExtractError> {
     match node.get("type") {
         Some(ty) => Ok(format!(": {}", render_type(ty)?)),
         None => Ok(String::new()),
     }
 }
 
-fn heritage(node: &Value, key: &str, word: &str) -> Result<String, String> {
+fn heritage(node: &Value, key: &str, word: &str) -> Result<String, TypescriptExtractError> {
     let items = list(node, key)
         .iter()
         .map(render_type)
@@ -517,7 +526,7 @@ fn heritage(node: &Value, key: &str, word: &str) -> Result<String, String> {
     }
 }
 
-fn body_signatures(node: &Value) -> Result<String, String> {
+fn body_signatures(node: &Value) -> Result<String, TypescriptExtractError> {
     let mut lines = Vec::new();
     for signature in list(node, "signatures") {
         lines.push(call_signature(signature)?);
@@ -525,13 +534,13 @@ fn body_signatures(node: &Value) -> Result<String, String> {
     for index in list(node, "indexSignatures") {
         let parameter = list(index, "parameters")
             .first()
-            .ok_or_else(|| "TypeDoc index signature has no key".to_owned())?;
+            .ok_or(TypescriptExtractError::IndexSignatureWithoutKey)?;
         let key = parameter
             .get("type")
-            .ok_or_else(|| "TypeDoc index signature key has no type".to_owned())?;
+            .ok_or(TypescriptExtractError::IndexKeyWithoutType)?;
         let value = index
             .get("type")
-            .ok_or_else(|| "TypeDoc index signature has no type".to_owned())?;
+            .ok_or(TypescriptExtractError::IndexSignatureWithoutType)?;
         lines.push(format!(
             "[{}: {}]: {}",
             text(parameter, "name"),
@@ -545,7 +554,7 @@ fn body_signatures(node: &Value) -> Result<String, String> {
     Ok(format!(" {{\n  {};\n}}", lines.join(";\n  ")))
 }
 
-fn class_text(node: &Value) -> Result<String, String> {
+fn class_text(node: &Value) -> Result<String, TypescriptExtractError> {
     let abstract_word = if flag(node, "isAbstract") {
         "abstract "
     } else {
@@ -561,7 +570,7 @@ fn class_text(node: &Value) -> Result<String, String> {
     ))
 }
 
-fn interface_text(node: &Value) -> Result<String, String> {
+fn interface_text(node: &Value) -> Result<String, TypescriptExtractError> {
     Ok(format!(
         "interface {}{}{}{}",
         text(node, "name"),
@@ -571,7 +580,7 @@ fn interface_text(node: &Value) -> Result<String, String> {
     ))
 }
 
-fn alias_body(node: &Value) -> Result<String, String> {
+fn alias_body(node: &Value) -> Result<String, TypescriptExtractError> {
     if let Some(ty) = node.get("type") {
         return render_type(ty);
     }
@@ -586,7 +595,7 @@ fn alias_body(node: &Value) -> Result<String, String> {
     object_literal(node)
 }
 
-fn method_signature(node: &Value, signature: &Value) -> Result<String, String> {
+fn method_signature(node: &Value, signature: &Value) -> Result<String, TypescriptExtractError> {
     let optional = if flag(node, "isOptional") { "?" } else { "" };
     let generics = type_parameters(signature)?;
     let params = parameters(signature)?;
@@ -600,7 +609,7 @@ fn method_signature(node: &Value, signature: &Value) -> Result<String, String> {
     ))
 }
 
-fn accessor_text(node: &Value) -> Result<String, String> {
+fn accessor_text(node: &Value) -> Result<String, TypescriptExtractError> {
     let mut lines = Vec::new();
     if let Some(getter) = node.get("getSignature") {
         let returns = match getter.get("type") {
@@ -613,10 +622,9 @@ fn accessor_text(node: &Value) -> Result<String, String> {
         lines.push(format!("set {}{}", text(node, "name"), parameters(setter)?));
     }
     if lines.is_empty() {
-        return Err(format!(
-            "accessor '{}' has no signatures",
-            text(node, "name")
-        ));
+        return Err(TypescriptExtractError::AccessorWithoutSignatures {
+            name: text(node, "name").to_owned(),
+        });
     }
     Ok(format!("{}{}", modifiers(node), lines.join("\n")))
 }

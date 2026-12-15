@@ -3,6 +3,8 @@ use super::error::MavenError;
 use super::signing::MavenSigner;
 use crate::http;
 use crate::run::placeholder_refusal;
+use std::io;
+use std::path::Path;
 
 pub(crate) struct MavenLive {
     pub(crate) password: String,
@@ -22,16 +24,25 @@ pub(crate) fn maven_upload_bundle(
         "{base_url}upload?publishingType=USER_MANAGED&name={}",
         http::query_escape(name)
     );
-    let (content_type, body) = http::multipart_single_file("bundle", "bundle.zip", zip);
+    let form = http::multipart_form(
+        &[],
+        "bundle",
+        "bundle.zip",
+        &mut io::Cursor::new(zip),
+        Path::new("bundle.zip"),
+    )
+    .map_err(|error| MavenError::TempDir(io::Error::other(error)))?;
+    let length = form.length.to_string();
     let response = client
         .send(
             dx_http::Method::Post,
             &url,
             &[
                 ("Authorization", bearer),
-                ("Content-Type", content_type.as_str()),
+                ("Content-Type", form.content_type.as_str()),
+                ("Content-Length", length.as_str()),
             ],
-            dx_http::Body::Bytes(&body),
+            dx_http::Body::File(Box::new(form.file)),
             2048,
         )
         .map_err(|source| MavenError::Upload {

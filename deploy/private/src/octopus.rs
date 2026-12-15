@@ -8,9 +8,10 @@ use crate::run::{
 use crate::stage::copy_verified;
 use alloc::fmt;
 use core::error::Error;
-use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_atomic_fs::path_io::PathIoError;
 use serde_json::{Value, json};
 use std::fs;
+use std::fs::File;
 use std::io;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -216,16 +217,14 @@ impl OctopusApi<'_> {
         step: OctopusStep,
         method: dx_http::Method,
         url: &str,
-        content_type: Option<&str>,
+        body_headers: &[(&str, &str)],
         body: dx_http::Body<'_>,
     ) -> Result<dx_http::Response, OctopusError> {
         let mut headers = vec![
             (API_KEY_HEADER, self.api_key),
             ("Accept", "application/json"),
         ];
-        if let Some(content_type_next) = content_type {
-            headers.push(("Content-Type", content_type_next));
-        }
+        headers.extend_from_slice(body_headers);
         let response = self
             .client
             .send(method, url, &headers, body, REPLY_LIMIT)
@@ -262,7 +261,7 @@ impl OctopusApi<'_> {
             step,
             dx_http::Method::Post,
             &url,
-            Some("application/json"),
+            &[("Content-Type", "application/json")],
             dx_http::Body::Bytes(&bytes),
         )
         .map(drop)
@@ -274,7 +273,7 @@ impl OctopusApi<'_> {
             OctopusStep::Space,
             dx_http::Method::Get,
             &url,
-            None,
+            &[],
             dx_http::Body::Empty,
         )?;
         let spaces: Vec<OctopusSpace> =
@@ -310,15 +309,25 @@ impl OctopusApi<'_> {
             .ok_or_else(|| OctopusError::NoFileName {
                 path: package.to_path_buf(),
             })?;
-        let bytes = path_io::read(package).map_err(OctopusError::Read)?;
-        let (content_type, body) = http::multipart_single_file("file", name, &bytes);
+        let mut file = File::open(package).map_err(|source| {
+            OctopusError::Read(PathIoError::Read {
+                path: package.to_path_buf(),
+                source,
+            })
+        })?;
+        let form = http::multipart_form(&[], "file", name, &mut file, package)
+            .map_err(OctopusError::Read)?;
+        let length = form.length.to_string();
         let url = octopus_space_url(self.server, &query_escape(space_id), UPLOAD_ROUTE);
         self.call(
             OctopusStep::Push,
             dx_http::Method::Post,
             &url,
-            Some(&content_type),
-            dx_http::Body::Bytes(&body),
+            &[
+                ("Content-Type", form.content_type.as_str()),
+                ("Content-Length", length.as_str()),
+            ],
+            dx_http::Body::File(Box::new(form.file)),
         )
         .map(drop)
     }

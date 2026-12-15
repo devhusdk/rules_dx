@@ -181,8 +181,8 @@ def dx_upstream_executable(upstream, what, allow_file = False):
 
 def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None, sibling_files = [], allow_file = False):
     """Builds the executable DefaultInfo symlinking the upstream binary, or with allow_file its only file, or a replacement executable, with sibling_files symlinked next to it."""
-    upstream = dx_upstream(ctx)[DefaultInfo]
-    exe = dx_upstream_executable(dx_upstream(ctx), what, allow_file)
+    upstream = dx_upstream(ctx)
+    exe = dx_upstream_executable(upstream, what, allow_file)
     directory = ctx.label.name + ".siblings/" if sibling_files else ""
     link = dx_symlink_executable(ctx, executable if executable != None else exe, directory)
     siblings = []
@@ -190,11 +190,10 @@ def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None,
         copy = ctx.actions.declare_file(directory + sibling.basename)
         ctx.actions.symlink(output = copy, target_file = sibling)
         siblings.append(copy)
-    runfiles = ctx.runfiles(files = [link] + siblings + getattr(ctx.files, "data", [])).merge(upstream.default_runfiles)
-    for dep in getattr(ctx.attr, "data", []):
-        runfiles = runfiles.merge(dep[DefaultInfo].default_runfiles)
+    merged = [upstream[DefaultInfo].default_runfiles] + [dep[DefaultInfo].default_runfiles for dep in getattr(ctx.attr, "data", [])]
     if extra_runfiles != None:
-        runfiles = runfiles.merge(extra_runfiles)
+        merged.append(extra_runfiles)
+    runfiles = ctx.runfiles(files = [link] + siblings + getattr(ctx.files, "data", [])).merge_all(merged)
     return DefaultInfo(
         executable = link,
         files = depset([link]),

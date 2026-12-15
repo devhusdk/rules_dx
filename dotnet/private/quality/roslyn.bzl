@@ -110,7 +110,6 @@ def _roslyn_impl(target, ctx):
 
     sarif = ctx.actions.declare_file("dx_roslyn/%s/%s.sarif" % (target.label.name, tfm))
     status = ctx.actions.declare_file("dx_roslyn/%s/%s.exit" % (target.label.name, tfm))
-    out_tree = ctx.actions.declare_directory("dx_roslyn/%s/%s.out" % (target.label.name, tfm))
     deps_map = ctx.actions.declare_file("dx_roslyn/%s/%s.deps.json" % (target.label.name, tfm))
     declared = ctx.actions.declare_file("dx_roslyn/%s/%s/_ReferenceTrimmer_DeclaredReferences.tsv" % (target.label.name, tfm))
 
@@ -161,10 +160,10 @@ def _roslyn_impl(target, ctx):
     args.add_all(ctx.rule.files.analyzer_configs, format_each = "/analyzerconfig:%s")
     args.add_all(ctx.rule.files.additionalfiles, format_each = "/additionalfile:%s")
     args.add(declared, format = "/additionalfile:%s")
-    args.add("%s/%s.xml" % (out_tree.path, assembly_name), format = "/doc:%s")
+    args.add("%s/%s.out/%s.xml" % (sarif.dirname, tfm, assembly_name), format = "/doc:%s")
     args.add("/warnaserror-")
     args.add_all(attrs.compiler_options)
-    args.add("%s/%s.dll" % (out_tree.path, assembly_name), format = "/out:%s")
+    args.add("%s/%s.out/%s.dll" % (sarif.dirname, tfm, assembly_name), format = "/out:%s")
     args.add(sarif, format = "/errorlog:%s,version=2.1")
     args.add_all(ctx.rule.files.srcs)
     args.add(assembly_info)
@@ -190,7 +189,7 @@ def _roslyn_impl(target, ctx):
         executable = runtime,
         arguments = [worker_dll.path, csc.path, args],
         inputs = inputs,
-        outputs = [sarif, status, out_tree],
+        outputs = [sarif, status],
         env = {"DOTNET_CLI_HOME": runtime.dirname},
         execution_requirements = {
             "requires-worker-protocol": "json",

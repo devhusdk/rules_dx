@@ -118,6 +118,18 @@ public static class Program
         cscArgs.Add($"/pathmap:{cwd}=.");
 
         var captured = new StringWriter();
+        var assembly = FlagValue(cscArgs, "/out:");
+        if (assembly != null)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(assembly))!);
+            }
+            catch (Exception err) when (err is IOException or UnauthorizedAccessException)
+            {
+                return (1, $"roslyn_worker: {assembly}: {err.Message}\n");
+            }
+        }
         var stdout = Console.Out;
         var stderr = Console.Error;
         int code;
@@ -139,7 +151,7 @@ public static class Program
         }
         try
         {
-            var log = ErrorLogPath(cscArgs);
+            var log = FlagValue(cscArgs, "/errorlog:")?.Split(',')[0];
             if (log != null && File.Exists(log))
             {
                 File.WriteAllText(log, Sarif.Normalize(File.ReadAllText(log), cwd));
@@ -162,15 +174,13 @@ public static class Program
         return (0, captured.ToString());
     }
 
-    private static string? ErrorLogPath(IEnumerable<string> cscArgs)
+    private static string? FlagValue(IEnumerable<string> cscArgs, string flag)
     {
         foreach (var arg in cscArgs)
         {
-            if (arg.StartsWith("/errorlog:", StringComparison.Ordinal))
+            if (arg.StartsWith(flag, StringComparison.Ordinal))
             {
-                var value = arg["/errorlog:".Length..];
-                var comma = value.IndexOf(',');
-                return comma < 0 ? value : value[..comma];
+                return arg[flag.Length..];
             }
         }
         return null;

@@ -12,6 +12,7 @@ use super::hold::{hold_known, holder_alive, stamp};
 use super::list::stop_check;
 use super::plan::base_in_use;
 use super::reclaim::{drop_bases, reclaim};
+use super::sweep::sweep;
 use super::{
     EXTERNAL_GRACE_SECS, FREE_LOCK_REASON, Hold, IN_USE, LINGER_STEP, Released, Teardown, Warning,
 };
@@ -60,6 +61,7 @@ pub fn release(
     released
         .warnings
         .extend(reclaim(pool, host, None).map(|reclaimed| reclaimed.warning));
+    released.warnings.extend(sweep(pool, host));
     Ok(released)
 }
 

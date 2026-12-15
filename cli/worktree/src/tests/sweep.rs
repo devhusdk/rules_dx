@@ -1,0 +1,178 @@
+use crate::host::Host as _;
+use crate::host::Server;
+use crate::ops;
+use core::sync::atomic::Ordering;
+use core::time::Duration;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use super::*;
+
+const MESSAGE_BASES: &str = "removed 1 Bazel install base(s) unused for 7 days";
+
+fn at(secs: u64) -> SystemTime {
+    UNIX_EPOCH
+        .checked_add(Duration::from_secs(secs))
+        .expect("in range")
+}
+
+fn roots_of(fixture: &Fixture, host: &FakeHost) -> PathBuf {
+    let roots = fixture.main.with_file_name("sweep-roots");
+    host.roots.lock().expect("roots").push(roots.clone());
+    roots
+}
+
+fn labelled_base(roots: &Path, name: &str, label: &str, used: u64) -> PathBuf {
+    dx_test_scratch::write(roots, &format!("install/{name}/build-label.txt"), label).unwrap();
+    install_base_at(roots, name, at(used))
+}
+
+#[test]
+fn the_sweep_drops_only_old_install_bases_no_server_or_pin_uses() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+    let roots = roots_of(&fixture, &host);
+    let now = host.now();
+    let old = labelled_base(&roots, "old", "9.0.0", now - 8 * DAY);
+    let fresh = labelled_base(&roots, "fresh", "9.0.0", now - 2 * DAY);
+    let used = labelled_base(&roots, "used", "9.0.0", now - 8 * DAY);
+    let pinned = labelled_base(&roots, "pinned", "9.1.0", now - 8 * DAY);
+    host.servers.lock().expect("servers").push(Server {
+        pid: 7,
+        rss_bytes: 0,
+        workspace: None,
+        output_base: None,
+        output_user_root: None,
+        heap_ceiling: None,
+        install_base: Some(used.clone()),
+    });
+    let warning = ops::sweep(&pool, &host).expect("a sweep message");
+    assert_eq!(warning.code, "bazel_unused");
+    assert_eq!(warning.message, MESSAGE_BASES);
+    assert!(!old.exists());
+    assert!(fresh.exists(), "an install base used 2 days ago stays");
+    assert!(used.exists(), "a live server's install base stays");
+    assert!(pinned.exists(), "a pinned version's install base stays");
+}
+
+#[test]
+fn the_sweep_drops_bazel_versions_unused_for_a_week() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, home) = bazelisk_host(&fixture, "9.1.0\n");
+    let roots = roots_of(&fixture, &host);
+    let now = host.now();
+    let pinned = bazel_binary(&home, "bazelbuild", "9.1.0", "aa");
+    let old = bazel_binary(&home, "bazelbuild", "9.0.0", "bb");
+    let ran = bazel_binary(&home, "bazelbuild", "8.0.0", "cc");
+    let _ran_base = labelled_base(&roots, "ran", "8.0.0", now - DAY);
+    let fetched = bazel_binary(&home, "bazelbuild", "7.0.0", "dd");
+    set_time(
+        &home.join("downloads/metadata/bazelbuild/bazel-7.0.0-linux-x86_64"),
+        now - 3 * DAY,
+    );
+    let warning = ops::sweep(&pool, &host).expect("a sweep message");
+    assert_eq!(
+        warning.message,
+        "removed 1 Bazel version(s) unused for 7 days"
+    );
+    assert!(!old.exists());
+    assert!(pinned.exists(), "a pinned version stays");
+    assert!(
+        ran.exists(),
+        "a version whose install base Bazel touched a day ago stays"
+    );
+    assert!(fetched.exists(), "a version fetched 3 days ago stays");
+}
+
+#[test]
+fn the_sweep_runs_at_most_once_a_day() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+    let roots = roots_of(&fixture, &host);
+    let now = host.now();
+    let first = labelled_base(&roots, "first", "9.0.0", now - 8 * DAY);
+    assert!(ops::sweep(&pool, &host).is_some());
+    assert!(!first.exists());
+    let second = labelled_base(&roots, "second", "9.0.0", now - 8 * DAY);
+    assert_eq!(ops::sweep(&pool, &host), None);
+    assert!(
+        second.exists(),
+        "a sweep within a day of the last one waits"
+    );
+    host.advance(DAY);
+    assert!(ops::sweep(&pool, &host).is_some());
+    assert!(!second.exists());
+}
+
+#[test]
+fn a_stamp_from_the_future_does_not_stop_the_sweep() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+    let roots = roots_of(&fixture, &host);
+    let now = host.now();
+    fs::create_dir_all(&fixture.cache).expect("cache");
+    fs::write(
+        fixture.cache.join("bazel-sweep"),
+        (now + 30 * DAY).to_string(),
+    )
+    .expect("stamp");
+    let old = labelled_base(&roots, "old", "9.0.0", now - 8 * DAY);
+    assert!(ops::sweep(&pool, &host).is_some());
+    assert!(!old.exists());
+}
+
+#[test]
+fn the_sweep_keeps_everything_while_it_cannot_list_servers() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+    let roots = roots_of(&fixture, &host);
+    let old = labelled_base(&roots, "old", "9.0.0", host.now() - 8 * DAY);
+    host.ps_missing.store(true, Ordering::SeqCst);
+    assert_eq!(ops::sweep(&pool, &host), None);
+    assert!(old.exists());
+}
+
+#[test]
+fn add_and_release_sweep_while_the_disk_has_room() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+    host.live(10);
+    host.script_space(&[OK]);
+    let roots = roots_of(&fixture, &host);
+    let newest = labelled_base(&roots, "newest", "9.1.0", host.now() - DAY);
+    let old = labelled_base(&roots, "old", "9.0.0", host.now() - 8 * DAY);
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    assert!(
+        added
+            .warnings
+            .iter()
+            .any(|warning| warning.message == MESSAGE_BASES),
+        "{:?}",
+        added.warnings
+    );
+    assert!(!old.exists());
+    host.advance(DAY);
+    let later = labelled_base(&roots, "later", "9.0.0", host.now() - 8 * DAY);
+    let released = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+    assert!(
+        released
+            .warnings
+            .iter()
+            .any(|warning| warning.message == MESSAGE_BASES),
+        "{:?}",
+        released.warnings
+    );
+    assert!(!later.exists());
+    assert!(
+        newest.exists(),
+        "a slot without a .bazelversion keeps the newest release"
+    );
+}

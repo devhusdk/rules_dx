@@ -1,4 +1,5 @@
 use dx_path::host::Os;
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -180,6 +181,40 @@ pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
     }
     binaries.sort_by(|left, right| left.dir.cmp(&right.dir));
     binaries
+}
+
+pub(crate) fn pinned_labels(pins: &[Pin], labels: &[String]) -> Vec<String> {
+    let mut kept = Vec::new();
+    for pin in pins {
+        if pin.newest {
+            kept.extend(
+                labels
+                    .iter()
+                    .filter(|label| release(label) && label.starts_with(&pin.version))
+                    .max_by_key(|label| numbers(label))
+                    .cloned(),
+            );
+        } else {
+            kept.push(pin.version.clone());
+        }
+    }
+    kept
+}
+
+pub(crate) fn last_used(binary: &Binary, labels: &HashMap<String, u64>) -> u64 {
+    binary
+        .metadata
+        .iter()
+        .map(|path| {
+            let ran = file_name(path)
+                .as_deref()
+                .and_then(version_of)
+                .and_then(|version| labels.get(&version).copied())
+                .unwrap_or(0);
+            modified(path).max(ran)
+        })
+        .max()
+        .unwrap_or(0)
 }
 
 fn version_of(name: &str) -> Option<String> {

@@ -1,12 +1,12 @@
 use super::{
-    BuildFiles, Collected, Unstable, collect_results_in, map_diagnostic, map_severity,
-    stage_artifact, stage_result,
+    BuildFiles, Collected, Unstable, collect_results_in, fold_diagnostics, map_diagnostic,
+    map_severity, stage_artifact, stage_result,
 };
 use crate::quality_apply;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_exec_core::common::{FileChange, apply_to_bytes, read_output_events};
 use dx_exec_quality_testing::{LAST_EVENT, QualityWorkspace, diagnostic, result_full};
-use dx_output::{DiagnosticEvent, Severity, Snapshot};
+use dx_output::{DiagnosticEvent, Origin, Severity, Snapshot};
 use quality_result::decode_validated;
 use quality_result::{encode_validated, proto};
 use std::fs;
@@ -87,6 +87,48 @@ fn diagnostic_mapping_rejects_bad_shapes() {
     stripped.start_byte = None;
     stripped.end_byte = None;
     assert!(map_diagnostic(&stripped, Snapshot::Terminal, &mut here()).is_some());
+}
+
+fn finding(path: &str, start: u64, target: &str) -> DiagnosticEvent {
+    DiagnosticEvent {
+        path: Some(path.to_owned()),
+        range: Some((start, start + 1)),
+        origins: vec![Origin {
+            configuration: None,
+            producer: target.to_owned(),
+            target: target.to_owned(),
+        }],
+        ..DiagnosticEvent::new(Severity::Warning, "ruff", "m")
+    }
+}
+
+#[test]
+fn folding_merges_each_held_finding_at_most_once() {
+    let mut held = vec![finding("a.py", 0, "//:x"), finding("b.py", 4, "//:x")];
+    fold_diagnostics(
+        &mut held,
+        vec![
+            finding("b.py", 4, "//:y"),
+            finding("b.py", 4, "//:z"),
+            finding("c.py", 0, "//:y"),
+        ],
+    );
+    let placed: Vec<(Option<&str>, Vec<&str>)> = held
+        .iter()
+        .map(|event| {
+            let targets = event.origins.iter().map(|origin| origin.target.as_str());
+            (event.path.as_deref(), targets.collect())
+        })
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            (Some("a.py"), vec!["//:x"]),
+            (Some("b.py"), vec!["//:x", "//:y"]),
+            (Some("b.py"), vec!["//:z"]),
+            (Some("c.py"), vec!["//:y"]),
+        ]
+    );
 }
 
 #[test]

@@ -194,18 +194,35 @@ impl Collected {
     }
 }
 
+type Place = (Snapshot, Option<String>, Option<(u64, u64)>);
+
+fn place(diagnostic: &DiagnosticEvent) -> Place {
+    (
+        diagnostic.snapshot,
+        diagnostic.path.clone(),
+        diagnostic.range,
+    )
+}
+
+/// Merges `more` into `held`: each incoming finding folds its origins into the
+/// first not yet matched equivalent finding held before the call, else it is
+/// appended. Equivalent findings share a place, so the held findings are
+/// indexed by place instead of scanned once per incoming finding.
 fn fold_diagnostics(held: &mut Vec<DiagnosticEvent>, more: Vec<DiagnosticEvent>) {
-    let before = held.len();
-    let mut matched = BTreeSet::new();
+    let mut unmatched: BTreeMap<Place, Vec<usize>> = BTreeMap::new();
+    for (index, kept) in held.iter().enumerate() {
+        unmatched.entry(place(kept)).or_default().push(index);
+    }
     for diagnostic in more {
-        let twin = held
-            .iter()
-            .take(before)
-            .enumerate()
-            .position(|(index, kept)| !matched.contains(&index) && equivalent(kept, &diagnostic));
-        match twin.and_then(|index| held.get_mut(index).map(|kept| (index, kept))) {
-            Some((index, kept)) => {
-                let _unused = matched.insert(index);
+        let twin = unmatched.get_mut(&place(&diagnostic)).and_then(|indices| {
+            let at = indices.iter().position(|index| {
+                held.get(*index)
+                    .is_some_and(|kept| equivalent(kept, &diagnostic))
+            })?;
+            Some(indices.remove(at))
+        });
+        match twin.and_then(|index| held.get_mut(index)) {
+            Some(kept) => {
                 for origin in diagnostic.origins {
                     if !kept.origins.contains(&origin) {
                         kept.origins.push(origin);

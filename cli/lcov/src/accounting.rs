@@ -116,15 +116,13 @@ enum Resolved {
 
 pub(crate) fn count_lines(hits: &FileHits, ignores: &Ignores) -> LineCount {
     let mut count = LineCount::default();
-    let mut numbered: Vec<u32> = hits.lines.keys().copied().collect();
-    numbered.sort_unstable();
-    for line in numbered {
+    for (&line, &hit) in &hits.lines {
         if is_ignored(ignores, line) {
             count.ignored += 1;
             continue;
         }
         count.eligible += 1;
-        if hits.lines.get(&line).is_some_and(|hit| *hit > 0) {
+        if hit > 0 {
             count.covered += 1;
         } else {
             count.uncovered.push(line);
@@ -167,8 +165,6 @@ pub(crate) fn source_key(path: &str) -> String {
     normalized
 }
 
-// Only Dart reports name sources by URI; every other report is returned
-// as is, without a copy.
 pub(crate) fn resolve_dart_uris<'doc>(
     document: &'doc str,
     owned: &BTreeSet<String>,

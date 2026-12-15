@@ -1,6 +1,6 @@
 """Shared argument handling for the fuzz and bench macros."""
 
-visibility(["//cc/...", "//core/...", "//csharp/...", "//d/...", "//dart/...", "//elixir/...", "//erlang/...", "//fsharp/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//perl/...", "//python/...", "//ruby/...", "//rust/...", "//swift/...", "//typescript/...", "//zig/..."])
+visibility(["//cc/...", "//core/...", "//csharp/...", "//d/...", "//dart/...", "//elixir/...", "//erlang/...", "//fsharp/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//swift/...", "//typescript/...", "//zig/..."])
 
 DEFAULT_SIZE = "small"
 

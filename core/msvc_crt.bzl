@@ -89,6 +89,7 @@ def _dx_msvc_crt_aspect_impl(target, ctx):
             if DxMsvcCrtInfo in dep:
                 crt_static = crt_static or dep[DxMsvcCrtInfo].crt_static
                 transitive.append(dep[DxMsvcCrtInfo].dynamic)
+
     # Action.argv expands the whole command line on every read, so it is read
     # only for the mnemonics below and only while the answer can still change.
     for action in target.actions:

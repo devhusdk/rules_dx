@@ -125,7 +125,7 @@ impl SourceStamp {
         let key = dx_digest::sha256_hex(text.as_bytes());
         let stored = fs::read_to_string(&stamp.path)
             .ok()
-            .and_then(|text| parse(&text, &key));
+            .and_then(|stored_text| parse(&stored_text, &key));
         stamp.rust = par_map(&rust, |rel| {
             let (now, racy) = stamp_of(&workspace.join(rel.as_str()));
             let known = stored

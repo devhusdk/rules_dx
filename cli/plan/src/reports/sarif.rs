@@ -84,7 +84,7 @@ impl<'snap> SnapshotLines<'snap> {
     #[inline]
     pub fn get(&mut self, snapshot: Snapshot, path: &str) -> Option<&TextLines<'snap>> {
         let snapshots = self.snapshots;
-        let (&(_, ref held), text) = snapshots.get_key_value(&(snapshot, path.to_owned()))?;
+        let ((_, held), text) = snapshots.get_key_value(&(snapshot, path.to_owned()))?;
         Some(
             self.lines
                 .entry((snapshot, held.as_str()))

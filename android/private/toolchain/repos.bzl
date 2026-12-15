@@ -2,7 +2,7 @@
 
 load("//android/private/platforms:defs.bzl", "api_floor", "constraint_list")
 load("//android/private/platforms:validate.bzl", "android_cxx_runtime_errors", "android_ndk_revision_errors")
-load("//android/private/sdk:repos.bzl", "ANDROID_NDK_CLANG_VERSION", "ANDROID_NDK_REVISION", "NDK_ARTIFACTS", "NDK_PREBUILT", "PLATFORM_CONSTRAINTS", "ndk_repository_name")
+load("//android/private/sdk:repos.bzl", "ANDROID_NDK_CLANG_VERSION", "ANDROID_NDK_REVISION", "NDK_PREBUILT", "PLATFORM_CONSTRAINTS", "ndk_repositories")
 load("//core:cells.bzl", "unsupported_constraint")
 load("//core:toolchain_hub.bzl", "toolchain_target")
 
@@ -163,8 +163,8 @@ def _android_ndk_toolchain_repo_impl(ctx):
     if len(failures) > 0:
         fail("; ".join(failures))
     ndks = {}
-    for host in sorted(NDK_ARTIFACTS.keys()):
-        ndk = Label("@" + ndk_repository_name(host) + "//:ndk_anchor")
+    for host, repo in sorted(ndk_repositories().items()):
+        ndk = Label("@" + repo + "//:ndk_anchor")
         ndks[host] = struct(
             label = str(ndk).removesuffix(":ndk_anchor"),
             exec_root = ndk.repo_root + "/extracted",

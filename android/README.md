@@ -412,7 +412,7 @@ use_repo(
 
 Bazel fetches each package only when a build needs it:
 
-- the NDK (`dx_android_ndk_<exec>`)
+- the NDK (`dx_android_ndk_<host>`)
 - build-tools (`dx_android_build_tools_<host>`)
 - `platforms;android-<api_level>` for `api_level` 31 to 34, default 34
   (`dx_android_platform`; the name does not depend on the level)
@@ -423,8 +423,7 @@ Bazel fetches each package only when a build needs it:
 
 `<host>` is `linux_x86_64`, `macos_arm64` or `windows_x86_64`. Windows
 arm64 uses the `windows_x86_64` packages. `<exec>` is the machine that
-runs the build: `linux_x86_64`, `macos_arm64` or `windows_x86_64`, and
-for the NDK also `windows_arm64`, which runs the x64 NDK.
+runs the build: `linux_x86_64`, `macos_arm64` or `windows_x86_64`.
 
 Google ships no SDK packages for Linux arm64, so there the targets are
 skipped. Google ships no emulator for Windows arm64, so `emulator` there

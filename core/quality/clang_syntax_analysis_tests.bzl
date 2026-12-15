@@ -229,7 +229,7 @@ def clang_syntax_analysis_tests(name):
     )
     _platform_subject(
         name = name + "_macos_objc_subject",
-        platform = str(Label("@llvm//platforms:macos_arm64")),
+        platform = str(Label("//tools/platforms:macos_arm64")),
         tags = ["manual"],
         target = "//core/quality/testdata/clang_syntax:clean_objc",
         testonly = True,
@@ -241,7 +241,7 @@ def clang_syntax_analysis_tests(name):
     )
     _lint_platform_subject(
         name = name + "_objc_header_tidy_subject",
-        platform = str(Label("@llvm//platforms:macos_arm64")),
+        platform = str(Label("//tools/platforms:macos_arm64")),
         tags = ["manual"],
         target = "//core/quality/testdata/clang_syntax:header_objc",
         testonly = True,

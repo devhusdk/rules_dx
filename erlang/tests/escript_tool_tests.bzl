@@ -5,7 +5,7 @@ load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//erlang/private/quality:erlc.bzl", "ErlcInfo", "erlc_aspect")
 
 def _move_impl(_settings, _attr):
-    return {"//command_line_option:platforms": [str(Label("//platforms:macos_x86_64"))]}
+    return {"//command_line_option:platforms": [str(Label("//tools/platforms:macos_x86_64"))]}
 
 _move = transition(
     implementation = _move_impl,
@@ -23,12 +23,12 @@ _tool_subject = rule(
     cfg = _move,
     attrs = {
         "tool": attr.label(executable = True, cfg = "target", mandatory = True),
-        "_platform": attr.label(default = Label("//platforms:macos_x86_64"), providers = [platform_common.PlatformInfo]),
+        "_platform": attr.label(default = Label("//tools/platforms:macos_x86_64"), providers = [platform_common.PlatformInfo]),
     },
 )
 
 def _exec_move_impl(_settings, _attr):
-    mac = str(Label("//platforms:macos_x86_64"))
+    mac = str(Label("//tools/platforms:macos_x86_64"))
     return {
         "//command_line_option:extra_execution_platforms": [mac],
         "//command_line_option:host_platform": mac,
@@ -49,7 +49,7 @@ _aspect_subject = rule(
     doc = "Applies erlc_aspect to its target with macos_x86_64 as the exec platform.",
     attrs = {
         "target": attr.label(aspects = [erlc_aspect], cfg = _exec_move, mandatory = True),
-        "_platform": attr.label(default = Label("//platforms:macos_x86_64"), providers = [platform_common.PlatformInfo]),
+        "_platform": attr.label(default = Label("//tools/platforms:macos_x86_64"), providers = [platform_common.PlatformInfo]),
     },
 )
 

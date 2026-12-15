@@ -40,12 +40,14 @@ RUNTIME_RESET_SETTINGS = {
     Label("//config:" + name): str(Label(default))
     for name, default in CONFIG_FLAG_DEFAULTS.items()
 } | {
+    Label("//config:buf_breaking_against"): str(Label("//config:buf_breaking_none")),
     Label("//config:workspace"): str(Label("//config:default_workspace_policy")),
     Label("//cuda:gpu_compute_capability"): "",
     Label("//cuda:gpu_driver"): "",
     Label("//cuda/private/toolchain:static_runtime"): False,
     Label("//fortran:kcov"): False,
     Label("//haskell/private/toolchain:ghc_mingw"): False,
+    Label("//julia/private/runtime:stock"): False,
     Label("//ocaml/private/toolchain:emitter"): "vm",
     Label("//tools/testing/conformance/subject:subject"): False,
     Label("@rules_cuda//cuda:runtime"): str(Label("@cuda//:cuda_runtime")),
@@ -64,6 +66,7 @@ RUNTIME_RESET_SETTINGS = {
     Label("@rules_py//uv/private/constraints/dep_group:baseline"): "<unset>",
     Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "",
     Label("//rust/private/toolchain:test_browser"): "chrome",
+    Label("//zig:kcov"): False,
     Label("//zig/private/toolchain:mode"): "auto",
 } | _RUST_RESET | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, False)
 
@@ -74,12 +77,14 @@ RUNTIME_RESET_CARRIED = {
     Label("//config:" + name): str(Label("//.dx:policy" if default == "//config:no_config" else "//config:no_config"))
     for name, default in CONFIG_FLAG_DEFAULTS.items()
 } | {
+    Label("//config:buf_breaking_against"): str(Label("//core/quality/tests/fixtures/buf_breaking:base.binpb")),
     Label("//config:workspace"): str(Label("//.dx:policy")),
     Label("//cuda:gpu_compute_capability"): "12.0",
     Label("//cuda:gpu_driver"): "13.4",
     Label("//cuda/private/toolchain:static_runtime"): True,
     Label("//fortran:kcov"): True,
     Label("//haskell/private/toolchain:ghc_mingw"): True,
+    Label("//julia/private/runtime:stock"): True,
     Label("//ocaml/private/toolchain:emitter"): "sys",
     Label("//tools/testing/conformance/subject:subject"): True,
     Label("@rules_cuda//cuda:runtime"): str(Label("//cuda/private/toolchain:runtime")),
@@ -98,5 +103,6 @@ RUNTIME_RESET_CARRIED = {
     Label("@rules_py//uv/private/constraints/dep_group:baseline"): "dev",
     Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "dev",
     Label("//rust/private/toolchain:test_browser"): "firefox",
+    Label("//zig:kcov"): True,
     Label("//zig/private/toolchain:mode"): "release_fast",
 } | _RUST_CARRIED | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, True)

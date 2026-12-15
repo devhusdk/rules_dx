@@ -35,6 +35,27 @@ path_mapping_test = target_test(
     config_settings = _PATH_MAPPING_SETTINGS,
 )
 
+def _build_script_dirs(action):
+    """Returns the paths of the build script directories a Rustc action reads, whose paths flag files name."""
+    return [f.path for f in action.inputs.to_list() if f.is_directory and (f.basename.endswith(".crf") or f.basename.endswith(".out_dir"))]
+
+def _path_mapping_build_script_impl(env, target):
+    actions = _rustc_actions(target).values()
+    asserts.true(env, len(actions) > 0, "no Rustc or RustcMetadata action")
+    for action in actions:
+        argv = action.argv
+        substs = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] == "--subst"]
+        dirs = _build_script_dirs(action)
+        asserts.true(env, len(dirs) > 0, "%s reads no build script directory" % action.mnemonic)
+        for path in dirs:
+            mapped = [s for s in substs if s.startswith(path + "=bazel-out/cfg/")]
+            asserts.true(env, len(mapped) > 0, "%s has no path mapped --subst for %s, so a link search path into it stays unmapped: %s" % (action.mnemonic, path, substs))
+
+path_mapping_build_script_test = target_test(
+    _path_mapping_build_script_impl,
+    config_settings = _PATH_MAPPING_SETTINGS,
+)
+
 _ExecPairInfo = provider(doc = "A crate in the target and in the exec configuration.", fields = ["target", "exec"])
 
 def _exec_pair_impl(ctx):

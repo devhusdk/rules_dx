@@ -91,6 +91,27 @@ func TestGenerateLibraryAndTests(t *testing.T) {
 	}
 }
 
+func TestGenerateLibraryShipsDotSourcedHelpers(t *testing.T) {
+	files := map[string]string{
+		"Greet.psm1":      ". \"$PSScriptRoot/Private.ps1\"\nfunction Get-Greeting { Format-Greeting }\n",
+		"Private.ps1":     ". (Join-Path $PSScriptRoot 'Format.ps1')\nImport-Module Shared\n",
+		"Format.ps1":      "Import-Module Greet\n. $PSScriptRoot/Missing.ps1\n. $PSScriptRoot/Greet.Tests.ps1\nfunction Format-Greeting { 'hi' }\n",
+		"Hello.ps1":       "Import-Module Greet\n",
+		"Greet.Tests.ps1": "Import-Module Greet\n",
+	}
+	lang := NewLanguage()
+	result := generateArgs(t, lang, "pkg/greet", nil, files)
+	if lang.(*pwshLang).Failed() {
+		t.Fatal("generation failed")
+	}
+	if got, want := names(result), "powershell_library:greet:Format.ps1+Greet.psm1+Private.ps1,powershell_test:greet_test:Greet.Tests.ps1"; got != want {
+		t.Fatalf("rules = %s, want %s", got, want)
+	}
+	if got := result.Imports[0].(common.ImportSet).Names; strings.Join(got, ",") != "Shared" {
+		t.Errorf("library imports = %v; want the helpers' imports without the library's own module", got)
+	}
+}
+
 func TestGenerateFixtureLibraryIsTestonly(t *testing.T) {
 	result := generateArgs(t, NewLanguage(), "tests/fixtures/greet", nil, greetPackage)
 	if !result.Gen[0].AttrBool("testonly") || result.Gen[1].Attr("testonly") != nil {

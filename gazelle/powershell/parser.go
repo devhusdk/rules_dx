@@ -2,6 +2,7 @@ package powershell
 
 import (
 	"bytes"
+	"path"
 	"regexp"
 	"sort"
 	"strings"
@@ -16,6 +17,7 @@ var (
 	moduleFileRE  = regexp.MustCompile(`(?i)([A-Za-z0-9_][A-Za-z0-9_.\-]*)\.ps[dm]1\b`)
 	moduleIdentRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.\-]*$`)
 	requiresRE    = regexp.MustCompile(`(?i)^#requires\b`)
+	joinPathRE    = regexp.MustCompile(`(?i)^\(\s*join-path\s+(?:-path\s+)?(?:\$psscriptroot|\$\{psscriptroot\})\s+(?:-childpath\s+)?(?:'([^']*)'|"([^"]*)"|([^\s'"()]+))\s*\)`)
 )
 
 var grammar = sync.OnceValue(func() *ts.Language { return powershell.Language() })
@@ -41,41 +43,106 @@ type token struct {
 	items []token
 }
 
+// Script is what generation reads from one PowerShell source.
+type Script struct {
+	// Imports are the module names the source loads, sorted.
+	Imports []string
+	// Siblings are the .ps1 files next to the source that it dot-sources or
+	// calls through $PSScriptRoot, sorted. They must ship with the source.
+	Siblings []string
+}
+
 func ParseImports(content []byte, manifest bool) []string {
-	set := make(map[string]bool)
-	add := func(names []string) {
-		for _, name := range names {
-			set[name] = true
+	return ParseScript(content, manifest).Imports
+}
+
+func ParseScript(content []byte, manifest bool) Script {
+	imports := make(map[string]bool)
+	siblings := make(map[string]bool)
+	tree := treesitter.Parse(grammar(), content)
+	defer tree.Release()
+	if tree.Root != nil {
+		add := func(names []string) {
+			for _, name := range names {
+				imports[name] = true
+			}
 		}
+		tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+			switch tree.Type(n) {
+			case "command":
+				collectCommand(tree, n, add)
+				if file := siblingScript(tree.Text(n)); file != "" {
+					siblings[file] = true
+				}
+			case "comment":
+				collectRequires(tree, content, n, add)
+			case "hash_entry":
+				if manifest && strings.EqualFold(entryKey(tree, n), "requiredmodules") {
+					add(valueList(entryValue(tree, n), 0))
+				}
+			}
+			return true
+		})
 	}
-	treeImports(content, manifest, add)
+	return Script{Imports: sortedKeys(imports), Siblings: sortedKeys(siblings)}
+}
+
+func sortedKeys(set map[string]bool) []string {
 	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
+	for k := range set {
+		out = append(out, k)
 	}
 	sort.Strings(out)
 	return out
 }
 
-func treeImports(content []byte, manifest bool, add func([]string)) {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
-	if tree.Root == nil {
-		return
+// siblingScript returns the file a `. target` or `& target` command runs when
+// target is a .ps1 directly under $PSScriptRoot, as in
+// `. "$PSScriptRoot/Private.ps1"` or `. (Join-Path $PSScriptRoot Private.ps1)`.
+// Other targets (cwd-relative paths, subdirectories, variables, single-quoted
+// strings, which do not expand $PSScriptRoot) return "".
+func siblingScript(cmd string) string {
+	cmd = strings.TrimLeft(cmd, " \t")
+	if len(cmd) < 2 || (cmd[0] != '.' && cmd[0] != '&') || (cmd[1] != ' ' && cmd[1] != '\t') {
+		return ""
 	}
-	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
-		switch tree.Type(n) {
-		case "command":
-			collectCommand(tree, n, add)
-		case "comment":
-			collectRequires(tree, content, n, add)
-		case "hash_entry":
-			if manifest && strings.EqualFold(entryKey(tree, n), "requiredmodules") {
-				add(valueList(entryValue(tree, n), 0))
+	target := strings.TrimLeft(cmd[1:], " \t")
+	var file string
+	if m := joinPathRE.FindStringSubmatch(target); m != nil {
+		file = m[1] + m[2] + m[3]
+	} else {
+		switch {
+		case strings.HasPrefix(target, `"`):
+			end := strings.IndexByte(target[1:], '"')
+			if end < 0 {
+				return ""
+			}
+			target = target[1 : end+1]
+		case strings.HasPrefix(target, "'"):
+			return ""
+		default:
+			if end := strings.IndexAny(target, " \t\r\n;|)}"); end >= 0 {
+				target = target[:end]
 			}
 		}
-		return true
-	})
+		var ok bool
+		if file, ok = cutScriptRoot(target); !ok {
+			return ""
+		}
+	}
+	if file == "" || strings.ContainsAny(file, `/\$`+"`") || !strings.EqualFold(path.Ext(file), ".ps1") {
+		return ""
+	}
+	return file
+}
+
+func cutScriptRoot(target string) (string, bool) {
+	for _, root := range []string{"$psscriptroot", "${psscriptroot}"} {
+		if len(target) > len(root) && strings.EqualFold(target[:len(root)], root) && (target[len(root)] == '/' || target[len(root)] == '\\') {
+			return target[len(root)+1:], true
+		}
+	}
+	return "", false
 }
 
 func children(tree *treesitter.Tree, n *treesitter.Node, typ string) []*treesitter.Node {

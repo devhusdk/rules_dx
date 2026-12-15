@@ -23,20 +23,20 @@ impl Users<'_> {
         cell.get_or_init(|| implicit_cache::implicit_dependencies(workspace, aspect_labels))
     }
 
+    // `rules` is the graph's reach of the seeds (`reached_rules`); `labels`
+    // are changed files that reach nothing on their own. The toolchains the
+    // seeds reach are the toolchain rules among `rules`, so this does not walk
+    // the graph a second time to find them.
     pub(super) fn widen(
         &self,
-        seeds: &[String],
-        reached: &[String],
+        labels: &[String],
+        rules: &[String],
         what: &str,
         widened: &mut Vec<WidenedScope>,
         aspect_widened: &mut Vec<AspectWidening>,
         targets: &mut Vec<String>,
     ) {
-        self.record_toolchains(
-            self.graph
-                .reached_rules_of_kind(seeds, |kind| kind == "toolchain"),
-            what,
-        );
+        self.record_toolchains(self.graph.of_kind(rules, "toolchain"), what);
         let implicit =
             match Self::implicit_of(self.implicit, self.workspace, self.aspect_labels).as_ref() {
                 Ok(found) => found,
@@ -49,7 +49,8 @@ impl Users<'_> {
                     return;
                 }
             };
-        if let Some(used) = reached.iter().find(|label| {
+        let reached = || labels.iter().chain(rules);
+        if let Some(used) = reached().find(|label| {
             implicit.global.contains(label.as_str())
                 && !self.toolchains.borrow().contains_key(*label)
         }) {
@@ -60,21 +61,19 @@ impl Users<'_> {
             );
             return;
         }
-        if let Some(used) = reached
-            .iter()
-            .find(|label| implicit.aspect_tools.contains_key(label.as_str()))
+        if let Some(used) =
+            reached().find(|label| implicit.aspect_tools.contains_key(label.as_str()))
         {
             push_aspect_widened(
                 aspect_widened,
                 format!("{what} reach {used}, which aspects use"),
-                reached
-                    .iter()
+                reached()
                     .filter_map(|label| implicit.aspect_tools.get(label.as_str()))
                     .flatten()
                     .cloned(),
             );
         }
-        let reached: BTreeSet<&str> = reached.iter().map(String::as_str).collect();
+        let reached: BTreeSet<&str> = reached().map(String::as_str).collect();
         for (value, settings) in implicit.settings.iter().filter(|entry| {
             let value = &entry.0;
             reached.contains(value.as_str())
@@ -103,14 +102,9 @@ impl Users<'_> {
         aspect_widened: &mut Vec<AspectWidening>,
         targets: &mut Vec<String>,
     ) {
-        let reached: Vec<String> = labels
-            .iter()
-            .cloned()
-            .chain(self.graph.reached_rules(owners))
-            .collect();
         self.widen(
-            owners,
-            &reached,
+            labels,
+            &self.graph.reached_rules(owners),
             "changed files",
             widened,
             aspect_widened,
@@ -130,7 +124,7 @@ impl Users<'_> {
             return;
         }
         self.widen(
-            seeds,
+            &[],
             &self.graph.reached_rules(seeds),
             what,
             widened,
@@ -147,11 +141,11 @@ impl Users<'_> {
         );
     }
 
-    fn record_toolchains(&self, reached: Vec<String>, what: &str) {
+    fn record_toolchains(&self, found: impl IntoIterator<Item = impl Into<String>>, what: &str) {
         let mut toolchains = self.toolchains.borrow_mut();
-        for toolchain in reached {
+        for toolchain in found {
             let _what = toolchains
-                .entry(toolchain)
+                .entry(toolchain.into())
                 .or_insert_with(|| what.to_owned());
         }
     }

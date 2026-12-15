@@ -144,6 +144,14 @@ impl RuleGraph {
         self.kinds.get(rule).is_some_and(|class| class == kind)
     }
 
+    pub(crate) fn of_kind<'a>(
+        &'a self,
+        rules: &'a [String],
+        kind: &'a str,
+    ) -> impl Iterator<Item = &'a String> {
+        rules.iter().filter(move |rule| self.is_kind(rule, kind))
+    }
+
     #[must_use]
     #[inline]
     pub fn kinds_reading(&self, reads: impl Fn(&str) -> bool) -> BTreeSet<String> {

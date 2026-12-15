@@ -232,6 +232,26 @@ fn lock_registry_skips_hubs_without_a_lock() {
 }
 
 #[test]
+fn lock_registry_rejects_an_ecosystem_locked_twice() {
+    let mut found = sample();
+    let _unused = found.insert("py2".to_owned(), found["py"].clone());
+    assert_eq!(
+        lock_registry_entries(&found).unwrap_err(),
+        "setup.hubs ecosystem pip has two locks"
+    );
+}
+
+#[test]
+fn langs_bzl_rejects_a_name_used_twice() {
+    let mut found = sample();
+    let _unused = found.insert("py2".to_owned(), found["py"].clone());
+    assert_eq!(
+        langs_bzl(&found, &no_core()).unwrap_err(),
+        "lang.json name py is used twice"
+    );
+}
+
+#[test]
 fn manifests_skip_non_language_dirs() {
     let found = manifests(&[PathBuf::from("appimage/lang.json")]).unwrap();
     assert!(found.is_empty());

@@ -271,6 +271,7 @@ def _rust_env_shard_impl(ctx):
         candidates_by_path[f.path] = f
     candidates = sorted(candidates_by_path.values(), key = lambda f: f.path)
     entries = [_parse_entry_spec(spec, producer) for spec in ctx.attr.entries]
+    bound = []
     for entry in entries:
         if entry.exec_path == "":
             continue
@@ -289,15 +290,7 @@ def _rust_env_shard_impl(ctx):
                 "' is ambiguous: matches " + str(len(matches)) +
                 " crate sources, want exactly one",
             )
-
-    bound = []
-    for entry in entries:
-        if entry.exec_path == "":
-            continue
-        for f in candidates:
-            if plan_shard_exec_matches(f.path, entry.exec_path):
-                bound.append(f)
-                break
+        bound.append(matches[0])
     record = _checked_record(producer, ctx.attr.integration, entries)
     out = plan_shard_emit(ctx, "env", producer, "--integration", ctx.attr.integration, ctx.attr.entries, DX_ENV_SHARD_SUFFIX, "DxEnvShard")
     return [

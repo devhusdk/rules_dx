@@ -15,7 +15,6 @@ USER_MODULES = {
     "apple_support": "apple_support",
     "avro-cpp": "avro-cpp",
     "elfutils": "elfutils",
-    "gazelle": "gazelle",
     "gcc_toolchain": "gcc_toolchain",
     "grpc": "grpc",
     "hermetic_launcher": "hermetic_launcher",

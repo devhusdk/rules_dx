@@ -88,8 +88,8 @@ impl Constraint {
     #[inline]
     pub fn parse(text: &str) -> Result<Self, String> {
         let alternatives = text
-            .split("||")
-            .flat_map(|part| part.split(" | "))
+            .replace("||", "|")
+            .split('|')
             .map(|part| conjunction(part.trim()))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self(alternatives))
@@ -442,15 +442,22 @@ fn comparator(op: Op, bound: Bound) -> Result<Comparator, String> {
 }
 
 fn conjunction(text: &str) -> Result<Vec<Comparator>, String> {
-    let words: Vec<&str> = text
-        .split([' ', ','])
-        .filter(|word| !word.is_empty())
-        .collect();
+    let mut words: Vec<String> = Vec::new();
+    let mut pending = String::new();
+    for word in text.split([' ', ',']).filter(|word| !word.is_empty()) {
+        pending.push_str(word);
+        if !word.chars().all(|ch| matches!(ch, '<' | '>' | '=' | '!')) {
+            words.push(core::mem::take(&mut pending));
+        }
+    }
+    if !pending.is_empty() {
+        words.push(pending);
+    }
     let mut out = Vec::new();
     let mut rest = words.as_slice();
     while let Some((first, tail)) = rest.split_first() {
         if let Some((dash, after)) = tail.split_first()
-            && *dash == "-"
+            && dash == "-"
             && let Some((last, remaining)) = after.split_first()
         {
             let (high, count) = partial(last)?;

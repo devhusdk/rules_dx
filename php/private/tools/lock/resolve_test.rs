@@ -167,4 +167,28 @@ mod tests {
         let pinned = Constraint::parse("1.2.3").expect("constraint");
         assert!(pinned.allows(&release("1.2.3.0")));
     }
+
+    #[test]
+    fn constraints_split_like_composer() {
+        use php_lock::{Constraint, parse_version};
+        let release = |text: &str| parse_version(text).unwrap_or_else(|| panic!("{text}"));
+        for (text, allowed, refused) in [
+            ("^1.0|^2.0", ["1.5", "2.1"], ["0.9", "3.0"]),
+            ("^1.0 | ^2.0", ["1.5", "2.1"], ["0.9", "3.0"]),
+            ("^1.0 || ^2.0", ["1.5", "2.1"], ["0.9", "3.0"]),
+            (">= 1.0 < 2.0", ["1.0", "1.9"], ["0.9", "2.0"]),
+            (">=1.0, <2.0", ["1.0", "1.9"], ["0.9", "2.0"]),
+            ("!= 1.5 , ^1.0", ["1.0", "1.6"], ["1.5", "2.0"]),
+            ("1.0 - 2.0", ["1.0", "2.0.9"], ["0.9", "2.1"]),
+        ] {
+            let constraint =
+                Constraint::parse(text).unwrap_or_else(|error| panic!("{text}: {error}"));
+            for version in allowed {
+                assert!(constraint.allows(&release(version)), "{text} allows {version}");
+            }
+            for version in refused {
+                assert!(!constraint.allows(&release(version)), "{text} refuses {version}");
+            }
+        }
+    }
 }

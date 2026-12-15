@@ -59,6 +59,46 @@ failure_test(
 )
 
 terraform_library(
+    name = "leaf_323",
+    providers = [":null_323"],
+)
+
+terraform_library(
+    name = "sibling_conflict",
+    tags = ["manual"],
+    deps = [
+        ":leaf",
+        ":leaf_323",
+    ],
+)
+
+failure_test(
+    name = "sibling_version_conflict_fails",
+    expected_failure_substring = "is required at versions 3.2.4 and 3.2.3",
+    target = ":sibling_conflict",
+)
+
+terraform_provider(
+    name = "null_324_again",
+    srcs = ["fixtures/mirror/registry.terraform.io/hashicorp/null/3.2.4/linux_amd64/terraform-provider-null_v3.2.4"],
+    source = "registry.terraform.io/hashicorp/null",
+    target = "linux_amd64",
+    version = "3.2.4",
+)
+
+terraform_library(
+    name = "same_version_twice",
+    providers = [":null_324_again"],
+    deps = [":root"],
+)
+
+collects_providers_test(
+    name = "same_version_collapses_test",
+    expected = ["3.2.4"],
+    target_under_test = ":same_version_twice",
+)
+
+terraform_library(
     name = "hub_null",
     providers = ["@dx_terraform_providers//:null"],
 )

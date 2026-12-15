@@ -77,7 +77,7 @@ def _terraform_hook(target, ctx, resolved, capability, what, shared):
     mirror_roots = {}
     provider_files = []
     if TerraformModuleInfo in target:
-        for provider in target[TerraformModuleInfo].transitive_providers.to_list():
+        for provider in target[TerraformModuleInfo].providers.values():
             mirror_roots[provider.mirror_root] = True
             provider_files.extend(provider.files.to_list())
 

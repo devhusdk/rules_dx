@@ -14,7 +14,7 @@ TerraformProviderInfo = provider(
 TerraformModuleInfo = provider(
     doc = "Providers a Terraform module needs, including those of its deps.",
     fields = {
-        "transitive_providers": "depset of TerraformProviderInfo.",
+        "providers": "dict of provider source to the TerraformProviderInfo of this module and its deps, one version per source.",
     },
 )
 

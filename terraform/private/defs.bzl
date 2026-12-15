@@ -3,15 +3,22 @@
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "TerraformModuleInfo", "TerraformProviderInfo")
 
+def _merge(label, merged, provider):
+    kept = merged.get(provider.source)
+    if kept == None:
+        merged[provider.source] = provider
+    elif kept.version != provider.version:
+        fail("terraform_library %s: provider %s is required at versions %s and %s" % (label, provider.source, kept.version, provider.version))
+
 def collect_providers(label, own, deps):
-    """Merges providers and fails when one source appears at two versions."""
-    transitive = depset(own, transitive = [d.transitive_providers for d in deps])
-    seen = {}
-    for p in transitive.to_list():
-        if seen.get(p.source, p.version) != p.version:
-            fail("terraform_library %s: provider %s is required at versions %s and %s" % (label, p.source, seen[p.source], p.version))
-        seen[p.source] = p.version
-    return TerraformModuleInfo(transitive_providers = transitive)
+    """Merges providers by source and fails when one source appears at two versions."""
+    merged = {}
+    for provider in own:
+        _merge(label, merged, provider)
+    for dep in deps:
+        for provider in dep.providers.values():
+            _merge(label, merged, provider)
+    return TerraformModuleInfo(providers = merged)
 
 def _terraform_library_impl(ctx):
     info = collect_providers(

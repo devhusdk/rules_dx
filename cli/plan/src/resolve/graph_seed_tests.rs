@@ -78,6 +78,18 @@ fn served(root: &Path) -> Vec<u8> {
         .to_vec()
 }
 
+fn loaded(seed: Vec<u8>) -> GraphLoader {
+    Box::new(move || Some(seed))
+}
+
+fn counted(seed: Option<Vec<u8>>, loads: &Rc<Cell<usize>>) -> GraphLoader {
+    let loads = Rc::clone(loads);
+    Box::new(move || {
+        loads.set(loads.get() + 1);
+        seed
+    })
+}
+
 fn seeded(root: &Path, seed: Vec<u8>, fake: &FakeQuery) -> QueryResult {
     seeded_with(root, seed, Some(SeedRepos::default()), fake)
 }
@@ -89,7 +101,7 @@ fn seeded_with(
     fake: &FakeQuery,
 ) -> QueryResult {
     let query = PersistentGraphQuery::new(fake);
-    query.offer_graph(seed, repos);
+    query.offer_graph(loaded(seed), repos);
     let result = query.run_query(&graph_argv(), root).unwrap();
     assert_eq!(
         query
@@ -419,7 +431,7 @@ fn a_seed_for_other_options_or_a_failed_package_query_runs_the_whole_query() {
     other.insert(1, "--output_base=/o".to_owned());
     let fake = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
     let query = PersistentGraphQuery::new(&fake);
-    query.offer_graph(seed.clone(), Some(SeedRepos::default()));
+    query.offer_graph(loaded(seed.clone()), Some(SeedRepos::default()));
     drop(query.run_query(&other, root).unwrap());
     assert_eq!(fake.calls()[0].0[1], other[1], "the request must match");
     assert_eq!(fake.expressions(), [full("//...")]);
@@ -452,6 +464,52 @@ fn a_cache_hit_serves_the_entry() {
 }
 
 #[test]
+fn the_seed_loads_once_and_only_when_the_local_graph_misses() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let seed = served(root);
+    let loads = Rc::new(Cell::new(0));
+    let idle = FakeQuery::new(Vec::new());
+    let warm = PersistentGraphQuery::new(&idle);
+    warm.offer_graph(
+        counted(Some(seed.clone()), &loads),
+        Some(SeedRepos::default()),
+    );
+    drop(warm.run_query(&graph_argv(), root).unwrap());
+    assert_eq!(loads.get(), 0, "a local hit never loads the seed");
+
+    write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
+    let fake = FakeQuery::new(vec![
+        FakeQuery::ok(&base_graph()),
+        FakeQuery::ok(&base_graph()),
+    ]);
+    let cold = PersistentGraphQuery::new(&fake);
+    cold.offer_graph(counted(Some(seed), &loads), Some(SeedRepos::default()));
+    for _ in 0..2 {
+        fs::remove_dir_all(state::local_dir(root).join(RULE_GRAPH)).unwrap();
+        drop(cold.run_query(&graph_argv(), root).unwrap());
+    }
+    assert_eq!(loads.get(), 1, "a miss loads the seed once");
+    assert_eq!(
+        fake.expressions(),
+        vec![full("siblings(\"//pkg:BUILD.bazel\")"); 2]
+    );
+
+    let failing = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
+    let unloaded = PersistentGraphQuery::new(&failing);
+    unloaded.offer_graph(counted(None, &loads), Some(SeedRepos::default()));
+    fs::remove_dir_all(state::local_dir(root).join(RULE_GRAPH)).unwrap();
+    let got = unloaded.run_query(&graph_argv(), root).unwrap();
+    assert_eq!(loads.get(), 2);
+    assert_eq!(
+        failing.expressions(),
+        [full("//...")],
+        "no seed runs the whole query"
+    );
+    assert_eq!(got.stdout, compact(&base_graph()).unwrap());
+}
+
+#[test]
 fn only_a_seed_with_nothing_stale_is_served_unchanged() {
     let scratch = workspace();
     let root = scratch.path();
@@ -463,7 +521,7 @@ fn only_a_seed_with_nothing_stale_is_served_unchanged() {
     fs::remove_dir_all(state::local_dir(root).join(RULE_GRAPH)).unwrap();
     let idle = FakeQuery::new(Vec::new());
     let seeded = PersistentGraphQuery::new(&idle);
-    seeded.offer_graph(queried.body.to_vec(), Some(SeedRepos::default()));
+    seeded.offer_graph(loaded(queried.body.to_vec()), Some(SeedRepos::default()));
     let got = seeded.run_query(&graph_argv(), root).unwrap();
     assert_eq!(idle.calls(), []);
     assert_eq!(got.stdout, compact(&base_graph()).unwrap());

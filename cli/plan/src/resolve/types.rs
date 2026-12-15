@@ -177,6 +177,8 @@ pub struct SeedRepos {
     pub mapping: BTreeMap<String, String>,
 }
 
+pub type GraphLoader = Box<dyn FnOnce() -> Option<Vec<u8>>>;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServedGraph {
     pub body: Rc<[u8]>,
@@ -211,7 +213,7 @@ pub trait QueryRunner {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult>;
 
     #[inline]
-    fn offer_graph(&self, _graph: Vec<u8>, _repos: Option<SeedRepos>) {}
+    fn offer_graph(&self, _graph: GraphLoader, _repos: Option<SeedRepos>) {}
 
     #[inline]
     fn graph_timing(&self) -> Option<super::rule_graph::GraphTiming> {

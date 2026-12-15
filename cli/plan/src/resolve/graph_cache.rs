@@ -1,6 +1,6 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::rc::Rc;
-use core::cell::RefCell;
+use core::cell::{Cell, OnceCell, RefCell};
 use core::fmt::{self, Write as _};
 use core::num::NonZeroUsize;
 use std::io;
@@ -14,7 +14,7 @@ use super::rule_graph::{
     record_names, splice,
 };
 use super::types::KEEP_GOING_PARTIAL;
-use super::{QueryResult, QueryRunner, SeedRepos, ServedGraph};
+use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
 use dx_adopt::load_graph;
 use dx_path::state;
 use dx_path::state::DX_DIR;
@@ -41,7 +41,7 @@ static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
 pub struct PersistentGraphQuery<'runner> {
     build_options: Vec<String>,
     inner: &'runner dyn QueryRunner,
-    seed: RefCell<Option<(Vec<u8>, Option<SeedRepos>)>>,
+    seed: RefCell<Option<Offer>>,
     served: RefCell<Option<ServedGraph>>,
     timing: RefCell<Option<GraphTiming>>,
 }
@@ -51,6 +51,23 @@ impl fmt::Debug for PersistentGraphQuery<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PersistentGraphQuery")
             .finish_non_exhaustive()
+    }
+}
+
+struct Offer {
+    graph: OnceCell<Option<Vec<u8>>>,
+    load: Cell<Option<GraphLoader>>,
+    repos: Option<SeedRepos>,
+}
+
+impl Offer {
+    fn graph(&self) -> Option<&[u8]> {
+        self.graph
+            .get_or_init(|| {
+                let load = self.load.take()?;
+                load()
+            })
+            .as_deref()
     }
 }
 
@@ -264,8 +281,12 @@ impl QueryRunner for PersistentGraphQuery<'_> {
     }
 
     #[inline]
-    fn offer_graph(&self, graph: Vec<u8>, repos: Option<SeedRepos>) {
-        *self.seed.borrow_mut() = Some((graph, repos));
+    fn offer_graph(&self, graph: GraphLoader, repos: Option<SeedRepos>) {
+        *self.seed.borrow_mut() = Some(Offer {
+            graph: OnceCell::new(),
+            load: Cell::new(Some(graph)),
+            repos,
+        });
     }
 
     #[inline]
@@ -326,10 +347,10 @@ impl PersistentGraphQuery<'_> {
         cache: &GraphCache,
     ) -> io::Result<Option<QueryResult>> {
         let offered = self.seed.borrow();
-        let Some((graph, repos)) = offered.as_ref() else {
+        let Some(offer) = offered.as_ref() else {
             return Ok(None);
         };
-        let Some(seed) = Seed::unpack(graph) else {
+        let Some(seed) = offer.graph().and_then(Seed::unpack) else {
             return Ok(None);
         };
         let expression = argv.last().map_or("", String::as_str);
@@ -337,7 +358,7 @@ impl PersistentGraphQuery<'_> {
             labels,
             packages,
             terms,
-        }) = stale_packages(&seed, head, cwd, repos.as_ref(), expression)
+        }) = stale_packages(&seed, head, cwd, offer.repos.as_ref(), expression)
         else {
             return Ok(None);
         };

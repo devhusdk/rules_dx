@@ -1,5 +1,6 @@
 mod baselines;
 mod execution;
+mod graph_store;
 mod keys;
 mod plans;
 mod selection;

@@ -91,7 +91,7 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
     }
 
     #[inline]
-    fn offer_graph(&self, graph: Vec<u8>, repos: Option<SeedRepos>) {
+    fn offer_graph(&self, graph: super::GraphLoader, repos: Option<SeedRepos>) {
         self.inner.offer_graph(graph, repos);
     }
 

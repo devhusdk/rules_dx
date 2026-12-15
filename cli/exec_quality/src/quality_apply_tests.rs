@@ -149,18 +149,12 @@ fn failed_write_keeps_other_written_files() {
     );
 }
 
-#[cfg(unix)]
-fn file_link(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
-    dx_os_sys_core::fs::symlink_file(target, link)
-}
-
-#[cfg(unix)]
 #[test]
 fn symlinked_source_is_written_through_the_link() {
     let workspace = write_workspace("apply-link", &[("common/shared.py", b"BAD\n")]);
     fs::create_dir_all(workspace.path().join("src")).expect("mkdir");
     let link = workspace.path().join("src/shared.py");
-    file_link(
+    dx_os_sys_core::fs::symlink_file(
         &std::path::Path::new("..").join("common").join("shared.py"),
         &link,
     )
@@ -188,14 +182,14 @@ fn symlinked_source_is_written_through_the_link() {
     assert!(outcome.not_applied.is_empty(), "{:?}", outcome.not_applied);
 }
 
-#[cfg(unix)]
 #[test]
 fn symlink_leaving_workspace_is_not_applied() {
     let outside = write_workspace("apply-link-outside", &[("shared.py", b"BAD\n")]);
     let workspace = write_workspace("apply-link-inside", &[]);
     fs::create_dir_all(workspace.path().join("src")).expect("mkdir");
     let link = workspace.path().join("src/shared.py");
-    file_link(&outside.path().join("shared.py"), &link).expect("symlink");
+    dx_os_sys_core::fs::symlink_file(&outside.path().join("shared.py"), &link)
+        .expect("symlink");
     let change = full_replace("src/shared.py", b"BAD\n", "GOOD\n");
     let outcome = apply_collected_changes(
         &RealFileSystem,

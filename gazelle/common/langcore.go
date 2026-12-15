@@ -705,6 +705,9 @@ func mainOwners(file *rule.File, kind string) map[string]bool {
 		for _, src := range r.AttrStrings("srcs") {
 			owned[strings.TrimPrefix(src, ":")] = true
 		}
+		if main := r.AttrString("main"); main != "" {
+			owned[strings.TrimPrefix(main, ":")] = true
+		}
 	}
 	return owned
 }
@@ -772,7 +775,6 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", spec.LanguageName, args.Rel, file, err)
 			continue
 		}
-		contents[file] = content
 		if isMain(file) && spec.DefinesMain(content) {
 			if owned[file] {
 				skipped[file] = true
@@ -781,6 +783,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 			rep.Fail(InPackage(args.Rel), "%s: %s: %s defines main; thin %s entries stay handwritten, so split %s into their own directory before adopting generation", spec.LanguageName, args.Rel, file, spec.MainRule, spec.MainPhrase)
 			continue
 		}
+		contents[file] = content
 		if spec.CheckPackage {
 			pkg, err := spec.ParsePackage(content)
 			if err != nil {

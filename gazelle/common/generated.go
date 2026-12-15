@@ -53,8 +53,6 @@ func ConsumesGenerated(file *rule.File, r *rule.Rule) bool {
 	return false
 }
 
-// GenruleOutputs returns the outs of every genrule in file, so a generator can
-// accept a source that reads a file the package generates instead of keeping.
 func GenruleOutputs(file *rule.File) map[string]bool {
 	outs := make(map[string]bool)
 	if file == nil {

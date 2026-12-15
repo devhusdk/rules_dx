@@ -37,12 +37,12 @@ def _case(platform, cross_tests):
         },
     )
 
-_linux_x86_64_on = _case("linux_x86_64", True)
-_linux_x86_64_off = _case("linux_x86_64", False)
-_linux_arm64_on = _case("linux_arm64", True)
-_macos_arm64_on = _case("macos_arm64", True)
-_macos_arm64_off = _case("macos_arm64", False)
-_windows_x86_64_on = _case("windows_x86_64_no_msvc", True)
+_linux_x86_64_on_test = _case("linux_x86_64", True)
+_linux_x86_64_off_test = _case("linux_x86_64", False)
+_linux_arm64_on_test = _case("linux_arm64", True)
+_macos_arm64_on_test = _case("macos_arm64", True)
+_macos_arm64_off_test = _case("macos_arm64", False)
+_windows_x86_64_on_test = _case("windows_x86_64_no_msvc", True)
 
 def cross_tests_tests(name):
     """Declares one test per host platform and flag value that checks which variants keep a test there."""
@@ -52,12 +52,12 @@ def cross_tests_tests(name):
     _probe(name = name + "_subject", matched = matched, tags = ["manual"])
     subject = ":" + name + "_subject"
     cases = {
-        "linux_x86_64_on": (_linux_x86_64_on, ["default", "every_host", "every_host_or_macos", "macos_or_runner", "runner_host"]),
-        "linux_x86_64_off": (_linux_x86_64_off, ["runner_host"]),
-        "linux_arm64_on": (_linux_arm64_on, ["every_host", "every_host_or_macos", "runner_arm64"]),
-        "macos_arm64_on": (_macos_arm64_on, ["every_host", "every_host_or_macos", "macos_or_runner"]),
-        "macos_arm64_off": (_macos_arm64_off, ["every_host_or_macos", "macos_or_runner"]),
-        "windows_x86_64_on": (_windows_x86_64_on, ["every_host", "every_host_or_macos"]),
+        "linux_x86_64_on": (_linux_x86_64_on_test, ["default", "every_host", "every_host_or_macos", "macos_or_runner", "runner_host"]),
+        "linux_x86_64_off": (_linux_x86_64_off_test, ["runner_host"]),
+        "linux_arm64_on": (_linux_arm64_on_test, ["every_host", "every_host_or_macos", "runner_arm64"]),
+        "macos_arm64_on": (_macos_arm64_on_test, ["every_host", "every_host_or_macos", "macos_or_runner"]),
+        "macos_arm64_off": (_macos_arm64_off_test, ["every_host_or_macos", "macos_or_runner"]),
+        "windows_x86_64_on": (_windows_x86_64_on_test, ["every_host", "every_host_or_macos"]),
     }
     for case, (test, want) in cases.items():
         test(name = name + "_" + case, size = "small", target_under_test = subject, want = want)

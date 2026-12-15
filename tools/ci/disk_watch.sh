@@ -7,6 +7,7 @@ fi
 every=${DX_DISK_WATCH_SECONDS:-300}
 poll=${DX_DISK_WATCH_POLL_SECONDS:-15}
 floor_gb=${DX_DISK_WATCH_FLOOR_GB:-3}
+meminfo=${DX_DISK_WATCH_MEMINFO:-/proc/meminfo}
 found=()
 
 existing() {
@@ -25,6 +26,9 @@ report() {
   now=$(date -u +%H:%M:%S)
   echo "disk watch ${now}: $1"
   df -h / ${found[@]+"${found[@]}"} | awk '!seen[$0]++'
+  if [[ -r ${meminfo} ]]; then
+    awk '/^(MemTotal|MemAvailable|SwapTotal|SwapFree):/ { line = line sprintf(" %s %d MB", $1, $2 / 1024) } END { print "memory:" line }' "${meminfo}"
+  fi
   if [[ ${#found[@]} -gt 0 ]]; then
     du -xsh "${found[@]}" 2> /dev/null || true
   fi

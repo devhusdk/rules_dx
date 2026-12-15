@@ -2,7 +2,7 @@
 
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":adapters.bzl", "SYNTHETIC_ADAPTERS", "SYNTHETIC_CLASS_TO_FAMILY", "adapter_supported_classes")
-load(":pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps_or_error", "depset_subject_paths", "drop_pipeline_tool", "file_subject_paths", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "pipeline_tool_error", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "runfiles_subject_paths", "stage_sources", "target_subject_classes", "upstream_tags")
+load(":pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps_or_error", "drop_pipeline_tool", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "pipeline_tool_error", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources", "upstream_tags")
 
 visibility(["//core/quality/tests"])
 
@@ -223,26 +223,6 @@ def pipeline_unit_tests(name):
                     SYNTHETIC_ADAPTERS,
                 ),
                 [],
-            ),
-            expect_equal(
-                "target subjects canonicalize regardless of declaration order",
-                target_subject_classes(["rust", "python", "rust"]),
-                ["python", "rust"],
-            ),
-            expect_equal(
-                "file subjects union and sort direct sources",
-                file_subject_paths(_DIRECT_SOURCES),
-                ["src/lib.rs", "src/main.py", "src/main.rs"],
-            ),
-            expect_equal(
-                "depset subjects union list doubles without duplication",
-                depset_subject_paths([["src/a.rs", "src/b.rs"], ["src/b.rs", "src/c.rs"]]),
-                ["src/a.rs", "src/b.rs", "src/c.rs"],
-            ),
-            expect_equal(
-                "runfiles subjects drop shadows of checked sources",
-                runfiles_subject_paths(["src/a.rs"], ["src/a.rs", "runfiles/helper.py"]),
-                ["runfiles/helper.py", "src/a.rs"],
             ),
             expect_equal(
                 "filter_pipeline_by_tools keeps only allowed tools",

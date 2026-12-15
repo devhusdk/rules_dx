@@ -58,40 +58,6 @@ def resolve_pipeline(target_classes, direct_sources, capability, family_selectio
             })
     return resolved
 
-def target_subject_classes(target_classes):
-    """Canonicalizes target classes for custom-rule subject assertions."""
-    seen = {}
-    for class_id in target_classes:
-        seen[class_id] = True
-    return sorted(seen.keys())
-
-def file_subject_paths(direct_sources):
-    """Unions direct-source paths for custom-rule file-subject assertions."""
-    seen = {}
-    for class_id in direct_sources.keys():
-        for path in direct_sources[class_id]:
-            seen[path] = True
-    return sorted(seen.keys())
-
-def depset_subject_paths(depset_lists):
-    """Unions depset test doubles for custom-rule depset assertions."""
-    seen = {}
-    for paths in depset_lists:
-        for path in paths:
-            seen[path] = True
-    return sorted(seen.keys())
-
-def runfiles_subject_paths(checked_paths, runfiles_paths):
-    """Unions runfiles for custom-rule runfiles-subject assertions."""
-    checked = {}
-    for path in checked_paths:
-        checked[path] = True
-    seen = dict(checked)
-    for path in runfiles_paths:
-        if path not in checked:
-            seen[path] = True
-    return sorted(seen.keys())
-
 def aspect_capability_blocked(rule_attr, capability):
     """Reports whether no-<capability> or its upstream marker blocks the aspect."""
     tags = getattr(rule_attr, "tags", [])

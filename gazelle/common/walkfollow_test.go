@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
@@ -30,6 +32,31 @@ type junctionEntry struct{ fs.DirEntry }
 func (junctionEntry) IsDir() bool { return false }
 
 func (junctionEntry) Type() fs.FileMode { return fs.ModeIrregular }
+
+type danglingFS struct {
+	fs.FS
+	dir, name string
+}
+
+func (d danglingFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	entries, err := fs.ReadDir(d.FS, name)
+	if err != nil || name != d.dir {
+		return entries, err
+	}
+	entries = append(entries, danglingEntry(d.name))
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	return entries, nil
+}
+
+type danglingEntry string
+
+func (e danglingEntry) Name() string { return string(e) }
+
+func (danglingEntry) IsDir() bool { return false }
+
+func (danglingEntry) Type() fs.FileMode { return fs.ModeSymlink }
+
+func (danglingEntry) Info() (fs.FileInfo, error) { return nil, fs.ErrNotExist }
 
 func linkedTree(t *testing.T) string {
 	t.Helper()
@@ -137,6 +164,22 @@ func TestWalkFollowFileRootIsEmpty(t *testing.T) {
 	}
 	if got := walked(t, os.DirFS(dir), "src", ""); len(got) != 0 {
 		t.Errorf("walk = %v, want nothing", got)
+	}
+}
+
+func TestWalkFollowSkipsDanglingLinks(t *testing.T) {
+	root := linkedTree(t)
+	dangling := danglingFS{os.DirFS(filepath.Join(root, "pkg")), "src/sub", "gone.txt"}
+	for name, fsys := range map[string]fs.FS{
+		"symlinks":  dangling,
+		"junctions": junctionFS{dangling},
+	} {
+		t.Run(name, func(t *testing.T) {
+			want := []string{"src/a.txt", "src/ext/", "src/sub/", "src/sub/b.txt"}
+			if got := walked(t, fsys, "src", "src/ext"); !reflect.DeepEqual(got, want) {
+				t.Errorf("walk = %v, want %v", got, want)
+			}
+		})
 	}
 }
 

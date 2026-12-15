@@ -29,9 +29,12 @@ func walkFollow(fsys fs.FS, dir string, open []fs.FileInfo, fn func(name string,
 	}
 	for _, e := range entries {
 		name := path.Join(dir, e.Name())
-		info, err := followedDir(fsys, name, e)
+		info, dangling, err := followedDir(fsys, name, e)
 		if err != nil {
 			return err
+		}
+		if dangling {
+			continue
 		}
 		if info == nil {
 			if err := fn(name, false); err != nil {
@@ -56,20 +59,20 @@ func walkFollow(fsys fs.FS, dir string, open []fs.FileInfo, fn func(name string,
 	return nil
 }
 
-func followedDir(fsys fs.FS, name string, e fs.DirEntry) (fs.FileInfo, error) {
+func followedDir(fsys fs.FS, name string, e fs.DirEntry) (info fs.FileInfo, dangling bool, err error) {
 	link := e.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0
 	if !e.IsDir() && !link {
-		return nil, nil
+		return nil, false, nil
 	}
-	info, err := fs.Stat(fsys, name)
+	info, err = fs.Stat(fsys, name)
 	if err != nil {
 		if link {
-			return nil, nil
+			return nil, true, nil
 		}
-		return nil, err
+		return nil, false, err
 	}
 	if !info.IsDir() {
-		return nil, nil
+		return nil, false, nil
 	}
-	return info, nil
+	return info, false, nil
 }

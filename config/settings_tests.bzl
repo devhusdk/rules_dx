@@ -150,9 +150,9 @@ root_probe = rule(
 )
 
 _runtime_reset_transition = transition(
-    implementation = lambda _settings, _attr: {str(setting): value for setting, value in RUNTIME_RESET_SETTINGS.items()},
+    implementation = lambda _settings, _attr: transition_settings(RUNTIME_RESET_SETTINGS),
     inputs = [],
-    outputs = [str(setting) for setting in RUNTIME_RESET_SETTINGS],
+    outputs = transition_settings(RUNTIME_RESET_SETTINGS).keys(),
 )
 
 def _runtime_reset_forward_impl(ctx):

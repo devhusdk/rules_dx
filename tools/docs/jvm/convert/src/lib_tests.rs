@@ -56,7 +56,7 @@ fn full() -> Value {
     ]))
 }
 
-fn run_convert(value: &Value) -> Result<DocIr, String> {
+fn run_convert(value: &Value) -> Result<DocIr, JvmConvertError> {
     convert(&value.to_string(), "java", "demo", MANIFEST, &[])
 }
 
@@ -141,40 +141,140 @@ fn generated_sources_keep_their_flag_and_repo_relative_path() {
 
 #[test]
 fn bad_inputs_are_rejected() {
-    let reject = |value: Value, needle: &str| {
-        let error = run_convert(&value).expect_err(needle);
-        assert!(error.contains(needle), "{error}");
-    };
     let one = |item: Value| doc(json!([item]));
     let mut wrong_format = full();
     wrong_format["format"] = json!(2u64);
-    reject(wrong_format, "format");
     let mut wrong_language = full();
     wrong_language["language"] = json!("kotlin");
-    reject(wrong_language, "language");
     let mut foreign = sym("a.X", "class", Value::Null, "");
     foreign["file"] = json!("nope/X.java");
-    reject(one(foreign), "not in the srcs manifest");
     let mut zero = sym("a.X", "class", Value::Null, "");
     zero["line"] = json!(0u64);
-    reject(one(zero), "line");
-    reject(
-        one(sym("a.X", "object", Value::Null, "")),
-        "not valid for java",
-    );
-    reject(
-        one(sym("a.X", "trait", Value::Null, "")),
-        "not valid for java",
-    );
-    reject(one(sym("a.X", "widget", Value::Null, "")), "unknown kind");
-    reject(one(sym("a.X", "method", Value::Null, "")), "overload");
-    reject(doc(json!([])), "no public symbols");
+    let scalar_overload = sym("a.X", "method", json!("double"), "");
+    let mut bad_returns = sym("a.X", "class", Value::Null, "");
+    bad_returns["returns"] = json!(1u64);
     let twice = doc(json!([
         sym("a.X", "class", Value::Null, ""),
         sym("a.X", "interface", Value::Null, "")
     ]));
-    reject(twice, "duplicate id");
-    let _unused = convert("{", "java", "demo", MANIFEST, &[]).expect_err("malformed");
+    let cases: [(Value, fn(&JvmConvertError) -> bool, &str); 12] = [
+        (
+            wrong_format,
+            |error| matches!(*error, JvmConvertError::UnsupportedFormat { found: Some(2) }),
+            "JVM doc JSON format Some(2) is not supported, expected 1",
+        ),
+        (
+            wrong_language,
+            |error| matches!(*error, JvmConvertError::ForeignLanguage { .. }),
+            "JVM doc JSON language 'kotlin' does not match 'java'",
+        ),
+        (
+            one(foreign),
+            |error| matches!(*error, JvmConvertError::UnlistedSource { .. }),
+            "JVM doc JSON symbol 0 'a.X' names nope/X.java, not in the srcs manifest",
+        ),
+        (
+            one(zero),
+            |error| matches!(*error, JvmConvertError::NoPositiveLine { .. }),
+            "JVM doc JSON symbol 0 'a.X' has no positive line",
+        ),
+        (
+            one(sym("a.X", "object", Value::Null, "")),
+            |error| matches!(*error, JvmConvertError::KindNotForLanguage { .. }),
+            "JVM doc JSON symbol 0 has kind 'object', not valid for java",
+        ),
+        (
+            one(sym("a.X", "trait", Value::Null, "")),
+            |error| matches!(*error, JvmConvertError::KindNotForLanguage { .. }),
+            "JVM doc JSON symbol 0 has kind 'trait', not valid for java",
+        ),
+        (
+            one(sym("a.X", "widget", Value::Null, "")),
+            |error| matches!(*error, JvmConvertError::UnknownKind { .. }),
+            "JVM doc JSON symbol 0 has unknown kind 'widget'",
+        ),
+        (
+            one(sym("a.X", "method", Value::Null, "")),
+            |error| matches!(*error, JvmConvertError::OverloadMismatch { .. }),
+            "JVM doc JSON symbol 0 'a.X' has an overload list that does not match its kind",
+        ),
+        (
+            one(scalar_overload),
+            |error| matches!(*error, JvmConvertError::Json(_)),
+            "JVM doc JSON symbol 0 'overload' is not a list",
+        ),
+        (
+            one(bad_returns),
+            |error| matches!(*error, JvmConvertError::NotObject { .. }),
+            "JVM doc JSON symbol 0 'returns' is not an object",
+        ),
+        (
+            doc(json!([])),
+            |error| matches!(*error, JvmConvertError::NoSymbols),
+            "JVM doc JSON lists no public symbols",
+        ),
+        (
+            twice,
+            |error| matches!(*error, JvmConvertError::DuplicateId { .. }),
+            "duplicate id java:demo:a.X: 'a.X' and 'a.X'",
+        ),
+    ];
+    for (value, is_expected, message) in cases {
+        let error = run_convert(&value).expect_err(message);
+        assert!(is_expected(&error), "{error:?}");
+        assert_eq!(error.to_string(), message);
+    }
+    let malformed = convert("{", "java", "demo", MANIFEST, &[]).expect_err("malformed");
+    assert!(
+        matches!(malformed, JvmConvertError::Malformed(_)),
+        "{malformed:?}"
+    );
+    let manifest = convert(&full().to_string(), "java", "demo", "a\tb\n", &[])
+        .expect_err("bad manifest");
+    assert_eq!(manifest.to_string(), "bad srcs manifest line 'a\tb'");
+}
+
+#[test]
+fn run_reports_an_unreadable_json() {
+    let scratch = dx_test_scratch::tempdir("jvm-convert-missing-");
+    let missing = scratch.path().join("missing.json");
+    let options = Options {
+        json: missing.display().to_string(),
+        language: "java".to_owned(),
+        out: scratch.path().join("out.bin").display().to_string(),
+        package: "demo".to_owned(),
+        srcs_manifest: scratch.path().join("srcs.tsv").display().to_string(),
+        ..Options::default()
+    };
+    let error = run(&options).expect_err("missing json");
+    let JvmConvertError::Read(PathIoError::Read { ref path, .. }) = error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(*path, missing);
+}
+
+#[test]
+fn parse_rejects_a_non_jvm_language() {
+    let args: Vec<String> = [
+        "--json",
+        "a",
+        "--language",
+        "go",
+        "--package",
+        "p",
+        "--srcs-manifest",
+        "m",
+        "--out",
+        "o",
+    ]
+    .iter()
+    .map(|arg| (*arg).to_owned())
+    .collect();
+    let error = parse(&args).expect_err("go");
+    assert!(
+        matches!(error, JvmConvertError::UnsupportedLanguage { ref language } if language == "go"),
+        "{error:?}"
+    );
 }
 
 #[test]
@@ -215,7 +315,7 @@ fn kotlin_doc(symbols: Value) -> Value {
     value
 }
 
-fn run_kotlin(value: &Value) -> Result<DocIr, String> {
+fn run_kotlin(value: &Value) -> Result<DocIr, JvmConvertError> {
     convert(&value.to_string(), "kotlin", "demo", MANIFEST, &[])
 }
 
@@ -249,21 +349,24 @@ fn kotlin_kinds_and_receiver_overload_ids() {
 fn kotlin_rejects_foreign_kinds_and_duplicate_overloads() {
     let one = |item: Value| kotlin_doc(json!([item]));
     let trait_error = run_kotlin(&one(sym("a.X", "trait", Value::Null, ""))).expect_err("trait");
-    assert!(
-        trait_error.contains("not valid for kotlin"),
-        "{trait_error}"
-    );
+    let JvmConvertError::KindNotForLanguage { ref language, .. } = trait_error else {
+        panic!("{trait_error:?}");
+    };
+    assert_eq!(language, "kotlin");
     let method_error = run_kotlin(&one(sym("a.X", "method", json!([]), ""))).expect_err("method");
-    assert!(
-        method_error.contains("not valid for kotlin"),
-        "{method_error}"
-    );
+    let JvmConvertError::KindNotForLanguage { ref language, .. } = method_error else {
+        panic!("{method_error:?}");
+    };
+    assert_eq!(language, "kotlin");
     let twice = kotlin_doc(json!([
         sym("a.f", "function", json!(["Int"]), ""),
         sym("a.f", "function", json!(["Int"]), "")
     ]));
     let duplicate = run_kotlin(&twice).expect_err("duplicate");
-    assert!(duplicate.contains("duplicate id"), "{duplicate}");
+    assert!(
+        matches!(duplicate, JvmConvertError::DuplicateId { .. }),
+        "{duplicate:?}"
+    );
 }
 
 fn scala_doc(symbols: Value) -> Value {
@@ -273,7 +376,7 @@ fn scala_doc(symbols: Value) -> Value {
     value
 }
 
-fn run_scala(value: &Value) -> Result<DocIr, String> {
+fn run_scala(value: &Value) -> Result<DocIr, JvmConvertError> {
     convert(&value.to_string(), "scala", "demo", MANIFEST, &[])
 }
 
@@ -295,7 +398,10 @@ fn scala_companion_object_gets_its_own_id() {
         ""
     )])))
     .expect_err("unmarked object");
-    assert!(unmarked.contains("scala object"), "{unmarked}");
+    assert!(
+        matches!(unmarked, JvmConvertError::ScalaObjectName { .. }),
+        "{unmarked:?}"
+    );
     let marked = run_scala(&scala_doc(json!([sym(
         "a.Circle$",
         "class",
@@ -303,7 +409,10 @@ fn scala_companion_object_gets_its_own_id() {
         ""
     )])))
     .expect_err("marked class");
-    assert!(marked.contains("scala object"), "{marked}");
+    assert!(
+        matches!(marked, JvmConvertError::ScalaObjectName { .. }),
+        "{marked:?}"
+    );
 }
 
 #[test]
@@ -325,5 +434,8 @@ fn kotlin_extension_properties_include_the_receiver() {
     let mut bad = sym("a.f", "function", json!([]), "");
     bad["receiver"] = json!("Circle");
     let error = run_kotlin(&kotlin_doc(json!([bad]))).expect_err("function receiver");
-    assert!(error.contains("receiver"), "{error}");
+    assert!(
+        matches!(error, JvmConvertError::ReceiverNotAllowed { .. }),
+        "{error:?}"
+    );
 }

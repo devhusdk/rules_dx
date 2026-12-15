@@ -1,14 +1,15 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::fmt::Write as _;
-use std::fs;
+use core::fmt::{self, Write as _};
+use std::path::Path;
 
 use documentation_ir::escape_segment;
-use documentation_ir::json::{field, string};
+use documentation_ir::json::{JsonError, array, field, string, strings};
 use documentation_ir::proto::{
     DocIr, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
+use documentation_ir::tool::{self, FlagError, PathIoError, SourcesError, WriteShardError, path_io};
 use serde_json::{Map, Value};
 
 const FORMAT: u64 = 1;
@@ -51,6 +52,226 @@ const SCALA_KINDS: &[&str] = &[
     "package",
 ];
 const LANGUAGES: [&str; 3] = ["java", "kotlin", "scala"];
+
+#[derive(Debug)]
+enum JvmConvertError {
+    BadDepShard {
+        path: String,
+        error: documentation_ir::Error,
+    },
+    BadReceiver {
+        at: String,
+    },
+    DuplicateId {
+        first: String,
+        id: String,
+        second: String,
+    },
+    Flag(FlagError),
+    ForeignDepShard {
+        language: String,
+    },
+    ForeignLanguage {
+        found: String,
+        language: String,
+    },
+    InvalidIr(documentation_ir::Error),
+    InvalidName {
+        at: String,
+        qualified: String,
+    },
+    InvalidPackage {
+        package: String,
+    },
+    Json(JsonError),
+    KindNotForLanguage {
+        at: String,
+        kind: String,
+        language: String,
+    },
+    Malformed(serde_json::Error),
+    MemberOfNotString {
+        at: String,
+    },
+    NoPositiveLine {
+        at: String,
+        qualified: String,
+    },
+    NoSymbols,
+    NotObject {
+        at: String,
+    },
+    OverloadMismatch {
+        at: String,
+        qualified: String,
+    },
+    ParamNotObject {
+        at: String,
+    },
+    Read(PathIoError),
+    ReceiverNotAllowed {
+        at: String,
+        qualified: String,
+    },
+    ScalaObjectName {
+        at: String,
+        qualified: String,
+    },
+    Sources(SourcesError),
+    UnknownKind {
+        at: String,
+        kind: String,
+    },
+    UnlistedSource {
+        at: String,
+        file: String,
+        qualified: String,
+    },
+    UnsupportedFormat {
+        found: Option<u64>,
+    },
+    UnsupportedLanguage {
+        language: String,
+    },
+    Write(WriteShardError),
+}
+
+impl fmt::Display for JvmConvertError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::BadDepShard {
+                ref path,
+                ref error,
+            } => write!(f, "cannot decode dep shard {path}: {error:?}"),
+            Self::BadReceiver { ref at } => {
+                write!(f, "{at} 'receiver' is not a non-empty string")
+            }
+            Self::DuplicateId {
+                ref first,
+                ref id,
+                ref second,
+            } => write!(f, "duplicate id {id}: '{first}' and '{second}'"),
+            Self::Flag(ref error) => error.fmt(f),
+            Self::ForeignDepShard { ref language } => {
+                write!(f, "dep shard language '{language}' is not a JVM language")
+            }
+            Self::ForeignLanguage {
+                ref found,
+                ref language,
+            } => write!(
+                f,
+                "JVM doc JSON language '{found}' does not match '{language}'"
+            ),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidName {
+                ref at,
+                ref qualified,
+            } => write!(f, "{at} has an invalid name '{qualified}'"),
+            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
+            Self::Json(ref error) => error.fmt(f),
+            Self::KindNotForLanguage {
+                ref at,
+                ref kind,
+                ref language,
+            } => write!(f, "{at} has kind '{kind}', not valid for {language}"),
+            Self::Malformed(ref error) => write!(f, "JVM doc JSON is malformed: {error}"),
+            Self::MemberOfNotString { ref at } => write!(f, "{at} 'member_of' is not a string"),
+            Self::NoPositiveLine {
+                ref at,
+                ref qualified,
+            } => write!(f, "{at} '{qualified}' has no positive line"),
+            Self::NoSymbols => f.write_str("JVM doc JSON lists no public symbols"),
+            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
+            Self::OverloadMismatch {
+                ref at,
+                ref qualified,
+            } => write!(
+                f,
+                "{at} '{qualified}' has an overload list that does not match its kind"
+            ),
+            Self::ParamNotObject { ref at } => write!(f, "{at} 'params' holds a non-object"),
+            Self::Read(ref error) => error.fmt(f),
+            Self::ReceiverNotAllowed {
+                ref at,
+                ref qualified,
+            } => write!(
+                f,
+                "{at} '{qualified}' has a receiver, valid only for a kotlin property"
+            ),
+            Self::ScalaObjectName {
+                ref at,
+                ref qualified,
+            } => write!(
+                f,
+                "{at} '{qualified}' must end in '$' exactly when it is a scala object"
+            ),
+            Self::Sources(ref error) => error.fmt(f),
+            Self::UnknownKind { ref at, ref kind } => write!(f, "{at} has unknown kind '{kind}'"),
+            Self::UnlistedSource {
+                ref at,
+                ref file,
+                ref qualified,
+            } => write!(
+                f,
+                "{at} '{qualified}' names {file}, not in the srcs manifest"
+            ),
+            Self::UnsupportedFormat { found } => write!(
+                f,
+                "JVM doc JSON format {found:?} is not supported, expected {FORMAT}"
+            ),
+            Self::UnsupportedLanguage { ref language } => {
+                write!(f, "--language '{language}' is not supported")
+            }
+            Self::Write(ref error) => error.fmt(f),
+        }
+    }
+}
+
+impl core::error::Error for JvmConvertError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match *self {
+            Self::Flag(ref error) => Some(error),
+            Self::Json(ref error) => Some(error),
+            Self::Malformed(ref error) => Some(error),
+            Self::Read(ref error) => Some(error),
+            Self::Sources(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::BadDepShard { .. }
+            | Self::BadReceiver { .. }
+            | Self::DuplicateId { .. }
+            | Self::ForeignDepShard { .. }
+            | Self::ForeignLanguage { .. }
+            | Self::InvalidIr(_)
+            | Self::InvalidName { .. }
+            | Self::InvalidPackage { .. }
+            | Self::KindNotForLanguage { .. }
+            | Self::MemberOfNotString { .. }
+            | Self::NoPositiveLine { .. }
+            | Self::NoSymbols
+            | Self::NotObject { .. }
+            | Self::OverloadMismatch { .. }
+            | Self::ParamNotObject { .. }
+            | Self::ReceiverNotAllowed { .. }
+            | Self::ScalaObjectName { .. }
+            | Self::UnknownKind { .. }
+            | Self::UnlistedSource { .. }
+            | Self::UnsupportedFormat { .. }
+            | Self::UnsupportedLanguage { .. } => None,
+        }
+    }
+}
+
+impl From<FlagError> for JvmConvertError {
+    fn from(error: FlagError) -> Self {
+        Self::Flag(error)
+    }
+}
+
+impl From<JsonError> for JvmConvertError {
+    fn from(error: JsonError) -> Self {
+        Self::Json(error)
+    }
+}
 
 struct Kind {
     callable: bool,
@@ -128,7 +349,7 @@ impl Resolver {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("jvm_convert", usage(), parse, run, args)
+    tool::run_process("jvm_convert", usage(), parse, run, args)
 }
 
 const fn usage() -> &'static str {
@@ -136,8 +357,8 @@ const fn usage() -> &'static str {
      --srcs-manifest FILE [--dep-shard FILE]... --out FILE"
 }
 
-fn parse(args: &[String]) -> Result<Options, String> {
-    let mut flags = documentation_ir::tool::flags(
+fn parse(args: &[String]) -> Result<Options, JvmConvertError> {
+    let mut flags = tool::flags(
         args,
         &[
             "--json",
@@ -163,48 +384,37 @@ fn parse(args: &[String]) -> Result<Options, String> {
         srcs_manifest,
     };
     if !LANGUAGES.contains(&options.language.as_str()) {
-        return Err(format!(
-            "--language '{}' is not supported",
-            options.language
-        ));
+        return Err(JvmConvertError::UnsupportedLanguage {
+            language: options.language,
+        });
     }
     Ok(options)
 }
 
-fn run(options: &Options) -> Result<(), String> {
-    let read = |path: &str| fs::read(path).map_err(|error| format!("cannot read {path}: {error}"));
-    let json = String::from_utf8(read(&options.json)?)
-        .map_err(|error| format!("{} is not UTF-8: {error}", options.json))?;
-    let manifest = String::from_utf8(read(&options.srcs_manifest)?)
-        .map_err(|error| format!("{} is not UTF-8: {error}", options.srcs_manifest))?;
+fn run(options: &Options) -> Result<(), JvmConvertError> {
+    let json = path_io::read_to_string(Path::new(&options.json)).map_err(JvmConvertError::Read)?;
+    let manifest = path_io::read_to_string(Path::new(&options.srcs_manifest))
+        .map_err(JvmConvertError::Read)?;
     let mut deps = Vec::new();
     for path in &options.dep_shards {
-        let shard = documentation_ir::decode_shard(&read(path)?)
-            .map_err(|error| format!("cannot decode dep shard {path}: {error:?}"))?;
+        let bytes = path_io::read(Path::new(path)).map_err(JvmConvertError::Read)?;
+        let shard = documentation_ir::decode_shard(&bytes).map_err(|error| {
+            JvmConvertError::BadDepShard {
+                path: path.clone(),
+                error,
+            }
+        })?;
         deps.push(shard);
     }
     let shard = convert(&json, &options.language, &options.package, &manifest, &deps)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(String::from)
+    tool::write_shard(&options.out, &shard).map_err(JvmConvertError::Write)
 }
 
 fn optional<'obj>(object: &'obj Map<String, Value>, key: &str) -> Option<&'obj Value> {
     object.get(key).filter(|value| !value.is_null())
 }
 
-fn strings(value: &Value, what: &str, at: &str) -> Result<Vec<String>, String> {
-    value
-        .as_array()
-        .ok_or_else(|| format!("{at} '{what}' is not a list"))?
-        .iter()
-        .map(|item| {
-            item.as_str()
-                .map(str::to_owned)
-                .ok_or_else(|| format!("{at} '{what}' holds a non-string"))
-        })
-        .collect()
-}
-
-fn kind_of(name: &str, language: &str, at: &str) -> Result<Kind, String> {
+fn kind_of(name: &str, language: &str, at: &str) -> Result<Kind, JvmConvertError> {
     let (kind, callable) = match name {
         "constructor" | "method" => (SymbolKind::Method, true),
         "function" => (SymbolKind::Function, true),
@@ -217,7 +427,12 @@ fn kind_of(name: &str, language: &str, at: &str) -> Result<Kind, String> {
         "enum_constant" => (SymbolKind::EnumVariant, false),
         "typealias" => (SymbolKind::TypeAlias, false),
         "package" => (SymbolKind::Module, false),
-        other => return Err(format!("{at} has unknown kind '{other}'")),
+        other => {
+            return Err(JvmConvertError::UnknownKind {
+                at: at.to_owned(),
+                kind: other.to_owned(),
+            });
+        }
     };
     let allowed = match language {
         "java" => JAVA_KINDS,
@@ -225,7 +440,11 @@ fn kind_of(name: &str, language: &str, at: &str) -> Result<Kind, String> {
         _ => SCALA_KINDS,
     };
     if !allowed.contains(&name) {
-        return Err(format!("{at} has kind '{name}', not valid for {language}"));
+        return Err(JvmConvertError::KindNotForLanguage {
+            at: at.to_owned(),
+            kind: name.to_owned(),
+            language: language.to_owned(),
+        });
     }
     Ok(Kind { callable, kind })
 }
@@ -272,25 +491,18 @@ fn unescape(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-fn parse_manifest(text: &str) -> Result<Manifest, String> {
-    let mut map = BTreeMap::new();
-    for (index, line) in text.lines().enumerate() {
-        if line.is_empty() {
-            continue;
-        }
-        let parts: Vec<&str> = line.split('\t').collect();
-        let &[exec, rel, generated] = parts.as_slice() else {
-            return Err(format!(
-                "srcs manifest line {} is malformed",
-                index.saturating_add(1)
-            ));
-        };
-        drop(map.insert(
-            exec.replace('\\', "/"),
-            (rel.replace('\\', "/"), generated == "1"),
-        ));
-    }
-    Ok(Manifest(map))
+fn parse_manifest(text: &str) -> Result<Manifest, SourcesError> {
+    Ok(Manifest(
+        tool::parse_sources(text)?
+            .into_iter()
+            .map(|source| {
+                (
+                    source.exec_path.replace('\\', "/"),
+                    (source.rel.replace('\\', "/"), source.generated),
+                )
+            })
+            .collect(),
+    ))
 }
 
 fn target_end(after: &str) -> Option<usize> {
@@ -306,16 +518,13 @@ fn target_end(after: &str) -> Option<usize> {
     None
 }
 
-fn params_of(item: &Map<String, Value>, at: &str) -> Result<Vec<Param>, String> {
+fn params_of(item: &Map<String, Value>, at: &str) -> Result<Vec<Param>, JvmConvertError> {
     let mut params = Vec::new();
-    if let Some(list) = optional(item, "params") {
-        for param in list
-            .as_array()
-            .ok_or_else(|| format!("{at} 'params' is not a list"))?
-        {
+    if optional(item, "params").is_some() {
+        for param in array(item, "params", at)? {
             let entry = param
                 .as_object()
-                .ok_or_else(|| format!("{at} 'params' holds a non-object"))?;
+                .ok_or_else(|| JvmConvertError::ParamNotObject { at: at.to_owned() })?;
             params.push(Param {
                 name: string(entry, "name", at)?,
                 r#type: string(entry, "type", at)?,
@@ -326,12 +535,14 @@ fn params_of(item: &Map<String, Value>, at: &str) -> Result<Vec<Param>, String> 
     Ok(params)
 }
 
-fn returns_of(item: &Map<String, Value>, at: &str) -> Result<Option<Returns>, String> {
+fn returns_of(item: &Map<String, Value>, at: &str) -> Result<Option<Returns>, JvmConvertError> {
     Ok(match optional(item, "returns") {
         Some(value) => {
             let object = value
                 .as_object()
-                .ok_or_else(|| format!("{at} 'returns' is not an object"))?;
+                .ok_or_else(|| JvmConvertError::NotObject {
+                    at: format!("{at} 'returns'"),
+                })?;
             Some(Returns {
                 r#type: string(object, "type", at)?,
                 doc: string(object, "doc", at)?,
@@ -341,13 +552,13 @@ fn returns_of(item: &Map<String, Value>, at: &str) -> Result<Option<Returns>, St
     })
 }
 
-fn receiver_of(item: &Map<String, Value>, at: &str) -> Result<Option<String>, String> {
+fn receiver_of(item: &Map<String, Value>, at: &str) -> Result<Option<String>, JvmConvertError> {
     Ok(match optional(item, "receiver") {
         Some(value) => Some(
             value
                 .as_str()
                 .filter(|text| !text.is_empty())
-                .ok_or_else(|| format!("{at} 'receiver' is not a non-empty string"))?
+                .ok_or_else(|| JvmConvertError::BadReceiver { at: at.to_owned() })?
                 .to_owned(),
         ),
         None => None,
@@ -360,50 +571,48 @@ fn record(
     prefix: &str,
     language: &str,
     manifest: &Manifest,
-) -> Result<Record, String> {
+) -> Result<Record, JvmConvertError> {
     let at = format!("JVM doc JSON symbol {index}");
     let item = raw
         .as_object()
-        .ok_or_else(|| format!("{at} is not an object"))?;
+        .ok_or_else(|| JvmConvertError::NotObject { at: at.clone() })?;
     let qualified = string(item, "qualified", &at)?;
     if qualified.is_empty() || qualified.split('.').any(str::is_empty) {
-        return Err(format!("{at} has an invalid name '{qualified}'"));
+        return Err(JvmConvertError::InvalidName { at, qualified });
     }
-    let kind = kind_of(&string(item, "kind", &at)?, language, &at)?;
-    let overload = match optional(item, "overload") {
-        Some(value) => Some(strings(value, "overload", &at)?),
-        None => None,
-    };
+    let kind_name = string(item, "kind", &at)?;
+    let kind = kind_of(&kind_name, language, &at)?;
+    let overload = optional(item, "overload")
+        .map(|_| strings(item, "overload", &at))
+        .transpose()?;
     if kind.callable != overload.is_some() {
-        return Err(format!(
-            "{at} '{qualified}' has an overload list that does not match its kind"
-        ));
+        return Err(JvmConvertError::OverloadMismatch { at, qualified });
     }
     let receiver = receiver_of(item, &at)?;
     if receiver.is_some() && !(language == "kotlin" && kind.kind == SymbolKind::Property) {
-        return Err(format!(
-            "{at} '{qualified}' has a receiver, valid only for a kotlin property"
-        ));
+        return Err(JvmConvertError::ReceiverNotAllowed { at, qualified });
     }
     if language == "scala" {
-        let is_object = string(item, "kind", &at)? == "object";
+        let is_object = kind_name == "object";
         let last = qualified.rsplit('.').next().unwrap_or_default();
         if is_object != last.ends_with('$') {
-            return Err(format!(
-                "{at} '{qualified}' must end in '$' exactly when it is a scala object"
-            ));
+            return Err(JvmConvertError::ScalaObjectName { at, qualified });
         }
     }
     let file = string(item, "file", &at)?.replace('\\', "/");
     let Some(&(ref rel, generated)) = manifest.0.get(&file) else {
-        return Err(format!(
-            "{at} '{qualified}' names {file}, not in the srcs manifest"
-        ));
+        return Err(JvmConvertError::UnlistedSource {
+            at,
+            file,
+            qualified,
+        });
     };
-    let line = field(item, "line", &at)?
+    let Some(line) = field(item, "line", &at)?
         .as_u64()
         .filter(|line| *line > 0)
-        .ok_or_else(|| format!("{at} '{qualified}' has no positive line"))?;
+    else {
+        return Err(JvmConvertError::NoPositiveLine { at, qualified });
+    };
     let types = overload.as_deref();
     let key = key_of(&qualified, types, receiver.as_deref());
     let id = id_of(prefix, &qualified, types, receiver.as_deref());
@@ -417,15 +626,15 @@ fn record(
         Some(value) => Some(
             value
                 .as_str()
-                .ok_or_else(|| format!("{at} 'member_of' is not a string"))?
+                .ok_or_else(|| JvmConvertError::MemberOfNotString { at: at.clone() })?
                 .to_owned(),
         ),
         None => None,
     };
-    let implements = match optional(item, "implements") {
-        Some(value) => strings(value, "implements", &at)?,
-        None => Vec::new(),
-    };
+    let implements = optional(item, "implements")
+        .map(|_| strings(item, "implements", &at))
+        .transpose()?
+        .unwrap_or_default();
     let signature_text = string(item, "signature", &at)?;
     let doc = string(item, "doc", &at)?;
     let symbol = Symbol {
@@ -459,36 +668,34 @@ fn convert(
     package: &str,
     srcs_manifest: &str,
     deps: &[DocIr],
-) -> Result<DocIr, String> {
-    let parsed: Value = serde_json::from_str(json)
-        .map_err(|error| format!("JVM doc JSON is malformed: {error}"))?;
-    let root = parsed.as_object().ok_or("JVM doc JSON is not an object")?;
+) -> Result<DocIr, JvmConvertError> {
+    let parsed: Value = serde_json::from_str(json).map_err(JvmConvertError::Malformed)?;
     let at = "JVM doc JSON";
+    let root = parsed.as_object().ok_or_else(|| JvmConvertError::NotObject {
+        at: at.to_owned(),
+    })?;
     match field(root, "format", at)?.as_u64() {
         Some(FORMAT) => {}
-        other => {
-            return Err(format!(
-                "JVM doc JSON format {other:?} is not supported, expected {FORMAT}"
-            ));
-        }
+        other => return Err(JvmConvertError::UnsupportedFormat { found: other }),
     }
     let found = string(root, "language", at)?;
     if found != language {
-        return Err(format!(
-            "JVM doc JSON language '{found}' does not match '{language}'"
-        ));
+        return Err(JvmConvertError::ForeignLanguage {
+            found,
+            language: language.to_owned(),
+        });
     }
     drop(string(root, "tool", at)?);
     drop(string(root, "tool_version", at)?);
     if package.is_empty() || package.contains(':') {
-        return Err(format!("invalid package '{package}'"));
+        return Err(JvmConvertError::InvalidPackage {
+            package: package.to_owned(),
+        });
     }
-    let manifest = parse_manifest(srcs_manifest)?;
-    let items = field(root, "symbols", at)?
-        .as_array()
-        .ok_or("JVM doc JSON 'symbols' is not a list")?;
+    let manifest = parse_manifest(srcs_manifest).map_err(JvmConvertError::Sources)?;
+    let items = array(root, "symbols", at)?;
     if items.is_empty() {
-        return Err("JVM doc JSON lists no public symbols".to_owned());
+        return Err(JvmConvertError::NoSymbols);
     }
     let prefix = format!("{language}:{package}:");
     let mut records = Vec::new();
@@ -496,20 +703,20 @@ fn convert(
     for (index, item) in items.iter().enumerate() {
         let record = record(item, index, &prefix, language, &manifest)?;
         if let Some(first) = seen.insert(record.id.clone(), record.key.clone()) {
-            return Err(format!(
-                "duplicate id {}: '{first}' and '{}'",
-                record.id, record.key
-            ));
+            return Err(JvmConvertError::DuplicateId {
+                first,
+                id: record.id,
+                second: record.key,
+            });
         }
         records.push(record);
     }
     let mut keys: BTreeMap<String, String> = BTreeMap::new();
     for dep in deps {
         if !LANGUAGES.contains(&dep.language.as_str()) {
-            return Err(format!(
-                "dep shard language '{}' is not a JVM language",
-                dep.language
-            ));
+            return Err(JvmConvertError::ForeignDepShard {
+                language: dep.language.clone(),
+            });
         }
         let dep_prefix = format!("{}:{}:", dep.language, dep.package);
         for symbol in &dep.symbols {
@@ -550,7 +757,7 @@ fn convert(
         package: package.to_owned(),
         symbols,
     };
-    documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
+    documentation_ir::validate_shard(&shard).map_err(JvmConvertError::InvalidIr)?;
     Ok(shard)
 }
 

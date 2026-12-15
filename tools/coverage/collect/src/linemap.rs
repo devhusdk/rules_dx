@@ -287,8 +287,25 @@ fn marker(line: &str) -> Option<(u64, Option<String>)> {
     Some((number, Some(file.to_owned())))
 }
 
+fn is_generated(source: &str) -> bool {
+    GENERATED_SUFFIXES
+        .iter()
+        .any(|suffix| source.ends_with(suffix))
+}
+
 #[must_use]
-pub(crate) fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> String {
+pub(crate) fn remap(report: String, locate: &dyn Fn(&str) -> Option<PathBuf>) -> String {
+    let has_generated = report
+        .lines()
+        .filter_map(|line| line.strip_prefix("SF:"))
+        .any(|source| is_generated(source.trim_end()));
+    if !has_generated {
+        return report;
+    }
+    remap_generated(&report, locate).unwrap_or(report)
+}
+
+fn remap_generated(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> Option<String> {
     let mut out = String::new();
     let mut records: BTreeMap<String, Record> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();
@@ -305,9 +322,7 @@ pub(crate) fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> S
             let Some(sf) = source.take() else {
                 continue;
             };
-            let parsed = GENERATED_SUFFIXES
-                .iter()
-                .any(|suffix| sf.ends_with(suffix))
+            let parsed = is_generated(sf)
                 .then(|| locate(sf))
                 .flatten()
                 .and_then(|path| fs::read_to_string(path).ok())
@@ -326,7 +341,7 @@ pub(crate) fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> S
         }
     }
     if !changed {
-        return report.to_owned();
+        return None;
     }
     for entry in &generated {
         entry.0.remap_into(&entry.1, &mut records, &mut order);
@@ -336,7 +351,7 @@ pub(crate) fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> S
             record.render(&mut out, sf);
         }
     }
-    out
+    Some(out)
 }
 
 #[cfg(test)]
@@ -400,7 +415,7 @@ mod tests {
              SF:{sf}\nFN:6,_Z1fv\nFNDA:7,_Z1fv\nFNF:1\nFNH:1\nBRDA:7,0,0,3\nBRDA:7,0,1,-\nBRF:2\nBRH:1\n\
              DA:2,1\nDA:4,9\nDA:6,2\nDA:7,4\nDA:9,8\nDA:11,6\nLF:6\nLH:6\nend_of_record\n"
         );
-        let out = remap(&report, &|path| (path == sf).then(|| kept.clone()));
+        let out = remap(report, &|path| (path == sf).then(|| kept.clone()));
         assert_eq!(
             out,
             "SF:cuda/tests/conformance/greet.cu\nFN:3,_Z1fv\nFNDA:7,_Z1fv\nFNF:1\nFNH:1\n\
@@ -422,9 +437,10 @@ mod tests {
 
     #[test]
     fn leaves_other_records_untouched() {
-        let report = "TN:\nSF:a.cc\nDA:1,1\nLF:1\nLH:1\nend_of_record\n";
+        let report =
+            "TN:\nSF:a.cc\nDA:1,1\nLF:1\nLH:1\nend_of_record\nSF:a.cc\nDA:1,0\nend_of_record\n";
         assert_eq!(
-            remap(report, &|_| panic!("located a non-nvcc file")),
+            remap(report.to_owned(), &|_| panic!("located a non-nvcc file")),
             report
         );
     }
@@ -432,8 +448,8 @@ mod tests {
     #[test]
     fn keeps_the_record_when_the_kept_file_is_missing() {
         let report = "SF:x.cudafe1.cpp\nDA:1,1\nLF:1\nLH:1\nend_of_record\n";
-        assert_eq!(remap(report, &|_| None), report);
+        assert_eq!(remap(report.to_owned(), &|_| None), report);
         let missing = Path::new("/nonexistent/x.cudafe1.cpp").to_path_buf();
-        assert_eq!(remap(report, &|_| Some(missing.clone())), report);
+        assert_eq!(remap(report.to_owned(), &|_| Some(missing.clone())), report);
     }
 }

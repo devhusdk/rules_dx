@@ -279,7 +279,7 @@ fn export(
     let report = String::from_utf8(out.stdout)
         .map_err(|error| format!("llvm-cov export wrote non-UTF-8: {error}"))?;
     let rewritten = collect::rewrite_paths(&report, &ctx.execroot);
-    let remapped = linemap::remap(&rewritten, &|source| ctx.kept_file(source));
+    let remapped = linemap::remap(rewritten, &|source| ctx.kept_file(source));
     for source in remapped.lines().filter(|line| line.starts_with("SF:")) {
         debug_log!("{source}");
     }

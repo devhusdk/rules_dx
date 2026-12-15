@@ -7,6 +7,7 @@ mod plan;
 mod reclaim;
 mod release;
 mod slot;
+mod sweep;
 
 use super::WorktreeError;
 
@@ -616,3 +617,5 @@ pub(crate) use self::reclaim::{low_disk, reclaim_failed, reclaim_if_low, reclaim
 pub use self::release::{claim, release};
 pub(crate) use self::release::{release_lease, stop_server};
 pub use self::slot::size;
+#[cfg(test)]
+pub(crate) use self::sweep::sweep;

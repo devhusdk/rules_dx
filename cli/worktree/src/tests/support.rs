@@ -1208,6 +1208,16 @@ pub(crate) fn entry_dirs(plan: &ops::PrunePlan) -> Vec<PathBuf> {
 }
 
 pub(crate) fn install_base(root: &Path, name: &str) -> PathBuf {
+    install_base_at(
+        root,
+        name,
+        time::SystemTime::now()
+            .checked_sub(Duration::from_hours(2))
+            .expect("in range"),
+    )
+}
+
+pub(crate) fn install_base_at(root: &Path, name: &str, used: time::SystemTime) -> PathBuf {
     let dir = root.join("install").join(name);
     fs::create_dir_all(dir.join("embedded_tools")).expect("install base");
     let mut open = File::options();
@@ -1223,12 +1233,7 @@ pub(crate) fn install_base(root: &Path, name: &str) -> PathBuf {
     #[cfg(not(windows))]
     let _unused = open.read(true);
     let file = open.open(&dir).expect("open");
-    file.set_modified(
-        time::SystemTime::now()
-            .checked_sub(Duration::from_hours(2))
-            .expect("in range"),
-    )
-    .expect("age");
+    file.set_modified(used).expect("age");
     dir
 }
 

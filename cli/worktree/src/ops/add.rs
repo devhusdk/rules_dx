@@ -21,6 +21,7 @@ use super::list::stop_check;
 use super::reclaim::{disk_low, drop_bases, low_disk, reclaim_locked};
 use super::release::{bases_of, stop_server};
 use super::slot::{delete_slot, size};
+use super::sweep::sweep;
 use super::{
     AddRequest, Added, Choice, FREE_LOCK_REASON, Hold, Missed, SLOT_UNCLEAN, STALE_AFTER_SECS,
     Start, Warning,
@@ -209,6 +210,7 @@ pub(crate) fn refresh(pool: &Pool, host: &dyn Host) -> Result<Vec<Warning>, Work
             });
         }
     }
+    warnings.extend(sweep(pool, host));
     Ok(warnings)
 }
 

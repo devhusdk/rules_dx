@@ -277,6 +277,14 @@ print `dx worktree: low disk at <path>: <free> free; removed <what>; <free> free
 If the disk stays full, `add` refuses with `disk_full`. Run
 `dx worktree prune --apply --bases`.
 
+At most once a day, whatever the free space, `add`, `release` and `hook create`
+also drop the Bazel install bases no Bazel server uses and the Bazel versions
+`prune` lists, when Bazel last used them 7 or more days ago. They keep the
+install base of a version a checkout names, and keep everything while they
+cannot list Bazel servers. They print
+`dx worktree: removed <what> unused for 7 days`, and `--output=json` adds a
+`notice` event with code `bazel_unused`.
+
 `--output=json` streams `command_started`, one `slot` event per slot and
 `command_finished`. `add` and `list` add a `summary` event after the slots. A fetch failure adds a
 `notice` event with code `fetch_failed`.

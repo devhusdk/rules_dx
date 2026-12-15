@@ -14,6 +14,7 @@ exports_files([
     "wildcard_crate_annotation.patch",
     "workspace_member_outside_root.patch",
     "toolchain_decls_once.patch",
+    "uefi_target_constraint.patch",
 ])
 
 real_source_target(

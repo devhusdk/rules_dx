@@ -22,6 +22,7 @@ single_version_override(
         "//patches/rules_rs:crate_exports_macros.patch",
         "//patches/rules_rs:crate_env_export.patch",
         "//patches/rules_rs:toolchain_decls_once.patch",
+        "//patches/rules_rs:uefi_target_constraint.patch",
     ],
     version = "0.2.6",
 )

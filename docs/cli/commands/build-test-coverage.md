@@ -145,6 +145,8 @@ dx build //app -- --local_resources=cpu=4
 
 When stdout is not a terminal, dx passes Bazel these quiet flags: `--noshow_progress`, `--noshow_loading_progress`, `--noshow_timestamps`, `--curses=no`, `--ui_event_filters=-info,-debug` and `--test_summary=none`. `-v` keeps full Bazel output.
 
+Even with these flags, dx shows the `print("WARNING: ...")` lines from Bazel, such as module extension warnings.
+
 `build`, `test` and `coverage` also pass `--skip_incompatible_explicit_targets`, so targets that cannot build on this platform are skipped.
 
 When Bazel skips targets this way, dx prints `dx: skipped N targets incompatible with this platform (docs/support-matrix.md)`. With `--output=json` the `targets_skipped` notice also has a `labels` field: the sorted, unique labels of the skipped targets.

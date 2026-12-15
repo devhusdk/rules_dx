@@ -1,6 +1,7 @@
 """Analysis test that wasm changes the configuration of the Rust binary upstream."""
 
-load("//rust/private:defs.bzl", "RUST_LIBSTDCXX_ATTRS", "rust_binary_transition")
+load("//rust/private:defs.bzl", "rust_binary_transition")
+load("//rust/private:upstream.bzl", "RUST_LIBSTDCXX_ATTRS")
 load("//tools/testing:platform_config.bzl", "platform_config_subject_rule", "platform_config_test")
 
 _rust_binary_subject = platform_config_subject_rule(

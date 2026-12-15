@@ -1,6 +1,6 @@
 """Rust browser binaries and tests bundled with wasm-bindgen."""
 
-load("@rules_rust//rust:defs.bzl", _rust_binary = "rust_binary", _rust_common = "rust_common")
+load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "RustWasmBindgenInfo", _rust_wasm_bindgen = "rust_wasm_bindgen", _rust_wasm_bindgen_test = "rust_wasm_bindgen_test")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "platforms_transition")
@@ -10,6 +10,9 @@ load("//core:wrapper.bzl", "dx_forwarded_test_kwargs", "dx_quality_sources", "dx
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
 load(":defs.bzl", "RUST_SOURCE_EXTS", "RUST_SOURCE_SPECS", "rust_allow_unsafe_code", "rust_crate_name", "rust_libstdcxx_upstream")
 load(":edition.bzl", "RUST_EDITION")
+load(":upstream.bzl", "rust_upstream", _rust_binary_rule = "rust_binary")
+
+_rust_binary = rust_upstream(_rust_binary_rule)
 
 _WASM32_PLATFORM = Label("@rules_rust//rust/platform:wasm32")
 

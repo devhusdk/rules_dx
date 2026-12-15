@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(
     default_testonly = True,
@@ -36,7 +36,7 @@ cc_test(
     size = "small",
     srcs = ["pass_test.cc"],
     linkstatic = True,
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [":conformance"],
 )
 
@@ -44,7 +44,7 @@ cc_test(
     name = "fail_subject_test",
     size = "small",
     srcs = ["fail_test.cc"],
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [":conformance"],
 )
 

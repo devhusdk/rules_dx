@@ -1,7 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//erlang:defs.bzl", "erlang_app", "erlang_bytecode", "erlang_erlc_opts", "erlang_escript_archive", "erlang_eunit_test", "erlang_test_app")
 load("//erlang/private:defs.bzl", "DEFAULT_TEST_ERLC_OPTS", "ERLANG_COMPATIBLE_WITH")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(
     default_testonly = True,
@@ -76,16 +76,18 @@ erlang_eunit_test(
     name = "pass_subject_test",
     size = "small",
     compiled_suites = [":pass_modules"],
+    tags = ["manual"],
     target = ":test_erlang_app",
-    target_compatible_with = subject_compatible_with() + ERLANG_COMPATIBLE_WITH,
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
 erlang_eunit_test(
     name = "fail_subject_test",
     size = "small",
     compiled_suites = [":fail_modules"],
+    tags = ["manual"],
     target = ":test_erlang_app",
-    target_compatible_with = subject_compatible_with() + ERLANG_COMPATIBLE_WITH,
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
 dx_conformance_suite(

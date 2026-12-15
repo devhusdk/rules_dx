@@ -1,6 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 # gazelle:exclude Greet.cs
 
@@ -38,7 +38,7 @@ csharp_test(
     name = "pass_subject_test",
     size = "small",
     srcs = ["PassTest.cs"],
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [":greet"],
 )
 
@@ -46,7 +46,7 @@ csharp_test(
     name = "fail_subject_test",
     size = "small",
     srcs = ["FailTest.cs"],
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [":greet"],
 )
 

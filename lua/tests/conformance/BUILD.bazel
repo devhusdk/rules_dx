@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//lua:defs.bzl", "lua_binary", "lua_library", "lua_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(
     default_testonly = True,
@@ -41,7 +41,7 @@ lua_test(
     name = "pass_subject_test",
     size = "small",
     main = "pass_test.lua",
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [":conformance"],
 )
 
@@ -49,7 +49,7 @@ lua_test(
     name = "fail_subject_test",
     size = "small",
     main = "fail_test.lua",
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [":conformance"],
 )
 

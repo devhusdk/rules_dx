@@ -1124,7 +1124,6 @@ filegroup(
         "//tools/repin_all:module_srcs",
         "//tools/testing:module_srcs",
         "//tools/testing/conformance:module_srcs",
-        "//tools/testing/conformance/subject:module_srcs",
         "//tools/testing/exec_log:module_srcs",
         "//tools/testing/floor:module_srcs",
         "//tools/testing/hermetic:module_srcs",

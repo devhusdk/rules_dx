@@ -3,6 +3,7 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:native_test.bzl", "native_test")
+load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/modules:langs.bzl", "LANGS")
@@ -112,8 +113,6 @@ CASE_FILTER = "tests::conformance_case"
 
 _CROSS_RUNNER = Label("//tools/testing/conformance:cross_runner")
 
-_FLAG = Label("//tools/testing/conformance/subject:subject")
-
 CROSS_TARGETS = {
     "linux_arm64": "linux_x86_64",
     "linux_x86_64": "linux_arm64",
@@ -161,24 +160,6 @@ def _env(mode, subject, text, pattern):
         "DX_CONFORMANCE_TEXT": text,
     }
 
-def _subject_transition_impl(_settings, _attr):
-    return {str(_FLAG): True}
-
-subject_transition = transition(
-    implementation = _subject_transition_impl,
-    inputs = [],
-    outputs = [str(_FLAG)],
-)
-
-def _coverage_off_transition_impl(_settings, _attr):
-    return {"//command_line_option:collect_code_coverage": False, str(_FLAG): True}
-
-_coverage_off_transition = transition(
-    implementation = _coverage_off_transition_impl,
-    inputs = [],
-    outputs = ["//command_line_option:collect_code_coverage", str(_FLAG)],
-)
-
 WINDOWS_GCC_COVERAGE_OFF = ["-gcc_coverage_map_format"]
 
 COVERAGE_INSTRUMENTATION_FILTER = "^//"
@@ -192,7 +173,6 @@ def coverage_subject_settings(features, windows):
         "//command_line_option:features": features,
         "//command_line_option:instrument_test_targets": True,
         "//command_line_option:instrumentation_filter": COVERAGE_INSTRUMENTATION_FILTER,
-        str(_FLAG): True,
     }
 
 def _coverage_transition_impl(settings, attr):
@@ -206,12 +186,10 @@ _coverage_transition = transition(
         "//command_line_option:features",
         "//command_line_option:instrument_test_targets",
         "//command_line_option:instrumentation_filter",
-        str(_FLAG),
     ],
 )
 
-def _subject_impl(ctx):
-    subject = ctx.attr.subject[0]
+def _forward_subject(ctx, subject):
     executable = subject[DefaultInfo].files_to_run.executable
     environment = subject[RunEnvironmentInfo].environment if RunEnvironmentInfo in subject else {}
     env_file = ctx.actions.declare_file(ctx.label.name + ".env")
@@ -228,23 +206,31 @@ def _subject_impl(ctx):
         runfiles = subject[DefaultInfo].default_runfiles.merge(ctx.runfiles(files = [env_file, manifest], transitive_files = metadata)),
     )]
 
+def _subject_impl(ctx):
+    return _forward_subject(ctx, ctx.attr.subject)
+
+def _transitioned_subject_impl(ctx):
+    return _forward_subject(ctx, ctx.attr.subject[0])
+
+dx_conformance_subject = rule(
+    implementation = _subject_impl,
+    attrs = {
+        "subject": attr.label(cfg = "target", executable = True, mandatory = True),
+    },
+    doc = "Forwards the executable, runfiles and run environment of a subject.",
+)
+
 def _subject_rule(subject_cfg, extra_attrs, doc):
     attrs = {
         "subject": attr.label(cfg = subject_cfg, executable = True, mandatory = True),
     }
     attrs.update(extra_attrs)
-    return rule(implementation = _subject_impl, attrs = attrs, doc = doc)
-
-dx_conformance_subject = _subject_rule(
-    subject_transition,
-    {},
-    "Forwards the executable, runfiles and run environment of a subject built with the subject flag on.",
-)
+    return rule(implementation = _transitioned_subject_impl, attrs = attrs, doc = doc)
 
 _coverage_off_subject = _subject_rule(
-    _coverage_off_transition,
+    no_coverage_transition,
     {},
-    "Forwards a subject built with the subject flag on and code coverage off.",
+    "Forwards a subject built with code coverage off.",
 )
 
 _coverage_subject = _subject_rule(
@@ -252,12 +238,8 @@ _coverage_subject = _subject_rule(
     {
         "windows": attr.bool(),
     },
-    "Forwards a subject built with the subject flag and code coverage on.",
+    "Forwards a subject built with code coverage on.",
 )
-
-def subject_compatible_with():
-    """Returns the target_compatible_with of a subject: built only under the subject transition."""
-    return only_on([Label("//tools/testing/conformance/subject:subject_on")])
 
 def _pending():
     result = {}

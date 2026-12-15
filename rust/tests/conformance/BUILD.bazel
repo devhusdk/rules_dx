@@ -4,7 +4,7 @@ load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_
 load("//rust/tests:cross_lint_fixtures.bzl", "cross_lint_absent")
 load("//rust/tests:path_mapping_tests.bzl", "path_mapping_tests")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_out_dir_test", "clippy_unsafe_code_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test", "subject_compatible_with")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
 
 package(
     default_testonly = True,
@@ -148,7 +148,7 @@ rust_test(
     crate_name = "pass_subject_test",
     crate_root = "pass_test.rs",
     edition = "2024",
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [":conformance"],
 )
 
@@ -159,7 +159,7 @@ rust_test(
     crate_name = "fail_subject_test",
     crate_root = "fail_test.rs",
     edition = "2024",
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [":conformance"],
 )
 
@@ -171,7 +171,7 @@ rust_test(
     crate_root = "sharded_pass_test.rs",
     edition = "2024",
     shard_count = 2,
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [":conformance"],
 )
 

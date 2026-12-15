@@ -2,7 +2,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:ignore
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(
     default_testonly = True,
@@ -73,7 +73,7 @@ javascript_test(
     node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
     package_json = "//:package_json",
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
 )
 
 javascript_test(
@@ -88,7 +88,7 @@ javascript_test(
     node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
     package_json = "//:package_json",
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
 )
 
 dx_conformance_suite(

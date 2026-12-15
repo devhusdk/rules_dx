@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 # gazelle:resolve python python.runfiles @rules_python//python/runfiles
@@ -63,7 +63,7 @@ python_test(
     srcs = ["pass_test.py"],
     dep_group = "hello",
     imports = ["."],
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [
         ":conformance",
         "@dx_pypi_fixtures//pytest",
@@ -86,7 +86,7 @@ python_test(
     srcs = ["fail_test.py"],
     dep_group = "hello",
     imports = ["."],
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [
         ":conformance",
         "@dx_pypi_fixtures//pytest",

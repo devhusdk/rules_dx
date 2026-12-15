@@ -692,7 +692,7 @@ mod tests {
         let list = allowlist(include_str!("prebuilt_guard_allowlist.txt")).unwrap();
 
         assert!(
-            command_roots("@@rules_dx+", &["go"])
+            command_roots("@@rules_dx+", &["go/private/tools:go".to_owned()])
                 .contains(&"@@rules_dx+//go/private/tools:go".to_owned())
         );
         let nested = compiled_binaries(

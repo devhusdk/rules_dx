@@ -213,7 +213,7 @@ pub mod compose {
             let dir = dx_test_scratch::tempdir("dx-tools-testing-compose-");
             fs::write(
                 dir.path().join("MODULE.bazel"),
-                format!("module(name = \"m\")\n{RULES_DX_PATCHES_INCLUDE}\n"),
+                format!("{CONSUMER}{RULES_DX_PATCHES_INCLUDE}\n"),
             )
             .unwrap();
             let _include = write_user_patches(dir.path(), &[]).unwrap();

@@ -91,7 +91,7 @@ jobs:
       - name: Build the blocker reference parser
         run: |
           read -ra options <<< "$BAZEL_CONFIG ${BB_ARGS-}"
-          bazel build --noshow_progress "${options[@]}" //tools/ci/producers:producers_bin
+          bazel build --noshow_progress "${options[@]}" //tools/ci/producers:blocker_refs
       - name: Check that blocked issues name a blocker, and unblock closed ones
         env:
           GH_TOKEN: ${{ github.token }}
@@ -100,10 +100,8 @@ jobs:
           set -euo pipefail
           marker='<!-- blocked-on-missing -->'
           read -ra options <<< "$BAZEL_CONFIG ${BB_ARGS-}"
-          producers="$(bazel info "${options[@]}" bazel-bin)/tools/ci/producers/producers_bin"
-          for n in $(gh issue list --label blocked --state open --limit 1000 --json number --jq '.[].number'); do
-            body=$(gh issue view "$n" --json body --jq .body)
-            line=$(printf '%s\n' "$body" | tr -d '\r' | grep -m1 -i '^Blocked on:' || true)
+          blocker_refs="$(bazel info "${options[@]}" bazel-bin)/tools/ci/producers/blocker_refs"
+          while IFS=$'\t' read -r n line <&3; do
             if [ -z "$line" ]; then
               echo "::warning title=Blocked without blocker::#$n has the blocked label but no 'Blocked on:' line"
               comments=$(gh issue view "$n" --json comments --jq '.comments[].body')
@@ -113,7 +111,7 @@ jobs:
               fi
               continue
             fi
-            refs=$(printf '%s\n' "$line" | "$producers" --blocker-refs "$GH_REPO")
+            refs=$(printf '%s\n' "$line" | "$blocker_refs" "$GH_REPO")
             [ -n "$refs" ] || continue
             done_all=true
             written=
@@ -144,7 +142,8 @@ jobs:
               gh issue comment "$n" --body "Unblocked: $written"
               gh issue edit "$n" --remove-label blocked
             fi
-          done
+          done 3< <(gh issue list --label blocked --state open --limit 1000 --json number,body \
+            --jq '.[] | "\(.number)\t\(.body | gsub("\r"; "") | split("\n") | map(select(test("^Blocked on:"; "i"))) | first // "")"')
   dispatch:
     name: dispatch (dx-update daily)
     if: ${{ github.ref == 'refs/heads/main' }}

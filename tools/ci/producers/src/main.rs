@@ -1,6 +1,5 @@
 extern crate alloc;
 
-mod blocker_refs;
 mod evidence_inputs;
 mod release_cell;
 mod test_log_tails;
@@ -15,7 +14,6 @@ fn main() -> Result<(), String> {
     match mode.as_str() {
         "--evidence-inputs" => evidence_inputs::check(rest),
         "--test-log-tails" => test_log_tails::print(rest),
-        "--blocker-refs" => blocker_refs::print(rest),
         "--release-cell" => release_cell::cell(rest),
         other => Err(format!("unknown mode {other}")),
     }

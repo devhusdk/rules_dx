@@ -52,18 +52,25 @@ impl Isolation {
 
     #[inline]
     pub fn plan(shim: &Path, keep: &[PathBuf], home: Option<&Path>) -> Result<Self, String> {
-        Self::plan_with(Os::host(), &HostPaths::detect(Os::host()), shim, keep, home)
+        Self::plan_with(
+            Os::host(),
+            &HostPaths::detect(Os::host()),
+            real_ids(Os::host())?,
+            shim,
+            keep,
+            home,
+        )
     }
 
     #[inline]
     pub fn plan_with(
         os: Os,
         host: &HostPaths,
+        (uid, gid): (u32, u32),
         shim: &Path,
         keep: &[PathBuf],
         home: Option<&Path>,
     ) -> Result<Self, String> {
-        let (uid, gid) = real_ids(os)?;
         let ip = if os == Os::Linux {
             host.ip_candidates
                 .iter()

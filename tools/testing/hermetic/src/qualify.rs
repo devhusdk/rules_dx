@@ -190,8 +190,14 @@ fn run_all(
     );
     let keep = vec![root.to_path_buf(), out.to_path_buf(), source.clone()];
     let host = HostPaths::detect(Os::host());
-    let mut isolation =
-        Isolation::plan_with(Os::host(), &host, &shim_path, &keep, real_home.as_deref())?;
+    let mut isolation = Isolation::plan_with(
+        Os::host(),
+        &host,
+        real_ids(Os::host())?,
+        &shim_path,
+        &keep,
+        real_home.as_deref(),
+    )?;
     isolation
         .denies
         .extend(host_msvc_denies(Os::host(), manifest.is_msvc()));

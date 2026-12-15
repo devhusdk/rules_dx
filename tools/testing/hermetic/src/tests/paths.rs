@@ -11,6 +11,7 @@ use crate::paths::{
 };
 use crate::probes::{leaks_build_windows, probe_expectation};
 use dx_path::host::Os;
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -307,10 +308,11 @@ fn ambient_shim_is_written_only_on_windows() {
 
 #[test]
 fn applets_dir_is_empty_on_windows_and_the_coreutils_parent_elsewhere() {
-    let files = || vec![PathBuf::from("/a/b/coreutils")];
+    let files = || vec![PathBuf::from("a/b/coreutils")];
+    let parent = env::current_dir().unwrap().join("a").join("b");
     assert_eq!(applets_dir(Os::Windows, Vec::new), Ok(PathBuf::new()));
     for os in [Os::Linux, Os::Macos] {
-        assert_eq!(applets_dir(os, files), Ok(PathBuf::from("/a/b")), "{os:?}");
+        assert_eq!(applets_dir(os, files), Ok(parent.clone()), "{os:?}");
         assert_eq!(
             applets_dir(os, Vec::new),
             Err("DX_COREUTILS is empty".to_owned()),
@@ -324,19 +326,21 @@ fn host_bash_is_resolved_only_on_windows() {
     let dir = dx_test_scratch::tempdir("dx-hermetic-host-bash-");
     let bash = dir.path().join("bash.exe");
     fs::write(&bash, "").unwrap();
+    let drive = dir.path().join("drive");
+    let drive = drive.to_str().unwrap();
     for os in [Os::Linux, Os::Macos] {
         assert_eq!(
-            host_bash(os, Some(&bash), "C:", None, r"C:\Windows"),
+            host_bash(os, Some(&bash), drive, None, r"C:\Windows"),
             Ok(None),
             "{os:?}"
         );
     }
     assert_eq!(
-        host_bash(Os::Windows, Some(&bash), "C:", None, r"C:\Windows"),
+        host_bash(Os::Windows, Some(&bash), drive, None, r"C:\Windows"),
         Ok(Some(bash))
     );
     assert_eq!(
-        host_bash(Os::Windows, None, "C:", None, r"C:\Windows"),
+        host_bash(Os::Windows, None, drive, None, r"C:\Windows"),
         Err("no MSYS bash: set BAZEL_SH".to_owned())
     );
 }

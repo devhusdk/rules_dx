@@ -163,3 +163,22 @@ func TestParseImportsUnterminatedQuoteStopsAtLine(t *testing.T) {
 func TestParseImportsRbSuffix(t *testing.T) {
 	checkImports(t, "require \"acme/widget.rb\"\n", []string{"acme/widget"})
 }
+
+func TestParseImportsRescueGuards(t *testing.T) {
+	for _, c := range []struct {
+		src  string
+		want []string
+	}{
+		{"begin\n  require \"oj\"\nrescue LoadError\nend\nrequire \"json\"\n", []string{"json"}},
+		{"begin\n  require \"oj\"\nrescue LoadError\n  require \"yajl\"\nend\n", []string{"yajl"}},
+		{"def load\n  require \"oj\"\nrescue ::LoadError, NameError => e\n  nil\nend\n", nil},
+		{"begin\n  require \"oj\"\nrescue ArgumentError\n  nil\nrescue ScriptError\n  nil\nend\n", nil},
+		{"begin\n  require \"oj\"\nrescue LoadError\nelse\n  require \"after\"\nensure\n  require \"always\"\nend\n", []string{"after", "always"}},
+		{"begin\n  require \"strict\"\nrescue StandardError\nend\n", []string{"strict"}},
+		{"begin\n  require \"bare\"\nrescue => e\nend\n", []string{"bare"}},
+		{"require \"modifier\" rescue nil\n", []string{"modifier"}},
+		{"begin\n  require \"named\"\nrescue MyLib::Exception\nend\n", []string{"named"}},
+	} {
+		checkImports(t, c.src, c.want)
+	}
+}

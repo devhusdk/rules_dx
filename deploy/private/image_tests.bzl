@@ -1,7 +1,7 @@
 """Unit tests for oci_image_from_binary."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":image.bzl", "image_binary_name", "image_default_main", "image_entrypoint", "image_runtime_dest")
+load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "image_app_runfile", "image_binary_name", "image_default_main", "image_entrypoint", "image_runtime_dest")
 load(":validate_image.bzl", "image_options_error")
 
 _AMD64 = str(Label("//tools/platforms:linux_x86_64"))
@@ -231,6 +231,36 @@ def image_unit_tests(name):
                 "image_runtime_dest matches a file exactly",
                 image_runtime_dest("dotnet", {"include": ["dotnet"], "strip": ""}, "/opt/dotnet"),
                 "/opt/dotnet/dotnet",
+            ),
+            expect_equal(
+                "the java runtime layer keeps the class modules",
+                image_runtime_dest("lib/modules", IMAGE_RUNTIME_LAYOUT["java"], "/opt/java"),
+                "/opt/java/lib/modules",
+            ),
+            expect_equal(
+                "the java runtime layer leaves out the JDK sources",
+                image_runtime_dest("lib/src.zip", IMAGE_RUNTIME_LAYOUT["java"], "/opt/java"),
+                None,
+            ),
+            expect_equal(
+                "image_app_runfile leaves out the managed runtime repository",
+                image_app_runfile("../+python+python_3_12_x86_64_unknown_linux_gnu/bin/python3", "+python+python_3_12_x86_64_unknown_linux_gnu"),
+                False,
+            ),
+            expect_equal(
+                "image_app_runfile keeps a repository that only shares the runtime's name prefix",
+                image_app_runfile("../+python+python_3_12_x86_64_unknown_linux_gnu_extra/x.py", "+python+python_3_12_x86_64_unknown_linux_gnu"),
+                True,
+            ),
+            expect_equal(
+                "image_app_runfile keeps the main repository",
+                image_app_runfile("app/server.py", "+python+python_3_12_x86_64_unknown_linux_gnu"),
+                True,
+            ),
+            expect_equal(
+                "image_app_runfile keeps everything without a runtime repository",
+                image_app_runfile("../+python+python_3_12_x86_64_unknown_linux_gnu/bin/python3", ""),
+                True,
             ),
         ],
     )

@@ -463,6 +463,40 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
     assert!(failed_collected.gap.is_some(), "{:?}", failed_collected.gap);
 }
 
+#[test]
+fn a_test_xml_over_the_artifact_limit_is_an_evidence_gap_naming_the_file() {
+    let dir = dx_test_scratch::tempdir("dx-exec-test-reports-capped-");
+    let xml = dir.path().join("test.xml");
+    fs::write(&xml, MINIMAL_TEST_XML).expect("xml");
+    let size = u64::try_from(MINIMAL_TEST_XML.len()).expect("size");
+    let mut events = coverage_run(&[("//a:t", "PASSED")]);
+    events.results[0].files = vec![dx_bep::TestResultFile {
+        name: "test.xml".to_owned(),
+        exec_path: xml,
+    }];
+    let summaries = super::summary_statuses(&events);
+    for (limit, cases) in [(size, 1usize), (size - 1, 0)] {
+        let collected = super::collect_test_xml(
+            &events,
+            &summaries,
+            &account::CappedArtifacts { limit },
+            Evidence::default(),
+            &mut Vec::new(),
+        );
+        let found: usize = collected.suites.iter().map(|suite| suite.1.len()).sum();
+        assert_eq!(found, cases, "limit {limit}");
+        if cases == 0 {
+            let gap = collected.gap.expect("an over-limit report is a gap");
+            assert!(
+                gap.contains("test.xml") && gap.contains(&format!("{size} bytes is over")),
+                "{gap}"
+            );
+        } else {
+            assert_eq!(collected.gap, None);
+        }
+    }
+}
+
 fn bep_line(event: &serde_json::Value) -> String {
     format!("{event}\n")
 }

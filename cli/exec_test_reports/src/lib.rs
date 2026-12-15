@@ -20,9 +20,9 @@ use dx_exec_core::common;
 use dx_exec_core::common::{
     BAZEL_NO_TESTS, CODE_COVERAGE_BELOW_MINIMUM, CODE_COVERAGE_EMPTY, CODE_COVERAGE_SOURCES,
     CODE_COVERAGE_SOURCES_INCOMPLETE, CODE_NO_COVERAGE_COLLECTOR, CODE_TESTS_FAILED,
-    CODE_TESTS_FILTERED, CODE_WORKSPACE_WITHOUT_TESTS, FsArtifacts, bazel_exit_event,
-    bazel_failure_code, bep_error_code, collect_output_account, emit_built, emit_event, kept_child,
-    report_dx_error, report_failed_with_next, write_report_document,
+    CODE_TESTS_FILTERED, CODE_WORKSPACE_WITHOUT_TESTS, bazel_exit_event, bazel_failure_code,
+    bep_error_code, collect_output_account, emit_built, emit_event, kept_child, report_dx_error,
+    report_failed_with_next, write_report_document,
 };
 use dx_exec_core::failure::CODE_NO_TESTS;
 use dx_exec_core::guidance;
@@ -35,8 +35,8 @@ use dx_output::Severity;
 
 use account::BAZEL_TESTS_FAILED;
 use account::{
-    Evidence, Summaries, account_stream, attach_log, evidence_gap, filtered_notice,
-    final_coverage_attempts, is_coverage_file, is_coverage_output, is_failed,
+    Evidence, REPORT_ARTIFACTS, Summaries, account_stream, attach_log, evidence_gap,
+    filtered_notice, final_coverage_attempts, is_coverage_file, is_coverage_output, is_failed,
     mark_superseded_attempts, outcome_for, parse_cases, read_or_record, result_where,
     results_document, stable_exec_path, summary_statuses, tally_cases,
 };
@@ -248,7 +248,7 @@ fn gather(
         *results_complete = true;
         return Err(no_tests_in_workspace(invocation.output, out, err, actions));
     }
-    let reader = FsArtifacts;
+    let reader = REPORT_ARTIFACTS;
     let mut evidence = Evidence::default();
     if let Some(problem) = stream_problem {
         evidence.record(problem);

@@ -5,6 +5,9 @@ use super::{
     Write, emit_built, notice_event, parse_test_xml, test_result_record,
 };
 use core::fmt::Write as _;
+use std::fs::File;
+use std::io;
+use std::io::Read as _;
 
 pub(super) const BAZEL_TESTS_FAILED: i32 = 3;
 
@@ -17,6 +20,37 @@ pub(super) const LOG_TAIL_LINES: usize = 40;
 pub(super) const LOG_TAIL_BYTES: usize = 8192;
 
 pub(super) const FILTERED_LABELS_SHOWN: usize = 3;
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct CappedArtifacts {
+    pub(super) limit: u64,
+}
+
+pub(super) const REPORT_ARTIFACTS: CappedArtifacts = CappedArtifacts { limit: 256 << 20 };
+
+impl ArtifactReader for CappedArtifacts {
+    #[inline]
+    fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>> {
+        let file = File::open(path)?;
+        let over = |size: u64| {
+            io::Error::other(format!(
+                "{size} bytes is over the {} byte limit for a test report artifact",
+                self.limit
+            ))
+        };
+        let size = file.metadata()?.len();
+        if size > self.limit {
+            return Err(over(size));
+        }
+        let mut bytes = Vec::new();
+        file.take(self.limit.saturating_add(1)).read_to_end(&mut bytes)?;
+        let read = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        if read > self.limit {
+            return Err(over(read));
+        }
+        Ok(bytes)
+    }
+}
 
 pub struct TestReportsRequest<'input> {
     pub actions: Option<ActionCounts>,

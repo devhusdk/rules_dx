@@ -1,6 +1,6 @@
 use super::{
-    Evidence, OutputMode, Path, Sources, TestOutcome, WorkflowVerb, Write, collect_lcov,
-    collect_test_xml, emit_outcome, mark_superseded_attempts, summary_statuses,
+    Evidence, OutputMode, Path, REPORT_ARTIFACTS, Sources, TestOutcome, WorkflowVerb, Write,
+    collect_lcov, collect_test_xml, emit_outcome, mark_superseded_attempts, summary_statuses,
 };
 use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
@@ -9,7 +9,6 @@ use core::time::Duration;
 use dx_bep::{
     BepError, OutputLocations, TestEventScan, complete_events, configured_test, finished_test,
 };
-use dx_exec_core::common::FsArtifacts;
 use std::fs::File;
 use std::io;
 use std::io::{Seek as _, SeekFrom};
@@ -250,7 +249,7 @@ impl<'input> LiveTests<'input> {
             collect_lcov(
                 &events,
                 &summaries,
-                &FsArtifacts,
+                &REPORT_ARTIFACTS,
                 Evidence::default(),
                 Sources::default(),
             )
@@ -259,7 +258,7 @@ impl<'input> LiveTests<'input> {
             collect_test_xml(
                 &events,
                 &summaries,
-                &FsArtifacts,
+                &REPORT_ARTIFACTS,
                 Evidence::default(),
                 &mut io::sink(),
             )

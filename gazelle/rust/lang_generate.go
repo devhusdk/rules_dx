@@ -207,9 +207,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		return language.GenerateResult{}
 	}
 	l.resolveRenamedProviders(args, manifest)
-	read := func(name string) ([]byte, error) {
+	sources := newCrateSources(func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)))
-	}
+	})
 	locked, err := l.lockedCratesOf(args.Config.RepoRoot, args.Rel, manifest)
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "%v", err)
@@ -229,7 +229,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			l.fail(common.InPackage(args.Rel), "rust: %s: Cargo target %s(%s) root %s does not exist", manifestPath, target.kind, target.name, target.path)
 			continue
 		}
-		tree, loadErr := LoadCrate(root, read, func(name string) bool { return existsSet[name] })
+		tree, loadErr := sources.load(root, func(name string) bool { return existsSet[name] })
 		if loadErr != nil {
 			l.fail(common.InPackage(args.Rel), "%v", loadErr)
 			continue
@@ -313,7 +313,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		}
 	}
 	if manifest.build != nil && !manifest.build.disabled {
-		l.emitBuildScript(args, manifestPath, manifest, existsSet, read, owners, &result)
+		l.emitBuildScript(args, manifestPath, manifest, existsSet, sources, owners, &result)
 	}
 	if len(l.errors) > 0 {
 		return language.GenerateResult{}
@@ -517,7 +517,7 @@ func wantsUnitTest(target cargoTarget, tree map[string]*FileFacts) bool {
 	return hasUnitTests(tree)
 }
 
-func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath string, manifest *cargoManifest, existsSet map[string]bool, read func(string) ([]byte, error), owners map[string]sourceOwner, result *language.GenerateResult) {
+func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath string, manifest *cargoManifest, existsSet map[string]bool, sources *crateSources, owners map[string]sourceOwner, result *language.GenerateResult) {
 	scriptName, err := BuildScriptName(manifest.packageName)
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
@@ -528,7 +528,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 		l.fail(common.InPackage(args.Rel), "rust: %s: build script %s does not exist", manifestPath, manifest.build.path)
 		return
 	}
-	tree, loadErr := LoadCrate(root, read, func(name string) bool { return existsSet[name] })
+	tree, loadErr := sources.load(root, func(name string) bool { return existsSet[name] })
 	if loadErr != nil {
 		l.fail(common.InPackage(args.Rel), "%v", loadErr)
 		return

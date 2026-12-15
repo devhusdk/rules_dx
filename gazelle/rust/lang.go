@@ -310,6 +310,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		existsSet[name] = true
 	}
 	exists := func(name string) bool { return existsSet[name] }
+	sources := newCrateSources(read)
 
 	trees := make(map[string]map[string]*FileFacts)
 	owners := make(map[string]sourceOwner)
@@ -317,7 +318,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		if root == "" {
 			continue
 		}
-		tree, loadErr := LoadCrate(root, read, exists)
+		tree, loadErr := sources.load(root, exists)
 		if loadErr != nil {
 			l.fail(common.InPackage(args.Rel), "%v", loadErr)
 			return language.GenerateResult{}

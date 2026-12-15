@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/rules_rs, not posted
+Upstream: hermeticbuild/rules_rs#431
 --- a/rs/toolchains/declare_rustc_toolchains.bzl
 +++ b/rs/toolchains/declare_rustc_toolchains.bzl
 @@ -330,10 +330,10 @@

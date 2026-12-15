@@ -11,7 +11,7 @@ const TABLE_MAGIC: [u8; 4] = *b"DXDT";
 const CACHE_MAGIC: [u8; 4] = *b"DXSC";
 const FORMAT_VERSION: u8 = 1;
 const RACY_WINDOW_NANOS: u64 = 2_000_000_000;
-const HASH_CHUNK: usize = 64;
+const MIN_CHUNK: usize = 64;
 const FLAG_EXEC: u8 = 1;
 const FLAG_LINK: u8 = 2;
 
@@ -51,6 +51,12 @@ struct Stamp {
     size: u64,
     mtime: u64,
     inode: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Probe {
+    Link(String),
+    File(PathBuf, Stamp, bool),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -239,8 +245,11 @@ impl StatCache {
 pub fn scan(root: &Path) -> Result<Table, DigestTableError> {
     let path = dx_path::state::digest_stat_cache_path(root);
     let mut cache = StatCache::load(&path);
-    let (table, _stats) = scan_with(root, &mut cache, SystemTime::now())?;
-    drop(cache.store(&path));
+    let known = cache.files.len();
+    let (table, stats) = scan_with(root, &mut cache, SystemTime::now())?;
+    if stats.hashed > 0 || stats.reused != known {
+        drop(cache.store(&path));
+    }
     Ok(table)
 }
 
@@ -306,32 +315,20 @@ pub fn scan_with(
     let scanned = nanos(now);
     let mut files = Vec::new();
     let mut entries = Vec::new();
-    for rel in crate::tree_paths(root) {
-        let full = root.join(&rel);
-        let Some(meta) = ok_or_vanished(&full, fs::symlink_metadata(&full))? else {
-            continue;
-        };
-        if meta.file_type().is_symlink() {
-            let Some(target) = ok_or_vanished(&full, fs::read_link(&full))? else {
-                continue;
-            };
-            let target = target.to_string_lossy().into_owned();
-            let digest = combine(&[0; DIGEST_LEN], false, Some(&target));
-            entries.push((
-                rel,
-                Entry {
-                    digest,
-                    exec: false,
-                    link: Some(target),
-                },
-            ));
-        } else {
-            let stamp = Stamp {
-                size: meta.len(),
-                mtime: meta.modified().map_or(0, nanos),
-                inode: os_fs::inode(&meta),
-            };
-            files.push((rel, full, stamp, os_fs::is_executable(&meta)));
+    for (rel, probe) in probe_all(root, crate::tree_paths(root), workers())? {
+        match probe {
+            Probe::Link(target) => {
+                let digest = combine(&[0; DIGEST_LEN], false, Some(&target));
+                entries.push((
+                    rel,
+                    Entry {
+                        digest,
+                        exec: false,
+                        link: Some(target),
+                    },
+                ));
+            }
+            Probe::File(full, stamp, exec) => files.push((rel, full, stamp, exec)),
         }
     }
     let mut stats = ScanStats::default();
@@ -369,15 +366,24 @@ fn file_entry(content: &RawDigest, exec: bool) -> Entry {
 
 type Hashed = (String, Stamp, bool, RawDigest);
 
-fn hash_all(pending: &[(String, PathBuf, Stamp, bool)]) -> Result<Vec<Hashed>, DigestTableError> {
-    let workers = thread::available_parallelism().map_or(1, usize::from);
-    let chunk = pending.len().div_ceil(workers).max(HASH_CHUNK);
-    let mut out = Vec::with_capacity(pending.len());
+fn workers() -> usize {
+    thread::available_parallelism().map_or(1, usize::from)
+}
+
+fn in_chunks<T, R, F>(items: &[T], workers: usize, work: F) -> Result<Vec<R>, DigestTableError>
+where
+    T: Sync,
+    R: Send,
+    F: Fn(&T) -> Result<R, DigestTableError> + Sync,
+{
+    let chunk = items.len().div_ceil(workers.max(1)).max(MIN_CHUNK);
+    let work = &work;
     thread::scope(|scope| {
-        let handles: Vec<_> = pending
+        let handles: Vec<_> = items
             .chunks(chunk)
-            .map(|batch| scope.spawn(move || hash_batch(batch)))
+            .map(|batch| scope.spawn(move || batch.iter().map(work).collect::<Result<Vec<R>, _>>()))
             .collect();
+        let mut out = Vec::with_capacity(items.len());
         for handle in handles {
             match handle.join() {
                 Ok(done) => out.extend(done?),
@@ -388,14 +394,45 @@ fn hash_all(pending: &[(String, PathBuf, Stamp, bool)]) -> Result<Vec<Hashed>, D
     })
 }
 
-fn hash_batch(batch: &[(String, PathBuf, Stamp, bool)]) -> Result<Vec<Hashed>, DigestTableError> {
-    let mut out = Vec::with_capacity(batch.len());
-    for (rel, full, stamp, exec) in batch {
-        if let Some(content) = ok_or_vanished(full, dx_digest::blake3_file(full))? {
-            out.push((rel.clone(), *stamp, *exec, content));
-        }
+fn probe_all(
+    root: &Path,
+    rels: Vec<String>,
+    workers: usize,
+) -> Result<Vec<(String, Probe)>, DigestTableError> {
+    let probes = in_chunks(&rels, workers, |rel| probe(root.join(rel)))?;
+    Ok(rels
+        .into_iter()
+        .zip(probes)
+        .filter_map(|(rel, probe)| Some((rel, probe?)))
+        .collect())
+}
+
+fn probe(full: PathBuf) -> Result<Option<Probe>, DigestTableError> {
+    let Some(meta) = ok_or_vanished(&full, fs::symlink_metadata(&full))? else {
+        return Ok(None);
+    };
+    if meta.file_type().is_symlink() {
+        let target = ok_or_vanished(&full, fs::read_link(&full))?;
+        return Ok(target.map(|target| Probe::Link(target.to_string_lossy().into_owned())));
     }
-    Ok(out)
+    let stamp = Stamp {
+        size: meta.len(),
+        mtime: meta.modified().map_or(0, nanos),
+        inode: os_fs::inode(&meta),
+    };
+    let exec = os_fs::is_executable(&meta);
+    Ok(Some(Probe::File(full, stamp, exec)))
+}
+
+fn hash_all(pending: &[(String, PathBuf, Stamp, bool)]) -> Result<Vec<Hashed>, DigestTableError> {
+    let contents = in_chunks(pending, workers(), |entry| {
+        ok_or_vanished(&entry.1, dx_digest::blake3_file(&entry.1))
+    })?;
+    Ok(pending
+        .iter()
+        .zip(contents)
+        .filter_map(|((rel, _, stamp, exec), content)| Some((rel.clone(), *stamp, *exec, content?)))
+        .collect())
 }
 
 fn ok_or_vanished<T>(path: &Path, result: io::Result<T>) -> Result<Option<T>, DigestTableError> {

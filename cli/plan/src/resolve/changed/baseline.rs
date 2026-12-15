@@ -79,7 +79,7 @@ pub struct ModuleState {
     pub repos: RepoDigests,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Deserialize)]
 struct Extras {
     builds: BTreeMap<String, String>,
     config: String,
@@ -87,6 +87,28 @@ struct Extras {
     outside: BTreeMap<String, String>,
     rules: Option<RuleDigests>,
     unverified: Unverified,
+}
+
+#[derive(Debug, Serialize)]
+struct BorrowedExtras<'a> {
+    builds: &'a BTreeMap<String, String>,
+    config: &'a str,
+    module: &'a ModuleState,
+    outside: &'a BTreeMap<String, String>,
+    rules: Option<&'a RuleDigests>,
+    unverified: &'a Unverified,
+}
+
+impl BorrowedExtras<'_> {
+    fn encode(&self, table: &Table) -> Vec<u8> {
+        let table = table.encode();
+        let mut out = MAGIC.to_vec();
+        out.push(VERSION);
+        out.extend_from_slice(&(table.len() as u64).to_le_bytes());
+        out.extend_from_slice(&table);
+        out.extend_from_slice(&serde_json::to_vec(self).unwrap_or_default());
+        out
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -104,21 +126,15 @@ impl Baseline {
     #[inline]
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
-        let table = self.table.encode();
-        let extras = Extras {
-            builds: self.builds.clone(),
-            config: self.config.clone(),
-            module: self.module.clone(),
-            outside: self.outside.clone(),
-            rules: self.rules.clone(),
-            unverified: self.unverified.clone(),
-        };
-        let mut out = MAGIC.to_vec();
-        out.push(VERSION);
-        out.extend_from_slice(&(table.len() as u64).to_le_bytes());
-        out.extend_from_slice(&table);
-        out.extend_from_slice(&serde_json::to_vec(&extras).unwrap_or_default());
-        out
+        BorrowedExtras {
+            builds: &self.builds,
+            config: &self.config,
+            module: &self.module,
+            outside: &self.outside,
+            rules: self.rules.as_ref(),
+            unverified: &self.unverified,
+        }
+        .encode(&self.table)
     }
 
     #[inline]
@@ -190,11 +206,7 @@ pub fn head_state(
             known.module
         } else {
             let module = module_state(workspace, runner, startup_options)?;
-            last.save(&Baseline {
-                module: module.clone(),
-                table: table.clone(),
-                ..Baseline::default()
-            });
+            last.save(&module, &table);
             module
         }
     };
@@ -237,12 +249,20 @@ impl ModuleHead {
         Baseline::decode(body).ok()
     }
 
-    fn save(&self, head: &Baseline) {
+    fn save(&self, module: &ModuleState, table: &Table) {
         let Some(key) = self.key.as_deref() else {
             return;
         };
         let mut content = format!("{key}\n").into_bytes();
-        content.extend_from_slice(&head.encode());
+        let head = BorrowedExtras {
+            builds: &BTreeMap::new(),
+            config: "",
+            module,
+            outside: &BTreeMap::new(),
+            rules: None,
+            unverified: &Unverified::new(),
+        };
+        content.extend_from_slice(&head.encode(table));
         let saved = self
             .path
             .parent()

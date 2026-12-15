@@ -3,8 +3,8 @@ use super::baseline::{
     compare, head_state,
 };
 use super::repo_digest::{RepoDigests, repo_digests};
-use crate::resolve::{FakeQuery, NeverQuery};
-use alloc::collections::BTreeMap;
+use crate::resolve::{FakeQuery, NeverQuery, RuleDigests};
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_test_scratch::write;
 use dx_testing::cli::strings;
@@ -59,7 +59,14 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
             "filegroup(name = \"a\")\n".to_owned(),
         )]),
         config: "c".to_owned(),
+        outside: BTreeMap::from([("../shared".to_owned(), "d".to_owned())]),
+        rules: Some(RuleDigests {
+            digests: BTreeMap::from([("//pkg:a".to_owned(), "r".to_owned())]),
+            toolchains: BTreeSet::from(["//pkg:tc".to_owned()]),
+            package_groups: Some(BTreeMap::from([("//pkg:g".to_owned(), "g".to_owned())])),
+        }),
         table: table(scratch.path()),
+        unverified: BTreeMap::from([("test".to_owned(), strings(&["//pkg:a"]))]),
         ..state(&[(HUB, "1")])
     };
     let blob = baseline.encode();

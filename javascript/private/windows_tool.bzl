@@ -7,10 +7,11 @@ visibility(["//astro/...", "//javascript/...", "//typescript/..."])
 
 _LAUNCHER = "\r\n".join([
     "@echo off",
-    "if defined RUNFILES_MANIFEST_FILE goto run",
+    "if defined RUNFILES_MANIFEST_FILE if exist \"%RUNFILES_MANIFEST_FILE%\" goto run",
     "set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles_manifest\"",
     "if exist \"%~f0.runfiles\\MANIFEST\" set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles\\MANIFEST\"",
     "if exist \"%RUNFILES_MANIFEST_FILE%\" goto run",
+    "set \"RUNFILES_MANIFEST_FILE=\"",
     "set \"RUNFILES_DIR=%~f0.runfiles\"",
     ":run",
     "if not exist \"%~dp0{tool}\" goto runfiles",
@@ -47,7 +48,7 @@ def _windows_js_tool_launcher_impl(ctx):
 
 windows_js_tool_launcher = rule(
     implementation = _windows_js_tool_launcher_impl,
-    doc = "Runs a js_binary tool on Windows with RUNFILES_MANIFEST_FILE set to the launcher's runfiles manifest, or with RUNFILES_DIR set to its runfiles directory when a sandbox stages only that directory.",
+    doc = "Runs a js_binary tool on Windows with RUNFILES_MANIFEST_FILE set to the launcher's runfiles manifest, or with RUNFILES_DIR set to its runfiles directory and RUNFILES_MANIFEST_FILE unset when a sandbox stages only that directory.",
     attrs = {
         "tool": attr.label(
             doc = "The js_binary to run.",

@@ -110,6 +110,19 @@ func TestOwns(t *testing.T) {
 	}
 }
 
+func TestImportsPublishAppName(t *testing.T) {
+	app := rule.NewRule(AppKind, AppTarget)
+	app.SetAttr("srcs", []string{"src/kv_base.erl", "src/kv_base.hrl"})
+	app.SetAttr("app_name", "kv_base")
+	var got []string
+	for _, spec := range NewLanguage().(*erlangLang).Imports(nil, app, nil) {
+		got = append(got, spec.Imp)
+	}
+	if want := []string{"kv_base", "app:kv_base"}; !slices.Equal(got, want) {
+		t.Errorf("Imports = %v, want %v", got, want)
+	}
+}
+
 func TestSymlinkedSrcKeepsErlangApp(t *testing.T) {
 	root := t.TempDir()
 	shared := filepath.Join(root, "shared", "src")

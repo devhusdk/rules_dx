@@ -62,11 +62,20 @@ func NewLanguage() language.Language {
 	})}
 }
 
+// appImport is the index key an erlang_app's app_name is published under, so
+// -include_lib("app/include/x.hrl") resolves to it. Module names are atoms,
+// which cannot contain ':', so the two key spaces never collide.
+func appImport(app string) string { return "app:" + app }
+
 func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Name() == "" {
 		return nil
 	}
-	return l.SingleLang.Imports(c, r, f)
+	specs := l.SingleLang.Imports(c, r, f)
+	if app := r.AttrString("app_name"); r.Kind() == AppKind && app != "" {
+		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: appImport(app)})
+	}
+	return specs
 }
 
 func listSources(root, dir string, keep func(string) bool) ([]string, error) {
@@ -232,7 +241,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	for _, src := range generated {
 		defined[strings.TrimSuffix(path.Base(src), filepath.Ext(src))] = true
 	}
-	var imports, extraApps []string
+	var imports []common.ImportRef
+	var extraApps []string
 	apps := map[string]bool{}
 	for _, m := range refs.Modules {
 		if defined[m] {
@@ -242,11 +252,18 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			apps[app] = true
 			continue
 		}
-		imports = append(imports, m)
+		imports = append(imports, common.ImportRef{Spec: m, Root: m})
 	}
 	for _, a := range refs.Apps {
-		if IsOTPApp(a) {
+		switch {
+		case IsOTPApp(a):
 			apps[a] = true
+		case a != meta.Name:
+			// The headers of another app reach erlc only through a dep on its
+			// erlang_app. An app nothing indexes or maps (# gazelle:resolve
+			// erlang app:<name> <label>) stays optional, as before.
+			key := appImport(a)
+			imports = append(imports, common.ImportRef{Spec: key, Root: key, Optional: true})
 		}
 	}
 	for a := range apps {
@@ -291,7 +308,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Imports = append(result.Imports, common.WrapImportSet(nil))
 	}
 	result.Gen = append(result.Gen, r)
-	result.Imports = append(result.Imports, common.WrapImportSet(imports))
+	result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
 	if len(eunits) > 0 {
 		for _, t := range eunitRules(meta, name, eunits) {
 			result.Gen = append(result.Gen, t)

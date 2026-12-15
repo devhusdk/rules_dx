@@ -1,0 +1,1 @@
+-define(KV_USER_NAME, kv_user).

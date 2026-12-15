@@ -109,6 +109,19 @@ fn buildable_drops_manual_rules_unless_named_but_keeps_opt_in_rules() {
 }
 
 #[test]
+fn still_selects_drops_manual_rules_but_keeps_opt_in_rules() {
+    let graph = graph(&[
+        rule("//a:lib", &[], &[]),
+        rule("//a:hand", &["//a:lib"], &["manual"]),
+        rule("//a:all_hosts", &["//a:lib"], &["dx-clippy-all-hosts"]),
+    ]);
+    assert!(graph.still_selects("//a:lib"));
+    assert!(graph.still_selects("//a:all_hosts"));
+    assert!(!graph.still_selects("//a:hand"));
+    assert!(!graph.still_selects("//a:gone"));
+}
+
+#[test]
 fn top_level_drops_manual_rules_unless_named() {
     let graph = graph(&[
         rule("//a:one", &[], &[]),

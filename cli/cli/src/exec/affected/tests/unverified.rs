@@ -59,6 +59,23 @@ fn a_failed_test_is_selected_again_until_a_run_sees_it_pass() {
 }
 
 #[test]
+fn a_listed_manual_target_is_not_selected_again() {
+    let dir = repo();
+    let root = dir.path();
+    write(root, "a/a.txt", "changed\n").unwrap();
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    seed_baseline(root, &invocation);
+    let runner = answers();
+    let failed = record(&[
+        json!({"event": "test_outcome", "target": "//a:t", "outcome": "failed"}),
+        json!({"event": "test_outcome", "target": "//a:m", "outcome": "failed"}),
+    ]);
+    let _first = resolve_then_save(&invocation, root, &runner, 3, &failed);
+    let again = resolve_then_save(&invocation, root, &runner, 0, &RunRecord::default());
+    assert_eq!(again.targets, ["//a:t"]);
+}
+
+#[test]
 fn a_red_run_without_observed_results_keeps_every_selected_target() {
     let dir = repo();
     let root = dir.path();

@@ -221,7 +221,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 
 ## libfuzzer_dotnet
 
-`macos_section.patch` puts the extra counters of `libfuzzer-dotnet.cc` in `__DATA,__libfuzz_extra` on macOS. `snprintf.patch` replaces the deprecated `sprintf` call with `snprintf`. Both apply to the `dx_libfuzzer_dotnet` archive.
+`macos_section.patch` puts the extra counters of `libfuzzer-dotnet.cc` in `__DATA,__libfuzz_extra` on macOS. `snprintf.patch` replaces the deprecated `sprintf` call with `snprintf`. `remove_shm_after_handshake.patch` marks the shared memory segment for removal once the .NET child has attached, so a crash or timeout does not leak it. All three apply to the `dx_libfuzzer_dotnet` archive.
 
 ## capnproto
 

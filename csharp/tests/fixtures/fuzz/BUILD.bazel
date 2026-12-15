@@ -6,6 +6,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("//csharp:defs.bzl", "csharp_fuzz_test", "csharp_library")
 load("//dotnet/private:sharpfuzz_check.bzl", "dx_sharpfuzz_transitive_test")
+load("//rust:defs.bzl", "rust_test")
 
 package(
     default_testonly = True,
@@ -42,6 +43,37 @@ dx_fuzz_run_test(
         "@platforms//os:linux",
         "@platforms//os:macos",
     ]),
+)
+
+csharp_fuzz_test(
+    name = "shm_fuzz",
+    srcs = ["ShmHarness.cs"],
+    deps = [":parser"],
+)
+
+rust_test(
+    name = "shm_release_test",
+    timeout = "moderate",
+    srcs = ["shm_release_test.rs"],
+    crate_root = "shm_release_test.rs",
+    data = [
+        "corpus/planted",
+        ":shm_fuzz",
+        "@rules_dx//dotnet/private/fuzz:libfuzzer_dotnet",
+    ],
+    env = {
+        "CRASH_INPUT": "$(rootpath corpus/planted)",
+        "LIBFUZZER_DOTNET": "$(rootpath @rules_dx//dotnet/private/fuzz:libfuzzer_dotnet)",
+        "SHM_TARGET": "$(rootpath :shm_fuzz)",
+    },
+    target_compatible_with = only_on([
+        "@platforms//os:linux",
+        "@platforms//os:macos",
+    ]),
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 csharp_library(

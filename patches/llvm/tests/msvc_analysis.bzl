@@ -61,6 +61,7 @@ _PLATFORM = {"//command_line_option:platforms": [_MSVC]}
 _FUZZER = str(Label("@llvm//config:fuzzer"))
 _ASAN = str(Label("@llvm//config:asan"))
 _COVERAGE = {"//command_line_option:collect_code_coverage": True, "//command_line_option:experimental_use_llvm_covmap": True}
+_NO_COVERAGE = {"//command_line_option:collect_code_coverage": False}
 
 def _facts_of(ctx):
     return ctx.attr.target_under_test[0][FactsInfo]
@@ -94,7 +95,7 @@ staged_plain_test = platform_analysistest(
     _staged_impl,
     attrs = _STAGED_ATTRS,
     extra_target_under_test_aspects = [facts],
-    config_settings = _PLATFORM,
+    config_settings = dict(_PLATFORM, **_NO_COVERAGE),
 )
 
 def _libfuzzer_headers_impl(ctx):

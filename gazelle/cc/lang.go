@@ -144,6 +144,16 @@ func qtLibraryAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) e
 	return nil
 }
 
+func (l lexed) resolvableIncludes(c *config.Config) []string {
+	imports := slices.Clone(l.quoted)
+	for _, inc := range l.systems {
+		if common.MappedByOverride(c, languageName, inc.Path) && !slices.Contains(imports, inc.Path) {
+			imports = append(imports, inc.Path)
+		}
+	}
+	return imports
+}
+
 func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, parsed lexCache, rep common.Reporter) language.GenerateResult {
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
@@ -156,16 +166,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		DefinesMain:  func(content []byte) bool { return parsed.get(content).main },
 		MainRule:     "cc_binary",
 		MainPhrase:   "main-defining sources",
-		ParseImports: func(content []byte) []string {
-			l := parsed.get(content)
-			imports := slices.Clone(l.quoted)
-			for _, inc := range l.systems {
-				if common.MappedByOverride(args.Config, languageName, inc.Path) && !slices.Contains(imports, inc.Path) {
-					imports = append(imports, inc.Path)
-				}
-			}
-			return imports
-		},
+		ParseImports: func(content []byte) []string { return parsed.get(content).resolvableIncludes(args.Config) },
 		MakeRule: func(name string, sources []string, headers []string) *rule.Rule {
 			r := rule.NewRule(LibraryKind, name)
 			if len(sources) > 0 {

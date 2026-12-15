@@ -83,7 +83,7 @@ func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Report
 			rep.Fail(common.InPackage(args.Rel), "cc: %s: %s defines main; thin cuda_binary entries stay handwritten, so split main-defining sources into their own directory before adopting generation", args.Rel, f)
 			continue
 		}
-		for _, inc := range l.quoted {
+		for _, inc := range l.resolvableIncludes(args.Config) {
 			if !seen[inc] {
 				seen[inc] = true
 				imports = append(imports, inc)

@@ -402,7 +402,7 @@ pub(super) fn find(
                     root,
                     &named_in_deps(target, eco, &path, &graph),
                 )
-                .map_err(|error| depcheck_failed(manifest, None, &error))?,
+                .map_err(|error| depcheck_failed(workspace, manifest, None, &error))?,
             };
             for dep in found {
                 let wanted = match target.request {
@@ -428,19 +428,23 @@ pub(super) fn find(
 }
 
 fn depcheck_failed(
+    workspace: &Path,
     manifest: &str,
     lock: Option<&str>,
     error: &dx_depcheck::DepcheckError,
 ) -> dx_adopt::AdoptError {
-    use dx_depcheck::DepcheckError::{LockIo, LockJson, LockParse, LockRegex, LockToml};
-    let path = match (error, lock) {
-        (LockIo(_) | LockJson(_) | LockParse(_) | LockRegex(_) | LockToml(_), Some(lock)) => lock,
-        _ => manifest,
+    use dx_depcheck::DepcheckError::{LockIo, LockJson, LockParse, LockRegex, LockToml, SourcesIo};
+    let (path, detail) = match (error, lock) {
+        (&SourcesIo { ref path, ref source }, _) => (
+            posix(path.strip_prefix(workspace).unwrap_or(path)),
+            format!("unreadable sources: {source}"),
+        ),
+        (&(LockIo(_) | LockJson(_) | LockParse(_) | LockRegex(_) | LockToml(_)), Some(lock)) => {
+            (lock.to_owned(), error.to_string())
+        }
+        _ => (manifest.to_owned(), error.to_string()),
     };
-    dx_adopt::AdoptError::ReadFile {
-        detail: error.to_string(),
-        path: path.to_owned(),
-    }
+    dx_adopt::AdoptError::ReadFile { detail, path }
 }
 
 fn lock_file_name(set: &ResolvedSet) -> Result<&'static str, dx_adopt::AdoptError> {
@@ -493,8 +497,9 @@ pub(super) fn find_missing(
                 ),
                 _ => dx_depcheck::find_missing_go(&path, root, &excepted),
             };
-            let found_next = found
-                .map_err(|error| depcheck_failed(manifest, lock.map(String::as_str), &error))?;
+            let found_next = found.map_err(|error| {
+                depcheck_failed(workspace, manifest, lock.map(String::as_str), &error)
+            })?;
             let dir = Path::new(manifest)
                 .parent()
                 .unwrap_or_else(|| Path::new(""));
@@ -1201,6 +1206,22 @@ mod tests {
             unreadable_path(find_missing(root, &resolved, &NoQuery, &[])),
             format!("rs/{lock}")
         );
+    }
+
+    #[test]
+    fn an_unreadable_source_fails_naming_the_source_not_the_manifest() {
+        let workspace = Path::new("ws");
+        let error = dx_depcheck::DepcheckError::SourcesIo {
+            path: workspace.join("rs").join("src").join("lib.rs"),
+            source: std::io::Error::other("denied"),
+        };
+        match depcheck_failed(workspace, "rs/Cargo.toml", Some("rs/Cargo.lock"), &error) {
+            dx_adopt::AdoptError::ReadFile { path, detail } => {
+                assert_eq!(path, "rs/src/lib.rs");
+                assert_eq!(detail, "unreadable sources: denied");
+            }
+            other => panic!("want a ReadFile error, got {other:?}"),
+        }
     }
 
     #[test]

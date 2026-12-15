@@ -210,3 +210,16 @@ fn verify_keeps_the_base_probe_set_without_failures_or_coverage() {
     );
     verify(&good_evidence()).unwrap();
 }
+
+#[test]
+fn coverage_exclusions_close_in_the_module_that_opens_them() {
+    for (path, source) in [
+        ("lib.rs", include_str!("../lib.rs")),
+        ("qualify.rs", include_str!("../qualify.rs")),
+        ("session.rs", include_str!("../session.rs")),
+    ] {
+        if let Err(error) = dx_lcov::find_ignores(path, source) {
+            panic!("{path}: {error}");
+        }
+    }
+}

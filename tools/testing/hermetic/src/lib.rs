@@ -1,5 +1,3 @@
-// LCOV_EXCL_STOP - reason: end isolated qualification, issue: 1758
-
 mod constants;
 mod evidence;
 mod isolation;

@@ -1350,7 +1350,7 @@ def _unsupported_platform_impl(env, target):
 
 _unsupported_platform_test = platform_target_test(
     _unsupported_platform_impl,
-    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:macos_arm64"))},
+    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:macos_x86_64"))},
     cross_tests = True,
 )
 

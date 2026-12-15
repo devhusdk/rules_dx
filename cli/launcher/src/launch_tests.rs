@@ -378,6 +378,32 @@ fn command_removes_unset_names_and_sets_runfiles() {
 }
 
 #[test]
+fn command_drops_the_other_runfiles_variables() {
+    let plan = Plan {
+        args: Vec::new(),
+        program: PathBuf::from("prog"),
+    };
+    let removed = |built: &Command, name: &str| {
+        built
+            .get_envs()
+            .any(|pair| pair == (OsStr::new(name), None::<&OsStr>))
+    };
+    let tree = command(&plan, &[], &[], ("RUNFILES_DIR", PathBuf::from("/r")), &[]);
+    assert!(removed(&tree, "RUNFILES_MANIFEST_FILE"));
+    assert!(removed(&tree, "RUNFILES_MANIFEST_ONLY"));
+    assert!(!removed(&tree, "RUNFILES_DIR"));
+    let manifest = command(
+        &plan,
+        &[],
+        &[],
+        ("RUNFILES_MANIFEST_FILE", PathBuf::from("/m")),
+        &[],
+    );
+    assert!(removed(&manifest, "RUNFILES_DIR"));
+    assert!(!removed(&manifest, "RUNFILES_MANIFEST_FILE"));
+}
+
+#[test]
 fn run_scrubs_unset_variables() {
     let scratch = dx_test_scratch::tempdir("exec_launcher_unset_");
     let dir = scratch.path().to_path_buf();

@@ -366,6 +366,14 @@ pub(crate) fn command(
         let _removed: &mut Command = command.env_remove(name);
     }
     let _envs: &mut Command = command.envs(env.iter().map(|pair| (&pair.0, &pair.1)));
+    let stale: &[&str] = if runfiles.0 == "RUNFILES_DIR" {
+        &["RUNFILES_MANIFEST_FILE", "RUNFILES_MANIFEST_ONLY"]
+    } else {
+        &["RUNFILES_DIR"]
+    };
+    for name in stale {
+        let _removed: &mut Command = command.env_remove(name);
+    }
     let _runfiles: &mut Command = command.env(runfiles.0, runfiles.1);
     command
 }

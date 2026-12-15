@@ -46,6 +46,8 @@ fn isolate(command: &mut Command) {
     static SANDBOX: OnceLock<dx_test_scratch::TempDir> = OnceLock::new();
     let sandbox = SANDBOX.get_or_init(|| dx_test_scratch::tempdir("worktree-git"));
     let _unused2 = dx_test_git::isolate_git(command, sandbox.path());
+    let scratch = sandbox.path().parent().unwrap_or_else(|| sandbox.path());
+    let _ceiling = command.env("GIT_CEILING_DIRECTORIES", scratch);
 }
 
 fn command(cwd: &Path) -> Command {

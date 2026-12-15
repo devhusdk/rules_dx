@@ -53,8 +53,8 @@ pub(crate) fn from_env(env_get: &dyn Fn(&str) -> Option<String>, os: Os) -> Opti
                 .join("Caches")
                 .join("bazelisk"),
             _ => set("XDG_CACHE_HOME")
+                .filter(|cache| cache.starts_with('/'))
                 .map(PathBuf::from)
-                .filter(|cache| cache.is_absolute())
                 .or_else(|| set("HOME").map(|home| PathBuf::from(home).join(".cache")))?
                 .join("bazelisk"),
         }

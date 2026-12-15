@@ -113,7 +113,12 @@ def aspect_direct_maps_or_error(direct_sources, what):
     direct_paths = {}
     path_to_file = {}
     for class_id in direct_sources.keys():
-        files = [f for f in direct_sources[class_id].to_list() if is_workspace_file(f)]
+        files = []
+        for f in direct_sources[class_id].to_list():
+            if type(f) != "File":
+                return ([], {}, {}, {}, what + ": QualitySourcesInfo class '" + class_id + "' holds a non-File member: " + type(f))
+            if is_workspace_file(f):
+                files.append(f)
         if len(files) == 0:
             continue
         direct_files[class_id] = files

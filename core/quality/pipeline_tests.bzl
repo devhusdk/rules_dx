@@ -2,7 +2,7 @@
 
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":adapters.bzl", "SYNTHETIC_ADAPTERS", "SYNTHETIC_CLASS_TO_FAMILY", "adapter_supported_classes")
-load(":pipeline.bzl", "aspect_capability_blocked", "depset_subject_paths", "drop_pipeline_tool", "file_subject_paths", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "pipeline_tool_error", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "runfiles_subject_paths", "stage_sources", "target_subject_classes", "upstream_tags")
+load(":pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps_or_error", "depset_subject_paths", "drop_pipeline_tool", "file_subject_paths", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "pipeline_tool_error", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "runfiles_subject_paths", "stage_sources", "target_subject_classes", "upstream_tags")
 
 visibility(["//core/quality/tests"])
 
@@ -155,6 +155,11 @@ def pipeline_unit_tests(name):
                     SYNTHETIC_ADAPTERS,
                 ),
                 [],
+            ),
+            expect_equal(
+                "aspect_direct_maps_or_error names a class holding a non-File member, which QualitySourcesInfo construction no longer flattens to find",
+                aspect_direct_maps_or_error({"rust": depset(["src/lib.rs"])}, "t"),
+                ([], {}, {}, {}, "t: QualitySourcesInfo class 'rust' holds a non-File member: string"),
             ),
             expect_equal(
                 "stage_sources unions and sorts exact subsets",

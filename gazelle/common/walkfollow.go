@@ -16,6 +16,9 @@ func WalkFollow(fsys fs.FS, root string, fn func(name string, dir bool) error) e
 	if err != nil {
 		return err
 	}
+	if !info.IsDir() {
+		return nil
+	}
 	return walkFollow(fsys, root, []fs.FileInfo{info}, fn)
 }
 

@@ -130,6 +130,16 @@ func TestWalkFollowMissingRootIsEmpty(t *testing.T) {
 	}
 }
 
+func TestWalkFollowFileRootIsEmpty(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "src"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := walked(t, os.DirFS(dir), "src", ""); len(got) != 0 {
+		t.Errorf("walk = %v, want nothing", got)
+	}
+}
+
 func TestWalkFollowReturnsCallbackErrors(t *testing.T) {
 	root := linkedTree(t)
 	stop := errors.New("stop")

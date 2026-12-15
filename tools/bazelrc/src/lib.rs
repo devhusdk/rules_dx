@@ -661,7 +661,12 @@ pub fn prepend_import(text: &str) -> String {
         out.push_str(eol);
         out.push_str(rest);
     }
-    if !rest.lines().any(|line| line.contains(USER_BAZELRC)) {
+    let user_imported = joined_lines(rest).lines().any(|raw| {
+        let line = raw.trim();
+        let body = line.strip_prefix('#').map_or(line, str::trim);
+        workspace_import(body).as_deref() == Some(USER_BAZELRC)
+    });
+    if !user_imported {
         if !rest.is_empty() && !rest.ends_with('\n') {
             out.push_str(eol);
         }
@@ -672,13 +677,6 @@ pub fn prepend_import(text: &str) -> String {
     out
 }
 
-fn unquote(word: &str) -> &str {
-    ['"', '\'']
-        .into_iter()
-        .find_map(|quote| word.strip_prefix(quote)?.strip_suffix(quote))
-        .unwrap_or(word)
-}
-
 fn joined_lines(text: &str) -> String {
     text.strip_prefix('\u{feff}')
         .unwrap_or(text)
@@ -686,28 +684,51 @@ fn joined_lines(text: &str) -> String {
         .replace("\\\n", "")
 }
 
-#[must_use]
-#[inline]
-pub fn workspace_import(line: &str) -> Option<String> {
-    let rest = line
-        .strip_prefix("import")
-        .or_else(|| line.strip_prefix("try-import"))?;
-    if !rest.starts_with([' ', '\t']) {
+fn rc_words(line: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut quote = None;
+    let mut chars = line.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            word.extend(chars.next());
+            continue;
+        }
+        match quote {
+            Some(open) if ch == open => quote = None,
+            Some(_) => word.push(ch),
+            None if ch == '#' => break,
+            None if matches!(ch, '"' | '\'') => quote = Some(ch),
+            None if matches!(ch, ' ' | '\t' | '\r' | '\n') => {
+                if !word.is_empty() {
+                    words.push(core::mem::take(&mut word));
+                }
+            }
+            None => word.push(ch),
+        }
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+    words
+}
+
+fn import_of(line: &str) -> Option<(String, String)> {
+    let [command, target] = <[String; 2]>::try_from(rc_words(line)).ok()?;
+    if command != "import" && command != "try-import" {
         return None;
     }
-    let target = unquote(rest.trim());
-    target
-        .strip_prefix("%workspace%/")
-        .map(|rel| rel.trim_start_matches('/').to_owned())
+    let rel = target
+        .strip_prefix("%workspace%/")?
+        .trim_start_matches('/')
+        .to_owned();
+    Some((command, rel))
 }
 
 #[must_use]
 #[inline]
-pub fn bazelrc_imports(text: &str) -> Vec<String> {
-    joined_lines(text)
-        .lines()
-        .filter_map(|raw| workspace_import(raw.trim()))
-        .collect()
+pub fn workspace_import(line: &str) -> Option<String> {
+    import_of(line).map(|(_, rel)| rel)
 }
 
 #[must_use]
@@ -720,9 +741,10 @@ pub fn import_state(text: &str) -> ImportState {
             Some(body) => (body.trim(), ImportState::CommentedOut),
             None => (line, ImportState::Active),
         };
-        if body.split_whitespace().next() != Some("try-import")
-            || workspace_import(body).as_deref() != Some(PRESET_FILE)
-        {
+        let Some((command, rel)) = import_of(body) else {
+            continue;
+        };
+        if command != "try-import" || rel != PRESET_FILE {
             continue;
         }
         if found == ImportState::Active {
@@ -944,11 +966,25 @@ mod tests {
         assert!(lf.ends_with("\n\nbuild --x\n\ntry-import %workspace%/user.bazelrc\n"));
         assert_eq!(import_state(&lf), ImportState::Active);
         let kept = prepend_import("try-import %workspace%/user.bazelrc\n");
-        assert_eq!(bazelrc_imports(&kept), [PRESET_FILE, USER_BAZELRC]);
+        assert_eq!(imports(&kept), [PRESET_FILE, USER_BAZELRC]);
         assert_eq!(
             prepend_import(""),
             format!("{IMPORT_COMMENT}\n{}\n\n{USER_IMPORT}\n", import_line())
         );
+    }
+
+    #[test]
+    fn prepend_import_adds_the_user_import_unless_a_line_imports_it() {
+        let prose = prepend_import("# Put personal flags in user.bazelrc\n");
+        assert_eq!(imports(&prose), [PRESET_FILE, USER_BAZELRC]);
+        for rest in [
+            "try-import %workspace%/user.bazelrc\n",
+            "import %workspace%/user.bazelrc # personal flags\n",
+            "try-import \\\n  '%workspace%/user.bazelrc'\n",
+            "# try-import %workspace%/user.bazelrc\n",
+        ] {
+            assert!(prepend_import(rest).ends_with(rest), "{rest:?}");
+        }
     }
 
     #[test]
@@ -1067,17 +1103,11 @@ mod tests {
     fn executor_settings(rc: &str) -> Vec<String> {
         let mut found = Vec::new();
         for line in joined_lines(rc).lines() {
-            let words: Vec<&str> = line
-                .split('#')
-                .next()
-                .unwrap_or_default()
-                .split_whitespace()
-                .map(unquote)
-                .collect();
-            let Some((&command, options)) = words.split_first() else {
+            let words = rc_words(line);
+            let Some((command, options)) = words.split_first() else {
                 continue;
             };
-            if matches!(command, "import" | "try-import") {
+            if matches!(command.as_str(), "import" | "try-import") {
                 continue;
             }
             if command
@@ -1146,6 +1176,13 @@ mod tests {
         }
     }
 
+    fn imports(text: &str) -> Vec<String> {
+        joined_lines(text)
+            .lines()
+            .filter_map(|raw| workspace_import(raw.trim()))
+            .collect()
+    }
+
     #[test]
     fn imports_resolve_workspace_targets() {
         let text = "\u{feff}import %workspace%/a.bazelrc\r\n\
@@ -1154,10 +1191,21 @@ mod tests {
                     # import %workspace%/d.bazelrc\n\
                     import /abs/e.bazelrc\n\
                     imports %workspace%/f.bazelrc\n\
+                    try-import %workspace%/g.bazelrc # shared flags\n\
+                    try-import %workspace%/h.bazelrc#old\n\
+                    import \"%workspace%/my flags.bazelrc\"\n\
+                    import %workspace%/i.bazelrc extra\n\
                     build --x\n";
         assert_eq!(
-            bazelrc_imports(text),
-            vec!["a.bazelrc", "b.bazelrc", "c.bazelrc"]
+            imports(text),
+            vec![
+                "a.bazelrc",
+                "b.bazelrc",
+                "c.bazelrc",
+                "g.bazelrc",
+                "h.bazelrc",
+                "my flags.bazelrc"
+            ]
         );
     }
 
@@ -1175,7 +1223,15 @@ mod tests {
                 ImportState::Active,
             ),
             (
+                "try-import %workspace%/.dx/bazelrc # dx preset\n",
+                ImportState::Active,
+            ),
+            (
                 "#  try-import %workspace%/.dx/bazelrc\n",
+                ImportState::CommentedOut,
+            ),
+            (
+                "# try-import %workspace%/.dx/bazelrc # off for now\n",
                 ImportState::CommentedOut,
             ),
             ("import %workspace%/.dx/bazelrc\n", ImportState::Absent),

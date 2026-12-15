@@ -507,8 +507,6 @@ pub fn resolve_affected(
             &mut targets,
         );
     }
-    targets.sort();
-    targets.dedup();
     let wildcards: BTreeSet<&str> = widened
         .iter()
         .filter(|entry| entry.repos.is_empty())
@@ -526,11 +524,12 @@ pub fn resolve_affected(
             .then_with(|| left.reason.cmp(&right.reason))
     });
     widened.dedup_by(|next, current| next.scope == current.scope && next.reason == current.reason);
-    for widened_scope in widened.iter().filter(|entry| entry.repos.is_empty()) {
-        if !targets.contains(&widened_scope.scope) {
-            targets.push(widened_scope.scope.clone());
-        }
-    }
+    targets.extend(
+        widened
+            .iter()
+            .filter(|entry| entry.repos.is_empty())
+            .map(|entry| entry.scope.clone()),
+    );
     targets.sort();
     targets.dedup();
     Ok(AffectedSelection {

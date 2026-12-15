@@ -59,7 +59,7 @@ impl RuleGraph {
                 .is_some_and(|(package, _)| packages.contains(package))
         }));
         self.keep(near, |label| {
-            !self.manual.contains(label) || owners.iter().any(|owner| owner == label)
+            !self.manual.contains(label) || owner_set.contains(label)
         })
     }
 

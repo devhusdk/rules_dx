@@ -10,7 +10,7 @@ import (
 
 const androidPlatform = "@platforms//os:android"
 
-func androidAttrs(r *rule.Rule, _ []string, contents map[string][]byte) error {
+func androidAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
 	names := make([]string, 0, len(contents))
 	for name := range contents {
 		names = append(names, name)
@@ -20,8 +20,8 @@ func androidAttrs(r *rule.Rule, _ []string, contents map[string][]byte) error {
 	unguarded := false
 	entry := false
 	for _, name := range names {
-		content := contents[name]
-		for _, inc := range ParseSystemIncludes(content) {
+		l := parsed.get(contents[name])
+		for _, inc := range l.systems {
 			lib, ndk := common.NDKLib(inc.Path)
 			if !ndk {
 				continue
@@ -33,7 +33,7 @@ func androidAttrs(r *rule.Rule, _ []string, contents map[string][]byte) error {
 				libs["-l"+lib] = true
 			}
 		}
-		if DefinesAndroidEntry(content) {
+		if l.definesAndroidEntry() {
 			entry = true
 		}
 	}
@@ -57,5 +57,4 @@ func androidAttrs(r *rule.Rule, _ []string, contents map[string][]byte) error {
 	if entry {
 		r.SetAttr("alwayslink", true)
 	}
-	return nil
 }

@@ -221,9 +221,10 @@ func TestLexSourceSharedWalk(t *testing.T) {
 	}
 	in := "int a; // c\n#include \\\n\"x/y.h\"\r\n/* b\nc */ char s[] = \"q\";\nR\"(\n)\" 'z';\n"
 	joined := "int a; // c\n#include  \"x/y.h\"\r\n/* b\nc */ char s[] = \"q\";\nR\"(\n)\" 'z';\n"
-	code, includes := lexSource([]byte(in))
+	l := lex([]byte(in))
+	code, includes := l.code, l.quoted
 	if !reflect.DeepEqual(includes, []string{"x/y.h"}) {
-		t.Errorf("lexSource includes = %v, want [x/y.h]", includes)
+		t.Errorf("lex includes = %v, want [x/y.h]", includes)
 	}
 	if len(code) != len(joined) {
 		t.Fatalf("len(code) = %d, want %d", len(code), len(joined))
@@ -234,7 +235,7 @@ func TestLexSourceSharedWalk(t *testing.T) {
 		}
 	}
 	if want := "int a;     \n                 \r\n    \n     char s[] =    ;\n   \n      ;\n"; string(code) != want {
-		t.Errorf("lexSource code = %q, want %q", code, want)
+		t.Errorf("lex code = %q, want %q", code, want)
 	}
 }
 
@@ -291,8 +292,8 @@ func TestDefinesAndroidEntry(t *testing.T) {
 		{"const char* s = \"Java_x() {}\";\n", false},
 		{"void MyJava_x() {}\n", false},
 	} {
-		if got := DefinesAndroidEntry([]byte(c.in)); got != c.want {
-			t.Errorf("DefinesAndroidEntry(%q) = %v, want %v", c.in, got, c.want)
+		if got := lex([]byte(c.in)).definesAndroidEntry(); got != c.want {
+			t.Errorf("definesAndroidEntry(%q) = %v, want %v", c.in, got, c.want)
 		}
 	}
 }
@@ -308,5 +309,22 @@ func TestIsQtInclude(t *testing.T) {
 		if got := IsQtInclude(path); got != want {
 			t.Errorf("IsQtInclude(%q) = %v, want %v", path, got, want)
 		}
+	}
+}
+
+func TestLexCacheParsesEachContentOnce(t *testing.T) {
+	a := []byte("#include \"a.h\"\n#include <QtCore/QString>\nint main() { return 0; }\n")
+	b := []byte("#include \"b.h\"\n")
+	parsed := lexCache{}
+	first := parsed.get(a)
+	if again := parsed.get(append([]byte(nil), a...)); !reflect.DeepEqual(again, first) {
+		t.Errorf("second get = %+v, want %+v", again, first)
+	}
+	parsed.get(b)
+	if len(parsed) != 2 {
+		t.Errorf("cache holds %d entries, want one per distinct content", len(parsed))
+	}
+	if want := lex(a); !reflect.DeepEqual(first, want) {
+		t.Errorf("cached = %+v, want lex() result %+v", first, want)
 	}
 }

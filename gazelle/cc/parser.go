@@ -23,9 +23,18 @@ type lexed struct {
 	main    bool
 }
 
-func lexSource(content []byte) ([]byte, []string) {
+// lexCache holds one directory's lexed sources. Generation asks several
+// questions of each file (includes, main, Android entry points, Qt use), and
+// each lex is a tree-sitter parse, so a file is lexed once per directory.
+type lexCache map[string]lexed
+
+func (c lexCache) get(content []byte) lexed {
+	if l, ok := c[string(content)]; ok {
+		return l
+	}
 	l := lex(content)
-	return l.code, l.quoted
+	c[string(content)] = l
+	return l
 }
 
 func lex(content []byte) lexed {
@@ -161,7 +170,7 @@ var qtModuleTargets = map[string]string{
 	"QtQuickTest": "quick_test",
 }
 
-func QtModules(contents map[string][]byte) ([]string, error) {
+func qtModules(parsed lexCache, contents map[string][]byte) ([]string, error) {
 	set := map[string]bool{"core": true}
 	names := make([]string, 0, len(contents))
 	for name := range contents {
@@ -169,7 +178,7 @@ func QtModules(contents map[string][]byte) ([]string, error) {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		for _, inc := range ParseSystemIncludes(contents[name]) {
+		for _, inc := range parsed.get(contents[name]).systems {
 			if !IsQtInclude(inc.Path) {
 				continue
 			}
@@ -191,13 +200,11 @@ func QtModules(contents map[string][]byte) ([]string, error) {
 
 var qtMetaRe = regexp.MustCompile(`\b(Q_OBJECT|Q_GADGET)\b`)
 
-func DefinesQtMeta(content []byte) bool {
-	return qtMetaRe.Match(lex(content).code)
-}
+func (l lexed) definesQtMeta() bool { return qtMetaRe.Match(l.code) }
 
-func usesQt(contents map[string][]byte) bool {
+func usesQt(parsed lexCache, contents map[string][]byte) bool {
 	for _, content := range contents {
-		for _, inc := range ParseSystemIncludes(content) {
+		for _, inc := range parsed.get(content).systems {
 			if IsQtInclude(inc.Path) {
 				return true
 			}
@@ -208,14 +215,9 @@ func usesQt(contents map[string][]byte) bool {
 
 var entryRe = regexp.MustCompile(`(^|[^A-Za-z0-9_])(ANativeActivity_onCreate|JNI_OnLoad|Java_[A-Za-z0-9_]+)\s*\(([^()]*)\)\s*\{`)
 
-func DefinesAndroidEntry(content []byte) bool {
-	return entryRe.Match(lex(content).code)
-}
+func (l lexed) definesAndroidEntry() bool { return entryRe.Match(l.code) }
 
-func ParseQuotedIncludes(content []byte) []string {
-	_, includes := lexSource(content)
-	return includes
-}
+func ParseQuotedIncludes(content []byte) []string { return lex(content).quoted }
 
 func DefinesMain(content []byte) bool {
 	return lex(content).main

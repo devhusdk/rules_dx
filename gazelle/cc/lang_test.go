@@ -472,11 +472,11 @@ func TestGenerateQtModulesAndMocHdrs(t *testing.T) {
 }
 
 func TestQtModules(t *testing.T) {
-	got, err := QtModules(map[string][]byte{"a.cc": []byte("#include <QtTest/QTest>\n#include <QtQuickTest/x>\n#include <QtQuickTest/y>\n")})
+	got, err := qtModules(lexCache{}, map[string][]byte{"a.cc": []byte("#include <QtTest/QTest>\n#include <QtQuickTest/x>\n#include <QtQuickTest/y>\n")})
 	if err != nil || !slices.Equal(got, []string{"core", "quick_test", "test"}) {
-		t.Errorf("QtModules = %v, %v", got, err)
+		t.Errorf("qtModules = %v, %v", got, err)
 	}
-	if _, err := QtModules(map[string][]byte{"a.cc": []byte("#include <QtSql/QSqlDatabase>\n")}); err == nil || !strings.Contains(err.Error(), "QtSql/QSqlDatabase") {
+	if _, err := qtModules(lexCache{}, map[string][]byte{"a.cc": []byte("#include <QtSql/QSqlDatabase>\n")}); err == nil || !strings.Contains(err.Error(), "QtSql/QSqlDatabase") {
 		t.Errorf("unmapped include error = %v", err)
 	}
 }

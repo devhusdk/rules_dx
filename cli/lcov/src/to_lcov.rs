@@ -158,22 +158,21 @@ mod tests {
         drop(convert("jacoco", "<report/>").expect_err("expected an error"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn reads_and_writes_non_utf8_paths() {
-        use std::ffi::OsString;
-        use std::os::unix::ffi::OsStringExt as _;
         let scratch = dx_test_scratch::tempdir("to_lcov_raw");
         let dir = scratch.path();
-        let mut name = OsString::from_vec(b"in-\xff.xml".to_vec());
-        let input = dir.join(&name);
-        fs::write(
-            &input,
-            "<coverage><project><file name=\"/w/a.php\"><line num=\"1\" type=\"stmt\" count=\"1\"/></file></project></coverage>",
-        )
+        let input = dx_test_scratch::create_non_utf8(dir, "in-", ".xml", |path| {
+            fs::write(
+                path,
+                "<coverage><project><file name=\"/w/a.php\"><line num=\"1\" type=\"stmt\" count=\"1\"/></file></project></coverage>",
+            )
+        })
         .expect("write input");
-        name = OsString::from_vec(b"out-\xfe.dat".to_vec());
-        let output = dir.join(&name);
+        let output =
+            dx_test_scratch::create_non_utf8(dir, "out-", "", |path| fs::create_dir_all(path))
+                .expect("output dir")
+                .join("coverage.dat");
         let args = [
             OsString::from("--from"),
             OsString::from("clover"),

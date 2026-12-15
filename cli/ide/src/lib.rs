@@ -860,9 +860,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn python_keeps_package_names_that_are_not_utf8() {
-        use std::os::unix::ffi::OsStrExt as _;
         let scratch = dx_test_scratch::tempdir("dx-ide-py-bytes-");
         let root = scratch.path();
         std::fs::write(root.join("main.py"), "").expect("py");
@@ -873,8 +871,10 @@ mod tests {
         .expect("lock");
         let site = root.join("store/requests.install/lib/python3.12/site-packages");
         std::fs::create_dir_all(&site).expect("site");
-        let odd = OsStr::from_bytes(b"m\xffod.py");
-        std::fs::write(site.join(odd), "").expect("module");
+        let module =
+            dx_test_scratch::create_non_utf8(&site, "m", "od.py", |path| std::fs::write(path, ""))
+                .expect("module");
+        let odd = module.file_name().expect("module name");
         let interpreter = root.join("store").join("python3");
         std::fs::write(&interpreter, "").expect("interpreter");
         let runner = Fake {

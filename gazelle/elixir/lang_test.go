@@ -23,7 +23,7 @@ func generate(t *testing.T, lang language.Language, rel string, file *rule.File,
 	dir := filepath.Join(root, filepath.FromSlash(rel))
 	regular := treetest.Write(t, dir, files)
 	return lang.GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
+		Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
 		Dir:          dir,
 		Rel:          rel,
 		File:         file,
@@ -82,6 +82,28 @@ func TestGenerateAppAndTest(t *testing.T) {
 	}
 }
 
+func TestGenerateLeavesNestedPackagesOut(t *testing.T) {
+	tree := map[string]string{
+		"lib/gen/BUILD.bazel":         "",
+		"lib/gen/schema.ex":           "defmodule Schema do\nend\n",
+		"lib/gen/deep/table.ex":       "defmodule Table do\nend\n",
+		"test/fixtures/BUILD":         "",
+		"test/fixtures/fake_test.exs": "defmodule FakeTest do\nend\n",
+	}
+	for k, v := range appTree {
+		tree[k] = v
+	}
+	lang := NewLanguage()
+	result := generate(t, lang, "apps/app", nil, tree)
+	if lang.(*elixirLang).Failed() {
+		t.Fatal(errorsText(lang))
+	}
+	want := "elixir_app:app:lib/app.ex,elixir_test:app_test:test/app_test.exs+test/test_helper.exs"
+	if got := summary(result); got != want {
+		t.Errorf("rules = %s, want %s without the sources of the nested packages", got, want)
+	}
+}
+
 func TestGenerateWithoutMixLeavesRulesAlone(t *testing.T) {
 	file := buildFile(t, `elixir_app(name = "app", srcs = ["lib/app.ex"], app_name = "app")
 `)
@@ -105,7 +127,7 @@ func TestGenerateSkipsMixDepsAndBuild(t *testing.T) {
 		})
 		lang := NewLanguage()
 		result := lang.GenerateRules(language.GenerateArgs{
-			Config:       &config.Config{RepoRoot: root},
+			Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
 			Dir:          dir,
 			Rel:          rel,
 			RegularFiles: regular,
@@ -171,7 +193,7 @@ func TestGenerateFollowsSymlinkedLibAndTest(t *testing.T) {
 `)
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
+		Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
 		Dir:          dir,
 		Rel:          "packages/web",
 		File:         file,

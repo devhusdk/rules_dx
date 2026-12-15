@@ -73,7 +73,7 @@ func (l *elixirLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	return l.SingleLang.Imports(c, r, f)
 }
 
-func listSources(root, dir string, keep func(string) bool) ([]string, error) {
+func listSources(root, dir string, buildFiles []string, keep func(string) bool) ([]string, error) {
 	target, err := filepath.EvalSymlinks(filepath.Join(root, dir))
 	if err != nil {
 		return nil, nil
@@ -84,8 +84,10 @@ func listSources(root, dir string, keep func(string) bool) ([]string, error) {
 			return err
 		}
 		if d.IsDir() && p != target {
-			if _, err := os.Stat(filepath.Join(p, MixFile)); err == nil {
-				return filepath.SkipDir
+			for _, name := range append([]string{MixFile}, buildFiles...) {
+				if _, err := os.Stat(filepath.Join(p, name)); err == nil {
+					return filepath.SkipDir
+				}
 			}
 			return nil
 		}
@@ -138,11 +140,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if mix.Umbrella {
 		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, Owns)
 	}
-	lib, err := listSources(args.Dir, LibDir, IsLibSource)
+	lib, err := listSources(args.Dir, LibDir, args.Config.ValidBuildFileNames, IsLibSource)
 	if err != nil {
 		return fail("%v", err)
 	}
-	tests, err := listSources(args.Dir, TestDir, IsTestSource)
+	tests, err := listSources(args.Dir, TestDir, args.Config.ValidBuildFileNames, IsTestSource)
 	if err != nil {
 		return fail("%v", err)
 	}

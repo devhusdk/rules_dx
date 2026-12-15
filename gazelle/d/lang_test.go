@@ -241,6 +241,7 @@ func TestImportsReuseModulesDeclaredDuringGenerationOnce(t *testing.T) {
 	write("app.changed")
 	indexed("app.util")
 	indexed("app.changed")
+	write("app.util")
 	gen()
 	write("app.next")
 	lang.(*dLang).Before(context.Background())

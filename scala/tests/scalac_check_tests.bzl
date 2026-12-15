@@ -6,7 +6,6 @@ load("//scala/private/quality:scalac_check.bzl", "scalac_check_aspect")
 def _impl(ctx):
     log = ctx.attr.target[JvmCheckInfo].log
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
-
     ctx.actions.write(script, """#!/bin/sh
 set -eu
 cd "$TEST_SRCDIR/${{TEST_WORKSPACE:-_main}}"

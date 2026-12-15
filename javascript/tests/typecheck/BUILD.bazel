@@ -38,9 +38,6 @@ js_library(
     deps = ["//:node_modules/vue"],
 )
 
-# parse takes a string only in typed.d.ts; the compiled typed.js leaves the
-# parameter untyped, so the call in use_typed.js is an error only when the
-# checker sees the dep's declarations.
 typescript_library(
     name = "typed",
     srcs = ["typed.ts"],

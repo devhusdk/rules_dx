@@ -52,7 +52,6 @@ def _project_tsconfig(target):
 def _tsc_js_run(ctx, target, name, framework, files, base):
     """Runs one checker over files with a generated tsconfig that extends base."""
     tsconfig = ctx.actions.declare_file("dx_tsc/%s.tsconfig.json" % name)
-
     up = "../" * (tsconfig.dirname.count("/") + 1)
     stdout = ctx.actions.declare_file("dx_tsc/%s.stdout" % name)
     status = ctx.actions.declare_file("dx_tsc/%s.exit" % name)
@@ -84,7 +83,6 @@ def _tsc_js_run(ctx, target, name, framework, files, base):
     args = ctx.actions.args()
     args.add("--project", bin_relative(ctx, tsconfig))
     args.add("--pretty", "false")
-
     js_binary_lib.run_binary_action(
         ctx,
         mnemonic = "TscDiagnostics",

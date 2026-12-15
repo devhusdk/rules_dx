@@ -396,15 +396,13 @@ pub(super) fn find(
             let found = match from_graph {
                 Some(found) => found,
                 None if graph_only(target.set.ecosystem) => continue,
-                None => match dx_depcheck::find_unused(
+                None => dx_depcheck::find_unused(
                     eco,
                     &path,
                     root,
                     &named_in_deps(target, eco, &path, &graph),
-                ) {
-                    Ok(found) => found,
-                    Err(_) => continue,
-                },
+                )
+                .map_err(|error| depcheck_failed(manifest, None, &error))?,
             };
             for dep in found {
                 let wanted = match target.request {
@@ -427,6 +425,22 @@ pub(super) fn find(
     });
     out.dedup();
     Ok(out)
+}
+
+fn depcheck_failed(
+    manifest: &str,
+    lock: Option<&str>,
+    error: &dx_depcheck::DepcheckError,
+) -> dx_adopt::AdoptError {
+    use dx_depcheck::DepcheckError::{LockIo, LockJson, LockParse, LockRegex, LockToml};
+    let path = match (error, lock) {
+        (LockIo(_) | LockJson(_) | LockParse(_) | LockRegex(_) | LockToml(_), Some(lock)) => lock,
+        _ => manifest,
+    };
+    dx_adopt::AdoptError::ReadFile {
+        detail: error.to_string(),
+        path: path.to_owned(),
+    }
 }
 
 fn lock_file_name(set: &ResolvedSet) -> Result<&'static str, dx_adopt::AdoptError> {
@@ -461,6 +475,7 @@ pub(super) fn find_missing(
                     .file_name()
                     .and_then(|n| n.to_str())
                     == Some(lock_name)
+                && workspace.join(lock.as_str()).is_file()
         });
         if ecosystem != Ecosystem::Go && lock.is_none() {
             continue;
@@ -478,9 +493,8 @@ pub(super) fn find_missing(
                 ),
                 _ => dx_depcheck::find_missing_go(&path, root, &excepted),
             };
-            let Ok(found_next) = found else {
-                continue;
-            };
+            let found_next = found
+                .map_err(|error| depcheck_failed(manifest, lock.map(String::as_str), &error))?;
             let dir = Path::new(manifest)
                 .parent()
                 .unwrap_or_else(|| Path::new(""));
@@ -1159,6 +1173,34 @@ mod tests {
         let found = find_missing(root, &resolved, &query, &[]).expect("hubs");
         assert_eq!(found.len(), 1);
         assert!(matches!(found[0].via, Via::Label(_)));
+    }
+
+    fn unreadable_path<T: core::fmt::Debug>(result: Result<T, dx_adopt::AdoptError>) -> String {
+        match result {
+            Err(dx_adopt::AdoptError::ReadFile { path, .. }) => path,
+            other => panic!("want a ReadFile error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_unparsable_manifest_or_lock_fails_naming_the_file() {
+        let cargo = manifest_of(Ecosystem::Cargo);
+        let lock = Ecosystem::Cargo.lockfile();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let resolved = cargo_set(root, "[package\n");
+        assert_eq!(
+            unreadable_path(find(root, &resolved, &NoQuery, &[])),
+            format!("rs/{cargo}")
+        );
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let resolved = cargo_set(root, "[package]\nname = \"x\"\n");
+        write_file(root, &format!("rs/{lock}"), "[[package\n");
+        assert_eq!(
+            unreadable_path(find_missing(root, &resolved, &NoQuery, &[])),
+            format!("rs/{lock}")
+        );
     }
 
     #[test]

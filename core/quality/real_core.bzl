@@ -328,7 +328,7 @@ def real_resolve_list(files, extensions = [], map_each = None, strip_roots = Non
     return struct(files = files, extensions = extensions, map_each = map_each or _resolve_line, strip_roots = strip_roots)
 
 def real_search_list(values, map_each, keys = None):
-    """A depset the runner reads as search paths: map_each makes `path` lines, and `key<TAB>path` lines kept for the strings in the keys depset, in its order."""
+    """A depset the runner reads as search paths: map_each, which may be a closure, makes `path` lines, and `key<TAB>path` lines kept for the strings in the keys depset, in its order."""
     return struct(values = values, map_each = map_each, keys = keys)
 
 def real_context(
@@ -424,12 +424,12 @@ def _root_line(root):
         return None
     return root
 
-def _resolve_list(ctx, name, values, map_each):
+def _resolve_list(ctx, name, values, map_each, allow_closure = False):
     """Writes the lines map_each makes from a depset without flattening it."""
     out = ctx.actions.declare_file(name)
     args = ctx.actions.args()
     args.set_param_file_format("multiline")
-    args.add_all(values, map_each = map_each, expand_directories = False, uniquify = True)
+    args.add_all(values, map_each = map_each, expand_directories = False, uniquify = True, allow_closure = allow_closure)
     ctx.actions.write(out, args)
     return out
 
@@ -897,7 +897,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                 staged_inputs.append(files)
             for (index, entry) in enumerate(found.search_lists):
                 prefix = target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-search-" + str(index)
-                listed = _resolve_list(ctx, prefix + ".txt", entry.values, entry.map_each)
+                listed = _resolve_list(ctx, prefix + ".txt", entry.values, entry.map_each, allow_closure = True)
                 request_list = {"list": listed.path}
                 inputs.append(listed)
                 list_files.append(listed)

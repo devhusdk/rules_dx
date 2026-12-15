@@ -50,8 +50,8 @@ SHARD_SPECS = {
     },
 }
 
-def ty_search_lines(f):
-    """Returns one transitive source's ty search lines: a tree artifact's search path, or `import<TAB>directory` for each import root above a generated file, with _main as the main repository every Bzlmod workspace has."""
+def ty_search_lines(f, workspace_name):
+    """Returns one transitive source's ty search lines: a tree artifact's search path, or `import<TAB>directory` for each import root above a generated file, the main repository's imports under workspace_name."""
     if f.is_directory:
         return f.path if f.short_path.endswith(".install") else f.dirname
     if f.is_source:
@@ -63,7 +63,7 @@ def ty_search_lines(f):
         base = root + "/external/" + imported
         parts = parts[2:]
     else:
-        imported = "_main"
+        imported = workspace_name
         base = root
     lines = [imported + "\t" + base]
     for part in parts:
@@ -72,7 +72,7 @@ def ty_search_lines(f):
         lines.append(imported + "\t" + base)
     return lines
 
-def _ty_hook(target, _ctx, _resolved, _capability, _what, _shared):
+def _ty_hook(target, ctx, _resolved, _capability, _what, _shared):
     if _PyInfo not in target:
         return real_context()
     info = target[_PyInfo]
@@ -81,9 +81,10 @@ def _ty_hook(target, _ctx, _resolved, _capability, _what, _shared):
         return real_context()
     stubs = getattr(info, "transitive_pyi_files", None)
     sources = depset(transitive = [transitive] + ([stubs] if stubs else []))
+    workspace_name = ctx.workspace_name
     return real_context(
         resolve_lists = [real_resolve_list(sources, ["py", "pyi"])],
-        search_lists = [real_search_list(sources, ty_search_lines, getattr(info, "imports", depset()))],
+        search_lists = [real_search_list(sources, lambda f: ty_search_lines(f, workspace_name), getattr(info, "imports", depset()))],
     )
 
 HOOK_ORDER = ["ty"]

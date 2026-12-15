@@ -37,28 +37,28 @@ SHARD_SPECS = {
     },
 }
 
+def _module_context(target, inputs = [], options = {}):
+    """Stages the restored registry modules and resolves the source and data closure of one bicep_library."""
+    info = target[BicepInfo]
+    tool_files = []
+    staged = []
+    for f in info.transitive_registry.to_list():
+        rel = f.short_path.partition("/home/.bicep/")[2]
+        if rel:
+            stage(tool_files, staged, "dx-bicep/home/.bicep/" + rel, f)
+    closure = depset(transitive = [info.transitive_srcs, info.transitive_data])
+    return real_context(tool_files = tool_files, inputs = staged + inputs, resolve_lists = [real_resolve_list(closure)], options = options)
+
 def _bicep_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if BicepInfo not in target:
         return real_context()
-    tool_files = []
-    inputs = []
-    for f in target[BicepInfo].transitive_registry.to_list():
-        rel = f.short_path.partition("/home/.bicep/")[2]
-        if rel:
-            stage(tool_files, inputs, "dx-bicep/home/.bicep/" + rel, f)
-    closure = depset(transitive = [target[BicepInfo].transitive_srcs, target[BicepInfo].transitive_data])
-    return real_context(tool_files = tool_files, inputs = inputs, resolve_lists = [real_resolve_list(closure)])
+    return _module_context(target)
 
-def _trivy_hook(target, ctx, resolved, capability, what, shared):
-    context = _bicep_hook(target, ctx, resolved, capability, what, shared)
+def _trivy_hook(target, ctx, _resolved, _capability, _what, _shared):
     if BicepInfo not in target:
-        return context
-    return real_context(
-        tool_files = context.tool_files,
-        inputs = context.inputs + [quality_tool_single_file(ctx.attr._bicep, "bicep")],
-        resolve_lists = context.resolve_lists,
-        options = {"path_tools": [("bicep", quality_tool_single_file(ctx.attr._bicep, "bicep"))]},
-    )
+        return real_context()
+    bicep = quality_tool_single_file(ctx.attr._bicep, "bicep")
+    return _module_context(target, [bicep], {"path_tools": [("bicep", bicep)]})
 
 HOOK_ORDER = ["bicep", "trivy_config"]
 

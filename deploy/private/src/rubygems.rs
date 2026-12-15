@@ -16,6 +16,7 @@ use dx_path::host::Os;
 use dx_path_resolve::lookup;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
+use flate2::read::GzDecoder;
 use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -171,38 +172,31 @@ fn gem_file_list(gem: &Path) -> Result<BTreeSet<String>, RubygemsError> {
         })
     };
     let file = File::open(gem).map_err(fail)?;
-    let mut data = None;
+    let mut paths = None;
     dx_archive::visit(
         file,
         dx_archive::Format::Tar,
         archive::LISTING_LIMITS,
         |name, _, body| {
-            if data.is_none() && name == "data.tar.gz" {
-                let mut bytes = Vec::new();
-                let _unused1 = body.read_to_end(&mut bytes)?;
-                data = Some(bytes);
+            if paths.is_none() && name == "data.tar.gz" {
+                let mut found = BTreeSet::new();
+                dx_archive::visit_tar(
+                    GzDecoder::new(body),
+                    archive::LISTING_LIMITS,
+                    |inner, kind, _| {
+                        if kind == dx_archive::EntryKind::File {
+                            let _unused = found.insert(inner.to_owned());
+                        }
+                        Ok(())
+                    },
+                )?;
+                paths = Some(found);
             }
             Ok(())
         },
     )
     .map_err(fail)?;
-    if let Some(data_next) = data {
-        let mut paths = BTreeSet::new();
-        dx_archive::visit(
-            io::Cursor::new(data_next),
-            dx_archive::Format::TarGz,
-            archive::LISTING_LIMITS,
-            |name, kind, _| {
-                if kind == dx_archive::EntryKind::File {
-                    let _unused2 = paths.insert(name.to_owned());
-                }
-                Ok(())
-            },
-        )
-        .map_err(fail)?;
-        return Ok(paths);
-    }
-    Err(RubygemsError::NoDataArchive {
+    paths.ok_or_else(|| RubygemsError::NoDataArchive {
         gem: gem.to_path_buf(),
     })
 }
@@ -554,6 +548,18 @@ mod tests {
                 .to_string()
                 .starts_with(&format!("rubygems_deploy: cannot read {}: ", gem.display())),
             "{error}"
+        );
+        let mut outer = dx_archive::TarWriter::new();
+        outer
+            .add_file("data.tar.gz", b"not gzip", 0o644)
+            .expect("outer");
+        fs::write(&gem, outer.finish_tar().expect("tar")).expect("gem");
+        let error_gzip = gem_file_list(&gem).expect_err("data.tar.gz is not gzip");
+        assert!(
+            error_gzip
+                .to_string()
+                .starts_with(&format!("rubygems_deploy: cannot read {}: ", gem.display())),
+            "{error_gzip}"
         );
         let mut outer = dx_archive::TarWriter::new();
         outer.add_file("metadata.gz", b"x\n", 0o644).expect("outer");

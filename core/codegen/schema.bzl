@@ -54,27 +54,7 @@ def schema_java_compile(ctx, srcjar, jar_name, deps):
     )
 
 def schema_java_aspect_outputs(ctx, target, info, aspect_info, subdir, generator, java_args, mnemonic, progress_message, tools = None):
-    """Generates, packs and compiles the Java of one schema library for its per-library aspect.
-
-    A library without schemas only groups its deps, so it runs neither the
-    generator nor javac and its srcjar is None.
-
-    Args:
-      ctx: the aspect context; ctx.attr._runtime is the JavaInfo runtime, ctx.attr._zipper the zipper.
-      target: the schema library the aspect visits.
-      info: the schema provider of target, with direct_srcs and staged.
-      aspect_info: the aspect's provider, read from each dep for its java_info.
-      subdir: package-relative directory of the tree, srcjar and jar.
-      generator: executable that writes the Java sources.
-      java_args: function (ctx, info, tree) returning the generator Args that write
-        the Java of info's own schemas into the tree artifact.
-      mnemonic: generator action mnemonic; the srcjar action appends Srcjar.
-      progress_message: generator progress prefix; the target label follows it.
-      tools: extra tools of the generator action.
-
-    Returns:
-      (JavaInfo of the closure, srcjar File or None).
-    """
+    """Returns the JavaInfo of one schema library's closure and its srcjar, None for a library without schemas."""
     dep_infos = [dep[aspect_info].java_info for dep in ctx.rule.attr.deps]
     runtime = ctx.attr._runtime[JavaInfo]
     if not info.direct_srcs:

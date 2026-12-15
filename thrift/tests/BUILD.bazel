@@ -153,8 +153,6 @@ filegroup(
     visibility = ["//:__subpackages__"],
 )
 
-# A library without schemas only groups deps: its aspects merge the deps'
-# code and run no generator, C++ compile or javac of their own.
 thrift_library(
     name = "group",
     deps = ["//thrift/tests/fixtures/base"],

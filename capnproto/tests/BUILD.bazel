@@ -217,8 +217,6 @@ filegroup(
     visibility = ["//:__subpackages__"],
 )
 
-# A library without schemas only groups deps: its aspects merge the deps'
-# code and run no generator, C++ compile or javac of their own.
 capnproto_library(
     name = "group",
     deps = ["//capnproto/tests/fixtures/base"],

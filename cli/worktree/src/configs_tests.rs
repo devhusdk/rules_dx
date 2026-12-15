@@ -103,10 +103,12 @@ fn a_link_through_another_path_to_the_output_base_still_protects_its_config() {
     assert_eq!(stale_configs(&output, now), Vec::<PathBuf>::new());
 }
 
-#[cfg(unix)]
-fn read_only(dir: &Path) {
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o555)).expect("read-only");
+// Clears the write bits on Unix and sets the read-only attribute on Windows, where it is the
+// locked file, not the directories, that blocks a plain delete.
+fn read_only(path: &Path) {
+    let mut permissions = std::fs::metadata(path).expect("entry").permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(path, permissions).expect("read-only");
 }
 
 #[test]
@@ -114,7 +116,6 @@ fn prune_lists_and_deletes_stale_configs_of_a_held_slot() {
     prune_lists_and_deletes_stale_configs(|_| {});
 }
 
-#[cfg(unix)]
 #[test]
 fn prune_lists_and_deletes_read_only_stale_configs_of_a_held_slot() {
     prune_lists_and_deletes_stale_configs(read_only);
@@ -131,8 +132,13 @@ fn prune_lists_and_deletes_stale_configs(lock: impl Fn(&Path)) {
     let linked = config(&base, "k8-fastbuild", now, old);
     let stale = config(&base, "k8-fastbuild-ST-0123", now, old);
     link_bin(&path, &base, "k8-fastbuild");
-    for dir in [stale.join("bin/pkg"), stale.join("bin"), stale.clone()] {
-        lock(&dir);
+    for entry in [
+        stale.join("bin/pkg/out.txt"),
+        stale.join("bin/pkg"),
+        stale.join("bin"),
+        stale.clone(),
+    ] {
+        lock(&entry);
     }
     let listed = ops::prune(&pool, &host, false, false, None).expect("plan");
     let rows: Vec<(&Path, ops::BaseOwner)> = listed

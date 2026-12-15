@@ -26,7 +26,18 @@ mod tests {
     struct Fetched {
         body: String,
         content_type: String,
+        error: String,
         status: u32,
+    }
+
+    impl Fetched {
+        fn describe(&self, url: &str) -> String {
+            match (self.status, self.error.as_str()) {
+                (0, "") => format!("fetch {url} got no answer within {PROBE_TIMEOUT}s"),
+                (0, error) => format!("fetch {url} failed: {error}"),
+                (status, _) => format!("fetch {url} answered status {status}"),
+            }
+        }
     }
 
     fn fetch(browser: &mut Browser, url: &str) -> Fetched {
@@ -38,8 +49,8 @@ mod tests {
              window.__dxSmoke = {{ status: response.status, \
                contentType: response.headers.get('content-type') || '', body: body }}; \
            }}); \
-         }}).catch(function () {{ \
-           window.__dxSmoke = {{ status: 0, contentType: '', body: '' }}; \
+         }}).catch(function (error) {{ \
+           window.__dxSmoke = {{ status: 0, contentType: '', body: '', error: String(error) }}; \
          }}); \
          return 1;"
         );
@@ -56,6 +67,7 @@ mod tests {
             return Fetched {
                 body: String::new(),
                 content_type: String::new(),
+                error: String::new(),
                 status: 0,
             };
         }
@@ -70,22 +82,35 @@ mod tests {
         let body = browser
             .text("return window.__dxSmoke.body")
             .unwrap_or_default();
+        let error = browser
+            .text("return window.__dxSmoke.error || ''")
+            .unwrap_or_default();
         Fetched {
             body,
             content_type,
+            error,
             status,
         }
     }
 
-    fn waits_for(browser: &mut Browser, base: &str, staged: &Path) -> bool {
+    fn waits_for(browser: &mut Browser, base: &str, staged: &Path) -> Result<(), String> {
         let probe = format!("{base}index.html");
+        let mut last = String::from("no probe finished");
         dx_test_wait::watch_until(
             &staged.join("index.html"),
             "the site answering HTTP 200",
             READINESS_DEADLINE,
-            || browser.navigate(base).is_ok() && fetch(browser, &probe).status == 200,
+            || {
+                if let Err(error) = browser.navigate(base) {
+                    last = format!("navigate to {base} failed: {error}");
+                    return false;
+                }
+                let served = fetch(browser, &probe);
+                last = served.describe(&probe);
+                served.status == 200
+            },
         )
-        .is_ok()
+        .map_err(|error| format!("{error}; last probe: {last}"))
     }
 
     fn asset_route(staged: &Path, logical: &str) -> String {
@@ -95,11 +120,12 @@ mod tests {
     }
 
     fn smoke(browser: &mut Browser, base: &str, staged: &Path) {
-        assert!(
-            waits_for(browser, base, staged),
-            "the site at {base} answered no HTTP 200 within {}s",
-            READINESS_DEADLINE.as_secs()
-        );
+        waits_for(browser, base, staged).unwrap_or_else(|error| {
+            panic!(
+                "the site at {base} answered no HTTP 200 within {}s: {error}",
+                READINESS_DEADLINE.as_secs()
+            )
+        });
 
         let identity_routes = [
             "index.html".to_owned(),

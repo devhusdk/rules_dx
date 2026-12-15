@@ -1,4 +1,5 @@
 use alloc::collections::BTreeMap;
+use alloc::collections::btree_map::Entry;
 
 use super::LcovError;
 use lcov::Record;
@@ -34,17 +35,92 @@ fn union_taken(held: Option<u64>, next: Option<u64>) -> Option<u64> {
     }
 }
 
-fn check_branch_summary(
-    current: Option<&str>,
-    declared: Option<u32>,
-    recorded: usize,
-) -> Result<(), LcovError> {
-    match (current, declared) {
-        (Some(path), Some(expected)) if usize::try_from(expected) != Ok(recorded) => {
-            Err(LcovError::BranchSummaryMismatch {
-                path: path.to_owned(),
-                declared: expected,
-                recorded,
+struct Section {
+    branch_declared: Option<u32>,
+    branch_recorded: usize,
+    hits: FileHits,
+    path: String,
+}
+
+impl Section {
+    fn open(path: String) -> Self {
+        Self {
+            branch_declared: None,
+            branch_recorded: 0,
+            hits: FileHits::default(),
+            path,
+        }
+    }
+
+    fn check_branch_summary(&self) -> Result<(), LcovError> {
+        match self.branch_declared {
+            Some(declared) if usize::try_from(declared) != Ok(self.branch_recorded) => {
+                Err(LcovError::BranchSummaryMismatch {
+                    path: self.path.clone(),
+                    declared,
+                    recorded: self.branch_recorded,
+                })
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn add(&mut self, record: Record, line: &str) -> Result<(), LcovError> {
+        match record {
+            Record::LineData {
+                line: lineno,
+                count,
+                checksum: _checksum,
+            } => {
+                if lineno == 0 {
+                    return Err(LcovError::MalformedLineNumber {
+                        path: self.path.clone(),
+                        line: line.to_owned(),
+                    });
+                }
+                let slot = self.hits.lines.entry(lineno).or_insert(0);
+                *slot = (*slot).max(count);
+            }
+            Record::BranchData {
+                line: lineno,
+                block,
+                branch,
+                taken,
+            } => {
+                if lineno == 0 {
+                    return Err(LcovError::MalformedBranch {
+                        path: self.path.clone(),
+                        line: line.to_owned(),
+                    });
+                }
+                self.hits.branch_data = true;
+                let cell = self
+                    .hits
+                    .branches
+                    .entry((lineno, block, branch))
+                    .or_insert(None);
+                *cell = union_taken(*cell, taken);
+                self.branch_recorded += 1;
+            }
+            Record::BranchesFound { found } => {
+                self.hits.branch_data = true;
+                self.branch_declared = Some(found);
+            }
+            Record::BranchesHit { hit: _hit } => self.hits.branch_data = true,
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+fn outside_sf(record: &Record, line: &str) -> Result<(), LcovError> {
+    match *record {
+        Record::LineData { .. } => Err(LcovError::DaOutsideSf {
+            line: line.to_owned(),
+        }),
+        Record::BranchData { .. } | Record::BranchesFound { .. } | Record::BranchesHit { .. } => {
+            Err(LcovError::BranchOutsideSf {
+                line: line.to_owned(),
             })
         }
         _ => Ok(()),
@@ -90,22 +166,23 @@ fn record_error(line: &str, current: Option<&str>, err: &ParseRecordError) -> Op
     })
 }
 
-#[inline]
-pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError> {
-    let mut files: BTreeMap<String, FileHits> = BTreeMap::new();
-    let mut current: Option<String> = None;
-    let mut branch_recorded: usize = 0;
-    let mut branch_declared: Option<u32> = None;
+fn walk(report: &str, strict: bool, mut close: impl FnMut(Section)) -> Result<(), LcovError> {
+    let mut sections = 0u64;
+    let mut current: Option<Section> = None;
     for raw in report.lines() {
         let line = raw.trim();
         if line.is_empty() {
             continue;
         }
         if line == "end_of_record" {
-            check_branch_summary(current.as_deref(), branch_declared, branch_recorded)?;
-            current = None;
-            branch_recorded = 0;
-            branch_declared = None;
+            match current.take() {
+                Some(section) => {
+                    section.check_branch_summary()?;
+                    close(section);
+                }
+                None if strict => return Err(LcovError::EndOfRecordOutsideSf),
+                None => {}
+            }
             continue;
         }
         if !line.contains(':') {
@@ -117,78 +194,51 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
                 if path_str.is_empty() {
                     return Err(LcovError::EmptySfPath);
                 }
-                current = Some(path_str.clone());
-                branch_recorded = 0;
-                branch_declared = None;
-                let _unused = files.entry(path_str).or_default();
-            }
-            Ok(Record::LineData {
-                line: lineno,
-                count: hits,
-                checksum: _checksum,
-            }) => {
-                let path = current.clone().ok_or_else(|| LcovError::DaOutsideSf {
-                    line: line.to_owned(),
-                })?;
-                if lineno == 0 {
-                    return Err(LcovError::MalformedLineNumber {
-                        path,
-                        line: line.to_owned(),
-                    });
+                if let Some(unclosed) = current.take() {
+                    if strict {
+                        return Err(LcovError::SfBeforeEndOfRecord);
+                    }
+                    close(unclosed);
                 }
-                let slot = files
-                    .entry(path)
-                    .or_default()
-                    .lines
-                    .entry(lineno)
-                    .or_insert(0);
-                if hits > *slot {
-                    *slot = hits;
-                }
+                sections += 1;
+                current = Some(Section::open(path_str));
             }
-            Ok(Record::BranchData {
-                line: lineno,
-                block,
-                branch,
-                taken,
-            }) => {
-                let path = current.clone().ok_or_else(|| LcovError::BranchOutsideSf {
-                    line: line.to_owned(),
-                })?;
-                if lineno == 0 {
-                    return Err(LcovError::MalformedBranch {
-                        path,
-                        line: line.to_owned(),
-                    });
-                }
-                let slot = files.entry(path).or_default();
-                slot.branch_data = true;
-                let cell = slot.branches.entry((lineno, block, branch)).or_insert(None);
-                *cell = union_taken(*cell, taken);
-                branch_recorded += 1;
-            }
-            Ok(Record::BranchesFound { found }) => {
-                let path = current.clone().ok_or_else(|| LcovError::BranchOutsideSf {
-                    line: line.to_owned(),
-                })?;
-                files.entry(path).or_default().branch_data = true;
-                branch_declared = Some(found);
-            }
-            Ok(Record::BranchesHit { hit: _hit }) => {
-                let path = current.clone().ok_or_else(|| LcovError::BranchOutsideSf {
-                    line: line.to_owned(),
-                })?;
-                files.entry(path).or_default().branch_data = true;
-            }
-            Ok(_) => {}
+            Ok(record) => match current.as_mut() {
+                Some(section) => section.add(record, line)?,
+                None => outside_sf(&record, line)?,
+            },
             Err(err) => {
-                if let Some(error) = record_error(line, current.as_deref(), &err) {
+                let path = current.as_ref().map(|section| section.path.as_str());
+                if let Some(error) = record_error(line, path, &err) {
                     return Err(error);
                 }
             }
         }
     }
-    Ok(files)
+    if strict && sections == 0 {
+        return Err(LcovError::NoSfRecords);
+    }
+    if let Some(unclosed) = current {
+        if strict {
+            return Err(LcovError::SfWithoutEndOfRecord);
+        }
+        close(unclosed);
+    }
+    Ok(())
+}
+
+fn merge_section(files: &mut BTreeMap<String, FileHits>, section: Section) {
+    match files.entry(section.path) {
+        Entry::Vacant(slot) => {
+            let _unused = slot.insert(section.hits);
+        }
+        Entry::Occupied(mut slot) => slot.get_mut().merge(section.hits),
+    }
+}
+
+#[inline]
+pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError> {
+    merge_documents([report])
 }
 
 #[inline]
@@ -196,8 +246,6 @@ pub fn merge_lcov_reports(documents: &[String]) -> Result<BTreeMap<String, FileH
     merge_documents(documents)
 }
 
-// Takes documents one at a time so a caller that rewrites each report keeps
-// only the one being parsed, not every rewritten report at once.
 pub(crate) fn merge_documents<I>(documents: I) -> Result<BTreeMap<String, FileHits>, LcovError>
 where
     I: IntoIterator,
@@ -205,141 +253,16 @@ where
 {
     let mut merged: BTreeMap<String, FileHits> = BTreeMap::new();
     for document in documents {
-        let parsed = parse_lcov(document.as_ref())?;
-        for (path, hits) in parsed {
-            merged.entry(path).or_default().merge(hits);
-        }
+        walk(document.as_ref(), false, |section| {
+            merge_section(&mut merged, section);
+        })?;
     }
     Ok(merged)
 }
 
 #[inline]
 pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
-    let mut sections = 0u64;
-    let mut open = false;
-    let mut current: Option<String> = None;
-    let mut branch_recorded: usize = 0;
-    let mut branch_declared: Option<u32> = None;
-    for raw in report.lines() {
-        let line = raw.trim();
-        if line.is_empty() {
-            continue;
-        }
-        if line == "end_of_record" {
-            if !open {
-                return Err(LcovError::EndOfRecordOutsideSf);
-            }
-            check_branch_summary(current.as_deref(), branch_declared, branch_recorded)?;
-            open = false;
-            current = None;
-            branch_recorded = 0;
-            branch_declared = None;
-            continue;
-        }
-        if !line.contains(':') {
-            continue;
-        }
-        match line.parse::<Record>() {
-            Ok(Record::SourceFile { path }) => {
-                let path_str = path.to_string_lossy().into_owned();
-                if path_str.is_empty() {
-                    return Err(LcovError::EmptySfPath);
-                }
-                if open {
-                    return Err(LcovError::SfBeforeEndOfRecord);
-                }
-                open = true;
-                sections += 1;
-                current = Some(path_str);
-                branch_recorded = 0;
-                branch_declared = None;
-            }
-            parsed => validate_record(
-                parsed,
-                line,
-                open,
-                current.as_deref(),
-                &mut branch_recorded,
-                &mut branch_declared,
-            )?,
-        }
-    }
-    if sections == 0 {
-        return Err(LcovError::NoSfRecords);
-    }
-    if open {
-        return Err(LcovError::SfWithoutEndOfRecord);
-    }
-    Ok(())
-}
-
-fn validate_record(
-    parsed: Result<Record, ParseRecordError>,
-    line: &str,
-    open: bool,
-    current: Option<&str>,
-    branch_recorded: &mut usize,
-    branch_declared: &mut Option<u32>,
-) -> Result<(), LcovError> {
-    match parsed {
-        Ok(Record::LineData {
-            line: lineno,
-            count: _count,
-            checksum: _checksum,
-        }) => {
-            if !open {
-                return Err(LcovError::DaOutsideSf {
-                    line: line.to_owned(),
-                });
-            }
-            if lineno == 0 {
-                return Err(LcovError::MalformedLineNumber {
-                    path: current.unwrap_or_default().to_owned(),
-                    line: line.to_owned(),
-                });
-            }
-            Ok(())
-        }
-        Ok(Record::BranchData {
-            line: lineno,
-            block: _block,
-            branch: _branch,
-            taken: _taken,
-        }) => {
-            if !open {
-                return Err(LcovError::BranchOutsideSf {
-                    line: line.to_owned(),
-                });
-            }
-            if lineno == 0 {
-                return Err(LcovError::MalformedBranch {
-                    path: current.unwrap_or_default().to_owned(),
-                    line: line.to_owned(),
-                });
-            }
-            *branch_recorded += 1;
-            Ok(())
-        }
-        Ok(Record::BranchesFound { found }) => {
-            if !open {
-                return Err(LcovError::BranchOutsideSf {
-                    line: line.to_owned(),
-                });
-            }
-            *branch_declared = Some(found);
-            Ok(())
-        }
-        Ok(Record::BranchesHit { hit: _hit }) => {
-            if !open {
-                return Err(LcovError::BranchOutsideSf {
-                    line: line.to_owned(),
-                });
-            }
-            Ok(())
-        }
-        Ok(_) => Ok(()),
-        Err(err) => record_error(line, current, &err).map_or(Ok(()), Err),
-    }
+    walk(report, true, drop)
 }
 
 #[cfg(test)]
@@ -609,5 +532,37 @@ mod tests {
             validate_lcov_report("SF:/a.rs\nBRDA:0,0,0,1\nend_of_record\n")
                 .expect_err("expected an error"),
         );
+    }
+
+    #[test]
+    fn keeps_unterminated_and_empty_sections() {
+        let report =
+            parse_lcov("SF:a.rs\nDA:1,1\nBRF:3\nSF:b.rs\nDA:2,1\nSF:c.rs\nend_of_record\n")
+                .unwrap();
+        assert_eq!(report["a.rs"].lines[&1], 1);
+        assert!(report["a.rs"].branch_data);
+        assert_eq!(report["b.rs"].lines[&2], 1);
+        assert!(report["c.rs"].lines.is_empty());
+        let tail = parse_lcov("SF:a.rs\nDA:1,2\nend_of_record\nSF:a.rs\nDA:1,1\nDA:4,0\n").unwrap();
+        assert_eq!(tail["a.rs"].lines[&1], 2);
+        assert_eq!(tail["a.rs"].lines[&4], 0);
+    }
+
+    #[test]
+    fn validator_names_the_broken_section_structure() {
+        for (report, want) in [
+            ("", LcovError::NoSfRecords),
+            ("TN:\n", LcovError::NoSfRecords),
+            ("SF:/a.rs\nSF:/b.rs\n", LcovError::SfBeforeEndOfRecord),
+            ("SF:/a.rs\nDA:1,1\n", LcovError::SfWithoutEndOfRecord),
+            ("end_of_record\n", LcovError::EndOfRecordOutsideSf),
+            (
+                "SF:/a.rs\nend_of_record\nend_of_record\n",
+                LcovError::EndOfRecordOutsideSf,
+            ),
+            ("SF:/a.rs\nSF:\n", LcovError::EmptySfPath),
+        ] {
+            assert_eq!(validate_lcov_report(report), Err(want), "{report:?}");
+        }
     }
 }

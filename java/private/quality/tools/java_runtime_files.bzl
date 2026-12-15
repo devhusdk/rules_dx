@@ -2,12 +2,17 @@
 
 load("@rules_java//java/common:java_common.bzl", "java_common")
 
+def java_launcher(ctx, runtime):
+    """Returns the java executable File among a JavaRuntimeInfo's files, or fails naming the missing path."""
+    for f in runtime.files.to_list():
+        if f.path == runtime.java_executable_exec_path:
+            return f
+    fail(ctx.label.name + ": the JDK has no file at " + runtime.java_executable_exec_path)
+
 def _impl(ctx):
     runtime = ctx.attr._runtime[java_common.JavaRuntimeInfo]
     files = runtime.files
-    java = [f for f in files.to_list() if f.path == runtime.java_executable_exec_path]
-    if len(java) != 1:
-        fail(ctx.label.name + ": the JDK has no file at " + runtime.java_executable_exec_path)
+    java = [java_launcher(ctx, runtime)]
     return [
         DefaultInfo(
             files = files,

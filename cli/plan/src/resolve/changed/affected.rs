@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::thread;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -145,13 +144,13 @@ fn widen_evaluated(
 pub fn resolve_affected(
     changes: &[dx_adopt::GitChange],
     repos: &BTreeSet<String>,
-    workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
     aspect_labels: &[String],
     base: Option<&Baseline>,
     module_inputs: &ModuleInputCache,
 ) -> Result<AffectedSelection, ResolveError> {
+    let workspace = module_inputs.workspace();
     let mut targets: Vec<String> = Vec::new();
     let mut widened: Vec<WidenedScope> = Vec::new();
     let mut aspect_widened: Vec<AspectWidening> = Vec::new();

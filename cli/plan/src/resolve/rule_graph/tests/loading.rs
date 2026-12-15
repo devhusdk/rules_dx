@@ -189,7 +189,7 @@ fn escaped_strings_and_odd_field_types_read_as_bazel_wrote_them() {
     assert_eq!(record.name, "//a:test");
     let inputs: Vec<&str> = record.inputs.iter().map(AsRef::as_ref).collect();
     assert_eq!(inputs, ["//a:in\"q.txt", "//tool:aspect"]);
-    assert!(record.produced.is_empty());
+    assert_eq!(record.produced, Vec::<String>::new());
     let kind = record.kind.as_ref().expect("kind");
     assert_eq!(kind.class, "sh_test");
     assert_eq!(kind.size.as_deref(), Some("medium"));

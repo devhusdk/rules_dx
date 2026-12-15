@@ -201,7 +201,7 @@ mod tests {
             .expect("server answers unknown method");
         let err = ok_result(&response).expect_err("unknown method must fail");
         assert!(matches!(err, Error::Server(-32601, _)), "unexpected {err}");
-        let id = session
+        let unopened_id = session
             .request(
                 "textDocument/definition",
                 serde_json::json!({
@@ -210,16 +210,22 @@ mod tests {
                 }),
             )
             .expect("request sends");
-        let response = session
-            .wait_response(id, "unopened file answer", deadline)
+        let unopened = session
+            .wait_response(unopened_id, "unopened file answer", deadline)
             .expect("server answers wrong target");
-        let err = ok_result(&response).expect_err("unopened file must fail");
-        assert!(matches!(err, Error::Server(_, _)), "unexpected {err}");
+        let unopened_err = ok_result(&unopened).expect_err("unopened file must fail");
+        assert!(
+            matches!(unopened_err, Error::Server(_, _)),
+            "unexpected {unopened_err}"
+        );
         let quiet = Instant::now() + Duration::from_millis(200);
-        let err = session
+        let quiet_err = session
             .wait_diagnostics(&never_opened, "quiet diagnostics", quiet)
             .expect_err("quiet server must time out");
-        assert!(matches!(err, Error::Timeout(_)), "unexpected {err}");
+        assert!(
+            matches!(quiet_err, Error::Timeout(_)),
+            "unexpected {quiet_err}"
+        );
         session.shutdown().expect("clangd exits cleanly");
     }
 }

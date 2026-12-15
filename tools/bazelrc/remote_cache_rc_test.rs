@@ -10,6 +10,8 @@ mod tests {
 
     const HELPER_FLAG: &str = "--credential_helper=remote.buildbuddy.io=%workspace%/";
 
+    type HelperCase<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a str);
+
     fn lines(text: &str) -> Vec<&str> {
         text.lines().map(str::trim).collect()
     }
@@ -100,7 +102,7 @@ mod tests {
             .unwrap_or_else(|| panic!("no helper for {}", env::consts::OS));
         let key = ("BUILDBUDDY_API_KEY", "k3y");
         let header = ("REMOTE_CACHE_HEADER", "x-t=s3cr3t");
-        let cases: &[(&str, &[(&str, &str)], &str)] = &[
+        let cases: &[HelperCase<'_>] = &[
             (
                 "key",
                 &[key],

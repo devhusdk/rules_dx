@@ -75,7 +75,6 @@ fn select(root: &Path, bazel: &CountingQuery) -> Result<Vec<String>, String> {
     let mut selection = resolve_affected(
         &changes,
         &BTreeSet::new(),
-        root,
         &runner,
         &[],
         &aspects,

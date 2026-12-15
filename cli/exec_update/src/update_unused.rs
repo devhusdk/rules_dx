@@ -435,13 +435,7 @@ fn depcheck_failed(
 ) -> dx_adopt::AdoptError {
     use dx_depcheck::DepcheckError::{LockIo, LockJson, LockParse, LockRegex, LockToml, SourcesIo};
     let (path, detail) = match (error, lock) {
-        (
-            &SourcesIo {
-                ref path,
-                ref source,
-            },
-            _,
-        ) => (
+        (SourcesIo { path, source }, _) => (
             posix(path.strip_prefix(workspace).unwrap_or(path)),
             format!("unreadable sources: {source}"),
         ),
@@ -1204,12 +1198,12 @@ mod tests {
             unreadable_path(find(root, &resolved, &NoQuery, &[])),
             format!("rs/{cargo}")
         );
-        let dir = dx_test_scratch::tempdir("dx-exec-update-");
-        let root = dir.path();
-        let resolved = cargo_set(root, "[package]\nname = \"x\"\n");
-        write_file(root, &format!("rs/{lock}"), "[[package\n");
+        let lock_dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let lock_root = lock_dir.path();
+        let lock_resolved = cargo_set(lock_root, "[package]\nname = \"x\"\n");
+        write_file(lock_root, &format!("rs/{lock}"), "[[package\n");
         assert_eq!(
-            unreadable_path(find_missing(root, &resolved, &NoQuery, &[])),
+            unreadable_path(find_missing(lock_root, &lock_resolved, &NoQuery, &[])),
             format!("rs/{lock}")
         );
     }
@@ -1219,7 +1213,7 @@ mod tests {
         let workspace = Path::new("ws");
         let error = dx_depcheck::DepcheckError::SourcesIo {
             path: workspace.join("rs").join("src").join("lib.rs"),
-            source: std::io::Error::other("denied"),
+            source: io::Error::other("denied"),
         };
         match depcheck_failed(workspace, "rs/Cargo.toml", Some("rs/Cargo.lock"), &error) {
             dx_adopt::AdoptError::ReadFile { path, detail } => {

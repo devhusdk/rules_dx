@@ -65,7 +65,6 @@ pub(super) fn resolve_affected(
     super::affected::resolve_affected(
         changes,
         repos,
-        workspace,
         runner,
         startup_options,
         aspect_labels,

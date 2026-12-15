@@ -267,8 +267,8 @@ pub fn detokenized(bytes: &[u8], roots: &[Root<'_>]) -> Vec<u8> {
         let [raw, json, slashes, fwd, fwd_slashes] = root.tokens();
         let forward = root.path.replace('\\', "/");
         let forward_slashed = replaced(&text, &fwd_slashes, &slash_escaped(&forward));
-        let slashed = replaced(&forward_slashed, &slashes, &slash_escaped(root.path));
-        let json_restored = replaced(&slashed, &json, &json_escaped(root.path));
+        let slash_restored = replaced(&forward_slashed, &slashes, &slash_escaped(root.path));
+        let json_restored = replaced(&slash_restored, &json, &json_escaped(root.path));
         let forward_restored = replaced(&json_restored, &fwd, &forward);
         replaced(&forward_restored, &raw, root.path)
     })

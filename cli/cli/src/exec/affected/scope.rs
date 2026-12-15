@@ -184,7 +184,6 @@ pub(crate) fn plan(
     let mut selection = resolve_affected(
         &diff,
         &repos,
-        workspace,
         runner,
         startup_options,
         aspect_labels,

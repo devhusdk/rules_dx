@@ -56,6 +56,10 @@ impl ModuleInputCache {
         }
     }
 
+    pub(super) fn workspace(&self) -> &Path {
+        &self.workspace
+    }
+
     pub(super) fn current(&self) -> Rc<Found> {
         let lock = std::fs::read(self.workspace.join(ROOT_LOCK)).ok();
         let stamp = lock.as_deref().map(dx_digest::blake3);

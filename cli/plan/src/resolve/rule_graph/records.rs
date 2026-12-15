@@ -36,12 +36,9 @@ fn repo_of(label: &str) -> Option<&str> {
 }
 
 fn digest_of(rule: &Rule<'_>) -> Option<String> {
-    let hash = |name: &str| {
-        rule.attribute(name)
-            .and_then(|found| found.string_value.text())
-    };
+    let hash = |name: &str| rule.attribute(name)?.string_value.text();
     let mut fields = dx_digest::Fields::new();
-    fields.field(rule.rule_class.text()?.as_bytes());
+    fields.field(rule.class.text()?.as_bytes());
     fields.field(hash(ATTRIBUTE_HASH)?.as_bytes());
     fields.field(hash(IMPLEMENTATION_HASH).unwrap_or_default().as_bytes());
     Some(
@@ -76,11 +73,11 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
     let rule = line.rule.as_ref()?;
     let name = rule.name.text()?.to_owned();
     let inputs: Vec<Arc<str>> = rule
-        .rule_input
+        .input
         .texts()
         .map(Arc::from)
         .chain(
-            rule.rule_class_key
+            rule.class_key
                 .text()
                 .and_then(|key| key.split_once('%'))
                 .map(|(bzl, _)| bzl)
@@ -88,7 +85,7 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
                 .map(Arc::from),
         )
         .collect();
-    let produced = rule.rule_output.texts().map(str::to_owned).collect();
+    let produced = rule.output.texts().map(str::to_owned).collect();
     if name.starts_with('@') {
         return Some(Record {
             aspect_only: Vec::new(),
@@ -108,7 +105,7 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
     let tags = tags_of(rule);
     let opt_in = tags.iter().any(|tag| tag == OPT_IN_TAG);
     let manual = has_tag(rule, "manual") || opt_in;
-    let kind = rule.rule_class.text().map(|class| Kind {
+    let kind = rule.class.text().map(|class| Kind {
         class: class.to_owned(),
         size: is_test_kind(class).then(|| {
             rule.attribute("size")
@@ -453,14 +450,14 @@ struct Rule<'a> {
     attribute: Option<Vec<Attribute<'a>>>,
     #[serde(borrow, default)]
     name: Loose<'a>,
-    #[serde(borrow, default)]
-    rule_class: Loose<'a>,
-    #[serde(borrow, default)]
-    rule_class_key: Loose<'a>,
-    #[serde(borrow, default)]
-    rule_input: Loose<'a>,
-    #[serde(borrow, default)]
-    rule_output: Loose<'a>,
+    #[serde(borrow, default, rename = "ruleClass")]
+    class: Loose<'a>,
+    #[serde(borrow, default, rename = "ruleClassKey")]
+    class_key: Loose<'a>,
+    #[serde(borrow, default, rename = "ruleInput")]
+    input: Loose<'a>,
+    #[serde(borrow, default, rename = "ruleOutput")]
+    output: Loose<'a>,
 }
 
 impl<'a> Rule<'a> {
@@ -578,16 +575,16 @@ impl<'de: 'a, 'a> Visitor<'de> for LooseVisitor<'a> {
         Ok(Loose::Other)
     }
 
-    fn visit_borrowed_str<E: de::Error>(self, value: &'de str) -> Result<Self::Value, E> {
-        Ok(Loose::Text(Cow::Borrowed(value)))
+    fn visit_borrowed_str<E: de::Error>(self, v: &'de str) -> Result<Self::Value, E> {
+        Ok(Loose::Text(Cow::Borrowed(v)))
     }
 
-    fn visit_str<E: de::Error>(self, value: &str) -> Result<Self::Value, E> {
-        Ok(Loose::Text(Cow::Owned(value.to_owned())))
+    fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+        Ok(Loose::Text(Cow::Owned(v.to_owned())))
     }
 
-    fn visit_string<E: de::Error>(self, value: String) -> Result<Self::Value, E> {
-        Ok(Loose::Text(Cow::Owned(value)))
+    fn visit_string<E: de::Error>(self, v: String) -> Result<Self::Value, E> {
+        Ok(Loose::Text(Cow::Owned(v)))
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
@@ -648,7 +645,7 @@ fn aspect_only_inputs(rule: &Rule<'_>) -> Vec<Arc<str>> {
     if carried.is_empty() {
         return Vec::new();
     }
-    let inputs: Vec<&str> = rule.rule_input.texts().collect();
+    let inputs: Vec<&str> = rule.input.texts().collect();
     let mut once: HashSet<&str> = HashSet::new();
     let twice: HashSet<&str> = inputs
         .iter()

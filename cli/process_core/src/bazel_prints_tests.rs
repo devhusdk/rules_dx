@@ -46,7 +46,7 @@ fn stderr() -> String {
 
 #[test]
 fn quieted_commands_turn_prints_back_on_before_the_app_args() {
-    let cases: [(&str, Vec<String>, Option<Vec<String>>); 3] = [
+    let cases = [
         (
             "quieted",
             argv(&[
@@ -122,7 +122,10 @@ fn captured_stderr_yields_only_print_warnings_without_escapes() {
         print_warnings(stderr().as_bytes()),
         [format!("DEBUG: {DROPPED_TAG}")]
     );
-    assert!(print_warnings(b"WARNING: plain\nDEBUG: /o/x.bzl:1:1: trace\n").is_empty());
+    assert_eq!(
+        print_warnings(b"WARNING: plain\nDEBUG: /o/x.bzl:1:1: trace\n"),
+        Vec::<String>::new()
+    );
 }
 
 #[test]

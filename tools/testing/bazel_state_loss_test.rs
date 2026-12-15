@@ -16,7 +16,7 @@ mod tests {
         fn drop(&mut self) {
             let mut command = self.0.command(&self.0.wrapper(), &[]);
             let _configured = command.current_dir(self.0.root()).arg("shutdown");
-            let _shut = command.output();
+            drop(dx_testing::CommandExt::run_output(&mut command));
         }
     }
 

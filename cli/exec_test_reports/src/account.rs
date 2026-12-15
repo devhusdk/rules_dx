@@ -43,9 +43,10 @@ impl ArtifactReader for CappedArtifacts {
             return Err(over(size));
         }
         let mut bytes = Vec::new();
-        file.take(self.limit.saturating_add(1))
+        let count = file
+            .take(self.limit.saturating_add(1))
             .read_to_end(&mut bytes)?;
-        let read = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        let read = u64::try_from(count).unwrap_or(u64::MAX);
         if read > self.limit {
             return Err(over(read));
         }

@@ -6,6 +6,7 @@ use super::account;
 use super::account::LOG_TAIL_BYTES;
 use super::live::PROGRESS_EVERY;
 use super::stable_exec_path;
+use core::fmt::Write as _;
 use dx_bep::TestEvents;
 use dx_lcov::CellAccount;
 use dx_output::OutputMode;
@@ -78,10 +79,14 @@ fn log_tail_is_none_for_blank_input() {
 #[test]
 fn a_log_tail_read_from_the_end_of_the_file_matches_the_tail_of_the_whole_log() {
     let dir = dx_test_scratch::tempdir("dx-exec-test-reports-log-tail-");
-    let numbered: String = (0i32..5000i32).map(|num| format!("line {num}\n")).collect();
-    let wide: String = (0i32..100i32)
-        .map(|num| format!("{num:03}{}\r\n", "\u{65e5}".repeat(150)))
-        .collect();
+    let mut numbered = String::new();
+    for num in 0i32..5000i32 {
+        writeln!(numbered, "line {num}").unwrap_or_default();
+    }
+    let mut wide = String::new();
+    for num in 0i32..100i32 {
+        write!(wide, "{num:03}{}\r\n", "\u{65e5}".repeat(150)).unwrap_or_default();
+    }
     let one_line = "x".repeat(4 * LOG_TAIL_BYTES);
     for (name, text) in [
         ("short", "a\nb\n"),

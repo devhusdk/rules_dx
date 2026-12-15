@@ -17,7 +17,6 @@ pub fn resolve_changed_repos(
     super::affected::resolve_affected(
         &[],
         &changed_repos(base, head),
-        workspace,
         runner,
         startup_options,
         aspect_labels,

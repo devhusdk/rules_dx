@@ -68,7 +68,7 @@ def _bodies(module_text: str, call: str) -> Iterator[str]:
 
 
 def patched_modules(module_text: str) -> list[PatchedModule]:
-    """Return [(module, version, strip, [(package, file)], cmds, dev_only)]."""
+    """Return [(module, version, strip, [(package, file)], cmds, dev_only)]; dev_only is also true without a bazel_dep."""
     deps: dict[str, tuple[str, bool]] = {}
     for body in _bodies(module_text, _DEP):
         name = _group(r'(?<!\w)name = "([^"]+)"', body)
@@ -92,7 +92,7 @@ def patched_modules(module_text: str) -> list[PatchedModule]:
                 int(strip.group(1)) if strip else 0,
                 labels,
                 "patch_cmds" in body,
-                deps.get(name, ("", False))[1],
+                deps.get(name, ("", True))[1],
             )
         )
     return found

@@ -28,7 +28,7 @@ Root-only entries (patches that only make sense in the rules_dx repository itsel
 
 A patch that fits the release consumers get but not the version the root pins goes in `CONSUMER_ONLY_PATCHES` in `patches/users.bzl` instead of `MODULE.bazel`, and the module's root-only patches go in `ROOT_ONLY_PATCHES`. `rules_py` is pinned to a commit by `archive_override`, so its patches are root-only, and `host_libc_glibc.patch` gives consumers on the BCR release the uv host fallback the pin already has (aspect-build/rules_py#1686, merged; delete the patch and its entries once a rules_py release has it).
 
-Every module whose override has patches goes in `USER_MODULES` in `patches/users.bzl`; the build fails until it is there, and fails on an entry that matches no patch `MODULE.bazel` applies. Give its package a `patches` filegroup of `glob(["*.patch"], allow_empty = True)`. An override cannot use `patch_cmds`; write a patch. A module that rules_dx depends on only as a `dev_dependency` is patched in a consumer only when its `MODULE.bazel` has a `bazel_dep` on it.
+Every module whose override has patches goes in `USER_MODULES` in `patches/users.bzl`; the build fails until it is there, and fails on an entry that matches no patch `MODULE.bazel` applies. Give its package a `patches` filegroup of `glob(["*.patch"], allow_empty = True)`. An override cannot use `patch_cmds`; write a patch. A module that rules_dx depends on only as a `dev_dependency`, or has no `bazel_dep` on, is patched in a consumer only when its `MODULE.bazel` has a `bazel_dep` on it.
 
 In a patch, write the rules_dx repository as `@@//`; `dx generate` rewrites it to `@@rules_dx+//` in the copy.
 

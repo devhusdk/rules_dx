@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/scala"
@@ -26,9 +27,14 @@ func named(tree *treesitter.Tree, n *treesitter.Node) string {
 	return strings.Join(segs, ".")
 }
 
-func ParseImports(content []byte) []string {
+func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
+	pkg, err := treePackage(tree)
+	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree)}
+}
+
+func treeImports(tree *treesitter.Tree) []string {
 	set := make(map[string]struct{})
 	add := func(id string) {
 		if id != "" {
@@ -133,6 +139,10 @@ func joinDot(a, b string) string {
 func ParsePackage(content []byte) (string, error) {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
+	return treePackage(tree)
+}
+
+func treePackage(tree *treesitter.Tree) (string, error) {
 	if tree.Root == nil {
 		return "", nil
 	}
@@ -201,9 +211,7 @@ func errSeparatePackage(first, second string) error {
 	return &separatePackageError{first: first, second: second}
 }
 
-func DefinesMain(content []byte) bool {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
+func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		if found {

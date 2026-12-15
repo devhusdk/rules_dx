@@ -6,7 +6,7 @@ import (
 )
 
 func TestParseImportsSingleType(t *testing.T) {
-	got := ParseImports([]byte("namespace Demo\n\nopen Acme.Widget\nopen System.Collections.Generic\n"))
+	got := Parse([]byte("namespace Demo\n\nopen Acme.Widget\nopen System.Collections.Generic\n")).Imports
 	want := []string{"Acme.Widget", "System.Collections.Generic"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -14,7 +14,7 @@ func TestParseImportsSingleType(t *testing.T) {
 }
 
 func TestParseImportsCommentsAndStringsInert(t *testing.T) {
-	got := ParseImports([]byte("namespace Demo\n\n// open Acme.Commented\n(* open Acme.Blocked *)\nopen System.Text\n\nlet s = \"open Acme.Literal\"\n"))
+	got := Parse([]byte("namespace Demo\n\n// open Acme.Commented\n(* open Acme.Blocked *)\nopen System.Text\n\nlet s = \"open Acme.Literal\"\n")).Imports
 	want := []string{"System.Text"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -22,7 +22,7 @@ func TestParseImportsCommentsAndStringsInert(t *testing.T) {
 }
 
 func TestParseImportsDedupedSorted(t *testing.T) {
-	got := ParseImports([]byte("namespace Demo\n\nopen Acme.Zeta\nopen Acme.Alpha\nopen Acme.Zeta\n"))
+	got := Parse([]byte("namespace Demo\n\nopen Acme.Zeta\nopen Acme.Alpha\nopen Acme.Zeta\n")).Imports
 	want := []string{"Acme.Alpha", "Acme.Zeta"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -36,14 +36,14 @@ func TestParseImportsMultiLineLiteralsInert(t *testing.T) {
 		"module Demo\n\n(*\nopen Ghost.Phantom\n*)\n",
 		"module Demo\n\nlet s = \"\"\"\nopen Ghost.Phantom\n",
 	} {
-		if got := ParseImports([]byte(source)); len(got) != 0 {
+		if got := Parse([]byte(source)).Imports; len(got) != 0 {
 			t.Errorf("inert %q: %v", source, got)
 		}
 	}
 }
 
 func TestParseImportsKeepsCodeAfterMultiLineLiteral(t *testing.T) {
-	got := ParseImports([]byte("module Demo\n\nlet s = \"\"\"\nopen Ghost.Phantom\n\"\"\"\nlet run () = ()\n\nopen Acme.Widget\n"))
+	got := Parse([]byte("module Demo\n\nlet s = \"\"\"\nopen Ghost.Phantom\n\"\"\"\nlet run () = ()\n\nopen Acme.Widget\n")).Imports
 	want := []string{"Acme.Widget"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -137,24 +137,24 @@ func TestParseReferencedNames(t *testing.T) {
 }
 
 func TestDefinesMain(t *testing.T) {
-	if !DefinesMain([]byte("module Main\n\n[<EntryPoint>]\nlet main _ = 0\n")) {
+	if !Parse([]byte("module Main\n\n[<EntryPoint>]\nlet main _ = 0\n")).Main {
 		t.Error("DefinesMain missed an entry point")
 	}
-	if DefinesMain([]byte("module Demo\n\n// [<EntryPoint>]\nlet x = 1\n")) {
+	if Parse([]byte("module Demo\n\n// [<EntryPoint>]\nlet x = 1\n")).Main {
 		t.Error("DefinesMain matched a commented entry point")
 	}
-	if DefinesMain([]byte("module Demo\n\nlet x = 1\n")) {
+	if Parse([]byte("module Demo\n\nlet x = 1\n")).Main {
 		t.Error("DefinesMain matched a library source")
 	}
 }
 
 func TestMultiplyOperatorIsNotComment(t *testing.T) {
 	src := []byte("module App\nlet product xs = List.fold (*) 1 xs\nopen Acme.Core\n[<EntryPoint>]\nlet main _ = 0\n")
-	got := ParseImports(src)
+	got := Parse(src).Imports
 	if !reflect.DeepEqual(got, []string{"Acme.Core"}) {
 		t.Errorf("ParseImports = %v, want [Core]", got)
 	}
-	if !DefinesMain(src) {
+	if !Parse(src).Main {
 		t.Error("DefinesMain missed an entry point after (*)")
 	}
 }
@@ -177,10 +177,10 @@ func TestLiteralAndTruncatedSourceRemainInert(t *testing.T) {
 		"\"escaped\\\" open Fake.String\"\n", "\"unterminated\n",
 		"'x'", `'\''`, "'unterminated", "'unterminated\n",
 	} {
-		if got := ParseImports([]byte(source)); len(got) != 0 {
+		if got := Parse([]byte(source)).Imports; len(got) != 0 {
 			t.Errorf("inert %q: %v", source, got)
 		}
-		if DefinesMain([]byte(source)) {
+		if Parse([]byte(source)).Main {
 			t.Errorf("unexpected entry point: %q", source)
 		}
 	}
@@ -191,7 +191,7 @@ func TestLiteralAndTruncatedSourceRemainInert(t *testing.T) {
 
 func TestParseImportsTypeVariablesAndPrimes(t *testing.T) {
 	source := "namespace Demo\n\nlet f (x: 'a) = x\nlet g<'T> (y: 'T) = y\nlet x' = 1\nlet z'' = 2\nlet c = '\"'\nopen Acme.Widget\n"
-	got := ParseImports([]byte(source))
+	got := Parse([]byte(source)).Imports
 	want := []string{"Acme.Widget"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -200,7 +200,7 @@ func TestParseImportsTypeVariablesAndPrimes(t *testing.T) {
 
 func TestDefinesMainAfterTypeVariables(t *testing.T) {
 	source := "module Program\n\nlet f (x: 'a) = x\nlet x' = 1\n\n[<EntryPoint>]\nlet main argv = 0\n"
-	if !DefinesMain([]byte(source)) {
+	if !Parse([]byte(source)).Main {
 		t.Errorf("DefinesMain = false for %q", source)
 	}
 }
@@ -221,7 +221,7 @@ func TestTopModuleRec(t *testing.T) {
 }
 
 func TestParseImportsOpenType(t *testing.T) {
-	got := ParseImports([]byte("namespace Demo\n\nopen type Acme.Core.Math\nopen type System.Math\nopen System.Text\n"))
+	got := Parse([]byte("namespace Demo\n\nopen type Acme.Core.Math\nopen type System.Math\nopen System.Text\n")).Imports
 	want := []string{"Acme.Core.Math", "System.Math", "System.Text"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -238,5 +238,12 @@ func TestLocalOpensOpenType(t *testing.T) {
 	want := []string{"Acme.Core.Math"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("localOpens = %v, want %v", got, want)
+	}
+}
+
+func TestParseReportsPackageMainAndImports(t *testing.T) {
+	got := Parse([]byte("module Demo.App\n\nopen Acme.Widget\n\n[<EntryPoint>]\nlet main _ = 0\n"))
+	if got.Package != "Demo" || got.PackageErr != nil || !got.Main || !reflect.DeepEqual(got.Imports, []string{"Acme.Widget"}) {
+		t.Errorf("Parse = %+v", got)
 	}
 }

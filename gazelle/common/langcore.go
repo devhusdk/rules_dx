@@ -369,6 +369,15 @@ type KindVariant struct {
 	NeedsPackage string
 }
 
+// ParsedSource is what one parse of a source file reports. Main is false for a
+// file that may not hold an entry point.
+type ParsedSource struct {
+	Package    string
+	PackageErr error
+	Main       bool
+	Imports    []string
+}
+
 type SingleDirSpec struct {
 	Variant         *KindVariant
 	OwnsByName      bool
@@ -379,8 +388,7 @@ type SingleDirSpec struct {
 	IsMainFile      func(name string) bool
 	DirName         func(dir string) (string, error)
 	RootHint        func(args language.GenerateArgs) string
-	CheckPackage    bool
-	ParsePackage    func(content []byte) (string, error)
+	Parse           func(content []byte) ParsedSource
 	DefinesMain     func(content []byte) bool
 	MainRule        string
 	MainPhrase      string
@@ -392,6 +400,20 @@ type SingleDirSpec struct {
 	Extend          func(r *rule.Rule, files []string, contents map[string][]byte) error
 	Wrap            func(imports []string) any
 	Tests           *TestSpec
+}
+
+// parseSource parses content once through Parse, or through DefinesMain and
+// ParseImports for a language without packages.
+func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
+	if spec.Parse != nil {
+		src := spec.Parse(content)
+		src.Main = main && src.Main
+		return src
+	}
+	if main && spec.DefinesMain(content) {
+		return ParsedSource{Main: true}
+	}
+	return ParsedSource{Imports: spec.ParseImports(content)}
 }
 
 func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, spec SingleDirSpec, rep Reporter) language.GenerateResult {
@@ -476,14 +498,15 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", spec.LanguageName, args.Rel, src, err)
 				continue
 			}
-			r, err := spec.Tests.makeRule(testName, src, content)
+			parsed := spec.parseSource(content, false)
+			r, err := spec.Tests.makeRule(testName, src, content, parsed)
 			if err != nil {
 				rep.Fail(InPackage(args.Rel), "%s: %s: %s: %v", spec.LanguageName, args.Rel, src, err)
 				continue
 			}
 			p := testPlan{name: testName, src: src, rule: r}
 			seen := make(map[string]bool)
-			for _, root := range spec.ParseImports(content) {
+			for _, root := range parsed.Imports {
 				if seen[root] || skipStdLib(args, spec.LanguageName, spec.IsStdLib, spec.Candidates, root) ||
 					(spec.Tests.IsImplicit != nil && spec.Tests.IsImplicit(root)) {
 					continue
@@ -775,7 +798,8 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", spec.LanguageName, args.Rel, file, err)
 			continue
 		}
-		if isMain(file) && spec.DefinesMain(content) {
+		parsed := spec.parseSource(content, isMain(file))
+		if parsed.Main {
 			if owned[file] {
 				skipped[file] = true
 				continue
@@ -784,15 +808,14 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 			continue
 		}
 		contents[file] = content
-		if spec.CheckPackage {
-			pkg, err := spec.ParsePackage(content)
-			if err != nil {
-				rep.Fail(InPackage(args.Rel), "%s: %s: parse package %s: %v", spec.LanguageName, args.Rel, file, err)
+		if spec.Parse != nil {
+			if parsed.PackageErr != nil {
+				rep.Fail(InPackage(args.Rel), "%s: %s: parse package %s: %v", spec.LanguageName, args.Rel, file, parsed.PackageErr)
 				continue
 			}
-			packages[pkg] = true
+			packages[parsed.Package] = true
 		}
-		for _, root := range spec.ParseImports(content) {
+		for _, root := range parsed.Imports {
 			if seen[root] {
 				continue
 			}

@@ -27,9 +27,8 @@ func NewLanguage() language.Language {
 		OwnsByName:     true,
 		ClassIDs:       true,
 		PackageIDs:     true,
+		Parse:          Parse,
 		ParsePackage:   ParsePackage,
-		DefinesMain:    DefinesMain,
-		ParseImports:   ParseImports,
 		IsStdLib:       IsStdLib,
 		Candidates:     common.JVMCandidates,
 		Variant:        common.AndroidVariant("android_kotlin_library"),
@@ -46,14 +45,13 @@ func NewLanguage() language.Language {
 
 func TestTargetName(src string) (string, error) { return common.SnakeName(src, SupportedExts) }
 
-func makeTest(name, src string, content []byte) (*rule.Rule, error) {
-	pkg, err := ParsePackage(content)
-	if err != nil {
-		return nil, err
+func makeTest(name, src string, _ []byte, parsed common.ParsedSource) (*rule.Rule, error) {
+	if parsed.PackageErr != nil {
+		return nil, parsed.PackageErr
 	}
 	class := common.ClassIdentity(src, SupportedExts)
-	if pkg != "" {
-		class = pkg + "." + class
+	if parsed.Package != "" {
+		class = parsed.Package + "." + class
 	}
 	r := rule.NewRule(TestKind, name)
 	r.SetAttr("srcs", []string{src})

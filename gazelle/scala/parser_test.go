@@ -6,7 +6,7 @@ import (
 )
 
 func TestParseImportsSingleType(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport com.example.Widget\nimport java.util.List\n"))
+	got := Parse([]byte("package demo\n\nimport com.example.Widget\nimport java.util.List\n")).Imports
 	want := []string{"com.example.Widget", "java.util.List"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -14,7 +14,7 @@ func TestParseImportsSingleType(t *testing.T) {
 }
 
 func TestParseImportsAliasAndOnDemand(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport com.example.Widget as W\nimport com.example.*\n"))
+	got := Parse([]byte("package demo\n\nimport com.example.Widget as W\nimport com.example.*\n")).Imports
 	want := []string{"com.example.*", "com.example.Widget"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -22,7 +22,7 @@ func TestParseImportsAliasAndOnDemand(t *testing.T) {
 }
 
 func TestParseImportsCommentsAndStringsInert(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\n// import com.fake.Commented\n/* import com.fake.Blocked */\nimport java.util.List\n\nval s = \"import com.fake.Literal\"\n"))
+	got := Parse([]byte("package demo\n\n// import com.fake.Commented\n/* import com.fake.Blocked */\nimport java.util.List\n\nval s = \"import com.fake.Literal\"\n")).Imports
 	want := []string{"java.util.List"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -30,7 +30,7 @@ func TestParseImportsCommentsAndStringsInert(t *testing.T) {
 }
 
 func TestParseImportsDedupedSorted(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport com.example.Zeta\nimport com.example.Alpha\nimport com.example.Zeta\n"))
+	got := Parse([]byte("package demo\n\nimport com.example.Zeta\nimport com.example.Alpha\nimport com.example.Zeta\n")).Imports
 	want := []string{"com.example.Alpha", "com.example.Zeta"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -38,7 +38,7 @@ func TestParseImportsDedupedSorted(t *testing.T) {
 }
 
 func TestParseImportsBraceSelectors(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport com.example.{Widget, Gadget}\nimport com.other.{Tool}; import com.more.Thing\n"))
+	got := Parse([]byte("package demo\n\nimport com.example.{Widget, Gadget}\nimport com.other.{Tool}; import com.more.Thing\n")).Imports
 	want := []string{"com.example.Gadget", "com.example.Widget", "com.more.Thing", "com.other.Tool"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -46,7 +46,7 @@ func TestParseImportsBraceSelectors(t *testing.T) {
 }
 
 func TestParseImportsUnderscoreWildcard(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport a.b._\nimport c.D.{_}\n"))
+	got := Parse([]byte("package demo\n\nimport a.b._\nimport c.D.{_}\n")).Imports
 	want := []string{"a.b.*", "c.D.*"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -54,7 +54,7 @@ func TestParseImportsUnderscoreWildcard(t *testing.T) {
 }
 
 func TestParseImportsScala3StarAndGiven(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport a.B.*\nimport a.C.given\nimport a.D.{given, *}\nimport a.E.{given Ord[Int, String]}\nimport a.F.given Ord[Int]\n"))
+	got := Parse([]byte("package demo\n\nimport a.B.*\nimport a.C.given\nimport a.D.{given, *}\nimport a.E.{given Ord[Int, String]}\nimport a.F.given Ord[Int]\n")).Imports
 	want := []string{"a.B.*", "a.C.*", "a.D.*", "a.E.*", "a.F.*"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -62,7 +62,7 @@ func TestParseImportsScala3StarAndGiven(t *testing.T) {
 }
 
 func TestParseImportsRenameAndHide(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport a.{A => B}\nimport a.{C as D}\nimport b.{E => _, _}\nimport c.{F => _}\n"))
+	got := Parse([]byte("package demo\n\nimport a.{A => B}\nimport a.{C as D}\nimport b.{E => _, _}\nimport c.{F => _}\n")).Imports
 	want := []string{"a.A", "a.C", "b.*"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -70,7 +70,7 @@ func TestParseImportsRenameAndHide(t *testing.T) {
 }
 
 func TestParseImportsMultilineBraces(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport com.example.{\n  Widget,\n  // Commented,\n  Gadget => G\n}\nimport com.example.Tail\n"))
+	got := Parse([]byte("package demo\n\nimport com.example.{\n  Widget,\n  // Commented,\n  Gadget => G\n}\nimport com.example.Tail\n")).Imports
 	want := []string{"com.example.Gadget", "com.example.Tail", "com.example.Widget"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -78,7 +78,7 @@ func TestParseImportsMultilineBraces(t *testing.T) {
 }
 
 func TestParseImportsStdlibSelectors(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport scala.collection.mutable.{Map => MMap, Set}\nimport java.util.{List, Map => JMap}\n"))
+	got := Parse([]byte("package demo\n\nimport scala.collection.mutable.{Map => MMap, Set}\nimport java.util.{List, Map => JMap}\n")).Imports
 	want := []string{"java.util.List", "java.util.Map", "scala.collection.mutable.Map", "scala.collection.mutable.Set"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -86,7 +86,7 @@ func TestParseImportsStdlibSelectors(t *testing.T) {
 }
 
 func TestParseImportsCommaImporters(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport a.B, c.d._, e.{F, G}\n"))
+	got := Parse([]byte("package demo\n\nimport a.B, c.d._, e.{F, G}\n")).Imports
 	want := []string{"a.B", "c.d.*", "e.F", "e.G"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -104,29 +104,29 @@ func TestParsePackage(t *testing.T) {
 }
 
 func TestDefinesMain(t *testing.T) {
-	if DefinesMain([]byte("package demo\n\ndef main() {}\n")) {
+	if Parse([]byte("package demo\n\ndef main() {}\n")).Main {
 		t.Error("DefinesMain matched a main without args")
 	}
-	if !DefinesMain([]byte("package demo\n\ndef main(args: Array[String]) {}\n")) {
+	if !Parse([]byte("package demo\n\ndef main(args: Array[String]) {}\n")).Main {
 		t.Error("DefinesMain missed a main function with args")
 	}
-	if DefinesMain([]byte("package demo\n\nclass Demo {\n  // def main()\n}\n")) {
+	if Parse([]byte("package demo\n\nclass Demo {\n  // def main()\n}\n")).Main {
 		t.Error("DefinesMain matched a commented main")
 	}
-	if DefinesMain([]byte("package demo\n\nclass Demo {\n  def hello(): String { return \"x\" }\n}\n")) {
+	if Parse([]byte("package demo\n\nclass Demo {\n  def hello(): String { return \"x\" }\n}\n")).Main {
 		t.Error("DefinesMain matched a library source")
 	}
 }
 
 func TestDefinesMainScala3(t *testing.T) {
 	for _, src := range []string{"@main def run() = ()", "@main\ndef run() = ()", "object App extends App { }", "object M extends scala.App", "object M extends _root_.scala.App", "object O extends Foo with App", "object O { def main(args: Array[String]) = () }", "package a {\n  object O { def main(args: Array[String]) = () }\n}"} {
-		if !DefinesMain([]byte(src)) {
-			t.Errorf("DefinesMain(%q) = false, want true", src)
+		if !Parse([]byte(src)).Main {
+			t.Errorf("Parse(%q).Main = false, want true", src)
 		}
 	}
 	for _, src := range []string{"class A extends AppConfig", "@mainly def run() = ()", "// @main def run()\nclass A", "val s = \"extends App\"", "/* @main def x */ class A"} {
-		if DefinesMain([]byte(src)) {
-			t.Errorf("DefinesMain(%q) = true, want false", src)
+		if Parse([]byte(src)).Main {
+			t.Errorf("Parse(%q).Main = true, want false", src)
 		}
 	}
 }
@@ -146,7 +146,7 @@ func TestIsStdLib(t *testing.T) {
 
 func TestScalaFeatureImportsAreStdLib(t *testing.T) {
 	src := "package demo\nimport scala.language.implicitConversions\nimport scala.language.{higherKinds, postfixOps}\nimport scala.util.chaining.scalaUtilChainingOps\nimport scala.util.chaining._\n"
-	for _, imp := range ParseImports([]byte(src)) {
+	for _, imp := range Parse([]byte(src)).Imports {
 		if !IsStdLib(imp) {
 			t.Errorf("IsStdLib(%q) = false, want true", imp)
 		}
@@ -155,7 +155,7 @@ func TestScalaFeatureImportsAreStdLib(t *testing.T) {
 
 func TestScala3LibraryImportsAreStdLib(t *testing.T) {
 	src := "package demo\nimport scala.quoted.{Expr, Quotes}\nimport scala.quoted.*\nimport scala.deriving.Mirror\nimport scala.compiletime.ops.int.*\nimport scala.util.boundary\nimport scala.util.boundary.break\n"
-	for _, imp := range ParseImports([]byte(src)) {
+	for _, imp := range Parse([]byte(src)).Imports {
 		if !IsStdLib(imp) {
 			t.Errorf("IsStdLib(%q) = false, want true", imp)
 		}
@@ -194,10 +194,10 @@ func TestParsePackageObjectIgnored(t *testing.T) {
 }
 
 func TestNestedBlockCommentInert(t *testing.T) {
-	if got := ParseImports([]byte("/* outer /* inner */\nimport com.acme.Secret\n*/\npackage app\n")); len(got) != 0 {
+	if got := Parse([]byte("/* outer /* inner */\nimport com.acme.Secret\n*/\npackage app\n")).Imports; len(got) != 0 {
 		t.Errorf("ParseImports = %v, want none", got)
 	}
-	if DefinesMain([]byte("/* a /* b */\ndef main() = 0\n*/\n")) {
+	if Parse([]byte("/* a /* b */\ndef main() = 0\n*/\n")).Main {
 		t.Error("DefinesMain matched a main inside a nested comment")
 	}
 }
@@ -223,7 +223,7 @@ func TestParseImportsTreeSitterShapes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := ParseImports([]byte(tt.src)); !reflect.DeepEqual(got, tt.want) {
+			if got := Parse([]byte(tt.src)).Imports; !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("ParseImports = %v, want %v", got, tt.want)
 			}
 		})
@@ -237,8 +237,8 @@ func TestDefinesMainScalaNotEntry(t *testing.T) {
 		"trait T { def main(args: Array[String]): Unit }",
 		"object O { def main(args: Array[Int]) = () }",
 	} {
-		if DefinesMain([]byte(src)) {
-			t.Errorf("DefinesMain(%q) = true, want false", src)
+		if Parse([]byte(src)).Main {
+			t.Errorf("Parse(%q).Main = true, want false", src)
 		}
 	}
 }
@@ -256,9 +256,19 @@ func TestParseImportsRootPrefix(t *testing.T) {
 		{"import a._root_.B", []string{"a._root_.B"}},
 	}
 	for _, c := range cases {
-		got := ParseImports([]byte("package demo\n\n" + c.src + "\n"))
+		got := Parse([]byte("package demo\n\n" + c.src + "\n")).Imports
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: ParseImports = %v, want %v", c.src, got, c.want)
 		}
+	}
+}
+
+func TestParseReportsPackageMainAndImports(t *testing.T) {
+	got := Parse([]byte("package demo\n\nimport com.example.Widget\n\nobject App {\n  def main(args: Array[String]): Unit = {}\n}\n"))
+	if got.Package != "demo" || got.PackageErr != nil || !got.Main || !reflect.DeepEqual(got.Imports, []string{"com.example.Widget"}) {
+		t.Errorf("Parse = %+v", got)
+	}
+	if got := Parse([]byte("package a {}\npackage b {}\n")); got.PackageErr == nil || got.Main {
+		t.Errorf("Parse separate packages = %+v, want a package error", got)
 	}
 }

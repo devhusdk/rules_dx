@@ -485,7 +485,7 @@ func TestIsTestImplicit(t *testing.T) {
 			t.Errorf("IsTestImplicit(%q) = true, want false", imp)
 		}
 	}
-	got := ParseImports([]byte("import static org.junit.Assert.assertEquals;\nimport org.junit.Test;\n"))
+	got := Parse([]byte("import static org.junit.Assert.assertEquals;\nimport org.junit.Test;\n")).Imports
 	for _, imp := range got {
 		if !IsTestImplicit(imp) {
 			t.Errorf("parsed JUnit 4 import %q is not implicit", imp)

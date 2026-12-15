@@ -17,9 +17,8 @@ type ClassLangSpec struct {
 	ClassIDs       bool
 	OwnsByName     bool
 	PackageIDs     bool
+	Parse          func(content []byte) ParsedSource
 	ParsePackage   func(content []byte) (string, error)
-	DefinesMain    func(content []byte) bool
-	ParseImports   func(content []byte) []string
 	IsStdLib       func(name string) bool
 	Candidates     func(name string) []string
 	OrderSrcs      func(name string, sources []string, contents map[string][]byte) ([]string, error)
@@ -60,12 +59,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				LibraryKind:  s.LibraryKind,
 				IsSource:     func(name string) bool { return isSource(name) && !isTest(name) },
 				DirName:      DirTargetName,
-				CheckPackage: true,
-				ParsePackage: s.ParsePackage,
-				DefinesMain:  s.DefinesMain,
+				Parse:        s.Parse,
 				MainRule:     s.MainRule,
 				MainPhrase:   "main-bearing sources",
-				ParseImports: s.ParseImports,
 				IsStdLib:     s.IsStdLib,
 				Candidates:   s.Candidates,
 				OrderSrcs:    s.OrderSrcs,

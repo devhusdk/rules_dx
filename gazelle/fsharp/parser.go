@@ -27,12 +27,6 @@ func parseSourceFacts(content []byte) sourceFacts {
 	return sourceFacts{decl: decl, hasDecl: ok, opens: treeOpenPaths(tree)}
 }
 
-func openPaths(content []byte) []string {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
-	return treeOpenPaths(tree)
-}
-
 func treeOpenPaths(tree *treesitter.Tree) []string {
 	var out []string
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
@@ -114,9 +108,20 @@ var (
 	headerSkipRe = regexp.MustCompile(`(?m)^\s*(?:open|namespace)\b.*$|^module\s+(?:(?:public|internal|private)\s+)?(?:rec\s+)?[A-Za-z_]\w*(?:\.\w+)*\s*$`)
 )
 
-func ParseImports(content []byte) []string {
+func Parse(content []byte) common.ParsedSource {
+	tree := treesitter.Parse(grammar(), content)
+	defer tree.Release()
+	decl, ok := treeTopDecl(tree, content)
+	return common.ParsedSource{
+		Package: sourceFacts{decl: decl, hasDecl: ok}.pkg(),
+		Main:    treeDefinesMain(tree),
+		Imports: importSet(treeOpenPaths(tree)),
+	}
+}
+
+func importSet(paths []string) []string {
 	set := make(map[string]struct{})
-	for _, dotted := range openPaths(content) {
+	for _, dotted := range paths {
 		if dotted = strings.TrimSpace(dotted); dotted != "" {
 			set[dotted] = struct{}{}
 		}
@@ -345,9 +350,7 @@ func sortedKeys(set map[string]struct{}) []string {
 	return out
 }
 
-func DefinesMain(content []byte) bool {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
+func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		if found {

@@ -12,7 +12,7 @@ type TestSpec struct {
 	AltKinds   []string
 	IsSource   func(name string) bool
 	Name       func(src string) (string, error)
-	Make       func(name, src string, content []byte) (*rule.Rule, error)
+	Make       func(name, src string, content []byte, parsed ParsedSource) (*rule.Rule, error)
 	IsImplicit func(imp string) bool
 }
 
@@ -22,9 +22,9 @@ func SizeSmall(r *rule.Rule) {
 	}
 }
 
-func (t *TestSpec) makeRule(name, src string, content []byte) (*rule.Rule, error) {
+func (t *TestSpec) makeRule(name, src string, content []byte, parsed ParsedSource) (*rule.Rule, error) {
 	if t.Make != nil {
-		r, err := t.Make(name, src, content)
+		r, err := t.Make(name, src, content, parsed)
 		if r != nil {
 			SizeSmall(r)
 		}

@@ -238,7 +238,7 @@ func TestGenerateSingleDirTestsHandwrittenOwner(t *testing.T) {
 
 func TestGenerateSingleDirTestsMakeError(t *testing.T) {
 	spec := fakeTestSpec()
-	spec.Make = func(string, string, []byte) (*rule.Rule, error) { return nil, errors.New("bad test") }
+	spec.Make = func(string, string, []byte, ParsedSource) (*rule.Rule, error) { return nil, errors.New("bad test") }
 	result, rep := runFakeDir(t, spec, map[string]string{"ATest.fk": ""}, nil)
 	if len(result.Gen) != 0 || len(rep.errs) != 1 || !strings.Contains(rep.errs[0], "ATest.fk: bad test") {
 		t.Errorf("Gen = %s, errors = %v", ruleSummary(result.Gen), rep.errs)

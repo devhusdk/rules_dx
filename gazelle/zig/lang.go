@@ -111,7 +111,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				return isSupported(file) && IsTestSource(file) && !IsBuildScript(file)
 			},
 			Name: func(src string) (string, error) { return common.SnakeName(src, SupportedExts) },
-			Make: func(name, src string, _ []byte) (*rule.Rule, error) {
+			Make: func(name, src string, _ []byte, _ common.ParsedSource) (*rule.Rule, error) {
 				r := rule.NewRule(TestKind, name)
 				r.SetAttr("main", src)
 				return r, nil

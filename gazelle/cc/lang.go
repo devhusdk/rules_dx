@@ -189,7 +189,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		Tests: &common.TestSpec{
 			Kind:     TestKind,
 			AltKinds: []string{QtTestKind},
-			Make: func(name, src string, content []byte) (*rule.Rule, error) {
+			Make: func(name, src string, content []byte, _ common.ParsedSource) (*rule.Rule, error) {
 				kind := TestKind
 				one := map[string][]byte{src: content}
 				if usesQt(parsed, one) {

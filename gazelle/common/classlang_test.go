@@ -40,6 +40,11 @@ func clsParseImports(content []byte) []string {
 	return out
 }
 
+func clsParse(content []byte) ParsedSource {
+	pkg, err := clsParsePackage(content)
+	return ParsedSource{Package: pkg, PackageErr: err, Main: strings.Contains(string(content), "main()"), Imports: clsParseImports(content)}
+}
+
 func clsSpec() ClassLangSpec {
 	return ClassLangSpec{
 		LanguageName:   clsLanguage,
@@ -51,9 +56,8 @@ func clsSpec() ClassLangSpec {
 		TestSuffixes:   []string{"Test"},
 		ClassIDs:       true,
 		PackageIDs:     true,
+		Parse:          clsParse,
 		ParsePackage:   clsParsePackage,
-		DefinesMain:    func(content []byte) bool { return strings.Contains(string(content), "main()") },
-		ParseImports:   clsParseImports,
 		IsStdLib:       func(name string) bool { return strings.HasPrefix(name, "std.") },
 	}
 }
@@ -133,6 +137,74 @@ func TestClassLangGenerateSkipsTestSources(t *testing.T) {
 	}
 	if got := clsImports(t, l, files); !reflect.DeepEqual(got, []string{"Demo", "demo", "demo.Demo"}) {
 		t.Fatalf("index = %v", got)
+	}
+}
+
+func TestClassLangParsesEachSourceOnce(t *testing.T) {
+	files := map[string]string{
+		"Demo.cls":     "package demo\nimport other.Thing\n",
+		"DemoTest.cls": "package demo\nimport test.Only\n",
+	}
+	parses := make(map[string]int)
+	spec := clsSpec()
+	spec.Parse = func(content []byte) ParsedSource {
+		parses[string(content)]++
+		return clsParse(content)
+	}
+	var made ParsedSource
+	spec.Tests = &TestSpec{
+		Kind: "cls_test",
+		Name: func(src string) (string, error) { return SnakeName(src, spec.Exts) },
+		Make: func(name, src string, _ []byte, parsed ParsedSource) (*rule.Rule, error) {
+			made = parsed
+			r := rule.NewRule("cls_test", name)
+			r.SetAttr("srcs", []string{src})
+			return r, nil
+		},
+	}
+	l := NewClassLang(spec)
+	l.Before(context.Background())
+	result := clsGenerate(t, l, files)
+	if l.Failed() || len(result.Gen) != 2 {
+		t.Fatalf("failed = %v errors = %v gen = %d", l.Failed(), l.Errors(), len(result.Gen))
+	}
+	for name, content := range files {
+		if parses[content] != 1 {
+			t.Errorf("%s parsed %d times, want once", name, parses[content])
+		}
+	}
+	if made.Package != "demo" || made.Main || !reflect.DeepEqual(made.Imports, []string{"test.Only"}) {
+		t.Errorf("Make got %+v, want the test source's one parse", made)
+	}
+}
+
+func TestClassLangPackageErrors(t *testing.T) {
+	spec := clsSpec()
+	spec.Parse = func(content []byte) ParsedSource {
+		src := clsParse(content)
+		if strings.Contains(string(content), "package bad") {
+			src.PackageErr = errors.New("two packages")
+		}
+		return src
+	}
+	spec.Tests = &TestSpec{Kind: "cls_test", Name: func(src string) (string, error) { return SnakeName(src, spec.Exts) }}
+	l := NewClassLang(spec)
+	l.Before(context.Background())
+	result := clsGenerate(t, l, map[string]string{"Demo.cls": "package demo\n", "DemoTest.cls": "package bad\n"})
+	if l.Failed() || len(result.Gen) != 2 {
+		t.Fatalf("a test source's package error without Make: failed = %v errors = %v gen = %d", l.Failed(), l.Errors(), len(result.Gen))
+	}
+	l = NewClassLang(spec)
+	l.Before(context.Background())
+	result = clsGenerate(t, l, map[string]string{"Demo.cls": "package bad\n"})
+	if !l.Failed() || len(result.Gen) != 0 || !strings.Contains(strings.Join(l.Errors(), "\n"), "parse package Demo.cls: two packages") {
+		t.Fatalf("library package error: gen = %d errors = %v", len(result.Gen), l.Errors())
+	}
+	l = NewClassLang(spec)
+	l.Before(context.Background())
+	result = clsGenerate(t, l, map[string]string{"Main.cls": "package bad\nmain()\n"})
+	if !l.Failed() || !strings.Contains(strings.Join(l.Errors(), "\n"), "Main.cls defines main") || strings.Contains(strings.Join(l.Errors(), "\n"), "parse package") {
+		t.Fatalf("main source: gen = %d errors = %v, want only the main refusal", len(result.Gen), l.Errors())
 	}
 }
 

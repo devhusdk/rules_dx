@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/kotlin"
@@ -51,9 +52,14 @@ func identifier(tree *treesitter.Tree, n *treesitter.Node) (string, bool) {
 	return "", false
 }
 
-func ParseImports(content []byte) []string {
+func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
+	pkg, err := packageOf(tree)
+	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree)}
+}
+
+func treeImports(tree *treesitter.Tree) []string {
 	set := make(map[string]struct{})
 	for _, h := range topLevel(tree, "import_header") {
 		name, ok := identifier(tree, h)
@@ -123,9 +129,7 @@ func startsWithPackage(tree *treesitter.Tree, n *treesitter.Node) bool {
 	return tree.Text(n) == "package"
 }
 
-func DefinesMain(content []byte) bool {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
+func treeDefinesMain(tree *treesitter.Tree) bool {
 	var visit func(n *treesitter.Node, top, inObject bool) bool
 	visit = func(n *treesitter.Node, top, inObject bool) bool {
 		switch tree.Type(n) {

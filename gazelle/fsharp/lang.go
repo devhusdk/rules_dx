@@ -35,9 +35,8 @@ func NewLanguage() language.Language {
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Candidates:     namespaceCandidates,
+		Parse:          Parse,
 		ParsePackage:   ParsePackage,
-		DefinesMain:    DefinesMain,
-		ParseImports:   ParseImports,
 		IsStdLib:       IsStdLib,
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName},
 		OrderSrcs: func(_ string, sources []string, contents map[string][]byte) ([]string, error) {

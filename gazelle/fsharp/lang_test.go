@@ -552,7 +552,7 @@ func TestGenerateRootPackage(t *testing.T) {
 }
 
 func TestResolveNuGetNamespaceUsesMappingAndFailsWhenUnmapped(t *testing.T) {
-	parsed := ParseImports([]byte("open System.CommandLine\n"))
+	parsed := Parse([]byte("open System.CommandLine\n")).Imports
 	if len(parsed) != 1 {
 		t.Fatalf("ParseImports = %v, want one import", parsed)
 	}

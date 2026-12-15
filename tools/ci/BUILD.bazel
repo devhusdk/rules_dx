@@ -322,11 +322,13 @@ rust_test(
     crate_name = "setup_bazel_scripts_test",
     crate_root = "setup_bazel_scripts_test.rs",
     data = [
+        "//.github:actions/free-disk-report/report.sh",
         "//.github:actions/setup-bazel/build_dx.sh",
         "//.github:actions/setup-bazel/free_macos.sh",
     ],
     env = {
         "DX_BUILD_DX_SH": "$(rootpath //.github:actions/setup-bazel/build_dx.sh)",
+        "DX_FREE_DISK_REPORT_SH": "$(rootpath //.github:actions/free-disk-report/report.sh)",
         "DX_FREE_MACOS_SH": "$(rootpath //.github:actions/setup-bazel/free_macos.sh)",
     },
     target_compatible_with = ["@platforms//os:linux"],

@@ -207,24 +207,17 @@ pub(crate) fn read_tool_list(
         .collect()
 }
 
-/// The classpath a jar line of a classpath list came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ClasspathRole {
-    /// A jar the target itself compiles; never auxiliary.
     Owned,
-    /// A jar of the runtime classpath; always auxiliary unless owned.
     Runtime,
-    /// A jar of the compile classpath; auxiliary unless an owned or runtime jar is its library.
     Compile,
-    /// A jar added beside the classpath, such as the Android SDK or the JaCoCo runtime.
     Extra,
 }
 
-/// One `role<TAB>owner<TAB>short_path<TAB>exec` line of a classpath list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ClasspathJar {
     pub(crate) exec: String,
-    /// The label of the target that made the jar, or empty when it has none.
     pub(crate) owner: String,
     pub(crate) role: ClasspathRole,
     pub(crate) short_path: String,
@@ -273,8 +266,6 @@ pub(crate) fn read_classpath_list(
     Ok(jars)
 }
 
-/// Names a jar and its header or interface jar alike: its directory and its basename without
-/// the `header_` prefix or the `-hjar`/`-ijar` suffix.
 fn jar_key(short_path: &str) -> String {
     let (dir, base) = short_path.rsplit_once('/').unwrap_or(("", short_path));
     let name = base.strip_prefix("header_").unwrap_or(base);
@@ -285,13 +276,6 @@ fn jar_key(short_path: &str) -> String {
     format!("{dir}/{name}")
 }
 
-/// The auxiliary classpath of a target's owned jars as `dx-<tool>/aux/<index>-<basename>`
-/// (rel, exec) pairs in exec path order.
-///
-/// Analysis hands the transitive runtime and compile classpaths over as depsets, so the dedupe
-/// that keeps a header or interface jar from shadowing its full jar happens here: a compile jar
-/// joins only when no owned or runtime jar shares its key or its owner. Every runtime and extra
-/// jar joins unless the target owns it.
 pub(crate) fn auxiliary_classpath(tool_id: &str, jars: &[ClasspathJar]) -> Vec<(String, String)> {
     let of = |role: ClasspathRole| jars.iter().filter(move |jar| jar.role == role);
     let owned: BTreeSet<&str> = of(ClasspathRole::Owned)

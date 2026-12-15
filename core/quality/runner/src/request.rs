@@ -126,8 +126,6 @@ struct RequestDoc {
 pub struct RequestTool {
     pub args: Vec<String>,
     pub binary: Option<PathBuf>,
-    /// Lists of `role<TAB>owner<TAB>short_path<TAB>exec` JVM jar lines the runner dedupes
-    /// into the tool's `dx-<tool>/aux/` classpath.
     pub classpath_lists: Vec<PathBuf>,
     pub config_rel: Option<String>,
     pub dep_lists: Vec<PathBuf>,

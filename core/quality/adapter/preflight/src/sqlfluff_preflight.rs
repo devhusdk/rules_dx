@@ -43,7 +43,6 @@ const BANNED_SECTIONS: &[&str] = &["sqlfluff:templater:dbt", "sqlfluff:templater
 
 const SQL_PROVIDERS: &str = include_str!("../../../../../sql/private/providers.bzl");
 
-/// Reads the `SQLFLUFF_DIALECTS` dict of sql/private/providers.bzl, or None when a line is not `"key": "value",`.
 fn parse_dialect_table(text: &str) -> Option<Vec<(&str, &str)>> {
     let (_, rest) = text.split_once("\nSQLFLUFF_DIALECTS = {\n")?;
     let (body, _) = rest.split_once("\n}")?;

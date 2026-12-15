@@ -870,6 +870,25 @@ fn dart_runner_uris_resolve_to_owned_paths_and_drop_pub_packages() {
     assert_eq!(result.errors, Vec::<String>::new());
 }
 
+#[test]
+fn only_reports_with_dart_uris_are_rewritten() {
+    let owned = BTreeSet::from(["app/lib/main.dart".to_owned()]);
+    let plain = lcov("app/lib/a.rs", &[(1, 1)]);
+    assert!(matches!(
+        resolve_dart_uris(&plain, &owned),
+        Cow::Borrowed(_)
+    ));
+    let dart = [
+        lcov("package:app/main.dart", &[(3, 1)]),
+        lcov("package:other/none.dart", &[(1, 1)]),
+    ]
+    .concat();
+    assert_eq!(
+        resolve_dart_uris(&dart, &owned),
+        lcov("app/lib/main.dart", &[(3, 1)])
+    );
+}
+
 fn hygiene_errors(source: &str, lines: &[(u32, u64)]) -> Vec<String> {
     let manifests = [manifest("v2 cell linux_x86_64\nprod source a.rs\n")];
     let load = sources(&[("a.rs", source)]);

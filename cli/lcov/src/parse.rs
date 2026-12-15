@@ -193,9 +193,19 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
 
 #[inline]
 pub fn merge_lcov_reports(documents: &[String]) -> Result<BTreeMap<String, FileHits>, LcovError> {
+    merge_documents(documents)
+}
+
+// Takes documents one at a time so a caller that rewrites each report keeps
+// only the one being parsed, not every rewritten report at once.
+pub(crate) fn merge_documents<I>(documents: I) -> Result<BTreeMap<String, FileHits>, LcovError>
+where
+    I: IntoIterator,
+    I::Item: AsRef<str>,
+{
     let mut merged: BTreeMap<String, FileHits> = BTreeMap::new();
     for document in documents {
-        let parsed = parse_lcov(document)?;
+        let parsed = parse_lcov(document.as_ref())?;
         for (path, hits) in parsed {
             merged.entry(path).or_default().merge(hits);
         }

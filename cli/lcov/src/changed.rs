@@ -1,9 +1,8 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 
 use crate::accounting::{count_lines, resolve_dart_uris, source_key};
-use crate::{
-    CellAccount, Disposition, FileHits, Ignores, LcovError, find_ignores, merge_lcov_reports,
-};
+use crate::parse::merge_documents;
+use crate::{CellAccount, Disposition, FileHits, Ignores, LcovError, find_ignores};
 
 pub type AddedLines = BTreeMap<String, BTreeSet<u32>>;
 
@@ -202,12 +201,11 @@ pub fn changed_account(
         .map(|(path, lines)| (source_key(path), lines))
         .collect();
     let owned_keys: BTreeSet<String> = account.files.keys().map(|path| source_key(path)).collect();
-    let resolved_documents: Vec<String> = lcov_documents
+    let resolved = lcov_documents
         .iter()
-        .map(|document| resolve_dart_uris(document, &owned_keys))
-        .collect();
+        .map(|document| resolve_dart_uris(document, &owned_keys));
     let mut result = ChangedAccount::default();
-    let merged = match merge_lcov_reports(&resolved_documents) {
+    let merged = match merge_documents(resolved) {
         Ok(merged) => merged,
         Err(error) => {
             result

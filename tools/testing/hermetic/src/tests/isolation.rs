@@ -1,11 +1,13 @@
 use crate::isolation::Isolation;
 use crate::manifest::{HostPaths, Net};
 #[cfg(target_os = "linux")]
-use crate::probes::status_id;
+use crate::probes::{real_ids, status_id};
 use dx_path::host::Os;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+
+const IDS: (u32, u32) = (1001, 118);
 
 struct FakeHost {
     dir: dx_test_scratch::TempDir,
@@ -113,7 +115,15 @@ fn plan_with_masks_fake_tools_sdks_and_home_config_but_keeps_needed_paths() {
         root.join("kept-sdk"),
         root.join("bin/git"),
     ];
-    let isolation = Isolation::plan_with(Os::Linux, &fake.host, &shim, &keep, Some(&home)).unwrap();
+    let isolation = Isolation::plan_with(
+        Os::Linux,
+        &fake.host,
+        real_ids(Os::Linux).unwrap(),
+        &shim,
+        &keep,
+        Some(&home),
+    )
+    .unwrap();
     assert_eq!(isolation.shim, shim);
     assert_eq!(isolation.home_dirs, vec![home.join(".cargo")]);
     assert_eq!(isolation.home_files, vec![home.join(".netrc")]);
@@ -131,8 +141,15 @@ fn planned_with_home(fake: &FakeHost) -> (Isolation, PathBuf) {
     let home = root.join("home");
     fs::create_dir_all(home.join(".cargo")).unwrap();
     fs::write(home.join(".netrc"), "machine x\n").unwrap();
-    let isolation =
-        Isolation::plan_with(Os::Linux, &fake.host, &root.join("shim"), &[], Some(&home)).unwrap();
+    let isolation = Isolation::plan_with(
+        Os::Linux,
+        &fake.host,
+        IDS,
+        &root.join("shim"),
+        &[],
+        Some(&home),
+    )
+    .unwrap();
     (isolation, home)
 }
 
@@ -182,6 +199,7 @@ fn plan_with_fails_without_ip() {
     let err = Isolation::plan_with(
         Os::Linux,
         &fake.host,
+        IDS,
         &fake.dir.path().join("shim"),
         &[],
         None,
@@ -200,6 +218,7 @@ fn plan_with_keep_covering_every_sdk_masks_none() {
     let isolation = Isolation::plan_with(
         Os::Linux,
         &fake.host,
+        IDS,
         &fake.dir.path().join("shim"),
         &keep,
         None,
@@ -344,11 +363,11 @@ fn plan_with_needs_ip_only_on_linux() {
     fake.host.ip_candidates = vec![fake.dir.path().join("none/ip")];
     let shim = fake.dir.path().join("shim");
     assert_eq!(
-        Isolation::plan_with(Os::Linux, &fake.host, &shim, &[], None).unwrap_err(),
+        Isolation::plan_with(Os::Linux, &fake.host, IDS, &shim, &[], None).unwrap_err(),
         "namespace isolation needs ip from iproute2 to raise loopback"
     );
     for os in [Os::Macos, Os::Windows] {
-        let isolation = Isolation::plan_with(os, &fake.host, &shim, &[], None).unwrap();
+        let isolation = Isolation::plan_with(os, &fake.host, IDS, &shim, &[], None).unwrap();
         assert_eq!(isolation.ip, PathBuf::new(), "{os:?}");
     }
 }
@@ -357,9 +376,9 @@ fn plan_with_needs_ip_only_on_linux() {
 fn plan_with_computes_denies_only_on_windows() {
     let fake = fake_host();
     let shim = fake.dir.path().join("shim");
-    let linux = Isolation::plan_with(Os::Linux, &fake.host, &shim, &[], None).unwrap();
-    let macos = Isolation::plan_with(Os::Macos, &fake.host, &shim, &[], None).unwrap();
-    let windows = Isolation::plan_with(Os::Windows, &fake.host, &shim, &[], None).unwrap();
+    let linux = Isolation::plan_with(Os::Linux, &fake.host, IDS, &shim, &[], None).unwrap();
+    let macos = Isolation::plan_with(Os::Macos, &fake.host, IDS, &shim, &[], None).unwrap();
+    let windows = Isolation::plan_with(Os::Windows, &fake.host, IDS, &shim, &[], None).unwrap();
     assert_eq!(linux.denies, Vec::<PathBuf>::new());
     assert_eq!(macos.denies, Vec::<PathBuf>::new());
     assert_eq!(windows.denies, windows.windows_denies());

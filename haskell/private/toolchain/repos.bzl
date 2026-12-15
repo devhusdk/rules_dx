@@ -57,7 +57,7 @@ haskell_toolchain(
     docdir_path = "doc",
     fully_static_link = {fully_static_link},
     libdir = [":lib"],
-    libraries = {library_labels},{llvm}{pe_link}
+    libraries = {library_labels},{llvm}{ghc_flags}
     locale = "{locale}",
     static_runtime = {static_runtime},
     tools = [":bin"],
@@ -124,7 +124,7 @@ def stub_build(host_name, target_name, llvm_backend):
         library_labels = repr([":" + name for name in libraries]),
         llvm = llvm_toolchain_attrs(llvm_backend),
         locale = host.locale,
-        pe_link = pe_link_attrs(cell.exe_suffix),
+        ghc_flags = ghc_flag_attrs(cell.exe_suffix),
         static_runtime = cell.exe_suffix == ".exe",
         tools = repr(["bin/{}{}".format(tool, host.exe_suffix) for tool in GHC_TOOLS]),
         version = GHC_VERSION,
@@ -258,7 +258,7 @@ haskell_toolchain(
     docdir_path = "doc",
     fully_static_link = {fully_static_link},
     libdir = [":lib"],
-    libraries = toolchain_libraries,{llvm}{pe_link}
+    libraries = toolchain_libraries,{llvm}{ghc_flags}
     locale = "{locale}",
     static_runtime = {static_runtime},
     tools = [":{tools}"],
@@ -389,11 +389,30 @@ def llvm_toolchain_attrs(llvm_backend):
         return ""
     return "".join(["\n    {} = \"{}\",".format(name, tool) for name, tool in sorted(LLVM_TOOLS.items())])
 
-def pe_link_attrs(exe_suffix):
-    """Returns the haskell_toolchain attributes that keep the link time out of Windows PE headers."""
-    if exe_suffix != ".exe":
-        return ""
-    return "\n    ghcopts = [\"{flag}\"],\n    cabalopts = [\"--ghc-option={flag}\"],".format(flag = PE_LINK_FLAG)
+def ghc_flag_attrs(exe_suffix, ghcversion_file = ""):
+    """Returns the haskell_toolchain attributes that keep sandbox paths and the link time out of GHC outputs."""
+    ghcopts = ["-ghcversion-file=" + ghcversion_file] if ghcversion_file else []
+    cabalopts = []
+    if exe_suffix == ".exe":
+        ghcopts.append(PE_LINK_FLAG)
+        cabalopts.append("--ghc-option=" + PE_LINK_FLAG)
+    attrs = ""
+    if ghcopts:
+        attrs += "\n    ghcopts = {},".format(repr(ghcopts))
+    if cabalopts:
+        attrs += "\n    cabalopts = {},".format(repr(cabalopts))
+    return attrs
+
+def _ghcversion_file(rctx, library_dir):
+    """Returns the exec path of the rts ghcversion.h in library_dir."""
+    found = [
+        entry.basename
+        for entry in rctx.path(library_dir).readdir()
+        if entry.basename.startswith("rts-") and entry.get_child("include", "ghcversion.h").exists
+    ]
+    if len(found) != 1:
+        fail("{} holds {} rts include dirs with ghcversion.h, not one".format(library_dir, len(found)))
+    return "external/{}/{}/{}/include/ghcversion.h".format(rctx.name, library_dir, found[0])
 
 CC_TARGET_FLAGS = ["C compiler flags", "C++ compiler flags"]
 
@@ -679,7 +698,7 @@ def _ghc_repo_impl(rctx):
         libdir = LIBDIR,
         libraries = result["file_content"],
         llvm = llvm_toolchain_attrs(rctx.attr.llvm_backend),
-        pe_link = pe_link_attrs(cell.exe_suffix),
+        ghc_flags = ghc_flag_attrs(cell.exe_suffix, _ghcversion_file(rctx, ghc_library_dir(target_name))),
         locale = host.locale,
         musl = _MUSL_BUILD.format(
             closure = CLOSURE_DIR,

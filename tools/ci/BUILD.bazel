@@ -578,15 +578,22 @@ rust_test(
     srcs = ["check_flags_test.rs"],
     crate_name = "check_flags_test",
     crate_root = "check_flags_test.rs",
-    data = ["check.sh"],
+    data = [
+        "check.sh",
+        "//.github:actions/setup-bazel/build_dx.sh",
+        "//.github:workflows",
+    ],
     env = {
+        "DX_BUILD_DX_SH": "$(rootpath //.github:actions/setup-bazel/build_dx.sh)",
         "DX_CHECK_SCRIPT": "$(rootpath check.sh)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/process:dx_process",
         "//cli/test_scratch:dx_test_scratch",
+        "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 

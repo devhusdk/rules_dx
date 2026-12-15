@@ -66,6 +66,8 @@ jobs:
         with:
           free-disk: true
           build-dx: true
+          # tools/ci/check.sh adds it even when BAZEL_CONFIG is empty.
+          build-dx-flags: --//config:cross_tests
           persist-rule-graph: true
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: dx check

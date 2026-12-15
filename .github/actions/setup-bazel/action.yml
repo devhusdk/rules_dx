@@ -25,6 +25,10 @@ inputs:
     description: true builds //cli/cli:dx from this checkout and puts it on PATH. Only jobs that run dx need it; every other job skips the dx build.
     required: false
     default: "false"
+  build-dx-flags:
+    description: Build flags, beyond BAZEL_CONFIG and BB_ARGS, that the job's later dx commands pass, so the dx build configures what they configure and they keep its analysis.
+    required: false
+    default: ""
 outputs:
   repository-cache-root:
     description: The Bazel repository cache directory, set when locate-repository-cache is "true".
@@ -194,4 +198,5 @@ runs:
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
+        DX_BUILD_DX_FLAGS: ${{ inputs.build-dx-flags }}
       run: bash "$(cygpath -u "$ACTION_PATH" 2>/dev/null || echo "$ACTION_PATH")/build_dx.sh"

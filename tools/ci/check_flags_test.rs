@@ -1,7 +1,10 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
+    use serde_json::Value;
+    use std::collections::BTreeSet;
     use std::env;
+    use std::fs;
     use std::process::Command;
 
     const RECORDER: &str = "#!/bin/sh\n{\n  printf 'stop_at %s\\n' \"${DX_STOP_AT-unset}\"\n  printf 'launcher\\n'\n  for word in $DX_LAUNCHER_BAZEL_FLAGS; do printf '%s\\n' \"$word\"; done\n  printf 'check\\n'\n  after=\n  for arg in \"$@\"; do\n    if [ -n \"$after\" ]; then printf '%s\\n' \"$arg\"; fi\n    if [ \"$arg\" = -- ]; then after=1; fi\n  done\n} > \"$DX_RECORD\"\n";
@@ -147,5 +150,77 @@ mod tests {
             .expect("run check.sh");
         dx_testing::assert_success(&done);
         assert_eq!(dx_testing::read(&record), format!("{flags}\n"));
+    }
+
+    /// The flags `build_dx.sh` hands `bazel build //cli/cli:dx` under `env`.
+    fn build_dx_flags(env: &[(&str, &str)], extra: &str) -> Vec<String> {
+        let dir = dx_test_scratch::tempdir("check-build-dx");
+        let work = dir.path();
+        let out = work.join("out");
+        fs::create_dir_all(out.join("cli/cli")).expect("out dir");
+        fs::write(out.join("cli/cli/dx"), "dx").expect("dx");
+        let calls = work.join("calls");
+        dx_testing::shell_script(
+            &work.join("bazel"),
+            &format!(
+                "case \"$1\" in\n  build) shift; printf '%s\\n' \"$@\" > '{calls}' ;;\n  info) echo '{out}' ;;\nesac\n",
+                calls = calls.display(),
+                out = out.display()
+            ),
+        );
+        let mut command = Command::new("bash");
+        let _unused = command
+            .arg(dx_testing::env_file("DX_BUILD_DX_SH"))
+            .env_clear()
+            .env("PATH", env::var_os("PATH").unwrap_or_default())
+            .env("BAZEL_BIN", work.join("bazel"))
+            .env("RUNNER_TEMP", work)
+            .env("GITHUB_PATH", work.join("github_path"))
+            .env("DX_BUILD_DX_FLAGS", extra);
+        for &(key, value) in env {
+            let _with_env = command.env(key, value);
+        }
+        let done = command.run_output().expect("run build_dx.sh");
+        dx_testing::assert_success(&done);
+        dx_testing::read(&calls)
+            .lines()
+            .filter(|&word| word != "//cli/cli:dx")
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn the_ci_dx_build_configures_what_the_check_configures() {
+        let job = ci_workflow::job(".github/workflows/ci.yml", "check").expect("the check job");
+        let extra = ci_workflow::steps_of(&job)
+            .iter()
+            .find_map(|step| step.pointer("/with/build-dx-flags").and_then(Value::as_str))
+            .unwrap_or_default()
+            .to_owned();
+        // Without a remote cache key BAZEL_CONFIG is empty, and only
+        // build-dx-flags gives the dx build what check.sh adds on its own.
+        let cases: &[&[(&str, &str)]] = &[
+            &[],
+            &[
+                ("BAZEL_CONFIG", "--config=ci"),
+                (
+                    "BB_ARGS",
+                    "--credential_helper=remote.buildbuddy.io=/tmp/helper.sh",
+                ),
+            ],
+        ];
+        for env in cases {
+            // dx check runs with --allow_analysis_cache_discard=false, so a
+            // build option the dx build lacks fails the check. The lockfile
+            // mode is not a build option, and a stale lock should fail in dx
+            // check, which names the fix, not in setup.
+            let check: BTreeSet<String> = record(env)
+                .launcher
+                .into_iter()
+                .filter(|word| word != "--lockfile_mode=error")
+                .collect();
+            let built: BTreeSet<String> = build_dx_flags(env, &extra).into_iter().collect();
+            assert_eq!(built, check, "{env:?}");
+        }
     }
 }

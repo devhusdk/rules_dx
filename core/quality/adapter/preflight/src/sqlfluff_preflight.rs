@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 pub const DIALECTS: &[&str] = &[
     "ansi",
     "athena",
@@ -26,7 +28,7 @@ pub const DIALECTS: &[&str] = &[
     "teradata",
     "trino",
     "tsql",
-    "vertical",
+    "vertica",
 ];
 
 pub const TEMPLATERS: &[&str] = &["raw", "jinja", "placeholder"];
@@ -39,29 +41,39 @@ const BANNED_KEYS: &[&str] = &[
 
 const BANNED_SECTIONS: &[&str] = &["sqlfluff:templater:dbt", "sqlfluff:templater:python"];
 
+const SQL_PROVIDERS: &str = include_str!("../../../../../sql/private/providers.bzl");
+
+/// Reads the `SQLFLUFF_DIALECTS` dict of sql/private/providers.bzl, or None when a line is not `"key": "value",`.
+fn parse_dialect_table(text: &str) -> Option<Vec<(&str, &str)>> {
+    let (_, rest) = text.split_once("\nSQLFLUFF_DIALECTS = {\n")?;
+    let (body, _) = rest.split_once("\n}")?;
+    body.lines()
+        .map(|line| {
+            let (key, value) = line.trim().strip_suffix(',')?.split_once(':')?;
+            Some((quoted(key)?, quoted(value)?))
+        })
+        .collect()
+}
+
+fn quoted(part: &str) -> Option<&str> {
+    part.trim().strip_prefix('"')?.strip_suffix('"')
+}
+
+fn sql_library_dialects() -> &'static [(&'static str, &'static str)] {
+    static TABLE: OnceLock<Vec<(&'static str, &'static str)>> = OnceLock::new();
+    TABLE.get_or_init(|| parse_dialect_table(SQL_PROVIDERS).unwrap_or_default())
+}
+
 pub fn dialect_from_sql_library(name: &str) -> Result<&'static str, String> {
-    let dialect = match name {
-        "bigquery" => "bigquery",
-        "clickhouse" => "clickhouse",
-        "db2" => "db2",
-        "hive" => "hive",
-        "mariadb" => "mariadb",
-        "mysql" => "mysql",
-        "plsql" => "oracle",
-        "postgresql" => "postgres",
-        "redshift" => "redshift",
-        "snowflake" => "snowflake",
-        "spark" => "sparksql",
-        "sqlite" => "sqlite",
-        "transactsql" => "tsql",
-        "trino" => "trino",
-        _ => {
-            return Err(format!(
+    sql_library_dialects()
+        .iter()
+        .find(|(library, _)| *library == name)
+        .map(|(_, sqlfluff)| *sqlfluff)
+        .ok_or_else(|| {
+            format!(
                 "sqlfluff has no `{name}` dialect; use another dialect or tag the target no-lint"
-            ));
-        }
-    };
-    Ok(dialect)
+            )
+        })
 }
 
 #[must_use]
@@ -224,6 +236,32 @@ mod tests {
         ] {
             assert!(DIALECTS.contains(&dialect_from_sql_library(name).unwrap()));
         }
+    }
+
+    #[test]
+    fn the_sql_library_table_is_read_from_the_sql_providers() {
+        let table = parse_dialect_table(SQL_PROVIDERS).expect("SQLFLUFF_DIALECTS parses");
+        assert!(!table.is_empty());
+        assert_eq!(sql_library_dialects(), table.as_slice());
+        for (index, (library, sqlfluff)) in table.iter().enumerate() {
+            assert!(DIALECTS.contains(sqlfluff), "{library} maps to unknown {sqlfluff}");
+            assert!(
+                table.iter().skip(index + 1).all(|(other, _)| other != library),
+                "{library} is listed twice"
+            );
+        }
+    }
+
+    #[test]
+    fn a_dialect_table_line_that_is_not_a_pair_is_refused() {
+        let text = |body: &str| format!("x = 1\nSQLFLUFF_DIALECTS = {{\n{body}\n}}\n");
+        assert_eq!(
+            parse_dialect_table(&text("    \"spark\": \"sparksql\",")),
+            Some(vec![("spark", "sparksql")])
+        );
+        assert_eq!(parse_dialect_table(&text("    # spark")), None);
+        assert_eq!(parse_dialect_table(&text("    \"spark\": SPARK,")), None);
+        assert_eq!(parse_dialect_table("SQL = {}\n"), None);
     }
 
     #[test]

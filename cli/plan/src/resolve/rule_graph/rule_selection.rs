@@ -93,14 +93,19 @@ impl RuleGraph {
             || local_label(label).is_some_and(|parsed| self.is_unloaded(parsed.package))
     }
 
-    pub(crate) fn inputs_in(&self, package: &str) -> Vec<String> {
+    pub(crate) fn inputs_in(&self, packages: &BTreeSet<&str>) -> Vec<String> {
+        if packages.is_empty() {
+            return Vec::new();
+        }
         let labels: BTreeSet<&str> = self
             .users
             .keys()
             .map(|label| &**label)
             .filter(|label| {
                 Label::parse(label).is_some_and(|label| {
-                    label.repo == Repo::Local && !label.relative && label.package == package
+                    label.repo == Repo::Local
+                        && !label.relative
+                        && packages.contains(label.package)
                 })
             })
             .collect();

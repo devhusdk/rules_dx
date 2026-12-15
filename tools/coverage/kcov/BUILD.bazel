@@ -67,7 +67,7 @@ platform_transition_filegroup(
     name = "kcov_static",
     srcs = ["@kcov"],
     target_compatible_with = ["@platforms//os:linux"],
-    target_platform = on_aarch64("@llvm//platforms:linux_aarch64_musl", "@llvm//platforms:linux_x86_64_musl"),
+    target_platform = on_aarch64("//tools/platforms:linux_arm64_musl", "//tools/platforms:linux_x86_64_musl"),
 )
 
 platform_transition_filegroup(

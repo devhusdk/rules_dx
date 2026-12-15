@@ -209,3 +209,26 @@ func TestLockCheckRulesOwner(t *testing.T) {
 		}
 	}
 }
+
+func TestOCIQualityNamesTheBuildFileByBaseName(t *testing.T) {
+	dir := t.TempDir()
+	f, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "images", []byte("oci_image(name = \"app\")\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := NewLanguage().GenerateRules(language.GenerateArgs{
+		Config: &config.Config{RepoRoot: dir},
+		Dir:    dir,
+		Rel:    "images",
+		File:   f,
+	})
+	for _, r := range result.Gen {
+		if r.Kind() == ociQualityKind {
+			if got := r.AttrStrings("build_files"); len(got) != 1 || got[0] != ":BUILD.bazel" {
+				t.Errorf("build_files = %v, want [:BUILD.bazel]", got)
+			}
+			return
+		}
+	}
+	t.Fatalf("generated %d rules, want an %s", len(result.Gen), ociQualityKind)
+}

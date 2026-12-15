@@ -286,7 +286,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	images := ociImageNames(args.File)
 	for _, image := range images {
 		r := rule.NewRule(ociQualityKind, image+ociQualitySuffix)
-		r.SetAttr("build_files", []string{":" + path.Base(args.File.Path)})
+		r.SetAttr("build_files", []string{":" + filepath.Base(args.File.Path)})
 		r.SetAttr("image", ":"+image)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, nil)

@@ -168,7 +168,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
          generate_paths_module = ctx.attr.generate_paths_module,
          dynamic_file = dynamic_library,
          transitive_haddocks = _gather_transitive_haddocks(ctx.attr.deps) if with_haddock else depset([]),
-@@ -621,16 +646,18 @@ def _haskell_cabal_library_impl(ctx):
+@@ -621,17 +646,19 @@ def _haskell_cabal_library_impl(ctx):
          paths.append(c.env["PATH"])
      paths.extend([t.executable.dirname for t in attr_tools])
      c.env["PATH"] = join_path_list(hs.toolchain.is_windows, paths)
@@ -177,6 +177,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
      ctx.actions.run(
          executable = c.cabal_wrapper,
          arguments = [json_args.path],
+         resource_set = _cabal_resource_set,
 -        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files, depset(ctx.files._llvm_ar) if hs.toolchain.is_darwin else depset()]),
 +        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files, darwin_tools.files if darwin_tools else depset()]),
          tools = attr_tools +
@@ -261,7 +262,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
          generate_paths_module = ctx.attr.generate_paths_module,
          dynamic_file = binary,
          transitive_haddocks = _gather_transitive_haddocks(ctx.attr.deps) if hs.tools_config.supports_haddock else depset([]),
-@@ -953,10 +1009,11 @@ def _haskell_cabal_binary_impl(ctx):
+@@ -953,11 +1009,12 @@ def _haskell_cabal_binary_impl(ctx):
          hs.toolchain.is_windows,
          [_python_dir(ctx)] + ([c.env["PATH"]] if "PATH" in c.env else []),
      )
@@ -269,6 +270,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
      ctx.actions.run(
          executable = c.cabal_wrapper,
          arguments = [json_args.path],
+         resource_set = _cabal_resource_set,
 -        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files, depset(ctx.files._llvm_ar) if hs.toolchain.is_darwin else depset()]),
 +        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files, darwin_tools.files if darwin_tools else depset()]),
          outputs = [

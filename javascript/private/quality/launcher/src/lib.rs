@@ -118,6 +118,14 @@ pub fn plan_in(exe: &Path, args: &[String], cwd: &Path) -> io::Result<Plan> {
     let execroot = lossy(cwd);
     let tree = lossy(&root);
     let binary = lossy(&program);
+    // rules_js's bootstrap.cjs splits the roots on Node's path.delimiter,
+    // which is ';' on Windows: a ':' join there would leave one root that
+    // names neither directory, since both start with a drive letter.
+    let roots = env::join_paths([cwd, root.as_path()]).map_err(|error| {
+        bad(format!(
+            "cannot list {execroot} and {tree} as fs patch roots: {error}"
+        ))
+    })?;
     Ok(Plan {
         args: script_args,
         entry,
@@ -126,15 +134,12 @@ pub fn plan_in(exe: &Path, args: &[String], cwd: &Path) -> io::Result<Plan> {
             ("NODE_DISABLE_COMPILE_CACHE".to_owned(), "1".to_owned()),
         ],
         env_set: vec![
-            ("JS_BINARY__EXECROOT".to_owned(), execroot.clone()),
-            ("JS_BINARY__RUNFILES".to_owned(), tree.clone()),
+            ("JS_BINARY__EXECROOT".to_owned(), execroot),
+            ("JS_BINARY__RUNFILES".to_owned(), tree),
             ("JS_BINARY__NODE_BINARY".to_owned(), binary),
             ("JS_BINARY__NODE_PATCHES".to_owned(), lossy(&patches)),
             ("JS_BINARY__NODE_WRAPPER".to_owned(), lossy(&wrapper)),
-            (
-                "JS_BINARY__FS_PATCH_ROOTS".to_owned(),
-                format!("{execroot}:{tree}"),
-            ),
+            ("JS_BINARY__FS_PATCH_ROOTS".to_owned(), roots.to_string_lossy().into_owned()),
         ],
         node_args,
         path_prefix: wrapper

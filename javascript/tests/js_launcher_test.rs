@@ -457,9 +457,11 @@ fn a_launcher_sets_the_execution_environment() {
     assert_eq!(set("JS_BINARY__NODE_PATCHES"), lossy(&fix.patches));
     assert_eq!(set("JS_BINARY__NODE_WRAPPER"), lossy(&fix.wrapper));
     assert_eq!(set("JS_BINARY__EXECROOT"), lossy(dir));
+    // bootstrap.cjs splits the roots on Node's path.delimiter.
+    let delimiter = if cfg!(windows) { ';' } else { ':' };
     assert_eq!(
         set("JS_BINARY__FS_PATCH_ROOTS"),
-        format!("{}:{}", lossy(dir), lossy(dir))
+        format!("{}{delimiter}{}", lossy(dir), lossy(dir))
     );
     assert_eq!(planned.path_prefix, dir.join("wrap"));
     let defaults: Vec<(&str, &str)> = planned

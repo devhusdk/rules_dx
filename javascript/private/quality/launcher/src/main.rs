@@ -26,11 +26,6 @@ fn run() -> io::Result<ExitCode> {
         .map(PathBuf::from)
         .ok_or_else(|| bad("no argv[0]"))?;
     let plan = dx_js_launcher::plan(&exe, argv.get(1..).unwrap_or_default())?;
-    let child: Vec<OsString> = iter::once(plan.program.clone().into())
-        .chain(plan.node_args.iter().map(OsString::from))
-        .chain([OsString::from("--"), plan.entry.clone().into()])
-        .chain(plan.args.iter().map(OsString::from))
-        .collect();
     let mut extra: Vec<(OsString, OsString)> = plan
         .env_set
         .iter()
@@ -46,7 +41,7 @@ fn run() -> io::Result<ExitCode> {
         extra.push((OsString::from("PATH"), path));
     }
     let spec = StreamSpec::new(
-        child,
+        plan.argv(),
         env::current_dir()?,
         EnvPolicy::Inherited { extra },
         lifecycle::stream_group(),

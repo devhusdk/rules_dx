@@ -157,8 +157,8 @@ def shipped_in(api: Api, repo: str, sha: str, merged_at: str) -> str | None:
     ]
     if releases:
         tags = set(module_tags([r["tag_name"] for r in releases]))
-        names = [
-            r["tag_name"]
+        names: list[str] = [
+            str(r["tag_name"])
             for r in sorted(releases, key=lambda r: r.get("published_at") or "")
             if r["tag_name"] in tags and (r.get("published_at") or "") >= merged_at
         ]
@@ -283,9 +283,7 @@ def released_tags(
             found[name] = [fixed.group(1)]
             continue
         try:
-            entries = [
-                (repo, ref, _state(api, repo, ref)) for repo, ref in refs(value)
-            ]
+            entries = [(repo, ref, _state(api, repo, ref)) for repo, ref in refs(value)]
         except ValueError:
             continue
         states = [state for _, _, state in fix_states(entries)]

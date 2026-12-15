@@ -527,18 +527,32 @@ mod tests {
                     &["//tool:driver.escript"],
                     &["dx-clippy-all-hosts"],
                 ),
-                graph_rule("//fixtures:negative", &["//fixtures:only_manual.py"], &["manual"]),
+                graph_rule(
+                    "//fixtures:negative",
+                    &["//fixtures:only_manual.py"],
+                    &["manual"],
+                ),
             ]))])
         };
-        let got = resolve(&strings(&["tool/driver.escript"]), &workspace, &query(), &[])
-            .expect("resolve");
+        let got = resolve(
+            &strings(&["tool/driver.escript"]),
+            &workspace,
+            &query(),
+            &[],
+        )
+        .expect("resolve");
         assert_eq!(
             got.targets,
             strings(&["//fixtures:opted_in", "//lib:compile"]),
             "a manual fixture that only carries the tool is not selected"
         );
-        let only = resolve(&strings(&["fixtures/only_manual.py"]), &workspace, &query(), &[])
-            .expect("resolve");
+        let only = resolve(
+            &strings(&["fixtures/only_manual.py"]),
+            &workspace,
+            &query(),
+            &[],
+        )
+        .expect("resolve");
         assert_eq!(
             only.targets,
             strings(&["//fixtures:negative"]),
@@ -553,7 +567,11 @@ mod tests {
         .expect("resolve");
         assert_eq!(
             both.targets,
-            strings(&["//fixtures:negative", "//fixtures:opted_in", "//lib:compile"]),
+            strings(&[
+                "//fixtures:negative",
+                "//fixtures:opted_in",
+                "//lib:compile"
+            ]),
             "the manual fallback is per file"
         );
     }

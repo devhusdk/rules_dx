@@ -137,17 +137,52 @@ fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
         jar(Owned, "//app:app", "app/libapp.jar", "bin/app/libapp.jar"),
         // The target's own jar on its runtime classpath, and its own header jar.
         jar(Runtime, "//app:app", "app/libapp.jar", "bin/app/libapp.jar"),
-        jar(Compile, "//app:app", "app/libapp-hjar.jar", "bin/app/libapp-hjar.jar"),
+        jar(
+            Compile,
+            "//app:app",
+            "app/libapp-hjar.jar",
+            "bin/app/libapp-hjar.jar",
+        ),
         jar(Runtime, "//dep:dep", "dep/libdep.jar", "bin/dep/libdep.jar"),
         // Header jars of a runtime library, named by key under another owner.
-        jar(Compile, "//other:hjar", "dep/libdep-hjar.jar", "bin/dep/libdep-hjar.jar"),
-        jar(Compile, "//other:ijar", "dep/libdep-ijar.jar", "bin/dep/libdep-ijar.jar"),
-        jar(Compile, "//other:header", "dep/header_libdep.jar", "bin/dep/header_libdep.jar"),
+        jar(
+            Compile,
+            "//other:hjar",
+            "dep/libdep-hjar.jar",
+            "bin/dep/libdep-hjar.jar",
+        ),
+        jar(
+            Compile,
+            "//other:ijar",
+            "dep/libdep-ijar.jar",
+            "bin/dep/libdep-ijar.jar",
+        ),
+        jar(
+            Compile,
+            "//other:header",
+            "dep/header_libdep.jar",
+            "bin/dep/header_libdep.jar",
+        ),
         // An interface jar in another directory, named by its owner.
-        jar(Runtime, "//imp:guava", "../maven/guava.jar", "external/maven/guava.jar"),
-        jar(Compile, "//imp:guava", "imp/_ijar/guava-ijar.jar", "bin/imp/_ijar/guava-ijar.jar"),
+        jar(
+            Runtime,
+            "//imp:guava",
+            "../maven/guava.jar",
+            "external/maven/guava.jar",
+        ),
+        jar(
+            Compile,
+            "//imp:guava",
+            "imp/_ijar/guava-ijar.jar",
+            "bin/imp/_ijar/guava-ijar.jar",
+        ),
         // A compile-only library has no full jar to prefer.
-        jar(Compile, "//api:api", "api/libapi-hjar.jar", "bin/api/libapi-hjar.jar"),
+        jar(
+            Compile,
+            "//api:api",
+            "api/libapi-hjar.jar",
+            "bin/api/libapi-hjar.jar",
+        ),
         jar(Compile, "", "neverlink.jar", "neverlink.jar"),
         jar(Extra, "", "sdk/android.jar", "external/sdk/android.jar"),
         jar(Extra, "//dep:dep", "dep/libdep.jar", "bin/dep/libdep.jar"),
@@ -156,7 +191,10 @@ fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
     assert_eq!(
         auxiliary_classpath("spotbugs", &jars),
         [
-            ("dx-spotbugs/aux/0-libapi-hjar.jar", "bin/api/libapi-hjar.jar"),
+            (
+                "dx-spotbugs/aux/0-libapi-hjar.jar",
+                "bin/api/libapi-hjar.jar"
+            ),
             ("dx-spotbugs/aux/1-libdep.jar", "bin/dep/libdep.jar"),
             ("dx-spotbugs/aux/2-guava.jar", "external/maven/guava.jar"),
             ("dx-spotbugs/aux/3-android.jar", "external/sdk/android.jar"),
@@ -170,7 +208,12 @@ fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
 fn auxiliary_classpath_reads_roles_in_order_whatever_the_line_order() {
     use ClasspathRole::{Compile, Runtime};
     let jars = [
-        jar(Compile, "//dep:dep", "dep/libdep-hjar.jar", "bin/dep/libdep-hjar.jar"),
+        jar(
+            Compile,
+            "//dep:dep",
+            "dep/libdep-hjar.jar",
+            "bin/dep/libdep-hjar.jar",
+        ),
         jar(Runtime, "//dep:dep", "dep/libdep.jar", "bin/dep/libdep.jar"),
     ];
     assert_eq!(
@@ -227,8 +270,12 @@ fn classpath_lists_stage_the_deduped_auxiliary_jars() {
         let path = dir.path().join("bad.txt");
         fs::write(&path, bad).expect("list");
         match read_classpath_list("spotbugs", &path) {
-            Err(RunnerError::UnreadableToolFile { detail, tool, .. }) => {
-                assert_eq!(tool, "spotbugs");
+            Err(RunnerError::UnreadableToolFile {
+                detail,
+                tool: failed_tool,
+                ..
+            }) => {
+                assert_eq!(failed_tool, "spotbugs");
                 assert!(detail.contains("role<TAB>owner"), "{detail}");
             }
             other => panic!("a malformed classpath line {bad:?} must fail: {other:?}"),

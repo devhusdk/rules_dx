@@ -68,8 +68,7 @@ class TestUsers:
             "bazel_dep(\n"
             '    name = "bar",\n'
             '    version = "3.0)",  # not dev_dependency = True\n'
-            ")\n"
-            + MODULE.replace('bazel_dep(name = "bar", version = "3.0")\n', "")
+            ")\n" + MODULE.replace('bazel_dep(name = "bar", version = "3.0")\n', "")
         )
         assert users.patched_modules(module)[1] == (
             "bar",

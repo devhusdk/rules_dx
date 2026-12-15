@@ -305,11 +305,11 @@ pub(crate) fn auxiliary_classpath(tool_id: &str, jars: &[ClasspathJar]) -> Vec<(
             if owned.contains(jar.exec.as_str()) {
                 continue;
             }
-            let _unused = auxiliary.insert(&jar.exec, jar);
+            drop(auxiliary.insert(&jar.exec, jar));
         }
-        let _unused = keys.insert(jar_key(&jar.short_path));
+        drop(keys.insert(jar_key(&jar.short_path)));
         if !jar.owner.is_empty() {
-            let _unused = owners.insert(&jar.owner);
+            drop(owners.insert(&jar.owner));
         }
     }
     for jar in of(ClasspathRole::Compile) {

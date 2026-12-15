@@ -53,10 +53,10 @@ def _calls(module_text: str, names: Iterable[str]) -> Iterator[ast.Call]:
 
 def _keywords(call: ast.Call) -> dict[str, ast.expr]:
     """Return the keyword arguments of a call by name, unevaluated."""
-    return {keyword.arg: keyword.value for keyword in call.keywords if keyword.arg}
+    return {keyword.arg: keyword.value for keyword in call.keywords if keyword.arg is not None}
 
 
-def _literal(keywords: dict[str, ast.expr], key: str, default: Value) -> Value:
+def _literal(keywords: dict[str, ast.expr], key: str, default: Value = None) -> Value:
     """Return the literal value of the keyword argument key, or default."""
     node = keywords.get(key)
     if node is None:
@@ -71,7 +71,9 @@ def _literal(keywords: dict[str, ast.expr], key: str, default: Value) -> Value:
 def _patch_label(label: str) -> Label | None:
     """Return (package, file) of a //patches label, or None for another label."""
     match = _PATCH_LABEL.fullmatch(label)
-    return (match.group(1), match.group(2)) if match else None
+    if match is None:
+        return None
+    return (str(match.group(1)), str(match.group(2)))
 
 
 def patch_labels(module_text: str) -> list[Label]:
@@ -92,7 +94,7 @@ def patched_modules(module_text: str) -> list[PatchedModule]:
         keywords = _keywords(call)
         deps[_literal(keywords, "name", "")] = (
             _literal(keywords, "version", ""),
-            _literal(keywords, "dev_dependency", False) is True,
+            _literal(keywords, "dev_dependency", default=False) is True,
         )
     found: list[PatchedModule] = []
     # Every single_version_override before every archive_override, the order

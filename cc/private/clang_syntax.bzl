@@ -615,6 +615,7 @@ def _clang_syntax_impl(target, ctx):
                 )
             tidy_diagnostics.append(tidy_log)
             tidy_sources.append(src)
+
         # The action, not a copy of its argv: Bazel already keeps the action, and a
         # retained argv copy costs every compile its whole command line in memory.
         compiles.append(action)

@@ -70,6 +70,7 @@ dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosyste
 - A dependency set has one lock, next to its root manifest.
 - A resolver writes its own state file; no hub or Gazelle code reads it.
 - Only the lock step writes a lock or state file. The tree holds no `*.digests.json`.
+- A state file the resolver deletes is deleted from the set when the lock records its bytes; any other copy stops the lock step before it writes.
 - A dx class lock names every closure package with one exact version.
 
 ## dx lock schema

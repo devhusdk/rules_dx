@@ -269,6 +269,25 @@ mod tests {
     }
 
     #[test]
+    fn the_book_publishes_through_the_consumer_docs_workflow() {
+        let job = ci_workflow::job(".github/workflows/docs.yml", "docs").expect("docs job");
+        assert_eq!(text_at(&job, "/uses"), "./.github/workflows/reusable-docs.yml");
+        assert_eq!(job.pointer("/with/publish"), Some(&Value::Bool(true)));
+        let paths = ci_workflow::triggers(".github/workflows/docs.yml")
+            .expect("docs triggers")
+            .pointer("/push/paths")
+            .cloned()
+            .expect("docs.yml runs on a push to listed paths");
+        let reusable = Value::from(".github/workflows/reusable-docs.yml");
+        assert!(
+            paths
+                .as_array()
+                .is_some_and(|paths| paths.contains(&reusable)),
+            "a change to reusable-docs.yml must publish the book: {paths}"
+        );
+    }
+
+    #[test]
     fn only_nightly_calls_the_check_workflow() {
         let mut callers = Vec::new();
         for (path, document) in ci_workflow::all().expect("workflows parse") {

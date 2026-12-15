@@ -36,7 +36,10 @@ fn repo_of(label: &str) -> Option<&str> {
 }
 
 fn digest_of(rule: &Rule<'_>) -> Option<String> {
-    let hash = |name: &str| rule.attribute(name).and_then(|found| found.string_value.text());
+    let hash = |name: &str| {
+        rule.attribute(name)
+            .and_then(|found| found.string_value.text())
+    };
     let mut fields = dx_digest::Fields::new();
     fields.field(rule.rule_class.text()?.as_bytes());
     fields.field(hash(ATTRIBUTE_HASH)?.as_bytes());
@@ -605,7 +608,12 @@ impl<'de: 'a, 'a> Visitor<'de> for LooseVisitor<'a> {
 
 fn edge_labels(rule: &Rule<'_>, edges: &[&str]) -> Vec<String> {
     rule.attributes()
-        .filter(|attribute| attribute.name.text().is_some_and(|name| edges.contains(&name)))
+        .filter(|attribute| {
+            attribute
+                .name
+                .text()
+                .is_some_and(|name| edges.contains(&name))
+        })
         .flat_map(|attribute| {
             let branches = attribute
                 .selector_list

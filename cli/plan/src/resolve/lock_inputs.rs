@@ -178,7 +178,10 @@ go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
             LockKind::Maven(vec!["jvm".to_owned()])
         );
         assert_eq!(
-            classify(&format!("tools/rust/{}", Ecosystem::Cargo.lockfile()), &hubs),
+            classify(
+                &format!("tools/rust/{}", Ecosystem::Cargo.lockfile()),
+                &hubs
+            ),
             LockKind::Cargo(vec!["tools".to_owned()])
         );
     }

@@ -168,17 +168,15 @@ impl LoadGraph<'_> {
         if let Some(cached) = self.parsed.named.borrow().get(rel) {
             return Ok(Rc::clone(cached));
         }
-        let repos = Rc::new(
-            self.text_of(rel)?.map_or_else(BTreeSet::new, |text| {
-                string_literals(&text)
-                    .into_iter()
-                    .filter(|literal| literal.starts_with('@') && !is_starlark_file(literal))
-                    .filter_map(repo_of)
-                    .filter(|repo| !main_repo(repo, &self.names))
-                    .map(str::to_owned)
-                    .collect()
-            }),
-        );
+        let repos = Rc::new(self.text_of(rel)?.map_or_else(BTreeSet::new, |text| {
+            string_literals(&text)
+                .into_iter()
+                .filter(|literal| literal.starts_with('@') && !is_starlark_file(literal))
+                .filter_map(repo_of)
+                .filter(|repo| !main_repo(repo, &self.names))
+                .map(str::to_owned)
+                .collect()
+        }));
         drop(
             self.parsed
                 .named

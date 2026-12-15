@@ -209,7 +209,10 @@ fn resolve(root: &Path, prefix: &str, path: &str) -> Option<PathBuf> {
     if relative.is_empty() {
         return Some(root.to_path_buf());
     }
-    if relative.split('/').any(|name| !names_one_file_on_every_host(name)) {
+    if relative
+        .split('/')
+        .any(|name| !names_one_file_on_every_host(name))
+    {
         return None;
     }
     let relative = Path::new(relative);
@@ -474,7 +477,10 @@ mod tests {
         let dir = fixture();
         let server = start(&dir, "");
         assert_eq!(request(&server, "GET", "/index.html").status, 200);
-        assert_eq!(request(&server, "GET", "/index.html%3A%3A%24DATA").status, 404);
+        assert_eq!(
+            request(&server, "GET", "/index.html%3A%3A%24DATA").status,
+            404
+        );
         assert_eq!(request(&server, "GET", "/nul").status, 404);
     }
 

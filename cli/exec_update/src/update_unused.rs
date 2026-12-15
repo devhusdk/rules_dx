@@ -435,7 +435,13 @@ fn depcheck_failed(
 ) -> dx_adopt::AdoptError {
     use dx_depcheck::DepcheckError::{LockIo, LockJson, LockParse, LockRegex, LockToml, SourcesIo};
     let (path, detail) = match (error, lock) {
-        (&SourcesIo { ref path, ref source }, _) => (
+        (
+            &SourcesIo {
+                ref path,
+                ref source,
+            },
+            _,
+        ) => (
             posix(path.strip_prefix(workspace).unwrap_or(path)),
             format!("unreadable sources: {source}"),
         ),

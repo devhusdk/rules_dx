@@ -194,7 +194,10 @@ fn escaped_strings_and_odd_field_types_read_as_bazel_wrote_them() {
     assert_eq!(kind.class, "sh_test");
     assert_eq!(kind.size.as_deref(), Some("medium"));
     assert_eq!(kind.tags, strings(&["no-manual", "release"]));
-    assert!(record.manual, "the word manual in no-manual marks it manual");
+    assert!(
+        record.manual,
+        "the word manual in no-manual marks it manual"
+    );
     assert!(record.release);
     assert_eq!(record.generator.as_deref(), Some("g\\n"));
     assert_eq!(record.reads, strings(&["//a:in\"q.txt", "//a:picked"]));

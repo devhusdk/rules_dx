@@ -365,7 +365,10 @@ fn watched_lock_files_are_the_main_repo_file_values_of_a_valid_lock() {
 "#;
     let mut watched = watched_lock_files(lock.as_bytes());
     watched.sort();
-    assert_eq!(watched, strings(&["deps/versions.json", "esc/a.b", "top.txt"]));
+    assert_eq!(
+        watched,
+        strings(&["deps/versions.json", "esc/a.b", "top.txt"])
+    );
     assert_eq!(
         watched_lock_files(format!("{lock}trailing").as_bytes()),
         Vec::<String>::new()
@@ -391,8 +394,16 @@ fn module_input_cache_reads_once_and_again_after_a_lock_rewrite() {
     let cache = ModuleInputCache::new(workspace);
     let first = cache.current();
     assert!(first.contains("deps/a.json"));
-    assert!(Rc::ptr_eq(&first, &cache.current()), "an unchanged lock is not read again");
-    write(workspace, "MODULE.bazel.lock", &watching_lock("rewritten.json")).unwrap();
+    assert!(
+        Rc::ptr_eq(&first, &cache.current()),
+        "an unchanged lock is not read again"
+    );
+    write(
+        workspace,
+        "MODULE.bazel.lock",
+        &watching_lock("rewritten.json"),
+    )
+    .unwrap();
     let after = cache.current();
     assert!(after.contains("deps/rewritten.json"));
     assert!(!after.contains("deps/a.json"));

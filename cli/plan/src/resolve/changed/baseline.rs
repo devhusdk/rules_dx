@@ -197,7 +197,11 @@ pub fn head_state(
     let table = digest_table::scan(workspace)
         .map_err(|error| dx_error::DxError::infra(format!("cannot digest the tree: {error}")))?;
     let reusable = |base: &Baseline| {
-        !reaches_module(&digest_table::diff(&base.table, &table), base, module_inputs)
+        !reaches_module(
+            &digest_table::diff(&base.table, &table),
+            base,
+            module_inputs,
+        )
     };
     let module = if let Some(base) = previous.filter(|base| reusable(base)) {
         base.module.clone()

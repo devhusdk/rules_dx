@@ -231,7 +231,8 @@ impl<'de> Visitor<'de> for WatchedFiles<'_> {
             .or_else(|| v.strip_prefix("FILE:@//"))
             .map(|rest| rest.rsplit_once(' ').map_or(rest, |(label, _)| label));
         if let Some(label) = watched {
-            self.0.push(label.trim_start_matches(':').replacen(':', "/", 1));
+            self.0
+                .push(label.trim_start_matches(':').replacen(':', "/", 1));
         }
         Ok(())
     }

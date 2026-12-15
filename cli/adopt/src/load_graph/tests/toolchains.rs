@@ -44,14 +44,24 @@ fn computed_module_calls_leave_the_name_only_graphs_alone() {
         "module(name = \"demo\", repo_name = \"alias\")\nregister_toolchains(*TCS)\next = use_extension(EXT, \"x\")\ninclude(\"//deps:gone.MODULE.bazel\")\n",
     )
     .unwrap();
-    write(root, ".bazelrc", "build --@other//:flag=@alias//tools:value\n").unwrap();
+    write(
+        root,
+        ".bazelrc",
+        "build --@other//:flag=@alias//tools:value\n",
+    )
+    .unwrap();
     write(
         root,
         "app/BUILD.bazel",
         "load(\"@alias//lib:defs.bzl\", \"x\")\nload(\"@other//:defs.bzl\", \"y\")\n",
     )
     .unwrap();
-    write(root, "lib/defs.bzl", "load(\"@demo//lib:inner.bzl\", \"z\")\n").unwrap();
+    write(
+        root,
+        "lib/defs.bzl",
+        "load(\"@demo//lib:inner.bzl\", \"z\")\n",
+    )
+    .unwrap();
     write(root, "lib/inner.bzl", "z = 1\n").unwrap();
     let roots = ["app/BUILD.bazel".to_owned()];
     assert_eq!(

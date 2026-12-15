@@ -59,11 +59,7 @@ mod tests {
 
     fn assert_pinned_once(path: &str, text: &str, pins: &[(&str, &str)]) {
         for &(key, pin_key) in pins {
-            assert_eq!(
-                yaml_values(text, key).len(),
-                1,
-                "{path} sets {key} once"
-            );
+            assert_eq!(yaml_values(text, key).len(), 1, "{path} sets {key} once");
             let gaps = drift(path, text, key, &pin(pin_key));
             assert!(gaps.is_empty(), "{}", gaps.join("\n"));
         }

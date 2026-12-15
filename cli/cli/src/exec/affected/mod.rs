@@ -23,9 +23,9 @@ use dx_plan::resolve::changed::unverified::{
     Unverified, carried,
 };
 use dx_plan::resolve::{
-    Baseline, BaselineStore as _, Comparison, GraphTiming, ModuleInputCache, QueryRunner, RuleGraph,
-    baseline_id, baseline_key, compare, exclude, head_state, package_group_digests, resolve,
-    seed_repos,
+    Baseline, BaselineStore as _, Comparison, GraphTiming, ModuleInputCache, QueryRunner,
+    RuleGraph, baseline_id, baseline_key, compare, exclude, head_state, package_group_digests,
+    resolve, seed_repos,
 };
 use dx_process::rc::BazelRcPolicy;
 use model::{

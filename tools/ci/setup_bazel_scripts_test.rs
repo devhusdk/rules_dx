@@ -449,7 +449,10 @@ mod tests {
 
     fn report(work: &Path, level: &str) -> (Output, Vec<String>) {
         let done = run("DX_FREE_DISK_REPORT_SH", &[level], work, &[]);
-        let lines = dx_testing::stdout(&done).lines().map(str::to_owned).collect();
+        let lines = dx_testing::stdout(&done)
+            .lines()
+            .map(str::to_owned)
+            .collect();
         (done, lines)
     }
 

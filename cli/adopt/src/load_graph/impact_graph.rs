@@ -138,10 +138,7 @@ pub(super) fn impact_graph<'a>(
     let platform_inputs = graph.closure(&platform_roots);
     let slices = extension_slices(&graph, &roots.extensions)?;
     let closures: Vec<BTreeSet<String>> = slices.iter().map(|slice| slice.inputs.clone()).collect();
-    let input_repos = input_repos_of(
-        &graph,
-        closures.iter().flatten().chain(&toolchain_inputs),
-    )?;
+    let input_repos = input_repos_of(&graph, closures.iter().flatten().chain(&toolchain_inputs))?;
     global_repos.extend(
         closures
             .iter()

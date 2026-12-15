@@ -213,8 +213,11 @@ mod tests {
             error.to_string().starts_with("file pattern [.opam: "),
             "{error}"
         );
-        let second = all_matches(&file_names(dir.path()).expect("list"), &patterns(&["[.opam"]))
-            .expect_err("an unclosed class is no glob");
+        let second = all_matches(
+            &file_names(dir.path()).expect("list"),
+            &patterns(&["[.opam"]),
+        )
+        .expect_err("an unclosed class is no glob");
         assert!(!second.to_string().is_empty(), "{second}");
     }
 

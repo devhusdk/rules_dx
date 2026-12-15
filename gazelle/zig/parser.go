@@ -103,8 +103,6 @@ func ParseFileRefs(content []byte) []string {
 	return sortedUnique(append(names, literalCalls(content, "@embedFile")...))
 }
 
-func ParsePackage(content []byte) (string, error) { return "", nil }
-
 func DefinesMain(content []byte) bool {
 	toks := scan(content)
 	for i := 0; i+3 < len(toks); i++ {

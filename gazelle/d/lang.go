@@ -331,8 +331,7 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 			content, err := srcs.read(file)
 			return err != nil || !IsForeign(content)
 		},
-		DirName:      DirTargetName,
-		ParsePackage: func([]byte) (string, error) { return "", nil },
+		DirName: DirTargetName,
 		DefinesMain: func(content []byte) bool {
 			if info, _ := srcs.analyze(content); !info.DefinesMain {
 				return false

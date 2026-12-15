@@ -153,7 +153,6 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		IsHeader:     func(name string) bool { return IsHeader(name) && !IsTestSource(name) },
 		IsMainFile:   IsSource,
 		DirName:      DirTargetName,
-		CheckPackage: false,
 		DefinesMain:  func(content []byte) bool { return parsed.get(content).main },
 		MainRule:     "cc_binary",
 		MainPhrase:   "main-defining sources",

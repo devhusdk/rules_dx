@@ -76,7 +76,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		},
 		DirName:      DirTargetName,
 		RootHint:     rootHint,
-		ParsePackage: ParsePackage,
 		DefinesMain:  DefinesMain,
 		MainRule:     "zig_binary",
 		MainPhrase:   "pub fn main sources",

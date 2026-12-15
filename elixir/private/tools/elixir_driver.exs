@@ -1,7 +1,8 @@
 defmodule DxElixirDriver do
   @moduledoc false
 
-  def main(["compile", out, erl_libs, warnings_as_errors | rest]) do
+  def main(["compile", out, warnings_as_errors | rest]) do
+    {erl_libs, rest} = erl_libs(rest, [])
     {opts, ["--" | srcs]} = Enum.split_while(rest, &(&1 != "--"))
     env = [{"ERL_COMPILER_OPTIONS", "deterministic"} | erl_libs_env(erl_libs)]
 
@@ -74,8 +75,11 @@ defmodule DxElixirDriver do
   defp parse(["--opt", opt | rest], config), do: parse(rest, %{config | opts: config.opts ++ [opt]})
   defp parse(["--require", file | rest], config), do: parse(rest, %{config | requires: config.requires ++ [file]})
 
-  defp erl_libs_env(""), do: []
-  defp erl_libs_env(dir), do: [{"ERL_LIBS", Path.expand(dir)}]
+  defp erl_libs(["--erl-libs", dir | rest], acc), do: erl_libs(rest, [dir | acc])
+  defp erl_libs(rest, acc), do: {Enum.reverse(acc), rest}
+
+  defp erl_libs_env([]), do: []
+  defp erl_libs_env(dirs), do: [{"ERL_LIBS", dirs |> Enum.map(&Path.expand/1) |> Enum.join(path_separator())}]
 
   defp erl do
     bin = Path.join(to_string(:code.root_dir()), "bin")

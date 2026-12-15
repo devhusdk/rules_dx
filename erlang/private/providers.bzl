@@ -48,6 +48,8 @@ ErlangAppInfo = provider(
         "license_files": "License files.",
         "srcs": "Source files.",
         "deps": "Every application target this one needs, one per application name.",
+        "lib_root": "Execution path of an ERL_LIBS root that holds only this application, as <lib_root>/<app_name>/{include,ebin,priv}; empty when the app has no files.",
+        "lib": "depset of the files below lib_root.",
     },
 )
 

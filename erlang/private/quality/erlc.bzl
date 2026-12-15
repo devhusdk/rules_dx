@@ -35,7 +35,7 @@ def _replay(ctx, bytecode):
         executable = escript,
         arguments = [args],
         tools = [escript],
-        inputs = depset([ctx.file._driver] + info.srcs + info.hdrs + info.beam + info.staged),
+        inputs = depset([ctx.file._driver] + info.srcs + info.hdrs + info.beam, transitive = [info.staged]),
         outputs = [log, status],
         resource_set = dx_medium_resources,
         toolchain = _TOOLCHAIN,

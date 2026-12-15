@@ -3,7 +3,7 @@
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils", "coreutils_copy_tree")
 load("//elixir/private/toolchain:elixir.bzl", "elixir_dirs")
 load("//erlang/private:app.bzl", "app_file")
-load("//erlang/private:erl_libs.bzl", "erl_libs_contents", "path_join")
+load("//erlang/private:erl_libs.bzl", "app_lib", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "ErlangAppInfo", "flat_deps")
 
 _ELIXIR_TOOLCHAIN_TYPE = Label("//elixir:toolchain_type")
@@ -17,20 +17,14 @@ _DRIVER_ATTR = attr.label(
     doc = "Runs the Elixir driver script.",
 )
 
-def erl_libs_dir(ctx, files, dir):
-    """Returns the execution-root path of the ERL_LIBS directory `dir` of this target, or "" when it holds no files."""
-    if not files:
-        return ""
-    return path_join(ctx.bin_dir.path, ctx.label.workspace_root, ctx.label.package, dir)
-
 def _elixir_bytecode_impl(ctx):
     out = ctx.actions.declare_directory(ctx.attr.dest)
-    erl_libs = erl_libs_contents(ctx, flat_deps(ctx.attr.deps), ctx.label.name + "_deps", headers = True)
+    erl_libs = erl_libs_roots(flat_deps(ctx.attr.deps))
     args = ctx.actions.args()
     args.add("compile")
     args.add(out.path)
-    args.add(erl_libs_dir(ctx, erl_libs, ctx.label.name + "_deps"))
     args.add("true" if "--warnings-as-errors" in ctx.attr.elixirc_opts else "false")
+    args.add_all(erl_libs.roots, before_each = "--erl-libs")
     args.add_all(ctx.attr.elixirc_opts)
     args.add("--")
     args.add_all(ctx.files.srcs)
@@ -39,7 +33,7 @@ def _elixir_bytecode_impl(ctx):
         progress_message = "Compiling %{label} with elixirc",
         executable = ctx.attr._driver[DefaultInfo].files_to_run,
         arguments = [args],
-        inputs = ctx.files.srcs + ctx.files.data + erl_libs,
+        inputs = depset(ctx.files.srcs + ctx.files.data, transitive = [erl_libs.files]),
         outputs = [out],
     )
     return [DefaultInfo(files = depset([out]))]
@@ -94,6 +88,7 @@ def _elixir_stdlib_impl(ctx):
     home, runfiles = elixir_dirs(ctx)
     ebin = home + "/lib/elixir/ebin"
     coreutils_copy_tree(ctx, ebin, [f for f in runfiles.files.to_list() if f.dirname == ebin], out, "DxElixirStdlib")
+    lib = app_lib(ctx, "elixir", [], [out], [])
     return [
         DefaultInfo(files = depset([out]), runfiles = ctx.runfiles([out])),
         ErlangAppInfo(
@@ -105,6 +100,8 @@ def _elixir_stdlib_impl(ctx):
             license_files = [],
             srcs = [],
             deps = [],
+            lib_root = lib.lib_root,
+            lib = lib.lib,
         ),
     ]
 
@@ -119,6 +116,7 @@ def _elixir_app_info_impl(ctx):
     runfiles = ctx.runfiles(ctx.files.beam + ctx.files.priv)
     for dep in ctx.attr.deps:
         runfiles = runfiles.merge(dep[DefaultInfo].default_runfiles)
+    lib = app_lib(ctx, ctx.attr.app_name, [], ctx.files.beam, ctx.files.priv)
     return [
         ErlangAppInfo(
             app_name = ctx.attr.app_name,
@@ -129,6 +127,8 @@ def _elixir_app_info_impl(ctx):
             license_files = ctx.files.license_files,
             srcs = ctx.files.srcs,
             deps = flat_deps(ctx.attr.deps),
+            lib_root = lib.lib_root,
+            lib = lib.lib,
         ),
         DefaultInfo(files = depset(ctx.files.beam), runfiles = runfiles),
     ]

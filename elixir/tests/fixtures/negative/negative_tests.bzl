@@ -12,6 +12,11 @@ def _compile_impl(ctx):
     if ctx.attr.dep:
         found = [p for p in inputs if ctx.attr.dep in p]
         asserts.equals(env, ctx.attr.dep_present, len(found) > 0, "ELIXIRC inputs: " + str(inputs))
+
+        # A dependency reaches ERL_LIBS as the root it links itself into once, not as links of this compile.
+        roots = [action.argv[i + 1] for i in range(len(action.argv) - 1) if action.argv[i] == "--erl-libs"]
+        named = [root for root in roots if "/dx_erl_libs/" in root and ctx.attr.dep in root]
+        asserts.equals(env, ctx.attr.dep_present, len(named) > 0, "ELIXIRC ERL_LIBS roots: " + str(roots))
     if ctx.attr.flag:
         script = " ".join(action.argv)
         asserts.true(env, ctx.attr.flag in script, "ELIXIRC argv lacks " + ctx.attr.flag)

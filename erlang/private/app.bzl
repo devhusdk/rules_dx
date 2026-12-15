@@ -1,6 +1,7 @@
 """erlang_app and test_erlang_app: compile an application, write its .app file and collect it."""
 
 load(":compile.bzl", "DEFAULT_ERLC_OPTS", "DEFAULT_TEST_ERLC_OPTS", "erlang_bytecode", _erlc_opts = "erlc_opts")
+load(":erl_libs.bzl", "app_lib")
 load(":providers.bzl", "ErlangAppInfo", "flat_deps")
 
 visibility("public")
@@ -105,6 +106,7 @@ def _erlang_app_info_impl(ctx):
     runfiles = ctx.runfiles(compiled + ctx.files.priv)
     for dep in ctx.attr.deps:
         runfiles = runfiles.merge(dep[DefaultInfo].default_runfiles)
+    lib = app_lib(ctx, ctx.attr.app_name, ctx.files.hdrs, compiled, ctx.files.priv)
     return [
         ErlangAppInfo(
             app_name = ctx.attr.app_name,
@@ -115,6 +117,8 @@ def _erlang_app_info_impl(ctx):
             license_files = ctx.files.license_files,
             srcs = ctx.files.srcs,
             deps = flat_deps(ctx.attr.deps),
+            lib_root = lib.lib_root,
+            lib = lib.lib,
         ),
         DefaultInfo(files = depset(compiled), runfiles = runfiles),
     ]

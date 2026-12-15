@@ -14,8 +14,10 @@ rust_test(
         "pin.env",
         "//.github:workflows",
         "//ci/gitlab:dx.gitlab-ci.yml",
+        "//cli/adopt:templates/dx-update.yml",
     ],
     env = {
+        "DX_ADOPT_UPDATE_WORKFLOW": "$(rootpath //cli/adopt:templates/dx-update.yml)",
         "DX_BAZELISK_PIN": "$(rootpath pin.env)",
         "DX_GITLAB_CI": "$(rootpath //ci/gitlab:dx.gitlab-ci.yml)",
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",

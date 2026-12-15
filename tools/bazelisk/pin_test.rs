@@ -57,25 +57,43 @@ mod tests {
         assert!(gaps.is_empty(), "{}", gaps.join("\n"));
     }
 
+    fn assert_pinned_once(path: &str, text: &str, pins: &[(&str, &str)]) {
+        for &(key, pin_key) in pins {
+            assert_eq!(
+                yaml_values(text, key).len(),
+                1,
+                "{path} sets {key} once"
+            );
+            let gaps = drift(path, text, key, &pin(pin_key));
+            assert!(gaps.is_empty(), "{}", gaps.join("\n"));
+        }
+    }
+
     #[test]
     fn the_gitlab_job_downloads_the_pinned_linux_amd64_bazelisk() {
         let path = "ci/gitlab/dx.gitlab-ci.yml";
         let text = dx_testing::read(&env_file("DX_GITLAB_CI"));
-        for (key, pin_key) in [
-            ("BAZELISK_VERSION", "BAZELISK_VERSION"),
-            ("BAZELISK_SHA256", "BAZELISK_SHA256_LINUX_AMD64"),
-        ] {
-            assert_eq!(
-                yaml_values(&text, key).len(),
-                1,
-                "{path} sets {key} once"
-            );
-            let gaps = drift(path, &text, key, &pin(pin_key));
-            assert!(gaps.is_empty(), "{}", gaps.join("\n"));
-        }
+        assert_pinned_once(
+            path,
+            &text,
+            &[
+                ("BAZELISK_VERSION", "BAZELISK_VERSION"),
+                ("BAZELISK_SHA256", "BAZELISK_SHA256_LINUX_AMD64"),
+            ],
+        );
         assert!(
             text.contains("bazelisk-linux-amd64"),
             "{path} no longer downloads bazelisk-linux-amd64; compare its BAZELISK_SHA256 with the matching {PIN_ENV} entry"
+        );
+    }
+
+    #[test]
+    fn the_adopted_update_workflow_pins_the_bazelisk_version_of_pin_env() {
+        let text = dx_testing::read(&env_file("DX_ADOPT_UPDATE_WORKFLOW"));
+        assert_pinned_once(
+            "cli/adopt/templates/dx-update.yml",
+            &text,
+            &[("BAZELISK_VERSION", "BAZELISK_VERSION")],
         );
     }
 }

@@ -5,7 +5,6 @@ use std::sync::MutexGuard;
 use std::sync::PoisonError;
 use std::thread;
 
-/// Runs `check` on every item in its own scoped thread and panics if any case panicked.
 pub fn for_each_parallel<T: Sync>(items: &[T], check: impl Fn(&T) + Sync) {
     let check = &check;
     thread::scope(|scope| {

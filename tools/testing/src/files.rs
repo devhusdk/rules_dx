@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::PoisonError;
 
-/// A fresh scratch directory named after `prefix` with its canonical path, minus any Windows verbatim prefix.
 #[must_use]
 pub fn canonical_tempdir(prefix: &str) -> (dx_test_scratch::TempDir, PathBuf) {
     let dir = dx_test_scratch::tempdir(prefix);
@@ -90,7 +89,6 @@ pub fn copy_test_logs(testlogs: &Path, dest: &Path) -> String {
     text
 }
 
-/// Builds the tree for `key` once per test process and returns its read-only root.
 #[track_caller]
 pub fn cached_tree(key: &'static str, build: impl FnOnce(&Path)) -> &'static Path {
     static TREES: Mutex<BTreeMap<&'static str, &'static dx_test_scratch::TempDir>> =

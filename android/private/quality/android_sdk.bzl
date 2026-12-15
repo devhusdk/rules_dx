@@ -1,18 +1,13 @@
 """Exposes the android.jar of the resolved Android SDK to the JVM quality aspects."""
 
 load("@rules_android//providers:providers.bzl", "AndroidIdeInfo")
+load("//core/quality:real_core.bzl", "real_config", "real_member")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo")
 
 _ANDROID_SDK_TOOLCHAIN_TYPE = "@rules_android//toolchains/android_sdk:toolchain_type"
 _ANDROID_KINDS = ["android_library", "kt_android_library"]
 
-TOOLS = {}
-
-SHARD_SPECS = {}
-
-HOOK_ORDER = []
-
-HOOKS = {}
+MEMBER = real_member(real_config(tools = {}, shard_specs = {}))
 
 def _android_sdk_impl(_target, ctx):
     if ctx.rule.kind not in _ANDROID_KINDS:

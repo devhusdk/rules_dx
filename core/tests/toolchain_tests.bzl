@@ -62,6 +62,17 @@ def _checks():
     toolchain_type = "//t:type",
 )
 """),
+        expect_equal("canonical platform aliases render as the constraint values they alias", toolchain_target(
+            name = "a",
+            toolchain = "@a//:t",
+            toolchain_type = "//t:type",
+            exec_compatible_with = ["@@platforms+//os:macos"],
+        ).count('exec_compatible_with = ["@@platforms+//os:osx"],'), 1),
+        expect_equal("the rules_cc toolchain type alias renders as the bazel_tools type it aliases", [
+            toolchain_target(name = "c", toolchain = "@c//:t", toolchain_type = label).count('toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",')
+            for label in ["@rules_cc//cc:toolchain_type", "@@rules_cc+//cc:toolchain_type", "@bazel_tools//tools/cpp:toolchain_type"]
+        ], [1, 1, 1]),
+        expect_equal("other toolchain types render as given", toolchain_target(name = "o", toolchain = "@o//:t", toolchain_type = "@rules_cc//cc:other_type").count('toolchain_type = "@rules_cc//cc:other_type",'), 1),
         expect_equal("empty list is kept", toolchain_target(name = "e", toolchain = "@e//:t", toolchain_type = "//t:type", exec_compatible_with = []).count("exec_compatible_with = [],"), 1),
         expect_equal("exec hub", pins_hub("t", ["linux_arm64"], "//t:type"), """toolchain(
     name = "t__linux_arm64",

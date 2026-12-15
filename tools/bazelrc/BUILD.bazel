@@ -57,6 +57,20 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "committed_preset_test",
+    size = "small",
+    srcs = ["committed_preset_test.rs"],
+    crate_name = "committed_preset_test",
+    crate_root = "committed_preset_test.rs",
+    data = ["//.dx:bazelrc"],
+    env = {"DX_COMMITTED_PRESET": "$(rootpath //.dx:bazelrc)"},
+    deps = [
+        ":dx_preset",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 nested_bazel_test(
     name = "contributor_remote_cache_test",
     size = "large",
@@ -91,6 +105,7 @@ exports_files(
 test_suite(
     name = "all",
     tests = [
+        ":committed_preset_test",
         ":contributor_remote_cache_test",
         ":dx_preset_test",
         ":remote_cache_rc_test",

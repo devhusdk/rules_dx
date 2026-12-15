@@ -70,6 +70,10 @@ func ParseScript(content []byte, manifest bool) Script {
 				if file := siblingScript(tree.Text(n)); file != "" {
 					siblings[file] = true
 				}
+			case "ERROR":
+				if file := siblingScript(tree.Text(n)); file != "" {
+					siblings[file] = true
+				}
 			case "comment":
 				collectRequires(tree, content, n, add)
 			case "hash_entry":

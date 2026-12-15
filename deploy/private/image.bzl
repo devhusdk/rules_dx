@@ -9,9 +9,9 @@ load("//core/quality:sources.bzl", "single_target")
 load(":image_quality.bzl", "oci_image_quality")
 load(":validate_image.bzl", "IMAGE_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_RUNTIMES", "image_options_error")
 
-_RUNTIME_LAYOUT = {
+IMAGE_RUNTIME_LAYOUT = {
     "dotnet": {"include": ["dotnet", "host/", "shared/Microsoft.NETCore.App/"], "strip": ""},
-    "java": {"include": ["bin/", "conf/", "lib/", "release"], "strip": ""},
+    "java": {"drop": ["lib/src.zip"], "include": ["bin/", "conf/", "lib/", "release"], "strip": ""},
     "node": {"include": ["bin/"], "strip": "bin/nodejs/"},
     "python": {
         "drop": ["lib/libpython", "lib/libtcl", "lib/libtk", "lib/tcl", "lib/tk", "lib/itcl", "lib/thread", "lib/python3.12/config-", "lib/python3.12/test/"],
@@ -75,11 +75,24 @@ _platform_transition = transition(
     outputs = ["//command_line_option:platforms", _EXTRA_RUSTC_FLAG],
 )
 
+def image_app_runfile(short_path, runtime_repo):
+    """Returns whether a binary runfile goes in the app layer."""
+    return not runtime_repo or not short_path.startswith("../" + runtime_repo + "/")
+
 def _for_platform_impl(ctx):
     binary = ctx.attr.binary[0]
+    runfiles = binary[DefaultInfo].default_runfiles
+    if ctx.attr.runtime_repo:
+        runfiles = ctx.runfiles(
+            files = [f for f in runfiles.files.to_list() if image_app_runfile(f.short_path, ctx.attr.runtime_repo)],
+            symlinks = runfiles.symlinks,
+            root_symlinks = runfiles.root_symlinks,
+        )
+    else:
+        runfiles = ctx.runfiles().merge(runfiles)
     return [DefaultInfo(
         files = binary[DefaultInfo].files,
-        runfiles = ctx.runfiles().merge(binary[DefaultInfo].default_runfiles),
+        runfiles = runfiles,
     )]
 
 _for_platform = rule(
@@ -95,6 +108,7 @@ _for_platform = rule(
             doc = "Bazel platform the binary is built for.",
             mandatory = True,
         ),
+        "runtime_repo": attr.string(doc = "Canonical name of the managed runtime repository left out of the runfiles."),
     },
 )
 
@@ -234,6 +248,7 @@ def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx
                 name = name + "_binary" + suffix,
                 binary = binary,
                 platform = label,
+                runtime_repo = Label(IMAGE_RUNTIMES[base][platform]).repo_name if base in IMAGE_RUNTIMES else "",
             )
             pkg_tar(
                 name = name + "_layer" + suffix,
@@ -244,7 +259,7 @@ def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx
             )
         layers = [name + "_layer" + suffix]
         if runtime:
-            layout = _RUNTIME_LAYOUT[base]
+            layout = IMAGE_RUNTIME_LAYOUT[base]
             _runtime_files(
                 name = name + "_runtime_files" + suffix,
                 srcs = [str(Label(IMAGE_RUNTIMES[base][platform]))],

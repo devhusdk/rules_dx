@@ -1264,7 +1264,9 @@ takes one `platform` of it. The macro also makes:
 - `<name>_binary`: the binary built for Linux.
 
 The binary and its runfiles go in one layer under `/app`. The entrypoint is
-`/app/<binary name>`.
+`/app/<binary name>`. With a `python`, `node` or `dotnet` base, that layer
+leaves out the managed interpreter or runtime from the binary's runfiles: the
+image runs the base's own, or the `runtime` layer's.
 
 - `binary`: required. A `rust_binary`, `go_binary`, `cc_binary` or zig
   binary, or the app a `python`, `java`, `node` or `dotnet` base runs.

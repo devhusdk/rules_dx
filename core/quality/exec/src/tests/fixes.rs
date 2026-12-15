@@ -255,7 +255,10 @@ fn a_clean_check_skips_the_fix_only_when_its_clean_report_proves_it() {
     let formatted = r#"{"success":true,"files":[{"filename":"a.toml","formatted":true,"valid":true,"warnings":[]}]}"#;
     let unformatted = r#"{"success":false,"files":[{"filename":"a.toml","formatted":false,"valid":true,"warnings":[]}]}"#;
     let warned = r#"{"success":false,"files":[{"filename":"a.toml","formatted":true,"valid":true,"warnings":[{"category":"x"}]}]}"#;
-    let cases: [(CleanReport, &[&str], &BTreeMap<String, String>); 14] = [
+    let formatted_only = r#"{"files":[{"path":"a.toml","formatted":true}]}"#;
+    let parse_error = r#"{"files":[{"path":"a.toml","parse_errors":[{"line":1}]}]}"#;
+    let invalid = r#"{"files":[{"path":"a.toml","formatted":true,"valid":false}]}"#;
+    let cases: [(CleanReport, &[&str], &BTreeMap<String, String>); 17] = [
         (CleanReport::None, &["echo", messages], &lowered),
         (CleanReport::None, &["echo", ""], &lowered),
         (CleanReport::MessageList, &["echo", messages], &kept),
@@ -270,6 +273,9 @@ fn a_clean_check_skips_the_fix_only_when_its_clean_report_proves_it() {
         (CleanReport::FileStates, &["echo", unformatted], &lowered),
         (CleanReport::FileStates, &["echo", warned], &lowered),
         (CleanReport::FileStates, &["echo", ""], &lowered),
+        (CleanReport::FileStates, &["echo", formatted_only], &kept),
+        (CleanReport::FileStates, &["echo", parse_error], &lowered),
+        (CleanReport::FileStates, &["echo", invalid], &lowered),
     ];
     for (clean_report, check, want) in cases {
         assert_eq!(

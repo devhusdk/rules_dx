@@ -266,10 +266,16 @@ fn fix_routes_plan_their_exit_codes_and_stderr_rules() {
 
 #[test]
 fn a_fix_skips_a_clean_check_only_when_that_check_covers_everything_it_rewrites() {
+    let powershell = Tool {
+        class: "powershell",
+        file: "a.ps1",
+        id: "psscriptanalyzer",
+    };
     for (tool, capability, want) in [
         (&TYPOS, "lint", CleanReport::Blank),
         (&TAPLO, "format", CleanReport::Blank),
         (&TAPLO, "lint", CleanReport::None),
+        (&powershell, "format", CleanReport::FileStates),
     ] {
         let (_dir, root, request) = tool_request(tool, capability, "");
         let (_plan, planned) = planned_from(&root, &request);

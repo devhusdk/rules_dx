@@ -134,11 +134,12 @@ impl CleanReport {
                     .is_some_and(|files| {
                         files.iter().all(|file| {
                             file.get("formatted") == Some(&Value::Bool(true))
-                                && file.get("valid") == Some(&Value::Bool(true))
                                 && file
-                                    .get("warnings")
-                                    .and_then(Value::as_array)
-                                    .is_some_and(Vec::is_empty)
+                                    .get("valid")
+                                    .is_none_or(|valid| valid == &Value::Bool(true))
+                                && file.get("warnings").is_none_or(|warnings| {
+                                    warnings.as_array().is_some_and(Vec::is_empty)
+                                })
                         })
                     })
             }),

@@ -1532,7 +1532,7 @@ fn sqlfluff_split_fix(
 fn clean_report(tool_id: &str, capability: &str) -> CleanReport {
     match (tool_id, capability) {
         ("eslint", _) => CleanReport::MessageList,
-        ("buildifier", _) => CleanReport::FileStates,
+        ("buildifier", _) | ("psscriptanalyzer", "format") => CleanReport::FileStates,
         ("keep_sorted" | "typos", "lint") | ("clang_format" | "rustfmt" | "taplo", "format") => {
             CleanReport::Blank
         }

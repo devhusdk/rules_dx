@@ -1,7 +1,7 @@
 use super::affected::resolve_affected;
 use super::baseline::{Baseline, ModuleState};
 use super::tests_support::{change, graph, graph_with_kinds, manifest_of};
-use super::workspace_inputs::module_inputs_of;
+use super::workspace_inputs::{module_inputs_of, watched_lock_files};
 use crate::resolve::lock_inputs::{self, LockKind};
 use crate::resolve::{FakeQuery, QueryResult};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -344,4 +344,33 @@ fn a_changed_repo_selects_users_that_reach_it_through_other_external_repos() {
         graph.affected(&selection.targets),
         strings(&["//web:typecheck_test"])
     );
+}
+
+#[test]
+fn watched_lock_files_are_the_main_repo_file_values_of_a_valid_lock() {
+    let scratch = dx_test_scratch::tempdir("dx-changed-watched-lock-");
+    let workspace = scratch.path();
+    let lock = r#"{
+  "lockFileVersion": 24,
+  "FILE:@@//ignored:key": true,
+  "moduleExtensions": {
+    "//ext:a.bzl%a": {
+      "general": {
+        "recordedInputs": ["FILE:@@//deps:versions.json 3f2a", "FILE:@//:top.txt", "FILE:@@other//:x.txt"],
+        "envVariables": {"FOO": null},
+        "sizes": [1, -2, 3.5, false],
+        "escaped": "FILE:@@//esc:a\u002eb 00"
+      }
+    }
+  }
+}
+"#;
+    write(workspace, "MODULE.bazel.lock", lock).unwrap();
+    let mut watched = watched_lock_files(workspace);
+    watched.sort();
+    assert_eq!(watched, strings(&["deps/versions.json", "esc/a.b", "top.txt"]));
+    write(workspace, "MODULE.bazel.lock", &format!("{lock}trailing")).unwrap();
+    assert_eq!(watched_lock_files(workspace), Vec::<String>::new());
+    write(workspace, "MODULE.bazel.lock", lock.trim_end().trim_end_matches('}')).unwrap();
+    assert_eq!(watched_lock_files(workspace), Vec::<String>::new());
 }

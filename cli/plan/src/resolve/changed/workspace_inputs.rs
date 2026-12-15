@@ -1,6 +1,8 @@
+use core::fmt;
 use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 
 use super::baseline::Baseline;
 use super::types::ROOT_LOCK;
@@ -126,31 +128,79 @@ pub(super) fn is_workspace_input(path: &str, rc_files: &BTreeSet<String>) -> boo
 }
 
 pub(super) fn watched_lock_files(workspace: &Path) -> Vec<String> {
-    use serde_json::Value;
-    pub(super) fn collect(value: &Value, out: &mut Vec<String>) {
-        match *value {
-            Value::String(ref text) => {
-                let watched = text
-                    .strip_prefix("FILE:@@//")
-                    .or_else(|| text.strip_prefix("FILE:@//"))
-                    .map(|rest| rest.rsplit_once(' ').map_or(rest, |(label, _)| label));
-                if let Some(label) = watched {
-                    out.push(label.trim_start_matches(':').replacen(':', "/", 1));
-                }
-            }
-            Value::Array(ref items) => items.iter().for_each(|item| collect(item, out)),
-            Value::Object(ref map) => map.values().for_each(|item| collect(item, out)),
-            Value::Null | Value::Bool(_) | Value::Number(_) => {}
-        }
-    }
     let mut out = Vec::new();
-    if let Some(lock) = std::fs::read_to_string(workspace.join(ROOT_LOCK))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-    {
-        collect(&lock, &mut out);
+    let Ok(text) = std::fs::read_to_string(workspace.join(ROOT_LOCK)) else {
+        return out;
+    };
+    let mut deserializer = serde_json::Deserializer::from_str(&text);
+    let parsed = WatchedFiles(&mut out)
+        .deserialize(&mut deserializer)
+        .and_then(|()| deserializer.end());
+    if parsed.is_err() {
+        out.clear();
     }
     out
+}
+
+struct WatchedFiles<'out>(&'out mut Vec<String>);
+
+impl<'de> DeserializeSeed<'de> for WatchedFiles<'_> {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for WatchedFiles<'_> {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a MODULE.bazel.lock value")
+    }
+
+    fn visit_bool<E: de::Error>(self, _: bool) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_i64<E: de::Error>(self, _: i64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_u64<E: de::Error>(self, _: u64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_f64<E: de::Error>(self, _: f64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_unit<E: de::Error>(self) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_str<E: de::Error>(self, v: &str) -> Result<(), E> {
+        let watched = v
+            .strip_prefix("FILE:@@//")
+            .or_else(|| v.strip_prefix("FILE:@//"))
+            .map(|rest| rest.rsplit_once(' ').map_or(rest, |(label, _)| label));
+        if let Some(label) = watched {
+            self.0.push(label.trim_start_matches(':').replacen(':', "/", 1));
+        }
+        Ok(())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+        while seq.next_element_seed(WatchedFiles(&mut *self.0))?.is_some() {}
+        Ok(())
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+        while map.next_key::<IgnoredAny>()?.is_some() {
+            map.next_value_seed(WatchedFiles(&mut *self.0))?;
+        }
+        Ok(())
+    }
 }
 
 pub(super) fn edited_build_targets(

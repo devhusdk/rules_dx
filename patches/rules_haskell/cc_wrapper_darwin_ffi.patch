@@ -123,9 +123,9 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
 -        extra_args.append("--ghc-option=-pgminstall_name_tool=" + paths.join(ar_bindir, "llvm-install-name-tool"))
 +        if darwin_tools and darwin_tools.xcode and "-target" in cc.linker_flags:
 +            extra_args.append("--ghc-option=-optlm--target=" + cc.linker_flags[cc.linker_flags.index("-target") + 1])
- 
-     ghc_version = [int(x) for x in hs.toolchain.version.split(".")]
-     if dynamic_file:
+     elif not hs.toolchain.is_windows:
+         extra_args.extend(["--ghc-option=-optc" + flag for flag in cc.compiler_flags])
+         extra_args.extend(["--hsc2hs-option=--cflag=" + flag for flag in cc.compiler_flags])
 @@ -344,6 +364,8 @@ def _prepare_cabal_inputs(
          "--extra-include-dirs=" + d
          for d in direct_include_dirs.to_list()

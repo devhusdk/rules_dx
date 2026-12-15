@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 22;
+pub const SCHEMA_VERSION: u64 = 23;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -82,12 +82,86 @@ impl Runfiles {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum CleanReport {
+    Blank,
+    FileStates,
+    MessageList,
+    #[default]
+    None,
+}
+
+impl CleanReport {
+    #[inline]
+    pub fn from_name(name: &str) -> Result<Self, Malformed> {
+        [Self::Blank, Self::FileStates, Self::MessageList, Self::None]
+            .into_iter()
+            .find(|known| known.name() == name)
+            .ok_or_else(|| bad(format!("unknown clean report {name:?}")))
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Blank => "blank",
+            Self::FileStates => "file_states",
+            Self::MessageList => "message_list",
+            Self::None => "none",
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn proves_clean(self, run: &Run) -> bool {
+        if run.code != Some(0i32) {
+            return false;
+        }
+        let report = || serde_json::from_slice::<Value>(&run.stdout).ok();
+        match self {
+            Self::Blank => {
+                run.stdout.iter().all(u8::is_ascii_whitespace)
+                    || report()
+                        .as_ref()
+                        .and_then(Value::as_array)
+                        .is_some_and(Vec::is_empty)
+            }
+            Self::FileStates => report().is_some_and(|document| {
+                document
+                    .get("files")
+                    .and_then(Value::as_array)
+                    .is_some_and(|files| {
+                        files.iter().all(|file| {
+                            file.get("formatted") == Some(&Value::Bool(true))
+                                && file.get("valid") == Some(&Value::Bool(true))
+                                && file
+                                    .get("warnings")
+                                    .and_then(Value::as_array)
+                                    .is_some_and(Vec::is_empty)
+                        })
+                    })
+            }),
+            Self::MessageList => report().is_some_and(|document| {
+                document.as_array().is_some_and(|files| {
+                    files.iter().all(|file| {
+                        file.get("messages")
+                            .and_then(Value::as_array)
+                            .is_some_and(Vec::is_empty)
+                    })
+                })
+            }),
+            Self::None => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Fix {
     pub accept: Vec<i32>,
     pub batch_budget: u64,
     pub cell_sources: bool,
-    pub clean_skips_fix: bool,
+    pub clean_report: CleanReport,
     pub command: Command,
     pub crash: Vec<String>,
     pub groups: Vec<FixGroup>,
@@ -166,26 +240,6 @@ pub struct Run {
     pub optional: bool,
     pub stderr: Vec<u8>,
     pub stdout: Vec<u8>,
-}
-
-impl Run {
-    #[inline]
-    #[must_use]
-    pub fn reports_no_messages(&self) -> bool {
-        self.code == Some(0i32)
-            && serde_json::from_slice::<Value>(&self.stdout)
-                .ok()
-                .and_then(|document| {
-                    document.as_array().map(|files| {
-                        files.iter().all(|file| {
-                            file.get("messages")
-                                .and_then(Value::as_array)
-                                .is_some_and(Vec::is_empty)
-                        })
-                    })
-                })
-                .unwrap_or(false)
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -298,7 +352,10 @@ impl Fix {
             accept: codes(field(doc, "accept")?, "accept")?,
             batch_budget: unsigned(field(doc, "batch_budget")?, "batch_budget")?,
             cell_sources: flag(field(doc, "cell_sources")?, "cell_sources")?,
-            clean_skips_fix: flag(field(doc, "clean_skips_fix")?, "clean_skips_fix")?,
+            clean_report: CleanReport::from_name(&text(
+                field(doc, "clean_report")?,
+                "clean_report",
+            )?)?,
             command: Command::from_value(field(doc, "command")?)?,
             crash: texts(field(doc, "crash")?, "crash")?,
             match_newlines: flag(field(doc, "match_newlines")?, "match_newlines")?,
@@ -318,7 +375,10 @@ impl Fix {
             ("accept", code_array(&self.accept)),
             ("batch_budget", Value::from(self.batch_budget)),
             ("cell_sources", Value::Bool(self.cell_sources)),
-            ("clean_skips_fix", Value::Bool(self.clean_skips_fix)),
+            (
+                "clean_report",
+                Value::String(self.clean_report.name().to_owned()),
+            ),
             ("command", self.command.to_value()),
             ("crash", string_array(&self.crash)),
             (

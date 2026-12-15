@@ -12,7 +12,9 @@ mod steps;
 mod tokens;
 
 use crate::execute;
-use crate::schema::{Capture, Command, FILES, Fix, Plan, Runfiles, SCRATCH, Stage, Step};
+use crate::schema::{
+    Capture, CleanReport, Command, FILES, Fix, Plan, Runfiles, SCRATCH, Stage, Step,
+};
 use alloc::collections::BTreeMap;
 use core::time::Duration;
 use dx_testing::fake_tool;
@@ -110,7 +112,7 @@ fn fix(mode: &str, batch_budget: u64) -> Fix {
         accept: vec![0],
         batch_budget,
         cell_sources: false,
-        clean_skips_fix: false,
+        clean_report: CleanReport::None,
         command: command(mode),
         crash: Vec::new(),
         groups: Vec::new(),

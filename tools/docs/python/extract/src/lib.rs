@@ -4,7 +4,7 @@ extern crate alloc;
 mod lib_tests;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::fmt;
+use core::fmt::{self, Write as _};
 use std::path::Path;
 
 use documentation_ir::escape_segment;

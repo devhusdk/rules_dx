@@ -208,7 +208,7 @@ impl Builder<'_> {
             self.package,
             segments
                 .iter()
-                .map(|item| documentation_ir::escape_id_segment(item))
+                .map(|item| documentation_ir::escape_segment(item))
                 .collect::<Vec<_>>()
                 .join(".")
         )

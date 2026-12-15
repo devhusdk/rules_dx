@@ -157,7 +157,7 @@ pub fn convert(
     module(
         &context,
         main,
-        &documentation_ir::escape_id_segment(package),
+        &documentation_ir::escape_segment(package),
         &mut visited,
         &mut symbols,
     )?;
@@ -270,7 +270,7 @@ fn dependency_module(
     out: &mut Vec<Symbol>,
 ) {
     let name = text_of(decl, "name");
-    let target = documentation_ir::escape_id_segment(dep);
+    let target = documentation_ir::escape_segment(dep);
     let link = format!(
         "Re-exports [`{dep}`](dx:{LANGUAGE}:{dep}:{target}).",
         dep = dep.replace(['`', '[', ']'], "")
@@ -304,7 +304,7 @@ fn source_of<'ctx>(
 }
 
 fn qualified(parent: &str, name: &str) -> String {
-    format!("{parent}.{}", documentation_ir::escape_id_segment(name))
+    format!("{parent}.{}", documentation_ir::escape_segment(name))
 }
 
 fn fields(

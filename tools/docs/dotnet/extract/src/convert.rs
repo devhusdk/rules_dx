@@ -2,7 +2,7 @@ use crate::DotnetExtractError;
 use crate::types::{Api, Item, SCHEMA, parse_api};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
-use documentation_ir::escape_id_segment;
+use documentation_ir::escape_segment;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
@@ -120,11 +120,11 @@ fn segment_group(item: &Item, overloaded: bool) -> Result<String, DotnetExtractE
         return Ok(item
             .name
             .split('.')
-            .map(escape_id_segment)
+            .map(escape_segment)
             .collect::<Vec<_>>()
             .join("."));
     }
-    let mut segment = escape_id_segment(&item.name);
+    let mut segment = escape_segment(&item.name);
     if overloaded {
         let hex: String = dx_digest::sha256_hex(item.doc_id.as_bytes())
             .chars()

@@ -15,7 +15,7 @@ use documentation_ir::tool::{
     FlagError, PathIoError, WriteShardError, flags as parse_flags, path_io,
     run_process as run_tool, write_shard,
 };
-use documentation_ir::{Error as IrError, escape_id_segment, validate_shard};
+use documentation_ir::{Error as IrError, escape_segment, validate_shard};
 use prost::{DecodeError, Message as _};
 use prost_types::field_descriptor_proto::{Label, Type};
 use prost_types::{
@@ -319,7 +319,7 @@ impl Builder<'_> {
                 "{LANGUAGE}:{}:{}",
                 self.package,
                 ids.iter()
-                    .map(|segment| escape_id_segment(segment))
+                    .map(|segment| escape_segment(segment))
                     .collect::<Vec<_>>()
                     .join(".")
             )

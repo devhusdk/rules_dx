@@ -185,7 +185,7 @@ fn item_kind(name: &str, item_name: &str, at: &str) -> Result<Option<SymbolKind>
 fn qualified(name: &str) -> String {
     name.split('.')
         .filter(|segment| !segment.is_empty())
-        .map(documentation_ir::escape_id_segment)
+        .map(documentation_ir::escape_segment)
         .collect::<Vec<_>>()
         .join(".")
 }

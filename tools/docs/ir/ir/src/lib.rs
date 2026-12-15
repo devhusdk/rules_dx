@@ -81,12 +81,6 @@ pub fn escape_segment(segment: &str) -> String {
 
 #[inline]
 #[must_use]
-pub fn escape_id_segment(segment: &str) -> String {
-    escape_segment(segment)
-}
-
-#[inline]
-#[must_use]
 pub fn source_path_reason(file: &str) -> Option<&'static str> {
     reject_reason(file)
 }
@@ -299,7 +293,7 @@ mod tests {
             ("\u{e9}t\u{e9}", "~C3~A9t~C3~A9"),
             ("`", "~60"),
         ] {
-            assert_eq!(escape_id_segment(raw), escaped, "{raw}");
+            assert_eq!(escape_segment(raw), escaped, "{raw}");
         }
     }
 

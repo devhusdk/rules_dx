@@ -146,7 +146,7 @@ fn kind_of(kind: &str, at: &str) -> Result<SymbolKind, BeamExtractError> {
 fn module_id(prefix: &str, module: &str) -> String {
     let segments: Vec<String> = module
         .split('.')
-        .map(documentation_ir::escape_id_segment)
+        .map(documentation_ir::escape_segment)
         .collect();
     format!("{prefix}{}", segments.join("."))
 }
@@ -176,7 +176,7 @@ fn symbol(
         (
             format!(
                 "{owner}.{}@{kind_name}-{arity}",
-                documentation_ir::escape_id_segment(&name)
+                documentation_ir::escape_segment(&name)
             ),
             format!("{module}.{name}/{arity}"),
             vec![owner],

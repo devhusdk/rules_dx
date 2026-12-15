@@ -4,9 +4,10 @@ extern crate alloc;
 mod lib_tests;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::fmt::{self, Write as _};
+use core::fmt;
 use std::path::Path;
 
+use documentation_ir::escape_segment;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
@@ -214,18 +215,6 @@ fn source_map(manifest: &str) -> Result<BTreeMap<String, (String, bool)>, Source
         .into_iter()
         .map(|source| (source.exec_path, (source.rel, source.generated)))
         .collect())
-}
-
-fn escape_segment(segment: &str) -> String {
-    let mut out = String::with_capacity(segment.len());
-    for byte in segment.bytes() {
-        if byte.is_ascii_alphanumeric() || byte == b'_' {
-            out.push(char::from(byte));
-        } else {
-            write!(out, "~{byte:02X}").unwrap_or_default();
-        }
-    }
-    out
 }
 
 fn text<'val>(object: &'val Value, key: &str) -> &'val str {

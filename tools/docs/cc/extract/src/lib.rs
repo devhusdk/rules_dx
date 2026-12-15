@@ -576,7 +576,7 @@ fn segments(name: &str) -> Vec<String> {
 fn qualified(parts: &[String]) -> String {
     parts
         .iter()
-        .map(|part| documentation_ir::escape_id_segment(part))
+        .map(|part| documentation_ir::escape_segment(part))
         .collect::<Vec<_>>()
         .join(".")
 }

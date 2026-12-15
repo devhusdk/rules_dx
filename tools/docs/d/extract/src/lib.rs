@@ -289,7 +289,7 @@ fn text_of<'val>(value: &'val Value, key: &str) -> &'val str {
 fn qualified(parent: &str, name: &str) -> String {
     let escaped = name
         .split('.')
-        .map(documentation_ir::escape_id_segment)
+        .map(documentation_ir::escape_segment)
         .collect::<Vec<_>>()
         .join(".");
     if parent.is_empty() {

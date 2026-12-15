@@ -48,9 +48,16 @@ fn declared_by_finds_named_and_generated_labels() {
         generated,
         rule("//:user", &["//:node_modules/pkg", "//:gone_bin"], &[]),
         rule("//sub:schema", &[], &[]),
+        rule("//sub/inner:schema", &[], &[]),
+        rule("//subway:schema", &[], &[]),
     ]);
     let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
     assert_eq!(graph.declared_by("", &names(&["schema"])), ["//:schema"]);
+    assert_eq!(
+        graph.declared_by("sub", &names(&["schema"])),
+        ["//sub:schema"],
+        "rules of nested and prefix-sharing packages are not declared by sub"
+    );
     assert_eq!(
         graph.declared_by("", &names(&["node_modules"])),
         ["//:node_modules/pkg"]

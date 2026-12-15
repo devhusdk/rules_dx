@@ -52,6 +52,7 @@ rules_rust.patch(
         "//patches/rules_rust:clippy_no_linker_inputs.patch",
         "//patches/rules_rust:private_rustc_out_dir.patch",
         "//patches/rules_rust:process_wrapper_stable_deps_dir.patch",
+        "//patches/rules_rust:rust_std_staged_once.patch",
     ],
     strip = 1,
 )

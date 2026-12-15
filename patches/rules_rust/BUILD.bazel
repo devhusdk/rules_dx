@@ -19,6 +19,7 @@ exports_files([
     "proc_macro_exec_forward.patch",
     "prost_metadata_subdir.patch",
     "rust_analyzer_rustc_lib.patch",
+    "rust_std_staged_once.patch",
     "rustc_output_diagnostics_universal.patch",
     "rustfmt_toolchain_optional_rust.patch",
     "static_archive_link_arg.patch",

@@ -1,0 +1,62 @@
+Upstream: bazelbuild/rules_rust#4604
+--- a/rust/private/toolchain.bzl
++++ b/rust/private/toolchain.bzl
+@@ -266,14 +266,10 @@
+ 
+     # Rust standard library
+     sysroot_rust_std = None
+-    extra_file_sets = []
+     if rust_std:
+         sysroot_rust_std = symlink_sysroot_tree(ctx = ctx, name = name, target = rust_std, declared = declared)
+         transitive_file_sets.extend([sysroot_rust_std])
+ 
+-        # Made available to support $(location) expansion in stdlib_linkflags and extra_rustc_flags.
+-        extra_file_sets.append(depset(ctx.files.rust_std))
+-
+     # Declare a file in the root of the sysroot to make locating the sysroot easy
+     sysroot_anchor = ctx.actions.declare_file("{}/rust.sysroot".format(name))
+     ctx.actions.write(
+@@ -296,13 +292,8 @@
+     # own sysroot from these, so nothing outside the tree belongs here.
+     tree_files = depset(direct_files + [sysroot_anchor], transitive = transitive_file_sets)
+ 
+-    # Files referenced from outside the tree, by `$(location)` expansions in
+-    # `stdlib_linkflags` and `extra_rustc_flags`.
+-    extra_files = depset(transitive = extra_file_sets)
+-
+     return struct(
+         tool_files = tool_files,
+-        extra_files = extra_files,
+         tree_files = tree_files,
+         cargo = sysroot_cargo,
+         cargo_clippy = sysroot_cargo_clippy,
+@@ -350,6 +341,15 @@
+         expanded_flags.append(flag)
+     return expanded_flags
+ 
++def _expands_location(ctx, attr_names, targets):
++    """Whether a flag in `attr_names` expands to the path of a file in `targets`."""
++    targets = deduplicate(targets)
++    for attr_name in attr_names:
++        for flag in getattr(ctx.attr, attr_name):
++            if "$" in flag and ctx.expand_location(flag, targets) != flag:
++                return True
++    return False
++
+ def _rust_toolchain_impl(ctx):
+     """The rust_toolchain implementation
+ 
+@@ -557,8 +557,12 @@
+             link_std_dylib,
+         )
+ 
++    stdlib_location_files = []
++    if _expands_location(ctx, ["stdlib_linkflags", "extra_rustc_flags", "extra_exec_rustc_flags"], rust_std[rust_common.stdlib_info].srcs):
++        stdlib_location_files.append(depset(ctx.files.rust_std))
++
+     # Windows GNU rlibs can require dlltool for raw-dylib imports.
+-    support_files = depset([ctx.file.dlltool] if ctx.file.dlltool else [], transitive = [sysroot.extra_files])
++    support_files = depset([ctx.file.dlltool] if ctx.file.dlltool else [], transitive = stdlib_location_files)
+     linker = sysroot.linker
+     linker_wrapper = ctx.attr._linker_wrapper[DefaultInfo].files.to_list()
+     if linker_wrapper:

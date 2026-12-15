@@ -571,21 +571,14 @@ def rust_static_library(
 
 _WASMTIME = Label("//rust:wasmtime")
 
-_EXTRA_EXEC = "//command_line_option:extra_execution_platforms"
-
-_HOST_PLATFORM = Label("@platforms//host")
-
-def _wasi_test_settings(settings, _attr, _platforms):
-    """Turns off coverage and adds the host and WASI execution platforms."""
-    return {
-        _COVERAGE: False,
-        _EXTRA_EXEC: settings[_EXTRA_EXEC] + [str(_HOST_PLATFORM), str(_WASIP1_PLATFORM)],
-    }
+def _wasi_test_settings(_settings, _attr, _platforms):
+    """Turns off coverage."""
+    return {_COVERAGE: False}
 
 _wasi_test_transition = platforms_transition(
     _wasi_test_settings,
-    inputs = [_EXTRA_EXEC],
-    outputs = [_COVERAGE, _EXTRA_EXEC],
+    inputs = [],
+    outputs = [_COVERAGE],
     platforms = lambda _attr, _current: [str(_WASIP1_PLATFORM)],
 )
 

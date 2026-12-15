@@ -16,7 +16,7 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":cell_tests.bzl", "cuda_cell_tests")
-load(":defs.bzl", "LABEL_SRCS", "component_sources_test", "coverage_keep_test", "device_link_hermetic_test", "gcc_device_link_hermetic_test", "gcc_hermetic_toolchain_test", "gpu_test_declared_test", "hermetic_toolchain_test", "strict_flags_test", "with_clang_compiler", "with_gpu_device")
+load(":defs.bzl", "LABEL_SRCS", "component_sources_test", "coverage_keep_test", "coverage_linked_compiles_test", "device_link_hermetic_test", "gcc_device_link_hermetic_test", "gcc_hermetic_toolchain_test", "gcc_opt_linked_compiles_test", "gpu_test_declared_test", "hermetic_toolchain_test", "linked_compiles_test", "strict_flags_test", "with_clang_compiler", "with_gpu_device")
 load(":license_gate_tests.bzl", "cuda_license_gate_tests")
 
 # gazelle:lang rust,dx_dispatch
@@ -294,6 +294,43 @@ hermetic_toolchain_test(
 
 coverage_keep_test(
     name = "coverage_keep_test",
+    size = "small",
+    target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
+    target_under_test = "//cuda/tests/fixtures/saxpy",
+)
+
+linked_compiles_test(
+    name = "linked_compiles_test",
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
+    target_under_test = "//cuda/tests/fixtures/saxpy",
+)
+
+linked_compiles_test(
+    name = "rdc_linked_compiles_test",
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
+    target_under_test = "//cuda/tests/fixtures/rdc:axpy",
+)
+
+linked_compiles_test(
+    name = "rdc_objects_linked_compiles_test",
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
+    target_under_test = "//cuda/tests/fixtures/rdc:axpy_from_objects",
+)
+
+gcc_opt_linked_compiles_test(
+    name = "gcc_opt_linked_compiles_test",
+    target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
+    target_under_test = "//cuda/tests/fixtures/saxpy",
+)
+
+gcc_opt_linked_compiles_test(
+    name = "gcc_opt_rdc_objects_linked_compiles_test",
+    target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
+    target_under_test = "//cuda/tests/fixtures/rdc:axpy_from_objects",
+)
+
+coverage_linked_compiles_test(
+    name = "coverage_linked_compiles_test",
     size = "small",
     target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
     target_under_test = "//cuda/tests/fixtures/saxpy",

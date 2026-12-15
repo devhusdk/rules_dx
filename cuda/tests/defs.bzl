@@ -1,6 +1,7 @@
 """Test helpers for the dx CUDA family."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@rules_cuda//cuda/private:providers.bzl", "CudaInfo")
 load("//core:platform_key.bzl", "strip_exe", "target_is_windows", "windows_os_attr")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -100,6 +101,97 @@ coverage_keep_test = target_test(
         "//command_line_option:instrumentation_filter": "^//cuda/tests/fixtures/saxpy[/:]",
     },
     extra_target_under_test_aspects = [_compile_aspect],
+)
+
+CudaLinkedCompilesInfo = provider(
+    doc = "What the default outputs and coverage metadata of one cuda_library or cuda_objects build.",
+    fields = {
+        "compiles": "Number of CudaCompile actions they reach.",
+        "objects": "Paths of the default outputs of the cuda_objects deps of an rdc cuda_library.",
+        "read": "Dict of the paths the actions they reach read.",
+    },
+)
+
+def _linked_compiles(target):
+    producers = {}
+    for action in target.actions:
+        for output in action.outputs.to_list():
+            producers[output.path] = action
+    pending = [f.path for f in target[DefaultInfo].files.to_list() + target[InstrumentedFilesInfo].metadata_files.to_list()]
+    seen = {}
+    read = {}
+    compiles = 0
+    for _ in range(len(target.actions)):
+        if not pending:
+            break
+        next_pending = []
+        for path in pending:
+            action = producers.get(path)
+            if action == None:
+                continue
+            key = action.outputs.to_list()[0].path
+            if key in seen:
+                continue
+            seen[key] = True
+            if action.mnemonic == "CudaCompile":
+                compiles += 1
+                continue
+            for f in action.inputs.to_list():
+                read[f.path] = True
+                next_pending.append(f.path)
+        pending = next_pending
+    return compiles, read
+
+def _linked_compiles_aspect_impl(target, ctx):
+    upstream = getattr(ctx.rule.attr, "upstream", None)
+    if upstream != None:
+        dep = upstream[0] if type(upstream) == "list" else upstream
+        return [dep[CudaLinkedCompilesInfo]] if CudaLinkedCompilesInfo in dep else []
+    if ctx.rule.kind not in ("cuda_library", "cuda_objects"):
+        return []
+    compiles, read = _linked_compiles(target)
+    objects = []
+    if getattr(ctx.rule.attr, "rdc", False):
+        for dep in ctx.rule.attr.deps:
+            if CudaInfo in dep and dep[CudaInfo].rdc_objects.to_list():
+                objects.extend([f.path for f in dep[DefaultInfo].files.to_list()])
+    return [CudaLinkedCompilesInfo(compiles = compiles, objects = objects, read = read)]
+
+_linked_compiles_aspect = aspect(
+    implementation = _linked_compiles_aspect_impl,
+    attr_aspects = ["upstream"],
+)
+
+def _linked_compiles_impl(env, target):
+    info = target[CudaLinkedCompilesInfo]
+    asserts.equals(env, 1, info.compiles, "nvcc compiles the default outputs and coverage metadata reach")
+    for path in info.objects:
+        asserts.true(env, path in info.read, "the archive executables link must hold the default output " + path)
+
+linked_compiles_test = target_test(
+    _linked_compiles_impl,
+    doc = "Asserts building a one-source CUDA target runs nvcc once, for the objects executables link.",
+    extra_target_under_test_aspects = [_linked_compiles_aspect],
+)
+
+gcc_opt_linked_compiles_test = target_test(
+    _linked_compiles_impl,
+    doc = "Asserts the gcc opt build of a one-source CUDA target runs nvcc once, for the non-PIC objects executables link.",
+    config_settings = {
+        str(Label("//cc:compiler")): "gcc",
+        "//command_line_option:compilation_mode": "opt",
+    },
+    extra_target_under_test_aspects = [_linked_compiles_aspect],
+)
+
+coverage_linked_compiles_test = target_test(
+    _linked_compiles_impl,
+    doc = "Asserts the coverage build of a one-source CUDA target runs nvcc once, keeping the files of the objects executables link.",
+    config_settings = {
+        "//command_line_option:collect_code_coverage": True,
+        "//command_line_option:instrumentation_filter": "^//cuda/tests/fixtures/saxpy[/:]",
+    },
+    extra_target_under_test_aspects = [_linked_compiles_aspect],
 )
 
 def _strict_flags_impl(ctx):

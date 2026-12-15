@@ -250,6 +250,33 @@ mod tests {
     }
 
     #[test]
+    fn the_dx_build_reads_the_remote_cache_of_its_job() {
+        for (path, document) in ci_workflow::all().expect("workflows parse") {
+            for (job, value) in ci_workflow::jobs_of(&document) {
+                let builds_dx = ci_workflow::steps_of(value).iter().any(|step| {
+                    step.pointer("/with/build-dx").and_then(Value::as_bool) == Some(true)
+                });
+                if !builds_dx {
+                    continue;
+                }
+                // build_dx.sh runs inside setup-bazel, before any step of the
+                // job can add the cache to user.bazelrc: without BAZEL_CONFIG
+                // in its env it compiles dx cold, and the job's later
+                // --config=ci commands discard that analysis.
+                let config = value
+                    .pointer("/env/BAZEL_CONFIG")
+                    .or_else(|| document.pointer("/env/BAZEL_CONFIG"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                assert!(
+                    config.contains("'--config=ci"),
+                    "{path} {job} builds dx without BAZEL_CONFIG naming --config=ci: {config:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn the_root_only_rc_sets_no_startup_option() {
         let action =
             ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");

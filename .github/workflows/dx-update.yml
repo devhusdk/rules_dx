@@ -21,6 +21,7 @@ jobs:
     env:
       HAS_APP: ${{ secrets.DX_UPDATE_APP_ID != '' && secrets.DX_UPDATE_APP_PRIVATE_KEY != '' }}
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
     steps:
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: app
@@ -45,7 +46,7 @@ jobs:
         run: |
           [ -n "${BB_ARGS:-}" ] || { echo "::warning::BUILDBUDDY_API_KEY is not set, so updates are verified on this runner and may time out."; exit 0; }
           {
-            echo "common --config=ci"
+            echo "common $BAZEL_CONFIG"
             echo "common $BB_ARGS"
           } >> user.bazelrc
       - name: Open update PRs

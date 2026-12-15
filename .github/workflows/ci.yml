@@ -139,6 +139,12 @@ jobs:
         with:
           path: .dx/local/rule_graph
           key: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+      - name: Save the nested repository cache under a new key even when the job failed
+        if: ${{ !cancelled() && github.event_name == 'schedule' && steps.setup.outputs.nested-repository-cache-key != '' && steps.setup.outputs.nested-repository-cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.os == 'Windows' && 'D:/dx-nested/repository-cache' || '/var/tmp/dx-nested/repository-cache' }}
+          key: ${{ steps.setup.outputs.nested-repository-cache-key }}
       - name: Fail if building rewrote the committed .dx
         uses: ./.github/actions/assert-clean-tree
         with:

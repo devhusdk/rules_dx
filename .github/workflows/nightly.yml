@@ -83,3 +83,17 @@ jobs:
         env:
           NUMBER: ${{ steps.find.outputs.number }}
         run: gh issue close "$NUMBER" --comment "Nightly CI passed in $RUN_URL"
+  prune-nested-repository-cache:
+    name: keep the newest nested repository cache of each host
+    needs: ci
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    timeout-minutes: 5
+    runs-on: ubuntu-slim
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Delete every nested repository cache but the newest of each host
+        run: gh cache list --key dx-nested-repository-cache- --sort created_at --order desc --limit 100 --json id,key --jq 'group_by(.key | sub("-[^-]*$"; "")) | .[] | .[1:][] | .id' | xargs -r -n 1 gh cache delete

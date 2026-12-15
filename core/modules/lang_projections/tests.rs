@@ -1,7 +1,6 @@
 use crate::aspects::{
     EXPORTS_BEGIN, EXPORTS_END, LOADS_BEGIN, LOADS_END, SHARDS_BEGIN, SHARDS_END, TABLES_BEGIN,
-    TABLES_END, TOOLS, all_languages_bzl, aspect_names, load_lines, parse_loads, splice,
-    table_symbols,
+    TABLES_END, all_languages_bzl, aspect_names, load_lines, parse_loads, splice, table_symbols,
 };
 use crate::manifests::{core_families, manifests};
 use crate::{parse, render};
@@ -288,7 +287,7 @@ fn languages_tables_keep_only_languages_with_entries() {
 fn all_languages_bzl_rewrites_only_the_generated_blocks() {
     let current = format!(
         "\"\"\"Hand header.\"\"\"\n\n{LOADS_BEGIN}\
-         load(\"//gone/private/quality:gone.bzl\", _GONE_TOOLS = \"TOOLS\", _real_gone_lint_aspect = \"real_gone_lint_aspect\")\n\
+         load(\"//gone/private/quality:gone.bzl\", _GONE_MEMBER = \"MEMBER\", _real_gone_lint_aspect = \"real_gone_lint_aspect\")\n\
          load(\"//py/private/quality:py.bzl\", _PY_RECOGNIZER = \"RECOGNIZER\", _real_py_stale_aspect = \"real_py_stale_aspect\")\n\
          load(\"//core/quality:real_core.bzl\", _real_skip = \"real_skip\", \"real_config\")\n\
          {LOADS_END}\nkeep = 1\n\n{EXPORTS_BEGIN}{EXPORTS_END}\n{TABLES_BEGIN}{TABLES_END}\n{SHARDS_BEGIN}{SHARDS_END}"
@@ -301,7 +300,7 @@ fn all_languages_bzl_rewrites_only_the_generated_blocks() {
             "{LOADS_BEGIN}\
              load(\"//core/quality:real_core.bzl\", \"real_config\", _real_skip = \"real_skip\")\n\
              load(\"//py/private/docs:docs.bzl\", _real_py_docs_aspect = \"real_py_docs_aspect\")\n\
-             load(\"//py/private/quality:py.bzl\", _PY_HOOKS = \"HOOKS\", _PY_RECOGNIZER = \"RECOGNIZER\", _PY_SHARD_SPECS = \"SHARD_SPECS\", _PY_TOOLS = \"TOOLS\", _real_py_format_aspect = \"real_py_format_aspect\", _real_py_lint_aspect = \"real_py_lint_aspect\")\n\
+             load(\"//py/private/quality:py.bzl\", _PY_MEMBER = \"MEMBER\", _PY_RECOGNIZER = \"RECOGNIZER\", _real_py_format_aspect = \"real_py_format_aspect\", _real_py_lint_aspect = \"real_py_lint_aspect\")\n\
              {LOADS_END}"
         )),
         "{text}"
@@ -379,9 +378,8 @@ fn core_rows_join_the_generated_blocks() {
     );
     let text = all_languages_bzl(&sample(), &core, &current).unwrap();
     for expected in [
-        "load(\"//core/quality:families/core.bzl\", _CORE_HOOKS = \"HOOKS\", _CORE_SHARD_SPECS = \"SHARD_SPECS\", _CORE_TOOLS = \"TOOLS\", _real_lint_aspect = \"real_lint_aspect\")",
-        "_FAMILY_TOOLS = _CORE_TOOLS | _PY_TOOLS\n",
-        "_FAMILY_HOOKS = _CORE_HOOKS | _PY_HOOKS\n",
+        "load(\"//core/quality:families/core.bzl\", _CORE_MEMBER = \"MEMBER\", _real_lint_aspect = \"real_lint_aspect\")",
+        "_FAMILY_MEMBERS = [_CORE_MEMBER, _PY_MEMBER]\n",
         "load(\"//tools/docs:aspect.bzl\", _real_docs_aspect = \"real_docs_aspect\")",
         "real_docs_aspect = _real_docs_aspect",
         "_SHARD_ASPECTS = {\n",
@@ -401,7 +399,7 @@ fn table_files_with_one_stem_fail() {
     let files: BTreeSet<String> = ["a/private/quality:x.bzl", "b/private/quality:x.bzl"]
         .map(str::to_owned)
         .into();
-    let error = table_symbols(&files, &[TOOLS]).unwrap_err();
+    let error = table_symbols(&files).unwrap_err();
     assert!(error.contains("share the table prefix _X_"), "{error}");
 }
 

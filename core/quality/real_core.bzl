@@ -466,9 +466,13 @@ def real_config(tools, shard_specs, hook_order = [], context_hooks = {}, source_
         tool: spec if "capabilities" in spec else spec | {"capabilities": sorted(REAL_ADAPTERS[tool].keys())}
         for tool, spec in tools.items()
     }
+    shards = {name: _expand_shard(tools, spec) for name, spec in shard_specs.items()}
+    return _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, "")
+
+def _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, merge_error):
     return struct(
         tools = tools,
-        shards = {name: _expand_shard(tools, spec) for name, spec in shard_specs.items()},
+        shards = shards,
         wired = {
             capability: sorted([tool for tool in tools if capability in tools[tool]["capabilities"]])
             for capability in ["format", "lint", "typecheck"]
@@ -479,7 +483,49 @@ def real_config(tools, shard_specs, hook_order = [], context_hooks = {}, source_
         harness_sources = harness_sources,
         toolchain = toolchain,
         check_policy = check_policy,
+        merge_error = merge_error,
     )
+
+_FAMILY_TOOL_FIELDS = ["classes", "shard"]
+
+def _shared_tool_row(spec):
+    """The part of a tool row every family that wires the tool must agree on."""
+    row = {key: value for key, value in spec.items() if key not in _FAMILY_TOOL_FIELDS}
+    if "config" in row:
+        row["config"] = row["config"].label
+    return row
+
+def _merged_tool(rows):
+    """Returns (row, error): one tool's family rows as one row, with the union of their classes."""
+    shared = _shared_tool_row(rows[0])
+    for spec in rows[1:]:
+        if _shared_tool_row(spec) != shared:
+            return (None, "differs between families outside classes and shard")
+    merged = {key: value for key, value in rows[0].items() if key not in _FAMILY_TOOL_FIELDS}
+    if all(["classes" in spec for spec in rows]):
+        merged["classes"] = sorted({class_id: True for spec in rows for class_id in spec["classes"]}.keys())
+    return (merged, "")
+
+def real_merged_config(cfgs, source_recognizers = [], harness_sources = None, toolchain = None, check_policy = False):
+    """Unions family configs: each keeps the shards it expanded, a tool several families wire gets one row with the union of their classes, and no hooks run."""
+    rows = {}
+    shards = {}
+    errors = []
+    for cfg in cfgs:
+        for name, shard in cfg.shards.items():
+            if name in shards:
+                errors.append("real aspects: two families declare shard '" + name + "'")
+            shards[name] = shard
+        for tool, spec in cfg.tools.items():
+            rows.setdefault(tool, []).append(spec)
+    tools = {}
+    for tool in sorted(rows.keys()):
+        (merged, error) = _merged_tool(rows[tool])
+        if error != "":
+            errors.append("real aspects: table tool '" + tool + "' " + error)
+            merged = rows[tool][0]
+        tools[tool] = merged
+    return _config_struct(tools, shards, [], {}, source_recognizers, harness_sources, toolchain, check_policy, errors[0] if errors else "")
 
 def real_in_main_repo(ctx):
     """Propagation predicate that keeps a quality aspect out of external repositories, where it reports nothing."""
@@ -944,6 +990,8 @@ def real_quality_resource_set(cfg, tools):
 
 def real_tool_table_error(cfg):
     """Validates the real tool table and that a built shard runs every tool capability."""
+    if cfg.merge_error != "":
+        return cfg.merge_error
     error = real_tool_table_shape_error(cfg.tools, cfg.toolchain.files if cfg.toolchain != None else [])
     if error != "":
         return error

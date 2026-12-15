@@ -20,11 +20,7 @@ pub(super) const TABLES_BEGIN: &str = "# BEGIN GENERATED FAMILY TABLES\n";
 
 pub(super) const TABLES_END: &str = "# END GENERATED FAMILY TABLES\n";
 
-pub(super) const TOOLS: (&str, &str) = ("TOOLS", " | ");
-
-pub(super) const SHARD_SPECS: (&str, &str) = ("SHARD_SPECS", " | ");
-
-pub(super) const HOOKS: (&str, &str) = ("HOOKS", " | ");
+pub(super) const MEMBER: &str = "MEMBER";
 
 type Loads = BTreeMap<String, BTreeSet<(String, String)>>;
 
@@ -126,10 +122,7 @@ fn table_prefix(label: &str) -> Result<String, String> {
     Ok(format!("_{}_", stem.to_uppercase()))
 }
 
-pub(super) fn table_symbols(
-    files: &BTreeSet<String>,
-    tables: &[(&str, &str)],
-) -> Result<Loads, String> {
+pub(super) fn table_symbols(files: &BTreeSet<String>) -> Result<Loads, String> {
     let mut found = BTreeMap::new();
     let mut owners: BTreeMap<String, &str> = BTreeMap::new();
     for label in files {
@@ -139,30 +132,21 @@ pub(super) fn table_symbols(
                 "{other} and {label} share the table prefix {prefix}"
             ));
         }
-        let symbols = tables
-            .iter()
-            .map(|entry| (format!("{prefix}{}", entry.0), entry.0.to_owned()))
-            .collect();
+        let symbols = BTreeSet::from([(format!("{prefix}{MEMBER}"), MEMBER.to_owned())]);
         let _previous = found.insert(label.clone(), symbols);
     }
     Ok(found)
 }
 
-fn table_unions(files: &BTreeSet<String>, tables: &[(&str, &str)]) -> Result<String, String> {
-    let mut text = String::new();
-    for entry in tables {
-        let (table, join) = *entry;
-        let parts = files
-            .iter()
-            .map(|label| table_prefix(label).map(|prefix| format!("{prefix}{table}")))
-            .collect::<Result<Vec<_>, _>>()?;
-        if parts.is_empty() {
-            return Err(format!("no quality file exports {table}"));
-        }
-        writeln!(text, "_FAMILY_{table} = {}", parts.join(join))
-            .map_err(|error| error.to_string())?;
+fn family_members(files: &BTreeSet<String>) -> Result<String, String> {
+    let members = files
+        .iter()
+        .map(|label| table_prefix(label).map(|prefix| format!("{prefix}{MEMBER}")))
+        .collect::<Result<Vec<_>, _>>()?;
+    if members.is_empty() {
+        return Err(format!("no quality file exports {MEMBER}"));
     }
-    Ok(text)
+    Ok(format!("_FAMILY_MEMBERS = [{}]\n", members.join(", ")))
 }
 
 pub(super) fn load_lines(loads: &Loads) -> String {
@@ -212,16 +196,12 @@ pub(super) fn parse_loads(block: &str) -> Result<Loads, String> {
     Ok(loads)
 }
 
-fn generated_symbol(
-    label: &str,
-    symbol: &(String, String),
-    tables: &[(&str, &str)],
-) -> Result<bool, String> {
+fn generated_symbol(label: &str, symbol: &(String, String)) -> Result<bool, String> {
     let (local, exported) = (&symbol.0, &symbol.1);
     if exported.ends_with("_aspect") && local.strip_prefix('_') == Some(exported.as_str()) {
         return Ok(true);
     }
-    if tables.iter().any(|entry| entry.0 == exported) {
+    if exported == MEMBER {
         return Ok(*local == format!("{}{exported}", table_prefix(label)?));
     }
     Ok(false)
@@ -233,9 +213,8 @@ pub(super) fn all_languages_bzl(
     current: &str,
 ) -> Result<String, String> {
     let core_rows = core_manifests(core)?;
-    let tables = [TOOLS, SHARD_SPECS, HOOKS];
     let files = table_files(manifests.values().chain(&core_rows))?;
-    let mut table_loads = table_symbols(&files, &tables)?;
+    let mut table_loads = table_symbols(&files)?;
     let mut aspects = BTreeSet::new();
     let mut shard_aspects = BTreeSet::new();
     for manifest in manifests.values().chain(&core_rows) {
@@ -256,7 +235,7 @@ pub(super) fn all_languages_bzl(
     let mut loads = Loads::new();
     for (label, symbols) in parse_loads(current_loads)? {
         for symbol in symbols {
-            if !generated_symbol(&label, &symbol, &tables)? {
+            if !generated_symbol(&label, &symbol)? {
                 let _previous = loads.entry(label.clone()).or_default().insert(symbol);
             }
         }
@@ -289,7 +268,7 @@ pub(super) fn all_languages_bzl(
         &with_exports,
         TABLES_BEGIN,
         TABLES_END,
-        &table_unions(&files, &tables)?,
+        &family_members(&files)?,
     )?;
     splice(&with_tables, SHARDS_BEGIN, SHARDS_END, &shards)
 }

@@ -50,6 +50,10 @@ func TestDefinesMain(t *testing.T) {
 	}{
 		{"@main\nstruct App {}\n", true},
 		{"/* a */\n@main\nstruct App {}\n", true},
+		{"@MainActor @main\nstruct App {}\n", true},
+		{"@available(macOS 13, *) @main struct App {}\n", true},
+		{"@MainActor\nstruct App {}\n", false},
+		{"@mainly struct App {}\n", false},
 		{"// @main\nstruct App {}\n", false},
 		{"/* /* */\n@main\n*/\nstruct App {}\n", false},
 		{"let doc = \"\"\"\n@main\n\"\"\"\n", false},

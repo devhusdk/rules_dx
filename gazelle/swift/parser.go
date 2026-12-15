@@ -8,7 +8,7 @@ import (
 
 var (
 	importLine = regexp.MustCompile(`(?m)^[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+|(?:public|internal|package|private|fileprivate)[ \t]+)*import[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)`)
-	mainAttr   = regexp.MustCompile(`(?m)^[ \t]*@main\b`)
+	mainAttr   = regexp.MustCompile(`(?m)^[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+)*@main\b`)
 )
 
 func codeOnly(content []byte) string {

@@ -4,22 +4,13 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":defs.bzl", "FlatBuffersInfo", "resolve_root")
 
-def _roots(files):
-    return sorted({f.owner.repo_root: True for f in files if f.owner and f.owner.repo_root}.keys())
-
 def _conform_impl(ctx):
     lib = ctx.attr.library[FlatBuffersInfo]
     base = ctx.attr.baseline[FlatBuffersInfo]
     root = resolve_root("flatbuffers_conform", ctx.label, ctx.attr.library, ctx.file.root)
     baseline_root = resolve_root("flatbuffers_conform baseline", ctx.label, ctx.attr.baseline, ctx.file.baseline_root)
     out = ctx.actions.declare_directory(ctx.label.name + "_conform")
-    args = ["-I", "."]
-    for r in _roots(lib.transitive_srcs.to_list()):
-        args += ["-I", r]
-    args += ["--conform", baseline_root.path, "--conform-includes", "."]
-    for r in _roots(base.transitive_srcs.to_list()):
-        args += ["--conform-includes", r]
-    args += ["-o", out.path, root.path]
+    args = ["-I", ".", "--conform", baseline_root.path, "--conform-includes", ".", "-o", out.path, root.path]
     ctx.actions.run(
         executable = ctx.executable._flatc,
         inputs = depset(transitive = [lib.transitive_srcs, base.transitive_srcs]),

@@ -80,12 +80,18 @@ def _absolute(path: Path) -> str:
     return os.path.normpath(Path.cwd() / path)
 
 
-def resolve(root: str, target: str) -> str | None:
-    """Map one request target to a file under root, or None."""
-    path = urllib.parse.unquote(target.split("?", 1)[0].split("#", 1)[0])
-    if not path.startswith("/"):
+def _split_target(target: str) -> tuple[str, str]:
+    """Split one request target into its raw path and ?query, dropping any fragment."""
+    path, mark, query = target.split("#", 1)[0].partition("?")
+    return path, mark + query
+
+
+def _under_root(root: str, path: str) -> Path | None:
+    """Map one raw request path to a path under root, or None."""
+    decoded = urllib.parse.unquote(path)
+    if not decoded.startswith("/"):
         return None
-    parts = [part for part in path.split("/") if part not in ("", ".")]
+    parts = [part for part in decoded.split("/") if part not in ("", ".")]
     for part in parts:
         if part == ".." or any(char in part for char in _FORBIDDEN):
             return None
@@ -97,6 +103,25 @@ def resolve(root: str, target: str) -> str | None:
     if os.path.splitdrive(full)[0] != os.path.splitdrive(base)[0]:
         return None
     if os.path.commonpath([base, full]) != base:
+        return None
+    return candidate
+
+
+def slash_redirect(root: str, target: str) -> str | None:
+    """Return the slash form of a target naming a directory without one, or None."""
+    path, query = _split_target(target)
+    if path.endswith("/"):
+        return None
+    candidate = _under_root(root, path)
+    if candidate is None or not candidate.is_dir():
+        return None
+    return "/" + path.lstrip("/") + "/" + query
+
+
+def resolve(root: str, target: str) -> str | None:
+    """Map one request target to a file under root, or None."""
+    candidate = _under_root(root, _split_target(target)[0])
+    if candidate is None:
         return None
     if candidate.is_dir():
         candidate /= "index.html"
@@ -135,7 +160,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
+    def _redirect(self, location: str) -> None:
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        for name, value in self._dx.dx_headers:
+            self.send_header(name, value)
+        self.end_headers()
+
     def _serve(self) -> None:
+        location = slash_redirect(self._dx.dx_root, self.path)
+        if location is not None:
+            self._redirect(location)
+            return
         file = resolve(self._dx.dx_root, self.path)
         if file is None:
             self._reply(404, "text/plain; charset=utf-8", "Not Found")

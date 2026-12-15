@@ -5,73 +5,78 @@ import (
 	"testing"
 )
 
+func parseImports(src string) ([]string, error) {
+	file, err := ParseFile([]byte(src))
+	return file.Imports, err
+}
+
 func TestParseImportsLocalKeptQualified(t *testing.T) {
-	got, err := ParseImports([]byte("package demo\n\nimport (\n\t\"fmt\"\n\t\"rules_dx/go/tests/fixtures/hello\"\n)\n"))
+	got, err := parseImports("package demo\n\nimport (\n\t\"fmt\"\n\t\"rules_dx/go/tests/fixtures/hello\"\n)\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"fmt", "rules_dx/go/tests/fixtures/hello"}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseImports = %v, want %v", got, want)
+		t.Errorf("imports = %v, want %v", got, want)
 	}
 }
 
 func TestParseImportsThirdPartyKeptFull(t *testing.T) {
-	got, err := ParseImports([]byte("package demo\n\nimport _ \"github.com/x/y\"\n"))
+	got, err := parseImports("package demo\n\nimport _ \"github.com/x/y\"\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"github.com/x/y"}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseImports = %v, want %v", got, want)
+		t.Errorf("imports = %v, want %v", got, want)
 	}
 }
 
 func TestParseImportsCommentsAndStringsInert(t *testing.T) {
-	got, err := ParseImports([]byte("package demo\n\n// import \"rules_dx/fake/comment\"\n/* import \"rules_dx/fake/block\" */\nimport \"fmt\"\n\nvar s = \"import rules_dx/fake/string\"\n"))
+	got, err := parseImports("package demo\n\n// import \"rules_dx/fake/comment\"\n/* import \"rules_dx/fake/block\" */\nimport \"fmt\"\n\nvar s = \"import rules_dx/fake/string\"\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"fmt"}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseImports = %v, want %v", got, want)
+		t.Errorf("imports = %v, want %v", got, want)
 	}
 }
 
 func TestParseImportsDedupedSorted(t *testing.T) {
-	got, err := ParseImports([]byte("package demo\n\nimport (\n\t\"rules_dx/zeta\"\n\t\"rules_dx/alpha\"\n\t\"rules_dx/zeta\"\n)\n"))
+	got, err := parseImports("package demo\n\nimport (\n\t\"rules_dx/zeta\"\n\t\"rules_dx/alpha\"\n\t\"rules_dx/zeta\"\n)\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"rules_dx/alpha", "rules_dx/zeta"}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseImports = %v, want %v", got, want)
+		t.Errorf("imports = %v, want %v", got, want)
 	}
 }
 
 func TestParseImportsEmptyPathInert(t *testing.T) {
-	got, err := ParseImports([]byte("package demo\n\nimport \"\"\n"))
+	got, err := parseImports("package demo\n\nimport \"\"\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 0 {
-		t.Errorf("ParseImports = %v, want empty", got)
+		t.Errorf("imports = %v, want empty", got)
 	}
 }
 
 func TestParseImportsUnparseableFails(t *testing.T) {
-	if _, err := ParseImports([]byte("package demo\n\nimport (\n")); err == nil {
-		t.Fatal("ParseImports succeeded on an unparseable file")
+	if _, err := parseImports("package demo\n\nimport (\n"); err == nil {
+		t.Fatal("ParseFile succeeded on an unparseable file")
 	}
 }
 
-func TestParsePackage(t *testing.T) {
-	got, err := ParsePackage([]byte("package demo\n"))
-	if err != nil || got != "demo" {
-		t.Errorf("ParsePackage = %q, %v; want demo, nil", got, err)
+func TestParseFilePackage(t *testing.T) {
+	got, err := ParseFile([]byte("package demo\n"))
+	if err != nil || got.Package != "demo" {
+		t.Errorf("ParseFile = %+v, %v; want package demo, nil", got, err)
 	}
-	if _, err := ParsePackage([]byte("package\n")); err == nil {
-		t.Fatal("ParsePackage succeeded on an unparseable file")
+	if _, err := ParseFile([]byte("package\n")); err == nil {
+		t.Fatal("ParseFile succeeded on an unparseable package clause")
 	}
 }
 
@@ -103,16 +108,16 @@ func TestIsCgoImportExact(t *testing.T) {
 }
 
 func TestParseImportsCgoSurfaces(t *testing.T) {
-	got, err := ParseImports([]byte("package demo\n\nimport \"C\"\n"))
+	got, err := parseImports("package demo\n\nimport \"C\"\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 1 || got[0] != "C" {
-		t.Fatalf("ParseImports cgo = %v, want [C] for fail-closed detection", got)
+		t.Fatalf("imports cgo = %v, want [C] for fail-closed detection", got)
 	}
 }
 
-func TestBuildExcluded(t *testing.T) {
+func TestParseFileExcluded(t *testing.T) {
 	cases := []struct {
 		name    string
 		src     string
@@ -147,15 +152,18 @@ func TestBuildExcluded(t *testing.T) {
 		{"not unix and windows", "//go:build !unix && windows\n\npackage demo\n", false, false},
 		{"unix or windows", "//go:build unix || windows\n\npackage demo\n", false, false},
 		{"malformed", "//go:build &&\n\npackage demo\n", false, true},
+		{"ignore with unparseable imports", "//go:build ignore\n\npackage main\n\nimport (\n", true, false},
+		{"unparseable imports", "//go:build linux\n\npackage demo\n\nimport (\n", false, true},
+		{"ignore with unparseable package clause", "//go:build ignore\n\npackage\n", false, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := BuildExcluded([]byte(tc.src))
+			got, err := ParseFile([]byte(tc.src))
 			if (err != nil) != tc.wantErr {
-				t.Fatalf("BuildExcluded error = %v, wantErr %v", err, tc.wantErr)
+				t.Fatalf("ParseFile error = %v, wantErr %v", err, tc.wantErr)
 			}
-			if got != tc.want {
-				t.Errorf("BuildExcluded = %v, want %v", got, tc.want)
+			if got.Excluded != tc.want {
+				t.Errorf("ParseFile excluded = %v, want %v", got.Excluded, tc.want)
 			}
 		})
 	}

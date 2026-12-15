@@ -13,11 +13,26 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
 
-func ParseImports(content []byte) ([]string, error) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "source.go", content, parser.ImportsOnly)
+type File struct {
+	Package  string
+	Imports  []string
+	Excluded bool
+}
+
+func ParseFile(content []byte) (File, error) {
+	f, err := parser.ParseFile(token.NewFileSet(), "source.go", content, parser.ImportsOnly|parser.ParseComments|parser.SkipObjectResolution)
+	if !f.Package.IsValid() {
+		return File{}, err
+	}
+	expr, cerr := buildConstraint(f)
+	if cerr != nil {
+		return File{}, cerr
+	}
+	if expr != nil && !satisfiable(expr, isBuildableTag) {
+		return File{Excluded: true}, nil
+	}
 	if err != nil {
-		return nil, err
+		return File{}, err
 	}
 	set := make(map[string]struct{})
 	for _, imp := range f.Imports {
@@ -32,11 +47,11 @@ func ParseImports(content []byte) ([]string, error) {
 		out = append(out, name)
 	}
 	sort.Strings(out)
-	return out, nil
+	return File{Package: f.Name.Name, Imports: out}, nil
 }
 
 func HasBenchmarks(content []byte) bool {
-	f, err := parser.ParseFile(token.NewFileSet(), "source.go", content, 0)
+	f, err := parser.ParseFile(token.NewFileSet(), "source.go", content, parser.SkipObjectResolution)
 	if err != nil {
 		return false
 	}
@@ -60,29 +75,7 @@ func HasBenchmarks(content []byte) bool {
 	return false
 }
 
-func ParsePackage(content []byte) (string, error) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "source.go", content, parser.PackageClauseOnly)
-	if err != nil {
-		return "", err
-	}
-	return f.Name.Name, nil
-}
-
-func BuildExcluded(content []byte) (bool, error) {
-	expr, err := buildConstraint(content)
-	if err != nil || expr == nil {
-		return false, err
-	}
-	return !satisfiable(expr, isBuildableTag), nil
-}
-
-func buildConstraint(content []byte) (constraint.Expr, error) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "source.go", content, parser.PackageClauseOnly|parser.ParseComments)
-	if err != nil {
-		return nil, err
-	}
+func buildConstraint(f *ast.File) (constraint.Expr, error) {
 	var goBuild constraint.Expr
 	var plusBuild []constraint.Expr
 	for _, group := range f.Comments {

@@ -16,6 +16,7 @@ go_library(
         "parser.go",
         "stdlib.go",
     ],
+    embedsrcs = ["stdlib_packages.txt"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/kotlin",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -118,6 +119,23 @@ go_test(
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
     ],
+)
+
+go_test(
+    name = "stdlib_test",
+    size = "small",
+    srcs = ["stdlib_test.go"],
+    data = [
+        "@com_github_jetbrains_kotlin//:kotlin-stdlib",
+        "@com_github_jetbrains_kotlin//:kotlin-stdlib-sources",
+    ],
+    embed = [":kotlin"],
+    env = {
+        "KOTLIN_STDLIB_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:kotlin-stdlib)",
+        "KOTLIN_STDLIB_SOURCES_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:kotlin-stdlib-sources)",
+    },
+    pure = "on",
+    deps = ["//gazelle/java/stdlibcheck"],
 )
 
 real_source_target(

@@ -1,7 +1,7 @@
 load("@grpc//bazel:cc_grpc_library.bzl", "cc_grpc_library")
 load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
-load("@rules_dx//cc:defs.bzl", "cc_test")
+load("@rules_dx//cc:defs.bzl", "cc_library")
 
 exports_files(
     ["BUILD.bazel"],
@@ -29,13 +29,10 @@ cc_grpc_library(
     deps = [":greeter_cc_proto"],
 )
 
-cc_test(
-    name = "greeter_test",
-    srcs = ["greeter_test.cc"],
-    deps = [
-        ":greeter_cc_grpc",
-        ":greeter_cc_proto",
-        "@googletest//:gtest_main",
-        "@grpc//:grpc++",
-    ],
+cc_library(
+    name = "grpc_app",
+    testonly = True,
+    srcs = ["service.cc"],
+    hdrs = ["service.h"],
+    deps = [":greeter_cc_grpc"],
 )

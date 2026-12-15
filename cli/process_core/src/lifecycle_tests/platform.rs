@@ -1,5 +1,7 @@
 #[cfg(windows)]
-use crate::lifecycle::{TerminalJob, attached_targets, install_console_stop};
+use super::support::{assert_cut_short, lock_and_marker, probe_argv};
+#[cfg(windows)]
+use crate::lifecycle::{Group, TerminalJob, attached_targets, install_console_stop};
 use crate::lifecycle::{backend, console_stop_signal, env_key};
 use dx_os_sys::console::CtrlEvent;
 #[cfg(unix)]
@@ -40,6 +42,59 @@ fn attached_targets_is_the_intersection_in_any_order() {
         attached_targets(1, Some(&[5, 4, 3]), &[3, 9, 5]),
         Some(vec![5, 3])
     );
+}
+
+#[cfg(windows)]
+fn spawn_terminal_streamed(
+    cwd: &std::path::Path,
+    flags: &[&str],
+) -> (std::process::Child, backend::StreamTree) {
+    let argv = probe_argv(flags);
+    let (program, args) = argv.split_first().expect("the probe argv names a binary");
+    let mut command = std::process::Command::new(program);
+    let _: &mut std::process::Command = command.args(args).current_dir(cwd);
+    backend::spawn_streamed(&mut command, Group::Own, &[]).expect("spawn the wrapper")
+}
+
+#[cfg(windows)]
+#[test]
+fn a_forced_terminal_stream_stop_ends_the_wrapped_client() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-stream-force-client");
+    let (lock, marker) = lock_and_marker(scratch.path(), "client");
+    let (mut child, tree) = spawn_terminal_streamed(
+        scratch.path(),
+        &[
+            "--spawn-descendant",
+            "--descendant-sleep-ms=30000",
+            &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
+        ],
+    );
+    dx_testing::wait_armed(&lock);
+    backend::force_stream(&mut child, &tree, 0);
+    drop(child.wait());
+    assert_cut_short(&lock, &marker);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_forced_terminal_stream_stop_keeps_a_detached_server() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-stream-force-server");
+    let lock = scratch.path().join("server.alive");
+    let (mut child, tree) = spawn_terminal_streamed(
+        scratch.path(),
+        &[
+            &format!("--nested-server-lock={}", lock.display()),
+            "--sleep-ms=30000",
+        ],
+    );
+    dx_testing::wait_armed(&lock);
+    backend::force_stream(&mut child, &tree, 0);
+    drop(child.wait());
+    drop(tree);
+    dx_testing::assert_still_held(&lock);
 }
 
 #[cfg(windows)]

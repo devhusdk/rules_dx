@@ -168,9 +168,9 @@ def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility
     kwargs = dx_warnings_flags(kwargs, "interpreter_options", ["-Werror"])
     if runner == "plain":
         upstream_kwargs = _python_main_kwargs("python_test", name, srcs, kwargs)
-        dx_wrap_test(name, _py_test, _python_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main if main != None else python_main(name, srcs), srcs), **kwargs)
+        dx_wrap_test(name, _py_test, _python_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main if main != None else python_main(name, srcs), srcs), upstream_env = True, **kwargs)
     else:
-        dx_wrap_test(name, _py_pytest_test, _python_forward_test, srcs, visibility = visibility, extra_forward_kwargs = emulation, **kwargs)
+        dx_wrap_test(name, _py_pytest_test, _python_forward_test, srcs, visibility = visibility, extra_forward_kwargs = emulation, upstream_env = True, **kwargs)
 
 def python_fuzz_test(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """An atheris fuzz binary plus a runner for dx fuzz."""

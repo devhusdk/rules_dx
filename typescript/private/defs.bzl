@@ -233,8 +233,8 @@ def dx_scoped_tsconfig_out(name, kwargs):
         out["isolated_typecheck"] = True
     return out
 
-def _dx_scoped_tsconfig(name, srcs, kwargs):
-    """Returns kwargs with a tsconfig that lists only this target's own sources."""
+def _dx_scoped_tsconfig(name, srcs, kwargs, testonly = None):
+    """Returns kwargs with a tsconfig that lists only this target's own sources; testonly overrides the one in kwargs."""
     rejection = typescript_scoped_tsconfig_rejection(kwargs)
     if rejection != None:
         fail(rejection)
@@ -249,6 +249,7 @@ def _dx_scoped_tsconfig(name, srcs, kwargs):
         extends = tsconfig,
         out = generated + ".json",
         declaration = kwargs.get("declaration", None) == True,
+        testonly = testonly if testonly != None else kwargs.get("testonly", None),
         visibility = ["//visibility:private"],
         **typescript_inner_kwargs(None, kwargs)
     )
@@ -401,7 +402,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration
     if declaration != None:
         ts_kwargs["declaration"] = declaration
     upstream_srcs = typescript_upstream_srcs(srcs, declaration_srcs)
-    scoped = _dx_scoped_tsconfig(name + "_ts", upstream_srcs, ts_kwargs)
+    scoped = _dx_scoped_tsconfig(name + "_ts", upstream_srcs, ts_kwargs, testonly = testonly)
     dx_ts_project(
         name = name + "_ts",
         srcs = upstream_srcs,

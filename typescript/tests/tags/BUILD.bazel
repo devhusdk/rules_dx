@@ -1,3 +1,5 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core:tag_probe.bzl", "tag_subject")
 load("//core/private/testing:defs.bzl", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -21,6 +23,28 @@ typescript_library(
     srcs = ["plain.ts"],
     declaration = True,
     tsconfig = "base_plain.json",
+)
+
+copy_file(
+    name = "testonly_source",
+    testonly = True,
+    src = "plain.ts",
+    out = "testonly_source.ts",
+)
+
+typescript_library(
+    name = "testonly_srcs",
+    testonly = True,
+    srcs = [":testonly_source.ts"],
+    declaration = True,
+    tsconfig = "base_plain.json",
+)
+
+build_test(
+    name = "testonly_srcs_build_test",
+    size = "small",
+    testonly = True,
+    targets = [":testonly_srcs"],
 )
 
 tag_subject(

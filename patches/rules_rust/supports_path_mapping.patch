@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_rust#4554, bazelbuild/rules_rust#4526
+Neither pull request has the build script part, which has no upstream pull request yet: BuildInfo carries the build script's .crf directory, the runner turns link search paths into it (CARGO_MANIFEST_DIR) into substitution tokens, and rustc adds a path mapped --subst for each.
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 index 07b7c2f..75eab55 100644
 --- a/cargo/private/cargo_build_script.bzl

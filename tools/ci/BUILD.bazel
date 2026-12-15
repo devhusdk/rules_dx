@@ -347,11 +347,12 @@ rust_test(
         "//.github:actions/setup-bazel/action.yml",
         "//.github:actions/setup-bazel/startup.sh",
         "//.github:actions/setup-bazel/windows.sh",
-        "//.github:workflows/ci.yml",
+        "//.github:workflows",
     ],
     env = {
         "DX_SETUP_STARTUP_SH": "$(rootpath //.github:actions/setup-bazel/startup.sh)",
         "DX_SETUP_WINDOWS_SH": "$(rootpath //.github:actions/setup-bazel/windows.sh)",
+        "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [

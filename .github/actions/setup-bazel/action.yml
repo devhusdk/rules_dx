@@ -21,6 +21,10 @@ inputs:
     description: true restores the dx rule graph an earlier run on this ref or its base saved. The caller saves it after dx check. It is about 1 MB.
     required: false
     default: "false"
+  build-dx:
+    description: true builds //cli/cli:dx from this checkout and puts it on PATH. Only jobs that run dx need it; every other job skips the dx build.
+    required: false
+    default: "false"
   persist-nested-repository-cache:
     description: true restores the repository cache of the shared nested Bazel root an earlier run saved, keyed on the host and the MODULE.bazel.lock files. Only default-branch and scheduled runs save it.
     required: false
@@ -200,8 +204,9 @@ runs:
       run: |
         path="$(bazel info repository_cache)"
         echo "path=$path" >> "$GITHUB_OUTPUT"
-    - name: Put dx on PATH in the rules_dx repository
+    - name: Build dx and put it on PATH
+      if: ${{ inputs.build-dx == 'true' }}
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
-      run: if grep -qs '^    name = "rules_dx",$' MODULE.bazel && [ -f cli/cli/BUILD.bazel ]; then bash "$(cygpath -u "$ACTION_PATH" 2>/dev/null || echo "$ACTION_PATH")/build_dx.sh"; fi
+      run: bash "$(cygpath -u "$ACTION_PATH" 2>/dev/null || echo "$ACTION_PATH")/build_dx.sh"

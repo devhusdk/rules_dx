@@ -45,6 +45,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
+        with:
+          build-dx: true
       - name: Refresh every lock
         run: |
           read -ra options <<< "--allow_analysis_cache_discard=false ${BAZEL_CONFIG-} ${BB_ARGS-}"

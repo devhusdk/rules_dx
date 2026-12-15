@@ -39,6 +39,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
+        with:
+          build-dx: true
       - name: Use the BuildBuddy remote cache
         run: |
           [ -n "${BB_ARGS:-}" ] || { echo "::warning::BUILDBUDDY_API_KEY is not set, so updates are verified on this runner and may time out."; exit 0; }

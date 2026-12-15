@@ -227,6 +227,57 @@ mod tests {
     }
 
     #[test]
+    fn only_the_jobs_that_run_dx_build_it() {
+        let action =
+            ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");
+        assert_eq!(
+            action
+                .pointer("/inputs/build-dx/default")
+                .and_then(Value::as_str),
+            Some("false"),
+            "a dx build costs minutes, so a job opts in"
+        );
+        let build = action
+            .pointer("/runs/steps")
+            .and_then(Value::as_array)
+            .and_then(|steps| {
+                steps.iter().find(|step| {
+                    step.get("run")
+                        .and_then(Value::as_str)
+                        .is_some_and(|run| run.contains("build_dx.sh"))
+                })
+            })
+            .expect("the dx build step");
+        assert_eq!(
+            build.get("if").and_then(Value::as_str),
+            Some("${{ inputs.build-dx == 'true' }}")
+        );
+        let mut building = Vec::new();
+        for (path, document) in ci_workflow::all().expect("workflows parse") {
+            for (job, value) in ci_workflow::jobs_of(&document) {
+                let opts_in = ci_workflow::steps_of(value).iter().any(|step| {
+                    step.get("uses").and_then(Value::as_str)
+                        == Some("./.github/actions/setup-bazel")
+                        && step.pointer("/with/build-dx").and_then(Value::as_bool) == Some(true)
+                });
+                if opts_in {
+                    building.push(format!("{path} {job}"));
+                }
+            }
+        }
+        building.sort();
+        assert_eq!(
+            building,
+            [
+                ".github/workflows/ci.yml check",
+                ".github/workflows/dx-update.yml update",
+                ".github/workflows/lock-refresh.yml refresh",
+            ],
+            "only these jobs run dx from PATH; the rest run their tools through bazel"
+        );
+    }
+
+    #[test]
     fn the_root_only_rc_sets_no_startup_option() {
         let action =
             ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");

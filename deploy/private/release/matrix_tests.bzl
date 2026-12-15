@@ -35,7 +35,7 @@ def matrix_unit_tests(name):
             expect_equal(
                 "matrix constraints pin os and cpu",
                 release_matrix_cell("dx-macos-arm64")["constraints"],
-                ["@platforms//os:macos", "@platforms//cpu:aarch64"],
+                ["@platforms//os:osx", "@platforms//cpu:aarch64"],
             ),
             expect_equal(
                 "matrix archive names follow the cell format",

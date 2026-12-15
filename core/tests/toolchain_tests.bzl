@@ -154,7 +154,7 @@ toolchain(
 
 config_setting(
     name = "macos_arm64_exec",
-    constraint_values = ["@platforms//os:macos", "@platforms//cpu:aarch64"],
+    constraint_values = ["@platforms//os:osx", "@platforms//cpu:aarch64"],
 )
 
 alias(

@@ -4,7 +4,6 @@ use std::path::Path;
 
 use super::impact_graph::impact_graph;
 use super::labels::{build_setting, is_starlark_file, main_repo_label};
-use super::source::read;
 use super::tokens::string_literals;
 
 /// Implicit dependencies.
@@ -47,7 +46,7 @@ pub fn implicit_dependencies(
         }
     }
     for rel in &graph.aspect_inputs {
-        let Some(text) = read(workspace, rel)? else {
+        let Some(text) = graph.graph.text_of(rel)? else {
             continue;
         };
         let labels = string_literals(&text)

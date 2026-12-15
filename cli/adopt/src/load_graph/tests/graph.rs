@@ -44,6 +44,30 @@ fn a_graph_parses_each_file_once_however_often_it_is_asked() {
 }
 
 #[test]
+fn every_view_of_a_file_in_one_graph_reads_the_same_text() {
+    let scratch = dx_test_scratch::tempdir("dx-load-graph-one-text-");
+    let root = scratch.path();
+    write(root, "a.bzl", "def run():\n    pass\n").unwrap();
+    let graph = graph_over(root);
+    assert!(graph.function_of("a.bzl", "run").unwrap().is_some());
+    write(
+        root,
+        "a.bzl",
+        "def other():\n    pass\nNAME = \"@late//:x\"\n",
+    )
+    .unwrap();
+    assert!(graph.function_of("a.bzl", "other").unwrap().is_none());
+    assert!(graph.literals_in("a.bzl").unwrap().is_empty());
+    assert!(graph.globals_of("a.bzl").unwrap().is_some());
+    assert!(
+        graph_over(root)
+            .function_of("a.bzl", "other")
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
 fn build_parse_errors_fail() {
     let scratch = dx_test_scratch::tempdir("dx-load-build-error-");
     let root = scratch.path();

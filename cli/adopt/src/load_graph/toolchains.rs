@@ -7,7 +7,6 @@ use super::bazelrc::BazelrcRoots;
 use super::graph::LoadGraph;
 use super::labels::{label_path, main_repo, repo_matches};
 use super::module_roots::ModuleRoots;
-use super::source::read;
 use super::tokens::string_literals;
 
 pub(super) fn toolchain_build_roots(
@@ -49,7 +48,7 @@ pub(super) fn implementation_roots(
     let mut roots = Vec::new();
     let mut repos: BTreeSet<String> = BTreeSet::new();
     for rel in toolchain_builds {
-        let Some(source) = read(graph.workspace, rel)? else {
+        let Some(source) = graph.text_of(rel)? else {
             continue;
         };
         let package = rel.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned();
@@ -86,7 +85,7 @@ pub(super) fn implementation_roots(
         .cloned()
         .collect();
     for rel in candidates {
-        let Some(source) = read(graph.workspace, &rel)? else {
+        let Some(source) = graph.text_of(&rel)? else {
             continue;
         };
         let literals = string_literals(&source);

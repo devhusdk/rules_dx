@@ -50,6 +50,7 @@ ROOT_ONLY_PATCHES = {
         "lockfile_notice_fact.patch",
     ],
     "bazel_skylib": [
+        "analysis_test_own_instrumented_files.patch",
         "analysis_test_plain_transition.patch",
     ],
     "gcc_toolchain": [

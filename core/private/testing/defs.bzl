@@ -2,7 +2,6 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform_analysistest.bzl", "analysistest_make")
 load("//core:platform_key.bzl", "exe_name", "strip_exe", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
 load(":providers.bzl", "DxSubjectInfo", "display_label")
@@ -496,7 +495,7 @@ def target_test(check, **kwargs):
         check(env, analysistest.target_under_test(env))
         return analysistest.end(env)
 
-    return analysistest_make(impl, **kwargs)
+    return analysistest.make(impl, **kwargs)
 
 def actions_test(check, **kwargs):
     """Makes an analysis test that runs check(env, actions) against the actions of the target under test."""
@@ -506,4 +505,4 @@ def actions_test(check, **kwargs):
         check(env, analysistest.target_actions(env))
         return analysistest.end(env)
 
-    return analysistest_make(impl, **kwargs)
+    return analysistest.make(impl, **kwargs)

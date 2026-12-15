@@ -6,7 +6,6 @@ load("@rules_cc//cc/common:objc_info.bzl", "ObjcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_coverage_features", "cc_coverage_mismatch", "cc_coverage_settings", "cc_coverage_unsupported", "cc_param_file_features")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
-load("//core:platform_analysistest.bzl", "analysistest_make")
 load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "target_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
@@ -155,7 +154,7 @@ def _coverage_flag_impl(ctx):
     return analysistest.end(env)
 
 def _external_coverage_test(toolchain, impl, **settings):
-    return analysistest_make(
+    return analysistest.make(
         impl,
         expect_failure = impl != _icx_coverage_impl,
         config_settings = {

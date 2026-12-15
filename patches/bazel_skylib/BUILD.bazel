@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
+    "analysis_test_own_instrumented_files.patch",
     "analysis_test_plain_transition.patch",
 ])
 

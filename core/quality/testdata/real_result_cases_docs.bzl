@@ -1,0 +1,35 @@
+"""Real-result cases for prose and document tools."""
+
+load(":real_result_case_kinds.bzl", "split_case", "split_clean_case")
+
+visibility("private")
+
+DOCS_CASES = [
+    {
+        "name": "real_result_vale_asciidoc_dirty",
+        "target": "//core/quality/testdata/prose_dirty:asciidoc",
+        "config": "shared",
+        "tool": "vale",
+        "capability": "lint",
+        "class": "asciidoc",
+        "contains": ["dirty.adoc", "Remove 'TODO' markers"],
+        "absent": ["Fatal error"],
+    },
+    {
+        "name": "real_result_docstrfmt_rst_dirty",
+        "target": "//core/quality/testdata/prose_dirty:rst",
+        "config": "shared",
+        "tool": "docstrfmt",
+        "capability": "format",
+        "class": "rst",
+        "contains": ["dirty.rst"],
+        "absent": ["Fatal error"],
+    },
+    split_clean_case("typstyle", "typst", "//core/quality/tests/fixtures/consumer_policy:clean_typst", ["main.typ", "helpers.typ"]),
+    split_case("tinymist", "lint", "typst", "clean", "//core/quality/testdata/split_sources:typst_clean", "core/quality/testdata/split_sources/clean.typ", "unknown_name", config = "typst_lint"),
+    split_case("tinymist", "lint", "typst", "dirty", "//core/quality/testdata/split_sources:typst_dirty", "core/quality/testdata/split_sources/dirty.typ", "unknown_name", config = "typst_lint"),
+    split_case("latexindent", "format", "latex", "clean", "//core/quality/testdata/split_sources:latex_clean", "core/quality/testdata/split_sources/clean.tex", "file is not formatted"),
+    split_case("latexindent", "format", "latex", "unformatted", "//core/quality/testdata/split_sources:latex_unformatted", "core/quality/testdata/split_sources/unformatted.tex", "file is not formatted"),
+    split_case("markdown_check", "lint", "markdown", "clean", "//core/quality/testdata:fixture_real_markdown", "core/quality/testdata/real_clean.md", "multiple H1 headings", config = "default"),
+    split_case("markdown_check", "lint", "markdown", "dirty", "//core/quality/testdata:fixture_real_markdown_dirty", "core/quality/testdata/real_dirty.md", "multiple H1 headings", config = "default"),
+]

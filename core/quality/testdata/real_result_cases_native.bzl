@@ -1,0 +1,197 @@
+"""Real-result cases for C, C++, Objective-C, CUDA, D, Zig, Fortran, CMake, Swift and QML tools."""
+
+load("//core:platform_key.bzl", "platform_constraints")
+load(":real_result_case_kinds.bzl", "split_case")
+
+visibility("private")
+
+_MACOS_ONLY = ["@platforms//os:macos"]
+
+def _gcc_case(tool, capability, name, target, contains, absent, config = "cc_syntax"):
+    return {
+        "name": "real_result_" + tool + "_cc_gcc_" + name,
+        "target": "//core/quality/testdata/clang_syntax:" + target,
+        "config": config + "_gcc",
+        "tool": tool,
+        "capability": capability,
+        "class": "c",
+        "contains": contains,
+        "absent": absent,
+    }
+
+def _msvc_case(name, target, contains, absent, tool = "clang_syntax", capability = "typecheck", config = "cc_syntax"):
+    case = _gcc_case(tool, capability, name, target, contains, absent, config)
+    case["name"] = "real_result_" + tool + "_cc_msvc_" + name
+    case["config"] = config + "_msvc"
+    case["target_compatible_with"] = platform_constraints("windows_x86_64")
+    return case
+
+def _cc_case(tool, capability, name, target, contains, absent, config = "cc_syntax"):
+    return {
+        "name": "real_result_" + tool + "_cc_" + name,
+        "target": "//core/quality/testdata/clang_syntax:" + target,
+        "config": config,
+        "tool": tool,
+        "capability": capability,
+        "class": "c",
+        "contains": contains,
+        "absent": absent,
+        "linux_arm64": True,
+        "macos_arm64": True,
+        "windows_x86_64": True,
+        "windows_arm64": True,
+    }
+
+def _objc_case(name, contains, absent):
+    return {
+        "name": "real_result_clang_syntax_objc_" + name,
+        "target": "//core/quality/testdata/clang_syntax:" + name + "_objc",
+        "config": "objc",
+        "tool": "clang_syntax",
+        "capability": "typecheck",
+        "class": "objc",
+        "contains": contains,
+        "absent": absent,
+        "target_compatible_with": _MACOS_ONLY,
+        "macos_arm64": True,
+    }
+
+def _objc_default_case(name, contains, absent):
+    return {
+        "name": "real_result_clang_syntax_objc_default_" + name,
+        "target": "//core/quality/testdata/clang_syntax:" + name + "_objc",
+        "config": "default",
+        "tool": "clang_syntax",
+        "capability": "typecheck",
+        "class": "objc",
+        "contains": contains,
+        "absent": absent,
+        "target_compatible_with": _MACOS_ONLY,
+        "macos_arm64": True,
+    }
+
+def _objc_tidy_case(name, target, contains, absent):
+    return {
+        "name": "real_result_clang_tidy_objc_" + name,
+        "target": "//core/quality/testdata/clang_syntax:" + target,
+        "config": "objc",
+        "tool": "clang_tidy",
+        "capability": "lint",
+        "class": "objc",
+        "contains": contains,
+        "absent": absent,
+        "target_compatible_with": _MACOS_ONLY,
+        "macos_arm64": True,
+    }
+
+def _nvcc_case(name, contains, absent):
+    return {
+        "name": "real_result_nvcc_syntax_" + name,
+        "target": "//core/quality/testdata/nvcc_syntax:" + name,
+        "config": "shared",
+        "tool": "nvcc_syntax",
+        "capability": "typecheck",
+        "class": "cuda",
+        "contains": contains,
+        "absent": absent,
+        "linux_arm64": True,
+        "windows_x86_64": True,
+    }
+
+def _cuda_tidy_case(name, target, contains, absent):
+    return {
+        "name": "real_result_clang_tidy_cuda_" + name,
+        "target": "//core/quality/testdata/nvcc_syntax:" + target,
+        "config": "default",
+        "tool": "clang_tidy",
+        "capability": "lint",
+        "class": "cuda",
+        "contains": contains,
+        "absent": absent,
+        "linux_arm64": True,
+    }
+
+NATIVE_CASES = [
+    _cc_case("clang_syntax", "typecheck", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["undeclared_name", "Fatal error"]),
+    _cc_case("clang_syntax", "typecheck", "dirty", "dirty", ["undeclared identifier 'undeclared_name'"], []),
+    _cc_case("clang_tidy", "lint", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["readability-else-after-return", "Error"], "cc_tidy"),
+    _cc_case("clang_tidy", "lint", "dirty", "tidy_dirty", ["readability-else-after-return"], [], "cc_tidy"),
+    _gcc_case("clang_syntax", "typecheck", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["undeclared_name", "Fatal error"]),
+    _gcc_case("clang_syntax", "typecheck", "dirty", "dirty", ["'undeclared_name' undeclared"], []),
+    _msvc_case("clean", "clean", ["clean.c"], ["undeclared_name", "C2065"]),
+    _msvc_case("dirty", "dirty", ["C2065", "undeclared_name"], []),
+    _msvc_case("crt", "tidy_crt", ["tidy_crt.c"], ["C1083", "Cannot open include file"]),
+    _msvc_case("clean", "clean", ["clean.c"], ["readability-else-after-return", "file not found", "clang-diagnostic-error"], "clang_tidy", "lint", "cc_tidy"),
+    _msvc_case("dirty", "tidy_dirty", ["readability-else-after-return"], ["file not found", "clang-diagnostic-error", "TIDY_DEFINE"], "clang_tidy", "lint", "cc_tidy"),
+    _msvc_case("crt", "tidy_crt", ["tidy_crt.c"], ["file not found", "clang-diagnostic-error"], "clang_tidy", "lint", "cc_tidy"),
+    _gcc_case("clang_tidy", "lint", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["readability-else-after-return", "Error"], "cc_tidy"),
+    _objc_case("clean", ["clean.m"], ["undeclared_name", "Fatal error"]),
+    _objc_case("dirty", ["undeclared identifier 'undeclared_name'"], []),
+    _objc_default_case("clean", ["clean.m"], ["undeclared_name", "Fatal error"]),
+    _objc_default_case("dirty", ["undeclared identifier 'undeclared_name'"], []),
+    _objc_tidy_case("clean", "clean_objc", ["clean.m"], ["readability-else-after-return", "clang-diagnostic-error", "file not found"]),
+    _objc_tidy_case("dirty", "tidy_dirty_objc", ["readability-else-after-return"], ["file not found"]),
+    _nvcc_case("clean", ["nvcc_syntax/clean.cu"], ["__host__", "undefined", "declared but never", "launch_bounds"]),
+    _nvcc_case("dirty", ["nvcc_syntax/dirty.cu", "__host__ function"], []),
+    _nvcc_case("two_archs", ["nvcc_syntax/two_archs.cu", "177-D"], []),
+    _cuda_tidy_case("clean", "clean", ["nvcc_syntax/clean.cu"], ["readability-else-after-return", "clang-diagnostic-error"]),
+    _cuda_tidy_case("dirty", "tidy_dirty", ["nvcc_syntax/tidy_dirty.cu", "readability-else-after-return"], ["clang-diagnostic-error"]),
+    _cuda_tidy_case("header_only", "pragma_once_header", ["nvcc_syntax/pragma_once.cuh"], ["clang-diagnostic-error", "clang-diagnostic-pragma-once-outside-header"]),
+    {
+        "name": "real_result_ldc_clean",
+        "target": "//core/quality/testdata/d_owned:clean",
+        "config": "shared",
+        "tool": "ldc",
+        "capability": "typecheck",
+        "class": "d",
+        "contains": ["core/quality/testdata/d_owned/clean.d"],
+        "absent": ["undeclared_name", "Fatal error"],
+    },
+    {
+        "name": "real_result_ldc_dirty",
+        "target": "//core/quality/testdata/d_owned:dirty",
+        "config": "shared",
+        "tool": "ldc",
+        "capability": "typecheck",
+        "class": "d",
+        "contains": ["core/quality/testdata/d_owned/dirty.d", "undeclared_name"],
+        "absent": [],
+    },
+    {
+        "name": "real_result_zig_typecheck_clean",
+        "target": "//core/quality/testdata/zig_owned:clean_bin",
+        "config": "shared",
+        "tool": "zig",
+        "capability": "typecheck",
+        "class": "zig",
+        "contains": ["core/quality/testdata/zig_owned/clean_main.zig"],
+        "absent": ["undeclared_name", "Fatal error"],
+    },
+    {
+        "name": "real_result_zig_typecheck_dirty",
+        "target": "//core/quality/testdata/zig_owned:dirty_bin",
+        "config": "shared",
+        "tool": "zig",
+        "capability": "typecheck",
+        "class": "zig",
+        "contains": ["core/quality/testdata/zig_owned/dirty_main.zig", "undeclared_name"],
+        "absent": [],
+    },
+    split_case("swift_lint", "lint", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "DoNotUseSemicolons"),
+    split_case("swift_lint", "lint", "swift", "dirty", "//swift/tests/conformance:lint_dirty", "swift/tests/conformance/LintDirty.swift", "DoNotUseSemicolons"),
+    split_case("cmakelint", "lint", "cmake", "clean", "//cmake/tests/conformance:conformance", "cmake/tests/conformance/clean/CMakeLists.txt", "Do not mix upper and lower case commands"),
+    split_case("cmakelint", "lint", "cmake", "dirty", "//cmake/tests/conformance:lint_dirty", "cmake/tests/conformance/lint_dirty/CMakeLists.txt", "Do not mix upper and lower case commands"),
+    split_case("zig_ast_check", "lint", "zig", "clean", "//zig/tests/conformance:conformance", "zig/tests/conformance/greet.zig", "unused local constant"),
+    split_case("zig_ast_check", "lint", "zig", "dirty", "//zig/tests/conformance:lint_dirty", "zig/tests/conformance/lint_dirty.zig", "unused local constant"),
+    split_case("zig_fmt", "format", "zig", "clean", "//zig/tests/conformance:conformance", "zig/tests/conformance/greet.zig", "file is not formatted"),
+    split_case("zig_fmt", "format", "zig", "unformatted", "//zig/tests/conformance:format_dirty", "zig/tests/conformance/format_dirty.zig", "file is not formatted"),
+    split_case("qmlformat", "format", "qml", "clean", "//core/quality/testdata:qml_clean", "core/quality/testdata/Clean.qml", "file is not formatted", config = "tool_overrides"),
+    split_case("qmlformat", "format", "qml", "unformatted", "//core/quality/testdata:qml_unformatted", "core/quality/testdata/Unformatted.qml", "file is not formatted", config = "tool_overrides"),
+    split_case("qmllint", "lint", "qml", "clean", "//core/quality/testdata:qml_clean", "core/quality/testdata/Clean.qml", "unqualified", config = "tool_overrides"),
+    split_case("qmllint", "lint", "qml", "dirty", "//core/quality/testdata:qml_dirty", "core/quality/testdata/Dirty.qml", "unqualified", config = "tool_overrides"),
+    split_case("qmllint", "lint", "qml", "void_dirty", "//core/quality/testdata:qml_void", "core/quality/testdata/VoidDirty.qml", "void", config = "tool_overrides"),
+    split_case("fortitude", "lint", "fortran", "clean", "//fortran/tests/conformance:greet", "fortran/tests/conformance/greet.f90", "C001"),
+    split_case("fortitude", "lint", "fortran", "dirty", "//fortran/tests/conformance:lint_dirty", "fortran/tests/conformance/lint_dirty.f90", "C001"),
+    split_case("swift_format", "format", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "file is not formatted"),
+    split_case("swift_format", "format", "swift", "unformatted", "//swift/tests/conformance:format_dirty", "swift/tests/conformance/FormatDirty.swift", "file is not formatted"),
+]

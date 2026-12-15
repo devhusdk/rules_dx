@@ -102,6 +102,43 @@ fn git_and_private_packages_are_incomplete_never_clean() {
 }
 
 #[test]
+fn advisories_match_only_their_own_set_and_package() {
+    let pkgs = vec![
+        LockedPackage::new("npm", "foo", "1.0.0"),
+        LockedPackage::new("cargo", "foo", "1.0.0"),
+        LockedPackage::new("cargo", "bar", "3.0.0"),
+    ];
+    let advisories = vec![
+        advisory("npm", "NPM-2", "foo", "^1.0.0"),
+        advisory("cargo", "CARGO-1", "foo", ">=1.0.0, <2.0.0"),
+        advisory("cargo", "", "foo", ">=1.0.0, <2.0.0"),
+        advisory("cargo", "CARGO-2", "bar", "<2.0.0"),
+        advisory("npm", "NPM-1", "foo", "^1.0.0"),
+        advisory("cargo", "CARGO-3", "Foo", ">=1.0.0, <2.0.0"),
+    ];
+    let (findings, unassessed) = match_packages(&pkgs, &advisories);
+    assert_eq!(unassessed, Vec::<Unassessed>::new());
+    let hits: Vec<(&str, &str, &str)> = findings
+        .iter()
+        .map(|finding| {
+            (
+                finding.set.as_str(),
+                finding.package.as_str(),
+                finding.advisory.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        hits,
+        vec![
+            ("cargo", "foo", "CARGO-1"),
+            ("npm", "foo", "NPM-1"),
+            ("npm", "foo", "NPM-2"),
+        ]
+    );
+}
+
+#[test]
 fn clean_package_with_no_matching_advisory_is_clean() {
     let pkgs = vec![LockedPackage::new("cargo", "clean", "9.9.9")];
     let (findings, unassessed) = match_packages(&pkgs, &advisories());

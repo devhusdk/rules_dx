@@ -8,6 +8,7 @@ use crate::exception::{
     ExceptionProblem, FindingRef, RiskException, cargo_assess, check_expiry, npm_assess,
     validate_exception,
 };
+use alloc::collections::BTreeMap;
 
 #[must_use]
 pub(crate) fn version_assess(set: &str, scope: &str, version: &str) -> VersionScope {
@@ -82,12 +83,35 @@ fn is_nuget_set(set: &str) -> bool {
     set == "nuget" || set.starts_with("nuget-")
 }
 
+fn matchable_identity(set: &str, name: &str) -> Option<String> {
+    let unnamed = (is_nuget_set(set) || set == "uv") && name.trim().is_empty();
+    (!unnamed).then(|| package_identity(set, name))
+}
+
 #[must_use]
 pub(crate) fn same_package(set: &str, left: &str, right: &str) -> bool {
-    if (is_nuget_set(set) || set == "uv") && (left.trim().is_empty() || right.trim().is_empty()) {
-        return false;
+    match (matchable_identity(set, left), matchable_identity(set, right)) {
+        (Some(left_identity), Some(right_identity)) => left_identity == right_identity,
+        _ => false,
     }
-    package_identity(set, left) == package_identity(set, right)
+}
+
+type AdvisoryIndex<'adv> = BTreeMap<(&'adv str, String), Vec<&'adv Advisory>>;
+
+fn index_advisories(advisories: &[Advisory]) -> AdvisoryIndex<'_> {
+    let mut index = AdvisoryIndex::new();
+    for advisory in advisories {
+        if advisory.id.trim().is_empty() {
+            continue;
+        }
+        if let Some(identity) = matchable_identity(&advisory.set, &advisory.package) {
+            index
+                .entry((advisory.set.as_str(), identity))
+                .or_default()
+                .push(advisory);
+        }
+    }
+    index
 }
 
 #[must_use]
@@ -96,6 +120,7 @@ pub fn match_packages(
     packages: &[LockedPackage],
     advisories: &[Advisory],
 ) -> (Vec<VulnFinding>, Vec<Unassessed>) {
+    let index = index_advisories(advisories);
     let mut findings = Vec::new();
     let mut unassessed = Vec::new();
     for package in packages {
@@ -115,15 +140,9 @@ pub fn match_packages(
             });
             continue;
         }
-        for advisory in advisories {
-            if advisory.set != package.set
-                || !same_package(&package.set, &advisory.package, &package.name)
-            {
-                continue;
-            }
-            if advisory.id.trim().is_empty() {
-                continue;
-            }
+        let matching = matchable_identity(&package.set, &package.name)
+            .and_then(|identity| index.get(&(package.set.as_str(), identity)));
+        for &advisory in matching.into_iter().flatten() {
             let scope = if package.set == "ruby" {
                 ruby_assess(
                     &advisory.versions,

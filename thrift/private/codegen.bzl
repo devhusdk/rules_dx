@@ -16,7 +16,6 @@ ThriftCcAspectInfo = provider(
     fields = {
         "cc_info": "CcInfo of the generated code of the closure.",
         "generated": "List[File]: generated tree of this library's own schemas.",
-        "srcjar": "File: generated sources of this library's own schemas, or None.",
     },
 )
 
@@ -26,7 +25,7 @@ def _cc_aspect_impl(target, ctx):
     dep_infos = [dep[ThriftCcAspectInfo].cc_info for dep in ctx.rule.attr.deps]
     runtime = ctx.attr._runtime[CcInfo]
     if not info.direct_srcs:
-        return [ThriftCcAspectInfo(cc_info = cc_common.merge_cc_infos(cc_infos = [runtime] + dep_infos), generated = [], srcjar = None)]
+        return [ThriftCcAspectInfo(cc_info = cc_common.merge_cc_infos(cc_infos = [runtime] + dep_infos), generated = [])]
     tree = ctx.actions.declare_directory("_thrift_cc/" + name)
     out_include = tree.path
     args = ctx.actions.args()
@@ -43,7 +42,6 @@ def _cc_aspect_impl(target, ctx):
         mnemonic = "ThriftCpp",
         progress_message = "thrift --gen cpp " + str(target.label),
     )
-    srcjar = codegen_srcjar(ctx, tree, "_thrift_cc/" + name + ".srcjar", "ThriftCppSrcjar")
     cc_toolchain = find_cpp_toolchain(ctx)
     feature_configuration = cc_common.configure_features(
         ctx = ctx,
@@ -75,7 +73,6 @@ def _cc_aspect_impl(target, ctx):
     return [ThriftCcAspectInfo(
         cc_info = cc_common.merge_cc_infos(cc_infos = [own] + dep_infos),
         generated = [tree],
-        srcjar = srcjar,
     )]
 
 _cc_aspect = aspect(
@@ -84,7 +81,6 @@ _cc_aspect = aspect(
     attrs = {
         "_runtime": attr.label(default = Label("@dx_thrift//:cpp_runtime"), providers = [CcInfo]),
         "_thrift": attr.label(default = Label("@dx_prebuilt//:thrift"), executable = True, cfg = "exec"),
-        "_zipper": attr.label(default = Label("@bazel_tools//tools/zip:zipper"), executable = True, cfg = "exec"),
     } | CC_TOOLCHAIN_ATTRS,
     required_providers = [ThriftInfo],
     provides = [ThriftCcAspectInfo],
@@ -102,12 +98,11 @@ def _cc_library_impl(ctx):
     cc_info = cc_common.merge_cc_infos(
         cc_infos = [ctx.attr._runtime[CcInfo]] + [info.cc_info for info in aspect_infos],
     )
-    srcjars = [info.srcjar for info in aspect_infos if info.srcjar]
     return [
         DefaultInfo(files = depset(own)),
         cc_info,
         dx_quality_sources([], [], str(ctx.label)),
-    ] + codegen_library_providers(ctx, "thrift", "cpp", [codegen_package_file(f) for f in srcjars])
+    ] + codegen_library_providers(ctx, "thrift", "cpp", [codegen_package_file(tree) for tree in own])
 
 thrift_cc_library = rule(
     implementation = _cc_library_impl,

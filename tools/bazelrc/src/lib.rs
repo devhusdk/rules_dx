@@ -7,8 +7,6 @@ pub const PRESET_BAZEL_VERSION: &str = env!("DX_PRESET_BAZEL_VERSION");
 
 pub const PRESET_BAZEL_PIN: &str = env!("DX_PRESET_BAZEL_PIN");
 
-pub const PRESET_DX_VERSION: &str = "0.0.0";
-
 pub const PRESET_FILE: &str = ".dx/bazelrc";
 
 const HEADER_MARKER: &str = "# Vendored Bazel execution preset -- GENERATED";
@@ -975,11 +973,6 @@ mod tests {
             pins.contains(&format!("\"default_version\": \"{version}\"")),
             "{line} does not match python/pins.json"
         );
-    }
-
-    #[test]
-    fn pins_track_canonical_versions() {
-        assert_eq!(PRESET_DX_VERSION, "0.0.0");
     }
 
     #[test]

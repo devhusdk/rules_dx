@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//elixir/private:compile.bzl", "elixir_stdlib")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH", "ELIXIR_DIALYZER_COMPATIBLE_WITH")
 load("//erlang/private:dialyzer.bzl", "dialyzer_plt")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -19,6 +20,12 @@ elixir_driver(
     name = "elixir_driver",
     driver = "elixir_driver.exs",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+elixir_stdlib(
+    name = "elixir_stdlib",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    visibility = ["//visibility:public"],
 )
 
 mix_format(

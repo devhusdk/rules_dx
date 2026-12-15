@@ -45,7 +45,6 @@ impl AuditRunner {
             calls: Rc::new(RefCell::new(Vec::new())),
             code: Some(0),
             envs: Rc::new(RefCell::new(Vec::new())),
-            // A clean gitleaks run still writes its report; a missing one fails the audit.
             sarif: Some(CLEAN_SARIF.to_owned()),
             trivy_report: None,
         }

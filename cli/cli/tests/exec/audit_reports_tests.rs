@@ -21,65 +21,11 @@ use std::path::PathBuf;
 const USER_CONFIG: &str = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"example\"]\n";
 
 #[test]
-fn secrets_launch_failure_is_incomplete_without_a_clean_result() {
-    struct Unavailable;
-    impl dx_process::Runner for Unavailable {
-        fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
-            if var == TOOL_ENV_VAR {
-                dx_process::PinnedVar::Path(PathBuf::from(hermetic_gitleaks()))
-            } else {
-                dx_process::PinnedVar::Unset
-            }
-        }
-        fn run(
-            &self,
-            _: &[String],
-            _: &Path,
-            _: &[(&str, &str)],
-        ) -> io::Result<dx_process::ChildStatus> {
-            Err(io::Error::other("cannot spawn pinned tool"))
-        }
-        fn run_hermetic(
-            &self,
-            argv: &[String],
-            cwd: &Path,
-            env: &[(&str, &str)],
-        ) -> io::Result<dx_process::ChildStatus> {
-            self.run(argv, cwd, env)
-        }
+fn secrets_launch_or_report_failure_is_incomplete_without_a_clean_result() {
+    struct Broken {
+        spawns: bool,
     }
-    let harness = Harness::new("audit-launch-failed");
-    let bazel = dx_exec_reports::pinned_tool::QueryBazel {
-        query_runner: &harness.query,
-        startup: &[],
-        workspace: &harness.workspace,
-    };
-    let (findings, incomplete, diagnostics) =
-        dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
-            bazel: &bazel,
-            nonce: 0,
-            offline: false,
-            pid: 1,
-            query_runner: &harness.query,
-            runner: &Unavailable,
-            temp_dir: &harness.temp,
-            workspace: &harness.workspace,
-        });
-    assert!(findings.is_empty(), "{findings:?}");
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    assert!(
-        incomplete
-            .expect("incomplete")
-            .contains("failed to launch secrets auditor")
-    );
-}
-
-#[test]
-fn secrets_report_that_cannot_be_read_fails_a_clean_exit() {
-    // gitleaks exits 0 but its report path is a directory, so reading it fails with an error
-    // other than NotFound on every OS.
-    struct DirectoryReport;
-    impl dx_process::Runner for DirectoryReport {
+    impl dx_process::Runner for Broken {
         fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
             if var == TOOL_ENV_VAR {
                 dx_process::PinnedVar::Path(PathBuf::from(hermetic_gitleaks()))
@@ -93,6 +39,9 @@ fn secrets_report_that_cannot_be_read_fails_a_clean_exit() {
             _: &Path,
             _: &[(&str, &str)],
         ) -> io::Result<dx_process::ChildStatus> {
+            if !self.spawns {
+                return Err(io::Error::other("cannot spawn pinned tool"));
+            }
             let at = argv
                 .iter()
                 .position(|arg| arg == "--report-path")
@@ -109,30 +58,40 @@ fn secrets_report_that_cannot_be_read_fails_a_clean_exit() {
             self.run(argv, cwd, env)
         }
     }
-    let harness = Harness::new("audit-secrets-unreadable-report");
-    harness.query.script_git(0, "");
-    let bazel = dx_exec_reports::pinned_tool::QueryBazel {
-        query_runner: &harness.query,
-        startup: &[],
-        workspace: &harness.workspace,
-    };
-    let (findings, incomplete, _) = dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
-        bazel: &bazel,
-        nonce: 5,
-        offline: false,
-        pid: 9,
-        query_runner: &harness.query,
-        runner: &DirectoryReport,
-        temp_dir: &harness.temp,
-        workspace: &harness.workspace,
-    });
-    assert!(findings.is_empty(), "{findings:?}");
-    let error = incomplete.expect("an unreadable report is incomplete");
-    assert!(
-        error.contains("cannot read the gitleaks SARIF report")
-            && error.contains("audit-gitleaks-9-5.sarif"),
-        "{error}"
-    );
+    for (spawns, details) in [
+        (false, ["failed to launch secrets auditor", ""]),
+        (
+            true,
+            [
+                "cannot read the gitleaks SARIF report",
+                "audit-gitleaks-1-0.sarif",
+            ],
+        ),
+    ] {
+        let harness = Harness::new(&format!("audit-secrets-broken-{spawns}"));
+        let bazel = dx_exec_reports::pinned_tool::QueryBazel {
+            query_runner: &harness.query,
+            startup: &[],
+            workspace: &harness.workspace,
+        };
+        let (findings, incomplete, diagnostics) =
+            dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
+                bazel: &bazel,
+                nonce: 0,
+                offline: false,
+                pid: 1,
+                query_runner: &harness.query,
+                runner: &Broken { spawns },
+                temp_dir: &harness.temp,
+                workspace: &harness.workspace,
+            });
+        assert!(findings.is_empty(), "{findings:?}");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let error = incomplete.expect("incomplete");
+        for detail in details {
+            assert!(error.contains(detail), "{spawns}: {error}");
+        }
+    }
 }
 
 #[test]

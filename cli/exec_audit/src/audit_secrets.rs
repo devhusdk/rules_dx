@@ -223,8 +223,6 @@ fn secrets_outcome(
     };
     let text = match sarif {
         Ok(text) => text,
-        // gitleaks writes --report-path on every scan it finishes, clean or not, so a missing
-        // report means the scan did not finish and exit 0 alone must not pass the audit.
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             return incomplete(format!(
                 "secrets auditor exited {status} without a SARIF report at {}",

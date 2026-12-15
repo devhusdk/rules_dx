@@ -20,7 +20,7 @@ mod tests {
 
     fn stage_cpp(tag: &str, clang: &Path) -> CppFixture {
         let root_tmp = dx_test_scratch::tempdir(tag);
-        let root = root_tmp.path().to_path_buf();
+        let root = real_path(root_tmp.path()).expect("resolve fixture root");
         let gen_dir = root.join("gen");
         let header = gen_dir.join("probe_generated.h");
         write_text(&header, CPP_HEADER).expect("write fixture");
@@ -118,10 +118,14 @@ mod tests {
         .expect("clangd answers definition");
         let target =
             first_location(&result, "generated helper definition").expect("definition location");
-        assert_eq!(
-            target.get("uri").and_then(serde_json::Value::as_str),
-            Some(fixture.header_uri.as_str()),
-            "definition lands in the generated header"
+        let target_uri = target
+            .get("uri")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_else(|| panic!("definition uri, saw {target}"));
+        assert!(
+            same_file_uri(target_uri, &fixture.header_uri),
+            "definition lands in the generated header {}, saw {target_uri}",
+            fixture.header_uri
         );
         session.shutdown().expect("clangd exits cleanly");
     }
@@ -181,6 +185,7 @@ mod tests {
     fn clangd_reports_server_errors_and_quiet_waits_time_out() {
         let root_tmp = dx_test_scratch::tempdir("lsp-clangd-errors");
         let root = root_tmp.path().to_path_buf();
+        let never_opened = file_uri(&root.join("never-opened-dx-probe.cc"));
         let vars = scoped_env(&root).expect("scoped env");
         let clangd = dx_testing::env_file("DX_LSP_CLANGD");
         let mut session = Session::spawn(&clangd, &[], &vars).expect("clangd starts");
@@ -200,7 +205,7 @@ mod tests {
             .request(
                 "textDocument/definition",
                 serde_json::json!({
-                    "textDocument": {"uri": "file:///never-opened-dx-probe.cc"},
+                    "textDocument": {"uri": never_opened},
                     "position": {"line": 0i32, "character": 0i32},
                 }),
             )
@@ -212,11 +217,7 @@ mod tests {
         assert!(matches!(err, Error::Server(_, _)), "unexpected {err}");
         let quiet = Instant::now() + Duration::from_millis(200);
         let err = session
-            .wait_diagnostics(
-                "file:///never-opened-dx-probe.cc",
-                "quiet diagnostics",
-                quiet,
-            )
+            .wait_diagnostics(&never_opened, "quiet diagnostics", quiet)
             .expect_err("quiet server must time out");
         assert!(matches!(err, Error::Timeout(_)), "unexpected {err}");
         session.shutdown().expect("clangd exits cleanly");

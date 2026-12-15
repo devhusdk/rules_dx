@@ -3,6 +3,7 @@ use core::fmt;
 use core::fmt::Display;
 use core::fmt::Formatter;
 use core::str;
+use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -207,7 +208,7 @@ impl Session {
                     && message
                         .pointer("/params/uri")
                         .and_then(serde_json::Value::as_str)
-                        == Some(uri)
+                        .is_some_and(|published| same_file_uri(published, uri))
             })
             .filter_map(|message| message.get("params").cloned())
             .collect())
@@ -538,7 +539,7 @@ pub fn diagnostics_for(message: &serde_json::Value, uri: &str) -> Option<serde_j
     if message.get("method")?.as_str()? != "textDocument/publishDiagnostics" {
         return None;
     }
-    if message.pointer("/params/uri")?.as_str()? != uri {
+    if !same_file_uri(message.pointer("/params/uri")?.as_str()?, uri) {
         return None;
     }
     let diagnostics = message.pointer("/params/diagnostics")?;
@@ -573,8 +574,26 @@ pub fn write_text(path: &Path, text: &str) -> Result<(), Error> {
 #[must_use]
 #[inline]
 pub fn file_uri(path: &Path) -> String {
-    assert!(path.is_absolute(), "lsp uri needs an absolute path");
-    format!("file://{}", path.display())
+    dx_path_core::uri(path).unwrap_or_else(|err| panic!("lsp uri: {err}"))
+}
+
+#[must_use]
+#[inline]
+pub fn same_file_uri(left: &str, right: &str) -> bool {
+    match (
+        dx_path_core::uri_to_path(left),
+        dx_path_core::uri_to_path(right),
+    ) {
+        (Ok(left_path), Ok(right_path)) => left_path == right_path,
+        _ => left == right,
+    }
+}
+
+#[inline]
+pub fn real_path(path: &Path) -> Result<PathBuf, Error> {
+    let real = fs::canonicalize(path)
+        .map_err(|err| Error::Io(format!("resolve {}: {err}", path.display())))?;
+    Ok(dx_path_core::without_verbatim(&real))
 }
 
 #[must_use]
@@ -615,20 +634,36 @@ pub fn location_uri(result: &serde_json::Value) -> Option<String> {
         .map(str::to_owned)
 }
 
+const HOST_ENV_KEPT: [&str; 3] = ["SYSTEMDRIVE", "SYSTEMROOT", "WINDIR"];
+
 #[inline]
 pub fn scoped_env(root: &Path) -> Result<Vec<(String, String)>, Error> {
     let home = root.join("home");
+    let roaming = home.join("AppData").join("Roaming");
+    let local = home.join("AppData").join("Local");
     let tmp = root.join("tmp");
     let bin = root.join("bin");
-    for dir in [&home, &tmp, &bin] {
+    for dir in [&roaming, &local, &tmp, &bin] {
         fs::create_dir_all(dir)
             .map_err(|err| Error::Io(format!("create {}: {err}", dir.display())))?;
     }
-    Ok(vec![
-        ("PATH".to_owned(), bin.to_string_lossy().into_owned()),
-        ("HOME".to_owned(), home.to_string_lossy().into_owned()),
-        ("TMPDIR".to_owned(), tmp.to_string_lossy().into_owned()),
-    ])
+    let mut vars: Vec<(String, String)> = [
+        ("PATH", &bin),
+        ("HOME", &home),
+        ("USERPROFILE", &home),
+        ("APPDATA", &roaming),
+        ("LOCALAPPDATA", &local),
+        ("TMPDIR", &tmp),
+        ("TEMP", &tmp),
+        ("TMP", &tmp),
+    ]
+    .into_iter()
+    .map(|(name, dir)| (name.to_owned(), dir.to_string_lossy().into_owned()))
+    .collect();
+    vars.extend(HOST_ENV_KEPT.into_iter().filter_map(|name| {
+        env::var_os(name).map(|value| (name.to_owned(), value.to_string_lossy().into_owned()))
+    }));
+    Ok(vars)
 }
 
 #[inline]
@@ -796,6 +831,89 @@ mod tests {
         assert_eq!(location_uri(&linked).as_deref(), Some("file:///b"));
         assert_eq!(location_uri(&serde_json::json!([])), None);
         assert_eq!(location_uri(&serde_json::Value::Null), None);
+    }
+
+    #[test]
+    fn lsp_file_uri_spells_host_paths_the_way_servers_read_them() {
+        let cases: &[(&str, &str)] = if cfg!(windows) {
+            &[
+                (r"C:\a b\c.rs", "file:///C:/a%20b/c.rs"),
+                ("C:/tmp/sub\\x#y.rs", "file:///C:/tmp/sub/x%23y.rs"),
+                (r"\\?\C:\a\c.rs", "file:///C:/a/c.rs"),
+                (r"\\srv\share\c.rs", "file://srv/share/c.rs"),
+            ]
+        } else {
+            &[
+                ("/a b/c.rs", "file:///a%20b/c.rs"),
+                ("/tmp/x#y.rs", "file:///tmp/x%23y.rs"),
+            ]
+        };
+        for &(path, want) in cases {
+            assert_eq!(file_uri(Path::new(path)), want, "{path}");
+        }
+    }
+
+    #[test]
+    fn lsp_same_file_uri_reads_past_escapes_and_drive_case() {
+        let path = env::temp_dir().join("a+b c.rs");
+        let uri = file_uri(&path);
+        let escaped = uri.replace('+', "%2B");
+        assert_ne!(uri, escaped);
+        assert!(same_file_uri(&uri, &escaped), "{uri} vs {escaped}");
+        assert!(!same_file_uri(
+            &uri,
+            &file_uri(&env::temp_dir().join("a.rs"))
+        ));
+        assert_eq!(
+            same_file_uri("file:///c:/x.rs", "file:///C:/x.rs"),
+            cfg!(windows)
+        );
+        assert!(same_file_uri("untitled:a", "untitled:a"));
+        assert!(!same_file_uri("untitled:a", "untitled:b"));
+    }
+
+    #[test]
+    fn lsp_scoped_env_keeps_every_home_and_temp_inside_the_root() {
+        let scratch = dx_test_scratch::tempdir("lsp-scoped-env");
+        let root = scratch.path();
+        let vars = scoped_env(root).expect("scoped env");
+        for name in [
+            "PATH",
+            "HOME",
+            "USERPROFILE",
+            "APPDATA",
+            "LOCALAPPDATA",
+            "TMPDIR",
+            "TEMP",
+            "TMP",
+        ] {
+            let (_, value) = vars
+                .iter()
+                .find(|(key, _)| key == name)
+                .unwrap_or_else(|| panic!("{name} is unset: {vars:?}"));
+            let dir = Path::new(value);
+            assert!(dir.starts_with(root), "{name}={value}");
+            assert!(dir.is_dir(), "{name}={value}");
+        }
+        assert_eq!(
+            vars.iter().any(|(key, _)| key == "SYSTEMROOT"),
+            env::var_os("SYSTEMROOT").is_some()
+        );
+    }
+
+    #[test]
+    fn lsp_real_path_resolves_to_a_plain_absolute_path() {
+        let scratch = dx_test_scratch::tempdir("lsp-real-path");
+        let real = real_path(&scratch.path().join(".")).expect("real path");
+        assert!(real.is_absolute() && real.is_dir(), "{}", real.display());
+        assert!(
+            !real.to_string_lossy().starts_with(r"\\?\"),
+            "{}",
+            real.display()
+        );
+        assert_eq!(real_path(&real).expect("real path again"), real);
+        let missing = real_path(&scratch.path().join("missing")).expect_err("missing path");
+        assert!(matches!(missing, Error::Io(_)), "unexpected {missing}");
     }
 
     #[cfg(unix)]

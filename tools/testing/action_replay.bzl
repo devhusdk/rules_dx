@@ -19,6 +19,8 @@ _PARAM_FILES = {
 
 _EDGES = ["actual", "deps", "upstream"]
 
+_STAGED = "_replay_inputs"
+
 def _is_runfiles_tree(file):
     """Returns whether file is the runfiles tree of a tool."""
     return not file.is_source and file.path.endswith(".runfiles")
@@ -68,14 +70,12 @@ _replay_aspect = aspect(
     attr_aspects = _EDGES,
 )
 
-def _skip_reason(record, owners, tools):
+def _skip_reason(record, tools):
     """Returns why the action cannot be replayed, or an empty string."""
     if any([tree not in tools for tree in record["runfiles_trees"]]):
         return "runfiles tree of a tool missing from tools"
     if any([out[1] for out in record["outputs"]]):
         return "tree artifact output"
-    if any([len(owners[item[1]]) > 1 for item in record["inputs"]]):
-        return "runfiles path shared by two inputs"
     return ""
 
 def _action_replay_impl(ctx):
@@ -86,10 +86,6 @@ def _action_replay_impl(ctx):
         records.append(target[_ReplayInfo].actions)
         inputs.append(target[_ReplayInfo].inputs)
     actions = [json.decode(text) for text in depset(transitive = records).to_list()]
-    owners = {}
-    for record in actions:
-        for item in record["inputs"]:
-            owners.setdefault(item[1], {})[item[0]] = True
     tools = {}
     tool_runfiles = [ctx.runfiles()]
     for tool in ctx.attr.tools:
@@ -104,16 +100,22 @@ def _action_replay_impl(ctx):
     replay = []
     skipped = []
     for record in actions:
-        reason = _skip_reason(record, owners, tools)
+        reason = _skip_reason(record, tools)
         if reason:
             skipped.append({"label": record["label"], "mnemonic": record["mnemonic"], "output": record["outputs"][0][0] if record["outputs"] else "", "reason": reason})
         else:
             replay.append(record)
     manifest = ctx.actions.declare_file(ctx.label.name + ".json")
-    ctx.actions.write(manifest, json.encode({"actions": replay, "skipped": skipped, "tools": tools}))
+    ctx.actions.write(manifest, json.encode({
+        "actions": replay,
+        "skipped": skipped,
+        "staged": ctx.workspace_name + "/" + _STAGED,
+        "tools": tools,
+    }))
+    staged = {_STAGED + "/" + f.path: f for f in depset(transitive = inputs).to_list()}
     return [DefaultInfo(
         files = depset([manifest]),
-        runfiles = ctx.runfiles(files = [manifest], transitive_files = depset(transitive = inputs)).merge_all(tool_runfiles),
+        runfiles = ctx.runfiles(files = [manifest], symlinks = staged).merge_all(tool_runfiles),
     )]
 
 _action_replay = rule(

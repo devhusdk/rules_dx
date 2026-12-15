@@ -275,10 +275,6 @@ mod tests {
                 if !builds_dx {
                     continue;
                 }
-                // build_dx.sh runs inside setup-bazel, before any step of the
-                // job can add the cache to user.bazelrc: without BAZEL_CONFIG
-                // in its env it compiles dx cold, and the job's later
-                // --config=ci commands discard that analysis.
                 let config = value
                     .pointer("/env/BAZEL_CONFIG")
                     .or_else(|| document.pointer("/env/BAZEL_CONFIG"))

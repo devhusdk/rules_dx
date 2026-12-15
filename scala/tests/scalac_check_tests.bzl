@@ -7,9 +7,6 @@ def _impl(ctx):
     log = ctx.attr.target[JvmCheckInfo].log
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
 
-    # An unresolved org.scalatest import shows up as "object scalatest is not
-    # a member of package org" and "not found: type AnyFlatSpec"; any other
-    # diagnostic of the target is out of scope here.
     ctx.actions.write(script, """#!/bin/sh
 set -eu
 cd "$TEST_SRCDIR/${{TEST_WORKSPACE:-_main}}"

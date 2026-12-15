@@ -22,7 +22,6 @@ def _eunit_test_impl(ctx):
         beams = [f for f in info.beam if f.extension == "beam"] + ctx.files.compiled_suites
         mods += [_module(f) for f in beams if not _module(f).endswith("_tests")]
 
-    # The deps load the applications they depend on too, as they do under ct_test.
     deps = flat_deps(apps)
     package = ctx.label.package
     flags = ["--package=" + package, "--opts=" + ",".join(ctx.attr.eunit_opts)]

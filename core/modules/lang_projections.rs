@@ -141,8 +141,6 @@ fn run(args: &[OsString]) -> Result<(), String> {
             .get("core_aspects")
             .ok_or("needs core_aspects=<core_aspects.json>")?,
     )?;
-    // One run renders platforms.bzl, platforms.rs and every toolchains/<lang>
-    // output from the same table, so it is parsed once here, not per output.
     let platforms = named
         .get("platforms_json")
         .map(|path| read_manifest(path))

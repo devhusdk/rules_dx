@@ -18,8 +18,6 @@ def _framework_pinned_impl(ctx):
     runfiles = ctx.runfiles(transitive_files = actual.files).merge(actual.default_runfiles)
     providers = [DefaultInfo(files = actual.files, runfiles = runfiles)]
 
-    # A consumer that starts the assembly itself takes its dll and
-    # runtimeconfig from here rather than searching the runfiles for them.
     if DotnetBinaryInfo in ctx.attr.actual[0]:
         providers.append(ctx.attr.actual[0][DotnetBinaryInfo])
     return providers

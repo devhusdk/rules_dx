@@ -11,8 +11,6 @@ import (
 
 var parserPool = sync.Pool{New: func() any { return ts.NewParser(rust.Language()) }}
 
-// syntaxTree node offsets index the whole file in src even when only
-// src[base:stop] was parsed, so text, lines and columns match the file.
 type syntaxTree struct {
 	tree *ts.Tree
 	lang *ts.Language

@@ -131,10 +131,6 @@ fn changed_toolchains(
     Ok(changed)
 }
 
-// In-repo toolchains among the users of the changed types are noted on
-// `users`, so the later reached-toolchain pass also selects the users of
-// their types: a toolchain whose implementation needs a changed toolchain
-// type is itself changed.
 pub(super) fn widen_toolchain_users(
     repos: &BTreeSet<String>,
     base: &Baseline,
@@ -252,11 +248,6 @@ pub(super) fn widen_reached_toolchains(
     }
 }
 
-// A `toolchain` may name its type through an `alias`, while toolchain
-// resolution matches on the actual `toolchain_type`, so rules that require
-// the actual type or another alias of it use the toolchain too. The users
-// are the reverse dependencies of the named types and of every
-// `toolchain_type` they resolve to.
 fn toolchain_users(
     types: &[String],
     workspace: &Path,

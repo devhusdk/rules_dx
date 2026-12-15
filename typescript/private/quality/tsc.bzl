@@ -53,9 +53,6 @@ def _tsc_js_run(ctx, target, name, framework, files, base):
     """Runs one checker over files with a generated tsconfig that extends base."""
     tsconfig = ctx.actions.declare_file("dx_tsc/%s.tsconfig.json" % name)
 
-    # tsc resolves tsconfig paths against the tsconfig's own directory, which
-    # sits below the bin dir, the external repo of the target, its package and
-    # any "/" in the target name; climbing all of it reaches the execroot.
     up = "../" * (tsconfig.dirname.count("/") + 1)
     stdout = ctx.actions.declare_file("dx_tsc/%s.stdout" % name)
     status = ctx.actions.declare_file("dx_tsc/%s.exit" % name)
@@ -88,11 +85,6 @@ def _tsc_js_run(ctx, target, name, framework, files, base):
     args.add("--project", bin_relative(ctx, tsconfig))
     args.add("--pretty", "false")
 
-    # transitive_types carries the declarations of ts_project deps. Without
-    # them an import of a dep resolves to its compiled .js, so the check runs
-    # against inferred types instead of the declared ones. npm_sources holds
-    # the linked npm packages: plain JS imports them as much as framework
-    # files do, and checkJs reports an unresolved one as TS2307.
     js_binary_lib.run_binary_action(
         ctx,
         mnemonic = "TscDiagnostics",

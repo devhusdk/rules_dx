@@ -65,8 +65,6 @@ type fileFacts struct {
 	main     bool
 }
 
-// analyze scans a source once for its module imports, the files it reads
-// (.zig/.zon imports and @embedFile) and whether it defines pub fn main.
 func analyze(content []byte) fileFacts {
 	toks := scan(content)
 	var imports, refs []string

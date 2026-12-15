@@ -15,8 +15,6 @@ js_library(
     srcs = ["implicit_any.js"],
 )
 
-# A "/" in the name puts the generated tsconfig one directory deeper, so its
-# paths back to the execroot climb one more level than the package depth.
 js_library(
     name = "nested/default_config",
     srcs = ["implicit_any.js"],
@@ -51,8 +49,6 @@ typescript_library(
     tsconfig = "typed.tsconfig.json",
 )
 
-# ref(1).value is a number only when vue's own types resolve; an unresolved
-# vue import is TS2307 and leaves ref untyped, so the TS2322 is missing.
 js_library(
     name = "npm_import",
     srcs = ["npm_import.js"],

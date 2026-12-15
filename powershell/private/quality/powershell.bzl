@@ -30,7 +30,6 @@ SHARD_SPECS = {
 
 _EXTENSIONS = ["ps1", "psd1", "psm1"]
 
-# The analyzer reads this list from its scratch, relative to its working directory.
 _MODULE_ROOTS_REL = "dx-psscriptanalyzer/module-roots.txt"
 
 def _workspace_path(f):
@@ -60,9 +59,6 @@ def _module_root(f):
     return ws_path.rpartition("/")[0].rpartition("/")[0] or "."
 
 def _hook(target, ctx, _resolved, capability, _what, _shared):
-    # The upstream runfiles reach modules a binary only lists in data, which
-    # PwshInfo leaves out. They also hold the whole pwsh runtime, so they stay a
-    # depset: the runner and the roots list drop what is not a PowerShell file.
     transitive = [target[DefaultInfo].files]
     upstream = getattr(ctx.rule.attr, "upstream", None)
     if type(upstream) == "Target" and PwshInfo in upstream:

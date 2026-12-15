@@ -26,9 +26,6 @@ impl RuleGraph {
     #[must_use]
     #[inline]
     pub fn declared_by(&self, package: &str, names: &BTreeSet<String>) -> Vec<String> {
-        // Rule keys are canonical `//package:name` labels (external rules
-        // never enter `inputs`), so the rules of one package are one sorted
-        // key range: no need to parse every label in the graph.
         let prefix = format!("//{package}:");
         self.inputs
             .range::<str, _>((Bound::Included(prefix.as_str()), Bound::Unbounded))

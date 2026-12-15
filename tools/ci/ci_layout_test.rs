@@ -250,7 +250,6 @@ mod tests {
             .map(|(package, _)| package)
             .collect();
         assert!(!packages.is_empty(), "api.bzl lists no crate:\n{api}");
-        // Each crate keeps its sources under src/ in its package.
         let uncovered: Vec<&str> = packages
             .into_iter()
             .filter(|package| {

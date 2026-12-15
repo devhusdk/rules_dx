@@ -186,8 +186,6 @@ func cgoProcessed(files []string, src, dst, root string) ([]string, error) {
 	return kept, nil
 }
 
-// relative also turns separators to slashes: cgo line directives are joined
-// with the host separator, while OwnedFiles are Bazel exec paths.
 func relative(posn, root string) string {
 	if root == "" {
 		return posn

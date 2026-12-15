@@ -103,8 +103,6 @@ fn a_link_through_another_path_to_the_output_base_still_protects_its_config() {
     assert_eq!(stale_configs(&output, now), Vec::<PathBuf>::new());
 }
 
-// Clears the write bits on Unix and sets the read-only attribute on Windows, where it is the
-// locked file, not the directories, that blocks a plain delete.
 fn read_only(path: &Path) {
     let mut permissions = std::fs::metadata(path).expect("entry").permissions();
     permissions.set_readonly(true);

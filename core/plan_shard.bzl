@@ -4,11 +4,6 @@ visibility(["//core/..."])
 
 _PLAN_SHARD_ASCII_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-# Bazel Starlark strings hold UTF-8 bytes, one per element, and have no ord().
-# C0 controls and DEL are single bytes; a C1 control (U+0080..U+009F) is the
-# lead byte \302 followed by one of _PLAN_SHARD_C1_TRAIL_BYTES. Together these match
-# Rust's char::is_control, which dx_path applies to the paths the env and
-# codegen shard writers accept.
 _PLAN_SHARD_C0_CONTROL_BYTES = "\000\001\002\003\004\005\006\007\010\011\012\013\014\015\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037\177"
 
 _PLAN_SHARD_C1_LEAD_BYTE = "\302"

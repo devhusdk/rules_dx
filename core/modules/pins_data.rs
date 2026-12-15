@@ -33,8 +33,6 @@ struct Rendered {
     quality: String,
 }
 
-/// Tag tables over the parsed pins files: a pin or data tag borrows its whole
-/// file and an archive tag one archives entry, so no tag copies a JSON tree.
 struct Tables<'files> {
     archives: BTreeMap<String, &'files Value>,
     data: BTreeMap<String, &'files Value>,
@@ -88,7 +86,6 @@ fn literal(out: &mut String, value: &Value, depth: usize) -> Result<(), String> 
     }
 }
 
-/// Writes a Starlark dict of entries already sorted by key.
 fn dict_literal(out: &mut String, entries: &[(&str, &Value)], depth: usize) -> Result<(), String> {
     if entries.is_empty() {
         out.push_str("{}");

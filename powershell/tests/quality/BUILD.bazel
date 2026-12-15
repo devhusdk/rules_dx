@@ -9,7 +9,6 @@ powershell_library(
     srcs = ["lib/DepMod/DepMod.psm1"],
 )
 
-# Reaches the binary through data alone, so it is in the runfiles but not in PwshInfo.
 powershell_library(
     name = "data_mod",
     srcs = ["data/DataMod/DataMod.psm1"],

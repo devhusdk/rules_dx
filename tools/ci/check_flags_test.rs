@@ -140,7 +140,6 @@ mod tests {
         assert_eq!(dx_testing::read(&record), format!("{flags}\n"));
     }
 
-    /// The flags `build_dx.sh` hands `bazel build //cli/cli:dx` under `env`.
     fn build_dx_flags(env: &[(&str, &str)], extra: &str) -> Vec<String> {
         let dir = dx_test_scratch::tempdir("check-build-dx");
         let work = dir.path();
@@ -185,8 +184,6 @@ mod tests {
             .find_map(|step| step.pointer("/with/build-dx-flags").and_then(Value::as_str))
             .unwrap_or_default()
             .to_owned();
-        // Without a remote cache key BAZEL_CONFIG is empty, and only
-        // build-dx-flags gives the dx build what check.sh adds on its own.
         let cases: &[&[(&str, &str)]] = &[
             &[],
             &[
@@ -198,11 +195,6 @@ mod tests {
             ],
         ];
         for env in cases {
-            // dx check runs with --allow_analysis_cache_discard=false, so a
-            // build option the dx build lacks fails the check. dx adds
-            // BAZEL_SETTINGS to every build itself. The lockfile mode is not
-            // a build option, and a stale lock should fail in dx check, which
-            // names the fix, not in setup.
             let check: BTreeSet<String> = record(env)
                 .check
                 .into_iter()

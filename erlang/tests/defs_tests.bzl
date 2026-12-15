@@ -139,7 +139,6 @@ def _test_erl_libs_impl(ctx):
     asserts.equals(env, 1, len(links), "a test links only its launcher; each app brings the ERL_LIBS root it links once: " + str(links))
     lines = launch_descriptor_lines(env)
 
-    # The Erlang runner reads --erl_lib=<root>, the Elixir driver --erl-lib <root>.
     roots = [line.removeprefix("arg=--erl_lib=") for line in lines if line.startswith("arg=--erl_lib=")]
     roots += [lines[i + 1].removeprefix("arg=") for i in range(len(lines) - 1) if lines[i] == "arg=--erl-lib"]
     runfiles = [f.short_path for f in target[DefaultInfo].default_runfiles.files.to_list()]

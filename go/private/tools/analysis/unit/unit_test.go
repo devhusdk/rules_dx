@@ -250,7 +250,6 @@ func TestCgoFilesAreCheckedOnTheirProcessedSources(t *testing.T) {
 	}
 	write(t, "pkg", "a.go", "package p\n\nfunc Worse() int { return Bad() }\n")
 	write(t, "pkg", "b.go", "package p\n\nimport \"C\"\n\nfunc Bad() int { return int(C.one()) }\n")
-	// Bazel passes exec paths with forward slashes on every host.
 	plain, cgo := "pkg/a.go", "pkg/b.go"
 	processed := "pkg/b.a.cgo"
 	write(t, processed, "b.cgo1.go", "//line "+cgo+":1:1\npackage p\n\nimport _ \"unsafe\"\n\nfunc Bad() int { return /*line :5:26*/_Cfunc_one() }\n")

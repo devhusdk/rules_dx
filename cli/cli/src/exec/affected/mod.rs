@@ -184,8 +184,6 @@ fn resolve_plan(
             None
         }
     };
-    // The offered graph moves into the query runner; only its digest stays
-    // here, to tell whether the graph the run served is a new one to save.
     let offered_digest = offered.as_deref().map(dx_digest::blake3);
     if let Some(graph) = offered {
         query_runner.offer_graph(graph, seed);

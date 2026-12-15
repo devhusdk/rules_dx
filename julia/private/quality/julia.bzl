@@ -52,10 +52,6 @@ SHARD_SPECS = {
     },
 }
 
-# JET stages every file at its runfiles path below dx-jet/rf, where the includes
-# put it on LOAD_PATH. Every rules_dx workspace is a Bzlmod module, so the main
-# repository's runfiles directory is _main; a map_each function cannot read
-# ctx.workspace_name.
 _JET_RF = "dx-jet/rf/"
 
 def jet_source_line(f):
@@ -98,9 +94,6 @@ def _jet_hook(target, ctx, resolved, _capability, _what, shared):
     inputs = []
     stage(tool_files, inputs, "dx-jet/config.toml", config)
 
-    # The runner drops a dependency-list file that is also a checked source, as
-    # the source is staged already; JET needs the target's own files below
-    # dx-jet/rf as well, for a package that imports itself by name.
     for f in info.srcs.to_list():
         if not f.is_directory:
             stage(tool_files, inputs, _JET_RF + rlocation_path(ctx, f), f)

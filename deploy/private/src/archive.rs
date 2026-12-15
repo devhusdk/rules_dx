@@ -242,9 +242,6 @@ pub(crate) fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io
             .collect();
         return fs::write(dst, zip_archive(&refs)?);
     }
-    // Streams each member from disk through tar and gzip, so memory stays flat
-    // however large the binaries are. The bytes equal archive_tree's. Every
-    // source opens before dst is created, so a missing source writes nothing.
     let mut opened = Vec::with_capacity(ordered.len());
     for (name, src, mode) in ordered {
         let file = File::open(src)?;

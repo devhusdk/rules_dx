@@ -127,9 +127,6 @@ func LoadCrate(root string, read func(string) ([]byte, error), exists func(strin
 	return newCrateSources(read).load(root, exists)
 }
 
-// crateSources reads and parses each file once for all crate roots of a
-// package: integration tests sharing tests/common/mod.rs, or targets that
-// #[path]-include one module, would otherwise re-parse it per root.
 type crateSources struct {
 	read   func(string) ([]byte, error)
 	parsed map[string]parsedFile
@@ -145,7 +142,6 @@ func newCrateSources(read func(string) ([]byte, error)) *crateSources {
 	return &crateSources{read: read, parsed: make(map[string]parsedFile)}
 }
 
-// facts returns a copy because load marks the root's test context on it.
 func (s *crateSources) facts(root, file string) (*FileFacts, error) {
 	p, ok := s.parsed[file]
 	if !ok {

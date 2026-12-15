@@ -152,8 +152,6 @@ def codegen_exec_error(path):
     if path == "":
         return ""
 
-    # The shard writer matches the suffix case-insensitively, since a case-folding
-    # file system cannot tell a.DXCODEGEN.PB from a shard.
     if path.lower().endswith(DX_CODEGEN_SHARD_SUFFIX):
         return "invalid codegen exec path '" + path + "': must not use the reserved shard suffix '" + DX_CODEGEN_SHARD_SUFFIX + "'"
     error = codegen_path_error(path)
@@ -301,10 +299,6 @@ def _dx_codegen_plan_aspect_impl(target, ctx):
     if prost != None or (DxCodegenPlanInfo in target and target[DxCodegenPlanInfo].direct):
         sources = ctx.actions.declare_file(ctx.label.name + DX_CODEGEN_SOURCES_SUFFIX)
 
-        # dx codegen reads the union of every sidecar in the output group, which
-        # carries the sidecars of all planned deps. So a sidecar lists only the
-        # paths no planned dep's sidecar holds, and the paths stop propagating
-        # here: the sidecars together stay linear in the closure, not targets x deps.
         lines = ctx.actions.args()
         lines.set_param_file_format("multiline")
         lines.add_all(pending)

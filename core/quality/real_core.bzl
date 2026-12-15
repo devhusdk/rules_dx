@@ -535,8 +535,6 @@ def real_wired_tools(cfg):
     """Maps each capability to the sorted tool names the table wires for it."""
     return {capability: list(tools) for capability, tools in cfg.wired.items()}
 
-# Scanning every support record is the same work for every target, so it is
-# done once when this file loads.
 _UNPINNED = {capability: support_unpinned_tools(capability) for capability in CAPABILITIES}
 
 def _first_policy_error(cfg, policy, capability, family_ids):
@@ -552,9 +550,6 @@ def real_policy_error(cfg, policy, capability, what):
     if not cfg.check_policy:
         return ""
 
-    # Every target of every shard checks the policy: a valid one passes
-    # without sorting its families, and only an invalid one is walked again
-    # in sorted order, so the error it reports does not depend on dict order.
     if _first_policy_error(cfg, policy, capability, policy.families) == "":
         return ""
     return what + ": " + _first_policy_error(cfg, policy, capability, sorted(policy.families.keys()))

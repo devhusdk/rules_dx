@@ -36,9 +36,6 @@ def _dart_launcher_config(ctx):
     """Links the upstream launcher configuration beside the forwarder's link, which the launcher reads before following the link."""
     groups = dx_upstream(ctx)[OutputGroupInfo]
 
-    # //patches/rules_dart:launcher_config_output_group.patch names the
-    # configuration in this group; it is empty for a binary compiled to `exe`,
-    # which runs as itself with no launcher.
     if not hasattr(groups, "launcher_config"):
         fail("%s: rules_dart names no launcher_config output group; apply @rules_dx//patches/rules_dart:launcher_config_output_group.patch in the rules_dart single_version_override (dx generate --apply writes it)" % ctx.label)
     configs = groups.launcher_config.to_list()

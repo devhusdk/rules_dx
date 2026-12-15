@@ -42,7 +42,6 @@ defmodule DxElixirDriver do
     File.mkdir_p!(dir)
     bins = [Path.join(elixir_root(), "bin"), Path.join(to_string(:code.root_dir()), "bin")]
     path = Enum.join(bins ++ [System.get_env("PATH", "")], path_separator())
-    # Each application links itself into an ERL_LIBS root of its own, named below the runfiles root.
     srcdir = System.fetch_env!("TEST_SRCDIR")
     env = [{"HOME", dir}, {"PATH", path} | erl_libs_env(Enum.map(config.erl_libs, &Path.join(srcdir, &1)))]
     requires = Enum.flat_map(config.requires, &["-r", &1])

@@ -24,9 +24,6 @@ pub(super) const MEMBER: &str = "MEMBER";
 
 type Loads = BTreeMap<String, BTreeSet<(String, String)>>;
 
-/// Lists the aspect names of a manifest `aspects` value: a list of names, or an
-/// object of capability groups that each hold a list. An absent value (null)
-/// lists nothing; any other shape is a manifest error, not an empty list.
 pub(super) fn aspect_names(value: &Value) -> Result<Vec<String>, String> {
     let mut names = Vec::new();
     match value {

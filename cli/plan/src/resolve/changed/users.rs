@@ -23,10 +23,6 @@ impl Users<'_> {
         cell.get_or_init(|| implicit_cache::implicit_dependencies(workspace, aspect_labels))
     }
 
-    // `rules` is the graph's reach of the seeds (`reached_rules`); `labels`
-    // are changed files that reach nothing on their own. The toolchains the
-    // seeds reach are the toolchain rules among `rules`, so this does not walk
-    // the graph a second time to find them.
     pub(super) fn widen(
         &self,
         labels: &[String],

@@ -477,7 +477,6 @@ fn prune_apply_removes_a_free_base_with_read_only_entries() {
     let dir = base.join("ro");
     fs::create_dir_all(&dir).expect("dir");
     fs::write(dir.join("f"), "x").expect("file");
-    // Write bits off on Unix; on Windows the read-only file attribute is what blocks a delete.
     for entry in [dir.join("f"), dir.clone()] {
         let mut permissions = fs::metadata(&entry).expect("entry").permissions();
         permissions.set_readonly(true);

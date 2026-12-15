@@ -34,7 +34,6 @@ aspect_field transitive_count=0""".format(
 def _flag_wins_impl(env, target):
     asserts.equals(env, "icx", target[DxSubjectInfo].fields["cc.compiler"], "the target's extra_toolchains beat --extra_toolchains")
 
-# gcc_subject registers the gcc toolchain itself; the icx one passed on the command line must still win.
 _flag_wins_test = target_test(
     _flag_wins_impl,
     config_settings = {"//command_line_option:extra_toolchains": [str(Label("//cc/tests/fixtures/external_toolchain:icx_toolchain"))]},

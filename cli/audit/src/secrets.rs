@@ -169,8 +169,7 @@ pub fn triage_sarif(text: &str) -> Result<Vec<SecretFinding>, DxError> {
         .map_err(|error| DxError::failure(format!("invalid gitleaks SARIF: {error}")))?;
     let mut findings = Vec::new();
     for run in &document.runs {
-        let results = run.results.clone().unwrap_or_default();
-        for result in &results {
+        for result in run.results.iter().flatten() {
             let rule = result
                 .rule_id
                 .as_deref()

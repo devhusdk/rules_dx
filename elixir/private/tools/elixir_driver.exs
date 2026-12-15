@@ -72,9 +72,6 @@ defmodule DxElixirDriver do
     end
   end
 
-  # app_file holds every key but the modules, which only exist once elixirc ran; the
-  # .app joins the beams here so the application has one ebin tree. The term is printed
-  # the way app_file.escript prints it, keeping the modules key where app_file put it.
   defp write_app(out, app_file, beams) do
     {:ok, [{:application, name, props}]} = :file.consult(app_file)
     modules = Enum.map(beams, &String.to_atom(Path.basename(&1, ".beam")))

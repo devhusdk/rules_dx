@@ -53,8 +53,6 @@ pub(super) fn renamed(from: &str, path: &str) -> dx_adopt::GitChange {
     }
 }
 
-/// `resolve_affected` with the module inputs read afresh: tests rewrite
-/// their workspace between calls, so none shares one run's inputs.
 pub(super) fn resolve_affected(
     changes: &[dx_adopt::GitChange],
     repos: &BTreeSet<String>,

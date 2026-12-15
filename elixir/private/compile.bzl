@@ -123,8 +123,6 @@ elixir_app_info = rule(
 def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = [], deps = [], priv = [], target_compatible_with = None, testonly = False, tags = None, **kwargs):
     """Compiles `srcs` into the application `app_name`; kwargs go to its .app file."""
     common = dict(target_compatible_with = target_compatible_with, testonly = testonly, tags = tags)
-    # The .app file needs the compiled module names, so the compile action fills them in
-    # and writes it next to the beams: one ebin tree, no second copy of the beams.
     app_file(
         name = name + "_app_file",
         out = app_name + ".app",

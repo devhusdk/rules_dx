@@ -391,8 +391,6 @@ fn module_input_cache_reads_once_and_again_after_a_lock_rewrite() {
     let first = cache.current();
     assert!(first.contains("deps/a.json"));
     assert!(Rc::ptr_eq(&first, &cache.current()), "an unchanged lock is not read again");
-    // Bazel may rewrite the lock between two steps of one run; the longer
-    // name changes the size, so the rewrite shows on any mtime granularity.
     write(workspace, "MODULE.bazel.lock", &watching_lock("rewritten.json")).unwrap();
     let after = cache.current();
     assert!(after.contains("deps/rewritten.json"));

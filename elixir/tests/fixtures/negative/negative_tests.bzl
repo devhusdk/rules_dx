@@ -20,7 +20,6 @@ def _compile_impl(ctx):
         script = " ".join(action.argv)
         asserts.true(env, ctx.attr.flag in script, "ELIXIRC argv lacks " + ctx.attr.flag)
     if ctx.attr.app:
-        # The compile writes the .app into its own ebin tree; no second action copies the beams.
         app_inputs = [p for p in inputs if p.endswith("/" + ctx.attr.app)]
         asserts.equals(env, 1, len(app_inputs), "ELIXIRC inputs lack " + ctx.attr.app + ": " + str(inputs))
         outputs = action.outputs.to_list()

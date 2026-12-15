@@ -26,11 +26,6 @@ impl ModuleInputPaths {
     }
 }
 
-/// What the root module reads: its lock hubs and the files its includes,
-/// overrides and extensions read. Built on the first question and then
-/// shared, so one `--affected` run parses MODULE.bazel, its includes and
-/// MODULE.bazel.lock once instead of once in each of `head_state`,
-/// `compare` and `resolve_affected`.
 #[derive(Debug)]
 pub struct ModuleInputCache {
     found: RefCell<Option<(Option<dx_digest::RawDigest>, Rc<Found>)>>,
@@ -44,7 +39,6 @@ pub(super) struct Found {
 }
 
 impl Found {
-    /// Whether `path` is a lock input or a file the root module reads.
     pub(super) fn contains(&self, path: &str) -> bool {
         is_lock_input(path, &self.hubs)
             || self.paths.contains(path)
@@ -62,11 +56,6 @@ impl ModuleInputCache {
         }
     }
 
-    /// The answer for the files as they are now. Bazel never edits
-    /// MODULE.bazel or its includes, but a `bazel mod` or query between two
-    /// steps may rewrite MODULE.bazel.lock, whose watched files feed the
-    /// answer; a lock with other content is read again, so every
-    /// step sees what it would have seen reading the files itself.
     pub(super) fn current(&self) -> Rc<Found> {
         let stamp = dx_digest::blake3_file(&self.workspace.join(ROOT_LOCK)).ok();
         let mut found = self.found.borrow_mut();

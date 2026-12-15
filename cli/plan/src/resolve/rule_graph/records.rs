@@ -437,11 +437,6 @@ pub(super) fn parse_records(
     Ok(records)
 }
 
-/// One `streamed_jsonproto` line, decoded straight into the rule fields a
-/// record keeps: strings borrow from the line unless they hold escapes,
-/// and every other field and attribute value is skipped, never built into
-/// a JSON tree. The shapes are Bazel's Build proto; a string or string
-/// list of another type reads as absent, as it did through `Value`.
 #[derive(Deserialize)]
 struct Line<'a> {
     #[serde(borrow, default)]
@@ -470,7 +465,6 @@ impl<'a> Rule<'a> {
         self.attribute.iter().flatten()
     }
 
-    /// The first attribute called `wanted`.
     fn attribute(&self, wanted: &str) -> Option<&Attribute<'a>> {
         self.attributes()
             .find(|attribute| attribute.name.text() == Some(wanted))
@@ -513,14 +507,10 @@ struct SelectorEntry<'a> {
     string_value: Loose<'a>,
 }
 
-/// The `stringValue` and then each `stringListValue` item, the order the
-/// edge and aspect labels were always read in.
 fn values<'v>(string_value: &'v Loose<'_>, list: &'v Loose<'_>) -> impl Iterator<Item = &'v str> {
     string_value.text().into_iter().chain(list.texts())
 }
 
-/// A JSON value kept only as far as a string or a list of strings: other
-/// values, and the non-string items of a list, are skipped unread.
 #[derive(Default)]
 enum Loose<'a> {
     List(Vec<Cow<'a, str>>),

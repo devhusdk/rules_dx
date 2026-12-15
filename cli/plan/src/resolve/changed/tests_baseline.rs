@@ -41,8 +41,6 @@ fn state(entries: &[(&str, &str)]) -> Baseline {
     }
 }
 
-// Each test call reads the module inputs afresh, since the tests rewrite
-// the workspace between calls.
 fn head_state(
     workspace: &Path,
     runner: &dyn QueryRunner,

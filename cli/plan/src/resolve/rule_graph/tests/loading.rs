@@ -166,10 +166,6 @@ fn a_truncated_compacted_answer_is_a_typed_failure() {
 
 #[test]
 fn escaped_strings_and_odd_field_types_read_as_bazel_wrote_them() {
-    // Escapes take the decoder's owned path instead of borrowing from the
-    // line; a string or list field of another type reads as absent, and
-    // only the first `size` and `tags` attributes count, as through a
-    // serde_json::Value.
     let line = r#"{"type": "RULE", "rule": {
         "name": "//a:test", "ruleClass": "sh_test", "ruleClassKey": 4,
         "ruleInput": ["//a:in\"q.txt", 7, {"x": [1]}, ["//a:nested"], "//tool:aspect"],

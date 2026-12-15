@@ -27,7 +27,6 @@ def _terms(args, *terms):
 def _app_file_impl(ctx):
     app_module = ctx.attr.app_module or ctx.attr.app_name + "_app"
     if ctx.attr.modules_from_compile or any([f.is_directory for f in ctx.files.modules]):
-        # The module list is unknown here, so only an explicit app_module makes a mod key.
         has_mod = ctx.attr.app_module != ""
     else:
         has_mod = app_module in [f.basename.removesuffix(".beam") for f in ctx.files.modules]

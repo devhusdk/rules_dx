@@ -108,7 +108,6 @@ pub(super) fn scope_to_graph(
 pub(crate) struct Changes<'previous> {
     pub(crate) base: String,
     pub(crate) comparison: Comparison,
-    /// The head's module inputs, already read by `head_state` and `compare`.
     pub(crate) module_inputs: ModuleInputCache,
     pub(crate) previous: Option<&'previous Baseline>,
 }

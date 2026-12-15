@@ -160,7 +160,7 @@ dx test --affected
 ```
 
 Now edit `hello/hello.py`, for example change its docstring, and run the
-tests. Both packages run, because `greeter` depends on `hello`.
+tests. `greeter` depends on `hello`, so both packages run.
 
 ```sh
 dx test

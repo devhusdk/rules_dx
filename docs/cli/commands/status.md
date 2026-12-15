@@ -96,6 +96,6 @@ dx: status_check_failed: failed checks: module, tools (see hint)
 | Code | Meaning |
 | --- | --- |
 | `0` | All checks pass. |
-| `1` | A check failed, or `--files` could not plan the files dx init owns, for example because `dx.toml` does not parse. |
+| `1` | A check failed, or `--files` could not plan the files dx init owns, for example when `dx.toml` does not parse. |
 | `2` | Usage error. |
 | `3` | `--files` could not read a file it needs to plan the files dx init owns. |

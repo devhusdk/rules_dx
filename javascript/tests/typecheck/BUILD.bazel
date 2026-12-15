@@ -15,6 +15,13 @@ js_library(
     srcs = ["implicit_any.js"],
 )
 
+# A "/" in the name puts the generated tsconfig one directory deeper, so its
+# paths back to the execroot climb one more level than the package depth.
+js_library(
+    name = "nested/default_config",
+    srcs = ["implicit_any.js"],
+)
+
 js_library(
     name = "loose",
     srcs = [
@@ -162,6 +169,33 @@ page.mdx(7,20): error TS2345: Argument of type 'string' is not assignable to par
 """,
     expected = "mixed.stdout.expected",
     report = ":mixed_mdx_stdout_report",
+)
+
+[
+    tsc_report(
+        name = "nested_default_config_%s_report" % kind,
+        kind = kind,
+        target = ":nested/default_config",
+    )
+    for kind in [
+        "stdout",
+        "exit",
+    ]
+]
+
+diff_test(
+    name = "nested_default_config_exit_test",
+    size = "small",
+    file1 = "default_config.exit.expected",
+    file2 = ":nested_default_config_exit_report",
+)
+
+tsc_stdout_test(
+    name = "nested_default_config_stdout_test",
+    diagnostics = """implicit_any.js(1,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
+""",
+    expected = None,
+    report = ":nested_default_config_stdout_report",
 )
 
 real_source_target(

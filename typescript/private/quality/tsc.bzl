@@ -49,9 +49,14 @@ def _project_tsconfig(target):
             found = f
     return found
 
-def _tsc_js_run(ctx, target, name, framework, files, base, up):
+def _tsc_js_run(ctx, target, name, framework, files, base):
     """Runs one checker over files with a generated tsconfig that extends base."""
     tsconfig = ctx.actions.declare_file("dx_tsc/%s.tsconfig.json" % name)
+
+    # tsc resolves tsconfig paths against the tsconfig's own directory, which
+    # sits below the bin dir, the external repo of the target, its package and
+    # any "/" in the target name; climbing all of it reaches the execroot.
+    up = "../" * (tsconfig.dirname.count("/") + 1)
     stdout = ctx.actions.declare_file("dx_tsc/%s.stdout" % name)
     status = ctx.actions.declare_file("dx_tsc/%s.exit" % name)
     defaults = ctx.actions.declare_file("dx_tsc/%s.defaults.json" % name)
@@ -75,7 +80,7 @@ def _tsc_js_run(ctx, target, name, framework, files, base, up):
         extra.append(jsx)
     ctx.actions.write(tsconfig, json.encode({
         "compilerOptions": options,
-        "extends": ["./%s.defaults.json" % name, up + base.path],
+        "extends": ["./" + defaults.basename, up + base.path],
         "files": [up + f.path for f in files + extra],
         "include": [],
     }))
@@ -111,21 +116,16 @@ def _tsc_js_impl(target, ctx):
         return []
     base = _project_tsconfig(target) or ctx.file._default_tsconfig
 
-    depth = len(ctx.bin_dir.path.split("/")) + len(target.label.package.split("/")) + 1
-    if target.label.package == "":
-        depth = len(ctx.bin_dir.path.split("/")) + 1
-    up = "../" * depth
-
     declarations = [f for f in target[JsInfo].types.to_list() if f.path.endswith(".d.ts")]
     present = [fw for fw in _FRAMEWORKS if any([f.extension == fw for f in sources])]
     plain = [f for f in sources if f.extension in _JS_EXTENSIONS] + declarations
     outputs = []
     if len(present) == 0:
-        outputs.append(_tsc_js_run(ctx, target, target.label.name, None, plain, base, up))
+        outputs.append(_tsc_js_run(ctx, target, target.label.name, None, plain, base))
     for i, fw in enumerate(present):
         files = [f for f in sources if f.extension == fw] + (plain if i == 0 else [])
         name = target.label.name if len(present) == 1 else "%s.%s" % (target.label.name, fw)
-        outputs.append(_tsc_js_run(ctx, target, name, fw, files, base, up))
+        outputs.append(_tsc_js_run(ctx, target, name, fw, files, base))
     return [TscInfo(logs = [out[0] for out in outputs], statuses = [out[1] for out in outputs], inputs = depset(), tsconfig = None)]
 
 def _tsc_impl(target, ctx):

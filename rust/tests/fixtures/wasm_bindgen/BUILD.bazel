@@ -3,7 +3,7 @@ load("@rules_dx//core/tests:no_coverage_tests.bzl", "no_coverage_options_test")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
 load("@rules_dx//rust/private:wasm_bindgen.bzl", "rust_browser_crate")
-load("@rules_dx//rust/tests:defs_tests.bzl", "rust_browser_binary_tests", "rust_browser_cell_tests")
+load("@rules_dx//rust/tests:defs_tests.bzl", "rust_browser_binary_tests", "rust_browser_cell_tests", "rust_browser_wasm_bindgen_tests")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen", "rust_wasm_bindgen_toolchain")
 load("//core:failure_test.bzl", "failure_test")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library")
@@ -75,12 +75,24 @@ rust_browser_binary_tests(
     target = ":wasm_hello_web",
 )
 
+rust_browser_wasm_bindgen_tests(
+    name = "wasm_hello_web_wasm_bindgen_test",
+    direct = False,
+    target = ":wasm_hello_web",
+)
+
 rust_wasm_bindgen_binary(
     name = "wasm_implicit_web",
     srcs = ["src/implicit_web.rs"],
     crate_name = "wasm_implicit_web",
     crate_root = "src/implicit_web.rs",
     edition = "2021",
+)
+
+rust_browser_wasm_bindgen_tests(
+    name = "wasm_implicit_web_wasm_bindgen_test",
+    direct = True,
+    target = ":wasm_implicit_web",
 )
 
 rust_test(

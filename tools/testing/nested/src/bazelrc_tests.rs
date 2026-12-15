@@ -20,7 +20,7 @@ fn the_wrapper_pins_the_startup_options_and_the_rc_names_the_repository_cache() 
             Path::new("/b/0/bazelrc")
         ))
         .expect("args"),
-        "/usr/bin/bazel\n--output_user_root=/b/0/u\n--max_idle_secs=5\n--host_jvm_args=-Xmx1536m\n--bazelrc=/b/0/bazelrc\n"
+        "/usr/bin/bazel\n--output_user_root=/b/0/u\n--max_idle_secs=60\n--host_jvm_args=-Xmx1536m\n--bazelrc=/b/0/bazelrc\n"
     );
     let cache = Path::new("/b/repository-cache");
     assert_eq!(
@@ -62,7 +62,7 @@ fn the_remote_flags_reach_the_rc_without_uploads_and_the_server_reads_remote_rep
             Path::new("/b/0/bazelrc")
         ))
         .expect("args"),
-        "/usr/bin/bazel\n--output_user_root=/b/0/u\n--max_idle_secs=5\n--host_jvm_args=-Xmx1536m\n--experimental_remote_repo_contents_cache\n--bazelrc=/b/0/bazelrc\n"
+        "/usr/bin/bazel\n--output_user_root=/b/0/u\n--max_idle_secs=60\n--host_jvm_args=-Xmx1536m\n--experimental_remote_repo_contents_cache\n--bazelrc=/b/0/bazelrc\n"
     );
 }
 
@@ -126,6 +126,6 @@ fn a_shared_root_holds_the_install_base_and_every_cache_but_the_output_base() {
     assert_eq!(argv.get(2), Some(&install));
     assert_eq!(
         bazelrc(&config, Path::new("/s/repository-cache")),
-        "common --local_resources=cpu=2\ncommon --disk_cache=/s/disk-cache\ncommon --experimental_disk_cache_gc_max_size=2G\ncommon --experimental_disk_cache_gc_idle_delay=1s\ncommon --repo_contents_cache=/s/repo-contents\ncommon --remote_cache=\ncommon --repository_cache=/s/repository-cache\ncommon --repo_env=BAZEL_HTTP_RULES_URLS_AS_DEFAULT_CANONICAL_ID=0\nbuild --spawn_strategy=local\n"
+        "common --local_resources=cpu=2\ncommon --disk_cache=/s/disk-cache\ncommon --experimental_disk_cache_gc_max_size=8G\ncommon --experimental_disk_cache_gc_idle_delay=1s\ncommon --repo_contents_cache=/s/repo-contents\ncommon --repo_contents_cache_gc_max_size=16G\ncommon --experimental_repository_cache_gc_max_size=4G\ncommon --experimental_repository_cache_gc_idle_delay=1s\ncommon --remote_cache=\ncommon --repository_cache=/s/repository-cache\ncommon --repo_env=BAZEL_HTTP_RULES_URLS_AS_DEFAULT_CANONICAL_ID=0\nbuild --spawn_strategy=local\n"
     );
 }

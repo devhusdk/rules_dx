@@ -1,20 +1,14 @@
-use core::fmt::Write as _;
-use core::time::Duration;
-use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::fs::Metadata;
 use std::fs::{File, TryLockError};
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::time::SystemTime;
 
-pub const DEFAULT_LIMIT: u64 = 20 << 30i32;
+pub const DEFAULT_LIMIT: u64 = 32 << 30i32;
 pub const TRASH: &str = "_trash";
 const LOCK: &str = ".lock";
 const LEASES: &str = "leases";
-const SIZES: &str = ".sizes";
-const SLACK: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -30,21 +24,25 @@ pub struct Lease {
     _lock: File,
 }
 
-#[derive(Debug)]
-struct Held {
-    holds: Holds,
-    since: SystemTime,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Shares {
+    pub disk_cache: u64,
+    pub downloads: u64,
+    pub install: u64,
+    pub repo_contents: u64,
 }
 
-impl Held {
-    fn holds(&self, path: &Path, used: SystemTime) -> bool {
-        path == self.holds.install
-            || path == self.holds.output
-            || path.starts_with(&self.holds.downloads)
-            || (path.starts_with(&self.holds.fetched)
-                && used
-                    .checked_add(SLACK)
-                    .is_some_and(|bound| bound >= self.since))
+impl Shares {
+    #[must_use]
+    #[inline]
+    pub const fn of(limit: u64) -> Self {
+        Self {
+            disk_cache: limit >> 2i32,
+            downloads: limit >> 3i32,
+            install: limit >> 3i32,
+            repo_contents: limit >> 1i32,
+        }
     }
 }
 
@@ -58,9 +56,8 @@ pub fn lease(root: &Path, limit: u64, holds: &Holds) -> Result<Lease, String> {
     guard
         .lock()
         .map_err(|error| format!("cannot lock {}: {error}", guard_path.display()))?;
-    let held = running(&leases);
-    let since = SystemTime::now();
-    let nanos = since
+    let mut held = running(&leases);
+    let nanos = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |elapsed| {
             u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX)
@@ -85,8 +82,9 @@ pub fn lease(root: &Path, limit: u64, holds: &Holds) -> Result<Lease, String> {
     ];
     fs::write(&record, lines.join("\n"))
         .map_err(|error| format!("cannot write {}: {error}", record.display()))?;
+    held.push(holds.clone());
     sweep_outputs(root, &held, &name);
-    evict(root, limit, &held, &name);
+    evict(root, Shares::of(limit).install, &held, &name);
     guard
         .unlock()
         .map_err(|error| format!("cannot unlock {}: {error}", guard_path.display()))?;
@@ -104,7 +102,7 @@ fn open(path: &Path) -> Result<File, String> {
         .map_err(|error| format!("cannot open {}: {error}", path.display()))
 }
 
-fn running(leases: &Path) -> Vec<Held> {
+fn running(leases: &Path) -> Vec<Holds> {
     let mut held = Vec::new();
     for entry in fs::read_dir(leases).into_iter().flatten().flatten() {
         let path = entry.path();
@@ -141,24 +139,20 @@ fn running(leases: &Path) -> Vec<Held> {
     held
 }
 
-fn read_record(path: &Path) -> Option<Held> {
+fn read_record(path: &Path) -> Option<Holds> {
     let text = fs::read_to_string(path).ok()?;
     let mut lines = text.lines();
-    let since =
-        SystemTime::UNIX_EPOCH.checked_add(Duration::from_nanos(lines.next()?.parse().ok()?))?;
+    let _nanos: u64 = lines.next()?.parse().ok()?;
     let mut next = || lines.next().map(PathBuf::from);
     let install = next()?;
     let downloads = next()?;
     let fetched = next()?;
     let output = next().unwrap_or_default();
-    Some(Held {
-        holds: Holds {
-            downloads,
-            fetched,
-            install,
-            output,
-        },
-        since,
+    Some(Holds {
+        downloads,
+        fetched,
+        install,
+        output,
     })
 }
 
@@ -179,11 +173,11 @@ pub fn usage(root: &Path) -> u64 {
     total
 }
 
-fn sweep_outputs(root: &Path, held: &[Held], tag: &str) {
+fn sweep_outputs(root: &Path, held: &[Holds], tag: &str) {
     let trash = root.join(TRASH);
     for (index, path) in dirs(&root.join(crate::OUTPUT_ROOTS))
         .into_iter()
-        .filter(|path| !held.iter().any(|lease| lease.holds.output == *path))
+        .filter(|path| !held.iter().any(|lease| lease.output == *path))
         .enumerate()
     {
         let moved = fs::create_dir_all(&trash)
@@ -197,96 +191,19 @@ fn sweep_outputs(root: &Path, held: &[Held], tag: &str) {
     }
 }
 
-/// Measures each cached repository again only after Bazel renamed something into or out of it.
-fn repository_sizes(root: &Path) -> HashMap<PathBuf, u64> {
-    let index = root.join(SIZES);
-    let text = fs::read_to_string(&index).unwrap_or_default();
-    let known: HashMap<&str, (&str, u64)> = text
-        .lines()
-        .filter_map(|line| {
-            let mut fields = line.splitn(3, ' ');
-            let stamp = fields.next()?;
-            let size = fields.next()?.parse().ok()?;
-            Some((fields.next()?, (stamp, size)))
-        })
-        .collect();
-    let mut sizes = HashMap::new();
-    let mut lines = String::new();
-    for parent in dirs(&root.join(crate::REPO_CONTENTS)) {
-        for path in dirs(&parent) {
-            let stamp = fs::symlink_metadata(&path)
-                .and_then(|meta| meta.modified())
-                .ok()
-                .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
-                .map(|elapsed| elapsed.as_nanos().to_string());
-            let relative = path.strip_prefix(root).ok().and_then(Path::to_str);
-            let size = match (&stamp, relative) {
-                (Some(stamp), Some(relative)) => {
-                    let size = known
-                        .get(relative)
-                        .filter(|&&(seen, _)| seen == stamp)
-                        .map_or_else(|| usage(&path), |&(_, size)| size);
-                    writeln!(lines, "{stamp} {size} {relative}").unwrap_or_default();
-                    size
-                }
-                _ => usage(&path),
-            };
-            let _previous = sizes.insert(path, size);
-        }
-    }
-    let staged = root.join(format!("{SIZES}.new"));
-    if let Err(error) = fs::write(&staged, lines).and_then(|()| fs::rename(&staged, &index)) {
-        warn(&format!(
-            "nested bazel: cannot write {}: {error}",
-            index.display()
-        ));
-    }
-    sizes
-}
-
-fn usage_without(root: &Path, skipped: &HashSet<PathBuf>) -> u64 {
-    let mut total = 0u64;
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if skipped.contains(&path) {
-                continue;
-            }
-            match entry.metadata() {
-                Ok(meta) if meta.is_dir() => stack.push(path),
-                Ok(meta) => total = total.saturating_add(meta.len()),
-                Err(_) => {}
-            }
-        }
-    }
-    total
-}
-
-fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
-    let trash = root.join(TRASH);
-    let repositories = repository_sizes(root);
-    let mut skipped: HashSet<PathBuf> = repositories.keys().cloned().collect();
-    skipped.extend([
-        trash.clone(),
-        root.join(crate::OUTPUT_ROOTS),
-        root.join(SIZES),
-    ]);
-    let mut total = repositories
-        .values()
-        .fold(usage_without(root, &skipped), |sum, &size| {
-            sum.saturating_add(size)
-        });
+fn evict(root: &Path, limit: u64, held: &[Holds], tag: &str) {
+    let install = root.join(crate::INSTALL);
+    let mut total = usage(&install);
     if total <= limit {
         return;
     }
-    let install = root.join(crate::INSTALL);
-    let mut entries: Vec<(SystemTime, PathBuf)> = entries(root)
+    let mut entries: Vec<(SystemTime, PathBuf)> = dirs(&install)
         .into_iter()
-        .map(|path| (last_used(&path, path.parent() == Some(&install)), path))
-        .filter(|&(used, ref path)| !held.iter().any(|lease| lease.holds(path, used)))
+        .filter(|path| !held.iter().any(|lease| lease.install == *path))
+        .map(|path| (last_used(&path), path))
         .collect();
     entries.sort();
+    let trash = root.join(TRASH);
     if let Err(error) = fs::create_dir_all(&trash) {
         warn(&format!(
             "nested bazel: cannot create {}: {error}",
@@ -298,10 +215,7 @@ fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
         if total <= limit {
             break;
         }
-        let size = repositories
-            .get(&path)
-            .copied()
-            .unwrap_or_else(|| usage(&path));
+        let size = usage(&path);
         match move_entry(&path, &trash.join(format!("{tag}-{index}"))) {
             Ok(()) => total = total.saturating_sub(size),
             Err(error) => warn(&format!(
@@ -349,17 +263,6 @@ pub fn remove(path: &Path) {
     }
 }
 
-fn entries(root: &Path) -> Vec<PathBuf> {
-    let mut parents = vec![root.join(crate::INSTALL)];
-    parents.extend(dirs(&root.join(crate::REPO_CONTENTS)));
-    parents.extend(dirs(
-        &root
-            .join(crate::REPOSITORY_CACHE)
-            .join("content_addressable"),
-    ));
-    parents.iter().flat_map(|parent| dirs(parent)).collect()
-}
-
 fn dirs(parent: &Path) -> Vec<PathBuf> {
     fs::read_dir(parent)
         .into_iter()
@@ -372,21 +275,10 @@ fn dirs(parent: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn last_used(path: &Path, own: bool) -> SystemTime {
-    let now = SystemTime::now();
-    let modified = |meta: Metadata| meta.modified().ok().map(|time| time.min(now));
-    let itself = || fs::symlink_metadata(path).ok().and_then(modified);
-    let newest = if own {
-        None
-    } else {
-        fs::read_dir(path)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|entry| entry.metadata().ok().and_then(modified))
-            .max()
-    };
-    newest.or_else(itself).unwrap_or(SystemTime::UNIX_EPOCH)
+fn last_used(path: &Path) -> SystemTime {
+    fs::symlink_metadata(path)
+        .and_then(|meta| meta.modified())
+        .map_or(SystemTime::UNIX_EPOCH, |time| time.min(SystemTime::now()))
 }
 
 #[inline]
@@ -397,6 +289,7 @@ pub fn warn(message: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::time::Duration;
 
     const DAY: Duration = Duration::from_hours(24);
 
@@ -433,19 +326,13 @@ mod tests {
             .expect("dir mtime");
     }
 
-    fn holds(root: &Path, install: &str, bucket: &str) -> Holds {
-        let bucket_dir = root.join(bucket);
+    fn holds(root: &Path, install: &str) -> Holds {
         Holds {
-            downloads: bucket_dir.join("repository-cache"),
-            fetched: bucket_dir.join("repo-contents"),
+            downloads: root.join("repository-cache"),
+            fetched: root.join("repo-contents"),
             install: root.join("install").join(install),
             output: root.join("out").join(install),
         }
-    }
-
-    fn cached(root: &Path) -> u64 {
-        let index = fs::metadata(root.join(SIZES)).map_or(0, |meta| meta.len());
-        usage(root) - index
     }
 
     fn leases(root: &Path) -> usize {
@@ -453,57 +340,77 @@ mod tests {
     }
 
     #[test]
-    fn eviction_drops_the_least_recently_used_entries_and_keeps_the_disk_cache() {
+    fn the_shares_split_the_limit_between_the_collectors() {
+        let shares = Shares::of(DEFAULT_LIMIT);
+        assert_eq!(
+            shares,
+            Shares {
+                disk_cache: 8 << 30i32,
+                downloads: 4 << 30i32,
+                install: 4 << 30i32,
+                repo_contents: 16 << 30i32,
+            }
+        );
+        assert_eq!(
+            shares.disk_cache + shares.downloads + shares.install + shares.repo_contents,
+            DEFAULT_LIMIT
+        );
+    }
+
+    #[test]
+    fn eviction_drops_the_least_recently_used_install_bases_and_leaves_the_bazel_caches() {
         let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
-        let oldest = entry(root, "repo-contents/v2/old", 100, DAY * 3);
-        let older = entry(
-            root,
-            "repository-cache/content_addressable/sha256/d",
-            100,
-            DAY * 2,
-        );
-        let fresh = entry(root, "repo-contents/v2/new", 100, Duration::ZERO);
-        let install = entry(root, "install/k", 10, Duration::ZERO);
-        let disk = entry(root, "disk-cache/ac", 50, DAY * 9);
-        assert_eq!(usage(root), 360);
-        evict(root, 360, &[], "t");
+        let oldest = entry(root, "install/old", 100, DAY * 3);
+        let older = entry(root, "install/older", 100, DAY * 2);
+        let fresh = entry(root, "install/new", 100, Duration::ZERO);
+        let caches = [
+            entry(root, "repo-contents/v2/r", 100, DAY * 9),
+            entry(
+                root,
+                "repository-cache/content_addressable/sha256/d",
+                100,
+                DAY * 9,
+            ),
+            entry(root, "disk-cache/ac", 100, DAY * 9),
+        ];
+        evict(root, 300, &[], "t");
         assert!(oldest.exists());
-        evict(root, 260, &[], "t");
+        evict(root, 200, &[], "t");
         assert!(!oldest.exists() && older.exists());
-        evict(root, 160, &[], "u");
-        assert!(!older.exists());
-        assert!(fresh.exists() && install.exists() && disk.exists());
+        evict(root, 100, &[], "u");
+        assert!(!older.exists() && fresh.exists());
+        assert!(caches.iter().all(|cache| cache.exists()));
         empty_trash(root);
-        assert_eq!(cached(root), 160);
+        assert_eq!(usage(&root.join(crate::INSTALL)), 100);
     }
 
     #[cfg(unix)]
     #[test]
-    fn eviction_moves_and_deletes_a_read_only_cached_repository() {
+    fn eviction_moves_and_deletes_a_read_only_install_base() {
         use std::os::unix::fs::PermissionsExt as _;
         let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
-        let repo = entry(root, "repo-contents/v2/ro", 100, DAY);
-        let fresh = entry(root, "repo-contents/v2/new", 100, Duration::ZERO);
-        fs::create_dir_all(repo.join("sub")).expect("mkdir");
-        backdate(&repo.join("sub"), DAY);
+        let install = entry(root, "install/ro", 100, DAY);
+        let fresh = entry(root, "install/new", 100, Duration::ZERO);
+        fs::create_dir_all(install.join("sub")).expect("mkdir");
+        backdate(&install.join("sub"), DAY);
         for (path, mode) in [
-            (repo.join("f"), 0o444),
-            (repo.join("sub"), 0o555),
-            (repo.clone(), 0o555),
+            (install.join("f"), 0o444),
+            (install.join("sub"), 0o555),
+            (install.clone(), 0o555),
         ] {
             fs::set_permissions(&path, fs::Permissions::from_mode(mode)).expect("chmod");
         }
+        backdate(&install, DAY);
         evict(root, 100, &[], "t");
-        assert!(!repo.exists() && fresh.exists());
+        assert!(!install.exists() && fresh.exists());
         empty_trash(root);
         assert_eq!(dirs(&root.join(TRASH)), Vec::<PathBuf>::new());
-        assert_eq!(cached(root), 100);
     }
 
     #[test]
-    fn an_unused_install_base_goes_before_recent_repositories_despite_its_future_stamps() {
+    fn an_install_base_ages_by_its_directory_not_its_future_stamped_files() {
         let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
         let install = root.join("install/k");
@@ -514,45 +421,21 @@ mod tests {
             .expect("mtime");
         drop(file);
         backdate(&install, DAY * 3);
-        let fresh = entry(root, "repo-contents/v2/new", 100, Duration::ZERO);
+        let fresh = entry(root, "install/new", 100, Duration::ZERO);
         evict(root, 100, &[], "t");
         assert!(!install.exists() && fresh.exists());
     }
 
     #[test]
-    fn a_repository_ages_by_its_files_not_its_directory() {
+    fn a_running_lease_and_the_starting_one_keep_their_install_bases() {
         let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
-        let recent = entry(root, "repo-contents/v2/recent", 100, DAY);
-        let stale = root.join("repo-contents/v2/stale");
-        fs::create_dir_all(&stale).expect("mkdir");
-        let file = File::create(stale.join("f")).expect("create");
-        file.set_len(100).expect("size");
-        file.set_modified(SystemTime::now() - DAY * 3)
-            .expect("mtime");
-        drop(file);
-        evict(root, 100, &[], "t");
-        assert!(!stale.exists() && recent.exists());
-    }
-
-    #[test]
-    fn a_running_lease_keeps_its_install_base_downloads_and_used_repositories() {
-        let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
-        let root = dir.path();
-        let install = entry(root, "install/a", 100, DAY * 3);
-        let download = entry(
-            root,
-            "repository-cache/content_addressable/sha256/d",
-            100,
-            DAY * 3,
-        );
-        let unused = entry(root, "repo-contents/v2/unused", 100, DAY * 3);
-        let other = entry(root, "repo-contents/v2/other", 100, DAY * 2);
-        let first = lease(root, u64::MAX, &holds(root, "a", "")).expect("lease");
-        let used = entry(root, "repo-contents/v2/used", 100, Duration::ZERO);
-        let second = lease(root, 0, &holds(root, "b", "")).expect("second lease");
-        assert!(install.exists() && download.exists() && used.exists());
-        assert!(!unused.exists() && !other.exists());
+        let first_install = entry(root, "install/a", 100, DAY * 3);
+        let unused = entry(root, "install/x", 100, DAY * 2);
+        let own = entry(root, "install/b", 100, DAY * 4);
+        let first = lease(root, u64::MAX, &holds(root, "a")).expect("lease");
+        let second = lease(root, 0, &holds(root, "b")).expect("second lease");
+        assert!(first_install.exists() && own.exists() && !unused.exists());
         assert_eq!(dirs(&root.join(TRASH)), Vec::<PathBuf>::new());
         assert_eq!(leases(root), 4);
         drop((first, second));
@@ -562,15 +445,8 @@ mod tests {
     fn a_lease_whose_test_died_is_removed_and_holds_nothing() {
         let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
-        let dead = holds(root, "a", "");
+        let dead = holds(root, "a");
         let install = entry(root, "install/a", 100, Duration::ZERO);
-        let download = entry(
-            root,
-            "repository-cache/content_addressable/sha256/d",
-            100,
-            Duration::ZERO,
-        );
-        let used = entry(root, "repo-contents/v2/used", 100, Duration::ZERO);
         let leases_dir = root.join(LEASES);
         fs::create_dir_all(&leases_dir).expect("mkdir");
         drop(File::create(leases_dir.join("1-1.lock")).expect("lock file"));
@@ -581,8 +457,8 @@ mod tests {
             dead.fetched.display().to_string(),
         ];
         fs::write(leases_dir.join("1-1"), record.join("\n")).expect("record");
-        let _lease = lease(root, 0, &holds(root, "c", "")).expect("lease");
-        assert!(!install.exists() && !download.exists() && !used.exists());
+        let _lease = lease(root, 0, &holds(root, "c")).expect("lease");
+        assert!(!install.exists());
         assert_eq!(leases(root), 2);
     }
 
@@ -590,40 +466,13 @@ mod tests {
     fn a_starting_lease_sweeps_output_roots_no_running_test_holds_and_never_evicts_for_them() {
         let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
-        let first = lease(root, u64::MAX, &holds(root, "a", "")).expect("lease");
+        let first = lease(root, u64::MAX, &holds(root, "a")).expect("lease");
         let live = entry(root, "out/a", 10_000, Duration::ZERO);
         let dead = entry(root, "out/dead", 10_000, Duration::ZERO);
-        let repository = entry(root, "repo-contents/v2/r", 10_000, DAY);
-        let second = lease(root, 15_000, &holds(root, "b", "")).expect("second lease");
-        assert!(live.exists() && !dead.exists() && repository.exists());
+        let install = entry(root, "install/x", 10_000, DAY);
+        let second = lease(root, 8 * 15_000, &holds(root, "b")).expect("second lease");
+        assert!(live.exists() && !dead.exists() && install.exists());
         drop((first, second));
-    }
-
-    #[test]
-    fn a_repository_that_gained_files_since_the_last_lease_is_measured_again() {
-        let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
-        let root = dir.path();
-        let grown = entry(root, "repo-contents/v2/grown", 100, DAY * 2);
-        let fresh = entry(root, "repo-contents/v2/fresh", 100, Duration::ZERO);
-        evict(root, u64::MAX, &[], "t");
-        let file = File::create(grown.join("g")).expect("create");
-        file.set_len(1000).expect("size");
-        file.set_modified(back(DAY)).expect("mtime");
-        drop(file);
-        backdate(&grown, DAY);
-        evict(root, 1000, &[], "u");
-        assert!(!grown.exists() && fresh.exists());
-    }
-
-    #[test]
-    fn an_unreadable_size_index_is_rebuilt() {
-        let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
-        let root = dir.path();
-        let old = entry(root, "repo-contents/v2/old", 100, DAY);
-        let fresh = entry(root, "repo-contents/v2/fresh", 100, Duration::ZERO);
-        fs::write(root.join(SIZES), "x 1 repo-contents/v2/old\n0 y\n\u{fffd}").expect("index");
-        evict(root, 150, &[], "t");
-        assert!(!old.exists() && fresh.exists());
     }
 
     #[test]
@@ -632,9 +481,8 @@ mod tests {
         let root = dir.path();
         let half = entry(root, "_trash/1-2-0/half", 100, DAY);
         let bazel_trash = entry(root, "repo-contents/v2/_trash/x", 100, DAY * 9);
-        let repository = entry(root, "repo-contents/v2/r", 100, DAY);
-        assert!(!entries(root).contains(&root.join("repo-contents/v2/_trash")));
-        let _lease = lease(root, u64::MAX, &holds(root, "a", "")).expect("lease");
-        assert!(!half.exists() && bazel_trash.exists() && repository.exists());
+        let install = entry(root, "install/x", 100, DAY);
+        let _lease = lease(root, u64::MAX, &holds(root, "a")).expect("lease");
+        assert!(!half.exists() && bazel_trash.exists() && install.exists());
     }
 }

@@ -1,10 +1,11 @@
 use crate::config::Config;
 use crate::layout::{REPO_CONTENTS, install_base};
+use crate::shared::Shares;
 use std::path::Path;
 use std::process::Command;
 use std::process::Stdio;
 
-pub const MAX_IDLE_SECS: u32 = 5;
+pub const MAX_IDLE_SECS: u32 = 60;
 
 pub const CPUS: u32 = 2;
 
@@ -17,8 +18,6 @@ const REMOTE_FLAGS: &[&str] = &[
 const REMOTE_REPO_CONTENTS_CACHE: &str = "--experimental_remote_repo_contents_cache";
 
 const DISK_CACHE: &str = "disk-cache";
-
-const DISK_CACHE_GC_MAX_SIZE: &str = "2G";
 
 #[must_use]
 #[inline]
@@ -54,14 +53,27 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
                 "common --disk_cache={}\n",
                 slashed(&shared.join(DISK_CACHE))
             )]);
+            let budget = Shares::of(config.limit);
             text.extend([format!(
-                "common --experimental_disk_cache_gc_max_size={DISK_CACHE_GC_MAX_SIZE}\n"
+                "common --experimental_disk_cache_gc_max_size={}\n",
+                size(budget.disk_cache)
             )]);
             text.push_str("common --experimental_disk_cache_gc_idle_delay=1s\n");
-            text.extend([format!(
-                "common --repo_contents_cache={}\n",
-                slashed(&shared.join(REPO_CONTENTS))
-            )]);
+            text.extend([
+                format!(
+                    "common --repo_contents_cache={}\n",
+                    slashed(&shared.join(REPO_CONTENTS))
+                ),
+                format!(
+                    "common --repo_contents_cache_gc_max_size={}\n",
+                    size(budget.repo_contents)
+                ),
+                format!(
+                    "common --experimental_repository_cache_gc_max_size={}\n",
+                    size(budget.downloads)
+                ),
+            ]);
+            text.push_str("common --experimental_repository_cache_gc_idle_delay=1s\n");
         }
         None => text.push_str("common --disk_cache=\n"),
     }
@@ -128,6 +140,14 @@ pub(crate) fn remote_report(flags: &[String]) -> String {
         report.extend([format!("; credential helper {verdict}")]);
     }
     report
+}
+
+fn size(bytes: u64) -> String {
+    if bytes.trailing_zeros() >= 30 {
+        format!("{}G", bytes >> 30i32)
+    } else {
+        bytes.to_string()
+    }
 }
 
 fn slashed(path: &Path) -> String {

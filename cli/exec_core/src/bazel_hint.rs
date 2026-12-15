@@ -160,12 +160,35 @@ fn path_too_long(stderr: &str) -> Option<Hint> {
     })
 }
 
+fn without_warnings(stderr: &str) -> String {
+    stderr
+        .lines()
+        .filter(|line| !is_warning(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn is_warning(line: &str) -> bool {
+    let mut rest = line.trim_start_matches('\r');
+    while let Some(sequence) = rest.strip_prefix("\u{1b}[") {
+        let end = sequence
+            .find(|ch: char| ('@'..='~').contains(&ch))
+            .map_or(sequence.len(), |at| at + 1);
+        rest = sequence
+            .get(end..)
+            .unwrap_or_default()
+            .trim_start_matches('\r');
+    }
+    rest.starts_with("WARNING: ")
+}
+
 fn untrusted_certificate(stderr: &str) -> Option<Hint> {
     const SIGNS: &[&str] = &[
         "PKIX path building failed",
         "SSLHandshakeException",
         "unable to find valid certification path",
     ];
+    let stderr = &without_warnings(stderr);
     if !SIGNS.iter().any(|sign| stderr.contains(sign)) {
         return None;
     }
@@ -189,6 +212,7 @@ fn fetch_failed(stderr: &str) -> Option<Hint> {
         "404 Not Found",
         "GET returned 40",
     ];
+    let stderr = &without_warnings(stderr);
     if !SIGNS.iter().any(|sign| stderr.contains(sign)) {
         return None;
     }
@@ -268,6 +292,28 @@ mod tests {
         assert!(hint.next.contains("--repository_cache"), "{}", hint.next);
         assert_eq!(code("GET returned 403 Forbidden"), Some("fetch_failed"));
         assert!(!hint.next.contains("proxy-and-ca.md"), "{}", hint.next);
+    }
+
+    #[test]
+    fn a_download_that_falls_back_is_not_the_failure() {
+        let stderr = "WARNING: Download from https://ghcr.io/v2/homebrew/core/swift-format/blobs/sha256:a4 failed: class com.google.devtools.build.lib.bazel.repository.downloader.UnrecoverableHttpException GET returned 401 Unauthorized\nWARNING: Download from https://mirror.example/b.tar.gz failed: javax.net.ssl.SSLHandshakeException: PKIX path building failed\nERROR: /w/desk/BUILD.bazel:12:16: Processing and signing desk_app_bundle failed: ProcessAndSign spawn cannot be executed\nERROR: Build did NOT complete successfully";
+        assert_eq!(code(stderr), None);
+        assert_eq!(
+            code(
+                "\r\u{1b}[1A\u{1b}[K\u{1b}[35mWARNING: \u{1b}[0mDownload from https://ghcr.io/v2/x failed: GET returned 401 Unauthorized"
+            ),
+            None
+        );
+        let hint = classify(&format!(
+            "{stderr}\nERROR: Error downloading [https://example.com/c.tar.gz] to /x: GET returned 404 Not Found"
+        ))
+        .unwrap();
+        assert_eq!(hint.code, "fetch_failed");
+        assert!(
+            hint.next.contains("https://example.com/c.tar.gz"),
+            "{}",
+            hint.next
+        );
     }
 
     #[test]

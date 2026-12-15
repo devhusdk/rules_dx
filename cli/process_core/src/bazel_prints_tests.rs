@@ -190,3 +190,26 @@ fn captured_stderr_yields_every_line_of_a_multi_line_print_warning() {
         ["DEBUG: /o/y.bzl:2:2: WARNING: dx_y: first", "  second"]
     );
 }
+
+#[test]
+fn a_quieted_stderr_keeps_client_lines_after_a_print() {
+    let client_lines = [
+        "Server terminated abruptly (error code: 14, error message: 'Socket closed', log file: '/o/server/jvm.out')\n",
+        "Killed non-responsive server process (pid=4242)\n",
+        "Another command (pid=4242) is running. Waiting for it to complete on the server (server_pid=4241)...\n",
+        "Another command holds the client lock: \n",
+        "Extracting Bazel installation...\n",
+    ];
+    for line in client_lines {
+        let sink = Sink::default();
+        let (_, mut filter) = print_filtered(
+            argv(&["bazel", "build", QUIET_EVENT_FILTERS]),
+            Box::new(sink.clone()),
+        );
+        filter
+            .write_all(format!("DEBUG: /o/x.bzl:1:1: trace\n\n{line}").as_bytes())
+            .expect("write");
+        filter.flush().expect("flush");
+        assert_eq!(sink.text(), line);
+    }
+}

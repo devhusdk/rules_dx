@@ -11,7 +11,7 @@ const PRINTS_SHOWN: &str = "--ui_event_filters=-info";
 const PRINT: &str = "DEBUG: ";
 const WARNING: &str = "WARNING: ";
 const LOCATED_WARNING: &str = ": WARNING: ";
-const EVENT_STARTS: [&str; 15] = [
+const EVENT_STARTS: [&str; 35] = [
     "DEBUG: ",
     "INFO: ",
     "WARNING: ",
@@ -27,6 +27,26 @@ const EVENT_STARTS: [&str; 15] = [
     "Computing main repo mapping:",
     "Starting local Bazel server",
     "Extracting Bazel installation",
+    "Another command ",
+    "Waiting for it to complete...",
+    "Install base ('",
+    "Corrupt installation: file '",
+    "Cannot read '",
+    "The install_base directory '",
+    "Removing previous installation at '",
+    "install base directory '",
+    "Running host JVM under debugger",
+    "... still trying to connect to local ",
+    "Server crashed during startup.",
+    "Killed non-responsive server process",
+    "$TEST_TMPDIR defined, some defaults will be overridden",
+    "Could not interrupt server: (",
+    "Server returned messages after reporting exit code",
+    "Server response cookie invalid, exiting",
+    "Cannot write to ",
+    "Server terminated abruptly (error code: ",
+    "Server finished RPC without an explicit exit code",
+    "Server requested exec() but did not pass a binary to execute",
 ];
 
 /// What a stderr line is to the print filter.

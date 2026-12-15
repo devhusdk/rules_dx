@@ -1,10 +1,11 @@
 """Analysis tests for the Rust link flags and linker the Windows cross targets resolve to."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
+load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_analysistest", "platform_target_test")
 load("//rust/private:defs.bzl", "CLANG_CL_LINK_FLAGS", "rust_libstdcxx_upstream")
 
 _COMPILER = str(Label("//cc:compiler"))
+_EXTRA_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_rustc_flag"))
 _LINKER_PREFERENCE = str(Label("@rules_rust//rust/settings:toolchain_linker_preference"))
 _RUST_TOOLCHAIN_TYPE = "@rules_rust//rust:toolchain_type"
 _MSVCSTL_PLATFORM = "windows_x86_64_msvcstl"
@@ -97,3 +98,49 @@ def cross_link_tests(name, size = "small"):
             ":" + name + "_windows_x86_64_msvcstl",
         ],
     )
+
+_STATIC_CRT = ["libcmt.lib", "libcmtd.lib"]
+_DYNAMIC_CRT = ["msvcrt.lib", "msvcrtd.lib"]
+
+def _crt_check(static):
+    def check(env, actions):
+        links = [action.argv for action in actions if action.mnemonic == "Rustc"]
+        asserts.equals(env, 1, len(links), "Rustc actions")
+        argv = links[0] if links else []
+        asserts.equals(env, static, "-Ctarget-feature=+crt-static" in argv, "+crt-static in the Rustc argv")
+        crts = [arg.rpartition("DEFAULTLIB:")[2].lower() for arg in argv if "DEFAULTLIB:" in arg.upper()]
+        want, other = (_STATIC_CRT, _DYNAMIC_CRT) if static else (_DYNAMIC_CRT, _STATIC_CRT)
+        asserts.true(env, [crt for crt in crts if crt in want], "no %s default lib in %s" % (want, crts))
+        asserts.equals(env, [], [crt for crt in crts if crt in other], "default libs of the other CRT")
+        search = "/static" if static else "/dynamic"
+        stray = "/dynamic" if static else "/static"
+        paths = [arg.rpartition("LIBPATH:")[2] for arg in argv if "LIBPATH:" in arg.upper()]
+        asserts.equals(env, [], [path for path in paths if path.endswith(stray)], "CRT search paths besides " + search)
+
+    return check
+
+def _make_crt(platform, static):
+    settings = {"//command_line_option:platforms": str(Label("//tools/platforms:" + platform))}
+    if static:
+        settings[_EXTRA_RUSTC_FLAG] = ["-Ctarget-feature=+crt-static"]
+    return platform_actions_test(_crt_check(static), config_settings = settings)
+
+_windows_arm64_static_crt_test = _make_crt("windows_arm64", True)
+_windows_arm64_dynamic_crt_test = _make_crt("windows_arm64", False)
+_windows_x86_64_static_crt_test = _make_crt("windows_x86_64", True)
+_windows_x86_64_dynamic_crt_test = _make_crt("windows_x86_64", False)
+
+def crt_link_tests(name, targets, size = "small"):
+    """Checks that Rust upstreams built without their forwarder link the CRT +crt-static picks."""
+    tests = []
+    for target in targets:
+        for suffix, test in [
+            ("windows_arm64_static", _windows_arm64_static_crt_test),
+            ("windows_arm64_dynamic", _windows_arm64_dynamic_crt_test),
+            ("windows_x86_64_static", _windows_x86_64_static_crt_test),
+            ("windows_x86_64_dynamic", _windows_x86_64_dynamic_crt_test),
+        ]:
+            test_name = "%s_%s_%s" % (name, Label(target).name, suffix)
+            test(name = test_name, target_under_test = target, size = size)
+            tests.append(":" + test_name)
+    native.test_suite(name = name, tests = tests)

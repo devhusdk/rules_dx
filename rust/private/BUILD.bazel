@@ -99,6 +99,7 @@ real_source_target(
         "probe.bzl",
         "selene.BUILD.bazel",
         "wasm_bindgen.bzl",
+        "upstream.bzl",
     ],
     tags = ["corpus"],
 )

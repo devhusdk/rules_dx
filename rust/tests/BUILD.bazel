@@ -2,12 +2,12 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "except_on")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":crate_build_script_tests.bzl", "raw_build_script_coverage_env_test", "raw_build_script_prefix_map_test")
-load(":cross_link_tests.bzl", "cross_link_tests")
+load(":cross_link_tests.bzl", "cross_link_tests", "crt_link_tests")
 load(":cross_lint_fixtures.bzl", "cross_lint_fixture")
 load(":defs_tests.bzl", "rust_wrapper_registry_tests")
 load(":dep_srcs_tests.bzl", "crate_exports_macros_test", "dep_srcs_inputs_test", "diagnostics_dep_srcs_test")
@@ -101,6 +101,26 @@ toolchain_identity_tests(
 cross_link_tests(
     name = "cross_link",
     size = "small",
+)
+
+rust_binary(
+    name = "crt_bin",
+    srcs = ["crt_link.rs"],
+)
+
+rust_test(
+    name = "crt_test",
+    size = "small",
+    srcs = ["crt_link.rs"],
+)
+
+crt_link_tests(
+    name = "crt_link",
+    size = "small",
+    targets = [
+        ":crt_bin_upstream",
+        ":crt_test_upstream",
+    ],
 )
 
 crate_exports_macros_test(

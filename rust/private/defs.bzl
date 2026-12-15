@@ -2,12 +2,12 @@
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//cargo:defs.bzl", _cargo_build_script = "cargo_build_script")
-load("@rules_rust//rust:defs.bzl", _rust_binary = "rust_binary", _rust_common = "rust_common", _rust_library = "rust_library", _rust_shared_library = "rust_shared_library", _rust_static_library = "rust_static_library", _rust_test = "rust_test")
+load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common", _rust_library = "rust_library", _rust_static_library = "rust_static_library")
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo", "ProcMacroExecInfo")
 load("@rules_rust//rust/private:rust.bzl", _rust_proc_macro_rule = "rust_proc_macro")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
-load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "dx_msvc_crt_aspect", "dx_msvc_crt_validate", "msvc_coverage_copts", "msvc_crt_static_settings")
+load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_validate")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
@@ -19,6 +19,7 @@ load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
 load(":build_script_cc_env.bzl", "BUILD_SCRIPT_CC_ENV")
 load(":edition.bzl", "RUST_EDITION")
+load(":upstream.bzl", "CRT_INPUTS", "CRT_OUTPUTS", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_settings", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_test_rule = "rust_test")
 
 _DX_FORWARD_PROVIDES = [
     _rust_common.crate_info,
@@ -48,57 +49,21 @@ _MSVC_OPT_LINK_FLAGS = [
     "-Clinker=$(execpath {})".format(_MSVC_LINK),
     "-Clinker-flavor=lld-link",
 ]
-_NO_STATIC_CPP_RUNTIMES = "-static_link_cpp_runtimes"
-_EXTRA_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_rustc_flag"))
-_EXTRA_EXEC_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_exec_rustc_flag"))
-_IS_EXEC = "//command_line_option:is exec configuration"
 _COVERAGE = "//command_line_option:collect_code_coverage"
-_COPT = "//command_line_option:copt"
-_CRT_INPUTS = ["//command_line_option:features", _EXTRA_RUSTC_FLAG, _EXTRA_EXEC_RUSTC_FLAG, _IS_EXEC, MSVC_CRT_FROM_RUST, _COPT] + COVERAGE_SETTINGS
-_CRT_OUTPUTS = ["//command_line_option:features", MSVC_CRT_FROM_RUST, _COPT]
 
 _WASIP1_PLATFORM = Label("@rules_rust//rust/platform:wasip1")
-
-def _cpp_runtime_settings(settings, attr, coverage):
-    """Returns the C++ runtime, MSVC CRT and MSVC coverage stdio settings of a Rust subtree."""
-    features = settings["//command_line_option:features"]
-    from_rust = settings[MSVC_CRT_FROM_RUST]
-    if attr.libstdcxx and _NO_STATIC_CPP_RUNTIMES not in features:
-        features = features + [_NO_STATIC_CPP_RUNTIMES]
-    extra = settings[_EXTRA_EXEC_RUSTC_FLAG] if settings[_IS_EXEC] else settings[_EXTRA_RUSTC_FLAG]
-    if attr.msvc and (attr.crt_static or any([msvc_crt_static_flag(flag) for flag in extra])):
-        out = msvc_crt_static_settings(features)
-    else:
-        out = {"//command_line_option:features": features, MSVC_CRT_FROM_RUST: from_rust}
-    out[_COPT] = msvc_coverage_copts(settings[_COPT], attr.msvc, coverage)
-    return out
-
-def _cpp_runtime_transition_impl(settings, attr):
-    return _cpp_runtime_settings(settings, attr, settings[_COVERAGE])
-
-_cpp_runtime_transition = transition(
-    implementation = _cpp_runtime_transition_impl,
-    inputs = _CRT_INPUTS,
-    outputs = _CRT_OUTPUTS,
-)
 
 def _rust_binary_settings(settings, attr, _platforms):
     """Turns off static C++ runtime linking, and coverage when targeting WASI."""
     coverage = coverage_settings(settings, attr.wasm != "wasi")
-    return _cpp_runtime_settings(settings, attr, coverage[_COVERAGE]) | coverage
+    return cpp_runtime_settings(settings, attr, coverage[_COVERAGE]) | coverage
 
 rust_binary_transition = platforms_transition(
     _rust_binary_settings,
-    inputs = _CRT_INPUTS,
-    outputs = _CRT_OUTPUTS + COVERAGE_SETTINGS,
+    inputs = CRT_INPUTS,
+    outputs = CRT_OUTPUTS + COVERAGE_SETTINGS,
     platforms = lambda attr, _current: [str(_WASIP1_PLATFORM)] if attr.wasm == "wasi" else [],
 )
-
-RUST_LIBSTDCXX_ATTRS = {
-    "libstdcxx": attr.bool(doc = "Whether the target platform uses libstdc++."),
-    "msvc": attr.bool(doc = "Whether the target uses the MSVC ABI (cl.exe or clang-cl)."),
-    "crt_static": attr.bool(doc = "Whether the target's own rustc_flags set +crt-static."),
-}
 
 def _libstdcxx_forward(rustc_flags = None):
     """Returns the forwarder kwargs that mark libstdc++ platforms and static CRT targets."""
@@ -116,7 +81,7 @@ def _rust_warnings_as_errors(kwargs):
     return dx_append_flags(dx_append_flags(rest, "rustc_flags", rustc_flags), "features", features)
 
 def rust_libstdcxx_upstream(kwargs, link):
-    """Returns upstream kwargs that build only below the forwarder on libstdc++ platforms."""
+    """Returns upstream kwargs that build only below the forwarder on libstdc++ platforms, and that link one C runtime."""
     out = _rust_warnings_as_errors(kwargs)
     out["target_compatible_with"] = (out.get("target_compatible_with") or []) + select({
         _LIBSTDCXX_READY: [],
@@ -124,6 +89,7 @@ def rust_libstdcxx_upstream(kwargs, link):
         "//conditions:default": [],
     })
     if link:
+        out.update(_libstdcxx_forward(kwargs.get("rustc_flags")))
         out["rustc_flags"] = (out.get("rustc_flags") or []) + select({
             _MSVC: MSVC_LINK_FLAGS,
             "//conditions:default": [],
@@ -172,18 +138,14 @@ _rust_forward = dx_library_forward_rule(
         ],
         extra_attrs = RUST_LIBSTDCXX_ATTRS,
         quiet_providers = [LintsInfo],
-        upstream_cfg = _cpp_runtime_transition,
+        upstream_cfg = cpp_runtime_transition,
     ),
 )
 
-def _rust_proc_macro_upstream(name, deps = [], proc_macro_deps = [], **kwargs):
-    """Declares the plain rust_proc_macro under a forwarder, with deps in the target configuration as the rules_rust macros pass them."""
-    _rust_proc_macro_rule(
-        name = name,
-        deps = deps + proc_macro_deps,
-        proc_macro_deps = proc_macro_deps,
-        **kwargs
-    )
+_rust_proc_macro_upstream = rust_upstream(_rust_proc_macro_rule)
+_rust_binary = rust_upstream(_rust_binary_rule)
+_rust_test = rust_upstream(_rust_test_rule)
+_rust_shared_library = rust_upstream(_rust_cdylib_library)
 
 def _rust_proc_macro_exec_impl(ctx):
     actual = single_target(ctx.attr.actual)
@@ -195,7 +157,7 @@ _rust_proc_macro_exec = rule(
     provides = [_rust_common.crate_info, _rust_common.dep_info, ProcMacroExecInfo],
     attrs = dict(RUST_LIBSTDCXX_ATTRS, actual = attr.label(
         doc = "The rust_proc_macro upstream.",
-        cfg = _cpp_runtime_transition,
+        cfg = cpp_runtime_transition,
         mandatory = True,
         providers = [_rust_common.crate_info],
     )),
@@ -218,7 +180,7 @@ _rust_proc_macro_forward = dx_library_forward_rule(
             providers = [_rust_common.crate_info],
         )),
         quiet_providers = [LintsInfo],
-        upstream_cfg = _cpp_runtime_transition,
+        upstream_cfg = cpp_runtime_transition,
         extra_providers = _rust_proc_macro_exec_providers,
         toolchains = ["@rules_rust//rust:toolchain_type"],
     ),
@@ -240,7 +202,7 @@ _rust_forward_cc = dx_library_forward_rule(
         required_providers = [(_rust_common.test_crate_info, "TestCrateInfo"), (_rust_common.dep_info, "DepInfo"), (CcInfo, "CcInfo")],
         upstream_providers = [[_rust_common.test_crate_info]],
         extra_attrs = RUST_LIBSTDCXX_ATTRS,
-        upstream_cfg = _cpp_runtime_transition,
+        upstream_cfg = cpp_runtime_transition,
         upstream_aspects = [dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,
     ),
@@ -307,7 +269,7 @@ _rust_forward_test = dx_executable_forward_rule(
                 cfg = "target",
             ),
         },
-        upstream_cfg = _cpp_runtime_transition,
+        upstream_cfg = cpp_runtime_transition,
         upstream_aspects = [dx_data_coverage_aspect, dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,
         coverage_providers = dx_native_test_coverage,

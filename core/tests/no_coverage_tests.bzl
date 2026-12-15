@@ -5,16 +5,19 @@ load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core/private/testing:defs.bzl", "target_test")
 
-_CoverageSeenInfo = provider(doc = "Coverage state a target was built with.", fields = ["enabled"])
+_CoverageSeenInfo = provider(doc = "Coverage state a target was built with.", fields = ["enabled", "defaults"])
 
 def _reader_impl(ctx):
-    return [_CoverageSeenInfo(enabled = ctx.configuration.coverage_enabled)]
+    return [_CoverageSeenInfo(enabled = ctx.configuration.coverage_enabled, defaults = ctx.attr.coverage_defaults)]
 
-_reader = rule(implementation = _reader_impl)
+_reader = rule(
+    implementation = _reader_impl,
+    attrs = {"coverage_defaults": attr.bool()},
+)
 
 def _probe_impl(ctx):
     return [
-        _CoverageSeenInfo(enabled = ctx.attr.dep[0][_CoverageSeenInfo].enabled),
+        ctx.attr.dep[0][_CoverageSeenInfo],
         DefaultInfo(),
     ]
 
@@ -29,6 +32,18 @@ def _off_impl(env, target):
 _off_test = target_test(
     _off_impl,
     config_settings = {"//command_line_option:collect_code_coverage": True},
+)
+
+def _defaults_impl(env, target):
+    asserts.true(env, target[_CoverageSeenInfo].defaults, "dependency kept a coverage-only option")
+
+_defaults_test = target_test(
+    _defaults_impl,
+    config_settings = {
+        "//command_line_option:collect_code_coverage": True,
+        "//command_line_option:instrument_test_targets": True,
+        "//command_line_option:instrumentation_filter": "^//",
+    },
 )
 
 _LauncherEdgeInfo = provider(doc = "Whether the native launcher attr went through a transition.", fields = ["transitioned"])
@@ -89,9 +104,23 @@ def no_coverage_build_scripts_test(name, target_under_test, size, **kwargs):
 
 def no_coverage_tests(name):
     """Declares the coverage-off probes and the test that reads them, all prefixed with name."""
-    _reader(name = name + "_reader")
+    native.config_setting(
+        name = name + "_coverage_defaults",
+        values = {
+            "instrument_test_targets": "false",
+            "instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
+        },
+    )
+    _reader(
+        name = name + "_reader",
+        coverage_defaults = select({
+            ":" + name + "_coverage_defaults": True,
+            "//conditions:default": False,
+        }),
+    )
     _probe(name = name + "_probe", dep = ":" + name + "_reader")
     _off_test(name = name + "_edge", size = "small", target_under_test = ":" + name + "_probe")
+    _defaults_test(name = name + "_defaults", size = "small", target_under_test = ":" + name + "_probe")
     _launcher_probe(name = name + "_launcher_probe")
     _launcher_test(name = name + "_launcher", size = "small", target_under_test = ":" + name + "_launcher_probe")
-    native.test_suite(name = name, tests = [":" + name + "_edge", ":" + name + "_launcher"])
+    native.test_suite(name = name, tests = [":" + name + "_edge", ":" + name + "_defaults", ":" + name + "_launcher"])

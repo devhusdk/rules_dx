@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/bazel-lib#1331
+Upstream: bazel-contrib/bazel-lib#1331, bazel-contrib/bazel-lib#1337
 diff --git a/lib/private/bats.bzl b/lib/private/bats.bzl
 index c2966b9..e86eee4 100644
 --- a/lib/private/bats.bzl

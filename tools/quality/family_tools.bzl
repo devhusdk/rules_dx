@@ -93,9 +93,11 @@ FAMILY_TOOLS = {
     "zig": _ZIG,
 }
 
+_PLACEHOLDER = "@@platforms:"
+
 def _compact_platforms(families):
-    """Returns families with each support entry's platforms list swapped for a placeholder, plus the one-line renderings."""
-    lines = {}
+    """Returns families with each support entry's platforms list swapped for a numbered placeholder, plus the one-line renderings by number."""
+    lines = []
     out = {}
     for family, rows in families.items():
         new_rows = []
@@ -106,9 +108,8 @@ def _compact_platforms(families):
                 unknown = [p for p in platforms if p not in HOST_PLATFORMS]
                 if unknown:
                     fail("tool {} of family {} lists platforms outside HOST_PLATFORMS: {}".format(new_row.get("id"), family, unknown))
-                key = "@@platforms:{}@@".format(len(lines))
-                lines[key] = "[" + ", ".join([json.encode(p) for p in platforms]) + "]"
-                entry["platforms"] = key
+                entry["platforms"] = "{}{}@@".format(_PLACEHOLDER, len(lines))
+                lines.append("[" + ", ".join([json.encode(p) for p in platforms]) + "]")
             new_rows.append(new_row)
         out[family] = new_rows
     return out, lines
@@ -116,9 +117,12 @@ def _compact_platforms(families):
 def tools_registry_bzl():
     """Returns the source of //core/quality:tools_registry.bzl."""
     compact, lines = _compact_platforms(FAMILY_TOOLS)
-    body = json.encode_indent(compact, indent = "  ")
-    for key, line in lines.items():
-        body = body.replace('"' + key + '"', line)
+    pieces = json.encode_indent(compact, indent = "  ").split('"' + _PLACEHOLDER)
+    body = [pieces[0]]
+    for piece in pieces[1:]:
+        index, _, rest = piece.partition('@@"')
+        body.append(lines[int(index)])
+        body.append(rest)
     return ('"""Generated from every family tool in //tools/quality:family_tools.bzl by //core/quality:tools_registry; refresh with bazel run //core/quality:tools_registry."""\n\n' +
             'visibility("private")\n\n' +
-            'FAMILY_TOOL_ROWS = json.decode(r"""' + body + '""")\n')
+            'FAMILY_TOOL_ROWS = json.decode(r"""' + "".join(body) + '""")\n')

@@ -25,8 +25,9 @@ Your own shell and your own `git` commands are not changed. Install Git for Wind
 
 Genrules, `ctx.actions.run_shell` and other shell actions don't use `BAZEL_SH`. The consumer
 preset sets `common:windows --shell_executable_target=@rules_dx//core/msys2:bash`, a pinned MSYS2
-bash. Bazel downloads it like any other pinned tool, and its `usr/bin` files are inputs of each
-shell action. Each action then has the same key on every Windows host, whatever the install
+bash. Bazel downloads it like any other pinned tool, and its `usr/bin` files and its mount table
+`etc/fstab` are inputs of each shell action, so drive paths such as `/c/...` resolve in a sandbox
+too. Each action then has the same key on every Windows host, whatever the install
 path, so these actions share remote cache hits. Windows on Arm runs the same x86_64 bash under
 emulation.
 

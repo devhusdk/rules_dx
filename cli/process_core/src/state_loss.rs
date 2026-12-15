@@ -5,6 +5,7 @@ use crate::lifecycle::{StreamOutput, StreamSpec};
 use core::mem;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use dx_error::stdio;
+use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::io::{self, Write};
 use std::path::Path;
@@ -208,7 +209,10 @@ fn message(line: &str) -> &str {
         .trim()
 }
 
-pub(crate) fn without_escapes(text: &str) -> String {
+pub(crate) fn without_escapes(text: &str) -> Cow<'_, str> {
+    if !text.contains('\u{1b}') {
+        return Cow::Borrowed(text);
+    }
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
@@ -223,7 +227,7 @@ pub(crate) fn without_escapes(text: &str) -> String {
             {}
         }
     }
-    out
+    Cow::Owned(out)
 }
 
 fn relevant(line: &str) -> bool {

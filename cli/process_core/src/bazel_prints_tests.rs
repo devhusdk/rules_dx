@@ -1,4 +1,5 @@
 use super::*;
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex, PoisonError};
 
 const DROPPED_TAG: &str = "/o/external/rules_dx+/core/root_only.bzl:23:14: WARNING: dx_licenses: module 'dep' sets dx_licenses.accept(...), which is ignored because only the root module's accept tags count; move the tag to the root MODULE.bazel to apply it";
@@ -122,4 +123,14 @@ fn captured_stderr_yields_only_print_warnings_without_escapes() {
         [format!("DEBUG: {DROPPED_TAG}")]
     );
     assert!(print_warnings(b"WARNING: plain\nDEBUG: /o/x.bzl:1:1: trace\n").is_empty());
+}
+
+#[test]
+fn lines_without_escapes_are_borrowed_not_copied() {
+    let plain = "DEBUG: /o/x.bzl:1:1: trace\n";
+    assert!(matches!(without_escapes(plain), Cow::Borrowed(line) if line == plain));
+    assert!(matches!(
+        without_escapes("\u{1b}[35mDEBUG: \u{1b}[0mtrace\n"),
+        Cow::Owned(line) if line == "DEBUG: trace\n"
+    ));
 }

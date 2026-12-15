@@ -2,7 +2,7 @@
 #[path = "bazel_prints_tests.rs"]
 mod bazel_prints_tests;
 use crate::state_loss::without_escapes;
-use core::{fmt, mem};
+use core::fmt;
 use dx_error::stdio;
 use std::io::{self, Write};
 
@@ -94,30 +94,38 @@ impl PrintFilter {
         }
     }
 
-    fn pass(&mut self, line: &[u8]) -> io::Result<()> {
-        if line.is_empty() || quiet_print(line) {
-            Ok(())
-        } else {
-            self.inner.write_all(line)
-        }
+    fn pass_partial(&mut self) -> io::Result<()> {
+        let passed = pass(&mut *self.inner, &self.partial);
+        self.partial.clear();
+        passed
+    }
+}
+
+fn pass(inner: &mut dyn Write, line: &[u8]) -> io::Result<()> {
+    if line.is_empty() || quiet_print(line) {
+        Ok(())
+    } else {
+        inner.write_all(line)
     }
 }
 
 impl Write for PrintFilter {
     #[inline]
     fn flush(&mut self) -> io::Result<()> {
-        let line = mem::take(&mut self.partial);
-        self.pass(&line)?;
+        self.pass_partial()?;
         self.inner.flush()
     }
 
     #[inline]
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         for piece in buf.split_inclusive(|&byte| byte == b'\n') {
-            self.partial.extend_from_slice(piece);
-            if piece.last() == Some(&b'\n') {
-                let line = mem::take(&mut self.partial);
-                self.pass(&line)?;
+            if piece.last() != Some(&b'\n') {
+                self.partial.extend_from_slice(piece);
+            } else if self.partial.is_empty() {
+                pass(&mut *self.inner, piece)?;
+            } else {
+                self.partial.extend_from_slice(piece);
+                self.pass_partial()?;
             }
         }
         Ok(buf.len())

@@ -388,6 +388,33 @@ mod tests {
         assert_eq!(missing, Vec::<String>::new());
     }
 
+    fn may_run_on_macos(job: &Value) -> bool {
+        job.get("runs-on")
+            .and_then(Value::as_str)
+            .is_some_and(|runs_on| runs_on.contains("${{") || runs_on.contains("macos"))
+    }
+
+    #[test]
+    fn jobs_that_may_run_on_macos_skip_gnu_sed_in_place_edits() {
+        let mut found = Vec::new();
+        for (path, document) in ci_workflow::all().expect("workflows parse") {
+            for (job, body) in ci_workflow::jobs_of(&document) {
+                if !may_run_on_macos(body) {
+                    continue;
+                }
+                for step in ci_workflow::steps_of(body) {
+                    if ci_workflow::step_code(step)
+                        .iter()
+                        .any(|code| code.contains("sed -i"))
+                    {
+                        found.push(format!("{path}:{job}"));
+                    }
+                }
+            }
+        }
+        assert_eq!(found, Vec::<String>::new());
+    }
+
     fn may_run_on_windows(job: &Value) -> bool {
         job.get("runs-on")
             .and_then(Value::as_str)

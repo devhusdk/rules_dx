@@ -10,9 +10,28 @@ mod tests {
 
     const REMOTE_CACHE_RC: &str = "try-import %workspace%/.dx/local/remote_cache.bazelrc";
 
-    const STAMP_BZL: &str = "def _impl(ctx):\n    out = ctx.actions.declare_file(ctx.label.name + \".txt\")\n    ctx.actions.run(executable = ctx.executable.tool, arguments = [out.path, ctx.attr.nonce], outputs = [out])\n    return [DefaultInfo(files = depset([out]))]\n\nstamp = rule(\n    implementation = _impl,\n    attrs = {\n        \"nonce\": attr.string(),\n        \"tool\": attr.label(default = \":stamp.sh\", executable = True, cfg = \"exec\", allow_single_file = True),\n    },\n)\n";
+    const CREDENTIAL_HELPER: &str = "--credential_helper=remote.buildbuddy.io=";
 
-    const STAMP_SH: &str = "#!/bin/sh\nprintf '%s\\n' \"$2\" > \"$1\"\n";
+    const HELPER: &str = if cfg!(windows) {
+        "tools/buildbuddy-credential-helper.bat"
+    } else {
+        "tools/buildbuddy-credential-helper.sh"
+    };
+
+    const STAMP: (&str, &str) = if cfg!(windows) {
+        (
+            "stamp.bat",
+            "@echo off\r\nset \"out=%~1\"\r\n>\"%out:/=\\%\" echo %~2\r\n",
+        )
+    } else {
+        ("stamp.sh", "#!/bin/sh\nprintf '%s\\n' \"$2\" > \"$1\"\n")
+    };
+
+    fn stamp_bzl(tool: &str) -> String {
+        format!(
+            "def _impl(ctx):\n    out = ctx.actions.declare_file(ctx.label.name + \".txt\")\n    ctx.actions.run(executable = ctx.executable.tool, arguments = [out.path, ctx.attr.nonce], outputs = [out])\n    return [DefaultInfo(files = depset([out]))]\n\nstamp = rule(\n    implementation = _impl,\n    attrs = {{\n        \"nonce\": attr.string(),\n        \"tool\": attr.label(default = \":{tool}\", executable = True, cfg = \"exec\", allow_single_file = True),\n    }},\n)\n"
+        )
+    }
 
     fn contributor_rc() -> String {
         let root = dx_testing::read(&env_file("DX_ROOT_BAZELRC"));
@@ -21,14 +40,20 @@ mod tests {
             .filter(|line| {
                 line.starts_with("common:bb ")
                     || line.starts_with("common:bb-ro ")
+                    || line
+                        .split_once(' ')
+                        .is_some_and(|(_, flag)| flag.starts_with(CREDENTIAL_HELPER))
                     || *line == REMOTE_CACHE_RC
             })
             .collect();
-        lines.iter().fold(String::new(), |mut acc, line| {
-            acc.push_str(line);
-            acc.push('\n');
-            acc
-        })
+        lines.iter().fold(
+            String::from("common --enable_platform_specific_config\n"),
+            |mut acc, line| {
+                acc.push_str(line);
+                acc.push('\n');
+                acc
+            },
+        )
     }
 
     #[test]
@@ -41,17 +66,14 @@ mod tests {
         );
         case.write(".bazelrc", &contributor_rc());
         case.write(".dx/local/remote_cache.bazelrc", "common --config=bb-ro\n");
-        case.write(
-            "tools/buildbuddy-credential-helper.sh",
-            &dx_testing::read(&env_file("DX_BUILDBUDDY_HELPER_SH")),
-        );
-        dx_os_sys_core::fs::set_executable(&case.join("tools/buildbuddy-credential-helper.sh"))
-            .expect("chmod");
-        case.write("stamp.bzl", STAMP_BZL);
-        case.write("stamp.sh", STAMP_SH);
-        dx_os_sys_core::fs::set_executable(&case.join("stamp.sh")).expect("chmod");
+        case.write(HELPER, &dx_testing::read_runfiles(HELPER));
+        dx_os_sys_core::fs::set_executable(&case.join(HELPER)).expect("chmod");
+        let (stamp_tool, stamp_script) = STAMP;
+        case.write("stamp.bzl", &stamp_bzl(stamp_tool));
+        case.write(stamp_tool, stamp_script);
+        dx_os_sys_core::fs::set_executable(&case.join(stamp_tool)).expect("chmod");
         let mut build =
-            String::from("load(\":stamp.bzl\", \"stamp\")\n\nexports_files([\"stamp.sh\"])\n");
+            format!("load(\":stamp.bzl\", \"stamp\")\n\nexports_files([\"{stamp_tool}\"])\n");
         for index in 0..ACTIONS {
             write!(
                 build,

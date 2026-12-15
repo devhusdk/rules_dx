@@ -240,7 +240,7 @@ func importRefs(imps []Import, pkg string) ([]common.ImportRef, error) {
 			continue
 		}
 		for _, spec := range specs {
-			refs = append(refs, common.ImportRef{Spec: spec, Root: root, Relative: imp.Level > 0})
+			refs = append(refs, common.ImportRef{Spec: spec, Root: root, Relative: imp.Level > 0, Optional: imp.Optional})
 		}
 	}
 	return refs, nil

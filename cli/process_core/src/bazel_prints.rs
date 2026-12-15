@@ -49,7 +49,6 @@ const EVENT_STARTS: [&str; 35] = [
     "Server requested exec() but did not pass a binary to execute",
 ];
 
-/// What a stderr line is to the print filter.
 #[derive(Clone, Copy, Debug)]
 enum Line {
     QuietPrint,
@@ -58,7 +57,6 @@ enum Line {
     Continuation,
 }
 
-/// Classifies one line, with escapes already removed, by how Bazel starts an event or status line.
 fn classify(line: &str) -> Line {
     let line = line.trim_start();
     match line.strip_prefix(PRINT) {
@@ -171,7 +169,6 @@ impl PrintFilter {
     }
 }
 
-/// Writes `line` unless it belongs to a quiet print, whose message runs until the next event.
 fn pass(inner: &mut dyn Write, dropping: &mut bool, line: &[u8]) -> io::Result<()> {
     if line.is_empty() {
         return Ok(());

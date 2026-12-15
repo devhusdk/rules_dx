@@ -36,7 +36,6 @@ pub(super) struct LoadGraph<'a> {
 }
 
 impl LoadGraph<'_> {
-    /// Records the loads of `start_rel` and of every file it reaches; only .bzl and .scl texts stay in the text memo.
     pub(super) fn add(&mut self, start_rel: &str, start_package: &str) -> Result<(), DxError> {
         let mut pending: Vec<(String, String)> =
             vec![(start_rel.to_owned(), start_package.to_owned())];

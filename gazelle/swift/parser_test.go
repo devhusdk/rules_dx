@@ -3,6 +3,8 @@ package swift
 import (
 	"reflect"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 func TestParseImports(t *testing.T) {
@@ -14,10 +16,10 @@ public import Util
 import struct Other.Thing
 let s = "x"
 `
-	got := ParseImports([]byte(src))
+	got := Parse([]byte(src))
 	want := []string{"Foundation", "Greeter", "Other", "Util"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("ParseImports = %v, want %v", got, want)
+	if !reflect.DeepEqual(got.Imports, want) || got.Main {
+		t.Fatalf("Parse = %+v, want imports %v and no main", got, want)
 	}
 }
 
@@ -36,8 +38,8 @@ func TestParseImportsSkipsStringsAndNestedComments(t *testing.T) {
 		{"unterminated string stops at line end", "let u = \"open\nimport Real\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ParseImports([]byte(tc.src)); !reflect.DeepEqual(got, []string{"Real"}) {
-				t.Fatalf("ParseImports(%q) = %v, want [Real]", tc.src, got)
+			if got := Parse([]byte(tc.src)).Imports; !reflect.DeepEqual(got, []string{"Real"}) {
+				t.Fatalf("Parse(%q).Imports = %v, want [Real]", tc.src, got)
 			}
 		})
 	}
@@ -58,9 +60,21 @@ func TestDefinesMain(t *testing.T) {
 		{"/* /* */\n@main\n*/\nstruct App {}\n", false},
 		{"let doc = \"\"\"\n@main\n\"\"\"\n", false},
 	} {
-		if got := DefinesMain([]byte(tc.src)); got != tc.want {
-			t.Errorf("DefinesMain(%q) = %v, want %v", tc.src, got, tc.want)
+		if got := Parse([]byte(tc.src)).Main; got != tc.want {
+			t.Errorf("Parse(%q).Main = %v, want %v", tc.src, got, tc.want)
 		}
+	}
+}
+
+func TestParseCacheParsesEachContentOnce(t *testing.T) {
+	content := []byte("import Foundation\n")
+	c := parseCache{}
+	if got := c.get(content); !reflect.DeepEqual(got.Imports, []string{"Foundation"}) {
+		t.Fatalf("get = %+v", got)
+	}
+	c[string(content)] = common.ParsedSource{Imports: []string{"Cached"}}
+	if got := c.get([]byte("import Foundation\n")); !reflect.DeepEqual(got.Imports, []string{"Cached"}) {
+		t.Fatalf("get parsed the same content again: %+v", got)
 	}
 }
 

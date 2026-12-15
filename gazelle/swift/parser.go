@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 var (
@@ -123,9 +125,21 @@ func skipInterpolation(s string, i int) int {
 	return len(s)
 }
 
-func ParseImports(content []byte) []string {
+type parseCache map[string]common.ParsedSource
+
+func (c parseCache) get(content []byte) common.ParsedSource {
+	if src, ok := c[string(content)]; ok {
+		return src
+	}
+	src := Parse(content)
+	c[string(content)] = src
+	return src
+}
+
+func Parse(content []byte) common.ParsedSource {
+	code := codeOnly(content)
 	set := make(map[string]struct{})
-	for _, m := range importLine.FindAllStringSubmatch(codeOnly(content), -1) {
+	for _, m := range importLine.FindAllStringSubmatch(code, -1) {
 		set[m[1]] = struct{}{}
 	}
 	out := make([]string, 0, len(set))
@@ -133,9 +147,7 @@ func ParseImports(content []byte) []string {
 		out = append(out, name)
 	}
 	sort.Strings(out)
-	return out
+	return common.ParsedSource{Main: mainAttr.MatchString(code), Imports: out}
 }
-
-func DefinesMain(content []byte) bool { return mainAttr.MatchString(codeOnly(content)) }
 
 func IsEntryFile(name string) bool { return strings.EqualFold(name, "main.swift") }

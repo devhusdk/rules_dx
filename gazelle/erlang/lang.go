@@ -76,35 +76,16 @@ func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 }
 
 func listSources(root, dir string) ([]string, error) {
-	base := filepath.Join(root, dir)
-	if _, err := os.Stat(base); err != nil {
-		return nil, nil
-	}
-	walk, err := filepath.EvalSymlinks(base)
-	if err != nil {
-		return nil, err
-	}
 	var out []string
-	err = filepath.WalkDir(walk, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if p != walk {
-				if _, err := os.Stat(filepath.Join(p, RebarConfig)); err == nil {
-					return filepath.SkipDir
-				}
-				if hasBuildFile(p) {
-					return filepath.SkipDir
-				}
-			}
+	err := common.WalkFollow(os.DirFS(root), dir, func(p string, isDir bool) error {
+		if !isDir {
+			out = append(out, p)
 			return nil
 		}
-		under, err := filepath.Rel(walk, p)
-		if err != nil {
-			return err
+		full := filepath.Join(root, filepath.FromSlash(p))
+		if _, err := os.Stat(filepath.Join(full, RebarConfig)); err == nil || hasBuildFile(full) {
+			return fs.SkipDir
 		}
-		out = append(out, filepath.ToSlash(filepath.Join(dir, under)))
 		return nil
 	})
 	sort.Strings(out)

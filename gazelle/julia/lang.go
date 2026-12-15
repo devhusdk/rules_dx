@@ -65,40 +65,22 @@ func (l *juliaLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []reso
 }
 
 func listSources(root, dir string) ([]string, error) {
-	base := filepath.Join(root, dir)
-	if _, err := os.Stat(base); err != nil {
-		return nil, nil
-	}
-	walk, err := filepath.EvalSymlinks(base)
-	if err != nil {
-		return nil, err
-	}
 	var out []string
-	err = filepath.WalkDir(walk, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		under, err := filepath.Rel(walk, p)
-		if err != nil {
-			return err
-		}
-		rel := filepath.ToSlash(filepath.Join(dir, under))
-		if d.IsDir() {
-			if p == walk {
-				return nil
-			}
-			if _, err := os.Stat(filepath.Join(p, ProjectFile)); err == nil {
-				return filepath.SkipDir
-			}
-			for _, name := range []string{"BUILD", "BUILD.bazel"} {
-				if _, err := os.Stat(filepath.Join(p, name)); err == nil {
-					return fmt.Errorf("%s has its own %s, so its files cannot belong to this package; remove it or move the files", rel, name)
-				}
+	err := common.WalkFollow(os.DirFS(root), dir, func(rel string, isDir bool) error {
+		if !isDir {
+			if strings.HasSuffix(rel, ".jl") {
+				out = append(out, rel)
 			}
 			return nil
 		}
-		if strings.HasSuffix(rel, ".jl") {
-			out = append(out, rel)
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if _, err := os.Stat(filepath.Join(full, ProjectFile)); err == nil {
+			return fs.SkipDir
+		}
+		for _, name := range []string{"BUILD", "BUILD.bazel"} {
+			if _, err := os.Stat(filepath.Join(full, name)); err == nil {
+				return fmt.Errorf("%s has its own %s, so its files cannot belong to this package; remove it or move the files", rel, name)
+			}
 		}
 		return nil
 	})

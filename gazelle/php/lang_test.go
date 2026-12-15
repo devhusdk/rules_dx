@@ -3,7 +3,6 @@ package php
 import (
 	"context"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -151,15 +150,9 @@ func TestGenerateReportsSourceTreesThatCannotBeRead(t *testing.T) {
 func TestGenerateReportsNestedSourceTreesThatFailToRead(t *testing.T) {
 	root := t.TempDir()
 	fixture.WriteAll(t, root, map[string]string{"pkg/src/Models/A.php": "<?php\n"})
-	failing := filepath.Join(root, "pkg", "src", "Models")
-	real := readDir
-	readDir = func(dir string) ([]os.DirEntry, error) {
-		if dir == failing {
-			return nil, fs.ErrPermission
-		}
-		return real(dir)
-	}
-	t.Cleanup(func() { readDir = real })
+	real := dirFS
+	dirFS = func(dir string) fs.FS { return fixture.FailReadDir(real(dir), "src/Models") }
+	t.Cleanup(func() { dirFS = real })
 	generateFailing(t, root, "src/Models")
 }
 

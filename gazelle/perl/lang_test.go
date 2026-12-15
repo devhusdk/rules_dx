@@ -3,7 +3,6 @@ package perl
 import (
 	"context"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -152,15 +151,9 @@ func TestGenerateReportsNestedDirectoriesThatFailToRead(t *testing.T) {
 	l.Before(context.Background())
 	root := t.TempDir()
 	fixture.WriteAll(t, root, map[string]string{"lib/Foo/Bar.pm": "1;\n"})
-	failing := filepath.Join(root, "lib", "Foo")
-	real := readDir
-	readDir = func(dir string) ([]os.DirEntry, error) {
-		if dir == failing {
-			return nil, fs.ErrPermission
-		}
-		return real(dir)
-	}
-	t.Cleanup(func() { readDir = real })
+	real := dirFS
+	dirFS = func(dir string) fs.FS { return fixture.FailReadDir(real(dir), "lib/Foo") }
+	t.Cleanup(func() { dirFS = real })
 	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
 	if len(result.Gen) != 0 || !l.Failed() {
 		t.Errorf("gen = %d failed = %v, want a failure and no rules", len(result.Gen), l.Failed())

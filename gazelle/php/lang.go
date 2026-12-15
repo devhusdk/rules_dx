@@ -2,7 +2,6 @@ package php
 
 import (
 	"context"
-	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -375,56 +374,20 @@ func testSources(args language.GenerateArgs, excludes []string) ([]string, error
 	return tests, nil
 }
 
+var dirFS = os.DirFS
+
 func walkTree(args language.GenerateArgs, excludes []string, rel string, keep func(name string) bool, out *[]string) error {
-	if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(rel))); os.IsNotExist(err) {
-		return nil
-	}
-	return walk(args, excludes, rel, keep, nil, out)
-}
-
-var readDir = os.ReadDir
-
-func walk(args language.GenerateArgs, excludes []string, rel string, keep func(name string) bool, open []fs.FileInfo, out *[]string) error {
-	dir := filepath.Join(args.Dir, filepath.FromSlash(rel))
-	info, err := os.Stat(dir)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", rel, err)
-	}
-	for _, o := range open {
-		if os.SameFile(o, info) {
-			return nil
-		}
-	}
-	entries, err := readDir(dir)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", rel, err)
-	}
-	open = append(open, info)
-	for _, e := range entries {
-		sub := path.Join(rel, e.Name())
+	return common.WalkFollow(dirFS(args.Dir), rel, func(sub string, dir bool) error {
 		switch {
-		case isDir(dir, e):
-			if !hiddenDir(e.Name()) && !claimed(args, excludes, sub) {
-				if err := walk(args, excludes, sub, keep, open, out); err != nil {
-					return err
-				}
+		case dir:
+			if hiddenDir(path.Base(sub)) || claimed(args, excludes, sub) {
+				return fs.SkipDir
 			}
-		case isSupported(e.Name()) && keep(sub) && !excluded(args, excludes, sub):
+		case isSupported(sub) && keep(sub) && !excluded(args, excludes, sub):
 			*out = append(*out, sub)
 		}
-	}
-	return nil
-}
-
-func isDir(dir string, e fs.DirEntry) bool {
-	if e.IsDir() {
-		return true
-	}
-	if e.Type()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
-		return false
-	}
-	info, err := os.Stat(filepath.Join(dir, e.Name()))
-	return err == nil && info.IsDir()
+		return nil
+	})
 }
 
 func hiddenDir(name string) bool { return strings.HasPrefix(name, ".") }

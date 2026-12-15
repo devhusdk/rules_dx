@@ -1,6 +1,7 @@
 package dart
 
 import (
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -27,56 +28,25 @@ func hasBuildFile(dir string) bool {
 
 func dartFiles(dir, root string, excludes []string) ([]string, error) {
 	var out []string
-	if _, err := os.Stat(filepath.Join(dir, root)); err != nil {
-		return nil, nil
-	}
-	err := walkDart(dir, root, excludes, map[string]bool{}, &out)
+	err := common.WalkFollow(os.DirFS(dir), root, func(child string, isDir bool) error {
+		switch {
+		case isExcluded(excludes, child):
+			if isDir {
+				return fs.SkipDir
+			}
+		case !isDir:
+			if strings.HasSuffix(child, ".dart") {
+				out = append(out, child)
+			}
+		case strings.HasPrefix(path.Base(child), "."):
+			return fs.SkipDir
+		case hasBuildFile(filepath.Join(dir, filepath.FromSlash(child))):
+			return &nestedBuildError{rel: child}
+		}
+		return nil
+	})
 	sort.Strings(out)
 	return out, err
-}
-
-func walkDart(dir, rel string, excludes []string, active map[string]bool, out *[]string) error {
-	p := filepath.Join(dir, filepath.FromSlash(rel))
-	target, err := filepath.EvalSymlinks(p)
-	if err != nil {
-		return err
-	}
-	if active[target] {
-		return nil
-	}
-	active[target] = true
-	defer delete(active, target)
-	entries, err := os.ReadDir(p)
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		name := e.Name()
-		child := rel + "/" + name
-		if isExcluded(excludes, child) {
-			continue
-		}
-		info, err := os.Stat(filepath.Join(p, name))
-		if err != nil {
-			return err
-		}
-		if info.IsDir() {
-			if strings.HasPrefix(name, ".") {
-				continue
-			}
-			if hasBuildFile(filepath.Join(p, name)) {
-				return &nestedBuildError{rel: child}
-			}
-			if err := walkDart(dir, child, excludes, active, out); err != nil {
-				return err
-			}
-			continue
-		}
-		if strings.HasSuffix(name, ".dart") {
-			*out = append(*out, child)
-		}
-	}
-	return nil
 }
 
 func excludePatterns(f *rule.File) []string {

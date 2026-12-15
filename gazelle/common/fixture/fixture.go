@@ -2,6 +2,7 @@ package fixture
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,3 +107,19 @@ func Refuse(t testing.TB, lang language.Language, files map[string]string, regul
 	}
 	return Refusal(t, lang)
 }
+
+type failReadDirFS struct {
+	fs.FS
+	dir string
+}
+
+func FailReadDir(fsys fs.FS, dir string) fs.FS { return failReadDirFS{FS: fsys, dir: dir} }
+
+func (f failReadDirFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if name == f.dir {
+		return nil, &fs.PathError{Op: "readdir", Path: name, Err: fs.ErrPermission}
+	}
+	return fs.ReadDir(f.FS, name)
+}
+
+func (f failReadDirFS) Stat(name string) (fs.FileInfo, error) { return fs.Stat(f.FS, name) }

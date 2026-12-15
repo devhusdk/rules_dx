@@ -73,6 +73,7 @@ go_library(
         "singlelang.go",
         "testgen.go",
         "tsconfig.go",
+        "walkfollow.go",
         "webcomponent.go",
     ],
     embedsrcs = [
@@ -127,6 +128,7 @@ go_test(
         "singlelang_test.go",
         "testgen_test.go",
         "tsconfig_test.go",
+        "walkfollow_test.go",
         "webcomponent_test.go",
     ],
     data = [
@@ -135,6 +137,7 @@ go_test(
     ],
     embed = [":common"],
     pure = "on",
+    deps = ["//gazelle/common/linktest"],
 )
 
 go_test(

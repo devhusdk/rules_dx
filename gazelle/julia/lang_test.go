@@ -104,9 +104,12 @@ func TestGenerateFollowsSymlinkedSrcAndTest(t *testing.T) {
 	})
 	dir := filepath.Join(root, "pkg")
 	regular := treetest.Write(t, dir, map[string]string{"Project.toml": project("Demo")})
+	treetest.Write(t, filepath.Join(root, "nested"), map[string]string{"Extra.jl": ""})
 	for _, name := range []string{"src", "test"} {
 		linktest.Link(t, filepath.Join("..", "shared", name), filepath.Join(dir, name))
 	}
+	linktest.Link(t, filepath.Join("..", "..", "nested"), filepath.Join(root, "shared", "src", "sub"))
+	linktest.Link(t, ".", filepath.Join(root, "shared", "src", "loop"))
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
@@ -118,7 +121,7 @@ func TestGenerateFollowsSymlinkedSrcAndTest(t *testing.T) {
 	if lang.(*juliaLang).Failed() {
 		t.Fatal(errorsText(lang))
 	}
-	want := "julia_library:Demo:src/Demo.jl,julia_test:Demo_test:test/runtests.jl"
+	want := "julia_library:Demo:src/Demo.jl+src/sub/Extra.jl,julia_test:Demo_test:test/runtests.jl"
 	if got := summary(result); got != want || len(result.Empty) != 0 {
 		t.Fatalf("rules = %s (empty %d), want %s", got, len(result.Empty), want)
 	}

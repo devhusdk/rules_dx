@@ -186,9 +186,12 @@ func TestGenerateFollowsSymlinkedLibAndTest(t *testing.T) {
 	})
 	dir := filepath.Join(root, "packages", "web")
 	regular := treetest.Write(t, dir, map[string]string{"mix.exs": "defmodule Web.MixProject do\n  def project, do: [app: :web]\nend\n"})
+	treetest.Write(t, filepath.Join(root, "nested"), map[string]string{"router.ex": "defmodule Web.Router do\nend\n"})
 	for _, name := range []string{"lib", "test"} {
 		linktest.Link(t, filepath.Join("..", "..", "shared", name), filepath.Join(dir, name))
 	}
+	linktest.Link(t, filepath.Join("..", "..", "nested"), filepath.Join(root, "shared", "lib", "web"))
+	linktest.Link(t, ".", filepath.Join(root, "shared", "lib", "loop"))
 	file := buildFile(t, `elixir_app(name = "web", app_name = "web")
 `)
 	lang := NewLanguage()
@@ -202,7 +205,7 @@ func TestGenerateFollowsSymlinkedLibAndTest(t *testing.T) {
 	if lang.(*elixirLang).Failed() {
 		t.Fatal(errorsText(lang))
 	}
-	want := "elixir_app:web:lib/app.ex,elixir_test:web_test:test/app_test.exs+test/test_helper.exs"
+	want := "elixir_app:web:lib/app.ex+lib/web/router.ex,elixir_test:web_test:test/app_test.exs+test/test_helper.exs"
 	if got := summary(result); got != want || len(result.Empty) != 0 {
 		t.Fatalf("rules = %s (empty %d), want %s", got, len(result.Empty), want)
 	}

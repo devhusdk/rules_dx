@@ -215,7 +215,18 @@ func moduleSources(args language.GenerateArgs, excludes []string) ([]string, err
 		}
 	}
 	if !claimed(args, excludes, libDir) {
-		if err := walkLib(args, excludes, libDir, nil, &srcs); err != nil {
+		err := common.WalkFollow(dirFS(args.Dir), libDir, func(sub string, dir bool) error {
+			switch {
+			case dir:
+				if hiddenDir(path.Base(sub)) || claimed(args, excludes, sub) {
+					return fs.SkipDir
+				}
+			case isSupported(sub) && !excluded(args, excludes, sub):
+				srcs = append(srcs, sub)
+			}
+			return nil
+		})
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -223,53 +234,7 @@ func moduleSources(args language.GenerateArgs, excludes []string) ([]string, err
 	return srcs, nil
 }
 
-var readDir = os.ReadDir
-
-func walkLib(args language.GenerateArgs, excludes []string, rel string, open []fs.FileInfo, out *[]string) error {
-	dir := filepath.Join(args.Dir, filepath.FromSlash(rel))
-	info, err := os.Stat(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	for _, o := range open {
-		if os.SameFile(o, info) {
-			return nil
-		}
-	}
-	entries, err := readDir(dir)
-	if err != nil {
-		return err
-	}
-	open = append(open, info)
-	for _, e := range entries {
-		sub := path.Join(rel, e.Name())
-		switch {
-		case isDir(dir, e):
-			if !hiddenDir(e.Name()) && !claimed(args, excludes, sub) {
-				if err := walkLib(args, excludes, sub, open, out); err != nil {
-					return err
-				}
-			}
-		case isSupported(e.Name()) && !excluded(args, excludes, sub):
-			*out = append(*out, sub)
-		}
-	}
-	return nil
-}
-
-func isDir(dir string, e fs.DirEntry) bool {
-	if e.IsDir() {
-		return true
-	}
-	if e.Type()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
-		return false
-	}
-	info, err := os.Stat(filepath.Join(dir, e.Name()))
-	return err == nil && info.IsDir()
-}
+var dirFS = os.DirFS
 
 func testSources(args language.GenerateArgs, excludes []string) ([]string, error) {
 	if claimed(args, excludes, testDir) {

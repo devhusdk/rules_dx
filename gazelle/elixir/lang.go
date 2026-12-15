@@ -74,30 +74,18 @@ func (l *elixirLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 }
 
 func listSources(root, dir string, buildFiles []string, keep func(string) bool) ([]string, error) {
-	target, err := filepath.EvalSymlinks(filepath.Join(root, dir))
-	if err != nil {
-		return nil, nil
-	}
 	var out []string
-	err = filepath.WalkDir(target, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && p != target {
-			for _, name := range append([]string{MixFile}, buildFiles...) {
-				if _, err := os.Stat(filepath.Join(p, name)); err == nil {
-					return filepath.SkipDir
-				}
+	err := common.WalkFollow(os.DirFS(root), dir, func(p string, isDir bool) error {
+		if !isDir {
+			if keep(p) {
+				out = append(out, p)
 			}
 			return nil
 		}
-		sub, err := filepath.Rel(target, p)
-		if err != nil {
-			return err
-		}
-		rel := filepath.ToSlash(filepath.Join(dir, sub))
-		if !d.IsDir() && keep(rel) {
-			out = append(out, rel)
+		for _, name := range append([]string{MixFile}, buildFiles...) {
+			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(p), name)); err == nil {
+				return fs.SkipDir
+			}
 		}
 		return nil
 	})

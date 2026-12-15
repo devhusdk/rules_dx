@@ -295,7 +295,7 @@ func TestClassLangSkipsMainOwnedByHandwrittenNonLibraryRule(t *testing.T) {
 func TestClassLangOrderAndMakeRule(t *testing.T) {
 	files := map[string]string{"A.cls": "package demo\n", "B.cls": "package demo\n"}
 	spec := clsSpec()
-	spec.OrderSrcs = func(_ string, sources []string, _ map[string][]byte) ([]string, error) {
+	spec.OrderSrcs = func(_ string, sources []string, _ map[string][]byte, _ map[string]ParsedSource) ([]string, error) {
 		out := slices.Clone(sources)
 		slices.Reverse(out)
 		return out, nil
@@ -312,7 +312,9 @@ func TestClassLangOrderAndMakeRule(t *testing.T) {
 	if len(result.Gen) != 1 || !reflect.DeepEqual(result.Gen[0].AttrStrings("srcs"), []string{"B.cls", "A.cls"}) || result.Gen[0].Attr("tags") == nil {
 		t.Fatalf("custom rule = %+v", result.Gen)
 	}
-	spec.OrderSrcs = func(string, []string, map[string][]byte) ([]string, error) { return nil, errors.New("no order") }
+	spec.OrderSrcs = func(string, []string, map[string][]byte, map[string]ParsedSource) ([]string, error) {
+		return nil, errors.New("no order")
+	}
 	l = NewClassLang(spec)
 	l.Before(context.Background())
 	if result := clsGenerate(t, l, files); len(result.Gen) != 0 || !l.Failed() {
@@ -324,6 +326,34 @@ func TestClassLangOrderAndMakeRule(t *testing.T) {
 	result = clsGenerate(t, l, files)
 	if len(result.Gen) != 1 || !reflect.DeepEqual(result.Gen[0].AttrStrings("srcs"), []string{"A.cls", "B.cls"}) || result.Gen[0].Attr("tags") != nil {
 		t.Fatalf("default rule = %+v", result.Gen)
+	}
+}
+
+func TestClassLangOrderSeesEachSourceParsedOnce(t *testing.T) {
+	spec := clsSpec()
+	parses := map[string]int{}
+	spec.Parse = func(content []byte) ParsedSource {
+		parses[string(content)]++
+		src := clsParse(content)
+		src.Facts = string(content)
+		return src
+	}
+	var got map[string]any
+	spec.OrderSrcs = func(_ string, sources []string, _ map[string][]byte, parsed map[string]ParsedSource) ([]string, error) {
+		got = make(map[string]any, len(sources))
+		for _, src := range sources {
+			got[src] = parsed[src].Facts
+		}
+		return sources, nil
+	}
+	l := NewClassLang(spec)
+	l.Before(context.Background())
+	clsGenerate(t, l, map[string]string{"A.cls": "package demo\n", "B.cls": "package demo\n\n"})
+	if want := map[string]any{"A.cls": "package demo\n", "B.cls": "package demo\n\n"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("order saw facts %v, want %v", got, want)
+	}
+	if want := map[string]int{"package demo\n": 1, "package demo\n\n": 1}; !reflect.DeepEqual(parses, want) {
+		t.Errorf("parses = %v, want each source once", parses)
 	}
 }
 

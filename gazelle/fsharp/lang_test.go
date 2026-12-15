@@ -214,8 +214,16 @@ func TestGenerateAmbiguousDeclaredNameIgnored(t *testing.T) {
 	}
 }
 
+func orderedSources(sources []string, contents map[string][]byte) ([]string, error) {
+	parsed := make(map[string]common.ParsedSource, len(contents))
+	for src, content := range contents {
+		parsed[src] = Parse(content)
+	}
+	return orderSourcesByDependency(sources, contents, parsed)
+}
+
 func TestOrderSourcesByDependencyUnit(t *testing.T) {
-	ordered, err := orderSourcesByDependency(
+	ordered, err := orderedSources(
 		[]string{"Demo.fs", "Helper.fs"},
 		map[string][]byte{
 			"Demo.fs":   []byte("module Demo\n\nlet x = Helper.suffix\n"),
@@ -225,7 +233,7 @@ func TestOrderSourcesByDependencyUnit(t *testing.T) {
 	if err != nil || strings.Join(ordered, ",") != "Helper.fs,Demo.fs" {
 		t.Errorf("orderSourcesByDependency = %v, %v; want Helper.fs,Demo.fs", ordered, err)
 	}
-	ordered, err = orderSourcesByDependency(
+	ordered, err = orderedSources(
 		[]string{"Demo.fs", "Lib.fs"},
 		map[string][]byte{
 			"Demo.fs": []byte("namespace Demo\n\nopen Acme.Lib\n"),
@@ -235,7 +243,7 @@ func TestOrderSourcesByDependencyUnit(t *testing.T) {
 	if err != nil || strings.Join(ordered, ",") != "Lib.fs,Demo.fs" {
 		t.Errorf("orderSourcesByDependency open = %v, %v; want Lib.fs,Demo.fs", ordered, err)
 	}
-	ordered, err = orderSourcesByDependency(
+	ordered, err = orderedSources(
 		[]string{"App.fs", "Model.fs", "Root.fs"},
 		map[string][]byte{
 			"App.fs":   []byte("module Demo.App\n\nopen Demo.Types.Orders\n\nlet run (o: Order) = o.qty\n"),
@@ -246,7 +254,7 @@ func TestOrderSourcesByDependencyUnit(t *testing.T) {
 	if err != nil || strings.Join(ordered, ",") != "Model.fs,App.fs,Root.fs" {
 		t.Errorf("orderSourcesByDependency dotted open = %v, %v; want Model.fs,App.fs,Root.fs", ordered, err)
 	}
-	if _, err := orderSourcesByDependency(
+	if _, err := orderedSources(
 		[]string{"A.fs", "B.fs"},
 		map[string][]byte{
 			"A.fs": []byte("module A\n\nlet x = B.y\n"),
@@ -473,7 +481,7 @@ func TestResolveMappingIgnoreConflict(t *testing.T) {
 }
 
 func TestOrderSourcesByDependencyMissingContent(t *testing.T) {
-	ordered, err := orderSourcesByDependency([]string{"A.fs"}, map[string][]byte{})
+	ordered, err := orderedSources([]string{"A.fs"}, map[string][]byte{})
 	if err != nil || strings.Join(ordered, ",") != "A.fs" {
 		t.Errorf("orderSourcesByDependency = %v, %v; want A.fs", ordered, err)
 	}

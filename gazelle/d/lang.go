@@ -372,7 +372,7 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 			return info.Imports
 		},
 		IsStdLib: IsStdLib,
-		OrderSrcs: func(_ string, sources []string, contents map[string][]byte) ([]string, error) {
+		OrderSrcs: func(_ string, sources []string, contents map[string][]byte, _ map[string]common.ParsedSource) ([]string, error) {
 			declared := make(map[string]string, len(sources))
 			for _, src := range sources {
 				info, err := srcs.analyze(contents[src])

@@ -20,13 +20,6 @@ type sourceFacts struct {
 	opens   []string
 }
 
-func parseSourceFacts(content []byte) sourceFacts {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
-	decl, ok := treeTopDecl(tree, content)
-	return sourceFacts{decl: decl, hasDecl: ok, opens: treeOpenPaths(tree)}
-}
-
 func treeOpenPaths(tree *treesitter.Tree) []string {
 	var out []string
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
@@ -112,10 +105,12 @@ func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
 	decl, ok := treeTopDecl(tree, content)
+	facts := sourceFacts{decl: decl, hasDecl: ok, opens: treeOpenPaths(tree)}
 	return common.ParsedSource{
-		Package: sourceFacts{decl: decl, hasDecl: ok}.pkg(),
+		Package: facts.pkg(),
 		Main:    treeDefinesMain(tree),
-		Imports: importSet(treeOpenPaths(tree)),
+		Imports: importSet(facts.opens),
+		Facts:   facts,
 	}
 }
 

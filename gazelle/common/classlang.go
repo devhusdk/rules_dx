@@ -21,7 +21,7 @@ type ClassLangSpec struct {
 	ParsePackage   func(content []byte) (string, error)
 	IsStdLib       func(name string) bool
 	Candidates     func(name string) []string
-	OrderSrcs      func(name string, sources []string, contents map[string][]byte) ([]string, error)
+	OrderSrcs      func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
 	MakeRule       func(name string, sources []string, headers []string) *rule.Rule
 	External       string
 	Tests          *TestSpec

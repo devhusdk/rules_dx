@@ -374,6 +374,7 @@ type ParsedSource struct {
 	PackageErr error
 	Main       bool
 	Imports    []string
+	Facts      any
 }
 
 type SingleDirSpec struct {
@@ -393,7 +394,7 @@ type SingleDirSpec struct {
 	ParseImports   func(content []byte) []string
 	IsStdLib       func(name string) bool
 	Candidates     func(name string) []string
-	OrderSrcs      func(name string, sources []string, contents map[string][]byte) ([]string, error)
+	OrderSrcs      func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
 	MakeRule       func(name string, sources []string, headers []string) *rule.Rule
 	Extend         func(r *rule.Rule, files []string, contents map[string][]byte) error
 	Wrap           func(imports []string) any
@@ -788,6 +789,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 	packages := make(map[string]bool)
 	seen := make(map[string]bool)
 	contents := make(map[string][]byte, len(sources))
+	parsedSources := make(map[string]ParsedSource, len(sources))
 	var raw []string
 	for _, file := range append(append([]string{}, sources...), headers...) {
 		content, err := ReadSource(filepath.Join(args.Dir, file))
@@ -805,6 +807,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 			continue
 		}
 		contents[file] = content
+		parsedSources[file] = parsed
 		if spec.Parse != nil {
 			if parsed.PackageErr != nil {
 				rep.Fail(InPackage(args.Rel), "%s: %s: parse package %s: %v", spec.LanguageName, args.Rel, file, parsed.PackageErr)
@@ -879,7 +882,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 	}
 	ordered := sources
 	if spec.OrderSrcs != nil {
-		ordered, err = spec.OrderSrcs(name, sources, contents)
+		ordered, err = spec.OrderSrcs(name, sources, contents, parsedSources)
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
 			return dirLibrary{}, false

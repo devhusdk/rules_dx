@@ -90,7 +90,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		MainPhrase:   "pub fn main sources",
 		ParseImports: func(content []byte) []string { return facts(content).imports },
 		IsStdLib:     IsStdLib,
-		OrderSrcs: func(name string, sources []string, _ map[string][]byte) ([]string, error) {
+		OrderSrcs: func(name string, sources []string, _ map[string][]byte, _ map[string]common.ParsedSource) ([]string, error) {
 			return OrderRootFirst(name, sources)
 		},
 		MakeRule: func(ruleName string, srcs []string, _ []string) *rule.Rule {

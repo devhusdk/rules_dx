@@ -215,7 +215,7 @@ func TestTopModuleRec(t *testing.T) {
 		{"attribute first", "[<AutoOpen>]\nmodule rec Acme.Demo\n\nlet x = 1\n", "Acme.Demo"},
 		{"single segment", "module rec Demo\n\nlet x = 1\n", "Demo"},
 	} {
-		if got := parseSourceFacts([]byte(tc.src)).topModule(); got != tc.want {
+		if got := parsedFacts(tc.src).topModule(); got != tc.want {
 			t.Errorf("%s: topModule = %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -227,7 +227,7 @@ func TestParseImportsOpenType(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
 	}
-	got = parseSourceFacts([]byte("namespace Demo\n\nopen type System.Collections.Generic.List<int>\nopen type System.Math\n")).localOpens()
+	got = parsedFacts("namespace Demo\n\nopen type System.Collections.Generic.List<int>\nopen type System.Math\n").localOpens()
 	want = []string{"System.Collections.Generic.List", "System.Math"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("generic localOpens = %v, want %v", got, want)
@@ -235,7 +235,7 @@ func TestParseImportsOpenType(t *testing.T) {
 }
 
 func TestLocalOpensOpenType(t *testing.T) {
-	got := parseSourceFacts([]byte("namespace Demo\n\nopen type Acme.Core.Math\n")).localOpens()
+	got := parsedFacts("namespace Demo\n\nopen type Acme.Core.Math\n").localOpens()
 	want := []string{"Acme.Core.Math"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("localOpens = %v, want %v", got, want)
@@ -248,3 +248,5 @@ func TestParseReportsPackageMainAndImports(t *testing.T) {
 		t.Errorf("Parse = %+v", got)
 	}
 }
+
+func parsedFacts(src string) sourceFacts { return Parse([]byte(src)).Facts.(sourceFacts) }

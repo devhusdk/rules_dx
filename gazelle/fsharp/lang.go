@@ -39,8 +39,8 @@ func NewLanguage() language.Language {
 		ParsePackage:   ParsePackage,
 		IsStdLib:       IsStdLib,
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName},
-		OrderSrcs: func(_ string, sources []string, contents map[string][]byte) ([]string, error) {
-			return orderSourcesByDependency(sources, contents)
+		OrderSrcs: func(_ string, sources []string, contents map[string][]byte, parsed map[string]common.ParsedSource) ([]string, error) {
+			return orderSourcesByDependency(sources, contents, parsed)
 		},
 		MakeRule: func(name string, sources []string, _ []string) *rule.Rule {
 			r := rule.NewRule(LibraryKind, name)
@@ -63,7 +63,7 @@ type sourceNode struct {
 
 func (n *sourceNode) first() string { return n.files[0] }
 
-func orderSourcesByDependency(sources []string, contents map[string][]byte) ([]string, error) {
+func orderSourcesByDependency(sources []string, contents map[string][]byte, parsed map[string]common.ParsedSource) ([]string, error) {
 	byStem := make(map[string]*sourceNode, len(sources))
 	var nodes []*sourceNode
 	owner := make(map[string]*sourceNode, len(sources))
@@ -103,7 +103,7 @@ func orderSourcesByDependency(sources []string, contents map[string][]byte) ([]s
 	}
 	facts := make(map[string]sourceFacts, len(sources))
 	for _, src := range sources {
-		facts[src] = parseSourceFacts(contents[src])
+		facts[src], _ = parsed[src].Facts.(sourceFacts)
 	}
 	for _, n := range nodes {
 		for _, src := range n.files {

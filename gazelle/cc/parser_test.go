@@ -170,6 +170,13 @@ func TestMalformedIncludesAndLiteralBoundaries(t *testing.T) {
 	}
 }
 
+func TestScannerIncludeKeywordBoundary(t *testing.T) {
+	got := scanLex([]byte("#included \"fake.h\"\n#include_next <fake.h>\n#include\"real.h\"\n#  include<sys.h>\n"))
+	if !reflect.DeepEqual(got.quoted, []string{"real.h"}) || !reflect.DeepEqual(got.systems, []SystemInclude{{Path: "sys.h"}}) {
+		t.Errorf("quoted = %v, systems = %v, want [real.h] and [sys.h]", got.quoted, got.systems)
+	}
+}
+
 func TestUnparsableSourceUsesTheScanner(t *testing.T) {
 	for _, src := range []string{
 		"char c = 'a\n#include \"real.h\"\n#include <jni.h>\nint main() {}\n",

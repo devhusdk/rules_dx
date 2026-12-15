@@ -76,8 +76,6 @@ func scanLex(content []byte) lexed {
 		}
 		if c == '#' && isDirectiveStart(b, i) {
 			frames = trackConditional(b, i+1, frames)
-		}
-		if c == '#' && isDirectiveStart(b, i) && hasIncludeKeyword(b, i+1) {
 			if raw, next, angle, ok := parseIncludeTarget(b, i+1); ok {
 				switch {
 				case angle && raw != "":
@@ -159,35 +157,12 @@ func isDirectiveStart(b []byte, pos int) bool {
 	return true
 }
 
-func hasIncludeKeyword(b []byte, pos int) bool {
-	p := pos
-	for p < len(b) && (b[p] == ' ' || b[p] == '\t' || b[p] == '\r') {
-		p++
-	}
-	if p+7 > len(b) || string(b[p:p+7]) != "include" {
-		return false
-	}
-	after := p + 7
-	if after < len(b) && isIdentChar(b[after]) {
-		return false
-	}
-	return true
-}
-
-func parseIncludePath(b []byte, hashPos int) (string, int, bool) {
-	raw, next, angle, ok := parseIncludeTarget(b, hashPos)
-	if angle {
-		raw = ""
-	}
-	return raw, next, ok
-}
-
 func parseIncludeTarget(b []byte, hashPos int) (string, int, bool, bool) {
 	p := hashPos
 	for p < len(b) && (b[p] == ' ' || b[p] == '\t' || b[p] == '\r') {
 		p++
 	}
-	if p+7 > len(b) || string(b[p:p+7]) != "include" {
+	if p+7 > len(b) || string(b[p:p+7]) != "include" || p+7 < len(b) && isIdentChar(b[p+7]) {
 		return "", p, false, false
 	}
 	p += 7

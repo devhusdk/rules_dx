@@ -58,35 +58,33 @@ func lex(content []byte) lexed {
 	set := make(map[string]struct{})
 	var systems []SystemInclude
 	hasMain := false
-	if tree.Root != nil {
-		var visit func(n *treesitter.Node, guarded, top bool)
-		visit = func(n *treesitter.Node, guarded, top bool) {
-			typ := tree.Type(n)
-			switch typ {
-			case "comment", "string_literal", "raw_string_literal", "char_literal":
+	var visit func(n *treesitter.Node, guarded, top bool)
+	visit = func(n *treesitter.Node, guarded, top bool) {
+		typ := tree.Type(n)
+		switch typ {
+		case "comment", "string_literal", "raw_string_literal", "char_literal":
+			mask(n)
+			return
+		case "preproc_include":
+			if atLineStart(src, int(n.StartByte())) {
 				mask(n)
+				collectInclude(tree, n, guarded, set, &systems)
 				return
-			case "preproc_include":
-				if atLineStart(src, int(n.StartByte())) {
-					mask(n)
-					collectInclude(tree, n, guarded, set, &systems)
-					return
-				}
-			case "function_definition":
-				if top && definesMain(tree, n) {
-					hasMain = true
-				}
-			case "preproc_if", "preproc_ifdef", "preproc_elif", "preproc_elifdef":
-				first, _, _ := strings.Cut(tree.Text(n), "\n")
-				guarded = guarded || strings.Contains(first, "__ANDROID")
 			}
-			childTop := top && topLevelContainers[typ]
-			for _, c := range n.Children() {
-				visit(c, guarded, childTop)
+		case "function_definition":
+			if top && definesMain(tree, n) {
+				hasMain = true
 			}
+		case "preproc_if", "preproc_ifdef", "preproc_elif", "preproc_elifdef":
+			first, _, _ := strings.Cut(tree.Text(n), "\n")
+			guarded = guarded || strings.Contains(first, "__ANDROID")
 		}
-		visit(tree.Root, false, true)
+		childTop := top && topLevelContainers[typ]
+		for _, c := range n.Children() {
+			visit(c, guarded, childTop)
+		}
 	}
+	visit(tree.Root, false, true)
 	includes := make([]string, 0, len(set))
 	for name := range set {
 		includes = append(includes, name)

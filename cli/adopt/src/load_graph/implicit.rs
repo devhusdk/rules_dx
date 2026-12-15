@@ -36,7 +36,8 @@ pub fn implicit_dependencies(
         let Some(value) = main_repo_label(label, names) else {
             continue;
         };
-        match build_setting(flag, names) {
+        let propagated = (flag == "experimental_propagate_custom_flag").then(|| value.clone());
+        match build_setting(flag, names).or(propagated) {
             Some(setting) => {
                 let _inserted = implicit.settings.entry(value).or_default().insert(setting);
             }

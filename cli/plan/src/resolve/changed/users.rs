@@ -32,7 +32,11 @@ impl Users<'_> {
         aspect_widened: &mut Vec<AspectWidening>,
         targets: &mut Vec<String>,
     ) {
-        self.widen_toolchain(seeds, what);
+        self.record_toolchains(
+            self.graph
+                .reached_rules_of_kind(seeds, |kind| kind == "toolchain"),
+            what,
+        );
         let implicit =
             match Self::implicit_of(self.implicit, self.workspace, self.aspect_labels).as_ref() {
                 Ok(found) => found,
@@ -45,10 +49,10 @@ impl Users<'_> {
                     return;
                 }
             };
-        if let Some(used) = reached
-            .iter()
-            .find(|label| implicit.global.contains(label.as_str()))
-        {
+        if let Some(used) = reached.iter().find(|label| {
+            implicit.global.contains(label.as_str())
+                && !self.toolchains.borrow().contains_key(*label)
+        }) {
             push_widened(
                 widened,
                 "//...".to_owned(),
@@ -77,7 +81,11 @@ impl Users<'_> {
         }) {
             let settings: Vec<String> = settings.iter().cloned().collect();
             let readers = self.graph.readers_of(&settings);
-            self.widen_toolchain(&readers, &format!("readers of {value}"));
+            self.record_toolchains(
+                self.graph
+                    .reached_rules_of_kind(&readers, |kind| kind == "toolchain"),
+                &format!("readers of {value}"),
+            );
             targets.extend(readers);
             widened.push(WidenedScope {
                 scope: rdeps_scope(&settings),
@@ -131,12 +139,17 @@ impl Users<'_> {
         );
     }
 
-    pub(super) fn widen_toolchain(&self, seeds: &[String], what: &str) {
+    pub(super) fn widen_toolchain(&self, scopes: &[String], what: &str) {
+        self.record_toolchains(
+            self.graph
+                .reached_of_kind(scopes, |kind| kind == "toolchain"),
+            what,
+        );
+    }
+
+    fn record_toolchains(&self, reached: Vec<String>, what: &str) {
         let mut toolchains = self.toolchains.borrow_mut();
-        for toolchain in self
-            .graph
-            .reached_of_kind(seeds, |kind| kind == "toolchain")
-        {
+        for toolchain in reached {
             let _what = toolchains
                 .entry(toolchain)
                 .or_insert_with(|| what.to_owned());

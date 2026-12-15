@@ -131,6 +131,108 @@ fn changes_that_reach_a_native_flag_value_widen() {
     );
 }
 
+#[test]
+fn a_changed_rule_named_all_reaches_its_users_not_its_package() {
+    let scratch = implicit_workspace("dx-changed-implicit-named-all-");
+    let workspace = scratch.path();
+    write(
+        workspace,
+        ".bazelrc",
+        "build --extra_execution_platforms=//cfg:policy\n",
+    )
+    .unwrap();
+    write(workspace, "cfg/suite.txt", "\n").unwrap();
+    let query = FakeQuery::new(vec![graph(&[
+        ("//cfg:typos", &["//cfg:typos.toml"]),
+        ("//cfg:policy", &["//cfg:typos"]),
+        ("//cfg:all", &["//cfg:suite.txt"]),
+        ("//app:lib", &["//cfg:all"]),
+    ])]);
+    let selection = bzl_resolve(
+        workspace,
+        &[change("cfg/suite.txt", dx_adopt::ChangeKind::Modified)],
+        &query,
+        &["@demo//core/quality:aspects.bzl%lint_aspect"],
+    );
+    assert_eq!(selection.targets, strings(&["//cfg:all"]));
+    assert!(selection.widened.is_empty(), "{:?}", selection.widened);
+}
+
+#[test]
+fn changes_that_reach_a_propagated_setting_select_its_readers() {
+    let scratch = implicit_workspace("dx-changed-implicit-propagated-");
+    let workspace = scratch.path();
+    write(
+        workspace,
+        ".bazelrc",
+        "common --experimental_propagate_custom_flag=//cfg:policy\n",
+    )
+    .unwrap();
+    let query = FakeQuery::new(vec![graph(&[
+        ("//cfg:typos", &["//cfg:typos.toml"]),
+        ("//cfg:policy", &["//cfg:typos"]),
+        ("//cfg:reader", &["//cfg:policy"]),
+        ("//app:lib", &["//app:main.py"]),
+    ])]);
+    let selection = bzl_resolve(
+        workspace,
+        &[change("cfg/typos.toml", dx_adopt::ChangeKind::Modified)],
+        &query,
+        &["@demo//core/quality:aspects.bzl%lint_aspect"],
+    );
+    assert_eq!(
+        selection.targets,
+        strings(&["//cfg:policy", "//cfg:reader", "//cfg:typos"])
+    );
+    assert_eq!(
+        selection.widened,
+        vec![WidenedScope {
+            scope: "rdeps(//..., //cfg:policy)".to_owned(),
+            reason: "changed files reach //cfg:policy, the value of //cfg:policy".to_owned(),
+            repos: strings(&["//cfg:policy"]),
+        }]
+    );
+}
+
+#[test]
+fn changes_that_reach_an_extra_toolchain_select_the_users_of_its_type() {
+    let scratch = implicit_workspace("dx-changed-implicit-extra-toolchain-");
+    let workspace = scratch.path();
+    write(
+        workspace,
+        ".bazelrc",
+        "build --extra_toolchains=//cfg:policy\n",
+    )
+    .unwrap();
+    let query = FakeQuery::new(vec![
+        graph_with_kinds(&[
+            ("//cfg:typos", "filegroup", &["//cfg:typos.toml"]),
+            ("//cfg:policy", "toolchain", &["//cfg:typos"]),
+            ("//app:lint_test", "sh_test", &[]),
+        ]),
+        FakeQuery::ok(&toolchain("//cfg:policy", "//cfg:lint_type", "//cfg:typos")),
+        FakeQuery::ok("//app:lint_test\n"),
+    ]);
+    let selection = bzl_resolve(
+        workspace,
+        &[change("cfg/typos.toml", dx_adopt::ChangeKind::Modified)],
+        &query,
+        &["@demo//core/quality:aspects.bzl%lint_aspect"],
+    );
+    assert_eq!(
+        selection.targets,
+        strings(&["//app:lint_test", "//cfg:typos"])
+    );
+    assert_eq!(
+        selection.widened,
+        vec![WidenedScope {
+            scope: "rdeps(//..., //cfg:lint_type)".to_owned(),
+            reason: "changed files reach toolchain //cfg:policy".to_owned(),
+            repos: strings(&["//cfg:lint_type"]),
+        }]
+    );
+}
+
 pub(super) fn policy_workspace(prefix: &str, module: &str) -> dx_test_scratch::TempDir {
     let scratch = dx_test_scratch::tempdir(prefix);
     let workspace = scratch.path();

@@ -1,4 +1,4 @@
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_error::DxError;
 use dx_path::label::repo_of;
 use std::fs;
@@ -29,6 +29,7 @@ pub(super) fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
         }
     }
     let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut aliases: BTreeMap<String, String> = BTreeMap::new();
     let mut roots = BazelrcRoots {
         aspects: Vec::new(),
         toolchains: Vec::new(),
@@ -75,6 +76,11 @@ pub(super) fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
                         None => continue,
                     },
                 };
+                if name == "flag_alias"
+                    && let Some((alias, setting)) = value.split_once('=')
+                {
+                    let _previous = aliases.insert(alias.to_owned(), setting.to_owned());
+                }
                 roots.flag_labels.extend(
                     value
                         .split(',')
@@ -104,6 +110,11 @@ pub(super) fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
                     roots.platforms.extend(items);
                 }
             }
+        }
+    }
+    for entry in &mut roots.flag_labels {
+        if let Some(setting) = aliases.get(&entry.0) {
+            entry.0.clone_from(setting);
         }
     }
     Ok(roots)

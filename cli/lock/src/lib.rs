@@ -182,7 +182,10 @@ mod tests {
     fn every_pattern_adds_its_files() {
         let dir = dir_with(&["a.cabal", "b.cabal", "stack.yaml.lock", "README.md"]);
         assert_eq!(
-            all_named_files(dir.path(), &patterns(&["*.cabal", "stack.yaml.lock"])),
+            all_matches(
+                &file_names(dir.path()).expect("list"),
+                &patterns(&["*.cabal", "stack.yaml.lock"])
+            ),
             Ok(vec![
                 "a.cabal".to_owned(),
                 "b.cabal".to_owned(),
@@ -210,7 +213,7 @@ mod tests {
             error.to_string().starts_with("file pattern [.opam: "),
             "{error}"
         );
-        let second = all_named_files(dir.path(), &patterns(&["[.opam"]))
+        let second = all_matches(&file_names(dir.path()).expect("list"), &patterns(&["[.opam"]))
             .expect_err("an unclosed class is no glob");
         assert!(!second.to_string().is_empty(), "{second}");
     }
@@ -268,6 +271,34 @@ mod tests {
         for entry in lock.packages.iter().chain(group) {
             assert_eq!(entry.archives.first().expect("archive").sha256, digest);
         }
+    }
+
+    #[test]
+    fn digests_of_the_same_name_version_and_urls_come_from_the_old_lock() {
+        let mut kept = package("a", "https://example.com/a");
+        kept.archives[0].sha256 = "0".repeat(64);
+        let mut other_version = package("a", "https://example.com/a2");
+        other_version.version = "2.0.0".to_owned();
+        other_version.archives[0].sha256 = "1".repeat(64);
+        let old = lock_of(vec![kept, other_version], BTreeMap::new());
+        let mut lock = lock_of(
+            vec![
+                package("a", "https://example.com/a"),
+                package("a", "https://example.com/a2"),
+            ],
+            BTreeMap::new(),
+        );
+        let fetch = Counting::default();
+        fill_all_digests(&mut lock, Some(&old), &fetch).expect("filled");
+        assert_eq!(
+            *fetch.asked.lock().expect("asked"),
+            vec!["https://example.com/a2".to_owned()]
+        );
+        assert_eq!(lock.packages[0].archives[0].sha256, "0".repeat(64));
+        assert_eq!(
+            lock.packages[1].archives[0].sha256,
+            dx_digest::sha256_hex(b"https://example.com/a2")
+        );
     }
 
     #[test]
@@ -442,7 +473,8 @@ impl Inputs {
         Ok(digests)
     }
     fn of(spec: &Spec, sources: &[String], dir: &Path) -> Result<Self, Error> {
-        let manifest = named_files(dir, &spec.manifest)?;
+        let names = file_names(dir)?;
+        let manifest = first_matches(&names, &spec.manifest)?;
         if manifest.is_empty() {
             return Err(Error::new(format!(
                 "{} has no {}",
@@ -450,21 +482,23 @@ impl Inputs {
                 spec.manifest.join(" or ")
             )));
         }
-        let extra: Vec<String> = all_named_files(dir, sources)?
+        let extra: Vec<String> = all_matches(&names, sources)?
             .into_iter()
             .filter(|name| !manifest.contains(name))
             .collect();
+        let state = first_matches(&names, &spec.state)?;
         Ok(Self {
             manifest,
             sources: extra,
-            state: named_files(dir, &spec.state)?,
+            state,
         })
     }
 }
 
 struct Job {
-    archive: Archive,
-    package: Package,
+    name: String,
+    urls: Vec<String>,
+    version: String,
 }
 
 fn glob(pattern: &str) -> Result<Glob, Error> {
@@ -486,7 +520,10 @@ fn file_names(dir: &Path) -> Result<Vec<String>, Error> {
 }
 
 fn named_files(dir: &Path, patterns: &[String]) -> Result<Vec<String>, Error> {
-    let names = file_names(dir)?;
+    first_matches(&file_names(dir)?, patterns)
+}
+
+fn first_matches(names: &[String], patterns: &[String]) -> Result<Vec<String>, Error> {
     for pattern in patterns {
         let matcher = glob(pattern)?.compile_matcher();
         let found: Vec<String> = names
@@ -501,7 +538,7 @@ fn named_files(dir: &Path, patterns: &[String]) -> Result<Vec<String>, Error> {
     Ok(Vec::new())
 }
 
-fn all_named_files(dir: &Path, patterns: &[String]) -> Result<Vec<String>, Error> {
+fn all_matches(names: &[String], patterns: &[String]) -> Result<Vec<String>, Error> {
     let mut builder = GlobSetBuilder::new();
     let mut adding = &mut builder;
     for pattern in patterns {
@@ -510,9 +547,10 @@ fn all_named_files(dir: &Path, patterns: &[String]) -> Result<Vec<String>, Error
     let globs = builder
         .build()
         .map_err(|error| Error::new(format!("file patterns {patterns:?}: {error}")))?;
-    Ok(file_names(dir)?
-        .into_iter()
+    Ok(names
+        .iter()
         .filter(|name| globs.is_match(name))
+        .cloned()
         .collect())
 }
 
@@ -525,49 +563,60 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
         .map_err(|error| Error::new(format!("{}: {error}", path.display())))
 }
 
-fn kept<'old>(
-    old: Option<&'old [Package]>,
-    package: &Package,
-    wanted: &Archive,
-) -> Option<&'old str> {
-    old?.iter()
-        .find(|entry| entry.name == package.name && entry.version == package.version)?
-        .archives
-        .iter()
-        .find(|archive| archive.urls == wanted.urls)
-        .map(|archive| archive.sha256.as_str())
+fn queue_missing(
+    packages: &mut [Package],
+    previous: Option<&[Package]>,
+    queued: &mut BTreeSet<Vec<String>>,
+    jobs: &mut Vec<Job>,
+) {
+    let mut known: BTreeMap<(&str, &str), &[Archive]> = BTreeMap::new();
+    for entry in previous.unwrap_or_default() {
+        let _first = known
+            .entry((entry.name.as_str(), entry.version.as_str()))
+            .or_insert(entry.archives.as_slice());
+    }
+    for entry in packages {
+        let Package {
+            ref name,
+            ref version,
+            ref mut archives,
+            ..
+        } = *entry;
+        let before = known
+            .get(&(name.as_str(), version.as_str()))
+            .copied()
+            .unwrap_or_default();
+        for wanted in archives {
+            if !wanted.sha256.is_empty() {
+                continue;
+            }
+            match before.iter().find(|archive| archive.urls == wanted.urls) {
+                Some(archive) => archive.sha256.clone_into(&mut wanted.sha256),
+                None if queued.insert(wanted.urls.clone()) => jobs.push(Job {
+                    name: name.clone(),
+                    urls: wanted.urls.clone(),
+                    version: version.clone(),
+                }),
+                None => {}
+            }
+        }
+    }
 }
 
 fn fill_all_digests(lock: &mut Lock, old: Option<&Lock>, fetch: &dyn Fetch) -> Result<(), Error> {
     let mut jobs: Vec<Job> = Vec::new();
     let mut queued = BTreeSet::new();
-    let mut queue = |packages: &mut [Package], previous: Option<&[Package]>| {
-        for entry in packages {
-            let snapshot = entry.clone();
-            for wanted in &mut entry.archives {
-                if !wanted.sha256.is_empty() {
-                    continue;
-                }
-                match kept(previous, &snapshot, wanted) {
-                    Some(digest) => digest.clone_into(&mut wanted.sha256),
-                    None if queued.insert(wanted.urls.clone()) => jobs.push(Job {
-                        archive: wanted.clone(),
-                        package: snapshot.clone(),
-                    }),
-                    None => {}
-                }
-            }
-        }
-    };
-    queue(
+    queue_missing(
         &mut lock.packages,
         old.map(|prior| prior.packages.as_slice()),
+        &mut queued,
+        &mut jobs,
     );
     for (group, packages) in &mut lock.groups {
         let previous = old
             .and_then(|prior| prior.groups.get(group))
             .map(Vec::as_slice);
-        queue(packages, previous);
+        queue_missing(packages, previous, &mut queued, &mut jobs);
     }
     let digests = fetched_all(&jobs, fetch)?;
     let all = lock
@@ -596,11 +645,11 @@ fn fetched_all(jobs: &[Job], fetch: &dyn Fetch) -> Result<BTreeMap<Vec<String>, 
             let Some(job) = jobs.get(index) else {
                 break;
             };
-            let result = fetched(fetch, &job.package, &job.archive);
+            let result = fetched(fetch, job);
             if result.is_err() {
                 failed.store(true, Ordering::Relaxed);
             }
-            found.push((index, &job.archive.urls, result));
+            found.push((index, &job.urls, result));
         }
         found
     };
@@ -637,9 +686,9 @@ fn fetched_all(jobs: &[Job], fetch: &dyn Fetch) -> Result<BTreeMap<Vec<String>, 
     }
 }
 
-fn fetched(fetch: &dyn Fetch, package: &Package, archive: &Archive) -> Result<String, Error> {
+fn fetched(fetch: &dyn Fetch, job: &Job) -> Result<String, Error> {
     let mut failures = Vec::new();
-    for url in &archive.urls {
+    for url in &job.urls {
         match fetch.sha256(url) {
             Ok(digest) if dx_digest::is_sha256_hex(&digest) => return Ok(digest),
             Ok(digest) => failures.push(format!("{url}: got the digest {digest:?}")),
@@ -648,8 +697,8 @@ fn fetched(fetch: &dyn Fetch, package: &Package, archive: &Archive) -> Result<St
     }
     Err(Error::new(format!(
         "package {} {} has no archive to read:\n{}",
-        package.name,
-        package.version,
+        job.name,
+        job.version,
         failures.join("\n")
     )))
 }
@@ -684,23 +733,11 @@ pub fn run(
         dx_atomic_fs::write_scratch(&scratch.set().join(name), &read(&dir.join(name))?)
             .map_err(|error| Error::new(format!("{name}: {error}")))?;
     }
-    let kept_packages = |packages: &[Package]| -> Vec<Package> {
-        packages
-            .iter()
-            .filter(|package| !args.upgrade.contains(&package.name))
-            .cloned()
-            .collect()
-    };
-    let seed = old.as_ref().map(|lock| Lock {
-        groups: lock
-            .groups
-            .iter()
-            .map(|(group, packages)| (group.clone(), kept_packages(packages)))
-            .collect(),
-        packages: kept_packages(&lock.packages),
-        ..lock.clone()
-    });
-    let resolution = resolver.resolve(&scratch, seed.as_ref())?;
+    let upgraded = old
+        .as_ref()
+        .filter(|_| !args.upgrade.is_empty())
+        .map(|lock| without(lock, &args.upgrade));
+    let resolution = resolver.resolve(&scratch, upgraded.as_ref().or(old.as_ref()))?;
     let mut lock = Lock {
         ecosystem: spec.ecosystem.clone(),
         groups: resolution.groups,
@@ -741,6 +778,27 @@ pub fn run(
         write(&lock_path, text.as_bytes())?;
     }
     Ok(Outcome::Written)
+}
+
+fn without(lock: &Lock, upgrade: &[String]) -> Lock {
+    let kept = |packages: &[Package]| -> Vec<Package> {
+        packages
+            .iter()
+            .filter(|package| !upgrade.contains(&package.name))
+            .cloned()
+            .collect()
+    };
+    Lock {
+        ecosystem: lock.ecosystem.clone(),
+        groups: lock
+            .groups
+            .iter()
+            .map(|(group, packages)| (group.clone(), kept(packages)))
+            .collect(),
+        inputs: lock.inputs.clone(),
+        packages: kept(&lock.packages),
+        schema: lock.schema,
+    }
 }
 
 fn dropped_state(

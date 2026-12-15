@@ -1,3 +1,5 @@
+use core::fmt::Write as _;
+
 pub(crate) fn lst_to_lcov(text: &str) -> Option<String> {
     let mut lines: Vec<&str> = text.lines().collect();
     let summary = lines.pop()?;
@@ -16,12 +18,12 @@ pub(crate) fn lst_to_lcov(text: &str) -> Option<String> {
         };
         found = found.saturating_add(1);
         hit = hit.saturating_add(usize::from(count > 0));
-        out = format!("{out}DA:{},{count}\n", index.saturating_add(1));
+        let _written = writeln!(out, "DA:{},{count}", index.saturating_add(1));
     }
     if found == 0usize {
         return None;
     }
-    out = format!("{out}LF:{found}\nLH:{hit}\nend_of_record\n");
+    let _written = write!(out, "LF:{found}\nLH:{hit}\nend_of_record\n");
     Some(out)
 }
 

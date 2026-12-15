@@ -8,8 +8,12 @@ function Set-ModuleSearchPath {
     }
     $roots = [System.Collections.Generic.List[string]]::new()
     $roots.Add((Split-Path -Parent (Split-Path -Parent $analyzer.Path)))
-    foreach ($root in ([string]$env:DX_PWSH_MODULE_ROOTS).Split('|', [System.StringSplitOptions]::RemoveEmptyEntries)) {
-        $roots.Add([System.IO.Path]::GetFullPath($root))
+    if ($env:DX_PWSH_MODULE_ROOTS_FILE) {
+        [string[]]$listed = @([System.IO.File]::ReadAllLines([System.IO.Path]::GetFullPath($env:DX_PWSH_MODULE_ROOTS_FILE)) | Where-Object { $_ })
+        [System.Array]::Sort($listed, [System.StringComparer]::Ordinal)
+        foreach ($root in $listed) {
+            $roots.Add([System.IO.Path]::GetFullPath($root))
+        }
     }
     $roots.Add((Join-Path $PSHOME 'Modules'))
     $env:PSModulePath = $roots -join $separator

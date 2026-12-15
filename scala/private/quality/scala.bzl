@@ -4,7 +4,7 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
-load("//java/private/quality:jvm.bzl", "jvm_aux_jars", "jvm_check_hook")
+load("//java/private/quality:jvm.bzl", "jvm_check_hook", "jvm_classpath")
 load(":scalac_check.bzl", "scalac_check_aspect")
 
 TOOLS = {
@@ -54,7 +54,7 @@ SHARD_SPECS = {
 }
 
 def _scalafix_context(target, what):
-    """Returns the semanticdb jars and the dependency jars scalafix reads for one target."""
+    """Returns the semanticdb jars scalafix reads for one target, in path order."""
     if SemanticdbInfo not in target or not target[SemanticdbInfo].semanticdb_enabled or not target[SemanticdbInfo].is_bundled_in_jar:
         fail(what + ": scalafix needs semanticdb bundled in the jar; add register_toolchains(\"@rules_dx//scala/private/toolchain/hub:all\") to MODULE.bazel, or set enable_semanticdb = True and semanticdb_bundle_in_jar = True on your own scala_toolchain")
     owned = {}
@@ -63,23 +63,17 @@ def _scalafix_context(target, what):
             owned[output.class_jar.path] = output.class_jar
     if len(owned) == 0:
         fail(what + ": scalafix found no compiled jar for this target")
-    auxiliary = jvm_aux_jars(target[JavaInfo], owned)
-    return (
-        sorted(owned.values(), key = lambda f: f.path),
-        sorted(auxiliary.values(), key = lambda f: f.path),
-    )
+    return sorted(owned.values(), key = lambda f: f.path)
 
 def _scalafix_hook(target, _ctx, resolved, _capability, what, _shared):
     if JavaInfo not in target:
         return without(resolved, "scalafix")
-    (owned, aux) = _scalafix_context(target, what)
+    owned = _scalafix_context(target, what)
     tool_files = []
     inputs = []
     for index, jar in enumerate(owned):
         stage(tool_files, inputs, "dx-scalafix/owned/%d-%s" % (index, jar.basename), jar)
-    for index, jar in enumerate(aux):
-        stage(tool_files, inputs, "dx-scalafix/aux/%d-%s" % (index, jar.basename), jar)
-    return real_context(tool_files = tool_files, inputs = inputs)
+    return real_context(tool_files = tool_files, inputs = inputs, classpath = jvm_classpath(target[JavaInfo], owned))
 
 HOOK_ORDER = ["scalafix", "scalac"]
 

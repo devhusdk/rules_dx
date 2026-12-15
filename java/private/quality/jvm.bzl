@@ -3,7 +3,7 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core/quality:family_hooks.bzl", "default_files_hook", "stage", "without")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "PklLspToolInfo")
@@ -81,45 +81,18 @@ SHARD_SPECS = {
     },
 }
 
-def _jvm_jar_key(jar):
-    """Returns the jar path without its header or ijar marker."""
-    name = jar.basename.removeprefix("header_")
-    for suffix in ["-hjar.jar", "-ijar.jar"]:
-        if name.endswith(suffix):
-            name = name.removesuffix(suffix) + ".jar"
-            break
-    return "jar:" + jar.short_path.rpartition("/")[0] + "/" + name
+def jvm_classpath(java_info, owned, extra = []):
+    """The real_classpath of a target's owned jars: its runtime and compile classpaths as depsets.
 
-def _jacoco_runtime_jars(ctx):
-    """Returns the JaCoCo agent runtime jars."""
-    return ctx.attr._jacoco_runtime[JavaInfo].transitive_runtime_jars.to_list()
-
-def jvm_aux_jars(java_info, owned):
-    """Returns the runtime classpath jars plus compile-only jars not in owned."""
+    The runner keeps every runtime jar and drops the compile jars of the same libraries, so
+    analysis never flattens the transitive classpath.
+    """
     runtime = [java_info.transitive_runtime_jars]
     compile = [java_info.transitive_compile_time_jars]
     if java_info.compilation_info != None:
         runtime.append(java_info.compilation_info.runtime_classpath)
         compile.append(java_info.compilation_info.compilation_classpath)
-    auxiliary = {}
-    seen = {}
-    for jar in owned.values():
-        seen[_jvm_jar_key(jar)] = True
-        if jar.owner != None:
-            seen[str(jar.owner)] = True
-    for jar in depset(transitive = runtime).to_list():
-        if jar.path not in owned:
-            auxiliary[jar.path] = jar
-            seen[_jvm_jar_key(jar)] = True
-            if jar.owner != None:
-                seen[str(jar.owner)] = True
-    for jar in depset(transitive = compile).to_list():
-        if jar.path in owned or jar.path in auxiliary or _jvm_jar_key(jar) in seen:
-            continue
-        if jar.owner != None and str(jar.owner) in seen:
-            continue
-        auxiliary[jar.path] = jar
-    return auxiliary
+    return real_classpath(owned = owned, runtime = runtime, compile = compile, extra = extra)
 
 def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     if JavaInfo not in target:
@@ -128,23 +101,18 @@ def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     for output in target[JavaInfo].java_outputs:
         if output.class_jar != None and ".." not in output.class_jar.short_path.split("/"):
             owned[output.class_jar.path] = output.class_jar
-    auxiliary = jvm_aux_jars(target[JavaInfo], owned)
-    for jar in android_sdk_jars(target).to_list():
-        if jar.path not in owned:
-            auxiliary[jar.path] = jar
-    if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "_jacoco_runtime"):
-        for jar in _jacoco_runtime_jars(ctx):
-            if jar.path not in owned:
-                auxiliary[jar.path] = jar
     if len(owned) == 0:
         return without(resolved, "spotbugs")
+    owned = sorted(owned.values(), key = lambda f: f.short_path)
+    extra = [android_sdk_jars(target)]
+    if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "_jacoco_runtime"):
+        # SpotBugs needs the JaCoCo runtime to resolve coverage-instrumented classes.
+        extra.append(ctx.attr._jacoco_runtime[JavaInfo].transitive_runtime_jars)
     tool_files = []
     inputs = []
-    for jar in sorted(owned.values(), key = lambda f: f.short_path):
+    for jar in owned:
         stage(tool_files, inputs, "dx-spotbugs/owned/" + jar.short_path, jar)
-    for index, jar in enumerate(sorted(auxiliary.values(), key = lambda f: f.short_path)):
-        stage(tool_files, inputs, "dx-spotbugs/aux/%d-%s" % (index, jar.basename), jar)
-    return real_context(tool_files = tool_files, inputs = inputs, options = {"args": ["max"]})
+    return real_context(tool_files = tool_files, inputs = inputs, classpath = jvm_classpath(target[JavaInfo], owned, extra), options = {"args": ["max"]})
 
 def jvm_check_hook(tool):
     """Returns the context hook that hands one JvmCheckInfo tool's log to the runner."""

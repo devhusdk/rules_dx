@@ -58,6 +58,7 @@ fn dep_lists_stage_each_exec_once_and_skip_source_execs() {
     let entry = RequestTool {
         args: Vec::new(),
         binary: None,
+        classpath_lists: Vec::new(),
         config_rel: None,
         dep_lists: vec![scan, pkg],
         dialect: None,
@@ -94,6 +95,7 @@ fn directory_tool_files_are_staged_file_by_file_in_sorted_order() {
     let entry = RequestTool {
         args: Vec::new(),
         binary: None,
+        classpath_lists: Vec::new(),
         config_rel: None,
         dep_lists: Vec::new(),
         dialect: None,
@@ -119,6 +121,121 @@ fn directory_tool_files_are_staged_file_by_file_in_sorted_order() {
     );
 }
 
+fn jar(role: ClasspathRole, owner: &str, short_path: &str, exec: &str) -> ClasspathJar {
+    ClasspathJar {
+        exec: exec.to_owned(),
+        owner: owner.to_owned(),
+        role,
+        short_path: short_path.to_owned(),
+    }
+}
+
+#[test]
+fn auxiliary_classpath_keeps_full_jars_and_drops_their_header_jars() {
+    use ClasspathRole::{Compile, Extra, Owned, Runtime};
+    let jars = [
+        jar(Owned, "//app:app", "app/libapp.jar", "bin/app/libapp.jar"),
+        // The target's own jar on its runtime classpath, and its own header jar.
+        jar(Runtime, "//app:app", "app/libapp.jar", "bin/app/libapp.jar"),
+        jar(Compile, "//app:app", "app/libapp-hjar.jar", "bin/app/libapp-hjar.jar"),
+        jar(Runtime, "//dep:dep", "dep/libdep.jar", "bin/dep/libdep.jar"),
+        // Header jars of a runtime library, named by key under another owner.
+        jar(Compile, "//other:hjar", "dep/libdep-hjar.jar", "bin/dep/libdep-hjar.jar"),
+        jar(Compile, "//other:ijar", "dep/libdep-ijar.jar", "bin/dep/libdep-ijar.jar"),
+        jar(Compile, "//other:header", "dep/header_libdep.jar", "bin/dep/header_libdep.jar"),
+        // An interface jar in another directory, named by its owner.
+        jar(Runtime, "//imp:guava", "../maven/guava.jar", "external/maven/guava.jar"),
+        jar(Compile, "//imp:guava", "imp/_ijar/guava-ijar.jar", "bin/imp/_ijar/guava-ijar.jar"),
+        // A compile-only library has no full jar to prefer.
+        jar(Compile, "//api:api", "api/libapi-hjar.jar", "bin/api/libapi-hjar.jar"),
+        jar(Compile, "", "neverlink.jar", "neverlink.jar"),
+        jar(Extra, "", "sdk/android.jar", "external/sdk/android.jar"),
+        jar(Extra, "//dep:dep", "dep/libdep.jar", "bin/dep/libdep.jar"),
+        jar(Extra, "//app:app", "app/libapp.jar", "bin/app/libapp.jar"),
+    ];
+    assert_eq!(
+        auxiliary_classpath("spotbugs", &jars),
+        [
+            ("dx-spotbugs/aux/0-libapi-hjar.jar", "bin/api/libapi-hjar.jar"),
+            ("dx-spotbugs/aux/1-libdep.jar", "bin/dep/libdep.jar"),
+            ("dx-spotbugs/aux/2-guava.jar", "external/maven/guava.jar"),
+            ("dx-spotbugs/aux/3-android.jar", "external/sdk/android.jar"),
+            ("dx-spotbugs/aux/4-neverlink.jar", "neverlink.jar"),
+        ]
+        .map(|(rel, exec)| (rel.to_owned(), exec.to_owned()))
+    );
+}
+
+#[test]
+fn auxiliary_classpath_reads_roles_in_order_whatever_the_line_order() {
+    use ClasspathRole::{Compile, Runtime};
+    let jars = [
+        jar(Compile, "//dep:dep", "dep/libdep-hjar.jar", "bin/dep/libdep-hjar.jar"),
+        jar(Runtime, "//dep:dep", "dep/libdep.jar", "bin/dep/libdep.jar"),
+    ];
+    assert_eq!(
+        auxiliary_classpath("scalafix", &jars),
+        [(
+            "dx-scalafix/aux/0-libdep.jar".to_owned(),
+            "bin/dep/libdep.jar".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn classpath_lists_stage_the_deduped_auxiliary_jars() {
+    let dir = dx_test_scratch::tempdir("dx-quality-");
+    let full = dir.path().join("libdep.jar");
+    fs::write(&full, b"full").expect("file");
+    let header = dir.path().join("libdep-hjar.jar");
+    fs::write(&header, b"header").expect("file");
+    let list = dir.path().join("classpath.txt");
+    fs::write(
+        &list,
+        format!(
+            "runtime\t//dep:dep\tdep/libdep.jar\t{full}\ncompile\t//dep:dep\tdep/libdep-hjar.jar\t{header}\n",
+            full = full.display(),
+            header = header.display(),
+        ),
+    )
+    .expect("list");
+    let entry = RequestTool {
+        args: Vec::new(),
+        binary: None,
+        classpath_lists: vec![list],
+        config_rel: None,
+        dep_lists: Vec::new(),
+        dialect: None,
+        edition: None,
+        env: Vec::new(),
+        file_lists: Vec::new(),
+        files: Vec::new(),
+        path_tools: Vec::new(),
+        search_paths: Vec::new(),
+        upstream: vec![PathBuf::from("out/spotbugs.diag")],
+    };
+    let tool = real_tool("spotbugs", &entry, None, &SourcePaths::default()).expect("tool");
+    assert_eq!(
+        tool.tool_files,
+        [("dx-spotbugs/aux/0-libdep.jar".to_owned(), b"full".to_vec())]
+    );
+    for bad in [
+        "runtime\t//dep:dep\tdep/libdep.jar\n",
+        "source\t\ta.jar\ta.jar\n",
+        "runtime\t\t\ta.jar\n",
+    ] {
+        let path = dir.path().join("bad.txt");
+        fs::write(&path, bad).expect("list");
+        match read_classpath_list("spotbugs", &path) {
+            Err(RunnerError::UnreadableToolFile { detail, tool, .. }) => {
+                assert_eq!(tool, "spotbugs");
+                assert!(detail.contains("role<TAB>owner"), "{detail}");
+            }
+            other => panic!("a malformed classpath line {bad:?} must fail: {other:?}"),
+        }
+    }
+}
+
 #[test]
 fn file_lists_stage_each_rel_once_and_skip_sources() {
     let dir = dx_test_scratch::tempdir("dx-quality-");
@@ -139,6 +256,7 @@ fn file_lists_stage_each_rel_once_and_skip_sources() {
     let entry = RequestTool {
         args: Vec::new(),
         binary: None,
+        classpath_lists: Vec::new(),
         config_rel: None,
         dep_lists: Vec::new(),
         dialect: None,
@@ -267,6 +385,7 @@ fn request_tools_become_real_tools() {
     let entry = RequestTool {
         args: Vec::new(),
         binary: Some(PathBuf::from("bin/ruff")),
+        classpath_lists: Vec::new(),
         config_rel: Some("ruff.toml".to_owned()),
         dep_lists: Vec::new(),
         dialect: None,
@@ -304,6 +423,7 @@ fn request_tools_become_real_tools() {
     let upstream_only = RequestTool {
         args: Vec::new(),
         binary: None,
+        classpath_lists: Vec::new(),
         config_rel: None,
         dep_lists: Vec::new(),
         dialect: None,

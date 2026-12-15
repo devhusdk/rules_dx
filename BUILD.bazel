@@ -890,6 +890,7 @@ filegroup(
         "//patches/avro-cpp:module_srcs",
         "//patches/bazel_lib:module_srcs",
         "//patches/bazel_linux_packages:module_srcs",
+        "//patches/bazel_skylib:module_srcs",
         "//patches/capnproto:module_srcs",
         "//patches/cxx-qt-gen:module_srcs",
         "//patches/elfutils:module_srcs",

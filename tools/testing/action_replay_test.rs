@@ -75,23 +75,37 @@ mod tests {
             .map_err(|err| err.to_string())
     }
 
-    fn xcode_env(vars: &Map<String, Value>) -> Result<Vec<(&'static str, String)>, String> {
+    fn xcode_env(
+        vars: &Map<String, Value>,
+        argv: &[String],
+    ) -> Result<Vec<(&'static str, String)>, String> {
         let mut env = Vec::new();
-        if !vars.contains_key("XCODE_VERSION_OVERRIDE") {
+        let xcode_tool = argv.iter().any(|arg| arg.contains("__BAZEL_XCODE_"));
+        if !xcode_tool && !vars.contains_key("XCODE_VERSION_OVERRIDE") {
             return Ok(env);
         }
         let developer_dir = stdout_line(Command::new("/usr/bin/xcode-select").arg("--print-path"))?;
-        if let (Some(platform), Some(version)) = (
+        let sdk = match (
             vars.get("APPLE_SDK_PLATFORM"),
             vars.get("APPLE_SDK_VERSION_OVERRIDE"),
         ) {
-            let sdk = format!("{}{}", text(platform).to_ascii_lowercase(), text(version));
+            (Some(platform), Some(version)) => Some(format!(
+                "{}{}",
+                text(platform).to_ascii_lowercase(),
+                text(version)
+            )),
+            _ => xcode_tool.then(|| "macosx".to_owned()),
+        };
+        if let Some(sdk) = sdk {
             let sdkroot = stdout_line(
                 Command::new("/usr/bin/xcrun")
                     .env("DEVELOPER_DIR", &developer_dir)
                     .args(["--sdk", &sdk, "--show-sdk-path"]),
             )?;
             env.push(("SDKROOT", sdkroot));
+        }
+        if xcode_tool && !vars.contains_key("ZERO_AR_DATE") {
+            env.push(("ZERO_AR_DATE", "1".to_owned()));
         }
         env.push(("DEVELOPER_DIR", developer_dir));
         Ok(env)
@@ -184,10 +198,10 @@ mod tests {
                 let _args = command.args(rest);
             }
         }
-        if let Some(vars) = action["env"].as_object() {
-            let _env = command.envs(vars.iter().map(|(key, value)| (key, text(value))));
-            let _xcode = command.envs(xcode_env(vars)?);
-        }
+        let no_vars = Map::new();
+        let vars = action["env"].as_object().unwrap_or(&no_vars);
+        let _env = command.envs(vars.iter().map(|(key, value)| (key, text(value))));
+        let _xcode = command.envs(xcode_env(vars, &argv)?);
         let _ran = run_checked(&mut command, DEFAULT_TIMEOUT).map_err(|err| err.to_string())?;
         outputs
             .into_iter()

@@ -234,6 +234,6 @@ mod tests {
                 "shard.ir.pb",
             ],
         );
-        expect_failure(dir, &run, "cannot read rustdoc JSON 'missing.json'");
+        expect_failure(dir, &run, "cannot read missing.json: ");
     }
 }

@@ -1,9 +1,13 @@
 package ownership
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 func TestNames(t *testing.T) {
@@ -165,6 +169,43 @@ func TestRelativeTo(t *testing.T) {
 	} {
 		if got := relativeTo(c.owner, c.dir); got != c.want {
 			t.Errorf("relativeTo(%q, %q) = %q, want %q", c.owner, c.dir, got, c.want)
+		}
+	}
+}
+
+func TestLockCheckRulesOwner(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{"", "php", "jvm", "phpx"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, dir, "BUILD.bazel"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := &config.Config{RepoRoot: root, ValidBuildFileNames: []string{"BUILD.bazel"}}
+	sets := []lockSet{
+		{Dir: "php", Ecosystem: "composer", Name: "web"},
+		{Dir: "jvm/scala3", Ecosystem: "maven", Name: "scala3"},
+		{Dir: ".", Ecosystem: "cabal", Name: "hackage"},
+	}
+	for _, tc := range []struct{ rel, want, dir string }{
+		{"", "hackage_lock_check", ""},
+		{"php", "web_lock_check", ""},
+		{"jvm", "scala3_lock_check", "scala3"},
+		{"phpx", "", ""},
+		{"jvm/scala3", "", ""},
+	} {
+		rules := lockCheckRules(language.GenerateArgs{Config: c, Rel: tc.rel}, sets)
+		var got, dir string
+		if len(rules) > 1 {
+			t.Errorf("%q: %d rules, want at most 1", tc.rel, len(rules))
+		}
+		if len(rules) > 0 {
+			got, dir = rules[0].Name(), rules[0].AttrString("dir")
+		}
+		if got != tc.want || dir != tc.dir {
+			t.Errorf("%q: got %q dir %q, want %q dir %q", tc.rel, got, dir, tc.want, tc.dir)
 		}
 	}
 }

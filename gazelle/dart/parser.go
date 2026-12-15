@@ -28,19 +28,20 @@ func ParseDirectives(content []byte) ([]Directive, error) {
 	var out []Directive
 	for _, c := range tree.Root.Children() {
 		typ := tree.Type(c)
-		if strings.Contains(typ, "comment") || strings.Contains(typ, "script") {
+		if strings.Contains(typ, "comment") || strings.Contains(typ, "script") || typ == "annotation" {
 			continue
 		}
 		if typ == "ERROR" || c.HasError() {
 			return nil, fmt.Errorf("syntax error in the directives at byte %d", c.StartByte())
 		}
-		kind := firstWord(tree.Text(c))
+		text := directiveText(tree, c)
+		kind := firstWord(text)
 		if !directiveKeywords[kind] {
 			return out, nil
 		}
 		isPartOf := false
 		if kind == "part" {
-			isPartOf = strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(tree.Text(c)), "part")), "of")
+			isPartOf = strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), "part")), "of")
 		}
 		if kind == "library" || isPartOf {
 			continue
@@ -57,6 +58,16 @@ func ParseDirectives(content []byte) ([]Directive, error) {
 		}
 	}
 	return out, nil
+}
+
+func directiveText(tree *treesitter.Tree, n *treesitter.Node) string {
+	text := tree.Text(n)
+	for _, c := range n.Children() {
+		if typ := tree.Type(c); typ != "annotation" && !strings.Contains(typ, "comment") {
+			return text[c.StartByte()-n.StartByte():]
+		}
+	}
+	return text
 }
 
 func firstWord(s string) string {
@@ -77,7 +88,7 @@ func directiveURIs(tree *treesitter.Tree, n *treesitter.Node) ([]string, error) 
 		for _, c := range n.Children() {
 			typ := tree.Type(c)
 			switch {
-			case strings.Contains(typ, "comment"):
+			case strings.Contains(typ, "comment"), typ == "annotation":
 			case typ == "string_literal":
 				if !prevEq {
 					u, e := decodeString(tree.Text(c))

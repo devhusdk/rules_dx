@@ -7,15 +7,19 @@ import (
 
 func TestParseDirectives(t *testing.T) {
 	src := `// header comment
+@TestOn('vm')
 library foo;
 
+@deprecated
 import 'package:a/a.dart' as a show X hide Y;
 import "dart:io" deferred as io;
 import r'package:b/b.dart'
     if (dart.library.html) 'package:c/c.dart'
     if (dart.library.io) '''package:d/d.dart''';
 /* import 'package:ignored/x.dart'; */
+@Deprecated('use y')
 export 'src/x.dart' show Q;
+@a.b
 part 'x.g.dart';
 part of 'y.dart';
 

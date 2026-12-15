@@ -206,9 +206,8 @@ pub struct TestEventScan(TestScan);
 
 impl fmt::Debug for TestEventScan {
     #[inline]
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("TestEventScan")
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TestEventScan")
             .field("results", &self.0.pending.len())
             .field("summaries", &self.0.summaries.len())
             .finish()

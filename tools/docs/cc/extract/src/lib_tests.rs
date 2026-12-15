@@ -255,7 +255,15 @@ fn numbers_ids_that_collide() {
 
 #[test]
 fn rejects_empty_and_bad_input() {
-    let cases: [(&[&str], &str, &str, &str, fn(&CcExtractError) -> bool, &str); 7] = [
+    type Case<'a> = (
+        &'a [&'a str],
+        &'a str,
+        &'a str,
+        &'a str,
+        fn(&CcExtractError) -> bool,
+        &'a str,
+    );
+    let cases: [Case<'_>; 7] = [
         (
             &[NAMESPACE_XML],
             MANIFEST,

@@ -416,7 +416,6 @@ pub fn resolve_affected(
                 repos,
                 base,
                 &users,
-                workspace,
                 runner,
                 startup_options,
                 &mut widened,

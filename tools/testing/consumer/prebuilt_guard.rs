@@ -33,7 +33,7 @@ pub struct BundleTool {
     pub name: String,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct GuardConsumer {
     pub commands: Vec<String>,
     pub consumer: Value,

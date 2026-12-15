@@ -300,7 +300,7 @@ fn chained(plan: &AffectedPlan, changed: &HashSet<&str>, target: &str, chain: &C
                 entry.repos.iter().any(|owner| {
                     origin
                         .strip_prefix(owner.as_str())
-                        .is_some_and(|rest| rest.starts_with("//"))
+                        .is_some_and(|tail| tail.starts_with("//"))
                 })
             })
             .map_or_else(

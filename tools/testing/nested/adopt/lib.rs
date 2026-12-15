@@ -95,7 +95,7 @@ pub mod compose {
                     .ok_or_else(|| format!("{}: not a UTF-8 name", path.display()))?;
                 let text = fs::read_to_string(&path)
                     .map_err(|error| format!("{}: {error}", path.display()))?;
-                files
+                let _unused = files
                     .entry(format!("{USER_PATCHES_DIR}/{name}"))
                     .or_insert(text);
             }

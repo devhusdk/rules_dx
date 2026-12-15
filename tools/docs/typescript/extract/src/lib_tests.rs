@@ -200,10 +200,10 @@ fn a_dangling_re_export_is_an_error() {
         "flags": {}, "target": 99_i32
     });
     let error = convert(&project(&json!([alias])), &settings()).expect_err("no target");
-    let TypescriptExtractError::UnresolvedReexport { ref alias } = error else {
+    let TypescriptExtractError::UnresolvedReexport { alias: ref name } = error else {
         panic!("{error:?}");
     };
-    assert_eq!(alias, "resize");
+    assert_eq!(name, "resize");
 }
 
 #[test]
@@ -359,7 +359,8 @@ fn a_wrong_or_missing_schema_version_fails() {
 
 #[test]
 fn malformed_and_empty_extractions_fail() {
-    let cases: [(String, fn(&TypescriptExtractError) -> bool); 3] = [
+    type Case = (String, fn(&TypescriptExtractError) -> bool);
+    let cases: [Case; 3] = [
         ("{not json".to_owned(), |error| {
             matches!(*error, TypescriptExtractError::Malformed(_))
         }),

@@ -314,19 +314,19 @@ fn namespace_segments(path: &str) -> Vec<&str> {
 fn qualified(object: &Object, name: &str) -> String {
     let mut segments: Vec<String> = namespace_segments(&object.namespace)
         .into_iter()
-        .map(documentation_ir::escape_segment)
+        .map(escape_segment)
         .collect();
     if object.kind == Type::Method && object.singleton {
         segments.push("self".to_owned());
     }
-    segments.push(documentation_ir::escape_segment(name));
+    segments.push(escape_segment(name));
     segments.join(".")
 }
 
 fn namespace_qualified(path: &str) -> String {
     namespace_segments(path)
         .into_iter()
-        .map(documentation_ir::escape_segment)
+        .map(escape_segment)
         .collect::<Vec<_>>()
         .join(".")
 }

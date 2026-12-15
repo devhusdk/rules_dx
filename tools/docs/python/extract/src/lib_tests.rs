@@ -216,6 +216,7 @@ fn ids_escape_unusual_characters() {
 
 #[test]
 fn failures_are_rejected() {
+    type Case<'a> = (&'a str, &'a str, fn(&PythonExtractError) -> bool, &'a str);
     let format = edited(|doc| doc["format"] = json!(2u64));
     let module = edited(|doc| doc["module"]["path"] = json!("elsewhere"));
     let empty = edited(|doc| doc["module"]["members"] = json!({}));
@@ -230,7 +231,7 @@ fn failures_are_rejected() {
         doc["module"]["members"]["LIMIT"]["relative_package_filepath"] = json!("../escape.py");
     });
     let headless = edited(|doc| drop(doc.as_object_mut().unwrap().remove("griffe")));
-    let cases: [(&str, &str, fn(&PythonExtractError) -> bool, &str); 9] = [
+    let cases: [Case<'_>; 9] = [
         (
             "{",
             "mylib",

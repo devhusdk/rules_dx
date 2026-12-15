@@ -135,12 +135,12 @@ pub(super) fn widen_toolchain_users(
     repos: &BTreeSet<String>,
     base: &Baseline,
     users: &Users<'_>,
-    workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
     widened: &mut Vec<WidenedScope>,
     targets: &mut Vec<String>,
 ) {
+    let workspace = users.workspace;
     let resolved =
         changed_toolchains(repos, base, workspace, runner, startup_options).and_then(|changed| {
             let types: Vec<String> = changed

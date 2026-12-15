@@ -696,7 +696,6 @@ fn rc_words(line: &str) -> Vec<String> {
         }
         match quote {
             Some(open) if ch == open => quote = None,
-            Some(_) => word.push(ch),
             None if ch == '#' => break,
             None if matches!(ch, '"' | '\'') => quote = Some(ch),
             None if matches!(ch, ' ' | '\t' | '\r' | '\n') => {
@@ -704,7 +703,7 @@ fn rc_words(line: &str) -> Vec<String> {
                     words.push(core::mem::take(&mut word));
                 }
             }
-            None => word.push(ch),
+            _ => word.push(ch),
         }
     }
     if !word.is_empty() {

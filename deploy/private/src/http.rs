@@ -160,7 +160,7 @@ mod tests {
         let scratch = scratch_dir();
         let src = scratch.path().join(name);
         fs::write(&src, payload).expect("payload");
-        let mut file = fs::File::open(&src).expect("open payload");
+        let mut file = File::open(&src).expect("open payload");
         let mut part = multipart_form(fields, field, name, &mut file, &src).expect("multipart");
         let mut body = Vec::new();
         let _unused = part.file.read_to_end(&mut body).expect("body");
@@ -224,14 +224,15 @@ mod tests {
             source,
         };
         let mut sink = Vec::new();
-        let copied = copy_unless_found(&mut payload.as_slice(), &mut sink, needle, read, write)
-            .expect("copy");
-        assert!(!copied);
+        let copied_with_needle =
+            copy_unless_found(&mut payload.as_slice(), &mut sink, needle, read, write)
+                .expect("copy");
+        assert!(!copied_with_needle);
         sink.clear();
         let clean = vec![b'y'; MULTIPART_CHUNK + 3];
-        let copied =
+        let copied_clean =
             copy_unless_found(&mut clean.as_slice(), &mut sink, needle, read, write).expect("copy");
-        assert!(copied);
+        assert!(copied_clean);
         assert_eq!(sink, clean);
     }
 

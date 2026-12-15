@@ -549,11 +549,11 @@ mod tests {
                 .starts_with(&format!("rubygems_deploy: cannot read {}: ", gem.display())),
             "{error}"
         );
-        let mut outer = dx_archive::TarWriter::new();
-        outer
+        let mut not_gzip = dx_archive::TarWriter::new();
+        not_gzip
             .add_file("data.tar.gz", b"not gzip", 0o644)
             .expect("outer");
-        fs::write(&gem, outer.finish_tar().expect("tar")).expect("gem");
+        fs::write(&gem, not_gzip.finish_tar().expect("tar")).expect("gem");
         let error_gzip = gem_file_list(&gem).expect_err("data.tar.gz is not gzip");
         assert!(
             error_gzip
@@ -561,9 +561,11 @@ mod tests {
                 .starts_with(&format!("rubygems_deploy: cannot read {}: ", gem.display())),
             "{error_gzip}"
         );
-        let mut outer = dx_archive::TarWriter::new();
-        outer.add_file("metadata.gz", b"x\n", 0o644).expect("outer");
-        fs::write(&gem, outer.finish_tar().expect("tar")).expect("gem");
+        let mut no_data = dx_archive::TarWriter::new();
+        no_data
+            .add_file("metadata.gz", b"x\n", 0o644)
+            .expect("outer");
+        fs::write(&gem, no_data.finish_tar().expect("tar")).expect("gem");
         let error_inner = gem_file_list(&gem).expect_err("no data archive");
         assert!(
             matches!(error_inner, RubygemsError::NoDataArchive { .. }),

@@ -21,13 +21,15 @@ def check(listed: Path) -> int:
         return 0
     version = f"{sys.version_info.major}.{sys.version_info.minor}"
     report = [
-        f"stdlib_modules.txt drifted from Python {version}; regenerate with: "
-        "bazel run //gazelle/python:stdlib_dump > gazelle/python/stdlib_modules.txt",
+        (
+            f"stdlib_modules.txt drifted from Python {version}; regenerate with: "
+            "bazel run //gazelle/python:stdlib_dump > gazelle/python/stdlib_modules.txt"
+        ),
     ]
     report += [f"missing: {name}" for name in missing]
     report += [f"extra: {name}" for name in extra]
     sys.stderr.write(lines(report))
-    out = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
+    out = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR", "")
     if out:
         Path(out, "stdlib_modules.txt").write_text(
             lines(want), encoding="utf-8", newline="\n"

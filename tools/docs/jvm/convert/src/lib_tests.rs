@@ -141,6 +141,7 @@ fn generated_sources_keep_their_flag_and_repo_relative_path() {
 
 #[test]
 fn bad_inputs_are_rejected() {
+    type Case<'a> = (Value, fn(&JvmConvertError) -> bool, &'a str);
     let one = |item: Value| doc(json!([item]));
     let mut wrong_format = full();
     wrong_format["format"] = json!(2u64);
@@ -157,7 +158,7 @@ fn bad_inputs_are_rejected() {
         sym("a.X", "class", Value::Null, ""),
         sym("a.X", "interface", Value::Null, "")
     ]));
-    let cases: [(Value, fn(&JvmConvertError) -> bool, &str); 12] = [
+    let cases: [Case<'_>; 12] = [
         (
             wrong_format,
             |error| {
@@ -359,10 +360,14 @@ fn kotlin_rejects_foreign_kinds_and_duplicate_overloads() {
     };
     assert_eq!(language, "kotlin");
     let method_error = run_kotlin(&one(sym("a.X", "method", json!([]), ""))).expect_err("method");
-    let JvmConvertError::KindNotForLanguage { ref language, .. } = method_error else {
+    let JvmConvertError::KindNotForLanguage {
+        language: ref method_language,
+        ..
+    } = method_error
+    else {
         panic!("{method_error:?}");
     };
-    assert_eq!(language, "kotlin");
+    assert_eq!(method_language, "kotlin");
     let twice = kotlin_doc(json!([
         sym("a.f", "function", json!(["Int"]), ""),
         sym("a.f", "function", json!(["Int"]), "")

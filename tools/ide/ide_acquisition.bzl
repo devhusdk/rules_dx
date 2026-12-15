@@ -1,9 +1,9 @@
 """Shared IDE acquisition test macro."""
 
-load("//rust:defs.bzl", "rust_test")
+load("//core:native_test.bzl", "native_test")
 
 def ide_acquisition_test(name, binary, expected, version_args = None, binary_two = None, expected_two = None, version_args_two = None, size = "small", timeout = "short", **kwargs):
-    """Declares a test that runs binary, and binary_two if given, and finds the expected word in each output."""
+    """Declares a test that runs binary, and binary_two if given, through the shared checker and finds the expected word in each output."""
     if " " in expected:
         fail("ide_acquisition_test: expected must be one word")
     env = {
@@ -19,11 +19,10 @@ def ide_acquisition_test(name, binary, expected, version_args = None, binary_two
         env["DX_IDE_BIN_TWO"] = "$(rootpath %s)" % binary_two
         env["DX_IDE_EXPECTED_TWO"] = expected_two
         data.append(binary_two)
-    rust_test(
+    native_test(
         name = name,
-        srcs = [Label("//tools/ide:ide_acquisition_test.rs")],
+        src = Label("//tools/ide:ide_acquisition_check"),
         data = data,
-        deps = [Label("//tools/testing:dx_testing")],
         env = env,
         size = size,
         timeout = timeout,

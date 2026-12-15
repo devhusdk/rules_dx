@@ -1,6 +1,6 @@
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -14,9 +14,19 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-exports_files(
-    ["ide_acquisition_test.rs"],
-    visibility = ["//visibility:public"],
+rust_binary(
+    name = "ide_acquisition_check",
+    testonly = True,
+    srcs = ["ide_acquisition_check.rs"],
+    crate_root = "ide_acquisition_check.rs",
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "ide_acquisition_check_test",
+    size = "small",
+    crate = ":ide_acquisition_check",
+    deps = ["//tools/testing:dx_testing"],
 )
 
 rust_test(

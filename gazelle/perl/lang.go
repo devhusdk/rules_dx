@@ -215,7 +215,7 @@ func moduleSources(args language.GenerateArgs, excludes []string) ([]string, err
 		}
 	}
 	if !claimed(args, excludes, libDir) {
-		err := common.WalkFollow(dirFS(args.Dir), libDir, func(sub string, dir bool) error {
+		err := common.WalkFollowDir(dirFS(args.Dir), libDir, func(sub string, dir bool) error {
 			switch {
 			case dir:
 				if hiddenDir(path.Base(sub)) || claimed(args, excludes, sub) {

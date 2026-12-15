@@ -183,6 +183,20 @@ func TestWalkFollowSkipsDanglingLinks(t *testing.T) {
 	}
 }
 
+func TestWalkFollowDirRejectsFileRoot(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "src"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := WalkFollowDir(os.DirFS(dir), "src", func(string, bool) error { return nil })
+	if err == nil || !strings.Contains(err.Error(), "src") {
+		t.Errorf("err = %v, want an error naming src", err)
+	}
+	if err := WalkFollowDir(os.DirFS(dir), "missing", func(string, bool) error { return nil }); err != nil {
+		t.Errorf("missing root err = %v, want nil", err)
+	}
+}
+
 func TestWalkFollowReturnsCallbackErrors(t *testing.T) {
 	root := linkedTree(t)
 	stop := errors.New("stop")

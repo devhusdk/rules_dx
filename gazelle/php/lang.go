@@ -377,7 +377,7 @@ func testSources(args language.GenerateArgs, excludes []string) ([]string, error
 var dirFS = os.DirFS
 
 func walkTree(args language.GenerateArgs, excludes []string, rel string, keep func(name string) bool, out *[]string) error {
-	return common.WalkFollow(dirFS(args.Dir), rel, func(sub string, dir bool) error {
+	return common.WalkFollowDir(dirFS(args.Dir), rel, func(sub string, dir bool) error {
 		switch {
 		case dir:
 			if hiddenDir(path.Base(sub)) || claimed(args, excludes, sub) {

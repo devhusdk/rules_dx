@@ -19,8 +19,8 @@ _lint_subject = config_subject_rule([real_cc_lint_aspect])
 def _windows_argv_impl(env, target):
     """Checks a Windows target gets a full command line even with compiler_param_file on."""
     info = target[ClangSyntaxInfo]
-    asserts.true(env, len(info.argv) > 0, "want one replay")
-    for argv in info.argv:
+    asserts.true(env, len(info.compiles) > 0, "want one replay")
+    for argv in [compile.argv for compile in info.compiles]:
         for arg in argv:
             asserts.false(env, arg.startswith("@"), "response file in " + str(argv))
         asserts.true(env, "clean.c" in " ".join(argv), "source missing in " + str(argv))
@@ -86,8 +86,9 @@ _sourceless_test = platform_analysistest(
 def _header_only_impl(env, target):
     """Checks a header-only C library parses and clang-tidies each source header as a C header, skipping generated ones."""
     info = target[ClangSyntaxInfo]
+    argv = info.compiles[0].argv
     asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
-    asserts.true(env, ("-xc-header" in info.argv[0] or "/TC" in info.argv[0]), "want a C header parse in " + str(info.argv[0]))
+    asserts.true(env, ("-xc-header" in argv or "/TC" in argv), "want a C header parse in " + str(argv))
     asserts.equals(env, "", info.tidy_error)
     asserts.true(env, len(info.tidy_diagnostics) > 0, "want a clang-tidy replay")
 
@@ -99,9 +100,10 @@ _header_only_test = platform_target_test(
 def _header_only_cpp_impl(env, target):
     """Checks a header-only library with a C++ context parses its .h header as a C++ header."""
     info = target[ClangSyntaxInfo]
+    argv = info.compiles[0].argv
     asserts.equals(env, ["core/quality/testdata/clang_syntax/widget.h"], info.sources)
-    asserts.true(env, ("-xc++-header" in info.argv[0] or "/TP" in info.argv[0]), "want a C++ header parse in " + str(info.argv[0]))
-    asserts.false(env, ("-xc-header" in info.argv[0] or "/TC" in info.argv[0]), "want no C header parse in " + str(info.argv[0]))
+    asserts.true(env, ("-xc++-header" in argv or "/TP" in argv), "want a C++ header parse in " + str(argv))
+    asserts.false(env, ("-xc-header" in argv or "/TC" in argv), "want no C header parse in " + str(argv))
 
 _header_only_cpp_test = platform_target_test(
     _header_only_cpp_impl,
@@ -112,9 +114,10 @@ def _header_only_cpp_std_impl(ctx):
     """Checks a header-only library whose copts select a C++ standard parses its .h header as C++ under that standard."""
     env = analysistest.begin(ctx)
     info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    argv = info.compiles[0].argv
     asserts.equals(env, ["core/quality/testdata/clang_syntax/widget.h"], info.sources)
-    asserts.true(env, ("-xc++-header" in info.argv[0] or "/TP" in info.argv[0]), "want a C++ header parse in " + str(info.argv[0]))
-    asserts.true(env, ("-std=c++17" in info.argv[0] or "/std:c++17" in info.argv[0]), "want the target's C++ standard in " + str(info.argv[0]))
+    asserts.true(env, ("-xc++-header" in argv or "/TP" in argv), "want a C++ header parse in " + str(argv))
+    asserts.true(env, ("-std=c++17" in argv or "/std:c++17" in argv), "want the target's C++ standard in " + str(argv))
     return analysistest.end(env)
 
 _header_only_cpp_std_test = platform_analysistest(
@@ -125,9 +128,10 @@ _header_only_cpp_std_test = platform_analysistest(
 def _header_only_c_api_impl(env, target):
     """Checks a C++ implementation_deps of a dep does not turn a header-only C library into C++."""
     info = target[ClangSyntaxInfo]
+    argv = info.compiles[0].argv
     asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
-    asserts.true(env, ("-xc-header" in info.argv[0] or "/TC" in info.argv[0]), "want a C header parse in " + str(info.argv[0]))
-    asserts.false(env, ("-xc++-header" in info.argv[0] or "/TP" in info.argv[0]), "want no C++ header parse in " + str(info.argv[0]))
+    asserts.true(env, ("-xc-header" in argv or "/TC" in argv), "want a C header parse in " + str(argv))
+    asserts.false(env, ("-xc++-header" in argv or "/TP" in argv), "want no C++ header parse in " + str(argv))
 
 _header_only_c_api_test = platform_target_test(
     _header_only_c_api_impl,

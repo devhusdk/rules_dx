@@ -18,7 +18,7 @@ load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", 
 ClangSyntaxInfo = provider(
     doc = "Syntax-only replays of the compile actions of one C/C++/Objective-C target.",
     fields = {
-        "argv": "list of list of string: the original compile command line per replayed action.",
+        "compiles": "list: the replayed compile action (a Bazel Action or a header parse struct) per replay, whose argv is recomputed on read.",
         "diagnostics": "list of File: compiler stderr, one per replayed compile action.",
         "drivers": "list of File: the compiler driver style (gnu, msvc or unknown), one per replayed action.",
         "envs": "list of dict: the compile action environment per replayed action.",
@@ -509,7 +509,7 @@ def _clang_syntax_impl(target, ctx):
             tidy_disabled = profile.disabled_checks
     else:
         tidy_error = "clang_syntax: %s has no clang_tidy config; bind a clang_tidy_config or a policy with the dx base" % target.label
-    argvs = []
+    compiles = []
     envs = []
     inputs = []
     sources = []
@@ -615,7 +615,9 @@ def _clang_syntax_impl(target, ctx):
                 )
             tidy_diagnostics.append(tidy_log)
             tidy_sources.append(src)
-        argvs.append(list(argv))
+        # The action, not a copy of its argv: Bazel already keeps the action, and a
+        # retained argv copy costs every compile its whole command line in memory.
+        compiles.append(action)
         envs.append(base_env)
         inputs.append(all_inputs)
         sources.append(src)
@@ -623,7 +625,7 @@ def _clang_syntax_impl(target, ctx):
         statuses.append(status)
         drivers.append(driver)
     return [
-        ClangSyntaxInfo(argv = argvs, envs = envs, inputs = inputs, sources = sources, diagnostics = diagnostics, drivers = drivers, statuses = statuses, tidy_config = tidy_config, tidy_diagnostics = tidy_diagnostics, tidy_sources = tidy_sources, tidy_disabled_checks = tidy_disabled, tidy_error = tidy_error, tidy_inputs = tidy_inputs),
+        ClangSyntaxInfo(compiles = compiles, envs = envs, inputs = inputs, sources = sources, diagnostics = diagnostics, drivers = drivers, statuses = statuses, tidy_config = tidy_config, tidy_diagnostics = tidy_diagnostics, tidy_sources = tidy_sources, tidy_disabled_checks = tidy_disabled, tidy_error = tidy_error, tidy_inputs = tidy_inputs),
         OutputGroupInfo(clang_syntax = depset(diagnostics + statuses + drivers), clang_tidy = depset(tidy_diagnostics)),
     ]
 

@@ -7,7 +7,7 @@ use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner, SeedRepo
 use crate::args::BuildMode;
 use crate::plan;
 
-const GRAPH_VERBS: [&str; 3] = ["query", "cquery", "aquery"];
+const REPOSITORY_VERBS: [&str; 4] = ["query", "cquery", "aquery", "mod"];
 
 pub struct RepositoryOptionsQuery<'runner> {
     inner: &'runner dyn QueryRunner,
@@ -102,7 +102,8 @@ pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<Strin
         .take_while(|arg| *arg != "--")
         .cloned()
         .collect();
-    if !GRAPH_VERBS.contains(&verb) || options.is_empty() || fetch_options(&present) == options {
+    if !REPOSITORY_VERBS.contains(&verb) || options.is_empty() || fetch_options(&present) == options
+    {
         return argv.to_vec();
     }
     argv.iter()
@@ -145,13 +146,13 @@ mod tests {
     ];
 
     #[test]
-    fn graph_verbs_gain_the_fetch_options_after_the_verb() {
+    fn repository_verbs_gain_the_fetch_options_after_the_verb() {
         let options = fetch_options(&strings(&USER));
         assert_eq!(
             options,
             strings(&["--lockfile_mode=error", "--config=ci", "--repo_env", "A=1"])
         );
-        for verb in GRAPH_VERBS {
+        for verb in REPOSITORY_VERBS {
             let argv = strings(&[
                 "bazel",
                 "--output_base=/o",
@@ -176,6 +177,25 @@ mod tests {
                 ])
             );
         }
+    }
+
+    #[test]
+    fn module_commands_resolve_with_the_options_the_graph_query_uses() {
+        let fake = FakeQuery::new(vec![FakeQuery::ok("{}"), FakeQuery::ok("")]);
+        let runner = RepositoryOptionsQuery::new(&fake, &strings(&USER));
+        let graph = strings(&["bazel", "query", "--", "//a"]);
+        let mapping = strings(&["bazel", "mod", "dump_repo_mapping", ""]);
+        for argv in [&mapping, &graph] {
+            drop(runner.run_query(argv, Path::new("/w")).expect("ran"));
+        }
+        let options = |argv: &[String]| {
+            let at = argv.iter().skip(1).position(|arg| !arg.starts_with('-'));
+            fetch_options(&argv[at.map_or(argv.len(), |at| at + 2)..])
+        };
+        let calls = fake.calls();
+        assert_eq!(options(&calls[0].0), options(&calls[1].0));
+        assert_eq!(options(&calls[0].0), fetch_options(&strings(&USER)));
+        assert!(calls[0].0.ends_with(&strings(&["dump_repo_mapping", ""])));
     }
 
     #[test]

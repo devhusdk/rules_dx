@@ -294,15 +294,7 @@ impl PersistentGraphQuery<'_> {
     ) -> io::Result<Completed> {
         let first = run()?;
         let query = start.elapsed();
-        let completed = complete(
-            self.inner,
-            argv,
-            &self.build_options,
-            cwd,
-            run,
-            first,
-            asked,
-        )?;
+        let completed = complete(self.inner, argv, &self.build_options, cwd, first, asked)?;
         *self.timing.borrow_mut() = Some(GraphTiming {
             closure: start.elapsed().saturating_sub(query),
             fetched: completed.fetched,

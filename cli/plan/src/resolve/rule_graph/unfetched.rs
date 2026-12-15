@@ -1,7 +1,8 @@
 use super::packages_argv;
 use super::records::json_records;
+use super::unloaded::broken_packages;
 use crate::resolve::graph_cache::loads_query;
-use crate::resolve::{QueryResult, QueryRunner};
+use crate::resolve::{QueryResult, QueryRunner, fetch_options};
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -119,11 +120,13 @@ fn launcher_head(argv: &[String]) -> Option<&[String]> {
 fn mod_output(
     runner: &dyn QueryRunner,
     head: &[String],
+    options: &[String],
     command: &[&str],
     cwd: &Path,
 ) -> io::Result<Option<String>> {
     let mut argv = head.to_vec();
     argv.push("mod".to_owned());
+    argv.extend(options.iter().cloned());
     argv.extend(command.iter().map(|arg| (*arg).to_owned()));
     let result = runner.run_query(&argv, cwd)?;
     Ok(String::from_utf8(result.stdout)
@@ -159,14 +162,16 @@ fn labels_in(value: &Value, out: &mut Vec<String>) {
 fn definitions(
     runner: &dyn QueryRunner,
     head: &[String],
+    options: &[String],
     cwd: &Path,
 ) -> io::Result<Option<Definitions>> {
-    let Some(mapping) = mod_output(runner, head, &["dump_repo_mapping", ""], cwd)? else {
+    let Some(mapping) = mod_output(runner, head, options, &["dump_repo_mapping", ""], cwd)? else {
         return Ok(None);
     };
     let Some(repos) = mod_output(
         runner,
         head,
+        options,
         &["show_repo", "--all_repos", "--output=streamed_jsonproto"],
         cwd,
     )?
@@ -225,12 +230,13 @@ fn is_module(repo: &str) -> bool {
 fn module_mappings(
     runner: &dyn QueryRunner,
     head: &[String],
+    options: &[String],
     cwd: &Path,
     repos: &[&String],
 ) -> io::Result<HashMap<String, Vec<String>>> {
     let mut command = vec!["dump_repo_mapping"];
     command.extend(repos.iter().map(|repo| repo.as_str()));
-    let Some(text) = mod_output(runner, head, &command, cwd)? else {
+    let Some(text) = mod_output(runner, head, options, &command, cwd)? else {
         return Ok(HashMap::new());
     };
     Ok(repos
@@ -333,12 +339,55 @@ fn known_in(result: &QueryResult, defs: &Definitions) -> Option<Known> {
     Some(known)
 }
 
+fn closure_of(
+    runner: &dyn QueryRunner,
+    argv: &[String],
+    cwd: &Path,
+    labels: &BTreeSet<String>,
+) -> io::Result<QueryResult> {
+    let mut file = tempfile::NamedTempFile::new()?;
+    file.write_all(loads_query(&format!("deps({})", quoted_set(labels))).as_bytes())?;
+    runner.run_query(&packages_argv(argv, file.path()), cwd)
+}
+
+fn unreached(
+    known: &Known,
+    unfetched: &BTreeSet<String>,
+    cwd: &Path,
+    stderr: &[u8],
+) -> BTreeSet<String> {
+    let mut labels: BTreeSet<String> = unfetched
+        .iter()
+        .filter_map(|repo| known.referenced.get(repo))
+        .flatten()
+        .filter(|label| !known.nodes.contains(*label))
+        .cloned()
+        .collect();
+    labels.extend(
+        broken_packages(cwd, stderr)
+            .into_iter()
+            .flatten()
+            .map(|package| format!("//{package}:all")),
+    );
+    labels
+}
+
+fn unseen_lines(seen: &[u8], more: &[u8]) -> Vec<u8> {
+    let lines = |text| <[u8]>::split(text, |byte| *byte == b'\n');
+    let seen: HashSet<&[u8]> = lines(seen).collect();
+    let mut out = Vec::new();
+    for line in lines(more).filter(|line| !line.is_empty() && !seen.contains(line)) {
+        out.extend_from_slice(line);
+        out.push(b'\n');
+    }
+    out
+}
+
 pub(crate) fn complete(
     runner: &dyn QueryRunner,
     argv: &[String],
     build_options: &[String],
     cwd: &Path,
-    rerun: &dyn Fn() -> io::Result<QueryResult>,
     first: QueryResult,
     asked: &[String],
 ) -> io::Result<Completed> {
@@ -356,7 +405,8 @@ pub(crate) fn complete(
     let Some(head) = launcher_head(argv) else {
         return Ok(unchanged(first, false));
     };
-    let Some(defs) = definitions(runner, head, cwd)? else {
+    let options = fetch_options(build_options);
+    let Some(defs) = definitions(runner, head, &options, cwd)? else {
         return Ok(unchanged(first, false));
     };
     let Some(mut known) = known_in(&first, &defs) else {
@@ -371,12 +421,23 @@ pub(crate) fn complete(
     let mut result = first;
     if fetched > 0 {
         fetch_for_host(runner, head, build_options, cwd, &users)?;
-        result = rerun()?;
-        unfetched = unfetched_repos(&String::from_utf8_lossy(&result.stderr));
-        let Some(again) = known_in(&result, &defs) else {
-            return Ok(unchanged(result, false));
-        };
-        known = again;
+        let labels = unreached(&known, &unfetched, cwd, &result.stderr);
+        let reached = closure_of(runner, argv, cwd, &labels)?;
+        let fresh = unseen_lines(&result.stdout, &reached.stdout);
+        if core::str::from_utf8(&fresh)
+            .ok()
+            .and_then(|text| known.add(text, &defs))
+            .is_none()
+        {
+            return Ok(Completed {
+                fetched,
+                ..unchanged(result, false)
+            });
+        }
+        unfetched = unfetched_repos(&String::from_utf8_lossy(&reached.stderr));
+        result.stdout.extend_from_slice(&fresh);
+        result.stderr = reached.stderr;
+        result.code = reached.code;
     }
     for label in asked {
         if let Some(repo) = defs.repo_of(label) {
@@ -407,9 +468,7 @@ pub(crate) fn complete(
             break;
         }
         queried.extend(wanted.iter().cloned());
-        let mut file = tempfile::NamedTempFile::new()?;
-        file.write_all(loads_query(&format!("deps({})", quoted_set(&wanted))).as_bytes())?;
-        let round = runner.run_query(&packages_argv(argv, file.path()), cwd)?;
+        let round = closure_of(runner, argv, cwd, &wanted)?;
         rounds = rounds.saturating_add(1);
         let Some(text) = core::str::from_utf8(&round.stdout)
             .ok()
@@ -436,7 +495,7 @@ pub(crate) fn complete(
     let mapped = if modules.is_empty() {
         HashMap::new()
     } else {
-        module_mappings(runner, head, cwd, &modules)?
+        module_mappings(runner, head, &options, cwd, &modules)?
     };
     for repo in &missing {
         let mut inputs = defs.named_by(repo);

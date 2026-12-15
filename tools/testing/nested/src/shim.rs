@@ -129,10 +129,33 @@ pub fn install_shim(src: &Path, dst: &Path) -> Result<(), String> {
                 .map_err(|error| format!("cannot move {} aside: {error}", dst.display()))?;
         }
     }
-    fs::write(dst, &wanted).map_err(|error| format!("cannot write {}: {error}", dst.display()))?;
+    copy_outside_this_process(src, dst)?;
     dx_os_sys::fs::make_writable(dst);
     dx_os_sys::fs::set_executable(dst)
         .map_err(|error| format!("cannot chmod {}: {error}", dst.display()))
+}
+
+#[cfg(unix)]
+fn copy_outside_this_process(src: &Path, dst: &Path) -> Result<(), String> {
+    let run = dx_testing::CommandExt::run_output(Command::new("/bin/cp").arg(src).arg(dst))
+        .map_err(|error| format!("cannot run cp for {}: {error}", dst.display()))?;
+    if run.status.success() {
+        return Ok(());
+    }
+    Err(format!(
+        "cannot copy {} to {}: {}: {}",
+        src.display(),
+        dst.display(),
+        run.status,
+        String::from_utf8_lossy(&run.stderr).trim()
+    ))
+}
+
+#[cfg(not(unix))]
+fn copy_outside_this_process(src: &Path, dst: &Path) -> Result<(), String> {
+    fs::copy(src, dst)
+        .map(drop)
+        .map_err(|error| format!("cannot write {}: {error}", dst.display()))
 }
 
 pub(crate) fn old_shim(dst: &Path, pid: u32) -> PathBuf {

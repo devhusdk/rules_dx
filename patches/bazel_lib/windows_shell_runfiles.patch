@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/bazel-lib#1331
+Upstream: bazel-contrib/bazel-lib#1331, bazel-contrib/bazel-lib#1337
 diff --git a/lib/private/bats.bzl b/lib/private/bats.bzl
 index c2966b9..e86eee4 100644
 --- a/lib/private/bats.bzl
@@ -14,10 +14,16 @@ index c2966b9..e86eee4 100644
      return DefaultInfo(
          executable = launcher,
 diff --git a/lib/windows_utils.bzl b/lib/windows_utils.bzl
-index 9dd938f..9920705 100644
+index 9dd938f..48dca01 100644
 --- a/lib/windows_utils.bzl
 +++ b/lib/windows_utils.bzl
-@@ -31,6 +31,7 @@ rem        file.
+@@ -27,10 +27,12 @@ rem        call :rlocation <runfile_path> <abs_path>
+ rem        The rlocation function maps the given <runfile_path> to its absolute
+ rem        path and stores the result in a variable named <abs_path>.
+ rem        This function fails if the <runfile_path> doesn't exist in mainifest
+-rem        file.
++rem        file. When RUNFILES_DIR is a directory without a manifest, as in a
++rem        sandboxed action, <runfile_path> is looked up in that directory.
  :: Start of rlocation
  goto :rlocation_end
  :rlocation
@@ -25,7 +31,31 @@ index 9dd938f..9920705 100644
  if "%~2" equ "" (
    echo>&2 ERROR: Expected two arguments for rlocation function.
    exit 1
-@@ -71,6 +72,8 @@ def create_windows_native_launcher_script(ctx, shell_script):
+@@ -40,6 +42,7 @@ if "%RUNFILES_MANIFEST_ONLY%" neq "1" (
+   exit /b 0
+ )
+ if exist "%RUNFILES_DIR%" (
++  if not exist "%RUNFILES_DIR%_manifest" if not exist "%RUNFILES_DIR%\MANIFEST" goto :rlocation_dir
+   set RUNFILES_MANIFEST_FILE=%RUNFILES_DIR%_manifest
+ )
+ if "%RUNFILES_MANIFEST_FILE%" equ "" (
+@@ -63,6 +66,15 @@ if "!abs_path!" equ "" (
+ )
+ set %~2=!abs_path!
+ exit /b 0
++:rlocation_dir
++set "abs_path=%RUNFILES_DIR%\%~1"
++set "abs_path=!abs_path:/=\!"
++if not exist "!abs_path!" (
++  echo>&2 ERROR: %~1 not found in runfiles directory %RUNFILES_DIR%
++  exit 1
++)
++set %~2=!abs_path!
++exit /b 0
+ :rlocation_end
+ :: End of rlocation
+ """
+@@ -71,6 +83,8 @@ def create_windows_native_launcher_script(ctx, shell_script):
      """Create a Windows Batch file to launch the given shell script.
  
      The rule should specify @bazel_tools//tools/sh:toolchain_type as a required toolchain.
@@ -34,7 +64,7 @@ index 9dd938f..9920705 100644
  
      Args:
          ctx: Rule context
-@@ -83,6 +86,12 @@ def create_windows_native_launcher_script(ctx, shell_script):
+@@ -83,6 +97,12 @@ def create_windows_native_launcher_script(ctx, shell_script):
      if name.endswith(".sh"):
          name = name[:-3]
      win_launcher = ctx.actions.declare_file(name + ".bat", sibling = shell_script)
@@ -47,7 +77,7 @@ index 9dd938f..9920705 100644
      ctx.actions.write(
          output = win_launcher,
          content = "\r\n".join(r"""@echo off
-@@ -90,10 +99,11 @@ SETLOCAL ENABLEEXTENSIONS
+@@ -90,10 +110,11 @@ SETLOCAL ENABLEEXTENSIONS
  SETLOCAL ENABLEDELAYEDEXPANSION
  set RUNFILES_MANIFEST_ONLY=1
  {rlocation_function}
@@ -60,7 +90,7 @@ index 9dd938f..9920705 100644
  set PATH=%bash_bin_dir%;%PATH%
  set args=%*
  rem Escape \ and * in args before passing it with double quote
-@@ -101,9 +111,9 @@ if defined args (
+@@ -101,9 +122,9 @@ if defined args (
    set args=!args:\=\\\\!
    set args=!args:"=\"!
  )

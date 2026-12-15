@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core:rlocation.bzl", "rlocation_path")
 
 def _bin_relative(ctx, file):
     return file.path[len(ctx.bin_dir.path) + 1:]
@@ -18,10 +19,19 @@ def _windows_launcher_impl(ctx):
         "if defined RUNFILES_MANIFEST_FILE goto run\r\n",
         "set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles_manifest\"\r\n",
         "if exist \"%~f0.runfiles\\MANIFEST\" set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles\\MANIFEST\"\r\n",
+        "if exist \"%RUNFILES_MANIFEST_FILE%\" goto run\r\nset \"RUNFILES_DIR=%~f0.runfiles\"\r\n",
     ]:
         asserts.true(env, line in content, "missing line: " + line)
-    rel = "../" * _bin_relative(ctx, launcher).count("/") + _bin_relative(ctx, tool)
-    run = ":run\r\n\"%~dp0" + rel.replace("/", "\\") + "\" %*\r\n"
+    rel = ("../" * _bin_relative(ctx, launcher).count("/") + _bin_relative(ctx, tool)).replace("/", "\\")
+    runfile = rlocation_path(ctx, tool).replace("/", "\\")
+    run = "".join([
+        ":run\r\n",
+        "if not exist \"%~dp0" + rel + "\" goto runfiles\r\n",
+        "\"%~dp0" + rel + "\" %*\r\n",
+        "exit /b %errorlevel%\r\n",
+        ":runfiles\r\n",
+        "\"%~f0.runfiles\\" + runfile + "\" %*\r\n",
+    ])
     asserts.true(env, content.endswith(run), "expected %r at the end of %r" % (run, content))
     asserts.false(env, "call " in content, "call re-expands % and doubles ^ in arguments: " + content)
     asserts.true(env, tool in target[DefaultInfo].default_runfiles.files.to_list(), "launcher runfiles lack " + tool.path)

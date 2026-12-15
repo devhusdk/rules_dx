@@ -1,6 +1,7 @@
 """Windows launcher for js_binary build tools."""
 
 load("//core:platform_key.bzl", "on_windows")
+load("//core:rlocation.bzl", "rlocation_path")
 
 visibility(["//astro/...", "//javascript/...", "//typescript/..."])
 
@@ -9,8 +10,14 @@ _LAUNCHER = "\r\n".join([
     "if defined RUNFILES_MANIFEST_FILE goto run",
     "set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles_manifest\"",
     "if exist \"%~f0.runfiles\\MANIFEST\" set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles\\MANIFEST\"",
+    "if exist \"%RUNFILES_MANIFEST_FILE%\" goto run",
+    "set \"RUNFILES_DIR=%~f0.runfiles\"",
     ":run",
+    "if not exist \"%~dp0{tool}\" goto runfiles",
     "\"%~dp0{tool}\" %*",
+    "exit /b %errorlevel%",
+    ":runfiles",
+    "\"%~f0.runfiles\\{runfile}\" %*",
     "",
 ])
 
@@ -26,7 +33,10 @@ def _windows_js_tool_launcher_impl(ctx):
     rel = "../" * _bin_relative(ctx, launcher).count("/") + _bin_relative(ctx, executable)
     ctx.actions.write(
         output = launcher,
-        content = _LAUNCHER.format(tool = rel.replace("/", "\\")),
+        content = _LAUNCHER.format(
+            tool = rel.replace("/", "\\"),
+            runfile = rlocation_path(ctx, executable).replace("/", "\\"),
+        ),
         is_executable = True,
     )
     runfiles = ctx.attr.tool[DefaultInfo].default_runfiles.merge(ctx.runfiles(files = [executable]))
@@ -37,7 +47,7 @@ def _windows_js_tool_launcher_impl(ctx):
 
 windows_js_tool_launcher = rule(
     implementation = _windows_js_tool_launcher_impl,
-    doc = "Runs a js_binary tool on Windows with RUNFILES_MANIFEST_FILE set to the launcher's runfiles.",
+    doc = "Runs a js_binary tool on Windows with RUNFILES_MANIFEST_FILE set to the launcher's runfiles manifest, or with RUNFILES_DIR set to its runfiles directory when a sandbox stages only that directory.",
     attrs = {
         "tool": attr.label(
             doc = "The js_binary to run.",

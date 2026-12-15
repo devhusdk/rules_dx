@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 var (
@@ -174,11 +176,15 @@ func charEnd(s string, open int) int {
 	return open + 1 + size
 }
 
-func ParseImports(content []byte) []string {
+func Parse(content []byte) common.ParsedSource {
+	src := parse(content)
+	main := src.module == "Main"
 	set := make(map[string]struct{})
-	for _, decl := range parse(content).decls {
+	for _, decl := range src.decls {
 		if m := importRe.FindStringSubmatch(decl); m != nil {
 			set[m[1]] = struct{}{}
+		} else if !main && mainSig.MatchString(decl) {
+			main = true
 		}
 	}
 	out := make([]string, 0, len(set))
@@ -186,20 +192,7 @@ func ParseImports(content []byte) []string {
 		out = append(out, name)
 	}
 	sort.Strings(out)
-	return out
-}
-
-func DefinesMain(content []byte) bool {
-	src := parse(content)
-	if src.module == "Main" {
-		return true
-	}
-	for _, decl := range src.decls {
-		if mainSig.MatchString(decl) {
-			return true
-		}
-	}
-	return false
+	return common.ParsedSource{Main: main, Imports: out}
 }
 
 func ParseModule(content []byte) string { return parse(content).module }

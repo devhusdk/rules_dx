@@ -13,10 +13,10 @@ func TestParseImports(t *testing.T) {
 		"-- import Commented\n" +
 		"{- import Block\n{- nested -} import Block2 -}\n" +
 		"import Local\n"
-	got := ParseImports([]byte(src))
+	got := Parse([]byte(src))
 	want := []string{"Data.List", "Data.Map", "Local", "Util.Text"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
+	if !reflect.DeepEqual(got.Imports, want) || got.Main {
+		t.Fatalf("got %+v, want imports %v and no main", got, want)
 	}
 }
 
@@ -27,8 +27,8 @@ func TestParseImportsAtLayoutColumn(t *testing.T) {
 		"module Lib where {\nimport A;\nimport B\n}\n":                                                                  {"A", "B"},
 		"#!/usr/bin/env runghc\n  import A\n  main = pure ()\n":                                                         {"A"},
 	} {
-		if got := ParseImports([]byte(src)); !reflect.DeepEqual(got, want) {
-			t.Errorf("ParseImports(%q) = %v, want %v", src, got, want)
+		if got := Parse([]byte(src)).Imports; !reflect.DeepEqual(got, want) {
+			t.Errorf("Parse(%q).Imports = %v, want %v", src, got, want)
 		}
 	}
 }
@@ -64,8 +64,8 @@ func TestDefinesMain(t *testing.T) {
 		"module Lib where\nrun = go\n  where\n    main = pure ()\n":              false,
 		"module Lib where\n  run = go\n    where\n      main = pure ()\n":        false,
 	} {
-		if got := DefinesMain([]byte(src)); got != want {
-			t.Errorf("DefinesMain(%q) = %v, want %v", src, got, want)
+		if got := Parse([]byte(src)).Main; got != want {
+			t.Errorf("Parse(%q).Main = %v, want %v", src, got, want)
 		}
 	}
 }

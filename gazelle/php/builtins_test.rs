@@ -11,7 +11,7 @@ mod tests {
             dx_testing::run(&dump, &["--check", list], &[]).expect("builtins_dump must execute");
         assert!(
             run.status.success(),
-            "builtins.txt drifted from the hermetic PHP:\n{}",
+            "builtins.txt lacks builtins of the hermetic PHP:\n{}",
             run.combined()
         );
     }

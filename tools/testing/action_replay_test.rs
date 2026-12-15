@@ -150,12 +150,16 @@ mod tests {
             .unwrap_or_else(|| PathBuf::from(program))
     }
 
-    fn replay(action: &Value, tools: &Value, root: &Path) -> Replayed {
+    fn replay(action: &Value, manifest: &Value, root: &Path) -> Replayed {
+        let tools = &manifest["tools"];
+        let staged = text(&manifest["staged"]);
         let argv: Vec<String> = list(&action["argv"]).iter().map(text).collect();
         let strip = argv.iter().any(|arg| arg.contains("bazel-out/cfg/"));
         for input in list(&action["inputs"]) {
-            let path = mapped(&text(&input[0]), strip);
-            let source = dx_testing::rlocation(&text(&input[1])).map_err(|err| err.to_string())?;
+            let exec_path = text(&input[0]);
+            let path = mapped(&exec_path, strip);
+            let source = dx_testing::rlocation(&format!("{staged}/{exec_path}"))
+                .map_err(|err| err.to_string())?;
             link(&source, &root.join(&path)).map_err(|err| format!("stage {path}: {err}"))?;
         }
         stage_trees(action, tools, root, strip)?;
@@ -213,6 +217,15 @@ mod tests {
             .collect()
     }
 
+    fn keep_pair(dir: &Path, path: &str, first: &[u8], second: &[u8]) {
+        let name = Path::new(path).file_name().unwrap_or_default();
+        for (side, bytes) in [("a", first), ("b", second)] {
+            let dest = dir.join(side);
+            fs::create_dir_all(&dest).unwrap();
+            fs::write(dest.join(name), bytes).unwrap();
+        }
+    }
+
     #[test]
     fn replayed_actions_write_the_same_bytes() {
         let key = dx_testing::rlocation_key(&env::var("DX_REPLAY_MANIFEST").unwrap());
@@ -252,7 +265,7 @@ mod tests {
                             (job / 2, if job.is_multiple_of(2) { "a" } else { "b" });
                         let done = replay(
                             &actions[index],
-                            &manifest["tools"],
+                            &manifest,
                             &scratch.join(format!("{index}{side}")),
                         );
                         results.lock().unwrap()[job] = Some(done);
@@ -261,19 +274,25 @@ mod tests {
             }
         });
         let mut done = results.into_inner().unwrap().into_iter();
+        let kept = env::var_os("TEST_UNDECLARED_OUTPUTS_DIR").map(PathBuf::from);
         let mut problems = Vec::new();
-        for action in actions {
+        for (index, action) in actions.iter().enumerate() {
             let name = format!("{} {}", text(&action["label"]), text(&action["mnemonic"]));
             match (
                 done.next().flatten().unwrap(),
                 done.next().flatten().unwrap(),
             ) {
-                (Ok(one), Ok(two)) => problems.extend(
-                    one.iter()
-                        .zip(&two)
-                        .filter(|pair| pair.0.1 != pair.1.1)
-                        .map(|pair| format!("{name}: {} differs between the roots", pair.0.0)),
-                ),
+                (Ok(one), Ok(two)) => {
+                    for ((path, first), (_, second)) in one.iter().zip(&two) {
+                        if first == second {
+                            continue;
+                        }
+                        problems.push(format!("{name}: {path} differs between the roots"));
+                        if let Some(dir) = &kept {
+                            keep_pair(&dir.join(index.to_string()), path, first, second);
+                        }
+                    }
+                }
                 (Err(err), _) | (_, Err(err)) => problems.push(format!("{name}: {err}")),
             }
         }

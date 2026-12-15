@@ -53,7 +53,11 @@ def _calls(module_text: str, names: Iterable[str]) -> Iterator[ast.Call]:
 
 def _keywords(call: ast.Call) -> dict[str, ast.expr]:
     """Return the keyword arguments of a call by name, unevaluated."""
-    return {keyword.arg: keyword.value for keyword in call.keywords if keyword.arg is not None}
+    return {
+        keyword.arg: keyword.value
+        for keyword in call.keywords
+        if keyword.arg is not None
+    }
 
 
 def _literal(keywords: dict[str, ast.expr], key: str, default: Value = None) -> Value:

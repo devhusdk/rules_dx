@@ -38,19 +38,19 @@ def _dx_deployment_impl(ctx):
         fail("deployment " + str(ctx.label) + ": size_budget '" + ctx.attr.size_budget +
              "' has nothing to measure; list the files it bounds in artifacts")
     artifact_labels = []
-    artifact_files = []
+    artifact_sets = []
     for target in ctx.attr.artifacts:
         info = target[DefaultInfo]
-        files = info.files.to_list()
-        if len(files) == 0:
+        if not info.files:
             fail("deployment " + str(ctx.label) + ": artifact " +
                  str(target.label) + " provides no files")
         artifact_labels.append(display_label(target.label))
-        artifact_files.extend(files)
-        runfiles = runfiles.merge(ctx.runfiles(files = files))
+        artifact_sets.append(info.files)
+        runfiles = runfiles.merge(ctx.runfiles(transitive_files = info.files))
         runfiles = runfiles.merge(info.default_runfiles)
+    artifact_files = depset(transitive = artifact_sets)
     for target in ctx.attr.data:
-        runfiles = runfiles.merge(ctx.runfiles(files = target[DefaultInfo].files.to_list()))
+        runfiles = runfiles.merge(ctx.runfiles(transitive_files = target[DefaultInfo].files))
     extra = []
     environment = {}
     built = [link]

@@ -40,8 +40,43 @@ fn rejects_paths_outside_the_output() {
     let scratch = dx_test_scratch::tempdir("dx-release-tree-escape-");
     let root = scratch.path().to_path_buf();
     let out = root.join("out");
-    let result = run(&args(&[out.to_str().unwrap_or_default(), "--dir", "../x"]));
-    assert!(result.is_err());
+    for rel in ["../x", "a/../../x", "/x", "/"] {
+        assert_eq!(
+            run(&args(&[out.to_str().unwrap_or_default(), "--dir", rel])),
+            Err(format!("{rel} leaves the output directory")),
+            "{rel}"
+        );
+    }
+    assert!(!root.join("x").exists());
+}
+
+#[test]
+fn a_later_copy_replaces_a_read_only_one() {
+    let scratch = dx_test_scratch::tempdir("dx-release-tree-overwrite-");
+    let root = scratch.path().to_path_buf();
+    let first = root.join("first.so");
+    let second = root.join("second.so");
+    fs::write(&first, "first").expect("write first");
+    fs::write(&second, "second").expect("write second");
+    let mut read_only = fs::metadata(&first).expect("stat first").permissions();
+    read_only.set_readonly(true);
+    fs::set_permissions(&first, read_only).expect("make first read-only");
+    let out = root.join("out");
+    let result = run(&args(&[
+        out.to_str().unwrap_or_default(),
+        "--copy",
+        first.to_str().unwrap_or_default(),
+        "lib/app/priv/lib.so",
+        "--copy",
+        second.to_str().unwrap_or_default(),
+        "lib/app/priv/lib.so",
+    ]));
+    dx_os_sys_core::fs::make_writable(&root);
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        fs::read_to_string(out.join("lib/app/priv/lib.so")).expect("read copy"),
+        "second"
+    );
 }
 
 #[test]

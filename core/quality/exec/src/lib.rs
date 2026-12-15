@@ -12,7 +12,7 @@ use engine::{TIMEOUT, execute};
 use quality_exec_schema::{Os, spawn};
 pub use quality_exec_schema::{
     Root, crash_line, detokenized, env_key, expanded, file_url, launcher, oci, quoted_parent_dirs,
-    replaced, schema, scratch, scrubbed, tokenized, wrapper,
+    replaced, schema, scratch, scrubbed, sorted_json, tokenized, wrapper,
 };
 use std::env;
 use std::fs;

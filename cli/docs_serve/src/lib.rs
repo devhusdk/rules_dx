@@ -3,6 +3,7 @@ use core::net::Ipv4Addr;
 use core::net::Ipv6Addr;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
+use dx_path::host::is_reserved_device;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -208,6 +209,9 @@ fn resolve(root: &Path, prefix: &str, path: &str) -> Option<PathBuf> {
     if relative.is_empty() {
         return Some(root.to_path_buf());
     }
+    if relative.split('/').any(|name| !names_one_file_on_every_host(name)) {
+        return None;
+    }
     let relative = Path::new(relative);
     if !relative
         .components()
@@ -216,6 +220,11 @@ fn resolve(root: &Path, prefix: &str, path: &str) -> Option<PathBuf> {
         return None;
     }
     Some(root.join(relative))
+}
+
+fn names_one_file_on_every_host(name: &str) -> bool {
+    name.is_empty()
+        || !(name.contains(':') || name.ends_with(['.', ' ']) || is_reserved_device(name))
 }
 
 fn percent_decode(text: &str) -> Option<String> {
@@ -430,6 +439,43 @@ mod tests {
         ] {
             assert_eq!(request(&server, "GET", path).status, 404, "{path}");
         }
+    }
+
+    #[test]
+    fn windows_streams_devices_and_aliases_are_refused_on_every_host() {
+        let root = Path::new("site");
+        for path in [
+            "/index.html:$DATA",
+            "/index.html%3A%24DATA",
+            "/guide:stream/index.html",
+            "/C:",
+            "/nul",
+            "/NUL.html",
+            "/guide/con",
+            "/Com1.css/x",
+            "/lpt9.txt",
+            "/aux%20.html",
+            "/index.html.",
+            "/index.html%20",
+            "/guide./index.html",
+            "/guide/./index.html",
+        ] {
+            assert_eq!(resolve(root, "/", path), None, "{path}");
+        }
+        for (path, file) in [
+            ("/guide/", "guide/"),
+            ("/guide/index.html", "guide/index.html"),
+            ("/console.html", "console.html"),
+            ("/.well-known/x", ".well-known/x"),
+            ("/a..b", "a..b"),
+        ] {
+            assert_eq!(resolve(root, "/", path), Some(root.join(file)), "{path}");
+        }
+        let dir = fixture();
+        let server = start(&dir, "");
+        assert_eq!(request(&server, "GET", "/index.html").status, 200);
+        assert_eq!(request(&server, "GET", "/index.html%3A%3A%24DATA").status, 404);
+        assert_eq!(request(&server, "GET", "/nul").status, 404);
     }
 
     #[test]

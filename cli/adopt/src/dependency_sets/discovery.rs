@@ -35,7 +35,6 @@ pub fn load(workspace: &Path) -> Result<Option<Registry>, DependencySetsError> {
     )
 }
 
-/// Registry of `root` with files from `read`; Cargo member globs match nothing.
 #[inline]
 pub fn discover(
     root: &str,
@@ -44,7 +43,6 @@ pub fn discover(
     discover_with_dirs(root, read, &|_: &str| Vec::new())
 }
 
-/// Registry of `root` with files from `read` and subdirectory names from `dirs`.
 #[inline]
 pub fn discover_with_dirs(
     root: &str,
@@ -379,7 +377,6 @@ fn julia_swiftpm_nuget_sets(
     Ok(())
 }
 
-/// The workspace `Cargo.toml` followed by the manifest of each workspace member.
 pub(super) fn cargo_manifests(
     cargo_toml: &str,
     read: &dyn Fn(&str) -> Result<String, String>,
@@ -406,7 +403,6 @@ pub(super) fn cargo_manifests(
         if member.is_empty() || member == "." {
             continue;
         }
-        // Cargo applies `exclude` only to glob matches; a literal member always stays.
         let rels = if member.contains(GLOB_META) {
             glob_dirs(&dir, member, dirs)
                 .into_iter()
@@ -427,7 +423,6 @@ pub(super) fn cargo_manifests(
 
 const GLOB_META: [char; 4] = ['*', '?', '[', '{'];
 
-/// Directories below `dir`, relative to it and sorted, that the glob `pattern` matches.
 fn glob_dirs(dir: &str, pattern: &str, dirs: &dyn Fn(&str) -> Vec<String>) -> Vec<String> {
     let Ok(glob) = GlobBuilder::new(pattern).literal_separator(true).build() else {
         return Vec::new();
@@ -488,14 +483,11 @@ fn under(rel: &str, dir: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// Names of the subdirectories of a workspace-relative directory.
 pub(super) fn subdirs(workspace: &Path) -> impl Fn(&str) -> Vec<String> + '_ {
     move |rel: &str| {
         let Ok(entries) = fs::read_dir(workspace.join(rel)) else {
             return Vec::new();
         };
-        // Symlinked directories and junctions are skipped, as the watcher does: a `**` member
-        // glob would otherwise walk a link cycle forever.
         entries
             .filter_map(Result::ok)
             .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
@@ -504,7 +496,6 @@ pub(super) fn subdirs(workspace: &Path) -> impl Fn(&str) -> Vec<String> + '_ {
     }
 }
 
-/// Directories of crate hub Cargo packages that have no BUILD file for Gazelle to load crate data into.
 #[inline]
 #[must_use]
 pub fn unbuilt_cargo_packages(workspace: &Path) -> Vec<String> {

@@ -1083,7 +1083,7 @@ def real_make_bundle_aspect(capabilities, members):
     follows_crate = "format" in capabilities and any([member.follows_crate for member in members])
     crate_shards = {shard_name: True for (_, shard_name, follows) in triples if follows}
     multi = len(capabilities) > 1
-    out_dir = "+".join(capabilities) + "/" if multi else ""
+    out_dir = "+".join(capabilities) + "-" + str(abs(hash("+".join([shard_name for (_, shard_name, _) in triples])))) + "/" if multi else ""
     names = ", ".join([shard_name for (_, shard_name, _) in triples])
 
     def _impl(target, ctx):

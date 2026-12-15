@@ -1117,19 +1117,24 @@ func importsFor(tree map[string]*FileFacts) targetImports {
 
 func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) targetImports {
 	sets := [2]map[string]bool{{}, {}}
-	localModules := make(map[string]bool)
-	for file, facts := range tree {
-		for _, module := range facts.Modules {
-			localModules[file+"\x00"+module.Scope+"\x00"+module.Name] = true
+	scopes := make(map[string]map[string]bool)
+	declare := func(file, scope, name string) {
+		key := file + "\x00" + scope
+		if scopes[key] == nil {
+			scopes[key] = make(map[string]bool)
 		}
+		scopes[key][name] = true
 	}
 	for file, facts := range tree {
+		for _, module := range facts.Modules {
+			declare(file, module.Scope, module.Name)
+		}
 		for _, local := range facts.Locals {
-			localModules[file+"\x00"+local.Scope+"\x00"+local.Name] = true
+			declare(file, local.Scope, local.Name)
 		}
 		for _, ext := range facts.Externs {
 			if ext.As != "" {
-				localModules[file+"\x00"+ext.Scope+"\x00"+ext.As] = true
+				declare(file, ext.Scope, ext.As)
 			}
 		}
 		if edition == "2015" {
@@ -1137,17 +1142,20 @@ func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) ta
 		}
 		for _, use := range facts.Uses {
 			if name := usedName(use); name != "" {
-				localModules[file+"\x00"+use.Scope+"\x00"+name] = true
+				declare(file, use.Scope, name)
 			}
 		}
+	}
+	if edition != "2015" {
+		importSuperGlobs(tree, scopes)
 	}
 	for file, facts := range tree {
 		for _, use := range facts.Uses {
 			root := useRoot(use.Path)
-			if localModules[file+"\x00"+use.Scope+"\x00"+root] {
+			if scopes[file+"\x00"+use.Scope][root] {
 				continue
 			}
-			if edition == "2015" && localModules[crateRoot+"\x00\x00"+root] {
+			if edition == "2015" && scopes[crateRoot+"\x00"][root] {
 				continue
 			}
 			addImport(sets, root, use.CfgTest)
@@ -1191,6 +1199,54 @@ func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) ta
 	sort.Strings(result.pathRefs)
 	sort.Strings(result.pathRefsTest)
 	return result
+}
+
+func importSuperGlobs(tree map[string]*FileFacts, scopes map[string]map[string]bool) {
+	type edge struct{ into, from string }
+	var edges []edge
+	for file, facts := range tree {
+		for _, use := range facts.Uses {
+			if from, ok := superGlobSource(tree, file, use); ok {
+				edges = append(edges, edge{into: file + "\x00" + use.Scope, from: from})
+			}
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, e := range edges {
+			if scopes[e.into] == nil {
+				scopes[e.into] = make(map[string]bool)
+			}
+			for name := range scopes[e.from] {
+				if !scopes[e.into][name] {
+					scopes[e.into][name] = true
+					changed = true
+				}
+			}
+		}
+	}
+}
+
+func superGlobSource(tree map[string]*FileFacts, file string, use UseDecl) (string, bool) {
+	segments := strings.Split(use.Path, "::")
+	if !use.Glob || len(segments) < 2 {
+		return "", false
+	}
+	scope := use.Scope
+	for _, segment := range segments[:len(segments)-1] {
+		if segment != "super" {
+			return "", false
+		}
+		switch {
+		case scope != "":
+			scope = strings.TrimSuffix(path.Dir(scope), ".")
+		case tree[file].Parent != "":
+			file, scope = tree[file].Parent, tree[file].ParentScope
+		default:
+			return "", false
+		}
+	}
+	return file + "\x00" + scope, true
 }
 
 func fileNames(facts *FileFacts) map[string]bool {

@@ -48,6 +48,8 @@ type FileFacts struct {
 	HasCfgTest   bool
 	InnerCfgTest bool
 	TestOnly     bool
+	Parent       string
+	ParentScope  string
 }
 
 type AmbiguousError struct {

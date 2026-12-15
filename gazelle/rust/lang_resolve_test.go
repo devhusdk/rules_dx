@@ -794,6 +794,37 @@ func TestImportsForModuleScope(t *testing.T) {
 	}
 }
 
+func TestImportsForSuperGlob(t *testing.T) {
+	cases := []struct {
+		name       string
+		files      map[string]string
+		production string
+		test       string
+	}{
+		{"enum from parent file", map[string]string{"src/lib.rs": "enum Role { A }\n#[cfg(test)]\n#[path = \"lib_tests.rs\"]\nmod tests;\n", "src/lib_tests.rs": "use super::*;\n#[test]\nfn t() { use Role::A; }\n"}, "", ""},
+		{"enum without glob", map[string]string{"src/lib.rs": "enum Role { A }\nmod a;\n", "src/a.rs": "use Role::A;\n"}, "Role", ""},
+		{"inline module", map[string]string{"src/lib.rs": "enum Role { A }\nmod m { use super::*; use Role::A; }\n"}, "", ""},
+		{"parent import", map[string]string{"src/lib.rs": "use serde::de;\nmod a;\n", "src/a.rs": "use super::*;\nuse de::Visitor;\n"}, "serde", ""},
+		{"chained globs", map[string]string{"src/lib.rs": "enum Role { A }\nmod a;\n", "src/a.rs": "use super::*;\nmod b;\n", "src/a/b.rs": "use super::*;\nuse Role::A;\n"}, "", ""},
+		{"grandparent glob", map[string]string{"src/lib.rs": "enum Role { A }\nmod a { mod b { use super::super::*; use Role::A; } }\n"}, "", ""},
+		{"glob past the crate root", map[string]string{"src/lib.rs": "use super::*;\nuse Role::A;\n"}, "Role", ""},
+	}
+	for _, c := range cases {
+		read, exists := memFS(c.files)
+		tree, err := LoadCrate("src/lib.rs", read, exists)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		got := importsFor(tree)
+		if p := strings.Join(got.production, ","); p != c.production {
+			t.Errorf("%s: production = %q, want %q", c.name, p, c.production)
+		}
+		if p := strings.Join(got.test, ","); p != c.test {
+			t.Errorf("%s: test = %q, want %q", c.name, p, c.test)
+		}
+	}
+}
+
 func TestOwnershipAndExistingClaimsFail(t *testing.T) {
 	tree := map[string]*FileFacts{"src/shared.rs": {}}
 	owners := map[string]sourceOwner{}

@@ -7,9 +7,9 @@ visibility(["//apple/...", "//cc/...", "//core/...", "//flutter/..."])
 EXEC_CONSTRAINTS = {
     "linux_arm64": ["@platforms//cpu:aarch64", "@platforms//os:linux"],
     "linux_x86_64": ["@platforms//cpu:x86_64", "@platforms//os:linux"],
-    "macos": ["@platforms//os:macos"],
-    "macos_arm64": ["@platforms//cpu:aarch64", "@platforms//os:macos"],
-    "macos_x86_64": ["@platforms//cpu:x86_64", "@platforms//os:macos"],
+    "macos": ["@platforms//os:osx"],
+    "macos_arm64": ["@platforms//cpu:aarch64", "@platforms//os:osx"],
+    "macos_x86_64": ["@platforms//cpu:x86_64", "@platforms//os:osx"],
     "windows_arm64": ["@platforms//cpu:aarch64", "@platforms//os:windows"],
     "windows_x86_64": ["@platforms//cpu:x86_64", "@platforms//os:windows"],
 }

@@ -20,7 +20,7 @@ exec_probe_toolchains(
 
 toolchain(
     name = "apple_genrule_toolchain",
-    exec_compatible_with = ["@platforms//os:macos"],
+    exec_compatible_with = ["@platforms//os:osx"],
     toolchain = "@apple_support//rules/private:macos_toolchain",
     toolchain_type = ":apple_genrule_toolchain_type",
 )

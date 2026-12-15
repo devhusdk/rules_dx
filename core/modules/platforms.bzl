@@ -167,7 +167,7 @@ PLATFORMS = json.decode("""{
   "macos_arm64": {
     "c": "aarch64-apple-darwin",
     "constraints": [
-      "@platforms//os:macos",
+      "@platforms//os:osx",
       "@platforms//cpu:aarch64"
     ],
     "cpu": "arm64",
@@ -194,7 +194,7 @@ PLATFORMS = json.decode("""{
   "macos_x86_64": {
     "c": "x86_64-apple-darwin",
     "constraints": [
-      "@platforms//os:macos",
+      "@platforms//os:osx",
       "@platforms//cpu:x86_64"
     ],
     "cpu": "x86_64",
@@ -315,7 +315,7 @@ OS_CONSTRAINTS = json.decode("""{
     "@platforms//os:linux"
   ],
   "macos": [
-    "@platforms//os:macos"
+    "@platforms//os:osx"
   ],
   "wasip1": [
     "@platforms//os:wasi"

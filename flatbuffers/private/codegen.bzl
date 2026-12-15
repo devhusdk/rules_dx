@@ -122,7 +122,7 @@ FlatBuffersJavaAspectInfo = provider(
     doc = "Java sources and classes generated for one flatbuffers_library closure.",
     fields = {
         "java_info": "JavaInfo of the compiled generated sources of the closure.",
-        "srcjar": "File: srcjar of this library's own schemas.",
+        "srcjar": "File: srcjar of this library's own schemas, or None.",
     },
 )
 
@@ -139,6 +139,10 @@ _JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
 def _java_aspect_impl(target, ctx):
     info = target[FlatBuffersInfo]
     name = target.label.name
+    dep_infos = [dep[FlatBuffersJavaAspectInfo].java_info for dep in ctx.rule.attr.deps]
+    runtime = ctx.attr._runtime[JavaInfo]
+    if not info.direct_srcs:
+        return [FlatBuffersJavaAspectInfo(java_info = java_common.merge(dep_infos + [runtime]), srcjar = None)]
     tree = ctx.actions.declare_directory("_fbs_java/" + name + "_src")
     ctx.actions.run(
         executable = ctx.executable._flatc,
@@ -150,12 +154,11 @@ def _java_aspect_impl(target, ctx):
         progress_message = "flatc --java " + str(target.label),
     )
     srcjar = codegen_srcjar(ctx, tree, "_fbs_java/" + name + ".srcjar", "FlatcJavaSrcjar")
-    dep_infos = [dep[FlatBuffersJavaAspectInfo].java_info for dep in ctx.rule.attr.deps]
     jar = ctx.actions.declare_file("_fbs_java/" + name + ".jar")
     java_info = java_common.compile(
         ctx,
         source_jars = [srcjar],
-        deps = dep_infos + [ctx.attr._runtime[JavaInfo]],
+        deps = dep_infos + [runtime],
         output = jar,
         java_toolchain = ctx.toolchains[_JAVA_TOOLCHAIN].java,
         javac_opts = ["-Xlint:none", "-nowarn"],
@@ -178,7 +181,7 @@ _java_aspect = aspect(
 def _java_library_impl(ctx):
     _check_deps(ctx, ctx.attr.deps)
     aspect_infos = [dep[FlatBuffersJavaAspectInfo] for dep in ctx.attr.deps]
-    srcjars = [info.srcjar for info in aspect_infos]
+    srcjars = [info.srcjar for info in aspect_infos if info.srcjar]
     java_info = java_common.merge([info.java_info for info in aspect_infos] + [ctx.attr._runtime[JavaInfo]])
     return [
         DefaultInfo(files = depset(srcjars)),

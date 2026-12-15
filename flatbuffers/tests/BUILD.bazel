@@ -363,3 +363,19 @@ build_test(
     size = "small",
     targets = [":chain_cc"],
 )
+
+flatbuffers_library(
+    name = "chain_group",
+    deps = [":chain_c"],
+)
+
+flatbuffers_java_library(
+    name = "chain_group_java",
+    deps = [":chain_group"],
+)
+
+build_test(
+    name = "chain_group_java_test",
+    size = "small",
+    targets = [":chain_group_java"],
+)

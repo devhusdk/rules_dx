@@ -30,12 +30,15 @@ def _coverage_impl(ctx):
         if content != None:
             lines = content.splitlines()
             instrumented = [line for line in lines if line.startswith("instrument\t")]
-            asserts.equals(env, 1, len(instrumented), content)
-            asserts.true(env, instrumented[0].endswith("/" + ctx.attr.library + ".dll"), content)
-            asserts.true(env, instrumented[0].startswith("instrument\t_main/"), content)
+            asserts.equals(env, 2 if ctx.attr.expect_test_assembly else 1, len(instrumented), content)
+            asserts.true(env, len([line for line in instrumented if line.endswith("/" + ctx.attr.library + ".dll")]) == 1, content)
+            asserts.true(env, all([line.startswith("instrument\t_main/") for line in instrumented]), content)
             asserts.true(env, "coverlet\t" in content, content)
         sources = [f.short_path for f in target[InstrumentedFilesInfo].instrumented_files.to_list()]
-        asserts.equals(env, [ctx.attr.source], sources)
+        if ctx.attr.expect_test_assembly:
+            asserts.true(env, ctx.attr.source in sources and len(sources) > 1, str(sources))
+        else:
+            asserts.equals(env, [ctx.attr.source], sources)
     else:
         asserts.true(env, _links_upstream(env, target, exe), "executable changed without coverage: " + exe.basename)
         asserts.false(env, "DX_COVERLET_CONFIG" in run_env, "DX_COVERLET_CONFIG set without coverage")
@@ -47,19 +50,31 @@ _ATTRS = {
     "source": attr.string(doc = "Expected instrumented source."),
 }
 
-_coverage_on_test = analysistest.make(
-    _coverage_impl,
-    attrs = _ATTRS | {"expect_coverlet": attr.bool(default = True, doc = "Whether coverlet is expected.")},
-    config_settings = {"//command_line_option:collect_code_coverage": True},
-)
+def _coverage_test(expect_coverlet, expect_test_assembly = False, config_settings = {}):
+    return analysistest.make(
+        _coverage_impl,
+        attrs = _ATTRS | {
+            "expect_coverlet": attr.bool(default = expect_coverlet, doc = "Whether coverlet is expected."),
+            "expect_test_assembly": attr.bool(default = expect_test_assembly, doc = "Whether the test assembly and sources are instrumented too."),
+        },
+        config_settings = config_settings,
+    )
 
-_coverage_off_test = analysistest.make(
-    _coverage_impl,
-    attrs = _ATTRS | {"expect_coverlet": attr.bool(default = False, doc = "Whether coverlet is expected.")},
-)
+_coverage_on_test = _coverage_test(True, config_settings = {
+    "//command_line_option:collect_code_coverage": True,
+    "//command_line_option:instrument_test_targets": False,
+})
+
+_coverage_on_test_targets_test = _coverage_test(True, expect_test_assembly = True, config_settings = {
+    "//command_line_option:collect_code_coverage": True,
+    "//command_line_option:instrument_test_targets": True,
+})
+
+_coverage_off_test = _coverage_test(False)
 
 def dx_dotnet_coverage_tests(name, target, library, source):
-    """Asserts a .NET test runs under coverlet only under coverage."""
+    """Asserts a .NET test runs under coverlet only under coverage, instrumenting its own assembly only with instrument_test_targets."""
     _coverage_on_test(name = name + "_on", size = "small", target_under_test = target, library = library, source = source)
+    _coverage_on_test_targets_test(name = name + "_on_test_targets", size = "small", target_under_test = target, library = library, source = source)
     _coverage_off_test(name = name + "_off", size = "small", tags = ["no-coverage"], target_under_test = target, library = library, source = source)
-    native.test_suite(name = name, tests = [name + "_on", name + "_off"])
+    native.test_suite(name = name, tests = [name + "_on", name + "_on_test_targets", name + "_off"])

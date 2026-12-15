@@ -28,6 +28,14 @@ def _canonical(value):
         fail("platform_analysistest: platform %r is not canonical; pass str(Label(...)) so it resolves in the caller's repo" % value)
     return value
 
+def analysistest_make(impl, **kwargs):
+    """Like analysistest.make, but the test owns an empty InstrumentedFilesInfo so coverage never builds the target under test."""
+
+    def wrapped(ctx):
+        return impl(ctx) + [coverage_common.instrumented_files_info(ctx)]
+
+    return analysistest.make(wrapped, **kwargs)
+
 def platform_analysistest(impl, config_settings = {}, attrs = {}, cross_tests = False, **kwargs):
     """Like analysistest.make, plus a hidden `_platforms` attr so rdeps of each configured platform reaches the test; a real //tools/platforms exec or host platform needs cross_tests = True and every test gated by cross_tests_compatible_with."""
     platforms = []
@@ -41,7 +49,7 @@ def platform_analysistest(impl, config_settings = {}, attrs = {}, cross_tests = 
     edges = {}
     if platforms:
         edges["_platforms"] = attr.label_list(default = [Label(platform) for platform in platforms], providers = [platform_common.PlatformInfo])
-    return analysistest.make(impl, attrs = dicts.add(attrs, edges), config_settings = config_settings, **kwargs)
+    return analysistest_make(impl, attrs = dicts.add(attrs, edges), config_settings = config_settings, **kwargs)
 
 def platform_target_test(check, **kwargs):
     """Like platform_analysistest, with an impl that runs check(env, target) against the target under test."""

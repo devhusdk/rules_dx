@@ -28,6 +28,7 @@ _ruby_library_forward = dx_library_forward_rule(
         required_providers = [(RubyFilesInfo, "RubyFilesInfo")],
         upstream_providers = [[RubyFilesInfo]],
         runtime = "besteffort",
+        instrument_srcs = True,
     ),
 )
 
@@ -52,25 +53,23 @@ def ruby_coverage_lib_dirs(short_paths):
     return dirs
 
 def _ruby_test_coverage(ctx, upstream):
-    """Puts the pinned SimpleCov gems on RUBYLIB so rules_ruby's coverage helper loads them."""
-    if InstrumentedFilesInfo in upstream:
-        instrumented = upstream[InstrumentedFilesInfo]
-    else:
+    """Puts the pinned SimpleCov gems and the coverage path mapper on the load path of the test and its child Rubies."""
+    gems = ctx.files._ruby_coverage_gems
+    mapper = ctx.file._ruby_coverage_paths
+    upstream_env = dx_forwarded_run_environment(upstream).environment
+    sep = path_list_separator(target_is_windows(ctx))
+    dirs = ruby_coverage_lib_dirs([f.short_path for f in gems]) + [mapper.short_path.rpartition("/")[0]]
+    if upstream_env.get("RUBYLIB"):
+        dirs.append(upstream_env["RUBYLIB"])
+    rubyopt = " ".join(["-r" + mapper.basename.removesuffix(".rb")] + ([upstream_env["RUBYOPT"]] if upstream_env.get("RUBYOPT") else []))
+    return struct(
         instrumented = coverage_common.instrumented_files_info(
             ctx,
             source_attributes = ["srcs"],
             dependency_attributes = ["upstream"],
-        )
-    gems = ctx.files._ruby_coverage_gems
-    upstream_env = dx_forwarded_run_environment(upstream).environment
-    sep = path_list_separator(target_is_windows(ctx))
-    dirs = ruby_coverage_lib_dirs([f.short_path for f in gems])
-    if upstream_env.get("RUBYLIB"):
-        dirs.append(upstream_env["RUBYLIB"])
-    return struct(
-        instrumented = instrumented,
-        env = dx_forwarded_run_environment(upstream, {"RUBYLIB": sep.join(dirs)}),
-        runfiles = ctx.runfiles(files = gems),
+        ),
+        env = dx_forwarded_run_environment(upstream, {"RUBYLIB": sep.join(dirs), "RUBYOPT": rubyopt}),
+        runfiles = ctx.runfiles(files = gems + [mapper]),
     )
 
 _ruby_forward_test = dx_executable_forward_rule(
@@ -80,6 +79,7 @@ _ruby_forward_test = dx_executable_forward_rule(
         upstream_providers = [[RubyFilesInfo]],
         extra_attrs = dx_lcov_merger_attr() | {
             "_ruby_coverage_gems": attr.label(default = Label("//ruby/private/coverage:gems")),
+            "_ruby_coverage_paths": attr.label(default = Label("//ruby/private:rules_dx_coverage_paths.rb"), allow_single_file = True),
             "_windows_os": windows_os_attr(),
         },
         required_providers = [(RubyFilesInfo, "RubyFilesInfo")],

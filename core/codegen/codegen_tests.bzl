@@ -158,11 +158,13 @@ def codegen_defs_unit_tests(name):
                     codegen_path_error("src\\a.rs"),
                     codegen_path_error("src/./a.rs"),
                     codegen_path_error("src/../a.rs"),
+                    codegen_path_error("src/\177a.rs"),
                 ],
                 [
                     "invalid codegen path 'src\\a.rs': must not contain '\\'",
                     "invalid codegen path 'src/./a.rs': must not contain '.' or '..' segments",
                     "invalid codegen path 'src/../a.rs': must not contain '.' or '..' segments",
+                    "invalid codegen path 'src/\177a.rs': must not contain a control character",
                 ],
             ),
             expect_equal(
@@ -182,12 +184,18 @@ def codegen_defs_unit_tests(name):
                     codegen_exec_error("src\\a.rs"),
                     codegen_exec_error("src/./a.rs"),
                     codegen_exec_error("a.dxcodegen.pb"),
+                    codegen_exec_error("a.DxCodegen.PB"),
+                    codegen_exec_error("gen/\001/a.rs"),
+                    codegen_exec_error("gen/\302\233/a.rs"),
                 ],
                 [
                     "invalid codegen exec path '/out/a.rs': must not be absolute",
                     "invalid codegen exec path 'src\\a.rs': must not contain '\\'",
                     "invalid codegen exec path 'src/./a.rs': must not contain '.' or '..' segments",
                     "invalid codegen exec path 'a.dxcodegen.pb': must not use the reserved shard suffix '.dxcodegen.pb'",
+                    "invalid codegen exec path 'a.DxCodegen.PB': must not use the reserved shard suffix '.dxcodegen.pb'",
+                    "invalid codegen exec path 'gen/\001/a.rs': must not contain a control character",
+                    "invalid codegen exec path 'gen/\302\233/a.rs': must not contain a control character",
                 ],
             ),
             expect_equal(

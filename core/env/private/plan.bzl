@@ -8,6 +8,7 @@ load(
     "plan_shard_emit",
     "plan_shard_exec_matches",
     "plan_shard_fingerprint",
+    "plan_shard_has_control_char",
     "plan_shard_merge_records",
     "plan_shard_path_is_absolute",
     "plan_shard_record_error",
@@ -15,7 +16,6 @@ load(
     "plan_shard_subject_records",
 )
 load("//core/private/testing:providers.bzl", "DxSubjectInfo", "display_label")
-load(":validate.bzl", "env_has_control_char")
 
 DxEnvPlanInfo = provider(
     doc = "Normalized environment plan records: direct plus transitive collection.",
@@ -71,7 +71,7 @@ def env_plan_exec_error(path):
     for segment in path.split("/"):
         if segment == "." or segment == "..":
             return "invalid env plan exec path '" + path + "': must not contain '.' or '..' segments"
-    if env_has_control_char(path):
+    if plan_shard_has_control_char(path):
         return "invalid env plan exec path '" + path + "': must not contain a control character"
     return ""
 

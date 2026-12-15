@@ -7,6 +7,7 @@ load(
     "plan_shard_edge_targets",
     "plan_shard_emit",
     "plan_shard_fingerprint",
+    "plan_shard_has_control_char",
     "plan_shard_merge_records",
     "plan_shard_path_is_absolute",
     "plan_shard_record_error",
@@ -90,6 +91,8 @@ def codegen_path_error(path):
     for segment in path.split("/"):
         if segment == "." or segment == "..":
             return "invalid codegen path '" + path + "': must not contain '.' or '..' segments"
+    if plan_shard_has_control_char(path):
+        return "invalid codegen path '" + path + "': must not contain a control character"
     return ""
 
 def codegen_entry(logical_path, import_root, namespace = "", exec_path = "", replaces = ""):
@@ -148,7 +151,9 @@ def codegen_exec_error(path):
     """Validates one BEP-matching exec-path suffix."""
     if path == "":
         return ""
-    if path.endswith(DX_CODEGEN_SHARD_SUFFIX):
+    # The shard writer matches the suffix case-insensitively, since a case-folding
+    # file system cannot tell a.DXCODEGEN.PB from a shard.
+    if path.lower().endswith(DX_CODEGEN_SHARD_SUFFIX):
         return "invalid codegen exec path '" + path + "': must not use the reserved shard suffix '" + DX_CODEGEN_SHARD_SUFFIX + "'"
     error = codegen_path_error(path)
     if error != "":

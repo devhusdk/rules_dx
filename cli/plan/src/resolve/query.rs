@@ -295,6 +295,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-query-fetch-options-");
         let unfetched = "ERROR: /o/external/hub/BUILD.bazel:2:6: no such package '@@crate//': java.io.IOException: Failed to download repository @@crate: download is disabled. and referenced by '@@hub//:tool'\n";
         let query = FakeQuery::new(vec![
+            FakeQuery::ok("/r\n"),
             QueryResult {
                 code: Some(KEEP_GOING_PARTIAL),
                 stdout: Vec::new(),
@@ -315,10 +316,19 @@ mod tests {
         .expect("query");
         assert_eq!(labels, vec!["//pkg:a"]);
         let calls = query.calls();
-        let fetch = &calls[1].0;
+        let fetch = &calls[2].0;
         assert!(fetch.contains(&"fetch".to_owned()), "{fetch:?}");
         for option in &options {
             assert!(fetch.contains(option), "{option}: {fetch:?}");
+        }
+        assert!(
+            !fetch
+                .iter()
+                .any(|arg| arg.starts_with("--repository_cache")),
+            "{fetch:?}"
+        );
+        for (argv, _) in [&calls[1], &calls[3]] {
+            assert!(argv.contains(&"--repository_cache=".to_owned()), "{argv:?}");
         }
     }
 

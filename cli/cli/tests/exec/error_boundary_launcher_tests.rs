@@ -422,7 +422,16 @@ fn a_failed_query_keeps_its_status_and_excerpt_and_never_builds() {
             "{}",
             outcome.context()
         );
-        assert_eq!(outcome.bazel.len(), 1, "{}", outcome.context());
+        assert_eq!(
+            outcome
+                .bazel
+                .iter()
+                .filter(|line| line.contains(" query "))
+                .count(),
+            1,
+            "{}",
+            outcome.context()
+        );
         assert!(!outcome.built(), "{}", outcome.context());
     }
 }

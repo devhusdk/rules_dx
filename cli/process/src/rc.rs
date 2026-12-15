@@ -597,6 +597,18 @@ impl BazelRcPolicy {
 
     #[must_use]
     #[inline]
+    pub fn option_value(
+        &self,
+        bazel_command: &str,
+        user_options: &[String],
+        flag: &str,
+    ) -> Option<String> {
+        let effective = self.command_options(bazel_command, user_options);
+        sections::last_value(&effective, flag).map(|value| unquote(value).to_owned())
+    }
+
+    #[must_use]
+    #[inline]
     pub fn verb_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
         if !matches!(bazel_command, "build" | "test" | "coverage" | "run") {
             return Vec::new();

@@ -617,6 +617,7 @@ fn the_host_fetch_carries_the_run_build_options_and_the_query_options() {
     let used = lines(&[("//pkg:a", &["@x//:lib", "//pkg:a.py"])]);
     let definition = serde_json::json!({"canonicalName": "+ext+x"});
     let fake = FakeQuery::new(vec![
+        FakeQuery::ok("/r\n"),
         partial(&used, &stderr),
         FakeQuery::ok(r#"{"x": "+ext+x"}"#),
         FakeQuery::ok(&format!("{definition}\n")),
@@ -637,7 +638,7 @@ fn the_host_fetch_carries_the_run_build_options_and_the_query_options() {
         let at = argv.iter().position(|arg| arg == verb).expect("the verb");
         (argv[..at].to_vec(), argv[at + 1..].to_vec())
     };
-    let (query_head, query_options) = split(&calls[0], "query");
+    let (query_head, query_options) = split(&calls[1], "query");
     let fetch = calls
         .iter()
         .find(|argv| argv.contains(&"fetch".to_owned()))
@@ -654,12 +655,21 @@ fn the_host_fetch_carries_the_run_build_options_and_the_query_options() {
         .filter(|option| {
             !rule_graph::QUERY_FLAGS.contains(&option.as_str())
                 && !option.starts_with("--query_file=")
+                && !option.starts_with("--repository_cache=")
+                && !option.starts_with("--repo_contents_cache=")
         })
     {
         assert!(fetch_options.contains(option), "{option}: {fetch:?}");
     }
     assert!(query_options.contains(&"--repository_disable_download".to_owned()));
     assert!(!fetch.contains(&"--repository_disable_download".to_owned()));
+    assert!(query_options.contains(&"--repository_cache=".to_owned()));
+    assert!(
+        !fetch
+            .iter()
+            .any(|arg| arg.starts_with("--repository_cache")),
+        "{fetch:?}"
+    );
 }
 
 #[test]

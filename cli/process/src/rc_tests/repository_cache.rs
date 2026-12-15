@@ -91,3 +91,37 @@ fn no_user_name_means_no_default_user_roots() {
         Some(&user_default("/xdg/bazel"))
     );
 }
+
+#[test]
+fn option_values_are_the_last_one_the_command_sees() {
+    let machine = Machine::local().file(
+        "/ws/.bazelrc",
+        "common --repository_cache=/a\nbuild --repository_cache=/build\ncommon:ci --repository_cache=\nquery --repo_contents_cache=\"/c\"\n",
+    );
+    let policy = machine.policy();
+    let cases: [(&[&str], &str, Option<&str>); 6] = [
+        (&[], "--repository_cache", Some("/a")),
+        (&["--config=ci"], "--repository_cache", Some("")),
+        (
+            &["--repository_cache=/user"],
+            "--repository_cache",
+            Some("/user"),
+        ),
+        (&[], "--repo_contents_cache", Some("/c")),
+        (
+            &["--repo_contents_cache_gc_max_size=1G"],
+            "--repo_contents_cache",
+            Some("/c"),
+        ),
+        (&[], "--disk_cache", None),
+    ];
+    for (user, flag, want) in cases {
+        assert_eq!(
+            policy
+                .option_value("query", &strings(user), flag)
+                .as_deref(),
+            want,
+            "{user:?} {flag}"
+        );
+    }
+}

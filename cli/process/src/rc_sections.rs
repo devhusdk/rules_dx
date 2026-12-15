@@ -75,6 +75,7 @@ fn levels(command: &str) -> &'static [&'static [&'static str]] {
         "test" => &[&["common", "always"], &["build"], &["test"]],
         "coverage" => &[&["common", "always"], &["build"], &["test"], &["coverage"]],
         "run" => &[&["common", "always"], &["build"], &["run"]],
+        "query" => &[&["common", "always"], &["query"]],
         _ => &[&["common", "always"], &["build"]],
     }
 }

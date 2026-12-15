@@ -5,7 +5,6 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:msvc_crt.bzl", "DxMsvcCrtInfo", "dx_msvc_crt_aspect")
-load("//core:platform_analysistest.bzl", "analysistest_make")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:native_config.bzl", "DxClangTidyProfileInfo")
@@ -420,7 +419,7 @@ def _platforms_test_impl(ctx):
     asserts.equals(env, sorted(QT_PLATFORMS.values()), sorted([str(p.label) for p in ctx.attr._qt_platforms]))
     return analysistest.end(env)
 
-_platforms_test = analysistest_make(_platforms_test_impl, attrs = {
+_platforms_test = analysistest.make(_platforms_test_impl, attrs = {
     "_qt_platforms": attr.label_list(default = [Label(p) for p in QT_PLATFORMS.values()], providers = [platform_common.PlatformInfo]),
 })
 

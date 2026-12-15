@@ -66,6 +66,7 @@ impl RuleGraph {
         let mut outputs: Vec<(String, Vec<String>)> = Vec::new();
         let mut external: Vec<(Arc<str>, Vec<Arc<str>>)> = Vec::new();
         let mut graph = Self {
+            aspect_only: HashMap::new(),
             digests: HashMap::new(),
             inputs: BTreeMap::new(),
             users: HashMap::new(),
@@ -85,6 +86,7 @@ impl RuleGraph {
             .flatten()
         {
             let Record {
+                aspect_only,
                 digest,
                 name,
                 inputs,
@@ -117,6 +119,9 @@ impl RuleGraph {
                     .entry(read)
                     .or_default()
                     .push(name.clone());
+            }
+            if !aspect_only.is_empty() {
+                let _unused = graph.aspect_only.insert(name.clone(), aspect_only);
             }
             if !upstream.is_empty() {
                 let _unused = graph.upstreams.insert(name.clone(), upstream);

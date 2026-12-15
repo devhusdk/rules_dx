@@ -1,6 +1,7 @@
 use super::Answer;
 use crate::resolve::rule_graph::RuleGraph;
 use crate::resolve::{QueryResult, QueryRunner, ResolveError};
+use alloc::sync::Arc;
 use core::cell::RefCell;
 use dx_testing::cli::{graph_rule as rule, strings};
 use std::path::Path;
@@ -99,6 +100,12 @@ fn a_compacted_answer_loads_the_same_graph() {
         rule("//b:t", &["//a:lib", "@@ruby+x//:ruby"], &[]),
         rule("//c:m", &["//a:lib"], &["manual"]),
         rule("@@ruby+x//:ruby", &["//a:lib"], &[]),
+        dx_testing::cli::graph_rule_with_aspect(
+            "//e:subject",
+            &["//e:own.py", "//tool:both"],
+            &["//tool:driver", "//tool:both"],
+            &["manual"],
+        ),
         serde_json::json!({"type": "RULE", "rule": {
             "name": "//d:hashed",
             "ruleClass": "py_library",
@@ -129,6 +136,11 @@ fn a_compacted_answer_loads_the_same_graph() {
     assert_eq!(direct.opt_in, packed.opt_in);
     assert_eq!(direct.release, packed.release);
     assert_eq!(direct.digests, packed.digests);
+    assert_eq!(direct.aspect_only, packed.aspect_only);
+    assert_eq!(
+        direct.aspect_only.get("//e:subject"),
+        Some(&vec![Arc::from("//tool:driver")])
+    );
     assert_eq!(direct.digests.keys().collect::<Vec<_>>(), ["//d:hashed"]);
     assert_eq!(crate::resolve::rule_graph::compact("not json\n"), None);
 }

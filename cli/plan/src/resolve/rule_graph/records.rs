@@ -85,6 +85,7 @@ fn record_of(value: &Value) -> Option<Record> {
         .collect();
     if name.starts_with('@') {
         return Some(Record {
+            aspect_only: Vec::new(),
             name,
             inputs,
             produced: strings_of(rule, "ruleOutput"),
@@ -99,6 +100,8 @@ fn record_of(value: &Value) -> Option<Record> {
         });
     }
     let tags = tags_of(rule);
+    let opt_in = tags.iter().any(|tag| tag == OPT_IN_TAG);
+    let manual = has_manual_tag(rule) || opt_in;
     let kind = rule
         .get("ruleClass")
         .and_then(Value::as_str)
@@ -115,6 +118,11 @@ fn record_of(value: &Value) -> Option<Record> {
             tags: tags.clone(),
         });
     Some(Record {
+        aspect_only: if manual && !opt_in {
+            aspect_only_inputs(rule)
+        } else {
+            Vec::new()
+        },
         digest: digest_of(rule),
         produced: strings_of(rule, "ruleOutput"),
         reads: edge_labels(rule, &SOURCE_EDGES),
@@ -123,8 +131,8 @@ fn record_of(value: &Value) -> Option<Record> {
             .and_then(|generator| generator.get("stringValue"))
             .and_then(Value::as_str)
             .map(str::to_owned),
-        manual: has_manual_tag(rule) || tags.iter().any(|tag| tag == OPT_IN_TAG),
-        opt_in: tags.iter().any(|tag| tag == OPT_IN_TAG),
+        manual,
+        opt_in,
         release: tags.iter().any(|tag| tag == "release"),
         kind,
         name,
@@ -132,7 +140,7 @@ fn record_of(value: &Value) -> Option<Record> {
     })
 }
 
-const COMPACT_HEADER: &[u8] = b"dx-rule-records-v3\n";
+const COMPACT_HEADER: &[u8] = b"dx-rule-records-v4\n";
 
 const ATTRIBUTE_HASH: &str = "$internal_attr_hash";
 
@@ -211,6 +219,7 @@ fn encode_record<'a>(record: &'a Record, strings: &mut Interner<'a>, out: &mut V
     strings.ids_of(&record.produced, out);
     strings.ids_of(&record.reads, out);
     strings.ids_of(&record.upstream, out);
+    strings.ids_of(&record.aspect_only, out);
     if let Some(generator) = &record.generator {
         put(out, strings.id(generator) as usize);
     }
@@ -341,6 +350,7 @@ impl<'a> Reader<'a> {
         let produced = self.strings(table)?;
         let reads = self.strings(table)?;
         let upstream = self.strings(table)?;
+        let aspect_only = self.shareds(table)?;
         let generator = if has(HAS_GENERATOR) {
             Some(self.string(table)?)
         } else {
@@ -368,6 +378,7 @@ impl<'a> Reader<'a> {
             None
         };
         Some(Record {
+            aspect_only,
             digest,
             generator,
             inputs,
@@ -466,6 +477,58 @@ fn edge_labels(rule: &Value, edges: &[&str]) -> Vec<String> {
         })
         .filter_map(Value::as_str)
         .map(str::to_owned)
+        .collect()
+}
+
+fn is_aspect_label(attribute: &Value) -> bool {
+    let typed = attribute
+        .get("type")
+        .and_then(Value::as_str)
+        .is_some_and(|kind| kind == "LABEL" || kind == "LABEL_LIST");
+    let named = attribute
+        .get("name")
+        .and_then(Value::as_str)
+        .is_some_and(|name| !SOURCE_EDGES.contains(&name));
+    typed && named
+}
+
+fn aspect_only_inputs(rule: &Value) -> Vec<Arc<str>> {
+    let carried: HashSet<&str> = rule
+        .get("attribute")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|attribute| is_aspect_label(attribute))
+        .flat_map(|attribute| {
+            let lists = attribute
+                .get("stringListValue")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten();
+            attribute.get("stringValue").into_iter().chain(lists)
+        })
+        .filter_map(Value::as_str)
+        .collect();
+    if carried.is_empty() {
+        return Vec::new();
+    }
+    let inputs: Vec<&str> = rule
+        .get("ruleInput")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let mut once: HashSet<&str> = HashSet::new();
+    let twice: HashSet<&str> = inputs
+        .iter()
+        .copied()
+        .filter(|input| !once.insert(*input))
+        .collect();
+    inputs
+        .into_iter()
+        .filter(|input| carried.contains(input) && !twice.contains(input))
+        .map(Arc::from)
         .collect()
 }
 

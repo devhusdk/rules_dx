@@ -77,6 +77,7 @@ pub struct RuleDigests {
 
 #[derive(Debug)]
 pub struct RuleGraph {
+    aspect_only: HashMap<String, Vec<Arc<str>>>,
     digests: HashMap<String, String>,
     filter_tags: HashMap<String, Vec<String>>,
     generators: HashMap<String, String>,
@@ -112,6 +113,7 @@ struct Kind {
 }
 
 struct Record {
+    aspect_only: Vec<Arc<str>>,
     digest: Option<String>,
     generator: Option<String>,
     inputs: Vec<Arc<str>>,

@@ -29,7 +29,7 @@ use std::panic;
 use std::sync::{LazyLock, Mutex};
 use std::thread;
 
-const FORMAT: &str = "dx-rule-graph-v12";
+const FORMAT: &str = "dx-rule-graph-v13";
 
 const KEEP: usize = 4;
 

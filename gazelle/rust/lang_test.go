@@ -1023,7 +1023,7 @@ func TestGenerateCargoAPIAndFailures(t *testing.T) {
 	}
 
 	missingManifest := &rustLang{}
-	missingManifest.generateCargo(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "missing"), Rel: "missing"}, nil)
+	missingManifest.generateCargo(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "missing"), Rel: "missing"}, nil, nil)
 	if len(missingManifest.errors) != 1 || !strings.Contains(missingManifest.errors[0].Message, "Cargo.toml") {
 		t.Errorf("missing manifest errors = %v", missingManifest.errors)
 	}
@@ -1038,7 +1038,7 @@ func TestGenerateCargoAPIAndFailures(t *testing.T) {
 
 	member := "[package]\nname = \"app\"\n[dependencies]\nserde.workspace = true\n"
 	generateMember := func(l *rustLang, root, rel string) {
-		l.generateCargo(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, rel), Rel: rel, RegularFiles: []string{"Cargo.toml"}}, nil)
+		l.generateCargo(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, rel), Rel: rel, RegularFiles: []string{"Cargo.toml"}}, nil, nil)
 	}
 	orphan := t.TempDir()
 	fixture.Write(t, orphan, "crates/app/Cargo.toml", member)

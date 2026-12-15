@@ -282,17 +282,17 @@ func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 }
 
 func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateResult {
-	files, err := sourceFiles(args.Dir, args.Rel)
+	walked, err := sourceFiles(args.Dir, args.Rel)
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	files = withoutExcluded(files, args)
+	files := withoutExcluded(walked, args)
 	if hasCargoManifest(args) {
-		return l.generateCargo(args, files)
+		return l.generateCargo(args, walked, files)
 	}
 	if len(files) == 0 || (args.File == nil && ownedByAncestorCrate(args.Config, args.Rel)) {
-		return l.finish(args, language.GenerateResult{})
+		return l.finish(args, walked, language.GenerateResult{})
 	}
 
 	roots := DiscoverCrateRoots(args.Rel, files)
@@ -300,7 +300,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		roots.RootName = args.Config.RepoName
 	}
 	if !roots.HasRoots() {
-		return l.finish(args, language.GenerateResult{})
+		return l.finish(args, walked, language.GenerateResult{})
 	}
 	read := func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)))
@@ -366,7 +366,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(trees[test.Root]))
 	}
-	return l.finish(args, result)
+	return l.finish(args, walked, result)
 }
 
 func hasCargoManifest(args language.GenerateArgs) bool {
@@ -386,7 +386,7 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 	return targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest}
 }
 
-func (l *rustLang) finish(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+func (l *rustLang) finish(args language.GenerateArgs, walked []string, result language.GenerateResult) language.GenerateResult {
 	renamed := adoptExistingNames(args.File, result.Gen)
 	if !hasCargoManifest(args) {
 		adoptExistingCrateNames(args.File, result.Gen)
@@ -435,12 +435,7 @@ func (l *rustLang) finish(args language.GenerateArgs, result language.GenerateRe
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	files, err := sourceFiles(args.Dir, args.Rel)
-	if err != nil {
-		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
-		return language.GenerateResult{}
-	}
-	return mergeStale(args.File, args.Rel, files, result)
+	return mergeStale(args.File, args.Rel, walked, result)
 }
 
 func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {

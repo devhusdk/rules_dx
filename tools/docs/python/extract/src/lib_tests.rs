@@ -216,35 +216,9 @@ fn ids_escape_unusual_characters() {
 
 #[test]
 fn failures_are_rejected() {
-    assert!(convert("{", "mylib").unwrap_err().contains("malformed"));
-    assert!(
-        convert(GOOGLE, "other")
-            .unwrap_err()
-            .contains("describes package")
-    );
-    assert!(
-        convert(GOOGLE, "a.b")
-            .unwrap_err()
-            .contains("invalid package")
-    );
     let format = edited(|doc| doc["format"] = json!(2u64));
-    assert!(
-        convert(&format, "mylib")
-            .unwrap_err()
-            .contains("not supported")
-    );
     let module = edited(|doc| doc["module"]["path"] = json!("elsewhere"));
-    assert!(
-        convert(&module, "mylib")
-            .unwrap_err()
-            .contains("is not package")
-    );
     let empty = edited(|doc| doc["module"]["members"] = json!({}));
-    assert!(
-        convert(&empty, "mylib")
-            .unwrap_err()
-            .contains("no public Python API")
-    );
     let private = edited(|doc| {
         doc["module"]["exports"] = json!([]);
         doc["module"]["members"]
@@ -252,19 +226,72 @@ fn failures_are_rejected() {
             .unwrap()
             .retain(|name, _| name.starts_with('_'));
     });
-    assert!(
-        convert(&private, "mylib")
-            .unwrap_err()
-            .contains("no public Python API")
-    );
     let unsafe_path = edited(|doc| {
         doc["module"]["members"]["LIMIT"]["relative_package_filepath"] = json!("../escape.py");
     });
-    assert!(
-        convert(&unsafe_path, "mylib")
-            .unwrap_err()
-            .contains("invalid IR")
-    );
+    let headless = edited(|doc| drop(doc.as_object_mut().unwrap().remove("griffe")));
+    let cases: [(&str, &str, fn(&PythonExtractError) -> bool, &str); 9] = [
+        (
+            "{",
+            "mylib",
+            |error| matches!(*error, PythonExtractError::Malformed(_)),
+            "griffe JSON is malformed: ",
+        ),
+        (
+            GOOGLE,
+            "other",
+            |error| matches!(*error, PythonExtractError::ForeignPackage { .. }),
+            "griffe JSON describes package 'mylib', expected 'other'",
+        ),
+        (
+            GOOGLE,
+            "a.b",
+            |error| matches!(*error, PythonExtractError::InvalidPackage { .. }),
+            "invalid package 'a.b'",
+        ),
+        (
+            &format,
+            "mylib",
+            |error| matches!(*error, PythonExtractError::UnsupportedFormat { .. }),
+            "griffe JSON format Some(Number(2)) is not supported, expected 1",
+        ),
+        (
+            &module,
+            "mylib",
+            |error| matches!(*error, PythonExtractError::ForeignModule { .. }),
+            "griffe JSON module 'elsewhere' is not package 'mylib'",
+        ),
+        (
+            &empty,
+            "mylib",
+            |error| matches!(*error, PythonExtractError::NoPublicApi { .. }),
+            "griffe JSON lists no public Python API of package 'mylib'",
+        ),
+        (
+            &private,
+            "mylib",
+            |error| matches!(*error, PythonExtractError::NoPublicApi { .. }),
+            "griffe JSON lists no public Python API of package 'mylib'",
+        ),
+        (
+            &unsafe_path,
+            "mylib",
+            |error| matches!(*error, PythonExtractError::InvalidIr(_)),
+            "invalid IR: ",
+        ),
+        (
+            &headless,
+            "mylib",
+            |error| matches!(*error, PythonExtractError::MissingHeader { .. }),
+            "griffe JSON has no 'griffe'",
+        ),
+    ];
+    for (json, package, is_expected, message) in cases {
+        let error = convert(json, package).unwrap_err();
+        assert!(is_expected(&error), "{error:?}");
+        let text = error.to_string();
+        assert!(text.starts_with(message), "{text}");
+    }
 }
 
 #[test]
@@ -302,14 +329,19 @@ fn bare_star_is_kept_before_leading_keyword_only_parameters() {
 #[test]
 fn sources_are_mapped_through_the_manifest() {
     let manifest = "bin/p.pyroot/mylib/__init__.py\tpkg/src/mylib/__init__.py\t0\n";
-    let sources = parse_sources(manifest).unwrap();
+    let sources = source_map(manifest).unwrap();
     let mapped = convert_mapped(GOOGLE, "mylib", &|file| {
+        let staged = format!("bin/p.pyroot/{file}");
         sources
-            .get(&format!("bin/p.pyroot/{file}"))
+            .get(&staged)
             .cloned()
-            .ok_or_else(|| format!("unmapped {file}"))
+            .ok_or(PythonExtractError::UnmappedSource { staged })
     });
-    assert!(mapped.unwrap_err().starts_with("unmapped "));
+    let error = mapped.unwrap_err();
+    assert!(
+        matches!(error, PythonExtractError::UnmappedSource { ref staged } if staged.starts_with("bin/p.pyroot/mylib/")),
+        "{error:?}"
+    );
     let generated = convert_mapped(GOOGLE, "mylib", &|file| {
         Ok((format!("pkg/src/{file}"), file.ends_with("x.py")))
     })
@@ -323,22 +355,31 @@ fn sources_are_mapped_through_the_manifest() {
 
 #[test]
 fn malformed_manifest_lines_are_rejected() {
-    assert_eq!(parse_sources("a\tb\t0\n").unwrap().len(), 1);
-    assert!(parse_sources("a\tb\n").unwrap_err().contains("malformed"));
-    assert!(
-        parse_sources("a\tb\t2\n")
-            .unwrap_err()
-            .contains("malformed")
+    assert_eq!(
+        source_map("a\tb\t1\n").unwrap(),
+        BTreeMap::from([("a".to_owned(), ("b".to_owned(), true))])
     );
+    for line in ["a\tb", "a\tb\t2"] {
+        let error = source_map(&format!("{line}\n")).unwrap_err();
+        assert_eq!(error.line, line);
+    }
+}
+
+#[test]
+fn run_reports_an_unreadable_json() {
+    let scratch = dx_test_scratch::tempdir("python-extract-missing-");
+    let missing = scratch.path().join("missing.json");
+    let options = Options {
+        json: missing.display().to_string(),
+        out: scratch.path().join("out.bin").display().to_string(),
+        package: "mylib".to_owned(),
+        root: "root".to_owned(),
+        srcs: scratch.path().join("srcs.tsv").display().to_string(),
+    };
+    let error = run(&options).unwrap_err();
     assert!(
-        parse_sources("a\t../b\t0\n")
-            .unwrap_err()
-            .contains("malformed")
-    );
-    assert!(
-        parse_sources("a\t/b\t0\n")
-            .unwrap_err()
-            .contains("malformed")
+        matches!(error, PythonExtractError::Io(PathIoError::Read { ref path, .. }) if *path == missing),
+        "{error:?}"
     );
 }
 

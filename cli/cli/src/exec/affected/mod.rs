@@ -184,7 +184,10 @@ fn resolve_plan(
             None
         }
     };
-    if let Some(graph) = offered.clone() {
+    // The offered graph moves into the query runner; only its digest stays
+    // here, to tell whether the graph the run served is a new one to save.
+    let offered_digest = offered.as_deref().map(dx_digest::blake3);
+    if let Some(graph) = offered {
         query_runner.offer_graph(graph, seed);
     }
     let mut keys = vec![key];
@@ -264,7 +267,7 @@ fn resolve_plan(
     });
     if let Some(graph) = query_runner
         .served_graph()
-        .filter(|graph| offered.as_ref() != Some(graph))
+        .filter(|graph| offered_digest != Some(dx_digest::blake3(graph)))
     {
         save_graph(&store, &keys, &graph, err);
     }

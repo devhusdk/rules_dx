@@ -828,6 +828,25 @@ func TestIncompleteJS(t *testing.T) {
 	}
 }
 
+func TestGenruleOutputs(t *testing.T) {
+	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`genrule(name = "a", outs = ["a.txt", "b.txt"], cmd = "")
+
+filegroup(name = "c", srcs = ["c.txt"])
+
+genrule(name = "d", outs = ["d.txt"], cmd = "")
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"a.txt": true, "b.txt": true, "d.txt": true}
+	if got := GenruleOutputs(file); !reflect.DeepEqual(got, want) {
+		t.Errorf("GenruleOutputs = %v, want %v", got, want)
+	}
+	if got := GenruleOutputs(nil); len(got) != 0 {
+		t.Errorf("GenruleOutputs(nil) = %v, want empty", got)
+	}
+}
+
 func TestExportedFiles(t *testing.T) {
 	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`exports_files(["a.py", "b.txt"])
 

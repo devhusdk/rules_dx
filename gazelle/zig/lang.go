@@ -120,7 +120,7 @@ func trackFileRefs(r *rule.Rule, files []string, contents map[string][]byte, bui
 	for _, file := range files {
 		present[file] = true
 	}
-	genOuts := genruleOutputs(build)
+	genOuts := common.GenruleOutputs(build)
 	sources := make([]string, 0, len(contents))
 	for src := range contents {
 		sources = append(sources, src)
@@ -160,21 +160,6 @@ func trackFileRefs(r *rule.Rule, files []string, contents map[string][]byte, bui
 	sort.Strings(names)
 	r.SetAttr("extra_srcs", names)
 	return nil
-}
-
-func genruleOutputs(build *rule.File) map[string]bool {
-	outs := make(map[string]bool)
-	if build == nil {
-		return outs
-	}
-	for _, r := range build.Rules {
-		if r.Kind() == "genrule" {
-			for _, out := range r.AttrStrings("outs") {
-				outs[out] = true
-			}
-		}
-	}
-	return outs
 }
 
 func existingExtraSrcs(build *rule.File, name string) []string {

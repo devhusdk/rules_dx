@@ -84,21 +84,6 @@ func (e *nestedBuildError) Error() string {
 
 func isTestFile(file string) bool { return strings.HasSuffix(file, "_test.dart") }
 
-func genruleOutputs(f *rule.File) map[string]bool {
-	outs := map[string]bool{}
-	if f == nil {
-		return outs
-	}
-	for _, r := range f.Rules {
-		if r.Kind() == "genrule" {
-			for _, o := range r.AttrStrings("outs") {
-				outs[o] = true
-			}
-		}
-	}
-	return outs
-}
-
 type entry struct {
 	kind    string
 	name    string
@@ -162,7 +147,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			onDisk[f] = true
 		}
 	}
-	genOuts := genruleOutputs(args.File)
+	genOuts := common.GenruleOutputs(args.File)
 
 	scan := func(files []string, isLib, isTest bool) (pkgs, generated []string) {
 		seenPkg := map[string]bool{}

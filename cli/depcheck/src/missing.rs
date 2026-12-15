@@ -136,24 +136,27 @@ pub(crate) fn go_files(root: &Path) -> Result<Vec<PathBuf>, DepcheckError> {
         for entry in usage::list_dir(&dir)? {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
-            if path.is_dir() {
-                if path.symlink_metadata().is_ok_and(|item| item.is_symlink()) {
-                    continue;
+            match usage::entry_kind(&entry) {
+                usage::EntryKind::Dir => {
+                    let skipped = matches!(
+                        name.as_str(),
+                        ".git" | "node_modules" | "vendor" | "testdata"
+                    ) || name.starts_with("bazel-")
+                        || name.starts_with('.')
+                        || path.join(Ecosystem::Go.manifest_name()).is_file();
+                    if !skipped {
+                        stack.push(path);
+                    }
                 }
-                let skipped = matches!(
-                    name.as_str(),
-                    ".git" | "node_modules" | "vendor" | "testdata"
-                ) || name.starts_with("bazel-")
-                    || name.starts_with('.')
-                    || path.join(Ecosystem::Go.manifest_name()).is_file();
-                if !skipped {
-                    stack.push(path);
+                usage::EntryKind::LinkedDir => {}
+                usage::EntryKind::File | usage::EntryKind::Other => {
+                    if Path::new(&name)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("go"))
+                    {
+                        out.push(path);
+                    }
                 }
-            } else if Path::new(&name)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("go"))
-            {
-                out.push(path);
             }
         }
     }

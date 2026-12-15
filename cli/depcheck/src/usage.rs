@@ -151,30 +151,28 @@ pub(crate) fn collect_sources(
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let mut children: Vec<PathBuf> = list_dir(&dir)?
-            .into_iter()
-            .map(|entry| entry.path())
+        let mut children: Vec<(PathBuf, EntryKind)> = list_dir(&dir)?
+            .iter()
+            .map(|entry| (entry.path(), entry_kind(entry)))
             .collect();
-        children.sort();
-        for child in children.into_iter().rev() {
-            let owned = child
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let name = owned.as_str();
-            let linked = child.symlink_metadata().is_ok_and(|item| item.is_symlink());
-            if child.is_dir() {
-                if linked {
-                    continue;
+        children.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+        for (child, kind) in children.into_iter().rev() {
+            match kind {
+                EntryKind::Dir => {
+                    let owned = child
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let name = owned.as_str();
+                    if !matches!(name, ".git" | "node_modules" | "target" | ".dart_tool")
+                        && !name.starts_with("bazel-")
+                        && !nested.is_some_and(|file| holds(&child, file))
+                    {
+                        stack.push(child);
+                    }
                 }
-                if !matches!(name, ".git" | "node_modules" | "target" | ".dart_tool")
-                    && !name.starts_with("bazel-")
-                    && !nested.is_some_and(|file| holds(&child, file))
-                {
-                    stack.push(child);
-                }
-            } else if child.is_file() {
-                out.push(child);
+                EntryKind::File => out.push(child),
+                EntryKind::LinkedDir | EntryKind::Other => {}
             }
         }
     }
@@ -646,6 +644,32 @@ fn jvm_patterns(dep: &str) -> Vec<String> {
         .iter()
         .map(|name| format!(r"{head}{prefix}{}(?:\.|\b)", regex_escape(name)))
         .collect()
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum EntryKind {
+    Dir,
+    File,
+    LinkedDir,
+    Other,
+}
+
+pub(crate) fn entry_kind(entry: &DirEntry) -> EntryKind {
+    match entry.file_type() {
+        Ok(kind) if kind.is_dir() => EntryKind::Dir,
+        Ok(kind) if kind.is_file() => EntryKind::File,
+        Ok(kind) if kind.is_symlink() => {
+            let target = entry.path();
+            if target.is_dir() {
+                EntryKind::LinkedDir
+            } else if target.is_file() {
+                EntryKind::File
+            } else {
+                EntryKind::Other
+            }
+        }
+        Ok(_) | Err(_) => EntryKind::Other,
+    }
 }
 
 pub(crate) fn list_dir(dir: &Path) -> Result<Vec<DirEntry>, DepcheckError> {

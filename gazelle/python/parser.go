@@ -142,29 +142,12 @@ func addDynamic(tree *treesitter.Tree, call *ts.Node, add func(string)) {
 		return
 	}
 	for _, a := range args.Children() {
-		if !a.IsNamed() {
+		if !a.IsNamed() || tree.Type(a) == "comment" {
 			continue
 		}
-		if tree.Type(a) != "string" {
-			return
+		if s, ok := pythonString(tree, a); ok && !strings.HasPrefix(s, ".") {
+			add(s)
 		}
-		s := tree.Text(a)
-		prefix := s[:len(s)-len(strings.TrimLeft(s, "rRbBuUfF"))]
-		if strings.ContainsAny(prefix, "fF") {
-			return
-		}
-		s = s[len(prefix):]
-		if len(s) >= 6 && (strings.HasPrefix(s, `"""`) || strings.HasPrefix(s, `'''`)) && strings.HasSuffix(s, s[:3]) {
-			s = s[3 : len(s)-3]
-		} else if len(s) >= 2 && (s[0] == '"' || s[0] == '\'') && s[len(s)-1] == s[0] {
-			s = s[1 : len(s)-1]
-		} else {
-			return
-		}
-		if strings.HasPrefix(s, ".") {
-			return
-		}
-		add(s)
 		return
 	}
 }

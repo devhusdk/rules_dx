@@ -35,6 +35,7 @@ USER_MODULES = {
     "rules_m4": "rules_m4",
     "rules_nodejs": "rules_nodejs",
     "rules_oci": "rules_oci",
+    "rules_perl": "rules_perl_bcr",
     "rules_py": "rules_py",
     "rules_python": "rules_python",
     "rules_rs": "rules_rs",

@@ -1,0 +1,23 @@
+Upstream: none (not filed yet: replace with the bazel-contrib/rules_perl pull request once it is open)
+--- a/perl/platforms.bzl
++++ b/perl/platforms.bzl
+@@ -31,7 +31,9 @@
+     """Upstream Perl for one release platform triple, from the pinned build.
+ 
+     The triple's first two components are `@platforms` CPU and OS names, so the
+-    constraints are derived from it.
++    constraints are derived from it. `macos` maps to the `osx` constraint value,
++    since `@platforms//os:macos` is an alias and a `toolchain()` naming an alias
++    is analysed again in every configuration.
+ 
+     Args:
+         platform: The release platform triple, e.g. `x86_64-linux-gnu`.
+@@ -51,7 +53,7 @@
+         urls = ["{}/{}/{}.tar.xz".format(_PERL_RELEASES_URL, _PERL_BUILD, archive)],
+         integrity = _PERL_INTEGRITY.get(platform, ""),
+         strip_prefix = archive,
+-        target_compatible_with = ["@platforms//os:" + os, "@platforms//cpu:" + cpu],
++        target_compatible_with = ["@platforms//os:" + {"macos": "osx"}.get(os, os), "@platforms//cpu:" + cpu],
+         target_settings = {
+             True: ["//perl/settings:xs_enabled"],
+             False: ["//perl/settings:xs_disabled"],

@@ -68,6 +68,25 @@ fn every_view_of_a_file_in_one_graph_reads_the_same_text() {
 }
 
 #[test]
+fn adding_a_file_reads_the_text_its_later_views_parse() {
+    let scratch = dx_test_scratch::tempdir("dx-load-graph-add-text-");
+    let root = scratch.path();
+    write(
+        root,
+        "a.bzl",
+        "load(\"//:b.bzl\", \"helper\")\ndef run():\n    helper()\n",
+    )
+    .unwrap();
+    write(root, "b.bzl", "def helper():\n    pass\n").unwrap();
+    let mut graph = graph_over(root);
+    graph.add("a.bzl", "").unwrap();
+    assert_eq!(graph.loads["a.bzl"], ["b.bzl"]);
+    write(root, "a.bzl", "def other():\n    pass\n").unwrap();
+    assert!(graph.function_of("a.bzl", "run").unwrap().is_some());
+    assert!(graph.function_of("a.bzl", "other").unwrap().is_none());
+}
+
+#[test]
 fn build_parse_errors_fail() {
     let scratch = dx_test_scratch::tempdir("dx-load-build-error-");
     let root = scratch.path();

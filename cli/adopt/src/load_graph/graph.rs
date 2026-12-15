@@ -36,6 +36,7 @@ pub(super) struct LoadGraph<'a> {
 }
 
 impl LoadGraph<'_> {
+    /// Records the loads of `start_rel` and of every file it reaches; only .bzl and .scl texts stay in the text memo.
     pub(super) fn add(&mut self, start_rel: &str, start_package: &str) -> Result<(), DxError> {
         let mut pending: Vec<(String, String)> =
             vec![(start_rel.to_owned(), start_package.to_owned())];
@@ -43,12 +44,16 @@ impl LoadGraph<'_> {
             if self.loads.contains_key(&rel) {
                 continue;
             }
-            let Some(source) = read(self.workspace, &rel)? else {
+            let parsed = if is_starlark_file(&rel) {
+                self.text_of(&rel)?.map(|source| load_labels(&source))
+            } else {
+                read(self.workspace, &rel)?.map(|source| load_labels(&source))
+            };
+            let Some(parsed) = parsed else {
                 let _inserted = self.loads.insert(rel, Vec::new());
                 continue;
             };
-            let labels = load_labels(&source)
-                .map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
+            let labels = parsed.map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
             let mut targets = Vec::new();
             for label in labels {
                 if let Some(target) = label_path(&label, &package, &self.names) {

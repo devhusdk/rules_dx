@@ -70,7 +70,9 @@ genrule(
             let mut kept = BTreeMap::new();
             for (rel, text) in files {
                 let mut text = with_local_rules_dx(&rel, &text, &rules);
-                if prebuilt
+                if prebuilt.is_empty() && rel == "MODULE.bazel" {
+                    text.push_str(&dx_asset());
+                } else if prebuilt
                     .iter()
                     .any(|workspace| rel == format!("{workspace}/MODULE.bazel"))
                 {
@@ -213,12 +215,19 @@ genrule(
         )
     }
 
+    fn dx_asset() -> String {
+        format!(
+            "dx_prebuilt = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\n{}",
+            asset_tag("dx_prebuilt", "dx", &dx_testing::dx_binary()),
+        )
+    }
+
     fn prebuilt_assets() -> String {
         let gazelle = dx_testing::env_text("DX_E2E_GAZELLE");
         let gazelle = dx_testing::rlocation(gazelle.trim()).expect("DX_E2E_GAZELLE");
         format!(
-            "dx_prebuilt = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\ndx_gazelle = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n{}{}",
-            asset_tag("dx_prebuilt", "dx", &dx_testing::dx_binary()),
+            "{}dx_gazelle = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n{}",
+            dx_asset(),
             asset_tag("dx_gazelle", "gazelle", &gazelle),
         )
     }

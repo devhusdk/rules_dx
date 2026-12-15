@@ -70,4 +70,4 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 ### Size
 
 - A nested test is `size = "large"` with `timeout = "moderate"`.
-- A nested test that runs past 60 seconds cold is split or converted. The `e2e` consumer tests are the exception: they replace the CI steps that ran the `e2e` workspace, and `e2e_consumer_test` is `enormous`. It runs `dx check` and then `dx test --affected` on one nested server, so the second scenario reuses the output base of the first instead of building the consumer again.
+- A nested test that runs past 60 seconds cold is split or converted. The `e2e` consumer tests are the exception: they replace the CI steps that ran the `e2e` workspace, and `e2e_consumer_test` is `enormous`. It runs `dx check` and then `dx test --affected` on one nested server, so the second scenario reuses the output base of the first instead of building the consumer again. Its consumer gets the `dx` the outer build compiled as its `dx_prebuilt` asset, so the nested build compiles gazelle and the quality tools from source but not `dx` a second time.

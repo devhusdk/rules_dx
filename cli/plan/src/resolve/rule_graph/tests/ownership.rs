@@ -248,3 +248,34 @@ fn file_owners_drop_manual_rules_that_carry_the_file_only_through_an_aspect() {
         "a file that only aspect-carrying manual rules hold still resolves to them"
     );
 }
+
+#[test]
+fn file_owners_keep_manual_rules_whose_own_label_attribute_names_the_file() {
+    let driver = "//tool:driver.escript";
+    let manual_reading = |name: &str, attribute: &str| {
+        serde_json::json!({"type": "RULE", "rule": {
+            "name": name,
+            "ruleInput": [driver],
+            "attribute": [
+                {"name": attribute, "type": "LABEL", "stringValue": driver},
+                {"name": "tags", "stringListValue": ["manual"]},
+            ],
+        }})
+        .to_string()
+    };
+    let graph = graph(&[
+        rule("//lib:compile", &[driver], &[]),
+        manual_reading("//fixtures:own_driver", "_driver"),
+        manual_reading("//fixtures:own_tool", "tool"),
+        manual_reading("//fixtures:aspect_driver", "$driver"),
+    ]);
+    assert_eq!(
+        graph.file_owners(&strings(&[driver])),
+        [
+            "//fixtures:own_driver",
+            "//fixtures:own_tool",
+            "//lib:compile"
+        ],
+        "only an aspect's private attribute marks the file as aspect-carried"
+    );
+}

@@ -58,7 +58,7 @@ pub const QUERY_FLAGS: [&str; 10] = [
     "--keep_going",
     "--repository_disable_download",
     "--output=streamed_jsonproto",
-    "--proto:output_rule_attrs=aspect_hints,beam,crate,dx_tfm_variants,generator_name,size,tags,upstream",
+    "--proto:output_rule_attrs=aspect_hints,beam,crate,dx_tfm_variants,generator_name,size,tags,upstream,$default_tsconfig,$driver,$erlang_driver,$error_prone_config,$lua_filter,$perl_driver,$php_driver,$pwsh_script,$ruby_driver,$selene_std,$taplo_lint_schema,$warts,$warts_scala2,$warts_scala3",
     "--noproto:default_values",
     "--noproto:locations",
     "--noproto:instantiation_stack",

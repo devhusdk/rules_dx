@@ -68,9 +68,9 @@ func ParsePackage(content []byte) (string, error) {
 	return names[0], nil
 }
 
-func collectNamespaces(tree *treesitter.Tree, n *treesitter.Node, prefix string, names *[]string) {
+func collectNamespaces(tree *treesitter.Tree, n *treesitter.Node, prefix string, names *[]string) (declaresTypes bool) {
 	if n == nil {
-		return
+		return false
 	}
 	for _, c := range n.Children() {
 		switch tree.Type(c) {
@@ -86,15 +86,21 @@ func collectNamespaces(tree *treesitter.Tree, n *treesitter.Node, prefix string,
 				}
 			}
 			before := len(*names)
-			collectNamespaces(tree, c, full, names)
-			if len(*names) == before && full != "" {
+			direct := collectNamespaces(tree, c, full, names)
+			if full != "" && (direct || len(*names) == before) {
 				*names = append(*names, full)
 			}
-		case "block", "class_declaration", "struct_declaration", "method_declaration":
+		case "class_declaration", "struct_declaration", "interface_declaration", "enum_declaration",
+			"record_declaration", "record_struct_declaration", "delegate_declaration":
+			declaresTypes = true
+		case "block", "method_declaration":
 		default:
-			collectNamespaces(tree, c, prefix, names)
+			if collectNamespaces(tree, c, prefix, names) {
+				declaresTypes = true
+			}
 		}
 	}
+	return declaresTypes
 }
 
 type duplicatePackageError struct{ first string }

@@ -88,6 +88,12 @@ func TestParsePackageNestedNamespace(t *testing.T) {
 	if _, err := ParsePackage([]byte("namespace A { namespace B {} }\nnamespace C {}\n")); err == nil {
 		t.Fatal("ParsePackage succeeded on a nested and a sibling namespace")
 	}
+	if _, err := ParsePackage([]byte("namespace A {\n  class Y {}\n  namespace B {\n    class X {}\n  }\n}\n")); err == nil {
+		t.Fatal("ParsePackage succeeded on types in both an outer and a nested namespace")
+	}
+	if _, err := ParsePackage([]byte("namespace A {\n  namespace B {\n    class X {}\n  }\n  enum E {}\n}\n")); err == nil {
+		t.Fatal("ParsePackage succeeded on an outer enum next to a nested namespace")
+	}
 }
 
 func TestDefinesMain(t *testing.T) {

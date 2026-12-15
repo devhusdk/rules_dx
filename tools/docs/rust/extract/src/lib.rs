@@ -5,12 +5,11 @@ extern crate alloc;
 mod lib_tests;
 mod relativize;
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
-use core::fmt::Write as _;
+use core::fmt::{self, Write as _};
 
 use alloc::collections::btree_map;
 use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind, Visibility};
-use documentation_ir::tool;
-use std::fs;
+use documentation_ir::tool::{self, FlagError, PathIoError, SourcesError, WriteShardError, path_io};
 
 use rustdoc_types::{
     Crate, FORMAT_VERSION, GenericArg, GenericArgs, GenericBound, GenericParamDef,
@@ -33,6 +32,80 @@ pub struct Source {
     pub exec_path: String,
     pub file: String,
     pub generated: bool,
+}
+
+#[derive(Debug)]
+pub enum RustExtractError {
+    Collision { base: String, other: String },
+    EntryOutOfRange { index: usize },
+    EntryWithoutId { index: usize },
+    ForeignCrate { found: String, krate: String },
+    FormatVersion { found: Option<u64> },
+    Malformed(serde_json::Error),
+    NoPublicApi { krate: String },
+    NoRoot,
+    NotCrateSource { file: String, item: String },
+    Read(PathIoError),
+    Sources(SourcesError),
+    Write(WriteShardError),
+}
+
+impl fmt::Display for RustExtractError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Collision {
+                ref base,
+                ref other,
+            } => write!(
+                f,
+                "re-export name '{base}' collides with '{other}' in the same namespace"
+            ),
+            Self::EntryOutOfRange { index } => write!(f, "entry index {index} out of range"),
+            Self::EntryWithoutId { index } => write!(f, "entry {index} has no final id"),
+            Self::ForeignCrate {
+                ref found,
+                ref krate,
+            } => write!(f, "rustdoc JSON documents '{found}', not crate '{krate}'"),
+            Self::FormatVersion { found: Some(found) } => write!(
+                f,
+                "rustdoc JSON format_version {found} is not the supported {FORMAT_VERSION}"
+            ),
+            Self::FormatVersion { found: None } => write!(
+                f,
+                "rustdoc JSON format_version none is not the supported {FORMAT_VERSION}"
+            ),
+            Self::Malformed(ref error) => write!(f, "malformed rustdoc JSON: {error}"),
+            Self::NoPublicApi { ref krate } => write!(f, "crate '{krate}' has no public API"),
+            Self::NoRoot => f.write_str("rustdoc JSON has no root module"),
+            Self::NotCrateSource { ref file, ref item } => {
+                write!(f, "source '{file}' of '{item}' is not a crate source")
+            }
+            Self::Read(ref error) => error.fmt(f),
+            Self::Sources(ref error) => error.fmt(f),
+            Self::Write(ref error) => error.fmt(f),
+        }
+    }
+}
+
+impl core::error::Error for RustExtractError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match *self {
+            Self::Malformed(ref error) => Some(error),
+            Self::Read(ref error) => Some(error),
+            Self::Sources(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::Collision { .. }
+            | Self::EntryOutOfRange { .. }
+            | Self::EntryWithoutId { .. }
+            | Self::ForeignCrate { .. }
+            | Self::FormatVersion { .. }
+            | Self::NoPublicApi { .. }
+            | Self::NoRoot
+            | Self::NotCrateSource { .. } => None,
+        }
+    }
 }
 
 type Pos = (String, u64, u64);
@@ -91,12 +164,12 @@ impl<'a> Walker<'a> {
         name: &str,
         use_item: &Item,
         glob: bool,
-    ) -> Result<(), String> {
+    ) -> Result<(), RustExtractError> {
         if let Some(&idx) = self.canonical.get(&target.id) {
             let canonical = self
                 .entries
                 .get(idx)
-                .ok_or_else(|| format!("entry index {idx} out of range"))?;
+                .ok_or(RustExtractError::EntryOutOfRange { index: idx })?;
             let bang = if canonical.base.ends_with('!') {
                 "!"
             } else {
@@ -124,7 +197,12 @@ impl<'a> Walker<'a> {
         self.define(target, path, name)
     }
 
-    fn define(&mut self, item: &'a Item, path: &[String], name: &str) -> Result<(), String> {
+    fn define(
+        &mut self,
+        item: &'a Item,
+        path: &[String],
+        name: &str,
+    ) -> Result<(), RustExtractError> {
         if self.canonical.contains_key(&item.id) {
             return Ok(());
         }
@@ -213,7 +291,12 @@ impl<'a> Walker<'a> {
         Ok(())
     }
 
-    fn fields(&mut self, fields: &[Id], path: &[String], owner: Id) -> Result<(), String> {
+    fn fields(
+        &mut self,
+        fields: &[Id],
+        path: &[String],
+        owner: Id,
+    ) -> Result<(), RustExtractError> {
         for field in fields {
             if let Some(field) = self.item(*field).filter(|field| is_public(field)) {
                 self.member(field, path, Some(owner), SymbolKind::Field)?;
@@ -222,7 +305,7 @@ impl<'a> Walker<'a> {
         Ok(())
     }
 
-    fn finish(self) -> Result<Vec<Symbol>, String> {
+    fn finish(self) -> Result<Vec<Symbol>, RustExtractError> {
         let Walker {
             entries,
             aliases,
@@ -235,9 +318,6 @@ impl<'a> Walker<'a> {
             seen: _seen,
         } = self;
         let (final_entry, final_alias) = assign_ids(&entries, &aliases)?;
-        if final_entry.len() != entries.len() {
-            return Err("an entry was left without a final id".to_owned());
-        }
         let resolve = |id: &Id| {
             let index = canonical.get(id)?;
             final_entry.get(index).cloned()
@@ -256,7 +336,7 @@ impl<'a> Walker<'a> {
             symbol.id = final_entry
                 .get(&index)
                 .cloned()
-                .ok_or_else(|| format!("entry {index} has no final id"))?;
+                .ok_or(RustExtractError::EntryWithoutId { index })?;
             let member_of: Vec<String> = entry.owner.iter().filter_map(&resolve).collect();
             let implements: BTreeSet<String> = entry
                 .implements
@@ -289,7 +369,7 @@ impl<'a> Walker<'a> {
         item: &'a Item,
         import: &rustdoc_types::Use,
         path: &[String],
-    ) -> Result<(), String> {
+    ) -> Result<(), RustExtractError> {
         let source = import.source.trim_end_matches("::*");
         let tail = source.rsplit("::").next().unwrap_or("");
         let last = if tail.is_empty() { "glob" } else { tail };
@@ -306,7 +386,7 @@ impl<'a> Walker<'a> {
         )?;
         self.entries
             .get_mut(idx)
-            .ok_or_else(|| format!("entry index {idx} out of range"))?
+            .ok_or(RustExtractError::EntryOutOfRange { index: idx })?
             .forced = true;
         Ok(())
     }
@@ -315,7 +395,7 @@ impl<'a> Walker<'a> {
         format!("{}{}", self.prefix, qualified.join("."))
     }
 
-    fn impls(&mut self, impls: &[Id], path: &[String], owner: Id) -> Result<(), String> {
+    fn impls(&mut self, impls: &[Id], path: &[String], owner: Id) -> Result<(), RustExtractError> {
         let mut implements = Vec::new();
         for id in impls {
             let Some(ItemEnum::Impl(block)) = self.item(*id).map(|item| &item.inner) else {
@@ -341,7 +421,7 @@ impl<'a> Walker<'a> {
             let entry = self
                 .entries
                 .get_mut(idx)
-                .ok_or_else(|| format!("entry index {idx} out of range"))?;
+                .ok_or(RustExtractError::EntryOutOfRange { index: idx })?;
             entry.implements = implements;
             entry.relations = true;
         }
@@ -358,7 +438,7 @@ impl<'a> Walker<'a> {
         path: &[String],
         owner: Option<Id>,
         kind: SymbolKind,
-    ) -> Result<(), String> {
+    ) -> Result<(), RustExtractError> {
         let Some(name) = item.name.as_deref() else {
             return Ok(());
         };
@@ -374,7 +454,7 @@ impl<'a> Walker<'a> {
         Ok(())
     }
 
-    fn module(&mut self, id: Id, path: &[String]) -> Result<(), String> {
+    fn module(&mut self, id: Id, path: &[String]) -> Result<(), RustExtractError> {
         let Some(ItemEnum::Module(module)) = self.item(id).map(|item| &item.inner) else {
             return Ok(());
         };
@@ -437,7 +517,7 @@ impl<'a> Walker<'a> {
         kind: SymbolKind,
         signature_text: String,
         owner: Option<Id>,
-    ) -> Result<usize, String> {
+    ) -> Result<usize, RustExtractError> {
         let source = self.source(item)?;
         let symbol = Symbol {
             kind: i32::from(kind),
@@ -475,7 +555,7 @@ impl<'a> Walker<'a> {
         }
     }
 
-    fn resolve_uses(&mut self) -> Result<(), String> {
+    fn resolve_uses(&mut self) -> Result<(), RustExtractError> {
         while let Some((use_id, path, via_glob)) =
             self.uses.pop_front().or_else(|| self.globs.pop_front())
         {
@@ -543,7 +623,7 @@ impl<'a> Walker<'a> {
         Ok(())
     }
 
-    fn source(&self, item: &Item) -> Result<Option<SourceRef>, String> {
+    fn source(&self, item: &Item) -> Result<Option<SourceRef>, RustExtractError> {
         if item.crate_id != 0 {
             return Ok(None);
         }
@@ -552,10 +632,10 @@ impl<'a> Walker<'a> {
         };
         let span_file = span.filename.to_string_lossy();
         let (file, generated) = map_source(self.sources, &span_file).ok_or_else(|| {
-            format!(
-                "source '{span_file}' of '{}' is not a crate source",
-                item_label(item)
-            )
+            RustExtractError::NotCrateSource {
+                file: span_file.to_string(),
+                item: item_label(item),
+            }
         })?;
         Ok(Some(SourceRef {
             file,
@@ -573,16 +653,7 @@ pub fn run_process(args: &[String]) -> i32 {
     {
         return relativize::run_process(rest);
     }
-    tool::run_process(
-        "rust_extract",
-        usage(),
-        parse,
-        |options| match run(options) {
-            error if error.is_empty() => Ok(()),
-            error => Err(error),
-        },
-        args,
-    )
+    tool::run_process("rust_extract", usage(), parse, run, args)
 }
 
 #[must_use]
@@ -592,7 +663,7 @@ pub const fn usage() -> &'static str {
 }
 
 #[inline]
-pub fn parse(args: &[String]) -> Result<Options, String> {
+pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(
         args,
         &[
@@ -615,37 +686,15 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
 }
 
 #[inline]
-pub fn parse_sources(text: &str) -> Result<Vec<Source>, String> {
-    let mut sources = Vec::new();
-    for line in text.lines().filter(|line| !line.is_empty()) {
-        let fields: Vec<&str> = line.split('\t').collect();
-        let &[exec_path, file, generated] = fields.as_slice() else {
-            return Err(format!("srcs line needs three fields: {line}"));
-        };
-        let is_generated = match generated {
-            "1" => true,
-            "0" => false,
-            other => return Err(format!("srcs line has a bad generated flag '{other}'")),
-        };
-        sources.push(Source {
-            exec_path: exec_path.to_owned(),
-            file: file.to_owned(),
-            generated: is_generated,
-        });
-    }
-    Ok(sources)
-}
-
-#[must_use]
-#[inline]
-pub fn mark_generated(sources: Vec<Source>, generated: &[String]) -> Vec<Source> {
-    sources
+pub fn crate_sources(text: &str, generated: &[String]) -> Result<Vec<Source>, SourcesError> {
+    Ok(tool::parse_sources(text)?
         .into_iter()
         .map(|source| Source {
-            generated: source.generated || generated.contains(&source.file),
-            ..source
+            generated: source.generated || generated.contains(&source.rel),
+            exec_path: source.exec_path,
+            file: source.rel,
         })
-        .collect()
+        .collect())
 }
 
 #[must_use]
@@ -674,29 +723,16 @@ pub fn map_source(sources: &[Source], span_file: &str) -> Option<(String, bool)>
     None
 }
 
-#[must_use]
 #[inline]
-pub fn run(options: &Options) -> String {
-    let json = match fs::read_to_string(&options.json) {
-        Ok(json) => json,
-        Err(error) => return format!("cannot read rustdoc JSON '{}': {error}", options.json),
-    };
-    let srcs = match fs::read_to_string(&options.srcs_file) {
-        Ok(srcs) => srcs,
-        Err(error) => return format!("cannot read srcs file '{}': {error}", options.srcs_file),
-    };
-    let sources = match parse_sources(&srcs) {
-        Ok(sources) => mark_generated(sources, &options.generated),
-        Err(error) => return error,
-    };
-    let shard = match extract(&json, &options.package, &options.krate, &sources) {
-        Ok(shard) => shard,
-        Err(error) => return error,
-    };
-    tool::write_shard(&options.out, &shard)
-        .err()
-        .map(String::from)
-        .unwrap_or_default()
+pub fn run(options: &Options) -> Result<(), RustExtractError> {
+    let json = path_io::read_to_string(std::path::Path::new(&options.json))
+        .map_err(RustExtractError::Read)?;
+    let srcs = path_io::read_to_string(std::path::Path::new(&options.srcs_file))
+        .map_err(RustExtractError::Read)?;
+    let sources =
+        crate_sources(&srcs, &options.generated).map_err(RustExtractError::Sources)?;
+    let shard = extract(&json, &options.package, &options.krate, &sources)?;
+    tool::write_shard(&options.out, &shard).map_err(RustExtractError::Write)
 }
 
 #[inline]
@@ -705,32 +741,25 @@ pub fn extract(
     package: &str,
     krate: &str,
     sources: &[Source],
-) -> Result<DocIr, String> {
+) -> Result<DocIr, RustExtractError> {
     let value: serde_json::Value =
-        serde_json::from_str(json).map_err(|error| format!("malformed rustdoc JSON: {error}"))?;
+        serde_json::from_str(json).map_err(RustExtractError::Malformed)?;
     let found = value
         .get("format_version")
         .and_then(serde_json::Value::as_u64);
     if found != Some(u64::from(FORMAT_VERSION)) {
-        let found_text = found.map_or_else(
-            || "none".to_owned(),
-            |version| ToString::to_string(&version),
-        );
-        return Err(format!(
-            "rustdoc JSON format_version {found_text} is not the supported {FORMAT_VERSION}"
-        ));
+        return Err(RustExtractError::FormatVersion { found });
     }
-    let parsed: Crate = serde_json::from_value(value)
-        .map_err(|error| format!("malformed rustdoc JSON: {error}"))?;
+    let parsed: Crate = serde_json::from_value(value).map_err(RustExtractError::Malformed)?;
     let root = parsed
         .index
         .get(&parsed.root)
-        .ok_or_else(|| "rustdoc JSON has no root module".to_owned())?;
+        .ok_or(RustExtractError::NoRoot)?;
     if root.name.as_deref() != Some(krate) {
-        return Err(format!(
-            "rustdoc JSON documents '{}', not crate '{krate}'",
-            root.name.as_deref().unwrap_or("")
-        ));
+        return Err(RustExtractError::ForeignCrate {
+            found: root.name.clone().unwrap_or_default(),
+            krate: krate.to_owned(),
+        });
     }
     let mut walker = Walker {
         krate: &parsed,
@@ -747,7 +776,9 @@ pub fn extract(
     walker.resolve_uses()?;
     let symbols = walker.finish()?;
     if symbols.is_empty() {
-        return Err(format!("crate '{krate}' has no public API"));
+        return Err(RustExtractError::NoPublicApi {
+            krate: krate.to_owned(),
+        });
     }
     Ok(DocIr {
         language: "rust".to_owned(),
@@ -780,7 +811,7 @@ const fn rank_of(cand: &Cand<'_>) -> u8 {
     }
 }
 
-fn surviving<'x>(base: &str, live: &[Cand<'x>]) -> Result<Vec<Cand<'x>>, String> {
+fn surviving<'x>(base: &str, live: &[Cand<'x>]) -> Result<Vec<Cand<'x>>, RustExtractError> {
     let mut survivors = Vec::new();
     for cand in live {
         if let &Cand::Alias(_, alias) = cand {
@@ -803,9 +834,10 @@ fn surviving<'x>(base: &str, live: &[Cand<'x>]) -> Result<Vec<Cand<'x>>, String>
                     Cand::Entry(_, other_entry) => other_entry.symbol.signature_text.clone(),
                     Cand::Alias(_, other_alias) => format!("a re-export of {}", other_alias.base),
                 };
-                return Err(format!(
-                    "re-export name '{base}' collides with '{other}' in the same namespace"
-                ));
+                return Err(RustExtractError::Collision {
+                    base: base.to_owned(),
+                    other,
+                });
             }
         }
         survivors.push(*cand);
@@ -813,7 +845,7 @@ fn surviving<'x>(base: &str, live: &[Cand<'x>]) -> Result<Vec<Cand<'x>>, String>
     Ok(survivors)
 }
 
-fn assign_ids(entries: &[Entry], aliases: &[AliasCand]) -> Result<FinalIds, String> {
+fn assign_ids(entries: &[Entry], aliases: &[AliasCand]) -> Result<FinalIds, RustExtractError> {
     let kept = kept_aliases(aliases);
     let mut groups: BTreeMap<&str, Vec<Cand<'_>>> = BTreeMap::new();
     for (index, entry) in entries.iter().enumerate() {

@@ -151,7 +151,12 @@ fn record(args: &[String]) -> io::Result<()> {
 
 pub(crate) fn bazel(args: &[String]) -> Option<io::Result<ExitCode>> {
     if var("DX_STUB_CALLS").is_some() || var("DX_STUB_ARGV").is_some() {
-        return Some(record(args).map(|()| ExitCode::SUCCESS));
+        let reply = var("DX_STUB_STDOUT").unwrap_or_default();
+        return Some(
+            record(args)
+                .and_then(|()| write!(io::stdout(), "{reply}"))
+                .map(|()| ExitCode::SUCCESS),
+        );
     }
     let beps = var("FAKE_BEPS")?;
     Some(fake_bazel(Path::new(&beps), args))

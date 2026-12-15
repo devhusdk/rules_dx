@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+extern crate alloc;
+
 pub mod fetch;
 mod head;
 mod own;

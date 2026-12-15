@@ -368,16 +368,10 @@ const SANDBOX_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 2] = [
-    (
-        "common:linux --experimental_output_paths=strip",
-        "On Linux, drop the configuration from output paths of actions that support it.",
-    ),
-    (
-        "common:macos --experimental_output_paths=strip",
-        "On macOS, drop the configuration from output paths too.",
-    ),
-];
+const OUTPUT_PATH_FLAGS: [Flag; 1] = [(
+    "common --experimental_output_paths=strip",
+    "Drop the configuration from output paths of actions that support it.",
+)];
 
 const REMOTE_CACHE_FLAGS: [Flag; 7] = [
     (
@@ -840,6 +834,15 @@ mod tests {
         let flags = rendered_flag_lines(&render("my_dx"));
         assert!(!flags.contains("build --experimental_worker_multiplex_sandboxing"));
         assert!(!flags.contains("build:windows --experimental_worker_multiplex_sandboxing"));
+    }
+
+    #[test]
+    fn output_paths_are_stripped_on_every_host() {
+        let flags = rendered_flag_lines(&render("my_dx"));
+        assert!(flags.contains("common --experimental_output_paths=strip"));
+        assert!(!flags.iter().any(
+            |flag| flag.starts_with("common:") && flag.contains("--experimental_output_paths")
+        ));
     }
 
     #[test]

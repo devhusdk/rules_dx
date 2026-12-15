@@ -158,14 +158,14 @@ TOOLS = {
     "scalac_check": _jar("scalac_check", "@rules_dx//java/private/quality/tools/scalac_check", "dx.quality.scalac.ScalacMain", JVM_CHECK_HEAP_FLAGS),
     "scaladoc_extract": _jar("scaladoc_extract", "@rules_dx//tools/docs/jvm/scaladoc:scaladoc_extract", "dx.docs.scaladoc.Main"),
     "hpc_lcov": _tool("hpc_lcov", "@rules_dx//haskell/private/coverage:hpc_lcov_source", role = "target", platforms = _HASKELL),
-    "weeder": _tool("weeder", "@rules_dx//haskell/private/tools/weeder/bin:source", platforms = ["linux_x86_64", "macos_arm64", "windows_x86_64"]),
+    "weeder": _tool("weeder", "@rules_dx//haskell/private/tools/weeder/bin:source", platforms = _HASKELL),
     "tree_sitter": _library("tree_sitter", "tree-sitter.dll", "@jvm_tree_sitter//:tree-sitter.dll"),
     "tree_sitter_pkl": _library("tree_sitter_pkl", "tree-sitter-pkl.dll", "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll"),
     "julia_internal": _library("julia_internal", "libjulia-internal.so", "@rules_dx//julia/private/runtime:libjulia_internal", ext = ".so", role = "target", platforms = ["linux_x86_64"]),
     "pcov": _library("pcov", "pcov.so", "@dx_php_pcov//:pcov.so", ext = ".so", role = "target", platforms = ["linux_arm64", "linux_x86_64", "macos_arm64"]),
-    "hlint": _tool("hlint", "@rules_dx//haskell/private/tools/hlint/bin:source", platforms = ["macos_arm64"], fallbacks = {}),
-    "ormolu": _tool("ormolu", "@rules_dx//haskell/private/tools/ormolu/bin:source", platforms = [], fallbacks = {}),
-    "nixfmt": _tool("nixfmt", "@rules_dx//core/quality/tools/nixfmt/bin:nixfmt_source", platforms = ["macos_arm64"], fallbacks = {}),
+    "hlint": _tool("hlint", "@rules_dx//haskell/private/tools/hlint/bin:source", platforms = ["linux_arm64", "macos_arm64"], fallbacks = {}),
+    "ormolu": _tool("ormolu", "@rules_dx//haskell/private/tools/ormolu/bin:source", platforms = ["linux_arm64"], fallbacks = {}),
+    "nixfmt": _tool("nixfmt", "@rules_dx//core/quality/tools/nixfmt/bin:nixfmt_source", platforms = ["linux_arm64", "macos_arm64"], fallbacks = {}),
     "kcov": _tool("kcov", "@rules_dx//tools/coverage/kcov:kcov", role = "target", platforms = ["linux_arm64", "linux_x86_64"], fallbacks = {}),
 } | {name: _python(name, tool) for name, tool in PYTHON_BUNDLE_TOOLS.items()}
 

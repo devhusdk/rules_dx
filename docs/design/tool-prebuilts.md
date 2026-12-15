@@ -76,20 +76,19 @@ A rule-set module (`rules_php`, `rules_lua`, `rules_qt`) builds its Rust tools w
 
 Tool | Licence | Upstream ships | linux_x86_64 | linux_arm64 | macos_arm64 | windows_x86_64
 --- | --- | --- | --- | --- | --- | ---
-nixfmt | MPL-2.0 | one static Linux x86_64 binary | up | own | rel | no
+nixfmt | MPL-2.0 | one static Linux x86_64 binary | up | rel | rel | no
 deadnix | GPL-3.0 | source only | rel | rel | rel | rel
 selene | MPL-2.0 | Linux x86_64, macOS and Windows x86_64 zips | rel | rel | rel | rel
 kcov | GPL-2.0 | source only | rel | rel | no | no
 zanuda | LGPL-3.0 | source only | own | own | own | no
-weeder | BSD-3-Clause | source only | rel | own | rel | rel
-hlint | BSD-3-Clause | Linux x86_64 and Windows x86_64 binaries | up | own | rel | up
-ormolu | BSD-3-Clause | Linux x86_64, macOS arm64 and Windows x86_64 binaries | up | own | up | up
+weeder | BSD-3-Clause | source only | rel | rel | rel | rel
+hlint | BSD-3-Clause | Linux x86_64 and Windows x86_64 binaries | up | rel | rel | up
+ormolu | BSD-3-Clause | Linux x86_64, macOS arm64 and Windows x86_64 binaries | up | rel | up | up
 core Python tools | per wheel | wheels on PyPI | rel | rel | rel | rel
 
 - nixfmt: the executable depends on the `unix` package, so no Windows host is supported.
 - selene: upstream zips lack the Lua 5.2 to 5.4 parsers. The default `std = "lua53+lua54"` (`lua/private/quality/selene.toml`) needs them, so every host is release-built from `@dx_selene_src`. Gate it on `//lua/tests:selene_smoke_test`.
 - zanuda reads `.cmt` files of the consumer's OCaml, whose toolchain has no Windows cell.
 - weeder reads `.hie` files and is built with the consumer's GHC. `windows_arm64` is unsupported.
-- weeder, nixfmt, hlint and ormolu on linux arm64: a static musl build with the threaded RTS segfaults on exit, so the release ships none of them and consumers build them from source.
-- hlint and nixfmt: the `hackage` job in `release-tools.yml` builds `@haskell_<tool>_hackage` for each `rel` cell and ships `dx-<tool>-LICENSE` from the locked source archive.
+- hlint, ormolu and nixfmt: the `hackage` job in `release-tools.yml` builds `@haskell_<tool>_hackage` for each `rel` cell, against musl on linux arm64, and ships `dx-<tool>-LICENSE` from the locked source archive.
 - Core Python tools: the `python-tools` job in `release-tools.yml` assembles one `dx-<tool>-<host>.tar.gz` archive per tool and host from a python-build-standalone interpreter and the wheels of that tool's locked dependency closure in `uv.lock`, compiling nothing, so a consumer downloads only the Python tools it runs. ansible-lint is unsupported on Windows. A consumer on a host with no archive, such as macos_x86_64, gets an unavailable stub and skips that tool.

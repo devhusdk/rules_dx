@@ -83,7 +83,7 @@ def _checks():
     consumer_pinned = with_native_tools(pinned_build, release_tools, consumer = True)
     topiary_windows_arm = [a for a in native["topiary"] if a.key == "windows_aarch64"][0]
     source_haskell = with_native_tools(alias_build(SOURCE_LABEL), plan_native_tools("1.2.3", {}, URL_TEMPLATE, {}))
-    weeder_pins = {"weeder": {"linux_x86_64": _HASH, "windows_x86_64": _HASH}}
+    weeder_pins = {"weeder": {"linux_arm64": _HASH, "windows_x86_64": _HASH}}
     pinned_haskell = plan_native_tools("1.2.3", weeder_pins, URL_TEMPLATE, {})
     pinned_haskell_build = with_native_tools(alias_build(SOURCE_LABEL), pinned_haskell)
     weeder_windows_arm = [a for a in pinned_haskell["weeder"] if a.key == "windows_aarch64"][0]
@@ -198,7 +198,7 @@ def _checks():
         expect_contains("the registry lists the haskell tools for fill_pins", registry_lines(), "weeder macos_arm64 dx-weeder-macos-arm64"),
         expect_equal("hpc_lcov runs on the target platform", TOOLS["hpc_lcov"].role, "target"),
         expect_equal("weeder runs on the exec platform", TOOLS["weeder"].role, "exec"),
-        expect_equal("hackage tool assets", [asset_name(t, k) for t in ["hlint", "ormolu"] for k in TOOLS[t].platforms], ["dx-hlint-macos-arm64"]),
+        expect_equal("hackage tool assets", [asset_name(t, k) for t in ["hlint", "ormolu"] for k in TOOLS[t].platforms], ["dx-hlint-linux-arm64", "dx-hlint-macos-arm64", "dx-ormolu-linux-arm64"]),
         expect_equal("hackage tools run on the exec platform", [TOOLS[t].role for t in ["hlint", "ormolu"]], ["exec", "exec"]),
         expect_contains("an unpinned hackage tool builds from source", source_haskell, 'name = "hlint",\n    actual = "@rules_dx//haskell/private/tools/hlint/bin:source",'),
         expect_contains("ormolu builds from its source alias", source_haskell, 'name = "ormolu",\n    actual = "@rules_dx//haskell/private/tools/ormolu/bin:source",'),
@@ -207,7 +207,7 @@ def _checks():
         expect_false("a source hub downloads no haskell tool", "dx_weeder_prebuilt_" in source_haskell),
         expect_equal("windows arm64 takes the x86_64 haskell download", weeder_windows_arm.repo, "dx_weeder_prebuilt_windows_x86_64"),
         expect_equal("windows arm64 runs the x86_64 exe", weeder_windows_arm.exe, "weeder.exe"),
-        expect_contains("a pinned haskell tool selects its platform", pinned_haskell_build, '":native_linux_x86_64": ":weeder_linux_x86_64",'),
+        expect_contains("a pinned haskell tool selects its platform", pinned_haskell_build, '":native_linux_aarch64": ":weeder_linux_aarch64",'),
         expect_contains("windows arm64 runs the shared haskell download", pinned_haskell_build, 'name = "weeder_windows_aarch64",\n    src = "@dx_weeder_prebuilt_windows_x86_64//file:weeder.exe",'),
         expect_contains("an unpinned haskell platform builds from source", pinned_haskell_build, '"//conditions:default": "@rules_dx//haskell/private/tools/weeder/bin:source",'),
         expect_true("a pinned haskell hub loads native_binary", pinned_haskell_build.startswith('load("@bazel_skylib//rules:native_binary.bzl", "native_binary")\n')),

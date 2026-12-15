@@ -6,6 +6,7 @@ load("//haskell/private:defs.bzl", "DEFAULT_GHCOPTS", "DEFAULT_LIBRARY_GHCOPTS",
 load("//haskell/private:kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs")
 load("//haskell/private/toolchain:pins.bzl", "qualified_cells")
 load("//rust:defs.bzl", "rust_test")
+load(":cabal_cc_flags_tests.bzl", "haskell_cabal_cc_flags_tests")
 load(":coverage_tests.bzl", "dx_haskell_coverage_tests")
 load(":locale_tests.bzl", "haskell_locale_test")
 load(":resolution_tests.bzl", "haskell_mingw_tests", "haskell_resolution_tests")
@@ -146,6 +147,12 @@ haskell_resolution_tests(name = "toolchain_resolution_test")
 
 haskell_mingw_tests(name = "mingw_transition_test")
 
+haskell_cabal_cc_flags_tests(
+    name = "cabal_cc_flags_test",
+    binary = "@haskell_exe_hackage//:hspec-discover-exe-hspec-discover",
+    library = "@haskell_exe_hackage//:hspec-discover",
+)
+
 test_suite(
     name = "fixture_tests",
     tests = [
@@ -163,6 +170,7 @@ real_source_target(
         "toolchain_tests.bzl",
         "locale_tests.bzl",
         "resolution_tests.bzl",
+        "cabal_cc_flags_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

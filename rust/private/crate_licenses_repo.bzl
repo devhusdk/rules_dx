@@ -1,4 +1,6 @@
-"""Writes the CARGO_PKG_LICENSE of every registry crate in rules_rs hub Cargo.lock files."""
+"""Lists the cargo env file of every registry crate in rules_rs hub Cargo.lock files."""
+
+CRATE_ENV = "cargo_toml_env_vars.env"
 
 def lock_crates(text):
     """Returns (name, version) of every [[package]] with a source."""
@@ -20,35 +22,39 @@ def lock_crates(text):
         found.append((entry["name"], entry["version"]))
     return found
 
-def env_license(text):
-    """Returns the CARGO_PKG_LICENSE value of a cargo env file, or None when blank."""
-    for line in text.splitlines():
-        if line.startswith("CARGO_PKG_LICENSE="):
-            return line[len("CARGO_PKG_LICENSE="):].strip() or None
-    return None
-
 def crate_env_label(hub_repo, name, version):
     """Returns the cargo env file label in the rules_rs crate repo of one hub crate."""
-    return Label("@@%s__%s-%s//:cargo_toml_env_vars.env" % (hub_repo, name, version.replace("+", "-")))
+    return Label("@@%s__%s-%s//:%s" % (hub_repo, name, version.replace("+", "-"), CRATE_ENV))
 
 def _crate_licenses_repo_impl(rctx):
-    """Reads each hub crate's cargo env file and writes licenses.json."""
-    licenses = {}
+    """Writes crates.json and an envs filegroup without fetching any crate repo."""
+    envs = {}
     for lock, hub in rctx.attr.locks.items():
         hub_repo = Label("@%s//:BUILD.bazel" % hub).repo_name
         for name, version in lock_crates(rctx.read(lock)):
-            env = rctx.read(crate_env_label(hub_repo, name, version))
-            licenses[(name, version)] = env_license(env)
-    rctx.file("licenses.json", json.encode_indent([
-        {"license": licenses[key], "name": key[0], "version": key[1]}
-        for key in sorted(licenses.keys())
+            envs[(name, version)] = crate_env_label(hub_repo, name, version)
+    keys = sorted(envs.keys())
+    rctx.file("crates.json", json.encode_indent([
+        {"env": "%s/%s" % (envs[key].repo_name, envs[key].name), "name": key[0], "version": key[1]}
+        for key in keys
     ]) + "\n")
-    rctx.file("BUILD.bazel", "exports_files([\"licenses.json\"])\n")
+    rctx.file("BUILD.bazel", "\n".join([
+        "exports_files([\"crates.json\"])",
+        "",
+        "filegroup(",
+        "    name = \"envs\",",
+        "    srcs = [",
+    ] + ["        \"%s\"," % envs[key] for key in keys] + [
+        "    ],",
+        "    visibility = [\"//visibility:public\"],",
+        ")",
+        "",
+    ]))
     return rctx.repo_metadata(reproducible = True)
 
 crate_licenses_repo = repository_rule(
     implementation = _crate_licenses_repo_impl,
-    doc = "Writes licenses.json with the license of every registry crate of each hub.",
+    doc = "Writes crates.json and an envs filegroup with the cargo env file of each hub crate.",
     attrs = {
         "locks": attr.label_keyed_string_dict(allow_files = True, doc = "Cargo.lock to hub name."),
     },

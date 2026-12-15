@@ -249,7 +249,13 @@ mod tests {
         let root = scratch.path();
         fs::create_dir_all(root.join("b/deep")).unwrap();
         fs::create_dir_all(root.join("a")).unwrap();
-        for file in ["b/deep/z.gcda", "b/y.gcda", "a/x.gcda", "w.gcda", "a/x.gcno"] {
+        for file in [
+            "b/deep/z.gcda",
+            "b/y.gcda",
+            "a/x.gcda",
+            "w.gcda",
+            "a/x.gcno",
+        ] {
             fs::write(root.join(file), "").unwrap();
         }
         assert_eq!(

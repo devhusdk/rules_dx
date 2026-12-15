@@ -466,7 +466,11 @@ mod tests {
         for object in ["a.o", "b.o", "c.o"] {
             fs::write(root.join(object), "").unwrap();
         }
-        fs::write(root.join("x_runtime_objects_list.txt"), "b.o\na.o\ngone.o\n").unwrap();
+        fs::write(
+            root.join("x_runtime_objects_list.txt"),
+            "b.o\na.o\ngone.o\n",
+        )
+        .unwrap();
         fs::write(root.join("y_runtime_objects_list.txt"), "a.o\nc.o\nb.o\n").unwrap();
         fs::write(
             root.join("manifest.txt"),

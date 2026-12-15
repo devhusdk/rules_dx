@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn the_sql_library_table_is_read_from_the_sql_providers() {
         let table = parse_dialect_table(SQL_PROVIDERS).expect("SQLFLUFF_DIALECTS parses");
-        assert!(!table.is_empty());
+        assert_ne!(table, Vec::new());
         assert_eq!(sql_library_dialects(), table.as_slice());
         for (index, (library, sqlfluff)) in table.iter().enumerate() {
             assert!(

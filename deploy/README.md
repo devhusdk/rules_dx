@@ -1570,7 +1570,8 @@ A trusted-publishing run first signs the staged files with the
 `pypi-attestations` pinned in
 `deploy/private/pypi_attestations/uv.lock`.
 It passes the `.publish.attestation` files to `twine upload --attestations`.
-A `PYPI_API_TOKEN` upload is not signed.
+A `PYPI_API_TOKEN` upload is not signed. Neither is an upload from a
+macOS x86_64 or Windows arm64 host, where `cryptography` ships no wheel.
 
 The live run does not write `<name>-wheelhouse/` and does not check file
 names. It runs `twine check --strict`, then

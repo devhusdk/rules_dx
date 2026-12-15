@@ -108,6 +108,7 @@ py_binary(
 alias(
     name = "pypi_attestations_tool",
     actual = select({
+        ":macos_x86_64": ":pypi_attestations_unsupported",
         ":windows_arm64": ":pypi_attestations_unsupported",
         "//conditions:default": ":pypi_attestations",
     }),
@@ -230,6 +231,7 @@ py_binary(
 platform_settings(
     name = "platform_settings",
     names = [
+        "macos_x86_64",
         "windows_arm64",
     ],
 )

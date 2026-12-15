@@ -1,6 +1,6 @@
 """Analysis tests that an analysis test reports none of its subject's instrumented files, so coverage never builds a subject that is only analyzed."""
 
-load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core/private/testing:defs.bzl", "actions_test", "target_test")
 
@@ -25,6 +25,13 @@ _target_test = target_test(_instrumented, config_settings = _COVERAGE)
 _actions_test = actions_test(_ignore_actions, config_settings = _COVERAGE)
 _platform_test = platform_target_test(_instrumented, config_settings = _COVERAGE)
 
+def _plain_impl(ctx):
+    env = analysistest.begin(ctx)
+    _instrumented(env, analysistest.target_under_test(env))
+    return analysistest.end(env)
+
+_plain_test = analysistest.make(_plain_impl, config_settings = _COVERAGE)
+
 def _no_subject_files(env, target):
     asserts.true(env, InstrumentedFilesInfo in target, "the analysis test reports no InstrumentedFilesInfo of its own")
     if InstrumentedFilesInfo in target:
@@ -38,7 +45,7 @@ def analysistest_coverage_tests(name):
     """Declares a subject with instrumented files, analysis tests of it, and tests that those report none of its files."""
     _subject(name = name + "_subject", srcs = ["analysistest_coverage_tests.bzl"], testonly = True)
     tests = []
-    for kind, make in [("target", _target_test), ("actions", _actions_test), ("platform", _platform_test)]:
+    for kind, make in [("target", _target_test), ("actions", _actions_test), ("platform", _platform_test), ("plain", _plain_test)]:
         make(name = name + "_" + kind, size = "small", target_under_test = ":" + name + "_subject")
         _forwards_nothing_test(name = name + "_" + kind + "_forwards_nothing", size = "small", target_under_test = ":" + name + "_" + kind)
         tests += [":" + name + "_" + kind, ":" + name + "_" + kind + "_forwards_nothing"]

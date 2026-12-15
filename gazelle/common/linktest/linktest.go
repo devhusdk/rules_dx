@@ -1,4 +1,3 @@
-// Package linktest creates directory and file links for tests on every OS.
 package linktest
 
 import (
@@ -9,9 +8,6 @@ import (
 	"testing"
 )
 
-// Link makes link refer to target, which is relative to link's directory as with os.Symlink.
-// Where unprivileged symlinks are unavailable (Windows) it uses a directory junction or a
-// hard link, both of which the standard library follows transparently.
 func Link(t testing.TB, target, link string) {
 	t.Helper()
 	err := os.Symlink(target, link)

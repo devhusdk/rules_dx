@@ -3,5 +3,5 @@ package(default_visibility = ["//visibility:public"])
 filegroup(
     name = "bash",
     srcs = ["{binary}"],
-    data = glob(["usr/bin/**"]),
+    data = glob(["usr/bin/**"]) + ["etc/fstab"],
 )

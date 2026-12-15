@@ -119,22 +119,3 @@ func TestIsEntryFile(t *testing.T) {
 		}
 	}
 }
-
-func TestEntryPointName(t *testing.T) {
-	cases := []struct {
-		name string
-		want string
-	}{
-		{"main.ts", "main.js"},
-		{"pkg/main.tsx", "main.js"},
-		{"main.mts", "main.mjs"},
-		{"main.cts", "main.cjs"},
-		{"main.d.ts", "main.d.js"},
-		{"pkg/notes.md", "notes.md"},
-	}
-	for _, tc := range cases {
-		if got := EntryPointName(tc.name); got != tc.want {
-			t.Errorf("EntryPointName(%q) = %q, want %q", tc.name, got, tc.want)
-		}
-	}
-}

@@ -16,6 +16,7 @@ _CARRY = re.compile(r"^\s*#\s*Upstream:\s*(.+?)\s*$")
 _REF = re.compile(r"^([\w.-]+/[\w.-]+)#(\d+)$")
 _COMMIT = re.compile(r"^([\w.-]+/[\w.-]+)@([0-9a-f]{40})$")
 _VERSION_TAG = re.compile(r"^v?\d")
+_PREFIXED_VERSION = re.compile(r"\d+\.\d+")
 _FIXED = re.compile(r"^fixed upstream in (\S+)$")
 _CONSUMER_FIX = re.compile(r"Consumer fix: #(\d+)")
 _REPO = "devhusdk/rules_dx"
@@ -133,15 +134,17 @@ class GitHub:
 
 
 def module_tags(names: list[str]) -> list[str]:
-    """Return the version tags among names, or all names when none is one.
+    """Return the version tags among names, else the prefixed versions among them.
 
     hermetic-llvm publishes toolchain builds such as `llvm-22.1.8-5` next to its
     `v0.8.27` module releases, and hermetic-launcher `binaries-*`; a fix that only
     such a build carries is not in a version a module can be bumped to. A repository
     whose module releases all have a prefix, such as `release-1.12.2`, keeps them.
+    A snapshot such as hermeticbuild/rules_rust `source-<sha>` names no version, so
+    it is never a release.
     """
     versions = [name for name in names if _VERSION_TAG.match(name)]
-    return versions or names
+    return versions or [name for name in names if _PREFIXED_VERSION.search(name)]
 
 
 def shipped_in(api: Api, repo: str, sha: str, merged_at: str) -> str | None:

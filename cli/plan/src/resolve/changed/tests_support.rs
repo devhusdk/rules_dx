@@ -1,5 +1,10 @@
-use crate::resolve::{FakeQuery, QueryResult};
+use super::baseline::Baseline;
+use super::types::AffectedSelection;
+use super::workspace_inputs::ModuleInputCache;
+use crate::resolve::{FakeQuery, QueryResult, QueryRunner, ResolveError};
+use alloc::collections::BTreeSet;
 use dx_adopt::dependency_sets::Ecosystem;
+use std::path::Path;
 
 pub(super) const ROOT_BUILD: &str = "package(default_visibility = [\"//visibility:public\"])\n\
 filegroup(name = \"a\", srcs = [\"a.txt\"])\n\
@@ -46,4 +51,24 @@ pub(super) fn renamed(from: &str, path: &str) -> dx_adopt::GitChange {
         from: Some(from.to_owned()),
         kind: dx_adopt::ChangeKind::Renamed,
     }
+}
+
+pub(super) fn resolve_affected(
+    changes: &[dx_adopt::GitChange],
+    repos: &BTreeSet<String>,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+    aspect_labels: &[String],
+    base: Option<&Baseline>,
+) -> Result<AffectedSelection, ResolveError> {
+    super::affected::resolve_affected(
+        changes,
+        repos,
+        runner,
+        startup_options,
+        aspect_labels,
+        base,
+        &ModuleInputCache::new(workspace),
+    )
 }

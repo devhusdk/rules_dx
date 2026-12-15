@@ -3,7 +3,6 @@ package perl
 import (
 	"context"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -151,15 +151,9 @@ func TestGenerateReportsNestedDirectoriesThatFailToRead(t *testing.T) {
 	l.Before(context.Background())
 	root := t.TempDir()
 	fixture.WriteAll(t, root, map[string]string{"lib/Foo/Bar.pm": "1;\n"})
-	failing := filepath.Join(root, "lib", "Foo")
-	real := readDir
-	readDir = func(dir string) ([]os.DirEntry, error) {
-		if dir == failing {
-			return nil, fs.ErrPermission
-		}
-		return real(dir)
-	}
-	t.Cleanup(func() { readDir = real })
+	real := dirFS
+	dirFS = func(dir string) fs.FS { return fixture.FailReadDir(real(dir), "lib/Foo") }
+	t.Cleanup(func() { dirFS = real })
 	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
 	if len(result.Gen) != 0 || !l.Failed() {
 		t.Errorf("gen = %d failed = %v, want a failure and no rules", len(result.Gen), l.Failed())
@@ -210,4 +204,27 @@ func TestGenerateLeavesModulesAnotherLibraryOwns(t *testing.T) {
 		}
 	}
 	t.Fatalf("no pkg library in %v", result.Gen)
+}
+
+func TestGenerateFollowsSymlinkedLibDirectoriesOnce(t *testing.T) {
+	root := t.TempDir()
+	fixture.WriteAll(t, root, map[string]string{
+		"shared/Acme/Widget.pm": "1;\n",
+		"pkg/lib/Top.pm":        "1;\n",
+	})
+	lib := filepath.Join(root, "pkg", "lib")
+	linktest.Link(t, filepath.Join("..", "..", "shared", "Acme"), filepath.Join(lib, "Acme"))
+	linktest.Link(t, ".", filepath.Join(lib, "Loop"))
+	l := NewLanguage().(*perlLang)
+	l.Before(context.Background())
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"})
+	if l.Failed() {
+		t.Fatalf("errors = %v", l.Errors())
+	}
+	if len(result.Gen) != 1 {
+		t.Fatalf("generated %d rules, want one perl_library", len(result.Gen))
+	}
+	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "lib/Acme/Widget.pm,lib/Top.pm" {
+		t.Errorf("library srcs = %q, want lib/Acme/Widget.pm,lib/Top.pm", got)
+	}
 }

@@ -158,11 +158,13 @@ def codegen_defs_unit_tests(name):
                     codegen_path_error("src\\a.rs"),
                     codegen_path_error("src/./a.rs"),
                     codegen_path_error("src/../a.rs"),
+                    codegen_path_error("src/\177a.rs"),
                 ],
                 [
                     "invalid codegen path 'src\\a.rs': must not contain '\\'",
                     "invalid codegen path 'src/./a.rs': must not contain '.' or '..' segments",
                     "invalid codegen path 'src/../a.rs': must not contain '.' or '..' segments",
+                    "invalid codegen path 'src/\177a.rs': must not contain a control character",
                 ],
             ),
             expect_equal(
@@ -182,12 +184,18 @@ def codegen_defs_unit_tests(name):
                     codegen_exec_error("src\\a.rs"),
                     codegen_exec_error("src/./a.rs"),
                     codegen_exec_error("a.dxcodegen.pb"),
+                    codegen_exec_error("a.DxCodegen.PB"),
+                    codegen_exec_error("gen/\001/a.rs"),
+                    codegen_exec_error("gen/\302\233/a.rs"),
                 ],
                 [
                     "invalid codegen exec path '/out/a.rs': must not be absolute",
                     "invalid codegen exec path 'src\\a.rs': must not contain '\\'",
                     "invalid codegen exec path 'src/./a.rs': must not contain '.' or '..' segments",
                     "invalid codegen exec path 'a.dxcodegen.pb': must not use the reserved shard suffix '.dxcodegen.pb'",
+                    "invalid codegen exec path 'a.DxCodegen.PB': must not use the reserved shard suffix '.dxcodegen.pb'",
+                    "invalid codegen exec path 'gen/\001/a.rs': must not contain a control character",
+                    "invalid codegen exec path 'gen/\302\233/a.rs': must not contain a control character",
                 ],
             ),
             expect_equal(
@@ -338,18 +346,18 @@ def codegen_defs_unit_tests(name):
             ),
             expect_equal(
                 "codegen_plan_fingerprint renders the normalized hash input (snapshot)",
-                codegen_plan_fingerprint([_record_b(), _record_a(), _record_a()]),
+                codegen_plan_fingerprint(codegen_merge_records([_record_b(), _record_a(), _record_a()])),
                 "[{\"entries\":[{\"exec_path\":\"\",\"import_root\":\"src\",\"logical_path\":\"src/alpha.rs\",\"namespace\":\"alpha\",\"read_only\":true,\"replaces\":\"\"}],\"language\":\"rust\",\"producer\":\"//gen:alpha\"}," +
                 "{\"entries\":[{\"exec_path\":\"\",\"import_root\":\"src\",\"logical_path\":\"src/beta.rs\",\"namespace\":\"beta\",\"read_only\":true,\"replaces\":\"\"}],\"language\":\"rust\",\"producer\":\"//gen:beta\"}]",
             ),
             expect_equal(
                 "codegen_plan_fingerprint binds exec paths (snapshot)",
-                codegen_plan_fingerprint([codegen_record("//gen:a", "rust", [codegen_entry("a", "b", "", "out/a.rs")])]),
+                codegen_plan_fingerprint(codegen_merge_records([codegen_record("//gen:a", "rust", [codegen_entry("a", "b", "", "out/a.rs")])])),
                 "[{\"entries\":[{\"exec_path\":\"out/a.rs\",\"import_root\":\"b\",\"logical_path\":\"a\",\"namespace\":\"\",\"read_only\":true,\"replaces\":\"\"}],\"language\":\"rust\",\"producer\":\"//gen:a\"}]",
             ),
             expect_equal(
                 "codegen_plan_fingerprint binds the replacement contract (snapshot)",
-                codegen_plan_fingerprint([codegen_record("//gen:a", "rust", [codegen_entry("a", "b", "", "out/a.rs", "a")])]),
+                codegen_plan_fingerprint(codegen_merge_records([codegen_record("//gen:a", "rust", [codegen_entry("a", "b", "", "out/a.rs", "a")])])),
                 "[{\"entries\":[{\"exec_path\":\"out/a.rs\",\"import_root\":\"b\",\"logical_path\":\"a\",\"namespace\":\"\",\"read_only\":true,\"replaces\":\"a\"}],\"language\":\"rust\",\"producer\":\"//gen:a\"}]",
             ),
             expect_equal(
@@ -382,9 +390,10 @@ EXPECTED_CODEGEN_PLAN_OBSERVATIONS = """subject //core/codegen:codegen_plan_pros
 field files=result_proto.lib.rs,result_proto_rs.dxcodegen.pb,result_proto_rs.dxcodegen.src
 field fingerprint=[%s]
 field label=//core/codegen/proto:result_proto_rs
+field pending_sources=
 field record_count=1
 aspect_field aspect_seen=True
-aspect_field field_count=4
+aspect_field field_count=5
 aspect_field has_subject=True
 aspect_field subject_label=//core/codegen:codegen_plan_prost_subject
 aspect_field transitive_count=0
@@ -392,9 +401,10 @@ subject //core/codegen:codegen_plan_prost_two_packages_subject
 field files=result_proto.lib.rs,result_proto.lib.rs,result_proto_rs.dxcodegen.pb,result_proto_rs.dxcodegen.pb,result_proto_rs.dxcodegen.src,result_proto_rs.dxcodegen.src
 field fingerprint=[%s,%s]
 field label=//core/codegen:codegen_prost_two_packages
+field pending_sources=core/codegen/BUILD.bazel
 field record_count=2
 aspect_field aspect_seen=True
-aspect_field field_count=4
+aspect_field field_count=5
 aspect_field has_subject=True
 aspect_field subject_label=//core/codegen:codegen_plan_prost_two_packages_subject
 aspect_field transitive_count=0""" % (_PROST, _PROST_TWIN, _PROST)

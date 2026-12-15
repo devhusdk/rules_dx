@@ -3,6 +3,7 @@ load("//javascript:defs.bzl", "javascript_library")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 
 # gazelle:resolve vue vue/tests/fixtures/hello/helper :helper_lib
+# gazelle:resolve vue vue //:node_modules/vue
 # gazelle:exclude Hello.test.js
 # gazelle:exclude helper.js
 
@@ -14,8 +15,15 @@ package(
 vue_library(
     name = "hello_lib",
     testonly = True,
-    srcs = ["HelloGreeting.vue"],
-    deps = [":helper_lib"],
+    srcs = [
+        "HelloGreeting.vue",
+        "OptionsGreeting.vue",
+        "StaticGreeting.vue",
+    ],
+    deps = [
+        ":helper_lib",
+        "//:node_modules/vue",
+    ],
 )
 
 javascript_library(
@@ -29,6 +37,8 @@ vue_test(
     srcs = ["Hello.test.js"],
     data = [
         ":HelloGreeting.vue",
+        ":OptionsGreeting.vue",
+        ":StaticGreeting.vue",
         ":helper_lib",
     ],
     node_modules = "//:node_modules",
@@ -40,4 +50,21 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+vue_library(
+    name = "HelloGreeting",
+    srcs = ["HelloGreeting.vue"],
+    deps = [":helper_lib"],
+)
+
+vue_library(
+    name = "OptionsGreeting",
+    srcs = ["OptionsGreeting.vue"],
+    deps = ["//:node_modules/vue"],
+)
+
+vue_library(
+    name = "StaticGreeting",
+    srcs = ["StaticGreeting.vue"],
 )

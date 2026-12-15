@@ -1,7 +1,6 @@
 package typescript
 
 import (
-	"os"
 	"path"
 	"path/filepath"
 	"sort"
@@ -26,8 +25,6 @@ const (
 	packageKind      = "npm_package"
 	configName       = "tsconfig"
 	packageName      = "pkg"
-	rootNodeModules  = "//:node_modules"
-	rootPackageJSON  = "//:package_json"
 )
 
 var typescriptKinds = map[string]rule.KindInfo{
@@ -240,7 +237,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if args.Config != nil {
 		repoRoot = args.Config.RepoRoot
 	}
-	if args.Dir != "" && fileExists(filepath.Join(args.Dir, "tsconfig.json")) {
+	if args.Dir != "" && common.HasFile(args.Dir, "tsconfig.json") {
 		parents, err := common.TSConfigParents(repoRoot, args.Rel)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
@@ -314,37 +311,30 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	plain := common.CustomRunnerTests(args.File, args.OtherGen, testKind, "jest")
-	hasRootPackageJSON := rootPackageJSONExists(repoRoot)
 	tsconfig := common.NearestTSConfig(repoRoot, args.Rel)
 	if tsconfig == "" && !allHaveTSConfig(args.File, plans) {
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: no tsconfig.json here or above; add tsconfig.json at the repo root", args.Rel)
 		return language.GenerateResult{}
 	}
-	esm := common.IsESMPackage(repoRoot, args.Rel)
+	var jest *common.JestSetup
 	var libraries []string
 	for _, p := range plans {
 		if p.test {
 			if plain[p.name] {
 				continue
 			}
-			if msg := common.JestPreflight(repoRoot); msg != "" {
-				rep.Fail(common.InPackage(args.Rel), "typescript: %s: %s generates a jest test; %s", args.Rel, p.src, msg)
-				return language.GenerateResult{}
+			if jest == nil {
+				var msg string
+				if jest, msg = common.NewJestSetup(repoRoot, args.Rel); jest == nil {
+					rep.Fail(common.InPackage(args.Rel), "typescript: %s: %s generates a jest test; %s", args.Rel, p.src, msg)
+					return language.GenerateResult{}
+				}
 			}
 			r := rule.NewRule(testKind, p.name)
 			common.SizeSmall(r)
 			r.SetAttr("srcs", []string{p.src})
 			setTSConfig(r, tsconfig)
-			r.SetAttr("node_modules", rootNodeModules)
-			if hasRootPackageJSON {
-				r.SetAttr("package_json", rootPackageJSON)
-			}
-			if esm {
-				r.SetAttr("node_options", []string{"--experimental-vm-modules"})
-			}
-			if cfg := common.JestConfig(repoRoot, args.Rel); cfg != "" {
-				r.SetAttr("config", cfg)
-			}
+			jest.Apply(r)
 			result.Gen = append(result.Gen, r)
 			result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
 			continue
@@ -468,15 +458,6 @@ func generatedBinary(r *rule.Rule) bool {
 	}
 	srcs := r.AttrStrings("srcs")
 	return len(srcs) == 1 && IsEntryFile(srcs[0]) && ModuleName(srcs[0]) == target
-}
-
-func rootPackageJSONExists(repoRoot string) bool {
-	return fileExists(filepath.Join(repoRoot, npmManifestFile))
-}
-
-func fileExists(name string) bool {
-	info, err := os.Stat(name)
-	return err == nil && !info.IsDir()
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

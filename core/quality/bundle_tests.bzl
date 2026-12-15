@@ -8,7 +8,7 @@ load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEM
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_ALL = "MEMBER", _YAML_HOOKS = "HOOKS")
-load(":real_core.bzl", "real_bundle_error", "real_config", "real_make_bundle_aspect", "real_member", "real_merged_toolchains")
+load(":real_core.bzl", "real_bundle_error", "real_config", "real_config_flag", "real_make_bundle_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
 
 visibility(["//core/quality/..."])
 
@@ -29,6 +29,26 @@ _MEMBER_D = real_member(_fake_cfg("d", "-a", {}))
 
 _YAML_MEMBER = real_member(_YAML_ALL.cfg, ["real_yaml_format"])
 _ANSIBLE_MEMBER = real_member(_ANSIBLE_ALL.cfg, ["real_ansible_format"])
+
+def _trivy_cfg(family, resources = "light"):
+    """A family config whose lint shard runs trivy_config on the family's own class."""
+    row = {
+        "flag": "trivy",
+        "capabilities": ["lint"],
+        "classes": [family],
+        "config": real_config_flag("//config:config_trivy_config"),
+        "engine": "split",
+        "kind": "file",
+        "resources": resources,
+        "shard": family,
+    }
+    return real_config({"trivy_config": row}, {"real_" + family + "_lint": {"capability": "lint", "doc": family, "shard": family}})
+
+_TRIVY_MERGED = real_merged_config([_trivy_cfg("terraform"), _trivy_cfg("bicep"), _trivy_cfg("kubernetes")])
+_YAML_MERGED = real_merged_config([_ANSIBLE_ALL.cfg, _YAML_ALL.cfg])
+
+def _shard_tools(cfg):
+    return {name: shard["tools"] for name, shard in cfg.shards.items()}
 
 def _file(path):
     return struct(short_path = path)
@@ -62,6 +82,13 @@ def bundle_unit_tests(name):
             expect_equal("each file gets exactly one yamlfmt run across both shards", ["plain.yaml", "play.yml"], sorted(_yamlfmt_runs(_YAML_HOOKS, _MIXED_STAGES, _MIXED_SHARED) + _yamlfmt_runs(_ANSIBLE_HOOKS, _MIXED_STAGES, _MIXED_SHARED))),
             expect_equal("the ansible shard drops its yamlfmt stage when no ansible file is present", [], _yamlfmt_runs(_ANSIBLE_HOOKS, [{"classes": ["yaml"], "sources": ["plain.yaml"], "tool": "yamlfmt"}], _YAML_ONLY_SHARED)),
             expect_equal("an empty bundle is rejected", "needs at least one lint shard", real_bundle_error("lint", [])),
+            expect_equal("every family that wires trivy_config keeps it in its own shard", {"real_bicep_lint": ["trivy_config"], "real_kubernetes_lint": ["trivy_config"], "real_terraform_lint": ["trivy_config"]}, _shard_tools(_TRIVY_MERGED)),
+            expect_equal("a tool several families wire covers the union of their classes", ["bicep", "kubernetes", "terraform"], _TRIVY_MERGED.tools["trivy_config"]["classes"]),
+            expect_equal("merged family configs pass the table check", "", real_tool_table_error(_TRIVY_MERGED)),
+            expect_equal("both yaml and ansible keep yamlfmt in their format shard", [True, True], ["yamlfmt" in _shard_tools(_YAML_MERGED)[name] for name in ["real_ansible_format", "real_yaml_format"]]),
+            expect_equal("the merged view runs no hooks", ([], {}), (_YAML_MERGED.hook_order, _YAML_MERGED.context_hooks)),
+            expect_equal("families that wire one tool differently are rejected", "real aspects: table tool 'trivy_config' differs between families outside classes and shard", real_tool_table_error(real_merged_config([_trivy_cfg("terraform"), _trivy_cfg("bicep", "medium")]))),
+            expect_equal("two families declaring one shard are rejected", "real aspects: two families declare shard 'real_bicep_lint'", real_tool_table_error(real_merged_config([_trivy_cfg("bicep"), _trivy_cfg("bicep")]))),
         ],
     )
 

@@ -101,6 +101,9 @@ func TestParseImports(t *testing.T) {
 		{"dynamicFString", "import_module(f\"{pkg}.x\")\n", nil},
 		{"dynamicFStringPlugin", "import_module(f\"plug.{x}\")\n", nil},
 		{"dynamicFStringUpper", "import_module(Rf'plug')\n", nil},
+		{"dynamicRejected", "import_module(b\"plug\")\nimport_module(\"pl\\x75g\")\n", nil},
+		{"dynamicConcat", "import_module(\"plug\" \".sub\")\n", []string{"plug"}},
+		{"dynamicCommentFirst", "import_module(  # load\n    \"plug\",\n)\n", []string{"plug"}},
 		{"dynamicFStringThenPlain", "import_module(f\"{x}\")\nimport_module(\"plug\")\n", []string{"plug"}},
 		{"pluginsList", "pytest_plugins = [\"a.fix\", 'b']\n", []string{"a", "b"}},
 		{"pluginsString", "pytest_plugins = \"a.fix\"\n", []string{"a"}},
@@ -135,6 +138,35 @@ func TestParseImports(t *testing.T) {
 	for _, tc := range cases {
 		if got := absoluteRoots(ParseImports([]byte(tc.source))); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: ParseImports = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestParseImportsOptional(t *testing.T) {
+	cases := []struct {
+		name   string
+		source string
+		want   map[string]bool
+	}{
+		{"importError", "try:\n    import fast\nexcept ImportError:\n    fast = None\n", map[string]bool{"fast": true}},
+		{"moduleNotFound", "try:\n    from fast import x\nexcept ModuleNotFoundError as e:\n    pass\n", map[string]bool{"fast": true}},
+		{"tuple", "try:\n    import fast\nexcept (OSError, ImportError):\n    pass\n", map[string]bool{"fast": true}},
+		{"bare", "try:\n    import fast\nexcept:\n    pass\n", map[string]bool{"fast": true}},
+		{"secondClause", "try:\n    import fast\nexcept ValueError:\n    pass\nexcept ImportError:\n    pass\n", map[string]bool{"fast": true}},
+		{"otherError", "try:\n    import fast\nexcept ValueError:\n    pass\n", map[string]bool{"fast": false}},
+		{"finallyOnly", "try:\n    import fast\nfinally:\n    pass\n", map[string]bool{"fast": false}},
+		{"fallbackRequired", "try:\n    import fast\nexcept ImportError:\n    import slow\nelse:\n    import extra\n", map[string]bool{"fast": true, "slow": false, "extra": false}},
+		{"nested", "try:\n    try:\n        import fast\n    except ValueError:\n        pass\nexcept ImportError:\n    pass\n", map[string]bool{"fast": true}},
+		{"requiredWins", "import fast\ntry:\n    import fast\nexcept ImportError:\n    pass\n", map[string]bool{"fast": false}},
+		{"requiredWinsAfter", "try:\n    import fast\nexcept ImportError:\n    pass\nimport fast\n", map[string]bool{"fast": false}},
+	}
+	for _, tc := range cases {
+		got := make(map[string]bool)
+		for _, imp := range ParseImports([]byte(tc.source)) {
+			got[imp.Module] = imp.Optional
+		}
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: optional = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

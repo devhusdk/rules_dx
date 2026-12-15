@@ -12,7 +12,7 @@ import (
 )
 
 func TestParseImportsSingleType(t *testing.T) {
-	got := ParseImports([]byte("namespace Demo;\n\nusing Acme.Widget;\nusing System.Collections.Generic;\n"))
+	got := Parse([]byte("namespace Demo;\n\nusing Acme.Widget;\nusing System.Collections.Generic;\n")).Imports
 	want := []string{"Acme.Widget", "System.Collections.Generic"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -20,15 +20,16 @@ func TestParseImportsSingleType(t *testing.T) {
 }
 
 func TestParseImportsAliasAndStatic(t *testing.T) {
-	got := ParseImports([]byte("namespace Demo;\n\nusing static System.Math;\nusing W = Acme.Widget;\n"))
-	want := []string{"Acme.Widget", "System"}
+	got := Parse([]byte("namespace Demo;\n\nusing static System.Math;\nusing W = Acme.Widget;\n" +
+		"using M = System.Collections.Generic.Dictionary<string, System.Text.StringBuilder>;\nusing B = Acme.Box<Acme.Item>;\n")).Imports
+	want := []string{"Acme.Box", "Acme.Widget", "System", "System.Collections.Generic"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
 	}
 }
 
 func TestParseImportsCommentsAndStringsInert(t *testing.T) {
-	got := ParseImports([]byte("namespace Demo;\n\n// using Acme.Commented;\n/* using Acme.Blocked; */\nusing System.Text;\n\nvar s = \"using Acme.Literal;\";\n"))
+	got := Parse([]byte("namespace Demo;\n\n// using Acme.Commented;\n/* using Acme.Blocked; */\nusing System.Text;\n\nvar s = \"using Acme.Literal;\";\n")).Imports
 	want := []string{"System.Text"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -36,7 +37,7 @@ func TestParseImportsCommentsAndStringsInert(t *testing.T) {
 }
 
 func TestParseImportsDedupedSorted(t *testing.T) {
-	got := ParseImports([]byte("namespace Demo;\n\nusing Acme.Zeta;\nusing Acme.Alpha;\nusing Acme.Zeta;\n"))
+	got := Parse([]byte("namespace Demo;\n\nusing Acme.Zeta;\nusing Acme.Alpha;\nusing Acme.Zeta;\n")).Imports
 	want := []string{"Acme.Alpha", "Acme.Zeta"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -50,14 +51,14 @@ func TestParseImportsMultiLineLiteralsInert(t *testing.T) {
 		"namespace Demo;\n\nclass C { string s = \"\"\"\nusing Ghost.Phantom;\n\"\"\"; }\n",
 		"namespace Demo;\n\nclass C { string s = @\"\nusing Ghost.Phantom;\n",
 	} {
-		if got := ParseImports([]byte(source)); len(got) != 0 {
+		if got := Parse([]byte(source)).Imports; len(got) != 0 {
 			t.Errorf("inert %q: %v", source, got)
 		}
 	}
 }
 
 func TestParseImportsKeepsCodeAfterMultiLineLiteral(t *testing.T) {
-	got := ParseImports([]byte("namespace Demo;\n\nclass C {\n  string s = @\"\nusing Ghost.Phantom;\n\";\n  void Run() { }\n}\n\nusing Acme.Widget;\n"))
+	got := Parse([]byte("namespace Demo;\n\nclass C {\n  string s = @\"\nusing Ghost.Phantom;\n\";\n  void Run() { }\n}\n\nusing Acme.Widget;\n")).Imports
 	want := []string{"Acme.Widget"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -88,16 +89,22 @@ func TestParsePackageNestedNamespace(t *testing.T) {
 	if _, err := ParsePackage([]byte("namespace A { namespace B {} }\nnamespace C {}\n")); err == nil {
 		t.Fatal("ParsePackage succeeded on a nested and a sibling namespace")
 	}
+	if _, err := ParsePackage([]byte("namespace A {\n  class Y {}\n  namespace B {\n    class X {}\n  }\n}\n")); err == nil {
+		t.Fatal("ParsePackage succeeded on types in both an outer and a nested namespace")
+	}
+	if _, err := ParsePackage([]byte("namespace A {\n  namespace B {\n    class X {}\n  }\n  enum E {}\n}\n")); err == nil {
+		t.Fatal("ParsePackage succeeded on an outer enum next to a nested namespace")
+	}
 }
 
 func TestDefinesMain(t *testing.T) {
-	if !DefinesMain([]byte("namespace Demo;\n\nclass Main {\n  static void Main(string[] args) {}\n}\n")) {
+	if !Parse([]byte("namespace Demo;\n\nclass Main {\n  static void Main(string[] args) {}\n}\n")).Main {
 		t.Error("DefinesMain missed a main function")
 	}
-	if DefinesMain([]byte("namespace Demo;\n\nclass Demo {\n  // static void Main()\n}\n")) {
+	if Parse([]byte("namespace Demo;\n\nclass Demo {\n  // static void Main()\n}\n")).Main {
 		t.Error("DefinesMain matched a commented main")
 	}
-	if DefinesMain([]byte("namespace Demo;\n\nclass Demo {\n  void Hello() {}\n}\n")) {
+	if Parse([]byte("namespace Demo;\n\nclass Demo {\n  void Hello() {}\n}\n")).Main {
 		t.Error("DefinesMain matched a library source")
 	}
 }
@@ -114,7 +121,7 @@ func TestDefinesMainTopLevelStatements(t *testing.T) {
 		"[assembly: Foo]\nusing A = System.Text;\nextern alias X;\nglobal using static System.Math;\nint y = 2;\n",
 		"return 1;\n",
 	} {
-		if !DefinesMain([]byte(src)) {
+		if !Parse([]byte(src)).Main {
 			t.Errorf("DefinesMain missed top-level statements: %q", src)
 		}
 	}
@@ -130,8 +137,8 @@ func TestDefinesMainTopLevelStatements(t *testing.T) {
 		"@class.Run();\n",
 	} {
 		want := src == "@class.Run();\n"
-		if got := DefinesMain([]byte(src)); got != want {
-			t.Errorf("DefinesMain(%q) = %v, want %v", src, got, want)
+		if got := Parse([]byte(src)).Main; got != want {
+			t.Errorf("Parse(%q).Main = %v, want %v", src, got, want)
 		}
 	}
 }
@@ -151,10 +158,10 @@ func TestIsStdLib(t *testing.T) {
 
 func TestTruncatedLiteralsAndCommentsAreInert(t *testing.T) {
 	for _, source := range []string{"/*\nusing Fake.Block;\n*/", "/*\nusing Fake.Unterminated;", "\"escaped\\\" using Fake.String;\"", "\"unterminated\n", "'x'", `'\''`, "'unterminated", "'unterminated\n"} {
-		if got := ParseImports([]byte(source)); len(got) != 0 {
+		if got := Parse([]byte(source)).Imports; len(got) != 0 {
 			t.Errorf("inert %q: %v", source, got)
 		}
-		if DefinesMain([]byte(source)) {
+		if Parse([]byte(source)).Main {
 			t.Errorf("unexpected entry point: %q", source)
 		}
 	}
@@ -164,7 +171,7 @@ func TestTruncatedLiteralsAndCommentsAreInert(t *testing.T) {
 }
 
 func TestParseImportsGlobalUsing(t *testing.T) {
-	got := ParseImports([]byte("global using Acme.Lib;\nglobal using static Acme.Tools.T;\nglobal using G = Acme.Gen.Thing;\n\nnamespace Demo;\n"))
+	got := Parse([]byte("global using Acme.Lib;\nglobal using static Acme.Tools.T;\nglobal using G = Acme.Gen.Thing;\n\nnamespace Demo;\n")).Imports
 	want := []string{"Acme.Gen.Thing", "Acme.Lib", "Acme.Tools.T"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -218,5 +225,15 @@ func TestNamespaceCandidates(t *testing.T) {
 		if got := namespaceCandidates(tc.in); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("namespaceCandidates(%q) = %v, want %v", tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestParseReportsPackageMainAndImports(t *testing.T) {
+	got := Parse([]byte("namespace Demo;\n\nusing Acme.Widget;\n\nclass Program {\n  static void Main(string[] args) {}\n}\n"))
+	if got.Package != "Demo" || got.PackageErr != nil || !got.Main || !reflect.DeepEqual(got.Imports, []string{"Acme.Widget"}) {
+		t.Errorf("Parse = %+v", got)
+	}
+	if got := Parse([]byte("namespace A {}\nnamespace B {}\n")); got.PackageErr == nil || got.Main {
+		t.Errorf("Parse duplicate namespace = %+v, want a package error", got)
 	}
 }

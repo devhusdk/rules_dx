@@ -22,6 +22,14 @@ mod tests {
             request(self.port, path)
         }
 
+        fn get_following_redirect(&self, path: &str) -> Response {
+            let response = self.get(path);
+            match (response.status, &response.location) {
+                (302, Some(location)) => self.get(location),
+                _ => response,
+            }
+        }
+
         fn start(root: PathBuf, base: &'static str) -> Self {
             let site = Site::bind("127.0.0.1", 0, root, base).expect("bind a loopback port");
             let port = site.local_addr().expect("local addr").port();
@@ -34,6 +42,7 @@ mod tests {
 
     struct Response {
         body: String,
+        location: Option<String>,
         status: u16,
     }
 
@@ -58,8 +67,13 @@ mod tests {
             .nth(1)
             .and_then(|code| code.parse().ok())
             .unwrap_or(0);
+        let location = head
+            .lines()
+            .find_map(|line| line.strip_prefix("Location: "))
+            .map(str::to_owned);
         Response {
             body: body.to_owned(),
+            location,
             status,
         }
     }
@@ -178,7 +192,7 @@ mod tests {
                 }
                 let resolved = resolve(page.trim_start_matches('/'), clean);
                 let url = format!("/rules_dx/{resolved}");
-                let linked = server.get(&url);
+                let linked = server.get_following_redirect(&url);
                 assert_eq!(
                     linked.status, 200,
                     "{page} links to {target}, which served {}",

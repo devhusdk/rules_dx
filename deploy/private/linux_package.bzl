@@ -30,7 +30,7 @@ def _linux_package_impl(ctx):
     contents = []
     inputs = []
     config = ctx.actions.declare_file(ctx.label.name + ".nfpm.yaml")
-    stage = ctx.actions.declare_directory(ctx.label.name + ".stage")
+    stage = "%s/%s.stage" % (config.dirname, ctx.label.name)
     for target, dst in ctx.attr.contents.items():
         dst_error = linux_package_dst_error(dst)
         if dst_error != "":
@@ -46,7 +46,7 @@ def _linux_package_impl(ctx):
                      str(target.label) + " provides " + str(len(files)) +
                      " files, want exactly one")
             src = files[0]
-        contents_src = stage.path + "/" + str(len(inputs))
+        contents_src = stage + "/" + str(len(inputs))
         inputs.append(src)
         mode = 493 if executable != None else 420
         contents.append({
@@ -81,7 +81,7 @@ def _linux_package_impl(ctx):
     ))
     nfpm = ctx.executable._nfpm
     args = ctx.actions.args()
-    args.add(stage.path)
+    args.add(stage)
     args.add_all(inputs)
     args.add("--")
     args.add(nfpm)
@@ -91,7 +91,7 @@ def _linux_package_impl(ctx):
         arguments = [args],
         inputs = inputs + [config],
         tools = [nfpm],
-        outputs = [out, stage],
+        outputs = [out],
         env = {"SOURCE_DATE_EPOCH": "315532800"},
         mnemonic = "NfpmPackage",
         progress_message = "Building " + out.basename,

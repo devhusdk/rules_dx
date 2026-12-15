@@ -3,7 +3,6 @@ package php
 import (
 	"context"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -150,15 +150,9 @@ func TestGenerateReportsSourceTreesThatCannotBeRead(t *testing.T) {
 func TestGenerateReportsNestedSourceTreesThatFailToRead(t *testing.T) {
 	root := t.TempDir()
 	fixture.WriteAll(t, root, map[string]string{"pkg/src/Models/A.php": "<?php\n"})
-	failing := filepath.Join(root, "pkg", "src", "Models")
-	real := readDir
-	readDir = func(dir string) ([]os.DirEntry, error) {
-		if dir == failing {
-			return nil, fs.ErrPermission
-		}
-		return real(dir)
-	}
-	t.Cleanup(func() { readDir = real })
+	real := dirFS
+	dirFS = func(dir string) fs.FS { return fixture.FailReadDir(real(dir), "src/Models") }
+	t.Cleanup(func() { dirFS = real })
 	generateFailing(t, root, "src/Models")
 }
 
@@ -344,5 +338,37 @@ php_library(name = "factory_deprecations", srcs = [], deps = [":pkg"])
 		if r.Name() == "factory_deprecations" {
 			t.Errorf("empty lists factory_deprecations, want it kept")
 		}
+	}
+}
+
+func TestGenerateFollowsSymlinkedSourceDirectoriesOnce(t *testing.T) {
+	root := t.TempDir()
+	fixture.WriteAll(t, root, map[string]string{
+		"shared/Models/User.php":             "<?php\nclass User {}\n",
+		"shared/Fixtures/UserTest.php":       "<?php\nclass UserTest {}\n",
+		"pkg/src/Top.php":                    "<?php\nclass Top {}\n",
+		"pkg/tests/Unit/PlaceholderTest.php": "<?php\nclass PlaceholderTest {}\n",
+	})
+	pkg := filepath.Join(root, "pkg")
+	linktest.Link(t, filepath.Join("..", "..", "shared", "Models"), filepath.Join(pkg, "src", "Models"))
+	linktest.Link(t, ".", filepath.Join(pkg, "src", "Loop"))
+	linktest.Link(t, filepath.Join("..", "..", "shared", "Fixtures"), filepath.Join(pkg, "tests", "Fixtures"))
+	lang := NewLanguage().(*phpLang)
+	lang.Before(context.Background())
+	result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: pkg, Rel: "pkg"})
+	if lang.Failed() {
+		t.Fatalf("errors = %v", lang.Errors())
+	}
+	var got []string
+	for _, r := range result.Gen {
+		got = append(got, r.Kind()+":"+strings.Join(r.AttrStrings("srcs"), ","))
+	}
+	want := []string{
+		"php_library:src/Models/User.php,src/Top.php",
+		"php_test:tests/Fixtures/UserTest.php",
+		"php_test:tests/Unit/PlaceholderTest.php",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("rules = %v, want %v", got, want)
 	}
 }

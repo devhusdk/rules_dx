@@ -12,10 +12,10 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
-	bzl "github.com/bazelbuild/buildtools/build"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	bzl "github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
@@ -240,7 +240,7 @@ func importRefs(imps []Import, pkg string) ([]common.ImportRef, error) {
 			continue
 		}
 		for _, spec := range specs {
-			refs = append(refs, common.ImportRef{Spec: spec, Root: root, Relative: imp.Level > 0})
+			refs = append(refs, common.ImportRef{Spec: spec, Root: root, Relative: imp.Level > 0, Optional: imp.Optional})
 		}
 	}
 	return refs, nil
@@ -297,7 +297,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	var plans []plan
 	pkgIdx := -1
-	pkgName, _ := common.Normalize(path.Base(args.Rel))
+	pkgName, pkgNameErr := common.Normalize(path.Base(args.Rel))
 	owned := ownedSources(args.File)
 	for _, src := range sources {
 		if owned[src] {
@@ -308,7 +308,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			rep.Fail(common.InPackage(args.Rel), "python: %s: read %s: %v", args.Rel, src, err)
 			continue
 		}
-		refs, err := importRefs(ParseImports(content), pkgDotted)
+		imps := ParseImports(content)
+		refs, err := importRefs(imps, pkgDotted)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "python: %s: %s: %v", args.Rel, src, err)
 			continue
@@ -334,12 +335,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				continue
 			}
 			if pkgIdx < 0 {
-				name, err := common.Normalize(path.Base(args.Rel))
-				if err != nil {
-					rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
+				if pkgNameErr != nil {
+					rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, pkgNameErr)
 					continue
 				}
-				plans = append(plans, plan{name: name})
+				plans = append(plans, plan{name: pkgName})
 				pkgIdx = len(plans) - 1
 			}
 			pkg := &plans[pkgIdx]
@@ -363,7 +363,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if owner := ownerName(args.File, kind, src); owner != "" {
 			name = owner
 		}
-		plans = append(plans, plan{name: name, srcs: srcs, main: src, test: test, entry: entry, plain: test && unittestOnly(content), refs: refs})
+		plans = append(plans, plan{name: name, srcs: srcs, main: src, test: test, entry: entry, plain: test && unittestOnly(imps, content), refs: refs})
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}
@@ -466,9 +466,9 @@ func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.Imp
 
 var bareTestFunc = regexp.MustCompile(`(?m)^(?:async\s+)?def\s+test`)
 
-func unittestOnly(content []byte) bool {
+func unittestOnly(imps []Import, content []byte) bool {
 	usesUnittest := false
-	for _, imp := range ParseImports(content) {
+	for _, imp := range imps {
 		root, _, _ := strings.Cut(imp.Module, ".")
 		if imp.Level > 0 {
 			continue

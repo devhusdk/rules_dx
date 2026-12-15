@@ -1,7 +1,7 @@
 """Unit plus execution tests for docs site execution."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":render.bzl", "mdbook_chapters_error", "mdbook_index", "mdbook_index_text", "mdbook_page", "mdbook_page_list", "mdbook_route_error", "mdbook_section", "mdbook_summary_text")
+load(":render.bzl", "mdbook_chapters_error", "mdbook_index", "mdbook_index_text", "mdbook_manifest", "mdbook_page", "mdbook_page_list", "mdbook_route_error", "mdbook_section", "mdbook_summary_text")
 load(":site.bzl", "site_api_name", "site_api_path", "site_guide_step_error", "site_is_external_link", "site_is_known_guide", "site_link_target_error", "site_prose_error", "site_records_name", "site_search_record", "site_summary_name", "site_symbol_id", "site_symbol_id_error", "site_url_for_symbol")
 load(":user/book.bzl", "USER_BOOK")
 
@@ -35,6 +35,33 @@ def site_unit_tests(name):
                     ["README.md", "docs/README.md", "docs/github-ci.md"],
                     [None, "//docs:README.md", "//docs:github-ci.md"],
                 ],
+            ),
+            expect_equal(
+                "each route maps to the one file its page names",
+                mdbook_manifest(
+                    ["README.md", "docs/README.md"],
+                    [("//s:book_index.md", ["s/book_index.md"]), ("//docs:README.md", ["docs/README.md"])],
+                ),
+                ("README.md\ts/book_index.md\ndocs/README.md\tdocs/README.md\n", []),
+            ),
+            expect_equal(
+                "a page that is not exactly one file is rejected instead of shifting later routes",
+                mdbook_manifest(
+                    ["a.md", "b.md", "c.md"],
+                    [("//docs:two", ["docs/x.md", "docs/y.md"]), ("//docs:none", []), ("//docs:c.md", ["docs/c.md"])],
+                ),
+                (
+                    "c.md\tdocs/c.md\n",
+                    [
+                        "docs_site: page //docs:two for route 'a.md' must be one file, not 2",
+                        "docs_site: page //docs:none for route 'b.md' must be one file, not 0",
+                    ],
+                ),
+            ),
+            expect_equal(
+                "routes and pages must pair up",
+                mdbook_manifest(["a.md", "b.md"], [("//docs:a.md", ["docs/a.md"])]),
+                ("", ["docs_site: 2 routes for 1 pages"]),
             ),
             expect_equal(
                 "the generated summary opens every sidebar section",

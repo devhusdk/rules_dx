@@ -1,6 +1,8 @@
 load("//core:platform_key.bzl", "except_on")
 load("//core/modules:versions.bzl", "RUBY_VERSION")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//ruby/private:gems_repo.bzl", "executable_names")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
@@ -29,6 +31,37 @@ ruby_crlf_tests(
 ruby_gems_frozen_tests(
     name = "gems_frozen_test",
     size = "small",
+)
+
+starlark_test(
+    name = "gem_executable_names_test",
+    size = "small",
+    checks = [
+        expect_equal(
+            "a name a gem ships in both bin/ and exe/ makes one shim",
+            executable_names([[
+                "rake",
+                "rake",
+            ]]),
+            ["rake"],
+        ),
+        expect_equal(
+            "a name two gems ship makes one shim, and shims sort by name",
+            executable_names([
+                [
+                    "rspec",
+                    "rake",
+                ],
+                ["rake"],
+                [],
+            ]),
+            [
+                "rake",
+                "rspec",
+            ],
+        ),
+    ],
+    mode = "unit",
 )
 
 ruby_wrapper_contract_tests(

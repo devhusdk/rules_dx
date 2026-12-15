@@ -11,7 +11,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
-func generateCuda(args language.GenerateArgs, rep common.Reporter) language.GenerateResult {
+func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Reporter) language.GenerateResult {
 	base, err := common.PackageTargetName(args)
 	if err != nil {
 		if hasCudaFiles(args.RegularFiles) {
@@ -78,11 +78,12 @@ func generateCuda(args language.GenerateArgs, rep common.Reporter) language.Gene
 			rep.Fail(common.InPackage(args.Rel), "cc: %s: read %s: %v", args.Rel, f, err)
 			continue
 		}
-		if IsCudaSource(f) && DefinesMain(content) {
+		l := parsed.get(content)
+		if IsCudaSource(f) && l.main {
 			rep.Fail(common.InPackage(args.Rel), "cc: %s: %s defines main; thin cuda_binary entries stay handwritten, so split main-defining sources into their own directory before adopting generation", args.Rel, f)
 			continue
 		}
-		for _, inc := range ParseQuotedIncludes(content) {
+		for _, inc := range l.resolvableIncludes(args.Config) {
 			if !seen[inc] {
 				seen[inc] = true
 				imports = append(imports, inc)

@@ -36,14 +36,16 @@ def _root(ctx, info, rule):
         fail(rule + " " + label + ": " + display_label(ctx.attr.spec.label) + " has " + str(len(info.roots)) + " roots; set root")
     return info.roots[0]
 
+def _doc_arg(f):
+    return f.short_path + "=" + f.path
+
 def _preflight(ctx, info, root):
     stamp = ctx.actions.declare_file(ctx.label.name + ".preflight")
     args = ctx.actions.args()
     args.add("api_spec_preflight")
     args.add("--root", root.short_path)
     args.add("--stamp", stamp)
-    for f in info.files.to_list():
-        args.add("--doc", f.short_path + "=" + f.path)
+    args.add_all(info.files, map_each = _doc_arg, before_each = "--doc")
     ctx.actions.run(
         executable = ctx.executable._preflight,
         inputs = info.files,

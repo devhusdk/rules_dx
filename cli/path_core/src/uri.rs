@@ -305,6 +305,7 @@ mod tests {
 
     const WINDOWS_URIS: &[(&str, &str)] = &[
         (r"C:\tmp\a b.py", "file:///C:/tmp/a%20b.py"),
+        (r"C:/tmp/sub\a b.py", "file:///C:/tmp/sub/a%20b.py"),
         (r"\\?\C:\tmp\a b.py", "file:///C:/tmp/a%20b.py"),
         (r"\\?\UNC\srv\share\a#b.py", "file://srv/share/a%23b.py"),
         (r"\\srv\share\a b.py", "file://srv/share/a%20b.py"),

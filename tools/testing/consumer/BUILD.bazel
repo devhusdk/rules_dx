@@ -36,7 +36,6 @@ rust_library(
     crate_root = "prebuilt_guard.rs",
     deps = [
         "//cli/archive:dx_archive",
-        "//cli/families:dx_families",
         "@dx_crates//serde_json",
     ],
 )
@@ -58,6 +57,40 @@ run_binary(
     outs = ["generated/guard_inputs.json"],
     args = ["$(execpath generated/guard_inputs.json)"],
     tool = ":guard_inputs_tool",
+)
+
+GUARD_LANGS = GO_GUARD_LANGS + RUST_GUARD_LANGS + JAVA_GUARD_LANGS
+
+rust_binary(
+    name = "guard_consumer_tool",
+    testonly = True,
+    srcs = ["guard_consumer.rs"],
+    crate_root = "guard_consumer.rs",
+    deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/families:dx_families",
+        "//tools/testing/nested:dx_nested",
+        "@dx_crates//serde_json",
+    ],
+)
+
+rust_test(
+    name = "guard_consumer_tool_test",
+    size = "small",
+    crate = ":guard_consumer_tool",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+run_binary(
+    name = "guard_consumer",
+    testonly = True,
+    srcs = ["@dx_consumer_fixtures//:consumer.json"],
+    outs = ["generated/guard_consumer.json"],
+    args = [
+        "$(execpath generated/guard_consumer.json)",
+        "$(execpath @dx_consumer_fixtures//:consumer.json)",
+    ] + GUARD_LANGS,
+    tool = ":guard_consumer_tool",
 )
 
 rust_test(
@@ -85,9 +118,8 @@ rust_library(
     visibility = ["//tools/ci:__pkg__"],
     deps = [
         ":prebuilt_guard",
-        "//cli/adopt:dx_adopt",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
     ],
 )
 
@@ -142,6 +174,7 @@ filegroup(
 PREBUILT_GUARD_DATA = [
     "lazy_repos.txt",
     "prebuilt_guard_allowlist.txt",
+    ":guard_consumer",
     ":guard_inputs",
     ":guard_module_srcs",
     ":guard_placeholder",
@@ -150,12 +183,11 @@ PREBUILT_GUARD_DATA = [
     "//cli/prebuilt:python_hub_targets",
     "//cli/prebuilt:registry",
     "//cli/prebuilt:target_tools",
-    "@dx_consumer_fixtures//:consumer.json",
 ]
 
 PREBUILT_GUARD_ENV = {
     "DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath :guard_placeholder)",
-    "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
+    "DX_GUARD_CONSUMER": "$(rlocationpath :guard_consumer)",
     "DX_GUARD_INPUTS": "$(rlocationpath :guard_inputs)",
     "DX_LAZY_REPOS": "$(rlocationpath lazy_repos.txt)",
     "DX_PREBUILT_DX_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:dx_hub_targets)",
@@ -172,7 +204,7 @@ nested_bazel_test(
     crate_name = "prebuilt_guard_consumer_test",
     crate_root = "prebuilt_guard_consumer_test.rs",
     data = PREBUILT_GUARD_DATA,
-    env = PREBUILT_GUARD_ENV | {"DX_GUARD_LANGS": " ".join(GO_GUARD_LANGS + RUST_GUARD_LANGS + JAVA_GUARD_LANGS)},
+    env = PREBUILT_GUARD_ENV,
     deps = [":consumer_network"],
 )
 
@@ -188,20 +220,31 @@ real_source_target(
 
 PREBUILT_GUARD_TESTS = ["//tools/testing/consumer:prebuilt_guard_consumer_test"]
 
+GUARD_FREE_CRATES = [
+    "//cli/adopt:dx_adopt",
+    "//cli/families:dx_families",
+    "//cli/plan:dx_plan",
+]
+
 genquery(
-    name = "prebuilt_guard_plan_deps",
-    expression = "kind('_rust_forward rule|rust_library rule', rdeps(deps(set(%s)), //cli/plan:dx_plan)) except //cli/plan:dx_plan" % " ".join(PREBUILT_GUARD_TESTS),
+    name = "prebuilt_guard_crate_deps",
+    expression = "kind('_rust_forward rule|rust_library rule', rdeps(deps(set(%s)), set(%s))) except set(%s)" % (
+        " ".join(PREBUILT_GUARD_TESTS),
+        " ".join(GUARD_FREE_CRATES),
+        " ".join(GUARD_FREE_CRATES),
+    ),
+    opts = ["--notool_deps"],
     scope = PREBUILT_GUARD_TESTS,
 )
 
 write_file(
-    name = "no_plan_deps",
-    out = "no_plan_deps.txt",
+    name = "no_guard_crate_deps",
+    out = "no_guard_crate_deps.txt",
     content = [],
 )
 
 diff_test(
-    name = "prebuilt_guard_plan_deps_test",
-    file1 = ":prebuilt_guard_plan_deps",
-    file2 = ":no_plan_deps",
+    name = "prebuilt_guard_crate_deps_test",
+    file1 = ":prebuilt_guard_crate_deps",
+    file2 = ":no_guard_crate_deps",
 )

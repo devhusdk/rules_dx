@@ -6,6 +6,7 @@ use super::account;
 use super::account::LOG_TAIL_BYTES;
 use super::live::PROGRESS_EVERY;
 use super::stable_exec_path;
+use core::fmt::Write as _;
 use dx_bep::TestEvents;
 use dx_lcov::CellAccount;
 use dx_output::OutputMode;
@@ -73,6 +74,36 @@ fn log_tail_cuts_one_oversize_multibyte_line_at_char_boundary() {
 fn log_tail_is_none_for_blank_input() {
     assert_eq!(account::log_tail(b""), None);
     assert_eq!(account::log_tail(b"  \n\t\n\n"), None);
+}
+
+#[test]
+fn a_log_tail_read_from_the_end_of_the_file_matches_the_tail_of_the_whole_log() {
+    let dir = dx_test_scratch::tempdir("dx-exec-test-reports-log-tail-");
+    let mut numbered = String::new();
+    for num in 0i32..5000i32 {
+        writeln!(numbered, "line {num}").unwrap_or_default();
+    }
+    let mut wide = String::new();
+    for num in 0i32..100i32 {
+        write!(wide, "{num:03}{}\r\n", "\u{65e5}".repeat(150)).unwrap_or_default();
+    }
+    let one_line = "x".repeat(4 * LOG_TAIL_BYTES);
+    for (name, text) in [
+        ("short", "a\nb\n"),
+        ("numbered", numbered.as_str()),
+        ("wide", wide.as_str()),
+        ("one_line", one_line.as_str()),
+        ("blank", "\n\n"),
+    ] {
+        let log = dir.path().join(name);
+        fs::write(&log, text).expect("log");
+        assert_eq!(
+            account::read_log_tail(&log),
+            account::log_tail(text.as_bytes()),
+            "{name}"
+        );
+    }
+    assert_eq!(account::read_log_tail(&dir.path().join("missing")), None);
 }
 
 #[test]
@@ -461,6 +492,40 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
     );
     assert_eq!(failed_collected.empty_coverage, 0);
     assert!(failed_collected.gap.is_some(), "{:?}", failed_collected.gap);
+}
+
+#[test]
+fn a_test_xml_over_the_artifact_limit_is_an_evidence_gap_naming_the_file() {
+    let dir = dx_test_scratch::tempdir("dx-exec-test-reports-capped-");
+    let xml = dir.path().join("test.xml");
+    fs::write(&xml, MINIMAL_TEST_XML).expect("xml");
+    let size = u64::try_from(MINIMAL_TEST_XML.len()).expect("size");
+    let mut events = coverage_run(&[("//a:t", "PASSED")]);
+    events.results[0].files = vec![dx_bep::TestResultFile {
+        name: "test.xml".to_owned(),
+        exec_path: xml,
+    }];
+    let summaries = super::summary_statuses(&events);
+    for (limit, cases) in [(size, 1usize), (size - 1, 0)] {
+        let collected = super::collect_test_xml(
+            &events,
+            &summaries,
+            &account::CappedArtifacts { limit },
+            Evidence::default(),
+            &mut Vec::new(),
+        );
+        let found: usize = collected.suites.iter().map(|suite| suite.1.len()).sum();
+        assert_eq!(found, cases, "limit {limit}");
+        if cases == 0 {
+            let gap = collected.gap.expect("an over-limit report is a gap");
+            assert!(
+                gap.contains("test.xml") && gap.contains(&format!("{size} bytes is over")),
+                "{gap}"
+            );
+        } else {
+            assert_eq!(collected.gap, None);
+        }
+    }
 }
 
 fn bep_line(event: &serde_json::Value) -> String {

@@ -449,14 +449,12 @@ pub fn rustc_binary_label(repo: &str) -> String {
     format!("@{repo}//rust:rustc_binary")
 }
 
-/// The hermetic cargo target in the rules_dx repo `repo`.
 #[must_use]
 #[inline]
 pub fn cargo_label(repo: &str) -> String {
     format!("@{repo}//rust:cargo")
 }
 
-/// `bazel run` argv for the hermetic cargo on one manifest.
 #[must_use]
 #[inline]
 pub fn cargo_run_argv(

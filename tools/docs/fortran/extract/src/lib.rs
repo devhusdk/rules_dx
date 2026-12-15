@@ -131,7 +131,7 @@ fn extension(key: &str, value: &str) -> Extension {
 fn symbol_id(package: &str, path: &str) -> String {
     let qualified: Vec<String> = path
         .split('.')
-        .map(documentation_ir::escape_id_segment)
+        .map(documentation_ir::escape_segment)
         .collect();
     format!("{LANGUAGE}:{package}:{}", qualified.join("."))
 }

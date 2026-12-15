@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use documentation_ir::decode_shard;
 use documentation_ir::proto::{DocIr, Symbol, SymbolKind};
-use documentation_ir::tool::{PathIoError, path_io};
+use documentation_ir::tool::{self, FlagError, PathIoError, path_io};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
@@ -29,23 +29,6 @@ pub struct Rendered {
     pub pages: BTreeMap<String, String>,
     pub records: String,
     pub summary: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum ArgsError {
-    MissingValue { flag: String },
-    Required { flag: String },
-    Unknown { flag: String },
-}
-
-impl fmt::Display for ArgsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::MissingValue { ref flag } => write!(f, "{flag} needs a value"),
-            Self::Required { ref flag } => write!(f, "{flag} is required"),
-            Self::Unknown { ref flag } => write!(f, "unknown argument '{flag}'"),
-        }
-    }
 }
 
 #[derive(Debug)]
@@ -170,48 +153,37 @@ const fn usage() -> &'static str {
     "usage: site_aggregate --shard FILE [--shard FILE] [--source-url URL] --summary FILE --api FILE --api-tree DIR --records FILE"
 }
 
-fn parse(args: &[String]) -> Result<Options, ArgsError> {
-    let mut options = Options::default();
-    let mut index = 0usize;
-    while let Some(flag) = args.get(index).map(String::as_str) {
-        let Some(value) = args.get(index.saturating_add(1)) else {
-            return Err(ArgsError::MissingValue {
-                flag: flag.to_owned(),
-            });
-        };
-        match flag {
-            "--shard" => options.shards.push(value.clone()),
-            "--source-url" => options.source_url.clone_from(value),
-            "--summary" => options.summary.clone_from(value),
-            "--api" => options.api.clone_from(value),
-            "--api-tree" => options.api_tree.clone_from(value),
-            "--records" => options.records.clone_from(value),
-            _ => {
-                return Err(ArgsError::Unknown {
-                    flag: flag.to_owned(),
-                });
-            }
-        }
-        index = index.saturating_add(2);
-    }
-    if options.shards.is_empty() {
-        return Err(ArgsError::Required {
+fn parse(args: &[String]) -> Result<Options, FlagError> {
+    let mut flags = tool::flags(
+        args,
+        &[
+            "--shard",
+            "--source-url",
+            "--summary",
+            "--api",
+            "--api-tree",
+            "--records",
+        ],
+    )?;
+    let shards = flags.many("--shard");
+    if shards.is_empty() {
+        return Err(FlagError::Required {
             flag: "--shard".to_owned(),
         });
     }
-    for (flag, value) in [
-        ("--summary", &options.summary),
-        ("--api", &options.api),
-        ("--api-tree", &options.api_tree),
-        ("--records", &options.records),
-    ] {
-        if value.is_empty() {
-            return Err(ArgsError::Required {
-                flag: flag.to_owned(),
-            });
-        }
-    }
-    Ok(options)
+    let source_url = flags.optional("--source-url")?.unwrap_or_default();
+    let summary = flags.one("--summary")?;
+    let api = flags.one("--api")?;
+    let api_tree = flags.one("--api-tree")?;
+    let records = flags.one("--records")?;
+    Ok(Options {
+        api,
+        api_tree,
+        records,
+        shards,
+        source_url,
+        summary,
+    })
 }
 
 fn api_path(id: &str) -> String {

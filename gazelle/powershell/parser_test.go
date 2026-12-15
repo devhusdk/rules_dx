@@ -73,3 +73,28 @@ func TestParseImports(t *testing.T) {
 		})
 	}
 }
+
+func TestParseScriptSiblings(t *testing.T) {
+	for _, tc := range []struct {
+		name, src, want string
+	}{
+		{"quoted", ". \"$PSScriptRoot/Private.ps1\"\n", "Private.ps1"},
+		{"bare backslash", ". $PSScriptRoot\\Private.ps1\n", "Private.ps1"},
+		{"braced lowercase", ". \"${psscriptroot}/private.ps1\"\n", "private.ps1"},
+		{"join-path", ". (Join-Path $PSScriptRoot 'Private.ps1')\n. (Join-Path -Path $PSScriptRoot -ChildPath \"Other.ps1\")\n", "Other.ps1,Private.ps1"},
+		{"call operator", "& \"$PSScriptRoot/Build.ps1\" -Force\n", "Build.ps1"},
+		{"in function", "function Init {\n  . $PSScriptRoot/Private.ps1\n}\n", "Private.ps1"},
+		{"single quotes do not expand", ". '$PSScriptRoot/Private.ps1'\n", ""},
+		{"cwd relative", ". ./Private.ps1\n. .\\Other.ps1\n", ""},
+		{"subdirectory", ". $PSScriptRoot/Private/Helper.ps1\n", ""},
+		{"module", ". $PSScriptRoot/Greet.psm1\n", ""},
+		{"variable", ". $helper\n", ""},
+		{"comment", "# . $PSScriptRoot/Private.ps1\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := strings.Join(ParseScript([]byte(tc.src), false).Siblings, ","); got != tc.want {
+				t.Errorf("Siblings = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

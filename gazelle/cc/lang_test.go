@@ -195,6 +195,12 @@ func cudaFixture(t *testing.T, build string, archs []string, files map[string]st
 		if err != nil {
 			t.Fatal(err)
 		}
+		resolver := &resolve.Configurer{}
+		resolver.RegisterFlags(nil, "update", cfg)
+		if err := resolver.CheckFlags(nil, cfg); err != nil {
+			t.Fatal(err)
+		}
+		resolver.Configure(cfg, "pkg/demo", f)
 	}
 	lang := NewLanguage()
 	res := lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, "pkg", "demo"), Rel: "pkg/demo", File: f, RegularFiles: regular})
@@ -254,6 +260,22 @@ func TestCudaStaleOwnedTargetIsEmptied(t *testing.T) {
 	_, res := cudaFixture(t, "cuda_library(name = \"demo_cuda\", srcs = [\"gone.cu\"], gpu_archs = [\"sm_89\"])\ncuda_library(name = \"hand\", srcs = [\"h.cu\"])\n", nil, map[string]string{"h.cu": "\n"})
 	if len(res.Gen) != 0 || len(res.Empty) != 1 || res.Empty[0].Name() != "demo_cuda" {
 		t.Fatalf("result = %+v", res)
+	}
+}
+
+func TestResolveMappedAngleIncludesInCcAndCuda(t *testing.T) {
+	_, res := cudaFixture(t, "# gazelle:resolve cc vendor/v.h //third_party:vendor\n", nil, map[string]string{
+		"a.cc": "#include <vendor/v.h>\n#include <vector>\n",
+		"k.cu": "#include <vendor/v.h>\n#include <cuda_runtime.h>\n#include \"pkg/demo/k.cuh\"\n",
+	})
+	if len(res.Gen) != 2 || len(res.Imports) != 2 || res.Gen[0].Name() != "demo" || res.Gen[1].Name() != "demo_cuda" {
+		t.Fatalf("result = %+v", res)
+	}
+	if got := strings.Join(res.Imports[0].(common.ImportSet).Names, ","); got != "vendor/v.h" {
+		t.Errorf("cc imports = %q, want vendor/v.h", got)
+	}
+	if got := strings.Join(res.Imports[1].(common.ImportSet).Names, ","); got != "pkg/demo/k.cuh,vendor/v.h" {
+		t.Errorf("cuda imports = %q, want pkg/demo/k.cuh,vendor/v.h", got)
 	}
 }
 
@@ -472,11 +494,11 @@ func TestGenerateQtModulesAndMocHdrs(t *testing.T) {
 }
 
 func TestQtModules(t *testing.T) {
-	got, err := QtModules(map[string][]byte{"a.cc": []byte("#include <QtTest/QTest>\n#include <QtQuickTest/x>\n#include <QtQuickTest/y>\n")})
+	got, err := qtModules(lexCache{}, map[string][]byte{"a.cc": []byte("#include <QtTest/QTest>\n#include <QtQuickTest/x>\n#include <QtQuickTest/y>\n")})
 	if err != nil || !slices.Equal(got, []string{"core", "quick_test", "test"}) {
-		t.Errorf("QtModules = %v, %v", got, err)
+		t.Errorf("qtModules = %v, %v", got, err)
 	}
-	if _, err := QtModules(map[string][]byte{"a.cc": []byte("#include <QtSql/QSqlDatabase>\n")}); err == nil || !strings.Contains(err.Error(), "QtSql/QSqlDatabase") {
+	if _, err := qtModules(lexCache{}, map[string][]byte{"a.cc": []byte("#include <QtSql/QSqlDatabase>\n")}); err == nil || !strings.Contains(err.Error(), "QtSql/QSqlDatabase") {
 		t.Errorf("unmapped include error = %v", err)
 	}
 }

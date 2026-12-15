@@ -50,7 +50,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		LibraryKind:  LibraryKind,
 		IsSource:     func(name string) bool { return isSupported(name) && !IsTestSource(name) },
 		DirName:      DirTargetName,
-		ParsePackage: func([]byte) (string, error) { return "", nil },
 		DefinesMain:  func([]byte) bool { return false },
 		ParseImports: ParseImports,
 		Candidates:   Candidates,

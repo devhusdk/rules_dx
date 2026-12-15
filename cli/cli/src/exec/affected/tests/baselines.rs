@@ -66,3 +66,17 @@ fn only_an_explicit_false_stops_the_remote_publish() {
     assert!(!with(Some("false")));
     assert!(!with(Some(" false ")));
 }
+
+#[test]
+fn one_run_keys_every_remote_baseline_by_the_module_and_bazel_version_it_started_with() {
+    let dir = dx_test_scratch::tempdir("dx-baselines-");
+    let root = dir.path();
+    dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"first\")\n").expect("module");
+    dx_test_scratch::write(root, ".bazelversion", "8.0.0\n").expect("version");
+    let run = store(root, &[]);
+    let started = run.key("key");
+    dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"second\")\n").expect("module");
+    dx_test_scratch::write(root, ".bazelversion", "9.0.0\n").expect("version");
+    assert_eq!(run.key("key"), started);
+    assert_ne!(store(root, &[]).key("key"), started);
+}

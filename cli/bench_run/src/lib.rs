@@ -6,7 +6,7 @@ use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use dx_process_core::capture::run_captured;
@@ -98,14 +98,18 @@ fn run(args: &[String], format: &Format) -> Result<(), (u8, String)> {
     if !output.success() {
         return Err((failure_byte(output.shell_code()), String::new()));
     }
-    let text = match &format.csv {
-        Some(csv) => fs::read_to_string(csv).unwrap_or_default(),
-        None => stdout,
-    };
+    let text = bench_text(format.csv.as_deref(), stdout)?;
     let json = render(&(format.parse)(&text)).ok_or_else(|| (1, format.empty.to_owned()))?;
     fs::create_dir_all(&outputs).map_err(|error| (1, error.to_string()))?;
     fs::write(outputs.join("dx-bench.json"), json)
         .map_err(|error| (1, format!("could not write dx-bench.json: {error}")))
+}
+
+fn bench_text(csv: Option<&Path>, stdout: String) -> Result<String, (u8, String)> {
+    csv.map_or(Ok(stdout), |path| {
+        fs::read_to_string(path)
+            .map_err(|error| (1, format!("could not read {}: {error}", path.display())))
+    })
 }
 
 #[must_use]
@@ -163,6 +167,28 @@ mod tests {
         assert!(all_digits("42"));
         assert!(!all_digits(""));
         assert!(!all_digits("4x"));
+    }
+
+    #[test]
+    fn bench_text_reads_the_csv_or_names_it_when_missing() {
+        let dir = dx_test_scratch::tempdir("dx-bench-run-");
+        let csv = dir.path().join("bench.csv");
+        assert_eq!(
+            bench_text(None, "stdout rows".to_owned()),
+            Ok("stdout rows".to_owned())
+        );
+        let (code, message) =
+            bench_text(Some(&csv), String::new()).expect_err("a missing csv is an error");
+        assert_eq!(code, 1u8);
+        assert!(
+            message.starts_with(&format!("could not read {}: ", csv.display())),
+            "got {message:?}"
+        );
+        fs::write(&csv, "csv rows").expect("csv written");
+        assert_eq!(
+            bench_text(Some(&csv), "stdout rows".to_owned()),
+            Ok("csv rows".to_owned())
+        );
     }
 
     #[test]

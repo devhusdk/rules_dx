@@ -217,6 +217,26 @@ mod tests {
         assert_eq!(hubs.notes.len(), 3, "{:?}", hubs.notes);
     }
 
+    #[test]
+    fn computed_toolchain_registrations_do_not_block_the_plan() {
+        let computed = "register_toolchains(*TOOLCHAINS)\n";
+        let module = format!("{MODULE}{computed}");
+        let hubs = plan(&[
+            ("MODULE.bazel", module.as_str()),
+            (
+                "web/BUILD.bazel",
+                "load(\"@aspect_rules_js//js:defs.bzl\", \"js_library\")\n",
+            ),
+        ]);
+        assert_eq!(
+            hubs.edit.expect("edit").new,
+            format!(
+                "{MODULE}bazel_dep(name = \"aspect_rules_js\", version = \"{}\")\n{computed}",
+                version("aspect_rules_js"),
+            )
+        );
+    }
+
     fn ts_block() -> String {
         format!(
             "\nrules_ts = use_extension(\"@aspect_rules_ts//ts:extensions.bzl\", \"typescript\")\nrules_ts.deps(\n    integrity = \"{}\",\n    version = \"{}\",\n)\nuse_repo(rules_ts, \"npm_typescript\")\n",

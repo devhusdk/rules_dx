@@ -506,7 +506,7 @@ fn a_reached_toolchain_selects_the_users_of_its_type() {
         runner.expressions.borrow()[1..],
         [
             r#"kind(toolchain, "//a:tc")"#,
-            r#"kind(rule, rdeps(//..., set("//a:type"))) intersect //..."#,
+            r#"kind(rule, rdeps(//..., set("//a:type") + kind("^toolchain_type rule$", deps(set("//a:type"))))) intersect //..."#,
         ]
     );
     assert_eq!(

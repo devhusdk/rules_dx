@@ -2,11 +2,7 @@ name: setup-bazel
 description: Install Bazelisk and point Bazel at its caches.
 inputs:
   local-cache:
-    description: Restore and save the Bazelisk, disk and repository caches in the GitHub cache, for jobs that have no remote cache.
-    required: false
-    default: "false"
-  locate-repository-cache:
-    description: Set the repository-cache-root output.
+    description: Restore and save the disk cache in the GitHub cache, for jobs that have no remote cache. The repository cache never goes to the GitHub cache.
     required: false
     default: "false"
   free-disk:
@@ -25,10 +21,10 @@ inputs:
     description: true builds //cli/cli:dx from this checkout and puts it on PATH. Only jobs that run dx need it; every other job skips the dx build.
     required: false
     default: "false"
-outputs:
-  repository-cache-root:
-    description: The Bazel repository cache directory, set when locate-repository-cache is "true".
-    value: ${{ steps.repo-cache.outputs.path }}
+  build-dx-flags:
+    description: Build flags, beyond BAZEL_CONFIG and BB_ARGS, that the job's later dx commands pass, so the dx build configures what they configure and they keep its analysis.
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
@@ -160,7 +156,7 @@ runs:
         # to save, while bazelisk downloads the one pinned binary in ~2 s.
         bazelisk-cache: false
         disk-cache: ${{ inputs.local-cache }}
-        repository-cache: ${{ inputs.local-cache }}
+        repository-cache: false
         external-cache: false
     - name: Give every workspace the same startup options and its own output base
       shell: bash
@@ -182,16 +178,10 @@ runs:
     - name: Start the Bazel server
       shell: bash
       run: bazel info output_base > "$RUNNER_TEMP/dx-output-base" 2>/dev/null &
-    - name: Locate the Bazel repository cache
-      id: repo-cache
-      if: ${{ inputs.locate-repository-cache == 'true' }}
-      shell: bash
-      run: |
-        path="$(bazel info repository_cache)"
-        echo "path=$path" >> "$GITHUB_OUTPUT"
     - name: Build dx and put it on PATH
       if: ${{ inputs.build-dx == 'true' }}
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
+        DX_BUILD_DX_FLAGS: ${{ inputs.build-dx-flags }}
       run: bash "$(cygpath -u "$ACTION_PATH" 2>/dev/null || echo "$ACTION_PATH")/build_dx.sh"

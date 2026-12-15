@@ -27,7 +27,10 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 
 fn below(out: &Path, rel_text: &str) -> Result<PathBuf, String> {
     let rel = Path::new(rel_text);
-    if rel.is_absolute() || rel.components().any(|part| part == Component::ParentDir) {
+    if !rel
+        .components()
+        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+    {
         return Err(format!("{} leaves the output directory", rel.display()));
     }
     Ok(out.join(rel))
@@ -48,7 +51,8 @@ fn copy(source: &Path, dest: &Path) -> Result<(), String> {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     }
-    if dest.exists() {
+    if fs::symlink_metadata(dest).is_ok() {
+        dx_os_sys_core::fs::make_writable(dest);
         fs::remove_file(dest).map_err(|error| format!("{}: {error}", dest.display()))?;
     }
     let _bytes =

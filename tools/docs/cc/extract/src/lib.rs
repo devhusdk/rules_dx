@@ -3,12 +3,13 @@ extern crate alloc;
 #[cfg(test)]
 mod lib_tests;
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::fmt::Write as _;
+use core::fmt::{self, Write as _};
 use core::mem;
-use documentation_ir::tool;
+use documentation_ir::tool::{
+    self, FlagError, PathIoError, SourcesError, WriteShardError, path_io,
+};
 use quick_xml::escape;
 use quick_xml::events::BytesStart;
-use std::fs;
 
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
@@ -21,6 +22,85 @@ use quick_xml::reader::Reader;
 pub use documentation_ir::escape_segment;
 
 const FORMAT: u64 = 1;
+
+#[derive(Debug)]
+pub enum CcExtractError {
+    BadAttribute { detail: String },
+    BadAttributeValue { detail: String },
+    BadText { detail: String },
+    InvalidIr(documentation_ir::Error),
+    InvalidPackage { package: String },
+    Io(PathIoError),
+    MalformedXml { detail: String },
+    NoPublicApi { language: String, package: String },
+    NoRoot,
+    Sources(SourcesError),
+    UnknownEntity { name: String },
+    UnknownLanguage { language: String },
+    UnopenedElement,
+    WrongRoot { root: String },
+    Write(WriteShardError),
+}
+
+impl fmt::Display for CcExtractError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::BadAttribute { ref detail } => write!(f, "bad XML attribute: {detail}"),
+            Self::BadAttributeValue { ref detail } => {
+                write!(f, "bad XML attribute value: {detail}")
+            }
+            Self::BadText { ref detail } => write!(f, "Doxygen XML text is not valid: {detail}"),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
+            Self::Io(ref error) => error.fmt(f),
+            Self::MalformedXml { ref detail } => write!(f, "Doxygen XML is malformed: {detail}"),
+            Self::NoPublicApi {
+                ref language,
+                ref package,
+            } => write!(
+                f,
+                "Doxygen XML lists no public {language} API of package '{package}'"
+            ),
+            Self::NoRoot => f.write_str("Doxygen XML has no root element"),
+            Self::Sources(ref error) => error.fmt(f),
+            Self::UnknownEntity { ref name } => {
+                write!(f, "Doxygen XML uses unknown entity &{name};")
+            }
+            Self::UnknownLanguage { ref language } => {
+                write!(f, "unknown language '{language}', expected cc or cuda")
+            }
+            Self::UnopenedElement => f.write_str("Doxygen XML closes an unopened element"),
+            Self::WrongRoot { ref root } => {
+                write!(f, "Doxygen XML root is <{root}>, want <doxygen>")
+            }
+            Self::Write(ref error) => error.fmt(f),
+        }
+    }
+}
+
+impl core::error::Error for CcExtractError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match *self {
+            Self::Io(ref error) => Some(error),
+            Self::Sources(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::BadAttribute { .. }
+            | Self::BadAttributeValue { .. }
+            | Self::BadText { .. }
+            | Self::InvalidIr(_)
+            | Self::InvalidPackage { .. }
+            | Self::MalformedXml { .. }
+            | Self::NoPublicApi { .. }
+            | Self::NoRoot
+            | Self::UnknownEntity { .. }
+            | Self::UnknownLanguage { .. }
+            | Self::UnopenedElement
+            | Self::WrongRoot { .. } => None,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
@@ -107,17 +187,11 @@ impl Sources {
         })
     }
 
-    fn parse(manifest: &str) -> Result<Self, String> {
-        let mut by_path = BTreeMap::new();
-        for line in manifest.lines().filter(|line| !line.is_empty()) {
-            let mut parts = line.split('\t');
-            let (Some(exec), Some(rel), Some(generated), None) =
-                (parts.next(), parts.next(), parts.next(), parts.next())
-            else {
-                return Err(format!("bad srcs manifest line '{line}'"));
-            };
-            let _unused2 = by_path.insert(exec.to_owned(), (rel.to_owned(), generated == "1"));
-        }
+    fn parse(manifest: &str) -> Result<Self, SourcesError> {
+        let by_path = tool::parse_sources(manifest)?
+            .into_iter()
+            .map(|source| (source.exec_path, (source.rel, source.generated)))
+            .collect();
         Ok(Self { by_path })
     }
 }
@@ -154,7 +228,7 @@ pub const fn usage() -> &'static str {
 }
 
 #[inline]
-pub fn parse(args: &[String]) -> Result<Options, String> {
+pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(
         args,
         &["--xml", "--srcs", "--package", "--language", "--out"],
@@ -174,14 +248,9 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
 }
 
 #[inline]
-pub fn run(options: &Options) -> Result<(), String> {
+pub fn run(options: &Options) -> Result<(), CcExtractError> {
     let mut documents = Vec::new();
-    let entries = fs::read_dir(&options.xml)
-        .map_err(|error| format!("cannot read {}: {error}", options.xml))?;
-    for entry in entries {
-        let path = entry
-            .map_err(|error| format!("cannot list {}: {error}", options.xml))?
-            .path();
+    for path in path_io::read_dir(Path::new(&options.xml)).map_err(CcExtractError::Io)? {
         let name = path
             .file_name()
             .and_then(|n| n.to_str())
@@ -195,13 +264,11 @@ pub fn run(options: &Options) -> Result<(), String> {
         {
             continue;
         }
-        let text = fs::read_to_string(&path)
-            .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+        let text = path_io::read_to_string(&path).map_err(CcExtractError::Io)?;
         documents.push((name, text));
     }
     documents.sort();
-    let manifest = fs::read_to_string(&options.srcs)
-        .map_err(|error| format!("cannot read {}: {error}", options.srcs))?;
+    let manifest = path_io::read_to_string(Path::new(&options.srcs)).map_err(CcExtractError::Io)?;
     let docs: Vec<&str> = documents
         .iter()
         .map(|entry| {
@@ -210,27 +277,31 @@ pub fn run(options: &Options) -> Result<(), String> {
         })
         .collect();
     let shard = convert(&docs, &manifest, &options.package, &options.language)?;
-    tool::write_shard(&options.out, &shard).map_err(String::from)
+    tool::write_shard(&options.out, &shard).map_err(CcExtractError::Write)
 }
 
-fn element(start: &BytesStart<'_>) -> Result<Node, String> {
+fn element(start: &BytesStart<'_>) -> Result<Node, CcExtractError> {
     let mut node = Node {
         name: String::from_utf8_lossy(start.local_name().as_ref()).into_owned(),
         ..Node::default()
     };
     for raw in start.attributes() {
-        let attribute = raw.map_err(|error| format!("bad XML attribute: {error}"))?;
+        let attribute = raw.map_err(|error| CcExtractError::BadAttribute {
+            detail: error.to_string(),
+        })?;
         let key = String::from_utf8_lossy(attribute.key.local_name().as_ref()).into_owned();
         let value = attribute
             .normalized_value(quick_xml::XmlVersion::Implicit1_0)
-            .map_err(|error| format!("bad XML attribute value: {error}"))?
+            .map_err(|error| CcExtractError::BadAttributeValue {
+                detail: error.to_string(),
+            })?
             .into_owned();
         node.attrs.push((key, value));
     }
     Ok(node)
 }
 
-fn parse_xml(text: &str) -> Result<Node, String> {
+fn parse_xml(text: &str) -> Result<Node, CcExtractError> {
     let mut reader = Reader::from_str(text);
     let mut stack: Vec<Node> = Vec::new();
     let mut root: Option<Node> = None;
@@ -245,7 +316,9 @@ fn parse_xml(text: &str) -> Result<Node, String> {
     loop {
         let event = reader
             .read_event()
-            .map_err(|error| format!("Doxygen XML is malformed: {error}"))?;
+            .map_err(|error| CcExtractError::MalformedXml {
+                detail: error.to_string(),
+            })?;
         match event {
             Event::Start(start) => stack.push(element(&start)?),
             Event::Empty(start) => {
@@ -256,9 +329,7 @@ fn parse_xml(text: &str) -> Result<Node, String> {
                 }
             }
             Event::End(_) => {
-                let node = stack
-                    .pop()
-                    .ok_or("Doxygen XML closes an unopened element")?;
+                let node = stack.pop().ok_or(CcExtractError::UnopenedElement)?;
                 match stack.last_mut() {
                     Some(top) => top.children.push(Child::Node(node)),
                     None => root = Some(node),
@@ -267,28 +338,38 @@ fn parse_xml(text: &str) -> Result<Node, String> {
             Event::Text(raw) => {
                 let content = raw
                     .xml10_content()
-                    .map_err(|error| format!("Doxygen XML text is not valid: {error}"))?;
+                    .map_err(|error| CcExtractError::BadText {
+                        detail: error.to_string(),
+                    })?;
                 push_text(&mut stack, &content);
             }
             Event::CData(raw) => {
-                let content = raw
-                    .decode()
-                    .map_err(|error| format!("Doxygen XML text is not valid: {error}"))?;
+                let content = raw.decode().map_err(|error| CcExtractError::BadText {
+                    detail: error.to_string(),
+                })?;
                 push_text(&mut stack, &content);
             }
             Event::GeneralRef(reference) => {
-                let resolved = if let Some(ch) = reference
-                    .resolve_char_ref()
-                    .map_err(|error| format!("Doxygen XML text is not valid: {error}"))?
-                {
+                let char_ref =
+                    reference
+                        .resolve_char_ref()
+                        .map_err(|error| CcExtractError::BadText {
+                            detail: error.to_string(),
+                        })?;
+                let resolved = if let Some(ch) = char_ref {
                     ch.to_string()
                 } else {
                     let name = reference
                         .decode()
-                        .map_err(|error| format!("Doxygen XML text is not valid: {error}"))?;
-                    escape::resolve_predefined_entity(&name)
-                        .ok_or_else(|| format!("Doxygen XML uses unknown entity &{name};"))?
-                        .to_owned()
+                        .map_err(|error| CcExtractError::BadText {
+                            detail: error.to_string(),
+                        })?;
+                    let Some(entity) = escape::resolve_predefined_entity(&name) else {
+                        return Err(CcExtractError::UnknownEntity {
+                            name: name.into_owned(),
+                        });
+                    };
+                    entity.to_owned()
                 };
                 push_text(&mut stack, &resolved);
             }
@@ -296,7 +377,7 @@ fn parse_xml(text: &str) -> Result<Node, String> {
             Event::Comment(_) | Event::Decl(_) | Event::PI(_) | Event::DocType(_) => {}
         }
     }
-    root.ok_or_else(|| "Doxygen XML has no root element".to_owned())
+    root.ok_or(CcExtractError::NoRoot)
 }
 
 fn squeeze(text: &str) -> String {
@@ -496,7 +577,7 @@ fn segments(name: &str) -> Vec<String> {
 fn qualified(parts: &[String]) -> String {
     parts
         .iter()
-        .map(|part| documentation_ir::escape_id_segment(part))
+        .map(|part| escape_segment(part))
         .collect::<Vec<_>>()
         .join(".")
 }
@@ -936,16 +1017,13 @@ fn namespace_draft(
     })
 }
 
-fn parse_compounds(documents: &[&str]) -> Result<(String, Vec<Node>), String> {
+fn parse_compounds(documents: &[&str]) -> Result<(String, Vec<Node>), CcExtractError> {
     let mut version = String::new();
     let mut compounds: Vec<Node> = Vec::new();
     for text in documents {
         let root = parse_xml(text)?;
         if root.name != "doxygen" {
-            return Err(format!(
-                "Doxygen XML root is <{}>, want <doxygen>",
-                root.name
-            ));
+            return Err(CcExtractError::WrongRoot { root: root.name });
         }
         if version.is_empty() {
             root.attr("version").clone_into(&mut version);
@@ -1024,16 +1102,18 @@ pub fn convert(
     manifest: &str,
     package: &str,
     language: &str,
-) -> Result<DocIr, String> {
+) -> Result<DocIr, CcExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
-        return Err(format!("invalid package '{package}'"));
+        return Err(CcExtractError::InvalidPackage {
+            package: package.to_owned(),
+        });
     }
     if language != "cc" && language != "cuda" {
-        return Err(format!(
-            "unknown language '{language}', expected cc or cuda"
-        ));
+        return Err(CcExtractError::UnknownLanguage {
+            language: language.to_owned(),
+        });
     }
-    let sources = Sources::parse(manifest)?;
+    let sources = Sources::parse(manifest).map_err(CcExtractError::Sources)?;
     let prefix = format!("{language}:{package}:");
     let (version, compounds) = parse_compounds(documents)?;
     let context = Context {
@@ -1075,9 +1155,10 @@ pub fn convert(
     }
 
     if drafts.is_empty() {
-        return Err(format!(
-            "Doxygen XML lists no public {language} API of package '{package}'"
-        ));
+        return Err(CcExtractError::NoPublicApi {
+            language: language.to_owned(),
+            package: package.to_owned(),
+        });
     }
     drafts.sort_by(|item, right| (&item.path, &item.order).cmp(&(&right.path, &right.order)));
     let mut count: BTreeMap<String, usize> = BTreeMap::new();
@@ -1095,6 +1176,6 @@ pub fn convert(
         package: package.to_owned(),
         symbols,
     };
-    documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
+    documentation_ir::validate_shard(&shard).map_err(CcExtractError::InvalidIr)?;
     Ok(shard)
 }

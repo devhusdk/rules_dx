@@ -3,6 +3,7 @@ use core::net::Ipv4Addr;
 use core::net::Ipv6Addr;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
+use dx_path::host::is_reserved_device;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -163,11 +164,20 @@ fn serve(mut stream: TcpStream, root: &Path, prefix: &str) -> io::Result<()> {
         return reply(&mut stream, 405, "text/plain", b"Method Not Allowed", true);
     }
     let with_body = method == "GET";
-    let path = target.split(['?', '#']).next().unwrap_or_default();
+    let target = target.split('#').next().unwrap_or_default();
+    let (path, query) = target
+        .split_at_checked(target.find('?').unwrap_or(target.len()))
+        .unwrap_or((target, ""));
+    if prefix.len() > 1 && path == prefix.trim_end_matches('/') {
+        return redirect(&mut stream, &format!("{prefix}{query}"));
+    }
     let Some(file) = resolve(root, prefix, path) else {
         return reply(&mut stream, 404, "text/plain", b"Not Found", with_body);
     };
     let candidate = if file.is_dir() {
+        if !path.ends_with('/') {
+            return redirect(&mut stream, &format!("{path}/{query}"));
+        }
         file.join("index.html")
     } else {
         file
@@ -199,6 +209,12 @@ fn resolve(root: &Path, prefix: &str, path: &str) -> Option<PathBuf> {
     if relative.is_empty() {
         return Some(root.to_path_buf());
     }
+    if relative
+        .split('/')
+        .any(|name| !names_one_file_on_every_host(name))
+    {
+        return None;
+    }
     let relative = Path::new(relative);
     if !relative
         .components()
@@ -207,6 +223,11 @@ fn resolve(root: &Path, prefix: &str, path: &str) -> Option<PathBuf> {
         return None;
     }
     Some(root.join(relative))
+}
+
+fn names_one_file_on_every_host(name: &str) -> bool {
+    name.is_empty()
+        || !(name.contains(':') || name.ends_with(['.', ' ']) || is_reserved_device(name))
 }
 
 fn percent_decode(text: &str) -> Option<String> {
@@ -282,6 +303,14 @@ fn reply(
     stream.flush()
 }
 
+fn redirect(stream: &mut TcpStream, location: &str) -> io::Result<()> {
+    let head = format!(
+        "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(head.as_bytes())?;
+    stream.flush()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -336,8 +365,39 @@ mod tests {
         let server = start(&dir, "");
         assert_eq!(request(&server, "GET", "/").body, "<h1>home</h1>");
         assert_eq!(request(&server, "GET", "/guide/").body, "<h1>guide</h1>");
-        assert_eq!(request(&server, "GET", "/guide").status, 200);
         assert_eq!(request(&server, "GET", "/missing.html").status, 404);
+    }
+
+    #[test]
+    fn directories_without_a_trailing_slash_redirect_to_it() {
+        let dir = fixture();
+        let server = start(&dir, "/rules_dx/");
+        for (path, location) in [
+            ("/rules_dx/guide", "/rules_dx/guide/"),
+            ("/rules_dx/guide?q=1#top", "/rules_dx/guide/?q=1"),
+            ("/rules_dx", "/rules_dx/"),
+            ("/rules_dx?q=1", "/rules_dx/?q=1"),
+        ] {
+            for method in ["GET", "HEAD"] {
+                let response = request(&server, method, path);
+                assert_eq!(response.status, 302, "{method} {path}");
+                assert!(
+                    response
+                        .head
+                        .lines()
+                        .any(|line| line == format!("Location: {location}")),
+                    "{method} {path}: {}",
+                    response.head
+                );
+                assert_eq!(response.body, "", "{method} {path}");
+            }
+        }
+        assert_eq!(
+            request(&server, "GET", "/rules_dx/css/site.css").status,
+            200
+        );
+        assert_eq!(request(&server, "GET", "/rules_dx/missing").status, 404);
+        assert_eq!(request(&server, "GET", "/rules_dxx").status, 404);
     }
 
     #[test]
@@ -382,6 +442,46 @@ mod tests {
         ] {
             assert_eq!(request(&server, "GET", path).status, 404, "{path}");
         }
+    }
+
+    #[test]
+    fn windows_streams_devices_and_aliases_are_refused_on_every_host() {
+        let root = Path::new("site");
+        for path in [
+            "/index.html:$DATA",
+            "/index.html%3A%24DATA",
+            "/guide:stream/index.html",
+            "/C:",
+            "/nul",
+            "/NUL.html",
+            "/guide/con",
+            "/Com1.css/x",
+            "/lpt9.txt",
+            "/aux%20.html",
+            "/index.html.",
+            "/index.html%20",
+            "/guide./index.html",
+            "/guide/./index.html",
+        ] {
+            assert_eq!(resolve(root, "/", path), None, "{path}");
+        }
+        for (path, file) in [
+            ("/guide/", "guide/"),
+            ("/guide/index.html", "guide/index.html"),
+            ("/console.html", "console.html"),
+            ("/.well-known/x", ".well-known/x"),
+            ("/a..b", "a..b"),
+        ] {
+            assert_eq!(resolve(root, "/", path), Some(root.join(file)), "{path}");
+        }
+        let dir = fixture();
+        let server = start(&dir, "");
+        assert_eq!(request(&server, "GET", "/index.html").status, 200);
+        assert_eq!(
+            request(&server, "GET", "/index.html%3A%3A%24DATA").status,
+            404
+        );
+        assert_eq!(request(&server, "GET", "/nul").status, 404);
     }
 
     #[test]

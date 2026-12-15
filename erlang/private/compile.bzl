@@ -1,6 +1,6 @@
 """erlc compilation: erlang_bytecode, erlc_opts and the default erlc options."""
 
-load(":erl_libs.bzl", "erl_libs_contents", "path_join", "relative_to_package")
+load(":erl_libs.bzl", "erl_libs_roots", "path_join", "relative_to_package")
 load(":providers.bzl", "ErlangAppInfo", "flat_deps")
 
 visibility(["//elixir/...", "//erlang/..."])
@@ -36,8 +36,8 @@ ErlcInputsInfo = provider(
         "srcs": "List of File: the sources.",
         "hdrs": "List of File: headers whose directories go on the include path.",
         "beam": "List of File: beams whose directories go on the code path.",
-        "staged": "List of File: the ERL_LIBS tree of own headers and dependency headers and beams.",
-        "erl_libs": "Path of the ERL_LIBS tree below the output root of `staged`.",
+        "staged": "depset of File: the own headers linked for -include_lib and the ERL_LIBS files of every dependency.",
+        "erl_libs": "List of string: the execution paths of the ERL_LIBS roots, the own headers' root first.",
         "package_dir": "The package directory, first on the include path.",
         "opts": "List of string: the erlc options.",
     },
@@ -57,26 +57,24 @@ def dirname(f):
     """Returns the directory of `f`, for Args.map_each."""
     return f.dirname
 
-def _root(f):
-    return f.root.path
-
 def _stage(ctx, tree, app_name, hdrs, deps):
-    """Links own headers and every dependency's headers, beams and priv files into an ERL_LIBS tree."""
-    staged = []
+    """Links own headers into an ERL_LIBS root of this target and adds the roots every dependency app links once."""
+    own = []
     for hdr in hdrs if app_name else []:
         out = ctx.actions.declare_file(path_join(tree, app_name, relative_to_package(ctx.label, hdr)))
         ctx.actions.symlink(output = out, target_file = hdr)
-        staged.append(out)
-    return staged + erl_libs_contents(ctx, flat_deps(deps), tree, headers = True)
+        own.append(out)
+    libs = erl_libs_roots(flat_deps(deps))
+    roots = [path_join(ctx.bin_dir.path, ctx.label.workspace_root, ctx.label.package, tree)] if own else []
+    return struct(files = depset(own, transitive = [libs.files]), roots = roots + libs.roots)
 
 def erlc_arguments(args, info, opts):
     """Adds the erlc driver flags for the compile `info` describes, with `opts`, followed by its sources."""
     args.add("--arg=-v")
     if info.package_dir:
         args.add_all(["--arg=-I", "--arg=" + info.package_dir])
-    erl_libs = info.staged[:1]
-    args.add_all(erl_libs, map_each = _root, format_each = "--arg=%s/" + info.erl_libs, before_each = "--arg=-I")
-    args.add_all(erl_libs, map_each = _root, format_each = "--erl-libs=%s/" + info.erl_libs)
+    args.add_all(info.erl_libs, format_each = "--arg=%s", before_each = "--arg=-I")
+    args.add_all(info.erl_libs, format_each = "--erl-libs=%s")
     args.add_all(info.hdrs, map_each = dirname, uniquify = True, format_each = "--arg=%s", before_each = "--arg=-I")
     args.add_all(info.beam, map_each = dirname, uniquify = True, format_each = "--arg=%s", before_each = "--arg=-pa")
     args.add_all(opts, format_each = "--opt=%s")
@@ -112,8 +110,8 @@ def _erlang_bytecode_impl(ctx):
         srcs = ctx.files.srcs,
         hdrs = ctx.files.hdrs,
         beam = ctx.files.beam,
-        staged = staged,
-        erl_libs = path_join(ctx.label.workspace_root, ctx.label.package, tree),
+        staged = staged.files,
+        erl_libs = staged.roots,
         package_dir = path_join(ctx.label.workspace_root, ctx.label.package),
         opts = ctx.attr.erlc_opts[ErlcOptsInfo].values if ctx.attr.erlc_opts else [],
     )
@@ -121,7 +119,7 @@ def _erlang_bytecode_impl(ctx):
     args.add(ctx.file._driver)
     args.add_all(outs[:1], map_each = dirname, format_each = "--out=%s")
     erlc_arguments(args, info, info.opts)
-    erlc_action(ctx, "ERLC", args, depset(info.srcs + info.hdrs + info.beam + staged), outs)
+    erlc_action(ctx, "ERLC", args, depset(info.srcs + info.hdrs + info.beam, transitive = [info.staged]), outs)
     return [DefaultInfo(files = depset(outs)), info]
 
 DRIVER_ATTRS = {

@@ -1,6 +1,5 @@
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -14,9 +13,19 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-exports_files(
-    ["ide_acquisition_test.rs"],
-    visibility = ["//visibility:public"],
+rust_binary(
+    name = "ide_acquisition_check",
+    testonly = True,
+    srcs = ["ide_acquisition_check.rs"],
+    crate_root = "ide_acquisition_check.rs",
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "ide_acquisition_check_test",
+    size = "small",
+    crate = ":ide_acquisition_check",
+    deps = ["//tools/testing:dx_testing"],
 )
 
 rust_test(
@@ -33,7 +42,6 @@ rust_test(
         "DX_LSP_CLANG": "$(rootpath @llvm//tools:clang)",
         "DX_LSP_CLANGD": "$(rootpath @llvm//tools:clangd)",
     },
-    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//cc/private/tools/context:cc_context",
         "//cli/test_scratch:dx_test_scratch",
@@ -53,7 +61,6 @@ rust_test(
     env = {
         "DX_LSP_TOOLCHAIN_FILES": "$(rootpaths @rules_rust//rust/toolchain:current_rust_analyzer_toolchain)",
     },
-    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

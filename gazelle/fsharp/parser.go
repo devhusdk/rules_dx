@@ -14,9 +14,13 @@ import (
 
 var grammar = sync.OnceValue(func() *ts.Language { return fsharp.Language() })
 
-func openPaths(content []byte) []string {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
+type sourceFacts struct {
+	decl    topDecl
+	hasDecl bool
+	opens   []string
+}
+
+func treeOpenPaths(tree *treesitter.Tree) []string {
 	var out []string
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		if tree.Type(n) != "import_decl" {
@@ -59,6 +63,10 @@ func openTypePath(tree *treesitter.Tree, n *treesitter.Node) string {
 func topDeclTree(content []byte) (topDecl, bool) {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
+	return treeTopDecl(tree, content)
+}
+
+func treeTopDecl(tree *treesitter.Tree, content []byte) (topDecl, bool) {
 	if tree.Root == nil {
 		return topDecl{}, false
 	}
@@ -93,9 +101,22 @@ var (
 	headerSkipRe = regexp.MustCompile(`(?m)^\s*(?:open|namespace)\b.*$|^module\s+(?:(?:public|internal|private)\s+)?(?:rec\s+)?[A-Za-z_]\w*(?:\.\w+)*\s*$`)
 )
 
-func ParseImports(content []byte) []string {
+func Parse(content []byte) common.ParsedSource {
+	tree := treesitter.Parse(grammar(), content)
+	defer tree.Release()
+	decl, ok := treeTopDecl(tree, content)
+	facts := sourceFacts{decl: decl, hasDecl: ok, opens: treeOpenPaths(tree)}
+	return common.ParsedSource{
+		Package: facts.pkg(),
+		Main:    treeDefinesMain(tree),
+		Imports: importSet(facts.opens),
+		Facts:   facts,
+	}
+}
+
+func importSet(paths []string) []string {
 	set := make(map[string]struct{})
-	for _, dotted := range openPaths(content) {
+	for _, dotted := range paths {
 		if dotted = strings.TrimSpace(dotted); dotted != "" {
 			set[dotted] = struct{}{}
 		}
@@ -118,9 +139,9 @@ func namespaceCandidates(name string) []string {
 	return out
 }
 
-func ParseOpenPaths(content []byte) []string {
+func (f sourceFacts) localOpens() []string {
 	set := make(map[string]struct{})
-	for _, dotted := range openPaths(content) {
+	for _, dotted := range f.opens {
 		if !IsStdLib(dotted) {
 			set[dotted] = struct{}{}
 		}
@@ -128,9 +149,9 @@ func ParseOpenPaths(content []byte) []string {
 	return sortedKeys(set)
 }
 
-func TopModuleName(content []byte) string {
-	if decl, ok := topDeclTree(content); ok && !decl.namespace {
-		return decl.name
+func (f sourceFacts) topModule() string {
+	if f.hasDecl && !f.decl.namespace {
+		return f.decl.name
 	}
 	return ""
 }
@@ -185,16 +206,20 @@ func parseTopDecl(lines []string) (topDecl, bool) {
 
 func ParsePackage(content []byte) (string, error) {
 	decl, ok := topDeclTree(content)
-	if !ok {
-		return GlobalPackage, nil
+	return sourceFacts{decl: decl, hasDecl: ok}.pkg(), nil
+}
+
+func (f sourceFacts) pkg() string {
+	if !f.hasDecl {
+		return GlobalPackage
 	}
-	if decl.namespace {
-		return decl.name, nil
+	if f.decl.namespace {
+		return f.decl.name
 	}
-	if i := strings.LastIndex(decl.name, "."); i >= 0 {
-		return decl.name[:i], nil
+	if i := strings.LastIndex(f.decl.name, "."); i >= 0 {
+		return f.decl.name[:i]
 	}
-	return GlobalPackage, nil
+	return GlobalPackage
 }
 
 func ParseDeclaredNames(content []byte) []string {
@@ -320,9 +345,7 @@ func sortedKeys(set map[string]struct{}) []string {
 	return out
 }
 
-func DefinesMain(content []byte) bool {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
+func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		if found {

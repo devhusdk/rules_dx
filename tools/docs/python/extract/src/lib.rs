@@ -4,13 +4,16 @@ extern crate alloc;
 mod lib_tests;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::fmt::Write as _;
-use std::fs;
+use core::fmt::{self, Write as _};
+use std::path::Path;
 
+use documentation_ir::escape_segment;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
-use documentation_ir::tool;
+use documentation_ir::tool::{
+    self, FlagError, PathIoError, SourcesError, WriteShardError, path_io,
+};
 use serde_json::Value;
 
 const LANGUAGE: &str = "python";
@@ -19,7 +22,84 @@ const KEY_CONFIG: &str = "python.config";
 const KEY_INCOMPLETE: &str = "python.incomplete";
 const ROOT_SEGMENT: &str = "__init__";
 
-type SourceMap<'map> = &'map dyn Fn(&str) -> Result<(String, bool), String>;
+type SourceMap<'map> = &'map dyn Fn(&str) -> Result<(String, bool), PythonExtractError>;
+
+#[derive(Debug)]
+enum PythonExtractError {
+    ForeignModule { module: String, package: String },
+    ForeignPackage { found: String, package: String },
+    InvalidIr(documentation_ir::Error),
+    InvalidPackage { package: String },
+    Io(PathIoError),
+    Malformed(serde_json::Error),
+    MissingHeader { key: String },
+    NoModule,
+    NoPublicApi { package: String },
+    Sources(SourcesError),
+    UnmappedSource { staged: String },
+    UnsupportedFormat { found: Option<Value> },
+    Write(WriteShardError),
+}
+
+impl fmt::Display for PythonExtractError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::ForeignModule {
+                ref module,
+                ref package,
+            } => write!(
+                f,
+                "griffe JSON module '{module}' is not package '{package}'"
+            ),
+            Self::ForeignPackage {
+                ref found,
+                ref package,
+            } => write!(
+                f,
+                "griffe JSON describes package '{found}', expected '{package}'"
+            ),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
+            Self::Io(ref error) => error.fmt(f),
+            Self::Malformed(ref error) => write!(f, "griffe JSON is malformed: {error}"),
+            Self::MissingHeader { ref key } => write!(f, "griffe JSON has no '{key}'"),
+            Self::NoModule => f.write_str("griffe JSON has no module"),
+            Self::NoPublicApi { ref package } => write!(
+                f,
+                "griffe JSON lists no public Python API of package '{package}'"
+            ),
+            Self::Sources(ref error) => error.fmt(f),
+            Self::UnmappedSource { ref staged } => {
+                write!(f, "source '{staged}' is not in the srcs manifest")
+            }
+            Self::UnsupportedFormat { ref found } => write!(
+                f,
+                "griffe JSON format {found:?} is not supported, expected {FORMAT}"
+            ),
+            Self::Write(ref error) => error.fmt(f),
+        }
+    }
+}
+
+impl core::error::Error for PythonExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match *self {
+            Self::Io(ref error) => Some(error),
+            Self::Malformed(ref error) => Some(error),
+            Self::Sources(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::ForeignModule { .. }
+            | Self::ForeignPackage { .. }
+            | Self::InvalidIr(_)
+            | Self::InvalidPackage { .. }
+            | Self::MissingHeader { .. }
+            | Self::NoModule
+            | Self::NoPublicApi { .. }
+            | Self::UnmappedSource { .. }
+            | Self::UnsupportedFormat { .. } => None,
+        }
+    }
+}
 
 struct Draft {
     incomplete: Vec<String>,
@@ -98,7 +178,7 @@ const fn usage() -> &'static str {
     "usage: python_extract --json FILE --package NAME --root DIR --srcs FILE --out FILE"
 }
 
-fn parse(args: &[String]) -> Result<Options, String> {
+fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(args, &["--json", "--package", "--root", "--srcs", "--out"])?;
     let json = flags.one("--json")?;
     let package = flags.one("--package")?;
@@ -114,59 +194,31 @@ fn parse(args: &[String]) -> Result<Options, String> {
     })
 }
 
-fn run(options: &Options) -> Result<(), String> {
-    let json = fs::read_to_string(&options.json)
-        .map_err(|error| format!("cannot read {}: {error}", options.json))?;
-    let manifest = fs::read_to_string(&options.srcs)
-        .map_err(|error| format!("cannot read {}: {error}", options.srcs))?;
-    let sources = parse_sources(&manifest)?;
+fn run(options: &Options) -> Result<(), PythonExtractError> {
+    let json = path_io::read_to_string(Path::new(&options.json)).map_err(PythonExtractError::Io)?;
+    let manifest =
+        path_io::read_to_string(Path::new(&options.srcs)).map_err(PythonExtractError::Io)?;
+    let sources = source_map(&manifest).map_err(PythonExtractError::Sources)?;
     let root = options.root.trim_end_matches('/');
     let shard = convert_mapped(&json, &options.package, &|file| {
         let staged = staged_path(root, file);
         sources
             .get(&staged)
             .cloned()
-            .ok_or_else(|| format!("source '{staged}' is not in the srcs manifest"))
+            .ok_or(PythonExtractError::UnmappedSource { staged })
     })?;
-    tool::write_shard(&options.out, &shard).map_err(String::from)
+    tool::write_shard(&options.out, &shard).map_err(PythonExtractError::Write)
 }
 
 fn staged_path(root: &str, file: &str) -> String {
     format!("{root}/{}", file.replace('\\', "/"))
 }
 
-fn parse_sources(manifest: &str) -> Result<BTreeMap<String, (String, bool)>, String> {
-    let mut sources = BTreeMap::new();
-    for line in manifest.lines().filter(|line| !line.is_empty()) {
-        let columns: Vec<&str> = line.split('\t').collect();
-        let (staged, rel, generated) = match columns.as_slice() {
-            &[staged, rel, flag]
-                if !rel.is_empty() && !rel.starts_with('/') && !rel.contains("..") =>
-            {
-                let generated = match flag {
-                    "0" => false,
-                    "1" => true,
-                    _ => return Err(format!("malformed srcs manifest line '{line}'")),
-                };
-                (staged, rel, generated)
-            }
-            _ => return Err(format!("malformed srcs manifest line '{line}'")),
-        };
-        drop(sources.insert(staged.to_owned(), (rel.to_owned(), generated)));
-    }
-    Ok(sources)
-}
-
-fn escape_segment(segment: &str) -> String {
-    let mut out = String::with_capacity(segment.len());
-    for byte in segment.bytes() {
-        if byte.is_ascii_alphanumeric() || byte == b'_' {
-            out.push(char::from(byte));
-        } else {
-            write!(out, "~{byte:02X}").unwrap_or_default();
-        }
-    }
-    out
+fn source_map(manifest: &str) -> Result<BTreeMap<String, (String, bool)>, SourcesError> {
+    Ok(tool::parse_sources(manifest)?
+        .into_iter()
+        .map(|source| (source.exec_path, (source.rel, source.generated)))
+        .collect())
 }
 
 fn text<'val>(object: &'val Value, key: &str) -> &'val str {
@@ -566,21 +618,24 @@ fn draft(def: &Value, parent: Option<&Value>) -> Draft {
 }
 
 #[cfg(test)]
-fn convert(json: &str, package: &str) -> Result<DocIr, String> {
+fn convert(json: &str, package: &str) -> Result<DocIr, PythonExtractError> {
     convert_mapped(json, package, &|file| Ok((file.to_owned(), false)))
 }
 
-fn shard_config(root: &Value, package: &str) -> Result<String, String> {
-    let header = |key: &str| -> Result<&str, String> {
+fn shard_config(root: &Value, package: &str) -> Result<String, PythonExtractError> {
+    let header = |key: &str| -> Result<&str, PythonExtractError> {
         root.get(key)
             .and_then(Value::as_str)
-            .ok_or_else(|| format!("griffe JSON has no '{key}'"))
+            .ok_or_else(|| PythonExtractError::MissingHeader {
+                key: key.to_owned(),
+            })
     };
-    if header("package")? != package {
-        return Err(format!(
-            "griffe JSON describes package '{}', expected '{package}'",
-            header("package")?
-        ));
+    let found = header("package")?;
+    if found != package {
+        return Err(PythonExtractError::ForeignPackage {
+            found: found.to_owned(),
+            package: package.to_owned(),
+        });
     }
     Ok(format!(
         "docstyle={};format={FORMAT};griffe={};python={}",
@@ -634,7 +689,7 @@ fn reached_symbol(
     package: &str,
     config: &str,
     map: SourceMap<'_>,
-) -> Result<Option<Symbol>, String> {
+) -> Result<Option<Symbol>, PythonExtractError> {
     let (Some(def), Some(path)) = (reach.def, canonical_path(def_path, reach)) else {
         return Ok(None);
     };
@@ -697,31 +752,36 @@ fn reached_symbol(
     }))
 }
 
-fn convert_mapped(json: &str, package: &str, map: SourceMap<'_>) -> Result<DocIr, String> {
+fn convert_mapped(
+    json: &str,
+    package: &str,
+    map: SourceMap<'_>,
+) -> Result<DocIr, PythonExtractError> {
     if package.is_empty()
         || package.contains([':', '.'])
         || package.chars().any(char::is_whitespace)
     {
-        return Err(format!("invalid package '{package}'"));
+        return Err(PythonExtractError::InvalidPackage {
+            package: package.to_owned(),
+        });
     }
-    let root: Value =
-        serde_json::from_str(json).map_err(|error| format!("griffe JSON is malformed: {error}"))?;
+    let root: Value = serde_json::from_str(json).map_err(PythonExtractError::Malformed)?;
     if root.get("format").and_then(Value::as_u64) != Some(FORMAT) {
-        return Err(format!(
-            "griffe JSON format {:?} is not supported, expected {FORMAT}",
-            root.get("format")
-        ));
+        return Err(PythonExtractError::UnsupportedFormat {
+            found: root.get("format").cloned(),
+        });
     }
     let config = shard_config(&root, package)?;
     let module = root
         .get("module")
         .filter(|module| kind_of(module) == "module")
-        .ok_or("griffe JSON has no module")?;
-    if text(module, "path") != package {
-        return Err(format!(
-            "griffe JSON module '{}' is not package '{package}'",
-            text(module, "path")
-        ));
+        .ok_or(PythonExtractError::NoModule)?;
+    let module_path = text(module, "path");
+    if module_path != package {
+        return Err(PythonExtractError::ForeignModule {
+            module: module_path.to_owned(),
+            package: package.to_owned(),
+        });
     }
 
     let walker = walk_module(module, package);
@@ -738,9 +798,9 @@ fn convert_mapped(json: &str, package: &str, map: SourceMap<'_>) -> Result<DocIr
         }
     }
     if symbols.len() < 2 {
-        return Err(format!(
-            "griffe JSON lists no public Python API of package '{package}'"
-        ));
+        return Err(PythonExtractError::NoPublicApi {
+            package: package.to_owned(),
+        });
     }
     symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
@@ -748,6 +808,6 @@ fn convert_mapped(json: &str, package: &str, map: SourceMap<'_>) -> Result<DocIr
         package: package.to_owned(),
         symbols,
     };
-    documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
+    documentation_ir::validate_shard(&shard).map_err(PythonExtractError::InvalidIr)?;
     Ok(shard)
 }

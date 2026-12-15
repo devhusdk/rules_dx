@@ -52,3 +52,18 @@ func ConsumesGenerated(file *rule.File, r *rule.Rule) bool {
 	}
 	return false
 }
+
+func GenruleOutputs(file *rule.File) map[string]bool {
+	outs := make(map[string]bool)
+	if file == nil {
+		return outs
+	}
+	for _, r := range file.Rules {
+		if r.Kind() == "genrule" {
+			for _, out := range r.AttrStrings("outs") {
+				outs[out] = true
+			}
+		}
+	}
+	return outs
+}

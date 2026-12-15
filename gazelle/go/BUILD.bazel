@@ -2,6 +2,7 @@ load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":stdlib.bzl", "go_stdlib_packages")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -13,6 +14,8 @@ exports_files(
     ],
 )
 
+go_stdlib_packages(name = "stdlib_packages")
+
 go_library(
     name = "go",
     srcs = [
@@ -22,6 +25,7 @@ go_library(
         "parser.go",
         "stdlib.go",
     ],
+    embedsrcs = [":stdlib_packages"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/go",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -81,7 +85,10 @@ real_source_target(
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "stdlib.bzl",
+    ],
     tags = ["corpus"],
 )
 

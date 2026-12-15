@@ -5,9 +5,10 @@ load("@rules_julia//julia/pkg/private:pkg.bzl", "artifact_selects")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 load("//core/private:pins_data.bzl", "ARCHIVES")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "fake_file", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
+load("//julia/private/quality:julia.bzl", "jet_project_line", "jet_source_line")
 load("//julia/private/runtime:defs.bzl", "SOURCE_EXEC_COMPATIBLE_WITH", "source_exec_compatible_with")
 load("//rust:defs.bzl", "rust_test")
 load(":defs_tests.bzl", "julia_wrapper_contract_tests")
@@ -50,6 +51,74 @@ starlark_test(
             "julia runtime source follows canonical",
             ARCHIVES["julia_src"]["strip_prefix"],
             "julia-" + JULIA_RUNTIME_VERSION,
+        ),
+    ],
+    mode = "unit",
+)
+
+starlark_test(
+    name = "jet_staging_lines_test",
+    size = "small",
+    checks = [
+        expect_equal(
+            "a main-repository source stages at its runfiles path",
+            jet_source_line(fake_file(
+                basename = "Greet.jl",
+                is_directory = False,
+                path = "pkg/src/Greet.jl",
+                short_path = "pkg/src/Greet.jl",
+            )),
+            "dx-jet/rf/_main/pkg/src/Greet.jl\tpkg/src/Greet.jl",
+        ),
+        expect_equal(
+            "an external source stages under its repository name",
+            jet_source_line(fake_file(
+                basename = "Dep.jl",
+                is_directory = False,
+                path = "external/dep+/src/Dep.jl",
+                short_path = "../dep+/src/Dep.jl",
+            )),
+            "dx-jet/rf/dep+/src/Dep.jl\texternal/dep+/src/Dep.jl",
+        ),
+        expect_equal(
+            "a directory is not staged",
+            jet_source_line(fake_file(
+                basename = "depot",
+                is_directory = True,
+                path = "pkg/depot",
+                short_path = "pkg/depot",
+            )),
+            None,
+        ),
+        expect_equal(
+            "a package Project.toml in the runfiles stages",
+            jet_project_line(fake_file(
+                basename = "Project.toml",
+                is_directory = False,
+                path = "pkg/Project.toml",
+                short_path = "pkg/Project.toml",
+            )),
+            "dx-jet/rf/_main/pkg/Project.toml\tpkg/Project.toml",
+        ),
+        expect_equal(
+            "a stdlib Project.toml of the toolchain is not staged",
+            jet_project_line(fake_file(
+                basename = "Project.toml",
+                is_directory = False,
+                path = "external/julia+/share/julia/stdlib/Test/Project.toml",
+                short_path = "../julia+/share/julia/stdlib/Test/Project.toml",
+            )),
+            None,
+        ),
+        expect_equal(
+            "another runfile is not staged",
+            jet_project_line(fake_file(
+                basename = "data.txt",
+                is_directory = False,
+                path = "pkg/data.txt",
+                short_path = "pkg/data.txt",
+            )),
+            None,
         ),
     ],
     mode = "unit",

@@ -80,18 +80,6 @@ pub fn escape_segment(segment: &str) -> String {
 }
 
 #[inline]
-#[must_use]
-pub fn escape_id_segment(segment: &str) -> String {
-    escape_segment(segment)
-}
-
-#[inline]
-#[must_use]
-pub fn source_path_reason(file: &str) -> Option<&'static str> {
-    reject_reason(file)
-}
-
-#[inline]
 pub fn validate_shard(shard: &DocIr) -> Result<(), Error> {
     if shard.language.is_empty() {
         return Err(Error::EmptyLanguage);
@@ -201,7 +189,7 @@ fn validate_symbol(symbol: &Symbol, index: usize, prefix: &str) -> Result<(), Er
         });
     }
     if let Some(source) = symbol.source.as_ref()
-        && let Some(reason) = source_path_reason(&source.file)
+        && let Some(reason) = reject_reason(&source.file)
     {
         return Err(Error::UnsafeSourcePath {
             id: symbol.id.clone(),
@@ -299,7 +287,7 @@ mod tests {
             ("\u{e9}t\u{e9}", "~C3~A9t~C3~A9"),
             ("`", "~60"),
         ] {
-            assert_eq!(escape_id_segment(raw), escaped, "{raw}");
+            assert_eq!(escape_segment(raw), escaped, "{raw}");
         }
     }
 
@@ -444,7 +432,7 @@ mod tests {
             ("../a.py", "path must have no '..' component"),
             ("a/../../b.py", "path must have no '..' component"),
         ] {
-            assert_eq!(source_path_reason(file), Some(reason), "rung: {file:?}");
+            assert_eq!(reject_reason(file), Some(reason), "rung: {file:?}");
             let mut shard = example_shard();
             shard.symbols[0].source = Some(SourceRef {
                 file: file.to_owned(),
@@ -461,7 +449,7 @@ mod tests {
                 "source path accepted: {file:?}"
             );
         }
-        assert_eq!(source_path_reason("src/account.py"), None);
+        assert_eq!(reject_reason("src/account.py"), None);
     }
 
     #[test]

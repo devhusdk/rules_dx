@@ -111,13 +111,9 @@ pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
     })
 }
 
-/// A finished child process whose status and captured output can be asserted on.
 pub trait Finished {
-    /// The exit status of the child.
     fn status(&self) -> ExitStatus;
-    /// The captured standard output of the child.
     fn stdout(&self) -> &[u8];
-    /// The captured standard error of the child.
     fn stderr(&self) -> &[u8];
 }
 
@@ -155,13 +151,11 @@ impl Finished for Run {
     }
 }
 
-/// Panics with the status, stdout and stderr of `output` unless the child exited successfully.
 #[track_caller]
 pub fn assert_success<T: Finished + ?Sized>(output: &T) {
     assert!(output.status().success(), "{}", describe(output));
 }
 
-/// Panics with the status, stdout and stderr of `output` unless the child exited with `code`.
 #[track_caller]
 pub fn assert_exit_code<T: Finished + ?Sized>(output: &T, code: i32) {
     assert_eq!(output.status().code(), Some(code), "{}", describe(output));

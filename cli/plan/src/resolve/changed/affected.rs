@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::thread;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -16,7 +15,7 @@ use super::types::{
 };
 use super::users::Users;
 use super::workspace_inputs::{
-    edited_build_targets, edits_only_targets, is_lock_input, is_workspace_input, module_inputs_of,
+    ModuleInputCache, edited_build_targets, edits_only_targets, is_workspace_input,
     workspace_rc_files,
 };
 use crate::resolve::consumer_fixtures;
@@ -145,12 +144,13 @@ fn widen_evaluated(
 pub fn resolve_affected(
     changes: &[dx_adopt::GitChange],
     repos: &BTreeSet<String>,
-    workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
     aspect_labels: &[String],
     base: Option<&Baseline>,
+    module_inputs: &ModuleInputCache,
 ) -> Result<AffectedSelection, ResolveError> {
+    let workspace = module_inputs.workspace();
     let mut targets: Vec<String> = Vec::new();
     let mut widened: Vec<WidenedScope> = Vec::new();
     let mut aspect_widened: Vec<AspectWidening> = Vec::new();
@@ -162,7 +162,7 @@ pub fn resolve_affected(
     let mut fixtures: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut rules_dx_root = None;
     let mut cache = PackageCache::default();
-    let (hubs, inputs) = module_inputs_of(workspace);
+    let inputs = module_inputs.current();
     let rc_files = workspace_rc_files(workspace, startup_options);
     for change in changes {
         let mut paths = vec![change.path.clone()];
@@ -180,12 +180,7 @@ pub fn resolve_affected(
                 }
                 continue;
             }
-            if path == ROOT_MODULE
-                || path == ROOT_LOCK
-                || is_lock_input(&path, &hubs)
-                || inputs.routed.contains(&path)
-                || inputs.contains(&path)
-            {
+            if path == ROOT_MODULE || path == ROOT_LOCK || inputs.contains(&path) {
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path, label, Fallback::Keep)),
                     Err(ResolveError::NotAPackage { scope: _scope }) => {}
@@ -415,7 +410,7 @@ pub fn resolve_affected(
             widen_toolchain_users(
                 repos,
                 base,
-                workspace,
+                &users,
                 runner,
                 startup_options,
                 &mut widened,
@@ -507,8 +502,6 @@ pub fn resolve_affected(
             &mut targets,
         );
     }
-    targets.sort();
-    targets.dedup();
     let wildcards: BTreeSet<&str> = widened
         .iter()
         .filter(|entry| entry.repos.is_empty())
@@ -526,11 +519,12 @@ pub fn resolve_affected(
             .then_with(|| left.reason.cmp(&right.reason))
     });
     widened.dedup_by(|next, current| next.scope == current.scope && next.reason == current.reason);
-    for widened_scope in widened.iter().filter(|entry| entry.repos.is_empty()) {
-        if !targets.contains(&widened_scope.scope) {
-            targets.push(widened_scope.scope.clone());
-        }
-    }
+    targets.extend(
+        widened
+            .iter()
+            .filter(|entry| entry.repos.is_empty())
+            .map(|entry| entry.scope.clone()),
+    );
     targets.sort();
     targets.dedup();
     Ok(AffectedSelection {

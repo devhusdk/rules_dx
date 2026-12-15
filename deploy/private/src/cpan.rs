@@ -9,7 +9,7 @@ use crate::run::{
 use crate::stage::copy_verified;
 use core::error;
 use core::fmt;
-use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_atomic_fs::path_io::PathIoError;
 use std::fs;
 use std::fs::File;
 use std::io::{self, Write as _};
@@ -234,9 +234,14 @@ fn cpan_live_upload(
         .ok_or_else(|| CpanError::NoFileName {
             path: dist.to_path_buf(),
         })?;
-    let bytes = path_io::read(dist).map_err(CpanError::Read)?;
+    let mut file = File::open(dist).map_err(|source| {
+        CpanError::Read(PathIoError::Read {
+            path: dist.to_path_buf(),
+            source,
+        })
+    })?;
     let hidden_name = user.to_ascii_uppercase();
-    let (content_type, body) = http::multipart_form(
+    let form = http::multipart_form(
         &[
             ("HIDDENNAME", hidden_name.as_str()),
             ("CAN_MULTIPART", "1"),
@@ -249,8 +254,11 @@ fn cpan_live_upload(
         ],
         "pause99_add_uri_httpupload",
         file_name,
-        &bytes,
-    );
+        &mut file,
+        dist,
+    )
+    .map_err(CpanError::Read)?;
+    let length = form.length.to_string();
     let authorization = http::basic_auth(user, token);
     let response = client
         .send(
@@ -258,9 +266,10 @@ fn cpan_live_upload(
             url,
             &[
                 ("Authorization", authorization.as_str()),
-                ("Content-Type", content_type.as_str()),
+                ("Content-Type", form.content_type.as_str()),
+                ("Content-Length", length.as_str()),
             ],
-            dx_http::Body::Bytes(&body),
+            dx_http::Body::File(Box::new(form.file)),
             2048,
         )
         .map_err(|error| CpanError::Transport {

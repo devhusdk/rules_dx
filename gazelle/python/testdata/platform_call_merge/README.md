@@ -1,4 +1,5 @@
-# Platform call merge
+# Platform select merge
 
-A dependency list combined with `on_windows(...)` keeps its plain list in step
-with the imports while the call stays byte-identical.
+A dependency list combined with a hand-written `select(...)` whose labels carry
+`# keep` keeps its plain list in step with the imports while the `select` stays
+as written.

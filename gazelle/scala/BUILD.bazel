@@ -13,6 +13,7 @@ go_library(
         "parser.go",
         "stdlib.go",
     ],
+    embedsrcs = ["stdlib_packages.txt"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/scala",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -61,6 +62,23 @@ go_test(
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
     ],
+)
+
+go_test(
+    name = "stdlib_test",
+    size = "small",
+    srcs = ["stdlib_test.go"],
+    data = [
+        "@dx_scala3_test//:org_scala_lang_scala3_library_3",
+        "@dx_scala3_test//:org_scala_lang_scala_library",
+    ],
+    embed = [":scala"],
+    env = {
+        "SCALA3_LIBRARY_JAR": "$(rlocationpath @dx_scala3_test//:org_scala_lang_scala3_library_3)",
+        "SCALA_LIBRARY_JAR": "$(rlocationpath @dx_scala3_test//:org_scala_lang_scala_library)",
+    },
+    pure = "on",
+    deps = ["//gazelle/java/stdlibcheck"],
 )
 
 real_source_target(

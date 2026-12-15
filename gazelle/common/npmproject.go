@@ -2,9 +2,10 @@ package common
 
 import (
 	"encoding/json"
-	"os"
 	"path"
 	"path/filepath"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
 
 var npmManifestFile = ManifestName("npm")
@@ -14,7 +15,7 @@ func OwningPackageJSON(repoRoot, pkg string) string {
 		if dir == "." {
 			dir = ""
 		}
-		if hasFile(repoRoot, path.Join(dir, npmManifestFile)) {
+		if HasFile(repoRoot, path.Join(dir, npmManifestFile)) {
 			return path.Join(dir, npmManifestFile)
 		}
 		if dir == "" {
@@ -39,7 +40,7 @@ type packageJSON struct {
 
 func readPackageJSON(repoRoot, rel string) (packageJSON, bool) {
 	var pkg packageJSON
-	data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+	data, err := ReadSource(filepath.Join(repoRoot, filepath.FromSlash(rel)))
 	if err != nil || json.Unmarshal(data, &pkg) != nil {
 		return pkg, false
 	}
@@ -74,18 +75,39 @@ var JestConfigs = []string{"jest.config.js", "jest.config.mjs", "jest.config.cjs
 
 func JestConfig(repoRoot, pkg string) string {
 	for _, name := range JestConfigs {
-		if hasFile(repoRoot, path.Join(pkg, name)) {
+		if HasFile(repoRoot, path.Join(pkg, name)) {
 			return name
 		}
 	}
 	return ""
 }
 
-func JestPreflight(repoRoot string) string {
-	if RootDeclares(repoRoot, "jest-cli", "jest-junit") {
-		return ""
+const (
+	RootNodeModules = "//:node_modules"
+	RootPackageJSON = "//:package_json"
+)
+
+type JestSetup struct {
+	esm    bool
+	config string
+}
+
+func NewJestSetup(repoRoot, pkg string) (*JestSetup, string) {
+	if !RootDeclares(repoRoot, "jest-cli", "jest-junit") {
+		return nil, `add "jest-cli" and "jest-junit" to devDependencies in ` + npmManifestFile
 	}
-	return `add "jest-cli" and "jest-junit" to devDependencies in ` + npmManifestFile
+	return &JestSetup{esm: IsESMPackage(repoRoot, pkg), config: JestConfig(repoRoot, pkg)}, ""
+}
+
+func (s *JestSetup) Apply(r *rule.Rule) {
+	r.SetAttr("node_modules", RootNodeModules)
+	r.SetAttr("package_json", RootPackageJSON)
+	if s.esm {
+		r.SetAttr("node_options", []string{"--experimental-vm-modules"})
+	}
+	if s.config != "" {
+		r.SetAttr("config", s.config)
+	}
 }
 
 func NearestTSConfig(repoRoot, rel string) string {
@@ -93,7 +115,7 @@ func NearestTSConfig(repoRoot, rel string) string {
 		if dir == "." {
 			dir = ""
 		}
-		if hasFile(repoRoot, path.Join(dir, "tsconfig.json")) {
+		if HasFile(repoRoot, path.Join(dir, "tsconfig.json")) {
 			if dir == rel {
 				return ":tsconfig"
 			}
@@ -106,7 +128,7 @@ func NearestTSConfig(repoRoot, rel string) string {
 }
 
 func TSConfigParents(repoRoot, rel string) ([]string, error) {
-	data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel), "tsconfig.json"))
+	data, err := ReadSource(filepath.Join(repoRoot, filepath.FromSlash(rel), "tsconfig.json"))
 	if err != nil {
 		return nil, err
 	}

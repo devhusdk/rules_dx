@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -314,24 +313,39 @@ func bazelIgnored(root string) map[string]bool {
 	return ignored
 }
 
-func ownsStarlark(pkgDir, target string) bool {
+func starlarkSrcs(pkgDir string) map[string]bool {
+	srcs := map[string]bool{}
 	for _, name := range []string{"BUILD.bazel", "BUILD"} {
 		file, err := rule.LoadFile(filepath.Join(pkgDir, name), "")
 		if err != nil {
 			continue
 		}
 		for _, r := range file.Rules {
-			if slices.Contains(r.AttrStrings("starlark_srcs"), target) {
-				return true
+			for _, src := range r.AttrStrings("starlark_srcs") {
+				srcs[src] = true
 			}
 		}
 	}
-	return false
+	return srcs
 }
 
 func excludedStarlark(args language.GenerateArgs) []string {
 	var labels []string
-	ignored := bazelIgnored(args.Config.RepoRoot)
+	var ignored map[string]bool
+	packages := map[string]string{".": "."}
+	var packageOf func(dir string) string
+	packageOf = func(dir string) string {
+		if pkg, ok := packages[dir]; ok {
+			return pkg
+		}
+		pkg := dir
+		if !hasBuildFile(filepath.Join(args.Dir, filepath.FromSlash(dir))) {
+			pkg = packageOf(path.Dir(dir))
+		}
+		packages[dir] = pkg
+		return pkg
+	}
+	owned := map[string]map[string]bool{}
 	for _, directive := range args.File.Directives {
 		if directive.Key != "exclude" || strings.ContainsAny(directive.Value, "*?[{") {
 			continue
@@ -339,6 +353,9 @@ func excludedStarlark(args language.GenerateArgs) []string {
 		top := filepath.Join(args.Dir, filepath.FromSlash(directive.Value))
 		if info, err := os.Stat(top); err != nil || !info.IsDir() {
 			continue
+		}
+		if ignored == nil {
+			ignored = bazelIgnored(args.Config.RepoRoot)
 		}
 		_ = filepath.WalkDir(top, func(name string, entry os.DirEntry, err error) error {
 			if err != nil {
@@ -359,16 +376,18 @@ func excludedStarlark(args language.GenerateArgs) []string {
 			if skipCorpusFile(slash) || !isStarlarkSource(path.Base(slash)) {
 				return nil
 			}
-			pkg := path.Dir(slash)
-			for pkg != "." && !hasBuildFile(filepath.Join(args.Dir, filepath.FromSlash(pkg))) {
-				pkg = path.Dir(pkg)
-			}
+			pkg := packageOf(path.Dir(slash))
 			if pkg == "." {
 				return nil
 			}
 			target := strings.TrimPrefix(slash, pkg+"/")
-			pkgDir := filepath.Join(args.Dir, filepath.FromSlash(pkg))
-			if foreign, _ := foreignCorpusFiles(args.Config, path.Join(args.Rel, pkg)); foreign[target] || ownsStarlark(pkgDir, target) {
+			if foreign, _ := foreignCorpusFiles(args.Config, path.Join(args.Rel, pkg)); foreign[target] {
+				return nil
+			}
+			if owned[pkg] == nil {
+				owned[pkg] = starlarkSrcs(filepath.Join(args.Dir, filepath.FromSlash(pkg)))
+			}
+			if owned[pkg][target] {
 				return nil
 			}
 			labels = append(labels, "//"+path.Join(args.Rel, pkg)+":"+target)

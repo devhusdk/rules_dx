@@ -24,12 +24,10 @@ tag_subject(
         ":plain_upstream",
         ":plain_upstream_app_file",
         ":plain_upstream_beam_files",
-        ":plain_upstream_ebin",
         ":tagged",
         ":tagged_upstream",
         ":tagged_upstream_app_file",
         ":tagged_upstream_beam_files",
-        ":tagged_upstream_ebin",
     ],
 )
 
@@ -40,14 +38,12 @@ field plain=(none)
 field plain_upstream=manual
 field plain_upstream_app_file=manual
 field plain_upstream_beam_files=manual
-field plain_upstream_ebin=manual
 field tagged=manual,no-lint
 field tagged_upstream=dx:no-lint,manual
 field tagged_upstream_app_file=dx:no-lint,manual
 field tagged_upstream_beam_files=dx:no-lint,manual
-field tagged_upstream_ebin=dx:no-lint,manual
 aspect_field aspect_seen=True
-aspect_field field_count=10
+aspect_field field_count=8
 aspect_field has_subject=True
 aspect_field subject_label=//elixir/tests/fixtures/tags:tags_subject
 aspect_field transitive_count=0

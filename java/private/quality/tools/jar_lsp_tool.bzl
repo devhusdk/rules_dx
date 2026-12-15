@@ -1,6 +1,7 @@
 """Bundles the lsp_check driver with a JDK and a language server jar."""
 
 load("@rules_java//java/common:java_common.bzl", "java_common")
+load("//java/private/quality/tools:java_runtime_files.bzl", "java_launcher")
 
 PklLspToolInfo = provider(
     doc = "The java launcher and the server jar of a bundled JVM language server.",
@@ -13,12 +14,7 @@ PklLspToolInfo = provider(
 
 def _impl(ctx):
     runtime = ctx.attr.runtime[java_common.JavaRuntimeInfo]
-    java = None
-    for f in runtime.files.to_list():
-        if f.path == runtime.java_executable_exec_path:
-            java = f
-    if java == None:
-        fail(ctx.label.name + ": the JDK has no file at " + runtime.java_executable_exec_path)
+    java = java_launcher(ctx, runtime)
     driver = ctx.executable.driver
     extension = driver.extension
     exe = ctx.actions.declare_file(ctx.label.name + "/lsp_check" + (("." + extension) if extension else ""))

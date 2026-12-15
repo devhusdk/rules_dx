@@ -976,12 +976,14 @@ diff --git a/tests/prebuilt_runtimes/BUILD.bazel b/tests/prebuilt_runtimes/BUILD
 diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
 --- a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
 +++ b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,117 @@
 +"""Tests that a runtime is prebuilt only where an archive exists and nothing differs from it."""
 +
 +load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 +
 +_PLATFORM = "//command_line_option:platforms"
++_EXEC_PLATFORMS = "//command_line_option:extra_execution_platforms"
++_OTHER_PLATFORM = str(Label("//platforms:linux_aarch64_gnu.2.28"))
 +_INDEXED_PLATFORM = str(Label("//platforms:linux_x86_64_gnu.2.28"))
 +
 +def _file_test_impl(ctx):
@@ -1029,6 +1031,27 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
 +    config_settings = _config(**{str(Label("//runtimes:prefer_prebuilt")): False}),
 +)
 +
++_exec_indexed_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {_PLATFORM: _OTHER_PLATFORM, _EXEC_PLATFORMS: [_INDEXED_PLATFORM]},
++)
++
++_exec_other_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = _config(**{_EXEC_PLATFORMS: [_OTHER_PLATFORM]}),
++)
++
++def _exec_probe_impl(ctx):
++    return [DefaultInfo(files = ctx.attr.tool[DefaultInfo].files)]
++
++_exec_probe = rule(
++    implementation = _exec_probe_impl,
++    doc = "Provides the files of a runtime built for the exec platform.",
++    attrs = {"tool": attr.label(cfg = "exec", mandatory = True)},
++)
++
 +_other_platform_test = analysistest.make(
 +    _file_test_impl,
 +    attrs = _file_test_attrs,
@@ -1052,7 +1075,14 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
 +        "not_preferred": (_not_preferred_test, with_index, "source.txt"),
 +        "other_platform": (_other_platform_test, with_index, "source.txt"),
 +        "empty_index": (_prebuilt_test, with_empty_index, "source.txt"),
++        "exec_indexed": (_exec_indexed_test, ":" + name + "_exec_probe", "prebuilt.txt"),
++        "exec_other": (_exec_other_test, ":" + name + "_exec_probe", "source.txt"),
 +    }
++    _exec_probe(
++        name = name + "_exec_probe",
++        tool = with_index,
++        tags = ["manual"],
++    )
 +    for case, (test, target, expected) in tests.items():
 +        test(
 +            name = "{}_{}".format(name, case),

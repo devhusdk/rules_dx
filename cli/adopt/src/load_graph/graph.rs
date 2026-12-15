@@ -8,7 +8,7 @@ use dx_path::label::repo_of;
 use std::path::Path;
 
 use super::labels::{is_starlark_file, label_path, main_repo};
-use super::module_roots::module_roots;
+use super::module_roots::main_repo_names;
 use super::prefixes::computed_prefixes;
 use super::source::read;
 use super::tokens::string_literals;
@@ -24,6 +24,7 @@ pub(super) struct Parsed {
     pub(super) literals: Memo<String, Rc<BTreeSet<String>>>,
     pub(super) named: Memo<String, Rc<BTreeSet<String>>>,
     pub(super) prefixes: Memo<String, Rc<BTreeSet<String>>>,
+    pub(super) texts: Memo<String, Option<Rc<str>>>,
 }
 
 pub(super) struct LoadGraph<'a> {
@@ -42,12 +43,16 @@ impl LoadGraph<'_> {
             if self.loads.contains_key(&rel) {
                 continue;
             }
-            let Some(source) = read(self.workspace, &rel)? else {
+            let parsed = if is_starlark_file(&rel) {
+                self.text_of(&rel)?.map(|source| load_labels(&source))
+            } else {
+                read(self.workspace, &rel)?.map(|source| load_labels(&source))
+            };
+            let Some(parsed) = parsed else {
                 let _inserted = self.loads.insert(rel, Vec::new());
                 continue;
             };
-            let labels = load_labels(&source)
-                .map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
+            let labels = parsed.map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
             let mut targets = Vec::new();
             for label in labels {
                 if let Some(target) = label_path(&label, &package, &self.names) {
@@ -70,7 +75,7 @@ impl LoadGraph<'_> {
         if let Some(cached) = self.parsed.bindings.borrow().get(rel) {
             return Ok(Rc::clone(cached));
         }
-        let parsed = Rc::new(match read(self.workspace, rel)? {
+        let parsed = Rc::new(match self.text_of(rel)? {
             Some(source) => flow::bindings(&source)
                 .map_err(|error| DxError::failure(format!("{rel}: {error}")))?,
             None => BTreeMap::new(),
@@ -106,7 +111,8 @@ impl LoadGraph<'_> {
         if let Some(cached) = self.parsed.functions.borrow().get(&key) {
             return Ok(cached.clone());
         }
-        let source = read(self.workspace, rel)?
+        let source = self
+            .text_of(rel)?
             .ok_or_else(|| DxError::failure(format!("{rel} is loaded but missing")))?;
         let parsed = flow::function(&source, name)
             .map_err(|error| DxError::failure(format!("{rel}: {error}")))?
@@ -123,7 +129,7 @@ impl LoadGraph<'_> {
         if let Some(cached) = self.parsed.globals.borrow().get(rel) {
             return Ok(cached.clone());
         }
-        let parsed = match read(self.workspace, rel)? {
+        let parsed = match self.text_of(rel)? {
             Some(source) => Some(Rc::new(
                 dx_module_bazel::globals(&source)
                     .map_err(|error| DxError::failure(format!("{rel}: {error}")))?,
@@ -142,7 +148,7 @@ impl LoadGraph<'_> {
         if let Some(cached) = self.parsed.literals.borrow().get(rel) {
             return Ok(Rc::clone(cached));
         }
-        let found = Rc::new(match read(self.workspace, rel)? {
+        let found = Rc::new(match self.text_of(rel)? {
             Some(text) => dx_module_bazel::string_literals(&text)
                 .map_err(|error| DxError::failure(format!("{rel}: {error}")))?
                 .into_iter()
@@ -162,17 +168,15 @@ impl LoadGraph<'_> {
         if let Some(cached) = self.parsed.named.borrow().get(rel) {
             return Ok(Rc::clone(cached));
         }
-        let repos = Rc::new(
-            read(self.workspace, rel)?.map_or_else(BTreeSet::new, |text| {
-                string_literals(&text)
-                    .into_iter()
-                    .filter(|literal| literal.starts_with('@') && !is_starlark_file(literal))
-                    .filter_map(repo_of)
-                    .filter(|repo| !main_repo(repo, &self.names))
-                    .map(str::to_owned)
-                    .collect()
-            }),
-        );
+        let repos = Rc::new(self.text_of(rel)?.map_or_else(BTreeSet::new, |text| {
+            string_literals(&text)
+                .into_iter()
+                .filter(|literal| literal.starts_with('@') && !is_starlark_file(literal))
+                .filter_map(repo_of)
+                .filter(|repo| !main_repo(repo, &self.names))
+                .map(str::to_owned)
+                .collect()
+        }));
         drop(
             self.parsed
                 .named
@@ -187,7 +191,8 @@ impl LoadGraph<'_> {
             return Ok(Rc::clone(cached));
         }
         let prefixes = Rc::new(
-            read(self.workspace, rel)?.map_or_else(BTreeSet::new, |text| computed_prefixes(&text)),
+            self.text_of(rel)?
+                .map_or_else(BTreeSet::new, |text| computed_prefixes(&text)),
         );
         drop(
             self.parsed
@@ -196,6 +201,20 @@ impl LoadGraph<'_> {
                 .insert(rel.to_owned(), Rc::clone(&prefixes)),
         );
         Ok(prefixes)
+    }
+
+    pub(super) fn text_of(&self, rel: &str) -> Result<Option<Rc<str>>, DxError> {
+        if let Some(cached) = self.parsed.texts.borrow().get(rel) {
+            return Ok(cached.clone());
+        }
+        let text: Option<Rc<str>> = read(self.workspace, rel)?.map(Rc::from);
+        drop(
+            self.parsed
+                .texts
+                .borrow_mut()
+                .insert(rel.to_owned(), text.clone()),
+        );
+        Ok(text)
     }
 
     pub(super) fn symbol_closure(
@@ -256,7 +275,7 @@ pub fn roots_loading(
     let mut graph = LoadGraph {
         external: BTreeMap::new(),
         loads: BTreeMap::new(),
-        names: module_roots(workspace)?.names,
+        names: main_repo_names(workspace)?,
         parsed: Parsed::default(),
         workspace,
     };
@@ -285,7 +304,7 @@ pub fn external_repos(
     let mut graph = LoadGraph {
         external: BTreeMap::new(),
         loads: BTreeMap::new(),
-        names: module_roots(workspace)?.names,
+        names: main_repo_names(workspace)?,
         parsed: Parsed::default(),
         workspace,
     };

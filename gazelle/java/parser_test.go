@@ -6,7 +6,7 @@ import (
 )
 
 func TestParseImportsSingleType(t *testing.T) {
-	got := ParseImports([]byte("package demo;\n\nimport com.example.Widget;\nimport java.util.List;\n"))
+	got := Parse([]byte("package demo;\n\nimport com.example.Widget;\nimport java.util.List;\n")).Imports
 	want := []string{"com.example.Widget", "java.util.List"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -14,7 +14,7 @@ func TestParseImportsSingleType(t *testing.T) {
 }
 
 func TestParseImportsStaticAndOnDemand(t *testing.T) {
-	got := ParseImports([]byte("package demo;\n\nimport static com.example.Widget.create;\nimport com.example.*;\n"))
+	got := Parse([]byte("package demo;\n\nimport static com.example.Widget.create;\nimport com.example.*;\n")).Imports
 	want := []string{"com.example.*", "com.example.Widget"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -22,7 +22,7 @@ func TestParseImportsStaticAndOnDemand(t *testing.T) {
 }
 
 func TestParseImportsCommentsAndStringsInert(t *testing.T) {
-	got := ParseImports([]byte("package demo;\n\n// import com.fake.Commented;\n/* import com.fake.Blocked; */\nimport java.util.List;\n\nString s = \"import com.fake.Literal;\";\n"))
+	got := Parse([]byte("package demo;\n\n// import com.fake.Commented;\n/* import com.fake.Blocked; */\nimport java.util.List;\n\nString s = \"import com.fake.Literal;\";\n")).Imports
 	want := []string{"java.util.List"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -30,7 +30,7 @@ func TestParseImportsCommentsAndStringsInert(t *testing.T) {
 }
 
 func TestParseImportsDedupedSorted(t *testing.T) {
-	got := ParseImports([]byte("package demo;\n\nimport com.example.Zeta;\nimport com.example.Alpha;\nimport com.example.Zeta;\n"))
+	got := Parse([]byte("package demo;\n\nimport com.example.Zeta;\nimport com.example.Alpha;\nimport com.example.Zeta;\n")).Imports
 	want := []string{"com.example.Alpha", "com.example.Zeta"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -51,13 +51,13 @@ func TestParsePackage(t *testing.T) {
 }
 
 func TestDefinesMain(t *testing.T) {
-	if !DefinesMain([]byte("package demo;\n\npublic class Main {\n  public static void main(String[] args) {}\n}\n")) {
+	if !Parse([]byte("package demo;\n\npublic class Main {\n  public static void main(String[] args) {}\n}\n")).Main {
 		t.Error("DefinesMain missed a main method")
 	}
-	if DefinesMain([]byte("package demo;\n\npublic class Demo {\n  // public static void main(String[] args)\n}\n")) {
+	if Parse([]byte("package demo;\n\npublic class Demo {\n  // public static void main(String[] args)\n}\n")).Main {
 		t.Error("DefinesMain matched a commented main")
 	}
-	if DefinesMain([]byte("package demo;\n\npublic class Demo {\n  public String hello() { return \"x\"; }\n}\n")) {
+	if Parse([]byte("package demo;\n\npublic class Demo {\n  public String hello() { return \"x\"; }\n}\n")).Main {
 		t.Error("DefinesMain matched a library source")
 	}
 }
@@ -77,7 +77,7 @@ func TestIsStdLib(t *testing.T) {
 
 func TestParseImportsStaticDeclaringType(t *testing.T) {
 	src := "package demo;\n\nimport static com.example.Widget.create;\nimport static com.example.Widget.MAX;\nimport static com.example.Widget.*;\nimport static com.example.Outer.Inner.build;\nimport static java.lang.Math.max;\nimport static Local.go;\n// import static com.fake.Commented.x;\n/* import static com.fake.Blocked.y; */\nimport com.example.Gadget;\n"
-	got := ParseImports([]byte(src))
+	got := Parse([]byte(src)).Imports
 	want := []string{"Local", "com.example.Gadget", "com.example.Outer.Inner", "com.example.Widget", "java.lang.Math.max"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -85,7 +85,7 @@ func TestParseImportsStaticDeclaringType(t *testing.T) {
 }
 
 func TestParseImportsWildcardStaysQualified(t *testing.T) {
-	got := ParseImports([]byte("package demo;\n\nimport com.example.*;\nimport java.util.*;\nimport static com.example.Widget.*;\n"))
+	got := Parse([]byte("package demo;\n\nimport com.example.*;\nimport java.util.*;\nimport static com.example.Widget.*;\n")).Imports
 	want := []string{"com.example.*", "com.example.Widget", "java.util"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -106,7 +106,7 @@ func TestParseImportsTreeSitterShapes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := ParseImports([]byte(tt.src)); !reflect.DeepEqual(got, tt.want) {
+			if got := Parse([]byte(tt.src)).Imports; !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("ParseImports = %v, want %v", got, tt.want)
 			}
 		})
@@ -114,10 +114,20 @@ func TestParseImportsTreeSitterShapes(t *testing.T) {
 }
 
 func TestDefinesMainNestedClass(t *testing.T) {
-	if !DefinesMain([]byte("class Outer {\n  static class Inner {\n    public static void main(String[] a) {}\n  }\n}\n")) {
+	if !Parse([]byte("class Outer {\n  static class Inner {\n    public static void main(String[] a) {}\n  }\n}\n")).Main {
 		t.Error("DefinesMain missed a nested main")
 	}
-	if DefinesMain([]byte("class A { void main(String[] a) {} static int main() { return 0; } }\n")) {
+	if Parse([]byte("class A { void main(String[] a) {} static int main() { return 0; } }\n")).Main {
 		t.Error("DefinesMain matched a non-static or non-void main")
+	}
+}
+
+func TestParseReportsPackageMainAndImports(t *testing.T) {
+	got := Parse([]byte("package demo;\n\nimport com.example.Widget;\n\npublic class Main {\n  public static void main(String[] args) {}\n}\n"))
+	if got.Package != "demo" || got.PackageErr != nil || !got.Main || !reflect.DeepEqual(got.Imports, []string{"com.example.Widget"}) {
+		t.Errorf("Parse = %+v", got)
+	}
+	if got := Parse([]byte("package a;\npackage b;\n")); got.PackageErr == nil || got.Main {
+		t.Errorf("Parse duplicate package = %+v, want a package error", got)
 	}
 }

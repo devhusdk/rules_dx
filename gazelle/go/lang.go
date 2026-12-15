@@ -97,7 +97,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	var sources []string
 	var testSources []string
 	var benchSources []string
-	contents := make(map[string][]byte)
+	files := make(map[string]File)
 	for _, name := range args.RegularFiles {
 		if !isSupported(name) {
 			continue
@@ -107,15 +107,15 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			rep.Fail(common.InPackage(args.Rel), "go: %s: read %s: %v", args.Rel, name, err)
 			continue
 		}
-		excluded, err := BuildExcluded(content)
+		file, err := ParseFile(content)
 		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "go: %s: parse build constraint %s: %v", args.Rel, name, err)
+			rep.Fail(common.InPackage(args.Rel), "go: %s: parse %s: %v", args.Rel, name, err)
 			continue
 		}
-		if excluded {
+		if file.Excluded {
 			continue
 		}
-		contents[name] = content
+		files[name] = file
 		if IsTestSource(name) {
 			testSources = append(testSources, name)
 			if HasBenchmarks(content) {
@@ -146,36 +146,31 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	testName := name + "_test"
 	benchName := name + "_bench"
 
-	packages := make(map[string]bool)
 	seen := make(map[string]bool)
-	var imports []string
-	var libPkg string
-	for _, src := range sources {
-		content := contents[src]
-		pkg, err := ParsePackage(content)
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "go: %s: parse package %s: %v", args.Rel, src, err)
-			continue
-		}
-		packages[pkg] = true
-		libPkg = pkg
-		roots, err := ParseImports(content)
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "go: %s: parse imports %s: %v", args.Rel, src, err)
-			continue
-		}
-		for _, root := range roots {
-			if IsCgoImport(root) {
-				rep.Fail(common.InPackage(args.Rel), "go: %s: %s imports cgo (\"C\"); cgo stays handwritten, so split cgo sources into their own handwritten directory before adopting generation", args.Rel, src)
-				continue
+	newImports := func(srcs []string) []string {
+		var out []string
+		for _, src := range srcs {
+			for _, root := range files[src].Imports {
+				if IsCgoImport(root) {
+					rep.Fail(common.InPackage(args.Rel), "go: %s: %s imports cgo (\"C\"); cgo stays handwritten, so split cgo sources into their own handwritten directory before adopting generation", args.Rel, src)
+					continue
+				}
+				if IsStdLib(root) || seen[root] {
+					continue
+				}
+				seen[root] = true
+				out = append(out, root)
 			}
-			if IsStdLib(root) || seen[root] {
-				continue
-			}
-			seen[root] = true
-			imports = append(imports, root)
 		}
+		sort.Strings(out)
+		return out
 	}
+
+	packages := make(map[string]bool)
+	for _, src := range sources {
+		packages[files[src].Package] = true
+	}
+	imports := newImports(sources)
 	if rep.Failed() {
 		return language.GenerateResult{}
 	}
@@ -192,45 +187,17 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		rep.Fail(common.InPackage(args.Rel), "go: %s: mixed packages %s in one directory; split the directory before adopting generation", args.Rel, strings.Join(names, ", "))
 		return language.GenerateResult{}
 	}
-	for pkg := range packages {
-		libPkg = pkg
-	}
-	sort.Strings(imports)
+	libPkg := files[sources[0]].Package
 
-	testSeen := make(map[string]bool)
-	var testImports []string
 	for _, src := range testSources {
-		content := contents[src]
-		pkg, err := ParsePackage(content)
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "go: %s: parse package %s: %v", args.Rel, src, err)
-			continue
-		}
-		if pkg != libPkg && pkg != libPkg+"_test" {
+		if pkg := files[src].Package; pkg != libPkg && pkg != libPkg+"_test" {
 			rep.Fail(common.InPackage(args.Rel), "go: %s: %s declares package %s, want %s or %s_test; split the directory before adopting generation", args.Rel, src, pkg, libPkg, libPkg)
-			continue
-		}
-		roots, err := ParseImports(content)
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "go: %s: parse imports %s: %v", args.Rel, src, err)
-			continue
-		}
-		for _, root := range roots {
-			if IsCgoImport(root) {
-				rep.Fail(common.InPackage(args.Rel), "go: %s: %s imports cgo (\"C\"); cgo stays handwritten, so split cgo sources into their own handwritten directory before adopting generation", args.Rel, src)
-				continue
-			}
-			if IsStdLib(root) || seen[root] || testSeen[root] {
-				continue
-			}
-			testSeen[root] = true
-			testImports = append(testImports, root)
 		}
 	}
+	testImports := newImports(testSources)
 	if rep.Failed() {
 		return language.GenerateResult{}
 	}
-	sort.Strings(testImports)
 
 	isMain := libPkg == "main"
 	kind := LibraryKind

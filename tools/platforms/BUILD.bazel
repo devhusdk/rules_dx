@@ -32,10 +32,8 @@ platform(
         name = name + "_no_msvc",
         constraint_values = PLATFORMS[name]["constraints"],
     )
-    for name in [
-        "windows_arm64",
-        "windows_x86_64",
-    ]
+    for name in HOST_PLATFORMS
+    if PLATFORMS[name]["os"] == "windows"
 ]
 
 platform(

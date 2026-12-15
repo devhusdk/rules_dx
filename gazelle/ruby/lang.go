@@ -62,12 +62,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		LibraryKind:  LibraryKind,
 		IsSource:     func(name string) bool { return isSupported(name) && !IsTestSource(name) },
 		DirName:      DirTargetName,
-		CheckPackage: true,
-		ParsePackage: ParsePackage,
-		DefinesMain:  DefinesMain,
 		MainRule:     "ruby_binary",
 		MainPhrase:   "main-bearing sources",
-		ParseImports: func(c []byte) []string { return ParseImports(c, args.Rel) },
+		Parse:        func(c []byte) common.ParsedSource { return Parse(c, args.Rel) },
 		IsStdLib:     IsStdLib,
 		Wrap:         common.WrapImportSet,
 		Tests: &common.TestSpec{
@@ -75,7 +72,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			IsSource: func(name string) bool { return isSupported(name) && IsTestSource(name) },
 			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedExts) },
 		},
-		OwnsByName:      true,
+		OwnsByName: true,
 	}, rep)
 }
 

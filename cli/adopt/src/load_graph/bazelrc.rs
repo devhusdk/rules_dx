@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use super::labels::main_repo_label;
-use super::module_roots::module_roots;
+use super::module_roots::main_repo_names;
 use super::source::read;
 
 pub(super) struct BazelrcRoots {
@@ -127,7 +127,7 @@ pub(super) fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
 /// Fails when an rc file or `MODULE.bazel` cannot be read.
 #[inline]
 pub fn bazelrc_flag_targets(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
-    let names = module_roots(workspace)?.names;
+    let names = main_repo_names(workspace)?;
     Ok(bazelrc_roots(workspace)?
         .flag_labels
         .iter()

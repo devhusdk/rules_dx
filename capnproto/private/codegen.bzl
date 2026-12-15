@@ -1,15 +1,15 @@
 """Cap'n Proto C++, Rust and Java code generation from the pinned source archives."""
 
-load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cpp_toolchain", "use_cc_toolchain")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_rust//rust:defs.bzl", "rust_library")
 load("//core:resources.bzl", "dx_tiny_resources")
 load("//core:stage.bzl", "check_import_paths")
 load("//core:wrapper.bzl", "dx_quality_sources")
-load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_package_file", "codegen_rust_library_kwargs", "codegen_srcjar", "codegen_tree_file")
+load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_rust_library_kwargs", "codegen_tree_file")
+load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "schema_cc_compile", "schema_java_aspect_outputs", "schema_java_library_providers")
 load("//core/private/testing:providers.bzl", "display_label")
 load(":providers.bzl", "CapnprotoInfo")
 
@@ -46,6 +46,10 @@ CapnpCcAspectInfo = provider(
 
 def _cc_aspect_impl(target, ctx):
     info = target[CapnprotoInfo]
+    dep_infos = [dep[CapnpCcAspectInfo].cc_info for dep in ctx.rule.attr.deps]
+    runtime = ctx.attr._runtime[CcInfo]
+    if not info.direct_srcs:
+        return [CapnpCcAspectInfo(cc_info = cc_common.merge_cc_infos(cc_infos = [runtime] + dep_infos), generated = [])]
     name = target.label.name
     pkg = target.label.package
     out_subdir = "_capnp_cc"
@@ -59,64 +63,32 @@ def _cc_aspect_impl(target, ctx):
     args.add("--src-prefix", info.stage_root)
     args.add_all(["-o" + ctx.executable._capnpc_cxx.path + ":" + out_root])
     for src in info.direct_srcs:
-        header = ctx.actions.declare_file(out_subdir + "/" + src.short_path + ".h")
-        source = ctx.actions.declare_file(out_subdir + "/" + src.short_path + ".c++")
-        headers.append(header)
-        sources.append(source)
+        headers.append(ctx.actions.declare_file(out_subdir + "/" + src.short_path + ".h"))
+        sources.append(ctx.actions.declare_file(out_subdir + "/" + src.short_path + ".c++"))
     args.add_all(info.direct_staged)
-    if sources:
-        ctx.actions.run(
-            executable = ctx.executable._capnp,
-            toolchain = None,
-            tools = [ctx.executable._capnpc_cxx],
-            inputs = info.staged,
-            outputs = headers + sources,
-            arguments = [args],
-            mnemonic = "CapnpCpp",
-            progress_message = "capnp compile --c++ " + str(target.label),
-        )
-    runtime = ctx.attr._runtime[CcInfo]
-    dep_infos = [dep[CapnpCcAspectInfo].cc_info for dep in ctx.rule.attr.deps]
-    own_context = cc_common.create_compilation_context(
-        headers = depset(headers),
-        quote_includes = depset([out_root]),
-        includes = depset([out_root]),
+    ctx.actions.run(
+        executable = ctx.executable._capnp,
+        toolchain = None,
+        tools = [ctx.executable._capnpc_cxx],
+        inputs = info.staged,
+        outputs = headers + sources,
+        arguments = [args],
+        mnemonic = "CapnpCpp",
+        progress_message = "capnp compile --c++ " + str(target.label),
     )
-    cc_toolchain = find_cpp_toolchain(ctx)
-    feature_configuration = cc_common.configure_features(
-        ctx = ctx,
-        cc_toolchain = cc_toolchain,
-        requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features,
+    own = schema_cc_compile(
+        ctx,
+        name = name + "_capnp_cc",
+        srcs = sources,
+        public_hdrs = headers,
+        includes = [out_root],
+        quote_includes = [out_root],
+        user_compile_flags = ["-std=c++17"],
+        runtime = runtime,
+        dep_infos = dep_infos,
     )
-    own_infos = []
-    if sources:
-        compilation_context, outputs = cc_common.compile(
-            name = name + "_capnp_cc",
-            actions = ctx.actions,
-            feature_configuration = feature_configuration,
-            cc_toolchain = cc_toolchain,
-            srcs = sources,
-            public_hdrs = headers,
-            quote_includes = [out_root],
-            includes = [out_root],
-            compilation_contexts = [runtime.compilation_context] + [d.compilation_context for d in dep_infos],
-            user_compile_flags = ["-std=c++17"],
-        )
-        linking_context, _ = cc_common.create_linking_context_from_compilation_outputs(
-            name = name + "_capnp_cc",
-            disallow_dynamic_library = True,
-            actions = ctx.actions,
-            feature_configuration = feature_configuration,
-            cc_toolchain = cc_toolchain,
-            compilation_outputs = outputs,
-            linking_contexts = [runtime.linking_context] + [d.linking_context for d in dep_infos],
-        )
-        own_infos.append(CcInfo(compilation_context = compilation_context, linking_context = linking_context))
-    else:
-        own_infos.append(CcInfo(compilation_context = own_context))
     return [CapnpCcAspectInfo(
-        cc_info = cc_common.merge_cc_infos(cc_infos = own_infos + dep_infos),
+        cc_info = cc_common.merge_cc_infos(cc_infos = [own] + dep_infos),
         generated = headers + sources,
     )]
 
@@ -171,16 +143,7 @@ CapnpJavaAspectInfo = provider(
     },
 )
 
-_JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
-
-def _java_aspect_impl(target, ctx):
-    info = target[CapnprotoInfo]
-    name = target.label.name
-    dep_infos = [dep[CapnpJavaAspectInfo].java_info for dep in ctx.rule.attr.deps]
-    runtime = ctx.attr._runtime[JavaInfo]
-    if not info.direct_srcs:
-        return [CapnpJavaAspectInfo(java_info = java_common.merge(dep_infos + [runtime]), srcjar = None)]
-    tree = ctx.actions.declare_directory("_capnp_java/" + name + "_src")
+def _java_args(ctx, info, tree):
     args = ctx.actions.args()
     args.add("compile")
     args.add("--no-standard-import")
@@ -188,25 +151,20 @@ def _java_aspect_impl(target, ctx):
     args.add("--src-prefix", info.stage_root)
     args.add("-o" + ctx.executable._capnpc_java.path + ":" + tree.path)
     args.add_all(info.direct_staged)
-    ctx.actions.run(
-        executable = ctx.executable._capnp,
-        toolchain = None,
-        tools = [ctx.executable._capnpc_java],
-        inputs = info.staged,
-        outputs = [tree],
-        arguments = [args],
-        mnemonic = "CapnpJava",
-        progress_message = "capnp compile --java " + str(target.label),
-    )
-    srcjar = codegen_srcjar(ctx, tree, "_capnp_java/" + name + ".srcjar", "CapnpJavaSrcjar")
-    jar = ctx.actions.declare_file("_capnp_java/" + name + ".jar")
-    java_info = java_common.compile(
+    return args
+
+def _java_aspect_impl(target, ctx):
+    java_info, srcjar = schema_java_aspect_outputs(
         ctx,
-        source_jars = [srcjar],
-        deps = dep_infos + [runtime],
-        output = jar,
-        java_toolchain = ctx.toolchains[_JAVA_TOOLCHAIN].java,
-        javac_opts = ["-Xlint:none", "-nowarn"],
+        target,
+        target[CapnprotoInfo],
+        CapnpJavaAspectInfo,
+        "_capnp_java",
+        ctx.executable._capnp,
+        _java_args,
+        "CapnpJava",
+        "capnp compile --java",
+        tools = [ctx.executable._capnpc_java],
     )
     return [CapnpJavaAspectInfo(java_info = java_info, srcjar = srcjar)]
 
@@ -219,20 +177,13 @@ _java_aspect = aspect(
     }),
     required_providers = [CapnprotoInfo],
     provides = [CapnpJavaAspectInfo],
-    toolchains = [_JAVA_TOOLCHAIN],
+    toolchains = [SCHEMA_JAVA_TOOLCHAIN],
     fragments = ["java"],
 )
 
 def _java_library_impl(ctx):
     _check_deps(ctx)
-    aspect_infos = [dep[CapnpJavaAspectInfo] for dep in ctx.attr.deps]
-    srcjars = [info.srcjar for info in aspect_infos if info.srcjar]
-    java_info = java_common.merge([info.java_info for info in aspect_infos] + [ctx.attr._runtime[JavaInfo]])
-    return [
-        DefaultInfo(files = depset(srcjars)),
-        java_info,
-        dx_quality_sources([], [], str(ctx.label)),
-    ] + codegen_library_providers(ctx, "capnp", "java", [codegen_package_file(f) for f in srcjars])
+    return schema_java_library_providers(ctx, "capnp", CapnpJavaAspectInfo)
 
 capnproto_java_library = rule(
     implementation = _java_library_impl,

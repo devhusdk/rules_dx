@@ -2,7 +2,7 @@ package php
 
 import (
 	"context"
-	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -374,35 +374,20 @@ func testSources(args language.GenerateArgs, excludes []string) ([]string, error
 	return tests, nil
 }
 
+var dirFS = os.DirFS
+
 func walkTree(args language.GenerateArgs, excludes []string, rel string, keep func(name string) bool, out *[]string) error {
-	if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(rel))); os.IsNotExist(err) {
-		return nil
-	}
-	return walk(args, excludes, rel, keep, out)
-}
-
-var readDir = os.ReadDir
-
-func walk(args language.GenerateArgs, excludes []string, rel string, keep func(name string) bool, out *[]string) error {
-	dir := filepath.Join(args.Dir, filepath.FromSlash(rel))
-	entries, err := readDir(dir)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", rel, err)
-	}
-	for _, e := range entries {
-		sub := path.Join(rel, e.Name())
+	return common.WalkFollowDir(dirFS(args.Dir), rel, func(sub string, dir bool) error {
 		switch {
-		case e.IsDir():
-			if !hiddenDir(e.Name()) && !claimed(args, excludes, sub) {
-				if err := walk(args, excludes, sub, keep, out); err != nil {
-					return err
-				}
+		case dir:
+			if hiddenDir(path.Base(sub)) || claimed(args, excludes, sub) {
+				return fs.SkipDir
 			}
-		case isSupported(e.Name()) && keep(sub) && !excluded(args, excludes, sub):
+		case isSupported(sub) && keep(sub) && !excluded(args, excludes, sub):
 			*out = append(*out, sub)
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 func hiddenDir(name string) bool { return strings.HasPrefix(name, ".") }

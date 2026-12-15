@@ -12,23 +12,35 @@ def _compile_impl(ctx):
     if ctx.attr.dep:
         found = [p for p in inputs if ctx.attr.dep in p]
         asserts.equals(env, ctx.attr.dep_present, len(found) > 0, "ELIXIRC inputs: " + str(inputs))
+
+        roots = [action.argv[i + 1] for i in range(len(action.argv) - 1) if action.argv[i] == "--erl-libs"]
+        named = [root for root in roots if "/dx_erl_libs/" in root and ctx.attr.dep in root]
+        asserts.equals(env, ctx.attr.dep_present, len(named) > 0, "ELIXIRC ERL_LIBS roots: " + str(roots))
     if ctx.attr.flag:
         script = " ".join(action.argv)
         asserts.true(env, ctx.attr.flag in script, "ELIXIRC argv lacks " + ctx.attr.flag)
+    if ctx.attr.app:
+        app_inputs = [p for p in inputs if p.endswith("/" + ctx.attr.app)]
+        asserts.equals(env, 1, len(app_inputs), "ELIXIRC inputs lack " + ctx.attr.app + ": " + str(inputs))
+        outputs = action.outputs.to_list()
+        asserts.equals(env, ["ebin"], [f.basename for f in outputs if f.is_directory], "ELIXIRC outputs: " + str(outputs))
+        asserts.equals(env, outputs, analysistest.target_under_test(env)[DefaultInfo].files.to_list())
     return analysistest.end(env)
 
 _compile_test = analysistest.make(_compile_impl, attrs = {
+    "app": attr.string(),
     "dep": attr.string(),
     "dep_present": attr.bool(),
     "flag": attr.string(),
 })
 
-def elixir_compile_test(name, target, dep = "", dep_present = False, flag = "", **kwargs):
-    """Checks the flag and the dependency files of the compile of target."""
+def elixir_compile_test(name, target, app = "", dep = "", dep_present = False, flag = "", **kwargs):
+    """Checks the flag, the dependency files and the .app file of the compile of target."""
     _compile_test(
         name = name,
         size = "small",
         target_under_test = target,
+        app = app,
         dep = dep,
         dep_present = dep_present,
         flag = flag,

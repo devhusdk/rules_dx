@@ -2,14 +2,13 @@ package common
 
 import (
 	"encoding/json"
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
 )
 
 func IsPnpmWorkspaceMember(repoRoot, rel string) bool {
-	if rel == "" || repoRoot == "" || !hasFile(repoRoot, path.Join(rel, npmManifestFile)) {
+	if rel == "" || repoRoot == "" || !HasFile(repoRoot, path.Join(rel, npmManifestFile)) {
 		return false
 	}
 	for dir := path.Dir(rel); ; dir = path.Dir(dir) {
@@ -17,7 +16,7 @@ func IsPnpmWorkspaceMember(repoRoot, rel string) bool {
 			dir = ""
 		}
 		abs := filepath.Join(repoRoot, filepath.FromSlash(dir))
-		if hasFile(repoRoot, path.Join(dir, npmLockFile)) {
+		if HasFile(repoRoot, path.Join(dir, npmLockFile)) {
 			sub := strings.TrimPrefix(strings.TrimPrefix(rel, dir), "/")
 			if matchesWorkspace(workspacePatterns(abs), sub) {
 				return true
@@ -31,7 +30,7 @@ func IsPnpmWorkspaceMember(repoRoot, rel string) bool {
 
 func workspacePatterns(dir string) []string {
 	var patterns []string
-	if data, err := os.ReadFile(filepath.Join(dir, "pnpm-workspace.yaml")); err == nil {
+	if data, err := ReadSource(filepath.Join(dir, "pnpm-workspace.yaml")); err == nil {
 		inPackages := false
 		for _, line := range strings.Split(string(data), "\n") {
 			trimmed := strings.TrimSpace(line)
@@ -57,7 +56,7 @@ func workspacePatterns(dir string) []string {
 			}
 		}
 	}
-	if data, err := os.ReadFile(filepath.Join(dir, npmManifestFile)); err == nil {
+	if data, err := ReadSource(filepath.Join(dir, npmManifestFile)); err == nil {
 		var pkg struct {
 			Workspaces json.RawMessage `json:"workspaces"`
 		}

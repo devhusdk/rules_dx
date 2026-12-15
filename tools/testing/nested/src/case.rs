@@ -85,51 +85,28 @@ impl Case {
         files_under(&self.root)
     }
 
+    #[must_use]
     #[inline]
-    pub fn languages_consumer(
+    pub fn composed_consumer_at(
         name: &str,
-        langs: &[&str],
-        extra_module: &str,
-    ) -> Result<Self, String> {
-        Self::languages_consumer_at(name, langs, &dx_testing::rules_dx_source()?, extra_module)
-    }
-
-    #[inline]
-    pub fn languages_consumer_at(
-        name: &str,
-        langs: &[&str],
         rules: &Path,
+        composed: &compose::Composed,
         extra_module: &str,
-    ) -> Result<Self, String> {
-        let first = langs.first().ok_or("languages_consumer needs a language")?;
-        let snapshot = dx_testing::rlocation(dx_testing::env_text("DX_CONSUMER_JSON").trim())
-            .map_err(|error| format!("DX_CONSUMER_JSON: {error}"))?;
-        let files = compose::consumer_fixtures(&dx_testing::read(&snapshot), langs)?;
-        let module = files
-            .get("consumer.MODULE.bazel")
-            .ok_or_else(|| format!("{first}/tests/consumer/consumer.MODULE.bazel is missing"))?;
+    ) -> Self {
         let case = Self::consumer_at(
             name,
             rules,
-            &format!("{}{extra_module}", compose::module_body(module)),
+            &format!("{}{extra_module}", composed.module_body),
         );
-        drop(compose::write_user_patches(case.root(), &[])?);
-        for (rel, text) in &files {
-            if rel != "consumer.MODULE.bazel" {
-                case.write(rel, text);
-            }
+        for (rel, text) in &composed.files {
+            case.write(rel, text);
         }
-        let preset = dx_preset::PRESET_FILE;
-        if dx_families::rust_settings_off(langs.iter().copied()) {
+        if !composed.preset.is_empty() {
+            let preset = dx_preset::PRESET_FILE;
             let text = dx_testing::read(&case.root().join(preset));
-            case.write(preset, &format!("{text}{}", dx_preset::render_rust_off()));
+            case.write(preset, &format!("{text}{}", composed.preset));
         }
-        if dx_families::cc_toolchains_off(langs.iter().copied()) {
-            let text = dx_testing::read(&case.root().join(preset));
-            let off = dx_preset::render_cc_off(dx_preset::DEFAULT_REPO);
-            case.write(preset, &format!("{text}{off}"));
-        }
-        Ok(case)
+        case
     }
 
     #[must_use]

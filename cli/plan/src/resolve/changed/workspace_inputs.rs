@@ -1,12 +1,17 @@
-use std::path::Path;
+use alloc::rc::Rc;
+use core::cell::RefCell;
+use core::fmt;
+use std::path::{Path, PathBuf};
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 
 use super::baseline::Baseline;
 use super::types::ROOT_LOCK;
 use crate::resolve::lock_inputs::{self, Hub, LockKind};
 use dx_adopt::dependency_sets::Ecosystem;
 
+#[derive(Debug)]
 pub(super) struct ModuleInputPaths {
     pub(super) fallback: bool,
     pub(super) paths: BTreeSet<String>,
@@ -18,6 +23,56 @@ impl ModuleInputPaths {
     pub(super) fn contains(&self, path: &str) -> bool {
         self.paths.contains(path)
             || (self.fallback && fallback_inputs().contains(&file_name_of(path)))
+    }
+}
+
+#[derive(Debug)]
+pub struct ModuleInputCache {
+    found: RefCell<Option<(Option<dx_digest::RawDigest>, Rc<Found>)>>,
+    workspace: PathBuf,
+}
+
+#[derive(Debug)]
+pub(super) struct Found {
+    hubs: Vec<Hub>,
+    paths: ModuleInputPaths,
+}
+
+impl Found {
+    pub(super) fn contains(&self, path: &str) -> bool {
+        is_lock_input(path, &self.hubs)
+            || self.paths.contains(path)
+            || self.paths.routed.contains(path)
+    }
+}
+
+impl ModuleInputCache {
+    #[inline]
+    #[must_use]
+    pub fn new(workspace: &Path) -> Self {
+        Self {
+            found: RefCell::new(None),
+            workspace: workspace.to_path_buf(),
+        }
+    }
+
+    pub(super) fn workspace(&self) -> &Path {
+        &self.workspace
+    }
+
+    pub(super) fn current(&self) -> Rc<Found> {
+        let lock = std::fs::read(self.workspace.join(ROOT_LOCK)).ok();
+        let stamp = lock.as_deref().map(dx_digest::blake3);
+        let mut found = self.found.borrow_mut();
+        if let Some((seen, answer)) = found.as_ref()
+            && *seen == stamp
+        {
+            return Rc::clone(answer);
+        }
+        let (hubs, paths) = module_inputs_of(&self.workspace, lock.as_deref());
+        let answer = Rc::new(Found { hubs, paths });
+        *found = Some((stamp, Rc::clone(&answer)));
+        answer
     }
 }
 
@@ -125,32 +180,78 @@ pub(super) fn is_workspace_input(path: &str, rc_files: &BTreeSet<String>) -> boo
     ) || is_workspace_rc(path, rc_files)
 }
 
-pub(super) fn watched_lock_files(workspace: &Path) -> Vec<String> {
-    use serde_json::Value;
-    pub(super) fn collect(value: &Value, out: &mut Vec<String>) {
-        match *value {
-            Value::String(ref text) => {
-                let watched = text
-                    .strip_prefix("FILE:@@//")
-                    .or_else(|| text.strip_prefix("FILE:@//"))
-                    .map(|rest| rest.rsplit_once(' ').map_or(rest, |(label, _)| label));
-                if let Some(label) = watched {
-                    out.push(label.trim_start_matches(':').replacen(':', "/", 1));
-                }
-            }
-            Value::Array(ref items) => items.iter().for_each(|item| collect(item, out)),
-            Value::Object(ref map) => map.values().for_each(|item| collect(item, out)),
-            Value::Null | Value::Bool(_) | Value::Number(_) => {}
-        }
-    }
+pub(super) fn watched_lock_files(lock: &[u8]) -> Vec<String> {
     let mut out = Vec::new();
-    if let Some(lock) = std::fs::read_to_string(workspace.join(ROOT_LOCK))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-    {
-        collect(&lock, &mut out);
+    let mut deserializer = serde_json::Deserializer::from_slice(lock);
+    let parsed = WatchedFiles(&mut out)
+        .deserialize(&mut deserializer)
+        .and_then(|()| deserializer.end());
+    if parsed.is_err() {
+        out.clear();
     }
     out
+}
+
+struct WatchedFiles<'out>(&'out mut Vec<String>);
+
+impl<'de> DeserializeSeed<'de> for WatchedFiles<'_> {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for WatchedFiles<'_> {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a MODULE.bazel.lock value")
+    }
+
+    fn visit_bool<E: de::Error>(self, _: bool) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_i64<E: de::Error>(self, _: i64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_u64<E: de::Error>(self, _: u64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_f64<E: de::Error>(self, _: f64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_unit<E: de::Error>(self) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_str<E: de::Error>(self, v: &str) -> Result<(), E> {
+        let watched = v
+            .strip_prefix("FILE:@@//")
+            .or_else(|| v.strip_prefix("FILE:@//"))
+            .map(|rest| rest.rsplit_once(' ').map_or(rest, |(label, _)| label));
+        if let Some(label) = watched {
+            self.0
+                .push(label.trim_start_matches(':').replacen(':', "/", 1));
+        }
+        Ok(())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+        while seq.next_element_seed(WatchedFiles(&mut *self.0))?.is_some() {}
+        Ok(())
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+        while map.next_key::<IgnoredAny>()?.is_some() {
+            map.next_value_seed(WatchedFiles(&mut *self.0))?;
+        }
+        Ok(())
+    }
 }
 
 pub(super) fn edited_build_targets(
@@ -200,15 +301,14 @@ pub(super) fn is_crate_lock_input(extension: Option<&(String, String)>, tag: &st
     })
 }
 
-pub(super) fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
+pub(super) fn module_inputs_of(
+    workspace: &Path,
+    lock: Option<&[u8]>,
+) -> (Vec<Hub>, ModuleInputPaths) {
     use std::fs;
     let hubs_of = |path: &Path| {
         let text = fs::read_to_string(path).ok()?;
-        let mut hubs = lock_inputs::crate_hubs(&text).ok()?;
-        hubs.extend(lock_inputs::pip_hubs(&text));
-        hubs.extend(lock_inputs::maven_hubs(&text));
-        hubs.extend(lock_inputs::gem_hubs(&text).ok()?);
-        Some(hubs)
+        lock_inputs::module_hubs(&text).ok()
     };
     let root_hubs = hubs_of(&workspace.join("MODULE.bazel"));
     let mut hubs = root_hubs.clone().unwrap_or_default();
@@ -271,7 +371,9 @@ pub(super) fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths)
             inputs.paths.extend([file.path]);
         }
     }
-    inputs.paths.extend(watched_lock_files(workspace));
+    if let Some(lock) = lock {
+        inputs.paths.extend(watched_lock_files(lock));
+    }
     if !segments_ok {
         hubs.clear();
     }

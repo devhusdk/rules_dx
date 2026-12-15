@@ -1,4 +1,5 @@
 use dx_output::{ColorMode, OutputMode, Threshold, dx_text_visible};
+use dx_process_core::bazel_prints::QUIET_EVENT_FILTERS;
 
 use super::Command;
 use super::build_mode::{BuildMode, resolve_build_mode};
@@ -12,7 +13,7 @@ pub const AGENT_QUIET_FLAGS: [&str; 6] = [
     "--noshow_loading_progress",
     "--noshow_timestamps",
     "--curses=no",
-    "--ui_event_filters=-info,-debug",
+    QUIET_EVENT_FILTERS,
     "--test_summary=none",
 ];
 

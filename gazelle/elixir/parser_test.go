@@ -110,6 +110,38 @@ end
 	}
 }
 
+func TestParseReferencesAliasScope(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{
+			name: "alias applies after its line",
+			src:  "defmodule A do\n  def f do\n    Bar.run()\n    alias Foo.Bar\n    Bar.go()\n  end\nend\n",
+			want: []string{"Bar", "Foo.Bar"},
+		},
+		{
+			name: "function alias ends with the function",
+			src:  "defmodule A do\n  def f do\n    alias Foo.Bar\n    Bar.go()\n  end\n  def g, do: Bar.run()\nend\n",
+			want: []string{"Bar", "Foo.Bar"},
+		},
+		{
+			name: "fn alias ends with the fn",
+			src:  "Enum.map(xs, fn x ->\n  alias Foo.Bar\n  Bar.go(x)\nend)\nBar.run()\n",
+			want: []string{"Bar", "Enum", "Foo.Bar"},
+		},
+		{
+			name: "nested module alias ends with the outer module",
+			src:  "defmodule Outer do\n  defmodule Foo.Bar do\n  end\n  Foo.Bar.x()\nend\nFoo.Bar.y()\n",
+			want: []string{"Foo.Bar", "Outer.Foo.Bar"},
+		},
+	} {
+		if got := ParseReferences([]byte(tc.src)); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: ParseReferences = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestLexBalancesInterpolation(t *testing.T) {
 	src := "x = \"#{ %{a: \"}\"} |> Map.get(:a) }\"\ny = Later.call()\n"
 	got := ParseReferences([]byte(src))

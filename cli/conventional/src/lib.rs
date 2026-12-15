@@ -31,8 +31,8 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn from_word(word: &str) -> Self {
-        match word {
+    fn from_word(word: &str) -> Option<Self> {
+        Some(match word {
             "feat" => Self::Feat,
             "fix" => Self::Fix,
             "perf" => Self::Perf,
@@ -44,8 +44,8 @@ impl Kind {
             "chore" => Self::Chore,
             "style" => Self::Style,
             "revert" => Self::Revert,
-            _ => Self::Other,
-        }
+            _ => return None,
+        })
     }
 }
 
@@ -84,16 +84,18 @@ fn parse_commit(hash: &str, subject: &str, body: &str) -> Commit {
     let footer = body
         .lines()
         .any(|line| line.starts_with("BREAKING CHANGE:") || line.starts_with("BREAKING-CHANGE:"));
-    match parse_subject(subject) {
-        Some((kind, scope, bang, rest)) => Commit {
-            breaking: bang || footer,
+    let parsed = parse_subject(subject);
+    let breaking = footer || parsed.as_ref().is_some_and(|&(_, _, bang, _)| bang);
+    match parsed {
+        Some((Some(kind), scope, _, rest)) => Commit {
+            breaking,
             hash: hash.to_owned(),
             kind,
             scope,
             subject: rest.to_owned(),
         },
-        None => Commit {
-            breaking: footer,
+        Some((None, ..)) | None => Commit {
+            breaking,
             hash: hash.to_owned(),
             kind: Kind::Other,
             scope: None,
@@ -102,7 +104,7 @@ fn parse_commit(hash: &str, subject: &str, body: &str) -> Commit {
     }
 }
 
-fn parse_subject(subject: &str) -> Option<(Kind, Option<String>, bool, &str)> {
+fn parse_subject(subject: &str) -> Option<(Option<Kind>, Option<String>, bool, &str)> {
     let (prefix, rest) = subject.split_once(": ")?;
     let (head, bang) = prefix
         .strip_suffix('!')
@@ -222,6 +224,30 @@ mod tests {
         assert_eq!(
             lint(log),
             [("bbbb2222".to_owned(), "update stuff".to_owned())]
+        );
+    }
+
+    #[test]
+    fn unknown_type_words_keep_the_whole_subject() {
+        let log = "aaaa1111\0core: speed up the walk\0\x1ebbbb2222\0core(api)!: drop v1\0\x1e";
+        let commits = parse(log);
+        assert_eq!(commits[0].kind, Kind::Other);
+        assert_eq!(commits[0].scope, None);
+        assert_eq!(commits[0].subject, "core: speed up the walk");
+        assert!(!commits[0].breaking);
+        assert_eq!(commits[1].subject, "core(api)!: drop v1");
+        assert!(commits[1].breaking);
+        assert_eq!(
+            lint(log),
+            [
+                ("aaaa1111".to_owned(), "core: speed up the walk".to_owned()),
+                ("bbbb2222".to_owned(), "core(api)!: drop v1".to_owned()),
+            ]
+        );
+        let notes = notes(&commits, DEFAULT_GROUPS);
+        assert!(
+            notes.contains("- core: speed up the walk (aaaa111)\n"),
+            "{notes}"
         );
     }
 

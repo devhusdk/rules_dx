@@ -175,7 +175,7 @@ func (l *rustLang) checkPathDepVersions(args language.GenerateArgs, manifestPath
 	return nil
 }
 
-func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) language.GenerateResult {
+func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []string) language.GenerateResult {
 	manifestPath := path.Join(args.Rel, cargoManifestFile)
 	content, err := os.ReadFile(filepath.Join(args.Dir, cargoManifestFile))
 	if err != nil {
@@ -188,7 +188,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 		return language.GenerateResult{}
 	}
 	if manifest.virtual {
-		return l.finish(args, language.GenerateResult{})
+		return l.finish(args, walked, language.GenerateResult{})
 	}
 	existsSet := make(map[string]bool, len(files))
 	for _, name := range files {
@@ -207,9 +207,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 		return language.GenerateResult{}
 	}
 	l.resolveRenamedProviders(args, manifest)
-	read := func(name string) ([]byte, error) {
+	sources := newCrateSources(func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)))
-	}
+	})
 	locked, err := l.lockedCratesOf(args.Config.RepoRoot, args.Rel, manifest)
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "%v", err)
@@ -229,7 +229,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 			l.fail(common.InPackage(args.Rel), "rust: %s: Cargo target %s(%s) root %s does not exist", manifestPath, target.kind, target.name, target.path)
 			continue
 		}
-		tree, loadErr := LoadCrate(root, read, func(name string) bool { return existsSet[name] })
+		tree, loadErr := sources.load(root, func(name string) bool { return existsSet[name] })
 		if loadErr != nil {
 			l.fail(common.InPackage(args.Rel), "%v", loadErr)
 			continue
@@ -313,13 +313,13 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 		}
 	}
 	if manifest.build != nil && !manifest.build.disabled {
-		l.emitBuildScript(args, manifestPath, manifest, existsSet, read, owners, &result)
+		l.emitBuildScript(args, manifestPath, manifest, existsSet, sources, owners, &result)
 	}
 	if len(l.errors) > 0 {
 		return language.GenerateResult{}
 	}
 	if len(result.Gen) == 0 {
-		return l.finish(args, result)
+		return l.finish(args, walked, result)
 	}
 	if args.File == nil {
 		// Gazelle can only add loads it knows globally, and the data.bzl load names the package.
@@ -332,7 +332,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 			dropsCall[r] = true
 		}
 	}
-	result = l.finish(args, result)
+	result = l.finish(args, walked, result)
 	dropStaleAliasesCall(args.File, result.Gen)
 	loadCratesHub(args.File, hub, manifest.packageName, crateDataUse(args.File, result.Gen, dropsCall))
 	return result
@@ -517,7 +517,7 @@ func wantsUnitTest(target cargoTarget, tree map[string]*FileFacts) bool {
 	return hasUnitTests(tree)
 }
 
-func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath string, manifest *cargoManifest, existsSet map[string]bool, read func(string) ([]byte, error), owners map[string]sourceOwner, result *language.GenerateResult) {
+func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath string, manifest *cargoManifest, existsSet map[string]bool, sources *crateSources, owners map[string]sourceOwner, result *language.GenerateResult) {
 	scriptName, err := BuildScriptName(manifest.packageName)
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
@@ -528,7 +528,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 		l.fail(common.InPackage(args.Rel), "rust: %s: build script %s does not exist", manifestPath, manifest.build.path)
 		return
 	}
-	tree, loadErr := LoadCrate(root, read, func(name string) bool { return existsSet[name] })
+	tree, loadErr := sources.load(root, func(name string) bool { return existsSet[name] })
 	if loadErr != nil {
 		l.fail(common.InPackage(args.Rel), "%v", loadErr)
 		return
@@ -1008,34 +1008,32 @@ func (c cargoCallExpr) Merge(bzl.Expr) bzl.Expr { return c.BzlExpr() }
 
 func sourceFiles(dir, rel string) ([]string, error) {
 	var files []string
-	for _, root := range []string{dir} {
-		err := filepath.WalkDir(root, func(name string, entry os.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if entry.IsDir() && name != root {
-				if strings.HasPrefix(entry.Name(), ".") || entry.Name() == "bazel-bin" || entry.Name() == "bazel-out" {
-					return filepath.SkipDir
-				}
-				if _, statErr := os.Stat(filepath.Join(name, "BUILD.bazel")); statErr == nil {
-					return filepath.SkipDir
-				}
-				if _, statErr := os.Stat(filepath.Join(name, "BUILD")); statErr == nil {
-					return filepath.SkipDir
-				}
-			}
-			if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".rs") {
-				local, relErr := filepath.Rel(dir, name)
-				if relErr != nil {
-					return relErr
-				}
-				files = append(files, path.Join(rel, filepath.ToSlash(local)))
-			}
-			return nil
-		})
+	err := filepath.WalkDir(dir, func(name string, entry os.DirEntry, err error) error {
 		if err != nil {
-			return nil, err
+			return err
 		}
+		if entry.IsDir() && name != dir {
+			if strings.HasPrefix(entry.Name(), ".") || entry.Name() == "bazel-bin" || entry.Name() == "bazel-out" {
+				return filepath.SkipDir
+			}
+			if _, statErr := os.Stat(filepath.Join(name, "BUILD.bazel")); statErr == nil {
+				return filepath.SkipDir
+			}
+			if _, statErr := os.Stat(filepath.Join(name, "BUILD")); statErr == nil {
+				return filepath.SkipDir
+			}
+		}
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".rs") {
+			local, relErr := filepath.Rel(dir, name)
+			if relErr != nil {
+				return relErr
+			}
+			files = append(files, path.Join(rel, filepath.ToSlash(local)))
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	sort.Strings(files)
 	return files, nil

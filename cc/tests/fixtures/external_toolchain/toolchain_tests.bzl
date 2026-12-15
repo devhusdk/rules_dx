@@ -1,6 +1,8 @@
 """Analysis tests for an ordinary rules_cc toolchain supplied by the user."""
 
-load("//core/private/testing:defs.bzl", "starlark_test")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/private/testing:defs.bzl", "starlark_test", "target_test")
+load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 
 def _expected(subject, compiler, target, family, driver, abi, coverage, syntax_only):
     return """subject //cc/tests/fixtures/external_toolchain:{subject}
@@ -29,6 +31,14 @@ aspect_field transitive_count=0""".format(
         target = target,
     )
 
+def _flag_wins_impl(env, target):
+    asserts.equals(env, "icx", target[DxSubjectInfo].fields["cc.compiler"], "the target's extra_toolchains beat --extra_toolchains")
+
+_flag_wins_test = target_test(
+    _flag_wins_impl,
+    config_settings = {"//command_line_option:extra_toolchains": [str(Label("//cc/tests/fixtures/external_toolchain:icx_toolchain"))]},
+)
+
 def external_toolchain_tests(name):
     """Pins how --extra_toolchains cc toolchains are reported."""
     for subject, compiler, family, driver, abi, coverage, syntax_only in [
@@ -42,3 +52,4 @@ def external_toolchain_tests(name):
             subjects = [":" + subject],
             expected_observations = _expected(subject, compiler, "fake-%s-linux-gnu" % compiler, family, driver, abi, coverage, syntax_only),
         )
+    _flag_wins_test(name = name + "_flag_wins", size = "small", target_under_test = ":gcc_subject")

@@ -2,6 +2,7 @@ use core::num::NonZeroU32;
 use std::collections::BTreeMap;
 
 use crate::LcovError;
+use crate::parse::line_records;
 use crate::xml::{attribute, tags};
 use core::str::FromStr;
 
@@ -27,16 +28,13 @@ pub fn clover_to_lcov(xml: &str) -> Result<String, LcovError> {
             }
             "/file" => current = None,
             "line" if attribute(attrs, "type").as_deref() == Some("stmt") => {
-                let path = current
+                let lines = current
                     .as_ref()
+                    .and_then(|path| files.get_mut(path))
                     .ok_or_else(|| clover_error("line element outside a file"))?;
                 let num = number::<NonZeroU32>(attrs, "num")?.get();
                 let count = number(attrs, "count")?;
-                let hits = files
-                    .entry(path.clone())
-                    .or_default()
-                    .entry(num)
-                    .or_insert(0);
+                let hits = lines.entry(num).or_insert(0);
                 *hits = hits.saturating_add(count);
             }
             _ => {}
@@ -45,26 +43,7 @@ pub fn clover_to_lcov(xml: &str) -> Result<String, LcovError> {
     if files.is_empty() {
         return Err(clover_error("no file elements"));
     }
-    let mut out = String::new();
-    for (path, lines) in &files {
-        out.push_str("SF:");
-        out.push_str(path);
-        out.push('\n');
-        for (num, count) in lines {
-            out.push_str("DA:");
-            out.push_str(&num.to_string());
-            out.push(',');
-            out.push_str(&count.to_string());
-            out.push('\n');
-        }
-        let hit = lines.values().filter(|count| **count > 0).count();
-        out.push_str("LF:");
-        out.push_str(&lines.len().to_string());
-        out.push_str("\nLH:");
-        out.push_str(&hit.to_string());
-        out.push_str("\nend_of_record\n");
-    }
-    Ok(out)
+    Ok(line_records(&files))
 }
 
 fn clover_error(what: &str) -> LcovError {

@@ -1,25 +1,23 @@
-"""SQL dialect provider and suffix check for dx quality."""
+"""SQL dialects, their sqlfluff names, the dialect provider and the suffix check for dx quality."""
 
-SQL_DIALECTS = [
-    "bigquery",
-    "clickhouse",
-    "db2",
-    "db2i",
-    "hive",
-    "mariadb",
-    "mysql",
-    "n1ql",
-    "plsql",
-    "postgresql",
-    "redshift",
-    "singlestoredb",
-    "snowflake",
-    "spark",
-    "sqlite",
-    "transactsql",
-    "trino",
-    "tsql",
-]
+SQLFLUFF_DIALECTS = {
+    "bigquery": "bigquery",
+    "clickhouse": "clickhouse",
+    "db2": "db2",
+    "hive": "hive",
+    "mariadb": "mariadb",
+    "mysql": "mysql",
+    "plsql": "oracle",
+    "postgresql": "postgres",
+    "redshift": "redshift",
+    "snowflake": "snowflake",
+    "spark": "sparksql",
+    "sqlite": "sqlite",
+    "transactsql": "tsql",
+    "trino": "trino",
+}
+
+SQL_DIALECTS = sorted(SQLFLUFF_DIALECTS.keys())
 
 SqlDialectInfo = provider(
     doc = "The SQL dialect every source of one sql_library is formatted as.",

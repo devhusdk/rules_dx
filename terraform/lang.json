@@ -18,6 +18,9 @@
         "manifest": "*.tf",
         "lock": "terraform.lock.json",
         "state": ".terraform.lock.hcl",
+        "sources": [
+          "*.tf.json"
+        ],
         "extension": "@rules_dx//terraform:extensions.bzl",
         "tag": "lock",
         "hub": "dx_terraform_providers",

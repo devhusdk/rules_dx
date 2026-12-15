@@ -305,6 +305,41 @@ func TestLoadCrateReadAndParseFailures(t *testing.T) {
 	}
 }
 
+func TestCrateSourcesParseSharedModuleOnce(t *testing.T) {
+	files := map[string]string{
+		"a/tests/one.rs":        "#[cfg(test)]\nmod common;\n",
+		"a/tests/two.rs":        "mod common;\n",
+		"a/tests/common/mod.rs": "use helper::Thing;\n",
+	}
+	read, exists := memFS(files)
+	reads := map[string]int{}
+	sources := newCrateSources(func(p string) ([]byte, error) {
+		reads[p]++
+		return read(p)
+	})
+	one, err := sources.load("a/tests/one.rs", exists)
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := sources.load("a/tests/two.rs", exists)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := reads["a/tests/common/mod.rs"]; n != 1 {
+		t.Errorf("shared module read %d times, want 1", n)
+	}
+	shared := "a/tests/common/mod.rs"
+	if !one[shared].Uses[0].CfgTest || !one[shared].TestOnly {
+		t.Errorf("under #[cfg(test)] mod: %+v", one[shared])
+	}
+	if two[shared].Uses[0].CfgTest || two[shared].TestOnly || two[shared].HasCfgTest {
+		t.Errorf("one root's test context leaked into another: %+v", two[shared])
+	}
+	if _, err := sources.load("a/tests/missing.rs", exists); err == nil || !strings.Contains(err.Error(), "cannot read owned module a/tests/missing.rs") {
+		t.Errorf("read error = %v", err)
+	}
+}
+
 func TestLoadCrateDuplicateInclusionFails(t *testing.T) {
 	files := map[string]string{
 		"a/src/lib.rs":    "#[path = \"shared.rs\"] mod one; #[path = \"shared.rs\"] mod two;",

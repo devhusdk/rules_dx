@@ -15,6 +15,8 @@ type syntaxTree struct {
 	tree *ts.Tree
 	lang *ts.Language
 	src  []byte
+	base int
+	stop int
 	root syntaxNode
 }
 
@@ -23,14 +25,16 @@ type syntaxNode struct {
 	n *ts.Node
 }
 
-func parseSyntax(src []byte) (*syntaxTree, error) {
+func parseSyntax(src []byte) (*syntaxTree, error) { return parseRange(src, 0, len(src)) }
+
+func parseRange(src []byte, lo, hi int) (*syntaxTree, error) {
 	p := parserPool.Get().(*ts.Parser)
 	defer parserPool.Put(p)
-	tree, err := p.Parse(src)
+	tree, err := p.Parse(src[lo:hi])
 	if err != nil {
 		return nil, err
 	}
-	t := &syntaxTree{tree: tree, lang: rust.Language(), src: src}
+	t := &syntaxTree{tree: tree, lang: rust.Language(), src: src, base: lo, stop: hi}
 	t.root = syntaxNode{t: t, n: tree.RootNode()}
 	return t, nil
 }
@@ -41,9 +45,9 @@ func (n syntaxNode) valid() bool { return n.n != nil }
 
 func (n syntaxNode) kind() string { return n.n.Type(n.t.lang) }
 
-func (n syntaxNode) start() int { return int(n.n.StartByte()) }
+func (n syntaxNode) start() int { return n.t.base + int(n.n.StartByte()) }
 
-func (n syntaxNode) end() int { return int(n.n.EndByte()) }
+func (n syntaxNode) end() int { return n.t.base + int(n.n.EndByte()) }
 
 func (n syntaxNode) text() string { return string(n.t.src[n.start():n.end()]) }
 
@@ -151,7 +155,7 @@ func isDeclKeyword(kind string) bool {
 }
 
 func (n syntaxNode) unclosedItemTail() ([]syntaxNode, bool) {
-	if !n.n.IsError() || len(bytes.TrimSpace(n.t.src[n.end():])) != 0 {
+	if !n.n.IsError() || len(bytes.TrimSpace(n.t.src[n.end():n.t.stop])) != 0 {
 		return nil, false
 	}
 	kids := n.children()

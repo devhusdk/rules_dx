@@ -5,10 +5,10 @@ use crate::process::CommandExt as _;
 use crate::shell_script;
 use crate::{
     Finished, alive_lock_held, assert_alive_lock_released, assert_exit_code, assert_success,
-    assert_valid_json, expect_absent, expect_contains, fake_generate_bazel_path, for_each_parallel,
-    forking, holding, process_probe, read, read_json, resolve_runfiles, rlocation, rlocation_key,
-    rules_dx_source, rules_dx_version, run, run_within, snapshot_diff, starlark_const,
-    workflow_paths, write, write_at, write_json,
+    assert_valid_json, copy_tree, expect_absent, expect_contains, fake_generate_bazel_path,
+    for_each_parallel, forking, holding, process_probe, read, read_json, resolve_runfiles,
+    rlocation, rlocation_key, rules_dx_source, rules_dx_version, run, run_within, snapshot_diff,
+    starlark_const, workflow_paths, write, write_at, write_json,
 };
 #[cfg(unix)]
 use core::fmt::Write as _;
@@ -318,6 +318,30 @@ fn copy_test_logs_keeps_layout_and_returns_heads() {
     assert!(text.contains("javascript/cli/exit_codes_test/test.log"));
     assert!(text.contains("line 40") && !text.contains("line 41"));
     assert_eq!(copy_test_logs(&dir.path().join("missing"), &dest), "");
+}
+
+#[test]
+fn copy_tree_copies_nested_files_and_makes_read_only_ones_writable() {
+    let dir = dx_test_scratch::tempdir("dx-testing-copy-tree-");
+    let from = dir.path().join("from");
+    let locked = from.join("sub").join("locked.txt");
+    write(&locked, "locked\n");
+    write(&from.join("plain.txt"), "plain\n");
+    let mut permissions = fs::metadata(&locked).expect("stat").permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&locked, permissions).expect("make read-only");
+    let to = dir.path().join("to");
+    copy_tree(&from, &to);
+    let copied = to.join("sub").join("locked.txt");
+    assert_eq!(read(&copied), "locked\n");
+    assert_eq!(read(&to.join("plain.txt")), "plain\n");
+    assert!(
+        !fs::metadata(&copied)
+            .expect("stat")
+            .permissions()
+            .readonly()
+    );
+    dx_os_sys_core::fs::make_writable(&from);
 }
 
 #[test]
@@ -638,12 +662,4 @@ fn write_panics_when_the_parent_is_a_file() {
         .cloned()
         .expect("panic message");
     assert!(text.starts_with("mkdir "), "{text}");
-}
-
-#[test]
-fn write_creates_parents_and_read_reads_it_back() {
-    let dir = dx_test_scratch::tempdir("dx-testing-text-");
-    let path = dir.path().join("a/b/c.txt");
-    write(&path, "hello\n");
-    assert_eq!(read(&path), "hello\n");
 }

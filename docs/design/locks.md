@@ -59,7 +59,7 @@ dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosyste
 - `powershell` (powershell): `PSGallery.requirements.psd1`; none; `psgallery`.
 - `ansible` (ansible): `requirements.yml`; none; `ansible`.
 - `bicep` (bicep): `*.bicep`; none; `bicep`.
-- `terraform` (terraform): `*.tf`; `terraform.lock.json`, state `.terraform.lock.hcl`; resolver `@rules_dx//terraform/private/tools/lock`; `dx_terraform_providers`.
+- `terraform` (terraform): `*.tf` and `*.tf.json`; `terraform.lock.json`, state `.terraform.lock.hcl`; resolver `@rules_dx//terraform/private/tools/lock`; `dx_terraform_providers`.
 
 ## Manifest
 
@@ -70,6 +70,7 @@ dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosyste
 - A dependency set has one lock, next to its root manifest.
 - A resolver writes its own state file; no hub or Gazelle code reads it.
 - Only the lock step writes a lock or state file. The tree holds no `*.digests.json`.
+- A state file the resolver deletes is deleted from the set when the lock records its bytes; any other copy stops the lock step before it writes.
 - A dx class lock names every closure package with one exact version.
 
 ## dx lock schema

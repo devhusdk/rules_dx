@@ -73,6 +73,19 @@ mod tests {
         }
     }
 
+    struct DropsState;
+
+    impl Resolver for DropsState {
+        fn resolve(&self, scratch: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
+            fs::remove_file(scratch.set().join("fixture.state"))
+                .map_err(|error| Error::new(error.to_string()))?;
+            Ok(Resolution {
+                groups: BTreeMap::new(),
+                packages: Vec::new(),
+            })
+        }
+    }
+
     #[derive(Default)]
     struct Archives {
         asked: Mutex<Vec<String>>,
@@ -291,6 +304,58 @@ mod tests {
             run(&spec(), &args(set.path(), true), &registry, &archives),
             Ok(Outcome::Stale)
         );
+    }
+
+    #[test]
+    fn a_state_file_the_resolver_deletes_leaves_the_set() {
+        let (set, registry, archives) = (set(), registry(), Archives::default());
+        let _outcome =
+            run(&spec(), &args(set.path(), false), &registry, &archives).expect("first run");
+        fs::write(set.path().join("fixture.json"), "{}").expect("manifest");
+        assert_eq!(
+            run(&spec(), &args(set.path(), false), &DropsState, &archives),
+            Ok(Outcome::Written)
+        );
+        assert!(!set.path().join("fixture.state").exists());
+        let lock = Lock::from_json(&text(&set.path().join("fixture.lock.json"))).expect("lock");
+        assert_eq!(lock.inputs.keys().collect::<Vec<_>>(), ["fixture.json"]);
+        assert_eq!(
+            run(&spec(), &args(set.path(), true), &DropsState, &archives),
+            Ok(Outcome::Fresh)
+        );
+    }
+
+    #[test]
+    fn a_state_file_the_lock_did_not_write_is_never_deleted() {
+        let edited = set();
+        let _outcome = run(
+            &spec(),
+            &args(edited.path(), false),
+            &registry(),
+            &Archives::default(),
+        )
+        .expect("first run");
+        fs::write(edited.path().join("fixture.json"), "{}").expect("manifest");
+        let unlocked = dx_lock_testing::dir_with(&[("fixture.json", "{}")]);
+        for dir in [edited.path(), unlocked.path()] {
+            fs::write(dir.join("fixture.state"), "mine\n").expect("state");
+            let before = fs::read(dir.join("fixture.lock.json")).ok();
+            let error = run(
+                &spec(),
+                &args(dir, false),
+                &DropsState,
+                &Archives::default(),
+            )
+            .expect_err("a copy the lock does not record stops the run")
+            .to_string();
+            assert!(
+                error.contains("fixture.state: the resolver deleted this file")
+                    && error.contains("delete it if the set no longer needs it"),
+                "{error}"
+            );
+            assert_eq!(text(&dir.join("fixture.state")), "mine\n");
+            assert_eq!(fs::read(dir.join("fixture.lock.json")).ok(), before);
+        }
     }
 
     #[test]

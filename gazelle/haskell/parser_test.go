@@ -13,10 +13,23 @@ func TestParseImports(t *testing.T) {
 		"-- import Commented\n" +
 		"{- import Block\n{- nested -} import Block2 -}\n" +
 		"import Local\n"
-	got := ParseImports([]byte(src))
+	got := Parse([]byte(src))
 	want := []string{"Data.List", "Data.Map", "Local", "Util.Text"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
+	if !reflect.DeepEqual(got.Imports, want) || got.Main {
+		t.Fatalf("got %+v, want imports %v and no main", got, want)
+	}
+}
+
+func TestParseImportsAtLayoutColumn(t *testing.T) {
+	for src, want := range map[string][]string{
+		"module Lib (\n    run\n  ) where\n\n  import Data.Map (Map)\n  import qualified Util.Text as T\n\n  run = 1\n": {"Data.Map", "Util.Text"},
+		"{-# LANGUAGE CPP #-}\nmodule Lib where\n#if FOO\n  import A\n#endif\n  import B\n":                             {"A", "B"},
+		"module Lib where {\nimport A;\nimport B\n}\n":                                                                  {"A", "B"},
+		"#!/usr/bin/env runghc\n  import A\n  main = pure ()\n":                                                         {"A"},
+	} {
+		if got := Parse([]byte(src)).Imports; !reflect.DeepEqual(got, want) {
+			t.Errorf("Parse(%q).Imports = %v, want %v", src, got, want)
+		}
 	}
 }
 
@@ -36,13 +49,23 @@ func TestParseModule(t *testing.T) {
 
 func TestDefinesMain(t *testing.T) {
 	for src, want := range map[string]bool{
-		"module Main where\n":               true,
-		"main :: IO ()\nmain = pure ()":     true,
-		"module Greet where\n-- main = 1\n": false,
-		"module Greet where\nmainly = 1\n":  false,
+		"module Main where\n":                                                    true,
+		"module Main (main) where\n":                                             true,
+		"module Main.Utils where\nx = 1\n":                                       false,
+		"module Main_ where\nx = 1\n":                                            false,
+		"main :: IO ()\nmain = pure ()":                                          true,
+		"module Greet where\n-- main = 1\n":                                      false,
+		"module Greet where\nmainly = 1\n":                                       false,
+		"module App where\nopen = \"{-\"\nmain :: IO ()\nmain = putStrLn open\n": true,
+		"module App where\npair = ('\"', \"{-\")\nmain = pure ()\n":              true,
+		"module App where\ngreet = \"a\\\n  \\{-\"\nmain = pure ()\n":            true,
+		"x' = 'a'\nmain = pure ()\n":                                             true,
+		"module App where\n  import Data.List\n  main = pure ()\n":               true,
+		"module Lib where\nrun = go\n  where\n    main = pure ()\n":              false,
+		"module Lib where\n  run = go\n    where\n      main = pure ()\n":        false,
 	} {
-		if got := DefinesMain([]byte(src)); got != want {
-			t.Errorf("DefinesMain(%q) = %v, want %v", src, got, want)
+		if got := Parse([]byte(src)).Main; got != want {
+			t.Errorf("Parse(%q).Main = %v, want %v", src, got, want)
 		}
 	}
 }

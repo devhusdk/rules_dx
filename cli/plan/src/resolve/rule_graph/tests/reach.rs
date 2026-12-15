@@ -377,3 +377,21 @@ fn exact_scopes_take_a_rule_named_like_a_pattern_as_that_rule() {
         ["//a:all", "//a:lib", "//a:t", "//b:bin", "//c:uses_suite"]
     );
 }
+
+#[test]
+fn toolchains_among_reached_rules_are_the_toolchains_the_seeds_reach() {
+    let graph = graph(&[
+        graph_rule_of_kind("//tc:impl", "cc_toolchain", &["//tc:wrapper.sh"], &[]),
+        graph_rule_of_kind("//tc:linux", "toolchain", &["//tc:impl"], &[]),
+        graph_rule_of_kind("//tc:other", "toolchain", &["//tc:unrelated"], &[]),
+        graph_rule_of_kind("//app:bin", "cc_binary", &["//tc:linux"], &[]),
+    ]);
+    let seeds = strings(&["//tc:wrapper.sh"]);
+    let reached = graph.reached_rules(&seeds);
+    let among: Vec<&String> = graph.of_kind(&reached, "toolchain").collect();
+    assert_eq!(among, ["//tc:linux"]);
+    assert_eq!(
+        graph.reached_of_kind(&seeds, |kind| kind == "toolchain"),
+        ["//tc:linux"]
+    );
+}

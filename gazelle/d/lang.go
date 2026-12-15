@@ -1,6 +1,7 @@
 package d
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -82,10 +83,12 @@ func (d *dubConfig) importRootOf(rel string) (string, bool) {
 
 type dLang struct {
 	*common.SingleLang
+	declared map[string]string
 }
 
 func NewLanguage() language.Language {
-	return &dLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
+	l := &dLang{declared: make(map[string]string)}
+	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          dKinds,
@@ -97,8 +100,14 @@ func NewLanguage() language.Language {
 		IsImportSource: isSupported,
 		IsStdLib:       IsStdLib,
 		UnresolvedHint: unresolvedHint,
-		Generate:       generateRules,
-	})}
+		Generate:       l.generateRules,
+	})
+	return l
+}
+
+func (l *dLang) Before(ctx context.Context) {
+	clear(l.declared)
+	l.SingleLang.Before(ctx)
 }
 
 func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
@@ -111,15 +120,11 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 		if !isSupported(src) {
 			continue
 		}
-		content, err := common.ReadSource(filepath.Join(filepath.Dir(f.Path), filepath.FromSlash(src)))
-		if err != nil {
+		declared, ok := l.declaredModule(filepath.Join(filepath.Dir(f.Path), filepath.FromSlash(src)))
+		if !ok {
 			continue
 		}
-		info, err := Analyze(content)
-		if err != nil {
-			continue
-		}
-		module, err := ModuleOf(f.Pkg, path.Base(src), info.Module)
+		module, err := ModuleOf(f.Pkg, path.Base(src), declared)
 		if err != nil || seen[module] {
 			continue
 		}
@@ -129,39 +134,106 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 	return specs
 }
 
+func (l *dLang) declaredModule(file string) (string, bool) {
+	if module, ok := l.declared[file]; ok {
+		delete(l.declared, file)
+		return module, true
+	}
+	content, err := common.ReadSource(file)
+	if err != nil {
+		return "", false
+	}
+	info, err := Analyze(content)
+	return info.Module, err == nil
+}
+
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func DirTargetName(dir string) (string, error) { return common.DirTargetName(dir) }
 
-func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+type dirSources struct {
+	dir      string
+	files    map[string]readResult
+	analyses map[string]analysis
+}
+
+type readResult struct {
+	content []byte
+	err     error
+}
+
+type analysis struct {
+	info Info
+	err  error
+}
+
+func newDirSources(dir string) *dirSources {
+	return &dirSources{dir: dir, files: map[string]readResult{}, analyses: map[string]analysis{}}
+}
+
+func (s *dirSources) read(file string) ([]byte, error) {
+	r, ok := s.files[file]
+	if !ok {
+		r.content, r.err = common.ReadSource(filepath.Join(s.dir, file))
+		s.files[file] = r
+	}
+	return r.content, r.err
+}
+
+func (s *dirSources) analyze(content []byte) (Info, error) {
+	a, ok := s.analyses[string(content)]
+	if !ok {
+		a.info, a.err = Analyze(content)
+		s.analyses[string(content)] = a
+	}
+	return a.info, a.err
+}
+
+func (s *dirSources) declaredModules(into map[string]string) {
+	for file, r := range s.files {
+		if r.err != nil {
+			continue
+		}
+		if a, ok := s.analyses[string(r.content)]; ok && a.err == nil {
+			into[filepath.Join(s.dir, file)] = a.info.Module
+		}
+	}
+}
+
+func (l *dLang) generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	dub := dubOf(args.Config)
 	dubRoot, underDub := dub.importRootOf(args.Rel)
+	srcs := newDirSources(args.Dir)
+	defer srcs.declaredModules(l.declared)
 	var mains map[string][]byte
 	if !(dubRoot == args.Rel && underDub && dub.project.TargetType == "executable") {
-		mains = mainFiles(args)
+		mains = mainFiles(args, srcs)
 	}
-	res := generateDir(args, kinds, rep, mains)
+	res := generateDir(args, kinds, rep, mains, srcs)
 	if rep.Failed() {
 		return res
 	}
-	return addBinariesAndTest(args, res, mains, rep)
+	return addBinariesAndTest(args, res, mains, srcs, rep)
 }
 
-func mainFiles(args language.GenerateArgs) map[string][]byte {
+func mainFiles(args language.GenerateArgs, srcs *dirSources) map[string][]byte {
 	mains := make(map[string][]byte)
 	for _, file := range args.RegularFiles {
 		if !isSupported(file) {
 			continue
 		}
-		content, err := common.ReadSource(filepath.Join(args.Dir, file))
-		if err == nil && !IsForeign(content) && DefinesMain(content) {
+		content, err := srcs.read(file)
+		if err != nil || IsForeign(content) {
+			continue
+		}
+		if info, _ := srcs.analyze(content); info.DefinesMain {
 			mains[file] = content
 		}
 	}
 	return mains
 }
 
-func addBinariesAndTest(args language.GenerateArgs, res language.GenerateResult, mains map[string][]byte, rep common.Reporter) language.GenerateResult {
+func addBinariesAndTest(args language.GenerateArgs, res language.GenerateResult, mains map[string][]byte, srcs *dirSources, rep common.Reporter) language.GenerateResult {
 	var lib *rule.Rule
 	var libImports []string
 	if len(res.Gen) > 0 {
@@ -175,7 +247,7 @@ func addBinariesAndTest(args language.GenerateArgs, res language.GenerateResult,
 	}
 	sort.Strings(files)
 	for _, file := range files {
-		info, err := Analyze(mains[file])
+		info, err := srcs.analyze(mains[file])
 		var root string
 		if err == nil {
 			root, err = ImportRoot(args.Rel, file, info.Module)
@@ -197,7 +269,7 @@ func addBinariesAndTest(args language.GenerateArgs, res language.GenerateResult,
 		desired[BinaryKind+"\x00"+r.Name()] = true
 	}
 	if lib != nil && lib.Kind() == LibraryKind {
-		if test, imports := libraryTest(args, lib, libImports); test != nil {
+		if test, imports := libraryTest(args, lib, libImports, srcs); test != nil {
 			res.Gen = append(res.Gen, test)
 			res.Imports = append(res.Imports, common.WrapImportSet(imports))
 			desired[TestKind+"\x00"+test.Name()] = true
@@ -207,15 +279,15 @@ func addBinariesAndTest(args language.GenerateArgs, res language.GenerateResult,
 	return res
 }
 
-func libraryTest(args language.GenerateArgs, lib *rule.Rule, imports []string) (*rule.Rule, []string) {
+func libraryTest(args language.GenerateArgs, lib *rule.Rule, imports []string, srcs *dirSources) (*rule.Rule, []string) {
 	own := make(map[string]bool)
 	tested := false
 	for _, src := range lib.AttrStrings("srcs") {
-		content, err := common.ReadSource(filepath.Join(args.Dir, src))
+		content, err := srcs.read(src)
 		if err != nil {
 			continue
 		}
-		info, err := Analyze(content)
+		info, err := srcs.analyze(content)
 		if err != nil {
 			continue
 		}
@@ -274,7 +346,7 @@ func generatedShape(build *rule.File, r *rule.Rule) bool {
 	return false
 }
 
-func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter, mains map[string][]byte) language.GenerateResult {
+func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter, mains map[string][]byte, srcs *dirSources) language.GenerateResult {
 	root := "."
 	dub := dubOf(args.Config)
 	dubRoot, underDub := dub.importRootOf(args.Rel)
@@ -286,13 +358,12 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 			if !isSupported(file) || mains[file] != nil {
 				return false
 			}
-			content, err := common.ReadSource(filepath.Join(args.Dir, file))
+			content, err := srcs.read(file)
 			return err != nil || !IsForeign(content)
 		},
-		DirName:      DirTargetName,
-		ParsePackage: func([]byte) (string, error) { return "", nil },
+		DirName: DirTargetName,
 		DefinesMain: func(content []byte) bool {
-			if !DefinesMain(content) {
+			if info, _ := srcs.analyze(content); !info.DefinesMain {
 				return false
 			}
 			if binary {
@@ -301,14 +372,17 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 			}
 			return true
 		},
-		MainRule:     "d_binary",
-		MainPhrase:   "sources with a main function",
-		ParseImports: ParseImports,
-		IsStdLib:     IsStdLib,
-		OrderSrcs: func(_ string, sources []string, contents map[string][]byte) ([]string, error) {
+		MainRule:   "d_binary",
+		MainPhrase: "sources with a main function",
+		ParseImports: func(content []byte) []string {
+			info, _ := srcs.analyze(content)
+			return info.Imports
+		},
+		IsStdLib: IsStdLib,
+		OrderSrcs: func(_ string, sources []string, contents map[string][]byte, _ map[string]common.ParsedSource) ([]string, error) {
 			declared := make(map[string]string, len(sources))
 			for _, src := range sources {
-				info, err := Analyze(contents[src])
+				info, err := srcs.analyze(contents[src])
 				if err != nil {
 					return nil, fmt.Errorf("%s: %v; fix it, or write this d_library by hand and add # gazelle:exclude %s", src, err, src)
 				}
@@ -328,7 +402,7 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 			if isBinary {
 				r.SetKind(BinaryKind)
 			}
-			return trackStringImports(r, files, contents, args.File)
+			return trackStringImports(r, files, contents, args.File, srcs)
 		},
 		Wrap: common.WrapImportSet,
 	}, rep)
@@ -345,7 +419,7 @@ func checkDubRoot(rel, dubRoot, root string) error {
 	return nil
 }
 
-func trackStringImports(r *rule.Rule, files []string, contents map[string][]byte, build *rule.File) error {
+func trackStringImports(r *rule.Rule, files []string, contents map[string][]byte, build *rule.File, srcs *dirSources) error {
 	tracked := make(map[string]bool)
 	for _, src := range r.AttrStrings("srcs") {
 		tracked[src] = true
@@ -354,7 +428,7 @@ func trackStringImports(r *rule.Rule, files []string, contents map[string][]byte
 	for _, file := range files {
 		present[file] = true
 	}
-	genOuts := genruleOutputs(build)
+	genOuts := common.GenruleOutputs(build)
 	sources := make([]string, 0, len(contents))
 	for src := range contents {
 		sources = append(sources, src)
@@ -362,11 +436,14 @@ func trackStringImports(r *rule.Rule, files []string, contents map[string][]byte
 	sort.Strings(sources)
 	extra := make(map[string]bool)
 	for _, src := range sources {
-		refs, err := ParseStringImports(contents[src])
+		info, err := srcs.analyze(contents[src])
+		if err == nil {
+			err = info.StringImportErr
+		}
 		if err != nil {
 			return fmt.Errorf("%s: %v; use a string literal or write this d_library by hand and add # gazelle:exclude", src, err)
 		}
-		for _, raw := range refs {
+		for _, raw := range info.StringImports {
 			ref := path.Clean(raw)
 			switch {
 			case strings.ContainsAny(ref, "/\\"):
@@ -394,21 +471,6 @@ func trackStringImports(r *rule.Rule, files []string, contents map[string][]byte
 	sort.Strings(names)
 	r.SetAttr("string_srcs", names)
 	return nil
-}
-
-func genruleOutputs(build *rule.File) map[string]bool {
-	outs := make(map[string]bool)
-	if build == nil {
-		return outs
-	}
-	for _, r := range build.Rules {
-		if r.Kind() == "genrule" {
-			for _, out := range r.AttrStrings("outs") {
-				outs[out] = true
-			}
-		}
-	}
-	return outs
 }
 
 func existingStringSrcs(build *rule.File, name string) []string {

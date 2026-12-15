@@ -33,6 +33,15 @@ pub struct BundleTool {
     pub name: String,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct GuardConsumer {
+    pub commands: Vec<String>,
+    pub consumer: Value,
+    pub langs: Vec<String>,
+    pub marks: BTreeSet<String>,
+    pub resolvers: Vec<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Recorded {
@@ -137,16 +146,10 @@ pub fn bundle_tools(text: &str) -> Result<Vec<BundleTool>, String> {
 
 #[inline]
 #[must_use]
-pub fn command_roots(repo: &str, langs: &[&str]) -> Vec<String> {
-    dx_families::COMMAND_TARGETS
+pub fn command_roots(repo: &str, labels: &[String]) -> Vec<String> {
+    labels
         .iter()
-        .copied()
-        .chain(
-            langs
-                .iter()
-                .flat_map(|lang| dx_families::language_commands(lang)),
-        )
-        .map(|label| format!("{repo}//{}", dx_families::repo_relative(label)))
+        .map(|label| format!("{repo}//{label}"))
         .collect()
 }
 
@@ -306,6 +309,39 @@ pub fn guard_aspects(
 }
 
 #[inline]
+pub fn guard_consumer(text: &str) -> Result<GuardConsumer, String> {
+    let json: Value =
+        serde_json::from_str(text).map_err(|error| format!("guard consumer: {error}"))?;
+    let strings = |key: &str| -> Result<Vec<String>, String> {
+        json.get(key)
+            .and_then(Value::as_array)
+            .ok_or_else(|| format!("guard consumer: no `{key}` list"))?
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| format!("guard consumer: a `{key}` entry is not a string"))
+            })
+            .collect()
+    };
+    let langs = strings("langs")?;
+    if langs.is_empty() {
+        return Err("guard consumer: `langs` names no language".to_owned());
+    }
+    Ok(GuardConsumer {
+        commands: strings("commands")?,
+        consumer: json
+            .get("consumer")
+            .filter(|consumer| consumer.is_object())
+            .cloned()
+            .ok_or("guard consumer: no `consumer` object")?,
+        langs,
+        marks: strings("marks")?.into_iter().collect(),
+        resolvers: strings("resolvers")?,
+    })
+}
+
+#[inline]
 #[must_use]
 pub fn java_binary_only(lines: &BTreeSet<String>) -> bool {
     lines
@@ -441,17 +477,6 @@ pub fn recorded_rules_dx_inputs(text: &str) -> BTreeMap<String, Recorded> {
 pub fn release_platform(key: &str) -> Option<(&str, &str)> {
     let (os, cpu) = key.split_once('_')?;
     Some((os, if cpu == "arm64" { "aarch64" } else { cpu }))
-}
-
-#[inline]
-#[must_use]
-pub fn resolver_roots(langs: &[&str]) -> Vec<String> {
-    let roots: BTreeSet<String> = langs
-        .iter()
-        .copied()
-        .flat_map(dx_families::resolvers)
-        .collect();
-    roots.into_iter().collect()
 }
 
 #[inline]
@@ -667,7 +692,7 @@ mod tests {
         let list = allowlist(include_str!("prebuilt_guard_allowlist.txt")).unwrap();
 
         assert!(
-            command_roots("@@rules_dx+", &["go"])
+            command_roots("@@rules_dx+", &["go/private/tools:go".to_owned()])
                 .contains(&"@@rules_dx+//go/private/tools:go".to_owned())
         );
         let nested = compiled_binaries(
@@ -767,26 +792,16 @@ mod tests {
     }
 
     #[test]
-    fn command_roots_name_the_shared_and_language_targets() {
+    fn command_roots_put_the_repo_before_each_label() {
+        let labels = ["dx:generate".to_owned(), "go/private/tools:go".to_owned()];
         assert_eq!(
-            command_roots("@rules_dx", &["go", "rust"]),
+            command_roots("@@rules_dx+", &labels),
             [
-                "@rules_dx//dx:generate",
-                "@rules_dx//dx:generate_check",
-                "@rules_dx//deploy/private/release/cosign:cosign",
-                "@rules_dx//core/quality/artifacts:gitleaks",
-                "@rules_dx//core/quality/artifacts:trivy",
-                "@rules_dx//dx/launch:dx",
-                "@rules_dx//dx:env",
-                "@rules_dx//dx:codegen",
-                "@rules_dx//tools/docs/site/mdbook:scope_tools",
-                "@rules_dx//go/private/tools:go",
-                "@rules_dx//go/private/ide:gopackagesdriver",
-                "@rules_dx//rust/private/ide:discover",
-                "@rules_dx//rust/private/ide:flycheck",
+                "@@rules_dx+//dx:generate",
+                "@@rules_dx+//go/private/tools:go"
             ]
         );
-        assert!(command_roots("", &[]).contains(&"//dx/launch:dx".to_owned()));
+        assert_eq!(command_roots("", &labels[..1]), ["//dx:generate"]);
     }
 
     #[test]
@@ -847,6 +862,30 @@ mod tests {
             ]
         );
         assert_eq!(foreign_docs_labels(cquery, &["kotlin"]), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn guard_consumer_reads_the_generated_table() {
+        let table = r#"{"commands": ["dx:env"], "consumer": {"files": {}}, "langs": ["go"],
+            "marks": [".go", ".bazel", ".go"], "resolvers": []}"#;
+        let guard = guard_consumer(table).expect("guard consumer table");
+        assert_eq!(guard.commands, ["dx:env"]);
+        assert_eq!(guard.langs, ["go"]);
+        assert_eq!(
+            guard.marks,
+            BTreeSet::from([".bazel".to_owned(), ".go".to_owned()])
+        );
+        assert!(guard.resolvers.is_empty());
+        assert!(guard.consumer.get("files").is_some());
+        let no_langs = table.replace(r#"["go"]"#, "[]");
+        assert_eq!(
+            guard_consumer(&no_langs),
+            Err("guard consumer: `langs` names no language".to_owned())
+        );
+        assert_eq!(
+            guard_consumer(r#"{"langs": ["go"], "commands": [1]}"#),
+            Err("guard consumer: a `commands` entry is not a string".to_owned())
+        );
     }
 
     #[test]
@@ -1031,21 +1070,6 @@ mod tests {
             target_repo("runtime", "macos_arm64").as_deref(),
             Some("rules_dx++dx_prebuilt+dx_runtime_prebuilt_macos_aarch64")
         );
-    }
-
-    #[test]
-    fn resolver_roots_name_the_hub_resolvers_of_the_languages() {
-        assert_eq!(
-            resolver_roots(&["go", "zig", "perl", "d", "zig", "dart", "csharp"]),
-            [
-                "@rules_dx//csharp/private/tools/lock",
-                "@rules_dx//d/private/tools/lock",
-                "@rules_dx//dart/private/tools/lock",
-                "@rules_dx//perl/private/tools/lock",
-                "@rules_dx//zig/private/tools/lock",
-            ]
-        );
-        assert_eq!(resolver_roots(&["go", "kotlin"]), Vec::<String>::new());
     }
 
     #[test]

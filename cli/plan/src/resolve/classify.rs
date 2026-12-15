@@ -388,7 +388,7 @@ mod tests {
 
     use crate::resolve::FakeQuery;
     use crate::resolve::NeverQuery;
-    use dx_testing::cli::{graph_rule, graph_stdout, strings};
+    use dx_testing::cli::{graph_rule, graph_rule_with_aspect, graph_stdout, strings};
 
     fn file_label(workspace: &Path, rel: &str, scope: &str) -> Result<String, ResolveError> {
         PackageCache::default().file_label(workspace, rel, scope)
@@ -507,7 +507,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_shared_with_manual_fixtures_scopes_to_its_regular_owners() {
+    fn a_file_scope_skips_manual_fixtures_that_carry_the_file_only_through_an_aspect() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-file-manual-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "tool/BUILD.bazel", "").unwrap();
@@ -516,16 +516,23 @@ mod tests {
         write(&workspace, "fixtures/only_manual.py", "x = 1\n").unwrap();
         let query = || {
             FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
-                graph_rule("//lib:compile", &["//tool:driver.escript"], &[]),
-                graph_rule(
+                graph_rule_with_aspect("//lib:compile", &[], &["//tool:driver.escript"], &[]),
+                graph_rule_with_aspect(
                     "//fixtures:bad_config_subject",
+                    &[],
                     &["//tool:driver.escript"],
                     &["manual"],
                 ),
-                graph_rule(
+                graph_rule_with_aspect(
                     "//fixtures:opted_in",
+                    &[],
                     &["//tool:driver.escript"],
                     &["dx-clippy-all-hosts"],
+                ),
+                graph_rule(
+                    "//fixtures:driver_test",
+                    &["//tool:driver.escript"],
+                    &["manual"],
                 ),
                 graph_rule(
                     "//fixtures:negative",
@@ -543,8 +550,12 @@ mod tests {
         .expect("resolve");
         assert_eq!(
             got.targets,
-            strings(&["//fixtures:opted_in", "//lib:compile"]),
-            "a manual fixture that only carries the tool is not selected"
+            strings(&[
+                "//fixtures:driver_test",
+                "//fixtures:opted_in",
+                "//lib:compile"
+            ]),
+            "a manual fixture that only carries the tool through an aspect is not selected"
         );
         let only = resolve(
             &strings(&["fixtures/only_manual.py"]),
@@ -568,11 +579,12 @@ mod tests {
         assert_eq!(
             both.targets,
             strings(&[
+                "//fixtures:driver_test",
                 "//fixtures:negative",
                 "//fixtures:opted_in",
                 "//lib:compile"
             ]),
-            "the manual fallback is per file"
+            "each file keeps its own owners"
         );
     }
 

@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use dx_nested as nested;
+use dx_nested_core as nested;
 use nested::record;
 use std::env;
 use std::fs;

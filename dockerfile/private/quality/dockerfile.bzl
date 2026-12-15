@@ -1,6 +1,6 @@
 """Dockerfile real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
 
 TOOLS = {
     "hadolint": {
@@ -33,14 +33,9 @@ HOOK_ORDER = []
 
 HOOKS = {}
 
-def _hadolint_hook(_target, _ctx, _resolved, _capability, _what, _shared):
-    return real_context()
-
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
-    hook_order = ["hadolint"],
-    context_hooks = {"hadolint": _hadolint_hook},
 )
 
 MEMBER = real_member(_CFG)

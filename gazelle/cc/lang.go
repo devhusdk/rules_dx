@@ -108,16 +108,17 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if args.Config != nil && common.IsErlangNifDir(args.Config.RepoRoot, args.Rel) {
 		return language.GenerateResult{}
 	}
-	res := generateCc(args, owned, rep)
-	cuda := generateCuda(args, rep)
+	parsed := lexCache{}
+	res := generateCc(args, owned, parsed, rep)
+	cuda := generateCuda(args, parsed, rep)
 	res.Gen = append(res.Gen, cuda.Gen...)
 	res.Imports = append(res.Imports, cuda.Imports...)
 	res.Empty = append(res.Empty, cuda.Empty...)
 	return res
 }
 
-func qtLibraryAttrs(r *rule.Rule, contents map[string][]byte) error {
-	modules, err := QtModules(contents)
+func qtLibraryAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) error {
+	modules, err := qtModules(parsed, contents)
 	if err != nil {
 		return err
 	}
@@ -126,7 +127,7 @@ func qtLibraryAttrs(r *rule.Rule, contents map[string][]byte) error {
 	}
 	var hdrs, moc []string
 	for _, h := range r.AttrStrings("hdrs") {
-		if DefinesQtMeta(contents[h]) {
+		if parsed.get(contents[h]).definesQtMeta() {
 			moc = append(moc, h)
 		} else {
 			hdrs = append(hdrs, h)
@@ -143,7 +144,17 @@ func qtLibraryAttrs(r *rule.Rule, contents map[string][]byte) error {
 	return nil
 }
 
-func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+func (l lexed) resolvableIncludes(c *config.Config) []string {
+	imports := slices.Clone(l.quoted)
+	for _, inc := range l.systems {
+		if common.MappedByOverride(c, languageName, inc.Path) && !slices.Contains(imports, inc.Path) {
+			imports = append(imports, inc.Path)
+		}
+	}
+	return imports
+}
+
+func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, parsed lexCache, rep common.Reporter) language.GenerateResult {
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -152,19 +163,10 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep 
 		IsHeader:     func(name string) bool { return IsHeader(name) && !IsTestSource(name) },
 		IsMainFile:   IsSource,
 		DirName:      DirTargetName,
-		CheckPackage: false,
-		DefinesMain:  DefinesMain,
+		DefinesMain:  func(content []byte) bool { return parsed.get(content).main },
 		MainRule:     "cc_binary",
 		MainPhrase:   "main-defining sources",
-		ParseImports: func(content []byte) []string {
-			imports := ParseQuotedIncludes(content)
-			for _, inc := range ParseSystemIncludes(content) {
-				if common.MappedByOverride(args.Config, languageName, inc.Path) && !slices.Contains(imports, inc.Path) {
-					imports = append(imports, inc.Path)
-				}
-			}
-			return imports
-		},
+		ParseImports: func(content []byte) []string { return parsed.get(content).resolvableIncludes(args.Config) },
 		MakeRule: func(name string, sources []string, headers []string) *rule.Rule {
 			r := rule.NewRule(LibraryKind, name)
 			if len(sources) > 0 {
@@ -175,13 +177,11 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep 
 			}
 			return r
 		},
-		Extend: func(r *rule.Rule, files []string, contents map[string][]byte) error {
-			if err := androidAttrs(r, files, contents); err != nil {
-				return err
-			}
-			if usesQt(contents) {
+		Extend: func(r *rule.Rule, _ []string, contents map[string][]byte) error {
+			androidAttrs(r, parsed, contents)
+			if usesQt(parsed, contents) {
 				r.SetKind(QtLibraryKind)
-				if err := qtLibraryAttrs(r, contents); err != nil {
+				if err := qtLibraryAttrs(r, parsed, contents); err != nil {
 					return err
 				}
 			}
@@ -190,15 +190,16 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep 
 		Tests: &common.TestSpec{
 			Kind:     TestKind,
 			AltKinds: []string{QtTestKind},
-			Make: func(name, src string, content []byte) (*rule.Rule, error) {
+			Make: func(name, src string, content []byte, _ common.ParsedSource) (*rule.Rule, error) {
 				kind := TestKind
-				if usesQt(map[string][]byte{src: content}) {
+				one := map[string][]byte{src: content}
+				if usesQt(parsed, one) {
 					kind = QtTestKind
 				}
 				r := rule.NewRule(kind, name)
 				r.SetAttr("srcs", []string{src})
 				if kind == QtTestKind {
-					modules, err := QtModules(map[string][]byte{src: content})
+					modules, err := qtModules(parsed, one)
 					if err != nil {
 						return nil, err
 					}

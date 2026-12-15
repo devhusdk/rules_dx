@@ -53,13 +53,6 @@ impl fmt::Display for JsonError {
 
 impl Error for JsonError {}
 
-impl From<JsonError> for String {
-    #[inline]
-    fn from(error: JsonError) -> Self {
-        error.to_string()
-    }
-}
-
 #[inline]
 pub fn field<'obj>(
     object: &'obj Map<String, Value>,
@@ -196,14 +189,5 @@ mod tests {
                 "T 'm' holds a non-string".to_owned()
             )
         );
-    }
-
-    #[test]
-    fn string_error_keeps_the_text() {
-        let text: String = field(&object(), "zz", "T")
-            .map(|_| ())
-            .map_err(String::from)
-            .unwrap_err();
-        assert_eq!(text, "T has no 'zz'");
     }
 }

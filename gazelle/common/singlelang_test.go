@@ -456,6 +456,62 @@ func TestGenerateExtendErrorRecordsAFailure(t *testing.T) {
 	}
 }
 
+func TestGenerateExtendSkipsHandwrittenMainFiles(t *testing.T) {
+	for name, binary := range map[string]string{
+		"srcs": `dot_binary(name = "tool", srcs = ["Tool.dot"])`,
+		"main": `dot_binary(name = "tool", main = "Tool.dot")`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var seen []string
+			spec := dotSpec()
+			spec.Generate = func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+				return GenerateSingleDir(args, kinds, SingleDirSpec{
+					LanguageName: dotLanguage,
+					LibraryKind:  dotKind,
+					IsSource:     func(name string) bool { return HasExt(name, []string{".dot"}) },
+					DirName:      DirTargetName,
+					DefinesMain:  func(content []byte) bool { return strings.HasPrefix(string(content), "main") },
+					MainRule:     "dot_binary",
+					MainPhrase:   "main sources",
+					ParseImports: func([]byte) []string { return nil },
+					Extend: func(_ *rule.Rule, _ []string, contents map[string][]byte) error {
+						for file := range contents {
+							seen = append(seen, file)
+						}
+						return nil
+					},
+					Wrap: WrapImportSet,
+				}, rep)
+			}
+			l := NewSingleLang(spec)
+			root := t.TempDir()
+			dotFile(t, root, "pkg/demo/Demo.dot", "graph\n")
+			dotFile(t, root, "pkg/demo/Tool.dot", "main embeds tool.txt\n")
+			dotFile(t, root, "pkg/demo/tool.txt", "payload\n")
+			file, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(binary+"\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := l.GenerateRules(language.GenerateArgs{
+				Config:       &config.Config{RepoRoot: root},
+				Dir:          filepath.Join(root, "pkg", "demo"),
+				Rel:          "pkg/demo",
+				File:         file,
+				RegularFiles: []string{"Demo.dot", "Tool.dot", "tool.txt"},
+			})
+			if l.Failed() || len(result.Gen) != 1 {
+				t.Fatalf("generated %d rules (failed=%v), want 1", len(result.Gen), l.Failed())
+			}
+			if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "Demo.dot" {
+				t.Errorf("srcs = %q, want Demo.dot", got)
+			}
+			if strings.Join(seen, ",") != "Demo.dot" {
+				t.Errorf("Extend saw %v, want only the library source Demo.dot", seen)
+			}
+		})
+	}
+}
+
 func TestGenerateSingleFileRecordsAFailurePerPlan(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -1178,8 +1234,8 @@ filegroup(name = "other")
 	if got := empties(MergeStaleOwned(file, gen, kinds, nil)); got != want {
 		t.Errorf("MergeStaleOwned(nil) empties = %q, want %q", got, want)
 	}
-	if got := empties(MergeStale(file, gen, kinds)); got != want {
-		t.Errorf("MergeStale empties = %q, want %q", got, want)
+	if got := empties(MergeStaleOwned(file, gen, kinds, nil)); got != want {
+		t.Errorf("MergeStaleOwned empties = %q, want %q", got, want)
 	}
 }
 
@@ -1194,9 +1250,9 @@ dot_library(name = "stale", srcs = ["gone.dot"])
 		t.Fatal(err)
 	}
 	kinds := map[string]rule.KindInfo{dotKind: LibraryKindInfo()}
-	result := MergeStale(file, language.GenerateResult{}, kinds)
+	result := MergeStaleOwned(file, language.GenerateResult{}, kinds, nil)
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "stale" {
-		t.Errorf("MergeStale empties = %v, want only the stale rule", result.Empty)
+		t.Errorf("MergeStaleOwned empties = %v, want only the stale rule", result.Empty)
 	}
 }
 
@@ -1214,9 +1270,9 @@ dot_library(name = "stale", srcs = ["gone.dot"])
 		t.Fatal(err)
 	}
 	kinds := map[string]rule.KindInfo{dotKind: LibraryKindInfo()}
-	result := MergeStale(file, language.GenerateResult{}, kinds)
+	result := MergeStaleOwned(file, language.GenerateResult{}, kinds, nil)
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "stale" {
-		t.Errorf("MergeStale empties = %v, want only the stale rule", result.Empty)
+		t.Errorf("MergeStaleOwned empties = %v, want only the stale rule", result.Empty)
 	}
 }
 

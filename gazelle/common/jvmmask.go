@@ -23,15 +23,151 @@ var fStyleComments = []blockComment{
 }
 
 func MaskCSharpStyle(content []byte) []byte {
-	return maskCLike(content, cStyleComments, maskSingleQuoted)
+	return maskCLike(content, cStyleComments, maskCSharpLiteral)
 }
 
 func MaskFSharpStyle(content []byte) []byte {
-	return maskCLike(content, fStyleComments, maskCharLiteral)
+	return maskCLike(content, fStyleComments, maskFSharpLiteral)
 }
 
-func maskSingleQuoted(s []byte, pos int, mask func(int, int)) (int, bool) {
+func maskCSharpLiteral(s []byte, pos int, mask func(int, int)) (int, bool) {
+	if next, ok := maskStringLiteral(s, pos, mask); ok {
+		return next, true
+	}
 	return maskQuoted(s, pos, '\'', mask)
+}
+
+func maskFSharpLiteral(s []byte, pos int, mask func(int, int)) (int, bool) {
+	if next, ok := maskFSharpInterpolated(s, pos, mask); ok {
+		return next, true
+	}
+	if next, ok := maskStringLiteral(s, pos, mask); ok {
+		return next, true
+	}
+	return maskCharLiteral(s, pos, mask)
+}
+
+func maskStringLiteral(s []byte, pos int, mask func(int, int)) (int, bool) {
+	if next, ok := maskRawString(s, pos, mask); ok {
+		return next, true
+	}
+	if next, ok := maskVerbatimString(s, pos, mask); ok {
+		return next, true
+	}
+	return maskQuoted(s, pos, '"', mask)
+}
+
+func maskFSharpInterpolated(s []byte, pos int, mask func(int, int)) (int, bool) {
+	j := pos
+	verbatim := s[j] == '@'
+	if verbatim {
+		j++
+	}
+	dollars := 0
+	for j < len(s) && s[j] == '$' {
+		dollars++
+		j++
+	}
+	if dollars == 0 {
+		return 0, false
+	}
+	if !verbatim && j < len(s) && s[j] == '@' {
+		verbatim = true
+		j++
+	}
+	if j >= len(s) || s[j] != '"' {
+		return 0, false
+	}
+	triple := bytes.HasPrefix(s[j:], []byte(`"""`))
+	open := 1
+	if triple {
+		open = dollars
+		j += 3
+	} else {
+		j++
+	}
+	text := pos
+	for j < len(s) {
+		c := s[j]
+		switch {
+		case triple && bytes.HasPrefix(s[j:], []byte(`"""`)):
+			mask(text, j+3)
+			return j + 3, true
+		case triple:
+		case verbatim && c == '"' && j+1 < len(s) && s[j+1] == '"':
+			j += 2
+			continue
+		case c == '"':
+			mask(text, j+1)
+			return j + 1, true
+		case !verbatim && c == '\\':
+			j += 2
+			continue
+		case !verbatim && c == '\n':
+			mask(text, j)
+			return j, true
+		}
+		if c != '{' {
+			j++
+			continue
+		}
+		run := 0
+		for j < len(s) && s[j] == '{' {
+			run++
+			j++
+		}
+		if run < open || open == 1 && run%2 == 0 {
+			continue
+		}
+		mask(text, j)
+		j = skipFSharpHole(s, j, mask)
+		text = j
+	}
+	mask(text, len(s))
+	return len(s), true
+}
+
+func skipFSharpHole(s []byte, pos int, mask func(int, int)) int {
+	depth := 0
+	j := pos
+	for j < len(s) {
+		if next, ok := maskFSharpLiteral(s, j, mask); ok {
+			j = next
+			continue
+		}
+		switch s[j] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']':
+			if depth > 0 {
+				depth--
+			}
+		case '}':
+			if depth == 0 {
+				return j
+			}
+			depth--
+		case ':':
+			if depth == 0 && isFormatColon(s, j) {
+				end := bytes.IndexByte(s[j:], '}')
+				if end < 0 {
+					mask(j, len(s))
+					return len(s)
+				}
+				mask(j, j+end)
+				return j + end
+			}
+		}
+		j++
+	}
+	return j
+}
+
+func isFormatColon(s []byte, pos int) bool {
+	if pos > 0 && s[pos-1] == ':' {
+		return false
+	}
+	return pos+1 >= len(s) || strings.IndexByte(":?>=", s[pos+1]) < 0
 }
 
 func maskCharLiteral(s []byte, pos int, mask func(int, int)) (int, bool) {
@@ -94,7 +230,7 @@ func isHexDigit(b byte) bool {
 	return b >= '0' && b <= '9' || b >= 'a' && b <= 'f' || b >= 'A' && b <= 'F'
 }
 
-func maskCLike(content []byte, comments []blockComment, maskChar func([]byte, int, func(int, int)) (int, bool)) []byte {
+func maskCLike(content []byte, comments []blockComment, maskLiteral func([]byte, int, func(int, int)) (int, bool)) []byte {
 	out := make([]byte, len(content))
 	copy(out, content)
 	mask := func(from, to int) {
@@ -114,19 +250,7 @@ func maskCLike(content []byte, comments []blockComment, maskChar func([]byte, in
 			i = next
 			continue
 		}
-		if next, ok := maskRawString(out, i, mask); ok {
-			i = next
-			continue
-		}
-		if next, ok := maskVerbatimString(out, i, mask); ok {
-			i = next
-			continue
-		}
-		if next, ok := maskQuoted(out, i, '"', mask); ok {
-			i = next
-			continue
-		}
-		if next, ok := maskChar(out, i, mask); ok {
+		if next, ok := maskLiteral(out, i, mask); ok {
 			i = next
 			continue
 		}

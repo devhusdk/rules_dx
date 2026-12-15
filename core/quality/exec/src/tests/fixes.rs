@@ -1,7 +1,7 @@
 use super::{command, fix, plan, run_plan, running, stage, step, temp};
 use crate::engine::ExecError;
 use crate::execute;
-use crate::schema::{Capture, Convergence, FixGroup, PathTool};
+use crate::schema::{Capture, CleanReport, Convergence, FixGroup, PathTool};
 use alloc::collections::BTreeMap;
 use core::time::Duration;
 use dx_testing::fake_tool;
@@ -235,26 +235,67 @@ fn per_file_on_failure_adds_optional_runs() {
     );
 }
 
-fn reported_fix_run(report: &str, clean_skips_fix: bool) -> Capture {
-    let root = temp(&format!("reported_{clean_skips_fix}"));
+fn reported_fix_run(check: &[&str], clean_report: CleanReport) -> Capture {
+    let root = temp(&format!("reported_{}", clean_report.name()));
     let mut fixer = fix("upper", 24_000);
-    fixer.clean_skips_fix = clean_skips_fix;
+    fixer.clean_report = clean_report;
     let mut only = stage(&["a.toml"], Some(fixer));
-    only.checks = vec![step(running(vec![
-        fake_tool(),
-        "echo".to_owned(),
-        report.to_owned(),
-    ]))];
+    let mut argv = vec![fake_tool()];
+    argv.extend(check.iter().map(|&arg| arg.to_owned()));
+    only.checks = vec![step(running(argv))];
     run_plan(&root, &plan(&root, &[("a.toml", "low")], vec![only]))
 }
 
 #[test]
-fn a_clean_check_skips_the_fix_only_when_the_stage_asks_for_it() {
+fn a_clean_check_skips_the_fix_only_when_its_clean_report_proves_it() {
     let lowered = BTreeMap::from([("a.toml".to_owned(), "LOW".to_owned())]);
-    let clean = r#"[{"filePath":"a.toml","messages":[]}]"#;
+    let kept = BTreeMap::new();
+    let messages = r#"[{"filePath":"a.toml","messages":[]}]"#;
     let found = r#"[{"filePath":"a.toml","messages":[{"ruleId":"x"}]}]"#;
-    assert_eq!(reported_fix_run(clean, false).changed, lowered);
-    assert_eq!(reported_fix_run(clean, true).changed, BTreeMap::new());
-    assert_eq!(reported_fix_run(found, true).changed, lowered);
-    assert_eq!(reported_fix_run("not json", true).changed, lowered);
+    let formatted = r#"{"success":true,"files":[{"filename":"a.toml","formatted":true,"valid":true,"warnings":[]}]}"#;
+    let unformatted = r#"{"success":false,"files":[{"filename":"a.toml","formatted":false,"valid":true,"warnings":[]}]}"#;
+    let warned = r#"{"success":false,"files":[{"filename":"a.toml","formatted":true,"valid":true,"warnings":[{"category":"x"}]}]}"#;
+    let formatted_only = r#"{"files":[{"path":"a.toml","formatted":true}]}"#;
+    let parse_error = r#"{"files":[{"path":"a.toml","parse_errors":[{"line":1}]}]}"#;
+    let invalid = r#"{"files":[{"path":"a.toml","formatted":true,"valid":false}]}"#;
+    let cases: [(CleanReport, &[&str], &BTreeMap<String, String>); 17] = [
+        (CleanReport::None, &["echo", messages], &lowered),
+        (CleanReport::None, &["echo", ""], &lowered),
+        (CleanReport::MessageList, &["echo", messages], &kept),
+        (CleanReport::MessageList, &["echo", found], &lowered),
+        (CleanReport::MessageList, &["echo", "not json"], &lowered),
+        (CleanReport::Blank, &["echo", ""], &kept),
+        (CleanReport::Blank, &["echo", "[]"], &kept),
+        (CleanReport::Blank, &["echo", "a.toml:1: typo"], &lowered),
+        (CleanReport::Blank, &["echo", messages], &lowered),
+        (CleanReport::Blank, &["single", "a", "b"], &lowered),
+        (CleanReport::FileStates, &["echo", formatted], &kept),
+        (CleanReport::FileStates, &["echo", unformatted], &lowered),
+        (CleanReport::FileStates, &["echo", warned], &lowered),
+        (CleanReport::FileStates, &["echo", ""], &lowered),
+        (CleanReport::FileStates, &["echo", formatted_only], &kept),
+        (CleanReport::FileStates, &["echo", parse_error], &lowered),
+        (CleanReport::FileStates, &["echo", invalid], &lowered),
+    ];
+    for (clean_report, check, want) in cases {
+        assert_eq!(
+            &reported_fix_run(check, clean_report).changed,
+            want,
+            "{clean_report:?} {check:?}"
+        );
+    }
+}
+
+#[test]
+fn a_stage_without_check_runs_still_fixes() {
+    let root = temp("unchecked");
+    let mut fixer = fix("upper", 24_000);
+    fixer.clean_report = CleanReport::Blank;
+    let mut only = stage(&["a.toml"], Some(fixer));
+    only.checks = Vec::new();
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "low")], vec![only]));
+    assert_eq!(
+        capture.changed,
+        BTreeMap::from([("a.toml".to_owned(), "LOW".to_owned())])
+    );
 }

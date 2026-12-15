@@ -1,6 +1,8 @@
 use serde_json::{Value, json};
 
-use super::{Options, Source, extract, map_source, mark_generated, parse, parse_sources, ty};
+use super::{
+    Options, PathIoError, RustExtractError, Source, crate_sources, extract, map_source, parse, ty,
+};
 use documentation_ir::proto::DocIr;
 use documentation_ir::proto::Symbol;
 use documentation_ir::proto::SymbolKind;
@@ -170,7 +172,7 @@ fn demo() -> Value {
     )
 }
 
-fn run(value: &Value) -> Result<DocIr, String> {
+fn run(value: &Value) -> Result<DocIr, RustExtractError> {
     extract(&value.to_string(), "demo", "demo", &sources())
 }
 
@@ -206,36 +208,22 @@ fn parse_reads_every_flag() {
 }
 
 #[test]
-fn mark_generated_flags_listed_docs_paths_only() {
-    let marked = mark_generated(sources(), &["pkg/src/lib.rs".to_owned()]);
+fn crate_sources_mark_listed_docs_paths_generated() {
+    let text = "pkg/src/lib.rs\tpkg/src/lib.rs\t0\nbazel-out/k8/bin/pkg/build.out_dir/\tpkg/build.out_dir/\t1\n";
+    assert_eq!(crate_sources(text, &[]), Ok(sources()));
+    let marked = crate_sources(text, &["pkg/src/lib.rs".to_owned()]).expect("sources");
     assert_eq!(
         marked.iter().map(|item| item.generated).collect::<Vec<_>>(),
         vec![true, true]
     );
-    let unmarked = mark_generated(sources(), &[]);
-    assert_eq!(
-        unmarked
-            .iter()
-            .map(|item| item.generated)
-            .collect::<Vec<_>>(),
-        vec![false, true]
-    );
+    for line in ["a\tb", "a\tb\tyes"] {
+        let error = crate_sources(&format!("{line}\n"), &[]).expect_err("malformed");
+        assert_eq!(error.line, line);
+    }
 }
 
 #[test]
-fn sources_parse_and_map_by_exact_path_suffix_or_out_dir() {
-    assert_eq!(
-        parse_sources("a\tb\t1\nc\td\t0\n").map(|text| text.len()),
-        Ok(2)
-    );
-    assert_eq!(
-        parse_sources("a\tb\n"),
-        Err("srcs line needs three fields: a\tb".to_owned())
-    );
-    assert_eq!(
-        parse_sources("a\tb\tyes\n"),
-        Err("srcs line has a bad generated flag 'yes'".to_owned())
-    );
+fn sources_map_by_exact_path_suffix_or_out_dir() {
     let sources = sources();
     assert_eq!(
         map_source(&sources, "pkg/src/lib.rs"),
@@ -348,25 +336,53 @@ fn an_external_reexport_keeps_its_use_statement() {
 fn bad_input_fails_without_a_shard() {
     let malformed = extract("{", "demo", "demo", &sources()).expect_err("malformed");
     assert!(
-        malformed.starts_with("malformed rustdoc JSON"),
+        matches!(malformed, RustExtractError::Malformed(_)),
+        "{malformed:?}"
+    );
+    assert!(
+        malformed
+            .to_string()
+            .starts_with("malformed rustdoc JSON: "),
         "{malformed}"
     );
 
     let mut version = demo();
     version["format_version"] = json!(FORMAT_VERSION - 1);
+    let old = run(&version).expect_err("old format");
+    assert!(
+        matches!(old, RustExtractError::FormatVersion { found: Some(found) } if found == u64::from(FORMAT_VERSION - 1)),
+        "{old:?}"
+    );
     assert_eq!(
-        run(&version),
-        Err(format!(
+        old.to_string(),
+        format!(
             "rustdoc JSON format_version {} is not the supported {FORMAT_VERSION}",
             FORMAT_VERSION - 1
-        ))
+        )
+    );
+
+    let mut unversioned = demo();
+    drop(
+        unversioned
+            .as_object_mut()
+            .expect("object")
+            .remove("format_version"),
+    );
+    assert_eq!(
+        run(&unversioned).expect_err("no format").to_string(),
+        format!("rustdoc JSON format_version none is not the supported {FORMAT_VERSION}")
     );
 
     let mut missing = demo();
     missing["index"]["1"]["span"] = span("other/src/lib.rs", 4);
+    let foreign = run(&missing).expect_err("foreign source");
+    assert!(
+        matches!(foreign, RustExtractError::NotCrateSource { .. }),
+        "{foreign:?}"
+    );
     assert_eq!(
-        run(&missing),
-        Err("source 'other/src/lib.rs' of 'add' is not a crate source".to_owned())
+        foreign.to_string(),
+        "source 'other/src/lib.rs' of 'add' is not a crate source"
     );
 
     let empty = crate_json(
@@ -379,14 +395,40 @@ fn bad_input_fails_without_a_shard() {
         )],
         &[2],
     );
-    assert_eq!(
-        run(&empty),
-        Err("crate 'demo' has no public API".to_owned())
+    let no_api = run(&empty).expect_err("no public API");
+    assert!(
+        matches!(no_api, RustExtractError::NoPublicApi { .. }),
+        "{no_api:?}"
     );
+    assert_eq!(no_api.to_string(), "crate 'demo' has no public API");
 
+    let other = extract(&demo().to_string(), "demo", "other", &sources()).expect_err("other");
+    assert!(
+        matches!(other, RustExtractError::ForeignCrate { .. }),
+        "{other:?}"
+    );
     assert_eq!(
-        extract(&demo().to_string(), "demo", "other", &sources()),
-        Err("rustdoc JSON documents 'demo', not crate 'other'".to_owned())
+        other.to_string(),
+        "rustdoc JSON documents 'demo', not crate 'other'"
+    );
+}
+
+#[test]
+fn run_reports_an_unreadable_json() {
+    let scratch = dx_test_scratch::tempdir("rust-extract-missing-");
+    let missing = scratch.path().join("missing.json");
+    let options = Options {
+        json: missing.display().to_string(),
+        out: scratch.path().join("out.bin").display().to_string(),
+        package: "demo".to_owned(),
+        krate: "demo".to_owned(),
+        srcs_file: scratch.path().join("srcs.tsv").display().to_string(),
+        generated: Vec::new(),
+    };
+    let error = super::run(&options).expect_err("missing json");
+    assert!(
+        matches!(error, RustExtractError::Read(PathIoError::Read { ref path, .. }) if *path == missing),
+        "{error:?}"
     );
 }
 
@@ -752,5 +794,8 @@ fn an_explicit_reexport_in_the_same_namespace_is_an_error() {
         &[1, 2, 8],
     );
     let error = run(&value).expect_err("collision");
-    assert!(error.contains("rust:demo:S"), "{error}");
+    assert!(
+        matches!(error, RustExtractError::Collision { ref base, .. } if base == "rust:demo:S"),
+        "{error:?}"
+    );
 }

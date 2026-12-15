@@ -75,7 +75,6 @@ pub struct RemoteState {
 }
 
 impl RemoteState {
-    /// Decides whether this machine can use `cache`, without keeping the key.
     #[must_use]
     #[inline]
     pub fn resolve(
@@ -118,7 +117,6 @@ impl RemoteState {
         matches!(self.status, RemoteStatus::Active(_))
     }
 
-    /// One line naming what keeps the cache off and how to turn it on, if anything does.
     #[must_use]
     #[inline]
     pub fn gap(&self) -> Option<String> {
@@ -135,7 +133,6 @@ impl RemoteState {
         ))
     }
 
-    /// The Bazel options that point one command at this cache.
     #[must_use]
     #[inline]
     pub fn options(&self, bazel_command: &str, user_sets: &dyn Fn(&str) -> bool) -> Vec<String> {
@@ -166,7 +163,6 @@ impl RemoteState {
         options
     }
 
-    /// Writes the credential helper Bazel runs to read the key from the environment or a key file.
     #[inline]
     pub fn ensure_helper(&mut self, cache_dir: &Path) -> io::Result<()> {
         let (Some(header), RemoteStatus::Active(_)) = (self.cache.header.as_deref(), &self.status)
@@ -188,7 +184,6 @@ impl RemoteState {
         Ok(())
     }
 
-    /// Whether a TCP connection to the cache opens, remembered for five minutes.
     #[must_use]
     #[inline]
     pub fn reachable(&self, cache_dir: Option<&Path>) -> bool {
@@ -224,7 +219,6 @@ impl RemoteState {
     }
 }
 
-/// The host and port a cache URL names.
 #[must_use]
 #[inline]
 pub fn endpoint(url: &str) -> Option<(String, u16)> {
@@ -250,7 +244,6 @@ fn buildbuddy(host: &str) -> bool {
     host == "buildbuddy.io" || host.ends_with(".buildbuddy.io")
 }
 
-/// The variables that may hold the key for `host`, in the order dx reads them.
 #[must_use]
 #[inline]
 pub fn key_envs(host: &str) -> Vec<&'static str> {
@@ -261,7 +254,6 @@ pub fn key_envs(host: &str) -> Vec<&'static str> {
     }
 }
 
-/// The files that may hold the key for `host`, in the order dx reads them.
 #[must_use]
 #[inline]
 pub fn key_files(env_get: &dyn Fn(&str) -> Option<String>, host: &str) -> Vec<PathBuf> {

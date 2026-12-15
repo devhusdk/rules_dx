@@ -66,6 +66,8 @@ jobs:
         with:
           free-disk: true
           build-dx: true
+          # tools/ci/check.sh adds it even when BAZEL_CONFIG is empty.
+          build-dx-flags: --//config:cross_tests
           persist-rule-graph: true
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: dx check
@@ -76,6 +78,11 @@ jobs:
           DX_RESULTS_DIR: ${{ runner.temp }}/dx-test-results
           SCOPE: ${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage --affected --output=json') || '--affected --output=json' }}
         run: tools/ci/disk_watch.sh tools/ci/check.sh
+      - name: Report the background disk cleanup without failing the check
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/free-disk-report
+        with:
+          on-failure: warning
       - name: Wait for the Bazel server to finish writing the profiles
         if: ${{ always() && steps.setup.outcome == 'success' }}
         timeout-minutes: 2

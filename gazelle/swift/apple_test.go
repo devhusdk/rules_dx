@@ -14,7 +14,7 @@ func TestAppKind(t *testing.T) {
 		"import UIKit\nstruct A {}\n":                                           "",
 		"import SwiftUI\n@main\nstruct A {}\n":                                  "",
 	} {
-		if got := AppKind([]byte(src)); got != want {
+		if got := AppKind(Parse([]byte(src))); got != want {
 			t.Errorf("AppKind(%q) = %q, want %q", src, got, want)
 		}
 	}

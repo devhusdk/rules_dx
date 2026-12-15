@@ -300,8 +300,8 @@ the output bases the release deletes. `summary` fields: `slots`,
 optional `workspace` per running Bazel server), and, when the host reports
 them, `memory_total_bytes`, `memory_available_bytes` (Linux only) and
 `cache_free_bytes`, the free disk where the slots live. With `--disk`, `list`
-adds `disk_bytes` and `disk_cache_bytes`. These fields only report; `add`
-never waits or refuses because of them.
+adds `disk_bytes` and `disk_cache_bytes`. These fields only report: `add`
+never waits or refuses on them.
 
 ## Exit codes
 

@@ -221,20 +221,60 @@ pub(crate) fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io
             "archive members: need at least one member",
         ));
     }
-    let mut staged: Vec<(&str, Vec<u8>, u32)> = Vec::with_capacity(members.len());
+    let mut ordered: Vec<(&str, &Path, u32)> = Vec::with_capacity(members.len());
     for name_row in members {
-        let (name, ref src, ref executable) = *name_row;
+        let (name, src, executable) = *name_row;
         if let Some(reason) = member_name_error(name) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, reason));
         }
-        let mode = if *executable { 0o755 } else { 0o644 };
-        staged.push((name, fs::read(src)?, mode));
+        ordered.push((name, src, if executable { 0o755 } else { 0o644 }));
     }
-    let refs: Vec<(&str, &[u8], u32)> = staged
-        .iter()
-        .map(|staged_ref| (staged_ref.0, staged_ref.1.as_slice(), staged_ref.2))
-        .collect();
-    archive_tree(&refs, dst)
+    ordered.sort_by(|left, right| left.0.cmp(right.0));
+    check_unique_names(&ordered)?;
+    if is_zip(dst) {
+        let mut staged: Vec<(&str, Vec<u8>, u32)> = Vec::with_capacity(ordered.len());
+        for (name, src, mode) in ordered {
+            staged.push((name, fs::read(src)?, mode));
+        }
+        let refs: Vec<(&str, &[u8], u32)> = staged
+            .iter()
+            .map(|staged_ref| (staged_ref.0, staged_ref.1.as_slice(), staged_ref.2))
+            .collect();
+        return fs::write(dst, zip_archive(&refs)?);
+    }
+    let mut opened = Vec::with_capacity(ordered.len());
+    for (name, src, mode) in ordered {
+        let file = File::open(src)?;
+        let size = file.metadata()?.len();
+        opened.push((name, file, size, mode));
+    }
+    let mut tar = dx_archive::TarStream::new(gzip_writer(File::create(dst)?));
+    for (name, mut file, size, mode) in opened {
+        tar.add_file_from(name, size, &mut file, mode)?;
+    }
+    drop(tar.finish()?.finish()?);
+    Ok(())
+}
+
+fn gzip_writer<W: Write>(sink: W) -> flate2::write::GzEncoder<W> {
+    flate2::GzBuilder::new()
+        .mtime(0)
+        .operating_system(255)
+        .write(sink, flate2::Compression::best())
+}
+
+fn check_unique_names<T>(ordered: &[(&str, T, u32)]) -> io::Result<()> {
+    for pair in ordered.windows(2) {
+        if let [ref first, ref second] = *pair
+            && first.0 == second.0
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("archive members: duplicate name {:?}", first.0),
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[inline]
@@ -247,16 +287,7 @@ pub fn archive_tree(members: &[(&str, &[u8], u32)], dst: &Path) -> io::Result<()
     }
     let mut ordered: Vec<(&str, &[u8], u32)> = members.to_vec();
     ordered.sort_by(|left, right| left.0.cmp(right.0));
-    for pair in ordered.windows(2) {
-        if let [ref first, ref second] = *pair
-            && first.0 == second.0
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("archive members: duplicate name {:?}", first.0),
-            ));
-        }
-    }
+    check_unique_names(&ordered)?;
     for name_row in &ordered {
         let (name, _, _) = *name_row;
         if let Some(reason) = name_error(name, true) {
@@ -999,7 +1030,21 @@ mod tests {
         assert!(archive_members(&[("/absolute", plain.as_path(), false)], &out).is_err());
         assert!(archive_members(&[("../escape", plain.as_path(), false)], &out).is_err());
         let missing = scratch.path().join("does-not-exist");
-        assert!(archive_members(&[("missing.txt", missing.as_path(), false)], &out).is_err());
+        let fresh = scratch.path().join("fresh.tar.gz");
+        assert!(
+            archive_members(
+                &[
+                    ("plain.txt", plain.as_path(), false),
+                    ("missing.txt", missing.as_path(), false)
+                ],
+                &fresh
+            )
+            .is_err()
+        );
+        assert!(
+            !fresh.exists(),
+            "a missing source must not leave a partial archive"
+        );
     }
 
     #[test]
@@ -1034,10 +1079,29 @@ mod tests {
         let scratch = scratch_dir();
         let src = scratch.path().join("plain.txt");
         fs::write(&src, b"plain\n").expect("write");
+        let large_bytes: Vec<u8> = (0..5_000u32)
+            .flat_map(|at| dx_digest::sha256_hex(&at.to_le_bytes()).into_bytes())
+            .collect();
+        let large = scratch.path().join("large.bin");
+        fs::write(&large, &large_bytes).expect("write large");
         let members = scratch.path().join("members.tar.gz");
         let tree = scratch.path().join("tree.tar.gz");
-        archive_members(&[("x/plain.txt", src.as_path(), false)], &members).expect("members");
-        archive_tree(&[("x/plain.txt", b"plain\n", 0o644)], &tree).expect("tree");
+        archive_members(
+            &[
+                ("x/plain.txt", src.as_path(), false),
+                ("bin/large", large.as_path(), true),
+            ],
+            &members,
+        )
+        .expect("members");
+        archive_tree(
+            &[
+                ("x/plain.txt", b"plain\n", 0o644),
+                ("bin/large", &large_bytes, 0o755),
+            ],
+            &tree,
+        )
+        .expect("tree");
         assert_eq!(
             fs::read(&members).expect("members"),
             fs::read(&tree).expect("tree")

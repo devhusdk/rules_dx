@@ -1,7 +1,8 @@
 defmodule DxElixirDriver do
   @moduledoc false
 
-  def main(["compile", out, erl_libs, warnings_as_errors | rest]) do
+  def main(["compile", out, app_file, warnings_as_errors | rest]) do
+    {erl_libs, rest} = erl_libs(rest, [])
     {opts, ["--" | srcs]} = Enum.split_while(rest, &(&1 != "--"))
     env = [{"ERL_COMPILER_OPTIONS", "deterministic"} | erl_libs_env(erl_libs)]
 
@@ -23,12 +24,14 @@ defmodule DxElixirDriver do
 
       true ->
         cwd = File.cwd!()
-        Enum.each(Path.wildcard(Path.join(out, "*.beam")), &DxBeamScrub.rewrite(&1, cwd))
+        beams = out |> Path.join("*.beam") |> Path.wildcard() |> Enum.sort()
+        Enum.each(beams, &DxBeamScrub.rewrite(&1, cwd))
+        write_app(out, app_file, beams)
     end
   end
 
   def main(["ex_unit" | args]) do
-    config = parse(args, %{stage: [], opts: [], requires: [], package: ""})
+    config = parse(args, %{stage: [], opts: [], requires: [], package: "", erl_libs: []})
     tmp = System.fetch_env!("TEST_TMPDIR")
 
     for {dest, src} <- config.stage do
@@ -41,7 +44,8 @@ defmodule DxElixirDriver do
     File.mkdir_p!(dir)
     bins = [Path.join(elixir_root(), "bin"), Path.join(to_string(:code.root_dir()), "bin")]
     path = Enum.join(bins ++ [System.get_env("PATH", "")], path_separator())
-    env = [{"HOME", dir}, {"PATH", path}]
+    srcdir = System.fetch_env!("TEST_SRCDIR")
+    env = [{"HOME", dir}, {"PATH", path} | erl_libs_env(Enum.map(config.erl_libs, &Path.join(srcdir, &1)))]
     requires = Enum.flat_map(config.requires, &["-r", &1])
 
     port =
@@ -68,14 +72,26 @@ defmodule DxElixirDriver do
     end
   end
 
+  defp write_app(out, app_file, beams) do
+    {:ok, [{:application, name, props}]} = :file.consult(app_file)
+    modules = Enum.map(beams, &String.to_atom(Path.basename(&1, ".beam")))
+    app = {:application, name, List.keystore(props, :modules, 0, {:modules, modules})}
+    text = :unicode.characters_to_binary(:io_lib.format(~c"~tp.~n", [app]))
+    File.write!(Path.join(out, "#{name}.app"), text)
+  end
+
   defp parse([], config), do: config
   defp parse(["--stage", dest, src | rest], config), do: parse(rest, %{config | stage: config.stage ++ [{dest, src}]})
   defp parse(["--package", package | rest], config), do: parse(rest, %{config | package: package})
+  defp parse(["--erl-lib", dir | rest], config), do: parse(rest, %{config | erl_libs: config.erl_libs ++ [dir]})
   defp parse(["--opt", opt | rest], config), do: parse(rest, %{config | opts: config.opts ++ [opt]})
   defp parse(["--require", file | rest], config), do: parse(rest, %{config | requires: config.requires ++ [file]})
 
-  defp erl_libs_env(""), do: []
-  defp erl_libs_env(dir), do: [{"ERL_LIBS", Path.expand(dir)}]
+  defp erl_libs(["--erl-libs", dir | rest], acc), do: erl_libs(rest, [dir | acc])
+  defp erl_libs(rest, acc), do: {Enum.reverse(acc), rest}
+
+  defp erl_libs_env([]), do: []
+  defp erl_libs_env(dirs), do: [{"ERL_LIBS", dirs |> Enum.map(&Path.expand/1) |> Enum.join(path_separator())}]
 
   defp erl do
     bin = Path.join(to_string(:code.root_dir()), "bin")

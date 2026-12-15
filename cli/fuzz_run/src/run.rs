@@ -3,7 +3,7 @@ use core::time::Duration;
 use dx_process_core::lifecycle::run_command_streamed;
 use std::collections::hash_map::RandomState;
 use std::env;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{self, Path, PathBuf};
@@ -41,6 +41,10 @@ impl Engine {
 
     const fn takes_target(self) -> bool {
         !matches!(self, Self::Libfuzzer | Self::Crowbar)
+    }
+
+    const fn keeps_corpus(self) -> bool {
+        !matches!(self, Self::Crowbar)
     }
 }
 
@@ -80,16 +84,29 @@ pub(crate) fn parse_options(args: &[String]) -> Result<Options, String> {
     Ok(options)
 }
 
+pub(crate) fn crash_name(artifact: &OsStr) -> Option<OsString> {
+    let bytes = artifact.as_encoded_bytes();
+    if bytes.starts_with(b"slow-unit-") {
+        return None;
+    }
+    if bytes.starts_with(b"crash-") {
+        return Some(artifact.to_os_string());
+    }
+    let mut name = OsString::from("crash-");
+    name.push(artifact);
+    Some(name)
+}
+
 pub(crate) fn fuzz_args(
     engine: Engine,
     target: &str,
     options: &Options,
-    work: &Path,
+    corpus: &Path,
     crashes: &Path,
 ) -> Vec<String> {
     let artifacts = format!("-artifact_prefix={}/", crashes.display());
     let fork = options.jobs.as_ref().map(|jobs| format!("-fork={jobs}"));
-    let corpus = work.join("corpus").display().to_string();
+    let corpus = corpus.display().to_string();
     let seconds = &options.seconds;
     let mut args = Vec::new();
     match engine {
@@ -118,10 +135,7 @@ pub(crate) fn fuzz_args(
             args.push(format!("-test.fuzz=^{target}$"));
             args.push("-test.run=^$".to_owned());
             args.push(format!("-test.fuzztime={seconds}s"));
-            args.push(format!(
-                "-test.fuzzcachedir={}",
-                work.join("cache").display()
-            ));
+            args.push(format!("-test.fuzzcachedir={corpus}"));
             args.extend(
                 options
                     .jobs
@@ -296,9 +310,6 @@ fn execute(
     } else {
         work.join("artifacts")
     };
-    if engine != Engine::Go {
-        fs::create_dir_all(work.join("corpus")).map_err(|error| io_error("corpus", error))?;
-    }
     fs::create_dir_all(&crashes).map_err(|error| io_error("artifacts", error))?;
 
     let in_work = matches!(engine, Engine::Go | Engine::Jazzer);
@@ -341,14 +352,18 @@ fn execute(
     let out_arg = options.out.as_deref().ok_or_else(usage)?;
     let out = from_user(out_arg);
     fs::create_dir_all(&out).map_err(|error| io_error("out", error))?;
+    let corpus = out.join("corpus");
+    if engine.keeps_corpus() {
+        fs::create_dir_all(&corpus).map_err(|error| io_error("corpus", error))?;
+    }
     if let Some(seeds) = options.corpus.as_deref() {
-        seed_corpus(engine, &from_user(seeds), &work.join("corpus"))?;
+        seed_corpus(engine, &from_user(seeds), &corpus)?;
     }
     let status = if engine == Engine::Crowbar {
         crowbar_rounds(&spawn, options, &crashes)?
     } else {
         spawn(
-            fuzz_args(engine, target, options, work, &crashes),
+            fuzz_args(engine, target, options, &corpus, &crashes),
             in_work.then_some(work),
         )?
     };
@@ -362,8 +377,9 @@ fn execute(
         if !path.is_file() {
             continue;
         }
-        let mut name = OsString::from("crash-");
-        name.push(entry.file_name());
+        let Some(name) = crash_name(&entry.file_name()) else {
+            continue;
+        };
         let _bytes =
             fs::copy(&path, out.join(name)).map_err(|error| io_error("crash copy", error))?;
         found = true;

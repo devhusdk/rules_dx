@@ -1,5 +1,6 @@
 use core::fmt::Display;
-use dx_exec_core::common::collect_output_account;
+use dx_bep::{Foreign, OutputAccount, OutputEvents};
+use dx_exec_core::common::own_account;
 use dx_plan::plan::{DOCS_SHARD_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP};
 use dx_plan::resolve::QueryRunner;
 use std::collections::BTreeMap;
@@ -20,11 +21,19 @@ fn failed(detail: String) -> dx_error::DxError {
     dx_error::DxError::failure(detail)
 }
 
+pub(crate) fn group_account(
+    events: &OutputEvents,
+    group: &str,
+    workspace: &Path,
+) -> Result<OutputAccount, dx_error::DxError> {
+    own_account(events, group, workspace, &Foreign::default())
+}
+
 pub(crate) fn built_shards(
-    bep: &Path,
+    events: &OutputEvents,
     workspace: &Path,
 ) -> Result<Vec<PathBuf>, dx_error::DxError> {
-    let account = collect_output_account(bep, DOCS_SHARD_OUTPUT_GROUP, workspace)?;
+    let account = group_account(events, DOCS_SHARD_OUTPUT_GROUP, workspace)?;
     let mut shards: Vec<PathBuf> = account
         .targets
         .into_iter()
@@ -59,11 +68,11 @@ pub(crate) fn execution_root(
 }
 
 fn built_mdbook(
-    bep: &Path,
+    events: &OutputEvents,
     workspace: &Path,
     execution_root: Option<&Path>,
 ) -> Result<PathBuf, dx_error::DxError> {
-    let account = collect_output_account(bep, DOCS_TOOLS_OUTPUT_GROUP, workspace)?;
+    let account = group_account(events, DOCS_TOOLS_OUTPUT_GROUP, workspace)?;
     let mut tools = BTreeMap::new();
     for artifact in account
         .targets
@@ -117,12 +126,12 @@ where
 }
 
 pub(crate) fn build_index(
-    bep: &Path,
+    events: &OutputEvents,
     workspace: &Path,
     execution_root: Option<&Path>,
     shards: &[PathBuf],
 ) -> Result<PathBuf, dx_error::DxError> {
-    let mdbook = built_mdbook(bep, workspace, execution_root)?;
+    let mdbook = built_mdbook(events, workspace, execution_root)?;
     let root = workspace.join(INDEX_DIR);
     let work = root.join("work");
     let out = root.join("index");

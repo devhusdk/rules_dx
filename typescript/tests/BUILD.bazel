@@ -5,7 +5,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_test")
-load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_out", "dx_tsconfig_content", "dx_tsconfig_is_source", "dx_tsconfig_relpath", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_main", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_scoped_tsconfig_rejection", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
+load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_out", "dx_tsconfig_content", "dx_tsconfig_is_source", "dx_tsconfig_relpath", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_main", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_needs_typecheck_gate", "typescript_scoped_tsconfig_rejection", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
 load("//typescript/private:kwargs.bzl", "typescript_forward_kwargs", "typescript_inner_kwargs")
 load("//typescript/private/playwright:closure.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "CHROMIUM_VERSION", "PLAYWRIGHT_VERSION")
@@ -674,9 +674,34 @@ dx_wrapper_contract_tests(
             "./other.json",
         ),
         expect_equal(
-            "other-repository inherited config navigates to the root",
+            "other-repository inherited config resolves under external",
             dx_tsconfig_relpath("pkg/out.json", "../ext/pkg/tsconfig.json"),
-            "../../ext/pkg/tsconfig.json",
+            "../external/ext/pkg/tsconfig.json",
+        ),
+        expect_equal(
+            "generated declaration from another repository resolves under external",
+            dx_tsconfig_relpath("a/b/tsconfig_lib.json", "../ext+/types/api.d.ts"),
+            "../../external/ext+/types/api.d.ts",
+        ),
+        expect_equal(
+            "source in a subdirectory of an external package stays local",
+            dx_tsconfig_relpath("../ext+/pkg/tsconfig_lib.json", "../ext+/pkg/sub/a.ts"),
+            "./sub/a.ts",
+        ),
+        expect_equal(
+            "external package climbs to a sibling package of its own repository",
+            dx_tsconfig_relpath("../ext+/pkg/tsconfig_lib.json", "../ext+/types/api.d.ts"),
+            "../types/api.d.ts",
+        ),
+        expect_equal(
+            "external package climbs out of external for a main-repository file",
+            dx_tsconfig_relpath("../ext+/pkg/tsconfig_lib.json", "gen/api.d.ts"),
+            "../../../gen/api.d.ts",
+        ),
+        expect_equal(
+            "root package lists a main-repository file locally",
+            dx_tsconfig_relpath("tsconfig_lib.json", "src/a.ts"),
+            "./src/a.ts",
         ),
         expect_equal(
             "every TypeScript extension is listed",
@@ -862,6 +887,32 @@ dx_wrapper_contract_tests(
             "transpiler false passes through",
             typescript_transpiler(False),
             False,
+        ),
+        expect_equal(
+            "tsc emit without isolated typecheck already type-checks",
+            typescript_needs_typecheck_gate({"transpiler": "tsc"}),
+            False,
+        ),
+        expect_equal(
+            "explicit false isolated typecheck needs no gate",
+            typescript_needs_typecheck_gate({
+                "isolated_typecheck": False,
+                "transpiler": "tsc",
+            }),
+            False,
+        ),
+        expect_equal(
+            "isolated typecheck is gated",
+            typescript_needs_typecheck_gate({
+                "isolated_typecheck": True,
+                "transpiler": "tsc",
+            }),
+            True,
+        ),
+        expect_equal(
+            "another transpiler is gated",
+            typescript_needs_typecheck_gate({"transpiler": "//tools:swc"}),
+            True,
         ),
         expect_equal(
             "inner kwargs take tags without cpu reservations",

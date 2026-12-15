@@ -3,6 +3,7 @@
 // LCOV_EXCL_START - reason: thin wrapper, issue: 1055
 use core::time::Duration;
 use std::env;
+use std::fs;
 use std::io::{self, Write as _};
 use std::path::Path;
 use std::process::{self, Command};
@@ -34,7 +35,9 @@ fn run(argv: &[String]) -> i32 {
     if let Err(error) = stage_regular_files(stage, srcs) {
         return bin_cannot("nfpm_stage", "stage files into", stage, error);
     }
-    match run_captured(Command::new(nfpm).args(nfpm_args), NFPM_TIMEOUT) {
+    let packaged = run_captured(Command::new(nfpm).args(nfpm_args), NFPM_TIMEOUT);
+    let _unused = fs::remove_dir_all(stage);
+    match packaged {
         Ok(out) => match forward(&out) {
             Ok(()) => out.code.unwrap_or(1),
             Err(error) => bin_cannot(

@@ -112,8 +112,6 @@ _STARLARK_SRCS = [
     "//zig:extensions.bzl",
 ]
 
-_NOT_EXTRACTED = []
-
 _UPSTREAM_BZL = [
     "@apple_support//configs:platforms",
     "@apple_support//lib:apple_support",
@@ -246,7 +244,6 @@ rust_test(
     data = [":public_bzl"],
     env = {
         "DX_API_EXTRACTED": " ".join(_STARLARK_SRCS),
-        "DX_API_NOT_EXTRACTED": " ".join(_NOT_EXTRACTED),
         "DX_API_PUBLIC_BZL": "$(rootpaths :public_bzl)",
     },
     deps = ["//tools/testing:dx_testing"],

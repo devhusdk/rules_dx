@@ -689,3 +689,4 @@ fn run_all(
     })?;
     Ok(())
 }
+// LCOV_EXCL_STOP - reason: end isolated qualification, issue: 1758

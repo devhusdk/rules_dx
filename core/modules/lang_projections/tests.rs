@@ -1,9 +1,8 @@
 use crate::aspects::{
     EXPORTS_BEGIN, EXPORTS_END, LOADS_BEGIN, LOADS_END, SHARDS_BEGIN, SHARDS_END, TABLES_BEGIN,
-    TABLES_END, TOOLS, all_languages_bzl, load_lines, parse_loads, splice, table_symbols,
+    TABLES_END, all_languages_bzl, aspect_names, load_lines, parse_loads, splice, table_symbols,
 };
 use crate::manifests::{core_families, manifests};
-use crate::parse;
 use crate::platforms::{platform_table, platforms_bzl, platforms_rs};
 use crate::quality::{QualityMember, conformance_quality_bzl, quality_members_bzl, quality_rows};
 use crate::registries::{
@@ -11,6 +10,7 @@ use crate::registries::{
     lock_registry_entries, lock_registry_json,
 };
 use crate::toolchains::toolchains_build;
+use crate::{parse, render};
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 use std::ffi::OsString;
@@ -232,6 +232,26 @@ fn lock_registry_skips_hubs_without_a_lock() {
 }
 
 #[test]
+fn lock_registry_rejects_an_ecosystem_locked_twice() {
+    let mut found = sample();
+    let _unused = found.insert("py2".to_owned(), found["py"].clone());
+    assert_eq!(
+        lock_registry_entries(&found).unwrap_err(),
+        "setup.hubs ecosystem pip has two locks"
+    );
+}
+
+#[test]
+fn langs_bzl_rejects_a_name_used_twice() {
+    let mut found = sample();
+    let _unused = found.insert("py2".to_owned(), found["py"].clone());
+    assert_eq!(
+        langs_bzl(&found, &no_core()).unwrap_err(),
+        "lang.json name py is used twice"
+    );
+}
+
+#[test]
 fn manifests_skip_non_language_dirs() {
     let found = manifests(&[PathBuf::from("appimage/lang.json")]).unwrap();
     assert!(found.is_empty());
@@ -267,7 +287,7 @@ fn languages_tables_keep_only_languages_with_entries() {
 fn all_languages_bzl_rewrites_only_the_generated_blocks() {
     let current = format!(
         "\"\"\"Hand header.\"\"\"\n\n{LOADS_BEGIN}\
-         load(\"//gone/private/quality:gone.bzl\", _GONE_TOOLS = \"TOOLS\", _real_gone_lint_aspect = \"real_gone_lint_aspect\")\n\
+         load(\"//gone/private/quality:gone.bzl\", _GONE_MEMBER = \"MEMBER\", _real_gone_lint_aspect = \"real_gone_lint_aspect\")\n\
          load(\"//py/private/quality:py.bzl\", _PY_RECOGNIZER = \"RECOGNIZER\", _real_py_stale_aspect = \"real_py_stale_aspect\")\n\
          load(\"//core/quality:real_core.bzl\", _real_skip = \"real_skip\", \"real_config\")\n\
          {LOADS_END}\nkeep = 1\n\n{EXPORTS_BEGIN}{EXPORTS_END}\n{TABLES_BEGIN}{TABLES_END}\n{SHARDS_BEGIN}{SHARDS_END}"
@@ -280,7 +300,7 @@ fn all_languages_bzl_rewrites_only_the_generated_blocks() {
             "{LOADS_BEGIN}\
              load(\"//core/quality:real_core.bzl\", \"real_config\", _real_skip = \"real_skip\")\n\
              load(\"//py/private/docs:docs.bzl\", _real_py_docs_aspect = \"real_py_docs_aspect\")\n\
-             load(\"//py/private/quality:py.bzl\", _PY_HOOKS = \"HOOKS\", _PY_RECOGNIZER = \"RECOGNIZER\", _PY_SHARD_SPECS = \"SHARD_SPECS\", _PY_TOOLS = \"TOOLS\", _real_py_format_aspect = \"real_py_format_aspect\", _real_py_lint_aspect = \"real_py_lint_aspect\")\n\
+             load(\"//py/private/quality:py.bzl\", _PY_MEMBER = \"MEMBER\", _PY_RECOGNIZER = \"RECOGNIZER\", _real_py_format_aspect = \"real_py_format_aspect\", _real_py_lint_aspect = \"real_py_lint_aspect\")\n\
              {LOADS_END}"
         )),
         "{text}"
@@ -321,6 +341,31 @@ fn helper_aspects_get_no_shard_and_no_conformance_subject() {
 }
 
 #[test]
+fn aspect_names_read_a_list_or_groups_and_reject_other_shapes() {
+    assert_eq!(aspect_names(&Value::Null).unwrap(), Vec::<String>::new());
+    assert_eq!(
+        aspect_names(&serde_json::json!(["a", "b"])).unwrap(),
+        ["a", "b"]
+    );
+    assert_eq!(
+        aspect_names(&serde_json::json!({"format": ["a"], "lint": ["b"]})).unwrap(),
+        ["a", "b"]
+    );
+    assert_eq!(
+        aspect_names(&serde_json::json!("real_x_lint")).unwrap_err(),
+        "aspects is \"real_x_lint\", not a list of aspect names or an object of lists"
+    );
+    assert_eq!(
+        aspect_names(&serde_json::json!({"lint": "real_x_lint"})).unwrap_err(),
+        "aspects.lint is not a list of aspect names"
+    );
+    assert_eq!(
+        aspect_names(&serde_json::json!([1])).unwrap_err(),
+        "aspect is not a string"
+    );
+}
+
+#[test]
 fn core_rows_join_the_generated_blocks() {
     let core = serde_json::json!({
         "quality": [
@@ -333,9 +378,8 @@ fn core_rows_join_the_generated_blocks() {
     );
     let text = all_languages_bzl(&sample(), &core, &current).unwrap();
     for expected in [
-        "load(\"//core/quality:families/core.bzl\", _CORE_HOOKS = \"HOOKS\", _CORE_SHARD_SPECS = \"SHARD_SPECS\", _CORE_TOOLS = \"TOOLS\", _real_lint_aspect = \"real_lint_aspect\")",
-        "_FAMILY_TOOLS = _CORE_TOOLS | _PY_TOOLS\n",
-        "_FAMILY_HOOKS = _CORE_HOOKS | _PY_HOOKS\n",
+        "load(\"//core/quality:families/core.bzl\", _CORE_MEMBER = \"MEMBER\", _real_lint_aspect = \"real_lint_aspect\")",
+        "_FAMILY_MEMBERS = [_CORE_MEMBER, _PY_MEMBER]\n",
         "load(\"//tools/docs:aspect.bzl\", _real_docs_aspect = \"real_docs_aspect\")",
         "real_docs_aspect = _real_docs_aspect",
         "_SHARD_ASPECTS = {\n",
@@ -355,7 +399,7 @@ fn table_files_with_one_stem_fail() {
     let files: BTreeSet<String> = ["a/private/quality:x.bzl", "b/private/quality:x.bzl"]
         .map(str::to_owned)
         .into();
-    let error = table_symbols(&files, &[TOOLS]).unwrap_err();
+    let error = table_symbols(&files).unwrap_err();
     assert!(error.contains("share the table prefix _X_"), "{error}");
 }
 
@@ -544,6 +588,24 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
     assert_eq!(
         platforms_rs(&sample_platforms()).unwrap(),
         "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
+    );
+}
+
+#[test]
+fn platform_outputs_render_from_the_table_parsed_once_by_run() {
+    let named = BTreeMap::new();
+    let table = sample_platforms();
+    assert_eq!(
+        render("platforms.rs", &sample(), &no_core(), &named, Some(&table)).unwrap(),
+        platforms_rs(&table).unwrap()
+    );
+    assert_eq!(
+        render("platforms.bzl", &sample(), &no_core(), &named, None).unwrap_err(),
+        "platforms outputs need platforms_json=<platforms.json>"
+    );
+    assert_eq!(
+        render("toolchains/py", &sample(), &no_core(), &named, None).unwrap_err(),
+        "toolchains outputs need platforms_json=<platforms.json>"
     );
 }
 

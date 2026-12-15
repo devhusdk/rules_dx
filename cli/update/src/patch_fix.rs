@@ -49,10 +49,15 @@ fn patches(module: &ModuleFile) -> Vec<Patch> {
                 .into_iter()
                 .filter_map(move |label| {
                     let (package, file) = label.strip_prefix("//")?.split_once(':')?;
+                    let path = if package.is_empty() {
+                        file.to_owned()
+                    } else {
+                        format!("{package}/{file}")
+                    };
                     Some(Patch {
                         label: label.to_owned(),
                         module: name.to_owned(),
-                        path: format!("{package}/{file}"),
+                        path,
                     })
                 })
         })
@@ -218,6 +223,18 @@ mod tests {
         let versions = override_versions(&module());
         assert_eq!(versions["m"], "1.0.0");
         assert_eq!(versions["plain"], "2.0.0");
+    }
+
+    #[test]
+    fn a_root_package_patch_has_no_leading_slash() {
+        let module = ModuleFile::parse(
+            "single_version_override(\n    module_name = \"r\",\n    patches = [\"//:root.patch\"],\n    version = \"1.0.0\",\n)\n",
+        )
+        .expect("parses");
+        let patch = &overrides_with_patches(&module)["r"][0];
+        assert_eq!(patch.path, "root.patch");
+        assert_eq!(patch.package(), "");
+        assert_eq!(patch.file(), "root.patch");
     }
 
     #[test]

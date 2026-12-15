@@ -201,6 +201,13 @@ fn strings(text: &str) -> Vec<String> {
                     star = next == '*';
                 }
             }
+            '\'' if chars.next_if_eq(&'\'').is_some() => {
+                if chars.next_if_eq(&'\'').is_some() {
+                    out.push(multi_line_string(&mut chars));
+                } else {
+                    out.push(String::new());
+                }
+            }
             '\'' => {
                 let mut value = String::new();
                 while let Some(next) = chars.next() {
@@ -218,13 +225,46 @@ fn strings(text: &str) -> Vec<String> {
     out
 }
 
+fn multi_line_string(chars: &mut impl Iterator<Item = char>) -> String {
+    let mut value = String::new();
+    let mut quotes = 0usize;
+    for next in chars {
+        if next == '\'' {
+            quotes += 1;
+            if quotes == 3 {
+                break;
+            }
+            continue;
+        }
+        value.extend(core::iter::repeat_n('\'', quotes));
+        quotes = 0;
+        value.push(next);
+    }
+    value
+}
+
 #[inline]
 pub fn references(text: &str) -> Result<Vec<Reference>, Error> {
-    strings(text)
-        .iter()
-        .filter(|value| value.starts_with("br:") || value.starts_with("br/public:"))
-        .map(|value| Reference::parse(value))
-        .collect()
+    let mut found = Vec::new();
+    for value in strings(text) {
+        if value.starts_with("br:") || value.starts_with("br/public:") {
+            found.push(Reference::parse(&value)?);
+        } else if let Some(alias) = module_alias(&value) {
+            return Err(Error::new(format!(
+                "{value}: the module alias br/{alias} is defined in bicepconfig.json, which the lock step does not read; write br:HOST/PATH:TAG"
+            )));
+        }
+    }
+    Ok(found)
+}
+
+fn module_alias(value: &str) -> Option<&str> {
+    let (alias, _) = value.strip_prefix("br/")?.split_once(':')?;
+    (!alias.is_empty()
+        && alias
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_')))
+    .then_some(alias)
 }
 
 fn hex(digest: &str) -> Option<&str> {

@@ -220,13 +220,22 @@ fn declare(
         DxError::from_io(format!("{manifest}: {error}"), &error)
     })?;
     if failures.is_empty() {
-        Ok(added)
-    } else {
-        Err(DxError::failure(format!(
-            "failed to add missing dependencies: {}",
-            failures.join(", ")
-        )))
+        return Ok(added);
     }
+    let written: Vec<String> = added
+        .iter()
+        .map(|done| {
+            format!(
+                "; added {}:{} {} to {}",
+                done.set, done.name, done.version, done.manifest
+            )
+        })
+        .collect();
+    Err(DxError::failure(format!(
+        "failed to add missing dependencies: {}{}",
+        failures.join(", "),
+        written.concat()
+    )))
 }
 
 #[cfg(test)]
@@ -433,6 +442,12 @@ mod tests {
         )];
         let error = add_missing(root, &resolved, &registry, &NoQuery, &[]).expect_err("zzz fails");
         assert!(error.message().contains("npm:zzz"), "{error}");
+        assert!(
+            error
+                .message()
+                .contains(&format!("; added npm:left-pad 1.3.0 to web/{npm_manifest}")),
+            "{error}"
+        );
         let npm = fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();
         assert!(npm.contains("\"left-pad\": \"1.3.0\""), "{npm}");
     }

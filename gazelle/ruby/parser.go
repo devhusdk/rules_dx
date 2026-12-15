@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/ruby"
@@ -13,11 +14,22 @@ import (
 
 var grammar = sync.OnceValue(func() *ts.Language { return ruby.Language() })
 
-func ParseImports(content []byte, rel string) []string {
+func Parse(content []byte, rel string) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
+	return common.ParsedSource{Main: treeDefinesMain(tree), Imports: treeImports(tree, rel)}
+}
+
+func treeImports(tree *treesitter.Tree, rel string) []string {
 	set := make(map[string]struct{})
-	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+	var visit func(n *treesitter.Node) bool
+	visit = func(n *treesitter.Node) bool {
+		if first := loadErrorGuard(tree, n); first >= 0 {
+			for _, c := range n.Children()[first:] {
+				tree.Walk(c, visit)
+			}
+			return false
+		}
 		kind := tree.Type(n)
 		if kind != "call" && kind != "method_call" {
 			return true
@@ -36,13 +48,41 @@ func ParseImports(content []byte, rel string) []string {
 			}
 		}
 		return true
-	})
+	}
+	tree.Walk(tree.Root, visit)
 	out := make([]string, 0, len(set))
 	for name := range set {
 		out = append(out, name)
 	}
 	sort.Strings(out)
 	return out
+}
+
+var loadErrorRescuers = map[string]bool{"LoadError": true, "ScriptError": true, "Exception": true}
+
+func loadErrorGuard(tree *treesitter.Tree, n *treesitter.Node) int {
+	first := -1
+	guarded := false
+	for i, c := range n.Children() {
+		if !c.IsNamed() || tree.Type(c) != "rescue" {
+			continue
+		}
+		if first < 0 {
+			first = i
+		}
+		for _, e := range c.Children() {
+			if tree.Type(e) != "exceptions" {
+				continue
+			}
+			for _, class := range e.Children() {
+				guarded = guarded || loadErrorRescuers[strings.TrimPrefix(tree.Text(class), "::")]
+			}
+		}
+	}
+	if !guarded {
+		return -1
+	}
+	return first
 }
 
 func requireCall(tree *treesitter.Tree, n *treesitter.Node) (name, spec string, ok bool) {
@@ -94,19 +134,13 @@ func relativeImport(rel, spec string) string {
 	return "//" + id
 }
 
-func ParsePackage(content []byte) (string, error) {
-	return "", nil
-}
-
 func normalizeImport(req string) string {
 	req = strings.TrimSpace(req)
 	req = strings.TrimSuffix(req, ".rb")
 	return strings.TrimSuffix(req, ".so")
 }
 
-func DefinesMain(content []byte) bool {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
+func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		if found {

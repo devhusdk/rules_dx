@@ -3,7 +3,7 @@
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
-load(":erl_libs.bzl", "path_join")
+load(":erl_libs.bzl", "erl_libs_roots", "path_join")
 load(":providers.bzl", "ErlangAppInfo")
 
 visibility(["//erlang/..."])
@@ -45,18 +45,25 @@ def expand_test_env(ctx):
         flags.append("--env={}={}".format(name, expanded))
     return flags
 
-def cover_dir_flags(ctx, apps, erl_libs_dir):
+def _cover_dir_flags(ctx, apps):
     """Returns the runner flags that cover-compile the ebin directories of main repository `apps`."""
     if not ctx.configuration.coverage_enabled:
         return []
     flags = ["--coverage"]
     for app in apps:
-        if app.label.repo_name == "":
-            flags.append("--cover_dir=" + path_join(ctx.label.package, erl_libs_dir, app[ErlangAppInfo].app_name, "ebin"))
+        info = app[ErlangAppInfo]
+        if app.label.repo_name == "" and info.beam:
+            flags.append("--cover_dir=" + path_join(info.lib_runfiles_root, info.app_name, "ebin"))
     return flags
 
-def erlang_test_launcher(ctx, mode, flags, files, runfiles = []):
-    """Returns the DefaultInfo of a test that runs the test runner in `mode` with `flags`."""
+def erlang_test_launcher(ctx, mode, flags, files, apps, runfiles = []):
+    """Returns the DefaultInfo of a test that runs the test runner in `mode` with `flags` and `apps` on ERL_LIBS.
+
+    Each app brings the ERL_LIBS root it links itself into once, so a test
+    registers no links of its own.
+    """
+    libs = erl_libs_roots(apps)
+    flags = flags + ["--erl_lib=" + root for root in libs.runfiles_roots] + _cover_dir_flags(ctx, apps)
     for flag in flags:
         if "\n" in flag:
             fail("{}: test arguments cannot hold a newline: {}".format(ctx.label, repr(flag)))
@@ -67,7 +74,7 @@ def erlang_test_launcher(ctx, mode, flags, files, runfiles = []):
     launcher, _, launcher_runfiles = write_native_launcher(ctx, descriptor)
     merged = launcher_runfiles.merge(ctx.runfiles(
         files = [runner] + files,
-        transitive_files = depset([otp.version_file], transitive = [otp.tree]),
+        transitive_files = depset([otp.version_file], transitive = [otp.tree, libs.files]),
     )).merge_all([tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools] + runfiles)
     return DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = merged)
 

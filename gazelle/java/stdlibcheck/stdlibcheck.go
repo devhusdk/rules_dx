@@ -1,0 +1,126 @@
+package stdlibcheck
+
+import (
+	"archive/zip"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/bazelbuild/rules_go/go/runfiles"
+	"github.com/devhusdk/rules_dx/gazelle/common"
+)
+
+var packageClause = regexp.MustCompile(`(?m)^package\s+([\w.]+)`)
+
+func openJar(t *testing.T, envVar string) *zip.ReadCloser {
+	t.Helper()
+	rloc := os.Getenv(envVar)
+	if rloc == "" {
+		t.Fatalf("env %s is not set", envVar)
+	}
+	path, err := runfiles.Rlocation(rloc)
+	if err != nil {
+		t.Fatalf("locate %s: %v", rloc, err)
+	}
+	jar, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatalf("open %s: %v", path, err)
+	}
+	t.Cleanup(func() { jar.Close() })
+	return jar
+}
+
+func ClassPackages(t *testing.T, envVar string, into map[string]bool) {
+	t.Helper()
+	for _, f := range openJar(t, envVar).File {
+		name, ok := strings.CutSuffix(f.Name, ".class")
+		if !ok || strings.HasPrefix(name, "META-INF/") {
+			continue
+		}
+		slash := strings.LastIndexByte(name, '/')
+		if slash < 0 {
+			continue
+		}
+		pkg := strings.ReplaceAll(name[:slash], "/", ".")
+		into[pkg] = true
+		module, ok := strings.CutSuffix(name[slash+1:], "$")
+		if !ok {
+			continue
+		}
+		for _, segment := range strings.Split(module, "$") {
+			if segment == "package" {
+				continue
+			}
+			if r, _ := utf8.DecodeRuneInString(segment); !unicode.IsLower(r) {
+				break
+			}
+			pkg += "." + segment
+			into[pkg] = true
+		}
+	}
+}
+
+func SourcePackages(t *testing.T, envVar, ext string, into map[string]bool) {
+	t.Helper()
+	for _, f := range openJar(t, envVar).File {
+		if !strings.HasSuffix(f.Name, ext) {
+			continue
+		}
+		r, err := f.Open()
+		if err != nil {
+			t.Fatalf("open %s: %v", f.Name, err)
+		}
+		src, err := io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			t.Fatalf("read %s: %v", f.Name, err)
+		}
+		if m := packageClause.FindSubmatch(src); m != nil {
+			into[string(m[1])] = true
+		}
+	}
+}
+
+func Check(t *testing.T, file, listed string, want map[string]bool, external []string) {
+	t.Helper()
+	for _, pkg := range slices.Sorted(maps.Keys(want)) {
+		if common.InPackages(pkg, external) {
+			t.Errorf("%s ships in the pinned standard library but the external package list excludes it", pkg)
+		}
+	}
+	have := make(map[string]bool)
+	for _, pkg := range strings.Fields(listed) {
+		have[pkg] = true
+	}
+	var missing, extra []string
+	for pkg := range want {
+		if !have[pkg] {
+			missing = append(missing, pkg)
+		}
+	}
+	for pkg := range have {
+		if !want[pkg] {
+			extra = append(extra, pkg)
+		}
+	}
+	if len(missing) == 0 && len(extra) == 0 {
+		return
+	}
+	slices.Sort(missing)
+	slices.Sort(extra)
+	fresh := strings.Join(slices.Sorted(maps.Keys(want)), "\n") + "\n"
+	if dir := os.Getenv("TEST_UNDECLARED_OUTPUTS_DIR"); dir != "" {
+		if err := os.WriteFile(filepath.Join(dir, filepath.Base(file)), []byte(fresh), 0o644); err != nil {
+			t.Errorf("write the fresh %s: %v", file, err)
+		}
+	}
+	t.Errorf("%s drifted from the pinned standard library jars; replace it with the %s this test wrote to its undeclared outputs\nmissing: %s\nextra: %s",
+		file, filepath.Base(file), strings.Join(missing, " "), strings.Join(extra, " "))
+}

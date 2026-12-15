@@ -20,13 +20,12 @@ const (
 
 var appKindInfo = rule.KindInfo{NonEmptyAttrs: map[string]bool{"entry": true, "library": true, "srcs": true}}
 
-func AppKind(content []byte) string {
-	if !DefinesMain(content) {
+func AppKind(src common.ParsedSource) string {
+	if !src.Main {
 		return ""
 	}
-	imports := ParseImports(content)
-	ios := slices.Contains(imports, "UIKit")
-	macos := slices.Contains(imports, "AppKit")
+	ios := slices.Contains(src.Imports, "UIKit")
+	macos := slices.Contains(src.Imports, "AppKit")
 	switch {
 	case ios && !macos:
 		return IOSAppKind
@@ -36,7 +35,7 @@ func AppKind(content []byte) string {
 	return ""
 }
 
-func appEntries(dir string, files []string) (map[string]bool, string) {
+func appEntries(dir string, files []string, parsed parseCache) (map[string]bool, string) {
 	entries := make(map[string]bool)
 	kinds := make(map[string]bool)
 	for _, file := range files {
@@ -47,7 +46,7 @@ func appEntries(dir string, files []string) (map[string]bool, string) {
 		if err != nil {
 			continue
 		}
-		if kind := AppKind(content); kind != "" {
+		if kind := AppKind(parsed.get(content)); kind != "" {
 			entries[file] = true
 			kinds[kind] = true
 		}

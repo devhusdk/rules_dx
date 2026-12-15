@@ -1,4 +1,4 @@
-use super::{AggregateError, ArgsError, Options, api_path, code, parse, relative, render, title};
+use super::{AggregateError, FlagError, Options, api_path, code, parse, relative, render, title};
 use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind};
 
 fn args(list: &[&str]) -> Vec<String> {
@@ -100,17 +100,43 @@ fn parse_needs_a_shard_and_every_output() {
         }
     );
     let no_shard = parse(&full[4..]).unwrap_err();
-    assert!(matches!(no_shard, ArgsError::Required { ref flag } if flag == "--shard"));
+    assert!(matches!(no_shard, FlagError::Required { ref flag } if flag == "--shard"));
     assert_eq!(no_shard.to_string(), "--shard is required");
     let no_records = parse(&full[..12]).unwrap_err();
-    assert!(matches!(no_records, ArgsError::Required { ref flag } if flag == "--records"));
+    assert!(matches!(no_records, FlagError::Required { ref flag } if flag == "--records"));
     assert_eq!(no_records.to_string(), "--records is required");
     let unknown = parse(&args(&["--x", "y"])).unwrap_err();
-    assert!(matches!(unknown, ArgsError::Unknown { ref flag } if flag == "--x"));
+    assert!(matches!(unknown, FlagError::Unknown { ref flag } if flag == "--x"));
     assert_eq!(unknown.to_string(), "unknown argument '--x'");
     let no_value = parse(&args(&["--shard"])).unwrap_err();
-    assert!(matches!(no_value, ArgsError::MissingValue { .. }));
+    assert!(matches!(no_value, FlagError::MissingValue { .. }));
     assert_eq!(no_value.to_string(), "--shard needs a value");
+}
+
+#[test]
+fn parse_rejects_a_repeated_output_and_an_empty_value() {
+    let full = args(&[
+        "--shard",
+        "a.pb",
+        "--summary",
+        "s",
+        "--api",
+        "a",
+        "--api-tree",
+        "t",
+        "--records",
+        "r",
+    ]);
+    let mut twice = full.clone();
+    twice.extend(args(&["--summary", "other"]));
+    let repeated = parse(&twice).unwrap_err();
+    assert!(matches!(repeated, FlagError::Repeated { ref flag } if flag == "--summary"));
+    assert_eq!(repeated.to_string(), "--summary given more than once");
+    let mut blank = full;
+    blank.extend(args(&["--source-url", ""]));
+    let empty = parse(&blank).unwrap_err();
+    assert!(matches!(empty, FlagError::Empty { ref flag } if flag == "--source-url"));
+    assert_eq!(empty.to_string(), "--source-url must not be empty");
 }
 
 #[test]

@@ -36,10 +36,9 @@ const EXPRESSION: &str = "kind('rule', deps(//...))";
 
 const ROOT_EXPRESSION: &str = "kind('rule', deps(//... + @dx_prebuilt//...))";
 
-const SOURCE_EDGES: [&str; 6] = [
+const SOURCE_EDGES: [&str; 5] = [
     "aspect_hints",
     "beam",
-    "beam_files_dir",
     "crate",
     "dx_tfm_variants",
     "upstream",
@@ -59,7 +58,7 @@ pub const QUERY_FLAGS: [&str; 10] = [
     "--keep_going",
     "--repository_disable_download",
     "--output=streamed_jsonproto",
-    "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",
+    "--proto:output_rule_attrs=aspect_hints,beam,crate,dx_tfm_variants,generator_name,size,tags,upstream",
     "--noproto:default_values",
     "--noproto:locations",
     "--noproto:instantiation_stack",
@@ -77,6 +76,7 @@ pub struct RuleDigests {
 
 #[derive(Debug)]
 pub struct RuleGraph {
+    aspect_only: HashMap<String, Vec<Arc<str>>>,
     digests: HashMap<String, String>,
     filter_tags: HashMap<String, Vec<String>>,
     generators: HashMap<String, String>,
@@ -112,6 +112,7 @@ struct Kind {
 }
 
 struct Record {
+    aspect_only: Vec<Arc<str>>,
     digest: Option<String>,
     generator: Option<String>,
     inputs: Vec<Arc<str>>,

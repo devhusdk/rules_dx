@@ -37,6 +37,28 @@ def env_defs_unit_tests(name):
                 ],
             ),
             expect_equal(
+                "env_name_error rejects characters Windows forbids in file names",
+                [env_name_error(n) for n in ["a:b", "a<b", "a>b", "a\"b", "a|b", "a?b", "a*b"]],
+                [
+                    "invalid host name 'a:b': must not contain ':', which Windows forbids in file names",
+                    "invalid host name 'a<b': must not contain '<', which Windows forbids in file names",
+                    "invalid host name 'a>b': must not contain '>', which Windows forbids in file names",
+                    "invalid host name 'a\"b': must not contain '\"', which Windows forbids in file names",
+                    "invalid host name 'a|b': must not contain '|', which Windows forbids in file names",
+                    "invalid host name 'a?b': must not contain '?', which Windows forbids in file names",
+                    "invalid host name 'a*b': must not contain '*', which Windows forbids in file names",
+                ],
+            ),
+            expect_equal(
+                "env_name_error rejects control characters",
+                [env_name_error("a\tb"), env_name_error("a\177b"), env_name_error("a\302\205b")],
+                [
+                    "invalid host name 'a\tb': must not contain a control character",
+                    "invalid host name 'a\177b': must not contain a control character",
+                    "invalid host name 'a\302\205b': must not contain a control character",
+                ],
+            ),
+            expect_equal(
                 "env_name_error rejects executable suffixes case-insensitively",
                 [env_name_error("tool.exe"), env_name_error("tool.BAT")],
                 [

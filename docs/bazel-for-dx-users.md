@@ -16,8 +16,8 @@ rules_dx needs the patched Bazel that `.bazelversion` names; any other Bazel sto
   `//` is the module root, the part before `:` is the package, the part after
   is the target name. Inside a package, `:name` is enough.
 - `//cli/worktree/...` means every target in that package and below.
-  `//...` means every target in the repo. Prefer a narrow pattern, since
-  `//...` builds and tests everything:
+  `//...` means every target in the repo. Prefer a narrow
+  pattern:
 
 ```sh
 dx test //cli/worktree/...
@@ -55,9 +55,8 @@ the files a target can read at run time its runfiles.
 - Files: list them in `data`. They appear under the test's runfiles
   directory. Read them through the runfiles library or a path relative to the
   test's working directory.
-- `../fixtures/x.json` fails because the sandbox does not contain your
-  source tree. Put `x.json` in `data` (or in a target listed in `data`) and
-  open it by its path inside the runfiles.
+- A path such as `../fixtures/x.json` fails. Put `x.json` in `data` (or in a
+  target listed in `data`) and open it by its path inside the runfiles.
 - Environment variables are not passed through. Set fixed ones with `env`
   on the target, or pass one for a single run with
   `--test_env=NAME` (value from your shell) or `--test_env=NAME=value`.

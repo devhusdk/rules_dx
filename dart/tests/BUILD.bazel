@@ -5,12 +5,14 @@ load("//core/private/testing:defs.bzl", "expect_equal")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH", "DART_SOURCE_SPECS")
 load("//dart/private:platforms.bzl", "DART_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
+load(":launcher_config_tests.bzl", "launcher_config_tests")
 
 real_source_target(
     name = "corpus_starlark",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "launcher_config_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],
@@ -81,6 +83,8 @@ dx_wrapper_contract_tests(
     ],
     file_classes = [file_class for file_class, _ in DART_SOURCE_SPECS],
 )
+
+launcher_config_tests(name = "launcher_config_tests")
 
 rust_test(
     name = "dart_config_test",

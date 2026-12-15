@@ -5,6 +5,8 @@ load("@rules_dx//core:defs.bzl", "dx_generated_policy")
 
 package(default_visibility = ["//visibility:public"])
 
+exports_files(["bazelrc"])
+
 dx_generated_policy(
     name = "policy",
     families = {

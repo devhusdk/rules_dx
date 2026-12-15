@@ -3,9 +3,9 @@ use super::fixtures::{
     parsed, planned_from, run, scratch_path, tool_request, tool_staged_args,
 };
 use super::routes::{FIX_ROUTES, UPSTREAM_ONLY};
-use super::tools::{ACTIONLINT, DEADNIX, NOTEBOOK_OUTPUTS, SELENE, SORBET};
+use super::tools::{ACTIONLINT, DEADNIX, NOTEBOOK_OUTPUTS, SELENE, SORBET, TAPLO, TYPOS};
 use alloc::collections::BTreeMap;
-use quality_exec::schema::{Convergence, Plan, Runfiles, SCRATCH};
+use quality_exec::schema::{CleanReport, Convergence, Plan, Runfiles, SCRATCH};
 use quality_result::decode_validated;
 use quality_result::proto::QualityResult;
 use serde_json::json;
@@ -260,6 +260,30 @@ fn fix_routes_plan_their_exit_codes_and_stderr_rules() {
             !fix.crash.is_empty(),
             route.id == "rubocop",
             "{label} crash"
+        );
+    }
+}
+
+#[test]
+fn a_fix_skips_a_clean_check_only_when_that_check_covers_everything_it_rewrites() {
+    let powershell = Tool {
+        class: "powershell",
+        file: "a.ps1",
+        id: "psscriptanalyzer",
+    };
+    for (tool, capability, want) in [
+        (&TYPOS, "lint", CleanReport::Blank),
+        (&TAPLO, "format", CleanReport::Blank),
+        (&TAPLO, "lint", CleanReport::None),
+        (&powershell, "format", CleanReport::FileStates),
+    ] {
+        let (_dir, root, request) = tool_request(tool, capability, "");
+        let (_plan, planned) = planned_from(&root, &request);
+        assert_eq!(
+            planned.stages[0].fix.as_ref().unwrap().clean_report,
+            want,
+            "{} {capability}",
+            tool.id
         );
     }
 }

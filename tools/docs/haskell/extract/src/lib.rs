@@ -409,11 +409,11 @@ fn locate(text: &str, name: &str, from: usize, constructor: bool) -> usize {
 fn qualified(parent: &str, name: &str) -> String {
     let escaped = if parent.is_empty() {
         name.split('.')
-            .map(documentation_ir::escape_id_segment)
+            .map(documentation_ir::escape_segment)
             .collect::<Vec<_>>()
             .join(".")
     } else {
-        documentation_ir::escape_id_segment(name)
+        documentation_ir::escape_segment(name)
     };
     if parent.is_empty() {
         escaped

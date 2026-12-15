@@ -1,4 +1,5 @@
 use core::fmt::Write as _;
+use std::env;
 use std::io::{self, Read as _, Write as _};
 
 fn name_len(text: &str) -> usize {
@@ -71,7 +72,7 @@ fn take(text: &str, matcher: fn(&str) -> Option<usize>) -> (Vec<String>, String)
     (found, left)
 }
 
-pub(crate) fn refs(local_repo: &str, line: &str) -> String {
+fn refs(local_repo: &str, line: &str) -> String {
     let (urls, after_urls) = take(line, url_len);
     let (shorts, after_shorts) = take(&after_urls, short_len);
     let (bares, remainder) = take(&after_shorts, bare_len);
@@ -110,15 +111,20 @@ pub(crate) fn refs(local_repo: &str, line: &str) -> String {
     out
 }
 
-pub(crate) fn print(args: &[String]) -> Result<(), String> {
+fn print(args: &[String]) -> Result<(), String> {
     let (Some(local_repo), 1) = (args.first(), args.len()) else {
-        return Err("usage: producers_bin --blocker-refs OWNER/REPO".to_owned());
+        return Err("usage: blocker_refs OWNER/REPO".to_owned());
     };
     let mut line = String::new();
     let _read: usize = io::stdin()
         .read_to_string(&mut line)
         .map_err(|error| error.to_string())?;
     write!(io::stdout(), "{}", refs(local_repo, &line)).map_err(|error| error.to_string())
+}
+
+fn main() -> Result<(), String> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    print(&args)
 }
 
 #[cfg(test)]

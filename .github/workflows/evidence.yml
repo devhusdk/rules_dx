@@ -330,7 +330,8 @@ jobs:
                 if [ "$rc" -ne 0 ]; then cat "$log"; exit "$rc"; fi
               done < "$covered.instances"
               if [ "$partial" -eq 1 ]; then
-                sed -i '1i INCOMPLETE: targets in scope failed analysis; this list omits their deps' "$covered"
+                { echo 'INCOMPLETE: targets in scope failed analysis; this list omits their deps'; cat "$covered"; } > "$covered.tmp"
+                mv "$covered.tmp" "$covered"
                 echo "build_scripts: INCOMPLETE, analysis failed for some targets; $(wc -l < "$covered.labels") cargo_build_script instances configured with coverage on among the rest" | tee -a "$log"
                 cat "$covered"
                 cat "$log"

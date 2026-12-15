@@ -91,6 +91,9 @@ func lockCheckRules(args language.GenerateArgs, sets []lockSet) []*rule.Rule {
 	var out []*rule.Rule
 	for _, set := range sets {
 		dir := cleanDir(set.Dir)
+		if !inPackageTree(args.Rel, dir) {
+			continue
+		}
 		owner, ok := owningPackage(args.Config, dir)
 		if !ok || owner != args.Rel {
 			continue
@@ -105,6 +108,10 @@ func lockCheckRules(args language.GenerateArgs, sets []lockSet) []*rule.Rule {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name() < out[j].Name() })
 	return out
+}
+
+func inPackageTree(rel, dir string) bool {
+	return rel == "" || dir == rel || strings.HasPrefix(dir, rel+"/")
 }
 
 func relativeTo(owner, dir string) string {

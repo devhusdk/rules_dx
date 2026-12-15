@@ -26,6 +26,9 @@ const NPM_LOCK: &str = "lockfileVersion: '9.0'\n\npackages:\n\n  'react@18.2.0':
 pub(super) const GO_ADVISORY: &str = r#"[{"id":"GHSA-go-test-0001","package":"github.com/google/go-cmp","versions":">=v0.5.0, <v0.7.0","severity":"high","fixed":["v0.7.0"],"set":"go"}]"#;
 const GO_PACKAGE: &str = "github.com/google/go-cmp";
 
+pub(super) const CLEAN_SARIF: &str =
+    r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[]}]}"#;
+
 pub(super) struct AuditRunner {
     pub bep: Option<Vec<u8>>,
     pub calls: Rc<RefCell<Vec<Vec<String>>>>,
@@ -42,7 +45,7 @@ impl AuditRunner {
             calls: Rc::new(RefCell::new(Vec::new())),
             code: Some(0),
             envs: Rc::new(RefCell::new(Vec::new())),
-            sarif: None,
+            sarif: Some(CLEAN_SARIF.to_owned()),
             trivy_report: None,
         }
     }

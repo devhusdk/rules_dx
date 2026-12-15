@@ -1,7 +1,7 @@
 """SQL real quality aspects."""
 
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
-load("//sql/private:providers.bzl", "SqlDialectInfo")
+load("//sql/private:providers.bzl", "SQLFLUFF_DIALECTS", "SqlDialectInfo")
 
 TOOLS = {
     "sqlfluff": {
@@ -26,30 +26,10 @@ SHARD_SPECS = {
     },
 }
 
-_SQLFLUFF_DIALECTS = {
-    "bigquery": "bigquery",
-    "clickhouse": "clickhouse",
-    "db2": "db2",
-    "hive": "hive",
-    "mariadb": "mariadb",
-    "mysql": "mysql",
-    "plsql": "oracle",
-    "postgresql": "postgres",
-    "redshift": "redshift",
-    "snowflake": "snowflake",
-    "spark": "sparksql",
-    "sqlite": "sqlite",
-    "transactsql": "tsql",
-    "trino": "trino",
-}
-
-def _sqlfluff_hook(target, _ctx, _resolved, _capability, what, _shared):
+def _sqlfluff_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if SqlDialectInfo not in target:
         return real_context()
-    dialect = target[SqlDialectInfo].dialect
-    if dialect not in _SQLFLUFF_DIALECTS:
-        fail("%s: sqlfluff has no %s dialect; use another dialect or tag the target no-lint" % (what, dialect))
-    return real_context(options = {"dialect": _SQLFLUFF_DIALECTS[dialect]})
+    return real_context(options = {"dialect": SQLFLUFF_DIALECTS[target[SqlDialectInfo].dialect]})
 
 HOOK_ORDER = ["sqlfluff"]
 

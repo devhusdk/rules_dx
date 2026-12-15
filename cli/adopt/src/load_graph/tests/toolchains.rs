@@ -1,6 +1,10 @@
 use super::support::{extension, global, impact, packages};
+use crate::load_graph::bazelrc::bazelrc_flag_targets;
+use crate::load_graph::build_files::build_file_labels;
+use crate::load_graph::graph::{external_repos, roots_loading};
 use crate::load_graph::impact::bzl_impact;
 use crate::load_graph::toolchains::pattern_builds;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_test_scratch::write;
 
 #[test]
@@ -28,6 +32,57 @@ fn computed_toolchain_pattern_fails() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn computed_module_calls_leave_the_name_only_graphs_alone() {
+    let scratch = dx_test_scratch::tempdir("dx-load-names-only-");
+    let root = scratch.path();
+    write(
+        root,
+        "MODULE.bazel",
+        "module(name = \"demo\", repo_name = \"alias\")\nregister_toolchains(*TCS)\next = use_extension(EXT, \"x\")\ninclude(\"//deps:gone.MODULE.bazel\")\n",
+    )
+    .unwrap();
+    write(
+        root,
+        ".bazelrc",
+        "build --@other//:flag=@alias//tools:value\n",
+    )
+    .unwrap();
+    write(
+        root,
+        "app/BUILD.bazel",
+        "load(\"@alias//lib:defs.bzl\", \"x\")\nload(\"@other//:defs.bzl\", \"y\")\n",
+    )
+    .unwrap();
+    write(
+        root,
+        "lib/defs.bzl",
+        "load(\"@demo//lib:inner.bzl\", \"z\")\n",
+    )
+    .unwrap();
+    write(root, "lib/inner.bzl", "z = 1\n").unwrap();
+    let roots = ["app/BUILD.bazel".to_owned()];
+    assert_eq!(
+        build_file_labels(root).unwrap(),
+        BTreeSet::from(["@other//:defs.bzl".to_owned()])
+    );
+    assert_eq!(
+        bazelrc_flag_targets(root).unwrap(),
+        BTreeSet::from(["//tools:value".to_owned()])
+    );
+    assert_eq!(
+        roots_loading(root, &roots, &["lib/inner.bzl".to_owned()]).unwrap(),
+        BTreeSet::from(["app/BUILD.bazel".to_owned()])
+    );
+    assert_eq!(
+        external_repos(root, &roots).unwrap(),
+        BTreeMap::from([(
+            "app/BUILD.bazel".to_owned(),
+            BTreeSet::from(["other".to_owned()])
+        )])
+    );
 }
 
 #[test]

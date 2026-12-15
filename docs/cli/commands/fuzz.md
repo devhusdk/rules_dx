@@ -122,7 +122,7 @@ dx: //pkg:parser crashed; reproduce with: dx run //pkg:parser_run -- --repro .dx
 
 A runner error prints `dx: fuzz_failed: <runner> exited <code>`. No `dx-fuzz` target in scope prints `dx: no dx-fuzz targets in scope`.
 
-Crash files stay under `.dx/local/fuzz/<package>/<name>/`. The `.gitignore` that `dx init` writes ignores `/.dx/local/`.
+Crash files stay under `.dx/local/fuzz/<package>/<name>/`. The inputs the fuzzer saves stay in `corpus/` in that directory, and the next run of the target starts from them. OCaml targets keep no corpus. The `.gitignore` that `dx init` writes ignores `/.dx/local/`.
 
 With `--output json`, dx writes `command_started`, one `notice` with code `fuzz_crash` per crash, and `command_finished`. The notice has `target`, `runner`, `crash_path`, and `repro`, the command that replays the crash.
 

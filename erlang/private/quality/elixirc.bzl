@@ -5,7 +5,7 @@ load("//core:resources.bzl", "dx_medium_resources")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils")
 load("//core/quality:sources.bzl", "helper_admits")
 load("//elixir/private/toolchain:elixir.bzl", "elixir_dirs")
-load("//erlang/private:erl_libs.bzl", "erl_libs_contents", "path_join")
+load("//erlang/private:erl_libs.bzl", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "flat_deps")
 
 visibility(["//erlang/..."])
@@ -34,18 +34,18 @@ def _absolute(path):
         return path
     return "__BAZEL_EXECUTION_ROOT__/" + path
 
-def elixirc_command(env_program, elixir_home, erlang_root, coreutils_path, erl_libs_path, out, elixirc_opts, srcs):
-    """Returns the argv of one elixirc replay, with placeholders for the execution root."""
+def elixirc_command(env_program, elixir_home, erlang_root, coreutils_path, erl_libs, out, elixirc_opts, srcs):
+    """Returns the argv of one elixirc replay, with placeholders for the execution root; the replay never runs on Windows, so lists join with ":"."""
     path = ":".join([_absolute(elixir_home) + _BIN, _absolute(erlang_root) + _BIN, _absolute(coreutils_path)])
     command = [_absolute(env_program), "PATH=" + path]
-    if erl_libs_path:
-        command.append("ERL_LIBS=" + _absolute(erl_libs_path))
+    if erl_libs:
+        command.append("ERL_LIBS=" + ":".join([_absolute(root) for root in erl_libs]))
     return command + [_absolute(elixir_home) + _BIN + "/elixirc", "-o", out] + elixirc_opts + srcs
 
 def _elixirc_impl(target, ctx):
     attrs = ctx.rule.attr
     if ctx.rule.kind != "elixir_bytecode":
-        infos = [t[ElixircInfo] for name in ["upstream", "beam", "beam_files_dir"] for t in _targets(attrs, name) if ElixircInfo in t]
+        infos = [t[ElixircInfo] for name in ["upstream", "beam"] for t in _targets(attrs, name) if ElixircInfo in t]
         if len(infos) == 0:
             return []
         return [ElixircInfo(
@@ -59,12 +59,7 @@ def _elixirc_impl(target, ctx):
         return []
 
     name = target.label.name
-    deps_dir = "dx_elixirc/%s_deps" % name
-    erl_libs_files = erl_libs_contents(ctx, flat_deps(attrs.deps), deps_dir, headers = True)
-    erl_libs_path = ""
-    if len(erl_libs_files) > 0:
-        (output_dir, _, _) = erl_libs_files[0].path.partition(deps_dir)
-        erl_libs_path = path_join(output_dir.rstrip("/"), deps_dir)
+    erl_libs = erl_libs_roots(flat_deps(attrs.deps))
 
     (elixir_home, elixir_runfiles) = elixir_dirs(ctx)
     erlang_root = toolchain.otpinfo.version_file.dirname
@@ -79,7 +74,7 @@ def _elixirc_impl(target, ctx):
         elixir_home = elixir_home,
         erlang_root = erlang_root,
         coreutils_path = applets.path,
-        erl_libs_path = erl_libs_path,
+        erl_libs = erl_libs.roots,
         out = log.dirname + "/scratch",
         elixirc_opts = opts,
         srcs = [f.path for f in ctx.rule.files.srcs],
@@ -90,8 +85,8 @@ def _elixirc_impl(target, ctx):
         executable = ctx.executable._capture,
         arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--expand-bazel", "--relativize", "--"] + command,
         inputs = depset(
-            direct = ctx.rule.files.srcs + ctx.rule.files.data + erl_libs_files,
-            transitive = [toolchain.otpinfo.tree, elixir_runfiles.files, applets.files],
+            direct = ctx.rule.files.srcs + ctx.rule.files.data,
+            transitive = [erl_libs.files, toolchain.otpinfo.tree, elixir_runfiles.files, applets.files],
         ),
         outputs = [log, status],
         resource_set = dx_medium_resources,
@@ -102,7 +97,7 @@ def _elixirc_impl(target, ctx):
 elixirc_aspect = aspect(
     implementation = _elixirc_impl,
     doc = "Replays the elixirc compilation of a target and records the compiler warnings.",
-    attr_aspects = ["upstream", "beam", "beam_files_dir"],
+    attr_aspects = ["upstream", "beam"],
     propagation_predicate = helper_admits,
     attrs = {
         "_capture": attr.label(

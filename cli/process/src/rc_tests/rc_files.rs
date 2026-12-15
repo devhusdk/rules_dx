@@ -173,9 +173,7 @@ fn no_downloader_config_is_none() {
     assert_eq!(downloader(&machine, true, &[]), None);
 }
 
-/// (rc path, rc text) pairs a test-only option case writes.
 type RcFiles<'a> = &'a [(&'a str, &'a str)];
-/// The (rc file, line, option) a test-only option warning names, if any.
 type ExpectedWarning<'a> = Option<(&'a Path, usize, &'a str)>;
 
 #[test]

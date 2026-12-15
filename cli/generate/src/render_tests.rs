@@ -136,6 +136,8 @@ fn renders_python() {
 
     package(default_visibility = ["//visibility:public"])
 
+    exports_files(["bazelrc"])
+
     ruff_config(
         name = "ruff",
         src = "//:ruff.toml",
@@ -187,6 +189,8 @@ fn renders_no_dx_toml() {
     load("@rules_dx//core:defs.bzl", "dx_generated_policy")
 
     package(default_visibility = ["//visibility:public"])
+
+    exports_files(["bazelrc"])
 
     dx_generated_policy(
         name = "policy",
@@ -447,9 +451,7 @@ fn renders_no_dx_toml_setup_flags() {
     build --@rules_dx//config:clippy_output_diagnostics=true
     build --@rules_dx//config:rustc_output_diagnostics=true
     build:windows --@rules_dx//config:toolchain_linker_preference=rust
-    build:linux --@rules_dx//config:pipelined_compilation=true
-    build:macos --@rules_dx//config:pipelined_compilation=true
-    build:windows --@rules_dx//config:pipelined_compilation=true
+    build --@rules_dx//config:pipelined_compilation=true
     build --@rules_dx//config:transitive_srcs_in_inputs=true
     build --@rules_dx//config:extra_rustc_flags=--deny=warnings
     build --@rules_dx//config:extra_exec_rustc_flags=--deny=warnings
@@ -467,6 +469,8 @@ fn renders_existing_exports() {
     load("@rules_dx//core:defs.bzl", "dx_generated_policy", "ruff_config", "yamlfmt_config")
 
     package(default_visibility = ["//visibility:public"])
+
+    exports_files(["bazelrc"])
 
     ruff_config(
         name = "ruff",
@@ -544,6 +548,8 @@ fn renders_no_root_build() {
 
     package(default_visibility = ["//visibility:public"])
 
+    exports_files(["bazelrc"])
+
     ruff_config(
         name = "ruff",
         src = "//:ruff.toml",
@@ -593,6 +599,8 @@ fn renders_rust() {
     load("@rules_dx//core:defs.bzl", "dx_generated_policy")
 
     package(default_visibility = ["//visibility:public"])
+
+    exports_files(["bazelrc"])
 
     dx_generated_policy(
         name = "policy",

@@ -106,7 +106,6 @@ pub fn make_writable(path: &Path) {
     }
 }
 
-/// Sets mode 0755 on the file at `path`; a no-op on Windows.
 #[inline]
 pub fn set_executable(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
@@ -118,7 +117,6 @@ pub fn set_executable(path: &Path) -> io::Result<()> {
     };
 }
 
-/// Whether any execute bit is set in the metadata; always false on Windows.
 #[inline]
 #[must_use]
 pub fn is_executable(metadata: &std::fs::Metadata) -> bool {
@@ -131,7 +129,6 @@ pub fn is_executable(metadata: &std::fs::Metadata) -> bool {
     };
 }
 
-/// The inode number from the metadata; always 0 on Windows.
 #[inline]
 #[must_use]
 pub fn inode(metadata: &std::fs::Metadata) -> u64 {
@@ -144,7 +141,6 @@ pub fn inode(metadata: &std::fs::Metadata) -> u64 {
     };
 }
 
-/// Sets mode 0755 when `executable`, else 0644, on an open file; a no-op on Windows.
 #[inline]
 pub fn set_file_executable(file: &std::fs::File, executable: bool) -> io::Result<()> {
     #[cfg(unix)]
@@ -158,7 +154,6 @@ pub fn set_file_executable(file: &std::fs::File, executable: bool) -> io::Result
     };
 }
 
-/// Links a file without privileges: a symlink on unix, a hard link falling back to a copy on Windows.
 #[inline]
 pub fn link_file(target: &Path, link: &Path) -> io::Result<()> {
     #[cfg(unix)]
@@ -173,7 +168,6 @@ pub fn link_file(target: &Path, link: &Path) -> io::Result<()> {
     });
 }
 
-/// Creates a symbolic link to a file; on Windows a file symlink, which may need privileges.
 #[inline]
 pub fn symlink_file(target: &Path, link: &Path) -> io::Result<()> {
     #[cfg(unix)]
@@ -182,7 +176,6 @@ pub fn symlink_file(target: &Path, link: &Path) -> io::Result<()> {
     return std::os::windows::fs::symlink_file(target, link);
 }
 
-/// Creates a directory link: a junction on Windows (no privilege needed), a symlink on unix.
 #[inline]
 pub fn link_dir(target: &Path, link: &Path) -> io::Result<()> {
     #[cfg(unix)]
@@ -191,7 +184,6 @@ pub fn link_dir(target: &Path, link: &Path) -> io::Result<()> {
     return junction::create(target, link);
 }
 
-/// Returns true when the path is a symlink or a Windows junction.
 #[inline]
 #[must_use]
 pub fn is_link(path: &Path) -> bool {
@@ -201,7 +193,6 @@ pub fn is_link(path: &Path) -> bool {
     return junction::is_link(path);
 }
 
-/// Reads the target of a symlink or a Windows junction.
 #[inline]
 pub fn read_dir_link(path: &Path) -> io::Result<std::path::PathBuf> {
     std::fs::read_link(path)

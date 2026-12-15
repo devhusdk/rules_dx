@@ -4,18 +4,100 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 var (
 	importRe = regexp.MustCompile(`^import\s+(?:safe\s+)?(?:qualified\s+)?(?:"[^"]*"\s+)?(?:qualified\s+)?([A-Z][A-Za-z0-9_']*(?:\.[A-Z][A-Za-z0-9_']*)*)`)
-	moduleRe = regexp.MustCompile(`^module\s+([A-Z][A-Za-z0-9_']*(?:\.[A-Z][A-Za-z0-9_']*)*)`)
-	mainRe   = regexp.MustCompile(`^module\s+Main\b`)
+	moduleRe = regexp.MustCompile(`^[ \t]*module\s+([A-Z][A-Za-z0-9_']*(?:\.[A-Z][A-Za-z0-9_']*)*)`)
 	mainSig  = regexp.MustCompile(`^main\s*(?:::|=)`)
 )
 
+type source struct {
+	module string
+	decls  []string
+}
+
+func parse(content []byte) source {
+	lines := codeLines(content)
+	var src source
+	line, col := 0, 0
+	for i, l := range lines {
+		if m := moduleRe.FindStringSubmatchIndex(l); m != nil {
+			src.module = l[m[2]:m[3]]
+			line, col = afterWhere(lines, i, m[1])
+			break
+		}
+	}
+	line, col = firstToken(lines, line, col)
+	if line >= len(lines) {
+		return src
+	}
+	src.decls = append(src.decls, lines[line][col:])
+	for _, l := range lines[line+1:] {
+		rest := strings.TrimLeft(l, " \t")
+		if rest != "" && len(l)-len(rest) == col {
+			src.decls = append(src.decls, rest)
+		}
+	}
+	return src
+}
+
+func afterWhere(lines []string, line, col int) (int, int) {
+	depth := 0
+	for ; line < len(lines); line, col = line+1, 0 {
+		l := lines[line]
+		for ; col < len(l); col++ {
+			switch {
+			case l[col] == '(':
+				depth++
+			case l[col] == ')':
+				depth--
+			case depth == 0 && strings.HasPrefix(l[col:], "where") && !identByte(l, col-1) && !identByte(l, col+len("where")):
+				return line, col + len("where")
+			}
+		}
+	}
+	return len(lines), 0
+}
+
+func firstToken(lines []string, line, col int) (int, int) {
+	for ; line < len(lines); line, col = line+1, 0 {
+		l := lines[line]
+		if col == 0 && strings.HasPrefix(strings.TrimLeft(l, " \t"), "#") {
+			continue
+		}
+		for ; col < len(l); col++ {
+			if c := l[col]; c != ' ' && c != '\t' && c != '{' {
+				return line, col
+			}
+		}
+	}
+	return len(lines), 0
+}
+
+func identByte(s string, i int) bool {
+	if i < 0 || i >= len(s) {
+		return false
+	}
+	c := s[i]
+	return c == '_' || c == '\'' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
 func codeLines(content []byte) []string {
-	s := string(content)
+	s := strings.ReplaceAll(string(content), "\r", "")
 	var out strings.Builder
+	blank := func(from, to int) {
+		for _, c := range []byte(s[from:to]) {
+			if c == '\n' {
+				out.WriteByte('\n')
+			} else {
+				out.WriteByte(' ')
+			}
+		}
+	}
 	depth := 0
 	for i := 0; i < len(s); i++ {
 		switch {
@@ -34,18 +116,75 @@ func codeLines(content []byte) []string {
 				i++
 			}
 			out.WriteByte('\n')
+		case s[i] == '"':
+			end := stringEnd(s, i)
+			out.WriteByte('"')
+			blank(i+1, end)
+			if end < len(s) && s[end] == '"' {
+				out.WriteByte('"')
+			}
+			i = end
+			if end < len(s) && s[end] == '\n' {
+				i--
+			}
+		case s[i] == '\'' && !identByte(s, i-1) && charEnd(s, i) > 0:
+			end := charEnd(s, i)
+			blank(i, end+1)
+			i = end
 		default:
 			out.WriteByte(s[i])
 		}
 	}
-	return strings.Split(strings.ReplaceAll(out.String(), "\r", ""), "\n")
+	return strings.Split(out.String(), "\n")
 }
 
-func ParseImports(content []byte) []string {
+func stringEnd(s string, open int) int {
+	for j := open + 1; j < len(s); j++ {
+		switch s[j] {
+		case '"', '\n':
+			return j
+		case '\\':
+			if j+1 < len(s) && strings.ContainsRune(" \t\n", rune(s[j+1])) {
+				gap := strings.IndexByte(s[j+1:], '\\')
+				if gap < 0 {
+					return len(s)
+				}
+				j += 1 + gap
+			} else {
+				j++
+			}
+		}
+	}
+	return len(s)
+}
+
+func charEnd(s string, open int) int {
+	rest := s[open+1:]
+	if strings.HasPrefix(rest, "\\") {
+		if len(rest) < 3 {
+			return 0
+		}
+		if end := strings.IndexAny(rest[2:], "'\n"); end >= 0 && rest[2+end] == '\'' {
+			return open + 3 + end
+		}
+		return 0
+	}
+	r, size := utf8.DecodeRuneInString(rest)
+	if r == '\'' || r == '\n' || r == utf8.RuneError || size >= len(rest) || rest[size] != '\'' {
+		return 0
+	}
+	return open + 1 + size
+}
+
+func Parse(content []byte) common.ParsedSource {
+	src := parse(content)
+	main := src.module == "Main"
 	set := make(map[string]struct{})
-	for _, line := range codeLines(content) {
-		if m := importRe.FindStringSubmatch(line); m != nil {
+	for _, decl := range src.decls {
+		if m := importRe.FindStringSubmatch(decl); m != nil {
 			set[m[1]] = struct{}{}
+		} else if !main && mainSig.MatchString(decl) {
+			main = true
 		}
 	}
 	out := make([]string, 0, len(set))
@@ -53,23 +192,7 @@ func ParseImports(content []byte) []string {
 		out = append(out, name)
 	}
 	sort.Strings(out)
-	return out
+	return common.ParsedSource{Main: main, Imports: out}
 }
 
-func DefinesMain(content []byte) bool {
-	for _, line := range codeLines(content) {
-		if mainRe.MatchString(line) || mainSig.MatchString(line) {
-			return true
-		}
-	}
-	return false
-}
-
-func ParseModule(content []byte) string {
-	for _, line := range codeLines(content) {
-		if m := moduleRe.FindStringSubmatch(line); m != nil {
-			return m[1]
-		}
-	}
-	return ""
-}
+func ParseModule(content []byte) string { return parse(content).module }

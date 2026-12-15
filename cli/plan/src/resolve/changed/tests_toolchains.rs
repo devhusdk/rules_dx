@@ -1,7 +1,6 @@
-use super::affected::resolve_affected;
 use super::baseline::{Baseline, ModuleState};
 use super::repo_digest::RepoDigests;
-use super::tests_support::graph_with_kinds;
+use super::tests_support::{graph_with_kinds, resolve_affected};
 use super::types::WidenedScope;
 use crate::resolve::{FakeQuery, QueryResult};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -9,6 +8,7 @@ use dx_testing::cli::strings;
 
 const PYTHON_TYPE: &str = "@bazel_tools//tools/python:toolchain_type";
 const CC_TYPE: &str = "@bazel_tools//tools/cpp:toolchain_type";
+const RUST_TYPE: &str = "@rules_rust//rust:toolchain_type";
 
 pub(super) fn toolchain(name: &str, toolchain_type: &str, implementation: &str) -> String {
     serde_json::json!({"type": "RULE", "rule": {
@@ -138,7 +138,9 @@ fn a_changed_toolchain_module_selects_the_users_of_its_toolchain_types() {
     );
     assert_eq!(
         expressions[2],
-        format!("kind(rule, rdeps(//..., set(\"{PYTHON_TYPE}\"))) intersect //...")
+        format!(
+            "kind(rule, rdeps(//..., set(\"{PYTHON_TYPE}\") + kind(\"^toolchain_type rule$\", deps(set(\"{PYTHON_TYPE}\"))))) intersect //..."
+        )
     );
 }
 
@@ -175,4 +177,51 @@ fn a_failed_toolchain_query_runs_everything() {
                 .reason
                 .starts_with("cannot list the users of changed toolchains")
     }));
+}
+
+#[test]
+fn an_in_repo_toolchain_that_needs_a_changed_type_selects_the_users_of_its_own_type() {
+    let graph = graph_with_kinds(&[
+        ("//cc:z_test", "cc_test", &["//cc:z.cc"]),
+        ("//rs:app_test", "rust_test", &["//rs:app.rs"]),
+        (
+            "//toolchains:rust_linux",
+            "toolchain",
+            &["//toolchains:rust_linux_impl"],
+        ),
+        (
+            "//toolchains:rust_linux_impl",
+            "rust_toolchain",
+            &["//toolchains:rustc"],
+        ),
+    ]);
+    let (affected, widened, expressions) = select(
+        "+cc+dx_gcc_linux",
+        vec![
+            graph,
+            registered(),
+            FakeQuery::ok("//cc:z_test\n//toolchains:rust_linux\n//toolchains:rust_linux_impl\n"),
+            FakeQuery::ok(&toolchain(
+                "//toolchains:rust_linux",
+                RUST_TYPE,
+                "//toolchains:rust_linux_impl",
+            )),
+            FakeQuery::ok("//rs:app_test\n"),
+        ],
+    );
+    assert!(
+        affected.contains(&"//rs:app_test".to_owned()),
+        "{affected:?}"
+    );
+    assert!(affected.contains(&"//cc:z_test".to_owned()), "{affected:?}");
+    assert_eq!(
+        expressions[3],
+        "kind(toolchain, \"//toolchains:rust_linux\")"
+    );
+    assert!(widened.contains(&WidenedScope {
+        reason: format!("users of {CC_TYPE} reach toolchain //toolchains:rust_linux"),
+        repos: strings(&[RUST_TYPE]),
+        scope: format!("rdeps(//..., {RUST_TYPE})"),
+    }));
+    assert!(widened.iter().all(|entry| entry.scope != "//..."));
 }

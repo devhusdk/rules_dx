@@ -1,10 +1,10 @@
-use super::affected::resolve_affected;
 use super::baseline::{Baseline, ModuleState};
-use super::tests_support::{change, graph, graph_with_kinds, manifest_of};
-use super::workspace_inputs::module_inputs_of;
+use super::tests_support::{change, graph, graph_with_kinds, manifest_of, resolve_affected};
+use super::workspace_inputs::{ModuleInputCache, module_inputs_of, watched_lock_files};
 use crate::resolve::lock_inputs::{self, LockKind};
 use crate::resolve::{FakeQuery, QueryResult};
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::rc::Rc;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_test_scratch::write;
 use dx_testing::cli::{graph_rule_of_kind, strings};
@@ -177,7 +177,7 @@ fn included_segment_crate_hubs_count_as_lock_inputs() {
     .unwrap();
     write(workspace, "deps/BUILD.bazel", "").unwrap();
     write(workspace, "deps/rust.MODULE.bazel", &crate_module()).unwrap();
-    let (hubs, _) = module_inputs_of(workspace);
+    let (hubs, _) = module_inputs_of(workspace, None);
     assert_ne!(
         lock_inputs::classify(Ecosystem::Cargo.lockfile(), &hubs),
         LockKind::Unknown
@@ -203,7 +203,7 @@ fn root_extension_binding_does_not_reach_a_segment() {
         ),
     )
     .unwrap();
-    let (hubs, _) = module_inputs_of(workspace);
+    let (hubs, _) = module_inputs_of(workspace, None);
     assert_eq!(
         lock_inputs::classify(Ecosystem::Cargo.lockfile(), &hubs),
         LockKind::Unknown
@@ -344,4 +344,93 @@ fn a_changed_repo_selects_users_that_reach_it_through_other_external_repos() {
         graph.affected(&selection.targets),
         strings(&["//web:typecheck_test"])
     );
+}
+
+#[test]
+fn watched_lock_files_are_the_main_repo_file_values_of_a_valid_lock() {
+    let lock = r#"{
+  "lockFileVersion": 24,
+  "FILE:@@//ignored:key": true,
+  "moduleExtensions": {
+    "//ext:a.bzl%a": {
+      "general": {
+        "recordedInputs": ["FILE:@@//deps:versions.json 3f2a", "FILE:@//:top.txt", "FILE:@@other//:x.txt"],
+        "envVariables": {"FOO": null},
+        "sizes": [1, -2, 3.5, false],
+        "escaped": "FILE:@@//esc:a\u002eb 00"
+      }
+    }
+  }
+}
+"#;
+    let mut watched = watched_lock_files(lock.as_bytes());
+    watched.sort();
+    assert_eq!(
+        watched,
+        strings(&["deps/versions.json", "esc/a.b", "top.txt"])
+    );
+    assert_eq!(
+        watched_lock_files(format!("{lock}trailing").as_bytes()),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        watched_lock_files(lock.trim_end().trim_end_matches('}').as_bytes()),
+        Vec::<String>::new()
+    );
+}
+
+fn watching_lock(file: &str) -> String {
+    format!(
+        r#"{{"lockFileVersion": 24, "moduleExtensions": {{"//ext:a.bzl%a": {{"general": {{"recordedInputs": ["FILE:@@//deps:{file} 00"]}}}}}}}}"#
+    )
+}
+
+#[test]
+fn module_input_cache_reads_once_and_again_after_a_lock_rewrite() {
+    let scratch = dx_test_scratch::tempdir("dx-changed-module-cache-");
+    let workspace = scratch.path();
+    write(workspace, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
+    write(workspace, "MODULE.bazel.lock", &watching_lock("a.json")).unwrap();
+    let cache = ModuleInputCache::new(workspace);
+    let first = cache.current();
+    assert!(first.contains("deps/a.json"));
+    assert!(
+        Rc::ptr_eq(&first, &cache.current()),
+        "an unchanged lock is not read again"
+    );
+    write(
+        workspace,
+        "MODULE.bazel.lock",
+        &watching_lock("rewritten.json"),
+    )
+    .unwrap();
+    let after = cache.current();
+    assert!(after.contains("deps/rewritten.json"));
+    assert!(!after.contains("deps/a.json"));
+}
+
+#[test]
+fn module_input_cache_sees_a_same_size_lock_rewrite_with_the_old_mtime() {
+    let scratch = dx_test_scratch::tempdir("dx-changed-module-cache-");
+    let workspace = scratch.path();
+    let lock_path = workspace.join("MODULE.bazel.lock");
+    write(workspace, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
+    write(workspace, "MODULE.bazel.lock", &watching_lock("a.json")).unwrap();
+    let before = std::fs::metadata(&lock_path).unwrap();
+    let modified = before.modified().unwrap();
+    let cache = ModuleInputCache::new(workspace);
+    assert!(cache.current().contains("deps/a.json"));
+    write(workspace, "MODULE.bazel.lock", &watching_lock("b.json")).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&lock_path)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    let meta = std::fs::metadata(&lock_path).unwrap();
+    assert_eq!(meta.len(), before.len());
+    assert_eq!(meta.modified().unwrap(), modified);
+    let after = cache.current();
+    assert!(after.contains("deps/b.json"));
+    assert!(!after.contains("deps/a.json"));
 }

@@ -3,7 +3,6 @@ package typescript
 import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"path"
-	"strings"
 )
 
 var SupportedExts = []string{".ts", ".tsx", ".mts", ".cts"}
@@ -36,16 +35,6 @@ func TargetName(name string) (string, error) {
 
 func IsEntryFile(name string) bool {
 	return !IsTestFile(name) && common.IsEntryFile(name, SupportedExts)
-}
-
-func EntryPointName(src string) string {
-	base := path.Base(src)
-	for _, pair := range [][2]string{{".mts", ".mjs"}, {".cts", ".cjs"}, {".ts", ".js"}, {".tsx", ".js"}} {
-		if strings.HasSuffix(base, pair[0]) {
-			return strings.TrimSuffix(base, pair[0]) + pair[1]
-		}
-	}
-	return base
 }
 
 type Claimant = common.Claimant

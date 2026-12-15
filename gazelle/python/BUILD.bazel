@@ -1,6 +1,7 @@
 load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//python:defs.bzl", "python_binary", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:private"])
@@ -23,6 +24,7 @@ go_library(
         "ruff.go",
         "stdlib.go",
     ],
+    embedsrcs = ["stdlib_modules.txt"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/python",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -68,6 +70,25 @@ gazelle_generation_test(
     pure = "on",
     tags = ["no-coverage"],
     test_data = [":generation_testdata"],
+)
+
+python_binary(
+    name = "stdlib_dump",
+    srcs = ["stdlib_dump.py"],
+    main = "stdlib_dump.py",
+)
+
+python_test(
+    name = "stdlib_test",
+    size = "small",
+    srcs = ["stdlib_dump.py"],
+    args = [
+        "--check",
+        "$(rootpath stdlib_modules.txt)",
+    ],
+    data = ["stdlib_modules.txt"],
+    main = "stdlib_dump.py",
+    runner = "plain",
 )
 
 go_test(

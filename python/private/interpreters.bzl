@@ -21,6 +21,12 @@ _PBS_BASE_URL = "https://github.com/astral-sh/python-build-standalone/releases/d
 def _repo_name(version, triple):
     return "python_{}_{}".format(version.replace(".", "_"), triple.replace("-", "_"))
 
+_RULES_PYTHON_EXEC_TOOLS = """
+py_exec_tools_toolchain(
+    name = "rules_python_exec_tools",
+    precompiler = "{precompiler}",
+)"""
+
 _PY_CC_TOOLCHAIN = """
 dx_py_cc_toolchain(
     name = "{name}",
@@ -34,7 +40,9 @@ def _hub_impl(rctx):
     version = rctx.attr.python_version
     lines = [
         'load("{}", "dx_py_cc_toolchain")'.format(str(Label("//python/private:py_cc_toolchain.bzl"))),
+        'load("{}", "py_exec_tools_toolchain")'.format(str(Label("@rules_python//python:py_exec_tools_toolchain.bzl"))),
         'package(default_visibility = ["//visibility:public"])',
+        _RULES_PYTHON_EXEC_TOOLS.format(precompiler = str(Label("@rules_python//tools/precompiler:precompiler"))),
     ]
     for triple, platform in sorted(_PLATFORMS.items()):
         repo = _repo_name(version, triple)
@@ -54,6 +62,7 @@ def _hub_impl(rctx):
             ("", "@{}//:runtime".format(repo), "@bazel_tools//tools/python:toolchain_type", True),
             ("_py_cc", ":{}_py_cc_toolchain".format(repo), "@rules_python//python/cc:toolchain_type", True),
             ("_exec_tools", "@{}//:runtime".format(repo), "@rules_py//py/private/toolchain:exec_tools_toolchain_type", False),
+            ("_rules_python_exec_tools", ":rules_python_exec_tools", "@rules_python//python:exec_tools_toolchain_type", False),
         ]:
             lines.append("\n" + toolchain_target(
                 name = repo + suffix,

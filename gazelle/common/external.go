@@ -216,7 +216,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 	return errs
 }
 
-func hasFile(root, rel string) bool {
+func HasFile(root, rel string) bool {
 	info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
 	return err == nil && !info.IsDir()
 }
@@ -275,18 +275,6 @@ func ExternalElsewhere(c *config.Config, ecosystem, name string) string {
 		return fmt.Sprintf("%s provides it; add \"# gazelle:%s\" to BUILD.bazel", src.Path, directive)
 	}
 	return ""
-}
-
-func ExternalSources(c *config.Config, ecosystem string) []string {
-	idx := inheritedExternal(c)
-	if idx == nil {
-		return nil
-	}
-	var out []string
-	for _, src := range idx.sources[ecosystem] {
-		out = append(out, src.Path)
-	}
-	return out
 }
 
 type externalCacheKey struct {

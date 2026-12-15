@@ -23,8 +23,6 @@ func IsTestSource(name string) bool {
 	return strings.HasSuffix(path.Base(name), "_test.go")
 }
 
-func DirTargetName(dir string) (string, error) { return common.DirTargetName(dir) }
-
 var majorVersion = regexp.MustCompile(`^v[0-9]+$`)
 
 func goRootHint(args language.GenerateArgs) string {

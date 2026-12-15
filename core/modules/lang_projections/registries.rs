@@ -21,7 +21,9 @@ pub(super) fn langs_bzl(
             .and_then(Value::as_str)
             .ok_or("lang.json has no name")?
             .to_owned();
-        let _previous_2 = langs.insert(name, language);
+        if langs.insert(name.clone(), language).is_some() {
+            return Err(format!("lang.json name {name} is used twice"));
+        }
     }
     let langs_line = json_decode_line("LANGS", &Value::Object(langs))?;
     let core_line = json_decode_line("CORE_FAMILIES", &Value::Object(core_families(core)?))?;
@@ -44,7 +46,7 @@ pub(super) fn lock_registry_entries(
                 continue;
             }
             let ecosystem = str_at(&hub["ecosystem"], "setup.hubs ecosystem")?.to_owned();
-            let _previous = entries.insert(
+            let previous = entries.insert(
                 ecosystem.clone(),
                 serde_json::json!({
                     "ecosystem": ecosystem,
@@ -56,6 +58,9 @@ pub(super) fn lock_registry_entries(
                     "sources": hub.get("sources").cloned().unwrap_or_else(|| serde_json::json!([])),
                 }),
             );
+            if previous.is_some() {
+                return Err(format!("setup.hubs ecosystem {ecosystem} has two locks"));
+            }
         }
     }
     Ok(entries.into_values().collect())

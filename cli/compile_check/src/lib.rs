@@ -20,6 +20,7 @@ struct Replay {
     aliases: Vec<(String, String)>,
     append: Option<Append>,
     log: String,
+    scratch: Option<String>,
     status: String,
     steps: Vec<Vec<String>>,
 }
@@ -74,6 +75,10 @@ fn parse(args: &[String]) -> Result<Replay, String> {
             }
             [ref flag, ref line, ref tail @ ..] if flag == "--line" => {
                 lines.push(line.clone());
+                rest = tail;
+            }
+            [ref flag, ref dir, ref tail @ ..] if flag == "--scratch" => {
+                replay.scratch = Some(dir.clone());
                 rest = tail;
             }
             [ref flag, ref from, ref to, ref tail @ ..] if flag == "--alias" => {
@@ -175,10 +180,24 @@ fn aliased(raw: &str, aliases: &[(String, String)]) -> String {
     out
 }
 
+fn create_scratch(dir: Option<&str>) -> Result<(), String> {
+    dir.map_or(Ok(()), |path| {
+        fs::create_dir_all(path).map_err(|error| format!("{path}: {error}"))
+    })
+}
+
 fn run(replay: &Replay) -> Result<(), String> {
     let mut raw = Vec::new();
     let mut code = 0i32;
-    for (n, step) in replay.steps.iter().enumerate() {
+    let steps: &[Vec<String>] = match create_scratch(replay.scratch.as_deref()) {
+        Ok(()) => &replay.steps,
+        Err(message) => {
+            raw.extend_from_slice(format!("{PREFIX}{message}\n").as_bytes());
+            code = 2i32;
+            &[]
+        }
+    };
+    for (n, step) in steps.iter().enumerate() {
         let mut current = step.clone();
         let first_append = replay.append.as_ref().filter(|_| n == 0);
         if let Some(Err(message)) = first_append.map(|append| apply_append(&mut current, append)) {

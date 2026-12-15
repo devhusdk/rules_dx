@@ -409,7 +409,7 @@ fn record_marker(markers: &mut BTreeMap<String, VecDeque<String>>, module: &str,
         return;
     }
     markers
-        .entry(module.to_owned())
+        .entry(unquote(module))
         .or_default()
         .push_back(comment.to_owned());
 }

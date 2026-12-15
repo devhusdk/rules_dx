@@ -5,6 +5,8 @@ load("@rules_dx//core:defs.bzl", "biome_config", "buildifier_config", "clang_for
 
 package(default_visibility = ["//visibility:public"])
 
+exports_files(["bazelrc"])
+
 biome_config(
     name = "biome",
     src = "//:biome.json",

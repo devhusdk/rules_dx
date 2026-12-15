@@ -173,18 +173,15 @@ diff --git a/tests/prebuilt_runtimes/consumer/BUILD.bazel b/tests/prebuilt_runti
 diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
 --- a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
 +++ b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
-@@ -3,7 +3,10 @@
- load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
- 
- _PLATFORM = "//command_line_option:platforms"
-+_EXEC_PLATFORMS = "//command_line_option:extra_execution_platforms"
-+_OTHER_PLATFORM = str(Label("//platforms:linux_aarch64_gnu.2.28"))
+@@ -6,6 +6,7 @@
+ _EXEC_PLATFORMS = "//command_line_option:extra_execution_platforms"
+ _OTHER_PLATFORM = str(Label("//platforms:linux_aarch64_gnu.2.28"))
  _INDEXED_PLATFORM = str(Label("//platforms:linux_x86_64_gnu.2.28"))
 +_WINDOWS_PLATFORM = str(Label("//platforms:windows_x86_64_msvc"))
  
  def _file_test_impl(ctx):
      env = analysistest.begin(ctx)
-@@ -50,6 +53,69 @@
+@@ -52,6 +53,18 @@
      config_settings = _config(**{str(Label("//runtimes:prefer_prebuilt")): False}),
  )
  
@@ -200,18 +197,13 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
 +    config_settings = {_PLATFORM: str(Label("//platforms:linux_x86_64_gnu.2.31"))},
 +)
 +
-+_exec_indexed_test = analysistest.make(
-+    _file_test_impl,
-+    attrs = _file_test_attrs,
-+    config_settings = {_PLATFORM: _OTHER_PLATFORM, _EXEC_PLATFORMS: [_INDEXED_PLATFORM]},
-+)
-+
-+_exec_other_test = analysistest.make(
-+    _file_test_impl,
-+    attrs = _file_test_attrs,
-+    config_settings = _config(**{_EXEC_PLATFORMS: [_OTHER_PLATFORM]}),
-+)
-+
+ _exec_indexed_test = analysistest.make(
+     _file_test_impl,
+     attrs = _file_test_attrs,
+@@ -64,6 +77,36 @@
+     config_settings = _config(**{_EXEC_PLATFORMS: [_OTHER_PLATFORM]}),
+ )
+ 
 +_windows_test = analysistest.make(
 +    _file_test_impl,
 +    attrs = _file_test_attrs,
@@ -242,19 +234,10 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
 +    config_settings = {_PLATFORM: str(Label("//platforms:windows_aarch64_msvc"))},
 +)
 +
-+def _exec_probe_impl(ctx):
-+    return [DefaultInfo(files = ctx.attr.tool[DefaultInfo].files)]
-+
-+_exec_probe = rule(
-+    implementation = _exec_probe_impl,
-+    doc = "Provides the files of a runtime built for the exec platform.",
-+    attrs = {"tool": attr.label(cfg = "exec", mandatory = True)},
-+)
-+
- _other_platform_test = analysistest.make(
-     _file_test_impl,
-     attrs = _file_test_attrs,
-@@ -72,8 +138,22 @@
+ def _exec_probe_impl(ctx):
+     return [DefaultInfo(files = ctx.attr.tool[DefaultInfo].files)]
+ 
+@@ -95,7 +138,14 @@
          "source_bootstrap": (_source_bootstrap_test, with_index, "source.txt"),
          "not_preferred": (_not_preferred_test, with_index, "source.txt"),
          "other_platform": (_other_platform_test, with_index, "source.txt"),
@@ -266,14 +249,6 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
 +        "windows_msvcstl": (_windows_msvcstl_test, with_index, "source.txt"),
 +        "windows_mingw": (_windows_mingw_test, with_index, "source.txt"),
 +        "windows_other_cpu": (_windows_other_cpu_test, with_index, "source.txt"),
-+        "exec_indexed": (_exec_indexed_test, ":" + name + "_exec_probe", "prebuilt.txt"),
-+        "exec_other": (_exec_other_test, ":" + name + "_exec_probe", "source.txt"),
+         "exec_indexed": (_exec_indexed_test, ":" + name + "_exec_probe", "prebuilt.txt"),
+         "exec_other": (_exec_other_test, ":" + name + "_exec_probe", "source.txt"),
      }
-+    _exec_probe(
-+        name = name + "_exec_probe",
-+        tool = with_index,
-+        tags = ["manual"],
-+    )
-     for case, (test, target, expected) in tests.items():
-         test(
-             name = "{}_{}".format(name, case),

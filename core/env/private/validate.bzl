@@ -1,5 +1,7 @@
 """Validation of the environment names and values."""
 
+load("//core:plan_shard.bzl", "plan_shard_has_control_char")
+
 _HOST_RESERVED_STEMS = (
     "aux",
     "com1",
@@ -29,6 +31,8 @@ _EXECUTABLE_SUFFIXES = (".bat", ".cmd", ".com", ".exe")
 
 _RESERVED_HOST_NAMES = (".rules_dx_managed",)
 
+_WINDOWS_FORBIDDEN_CHARS = ':<>"|?*'
+
 def env_name_error(name):
     """Validates one host command name."""
     if name == "":
@@ -37,6 +41,11 @@ def env_name_error(name):
         return "invalid host name '" + name + "': must not be '.' or '..'"
     if "/" in name or "\\" in name:
         return "invalid host name '" + name + "': must not contain '/' or '\\'"
+    for c in _WINDOWS_FORBIDDEN_CHARS.elems():
+        if c in name:
+            return "invalid host name '" + name + "': must not contain '" + c + "', which Windows forbids in file names"
+    if plan_shard_has_control_char(name):
+        return "invalid host name '" + name + "': must not contain a control character"
     lower = name.lower()
     if lower in _RESERVED_HOST_NAMES:
         return "invalid host name '" + name + "': is reserved for the provenance marker"

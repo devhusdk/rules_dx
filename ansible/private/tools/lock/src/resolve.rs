@@ -94,16 +94,21 @@ fn scalar(text: &str) -> &str {
 pub fn parse_requirements(text: &str) -> Result<Vec<(String, String)>, Error> {
     let mut entries: Vec<(Option<String>, Option<String>)> = Vec::new();
     let mut in_collections = false;
-    for raw in text.lines() {
+    for raw in text.strip_prefix('\u{feff}').unwrap_or(text).lines() {
         let line = raw.split(" #").next().unwrap_or_default().trim_end();
         let trimmed = line.trim_start();
         if trimmed.is_empty() || trimmed.starts_with('#') || trimmed == "---" {
             continue;
         }
         if !line.starts_with([' ', '-']) {
-            in_collections = trimmed == "collections:";
-            if !in_collections && !trimmed.ends_with(':') {
+            let Some((key, value)) = trimmed.split_once(':') else {
                 return Err(Error::new(format!("{trimmed:?} is not a top-level key")));
+            };
+            in_collections = key == "collections";
+            if in_collections && !matches!(value.trim(), "" | "[]") {
+                return Err(Error::new(format!(
+                    "{trimmed:?}: list each collection on its own `- name:` line"
+                )));
             }
             continue;
         }

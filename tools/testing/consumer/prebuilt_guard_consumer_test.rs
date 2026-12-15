@@ -5,6 +5,6 @@ mod tests {
 
     #[test]
     fn guard_consumer_compiles_no_rules_dx_tool() {
-        prebuilt_guard_test::compiles_no_rules_dx_tool("DX_GUARD_LANGS");
+        prebuilt_guard_test::compiles_no_rules_dx_tool("DX_GUARD_CONSUMER");
     }
 }

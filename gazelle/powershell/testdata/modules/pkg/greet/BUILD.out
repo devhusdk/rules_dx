@@ -27,6 +27,7 @@ powershell_library(
     srcs = [
         "Greet.psd1",
         "Greet.psm1",
+        "Private.ps1",
     ],
     visibility = ["//visibility:public"],
 )

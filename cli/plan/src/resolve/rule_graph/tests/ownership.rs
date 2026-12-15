@@ -1,5 +1,5 @@
 use super::{graph, sample};
-use dx_testing::cli::{graph_rule as rule, graph_rule_of_kind, strings};
+use dx_testing::cli::{graph_rule as rule, graph_rule_of_kind, graph_rule_with_aspect, strings};
 use serde_json::Value;
 
 #[test]
@@ -205,4 +205,46 @@ fn owners_are_the_direct_users_of_a_file() {
     );
     let owners = strings(&["//a:lib"]);
     assert!(graph.inputs_of(&owners).contains("//a:a.txt"));
+}
+
+#[test]
+fn file_owners_drop_manual_rules_that_carry_the_file_only_through_an_aspect() {
+    let driver = "//tool:driver.escript";
+    let graph = graph(&[
+        graph_rule_with_aspect("//lib:compile", &["//lib:a.erl"], &[driver], &[]),
+        graph_rule_with_aspect("//fixtures:bad_config_subject", &[], &[driver], &["manual"]),
+        graph_rule_with_aspect(
+            "//fixtures:opted_in",
+            &[],
+            &[driver],
+            &["dx-clippy-all-hosts"],
+        ),
+        graph_rule_with_aspect("//fixtures:driver_test", &[driver], &[driver], &["manual"]),
+        rule("//fixtures:shared_test", &["//lib:a.erl"], &["manual"]),
+        graph_rule_with_aspect(
+            "//fixtures:lonely_subject",
+            &[],
+            &["//tool:lonely.escript"],
+            &["manual"],
+        ),
+    ]);
+    assert_eq!(
+        graph.file_owners(&strings(&[driver])),
+        [
+            "//fixtures:driver_test",
+            "//fixtures:opted_in",
+            "//lib:compile"
+        ],
+        "a manual rule that also lists the file in an attribute is kept"
+    );
+    assert_eq!(
+        graph.file_owners(&strings(&["//lib:a.erl"])),
+        ["//fixtures:shared_test", "//lib:compile"],
+        "a manual rule that lists the file next to a regular owner is kept"
+    );
+    assert_eq!(
+        graph.file_owners(&strings(&["//tool:lonely.escript"])),
+        ["//fixtures:lonely_subject"],
+        "a file that only aspect-carrying manual rules hold still resolves to them"
+    );
 }

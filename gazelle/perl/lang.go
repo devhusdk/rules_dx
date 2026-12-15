@@ -215,7 +215,18 @@ func moduleSources(args language.GenerateArgs, excludes []string) ([]string, err
 		}
 	}
 	if !claimed(args, excludes, libDir) {
-		if err := walkLib(args, excludes, libDir, &srcs); err != nil {
+		err := common.WalkFollowDir(dirFS(args.Dir), libDir, func(sub string, dir bool) error {
+			switch {
+			case dir:
+				if hiddenDir(path.Base(sub)) || claimed(args, excludes, sub) {
+					return fs.SkipDir
+				}
+			case isSupported(sub) && !excluded(args, excludes, sub):
+				srcs = append(srcs, sub)
+			}
+			return nil
+		})
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -223,32 +234,7 @@ func moduleSources(args language.GenerateArgs, excludes []string) ([]string, err
 	return srcs, nil
 }
 
-var readDir = os.ReadDir
-
-func walkLib(args language.GenerateArgs, excludes []string, rel string, out *[]string) error {
-	dir := filepath.Join(args.Dir, filepath.FromSlash(rel))
-	entries, err := readDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		sub := path.Join(rel, e.Name())
-		switch {
-		case e.IsDir():
-			if !hiddenDir(e.Name()) && !claimed(args, excludes, sub) {
-				if err := walkLib(args, excludes, sub, out); err != nil {
-					return err
-				}
-			}
-		case isSupported(e.Name()) && !excluded(args, excludes, sub):
-			*out = append(*out, sub)
-		}
-	}
-	return nil
-}
+var dirFS = os.DirFS
 
 func testSources(args language.GenerateArgs, excludes []string) ([]string, error) {
 	if claimed(args, excludes, testDir) {

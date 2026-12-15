@@ -1,6 +1,7 @@
 use super::scope::{is_pattern, local_label};
 use super::{RuleDigests, RuleGraph, UNCHECKED_KINDS};
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::ops::Bound;
 use dx_path::label::{Label, Repo};
 
 impl RuleGraph {
@@ -25,24 +26,19 @@ impl RuleGraph {
     #[must_use]
     #[inline]
     pub fn declared_by(&self, package: &str, names: &BTreeSet<String>) -> Vec<String> {
-        let target = |label: &str| {
-            Label::parse(label)
-                .filter(|label| {
-                    label.repo == Repo::Local && !label.relative && label.package == package
-                })
-                .map(|label| label.name.to_owned())
-        };
-        let rules = self.inputs.keys().filter(|rule| {
-            target(rule).is_some_and(|name| {
-                names.contains(&name)
+        let prefix = format!("//{package}:");
+        self.inputs
+            .range::<str, _>((Bound::Included(prefix.as_str()), Bound::Unbounded))
+            .map_while(|(rule, _)| rule.strip_prefix(prefix.as_str()).map(|name| (rule, name)))
+            .filter(|&(rule, name)| {
+                names.contains(name)
                     || self
                         .generators
-                        .get(*rule)
+                        .get(rule)
                         .is_some_and(|call| names.contains(call))
             })
-        });
-        let labels: BTreeSet<&String> = rules.collect();
-        labels.into_iter().cloned().collect()
+            .map(|(rule, _)| rule.clone())
+            .collect()
     }
 
     #[must_use]
@@ -142,6 +138,14 @@ impl RuleGraph {
 
     pub(super) fn is_kind(&self, rule: &str, kind: &str) -> bool {
         self.kinds.get(rule).is_some_and(|class| class == kind)
+    }
+
+    pub(crate) fn of_kind<'a>(
+        &'a self,
+        rules: &'a [String],
+        kind: &'a str,
+    ) -> impl Iterator<Item = &'a String> {
+        rules.iter().filter(move |rule| self.is_kind(rule, kind))
     }
 
     #[must_use]

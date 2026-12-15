@@ -4,9 +4,9 @@ main(Argv) ->
     {Flags, Srcs} = flags(Argv, []),
     Out = value("out", Flags),
     ok = filelib:ensure_path(Out),
-    Env = case value("erl-libs", Flags) of
-        undefined -> [];
-        Libs -> [{"ERL_LIBS", Libs}]
+    Env = case values("erl-libs", Flags) of
+        [] -> [];
+        Libs -> [{"ERL_LIBS", lists:flatten(lists:join(path_separator(), Libs))}]
     end,
     Pre = values("arg", Flags),
     Post = ["-o", Out | values("opt", Flags)],
@@ -43,6 +43,12 @@ value(Key, Flags) ->
 
 values(Key, Flags) ->
     [V || {K, V} <- Flags, K =:= Key].
+
+path_separator() ->
+    case os:type() of
+        {win32, _} -> ";";
+        _ -> ":"
+    end.
 
 erts_bin(Name) ->
     Exe = case os:type() of

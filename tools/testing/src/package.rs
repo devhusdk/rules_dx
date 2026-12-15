@@ -52,7 +52,6 @@ pub fn zip_listing(archive: &Path) -> Vec<String> {
     zip_names(file).unwrap_or_else(|error| panic!("list {}: {error}", archive.display()))
 }
 
-/// Maps an Android ABI name to the ELF machine name its native libraries report.
 #[must_use]
 #[track_caller]
 #[inline]

@@ -14,11 +14,10 @@ _WEB_APP_SOURCE_SPECS = [("text", "txt")]
 
 _WEB_JS_EXTENSIONS = ["js", "mjs"]
 
-def _web_bindgen_entry(ctx, info):
-    """Returns the single servable entry module, or fails."""
-    modules = [f for f in info.js.to_list() if f.extension in _WEB_JS_EXTENSIONS]
-    entry = [f for f in modules if not f.basename.endswith("_bg.js")]
-    if len(info.js.to_list()) == 0:
+def _web_bindgen_entry(ctx, modules):
+    """Returns the single servable entry module among the bindgen JavaScript outputs, or fails."""
+    entry = [f for f in modules if f.extension in _WEB_JS_EXTENSIONS and not f.basename.endswith("_bg.js")]
+    if len(modules) == 0:
         fail("javascript_web_app " + str(ctx.label) + ": " +
              display_label(ctx.attr.bindgen.label) + " produces no JavaScript output")
     if len(entry) == 0:
@@ -48,14 +47,14 @@ def _javascript_web_app_impl(ctx):
     if _RustWasmBindgenInfo not in bindgen:
         fail("javascript_web_app " + str(ctx.label) + ": requires bindgen to provide RustWasmBindgenInfo")
     info = bindgen[_RustWasmBindgenInfo]
-    entry = _web_bindgen_entry(ctx, info)
+    modules = info.js.to_list()
+    entry = _web_bindgen_entry(ctx, modules)
     if info.wasm == None:
         fail("javascript_web_app " + str(ctx.label) + ": " +
              display_label(bindgen.label) + " produces no Wasm output")
     if info.snippets == None:
         fail("javascript_web_app " + str(ctx.label) + ": " +
              display_label(bindgen.label) + " produces no snippets directory")
-    modules = info.js.to_list()
     entry_out = _web_stage_file(ctx, prefix, staged, entry)
     wasm_out = _web_stage_file(ctx, prefix, staged, info.wasm)
     for module in modules:
@@ -198,12 +197,12 @@ def _javascript_web_bundle_impl(ctx):
     if ctx.attr.config:
         paths["{CONFIG}"] = ctx.file.config.path
     arguments = [_web_bundle_arg(value, paths) for value in ctx.attr.bundler_args]
-    inputs = [entry, info.index_file, info.wasm_file] + info.files.to_list()
+    inputs = [entry, info.index_file, info.wasm_file]
     if ctx.attr.config:
         inputs.append(ctx.file.config)
     ctx.actions.run(
         executable = ctx.attr.bundler[DefaultInfo].files_to_run,
-        inputs = depset(inputs),
+        inputs = depset(inputs, transitive = [info.files]),
         outputs = [out],
         arguments = arguments,
         mnemonic = "DxWebBundle",

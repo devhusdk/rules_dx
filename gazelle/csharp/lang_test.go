@@ -273,7 +273,7 @@ func TestResolveNuGetNamespaceUsesMappingAndFailsWhenUnmapped(t *testing.T) {
 		resolver.Configure(cfg, "app", f)
 		return lang, cfg, resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
 	}
-	parsed := ParseImports([]byte("using System.CommandLine;\n"))
+	parsed := Parse([]byte("using System.CommandLine;\n")).Imports
 	if len(parsed) != 1 {
 		t.Fatalf("ParseImports = %v, want one import", parsed)
 	}

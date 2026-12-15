@@ -15,7 +15,11 @@ use dx_plan::resolve;
 use dx_plan::resolve::exclude;
 use dx_tool_resolve::Bazel as _;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+#[cfg(test)]
+#[path = "audit_images_tests.rs"]
+mod tests;
 
 const TRIVY: PinnedTool<'static> = PinnedTool {
     var: "DX_TRIVY",
@@ -84,9 +88,16 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
             return result;
         }
     };
+    let scanner = match Scanner::prepare(inputs, &trivy) {
+        Ok(scanner) => scanner,
+        Err(error) => {
+            result.incomplete = Some(format!("failed to scan images: {error}"));
+            return result;
+        }
+    };
     for config in &configs {
         let label = config.strip_suffix("_config").unwrap_or(config);
-        match scan_image(inputs, &trivy, config) {
+        match scanner.scan(inputs, config) {
             Ok(findings) => report_image(inputs, label, findings, &mut result),
             Err(error) => {
                 if result.incomplete.is_none() {
@@ -150,77 +161,97 @@ fn build_images(inputs: &ImagesInputs<'_>, configs: &[String]) -> Result<(), DxE
     }
 }
 
-fn scan_image(
-    inputs: &ImagesInputs<'_>,
-    trivy: &Path,
-    config: &str,
-) -> Result<Vec<ImageFinding>, DxError> {
-    let files = inputs
-        .bazel
-        .cquery_files(config, &[IMAGE_GROUP.to_owned()])
-        .map_err(|error| DxError::infra(error.to_string()))?;
-    let image = files
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .ok_or_else(|| DxError::failure("the image output group is empty"))?;
-    let root = inputs
-        .bazel
-        .execution_root()
-        .map_err(|error| DxError::infra(error.to_string()))?;
-    let image_path = Path::new(&root).join(image);
-    let download = |stage: &Path| -> Result<(), DxError> {
-        let mut argv = vec![trivy.to_string_lossy().into_owned()];
+struct Scanner<'trivy> {
+    cache: Option<PathBuf>,
+    root: PathBuf,
+    severities: String,
+    trivy: &'trivy Path,
+}
+
+impl<'trivy> Scanner<'trivy> {
+    fn prepare(inputs: &ImagesInputs<'_>, trivy: &'trivy Path) -> Result<Self, DxError> {
+        let root = inputs
+            .bazel
+            .execution_root()
+            .map_err(|error| DxError::infra(error.to_string()))?;
+        let download = |stage: &Path| -> Result<(), DxError> {
+            let mut argv = vec![trivy.to_string_lossy().into_owned()];
+            argv.extend(
+                image_scan::trivy_download_args(stage)
+                    .iter()
+                    .map(|arg| arg.to_string_lossy().into_owned()),
+            );
+            let status = inputs
+                .runner
+                .run_hermetic(&argv, inputs.workspace, &[])
+                .map_err(|error| DxError::infra(format!("cannot run trivy: {error}")))?;
+            if status.code == Some(0i32) {
+                Ok(())
+            } else {
+                Err(DxError::infra(format!(
+                    "{}: trivy could not download its database (exit {:?})",
+                    CODE_ADVISORY_REFRESH_FAILED, status.code
+                )))
+            }
+        };
+        let cache = image_scan::trivy_cache(
+            Some(inputs.workspace),
+            inputs.today,
+            inputs.offline,
+            &download,
+        )?;
+        Ok(Self {
+            cache,
+            root: PathBuf::from(root),
+            severities: severity_list("LOW")?,
+            trivy,
+        })
+    }
+
+    fn scan(&self, inputs: &ImagesInputs<'_>, config: &str) -> Result<Vec<ImageFinding>, DxError> {
+        let files = inputs
+            .bazel
+            .cquery_files(config, &[IMAGE_GROUP.to_owned()])
+            .map_err(|error| DxError::infra(error.to_string()))?;
+        let image = files
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .ok_or_else(|| DxError::failure("the image output group is empty"))?;
+        let image_path = self.root.join(image);
+        let report = inputs.temp_dir.join(format!(
+            "audit-trivy-{}-{}-{}.json",
+            inputs.pid,
+            inputs.nonce,
+            config.replace(['/', ':', '@'], "_")
+        ));
+        let mut argv = vec![self.trivy.to_string_lossy().into_owned()];
         argv.extend(
-            image_scan::trivy_download_args(stage)
-                .iter()
-                .map(|arg| arg.to_string_lossy().into_owned()),
+            trivy_args(
+                &image_path,
+                &self.severities,
+                self.cache.as_deref(),
+                Some(&report),
+            )
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned()),
         );
         let status = inputs
             .runner
             .run_hermetic(&argv, inputs.workspace, &[])
             .map_err(|error| DxError::infra(format!("cannot run trivy: {error}")))?;
-        if status.code == Some(0i32) {
-            Ok(())
-        } else {
-            Err(DxError::infra(format!(
-                "{}: trivy could not download its database (exit {:?})",
-                CODE_ADVISORY_REFRESH_FAILED, status.code
-            )))
+        let text = fs::read_to_string(&report);
+        dx_atomic_fs::discard_file(&report);
+        if status.code != Some(0i32) {
+            return Err(DxError::failure(format!(
+                "trivy exited with {:?}",
+                status.code
+            )));
         }
-    };
-    let cache = image_scan::trivy_cache(
-        Some(inputs.workspace),
-        inputs.today,
-        inputs.offline,
-        &download,
-    )?;
-    let report = inputs.temp_dir.join(format!(
-        "audit-trivy-{}-{}-{}.json",
-        inputs.pid,
-        inputs.nonce,
-        config.replace(['/', ':', '@'], "_")
-    ));
-    let severities = severity_list("LOW")?;
-    let mut argv = vec![trivy.to_string_lossy().into_owned()];
-    argv.extend(
-        trivy_args(&image_path, &severities, cache.as_deref(), Some(&report))
-            .iter()
-            .map(|arg| arg.to_string_lossy().into_owned()),
-    );
-    let status = inputs
-        .runner
-        .run_hermetic(&argv, inputs.workspace, &[])
-        .map_err(|error| DxError::infra(format!("cannot run trivy: {error}")))?;
-    let text = fs::read_to_string(&report);
-    dx_atomic_fs::discard_file(&report);
-    if status.code != Some(0i32) {
-        return Err(DxError::failure(format!(
-            "trivy exited with {:?}",
-            status.code
-        )));
+        parse_report(
+            &text.map_err(|error| DxError::from_io(format!("trivy report: {error}"), &error))?,
+        )
     }
-    parse_report(&text.map_err(|error| DxError::from_io(format!("trivy report: {error}"), &error))?)
 }
 
 fn image_severity(trivy: &str, policy: &SecurityPolicy) -> Severity {

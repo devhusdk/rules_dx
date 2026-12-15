@@ -41,7 +41,7 @@ def provider_unit_tests(name):
 
 def _collects_impl(ctx):
     env = analysistest.begin(ctx)
-    infos = analysistest.target_under_test(env)[TerraformModuleInfo].transitive_providers.to_list()
+    infos = analysistest.target_under_test(env)[TerraformModuleInfo].providers.values()
     asserts.equals(env, ctx.attr.expected, sorted([p.version for p in infos]))
     return analysistest.end(env)
 

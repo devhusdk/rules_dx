@@ -2,7 +2,7 @@
 
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":adapters.bzl", "SYNTHETIC_ADAPTERS", "SYNTHETIC_CLASS_TO_FAMILY", "adapter_supported_classes")
-load(":pipeline.bzl", "aspect_capability_blocked", "authorize_classes", "depset_subject_paths", "drop_pipeline_tool", "file_subject_paths", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "runfiles_subject_paths", "stage_sources", "target_subject_classes", "upstream_tags")
+load(":pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps_or_error", "drop_pipeline_tool", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "pipeline_tool_error", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources", "upstream_tags")
 
 visibility(["//core/quality/tests"])
 
@@ -47,14 +47,50 @@ def pipeline_unit_tests(name):
                 ["rust"],
             ),
             expect_equal(
-                "authorize_classes unions cross-family selection into one tool",
-                authorize_classes(_LINT_SELECTIONS, SYNTHETIC_CLASS_TO_FAMILY),
-                {"lint-a": ["python", "rust"], "lint-b": ["rust"]},
+                "pipeline_tool_error is empty when every selected tool has an adapter",
+                pipeline_tool_error(_LINT_SELECTIONS, SYNTHETIC_ADAPTERS),
+                "",
             ),
             expect_equal(
-                "authorize_classes keeps format authorized to rust only",
-                authorize_classes(_FORMAT_SELECTIONS, SYNTHETIC_CLASS_TO_FAMILY),
-                {"fmt-a": ["rust"]},
+                "pipeline_tool_error names a selected tool without an adapter, also in a family no target class has",
+                pipeline_tool_error({"python": ["lint-a"], "unused": ["lint-z"]}, SYNTHETIC_ADAPTERS),
+                "pipeline: unknown tool 'lint-z': not in the ruleset adapter registry",
+            ),
+            expect_equal(
+                "pipeline_stages authorizes a tool for a class only through the class's own family",
+                pipeline_stages(
+                    ["rust", "python"],
+                    "lint",
+                    {"python": ["lint-b"], "rust": []},
+                    SYNTHETIC_CLASS_TO_FAMILY,
+                    SYNTHETIC_ADAPTERS,
+                ),
+                [],
+            ),
+            expect_equal(
+                "pipeline_stages skips a class no family owns and keeps the owned ones",
+                pipeline_stages(
+                    ["markdown", "rust"],
+                    "lint",
+                    _LINT_SELECTIONS,
+                    SYNTHETIC_CLASS_TO_FAMILY,
+                    SYNTHETIC_ADAPTERS,
+                ),
+                [
+                    {"classes": ["rust"], "tool": "lint-a"},
+                    {"classes": ["rust"], "tool": "lint-b"},
+                ],
+            ),
+            expect_equal(
+                "pipeline_stages counts a class listed twice once",
+                pipeline_stages(
+                    ["rust", "rust"],
+                    "format",
+                    _FORMAT_SELECTIONS,
+                    SYNTHETIC_CLASS_TO_FAMILY,
+                    SYNTHETIC_ADAPTERS,
+                ),
+                [{"classes": ["rust"], "tool": "fmt-a"}],
             ),
             expect_equal(
                 "pipeline_stages builds lint union plus rust-only stage in tool order",
@@ -121,6 +157,11 @@ def pipeline_unit_tests(name):
                 [],
             ),
             expect_equal(
+                "aspect_direct_maps_or_error names a class holding a non-File member, which QualitySourcesInfo construction no longer flattens to find",
+                aspect_direct_maps_or_error({"rust": depset(["src/lib.rs"])}, "t"),
+                ([], {}, {}, {}, "t: QualitySourcesInfo class 'rust' holds a non-File member: string"),
+            ),
+            expect_equal(
                 "stage_sources unions and sorts exact subsets",
                 stage_sources(_DIRECT_SOURCES, ["rust", "python"]),
                 ["src/lib.rs", "src/main.py", "src/main.rs"],
@@ -182,26 +223,6 @@ def pipeline_unit_tests(name):
                     SYNTHETIC_ADAPTERS,
                 ),
                 [],
-            ),
-            expect_equal(
-                "target subjects canonicalize regardless of declaration order",
-                target_subject_classes(["rust", "python", "rust"]),
-                ["python", "rust"],
-            ),
-            expect_equal(
-                "file subjects union and sort direct sources",
-                file_subject_paths(_DIRECT_SOURCES),
-                ["src/lib.rs", "src/main.py", "src/main.rs"],
-            ),
-            expect_equal(
-                "depset subjects union list doubles without duplication",
-                depset_subject_paths([["src/a.rs", "src/b.rs"], ["src/b.rs", "src/c.rs"]]),
-                ["src/a.rs", "src/b.rs", "src/c.rs"],
-            ),
-            expect_equal(
-                "runfiles subjects drop shadows of checked sources",
-                runfiles_subject_paths(["src/a.rs"], ["src/a.rs", "runfiles/helper.py"]),
-                ["runfiles/helper.py", "src/a.rs"],
             ),
             expect_equal(
                 "filter_pipeline_by_tools keeps only allowed tools",

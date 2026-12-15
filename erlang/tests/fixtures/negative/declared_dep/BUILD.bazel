@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_bytecode", "erlang_erlc_opts")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_bytecode", "erlang_erlc_opts", "erlang_eunit_test")
+load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_test_erl_libs_test")
 load("//erlang/tests/fixtures/negative:negative_tests.bzl", "erlc_input_test", "erlc_warnings_as_errors_test", "erlc_warnings_flag_off_test")
 
 erlang_app(
@@ -80,6 +81,22 @@ erlc_input_test(
     file = "base_dep.hrl",
     present = True,
     target = ":beam_files",
+)
+
+erlang_eunit_test(
+    name = "deps_eunit",
+    eunit_mods = ["needs_dep"],
+    tags = ["manual"],
+    deps = [":erlang_app"],
+)
+
+erlang_test_erl_libs_test(
+    name = "eunit_dep_brings_its_deps_test",
+    roots = [
+        "_main/erlang/tests/fixtures/negative/declared_dep/dx_erl_libs/erlang_app_upstream",
+        "_main/erlang/tests/fixtures/negative/base_dep/dx_erl_libs/erlang_app_upstream",
+    ],
+    target = ":deps_eunit_upstream",
 )
 
 real_source_target(

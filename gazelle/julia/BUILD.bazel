@@ -75,6 +75,7 @@ go_test(
     pure = "on",
     deps = [
         "//gazelle/common",
+        "//gazelle/common/linktest",
         "//gazelle/common/treetest",
         "@gazelle//config",
         "@gazelle//language",

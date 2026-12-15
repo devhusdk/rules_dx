@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::PoisonError;
 
-/// A fresh scratch directory named after `prefix` with its canonical path, minus any Windows verbatim prefix.
 #[must_use]
 pub fn canonical_tempdir(prefix: &str) -> (dx_test_scratch::TempDir, PathBuf) {
     let dir = dx_test_scratch::tempdir(prefix);
@@ -90,7 +89,6 @@ pub fn copy_test_logs(testlogs: &Path, dest: &Path) -> String {
     text
 }
 
-/// Builds the tree for `key` once per test process and returns its read-only root.
 #[track_caller]
 pub fn cached_tree(key: &'static str, build: impl FnOnce(&Path)) -> &'static Path {
     static TREES: Mutex<BTreeMap<&'static str, &'static dx_test_scratch::TempDir>> =
@@ -148,9 +146,12 @@ fn make_writable(path: &Path) {
 #[cfg(not(unix))]
 #[track_caller]
 fn make_writable(path: &Path) {
-    let bytes = fs::read(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
-    fs::remove_file(path).unwrap_or_else(|error| panic!("remove {}: {error}", path.display()));
-    fs::write(path, bytes).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+    dx_os_sys_core::fs::make_writable(path);
+    let readonly = fs::metadata(path)
+        .unwrap_or_else(|error| panic!("stat {}: {error}", path.display()))
+        .permissions()
+        .readonly();
+    assert!(!readonly, "cannot make {} writable", path.display());
 }
 
 #[track_caller]

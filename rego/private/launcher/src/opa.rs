@@ -1,5 +1,6 @@
 use core::fmt::Display;
 use core::time::Duration;
+use std::collections::BTreeSet;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
@@ -33,6 +34,7 @@ fn bad(message: impl Display) -> io::Error {
 pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
     let mut opa_name: Option<String> = None;
     let mut files: Vec<(String, String)> = Vec::new();
+    let mut dests: BTreeSet<&str> = BTreeSet::new();
     for line in text.lines().filter(|line| !line.is_empty()) {
         if let Some(value) = line.strip_prefix("opa=") {
             if value.is_empty() || opa_name.is_some() {
@@ -47,7 +49,7 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
             if key.is_empty() {
                 return Err(bad(format!("file line has an empty key: {line}")));
             }
-            if files.iter().any(|entry| entry.1 == dest) {
+            if !dests.insert(dest) {
                 return Err(bad(format!("duplicate destination {dest}")));
             }
             files.push((key.to_owned(), dest.to_owned()));
@@ -111,14 +113,20 @@ pub(crate) fn stage(resolver: &Resolver, descriptor: &Descriptor, root: &Path) -
     Ok(())
 }
 
-pub(crate) fn run(
+pub(crate) fn resolver_for(
     exe: &Path,
+    inherited: impl FnOnce() -> io::Result<Resolver>,
+) -> io::Result<Resolver> {
+    Resolver::for_executable(exe).or_else(|missing| inherited().or(Err(missing)))
+}
+
+pub(crate) fn run(
+    resolver: &Resolver,
     manifest_key: &str,
     user_args: &[String],
     test_only: Option<&str>,
     scratch: &Path,
 ) -> io::Result<Outcome> {
-    let resolver = Resolver::for_executable(exe)?;
     let manifest = resolver.lookup(manifest_key)?;
     let descriptor = parse(&fs::read_to_string(&manifest)?)?;
     let opa_path = resolver.lookup(&descriptor.opa).map_err(|error| {
@@ -131,7 +139,7 @@ pub(crate) fn run(
         )
     })?;
     let root = scratch.join("rego_tree");
-    stage(&resolver, &descriptor, &root)?;
+    stage(resolver, &descriptor, &root)?;
     let output = run_captured(
         Command::new(&opa_path)
             .args(opa_args(test_only, user_args))
@@ -152,6 +160,7 @@ pub(crate) fn run(
 pub(crate) fn run_from_env() -> io::Result<u8> {
     let argv: Vec<String> = env::args().collect();
     let exe = argv.first().ok_or_else(|| bad("no argv[0]"))?;
+    let resolver = resolver_for(Path::new(exe), Resolver::for_environment)?;
     let key =
         env::var(MANIFEST_ENV).map_err(|error| bad(format!("missing {MANIFEST_ENV}: {error}")))?;
     let test_only = env::var("TESTBRIDGE_TEST_ONLY").ok();
@@ -171,7 +180,7 @@ pub(crate) fn run_from_env() -> io::Result<u8> {
         temporary.insert(dir).path().to_path_buf()
     };
     let result = run(
-        Path::new(exe),
+        &resolver,
         &key,
         argv.get(1..).unwrap_or_default(),
         test_only.as_deref(),

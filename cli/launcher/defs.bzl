@@ -42,9 +42,12 @@ def _dx_subcommand_impl(ctx):
             fail("path_args[{}] must be exactly one file, got {}".format(flag, len(files)))
         path_args.append((flag, rlocation_path(ctx, files[0])))
     launcher, _, runfiles = write_native_launcher(ctx, subcommand_descriptor(rlocation_path(ctx, dx), ctx.attr.subcommand, path_args, ctx.attr.subcommand_args))
-    runfiles = runfiles.merge(ctx.runfiles(files = [dx])).merge(ctx.attr.dx[DefaultInfo].default_runfiles)
-    for target in ctx.attr.data + ctx.attr.path_args.values():
-        runfiles = runfiles.merge(ctx.runfiles(transitive_files = target.files)).merge(target[DefaultInfo].default_runfiles)
+    targets = [ctx.attr.dx] + ctx.attr.data + ctx.attr.path_args.values()
+    runfiles = runfiles.merge_all(
+        [ctx.runfiles(files = [dx])] +
+        [ctx.runfiles(transitive_files = target.files) for target in targets[1:]] +
+        [target[DefaultInfo].default_runfiles for target in targets],
+    )
     return [DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles)]
 
 _dx_subcommand = rule(

@@ -232,6 +232,64 @@ mod tests {
     }
 
     #[test]
+    fn a_push_that_changes_a_published_api_crate_publishes_the_docs() {
+        let paths: Vec<String> = ci_workflow::triggers(".github/workflows/docs.yml")
+            .expect("docs triggers")
+            .pointer("/push/paths")
+            .and_then(Value::as_array)
+            .expect("docs.yml runs on a push to listed paths")
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        let api = dx_testing::read_runfiles("tools/docs/site/user/api.bzl");
+        let packages: Vec<&str> = api
+            .split('"')
+            .filter_map(|text| text.strip_prefix("//"))
+            .filter_map(|label| label.split_once(':'))
+            .map(|(package, _)| package)
+            .collect();
+        assert!(!packages.is_empty(), "api.bzl lists no crate:\n{api}");
+        let uncovered: Vec<&str> = packages
+            .into_iter()
+            .filter(|package| {
+                let sources = format!("{package}/src/");
+                !paths.iter().any(|path| {
+                    path.strip_suffix("**")
+                        .is_some_and(|prefix| sources.starts_with(prefix))
+                })
+            })
+            .collect();
+        assert_eq!(
+            uncovered,
+            Vec::<&str>::new(),
+            "docs.yml publishes their API reference but does not run when they change"
+        );
+    }
+
+    #[test]
+    fn the_book_publishes_through_the_consumer_docs_workflow() {
+        let job = ci_workflow::job(".github/workflows/docs.yml", "docs").expect("docs job");
+        assert_eq!(
+            text_at(&job, "/uses"),
+            "./.github/workflows/reusable-docs.yml"
+        );
+        assert_eq!(job.pointer("/with/publish"), Some(&Value::Bool(true)));
+        let paths = ci_workflow::triggers(".github/workflows/docs.yml")
+            .expect("docs triggers")
+            .pointer("/push/paths")
+            .cloned()
+            .expect("docs.yml runs on a push to listed paths");
+        let reusable = Value::from(".github/workflows/reusable-docs.yml");
+        assert!(
+            paths
+                .as_array()
+                .is_some_and(|paths| paths.contains(&reusable)),
+            "a change to reusable-docs.yml must publish the book: {paths}"
+        );
+    }
+
+    #[test]
     fn only_nightly_calls_the_check_workflow() {
         let mut callers = Vec::new();
         for (path, document) in ci_workflow::all().expect("workflows parse") {
@@ -330,6 +388,33 @@ mod tests {
             }
         }
         assert_eq!(missing, Vec::<String>::new());
+    }
+
+    fn may_run_on_macos(job: &Value) -> bool {
+        job.get("runs-on")
+            .and_then(Value::as_str)
+            .is_some_and(|runs_on| runs_on.contains("${{") || runs_on.contains("macos"))
+    }
+
+    #[test]
+    fn jobs_that_may_run_on_macos_skip_gnu_sed_in_place_edits() {
+        let mut found = Vec::new();
+        for (path, document) in ci_workflow::all().expect("workflows parse") {
+            for (job, body) in ci_workflow::jobs_of(&document) {
+                if !may_run_on_macos(body) {
+                    continue;
+                }
+                for step in ci_workflow::steps_of(body) {
+                    if ci_workflow::step_code(step)
+                        .iter()
+                        .any(|code| code.contains("sed -i"))
+                    {
+                        found.push(format!("{path}:{job}"));
+                    }
+                }
+            }
+        }
+        assert_eq!(found, Vec::<String>::new());
     }
 
     fn may_run_on_windows(job: &Value) -> bool {

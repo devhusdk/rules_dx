@@ -113,9 +113,18 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	var claimants []common.Claimant
 	name := ""
+	var libSrcs, libImports []string
 	if len(modules) > 0 {
+		own := make(map[string]bool, len(modules))
+		for _, src := range modules {
+			own[ModuleName(src)] = true
+		}
+		var ok bool
+		if libSrcs, libImports, ok = scanLibrary(args, modules, present, own, rep); !ok {
+			return language.GenerateResult{}
+		}
 		var err error
-		if kept, ok := common.ExistingLibraryName(args.File, LibraryKind, modules); ok {
+		if kept, ok := common.ExistingLibraryName(args.File, LibraryKind, libSrcs); ok {
 			name = kept
 		} else if name, err = common.PackageTargetName(args); err != nil {
 			rep.Fail(common.InPackage(args.Rel), "powershell: %s: %v", args.Rel, err)
@@ -137,26 +146,18 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		rep.Fail(common.InPackage(args.Rel), "powershell: %s: %v; rename the handwritten rule or add # gazelle:exclude for this directory", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	own := make(map[string]bool, len(modules))
-	for _, src := range modules {
-		own[ModuleName(src)] = true
-	}
 	var result language.GenerateResult
 	if len(modules) > 0 {
-		imports, ok := readImports(args, modules, own, rep)
-		if !ok {
-			return language.GenerateResult{}
-		}
 		r := rule.NewRule(LibraryKind, name)
-		r.SetAttr("srcs", modules)
+		r.SetAttr("srcs", libSrcs)
 		if common.FixtureTestonly(args.Config, args.Rel) {
 			r.SetAttr("testonly", true)
 		}
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(imports))
+		result.Imports = append(result.Imports, common.WrapImportSet(libImports))
 	}
 	for i, src := range tests {
-		imports, ok := readImports(args, []string{src}, nil, rep)
+		script, ok := readScript(args, src, rep)
 		if !ok {
 			return language.GenerateResult{}
 		}
@@ -164,31 +165,48 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		common.SizeSmall(r)
 		r.SetAttr("srcs", []string{src})
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(imports))
+		result.Imports = append(result.Imports, common.WrapImportSet(script.Imports))
 	}
 	return common.MergeStaleOwned(args.File, result, kinds, Owns)
 }
 
-func readImports(args language.GenerateArgs, files []string, own map[string]bool, rep common.Reporter) ([]string, bool) {
+func scanLibrary(args language.GenerateArgs, modules []string, present, own map[string]bool, rep common.Reporter) (srcs, imports []string, ok bool) {
+	inLib := make(map[string]bool, len(modules))
+	queue := append([]string(nil), modules...)
+	for _, src := range modules {
+		inLib[src] = true
+	}
 	set := make(map[string]bool)
-	for _, file := range files {
-		content, err := common.ReadSource(filepath.Join(args.Dir, file))
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "powershell: %s: read %s: %v", args.Rel, file, err)
-			return nil, false
+	for len(queue) > 0 {
+		file := queue[0]
+		queue = queue[1:]
+		script, read := readScript(args, file, rep)
+		if !read {
+			return nil, nil, false
 		}
-		for _, name := range ParseImports(content, strings.HasSuffix(file, ManifestExt)) {
+		for _, name := range script.Imports {
 			if !own[name] {
 				set[name] = true
 			}
 		}
+		for _, helper := range script.Siblings {
+			if inLib[helper] || !present[helper] || IsTestSource(helper) {
+				continue
+			}
+			inLib[helper] = true
+			queue = append(queue, helper)
+		}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
+	return sortedKeys(inLib), sortedKeys(set), true
+}
+
+func readScript(args language.GenerateArgs, file string, rep common.Reporter) (Script, bool) {
+	content, err := common.ReadSource(filepath.Join(args.Dir, file))
+	if err != nil {
+		rep.Fail(common.InPackage(args.Rel), "powershell: %s: read %s: %v", args.Rel, file, err)
+		return Script{}, false
 	}
-	sort.Strings(out)
-	return out, true
+	return ParseScript(content, strings.HasSuffix(file, ManifestExt)), true
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

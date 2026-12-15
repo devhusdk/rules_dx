@@ -18,14 +18,14 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
-const CLEAN_SARIF: &str =
-    r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[]}]}"#;
 const USER_CONFIG: &str = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"example\"]\n";
 
 #[test]
-fn secrets_launch_failure_is_incomplete_without_a_clean_result() {
-    struct Unavailable;
-    impl dx_process::Runner for Unavailable {
+fn secrets_launch_or_report_failure_is_incomplete_without_a_clean_result() {
+    struct Broken {
+        spawns: bool,
+    }
+    impl dx_process::Runner for Broken {
         fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
             if var == TOOL_ENV_VAR {
                 dx_process::PinnedVar::Path(PathBuf::from(hermetic_gitleaks()))
@@ -35,11 +35,19 @@ fn secrets_launch_failure_is_incomplete_without_a_clean_result() {
         }
         fn run(
             &self,
-            _: &[String],
+            argv: &[String],
             _: &Path,
             _: &[(&str, &str)],
         ) -> io::Result<dx_process::ChildStatus> {
-            Err(io::Error::other("cannot spawn pinned tool"))
+            if !self.spawns {
+                return Err(io::Error::other("cannot spawn pinned tool"));
+            }
+            let at = argv
+                .iter()
+                .position(|arg| arg == "--report-path")
+                .expect("--report-path");
+            fs::create_dir_all(&argv[at + 1])?;
+            Ok(dx_process::ChildStatus::new(Some(0i32), None))
         }
         fn run_hermetic(
             &self,
@@ -50,30 +58,40 @@ fn secrets_launch_failure_is_incomplete_without_a_clean_result() {
             self.run(argv, cwd, env)
         }
     }
-    let harness = Harness::new("audit-launch-failed");
-    let bazel = dx_exec_reports::pinned_tool::QueryBazel {
-        query_runner: &harness.query,
-        startup: &[],
-        workspace: &harness.workspace,
-    };
-    let (findings, incomplete, diagnostics) =
-        dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
-            bazel: &bazel,
-            nonce: 0,
-            offline: false,
-            pid: 1,
+    for (spawns, details) in [
+        (false, ["failed to launch secrets auditor", ""]),
+        (
+            true,
+            [
+                "cannot read the gitleaks SARIF report",
+                "audit-gitleaks-1-0.sarif",
+            ],
+        ),
+    ] {
+        let harness = Harness::new(&format!("audit-secrets-broken-{spawns}"));
+        let bazel = dx_exec_reports::pinned_tool::QueryBazel {
             query_runner: &harness.query,
-            runner: &Unavailable,
-            temp_dir: &harness.temp,
+            startup: &[],
             workspace: &harness.workspace,
-        });
-    assert!(findings.is_empty(), "{findings:?}");
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    assert!(
-        incomplete
-            .expect("incomplete")
-            .contains("failed to launch secrets auditor")
-    );
+        };
+        let (findings, incomplete, diagnostics) =
+            dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
+                bazel: &bazel,
+                nonce: 0,
+                offline: false,
+                pid: 1,
+                query_runner: &harness.query,
+                runner: &Broken { spawns },
+                temp_dir: &harness.temp,
+                workspace: &harness.workspace,
+            });
+        assert!(findings.is_empty(), "{findings:?}");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let error = incomplete.expect("incomplete");
+        for detail in details {
+            assert!(error.contains(detail), "{spawns}: {error}");
+        }
+    }
 }
 
 #[test]
@@ -425,6 +443,7 @@ fn secrets_process_status_and_report_content_are_both_authoritative() {
         (Some(0i32), Some("{"), 1i32, "invalid gitleaks SARIF"),
         (Some(1i32), Some("{"), 1i32, "invalid gitleaks SARIF"),
         (Some(1i32), Some(clean), 1i32, "no SARIF results"),
+        (Some(0i32), None, 1i32, "exited 0 without a SARIF report"),
         (Some(1i32), None, 1i32, "without a SARIF report"),
         (Some(7i32), None, 1i32, "exited 7"),
         (None, None, 1i32, "terminated by signal"),

@@ -12,7 +12,6 @@ use super::impact::{AspectClosure, ImpactGraph, aspect_file};
 use super::labels::{label_path, repo_literals};
 use super::module_roots::module_roots;
 use super::prefixes::{computed_matches, computed_repo_prefixes, loads_ours, named_repos};
-use super::source::read;
 use super::toolchains::toolchain_build_roots;
 
 pub(super) fn impact_graph<'a>(
@@ -139,11 +138,7 @@ pub(super) fn impact_graph<'a>(
     let platform_inputs = graph.closure(&platform_roots);
     let slices = extension_slices(&graph, &roots.extensions)?;
     let closures: Vec<BTreeSet<String>> = slices.iter().map(|slice| slice.inputs.clone()).collect();
-    let input_repos = input_repos_of(
-        workspace,
-        &graph,
-        closures.iter().flatten().chain(&toolchain_inputs),
-    )?;
+    let input_repos = input_repos_of(&graph, closures.iter().flatten().chain(&toolchain_inputs))?;
     global_repos.extend(
         closures
             .iter()
@@ -186,13 +181,12 @@ pub(super) fn impact_graph<'a>(
 }
 
 pub(super) fn input_repos_of<'a>(
-    workspace: &Path,
     graph: &LoadGraph<'_>,
     inputs: impl Iterator<Item = &'a String>,
 ) -> Result<BTreeSet<String>, DxError> {
     let mut repos = BTreeSet::new();
     for rel in inputs {
-        let Some(text) = read(workspace, rel)? else {
+        let Some(text) = graph.text_of(rel)? else {
             continue;
         };
         repos.extend(

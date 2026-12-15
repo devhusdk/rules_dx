@@ -17,16 +17,15 @@ type ClassLangSpec struct {
 	ClassIDs       bool
 	OwnsByName     bool
 	PackageIDs     bool
+	Parse          func(content []byte) ParsedSource
 	ParsePackage   func(content []byte) (string, error)
-	DefinesMain    func(content []byte) bool
-	ParseImports   func(content []byte) []string
 	IsStdLib       func(name string) bool
 	Candidates     func(name string) []string
-	OrderSrcs      func(name string, sources []string, contents map[string][]byte) ([]string, error)
+	OrderSrcs      func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
 	MakeRule       func(name string, sources []string, headers []string) *rule.Rule
 	External       string
 	Tests          *TestSpec
-	TestMergeable  []string
+	TestClass      bool
 	API            *ClassAPISpec
 }
 
@@ -34,11 +33,30 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	isSource := func(name string) bool { return HasExt(name, s.Exts) }
 	isTest := func(name string) bool { return IsTestSource(name, s.Exts, s.TestSuffixes) }
 	identity := func(name string) string { return ClassIdentity(name, s.Exts) }
+	var sourcePackages map[string]string
+	if s.PackageIDs && s.API == nil {
+		sourcePackages = make(map[string]string)
+	}
 	var tests *TestSpec
 	if s.Tests != nil {
 		t := *s.Tests
 		if t.IsSource == nil {
 			t.IsSource = func(name string) bool { return isSource(name) && isTest(name) }
+		}
+		if s.TestClass {
+			t.Make = func(name, src string, _ []byte, parsed ParsedSource) (*rule.Rule, error) {
+				if parsed.PackageErr != nil {
+					return nil, parsed.PackageErr
+				}
+				class := identity(src)
+				if parsed.Package != "" {
+					class = parsed.Package + "." + class
+				}
+				r := rule.NewRule(t.Kind, name)
+				r.SetAttr("srcs", []string{src})
+				r.SetAttr("test_class", class)
+				return r, nil
+			}
 		}
 		tests = &t
 	}
@@ -56,24 +74,22 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			return GenerateSingleDir(args, kinds, SingleDirSpec{
-				LanguageName: s.LanguageName,
-				LibraryKind:  s.LibraryKind,
-				IsSource:     func(name string) bool { return isSource(name) && !isTest(name) },
-				DirName:      DirTargetName,
-				CheckPackage: true,
-				ParsePackage: s.ParsePackage,
-				DefinesMain:  s.DefinesMain,
-				MainRule:     s.MainRule,
-				MainPhrase:   "main-bearing sources",
-				ParseImports: s.ParseImports,
-				IsStdLib:     s.IsStdLib,
-				Candidates:   s.Candidates,
-				OrderSrcs:    s.OrderSrcs,
-				MakeRule:     s.MakeRule,
-				Variant:      s.Variant,
-				OwnsByName:   s.OwnsByName,
-				Wrap:         WrapImportSet,
-				Tests:        tests,
+				LanguageName:   s.LanguageName,
+				LibraryKind:    s.LibraryKind,
+				IsSource:       func(name string) bool { return isSource(name) && !isTest(name) },
+				DirName:        DirTargetName,
+				Parse:          s.Parse,
+				MainRule:       s.MainRule,
+				MainPhrase:     "main-bearing sources",
+				IsStdLib:       s.IsStdLib,
+				Candidates:     s.Candidates,
+				OrderSrcs:      s.OrderSrcs,
+				MakeRule:       s.MakeRule,
+				Variant:        s.Variant,
+				OwnsByName:     s.OwnsByName,
+				Wrap:           WrapImportSet,
+				Tests:          tests,
+				SourcePackages: sourcePackages,
 			}, rep)
 		},
 	}
@@ -84,14 +100,24 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		spec.KindDefs = map[string]string{v.Kind: v.DefsPackage}
 	}
 	if tests != nil {
-		spec.Kinds[tests.Kind] = TestKindInfo(s.TestMergeable...)
+		if s.TestClass {
+			spec.Kinds[tests.Kind] = TestKindInfo("test_class")
+		} else {
+			spec.Kinds[tests.Kind] = TestKindInfo()
+		}
 		spec.ExtraKinds = append(spec.ExtraKinds, tests.Kind)
 	}
 	if s.ClassIDs {
 		spec.Identity = identity
 	}
 	if s.PackageIDs {
-		spec.QualifiedIDs = func(path string) []string { return JVMQualifiedIDs(path, s.ParsePackage, identity) }
+		spec.QualifiedIDs = func(path string) []string {
+			if pkg, ok := sourcePackages[path]; ok {
+				delete(sourcePackages, path)
+				return jvmIDs(path, pkg, identity)
+			}
+			return JVMQualifiedIDs(path, s.ParsePackage, identity)
+		}
 	}
 	if s.API != nil {
 		spec.API = s.API.spec(s.PackageIDs, identity)

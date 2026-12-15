@@ -396,15 +396,13 @@ pub(super) fn find(
             let found = match from_graph {
                 Some(found) => found,
                 None if graph_only(target.set.ecosystem) => continue,
-                None => match dx_depcheck::find_unused(
+                None => dx_depcheck::find_unused(
                     eco,
                     &path,
                     root,
                     &named_in_deps(target, eco, &path, &graph),
-                ) {
-                    Ok(found) => found,
-                    Err(_) => continue,
-                },
+                )
+                .map_err(|error| depcheck_failed(workspace, manifest, None, &error))?,
             };
             for dep in found {
                 let wanted = match target.request {
@@ -427,6 +425,26 @@ pub(super) fn find(
     });
     out.dedup();
     Ok(out)
+}
+
+fn depcheck_failed(
+    workspace: &Path,
+    manifest: &str,
+    lock: Option<&str>,
+    error: &dx_depcheck::DepcheckError,
+) -> dx_adopt::AdoptError {
+    use dx_depcheck::DepcheckError::{LockIo, LockJson, LockParse, LockRegex, LockToml, SourcesIo};
+    let (path, detail) = match (error, lock) {
+        (SourcesIo { path, source }, _) => (
+            posix(path.strip_prefix(workspace).unwrap_or(path)),
+            format!("unreadable sources: {source}"),
+        ),
+        (&(LockIo(_) | LockJson(_) | LockParse(_) | LockRegex(_) | LockToml(_)), Some(lock)) => {
+            (lock.to_owned(), error.to_string())
+        }
+        _ => (manifest.to_owned(), error.to_string()),
+    };
+    dx_adopt::AdoptError::ReadFile { detail, path }
 }
 
 fn lock_file_name(set: &ResolvedSet) -> Result<&'static str, dx_adopt::AdoptError> {
@@ -461,6 +479,7 @@ pub(super) fn find_missing(
                     .file_name()
                     .and_then(|n| n.to_str())
                     == Some(lock_name)
+                && workspace.join(lock.as_str()).is_file()
         });
         if ecosystem != Ecosystem::Go && lock.is_none() {
             continue;
@@ -478,9 +497,9 @@ pub(super) fn find_missing(
                 ),
                 _ => dx_depcheck::find_missing_go(&path, root, &excepted),
             };
-            let Ok(found_next) = found else {
-                continue;
-            };
+            let found_next = found.map_err(|error| {
+                depcheck_failed(workspace, manifest, lock.map(String::as_str), &error)
+            })?;
             let dir = Path::new(manifest)
                 .parent()
                 .unwrap_or_else(|| Path::new(""));
@@ -1159,6 +1178,50 @@ mod tests {
         let found = find_missing(root, &resolved, &query, &[]).expect("hubs");
         assert_eq!(found.len(), 1);
         assert!(matches!(found[0].via, Via::Label(_)));
+    }
+
+    fn unreadable_path<T: core::fmt::Debug>(result: Result<T, dx_adopt::AdoptError>) -> String {
+        match result {
+            Err(dx_adopt::AdoptError::ReadFile { path, .. }) => path,
+            other => panic!("want a ReadFile error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_unparsable_manifest_or_lock_fails_naming_the_file() {
+        let cargo = manifest_of(Ecosystem::Cargo);
+        let lock = Ecosystem::Cargo.lockfile();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let resolved = cargo_set(root, "[package\n");
+        assert_eq!(
+            unreadable_path(find(root, &resolved, &NoQuery, &[])),
+            format!("rs/{cargo}")
+        );
+        let lock_dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let lock_root = lock_dir.path();
+        let lock_resolved = cargo_set(lock_root, "[package]\nname = \"x\"\n");
+        write_file(lock_root, &format!("rs/{lock}"), "[[package\n");
+        assert_eq!(
+            unreadable_path(find_missing(lock_root, &lock_resolved, &NoQuery, &[])),
+            format!("rs/{lock}")
+        );
+    }
+
+    #[test]
+    fn an_unreadable_source_fails_naming_the_source_not_the_manifest() {
+        let workspace = Path::new("ws");
+        let error = dx_depcheck::DepcheckError::SourcesIo {
+            path: workspace.join("rs").join("src").join("lib.rs"),
+            source: io::Error::other("denied"),
+        };
+        match depcheck_failed(workspace, "rs/Cargo.toml", Some("rs/Cargo.lock"), &error) {
+            dx_adopt::AdoptError::ReadFile { path, detail } => {
+                assert_eq!(path, "rs/src/lib.rs");
+                assert_eq!(detail, "unreadable sources: denied");
+            }
+            other => panic!("want a ReadFile error, got {other:?}"),
+        }
     }
 
     #[test]

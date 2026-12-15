@@ -151,30 +151,28 @@ pub(crate) fn collect_sources(
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let mut children: Vec<PathBuf> = list_dir(&dir)?
-            .into_iter()
-            .map(|entry| entry.path())
+        let mut children: Vec<(PathBuf, EntryKind)> = list_dir(&dir)?
+            .iter()
+            .map(|entry| (entry.path(), entry_kind(entry)))
             .collect();
-        children.sort();
-        for child in children.into_iter().rev() {
-            let owned = child
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let name = owned.as_str();
-            let linked = child.symlink_metadata().is_ok_and(|item| item.is_symlink());
-            if child.is_dir() {
-                if linked {
-                    continue;
+        children.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+        for (child, kind) in children.into_iter().rev() {
+            match kind {
+                EntryKind::Dir => {
+                    let owned = child
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let name = owned.as_str();
+                    if !matches!(name, ".git" | "node_modules" | "target" | ".dart_tool")
+                        && !name.starts_with("bazel-")
+                        && !nested.is_some_and(|file| holds(&child, file))
+                    {
+                        stack.push(child);
+                    }
                 }
-                if !matches!(name, ".git" | "node_modules" | "target" | ".dart_tool")
-                    && !name.starts_with("bazel-")
-                    && !nested.is_some_and(|file| holds(&child, file))
-                {
-                    stack.push(child);
-                }
-            } else if child.is_file() {
-                out.push(child);
+                EntryKind::File => out.push(child),
+                EntryKind::LinkedDir | EntryKind::Other => {}
             }
         }
     }
@@ -410,7 +408,7 @@ pub(crate) fn find_first_imports(
 ) -> Result<BTreeMap<String, (String, usize)>, DepcheckError> {
     let skips = skip_names();
     let suffixes = source_suffixes(eco);
-    let mut texts: Vec<(String, String)> = Vec::new();
+    let mut texts: Vec<(String, String, Option<String>)> = Vec::new();
     for file in collect_sources(root, Some(nested))? {
         let Some(owned) = file.file_name().map(|n| n.to_string_lossy().into_owned()) else {
             continue;
@@ -427,7 +425,9 @@ pub(crate) fn find_first_imports(
             continue;
         };
         let rel = file.strip_prefix(root).unwrap_or(&file);
-        texts.push((dx_path::posix(rel), source_text(&bytes)));
+        let text = source_text(&bytes);
+        let folded = (eco == Language::Powershell).then(|| text.to_lowercase());
+        texts.push((dx_path::posix(rel), text, folded));
     }
     let mut out = BTreeMap::new();
     for name in names {
@@ -437,18 +437,13 @@ pub(crate) fn find_first_imports(
         if eco == Language::Haskell {
             forms.extend(haskell::module_prefixes(name));
         }
-        let hits: Vec<&(String, String)> = texts
+        let hits: Vec<&(String, String, Option<String>)> = texts
             .iter()
             .filter(|entry| {
-                let text = &entry.1;
                 if eco == Language::Php {
                     return true;
                 }
-                let haystack = if eco == Language::Powershell {
-                    text.to_lowercase()
-                } else {
-                    text.clone()
-                };
+                let haystack = entry.2.as_ref().unwrap_or(&entry.1);
                 forms.iter().any(|form| haystack.contains(form.as_str()))
             })
             .collect();
@@ -649,6 +644,32 @@ fn jvm_patterns(dep: &str) -> Vec<String> {
         .iter()
         .map(|name| format!(r"{head}{prefix}{}(?:\.|\b)", regex_escape(name)))
         .collect()
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum EntryKind {
+    Dir,
+    File,
+    LinkedDir,
+    Other,
+}
+
+pub(crate) fn entry_kind(entry: &DirEntry) -> EntryKind {
+    match entry.file_type() {
+        Ok(kind) if kind.is_dir() => EntryKind::Dir,
+        Ok(kind) if kind.is_file() => EntryKind::File,
+        Ok(kind) if kind.is_symlink() => {
+            let target = entry.path();
+            if target.is_dir() {
+                EntryKind::LinkedDir
+            } else if target.is_file() {
+                EntryKind::File
+            } else {
+                EntryKind::Other
+            }
+        }
+        Ok(_) | Err(_) => EntryKind::Other,
+    }
 }
 
 pub(crate) fn list_dir(dir: &Path) -> Result<Vec<DirEntry>, DepcheckError> {

@@ -90,18 +90,6 @@ func TestCheckClaims(t *testing.T) {
 	}
 }
 
-func TestRuleNamesOfKind(t *testing.T) {
-	if got := RuleNamesOfKind(nil, nil, "plain"); len(got) != 0 {
-		t.Errorf("RuleNamesOfKind(nil) = %v, want empty", got)
-	}
-	f := rule.EmptyFile("BUILD.bazel", "")
-	f.Rules = append(f.Rules, rule.NewRule("plain", "a"), rule.NewRule("k", "b"))
-	got := RuleNamesOfKind(f, []*rule.Rule{rule.NewRule("plain", "c")}, "plain")
-	if want := map[string]bool{"a": true, "c": true}; !reflect.DeepEqual(got, want) {
-		t.Errorf("RuleNamesOfKind = %v, want %v", got, want)
-	}
-}
-
 func normalizeJSSpec(spec string) string {
 	var set RefSet
 	set.Add(spec)
@@ -119,14 +107,6 @@ func collectScan(src []byte) []string {
 	return out
 }
 
-func collectEmbedded(src []byte) []string {
-	var out []string
-	ScanEmbedded(src, func(spec string) {
-		out = append(out, normalizeJSSpec(spec))
-	})
-	return out
-}
-
 func TestScanPlain(t *testing.T) {
 	got := collectScan([]byte("import hello from \"./hello.js\";\n"))
 	if !reflect.DeepEqual(got, []string{"hello"}) {
@@ -138,10 +118,10 @@ func TestScanEmbedded(t *testing.T) {
 	src := []byte("<template><p>x</p></template><script>import y from \"./why.js\";</script><script setup>import z from \"./zed.js\";</script>")
 	var got []string
 	for _, script := range ExtractScripts(src, TopLevel) {
-		got = append(got, collectEmbedded(script)...)
+		got = append(got, collectScan(script)...)
 	}
 	if !reflect.DeepEqual(got, []string{"why", "zed"}) {
-		t.Fatalf("ScanEmbedded = %q, want [why zed]", got)
+		t.Fatalf("Scan = %q, want [why zed]", got)
 	}
 }
 
@@ -155,9 +135,6 @@ func TestScanTemplateSubstitution(t *testing.T) {
 	for _, tc := range cases {
 		if got := collectScan([]byte(tc.src)); !reflect.DeepEqual(got, []string{"hidden"}) {
 			t.Errorf("Scan %s = %q, want [hidden]", tc.name, got)
-		}
-		if got := collectEmbedded([]byte(tc.src)); !reflect.DeepEqual(got, []string{"hidden"}) {
-			t.Errorf("ScanEmbedded %s = %q, want [hidden]", tc.name, got)
 		}
 	}
 }
@@ -173,8 +150,8 @@ func TestScanEmbeddedNoSemicolons(t *testing.T) {
 		for _, f := range followers {
 			for _, semi := range []string{"", ";"} {
 				src := prefix + semi + "\n" + f.src + semi + "\n"
-				if got := collectEmbedded([]byte(src)); !reflect.DeepEqual(got, []string{f.want}) {
-					t.Errorf("ScanEmbedded %q = %q, want [%s]", src, got, f.want)
+				if got := collectScan([]byte(src)); !reflect.DeepEqual(got, []string{f.want}) {
+					t.Errorf("Scan %q = %q, want [%s]", src, got, f.want)
 				}
 			}
 		}
@@ -191,8 +168,8 @@ func TestScanEmbeddedNoSemicolons(t *testing.T) {
 		{"export type { T } from './t.js'", []string{"t"}},
 	}
 	for _, tc := range cases {
-		if got := collectEmbedded([]byte(tc.src)); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("ScanEmbedded %q = %q, want %q", tc.src, got, tc.want)
+		if got := collectScan([]byte(tc.src)); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("Scan %q = %q, want %q", tc.src, got, tc.want)
 		}
 	}
 }
@@ -229,8 +206,8 @@ func TestScanEmbeddedTricks(t *testing.T) {
 		{"template double quote", "`outer ${\"x\"} inner`; import y from \"./real.js\";", []string{"real"}},
 	}
 	for _, tc := range cases {
-		if got := collectEmbedded([]byte(tc.src)); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("ScanEmbedded %s = %q, want %q", tc.name, got, tc.want)
+		if got := collectScan([]byte(tc.src)); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("Scan %s = %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }
@@ -753,6 +730,13 @@ func TestMaskFSharpStyle(t *testing.T) {
 		{"operator inside comment", "(* (*) open hidden.C *) open d.E\n", "                        open d.E\n"},
 		{"empty comment", "(**) open d.E\n", "     open d.E\n"},
 		{"unclosed stays", "let c = 'ab\nopen A.B\n", "let c = 'ab\nopen A.B\n"},
+		{"interpolation hole", "let s = $\"n={Helper.run x}\"\n", "let s =      Helper.run x  \n"},
+		{"escaped interpolation braces", "let s = $\"{{Hidden.C}}\"\n", "let s =                \n"},
+		{"interpolation format clause", "let s = $\"{price:N2}\"\n", "let s =    price     \n"},
+		{"verbatim interpolation", "let s = $@\"a\"\"b{Path.Combine(dir, \"x\")}\"\n", "let s =         Path.Combine(dir,    )  \n"},
+		{"at-dollar interpolation", "let s = @$\"{Helper.x}\"\n", "let s =     Helper.x  \n"},
+		{"extended triple interpolation", "let s = $$\"\"\"{lit} {{Real.Ref}}\"\"\"\n", "let s =              Real.Ref     \n"},
+		{"cons in interpolation", "let s = $\"{x :: xs}\"\n", "let s =    x :: xs  \n"},
 	}
 	for _, tc := range cases {
 		if got := string(MaskFSharpStyle([]byte(tc.in))); got != tc.want {
@@ -848,6 +832,25 @@ func TestIncompleteJS(t *testing.T) {
 		if got := IncompleteJS([]byte(tc.src)); got != tc.want {
 			t.Errorf("IncompleteJS(%q) = %v, want %v", tc.src, got, tc.want)
 		}
+	}
+}
+
+func TestGenruleOutputs(t *testing.T) {
+	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`genrule(name = "a", outs = ["a.txt", "b.txt"], cmd = "")
+
+filegroup(name = "c", srcs = ["c.txt"])
+
+genrule(name = "d", outs = ["d.txt"], cmd = "")
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"a.txt": true, "b.txt": true, "d.txt": true}
+	if got := GenruleOutputs(file); !reflect.DeepEqual(got, want) {
+		t.Errorf("GenruleOutputs = %v, want %v", got, want)
+	}
+	if got := GenruleOutputs(nil); len(got) != 0 {
+		t.Errorf("GenruleOutputs(nil) = %v, want empty", got)
 	}
 }
 

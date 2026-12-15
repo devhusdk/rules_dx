@@ -1,0 +1,35 @@
+"""Analysis tests that the Dart forwarders link the upstream launcher configuration beside their executable."""
+
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
+
+def _launcher_config_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    want = "{}/{}.launcher.json".format(target.label.package, target.label.name)
+    found = [f.short_path for f in target[DefaultInfo].default_runfiles.files.to_list() if f.short_path == want]
+    asserts.equals(env, 1 if ctx.attr.expect_config else 0, len(found), "{} in the runfiles of {}".format(want, target.label))
+    return analysistest.end(env)
+
+_launcher_config_test = analysistest.make(
+    _launcher_config_test_impl,
+    attrs = {"expect_config": attr.bool()},
+)
+
+def launcher_config_tests(name):
+    """Checks a launched binary and a test carry `<name>.launcher.json`, and an `exe` binary none."""
+    cases = {
+        "exe_binary": ("//dart/tests/fixtures/runtime:greet_bin", False),
+        "kernel_binary": ("//dart/private/tools/dart_apitool:dart_apitool", True),
+        "test": ("//dart/tests/fixtures/runtime:greet_test", True),
+    }
+    tests = []
+    for case, (target, expect_config) in cases.items():
+        _launcher_config_test(
+            name = "{}_{}".format(name, case),
+            target_under_test = target,
+            expect_config = expect_config,
+            target_compatible_with = DART_COMPATIBLE_WITH,
+        )
+        tests.append(":{}_{}".format(name, case))
+    native.test_suite(name = name, tests = tests)

@@ -5,7 +5,7 @@ use quality_commands::exec::MirrorContents;
 
 use crate::StageSpec;
 use quality_commands::launch::ResolvedTool;
-use quality_exec_schema::schema::FILES;
+use quality_exec_schema::schema::{CleanReport, FILES};
 use quality_finding::{FixApplicability, Suggestion};
 
 use super::delegated::clippy_key;
@@ -414,7 +414,7 @@ pub(super) struct SplitFix {
     pub accept: Vec<i32>,
     pub batch_budget: usize,
     pub cell_sources: bool,
-    pub clean_skips_fix: bool,
+    pub clean_report: CleanReport,
     pub crash: Vec<String>,
     pub groups: Vec<SplitGroup>,
     pub invocation: Invocation,
@@ -1518,7 +1518,7 @@ fn sqlfluff_split_fix(
         accept: vec![0i32, 1i32],
         batch_budget,
         cell_sources: false,
-        clean_skips_fix: false,
+        clean_report: CleanReport::None,
         crash: Vec::new(),
         groups,
         invocation,
@@ -1527,6 +1527,17 @@ fn sqlfluff_split_fix(
         placeholders: Vec::new(),
         quiet_stderr: false,
     }))
+}
+
+fn clean_report(tool_id: &str, capability: &str) -> CleanReport {
+    match (tool_id, capability) {
+        ("eslint", _) => CleanReport::MessageList,
+        ("buildifier", _) | ("psscriptanalyzer", "format") => CleanReport::FileStates,
+        ("keep_sorted" | "typos", "lint") | ("clang_format" | "rustfmt" | "taplo", "format") => {
+            CleanReport::Blank
+        }
+        _ => CleanReport::None,
+    }
 }
 
 pub(super) fn split_fix(
@@ -1577,7 +1588,7 @@ pub(super) fn split_fix(
         accept,
         batch_budget,
         cell_sources: splices_cells(tool_id),
-        clean_skips_fix: tool_id == "eslint",
+        clean_report: clean_report(tool_id, capability),
         crash: crash.iter().map(|&line| line.to_owned()).collect(),
         groups: Vec::new(),
         invocation,

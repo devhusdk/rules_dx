@@ -104,7 +104,6 @@ pub fn write_file(root: &Path, rel: &str, text: &str) {
     write(root, rel, text).unwrap_or_else(|err| panic!("{err}"));
 }
 
-/// Creates a scratch directory under `prefix`, panicking if it cannot be created.
 #[must_use]
 #[track_caller]
 #[inline]

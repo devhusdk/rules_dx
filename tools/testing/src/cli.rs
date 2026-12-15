@@ -15,6 +15,26 @@ pub fn graph_rule_of_kind(name: &str, kind: &str, inputs: &[&str], tags: &[&str]
     render_graph_rule(name, Some(kind), inputs, tags)
 }
 
+#[must_use]
+#[inline]
+pub fn graph_rule_with_aspect(
+    name: &str,
+    inputs: &[&str],
+    aspect_inputs: &[&str],
+    tags: &[&str],
+) -> String {
+    let rule_inputs: Vec<&str> = aspect_inputs.iter().chain(inputs).copied().collect();
+    serde_json::json!({"type": "RULE", "rule": {
+        "name": name,
+        "ruleInput": rule_inputs,
+        "attribute": [
+            {"name": "_driver", "type": "LABEL_LIST", "stringListValue": aspect_inputs},
+            {"name": "tags", "stringListValue": tags},
+        ],
+    }})
+    .to_string()
+}
+
 fn render_graph_rule(name: &str, kind: Option<&str>, inputs: &[&str], tags: &[&str]) -> String {
     let mut rule = serde_json::json!({
         "name": name,

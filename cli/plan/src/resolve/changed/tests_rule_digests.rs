@@ -1,7 +1,6 @@
-use super::affected::resolve_affected;
 use super::baseline::Baseline;
 use super::tests_bzl::{bzl_workspace, widened};
-use super::tests_support::change;
+use super::tests_support::{change, resolve_affected};
 use super::tests_toolchains::toolchain;
 use super::types::AffectedSelection;
 use crate::resolve::{FakeQuery, QueryResult, RuleDigests, RuleGraph, package_group_digests};

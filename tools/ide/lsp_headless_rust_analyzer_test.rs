@@ -6,7 +6,6 @@ mod tests {
 
     use dx_lsp::*;
     use std::env;
-    use std::fs;
 
     const RUST_LIB: &str = "mod typed;\n\n#[cfg(feature = \"dx_probe\")]\npub fn feature_helper(value: i32) -> i32 {\n    value * 2\n}\n\npub fn base_helper(value: i32) -> i32 {\n    value + 1\n}\n\npub fn describe(value: i32) -> i32 {\n    let stepped = base_helper(value);\n    #[cfg(feature = \"dx_probe\")]\n    let stepped = feature_helper(stepped);\n    stepped\n}\n";
 
@@ -40,6 +39,25 @@ mod tests {
             found.len()
         );
         found.pop().expect("exactly one match")
+    }
+
+    fn rust_analyzer() -> PathBuf {
+        toolchain_pick(
+            "DX_LSP_TOOLCHAIN_FILES",
+            &format!("bin/rust-analyzer{}", env::consts::EXE_SUFFIX),
+        )
+    }
+
+    fn assert_resolves_to(result: &serde_json::Value, want_uri: &str, what: &str) {
+        let target = first_location(result, what).expect("definition location");
+        let uri = target
+            .get("uri")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_else(|| panic!("{what}: definition uri, saw {target}"));
+        assert!(
+            same_file_uri(uri, want_uri),
+            "{what}: want {want_uri}, saw {uri}"
+        );
     }
 
     fn stage_rust(tag: &str, feature: bool) -> RustFixture {
@@ -81,8 +99,8 @@ mod tests {
     }
 
     #[test]
-    fn rust_project_definition_resolves_through_selected_features() {
-        let analyzer = toolchain_pick("DX_LSP_TOOLCHAIN_FILES", "bin/rust-analyzer");
+    fn rust_project_resolves_selected_features_and_publishes_only_syntax_diagnostics() {
+        let analyzer = rust_analyzer();
         let fixture = stage_rust("lsp-rust-feature", true);
         let vars = scoped_env(&fixture.root).expect("scoped env");
         let _context =
@@ -118,12 +136,10 @@ mod tests {
             deadline,
         )
         .expect("rust-analyzer answers definition");
-        let target =
-            first_location(&result, "base helper definition").expect("definition location");
-        assert_eq!(
-            target.get("uri").and_then(serde_json::Value::as_str),
-            Some(fixture.lib_uri.as_str()),
-            "definition resolves through the project context"
+        assert_resolves_to(
+            &result,
+            &fixture.lib_uri,
+            "base helper resolves through the project context",
         );
         let offset = fixture
             .lib_text
@@ -152,88 +168,6 @@ mod tests {
             text.contains("dx_probe") && text.contains("feature_helper"),
             "hover carries the project identity: {text}"
         );
-        session.shutdown().expect("rust-analyzer exits cleanly");
-    }
-
-    #[test]
-    fn rust_project_hides_feature_gated_items_without_the_feature() {
-        let analyzer = toolchain_pick("DX_LSP_TOOLCHAIN_FILES", "bin/rust-analyzer");
-        let fixture = stage_rust("lsp-rust-no-feature", false);
-        let vars = scoped_env(&fixture.root).expect("scoped env");
-        let _context =
-            require_context(&fixture.root, "rust-project.json").expect("generated context exists");
-        let mut session = Session::spawn(&analyzer, &[], &vars).expect("rust-analyzer starts");
-        let deadline = Instant::now() + Duration::from_secs(240);
-        session
-            .initialize(
-                &file_uri(&fixture.root),
-                "rust-analyzer initialize",
-                deadline,
-            )
-            .expect("rust-analyzer initializes");
-        session
-            .notify(
-                "textDocument/didOpen",
-                serde_json::json!({
-                    "textDocument": {
-                        "uri": fixture.lib_uri,
-                        "languageId": "rust",
-                        "version": 1i32,
-                        "text": fixture.lib_text,
-                    },
-                }),
-            )
-            .expect("rust-analyzer opens the fixture");
-        let result = quiescent_definition(
-            &mut session,
-            &fixture.lib_uri,
-            &fixture.lib_text,
-            "base_helper(value)",
-            "rust-analyzer definition",
-            deadline,
-        )
-        .expect("rust-analyzer answers definition");
-        let target =
-            first_location(&result, "base helper definition").expect("definition location");
-        assert_eq!(
-            target.get("uri").and_then(serde_json::Value::as_str),
-            Some(fixture.lib_uri.as_str()),
-            "ungated items still resolve"
-        );
-        let gated = definition_uri(
-            &mut session,
-            &fixture.lib_uri,
-            &fixture.lib_text,
-            "feature_helper(stepped)",
-            "rust-analyzer gated definition",
-            deadline,
-        )
-        .expect("rust-analyzer answers gated definition");
-        assert!(
-            gated == serde_json::Value::Null || gated == serde_json::json!([]),
-            "without the feature the gated item hides: {gated}"
-        );
-        session.shutdown().expect("rust-analyzer exits cleanly");
-    }
-
-    #[test]
-    fn rust_project_syntax_diagnostic_publishes_without_check_runner() {
-        let analyzer = toolchain_pick("DX_LSP_TOOLCHAIN_FILES", "bin/rust-analyzer");
-        let fixture = stage_rust("lsp-rust-syntax", true);
-        let vars = scoped_env(&fixture.root).expect("scoped env");
-        let _context =
-            require_context(&fixture.root, "rust-project.json").expect("generated context exists");
-        let mut session = Session::spawn(&analyzer, &[], &vars).expect("rust-analyzer starts");
-        let deadline = Instant::now() + Duration::from_secs(240);
-        session
-            .initialize(
-                &file_uri(&fixture.root),
-                "rust-analyzer initialize",
-                deadline,
-            )
-            .expect("rust-analyzer initializes");
-        let broken = fs::read_to_string(fixture.root.join("src").join("broken.rs"))
-            .expect("broken fixture reads");
         session
             .notify(
                 "textDocument/didOpen",
@@ -242,7 +176,7 @@ mod tests {
                         "uri": fixture.broken_uri,
                         "languageId": "rust",
                         "version": 1i32,
-                        "text": broken,
+                        "text": RUST_BROKEN,
                     },
                 }),
             )
@@ -287,8 +221,63 @@ mod tests {
     }
 
     #[test]
+    fn rust_project_hides_feature_gated_items_without_the_feature() {
+        let analyzer = rust_analyzer();
+        let fixture = stage_rust("lsp-rust-no-feature", false);
+        let vars = scoped_env(&fixture.root).expect("scoped env");
+        let _context =
+            require_context(&fixture.root, "rust-project.json").expect("generated context exists");
+        let mut session = Session::spawn(&analyzer, &[], &vars).expect("rust-analyzer starts");
+        let deadline = Instant::now() + Duration::from_secs(240);
+        session
+            .initialize(
+                &file_uri(&fixture.root),
+                "rust-analyzer initialize",
+                deadline,
+            )
+            .expect("rust-analyzer initializes");
+        session
+            .notify(
+                "textDocument/didOpen",
+                serde_json::json!({
+                    "textDocument": {
+                        "uri": fixture.lib_uri,
+                        "languageId": "rust",
+                        "version": 1i32,
+                        "text": fixture.lib_text,
+                    },
+                }),
+            )
+            .expect("rust-analyzer opens the fixture");
+        let result = quiescent_definition(
+            &mut session,
+            &fixture.lib_uri,
+            &fixture.lib_text,
+            "base_helper(value)",
+            "rust-analyzer definition",
+            deadline,
+        )
+        .expect("rust-analyzer answers definition");
+        assert_resolves_to(&result, &fixture.lib_uri, "ungated base helper");
+        let gated = definition_uri(
+            &mut session,
+            &fixture.lib_uri,
+            &fixture.lib_text,
+            "feature_helper(stepped)",
+            "rust-analyzer gated definition",
+            deadline,
+        )
+        .expect("rust-analyzer answers gated definition");
+        assert!(
+            gated == serde_json::Value::Null || gated == serde_json::json!([]),
+            "without the feature the gated item hides: {gated}"
+        );
+        session.shutdown().expect("rust-analyzer exits cleanly");
+    }
+
+    #[test]
     fn rust_project_malformed_json_is_explicit() {
-        let analyzer = toolchain_pick("DX_LSP_TOOLCHAIN_FILES", "bin/rust-analyzer");
+        let analyzer = rust_analyzer();
         let fixture = stage_rust("lsp-rust-malformed", true);
         write_text(&fixture.root.join("rust-project.json"), "{not json").expect("write fixture");
         let vars = scoped_env(&fixture.root).expect("scoped env");

@@ -206,15 +206,13 @@ The message names the Bazel command, such as `bazel build`.
 
 A finding fails the command with exit code `1` when dx caused it: any Bazel
 call after dx's first one in the run, and every call when the dx shim started
-dx through `bazel run`. dx's first Bazel call in a run only reports: its lost
-state comes from Bazel use outside dx, such as a plain `bazel` call or an rc
-edit since the last run. A `bazel_analysis_discarded` finding fails only after
-an earlier `build`, `test`, `coverage`, `run`, `cquery` or `aquery` call of the
-run. `command_finished` then keeps `exit_code` `0`, and
+dx through `bazel run`. dx's first Bazel call in a run only reports. A
+`bazel_analysis_discarded` finding fails only after an earlier `build`, `test`,
+`coverage`, `run`, `cquery` or `aquery` call of the run. `command_finished` then keeps `exit_code` `0`, and
 `diagnostics.error` counts the finding.
 
-A `dx lint --platforms` host build that discards the analysis cache only
-because `--platforms` changed is not a finding. Neither is a discard caused
+A `dx lint --platforms` host build that discards the analysis cache when only
+`--platforms` changed is not a finding. Neither is a discard caused
 only by switching between coverage and plain runs, when the changed options are
 `--collect_code_coverage` and, at most, `--instrument_test_targets` and
 `--instrumentation_filter`.

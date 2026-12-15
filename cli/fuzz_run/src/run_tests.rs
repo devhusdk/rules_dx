@@ -1,5 +1,6 @@
 use super::run::*;
 use dx_testing::cli::strings;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::Path;
 
@@ -36,12 +37,18 @@ fn libfuzzer_forks_when_jobs_are_given() {
         Engine::Libfuzzer,
         "",
         &options,
-        Path::new("/w"),
+        Path::new("/o/corpus"),
         Path::new("/w/artifacts"),
     );
-    assert_eq!(args[0], "-max_total_time=60");
-    assert_eq!(args[1], "-artifact_prefix=/w/artifacts/");
-    assert_eq!(args[2], "-fork=3");
+    assert_eq!(
+        args,
+        strings(&[
+            "-max_total_time=60",
+            "-artifact_prefix=/w/artifacts/",
+            "-fork=3",
+            "/o/corpus",
+        ])
+    );
 }
 
 #[test]
@@ -51,11 +58,55 @@ fn go_fuzzes_the_named_target() {
         Engine::Go,
         "FuzzX",
         &options,
-        Path::new("/w"),
+        Path::new("/o/corpus"),
         Path::new("/c"),
     );
-    assert_eq!(args[0], "-test.fuzz=^FuzzX$");
-    assert_eq!(args[2], "-test.fuzztime=4s");
+    assert_eq!(
+        args,
+        strings(&[
+            "-test.fuzz=^FuzzX$",
+            "-test.run=^$",
+            "-test.fuzztime=4s",
+            "-test.fuzzcachedir=/o/corpus",
+        ])
+    );
+}
+
+#[test]
+fn libfuzzer_failures_keep_one_crash_prefix_and_slow_units_are_no_crash() {
+    let name = |artifact: &str| crash_name(OsStr::new(artifact)).map(OsString::into_string);
+    assert_eq!(name("crash-ab12"), Some(Ok("crash-ab12".to_owned())));
+    assert_eq!(
+        name("timeout-ab12"),
+        Some(Ok("crash-timeout-ab12".to_owned()))
+    );
+    assert_eq!(name("oom-ab12"), Some(Ok("crash-oom-ab12".to_owned())));
+    assert_eq!(name("leak-ab12"), Some(Ok("crash-leak-ab12".to_owned())));
+    assert_eq!(name("ab12"), Some(Ok("crash-ab12".to_owned())));
+    assert_eq!(name("slow-unit-ab12"), None);
+}
+
+#[test]
+fn seeds_land_in_the_corpus_under_out_that_the_next_run_reuses() {
+    let scratch = dx_test_scratch::tempdir("dx-fuzz-kept-corpus-");
+    let out = scratch.path().join("out");
+    let seeds = scratch.path().join("seeds");
+    fs::create_dir_all(&seeds).expect("seeds");
+    fs::write(seeds.join("seed-1"), "x").expect("seed");
+    let bin = scratch.path().join("absent");
+    let code = main_code(&strings(&[
+        "libfuzzer",
+        &bin.display().to_string(),
+        "--out",
+        &out.display().to_string(),
+        "--corpus",
+        &seeds.display().to_string(),
+    ]));
+    assert_eq!(code, 127i32);
+    assert_eq!(
+        fs::read_to_string(out.join("corpus").join("seed-1")).expect("kept seed"),
+        "x"
+    );
 }
 
 #[test]

@@ -33,13 +33,6 @@ impl Display for FlagError {
 
 impl Error for FlagError {}
 
-impl From<FlagError> for String {
-    #[inline]
-    fn from(error: FlagError) -> Self {
-        error.to_string()
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ShardOptions {
     pub json: String,
@@ -114,13 +107,6 @@ impl Display for SourcesError {
 
 impl Error for SourcesError {}
 
-impl From<SourcesError> for String {
-    #[inline]
-    fn from(error: SourcesError) -> Self {
-        error.to_string()
-    }
-}
-
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum WriteShardError {
@@ -145,13 +131,6 @@ impl Error for WriteShardError {
             Self::Encode(_) => None,
             Self::Write(ref error) => Some(error),
         }
-    }
-}
-
-impl From<WriteShardError> for String {
-    #[inline]
-    fn from(error: WriteShardError) -> Self {
-        error.to_string()
     }
 }
 
@@ -445,24 +424,6 @@ mod tests {
                 String::new(),
                 "prog: bad srcs manifest line 'x'".to_owned()
             )
-        );
-    }
-
-    #[test]
-    fn string_shims_keep_the_text() {
-        assert_eq!(
-            String::from(FlagError::Required { flag: flag("--a") }),
-            "--a is required"
-        );
-        assert_eq!(
-            String::from(SourcesError {
-                line: "x".to_owned()
-            }),
-            "bad srcs manifest line 'x'"
-        );
-        assert_eq!(
-            String::from(WriteShardError::Encode(crate::Error::EmptyLanguage)),
-            "cannot encode IR: EmptyLanguage"
         );
     }
 

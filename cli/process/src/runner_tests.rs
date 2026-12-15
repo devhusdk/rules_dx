@@ -158,16 +158,42 @@ fn bazel_stderr_is_teed_only_off_a_terminal() {
     use std::io::IsTerminal as _;
     let _tail = dx_testing::serial();
     let teed = matches!(
-        bazel_stderr(&["bazel".to_owned()], true),
+        bazel_stderr(vec!["bazel".to_owned()], true).1,
         StreamOutput::Forward(_)
     );
     let expected = stderr_tail::copy_on("bazel".as_ref(), io::stderr().is_terminal(), Os::host());
     assert_eq!(teed, expected);
-    assert!(matches!(bazel_stderr(&[], true), StreamOutput::Inherit));
     assert!(matches!(
-        bazel_stderr(&["bazel".to_owned()], false),
+        bazel_stderr(Vec::new(), true).1,
         StreamOutput::Inherit
     ));
+    assert!(matches!(
+        bazel_stderr(vec!["bazel".to_owned()], false).1,
+        StreamOutput::Inherit
+    ));
+}
+
+#[test]
+fn a_teed_quiet_bazel_stderr_turns_prints_back_on_to_filter_them() {
+    use std::io::IsTerminal as _;
+    let _tail = dx_testing::serial();
+    let quiet: Vec<String> = ["bazel", "build", bazel_prints::QUIET_EVENT_FILTERS, "//a"]
+        .map(str::to_owned)
+        .to_vec();
+    let teed = stderr_tail::copy_on("bazel".as_ref(), io::stderr().is_terminal(), Os::host());
+    for capture in [true, false] {
+        let (argv, stderr) = bazel_stderr(quiet.clone(), capture);
+        let filtered = capture && teed;
+        assert_eq!(
+            matches!(stderr, StreamOutput::Forward(_)),
+            filtered,
+            "{capture}"
+        );
+        let shown = bazel_prints::print_filtered(quiet.clone(), Box::new(io::sink())).0;
+        assert_ne!(shown, quiet);
+        let expected = if filtered { shown } else { quiet.clone() };
+        assert_eq!(argv, expected, "{capture}");
+    }
 }
 
 fn bazel_probe(dir: &Path) -> String {

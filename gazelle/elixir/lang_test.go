@@ -23,7 +23,7 @@ func generate(t *testing.T, lang language.Language, rel string, file *rule.File,
 	dir := filepath.Join(root, filepath.FromSlash(rel))
 	regular := treetest.Write(t, dir, files)
 	return lang.GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
+		Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
 		Dir:          dir,
 		Rel:          rel,
 		File:         file,
@@ -82,6 +82,28 @@ func TestGenerateAppAndTest(t *testing.T) {
 	}
 }
 
+func TestGenerateLeavesNestedPackagesOut(t *testing.T) {
+	tree := map[string]string{
+		"lib/gen/BUILD.bazel":         "",
+		"lib/gen/schema.ex":           "defmodule Schema do\nend\n",
+		"lib/gen/deep/table.ex":       "defmodule Table do\nend\n",
+		"test/fixtures/BUILD":         "",
+		"test/fixtures/fake_test.exs": "defmodule FakeTest do\nend\n",
+	}
+	for k, v := range appTree {
+		tree[k] = v
+	}
+	lang := NewLanguage()
+	result := generate(t, lang, "apps/app", nil, tree)
+	if lang.(*elixirLang).Failed() {
+		t.Fatal(errorsText(lang))
+	}
+	want := "elixir_app:app:lib/app.ex,elixir_test:app_test:test/app_test.exs+test/test_helper.exs"
+	if got := summary(result); got != want {
+		t.Errorf("rules = %s, want %s without the sources of the nested packages", got, want)
+	}
+}
+
 func TestGenerateWithoutMixLeavesRulesAlone(t *testing.T) {
 	file := buildFile(t, `elixir_app(name = "app", srcs = ["lib/app.ex"], app_name = "app")
 `)
@@ -105,7 +127,7 @@ func TestGenerateSkipsMixDepsAndBuild(t *testing.T) {
 		})
 		lang := NewLanguage()
 		result := lang.GenerateRules(language.GenerateArgs{
-			Config:       &config.Config{RepoRoot: root},
+			Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
 			Dir:          dir,
 			Rel:          rel,
 			RegularFiles: regular,
@@ -164,14 +186,17 @@ func TestGenerateFollowsSymlinkedLibAndTest(t *testing.T) {
 	})
 	dir := filepath.Join(root, "packages", "web")
 	regular := treetest.Write(t, dir, map[string]string{"mix.exs": "defmodule Web.MixProject do\n  def project, do: [app: :web]\nend\n"})
+	treetest.Write(t, filepath.Join(root, "nested"), map[string]string{"router.ex": "defmodule Web.Router do\nend\n"})
 	for _, name := range []string{"lib", "test"} {
 		linktest.Link(t, filepath.Join("..", "..", "shared", name), filepath.Join(dir, name))
 	}
+	linktest.Link(t, filepath.Join("..", "..", "nested"), filepath.Join(root, "shared", "lib", "web"))
+	linktest.Link(t, ".", filepath.Join(root, "shared", "lib", "loop"))
 	file := buildFile(t, `elixir_app(name = "web", app_name = "web")
 `)
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
+		Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
 		Dir:          dir,
 		Rel:          "packages/web",
 		File:         file,
@@ -180,7 +205,7 @@ func TestGenerateFollowsSymlinkedLibAndTest(t *testing.T) {
 	if lang.(*elixirLang).Failed() {
 		t.Fatal(errorsText(lang))
 	}
-	want := "elixir_app:web:lib/app.ex,elixir_test:web_test:test/app_test.exs+test/test_helper.exs"
+	want := "elixir_app:web:lib/app.ex+lib/web/router.ex,elixir_test:web_test:test/app_test.exs+test/test_helper.exs"
 	if got := summary(result); got != want || len(result.Empty) != 0 {
 		t.Fatalf("rules = %s (empty %d), want %s", got, len(result.Empty), want)
 	}

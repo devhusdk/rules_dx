@@ -11,7 +11,6 @@ use std::os::unix::fs::symlink as unix_symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// An `http://127.0.0.1:<port>` URL whose port was just released, so connecting is refused.
 #[must_use]
 #[inline]
 pub fn closed_port_url() -> String {
@@ -21,7 +20,6 @@ pub fn closed_port_url() -> String {
     format!("http://127.0.0.1:{port}")
 }
 
-/// A fake absolute tool path under a root that never exists, with the host exe suffix when `exe_suffix` is set.
 #[must_use]
 pub fn hermetic_tool(name: &str, exe_suffix: bool) -> String {
     let root = if Os::host() == Os::Windows {
@@ -97,7 +95,6 @@ pub fn preset_rc() -> String {
 }
 
 #[must_use]
-/// Copies the `DX_STUB_TOOL` runfile into `dir` as the host executable `name`.
 #[track_caller]
 #[inline]
 pub fn stub_tool(dir: &Path, name: &str) -> PathBuf {

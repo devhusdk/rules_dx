@@ -6,7 +6,7 @@ import (
 )
 
 func TestParseImportsSingleType(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport com.example.Widget\nimport java.util.List\n"))
+	got := Parse([]byte("package demo\n\nimport com.example.Widget\nimport java.util.List\n")).Imports
 	want := []string{"com.example.Widget", "java.util.List"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -14,7 +14,7 @@ func TestParseImportsSingleType(t *testing.T) {
 }
 
 func TestParseImportsAliasAndOnDemand(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport com.example.Widget as W\nimport com.example.*\n"))
+	got := Parse([]byte("package demo\n\nimport com.example.Widget as W\nimport com.example.*\n")).Imports
 	want := []string{"com.example.*", "com.example.Widget"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -22,7 +22,7 @@ func TestParseImportsAliasAndOnDemand(t *testing.T) {
 }
 
 func TestParseImportsWildcardStaysQualified(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport kotlinx.coroutines.*\nimport java.util.*\nimport kotlin.collections.*\n"))
+	got := Parse([]byte("package demo\n\nimport kotlinx.coroutines.*\nimport java.util.*\nimport kotlin.collections.*\n")).Imports
 	want := []string{"java.util", "kotlin.collections", "kotlinx.coroutines.*"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -30,7 +30,7 @@ func TestParseImportsWildcardStaysQualified(t *testing.T) {
 }
 
 func TestParseImportsCommentsAndStringsInert(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\n// import com.fake.Commented\n/* import com.fake.Blocked */\nimport java.util.List\n\nval s = \"import com.fake.Literal\"\n"))
+	got := Parse([]byte("package demo\n\n// import com.fake.Commented\n/* import com.fake.Blocked */\nimport java.util.List\n\nval s = \"import com.fake.Literal\"\n")).Imports
 	want := []string{"java.util.List"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -38,7 +38,7 @@ func TestParseImportsCommentsAndStringsInert(t *testing.T) {
 }
 
 func TestParseImportsDedupedSorted(t *testing.T) {
-	got := ParseImports([]byte("package demo\n\nimport com.example.Zeta\nimport com.example.Alpha\nimport com.example.Zeta\n"))
+	got := Parse([]byte("package demo\n\nimport com.example.Zeta\nimport com.example.Alpha\nimport com.example.Zeta\n")).Imports
 	want := []string{"com.example.Alpha", "com.example.Zeta"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
@@ -59,22 +59,22 @@ func TestParsePackage(t *testing.T) {
 }
 
 func TestDefinesMain(t *testing.T) {
-	if !DefinesMain([]byte("package demo\n\nfun main() {}\n")) {
+	if !Parse([]byte("package demo\n\nfun main() {}\n")).Main {
 		t.Error("DefinesMain missed a main function")
 	}
-	if !DefinesMain([]byte("package demo\n\nfun main(args: Array<String>) {}\n")) {
+	if !Parse([]byte("package demo\n\nfun main(args: Array<String>) {}\n")).Main {
 		t.Error("DefinesMain missed a main function with args")
 	}
-	if DefinesMain([]byte("package demo\n\nclass Demo {\n  // fun main()\n}\n")) {
+	if Parse([]byte("package demo\n\nclass Demo {\n  // fun main()\n}\n")).Main {
 		t.Error("DefinesMain matched a commented main")
 	}
-	if DefinesMain([]byte("package demo\n\nclass Demo {\n  fun hello(): String { return \"x\" }\n}\n")) {
+	if Parse([]byte("package demo\n\nclass Demo {\n  fun hello(): String { return \"x\" }\n}\n")).Main {
 		t.Error("DefinesMain matched a library source")
 	}
 }
 
 func TestIsStdLib(t *testing.T) {
-	for _, imp := range []string{"kotlin.collections.List", "kotlin.io.println", "kotlin.math.sqrt", "kotlin.collections", "kotlin.Int", "kotlin.text.Regex.Companion", "java.util.List", "java.util", "javax.swing.JFrame", "javax.xml.parsers.DocumentBuilder", "jdk.internal.Foo", "org.w3c.dom.Node", "org.xml.sax.Parser"} {
+	for _, imp := range []string{"kotlin.collections.List", "kotlin.io.println", "kotlin.math.sqrt", "kotlin.collections", "kotlin.Int", "kotlin.text.Regex.Companion", "kotlin.native.concurrent.ThreadLocal", "java.util.List", "java.util", "javax.swing.JFrame", "javax.xml.parsers.DocumentBuilder", "jdk.internal.Foo", "org.w3c.dom.Node", "org.xml.sax.Parser"} {
 		if !IsStdLib(imp) {
 			t.Errorf("IsStdLib(%q) = false, want true", imp)
 		}
@@ -87,10 +87,10 @@ func TestIsStdLib(t *testing.T) {
 }
 
 func TestNestedBlockCommentInert(t *testing.T) {
-	if got := ParseImports([]byte("/* outer /* inner */\nimport com.acme.Secret\n*/\npackage app\n")); len(got) != 0 {
+	if got := Parse([]byte("/* outer /* inner */\nimport com.acme.Secret\n*/\npackage app\n")).Imports; len(got) != 0 {
 		t.Errorf("ParseImports = %v, want none", got)
 	}
-	if DefinesMain([]byte("/* a /* b */\nfun main() = 0\n*/\n")) {
+	if Parse([]byte("/* a /* b */\nfun main() = 0\n*/\n")).Main {
 		t.Error("DefinesMain matched a main inside a nested comment")
 	}
 }
@@ -111,7 +111,7 @@ func TestParseImportsTreeSitterShapes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := ParseImports([]byte(tt.src)); !reflect.DeepEqual(got, tt.want) {
+			if got := Parse([]byte(tt.src)).Imports; !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("ParseImports = %v, want %v", got, tt.want)
 			}
 		})
@@ -119,7 +119,7 @@ func TestParseImportsTreeSitterShapes(t *testing.T) {
 }
 
 func TestDefinesMainNested(t *testing.T) {
-	if !DefinesMain([]byte("class A {\n  companion object {\n    @JvmStatic fun main(args: Array<String>) {}\n  }\n}\n")) {
+	if !Parse([]byte("class A {\n  companion object {\n    @JvmStatic fun main(args: Array<String>) {}\n  }\n}\n")).Main {
 		t.Error("DefinesMain missed a nested main")
 	}
 }
@@ -129,8 +129,8 @@ func TestDefinesMainKotlinEntry(t *testing.T) {
 		"object O {\n  @JvmStatic fun main(args: Array<String>) {}\n}\n",
 		"object O {\n  @kotlin.jvm.JvmStatic fun main(args: Array<String>) {}\n}\n",
 	} {
-		if !DefinesMain([]byte(src)) {
-			t.Errorf("DefinesMain(%q) = false, want true", src)
+		if !Parse([]byte(src)).Main {
+			t.Errorf("Parse(%q).Main = false, want true", src)
 		}
 	}
 	for _, src := range []string{
@@ -138,8 +138,18 @@ func TestDefinesMainKotlinEntry(t *testing.T) {
 		"object O {\n  fun main() {}\n}\n",
 		"fun Foo.main() {}\n",
 	} {
-		if DefinesMain([]byte(src)) {
-			t.Errorf("DefinesMain(%q) = true, want false", src)
+		if Parse([]byte(src)).Main {
+			t.Errorf("Parse(%q).Main = true, want false", src)
 		}
+	}
+}
+
+func TestParseReportsPackageMainAndImports(t *testing.T) {
+	got := Parse([]byte("package demo\n\nimport com.example.Widget\n\nfun main() {}\n"))
+	if got.Package != "demo" || got.PackageErr != nil || !got.Main || !reflect.DeepEqual(got.Imports, []string{"com.example.Widget"}) {
+		t.Errorf("Parse = %+v", got)
+	}
+	if got := Parse([]byte("package a\npackage b\n")); got.PackageErr == nil || got.Main {
+		t.Errorf("Parse duplicate package = %+v, want a package error", got)
 	}
 }

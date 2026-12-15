@@ -66,15 +66,23 @@ def stage(tmp_path: Path) -> tuple[Path, str]:
     return tmp_path, str(root)
 
 
-def _get(port: int, target: str) -> tuple[int, bytes]:
-    """Return the status and body of one GET request."""
+def _exchange(
+    port: int, target: str, method: str = "GET"
+) -> tuple[int, str | None, bytes]:
+    """Return the status, Location header and body of one request."""
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-    conn.putrequest("GET", target, skip_host=False)
+    conn.putrequest(method, target, skip_host=False)
     conn.endheaders()
     response = conn.getresponse()
     body = response.read()
     conn.close()
-    return response.status, body
+    return response.status, response.getheader("Location"), body
+
+
+def _get(port: int, target: str) -> tuple[int, bytes]:
+    """Return the status and body of one GET request."""
+    status, _, body = _exchange(port, target)
+    return status, body
 
 
 def _ipv6_loopback() -> bool:
@@ -212,20 +220,66 @@ class TestWebServer:
         secret = str(self.tmp_path / "secret.txt")
         assert web_server.resolve(self.root, "//" + secret) is None
 
-    def test_http_refuses_outside_root(self) -> None:
-        """Check http refuses outside root."""
+    def _serve_in_thread(self) -> web_server.Server:
+        """Start an in-process server on the staged root and an ephemeral port."""
         server = web_server.Server(("127.0.0.1", 0), web_server.Handler)
         server.dx_root = self.root
         server.dx_headers = []
         server.dx_isolated = False
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return server
+
+    def test_http_refuses_outside_root(self) -> None:
+        """Check http refuses outside root."""
+        server = self._serve_in_thread()
         try:
             port = server.server_address[1]
             assert _get(port, "/assets/app.js") == (200, b"js")
             assert _get(port, "/%43:%5cWindows%5cwin.ini")[0] == NOT_FOUND
             assert _get(port, "/..%5csecret.txt")[0] == NOT_FOUND
             assert _get(port, "/%2e%2e/secret.txt")[0] == NOT_FOUND
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_slash_redirect_names_directories_only(self) -> None:
+        """Check slash redirect names directories only."""
+        guide = Path(self.root) / "guide"
+        guide.mkdir()
+        (guide / "index.html").write_text("guide", encoding="utf-8")
+        for target, location in [
+            ("/guide", "/guide/"),
+            ("/guide?q=1#top", "/guide/?q=1"),
+            ("//guide", "/guide/"),
+            ("/assets", "/assets/"),
+        ]:
+            assert web_server.slash_redirect(self.root, target) == location, target
+        for target in [
+            "/",
+            "/guide/",
+            "/assets/app.js",
+            "/missing",
+            "/%2e%2e",
+            *OUTSIDE_ROOT_TARGETS,
+        ]:
+            assert web_server.slash_redirect(self.root, target) is None, target
+
+    def test_http_redirects_a_directory_to_its_slash_form(self) -> None:
+        """Check http redirects a directory to its slash form."""
+        guide = Path(self.root) / "guide"
+        guide.mkdir()
+        (guide / "index.html").write_text("guide", encoding="utf-8")
+        server = self._serve_in_thread()
+        try:
+            port = server.server_address[1]
+            for method in ["GET", "HEAD"]:
+                assert _exchange(port, "/guide?q=1", method) == (
+                    http.HTTPStatus.FOUND,
+                    "/guide/?q=1",
+                    b"",
+                ), method
+            assert _get(port, "/guide/") == (200, b"guide")
+            assert _get(port, "/") == (200, b"home")
         finally:
             server.shutdown()
             server.server_close()

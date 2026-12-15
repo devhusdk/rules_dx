@@ -301,9 +301,11 @@ rust_test(
         "//.github:actions/assert-no-secret/scan.cjs",
         "//.github:actions/remote-cache-helper/helper.cjs",
         "//core/env:node",
+        "//tools:buildbuddy-credential-helper.bat",
         "//tools:buildbuddy-credential-helper.sh",
     ],
     env = {
+        "DX_BUILDBUDDY_HELPER_BAT": "$(rootpath //tools:buildbuddy-credential-helper.bat)",
         "DX_BUILDBUDDY_HELPER_SH": "$(rootpath //tools:buildbuddy-credential-helper.sh)",
         "DX_HELPER_JS": "$(rootpath //.github:actions/remote-cache-helper/helper.cjs)",
         "DX_NODE": "$(rootpath //core/env:node)",
@@ -322,11 +324,13 @@ rust_test(
     crate_name = "setup_bazel_scripts_test",
     crate_root = "setup_bazel_scripts_test.rs",
     data = [
+        "//.github:actions/free-disk-report/report.sh",
         "//.github:actions/setup-bazel/build_dx.sh",
         "//.github:actions/setup-bazel/free_macos.sh",
     ],
     env = {
         "DX_BUILD_DX_SH": "$(rootpath //.github:actions/setup-bazel/build_dx.sh)",
+        "DX_FREE_DISK_REPORT_SH": "$(rootpath //.github:actions/free-disk-report/report.sh)",
         "DX_FREE_MACOS_SH": "$(rootpath //.github:actions/setup-bazel/free_macos.sh)",
     },
     target_compatible_with = ["@platforms//os:linux"],
@@ -564,10 +568,14 @@ rust_test(
     srcs = ["ci_layout_test.rs"],
     crate_name = "ci_layout_test",
     crate_root = "ci_layout_test.rs",
-    data = ["//.github:workflows"],
+    data = [
+        "//.github:workflows",
+        "//tools/docs/site:user/api.bzl",
+    ],
     env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
     deps = [
         "//tools/ci/ci_workflow",
+        "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
     ],
 )
@@ -578,15 +586,22 @@ rust_test(
     srcs = ["check_flags_test.rs"],
     crate_name = "check_flags_test",
     crate_root = "check_flags_test.rs",
-    data = ["check.sh"],
+    data = [
+        "check.sh",
+        "//.github:actions/setup-bazel/build_dx.sh",
+        "//.github:workflows",
+    ],
     env = {
+        "DX_BUILD_DX_SH": "$(rootpath //.github:actions/setup-bazel/build_dx.sh)",
         "DX_CHECK_SCRIPT": "$(rootpath check.sh)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/process:dx_process",
         "//cli/test_scratch:dx_test_scratch",
+        "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 

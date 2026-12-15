@@ -79,7 +79,7 @@ impl<'path> Root<'path> {
     }
 
     fn spellings(self) -> Vec<(String, String)> {
-        let [raw, json, slashes, fwd] = self.tokens();
+        let [raw, json, slashes, fwd, fwd_slashes] = self.tokens();
         let mut plain = vec![self.path.to_owned()];
         let forward = self.path.replace('\\', "/");
         if forward != self.path {
@@ -105,24 +105,25 @@ impl<'path> Root<'path> {
         for path in plain {
             let json_form = json_escaped(&path);
             let slash_form = slash_escaped(&path);
-            let token = if windows && !path.contains('\\') {
-                &fwd
+            let (plain_token, slash_token) = if windows && !path.contains('\\') {
+                (&fwd, &fwd_slashes)
             } else {
-                &raw
+                (&raw, &slashes)
             };
-            out.push((path, token.clone()));
+            out.push((path, plain_token.clone()));
             out.push((json_form, json.clone()));
-            out.push((slash_form, slashes.clone()));
+            out.push((slash_form, slash_token.clone()));
         }
         out
     }
 
-    fn tokens(self) -> [String; 4] {
+    fn tokens(self) -> [String; 5] {
         [
             format!("${{{}}}", self.name),
             format!("${{{}_json}}", self.name),
             format!("${{{}_json_slashes}}", self.name),
             format!("${{{}_fwd}}", self.name),
+            format!("${{{}_fwd_json_slashes}}", self.name),
         ]
     }
 }
@@ -263,11 +264,13 @@ const fn ends_root(next: u8) -> bool {
 #[must_use]
 pub fn detokenized(bytes: &[u8], roots: &[Root<'_>]) -> Vec<u8> {
     roots.iter().fold(bytes.to_vec(), |text, root| {
-        let [raw, json, slashes, fwd] = root.tokens();
-        let once = replaced(&text, &slashes, &slash_escaped(root.path));
-        let twice = replaced(&once, &json, &json_escaped(root.path));
-        let thrice = replaced(&twice, &fwd, &root.path.replace('\\', "/"));
-        replaced(&thrice, &raw, root.path)
+        let [raw, json, slashes, fwd, fwd_slashes] = root.tokens();
+        let forward = root.path.replace('\\', "/");
+        let forward_slashed = replaced(&text, &fwd_slashes, &slash_escaped(&forward));
+        let slash_restored = replaced(&forward_slashed, &slashes, &slash_escaped(root.path));
+        let json_restored = replaced(&slash_restored, &json, &json_escaped(root.path));
+        let forward_restored = replaced(&json_restored, &fwd, &forward);
+        replaced(&forward_restored, &raw, root.path)
     })
 }
 

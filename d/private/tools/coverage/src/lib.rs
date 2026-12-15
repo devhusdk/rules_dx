@@ -2,6 +2,7 @@
 
 mod lst;
 
+use dx_path_resolve::Resolver;
 use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
 use std::env;
 use std::ffi::OsString;
@@ -9,62 +10,6 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode};
-
-fn runfiles_root() -> Option<PathBuf> {
-    env::var_os("RUNFILES_DIR")
-        .or_else(|| env::var_os("TEST_SRCDIR"))
-        .map(PathBuf::from)
-}
-
-fn unescape(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    let mut chars = raw.chars();
-    while let Some(ch) = chars.next() {
-        if ch != '\\' {
-            out.push(ch);
-            continue;
-        }
-        match chars.next() {
-            Some('s') => out.push(' '),
-            Some('n') => out.push('\n'),
-            Some('b') | None => out.push('\\'),
-            Some(other) => {
-                out.push('\\');
-                out.push(other);
-            }
-        }
-    }
-    out
-}
-
-fn manifest_target(text: &str, rlocation: &str) -> Option<PathBuf> {
-    text.lines().find_map(|line| {
-        let (key, target) = if let Some(escaped) = line.strip_prefix(' ') {
-            let (key, target) = escaped.split_once(' ')?;
-            (unescape(key), unescape(target))
-        } else {
-            let (key, target) = line.split_once(' ')?;
-            (key.to_owned(), target.to_owned())
-        };
-        (key == rlocation).then(|| PathBuf::from(target))
-    })
-}
-
-fn manifest_lookup(rlocation: &str) -> Option<PathBuf> {
-    let manifest = env::var_os("RUNFILES_MANIFEST_FILE")?;
-    let text = fs::read_to_string(manifest).ok()?;
-    manifest_target(&text, rlocation)
-}
-
-fn resolve(rlocation: &str) -> Result<PathBuf, String> {
-    if let Some(path) = runfiles_root()
-        .map(|root| root.join(rlocation))
-        .filter(|path| path.exists())
-    {
-        return Ok(path);
-    }
-    manifest_lookup(rlocation).ok_or_else(|| format!("{rlocation} is not in the runfiles"))
-}
 
 fn lcov_of(dir: &Path) -> String {
     let mut files: Vec<PathBuf> = fs::read_dir(dir)
@@ -86,7 +31,9 @@ fn lcov_of(dir: &Path) -> String {
 fn run() -> Result<i32, String> {
     let upstream_name = env::var("DX_D_COVERAGE_UPSTREAM")
         .map_err(|err| format!("DX_D_COVERAGE_UPSTREAM is not set: {err}"))?;
-    let upstream = resolve(&upstream_name)?;
+    let upstream = Resolver::for_environment()
+        .and_then(|runfiles| runfiles.lookup(&upstream_name))
+        .map_err(|err| format!("{upstream_name}: {err}"))?;
     let mut args: Vec<String> = env::args().skip(1).collect();
     let coverage_dir = env::var_os("COVERAGE_DIR").map(PathBuf::from);
     let lst_dir = env::var_os("TEST_TMPDIR")
@@ -131,28 +78,4 @@ pub fn main() -> ExitCode {
         1i32
     });
     process::exit(code);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn plain_manifest_lines_split_on_the_first_space() {
-        let text = "_main/bin/test /out/bin/my test\n_main/other /out/other\n";
-        assert_eq!(
-            manifest_target(text, "_main/bin/test"),
-            Some(PathBuf::from("/out/bin/my test"))
-        );
-    }
-
-    #[test]
-    fn escaped_manifest_lines_unescape_key_and_target() {
-        let text = " _main/my\\sdir/test C:\\bout\\bmy dir\\btest\n";
-        assert_eq!(
-            manifest_target(text, "_main/my dir/test"),
-            Some(PathBuf::from("C:\\out\\my dir\\test"))
-        );
-        assert_eq!(manifest_target(text, "_main/my\\sdir/test"), None);
-    }
 }

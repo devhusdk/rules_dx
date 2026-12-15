@@ -8,6 +8,7 @@ load(
     "plan_shard_emit",
     "plan_shard_exec_matches",
     "plan_shard_fingerprint",
+    "plan_shard_has_control_char",
     "plan_shard_merge_records",
     "plan_shard_path_is_absolute",
     "plan_shard_record_error",
@@ -70,6 +71,8 @@ def env_plan_exec_error(path):
     for segment in path.split("/"):
         if segment == "." or segment == "..":
             return "invalid env plan exec path '" + path + "': must not contain '.' or '..' segments"
+    if plan_shard_has_control_char(path):
+        return "invalid env plan exec path '" + path + "': must not contain a control character"
     return ""
 
 def env_plan_entry(key, value, exec_path = ""):
@@ -155,9 +158,9 @@ def env_plan_merge_records(records):
         env_plan_record,
     )
 
-def env_plan_fingerprint(records):
-    """Renders the normalized complete-plan hash input."""
-    return plan_shard_fingerprint(records, env_plan_merge_records, _env_plan_encode_record)
+def env_plan_fingerprint(merged):
+    """Renders the normalized complete-plan hash input from env_plan_merge_records output."""
+    return plan_shard_fingerprint(merged, _env_plan_encode_record)
 
 def env_plan_integration_error(integration):
     """Validates one language integration against the admitted set."""
@@ -271,6 +274,7 @@ def _rust_env_shard_impl(ctx):
         candidates_by_path[f.path] = f
     candidates = sorted(candidates_by_path.values(), key = lambda f: f.path)
     entries = [_parse_entry_spec(spec, producer) for spec in ctx.attr.entries]
+    bound = []
     for entry in entries:
         if entry.exec_path == "":
             continue
@@ -289,15 +293,7 @@ def _rust_env_shard_impl(ctx):
                 "' is ambiguous: matches " + str(len(matches)) +
                 " crate sources, want exactly one",
             )
-
-    bound = []
-    for entry in entries:
-        if entry.exec_path == "":
-            continue
-        for f in candidates:
-            if plan_shard_exec_matches(f.path, entry.exec_path):
-                bound.append(f)
-                break
+        bound.append(matches[0])
     record = _checked_record(producer, ctx.attr.integration, entries)
     out = plan_shard_emit(ctx, "env", producer, "--integration", ctx.attr.integration, ctx.attr.entries, DX_ENV_SHARD_SUFFIX, "DxEnvShard")
     return [
@@ -337,11 +333,12 @@ def _env_plan_subject_impl(ctx):
     if conflict != "":
         fail("env_plan_subject on " + display_label(target.label) + ": " + conflict)
     shard_files = plan_shard_subject_files(target, DX_ENV_PLAN_OUTPUT_GROUP)
+    merged = env_plan_merge_records(records)
     plan = {
         "files": ",".join([f.basename for f in shard_files]),
-        "fingerprint": env_plan_fingerprint(records),
+        "fingerprint": env_plan_fingerprint(merged),
         "label": display_label(ctx.attr.target.label),
-        "record_count": str(len(env_plan_merge_records(records))),
+        "record_count": str(len(merged)),
     }
     return [
         DefaultInfo(files = depset([])),

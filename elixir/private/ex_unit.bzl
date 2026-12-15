@@ -4,7 +4,7 @@ load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher"
 load("//core:platform_key.bzl", "target_is_windows")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//elixir/private/tools:launcher.bzl", "elixir_root_key", "erl_descriptor_lines", "launcher_key")
-load("//erlang/private:erl_libs.bzl", "erl_libs_contents", "path_join")
+load("//erlang/private:erl_libs.bzl", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "ErlangAppInfo", "flat_deps")
 
 _ELIXIR_TOOLCHAIN_TYPE = Label("//elixir:toolchain_type")
@@ -17,9 +17,10 @@ def _ex_unit_test_impl(ctx):
     toolchain = ctx.toolchains[_ELIXIR_TOOLCHAIN_TYPE]
     otp = toolchain.otpinfo
     elixir = toolchain.elixirinfo
-    deps_dir = ctx.label.name + "_deps"
-    erl_libs = erl_libs_contents(ctx, flat_deps(ctx.attr.deps), deps_dir, headers = True)
+    erl_libs = erl_libs_roots(flat_deps(ctx.attr.deps))
     script_lines = ["arg=ex_unit", "arg=--package", "arg=" + ctx.label.package]
+    for root in erl_libs.runfiles_roots:
+        script_lines += ["arg=--erl-lib", "arg=" + root]
     for f in ctx.files.srcs + ctx.files.data:
         script_lines += ["arg=--stage", "arg=" + f.path, "path=" + rlocation_path(ctx, f)]
     for opt in ctx.attr.elixir_opts:
@@ -36,15 +37,10 @@ def _ex_unit_test_impl(ctx):
         target_is_windows(ctx),
         script_lines,
     )
-    marker = []
-    if erl_libs:
-        marker = [ctx.actions.declare_file(path_join(deps_dir, ".erl_libs"))]
-        ctx.actions.write(marker[0], "")
-        lines.append("env_dir=ERL_LIBS\t" + rlocation_path(ctx, marker[0]))
     launcher, _, launcher_runfiles = write_native_launcher(ctx, "\n".join(lines) + "\n")
     runfiles = launcher_runfiles.merge(ctx.runfiles(
-        files = [ctx.file._driver, elixir.launch_root] + ctx.files.srcs + ctx.files.data + erl_libs + marker,
-        transitive_files = depset(transitive = [otp.tree, elixir.tree]),
+        files = [ctx.file._driver, elixir.launch_root] + ctx.files.srcs + ctx.files.data,
+        transitive_files = depset(transitive = [otp.tree, elixir.tree, erl_libs.files]),
     )).merge_all([tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools])
     return [DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles)]
 

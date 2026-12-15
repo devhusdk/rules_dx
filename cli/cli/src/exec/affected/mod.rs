@@ -23,8 +23,9 @@ use dx_plan::resolve::changed::unverified::{
     Unverified, carried,
 };
 use dx_plan::resolve::{
-    Baseline, BaselineStore as _, Comparison, GraphTiming, QueryRunner, RuleGraph, baseline_id,
-    baseline_key, compare, exclude, head_state, package_group_digests, resolve, seed_repos,
+    Baseline, BaselineStore as _, Comparison, GraphTiming, ModuleInputCache, QueryRunner,
+    RuleGraph, baseline_id, baseline_key, compare, exclude, head_state, package_group_digests,
+    resolve, seed_repos,
 };
 use dx_process::rc::BazelRcPolicy;
 use model::{
@@ -138,11 +139,13 @@ fn resolve_plan(
             .transpose()
     });
     let previous = stored.as_ref().ok().and_then(Option::as_ref);
+    let module_inputs = ModuleInputCache::new(workspace);
     let head = head_state(
         workspace,
         query_runner,
         &invocation.bazel_startup_options,
         previous.map(|entry| &entry.1),
+        &module_inputs,
     );
     let base = previous.map_or_else(|| "none".to_owned(), |entry| entry.0.clone());
     if text {
@@ -157,7 +160,7 @@ fn resolve_plan(
             full_run: vec!["no baseline from an earlier run".to_owned()],
             ..Comparison::default()
         },
-        (Ok(Some(entry)), Ok(head)) => compare(&entry.1, head, workspace),
+        (Ok(Some(entry)), Ok(head)) => compare(&entry.1, head, workspace, &module_inputs),
     };
     let graph_key = baseline_key(&[&key, "rule-graph"]);
     let seed = match (&stored, &head) {
@@ -184,7 +187,8 @@ fn resolve_plan(
             None
         }
     };
-    if let Some(graph) = offered.clone() {
+    let offered_digest = offered.as_deref().map(dx_digest::blake3);
+    if let Some(graph) = offered {
         query_runner.offer_graph(graph, seed);
     }
     let mut keys = vec![key];
@@ -209,6 +213,7 @@ fn resolve_plan(
         Changes {
             base,
             comparison,
+            module_inputs,
             previous: previous.map(|entry| &entry.1),
         },
         Scoping {
@@ -264,7 +269,7 @@ fn resolve_plan(
     });
     if let Some(graph) = query_runner
         .served_graph()
-        .filter(|graph| offered.as_ref() != Some(graph))
+        .filter(|graph| offered_digest != Some(dx_digest::blake3(graph)))
     {
         save_graph(&store, &keys, &graph, err);
     }

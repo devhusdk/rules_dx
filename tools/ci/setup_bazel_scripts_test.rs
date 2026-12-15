@@ -428,4 +428,111 @@ mod tests {
         let done = run("DX_FREE_MACOS_SH", &["wait-xcode"], scratch.path(), &[]);
         dx_testing::assert_success(&done);
     }
+
+    fn cleanup_state(work: &Path, pid: u32, status: Option<&str>) {
+        let state = work.join("temp/dx-free-disk");
+        fs::create_dir_all(&state).expect("state");
+        dx_testing::shell_script(&work.join("bin/df"), "");
+        fs::write(state.join("pid"), pid.to_string()).expect("pid");
+        fs::write(state.join("log"), "removed the preinstalled tools\n").expect("log");
+        if let Some(status) = status {
+            fs::write(state.join("status"), status).expect("status");
+        }
+    }
+
+    /// Above Linux's `PID_MAX_LIMIT` and macOS's highest pid, so no process can have it.
+    const GONE_PID: u32 = 4_194_305;
+
+    fn finished_cleanup(work: &Path, status: &str) {
+        cleanup_state(work, GONE_PID, Some(status));
+    }
+
+    fn report(work: &Path, level: &str) -> (Output, Vec<String>) {
+        let done = run("DX_FREE_DISK_REPORT_SH", &[level], work, &[]);
+        let lines = dx_testing::exit_codes::stdout(&done)
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        (done, lines)
+    }
+
+    #[test]
+    fn a_report_without_a_cleanup_prints_nothing() {
+        let scratch = dx_test_scratch::tempdir("free_disk_report_idle");
+        let (done, lines) = report(scratch.path(), "error");
+        dx_testing::assert_success(&done);
+        assert_eq!(lines, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_failed_cleanup_fails_the_error_report() {
+        let scratch = dx_test_scratch::tempdir("free_disk_report_error");
+        finished_cleanup(scratch.path(), "1\n");
+        let (done, lines) = report(scratch.path(), "error");
+        assert_eq!(done.status.code(), Some(1), "{lines:?}");
+        assert_eq!(
+            lines,
+            [
+                "disk at the end of the main step",
+                "removed the preinstalled tools",
+                "::error::the background disk cleanup ended with 1",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_failed_cleanup_only_warns_in_the_warning_report() {
+        let scratch = dx_test_scratch::tempdir("free_disk_report_warning");
+        finished_cleanup(scratch.path(), "1\n");
+        let (done, lines) = report(scratch.path(), "warning");
+        dx_testing::assert_success(&done);
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some("::warning::the background disk cleanup ended with 1")
+        );
+    }
+
+    #[test]
+    fn a_finished_cleanup_passes_both_reports() {
+        let scratch = dx_test_scratch::tempdir("free_disk_report_clean");
+        finished_cleanup(scratch.path(), "0\n");
+        for level in ["error", "warning"] {
+            let (done, lines) = report(scratch.path(), level);
+            dx_testing::assert_success(&done);
+            assert_eq!(
+                lines,
+                [
+                    "disk at the end of the main step",
+                    "removed the preinstalled tools",
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn the_warning_report_does_not_wait_for_a_running_cleanup() {
+        let scratch = dx_test_scratch::tempdir("free_disk_report_running");
+        let mut cleanup = Command::new("sleep")
+            .arg("600")
+            .spawn()
+            .expect("spawn the cleanup");
+        cleanup_state(scratch.path(), cleanup.id(), None);
+        let (done, lines) = report(scratch.path(), "warning");
+        cleanup.kill().expect("stop the cleanup");
+        let _status = cleanup.wait().expect("reap the cleanup");
+        dx_testing::assert_success(&done);
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some("::warning::the background disk cleanup is still running")
+        );
+    }
+
+    #[test]
+    fn the_report_rejects_an_unknown_level() {
+        let scratch = dx_test_scratch::tempdir("free_disk_report_level");
+        finished_cleanup(scratch.path(), "1\n");
+        let (done, lines) = report(scratch.path(), "notice");
+        assert_eq!(done.status.code(), Some(2), "{lines:?}");
+        assert_eq!(lines, Vec::<String>::new());
+    }
 }

@@ -38,6 +38,7 @@ def _gemfile_lock(packages):
     return "\n".join(lines)
 
 def _executables(rctx, full_name):
+    """Lists the names in the bin/ and exe/ directories of one gem."""
     unpacked = "_unpacked/" + full_name
     rctx.extract("%s/%s.gem" % (_CACHE, full_name), output = unpacked, type = "tar")
     data = rctx.path(unpacked + "/data.tar.gz")
@@ -50,20 +51,28 @@ def _executables(rctx, full_name):
                 found += [executable.basename for executable in child.readdir()]
     return found
 
+def executable_names(listings):
+    """The sorted bin shim names of the gem executables listed per gem, each once.
+
+    A gem may ship one name in both bin/ and exe/, and two gems may ship the
+    same name; either would otherwise declare two rb_binary targets of one name.
+    """
+    return sorted({name: True for listing in listings for name in listing}.keys())
+
 def _ruby_gems_impl(rctx):
     lock = json.decode(rctx.attr.lock)
     packages = sorted(lock["packages"], key = lambda package: package["name"])
     name = rctx.original_name
     gems = []
     fragments = []
-    executables = []
+    listings = []
     for package in packages:
         if len(package.get("archives", [])) != 1:
             fail("gem %s needs exactly one archive in the lock" % package["name"])
         archive = package["archives"][0]
         full_name = "%s-%s" % (package["name"], package["version"])
         fetch_pin(rctx, archive, download_as = "%s/%s.gem" % (_CACHE, full_name))
-        executables += [executable for executable in _executables(rctx, full_name) if executable not in executables]
+        listings.append(_executables(rctx, full_name))
         gems.append(":" + full_name)
         fragments.append("rb_gem(\n    name = %r,\n    gem = %r,\n)\n" % (full_name, "%s/%s.gem" % (_CACHE, full_name)))
     rctx.delete("_unpacked")
@@ -88,7 +97,7 @@ def _ruby_gems_impl(rctx):
             "alias(\n    name = %r,\n    actual = %r,\n)\n" % (package["name"], "//:" + name),
         ]))
     binaries = []
-    for executable in sorted(executables):
+    for executable in executable_names(listings):
         rctx.file("%s/%s" % (_BINSTUBS, executable))
         binaries.append("rb_binary(\n    name = %r,\n    main = %r,\n    deps = [%r],\n)\n" % (executable, "private/" + executable, "//:" + name))
     rctx.file("bin/BUILD.bazel", "\n".join([

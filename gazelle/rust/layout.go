@@ -3,6 +3,7 @@ package rust
 import (
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -123,6 +124,50 @@ func ShapeCrate(roots CrateRoots, libUnitTest, binUnitTest bool) (*CrateShape, e
 }
 
 func LoadCrate(root string, read func(string) ([]byte, error), exists func(string) bool) (map[string]*FileFacts, error) {
+	return newCrateSources(read).load(root, exists)
+}
+
+type crateSources struct {
+	read   func(string) ([]byte, error)
+	parsed map[string]parsedFile
+}
+
+type parsedFile struct {
+	facts   *FileFacts
+	readErr error
+	err     error
+}
+
+func newCrateSources(read func(string) ([]byte, error)) *crateSources {
+	return &crateSources{read: read, parsed: make(map[string]parsedFile)}
+}
+
+func (s *crateSources) facts(root, file string) (*FileFacts, error) {
+	p, ok := s.parsed[file]
+	if !ok {
+		var content []byte
+		content, p.readErr = s.read(file)
+		if p.readErr == nil {
+			p.facts, p.err = ParseFacts(file, content)
+		}
+		s.parsed[file] = p
+	}
+	if p.readErr != nil {
+		return nil, fmt.Errorf("rust: %s: cannot read owned module %s: %v", root, file, p.readErr)
+	}
+	if p.err != nil {
+		return nil, p.err
+	}
+	c := *p.facts
+	c.Modules = slices.Clone(c.Modules)
+	c.Uses = slices.Clone(c.Uses)
+	c.Externs = slices.Clone(c.Externs)
+	c.Locals = slices.Clone(c.Locals)
+	c.PathRefs = slices.Clone(c.PathRefs)
+	return &c, nil
+}
+
+func (s *crateSources) load(root string, exists func(string) bool) (map[string]*FileFacts, error) {
 	owned := make(map[string]*FileFacts)
 	var visit func(file, moduleDir string, inheritedTest, outerTest bool, parent, parentScope string, stack []string) error
 	visit = func(file, moduleDir string, inheritedTest, outerTest bool, parent, parentScope string, stack []string) error {
@@ -134,11 +179,7 @@ func LoadCrate(root string, read func(string) ([]byte, error), exists func(strin
 		if _, dup := owned[file]; dup {
 			return fmt.Errorf("rust: %s: duplicate module inclusion of %s", root, file)
 		}
-		content, err := read(file)
-		if err != nil {
-			return fmt.Errorf("rust: %s: cannot read owned module %s: %v", root, file, err)
-		}
-		facts, err := ParseFacts(file, content)
+		facts, err := s.facts(root, file)
 		if err != nil {
 			return err
 		}

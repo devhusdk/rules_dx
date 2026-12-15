@@ -2,15 +2,9 @@
 
 visibility("private")
 
-_NON_PUBLIC_SEGMENTS = ("private", "tests")
-
-def _is_public_package(package):
-    segments = package.split("/") if package else []
-    if segments and segments[0] == "tools":
-        return False
-    return not any([segment in _NON_PUBLIC_SEGMENTS for segment in segments])
-
 _PUBLIC_BZL_BASENAMES = ("defs.bzl", "extensions.bzl")
+
+_NON_PUBLIC_PACKAGES = ("private", "tests", "tools")
 
 def _public_bzl_impl(ctx):
     files = [
@@ -19,8 +13,8 @@ def _public_bzl_impl(ctx):
         if file.basename in _PUBLIC_BZL_BASENAMES and
            file.owner.package and
            "/" not in file.owner.package and
-           file.short_path == file.owner.package + "/" + file.basename and
-           _is_public_package(file.owner.package)
+           file.owner.package not in _NON_PUBLIC_PACKAGES and
+           file.short_path == file.owner.package + "/" + file.basename
     ]
     return [DefaultInfo(files = depset(files))]
 

@@ -3,8 +3,10 @@ set -euo pipefail
 bazel="${BAZEL_BIN:-bazel}"
 bin="${RUNNER_TEMP:?}/dx-path"
 read -ra options <<< "${BAZEL_CONFIG-} ${BB_ARGS-}"
+read -ra extra <<< "${DX_BUILD_DX_FLAGS-}"
 flags=(
   --allow_analysis_cache_discard=false
+  ${extra[@]+"${extra[@]}"}
   ${options[@]+"${options[@]}"}
   --@rules_dx//config:clippy_output_diagnostics=true
   --@rules_dx//config:rustc_output_diagnostics=true

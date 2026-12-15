@@ -7,6 +7,7 @@ load(
     "plan_shard_edge_targets",
     "plan_shard_emit",
     "plan_shard_fingerprint",
+    "plan_shard_has_control_char",
     "plan_shard_merge_records",
     "plan_shard_path_is_absolute",
     "plan_shard_record_error",
@@ -33,9 +34,9 @@ DxCodegenPlanCollectedInfo = provider(
 )
 
 DxCodegenSourcesInfo = provider(
-    doc = "Workspace-relative sources and BUILD files the traversed closure reads.",
+    doc = "Workspace-relative sources and BUILD files the traversed closure reads that no sources sidecar lists yet.",
     fields = {
-        "paths": "Depset of workspace-relative paths.",
+        "pending": "Depset of workspace-relative paths for the nearest planned ancestor's sidecar to write.",
     },
 )
 
@@ -90,6 +91,8 @@ def codegen_path_error(path):
     for segment in path.split("/"):
         if segment == "." or segment == "..":
             return "invalid codegen path '" + path + "': must not contain '.' or '..' segments"
+    if plan_shard_has_control_char(path):
+        return "invalid codegen path '" + path + "': must not contain a control character"
     return ""
 
 def codegen_entry(logical_path, import_root, namespace = "", exec_path = "", replaces = ""):
@@ -148,7 +151,8 @@ def codegen_exec_error(path):
     """Validates one BEP-matching exec-path suffix."""
     if path == "":
         return ""
-    if path.endswith(DX_CODEGEN_SHARD_SUFFIX):
+
+    if path.lower().endswith(DX_CODEGEN_SHARD_SUFFIX):
         return "invalid codegen exec path '" + path + "': must not use the reserved shard suffix '" + DX_CODEGEN_SHARD_SUFFIX + "'"
     error = codegen_path_error(path)
     if error != "":
@@ -208,9 +212,9 @@ def codegen_merge_records(records):
         codegen_record,
     )
 
-def codegen_plan_fingerprint(records):
-    """Renders the normalized complete-plan hash input."""
-    return plan_shard_fingerprint(records, codegen_merge_records, _codegen_encode_record)
+def codegen_plan_fingerprint(merged):
+    """Renders the normalized complete-plan hash input from codegen_merge_records output."""
+    return plan_shard_fingerprint(merged, _codegen_encode_record)
 
 def codegen_pair_error(schema_kind, language):
     """Validates one generator/language pair against the admitted pairs."""
@@ -280,12 +284,12 @@ def _dx_codegen_plan_aspect_impl(target, ctx):
     if ctx.label.workspace_name == "":
         own.append(ctx.label.package + "/BUILD.bazel" if ctx.label.package else "BUILD.bazel")
         own.extend([f.path for f in getattr(ctx.rule.files, "srcs", []) if f.is_source and not f.path.startswith("external/")])
-    transitive_paths = []
+    transitive_pending = []
     for name in _CODEGEN_ASPECT_ATTRS:
         for dep in plan_shard_edge_targets(ctx.rule.attr, name):
             if DxCodegenSourcesInfo in dep:
-                transitive_paths.append(dep[DxCodegenSourcesInfo].paths)
-    paths = depset(own, transitive = transitive_paths)
+                transitive_pending.append(dep[DxCodegenSourcesInfo].pending)
+    pending = depset(own, transitive = transitive_pending)
     records = inputs.merged_records
     files = []
     prost = _prost_plan(target, ctx)
@@ -297,12 +301,13 @@ def _dx_codegen_plan_aspect_impl(target, ctx):
 
         lines = ctx.actions.args()
         lines.set_param_file_format("multiline")
-        lines.add_all(paths)
+        lines.add_all(pending)
         ctx.actions.write(sources, lines)
         files.append(sources)
+        pending = depset()
     return [
         DxCodegenPlanCollectedInfo(records = records),
-        DxCodegenSourcesInfo(paths = paths),
+        DxCodegenSourcesInfo(pending = pending),
         OutputGroupInfo(dx_codegen_plans = depset(files, transitive = inputs.transitive_files)),
     ]
 
@@ -371,11 +376,13 @@ def _codegen_plan_subject_impl(ctx):
     if conflict != "":
         fail("codegen_plan_subject on " + display_label(target.label) + ": " + conflict)
     shard_files = plan_shard_subject_files(target, DX_CODEGEN_PLAN_OUTPUT_GROUP)
+    merged = codegen_merge_records(records)
     plan = {
         "files": ",".join([f.basename for f in shard_files]),
-        "fingerprint": codegen_plan_fingerprint(records),
+        "fingerprint": codegen_plan_fingerprint(merged),
         "label": display_label(ctx.attr.target.label),
-        "record_count": str(len(codegen_merge_records(records))),
+        "pending_sources": ",".join(sorted(target[DxCodegenSourcesInfo].pending.to_list())),
+        "record_count": str(len(merged)),
     }
     return [
         DefaultInfo(files = depset([])),

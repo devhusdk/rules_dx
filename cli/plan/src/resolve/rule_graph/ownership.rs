@@ -59,7 +59,7 @@ impl RuleGraph {
                 .is_some_and(|(package, _)| packages.contains(package))
         }));
         self.keep(near, |label| {
-            !self.manual.contains(label) || owners.iter().any(|owner| owner == label)
+            !self.manual.contains(label) || owner_set.contains(label)
         })
     }
 
@@ -119,20 +119,20 @@ impl RuleGraph {
         owners
     }
 
-    // Owners of each named file, as `bazel build //...` would pick them: a
-    // `manual` owner counts only for a file that no regular target owns.
-    // Implicit and aspect edges make a shared tool file (an aspect driver
-    // such as `erlc.escript`) an input of every rule that carries the
-    // aspect, including negative fixtures tagged `manual` that fail
-    // analysis by design; naming the tool file must not select them.
+    fn carries_only_through_aspect(&self, rule: &str, input: &str) -> bool {
+        self.aspect_only
+            .get(rule)
+            .is_some_and(|inputs| inputs.iter().any(|carried| &**carried == input))
+    }
+
     pub(crate) fn file_owners(&self, labels: &[String]) -> Vec<String> {
         let mut owners: Vec<String> = Vec::new();
         for label in labels {
             let users = self.users.get(label).into_iter().flatten();
-            let (manual, regular): (Vec<&str>, Vec<&str>) = users
+            let (fixtures, direct): (Vec<&str>, Vec<&str>) = users
                 .map(|user| &**user)
-                .partition(|user| self.manual.contains(*user) && !self.opt_in.contains(*user));
-            let chosen = if regular.is_empty() { manual } else { regular };
+                .partition(|user| self.carries_only_through_aspect(user, label));
+            let chosen = if direct.is_empty() { fixtures } else { direct };
             owners.extend(chosen.into_iter().map(str::to_owned));
         }
         owners.sort();

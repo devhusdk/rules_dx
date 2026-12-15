@@ -1,4 +1,3 @@
-// Package treetest writes file trees for gazelle language tests.
 package treetest
 
 import (
@@ -8,7 +7,6 @@ import (
 	"testing"
 )
 
-// Write creates files under dir and returns the names that sit directly in dir.
 func Write(t *testing.T, dir string, files map[string]string) []string {
 	t.Helper()
 	var regular []string

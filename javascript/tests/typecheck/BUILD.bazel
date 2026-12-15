@@ -16,6 +16,11 @@ js_library(
 )
 
 js_library(
+    name = "nested/default_config",
+    srcs = ["implicit_any.js"],
+)
+
+js_library(
     name = "loose",
     srcs = [
         "implicit_any.js",
@@ -33,15 +38,18 @@ js_library(
     deps = ["//:node_modules/vue"],
 )
 
-# parse takes a string only in typed.d.ts; the compiled typed.js leaves the
-# parameter untyped, so the call in use_typed.js is an error only when the
-# checker sees the dep's declarations.
 typescript_library(
     name = "typed",
     srcs = ["typed.ts"],
     declaration = True,
     transpiler = "tsc",
     tsconfig = "typed.tsconfig.json",
+)
+
+js_library(
+    name = "npm_import",
+    srcs = ["npm_import.js"],
+    deps = ["//:node_modules/vue"],
 )
 
 js_library(
@@ -59,6 +67,7 @@ js_library(
     for case in [
         "default_config",
         "loose",
+        "npm_import",
         "ts_dep",
     ]
     for kind in [
@@ -94,6 +103,7 @@ js_library(
     for case in [
         "default_config",
         "loose",
+        "npm_import",
         "ts_dep",
     ]
 ]
@@ -117,6 +127,8 @@ js_library(
         diagnostics = {
             "default_config": """implicit_any.js(1,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
 """,
+            "npm_import": """npm_import.js(4,14): error TS2322: Type 'number' is not assignable to type 'string'.
+""",
             "ts_dep": """use_typed.js(3,29): error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
 """,
         }.get(case, ""),
@@ -126,6 +138,7 @@ js_library(
     for case in [
         "default_config",
         "loose",
+        "npm_import",
         "ts_dep",
     ]
 ]
@@ -149,6 +162,33 @@ page.mdx(7,20): error TS2345: Argument of type 'string' is not assignable to par
 """,
     expected = "mixed.stdout.expected",
     report = ":mixed_mdx_stdout_report",
+)
+
+[
+    tsc_report(
+        name = "nested_default_config_%s_report" % kind,
+        kind = kind,
+        target = ":nested/default_config",
+    )
+    for kind in [
+        "stdout",
+        "exit",
+    ]
+]
+
+diff_test(
+    name = "nested_default_config_exit_test",
+    size = "small",
+    file1 = "default_config.exit.expected",
+    file2 = ":nested_default_config_exit_report",
+)
+
+tsc_stdout_test(
+    name = "nested_default_config_stdout_test",
+    diagnostics = """implicit_any.js(1,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
+""",
+    expected = None,
+    report = ":nested_default_config_stdout_report",
 )
 
 real_source_target(

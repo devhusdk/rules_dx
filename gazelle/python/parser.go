@@ -14,15 +14,17 @@ import (
 var grammar = sync.OnceValue(func() *ts.Language { return python.Language() })
 
 type Import struct {
-	Level  int
-	Module string
-	Names  []string
+	Level    int
+	Module   string
+	Names    []string
+	Optional bool
 }
 
 func ParseImports(content []byte) []Import {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
 	set := make(map[string]Import)
+	optional := false
 	addImport := func(imp Import) {
 		imp.Module = strings.TrimSpace(imp.Module)
 		if imp.Module == "" && imp.Level == 0 {
@@ -31,6 +33,10 @@ func ParseImports(content []byte) []Import {
 		sort.Strings(imp.Names)
 		imp.Names = slices.Compact(imp.Names)
 		key := strings.Repeat(".", imp.Level) + imp.Module + " " + strings.Join(imp.Names, ",")
+		imp.Optional = optional
+		if prev, ok := set[key]; ok {
+			imp.Optional = imp.Optional && prev.Optional
+		}
 		set[key] = imp
 	}
 	add := func(module string) { addImport(Import{Module: module}) }
@@ -61,6 +67,20 @@ func ParseImports(content []byte) []Import {
 						if k := tree.Type(c); k == "elif_clause" || k == "else_clause" {
 							tree.Walk(c, visit)
 						}
+					}
+					return false
+				}
+			case "try_statement":
+				if catchesImportError(tree, n) {
+					for _, c := range n.Children() {
+						if tree.Type(c) != "block" {
+							tree.Walk(c, visit)
+							continue
+						}
+						outer := optional
+						optional = true
+						tree.Walk(c, visit)
+						optional = outer
 					}
 					return false
 				}
@@ -142,29 +162,12 @@ func addDynamic(tree *treesitter.Tree, call *ts.Node, add func(string)) {
 		return
 	}
 	for _, a := range args.Children() {
-		if !a.IsNamed() {
+		if !a.IsNamed() || tree.Type(a) == "comment" {
 			continue
 		}
-		if tree.Type(a) != "string" {
-			return
+		if s, ok := pythonString(tree, a); ok && !strings.HasPrefix(s, ".") {
+			add(s)
 		}
-		s := tree.Text(a)
-		prefix := s[:len(s)-len(strings.TrimLeft(s, "rRbBuUfF"))]
-		if strings.ContainsAny(prefix, "fF") {
-			return
-		}
-		s = s[len(prefix):]
-		if len(s) >= 6 && (strings.HasPrefix(s, `"""`) || strings.HasPrefix(s, `'''`)) && strings.HasSuffix(s, s[:3]) {
-			s = s[3 : len(s)-3]
-		} else if len(s) >= 2 && (s[0] == '"' || s[0] == '\'') && s[len(s)-1] == s[0] {
-			s = s[1 : len(s)-1]
-		} else {
-			return
-		}
-		if strings.HasPrefix(s, ".") {
-			return
-		}
-		add(s)
 		return
 	}
 }
@@ -288,6 +291,36 @@ func pythonString(tree *treesitter.Tree, n *ts.Node) (string, bool) {
 		return "", false
 	}
 	return s, true
+}
+
+var importErrorBases = map[string]bool{"ImportError": true, "ModuleNotFoundError": true, "Exception": true, "BaseException": true}
+
+func catchesImportError(tree *treesitter.Tree, try *ts.Node) bool {
+	for _, clause := range try.Children() {
+		if tree.Type(clause) != "except_clause" {
+			continue
+		}
+		bare, caught := true, false
+		for _, c := range clause.Children() {
+			if tree.Type(c) == "block" {
+				break
+			}
+			if !c.IsNamed() || tree.Type(c) == "comment" {
+				continue
+			}
+			bare = false
+			tree.Walk(c, func(n *ts.Node) bool {
+				if tree.Type(n) == "identifier" && importErrorBases[tree.Text(n)] {
+					caught = true
+				}
+				return !caught
+			})
+		}
+		if bare || caught {
+			return true
+		}
+	}
+	return false
 }
 
 func isTypeChecking(tree *treesitter.Tree, n *ts.Node) bool {

@@ -42,20 +42,24 @@ pub(crate) fn add_gcov_json(report: &mut Report, json: &str) -> Result<(), Strin
     Ok(())
 }
 
-pub(crate) fn gcda_files(dir: &Path, found: &mut Vec<PathBuf>) {
+pub(crate) fn gcda_files(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    collect_gcda(dir, &mut found);
+    found.sort();
+    found
+}
+
+fn collect_gcda(dir: &Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for path in entries.flatten().map(|entry| entry.path()) {
         if path.is_dir() {
-            gcda_files(&path, found);
-            continue;
-        }
-        if path.extension().is_some_and(|ext| ext == "gcda") {
+            collect_gcda(&path, found);
+        } else if path.extension().is_some_and(|ext| ext == "gcda") {
             found.push(path);
         }
     }
-    found.sort();
 }
 
 pub(crate) fn gcno_by_key(manifest: &str) -> BTreeMap<String, String> {
@@ -237,6 +241,28 @@ mod tests {
             assert_eq!(found.as_deref(), Some(line));
         }
         assert_eq!(gcov_problem("a.gcda:profiling:ok\n"), None);
+    }
+
+    #[test]
+    fn gcda_files_are_found_in_every_directory_and_sorted() {
+        let scratch = dx_test_scratch::tempdir("dx-collect-gcda-");
+        let root = scratch.path();
+        fs::create_dir_all(root.join("b/deep")).unwrap();
+        fs::create_dir_all(root.join("a")).unwrap();
+        for file in [
+            "b/deep/z.gcda",
+            "b/y.gcda",
+            "a/x.gcda",
+            "w.gcda",
+            "a/x.gcno",
+        ] {
+            fs::write(root.join(file), "").unwrap();
+        }
+        assert_eq!(
+            gcda_files(root),
+            ["a/x.gcda", "b/deep/z.gcda", "b/y.gcda", "w.gcda"].map(|file| root.join(file))
+        );
+        assert!(gcda_files(&root.join("absent")).is_empty());
     }
 
     #[test]

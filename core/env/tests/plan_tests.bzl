@@ -105,6 +105,26 @@ def env_plan_defs_unit_tests(name):
                 ],
             ),
             expect_equal(
+                "env_plan_exec_error rejects C0, DEL and C1 control characters like the shard writer",
+                [
+                    env_plan_exec_error("gen/\000/rustc"),
+                    env_plan_exec_error("gen/\n/rustc"),
+                    env_plan_exec_error("gen/\177/rustc"),
+                    env_plan_exec_error("gen/\302\205/rustc"),
+                ],
+                [
+                    "invalid env plan exec path 'gen/\000/rustc': must not contain a control character",
+                    "invalid env plan exec path 'gen/\n/rustc': must not contain a control character",
+                    "invalid env plan exec path 'gen/\177/rustc': must not contain a control character",
+                    "invalid env plan exec path 'gen/\302\205/rustc': must not contain a control character",
+                ],
+            ),
+            expect_equal(
+                "env_plan_exec_error accepts non-control UTF-8 that shares the C1 lead byte",
+                [env_plan_exec_error("gen/\302\240/rustc"), env_plan_exec_error("gen/\303\251t\303\251/rustc")],
+                ["", ""],
+            ),
+            expect_equal(
                 "env_plan_exec_error keeps the drive rung inside the absolute one",
                 [
                     env_plan_exec_error("C:/out/rustc"),
@@ -218,13 +238,13 @@ def env_plan_defs_unit_tests(name):
             ),
             expect_equal(
                 "env_plan_fingerprint renders the normalized hash input",
-                env_plan_fingerprint([_record_b(), _record_a(), _record_a()]),
+                env_plan_fingerprint(env_plan_merge_records([_record_b(), _record_a(), _record_a()])),
                 "[{\"entries\":[{\"exec_path\":\"\",\"key\":\"runtime\",\"value\":\"stable-x86_64\"}],\"integration\":\"rust\",\"producer\":\"//core/env:alpha\"}," +
                 "{\"entries\":[{\"exec_path\":\"\",\"key\":\"runtime\",\"value\":\"stable-aarch64\"}],\"integration\":\"rust\",\"producer\":\"//core/env:beta\"}]",
             ),
             expect_equal(
                 "env_plan_fingerprint binds exec paths",
-                env_plan_fingerprint([env_plan_record("//core/env:a", "rust", [env_plan_entry("k", "v", "out/rustc")])]),
+                env_plan_fingerprint(env_plan_merge_records([env_plan_record("//core/env:a", "rust", [env_plan_entry("k", "v", "out/rustc")])])),
                 "[{\"entries\":[{\"exec_path\":\"out/rustc\",\"key\":\"k\",\"value\":\"v\"}],\"integration\":\"rust\",\"producer\":\"//core/env:a\"}]",
             ),
             expect_equal(

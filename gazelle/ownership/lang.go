@@ -174,20 +174,48 @@ func fortranUsesOnlyIntrinsics(src []byte) bool {
 
 func isCloudFormation(head []byte) bool { return cfnTemplate.Match(head) }
 
-func (f family) matches(dir, name string) bool {
+func (f family) matches(name string, heads *headCache) bool {
 	if !f.isSource(path.Base(name)) {
 		return false
 	}
 	if f.sniff == nil {
 		return true
 	}
-	file, err := os.Open(filepath.Join(dir, name))
+	head := heads.read(name)
+	return head.ok && f.sniff(head.data)
+}
+
+type fileHead struct {
+	data []byte
+	ok   bool
+}
+
+type headCache struct {
+	dir   string
+	heads map[string]fileHead
+}
+
+func newHeadCache(dir string) *headCache {
+	return &headCache{dir: dir, heads: map[string]fileHead{}}
+}
+
+func (c *headCache) read(name string) fileHead {
+	if head, ok := c.heads[name]; ok {
+		return head
+	}
+	data, err := readHead(filepath.Join(c.dir, name))
+	head := fileHead{data: data, ok: err == nil}
+	c.heads[name] = head
+	return head
+}
+
+func readHead(name string) ([]byte, error) {
+	file, err := os.Open(name)
 	if err != nil {
-		return false
+		return nil, err
 	}
 	defer file.Close()
-	head, err := io.ReadAll(io.LimitReader(file, sniffBytes))
-	return err == nil && f.sniff(head)
+	return io.ReadAll(io.LimitReader(file, sniffBytes))
 }
 
 func kinds() map[string]rule.KindInfo {
@@ -218,10 +246,11 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	var result language.GenerateResult
 	var claimants []common.Claimant
 	unbuildable := map[string]bool{}
+	heads := newHeadCache(args.Dir)
 	for _, f := range families {
 		var srcs []string
 		for _, name := range args.RegularFiles {
-			if f.matches(args.Dir, name) {
+			if f.matches(name, heads) {
 				srcs = append(srcs, name)
 			}
 		}
@@ -257,7 +286,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	images := ociImageNames(args.File)
 	for _, image := range images {
 		r := rule.NewRule(ociQualityKind, image+ociQualitySuffix)
-		r.SetAttr("build_files", []string{":" + path.Base(args.File.Path)})
+		r.SetAttr("build_files", []string{":" + filepath.Base(args.File.Path)})
 		r.SetAttr("image", ":"+image)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, nil)

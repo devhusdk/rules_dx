@@ -7,7 +7,7 @@ mod tests {
 
     use dx_lock::{Error, Outcome};
     use dx_lock_testing::NoFetch;
-    use terraform_lock::{Registry, Terraform, requirements, satisfies};
+    use terraform_lock::{Registry, Terraform, json_requirements, requirements, satisfies};
 
     const MAIN: &str = "terraform {
   # required_providers { ignored = \"1\" }
@@ -29,6 +29,24 @@ mod tests {
   }
 }
 ";
+
+    const SECOND_JSON: &str = r#"{
+  "terraform": {
+    "required_providers": {
+      "null": {
+        "source": "registry.terraform.io/hashicorp/null",
+        "version": ">= 3.2.3, != 3.2.3"
+      }
+    }
+  }
+}
+"#;
+
+    const NULL_REQUESTS: [&str; 3] = [
+        "https://registry.terraform.io/v1/providers/hashicorp/null/versions",
+        "https://registry.terraform.io/v1/providers/hashicorp/null/3.2.4/download/darwin/arm64",
+        "https://registry.terraform.io/v1/providers/hashicorp/null/3.2.4/download/linux/amd64",
+    ];
 
     struct Site(RefCell<Vec<String>>);
 
@@ -112,6 +130,23 @@ mod tests {
     }
 
     #[test]
+    fn source_addresses_compare_in_lowercase_like_terraform() {
+        let found = requirements(
+            "terraform { required_providers {
+  a = { source = \"HashiCorp/Null\", version = \"~> 3.2\" }
+  b = { source = \"Registry.Terraform.io/hashicorp/NULL\" }
+  Null = \">= 3.0\"
+} }",
+        )
+        .expect("mixed-case sources");
+        let sources: Vec<&str> = found.iter().map(|item| item.source.as_str()).collect();
+        assert_eq!(
+            sources, ["registry.terraform.io/hashicorp/null"; 3],
+            "{found:?}"
+        );
+    }
+
+    #[test]
     fn an_unreadable_constraint_fails() {
         let _first = satisfies("1.0.0", "~> latest").unwrap_err();
         let _second = satisfies("1.0.0", ">= 1.x").unwrap_err();
@@ -139,5 +174,92 @@ mod tests {
                 "{version} {constraint}"
             );
         }
+    }
+
+    #[test]
+    fn a_tf_json_file_joins_the_lock_like_a_tf_file() {
+        let dir = dx_lock_testing::dir_with(&[("main.tf", MAIN), ("second.tf.json", SECOND_JSON)]);
+        let site = Site(RefCell::default());
+        assert_eq!(lock(dir.path(), &site), Ok(Outcome::Written));
+        assert_eq!(*site.0.borrow(), NULL_REQUESTS);
+        dx_lock_testing::assert_golden(
+            "GOLDEN_STATE",
+            &dir.path().join(".terraform.lock.hcl"),
+            "terraform/private/tools/lock/testdata/golden.terraform.lock.hcl",
+        );
+        let written = fs::read_to_string(dir.path().join("terraform.lock.json")).expect("lock");
+        assert!(written.contains("\"second.tf.json\""), "{written}");
+        assert_eq!(lock(dir.path(), &site), Ok(Outcome::Fresh));
+        fs::write(dir.path().join("second.tf.json"), "{}\n").expect("second.tf.json");
+        assert_eq!(lock(dir.path(), &site), Ok(Outcome::Written));
+        let state = fs::read_to_string(dir.path().join(".terraform.lock.hcl")).expect("state");
+        assert!(state.contains("constraints = \"~> 3.2\"\n"), "{state}");
+    }
+
+    #[test]
+    fn a_module_with_only_tf_json_files_locks() {
+        let dir = dx_lock_testing::dir_with(&[("main.tf.json", SECOND_JSON)]);
+        let site = Site(RefCell::default());
+        assert_eq!(lock(dir.path(), &site), Ok(Outcome::Written));
+        assert_eq!(*site.0.borrow(), NULL_REQUESTS);
+    }
+
+    #[test]
+    fn json_requirements_read_block_arrays_strings_and_comments() {
+        let mut found = json_requirements(
+            r#"{
+  "terraform": [
+    {"required_providers": {"//": "pinned for CI", "null": {"source": "HashiCorp/Null", "version": "~> 3.2"}}},
+    {"required_providers": [{"aws": "~> 5.0"}, {"random": {"source": "hashicorp/random"}}]}
+  ],
+  "resource": {"null_resource": {"x": {}}}
+}"#,
+        )
+        .expect("JSON configuration");
+        found.sort_by(|left, right| left.source.cmp(&right.source));
+        let pairs: Vec<(&str, &str)> = found
+            .iter()
+            .map(|item| (item.source.as_str(), item.constraint.as_str()))
+            .collect();
+        assert_eq!(
+            pairs,
+            [
+                ("registry.terraform.io/hashicorp/aws", "~> 5.0"),
+                ("registry.terraform.io/hashicorp/null", "~> 3.2"),
+                ("registry.terraform.io/hashicorp/random", ""),
+            ]
+        );
+        let error = json_requirements(r#"{"terraform": {"required_providers": {"x": 3}}}"#)
+            .expect_err("a number is no requirement");
+        assert!(error.to_string().contains("provider x"), "{error}");
+        let _not_json = json_requirements("terraform {}").expect_err("HCL is not JSON");
+    }
+
+    #[test]
+    fn heredocs_are_text_not_configuration() {
+        let found = requirements(
+            "locals {
+  script = <<EOT
+echo \"unbalanced
+required_providers { fake = \"9.9\" }
+EOT
+  indented = <<-EOT
+    # not a comment, \\ and \" stay text
+    required_providers { other = { source = \"hashicorp/other\" } }
+    EOT
+}
+terraform {
+  required_providers {
+    null = { source = \"hashicorp/null\", version = \"~> 3.2\" }
+  }
+}
+",
+        )
+        .expect("heredocs");
+        let pairs: Vec<(&str, &str)> = found
+            .iter()
+            .map(|item| (item.source.as_str(), item.constraint.as_str()))
+            .collect();
+        assert_eq!(pairs, [("registry.terraform.io/hashicorp/null", "~> 3.2")]);
     }
 }

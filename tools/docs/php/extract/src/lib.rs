@@ -272,7 +272,7 @@ fn qualified_name(name: &str) -> String {
     name.trim_matches('\\')
         .trim_end_matches("()")
         .split('\\')
-        .map(documentation_ir::escape_id_segment)
+        .map(documentation_ir::escape_segment)
         .collect::<Vec<_>>()
         .join(".")
 }
@@ -623,7 +623,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, PhpExtractError> {
             format!(
                 "{prefix}{}.{}",
                 qualified_name(&element.parent),
-                documentation_ir::escape_id_segment(&name)
+                documentation_ir::escape_segment(&name)
             )
         }
     };

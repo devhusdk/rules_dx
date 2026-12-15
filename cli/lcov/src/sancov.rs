@@ -1,8 +1,8 @@
 use alloc::collections::BTreeMap;
-use core::fmt::Write as _;
 use std::collections::HashMap;
 
 use crate::LcovError;
+use crate::parse::line_records;
 
 #[inline]
 pub fn sancov_to_lcov(pcs: &str, symbolized: &str) -> Result<String, LcovError> {
@@ -54,16 +54,7 @@ pub fn sancov_to_lcov(pcs: &str, symbolized: &str) -> Result<String, LcovError> 
             *count = (*count).max(u64::from(hit));
         }
     }
-    let mut out = String::new();
-    for (path, lines) in &files {
-        writeln!(out, "SF:{path}").unwrap_or_default();
-        for (num, count) in lines {
-            writeln!(out, "DA:{num},{count}").unwrap_or_default();
-        }
-        let hit = lines.values().filter(|count| **count > 0).count();
-        writeln!(out, "LF:{}\nLH:{hit}\nend_of_record", lines.len()).unwrap_or_default();
-    }
-    Ok(out)
+    Ok(line_records(&files))
 }
 
 fn parse_address(text: &str) -> Option<u64> {

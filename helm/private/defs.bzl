@@ -59,6 +59,8 @@ def _helm_chart_impl(ctx):
     chart_yaml = _join(package, "Chart.yaml")
     if chart_yaml not in src_paths:
         fail(who + "srcs must contain " + chart_yaml)
+    for f in ctx.files.values:
+        _repo_path(who, "values file", f, repo_name)
     for f in ctx.files.subcharts:
         rel = _repo_path(who, "subchart", f, repo_name)
         if f.extension != "tgz" or not rel.startswith(_join(package, "charts/")):
@@ -88,7 +90,7 @@ helm_library = rule(
         "srcs": attr.label_list(allow_files = True, doc = "Chart files of this package, including Chart.yaml and templates."),
         "values": attr.label_list(
             allow_files = [".yaml", ".yml"],
-            doc = "Values files in order; later files override earlier ones.",
+            doc = "Values files in order, from the chart's repository; later files override earlier ones.",
         ),
     },
 )

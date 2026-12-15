@@ -23,9 +23,15 @@ type lexed struct {
 	main    bool
 }
 
-func lexSource(content []byte) ([]byte, []string) {
+type lexCache map[string]lexed
+
+func (c lexCache) get(content []byte) lexed {
+	if l, ok := c[string(content)]; ok {
+		return l
+	}
 	l := lex(content)
-	return l.code, l.quoted
+	c[string(content)] = l
+	return l
 }
 
 func lex(content []byte) lexed {
@@ -52,35 +58,33 @@ func lex(content []byte) lexed {
 	set := make(map[string]struct{})
 	var systems []SystemInclude
 	hasMain := false
-	if tree.Root != nil {
-		var visit func(n *treesitter.Node, guarded, top bool)
-		visit = func(n *treesitter.Node, guarded, top bool) {
-			typ := tree.Type(n)
-			switch typ {
-			case "comment", "string_literal", "raw_string_literal", "char_literal":
+	var visit func(n *treesitter.Node, guarded, top bool)
+	visit = func(n *treesitter.Node, guarded, top bool) {
+		typ := tree.Type(n)
+		switch typ {
+		case "comment", "string_literal", "raw_string_literal", "char_literal":
+			mask(n)
+			return
+		case "preproc_include":
+			if atLineStart(src, int(n.StartByte())) {
 				mask(n)
+				collectInclude(tree, n, guarded, set, &systems)
 				return
-			case "preproc_include":
-				if atLineStart(src, int(n.StartByte())) {
-					mask(n)
-					collectInclude(tree, n, guarded, set, &systems)
-					return
-				}
-			case "function_definition":
-				if top && definesMain(tree, n) {
-					hasMain = true
-				}
-			case "preproc_if", "preproc_ifdef", "preproc_elif", "preproc_elifdef":
-				first, _, _ := strings.Cut(tree.Text(n), "\n")
-				guarded = guarded || strings.Contains(first, "__ANDROID")
 			}
-			childTop := top && topLevelContainers[typ]
-			for _, c := range n.Children() {
-				visit(c, guarded, childTop)
+		case "function_definition":
+			if top && definesMain(tree, n) {
+				hasMain = true
 			}
+		case "preproc_if", "preproc_ifdef", "preproc_elif", "preproc_elifdef":
+			first, _, _ := strings.Cut(tree.Text(n), "\n")
+			guarded = guarded || strings.Contains(first, "__ANDROID")
 		}
-		visit(tree.Root, false, true)
+		childTop := top && topLevelContainers[typ]
+		for _, c := range n.Children() {
+			visit(c, guarded, childTop)
+		}
 	}
+	visit(tree.Root, false, true)
 	includes := make([]string, 0, len(set))
 	for name := range set {
 		includes = append(includes, name)
@@ -139,10 +143,6 @@ func collectInclude(tree *treesitter.Tree, n *treesitter.Node, guarded bool, set
 	}
 }
 
-func ParseSystemIncludes(content []byte) []SystemInclude {
-	return lex(content).systems
-}
-
 var qtHeaderRe = regexp.MustCompile(`^Qt[A-Z][A-Za-z]*$`)
 
 func IsQtInclude(p string) bool {
@@ -161,7 +161,7 @@ var qtModuleTargets = map[string]string{
 	"QtQuickTest": "quick_test",
 }
 
-func QtModules(contents map[string][]byte) ([]string, error) {
+func qtModules(parsed lexCache, contents map[string][]byte) ([]string, error) {
 	set := map[string]bool{"core": true}
 	names := make([]string, 0, len(contents))
 	for name := range contents {
@@ -169,7 +169,7 @@ func QtModules(contents map[string][]byte) ([]string, error) {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		for _, inc := range ParseSystemIncludes(contents[name]) {
+		for _, inc := range parsed.get(contents[name]).systems {
 			if !IsQtInclude(inc.Path) {
 				continue
 			}
@@ -191,13 +191,11 @@ func QtModules(contents map[string][]byte) ([]string, error) {
 
 var qtMetaRe = regexp.MustCompile(`\b(Q_OBJECT|Q_GADGET)\b`)
 
-func DefinesQtMeta(content []byte) bool {
-	return qtMetaRe.Match(lex(content).code)
-}
+func (l lexed) definesQtMeta() bool { return qtMetaRe.Match(l.code) }
 
-func usesQt(contents map[string][]byte) bool {
+func usesQt(parsed lexCache, contents map[string][]byte) bool {
 	for _, content := range contents {
-		for _, inc := range ParseSystemIncludes(content) {
+		for _, inc := range parsed.get(content).systems {
 			if IsQtInclude(inc.Path) {
 				return true
 			}
@@ -208,18 +206,7 @@ func usesQt(contents map[string][]byte) bool {
 
 var entryRe = regexp.MustCompile(`(^|[^A-Za-z0-9_])(ANativeActivity_onCreate|JNI_OnLoad|Java_[A-Za-z0-9_]+)\s*\(([^()]*)\)\s*\{`)
 
-func DefinesAndroidEntry(content []byte) bool {
-	return entryRe.Match(lex(content).code)
-}
-
-func ParseQuotedIncludes(content []byte) []string {
-	_, includes := lexSource(content)
-	return includes
-}
-
-func DefinesMain(content []byte) bool {
-	return lex(content).main
-}
+func (l lexed) definesAndroidEntry() bool { return entryRe.Match(l.code) }
 
 func atLineStart(b []byte, pos int) bool {
 	for j := pos - 1; j >= 0 && b[j] != '\n'; j-- {

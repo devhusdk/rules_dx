@@ -5,8 +5,9 @@ load(":layout.bzl", "ansible_layout_class")
 
 def _ansible_library_impl(ctx):
     forced = {f.short_path: True for f in ctx.files.playbooks}
+    srcs = {f: True for f in ctx.files.srcs}
     for f in ctx.files.playbooks:
-        if f not in ctx.files.srcs:
+        if f not in srcs:
             fail("ansible_library " + str(ctx.label) + ": playbooks entry " + f.short_path + " is not in srcs")
     ansible = []
     yaml = []

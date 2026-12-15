@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/java"
@@ -12,9 +13,14 @@ import (
 
 var grammar = sync.OnceValue(func() *ts.Language { return java.Language() })
 
-func ParseImports(content []byte) []string {
+func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
+	pkg, err := treePackage(tree)
+	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree)}
+}
+
+func treeImports(tree *treesitter.Tree) []string {
 	set := make(map[string]struct{})
 	if tree.Root != nil {
 		for _, decl := range tree.Root.Children() {
@@ -49,6 +55,10 @@ func ParseImports(content []byte) []string {
 func ParsePackage(content []byte) (string, error) {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
+	return treePackage(tree)
+}
+
+func treePackage(tree *treesitter.Tree) (string, error) {
 	var names []string
 	if tree.Root != nil {
 		for _, decl := range tree.Root.Children() {
@@ -79,9 +89,7 @@ func (e *duplicatePackageError) Error() string {
 
 func errDuplicatePackage(first string) error { return &duplicatePackageError{first: first} }
 
-func DefinesMain(content []byte) bool {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
+func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		if found {

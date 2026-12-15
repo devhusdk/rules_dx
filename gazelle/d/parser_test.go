@@ -6,6 +6,15 @@ import (
 	"testing"
 )
 
+func analyzed(t *testing.T, src string) Info {
+	t.Helper()
+	info, err := Analyze([]byte(src))
+	if err != nil {
+		t.Fatalf("Analyze(%q): %v", src, err)
+	}
+	return info
+}
+
 func TestParseImports(t *testing.T) {
 	tests := []struct {
 		name string
@@ -30,9 +39,9 @@ func TestParseImports(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := ParseImports([]byte(tc.src))
+			got := analyzed(t, tc.src).Imports
 			if !reflect.DeepEqual(got, tc.want) && (len(got) != 0 || len(tc.want) != 0) {
-				t.Fatalf("ParseImports = %v, want %v", got, tc.want)
+				t.Fatalf("Imports = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -48,28 +57,28 @@ func TestParseModule(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ParseModule([]byte(tc.src)); got != tc.want {
-				t.Fatalf("ParseModule = %q, want %q", got, tc.want)
+			if got := analyzed(t, tc.src).Module; got != tc.want {
+				t.Fatalf("Module = %q, want %q", got, tc.want)
 			}
 		})
 	}
 }
 
 func TestParseStringImports(t *testing.T) {
-	got, err := ParseStringImports([]byte("string a = import(\"data.txt\");\nstring b = import(r\"raw.txt\");\nenum c = import(`tick.txt`);\n"))
-	if err != nil {
-		t.Fatal(err)
+	info := analyzed(t, "string a = import(\"data.txt\");\nstring b = import(r\"raw.txt\");\nenum c = import(`tick.txt`);\n")
+	if info.StringImportErr != nil {
+		t.Fatal(info.StringImportErr)
 	}
-	if want := []string{"data.txt", "raw.txt", "tick.txt"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("ParseStringImports = %v, want %v", got, want)
+	if want := []string{"data.txt", "raw.txt", "tick.txt"}; !reflect.DeepEqual(info.StringImports, want) {
+		t.Fatalf("StringImports = %v, want %v", info.StringImports, want)
 	}
 	for _, src := range []string{
 		"string a = import(name);\n",
 		"string a = import(\"a\" ~ \"b\");\n",
 		"string a = import(\"a\\n\");\n",
 	} {
-		if _, err := ParseStringImports([]byte(src)); err == nil || !strings.Contains(err.Error(), "not a string literal") {
-			t.Fatalf("ParseStringImports(%q) error = %v, want non-literal error", src, err)
+		if err := analyzed(t, src).StringImportErr; err == nil || !strings.Contains(err.Error(), "not a string literal") {
+			t.Fatalf("StringImportErr(%q) = %v, want non-literal error", src, err)
 		}
 	}
 }
@@ -94,7 +103,7 @@ func TestDefinesMain(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := DefinesMain([]byte(tc.src)); got != tc.want {
+			if got := analyzed(t, tc.src).DefinesMain; got != tc.want {
 				t.Fatalf("DefinesMain = %v, want %v", got, tc.want)
 			}
 		})
@@ -102,10 +111,10 @@ func TestDefinesMain(t *testing.T) {
 }
 
 func TestHasUnittest(t *testing.T) {
-	if !HasUnittest([]byte("unittest { assert(1 == 1); }\n")) {
+	if !analyzed(t, "unittest { assert(1 == 1); }\n").HasUnittest {
 		t.Fatal("unittest block not found")
 	}
-	if HasUnittest([]byte("// unittest {}\nvoid f() {}\n")) {
+	if analyzed(t, "// unittest {}\nvoid f() {}\n").HasUnittest {
 		t.Fatal("comment taken for a unittest")
 	}
 }

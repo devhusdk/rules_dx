@@ -7,7 +7,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    const APP: &str = "package = \"app\"\nversion = \"0.0-0\"\ndependencies = {\n  \"lua >= 5.1\", -- interpreter\n  \"mid ~> 2.0\",\n}\n";
+    const APP: &str = "package = \"app\"\nversion = \"0.0-0\"\ndependencies = {\n  \"lua >= 5.1\", -- interpreter\n  \"mid ~> 2\",\n}\n";
 
     struct Site(FixtureFetch);
 
@@ -84,7 +84,7 @@ mod tests {
         dx_lock_testing::assert_golden(
             "GOLDEN",
             &actual,
-            "lua/private/lock/testdata/golden.lock.json",
+            "lua/private/tools/lock/testdata/golden.lock.json",
         );
     }
 
@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn a_bound_no_release_meets_fails_with_the_rock() {
-        let dir = set(&APP.replace("~> 2.0", ">= 4"));
+        let dir = set(&APP.replace("~> 2", ">= 4"));
         let error = lock(dir.path(), &Site::new()).expect_err("refused");
         assert!(
             error
@@ -111,8 +111,23 @@ mod tests {
     }
 
     #[test]
+    fn a_pessimistic_bound_keeps_every_part_it_names_like_luarocks() {
+        let dir = set(&APP.replace("~> 2", "~> 2.0"));
+        let site = Site::new();
+        drop(lock(dir.path(), &site));
+        assert_eq!(
+            fetched(&site),
+            [
+                "manifest-5.5.json",
+                "mid-2.0-1.rockspec",
+                "leaf-1.2-0.rockspec"
+            ]
+        );
+    }
+
+    #[test]
     fn a_rockspec_that_runs_code_fails() {
-        let dir = set(&APP.replace("\"mid ~> 2.0\"", "require(\"mid\")"));
+        let dir = set(&APP.replace("\"mid ~> 2\"", "require(\"mid\")"));
         let error = lock(dir.path(), &Site::new()).expect_err("refused");
         assert!(error.to_string().contains("app.rockspec"), "{error}");
     }

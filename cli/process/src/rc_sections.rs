@@ -12,7 +12,6 @@ const NESTED_BAZEL_TAG: &str = "resources:nested_bazel";
 
 const PRESET_RC: &str = ".dx/bazelrc";
 
-/// One bazelrc line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     command: String,
@@ -53,18 +52,14 @@ impl Line {
     }
 }
 
-/// Startup paths.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct StartupPaths {
-    /// Output base.
     pub output_base: Option<PathBuf>,
-    /// Output user root.
     pub output_user_root: Option<PathBuf>,
 }
 
 impl StartupPaths {
-    /// New.
     #[must_use]
     #[inline]
     pub const fn new(output_base: Option<PathBuf>, output_user_root: Option<PathBuf>) -> Self {
@@ -131,7 +126,6 @@ fn strip_comment(line: &str) -> String {
     line.get(..end).unwrap_or(line).trim().to_owned()
 }
 
-/// Startup output paths.
 #[must_use]
 #[inline]
 pub fn startup_output_paths(
@@ -191,7 +185,6 @@ fn startup_output_paths_for_os(
     }
 }
 
-/// Nested bazel selected.
 #[must_use]
 #[inline]
 pub fn nested_bazel_selected(
@@ -226,7 +219,6 @@ pub fn nested_bazel_selected(
     included || !any_included
 }
 
-/// The lines of every `bazelrc` Bazel reads, in order, reading each file through `read_file`.
 #[must_use]
 #[inline]
 pub fn load_rc(
@@ -327,7 +319,6 @@ fn rc_files(
     files
 }
 
-/// Explicit rc files.
 #[must_use]
 #[inline]
 pub fn explicit_rc_files(

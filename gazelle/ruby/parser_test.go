@@ -5,19 +5,23 @@ import (
 	"testing"
 )
 
+func parseImports(content []byte, rel string) []string { return Parse(content, rel).Imports }
+
+func definesMain(content []byte) bool { return Parse(content, "").Main }
+
 func TestParseImportsSingleRequire(t *testing.T) {
-	got := ParseImports([]byte("require \"acme/widget\"\nrequire \"json\"\n"), "")
+	got := parseImports([]byte("require \"acme/widget\"\nrequire \"json\"\n"), "")
 	want := []string{"acme/widget", "json"}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseImports = %v, want %v", got, want)
+		t.Errorf("parseImports = %v, want %v", got, want)
 	}
 }
 
 func TestParseImportsSingleQuotes(t *testing.T) {
-	got := ParseImports([]byte("require 'rspec'\n"), "")
+	got := parseImports([]byte("require 'rspec'\n"), "")
 	want := []string{"rspec"}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseImports = %v, want %v", got, want)
+		t.Errorf("parseImports = %v, want %v", got, want)
 	}
 }
 
@@ -39,64 +43,58 @@ func TestParseImportsRequireRelative(t *testing.T) {
 		{"X = <<~T\n  require_relative \"../lib/foo\"\nT\n", nil},
 	}
 	for _, c := range cases {
-		got := ParseImports([]byte(c.src), "pkg/app")
+		got := parseImports([]byte(c.src), "pkg/app")
 		if len(got) == 0 && len(c.want) == 0 {
 			continue
 		}
 		if !reflect.DeepEqual(got, c.want) {
-			t.Errorf("ParseImports(%q) = %v, want %v", c.src, got, c.want)
+			t.Errorf("parseImports(%q) = %v, want %v", c.src, got, c.want)
 		}
 	}
 }
 
 func TestParseImportsCommentsInert(t *testing.T) {
-	got := ParseImports([]byte("# require \"acme/commented\"\nrequire \"json\"\n"), "")
+	got := parseImports([]byte("# require \"acme/commented\"\nrequire \"json\"\n"), "")
 	want := []string{"json"}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseImports = %v, want %v", got, want)
+		t.Errorf("parseImports = %v, want %v", got, want)
 	}
 }
 
 func TestParseImportsDedupedSorted(t *testing.T) {
-	got := ParseImports([]byte("require \"zeta\"\nrequire \"alpha\"\nrequire \"zeta\"\n"), "")
+	got := parseImports([]byte("require \"zeta\"\nrequire \"alpha\"\nrequire \"zeta\"\n"), "")
 	want := []string{"alpha", "zeta"}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseImports = %v, want %v", got, want)
+		t.Errorf("parseImports = %v, want %v", got, want)
 	}
 }
 
 func TestParseImportsBlockCommentsAndEmptyInert(t *testing.T) {
-	got := ParseImports([]byte("=begin\nrequire \"acme/hidden\"\n=end\nrequire \"json\"\n"), "")
+	got := parseImports([]byte("=begin\nrequire \"acme/hidden\"\n=end\nrequire \"json\"\n"), "")
 	want := []string{"json"}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseImports = %v, want %v", got, want)
+		t.Errorf("parseImports = %v, want %v", got, want)
 	}
-	if got := ParseImports([]byte("require \" \"\nrequire \"json\"\n"), ""); !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseImports blank require = %v, want %v", got, want)
+	if got := parseImports([]byte("require \" \"\nrequire \"json\"\n"), ""); !reflect.DeepEqual(got, want) {
+		t.Errorf("parseImports blank require = %v, want %v", got, want)
 	}
-	if got := ParseImports([]byte("require \"./local\"\nrequire \"json\"\n"), ""); !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseImports relative require = %v, want %v", got, want)
-	}
-}
-
-func TestParsePackageAlwaysEmpty(t *testing.T) {
-	if got, err := ParsePackage([]byte("module Demo; end\n")); err != nil || got != "" {
-		t.Errorf("ParsePackage = %q, %v; want empty", got, err)
+	if got := parseImports([]byte("require \"./local\"\nrequire \"json\"\n"), ""); !reflect.DeepEqual(got, want) {
+		t.Errorf("parseImports relative require = %v, want %v", got, want)
 	}
 }
 
-func TestDefinesMain(t *testing.T) {
-	if !DefinesMain([]byte("puts Hello.hello(\"world\") if __FILE__ == $0\n")) {
-		t.Error("DefinesMain missed an executable guard")
+func TestdefinesMain(t *testing.T) {
+	if !definesMain([]byte("puts Hello.hello(\"world\") if __FILE__ == $0\n")) {
+		t.Error("definesMain missed an executable guard")
 	}
-	if DefinesMain([]byte("# if __FILE__ == $0\nmodule Demo; end\n")) {
-		t.Error("DefinesMain matched a commented guard")
+	if definesMain([]byte("# if __FILE__ == $0\nmodule Demo; end\n")) {
+		t.Error("definesMain matched a commented guard")
 	}
-	if DefinesMain([]byte("DOC = <<~TXT\n  puts 1 if __FILE__ == $0\nTXT\n")) {
-		t.Error("DefinesMain matched a guard inside a heredoc")
+	if definesMain([]byte("DOC = <<~TXT\n  puts 1 if __FILE__ == $0\nTXT\n")) {
+		t.Error("definesMain matched a guard inside a heredoc")
 	}
-	if DefinesMain([]byte("module Demo; end\n")) {
-		t.Error("DefinesMain matched a library source")
+	if definesMain([]byte("module Demo; end\n")) {
+		t.Error("definesMain matched a library source")
 	}
 }
 
@@ -119,12 +117,12 @@ func TestNormalizeImportStripsSo(t *testing.T) {
 
 func checkImports(t *testing.T, src string, want []string) {
 	t.Helper()
-	got := ParseImports([]byte(src), "")
+	got := parseImports([]byte(src), "")
 	if len(got) == 0 && len(want) == 0 {
 		return
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseImports(%q) = %v, want %v", src, got, want)
+		t.Errorf("parseImports(%q) = %v, want %v", src, got, want)
 	}
 }
 
@@ -162,4 +160,23 @@ func TestParseImportsUnterminatedQuoteStopsAtLine(t *testing.T) {
 
 func TestParseImportsRbSuffix(t *testing.T) {
 	checkImports(t, "require \"acme/widget.rb\"\n", []string{"acme/widget"})
+}
+
+func TestParseImportsRescueGuards(t *testing.T) {
+	for _, c := range []struct {
+		src  string
+		want []string
+	}{
+		{"begin\n  require \"oj\"\nrescue LoadError\nend\nrequire \"json\"\n", []string{"json"}},
+		{"begin\n  require \"oj\"\nrescue LoadError\n  require \"yajl\"\nend\n", []string{"yajl"}},
+		{"def load\n  require \"oj\"\nrescue ::LoadError, NameError => e\n  nil\nend\n", nil},
+		{"begin\n  require \"oj\"\nrescue ArgumentError\n  nil\nrescue ScriptError\n  nil\nend\n", nil},
+		{"begin\n  require \"oj\"\nrescue LoadError\nelse\n  require \"after\"\nensure\n  require \"always\"\nend\n", []string{"after", "always"}},
+		{"begin\n  require \"strict\"\nrescue StandardError\nend\n", []string{"strict"}},
+		{"begin\n  require \"bare\"\nrescue => e\nend\n", []string{"bare"}},
+		{"require \"modifier\" rescue nil\n", []string{"modifier"}},
+		{"begin\n  require \"named\"\nrescue MyLib::Exception\nend\n", []string{"named"}},
+	} {
+		checkImports(t, c.src, c.want)
+	}
 }

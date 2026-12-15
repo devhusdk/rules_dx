@@ -125,11 +125,11 @@ impl Assembly<'_> {
         let (module_id, package, config_text) = (self.module_id, self.package, self.config_text);
         let mut id = entry.other.as_ref().map_or_else(
             || module_id.to_owned(),
-            |other| documentation_ir::escape_id_segment(other),
+            |other| documentation_ir::escape_segment(other),
         );
         for segment in &entry.path {
             id.push('.');
-            id.push_str(&documentation_ir::escape_id_segment(segment));
+            id.push_str(&documentation_ir::escape_segment(segment));
         }
         let count = self.taken_ids.entry(id.clone()).or_insert(0);
         *count += 1;
@@ -369,7 +369,7 @@ pub fn convert(
             .then_with(|| left.precise.cmp(&right.precise))
     });
 
-    let module_id = documentation_ir::escape_id_segment(module);
+    let module_id = documentation_ir::escape_segment(module);
     let mut assembly = Assembly {
         config_text: &config_text,
         ids_by_path: BTreeMap::new(),

@@ -1,10 +1,11 @@
 use super::baseline::{
-    Baseline, BaselineStore as _, LocalBaselineStore, ModuleState, baseline_id, baseline_key,
-    compare, head_state,
+    self, Baseline, BaselineStore as _, Comparison, LocalBaselineStore, ModuleState, baseline_id,
+    baseline_key,
 };
 use super::repo_digest::{RepoDigests, repo_digests};
-use crate::resolve::{FakeQuery, NeverQuery};
-use alloc::collections::BTreeMap;
+use super::workspace_inputs::ModuleInputCache;
+use crate::resolve::{FakeQuery, NeverQuery, QueryRunner, RuleDigests};
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_test_scratch::write;
 use dx_testing::cli::strings;
@@ -40,6 +41,20 @@ fn state(entries: &[(&str, &str)]) -> Baseline {
     }
 }
 
+fn head_state(
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+    previous: Option<&Baseline>,
+) -> Result<Baseline, dx_error::DxError> {
+    let inputs = ModuleInputCache::new(workspace);
+    baseline::head_state(workspace, runner, startup_options, previous, &inputs)
+}
+
+fn compare(base: &Baseline, head: &Baseline, workspace: &Path) -> Comparison {
+    baseline::compare(base, head, workspace, &ModuleInputCache::new(workspace))
+}
+
 fn reasons(base: &Baseline, head: &Baseline, workspace: &Path) -> Vec<String> {
     compare(base, head, workspace).full_run
 }
@@ -59,7 +74,14 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
             "filegroup(name = \"a\")\n".to_owned(),
         )]),
         config: "c".to_owned(),
+        outside: BTreeMap::from([("../shared".to_owned(), "d".to_owned())]),
+        rules: Some(RuleDigests {
+            digests: BTreeMap::from([("//pkg:a".to_owned(), "r".to_owned())]),
+            toolchains: BTreeSet::from(["//pkg:tc".to_owned()]),
+            package_groups: Some(BTreeMap::from([("//pkg:g".to_owned(), "g".to_owned())])),
+        }),
         table: table(scratch.path()),
+        unverified: BTreeMap::from([("test".to_owned(), strings(&["//pkg:a"]))]),
         ..state(&[(HUB, "1")])
     };
     let blob = baseline.encode();

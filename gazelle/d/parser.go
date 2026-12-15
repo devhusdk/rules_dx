@@ -253,31 +253,3 @@ func skipGroup(head []token, i int) int {
 	}
 	return i
 }
-
-func ParseModule(content []byte) string {
-	info, _ := Analyze(content)
-	return info.Module
-}
-
-func ParseImports(content []byte) []string {
-	info, _ := Analyze(content)
-	return info.Imports
-}
-
-func ParseStringImports(content []byte) ([]string, error) {
-	info, err := Analyze(content)
-	if err != nil {
-		return nil, err
-	}
-	return info.StringImports, info.StringImportErr
-}
-
-func DefinesMain(content []byte) bool {
-	info, _ := Analyze(content)
-	return info.DefinesMain
-}
-
-func HasUnittest(content []byte) bool {
-	info, _ := Analyze(content)
-	return info.HasUnittest
-}

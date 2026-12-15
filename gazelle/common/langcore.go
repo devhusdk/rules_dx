@@ -99,23 +99,6 @@ func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 	return nil
 }
 
-func RuleNamesOfKind(file *rule.File, other []*rule.Rule, kind string) map[string]bool {
-	names := make(map[string]bool)
-	if file != nil {
-		for _, r := range file.Rules {
-			if r.Kind() == kind {
-				names[r.Name()] = true
-			}
-		}
-	}
-	for _, r := range other {
-		if r.Kind() == kind {
-			names[r.Name()] = true
-		}
-	}
-	return names
-}
-
 func CustomRunnerTests(file *rule.File, other []*rule.Rule, kind, defaultRunner string) map[string]bool {
 	names := make(map[string]bool)
 	check := func(r *rule.Rule) {
@@ -132,10 +115,6 @@ func CustomRunnerTests(file *rule.File, other []*rule.Rule, kind, defaultRunner 
 		check(r)
 	}
 	return names
-}
-
-func MergeStale(file *rule.File, result language.GenerateResult, kinds map[string]rule.KindInfo) language.GenerateResult {
-	return MergeStaleOwned(file, result, kinds, nil)
 }
 
 func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[string]rule.KindInfo, owns func(*rule.Rule) bool) language.GenerateResult {
@@ -390,29 +369,49 @@ type KindVariant struct {
 	NeedsPackage string
 }
 
+type ParsedSource struct {
+	Package    string
+	PackageErr error
+	Main       bool
+	Imports    []string
+	Facts      any
+}
+
 type SingleDirSpec struct {
-	Variant         *KindVariant
-	OwnsByName      bool
-	LanguageName    string
-	LibraryKind     string
-	IsSource        func(name string) bool
-	IsHeader        func(name string) bool
-	IsMainFile      func(name string) bool
-	DirName         func(dir string) (string, error)
-	RootHint        func(args language.GenerateArgs) string
-	CheckPackage    bool
-	ParsePackage    func(content []byte) (string, error)
-	DefinesMain     func(content []byte) bool
-	MainRule        string
-	MainPhrase      string
-	ParseImports    func(content []byte) []string
-	IsStdLib        func(name string) bool
-	Candidates      func(name string) []string
-	OrderSrcs       func(name string, sources []string, contents map[string][]byte) ([]string, error)
-	MakeRule        func(name string, sources []string, headers []string) *rule.Rule
-	Extend          func(r *rule.Rule, files []string, contents map[string][]byte) error
-	Wrap            func(imports []string) any
-	Tests           *TestSpec
+	Variant        *KindVariant
+	OwnsByName     bool
+	LanguageName   string
+	LibraryKind    string
+	IsSource       func(name string) bool
+	IsHeader       func(name string) bool
+	IsMainFile     func(name string) bool
+	DirName        func(dir string) (string, error)
+	RootHint       func(args language.GenerateArgs) string
+	Parse          func(content []byte) ParsedSource
+	DefinesMain    func(content []byte) bool
+	MainRule       string
+	MainPhrase     string
+	ParseImports   func(content []byte) []string
+	IsStdLib       func(name string) bool
+	Candidates     func(name string) []string
+	OrderSrcs      func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
+	MakeRule       func(name string, sources []string, headers []string) *rule.Rule
+	Extend         func(r *rule.Rule, files []string, contents map[string][]byte) error
+	Wrap           func(imports []string) any
+	Tests          *TestSpec
+	SourcePackages map[string]string
+}
+
+func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
+	if spec.Parse != nil {
+		src := spec.Parse(content)
+		src.Main = main && src.Main
+		return src
+	}
+	if main && spec.DefinesMain(content) {
+		return ParsedSource{Main: true}
+	}
+	return ParsedSource{Imports: spec.ParseImports(content)}
 }
 
 func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, spec SingleDirSpec, rep Reporter) language.GenerateResult {
@@ -497,14 +496,15 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", spec.LanguageName, args.Rel, src, err)
 				continue
 			}
-			r, err := spec.Tests.makeRule(testName, src, content)
+			parsed := spec.parseSource(content, false)
+			r, err := spec.Tests.makeRule(testName, src, content, parsed)
 			if err != nil {
 				rep.Fail(InPackage(args.Rel), "%s: %s: %s: %v", spec.LanguageName, args.Rel, src, err)
 				continue
 			}
 			p := testPlan{name: testName, src: src, rule: r}
 			seen := make(map[string]bool)
-			for _, root := range spec.ParseImports(content) {
+			for _, root := range parsed.Imports {
 				if seen[root] || skipStdLib(args, spec.LanguageName, spec.IsStdLib, spec.Candidates, root) ||
 					(spec.Tests.IsImplicit != nil && spec.Tests.IsImplicit(root)) {
 					continue
@@ -726,6 +726,9 @@ func mainOwners(file *rule.File, kind string) map[string]bool {
 		for _, src := range r.AttrStrings("srcs") {
 			owned[strings.TrimPrefix(src, ":")] = true
 		}
+		if main := r.AttrString("main"); main != "" {
+			owned[strings.TrimPrefix(main, ":")] = true
+		}
 	}
 	return owned
 }
@@ -786,6 +789,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 	packages := make(map[string]bool)
 	seen := make(map[string]bool)
 	contents := make(map[string][]byte, len(sources))
+	parsedSources := make(map[string]ParsedSource, len(sources))
 	var raw []string
 	for _, file := range append(append([]string{}, sources...), headers...) {
 		content, err := ReadSource(filepath.Join(args.Dir, file))
@@ -793,8 +797,8 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", spec.LanguageName, args.Rel, file, err)
 			continue
 		}
-		contents[file] = content
-		if isMain(file) && spec.DefinesMain(content) {
+		parsed := spec.parseSource(content, isMain(file))
+		if parsed.Main {
 			if owned[file] {
 				skipped[file] = true
 				continue
@@ -802,15 +806,19 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 			rep.Fail(InPackage(args.Rel), "%s: %s: %s defines main; thin %s entries stay handwritten, so split %s into their own directory before adopting generation", spec.LanguageName, args.Rel, file, spec.MainRule, spec.MainPhrase)
 			continue
 		}
-		if spec.CheckPackage {
-			pkg, err := spec.ParsePackage(content)
-			if err != nil {
-				rep.Fail(InPackage(args.Rel), "%s: %s: parse package %s: %v", spec.LanguageName, args.Rel, file, err)
+		contents[file] = content
+		parsedSources[file] = parsed
+		if spec.Parse != nil {
+			if parsed.PackageErr != nil {
+				rep.Fail(InPackage(args.Rel), "%s: %s: parse package %s: %v", spec.LanguageName, args.Rel, file, parsed.PackageErr)
 				continue
 			}
-			packages[pkg] = true
+			packages[parsed.Package] = true
+			if spec.SourcePackages != nil {
+				spec.SourcePackages[filepath.Join(args.Dir, file)] = parsed.Package
+			}
 		}
-		for _, root := range spec.ParseImports(content) {
+		for _, root := range parsed.Imports {
 			if seen[root] {
 				continue
 			}
@@ -874,7 +882,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 	}
 	ordered := sources
 	if spec.OrderSrcs != nil {
-		ordered, err = spec.OrderSrcs(name, sources, contents)
+		ordered, err = spec.OrderSrcs(name, sources, contents, parsedSources)
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
 			return dirLibrary{}, false

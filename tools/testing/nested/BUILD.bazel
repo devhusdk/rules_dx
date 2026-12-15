@@ -8,7 +8,7 @@ load(":sh_env.bzl", "sh_rustc_env")
 package(default_visibility = VIS_TOOLS_CLI_TEST)
 
 rust_library(
-    name = "dx_nested",
+    name = "dx_nested_core",
     testonly = True,
     srcs = [
         "src/bazelrc.rs",
@@ -32,21 +32,41 @@ rust_library(
         "src/suspend.rs",
     ],
     allow_unsafe_code = True,
-    crate_name = "dx_nested",
+    crate_name = "dx_nested_core",
     crate_root = "src/lib.rs",
     rustc_env_files = [":sh_rustc_env"],
     visibility = VIS_TOOLS_PUBLIC,
     deps = all_crate_deps(normal = True) + [
-        "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
-        "//cli/families:dx_families",
         "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
     ],
+)
+
+rust_library(
+    name = "dx_nested",
+    testonly = True,
+    srcs = ["adopt/lib.rs"],
+    crate_name = "dx_nested",
+    crate_root = "adopt/lib.rs",
+    visibility = VIS_TOOLS_PUBLIC,
+    deps = [
+        ":dx_nested_core",
+        "//cli/adopt:dx_adopt",
+        "//cli/families:dx_families",
+        "//tools/bazelrc:dx_preset",
+    ],
+)
+
+rust_test(
+    name = "dx_nested_adopt_test",
+    size = "small",
+    crate = ":dx_nested",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
 )
 
 sh_rustc_env(
@@ -100,8 +120,8 @@ rust_test(
         "src/testkit.rs",
     ],
     allow_unsafe_code = True,
-    coverage_lib = ":dx_nested",
-    crate_name = "dx_nested",
+    coverage_lib = ":dx_nested_core",
+    crate_name = "dx_nested_core",
     crate_root = "src/lib.rs",
     data = [
         ":nested_probe",
@@ -118,10 +138,8 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
-        "//cli/families:dx_families",
         "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",

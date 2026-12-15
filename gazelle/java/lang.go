@@ -5,7 +5,6 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
@@ -29,9 +28,8 @@ func NewLanguage() language.Language {
 		OwnsByName:     true,
 		ClassIDs:       true,
 		PackageIDs:     true,
+		Parse:          Parse,
 		ParsePackage:   ParsePackage,
-		DefinesMain:    DefinesMain,
-		ParseImports:   ParseImports,
 		IsStdLib:       IsStdLib,
 		Candidates:     common.JVMCandidates,
 		Variant:        common.AndroidVariant("android_java_library"),
@@ -39,10 +37,9 @@ func NewLanguage() language.Language {
 		Tests: &common.TestSpec{
 			Kind:       TestKind,
 			Name:       TestTargetName,
-			Make:       makeTest,
 			IsImplicit: IsTestImplicit,
 		},
-		TestMergeable: []string{"test_class"},
+		TestClass: true,
 	})
 }
 
@@ -53,21 +50,6 @@ func IsTestImplicit(imp string) bool {
 		return false
 	}
 	return imp == "org.junit" || strings.HasPrefix(imp, "org.junit.")
-}
-
-func makeTest(name, src string, content []byte) (*rule.Rule, error) {
-	pkg, err := ParsePackage(content)
-	if err != nil {
-		return nil, err
-	}
-	class := common.ClassIdentity(src, SupportedExts)
-	if pkg != "" {
-		class = pkg + "." + class
-	}
-	r := rule.NewRule(TestKind, name)
-	r.SetAttr("srcs", []string{src})
-	r.SetAttr("test_class", class)
-	return r, nil
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

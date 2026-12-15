@@ -1,0 +1,37 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//powershell:defs.bzl", "powershell_binary", "powershell_library")
+load(":quality_tests.bzl", "module_staging_test")
+
+package(default_testonly = True)
+
+powershell_library(
+    name = "dep_mod",
+    srcs = ["lib/DepMod/DepMod.psm1"],
+)
+
+powershell_library(
+    name = "data_mod",
+    srcs = ["data/DataMod/DataMod.psm1"],
+)
+
+powershell_binary(
+    name = "uses",
+    srcs = ["uses.ps1"],
+    data = [":data_mod"],
+    deps = [":dep_mod"],
+)
+
+module_staging_test(
+    name = "module_staging_test",
+    size = "small",
+    target_under_test = ":uses",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "quality_tests.bzl",
+    ],
+    tags = ["corpus"],
+)

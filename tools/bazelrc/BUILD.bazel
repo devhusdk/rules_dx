@@ -49,8 +49,26 @@ rust_test(
     srcs = ["remote_cache_rc_test.rs"],
     crate_name = "remote_cache_rc_test",
     crate_root = "remote_cache_rc_test.rs",
-    data = ["//:.bazelrc"],
+    data = [
+        "//:.bazelrc",
+        "//tools:buildbuddy-credential-helper.bat",
+        "//tools:buildbuddy-credential-helper.sh",
+    ],
     env = {"DX_ROOT_BAZELRC": "$(rootpath //:.bazelrc)"},
+    deps = [
+        ":dx_preset",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "committed_preset_test",
+    size = "small",
+    srcs = ["committed_preset_test.rs"],
+    crate_name = "committed_preset_test",
+    crate_root = "committed_preset_test.rs",
+    data = ["//.dx:bazelrc"],
+    env = {"DX_COMMITTED_PRESET": "$(rootpath //.dx:bazelrc)"},
     deps = [
         ":dx_preset",
         "//tools/testing:dx_testing",
@@ -66,13 +84,10 @@ nested_bazel_test(
     crate_root = "contributor_remote_cache_test.rs",
     data = [
         "//:.bazelrc",
+        "//tools:buildbuddy-credential-helper.bat",
         "//tools:buildbuddy-credential-helper.sh",
     ],
-    env = {
-        "DX_BUILDBUDDY_HELPER_SH": "$(rootpath //tools:buildbuddy-credential-helper.sh)",
-        "DX_ROOT_BAZELRC": "$(rootpath //:.bazelrc)",
-    },
-    target_compatible_with = ["@platforms//os:linux"],
+    env = {"DX_ROOT_BAZELRC": "$(rootpath //:.bazelrc)"},
     deps = [
         "//cli/os_sys_core:dx_os_sys_core",
         "//tools/testing:dx_testing",
@@ -91,6 +106,7 @@ exports_files(
 test_suite(
     name = "all",
     tests = [
+        ":committed_preset_test",
         ":contributor_remote_cache_test",
         ":dx_preset_test",
         ":remote_cache_rc_test",

@@ -13,6 +13,7 @@ load(":test.bzl", "testing_rust_test")
 package(default_visibility = VIS_TOOLS_CLI_TEST)
 
 # gazelle:resolve rust dx_nested //tools/testing/nested:dx_nested
+# gazelle:resolve rust dx_nested_core //tools/testing/nested:dx_nested_core
 # gazelle:exclude web_app_site_client.test.js
 
 exports_files(
@@ -181,7 +182,7 @@ rust_binary(
     srcs = ["nested_bazel_probe.rs"],
     crate_name = "nested_bazel_probe",
     crate_root = "nested_bazel_probe.rs",
-    deps = ["//tools/testing/nested:dx_nested"],
+    deps = ["//tools/testing/nested:dx_nested_core"],
 )
 
 rust_binary(
@@ -191,7 +192,7 @@ rust_binary(
     crate_name = "nested_bazel_shim",
     crate_root = "nested_bazel_shim.rs",
     visibility = VIS_TOOLS_PUBLIC,
-    deps = ["//tools/testing/nested:dx_nested"],
+    deps = ["//tools/testing/nested:dx_nested_core"],
 )
 
 testing_rust_test(
@@ -337,6 +338,18 @@ nested_bazel_test(
         ":dx_testing",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
+        "//tools/testing/nested:dx_nested",
+    ],
+)
+
+nested_bazel_test(
+    name = "bazel_prints_test",
+    srcs = ["bazel_prints_test.rs"],
+    crate_name = "bazel_prints_test",
+    crate_root = "bazel_prints_test.rs",
+    data = ["//cli/cli:dx"],
+    deps = [
+        ":dx_testing",
         "//tools/testing/nested:dx_nested",
     ],
 )

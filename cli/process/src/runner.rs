@@ -12,6 +12,7 @@ use crate::lifecycle::{
     StreamStdin,
 };
 use crate::{ChildStatus, Runner, state_loss, stderr_tail};
+use dx_process_core::bazel_prints;
 
 const STREAM_CLEANUP: CleanupBudget = CleanupBudget::new(
     Duration::from_secs(5),
@@ -295,11 +296,12 @@ fn stream_spec(
         .iter()
         .map(|pair| ((*pair.0).into(), (*pair.1).into()))
         .collect();
-    let kept = if capture {
+    let ui = if capture {
         stderr_tail::keep_terminal_ui(argv)
     } else {
         argv.to_vec()
     };
+    let (kept, stderr) = bazel_stderr(ui, capture);
     let mut spec = StreamSpec::new(
         kept.iter().map(Into::into).collect(),
         cwd.to_path_buf(),
@@ -315,21 +317,21 @@ fn stream_spec(
     } else {
         StreamOutput::Forward(Box::new(io::stderr()))
     };
-    spec.stderr = bazel_stderr(&kept, capture);
+    spec.stderr = stderr;
     spec.held = held;
     spec
 }
 
-fn bazel_stderr(argv: &[String], capture: bool) -> StreamOutput {
+fn bazel_stderr(argv: Vec<String>, capture: bool) -> (Vec<String>, StreamOutput) {
     let Some(program) = argv.first().map(AsRef::as_ref) else {
-        return StreamOutput::Inherit;
+        return (argv, StreamOutput::Inherit);
     };
     if stderr_tail::wanted(program) {
         stderr_tail::clear();
     }
-    if capture && stderr_tail::copy_wanted(program) {
-        StreamOutput::Forward(Box::new(stderr_tail::Tee))
-    } else {
-        StreamOutput::Inherit
+    if !(capture && stderr_tail::copy_wanted(program)) {
+        return (argv, StreamOutput::Inherit);
     }
+    let (kept, stderr) = bazel_prints::print_filtered(argv, Box::new(stderr_tail::Tee));
+    (kept, StreamOutput::Forward(stderr))
 }

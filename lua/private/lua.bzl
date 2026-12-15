@@ -118,7 +118,6 @@ def _collect(ctx, srcs):
     deps = ctx.attr.deps
     own = _own_modules(ctx, srcs)
     modules = depset(own, transitive = [d[LuaInfo].modules for d in deps])
-    _module_map(modules.to_list(), str(ctx.label))
     runfiles = ctx.runfiles(files = srcs + ctx.files.data)
     for target in ctx.attr.data:
         runfiles = runfiles.merge(target[DefaultInfo].default_runfiles)

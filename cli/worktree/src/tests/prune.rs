@@ -12,8 +12,6 @@ use core::sync::atomic::Ordering;
 use core::time::Duration;
 use std::fs;
 use std::fs::File;
-#[cfg(unix)]
-use std::fs::Permissions;
 use std::path::{Path, PathBuf};
 use std::sync::Barrier;
 use std::thread;
@@ -464,10 +462,8 @@ fn prune_never_touches_repo_contents_cache() {
     assert!(contents.join("file").exists());
 }
 
-#[cfg(unix)]
 #[test]
 fn prune_apply_removes_a_free_base_with_read_only_entries() {
-    use std::os::unix::fs::PermissionsExt as _;
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -481,8 +477,11 @@ fn prune_apply_removes_a_free_base_with_read_only_entries() {
     let dir = base.join("ro");
     fs::create_dir_all(&dir).expect("dir");
     fs::write(dir.join("f"), "x").expect("file");
-    fs::set_permissions(dir.join("f"), Permissions::from_mode(0o444)).expect("f");
-    fs::set_permissions(&dir, Permissions::from_mode(0o555)).expect("d");
+    for entry in [dir.join("f"), dir.clone()] {
+        let mut permissions = fs::metadata(&entry).expect("entry").permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&entry, permissions).expect("read-only");
+    }
     let _unused251 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
     assert!(dx_process::remove_tree(&base));
     assert!(!base.exists());

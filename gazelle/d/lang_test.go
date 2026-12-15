@@ -1,6 +1,7 @@
 package d
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -198,6 +199,55 @@ func TestImportsIndexExactModules(t *testing.T) {
 	}
 }
 
+func TestImportsReuseModulesDeclaredDuringGenerationOnce(t *testing.T) {
+	lang := NewLanguage()
+	root := t.TempDir()
+	dir := filepath.Join(root, "src", "app")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "util.d")
+	write := func(module string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte("module "+module+";\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gen := func() {
+		t.Helper()
+		result := lang.GenerateRules(language.GenerateArgs{
+			Config:       &config.Config{RepoRoot: root},
+			Dir:          dir,
+			Rel:          "src/app",
+			RegularFiles: []string{"util.d"},
+		})
+		if failed(lang) || len(result.Gen) != 1 {
+			t.Fatalf("generated %d rules: %s", len(result.Gen), errorsOf(lang))
+		}
+	}
+	f, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "src/app", []byte("d_library(name = \"app\", srcs = [\"util.d\"])\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	indexed := func(want string) {
+		t.Helper()
+		specs := lang.(*dLang).Imports(nil, f.Rules[0], f)
+		if len(specs) != 1 || specs[0].Imp != want {
+			t.Errorf("indexed %v, want %s", specs, want)
+		}
+	}
+	write("app.util")
+	gen()
+	write("app.changed")
+	indexed("app.util")
+	indexed("app.changed")
+	write("app.util")
+	gen()
+	write("app.next")
+	lang.(*dLang).Before(context.Background())
+	indexed("app.next")
+}
+
 func dubGenerate(t *testing.T, dubJSON, rel string, files map[string]string) (language.Language, language.GenerateResult) {
 	t.Helper()
 	root := t.TempDir()
@@ -252,5 +302,31 @@ func TestDubRootMismatchFails(t *testing.T) {
 	})
 	if !failed(lang) || !strings.Contains(errorsOf(lang), "the dub manifest puts the import root at lib") {
 		t.Fatalf("errors: %s", errorsOf(lang))
+	}
+}
+
+func TestDirSourcesReadAndAnalyzeEachFileOnce(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.d")
+	if err := os.WriteFile(file, []byte("module a;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srcs := newDirSources(dir)
+	first, err := srcs.read("a.d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("module b;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := srcs.read("a.d"); err != nil || string(again) != string(first) {
+		t.Errorf("second read = %q, %v; want the first read %q", again, err, first)
+	}
+	srcs.analyses[string(first)] = analysis{info: Info{Module: "seen"}}
+	if info, err := srcs.analyze([]byte("module a;\n")); err != nil || info.Module != "seen" {
+		t.Errorf("analyze = %+v, %v; want the analysis already stored for that content", info, err)
+	}
+	if _, err := srcs.read("missing.d"); err == nil {
+		t.Error("read of a missing file succeeded")
 	}
 }

@@ -50,7 +50,7 @@ jobs:
       - name: Refresh every lock
         run: |
           read -ra options <<< "--allow_analysis_cache_discard=false ${BAZEL_CONFIG-} ${BB_ARGS-}"
-          DX_LAUNCHER_BAZEL_FLAGS="${options[*]}" dx generate --apply -- "${options[@]}" < /dev/null
+          dx generate --apply -- "${options[@]}" < /dev/null
       - name: Open, update or close the lock pull request
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}

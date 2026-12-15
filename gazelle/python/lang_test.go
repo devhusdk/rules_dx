@@ -371,6 +371,21 @@ func TestResolveAmbiguousIncludingSelfPasses(t *testing.T) {
 	}
 }
 
+func TestResolveOptionalImport(t *testing.T) {
+	l := newLang()
+	cfg := resolverConfig(t, nil)
+	imps := ParseImports([]byte("try:\n    import fast\nexcept ImportError:\n    fast = None\nimport missing\n"))
+	refs, err := importRefs(imps, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := rule.NewRule(libraryKind, "app")
+	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapRefImportSet(mergeRefs(refs)), label.New("", "app", "app"))
+	if errs := l.Errors(); len(errs) != 1 || !strings.Contains(errs[0], `"missing"`) || strings.Contains(errs[0], "fast") {
+		t.Errorf("errors = %v", errs)
+	}
+}
+
 func TestUnionStrings(t *testing.T) {
 	if got := common.UnionStrings([]string{"b", "a", "a"}, []string{"c", "a"}); strings.Join(got, ",") != "a,b,c" {
 		t.Errorf("union = %q", got)

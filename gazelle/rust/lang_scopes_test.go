@@ -410,7 +410,7 @@ func TestEmitBuildScriptInvalidPackageName(t *testing.T) {
 		"Cargo.toml",
 		&cargoManifest{packageName: "---"},
 		map[string]bool{},
-		func(string) ([]byte, error) { return nil, nil },
+		newCrateSources(func(string) ([]byte, error) { return nil, nil }),
 		map[string]sourceOwner{},
 		result,
 	)

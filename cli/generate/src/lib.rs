@@ -485,7 +485,8 @@ fn dx_build(
     writeln!(
         text,
         "load(\"@{repo}//core:defs.bzl\", {})\n\n\
-         package(default_visibility = [\"//visibility:public\"])",
+         package(default_visibility = [\"//visibility:public\"])\n\n\
+         exports_files([\"bazelrc\"])",
         symbols.join(", ")
     )
     .unwrap_or_default();

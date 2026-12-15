@@ -1,14 +1,16 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
+    use serde_json::Value;
+    use std::collections::BTreeSet;
     use std::env;
+    use std::fs;
     use std::process::Command;
 
-    const RECORDER: &str = "#!/bin/sh\n{\n  printf 'stop_at %s\\n' \"${DX_STOP_AT-unset}\"\n  printf 'launcher\\n'\n  for word in $DX_LAUNCHER_BAZEL_FLAGS; do printf '%s\\n' \"$word\"; done\n  printf 'check\\n'\n  after=\n  for arg in \"$@\"; do\n    if [ -n \"$after\" ]; then printf '%s\\n' \"$arg\"; fi\n    if [ \"$arg\" = -- ]; then after=1; fi\n  done\n} > \"$DX_RECORD\"\n";
+    const RECORDER: &str = "#!/bin/sh\n{\n  printf 'stop_at %s\\n' \"${DX_STOP_AT-unset}\"\n  after=\n  for arg in \"$@\"; do\n    if [ -n \"$after\" ]; then printf '%s\\n' \"$arg\"; fi\n    if [ \"$arg\" = -- ]; then after=1; fi\n  done\n} > \"$DX_RECORD\"\n";
 
     struct Recorded {
         check: Vec<String>,
-        launcher: Vec<String>,
         stop_at: String,
     }
 
@@ -31,24 +33,12 @@ mod tests {
         let done = command.run_output().expect("run check.sh");
         dx_testing::assert_success(&done);
         let text = dx_testing::read(&record);
-        let mut lines = Recorded {
-            check: Vec::new(),
-            launcher: Vec::new(),
-            stop_at: String::new(),
-        };
-        let mut into_check = false;
-        for line in text.lines() {
-            match line {
-                "launcher" => {}
-                stop if stop.starts_with("stop_at ") => {
-                    stop.clone_into(&mut lines.stop_at);
-                }
-                "check" => into_check = true,
-                word if into_check => lines.check.push(word.to_owned()),
-                word => lines.launcher.push(word.to_owned()),
-            }
+        let mut lines = text.lines();
+        let stop_at = lines.next().expect("stop_at line").to_owned();
+        Recorded {
+            check: lines.map(str::to_owned).collect(),
+            stop_at,
         }
-        lines
     }
 
     fn is_selection(word: &str) -> bool {
@@ -62,7 +52,7 @@ mod tests {
     }
 
     #[test]
-    fn bootstrap_build_uses_the_build_flags_of_the_check() {
+    fn the_check_forwards_its_build_flags_before_the_test_selection() {
         let cases: &[&[(&str, &str)]] = &[
             &[],
             &[
@@ -83,21 +73,22 @@ mod tests {
             ],
         ];
         for env in cases {
-            let recorded = record(env);
-            let (shared, own) = recorded
-                .launcher
-                .split_at(recorded.launcher.len() - dx_process::BAZEL_SETTINGS.len());
-            assert_eq!(own, dx_process::BAZEL_SETTINGS, "{env:?}");
-            let (build, selection) = recorded.check.split_at(shared.len());
-            assert_eq!(shared, build, "{env:?}");
-            assert!(selection.iter().all(|word| is_selection(word)), "{env:?}");
+            let check = record(env).check;
+            let at = check
+                .iter()
+                .position(|word| is_selection(word))
+                .unwrap_or(check.len());
+            let (build, selection) = check.split_at(at);
+            assert!(
+                selection.iter().all(|word| is_selection(word)),
+                "{env:?}: {check:?}"
+            );
             for flag in [
                 "--lockfile_mode=error",
                 "--allow_analysis_cache_discard=false",
                 "--//config:cross_tests",
             ] {
-                assert!(recorded.launcher.iter().any(|word| word == flag), "{env:?}");
-                assert!(recorded.check.iter().any(|word| word == flag), "{env:?}");
+                assert!(build.iter().any(|word| word == flag), "{env:?}");
             }
         }
     }
@@ -119,9 +110,9 @@ mod tests {
     }
 
     #[test]
-    fn config_flags_reach_the_bootstrap_build() {
+    fn config_flags_reach_the_check() {
         let recorded = record(&[("BAZEL_CONFIG", "--config=ci"), ("SCOPE", "--affected")]);
-        assert!(recorded.launcher.iter().any(|word| word == "--config=ci"));
+        assert!(recorded.check.iter().any(|word| word == "--config=ci"));
     }
 
     #[test]
@@ -147,5 +138,71 @@ mod tests {
             .expect("run check.sh");
         dx_testing::assert_success(&done);
         assert_eq!(dx_testing::read(&record), format!("{flags}\n"));
+    }
+
+    fn build_dx_flags(env: &[(&str, &str)], extra: &str) -> Vec<String> {
+        let dir = dx_test_scratch::tempdir("check-build-dx");
+        let work = dir.path();
+        let out = work.join("out");
+        fs::create_dir_all(out.join("cli/cli")).expect("out dir");
+        fs::write(out.join("cli/cli/dx"), "dx").expect("dx");
+        let calls = work.join("calls");
+        dx_testing::shell_script(
+            &work.join("bazel"),
+            &format!(
+                "case \"$1\" in\n  build) shift; printf '%s\\n' \"$@\" > '{calls}' ;;\n  info) echo '{out}' ;;\nesac\n",
+                calls = calls.display(),
+                out = out.display()
+            ),
+        );
+        let mut command = Command::new("bash");
+        let _unused = command
+            .arg(dx_testing::env_file("DX_BUILD_DX_SH"))
+            .env_clear()
+            .env("PATH", env::var_os("PATH").unwrap_or_default())
+            .env("BAZEL_BIN", work.join("bazel"))
+            .env("RUNNER_TEMP", work)
+            .env("GITHUB_PATH", work.join("github_path"))
+            .env("DX_BUILD_DX_FLAGS", extra);
+        for &(key, value) in env {
+            let _with_env = command.env(key, value);
+        }
+        let done = command.run_output().expect("run build_dx.sh");
+        dx_testing::assert_success(&done);
+        dx_testing::read(&calls)
+            .lines()
+            .filter(|&word| word != "//cli/cli:dx")
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn the_ci_dx_build_configures_what_the_check_configures() {
+        let job = ci_workflow::job(".github/workflows/ci.yml", "check").expect("the check job");
+        let extra = ci_workflow::steps_of(&job)
+            .iter()
+            .find_map(|step| step.pointer("/with/build-dx-flags").and_then(Value::as_str))
+            .unwrap_or_default()
+            .to_owned();
+        let cases: &[&[(&str, &str)]] = &[
+            &[],
+            &[
+                ("BAZEL_CONFIG", "--config=ci"),
+                (
+                    "BB_ARGS",
+                    "--credential_helper=remote.buildbuddy.io=/tmp/helper.sh",
+                ),
+            ],
+        ];
+        for env in cases {
+            let check: BTreeSet<String> = record(env)
+                .check
+                .into_iter()
+                .filter(|word| word != "--lockfile_mode=error" && !is_selection(word))
+                .chain(dx_process::BAZEL_SETTINGS.map(str::to_owned))
+                .collect();
+            let built: BTreeSet<String> = build_dx_flags(env, &extra).into_iter().collect();
+            assert_eq!(built, check, "{env:?}");
+        }
     }
 }

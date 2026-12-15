@@ -207,24 +207,53 @@ pub(crate) fn read_tool_list(
         .collect()
 }
 
-/// The classpath a jar line of a classpath list came from.
+pub(crate) fn listed_search_paths(
+    tool_id: &str,
+    entry: &RequestTool,
+) -> Result<Vec<PathBuf>, RunnerError> {
+    let read = |list: &Path| {
+        fs::read_to_string(list).map_err(|error| RunnerError::UnreadableToolFile {
+            detail: error.to_string(),
+            rel: list.display().to_string(),
+            tool: tool_id.to_owned(),
+        })
+    };
+    let mut out = entry.search_paths.clone();
+    for search in &entry.search_lists {
+        let mut keyed: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+        for line in read(&search.list)?.lines().filter(|line| !line.is_empty()) {
+            match line.split_once('\t') {
+                Some((key, path)) => keyed
+                    .entry(key.to_owned())
+                    .or_default()
+                    .push(PathBuf::from(path)),
+                None => out.push(PathBuf::from(line)),
+            }
+        }
+        if let Some(keys) = search.keys.as_deref() {
+            for key in read(keys)?.lines() {
+                if let Some(paths) = keyed.remove(key) {
+                    out.extend(paths);
+                }
+            }
+        }
+    }
+    let mut seen = BTreeSet::new();
+    out.retain(|path| seen.insert(path.clone()));
+    Ok(out)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ClasspathRole {
-    /// A jar the target itself compiles; never auxiliary.
     Owned,
-    /// A jar of the runtime classpath; always auxiliary unless owned.
     Runtime,
-    /// A jar of the compile classpath; auxiliary unless an owned or runtime jar is its library.
     Compile,
-    /// A jar added beside the classpath, such as the Android SDK or the JaCoCo runtime.
     Extra,
 }
 
-/// One `role<TAB>owner<TAB>short_path<TAB>exec` line of a classpath list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ClasspathJar {
     pub(crate) exec: String,
-    /// The label of the target that made the jar, or empty when it has none.
     pub(crate) owner: String,
     pub(crate) role: ClasspathRole,
     pub(crate) short_path: String,
@@ -273,8 +302,6 @@ pub(crate) fn read_classpath_list(
     Ok(jars)
 }
 
-/// Names a jar and its header or interface jar alike: its directory and its basename without
-/// the `header_` prefix or the `-hjar`/`-ijar` suffix.
 fn jar_key(short_path: &str) -> String {
     let (dir, base) = short_path.rsplit_once('/').unwrap_or(("", short_path));
     let name = base.strip_prefix("header_").unwrap_or(base);
@@ -285,13 +312,6 @@ fn jar_key(short_path: &str) -> String {
     format!("{dir}/{name}")
 }
 
-/// The auxiliary classpath of a target's owned jars as `dx-<tool>/aux/<index>-<basename>`
-/// (rel, exec) pairs in exec path order.
-///
-/// Analysis hands the transitive runtime and compile classpaths over as depsets, so the dedupe
-/// that keeps a header or interface jar from shadowing its full jar happens here: a compile jar
-/// joins only when no owned or runtime jar shares its key or its owner. Every runtime and extra
-/// jar joins unless the target owns it.
 pub(crate) fn auxiliary_classpath(tool_id: &str, jars: &[ClasspathJar]) -> Vec<(String, String)> {
     let of = |role: ClasspathRole| jars.iter().filter(move |jar| jar.role == role);
     let owned: BTreeSet<&str> = of(ClasspathRole::Owned)
@@ -417,10 +437,9 @@ fn real_tool(
             .iter()
             .map(|exec| absolute(cwd, exec.clone()))
             .collect(),
-        search_paths: entry
-            .search_paths
-            .iter()
-            .map(|dir| site_packages(absolute(cwd, dir.clone())))
+        search_paths: listed_search_paths(tool_id, entry)?
+            .into_iter()
+            .map(|dir| site_packages(absolute(cwd, dir)))
             .collect(),
         path_tools: entry
             .path_tools

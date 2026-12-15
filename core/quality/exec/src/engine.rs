@@ -1,8 +1,8 @@
 use crate::env_key;
 use crate::oci;
 use crate::schema::{
-    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, Plan, Rendered,
-    Run, SCRATCH, SCRATCH_URL, Stage, Step,
+    Capture, CleanReport, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix,
+    Plan, Rendered, Run, SCRATCH, SCRATCH_URL, Stage, Step,
 };
 use crate::scratch::{Scratch, ShortTmp};
 use crate::semanticdb;
@@ -186,10 +186,13 @@ impl Engine<'_> {
         for (index, stage) in self.plan.stages.iter().enumerate() {
             let before = runs.len();
             self.check(index, stage, texts, runs)?;
-            clean.push(
-                runs.get(before..)
-                    .is_some_and(|added| added.iter().all(Run::reports_no_messages)),
-            );
+            let report = stage
+                .fix
+                .as_ref()
+                .map_or(CleanReport::None, |fix| fix.clean_report);
+            clean.push(runs.get(before..).is_some_and(|added| {
+                !added.is_empty() && added.iter().all(|run| report.proves_clean(run))
+            }));
         }
         Ok(clean)
     }
@@ -529,7 +532,6 @@ impl Engine<'_> {
                 }
                 let already_clean = round == 1
                     && clean.get(index) == Some(&true)
-                    && stage.fix.as_ref().is_some_and(|fix| fix.clean_skips_fix)
                     && targets
                         .iter()
                         .all(|path| current.get(path) == initial.get(path));

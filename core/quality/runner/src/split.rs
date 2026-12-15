@@ -78,14 +78,13 @@ fn split_tool(
             })
             .collect(),
         path_tools: entry.path_tools.clone(),
-        search_paths: entry
-            .search_paths
-            .iter()
+        search_paths: entry::listed_search_paths(tool_id, entry)?
+            .into_iter()
             .map(|dir| {
                 if real::reads_search_paths(tool_id) {
-                    Path::new(EXECROOT).join(entry::site_packages(dir.clone()))
+                    Path::new(EXECROOT).join(entry::site_packages(dir))
                 } else {
-                    dir.clone()
+                    dir
                 }
             })
             .collect(),

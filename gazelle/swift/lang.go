@@ -54,23 +54,23 @@ func (l *swiftLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []reso
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	entries, appKind := appEntries(args.Dir, args.RegularFiles)
+	parsed := parseCache{}
+	entries, appKind := appEntries(args.Dir, args.RegularFiles, parsed)
 	res := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource: func(file string) bool {
 			return isSupported(file) && !IsTestSource(file) && !IsEntryFile(file)
 		},
-		DirName:      DirTargetName,
-		IsMainFile:   func(file string) bool { return !entries[file] },
-		DefinesMain:  DefinesMain,
-		OwnsByName:   true,
-		MainRule:     "swift_binary",
-		MainPhrase:   "@main sources",
-		ParseImports: ParseImports,
-		IsStdLib:     IsStdLib,
-		Wrap:         common.WrapImportSet,
-		Tests: &common.TestSpec{
+		DirName:    DirTargetName,
+		IsMainFile: func(file string) bool { return !entries[file] },
+		Parse:      parsed.get,
+		OwnsByName: true,
+		MainRule:   "swift_binary",
+		MainPhrase: "@main sources",
+		IsStdLib:   IsStdLib,
+		Wrap:       common.WrapImportSet,
+		Tests:      &common.TestSpec{
 			Kind:     TestKind,
 			IsSource: func(file string) bool { return isSupported(file) && IsTestSource(file) },
 			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedExts) },

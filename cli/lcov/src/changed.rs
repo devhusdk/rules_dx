@@ -174,14 +174,17 @@ pub fn all_lines(text: &str) -> BTreeSet<u32> {
     text.lines().zip(1u32..).map(|(_, number)| number).collect()
 }
 
+fn folded(text: &str) -> impl Iterator<Item = char> {
+    text.chars().flat_map(char::to_lowercase)
+}
+
 fn find_key<'input, V>(map: &'input BTreeMap<String, V>, key: &str) -> Option<&'input V> {
     if let Some(value) = map.get(key) {
         return Some(value);
     }
-    let lower = key.to_lowercase();
     let mut matches = map
         .iter()
-        .filter(|&(candidate, _)| candidate.to_lowercase() == lower);
+        .filter(|&(candidate, _)| folded(candidate).eq(folded(key)));
     match (matches.next(), matches.next()) {
         (Some((_, value)), None) => Some(value),
         _ => None,
@@ -223,7 +226,10 @@ pub fn changed_account(
             continue;
         }
         let key = source_key(path);
-        let (Some(lines), Some(hits)) = (find_key(&changed, &key), find_key(&report, &key)) else {
+        let Some(lines) = find_key(&changed, &key) else {
+            continue;
+        };
+        let Some(hits) = find_key(&report, &key) else {
             continue;
         };
         let ignores = match load_source(path) {

@@ -22,7 +22,7 @@ def _kotlin_coverage_runfiles(ctx):
     runner = ctx.toolchains[_KT_TOOLCHAIN_TYPE].jacocorunner
     if runner == None:
         return None
-    return ctx.runfiles(transitive_files = depset(runner.files.to_list()))
+    return ctx.runfiles(transitive_files = runner.files)
 
 _DX_KOTLIN_LIBRARY_PROVIDES = [
     JavaInfo,

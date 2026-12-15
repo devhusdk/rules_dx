@@ -6,7 +6,7 @@ use super::tools::{MISSPELLING, RUFF, TYPOS};
 use crate::split::plan;
 use alloc::collections::BTreeMap;
 use quality_exec::schema::{
-    Convergence, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH, SCRATCH_JSON,
+    CleanReport, Convergence, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH, SCRATCH_JSON,
 };
 use serde_json::json;
 use std::fs;
@@ -461,6 +461,7 @@ fn rustfmt_plans_one_spawn_with_its_base_and_placeholders() {
     let fix = stage.fix.as_ref().unwrap();
     assert_eq!(fix.accept, vec![0i32]);
     assert!(!fix.cell_sources);
+    assert_eq!(fix.clean_report, CleanReport::Blank);
     assert!(!fix.command.argv.contains(&"--check".to_owned()));
     assert_eq!(stage.placeholders, vec!["src/lib.rs"]);
 }

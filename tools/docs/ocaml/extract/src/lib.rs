@@ -313,7 +313,7 @@ fn extension(key: &str, value: &str) -> Extension {
 fn qualified(path: &str) -> String {
     path.split('.')
         .filter(|segment| !segment.is_empty())
-        .map(documentation_ir::escape_id_segment)
+        .map(documentation_ir::escape_segment)
         .collect::<Vec<_>>()
         .join(".")
 }

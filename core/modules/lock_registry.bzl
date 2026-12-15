@@ -168,7 +168,7 @@ LOCK_REGISTRY = {
         "imports": "provides",
         "lock": "terraform.lock.json",
         "manifest": "*.tf",
-        "sources": [],
+        "sources": ["*.tf.json"],
         "state": ".terraform.lock.hcl",
     },
     "uv": {

@@ -1,7 +1,7 @@
 """Python real quality aspects."""
 
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_search_list")
 
 TOOLS = {
     "pydoclint": {
@@ -50,44 +50,42 @@ SHARD_SPECS = {
     },
 }
 
+def ty_search_lines(f, workspace_name):
+    """Returns one transitive source's ty search lines: a tree artifact's search path, or `import<TAB>directory` for each import root above a generated file, the main repository's imports under workspace_name."""
+    if f.is_directory:
+        return f.path if f.short_path.endswith(".install") else f.dirname
+    if f.is_source:
+        return None
+    root = f.root.path
+    parts = [part for part in f.dirname.removeprefix(root).split("/") if part]
+    if len(parts) > 1 and parts[0] == "external":
+        imported = parts[1]
+        base = root + "/external/" + imported
+        parts = parts[2:]
+    else:
+        imported = workspace_name
+        base = root
+    lines = [imported + "\t" + base]
+    for part in parts:
+        imported += "/" + part
+        base += "/" + part
+        lines.append(imported + "\t" + base)
+    return lines
+
 def _ty_hook(target, ctx, _resolved, _capability, _what, _shared):
     if _PyInfo not in target:
         return real_context()
-    transitive = getattr(target[_PyInfo], "transitive_sources", None)
+    info = target[_PyInfo]
+    transitive = getattr(info, "transitive_sources", None)
     if transitive == None:
         return real_context()
-
-    stubs = getattr(target[_PyInfo], "transitive_pyi_files", None)
+    stubs = getattr(info, "transitive_pyi_files", None)
     sources = depset(transitive = [transitive] + ([stubs] if stubs else []))
-    search_dirs = []
-    search_paths = []
-    roots = {}
-
-    # Every directory that holds a generated file, ancestors included, so an
-    # import root is matched by one lookup instead of a scan of every
-    # generated path per import and output root.
-    generated_dirs = {}
-    for f in sources.to_list():
-        if f.is_directory:
-            search_dirs.append(f)
-            search_paths.append(f.path if f.short_path.endswith(".install") else f.dirname)
-        elif not f.is_source:
-            roots[f.root.path] = True
-            d = f.dirname
-            for _ in range(d.count("/") + 1):
-                if not d or d in generated_dirs:
-                    break
-                generated_dirs[d] = True
-                d = d.rpartition("/")[0]
-    listed = {path: True for path in search_paths}
-    for imported in getattr(target[_PyInfo], "imports", depset()).to_list():
-        repo, _, rest = imported.partition("/")
-        for out_root in roots:
-            root = out_root + ("" if repo == ctx.workspace_name else "/external/" + repo) + "/" + rest
-            if root not in listed and root in generated_dirs:
-                listed[root] = True
-                search_paths.append(root)
-    return real_context(early_inputs = search_dirs, resolve_lists = [real_resolve_list(sources, ["py", "pyi"])], options = {"search_paths": search_paths})
+    workspace_name = ctx.workspace_name
+    return real_context(
+        resolve_lists = [real_resolve_list(sources, ["py", "pyi"])],
+        search_lists = [real_search_list(sources, lambda f: ty_search_lines(f, workspace_name), getattr(info, "imports", depset()))],
+    )
 
 HOOK_ORDER = ["ty"]
 

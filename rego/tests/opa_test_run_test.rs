@@ -6,7 +6,8 @@ mod tests {
     use std::process::Command;
 
     fn run(name: &str, filter: Option<&str>) -> (i32, String) {
-        let exe = env::var(format!("{name}_EXE")).expect("executable path");
+        let exe = dx_testing::rlocation(&env::var(format!("{name}_EXE")).expect("executable key"))
+            .expect("executable in the runfiles");
         let key = env::var(format!("{name}_MANIFEST")).expect("manifest key");
         let scratch =
             dx_test_scratch::scratch(&format!("opa_run_{name}_{}", filter.unwrap_or("all")))

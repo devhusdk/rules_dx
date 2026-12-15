@@ -9,6 +9,7 @@ use dx_semver::Version;
 
 use crate::Env;
 use crate::http;
+use crate::run;
 
 const REPORT_LINES: usize = 40;
 
@@ -249,17 +250,14 @@ pub(crate) fn changes_or_failure(
     if success || !changes.is_empty() {
         return changes;
     }
-    let lines: Vec<&str> = output
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .collect();
-    let tail = lines
-        .iter()
-        .skip(lines.len().saturating_sub(5))
-        .copied()
-        .collect::<Vec<_>>()
-        .join(" | ");
+    let tail = run::tail_lines(
+        output
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty()),
+        5,
+    )
+    .join(" | ");
     vec![format!("{tool} failed: {tail}")]
 }
 
@@ -556,6 +554,10 @@ mod tests {
         assert_eq!(
             changes_or_failure(vec![], false, "t", "\nboom\n"),
             vec!["t failed: boom"]
+        );
+        assert_eq!(
+            changes_or_failure(vec![], false, "t", "1\n2\n 3 \n\n4\n5\n6\n"),
+            vec!["t failed: 2 | 3 | 4 | 5 | 6"]
         );
     }
 

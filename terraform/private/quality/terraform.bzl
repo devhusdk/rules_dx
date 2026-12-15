@@ -74,15 +74,15 @@ def _terraform_hook(target, ctx, resolved, capability, what, shared):
         return real_context()
 
     lists = default_files_hook(["tf", "json", "hcl"])(target, ctx, resolved, capability, what, shared).resolve_lists
-    mirror_roots = {}
-    provider_files = []
-    if TerraformModuleInfo in target:
-        for provider in target[TerraformModuleInfo].transitive_providers.to_list():
-            mirror_roots[provider.mirror_root] = True
-            provider_files.extend(provider.files.to_list())
-
+    providers = target[TerraformModuleInfo].providers.values() if TerraformModuleInfo in target else []
+    mirror_roots = {provider.mirror_root: True for provider in providers}
     env = [real_request_tool_env("DX_TERRAFORM_PLUGIN_DIRS", "|".join(sorted(mirror_roots.keys())))]
-    return real_context(early_inputs = provider_files, resolve_lists = lists, env = env, **_preflight_context(ctx))
+    return real_context(
+        transitive_inputs = [provider.files for provider in providers],
+        resolve_lists = lists,
+        env = env,
+        **_preflight_context(ctx)
+    )
 
 HOOK_ORDER = ["terraform", "trivy_config"]
 

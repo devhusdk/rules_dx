@@ -5,7 +5,7 @@ version = "0.0.0"
 edition = "2024"
 
 [lib]
-name = "dx_nested"
+name = "dx_nested_core"
 path = "src/lib.rs"
 
 [dependencies]

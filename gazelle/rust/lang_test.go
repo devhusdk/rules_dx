@@ -132,6 +132,20 @@ func TestGenerateSourceOnlySharedTestModules(t *testing.T) {
 	}
 }
 
+func TestGenerateDoesNotWalkDirectoriesOfAncestorCrate(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "crates/demo/src/lib.rs", "")
+	l := &rustLang{}
+	result := l.GenerateRules(language.GenerateArgs{
+		Config: &config.Config{RepoRoot: root},
+		Dir:    filepath.Join(root, "crates/demo/src/unwalkable"),
+		Rel:    "crates/demo/src/unwalkable",
+	})
+	if len(l.errors) != 0 || len(result.Gen) != 0 || len(result.Empty) != 0 {
+		t.Errorf("errors = %v, gen = %v, empty = %v; want the ancestor-owned directory left unwalked", l.errors, result.Gen, result.Empty)
+	}
+}
+
 func TestGenerateSkipsModulesOfAncestorCrate(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -1023,7 +1037,7 @@ func TestGenerateCargoAPIAndFailures(t *testing.T) {
 	}
 
 	missingManifest := &rustLang{}
-	missingManifest.generateCargo(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "missing"), Rel: "missing"}, nil)
+	missingManifest.generateCargo(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "missing"), Rel: "missing"}, nil, nil)
 	if len(missingManifest.errors) != 1 || !strings.Contains(missingManifest.errors[0].Message, "Cargo.toml") {
 		t.Errorf("missing manifest errors = %v", missingManifest.errors)
 	}
@@ -1038,7 +1052,7 @@ func TestGenerateCargoAPIAndFailures(t *testing.T) {
 
 	member := "[package]\nname = \"app\"\n[dependencies]\nserde.workspace = true\n"
 	generateMember := func(l *rustLang, root, rel string) {
-		l.generateCargo(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, rel), Rel: rel, RegularFiles: []string{"Cargo.toml"}}, nil)
+		l.generateCargo(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, rel), Rel: rel, RegularFiles: []string{"Cargo.toml"}}, nil, nil)
 	}
 	orphan := t.TempDir()
 	fixture.Write(t, orphan, "crates/app/Cargo.toml", member)
@@ -1672,8 +1686,10 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 	fixture.Write(t, root, "BUILD.bazel", "# gazelle:exclude fixtures\n# gazelle:exclude ignored\n# gazelle:exclude *.d\n")
 	fixture.Write(t, root, ".bazelignore", "# comment\nignored\n")
 	fixture.Write(t, root, "fixtures/loose.bzl", "")
-	fixture.Write(t, root, "fixtures/app/BUILD.bazel", "")
+	fixture.Write(t, root, "fixtures/app/BUILD.bazel", "real_source_target(\n    name = \"own\",\n    starlark_srcs = [\"owned.bzl\"],\n)\n")
 	fixture.Write(t, root, "fixtures/app/defs.bzl", "")
+	fixture.Write(t, root, "fixtures/app/owned.bzl", "")
+	fixture.Write(t, root, "fixtures/app/sub/owned.bzl", "")
 	fixture.Write(t, root, "fixtures/app/sub/data.bzl", "")
 	fixture.Write(t, root, "fixtures/app/node_modules/BUILD.bazel", "")
 	fixture.Write(t, root, "fixtures/app/nested/BUILD.bazel", "")
@@ -1699,6 +1715,7 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 		"//fixtures/app:BUILD.bazel",
 		"//fixtures/app:defs.bzl",
 		"//fixtures/app:sub/data.bzl",
+		"//fixtures/app:sub/owned.bzl",
 		"BUILD.bazel",
 		"fixtures/loose.bzl",
 	}

@@ -1,6 +1,5 @@
 """Pure pipeline-construction helpers."""
 
-load(":applicability.bzl", "effective_classes")
 load(":policy.bzl", "CAPABILITIES")
 load(":sources.bzl", "is_workspace_file")
 
@@ -10,28 +9,6 @@ _SKIP_TAGS = ["no-" + capability for capability in CAPABILITIES]
 
 _UPSTREAM_SKIP_PREFIX = "dx:"
 
-def authorize_classes(family_selections, class_to_family):
-    """Expands per-family tool selections into tool to authorizing classes."""
-    family_to_classes = {}
-    for class_id in class_to_family.keys():
-        family_id = class_to_family[class_id]
-        if family_id not in family_to_classes:
-            family_to_classes[family_id] = {}
-        family_to_classes[family_id][class_id] = True
-    authorized = {}
-    for family_id in family_selections.keys():
-        tools = family_selections[family_id]
-        classes = sorted(family_to_classes.get(family_id, {}).keys())
-        for tool in tools:
-            if tool not in authorized:
-                authorized[tool] = {}
-            for c in classes:
-                authorized[tool][c] = True
-    result = {}
-    for tool in authorized.keys():
-        result[tool] = sorted(authorized[tool].keys())
-    return result
-
 def stage_sources(direct_sources, effective_classes):
     """Unions direct-source paths over the effective classes, sorted."""
     seen = {}
@@ -40,32 +17,33 @@ def stage_sources(direct_sources, effective_classes):
             seen[path] = True
     return sorted(seen.keys())
 
-def _unknown_tool_error(authorized, adapters):
-    """Returns the error for an authorized tool missing from the adapter registry, else empty."""
-    for tool in authorized.keys():
-        if tool not in adapters:
-            return "pipeline: unknown tool '" + tool + "': not in the ruleset adapter registry"
+def pipeline_tool_error(family_selections, adapters):
+    """Returns the error pipeline_stages raises for a selected tool missing from the adapter registry, else empty."""
+    for family_id in family_selections:
+        for tool in family_selections[family_id]:
+            if tool not in adapters:
+                return "pipeline: unknown tool '" + tool + "': not in the ruleset adapter registry"
     return ""
 
-def pipeline_tool_error(family_selections, class_to_family, adapters):
-    """Returns the error pipeline_stages raises for a selected tool missing from the adapter registry, else empty."""
-    return _unknown_tool_error(authorize_classes(family_selections, class_to_family), adapters)
-
 def pipeline_stages(target_classes, capability, family_selections, class_to_family, adapters):
-    """Returns the nonempty stages for one target/capability, in ruleset order."""
-    authorized = authorize_classes(family_selections, class_to_family)
-    error = _unknown_tool_error(authorized, adapters)
+    """Returns the nonempty stages for one target/capability, in ruleset order.
+
+    A tool runs on a class when the class's own family selects it and the
+    tool's adapter supports the class for the capability. Runs once per target
+    and capability, so it walks the target's few classes rather than expanding
+    the whole policy over every class and adapter.
+    """
+    error = pipeline_tool_error(family_selections, adapters)
     if error != "":
         fail(error)
-    stages = []
-    for tool in adapters.keys():
-        if tool not in authorized:
-            continue
-        adapter_classes = adapters[tool].get(capability, [])
-        effective = effective_classes(target_classes, adapter_classes, authorized[tool])
-        if len(effective) > 0:
-            stages.append({"classes": effective, "tool": tool})
-    return stages
+    by_tool = {}
+    for class_id in target_classes:
+        for tool in family_selections.get(class_to_family.get(class_id), []):
+            if class_id in adapters[tool].get(capability, []):
+                by_tool.setdefault(tool, {})[class_id] = True
+    if len(by_tool) == 0:
+        return []
+    return [{"classes": sorted(by_tool[tool].keys()), "tool": tool} for tool in adapters if tool in by_tool]
 
 def resolve_pipeline(target_classes, direct_sources, capability, family_selections, class_to_family, adapters):
     """Returns stages with exact source subsets for one target/capability."""
@@ -79,40 +57,6 @@ def resolve_pipeline(target_classes, direct_sources, capability, family_selectio
                 "tool": stage["tool"],
             })
     return resolved
-
-def target_subject_classes(target_classes):
-    """Canonicalizes target classes for custom-rule subject assertions."""
-    seen = {}
-    for class_id in target_classes:
-        seen[class_id] = True
-    return sorted(seen.keys())
-
-def file_subject_paths(direct_sources):
-    """Unions direct-source paths for custom-rule file-subject assertions."""
-    seen = {}
-    for class_id in direct_sources.keys():
-        for path in direct_sources[class_id]:
-            seen[path] = True
-    return sorted(seen.keys())
-
-def depset_subject_paths(depset_lists):
-    """Unions depset test doubles for custom-rule depset assertions."""
-    seen = {}
-    for paths in depset_lists:
-        for path in paths:
-            seen[path] = True
-    return sorted(seen.keys())
-
-def runfiles_subject_paths(checked_paths, runfiles_paths):
-    """Unions runfiles for custom-rule runfiles-subject assertions."""
-    checked = {}
-    for path in checked_paths:
-        checked[path] = True
-    seen = dict(checked)
-    for path in runfiles_paths:
-        if path not in checked:
-            seen[path] = True
-    return sorted(seen.keys())
 
 def aspect_capability_blocked(rule_attr, capability):
     """Reports whether no-<capability> or its upstream marker blocks the aspect."""
@@ -135,7 +79,12 @@ def aspect_direct_maps_or_error(direct_sources, what):
     direct_paths = {}
     path_to_file = {}
     for class_id in direct_sources.keys():
-        files = [f for f in direct_sources[class_id].to_list() if is_workspace_file(f)]
+        files = []
+        for f in direct_sources[class_id].to_list():
+            if type(f) != "File":
+                return ([], {}, {}, {}, what + ": QualitySourcesInfo class '" + class_id + "' holds a non-File member: " + type(f))
+            if is_workspace_file(f):
+                files.append(f)
         if len(files) == 0:
             continue
         direct_files[class_id] = files
@@ -207,7 +156,7 @@ def real_request_tool_env(key, value):
     """Builds one tool env entry of the request document."""
     return {"key": key, "value": value}
 
-def real_request_tool(binary_path = None, config_rel = None, edition = None, files = [], file_lists = [], dep_lists = [], env = [], upstream = [], search_paths = [], dialect = None, path_tools = [], args = [], classpath_lists = []):
+def real_request_tool(binary_path = None, config_rel = None, edition = None, files = [], file_lists = [], dep_lists = [], env = [], upstream = [], search_paths = [], dialect = None, path_tools = [], args = [], classpath_lists = [], search_lists = []):
     """Builds one tool entry of the versioned runner request document."""
     entry = {"env": env, "files": files, "upstream": upstream}
     if file_lists:
@@ -218,6 +167,8 @@ def real_request_tool(binary_path = None, config_rel = None, edition = None, fil
         entry["classpath_lists"] = classpath_lists
     if search_paths:
         entry["search_paths"] = search_paths
+    if search_lists:
+        entry["search_lists"] = search_lists
     if path_tools:
         entry["path_tools"] = path_tools
     if args:

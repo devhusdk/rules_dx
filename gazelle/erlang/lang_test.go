@@ -110,6 +110,19 @@ func TestOwns(t *testing.T) {
 	}
 }
 
+func TestImportsPublishAppName(t *testing.T) {
+	app := rule.NewRule(AppKind, AppTarget)
+	app.SetAttr("srcs", []string{"src/kv_base.erl", "src/kv_base.hrl"})
+	app.SetAttr("app_name", "kv_base")
+	var got []string
+	for _, spec := range NewLanguage().(*erlangLang).Imports(nil, app, nil) {
+		got = append(got, spec.Imp)
+	}
+	if want := []string{"kv_base", "app:kv_base"}; !slices.Equal(got, want) {
+		t.Errorf("Imports = %v, want %v", got, want)
+	}
+}
+
 func TestSymlinkedSrcKeepsErlangApp(t *testing.T) {
 	root := t.TempDir()
 	shared := filepath.Join(root, "shared", "src")
@@ -125,7 +138,16 @@ func TestSymlinkedSrcKeepsErlangApp(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(shared, "demo.erl"), []byte("-module(demo).\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	nested := filepath.Join(root, "nested")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nested, "util.erl"), []byte("-module(util).\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	linktest.Link(t, filepath.Join("..", "..", "shared", "src"), filepath.Join(pkg, SrcDir))
+	linktest.Link(t, filepath.Join("..", "..", "nested"), filepath.Join(shared, "util"))
+	linktest.Link(t, ".", filepath.Join(shared, "loop"))
 	result := NewLanguage().GenerateRules(language.GenerateArgs{
 		Config: &config.Config{RepoRoot: root},
 		Dir:    pkg,
@@ -134,8 +156,8 @@ func TestSymlinkedSrcKeepsErlangApp(t *testing.T) {
 	if len(result.Gen) != 1 || result.Gen[0].Kind() != AppKind {
 		t.Fatalf("generated %d rules, want one %s", len(result.Gen), AppKind)
 	}
-	if got := result.Gen[0].AttrStrings("srcs"); !slices.Equal(got, []string{"src/demo.erl"}) {
-		t.Fatalf("srcs = %v, want [src/demo.erl]", got)
+	if got, want := result.Gen[0].AttrStrings("srcs"), []string{"src/demo.erl", "src/util/util.erl"}; !slices.Equal(got, want) {
+		t.Fatalf("srcs = %v, want %v", got, want)
 	}
 }
 

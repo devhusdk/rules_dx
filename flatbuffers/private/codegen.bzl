@@ -2,12 +2,12 @@
 
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_rust//rust:defs.bzl", "rust_library")
 load("//core:stage.bzl", "check_import_paths")
 load("//core:wrapper.bzl", "dx_quality_sources")
-load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_package_file", "codegen_rust_library_kwargs", "codegen_srcjar", "codegen_tree_file")
+load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_rust_library_kwargs", "codegen_tree_file")
+load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "schema_java_aspect_outputs", "schema_java_library_providers")
 load(":defs.bzl", "FlatBuffersInfo", "resolve_root")
 
 _PRIVATE_ATTRS = {
@@ -122,7 +122,7 @@ FlatBuffersJavaAspectInfo = provider(
     doc = "Java sources and classes generated for one flatbuffers_library closure.",
     fields = {
         "java_info": "JavaInfo of the compiled generated sources of the closure.",
-        "srcjar": "File: srcjar of this library's own schemas.",
+        "srcjar": "File: srcjar of this library's own schemas, or None.",
     },
 )
 
@@ -134,31 +134,20 @@ FlatBuffersJavaStageInfo = provider(
     },
 )
 
-_JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
+def _java_args(ctx, info, tree):
+    return _flatc_args(ctx, ["--java"], False, tree.path, info, info.direct_staged)
 
 def _java_aspect_impl(target, ctx):
-    info = target[FlatBuffersInfo]
-    name = target.label.name
-    tree = ctx.actions.declare_directory("_fbs_java/" + name + "_src")
-    ctx.actions.run(
-        executable = ctx.executable._flatc,
-        toolchain = None,
-        inputs = info.staged,
-        outputs = [tree],
-        arguments = [_flatc_args(ctx, ["--java"], False, tree.path, info, info.direct_staged)],
-        mnemonic = "FlatcJava",
-        progress_message = "flatc --java " + str(target.label),
-    )
-    srcjar = codegen_srcjar(ctx, tree, "_fbs_java/" + name + ".srcjar", "FlatcJavaSrcjar")
-    dep_infos = [dep[FlatBuffersJavaAspectInfo].java_info for dep in ctx.rule.attr.deps]
-    jar = ctx.actions.declare_file("_fbs_java/" + name + ".jar")
-    java_info = java_common.compile(
+    java_info, srcjar = schema_java_aspect_outputs(
         ctx,
-        source_jars = [srcjar],
-        deps = dep_infos + [ctx.attr._runtime[JavaInfo]],
-        output = jar,
-        java_toolchain = ctx.toolchains[_JAVA_TOOLCHAIN].java,
-        javac_opts = ["-Xlint:none", "-nowarn"],
+        target,
+        target[FlatBuffersInfo],
+        FlatBuffersJavaAspectInfo,
+        "_fbs_java",
+        ctx.executable._flatc,
+        _java_args,
+        "FlatcJava",
+        "flatc --java",
     )
     return [FlatBuffersJavaAspectInfo(java_info = java_info, srcjar = srcjar)]
 
@@ -171,21 +160,15 @@ _java_aspect = aspect(
     }),
     required_providers = [FlatBuffersInfo],
     provides = [FlatBuffersJavaAspectInfo],
-    toolchains = [_JAVA_TOOLCHAIN],
+    toolchains = [SCHEMA_JAVA_TOOLCHAIN],
     fragments = ["java"],
 )
 
 def _java_library_impl(ctx):
     _check_deps(ctx, ctx.attr.deps)
-    aspect_infos = [dep[FlatBuffersJavaAspectInfo] for dep in ctx.attr.deps]
-    srcjars = [info.srcjar for info in aspect_infos]
-    java_info = java_common.merge([info.java_info for info in aspect_infos] + [ctx.attr._runtime[JavaInfo]])
-    return [
-        DefaultInfo(files = depset(srcjars)),
-        java_info,
-        dx_quality_sources([], [], str(ctx.label)),
+    return schema_java_library_providers(ctx, "flatbuffers", FlatBuffersJavaAspectInfo) + [
         _stage_info(FlatBuffersJavaStageInfo, ctx.attr.deps),
-    ] + codegen_library_providers(ctx, "flatbuffers", "java", [codegen_package_file(f) for f in srcjars])
+    ]
 
 flatbuffers_java_library = rule(
     implementation = _java_library_impl,

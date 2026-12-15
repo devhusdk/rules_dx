@@ -4,14 +4,14 @@ load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
-load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
+load("//core/quality:policy.bzl", "CAPABILITIES", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_single_file")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "staged_config_rel", "takes_config")
 
-visibility(["//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//zig/...", "@dx_quality//..."])
+visibility(["//android/...", "//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//zig/...", "@dx_quality//..."])
 
 _REAL_TOOL_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 
@@ -327,6 +327,10 @@ def real_resolve_list(files, extensions = [], map_each = None, strip_roots = Non
     """A depset the runner resolves as map_each `workspace<TAB>exec` lines, less the longest strip_roots prefix."""
     return struct(files = files, extensions = extensions, map_each = map_each or _resolve_line, strip_roots = strip_roots)
 
+def real_search_list(values, map_each, keys = None):
+    """A depset the runner reads as search paths: map_each, which may be a closure, makes `path` lines, and `key<TAB>path` lines kept for the strings in the keys depset, in its order."""
+    return struct(values = values, map_each = map_each, keys = keys)
+
 def real_context(
         resolved = None,
         early_inputs = [],
@@ -335,10 +339,12 @@ def real_context(
         reserved = [],
         tool_files = [],
         inputs = [],
+        transitive_inputs = [],
         late_tool_files = [],
         late_inputs = [],
         late_staged = [],
         dep_lists = [],
+        search_lists = [],
         classpath = None,
         upstream = [],
         with_config = None,
@@ -346,7 +352,7 @@ def real_context(
         run_tools = [],
         options = {},
         delegated = False):
-    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs and classpath a real_classpath."""
+    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, transitive_inputs depsets the tool reads in place, unstaged, and classpath a real_classpath."""
     return struct(
         classpath = classpath,
         resolved = resolved,
@@ -356,10 +362,12 @@ def real_context(
         reserved = reserved,
         tool_files = tool_files,
         inputs = inputs,
+        transitive_inputs = transitive_inputs,
         late_tool_files = late_tool_files,
         late_inputs = late_inputs,
         late_staged = late_staged,
         dep_lists = dep_lists,
+        search_lists = search_lists,
         upstream = upstream,
         with_config = with_config,
         env = env,
@@ -416,12 +424,12 @@ def _root_line(root):
         return None
     return root
 
-def _resolve_list(ctx, name, values, map_each):
+def _resolve_list(ctx, name, values, map_each, allow_closure = False):
     """Writes the lines map_each makes from a depset without flattening it."""
     out = ctx.actions.declare_file(name)
     args = ctx.actions.args()
     args.set_param_file_format("multiline")
-    args.add_all(values, map_each = map_each, expand_directories = False, uniquify = True)
+    args.add_all(values, map_each = map_each, expand_directories = False, uniquify = True, allow_closure = allow_closure)
     ctx.actions.write(out, args)
     return out
 
@@ -464,9 +472,13 @@ def real_config(tools, shard_specs, hook_order = [], context_hooks = {}, source_
         tool: spec if "capabilities" in spec else spec | {"capabilities": sorted(REAL_ADAPTERS[tool].keys())}
         for tool, spec in tools.items()
     }
+    shards = {name: _expand_shard(tools, spec) for name, spec in shard_specs.items()}
+    return _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, "")
+
+def _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, merge_error):
     return struct(
         tools = tools,
-        shards = {name: _expand_shard(tools, spec) for name, spec in shard_specs.items()},
+        shards = shards,
         wired = {
             capability: sorted([tool for tool in tools if capability in tools[tool]["capabilities"]])
             for capability in ["format", "lint", "typecheck"]
@@ -477,7 +489,49 @@ def real_config(tools, shard_specs, hook_order = [], context_hooks = {}, source_
         harness_sources = harness_sources,
         toolchain = toolchain,
         check_policy = check_policy,
+        merge_error = merge_error,
     )
+
+_FAMILY_TOOL_FIELDS = ["classes", "shard"]
+
+def _shared_tool_row(spec):
+    """The part of a tool row every family that wires the tool must agree on."""
+    row = {key: value for key, value in spec.items() if key not in _FAMILY_TOOL_FIELDS}
+    if "config" in row:
+        row["config"] = row["config"].label
+    return row
+
+def _merged_tool(rows):
+    """Returns (row, error): one tool's family rows as one row, with the union of their classes."""
+    shared = _shared_tool_row(rows[0])
+    for spec in rows[1:]:
+        if _shared_tool_row(spec) != shared:
+            return (None, "differs between families outside classes and shard")
+    merged = {key: value for key, value in rows[0].items() if key not in _FAMILY_TOOL_FIELDS}
+    if all(["classes" in spec for spec in rows]):
+        merged["classes"] = sorted({class_id: True for spec in rows for class_id in spec["classes"]}.keys())
+    return (merged, "")
+
+def real_merged_config(cfgs, source_recognizers = [], harness_sources = None, toolchain = None, check_policy = False):
+    """Unions family configs: each keeps the shards it expanded, a tool several families wire gets one row with the union of their classes, and no hooks run."""
+    rows = {}
+    shards = {}
+    errors = []
+    for cfg in cfgs:
+        for name, shard in cfg.shards.items():
+            if name in shards:
+                errors.append("real aspects: two families declare shard '" + name + "'")
+            shards[name] = shard
+        for tool, spec in cfg.tools.items():
+            rows.setdefault(tool, []).append(spec)
+    tools = {}
+    for tool in sorted(rows.keys()):
+        (merged, error) = _merged_tool(rows[tool])
+        if error != "":
+            errors.append("real aspects: table tool '" + tool + "' " + error)
+            merged = rows[tool][0]
+        tools[tool] = merged
+    return _config_struct(tools, shards, [], {}, source_recognizers, harness_sources, toolchain, check_policy, errors[0] if errors else "")
 
 def real_in_main_repo(ctx):
     """Propagation predicate that keeps a quality aspect out of external repositories, where it reports nothing."""
@@ -487,24 +541,24 @@ def real_wired_tools(cfg):
     """Maps each capability to the sorted tool names the table wires for it."""
     return {capability: list(tools) for capability, tools in cfg.wired.items()}
 
+_UNPINNED = {capability: support_unpinned_tools(capability) for capability in CAPABILITIES}
+
+def _first_policy_error(cfg, policy, capability, family_ids):
+    for family_id in family_ids:
+        section = policy.families[family_id]
+        error = family_section_error(family_id, capability, getattr(section, capability), section.disabled, cfg.wired[capability], _UNPINNED[capability])
+        if error != "":
+            return error
+    return ""
+
 def real_policy_error(cfg, policy, capability, what):
     """Validates the selected workspace policy for one real capability."""
     if not cfg.check_policy:
         return ""
-    unpinned = support_unpinned_tools(capability)
-    for family_id in sorted(policy.families.keys()):
-        section = policy.families[family_id]
-        error = family_section_error(
-            family_id,
-            capability,
-            getattr(section, capability),
-            section.disabled,
-            cfg.wired[capability],
-            unpinned,
-        )
-        if error != "":
-            return what + ": " + error
-    return ""
+
+    if _first_policy_error(cfg, policy, capability, policy.families) == "":
+        return ""
+    return what + ": " + _first_policy_error(cfg, policy, capability, sorted(policy.families.keys()))
 
 def real_upstream_direct_sources(recognizers, target, ctx):
     """Derives directly owned sources for an ordinary upstream native target."""
@@ -572,11 +626,12 @@ def _real_classify_impl(target, ctx):
     resolved = {}
     failures = {}
     for capability in capabilities:
-        tool_error = pipeline_tool_error(aspect_family_selections(policy, capability), REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+        selections = aspect_family_selections(policy, capability)
+        tool_error = pipeline_tool_error(selections, REAL_ADAPTERS)
         if tool_error != "":
             failures[capability] = tool_error
             continue
-        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, aspect_family_selections(policy, capability), REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, selections, REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
     return [RealClassInfo(direct_files = direct_files, path_to_file = path_to_file, resolved = resolved, failures = failures)]
 
 real_classify_aspect = aspect(
@@ -779,6 +834,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         inputs.append(f)
 
     request_tools = {}
+    search_depsets = {}
     upstream_inputs = []
     upstream_tool_inputs = []
     config_inputs = []
@@ -787,6 +843,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         found = contexts.get(tool)
         file_lists = []
         dep_lists = []
+        search_lists = []
         classpath_lists = []
         binary_path = None
         if tool not in delegated and cfg.tools[tool]["kind"] != "upstream":
@@ -801,6 +858,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             options = found.options
             tool_files.extend(found.tool_files)
             inputs.extend(found.inputs)
+            staged_inputs.extend(found.transitive_inputs)
         config_rel = None
         if tool in configs_by_tool:
             hint = configs_by_tool[tool]
@@ -837,6 +895,20 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                 inputs.append(dep_lists[-1])
                 list_files.append(dep_lists[-1])
                 staged_inputs.append(files)
+            for (index, entry) in enumerate(found.search_lists):
+                prefix = target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-search-" + str(index)
+                listed = _resolve_list(ctx, prefix + ".txt", entry.values, entry.map_each, allow_closure = True)
+                request_list = {"list": listed.path}
+                inputs.append(listed)
+                list_files.append(listed)
+                if entry.keys != None:
+                    keys = _resolve_list(ctx, prefix + "-keys.txt", entry.keys, None)
+                    request_list["keys"] = keys.path
+                    inputs.append(keys)
+                    list_files.append(keys)
+                search_lists.append(request_list)
+                staged_inputs.append(entry.values)
+                search_depsets.setdefault(tool, []).append(entry.values)
             if found.classpath != None:
                 classpath_lists.append(_classpath_list(ctx, target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-classpath.txt", found.classpath))
                 inputs.append(classpath_lists[-1])
@@ -857,6 +929,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             env = tool_env_entries.get(tool, []),
             upstream = [f.path for f in (found.upstream if found != None else [])],
             search_paths = options.get("search_paths", []),
+            search_lists = search_lists,
             path_tools = [_path_tool(helper) for helper in options.get("path_tools", [])],
         )
 
@@ -897,16 +970,18 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         plan_resolves = resolve_pairs.values() if reads_resolves else []
         plan_depsets = resolve_depsets if reads_resolves else []
         search_inputs = []
+        search_values = []
         for tool in stage_tools:
             if (cfg.tools[tool].get("reads_search_paths", False) or cfg.tools[tool].get("reads_staged_names", False)) and contexts.get(tool) != None:
                 search_inputs.extend(contexts[tool].early_inputs)
+                search_values.extend(search_depsets.get(tool, []))
         splits.append(struct(
             shard = shard,
             request_file = request_file,
             plan_inputs = list_files + config_inputs + plan_tool_inputs + plan_sources + plan_resolves + search_inputs,
-            plan_depsets = plan_depsets,
+            plan_depsets = plan_depsets + search_values,
             exec_inputs = exec_inputs,
-            parse_inputs = _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + plan_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values() + search_inputs, resolve_depsets),
+            parse_inputs = _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + plan_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values() + search_inputs, resolve_depsets + search_values),
             groups = groups,
         ))
         return []
@@ -935,6 +1010,8 @@ def real_quality_resource_set(cfg, tools):
 
 def real_tool_table_error(cfg):
     """Validates the real tool table and that a built shard runs every tool capability."""
+    if cfg.merge_error != "":
+        return cfg.merge_error
     error = real_tool_table_shape_error(cfg.tools, cfg.toolchain.files if cfg.toolchain != None else [])
     if error != "":
         return error

@@ -1,6 +1,7 @@
 use super::Answer;
 use crate::resolve::rule_graph::RuleGraph;
 use crate::resolve::{QueryResult, QueryRunner, ResolveError};
+use alloc::sync::Arc;
 use core::cell::RefCell;
 use dx_testing::cli::{graph_rule as rule, strings};
 use std::path::Path;
@@ -99,6 +100,12 @@ fn a_compacted_answer_loads_the_same_graph() {
         rule("//b:t", &["//a:lib", "@@ruby+x//:ruby"], &[]),
         rule("//c:m", &["//a:lib"], &["manual"]),
         rule("@@ruby+x//:ruby", &["//a:lib"], &[]),
+        dx_testing::cli::graph_rule_with_aspect(
+            "//e:subject",
+            &["//e:own.py", "//tool:both"],
+            &["//tool:driver", "//tool:both"],
+            &["manual"],
+        ),
         serde_json::json!({"type": "RULE", "rule": {
             "name": "//d:hashed",
             "ruleClass": "py_library",
@@ -129,6 +136,11 @@ fn a_compacted_answer_loads_the_same_graph() {
     assert_eq!(direct.opt_in, packed.opt_in);
     assert_eq!(direct.release, packed.release);
     assert_eq!(direct.digests, packed.digests);
+    assert_eq!(direct.aspect_only, packed.aspect_only);
+    assert_eq!(
+        direct.aspect_only.get("//e:subject"),
+        Some(&vec![Arc::from("//tool:driver")])
+    );
     assert_eq!(direct.digests.keys().collect::<Vec<_>>(), ["//d:hashed"]);
     assert_eq!(crate::resolve::rule_graph::compact("not json\n"), None);
 }
@@ -150,4 +162,44 @@ fn a_truncated_compacted_answer_is_a_typed_failure() {
             failure: _failure
         })
     ));
+}
+
+#[test]
+fn escaped_strings_and_odd_field_types_read_as_bazel_wrote_them() {
+    let line = r#"{"type": "RULE", "rule": {
+        "name": "//a:test", "ruleClass": "sh_test", "ruleClassKey": 4,
+        "ruleInput": ["//a:in\"q.txt", 7, {"x": [1]}, ["//a:nested"], "//tool:aspect"],
+        "ruleOutput": "//a:not_a_list",
+        "attribute": [
+            {"name": "tags", "type": "STRING_LIST", "stringListValue": ["no-manual", null, "release"]},
+            {"name": "tags", "stringListValue": ["second"]},
+            {"name": "size", "stringValue": 3},
+            {"name": "size", "stringValue": "large"},
+            {"name": "generator_name", "stringValue": "g\\n", "intValue": 2},
+            {"name": "aspect_hints", "type": "LABEL_LIST", "stringListValue": ["//a:in\"q.txt", false],
+             "selectorList": {"elements": [{"entries": [{"label": "//c:x", "stringValue": "//a:picked"}]}]}},
+            {"name": "$aspect", "type": "LABEL", "stringValue": "//tool:aspect"},
+            {"name": 9, "type": "LABEL", "stringValue": "//a:unnamed"}
+        ]}}"#
+        .replace('\n', " ");
+    let records = super::super::records::json_records(&line).expect("records");
+    let [record] = records.as_slice() else {
+        panic!("one record, got {}", records.len());
+    };
+    assert_eq!(record.name, "//a:test");
+    let inputs: Vec<&str> = record.inputs.iter().map(AsRef::as_ref).collect();
+    assert_eq!(inputs, ["//a:in\"q.txt", "//tool:aspect"]);
+    assert_eq!(record.produced, Vec::<String>::new());
+    let kind = record.kind.as_ref().expect("kind");
+    assert_eq!(kind.class, "sh_test");
+    assert_eq!(kind.size.as_deref(), Some("medium"));
+    assert_eq!(kind.tags, strings(&["no-manual", "release"]));
+    assert!(
+        record.manual,
+        "the word manual in no-manual marks it manual"
+    );
+    assert!(record.release);
+    assert_eq!(record.generator.as_deref(), Some("g\\n"));
+    assert_eq!(record.reads, strings(&["//a:in\"q.txt", "//a:picked"]));
+    assert_eq!(record.aspect_only, vec![Arc::<str>::from("//tool:aspect")]);
 }

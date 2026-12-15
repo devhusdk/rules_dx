@@ -12,17 +12,29 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "dx_lsp",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True) + ["//cli/test_wait:dx_test_wait"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/path_core:dx_path_core",
+        "//cli/test_wait:dx_test_wait",
+    ],
 )
 
 rust_test(
     name = "dx_lsp_test",
     size = "small",
     crate = ":dx_lsp",
+    data = ["//tools/testing/process_probe"],
+    env = {
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
+    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + ["//cli/test_wait:dx_test_wait"],
+    ) + [
+        "//cli/path_core:dx_path_core",
+        "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 real_source_target(

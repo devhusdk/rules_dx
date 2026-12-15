@@ -2,6 +2,7 @@
 
 load("//cli/launcher:defs.bzl", "write_native_launcher")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
+load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_support.bzl", "cells_support", "compatible_with")
 load("//core:rlocation.bzl", "runfiles_path")
@@ -118,6 +119,6 @@ def php_bench(name, *, srcs, data = None, env = None, tags = None, **kwargs):
             DX_BENCH_FILES = " ".join(["$(rlocationpath %s)" % bench for bench in srcs]),
             DX_PHPBENCH = "$(rlocationpath %s)" % phar,
         ),
-        tags = list(tags or []) + ([] if "dx-bench" in (tags or []) else ["dx-bench"]),
-        **dict(kwargs, size = kwargs.get("size", "small"))
+        tags = merge_tags(tags, "dx-bench"),
+        **with_default_size(kwargs)
     )

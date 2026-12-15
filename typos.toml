@@ -40,6 +40,7 @@ mis = "mis"
 mak = "mak"
 xdescribe = "xdescribe"
 writeable = "writeable"
+vertica = "vertica"
 
 [files]
 extend-exclude = [

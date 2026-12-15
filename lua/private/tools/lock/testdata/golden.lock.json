@@ -1,7 +1,7 @@
 {
   "ecosystem": "luarocks",
   "inputs": {
-    "app.rockspec": "756f73398d24f9ef0435d2b376f3fe8acc7a09eab66b04c0a560ed16a81b5230"
+    "app.rockspec": "fed7cfbef3311e43723e6b0492da142f3d7870f4553692237197805a62bac688"
   },
   "packages": [
     {

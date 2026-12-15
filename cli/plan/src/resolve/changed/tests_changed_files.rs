@@ -1,6 +1,5 @@
-use super::affected::resolve_affected;
 use super::scope::package_all;
-use super::tests_support::{ROOT_BUILD, change, graph, renamed};
+use super::tests_support::{ROOT_BUILD, change, graph, renamed, resolve_affected};
 use super::types::{AffectedSelection, WidenedScope};
 use crate::resolve::ResolveError;
 use crate::resolve::{FakeQuery, NeverQuery, QueryFailure};

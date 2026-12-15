@@ -6,6 +6,7 @@ load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_srcjar")
+load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "schema_java_compile")
 load("//core/private/testing:providers.bzl", "display_label")
 load("//core/quality:quality_tool.bzl", "quality_tool_executable")
 load(":providers.bzl", "AvroInfo")
@@ -74,8 +75,6 @@ avro_cc_library = rule(
     provides = [CcInfo],
 )
 
-_JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
-
 def _java_library_impl(ctx):
     schemas = depset(transitive = [dep[AvroInfo].transitive_srcs for dep in ctx.attr.deps]).to_list()
     if not schemas:
@@ -94,14 +93,7 @@ def _java_library_impl(ctx):
     )
     srcjar = codegen_srcjar(ctx, tree, ctx.label.name + ".srcjar", "AvroJavaSrcjar")
     runtime = ctx.attr._runtime[JavaInfo]
-    java_info = java_common.compile(
-        ctx,
-        source_jars = [srcjar],
-        deps = [runtime],
-        output = ctx.actions.declare_file(ctx.label.name + ".jar"),
-        java_toolchain = ctx.toolchains[_JAVA_TOOLCHAIN].java,
-        javac_opts = ["-Xlint:none", "-nowarn"],
-    )
+    java_info = schema_java_compile(ctx, srcjar, ctx.label.name + ".jar", [runtime])
     return [
         DefaultInfo(files = depset([srcjar])),
         java_common.merge([java_info, runtime]),
@@ -119,6 +111,6 @@ avro_java_library = rule(
         "_zipper": attr.label(default = Label("@bazel_tools//tools/zip:zipper"), executable = True, cfg = "exec"),
     } | CODEGEN_LIBRARY_ATTRS,
     provides = [JavaInfo],
-    toolchains = [_JAVA_TOOLCHAIN],
+    toolchains = [SCHEMA_JAVA_TOOLCHAIN],
     fragments = ["java"],
 )

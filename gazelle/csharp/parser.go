@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/c_sharp"
@@ -12,9 +13,14 @@ import (
 
 var grammar = sync.OnceValue(func() *ts.Language { return c_sharp.Language() })
 
-func ParseImports(content []byte) []string {
+func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
+	pkg, err := treePackage(tree)
+	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree)}
+}
+
+func treeImports(tree *treesitter.Tree) []string {
 	set := make(map[string]struct{})
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		switch tree.Type(n) {
@@ -57,6 +63,10 @@ func ParseImports(content []byte) []string {
 func ParsePackage(content []byte) (string, error) {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
+	return treePackage(tree)
+}
+
+func treePackage(tree *treesitter.Tree) (string, error) {
 	var names []string
 	collectNamespaces(tree, tree.Root, "", &names)
 	if len(names) > 1 {
@@ -68,9 +78,9 @@ func ParsePackage(content []byte) (string, error) {
 	return names[0], nil
 }
 
-func collectNamespaces(tree *treesitter.Tree, n *treesitter.Node, prefix string, names *[]string) {
+func collectNamespaces(tree *treesitter.Tree, n *treesitter.Node, prefix string, names *[]string) (declaresTypes bool) {
 	if n == nil {
-		return
+		return false
 	}
 	for _, c := range n.Children() {
 		switch tree.Type(c) {
@@ -86,15 +96,21 @@ func collectNamespaces(tree *treesitter.Tree, n *treesitter.Node, prefix string,
 				}
 			}
 			before := len(*names)
-			collectNamespaces(tree, c, full, names)
-			if len(*names) == before && full != "" {
+			direct := collectNamespaces(tree, c, full, names)
+			if full != "" && (direct || len(*names) == before) {
 				*names = append(*names, full)
 			}
-		case "block", "class_declaration", "struct_declaration", "method_declaration":
+		case "class_declaration", "struct_declaration", "interface_declaration", "enum_declaration",
+			"record_declaration", "record_struct_declaration", "delegate_declaration":
+			declaresTypes = true
+		case "block", "method_declaration":
 		default:
-			collectNamespaces(tree, c, prefix, names)
+			if collectNamespaces(tree, c, prefix, names) {
+				declaresTypes = true
+			}
 		}
 	}
+	return declaresTypes
 }
 
 type duplicatePackageError struct{ first string }
@@ -105,9 +121,7 @@ func (e *duplicatePackageError) Error() string {
 
 func errDuplicatePackage(first string) error { return &duplicatePackageError{first: first} }
 
-func DefinesMain(content []byte) bool {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
+func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		if found {
@@ -141,6 +155,7 @@ func DefinesMain(content []byte) bool {
 }
 
 func foldTypeTarget(dotted string) string {
+	dotted, _, _ = strings.Cut(dotted, "<")
 	if IsStdLib(dotted) {
 		return dotted
 	}

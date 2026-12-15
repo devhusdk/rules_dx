@@ -1,5 +1,7 @@
 use super::{command, fix, plan, run_plan, stage, temp};
-use crate::schema::{Capture, Convergence, Plan, Run, Runfiles, SCHEMA_VERSION, SCRATCH, Step};
+use crate::schema::{
+    Capture, CleanReport, Convergence, Plan, Run, Runfiles, SCHEMA_VERSION, SCRATCH, Step,
+};
 use alloc::collections::BTreeMap;
 
 #[test]
@@ -50,6 +52,7 @@ fn plan_and_capture_round_trip() {
     delegated.stages[0].placeholders = vec!["b.toml".to_owned()];
     if let Some(ref mut planned_fix) = delegated.stages[0].fix {
         planned_fix.cell_sources = true;
+        planned_fix.clean_report = CleanReport::FileStates;
         planned_fix.outputs_only = true;
         planned_fix.match_newlines = true;
         planned_fix.quiet_stderr = true;

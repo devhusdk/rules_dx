@@ -2,11 +2,7 @@ name: setup-bazel
 description: Install Bazelisk and point Bazel at its caches.
 inputs:
   local-cache:
-    description: Restore and save the Bazelisk, disk and repository caches in the GitHub cache, for jobs that have no remote cache.
-    required: false
-    default: "false"
-  locate-repository-cache:
-    description: Set the repository-cache-root output.
+    description: Restore and save the disk and repository caches in the GitHub cache, for jobs that have no remote cache.
     required: false
     default: "false"
   free-disk:
@@ -29,10 +25,6 @@ inputs:
     description: Build flags, beyond BAZEL_CONFIG and BB_ARGS, that the job's later dx commands pass, so the dx build configures what they configure and they keep its analysis.
     required: false
     default: ""
-outputs:
-  repository-cache-root:
-    description: The Bazel repository cache directory, set when locate-repository-cache is "true".
-    value: ${{ steps.repo-cache.outputs.path }}
 runs:
   using: composite
   steps:
@@ -186,13 +178,6 @@ runs:
     - name: Start the Bazel server
       shell: bash
       run: bazel info output_base > "$RUNNER_TEMP/dx-output-base" 2>/dev/null &
-    - name: Locate the Bazel repository cache
-      id: repo-cache
-      if: ${{ inputs.locate-repository-cache == 'true' }}
-      shell: bash
-      run: |
-        path="$(bazel info repository_cache)"
-        echo "path=$path" >> "$GITHUB_OUTPUT"
     - name: Build dx and put it on PATH
       if: ${{ inputs.build-dx == 'true' }}
       shell: bash

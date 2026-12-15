@@ -7,6 +7,8 @@ _TRANSITION = str(Label("//haskell/private/toolchain:transition.bzl"))
 
 _TOOLCHAINS = "@dx_haskell_toolchains//lib"
 
+_PARALLEL_MODULES = "--ghc-option=-j4"
+
 def cabal_url(package):
     """Returns the URL of the pinned .cabal revision of a lock package."""
     return "https://hackage.haskell.org/package/{}-{}/revision/{}.cabal".format(
@@ -151,6 +153,7 @@ def _target(kind, name, attrs, deps, tools):
         "deps = " + render_deps(deps),
         "target_compatible_with = HASKELL_COMPATIBLE_WITH",
         "ghc_mingw = ghc_mingw_on_windows()",
+        "cabalopts = " + repr([_PARALLEL_MODULES]),
         "verbose = False",
     ]
     return "{}(\n    name = \"{}\",\n{}\n)\n".format(kind, name, "".join(["    {},\n".format(attr) for attr in attrs]).rstrip("\n"))

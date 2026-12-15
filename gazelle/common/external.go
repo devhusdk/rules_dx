@@ -277,18 +277,6 @@ func ExternalElsewhere(c *config.Config, ecosystem, name string) string {
 	return ""
 }
 
-func ExternalSources(c *config.Config, ecosystem string) []string {
-	idx := inheritedExternal(c)
-	if idx == nil {
-		return nil
-	}
-	var out []string
-	for _, src := range idx.sources[ecosystem] {
-		out = append(out, src.Path)
-	}
-	return out
-}
-
 type externalCacheKey struct {
 	eco  string
 	path string

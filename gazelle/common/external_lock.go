@@ -150,12 +150,3 @@ func (m *lockManifest) separators() string {
 	}
 	return `/.\`
 }
-
-func lockEcosystems() []string {
-	var out []string
-	for _, e := range lockRegistry {
-		out = append(out, e.Ecosystem)
-	}
-	sort.Strings(out)
-	return out
-}

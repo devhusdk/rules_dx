@@ -1178,8 +1178,8 @@ filegroup(name = "other")
 	if got := empties(MergeStaleOwned(file, gen, kinds, nil)); got != want {
 		t.Errorf("MergeStaleOwned(nil) empties = %q, want %q", got, want)
 	}
-	if got := empties(MergeStale(file, gen, kinds)); got != want {
-		t.Errorf("MergeStale empties = %q, want %q", got, want)
+	if got := empties(MergeStaleOwned(file, gen, kinds, nil)); got != want {
+		t.Errorf("MergeStaleOwned empties = %q, want %q", got, want)
 	}
 }
 
@@ -1194,9 +1194,9 @@ dot_library(name = "stale", srcs = ["gone.dot"])
 		t.Fatal(err)
 	}
 	kinds := map[string]rule.KindInfo{dotKind: LibraryKindInfo()}
-	result := MergeStale(file, language.GenerateResult{}, kinds)
+	result := MergeStaleOwned(file, language.GenerateResult{}, kinds, nil)
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "stale" {
-		t.Errorf("MergeStale empties = %v, want only the stale rule", result.Empty)
+		t.Errorf("MergeStaleOwned empties = %v, want only the stale rule", result.Empty)
 	}
 }
 
@@ -1214,9 +1214,9 @@ dot_library(name = "stale", srcs = ["gone.dot"])
 		t.Fatal(err)
 	}
 	kinds := map[string]rule.KindInfo{dotKind: LibraryKindInfo()}
-	result := MergeStale(file, language.GenerateResult{}, kinds)
+	result := MergeStaleOwned(file, language.GenerateResult{}, kinds, nil)
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "stale" {
-		t.Errorf("MergeStale empties = %v, want only the stale rule", result.Empty)
+		t.Errorf("MergeStaleOwned empties = %v, want only the stale rule", result.Empty)
 	}
 }
 

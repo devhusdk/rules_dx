@@ -45,7 +45,7 @@ func TestUnresolvedImportNamesIgnoreDirective(t *testing.T) {
 			want: `py: //app: unresolved import "x"; add a library; or add "# gazelle:dx_ignore_import py x" to app/BUILD.bazel`},
 	}
 	for _, tc := range cases {
-		if got := UnresolvedImport(tc.c, "py", tc.from, "x", "add a library"); got != tc.want {
+		if got := UnresolvedImportError(tc.c, "py", tc.from, "x", "add a library").Message; got != tc.want {
 			t.Errorf("%s: UnresolvedImport =\n%s\nwant\n%s", tc.name, got, tc.want)
 		}
 	}
@@ -68,7 +68,7 @@ func TestAmbiguousImportNamesResolveDirective(t *testing.T) {
 			want: `py: //app: ambiguous import "x" resolves to //a:x, //b:x; add "# gazelle:resolve py x <label>" to app/BUILD.bazel`},
 	}
 	for _, tc := range cases {
-		if got := AmbiguousImport(tc.c, "py", tc.from, "x", "//a:x, //b:x"); got != tc.want {
+		if got := AmbiguousImportError(tc.c, "py", tc.from, "x", "//a:x, //b:x").Message; got != tc.want {
 			t.Errorf("%s: AmbiguousImport =\n%s\nwant\n%s", tc.name, got, tc.want)
 		}
 	}
@@ -119,7 +119,7 @@ func TestImportErrorsCarryKindImportAndFix(t *testing.T) {
 	wantUnresolved := GenerationError{
 		Language: "py",
 		Package:  InPackage("app"),
-		Message:  UnresolvedImport(c, "py", from, "x", "add a library"),
+		Message:  UnresolvedImportError(c, "py", from, "x", "add a library").Message,
 		Kind:     KindUnresolvedImport,
 		Import:   "x",
 		Fix:      Fix{File: "app/BUILD.bazel", Directive: "# gazelle:dx_ignore_import py x"},
@@ -132,7 +132,7 @@ func TestImportErrorsCarryKindImportAndFix(t *testing.T) {
 	wantAmbiguous := GenerationError{
 		Language: "py",
 		Package:  InPackage("app"),
-		Message:  AmbiguousImport(c, "py", from, "x", "//a:x, //b:x"),
+		Message:  AmbiguousImportError(c, "py", from, "x", "//a:x, //b:x").Message,
 		Kind:     KindAmbiguousImport,
 		Import:   "x",
 		Fix:      Fix{File: "app/BUILD.bazel", Directive: "# gazelle:resolve py x <label>"},

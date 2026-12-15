@@ -119,7 +119,7 @@ func TestConfigureExternalDiscoveryAndInheritance(t *testing.T) {
 	if errs := ConfigureExternal(child, "mod/sub", nil); errs != nil {
 		t.Fatal(errs)
 	}
-	if got := ExternalSources(child, "go"); !slices.Equal(got, []string{"mod/go.mod"}) {
+	if got := externalSources(child, "go"); !slices.Equal(got, []string{"mod/go.mod"}) {
 		t.Errorf("inherited sources = %v", got)
 	}
 
@@ -132,7 +132,7 @@ func TestConfigureExternalDiscoveryAndInheritance(t *testing.T) {
 	if errs := ConfigureExternal(off, "mod/off", directiveFile(t, "mod/off", "# gazelle:dx_external go off\n")); errs != nil {
 		t.Fatal(errs)
 	}
-	if got := ExternalSources(off, "go"); got != nil {
+	if got := externalSources(off, "go"); got != nil {
 		t.Errorf("off kept %v", got)
 	}
 
@@ -141,7 +141,7 @@ func TestConfigureExternalDiscoveryAndInheritance(t *testing.T) {
 	if errs != nil {
 		t.Fatal(errs)
 	}
-	if got := ExternalSources(multi, "maven"); !slices.Equal(got, []string{"third_party/a.json", "third_party/b.json"}) {
+	if got := externalSources(multi, "maven"); !slices.Equal(got, []string{"third_party/a.json", "third_party/b.json"}) {
 		t.Errorf("repeated lines = %v", got)
 	}
 	if got, _ := ExternalLabels(multi, "maven", "org.other.Thing"); labelStrings(got) != "@hub//:org_other_lib" {
@@ -152,10 +152,10 @@ func TestConfigureExternalDiscoveryAndInheritance(t *testing.T) {
 	if errs := ConfigureExternal(replaced, "jvm/sub", directiveFile(t, "jvm/sub", "# gazelle:dx_external maven third_party/b.json\n")); errs != nil {
 		t.Fatal(errs)
 	}
-	if got := ExternalSources(replaced, "maven"); !slices.Equal(got, []string{"third_party/b.json"}) {
+	if got := externalSources(replaced, "maven"); !slices.Equal(got, []string{"third_party/b.json"}) {
 		t.Errorf("replaced sources = %v", got)
 	}
-	if got := ExternalSources(multi, "maven"); len(got) != 2 {
+	if got := externalSources(multi, "maven"); len(got) != 2 {
 		t.Errorf("replacement mutated the parent: %v", got)
 	}
 }
@@ -563,4 +563,16 @@ func TestExternalToolReposAreNotCandidatesForWorkspaceImports(t *testing.T) {
 	if got, _ := ExternalLabels(toolOwn, "maven", "com.google.common.collect.ImmutableList"); labelStrings(got) != "@tool_maven//:com_google_guava_guava" {
 		t.Errorf("tool package resolves to %q, want its own repo", labelStrings(got))
 	}
+}
+
+func externalSources(c *config.Config, ecosystem string) []string {
+	idx := inheritedExternal(c)
+	if idx == nil {
+		return nil
+	}
+	var out []string
+	for _, src := range idx.sources[ecosystem] {
+		out = append(out, src.Path)
+	}
+	return out
 }

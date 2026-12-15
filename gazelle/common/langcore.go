@@ -99,23 +99,6 @@ func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 	return nil
 }
 
-func RuleNamesOfKind(file *rule.File, other []*rule.Rule, kind string) map[string]bool {
-	names := make(map[string]bool)
-	if file != nil {
-		for _, r := range file.Rules {
-			if r.Kind() == kind {
-				names[r.Name()] = true
-			}
-		}
-	}
-	for _, r := range other {
-		if r.Kind() == kind {
-			names[r.Name()] = true
-		}
-	}
-	return names
-}
-
 func CustomRunnerTests(file *rule.File, other []*rule.Rule, kind, defaultRunner string) map[string]bool {
 	names := make(map[string]bool)
 	check := func(r *rule.Rule) {
@@ -132,10 +115,6 @@ func CustomRunnerTests(file *rule.File, other []*rule.Rule, kind, defaultRunner 
 		check(r)
 	}
 	return names
-}
-
-func MergeStale(file *rule.File, result language.GenerateResult, kinds map[string]rule.KindInfo) language.GenerateResult {
-	return MergeStaleOwned(file, result, kinds, nil)
 }
 
 func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[string]rule.KindInfo, owns func(*rule.Rule) bool) language.GenerateResult {

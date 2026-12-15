@@ -90,18 +90,6 @@ func TestCheckClaims(t *testing.T) {
 	}
 }
 
-func TestRuleNamesOfKind(t *testing.T) {
-	if got := RuleNamesOfKind(nil, nil, "plain"); len(got) != 0 {
-		t.Errorf("RuleNamesOfKind(nil) = %v, want empty", got)
-	}
-	f := rule.EmptyFile("BUILD.bazel", "")
-	f.Rules = append(f.Rules, rule.NewRule("plain", "a"), rule.NewRule("k", "b"))
-	got := RuleNamesOfKind(f, []*rule.Rule{rule.NewRule("plain", "c")}, "plain")
-	if want := map[string]bool{"a": true, "c": true}; !reflect.DeepEqual(got, want) {
-		t.Errorf("RuleNamesOfKind = %v, want %v", got, want)
-	}
-}
-
 func normalizeJSSpec(spec string) string {
 	var set RefSet
 	set.Add(spec)

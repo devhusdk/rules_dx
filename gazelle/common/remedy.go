@@ -15,10 +15,6 @@ func BuildFilePath(c *config.Config, pkg string) string {
 	return manifestPath(pkg, name)
 }
 
-func UnresolvedImport(c *config.Config, lang string, from label.Label, name, hint string) string {
-	return UnresolvedImportError(c, lang, from, name, hint).Message
-}
-
 func UnresolvedImportError(c *config.Config, lang string, from label.Label, name, hint string) GenerationError {
 	file := BuildFilePath(c, from.Pkg)
 	directive := fmt.Sprintf("# gazelle:dx_ignore_import %s %s", lang, name)
@@ -31,10 +27,6 @@ func UnresolvedImportError(c *config.Config, lang string, from label.Label, name
 		Import: name,
 		Fix:    Fix{File: file, Directive: directive},
 	}
-}
-
-func AmbiguousImport(c *config.Config, lang string, from label.Label, name, matches string) string {
-	return AmbiguousImportError(c, lang, from, name, matches).Message
 }
 
 func AmbiguousImportError(c *config.Config, lang string, from label.Label, name, matches string) GenerationError {

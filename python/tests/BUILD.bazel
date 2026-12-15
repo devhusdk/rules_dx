@@ -11,6 +11,7 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":dep_group_tests.bzl", "dep_group_tests")
 load(":exec_python_version_tests.bzl", "exec_python_version_test", "exec_tool", "python_version_probe")
+load(":exec_tools_tests.bzl", "py_exec_tools_toolchain_test", "resolved_py_exec_tools_toolchain")
 load(":runtime_tests.bzl", "python_runtime_unit_tests")
 load(":sdist_cargo_vendor.bzl", "parse_cargo_lock", "parse_uv_lock_sdist")
 load(":soabi_tests.bzl", "resolved_py_cc_toolchain", "soabi_resolution_tests", "soabi_test")
@@ -91,6 +92,16 @@ resolved_py_cc_toolchain(
     name = "resolved_py_cc_toolchain",
 )
 
+resolved_py_exec_tools_toolchain(
+    name = "resolved_py_exec_tools_toolchain",
+)
+
+py_exec_tools_toolchain_test(
+    name = "py_exec_tools_toolchain_test",
+    size = "small",
+    target_under_test = ":resolved_py_exec_tools_toolchain",
+)
+
 python_runtime_unit_tests(name = "runtime_unit")
 
 rust_test(
@@ -137,6 +148,7 @@ real_source_target(
         "sdist_cargo_vendor_extension.bzl",
         "soabi_tests.bzl",
         "exec_python_version_tests.bzl",
+        "exec_tools_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],

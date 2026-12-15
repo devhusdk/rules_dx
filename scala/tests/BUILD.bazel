@@ -3,6 +3,7 @@ load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//scala/private:validate.bzl", "scala_scalacopts_with_warnings_as_errors")
 load("//scala/private/toolchain:config_extension.bzl", "scala_version_ok")
+load(":scalac_check_tests.bzl", "scalac_check_scalatest_test")
 load(":toolchain_tests.bzl", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_third_version_tests", "scala_unused_not_downgraded_tests")
 load(":wartremover_version_tests.bzl", "wartremover_version_tests")
 
@@ -92,6 +93,18 @@ scala_stats_file_off_tests(
 
 wartremover_version_tests(name = "wartremover_version_test")
 
+[
+    scalac_check_scalatest_test(
+        name = "scalac_check_scalatest_%s_test" % name,
+        size = "small",
+        target = target,
+    )
+    for name, target in [
+        ("greet", "//scala/tests/fixtures/adopt_scala/greet:greet_test"),
+        ("solo", "//scala/tests/fixtures/adopt_scala/solo:pure_test"),
+    ]
+]
+
 scala_unused_not_downgraded_tests(name = "unused_not_downgraded_test")
 
 scala_testing_toolchain_tests(
@@ -109,6 +122,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "scalac_check_tests.bzl",
         "toolchain_tests.bzl",
         "wartremover_version_tests.bzl",
         "scala_aspects.bzl",

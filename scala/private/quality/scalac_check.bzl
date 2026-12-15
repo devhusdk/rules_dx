@@ -137,6 +137,19 @@ def scalac_toolchain_jars(toolchain):
         scala3 = scala3,
     )
 
+def _implicit_jars(attrs):
+    """The compile jars rules_scala adds outside deps: scala_test's ScalaTest classpath.
+
+    rules_scala's phase_collect_jars_scalatest compiles a scala_test against
+    its private _scalatest attribute, so a test that lists no ScalaTest dep
+    still builds. The check treats these jars like the Scala library jars:
+    on the classpath, direct for the dependency analyzer, never an unused dep.
+    """
+    scalatest = getattr(attrs, "_scalatest", None)
+    if scalatest == None or JavaInfo not in scalatest:
+        return []
+    return [scalatest[JavaInfo].transitive_compile_time_jars]
+
 def _scala_plugin_jars(targets):
     return [depset(transitive = [t[JavaInfo].transitive_runtime_jars]) if JavaInfo in t else t.files for t in targets]
 
@@ -161,11 +174,12 @@ def _scalac_check(target, ctx, attrs):
     if [o for o in options if "$(" in o]:
         return []
     deps = [d for d in getattr(attrs, "deps", []) if JavaInfo in d]
-    classpath = depset(transitive = [d[JavaInfo].transitive_compile_time_jars for d in deps] + [jars.library])
+    library = depset(transitive = [jars.library] + _implicit_jars(attrs))
+    classpath = depset(transitive = [d[JavaInfo].transitive_compile_time_jars for d in deps] + [library])
     plugin_targets = list(toolchain.plugins) + list(getattr(attrs, "plugins", []))
     plugin_jars = depset(transitive = _scala_plugin_jars(plugin_targets))
 
-    analyzer = None if jars.scala3 else _analyzer(target, ctx, attrs, jars.library)
+    analyzer = None if jars.scala3 else _analyzer(target, ctx, attrs, library)
     analyzer_jars = analyzer.jars if analyzer else depset()
 
     log = ctx.actions.declare_file("dx_scalac/%s.json" % target.label.name)
@@ -195,7 +209,7 @@ def _scalac_check(target, ctx, attrs):
         resource_set = dx_heavy_resources,
         toolchain = None,
     )
-    unused_deps = [unused_deps_map(target, ctx, attrs, [jars.library])] if analyzer and "dx-keep" not in attrs.tags else []
+    unused_deps = [unused_deps_map(target, ctx, attrs, [library])] if analyzer and "dx-keep" not in attrs.tags else []
     return [JvmCheckInfo(log = log, tool = "scalac", unused_deps = unused_deps)]
 
 def _scalac_check_impl(target, ctx):

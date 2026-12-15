@@ -1,8 +1,7 @@
-use super::scope::{is_pattern, local_label, matches_scope};
+use super::scope::{is_pattern, local_label};
 use super::{RuleDigests, RuleGraph, UNCHECKED_KINDS};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_path::label::{Label, Repo};
-use std::collections::HashSet;
 
 impl RuleGraph {
     #[must_use]
@@ -177,40 +176,5 @@ impl RuleGraph {
             })
             .collect();
         self.keep(rules, |rule| !self.manual.contains(rule))
-    }
-
-    #[inline]
-    pub fn top_level(&self, scopes: &[String]) -> Vec<String> {
-        let selected: HashSet<&str> = self
-            .inputs
-            .keys()
-            .map(String::as_str)
-            .filter(|rule| {
-                let exact = scopes.iter().any(|scope| scope == rule);
-                let matched = scopes.iter().any(|scope| matches_scope(scope, rule));
-                matched && (exact || !self.manual.contains(*rule))
-            })
-            .collect();
-        let mut covered: HashSet<&str> = HashSet::new();
-        let mut pending: Vec<&str> = selected.iter().copied().collect();
-        let mut seen: HashSet<&str> = HashSet::new();
-        while let Some(label) = pending.pop() {
-            if !seen.insert(label) {
-                continue;
-            }
-            for input in self.inputs.get(label).into_iter().flatten() {
-                if **input != *label && selected.contains(&**input) {
-                    let _unused = covered.insert(input);
-                }
-                pending.push(input);
-            }
-        }
-        let mut top: Vec<String> = selected
-            .into_iter()
-            .filter(|rule| !covered.contains(rule))
-            .map(str::to_owned)
-            .collect();
-        top.sort();
-        top
     }
 }

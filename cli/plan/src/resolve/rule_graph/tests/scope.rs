@@ -66,32 +66,6 @@ fn declared_by_finds_named_and_generated_labels() {
 }
 
 #[test]
-fn top_level_drops_rules_another_selected_rule_uses() {
-    let graph = graph(&[
-        rule("//a:lib", &["//a:a.py"], &[]),
-        rule("//a:mid", &["//a:lib"], &[]),
-        rule("//a:bin", &["//a:mid"], &[]),
-    ]);
-    assert_eq!(graph.top_level(&strings(&["//a/..."])), ["//a:bin"]);
-    assert_eq!(
-        graph.top_level(&strings(&["//a:lib", "//a:mid"])),
-        ["//a:mid"]
-    );
-}
-
-#[test]
-fn top_level_keeps_independent_rules() {
-    let graph = graph(&[
-        rule("//a:one", &["//a:one.py"], &[]),
-        rule("//a:two", &["//a:two.py"], &[]),
-    ]);
-    assert_eq!(
-        graph.top_level(&strings(&["//a:all"])),
-        ["//a:one", "//a:two"]
-    );
-}
-
-#[test]
 fn buildable_drops_manual_rules_unless_named_but_keeps_opt_in_rules() {
     let graph = graph(&[
         rule("//a:lib", &[], &[]),
@@ -137,20 +111,7 @@ fn still_selects_drops_manual_rules_but_keeps_opt_in_rules() {
 }
 
 #[test]
-fn top_level_drops_manual_rules_unless_named() {
-    let graph = graph(&[
-        rule("//a:one", &[], &[]),
-        rule("//a:hand", &[], &["manual"]),
-    ]);
-    assert_eq!(graph.top_level(&strings(&["//a/..."])), ["//a:one"]);
-    assert_eq!(
-        graph.top_level(&strings(&["//a/...", "//a:hand"])),
-        ["//a:hand", "//a:one"]
-    );
-}
-
-#[test]
-fn opt_in_all_hosts_lint_rules_are_affected_but_top_level_only_when_named() {
+fn opt_in_all_hosts_lint_rules_are_affected() {
     let graph = graph(&[
         rule("//a:lib", &[], &[]),
         rule("//a:lib_lint_test", &["//a:lib"], &[]),
@@ -167,10 +128,6 @@ fn opt_in_all_hosts_lint_rules_are_affected_but_top_level_only_when_named() {
             "//a:lib_lint_test",
             "//a:lib_linux_arm64_lint_test"
         ]
-    );
-    assert_eq!(
-        graph.top_level(&strings(&["//a/...", "//a:lib_linux_arm64_lint_test"])),
-        ["//a:lib_lint_test", "//a:lib_linux_arm64_lint_test"]
     );
 }
 

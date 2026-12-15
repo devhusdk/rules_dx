@@ -163,6 +163,14 @@ pub(super) fn edited_build_targets(
     dx_module_bazel::build_edit::edited_targets(old, &head)
 }
 
+pub(super) fn edits_only_targets(path: &str, workspace: &Path, base: &Baseline) -> bool {
+    let Some(old) = base.builds.get(path) else {
+        return false;
+    };
+    std::fs::read_to_string(workspace.join(path))
+        .is_ok_and(|head| dx_module_bazel::build_edit::edits_only_targets(old, &head))
+}
+
 pub(super) fn is_lock_input(path: &str, hubs: &[Hub]) -> bool {
     let name = file_name_of(path);
     (Path::new(name)

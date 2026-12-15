@@ -1,5 +1,5 @@
 use super::RuleGraph;
-use super::scope::{apparent_repo_matches, is_pattern, matches_scope};
+use super::scope::{Scopes, apparent_repo_matches, is_pattern, matches_scope};
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -13,8 +13,8 @@ pub struct Chain {
 impl RuleGraph {
     #[must_use]
     #[inline]
-    pub fn affected(&self, scopes: &[String]) -> Vec<String> {
-        self.keep(self.reach(scopes), |_| true)
+    pub fn affected<'a>(&'a self, scopes: impl Into<Scopes<'a>>) -> Vec<String> {
+        self.keep(self.reach(scopes.into()), |_| true)
     }
 
     #[must_use]
@@ -25,9 +25,14 @@ impl RuleGraph {
 
     #[must_use]
     #[inline]
-    pub fn chains(&self, scopes: &[String], wanted: &[String]) -> BTreeMap<String, Chain> {
+    pub fn chains<'a>(
+        &'a self,
+        scopes: impl Into<Scopes<'a>>,
+        wanted: &[String],
+    ) -> BTreeMap<String, Chain> {
+        let scopes = scopes.into();
         let mut roots: BTreeMap<&str, &str> = BTreeMap::new();
-        for scope in scopes {
+        for scope in scopes.targets() {
             let exact = self
                 .users
                 .get_key_value(scope.as_str())
@@ -41,11 +46,7 @@ impl RuleGraph {
                 let _kept = roots.entry(label.as_str()).or_insert(scope.as_str());
             }
         }
-        let patterns: Vec<&str> = scopes
-            .iter()
-            .map(String::as_str)
-            .filter(|scope| is_pattern(scope))
-            .collect();
+        let patterns: Vec<&str> = scopes.patterns().collect();
         for rule in self.inputs.keys() {
             if let Some(pattern) = patterns.iter().find(|scope| matches_scope(scope, rule)) {
                 let _kept = roots.entry(rule.as_str()).or_insert(pattern);
@@ -100,14 +101,15 @@ impl RuleGraph {
         label: &str,
         kind: impl Fn(&str) -> bool,
     ) -> Vec<String> {
-        self.keep(self.reach(&self.seeds_for(label)), |rule| {
+        let seeds = self.seeds_for(label);
+        self.keep(self.reach(Scopes::from(&seeds)), |rule| {
             self.kinds.get(rule).is_some_and(|class| kind(class))
         })
     }
 
     #[must_use]
     #[inline]
-    pub fn deployments(&self, scopes: &[String]) -> Vec<String> {
+    pub fn deployments<'a>(&'a self, scopes: impl Into<Scopes<'a>>) -> Vec<String> {
         let mut rules = self.reached_of_kind(scopes, |kind| kind == "deployment");
         rules.retain(|rule| self.release.contains(rule));
         rules
@@ -141,14 +143,10 @@ impl RuleGraph {
         rules
     }
 
-    pub(super) fn reach<'a>(&'a self, scopes: &'a [String]) -> HashSet<&'a str> {
+    pub(super) fn reach<'a>(&'a self, scopes: Scopes<'a>) -> HashSet<&'a str> {
         let mut pending: Vec<&str> = Vec::new();
-        let patterns: Vec<&str> = scopes
-            .iter()
-            .map(String::as_str)
-            .filter(|scope| is_pattern(scope))
-            .collect();
-        for scope in scopes {
+        let patterns: Vec<&str> = scopes.patterns().collect();
+        for scope in scopes.targets() {
             if self.users.contains_key(scope.as_str()) {
                 pending.push(scope);
             }
@@ -192,12 +190,12 @@ impl RuleGraph {
         seen
     }
 
-    pub(crate) fn reached_of_kind(
-        &self,
-        seeds: &[String],
+    pub(crate) fn reached_of_kind<'a>(
+        &'a self,
+        seeds: impl Into<Scopes<'a>>,
         kind: impl Fn(&str) -> bool,
     ) -> Vec<String> {
-        self.keep(self.reach(seeds), |rule| {
+        self.keep(self.reach(seeds.into()), |rule| {
             self.kinds.get(rule).is_some_and(|class| kind(class))
         })
     }
@@ -262,6 +260,6 @@ impl RuleGraph {
     }
 
     pub(crate) fn users_of<'a>(&'a self, owners: &'a [String]) -> HashSet<&'a str> {
-        self.reach(owners)
+        self.reach(owners.into())
     }
 }

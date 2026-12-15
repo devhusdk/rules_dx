@@ -1,5 +1,6 @@
 use super::{graph, sample};
-use crate::resolve::rule_graph::RuleGraph;
+use crate::resolve::rule_graph::{RuleGraph, Scopes};
+use alloc::collections::BTreeSet;
 use dx_testing::cli::{graph_rule as rule, graph_rule_of_kind, strings};
 use std::collections::HashSet;
 
@@ -113,14 +114,20 @@ fn reach_finds_plain_label_seeds_and_expands_patterns() {
         rule("//c:t", &["//a:t"], &[]),
     ]);
     assert_eq!(
-        graph.reach(&strings(&["//b:leaf"])),
+        graph.reach(Scopes::from(&strings(&["//b:leaf"]))),
         HashSet::from(["//b:leaf"])
     );
     let users_of_lib = HashSet::from(["//a:lib", "//a:t", "//c:t"]);
-    assert_eq!(graph.reach(&strings(&["//a:lib"])), users_of_lib);
-    assert_eq!(graph.reach(&strings(&["//a:all"])), users_of_lib);
     assert_eq!(
-        graph.reach(&strings(&["//a/..."])),
+        graph.reach(Scopes::from(&strings(&["//a:lib"]))),
+        users_of_lib
+    );
+    assert_eq!(
+        graph.reach(Scopes::from(&strings(&["//a:all"]))),
+        users_of_lib
+    );
+    assert_eq!(
+        graph.reach(Scopes::from(&strings(&["//a/..."]))),
         HashSet::from(["//a:lib", "//a:t", "//a/sub:x", "//c:t"])
     );
 }
@@ -344,4 +351,29 @@ fn chains_start_at_the_rules_a_pattern_selects() {
     assert_eq!(chains["//a:lib"].path, strings(&["//a:lib"]));
     assert_eq!(chains["//b:t"].path, strings(&["//a:lib", "//b:t"]));
     assert_eq!(chains["//b:t"].origin, "//a:all");
+}
+
+#[test]
+fn exact_scopes_take_a_rule_named_like_a_pattern_as_that_rule() {
+    let graph = graph(&[
+        rule("//a:lib", &["//a:a.txt"], &[]),
+        graph_rule_of_kind("//a:all", "test_suite", &["//a:t"], &[]),
+        graph_rule_of_kind("//a:t", "sh_test", &["//a:lib"], &[]),
+        rule("//b:bin", &["//a:lib"], &[]),
+        rule("//c:uses_suite", &["//a:all"], &[]),
+    ]);
+    let targets = strings(&["//a:all"]);
+    let exact = BTreeSet::from(["//a:all".to_owned()]);
+    let named = Scopes::new(&targets, &exact);
+    assert_eq!(graph.affected(named), ["//a:all", "//c:uses_suite"]);
+    assert_eq!(graph.own_sources(named), ["//a:all"]);
+    assert_eq!(graph.chains(named, &strings(&["//a:lib"])).len(), 0);
+    assert_eq!(
+        graph.chains(named, &strings(&["//c:uses_suite"]))["//c:uses_suite"].origin,
+        "//a:all"
+    );
+    assert_eq!(
+        graph.affected(&targets),
+        ["//a:all", "//a:lib", "//a:t", "//b:bin", "//c:uses_suite"]
+    );
 }

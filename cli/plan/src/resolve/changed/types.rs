@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 
-use crate::resolve::RuleGraph;
+use crate::resolve::{RuleGraph, Scopes};
 
 pub(super) const ROOT_MODULE: &str = "MODULE.bazel";
 
@@ -27,9 +27,18 @@ pub struct AspectWidening {
 #[derive(Debug)]
 pub struct AffectedSelection {
     pub aspect_widened: Vec<AspectWidening>,
+    pub exact: BTreeSet<String>,
     pub graph: Option<RuleGraph>,
     pub targets: Vec<String>,
     pub widened: Vec<WidenedScope>,
+}
+
+impl AffectedSelection {
+    #[must_use]
+    #[inline]
+    pub fn scopes(&self) -> Scopes<'_> {
+        Scopes::new(&self.targets, &self.exact)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

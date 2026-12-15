@@ -156,6 +156,12 @@ fn a_changed_rule_named_all_reaches_its_users_not_its_package() {
     );
     assert_eq!(selection.targets, strings(&["//cfg:all"]));
     assert!(selection.widened.is_empty(), "{:?}", selection.widened);
+    assert_eq!(selection.exact, BTreeSet::from(["//cfg:all".to_owned()]));
+    let graph = selection.graph.as_ref().expect("graph");
+    assert_eq!(
+        graph.affected(selection.scopes()),
+        strings(&["//app:lib", "//cfg:all"])
+    );
 }
 
 #[test]

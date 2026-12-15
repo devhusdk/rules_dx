@@ -6,7 +6,6 @@ mod tests {
 
     use dx_lsp::*;
     use std::env;
-    use std::fs;
 
     const RUST_LIB: &str = "mod typed;\n\n#[cfg(feature = \"dx_probe\")]\npub fn feature_helper(value: i32) -> i32 {\n    value * 2\n}\n\npub fn base_helper(value: i32) -> i32 {\n    value + 1\n}\n\npub fn describe(value: i32) -> i32 {\n    let stepped = base_helper(value);\n    #[cfg(feature = \"dx_probe\")]\n    let stepped = feature_helper(stepped);\n    stepped\n}\n";
 
@@ -81,7 +80,7 @@ mod tests {
     }
 
     #[test]
-    fn rust_project_definition_resolves_through_selected_features() {
+    fn rust_project_resolves_selected_features_and_publishes_only_syntax_diagnostics() {
         let analyzer = toolchain_pick("DX_LSP_TOOLCHAIN_FILES", "bin/rust-analyzer");
         let fixture = stage_rust("lsp-rust-feature", true);
         let vars = scoped_env(&fixture.root).expect("scoped env");
@@ -152,6 +151,55 @@ mod tests {
             text.contains("dx_probe") && text.contains("feature_helper"),
             "hover carries the project identity: {text}"
         );
+        session
+            .notify(
+                "textDocument/didOpen",
+                serde_json::json!({
+                    "textDocument": {
+                        "uri": fixture.broken_uri,
+                        "languageId": "rust",
+                        "version": 1i32,
+                        "text": RUST_BROKEN,
+                    },
+                }),
+            )
+            .expect("rust-analyzer opens the broken file");
+        let diagnostics = session
+            .wait_diagnostics(&fixture.broken_uri, "rust-analyzer syntax", deadline)
+            .expect("rust-analyzer publishes syntax diagnostics");
+        let items = diagnostics.as_array().expect("diagnostics array");
+        assert!(
+            items
+                .iter()
+                .any(|item| { item.get("code") == Some(&serde_json::json!("syntax-error")) }),
+            "syntax error diagnostic, saw {diagnostics}"
+        );
+        session
+            .notify(
+                "textDocument/didOpen",
+                serde_json::json!({
+                    "textDocument": {
+                        "uri": fixture.typed_uri,
+                        "languageId": "rust",
+                        "version": 1i32,
+                        "text": RUST_TYPED,
+                    },
+                }),
+            )
+            .expect("rust-analyzer opens the typed file");
+        let published = session
+            .wait_publication(
+                &fixture.typed_uri,
+                false,
+                "native type diagnostics",
+                deadline,
+            )
+            .expect("rust-analyzer publishes the typed file");
+        assert_eq!(
+            published.get("diagnostics"),
+            Some(&serde_json::json!([])),
+            "without a check runner there are no native type diagnostics: {published}"
+        );
         session.shutdown().expect("rust-analyzer exits cleanly");
     }
 
@@ -212,76 +260,6 @@ mod tests {
         assert!(
             gated == serde_json::Value::Null || gated == serde_json::json!([]),
             "without the feature the gated item hides: {gated}"
-        );
-        session.shutdown().expect("rust-analyzer exits cleanly");
-    }
-
-    #[test]
-    fn rust_project_syntax_diagnostic_publishes_without_check_runner() {
-        let analyzer = toolchain_pick("DX_LSP_TOOLCHAIN_FILES", "bin/rust-analyzer");
-        let fixture = stage_rust("lsp-rust-syntax", true);
-        let vars = scoped_env(&fixture.root).expect("scoped env");
-        let _context =
-            require_context(&fixture.root, "rust-project.json").expect("generated context exists");
-        let mut session = Session::spawn(&analyzer, &[], &vars).expect("rust-analyzer starts");
-        let deadline = Instant::now() + Duration::from_secs(240);
-        session
-            .initialize(
-                &file_uri(&fixture.root),
-                "rust-analyzer initialize",
-                deadline,
-            )
-            .expect("rust-analyzer initializes");
-        let broken = fs::read_to_string(fixture.root.join("src").join("broken.rs"))
-            .expect("broken fixture reads");
-        session
-            .notify(
-                "textDocument/didOpen",
-                serde_json::json!({
-                    "textDocument": {
-                        "uri": fixture.broken_uri,
-                        "languageId": "rust",
-                        "version": 1i32,
-                        "text": broken,
-                    },
-                }),
-            )
-            .expect("rust-analyzer opens the broken file");
-        let diagnostics = session
-            .wait_diagnostics(&fixture.broken_uri, "rust-analyzer syntax", deadline)
-            .expect("rust-analyzer publishes syntax diagnostics");
-        let items = diagnostics.as_array().expect("diagnostics array");
-        assert!(
-            items
-                .iter()
-                .any(|item| { item.get("code") == Some(&serde_json::json!("syntax-error")) }),
-            "syntax error diagnostic, saw {diagnostics}"
-        );
-        session
-            .notify(
-                "textDocument/didOpen",
-                serde_json::json!({
-                    "textDocument": {
-                        "uri": fixture.typed_uri,
-                        "languageId": "rust",
-                        "version": 1i32,
-                        "text": RUST_TYPED,
-                    },
-                }),
-            )
-            .expect("rust-analyzer opens the typed file");
-        let published = session
-            .wait_publication(
-                &fixture.typed_uri,
-                false,
-                "native type diagnostics",
-                deadline,
-            )
-            .expect("rust-analyzer publishes the typed file");
-        assert_eq!(
-            published.get("diagnostics"),
-            Some(&serde_json::json!([])),
-            "without a check runner there are no native type diagnostics: {published}"
         );
         session.shutdown().expect("rust-analyzer exits cleanly");
     }

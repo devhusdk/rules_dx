@@ -494,9 +494,11 @@ pub(super) fn subdirs(workspace: &Path) -> impl Fn(&str) -> Vec<String> + '_ {
         let Ok(entries) = fs::read_dir(workspace.join(rel)) else {
             return Vec::new();
         };
+        // Symlinked directories and junctions are skipped, as the watcher does: a `**` member
+        // glob would otherwise walk a link cycle forever.
         entries
             .filter_map(Result::ok)
-            .filter(|entry| entry.path().is_dir())
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
             .filter_map(|entry| entry.file_name().into_string().ok())
             .collect()
     }

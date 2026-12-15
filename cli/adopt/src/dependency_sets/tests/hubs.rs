@@ -93,6 +93,35 @@ fn cargo_member_globs_expand_and_skip_excluded_matches() {
 }
 
 #[test]
+fn cargo_recursive_member_globs_do_not_follow_directory_links() {
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-glob-cycle-");
+    let root = scratch.path();
+    for (rel, text) in [
+        (
+            MODULE_BAZEL,
+            format!("{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\n"),
+        ),
+        (
+            "rs/Cargo.toml",
+            "[workspace]\nmembers = [\"crates/**\"]\n".to_owned(),
+        ),
+        ("rs/crates/a/Cargo.toml", "[package]\nname = \"a\"\n".to_owned()),
+        ("outside/b/Cargo.toml", "[package]\nname = \"b\"\n".to_owned()),
+    ] {
+        drop(dx_testing::write_at(root, rel, text));
+    }
+    for (target, link) in [("rs/crates", "rs/crates/a/up"), ("outside", "rs/crates/linked")] {
+        dx_os_sys_core::fs::link_dir(&root.join(target), &root.join(link))
+            .expect("directory link");
+    }
+    let registry = load(root).expect("loads").expect("hubs");
+    assert_eq!(
+        registry.find("crates").expect("set").manifests,
+        ["rs/Cargo.toml", "rs/crates/a/Cargo.toml"]
+    );
+}
+
+#[test]
 fn unbuilt_cargo_packages_lists_member_dirs_without_a_build_file() {
     let scratch = dx_test_scratch::tempdir("dx-dependency-sets-unbuilt-");
     let root = scratch.path();

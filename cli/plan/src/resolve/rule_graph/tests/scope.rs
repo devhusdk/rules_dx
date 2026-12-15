@@ -1,7 +1,7 @@
 use super::graph;
-use alloc::collections::BTreeSet;
 use crate::resolve::rule_graph::apparent_repo_matches;
 use crate::resolve::rule_graph::scope::matches_scope;
+use alloc::collections::BTreeSet;
 use dx_testing::cli::{graph_rule as rule, strings};
 
 #[test]

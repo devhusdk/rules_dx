@@ -103,9 +103,7 @@ impl RuleGraph {
             .map(|label| &**label)
             .filter(|label| {
                 Label::parse(label).is_some_and(|label| {
-                    label.repo == Repo::Local
-                        && !label.relative
-                        && packages.contains(label.package)
+                    label.repo == Repo::Local && !label.relative && packages.contains(label.package)
                 })
             })
             .collect();

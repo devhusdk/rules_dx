@@ -188,8 +188,7 @@ fn symlink_leaving_workspace_is_not_applied() {
     let workspace = write_workspace("apply-link-inside", &[]);
     fs::create_dir_all(workspace.path().join("src")).expect("mkdir");
     let link = workspace.path().join("src/shared.py");
-    dx_os_sys_core::fs::symlink_file(&outside.path().join("shared.py"), &link)
-        .expect("symlink");
+    dx_os_sys_core::fs::symlink_file(&outside.path().join("shared.py"), &link).expect("symlink");
     let change = full_replace("src/shared.py", b"BAD\n", "GOOD\n");
     let outcome = apply_collected_changes(
         &RealFileSystem,

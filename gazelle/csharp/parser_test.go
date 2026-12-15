@@ -20,8 +20,9 @@ func TestParseImportsSingleType(t *testing.T) {
 }
 
 func TestParseImportsAliasAndStatic(t *testing.T) {
-	got := ParseImports([]byte("namespace Demo;\n\nusing static System.Math;\nusing W = Acme.Widget;\n"))
-	want := []string{"Acme.Widget", "System"}
+	got := ParseImports([]byte("namespace Demo;\n\nusing static System.Math;\nusing W = Acme.Widget;\n" +
+		"using M = System.Collections.Generic.Dictionary<string, System.Text.StringBuilder>;\nusing B = Acme.Box<Acme.Item>;\n"))
+	want := []string{"Acme.Box", "Acme.Widget", "System", "System.Collections.Generic"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
 	}

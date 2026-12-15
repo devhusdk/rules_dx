@@ -147,6 +147,7 @@ func DefinesMain(content []byte) bool {
 }
 
 func foldTypeTarget(dotted string) string {
+	dotted, _, _ = strings.Cut(dotted, "<")
 	if IsStdLib(dotted) {
 		return dotted
 	}

@@ -37,14 +37,12 @@ def erlc_warning_flags(test):
     """Returns the erlc flags warnings_as_errors turns on: test code may export_all."""
     return _TEST_WARNINGS if test else _APP_WARNINGS
 
-_PREBUILT_ATTRS = ("beam_files", "hdrs", "srcs", "priv", "license_files")
-
 def _without_werror(opts):
     return [opt for opt in opts if opt not in _WERROR]
 
 def erlang_erlc_kwargs(kwargs, defaults, test = False):
     """Returns erlang_kwargs with the strict erlc flags on erlc_opts following warnings_as_errors."""
-    if any([kwargs.get(attr) != None for attr in _PREBUILT_ATTRS]):
+    if kwargs.get("beam_files") != None:
         return erlang_kwargs(kwargs)
     rest, flag = dx_warnings_as_errors(kwargs, erlc_warning_flags(test))
     opts = rest.get("erlc_opts")

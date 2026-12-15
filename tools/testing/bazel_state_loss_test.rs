@@ -7,13 +7,24 @@ mod tests {
 
     const STARTUP: &str = "--host_jvm_args=-Ddx.state_loss=1";
 
-    const NEVER_IDLE: &str = "--max_idle_secs=0";
+    const IDLE: &str = "--max_idle_secs=60";
+
+    /// Shuts down the Bazel server at the case's output base when the test ends, panics included.
+    struct Shutdown<'a>(&'a nested::Case);
+
+    impl Drop for Shutdown<'_> {
+        fn drop(&mut self) {
+            let mut command = self.0.command(&self.0.wrapper(), &[]);
+            let _configured = command.current_dir(self.0.root()).arg("shutdown");
+            let _shut = command.output();
+        }
+    }
 
     fn build(case: &nested::Case, envs: &[(&str, &str)]) -> (i32, Vec<Value>, String) {
         let mut command = case.command(&case.wrapper(), &[]);
         let _configured = command
             .current_dir(case.root())
-            .args([STARTUP, NEVER_IDLE, "info", "release"]);
+            .args([STARTUP, IDLE, "info", "release"]);
         let plain = nested::capture(command, "nested bazel");
         assert!(plain.status.success(), "{}", plain.combined());
         let root = case.root().display().to_string();
@@ -49,6 +60,7 @@ mod tests {
     #[test]
     fn dx_reports_a_server_restart_and_fails_it_when_dx_caused_it() {
         let case = nested::case("state_loss");
+        let _shutdown = Shutdown(&case);
         case.write("MODULE.bazel", "module(name = \"state_loss\")\n");
         case.write(
             "BUILD.bazel",

@@ -2,7 +2,7 @@
 
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":adapters.bzl", "SYNTHETIC_ADAPTERS", "SYNTHETIC_CLASS_TO_FAMILY", "adapter_supported_classes")
-load(":pipeline.bzl", "aspect_capability_blocked", "authorize_classes", "depset_subject_paths", "drop_pipeline_tool", "file_subject_paths", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "runfiles_subject_paths", "stage_sources", "target_subject_classes", "upstream_tags")
+load(":pipeline.bzl", "aspect_capability_blocked", "depset_subject_paths", "drop_pipeline_tool", "file_subject_paths", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "pipeline_tool_error", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "runfiles_subject_paths", "stage_sources", "target_subject_classes", "upstream_tags")
 
 visibility(["//core/quality/tests"])
 
@@ -47,14 +47,50 @@ def pipeline_unit_tests(name):
                 ["rust"],
             ),
             expect_equal(
-                "authorize_classes unions cross-family selection into one tool",
-                authorize_classes(_LINT_SELECTIONS, SYNTHETIC_CLASS_TO_FAMILY),
-                {"lint-a": ["python", "rust"], "lint-b": ["rust"]},
+                "pipeline_tool_error is empty when every selected tool has an adapter",
+                pipeline_tool_error(_LINT_SELECTIONS, SYNTHETIC_ADAPTERS),
+                "",
             ),
             expect_equal(
-                "authorize_classes keeps format authorized to rust only",
-                authorize_classes(_FORMAT_SELECTIONS, SYNTHETIC_CLASS_TO_FAMILY),
-                {"fmt-a": ["rust"]},
+                "pipeline_tool_error names a selected tool without an adapter, also in a family no target class has",
+                pipeline_tool_error({"python": ["lint-a"], "unused": ["lint-z"]}, SYNTHETIC_ADAPTERS),
+                "pipeline: unknown tool 'lint-z': not in the ruleset adapter registry",
+            ),
+            expect_equal(
+                "pipeline_stages authorizes a tool for a class only through the class's own family",
+                pipeline_stages(
+                    ["rust", "python"],
+                    "lint",
+                    {"python": ["lint-b"], "rust": []},
+                    SYNTHETIC_CLASS_TO_FAMILY,
+                    SYNTHETIC_ADAPTERS,
+                ),
+                [],
+            ),
+            expect_equal(
+                "pipeline_stages skips a class no family owns and keeps the owned ones",
+                pipeline_stages(
+                    ["markdown", "rust"],
+                    "lint",
+                    _LINT_SELECTIONS,
+                    SYNTHETIC_CLASS_TO_FAMILY,
+                    SYNTHETIC_ADAPTERS,
+                ),
+                [
+                    {"classes": ["rust"], "tool": "lint-a"},
+                    {"classes": ["rust"], "tool": "lint-b"},
+                ],
+            ),
+            expect_equal(
+                "pipeline_stages counts a class listed twice once",
+                pipeline_stages(
+                    ["rust", "rust"],
+                    "format",
+                    _FORMAT_SELECTIONS,
+                    SYNTHETIC_CLASS_TO_FAMILY,
+                    SYNTHETIC_ADAPTERS,
+                ),
+                [{"classes": ["rust"], "tool": "fmt-a"}],
             ),
             expect_equal(
                 "pipeline_stages builds lint union plus rust-only stage in tool order",

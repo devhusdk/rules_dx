@@ -1,6 +1,5 @@
 """Pure pipeline-construction helpers."""
 
-load(":applicability.bzl", "effective_classes")
 load(":policy.bzl", "CAPABILITIES")
 load(":sources.bzl", "is_workspace_file")
 
@@ -10,28 +9,6 @@ _SKIP_TAGS = ["no-" + capability for capability in CAPABILITIES]
 
 _UPSTREAM_SKIP_PREFIX = "dx:"
 
-def authorize_classes(family_selections, class_to_family):
-    """Expands per-family tool selections into tool to authorizing classes."""
-    family_to_classes = {}
-    for class_id in class_to_family.keys():
-        family_id = class_to_family[class_id]
-        if family_id not in family_to_classes:
-            family_to_classes[family_id] = {}
-        family_to_classes[family_id][class_id] = True
-    authorized = {}
-    for family_id in family_selections.keys():
-        tools = family_selections[family_id]
-        classes = sorted(family_to_classes.get(family_id, {}).keys())
-        for tool in tools:
-            if tool not in authorized:
-                authorized[tool] = {}
-            for c in classes:
-                authorized[tool][c] = True
-    result = {}
-    for tool in authorized.keys():
-        result[tool] = sorted(authorized[tool].keys())
-    return result
-
 def stage_sources(direct_sources, effective_classes):
     """Unions direct-source paths over the effective classes, sorted."""
     seen = {}
@@ -40,32 +17,33 @@ def stage_sources(direct_sources, effective_classes):
             seen[path] = True
     return sorted(seen.keys())
 
-def _unknown_tool_error(authorized, adapters):
-    """Returns the error for an authorized tool missing from the adapter registry, else empty."""
-    for tool in authorized.keys():
-        if tool not in adapters:
-            return "pipeline: unknown tool '" + tool + "': not in the ruleset adapter registry"
+def pipeline_tool_error(family_selections, adapters):
+    """Returns the error pipeline_stages raises for a selected tool missing from the adapter registry, else empty."""
+    for family_id in family_selections:
+        for tool in family_selections[family_id]:
+            if tool not in adapters:
+                return "pipeline: unknown tool '" + tool + "': not in the ruleset adapter registry"
     return ""
 
-def pipeline_tool_error(family_selections, class_to_family, adapters):
-    """Returns the error pipeline_stages raises for a selected tool missing from the adapter registry, else empty."""
-    return _unknown_tool_error(authorize_classes(family_selections, class_to_family), adapters)
-
 def pipeline_stages(target_classes, capability, family_selections, class_to_family, adapters):
-    """Returns the nonempty stages for one target/capability, in ruleset order."""
-    authorized = authorize_classes(family_selections, class_to_family)
-    error = _unknown_tool_error(authorized, adapters)
+    """Returns the nonempty stages for one target/capability, in ruleset order.
+
+    A tool runs on a class when the class's own family selects it and the
+    tool's adapter supports the class for the capability. Runs once per target
+    and capability, so it walks the target's few classes rather than expanding
+    the whole policy over every class and adapter.
+    """
+    error = pipeline_tool_error(family_selections, adapters)
     if error != "":
         fail(error)
-    stages = []
-    for tool in adapters.keys():
-        if tool not in authorized:
-            continue
-        adapter_classes = adapters[tool].get(capability, [])
-        effective = effective_classes(target_classes, adapter_classes, authorized[tool])
-        if len(effective) > 0:
-            stages.append({"classes": effective, "tool": tool})
-    return stages
+    by_tool = {}
+    for class_id in target_classes:
+        for tool in family_selections.get(class_to_family.get(class_id), []):
+            if class_id in adapters[tool].get(capability, []):
+                by_tool.setdefault(tool, {})[class_id] = True
+    if len(by_tool) == 0:
+        return []
+    return [{"classes": sorted(by_tool[tool].keys()), "tool": tool} for tool in adapters if tool in by_tool]
 
 def resolve_pipeline(target_classes, direct_sources, capability, family_selections, class_to_family, adapters):
     """Returns stages with exact source subsets for one target/capability."""

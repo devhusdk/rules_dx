@@ -4,7 +4,7 @@ load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
-load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
+load("//core/quality:policy.bzl", "CAPABILITIES", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_single_file")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
@@ -489,24 +489,29 @@ def real_wired_tools(cfg):
     """Maps each capability to the sorted tool names the table wires for it."""
     return {capability: list(tools) for capability, tools in cfg.wired.items()}
 
+# Scanning every support record is the same work for every target, so it is
+# done once when this file loads.
+_UNPINNED = {capability: support_unpinned_tools(capability) for capability in CAPABILITIES}
+
+def _first_policy_error(cfg, policy, capability, family_ids):
+    for family_id in family_ids:
+        section = policy.families[family_id]
+        error = family_section_error(family_id, capability, getattr(section, capability), section.disabled, cfg.wired[capability], _UNPINNED[capability])
+        if error != "":
+            return error
+    return ""
+
 def real_policy_error(cfg, policy, capability, what):
     """Validates the selected workspace policy for one real capability."""
     if not cfg.check_policy:
         return ""
-    unpinned = support_unpinned_tools(capability)
-    for family_id in sorted(policy.families.keys()):
-        section = policy.families[family_id]
-        error = family_section_error(
-            family_id,
-            capability,
-            getattr(section, capability),
-            section.disabled,
-            cfg.wired[capability],
-            unpinned,
-        )
-        if error != "":
-            return what + ": " + error
-    return ""
+
+    # Every target of every shard checks the policy: a valid one passes
+    # without sorting its families, and only an invalid one is walked again
+    # in sorted order, so the error it reports does not depend on dict order.
+    if _first_policy_error(cfg, policy, capability, policy.families) == "":
+        return ""
+    return what + ": " + _first_policy_error(cfg, policy, capability, sorted(policy.families.keys()))
 
 def real_upstream_direct_sources(recognizers, target, ctx):
     """Derives directly owned sources for an ordinary upstream native target."""
@@ -574,11 +579,12 @@ def _real_classify_impl(target, ctx):
     resolved = {}
     failures = {}
     for capability in capabilities:
-        tool_error = pipeline_tool_error(aspect_family_selections(policy, capability), REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+        selections = aspect_family_selections(policy, capability)
+        tool_error = pipeline_tool_error(selections, REAL_ADAPTERS)
         if tool_error != "":
             failures[capability] = tool_error
             continue
-        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, aspect_family_selections(policy, capability), REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, selections, REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
     return [RealClassInfo(direct_files = direct_files, path_to_file = path_to_file, resolved = resolved, failures = failures)]
 
 real_classify_aspect = aspect(

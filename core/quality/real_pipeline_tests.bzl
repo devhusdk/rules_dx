@@ -5,7 +5,7 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "takes_config")
-load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
+load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//go/private:go_analysis.bzl", "go_lang_version")
@@ -13,7 +13,7 @@ load("//rust/private/quality:rust.bzl", RUST_TOOLCHAIN = "TOOLCHAIN")
 load("//sql/private:providers.bzl", "sql_dialect_error")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "real_supported_classes")
 load(":families/core.bzl", _CORE_SHARD_SPECS = "SHARD_SPECS", _CORE_TOOLS = "TOOLS")
-load(":pipeline.bzl", "authorize_classes", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
+load(":pipeline.bzl", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
 load(":policy.bzl", "family_section_error")
 load(":real_core.bzl", "real_config", "real_in_main_repo", "real_merged_output_groups", "real_target_tool")
 load(":unavailable_tool.bzl", "DxUnavailableToolInfo")
@@ -431,18 +431,32 @@ def real_pipeline_unit_tests(name):
                 ],
             ),
             expect_equal(
-                "authorize_classes maps each real tool to its own class",
-                authorize_classes(_LINT_SELECTIONS, REAL_CLASS_TO_FAMILY),
+                "each family the lint selections name owns its own classes",
                 {
-                    "biome": ["javascript", "json", "json5", "jsonc", "jsx", "tsx", "typescript"],
-                    "buildifier": ["starlark"],
-                    "clippy": ["rust"],
-                    "errcheck": ["go"],
-                    "govet": ["go"],
-                    "markdown_check": ["markdown"],
-                    "taplo": ["toml"],
-                    "vale": ["markdown"],
+                    families: sorted([class_id for class_id, family_id in REAL_CLASS_TO_FAMILY.items() if family_id in families.split(",")])
+                    for families in ["go", "javascript,json,typescript", "markdown", "rust", "starlark", "toml"]
                 },
+                {
+                    "go": ["go"],
+                    "javascript,json,typescript": ["javascript", "json", "json5", "jsonc", "jsx", "tsx", "typescript"],
+                    "markdown": ["markdown"],
+                    "rust": ["rust"],
+                    "starlark": ["starlark"],
+                    "toml": ["toml"],
+                },
+            ),
+            expect_equal(
+                "real_policy_error passes a policy whose families each disable or select, and reports the first bad family by name whatever the dict order",
+                [
+                    real_policy_error(struct(families = {"b": struct(lint = [], disabled = ["lint"]), "a": struct(lint = [], disabled = ["lint"])}), "lint", "t"),
+                    real_policy_error(struct(families = {"c": struct(lint = [], disabled = ["lint"]), "b": struct(lint = [], disabled = []), "a": struct(lint = [], disabled = [])}), "lint", "t"),
+                    real_policy_error(struct(families = {"a": struct(lint = [], disabled = []), "b": struct(lint = [], disabled = []), "c": struct(lint = [], disabled = ["lint"])}), "lint", "t"),
+                ],
+                [
+                    "",
+                    "t: policy: family 'a' leaves capability 'lint' unconfigured; select tools or disable 'lint'",
+                    "t: policy: family 'a' leaves capability 'lint' unconfigured; select tools or disable 'lint'",
+                ],
             ),
             expect_equal(
                 "pipeline_stages builds one lint stage per tool in tool order",

@@ -124,8 +124,8 @@ func ShapeCrate(roots CrateRoots, libUnitTest, binUnitTest bool) (*CrateShape, e
 
 func LoadCrate(root string, read func(string) ([]byte, error), exists func(string) bool) (map[string]*FileFacts, error) {
 	owned := make(map[string]*FileFacts)
-	var visit func(file, moduleDir string, inheritedTest, outerTest bool, stack []string) error
-	visit = func(file, moduleDir string, inheritedTest, outerTest bool, stack []string) error {
+	var visit func(file, moduleDir string, inheritedTest, outerTest bool, parent, parentScope string, stack []string) error
+	visit = func(file, moduleDir string, inheritedTest, outerTest bool, parent, parentScope string, stack []string) error {
 		for _, s := range stack {
 			if s == file {
 				return fmt.Errorf("rust: %s: module cycle through %s", root, strings.Join(append(stack, file), " -> "))
@@ -143,6 +143,7 @@ func LoadCrate(root string, read func(string) ([]byte, error), exists func(strin
 			return err
 		}
 		facts.TestOnly = outerTest
+		facts.Parent, facts.ParentScope = parent, parentScope
 		if inheritedTest || facts.InnerCfgTest {
 			facts.HasCfgTest = true
 			for i := range facts.Modules {
@@ -198,7 +199,7 @@ func LoadCrate(root string, read func(string) ([]byte, error), exists func(strin
 				if path.Base(found[0]) != "mod.rs" {
 					childDir = strings.TrimSuffix(found[0], ".rs")
 				}
-				if err := visit(found[0], childDir, inheritedTest || m.CfgTest, outerTest || m.DeclCfgTest, append(stack, file)); err != nil {
+				if err := visit(found[0], childDir, inheritedTest || m.CfgTest, outerTest || m.DeclCfgTest, file, m.Scope, append(stack, file)); err != nil {
 					return err
 				}
 			default:
@@ -208,7 +209,7 @@ func LoadCrate(root string, read func(string) ([]byte, error), exists func(strin
 		}
 		return nil
 	}
-	if err := visit(root, path.Dir(root), false, false, nil); err != nil {
+	if err := visit(root, path.Dir(root), false, false, "", "", nil); err != nil {
 		return nil, err
 	}
 	return owned, nil

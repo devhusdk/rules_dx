@@ -1,4 +1,4 @@
-use crate::opa::{opa_args, parse, run, stage};
+use crate::opa::{opa_args, parse, resolver_for, run, stage};
 use core::fmt::Write as _;
 use dx_path_resolve::Resolver;
 use std::fs;
@@ -103,8 +103,52 @@ fn names_the_missing_opa() {
     let mut manifest = fs::read_to_string(dir.join("tool.runfiles_manifest")).unwrap();
     writeln!(manifest, "_main/desc {}", dir.join("desc").display()).unwrap();
     fs::write(dir.join("tool.runfiles_manifest"), manifest).unwrap();
-    let error = run(&exe, "_main/desc", &[], None, &dir.join("scratch")).unwrap_err();
+    let resolver = Resolver::for_executable(&exe).unwrap();
+    let error = run(&resolver, "_main/desc", &[], None, &dir.join("scratch")).unwrap_err();
     let text = error.to_string();
     assert!(text.contains("is missing from the runfiles"), "{text}");
     assert!(text.contains("_main/opa"), "{text}");
+}
+
+fn inherited_manifest(dir: &Path) -> impl FnOnce() -> std::io::Result<Resolver> {
+    let manifest = dir.join("inherited_manifest");
+    let target = dir.join("inherited.rego");
+    fs::write(&target, "package inherited\n").unwrap();
+    fs::write(&manifest, format!("_main/a.rego {}\n", target.display())).unwrap();
+    move || Resolver::for_variables(Some(manifest.into_os_string()), None, None)
+}
+
+#[test]
+fn an_executable_without_runfiles_reads_the_inherited_ones() {
+    let scratch = dx_test_scratch::tempdir("rego_launcher_inherited");
+    let dir = scratch.path().to_path_buf();
+    let bare = dir.join("bin").join("tool.exe");
+    fs::create_dir_all(bare.parent().unwrap()).unwrap();
+    fs::write(&bare, "binary\n").unwrap();
+    let resolver = resolver_for(&bare, inherited_manifest(&dir)).unwrap();
+    assert_eq!(
+        resolver.lookup("_main/a.rego").unwrap(),
+        dir.join("inherited.rego")
+    );
+}
+
+#[test]
+fn the_runfiles_of_the_executable_win_over_the_inherited_ones() {
+    let scratch = dx_test_scratch::tempdir("rego_launcher_own");
+    let dir = scratch.path().to_path_buf();
+    let exe = fake_runfiles(&dir);
+    let resolver = resolver_for(&exe, inherited_manifest(&dir)).unwrap();
+    assert_eq!(
+        resolver.lookup("_main/a.rego").unwrap(),
+        dir.join("store").join("a.rego")
+    );
+}
+
+#[test]
+fn no_runfiles_anywhere_names_the_executable() {
+    let scratch = dx_test_scratch::tempdir("rego_launcher_none");
+    let dir = scratch.path().to_path_buf();
+    let bare = dir.join("tool.exe");
+    let error = resolver_for(&bare, || Resolver::for_variables(None, None, None)).unwrap_err();
+    assert!(error.to_string().contains("tool.exe"), "{error}");
 }

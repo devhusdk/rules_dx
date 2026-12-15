@@ -3,7 +3,6 @@
 
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
-load("//core:platform_key.bzl", "except_on")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
 load("//rego:defs.bzl", "rego_library", "rego_test")
@@ -108,14 +107,13 @@ rust_test(
         ":pass_test_manifest",
     ],
     env = {
-        "EMPTY_EXE": "$(rootpath :empty_exec)",
+        "EMPTY_EXE": "$(rlocationpath :empty_exec)",
         "EMPTY_MANIFEST": "$(rlocationpath :empty_exec_manifest)",
-        "FAIL_EXE": "$(rootpath :fail_exec)",
+        "FAIL_EXE": "$(rlocationpath :fail_exec)",
         "FAIL_MANIFEST": "$(rlocationpath :fail_exec_manifest)",
-        "PASS_EXE": "$(rootpath :pass_test)",
+        "PASS_EXE": "$(rlocationpath :pass_test)",
         "PASS_MANIFEST": "$(rlocationpath :pass_test_manifest)",
     },
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

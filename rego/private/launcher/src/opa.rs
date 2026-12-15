@@ -113,14 +113,20 @@ pub(crate) fn stage(resolver: &Resolver, descriptor: &Descriptor, root: &Path) -
     Ok(())
 }
 
-pub(crate) fn run(
+pub(crate) fn resolver_for(
     exe: &Path,
+    inherited: impl FnOnce() -> io::Result<Resolver>,
+) -> io::Result<Resolver> {
+    Resolver::for_executable(exe).or_else(|missing| inherited().or(Err(missing)))
+}
+
+pub(crate) fn run(
+    resolver: &Resolver,
     manifest_key: &str,
     user_args: &[String],
     test_only: Option<&str>,
     scratch: &Path,
 ) -> io::Result<Outcome> {
-    let resolver = Resolver::for_executable(exe)?;
     let manifest = resolver.lookup(manifest_key)?;
     let descriptor = parse(&fs::read_to_string(&manifest)?)?;
     let opa_path = resolver.lookup(&descriptor.opa).map_err(|error| {
@@ -133,7 +139,7 @@ pub(crate) fn run(
         )
     })?;
     let root = scratch.join("rego_tree");
-    stage(&resolver, &descriptor, &root)?;
+    stage(resolver, &descriptor, &root)?;
     let output = run_captured(
         Command::new(&opa_path)
             .args(opa_args(test_only, user_args))
@@ -154,6 +160,7 @@ pub(crate) fn run(
 pub(crate) fn run_from_env() -> io::Result<u8> {
     let argv: Vec<String> = env::args().collect();
     let exe = argv.first().ok_or_else(|| bad("no argv[0]"))?;
+    let resolver = resolver_for(Path::new(exe), Resolver::for_environment)?;
     let key =
         env::var(MANIFEST_ENV).map_err(|error| bad(format!("missing {MANIFEST_ENV}: {error}")))?;
     let test_only = env::var("TESTBRIDGE_TEST_ONLY").ok();
@@ -173,7 +180,7 @@ pub(crate) fn run_from_env() -> io::Result<u8> {
         temporary.insert(dir).path().to_path_buf()
     };
     let result = run(
-        Path::new(exe),
+        &resolver,
         &key,
         argv.get(1..).unwrap_or_default(),
         test_only.as_deref(),

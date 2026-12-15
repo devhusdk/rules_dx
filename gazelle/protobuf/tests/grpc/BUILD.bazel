@@ -60,6 +60,7 @@ python_test(
     data = [":server"],
     dep_group = "grpc-tests",
     env = {"GREETER_SERVER": "$(rootpath :server)"},
+    tags = ["requires-network"],
     x86_64_on_windows_arm64 = True,
     deps = [
         ":echo_py_grpc",

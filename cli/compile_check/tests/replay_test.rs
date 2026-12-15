@@ -161,7 +161,7 @@ fn appends(env: &Env) -> Result<(), String> {
     Ok(())
 }
 
-fn scratch(env: &Env) -> Result<(), String> {
+fn scratch_replays(env: &Env) -> Result<(), String> {
     let dir = env.path("h/scratch");
     ensure_eq(
         &env.run("h", &["--scratch", &dir], &[&["x", "0"]]),
@@ -241,7 +241,7 @@ fn replay() -> Result<(), String> {
     basics(&env)?;
     aliases(&env)?;
     appends(&env)?;
-    scratch(&env)?;
+    scratch_replays(&env)?;
     failures(&env)?;
     writeln!(io::stdout(), "PASS").map_err(|error| format!("write stdout: {error}"))
 }

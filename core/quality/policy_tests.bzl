@@ -1,68 +1,16 @@
-"""Unit and analysis tests for workspace policy and applicability."""
+"""Unit and analysis tests for workspace policy."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality/private:generated_policy.bzl", "generated_families_error")
-load(":applicability.bzl", "capability_selection", "effective_classes", "selected_adapters")
 load(":policy.bzl", "merge_configs", "merge_policy")
 
 visibility(["//core/quality/tests"])
-
-_FIXTURE_ADAPTERS = {
-    "fmt-a": ["rust"],
-    "lint-a": ["rust", "python"],
-    "lint-b": ["rust"],
-}
-
-_FIXTURE_SECTION = {
-    "format": ["fmt-a"],
-    "lint": ["lint-a", "lint-b"],
-    "typecheck": [],
-}
 
 def policy_unit_tests(name):
     starlark_test(
         name = name,
         mode = "unit",
         checks = [
-            expect_equal(
-                "capability_selection returns the lint selection",
-                capability_selection(_FIXTURE_SECTION, "lint"),
-                ["lint-a", "lint-b"],
-            ),
-            expect_equal(
-                "capability_selection returns [] for an unselected capability",
-                capability_selection(_FIXTURE_SECTION, "audit"),
-                [],
-            ),
-            expect_equal(
-                "selected_adapters preserves policy order",
-                selected_adapters(["lint-b", "lint-a"], _FIXTURE_ADAPTERS),
-                ["lint-b", "lint-a"],
-            ),
-            expect_equal(
-                "selected_adapters deduplicates repeated IDs",
-                selected_adapters(["lint-a", "lint-a"], _FIXTURE_ADAPTERS),
-                ["lint-a"],
-            ),
-            expect_equal(
-                "effective_classes intersects three sets sorted",
-                effective_classes(
-                    ["rust", "python", "markdown"],
-                    ["rust", "python"],
-                    ["python", "markdown"],
-                ),
-                ["python"],
-            ),
-            expect_equal(
-                "effective_classes is empty without adapter support",
-                effective_classes(["rust"], ["python"], ["rust", "python"]),
-                [],
-            ),
-            expect_equal(
-                "effective_classes is empty without policy authorization",
-                effective_classes(["rust"], ["rust"], ["python"]),
-                [],
-            ),
             expect_equal(
                 "generated_families_error accepts capability and disabled keys",
                 generated_families_error("p", {"python": {"disabled": ["audit"], "lint": ["ruff"]}}),

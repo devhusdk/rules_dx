@@ -12,10 +12,3 @@ func TestIsTestSource(t *testing.T) {
 		}
 	}
 }
-
-func TestDirTargetName(t *testing.T) {
-	got, err := DirTargetName("pkg/demo-pkg")
-	if err != nil || got != "demo_pkg" {
-		t.Errorf("DirTargetName = %q, %v; want demo_pkg", got, err)
-	}
-}

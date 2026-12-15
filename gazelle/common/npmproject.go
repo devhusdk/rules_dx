@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"path"
 	"path/filepath"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
 
 var npmManifestFile = ManifestName("npm")
@@ -80,11 +82,32 @@ func JestConfig(repoRoot, pkg string) string {
 	return ""
 }
 
-func JestPreflight(repoRoot string) string {
-	if RootDeclares(repoRoot, "jest-cli", "jest-junit") {
-		return ""
+const (
+	RootNodeModules = "//:node_modules"
+	RootPackageJSON = "//:package_json"
+)
+
+type JestSetup struct {
+	esm    bool
+	config string
+}
+
+func NewJestSetup(repoRoot, pkg string) (*JestSetup, string) {
+	if !RootDeclares(repoRoot, "jest-cli", "jest-junit") {
+		return nil, `add "jest-cli" and "jest-junit" to devDependencies in ` + npmManifestFile
 	}
-	return `add "jest-cli" and "jest-junit" to devDependencies in ` + npmManifestFile
+	return &JestSetup{esm: IsESMPackage(repoRoot, pkg), config: JestConfig(repoRoot, pkg)}, ""
+}
+
+func (s *JestSetup) Apply(r *rule.Rule) {
+	r.SetAttr("node_modules", RootNodeModules)
+	r.SetAttr("package_json", RootPackageJSON)
+	if s.esm {
+		r.SetAttr("node_options", []string{"--experimental-vm-modules"})
+	}
+	if s.config != "" {
+		r.SetAttr("config", s.config)
+	}
 }
 
 func NearestTSConfig(repoRoot, rel string) string {

@@ -26,8 +26,6 @@ const (
 	packageKind     = "npm_package"
 	packageJSONName = "package_json"
 	packageName     = "pkg"
-	rootNodeModules = "//:node_modules"
-	rootPackageJSON = "//:package_json"
 )
 
 var linkDefs = "@" + common.HubName("npm") + "//:defs.bzl"
@@ -228,31 +226,23 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	plain := common.CustomRunnerTests(args.File, args.OtherGen, testKind, "jest")
-	hasRootPackageJSON := rootPackageJSONExists(args.Config.RepoRoot)
-	esm := common.IsESMPackage(args.Config.RepoRoot, args.Rel)
-	jestConfig := common.JestConfig(args.Config.RepoRoot, args.Rel)
+	var jest *common.JestSetup
 	var libraries []string
 	for _, p := range plans {
 		if p.test {
 			if plain[p.name] {
 				continue
 			}
-			if msg := common.JestPreflight(args.Config.RepoRoot); msg != "" {
-				rep.Fail(common.InPackage(args.Rel), "javascript: %s: %s generates a jest test; %s", args.Rel, p.src, msg)
-				return language.GenerateResult{}
+			if jest == nil {
+				var msg string
+				if jest, msg = common.NewJestSetup(args.Config.RepoRoot, args.Rel); jest == nil {
+					rep.Fail(common.InPackage(args.Rel), "javascript: %s: %s generates a jest test; %s", args.Rel, p.src, msg)
+					return language.GenerateResult{}
+				}
 			}
 			r := rule.NewRule(testKind, p.name)
 			r.SetAttr("srcs", []string{p.src})
-			r.SetAttr("node_modules", rootNodeModules)
-			if hasRootPackageJSON {
-				r.SetAttr("package_json", rootPackageJSON)
-			}
-			if esm {
-				r.SetAttr("node_options", []string{"--experimental-vm-modules"})
-			}
-			if jestConfig != "" {
-				r.SetAttr("config", jestConfig)
-			}
+			jest.Apply(r)
 			result.Gen = append(result.Gen, r)
 			result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
 			continue
@@ -322,10 +312,6 @@ func mergeStale(file *rule.File, result language.GenerateResult) language.Genera
 		}
 		return true
 	})
-}
-
-func rootPackageJSONExists(repoRoot string) bool {
-	return fileExists(filepath.Join(repoRoot, npmManifestFile))
 }
 
 func fileExists(name string) bool {

@@ -3,6 +3,8 @@ package common
 import (
 	"reflect"
 	"testing"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
 
 func TestIsJSTestConfig(t *testing.T) {
@@ -63,5 +65,42 @@ func TestParseSourceImportRefs(t *testing.T) {
 	}
 	if got := ParseSourceImportRefs("app.ts", src, "pkg"); !reflect.DeepEqual(got, want[1:]) {
 		t.Errorf("ParseSourceImportRefs(app.ts) = %+v, want %+v", got, want[1:])
+	}
+}
+
+func TestNewJestSetup(t *testing.T) {
+	root := t.TempDir()
+	if setup, msg := NewJestSetup(root, "app"); setup != nil || msg == "" {
+		t.Fatalf("NewJestSetup without a root package.json = %v, %q, want a preflight message", setup, msg)
+	}
+	writeFiles(t, root, map[string]string{
+		"package.json":           `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`,
+		"app/package.json":       `{"type": "module"}`,
+		"app/jest.config.mjs":    "",
+		"plain/jest.config.json": "{}",
+	})
+	for _, tc := range []struct {
+		pkg, config string
+		esm         bool
+	}{
+		{"app", "jest.config.mjs", true},
+		{"plain", "jest.config.json", false},
+		{"other", "", false},
+	} {
+		setup, msg := NewJestSetup(root, tc.pkg)
+		if setup == nil {
+			t.Fatalf("%s: NewJestSetup = %q", tc.pkg, msg)
+		}
+		r := rule.NewRule("typescript_test", "t")
+		setup.Apply(r)
+		if r.AttrString("node_modules") != RootNodeModules || r.AttrString("package_json") != RootPackageJSON {
+			t.Errorf("%s: node_modules %q package_json %q", tc.pkg, r.AttrString("node_modules"), r.AttrString("package_json"))
+		}
+		if got := r.AttrString("config"); got != tc.config {
+			t.Errorf("%s: config = %q, want %q", tc.pkg, got, tc.config)
+		}
+		if got := len(r.AttrStrings("node_options")) > 0; got != tc.esm {
+			t.Errorf("%s: node_options set = %v, want %v", tc.pkg, got, tc.esm)
+		}
 	}
 }

@@ -71,8 +71,8 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 	if got := strings.Join(test.AttrStrings("srcs"), ","); got != "helper_test.mts" {
 		t.Errorf("test srcs = %q", got)
 	}
-	if got := test.AttrString("node_modules"); got != rootNodeModules {
-		t.Errorf("test node_modules = %q, want %q", got, rootNodeModules)
+	if got := test.AttrString("node_modules"); got != common.RootNodeModules {
+		t.Errorf("test node_modules = %q, want %q", got, common.RootNodeModules)
 	}
 	testImports := common.RefRoots(importRefs(result.Imports[testIdx]))
 	if strings.Join(testImports, ",") != "pkg/demo/helper" {
@@ -928,8 +928,8 @@ func TestGenerateTestPackageJSONFollowsRootManifest(t *testing.T) {
 	if test == nil {
 		t.Fatalf("missing %s in %v", testKind, result.Gen)
 	}
-	if got := test.AttrString("package_json"); got != rootPackageJSON {
-		t.Errorf("test package_json = %q, want %q", got, rootPackageJSON)
+	if got := test.AttrString("package_json"); got != common.RootPackageJSON {
+		t.Errorf("test package_json = %q, want %q", got, common.RootPackageJSON)
 	}
 }
 
@@ -939,7 +939,7 @@ func TestMergeKeepsHandSetPackageJSON(t *testing.T) {
 		t.Fatal("package_json must not be mergeable, or Gazelle overwrites a hand-set nearest manifest")
 	}
 	gen := rule.NewRule(testKind, "helper_test")
-	gen.SetAttr("package_json", rootPackageJSON)
+	gen.SetAttr("package_json", common.RootPackageJSON)
 	hand := rule.NewRule(testKind, "helper_test")
 	hand.SetAttr("package_json", "//pkg:package_json")
 	rule.MergeRules(gen, hand, info.MergeableAttrs, "BUILD.bazel")
@@ -948,8 +948,8 @@ func TestMergeKeepsHandSetPackageJSON(t *testing.T) {
 	}
 	missing := rule.NewRule(testKind, "helper_test")
 	rule.MergeRules(gen, missing, info.MergeableAttrs, "BUILD.bazel")
-	if got := missing.AttrString("package_json"); got != rootPackageJSON {
-		t.Errorf("merged package_json = %q, want %q added to a rule without one", got, rootPackageJSON)
+	if got := missing.AttrString("package_json"); got != common.RootPackageJSON {
+		t.Errorf("merged package_json = %q, want %q added to a rule without one", got, common.RootPackageJSON)
 	}
 }
 

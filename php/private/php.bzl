@@ -70,13 +70,16 @@ def _autoload(ctx, info, suffix):
     php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
     tree = ctx.actions.declare_directory(ctx.label.name + ".php")
     args = ctx.actions.args()
-    args.add_all(["-n", ctx.file._tool, "autoload", ctx.file._composer, tree.path, suffix])
+    args.add_all([ctx.file._composer, tree.path, suffix])
     args.add_all(info.transitive_srcs, map_each = _src_args)
     args.add_all(info.autoload_files, map_each = _file_args)
     args.add_all(info.packages, map_each = _package_args)
+    args.add_all(info.package_files, before_each = "--package-file")
+    args.use_param_file("@%s")
+    args.set_param_file_format("multiline")
     ctx.actions.run(
         executable = php.interpreter,
-        arguments = [args],
+        arguments = ["-n", ctx.file._tool.path, "autoload", args],
         inputs = depset([ctx.file._tool, ctx.file._composer], transitive = [info.transitive_srcs, info.package_files]),
         outputs = [tree],
         mnemonic = "PhpAutoload",
@@ -272,7 +275,7 @@ def _php_composer_package_impl(ctx):
         name = ctx.attr.package,
         version = ctx.attr.version,
         manifest = manifest,
-        root = ctx.label.repo_root + ("/" + ctx.label.package if ctx.label.package else ""),
+        root = "/".join([part for part in [ctx.label.repo_root, ctx.label.package] if part]),
     )
     return [
         PhpInfo(

@@ -71,31 +71,40 @@ function removeTree(string $dir): void
     rmdir($dir);
 }
 
-const PACKAGE_SKIP = ['BUILD.bazel', 'REPO.bazel', 'MODULE.bazel', 'WORKSPACE', 'WORKSPACE.bazel', 'manifest.json'];
-
-function packageFiles(string $root): array
+function packageOwner(string $path, array $roots): ?array
 {
-    $found = [];
-    $walk = function (string $dir, string $rel) use (&$walk, &$found, $root): void {
-        $entries = scandir($dir);
-        if ($entries === false) {
-            fail('cannot read ' . $dir);
+    $dir = $path;
+    while (($parent = dirname($dir)) !== $dir && $parent !== '.') {
+        if (isset($roots[$parent])) {
+            return [$roots[$parent], substr($path, strlen($parent) + 1)];
         }
-        foreach ($entries as $entry) {
-            if ($entry === '.' || $entry === '..' || ($rel === '' && in_array($entry, PACKAGE_SKIP, true))) {
-                continue;
-            }
-            $path = $dir . '/' . $entry;
-            $name = $rel === '' ? $entry : $rel . '/' . $entry;
-            if (is_dir($path)) {
-                $walk($path, $name);
-            } elseif (is_file($path)) {
-                $found[$name] = $path;
-            }
+        $dir = $parent;
+    }
+    return null;
+}
+
+function packageFiles(array $paths, array $packages): array
+{
+    $roots = [];
+    $manifests = [];
+    foreach ($packages as $name => [, $root, $manifestPath]) {
+        $roots[$root] = $name;
+        $manifests[$manifestPath] = true;
+    }
+    $found = array_fill_keys(array_keys($packages), []);
+    foreach ($paths as $path) {
+        if (isset($manifests[$path])) {
+            continue;
         }
-    };
-    $walk($root, '');
-    ksort($found, SORT_STRING);
+        $owner = packageOwner($path, $roots);
+        if ($owner === null) {
+            fail('package file ' . $path . ' lies under no package root');
+        }
+        $found[$owner[0]][$owner[1]] = $path;
+    }
+    foreach (array_keys($found) as $name) {
+        ksort($found[$name], SORT_STRING);
+    }
     return $found;
 }
 
@@ -114,12 +123,13 @@ function checkExtensions(array $manifests): void
 function autoload(array $args): void
 {
     if (count($args) < 3) {
-        fail('usage: tool.php autoload <composer.phar> <out dir> <suffix> [--src <path> <staged>]... [--file <staged>]... [--package <manifest> <root>]...');
+        fail('usage: tool.php autoload <composer.phar> <out dir> <suffix> [--src <path> <staged>]... [--file <staged>]... [--package <manifest> <root>]... [--package-file <path>]...');
     }
     [$composer, $out, $suffix] = array_splice($args, 0, 3);
     $staged = [];
     $files = [];
     $packages = [];
+    $packagePaths = [];
     while ($args !== []) {
         $flag = array_shift($args);
         if ($flag === '--src' && count($args) >= 2) {
@@ -136,7 +146,9 @@ function autoload(array $args): void
             if (isset($packages[$manifest['name']]) && $packages[$manifest['name']][1] !== $root) {
                 fail('package ' . $manifest['name'] . ' comes from two repositories: ' . $packages[$manifest['name']][1] . ' and ' . $root);
             }
-            $packages[$manifest['name']] = [$manifest, $root];
+            $packages[$manifest['name']] = [$manifest, $root, $manifestPath];
+        } elseif ($flag === '--package-file' && $args !== []) {
+            $packagePaths[] = array_shift($args);
         } else {
             fail('unexpected argument ' . $flag);
         }
@@ -146,8 +158,9 @@ function autoload(array $args): void
     checkExtensions(array_map(static fn(array $package): array => $package[0], $packages));
     mkdirs($out);
     $installed = [];
-    foreach ($packages as $name => [$manifest, $root]) {
-        foreach (packageFiles($root) as $rel => $path) {
+    $packageFiles = packageFiles($packagePaths, $packages);
+    foreach ($packages as $name => [$manifest]) {
+        foreach ($packageFiles[$name] as $rel => $path) {
             mkdirs(dirname($out . '/vendor/' . $name . '/' . $rel));
             if (!copy($path, $out . '/vendor/' . $name . '/' . $rel)) {
                 fail('cannot stage ' . $path);
@@ -198,10 +211,22 @@ function autoload(array $args): void
     }
 }
 
+function expandParamFile(array $args): array
+{
+    if (count($args) !== 1 || !str_starts_with($args[0], '@')) {
+        return $args;
+    }
+    $lines = file(substr($args[0], 1), FILE_IGNORE_NEW_LINES);
+    if ($lines === false) {
+        fail('cannot read ' . substr($args[0], 1));
+    }
+    return array_map(static fn(string $line): string => rtrim($line, "\r"), $lines);
+}
+
 $command = $argv[1] ?? '';
 $rest = array_slice($argv, 2);
 match ($command) {
     'lint' => lint($rest),
-    'autoload' => autoload($rest),
+    'autoload' => autoload(expandParamFile($rest)),
     default => fail('usage: tool.php lint|autoload ...'),
 };

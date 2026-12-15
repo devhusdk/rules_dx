@@ -67,7 +67,6 @@ fn profile_reports_json_and_text_from_the_trace() {
     Write::write_all(&mut gz, json.as_bytes()).expect("gzip");
     fs::write(&trace, gz.finish().expect("finish")).expect("trace");
     let trace_text = trace.to_str().expect("utf8");
-    let bep = harness.workspace.join("missing-bep.json");
     let mut out = Vec::new();
     let mut err = Vec::new();
     let inv = invocation(&["build", "--timings", "--output=json"]);
@@ -77,7 +76,7 @@ fn profile_reports_json_and_text_from_the_trace() {
         &mut out,
         &mut err,
         trace_text,
-        Some(&bep),
+        None,
         None,
     )
     .expect("announce");
@@ -102,7 +101,7 @@ fn profile_reports_json_and_text_from_the_trace() {
         &mut Vec::new(),
         &mut timing_err,
         trace_text,
-        Some(&bep),
+        None,
         None,
     )
     .expect("announce");

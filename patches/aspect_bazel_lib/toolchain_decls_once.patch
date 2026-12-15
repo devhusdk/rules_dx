@@ -1,0 +1,85 @@
+Upstream: bazel-contrib/bazel-lib#1335
+--- a/lib/private/expand_template_toolchain.bzl
++++ b/lib/private/expand_template_toolchain.bzl
+@@ -8,13 +8,13 @@ load("//tools:version.bzl", "VERSION")
+ EXPAND_TEMPLATE_PLATFORMS = {
+     "darwin_amd64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:x86_64",
+         ],
+     ),
+     "darwin_arm64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:aarch64",
+         ],
+     ),
+@@ -51,7 +51,7 @@ EXPAND_TEMPLATE_PLATFORMS = {
+     "windows_arm64": struct(
+         compatible_with = [
+             "@platforms//os:windows",
+-            "@platforms//cpu:arm64",
++            "@platforms//cpu:aarch64",
+         ],
+     ),
+ }
+@@ -138,7 +138,7 @@ toolchain(
+     name = "{platform}_toolchain",
+     exec_compatible_with = {compatible_with},
+     toolchain = "@{user_repository_name}_{platform}//:expand_template_toolchain",
+-    toolchain_type = "@aspect_bazel_lib//lib:expand_template_toolchain_type",
++    toolchain_type = "@bazel_lib//lib:expand_template_toolchain_type",
+ )
+ """.format(
+             platform = platform,
+--- a/lib/private/jq_toolchain.bzl
++++ b/lib/private/jq_toolchain.bzl
+@@ -7,14 +7,14 @@ JQ_PLATFORMS = {
+     "darwin_amd64": struct(
+         release_platform = "macos-amd64",
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:x86_64",
+         ],
+     ),
+     "darwin_arm64": struct(
+         release_platform = "macos-arm64",
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:aarch64",
+         ],
+     ),
+--- a/lib/private/tar_toolchain.bzl
++++ b/lib/private/tar_toolchain.bzl
+@@ -187,7 +187,7 @@ toolchain(
+     name = "{platform}_toolchain",
+     exec_compatible_with = {compatible_with},
+     toolchain = "@{user_repository_name}_{platform}//:bsdtar_toolchain",
+-    toolchain_type = "@aspect_bazel_lib//lib:tar_toolchain_type",
++    toolchain_type = "@tar.bzl//tar/toolchain:type",
+ )
+ """.format(
+             platform = platform,
+--- a/lib/private/yq_toolchain.bzl
++++ b/lib/private/yq_toolchain.bzl
+@@ -6,13 +6,13 @@ load(":repo_utils.bzl", "repo_utils")
+ YQ_PLATFORMS = {
+     "darwin_amd64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:x86_64",
+         ],
+     ),
+     "darwin_arm64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:aarch64",
+         ],
+     ),

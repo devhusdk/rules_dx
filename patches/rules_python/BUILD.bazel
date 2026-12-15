@@ -6,6 +6,7 @@ exports_files([
     "host_independent.patch",
     "install_name_tool.patch",
     "lock_extension.patch",
+    "toolchain_decls_once.patch",
 ])
 
 real_source_target(

@@ -13,6 +13,7 @@ exports_files([
     "wasm_bindgen_ring_clang_cl.patch",
     "wildcard_crate_annotation.patch",
     "workspace_member_outside_root.patch",
+    "toolchain_decls_once.patch",
 ])
 
 real_source_target(

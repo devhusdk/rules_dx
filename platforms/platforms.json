@@ -3,7 +3,7 @@
     "android": ["@platforms//os:android"],
     "ios": ["@platforms//os:ios"],
     "linux": ["@platforms//os:linux"],
-    "macos": ["@platforms//os:macos"],
+    "macos": ["@platforms//os:osx"],
     "wasip1": ["@platforms//os:wasi"],
     "web": ["@platforms//os:none", "@platforms//cpu:wasm32"],
     "windows": ["@platforms//os:windows"]

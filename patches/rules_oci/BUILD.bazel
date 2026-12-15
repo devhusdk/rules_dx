@@ -6,6 +6,7 @@ exports_files([
     "image_layout.patch",
     "windows_wrappers.patch",
     "windows_shell_runfiles.patch",
+    "toolchain_decls_once.patch",
 ])
 
 real_source_target(

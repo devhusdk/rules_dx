@@ -7,6 +7,7 @@ exports_files([
     "hub_unknown_dep_group.patch",
     "no_build_package.patch",
     "pinned_pbs_index.patch",
+    "toolchain_decls_once.patch",
 ])
 
 real_source_target(

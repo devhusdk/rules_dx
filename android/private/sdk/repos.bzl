@@ -490,7 +490,7 @@ def app_sdk_hub_build(files_repo, level):
         ")",
         "",
         "toolchain(",
-        '    name = "sdk-%d-toolchain",' % level,
+        '    name = "sdk-toolchain",',
         "    exec_compatible_with = HOST_CONSTRAINTS,",
         '    target_settings = [":api_%d_enabled"],' % level,
         '    toolchain = "@%s//:sdk-%d",' % (files_repo, level),
@@ -504,8 +504,8 @@ def app_sdk_hub_build(files_repo, level):
         ")",
         "",
         "alias(",
-        '    name = "sdk-toolchain",',
-        '    actual = ":sdk-%d-toolchain",' % level,
+        '    name = "sdk-%d-toolchain",' % level,
+        '    actual = ":sdk-toolchain",',
         ")",
     ]
     for name in APP_SDK_FORWARDED:

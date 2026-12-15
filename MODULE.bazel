@@ -21,6 +21,7 @@ single_version_override(
         "//patches/rules_rs:miri_proc_macro_exec.patch",
         "//patches/rules_rs:crate_exports_macros.patch",
         "//patches/rules_rs:crate_env_export.patch",
+        "//patches/rules_rs:toolchain_decls_once.patch",
     ],
     version = "0.2.6",
 )
@@ -155,6 +156,7 @@ single_version_override(
     patches = [
         "//patches/rules_foreign_cc:cmake_4_1_to_4_5.patch",
         "//patches/rules_foreign_cc:deterministic_ar.patch",
+        "//patches/rules_foreign_cc:toolchain_decls_once.patch",
     ],
     version = "0.17.0",
 )
@@ -176,7 +178,7 @@ _foreign_cc_tools.ninja(
     target = "@ninja",
 )
 _foreign_cc_tools.ninja(
-    exec_compatible_with = ["@platforms//os:macos"],
+    exec_compatible_with = ["@platforms//os:osx"],
     mode = "custom",
     target = "@ninja",
 )
@@ -190,7 +192,7 @@ _foreign_cc_tools.make(
     target = "@make",
 )
 _foreign_cc_tools.make(
-    exec_compatible_with = ["@platforms//os:macos"],
+    exec_compatible_with = ["@platforms//os:osx"],
     mode = "custom",
     target = "@make",
 )
@@ -204,7 +206,7 @@ _foreign_cc_tools.m4(
     target = "@m4",
 )
 _foreign_cc_tools.m4(
-    exec_compatible_with = ["@platforms//os:macos"],
+    exec_compatible_with = ["@platforms//os:osx"],
     mode = "custom",
     target = "@m4",
 )
@@ -218,7 +220,7 @@ _foreign_cc_tools.pkgconfig(
     target = "@pkgconf//:pkg-config",
 )
 _foreign_cc_tools.pkgconfig(
-    exec_compatible_with = ["@platforms//os:macos"],
+    exec_compatible_with = ["@platforms//os:osx"],
     mode = "custom",
     target = "@pkgconf//:pkg-config",
 )
@@ -265,6 +267,7 @@ single_version_override(
         "//patches/rules_python:lock_extension.patch",
         "//patches/rules_python:host_independent.patch",
         "//patches/rules_python:cc_common_bzl_library.patch",
+        "//patches/rules_python:toolchain_decls_once.patch",
     ],
     version = "2.5.1",
 )
@@ -301,6 +304,7 @@ single_version_override(
     patches = [
         "//patches/rules_go:root_sdk_toolchains.patch",
         "//patches/rules_go:default_sdk_version.patch",
+        "//patches/rules_go:toolchain_decls_once.patch",
     ],
     version = "0.66.0",
 )
@@ -331,6 +335,7 @@ single_version_override(
     patches = [
         "//patches/apple_support:registered_toolchains_lazy.patch",
         "//patches/apple_support:toolchains_gate.patch",
+        "//patches/apple_support:toolchain_decls_once.patch",
     ],
     version = "2.13.0",
 )
@@ -523,6 +528,7 @@ single_version_override(
     patches = [
         "//patches/rules_java:toolchains_gate.patch",
         "//patches/rules_java:cc_common_bzl_library.patch",
+        "//patches/rules_java:toolchain_decls_once.patch",
     ],
     version = "10.0.0",
 )
@@ -610,7 +616,10 @@ bazel_dep(name = "bazel_lib", version = "3.9.0")
 single_version_override(
     module_name = "bazel_lib",
     patch_strip = 1,
-    patches = ["//patches/bazel_lib:windows_shell_runfiles.patch"],
+    patches = [
+        "//patches/bazel_lib:windows_shell_runfiles.patch",
+        "//patches/bazel_lib:toolchain_decls_once.patch",
+    ],
     version = "3.9.0",
 )
 
@@ -2049,6 +2058,7 @@ single_version_override(
     patches = [
         "//patches/rules_swift:windows_standalone_toolchain.patch",
         "//patches/rules_swift:rules_cc_bzl_library.patch",
+        "//patches/rules_swift:toolchain_decls_once.patch",
     ],
     version = "4.4.0",
 )
@@ -2653,6 +2663,7 @@ single_version_override(
         "//patches/rules_oci:image_layout.patch",
         "//patches/rules_oci:windows_wrappers.patch",
         "//patches/rules_oci:windows_shell_runfiles.patch",
+        "//patches/rules_oci:toolchain_decls_once.patch",
     ],
     version = "2.3.5",
 )
@@ -2665,15 +2676,32 @@ single_version_override(
     patches = [
         "//patches/aspect_bazel_lib:shadowed_toolchains.patch",
         "//patches/aspect_bazel_lib:windows_shell_runfiles.patch",
+        "//patches/aspect_bazel_lib:toolchain_decls_once.patch",
     ],
     version = "2.22.5",
 )
 
 # floor: equals tested
 bazel_dep(name = "jq.bzl", version = "0.4.0")
+single_version_override(
+    module_name = "jq.bzl",
+    patch_strip = 1,
+    patches = [
+        "//patches/jq:toolchain_decls_once.patch",
+    ],
+    version = "0.4.0",
+)
 
 # floor: equals tested; 0.3.5 keeps the yq binaries in the repository contents cache
 bazel_dep(name = "yq.bzl", version = "0.3.5")
+single_version_override(
+    module_name = "yq.bzl",
+    patch_strip = 1,
+    patches = [
+        "//patches/yq:toolchain_decls_once.patch",
+    ],
+    version = "0.3.5",
+)
 
 aspect_bazel_lib_toolchains = use_extension("@aspect_bazel_lib//lib:extensions.bzl", "toolchains")
 use_repo(
@@ -2776,6 +2804,14 @@ use_repo(
 
 # floor: equals tested; @dx_toolchains//launcher registers the Windows aarch64 stubs until a release has hermetic-launcher#94
 bazel_dep(name = "hermetic_launcher", version = "0.0.17")
+single_version_override(
+    module_name = "hermetic_launcher",
+    patch_strip = 1,
+    patches = [
+        "//patches/hermetic_launcher:toolchain_decls_once.patch",
+    ],
+    version = "0.0.17",
+)
 
 hermetic_launcher_stubs = use_extension("@hermetic_launcher//launcher/private:extensions.bzl", "non_module_dependencies")
 use_repo(hermetic_launcher_stubs, "finalize_stub_aarch64_linux", "finalize_stub_aarch64_macos", "finalize_stub_aarch64_windows", "finalize_stub_s390x_linux", "finalize_stub_x86_64_linux", "finalize_stub_x86_64_macos", "finalize_stub_x86_64_windows", "runfiles_stub_aarch64_linux", "runfiles_stub_aarch64_macos", "runfiles_stub_aarch64_windows", "runfiles_stub_s390x_linux", "runfiles_stub_x86_64_linux", "runfiles_stub_x86_64_macos", "runfiles_stub_x86_64_windows")
@@ -2794,6 +2830,7 @@ archive_override(
         "//patches/rules_py:hub_unknown_dep_group.patch",
         "//patches/rules_py:bazel_placeholders.patch",
         "//patches/rules_py:no_build_package.patch",
+        "//patches/rules_py:toolchain_decls_once.patch",
     ],
     strip_prefix = "rules_py-319cf6e3a868568f4947f18afee9ea1a8a51c70c",
     urls = ["https://github.com/aspect-build/rules_py/archive/319cf6e3a868568f4947f18afee9ea1a8a51c70c.tar.gz"],
@@ -2834,6 +2871,14 @@ single_version_override(
 
 # floor: equals tested
 bazel_dep(name = "rules_nodejs", version = "6.7.7")
+single_version_override(
+    module_name = "rules_nodejs",
+    patch_strip = 1,
+    patches = [
+        "//patches/rules_nodejs:toolchain_decls_once.patch",
+    ],
+    version = "6.7.7",
+)
 
 node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
 use_repo(

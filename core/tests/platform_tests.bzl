@@ -1,6 +1,7 @@
 """Analysis tests proving the shared platform probe."""
 
-load("//core/modules:platforms.bzl", "PLATFORMS")
+load("//core/exec:defs.bzl", "EXEC_CONSTRAINTS")
+load("//core/modules:platforms.bzl", "OS_CONSTRAINTS", "PLATFORMS")
 load("//core/private:platform_constraints.bzl", "PLATFORM_CONSTRAINTS", "cell_constraints", "spelled_key")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":platform_subject.bzl", "platform_subject", "platforms_subject")
@@ -66,9 +67,17 @@ aspect_field subject_label=//core/tests:{n}_split_subject
 aspect_field transitive_count=0""".format(n = name),
     )
 
+_PLATFORMS_ALIASES = ["@platforms//cpu:arm", "@platforms//cpu:arm64", "@platforms//os:macos"]
+
 def platform_constraints_tests(name):
-    """Checks the repository-rule constraint table against platforms/platforms.json."""
+    """Checks the constraint tables against platforms/platforms.json and for @platforms aliases."""
     spelled = {key: spelled_key(key) for key in PLATFORMS}
+    tables = {
+        "EXEC_CONSTRAINTS": EXEC_CONSTRAINTS,
+        "OS_CONSTRAINTS": OS_CONSTRAINTS,
+        "PLATFORM_CONSTRAINTS": PLATFORM_CONSTRAINTS,
+        "PLATFORMS": {key: platform["constraints"] for key, platform in PLATFORMS.items()},
+    }
     starlark_test(
         name = name,
         size = "small",
@@ -81,5 +90,12 @@ def platform_constraints_tests(name):
         ] + [
             expect_equal(key + " aarch64 spelling", PLATFORM_CONSTRAINTS[spelled[key]], PLATFORMS[key]["constraints"])
             for key in sorted(PLATFORMS)
+        ] + [
+            expect_equal(
+                table + " names no @platforms alias",
+                sorted([key for key, constraints in entries.items() for label in constraints if label in _PLATFORMS_ALIASES]),
+                [],
+            )
+            for table, entries in sorted(tables.items())
         ],
     )

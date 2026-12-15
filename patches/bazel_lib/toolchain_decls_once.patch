@@ -1,0 +1,127 @@
+Upstream: bazel-contrib/bazel-lib#1336
+--- a/lib/private/copy_directory_toolchain.bzl
++++ b/lib/private/copy_directory_toolchain.bzl
+@@ -8,13 +8,13 @@ load("//tools:version.bzl", "VERSION")
+ COPY_DIRECTORY_PLATFORMS = {
+     "darwin_amd64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:x86_64",
+         ],
+     ),
+     "darwin_arm64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:aarch64",
+         ],
+     ),
+@@ -51,7 +51,7 @@ COPY_DIRECTORY_PLATFORMS = {
+     "windows_arm64": struct(
+         compatible_with = [
+             "@platforms//os:windows",
+-            "@platforms//cpu:arm64",
++            "@platforms//cpu:aarch64",
+         ],
+     ),
+ }
+--- a/lib/private/copy_to_directory_toolchain.bzl
++++ b/lib/private/copy_to_directory_toolchain.bzl
+@@ -8,13 +8,13 @@ load("//tools:version.bzl", "VERSION")
+ COPY_TO_DIRECTORY_PLATFORMS = {
+     "darwin_amd64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:x86_64",
+         ],
+     ),
+     "darwin_arm64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:aarch64",
+         ],
+     ),
+@@ -51,7 +51,7 @@ COPY_TO_DIRECTORY_PLATFORMS = {
+     "windows_arm64": struct(
+         compatible_with = [
+             "@platforms//os:windows",
+-            "@platforms//cpu:arm64",
++            "@platforms//cpu:aarch64",
+         ],
+     ),
+ }
+--- a/lib/private/coreutils_toolchain.bzl
++++ b/lib/private/coreutils_toolchain.bzl
+@@ -4,13 +4,13 @@
+ COREUTILS_PLATFORMS = {
+     "darwin_amd64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:x86_64",
+         ],
+     ),
+     "darwin_arm64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:aarch64",
+         ],
+     ),
+--- a/lib/private/expand_template_toolchain.bzl
++++ b/lib/private/expand_template_toolchain.bzl
+@@ -8,13 +8,13 @@ load("//tools:version.bzl", "VERSION")
+ EXPAND_TEMPLATE_PLATFORMS = {
+     "darwin_amd64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:x86_64",
+         ],
+     ),
+     "darwin_arm64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:aarch64",
+         ],
+     ),
+@@ -51,7 +51,7 @@ EXPAND_TEMPLATE_PLATFORMS = {
+     "windows_arm64": struct(
+         compatible_with = [
+             "@platforms//os:windows",
+-            "@platforms//cpu:arm64",
++            "@platforms//cpu:aarch64",
+         ],
+     ),
+ }
+--- a/lib/private/spawn_binary_toolchain.bzl
++++ b/lib/private/spawn_binary_toolchain.bzl
+@@ -8,13 +8,13 @@ load("//tools:version.bzl", "VERSION")
+ SPAWN_BINARY_PLATFORMS = {
+     "darwin_amd64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:x86_64",
+         ],
+     ),
+     "darwin_arm64": struct(
+         compatible_with = [
+-            "@platforms//os:macos",
++            "@platforms//os:osx",
+             "@platforms//cpu:aarch64",
+         ],
+     ),
+@@ -51,7 +51,7 @@ SPAWN_BINARY_PLATFORMS = {
+     "windows_arm64": struct(
+         compatible_with = [
+             "@platforms//os:windows",
+-            "@platforms//cpu:arm64",
++            "@platforms//cpu:aarch64",
+         ],
+     ),
+ }

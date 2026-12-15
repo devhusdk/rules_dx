@@ -59,7 +59,7 @@ def _checks():
         expect_equal("compat cases accept the given settings", {key: [str(label) for label in value] for key, value in compat_cases(["//a:s"], "ocaml").items()}, {"//a:s": [], _DEFAULT: [str(Label("@platforms//:incompatible")), str(Label("//core/platforms:ocaml_unsupported"))]}),
         expect_equal("tool cases name the tool on the given settings and the fallback elsewhere", tool_cases(["//a:s", "//a:t"], "//tool", "//none"), {"//a:s": "//tool", "//a:t": "//tool", _DEFAULT: "//none"}),
         expect_equal("a platform key splits at the first underscore", platform_key("windows_x86_64"), ("windows", "x86_64")),
-        expect_equal("arm64 names the aarch64 constraint", platform_constraints("macos_arm64"), ["@platforms//os:macos", "@platforms//cpu:aarch64"]),
+        expect_equal("arm64 names the aarch64 constraint", platform_constraints("macos_arm64"), ["@platforms//os:osx", "@platforms//cpu:aarch64"]),
         expect_equal("non-host keys name their constraints", platform_constraints("android_arm64"), ["@platforms//os:android", "@platforms//cpu:aarch64"]),
         expect_equal("a platform key names its cpu", [platform_cpu("macos_arm64"), platform_cpu("windows_x86_64")], ["aarch64", "x86_64"]),
         expect_equal("every host key is its table os and cpu", [k for k in HOST_PLATFORMS if platform_key(k) != (PLATFORMS[k]["os"], PLATFORMS[k]["cpu"]) or k != "_".join(platform_key(k))], []),

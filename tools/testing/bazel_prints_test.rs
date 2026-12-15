@@ -19,6 +19,10 @@ mod tests {
             "load(\":defs.bzl\", \"NAME\")\n\nfilegroup(name = NAME, srcs = [\"a.txt\"])\n",
         );
         case.write("a.txt", "a\n");
+        case.write(
+            ".bazelrc",
+            "build:dx_build_dev --compilation_mode=fastbuild\n",
+        );
         let root = case.root().display().to_string();
 
         let run = case.run(

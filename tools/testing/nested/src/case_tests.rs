@@ -9,9 +9,13 @@ use std::env;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
+
+static SESSION: Mutex<()> = Mutex::new(());
 
 #[test]
 fn cases_reuse_one_workspace_and_a_kept_shared_case_keeps_it() {
+    let _session = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = dx_test_scratch::tempdir("nested-reuse-");
     let (bazel, _) = recorder(dir.path());
     configure(config(&dir.path().join("base"), &bazel));
@@ -62,6 +66,7 @@ fn cases_reuse_one_workspace_and_a_kept_shared_case_keeps_it() {
 #[cfg(unix)]
 #[test]
 fn refetched_runs_bazel_with_the_rules_log_flag_and_reads_no_fetch_from_a_missing_log() {
+    let _session = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = dx_test_scratch::tempdir("nested-refetch-");
     let (bazel, log) = recorder(dir.path());
     configure(config(&dir.path().join("base"), &bazel));

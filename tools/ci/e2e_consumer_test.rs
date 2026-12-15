@@ -1,11 +1,12 @@
 #[cfg(test)]
 mod tests {
     use consumer_network::prebuilt_guard_test::placeholder_inputs;
-    use dx_nested::{Case, bazel_in, capture, case, compose, shared_case};
+    use dx_nested::{Case, bazel_in, capture, compose, shared_case};
     use dx_testing::Run;
     use std::collections::{BTreeMap, BTreeSet};
     use std::env;
     use std::env::consts::{ARCH, OS};
+    use std::fs;
     use std::iter;
     use std::path::Path;
     use std::process::Stdio;
@@ -64,11 +65,13 @@ genrule(
             let snapshot = dx_testing::rlocation(key.trim()).expect("DX_E2E_JSON");
             let files: BTreeMap<String, String> =
                 serde_json::from_str(&dx_testing::read(&snapshot)).expect("e2e.json");
-            let (case, fresh) = if prebuilt.is_empty() {
-                (case("e2e"), true)
+            let name = if prebuilt.is_empty() {
+                "e2e_source"
             } else {
-                shared_case("e2e")
+                "e2e"
             };
+            let (case, fresh) = shared_case(name);
+            let restore = !fresh && prebuilt.is_empty();
             let mut kept = BTreeMap::new();
             for (rel, text) in files {
                 let mut text = with_local_rules_dx(&rel, &text, &rules);
@@ -80,7 +83,10 @@ genrule(
                 {
                     text.push_str(&prebuilt_assets());
                 }
-                if fresh {
+                if fresh
+                    || (restore
+                        && fs::read(case.join(&rel)).ok().as_deref() != Some(text.as_bytes()))
+                {
                     case.write(&rel, &text);
                 }
                 drop(kept.insert(rel, text));
@@ -96,11 +102,19 @@ genrule(
                 .chain(uploads)
                 .collect();
             let consumer = Self { case, flags, kept };
-            if fresh && !prebuilt.is_empty() {
+            if fresh {
+                if prebuilt.is_empty() {
+                    consumer.generate("");
+                    assert_eq!(
+                        consumer.changed_kept_files(),
+                        Vec::<String>::new(),
+                        "dx generate changed files git keeps"
+                    );
+                }
                 for workspace in prebuilt {
                     consumer.generate(workspace);
                 }
-                consumer.case.keep("e2e");
+                consumer.case.keep(name);
             }
             consumer
         }
@@ -250,12 +264,6 @@ genrule(
     #[test]
     fn dx_check_passes_on_the_generated_consumer() {
         let consumer = Consumer::new(&[]);
-        consumer.generate("");
-        assert_eq!(
-            consumer.changed_kept_files(),
-            Vec::<String>::new(),
-            "dx generate changed files git keeps"
-        );
         let mut check = vec!["@rules_dx//dx/launch:dx", "--", "check", "--"];
         check.extend(consumer.flags.iter().map(String::as_str));
         let checked = consumer.bazel("", "run", &check);
@@ -365,7 +373,6 @@ genrule(
     #[test]
     fn dx_test_affected_selects_only_the_edited_target() {
         let consumer = Consumer::new(&[]);
-        consumer.generate("");
         let seeded = consumer.dx("", &["test", "--affected"], &[]);
         assert!(
             seeded.status.success(),

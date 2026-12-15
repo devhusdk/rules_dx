@@ -38,7 +38,7 @@ pub use crate::consumer::{
     CONSUMER_MAVEN_LOCK_ENV, RULES_DX_FLAGS, consumer_maven, consumer_module, rules_dx_module,
     seed_lock_json, seed_rules_dx_lock, write_rules_dx_config,
 };
-pub(crate) use crate::layout::{INSTALL, OUTPUT_ROOTS, REPO_CONTENTS, REPOSITORY_CACHE};
+pub(crate) use crate::layout::{INSTALL, OUTPUT_ROOTS};
 pub use crate::layout::{install_base, reset};
 pub use crate::processes::{alive, kill_servers_in_workspaces, servers, servers_in_workspaces};
 pub use crate::server::Server;

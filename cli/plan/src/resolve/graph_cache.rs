@@ -1,5 +1,6 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::cell::RefCell;
+use alloc::rc::Rc;
+use core::cell::{Cell, OnceCell, RefCell};
 use core::fmt::{self, Write as _};
 use core::num::NonZeroUsize;
 use std::io;
@@ -13,7 +14,7 @@ use super::rule_graph::{
     record_names, splice,
 };
 use super::types::KEEP_GOING_PARTIAL;
-use super::{QueryResult, QueryRunner, SeedRepos};
+use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
 use dx_adopt::load_graph;
 use dx_path::state;
 use dx_path::state::DX_DIR;
@@ -40,8 +41,8 @@ static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
 pub struct PersistentGraphQuery<'runner> {
     build_options: Vec<String>,
     inner: &'runner dyn QueryRunner,
-    seed: RefCell<Option<(Vec<u8>, Option<SeedRepos>)>>,
-    served: RefCell<Option<Vec<u8>>>,
+    seed: RefCell<Option<Offer>>,
+    served: RefCell<Option<ServedGraph>>,
     timing: RefCell<Option<GraphTiming>>,
 }
 
@@ -50,6 +51,23 @@ impl fmt::Debug for PersistentGraphQuery<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PersistentGraphQuery")
             .finish_non_exhaustive()
+    }
+}
+
+struct Offer {
+    graph: OnceCell<Option<Vec<u8>>>,
+    load: Cell<Option<GraphLoader>>,
+    repos: Option<SeedRepos>,
+}
+
+impl Offer {
+    fn graph(&self) -> Option<&[u8]> {
+        self.graph
+            .get_or_init(|| {
+                let load = self.load.take()?;
+                load()
+            })
+            .as_deref()
     }
 }
 
@@ -159,9 +177,13 @@ impl GraphCache {
 }
 
 fn entry_body(dir: &Path, key: &str) -> Option<Vec<u8>> {
-    let bytes = fs::read(dir.join(key)).ok()?;
-    let (head, body) = bytes.split_at_checked(key.len().saturating_add(1))?;
-    (head.strip_suffix(b"\n")? == key.as_bytes()).then(|| body.to_vec())
+    let mut bytes = fs::read(dir.join(key)).ok()?;
+    let header = key.len().saturating_add(1);
+    if bytes.get(..header)?.strip_suffix(b"\n")? != key.as_bytes() {
+        return None;
+    }
+    drop(bytes.drain(..header));
+    Some(bytes)
 }
 
 fn link_entry(from: &Path, to: &Path, key: &str) {
@@ -217,14 +239,16 @@ impl QueryRunner for PersistentGraphQuery<'_> {
             && let Some(seed) = Seed::unpack(&body)
         {
             let result = answer(seed.records.to_vec(), seed.failed);
-            *self.served.borrow_mut() = Some(body);
+            *self.served.borrow_mut() = Some(ServedGraph {
+                body: Rc::from(body),
+                unchanged: false,
+            });
             return Ok(result);
         }
         if let Some(head) = head.as_deref()
-            && let Some(fresh) = self.refresh(argv, cwd, head)?
+            && let Some(result) = self.refresh(argv, cwd, head, &cache)?
         {
-            self.keep(&cache, head, &fresh.loads, &fresh.failed, &fresh.records);
-            return Ok(answer(fresh.records, &fresh.failed));
+            return Ok(result);
         }
         let file = argv
             .last()
@@ -249,19 +273,24 @@ impl QueryRunner for PersistentGraphQuery<'_> {
                 result.stdout = records;
             }
             if let Some(head) = head.as_deref() {
-                self.keep(&cache, head, &loads, &failed_text(&errors), &result.stdout);
+                let failed = failed_text(&errors);
+                self.keep(&cache, head, &loads, &failed, &result.stdout, false);
             }
         }
         Ok(result)
     }
 
     #[inline]
-    fn offer_graph(&self, graph: Vec<u8>, repos: Option<SeedRepos>) {
-        *self.seed.borrow_mut() = Some((graph, repos));
+    fn offer_graph(&self, graph: GraphLoader, repos: Option<SeedRepos>) {
+        *self.seed.borrow_mut() = Some(Offer {
+            graph: OnceCell::new(),
+            load: Cell::new(Some(graph)),
+            repos,
+        });
     }
 
     #[inline]
-    fn served_graph(&self) -> Option<Vec<u8>> {
+    fn served_graph(&self) -> Option<ServedGraph> {
         self.served.borrow().clone()
     }
 
@@ -271,17 +300,22 @@ impl QueryRunner for PersistentGraphQuery<'_> {
     }
 }
 
-struct Fresh {
-    failed: String,
-    loads: String,
-    records: Vec<u8>,
-}
-
 impl PersistentGraphQuery<'_> {
-    fn keep(&self, cache: &GraphCache, head: &str, loads: &str, failed: &str, records: &[u8]) {
+    fn keep(
+        &self,
+        cache: &GraphCache,
+        head: &str,
+        loads: &str,
+        failed: &str,
+        records: &[u8],
+        unchanged: bool,
+    ) {
         let body = pack(head, loads, failed, records);
         cache.write(&body);
-        *self.served.borrow_mut() = Some(body);
+        *self.served.borrow_mut() = Some(ServedGraph {
+            body: Rc::from(body),
+            unchanged,
+        });
     }
 
     fn complete(
@@ -305,12 +339,18 @@ impl PersistentGraphQuery<'_> {
         Ok(completed)
     }
 
-    fn refresh(&self, argv: &[String], cwd: &Path, head: &str) -> io::Result<Option<Fresh>> {
+    fn refresh(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        head: &str,
+        cache: &GraphCache,
+    ) -> io::Result<Option<QueryResult>> {
         let offered = self.seed.borrow();
-        let Some((graph, repos)) = offered.as_ref() else {
+        let Some(offer) = offered.as_ref() else {
             return Ok(None);
         };
-        let Some(seed) = Seed::unpack(graph) else {
+        let Some(seed) = offer.graph().and_then(Seed::unpack) else {
             return Ok(None);
         };
         let expression = argv.last().map_or("", String::as_str);
@@ -318,16 +358,13 @@ impl PersistentGraphQuery<'_> {
             labels,
             packages,
             terms,
-        }) = stale_packages(&seed, head, cwd, repos.as_ref(), expression)
+        }) = stale_packages(&seed, head, cwd, offer.repos.as_ref(), expression)
         else {
             return Ok(None);
         };
         if packages.is_empty() && terms.is_empty() {
-            return Ok(Some(Fresh {
-                failed: seed.failed.to_owned(),
-                loads: seed.loads.to_owned(),
-                records: seed.records.to_vec(),
-            }));
+            self.keep(cache, head, seed.loads, seed.failed, seed.records, true);
+            return Ok(Some(answer(seed.records.to_vec(), seed.failed)));
         }
         let mut fresh = String::new();
         let mut failed: Vec<&str> = failed_entries(seed.failed)
@@ -361,13 +398,11 @@ impl PersistentGraphQuery<'_> {
         let added = failed_text(&errors);
         failed.extend(added.lines());
         let loads = merge_loads(seed.loads, &loads_of(&fresh));
-        Ok(
-            splice(seed.records, &fresh, &packages).map(|records| Fresh {
-                failed: failed.iter().flat_map(|line| [*line, "\n"]).collect(),
-                loads,
-                records,
-            }),
-        )
+        Ok(splice(seed.records, &fresh, &packages).map(|records| {
+            let failed: String = failed.iter().flat_map(|line| [*line, "\n"]).collect();
+            self.keep(cache, head, &loads, &failed, &records, false);
+            answer(records, &failed)
+        }))
     }
 }
 

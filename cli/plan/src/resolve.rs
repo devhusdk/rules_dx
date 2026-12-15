@@ -64,7 +64,10 @@ pub use test_map::set_expression;
 pub(crate) use test_map::tests_for_owners;
 #[cfg(test)]
 pub(crate) use types::NeverQuery;
-pub use types::{QueryFailure, QueryResult, QueryRunner, ResolveError, ResolvedScope, SeedRepos};
+pub use types::{
+    GraphLoader, QueryFailure, QueryResult, QueryRunner, ResolveError, ResolvedScope, SeedRepos,
+    ServedGraph,
+};
 
 #[cfg(test)]
 mod tests {

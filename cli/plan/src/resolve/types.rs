@@ -150,6 +150,7 @@ mod tests {
     }
 }
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::rc::Rc;
 use core::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -174,6 +175,14 @@ pub struct QueryResult {
 pub struct SeedRepos {
     pub changed: BTreeSet<String>,
     pub mapping: BTreeMap<String, String>,
+}
+
+pub type GraphLoader = Box<dyn FnOnce() -> Option<Vec<u8>>>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServedGraph {
+    pub body: Rc<[u8]>,
+    pub unchanged: bool,
 }
 
 pub trait QueryRunner {
@@ -204,7 +213,7 @@ pub trait QueryRunner {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult>;
 
     #[inline]
-    fn offer_graph(&self, _graph: Vec<u8>, _repos: Option<SeedRepos>) {}
+    fn offer_graph(&self, _graph: GraphLoader, _repos: Option<SeedRepos>) {}
 
     #[inline]
     fn graph_timing(&self) -> Option<super::rule_graph::GraphTiming> {
@@ -212,7 +221,7 @@ pub trait QueryRunner {
     }
 
     #[inline]
-    fn served_graph(&self) -> Option<Vec<u8>> {
+    fn served_graph(&self) -> Option<ServedGraph> {
         None
     }
 }

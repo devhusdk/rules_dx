@@ -1,4 +1,7 @@
-use super::{DigestTableError, StatCache, Table, diff, digests_of, scan, scan_with};
+use super::{
+    DigestTableError, MIN_CHUNK, Probe, StatCache, Table, diff, digests_of, probe_all, scan,
+    scan_with,
+};
 use dx_os_sys_core::fs as os_fs;
 use dx_test_scratch::{tempdir, write};
 use std::fs;
@@ -231,4 +234,65 @@ fn input_digests_are_unavailable_for_a_missing_file() {
     write(root.path(), "a.bzl", "aaaa\n").unwrap();
     let rels = vec!["a.bzl".to_owned(), "gone.bzl".to_owned()];
     assert!(digests_of(root.path(), &rels).is_none());
+}
+
+#[test]
+fn a_parallel_probe_matches_a_serial_one_with_links_and_vanished_files() {
+    let root = tempdir("dx-digest-probe-");
+    let mut rels = Vec::new();
+    for index in 0..MIN_CHUNK * 3 {
+        let name = format!("f{index:04}.txt");
+        write(root.path(), &name, "x\n").unwrap();
+        rels.push(name.clone());
+        if index % 3 == 0 {
+            let link = format!("l{index:04}");
+            os_fs::symlink_file(Path::new(&name), &root.path().join(&link)).unwrap();
+            rels.push(link);
+        }
+        if index % 7 == 0 {
+            rels.push(format!("gone{index:04}.txt"));
+        }
+    }
+    let serial = probe_all(root.path(), rels.clone(), 1).unwrap();
+    let parallel = probe_all(root.path(), rels.clone(), 8).unwrap();
+    assert_eq!(parallel, serial);
+    let kept: Vec<&String> = rels.iter().filter(|rel| !rel.starts_with("gone")).collect();
+    assert_eq!(
+        serial.iter().map(|entry| &entry.0).collect::<Vec<_>>(),
+        kept
+    );
+    assert!(
+        serial
+            .iter()
+            .all(|(rel, probe)| matches!(probe, Probe::Link(_)) == rel.starts_with('l'))
+    );
+}
+
+#[test]
+fn an_unchanged_rescan_keeps_the_stat_cache_and_an_edit_or_a_racy_entry_rehashes() {
+    let root = tempdir("dx-digest-store-");
+    write(root.path(), "a.txt", "aaaa\n").unwrap();
+    write(root.path(), "b.txt", "bbbb\n").unwrap();
+    settle(&root.path().join("a.txt"));
+    settle(&root.path().join("b.txt"));
+    let first = scan(root.path()).unwrap();
+    let cache = dx_path::state::digest_stat_cache_path(root.path());
+    let stored = SystemTime::now() - hour() * 2;
+    set_mtime(&cache, stored);
+    assert_eq!(scan(root.path()).unwrap(), first);
+    assert_eq!(fs::metadata(&cache).unwrap().modified().unwrap(), stored);
+
+    let path = root.path().join("a.txt");
+    let racy = SystemTime::now() + hour();
+    fs::write(&path, "AAAA\n").unwrap();
+    set_mtime(&path, racy);
+    let edited = scan(root.path()).unwrap();
+    assert_eq!(diff(&first, &edited).modified, ["a.txt"]);
+    assert_ne!(fs::metadata(&cache).unwrap().modified().unwrap(), stored);
+
+    fs::write(&path, "aaaa\n").unwrap();
+    set_mtime(&path, racy);
+    let reverted = scan(root.path()).unwrap();
+    assert_eq!(diff(&edited, &reverted).modified, ["a.txt"]);
+    assert_eq!(reverted, first);
 }

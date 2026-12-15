@@ -1,4 +1,5 @@
 mod baselines;
+mod graph_store;
 mod model;
 mod observed;
 mod scope;
@@ -7,7 +8,9 @@ mod tests;
 
 use super::execute;
 use super::umbrella::lint_commits;
+use alloc::rc::Rc;
 use baselines::Baselines;
+use core::cell::OnceCell;
 use dx_baseline_store::keyed_flags;
 use dx_exec_core::common::{
     Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed,
@@ -129,7 +132,7 @@ fn resolve_plan(
     text: bool,
 ) -> Result<(AffectedPlan, Option<Pending>), PlanError> {
     let runs = query_runner.bazel_runs();
-    let store = Baselines::new(workspace, invocation);
+    let store = Rc::new(Baselines::new(workspace, invocation));
     let key = baseline_key_of(invocation);
     let loaded = store.load_with_origin(&key);
     let stored_locally = matches!(loaded, Ok(Some(ref entry)) if entry.local);
@@ -162,7 +165,6 @@ fn resolve_plan(
         },
         (Ok(Some(entry)), Ok(head)) => compare(&entry.1, head, workspace, &module_inputs),
     };
-    let graph_key = baseline_key(&[&key, "rule-graph"]);
     let seed = match (&stored, &head) {
         (Ok(Some(entry)), Ok(head)) if comparison.full_run.is_empty() => seed_repos(
             &entry.1.module,
@@ -174,23 +176,11 @@ fn resolve_plan(
         ),
         _ => None,
     };
-    let offered = match store.load(&graph_key) {
-        Ok(graph) => graph,
-        Err(error) => {
-            dx_output::write_stderr(
-                err,
-                format_args!(
-                    "dx: warning: affected: cannot load the rule graph: {}\n",
-                    error.message()
-                ),
-            );
-            None
-        }
-    };
-    let offered_digest = offered.as_deref().map(dx_digest::blake3);
-    if let Some(graph) = offered {
-        query_runner.offer_graph(graph, seed);
-    }
+    let unloaded = Rc::new(OnceCell::new());
+    query_runner.offer_graph(
+        graph_store::loader(Rc::clone(&store), &key, &unloaded),
+        seed,
+    );
     let mut keys = vec![key];
     if invocation.command == Command::Check && invocation.coverage {
         let mut plain = invocation.clone();
@@ -267,12 +257,13 @@ fn resolve_plan(
         });
         head
     });
-    if let Some(graph) = query_runner
-        .served_graph()
-        .filter(|graph| offered_digest != Some(dx_digest::blake3(graph)))
-    {
-        save_graph(&store, &keys, &graph, err);
+    if let Some(message) = unloaded.get() {
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: warning: affected: cannot load the rule graph: {message}\n"),
+        );
     }
+    graph_store::save_served(&*store, &keys, query_runner.served_graph(), err);
     let selected = selected_by(invocation.command, &plan);
     Ok((
         plan,
@@ -426,26 +417,12 @@ fn timing_line(timing: &GraphTiming) -> String {
     )
 }
 
-fn save_graph(store: &Baselines, keys: &[String], graph: &[u8], err: &mut dyn Write) {
-    for key in keys {
-        if let Err(error) = store.save(&baseline_key(&[key, "rule-graph"]), graph) {
-            dx_output::write_stderr(
-                err,
-                format_args!(
-                    "dx: warning: affected: cannot save the rule graph: {}\n",
-                    error.message()
-                ),
-            );
-        }
-    }
-}
-
 struct Pending {
     head: Baseline,
     keys: Vec<String>,
     saved_locally: Option<Baseline>,
     selected: Unverified,
-    store: Baselines,
+    store: Rc<Baselines>,
 }
 
 fn rc_verb(command: Command) -> &'static str {

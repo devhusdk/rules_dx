@@ -58,27 +58,21 @@ def _helm_context(target, ctx, what, tool = "helm"):
     )
     return context
 
-def _kubeconform_hook(_target, _ctx, _resolved, _capability, _what, _shared):
-    return real_context()
+def _subchart_pairs(chart):
+    return [(f.short_path, f, False) for f in chart.subcharts if not f.short_path.startswith("../")]
 
 def _helm_hook(target, ctx, _resolved, _capability, what, _shared):
     context = _helm_context(target, ctx, what)
     tool_files = []
     inputs = []
     stage(tool_files, inputs, "dx-helm/context.json", context)
-    inputs.append(quality_tool_single_file(ctx.attr._kubeconform, "kubeconform"))
-    pairs = []
-    if HelmChartInfo in target:
-        for f in target[HelmChartInfo].subcharts:
-            ws_path = f.short_path
-            if ".." in ws_path.split("/") or ws_path.startswith("../"):
-                continue
-            pairs.append((ws_path, f, False))
+    kubeconform = quality_tool_single_file(ctx.attr._kubeconform, "kubeconform")
+    inputs.append(kubeconform)
     return real_context(
         tool_files = tool_files,
         inputs = inputs,
-        resolve_pairs = pairs,
-        options = {"path_tools": [("kubeconform", quality_tool_single_file(ctx.attr._kubeconform, "kubeconform"))]},
+        resolve_pairs = _subchart_pairs(target[HelmChartInfo]),
+        options = {"path_tools": [("kubeconform", kubeconform)]},
     )
 
 def _trivy_hook(target, ctx, _resolved, _capability, what, _shared):
@@ -88,17 +82,11 @@ def _trivy_hook(target, ctx, _resolved, _capability, what, _shared):
     tool_files = []
     inputs = []
     stage(tool_files, inputs, "dx-helm/context.json", context)
-    pairs = []
-    for f in target[HelmChartInfo].subcharts:
-        ws_path = f.short_path
-        if ".." in ws_path.split("/") or ws_path.startswith("../"):
-            continue
-        pairs.append((ws_path, f, False))
-    return real_context(tool_files = tool_files, inputs = inputs, resolve_pairs = pairs)
+    return real_context(tool_files = tool_files, inputs = inputs, resolve_pairs = _subchart_pairs(target[HelmChartInfo]))
 
-HOOK_ORDER = ["helm", "kubeconform", "trivy_config"]
+HOOK_ORDER = ["helm", "trivy_config"]
 
-HOOKS = {"helm": _helm_hook, "kubeconform": _kubeconform_hook, "trivy_config": _trivy_hook}
+HOOKS = {"helm": _helm_hook, "trivy_config": _trivy_hook}
 
 _CFG = real_config(
     tools = TOOLS,

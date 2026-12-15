@@ -29,9 +29,6 @@ report() {
   if [[ -r ${meminfo} ]]; then
     awk '/^(MemTotal|MemAvailable|SwapTotal|SwapFree):/ { line = line sprintf(" %s %d MB", $1, $2 / 1024) } END { print "memory:" line }' "${meminfo}"
   fi
-  if [[ ${#found[@]} -gt 0 ]]; then
-    du -xsh "${found[@]}" 2> /dev/null || true
-  fi
 }
 
 watch() {
@@ -45,8 +42,11 @@ watch() {
     free_kb=$(df --output=avail -k / ${found[@]+"${found[@]}"} | awk 'NR > 1 && (min == "" || $1 < min) { min = $1 } END { print min }')
     if ((free_kb < floor_gb * 1024 * 1024)); then
       report "less than ${floor_gb} GB free, stopping the command so the runner can still write its log"
-      echo "::error::less than ${floor_gb} GB of disk left; see the disk watch lines above for what grew"
+      echo "::error::less than ${floor_gb} GB of disk left; see the disk watch lines for what grew"
       kill -TERM -- "-$1" 2> /dev/null || true
+      if [[ ${#found[@]} -gt 0 ]]; then
+        du -xsh "${found[@]}" 2> /dev/null || true
+      fi
       return
     fi
     if ((SECONDS - last >= every)); then

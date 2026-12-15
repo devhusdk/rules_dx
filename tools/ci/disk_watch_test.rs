@@ -26,6 +26,11 @@ mod tests {
         )
     }
 
+    fn sized(out: &str, dir: &Path) -> bool {
+        out.lines()
+            .any(|line| line.ends_with(&format!("\t{}", dir.display())))
+    }
+
     fn roots(dir: &Path) -> String {
         format!("{} {}", dir.display(), dir.join("missing").display())
     }
@@ -46,11 +51,7 @@ mod tests {
         assert!(out.contains(": start\n"), "{out}");
         assert!(out.contains(": end, exit 3\n"), "{out}");
         assert!(out.contains("Avail"), "{out}");
-        assert!(
-            out.lines()
-                .any(|line| line.ends_with(&format!("\t{}", dir.path().display()))),
-            "{out}"
-        );
+        assert!(!sized(&out, dir.path()), "{out}");
         assert!(!out.contains("missing"), "{out}");
     }
 
@@ -117,6 +118,7 @@ mod tests {
             out.contains("::error::less than 1000000000 GB of disk left"),
             "{out}"
         );
+        assert!(sized(&out, dir.path()), "{out}");
         assert!(out.contains(": end, exit "), "{out}");
         std::thread::sleep(Duration::from_secs(2));
         assert!(!marker.exists(), "a child of the command outlived the stop");

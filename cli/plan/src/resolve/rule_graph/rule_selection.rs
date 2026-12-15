@@ -86,6 +86,9 @@ impl RuleGraph {
         if is_pattern(label) {
             return self.selects_any_rule(label);
         }
+        if self.manual.contains(label) && !self.opt_in.contains(label) {
+            return false;
+        }
         self.has_rule(label)
             || local_label(label).is_some_and(|parsed| self.is_unloaded(parsed.package))
     }

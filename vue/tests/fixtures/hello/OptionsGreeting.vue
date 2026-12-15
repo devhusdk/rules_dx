@@ -3,11 +3,13 @@
 </template>
 
 <script>
-export default {
+import { defineComponent } from "vue";
+
+export default defineComponent({
   data() {
     return { greeting: "hello options" };
   },
-};
+});
 </script>
 
 <style scoped>

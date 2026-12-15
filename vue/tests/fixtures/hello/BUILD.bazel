@@ -3,6 +3,7 @@ load("//javascript:defs.bzl", "javascript_library")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 
 # gazelle:resolve vue vue/tests/fixtures/hello/helper :helper_lib
+# gazelle:resolve vue vue //:node_modules/vue
 # gazelle:exclude Hello.test.js
 # gazelle:exclude helper.js
 
@@ -19,7 +20,10 @@ vue_library(
         "OptionsGreeting.vue",
         "StaticGreeting.vue",
     ],
-    deps = [":helper_lib"],
+    deps = [
+        ":helper_lib",
+        "//:node_modules/vue",
+    ],
 )
 
 javascript_library(
@@ -57,6 +61,7 @@ vue_library(
 vue_library(
     name = "OptionsGreeting",
     srcs = ["OptionsGreeting.vue"],
+    deps = ["//:node_modules/vue"],
 )
 
 vue_library(

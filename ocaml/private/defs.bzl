@@ -241,7 +241,7 @@ def _test_impl(ctx):
 
 def _launcher_attrs(extra = None, upstream_aspects = None):
     attrs = dx_forward_attrs(allow_files = _SOURCE_EXTS, upstream_providers = None, extra_attrs = extra, upstream_cfg = _toolchain, upstream_aspects = upstream_aspects)
-    attrs.update(dx_forward_data_attr(_toolchain))
+    attrs.update(dx_forward_data_attr())
     attrs.update(dx_run_env_attrs())
     attrs.update(NATIVE_LAUNCHER_ATTRS)
     attrs["_emitter"] = attr.label(default = OCAML_EMITTER_FLAG, providers = [BuildSettingInfo], doc = "The emitter flag: sys links native executables, vm bytecode.")

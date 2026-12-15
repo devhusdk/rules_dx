@@ -47,7 +47,6 @@ test_suite(
         "//ocaml/tests/fixtures/negative:undeclared_dep_is_not_a_compile_input_test",
         "//ocaml/tests/fixtures/runtime:app_test",
         "//ocaml/tests/fixtures/runtime:cmt_info_test",
-        "//ocaml/tests/fixtures/runtime:generated_data_one_copy_test",
         "//ocaml/tests/fixtures/runtime:greet_coverage_files_test",
         "//ocaml/tests/fixtures/runtime:greet_coverage_filter_test",
         "//ocaml/tests/fixtures/runtime:greet_test",

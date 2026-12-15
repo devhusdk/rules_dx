@@ -78,13 +78,20 @@ jobs:
       contents: read
       issues: write
       pull-requests: read
+    env:
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
+        with:
+          local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: Build the blocker reference parser
-        run: bazel build --noshow_progress //tools/ci/producers:producers_bin
+        run: |
+          read -ra options <<< "$BAZEL_CONFIG ${BB_ARGS-}"
+          bazel build --noshow_progress "${options[@]}" //tools/ci/producers:producers_bin
       - name: Check that blocked issues name a blocker, and unblock closed ones
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,7 +99,8 @@ jobs:
         run: |
           set -euo pipefail
           marker='<!-- blocked-on-missing -->'
-          producers="$(bazel info bazel-bin)/tools/ci/producers/producers_bin"
+          read -ra options <<< "$BAZEL_CONFIG ${BB_ARGS-}"
+          producers="$(bazel info "${options[@]}" bazel-bin)/tools/ci/producers/producers_bin"
           for n in $(gh issue list --label blocked --state open --limit 1000 --json number --jq '.[].number'); do
             body=$(gh issue view "$n" --json body --jq .body)
             line=$(printf '%s\n' "$body" | tr -d '\r' | grep -m1 -i '^Blocked on:' || true)

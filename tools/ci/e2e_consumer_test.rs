@@ -135,7 +135,9 @@ genrule(
             args.extend(self.flags.iter().cloned());
             args.extend(rest.iter().map(|&arg| arg.to_owned()));
             let host = host_path();
-            let mut command = self.case.command(&dx_testing::dx_binary(), &[("PATH", &host)]);
+            let mut command = self
+                .case
+                .command(&dx_testing::dx_binary(), &[("PATH", &host)]);
             let _configured = command.current_dir(&dir).args(&args).stdin(Stdio::null());
             capture(command, "dx")
         }

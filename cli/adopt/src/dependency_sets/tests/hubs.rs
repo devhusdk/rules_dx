@@ -99,20 +99,30 @@ fn cargo_recursive_member_globs_do_not_follow_directory_links() {
     for (rel, text) in [
         (
             MODULE_BAZEL,
-            format!("{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\n"),
+            format!(
+                "{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\n"
+            ),
         ),
         (
             "rs/Cargo.toml",
             "[workspace]\nmembers = [\"crates/**\"]\n".to_owned(),
         ),
-        ("rs/crates/a/Cargo.toml", "[package]\nname = \"a\"\n".to_owned()),
-        ("outside/b/Cargo.toml", "[package]\nname = \"b\"\n".to_owned()),
+        (
+            "rs/crates/a/Cargo.toml",
+            "[package]\nname = \"a\"\n".to_owned(),
+        ),
+        (
+            "outside/b/Cargo.toml",
+            "[package]\nname = \"b\"\n".to_owned(),
+        ),
     ] {
         drop(dx_testing::write_at(root, rel, text));
     }
-    for (target, link) in [("rs/crates", "rs/crates/a/up"), ("outside", "rs/crates/linked")] {
-        dx_os_sys_core::fs::link_dir(&root.join(target), &root.join(link))
-            .expect("directory link");
+    for (target, link) in [
+        ("rs/crates", "rs/crates/a/up"),
+        ("outside", "rs/crates/linked"),
+    ] {
+        dx_os_sys_core::fs::link_dir(&root.join(target), &root.join(link)).expect("directory link");
     }
     let registry = load(root).expect("loads").expect("hubs");
     assert_eq!(

@@ -151,6 +151,7 @@ def codegen_exec_error(path):
     """Validates one BEP-matching exec-path suffix."""
     if path == "":
         return ""
+
     # The shard writer matches the suffix case-insensitively, since a case-folding
     # file system cannot tell a.DXCODEGEN.PB from a shard.
     if path.lower().endswith(DX_CODEGEN_SHARD_SUFFIX):

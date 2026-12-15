@@ -66,7 +66,10 @@ impl fmt::Display for TypescriptExtractError {
                 ref target,
             } => write!(f, "re-export '{alias}' targets unknown symbol '{target}'"),
             Self::UnresolvedReexport { ref alias } => {
-                write!(f, "re-export '{alias}' does not resolve to a documented symbol")
+                write!(
+                    f,
+                    "re-export '{alias}' does not resolve to a documented symbol"
+                )
             }
             Self::UnsupportedReflectionKind {
                 kind,

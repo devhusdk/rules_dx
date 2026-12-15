@@ -116,7 +116,16 @@ fn parse_needs_a_shard_and_every_output() {
 #[test]
 fn parse_rejects_a_repeated_output_and_an_empty_value() {
     let full = args(&[
-        "--shard", "a.pb", "--summary", "s", "--api", "a", "--api-tree", "t", "--records", "r",
+        "--shard",
+        "a.pb",
+        "--summary",
+        "s",
+        "--api",
+        "a",
+        "--api-tree",
+        "t",
+        "--records",
+        "r",
     ]);
     let mut twice = full.clone();
     twice.extend(args(&["--summary", "other"]));

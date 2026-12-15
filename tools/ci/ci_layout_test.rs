@@ -271,7 +271,10 @@ mod tests {
     #[test]
     fn the_book_publishes_through_the_consumer_docs_workflow() {
         let job = ci_workflow::job(".github/workflows/docs.yml", "docs").expect("docs job");
-        assert_eq!(text_at(&job, "/uses"), "./.github/workflows/reusable-docs.yml");
+        assert_eq!(
+            text_at(&job, "/uses"),
+            "./.github/workflows/reusable-docs.yml"
+        );
         assert_eq!(job.pointer("/with/publish"), Some(&Value::Bool(true)));
         let paths = ci_workflow::triggers(".github/workflows/docs.yml")
             .expect("docs triggers")

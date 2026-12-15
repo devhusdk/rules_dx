@@ -90,7 +90,10 @@ fn matchable_identity(set: &str, name: &str) -> Option<String> {
 
 #[must_use]
 pub(crate) fn same_package(set: &str, left: &str, right: &str) -> bool {
-    match (matchable_identity(set, left), matchable_identity(set, right)) {
+    match (
+        matchable_identity(set, left),
+        matchable_identity(set, right),
+    ) {
         (Some(left_identity), Some(right_identity)) => left_identity == right_identity,
         _ => false,
     }

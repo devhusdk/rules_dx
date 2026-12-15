@@ -33,6 +33,7 @@ def _features(inherited, extra):
 
 def _impl(settings, attr, _platforms):
     features = _features(settings[_FEATURES], getattr(attr, "extra_features", []))
+
     # Bazel resolves --extra_toolchains last-first, so the target's own toolchains go
     # first and a same-type toolchain passed on the command line still wins.
     extra_toolchains = list(getattr(attr, "extra_toolchains", []))

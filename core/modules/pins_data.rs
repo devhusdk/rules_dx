@@ -455,7 +455,10 @@ dx_pins.archive(name = "dx_arch", key = "one", pins = "//a:pins.json")
         let object = serde_json::json!({"z": one.clone(), "m": two.clone()});
         render_value(&mut owned, "T", &object).expect("value");
         assert_eq!(borrowed, owned);
-        assert!(borrowed.starts_with("\nT = {\n    \"m\": {},\n    \"z\": {\n"), "{borrowed}");
+        assert!(
+            borrowed.starts_with("\nT = {\n    \"m\": {},\n    \"z\": {\n"),
+            "{borrowed}"
+        );
     }
 
     #[test]

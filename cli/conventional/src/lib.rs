@@ -245,7 +245,10 @@ mod tests {
             ]
         );
         let notes = notes(&commits, DEFAULT_GROUPS);
-        assert!(notes.contains("- core: speed up the walk (aaaa111)\n"), "{notes}");
+        assert!(
+            notes.contains("- core: speed up the walk (aaaa111)\n"),
+            "{notes}"
+        );
     }
 
     #[test]

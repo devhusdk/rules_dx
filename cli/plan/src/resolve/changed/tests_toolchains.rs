@@ -210,9 +210,15 @@ fn an_in_repo_toolchain_that_needs_a_changed_type_selects_the_users_of_its_own_t
             FakeQuery::ok("//rs:app_test\n"),
         ],
     );
-    assert!(affected.contains(&"//rs:app_test".to_owned()), "{affected:?}");
+    assert!(
+        affected.contains(&"//rs:app_test".to_owned()),
+        "{affected:?}"
+    );
     assert!(affected.contains(&"//cc:z_test".to_owned()), "{affected:?}");
-    assert_eq!(expressions[3], "kind(toolchain, \"//toolchains:rust_linux\")");
+    assert_eq!(
+        expressions[3],
+        "kind(toolchain, \"//toolchains:rust_linux\")"
+    );
     assert!(widened.contains(&WidenedScope {
         reason: format!("users of {CC_TYPE} reach toolchain //toolchains:rust_linux"),
         repos: strings(&[RUST_TYPE]),

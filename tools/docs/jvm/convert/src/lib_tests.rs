@@ -160,7 +160,12 @@ fn bad_inputs_are_rejected() {
     let cases: [(Value, fn(&JvmConvertError) -> bool, &str); 12] = [
         (
             wrong_format,
-            |error| matches!(*error, JvmConvertError::UnsupportedFormat { found: Some(2) }),
+            |error| {
+                matches!(
+                    *error,
+                    JvmConvertError::UnsupportedFormat { found: Some(2) }
+                )
+            },
             "JVM doc JSON format Some(2) is not supported, expected 1",
         ),
         (
@@ -229,8 +234,8 @@ fn bad_inputs_are_rejected() {
         matches!(malformed, JvmConvertError::Malformed(_)),
         "{malformed:?}"
     );
-    let manifest = convert(&full().to_string(), "java", "demo", "a\tb\n", &[])
-        .expect_err("bad manifest");
+    let manifest =
+        convert(&full().to_string(), "java", "demo", "a\tb\n", &[]).expect_err("bad manifest");
     assert_eq!(manifest.to_string(), "bad srcs manifest line 'a\tb'");
 }
 

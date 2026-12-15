@@ -11,7 +11,9 @@ use documentation_ir::escape_segment;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
-use documentation_ir::tool::{self, FlagError, PathIoError, SourcesError, WriteShardError, path_io};
+use documentation_ir::tool::{
+    self, FlagError, PathIoError, SourcesError, WriteShardError, path_io,
+};
 use serde_json::Value;
 
 const LANGUAGE: &str = "python";
@@ -45,7 +47,10 @@ impl fmt::Display for PythonExtractError {
             Self::ForeignModule {
                 ref module,
                 ref package,
-            } => write!(f, "griffe JSON module '{module}' is not package '{package}'"),
+            } => write!(
+                f,
+                "griffe JSON module '{module}' is not package '{package}'"
+            ),
             Self::ForeignPackage {
                 ref found,
                 ref package,
@@ -190,8 +195,7 @@ fn parse(args: &[String]) -> Result<Options, FlagError> {
 }
 
 fn run(options: &Options) -> Result<(), PythonExtractError> {
-    let json =
-        path_io::read_to_string(Path::new(&options.json)).map_err(PythonExtractError::Io)?;
+    let json = path_io::read_to_string(Path::new(&options.json)).map_err(PythonExtractError::Io)?;
     let manifest =
         path_io::read_to_string(Path::new(&options.srcs)).map_err(PythonExtractError::Io)?;
     let sources = source_map(&manifest).map_err(PythonExtractError::Sources)?;

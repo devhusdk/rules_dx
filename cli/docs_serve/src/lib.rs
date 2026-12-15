@@ -380,7 +380,10 @@ mod tests {
                 assert_eq!(response.body, "", "{method} {path}");
             }
         }
-        assert_eq!(request(&server, "GET", "/rules_dx/css/site.css").status, 200);
+        assert_eq!(
+            request(&server, "GET", "/rules_dx/css/site.css").status,
+            200
+        );
         assert_eq!(request(&server, "GET", "/rules_dx/missing").status, 404);
         assert_eq!(request(&server, "GET", "/rules_dxx").status, 404);
     }

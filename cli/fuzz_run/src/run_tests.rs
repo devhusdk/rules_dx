@@ -76,7 +76,10 @@ fn go_fuzzes_the_named_target() {
 fn libfuzzer_failures_keep_one_crash_prefix_and_slow_units_are_no_crash() {
     let name = |artifact: &str| crash_name(OsStr::new(artifact)).map(OsString::into_string);
     assert_eq!(name("crash-ab12"), Some(Ok("crash-ab12".to_owned())));
-    assert_eq!(name("timeout-ab12"), Some(Ok("crash-timeout-ab12".to_owned())));
+    assert_eq!(
+        name("timeout-ab12"),
+        Some(Ok("crash-timeout-ab12".to_owned()))
+    );
     assert_eq!(name("oom-ab12"), Some(Ok("crash-oom-ab12".to_owned())));
     assert_eq!(name("leak-ab12"), Some(Ok("crash-leak-ab12".to_owned())));
     assert_eq!(name("ab12"), Some(Ok("crash-ab12".to_owned())));

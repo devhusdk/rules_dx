@@ -29,7 +29,9 @@ def check(listed: Path) -> int:
     sys.stderr.write(lines(report))
     out = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
     if out:
-        Path(out, "stdlib_modules.txt").write_text(lines(want), encoding="utf-8", newline="\n")
+        Path(out, "stdlib_modules.txt").write_text(
+            lines(want), encoding="utf-8", newline="\n"
+        )
     return 1
 
 

@@ -5,7 +5,9 @@ mod lib_tests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::{self, Write as _};
 use core::mem;
-use documentation_ir::tool::{self, FlagError, PathIoError, SourcesError, WriteShardError, path_io};
+use documentation_ir::tool::{
+    self, FlagError, PathIoError, SourcesError, WriteShardError, path_io,
+};
 use quick_xml::escape;
 use quick_xml::events::BytesStart;
 
@@ -266,8 +268,7 @@ pub fn run(options: &Options) -> Result<(), CcExtractError> {
         documents.push((name, text));
     }
     documents.sort();
-    let manifest =
-        path_io::read_to_string(Path::new(&options.srcs)).map_err(CcExtractError::Io)?;
+    let manifest = path_io::read_to_string(Path::new(&options.srcs)).map_err(CcExtractError::Io)?;
     let docs: Vec<&str> = documents
         .iter()
         .map(|entry| {

@@ -184,10 +184,16 @@ mod tests {
             let constraint =
                 Constraint::parse(text).unwrap_or_else(|error| panic!("{text}: {error}"));
             for version in allowed {
-                assert!(constraint.allows(&release(version)), "{text} allows {version}");
+                assert!(
+                    constraint.allows(&release(version)),
+                    "{text} allows {version}"
+                );
             }
             for version in refused {
-                assert!(!constraint.allows(&release(version)), "{text} refuses {version}");
+                assert!(
+                    !constraint.allows(&release(version)),
+                    "{text} refuses {version}"
+                );
             }
         }
     }

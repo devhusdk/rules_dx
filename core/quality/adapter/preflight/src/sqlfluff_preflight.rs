@@ -243,9 +243,15 @@ mod tests {
         assert!(!table.is_empty());
         assert_eq!(sql_library_dialects(), table.as_slice());
         for (index, (library, sqlfluff)) in table.iter().enumerate() {
-            assert!(DIALECTS.contains(sqlfluff), "{library} maps to unknown {sqlfluff}");
             assert!(
-                table.iter().skip(index + 1).all(|(other, _)| other != library),
+                DIALECTS.contains(sqlfluff),
+                "{library} maps to unknown {sqlfluff}"
+            );
+            assert!(
+                table
+                    .iter()
+                    .skip(index + 1)
+                    .all(|(other, _)| other != library),
                 "{library} is listed twice"
             );
         }

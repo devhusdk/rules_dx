@@ -611,7 +611,10 @@ fn run_writes_a_valid_shard_and_reports_file_errors() {
     assert_eq!(shard.language, "typescript");
     let missing = run(&options(path("missing.json"), path("o.pb"))).expect_err("missing");
     assert!(
-        matches!(missing, TypescriptExtractError::Read(PathIoError::Read { .. })),
+        matches!(
+            missing,
+            TypescriptExtractError::Read(PathIoError::Read { .. })
+        ),
         "{missing:?}"
     );
     fs::write(path("bad.json"), "{").expect("write");

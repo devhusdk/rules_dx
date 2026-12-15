@@ -9,7 +9,9 @@ use core::fmt::{self, Write as _};
 
 use alloc::collections::btree_map;
 use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind, Visibility};
-use documentation_ir::tool::{self, FlagError, PathIoError, SourcesError, WriteShardError, path_io};
+use documentation_ir::tool::{
+    self, FlagError, PathIoError, SourcesError, WriteShardError, path_io,
+};
 
 use rustdoc_types::{
     Crate, FORMAT_VERSION, GenericArg, GenericArgs, GenericBound, GenericParamDef,
@@ -729,8 +731,7 @@ pub fn run(options: &Options) -> Result<(), RustExtractError> {
         .map_err(RustExtractError::Read)?;
     let srcs = path_io::read_to_string(std::path::Path::new(&options.srcs_file))
         .map_err(RustExtractError::Read)?;
-    let sources =
-        crate_sources(&srcs, &options.generated).map_err(RustExtractError::Sources)?;
+    let sources = crate_sources(&srcs, &options.generated).map_err(RustExtractError::Sources)?;
     let shard = extract(&json, &options.package, &options.krate, &sources)?;
     tool::write_shard(&options.out, &shard).map_err(RustExtractError::Write)
 }

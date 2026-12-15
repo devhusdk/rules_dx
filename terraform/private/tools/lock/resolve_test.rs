@@ -122,7 +122,10 @@ mod tests {
         )
         .expect("mixed-case sources");
         let sources: Vec<&str> = found.iter().map(|item| item.source.as_str()).collect();
-        assert_eq!(sources, ["registry.terraform.io/hashicorp/null"; 3], "{found:?}");
+        assert_eq!(
+            sources, ["registry.terraform.io/hashicorp/null"; 3],
+            "{found:?}"
+        );
     }
 
     #[test]

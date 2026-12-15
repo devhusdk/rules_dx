@@ -340,7 +340,9 @@ fn bad_input_fails_without_a_shard() {
         "{malformed:?}"
     );
     assert!(
-        malformed.to_string().starts_with("malformed rustdoc JSON: "),
+        malformed
+            .to_string()
+            .starts_with("malformed rustdoc JSON: "),
         "{malformed}"
     );
 

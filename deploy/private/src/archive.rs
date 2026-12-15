@@ -1044,7 +1044,10 @@ mod tests {
             )
             .is_err()
         );
-        assert!(!fresh.exists(), "a missing source must not leave a partial archive");
+        assert!(
+            !fresh.exists(),
+            "a missing source must not leave a partial archive"
+        );
     }
 
     #[test]

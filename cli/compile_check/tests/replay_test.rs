@@ -178,7 +178,11 @@ fn scratch(env: &Env) -> Result<(), String> {
     fs::write(env.tmp.join("blocker"), "").map_err(|error| format!("write blocker: {error}"))?;
     let blocked = env.path("blocker/scratch");
     let _unused = env.run("i", &["--scratch", &blocked], &[&["step ran", "0"]]);
-    ensure_eq(&env.read("i.exit")?, &"2", "an uncreatable scratch is an error")?;
+    ensure_eq(
+        &env.read("i.exit")?,
+        &"2",
+        "an uncreatable scratch is an error",
+    )?;
     let log = env.read("i.log")?;
     ensure_eq(
         &(log.starts_with(&format!("compile_check: {blocked}: ")) && !log.contains("step ran")),

@@ -3,7 +3,6 @@ use crate::aspects::{
     TABLES_END, all_languages_bzl, aspect_names, load_lines, parse_loads, splice, table_symbols,
 };
 use crate::manifests::{core_families, manifests};
-use crate::{parse, render};
 use crate::platforms::{platform_table, platforms_bzl, platforms_rs};
 use crate::quality::{QualityMember, conformance_quality_bzl, quality_members_bzl, quality_rows};
 use crate::registries::{
@@ -11,6 +10,7 @@ use crate::registries::{
     lock_registry_entries, lock_registry_json,
 };
 use crate::toolchains::toolchains_build;
+use crate::{parse, render};
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 use std::ffi::OsString;

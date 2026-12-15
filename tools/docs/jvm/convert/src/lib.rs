@@ -9,7 +9,9 @@ use documentation_ir::json::{JsonError, array, field, string, strings};
 use documentation_ir::proto::{
     DocIr, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
-use documentation_ir::tool::{self, FlagError, PathIoError, SourcesError, WriteShardError, path_io};
+use documentation_ir::tool::{
+    self, FlagError, PathIoError, SourcesError, WriteShardError, path_io,
+};
 use serde_json::{Map, Value};
 
 const FORMAT: u64 = 1;
@@ -607,10 +609,7 @@ fn record(
             qualified,
         });
     };
-    let Some(line) = field(item, "line", &at)?
-        .as_u64()
-        .filter(|line| *line > 0)
-    else {
+    let Some(line) = field(item, "line", &at)?.as_u64().filter(|line| *line > 0) else {
         return Err(JvmConvertError::NoPositiveLine { at, qualified });
     };
     let types = overload.as_deref();
@@ -671,9 +670,9 @@ fn convert(
 ) -> Result<DocIr, JvmConvertError> {
     let parsed: Value = serde_json::from_str(json).map_err(JvmConvertError::Malformed)?;
     let at = "JVM doc JSON";
-    let root = parsed.as_object().ok_or_else(|| JvmConvertError::NotObject {
-        at: at.to_owned(),
-    })?;
+    let root = parsed
+        .as_object()
+        .ok_or_else(|| JvmConvertError::NotObject { at: at.to_owned() })?;
     match field(root, "format", at)?.as_u64() {
         Some(FORMAT) => {}
         other => return Err(JvmConvertError::UnsupportedFormat { found: other }),

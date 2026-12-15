@@ -17,7 +17,10 @@ mod tests {
             .map_or_else(
                 || "the committed file ends before the rendered preset".to_owned(),
                 |(index, (want, got))| {
-                    format!("line {}: want {want:?}, got {got:?}", index.saturating_add(1))
+                    format!(
+                        "line {}: want {want:?}, got {got:?}",
+                        index.saturating_add(1)
+                    )
                 },
             );
         panic!(

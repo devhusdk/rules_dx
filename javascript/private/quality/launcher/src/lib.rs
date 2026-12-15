@@ -136,7 +136,10 @@ pub fn plan_in(exe: &Path, args: &[String], cwd: &Path) -> io::Result<Plan> {
             ("JS_BINARY__NODE_BINARY".to_owned(), binary),
             ("JS_BINARY__NODE_PATCHES".to_owned(), lossy(&patches)),
             ("JS_BINARY__NODE_WRAPPER".to_owned(), lossy(&wrapper)),
-            ("JS_BINARY__FS_PATCH_ROOTS".to_owned(), roots.to_string_lossy().into_owned()),
+            (
+                "JS_BINARY__FS_PATCH_ROOTS".to_owned(),
+                roots.to_string_lossy().into_owned(),
+            ),
         ],
         node_args,
         path_prefix: wrapper

@@ -135,7 +135,7 @@ def erlang_release_layout_test(name, target, paths, **kwargs):
 def _test_erl_libs_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    links = [a.outputs.to_list()[0].short_path for a in actions_with_mnemonic(env, "Symlink")]
+    links = [a.outputs.to_list()[0].short_path for a in actions_with_mnemonic(env, "Symlink") + actions_with_mnemonic(env, "ExecutableSymlink")]
     asserts.equals(env, 1, len(links), "a test links only its launcher; each app brings the ERL_LIBS root it links once: " + str(links))
     lines = launch_descriptor_lines(env)
 

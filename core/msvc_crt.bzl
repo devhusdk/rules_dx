@@ -69,10 +69,10 @@ def _swift_static_crt(argv):
     return False
 
 def _dynamic_compile(action):
-    argv = action.argv or []
     if action.mnemonic == "CppCompile":
+        argv = action.argv or []
         return any([flag in argv for flag in _DYNAMIC])
-    return action.mnemonic == "SwiftCompile" and not _swift_static_crt(argv)
+    return action.mnemonic == "SwiftCompile" and not _swift_static_crt(action.argv or [])
 
 def _dx_msvc_crt_aspect_impl(target, ctx):
     if not target_is_windows(ctx):
@@ -89,9 +89,13 @@ def _dx_msvc_crt_aspect_impl(target, ctx):
             if DxMsvcCrtInfo in dep:
                 crt_static = crt_static or dep[DxMsvcCrtInfo].crt_static
                 transitive.append(dep[DxMsvcCrtInfo].dynamic)
+    # Action.argv expands the whole command line on every read, so it is read
+    # only for the mnemonics below and only while the answer can still change.
     for action in target.actions:
-        if action.mnemonic == "Rustc" and _crt_static(action.argv or []):
-            crt_static = True
+        if crt_static and recorded:
+            break
+        if action.mnemonic == "Rustc":
+            crt_static = crt_static or _crt_static(action.argv or [])
         elif not recorded and _dynamic_compile(action):
             dynamic.append(str(target.label))
             recorded = True

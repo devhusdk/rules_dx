@@ -65,6 +65,7 @@ jobs:
         uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
+          build-dx: true
           persist-rule-graph: true
           persist-nested-repository-cache: true
           local-cache: ${{ env.BAZEL_CONFIG == '' }}

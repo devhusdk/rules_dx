@@ -1,12 +1,14 @@
 """Compiles Elixir sources into an Erlang application."""
 
-load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils")
+load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils", "coreutils_copy_tree")
 load("//elixir/private/toolchain:elixir.bzl", "elixir_dirs")
 load("//erlang/private:app.bzl", "app_file")
 load("//erlang/private:erl_libs.bzl", "erl_libs_contents", "path_join")
 load("//erlang/private:providers.bzl", "ErlangAppInfo", "flat_deps")
 
 _ELIXIR_TOOLCHAIN_TYPE = Label("//elixir:toolchain_type")
+
+_STDLIB = Label("//elixir/private/tools:elixir_stdlib")
 
 _DRIVER_ATTR = attr.label(
     default = Label("//elixir/private/tools:elixir_driver"),
@@ -88,23 +90,10 @@ elixir_ebin_dir = rule(
 )
 
 def _elixir_stdlib_impl(ctx):
-    out = ctx.actions.declare_directory(ctx.attr.dest)
+    out = ctx.actions.declare_directory(ctx.label.name)
     home, runfiles = elixir_dirs(ctx)
     ebin = home + "/lib/elixir/ebin"
-    stdlib = [f for f in runfiles.files.to_list() if f.dirname == ebin]
-    args = ctx.actions.args()
-    args.add("without")
-    args.add(out.path)
-    args.add(ctx.file.without.path)
-    args.add_all(stdlib)
-    ctx.actions.run(
-        mnemonic = "DxElixirStdlib",
-        progress_message = "Copying the Elixir standard library for %{label}",
-        executable = ctx.attr._driver[DefaultInfo].files_to_run,
-        arguments = [args],
-        inputs = stdlib + [ctx.file.without],
-        outputs = [out],
-    )
+    coreutils_copy_tree(ctx, ebin, [f for f in runfiles.files.to_list() if f.dirname == ebin], out, "DxElixirStdlib")
     return [
         DefaultInfo(files = depset([out]), runfiles = ctx.runfiles([out])),
         ErlangAppInfo(
@@ -121,14 +110,9 @@ def _elixir_stdlib_impl(ctx):
 
 elixir_stdlib = rule(
     implementation = _elixir_stdlib_impl,
-    doc = "The elixir application of the resolved Elixir without the modules one application defines itself.",
-    attrs = {
-        "dest": attr.string(mandatory = True, doc = "The output directory below the package."),
-        "without": attr.label(allow_single_file = True, mandatory = True, doc = "The ebin directory whose modules are left out."),
-        "_driver": _DRIVER_ATTR,
-    },
+    doc = "The elixir application of the resolved Elixir, one copy every elixir_app shares.",
     provides = [ErlangAppInfo],
-    toolchains = [_ELIXIR_TOOLCHAIN_TYPE],
+    toolchains = [_ELIXIR_TOOLCHAIN_TYPE, COREUTILS_TOOLCHAIN_TYPE],
 )
 
 def _elixir_app_info_impl(ctx):
@@ -192,12 +176,6 @@ def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = 
         dest = name + "/ebin",
         **common
     )
-    elixir_stdlib(
-        name = name + "_elixir_without_app_overlap",
-        dest = name + "/unconsolidated",
-        without = ":" + name + "_ebin",
-        **common
-    )
     elixir_app_info(
         name = name,
         srcs = srcs,
@@ -206,6 +184,6 @@ def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = 
         extra_apps = extra_apps,
         license_files = native.glob(["LICENSE*"], allow_empty = True),
         priv = priv,
-        deps = [":" + name + "_elixir_without_app_overlap"] + deps,
+        deps = [_STDLIB] + deps,
         **common
     )

@@ -2,7 +2,7 @@
 
 load("//core/quality:dart_context.bzl", "DART_ANALYZE", "DART_FORMAT", "dart_external_root", "dart_merge_packages", "dart_package_entries", "dart_pubspec_stubs")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_config_targets", "real_context", "real_make_aspect", "real_member", "real_target_tool")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_config_targets", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_target_tool")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
 load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo")
 
@@ -65,6 +65,23 @@ def _dart_context(target, ctx, what, capability, config_packages = []):
             stubs.append((path, stub))
     return (config, options, stubs)
 
+def _dart_ws_path(f):
+    """The scratch path of f, with external packages under _external/, or None when it climbs out."""
+    ws_path = f.short_path
+    if ws_path.startswith("../"):
+        ws_path = dart_external_root(ws_path)
+    if ".." in ws_path.split("/"):
+        return None
+    return ws_path
+
+def _dart_src_line(f):
+    if f.extension != "dart":
+        return None
+    ws_path = _dart_ws_path(f)
+    if ws_path == None:
+        return None
+    return ws_path + "\t" + f.path
+
 def _dart_hook(target, ctx, _resolved, capability, what, _shared):
     config_packages = []
     config_files = []
@@ -77,18 +94,19 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
     (package_config, dart_options, stubs) = _dart_context(target, ctx, what, capability, config_packages)
 
     pairs = []
+    resolve_lists = []
     reserved = []
     if capability != "format":
         dart_info = _dart_info(target, what)
-        dart_files = [f for f in dart_info.transitive_srcs.to_list() if f.extension == "dart"]
-        dart_files += [f for f in dart_info.transitive_resources.to_list() if f.basename == "_embedder.yaml"]
-        for f in dart_files + config_files:
-            ws_path = f.short_path
-            if ws_path.startswith("../"):
-                ws_path = dart_external_root(ws_path)
-            if ".." in ws_path.split("/"):
-                continue
-            pairs.append((ws_path, f, False))
+
+        # The transitive sources go to the runner as a lazily written list, so
+        # each target in a deep Dart graph no longer flattens its whole closure.
+        resolve_lists.append(real_resolve_list(dart_info.transitive_srcs, map_each = _dart_src_line))
+        embedders = [f for f in dart_info.transitive_resources.to_list() if f.basename == "_embedder.yaml"]
+        for f in embedders + config_files:
+            ws_path = _dart_ws_path(f)
+            if ws_path != None:
+                pairs.append((ws_path, f, False))
         for (stub_path, _) in stubs:
             reserved.append((stub_path, "generated pubspec stub collides with the staged source " + stub_path))
 
@@ -109,7 +127,7 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
             stage(tool_files, inputs, stub_path, stub)
         return struct(tool_files = tool_files, inputs = inputs)
 
-    return real_context(resolve_pairs = pairs, reserved = reserved, with_config = _with_config)
+    return real_context(resolve_pairs = pairs, resolve_lists = resolve_lists, reserved = reserved, with_config = _with_config)
 
 HOOK_ORDER = ["dart"]
 

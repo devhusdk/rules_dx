@@ -30,8 +30,18 @@ pub struct MnemonicTime {
     pub mnemonic: String,
 }
 
+/// One BEP file's BES results link plus its last `BuildMetrics` event, read
+/// both as action counts and as build totals.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunMetrics {
+    pub actions: Option<ActionSummary>,
+    pub bes_url: Option<String>,
+    pub totals: Option<BuildTotals>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BuildTotals {
+    pub bytes_received: Option<u64>,
     pub critical_path_ms: Option<u64>,
     pub mnemonics: Vec<MnemonicTime>,
     pub peak_heap_bytes: Option<u64>,
@@ -70,35 +80,96 @@ pub fn collect_bes_url<R>(reader: R) -> Option<String>
 where
     R: BufRead,
 {
-    let mut uuid = None;
-    let mut results_url = None;
-    let mut backend = false;
+    let mut link = BesLink::default();
     let kinds = [
         Id::Started(BuildStartedId {}),
         Id::OptionsParsed(OptionsParsedId {}),
     ];
     let _complete = visit_kinds(reader, &kinds, |event: BuildEvent| {
+        if let Some(payload) = event.payload {
+            link.visit(payload);
+        }
+        link.settled
+    });
+    link.url()
+}
+
+/// Reads the BES link and the last `BuildMetrics` event in one pass, so a
+/// finished build's file is scanned once for its action counts, results link
+/// and build totals instead of once per field.
+#[must_use]
+#[inline]
+pub fn collect_run_metrics<R>(reader: R) -> RunMetrics
+where
+    R: BufRead,
+{
+    let mut link = BesLink::default();
+    let mut last = None;
+    let kinds = [
+        Id::Started(BuildStartedId {}),
+        Id::OptionsParsed(OptionsParsedId {}),
+        Id::BuildMetrics(BuildMetricsId {}),
+    ];
+    let _complete = visit_kinds(reader, &kinds, |event: BuildEvent| {
         match event.payload {
-            Some(Payload::Started(started)) => {
-                uuid = Some(started.uuid).filter(|id| !id.is_empty());
-            }
-            Some(Payload::OptionsParsed(options)) => {
-                for flag in &options.cmd_line {
-                    if let Some(value) = flag.strip_prefix("--bes_backend=") {
-                        backend = !value.is_empty();
-                    }
-                    if let Some(value) = flag.strip_prefix("--bes_results_url=") {
-                        results_url = Some(value.to_owned());
-                    }
-                }
-                return uuid.is_some();
-            }
-            _ => {}
+            Some(Payload::BuildMetrics(metrics)) => last = Some(metrics),
+            Some(payload) => link.visit(payload),
+            None => {}
         }
         false
     });
-    let base = results_url.filter(|url| backend && is_plain_url(url))?;
-    Some(format!("{}/{}", base.trim_end_matches('/'), uuid?))
+    RunMetrics {
+        actions: last
+            .as_ref()
+            .and_then(|metrics| metrics.action_summary.as_ref())
+            .map(parse_summary),
+        bes_url: link.url(),
+        totals: last.as_ref().map(parse_totals),
+    }
+}
+
+#[derive(Default)]
+struct BesLink {
+    backend: bool,
+    results_url: Option<String>,
+    settled: bool,
+    uuid: Option<String>,
+}
+
+impl BesLink {
+    /// Takes one `Started` or `OptionsParsed` payload. The first options event
+    /// after the invocation id settles the link; later options events must not
+    /// rewrite it.
+    fn visit(&mut self, payload: Payload) {
+        if self.settled {
+            return;
+        }
+        match payload {
+            Payload::Started(started) => {
+                self.uuid = Some(started.uuid).filter(|id| !id.is_empty());
+            }
+            Payload::OptionsParsed(options) => {
+                for flag in &options.cmd_line {
+                    if let Some(value) = flag.strip_prefix("--bes_backend=") {
+                        self.backend = !value.is_empty();
+                    }
+                    if let Some(value) = flag.strip_prefix("--bes_results_url=") {
+                        self.results_url = Some(value.to_owned());
+                    }
+                }
+                self.settled = self.uuid.is_some();
+            }
+            _ => {}
+        }
+    }
+
+    fn url(self) -> Option<String> {
+        let backend = self.backend;
+        let base = self
+            .results_url
+            .filter(|url| backend && is_plain_url(url))?;
+        Some(format!("{}/{}", base.trim_end_matches('/'), self.uuid?))
+    }
 }
 
 fn is_plain_url(url: &str) -> bool {
@@ -113,10 +184,7 @@ pub fn collect_bytes_received<R>(reader: R) -> Option<u64>
 where
     R: BufRead,
 {
-    let stats = last_metrics(reader)?
-        .network_metrics?
-        .system_network_stats?;
-    Some(stats.bytes_recv)
+    collect_build_totals(reader)?.bytes_received
 }
 
 #[must_use]
@@ -148,6 +216,11 @@ fn parse_totals(metrics: &BuildMetrics) -> BuildTotals {
     });
     let timing = metrics.timing_metrics.as_ref();
     BuildTotals {
+        bytes_received: metrics
+            .network_metrics
+            .as_ref()
+            .and_then(|network| network.system_network_stats.as_ref())
+            .map(|stats| stats.bytes_recv),
         critical_path_ms: timing
             .and_then(|times| times.critical_path_time.as_ref())
             .map(|time| duration_ms(Some(time))),
@@ -310,6 +383,26 @@ mod tests {
         }
         let no_id = collect_bes_url(stream(&options(&[backend, url])));
         assert_eq!(no_id, None);
+    }
+
+    #[test]
+    fn run_metrics_reads_the_link_counts_and_totals_in_one_pass() {
+        let flags = [
+            "--bes_backend=grpcs://bes.example.com",
+            "--bes_results_url=https://app.example.com/i/",
+        ];
+        let late = options(&["--bes_results_url=https://evil.example.com/"]);
+        let events = [STARTED, &options(&flags), &late, FULL].join("\n");
+        let metrics = collect_run_metrics(stream(&events));
+        assert_eq!(
+            metrics.bes_url.as_deref(),
+            Some("https://app.example.com/i/abc-123")
+        );
+        assert_eq!(metrics.actions, collect_action_summary(stream(&events)));
+        assert!(metrics.actions.is_some());
+        assert_eq!(metrics.totals, collect_build_totals(stream(&events)));
+        assert!(metrics.totals.is_some());
+        assert_eq!(collect_run_metrics(stream(STARTED)), RunMetrics::default());
     }
 
     fn bep_with_runners(runners: &str) -> String {

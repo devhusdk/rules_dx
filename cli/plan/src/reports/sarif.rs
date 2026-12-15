@@ -11,37 +11,91 @@ use serde_sarif::sarif::{
     Result as SarifResult, ResultLevel, Run, Sarif, Tool, ToolComponent,
 };
 
+// The line index of one text, built once so every offset in the text maps
+// without rescanning it. Texts too long for a u32 offset have no index and
+// count lines in the prefix instead.
+#[derive(Debug)]
+pub struct TextLines<'text> {
+    index: Option<LineIndex>,
+    text: &'text str,
+}
+
+impl<'text> TextLines<'text> {
+    #[must_use]
+    #[inline]
+    pub fn new(text: &'text str) -> Self {
+        let index = (text.len() < u32::MAX as usize).then(|| LineIndex::new(text));
+        Self { index, text }
+    }
+
+    #[inline]
+    pub fn line_col(&self, path: &str, offset: u64) -> Result<(u64, u64), ReportError> {
+        let text = self.text;
+        let bad = || ReportError::BadOffset {
+            path: path.to_owned(),
+            offset,
+        };
+        if offset > text.len() as u64 {
+            return Err(bad());
+        }
+        let Ok(offset_usize) = usize::try_from(offset) else {
+            return Err(bad());
+        };
+        if !text.is_char_boundary(offset_usize) {
+            return Err(bad());
+        }
+        let Some(index) = &self.index else {
+            let prefix = text.get(..offset_usize).unwrap_or_default();
+            let line = prefix.matches('\n').count() as u64 + 1;
+            let column = prefix.rsplit('\n').next().unwrap_or("").chars().count() as u64 + 1;
+            return Ok((line, column));
+        };
+        let Ok(offset_u32) = u32::try_from(offset) else {
+            return Err(bad());
+        };
+        let size = TextSize::from(offset_u32);
+        let line_col = index.try_line_col(size).ok_or_else(bad)?;
+        let wide = index
+            .to_wide(WideEncoding::Utf32, line_col)
+            .ok_or_else(bad)?;
+        Ok((u64::from(wide.line) + 1, u64::from(wide.col) + 1))
+    }
+}
+
+// Line indexes of snapshot texts, built on first use. A report maps the
+// start and end of every finding and related item, so a file with many
+// findings is indexed once rather than twice per finding.
+#[derive(Debug)]
+pub struct SnapshotLines<'snap> {
+    lines: BTreeMap<(Snapshot, &'snap str), TextLines<'snap>>,
+    snapshots: &'snap BTreeMap<(Snapshot, String), String>,
+}
+
+impl<'snap> SnapshotLines<'snap> {
+    #[must_use]
+    #[inline]
+    pub const fn new(snapshots: &'snap BTreeMap<(Snapshot, String), String>) -> Self {
+        Self {
+            lines: BTreeMap::new(),
+            snapshots,
+        }
+    }
+
+    #[inline]
+    pub fn get(&mut self, snapshot: Snapshot, path: &str) -> Option<&TextLines<'snap>> {
+        let snapshots = self.snapshots;
+        let ((_, held), text) = snapshots.get_key_value(&(snapshot, path.to_owned()))?;
+        Some(
+            self.lines
+                .entry((snapshot, held.as_str()))
+                .or_insert_with(|| TextLines::new(text)),
+        )
+    }
+}
+
 #[inline]
 pub fn byte_to_line(path: &str, text: &str, offset: u64) -> Result<(u64, u64), ReportError> {
-    let bad = || ReportError::BadOffset {
-        path: path.to_owned(),
-        offset,
-    };
-    if offset > text.len() as u64 {
-        return Err(bad());
-    }
-    let Ok(offset_usize) = usize::try_from(offset) else {
-        return Err(bad());
-    };
-    if !text.is_char_boundary(offset_usize) {
-        return Err(bad());
-    }
-    if text.len() >= u32::MAX as usize {
-        let prefix = text.get(..offset_usize).unwrap_or_default();
-        let line = prefix.matches('\n').count() as u64 + 1;
-        let column = prefix.rsplit('\n').next().unwrap_or("").chars().count() as u64 + 1;
-        return Ok((line, column));
-    }
-    let index = LineIndex::new(text);
-    let Ok(offset_u32) = u32::try_from(offset) else {
-        return Err(bad());
-    };
-    let size = TextSize::from(offset_u32);
-    let line_col = index.try_line_col(size).ok_or_else(bad)?;
-    let wide = index
-        .to_wide(WideEncoding::Utf32, line_col)
-        .ok_or_else(bad)?;
-    Ok((u64::from(wide.line) + 1, u64::from(wide.col) + 1))
+    TextLines::new(text).line_col(path, offset)
 }
 
 const fn check_shape(finding: &DiagnosticEvent) -> Result<(), ReportError> {
@@ -76,13 +130,13 @@ const fn sarif_level(severity: Severity) -> ResultLevel {
 
 fn location(
     finding: &DiagnosticEvent,
-    snapshots: &BTreeMap<(Snapshot, String), String>,
+    lines: &mut SnapshotLines<'_>,
 ) -> Result<Option<Location>, ReportError> {
     locate(
         finding.path.as_ref(),
         finding.range,
         finding.snapshot,
-        snapshots,
+        lines,
     )
 }
 
@@ -90,7 +144,7 @@ fn locate(
     path: Option<&String>,
     range: Option<(u64, u64)>,
     snapshot: Snapshot,
-    snapshots: &BTreeMap<(Snapshot, String), String>,
+    lines: &mut SnapshotLines<'_>,
 ) -> Result<Option<Location>, ReportError> {
     let Some(path) = path else {
         if range.is_some() {
@@ -103,11 +157,11 @@ fn locate(
         if start > end {
             return Err(ReportError::InvertedRange);
         }
-        let text = snapshots
-            .get(&(snapshot, path.clone()))
+        let text = lines
+            .get(snapshot, path)
             .ok_or_else(|| ReportError::MissingSnapshot { path: path.clone() })?;
-        let (start_line, start_column) = byte_to_line(path, text, start)?;
-        let (end_line, end_column) = byte_to_line(path, text, end)?;
+        let (start_line, start_column) = text.line_col(path, start)?;
+        let (end_line, end_column) = text.line_col(path, end)?;
         let region = Region::builder()
             .start_line(start_line.cast_signed())
             .start_column(start_column.cast_signed())
@@ -133,12 +187,12 @@ fn locate(
 
 fn related_locations(
     finding: &DiagnosticEvent,
-    snapshots: &BTreeMap<(Snapshot, String), String>,
+    lines: &mut SnapshotLines<'_>,
 ) -> Result<Vec<Location>, ReportError> {
     let mut out = Vec::with_capacity(finding.related.len());
     for (index, item) in finding.related.iter().enumerate() {
-        let mut location = locate(item.path.as_ref(), item.range, finding.snapshot, snapshots)
-            .or_else(|_| locate(item.path.as_ref(), None, finding.snapshot, snapshots))?
+        let mut location = locate(item.path.as_ref(), item.range, finding.snapshot, lines)
+            .or_else(|_| locate(item.path.as_ref(), None, finding.snapshot, lines))?
             .unwrap_or_else(|| Location::builder().build());
         location.id = Some(i64::try_from(index).unwrap_or(i64::MAX));
         let text = if item.role.is_empty() {
@@ -152,10 +206,7 @@ fn related_locations(
     Ok(out)
 }
 
-fn machine_fix(
-    finding: &DiagnosticEvent,
-    snapshots: &BTreeMap<(Snapshot, String), String>,
-) -> Option<Fix> {
+fn machine_fix(finding: &DiagnosticEvent, lines: &mut SnapshotLines<'_>) -> Option<Fix> {
     let mut by_path: BTreeMap<&str, Vec<(u64, u64, &str)>> = BTreeMap::new();
     for item in &finding.related {
         let Some(replacement) = item.replacement.as_deref() else {
@@ -190,7 +241,7 @@ fn machine_fix(
                 Some(&path.to_owned()),
                 Some((start, end)),
                 finding.snapshot,
-                snapshots,
+                lines,
             )
             .ok()??;
             let region = location.physical_location?.region?;
@@ -213,7 +264,7 @@ fn machine_fix(
 
 fn result(
     finding: &DiagnosticEvent,
-    snapshots: &BTreeMap<(Snapshot, String), String>,
+    lines: &mut SnapshotLines<'_>,
     rule_index: Option<i64>,
 ) -> Result<SarifResult, ReportError> {
     if finding.tool.is_empty() {
@@ -228,7 +279,7 @@ fn result(
     }
     let message = Message::builder().text(finding.message.clone()).build();
     let level = sarif_level(finding.severity);
-    let locations = location(finding, snapshots)?.map(|single| vec![single]);
+    let locations = location(finding, lines)?.map(|single| vec![single]);
     let mut built = match (finding.rule.as_ref(), locations) {
         (Some(rule), Some(locations)) => SarifResult::builder()
             .message(message)
@@ -249,18 +300,18 @@ fn result(
         (None, None) => SarifResult::builder().message(message).level(level).build(),
     };
     if !finding.related.is_empty() {
-        built.related_locations = Some(related_locations(finding, snapshots)?);
+        built.related_locations = Some(related_locations(finding, lines)?);
     }
     built.rule_index = rule_index;
     let bytes = finding
         .path
         .as_ref()
-        .and_then(|path| snapshots.get(&(finding.snapshot, path.clone())))
+        .and_then(|path| lines.snapshots.get(&(finding.snapshot, path.clone())))
         .map(String::as_bytes);
     if let Some(fingerprint) = finding_fingerprint(&finding_identity(finding, bytes)) {
         built.partial_fingerprints = Some(BTreeMap::from([("dx/v1".to_owned(), fingerprint)]));
     }
-    if let Some(fix) = machine_fix(finding, snapshots) {
+    if let Some(fix) = machine_fix(finding, lines) {
         built.fixes = Some(vec![fix]);
     }
     Ok(built)
@@ -300,6 +351,7 @@ pub fn render_sarif_with_failures(
             .or_default()
             .push(finding);
     }
+    let mut lines = SnapshotLines::new(snapshots);
     let mut runs = Vec::with_capacity(ordered.len());
     for tool in ordered {
         let tool_findings = by_tool.get(tool).cloned().unwrap_or_default();
@@ -316,7 +368,7 @@ pub fn render_sarif_with_failures(
                 .as_deref()
                 .and_then(|rule| rules.binary_search(&rule).ok())
                 .map(|position| i64::try_from(position).unwrap_or(i64::MAX));
-            results.push(result(finding, snapshots, index)?);
+            results.push(result(finding, &mut lines, index)?);
         }
         let descriptors = rules
             .into_iter()
@@ -578,6 +630,22 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_lines_index_a_text_once_and_map_like_byte_to_line() {
+        let text = "ab\nc\u{e9}d\n";
+        let snapshots = BTreeMap::from([((Snapshot::Initial, "a".to_owned()), text.to_owned())]);
+        let mut lines = SnapshotLines::new(&snapshots);
+        for offset in 0..=9 {
+            let mapped = lines
+                .get(Snapshot::Initial, "a")
+                .map(|held| held.line_col("a", offset));
+            assert_eq!(mapped, Some(byte_to_line("a", text, offset)));
+        }
+        assert_eq!(lines.lines.len(), 1);
+        assert!(lines.get(Snapshot::Terminal, "a").is_none());
+        assert!(lines.get(Snapshot::Initial, "b").is_none());
+    }
+
+    #[test]
     fn sarif_projects_runs_rules_results_and_regions() {
         let snapshots = BTreeMap::from([(
             (Snapshot::Terminal, "src/a.py".to_owned()),
@@ -775,6 +843,7 @@ mod tests {
     #[test]
     fn shape_helpers_reject_locally() {
         let snapshots = BTreeMap::new();
+        let mut lines = SnapshotLines::new(&snapshots);
         assert_eq!(
             location(
                 &DiagnosticEvent {
@@ -782,12 +851,12 @@ mod tests {
                     path: None,
                     ..finding("lint-tool", Severity::Error, None)
                 },
-                &snapshots,
+                &mut lines,
             ),
             Err(ReportError::RangeWithoutPath)
         );
         assert_eq!(
-            location(&finding("lint-tool", Severity::Error, None), &snapshots),
+            location(&finding("lint-tool", Severity::Error, None), &mut lines),
             Ok(None)
         );
         assert_eq!(
@@ -796,7 +865,7 @@ mod tests {
                     range: Some((1, 0)),
                     ..ranged("src/a.py", 1, 0)
                 },
-                &snapshots,
+                &mut lines,
             ),
             Err(ReportError::InvertedRange)
         );
@@ -806,7 +875,7 @@ mod tests {
                     tool: String::new(),
                     ..finding("lint-tool", Severity::Error, None)
                 },
-                &snapshots,
+                &mut lines,
                 None,
             ),
             Err(ReportError::InvalidFinding {
@@ -819,7 +888,7 @@ mod tests {
                     message: String::new(),
                     ..finding("lint-tool", Severity::Error, None)
                 },
-                &snapshots,
+                &mut lines,
                 None,
             ),
             Err(ReportError::InvalidFinding {

@@ -5,7 +5,8 @@ use crate::run_build;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_bep::{Foreign, aspect_key, target_key};
 use dx_exec_core::common::{
-    BAZEL_INTERRUPTED, Env, PhaseKind, own_account, read_output_events, resolve_failed, server_died,
+    BAZEL_INTERRUPTED, BuildReadout, Env, PhaseKind, own_account, read_output_events,
+    resolve_failed, server_died,
 };
 use dx_exec_reports::build_failures::read_build_failures;
 use dx_output::{ActionCounts, MnemonicCpu};
@@ -14,8 +15,6 @@ use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
 };
 use dx_plan::resolve::{QueryRunner, ResolveError, ResolvedScope, resolve};
-use std::fs::File;
-use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -203,11 +202,8 @@ impl SharedChecks {
             let ran_actions = env.actions.take_phase();
             env.actions.restore_phase(prior);
             match ran? {
-                Some((build, counts)) => {
-                    let totals = File::open(&build.bep)
-                        .ok()
-                        .and_then(|file| dx_bep::collect_build_totals(BufReader::new(file)))
-                        .unwrap_or_default();
+                Some((build, readout)) => {
+                    let totals = readout.totals.unwrap_or_default();
                     self.timing = Some(BuildTiming {
                         actions: ran_actions,
                         critical_path_ms: totals.critical_path_ms,
@@ -225,7 +221,7 @@ impl SharedChecks {
                         wall: started.elapsed(),
                     });
                     self.build = Some(build);
-                    actions = counts;
+                    actions = readout.counts;
                 }
                 None => return Ok(None),
             }
@@ -295,7 +291,7 @@ impl SharedBuild {
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
         memo: &mut ScopeMemo,
-    ) -> Result<Option<(Self, Option<ActionCounts>)>, i32> {
+    ) -> Result<Option<(Self, BuildReadout)>, i32> {
         let commands: Vec<Command> = members.iter().map(|(command, _)| *command).collect();
         let Some(scope) = union_scope(members) else {
             return Ok(None);
@@ -339,8 +335,7 @@ impl SharedBuild {
         ) else {
             return Ok(None);
         };
-        let mut actions = None;
-        let code = run_build(request, env, kind, &plan.argv, &bep, &mut actions)?;
+        let (code, readout) = run_build(request, env, kind, &plan.argv, &bep)?;
         let events = read_output_events(&bep).ok().map(Rc::new);
         let failing = failing_targets(events.as_deref(), code, env);
         let failures = (code != 0i32)
@@ -369,7 +364,7 @@ impl SharedBuild {
             failures,
             unread: commands.len(),
         };
-        Ok(Some((build, actions)))
+        Ok(Some((build, readout)))
     }
 
     fn serves(&self, request: &QualityRequest, resolved: &ResolvedScope) -> bool {

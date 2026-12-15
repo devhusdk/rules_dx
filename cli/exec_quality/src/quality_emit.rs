@@ -13,7 +13,7 @@ use dx_exec_core::common::{
     emit_event, text_finding,
 };
 use dx_plan::args::QualityRequest;
-use dx_plan::reports::sarif::byte_to_line;
+use dx_plan::reports::sarif::SnapshotLines;
 
 const DEFAULT_MAX_FINDINGS: u32 = 50;
 
@@ -58,16 +58,16 @@ fn cap_per_tool(
 }
 
 fn span_of(
-    snapshots: &Snapshots,
+    lines: &mut SnapshotLines<'_>,
     snapshot: Snapshot,
     file_path: Option<&String>,
     range: Option<(u64, u64)>,
 ) -> Option<Span> {
     let path = file_path?;
     let (start, end) = range?;
-    let text = snapshots.get(&(snapshot, path.clone()))?;
-    let (start_line, start_column) = byte_to_line(path, text, start).ok()?;
-    let (end_line, end_column) = byte_to_line(path, text, end).ok()?;
+    let text = lines.get(snapshot, path)?;
+    let (start_line, start_column) = text.line_col(path, start).ok()?;
+    let (end_line, end_column) = text.line_col(path, end).ok()?;
     Some((
         Position {
             line: start_line,
@@ -96,13 +96,20 @@ pub(crate) fn equivalent(first: &DiagnosticEvent, second: &DiagnosticEvent) -> b
         && first.package == second.package
 }
 
-pub(crate) fn finding_records(
-    status: &[DiagnosticEvent],
+/// Folds findings into records. It takes the findings by value so a caller
+/// that adjusts them (the JSON resolution pass) hands over its one copy instead
+/// of building a second full copy of every finding first.
+pub(crate) fn finding_records<I>(
+    status: I,
     snapshots: &Snapshots,
     original_digests: &BTreeMap<String, [u8; 32]>,
     terminal_digests: &BTreeMap<String, [u8; 32]>,
-) -> Vec<FindingRecord> {
+) -> Vec<FindingRecord>
+where
+    I: IntoIterator<Item = DiagnosticEvent>,
+{
     let mut records: Vec<FindingRecord> = Vec::new();
+    let mut lines = SnapshotLines::new(snapshots);
     for diagnostic in status {
         let proven = diagnostic
             .path
@@ -115,38 +122,40 @@ pub(crate) fn finding_records(
             let folded = records
                 .iter_mut()
                 .rev()
-                .take_while(|record| same_place(&record.diagnostic, diagnostic))
-                .find(|record| equivalent(&record.diagnostic, diagnostic));
+                .take_while(|record| same_place(&record.diagnostic, &diagnostic))
+                .find(|record| equivalent(&record.diagnostic, &diagnostic));
             if let Some(record) = folded {
                 record.count += 1;
-                for origin in &diagnostic.origins {
-                    if !record.diagnostic.origins.contains(origin) {
-                        record.diagnostic.origins.push(origin.clone());
+                for origin in diagnostic.origins {
+                    if !record.diagnostic.origins.contains(&origin) {
+                        record.diagnostic.origins.push(origin);
                     }
                 }
                 record.diagnostic.origins.sort();
                 continue;
             }
         }
-        let mut record = FindingRecord::single(diagnostic.clone());
-        record.span = span_of(
-            snapshots,
+        let span = span_of(
+            &mut lines,
             diagnostic.snapshot,
             diagnostic.path.as_ref(),
             diagnostic.range,
         );
-        record.related_spans = diagnostic
+        let related_spans = diagnostic
             .related
             .iter()
             .map(|item| {
                 span_of(
-                    snapshots,
+                    &mut lines,
                     diagnostic.snapshot,
                     item.path.as_ref(),
                     item.range,
                 )
             })
             .collect();
+        let mut record = FindingRecord::single(diagnostic);
+        record.span = span;
+        record.related_spans = related_spans;
         records.push(record);
     }
     records
@@ -214,25 +223,22 @@ fn emit_json_findings(inputs: &EmitInputs<'_>, out: &mut dyn Write) -> Result<Em
     let mut applied_count = 0u64;
     let mut not_applied_count = 0u64;
     let mutating = request.applies();
-    let resolved: Vec<DiagnosticEvent> = status
-        .iter()
-        .map(|diagnostic| {
-            let mut event_diagnostic = diagnostic.clone();
-            if mutating && event_diagnostic.snapshot == Snapshot::Initial {
-                let is_applied = event_diagnostic
-                    .path
-                    .as_ref()
-                    .is_some_and(|path| applied.get(path).copied().unwrap_or(false));
-                event_diagnostic.resolution = Some(if is_applied {
-                    Resolution::Remaining
-                } else {
-                    Resolution::NotApplied
-                });
-            }
-            event_diagnostic
-        })
-        .collect();
-    let records = finding_records(&resolved, snapshots, original_digests, terminal_digests);
+    let resolved = status.iter().map(|diagnostic| {
+        let mut event_diagnostic = diagnostic.clone();
+        if mutating && event_diagnostic.snapshot == Snapshot::Initial {
+            let is_applied = event_diagnostic
+                .path
+                .as_ref()
+                .is_some_and(|path| applied.get(path).copied().unwrap_or(false));
+            event_diagnostic.resolution = Some(if is_applied {
+                Resolution::Remaining
+            } else {
+                Resolution::NotApplied
+            });
+        }
+        event_diagnostic
+    });
+    let records = finding_records(resolved, snapshots, original_digests, terminal_digests);
     let limit = request.common.max_findings.unwrap_or(DEFAULT_MAX_FINDINGS);
     let (records, omitted) = cap_per_tool(records, limit);
     for record in &records {
@@ -318,7 +324,13 @@ fn emit_text_findings(
     let mut not_applied_count = 0u64;
     let human: &mut dyn Write = if stdout_report { err } else { out };
     let required = !stdout_report;
-    for record in finding_records(status, snapshots, original_digests, terminal_digests) {
+    let records = finding_records(
+        status.iter().cloned(),
+        snapshots,
+        original_digests,
+        terminal_digests,
+    );
+    for record in records {
         let line = text_finding(&record);
         human_line(human, required, &line)?;
     }

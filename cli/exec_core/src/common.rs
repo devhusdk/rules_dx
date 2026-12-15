@@ -311,6 +311,11 @@ impl fmt::Debug for Env<'_> {
     }
 }
 #[derive(Debug, Default)]
+pub struct BuildReadout {
+    pub counts: Option<ActionCounts>,
+    pub totals: Option<dx_bep::BuildTotals>,
+}
+#[derive(Debug, Default)]
 pub struct ActionTally {
     bes_shown: Cell<bool>,
     bes_url: RefCell<Option<String>>,
@@ -598,16 +603,21 @@ pub fn windows_env() -> Vec<(&'static str, String)> {
 
 #[inline]
 pub fn read_actions(bep: &Path, tally: &ActionTally) -> Option<ActionCounts> {
-    if tally.bes_url().is_none()
-        && let Some(url) = File::open(bep)
-            .ok()
-            .and_then(|file| dx_bep::collect_bes_url(BufReader::new(file)))
-    {
+    read_build_metrics(bep, tally).counts
+}
+
+/// Reads a finished build's BEP file once for its action counts, build totals
+/// and BES link, recording the counts and the link in `tally`.
+#[inline]
+pub fn read_build_metrics(bep: &Path, tally: &ActionTally) -> BuildReadout {
+    let Ok(file) = File::open(bep) else {
+        return BuildReadout::default();
+    };
+    let metrics = dx_bep::collect_run_metrics(BufReader::new(file));
+    if let Some(url) = metrics.bes_url {
         tally.record_bes_url(url);
     }
-    let file = File::open(bep).ok()?;
-    let summary = dx_bep::collect_action_summary(BufReader::new(file))?;
-    let counts = ActionCounts {
+    let counts = metrics.actions.map(|summary| ActionCounts {
         created: summary.created,
         executed: summary.executed,
         disk: summary.disk_cache_hits,
@@ -615,9 +625,14 @@ pub fn read_actions(bep: &Path, tally: &ActionTally) -> Option<ActionCounts> {
         local: summary.local_cache_hits,
         process_kinds: summary.process_kinds,
         process_total: summary.process_total,
-    };
-    tally.record(&counts);
-    Some(counts)
+    });
+    if let Some(found) = &counts {
+        tally.record(found);
+    }
+    BuildReadout {
+        counts,
+        totals: metrics.totals,
+    }
 }
 
 #[inline]

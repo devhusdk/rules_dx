@@ -5,7 +5,7 @@ use dx_error::DxError;
 use dx_exec_core::common::ActionTally;
 use dx_exec_core::common::{
     CODE_UNREADABLE_BEP, Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built,
-    emit_event, emit_started, flush_out, kept_child, operational, pre_exec, read_actions,
+    emit_event, emit_started, flush_out, kept_child, operational, pre_exec, read_build_metrics,
     report_dx_error, resolve_failed, run_bazel, run_bazel_watched, warn_scope_excluded,
 };
 use dx_exec_deploy::execute_deploy;
@@ -29,10 +29,6 @@ use dx_plan::resolve::{
 };
 
 use std::fs;
-
-use std::fs::File;
-
-use std::io::BufReader;
 
 use std::io::Write;
 
@@ -314,7 +310,8 @@ fn launch_plan(
             return exit;
         }
     };
-    let action_counts = read_actions(bep, tally);
+    let readout = read_build_metrics(bep, tally);
+    let action_counts = readout.counts;
     if let Some(profile) = trace
         && let Err(exit) = announce_profile(
             invocation,
@@ -322,7 +319,7 @@ fn launch_plan(
             out,
             err,
             profile,
-            Some(bep),
+            readout.totals,
             action_counts.clone(),
         )
     {
@@ -662,7 +659,7 @@ pub(super) fn announce_profile(
     out: &mut dyn Write,
     err: &mut dyn Write,
     trace: &str,
-    bep: Option<&Path>,
+    totals: Option<dx_bep::BuildTotals>,
     counts: Option<ActionCounts>,
 ) -> Result<(), i32> {
     let cache = counts.map(|count| profile_report::CacheUse {
@@ -671,12 +668,7 @@ pub(super) fn announce_profile(
         remote: count.remote,
         local: count.local,
     });
-    let bytes = bep
-        .and_then(open_bep)
-        .and_then(|file| dx_bep::collect_bytes_received(BufReader::new(file)));
-    let totals = bep
-        .and_then(open_bep)
-        .and_then(|file| dx_bep::collect_build_totals(BufReader::new(file)));
+    let bytes = totals.as_ref().and_then(|found| found.bytes_received);
     let parsed = profile_report::read_trace(Path::new(trace))
         .map_err(|error| error.to_string())
         .and_then(|text| {
@@ -724,16 +716,6 @@ pub(super) fn announce_profile(
         dx_output::write_stderr(err, format_args!("{}\n", report.text()));
     }
     Ok(())
-}
-
-fn open_bep(bep: &Path) -> Option<File> {
-    match File::open(bep) {
-        Ok(file) => Some(file),
-        Err(error) => {
-            tracing::info!(%error, path = %bep.display(), "cannot open the build event file");
-            None
-        }
-    }
 }
 
 fn emit_build_completion(

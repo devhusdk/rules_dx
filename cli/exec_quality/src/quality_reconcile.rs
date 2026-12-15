@@ -137,6 +137,18 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
         }
     }
     let paths: BTreeSet<String> = changes.keys().chain(digests.keys()).cloned().collect();
+    // Indexed once so the observer test per changed path is a lookup, not a
+    // scan of every file the producer read.
+    let held_originals: Vec<BTreeSet<(&str, [u8; 32])>> = producers
+        .iter()
+        .map(|producer| {
+            producer
+                .originals
+                .iter()
+                .map(|(path, digest)| (path.as_str(), *digest))
+                .collect()
+        })
+        .collect();
     let mut out = Reconciled {
         changes: Vec::new(),
         digests: BTreeMap::new(),
@@ -151,23 +163,20 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
             .iter()
             .map(|(_, change)| change.original_digest)
             .collect();
+        let editors: BTreeSet<usize> = path_changes.iter().map(|(index, _)| *index).collect();
         let observer = |index: usize, digest: &[u8; 32]| {
             !path_changes.is_empty()
-                && !path_changes.iter().any(|(held, _)| *held == index)
-                && producers.get(index).is_some_and(|producer| {
-                    producer.originals.iter().any(|(path_value, other_value)| {
-                        *path_value == path
-                            && other_value == digest
-                            && originals.contains(other_value)
-                    })
-                })
+                && !editors.contains(&index)
+                && originals.contains(digest)
+                && held_originals
+                    .get(index)
+                    .is_some_and(|held| held.contains(&(path.as_str(), *digest)))
         };
         let observers: BTreeSet<usize> = path_digests
             .iter()
             .filter(|(index, digest)| observer(*index, digest))
             .map(|(index, _)| *index)
             .collect();
-        let editors: BTreeSet<usize> = path_changes.iter().map(|(index, _)| *index).collect();
         let composed = compose_disagreeing(workspace, &path, path_changes);
         let mut terminals: BTreeSet<[u8; 32]> = path_digests
             .iter()

@@ -1,12 +1,12 @@
 use super::{
-    Collected, Unstable, collect_results_in, map_diagnostic, map_severity, stage_artifact,
-    stage_result,
+    BuildFiles, Collected, Unstable, collect_results_in, fold_diagnostics, map_diagnostic,
+    map_severity, stage_artifact, stage_result,
 };
 use crate::quality_apply;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_exec_core::common::{FileChange, apply_to_bytes, read_output_events};
 use dx_exec_quality_testing::{LAST_EVENT, QualityWorkspace, diagnostic, result_full};
-use dx_output::{DiagnosticEvent, Severity, Snapshot};
+use dx_output::{DiagnosticEvent, Origin, Severity, Snapshot};
 use quality_result::decode_validated;
 use quality_result::{encode_validated, proto};
 use std::fs;
@@ -15,6 +15,10 @@ use std::path::Path;
 const ASPECT: &str = "//core/quality:families/core.bzl%real_lint_aspect";
 
 const TWO_DEPS: &str = "rust_library(\n    name = \"one\",\n    deps = [\"//a:a\"],\n)\n\nrust_library(\n    name = \"two\",\n    deps = [\"//b:b\"],\n)\n";
+
+fn here() -> BuildFiles<'static> {
+    BuildFiles::new(Path::new("."))
+}
 
 #[test]
 fn keep_paths_drops_other_files() {
@@ -32,8 +36,8 @@ fn keep_paths_drops_other_files() {
         problems: Vec::new(),
     };
     for path in ["src/a.py", "src/b.py"] {
-        let mut event = map_diagnostic(&diagnostic("m", false), Snapshot::Initial, Path::new("."))
-            .expect("event");
+        let mut event =
+            map_diagnostic(&diagnostic("m", false), Snapshot::Initial, &mut here()).expect("event");
         event.path = Some(path.to_owned());
         collected.initial.push(event);
         collected.changes.push(FileChange {
@@ -74,15 +78,57 @@ fn diagnostic_mapping_rejects_bad_shapes() {
     let base = diagnostic("m", false);
     let mut partial = base.clone();
     partial.end_byte = None;
-    assert!(map_diagnostic(&partial, Snapshot::Initial, Path::new(".")).is_none());
+    assert!(map_diagnostic(&partial, Snapshot::Initial, &mut here()).is_none());
     let mut pathless = base;
     pathless.path = String::new();
-    assert!(map_diagnostic(&pathless, Snapshot::Initial, Path::new(".")).is_none());
-    assert!(map_diagnostic(&pathless, Snapshot::Terminal, Path::new(".")).is_none());
+    assert!(map_diagnostic(&pathless, Snapshot::Initial, &mut here()).is_none());
+    assert!(map_diagnostic(&pathless, Snapshot::Terminal, &mut here()).is_none());
     let mut stripped = pathless;
     stripped.start_byte = None;
     stripped.end_byte = None;
-    assert!(map_diagnostic(&stripped, Snapshot::Terminal, Path::new(".")).is_some());
+    assert!(map_diagnostic(&stripped, Snapshot::Terminal, &mut here()).is_some());
+}
+
+fn finding(path: &str, start: u64, target: &str) -> DiagnosticEvent {
+    DiagnosticEvent {
+        path: Some(path.to_owned()),
+        range: Some((start, start + 1)),
+        origins: vec![Origin {
+            configuration: None,
+            producer: target.to_owned(),
+            target: target.to_owned(),
+        }],
+        ..DiagnosticEvent::new(Severity::Warning, "ruff", "m")
+    }
+}
+
+#[test]
+fn folding_merges_each_held_finding_at_most_once() {
+    let mut held = vec![finding("a.py", 0, "//:x"), finding("b.py", 4, "//:x")];
+    fold_diagnostics(
+        &mut held,
+        vec![
+            finding("b.py", 4, "//:y"),
+            finding("b.py", 4, "//:z"),
+            finding("c.py", 0, "//:y"),
+        ],
+    );
+    let placed: Vec<(Option<&str>, Vec<&str>)> = held
+        .iter()
+        .map(|event| {
+            let targets = event.origins.iter().map(|origin| origin.target.as_str());
+            (event.path.as_deref(), targets.collect())
+        })
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            (Some("a.py"), vec!["//:x"]),
+            (Some("b.py"), vec!["//:x", "//:y"]),
+            (Some("b.py"), vec!["//:z"]),
+            (Some("c.py"), vec!["//:y"]),
+        ]
+    );
 }
 
 #[test]
@@ -101,7 +147,8 @@ fn unused_dependency_is_placed_on_its_build_line() {
         dependency: "a".to_owned(),
         ..Default::default()
     });
-    let placed = map_diagnostic(&diagnostic, Snapshot::Terminal, root.path()).expect("mapped");
+    let mut files = BuildFiles::new(root.path());
+    let placed = map_diagnostic(&diagnostic, Snapshot::Terminal, &mut files).expect("mapped");
     let (start, end) = placed.range.expect("range");
     assert_eq!(placed.path.as_deref(), Some("p/BUILD.bazel"));
     assert_eq!(
@@ -110,7 +157,14 @@ fn unused_dependency_is_placed_on_its_build_line() {
     );
 
     fs::remove_file(root.path().join("p/BUILD.bazel")).expect("remove");
-    let kept = map_diagnostic(&diagnostic, Snapshot::Terminal, root.path()).expect("mapped");
+    let again = map_diagnostic(&diagnostic, Snapshot::Initial, &mut files).expect("mapped");
+    assert_eq!(
+        (again.path, again.range),
+        (placed.path, placed.range),
+        "one collection reads each BUILD file once"
+    );
+    let fresh = &mut BuildFiles::new(root.path());
+    let kept = map_diagnostic(&diagnostic, Snapshot::Terminal, fresh).expect("mapped");
     assert!(kept.path.is_none() && kept.range.is_none());
 }
 
@@ -125,14 +179,14 @@ fn staging_rejects_results_the_report_cannot_carry() {
     let mut result = decode_validated(&bytes).expect("valid result");
     result.terminal_diagnostics = result.initial_diagnostics.clone();
     assert!(
-        stage_artifact(&bytes, Path::new(".")).is_some(),
+        stage_artifact(&bytes, &mut here()).is_some(),
         "a valid artifact stages"
     );
     assert!(
-        stage_result(&result, Path::new(".")).is_some(),
+        stage_result(&result, &mut here()).is_some(),
         "a valid result stages"
     );
-    assert!(stage_artifact(b"not-a-validated-result", Path::new(".")).is_none());
+    assert!(stage_artifact(b"not-a-validated-result", &mut here()).is_none());
 
     let mut short_snapshot = result.clone();
     let _unused2 = short_snapshot.terminal_snapshot[0].digest.pop();
@@ -143,7 +197,7 @@ fn staging_rejects_results_the_report_cannot_carry() {
     let mut short_original = result;
     let _unused3 = short_original.replacements[0].original_digest.pop();
     for broken in [short_snapshot, no_severity, no_end, short_original] {
-        assert!(stage_result(&broken, Path::new(".")).is_none());
+        assert!(stage_result(&broken, &mut here()).is_none());
         assert!(
             encode_validated(&broken).is_err(),
             "a producer cannot send what staging rejects"
@@ -159,7 +213,7 @@ fn staging_rejects_non_utf8_replacements() {
     let mut result = decode_validated(&bytes).expect("valid result");
     result.replacements[0].edits[0].replacement = vec![0xFF];
     assert!(
-        stage_result(&result, Path::new(".")).is_none(),
+        stage_result(&result, &mut here()).is_none(),
         "a change whose replacement is not text never reaches the report"
     );
     assert!(

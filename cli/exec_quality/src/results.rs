@@ -28,9 +28,36 @@ struct Staged {
     unstable: Vec<Unstable>,
 }
 
+const BUILD_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
+
 pub(crate) type RepoMapping<'input> = &'input dyn Fn() -> Option<BTreeMap<String, String>>;
 
 type BuildDepKey = (String, u64, u64, String, Option<String>, String);
+
+/// BUILD file texts read while staging one collection's results. A package's
+/// depcheck findings each look at its BUILD file twice (keep tag, placement)
+/// in both snapshots; this reads the file once for all of them.
+struct BuildFiles<'input> {
+    texts: BTreeMap<String, Option<String>>,
+    workspace: &'input Path,
+}
+
+impl<'input> BuildFiles<'input> {
+    const fn new(workspace: &'input Path) -> Self {
+        Self {
+            texts: BTreeMap::new(),
+            workspace,
+        }
+    }
+
+    fn text(&mut self, relative: &str) -> Option<&str> {
+        let workspace = self.workspace;
+        self.texts
+            .entry(relative.to_owned())
+            .or_insert_with(|| fs::read_to_string(workspace.join(relative)).ok())
+            .as_deref()
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Insert {
@@ -119,7 +146,7 @@ impl Collected {
     }
 
     pub(crate) fn absorb_host_result(&mut self, bytes: &[u8], label: &str, workspace: &Path) {
-        let Some(mut staged) = stage_artifact(bytes, workspace) else {
+        let Some(mut staged) = stage_artifact(bytes, &mut BuildFiles::new(workspace)) else {
             self.problems
                 .push(format!("{label} reported an invalid quality result"));
             return;
@@ -167,18 +194,35 @@ impl Collected {
     }
 }
 
+type Place = (Snapshot, Option<String>, Option<(u64, u64)>);
+
+fn place(diagnostic: &DiagnosticEvent) -> Place {
+    (
+        diagnostic.snapshot,
+        diagnostic.path.clone(),
+        diagnostic.range,
+    )
+}
+
+/// Merges `more` into `held`: each incoming finding folds its origins into the
+/// first not yet matched equivalent finding held before the call, else it is
+/// appended. Equivalent findings share a place, so the held findings are
+/// indexed by place instead of scanned once per incoming finding.
 fn fold_diagnostics(held: &mut Vec<DiagnosticEvent>, more: Vec<DiagnosticEvent>) {
-    let before = held.len();
-    let mut matched = BTreeSet::new();
+    let mut unmatched: BTreeMap<Place, Vec<usize>> = BTreeMap::new();
+    for (index, kept) in held.iter().enumerate() {
+        unmatched.entry(place(kept)).or_default().push(index);
+    }
     for diagnostic in more {
-        let twin = held
-            .iter()
-            .take(before)
-            .enumerate()
-            .position(|(index, kept)| !matched.contains(&index) && equivalent(kept, &diagnostic));
-        match twin.and_then(|index| held.get_mut(index).map(|kept| (index, kept))) {
-            Some((index, kept)) => {
-                let _unused = matched.insert(index);
+        let twin = unmatched.get_mut(&place(&diagnostic)).and_then(|indices| {
+            let at = indices.iter().position(|index| {
+                held.get(*index)
+                    .is_some_and(|kept| equivalent(kept, &diagnostic))
+            })?;
+            Some(indices.remove(at))
+        });
+        match twin.and_then(|index| held.get_mut(index)) {
+            Some(kept) => {
                 for origin in diagnostic.origins {
                     if !kept.origins.contains(&origin) {
                         kept.origins.push(origin);
@@ -245,11 +289,11 @@ fn build_dep_key(event: &DiagnosticEvent) -> Option<BuildDepKey> {
     ))
 }
 
-fn stage_artifact(bytes: &[u8], workspace: &Path) -> Option<Staged> {
-    stage_result(&decode_validated(bytes).ok()?, workspace)
+fn stage_artifact(bytes: &[u8], files: &mut BuildFiles<'_>) -> Option<Staged> {
+    stage_result(&decode_validated(bytes).ok()?, files)
 }
 
-fn stage_result(result: &proto::QualityResult, workspace: &Path) -> Option<Staged> {
+fn stage_result(result: &proto::QualityResult, files: &mut BuildFiles<'_>) -> Option<Staged> {
     let mut staged = Staged::default();
     for stage in &result.stages {
         staged.tools.push(stage.tool_id.clone());
@@ -278,19 +322,19 @@ fn stage_result(result: &proto::QualityResult, workspace: &Path) -> Option<Stage
         configuration: None,
     };
     for diagnostic in &result.initial_diagnostics {
-        if kept_by_tag(diagnostic, workspace) {
+        if kept_by_tag(diagnostic, files) {
             continue;
         }
-        let mut mapped = map_diagnostic(diagnostic, Snapshot::Initial, workspace)?;
+        let mut mapped = map_diagnostic(diagnostic, Snapshot::Initial, files)?;
         mapped.origins.push(origin.clone());
         stage_build_dep(&mut staged, diagnostic, &mapped);
         staged.initial.push(mapped);
     }
     for diagnostic in &result.terminal_diagnostics {
-        if kept_by_tag(diagnostic, workspace) {
+        if kept_by_tag(diagnostic, files) {
             continue;
         }
-        let mut mapped = map_diagnostic(diagnostic, Snapshot::Terminal, workspace)?;
+        let mut mapped = map_diagnostic(diagnostic, Snapshot::Terminal, files)?;
         mapped.origins.push(origin.clone());
         stage_build_dep(&mut staged, diagnostic, &mapped);
         staged.terminal.push(mapped);
@@ -310,20 +354,27 @@ fn map_severity(value: i32) -> Option<Severity> {
     }
 }
 
-fn place_build_dep(dep: &proto::BuildDep, workspace: &Path) -> Option<(String, (u64, u64))> {
-    for name in ["BUILD.bazel", "BUILD"] {
-        let relative = if dep.package.is_empty() {
-            name.to_owned()
-        } else {
-            format!("{}/{name}", dep.package)
-        };
-        let Ok(text) = fs::read_to_string(workspace.join(&relative)) else {
+fn build_file(package: &str, name: &str) -> String {
+    if package.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{package}/{name}")
+    }
+}
+
+fn place_build_dep(
+    dep: &proto::BuildDep,
+    files: &mut BuildFiles<'_>,
+) -> Option<(String, (u64, u64))> {
+    for name in BUILD_NAMES {
+        let relative = build_file(&dep.package, name);
+        let Some(text) = files.text(&relative) else {
             continue;
         };
         let (start, end) = if dep.missing {
-            build_deps::locate_deps_list(&text, &dep.target)?
+            build_deps::locate_deps_list(text, &dep.target)?
         } else {
-            build_deps::locate(&text, &dep.target, &dep.dependency)?
+            build_deps::locate(text, &dep.target, &dep.dependency)?
         };
         return Some((relative, (start as u64, end as u64)));
     }
@@ -340,39 +391,36 @@ fn record_placed_build_files<'input>(
         let Some(path) = event.path.as_deref().filter(|_| event.range.is_some()) else {
             continue;
         };
-        if !matches!(path.rsplit('/').next(), Some("BUILD" | "BUILD.bazel")) {
+        if !matches!(path.rsplit('/').next(), Some("BUILD" | "BUILD.bazel"))
+            || originals.contains_key(path)
+            || terminal_digests.contains_key(path)
+        {
             continue;
         }
         let Ok(bytes) = fs::read(workspace.join(path)) else {
             continue;
         };
         let digest = dx_digest::blake3(&bytes);
-        if !originals.contains_key(path) && !terminal_digests.contains_key(path) {
-            let _unused5 = originals.insert(path.to_owned(), Some(digest));
-            let _unused6 = terminal_digests.insert(path.to_owned(), digest);
-        }
+        let _unused5 = originals.insert(path.to_owned(), Some(digest));
+        let _unused6 = terminal_digests.insert(path.to_owned(), digest);
     }
 }
 
-fn kept_by_tag(diagnostic: &proto::Diagnostic, workspace: &Path) -> bool {
+fn kept_by_tag(diagnostic: &proto::Diagnostic, files: &mut BuildFiles<'_>) -> bool {
     let Some(dep) = &diagnostic.build_dep else {
         return false;
     };
-    ["BUILD.bazel", "BUILD"].iter().any(|name| {
-        let relative = if dep.package.is_empty() {
-            (*name).to_owned()
-        } else {
-            format!("{}/{name}", dep.package)
-        };
-        fs::read_to_string(workspace.join(relative))
-            .is_ok_and(|text| build_deps::has_keep_tag(&text, &dep.target))
+    BUILD_NAMES.iter().any(|name| {
+        files
+            .text(&build_file(&dep.package, name))
+            .is_some_and(|text| build_deps::has_keep_tag(text, &dep.target))
     })
 }
 
 fn map_diagnostic(
     diagnostic: &proto::Diagnostic,
     snapshot: Snapshot,
-    workspace: &Path,
+    files: &mut BuildFiles<'_>,
 ) -> Option<DiagnosticEvent> {
     let mut range = match (diagnostic.start_byte, diagnostic.end_byte) {
         (Some(start), Some(end)) => Some((start, end)),
@@ -381,7 +429,7 @@ fn map_diagnostic(
     };
     let mut path = (!diagnostic.path.is_empty()).then(|| diagnostic.path.clone());
     if let (None, Some(dep)) = (&path, &diagnostic.build_dep)
-        && let Some((found, at)) = place_build_dep(dep, workspace)
+        && let Some((found, at)) = place_build_dep(dep, files)
     {
         path = Some(found);
         range = Some(at);
@@ -633,7 +681,7 @@ fn merge_originals(
 
 fn stage_target(
     target: &dx_bep::TargetOutput,
-    workspace: &Path,
+    files: &mut BuildFiles<'_>,
     seen: &mut BTreeSet<PathBuf>,
 ) -> Option<Vec<Staged>> {
     let mut parts = Vec::new();
@@ -641,7 +689,7 @@ fn stage_target(
         if !seen.insert(artifact.exec_path.clone()) {
             continue;
         }
-        parts.push(stage_artifact(&artifact.bytes, workspace)?);
+        parts.push(stage_artifact(&artifact.bytes, files)?);
     }
     Some(parts)
 }
@@ -684,6 +732,7 @@ pub(crate) fn collect_results_in(
     let mut seen = BTreeSet::new();
     let mut reported = BTreeSet::new();
     let mut problems = account_problems(&account);
+    let mut build_files = BuildFiles::new(workspace);
     for target in &account.targets {
         if target.incomplete {
             problems.push(format!(
@@ -695,7 +744,7 @@ pub(crate) fn collect_results_in(
             complete = false;
             continue;
         }
-        let Some(parts) = stage_target(target, workspace, &mut seen) else {
+        let Some(parts) = stage_target(target, &mut build_files, &mut seen) else {
             problems.push(format!(
                 "{} reported an invalid quality result",
                 target.label

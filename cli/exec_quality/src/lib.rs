@@ -29,13 +29,13 @@ use dx_adopt::build_output;
 use dx_apply::{FileSystem, RealFileSystem};
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
-    CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_DIFF_FAILED, CODE_INVALID_ARGUMENTS,
-    CODE_NOT_CONVERGED, CODE_UNREADABLE_BEP, Env, Failure, FileChange, LatchedOut, PhaseEffects,
-    PhaseKind, PhaseRun, REASON_INCOMPLETE_COLLECTION, SourceRead, bazel_exit_event,
-    bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event,
-    findings_summary, operational_output, own_account, pre_exec, preset_rewritten, read_actions,
-    read_output_events, remove_scratch, report_dx_error, report_failure, resolve_failed,
-    run_bazel_output, server_died, temp_path_not_utf8, warn_scope_excluded,
+    BuildReadout, CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_DIFF_FAILED,
+    CODE_INVALID_ARGUMENTS, CODE_NOT_CONVERGED, CODE_UNREADABLE_BEP, Env, Failure, FileChange,
+    LatchedOut, PhaseEffects, PhaseKind, PhaseRun, REASON_INCOMPLETE_COLLECTION, SourceRead,
+    bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write, emit_built,
+    emit_event, findings_summary, operational_output, own_account, pre_exec, preset_rewritten,
+    read_build_metrics, read_output_events, remove_scratch, report_dx_error, report_failure,
+    resolve_failed, run_bazel_output, server_died, temp_path_not_utf8, warn_scope_excluded,
 };
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
 use dx_exec_core::notice_codes::{
@@ -699,8 +699,7 @@ fn run_quality_build(
     build: &BuildPlan,
     (bep, host, printed): (&Path, Option<&str>, &RefCell<BTreeSet<String>>),
 ) -> Result<(BuildRun, dx_bep::Foreign, Option<Rc<dx_bep::OutputEvents>>), i32> {
-    let mut action_counts = None;
-    let bazel_code = run_build(request, env, kind, &build.argv, bep, &mut action_counts)?;
+    let (bazel_code, readout) = run_build(request, env, kind, &build.argv, bep)?;
     let foreign = dx_bep::Foreign::default();
     let failures = if bazel_code == 0i32 {
         Vec::new()
@@ -725,7 +724,7 @@ fn run_quality_build(
         }
     };
     let run = BuildRun {
-        actions: action_counts,
+        actions: readout.counts,
         failures,
     };
     Ok((run, foreign, None))
@@ -749,8 +748,7 @@ pub(crate) fn run_build(
     kind: &mut PhaseKind,
     argv: &[String],
     bep: &Path,
-    actions: &mut Option<ActionCounts>,
-) -> Result<i32, i32> {
+) -> Result<(i32, BuildReadout), i32> {
     let code = run_bazel_output(
         request.common.output,
         env.out,
@@ -764,8 +762,7 @@ pub(crate) fn run_build(
         remove_scratch(bep);
         *kind = PhaseKind::Host;
     })?;
-    *actions = add_actions(actions.take(), read_actions(bep, env.actions));
-    Ok(checked)
+    Ok((checked, read_build_metrics(bep, env.actions)))
 }
 
 fn shared_build_run(

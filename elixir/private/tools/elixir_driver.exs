@@ -27,15 +27,6 @@ defmodule DxElixirDriver do
     end
   end
 
-  def main(["without", out, app_ebin | files]) do
-    taken = app_ebin |> File.ls!() |> Enum.filter(&String.ends_with?(&1, ".beam")) |> MapSet.new()
-    File.mkdir_p!(out)
-
-    for file <- files, not MapSet.member?(taken, Path.basename(file)) do
-      File.cp!(file, Path.join(out, Path.basename(file)))
-    end
-  end
-
   def main(["ex_unit" | args]) do
     config = parse(args, %{stage: [], opts: [], requires: [], package: ""})
     tmp = System.fetch_env!("TEST_TMPDIR")

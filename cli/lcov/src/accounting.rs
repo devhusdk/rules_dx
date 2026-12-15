@@ -3,9 +3,9 @@
 mod accounting_tests;
 
 use crate::lang::{LineComment, has_suffix, line_comment_syntax};
-use crate::{
-    FileHits, Ignores, LcovError, find_ignores, is_covered_language, is_ignored, merge_lcov_reports,
-};
+use crate::parse::merge_documents;
+use crate::{FileHits, Ignores, LcovError, find_ignores, is_covered_language, is_ignored};
+use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_error::DxError;
 
@@ -167,7 +167,19 @@ pub(crate) fn source_key(path: &str) -> String {
     normalized
 }
 
-pub(crate) fn resolve_dart_uris(document: &str, owned: &BTreeSet<String>) -> String {
+// Only Dart reports name sources by URI; every other report is returned
+// as is, without a copy.
+pub(crate) fn resolve_dart_uris<'doc>(
+    document: &'doc str,
+    owned: &BTreeSet<String>,
+) -> Cow<'doc, str> {
+    let dart = document.lines().any(|line| {
+        line.strip_prefix("SF:")
+            .is_some_and(|uri| uri.starts_with(DART_ROOT_URI) || uri.starts_with("package:"))
+    });
+    if !dart {
+        return Cow::Borrowed(document);
+    }
     let mut out = String::with_capacity(document.len());
     let mut dropping = false;
     for line in document.split_inclusive('\n') {
@@ -189,7 +201,7 @@ pub(crate) fn resolve_dart_uris(document: &str, owned: &BTreeSet<String>) -> Str
             dropping = false;
         }
     }
-    out
+    Cow::Owned(out)
 }
 fn resolve_dart_uri(uri: &str, owned: &BTreeSet<String>) -> Resolved {
     if let Some(path) = uri.strip_prefix(DART_ROOT_URI) {
@@ -413,11 +425,10 @@ pub fn account(
     }
     let owned = owned_sources(manifests);
     let owned_keys: BTreeSet<String> = owned.keys().cloned().collect();
-    let resolved: Vec<String> = lcov_documents
+    let resolved = lcov_documents
         .iter()
-        .map(|document| resolve_dart_uris(document, &owned_keys))
-        .collect();
-    let report = match merge_lcov_reports(&resolved) {
+        .map(|document| resolve_dart_uris(document, &owned_keys));
+    let report = match merge_documents(resolved) {
         Ok(report) => report,
         Err(error) => {
             result

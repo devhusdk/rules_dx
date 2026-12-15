@@ -13,9 +13,17 @@ use dx_path::state;
 
 const RACY: &str = "racy";
 
+#[derive(Debug)]
 struct Entry {
     facts: Option<String>,
     stamp: String,
+}
+
+#[derive(Debug)]
+struct Stored {
+    body: String,
+    current: bool,
+    entries: HashMap<String, Entry>,
 }
 
 #[derive(Debug)]
@@ -48,6 +56,8 @@ pub struct SourceStamp {
     path: PathBuf,
     racy: bool,
     rust: Vec<Tracked>,
+    // The stamp file as read once in `new`; `read` checks it without reading it again.
+    stored: Option<Stored>,
     workspace: PathBuf,
 }
 
@@ -87,6 +97,7 @@ impl SourceStamp {
             path,
             racy: false,
             rust: Vec::new(),
+            stored: None,
             workspace: workspace.to_path_buf(),
         };
         let Some(Walked { files, inputs }) = walk(workspace) else {
@@ -112,12 +123,14 @@ impl SourceStamp {
             }
         }
         let key = dx_digest::sha256_hex(text.as_bytes());
-        let stored = stamp.stored(&key).map(|(entries, _, _)| entries);
+        let stored = fs::read_to_string(&stamp.path)
+            .ok()
+            .and_then(|stored_text| parse(&stored_text, &key));
         stamp.rust = par_map(&rust, |rel| {
             let (now, racy) = stamp_of(&workspace.join(rel.as_str()));
             let known = stored
                 .as_ref()
-                .and_then(|map| map.get(rel.as_str()))
+                .and_then(|found| found.entries.get(rel.as_str()))
                 .filter(|entry| !racy && entry.stamp == now);
             let facts = known.map_or_else(|| stamp.facts_of(rel), |entry| entry.facts.clone());
             Tracked {
@@ -128,6 +141,7 @@ impl SourceStamp {
             }
         });
         stamp.key = Some(key);
+        stamp.stored = stored;
         stamp
     }
 
@@ -151,13 +165,10 @@ impl SourceStamp {
 
     fn read_local(&self) -> Option<Vec<u8>> {
         let key = self.key.as_deref()?;
-        let (stored, body, current) = self.stored(key)?;
-        if !current {
-            return None;
-        }
+        let stored = self.stored.as_ref().filter(|found| found.current)?;
         let mut moved = false;
         for file in &self.rust {
-            let known = stored.get(&file.rel)?;
+            let known = stored.entries.get(&file.rel)?;
             if known.stamp != file.stamp {
                 if file.facts.is_none() || known.facts != file.facts {
                     return None;
@@ -166,9 +177,9 @@ impl SourceStamp {
             }
         }
         if moved {
-            self.store(key, &body);
+            self.store(key, &stored.body);
         }
-        Some(body.into_bytes())
+        Some(stored.body.as_bytes().to_vec())
     }
 
     fn read_shared(&self) -> Option<Vec<u8>> {
@@ -214,10 +225,6 @@ impl SourceStamp {
         drop(written);
     }
 
-    fn stored(&self, key: &str) -> Option<(HashMap<String, Entry>, String, bool)> {
-        parse(&fs::read_to_string(&self.path).ok()?, key)
-    }
-
     /// Write. The Rust facts are the ones read before the run, so an edit during the run is
     /// never recorded as clean.
     #[inline]
@@ -258,7 +265,7 @@ fn is_rust(rel: &str) -> bool {
         && !rel.contains(['\t', '\n'])
 }
 
-fn parse(text: &str, key: &str) -> Option<(HashMap<String, Entry>, String, bool)> {
+fn parse(text: &str, key: &str) -> Option<Stored> {
     let (head, rest) = text.split_once('\n')?;
     let (manifest, body) = match rest.strip_prefix('\n') {
         Some(body) => ("", body),
@@ -274,7 +281,11 @@ fn parse(text: &str, key: &str) -> Option<(HashMap<String, Entry>, String, bool)
         };
         let _unused = entries.insert(rel.to_owned(), entry);
     }
-    Some((entries, body.to_owned(), head == key))
+    Some(Stored {
+        body: body.to_owned(),
+        current: head == key,
+        entries,
+    })
 }
 
 #[cfg(test)]

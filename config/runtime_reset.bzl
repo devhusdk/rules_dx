@@ -22,6 +22,7 @@ def runtime_reset_scala(version, versions, carried):
     return {Label("@rules_scala_config//:scala_version"): others[0] if carried else version}
 
 _RUST_RESET = {
+    Label("@rules_rust//rust/private:bootstrap_setting"): False,
     Label("@rules_rust//rust/settings:clippy.toml"): str(Label("@rules_rust//rust/settings:.clippy.toml")),
     Label("@rules_rust//rust/settings:clippy_flag"): [],
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): False,
@@ -32,6 +33,7 @@ _RUST_RESET = {
 } if RUST_SETTINGS else {}
 
 _RUST_CARRIED = {
+    Label("@rules_rust//rust/private:bootstrap_setting"): True,
     Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//:clippy.toml")),
     Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): True,

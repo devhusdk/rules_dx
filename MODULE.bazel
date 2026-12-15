@@ -53,6 +53,7 @@ rules_rust.patch(
         "//patches/rules_rust:private_rustc_out_dir.patch",
         "//patches/rules_rust:process_wrapper_stable_deps_dir.patch",
         "//patches/rules_rust:rust_std_staged_once.patch",
+        "//patches/rules_rust:exec_strip_debuginfo.patch",
     ],
     strip = 1,
 )

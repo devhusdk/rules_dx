@@ -240,6 +240,34 @@ index 6e2a40e..271609e 100755
  
      if not deps_package_db:
          path_args.extend(["--package-db=" + os.path.dirname(db) for db in deps_package_databases])
+diff --git a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.tpl
+--- a/haskell/private/cc_wrapper.py.tpl
++++ b/haskell/private/cc_wrapper.py.tpl
+@@ -167,7 +167,7 @@
+                 # temporary Haskell binaries linked against libraries, but does
+                 # not specify the required runpaths on the command-line in the
+                 # context of Bazel.
+-                self.rpaths.extend(self.library_paths)
++                self.rpaths.extend(path for path in self.library_paths if not is_libc_dir(path))
+         else:
+             # We don't expect rpath arguments if not linking, however, just in
+             # case, forward them if we don't mean to modify them.
+@@ -1181,6 +1181,15 @@
+     return PLATFORM == "windows"
+ 
+ 
++def is_libc_dir(directory):
++    """Whether the directory holds a C library, like a toolchain's link-time glibc.
++
++    The host's dynamic loader only works with its own libc.so.6, so an rpath
++    into such a directory breaks a temporary binary that runs on the host.
++    """
++    return os.path.exists(os.path.join(directory, "libc.so.6"))
++
++
+ def is_temporary_output(output):
+     """Whether the target is temporary.
+ 
 diff --git a/haskell/private/runghc.bzl b/haskell/private/runghc.bzl
 index 598039e..2bb5379 100644
 --- a/haskell/private/runghc.bzl

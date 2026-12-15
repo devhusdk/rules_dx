@@ -138,17 +138,29 @@ mod tests {
     }
 
     #[test]
-    fn the_checkout_has_no_history() {
+    fn only_a_pull_request_checks_out_its_base_and_names_it_origin_head() {
         let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let checkout = steps
+        let at = steps
             .iter()
-            .find(|step| {
+            .position(|step| {
                 step.get("uses")
                     .and_then(Value::as_str)
                     .is_some_and(|uses| uses.starts_with("actions/checkout@"))
             })
             .expect("checkout step");
-        assert_eq!(checkout.pointer("/with/fetch-depth"), Some(&Value::from(1)));
+        assert_eq!(
+            text_at(&steps[at], "/with/fetch-depth"),
+            "${{ github.event_name == 'pull_request' && 2 || 1 }}"
+        );
+        let pin = &steps[at + 1];
+        assert_eq!(
+            text_at(pin, "/if"),
+            "${{ github.event_name == 'pull_request' }}"
+        );
+        assert_eq!(
+            text_at(pin, "/run"),
+            "git update-ref \"refs/remotes/origin/$GITHUB_BASE_REF\" 'HEAD^1'\ngit symbolic-ref refs/remotes/origin/HEAD \"refs/remotes/origin/$GITHUB_BASE_REF\"\n"
+        );
     }
 
     #[test]

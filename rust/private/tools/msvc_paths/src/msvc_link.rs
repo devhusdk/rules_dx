@@ -13,6 +13,8 @@ use msvc_paths::{
 
 const REPRODUCIBLE_ARGS: [&str; 3] = ["/Brepro", r"/pdbsourcepath:X:\dx", "/pdbaltpath:%_PDB%"];
 
+const NO_INSTALLED_VISUAL_STUDIO: &str = "/winsysroot:dx-no-installed-visual-studio";
+
 const TOOL_LIMIT: Duration = Duration::from_hours(1);
 
 fn main() -> ExitCode {
@@ -74,7 +76,8 @@ fn run() -> io::Result<ExitCode> {
         Command::new(rust_lld(&rewriter)?)
             .args(["-flavor", "link"])
             .args(&args)
-            .args(REPRODUCIBLE_ARGS),
+            .args(REPRODUCIBLE_ARGS)
+            .arg(NO_INSTALLED_VISUAL_STUDIO),
         TOOL_LIMIT,
     );
     fs::remove_dir_all(&copy_dir).unwrap_or(());

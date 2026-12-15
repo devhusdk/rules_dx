@@ -1,7 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 # gazelle:exclude FormatDirty.hs
 # gazelle:exclude LintDirty.hs
@@ -51,7 +51,8 @@ haskell_test(
     name = "pass_subject_test",
     size = "small",
     srcs = ["test/PassTest.hs"],
-    target_compatible_with = subject_compatible_with() + HASKELL_COMPATIBLE_WITH,
+    tags = ["manual"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":conformance",
         "@dx_haskell_toolchains//lib:base",
@@ -62,7 +63,8 @@ haskell_test(
     name = "fail_subject_test",
     size = "small",
     srcs = ["test/FailTest.hs"],
-    target_compatible_with = subject_compatible_with() + HASKELL_COMPATIBLE_WITH,
+    tags = ["manual"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":conformance",
         "@dx_haskell_toolchains//lib:base",

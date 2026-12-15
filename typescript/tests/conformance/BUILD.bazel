@@ -1,7 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:ignore
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load("//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
 
 package(
@@ -70,7 +70,7 @@ typescript_test(
     node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
     package_json = "//:package_json",
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     tsconfig = "tsconfig.json",
     deps = [":conformance"],
 )
@@ -84,7 +84,7 @@ typescript_test(
     node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
     package_json = "//:package_json",
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     tsconfig = "tsconfig.json",
     deps = [":conformance"],
 )

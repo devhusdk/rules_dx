@@ -1,7 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:ignore
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load("//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
 
 package(
@@ -49,7 +49,7 @@ zig_test(
     name = "pass_subject_test",
     size = "small",
     main = "pass_test.zig",
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [":conformance"],
 )
 
@@ -57,7 +57,7 @@ zig_test(
     name = "fail_subject_test",
     size = "small",
     main = "fail_test.zig",
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [":conformance"],
 )
 

@@ -1,7 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_test")
 load("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load("//tools/testing/conformance:quality.bzl", "cc_format_subject", "cc_lint_subject")
 
 package(
@@ -47,7 +47,8 @@ cuda_test(
     size = "small",
     srcs = ["pass_test.cc"],
     gpu_archs = _ARCHS,
-    target_compatible_with = subject_compatible_with() + CUDA_COMPATIBLE_WITH,
+    tags = ["manual"],
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
     deps = [":greet"],
 )
 
@@ -56,7 +57,8 @@ cuda_test(
     size = "small",
     srcs = ["fail_test.cc"],
     gpu_archs = _ARCHS,
-    target_compatible_with = subject_compatible_with() + CUDA_COMPATIBLE_WITH,
+    tags = ["manual"],
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
     deps = [":greet"],
 )
 

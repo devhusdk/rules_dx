@@ -1,7 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dart:defs.bzl", "dart_package_metadata")
 load("//flutter:defs.bzl", "flutter_library", "flutter_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load(":quality.bzl", "flutter_format_subject", "flutter_lint_subject")
 
 package(
@@ -50,7 +50,7 @@ flutter_test(
     size = "small",
     main = "test/pass_test.dart",
     package = ":conformance-metadata",
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [
         ":conformance",
         "@dx_flutter_deps//:flutter_test",
@@ -62,7 +62,7 @@ flutter_test(
     size = "small",
     main = "test/fail_test.dart",
     package = ":conformance-metadata",
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [
         ":conformance",
         "@dx_flutter_deps//:flutter_test",

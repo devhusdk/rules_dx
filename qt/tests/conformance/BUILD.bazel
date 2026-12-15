@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_qml_module")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load(":quality.bzl", "qt_format_subject", "qt_lint_subject")
 
 # gazelle:exclude greet.cc
@@ -29,7 +29,7 @@ qt_cc_test(
     srcs = ["pass_test.cc"],
     linkstatic = True,
     moc_hdrs = ["pass_test.h"],
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [":greet"],
 )
 
@@ -38,7 +38,7 @@ qt_cc_test(
     size = "small",
     srcs = ["fail_test.cc"],
     moc_hdrs = ["fail_test.h"],
-    target_compatible_with = subject_compatible_with(),
+    tags = ["manual"],
     deps = [":greet"],
 )
 

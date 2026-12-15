@@ -335,6 +335,7 @@ def real_context(
         reserved = [],
         tool_files = [],
         inputs = [],
+        transitive_inputs = [],
         late_tool_files = [],
         late_inputs = [],
         late_staged = [],
@@ -346,7 +347,7 @@ def real_context(
         run_tools = [],
         options = {},
         delegated = False):
-    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs and classpath a real_classpath."""
+    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, transitive_inputs depsets the tool reads in place, unstaged, and classpath a real_classpath."""
     return struct(
         classpath = classpath,
         resolved = resolved,
@@ -356,6 +357,7 @@ def real_context(
         reserved = reserved,
         tool_files = tool_files,
         inputs = inputs,
+        transitive_inputs = transitive_inputs,
         late_tool_files = late_tool_files,
         late_inputs = late_inputs,
         late_staged = late_staged,
@@ -801,6 +803,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             options = found.options
             tool_files.extend(found.tool_files)
             inputs.extend(found.inputs)
+            staged_inputs.extend(found.transitive_inputs)
         config_rel = None
         if tool in configs_by_tool:
             hint = configs_by_tool[tool]

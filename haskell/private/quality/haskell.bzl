@@ -68,11 +68,15 @@ def _weeder_hook(target, ctx, resolved, _capability, _what, _shared):
     if CompileCheckInfo not in target or target[CompileCheckInfo].tool != "ghc":
         return without(resolved, "weeder")
     tool_files = []
+    inputs = []
     weeder = quality_tool_binary(ctx.attr._weeder, "weeder")[DefaultInfo]
-    inputs = list(weeder.default_runfiles.files.to_list()) if weeder.files.to_list() else []
+
+    # The runfiles stay a depset: flattening them here copied weeder's whole
+    # runtime into a list on every Haskell target.
+    runfiles = [weeder.default_runfiles.files] if weeder.files.to_list() else []
     for i, hie in enumerate(target[CompileCheckInfo].scratch):
         stage(tool_files, inputs, "%s/%d" % (HIE_REL, i), hie)
-    return real_context(early_inputs = list(target[CompileCheckInfo].scratch), tool_files = tool_files, inputs = inputs)
+    return real_context(early_inputs = list(target[CompileCheckInfo].scratch), tool_files = tool_files, inputs = inputs, transitive_inputs = runfiles)
 
 _CFG = real_config(
     tools = TOOLS,

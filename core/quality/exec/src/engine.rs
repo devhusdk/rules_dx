@@ -135,16 +135,16 @@ impl Engine<'_> {
             return Ok(());
         };
         let tool = stage.tool.as_str();
-        let mut subset = Texts::new();
+        let mut subset: BTreeMap<&str, &str> = BTreeMap::new();
         for path in &stage.files {
             let text = texts
                 .get(path)
                 .ok_or_else(|| ExecError(format!("missing file {path:?}")))?;
-            let _unused = subset.insert(path.clone(), text.clone());
+            let _unused = subset.insert(path, text);
         }
         let scratch = self.scratch(tool)?;
         let mut files = Vec::with_capacity(subset.len());
-        for (path, text) in &subset {
+        for (path, text) in subset {
             files.push(Self::write(&scratch, tool, path, text.as_bytes())?);
         }
         for (path, text) in &self.context {
@@ -261,13 +261,12 @@ impl Engine<'_> {
         let text_of = |path: &String| {
             current
                 .get(path)
-                .cloned()
                 .ok_or_else(|| ExecError(format!("missing file {path:?}")))
         };
         let Some(fix) = stage.fix.as_ref().filter(|_| !targets.is_empty()) else {
             return targets
                 .iter()
-                .map(|path| Ok((path.clone(), text_of(path)?)))
+                .map(|path| Ok((path.clone(), text_of(path)?.clone())))
                 .collect();
         };
         let session = match sessions.entry(index) {
@@ -302,9 +301,9 @@ impl Engine<'_> {
             if accepted || batch_files.len() == 1 {
                 for (path, file) in batch_targets.iter().zip(&batch_files) {
                     let text = if accepted {
-                        Self::fixed_text(tool, fix, path, &text_of(path)?, file)?
+                        Self::fixed_text(tool, fix, path, text_of(path)?, file)?
                     } else {
-                        text_of(path)?
+                        text_of(path)?.clone()
                     };
                     let _unused = fixed.insert(path.clone(), text);
                 }
@@ -319,9 +318,9 @@ impl Engine<'_> {
                     slice::from_ref(path),
                     slice::from_ref(file),
                 )? {
-                    Self::fixed_text(tool, fix, path, &text_of(path)?, file)?
+                    Self::fixed_text(tool, fix, path, text_of(path)?, file)?
                 } else {
-                    text_of(path)?
+                    text_of(path)?.clone()
                 };
                 let _unused = fixed.insert(path.clone(), text);
             }

@@ -143,9 +143,9 @@ Args after `--` go to Bazel, except on `dx run`. Bazel startup options after `--
 dx build //app -- --local_resources=cpu=4
 ```
 
-When stdout is not a terminal, dx passes Bazel these quiet flags: `--noshow_progress`, `--noshow_loading_progress`, `--noshow_timestamps`, `--curses=no`, `--ui_event_filters=-info,-debug` and `--test_summary=none`. `-v` keeps full Bazel output.
+When stdout is not a terminal, dx passes Bazel these quiet flags: `--noshow_progress`, `--noshow_loading_progress`, `--noshow_timestamps`, `--curses=no`, `--ui_event_filters=-info` and `--test_summary=none`. dx then hides Bazel's `DEBUG:` messages itself, except `print("WARNING: ...")` messages, such as module extension warnings. `-v` keeps full Bazel output.
 
-Even with these flags, dx shows the `print("WARNING: ...")` lines from Bazel, such as module extension warnings.
+On Windows, when stderr is a terminal, dx passes `--ui_event_filters=-info,-debug` instead, so Bazel hides all `DEBUG:` messages, `print("WARNING: ...")` ones included.
 
 `build`, `test` and `coverage` also pass `--skip_incompatible_explicit_targets`, so targets that cannot build on this platform are skipped.
 

@@ -1,0 +1,24 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load(":plain_transition_test.bzl", "plain_transition_test", "root_probe")
+
+root_probe(
+    name = "probe",
+    tags = ["manual"],
+)
+
+plain_transition_test(
+    name = "plain_transition_test",
+    size = "small",
+    plain = ":probe",
+    target_under_test = ":probe",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "plain_transition_test.bzl",
+    ],
+    tags = ["corpus"],
+)

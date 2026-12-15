@@ -120,10 +120,16 @@ def dx_tsconfig_is_source(basename):
     """Returns whether a basename is listed in a scoped tsconfig files array."""
     return basename.endswith(_DX_TSCONFIG_EXTS)
 
+def _dx_tsconfig_output_path(short_path):
+    """Returns the bin-relative path tsc sees: another repository's ../<repo> short path lives under external/<repo>."""
+    if short_path.startswith("../"):
+        return "external/" + short_path[3:]
+    return short_path
+
 def dx_tsconfig_relpath(from_path, to_path):
-    """Returns the relative path from one file to another file."""
-    from_segs = from_path.split("/")[:-1]
-    to_segs = to_path.split("/")
+    """Returns the relative path in the output tree from one short path to another."""
+    from_segs = _dx_tsconfig_output_path(from_path).split("/")[:-1]
+    to_segs = _dx_tsconfig_output_path(to_path).split("/")
     common = 0
     for i in range(min(len(from_segs), len(to_segs))):
         if from_segs[i] != to_segs[i]:
@@ -143,22 +149,13 @@ def dx_tsconfig_content(extends_path, files, declaration):
     return content
 
 def _dx_write_tsconfig_impl(ctx):
-    extends_path = dx_tsconfig_relpath(ctx.outputs.out.short_path, ctx.file.extends.short_path)
-    local_package_prefix = "%s/" % ctx.label.package if ctx.label.package else ""
-    if len(ctx.label.repo_name) > 0:
-        local_package_prefix = "../{}/{}".format(ctx.label.repo_name, local_package_prefix)
-    path_to_root = "/".join([".."] * (ctx.label.package.count("/") + 1))
-    local_package_prefix_len = len(local_package_prefix)
-    root_prefix = "./%s/" % path_to_root
-    src_files = []
-    for f in ctx.files.files:
-        if not dx_tsconfig_is_source(f.basename):
-            continue
-        short_path = f.short_path
-        if short_path.startswith(local_package_prefix):
-            src_files.append("./" + short_path[local_package_prefix_len:])
-        else:
-            src_files.append(root_prefix + short_path)
+    out = ctx.outputs.out.short_path
+    extends_path = dx_tsconfig_relpath(out, ctx.file.extends.short_path)
+    src_files = [
+        dx_tsconfig_relpath(out, f.short_path)
+        for f in ctx.files.files
+        if dx_tsconfig_is_source(f.basename)
+    ]
     ctx.actions.write(
         output = ctx.outputs.out,
         content = json.encode(dx_tsconfig_content(extends_path, src_files, ctx.attr.declaration)),

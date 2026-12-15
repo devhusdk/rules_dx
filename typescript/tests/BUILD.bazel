@@ -674,9 +674,34 @@ dx_wrapper_contract_tests(
             "./other.json",
         ),
         expect_equal(
-            "other-repository inherited config navigates to the root",
+            "other-repository inherited config resolves under external",
             dx_tsconfig_relpath("pkg/out.json", "../ext/pkg/tsconfig.json"),
-            "../../ext/pkg/tsconfig.json",
+            "../external/ext/pkg/tsconfig.json",
+        ),
+        expect_equal(
+            "generated declaration from another repository resolves under external",
+            dx_tsconfig_relpath("a/b/tsconfig_lib.json", "../ext+/types/api.d.ts"),
+            "../../external/ext+/types/api.d.ts",
+        ),
+        expect_equal(
+            "source in a subdirectory of an external package stays local",
+            dx_tsconfig_relpath("../ext+/pkg/tsconfig_lib.json", "../ext+/pkg/sub/a.ts"),
+            "./sub/a.ts",
+        ),
+        expect_equal(
+            "external package climbs to a sibling package of its own repository",
+            dx_tsconfig_relpath("../ext+/pkg/tsconfig_lib.json", "../ext+/types/api.d.ts"),
+            "../types/api.d.ts",
+        ),
+        expect_equal(
+            "external package climbs out of external for a main-repository file",
+            dx_tsconfig_relpath("../ext+/pkg/tsconfig_lib.json", "gen/api.d.ts"),
+            "../../../gen/api.d.ts",
+        ),
+        expect_equal(
+            "root package lists a main-repository file locally",
+            dx_tsconfig_relpath("tsconfig_lib.json", "src/a.ts"),
+            "./src/a.ts",
         ),
         expect_equal(
             "every TypeScript extension is listed",

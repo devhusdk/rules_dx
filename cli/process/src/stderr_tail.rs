@@ -1,4 +1,5 @@
 use crate::rc;
+use alloc::collections::VecDeque;
 use core::fmt;
 #[cfg(unix)]
 use dx_os_sys::tty;
@@ -12,7 +13,7 @@ use std::sync::PoisonError;
 
 const KEEP_BYTES: usize = 256 * 1024;
 
-static TAIL: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+static TAIL: Mutex<VecDeque<u8>> = Mutex::new(VecDeque::new());
 
 pub(crate) struct Tee;
 
@@ -58,8 +59,8 @@ pub(crate) fn clear() {
 
 #[inline]
 pub fn last_bazel_stderr() -> String {
-    let tail = TAIL.lock().unwrap_or_else(PoisonError::into_inner);
-    String::from_utf8_lossy(&tail).into_owned()
+    let mut tail = TAIL.lock().unwrap_or_else(PoisonError::into_inner);
+    String::from_utf8_lossy(tail.make_contiguous()).into_owned()
 }
 
 pub(crate) fn wanted(program: &OsStr) -> bool {
@@ -134,12 +135,13 @@ fn terminal_columns() -> Option<u16> {
 }
 
 pub(crate) fn push(bytes: &[u8]) {
+    let kept = bytes
+        .get(bytes.len().saturating_sub(KEEP_BYTES)..)
+        .unwrap_or(bytes);
     let mut tail = TAIL.lock().unwrap_or_else(PoisonError::into_inner);
-    tail.extend_from_slice(bytes);
-    if tail.len() > KEEP_BYTES {
-        let excess = tail.len().saturating_sub(KEEP_BYTES);
-        drop(tail.drain(..excess));
-    }
+    let excess = (tail.len() + kept.len()).saturating_sub(KEEP_BYTES);
+    drop(tail.drain(..excess));
+    tail.extend(kept);
 }
 
 #[cfg(test)]
@@ -155,6 +157,12 @@ mod tests {
         let kept = last_bazel_stderr();
         assert_eq!(kept.len(), KEEP_BYTES);
         assert!(!kept.contains("first"));
+        push(b"last");
+        let rolled = last_bazel_stderr();
+        assert_eq!(rolled.len(), KEEP_BYTES);
+        assert!(rolled.ends_with("xlast"));
+        push(&[b"head".as_slice(), &vec![b'y'; KEEP_BYTES]].concat());
+        assert_eq!(last_bazel_stderr(), "y".repeat(KEEP_BYTES));
         clear();
         assert_eq!(last_bazel_stderr(), "");
     }

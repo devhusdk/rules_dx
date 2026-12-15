@@ -176,11 +176,10 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_bazelisk_cache_stays_off() {
+    fn contrib_setup_input(input: &str) -> Option<Value> {
         let action =
             ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");
-        let setup = action
+        action
             .pointer("/runs/steps")
             .and_then(Value::as_array)
             .and_then(|steps| {
@@ -190,10 +189,27 @@ mod tests {
                         .is_some_and(|uses| uses.starts_with("bazel-contrib/setup-bazel@"))
                 })
             })
-            .expect("the bazel-contrib/setup-bazel step");
+            .expect("the bazel-contrib/setup-bazel step")
+            .pointer(&format!("/with/{input}"))
+            .cloned()
+    }
+
+    #[test]
+    fn no_github_cache_holds_the_repository_or_external_caches() {
+        for input in ["repository-cache", "external-cache"] {
+            assert_eq!(
+                contrib_setup_input(input),
+                Some(Value::Bool(false)),
+                "{input}: downloads come from the remote repository contents cache, not the GitHub cache"
+            );
+        }
+    }
+
+    #[test]
+    fn the_bazelisk_cache_stays_off() {
         assert_eq!(
-            setup.pointer("/with/bazelisk-cache"),
-            Some(&Value::Bool(false)),
+            contrib_setup_input("bazelisk-cache"),
+            Some(Value::Bool(false)),
             "the restored bazelisk cache is every Bazel version ever fetched, slower than downloading the pinned one"
         );
     }

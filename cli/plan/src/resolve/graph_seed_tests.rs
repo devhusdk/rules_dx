@@ -496,6 +496,7 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
     let fetch = &fake.calls()[3].0;
     assert!(fetch.contains(&"fetch".to_owned()), "{fetch:?}");
     assert!(!fetch.contains(&"--repository_disable_download".to_owned()));
+    assert_eq!(expressions[4], full("set(\"@m//:lib\" \"@x//:lib\")"));
     assert_eq!(
         expressions[5],
         full("set(\"@@+ext+sib//:s\" \"@@y+//:dep\" \"@y//:dep\")")
@@ -522,6 +523,78 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
         .unwrap();
     assert_eq!(cached.code, Some(0i32), "no workspace package failed");
     assert_eq!(warm.calls(), []);
+}
+
+#[test]
+fn after_the_host_fetch_only_what_the_first_query_missed_is_queried_again() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let broken_in = |dir: &Path| {
+        format!(
+            "ERROR: {}/other/BUILD.bazel:1:1: name 'nope' is not defined\n",
+            dir.display()
+        )
+    };
+    let broken = broken_in(root);
+    let stderr = format!(
+        "ERROR: {}/pkg/BUILD.bazel:1:1: no such package '@@+ext+x//': download is disabled\n{broken}",
+        root.display()
+    );
+    let first = [
+        ("//pkg:a", &["@x//:lib", "@@y+//:tool", "//pkg:a.py"][..]),
+        ("@@y+//:tool", &[][..]),
+    ];
+    let reached = [
+        ("@x//:lib", &["@@y+//:tool", "//pkg:x.txt"][..]),
+        ("@@y+//:tool", &[][..]),
+    ];
+    let fake = FakeQuery::new(vec![
+        partial(&lines(&first), &stderr),
+        FakeQuery::ok(r#"{"x": "+ext+x", "y": "y+"}"#),
+        FakeQuery::ok(&format!(
+            "{}\n",
+            serde_json::json!({"canonicalName": "+ext+x"})
+        )),
+        FakeQuery::ok(""),
+        partial(&lines(&reached), &broken),
+    ]);
+    let query = PersistentGraphQuery::new(&fake);
+    let graph = RuleGraph::load(root, &query, &[]).expect("graph loads");
+    let expressions = fake.expressions();
+    assert!(
+        !expressions[1..].contains(&expressions[0]),
+        "{expressions:?}"
+    );
+    assert_eq!(
+        expressions.last(),
+        Some(&full("set(\"//other:all\" \"@x//:lib\")"))
+    );
+    assert_eq!(graph.unloaded_packages(), ["//other"]);
+    assert!(
+        graph
+            .affected(&["//pkg:x.txt".to_owned()])
+            .contains(&"//pkg:a".to_owned())
+    );
+    let timing = query.graph_timing().expect("a run query is timed");
+    assert_eq!((timing.fetched, timing.rounds, timing.unfetched), (1, 0, 0));
+    let spliced = query.served_graph().expect("the spliced graph is served");
+    let elsewhere = workspace();
+    let once = FakeQuery::new(vec![partial(
+        &lines(&[first[0], first[1], reached[0]]),
+        &broken_in(elsewhere.path()),
+    )]);
+    let single = PersistentGraphQuery::new(&once);
+    drop(single.run_query(&graph_argv(), elsewhere.path()).unwrap());
+    assert!(!once.calls().is_empty(), "the comparison graph is queried");
+    assert_eq!(
+        Seed::unpack(&spliced).map(|seed| seed.records.to_vec()),
+        single
+            .served_graph()
+            .as_deref()
+            .and_then(Seed::unpack)
+            .map(|seed| seed.records.to_vec()),
+        "the splice holds each record once, as one query after the fetch would"
+    );
 }
 
 #[test]

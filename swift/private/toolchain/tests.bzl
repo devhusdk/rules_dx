@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_swift//swift:providers.bzl", "SwiftToolchainInfo")
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "get_download_url")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+load("//core:platform_key.bzl", "arch_name")
 load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
@@ -44,7 +45,8 @@ def swift_cross_runtime_test(name, exec_cpu, target_cpu, **kwargs):
         size = "small",
         exec_root = Label("@dx_swift_linux_%s//:files" % exec_cpu).repo_root,
         target_root = Label("@dx_swift_linux_%s//:files" % target_cpu).repo_root,
-        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + target_cpu] + cross_tests_compatible_with(),
+        # The test needs a host of the target cpu, so the Linux host of that cpu runs it.
+        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + target_cpu] + cross_tests_compatible_with(runner = "linux_" + arch_name(target_cpu)),
         target_under_test = "@dx_swift_toolchain_impl//:swift_toolchain_%s_%s" % (exec_cpu, target_cpu),
         **kwargs
     )

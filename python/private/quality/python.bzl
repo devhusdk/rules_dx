@@ -50,6 +50,12 @@ SHARD_SPECS = {
     },
 }
 
+def ty_import_dir(out_root, imported, workspace_name):
+    """Returns the directory under one output root that holds a PyInfo import root, the bare root for a repository-root import."""
+    repo, _, rest = imported.partition("/")
+    rel = rest if repo == workspace_name else "external/" + imported
+    return "/".join([p for p in (out_root, rel) if p])
+
 def _ty_hook(target, ctx, _resolved, _capability, _what, _shared):
     if _PyInfo not in target:
         return real_context()
@@ -62,10 +68,6 @@ def _ty_hook(target, ctx, _resolved, _capability, _what, _shared):
     search_dirs = []
     search_paths = []
     roots = {}
-
-    # Every directory that holds a generated file, ancestors included, so an
-    # import root is matched by one lookup instead of a scan of every
-    # generated path per import and output root.
     generated_dirs = {}
     for f in sources.to_list():
         if f.is_directory:
@@ -81,9 +83,8 @@ def _ty_hook(target, ctx, _resolved, _capability, _what, _shared):
                 d = d.rpartition("/")[0]
     listed = {path: True for path in search_paths}
     for imported in getattr(target[_PyInfo], "imports", depset()).to_list():
-        repo, _, rest = imported.partition("/")
         for out_root in roots:
-            root = out_root + ("" if repo == ctx.workspace_name else "/external/" + repo) + "/" + rest
+            root = ty_import_dir(out_root, imported, ctx.workspace_name)
             if root not in listed and root in generated_dirs:
                 listed[root] = True
                 search_paths.append(root)

@@ -7,6 +7,7 @@ load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_test")
 load("//python/private:defs.bzl", "python_main", "python_main_rejection", "python_test_rejection")
+load("//python/private/quality:python.bzl", "ty_import_dir")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":dep_group_tests.bzl", "dep_group_tests")
@@ -199,6 +200,26 @@ dx_wrapper_contract_tests(
             "rules_python registers hub toolchains for 3.12 only",
             PYTHON_VERSIONS,
             ["3.12.16"],
+        ),
+        expect_equal(
+            "ty searches the output root for the main repository root import rules_py always adds",
+            ty_import_dir("bazel-out/k8-fastbuild/bin", "_main", "_main"),
+            "bazel-out/k8-fastbuild/bin",
+        ),
+        expect_equal(
+            "ty searches a main repository package import under the output root",
+            ty_import_dir("bazel-out/k8-fastbuild/bin", "_main/pkg/src", "_main"),
+            "bazel-out/k8-fastbuild/bin/pkg/src",
+        ),
+        expect_equal(
+            "ty searches an external repository root import under external",
+            ty_import_dir("bazel-out/k8-fastbuild/bin", "ext+", "_main"),
+            "bazel-out/k8-fastbuild/bin/external/ext+",
+        ),
+        expect_equal(
+            "ty searches an external repository package import under external",
+            ty_import_dir("bazel-out/k8-fastbuild/bin", "ext+/pkg", "_main"),
+            "bazel-out/k8-fastbuild/bin/external/ext+/pkg",
         ),
         expect_equal(
             "main rejection names pytest",

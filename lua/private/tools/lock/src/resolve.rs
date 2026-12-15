@@ -143,9 +143,12 @@ impl Bound {
             Op::Le => order != Ordering::Greater,
             Op::Lt => order == Ordering::Less,
             Op::Pessimistic => {
-                let keep = self.version.count.saturating_sub(1).max(1);
-                order != Ordering::Less
-                    && candidate.parts.get(..keep) == self.version.parts.get(..keep)
+                let keep = self.version.count;
+                candidate.parts.get(..keep) == self.version.parts.get(..keep)
+                    && self
+                        .version
+                        .revision
+                        .is_none_or(|revision| candidate.revision == Some(revision))
             }
         }
     }

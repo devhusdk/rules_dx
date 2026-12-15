@@ -75,7 +75,7 @@ func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	return specs
 }
 
-func listSources(root, dir string, keep func(string) bool) ([]string, error) {
+func listSources(root, dir string) ([]string, error) {
 	base := filepath.Join(root, dir)
 	if _, err := os.Stat(base); err != nil {
 		return nil, nil
@@ -104,14 +104,21 @@ func listSources(root, dir string, keep func(string) bool) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		rel := filepath.ToSlash(filepath.Join(dir, under))
-		if keep(rel) {
-			out = append(out, rel)
-		}
+		out = append(out, filepath.ToSlash(filepath.Join(dir, under)))
 		return nil
 	})
 	sort.Strings(out)
 	return out, err
+}
+
+func matching(files []string, keep func(string) bool) []string {
+	var out []string
+	for _, f := range files {
+		if keep(f) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func hasBuildFile(dir string) bool {
@@ -165,32 +172,22 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			meta.Name = common.RootTargetName(args.Config.RepoName)
 		}
 	}
-	erls, err := listSources(args.Dir, SrcDir, func(s string) bool { return IsAppSource(s) })
-	if err != nil {
-		return fail("%v", err)
+	listed := make(map[string][]string, 4)
+	for _, dir := range []string{SrcDir, IncludeDir, NifDir, TestDir} {
+		files, err := listSources(args.Dir, dir)
+		if err != nil {
+			return fail("%v", err)
+		}
+		listed[dir] = files
 	}
-	hdrs, err := listSources(args.Dir, IncludeDir, IsAppHeader)
-	if err != nil {
-		return fail("%v", err)
-	}
-	nifSrcs, err := listSources(args.Dir, NifDir, IsNifSource)
-	if err != nil {
-		return fail("%v", err)
-	}
-	eunits, err := listSources(args.Dir, TestDir, IsEunitSource)
-	if err != nil {
-		return fail("%v", err)
-	}
-	nifHdrs, err := listSources(args.Dir, NifDir, IsNifHeader)
-	if err != nil {
-		return fail("%v", err)
-	}
-	generated, err := listSources(args.Dir, SrcDir, func(s string) bool {
+	erls := matching(listed[SrcDir], IsAppSource)
+	generated := matching(listed[SrcDir], func(s string) bool {
 		return isLocal(s) && (strings.HasSuffix(s, ".xrl") || strings.HasSuffix(s, ".yrl"))
 	})
-	if err != nil {
-		return fail("%v", err)
-	}
+	hdrs := matching(listed[IncludeDir], IsAppHeader)
+	nifSrcs := matching(listed[NifDir], IsNifSource)
+	nifHdrs := matching(listed[NifDir], IsNifHeader)
+	eunits := matching(listed[TestDir], IsEunitSource)
 	if !slices.ContainsFunc(erls, IsErlSource) {
 		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, func(r *rule.Rule) bool { return Owns(r, meta.Name) })
 	}

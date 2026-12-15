@@ -119,12 +119,12 @@ impl RuleGraph {
         owners
     }
 
-    /// Owners of each named file, as `bazel build //...` would pick them: a
-    /// `manual` owner counts only for a file that no regular target owns.
-    /// Implicit and aspect edges make a shared tool file (an aspect driver
-    /// such as `erlc.escript`) an input of every rule that carries the
-    /// aspect, including negative fixtures tagged `manual` that fail
-    /// analysis by design; naming the tool file must not select them.
+    // Owners of each named file, as `bazel build //...` would pick them: a
+    // `manual` owner counts only for a file that no regular target owns.
+    // Implicit and aspect edges make a shared tool file (an aspect driver
+    // such as `erlc.escript`) an input of every rule that carries the
+    // aspect, including negative fixtures tagged `manual` that fail
+    // analysis by design; naming the tool file must not select them.
     pub(crate) fn file_owners(&self, labels: &[String]) -> Vec<String> {
         let mut owners: Vec<String> = Vec::new();
         for label in labels {

@@ -71,7 +71,11 @@ fn served(root: &Path) -> Vec<u8> {
     let query = PersistentGraphQuery::new(&fake);
     drop(query.run_query(&graph_argv(), root).unwrap());
     assert_eq!(fake.expressions(), [full("//...")]);
-    query.served_graph().expect("a full query serves its graph")
+    query
+        .served_graph()
+        .expect("a full query serves its graph")
+        .body
+        .to_vec()
 }
 
 fn seeded(root: &Path, seed: Vec<u8>, fake: &FakeQuery) -> QueryResult {
@@ -90,9 +94,7 @@ fn seeded_with(
     assert_eq!(
         query
             .served_graph()
-            .as_deref()
-            .and_then(Seed::unpack)
-            .map(|served| served.records.to_vec()),
+            .and_then(|served| Seed::unpack(&served.body).map(|unpacked| unpacked.records.to_vec())),
         Some(result.stdout.clone()),
         "the answer is served for the next baseline"
     );
@@ -249,7 +251,11 @@ fn a_changed_repo_requeries_the_packages_without_listed_loads() {
     let fake = FakeQuery::new(vec![FakeQuery::ok(&graph)]);
     let query = PersistentGraphQuery::new(&fake);
     drop(query.run_query(&graph_argv(), root).unwrap());
-    let seed = query.served_graph().expect("a full query serves its graph");
+    let seed = query
+        .served_graph()
+        .expect("a full query serves its graph")
+        .body
+        .to_vec();
     write(
         root,
         "MODULE.bazel",
@@ -440,7 +446,33 @@ fn a_cache_hit_serves_the_entry() {
     let query = PersistentGraphQuery::new(&fake);
     drop(query.run_query(&graph_argv(), root).unwrap());
     assert_eq!(fake.calls(), []);
-    assert_eq!(query.served_graph(), Some(seed));
+    let served = query.served_graph().expect("the entry is served");
+    assert_eq!(*served.body, *seed);
+    assert!(!served.unchanged, "a cache hit is not the offered graph");
+}
+
+#[test]
+fn only_a_seed_with_nothing_stale_is_served_unchanged() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let fake = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
+    let query = PersistentGraphQuery::new(&fake);
+    drop(query.run_query(&graph_argv(), root).unwrap());
+    let queried = query.served_graph().expect("a full query serves its graph");
+    assert!(!queried.unchanged, "a full query changes the graph");
+    fs::remove_dir_all(state::local_dir(root).join(RULE_GRAPH)).unwrap();
+    let idle = FakeQuery::new(Vec::new());
+    let seeded = PersistentGraphQuery::new(&idle);
+    seeded.offer_graph(queried.body.to_vec(), Some(SeedRepos::default()));
+    let got = seeded.run_query(&graph_argv(), root).unwrap();
+    assert_eq!(idle.calls(), []);
+    assert_eq!(got.stdout, compact(&base_graph()).unwrap());
+    let served = seeded.served_graph().expect("the seed is served");
+    assert!(served.unchanged, "nothing stale keeps the offered graph");
+    assert_eq!(
+        Seed::unpack(&served.body).map(|seed| seed.records.to_vec()),
+        Some(got.stdout)
+    );
 }
 
 fn partial(stdout: &str, stderr: &str) -> QueryResult {
@@ -577,7 +609,10 @@ fn after_the_host_fetch_only_what_the_first_query_missed_is_queried_again() {
     );
     let timing = query.graph_timing().expect("a run query is timed");
     assert_eq!((timing.fetched, timing.rounds, timing.unfetched), (1, 0, 0));
-    let spliced = query.served_graph().expect("the spliced graph is served");
+    let spliced = query
+        .served_graph()
+        .expect("the spliced graph is served")
+        .body;
     let elsewhere = workspace();
     let once = FakeQuery::new(vec![partial(
         &lines(&[first[0], first[1], reached[0]]),
@@ -590,9 +625,7 @@ fn after_the_host_fetch_only_what_the_first_query_missed_is_queried_again() {
         Seed::unpack(&spliced).map(|seed| seed.records.to_vec()),
         single
             .served_graph()
-            .as_deref()
-            .and_then(Seed::unpack)
-            .map(|seed| seed.records.to_vec()),
+            .and_then(|served| Seed::unpack(&served.body).map(|seed| seed.records.to_vec())),
         "the splice holds each record once, as one query after the fetch would"
     );
 }
@@ -675,7 +708,11 @@ fn a_package_that_fails_to_load_is_kept_and_queried_again_on_the_next_change() {
     )]);
     let query = PersistentGraphQuery::new(&fake);
     drop(query.run_query(&graph_argv(), root).unwrap());
-    let seed = query.served_graph().expect("a partial graph is kept");
+    let seed = query
+        .served_graph()
+        .expect("a partial graph is kept")
+        .body
+        .to_vec();
     let warm = FakeQuery::new(Vec::new());
     let graph = RuleGraph::load(root, &PersistentGraphQuery::new(&warm), &[]).expect("cached");
     assert_eq!(warm.calls(), []);

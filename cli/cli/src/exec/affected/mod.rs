@@ -267,11 +267,10 @@ fn resolve_plan(
         });
         head
     });
-    if let Some(graph) = query_runner
-        .served_graph()
-        .filter(|graph| offered_digest != Some(dx_digest::blake3(graph)))
-    {
-        save_graph(&store, &keys, &graph, err);
+    if let Some(served) = query_runner.served_graph().filter(|served| {
+        !served.unchanged && offered_digest != Some(dx_digest::blake3(&served.body))
+    }) {
+        save_graph(&store, &keys, &served.body, err);
     }
     let selected = selected_by(invocation.command, &plan);
     Ok((

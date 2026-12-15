@@ -150,6 +150,7 @@ mod tests {
     }
 }
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::rc::Rc;
 use core::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -174,6 +175,12 @@ pub struct QueryResult {
 pub struct SeedRepos {
     pub changed: BTreeSet<String>,
     pub mapping: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServedGraph {
+    pub body: Rc<[u8]>,
+    pub unchanged: bool,
 }
 
 pub trait QueryRunner {
@@ -212,7 +219,7 @@ pub trait QueryRunner {
     }
 
     #[inline]
-    fn served_graph(&self) -> Option<Vec<u8>> {
+    fn served_graph(&self) -> Option<ServedGraph> {
         None
     }
 }

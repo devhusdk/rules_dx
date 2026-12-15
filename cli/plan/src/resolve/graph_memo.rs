@@ -96,7 +96,7 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
     }
 
     #[inline]
-    fn served_graph(&self) -> Option<Vec<u8>> {
+    fn served_graph(&self) -> Option<super::ServedGraph> {
         self.inner.served_graph()
     }
 

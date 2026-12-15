@@ -13,7 +13,7 @@ use super::scope::{is_build_input, is_starlark_module};
 use super::seed_repos::owner;
 use super::types::{ROOT_LOCK, ROOT_MODULE};
 use super::unverified::Unverified;
-use super::workspace_inputs::{is_lock_input, module_inputs_of};
+use super::workspace_inputs::ModuleInputCache;
 use crate::resolve::module_inputs::registered_repo;
 use crate::resolve::{QueryRunner, RuleDigests};
 use dx_tree_digest::digest_table::{self, Diff, StatCache, Table};
@@ -192,11 +192,12 @@ pub fn head_state(
     runner: &dyn QueryRunner,
     startup_options: &[String],
     previous: Option<&Baseline>,
+    module_inputs: &ModuleInputCache,
 ) -> Result<Baseline, dx_error::DxError> {
     let table = digest_table::scan(workspace)
         .map_err(|error| dx_error::DxError::infra(format!("cannot digest the tree: {error}")))?;
     let reusable = |base: &Baseline| {
-        !reaches_module(&digest_table::diff(&base.table, &table), base, workspace)
+        !reaches_module(&digest_table::diff(&base.table, &table), base, module_inputs)
     };
     let module = if let Some(base) = previous.filter(|base| reusable(base)) {
         base.module.clone()
@@ -281,7 +282,12 @@ pub struct Comparison {
 
 #[inline]
 #[must_use]
-pub fn compare(base: &Baseline, head: &Baseline, workspace: &Path) -> Comparison {
+pub fn compare(
+    base: &Baseline,
+    head: &Baseline,
+    workspace: &Path,
+    module_inputs: &ModuleInputCache,
+) -> Comparison {
     let diff = digest_table::diff(&base.table, &head.table);
     let mut full_run = Vec::new();
     if base.config != head.config {
@@ -337,16 +343,12 @@ pub fn compare(base: &Baseline, head: &Baseline, workspace: &Path) -> Comparison
             .map(|repo| format!("changed execution platform repo @@{repo}")),
     );
     if repos.is_empty() {
-        let (hubs, inputs) = module_inputs_of(workspace);
+        let inputs = module_inputs.current();
         full_run.extend(
             diff.paths()
                 .into_iter()
                 .filter(|path| !is_module_file(path))
-                .filter(|path| {
-                    is_lock_input(path, &hubs)
-                        || inputs.contains(path)
-                        || inputs.routed.contains(*path)
-                })
+                .filter(|path| inputs.contains(path))
                 .map(|path| format!("{path} changed, but no external repo did")),
         );
     }
@@ -463,19 +465,17 @@ fn is_module_file(path: &str) -> bool {
     path == ROOT_MODULE || path == ROOT_LOCK || path.ends_with(".MODULE.bazel")
 }
 
-fn reaches_module(diff: &Diff, base: &Baseline, workspace: &Path) -> bool {
+fn reaches_module(diff: &Diff, base: &Baseline, module_inputs: &ModuleInputCache) -> bool {
     let paths = diff.paths();
     if paths.is_empty() {
         return false;
     }
-    let (hubs, inputs) = module_inputs_of(workspace);
+    let inputs = module_inputs.current();
     paths.into_iter().any(|path| {
         is_module_file(path)
             || Path::new(path).extension().is_some_and(|ext| ext == "bzl")
             || base.module.repos.files().contains(path)
-            || is_lock_input(path, &hubs)
             || inputs.contains(path)
-            || inputs.routed.contains(path)
     })
 }
 

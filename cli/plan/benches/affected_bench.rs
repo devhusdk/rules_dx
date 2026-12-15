@@ -11,7 +11,9 @@ use std::time::Instant;
 
 use dx_adopt::{ChangeKind, GitChange};
 use dx_plan::plan::registry::all_aspect_labels;
-use dx_plan::resolve::{PersistentGraphQuery, QueryResult, QueryRunner, resolve_affected};
+use dx_plan::resolve::{
+    ModuleInputCache, PersistentGraphQuery, QueryResult, QueryRunner, resolve_affected,
+};
 use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout};
 
 const CHANGED: usize = 7;
@@ -78,6 +80,7 @@ fn select(root: &Path, bazel: &CountingQuery) -> Result<Vec<String>, String> {
         &[],
         &aspects,
         None,
+        &ModuleInputCache::new(root),
     )
     .map_err(|error| error.to_string())?;
     let graph = selection

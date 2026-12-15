@@ -1,5 +1,4 @@
-use super::affected::resolve_affected;
-use super::tests_support::{change, graph};
+use super::tests_support::{change, graph, resolve_affected};
 use super::types::WidenedScope;
 use super::workspace_inputs::rc_import_paths;
 use crate::resolve::{FakeQuery, NeverQuery};

@@ -288,14 +288,17 @@ fn main_baseline(workspace: &Path, repos: &str) -> Baseline {
     ));
     fs::remove_file(checkout.join(".git")).expect("worktree pointer");
     let dir = checkout.join(prefix);
-    head_state(&dir, &GitRunner::with_repos(&[], "", repos), &[], None).expect("main state")
+    let runner = GitRunner::with_repos(&[], "", repos);
+    head_state(&dir, &runner, &[], None, &ModuleInputCache::new(&dir)).expect("main state")
 }
 
 fn changes_since<'base>(base: &'base Baseline, root: &Path, runner: &GitRunner) -> Changes<'base> {
-    let head = head_state(root, runner, &[], Some(base)).expect("head state");
+    let module_inputs = ModuleInputCache::new(root);
+    let head = head_state(root, runner, &[], Some(base), &module_inputs).expect("head state");
     Changes {
         base: "main".to_owned(),
-        comparison: compare(base, &head, root),
+        comparison: compare(base, &head, root, &module_inputs),
+        module_inputs,
         previous: Some(base),
     }
 }

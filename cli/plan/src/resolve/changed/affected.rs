@@ -16,7 +16,7 @@ use super::types::{
 };
 use super::users::Users;
 use super::workspace_inputs::{
-    edited_build_targets, edits_only_targets, is_lock_input, is_workspace_input, module_inputs_of,
+    ModuleInputCache, edited_build_targets, edits_only_targets, is_workspace_input,
     workspace_rc_files,
 };
 use crate::resolve::consumer_fixtures;
@@ -150,6 +150,7 @@ pub fn resolve_affected(
     startup_options: &[String],
     aspect_labels: &[String],
     base: Option<&Baseline>,
+    module_inputs: &ModuleInputCache,
 ) -> Result<AffectedSelection, ResolveError> {
     let mut targets: Vec<String> = Vec::new();
     let mut widened: Vec<WidenedScope> = Vec::new();
@@ -162,7 +163,7 @@ pub fn resolve_affected(
     let mut fixtures: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut rules_dx_root = None;
     let mut cache = PackageCache::default();
-    let (hubs, inputs) = module_inputs_of(workspace);
+    let inputs = module_inputs.current();
     let rc_files = workspace_rc_files(workspace, startup_options);
     for change in changes {
         let mut paths = vec![change.path.clone()];
@@ -180,12 +181,7 @@ pub fn resolve_affected(
                 }
                 continue;
             }
-            if path == ROOT_MODULE
-                || path == ROOT_LOCK
-                || is_lock_input(&path, &hubs)
-                || inputs.routed.contains(&path)
-                || inputs.contains(&path)
-            {
+            if path == ROOT_MODULE || path == ROOT_LOCK || inputs.contains(&path) {
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path, label, Fallback::Keep)),
                     Err(ResolveError::NotAPackage { scope: _scope }) => {}

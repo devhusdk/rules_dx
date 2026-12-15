@@ -1,10 +1,10 @@
-use super::affected::resolve_affected;
 use super::baseline::{Baseline, ModuleState};
-use super::tests_support::{change, graph, graph_with_kinds, manifest_of};
-use super::workspace_inputs::{module_inputs_of, watched_lock_files};
+use super::tests_support::{change, graph, graph_with_kinds, manifest_of, resolve_affected};
+use super::workspace_inputs::{ModuleInputCache, module_inputs_of, watched_lock_files};
 use crate::resolve::lock_inputs::{self, LockKind};
 use crate::resolve::{FakeQuery, QueryResult};
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::rc::Rc;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_test_scratch::write;
 use dx_testing::cli::{graph_rule_of_kind, strings};
@@ -373,4 +373,27 @@ fn watched_lock_files_are_the_main_repo_file_values_of_a_valid_lock() {
     assert_eq!(watched_lock_files(workspace), Vec::<String>::new());
     write(workspace, "MODULE.bazel.lock", lock.trim_end().trim_end_matches('}')).unwrap();
     assert_eq!(watched_lock_files(workspace), Vec::<String>::new());
+}
+
+#[test]
+fn module_input_cache_reads_once_and_again_after_a_lock_rewrite() {
+    let scratch = dx_test_scratch::tempdir("dx-changed-module-cache-");
+    let workspace = scratch.path();
+    let lock = |file: &str| {
+        format!(
+            r#"{{"lockFileVersion": 24, "moduleExtensions": {{"//ext:a.bzl%a": {{"general": {{"recordedInputs": ["FILE:@@//deps:{file} 00"]}}}}}}}}"#
+        )
+    };
+    write(workspace, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
+    write(workspace, "MODULE.bazel.lock", &lock("a.json")).unwrap();
+    let cache = ModuleInputCache::new(workspace);
+    let first = cache.current();
+    assert!(first.contains("deps/a.json"));
+    assert!(Rc::ptr_eq(&first, &cache.current()), "an unchanged lock is not read again");
+    // Bazel may rewrite the lock between two steps of one run; the longer
+    // name changes the size, so the rewrite shows on any mtime granularity.
+    write(workspace, "MODULE.bazel.lock", &lock("rewritten.json")).unwrap();
+    let after = cache.current();
+    assert!(after.contains("deps/rewritten.json"));
+    assert!(!after.contains("deps/a.json"));
 }

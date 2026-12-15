@@ -53,3 +53,4 @@ pub use self::repo_digest::{RepoDigests, changed_repos, repo_digests};
 pub(crate) use self::seed_repos::module_overrides;
 pub use self::seed_repos::seed_repos;
 pub use self::types::{AffectedSelection, AspectWidening, WidenedScope};
+pub use self::workspace_inputs::ModuleInputCache;

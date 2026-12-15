@@ -1,7 +1,6 @@
-use super::affected::resolve_affected;
 use super::baseline::Baseline;
 use super::tests_aspects::aspect_widened;
-use super::tests_support::{change, graph, graph_with_kinds};
+use super::tests_support::{change, graph, graph_with_kinds, resolve_affected};
 use super::tests_toolchains::toolchain;
 use super::types::{AffectedSelection, AspectWidening, WidenedScope};
 use crate::resolve::FakeQuery;

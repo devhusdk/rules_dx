@@ -12,8 +12,8 @@ use dx_plan::args::Command;
 use dx_plan::plan::registry;
 use dx_plan::resolve::base::PlanError;
 use dx_plan::resolve::{
-    AffectedSelection, AspectWidening, Baseline, Chain, Comparison, QueryRunner, RuleGraph, Scopes,
-    WidenedScope, exclude, resolve_affected,
+    AffectedSelection, AspectWidening, Baseline, Chain, Comparison, ModuleInputCache, QueryRunner,
+    RuleGraph, Scopes, WidenedScope, exclude, resolve_affected,
 };
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
@@ -108,6 +108,8 @@ pub(super) fn scope_to_graph(
 pub(crate) struct Changes<'previous> {
     pub(crate) base: String,
     pub(crate) comparison: Comparison,
+    /// The head's module inputs, already read by `head_state` and `compare`.
+    pub(crate) module_inputs: ModuleInputCache,
     pub(crate) previous: Option<&'previous Baseline>,
 }
 
@@ -188,6 +190,7 @@ pub(crate) fn plan(
         startup_options,
         aspect_labels,
         changes.previous,
+        &changes.module_inputs,
     )?;
     if let Some(graph) = selection.graph.as_ref() {
         plan.skipped_packages = graph.unloaded_packages();

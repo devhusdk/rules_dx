@@ -1,5 +1,8 @@
+use alloc::rc::Rc;
+use core::cell::RefCell;
 use core::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
@@ -9,6 +12,7 @@ use super::types::ROOT_LOCK;
 use crate::resolve::lock_inputs::{self, Hub, LockKind};
 use dx_adopt::dependency_sets::Ecosystem;
 
+#[derive(Debug)]
 pub(super) struct ModuleInputPaths {
     pub(super) fallback: bool,
     pub(super) paths: BTreeSet<String>,
@@ -20,6 +24,66 @@ impl ModuleInputPaths {
     pub(super) fn contains(&self, path: &str) -> bool {
         self.paths.contains(path)
             || (self.fallback && fallback_inputs().contains(&file_name_of(path)))
+    }
+}
+
+/// What the root module reads: its lock hubs and the files its includes,
+/// overrides and extensions read. Built on the first question and then
+/// shared, so one `--affected` run parses MODULE.bazel, its includes and
+/// MODULE.bazel.lock once instead of once in each of `head_state`,
+/// `compare` and `resolve_affected`.
+#[derive(Debug)]
+pub struct ModuleInputCache {
+    found: RefCell<Option<(Option<LockStamp>, Rc<Found>)>>,
+    workspace: PathBuf,
+}
+
+type LockStamp = (u64, Option<SystemTime>);
+
+#[derive(Debug)]
+pub(super) struct Found {
+    hubs: Vec<Hub>,
+    paths: ModuleInputPaths,
+}
+
+impl Found {
+    /// Whether `path` is a lock input or a file the root module reads.
+    pub(super) fn contains(&self, path: &str) -> bool {
+        is_lock_input(path, &self.hubs)
+            || self.paths.contains(path)
+            || self.paths.routed.contains(path)
+    }
+}
+
+impl ModuleInputCache {
+    #[inline]
+    #[must_use]
+    pub fn new(workspace: &Path) -> Self {
+        Self {
+            found: RefCell::new(None),
+            workspace: workspace.to_path_buf(),
+        }
+    }
+
+    /// The answer for the files as they are now. Bazel never edits
+    /// MODULE.bazel or its includes, but a `bazel mod` or query between two
+    /// steps may rewrite MODULE.bazel.lock, whose watched files feed the
+    /// answer; a lock with another size or mtime is read again, so every
+    /// step sees what it would have seen reading the files itself.
+    pub(super) fn current(&self) -> Rc<Found> {
+        let stamp = std::fs::metadata(self.workspace.join(ROOT_LOCK))
+            .ok()
+            .map(|meta| (meta.len(), meta.modified().ok()));
+        let mut found = self.found.borrow_mut();
+        if let Some((seen, answer)) = found.as_ref()
+            && *seen == stamp
+        {
+            return Rc::clone(answer);
+        }
+        let (hubs, paths) = module_inputs_of(&self.workspace);
+        let answer = Rc::new(Found { hubs, paths });
+        *found = Some((stamp, Rc::clone(&answer)));
+        answer
     }
 }
 

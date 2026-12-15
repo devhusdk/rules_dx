@@ -1,7 +1,6 @@
-use super::affected::resolve_affected;
 use super::baseline::{Baseline, ModuleState};
 use super::repo_digest::RepoDigests;
-use super::tests_support::graph_with_kinds;
+use super::tests_support::{graph_with_kinds, resolve_affected};
 use super::types::WidenedScope;
 use crate::resolve::{FakeQuery, QueryResult};
 use alloc::collections::{BTreeMap, BTreeSet};

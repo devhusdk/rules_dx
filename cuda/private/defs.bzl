@@ -124,8 +124,8 @@ _NVCC_FLAGS = _NVCC_WARNINGS + ["--objdir-as-tempdir"]
 _MSVC_HOST_FLAGS = on_windows(["-std=c++17", "-Xcompiler=/Zc:preprocessor"], [])
 
 def _cuda_copts(kwargs):
-    """Returns kwargs with the dx nvcc warnings, -Werror unless warnings_as_errors is off, and the copts to check."""
-    checked = (kwargs.get("copts") or []) + (kwargs.get("host_copts") or [])
+    """Returns kwargs with the dx nvcc warnings, -Werror unless warnings_as_errors is off, and the user copts to check."""
+    checked = struct(copts = kwargs.get("copts") or [], host_copts = kwargs.get("host_copts") or [])
     out = dx_warnings_flags(kwargs, "copts", ["-Werror=all-warnings,cross-execution-space-call"])
     return dx_append_flags(dx_append_flags(out, "copts", _NVCC_FLAGS), "copts", _MSVC_HOST_FLAGS), checked
 
@@ -151,6 +151,33 @@ def cuda_split_srcs(srcs):
             host.append(src)
     return device, host
 
+def _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, visibility, tags, kwargs):
+    """Declares the arch and copt check of one nvcc target and the dx target that forwards its upstream."""
+    cuda_check(
+        name = name + "_cuda_check",
+        archs = gpu_archs,
+        copts = checked_copts.copts,
+        host_copts = checked_copts.host_copts,
+        tags = ["manual"],
+        target_compatible_with = compatible,
+        testonly = kwargs.get("testonly", None),
+        visibility = ["//visibility:private"],
+    )
+    forward_kwargs = {key: kwargs[key] for key in ("aspect_hints", "testonly") if kwargs.get(key, None) != None}
+    if tags != None:
+        forward_kwargs["tags"] = tags
+    _cuda_library_forward(
+        name = name,
+        upstream = name + "_upstream",
+        check = name + "_cuda_check",
+        host_compiler = _HOST_COMPILER,
+        srcs = srcs,
+        hdrs = hdrs or [],
+        target_compatible_with = compatible,
+        visibility = visibility,
+        **forward_kwargs
+    )
+
 def cuda_library(name, srcs, gpu_archs, hdrs = None, visibility = None, tags = None, target_compatible_with = None, rdc = False, **kwargs):
     """Minimal wrapper over rules_cuda cuda_library; gpu_archs is required and rdc enables relocatable device code."""
     features = _cuda_features(kwargs.pop("features", None))
@@ -168,32 +195,7 @@ def cuda_library(name, srcs, gpu_archs, hdrs = None, visibility = None, tags = N
         features = features,
         **kwargs
     )
-    cuda_check(
-        name = name + "_cuda_check",
-        archs = gpu_archs,
-        copts = checked_copts,
-        tags = ["manual"],
-        target_compatible_with = compatible,
-        testonly = kwargs.get("testonly", None),
-        visibility = ["//visibility:private"],
-    )
-    forward_kwargs = {}
-    for key in ("aspect_hints", "testonly"):
-        if kwargs.get(key, None) != None:
-            forward_kwargs[key] = kwargs[key]
-    if tags != None:
-        forward_kwargs["tags"] = tags
-    _cuda_library_forward(
-        name = name,
-        upstream = name + "_upstream",
-        check = name + "_cuda_check",
-        host_compiler = _HOST_COMPILER,
-        srcs = srcs,
-        hdrs = hdrs or [],
-        target_compatible_with = compatible,
-        visibility = visibility,
-        **forward_kwargs
-    )
+    _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, visibility, tags, kwargs)
 
 def cuda_objects(name, srcs, gpu_archs, hdrs = None, deps = None, visibility = None, tags = None, target_compatible_with = None, **kwargs):
     """Compiles .cu sources to relocatable device objects for the deps of an rdc cuda_library."""
@@ -212,32 +214,7 @@ def cuda_objects(name, srcs, gpu_archs, hdrs = None, deps = None, visibility = N
         features = features,
         **kwargs
     )
-    cuda_check(
-        name = name + "_cuda_check",
-        archs = gpu_archs,
-        copts = checked_copts,
-        tags = ["manual"],
-        target_compatible_with = compatible,
-        testonly = kwargs.get("testonly", None),
-        visibility = ["//visibility:private"],
-    )
-    forward_kwargs = {}
-    for key in ("aspect_hints", "testonly"):
-        if kwargs.get(key, None) != None:
-            forward_kwargs[key] = kwargs[key]
-    if tags != None:
-        forward_kwargs["tags"] = tags
-    _cuda_library_forward(
-        name = name,
-        upstream = name + "_upstream",
-        check = name + "_cuda_check",
-        host_compiler = _HOST_COMPILER,
-        srcs = srcs,
-        hdrs = hdrs or [],
-        target_compatible_with = compatible,
-        visibility = visibility,
-        **forward_kwargs
-    )
+    _checked_forward(name, srcs, gpu_archs, hdrs, checked_copts, compatible, visibility, tags, kwargs)
 
 def _cuda_executable(cc_rule, forward_rule, test, name, srcs, gpu_archs, deps, hdrs, visibility, tags, target_compatible_with, kwargs, library_tags = None, rdc = False, cuda_copts = None, executable_compatible_with = []):
     device, host = cuda_split_srcs(srcs)

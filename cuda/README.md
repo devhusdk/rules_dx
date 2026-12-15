@@ -72,8 +72,9 @@ common --@rules_dx//config:warnings_as_errors=false
 
 `copts` and `host_copts` may not hide warnings or relax device code. Analysis
 fails on `-w`, `--disable-warnings`, `-Wno-*`, `--diag-suppress`,
-`--expt-relaxed-constexpr` and `--use_fast_math`, also when passed to the host
-compiler through `-Xcompiler`. Fix the code instead.
+`--expt-relaxed-constexpr`, `--use_fast_math` and the MSVC `/w`, `/W0` and
+`/wd*`, also when passed on through `-Xcompiler`, `-Xcudafe` or `-Xptxas`. Fix
+the code instead.
 
 ### GPU tests
 

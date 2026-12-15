@@ -390,6 +390,10 @@ strict_flags_test(
             ["-Xcompiler=-O2,-Wno-unused"],
         ),
         (
+            "xcudafe_joined",
+            ["-Xcudafe=--diag_suppress=177"],
+        ),
+        (
             "relaxed_constexpr",
             ["--expt-relaxed-constexpr"],
         ),
@@ -399,6 +403,22 @@ strict_flags_test(
         ),
     ]
 ]
+
+cuda_library(
+    name = "banned_host_copt",
+    srcs = ["//cuda/tests/fixtures/saxpy:saxpy.cu"],
+    gpu_archs = ["sm_89"],
+    host_copts = ["/wd4100"],
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "banned_host_copt_failure_test",
+    size = "small",
+    expected_failure_substring = "dx_cuda: copt '/wd4100' silences warnings or relaxes device code",
+    target = ":banned_host_copt",
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
+)
 
 cuda_library(
     name = "unsupported_arch",
@@ -604,6 +624,36 @@ dx_wrapper_contract_tests(
                 "-w2",
             ]),
             ["dx_cuda: copt '-w' silences warnings or relaxes device code; fix the code instead"],
+        ),
+        expect_equal(
+            "MSVC host suppressions and cudafe or ptxas payloads fail the copt check",
+            copt_errors(
+                [
+                    "-Xcompiler=/W4,/wd4100",
+                    "-Xcompiler",
+                    "/w",
+                    "-Xcudafe",
+                    "--display_error_number --diag_suppress=177",
+                    "-Xptxas=-w",
+                    "-Xcompiler",
+                    "/W4",
+                ],
+                [
+                    "/wd4996",
+                    "-O2",
+                    "-Wall",
+                ],
+            ),
+            [
+                "dx_cuda: copt '" + flag + "' silences warnings or relaxes device code; fix the code instead"
+                for flag in [
+                    "-Xcompiler=/W4,/wd4100",
+                    "/w",
+                    "--display_error_number --diag_suppress=177",
+                    "-Xptxas=-w",
+                    "/wd4996",
+                ]
+            ],
         ),
         expect_equal(
             "nvcc compile adds llvm coverage maps under coverage",

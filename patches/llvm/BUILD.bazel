@@ -24,6 +24,7 @@ exports_files([
     "mingw_sanitizer_ms_extensions.patch",
     "runtime_lcov_reset.patch",
     "coverage_instrumentation_filter.patch",
+    "version_tags.patch",
 ])
 
 real_source_target(

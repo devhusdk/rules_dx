@@ -134,6 +134,7 @@ single_version_override(
         "//patches/llvm:mingw_sanitizer_ms_extensions.patch",
         "//patches/llvm:runtime_lcov_reset.patch",
         "//patches/llvm:coverage_instrumentation_filter.patch",
+        "//patches/llvm:version_tags.patch",
     ],
     version = "0.8.27",
 )
@@ -150,6 +151,33 @@ single_version_override(
 llvm_project = use_extension("@llvm//extensions:llvm.bzl", "llvm")
 llvm_project.configure(targets = ["AArch64"])
 use_repo(llvm_project, "llvm-project")
+
+llvm_glibc = use_extension("@llvm//runtimes/glibc/extension:glibc.bzl", "glibc", dev_dependency = True)
+llvm_glibc.versions(versions = [
+    "2.28",
+    "2.34",
+    "2.35",
+    "2.39",
+])
+use_repo(llvm_glibc, "glibc")
+
+llvm_kernel_headers = use_extension("@llvm//kernel/extension:kernel_headers.bzl", "kernel_headers", dev_dependency = True)
+llvm_kernel_headers.versions(versions = [
+    "4.19",
+    "5.15",
+    "5.17",
+    "6.9",
+    "6.16",
+])
+use_repo(llvm_kernel_headers, "kernel_headers")
+
+llvm_gcc = use_extension("@llvm//3rd_party/gcc/extension:gcc.bzl", "gcc", dev_dependency = True)
+llvm_gcc.versions(versions = [
+    "11.5.0",
+    "14.3.0",
+    "17.0.0",
+])
+use_repo(llvm_gcc, "gcc")
 
 bazel_dep(name = "rules_foreign_cc", version = "0.17.0", dev_dependency = True)
 single_version_override(

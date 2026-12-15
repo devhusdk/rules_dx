@@ -4,6 +4,7 @@ LAYOUT_CORPUS = [
     ["roles/web/tasks/main.yml", "tasks", "ansible"],
     ["roles/web/tasks/sub/more.yaml", "tasks", "ansible"],
     ["roles/web/handlers/main.yml", "handlers", "ansible"],
+    ["roles/web/files/main.yml", "yaml", "yaml"],
     ["roles/web/defaults/main.yml", "vars", "ansible"],
     ["roles/web/vars/main.yml", "vars", "ansible"],
     ["roles/web/meta/main.yml", "meta", "ansible"],

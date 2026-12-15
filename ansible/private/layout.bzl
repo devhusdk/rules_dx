@@ -87,8 +87,9 @@ def _segment_match(pattern, text):
         rest = rest[idx + len(mid):]
     return len(rest) >= len(last) and rest.endswith(last)
 
-def _glob_match(pattern, segments):
-    pat = pattern.split("/")
+def _glob_match(pat, segments):
+    if pat[-1] != "**" and (not segments or not _segment_match(pat[-1], segments[-1])):
+        return False
     n = len(pat)
     m = len(segments)
     table = [[False] * (m + 1) for _ in range(n + 1)]
@@ -102,12 +103,17 @@ def _glob_match(pattern, segments):
                 table[i][j] = j < m and _segment_match(p, segments[j]) and table[i + 1][j + 1]
     return table[0][0]
 
+_COMPILED_KINDS = [
+    (kind, [expanded.split("/") for expanded in _expand_braces(pattern)])
+    for kind, pattern in DEFAULT_KINDS
+]
+
 def ansible_layout_kind(short_path):
     """Returns the first matching ansible-lint kind for a path, or an empty string."""
     segments = [s for s in short_path.split("/") if s != ""]
-    for kind, pattern in DEFAULT_KINDS:
-        for expanded in _expand_braces(pattern):
-            if _glob_match(expanded, segments):
+    for kind, patterns in _COMPILED_KINDS:
+        for pat in patterns:
+            if _glob_match(pat, segments):
                 return kind
     return ""
 

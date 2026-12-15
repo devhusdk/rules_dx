@@ -48,7 +48,7 @@ RUNTIME_RESET_SETTINGS = {
     Label("//config:" + name): str(Label(default))
     for name, default in CONFIG_FLAG_DEFAULTS.items()
 } | {
-    "experimental_strict_java_deps": "default",
+    "experimental_strict_java_deps": "error",
     "experimental_use_llvm_covmap": False,
     Label("//config:buf_breaking_against"): str(Label("//config:buf_breaking_none")),
     Label("//config:workspace"): str(Label("//config:default_workspace_policy")),
@@ -86,7 +86,7 @@ RUNTIME_RESET_CARRIED = {
     Label("//config:" + name): str(Label("//.dx:policy" if default == "//config:no_config" else "//config:no_config"))
     for name, default in CONFIG_FLAG_DEFAULTS.items()
 } | {
-    "experimental_strict_java_deps": "error",
+    "experimental_strict_java_deps": "default",
     "experimental_use_llvm_covmap": True,
     Label("//config:buf_breaking_against"): str(Label("//core/quality/tests/fixtures/buf_breaking:base.binpb")),
     Label("//config:workspace"): str(Label("//.dx:policy")),

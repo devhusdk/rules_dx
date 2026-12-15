@@ -18,7 +18,7 @@ mod tests {
     const SPAWN_STRATEGY: &str = if cfg!(windows) {
         "--spawn_strategy=local"
     } else {
-        "--spawn_strategy=processwrapper-sandbox"
+        "--spawn_strategy=processwrapper-sandbox,local"
     };
 
     const UPLOAD: &str = "--remote_upload_local_results";

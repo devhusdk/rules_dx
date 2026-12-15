@@ -369,8 +369,6 @@ type KindVariant struct {
 	NeedsPackage string
 }
 
-// ParsedSource is what one parse of a source file reports. Main is false for a
-// file that may not hold an entry point.
 type ParsedSource struct {
 	Package    string
 	PackageErr error
@@ -402,8 +400,6 @@ type SingleDirSpec struct {
 	Tests           *TestSpec
 }
 
-// parseSource parses content once through Parse, or through DefinesMain and
-// ParseImports for a language without packages.
 func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
 	if spec.Parse != nil {
 		src := spec.Parse(content)

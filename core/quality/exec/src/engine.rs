@@ -502,20 +502,23 @@ impl Engine<'_> {
         clean: &[bool],
     ) -> Result<(Texts, u32, Convergence), ExecError> {
         let mut current = initial.clone();
-        let mut seen = vec![initial.clone()];
+        // Earlier round states for oscillation checks. The caller keeps the
+        // initial texts, so they are compared in place instead of copied here.
+        let mut seen: Vec<Texts> = Vec::new();
         let mut completed = 0;
         let mut dirty: BTreeSet<String> = BTreeSet::new();
         for round in 1..=self.plan.max_rounds {
             completed = round;
             let mut touched: BTreeSet<String> = BTreeSet::new();
             for (index, stage) in self.plan.stages.iter().enumerate() {
-                let mut targets: Vec<String> = Vec::new();
-                for path in &stage.files {
-                    let wanted = round == 1 || dirty.contains(path) || touched.contains(path);
-                    if wanted && !targets.contains(path) {
-                        targets.push(path.clone());
-                    }
-                }
+                let mut picked: BTreeSet<&str> = BTreeSet::new();
+                let targets: Vec<String> = stage
+                    .files
+                    .iter()
+                    .filter(|path| round == 1 || dirty.contains(*path) || touched.contains(*path))
+                    .filter(|path| picked.insert(path.as_str()))
+                    .cloned()
+                    .collect();
                 if targets.is_empty() {
                     continue;
                 }
@@ -547,7 +550,7 @@ impl Engine<'_> {
             if touched.is_empty() {
                 return Ok((current, completed, Convergence::Stable));
             }
-            if seen.contains(&current) {
+            if current == *initial || seen.contains(&current) {
                 return Ok((current, completed, Convergence::Oscillation));
             }
             seen.push(current.clone());

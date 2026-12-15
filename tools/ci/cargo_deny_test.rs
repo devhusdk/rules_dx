@@ -87,19 +87,30 @@ mod tests {
             .unwrap_or_else(|| panic!("Cargo.lock dependency {entry} names no package"))
     }
 
+    fn env_license(env: &str) -> Value {
+        env.lines()
+            .find_map(|line| line.strip_prefix("CARGO_PKG_LICENSE="))
+            .map(str::trim)
+            .filter(|license| !license.is_empty())
+            .map_or(Value::Null, |license| Value::String(license.to_owned()))
+    }
+
     fn crate_licenses() -> Licenses {
-        let path = dx_testing::env_file("DX_CRATE_LICENSES");
-        let entries: Value =
-            serde_json::from_str(&fs::read_to_string(&path).expect("crate licenses"))
-                .expect("crate licenses parse");
+        let path = dx_testing::env_file("DX_CRATE_ENVS");
+        let entries: Value = serde_json::from_str(&fs::read_to_string(&path).expect("crates"))
+            .expect("crates parse");
         entries
             .as_array()
-            .expect("crate licenses is an array")
+            .expect("crates is an array")
             .iter()
             .map(|entry| {
+                let env = dx_testing::rlocation(&text(entry, "env"))
+                    .unwrap_or_else(|error| panic!("crate env file: {error}"));
+                let env = fs::read_to_string(&env)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", env.display()));
                 (
                     (text(entry, "name"), text(entry, "version")),
-                    entry["license"].clone(),
+                    env_license(&env),
                 )
             })
             .collect()

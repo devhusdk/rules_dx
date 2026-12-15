@@ -9,10 +9,7 @@ visibility(["//cc/..."])
 NvccSyntaxInfo = provider(
     doc = "Front-end-only replays of the CudaCompile actions of one CUDA target.",
     fields = {
-        "argv": "list of list of string: the original compile command line per replayed action.",
         "diagnostics": "list of File: nvcc stderr, one per replayed compile action.",
-        "envs": "list of dict: the compile action environment per replayed action.",
-        "inputs": "list of depset of File: the compile action inputs (plus declared headers) per replayed action.",
         "sources": "list of string: source path (execroot relative) per replayed action.",
         "statuses": "list of File: nvcc exit code, one per replayed action.",
     },
@@ -117,9 +114,6 @@ def _nvcc_syntax_impl(target, ctx):
     if CcInfo in target:
         context = target[CcInfo].compilation_context
         headers = depset(context.direct_private_headers, transitive = [context.headers])
-    argvs = []
-    envs = []
-    inputs = []
     sources = []
     diagnostics = []
     statuses = []
@@ -146,14 +140,11 @@ def _nvcc_syntax_impl(target, ctx):
             env = action.env,
             resource_set = dx_heavy_resources,
         )
-        argvs.append(list(argv))
-        envs.append(dict(action.env))
-        inputs.append(all_inputs)
         sources.append(src)
         diagnostics.append(log)
         statuses.append(status)
     return [
-        NvccSyntaxInfo(argv = argvs, envs = envs, inputs = inputs, sources = sources, diagnostics = diagnostics, statuses = statuses),
+        NvccSyntaxInfo(sources = sources, diagnostics = diagnostics, statuses = statuses),
         OutputGroupInfo(nvcc_syntax = depset(diagnostics + statuses)),
     ]
 

@@ -204,11 +204,7 @@ pub(super) fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths)
     use std::fs;
     let hubs_of = |path: &Path| {
         let text = fs::read_to_string(path).ok()?;
-        let mut hubs = lock_inputs::crate_hubs(&text).ok()?;
-        hubs.extend(lock_inputs::pip_hubs(&text));
-        hubs.extend(lock_inputs::maven_hubs(&text));
-        hubs.extend(lock_inputs::gem_hubs(&text).ok()?);
-        Some(hubs)
+        lock_inputs::module_hubs(&text).ok()
     };
     let root_hubs = hubs_of(&workspace.join("MODULE.bazel"));
     let mut hubs = root_hubs.clone().unwrap_or_default();

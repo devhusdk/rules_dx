@@ -35,7 +35,7 @@ go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
             "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//third_party/ruby:{}\")\n",
             ruby.lock.as_deref().expect("ruby lock")
         );
-        let hubs = gem_hubs(&module).expect("hubs");
+        let hubs = module_hubs(&module).expect("hubs");
         assert_eq!(
             classify(
                 &format!(
@@ -54,7 +54,7 @@ go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
 
     #[test]
     fn crate_hubs_read_literal_from_cargo_calls() {
-        let hubs = crate_hubs(&module()).expect("hubs");
+        let hubs = module_hubs(&module()).expect("hubs");
         assert_eq!(
             hubs,
             [
@@ -80,18 +80,18 @@ go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
                 },
             ]
         );
-        assert_eq!(crate_hubs("module(name = \"x\")\n"), Ok(Vec::new()));
+        assert_eq!(module_hubs("module(name = \"x\")\n"), Ok(Vec::new()));
         let computed = &format!(
             "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = NAME, cargo_lock = \"//:{}\")\n",
             Ecosystem::Cargo.lockfile()
         );
-        let _unused = crate_hubs(computed).unwrap_err();
+        let _unused = module_hubs(computed).unwrap_err();
         let other_repo = &format!(
             "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(cargo_lock = \"@other//:{}\")\n",
             Ecosystem::Cargo.lockfile()
         );
-        drop(crate_hubs(other_repo).unwrap_err());
-        drop(crate_hubs("crate.from_cargo(\n").unwrap_err());
+        drop(module_hubs(other_repo).unwrap_err());
+        drop(module_hubs("crate.from_cargo(\n").unwrap_err());
     }
 
     #[test]
@@ -100,7 +100,7 @@ go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
             "go = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\")\ngo.from_file(go_mod = \"//third_party/go:{}\")\n",
             manifest_of(Ecosystem::Go)
         );
-        let hubs = crate_hubs(module).expect("hubs");
+        let hubs = module_hubs(module).expect("hubs");
         let kind = LockKind::Go(vec!["go".to_owned()]);
         assert_eq!(
             classify(
@@ -124,7 +124,7 @@ go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
             "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//third_party/go:{}\")\n",
             manifest_of(Ecosystem::Go)
         );
-        let hubs = crate_hubs(module).expect("hubs");
+        let hubs = module_hubs(module).expect("hubs");
         let kind = LockKind::Go(vec!["go_deps".to_owned()]);
         assert_eq!(
             classify(
@@ -145,7 +145,7 @@ go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
 
     #[test]
     fn classify_names_the_hubs_of_each_lock() {
-        let hubs = crate_hubs(&module()).expect("hubs");
+        let hubs = module_hubs(&module()).expect("hubs");
         assert_eq!(
             classify(Ecosystem::Cargo.lockfile(), &hubs),
             LockKind::Cargo(vec!["crates".to_owned()])
@@ -161,12 +161,25 @@ go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
     }
 
     #[test]
-    fn pip_hubs_classify_requirements() {
-        let module = "pip = use_extension(\"@rules_python//python/extensions:pip.bzl\", \"pip\")\npip.parse(hub_name = \"pypi\", requirements_lock = \"//py:requirements_lock.txt\")\n";
-        let hubs = pip_hubs(module);
+    fn one_module_names_its_pip_maven_and_cargo_hubs() {
+        let module = format!(
+            "{}{}{}",
+            "pip = use_extension(\"@rules_python//python/extensions:pip.bzl\", \"pip\")\npip.parse(hub_name = \"pypi\", requirements_lock = \"//py:requirements_lock.txt\")\n",
+            "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jvm\", lock_file = \"//java:maven_install.json\")\n",
+            module()
+        );
+        let hubs = module_hubs(&module).expect("hubs");
         assert_eq!(
             classify("py/requirements_lock.txt", &hubs),
             LockKind::Pip(vec!["pypi".to_owned()])
+        );
+        assert_eq!(
+            classify("java/maven_install.json", &hubs),
+            LockKind::Maven(vec!["jvm".to_owned()])
+        );
+        assert_eq!(
+            classify(&format!("tools/rust/{}", Ecosystem::Cargo.lockfile()), &hubs),
+            LockKind::Cargo(vec!["tools".to_owned()])
         );
     }
 
@@ -194,9 +207,9 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
             );
         assert_ne!(dx, upstream);
         assert!(!dx.contains("@rules_rs//") && !dx.contains("@aspect_rules_js//"));
-        let hubs = crate_hubs(&dx).expect("hubs");
+        let hubs = module_hubs(&dx).expect("hubs");
         assert_ne!(hubs.len(), 0);
-        assert_eq!(hubs, crate_hubs(&upstream).expect("hubs"));
+        assert_eq!(hubs, module_hubs(&upstream).expect("hubs"));
         assert!(is_crate_extension("//rust:extensions.bzl", "cargo"));
         assert!(!is_crate_extension(
             "@rules_rust//rust:extensions.bzl",
@@ -206,7 +219,7 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
 
     #[test]
     fn npm_translate_lock_hubs_classify_pnpm_locks() {
-        let hubs = crate_hubs(&npm_module()).expect("hubs");
+        let hubs = module_hubs(&npm_module()).expect("hubs");
         assert_eq!(
             classify(&format!("web/{}", Ecosystem::Npm.lockfile()), &hubs),
             LockKind::Pnpm(vec!["npm".to_owned()])
@@ -216,7 +229,7 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
             LockKind::Unknown
         );
         drop(
-            crate_hubs(
+            module_hubs(
                 &npm_module().replace(&format!("\"//web:{}\"", Ecosystem::Npm.lockfile()), "LOCK"),
             )
             .unwrap_err(),
@@ -321,9 +334,17 @@ fn workspace_path(label: &str) -> Result<String, dx_error::DxError> {
     Ok(label_parsed.file_path())
 }
 
-pub(crate) fn crate_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError> {
+pub(crate) fn module_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError> {
     let module = ModuleFile::parse(module_text)
         .map_err(|error| dx_error::DxError::failure(error.to_string()))?;
+    let mut hubs = crate_hubs(&module)?;
+    hubs.extend(pip_hubs(&module));
+    hubs.extend(maven_hubs(&module));
+    hubs.extend(gem_hubs(&module)?);
+    Ok(hubs)
+}
+
+fn crate_hubs(module: &ModuleFile) -> Result<Vec<Hub>, dx_error::DxError> {
     let mut bindings: BTreeSet<&str> = BTreeSet::new();
     let mut npm_bindings: BTreeSet<&str> = BTreeSet::new();
     for call in module.calls_named("use_extension") {
@@ -425,7 +446,7 @@ pub(crate) fn crate_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxErro
             pnpm_lockfile: None,
         });
     }
-    hubs.extend(go_hubs(&module));
+    hubs.extend(go_hubs(module));
     Ok(hubs)
 }
 
@@ -477,10 +498,7 @@ fn go_hubs(module: &ModuleFile) -> Vec<Hub> {
     hubs
 }
 
-pub(crate) fn pip_hubs(module_text: &str) -> Vec<Hub> {
-    let Ok(module) = ModuleFile::parse(module_text) else {
-        return Vec::new();
-    };
+fn pip_hubs(module: &ModuleFile) -> Vec<Hub> {
     let mut bindings: BTreeSet<&str> = BTreeSet::new();
     for call in module.calls_named("use_extension") {
         if call.unpacked {
@@ -533,10 +551,7 @@ pub(crate) fn pip_hubs(module_text: &str) -> Vec<Hub> {
     hubs
 }
 
-pub(crate) fn maven_hubs(module_text: &str) -> Vec<Hub> {
-    let Ok(module) = ModuleFile::parse(module_text) else {
-        return Vec::new();
-    };
+fn maven_hubs(module: &ModuleFile) -> Vec<Hub> {
     let mut bindings: BTreeSet<&str> = BTreeSet::new();
     for call in module.calls_named("use_extension") {
         if call.unpacked {
@@ -641,9 +656,7 @@ pub(crate) fn classify(path: &str, hubs: &[Hub]) -> LockKind {
     LockKind::Unknown
 }
 
-pub(crate) fn gem_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError> {
-    let module = ModuleFile::parse(module_text)
-        .map_err(|error| dx_error::DxError::failure(error.to_string()))?;
+fn gem_hubs(module: &ModuleFile) -> Result<Vec<Hub>, dx_error::DxError> {
     let mut bindings: BTreeSet<&str> = BTreeSet::new();
     for call in module.calls_named("use_extension") {
         if call.unpacked {

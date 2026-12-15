@@ -3,7 +3,7 @@
 load(":platform_key.bzl", "exe_name", "macos_os_attr", "target_is_macos")
 load(":wrapper.bzl", "DxDataCoverageInfo", "dx_collect_cc_coverage_attr", "dx_data_coverage_info", "dx_forwarded_run_environment")
 
-visibility(["//cc/...", "//deploy/...", "//erlang/...", "//ocaml/...", "//qt/...", "//rust/...", "//swift/...", "//tools/coverage/..."])
+visibility(["//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//ocaml/...", "//qt/...", "//rust/...", "//swift/...", "//tools/coverage/..."])
 
 _CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 
@@ -17,14 +17,26 @@ def _cc_toolchain(ctx):
         return None
     return info.cc
 
+def dx_toolchain_tools(cc_toolchain, basenames):
+    """Returns a dict from each of basenames to the first cc toolchain file of that name (with optional .exe), walking the toolchain files once."""
+    found = {}
+    if cc_toolchain == None:
+        return found
+    wanted = {}
+    for basename in basenames:
+        wanted[basename] = basename
+        wanted[exe_name(basename, True)] = basename
+    for f in cc_toolchain.all_files.to_list():
+        basename = wanted.get(f.basename)
+        if basename != None and basename not in found:
+            found[basename] = f
+            if len(found) == len(basenames):
+                break
+    return found
+
 def dx_toolchain_tool(cc_toolchain, basename):
     """Returns the cc toolchain file named basename (with optional .exe), or None."""
-    if cc_toolchain == None:
-        return None
-    for f in cc_toolchain.all_files.to_list():
-        if f.basename == basename or f.basename == exe_name(basename, True):
-            return f
-    return None
+    return dx_toolchain_tools(cc_toolchain, [basename]).get(basename)
 
 def dx_native_coverage_attrs():
     """Returns the attributes native (C/C++/LLVM) coverage collection needs."""
@@ -66,8 +78,9 @@ def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_p
         metadata = [collector, gcov_tool]
     else:
         macos = target_is_macos(ctx)
-        toolchain_cov = dx_toolchain_tool(cc_toolchain, "llvm-cov")
-        toolchain_profdata = dx_toolchain_tool(cc_toolchain, "llvm-profdata")
+        toolchain_tools = dx_toolchain_tools(cc_toolchain, ["llvm-cov", "llvm-profdata"])
+        toolchain_cov = toolchain_tools.get("llvm-cov")
+        toolchain_profdata = toolchain_tools.get("llvm-profdata")
         if macos and toolchain_cov and toolchain_profdata:
             cc_cov = toolchain_cov
             cc_profdata = toolchain_profdata

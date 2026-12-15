@@ -1,5 +1,4 @@
 load("@rules_dx//python:defs.bzl", "python_library")
-load("//core:platform_key.bzl", "on_windows")
 
 python_library(
     name = "app",
@@ -9,10 +8,14 @@ python_library(
     deps = [
         ":extra",
         ":helper",
-    ] + on_windows(
-        ["@rules_python//python/runfiles"],
-        [":removed"],
-    ),
+    ] + select({
+        "@platforms//os:windows": [
+            "@rules_python//python/runfiles",  # keep
+        ],
+        "//conditions:default": [
+            ":removed",  # keep
+        ],
+    }),
 )
 
 python_library(

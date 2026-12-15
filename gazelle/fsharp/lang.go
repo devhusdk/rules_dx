@@ -102,9 +102,13 @@ func orderSourcesByDependency(sources []string, contents map[string][]byte) ([]s
 			}
 		}
 	}
+	facts := make(map[string]sourceFacts, len(sources))
+	for _, src := range sources {
+		facts[src] = parseSourceFacts(contents[src])
+	}
 	for _, n := range nodes {
 		for _, src := range n.files {
-			if full := TopModuleName(contents[src]); strings.Contains(full, ".") {
+			if full := facts[src].topModule(); strings.Contains(full, ".") {
 				if _, taken := owner[full]; !taken {
 					owner[full] = n
 				}
@@ -123,9 +127,9 @@ func orderSourcesByDependency(sources []string, contents map[string][]byte) ([]s
 			if !ok {
 				continue
 			}
-			pkg, _ := ParsePackage(content)
+			pkg := facts[src].pkg()
 			names := ParseReferencedNames(content, pkg)
-			for _, path := range ParseOpenPaths(content) {
+			for _, path := range facts[src].localOpens() {
 				names = append(names, localOpenKeys(path, pkg)...)
 			}
 			sort.Strings(names)

@@ -40,8 +40,8 @@ SHARD_SPECS = {
     },
 }
 
-def _helm_context(target, ctx, what, tool = "helm"):
-    """Returns the chart context file for one helm_library target."""
+def _chart_context(target, ctx, what, tool, inputs = [], options = {}):
+    """Stages the chart context file and the vendored subcharts of one helm_library target for a tool."""
     if HelmChartInfo not in target:
         fail(what + ": helm needs a helm_library target")
     chart = target[HelmChartInfo]
@@ -56,33 +56,24 @@ def _helm_context(target, ctx, what, tool = "helm"):
             "values": [f.short_path for f in chart.values],
         }),
     )
-    return context
-
-def _subchart_pairs(chart):
-    return [(f.short_path, f, False) for f in chart.subcharts if not f.short_path.startswith("../")]
-
-def _helm_hook(target, ctx, _resolved, _capability, what, _shared):
-    context = _helm_context(target, ctx, what)
     tool_files = []
-    inputs = []
-    stage(tool_files, inputs, "dx-helm/context.json", context)
-    kubeconform = quality_tool_single_file(ctx.attr._kubeconform, "kubeconform")
-    inputs.append(kubeconform)
+    staged = []
+    stage(tool_files, staged, "dx-helm/context.json", context)
     return real_context(
         tool_files = tool_files,
-        inputs = inputs,
-        resolve_pairs = _subchart_pairs(target[HelmChartInfo]),
-        options = {"path_tools": [("kubeconform", kubeconform)]},
+        inputs = staged + inputs,
+        resolve_pairs = [(f.short_path, f, False) for f in chart.subcharts],
+        options = options,
     )
+
+def _helm_hook(target, ctx, _resolved, _capability, what, _shared):
+    kubeconform = quality_tool_single_file(ctx.attr._kubeconform, "kubeconform")
+    return _chart_context(target, ctx, what, "helm", [kubeconform], {"path_tools": [("kubeconform", kubeconform)]})
 
 def _trivy_hook(target, ctx, _resolved, _capability, what, _shared):
     if HelmChartInfo not in target:
         return real_context()
-    context = _helm_context(target, ctx, what, "trivy")
-    tool_files = []
-    inputs = []
-    stage(tool_files, inputs, "dx-helm/context.json", context)
-    return real_context(tool_files = tool_files, inputs = inputs, resolve_pairs = _subchart_pairs(target[HelmChartInfo]))
+    return _chart_context(target, ctx, what, "trivy")
 
 HOOK_ORDER = ["helm", "trivy_config"]
 

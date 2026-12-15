@@ -345,6 +345,7 @@ cuda_library(
         "//cuda/tests/fixtures/saxpy:saxpy.h",
     ],
     gpu_archs = ["sm_89"],
+    tags = ["manual"],
     warnings_as_errors = False,
 )
 

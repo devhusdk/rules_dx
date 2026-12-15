@@ -130,6 +130,25 @@ fn mod_attaches_each_marker_to_its_own_line() {
 }
 
 #[test]
+fn mod_attaches_markers_to_quoted_module_paths() {
+    let text = "module example.com/root\n\nrequire (\n\t\"example.com/dev\" v0.1.0 // depcheck:test\n\t`example.com/opt` v0.2.0 // optional\n)\n\nrequire \"example.com/single\" v1.2.3 // depcheck:platform\n";
+    let file = parse_mod(text).expect("parses");
+    let markers = file
+        .require
+        .iter()
+        .map(|requirement| (requirement.module.as_str(), requirement.marker.as_deref()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        markers,
+        vec![
+            ("example.com/dev", Some("depcheck:test")),
+            ("example.com/opt", Some("optional")),
+            ("example.com/single", Some("depcheck:platform")),
+        ]
+    );
+}
+
+#[test]
 fn mod_ignores_comments_that_belong_to_other_directives() {
     let text = "module example.com/root\n\n// depcheck:test\n\ngodebug default=go1.21 // depcheck:optional\n\ntool example.com/cmd/tool // depcheck:platform\n\nrequire (\n\texample.com/a v1.0.0\n\texample.com/b v1.0.0 // depcheck:test\n)\n\nexclude (\n\texample.com/a v9.9.9 // depcheck:platform\n)\n";
     let file = parse_mod(text).expect("parses");

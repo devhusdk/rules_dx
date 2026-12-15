@@ -2,6 +2,8 @@
 
 _ACTION_ENV = "//command_line_option:action_env"
 
+_VARIANTS = ("first", "second")
+
 def _split_impl(_settings, _attr):
     return {
         "first": {_ACTION_ENV: ["TZ=UTC"]},
@@ -14,32 +16,25 @@ _split = transition(
     outputs = [_ACTION_ENV],
 )
 
-def _collect(ctx, variant, files):
-    out = ctx.actions.declare_directory(ctx.label.name + "_" + variant)
-    args = ctx.actions.args()
-    args.add(out.path)
-    for f in files:
-        args.add(f.short_path.removeprefix("../"))
-        args.add(f.path)
-    ctx.actions.run_shell(
-        inputs = files,
-        outputs = [out],
-        command = 'out="$1"; shift; while [ $# -gt 0 ]; do mkdir -p "$out/$1"; if [ -d "$2" ]; then cp -R "$2"/. "$out/$1"; else rmdir "$out/$1"; mkdir -p "$out/$(dirname "$1")"; cp "$2" "$out/$1"; fi; shift 2; done',
-        arguments = [args],
-        mnemonic = "RebuiltCollect",
-    )
-    return out
+def _root(ctx, variant):
+    """Returns the runfiles directory, below the workspace, that holds the outputs of variant."""
+    return "/".join([part for part in (ctx.label.package, ctx.label.name + "_" + variant) if part])
 
 def _impl(ctx):
-    first, second = [_collect(ctx, v, ctx.split_attr.target[v][DefaultInfo].files.to_list()) for v in ("first", "second")]
+    symlinks = {}
+    for variant in _VARIANTS:
+        root = _root(ctx, variant)
+        for f in ctx.split_attr.target[variant][DefaultInfo].files.to_list():
+            symlinks[root + "/" + f.short_path.removeprefix("../")] = f
+    first, second = [_root(ctx, variant) for variant in _VARIANTS]
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
     ctx.actions.write(script, """#!/bin/sh
 set -eu
 cd "$TEST_SRCDIR/${{TEST_WORKSPACE:-_main}}"
 test -n "$(find -L {first} -type f | head -n 1)"
 diff -r {first} {second}
-""".format(first = first.short_path, second = second.short_path), is_executable = True)
-    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(files = [first, second]))]
+""".format(first = first, second = second), is_executable = True)
+    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(symlinks = symlinks))]
 
 rebuilt_identical_test = rule(
     implementation = _impl,

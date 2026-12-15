@@ -134,3 +134,59 @@ fn lines_without_escapes_are_borrowed_not_copied() {
         Cow::Owned(line) if line == "DEBUG: trace\n"
     ));
 }
+
+fn multi_line_stderr() -> String {
+    [
+        "DEBUG: /o/x.bzl:1:1: first\n",
+        "second of the same print\n",
+        "\n",
+        "DEBUG: Repository dep instantiated at:\n",
+        "  /w/MODULE.bazel:3:1: in <toplevel>\n",
+        "Repository rule http_archive defined at:\n",
+        "  /o/http.bzl:1:1: in <toplevel>\n",
+        "WARNING: plain\n",
+        "\u{1b}[35mDEBUG: \u{1b}[0m/o/y.bzl:2:2: WARNING: dx_y: first\r\n",
+        "  second\r\n",
+        "DEBUG: /o/z.bzl:3:3: trace\n",
+        "  more trace\n",
+        "[3 / 9] Compiling a.c\n",
+        "DEBUG: /o/z.bzl:4:4: trace\n",
+        "Target //a:b up-to-date:\n",
+        "  bazel-bin/a/b",
+    ]
+    .concat()
+}
+
+#[test]
+fn a_quieted_stderr_drops_every_line_of_a_multi_line_print() {
+    let text = multi_line_stderr();
+    let expected = [
+        "WARNING: plain\n",
+        "\u{1b}[35mDEBUG: \u{1b}[0m/o/y.bzl:2:2: WARNING: dx_y: first\r\n",
+        "  second\r\n",
+        "[3 / 9] Compiling a.c\n",
+        "Target //a:b up-to-date:\n",
+        "  bazel-bin/a/b",
+    ]
+    .concat();
+    for size in [1usize, 5, text.len()] {
+        let sink = Sink::default();
+        let (_, mut filter) = print_filtered(
+            argv(&["bazel", "build", QUIET_EVENT_FILTERS]),
+            Box::new(sink.clone()),
+        );
+        for chunk in text.as_bytes().chunks(size) {
+            filter.write_all(chunk).expect("write");
+        }
+        filter.flush().expect("flush");
+        assert_eq!(sink.text(), expected, "{size}");
+    }
+}
+
+#[test]
+fn captured_stderr_yields_every_line_of_a_multi_line_print_warning() {
+    assert_eq!(
+        print_warnings(multi_line_stderr().as_bytes()),
+        ["DEBUG: /o/y.bzl:2:2: WARNING: dx_y: first", "  second"]
+    );
+}

@@ -11,6 +11,50 @@ const PRINTS_SHOWN: &str = "--ui_event_filters=-info";
 const PRINT: &str = "DEBUG: ";
 const WARNING: &str = "WARNING: ";
 const LOCATED_WARNING: &str = ": WARNING: ";
+const EVENT_STARTS: [&str; 15] = [
+    "DEBUG: ",
+    "INFO: ",
+    "WARNING: ",
+    "ERROR: ",
+    "FATAL: ",
+    "FAIL: ",
+    "CANCELLED: ",
+    "SUBCOMMAND: ",
+    "Target ",
+    "Aspect ",
+    "Loading:",
+    "Analyzing:",
+    "Computing main repo mapping:",
+    "Starting local Bazel server",
+    "Extracting Bazel installation",
+];
+
+/// What a stderr line is to the print filter.
+#[derive(Clone, Copy, Debug)]
+enum Line {
+    QuietPrint,
+    WarningPrint,
+    OtherEvent,
+    Continuation,
+}
+
+/// Classifies one line, with escapes already removed, by how Bazel starts an event or status line.
+fn classify(line: &str) -> Line {
+    let line = line.trim_start();
+    match line.strip_prefix(PRINT) {
+        Some(message) if warns(message) => Line::WarningPrint,
+        Some(_) => Line::QuietPrint,
+        None if starts_event(line) => Line::OtherEvent,
+        None => Line::Continuation,
+    }
+}
+
+fn starts_event(line: &str) -> bool {
+    EVENT_STARTS.iter().any(|start| line.starts_with(start))
+        || line
+            .strip_prefix('[')
+            .is_some_and(|rest| rest.starts_with(|ch: char| ch.is_ascii_digit()))
+}
 
 fn show_prints(argv: &[String]) -> Option<Vec<String>> {
     let end = argv
@@ -46,12 +90,21 @@ pub fn print_filtered(
 }
 
 fn print_warnings(stderr: &[u8]) -> Vec<String> {
-    without_escapes(&String::from_utf8_lossy(stderr))
-        .lines()
-        .map(str::trim)
-        .filter(|line| line.strip_prefix(PRINT).is_some_and(warns))
-        .map(str::to_owned)
-        .collect()
+    let text = without_escapes(&String::from_utf8_lossy(stderr));
+    let mut warnings = Vec::new();
+    let mut in_warning = false;
+    for line in text.lines() {
+        match classify(line) {
+            Line::WarningPrint => {
+                in_warning = true;
+                warnings.push(line.trim().to_owned());
+            }
+            Line::QuietPrint | Line::OtherEvent => in_warning = false,
+            Line::Continuation if in_warning => warnings.push(line.trim_end().to_owned()),
+            Line::Continuation => {}
+        }
+    }
+    warnings
 }
 
 #[inline]
@@ -65,16 +118,10 @@ fn warns(message: &str) -> bool {
     message.starts_with(WARNING) || message.contains(LOCATED_WARNING)
 }
 
-fn quiet_print(line: &[u8]) -> bool {
-    without_escapes(&String::from_utf8_lossy(line))
-        .trim_start()
-        .strip_prefix(PRINT)
-        .is_some_and(|message| !warns(message))
-}
-
 struct PrintFilter {
     inner: Box<dyn Write + Send>,
     partial: Vec<u8>,
+    dropping: bool,
 }
 
 impl fmt::Debug for PrintFilter {
@@ -82,6 +129,7 @@ impl fmt::Debug for PrintFilter {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PrintFilter")
             .field("partial", &self.partial)
+            .field("dropping", &self.dropping)
             .finish_non_exhaustive()
     }
 }
@@ -91,18 +139,28 @@ impl PrintFilter {
         Self {
             inner,
             partial: Vec::new(),
+            dropping: false,
         }
     }
 
     fn pass_partial(&mut self) -> io::Result<()> {
-        let passed = pass(&mut *self.inner, &self.partial);
+        let passed = pass(&mut *self.inner, &mut self.dropping, &self.partial);
         self.partial.clear();
         passed
     }
 }
 
-fn pass(inner: &mut dyn Write, line: &[u8]) -> io::Result<()> {
-    if line.is_empty() || quiet_print(line) {
+/// Writes `line` unless it belongs to a quiet print, whose message runs until the next event.
+fn pass(inner: &mut dyn Write, dropping: &mut bool, line: &[u8]) -> io::Result<()> {
+    if line.is_empty() {
+        return Ok(());
+    }
+    match classify(&without_escapes(&String::from_utf8_lossy(line))) {
+        Line::QuietPrint => *dropping = true,
+        Line::WarningPrint | Line::OtherEvent => *dropping = false,
+        Line::Continuation => {}
+    }
+    if *dropping {
         Ok(())
     } else {
         inner.write_all(line)
@@ -122,7 +180,7 @@ impl Write for PrintFilter {
             if piece.last() != Some(&b'\n') {
                 self.partial.extend_from_slice(piece);
             } else if self.partial.is_empty() {
-                pass(&mut *self.inner, piece)?;
+                pass(&mut *self.inner, &mut self.dropping, piece)?;
             } else {
                 self.partial.extend_from_slice(piece);
                 self.pass_partial()?;

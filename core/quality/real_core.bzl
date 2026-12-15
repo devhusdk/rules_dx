@@ -72,7 +72,11 @@ def real_skip_notes(tools, reasons):
     return notes
 
 def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, what):
-    """Resolves each launched tool's binary, extra inputs, run tools and env from the tool table."""
+    """Resolves each launched tool's binary, extra inputs, run tools and env from the tool table.
+
+    Extra inputs stay depsets: a toolchain's or tool's runfiles can be thousands of
+    files, and every target and shard would otherwise hold its own flat copy.
+    """
     binaries = {}
     extra = {}
     run_tools = []
@@ -96,17 +100,15 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             binaries[tool] = files[0]
         elif kind == "file":
             binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
-            runtime = tool_target[DefaultInfo].default_runfiles.files.to_list()
-            if runtime:
-                extra[tool] = runtime
+            extra[tool] = tool_target[DefaultInfo].default_runfiles.files
         elif kind == "executable":
             if DxUnavailableToolInfo in tool_target:
                 fail(what + ": " + tool + " is unavailable on this execution platform")
             binaries[tool] = quality_tool_executable(getattr(ctx.attr, "_" + tool), flag).executable
             if spec.get("extra") == "files":
-                extra[tool] = tool_target[DefaultInfo].files.to_list()
+                extra[tool] = tool_target[DefaultInfo].files
             elif spec.get("extra") == "runfiles":
-                extra[tool] = tool_target[DefaultInfo].default_runfiles.files.to_list()
+                extra[tool] = tool_target[DefaultInfo].default_runfiles.files
             if spec.get("run_tool", True):
                 run_tools.append((tool, tool_target[DefaultInfo].files_to_run))
         elif "target_tool" in spec:
@@ -760,7 +762,8 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             binary = tool_binaries[tool]
             binary_path = binary.path
             inputs.append(binary)
-            inputs.extend(tool_extra.get(tool, []))
+            if tool in tool_extra:
+                staged_inputs.append(tool_extra[tool])
         tool_files = []
         options = {}
         if found != None:

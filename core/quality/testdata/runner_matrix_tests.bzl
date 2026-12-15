@@ -71,7 +71,7 @@ def _runner_matrix_test_impl(ctx):
             sibling_staged[directory + f.short_path[at + len(marker):]] = f
 
     tools = {}
-    tool_runtime = []
+    tool_runtime = depset()
     for i, name in enumerate(ctx.attr.tool_names):
         tools[name] = _tool_executable(ctx.attr.tool_binaries[i])
     if ctx.attr.rustfmt_from_toolchain:
@@ -243,12 +243,12 @@ def _runner_matrix_test_impl(ctx):
             list(staged.values()) +
             list(sibling_staged.values()) +
             list(tools.values()) +
-            tool_runtime +
             [_tool_executable(t) for t in ctx.attr.path_tool_binaries] +
             [f for (_tool, _rel, f) in tool_files] +
             [f for f in ctx.files.config_files] +
             [f for (_tool, f) in upstream]
         ),
+        transitive_files = tool_runtime,
     )
     runfiles = runfiles.merge(ctx.attr._runfiles_lib[DefaultInfo].default_runfiles)
 

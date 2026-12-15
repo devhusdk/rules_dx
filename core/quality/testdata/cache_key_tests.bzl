@@ -113,6 +113,8 @@ def _exec_key_impl(ctx):
             asserts.equals(env, [], [c for c in captures if not c.endswith("-capture.json")], "%s writes only captures" % action.mnemonic)
             for capture in captures:
                 asserts.equals(env, 1, len([p for p in parses if capture in _basenames(p.inputs)]), "%s feeds one parse" % capture)
+            for marker in getattr(ctx.attr, "runtime", []):
+                asserts.true(env, len([n for n in names if marker in n]) > 0, "%s does not stage the tool runtime file %s" % (action.mnemonic, marker))
     return analysistest.end(env)
 
 quality_exec_key_test = analysistest.make(
@@ -130,10 +132,13 @@ quality_exec_key_family_test = analysistest.make(
 )
 
 def _default_exec_key_test(aspect):
-    """Makes an exec key test for one family aspect under the default workspace policy, which keeps every family capability on."""
+    """Makes an exec key test for one family aspect under the default workspace policy, which keeps every family capability on.
+
+    runtime names basename fragments of tool runtime files the exec action must stage.
+    """
     return analysistest.make(
         _exec_key_impl,
-        attrs = {"plans": attr.int(mandatory = True)},
+        attrs = {"plans": attr.int(mandatory = True), "runtime": attr.string_list()},
         extra_target_under_test_aspects = [aspect],
         config_settings = _DEFAULT,
     )

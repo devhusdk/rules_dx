@@ -7,6 +7,13 @@ load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 load(":tool_flag.bzl", "tool_flag_default")
 
+def transition_settings(table):
+    """Returns the table keyed by transition setting names."""
+    return {
+        ("//command_line_option:" + setting if type(setting) == "string" else str(setting)): value
+        for setting, value in table.items()
+    }
+
 def runtime_reset_scala(version, versions, carried):
     """Returns the Scala version entry, empty when no second version exists to carry."""
     others = [other for other in versions if other != version]
@@ -41,6 +48,8 @@ RUNTIME_RESET_SETTINGS = {
     Label("//config:" + name): str(Label(default))
     for name, default in CONFIG_FLAG_DEFAULTS.items()
 } | {
+    "experimental_strict_java_deps": "error",
+    "experimental_use_llvm_covmap": False,
     Label("//config:buf_breaking_against"): str(Label("//config:buf_breaking_none")),
     Label("//config:workspace"): str(Label("//config:default_workspace_policy")),
     Label("//cuda:gpu_compute_capability"): "",
@@ -77,6 +86,8 @@ RUNTIME_RESET_CARRIED = {
     Label("//config:" + name): str(Label("//.dx:policy" if default == "//config:no_config" else "//config:no_config"))
     for name, default in CONFIG_FLAG_DEFAULTS.items()
 } | {
+    "experimental_strict_java_deps": "default",
+    "experimental_use_llvm_covmap": True,
     Label("//config:buf_breaking_against"): str(Label("//core/quality/tests/fixtures/buf_breaking:base.binpb")),
     Label("//config:workspace"): str(Label("//.dx:policy")),
     Label("//cuda:gpu_compute_capability"): "12.0",

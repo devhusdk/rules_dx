@@ -23,7 +23,7 @@ Upstream: hermeticbuild/hermetic-llvm#1022
 @@ -0,0 +1,87 @@
 +"""Tests that settings the runtimes reset leave the runtime wrappers of their consumers in one configuration."""
 +
-+load("@@//config:runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS")
++load("@@//config:runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "transition_settings")
 +load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 +load("//toolchain/runtimes:runtime_configuration.bzl", "runtime_target")
 +
@@ -54,7 +54,7 @@ Upstream: hermeticbuild/hermetic-llvm#1022
 +)
 +
 +def _settings(table, coverage, race):
-+    return {str(setting): value for setting, value in table.items()} | {
++    return transition_settings(table) | {
 +        "//command_line_option:collect_code_coverage": coverage,
 +        "//command_line_option:instrument_test_targets": coverage,
 +        "//command_line_option:instrumentation_filter": "^//tests[/:]" if coverage else "-/javatests[/:],-/test/java[/:]",

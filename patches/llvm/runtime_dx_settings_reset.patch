@@ -6,7 +6,7 @@ diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/ru
 @@ -1,5 +1,6 @@
  """Tests that settings the runtimes do not read leave them in one configuration."""
  
-+load("@@//config:runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS")
++load("@@//config:runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "transition_settings")
  load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
  load("@with_cfg.bzl", "with_cfg")
  load("//toolchain/runtimes:cc_stage0_object.bzl", "bootstrap_transition")
@@ -15,7 +15,7 @@ diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/ru
  
  def _plain_impl(_settings, _attr):
 -    return {
-+    return {str(setting): value for setting, value in RUNTIME_RESET_SETTINGS.items()} | {
++    return transition_settings(RUNTIME_RESET_SETTINGS) | {
          "//command_line_option:allow_analysis_failures": False,
          "//command_line_option:collect_code_coverage": False,
          "//command_line_option:instrument_test_targets": False,
@@ -25,7 +25,7 @@ diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/ru
  
  def _instrumented_impl(_settings, _attr):
 -    return {
-+    return {str(setting): value for setting, value in RUNTIME_RESET_CARRIED.items()} | {
++    return transition_settings(RUNTIME_RESET_CARRIED) | {
          "//command_line_option:allow_analysis_failures": True,
          "//command_line_option:collect_code_coverage": True,
          "//command_line_option:instrument_test_targets": True,
@@ -35,7 +35,7 @@ diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/ru
      "@@rules_go+//go/config:race",
      "@@rules_go+//go/private/rules:original_race",
 -]
-+] + [str(setting) for setting in RUNTIME_RESET_SETTINGS]
++] + transition_settings(RUNTIME_RESET_SETTINGS).keys()
  
  _plain_transition = transition(
      implementation = _plain_impl,

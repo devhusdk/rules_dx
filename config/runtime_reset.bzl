@@ -50,6 +50,7 @@ RUNTIME_RESET_SETTINGS = {
 } | {
     "experimental_strict_java_deps": "error",
     "experimental_use_llvm_covmap": False,
+    "extra_toolchains": [],
     Label("//config:buf_breaking_against"): str(Label("//config:buf_breaking_none")),
     Label("//config:workspace"): str(Label("//config:default_workspace_policy")),
     Label("//cuda:gpu_compute_capability"): "",
@@ -88,6 +89,7 @@ RUNTIME_RESET_CARRIED = {
 } | {
     "experimental_strict_java_deps": "default",
     "experimental_use_llvm_covmap": True,
+    "extra_toolchains": [str(Label("//msix/tests:fake_toolchain"))],
     Label("//config:buf_breaking_against"): str(Label("//core/quality/tests/fixtures/buf_breaking:base.binpb")),
     Label("//config:workspace"): str(Label("//.dx:policy")),
     Label("//cuda:gpu_compute_capability"): "12.0",

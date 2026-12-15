@@ -3,6 +3,7 @@
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("//cc/private/toolchain/msvc:exec.bzl", "MSVC_EXEC_ONLY")
 load("//core:native_coverage.bzl", "dx_gcov_tool")
+load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:wrapper.bzl", "dx_lcov_merger_attr", "dx_symlink_executable", "dx_symlink_executable_name")
 load(":bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
@@ -37,9 +38,8 @@ def _impl(settings, attr, _platforms):
         if t not in extra_toolchains:
             extra_toolchains.append(t)
     compiler = attr.compiler or settings[_COMPILER]
-    out = {
+    out = coverage_settings(settings, cc_compiler_identity(CC_COMPILERS[compiler], "").coverage != "") | {
         _COMPILER: compiler,
-        _COVERAGE: settings[_COVERAGE] and cc_compiler_identity(CC_COMPILERS[compiler], "").coverage != "",
         _EXTRA_TOOLCHAINS: extra_toolchains,
         _FEATURES: features,
         _MODE: getattr(attr, "compilation_mode", "") or settings[_MODE],
@@ -50,8 +50,8 @@ def _impl(settings, attr, _platforms):
 
 toolchain_transition = platforms_transition(
     _impl,
-    inputs = [_COMPILER, _COVERAGE, _EXTRA_TOOLCHAINS, _FEATURES, _MODE] + _LLVM_SANITIZERS.values(),
-    outputs = [_COMPILER, _COVERAGE, _EXTRA_TOOLCHAINS, _FEATURES, _MODE] + _LLVM_SANITIZERS.values(),
+    inputs = [_COMPILER, _EXTRA_TOOLCHAINS, _FEATURES, _MODE] + COVERAGE_SETTINGS + _LLVM_SANITIZERS.values(),
+    outputs = [_COMPILER, _EXTRA_TOOLCHAINS, _FEATURES, _MODE] + COVERAGE_SETTINGS + _LLVM_SANITIZERS.values(),
 )
 
 def _test_impl(ctx):
@@ -97,17 +97,16 @@ _cc_toolchain_test = rule(
 
 def _files_transition_impl(settings, attr, _platforms):
     features = _features(settings[_FEATURES], getattr(attr, "extra_features", []))
-    return {
+    return coverage_settings(settings) | {
         _COMPILER: attr.compiler,
-        _COVERAGE: False,
         _FEATURES: features,
         _MODE: getattr(attr, "compilation_mode", "") or settings[_MODE],
     }
 
 _files_transition = platforms_transition(
     _files_transition_impl,
-    inputs = [_FEATURES, _MODE],
-    outputs = [_COMPILER, _COVERAGE, _FEATURES, _MODE],
+    inputs = [_FEATURES, _MODE] + COVERAGE_SETTINGS,
+    outputs = [_COMPILER, _FEATURES, _MODE] + COVERAGE_SETTINGS,
 )
 
 def _files_impl(ctx):

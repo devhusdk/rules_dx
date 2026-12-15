@@ -10,7 +10,7 @@ load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "dx_msvc_crt_aspect", "dx_msvc_crt_validate", "msvc_coverage_copts", "msvc_crt_static_settings")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test")
-load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platforms_transition")
 load("//core:platform_key.bzl", "on_os", "on_windows", "only_on")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_executable", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
@@ -54,7 +54,7 @@ _EXTRA_EXEC_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_exec_rustc_
 _IS_EXEC = "//command_line_option:is exec configuration"
 _COVERAGE = "//command_line_option:collect_code_coverage"
 _COPT = "//command_line_option:copt"
-_CRT_INPUTS = ["//command_line_option:features", _EXTRA_RUSTC_FLAG, _EXTRA_EXEC_RUSTC_FLAG, _IS_EXEC, MSVC_CRT_FROM_RUST, _COVERAGE, _COPT]
+_CRT_INPUTS = ["//command_line_option:features", _EXTRA_RUSTC_FLAG, _EXTRA_EXEC_RUSTC_FLAG, _IS_EXEC, MSVC_CRT_FROM_RUST, _COPT] + COVERAGE_SETTINGS
 _CRT_OUTPUTS = ["//command_line_option:features", MSVC_CRT_FROM_RUST, _COPT]
 
 _WASIP1_PLATFORM = Label("@rules_rust//rust/platform:wasip1")
@@ -84,15 +84,13 @@ _cpp_runtime_transition = transition(
 
 def _rust_binary_settings(settings, attr, _platforms):
     """Turns off static C++ runtime linking, and coverage when targeting WASI."""
-    coverage = settings[_COVERAGE] and attr.wasm != "wasi"
-    out = _cpp_runtime_settings(settings, attr, coverage)
-    out[_COVERAGE] = coverage
-    return out
+    coverage = coverage_settings(settings, attr.wasm != "wasi")
+    return _cpp_runtime_settings(settings, attr, coverage[_COVERAGE]) | coverage
 
 rust_binary_transition = platforms_transition(
     _rust_binary_settings,
     inputs = _CRT_INPUTS,
-    outputs = _CRT_OUTPUTS + [_COVERAGE],
+    outputs = _CRT_OUTPUTS + COVERAGE_SETTINGS,
     platforms = lambda attr, _current: [str(_WASIP1_PLATFORM)] if attr.wasm == "wasi" else [],
 )
 
@@ -571,14 +569,14 @@ def rust_static_library(
 
 _WASMTIME = Label("//rust:wasmtime")
 
-def _wasi_test_settings(_settings, _attr, _platforms):
+def _wasi_test_settings(settings, _attr, _platforms):
     """Turns off coverage."""
-    return {_COVERAGE: False}
+    return coverage_settings(settings)
 
 _wasi_test_transition = platforms_transition(
     _wasi_test_settings,
-    inputs = [],
-    outputs = [_COVERAGE],
+    inputs = COVERAGE_SETTINGS,
+    outputs = COVERAGE_SETTINGS,
     platforms = lambda _attr, _current: [str(_WASIP1_PLATFORM)],
 )
 

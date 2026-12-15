@@ -3,6 +3,7 @@
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_test = "cc_test")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_fortran//fortran:defs.bzl", "FortranInfo", _fortran_library = "fortran_library")
+load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/coverage/kcov:kcov.bzl", "dx_kcov_attrs", "dx_kcov_test_coverage")
@@ -38,23 +39,15 @@ _binary_forward = dx_executable_forward_rule(
 def _kcov_upstream_impl(settings, _attr):
     """Builds the test upstream for kcov under coverage: debug info, unstripped, uninstrumented."""
     coverage = settings["//command_line_option:collect_code_coverage"]
-    return {
-        "//command_line_option:collect_code_coverage": False,
+    return coverage_settings(settings) | {
         "//command_line_option:strip": "never" if coverage else settings["//command_line_option:strip"],
         "//fortran:kcov": coverage,
     }
 
 _kcov_upstream = transition(
     implementation = _kcov_upstream_impl,
-    inputs = [
-        "//command_line_option:collect_code_coverage",
-        "//command_line_option:strip",
-    ],
-    outputs = [
-        "//command_line_option:collect_code_coverage",
-        "//command_line_option:strip",
-        "//fortran:kcov",
-    ],
+    inputs = ["//command_line_option:strip"] + COVERAGE_SETTINGS,
+    outputs = ["//command_line_option:strip", "//fortran:kcov"] + COVERAGE_SETTINGS,
 )
 
 def _fortran_test_coverage(ctx, upstream):

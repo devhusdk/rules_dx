@@ -43,12 +43,8 @@ type token struct {
 	items []token
 }
 
-// Script is what generation reads from one PowerShell source.
 type Script struct {
-	// Imports are the module names the source loads, sorted.
 	Imports []string
-	// Siblings are the .ps1 files next to the source that it dot-sources or
-	// calls through $PSScriptRoot, sorted. They must ship with the source.
 	Siblings []string
 }
 
@@ -96,11 +92,6 @@ func sortedKeys(set map[string]bool) []string {
 	return out
 }
 
-// siblingScript returns the file a `. target` or `& target` command runs when
-// target is a .ps1 directly under $PSScriptRoot, as in
-// `. "$PSScriptRoot/Private.ps1"` or `. (Join-Path $PSScriptRoot Private.ps1)`.
-// Other targets (cwd-relative paths, subdirectories, variables, single-quoted
-// strings, which do not expand $PSScriptRoot) return "".
 func siblingScript(cmd string) string {
 	cmd = strings.TrimLeft(cmd, " \t")
 	if len(cmd) < 2 || (cmd[0] != '.' && cmd[0] != '&') || (cmd[1] != ' ' && cmd[1] != '\t') {

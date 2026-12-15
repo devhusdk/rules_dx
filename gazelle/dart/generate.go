@@ -25,8 +25,6 @@ func hasBuildFile(dir string) bool {
 	return false
 }
 
-// dartFiles lists the .dart files under root, skipping the paths the pub
-// package's BUILD file excludes with # gazelle:exclude.
 func dartFiles(dir, root string, excludes []string) ([]string, error) {
 	var out []string
 	if _, err := os.Stat(filepath.Join(dir, root)); err != nil {
@@ -81,8 +79,6 @@ func walkDart(dir, rel string, excludes []string, active map[string]bool, out *[
 	return nil
 }
 
-// excludePatterns returns the # gazelle:exclude patterns of the pub package's
-// own BUILD file, which are relative to the package like the walked paths.
 func excludePatterns(f *rule.File) []string {
 	if f == nil {
 		return nil
@@ -105,8 +101,6 @@ func isExcluded(patterns []string, rel string) bool {
 	return false
 }
 
-// nestedPackage returns the directory between the pub package and rel that
-// has its own BUILD file, or "" when rel belongs to the pub package.
 func nestedPackage(dir, rel string) string {
 	for d := path.Dir(rel); d != "."; d = path.Dir(d) {
 		if hasBuildFile(filepath.Join(dir, filepath.FromSlash(d))) {
@@ -200,11 +194,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		libFiles[f] = true
 	}
 
-	// scan reads files, the sources one rule ships, and follows their relative
-	// URIs. It returns the packages they import and the files outside files
-	// that the rule must ship too: genrule outputs and, transitively, any
-	// package source they reach, such as a bin/ or tool/ helper. A lib/ file
-	// reached from a binary or test comes through the library rule instead.
 	scan := func(files []string, isLib, isTest bool) (pkgs, extra []string) {
 		seenPkg := map[string]bool{}
 		addPkg := func(name string) {

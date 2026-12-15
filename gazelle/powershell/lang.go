@@ -170,9 +170,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return common.MergeStaleOwned(args.File, result, kinds, Owns)
 }
 
-// scanLibrary returns the library sources, the modules plus every sibling
-// .ps1 they dot-source or call (transitively, since a helper may load
-// another), and the modules all of them import, minus the library's own.
 func scanLibrary(args language.GenerateArgs, modules []string, present, own map[string]bool, rep common.Reporter) (srcs, imports []string, ok bool) {
 	inLib := make(map[string]bool, len(modules))
 	queue := append([]string(nil), modules...)

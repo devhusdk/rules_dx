@@ -62,9 +62,6 @@ func NewLanguage() language.Language {
 	})}
 }
 
-// appImport is the index key an erlang_app's app_name is published under, so
-// -include_lib("app/include/x.hrl") resolves to it. Module names are atoms,
-// which cannot contain ':', so the two key spaces never collide.
 func appImport(app string) string { return "app:" + app }
 
 func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
@@ -259,9 +256,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		case IsOTPApp(a):
 			apps[a] = true
 		case a != meta.Name:
-			// The headers of another app reach erlc only through a dep on its
-			// erlang_app. An app nothing indexes or maps (# gazelle:resolve
-			// erlang app:<name> <label>) stays optional, as before.
 			key := appImport(a)
 			imports = append(imports, common.ImportRef{Spec: key, Root: key, Optional: true})
 		}

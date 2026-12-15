@@ -163,11 +163,20 @@ fn serve(mut stream: TcpStream, root: &Path, prefix: &str) -> io::Result<()> {
         return reply(&mut stream, 405, "text/plain", b"Method Not Allowed", true);
     }
     let with_body = method == "GET";
-    let path = target.split(['?', '#']).next().unwrap_or_default();
+    let target = target.split('#').next().unwrap_or_default();
+    let (path, query) = target
+        .split_at_checked(target.find('?').unwrap_or(target.len()))
+        .unwrap_or((target, ""));
+    if prefix.len() > 1 && path == prefix.trim_end_matches('/') {
+        return redirect(&mut stream, &format!("{prefix}{query}"));
+    }
     let Some(file) = resolve(root, prefix, path) else {
         return reply(&mut stream, 404, "text/plain", b"Not Found", with_body);
     };
     let candidate = if file.is_dir() {
+        if !path.ends_with('/') {
+            return redirect(&mut stream, &format!("{path}/{query}"));
+        }
         file.join("index.html")
     } else {
         file
@@ -282,6 +291,14 @@ fn reply(
     stream.flush()
 }
 
+fn redirect(stream: &mut TcpStream, location: &str) -> io::Result<()> {
+    let head = format!(
+        "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(head.as_bytes())?;
+    stream.flush()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -336,8 +353,36 @@ mod tests {
         let server = start(&dir, "");
         assert_eq!(request(&server, "GET", "/").body, "<h1>home</h1>");
         assert_eq!(request(&server, "GET", "/guide/").body, "<h1>guide</h1>");
-        assert_eq!(request(&server, "GET", "/guide").status, 200);
         assert_eq!(request(&server, "GET", "/missing.html").status, 404);
+    }
+
+    #[test]
+    fn directories_without_a_trailing_slash_redirect_to_it() {
+        let dir = fixture();
+        let server = start(&dir, "/rules_dx/");
+        for (path, location) in [
+            ("/rules_dx/guide", "/rules_dx/guide/"),
+            ("/rules_dx/guide?q=1#top", "/rules_dx/guide/?q=1"),
+            ("/rules_dx", "/rules_dx/"),
+            ("/rules_dx?q=1", "/rules_dx/?q=1"),
+        ] {
+            for method in ["GET", "HEAD"] {
+                let response = request(&server, method, path);
+                assert_eq!(response.status, 302, "{method} {path}");
+                assert!(
+                    response
+                        .head
+                        .lines()
+                        .any(|line| line == format!("Location: {location}")),
+                    "{method} {path}: {}",
+                    response.head
+                );
+                assert_eq!(response.body, "", "{method} {path}");
+            }
+        }
+        assert_eq!(request(&server, "GET", "/rules_dx/css/site.css").status, 200);
+        assert_eq!(request(&server, "GET", "/rules_dx/missing").status, 404);
+        assert_eq!(request(&server, "GET", "/rules_dxx").status, 404);
     }
 
     #[test]

@@ -178,6 +178,35 @@ func TestClassLangParsesEachSourceOnce(t *testing.T) {
 	}
 }
 
+func TestClassLangIndexReusesTheGeneratedPackage(t *testing.T) {
+	spec := clsSpec()
+	packageParses := 0
+	spec.ParsePackage = func(content []byte) (string, error) {
+		packageParses++
+		return clsParsePackage(content)
+	}
+	l := NewClassLang(spec)
+	l.Before(context.Background())
+	root := t.TempDir()
+	dir := filepath.Join(root, "pkg", "demo")
+	dotFile(t, root, "pkg/demo/Demo.cls", "package demo\n")
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "pkg/demo", RegularFiles: []string{"Demo.cls"}})
+	if l.Failed() || len(result.Gen) != 1 {
+		t.Fatalf("failed = %v errors = %v gen = %d", l.Failed(), l.Errors(), len(result.Gen))
+	}
+	f := &rule.File{Path: filepath.Join(dir, "BUILD.bazel"), Pkg: "pkg/demo"}
+	want := []string{"Demo", "demo", "demo.Demo"}
+	for i, wantParses := range []int{0, 1} {
+		var got []string
+		for _, imp := range l.Imports(config.New(), result.Gen[0], f) {
+			got = append(got, imp.Imp)
+		}
+		if !reflect.DeepEqual(got, want) || packageParses != wantParses {
+			t.Errorf("index %d = %v after %d package parses, want %v after %d", i, got, packageParses, want, wantParses)
+		}
+	}
+}
+
 func TestClassLangPackageErrors(t *testing.T) {
 	spec := clsSpec()
 	spec.Parse = func(content []byte) ParsedSource {

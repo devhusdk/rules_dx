@@ -33,6 +33,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	isSource := func(name string) bool { return HasExt(name, s.Exts) }
 	isTest := func(name string) bool { return IsTestSource(name, s.Exts, s.TestSuffixes) }
 	identity := func(name string) string { return ClassIdentity(name, s.Exts) }
+	var sourcePackages map[string]string
+	if s.PackageIDs && s.API == nil {
+		sourcePackages = make(map[string]string)
+	}
 	var tests *TestSpec
 	if s.Tests != nil {
 		t := *s.Tests
@@ -70,21 +74,22 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			return GenerateSingleDir(args, kinds, SingleDirSpec{
-				LanguageName: s.LanguageName,
-				LibraryKind:  s.LibraryKind,
-				IsSource:     func(name string) bool { return isSource(name) && !isTest(name) },
-				DirName:      DirTargetName,
-				Parse:        s.Parse,
-				MainRule:     s.MainRule,
-				MainPhrase:   "main-bearing sources",
-				IsStdLib:     s.IsStdLib,
-				Candidates:   s.Candidates,
-				OrderSrcs:    s.OrderSrcs,
-				MakeRule:     s.MakeRule,
-				Variant:      s.Variant,
-				OwnsByName:   s.OwnsByName,
-				Wrap:         WrapImportSet,
-				Tests:        tests,
+				LanguageName:   s.LanguageName,
+				LibraryKind:    s.LibraryKind,
+				IsSource:       func(name string) bool { return isSource(name) && !isTest(name) },
+				DirName:        DirTargetName,
+				Parse:          s.Parse,
+				MainRule:       s.MainRule,
+				MainPhrase:     "main-bearing sources",
+				IsStdLib:       s.IsStdLib,
+				Candidates:     s.Candidates,
+				OrderSrcs:      s.OrderSrcs,
+				MakeRule:       s.MakeRule,
+				Variant:        s.Variant,
+				OwnsByName:     s.OwnsByName,
+				Wrap:           WrapImportSet,
+				Tests:          tests,
+				SourcePackages: sourcePackages,
 			}, rep)
 		},
 	}
@@ -106,7 +111,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		spec.Identity = identity
 	}
 	if s.PackageIDs {
-		spec.QualifiedIDs = func(path string) []string { return JVMQualifiedIDs(path, s.ParsePackage, identity) }
+		spec.QualifiedIDs = func(path string) []string {
+			if pkg, ok := sourcePackages[path]; ok {
+				delete(sourcePackages, path)
+				return jvmIDs(path, pkg, identity)
+			}
+			return JVMQualifiedIDs(path, s.ParsePackage, identity)
+		}
 	}
 	if s.API != nil {
 		spec.API = s.API.spec(s.PackageIDs, identity)

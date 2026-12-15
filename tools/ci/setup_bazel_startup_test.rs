@@ -227,6 +227,28 @@ mod tests {
     }
 
     #[test]
+    fn the_bazelisk_cache_stays_off() {
+        let action =
+            ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");
+        let setup = action
+            .pointer("/runs/steps")
+            .and_then(Value::as_array)
+            .and_then(|steps| {
+                steps.iter().find(|step| {
+                    step.get("uses")
+                        .and_then(Value::as_str)
+                        .is_some_and(|uses| uses.starts_with("bazel-contrib/setup-bazel@"))
+                })
+            })
+            .expect("the bazel-contrib/setup-bazel step");
+        assert_eq!(
+            setup.pointer("/with/bazelisk-cache"),
+            Some(&Value::Bool(false)),
+            "the restored bazelisk cache is every Bazel version ever fetched, slower than downloading the pinned one"
+        );
+    }
+
+    #[test]
     fn only_the_jobs_that_run_dx_build_it() {
         let action =
             ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");

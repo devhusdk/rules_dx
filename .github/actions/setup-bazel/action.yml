@@ -173,7 +173,10 @@ runs:
       with:
         bazelisk-version: ${{ steps.pin.outputs.version }}
         output-base: ${{ steps.disk-root.outputs.output-base }}
-        bazelisk-cache: true
+        # Off: the shared bazelisk cache piles up every Bazel version any
+        # run fetched (680-800 MB a host), takes 6-13 s to restore and 2-27 s
+        # to save, while bazelisk downloads the one pinned binary in ~2 s.
+        bazelisk-cache: false
         disk-cache: ${{ inputs.local-cache }}
         repository-cache: ${{ inputs.local-cache }}
         external-cache: false

@@ -114,6 +114,13 @@ fn windows_name(component: &str) -> &str {
         .trim_end_matches(['.', ' '])
 }
 
+pub(super) fn file_key(path: &str) -> String {
+    path.split('/')
+        .map(|component| windows_name(component).to_lowercase())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 fn is_reserved(component: &str) -> bool {
     let stem = windows_name(component)
         .split('.')

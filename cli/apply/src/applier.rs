@@ -1,4 +1,4 @@
-use alloc::collections::BTreeSet;
+use alloc::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use dx_digest::sha256_hex;
 
 use super::envelope::Envelope;
-use super::validators::{ValidationError, validate, validate_path};
+use super::validators::{ValidationError, file_key, validate, validate_path};
 
 pub trait FileSystem {
     fn read(&self, path: &Path) -> io::Result<Option<Vec<u8>>>;
@@ -101,6 +101,10 @@ pub enum ApplyError {
     Hook { path: String, message: String },
     #[error("I/O failed for {path}: {message}")]
     Io { path: String, message: String },
+    #[error(
+        "envelope writes {first} and {path}, one file on case-insensitive or Windows filesystems; keep one of them"
+    )]
+    SameFile { first: String, path: String },
     #[error("validation failed for {path}: {cause}")]
     Validation {
         cause: ValidationError,
@@ -115,12 +119,19 @@ pub fn apply_envelope(
     fs: &dyn FileSystem,
     hooks: &dyn HookRunner,
 ) -> Result<ApplyReport, ApplyError> {
-    let mut seen = BTreeSet::new();
+    let mut seen = BTreeMap::new();
     let mut checked = Vec::with_capacity(envelope.operations.len());
     for op in &envelope.operations {
-        if !seen.insert(op.path.as_str()) {
-            return Err(ApplyError::DuplicatePath {
-                path: op.path.clone(),
+        if let Some(first) = seen.insert(file_key(&op.path), op.path.as_str()) {
+            return Err(if first == op.path {
+                ApplyError::DuplicatePath {
+                    path: op.path.clone(),
+                }
+            } else {
+                ApplyError::SameFile {
+                    first: first.to_owned(),
+                    path: op.path.clone(),
+                }
             });
         }
         let invalid = |cause| ApplyError::Validation {
@@ -524,6 +535,42 @@ mod tests {
             }
         );
         assert_eq!(fs.files().get(&root().join("a.txt")), None);
+    }
+
+    #[test]
+    fn paths_naming_one_file_on_case_insensitive_or_windows_filesystems_are_rejected() {
+        let create = |path: &str| FileOperation {
+            content: "x\n".to_owned(),
+            original_sha256: None,
+            path: path.to_owned(),
+        };
+        for (first, second) in [
+            ("README.md", "readme.md"),
+            ("Src/a.txt", "src/A.TXT"),
+            ("a.txt", "a.txt."),
+            ("dir /a.txt", "dir/a.txt"),
+        ] {
+            let fs = FakeFs::new();
+            let envelope = Envelope {
+                operations: vec![create("other.txt"), create(first), create(second)],
+                version: ENVELOPE_VERSION,
+            };
+            assert_eq!(
+                apply_envelope(&envelope, &root(), &fs, &NoHooks).expect_err("same file"),
+                ApplyError::SameFile {
+                    first: first.to_owned(),
+                    path: second.to_owned(),
+                },
+                "{first} and {second}"
+            );
+            assert!(fs.files().is_empty(), "{first} and {second}");
+        }
+        let distinct = Envelope {
+            operations: vec![create("a.txt"), create("a.txt.bak"), create("b/a.txt")],
+            version: ENVELOPE_VERSION,
+        };
+        let report = apply_envelope(&distinct, &root(), &FakeFs::new(), &NoHooks).expect("apply");
+        assert_eq!(report.applied.len(), 3);
     }
 
     #[test]

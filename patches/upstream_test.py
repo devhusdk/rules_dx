@@ -336,6 +336,45 @@ class TestReport:
             "patches/m/fixed.patch": ["v0.9.0"],
         }
 
+    def test_issues_next_to_a_fix_do_not_decide(self) -> None:
+        """Check an issue named next to a pull request neither blocks nor reports."""
+        api = FakeGitHub(
+            {
+                "/repos/o/r/issues/1": {"state": "closed", "pull_request": {}},
+                "/repos/o/r/pulls/1": {
+                    "merged": True,
+                    "merge_commit_sha": "abc",
+                    "merged_at": "2026-02-01T00:00:00Z",
+                },
+                "/repos/o/r/releases?per_page=20": [
+                    _release("v2", "2026-03-01T00:00:00Z"),
+                ],
+                "/repos/o/r/compare/v2...abc": {"status": "behind"},
+                "/repos/o/r/issues/8": {"state": "closed"},
+                "/repos/o/r/issues/9": {"state": "open"},
+            }
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            _write(
+                tmp, "patches/m/fixed.patch", "Upstream: o/r#8, o/r#1, o/r#9\n--- a/x\n"
+            )
+            _write(tmp, "patches/m/issue.patch", "Upstream: o/r#8\n--- a/x\n")
+            _write(tmp, "patches/m/open.patch", "Upstream: o/r#9\n--- a/x\n")
+            names = [f"patches/m/{n}.patch" for n in ("fixed", "issue", "open")]
+            found = upstream.released_tags(api, tmp, names)
+            text = upstream.report(api, str(Path(tmp) / "patches"))
+        assert found == {"patches/m/fixed.patch": ["v2"]}
+        assert (
+            "## Upstream fix released: "
+            "bump the module and delete the patch or carry\n\n"
+            "- `patches/m/fixed.patch`: [o/r#1](https://github.com/o/r/pull/1) "
+            "is in v2\n\n"
+            "## Upstream ref closed without a merge: find where the fix went\n\n"
+            "- `patches/m/issue.patch`: [o/r#8](https://github.com/o/r/pull/8)\n"
+            in text
+        )
+        assert "o/r#9" not in text
+
     def test_empty_when_nothing_to_do(self) -> None:
         """Check empty when nothing to do."""
         api = FakeGitHub({"/repos/o/r/issues/3": {"state": "open"}})

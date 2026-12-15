@@ -30,8 +30,13 @@ _RELEASED_MIN_ARGC = 3
 Json = Any
 Ref = int | str
 State = tuple[str, str | None]
+Entry = tuple[str, Ref, State]
 
 _SHIPS_ON_MERGE = ("bazelbuild/bazel-central-registry",)
+
+_OPEN_ISSUE = "open issue"
+_CLOSED_ISSUE = "closed issue"
+_ISSUE_STATES = (_OPEN_ISSUE, _CLOSED_ISSUE)
 
 
 class Api(Protocol):
@@ -168,15 +173,19 @@ def shipped_in(api: Api, repo: str, sha: str, merged_at: str) -> str | None:
 
 
 def status(api: Api, repo: str, number: int) -> State:
-    """Return ("released", tag), ("closed", None) or ("open", None) for a ref."""
+    """Return the state of a pull request or issue ref.
+
+    ("released", tag), ("closed", None) or ("open", None) for a pull request, and
+    (_OPEN_ISSUE, None) or (_CLOSED_ISSUE, None) for an issue.
+    """
     issue = api.get(f"/repos/{repo}/issues/{number}")
     if issue is None:
         msg = f"{repo}#{number} does not exist"
         raise ValueError(msg)
+    if "pull_request" not in issue:
+        return (_OPEN_ISSUE if issue["state"] == "open" else _CLOSED_ISSUE, None)
     if issue["state"] == "open":
         return ("open", None)
-    if "pull_request" not in issue:
-        return ("closed", None)
     pull = api.get(f"/repos/{repo}/pulls/{number}")
     if pull is None:
         msg = f"{repo}#{number} does not exist"
@@ -243,6 +252,23 @@ def _state(api: Api, repo: str, ref: Ref) -> State:
     return status(api, repo, ref)
 
 
+def fix_states(entries: list[Entry]) -> list[Entry]:
+    """Return the refs of a header that decide whether its fix has shipped.
+
+    A header names an issue until there is a pull request, and often keeps it
+    next to the pull request. Then the pull requests and commits decide: the
+    issue may stay open, or close without one, after the fix merged. A header
+    with only issues reports a closed one as closed.
+    """
+    fixes = [entry for entry in entries if entry[2][0] not in _ISSUE_STATES]
+    if fixes:
+        return fixes
+    return [
+        (repo, ref, ("closed" if state == _CLOSED_ISSUE else "open", None))
+        for repo, ref, (state, _) in entries
+    ]
+
+
 def released_tags(
     api: Api, workspace: str, names: Sequence[str]
 ) -> dict[str, list[str]]:
@@ -257,9 +283,12 @@ def released_tags(
             found[name] = [fixed.group(1)]
             continue
         try:
-            states = [_state(api, repo, ref) for repo, ref in refs(value)]
+            entries = [
+                (repo, ref, _state(api, repo, ref)) for repo, ref in refs(value)
+            ]
         except ValueError:
             continue
+        states = [state for _, _, state in fix_states(entries)]
         if states and all(state == "released" for state, _ in states):
             found[name] = [tag for _, tag in states if tag is not None]
     return found
@@ -276,12 +305,13 @@ def _classify(api: Api, name: str, value: str, findings: Findings) -> None:
     except ValueError as error:
         findings.bad.append(f"- `{name}`: {error}")
         return
+    entries: list[Entry] = []
     for repo, ref in found:
         try:
-            state, tag = _state(api, repo, ref)
+            entries.append((repo, ref, _state(api, repo, ref)))
         except ValueError as error:
             findings.bad.append(f"- `{name}`: {error}")
-            continue
+    for repo, ref, (state, tag) in fix_states(entries):
         if isinstance(ref, str):
             label = f"{repo}@{ref[:7]}"
             link = f"https://github.com/{repo}/commit/{ref}"

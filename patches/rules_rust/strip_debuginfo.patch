@@ -1,7 +1,7 @@
 Upstream: hermeticbuild/rules_rust#172, hermeticbuild/rules_rust#173, bazelbuild/rules_rust#4605, bazelbuild/rules_rust#4606
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -1530,7 +1530,18 @@
+@@ -1530,7 +1530,17 @@
      compilation_mode = get_compilation_mode_opts(ctx, toolchain)
      rustc_flags.add(compilation_mode.opt_level, format = "--codegen=opt-level=%s")
      rustc_flags.add(compilation_mode.debug_info, format = "--codegen=debuginfo=%s")
@@ -11,7 +11,6 @@ Upstream: hermeticbuild/rules_rust#172, hermeticbuild/rules_rust#173, bazelbuild
 +        strip_level == "none" and
 +        compilation_mode.debug_info == "0" and
 +        crate_info.type in ("bin", "proc-macro") and
-+        is_exec_configuration(ctx) and
 +        not _requests_debuginfo(
 +            collect_extra_rustc_flags(ctx, toolchain, crate_info.root, crate_info.type) + getattr(attr, "rustc_flags", []),
 +        )
@@ -21,7 +20,7 @@ Upstream: hermeticbuild/rules_rust#172, hermeticbuild/rules_rust#173, bazelbuild
  
      # For determinism to help with build distribution and such
      if remap_path_prefix != None:
-@@ -1970,6 +1981,20 @@
+@@ -1970,6 +1980,20 @@
  
      return False
  

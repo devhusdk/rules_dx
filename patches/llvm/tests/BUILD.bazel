@@ -30,6 +30,7 @@ load(
 )
 load(":crt1_runtime_configuration_test.bzl", "crt1_runtime_configuration_test")
 load(":fuzzer_build.bzl", "fuzzer_build")
+load(":glibc_include_order_test.bzl", "glibc_include_order_test")
 load(
     ":msvc_analysis.bzl",
     "asan_rejected_test",
@@ -97,6 +98,13 @@ runtime_roots_macos_test(
     size = "small",
     target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":same_name_runtimes",
+)
+
+glibc_include_order_test(
+    name = "glibc_include_order_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = "@glibc//:glibc_c_nonshared.static",
 )
 
 crt1_runtime_configuration_test(
@@ -319,6 +327,7 @@ real_source_target(
         "prebuilt_runtimes_parity.bzl",
         "runtime_roots_test.bzl",
         "msvc_analysis.bzl",
+        "glibc_include_order_test.bzl",
     ],
     tags = ["corpus"],
 )

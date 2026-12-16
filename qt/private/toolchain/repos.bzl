@@ -877,6 +877,26 @@ def _drop_build_system_files(ctx):
         if name in ["cmake", "pkgconfig"] or name.startswith("objects-") or name.endswith((".a", ".la", ".prl")):
             ctx.delete(entry)
 
+def _drop_windows_unlinked(ctx):
+    """Deletes each Windows debug build file beside its release twin and each static library under lib with no DLL in bin."""
+    pending = [ctx.path(name) for name in _MERGED if ctx.path(name).exists]
+    for _ in range(1000000):
+        if len(pending) == 0:
+            break
+        entries = pending.pop().readdir()
+        names = {entry.basename: True for entry in entries}
+        for entry in entries:
+            stem, dot, extension = entry.basename.rpartition(".")
+            if entry.is_dir:
+                pending.append(entry)
+            elif dot and stem.endswith("d") and stem.removesuffix("d") + "." + extension in names:
+                ctx.delete(entry)
+    if len(pending) > 0:
+        fail("qt: the extracted payload holds too many directories to scan")
+    for entry in ctx.path("lib").readdir() if ctx.path("lib").exists else []:
+        if entry.basename.endswith(".lib") and not ctx.path("bin/" + entry.basename.removesuffix(".lib") + ".dll").exists:
+            ctx.delete(entry)
+
 def _copy_required(ctx, root):
     """Copies in the entries of a required module repository that this one lacks."""
     pending = list(_MERGED)
@@ -977,6 +997,8 @@ def _qt_cell_repo_impl(ctx):
         fail("qt: the pinned archives carry no sbom/" + module + "-" + QT_VERSION + ".spdx.json")
     ctx.delete(_EXTRACT)
     _drop_build_system_files(ctx)
+    if layout.os == "windows":
+        _drop_windows_unlinked(ctx)
     if not base:
         ctx.file("bin/qt.conf", "[Paths]\nPrefix = ..\n")
     for root in required:

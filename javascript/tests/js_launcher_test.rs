@@ -148,10 +148,8 @@ exit "${PROBE_EXIT:-0}"
             env_of(&run, "JS_BINARY__NODE_WRAPPER"),
             wrapper.display().to_string()
         );
-        assert_eq!(env_of(&run, "JS_BINARY__PATCH_NODE_FS"), "1");
+        assert_eq!(env_of(&run, "JS_BINARY__PATCH_NODE_FS"), "0");
         assert_eq!(env_of(&run, "NODE_DISABLE_COMPILE_CACHE"), "1");
-        let roots = env_of(&run, "JS_BINARY__FS_PATCH_ROOTS");
-        assert_eq!(roots, format!("{}:{}", run.cwd, dir.display()));
         assert!(
             run.path
                 .starts_with(&format!("{}:", dir.join("wrap").display())),
@@ -169,15 +167,78 @@ exit "${PROBE_EXIT:-0}"
             "tool",
             "_main/pkg/bin/tool.mjs",
             &[],
-            &[
-                ("JS_BINARY__PATCH_NODE_FS", "0"),
-                ("NODE_DISABLE_COMPILE_CACHE", "off"),
-            ],
+            &[("NODE_DISABLE_COMPILE_CACHE", "off")],
             None,
         );
         assert_eq!(run.status, 0i32);
-        assert_eq!(env_of(&run, "JS_BINARY__PATCH_NODE_FS"), "0");
         assert_eq!(env_of(&run, "NODE_DISABLE_COMPILE_CACHE"), "off");
+    }
+
+    fn tree_link(target: &Path, name: &Path) {
+        fs::create_dir_all(name.parent().expect("parent")).expect("link parent");
+        std::os::unix::fs::symlink(target, name).expect("stage link");
+    }
+
+    #[test]
+    fn a_package_linked_out_of_the_runfiles_tree_imports_its_store_siblings() {
+        let scratch = dx_test_scratch::tempdir("store");
+        let dir = scratch.path();
+        let store = dir.join("store/a@1/node_modules");
+        let _a_pkg = write_at(
+            &store,
+            "a/package.json",
+            r#"{"name":"a","type":"module","exports":"./index.mjs"}"#,
+        );
+        let _a = write_at(
+            &store,
+            "a/index.mjs",
+            "import b from \"b\";\nexport default `a+${b}`;\n",
+        );
+        let _b_pkg = write_at(
+            &store,
+            "b/package.json",
+            r#"{"name":"b","type":"module","exports":"./index.mjs"}"#,
+        );
+        let _b = write_at(&store, "b/index.mjs", "export default \"b\";\n");
+        let tree = dir.join("tool.exe.runfiles/_main");
+        let _entry = write_at(
+            &tree,
+            "pkg/tool.mjs",
+            "import a from \"a\";\nprocess.stdout.write(`${a}\\n`);\n",
+        );
+        tree_link(&store.join("a"), &tree.join("pkg/node_modules/a"));
+        let node = declared("DX_JS_NODE")
+            .canonicalize()
+            .expect("node resolves");
+        let bootstrap = declared("DX_JS_BOOTSTRAP")
+            .canonicalize()
+            .expect("bootstrap resolves");
+        tree_link(&node, &tree.join("node/node"));
+        tree_link(&node, &tree.join("wrap/node"));
+        tree_link(&bootstrap, &tree.join("patches/bootstrap.cjs"));
+        let _descriptor = write_at(
+            dir,
+            "tool.launcher.txt",
+            "entry=_main/pkg/tool.mjs\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\nnode_option=--preserve-symlinks-main\n",
+        );
+        let exe = dir.join("tool.exe");
+        link(&declared("DX_JS_LAUNCHER"), &exe);
+        let output = Command::new(&exe)
+            .current_dir(dir)
+            .env_remove("RUNFILES_DIR")
+            .env_remove("RUNFILES_MANIFEST_FILE")
+            .env_remove("JS_BINARY__PATCH_NODE_FS")
+            .env_remove("JS_BINARY__FS_PATCH_ROOTS")
+            .run_output()
+            .expect("run the launcher");
+        assert_eq!(
+            (
+                output.status.code(),
+                String::from_utf8_lossy(&output.stdout).into_owned(),
+                String::from_utf8_lossy(&output.stderr).into_owned(),
+            ),
+            (Some(0i32), "a+b\n".to_owned(), String::new()),
+        );
     }
 
     #[test]
@@ -457,19 +518,14 @@ fn a_launcher_sets_the_execution_environment() {
     assert_eq!(set("JS_BINARY__NODE_PATCHES"), lossy(&fix.patches));
     assert_eq!(set("JS_BINARY__NODE_WRAPPER"), lossy(&fix.wrapper));
     assert_eq!(set("JS_BINARY__EXECROOT"), lossy(dir));
-    let node_path_delimiter = if cfg!(windows) { ';' } else { ':' };
-    assert_eq!(
-        set("JS_BINARY__FS_PATCH_ROOTS"),
-        format!("{}{node_path_delimiter}{}", lossy(dir), lossy(dir))
-    );
+    assert_eq!(set("JS_BINARY__PATCH_NODE_FS"), "0");
     assert_eq!(planned.path_prefix, dir.join("wrap"));
     let defaults: Vec<(&str, &str)> = planned
         .env_default
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect();
-    assert!(defaults.contains(&("JS_BINARY__PATCH_NODE_FS", "1")));
-    assert!(defaults.contains(&("NODE_DISABLE_COMPILE_CACHE", "1")));
+    assert_eq!(defaults, vec![("NODE_DISABLE_COMPILE_CACHE", "1")]);
 }
 
 #[test]

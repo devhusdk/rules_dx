@@ -115,31 +115,17 @@ pub fn plan_in(exe: &Path, args: &[String], cwd: &Path) -> io::Result<Plan> {
         }
     }
     let root = runfiles_root(&runfiles);
-    let execroot = lossy(cwd);
-    let tree = lossy(&root);
-    let binary = lossy(&program);
-    let roots = env::join_paths([cwd, root.as_path()]).map_err(|error| {
-        bad(format!(
-            "cannot list {execroot} and {tree} as fs patch roots: {error}"
-        ))
-    })?;
     Ok(Plan {
         args: script_args,
         entry,
-        env_default: vec![
-            ("JS_BINARY__PATCH_NODE_FS".to_owned(), "1".to_owned()),
-            ("NODE_DISABLE_COMPILE_CACHE".to_owned(), "1".to_owned()),
-        ],
+        env_default: vec![("NODE_DISABLE_COMPILE_CACHE".to_owned(), "1".to_owned())],
         env_set: vec![
-            ("JS_BINARY__EXECROOT".to_owned(), execroot),
-            ("JS_BINARY__RUNFILES".to_owned(), tree),
-            ("JS_BINARY__NODE_BINARY".to_owned(), binary),
+            ("JS_BINARY__EXECROOT".to_owned(), lossy(cwd)),
+            ("JS_BINARY__RUNFILES".to_owned(), lossy(&root)),
+            ("JS_BINARY__NODE_BINARY".to_owned(), lossy(&program)),
             ("JS_BINARY__NODE_PATCHES".to_owned(), lossy(&patches)),
             ("JS_BINARY__NODE_WRAPPER".to_owned(), lossy(&wrapper)),
-            (
-                "JS_BINARY__FS_PATCH_ROOTS".to_owned(),
-                roots.to_string_lossy().into_owned(),
-            ),
+            ("JS_BINARY__PATCH_NODE_FS".to_owned(), "0".to_owned()),
         ],
         node_args,
         path_prefix: wrapper

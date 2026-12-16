@@ -219,11 +219,12 @@ fn is_layout_target(target: &Path, base: &Path, want: &str, os: Os) -> bool {
         return normal_components(target) == normal_components(&base.join(want));
     }
     target.to_str().is_some_and(|text| {
-        if os == Os::Windows {
-            text.replace('\\', "/") == want
+        let text = if os == Os::Windows {
+            text.replace('\\', "/")
         } else {
-            text == want
-        }
+            text.to_owned()
+        };
+        text.trim_end_matches('/') == want.trim_end_matches('/')
     })
 }
 

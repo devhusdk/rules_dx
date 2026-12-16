@@ -262,7 +262,7 @@ mod tests {
             gcda_files(root),
             ["a/x.gcda", "b/deep/z.gcda", "b/y.gcda", "w.gcda"].map(|file| root.join(file))
         );
-        assert!(gcda_files(&root.join("absent")).is_empty());
+        assert_eq!(gcda_files(&root.join("absent")), Vec::<PathBuf>::new());
     }
 
     #[test]

@@ -875,7 +875,7 @@ mod tests {
             guard.marks,
             BTreeSet::from([".bazel".to_owned(), ".go".to_owned()])
         );
-        assert!(guard.resolvers.is_empty());
+        assert_eq!(guard.resolvers, Vec::<String>::new());
         assert!(guard.consumer.get("files").is_some());
         let no_langs = table.replace(r#"["go"]"#, "[]");
         assert_eq!(

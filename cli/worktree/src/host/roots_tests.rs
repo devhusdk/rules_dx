@@ -186,8 +186,8 @@ fn remember_dirs_keeps_a_found_directory_until_it_is_gone() {
     let missing = dir.path().join("missing");
     fs::create_dir_all(&cache).expect("cache");
     let found = [cache.clone(), missing];
-    assert_eq!(remember_dirs(&file, &found), [cache.clone()]);
-    assert_eq!(remember_dirs(&file, &[]), [cache.clone()]);
+    assert_eq!(remember_dirs(&file, &found), std::slice::from_ref(&cache));
+    assert_eq!(remember_dirs(&file, &[]), std::slice::from_ref(&cache));
     fs::remove_dir(&cache).expect("gone");
     assert_eq!(remember_dirs(&file, &[]), Vec::<PathBuf>::new());
 }

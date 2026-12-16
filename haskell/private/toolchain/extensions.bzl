@@ -10,7 +10,6 @@ def _haskell_impl(mctx):
         ghc_repo(
             name = cell_repo(HUB_NAME, cell),
             cell = cell,
-            python = Label(ALL_CELLS[cell].python),
         )
     for name, cross in sorted(CROSS_CELLS.items()):
         ghc_repo(
@@ -19,7 +18,6 @@ def _haskell_impl(mctx):
             target = cross.target,
             cc_target = cross.cc_target,
             llvm_backend = cross.llvm_backend,
-            python = Label(ALL_CELLS[cross.host].python),
         )
     haskell_hub(name = HUB_NAME)
     return mctx.extension_metadata(reproducible = True)

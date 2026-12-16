@@ -1,6 +1,9 @@
 """Analysis tests for the Windows tsc launcher."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_nodejs//nodejs:toolchain.bzl", "nodejs_toolchain")
+load("@rules_shell//shell/toolchains:sh_toolchain.bzl", "sh_toolchain")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core:rlocation.bzl", "rlocation_path")
 
@@ -44,6 +47,25 @@ windows_launcher_test = platform_analysistest(
     attrs = {"tool": attr.label(default = "@npm_typescript//:tsc", executable = True, cfg = "target")},
 )
 
+_STUB_TOOLCHAINS = [
+    str(Label("@bazel_tools//tools/launcher:3_no_launcher_toolchain")),
+    str(Label("//typescript/tests:windows_select_stub_node_toolchain")),
+    str(Label("//typescript/tests:windows_select_stub_sh_toolchain")),
+]
+
+def windows_select_stub_toolchains(name):
+    """Declares the stub Windows node and sh toolchains that the select tests resolve when name is windows_select_stub in //typescript/tests."""
+    write_file(name = name + "_exe", out = name + ".exe", content = [""], is_executable = True, testonly = False)
+    nodejs_toolchain(name = name + "_node", node = ":" + name + "_exe", npm = ":" + name + "_exe", testonly = False)
+    sh_toolchain(name = name + "_sh", path = "C:/msys64/usr/bin/bash.exe", testonly = False)
+    for kind, toolchain_type in [("node", "@rules_nodejs//nodejs:runtime_toolchain_type"), ("sh", "@rules_shell//shell:toolchain_type")]:
+        native.toolchain(
+            name = "{}_{}_toolchain".format(name, kind),
+            target_compatible_with = ["@platforms//os:windows"],
+            toolchain = ":{}_{}".format(name, kind),
+            toolchain_type = toolchain_type,
+        )
+
 def _windows_select_impl(ctx):
     env = analysistest.begin(ctx)
     executable = analysistest.target_under_test(env)[DefaultInfo].files_to_run.executable
@@ -53,7 +75,10 @@ def _windows_select_impl(ctx):
 windows_select_test = platform_analysistest(
     _windows_select_impl,
     attrs = {"basename": attr.string(mandatory = True)},
-    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:windows_x86_64"))},
+    config_settings = {
+        "//command_line_option:extra_toolchains": _STUB_TOOLCHAINS,
+        "//command_line_option:platforms": str(Label("//tools/platforms:windows_x86_64")),
+    },
 )
 
 def _default_select_impl(ctx):

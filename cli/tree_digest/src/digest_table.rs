@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const TABLE_MAGIC: [u8; 4] = *b"DXDT";
 const CACHE_MAGIC: [u8; 4] = *b"DXSC";
 const FORMAT_VERSION: u8 = 1;
+const CACHE_FORMAT_VERSION: u8 = 2;
 const RACY_WINDOW_NANOS: u64 = 2_000_000_000;
 const MIN_CHUNK: usize = 64;
 const FLAG_EXEC: u8 = 1;
@@ -50,13 +51,14 @@ pub struct ScanStats {
 struct Stamp {
     size: u64,
     mtime: u64,
-    inode: u64,
+    ctime: u64,
+    file: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Probe {
     Link(String),
-    File(PathBuf, Stamp, bool),
+    File(PathBuf, Option<Stamp>, bool),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,7 +100,7 @@ impl Table {
     #[must_use]
     #[inline]
     pub fn encode(&self) -> Vec<u8> {
-        let mut out = header(TABLE_MAGIC);
+        let mut out = header(TABLE_MAGIC, FORMAT_VERSION);
         put_varint(&mut out, self.0.len() as u64);
         for (path, entry) in &self.0 {
             put_bytes(&mut out, path.as_bytes());
@@ -115,7 +117,7 @@ impl Table {
 
     #[inline]
     pub fn decode(bytes: &[u8]) -> Result<Self, DigestTableError> {
-        let mut reader = Reader::new(bytes, TABLE_MAGIC)?;
+        let mut reader = Reader::new(bytes, TABLE_MAGIC, FORMAT_VERSION)?;
         let count = reader.varint()?;
         let mut files = Vec::new();
         for _ in 0..count {
@@ -197,21 +199,22 @@ impl StatCache {
     }
 
     fn encode(&self) -> Vec<u8> {
-        let mut out = header(CACHE_MAGIC);
+        let mut out = header(CACHE_MAGIC, CACHE_FORMAT_VERSION);
         put_varint(&mut out, self.scanned);
         put_varint(&mut out, self.files.len() as u64);
         for (path, cached) in &self.files {
             put_bytes(&mut out, path.as_bytes());
             put_varint(&mut out, cached.stamp.size);
             put_varint(&mut out, cached.stamp.mtime);
-            put_varint(&mut out, cached.stamp.inode);
+            put_varint(&mut out, cached.stamp.ctime);
+            put_varint(&mut out, cached.stamp.file);
             out.extend_from_slice(&cached.content);
         }
         out
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, DigestTableError> {
-        let mut reader = Reader::new(bytes, CACHE_MAGIC)?;
+        let mut reader = Reader::new(bytes, CACHE_MAGIC, CACHE_FORMAT_VERSION)?;
         let scanned = reader.varint()?;
         let count = reader.varint()?;
         let mut files = Vec::new();
@@ -220,7 +223,8 @@ impl StatCache {
             let stamp = Stamp {
                 size: reader.varint()?,
                 mtime: reader.varint()?,
-                inode: reader.varint()?,
+                ctime: reader.varint()?,
+                file: reader.varint()?,
             };
             let content = reader.digest()?;
             files.push((path, Cached { stamp, content }));
@@ -232,21 +236,27 @@ impl StatCache {
         })
     }
 
-    fn trusts(&self, path: &str, stamp: Stamp) -> Option<RawDigest> {
+    fn trusts(&self, path: &str, stamp: Option<Stamp>) -> Option<RawDigest> {
+        let stamp = stamp?;
         let cached = self
             .files
             .get(path)
             .filter(|cached| cached.stamp == stamp)?;
-        (self.scanned.saturating_sub(stamp.mtime) > RACY_WINDOW_NANOS).then_some(cached.content)
+        let settled = |time: u64| self.scanned.saturating_sub(time) > RACY_WINDOW_NANOS;
+        (settled(stamp.mtime) && settled(stamp.ctime)).then_some(cached.content)
     }
 }
 
 #[inline]
 pub fn scan(root: &Path) -> Result<Table, DigestTableError> {
+    scan_at(root, SystemTime::now())
+}
+
+fn scan_at(root: &Path, now: SystemTime) -> Result<Table, DigestTableError> {
     let path = dx_path::state::digest_stat_cache_path(root);
     let mut cache = StatCache::load(&path);
     let known = cache.files.len();
-    let (table, stats) = scan_with(root, &mut cache, SystemTime::now())?;
+    let (table, stats) = scan_with(root, &mut cache, now)?;
     if stats.hashed > 0 || stats.reused != known {
         drop(cache.store(&path));
     }
@@ -255,26 +265,37 @@ pub fn scan(root: &Path) -> Result<Table, DigestTableError> {
 
 /// Content digests of `rels` under `root`, in order, or `None` when one cannot be read.
 ///
-/// Files whose size, mtime and inode match the last call are not read again.
+/// Files whose size, mtime, ctime and file identity match a settled cache entry are not read again.
 #[must_use]
 #[inline]
 pub fn digests_of(root: &Path, rels: &[String]) -> Option<Vec<RawDigest>> {
-    let path = dx_path::state::input_stat_cache_path(root);
-    let mut cache = StatCache::load(&path);
-    let scanned = nanos(SystemTime::now());
+    digests_cached_in(&dx_path::state::input_stat_cache_path(root), root, rels)
+}
+
+/// [`digests_of`] with the stat cache at `path`, which also keeps the still-valid entries of earlier calls.
+#[must_use]
+#[inline]
+pub fn digests_cached_in(path: &Path, root: &Path, rels: &[String]) -> Option<Vec<RawDigest>> {
+    digests_at(path, root, rels, SystemTime::now())
+}
+
+fn digests_at(
+    path: &Path,
+    root: &Path,
+    rels: &[String],
+    now: SystemTime,
+) -> Option<Vec<RawDigest>> {
+    let cache = StatCache::load(path);
+    let scanned = nanos(now);
     let mut known: Vec<Option<RawDigest>> = Vec::with_capacity(rels.len());
     let mut pending = Vec::new();
     let mut next = BTreeMap::new();
     for (index, rel) in rels.iter().enumerate() {
         let full = root.join(rel);
         let meta = fs::metadata(&full).ok().filter(fs::Metadata::is_file)?;
-        let stamp = Stamp {
-            size: meta.len(),
-            mtime: meta.modified().map_or(0, nanos),
-            inode: os_fs::inode(&meta),
-        };
+        let stamp = stamp_of(&full, &meta);
         let trusted = cache.trusts(rel, stamp);
-        if let Some(content) = trusted {
+        if let (Some(content), Some(stamp)) = (trusted, stamp) {
             let _unused = next.insert(rel.clone(), Cached { stamp, content });
         } else {
             pending.push((index, rel.clone(), full, stamp));
@@ -292,18 +313,47 @@ pub fn digests_of(root: &Path, rels: &[String]) -> Option<Vec<RawDigest>> {
         return None;
     }
     for ((index, _, _, _), (rel, stamp, _, content)) in pending.iter().zip(hashed) {
-        let _unused = next.insert(rel, Cached { stamp, content });
+        if let Some(stamp) = stamp {
+            let _unused = next.insert(rel, Cached { stamp, content });
+        }
         *known.get_mut(*index)? = Some(content);
     }
-    if !pending.is_empty() || next.len() != cache.files.len() {
-        cache = StatCache {
+    for (rel, cached) in &cache.files {
+        if !next.contains_key(rel) && still_trusted(&cache, root, rel, cached.stamp) {
+            let _unused = next.insert(rel.clone(), cached.clone());
+        }
+    }
+    if next != cache.files {
+        let fresh = StatCache {
             scanned,
             files: next,
         };
-        drop(fs::create_dir_all(dx_path::state::local_dir(root)));
-        drop(cache.store(&path));
+        if let Some(dir) = path.parent() {
+            drop(fs::create_dir_all(dir));
+        }
+        drop(fresh.store(path));
     }
     known.into_iter().collect()
+}
+
+fn still_trusted(cache: &StatCache, root: &Path, rel: &str, stamp: Stamp) -> bool {
+    let full = root.join(rel);
+    fs::metadata(&full)
+        .ok()
+        .filter(fs::Metadata::is_file)
+        .and_then(|meta| stamp_of(&full, &meta))
+        == Some(stamp)
+        && cache.trusts(rel, Some(stamp)).is_some()
+}
+
+fn stamp_of(full: &Path, meta: &fs::Metadata) -> Option<Stamp> {
+    let change = os_fs::change(full, meta).ok()?;
+    Some(Stamp {
+        size: meta.len(),
+        mtime: meta.modified().map_or(0, nanos),
+        ctime: change.ctime,
+        file: change.file,
+    })
 }
 
 #[inline]
@@ -335,18 +385,20 @@ pub fn scan_with(
     let mut pending = Vec::new();
     let mut next = Vec::new();
     for (rel, full, stamp, exec) in files {
-        match cache.trusts(&rel, stamp) {
-            Some(content) => {
+        match (cache.trusts(&rel, stamp), stamp) {
+            (Some(content), Some(stamp)) => {
                 stats.reused += 1;
                 next.push((rel.clone(), Cached { stamp, content }));
                 entries.push((rel, file_entry(&content, exec)));
             }
-            None => pending.push((rel, full, stamp, exec)),
+            _ => pending.push((rel, full, stamp, exec)),
         }
     }
     stats.hashed = pending.len();
     for (rel, stamp, exec, content) in hash_all(&pending)? {
-        next.push((rel.clone(), Cached { stamp, content }));
+        if let Some(stamp) = stamp {
+            next.push((rel.clone(), Cached { stamp, content }));
+        }
         entries.push((rel, file_entry(&content, exec)));
     }
     *cache = StatCache {
@@ -364,7 +416,7 @@ fn file_entry(content: &RawDigest, exec: bool) -> Entry {
     }
 }
 
-type Hashed = (String, Stamp, bool, RawDigest);
+type Hashed = (String, Option<Stamp>, bool, RawDigest);
 
 fn workers() -> usize {
     thread::available_parallelism().map_or(1, usize::from)
@@ -415,16 +467,14 @@ fn probe(full: PathBuf) -> Result<Option<Probe>, DigestTableError> {
         let target = ok_or_vanished(&full, fs::read_link(&full))?;
         return Ok(target.map(|target| Probe::Link(target.to_string_lossy().into_owned())));
     }
-    let stamp = Stamp {
-        size: meta.len(),
-        mtime: meta.modified().map_or(0, nanos),
-        inode: os_fs::inode(&meta),
-    };
+    let stamp = stamp_of(&full, &meta);
     let exec = os_fs::is_executable(&meta);
     Ok(Some(Probe::File(full, stamp, exec)))
 }
 
-fn hash_all(pending: &[(String, PathBuf, Stamp, bool)]) -> Result<Vec<Hashed>, DigestTableError> {
+fn hash_all(
+    pending: &[(String, PathBuf, Option<Stamp>, bool)],
+) -> Result<Vec<Hashed>, DigestTableError> {
     let contents = in_chunks(pending, workers(), |entry| {
         ok_or_vanished(&entry.1, dx_digest::blake3_file(&entry.1))
     })?;
@@ -461,9 +511,9 @@ fn nanos(time: SystemTime) -> u64 {
     })
 }
 
-fn header(magic: [u8; 4]) -> Vec<u8> {
+fn header(magic: [u8; 4], version: u8) -> Vec<u8> {
     let mut out = magic.to_vec();
-    out.push(FORMAT_VERSION);
+    out.push(version);
     out
 }
 
@@ -485,10 +535,10 @@ struct Reader<'bytes> {
 }
 
 impl<'bytes> Reader<'bytes> {
-    fn new(bytes: &'bytes [u8], magic: [u8; 4]) -> Result<Self, DigestTableError> {
+    fn new(bytes: &'bytes [u8], magic: [u8; 4], version: u8) -> Result<Self, DigestTableError> {
         let rest = bytes
             .strip_prefix(&magic)
-            .and_then(|tail| tail.strip_prefix(&[FORMAT_VERSION]))
+            .and_then(|tail| tail.strip_prefix(&[version]))
             .ok_or(DigestTableError::Malformed)?;
         Ok(Self { rest })
     }

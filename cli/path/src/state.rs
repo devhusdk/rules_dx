@@ -35,6 +35,7 @@ pub const MODULE_FRESH: &str = "module_fresh";
 pub const REMOTE_CACHE_LAST_RUN: &str = "remote_cache_last_run.json";
 pub const DIGEST_STAT_CACHE: &str = "digest_stat_cache";
 pub const INPUT_STAT_CACHE: &str = "input_stat_cache";
+pub const STAMP_STAT_CACHE: &str = "stamp_stat_cache";
 pub const AFFECTED_BASELINE: &str = "affected_baseline";
 pub const QUALITY_SET: &str = "quality_set";
 pub const QUALITY_CLEAN: &str = "quality_clean";
@@ -55,7 +56,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_FINGERPRINT,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 25] = [
+pub const CLEAN_ENTRIES: [&str; 26] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -78,6 +79,7 @@ pub const CLEAN_ENTRIES: [&str; 25] = [
     REMOTE_CACHE_LAST_RUN,
     DIGEST_STAT_CACHE,
     INPUT_STAT_CACHE,
+    STAMP_STAT_CACHE,
     AFFECTED_BASELINE,
     QUALITY_SET,
     QUALITY_CLEAN,
@@ -129,6 +131,12 @@ pub fn digest_stat_cache_path(workspace: &Path) -> PathBuf {
 #[inline]
 pub fn input_stat_cache_path(workspace: &Path) -> PathBuf {
     local_dir(workspace).join(INPUT_STAT_CACHE)
+}
+
+#[must_use]
+#[inline]
+pub fn stamp_stat_cache_path(workspace: &Path) -> PathBuf {
+    local_dir(workspace).join(STAMP_STAT_CACHE)
 }
 
 #[must_use]

@@ -17,7 +17,7 @@ rust_library(
     crate_root = "src/lib.rs",
     visibility = VIS_CLI_PLATFORM + VIS_TOOLS_CLI_TEST,
     deps = [
-        "//cli/path:dx_path",
+        "//cli/path_core:dx_path_core",
         "@rules_rust//rust/runfiles",
     ],
 )
@@ -33,7 +33,7 @@ rust_test(
     ],
     deps = [
         "//cli/os_sys_core:dx_os_sys_core",
-        "//cli/path:dx_path",
+        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "@rules_rust//rust/runfiles",
     ],

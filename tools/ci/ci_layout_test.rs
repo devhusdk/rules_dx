@@ -1,5 +1,7 @@
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use serde_json::Value;
 
     const EXPECTED: [&str; 2] = [
@@ -100,9 +102,226 @@ mod tests {
     #[test]
     fn a_change_checks_every_test_it_affects_whatever_the_tags() {
         assert_eq!(text_at(&check_job(), "/env/TESTS"), "--test_tag_filters=");
-        assert_eq!(
-            text_at(&dx_check_step(), "/env/SCOPE"),
-            "${{ github.event_name == 'merge_group' && '--affected' || (github.event_name != 'pull_request' && matrix.platform == 'linux_x86_64' && '--coverage --affected --output=json') || '--affected --output=json' }}"
+    }
+
+    struct Parser<'a> {
+        tokens: &'a [String],
+        at: usize,
+        context: &'a [(&'a str, &'a str)],
+    }
+
+    impl Parser<'_> {
+        fn eat(&mut self, token: &str) -> bool {
+            let found = self.tokens.get(self.at).is_some_and(|next| next == token);
+            self.at += usize::from(found);
+            found
+        }
+
+        fn or(&mut self) -> Value {
+            let mut left = self.and();
+            while self.eat("||") {
+                let right = self.and();
+                if !truthy(&left) {
+                    left = right;
+                }
+            }
+            left
+        }
+
+        fn and(&mut self) -> Value {
+            let mut left = self.not();
+            while self.eat("&&") {
+                let right = self.not();
+                if truthy(&left) {
+                    left = right;
+                }
+            }
+            left
+        }
+
+        fn not(&mut self) -> Value {
+            if self.eat("!") {
+                return Value::Bool(!truthy(&self.not()));
+            }
+            let left = self.primary();
+            if self.eat("==") {
+                return Value::Bool(equal(&left, &self.primary()));
+            }
+            if self.eat("!=") {
+                return Value::Bool(!equal(&left, &self.primary()));
+            }
+            left
+        }
+
+        fn primary(&mut self) -> Value {
+            let token = self.tokens[self.at].clone();
+            self.at += 1;
+            if let Some(literal) = token.strip_prefix('\'') {
+                return Value::String(literal.to_owned());
+            }
+            if token == "(" || token == "fromJSON" {
+                assert!(token == "(" || self.eat("("), "fromJSON without arguments");
+                let inner = self.or();
+                assert!(self.eat(")"), "unclosed parenthesis");
+                if token == "(" {
+                    return inner;
+                }
+                return serde_json::from_str(inner.as_str().expect("fromJSON of a string"))
+                    .expect("fromJSON argument is JSON");
+            }
+            match token.as_str() {
+                "true" => Value::Bool(true),
+                "false" => Value::Bool(false),
+                "null" => Value::Null,
+                name => self
+                    .context
+                    .iter()
+                    .find(|&&(known, _)| known == name)
+                    .map_or_else(
+                        || panic!("{name} is not in the context"),
+                        |&(_, value)| Value::String(value.to_owned()),
+                    ),
+            }
+        }
+    }
+
+    fn truthy(value: &Value) -> bool {
+        match *value {
+            Value::Null => false,
+            Value::Bool(flag) => flag,
+            Value::String(ref text) => !text.is_empty(),
+            Value::Number(ref number) => number.as_f64().is_some_and(|float| float.abs() > 0.0),
+            Value::Array(_) | Value::Object(_) => true,
+        }
+    }
+
+    fn equal(left: &Value, right: &Value) -> bool {
+        match (left, right) {
+            (Value::String(one), Value::String(other)) => one.eq_ignore_ascii_case(other),
+            _ => left == right,
+        }
+    }
+
+    fn tokens(text: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut chars = text.chars().peekable();
+        while let Some(first) = chars.next() {
+            match first {
+                '\'' => {
+                    let mut literal = String::from("'");
+                    loop {
+                        match chars.next().expect("closed string literal") {
+                            '\'' if chars.next_if_eq(&'\'').is_some() => literal.push('\''),
+                            '\'' => break,
+                            other => literal.push(other),
+                        }
+                    }
+                    out.push(literal);
+                }
+                '(' | ')' => out.push(first.to_string()),
+                '&' | '|' | '=' => {
+                    assert_eq!(chars.next(), Some(first), "single {first} in {text}");
+                    out.push(format!("{first}{first}"));
+                }
+                '!' if chars.next_if_eq(&'=').is_some() => out.push("!=".to_owned()),
+                '!' => out.push("!".to_owned()),
+                _ if first.is_whitespace() => {}
+                _ => {
+                    let mut word = first.to_string();
+                    while let Some(next) =
+                        chars.next_if(|next| next.is_alphanumeric() || matches!(next, '_' | '.'))
+                    {
+                        word.push(next);
+                    }
+                    out.push(word);
+                }
+            }
+        }
+        out
+    }
+
+    fn evaluate(expression: &str, context: &[(&str, &str)]) -> Value {
+        let body = expression
+            .strip_prefix("${{")
+            .and_then(|rest| rest.strip_suffix("}}"))
+            .unwrap_or_else(|| panic!("{expression} is not an expression"));
+        let tokens = tokens(body);
+        let mut parser = Parser {
+            tokens: &tokens,
+            at: 0,
+            context,
+        };
+        let value = parser.or();
+        assert_eq!(parser.at, tokens.len(), "trailing tokens in {expression}");
+        value
+    }
+
+    #[test]
+    fn expressions_evaluate_like_github_actions() {
+        let context = [("matrix.platform", "linux_x86_64")];
+        for (expression, wanted) in [
+            (
+                "${{ matrix.platform == 'LINUX_x86_64' && 'a' || 'b' }}",
+                "a",
+            ),
+            (
+                "${{ matrix.platform != 'linux_x86_64' && 'a' || 'b' }}",
+                "b",
+            ),
+            ("${{ !(matrix.platform == 'x') && 'it''s' || 'b' }}", "it's"),
+            ("${{ false || '' || 'c' }}", "c"),
+            ("${{ fromJSON('[\"x\"]') && 'd' }}", "d"),
+        ] {
+            assert_eq!(evaluate(expression, &context), wanted, "{expression}");
+        }
+    }
+
+    #[test]
+    fn each_host_takes_coverage_on_every_event_or_on_none() {
+        let platforms = evaluate(text_at(&check_job(), "/strategy/matrix/platform"), &[]);
+        let scope = text_at(&dx_check_step(), "/env/SCOPE").to_owned();
+        let triggers = ci_workflow::triggers(".github/workflows/ci.yml").expect("ci.yml triggers");
+        let events: Vec<&str> = triggers
+            .as_object()
+            .expect("trigger map")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        let mut covered = Vec::new();
+        for platform in platforms
+            .as_array()
+            .expect("platform list")
+            .iter()
+            .filter_map(Value::as_str)
+        {
+            let modes: BTreeSet<bool> = events
+                .iter()
+                .map(|&event| {
+                    let value = evaluate(
+                        &scope,
+                        &[("github.event_name", event), ("matrix.platform", platform)],
+                    );
+                    let args: Vec<&str> = value
+                        .as_str()
+                        .expect("SCOPE is a string")
+                        .split_whitespace()
+                        .collect();
+                    assert!(args.contains(&"--affected"), "{platform} {event}: {args:?}");
+                    args.contains(&"--coverage")
+                })
+                .collect();
+            assert_eq!(
+                modes.len(),
+                1,
+                "{platform} takes coverage on some of {events:?}"
+            );
+            if modes.contains(&true) {
+                covered.push(platform);
+            }
+        }
+        assert!(
+            !covered.is_empty(),
+            "no host applies the [coverage] minimums"
         );
     }
 

@@ -15,6 +15,9 @@ const MAIN_MAPPING: [&str; 2] = ["dump_repo_mapping", ""];
 
 const ALL_REPOS: [&str; 3] = ["show_repo", "--all_repos", "--output=streamed_jsonproto"];
 
+/// Query option that reads repos already on disk and runs no repo rule.
+const ON_DISK: &str = "--nofetch";
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GraphTiming {
     pub closure: Duration,
@@ -420,10 +423,13 @@ fn closure_of(
     argv: &[String],
     cwd: &Path,
     labels: &BTreeSet<String>,
+    options: &[&str],
 ) -> io::Result<QueryResult> {
     let mut file = tempfile::NamedTempFile::new()?;
     file.write_all(loads_query(&format!("deps({})", quoted_set(labels))).as_bytes())?;
-    runner.run_query(&packages_argv(argv, file.path()), cwd)
+    let mut query = packages_argv(argv, file.path());
+    query.extend(options.iter().map(|option| (*option).to_owned()));
+    runner.run_query(&query, cwd)
 }
 
 fn unreached(
@@ -499,7 +505,7 @@ pub(crate) fn complete(
     if fetched > 0 {
         fetch_for_host(runner, head, build_options, cwd, &users)?;
         let labels = unreached(&known, &unfetched, cwd, &result.stderr);
-        let reached = closure_of(runner, argv, cwd, &labels)?;
+        let reached = closure_of(runner, argv, cwd, &labels, &[ON_DISK])?;
         let fresh = unseen_lines(&result.stdout, &reached.stdout);
         if core::str::from_utf8(&fresh)
             .ok()
@@ -545,7 +551,7 @@ pub(crate) fn complete(
             break;
         }
         queried.extend(wanted.iter().cloned());
-        let round = closure_of(runner, argv, cwd, &wanted)?;
+        let round = closure_of(runner, argv, cwd, &wanted, &[])?;
         rounds = rounds.saturating_add(1);
         let Some(text) = core::str::from_utf8(&round.stdout)
             .ok()

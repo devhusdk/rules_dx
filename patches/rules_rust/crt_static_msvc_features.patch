@@ -1,0 +1,111 @@
+Upstream: none (not filed yet: replace with the hermeticbuild/rules_rust pull request once it is open)
+--- a/rust/private/rust.bzl
++++ b/rust/private/rust.bzl
+@@ -71,6 +71,41 @@
+ # Setting path for per_crate_rustc_flag, used in transition definitions
+ _PER_CRATE_FLAG_SETTING = "@rules_rust//rust/settings:per_crate_rustc_flag"
+ 
++_FEATURES_SETTING = "//command_line_option:features"
++_IS_EXEC_SETTING = "//command_line_option:is exec configuration"
++_EXTRA_RUSTC_FLAG_SETTINGS = [
++    "@rules_rust//rust/settings:extra_rustc_flags",
++    "@rules_rust//rust/settings:extra_rustc_flag",
++]
++_EXTRA_EXEC_RUSTC_FLAG_SETTINGS = [
++    "@rules_rust//rust/settings:extra_exec_rustc_flags",
++    "@rules_rust//rust/settings:extra_exec_rustc_flag",
++]
++_MSVC_STATIC_CRT_FEATURES = ["-dynamic_link_msvcrt", "static_link_msvcrt"]
++_LINKING_TRANSITION_SETTINGS = [
++    "//command_line_option:platforms",
++    _PER_CRATE_FLAG_SETTING,
++    _FEATURES_SETTING,
++]
++
++def _crt_static_features(settings):
++    """Returns the features with the static MSVC CRT on when the extra rustc flags set +crt-static."""
++    features = settings[_FEATURES_SETTING]
++    names = _EXTRA_EXEC_RUSTC_FLAG_SETTINGS if settings[_IS_EXEC_SETTING] else _EXTRA_RUSTC_FLAG_SETTINGS
++    crt_static = False
++    for name in names:
++        for flag in settings[name]:
++            if "target-feature=" not in flag:
++                continue
++            for feature in flag.split("target-feature=", 1)[1].split(","):
++                if feature == "+crt-static":
++                    crt_static = True
++                elif feature == "-crt-static":
++                    crt_static = False
++    if not crt_static:
++        return features
++    return features + [f for f in _MSVC_STATIC_CRT_FEATURES if f not in features]
++
+ def _toolchain_make_variables(ctx):
+     make_variables = {}
+     for toolchain_target in getattr(ctx.attr, "toolchains", []):
+@@ -1329,18 +1364,13 @@
+     return {
+         "//command_line_option:platforms": _resolve_platform(settings, attr),
+         _PER_CRATE_FLAG_SETTING: per_crate_flags,
++        _FEATURES_SETTING: _crt_static_features(settings),
+     }
+ 
+ _rust_shared_library_transition = transition(
+     implementation = _rust_shared_library_transition_impl,
+-    inputs = [
+-        "//command_line_option:platforms",
+-        _PER_CRATE_FLAG_SETTING,
+-    ],
+-    outputs = [
+-        "//command_line_option:platforms",
+-        _PER_CRATE_FLAG_SETTING,
+-    ],
++    inputs = _LINKING_TRANSITION_SETTINGS + [_IS_EXEC_SETTING] + _EXTRA_RUSTC_FLAG_SETTINGS + _EXTRA_EXEC_RUSTC_FLAG_SETTINGS,
++    outputs = _LINKING_TRANSITION_SETTINGS,
+ )
+ 
+ _CC_RUNTIME_LINKAGE_ATTRS = {
+@@ -1496,18 +1526,13 @@
+     return {
+         "//command_line_option:platforms": _resolve_platform(settings, attr),
+         _PER_CRATE_FLAG_SETTING: per_crate_flags,
++        _FEATURES_SETTING: _crt_static_features(settings),
+     }
+ 
+ _rust_binary_transition = transition(
+     implementation = _rust_binary_transition_impl,
+-    inputs = [
+-        "//command_line_option:platforms",
+-        _PER_CRATE_FLAG_SETTING,
+-    ],
+-    outputs = [
+-        "//command_line_option:platforms",
+-        _PER_CRATE_FLAG_SETTING,
+-    ],
++    inputs = _LINKING_TRANSITION_SETTINGS + [_IS_EXEC_SETTING] + _EXTRA_RUSTC_FLAG_SETTINGS + _EXTRA_EXEC_RUSTC_FLAG_SETTINGS,
++    outputs = _LINKING_TRANSITION_SETTINGS,
+ )
+ 
+ rust_binary = rule(
+@@ -1735,18 +1760,13 @@
+     return {
+         "//command_line_option:platforms": _resolve_platform(settings, attr),
+         _PER_CRATE_FLAG_SETTING: per_crate_flags,
++        _FEATURES_SETTING: _crt_static_features(settings),
+     }
+ 
+ _rust_test_transition = transition(
+     implementation = _rust_test_transition_impl,
+-    inputs = [
+-        "//command_line_option:platforms",
+-        _PER_CRATE_FLAG_SETTING,
+-    ],
+-    outputs = [
+-        "//command_line_option:platforms",
+-        _PER_CRATE_FLAG_SETTING,
+-    ],
++    inputs = _LINKING_TRANSITION_SETTINGS + [_IS_EXEC_SETTING] + _EXTRA_RUSTC_FLAG_SETTINGS + _EXTRA_EXEC_RUSTC_FLAG_SETTINGS,
++    outputs = _LINKING_TRANSITION_SETTINGS,
+ )
+ 
+ rust_test = rule(

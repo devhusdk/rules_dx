@@ -11,6 +11,7 @@ exports_files([
     "cc_common_bzl_library.patch",
     "clippy_no_linker_inputs.patch",
     "clippy_process_wrapper.patch",
+    "crt_static_msvc_features.patch",
     "dep_srcs_inputs.patch",
     "exec_scope_universal.patch",
     "exec_strip_debuginfo.patch",

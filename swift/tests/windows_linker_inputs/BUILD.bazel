@@ -2,6 +2,7 @@ load("@rules_swift//swift:swift_binary.bzl", "swift_binary")
 load("@rules_swift//swift/toolchains:swift_toolchain.bzl", "swift_toolchain")
 load("@rules_swift//swift/toolchains:swift_tools.bzl", "swift_tools")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load(":crt_tests.bzl", "windows_crt_tests")
 load(":tests.bzl", "windows_linker_inputs_test")
 
 real_source_target(
@@ -9,6 +10,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "crt_tests.bzl",
         "tests.bzl",
     ],
     tags = ["corpus"],
@@ -57,5 +59,11 @@ windows_linker_inputs_test(
     name = "linker_inputs_test",
     size = "small",
     expected_input = "windows_sdk.lib",
+    target_under_test = ":app",
+)
+
+windows_crt_tests(
+    name = "crt_test",
+    size = "small",
     target_under_test = ":app",
 )

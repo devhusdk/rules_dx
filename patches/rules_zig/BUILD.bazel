@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
+    "auto_mode.patch",
     "bazel_lib.patch",
     "contents_cache.patch",
     "rules_cc_bzl_library.patch",

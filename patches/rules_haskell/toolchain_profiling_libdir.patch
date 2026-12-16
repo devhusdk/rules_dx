@@ -1,0 +1,31 @@
+Upstream: tweag/rules_haskell#2549, tweag/rules_haskell#2548
+--- a/haskell/toolchain.bzl
++++ b/haskell/toolchain.bzl
+@@ -333,6 +333,9 @@
+ 
+     return HaskellToolchainLibraries(libraries = library_dict)
+ 
++def _is_profiling_file(f):
++    return f.extension == "p_hi" or f.basename.endswith("_p.a")
++
+ def _haskell_toolchain_impl(ctx):
+     numeric_version = [int(x) for x in ctx.attr.version.split(".")]
+     if numeric_version == [8, 10, 1] or numeric_version == [8, 10, 2]:
+@@ -348,6 +351,8 @@
+ 
+     # Get the libdir and docdir paths
+     libdir = ctx.files.libdir
++    if ctx.var["COMPILATION_MODE"] != "dbg":
++        libdir = [f for f in libdir if not _is_profiling_file(f)]
+     if ctx.attr.libdir_path:
+         libdir_path = ctx.attr.libdir_path
+     elif libdir:
+@@ -386,7 +391,7 @@
+     ghc_pkg = tools_struct_args["ghc_pkg"]
+     pkgdb_file = ctx.actions.declare_file("ghc-global-pkgdb")
+     ctx.actions.run_shell(
+-        inputs = ctx.files.tools + ctx.files.libdir,
++        inputs = ctx.files.tools + libdir,
+         outputs = [pkgdb_file],
+         mnemonic = "HaskellPackageDatabaseDump",
+         command = "{ghc_pkg} dump --global > {output}".format(

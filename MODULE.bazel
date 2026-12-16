@@ -1482,6 +1482,7 @@ dx_pins.archive(
         "//patches/rules_haskell:llvm_backend.patch",
         "//patches/rules_haskell:toolchain_type_alias.patch",
         "//patches/rules_haskell:cabal_windows_relocatable.patch",
+        "//patches/rules_haskell:toolchain_profiling_libdir.patch",
     ],
     pins = "//haskell:pins.json",
 )

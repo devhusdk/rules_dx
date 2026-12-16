@@ -18,7 +18,10 @@ pub struct ModuleScan {
 }
 
 impl ModuleScan {
-    pub(super) fn key(&self, argv: &[String]) -> Option<String> {
+    /// Key of this scan for a request named by `argv`.
+    #[inline]
+    #[must_use]
+    pub fn key(&self, argv: &[String]) -> Option<String> {
         let mut text = request_text(argv);
         text.push_str(self.body.as_deref()?);
         Some(dx_digest::sha256_hex(text.as_bytes()))
@@ -32,6 +35,20 @@ impl ModuleScan {
             body: scan(workspace, startup, flags),
             workspace: workspace.to_path_buf(),
         }
+    }
+
+    /// New for these Bazel command `options`, adding the user `bazelrc` texts that may name overrides.
+    #[inline]
+    #[must_use]
+    pub fn with_user_rcs(workspace: &Path, startup: &[String], options: &[String]) -> Self {
+        let mut flags = options.to_vec();
+        let home = dx_process::home_dir().map(|home| home.join(".bazelrc"));
+        flags.extend(
+            home.into_iter()
+                .chain([PathBuf::from("/etc/bazel.bazelrc")])
+                .filter_map(|rc| fs::read_to_string(rc).ok()),
+        );
+        Self::new(workspace, startup, &flags)
     }
 
     pub(super) fn workspace(&self) -> &Path {

@@ -103,6 +103,7 @@ pub(crate) struct Collected {
     pub initial: Vec<DiagnosticEvent>,
     pub original_digests: BTreeMap<String, [u8; 32]>,
     pub problems: Vec<String>,
+    pub skip_notes: Vec<String>,
     pub targets: BTreeSet<String>,
     pub terminal: Vec<DiagnosticEvent>,
     pub terminal_digests: BTreeMap<String, [u8; 32]>,
@@ -132,6 +133,11 @@ impl Collected {
                 self.problems.push(problem);
             }
         }
+        for note in other.skip_notes {
+            if !self.skip_notes.contains(&note) {
+                self.skip_notes.push(note);
+            }
+        }
         self.targets.extend(other.targets);
         fold_diagnostics(&mut self.terminal, other.terminal);
         for (path, digest) in other.terminal_digests {
@@ -143,6 +149,16 @@ impl Collected {
             }
         }
         self.unstable.extend(other.unstable);
+    }
+
+    pub(crate) fn is_clean(&self) -> bool {
+        self.complete
+            && self.changes.is_empty()
+            && self.conflicts.is_empty()
+            && self.initial.is_empty()
+            && self.problems.is_empty()
+            && self.terminal.is_empty()
+            && self.unstable.is_empty()
     }
 
     pub(crate) fn absorb_host_result(&mut self, bytes: &[u8], label: &str, workspace: &Path) {
@@ -819,5 +835,6 @@ pub(crate) fn collect_results_in(
         unstable,
         complete: complete && problems.is_empty(),
         problems,
+        skip_notes: Vec::new(),
     })
 }

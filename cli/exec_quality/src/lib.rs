@@ -2,6 +2,7 @@ extern crate alloc;
 
 mod breaking_base;
 pub mod check_build;
+mod clean_stamp;
 mod generated_drift;
 mod link_check;
 mod quality_apply;
@@ -17,6 +18,7 @@ mod results;
 #[path = "quality_skip_notes_tests.rs"]
 mod quality_skip_notes_tests;
 use crate::check_build::{ScopeMemo, SharedChecks, SharedRead};
+use crate::clean_stamp::{CleanStamp, Recorded};
 use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
 use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings};
 use crate::quality_patch::render_diff_patch;
@@ -515,8 +517,25 @@ fn run_quality_request(
         bep_text,
         stdout_report,
     };
-    let (mut collected, build_run) = match run_rounds(request, raw, &mut env, kind, &round, shared)
-    {
+    let clean = CleanStamp::lookup(raw, env.workspace);
+    let replayed = match clean.as_ref().and_then(CleanStamp::recorded) {
+        Some(recorded) => {
+            if let Some(checks) = shared {
+                checks.forget(raw.command);
+            }
+            replay_clean(request, &mut env, kind, &round, recorded)
+        }
+        None => {
+            run_rounds(request, raw, &mut env, kind, &round, shared).inspect(|(collected, run)| {
+                if let Some(stamp) = &clean
+                    && run.failures.is_empty()
+                {
+                    stamp.record(collected);
+                }
+            })
+        }
+    };
+    let (mut collected, build_run) = match replayed {
         Ok(done) => done,
         Err(exit) => return exit,
     };
@@ -623,6 +642,51 @@ fn run_rounds(
         run = run.absorb(next_run);
     }
     Ok((collected, run))
+}
+
+fn replay_clean(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    kind: &mut PhaseKind,
+    round: &Round<'_>,
+    recorded: Recorded,
+) -> Result<(Collected, BuildRun), i32> {
+    let build = plan_quality_build(
+        request,
+        env,
+        kind,
+        (round.resolved, round.consumer),
+        round.bep_text,
+    )?;
+    announce_quality_start(
+        request,
+        env,
+        round.resolved,
+        &build.summary,
+        round.stdout_report,
+    )?;
+    emit_skip_notes(request, env, &recorded.notes)?;
+    let run = BuildRun {
+        actions: None,
+        failures: Vec::new(),
+    };
+    Ok((recorded.collected(), run))
+}
+
+fn emit_skip_notes(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    notes: &[String],
+) -> Result<(), i32> {
+    for note in notes {
+        if request.common.output == OutputMode::Json {
+            let notice = skip_notice(request.command.name(), note);
+            emit_built(env.out, notice_event(&notice))?;
+        } else {
+            dx_output::write_stderr(env.err, format_args!("dx: note: {note}\n"));
+        }
+    }
+    Ok(())
 }
 
 fn run_round(
@@ -927,8 +991,6 @@ fn collect_run(
         env.pid,
         env.nonce,
     );
-    let out = &mut *env.out;
-    let err = &mut *env.err;
     let repo_mapping = || {
         let mut argv = dx_process::settingless_argv(
             dx_process::SettinglessVerb::Mod,
@@ -954,23 +1016,17 @@ fn collect_run(
             *kind = PhaseKind::Incomplete;
             return Err(report_dx_error(
                 request.common.output,
-                out,
-                err,
+                env.out,
+                env.err,
                 bep_error_code(&error),
                 &error,
             ));
         }
     };
-    for note in read_skip_notes(&output_events, foreign, workspace) {
-        if request.common.output == OutputMode::Json {
-            let notice = skip_notice(request.command.name(), &note);
-            if let Err(exit) = emit_built(out, notice_event(&notice)) {
-                events.discard();
-                return Err(exit);
-            }
-        } else {
-            dx_output::write_stderr(err, format_args!("dx: note: {note}\n"));
-        }
+    collected.skip_notes = read_skip_notes(&output_events, foreign, workspace);
+    if let Err(exit) = emit_skip_notes(request, env, &collected.skip_notes) {
+        events.discard();
+        return Err(exit);
     }
     let link_requests = if request.online {
         link_check::read_requests(&output_events, foreign, workspace)

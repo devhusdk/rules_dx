@@ -146,6 +146,7 @@ fn quality_json_reports_action_counts() {
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(finished_actions(&out), None, "{out}");
     harness.build_metrics = Some(build_metrics_line(10, 9, 2, 3, 5));
+    harness.write_source("src/a.py", "x = 2\n");
     let (code_2, out_2, err_2) = harness.run(&["lint", "--output=json"]);
     assert_eq!(code_2, 0i32, "{out_2}{err_2}");
     assert_eq!(

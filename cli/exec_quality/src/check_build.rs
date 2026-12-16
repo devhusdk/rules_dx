@@ -1,6 +1,7 @@
 #[cfg(test)]
 #[path = "check_build_tests.rs"]
 mod tests;
+use crate::clean_stamp::CleanStamp;
 use crate::run_build;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_bep::{Foreign, aspect_key, target_key};
@@ -118,6 +119,10 @@ impl SharedChecks {
         }
     }
 
+    pub(crate) fn forget(&mut self, command: Command) {
+        self.pending.retain(|pending| pending.command != command);
+    }
+
     pub(crate) fn finish_read(&mut self) {
         if let Some(build) = &mut self.build {
             build.unread = build.unread.saturating_sub(1);
@@ -169,8 +174,7 @@ impl SharedChecks {
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
     ) -> Result<Option<SharedRead>, i32> {
-        self.pending
-            .retain(|pending| pending.command != raw.command);
+        self.forget(raw.command);
         let mut actions = None;
         let joins = self
             .build
@@ -184,7 +188,9 @@ impl SharedChecks {
             members.extend(
                 self.pending
                     .iter()
-                    .filter(|pending| same_build(pending, raw))
+                    .filter(|pending| {
+                        same_build(pending, raw) && !CleanStamp::hits(pending, env.workspace)
+                    })
                     .filter_map(|pending| {
                         let scope = memo
                             .resolve(

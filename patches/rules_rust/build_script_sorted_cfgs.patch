@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/rules_rust#124
+Upstream: hermeticbuild/rules_rust#124, bazelbuild/rules_rust#4484
 diff --git a/cargo/private/cargo_build_script_runner/lib.rs b/cargo/private/cargo_build_script_runner/lib.rs
 index c0ca5d6..d9179b7 100644
 --- a/cargo/private/cargo_build_script_runner/lib.rs

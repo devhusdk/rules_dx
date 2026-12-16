@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/rules_rust#131
+Upstream: hermeticbuild/rules_rust#131, bazelbuild/rules_rust#4491
 diff --git a/rust/private/rust_analyzer.bzl b/rust/private/rust_analyzer.bzl
 index c575e64..7ff8984 100644
 --- a/rust/private/rust_analyzer.bzl

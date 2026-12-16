@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/rules_rust#132
+Upstream: hermeticbuild/rules_rust#132, bazelbuild/rules_rust#4463
 diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
 index f147f9e..b40b01d 100644
 --- a/rust/private/toolchain.bzl

@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/rules_rust#134
+Upstream: hermeticbuild/rules_rust#134, bazelbuild/rules_rust#4540
 diff --git a/cargo/private/cargo_dep_env.bzl b/cargo/private/cargo_dep_env.bzl
 index b3b0a20..d02dc82 100644
 --- a/cargo/private/cargo_dep_env.bzl

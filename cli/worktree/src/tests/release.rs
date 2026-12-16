@@ -6,6 +6,7 @@ use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
 use dx_atomic_fs::lease;
+use dx_path::state;
 use dx_process_core::capture;
 use std::fs;
 use std::path::PathBuf;
@@ -301,6 +302,32 @@ fn release_refuses_user_data_under_dx_local() {
     fs::write(added.path.join(".dx/local/notes/todo.txt"), "x\n").expect("notes");
     let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("kept");
     assert_eq!(refused.code, "dirty_slot");
+}
+
+#[test]
+fn release_treats_an_interrupted_dx_state_write_as_its_own() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    ignore_dx_local(&fixture);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    drop(dx_test_git::git_ok(
+        &added.path,
+        &added.path,
+        &["push", "--quiet", "-u", "origin", "feature/a"],
+    ));
+    let local = state::local_dir(&added.path);
+    fs::create_dir_all(&local).expect("local");
+    let staged = local.join(format!(".{}.p6WcEf.tmp", state::RULE_GRAPH));
+    fs::write(staged, "x").expect("staged");
+    let user = local.join(format!(".{}.p6WcEf.tmp", state::TIMINGS));
+    fs::write(&user, "x").expect("user");
+    let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("kept");
+    assert_eq!(refused.code, "ignored_files");
+    fs::remove_file(&user).expect("remove user");
+    let released = ops::release(&pool, &host, &me, &added.path, false).expect("released");
+    assert_eq!(released.slot, Some(added.slot));
 }
 
 #[test]

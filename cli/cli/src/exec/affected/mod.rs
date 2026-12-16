@@ -13,7 +13,7 @@ use baselines::Baselines;
 use core::cell::OnceCell;
 use dx_baseline_store::keyed_flags;
 use dx_exec_core::common::{
-    Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed,
+    ActionTally, Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed,
 };
 use dx_output::{FinishedCounts, OutputMode, command_finished, command_started};
 use dx_path::posix;
@@ -685,7 +685,12 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 edit_commit_json,
             },
         );
-        save_baseline(code, pending, &RunRecord::default(), err);
+        save_baseline(
+            code,
+            pending,
+            &passed_in(RunRecord::default(), actions),
+            err,
+        );
         return code;
     }
     let mut observed = Observed::new(out);
@@ -709,8 +714,20 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         },
     );
     let code = exit_after_finish(code, injector.finish());
-    save_baseline(code, pending, &observed.into_record(), err);
+    save_baseline(
+        code,
+        pending,
+        &passed_in(observed.into_record(), actions),
+        err,
+    );
     code
+}
+
+fn passed_in(mut record: RunRecord, actions: &ActionTally) -> RunRecord {
+    for label in actions.take_passed() {
+        record.verify(&label);
+    }
+    record
 }
 
 fn announce(plan: &AffectedPlan, err: &mut dyn Write) {

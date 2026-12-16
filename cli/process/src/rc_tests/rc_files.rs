@@ -196,7 +196,8 @@ fn every_module_override_and_downloader_config_on_the_command_line_or_an_rc_line
             "d=d",
             "--downloader_config=",
             "--downloader_config",
-            "d.cfg"
+            "d.cfg",
+            "--experimental_downloader_config=e.cfg"
         ]),
         Some(ResolutionPaths {
             override_dirs: vec![
@@ -209,6 +210,7 @@ fn every_module_override_and_downloader_config_on_the_command_line_or_an_rc_line
                 import_path("tools/a.cfg", Path::new("/ws")),
                 PathBuf::from("/abs/c.cfg"),
                 import_path("d.cfg", Path::new("/ws")),
+                import_path("e.cfg", Path::new("/ws")),
             ],
         })
     );

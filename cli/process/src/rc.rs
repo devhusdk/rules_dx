@@ -1031,6 +1031,7 @@ pub fn resolution_paths(
                     .push(expand_path(dir, env_get, workspace));
             }
             if let Some(value) = flag_value(token, next, "--downloader_config")
+                .or_else(|| flag_value(token, next, "--experimental_downloader_config"))
                 .map(unquote)
                 .filter(|value| !value.is_empty())
             {

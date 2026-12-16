@@ -1489,6 +1489,10 @@ fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
         ),
         ("include(\"//deps:alias.MODULE.bazel\")\n", vec![]),
         ("", strings(&["--downloader_config=missing.cfg"])),
+        (
+            "",
+            strings(&["--experimental_downloader_config=missing.cfg"]),
+        ),
         ("", strings(&["--override_module=new"])),
         ("", strings(&["--flagfile=flags.txt"])),
         ("", strings(&["--registry=file:///local/registry"])),

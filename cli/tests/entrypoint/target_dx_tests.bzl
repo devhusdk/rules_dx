@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/private/testing:defs.bzl", "target_test")
 
-_DX = ["cli/cli/dx", "cli/cli/dx.exe"]
+_DX = ["cli/cli/dx", "cli/cli/dx.exe", "cli/cli/dx_man", "cli/cli/dx_man.exe"]
 
 def _target_dx_impl(env, target):
     outputs = target[DefaultInfo].files.to_list()

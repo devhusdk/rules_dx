@@ -643,12 +643,24 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
         ("//pkg:c", &["@m//:lib"]),
         ("//other:b", &["//other:b.py"]),
     ]);
+    let not_on_disk = |label: &str, repo: &str| {
+        format!(
+            "ERROR: Skipping '{label}': no such package '@@{repo}//': to fix, run\n\
+             \tbazel fetch //...\n\
+             External repository @@{repo} not found and fetching repositories is disabled.\n"
+        )
+    };
+    let left = format!(
+        "{}{}",
+        not_on_disk("@m//:lib", "m+"),
+        not_on_disk("@x//:lib", "+ext+x")
+    );
     let fake = FakeQuery::new(vec![
         partial(&listed, &stderr),
         FakeQuery::ok(&format!("{definition}\n{sibling}\n")),
         FakeQuery::ok(r#"{"x": "+ext+x", "y": "y+", "m": "m+"}"#),
         FakeQuery::failed("ERROR: still unavailable on this host\n"),
-        partial(&listed, &stderr),
+        partial("", &left),
         FakeQuery::ok(&lines(&[
             ("@y//:dep", &["//other:b.py"]),
             ("@@+ext+sib//:s", &["//other:s.py"]),
@@ -664,6 +676,10 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
     assert!(fetch.contains(&"fetch".to_owned()), "{fetch:?}");
     assert!(!fetch.contains(&"--repository_disable_download".to_owned()));
     assert_eq!(expressions[4], full("set(\"@m//:lib\" \"@x//:lib\")"));
+    assert!(
+        fake.calls()[4].0.contains(&"--nofetch".to_owned()),
+        "after the host fetch only repos on disk are read"
+    );
     assert_eq!(
         expressions[5],
         full("set(\"@@+ext+sib//:s\" \"@@y+//:dep\" \"@y//:dep\")")
@@ -672,6 +688,10 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
         fake.calls()[5]
             .0
             .contains(&"--repository_disable_download".to_owned())
+    );
+    assert!(
+        !fake.calls()[5].0.contains(&"--nofetch".to_owned()),
+        "a round may fetch the repos a definition names"
     );
     assert_eq!(expressions[6], "m+");
     assert_eq!(graph.unloaded_packages(), Vec::<String>::new());

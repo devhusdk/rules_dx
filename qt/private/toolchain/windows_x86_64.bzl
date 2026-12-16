@@ -3,7 +3,6 @@
 load(":windows.bzl", "windows_cell")
 
 CELL, IDENTITY = windows_cell(
-    cpu = "x86_64",
     arch = "x86_64",
     suffix = "-Windows-Windows_11_24H2-MSVC2022-Windows-Windows_11_24H2-X86_64.7z",
     sha256 = {

@@ -2,8 +2,8 @@
 
 load("//android/private/platforms:defs.bzl", "api_floor", "constraint_list")
 load("//android/private/platforms:validate.bzl", "android_cxx_runtime_errors", "android_ndk_revision_errors")
-load("//android/private/sdk:archives.bzl", "ANDROID_NDK_CLANG_VERSION", "NDK_PREBUILT")
-load("//android/private/sdk:repos.bzl", "ANDROID_NDK_REVISION", "PLATFORM_CONSTRAINTS", "ndk_repositories")
+load("//android/private/sdk:archives.bzl", "ANDROID_NDK_CLANG_VERSION")
+load("//android/private/sdk:repos.bzl", "ANDROID_NDK_REVISION", "NDK_PREBUILT", "PLATFORM_CONSTRAINTS", "ndk_repositories")
 load("//core:cells.bzl", "unsupported_constraint")
 load("//core:toolchain_hub.bzl", "toolchain_target")
 

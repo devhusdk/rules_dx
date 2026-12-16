@@ -18,12 +18,7 @@ mod tests {
     const CLOSURES: &[(&str, &[&str])] = &[
         (
             "android/private/sdk/archives.bzl",
-            &[
-                "core/fetch.bzl",
-                "core/host.bzl",
-                "core/modules/platform_keys.bzl",
-                "core/platform_table.bzl",
-            ],
+            &["core/fetch.bzl", "core/host.bzl"],
         ),
         (
             "android/private/sdk/repos.bzl",
@@ -184,8 +179,6 @@ mod tests {
             "ocaml/private/toolchain/archives.bzl",
             &[
                 "core/fetch.bzl",
-                "core/modules/platform_keys.bzl",
-                "core/platform_table.bzl",
                 "core/private/pins/dx_ocaml.bzl",
                 "ocaml/private/toolchain/pins.bzl",
             ],
@@ -213,8 +206,6 @@ mod tests {
             &[
                 "core/fetch.bzl",
                 "core/host.bzl",
-                "core/modules/platform_keys.bzl",
-                "core/platform_table.bzl",
                 "core/private/pins/dx_qt.bzl",
                 "core/private/pins/dx_seven_zip.bzl",
                 "core/seven_zip.bzl",
@@ -257,9 +248,14 @@ mod tests {
                 "core/toolchain_hub.bzl",
             ],
         ),
+        ("swift/private/toolchain/archives.bzl", &["core/fetch.bzl"]),
         (
             "swift/private/toolchain/repos.bzl",
-            &["core/fetch.bzl", "core/host.bzl"],
+            &[
+                "core/fetch.bzl",
+                "core/host.bzl",
+                "swift/private/toolchain/archives.bzl",
+            ],
         ),
         ("terraform/private/provider_repo.bzl", &["core/fetch.bzl"]),
         ("tools/bazelrc/repos.bzl", &[]),

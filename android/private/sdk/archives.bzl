@@ -2,13 +2,8 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell")
-load("//core:platform_table.bzl", "exe_suffix", "platform_key", "platform_name")
 
 ANDROID_NDK_CLANG_VERSION = "18"
-
-NDK_PREBUILT = {host: "toolchains/llvm/prebuilt/" + platform_name(host, "ndk") for host in ["linux_x86_64", "macos_arm64", "macos_x86_64", "windows_arm64", "windows_x86_64"]}
-
-NDK_TOOL_SUFFIX = {host: exe_suffix(platform_key(host)[0] == "windows") for host in NDK_PREBUILT}
 
 NDK_TRIPLES = ["aarch64-linux-android", "x86_64-linux-android"]
 
@@ -32,10 +27,9 @@ NDK_RUNTIME_LIBS = {
     "windows_x86_64": ["bin/libwinpthread-1.dll", "bin/libxml2.dll"],
 }
 
-def ndk_toolchain_build(root, host):
+def ndk_toolchain_build(root, host, prebuilt, suffix):
     """Returns the filegroups a cc toolchain needs from one host's NDK unpacked under root."""
-    prebuilt = root + "/" + NDK_PREBUILT[host]
-    suffix = NDK_TOOL_SUFFIX[host]
+    prebuilt = root + "/" + prebuilt
     lines = []
     for name, tool in [("clang", "clang"), ("ld_lld", "ld.lld"), ("llvm_ar", "llvm-ar"), ("llvm_readelf", "llvm-readelf"), ("llvm_strip", "llvm-strip")]:
         lines.extend([
@@ -80,7 +74,7 @@ def ndk_toolchain_build(root, host):
         ])
     return "\n".join(lines)
 
-def ndk_build(anchor, host):
+def ndk_build(anchor, host, prebuilt, suffix):
     """Returns the BUILD file exposing one host's acquired NDK anchor."""
     return "\n".join([
         "filegroup(",
@@ -95,7 +89,7 @@ def ndk_build(anchor, host):
         '    visibility = ["//visibility:public"],',
         ")",
         "",
-        ndk_toolchain_build("extracted", host),
+        ndk_toolchain_build("extracted", host, prebuilt, suffix),
     ])
 
 def _tool_lines(name, path, data):
@@ -116,11 +110,11 @@ def _tool_lines(name, path, data):
     ])
     return lines
 
-def build_tools_build(anchor, host):
+def build_tools_build(anchor, host, suffix):
     """Returns the BUILD file exposing one host's acquired build-tools archive."""
     lines = []
     for name in ["zipalign", "aapt", "dexdump"]:
-        lines.extend(_tool_lines(name, name + NDK_TOOL_SUFFIX[host], BUILD_TOOLS_LIBS[host]))
+        lines.extend(_tool_lines(name, name + suffix, BUILD_TOOLS_LIBS[host]))
     lines.extend(_tool_lines("apksigner_jar", "lib/apksigner.jar", []))
     lines.extend(_tool_lines("build_tools_anchor", anchor, []))
     return "\n".join(lines)
@@ -142,18 +136,18 @@ def platform_build(anchor):
         "",
     ])
 
-def platform_tools_build(anchor, host):
+def platform_tools_build(anchor, host, suffix):
     """Returns the BUILD file exposing one host's acquired platform-tools archive."""
-    lines = _tool_lines("adb", "adb" + NDK_TOOL_SUFFIX[host], PLATFORM_TOOLS_LIBS[host])
+    lines = _tool_lines("adb", "adb" + suffix, PLATFORM_TOOLS_LIBS[host])
     lines.extend(_tool_lines("platform_tools_anchor", anchor, []))
     return "\n".join(lines)
 
-def emulator_build(anchor, host):
+def emulator_build(anchor, suffix):
     """Returns the BUILD file exposing one host's acquired emulator archive."""
     return "\n".join([
         "filegroup(",
         '    name = "emulator",',
-        '    srcs = ["extracted/emulator%s"],' % NDK_TOOL_SUFFIX[host],
+        '    srcs = ["extracted/emulator%s"],' % suffix,
         '    data = glob(["extracted/**"]),',
         '    visibility = ["//visibility:public"],',
         ")",
@@ -185,11 +179,11 @@ def _acquire(ctx, build):
 
 def acquire_ndk(ctx):
     """Downloads, verifies, and extracts one pinned NDK archive."""
-    return _acquire(ctx, lambda anchor: ndk_build(anchor, ctx.attr.host))
+    return _acquire(ctx, lambda anchor: ndk_build(anchor, ctx.attr.host, ctx.attr.prebuilt, ctx.attr.exe_suffix))
 
 def acquire_build_tools(ctx):
     """Downloads, verifies, and extracts one pinned build-tools archive."""
-    return _acquire(ctx, lambda anchor: build_tools_build(anchor, ctx.attr.host))
+    return _acquire(ctx, lambda anchor: build_tools_build(anchor, ctx.attr.host, ctx.attr.exe_suffix))
 
 def acquire_platform(ctx):
     """Downloads, verifies, and extracts one pinned platform archive."""
@@ -197,11 +191,11 @@ def acquire_platform(ctx):
 
 def acquire_platform_tools(ctx):
     """Downloads, verifies, and extracts one pinned platform-tools archive."""
-    return _acquire(ctx, lambda anchor: platform_tools_build(anchor, ctx.attr.host))
+    return _acquire(ctx, lambda anchor: platform_tools_build(anchor, ctx.attr.host, ctx.attr.exe_suffix))
 
 def acquire_emulator(ctx):
     """Downloads, verifies, and extracts one pinned emulator archive."""
-    return _acquire(ctx, lambda anchor: emulator_build(anchor, ctx.attr.host))
+    return _acquire(ctx, lambda anchor: emulator_build(anchor, ctx.attr.exe_suffix))
 
 NDK_REPOSITORY_ATTRS = {
     "anchor": attr.string(
@@ -220,6 +214,7 @@ NDK_REPOSITORY_ATTRS = {
         doc = "Top-level directory stripped when extracting the archive.",
         mandatory = True,
     ),
+    "exe_suffix": attr.string(doc = "Suffix of the executables in the archive.", values = ["", ".exe"]),
     "license_error": attr.string(doc = "Failure raised when the archive is fetched without its license accepted."),
     "sha256": attr.string(doc = "Expected SHA-256 of the downloaded archive.", mandatory = True),
     "url": attr.string(doc = "Download URL of the archive.", mandatory = True),
@@ -231,8 +226,9 @@ android_ndk_repo = repository_rule(
         "host": attr.string(
             doc = "Execution platform the NDK archive is built for.",
             mandatory = True,
-            values = sorted(NDK_PREBUILT.keys()),
+            values = sorted(NDK_RUNTIME_LIBS.keys()),
         ),
+        "prebuilt": attr.string(doc = "Directory of the host's LLVM prebuilt inside the NDK.", mandatory = True),
     },
 )
 

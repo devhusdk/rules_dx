@@ -184,7 +184,7 @@ def _runtime_from_json(where, value, errors):
     fields["packages"] = packages
     return struct(**fields)
 
-def cell_from_json(name, data, constraints, layout):
+def cell_from_json(name, data, layout):
     """Returns one cell entry decoded from its JSON spec, and one error string per rejected field."""
     errors = []
     where = "cell '" + name + "' spec"
@@ -209,7 +209,6 @@ def cell_from_json(name, data, constraints, layout):
     return struct(
         archives = archives,
         blocker = "",
-        constraints = list(constraints),
         directory = spec["directory"],
         layout = layout,
         needs = needs,
@@ -567,7 +566,7 @@ def _cell_table(ctx):
     if ctx.attr.entry == "":
         return CELLS
     data = json.decode(ctx.attr.entry)
-    entry, errors = cell_from_json(ctx.attr.cell, data["spec"], data["constraints"], LAYOUTS[data["layout"]])
+    entry, errors = cell_from_json(ctx.attr.cell, data["spec"], LAYOUTS[data["layout"]])
     if len(errors) > 0:
         fail("qt: " + "; ".join(errors))
     return effective_cells({ctx.attr.cell: entry})
@@ -661,7 +660,7 @@ qt_cell_repo = repository_rule(
             mandatory = True,
         ),
         "entry": attr.string(
-            doc = "JSON of a consumer cell spec, constraints and layout; empty for a pinned cell.",
+            doc = "JSON of a consumer cell spec and layout; empty for a pinned cell.",
             default = "",
         ),
         "mirror": attr.string(

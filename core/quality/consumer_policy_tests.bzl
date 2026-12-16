@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//core:failure_test.bzl", "failure_test_rule")
-load("//core:platform_key.bzl", "target_has", "target_is_os", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:sources.bzl", "single_target")
 load(
@@ -13,39 +13,13 @@ load(
     _ASPECTS_BY_RESULT = "REAL_ASPECTS_BY_RESULT",
 )
 load("//core/quality/testdata:config_subject.bzl", "config_attr", "config_subject_rule", "config_transition")
+load("//core/quality/testdata:exec_os.bzl", "ExecOsInfo", _exec_os = "exec_os")
 
 visibility(["//core/..."])
 
 CONSUMER_POLICY_CONFIGS = ["consumer_cc_clang_tidy", "consumer_format_off", "default", "generated", "shared"]
 
 POLICY_CONFIG_TEST_CONFIGS = ["consumer_generated", "consumer_python_ruff", "default"]
-
-_ExecOsInfo = provider(
-    doc = "The operating system of the execution platform.",
-    fields = {
-        "windows": "Whether the execution platform runs Windows.",
-        "windows_arm64": "Whether the execution platform runs Windows on arm64.",
-        "macos_x86_64": "Whether the execution platform runs macOS on x86_64.",
-    },
-)
-
-def _exec_os_impl(ctx):
-    windows = target_is_windows(ctx)
-    arm64 = target_has(ctx, ctx.attr._arm64_cpu)
-    macos = target_is_os(ctx, "_macos_os")
-    x86_64 = target_has(ctx, ctx.attr._x86_64_cpu)
-    return [_ExecOsInfo(windows = windows, windows_arm64 = windows and arm64, macos_x86_64 = macos and x86_64)]
-
-_exec_os = rule(
-    implementation = _exec_os_impl,
-    doc = "Reports the operating system of the platform it is built for.",
-    attrs = {
-        "_windows_os": windows_os_attr(),
-        "_arm64_cpu": attr.label(default = "@platforms//cpu:aarch64"),
-        "_macos_os": attr.label(default = "@platforms//os:macos"),
-        "_x86_64_cpu": attr.label(default = "@platforms//cpu:x86_64"),
-    },
-)
 
 def _output_group_names(target, group):
     """Returns the sorted basenames in one output group of a target."""
@@ -75,7 +49,7 @@ def _consumer_policy_impl(ctx):
         for name in _output_group_names(subject, "dx_skips"):
             skips[name] = True
     results = sorted(results)
-    exec_os = ctx.attr.exec_os[_ExecOsInfo]
+    exec_os = ctx.attr.exec_os[ExecOsInfo]
     skipped = ctx.attr.windows_exec_skipped if exec_os.windows else []
     if exec_os.windows_arm64:
         skipped = skipped + ctx.attr.windows_arm64_exec_skipped
@@ -111,7 +85,7 @@ _consumer_policy_test = rule(
             "exec_os": attr.label(
                 cfg = "exec",
                 mandatory = True,
-                providers = [_ExecOsInfo],
+                providers = [ExecOsInfo],
             ),
             "windows_exec_skipped": attr.string_list(
                 doc = "Expected results a Windows execution platform reports as skipped instead.",

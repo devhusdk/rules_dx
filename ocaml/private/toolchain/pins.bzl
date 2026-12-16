@@ -1,6 +1,6 @@
 """Pinned OCaml compiler package identities; the archive data is in pins.json."""
 
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_table.bzl", "platform_constraints")
 load("//core/private/pins:dx_ocaml.bzl", "DATA")
 
 _PINS = DATA

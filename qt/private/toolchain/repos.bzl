@@ -2,7 +2,7 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:hub.bzl", "UNSUPPORTED_TARGET", "render_config_settings", "render_unsupported_target")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_table.bzl", "platform_constraints")
 load("//core:seven_zip.bzl", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_unsupported", "seven_zip_reads_rpm")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(

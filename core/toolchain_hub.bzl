@@ -2,7 +2,7 @@
 
 load("//core/private:toolchain_target.bzl", _toolchain_target = "toolchain_target")
 load(":cell_archive.bzl", "cell_repo")
-load(":platform_key.bzl", "platform_constraints", "platform_key")
+load(":platform_table.bzl", "platform_constraints", "platform_key")
 
 visibility(["//android/...", "//cc/...", "//core/...", "//cuda/...", "//d/...", "//deploy/...", "//elixir/...", "//erlang/...", "//fortran/...", "//haskell/...", "//lua/...", "//msix/...", "//ocaml/...", "//powershell/...", "//python/...", "//qt/...", "//rust/...", "//scala/...", "//swift/...", "//tools/..."])
 

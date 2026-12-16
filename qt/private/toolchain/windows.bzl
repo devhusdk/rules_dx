@@ -1,6 +1,6 @@
 """The Qt cell template both Windows cells share: one release, one set of dependency tables."""
 
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_table.bzl", "platform_constraints")
 load(":layout_windows.bzl", "LAYOUT")
 
 _RELEASE = "6.12.0-0-202609280346"

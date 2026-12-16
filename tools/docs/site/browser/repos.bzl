@@ -2,7 +2,7 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:hub.bzl", "render_config_settings", "render_select")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_table.bzl", "platform_constraints")
 
 _REPOSITORY_PREFIX = "dx_firefox_"
 

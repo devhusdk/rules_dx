@@ -3,7 +3,7 @@
 load("//core:cells.bzl", "unsupported_constraint")
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell")
-load("//core:platform_key.bzl", "exe_suffix", "platform_constraints", "platform_key", "platform_name")
+load("//core:platform_table.bzl", "exe_suffix", "platform_constraints", "platform_key", "platform_name")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/private/pins:dx_android.bzl", "DATA")
 

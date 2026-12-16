@@ -1,0 +1,13 @@
+Upstream: none (not filed yet: replace with the bazelbuild/apple_support pull request once it is open)
+--- a/tools/http_dmg/http_dmg.bzl
++++ b/tools/http_dmg/http_dmg.bzl
+@@ -182,6 +182,9 @@
+         patch_args = ["-p{}".format(repository_ctx.attr.patch_strip)] + repository_ctx.attr.patch_args,
+     )
+ 
++    if hasattr(repository_ctx, "repo_metadata") and (repository_ctx.attr.sha256 or repository_ctx.attr.integrity):
++        return repository_ctx.repo_metadata(reproducible = True)
++
+     # Return reproducibility attributes
+     overrides = {}
+     if not repository_ctx.attr.sha256:

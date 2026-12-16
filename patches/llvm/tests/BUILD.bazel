@@ -107,6 +107,13 @@ glibc_include_order_test(
     target_under_test = "@glibc//:glibc_c_nonshared.static",
 )
 
+glibc_include_order_test(
+    name = "glibc_init_include_order_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = "@glibc//:glibc_Scrt1.object",
+)
+
 crt1_runtime_configuration_test(
     name = "crt1_runtime_configuration_test",
     size = "small",

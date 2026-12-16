@@ -7,17 +7,18 @@ _GlibcCompilesInfo = provider(
     fields = {"compiles": "depset of (repository root, argv) tuples"},
 )
 
-_SOURCE = "/io/fstat64.c"
+_SOURCES = ["/io/fstat64.c", "/csu/init.c"]
+_ATTRS = ["actual", "deps", "src", "srcs"]
 
 def _glibc_compiles_impl(target, ctx):
     own = [
         (target.label.workspace_root, tuple(action.argv))
         for action in target.actions
-        if action.mnemonic == "CppCompile" and any([arg.endswith(_SOURCE) for arg in action.argv])
+        if action.mnemonic == "CppCompile" and any([arg.endswith(source) for arg in action.argv for source in _SOURCES])
     ]
     transitive = [
         dep[_GlibcCompilesInfo].compiles
-        for attr in ["actual", "deps", "src"]
+        for attr in _ATTRS
         for dep in _as_list(getattr(ctx.rule.attr, attr, None))
         if _GlibcCompilesInfo in dep
     ]
@@ -32,7 +33,7 @@ def _as_list(value):
 
 _glibc_compiles = aspect(
     implementation = _glibc_compiles_impl,
-    attr_aspects = ["actual", "deps", "src"],
+    attr_aspects = _ATTRS,
 )
 
 def _flag_values(argv, flag):
@@ -47,7 +48,7 @@ def _flag_values(argv, flag):
 def _glibc_include_order_test_impl(ctx):
     env = analysistest.begin(ctx)
     compiles = analysistest.target_under_test(env)[_GlibcCompilesInfo].compiles.to_list()
-    asserts.true(env, compiles, "no %s compile under the target" % _SOURCE)
+    asserts.true(env, compiles, "no compile of %s under the target" % " or ".join(_SOURCES))
     for root, argv in compiles:
         angled = _flag_values(argv, "-I")
         system = _flag_values(argv, "-isystem")

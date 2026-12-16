@@ -24,7 +24,7 @@ single_version_override(
         "//patches/rules_rs:toolchain_decls_once.patch",
         "//patches/rules_rs:uefi_target_constraint.patch",
         "//patches/rules_rs:bootstrap_toolchain_type.patch",
-        "//patches/rules_rs:clippy_links_rustc_lib.patch",
+        "//patches/rules_rs:preview_tools_link_rustc_lib.patch",
     ],
     version = "0.2.6",
 )

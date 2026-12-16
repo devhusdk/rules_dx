@@ -66,8 +66,13 @@ mod tests {
         ("avro/extensions.bzl", &[]),
         ("bicep/private/registry.bzl", &["core/fetch.bzl"]),
         (
+            "cc/private/toolchain/gcc_repo/archives.bzl",
+            &["core/fetch.bzl"],
+        ),
+        (
             "cc/private/toolchain/gcc_repo/defs.bzl",
             &[
+                "cc/private/toolchain/gcc_repo/archives.bzl",
                 "core/fetch.bzl",
                 "core/private/platform_constraints.bzl",
                 "core/private/toolchain_target.bzl",
@@ -99,12 +104,10 @@ mod tests {
         ),
         ("cuda/private/license.bzl", &[]),
         (
-            "d/private/toolchain/repos.bzl",
+            "d/private/toolchain/archives.bzl",
             &[
-                "core/cell_archive.bzl",
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
-                "core/ghcr.bzl",
                 "core/host.bzl",
                 "core/jammy_runtime.bzl",
                 "core/private/pins/dx_d.bzl",
@@ -130,12 +133,10 @@ mod tests {
             ],
         ),
         (
-            "erlang/private/toolchain/repos.bzl",
+            "erlang/private/toolchain/archives.bzl",
             &[
-                "core/cell_archive.bzl",
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
-                "core/ghcr.bzl",
                 "core/jammy_runtime.bzl",
                 "core/private/pins/dx_erlang.bzl",
                 "core/private/platform_constraints.bzl",
@@ -185,7 +186,7 @@ mod tests {
         ),
         ("perl/private/hub.bzl", &[]),
         ("php/private/coverage/repos.bzl", &["core/fetch.bzl"]),
-        ("php/private/toolchain/repos.bzl", &["core/fetch.bzl"]),
+        ("php/private/toolchain/archives.bzl", &["core/fetch.bzl"]),
         (
             "python/private/interpreters.bzl",
             &[

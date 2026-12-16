@@ -1,3 +1,4 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//php:defs.bzl", "php_library")
 load("//core:cells.bzl", "cell_settings")
 load(":cells.bzl", "PHP_CELLS")
@@ -6,6 +7,7 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "BUILD.bazel",
+    "archives.bzl",
     "cells.bzl",
     "php.bzl",
     "repos.bzl",
@@ -31,4 +33,10 @@ filegroup(
         "version_check.php",
     ],
     visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["archives.bzl"],
+    tags = ["corpus"],
 )

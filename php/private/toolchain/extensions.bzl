@@ -1,8 +1,9 @@
 """Module extension for php/private/toolchain."""
 
 load("//cli/prebuilt:launcher.bzl", "FROM_SOURCE", "native_launcher_repos")
+load(":archives.bzl", "php_archive")
 load(":cells.bzl", "PHP_CELLS")
-load(":repos.bzl", "SOURCES_BUILD", "VERSION_FILE", "phar_build", "php_archive", "runtime_build", "runtime_repository_name")
+load(":repos.bzl", "SOURCES_BUILD", "VERSION_FILE", "phar_build", "runtime_build", "runtime_repository_name")
 
 def _php_impl(mctx):
     pins = json.decode(mctx.read(Label("//php:pins.json")))

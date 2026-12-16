@@ -1,55 +1,9 @@
-"""Hermetic Erlang/OTP acquisition and toolchain registration."""
+"""The Erlang/OTP toolchain hub and cell repository names."""
 
 load("//core:cell_archive.bzl", "cell_repo")
-load("//core:deb_closure.bzl", "deb_closure")
-load("//core:fetch.bzl", "fetch_pin")
-load(
-    ":pins.bzl",
-    "CELLS",
-    "DROPPED_APPLICATIONS",
-    "DROPPED_APPLICATION_DIRS",
-    "DROPPED_PATHS",
-    "ERTS_VERSION",
-    "OTP_RELEASE",
-    "OTP_VERSION",
-    "WINDOWS_DROPPED_PATHS",
-    "runtime_urls",
-)
+load(":pins.bzl", "CELLS")
 
 HUB_NAME = "dx_erlang_toolchains"
-
-CLOSURE_DIR = "dx_closure"
-
-VERSION_FILE = "DX_OTP_VERSION"
-
-BIN_TOOLS = ["ct_run", "dialyzer", "erl_call", "erlc", "escript", "typer"]
-
-BOOT_FILES = ["no_dot_erlang.boot", "start_clean.boot", "start_sasl.boot"]
-
-_OTP_BUILD = """load("@rules_cc//cc:defs.bzl", "cc_library")
-load("@rules_dx//erlang/private/toolchain:otp.bzl", "dx_otp", "erlang_toolchain")
-
-package(default_visibility = ["//visibility:public"])
-
-dx_otp(
-    name = "otp",
-    srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel"]),
-    root = "{version_file}",
-    version = "{version}",
-)
-
-erlang_toolchain(
-    name = "toolchain",
-    otp = ":otp",
-)
-
-cc_library(
-    name = "erl_nif",
-    hdrs = glob(["{include}/*.h"], allow_empty = False),
-    features = ["external_include_paths"],
-    includes = ["{include}"],
-)
-"""
 
 _HUB_NIF = """cc_library(
     name = "erl_nif",
@@ -57,18 +11,6 @@ _HUB_NIF = """cc_library(
     deps = select({deps}),
 )
 """
-
-def nif_include_dir():
-    """Returns the OTP-relative directory that holds erl_nif.h."""
-    return "erts-" + ERTS_VERSION + "/include"
-
-def erts_mismatch_message(expected, found_dirs):
-    """Returns the error for an OTP archive whose erts directory differs from the ERTS_VERSION pin."""
-    found = ", ".join(sorted(found_dirs)) if found_dirs else "none"
-    return (
-        "OTP archive ships no erts-" + expected + " directory (found: " + found + "); " +
-        "set ERTS_VERSION in erlang/private/toolchain/pins.bzl to match the erts-* directory of OTP " + OTP_VERSION
-    )
 
 def nif_header_cases(cells):
     """Returns the hub select cases that map each target cell to its erl_nif header library."""
@@ -97,100 +39,6 @@ erlang_app(
 def cell_repository_name(cell):
     """Returns the repository name one qualified cell is acquired into."""
     return cell_repo(HUB_NAME, cell)
-
-RESTORE_VARIABLE = "DX_ERL_LOADER_RESTORE"
-
-RESTORE_EVAL = 'case os:getenv("' + RESTORE_VARIABLE + '") of false -> ok; "" -> os:unsetenv("LD_LIBRARY_PATH"); Saved -> os:putenv("LD_LIBRARY_PATH", Saved) end.'
-
-def erl_script(source, closure):
-    """Returns the relocatable erl launcher whose loader path covers only the emulator."""
-    marker = "export PROGNAME\n"
-    launch = 'exec "$BINDIR/erlexec" ${1+"$@"}'
-    if marker not in source:
-        fail("erl.src no longer exports PROGNAME")
-    if launch not in source:
-        fail("erl.src no longer execs erlexec")
-    relocated = source.replace("%FINAL_ROOTDIR%", "/nonexistent")
-    if not closure:
-        return relocated
-    loader = RESTORE_VARIABLE + '="${LD_LIBRARY_PATH-}"\nexport ' + RESTORE_VARIABLE + "\n"
-    loader += 'LD_LIBRARY_PATH="$ROOTDIR/' + closure + '/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\nexport LD_LIBRARY_PATH\n'
-    restored = 'exec "$BINDIR/erlexec" -eval \'' + RESTORE_EVAL + '\' ${1+"$@"}'
-    return relocated.replace(marker, marker + loader).replace(launch, restored)
-
-def dropped_application(directory):
-    """Returns whether one lib directory is an application the runtime drops."""
-    return directory.split("-")[0] in DROPPED_APPLICATIONS
-
-def _link(rctx, target, link):
-    rctx.delete(link)
-    rctx.symlink(target, link)
-
-def _install(rctx, closure):
-    erts_bin = "erts-" + ERTS_VERSION + "/bin/"
-    erl = erl_script(rctx.read(erts_bin + "erl.src"), closure)
-    rctx.file(erts_bin + "erl", erl, executable = True)
-    rctx.file("bin/erl", erl, executable = True)
-    for tool in BIN_TOOLS:
-        _link(rctx, erts_bin + tool, "bin/" + tool)
-    release = "releases/" + OTP_RELEASE + "/"
-    for boot in BOOT_FILES:
-        _link(rctx, release + boot, "bin/" + boot)
-    _link(rctx, release + "start_clean.boot", "bin/start.boot")
-    _link(rctx, release + "start_clean.script", "bin/start.script")
-    rctx.file("releases/start_erl.data", ERTS_VERSION + " " + OTP_RELEASE + "\n")
-    rctx.file("releases/RELEASES", rctx.read("releases/RELEASES.src").replace("%ERL_ROOT%/", ""))
-
-def is_windows_cell(cell):
-    """Returns whether a pinned cell runs on Windows."""
-    return "@platforms//os:windows" in cell.exec_compatible_with
-
-def _prune(rctx, windows):
-    for path in DROPPED_PATHS + (WINDOWS_DROPPED_PATHS if windows else []):
-        rctx.delete(path)
-    for app in rctx.path("lib").readdir():
-        if dropped_application(app.basename):
-            rctx.delete(app)
-            continue
-        for sub in DROPPED_APPLICATION_DIRS:
-            rctx.delete(app.get_child(sub))
-
-def _otp_repo_impl(rctx):
-    cell = CELLS[rctx.attr.cell]
-    fetch_pin(rctx, cell, strip_prefix = cell.strip_prefix)
-    if rctx.read("releases/" + OTP_RELEASE + "/OTP_VERSION").strip() != OTP_VERSION:
-        fail("OTP archive is not release " + OTP_VERSION)
-    windows = is_windows_cell(cell)
-    _prune(rctx, windows)
-    if not rctx.path(nif_include_dir() + "/erl_nif.h").exists:
-        found = [p.basename for p in rctx.path(".").readdir() if p.basename.startswith("erts-")]
-        if "erts-" + ERTS_VERSION not in found:
-            fail(erts_mismatch_message(ERTS_VERSION, found))
-        fail("OTP archive ships no " + nif_include_dir() + "/erl_nif.h")
-    if windows:
-        if not rctx.path("bin/erl.exe").exists:
-            fail("OTP archive ships no bin/erl.exe")
-    else:
-        _install(rctx, CLOSURE_DIR if cell.runtime else None)
-    if cell.runtime:
-        deb_closure(rctx, runtime_urls, cell.runtime, CLOSURE_DIR)
-    rctx.file(VERSION_FILE, OTP_VERSION + "\n")
-    rctx.file("REPO.bazel", "")
-    rctx.file("BUILD.bazel", _OTP_BUILD.format(
-        closure = CLOSURE_DIR,
-        version = OTP_VERSION,
-        version_file = VERSION_FILE,
-        include = nif_include_dir(),
-    ))
-    return rctx.repo_metadata(reproducible = True)
-
-otp_repo = repository_rule(
-    implementation = _otp_repo_impl,
-    doc = "Acquires one relocatable OTP tree plus its native runtime closure.",
-    attrs = {
-        "cell": attr.string(mandatory = True, doc = "Qualified host cell."),
-    },
-)
 
 def hub_build():
     """Returns the hub BUILD file: the erl_nif library of the target cell."""

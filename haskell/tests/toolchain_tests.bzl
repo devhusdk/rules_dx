@@ -1,6 +1,6 @@
 """Haskell toolchain pin and settings tests."""
 
-load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
 load("//core/private/pins:dx_haskell.bzl", "DATA")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//haskell/private/toolchain:hub.bzl", "alias_repository", "hub_files")
@@ -9,6 +9,7 @@ load("//haskell/private/toolchain:package_db.bzl", "bindist_path", "glob_matches
 load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "render_deps", "tool_labels")
 load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GLIBC_FLOOR", "MUSL_CELLS", "qualified_cells", "runtime_urls")
 load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "closure_library_dirs", "cross_libdir_moves", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_settings", "host_cxx_library_dirs", "host_path", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "os_libraries", "stub_build", "toolchain_libraries")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 _SETTINGS = """[("C compiler command", "/usr/bin/gcc")
 ,("C compiler flags", "--target=x86_64-linux-gnu")
@@ -353,3 +354,30 @@ ghc_pkg_inputs_test = unittest.make(
     _ghc_pkg_inputs_test_impl,
     toolchains = [_HASKELL_TOOLCHAIN],
 )
+
+def _profiling_inputs(action):
+    return [f.path for f in action.inputs.to_list() if f.extension == "p_hi" or f.basename.endswith("_p.a")]
+
+def _ghc_profiling_inputs_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = actions_with_mnemonic(env, ctx.attr.mnemonic)
+    asserts.true(env, len(actions) > 0, "no %s action" % ctx.attr.mnemonic)
+    asserts.equals(env, [ctx.attr.profiling for _ in actions], [len(_profiling_inputs(a)) > 0 for a in actions])
+    return analysistest.end(env)
+
+_ghc_profiling_inputs_off_test = analysistest.make(
+    _ghc_profiling_inputs_test_impl,
+    attrs = {"mnemonic": attr.string(default = "HaskellBuildLibrary"), "profiling": attr.bool(default = False)},
+)
+
+_ghc_profiling_inputs_on_test = analysistest.make(
+    _ghc_profiling_inputs_test_impl,
+    attrs = {"mnemonic": attr.string(default = "HaskellBuildLibraryProf"), "profiling": attr.bool(default = True)},
+    config_settings = {"//command_line_option:compilation_mode": "dbg"},
+)
+
+def ghc_profiling_inputs_tests(name, target, size, target_compatible_with):
+    """Asserts GHC actions stage the toolchain's profiling files only in dbg mode."""
+    _ghc_profiling_inputs_off_test(name = name + "_off", size = size, target_under_test = target, target_compatible_with = target_compatible_with)
+    _ghc_profiling_inputs_on_test(name = name + "_on", size = size, target_under_test = target, target_compatible_with = target_compatible_with)
+    native.test_suite(name = name, tests = [name + "_off", name + "_on"])

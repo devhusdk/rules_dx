@@ -32,16 +32,26 @@ def _make(flags, static):
 _static_test = _make(["-Ctarget-feature=+crt-static"], True)
 _dynamic_test = _make([], False)
 _disabled_test = _make(["-Ctarget-feature=+crt-static", "-Ctarget-feature=-crt-static"], False)
+_rustc_flags_static_test = _make([], True)
 
 def raw_crt_link_tests(name, bin_src, lib_src, size = "small"):
     """Checks that raw rules_rust binaries, tests and shared libraries link the MSVC CRT that +crt-static picks."""
     rust_binary(name = name + "_bin", srcs = [bin_src], edition = "2024", tags = ["manual"])
     rust_test(name = name + "_test", srcs = [bin_src], edition = "2024", size = size, tags = ["manual"])
     rust_shared_library(name = name + "_shared", srcs = [lib_src], edition = "2024", tags = ["manual"])
+    rust_binary(
+        name = name + "_bin_rustc_flags",
+        srcs = [bin_src],
+        edition = "2024",
+        rustc_flags = ["-Ctarget-feature=+crt-static"],
+        tags = ["manual"],
+    )
     tests = []
     for kind in ["bin", "test", "shared"]:
         for suffix, test in [("static", _static_test), ("dynamic", _dynamic_test), ("disabled", _disabled_test)]:
             test_name = "%s_%s_%s" % (name, kind, suffix)
             test(name = test_name, target_under_test = ":%s_%s" % (name, kind), size = size)
             tests.append(":" + test_name)
+    _rustc_flags_static_test(name = name + "_bin_rustc_flags_static", target_under_test = ":%s_bin_rustc_flags" % name, size = size)
+    tests.append(":%s_bin_rustc_flags_static" % name)
     native.test_suite(name = name, tests = tests)

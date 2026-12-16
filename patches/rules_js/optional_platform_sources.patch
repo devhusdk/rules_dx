@@ -1,0 +1,193 @@
+Upstream: aspect-build/rules_js#3117, aspect-build/rules_js#3118
+diff --git a/npm/extensions.bzl b/npm/extensions.bzl
+index a9843d5..785acd0 100644
+--- a/npm/extensions.bzl
++++ b/npm/extensions.bzl
+@@ -120,6 +120,7 @@ def _or_default(value, default):
+ def _links_attrs_json(i, root_package):
+     attrs = {
+         "bins": _or_default(i.bins, {}),
++        "cpus": _or_default(i.cpus, []),
+         "deps": _or_default(i.deps, {}),
+         "deps_cpus": _or_default(i.deps_cpus, {}),
+         "deps_libcs": _or_default(i.deps_libcs, {}),
+@@ -127,10 +128,12 @@ def _links_attrs_json(i, root_package):
+         "exclude_package_contents": _or_default(i.exclude_package_contents, []),
+         "exclude_package_contents_presets": _or_default(i.exclude_package_contents_presets, ["basic"]),
+         "key": i.package_key,
++        "libcs": _or_default(i.libcs, []),
+         "lifecycle_build_target": bool(i.lifecycle_hooks) or bool(i.custom_postinstall),
+         "lifecycle_hooks_env": _or_default(i.lifecycle_hooks_env, []),
+         "lifecycle_hooks_execution_requirements": _or_default(i.lifecycle_hooks_execution_requirements, ["no-sandbox"]),
+         "lifecycle_hooks_use_default_shell_env": _or_default(i.lifecycle_hooks_use_default_shell_env, False),
++        "oss": _or_default(i.oss, []),
+         "package": i.package,
+         "package_visibility": _or_default(i.package_visibility, ["//visibility:public"]),
+         "replace_package": _or_default(i.replace_package, ""),
+@@ -210,6 +213,9 @@ def _npm_translate_lock_bzlmod(module_ctx, mod, attr, exclude_package_contents_c
+             deps_oss = i.deps_oss,
+             deps_cpus = i.deps_cpus,
+             deps_libcs = i.deps_libcs,
++            oss = i.oss,
++            cpus = i.cpus,
++            libcs = i.libcs,
+             integrity = i.integrity,
+             generate_package_json_bzl = i.is_direct_dep,
+             extract_full_archive = None,
+@@ -267,6 +273,9 @@ def _npm_import_bzlmod(i):
+         deps_oss = None,
+         deps_cpus = None,
+         deps_libcs = None,
++        oss = None,
++        cpus = None,
++        libcs = None,
+         extra_build_content = i.extra_build_content,
+         integrity = i.integrity,
+         lifecycle_hooks = i.lifecycle_hooks,
+diff --git a/npm/private/npm_import.bzl b/npm/private/npm_import.bzl
+index cbd9518..2ef56a0 100644
+--- a/npm/private/npm_import.bzl
++++ b/npm/private/npm_import.bzl
+@@ -72,6 +72,7 @@ def npm_imported_package_store_internal():
+         has_lifecycle_build_target = {has_lifecycle_build_target},
+         has_transitive_closure = {has_transitive_closure},
+         npm_package_target = "{npm_package_target}",
++        npm_package_target_conditions = {npm_package_target_conditions},
+         package_store_name = _PACKAGE_STORE_NAME,
+         lifecycle_hooks_env = {lifecycle_hooks_env},
+         lifecycle_hooks_execution_requirements = {lifecycle_hooks_execution_requirements},
+@@ -95,6 +96,7 @@ def npm_imported_package_store_internal(
+         has_lifecycle_build_target,
+         has_transitive_closure,
+         npm_package_target,
++        npm_package_target_conditions,
+         package_store_name,
+         lifecycle_hooks_env,
+         lifecycle_hooks_execution_requirements,
+@@ -119,6 +121,11 @@ def npm_imported_package_store_internal(
+ 
+     store_target_name = "%s/node_modules/%s" % (utils.package_store_root, package_store_name)
+ 
++    def on_package_platforms(value, default):
++        if npm_package_target_conditions == None:
++            return value
++        return select({Label(condition): value for condition in npm_package_target_conditions} | {"//conditions:default": default})
++
+     # reference target used when referenced by a package with cycles
+     npm_package_store_internal(
+         name = "{}/ref".format(store_target_name),
+@@ -132,7 +139,7 @@ def npm_imported_package_store_internal(
+     # post-lifecycle target with reference deps for use in terminal target with transitive closure
+     npm_package_store_internal(
+         name = "{}/pkg".format(store_target_name),
+-        src = "{}/pkg_lc".format(store_target_name) if has_lifecycle_build_target else npm_package_target,
++        src = on_package_platforms("{}/pkg_lc".format(store_target_name) if has_lifecycle_build_target else npm_package_target, None),
+         key = key,
+         package = package,
+         version = version,
+@@ -144,7 +151,7 @@ def npm_imported_package_store_internal(
+     # package store target with transitive closure of all npm package dependencies
+     npm_package_store_internal(
+         name = store_target_name,
+-        src = None if has_transitive_closure or has_lifecycle_build_target else npm_package_target,
++        src = None if has_transitive_closure or has_lifecycle_build_target else on_package_platforms(npm_package_target, None),
+         key = key,
+         package = package,
+         version = version,
+@@ -220,6 +227,7 @@ def npm_imported_package_store_internal(
+                        "//conditions:default": [],
+                    }),
+             copy_srcs_to_bin = False,
++            target_compatible_with = on_package_platforms([], [Label("@platforms//:incompatible")]),
+             tool = Label("@aspect_rules_js//npm/private/lifecycle/min:bin"),
+             out_dirs = [lifecycle_output_dir],
+             tags = ["manual"],
+@@ -874,9 +882,22 @@ def npm_import_links_defs(name, attr):
+ 
+     public_visibility = ("//visibility:public" in attr.package_visibility)
+ 
++    libcs = pnpm.linux_libcs(attr.libcs)
++    if libcs != None:
++        npm_package_target_conditions = pnpm.to_bazel_libc_constraints(attr.oss, attr.cpus, libcs)
++    elif attr.oss and attr.cpus:
++        npm_package_target_conditions = pnpm.to_bazel_os_cpu_constraints(attr.oss, attr.cpus)
++    elif attr.oss:
++        npm_package_target_conditions = pnpm.to_bazel_os_constraints(attr.oss)
++    elif attr.cpus:
++        npm_package_target_conditions = pnpm.to_bazel_cpu_constraints(attr.cpus)
++    else:
++        npm_package_target_conditions = None
++
+     npm_link_pkg_bzl_vars = dict(
+         deps = _to_deps_attr(deps, deps_oss, deps_cpus, deps_libcs),
+         npm_package_target = npm_package_target,
++        npm_package_target_conditions = "None" if npm_package_target_conditions == None else starlark_codegen_utils.to_list_attr(npm_package_target_conditions, 2),
+         lc_deps = _to_deps_attr(lc_deps, deps_oss, deps_cpus, deps_libcs) if has_lifecycle_build_target else "{}",
+         has_lifecycle_build_target = has_lifecycle_build_target,
+         has_transitive_closure = has_transitive_closure,
+@@ -1242,6 +1263,9 @@ npm_import_links_rule = repository_rule(
+         "deps_oss": attr.string_list_dict(),
+         "deps_cpus": attr.string_list_dict(),
+         "deps_libcs": attr.string_list_dict(),
++        "oss": attr.string_list(),
++        "cpus": attr.string_list(),
++        "libcs": attr.string_list(),
+         "transitive_closure": attr.string_list_dict(doc = "Mapping of package store entry labels to a list of names to reference that package as"),
+     },
+ )
+@@ -1267,6 +1291,9 @@ def npm_import(
+         deps_oss,
+         deps_cpus,
+         deps_libcs,
++        oss,
++        cpus,
++        libcs,
+         extra_build_content,
+         transitive_closure,
+         root_package,
+@@ -1338,6 +1365,9 @@ def npm_import(
+         deps_oss = deps_oss,
+         deps_cpus = deps_cpus,
+         deps_libcs = deps_libcs,
++        oss = oss,
++        cpus = cpus,
++        libcs = libcs,
+         transitive_closure = transitive_closure,
+         lifecycle_build_target = has_lifecycle_hooks or has_custom_postinstall,
+         lifecycle_hooks_env = lifecycle_hooks_env,
+diff --git a/npm/private/npm_translate_lock_helpers.bzl b/npm/private/npm_translate_lock_helpers.bzl
+index ea98bc6..cc4d6bb 100644
+--- a/npm/private/npm_translate_lock_helpers.bzl
++++ b/npm/private/npm_translate_lock_helpers.bzl
+@@ -642,12 +642,17 @@ ERROR: can not apply both `pnpm.patchedDependencies` and `npm_translate_lock(pat
+ 
+         deps_oss, deps_cpus, deps_libcs = _collect_dep_constraints(packages, package_info)
+ 
++        optional_only = package_info["optional"] and not link_packages
++
+         result_pkg = struct(
+             custom_postinstall = custom_postinstall,
+             deps = package_info["dependencies"] | package_info["optional_dependencies"],
+             deps_oss = deps_oss,
+             deps_cpus = deps_cpus,
+             deps_libcs = deps_libcs,
++            oss = package_info["os"] if optional_only else None,
++            cpus = package_info["cpu"] if optional_only else None,
++            libcs = package_info["libc"] if optional_only else None,
+             integrity = integrity,
+             link_packages = link_packages,
+             repo_name = repo_name,
+diff --git a/npm/repositories.bzl b/npm/repositories.bzl
+index 4f0cd28..482079f 100644
+--- a/npm/repositories.bzl
++++ b/npm/repositories.bzl
+@@ -33,6 +33,9 @@ def npm_import(name, package, integrity, version, **kwargs):
+         deps_oss = {},
+         deps_cpus = {},
+         deps_libcs = {},
++        oss = None,
++        cpus = None,
++        libcs = None,
+         extra_build_content = None,
+         transitive_closure = None,
+         root_package = "",

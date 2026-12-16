@@ -6,6 +6,7 @@ exports_files([
     "hub_links_defs.patch",
     "libc_select.patch",
     "manifest_only_runfiles.patch",
+    "optional_platform_sources.patch",
     "windows_shell_runfiles.patch",
 ])
 

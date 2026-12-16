@@ -81,6 +81,74 @@ mod tests {
     }
 
     #[test]
+    fn reports_the_largest_processes_while_memory_is_low() {
+        let dir = dx_test_scratch::tempdir("disk-watch-low-memory");
+        let meminfo = dir.path().join("meminfo");
+        std::fs::write(
+            &meminfo,
+            "MemTotal:       16777216 kB\nMemAvailable:    1048576 kB\nSwapFree:              0 kB\n",
+        )
+        .expect("write meminfo");
+        let pressure = dir.path().join("pressure");
+        std::fs::create_dir_all(&pressure).expect("pressure dir");
+        std::fs::write(
+            pressure.join("memory"),
+            "some avg10=40.00 avg60=20.00 avg300=5.00 total=1\n",
+        )
+        .expect("write pressure");
+        let meminfo = meminfo.display().to_string();
+        let pressure = pressure.display().to_string();
+        let done = watch(
+            &roots(dir.path()),
+            &[
+                ("DX_DISK_WATCH_MEMINFO", &meminfo),
+                ("DX_DISK_WATCH_PRESSURE", &pressure),
+                ("DX_DISK_WATCH_MEM_FLOOR_MB", "2048"),
+                ("DX_DISK_WATCH_POLL_SECONDS", "0.1"),
+                ("DX_DISK_WATCH_FLOOR_GB", "0"),
+            ],
+            &["sleep", "1"],
+        );
+        let out = text(&done);
+        assert_eq!(done.status.code(), Some(0), "{out}");
+        assert_eq!(
+            out.matches(": less than 2048 MB of memory available\n")
+                .count(),
+            1,
+            "{out}"
+        );
+        assert!(
+            out.contains("pressure memory: some avg10=40.00 avg60=20.00 avg300=5.00 total=1\n"),
+            "{out}"
+        );
+        assert!(
+            out.contains("largest processes (RSS MB, pid, command):\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn stays_quiet_while_memory_is_above_the_floor() {
+        let dir = dx_test_scratch::tempdir("disk-watch-enough-memory");
+        let meminfo = dir.path().join("meminfo");
+        std::fs::write(&meminfo, "MemAvailable:    4194304 kB\n").expect("write meminfo");
+        let meminfo = meminfo.display().to_string();
+        let done = watch(
+            &roots(dir.path()),
+            &[
+                ("DX_DISK_WATCH_MEMINFO", &meminfo),
+                ("DX_DISK_WATCH_MEM_FLOOR_MB", "2048"),
+                ("DX_DISK_WATCH_POLL_SECONDS", "0.1"),
+                ("DX_DISK_WATCH_FLOOR_GB", "0"),
+            ],
+            &["sleep", "1"],
+        );
+        let out = text(&done);
+        assert_eq!(done.status.code(), Some(0), "{out}");
+        assert!(!out.contains("of memory available"), "{out}");
+    }
+
+    #[test]
     fn reports_again_while_the_command_runs() {
         let dir = dx_test_scratch::tempdir("disk-watch-every");
         let done = watch(

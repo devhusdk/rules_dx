@@ -1,11 +1,13 @@
 """Analysis tests that the selected compiler decides the toolchain env of a native sdist build."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@rules_py//py/private:transitions.bzl", "python_transition")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
 _COMPILER = str(Label("//cc:compiler"))
 _DEP_GROUP = str(Label("@rules_py//uv/private/constraints/dep_group:dep_group"))
+_BASELINE = str(Label("@rules_py//uv/private/constraints/dep_group:baseline"))
 _FLAGS = ["CFLAGS", "LDSHAREDFLAGS"]
 
 def _host_paths(value):
@@ -34,6 +36,8 @@ def _llvm_impl(ctx):
         for name, value in action.env.items():
             asserts.false(env, "dx_gcc" in value, "GCC path in " + name)
         _common(env, action)
+        venv = ctx.attr.venv_whl[0][DefaultInfo].files.to_list()[0].root.path
+        asserts.equals(env, venv, action.outputs.to_list()[0].root.path, "sdist build forks from the py_venv configuration")
     return analysistest.end(env)
 
 def _xcode_impl(ctx):
@@ -59,16 +63,22 @@ def _gcc_impl(ctx):
         _common(env, action)
     return analysistest.end(env)
 
-_llvm_test = analysistest.make(_llvm_impl, config_settings = {_COMPILER: "llvm", _DEP_GROUP: "sdist-native"})
-_gcc_test = analysistest.make(_gcc_impl, config_settings = {_COMPILER: "gcc", _DEP_GROUP: "sdist-native"})
-_xcode_test = analysistest.make(_xcode_impl, config_settings = {_DEP_GROUP: "sdist-native"})
+_VENV_ATTRS = {
+    "dep_group": attr.string(default = "sdist-native"),
+    "python_version": attr.string(),
+    "venv_whl": attr.label(mandatory = True, cfg = python_transition, doc = "The wheel as a py_venv of dep_group configures it."),
+}
+
+_llvm_test = analysistest.make(_llvm_impl, attrs = _VENV_ATTRS, config_settings = {_COMPILER: "llvm", _DEP_GROUP: "sdist-native", _BASELINE: ""})
+_gcc_test = analysistest.make(_gcc_impl, config_settings = {_COMPILER: "gcc", _DEP_GROUP: "sdist-native", _BASELINE: ""})
+_xcode_test = analysistest.make(_xcode_impl, config_settings = {_DEP_GROUP: "sdist-native", _BASELINE: ""})
 
 def sdist_action_tests(name, target):
     """Asserts the toolchain env of the native sdist build under each compiler."""
     tests = []
     linux = platform_constraints("linux_x86_64")
     macos = platform_constraints("macos_arm64")
-    for compiler, rule, constraints in [("llvm", _llvm_test, linux), ("gcc", _gcc_test, linux), ("xcode_macos", _xcode_test, macos)]:
+    for compiler, rule, constraints, attrs in [("llvm", _llvm_test, linux, {"venv_whl": target}), ("gcc", _gcc_test, linux, {}), ("xcode_macos", _xcode_test, macos, {})]:
         test = "%s_%s" % (name, compiler)
         rule(
             name = test,
@@ -76,6 +86,7 @@ def sdist_action_tests(name, target):
             testonly = True,
             target_compatible_with = constraints,
             target_under_test = target,
+            **attrs
         )
         tests.append(test)
     native.test_suite(name = name, tests = tests, testonly = True)

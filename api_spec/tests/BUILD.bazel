@@ -11,7 +11,7 @@ load("//python:defs.bzl", "python_test")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//typescript:defs.bzl", "typescript_library", "typescript_test")
-load(":codegen_tests.bzl", "go_client_action_test")
+load(":codegen_tests.bzl", "go_client_action_test", "python_client_config_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -141,6 +141,13 @@ codegen_shard_argv_test(
         "--output",
     ],
     output = "api_spec/tests/petstore_py.dxcodegen.pb",
+    target_under_test = ":petstore_py",
+)
+
+python_client_config_test(
+    name = "petstore_py_config_test",
+    size = "small",
+    reference = ":petstore_py",
     target_under_test = ":petstore_py",
 )
 

@@ -25,3 +25,21 @@ go_client_action_test = analysistest.make(
         "expected": attr.string_dict(mandatory = True, doc = "Generator flags and the value each must carry."),
     },
 )
+
+def _python_client_config_impl(ctx):
+    env = analysistest.begin(ctx)
+    got = analysistest.target_under_test(env)[DefaultInfo].files.to_list()[0].root.path
+    want = ctx.attr.reference[DefaultInfo].files.to_list()[0].root.path
+    asserts.equals(env, want, got, "the client forks the configuration of a dep_group consumer")
+    return analysistest.end(env)
+
+python_client_config_test = analysistest.make(
+    _python_client_config_impl,
+    attrs = {
+        "reference": attr.label(mandatory = True, doc = "The client in the configuration of the test."),
+    },
+    config_settings = {
+        str(Label("@rules_py//uv/private/constraints/dep_group:dep_group")): "dx-python-tools",
+        str(Label("@rules_py//uv/private/constraints/dep_group:baseline")): "",
+    },
+)

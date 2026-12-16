@@ -47,6 +47,13 @@ impl Host {
         Self::new(vars, env::current_exe().ok())
     }
 
+    /// This host with no executable, for keys a dx rebuild must not move.
+    #[inline]
+    #[must_use]
+    pub fn without_executable(self) -> Self {
+        Self { exe: None, ..self }
+    }
+
     fn home(&self) -> Option<PathBuf> {
         dx_host_env::home_path_with(|name| self.var(name))
     }
@@ -350,6 +357,22 @@ mod tests {
             fixture.key_running(workspace, &[], &other.path().join("dx")),
             base
         );
+    }
+
+    #[test]
+    fn a_host_without_its_executable_keys_alike_for_every_dx_build() {
+        let fixture = Fixture::new();
+        let other = dx_test_scratch::tempdir("dx-plan-stamp-key-");
+        write(other.path(), "dx", "dx 2\n").unwrap();
+        let key = |exe: PathBuf| {
+            let vars = vec![("PATH".to_owned(), fixture.bin.path().display().to_string())];
+            let host = Host::new(vars, Some(exe)).without_executable();
+            environment(fixture.workspace.path(), &[], &host).unwrap()
+        };
+        let base = key(fixture.bin.path().join("dx"));
+        assert_eq!(key(other.path().join("dx")), base);
+        write(fixture.bin.path(), "bazel", "bazel 2\n").unwrap();
+        assert_ne!(key(other.path().join("dx")), base);
     }
 
     #[test]

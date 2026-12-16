@@ -4,7 +4,7 @@ use crate::resolve::RuleGraph;
 use crate::resolve::repository_query::with_repository_options;
 use crate::resolve::rule_graph;
 use dx_test_scratch::write_settled as write;
-use dx_testing::cli::{graph_rule, graph_stdout};
+use dx_testing::cli::{graph_rule, graph_stdout, strings};
 
 fn graph_argv() -> Vec<String> {
     rule_graph::query_argv(Path::new("/w"), &[])
@@ -645,8 +645,8 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
     ]);
     let fake = FakeQuery::new(vec![
         partial(&listed, &stderr),
-        FakeQuery::ok(r#"{"x": "+ext+x", "y": "y+", "m": "m+"}"#),
         FakeQuery::ok(&format!("{definition}\n{sibling}\n")),
+        FakeQuery::ok(r#"{"x": "+ext+x", "y": "y+", "m": "m+"}"#),
         FakeQuery::failed("ERROR: still unavailable on this host\n"),
         partial(&listed, &stderr),
         FakeQuery::ok(&lines(&[
@@ -659,7 +659,7 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
     let graph = RuleGraph::load(root, &query, &[]).expect("partial graph loads");
     let expressions = fake.expressions();
     assert_eq!(expressions.len(), 7, "{expressions:?}");
-    assert_eq!(expressions[1], "");
+    assert_eq!(expressions[2], "");
     let fetch = &fake.calls()[3].0;
     assert!(fetch.contains(&"fetch".to_owned()), "{fetch:?}");
     assert!(!fetch.contains(&"--repository_disable_download".to_owned()));
@@ -693,6 +693,75 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
 }
 
 #[test]
+fn the_main_mapping_call_also_maps_the_module_repos_the_completion_misses() {
+    let definition = serde_json::json!({
+        "canonicalName": "+ext+x",
+        "attribute": [{"name": "deps", "type": "LABEL_LIST", "stringListValue": ["@@y+//:dep"]}],
+    });
+    let module = serde_json::json!({"canonicalName": "m+"});
+    let main = r#"{"x": "+ext+x", "y": "y+", "m": "m+"}"#;
+    let mapped = r#"{"": "", "dep": "y+", "m": "m+"}"#;
+    let listed = lines(&[
+        ("//pkg:a", &["@x//:lib", "//pkg:a.py"]),
+        ("//pkg:c", &["@m//:lib"]),
+    ]);
+    let load = |batched: bool| {
+        let scratch = workspace();
+        let root = scratch.path();
+        let stderr = format!(
+            "ERROR: {0}/pkg/BUILD.bazel:1:1: no such package '@@+ext+x//': download is disabled\n\
+             ERROR: {0}/pkg/BUILD.bazel:2:1: no such package '@@m+//': download is disabled\n",
+            root.display()
+        );
+        let mut outputs = vec![partial(&listed, &stderr)];
+        if batched {
+            outputs.extend([
+                FakeQuery::ok(&format!("{definition}\n{module}\n")),
+                FakeQuery::ok(&format!("{main}\n{mapped}\n")),
+            ]);
+        } else {
+            outputs.extend([
+                FakeQuery::ok(&format!("{definition}\n")),
+                FakeQuery::ok(main),
+            ]);
+        }
+        outputs.extend([
+            FakeQuery::failed("ERROR: still unavailable on this host\n"),
+            partial(&listed, &stderr),
+            FakeQuery::ok(&lines(&[("@y//:dep", &["//other:b.py"])])),
+        ]);
+        if !batched {
+            outputs.push(FakeQuery::ok(&format!("{mapped}\n")));
+        }
+        let fake = FakeQuery::new(outputs);
+        let query = PersistentGraphQuery::new(&fake);
+        let graph = RuleGraph::load(root, &query, &[]).expect("graph loads");
+        assert!(
+            graph
+                .affected(&["@@y+//:BUILD".to_owned()])
+                .contains(&"//pkg:c".to_owned())
+        );
+        let records = query
+            .served_graph()
+            .and_then(|served| Seed::unpack(&served.body).map(|seed| seed.records.to_vec()));
+        let mapping: Vec<Vec<String>> = fake
+            .calls()
+            .into_iter()
+            .map(|(argv, _)| argv)
+            .filter(|argv| argv.contains(&"dump_repo_mapping".to_owned()))
+            .collect();
+        (records, mapping)
+    };
+    let (alone, alone_mapping) = load(false);
+    let (batched, batched_mapping) = load(true);
+    assert!(alone.is_some());
+    assert_eq!(batched, alone);
+    assert_eq!(alone_mapping.len(), 2, "{alone_mapping:#?}");
+    assert_eq!(batched_mapping.len(), 1, "{batched_mapping:#?}");
+    assert!(batched_mapping[0].ends_with(&strings(&["dump_repo_mapping", "", "m+"])));
+}
+
+#[test]
 fn after_the_host_fetch_only_what_the_first_query_missed_is_queried_again() {
     let scratch = workspace();
     let root = scratch.path();
@@ -717,11 +786,11 @@ fn after_the_host_fetch_only_what_the_first_query_missed_is_queried_again() {
     ];
     let fake = FakeQuery::new(vec![
         partial(&lines(&first), &stderr),
-        FakeQuery::ok(r#"{"x": "+ext+x", "y": "y+"}"#),
         FakeQuery::ok(&format!(
             "{}\n",
             serde_json::json!({"canonicalName": "+ext+x"})
         )),
+        FakeQuery::ok(r#"{"x": "+ext+x", "y": "y+"}"#),
         FakeQuery::ok(""),
         partial(&lines(&reached), &broken),
     ]);
@@ -783,7 +852,7 @@ fn the_unfetched_completion_reuses_the_module_reads_of_the_baseline() {
             "ERROR: {}/pkg/BUILD.bazel:1:1: no such package '@@+ext+x//': download is disabled\n",
             root.display()
         );
-        let mut outputs = vec![partial(&used, &stderr), mapping.clone(), repos.clone()];
+        let mut outputs = vec![partial(&used, &stderr), repos.clone(), mapping.clone()];
         if baseline {
             outputs.rotate_left(1);
         }
@@ -865,8 +934,8 @@ fn the_host_fetch_carries_the_run_build_options_and_the_query_options() {
     let definition = serde_json::json!({"canonicalName": "+ext+x"});
     let fake = FakeQuery::new(vec![
         partial(&used, &stderr),
-        FakeQuery::ok(r#"{"x": "+ext+x"}"#),
         FakeQuery::ok(&format!("{definition}\n")),
+        FakeQuery::ok(r#"{"x": "+ext+x"}"#),
         FakeQuery::ok(""),
         FakeQuery::ok(&lines(&[
             ("//pkg:a", &["@x//:lib", "//pkg:a.py"]),

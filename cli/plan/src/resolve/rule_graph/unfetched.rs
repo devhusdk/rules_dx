@@ -54,7 +54,7 @@ impl ModuleReads {
         };
         if result.code == Some(0i32)
             && argv.iter().any(|arg| arg == "mod")
-            && (read(&MAIN_MAPPING) || read(&ALL_REPOS))
+            && (argv.windows(2).any(|pair| pair == MAIN_MAPPING) || read(&ALL_REPOS))
         {
             self.0.borrow_mut().push(ModuleRead {
                 argv: argv.to_vec(),
@@ -81,6 +81,35 @@ struct Definitions {
     apparent: HashMap<String, Vec<String>>,
     canonical: HashMap<String, String>,
     labels: HashMap<String, Vec<String>>,
+    modules: HashMap<String, Vec<String>>,
+}
+
+/// The `bazel mod` command that maps the main repo, then each module repo among `repos` in order.
+pub(crate) fn mapping_command<'repo>(repos: impl IntoIterator<Item = &'repo str>) -> Vec<String> {
+    let modules: BTreeSet<&str> = repos
+        .into_iter()
+        .filter(|repo| !repo.is_empty() && is_module(repo))
+        .collect();
+    MAIN_MAPPING
+        .into_iter()
+        .chain(modules)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn module_deps(repo: &str, line: &str) -> Option<Vec<String>> {
+    let Ok(Value::Object(mapping)) = serde_json::from_str::<Value>(line) else {
+        return None;
+    };
+    let mut deps: Vec<String> = mapping
+        .values()
+        .filter_map(Value::as_str)
+        .filter(|dep| !dep.is_empty() && *dep != repo)
+        .map(|dep| format!("@@{dep}//:BUILD"))
+        .collect();
+    deps.sort_unstable();
+    deps.dedup();
+    Some(deps)
 }
 
 impl Definitions {
@@ -220,26 +249,9 @@ fn definitions(
     options: &[String],
     cwd: &Path,
 ) -> io::Result<Option<Definitions>> {
-    let Some(mapping) = mod_output(runner, reads, head, options, &MAIN_MAPPING, cwd)? else {
-        return Ok(None);
-    };
     let Some(repos) = mod_output(runner, reads, head, options, &ALL_REPOS, cwd)? else {
         return Ok(None);
     };
-    let Ok(Value::Object(mapping)) = serde_json::from_str::<Value>(&mapping) else {
-        return Ok(None);
-    };
-    let mut canonical: HashMap<String, String> = HashMap::new();
-    let mut apparent: HashMap<String, Vec<String>> = HashMap::new();
-    for (name, repo) in mapping {
-        if let Some(repo) = repo.as_str() {
-            apparent
-                .entry(repo.to_owned())
-                .or_default()
-                .push(name.clone());
-            let _previous = canonical.insert(name, repo.to_owned());
-        }
-    }
     let mut labels = HashMap::new();
     for line in repos.lines().filter(|line| !line.trim().is_empty()) {
         let Ok(repo) = serde_json::from_str::<Value>(line) else {
@@ -264,10 +276,38 @@ fn definitions(
         );
         let _previous = labels.insert(name.to_owned(), found);
     }
+    let command = mapping_command(labels.keys().map(String::as_str));
+    let command: Vec<&str> = command.iter().map(String::as_str).collect();
+    let Some(mapping) = mod_output(runner, reads, head, options, &command, cwd)? else {
+        return Ok(None);
+    };
+    let mut lines = mapping.lines();
+    let Some(Ok(Value::Object(main))) = lines.next().map(serde_json::from_str::<Value>) else {
+        return Ok(None);
+    };
+    let mut canonical: HashMap<String, String> = HashMap::new();
+    let mut apparent: HashMap<String, Vec<String>> = HashMap::new();
+    for (name, repo) in main {
+        if let Some(repo) = repo.as_str() {
+            apparent
+                .entry(repo.to_owned())
+                .or_default()
+                .push(name.clone());
+            let _previous = canonical.insert(name, repo.to_owned());
+        }
+    }
+    let modules = command
+        .get(MAIN_MAPPING.len()..)
+        .unwrap_or_default()
+        .iter()
+        .zip(lines)
+        .filter_map(|(repo, line)| Some(((*repo).to_owned(), module_deps(repo, line)?)))
+        .collect();
     Ok(Some(Definitions {
         apparent,
         canonical,
         labels,
+        modules,
     }))
 }
 
@@ -291,20 +331,7 @@ fn module_mappings(
     Ok(repos
         .iter()
         .zip(text.lines())
-        .filter_map(|(repo, line)| {
-            let Ok(Value::Object(mapping)) = serde_json::from_str::<Value>(line) else {
-                return None;
-            };
-            let mut deps: Vec<String> = mapping
-                .values()
-                .filter_map(Value::as_str)
-                .filter(|dep| !dep.is_empty() && dep != repo)
-                .map(|dep| format!("@@{dep}//:BUILD"))
-                .collect();
-            deps.sort_unstable();
-            deps.dedup();
-            Some(((*repo).clone(), deps))
-        })
+        .filter_map(|(repo, line)| Some(((*repo).clone(), module_deps(repo, line)?)))
         .collect())
 }
 
@@ -537,16 +564,21 @@ pub(crate) fn complete(
         .iter()
         .filter(|repo| !known.repos.contains(*repo) && known.referenced.contains_key(*repo))
         .collect();
-    let modules: Vec<&String> = missing
+    let unmapped: Vec<&String> = missing
         .iter()
         .copied()
-        .filter(|repo| is_module(repo))
+        .filter(|repo| is_module(repo) && !defs.modules.contains_key(*repo))
         .collect();
-    let mapped = if modules.is_empty() {
+    let mut mapped = if unmapped.is_empty() {
         HashMap::new()
     } else {
-        module_mappings(runner, reads, head, &options, cwd, &modules)?
+        module_mappings(runner, reads, head, &options, cwd, &unmapped)?
     };
+    mapped.extend(
+        missing
+            .iter()
+            .filter_map(|repo| Some(((*repo).clone(), defs.modules.get(*repo)?.clone()))),
+    );
     for repo in &missing {
         let mut inputs = defs.named_by(repo);
         inputs.extend(mapped.get(*repo).into_iter().flatten().cloned());

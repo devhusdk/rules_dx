@@ -1,4 +1,4 @@
-Upstream: bazelbuild/rules_rust#4604
+Upstream: hermeticbuild/rules_rust#175, hermeticbuild/rules_rust#174, bazelbuild/rules_rust#4607, bazelbuild/rules_rust#4604
 --- a/rust/private/toolchain.bzl
 +++ b/rust/private/toolchain.bzl
 @@ -266,14 +266,10 @@

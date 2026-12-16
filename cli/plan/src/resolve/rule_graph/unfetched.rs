@@ -397,69 +397,185 @@ pub(crate) fn fetch_stale(
     let Some(head) = launcher_head(argv).filter(|_| !stale.is_empty()) else {
         return Ok(false);
     };
-    fetch_repos(runner, head, build_options, cwd, &stale)?;
+    drop(fetch_repos(runner, head, build_options, cwd, &stale)?);
     Ok(true)
 }
 
-/// Fetches the dangling repo links among the repos `wanted` names, skipping links whose fetch failed before.
-pub(crate) fn fetch_dangling(
-    runner: &dyn QueryRunner,
-    reads: &ModuleReads,
-    argv: &[String],
-    build_options: &[String],
-    cwd: &Path,
-    wanted: &dyn Fn() -> BTreeSet<String>,
-) -> io::Result<()> {
-    let Some(head) = launcher_head(argv) else {
-        return Ok(());
-    };
-    let mut info = head.to_vec();
-    info.extend(["info".to_owned(), "output_base".to_owned()]);
-    let base = runner.run_info(&info, cwd)?;
-    let stdout = String::from_utf8_lossy(&base.stdout);
-    let output_base = Path::new(stdout.trim());
-    if base.code != Some(0i32) || !output_base.is_absolute() {
-        return Ok(());
+/// Repo links of an output base whose repo contents cache entry may be gone.
+pub(crate) struct DanglingRepos<'argv> {
+    head: &'argv [String],
+    external: PathBuf,
+}
+
+impl<'argv> DanglingRepos<'argv> {
+    /// The external repo links of the output base `argv` queries, or `None` when Bazel names none.
+    pub(crate) fn locate(
+        runner: &dyn QueryRunner,
+        argv: &'argv [String],
+        cwd: &Path,
+    ) -> io::Result<Option<Self>> {
+        let Some(head) = launcher_head(argv) else {
+            return Ok(None);
+        };
+        let mut info = head.to_vec();
+        info.extend(["info".to_owned(), "output_base".to_owned()]);
+        let base = runner.run_info(&info, cwd)?;
+        let stdout = String::from_utf8_lossy(&base.stdout);
+        let output_base = Path::new(stdout.trim());
+        Ok(
+            (base.code == Some(0i32) && output_base.is_absolute()).then(|| Self {
+                head,
+                external: output_base.join("external"),
+            }),
+        )
     }
-    let external = output_base.join("external");
-    let dangling = dangling_links(&external);
-    if dangling.is_empty() {
-        return Ok(());
+
+    /// Fetches the dangling links among the repos `wanted` names, skipping links that cannot be fetched.
+    pub(crate) fn prefetch(
+        &self,
+        runner: &dyn QueryRunner,
+        reads: &ModuleReads,
+        build_options: &[String],
+        cwd: &Path,
+        wanted: &dyn Fn() -> BTreeSet<String>,
+    ) -> io::Result<()> {
+        let dangling = dangling_links(&self.external);
+        if dangling.is_empty() {
+            return Ok(());
+        }
+        let memo = FailedFetches::read(cwd);
+        let open: BTreeMap<&str, &String> = dangling
+            .difference(&memo.links)
+            .filter_map(|link| Some((link.split_once('\t')?.0, link)))
+            .collect();
+        if open.is_empty() {
+            return Ok(());
+        }
+        let fetch = wanted_links(
+            runner,
+            reads,
+            self.head,
+            build_options,
+            cwd,
+            &wanted(),
+            &open,
+        )?;
+        self.fetch(runner, build_options, cwd, memo, &fetch)
     }
-    let memo = state::local_dir(cwd).join(RULE_GRAPH).join(FAILED_FETCHES);
-    let previous: BTreeSet<String> = fs::read_to_string(&memo)
-        .unwrap_or_default()
-        .lines()
-        .map(str::to_owned)
-        .collect();
-    let mut failed: BTreeSet<String> = previous.intersection(&dangling).cloned().collect();
-    let open: BTreeMap<&str, &String> = dangling
-        .difference(&failed)
-        .filter_map(|link| Some((link.split_once('\t')?.0, link)))
-        .collect();
-    let fetch = if open.is_empty() {
-        BTreeSet::new()
-    } else {
-        wanted_links(runner, reads, head, build_options, cwd, &wanted(), &open)?
-    };
-    if !fetch.is_empty() {
-        let repos: BTreeSet<String> = fetch
+
+    /// Fetches the dangling repos `stderr` reports missing that are not in `tried`, and reports whether any were.
+    pub(crate) fn refetch(
+        &self,
+        runner: &dyn QueryRunner,
+        build_options: &[String],
+        cwd: &Path,
+        stderr: &[u8],
+        tried: &mut BTreeSet<String>,
+    ) -> io::Result<bool> {
+        let reported: BTreeSet<String> = unfetched_repos(&String::from_utf8_lossy(stderr))
+            .difference(tried)
+            .cloned()
+            .collect();
+        if reported.is_empty() {
+            return Ok(false);
+        }
+        tried.extend(reported.iter().cloned());
+        let memo = FailedFetches::read(cwd);
+        let fetch: BTreeSet<String> = dangling_links(&self.external)
+            .difference(&memo.links)
+            .filter(|link| {
+                link.split_once('\t')
+                    .is_some_and(|(repo, _)| reported.contains(repo))
+            })
+            .cloned()
+            .collect();
+        if fetch.is_empty() {
+            return Ok(false);
+        }
+        self.fetch(runner, build_options, cwd, memo, &fetch)?;
+        Ok(true)
+    }
+
+    fn fetch(
+        &self,
+        runner: &dyn QueryRunner,
+        build_options: &[String],
+        cwd: &Path,
+        memo: FailedFetches,
+        links: &BTreeSet<String>,
+    ) -> io::Result<()> {
+        if links.is_empty() {
+            return Ok(());
+        }
+        let repos: BTreeSet<String> = links
             .iter()
             .filter_map(|link| link.split_once('\t').map(|(repo, _)| repo.to_owned()))
             .collect();
-        fetch_repos(runner, head, build_options, cwd, &repos)?;
-        let still = dangling_links(&external);
-        failed.extend(fetch.into_iter().filter(|link| still.contains(link)));
+        let result = fetch_repos(runner, self.head, build_options, cwd, &repos)?;
+        let undefined = undefined_repos(&String::from_utf8_lossy(&result.stderr));
+        let still = dangling_links(&self.external);
+        let mut failed: BTreeSet<String> = memo.links.intersection(&still).cloned().collect();
+        failed.extend(
+            links
+                .iter()
+                .filter(|link| {
+                    still.contains(*link)
+                        && link
+                            .split_once('\t')
+                            .is_some_and(|(repo, _)| undefined.contains(repo))
+                })
+                .cloned(),
+        );
+        memo.keep(&failed);
+        Ok(())
     }
-    if failed != previous {
-        let text: String = failed
-            .iter()
-            .flat_map(|link| [link.as_str(), "\n"])
+}
+
+/// Dangling links whose fetch failed because the current module resolution does not define their repo.
+struct FailedFetches {
+    path: PathBuf,
+    key: String,
+    links: BTreeSet<String>,
+}
+
+impl FailedFetches {
+    fn read(cwd: &Path) -> Self {
+        let lock = fs::read(cwd.join("MODULE.bazel.lock")).unwrap_or_default();
+        let key = format!("lock {}", dx_digest::sha256_hex(&lock));
+        let path = state::local_dir(cwd).join(RULE_GRAPH).join(FAILED_FETCHES);
+        let text = fs::read_to_string(&path).unwrap_or_default();
+        let mut rows = text.lines();
+        let links = if rows.next() == Some(key.as_str()) {
+            rows.map(str::to_owned).collect()
+        } else {
+            BTreeSet::new()
+        };
+        Self { path, key, links }
+    }
+
+    fn keep(self, failed: &BTreeSet<String>) {
+        if *failed == self.links {
+            return;
+        }
+        let text: String = std::iter::once(self.key.as_str())
+            .chain(failed.iter().map(String::as_str))
+            .flat_map(|line| [line, "\n"])
             .collect();
-        let written = memo.parent().map_or(Ok(()), fs::create_dir_all);
-        drop(written.and_then(|()| dx_atomic_fs::write_atomic(&memo, text.as_bytes())));
+        let written = self.path.parent().map_or(Ok(()), fs::create_dir_all);
+        drop(written.and_then(|()| dx_atomic_fs::write_atomic(&self.path, text.as_bytes())));
     }
-    Ok(())
+}
+
+/// Repos a fetch reports the module resolution does not define.
+fn undefined_repos(stderr: &str) -> BTreeSet<String> {
+    stderr
+        .lines()
+        .filter(|line| line.starts_with("ERROR: "))
+        .flat_map(|line| line.split("Repository '@@").skip(1))
+        .filter_map(|tail| tail.split_once("' is not defined").map(|(repo, _)| repo))
+        .filter(|repo| !repo.is_empty() && !repo.contains('\''))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The links in `open` of the repos `names` refers to, resolving apparent names in the main repo.
@@ -542,15 +658,14 @@ fn fetch_repos(
     build_options: &[String],
     cwd: &Path,
     repos: &BTreeSet<String>,
-) -> io::Result<()> {
+) -> io::Result<QueryResult> {
     let mut fetch = head.to_vec();
     fetch.push("fetch".to_owned());
     fetch.extend(build_options.iter().cloned());
     fetch.extend(crate::plan::shared_settings("fetch"));
     fetch.push("--keep_going".to_owned());
     fetch.extend(repos.iter().map(|repo| format!("--repo=@@{repo}")));
-    drop(runner.run_query(&fetch, cwd)?);
-    Ok(())
+    runner.run_query(&fetch, cwd)
 }
 
 pub(crate) fn host_fetch_argv(

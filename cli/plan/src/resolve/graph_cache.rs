@@ -10,7 +10,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use super::changed::module_overrides;
 use super::module_scan::ModuleScan;
 use super::rule_graph::{
-    Completed, GraphTiming, ModuleReads, ON_DISK, compact, complete, fetch_dangling, fetch_stale,
+    Completed, DanglingRepos, GraphTiming, ModuleReads, ON_DISK, compact, complete, fetch_stale,
     full_graph_argv, is_graph_query, package_errors, packages_argv, reached_packages, record_names,
     splice,
 };
@@ -426,8 +426,24 @@ impl PersistentGraphQuery<'_> {
         let graph = file(&loads_query(&format!("deps({roots})")))?;
         let mut query = packages_argv(argv, graph.path());
         query.extend(ON_DISK.map(str::to_owned));
-        fetch_dangling(self.inner, reads, argv, &self.build_options, cwd, wanted)?;
-        let first = self.inner.run_query(&query, cwd)?;
+        let dangling = DanglingRepos::locate(self.inner, argv, cwd)?;
+        if let Some(links) = &dangling {
+            links.prefetch(self.inner, reads, &self.build_options, cwd, wanted)?;
+        }
+        let mut first = self.inner.run_query(&query, cwd)?;
+        let mut tried = BTreeSet::new();
+        while first.code != Some(0i32)
+            && let Some(links) = &dangling
+            && links.refetch(
+                self.inner,
+                &self.build_options,
+                cwd,
+                &first.stderr,
+                &mut tried,
+            )?
+        {
+            first = self.inner.run_query(&query, cwd)?;
+        }
         if !matches!(first.code, Some(0i32 | KEEP_GOING_PARTIAL))
             && String::from_utf8_lossy(&first.stderr).contains(NOT_ON_DISK)
         {

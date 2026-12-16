@@ -28,7 +28,7 @@ pub(crate) use scope::{apparent_repo_matches, is_pattern};
 pub(crate) use splice::{reached_packages, record_names, splice};
 pub use unfetched::GraphTiming;
 pub(crate) use unfetched::{
-    Completed, ModuleReads, ON_DISK, complete, fetch_dangling, fetch_stale, host_fetch_argv,
+    Completed, DanglingRepos, ModuleReads, ON_DISK, complete, fetch_stale, host_fetch_argv,
     mapping_command,
 };
 pub(crate) use unloaded::package_errors;

@@ -956,18 +956,17 @@ fn a_dangling_repo_the_query_does_not_reach_is_not_fetched() {
 }
 
 #[test]
-fn a_repo_whose_fetch_failed_is_fetched_again_only_once_its_link_changes() {
+fn an_undefined_repo_is_fetched_again_only_once_its_link_changes() {
     let scratch = workspace();
     let root = scratch.path();
     let seed = reaching_seed(root);
     let base = output_base(&[], &["gone+"]);
-    let failed = FakeQuery::failed("ERROR: no such module\n");
     let first = refresh_over(
         root,
         "# 4\n",
         seed.clone(),
         base.path(),
-        vec![failed, refreshed_pkg()],
+        vec![undefined("gone+"), refreshed_pkg()],
     );
     assert_eq!(fetched(&first), ["@@gone+"]);
     let again = refresh_over(
@@ -991,6 +990,174 @@ fn a_repo_whose_fetch_failed_is_fetched_again_only_once_its_link_changes() {
         vec![FakeQuery::ok(""), refreshed_pkg()],
     );
     assert_eq!(fetched(&relinked), ["@@gone+"]);
+}
+
+fn undefined(repo: &str) -> QueryResult {
+    FakeQuery::failed(&format!(
+        "ERROR: Fetching some repos failed with errors: Repository '@@{repo}' is not defined\n"
+    ))
+}
+
+fn missing(repo: &str) -> QueryResult {
+    partial(
+        "",
+        &format!(
+            "ERROR: Skipping '//...': no such package '@@{repo}//shell': to fix, run\n\
+             \tbazel fetch //...\n\
+             External repository @@{repo} not found and fetching repositories is disabled.\n"
+        ),
+    )
+}
+
+fn queried_over(root: &Path, base: &Path, outputs: Vec<QueryResult>) -> (FakeQuery, QueryResult) {
+    let fake = FakeQuery::new(outputs).with_info(FakeQuery::ok(&format!("{}\n", base.display())));
+    let got = PersistentGraphQuery::new(&fake)
+        .run_query(&graph_argv(), root)
+        .unwrap();
+    (fake, got)
+}
+
+fn forget_graphs(root: &Path) {
+    let dir = state::local_dir(root).join(RULE_GRAPH);
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name() != "failed_fetches" && entry.path().is_file() {
+            fs::remove_file(entry.path()).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_dangling_repo_the_on_disk_query_reports_missing_is_fetched_and_queried_again() {
+    let scratch = workspace();
+    let base = output_base(&[], &["new+"]);
+    let (fake, got) = queried_over(
+        scratch.path(),
+        base.path(),
+        vec![
+            missing("new+"),
+            FakeQuery::ok(""),
+            FakeQuery::ok(&base_graph()),
+        ],
+    );
+    assert_eq!(got.stdout, compact(&base_graph()).unwrap());
+    assert_eq!(fetched(&fake), ["@@new+"]);
+    let calls = fake.calls();
+    assert_eq!(calls.len(), 3, "{calls:?}");
+    assert!(on_disk(&calls[2].0), "{:?}", calls[2].0);
+}
+
+#[test]
+fn each_dangling_repo_a_rerun_reveals_is_fetched_in_turn() {
+    let scratch = workspace();
+    let base = output_base(&[], &["a+", "b+"]);
+    let (fake, got) = queried_over(
+        scratch.path(),
+        base.path(),
+        vec![
+            missing("a+"),
+            FakeQuery::ok(""),
+            missing("b+"),
+            FakeQuery::ok(""),
+            FakeQuery::ok(&base_graph()),
+        ],
+    );
+    assert_eq!(got.stdout, compact(&base_graph()).unwrap());
+    assert_eq!(fetched(&fake), ["@@a+", "@@b+"]);
+}
+
+#[test]
+fn a_dangling_repo_a_build_edit_adds_is_fetched_after_the_refresh_reports_it() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let seed = reaching_seed(root);
+    let base = output_base(&["gone+"], &["new+"]);
+    let fake = refresh_over(
+        root,
+        "# 7\n",
+        seed,
+        base.path(),
+        vec![missing("new+"), FakeQuery::ok(""), refreshed_pkg()],
+    );
+    assert_eq!(fetched(&fake), ["@@new+"]);
+    assert_eq!(fake.calls().len(), 3);
+}
+
+#[test]
+fn a_missing_repo_without_a_dangling_link_is_not_fetched() {
+    let scratch = workspace();
+    let base = output_base(&["new+"], &[]);
+    let (fake, _) = queried_over(scratch.path(), base.path(), still_missing(vec![]));
+    assert_eq!(fetched(&fake), Vec::<String>::new());
+    assert_eq!(on_disk_queries(&fake), 1);
+}
+
+#[test]
+fn a_repo_still_missing_after_its_fetch_is_not_fetched_twice() {
+    let scratch = workspace();
+    let base = output_base(&[], &["new+"]);
+    let (fake, _) = queried_over(
+        scratch.path(),
+        base.path(),
+        after_missing(FakeQuery::ok("")),
+    );
+    assert_eq!(fetched(&fake), ["@@new+"]);
+    assert_eq!(on_disk_queries(&fake), 2);
+}
+
+fn still_missing(before: Vec<QueryResult>) -> Vec<QueryResult> {
+    let mut outputs = before;
+    outputs.extend([
+        missing("new+"),
+        FakeQuery::failed("ERROR: no module graph\n"),
+    ]);
+    outputs
+}
+
+fn after_missing(fetch: QueryResult) -> Vec<QueryResult> {
+    still_missing(vec![missing("new+"), fetch])
+}
+
+fn on_disk_queries(fake: &FakeQuery) -> usize {
+    fake.calls()
+        .iter()
+        .filter(|(argv, _)| on_disk(argv))
+        .count()
+}
+
+#[test]
+fn an_undefined_repo_is_not_fetched_again_until_the_module_resolution_changes() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let base = output_base(&[], &["new+"]);
+    let (first, _) = queried_over(root, base.path(), after_missing(undefined("new+")));
+    assert_eq!(fetched(&first), ["@@new+"]);
+    forget_graphs(root);
+    let (again, _) = queried_over(root, base.path(), still_missing(vec![]));
+    assert_eq!(fetched(&again), Vec::<String>::new());
+    assert_eq!(on_disk_queries(&again), 1);
+    forget_graphs(root);
+    write(root, "MODULE.bazel.lock", "{}\n").unwrap();
+    let (resolved, _) = queried_over(root, base.path(), after_missing(FakeQuery::ok("")));
+    assert_eq!(fetched(&resolved), ["@@new+"]);
+}
+
+#[test]
+fn a_fetch_that_failed_for_another_reason_is_tried_again_on_the_next_run() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let base = output_base(&[], &["new+"]);
+    let offline = FakeQuery::failed(
+        "ERROR: An error occurred during the fetch of repository 'new+':\n   \
+         Error downloading [https://example.com/new.tar.gz]: connect timed out\n",
+    );
+    let (first, _) = queried_over(root, base.path(), after_missing(offline));
+    assert_eq!(fetched(&first), ["@@new+"]);
+    forget_graphs(root);
+    let (again, _) = queried_over(root, base.path(), after_missing(FakeQuery::ok("")));
+    assert_eq!(fetched(&again), ["@@new+"]);
 }
 
 #[test]

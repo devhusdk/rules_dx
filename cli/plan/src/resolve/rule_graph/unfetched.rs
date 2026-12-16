@@ -15,8 +15,12 @@ const MAIN_MAPPING: [&str; 2] = ["dump_repo_mapping", ""];
 
 const ALL_REPOS: [&str; 3] = ["show_repo", "--all_repos", "--output=streamed_jsonproto"];
 
-/// Query option that reads repos already on disk and runs no repo rule.
-const ON_DISK: &str = "--nofetch";
+/// Query options that read only the repos already in the output base and run no repo rule.
+pub(crate) const ON_DISK: [&str; 3] = [
+    "--nofetch",
+    "--repo_contents_cache=",
+    "--noremote_accept_cached",
+];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GraphTiming {
@@ -172,6 +176,19 @@ impl Definitions {
             )
             .collect()
     }
+}
+
+fn stale_repos(stderr: &str) -> BTreeSet<String> {
+    stderr
+        .lines()
+        .filter(|line| line.starts_with("WARNING: ") && line.contains("is not up-to-date"))
+        .filter_map(|line| {
+            let (_, tail) = line.split_once("External repository '@@")?;
+            tail.split_once('\'').map(|(repo, _)| repo)
+        })
+        .filter(|repo| !repo.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 pub(crate) fn unfetched_repos(stderr: &str) -> BTreeSet<String> {
@@ -343,16 +360,38 @@ fn fetch_for_host(
     head: &[String],
     build_options: &[String],
     cwd: &Path,
-    users: &BTreeSet<&String>,
+    targets: impl IntoIterator<Item = impl core::fmt::Display>,
 ) -> io::Result<()> {
     let mut file = tempfile::NamedTempFile::new()?;
-    for user in users {
-        writeln!(file, "{user}")?;
+    for target in targets {
+        writeln!(file, "{target}")?;
     }
     let mut fetch = head.to_vec();
     fetch.push("fetch".to_owned());
     drop(runner.run_query(&host_fetch_argv(fetch, build_options, file.path()), cwd)?);
     Ok(())
+}
+
+/// Fetches the repos an on-disk query read from out-of-date contents and reports whether any were.
+pub(crate) fn fetch_stale(
+    runner: &dyn QueryRunner,
+    argv: &[String],
+    build_options: &[String],
+    cwd: &Path,
+    stderr: &[u8],
+) -> io::Result<bool> {
+    let stale = stale_repos(&String::from_utf8_lossy(stderr));
+    let Some(head) = launcher_head(argv).filter(|_| !stale.is_empty()) else {
+        return Ok(false);
+    };
+    let mut fetch = head.to_vec();
+    fetch.push("fetch".to_owned());
+    fetch.extend(build_options.iter().cloned());
+    fetch.extend(crate::plan::shared_settings("fetch"));
+    fetch.push("--keep_going".to_owned());
+    fetch.extend(stale.iter().map(|repo| format!("--repo=@@{repo}")));
+    drop(runner.run_query(&fetch, cwd)?);
+    Ok(true)
 }
 
 pub(crate) fn host_fetch_argv(
@@ -501,11 +540,25 @@ pub(crate) fn complete(
         .flatten()
         .collect();
     let fetched = users.len();
+    let broken: Vec<String> = broken_packages(cwd, &first.stderr)
+        .into_iter()
+        .flatten()
+        .map(|package| format!("//{package}:all"))
+        .collect();
     let mut result = first;
-    if fetched > 0 {
-        fetch_for_host(runner, head, build_options, cwd, &users)?;
+    if fetched > 0 || !broken.is_empty() {
+        fetch_for_host(
+            runner,
+            head,
+            build_options,
+            cwd,
+            users
+                .iter()
+                .map(|user| user.as_str())
+                .chain(broken.iter().map(String::as_str)),
+        )?;
         let labels = unreached(&known, &unfetched, cwd, &result.stderr);
-        let reached = closure_of(runner, argv, cwd, &labels, &[ON_DISK])?;
+        let reached = closure_of(runner, argv, cwd, &labels, &ON_DISK)?;
         let fresh = unseen_lines(&result.stdout, &reached.stdout);
         if core::str::from_utf8(&fresh)
             .ok()

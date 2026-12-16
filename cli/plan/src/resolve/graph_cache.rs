@@ -10,8 +10,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use super::changed::module_overrides;
 use super::module_scan::ModuleScan;
 use super::rule_graph::{
-    Completed, GraphTiming, ModuleReads, compact, complete, full_graph_argv, is_graph_query,
-    package_errors, packages_argv, record_names, splice,
+    Completed, GraphTiming, ModuleReads, ON_DISK, compact, complete, fetch_stale, full_graph_argv,
+    is_graph_query, package_errors, packages_argv, record_names, splice,
 };
 use super::types::KEEP_GOING_PARTIAL;
 use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
@@ -36,6 +36,8 @@ const FORMAT: &str = "dx-rule-graph-v13";
 const KEEP: usize = 4;
 
 const QUALITY_REPO: &str = "dx_quality";
+
+const NOT_ON_DISK: &str = "fetching repositories is disabled";
 
 static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -275,13 +277,10 @@ impl QueryRunner for PersistentGraphQuery<'_> {
         {
             return Ok(result);
         }
-        let file = argv
-            .last()
-            .and_then(|expression| with_loads(expression))
-            .and_then(|expression| query_file(&expression));
+        let roots = argv.last().and_then(|expression| roots_of(expression));
         let start = Instant::now();
-        let run = || match &file {
-            Some(file) => self.inner.run_query(&packages_argv(argv, file.path()), cwd),
+        let run = || match roots {
+            Some(roots) => self.on_disk(argv, cwd, roots),
             None => self.inner.run_query(argv, cwd),
         };
         let completed = self.complete(argv, cwd, &run, &[], start, &reads)?;
@@ -413,6 +412,32 @@ impl PersistentGraphQuery<'_> {
         Ok(completed)
     }
 
+    /// Runs the graph query of `roots` over the repos already on disk, loading the roots first when the output base cannot answer it yet.
+    fn on_disk(&self, argv: &[String], cwd: &Path, roots: &str) -> io::Result<QueryResult> {
+        let file = |expression: &str| {
+            query_file(expression)
+                .ok_or_else(|| io::Error::other("cannot write the graph query file"))
+        };
+        let graph = file(&loads_query(&format!("deps({roots})")))?;
+        let mut query = packages_argv(argv, graph.path());
+        query.extend(ON_DISK.map(str::to_owned));
+        let first = self.inner.run_query(&query, cwd)?;
+        if !matches!(first.code, Some(0i32 | KEEP_GOING_PARTIAL))
+            && String::from_utf8_lossy(&first.stderr).contains(NOT_ON_DISK)
+        {
+            let prime = file(&format!("buildfiles({roots})"))?;
+            drop(
+                self.inner
+                    .run_query(&packages_argv(argv, prime.path()), cwd)?,
+            );
+            return self.inner.run_query(&query, cwd);
+        }
+        if fetch_stale(self.inner, argv, &self.build_options, cwd, &first.stderr)? {
+            return self.inner.run_query(&query, cwd);
+        }
+        Ok(first)
+    }
+
     fn refresh(
         &self,
         argv: &[String],
@@ -470,12 +495,9 @@ impl PersistentGraphQuery<'_> {
             .collect();
         let mut errors = Vec::new();
         if !terms.is_empty() {
-            let Some(file) = query_file(&loads_query(&format!("deps({})", terms.join(" + "))))
-            else {
-                return Ok(None);
-            };
+            let roots = terms.join(" + ");
             let start = Instant::now();
-            let run = || self.inner.run_query(&packages_argv(argv, file.path()), cwd);
+            let run = || self.on_disk(argv, cwd, &roots);
             let completed = self.complete(argv, cwd, &run, &labels, start, reads)?;
             let result = completed.result;
             let found = if result.code == Some(0i32) {
@@ -547,11 +569,10 @@ fn query_file(expression: &str) -> Option<tempfile::NamedTempFile> {
     Some(file)
 }
 
-fn with_loads(expression: &str) -> Option<String> {
-    let deps = expression
-        .strip_prefix("kind('rule', ")?
-        .strip_suffix(')')?;
-    Some(loads_query(deps))
+fn roots_of(expression: &str) -> Option<&str> {
+    expression
+        .strip_prefix("kind('rule', deps(")?
+        .strip_suffix("))")
 }
 
 pub(crate) fn loads_query(deps: &str) -> String {

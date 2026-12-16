@@ -27,7 +27,9 @@ pub use scope::Scopes;
 pub(crate) use scope::{apparent_repo_matches, is_pattern};
 pub(crate) use splice::{record_names, splice};
 pub use unfetched::GraphTiming;
-pub(crate) use unfetched::{Completed, ModuleReads, complete, host_fetch_argv, mapping_command};
+pub(crate) use unfetched::{
+    Completed, ModuleReads, ON_DISK, complete, fetch_stale, host_fetch_argv, mapping_command,
+};
 pub(crate) use unloaded::package_errors;
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";

@@ -88,7 +88,9 @@ fn a_chmod_moves_the_ctime_and_rereads_the_content() {
     let mut cache = StatCache::default();
     let now = SystemTime::now();
     let _first = scan_with(root.path(), &mut cache, now + hour()).unwrap();
-    os_fs::set_executable(&path).unwrap();
+    let mut permissions = fs::metadata(&path).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&path, permissions).unwrap();
     let (_table, stats) = scan_with(root.path(), &mut cache, now + hour() * 2).unwrap();
     assert_eq!((stats.hashed, stats.reused), (1, 0));
 }

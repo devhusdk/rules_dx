@@ -98,6 +98,7 @@ impl Write for Captured {
 
 struct BinaryQueryRunner {
     bazel_runs: AtomicUsize,
+    quiet: bool,
     runner: BinaryLauncher,
 }
 
@@ -142,9 +143,12 @@ impl QueryRunner for BinaryQueryRunner {
         spec.stdout = StreamOutput::Forward(Box::new(stdout.clone()));
         spec.stderr = StreamOutput::Forward(captured);
         let label = query_label(&launched);
-        let status = heartbeat::while_running(&label, heartbeat::EVERY, &mut io::stderr(), || {
-            self.runner.stream(spec)
-        })
+        let status = heartbeat::while_running(
+            &label,
+            heartbeat::ticks(self.quiet, heartbeat::EVERY),
+            &mut io::stderr(),
+            || self.runner.stream(spec),
+        )
         .map_err(|error| {
             if error.kind() == ErrorKind::InvalidInput {
                 io::Error::new(ErrorKind::InvalidInput, "query needs a binary")
@@ -676,6 +680,7 @@ fn run() -> i32 {
     let runner = BinaryLauncher::new(inherit_stdout, die_by_signal);
     let bazel_query_runner = BinaryQueryRunner {
         bazel_runs: AtomicUsize::new(0),
+        quiet: invocation.quiet,
         runner: BinaryLauncher::new(inherit_stdout, die_by_signal),
     };
     let stdout = io::stdout();

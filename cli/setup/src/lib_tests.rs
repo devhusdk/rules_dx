@@ -803,6 +803,26 @@ fn layout_targets_match_either_separator_only_on_windows() {
 }
 
 #[test]
+fn layout_targets_match_without_a_trailing_separator() {
+    let want = "../../environments/abc/";
+    let base = Path::new("/ws/.dx/local/setups/current");
+    let cases = [
+        (Os::Linux, "../../environments/abc", true),
+        (Os::Macos, "../../environments/abc", true),
+        (Os::Windows, r"..\..\environments\abc", true),
+        (Os::Linux, "../../environments/ab", false),
+        (Os::Windows, r"..\..\environments\abcd", false),
+    ];
+    for (os, target, expected) in cases {
+        assert_eq!(
+            is_layout_target(Path::new(target), base, want, os),
+            expected,
+            "{os:?} {target}"
+        );
+    }
+}
+
+#[test]
 fn absolute_layout_targets_match_the_resolved_layout() {
     let want = "../../environments/abc/";
     let base = Path::new("/ws/.dx/local/setups/current");

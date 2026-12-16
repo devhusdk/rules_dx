@@ -19,6 +19,13 @@ HUB_NAME = "dx_qt"
 
 QUALITY_TOOLS = ["qmlformat", "qmllint"]
 
+_MSVC_ABI = "@llvm//constraints/windows/abi:msvc"
+
+PINNED_CONSTRAINTS = {
+    cell: platform_constraints(cell) + ([_MSVC_ABI] if CELLS[cell].layout.compiler == "msvc" else [])
+    for cell in CELLS
+}
+
 _HEX = "0123456789abcdef"
 
 _TOKEN = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-"
@@ -83,8 +90,6 @@ def _archive_errors(cell, key, archive, release):
 def cell_errors(cell, entry):
     """Returns one error string per pin of one cell entry that is not ready to acquire."""
     errors = []
-    if len(entry.constraints) == 0:
-        errors.append("cell '" + cell + "' names no platform constraints")
     if entry.blocker != "":
         if len(entry.archives) == 0:
             if entry.directory != "" or entry.release != "" or entry.runtime != None:
@@ -234,6 +239,10 @@ def canonical_constraints(constraints):
     """Returns the canonical, sorted labels of one constraint list."""
     return sorted([str(Label(constraint)) for constraint in constraints])
 
+def cell_constraints(tags = []):
+    """Returns the constraint values of each pinned cell, replaced by those of the qt.cell tag of the same name."""
+    return PINNED_CONSTRAINTS | {tag.name: list(tag.constraints) for tag in tags}
+
 def _is_cell_name(value):
     if value == "":
         return False
@@ -265,15 +274,18 @@ def consumer_cells(tags):
             errors.append(where + " spec is not a JSON object")
         if len(errors) > before:
             continue
-        entry, failures = cell_from_json(tag.name, data, tag.constraints, LAYOUTS[tag.layout])
+        entry, failures = cell_from_json(tag.name, data, LAYOUTS[tag.layout])
         errors.extend(failures)
         if entry != None:
             cells[tag.name] = entry
+        if len(tag.constraints) == 0:
+            errors.append(where + " names no platform constraints")
     table = effective_cells(cells)
+    constraints = cell_constraints(tags)
     for name in sorted(cells.keys()):
-        mine = canonical_constraints(cells[name].constraints)
+        mine = canonical_constraints(constraints[name])
         for other in qualified_cells(table):
-            if other != name and canonical_constraints(table[other].constraints) == mine:
+            if other != name and canonical_constraints(constraints[other]) == mine:
                 errors.append("cell '" + name + "' constraints match cell '" + other + "'; add a constraint that sets it apart")
     return cells, errors
 
@@ -309,7 +321,7 @@ def hub_build(cells, rules, constraints = None, no_match = None):
         "",
     ]
     if constraints == None:
-        constraints = {cell: CELLS[cell].constraints for cell in cells}
+        constraints = {cell: PINNED_CONSTRAINTS[cell] for cell in cells}
     if no_match == None:
         no_match = no_match_error()
     for cell in sorted(cells.keys()):

@@ -4,7 +4,8 @@ load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "standa
 load("//core:host.bzl", "host_cell")
 load("//core:repo.bzl", "hub_repo")
 load("//core/private:pins_data.bzl", "DATA", "PINS")
-load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_linux_repo", "swift_linux_repo")
+load(":archives.bzl", "swift_linux_repo")
+load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_linux_repo", "swift_linux_stub_build")
 load(":windows.bzl", "SWIFT_WINDOWS", "swift_windows_stub_build")
 
 _TOOLCHAIN_REPO = "dx_swift_toolchain_impl"
@@ -39,14 +40,17 @@ def _swift_impl(module_ctx):
             sysroot = Label("@dx_swift_sysroot_linux_%s//:files" % cpu),
             triple = cpu + "-linux-gnu",
         )
-        swift_linux_repo(
-            name = "dx_swift_linux_" + cpu,
-            cell = cell,
-            libs = "@dx_swift_libs_linux_%s//:BUILD.bazel" % cpu,
-            sha256 = linux["cells"][cell]["sha256"],
-            urls = linux["cells"][cell]["urls"],
-            version = linux["version"],
-        )
+        if host_cell(module_ctx).startswith("linux_"):
+            swift_linux_repo(
+                name = "dx_swift_linux_" + cpu,
+                cell = cell,
+                libs = "@dx_swift_libs_linux_%s//:BUILD.bazel" % cpu,
+                sha256 = linux["cells"][cell]["sha256"],
+                urls = linux["cells"][cell]["urls"],
+                version = linux["version"],
+            )
+        else:
+            hub_repo(name = "dx_swift_linux_" + cpu, files = {".swift-version": linux["version"] + "\n", "BUILD.bazel": swift_linux_stub_build(cpu)})
     for cpu, windows in SWIFT_WINDOWS.items():
         if host_cell(module_ctx) == windows.cell:
             standalone_toolchain(

@@ -1,6 +1,5 @@
 """The Qt cell template both Windows cells share: one release, one set of dependency tables."""
 
-load("//core:platform_table.bzl", "platform_constraints")
 load(":layout_windows.bzl", "LAYOUT")
 
 _RELEASE = "6.12.0-0-202609280346"
@@ -138,8 +137,8 @@ _RUNTIME_PLUGIN_NEEDS = {
     "tls/qschannelbackend.dll": ["Qt6Core.dll", "Qt6Network.dll"],
 }
 
-def windows_cell(cpu, arch, suffix, sha256, directory):
-    """Returns (CELL, IDENTITY) of the Windows cell for one CPU from its archive suffix, module digests and SDK directory."""
+def windows_cell(arch, suffix, sha256, directory):
+    """Returns (CELL, IDENTITY) of one Windows cell from its archive suffix, module digests and SDK directory."""
     identity = struct(arch = arch, os = "windows", min_runtime = "windows-10")
     cell = struct(
         archives = {
@@ -147,7 +146,6 @@ def windows_cell(cpu, arch, suffix, sha256, directory):
             for module, digest in sha256.items()
         },
         blocker = "",
-        constraints = platform_constraints("windows_" + cpu) + ["@llvm//constraints/windows/abi:msvc"],
         directory = directory,
         layout = LAYOUT,
         needs = struct(

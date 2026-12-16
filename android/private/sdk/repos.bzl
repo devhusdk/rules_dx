@@ -2,7 +2,7 @@
 
 load("//core:cells.bzl", "unsupported_constraint")
 load("//core:host.bzl", "host_cell")
-load("//core:platform_table.bzl", "platform_constraints")
+load("//core:platform_table.bzl", "exe_suffix", "platform_constraints", "platform_key", "platform_name")
 load("//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
 load("//core/private/pins:dx_android.bzl", "DATA")
 
@@ -69,6 +69,10 @@ NDK_ARTIFACTS = {
         sha256 = _PINS["android-ndk-r27-windows.zip"]["sha256"],
     ),
 }
+
+NDK_PREBUILT = {host: "toolchains/llvm/prebuilt/" + platform_name(host, "ndk") for host in NDK_ARTIFACTS}
+
+NDK_TOOL_SUFFIX = {host: exe_suffix(platform_key(host)[0] == "windows") for host in NDK_ARTIFACTS}
 
 BUILD_TOOLS_ARTIFACTS = {
     "linux_x86_64": struct(

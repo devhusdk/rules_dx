@@ -1,6 +1,5 @@
 """Pinned Qt archives of the macos_arm64 cell."""
 
-load("//core:platform_table.bzl", "platform_constraints")
 load(":layout_macos.bzl", "LAYOUT")
 
 _RELEASE = "6.12.0-0-202609280346"
@@ -163,7 +162,6 @@ CELL = struct(
         ),
     },
     blocker = "",
-    constraints = platform_constraints("macos_arm64"),
     directory = "mac_x64/desktop/qt6_6120/qt6_6120/qt.qt6.6120.clang_64",
     layout = LAYOUT,
     needs = struct(

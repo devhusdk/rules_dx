@@ -36,6 +36,7 @@ load(
 load(
     "//qt/private/toolchain:repos.bzl",
     "HUB_NAME",
+    "PINNED_CONSTRAINTS",
     "cell_errors",
     "cell_spec",
     "consumer_cells",
@@ -141,7 +142,7 @@ def _pin_checks():
             ],
             [],
         ),
-        expect_equal("windows cells build with msvc", [cell for cell in qualified_cells() if CELLS[cell].layout.os == "windows" and (CELLS[cell].layout.compiler != "msvc" or "@llvm//constraints/windows/abi:msvc" not in CELLS[cell].constraints)], []),
+        expect_equal("windows cells build with msvc", [cell for cell in qualified_cells() if CELLS[cell].layout.os == "windows" and (CELLS[cell].layout.compiler != "msvc" or "@llvm//constraints/windows/abi:msvc" not in PINNED_CONSTRAINTS[cell])], []),
         expect_equal("other layouts declare no compiler", [LINUX_LAYOUT.compiler, MACOS_LAYOUT.compiler], ["", ""]),
         expect_equal("linux cells share the linux layout", [cell for cell in qualified_cells() if CELLS[cell].layout.os == "linux" and CELLS[cell].layout != LINUX_LAYOUT], []),
         expect_equal("windows layout names import libraries", [WINDOWS_LAYOUT.library("Core"), WINDOWS_LAYOUT.shared("Core")], ["Qt6Core.lib", "bin/Qt6Core.dll"]),
@@ -332,7 +333,6 @@ def _cell(layout, runtime = None):
     return struct(
         archives = {key: archive for key in MODULES},
         blocker = "",
-        constraints = platform_constraints("macos_arm64"),
         directory = "mac_x64/desktop",
         layout = layout,
         needs = None,
@@ -576,7 +576,7 @@ def _hardening_checks():
 def _consumer_checks():
     round_trip = []
     for cell in qualified_cells():
-        entry, errors = cell_from_json(cell, _spec(cell), CELLS[cell].constraints, LAYOUTS[CELLS[cell].layout.os])
+        entry, errors = cell_from_json(cell, _spec(cell), LAYOUTS[CELLS[cell].layout.os])
         round_trip.append(expect_equal(cell + " spec decodes cleanly", errors, []))
         round_trip.append(expect_true(cell + " spec round trips", entry == CELLS[cell]))
     sha = _spec()

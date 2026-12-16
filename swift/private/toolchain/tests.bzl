@@ -157,16 +157,18 @@ def swift_linux_repo_test(name, size):
         mode = "load",
         checks = [expect_true("linux cpus", len(SWIFT_LINUX_CPUS) == 2)] + _linux_stub_checks(),
         file_checks = {
-            "//swift/private/toolchain:repos.bzl": "\n".join([
+            "//swift/private/toolchain:archives.bzl": "\n".join([
                 "name = \"files\",",
                 "name = \"swift_tool_inputs\",",
                 "name = \"linux_dynamic_runtime\",",
                 "name = \"linux_static_runtime\",",
-                "name = \"host_libs\",",
-                "name = \"runtime_libs\",",
                 "\"usr/bin/swift-driver\",",
                 "\"usr/bin/swift-frontend\",",
                 "\"libz.so.1\",",
+            ]),
+            "//swift/private/toolchain:repos.bzl": "\n".join([
+                "name = \"host_libs\",",
+                "name = \"runtime_libs\",",
             ]),
             "//swift/private/toolchain:toolchain.bzl": "\n".join([
                 "//:swift_tool_inputs",

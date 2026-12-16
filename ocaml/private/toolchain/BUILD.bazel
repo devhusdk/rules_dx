@@ -2,13 +2,14 @@ load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//core:cells.bzl", "cell_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml/private:dune.bzl", "dx_dune_bootstrap")
-load(":pins.bzl", "OCAML_CELLS")
+load(":cells.bzl", "OCAML_PLATFORM_CELLS")
 
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "adapter.bzl",
     "archives.bzl",
+    "cells.bzl",
     "extensions.bzl",
     "ocaml.bzl",
     "pins.bzl",
@@ -17,7 +18,7 @@ exports_files([
 
 cell_settings(
     name = "cell",
-    cells = OCAML_CELLS,
+    cells = OCAML_PLATFORM_CELLS,
 )
 
 string_flag(
@@ -45,6 +46,7 @@ real_source_target(
         "BUILD.bazel",
         "adapter.bzl",
         "archives.bzl",
+        "cells.bzl",
         "extensions.bzl",
         "ocaml.bzl",
         "pins.bzl",

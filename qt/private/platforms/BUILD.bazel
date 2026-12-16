@@ -1,7 +1,7 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("//qt/private:corpus.bzl", "qt_corpus")
 load("//qt/private/toolchain:pins.bzl", "CELLS")
-load("//qt/private/toolchain:repos.bzl", "qualified_cells")
+load("//qt/private/toolchain:repos.bzl", "PINNED_CONSTRAINTS", "qualified_cells")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":libc.bzl", "glibc_at_least")
 
@@ -10,7 +10,7 @@ package(default_visibility = ["//visibility:public"])
 [
     config_setting(
         name = "cell_" + cell,
-        constraint_values = CELLS[cell].constraints,
+        constraint_values = PINNED_CONSTRAINTS[cell],
         flag_values = {"//cc:compiler": CELLS[cell].layout.compiler} if CELLS[cell].layout.compiler else {},
     )
     for cell in qualified_cells()
@@ -20,7 +20,7 @@ package(default_visibility = ["//visibility:public"])
 [
     config_setting(
         name = "cell_{}_gnu.{}".format(cell, version),
-        constraint_values = CELLS[cell].constraints + ["@llvm//constraints/libc:gnu." + version],
+        constraint_values = PINNED_CONSTRAINTS[cell] + ["@llvm//constraints/libc:gnu." + version],
     )
     for cell in qualified_cells()
     if CELLS[cell].layout.os == "linux"
@@ -42,7 +42,7 @@ package(default_visibility = ["//visibility:public"])
 [
     config_setting(
         name = "os_cpu_" + cell,
-        constraint_values = [c for c in CELLS[cell].constraints if c.startswith("@platforms//")],
+        constraint_values = [c for c in PINNED_CONSTRAINTS[cell] if c.startswith("@platforms//")],
     )
     for cell in qualified_cells()
     if CELLS[cell].layout.os == "windows"

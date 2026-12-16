@@ -3,7 +3,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::rule_graph::is_graph_query;
+use super::rule_graph::{full_graph_argv, is_graph_query};
 use super::types::KEEP_GOING_PARTIAL;
 use super::{QueryResult, QueryRunner, SeedRepos};
 
@@ -107,7 +107,7 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
 }
 
 fn cache_key(argv: &[String]) -> Option<Vec<String>> {
-    if is_graph_query(argv) {
+    if is_graph_query(argv) || full_graph_argv(argv).is_some() {
         return Some(argv.to_vec());
     }
     if !argv.iter().any(|arg| arg == "--keep_going") {
@@ -182,6 +182,22 @@ mod tests {
         let second = memo.run_query(&argv, Path::new("/w")).unwrap();
         assert_eq!(first, second);
         assert_eq!(fake.calls().len(), 1);
+    }
+
+    #[test]
+    fn a_repeated_main_graph_query_reaches_inner_once() {
+        let fake = FakeQuery::new(vec![FakeQuery::ok("one"), FakeQuery::ok("two")]);
+        let memo = MemoizedGraphQuery::new(&fake);
+        let mut main = graph_argv(&[]);
+        if let Some(last) = main.last_mut() {
+            "kind('rule', //...)".clone_into(last);
+        }
+        let first = memo.run_query(&main, Path::new("/w")).unwrap();
+        let second = memo.run_query(&main, Path::new("/w")).unwrap();
+        assert_eq!(first, second);
+        let full = memo.run_query(&graph_argv(&[]), Path::new("/w")).unwrap();
+        assert_ne!(full, first, "the full graph is its own entry");
+        assert_eq!(fake.calls().len(), 2);
     }
 
     #[test]

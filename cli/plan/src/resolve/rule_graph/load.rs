@@ -1,6 +1,8 @@
 use super::records::{links, parse_records};
 use super::unloaded::broken_packages;
-use super::{Kind, Record, RuleGraph, Unloaded, expression, query_argv};
+use super::{
+    Kind, Record, RuleGraph, Unloaded, expression, expression_argv, main_expression, query_argv,
+};
 use crate::resolve::{QueryFailure, QueryRunner, ResolveError};
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
@@ -48,9 +50,29 @@ impl RuleGraph {
         runner: &dyn QueryRunner,
         startup_options: &[String],
     ) -> Result<Self, ResolveError> {
-        let expression = expression(workspace);
         let argv = query_argv(workspace, startup_options);
-        let result = ResolveError::run_partial(runner, &argv, workspace, expression)?;
+        Self::load_argv(expression(workspace), &argv, workspace, runner)
+    }
+
+    /// Graph of the main repository's rules, without their external dependencies.
+    #[inline]
+    pub fn load_main(
+        workspace: &Path,
+        runner: &dyn QueryRunner,
+        startup_options: &[String],
+    ) -> Result<Self, ResolveError> {
+        let expression = main_expression(workspace);
+        let argv = expression_argv(expression, startup_options);
+        Self::load_argv(expression, &argv, workspace, runner)
+    }
+
+    fn load_argv(
+        expression: &'static str,
+        argv: &[String],
+        workspace: &Path,
+        runner: &dyn QueryRunner,
+    ) -> Result<Self, ResolveError> {
+        let result = ResolveError::run_partial(runner, argv, workspace, expression)?;
         let unloaded = if result.code == Some(0i32) {
             None
         } else {

@@ -10,8 +10,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use super::changed::module_overrides;
 use super::module_scan::ModuleScan;
 use super::rule_graph::{
-    Completed, GraphTiming, ModuleReads, compact, complete, is_graph_query, package_errors,
-    packages_argv, record_names, splice,
+    Completed, GraphTiming, ModuleReads, compact, complete, full_graph_argv, is_graph_query,
+    package_errors, packages_argv, record_names, splice,
 };
 use super::types::KEEP_GOING_PARTIAL;
 use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
@@ -232,6 +232,9 @@ impl QueryRunner for PersistentGraphQuery<'_> {
     }
     #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        if let Some(full) = full_graph_argv(argv) {
+            return self.run_main_query(argv, &full, cwd);
+        }
         if !is_graph_query(argv) {
             let result = self.inner.run_query(argv, cwd)?;
             self.modules.keep(argv, cwd, &result);
@@ -323,6 +326,46 @@ impl QueryRunner for PersistentGraphQuery<'_> {
 }
 
 impl PersistentGraphQuery<'_> {
+    fn run_main_query(
+        &self,
+        argv: &[String],
+        full: &[String],
+        cwd: &Path,
+    ) -> io::Result<QueryResult> {
+        if let Some((head, key)) = graph_head(full, cwd)
+            && let Some(body) = GraphCache::pooled_key(cwd, RULE_GRAPH, Some(key)).read()
+            && let Some(seed) = Seed::unpack(&body)
+            && seed.manifest == head
+        {
+            return Ok(answer(seed.records.to_vec(), seed.failed));
+        }
+        let head = manifest(argv, cwd);
+        let key = head
+            .as_deref()
+            .map(|text| dx_digest::sha256_hex(text.as_bytes()));
+        let cache = GraphCache::pooled_key(cwd, &format!("{RULE_GRAPH}/main"), key);
+        if let Some(body) = cache.read()
+            && let Some(seed) = Seed::unpack(&body)
+        {
+            return Ok(answer(seed.records.to_vec(), seed.failed));
+        }
+        let fetching: Vec<String> = argv
+            .iter()
+            .filter(|arg| *arg != "--repository_disable_download")
+            .cloned()
+            .collect();
+        let mut result = self.inner.run_query(&fetching, cwd)?;
+        if result.code == Some(0i32)
+            && let Some(records) = core::str::from_utf8(&result.stdout).ok().and_then(compact)
+        {
+            result.stdout = records;
+            if let Some(head) = head.as_deref() {
+                cache.write(&pack(head, "", "", &result.stdout));
+            }
+        }
+        Ok(result)
+    }
+
     fn keep(
         &self,
         cache: &GraphCache,
@@ -1162,7 +1205,7 @@ mod tests {
     use core::time::Duration;
     use dx_os_sys_core::fs::link_dir;
     use dx_test_scratch::write_settled as write;
-    use dx_testing::cli::strings;
+    use dx_testing::cli::{graph_rule, graph_stdout, strings};
 
     fn graph_argv() -> Vec<String> {
         rule_graph::query_argv(Path::new("/w"), &[])
@@ -1241,6 +1284,89 @@ mod tests {
             1
         );
         assert_eq!(answer(&outside), b"two\n");
+        assert_eq!(fake.calls().len(), 2);
+    }
+
+    fn main_argv() -> Vec<String> {
+        let mut argv = graph_argv();
+        if let Some(last) = argv.last_mut() {
+            "kind('rule', //...)".clone_into(last);
+        }
+        argv
+    }
+
+    #[test]
+    fn a_main_graph_query_may_fetch_and_is_kept_apart_from_the_full_graph() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let lines = [graph_rule("//pkg:lib", &["//pkg:a.py"], &[])];
+        let fake = FakeQuery::new(vec![FakeQuery::graph(&lines), FakeQuery::graph(&lines)]);
+        let argv = main_argv();
+        let run = || {
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap()
+        };
+        let cold = run();
+        let warm = run();
+        assert_eq!(Some(cold.stdout.clone()), compact(&graph_stdout(&lines)));
+        assert_eq!(warm.stdout, cold.stdout);
+        assert_eq!(warm.code, Some(0i32));
+        let calls = fake.calls();
+        assert_eq!(calls.len(), 1);
+        let fetching: Vec<String> = argv
+            .iter()
+            .filter(|arg| *arg != "--repository_disable_download")
+            .cloned()
+            .collect();
+        assert_eq!(calls[0].0, fetching, "one query with no deps() closure");
+        let graphs = state::local_dir(root).join(RULE_GRAPH);
+        assert_eq!(fs::read_dir(graphs.join("main")).unwrap().count(), 1);
+        assert!(
+            fs::read_dir(&graphs)
+                .unwrap()
+                .all(|entry| entry.unwrap().path().is_dir()),
+            "no full graph entry is evicted or written"
+        );
+
+        write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
+        drop(run());
+        assert_eq!(fake.calls().len(), 2, "a BUILD edit invalidates");
+    }
+
+    #[test]
+    fn a_kept_full_graph_answers_the_main_graph_query() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let lines = [graph_rule("//pkg:lib", &["//pkg:a.py"], &[])];
+        let fake = FakeQuery::new(vec![FakeQuery::graph(&lines)]);
+        let full = PersistentGraphQuery::new(&fake)
+            .run_query(&graph_argv(), root)
+            .unwrap();
+        let main = PersistentGraphQuery::new(&fake)
+            .run_query(&main_argv(), root)
+            .unwrap();
+        assert_eq!(fake.calls().len(), 1);
+        assert_eq!(main.stdout, full.stdout);
+    }
+
+    #[test]
+    fn a_partial_main_graph_is_not_kept() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let partial = || QueryResult {
+            code: Some(KEEP_GOING_PARTIAL),
+            stdout: graph_stdout(&[graph_rule("//pkg:lib", &["//pkg:a.py"], &[])]).into_bytes(),
+            stderr: b"ERROR: package contains errors: other: no network\n".to_vec(),
+        };
+        let fake = FakeQuery::new(vec![partial(), partial()]);
+        let argv = main_argv();
+        for _ in 0..2 {
+            let got = PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap();
+            assert_eq!(got, partial(), "the query's own answer is returned");
+        }
         assert_eq!(fake.calls().len(), 2);
     }
 

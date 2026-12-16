@@ -314,6 +314,45 @@ fn a_new_quality_set_requeries_only_the_packages_that_load_dx_quality() {
     assert_eq!(again.calls(), []);
 }
 
+fn main_with_set(set: &str) -> Vec<String> {
+    let mut argv = with_set(set);
+    if let Some(last) = argv.last_mut() {
+        "kind('rule', //...)".clone_into(last);
+    }
+    argv
+}
+
+#[test]
+fn only_a_full_graph_of_the_same_quality_set_answers_the_main_graph_query() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let first = FakeQuery::new(vec![FakeQuery::ok(&quality_graph())]);
+    drop(
+        PersistentGraphQuery::new(&first)
+            .run_query(&with_set("rust,text"), root)
+            .unwrap(),
+    );
+
+    let same = FakeQuery::new(Vec::new());
+    drop(
+        PersistentGraphQuery::new(&same)
+            .run_query(&main_with_set("rust,text"), root)
+            .unwrap(),
+    );
+    assert_eq!(same.calls(), []);
+
+    let other = FakeQuery::new(vec![FakeQuery::ok(&lines(&[(
+        "//other:b",
+        &["//other:b.py"],
+    )]))]);
+    drop(
+        PersistentGraphQuery::new(&other)
+            .run_query(&main_with_set("rust,starlark,text"), root)
+            .unwrap(),
+    );
+    assert_eq!(other.expressions(), ["kind('rule', //...)"]);
+}
+
 #[test]
 fn a_new_quality_set_keeps_a_graph_that_never_loads_dx_quality() {
     let scratch = workspace();

@@ -26,6 +26,28 @@ mod tests {
         path::absolute(&found).expect("runfiles.bash resolves")
     }
 
+    fn external_entries(repo: &str) -> String {
+        let Some(real) = env::var_os("RUNFILES_MANIFEST_FILE") else {
+            return String::new();
+        };
+        let text = std::fs::read_to_string(&real)
+            .unwrap_or_else(|error| panic!("{}: {error}", Path::new(&real).display()));
+        text.lines()
+            .filter(|line| {
+                let key = line.trim_start_matches(' ');
+                [
+                    "_repo_mapping",
+                    "bazel_tools/",
+                    "_main/",
+                    &format!("{repo}/"),
+                ]
+                .iter()
+                .all(|own| !key.starts_with(own))
+            })
+            .flat_map(|line| [line, "\n"])
+            .collect()
+    }
+
     fn launch(name: &str, key: &str, coverage: Option<&Path>) -> Launch {
         launch_in(name, SELF, key, coverage)
     }
@@ -43,13 +65,14 @@ mod tests {
         dx_testing::write(
             &manifest,
             format!(
-                "_repo_mapping {}\nbazel_tools/tools/bash/runfiles/runfiles.bash {}\n{repo}/tools/coverage/lib/runfile.sh {}\n{UPSTREAM} {}\n {} {}\n",
+                "_repo_mapping {}\nbazel_tools/tools/bash/runfiles/runfiles.bash {}\n{repo}/tools/coverage/lib/runfile.sh {}\n{UPSTREAM} {}\n {} {}\n{}",
                 mapping.display(),
                 runfiles_bash().display(),
                 absolute("DX_RUNFILE_LIB").display(),
                 upstream.display(),
                 escaped(SPACED),
                 escaped(&upstream.display().to_string()),
+                external_entries(repo),
             ),
         );
         let mut command = Command::new(absolute("DX_KCOV_LAUNCHER"));

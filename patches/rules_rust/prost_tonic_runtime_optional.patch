@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/rules_rust#178
+Upstream: hermeticbuild/rules_rust#178, bazelbuild/rules_rust#4610, bazelbuild/rules_rust#4609
 --- a/extensions/prost/private/prost.bzl
 +++ b/extensions/prost/private/prost.bzl
 @@ -435,9 +435,10 @@

@@ -20,6 +20,7 @@ exports_files([
     "process_wrapper_stable_deps_dir.patch",
     "proc_macro_exec_forward.patch",
     "prost_metadata_subdir.patch",
+    "prost_tonic_runtime_optional.patch",
     "rust_analyzer_rustc_lib.patch",
     "rust_std_staged_once.patch",
     "rustc_output_diagnostics_universal.patch",

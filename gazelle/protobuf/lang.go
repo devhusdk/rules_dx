@@ -23,6 +23,7 @@ const (
 	rustSuffix   = "_rs"
 	rustRepo     = "rules_rust_prost"
 	rustDefs     = "@rules_rust_prost//:defs.bzl"
+	tonicRuntime = "@rules_dx//rust:tonic_runtime"
 	tsKind       = "typescript_proto_library"
 	tsSuffix     = "_ts"
 	tsModule     = "aspect_rules_ts"
@@ -41,6 +42,7 @@ var kinds = withBindings(map[string]rule.KindInfo{
 		MatchAttrs:    []string{"srcs"},
 		NonEmptyAttrs: map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{
+			"data":                true,
 			"deps":                true,
 			"srcs":                true,
 			"strip_import_prefix": true,
@@ -216,6 +218,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		},
 		Wrap: common.WrapImportSet,
 	}, rep)
+	setLibraryData(args, result)
 	result = addRustLibraries(args, result)
 	result = addTypeScriptLibraries(args, result)
 	result = addCSharpLibraries(args, result)
@@ -224,6 +227,54 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 
 func addRustLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	return addProtoRefs(args, result, common.ModuleRepos(args.Config.RepoRoot)[rustRepo], rustKind, rustSuffix)
+}
+
+func setLibraryData(args language.GenerateArgs, result language.GenerateResult) {
+	tonic := common.ModuleRepos(args.Config.RepoRoot)[rustRepo] && common.ModuleDeps(args.Config.RepoRoot)["rules_dx"]
+	for _, lib := range result.Gen {
+		if lib.Kind() != LibraryKind {
+			continue
+		}
+		existing := existingLibrary(args.File, lib)
+		if existing != nil && existing.Attr("data") != nil && existing.AttrStrings("data") == nil {
+			lib.SetAttr("data", existing.Attr("data"))
+			continue
+		}
+		var data []string
+		if existing != nil {
+			for _, entry := range existing.AttrStrings("data") {
+				if !tonic || entry != tonicRuntime {
+					data = append(data, entry)
+				}
+			}
+		}
+		if tonic && hasService(args.Dir, lib.AttrStrings("srcs")) {
+			data = append(data, tonicRuntime)
+		}
+		if len(data) > 0 {
+			lib.SetAttr("data", data)
+		}
+	}
+}
+
+func existingLibrary(f *rule.File, lib *rule.Rule) *rule.Rule {
+	if f == nil {
+		return nil
+	}
+	var bySrcs *rule.Rule
+	srcs := strings.Join(lib.AttrStrings("srcs"), "\x00")
+	for _, r := range f.Rules {
+		if r.Kind() != LibraryKind {
+			continue
+		}
+		if r.Name() == lib.Name() {
+			return r
+		}
+		if bySrcs == nil && strings.Join(r.AttrStrings("srcs"), "\x00") == srcs {
+			bySrcs = r
+		}
+	}
+	return bySrcs
 }
 
 func addTypeScriptLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {

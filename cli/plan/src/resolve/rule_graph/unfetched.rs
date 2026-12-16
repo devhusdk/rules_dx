@@ -5,6 +5,7 @@ use crate::resolve::graph_cache::loads_query;
 use crate::resolve::{QueryResult, QueryRunner, fetch_options};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
+use dx_module_bazel::ModuleFile;
 use dx_path::state;
 use dx_path::state::RULE_GRAPH;
 use serde_json::{Value, json};
@@ -534,22 +535,24 @@ impl<'argv> DanglingRepos<'argv> {
 /// Dangling links whose fetch failed because the current module resolution does not define their repo.
 struct FailedFetches {
     path: PathBuf,
-    key: String,
+    key: Option<String>,
     links: BTreeSet<String>,
 }
 
 impl FailedFetches {
     fn read(cwd: &Path) -> Self {
         let lock = fs::read(cwd.join("MODULE.bazel.lock")).unwrap_or_default();
-        let key = format!(
-            "lock {} module {}",
-            dx_digest::sha256_hex(&lock),
-            dx_digest::sha256_hex(&root_module_files(cwd))
-        );
+        let key = module_files(cwd).map(|modules| {
+            format!(
+                "lock {} module {}",
+                dx_digest::sha256_hex(&lock),
+                dx_digest::sha256_hex(&modules)
+            )
+        });
         let path = state::local_dir(cwd).join(RULE_GRAPH).join(FAILED_FETCHES);
         let text = fs::read_to_string(&path).unwrap_or_default();
         let mut rows = text.lines();
-        let links = if rows.next() == Some(key.as_str()) {
+        let links = if key.is_some() && rows.next() == key.as_deref() {
             rows.map(str::to_owned).collect()
         } else {
             BTreeSet::new()
@@ -558,10 +561,13 @@ impl FailedFetches {
     }
 
     fn keep(self, failed: &BTreeSet<String>) {
+        let Some(key) = self.key else {
+            return;
+        };
         if *failed == self.links {
             return;
         }
-        let text: String = std::iter::once(self.key.as_str())
+        let text: String = std::iter::once(key.as_str())
             .chain(failed.iter().map(String::as_str))
             .flat_map(|line| [line, "\n"])
             .collect();
@@ -570,31 +576,65 @@ impl FailedFetches {
     }
 }
 
-/// The bytes of `MODULE.bazel` and of each file it includes, each prefixed by its length.
-fn root_module_files(cwd: &Path) -> Vec<u8> {
-    let read = |rel: &str| fs::read(cwd.join(rel)).unwrap_or_default();
-    let root = read("MODULE.bazel");
+/// The module files that decide which repos exist, each prefixed by its length, or `None` when one cannot be read or parsed.
+///
+/// They are the root `MODULE.bazel`, the `MODULE.bazel` of each `local_path_override` and `local_repository` it declares, and their includes.
+fn module_files(cwd: &Path) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let root = module_with_includes(cwd, &mut bytes)?;
+    for file in &root {
+        for local in local_paths(file) {
+            let _local = module_with_includes(&cwd.join(local), &mut bytes)?;
+        }
+    }
+    Some(bytes)
+}
+
+/// Appends the `MODULE.bazel` in `dir` and the files it includes to `bytes` and returns them parsed; an absent `MODULE.bazel` adds a marker.
+fn module_with_includes(dir: &Path, bytes: &mut Vec<u8>) -> Option<Vec<ModuleFile>> {
+    let text = match fs::read_to_string(dir.join("MODULE.bazel")) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            bytes.push(0);
+            return Some(Vec::new());
+        }
+        Err(_) => return None,
+    };
     let read_include = |label: &str| {
         let rel = dx_module_bazel::label_path(label)?;
-        fs::read_to_string(cwd.join(rel)).map_err(|error| error.to_string())
+        fs::read_to_string(dir.join(rel)).map_err(|error| error.to_string())
     };
-    let included: Vec<String> =
-        dx_module_bazel::load_with_includes_labeled(&String::from_utf8_lossy(&root), &read_include)
-            .map_or_else(
-                |_| Vec::new(),
-                |files| {
-                    files
-                        .into_iter()
-                        .filter_map(|(label, _)| dx_module_bazel::label_path(&label?).ok())
-                        .collect()
-                },
-            );
-    let mut bytes = Vec::new();
-    for file in core::iter::once(root).chain(included.iter().map(|rel| read(rel))) {
-        bytes.extend_from_slice(&file.len().to_le_bytes());
-        bytes.extend_from_slice(&file);
+    let files = dx_module_bazel::load_with_includes_labeled(&text, &read_include).ok()?;
+    bytes.push(1);
+    append_sized(bytes, text.as_bytes());
+    for label in files.iter().filter_map(|(label, _)| label.as_deref()) {
+        append_sized(bytes, read_include(label).ok()?.as_bytes());
     }
-    bytes
+    Some(files.into_iter().map(|(_, file)| file).collect())
+}
+
+fn append_sized(bytes: &mut Vec<u8>, file: &[u8]) {
+    bytes.extend_from_slice(&file.len().to_le_bytes());
+    bytes.extend_from_slice(file);
+}
+
+/// The `path` of each `local_path_override` and `local_repository` call in `file`.
+fn local_paths(file: &ModuleFile) -> Vec<String> {
+    let repo_rules: Vec<&str> = file
+        .calls_named("use_repo_rule")
+        .filter(|call| {
+            call.positional
+                .get(1)
+                .and_then(dx_module_bazel::Value::as_str_literal)
+                .is_some_and(|rule| rule.value == "local_repository")
+        })
+        .filter_map(|call| call.binding.as_deref())
+        .collect();
+    core::iter::once("local_path_override")
+        .chain(repo_rules)
+        .flat_map(|name| file.calls_named(name))
+        .filter_map(|call| call.str("path").map(str::to_owned))
+        .collect()
 }
 
 /// Repos a fetch reports the module resolution does not define.

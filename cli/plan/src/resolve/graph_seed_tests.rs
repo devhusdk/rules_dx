@@ -1182,6 +1182,102 @@ fn without_a_lockfile_a_module_file_edit_fetches_an_undefined_repo_again() {
     assert!(!root.join("MODULE.bazel.lock").exists());
 }
 
+fn refetched_after_edit(root: &Path, base: &Path, rel: &str, text: &str) {
+    let (again, _) = queried_over(root, base, still_missing(vec![]));
+    assert_eq!(
+        fetched(&again),
+        Vec::<String>::new(),
+        "memoized before {rel}"
+    );
+    forget_graphs(root);
+    write(root, rel, text).unwrap();
+    let (edited, _) = queried_over(root, base, after_missing(undefined("new+")));
+    assert_eq!(fetched(&edited), ["@@new+"], "{rel}");
+    forget_graphs(root);
+}
+
+fn memoize_undefined(root: &Path, base: &Path) {
+    let (first, _) = queried_over(root, base, after_missing(undefined("new+")));
+    assert_eq!(fetched(&first), ["@@new+"]);
+    forget_graphs(root);
+}
+
+#[test]
+fn an_edit_in_an_include_of_an_include_fetches_an_undefined_repo_again() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let base = output_base(&[], &["new+"]);
+    write(
+        root,
+        "MODULE.bazel",
+        "module(name = \"w\")\ninclude(\"//deps:more.MODULE.bazel\")\n",
+    )
+    .unwrap();
+    write(
+        root,
+        "deps/more.MODULE.bazel",
+        "include(\"//deps:deeper.MODULE.bazel\")\n",
+    )
+    .unwrap();
+    write(root, "deps/deeper.MODULE.bazel", "").unwrap();
+    memoize_undefined(root, base.path());
+    refetched_after_edit(
+        root,
+        base.path(),
+        "deps/deeper.MODULE.bazel",
+        "bazel_dep(name = \"new\")\n",
+    );
+}
+
+#[test]
+fn an_edit_in_a_local_module_or_repository_fetches_an_undefined_repo_again() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let base = output_base(&[], &["new+"]);
+    write(
+        root,
+        "MODULE.bazel",
+        "module(name = \"w\")\n\
+         local_path_override(module_name = \"near\", path = \"near\")\n\
+         local = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:local.bzl\", \"local_repository\")\n\
+         local(name = \"vendored\", path = \"vendored\")\n",
+    )
+    .unwrap();
+    write(
+        root,
+        "near/MODULE.bazel",
+        "module(name = \"near\")\ninclude(\"//:deps.MODULE.bazel\")\n",
+    )
+    .unwrap();
+    write(root, "near/deps.MODULE.bazel", "").unwrap();
+    memoize_undefined(root, base.path());
+    for (rel, text) in [
+        ("near/deps.MODULE.bazel", "bazel_dep(name = \"new\")\n"),
+        ("near/MODULE.bazel", "module(name = \"near\")\n"),
+        ("vendored/MODULE.bazel", "module(name = \"vendored\")\n"),
+    ] {
+        refetched_after_edit(root, base.path(), rel, text);
+    }
+}
+
+#[test]
+fn an_unreadable_include_memoizes_no_failed_fetch() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let base = output_base(&[], &["new+"]);
+    write(
+        root,
+        "MODULE.bazel",
+        "module(name = \"w\")\ninclude(\"//deps:gone.MODULE.bazel\")\n",
+    )
+    .unwrap();
+    for run in ["first", "second"] {
+        let (result, _) = queried_over(root, base.path(), after_missing(undefined("new+")));
+        assert_eq!(fetched(&result), ["@@new+"], "{run}");
+        forget_graphs(root);
+    }
+}
+
 #[test]
 fn a_fetch_that_failed_for_another_reason_is_tried_again_on_the_next_run() {
     let scratch = workspace();

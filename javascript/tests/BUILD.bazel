@@ -65,8 +65,18 @@ rust_test(
     name = "js_launcher_test",
     size = "small",
     srcs = ["js_launcher_test.rs"],
-    data = ["//javascript/private/quality/launcher:js_launcher"],
-    env = {"DX_JS_LAUNCHER": "$(rlocationpath //javascript/private/quality/launcher:js_launcher)"},
+    data = [
+        "//core/env:node",
+        "//javascript/private/quality/launcher:js_launcher",
+        "@aspect_rules_js//js/private/node-bootstrap:bootstrap.cjs",
+        "@aspect_rules_js//js/private/node-bootstrap:fs.cjs",
+        "@aspect_rules_js//js/private/node-bootstrap:util.cjs",
+    ],
+    env = {
+        "DX_JS_BOOTSTRAP": "$(rlocationpath @aspect_rules_js//js/private/node-bootstrap:bootstrap.cjs)",
+        "DX_JS_LAUNCHER": "$(rlocationpath //javascript/private/quality/launcher:js_launcher)",
+        "DX_JS_NODE": "$(rlocationpath //core/env:node)",
+    },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//javascript/private/quality/launcher:dx_js_launcher",

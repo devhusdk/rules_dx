@@ -18,7 +18,7 @@ pub use grammar::{Agent, Ci, cli_command, man_page};
 pub use invocation::{
     AGENT_QUIET_FLAGS, AffectedHandoff, CommonOptions, GenerateRequest, HintScope, Invocation,
     OperationMode, QualityRequest, ReportRequest, UmbrellaOrigin, UmbrellaRequest, apply_here,
-    bare_scope_note, here_scope,
+    bare_scope_note, here_scope, without_quiet_flags,
 };
 pub use parser::{
     BREAKING_AGAINST_OPTION, ci_ignores_env, early_output_flag, is_discovery_exempt,

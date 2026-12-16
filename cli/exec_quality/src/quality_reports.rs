@@ -266,7 +266,7 @@ mod tests {
             unstable: Vec::new(),
             complete: true,
             problems: Vec::new(),
-            skip_notes: Vec::new(),
+            skip_notes: BTreeMap::new(),
         }
     }
 

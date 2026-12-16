@@ -1,4 +1,5 @@
-use super::{read_skip_notes, skip_notice};
+use super::{note_lines, read_skip_notes, skip_notice};
+use crate::results::SkipNotes;
 use alloc::collections::BTreeSet;
 use dx_exec_core::common::read_output_events;
 use std::fs;
@@ -38,14 +39,20 @@ fn a_tool_dropped_by_two_targets_is_noted_once() {
         dx_bep_testing::encode_stream(&lines.join("\n")).expect("encode"),
     )
     .expect("bep");
-    assert_eq!(
-        read_skip_notes(
-            &read_output_events(&bep).expect("events"),
-            &dx_bep::Foreign::default(),
-            dir.path()
-        ),
-        vec![note.trim_end().to_owned()]
+    let notes = read_skip_notes(
+        &read_output_events(&bep).expect("events"),
+        &dx_bep::Foreign::default(),
+        dir.path(),
     );
+    let line = note.trim_end().to_owned();
+    assert_eq!(
+        notes,
+        SkipNotes::from([
+            ("//a:a".to_owned(), [line.clone()].into()),
+            ("//b:b".to_owned(), [line.clone()].into()),
+        ])
+    );
+    assert_eq!(note_lines(&notes), vec![line]);
 }
 
 #[test]
@@ -67,7 +74,7 @@ fn a_foreign_aspect_s_skip_notes_are_left_out() {
     let events = read_output_events(&bep).expect("events");
     assert_eq!(
         read_skip_notes(&events, &foreign, dir.path()),
-        Vec::<String>::new()
+        SkipNotes::new()
     );
 }
 

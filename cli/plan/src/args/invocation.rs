@@ -17,6 +17,17 @@ pub const AGENT_QUIET_FLAGS: [&str; 6] = [
     "--test_summary=none",
 ];
 
+/// `options` without the [`AGENT_QUIET_FLAGS`], which change only what Bazel prints.
+#[must_use]
+#[inline]
+pub fn without_quiet_flags(options: &[String]) -> Vec<String> {
+    options
+        .iter()
+        .filter(|option| !AGENT_QUIET_FLAGS.contains(&option.as_str()))
+        .cloned()
+        .collect()
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AffectedHandoff {
     pub base: Option<String>,
@@ -1628,6 +1639,15 @@ mod tests {
         assert_eq!(session.quiet_bazel_options(), want);
         let plain = parsed(&["build", "--", "--jobs=4"]);
         assert_eq!(plain.raw_bazel_options(), plain.quiet_bazel_options());
+    }
+
+    #[test]
+    fn dropping_quiet_flags_leaves_the_callers_options() {
+        let session = agent(&["build", "--output=json", "--", "--jobs=4"]);
+        assert_eq!(
+            without_quiet_flags(&session.quiet_bazel_options()),
+            session.raw_bazel_options()
+        );
     }
 
     #[test]

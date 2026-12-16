@@ -1,7 +1,9 @@
 use super::{CleanStamp, Recorded};
-use crate::results::Collected;
+use crate::results::{Collected, SkipNotes};
 use dx_output::{DiagnosticEvent, Severity};
-use dx_plan::args::{self, QualityRequest};
+use dx_plan::args::{self, AGENT_QUIET_FLAGS, QualityRequest};
+use dx_plan::resolve::ResolvedScope;
+use dx_process::Scope;
 use dx_test_scratch::write_settled as write;
 use dx_testing::cli::strings;
 use std::path::Path;
@@ -22,11 +24,28 @@ fn request(words: &[&str]) -> QualityRequest {
         .expect("quality request")
 }
 
+const HLINT: &str = "hlint: skipped, not pinned for this platform";
+
 fn recorded() -> Recorded {
     Recorded {
-        notes: strings(&["hlint: skipped, not pinned for this platform"]),
-        targets: ["//pkg:lib".to_owned()].into(),
-        tools: strings(&["clippy"]),
+        notes: SkipNotes::from([("//pkg:hs".to_owned(), [HLINT.to_owned()].into())]),
+        targets: ["//pkg:hs".to_owned(), "//pkg:lib".to_owned()].into(),
+        tools: strings(&["clippy", "hlint"]),
+    }
+}
+
+fn scope(words: &[&str]) -> ResolvedScope {
+    let targets = strings(words);
+    let scope = if targets == ["//..."] {
+        Scope::Repository
+    } else {
+        Scope::Labels(targets.clone())
+    };
+    ResolvedScope {
+        excluded: Vec::new(),
+        kept: Vec::new(),
+        scope,
+        targets,
     }
 }
 
@@ -34,8 +53,12 @@ fn stamp(root: &Path, words: &[&str]) -> CleanStamp {
     CleanStamp::lookup(&request(words), root).expect("eligible")
 }
 
+fn replayed_in(root: &Path, words: &[&str], targets: &[&str]) -> Option<Recorded> {
+    stamp(root, words).recorded(&scope(targets))
+}
+
 fn replayed(root: &Path, words: &[&str]) -> Option<Recorded> {
-    stamp(root, words).recorded()
+    replayed_in(root, words, &["//..."])
 }
 
 #[test]
@@ -44,7 +67,11 @@ fn a_clean_run_is_replayed_until_a_source_changes() {
     let root = scratch.path();
     stamp(root, &["lint"]).record(&recorded().collected());
     assert_eq!(replayed(root, &["lint"]), Some(recorded()));
-    assert!(CleanStamp::hits(&request(&["lint"]), root));
+    assert!(CleanStamp::hits(
+        &request(&["lint"]),
+        &scope(&["//..."]),
+        root
+    ));
     for (rel, text) in [
         ("pkg/lib.rs", "fn f() {} // note\n"),
         ("pkg/a.py", "x = 2\n"),
@@ -84,7 +111,84 @@ fn each_phase_and_request_keeps_its_own_stamp() {
     stamp(root, &["lint"]).record(&recorded().collected());
     assert_eq!(replayed(root, &["format"]), None);
     assert_eq!(replayed(root, &["lint", "--", "--jobs=2"]), None);
-    assert_eq!(replayed(root, &["lint", "//pkg:lib"]), None);
+    assert_eq!(replayed(root, &["lint"]), Some(recorded()));
+}
+
+#[test]
+fn output_settings_and_quiet_bazel_flags_share_the_stamp() {
+    let scratch = workspace();
+    let root = scratch.path();
+    stamp(root, &["lint", "--output=json"]).record(&recorded().collected());
+    assert_eq!(replayed(root, &["lint", "--output=text"]), Some(recorded()));
+    assert_eq!(
+        replayed(root, &["lint", "--output=json", "--max-findings=1"]),
+        Some(recorded())
+    );
+    let mut quiet = request(&["lint", "--", "--jobs=2"]);
+    quiet.bazel_options = AGENT_QUIET_FLAGS
+        .iter()
+        .map(|flag| (*flag).to_owned())
+        .chain(quiet.bazel_options)
+        .collect();
+    CleanStamp::lookup(&quiet, root)
+        .expect("eligible")
+        .record(&recorded().collected());
+    assert_eq!(
+        replayed(root, &["lint", "--", "--jobs=2"]),
+        Some(recorded())
+    );
+}
+
+#[test]
+fn a_scoped_run_replays_the_whole_repo_run_that_checked_its_targets() {
+    let scratch = workspace();
+    let root = scratch.path();
+    stamp(root, &["lint"]).record(&recorded().collected());
+    let lib = Recorded {
+        notes: SkipNotes::new(),
+        targets: ["//pkg:lib".to_owned()].into(),
+        tools: recorded().tools,
+    };
+    assert_eq!(
+        replayed_in(root, &["lint", "pkg/lib.rs"], &["//pkg:lib"]),
+        Some(lib)
+    );
+    assert_eq!(
+        replayed_in(
+            root,
+            &["lint", "//pkg:hs", "//pkg:lib"],
+            &["//pkg:hs", "//pkg:lib"]
+        ),
+        Some(recorded())
+    );
+    assert_eq!(
+        replayed_in(root, &["lint", "//pkg:new"], &["//pkg:new"]),
+        None
+    );
+    assert_eq!(
+        replayed_in(root, &["lint", "//pkg/..."], &["//pkg/..."]),
+        None
+    );
+    assert_eq!(
+        replayed_in(root, &["format", "//pkg:lib"], &["//pkg:lib"]),
+        None
+    );
+    write(root, "pkg/lib.rs", "fn f() { let x = 1; }\n").unwrap();
+    assert_eq!(
+        replayed_in(root, &["lint", "//pkg:lib"], &["//pkg:lib"]),
+        None
+    );
+}
+
+#[test]
+fn a_scoped_run_keeps_the_whole_repo_stamp() {
+    let scratch = workspace();
+    let root = scratch.path();
+    stamp(root, &["lint"]).record(&recorded().collected());
+    let mut scoped = recorded();
+    scoped.notes.clear();
+    scoped.targets = ["//pkg:hs".to_owned()].into();
+    stamp(root, &["lint", "//pkg:hs"]).record(&scoped.collected());
     assert_eq!(replayed(root, &["lint"]), Some(recorded()));
 }
 

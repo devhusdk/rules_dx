@@ -4,11 +4,16 @@ use super::unloaded::broken_packages;
 use crate::resolve::graph_cache::loads_query;
 use crate::resolve::{QueryResult, QueryRunner, fetch_options};
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::cell::RefCell;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+const MAIN_MAPPING: [&str; 2] = ["dump_repo_mapping", ""];
+
+const ALL_REPOS: [&str; 3] = ["show_repo", "--all_repos", "--output=streamed_jsonproto"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GraphTiming {
@@ -25,6 +30,51 @@ pub(crate) struct Completed {
     pub(crate) result: QueryResult,
     pub(crate) rounds: usize,
     pub(crate) unfetched: usize,
+}
+
+struct ModuleRead {
+    argv: Vec<String>,
+    cwd: PathBuf,
+    result: QueryResult,
+}
+
+/// Successful main repo mapping and `show_repo --all_repos` reads, kept for the next completion.
+#[derive(Default)]
+pub(crate) struct ModuleReads(RefCell<Vec<ModuleRead>>);
+
+impl ModuleReads {
+    pub(crate) fn keep(&self, argv: &[String], cwd: &Path, result: &QueryResult) {
+        let read = |tail: &[&str]| {
+            argv.len() > tail.len()
+                && argv
+                    .iter()
+                    .rev()
+                    .zip(tail.iter().rev())
+                    .all(|(arg, want)| arg == want)
+        };
+        if result.code == Some(0i32)
+            && argv.iter().any(|arg| arg == "mod")
+            && (read(&MAIN_MAPPING) || read(&ALL_REPOS))
+        {
+            self.0.borrow_mut().push(ModuleRead {
+                argv: argv.to_vec(),
+                cwd: cwd.to_path_buf(),
+                result: result.clone(),
+            });
+        }
+    }
+
+    pub(crate) fn drain(&self) -> Self {
+        Self(RefCell::new(self.0.take()))
+    }
+
+    fn take(&self, argv: &[String], cwd: &Path) -> Option<QueryResult> {
+        let mut reads = self.0.borrow_mut();
+        let at = reads
+            .iter()
+            .position(|read| read.argv == argv && read.cwd == cwd)?;
+        Some(reads.swap_remove(at).result)
+    }
 }
 
 struct Definitions {
@@ -119,6 +169,7 @@ fn launcher_head(argv: &[String]) -> Option<&[String]> {
 
 fn mod_output(
     runner: &dyn QueryRunner,
+    reads: &ModuleReads,
     head: &[String],
     options: &[String],
     command: &[&str],
@@ -128,7 +179,10 @@ fn mod_output(
     argv.push("mod".to_owned());
     argv.extend(options.iter().cloned());
     argv.extend(command.iter().map(|arg| (*arg).to_owned()));
-    let result = runner.run_query(&argv, cwd)?;
+    let result = match reads.take(&argv, cwd) {
+        Some(result) => result,
+        None => runner.run_query(&argv, cwd)?,
+    };
     Ok(String::from_utf8(result.stdout)
         .ok()
         .filter(|_| result.code == Some(0i32)))
@@ -161,21 +215,15 @@ fn labels_in(value: &Value, out: &mut Vec<String>) {
 
 fn definitions(
     runner: &dyn QueryRunner,
+    reads: &ModuleReads,
     head: &[String],
     options: &[String],
     cwd: &Path,
 ) -> io::Result<Option<Definitions>> {
-    let Some(mapping) = mod_output(runner, head, options, &["dump_repo_mapping", ""], cwd)? else {
+    let Some(mapping) = mod_output(runner, reads, head, options, &MAIN_MAPPING, cwd)? else {
         return Ok(None);
     };
-    let Some(repos) = mod_output(
-        runner,
-        head,
-        options,
-        &["show_repo", "--all_repos", "--output=streamed_jsonproto"],
-        cwd,
-    )?
-    else {
+    let Some(repos) = mod_output(runner, reads, head, options, &ALL_REPOS, cwd)? else {
         return Ok(None);
     };
     let Ok(Value::Object(mapping)) = serde_json::from_str::<Value>(&mapping) else {
@@ -229,6 +277,7 @@ fn is_module(repo: &str) -> bool {
 
 fn module_mappings(
     runner: &dyn QueryRunner,
+    reads: &ModuleReads,
     head: &[String],
     options: &[String],
     cwd: &Path,
@@ -236,7 +285,7 @@ fn module_mappings(
 ) -> io::Result<HashMap<String, Vec<String>>> {
     let mut command = vec!["dump_repo_mapping"];
     command.extend(repos.iter().map(|repo| repo.as_str()));
-    let Some(text) = mod_output(runner, head, options, &command, cwd)? else {
+    let Some(text) = mod_output(runner, reads, head, options, &command, cwd)? else {
         return Ok(HashMap::new());
     };
     Ok(repos
@@ -385,6 +434,7 @@ fn unseen_lines(seen: &[u8], more: &[u8]) -> Vec<u8> {
 
 pub(crate) fn complete(
     runner: &dyn QueryRunner,
+    reads: &ModuleReads,
     argv: &[String],
     build_options: &[String],
     cwd: &Path,
@@ -406,7 +456,7 @@ pub(crate) fn complete(
         return Ok(unchanged(first, false));
     };
     let options = fetch_options(build_options);
-    let Some(defs) = definitions(runner, head, &options, cwd)? else {
+    let Some(defs) = definitions(runner, reads, head, &options, cwd)? else {
         return Ok(unchanged(first, false));
     };
     let Some(mut known) = known_in(&first, &defs) else {
@@ -495,7 +545,7 @@ pub(crate) fn complete(
     let mapped = if modules.is_empty() {
         HashMap::new()
     } else {
-        module_mappings(runner, head, &options, cwd, &modules)?
+        module_mappings(runner, reads, head, &options, cwd, &modules)?
     };
     for repo in &missing {
         let mut inputs = defs.named_by(repo);

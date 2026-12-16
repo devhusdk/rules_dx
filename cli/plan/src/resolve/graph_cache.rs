@@ -10,8 +10,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use super::changed::module_overrides;
 use super::module_scan::ModuleScan;
 use super::rule_graph::{
-    Completed, GraphTiming, compact, complete, is_graph_query, package_errors, packages_argv,
-    record_names, splice,
+    Completed, GraphTiming, ModuleReads, compact, complete, is_graph_query, package_errors,
+    packages_argv, record_names, splice,
 };
 use super::types::KEEP_GOING_PARTIAL;
 use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
@@ -41,6 +41,7 @@ static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
 pub struct PersistentGraphQuery<'runner> {
     build_options: Vec<String>,
     inner: &'runner dyn QueryRunner,
+    modules: ModuleReads,
     seed: RefCell<Option<Offer>>,
     served: RefCell<Option<ServedGraph>>,
     timing: RefCell<Option<GraphTiming>>,
@@ -79,6 +80,7 @@ impl<'runner> PersistentGraphQuery<'runner> {
         PersistentGraphQuery {
             build_options: Vec::new(),
             inner,
+            modules: ModuleReads::default(),
             seed: RefCell::new(None),
             served: RefCell::new(None),
             timing: RefCell::new(None),
@@ -228,8 +230,11 @@ impl QueryRunner for PersistentGraphQuery<'_> {
     #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         if !is_graph_query(argv) {
-            return self.inner.run_query(argv, cwd);
+            let result = self.inner.run_query(argv, cwd)?;
+            self.modules.keep(argv, cwd, &result);
+            return Ok(result);
         }
+        let reads = self.modules.drain();
         let head = manifest(argv, cwd);
         let key = head
             .as_deref()
@@ -246,7 +251,7 @@ impl QueryRunner for PersistentGraphQuery<'_> {
             return Ok(result);
         }
         if let Some(head) = head.as_deref()
-            && let Some(result) = self.refresh(argv, cwd, head, &cache)?
+            && let Some(result) = self.refresh(argv, cwd, head, &cache, &reads)?
         {
             return Ok(result);
         }
@@ -259,7 +264,7 @@ impl QueryRunner for PersistentGraphQuery<'_> {
             Some(file) => self.inner.run_query(&packages_argv(argv, file.path()), cwd),
             None => self.inner.run_query(argv, cwd),
         };
-        let completed = self.complete(argv, cwd, &run, &[], start)?;
+        let completed = self.complete(argv, cwd, &run, &[], start, &reads)?;
         let mut result = completed.result;
         let errors = if result.code == Some(0i32) {
             Some(Vec::new())
@@ -325,10 +330,19 @@ impl PersistentGraphQuery<'_> {
         run: &dyn Fn() -> io::Result<QueryResult>,
         asked: &[String],
         start: Instant,
+        reads: &ModuleReads,
     ) -> io::Result<Completed> {
         let first = run()?;
         let query = start.elapsed();
-        let completed = complete(self.inner, argv, &self.build_options, cwd, first, asked)?;
+        let completed = complete(
+            self.inner,
+            reads,
+            argv,
+            &self.build_options,
+            cwd,
+            first,
+            asked,
+        )?;
         *self.timing.borrow_mut() = Some(GraphTiming {
             closure: start.elapsed().saturating_sub(query),
             fetched: completed.fetched,
@@ -345,6 +359,7 @@ impl PersistentGraphQuery<'_> {
         cwd: &Path,
         head: &str,
         cache: &GraphCache,
+        reads: &ModuleReads,
     ) -> io::Result<Option<QueryResult>> {
         let offered = self.seed.borrow();
         let Some(offer) = offered.as_ref() else {
@@ -379,7 +394,7 @@ impl PersistentGraphQuery<'_> {
             };
             let start = Instant::now();
             let run = || self.inner.run_query(&packages_argv(argv, file.path()), cwd);
-            let completed = self.complete(argv, cwd, &run, &labels, start)?;
+            let completed = self.complete(argv, cwd, &run, &labels, start, reads)?;
             let result = completed.result;
             let found = if result.code == Some(0i32) {
                 Some(Vec::new())

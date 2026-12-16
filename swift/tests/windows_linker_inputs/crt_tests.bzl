@@ -1,7 +1,23 @@
 """Analysis tests for the MSVC runtime library a Windows Swift toolchain compiles Swift against."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core:platform_analysistest.bzl", "platform_actions_test")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_target_test")
+
+_TOOLCHAIN = str(Label("//swift/tests/windows_linker_inputs:windows_toolchain"))
+_WINDOWS = str(Label("//tools/platforms:windows_x86_64"))
+_STATIC_CRT = ["-dynamic_link_msvcrt", "static_link_msvcrt"]
+
+_ToolActionsInfo = provider(doc = "Actions of a target built as an exec tool.", fields = ["actions"])
+
+def _exec_tool_impl(ctx):
+    return [_ToolActionsInfo(actions = ctx.attr.tool.actions)]
+
+_exec_tool = rule(
+    implementation = _exec_tool_impl,
+    doc = "Builds tool in the exec configuration and forwards its actions.",
+    attrs = {"tool": attr.label(cfg = "exec", mandatory = True)},
+)
 
 def _libc_check(want):
     def check(env, actions):
@@ -15,16 +31,33 @@ def _libc_check(want):
 
 def _make(features, want):
     return platform_actions_test(_libc_check(want), config_settings = {
-        "//command_line_option:extra_toolchains": [str(Label("//swift/tests/windows_linker_inputs:windows_toolchain"))],
+        "//command_line_option:extra_toolchains": [_TOOLCHAIN],
         "//command_line_option:features": features,
-        "//command_line_option:platforms": [str(Label("//tools/platforms:windows_x86_64"))],
+        "//command_line_option:platforms": [_WINDOWS],
     })
 
-_static_test = _make(["-dynamic_link_msvcrt", "static_link_msvcrt"], "MT")
+def _exec_check(env, target):
+    _libc_check("MT")(env, target[_ToolActionsInfo].actions)
+
+_static_test = _make(_STATIC_CRT, "MT")
 _dynamic_test = _make([], "MD")
+_exec_static_test = platform_target_test(_exec_check, cross_tests = True, config_settings = {
+    "//command_line_option:extra_execution_platforms": [_WINDOWS],
+    "//command_line_option:extra_toolchains": [_TOOLCHAIN],
+    "//command_line_option:host_features": _STATIC_CRT,
+    "//command_line_option:platforms": [_WINDOWS],
+})
 
 def windows_crt_tests(name, target_under_test, size):
-    """Checks that Swift compiles name the MSVC runtime library the C toolchain compiles with."""
+    """Checks that Swift compiles, exec tools included, name the MSVC runtime library the C toolchain compiles with."""
+    tool = name + "_exec_tool"
+    _exec_tool(name = tool, testonly = True, tool = target_under_test, tags = ["manual"])
     _static_test(name = name + "_static", target_under_test = target_under_test, size = size)
     _dynamic_test(name = name + "_dynamic", target_under_test = target_under_test, size = size)
-    native.test_suite(name = name, tests = [":" + name + "_static", ":" + name + "_dynamic"])
+    _exec_static_test(
+        name = name + "_exec_static",
+        target_under_test = ":" + tool,
+        size = size,
+        target_compatible_with = cross_tests_compatible_with("windows_x86_64"),
+    )
+    native.test_suite(name = name, tests = [":" + name + "_static", ":" + name + "_dynamic", ":" + name + "_exec_static"])

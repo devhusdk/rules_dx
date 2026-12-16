@@ -1,4 +1,4 @@
-use super::baseline::Baseline;
+use super::baseline::{Baseline, Comparison};
 use super::types::AffectedSelection;
 use super::workspace_inputs::ModuleInputCache;
 use crate::resolve::{FakeQuery, QueryResult, QueryRunner, ResolveError};
@@ -63,8 +63,11 @@ pub(super) fn resolve_affected(
     base: Option<&Baseline>,
 ) -> Result<AffectedSelection, ResolveError> {
     super::affected::resolve_affected(
-        changes,
-        repos,
+        &Comparison {
+            changes: changes.to_vec(),
+            repos: repos.clone(),
+            ..Comparison::default()
+        },
         runner,
         startup_options,
         aspect_labels,

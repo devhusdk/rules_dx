@@ -1,6 +1,6 @@
 use super::baseline::{
-    self, Baseline, BaselineStore as _, Comparison, LocalBaselineStore, ModuleState, baseline_id,
-    baseline_key,
+    self, Baseline, BaselineStore as _, Comparison, LocalBaselineStore, ModuleState, RcState,
+    baseline_id, baseline_key,
 };
 use super::repo_digest::{RepoDigests, repo_digests};
 use super::workspace_inputs::ModuleInputCache;
@@ -75,6 +75,10 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
         )]),
         config: "c".to_owned(),
         outside: BTreeMap::from([("../shared".to_owned(), "d".to_owned())]),
+        rc: RcState {
+            files: BTreeMap::from([(".bazelrc".to_owned(), "f".to_owned())]),
+            model: Some("m".to_owned()),
+        },
         rules: Some(RuleDigests {
             digests: BTreeMap::from([("//pkg:a".to_owned(), "r".to_owned())]),
             toolchains: BTreeSet::from(["//pkg:tc".to_owned()]),
@@ -88,9 +92,9 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
     assert_eq!(Baseline::decode(&blob).expect("decodes"), baseline);
     assert_eq!(baseline_id(&blob).len(), 12);
     let mut newer = blob.clone();
-    newer[4] = 3;
+    newer[4] = 4;
     let error = Baseline::decode(&newer).expect_err("other version");
-    assert!(error.message().contains("not version 2"), "{error}");
+    assert!(error.message().contains("not version 3"), "{error}");
     drop(Baseline::decode(&blob[..blob.len() - 1]).expect_err("truncated"));
     drop(Baseline::decode(b"DXBL").expect_err("short"));
 }
@@ -388,4 +392,100 @@ fn a_changed_bzl_selects_the_repos_whose_main_repo_rule_loads_it() {
         comparison.repos.into_iter().collect::<Vec<_>>(),
         ["+ext+mine"]
     );
+}
+
+#[test]
+fn an_rc_edit_runs_everything_only_when_bazel_or_dx_reads_other_flags() {
+    let preset = "build --p\nstartup --s\n";
+    let root_rc = "try-import %workspace%/.dx/bazelrc\nbuild --a\ntest --t\n";
+    for (name, edits, full_run, targets) in [
+        (
+            "a comment in the preset",
+            &[(".dx/bazelrc", "# preset\nbuild --p\nstartup --s\n")][..],
+            &[][..],
+            &[][..],
+        ),
+        (
+            "lines of different commands swap",
+            &[(
+                ".bazelrc",
+                "# tuned\ntry-import %workspace%/.dx/bazelrc\ntest --t\nbuild --a\n",
+            )][..],
+            &[],
+            &[],
+        ),
+        (
+            "a line moves from the root rc into the preset",
+            &[
+                (".bazelrc", "try-import %workspace%/.dx/bazelrc\ntest --t\n"),
+                (".dx/bazelrc", "build --p\nstartup --s\nbuild --a\n"),
+            ][..],
+            &[],
+            &[],
+        ),
+        (
+            "a preset value",
+            &[(".dx/bazelrc", "build --q\nstartup --s\n")][..],
+            &[".dx config changed"][..],
+            &[],
+        ),
+        (
+            "a root rc value",
+            &[(
+                ".bazelrc",
+                "try-import %workspace%/.dx/bazelrc\nbuild --a=2\ntest --t\n",
+            )][..],
+            &[],
+            &["//..."][..],
+        ),
+        (
+            "a comment beside a bazel version bump",
+            &[
+                (
+                    ".bazelrc",
+                    "# tuned\ntry-import %workspace%/.dx/bazelrc\nbuild --a\ntest --t\n",
+                ),
+                (".bazelversion", "9.1.0\n"),
+            ][..],
+            &[],
+            &["//..."],
+        ),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-baseline-rc-");
+        let root = scratch.path();
+        write(root, "pkg/BUILD.bazel", "").unwrap();
+        write(root, ".bazelversion", "9.0.0\n").unwrap();
+        write(root, ".bazelrc", root_rc).unwrap();
+        write(root, ".dx/bazelrc", preset).unwrap();
+        let seed = Baseline {
+            table: table(root),
+            ..state(&[(HUB, "1")])
+        };
+        let base = head_state(root, &NeverQuery, &[], Some(&seed)).expect("base");
+        for (path, text) in edits {
+            write(root, path, text).unwrap();
+        }
+        let head = head_state(root, &NeverQuery, &[], Some(&base)).expect("head");
+        let comparison = compare(&base, &head, root);
+        assert_eq!(comparison.full_run, strings(full_run), "{name}");
+        if !full_run.is_empty() {
+            continue;
+        }
+        let changed: BTreeSet<&str> = comparison
+            .changes
+            .iter()
+            .map(|change| change.path.as_str())
+            .collect();
+        assert_eq!(changed, edits.iter().map(|edit| edit.0).collect(), "{name}");
+        let selection = super::affected::resolve_affected(
+            &comparison,
+            &NeverQuery,
+            &[],
+            &[],
+            Some(&base),
+            &ModuleInputCache::new(root),
+        )
+        .expect("resolves");
+        assert_eq!(selection.targets, strings(targets), "{name}");
+    }
 }

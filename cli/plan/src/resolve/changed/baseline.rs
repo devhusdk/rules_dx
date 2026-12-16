@@ -20,7 +20,7 @@ use dx_tree_digest::digest_table::{self, Diff, StatCache, Table};
 use dx_tree_digest::stamp_key::{self, Host};
 
 const MAGIC: [u8; 4] = *b"DXBL";
-const VERSION: u8 = 2;
+const VERSION: u8 = 3;
 const REGISTRATIONS: [&str; 2] = ["register_toolchains", "register_execution_platforms"];
 const MODULE_HEAD: &str = "module_head";
 
@@ -79,12 +79,19 @@ pub struct ModuleState {
     pub repos: RepoDigests,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RcState {
+    pub files: BTreeMap<String, String>,
+    pub model: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 struct Extras {
     builds: BTreeMap<String, String>,
     config: String,
     module: ModuleState,
     outside: BTreeMap<String, String>,
+    rc: RcState,
     rules: Option<RuleDigests>,
     unverified: Unverified,
 }
@@ -95,6 +102,7 @@ struct BorrowedExtras<'a> {
     config: &'a str,
     module: &'a ModuleState,
     outside: &'a BTreeMap<String, String>,
+    rc: &'a RcState,
     rules: Option<&'a RuleDigests>,
     unverified: &'a Unverified,
 }
@@ -117,6 +125,7 @@ pub struct Baseline {
     pub config: String,
     pub module: ModuleState,
     pub outside: BTreeMap<String, String>,
+    pub rc: RcState,
     pub rules: Option<RuleDigests>,
     pub table: Table,
     pub unverified: Unverified,
@@ -131,6 +140,7 @@ impl Baseline {
             config: &self.config,
             module: &self.module,
             outside: &self.outside,
+            rc: &self.rc,
             rules: self.rules.as_ref(),
             unverified: &self.unverified,
         }
@@ -158,6 +168,7 @@ impl Baseline {
             config: extras.config,
             module: extras.module,
             outside: extras.outside,
+            rc: extras.rc,
             rules: extras.rules,
             table,
             unverified: extras.unverified,
@@ -215,11 +226,13 @@ pub fn head_state(
             module
         }
     };
+    let rc = rc_state(workspace, startup_options);
     Ok(Baseline {
         builds: build_files(workspace, &table, previous),
-        config: config_digest(workspace)?,
+        config: config_digest(workspace, &rc)?,
         module,
         outside: outside_digests(workspace),
+        rc,
         rules: None,
         table,
         unverified: Unverified::new(),
@@ -264,6 +277,7 @@ impl ModuleHead {
             config: "",
             module,
             outside: &BTreeMap::new(),
+            rc: &RcState::default(),
             rules: None,
             unverified: &Unverified::new(),
         };
@@ -282,6 +296,7 @@ pub struct Comparison {
     pub changes: Vec<dx_adopt::GitChange>,
     pub full_run: Vec<String>,
     pub repos: BTreeSet<String>,
+    pub settled_rc: BTreeSet<String>,
 }
 
 #[inline]
@@ -294,9 +309,43 @@ pub fn compare(
 ) -> Comparison {
     let diff = digest_table::diff(&base.table, &head.table);
     let mut full_run = Vec::new();
+    let rc_same = head.rc.model.is_some() && base.rc.model == head.rc.model;
+    let config_changed = format!("{} config changed", dx_path::state::DX_DIR);
     if base.config != head.config {
-        full_run.push(format!("{} config changed", dx_path::state::DX_DIR));
+        full_run.push(config_changed.clone());
     }
+    let mut changes = changes_of(&diff);
+    for path in base.rc.files.keys().chain(head.rc.files.keys()) {
+        let (before, after) = (base.rc.files.get(path), head.rc.files.get(path));
+        if before == after || !is_config_file(path) {
+            continue;
+        }
+        if !rc_same {
+            full_run.push(config_changed.clone());
+            continue;
+        }
+        let kind = match (before, after) {
+            (None, _) => dx_adopt::ChangeKind::Added,
+            (_, None) => dx_adopt::ChangeKind::Deleted,
+            _ => dx_adopt::ChangeKind::Modified,
+        };
+        changes.push(dx_adopt::GitChange {
+            from: None,
+            kind,
+            path: path.clone(),
+        });
+    }
+    changes.sort_by(|left, right| left.path.cmp(&right.path));
+    let settled_rc = if rc_same {
+        base.rc
+            .files
+            .keys()
+            .chain(head.rc.files.keys())
+            .cloned()
+            .collect()
+    } else {
+        BTreeSet::new()
+    };
     for (path, digest) in &head.outside {
         if base.outside.get(path) != Some(digest) {
             full_run.push(format!("local_path_override {path}"));
@@ -359,9 +408,10 @@ pub fn compare(
     full_run.sort();
     full_run.dedup();
     Comparison {
-        changes: changes_of(&diff),
+        changes,
         full_run,
         repos,
+        settled_rc,
     }
 }
 
@@ -557,7 +607,50 @@ fn registrations(workspace: &Path) -> Result<Vec<String>, dx_error::DxError> {
     Ok(found)
 }
 
-fn config_digest(workspace: &Path) -> Result<String, dx_error::DxError> {
+fn is_config_file(path: &str) -> bool {
+    let inside = |dir: &str| {
+        path.strip_prefix(dir)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    inside(dx_path::state::DX_DIR) && !inside(dx_path::state::LOCAL_DIR)
+}
+
+fn rc_state(workspace: &Path, startup_options: &[String]) -> RcState {
+    let env_get = |name: &str| std::env::var(name).ok();
+    let read_bytes = |path: &Path| fs::read(path);
+    let found = dx_process::rc::model::workspace_model(
+        &env_get,
+        workspace,
+        &read_bytes,
+        &dx_process::rc::read_file,
+        startup_options,
+    );
+    let files = found
+        .files
+        .iter()
+        .filter_map(|(path, bytes)| {
+            let relative = path.strip_prefix(workspace).ok()?;
+            Some((
+                dx_path::posix(relative),
+                dx_digest::Digest::blake3(bytes).to_hex(),
+            ))
+        })
+        .collect();
+    let model = found.sections.map(|sections| {
+        let mut fields = dx_digest::Fields::new();
+        for (command, entries) in &sections {
+            fields.field(command.as_bytes());
+            fields.field(&(entries.len() as u64).to_le_bytes());
+            for entry in entries {
+                fields.field(entry.as_bytes());
+            }
+        }
+        dx_digest::to_hex(&fields.blake3())
+    });
+    RcState { files, model }
+}
+
+fn config_digest(workspace: &Path, rc: &RcState) -> Result<String, dx_error::DxError> {
     let root = dx_path::state::dx_dir(workspace);
     let local = dx_path::state::local_dir(workspace);
     let mut fields = dx_digest::Fields::new();
@@ -576,7 +669,8 @@ fn config_digest(workspace: &Path) -> Result<String, dx_error::DxError> {
         };
         for entry in entries.filter_map(Result::ok) {
             let path = entry.path();
-            if path == local {
+            let relative = path.strip_prefix(workspace).map(dx_path::posix);
+            if path == local || relative.is_ok_and(|known| rc.files.contains_key(&known)) {
                 continue;
             }
             if entry.file_type().is_ok_and(|kind| kind.is_dir()) {

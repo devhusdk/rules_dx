@@ -1,4 +1,4 @@
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::mem;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -246,6 +246,34 @@ pub(super) fn effective_options(lines: &[Line], command: &str, flags: &[String])
     }
     expand_tokens(lines, levels, flags, &mut stack, &mut out);
     out
+}
+
+pub(super) fn grouped(lines: &[Line]) -> BTreeMap<String, Vec<String>> {
+    let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for line in lines {
+        let class = if line.command == "always" {
+            "common"
+        } else {
+            line.command.as_str()
+        };
+        let config = line
+            .config
+            .as_deref()
+            .map_or_else(|| "-".to_owned(), |config| format!("+{config}"));
+        let preset = (line.command == "startup").then(|| line.preset.to_string());
+        let mut entry = String::new();
+        for field in [&line.command, &config]
+            .into_iter()
+            .chain(preset.as_ref())
+            .chain(&line.tokens)
+        {
+            entry.push_str(&field.len().to_string());
+            entry.push(':');
+            entry.push_str(field);
+        }
+        groups.entry(class.to_owned()).or_default().push(entry);
+    }
+    groups
 }
 
 pub(super) fn config_names(lines: &[Line]) -> Vec<String> {

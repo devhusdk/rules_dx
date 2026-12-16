@@ -388,6 +388,10 @@ struct Run {
     walls: Vec<PhaseWall>,
 }
 
+fn shared_checks(request: &UmbrellaRequest) -> Option<SharedChecks> {
+    (!request.applies()).then(|| SharedChecks::new(request))
+}
+
 enum Step {
     Exit(i32),
     Next,
@@ -420,7 +424,7 @@ impl Run {
             quality_applied: false,
             reports_ok: true,
             rerun_planned: false,
-            shared: (!request.applies()).then(|| SharedChecks::new(request)),
+            shared: shared_checks(request),
             skip_cause: String::from("an earlier phase failed"),
             stdout_exit: None,
             stop_code: None,
@@ -1018,28 +1022,26 @@ fn bazel_bytes(text: &str) -> Option<u64> {
     digits.parse::<u64>().ok()?.checked_mul(scale)
 }
 
-fn umbrella_request(
+fn umbrella_requests(
     invocation: &Invocation,
-    query: &dyn QueryRunner,
-    workspace: &Path,
-) -> Result<UmbrellaRequest, dx_error::DxError> {
+) -> Result<(UmbrellaRequest, Option<UmbrellaRequest>), dx_error::DxError> {
+    let request = invocation.umbrella_request()?;
     let whole_repo = invocation.targets.is_empty() || invocation.targets == ["//..."];
-    if invocation.is_affected_plan()
-        || !whole_repo
-        || heap_keeps_analysis(query, workspace, &invocation.bazel_startup_options)
-    {
-        return invocation.umbrella_request();
+    if invocation.is_affected_plan() || !whole_repo {
+        return Ok((request, None));
     }
     let mut discarding = invocation.clone();
     discarding.discard_analysis_state();
-    let mut request = discarding.umbrella_request()?;
-    request.generate_bazel_options = invocation.quiet_bazel_options();
-    Ok(request)
+    let mut discarding = discarding.umbrella_request()?;
+    discarding
+        .generate_bazel_options
+        .clone_from(&request.generate_bazel_options);
+    Ok((request, Some(discarding)))
 }
 
 pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
-    let mut request = match umbrella_request(invocation, env.query_runner, env.workspace) {
-        Ok(request) => request,
+    let (mut request, mut discarding) = match umbrella_requests(invocation) {
+        Ok(requests) => requests,
         Err(message) => {
             let Env {
                 out,
@@ -1064,10 +1066,17 @@ pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
     {
         request.writable = Some(writable_paths(env.workspace, &paths));
     }
-    execute_umbrella_request(&request, env)
+    if let Some(later) = discarding.as_mut() {
+        later.writable.clone_from(&request.writable);
+    }
+    execute_umbrella_request(&request, discarding.as_ref(), env)
 }
 
-pub(crate) fn execute_umbrella_request(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
+fn execute_umbrella_request(
+    request: &UmbrellaRequest,
+    discarding: Option<&UmbrellaRequest>,
+    env: Env<'_>,
+) -> i32 {
     let Env {
         workspace,
         runner,
@@ -1086,6 +1095,7 @@ pub(crate) fn execute_umbrella_request(request: &UmbrellaRequest, env: Env<'_>) 
     let mut latched = LatchedOut::new(out);
     let code = run_umbrella(
         request,
+        discarding,
         Env {
             workspace,
             runner,
@@ -1428,7 +1438,11 @@ fn relay_phase(
     (ran, forwarded)
 }
 
-fn run_umbrella(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
+fn run_umbrella(
+    request: &UmbrellaRequest,
+    mut discarding: Option<&UmbrellaRequest>,
+    env: Env<'_>,
+) -> i32 {
     let Env {
         workspace,
         runner,
@@ -1447,7 +1461,7 @@ fn run_umbrella(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
     let graph_memo = MemoizedGraphQuery::new(query_runner);
     let fix_apply = request.applies();
     let _files = (!fix_apply).then(FileSnapshot::begin);
-    let base = Base {
+    let mut base = Base {
         actions,
         audit_today,
         ci,
@@ -1469,6 +1483,13 @@ fn run_umbrella(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
     }
     let mut run = Run::new(request);
     while let Some(&current) = run.phases.get(run.index) {
+        if current.0 != Command::Generate
+            && let Some(later) = discarding.take()
+            && !heap_keeps_analysis(query_runner, workspace, &request.bazel_startup_options)
+        {
+            base.request = later;
+            run.shared = shared_checks(later);
+        }
         match run_step(&base, &graph_memo, &mut run, current, out, err) {
             Step::Next => {}
             Step::Stop => break,

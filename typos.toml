@@ -41,6 +41,7 @@ mak = "mak"
 xdescribe = "xdescribe"
 writeable = "writeable"
 vertica = "vertica"
+thr = "thr"
 
 [files]
 extend-exclude = [

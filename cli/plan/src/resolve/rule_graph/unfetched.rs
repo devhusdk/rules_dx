@@ -372,7 +372,7 @@ fn unreached(
     labels
 }
 
-fn unseen_lines(seen: &[u8], more: &[u8]) -> Vec<u8> {
+pub(crate) fn unseen_lines(seen: &[u8], more: &[u8]) -> Vec<u8> {
     let lines = |text| <[u8]>::split(text, |byte| *byte == b'\n');
     let seen: HashSet<&[u8]> = lines(seen).collect();
     let mut out = Vec::new();

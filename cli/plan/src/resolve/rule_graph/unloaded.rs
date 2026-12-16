@@ -12,11 +12,7 @@ pub(crate) fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSe
 }
 
 pub(crate) fn package_errors(workspace: &Path, stderr: &[u8]) -> Option<Vec<(String, String)>> {
-    let roots: Vec<String> = [Some(workspace.to_path_buf()), workspace.canonicalize().ok()]
-        .into_iter()
-        .flatten()
-        .map(|root| posix(&root))
-        .collect();
+    let roots = roots_of(workspace);
     let text = String::from_utf8_lossy(stderr);
     let mut found = false;
     let mut errors = Vec::new();
@@ -30,6 +26,25 @@ pub(crate) fn package_errors(workspace: &Path, stderr: &[u8]) -> Option<Vec<(Str
         }
     }
     found.then_some(errors)
+}
+
+pub(crate) fn only_external_errors(workspace: &Path, stderr: &[u8]) -> bool {
+    let roots = roots_of(workspace);
+    let text = String::from_utf8_lossy(stderr);
+    let mut errors = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("ERROR: "))
+        .peekable();
+    errors.peek().is_some()
+        && errors.all(|line| matches!(error_package(line, &roots), Some(ErrorPackage::External)))
+}
+
+fn roots_of(workspace: &Path) -> Vec<String> {
+    [Some(workspace.to_path_buf()), workspace.canonicalize().ok()]
+        .into_iter()
+        .flatten()
+        .map(|root| posix(&root))
+        .collect()
 }
 
 enum ErrorPackage {

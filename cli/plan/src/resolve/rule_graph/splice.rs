@@ -16,6 +16,31 @@ pub(crate) fn record_names(seed: &[u8]) -> Option<Vec<String>> {
     )
 }
 
+pub(crate) fn unresolved(
+    seed: &[u8],
+    fresh: &str,
+    listed: &BTreeSet<String>,
+) -> Option<BTreeSet<String>> {
+    let seed = compact_records(seed)?;
+    let fresh = json_records(fresh)?;
+    let in_listed = |label: &str| package_of(label).is_some_and(|package| listed.contains(package));
+    let nodes: HashSet<&str> = seed
+        .iter()
+        .filter(|record| !in_listed(&record.name))
+        .chain(&fresh)
+        .flat_map(|record| core::iter::once(&record.name).chain(&record.produced))
+        .map(String::as_str)
+        .collect();
+    Some(
+        fresh
+            .iter()
+            .flat_map(|record| &record.inputs)
+            .filter(|input| !nodes.contains(&***input) && !in_listed(input))
+            .map(|input| input.to_string())
+            .collect(),
+    )
+}
+
 fn is_local(record: &Record) -> bool {
     record.name.starts_with("//")
 }

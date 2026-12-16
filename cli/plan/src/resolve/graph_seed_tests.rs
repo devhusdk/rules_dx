@@ -56,8 +56,14 @@ fn base_graph() -> String {
 }
 
 fn full(deps: &str) -> String {
-    format!("let graph = deps({deps}) in kind('rule', $graph) + buildfiles($graph)")
+    listed(&format!("deps({deps})"))
 }
+
+fn listed(packages: &str) -> String {
+    format!("let graph = {packages} in kind('rule', $graph) + buildfiles($graph)")
+}
+
+const PKG: &str = "siblings(\"//pkg:BUILD.bazel\")";
 
 fn ext_changed() -> SeedRepos {
     SeedRepos {
@@ -124,15 +130,18 @@ fn a_seed_requeries_only_the_packages_whose_build_file_or_file_names_changed() {
     let seed = served(root);
     write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
     write(root, "pkg/c.py", "z = 1\n").unwrap();
-    let fake = FakeQuery::new(vec![FakeQuery::ok(&lines(&[
-        ("//pkg:a", &["@ext//:new", "//other:b"]),
-        ("//other:b", &["//other:b.py"]),
-        ("@ext//:new", &[]),
-    ]))]);
+    let fake = FakeQuery::new(vec![
+        FakeQuery::ok(&lines(&[(
+            "//pkg:a",
+            &["@ext//:new", "//other:b", "//pkg:c.py"],
+        )])),
+        FakeQuery::ok(&lines(&[("@ext//:new", &[])])),
+    ]);
     let got = seeded(root, seed, &fake);
     assert_eq!(
         fake.expressions(),
-        [full("siblings(\"//pkg:BUILD.bazel\")")]
+        [listed(PKG), full("set(\"@ext//:new\")")],
+        "only a label neither the seed nor the package resolves is followed"
     );
     assert!(
         fake.calls()[0]
@@ -143,9 +152,9 @@ fn a_seed_requeries_only_the_packages_whose_build_file_or_file_names_changed() {
     assert_eq!(
         got.stdout,
         compacted(&[
-            ("@ext//:toolchain_type", &["@ext//:BUILD"]),
-            ("//pkg:a", &["@ext//:new", "//other:b"]),
             ("//other:b", &["//other:b.py"]),
+            ("@ext//:toolchain_type", &["@ext//:BUILD"]),
+            ("//pkg:a", &["@ext//:new", "//other:b", "//pkg:c.py"]),
             ("@ext//:new", &[]),
         ]),
         "a repo only the old package used is dropped, one no edge reaches stays"
@@ -189,14 +198,14 @@ fn an_added_build_file_requeries_its_package_and_the_one_that_held_its_files() {
     let root = scratch.path();
     let seed = served(root);
     write(root, "pkg/sub/BUILD.bazel", "").unwrap();
-    let fake = FakeQuery::new(vec![FakeQuery::ok(&lines(&[
-        ("//pkg:a", &["@ext//:lib", "//pkg:a.py"]),
-        ("@ext//:lib", &[]),
-    ]))]);
+    let fake = FakeQuery::new(vec![FakeQuery::ok(&lines(&[(
+        "//pkg:a",
+        &["@ext//:lib", "//pkg:a.py"],
+    )]))]);
     drop(seeded(root, seed, &fake));
     assert_eq!(
         fake.expressions(),
-        [full(
+        [listed(
             "siblings(\"//pkg:BUILD.bazel\") + siblings(\"//pkg/sub:BUILD.bazel\")"
         )]
     );
@@ -213,18 +222,19 @@ fn a_changed_bzl_requeries_only_the_packages_that_load_it() {
         &["@ext//:lib", "//pkg:a.py"],
     )]))]);
     drop(seeded(root, seed.clone(), &fake));
-    assert_eq!(
-        fake.expressions(),
-        [full("siblings(\"//pkg:BUILD.bazel\")")]
-    );
+    assert_eq!(fake.expressions(), [listed(PKG)]);
 
     write(root, "pkg/shared.bzl", "# added\n").unwrap();
-    let fresh = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
+    let fresh = FakeQuery::new(vec![FakeQuery::ok(&lines(&[
+        ("//pkg:a", &["@ext//:lib", "//pkg:a.py"]),
+        ("@ext//:lib", &[]),
+        ("@ext//:toolchain_type", &["@ext//:BUILD"]),
+    ]))]);
     drop(seeded(root, seed, &fresh));
     assert_eq!(
         fresh.expressions(),
-        [full(
-            "siblings(\"//pkg:BUILD.bazel\") + \"@ext//:lib\" + \"@ext//:toolchain_type\""
+        [listed(
+            "siblings(\"//pkg:BUILD.bazel\") + deps(\"@ext//:lib\" + \"@ext//:toolchain_type\")"
         )],
         "an external package that loads it re-queries its rules, an added file its package"
     );
@@ -246,7 +256,7 @@ fn a_changed_bzl_requeries_a_package_that_loads_it_without_a_listed_build_file()
     drop(seeded(root, seed, &fake));
     assert_eq!(
         fake.expressions(),
-        [full(
+        [listed(
             "siblings(\"//other:BUILD.bazel\") + siblings(\"//pkg:BUILD.bazel\")"
         )],
         "the query can list a BUILD file without its loads, so the files are read as well"
@@ -274,12 +284,17 @@ fn a_changed_repo_requeries_the_packages_without_listed_loads() {
         "module(name = \"w\", version = \"1\")\n",
     )
     .unwrap();
-    let fresh = FakeQuery::new(vec![FakeQuery::ok(&graph)]);
+    let fresh = FakeQuery::new(vec![FakeQuery::ok(&lines(&[
+        ("//other:b", &["//other:b.py"]),
+        ("//third:c", &[]),
+        ("@ext//:lib", &[]),
+        ("@ext//:toolchain_type", &["@ext//:BUILD"]),
+    ]))]);
     drop(seeded_with(root, seed, Some(ext_changed()), &fresh));
     assert_eq!(
         fresh.expressions(),
-        [full(
-            "siblings(\"//other:BUILD.bazel\") + siblings(\"//third:BUILD.bazel\") + \"@ext//:lib\" + \"@ext//:toolchain_type\""
+        [listed(
+            "siblings(\"//other:BUILD.bazel\") + siblings(\"//third:BUILD.bazel\") + deps(\"@ext//:lib\" + \"@ext//:toolchain_type\")"
         )]
     );
 }
@@ -295,12 +310,16 @@ fn a_changed_repo_requeries_its_packages_and_the_packages_that_load_from_it() {
         "module(name = \"w\", version = \"1\")\n",
     )
     .unwrap();
-    let fake = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
+    let fake = FakeQuery::new(vec![FakeQuery::ok(&lines(&[
+        ("//other:b", &["//other:b.py"]),
+        ("@ext//:lib", &[]),
+        ("@ext//:toolchain_type", &["@ext//:BUILD"]),
+    ]))]);
     drop(seeded_with(root, seed.clone(), Some(ext_changed()), &fake));
     assert_eq!(
         fake.expressions(),
-        [full(
-            "siblings(\"//other:BUILD.bazel\") + \"@ext//:lib\" + \"@ext//:toolchain_type\""
+        [listed(
+            "siblings(\"//other:BUILD.bazel\") + deps(\"@ext//:lib\" + \"@ext//:toolchain_type\")"
         )]
     );
 
@@ -439,14 +458,120 @@ fn a_seed_for_other_options_or_a_failed_package_query_runs_the_whole_query() {
     write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
     let failing = FakeQuery::new(vec![
         FakeQuery::failed("boom"),
+        FakeQuery::failed("boom"),
         FakeQuery::ok(&base_graph()),
     ]);
     let got = seeded(root, seed, &failing);
     assert_eq!(
         failing.expressions(),
-        [full("siblings(\"//pkg:BUILD.bazel\")"), full("//...")]
+        [listed(PKG), full(PKG), full("//...")]
     );
     assert_eq!(got.stdout, compact(&base_graph()).unwrap());
+}
+
+#[test]
+fn without_an_offered_seed_a_miss_refreshes_the_newest_graph_of_its_environment() {
+    let scratch = workspace();
+    let root = scratch.path();
+    drop(served(root));
+    write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
+    let fake = FakeQuery::new(vec![FakeQuery::ok(&lines(&[(
+        "//pkg:a",
+        &["@ext//:lib", "//pkg:a.py"],
+    )]))]);
+    let got = PersistentGraphQuery::new(&fake)
+        .run_query(&graph_argv(), root)
+        .unwrap();
+    assert_eq!(fake.expressions(), [listed(PKG)]);
+    assert_eq!(
+        got.stdout,
+        compacted(&[
+            ("//other:b", &["//other:b.py"]),
+            ("@ext//:lib", &[]),
+            ("@ext//:toolchain_type", &["@ext//:BUILD"]),
+            ("//pkg:a", &["@ext//:lib", "//pkg:a.py"]),
+        ])
+    );
+
+    let elsewhere = workspace();
+    let body = served(elsewhere.path());
+    let seed = Seed::unpack(&body).unwrap();
+    let environment = environment_of(seed.manifest).unwrap();
+    let moved = pack(
+        &seed.manifest.replace(environment, "environment other"),
+        seed.loads,
+        seed.failed,
+        seed.records,
+    );
+    let dir = state::local_dir(elsewhere.path()).join(RULE_GRAPH);
+    for entry in fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        let mut content = format!("{}\n", path.file_name().unwrap().display()).into_bytes();
+        content.extend_from_slice(&moved);
+        fs::write(&path, content).unwrap();
+    }
+    write(elsewhere.path(), "pkg/BUILD.bazel", "# edit\n").unwrap();
+    let whole = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
+    drop(
+        PersistentGraphQuery::new(&whole)
+            .run_query(&graph_argv(), elsewhere.path())
+            .unwrap(),
+    );
+    assert_eq!(
+        whole.expressions(),
+        [full("//...")],
+        "a graph from another environment is no seed"
+    );
+}
+
+#[test]
+fn a_workspace_error_in_the_listed_packages_queries_them_again_with_deps() {
+    let gone = lines(&[("//pkg:a", &["@ext//:lib", "//other:gone"])]);
+    let undefined = lines(&[("//pkg:a", &["@ext//:lib"])]);
+    let cases: [(&str, &str, Option<&str>, &str); 2] = [
+        (
+            "a package that fails to load",
+            undefined.as_str(),
+            None,
+            "name 'nope' is not defined",
+        ),
+        (
+            "a label nothing declares",
+            gone.as_str(),
+            Some("ERROR: no such target '//other:gone': target 'gone' not declared in package 'other'\n"),
+            "no such target '//other:gone'",
+        ),
+    ];
+    for (case, listing, followed, error) in cases {
+        let scratch = workspace();
+        let root = scratch.path();
+        let seed = served(root);
+        write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
+        let attributed = format!("ERROR: {}/pkg/BUILD.bazel:1:1: {error}\n", root.display());
+        let mut outputs = Vec::new();
+        let mut want = vec![listed(PKG)];
+        match followed {
+            Some(stderr) => {
+                outputs.push(FakeQuery::ok(listing));
+                outputs.push(partial("", stderr));
+                want.push(full("set(\"//other:gone\")"));
+            }
+            None => outputs.push(partial(listing, &attributed)),
+        }
+        outputs.push(partial(listing, &attributed));
+        want.push(full(PKG));
+        let fake = FakeQuery::new(outputs);
+        let query = PersistentGraphQuery::new(&fake);
+        query.offer_graph(loaded(seed), Some(SeedRepos::default()));
+        let got = query.run_query(&graph_argv(), root).unwrap();
+        assert_eq!(fake.expressions(), want, "{case}");
+        assert_eq!(got.code, Some(KEEP_GOING_PARTIAL), "{case}");
+        let served = query.served_graph().expect("the refreshed graph is served");
+        let failed: Vec<String> = Seed::unpack(&served.body)
+            .map(|seed| failed_entries(seed.failed).map(|(package, _)| package.to_owned()).collect())
+            .unwrap_or_default();
+        assert_eq!(failed, ["pkg"], "{case}");
+    }
 }
 
 #[test]
@@ -479,10 +604,8 @@ fn the_seed_loads_once_and_only_when_the_local_graph_misses() {
     assert_eq!(loads.get(), 0, "a local hit never loads the seed");
 
     write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
-    let fake = FakeQuery::new(vec![
-        FakeQuery::ok(&base_graph()),
-        FakeQuery::ok(&base_graph()),
-    ]);
+    let package = lines(&[("//pkg:a", &["@ext//:lib", "//pkg:a.py"])]);
+    let fake = FakeQuery::new(vec![FakeQuery::ok(&package), FakeQuery::ok(&package)]);
     let cold = PersistentGraphQuery::new(&fake);
     cold.offer_graph(counted(Some(seed), &loads), Some(SeedRepos::default()));
     for _ in 0..2 {
@@ -490,10 +613,7 @@ fn the_seed_loads_once_and_only_when_the_local_graph_misses() {
         drop(cold.run_query(&graph_argv(), root).unwrap());
     }
     assert_eq!(loads.get(), 1, "a miss loads the seed once");
-    assert_eq!(
-        fake.expressions(),
-        vec![full("siblings(\"//pkg:BUILD.bazel\")"); 2]
-    );
+    assert_eq!(fake.expressions(), vec![listed(PKG); 2]);
 
     let failing = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
     let unloaded = PersistentGraphQuery::new(&failing);
@@ -783,7 +903,7 @@ fn a_package_that_fails_to_load_is_kept_and_queried_again_on_the_next_change() {
     let got = seeded(root, seed, &edited);
     assert_eq!(
         edited.expressions(),
-        [full(
+        [listed(
             "siblings(\"//other:BUILD.bazel\") + siblings(\"//pkg:BUILD.bazel\")"
         )]
     );

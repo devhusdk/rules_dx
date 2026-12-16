@@ -25,10 +25,10 @@ pub use reach::Chain;
 pub(crate) use records::compact;
 pub use scope::Scopes;
 pub(crate) use scope::{apparent_repo_matches, is_pattern};
-pub(crate) use splice::{record_names, splice};
+pub(crate) use splice::{record_names, splice, unresolved};
 pub use unfetched::GraphTiming;
-pub(crate) use unfetched::{Completed, complete, host_fetch_argv};
-pub(crate) use unloaded::package_errors;
+pub(crate) use unfetched::{Completed, complete, host_fetch_argv, unseen_lines};
+pub(crate) use unloaded::{only_external_errors, package_errors};
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
 

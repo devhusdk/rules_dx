@@ -200,12 +200,63 @@ fn a_clean_record_keeps_the_notes_around_the_lock_checks() {
     for note in ["before", "lock", "after"] {
         wiring.info(&mut err, note.to_owned());
     }
-    let body = clean_body(&wiring, 1..2);
+    let mut owned = NoticeEvent::info("ancestor_owned", "listed by //pkg:all");
+    owned.path = Some("pkg/sub".to_owned());
+    owned.labels = Some(vec!["//pkg:all".to_owned()]);
+    let body = clean_body(&wiring, 1..2, core::slice::from_ref(&owned));
+    let recorded = recorded_run(&body).expect("a clean record");
+    assert_eq!(recorded.before, ["before"]);
+    assert_eq!(recorded.after, ["after"]);
+    let notices: Vec<NoticeEvent> = recorded
+        .notices
+        .into_iter()
+        .map(NoticeEvent::from)
+        .collect();
+    assert_eq!(notices, [owned]);
     assert_eq!(
-        recorded_notes(&body),
-        Some((vec!["before".to_owned()], vec!["after".to_owned()]))
+        recorded_run(b"clean\n[[\"before\"],[\"after\"]]"),
+        None,
+        "an older record"
     );
-    assert_eq!(recorded_notes(b"clean\n[\"old\"]"), None, "an older record");
+}
+
+#[test]
+fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
+    let mut harness = Harness::new("generate-clean-notices");
+    harness.write_source("BUILD.bazel", "");
+    harness.intended = Some(intended_witness(
+        "check",
+        true,
+        "",
+        &intended_ignored("pkg", "python", "rpds"),
+    ));
+    write_settled(&harness, "pkg/BUILD.bazel", "");
+    write_settled(&harness, "pkg/a.py", "import rpds\n");
+    let launches = || harness.build_argv.borrow().len();
+    let notices = |out: &str| -> Vec<serde_json::Value> {
+        out.lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .filter(|event| event["event"] == "notice")
+            .collect()
+    };
+    let (code, first_out, err) = harness.run(&["generate", "--output=json"]);
+    assert_eq!(code, 0i32, "{first_out}{err}");
+    let first = launches();
+    assert!(first > 0, "the first check runs generate");
+    let first_notices = notices(&first_out);
+    assert_eq!(first_notices.len(), 1, "{first_out}");
+    let (second_code, second_out, second_err) = harness.run(&["generate", "--output=json"]);
+    assert_eq!(second_code, 0i32, "{second_out}{second_err}");
+    assert_eq!(launches(), first, "an unchanged workspace launches nothing");
+    assert_eq!(
+        notices(&second_out),
+        first_notices,
+        "the notices are replayed"
+    );
+    write_settled(&harness, "pkg/a.py", "import rpds\nx = 1\n");
+    let (third_code, _, third_err) = harness.run(&["generate", "--output=json"]);
+    assert_eq!(third_code, 0i32, "{third_err}");
+    assert!(launches() > first, "an edited source reruns generate");
 }
 
 fn module_launches(harness: &Harness) -> usize {

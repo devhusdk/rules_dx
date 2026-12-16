@@ -15,7 +15,7 @@ use dx_output::{
 };
 use dx_path::state::GENERATE_CLEAN;
 use dx_plan::args::Command;
-use dx_plan::args::{GenerateRequest, Invocation, without_quiet_flags};
+use dx_plan::args::{GenerateRequest, Invocation, stamp_options};
 use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, apply_within, finalize};
 use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
 use dx_plan::plan::{
@@ -336,7 +336,7 @@ fn clean_stamp(
     let key = [
         GENERATE_CLEAN.to_owned(),
         generate_scope_json(resolved),
-        without_quiet_flags(&request.bazel_options).join("\0"),
+        stamp_options(&request.bazel_options).join("\0"),
         request.bazel_startup_options.join("\0"),
     ];
     SourceStamp::new(

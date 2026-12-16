@@ -6,7 +6,7 @@ use crate::results::{Collected, SkipNotes};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_bep::target_key;
 use dx_path::state::QUALITY_CLEAN;
-use dx_plan::args::{BREAKING_AGAINST_OPTION, QualityRequest, without_quiet_flags};
+use dx_plan::args::{BREAKING_AGAINST_OPTION, QualityRequest, stamp_options};
 use dx_plan::resolve::ResolvedScope;
 use dx_plan::resolve::module_scan::ModuleScan;
 use dx_plan::resolve::source_stamp::SourceStamp;
@@ -19,6 +19,7 @@ const WHOLE_REPO: &str = "//...";
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Recorded {
     pub notes: SkipNotes,
+    pub quiet: BTreeSet<String>,
     pub targets: BTreeSet<String>,
     pub tools: Vec<String>,
 }
@@ -32,6 +33,7 @@ impl Recorded {
             initial: Vec::new(),
             original_digests: BTreeMap::new(),
             problems: Vec::new(),
+            quiet: self.quiet,
             skip_notes: self.notes,
             targets: self.targets,
             terminal: Vec::new(),
@@ -65,6 +67,7 @@ impl Recorded {
             .collect::<Option<_>>()?;
         Some(Self {
             notes,
+            quiet: strings("quiet")?.into_iter().collect(),
             targets: strings("targets")?.into_iter().collect(),
             tools: strings("tools")?,
         })
@@ -76,12 +79,19 @@ impl Recorded {
             .iter()
             .map(|target| target_key(target))
             .collect::<Option<_>>()?;
-        let reported: BTreeSet<String> = self
-            .targets
+        let keys = |found: BTreeSet<String>| -> BTreeSet<String> {
+            found
+                .into_iter()
+                .filter_map(|target| target_key(&target))
+                .filter(|key| labels.contains(key))
+                .collect()
+        };
+        let targets = keys(self.targets);
+        let quiet = keys(self.quiet);
+        if labels
             .iter()
-            .filter_map(|target| target_key(target))
-            .collect();
-        if !labels.is_subset(&reported) {
+            .any(|label| !targets.contains(label) && !quiet.contains(label))
+        {
             return None;
         }
         let notes = self
@@ -91,7 +101,8 @@ impl Recorded {
             .collect();
         Some(Self {
             notes,
-            targets: labels,
+            quiet,
+            targets,
             tools: self.tools,
         })
     }
@@ -123,7 +134,7 @@ impl CleanStamp {
             return None;
         }
         let startup = &request.bazel_startup_options;
-        let options = without_quiet_flags(&request.bazel_options);
+        let options = stamp_options(&request.bazel_options);
         let scan = ModuleScan::with_user_rcs(workspace, startup, &options);
         let name = request.command.name();
         let keyed = |targets: &[String]| -> Option<[String; 2]> {
@@ -156,6 +167,7 @@ impl CleanStamp {
         }
         let body = json!({
             "notes": collected.skip_notes,
+            "quiet": collected.quiet.difference(&collected.targets).collect::<Vec<_>>(),
             "targets": collected.targets,
             "tools": collected.tools,
         });

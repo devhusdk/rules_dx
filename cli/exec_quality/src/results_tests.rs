@@ -34,6 +34,7 @@ fn keep_paths_drops_other_files() {
         unstable: Vec::new(),
         complete: true,
         problems: Vec::new(),
+        quiet: BTreeSet::new(),
         skip_notes: BTreeMap::new(),
     };
     for path in ["src/a.py", "src/b.py"] {
@@ -386,6 +387,7 @@ fn no_applicable_work_is_complete_only_once_every_target_reported() {
     assert!(clean.complete, "{:?}", clean.problems);
     assert!(clean.tools.is_empty(), "{:?}", clean.tools);
     assert_eq!(clean.targets.len(), 0);
+    assert_eq!(clean.quiet, BTreeSet::from(["//a:docs".to_owned()]));
     let missing = collect(&harness, &[announce, LAST_EVENT.to_owned()]);
     assert!(!missing.complete);
 }

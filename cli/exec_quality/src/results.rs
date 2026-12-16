@@ -106,6 +106,7 @@ pub(crate) struct Collected {
     pub initial: Vec<DiagnosticEvent>,
     pub original_digests: BTreeMap<String, [u8; 32]>,
     pub problems: Vec<String>,
+    pub quiet: BTreeSet<String>,
     pub skip_notes: SkipNotes,
     pub targets: BTreeSet<String>,
     pub terminal: Vec<DiagnosticEvent>,
@@ -136,6 +137,7 @@ impl Collected {
                 self.problems.push(problem);
             }
         }
+        self.quiet.extend(other.quiet);
         for (label, notes) in other.skip_notes {
             self.skip_notes.entry(label).or_default().extend(notes);
         }
@@ -748,6 +750,11 @@ pub(crate) fn collect_results_in(
     let mut complete = true;
     let mut seen = BTreeSet::new();
     let mut reported = BTreeSet::new();
+    let mut quiet: BTreeSet<String> = account
+        .no_work
+        .iter()
+        .map(|target| target.label.clone())
+        .collect();
     let mut problems = account_problems(&account);
     let mut build_files = BuildFiles::new(workspace);
     for target in &account.targets {
@@ -768,7 +775,9 @@ pub(crate) fn collect_results_in(
             ));
             continue;
         };
-        if !target.artifacts.is_empty() {
+        if target.artifacts.is_empty() {
+            let _quiet = quiet.insert(target.label.clone());
+        } else {
             let _unused11 = reported.insert(target.label.clone());
         }
         let mut target_initial = Vec::new();
@@ -836,6 +845,7 @@ pub(crate) fn collect_results_in(
         unstable,
         complete: complete && problems.is_empty(),
         problems,
+        quiet,
         skip_notes: BTreeMap::new(),
     })
 }

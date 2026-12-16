@@ -167,10 +167,12 @@ fn a_file_added_during_the_graph_query_stays_out_of_the_check_phase_key() {
 }
 
 #[test]
-fn only_a_whole_repo_plan_discards_the_analysis_state_between_phases() {
-    let discards = |plan: &AffectedPlan, root: &Path| {
+fn only_a_whole_repo_plan_on_a_small_heap_discards_the_analysis_state_between_phases() {
+    let discards = |plan: &AffectedPlan, root: &Path, max_heap: &str| {
         let mut next = args::parse(&cli::strings(&["check"])).expect("parses");
-        scope_handoff(&mut next, plan, None, root);
+        let query = dx_cli_testing::ScriptQuery::default();
+        query.script_info(max_heap);
+        scope_handoff(&mut next, plan, None, root, &query);
         next.raw_bazel_options()
             .iter()
             .any(|option| option == "--notrack_incremental_state")
@@ -178,12 +180,14 @@ fn only_a_whole_repo_plan_discards_the_analysis_state_between_phases() {
     let dir = repo();
     write(dir.path(), "a/a.txt", "changed\n").unwrap();
     let (narrow, _) = run(dir.path(), Command::Check, &[&graph()]);
-    assert!(!discards(&narrow, dir.path()));
+    assert!(!discards(&narrow, dir.path(), "8000MB\n"));
     let dir_2 = repo();
     write(dir_2.path(), ".bazelversion", "9.0.0\n").unwrap();
     let (whole, _) = run(dir_2.path(), Command::Check, &[&graph()]);
     assert!(whole.whole_repo);
-    assert!(discards(&whole, dir_2.path()));
+    assert!(discards(&whole, dir_2.path(), "8000MB\n"));
+    assert!(discards(&whole, dir_2.path(), ""));
+    assert!(!discards(&whole, dir_2.path(), "64000MB\n"));
 }
 
 #[test]

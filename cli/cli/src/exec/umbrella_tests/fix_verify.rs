@@ -187,7 +187,7 @@ fn check_apply_unsafe_reaches_the_quality_phases() {
 }
 
 #[test]
-fn whole_repo_check_discards_the_analysis_state_of_its_build_phases() {
+fn whole_repo_check_discards_the_analysis_state_of_its_build_phases_on_a_small_heap() {
     let discards = |argv: &[String]| {
         [
             "--notrack_incremental_state",
@@ -198,22 +198,38 @@ fn whole_repo_check_discards_the_analysis_state_of_its_build_phases() {
         .map(|flag| argv.iter().any(|arg| arg == flag))
         .collect::<Vec<bool>>()
     };
-    let mut whole = Harness::umbrella_clean("umbrella-whole-repo-discard");
-    whole.intended = Some(intended_witness("default", true, "", ""));
-    let (code, out, err) = whole.run(&["check", "--apply", "--output=json"]);
-    assert_eq!(code, 0i32, "{out}{err}");
-    let builds = whole.build_argv.borrow();
-    assert_eq!(builds.len(), 4, "{builds:?}");
-    for argv in builds.iter() {
-        let generate = argv.iter().any(|arg| arg == "run");
-        assert_eq!(discards(argv), [!generate; 3], "{argv:?}");
+    for (max_heap, discarding) in [("", true), ("8000MB\n", true), ("64000MB\n", false)] {
+        let mut whole = Harness::umbrella_clean("umbrella-whole-repo-discard");
+        whole.intended = Some(intended_witness("default", true, "", ""));
+        whole.query.script_info(max_heap);
+        let (code, out, err) = whole.run(&["check", "--apply", "--output=json"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert!(
+            whole
+                .query
+                .info_calls
+                .borrow()
+                .iter()
+                .any(|argv| argv.last().map(String::as_str) == Some("max-heap-size")),
+            "{max_heap}"
+        );
+        let builds = whole.build_argv.borrow();
+        assert_eq!(builds.len(), 4, "{builds:?}");
+        for argv in builds.iter() {
+            let generate = argv.iter().any(|arg| arg == "run");
+            assert_eq!(
+                discards(argv),
+                [discarding && !generate; 3],
+                "{max_heap}{argv:?}"
+            );
+        }
+        assert!(
+            builds
+                .iter()
+                .any(|argv| argv.iter().any(|arg| arg == "run")),
+            "{builds:?}"
+        );
     }
-    assert!(
-        builds
-            .iter()
-            .any(|argv| argv.iter().any(|arg| arg == "run")),
-        "{builds:?}"
-    );
     let scoped = Harness::umbrella_findings("umbrella-scoped-keeps-analysis");
     let (_, out_2, err_2) = scoped.run(&["check", "//test:corpus", "--output=text"]);
     let scoped_builds = scoped.build_argv.borrow();

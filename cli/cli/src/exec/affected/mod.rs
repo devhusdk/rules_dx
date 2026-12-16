@@ -7,7 +7,7 @@ mod scope;
 mod tests;
 
 use super::execute;
-use super::umbrella::lint_commits;
+use super::umbrella::{heap_keeps_analysis, lint_commits};
 use alloc::rc::Rc;
 use baselines::Baselines;
 use core::cell::OnceCell;
@@ -533,6 +533,7 @@ fn scope_handoff(
     plan: &AffectedPlan,
     commits_base: Option<String>,
     workspace: &Path,
+    query: &dyn QueryRunner,
 ) {
     next.targets.clone_from(&plan.targets);
     next.affected_handoff = Some(AffectedHandoff {
@@ -545,7 +546,7 @@ fn scope_handoff(
         typecheck: plan.typecheck.clone(),
         writable: Some(writable_paths(workspace, &plan.changed_files)),
     });
-    if plan.whole_repo {
+    if plan.whole_repo && !heap_keeps_analysis(query, workspace, &next.bazel_startup_options) {
         next.discard_analysis_state();
     }
 }
@@ -664,7 +665,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         save_baseline(code, pending, &record, err);
         return code;
     }
-    scope_handoff(&mut next, &plan, commits_base, workspace);
+    scope_handoff(&mut next, &plan, commits_base, workspace, query_runner);
     if invocation.output != OutputMode::Json {
         let code = execute(
             &next,

@@ -11,8 +11,7 @@ use dx_plan::resolve::module_scan::ModuleScan;
 use dx_plan::resolve::{GraphCache, ResolvedScope};
 use dx_process::root_lock::{Freshness, RefreshError, Tidiness};
 use dx_update::backend;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub(super) fn crate_inputs_visited(workspace: &Path, resolved: &ResolvedScope) -> bool {
     let Ok(Some(registry)) = dependency_sets::load(workspace) else {
@@ -45,7 +44,7 @@ pub(super) fn root_lock(
     let cache = |variant: &str| {
         let mut slot = scan.borrow_mut();
         let scanned = slot.get_or_insert_with(|| {
-            ModuleScan::new(env.workspace, &head.startup, &module_flags(&head))
+            ModuleScan::with_user_rcs(env.workspace, &head.startup, &head.argv("mod"))
         });
         module_fresh(scanned, &head, variant)
     };
@@ -117,23 +116,6 @@ pub(super) fn root_lock(
             }
         }
     }
-}
-
-fn module_flags(head: &dx_process::BazelHead) -> Vec<String> {
-    let mut flags = head.argv("mod");
-    flags.extend(
-        user_rcs()
-            .into_iter()
-            .filter_map(|rc| fs::read_to_string(rc).ok()),
-    );
-    flags
-}
-
-fn user_rcs() -> Vec<PathBuf> {
-    let home = dx_process::home_dir().map(|home| home.join(".bazelrc"));
-    home.into_iter()
-        .chain([PathBuf::from("/etc/bazel.bazelrc")])
-        .collect()
 }
 
 fn module_fresh(scan: &ModuleScan, head: &dx_process::BazelHead, variant: &str) -> GraphCache {

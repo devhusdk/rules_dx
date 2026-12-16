@@ -37,6 +37,7 @@ pub const DIGEST_STAT_CACHE: &str = "digest_stat_cache";
 pub const INPUT_STAT_CACHE: &str = "input_stat_cache";
 pub const AFFECTED_BASELINE: &str = "affected_baseline";
 pub const QUALITY_SET: &str = "quality_set";
+pub const QUALITY_CLEAN: &str = "quality_clean";
 
 pub const LOCAL_ENTRIES: [&str; 13] = [
     SETUPS,
@@ -54,7 +55,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_FINGERPRINT,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 24] = [
+pub const CLEAN_ENTRIES: [&str; 25] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -79,6 +80,7 @@ pub const CLEAN_ENTRIES: [&str; 24] = [
     INPUT_STAT_CACHE,
     AFFECTED_BASELINE,
     QUALITY_SET,
+    QUALITY_CLEAN,
 ];
 
 #[must_use]

@@ -476,3 +476,43 @@ fn the_shared_build_bundles_the_families_of_every_phase_scope() {
         assert!(shared.iter().any(|family| family == id), "{id}: {shared:?}");
     }
 }
+
+#[test]
+fn a_clean_check_rerun_builds_nothing_until_a_source_changes() {
+    let harness = Harness::umbrella_clean("clean-quality-rerun");
+    harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
+    let quality_builds = || {
+        harness
+            .build_argv
+            .borrow()
+            .iter()
+            .filter(|argv| argv.iter().any(|arg| arg.starts_with("--aspects=")))
+            .count()
+    };
+    let phases = |out: &str| -> Vec<Value> {
+        json_events(out)
+            .into_iter()
+            .filter(|event| event["event"] == "phase_finished")
+            .map(|event| serde_json::json!([event["phase"], event["exit_code"], event["status"]]))
+            .collect()
+    };
+    let (code, first, err) = harness.run(&["check", "--output=json"]);
+    assert_eq!(code, 0i32, "{first}{err}");
+    assert_eq!(quality_builds(), 1, "{first}");
+    let (second_code, second, second_err) = harness.run(&["check", "--output=json"]);
+    assert_eq!(second_code, 0i32, "{second}{second_err}");
+    assert_eq!(
+        quality_builds(),
+        1,
+        "an unchanged workspace builds nothing: {second}"
+    );
+    assert_eq!(phases(&second), phases(&first));
+    harness.write_source("src/a.py", "x = 2\n");
+    let (third_code, third, third_err) = harness.run(&["check", "--output=json"]);
+    assert_eq!(third_code, 0i32, "{third}{third_err}");
+    assert_eq!(
+        quality_builds(),
+        2,
+        "an edited source is checked again: {third}"
+    );
+}

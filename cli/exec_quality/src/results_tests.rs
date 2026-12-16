@@ -34,6 +34,7 @@ fn keep_paths_drops_other_files() {
         unstable: Vec::new(),
         complete: true,
         problems: Vec::new(),
+        skip_notes: Vec::new(),
     };
     for path in ["src/a.py", "src/b.py"] {
         let mut event =

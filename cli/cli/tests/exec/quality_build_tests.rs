@@ -105,7 +105,7 @@ fn a_label_scope_survives_a_broken_unrelated_package_only_as_a_partial_result() 
         assert!(
             expressions
                 .iter()
-                .all(|expression| expression.contains("deps(set(") && !expression.contains("//...")),
+                .all(|expression| expression.starts_with("set(") && !expression.contains("//...")),
             "{expressions:?}"
         );
     }

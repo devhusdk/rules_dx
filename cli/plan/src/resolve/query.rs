@@ -5,7 +5,7 @@ use std::path::Path;
 
 use super::graph_cache::GraphCache;
 use super::rule_graph::host_fetch_argv;
-use super::{QueryFailure, QueryRunner, ResolveError, parse_owners};
+use super::{QueryFailure, QueryResult, QueryRunner, ResolveError, parse_owners};
 use dx_path::state::SCOPED_SOURCES;
 use std::io::Write;
 
@@ -71,9 +71,26 @@ pub(crate) fn run_partial_label_query_file(
     if let Some(stdout) = cache.read() {
         return parse_owners(&stdout, label);
     }
+    let result =
+        run_partial_query_file(expression, &[], label, workspace, runner, startup_options)?;
+    if result.code == Some(0i32) {
+        cache.write(&result.stdout);
+    }
+    parse_owners(&result.stdout, label)
+}
+
+pub(crate) fn run_partial_query_file(
+    expression: &str,
+    flags: &[&str],
+    label: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<QueryResult, ResolveError> {
     let file = write_query_file(expression, label)?;
     let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
     argv.extend(["--keep_going", "--repository_disable_download"].map(str::to_owned));
+    argv.extend(flags.iter().map(|flag| (*flag).to_owned()));
     argv.push(format!("--query_file={}", file.path().display()));
     let mut result = ResolveError::run_partial(runner, &argv, workspace, label)?;
     let mut fetched = BTreeSet::new();
@@ -89,10 +106,7 @@ pub(crate) fn run_partial_label_query_file(
         fetched.extend(users);
         result = ResolveError::run_partial(runner, &argv, workspace, label)?;
     }
-    if result.code == Some(0i32) {
-        cache.write(&result.stdout);
-    }
-    parse_owners(&result.stdout, label)
+    Ok(result)
 }
 
 fn unfetched_users(stderr: &[u8]) -> BTreeSet<String> {
@@ -175,7 +189,7 @@ mod tests {
     use super::*;
     use crate::args::BuildMode;
     use crate::resolve::types::KEEP_GOING_PARTIAL;
-    use crate::resolve::{FakeQuery, QueryResult, first_line, resolve, with_analysis_query};
+    use crate::resolve::{FakeQuery, first_line, resolve, with_analysis_query};
     use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;

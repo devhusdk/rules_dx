@@ -1,12 +1,12 @@
 use crate::bazelisk;
-use crate::host::Host;
+use crate::host::{Host, Snapshot, scan_output_bases};
 use crate::pool::Pool;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use super::plan::{bazel_pins, drop_binary, unpinned_bazel, unused_install_bases};
+use super::plan::{base_in_use, bazel_pins, drop_binary, unpinned_bazel, unused_install_bases};
 use super::{DAY_SECS, Warning};
 
 const UNUSED_AFTER_SECS: u64 = 7 * DAY_SECS;
@@ -49,6 +49,18 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
             versions = versions.saturating_add(1);
         }
     }
+    let snapshot = Snapshot::new(host);
+    let mut orphans = 0usize;
+    for base in scan_output_bases(&roots) {
+        if host.interrupted().is_none()
+            && !base.workspace.exists()
+            && !base_in_use(&servers, &base)
+            && snapshot.inside(&base.dir) == Some(false)
+            && host.remove_tree(&base.dir)
+        {
+            orphans = orphans.saturating_add(1);
+        }
+    }
     let mut removed = Vec::new();
     if installs > 0 {
         removed.push(format!("{installs} Bazel install base(s)"));
@@ -56,13 +68,20 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     if versions > 0 {
         removed.push(format!("{versions} Bazel version(s)"));
     }
-    (!removed.is_empty()).then(|| Warning {
-        code: "bazel_unused",
-        message: format!(
+    let mut parts = Vec::new();
+    if !removed.is_empty() {
+        parts.push(format!(
             "removed {} unused for {} days",
             removed.join(" and "),
             UNUSED_AFTER_SECS / DAY_SECS
-        ),
+        ));
+    }
+    if orphans > 0 {
+        parts.push(format!("removed {orphans} orphaned output base(s)"));
+    }
+    (!parts.is_empty()).then(|| Warning {
+        code: "bazel_unused",
+        message: parts.join("; "),
     })
 }
 

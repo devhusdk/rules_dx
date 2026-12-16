@@ -120,9 +120,10 @@ def _crt_check(static):
     return check
 
 def _make_crt(platform, static):
-    settings = {"//command_line_option:platforms": str(Label("//tools/platforms:" + platform))}
-    if static:
-        settings[_EXTRA_RUSTC_FLAG] = ["-Ctarget-feature=+crt-static"]
+    settings = {
+        "//command_line_option:platforms": str(Label("//tools/platforms:" + platform)),
+        _EXTRA_RUSTC_FLAG: ["-Ctarget-feature=+crt-static"] if static else [],
+    }
     return platform_actions_test(_crt_check(static), config_settings = settings)
 
 _windows_arm64_static_crt_test = _make_crt("windows_arm64", True)

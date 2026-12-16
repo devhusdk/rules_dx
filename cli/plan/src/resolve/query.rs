@@ -189,7 +189,7 @@ mod tests {
     use super::*;
     use crate::args::BuildMode;
     use crate::resolve::types::KEEP_GOING_PARTIAL;
-    use crate::resolve::{FakeQuery, QueryResult, first_line, resolve, with_analysis_query};
+    use crate::resolve::{FakeQuery, first_line, resolve, with_analysis_query};
     use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;

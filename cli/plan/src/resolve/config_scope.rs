@@ -101,15 +101,14 @@ pub fn with_source_labels(
     let mut key = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
     key.push(format!("{SOURCES_LABEL}: set({})", quote_set(scopes)));
     let cache = GraphCache::new(workspace, SCOPED_SOURCES, &key);
-    let sources = match cache.read() {
-        Some(stdout) => parse_owners(&stdout, SOURCES_LABEL)?,
-        None => {
-            let (sources, complete) = scoped_sources(scopes, workspace, runner, startup_options)?;
-            if complete {
-                cache.write(sources.join("\n").as_bytes());
-            }
-            sources
+    let sources = if let Some(stdout) = cache.read() {
+        parse_owners(&stdout, SOURCES_LABEL)?
+    } else {
+        let (sources, complete) = scoped_sources(scopes, workspace, runner, startup_options)?;
+        if complete {
+            cache.write(sources.join("\n").as_bytes());
         }
+        sources
     };
     let mut widened = scopes.to_vec();
     widened.extend(sources);
@@ -136,9 +135,9 @@ fn scoped_sources(
     };
     let mut complete = true;
     let mut found = Inputs::default();
-    let scoped = query(format!("set({})", quote_set(scopes)))?;
-    complete &= scoped.code == Some(0i32);
-    found.add(&scoped.stdout)?;
+    let in_scope = query(format!("set({})", quote_set(scopes)))?;
+    complete &= in_scope.code == Some(0i32);
+    found.add(&in_scope.stdout)?;
     let outside: Vec<String> = found.direct.difference(&found.known).cloned().collect();
     if !outside.is_empty() {
         let forwarding = query(format!(
@@ -190,7 +189,7 @@ struct Inputs {
 #[serde(rename_all = "camelCase")]
 struct Target {
     generated_file: Option<Named>,
-    rule: Option<Rule>,
+    rule: Option<RuleRecord>,
     source_file: Option<Named>,
 }
 
@@ -201,7 +200,7 @@ struct Named {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Rule {
+struct RuleRecord {
     name: String,
     rule_class: String,
     #[serde(default)]
@@ -213,7 +212,7 @@ impl Inputs {
         let malformed =
             |detail: String| ResolveError::query(SOURCES_LABEL, QueryFailure::Output { detail });
         let text = core::str::from_utf8(stdout)
-            .map_err(|_| malformed("query output is not UTF-8".to_owned()))?;
+            .map_err(|error| malformed(format!("query output is not UTF-8: {error}")))?;
         for line in text.lines().filter(|line| !line.trim().is_empty()) {
             let target: Target = serde_json::from_str(line).map_err(|error| {
                 malformed(format!("query output is not a target record: {error}"))
@@ -452,12 +451,25 @@ mod tests {
             stdout: rule("//pkg:lib", "py_library", &["//pkg:a.py"]).into_bytes(),
             stderr: b"ERROR: no such package 'broken'\n".to_vec(),
         };
-        let query = FakeQuery::new(vec![partial, FakeQuery::ok("//pkg:a.py\n")]);
+        let query = FakeQuery::new(vec![
+            partial,
+            FakeQuery::ok(""),
+            FakeQuery::ok("//pkg:a.py\n"),
+        ]);
         assert_eq!(
             with_source_labels(&strings(&["//pkg/..."]), root, &query, &[]).expect("sources"),
             strings(&["//pkg/...", "//pkg:a.py"])
         );
-        assert!(with_source_labels(&strings(&["//pkg/..."]), root, &NeverQuery, &[]).is_err());
+        let rerun = FakeQuery::new(vec![
+            FakeQuery::ok(&rule("//pkg:lib", "py_library", &["//pkg:a.py"])),
+            FakeQuery::ok(""),
+            FakeQuery::ok("//pkg:a.py\n"),
+        ]);
+        assert_eq!(
+            with_source_labels(&strings(&["//pkg/..."]), root, &rerun, &[]).expect("rerun"),
+            strings(&["//pkg/...", "//pkg:a.py"])
+        );
+        assert_eq!(rerun.calls().len(), 3);
     }
 
     #[test]

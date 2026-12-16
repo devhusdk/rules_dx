@@ -115,8 +115,16 @@ mod tests {
                 r#"{"headers":{"x-t":["s3cr3t"]}}"#,
             ),
             ("nothing set", &[], r#"{"headers":{}}"#),
-            ("empty key", &[("BUILDBUDDY_API_KEY", "")], r#"{"headers":{}}"#),
-            ("empty header", &[("REMOTE_CACHE_HEADER", "")], r#"{"headers":{}}"#),
+            (
+                "empty key",
+                &[("BUILDBUDDY_API_KEY", "")],
+                r#"{"headers":{}}"#,
+            ),
+            (
+                "empty header",
+                &[("REMOTE_CACHE_HEADER", "")],
+                r#"{"headers":{}}"#,
+            ),
         ];
         for &(name, vars, want) in cases {
             assert_eq!(helper_json(helper, vars), want, "{helper}: {name}");

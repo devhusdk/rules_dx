@@ -10,6 +10,7 @@ use super::changed::common_git_dir;
 use super::graph_cache::{Walked, head_text, par_map, stamp_of, walk};
 use super::rust_facts::comment_free_digest;
 use dx_path::state;
+use dx_tree_digest::digest_table;
 
 const RACY: &str = "racy";
 
@@ -68,14 +69,14 @@ impl SourceStamp {
         let _key = self.key.as_deref()?;
         self.content
             .get_or_init(|| {
-                let digests = par_map(&self.files, |rel| {
-                    fs::read(self.workspace.join(rel))
-                        .ok()
-                        .map(|bytes| dx_digest::sha256_hex(&bytes))
-                });
+                let digests = digest_table::digests_cached_in(
+                    &state::stamp_stat_cache_path(&self.workspace),
+                    &self.workspace,
+                    &self.files,
+                )?;
                 let mut text = self.head.clone();
                 for (rel, digest) in self.files.iter().zip(digests) {
-                    writeln!(text, "{} {rel}", digest?).ok()?;
+                    writeln!(text, "{} {rel}", dx_digest::to_hex(&digest)).ok()?;
                 }
                 Some(dx_digest::sha256_hex(text.as_bytes()))
             })
@@ -613,6 +614,26 @@ mod tests {
         let third = worktree(scratch.path(), "three", source.path());
         let other = SourceStamp::new(&third, "stamp", &strings(&["other"]), &[]);
         assert_eq!(other.read(), None, "the request is part of the key");
+    }
+
+    #[test]
+    fn the_shared_key_does_not_read_a_file_whose_stat_is_unchanged() {
+        let source = workspace();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
+        let root = worktree(scratch.path(), "one", source.path());
+        settled(&root);
+        assert!(root.join(".dx/local/stamp_stat_cache").is_file());
+        let path = root.join("pkg/a.py");
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        fs::write(&path, "x = 2\n").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        fs::remove_file(root.join(".dx/local/stamp")).unwrap();
+        assert_eq!(stamp(&root).read().as_deref(), Some(&b"clean\n"[..]));
     }
 
     #[test]

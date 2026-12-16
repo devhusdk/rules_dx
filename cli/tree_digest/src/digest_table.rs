@@ -259,8 +259,14 @@ pub fn scan(root: &Path) -> Result<Table, DigestTableError> {
 #[must_use]
 #[inline]
 pub fn digests_of(root: &Path, rels: &[String]) -> Option<Vec<RawDigest>> {
-    let path = dx_path::state::input_stat_cache_path(root);
-    let mut cache = StatCache::load(&path);
+    digests_cached_in(&dx_path::state::input_stat_cache_path(root), root, rels)
+}
+
+/// [`digests_of`] with the stat cache at `path`, which keeps only the files of its last call.
+#[must_use]
+#[inline]
+pub fn digests_cached_in(path: &Path, root: &Path, rels: &[String]) -> Option<Vec<RawDigest>> {
+    let mut cache = StatCache::load(path);
     let scanned = nanos(SystemTime::now());
     let mut known: Vec<Option<RawDigest>> = Vec::with_capacity(rels.len());
     let mut pending = Vec::new();
@@ -300,8 +306,10 @@ pub fn digests_of(root: &Path, rels: &[String]) -> Option<Vec<RawDigest>> {
             scanned,
             files: next,
         };
-        drop(fs::create_dir_all(dx_path::state::local_dir(root)));
-        drop(cache.store(&path));
+        if let Some(dir) = path.parent() {
+            drop(fs::create_dir_all(dir));
+        }
+        drop(cache.store(path));
     }
     known.into_iter().collect()
 }

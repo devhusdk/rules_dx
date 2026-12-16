@@ -256,7 +256,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 23] = [
+const RESOURCE_FLAGS: [Flag; 24] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -264,6 +264,10 @@ const RESOURCE_FLAGS: [Flag; 23] = [
     (
         "startup --host_jvm_args=-XX:MinHeapFreeRatio=10",
         "Keep little spare heap after a garbage collection.",
+    ),
+    (
+        "startup --host_jvm_args=-XX:TrimNativeHeapInterval=10000",
+        "Return freed native memory of the Bazel server to the system every 10 seconds.",
     ),
     (
         "startup --host_jvm_args=-XX:MaxRAMPercentage=50",
@@ -821,6 +825,14 @@ mod tests {
         "remote_exec_header",
         "remote_execution_priority",
     ];
+
+    #[test]
+    fn the_server_trims_its_native_heap_periodically() {
+        assert!(
+            rendered_flag_lines(&render("my_dx"))
+                .contains("startup --host_jvm_args=-XX:TrimNativeHeapInterval=10000")
+        );
+    }
 
     #[test]
     fn consumer_preset_keeps_server_and_toolchains_warm() {

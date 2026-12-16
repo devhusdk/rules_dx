@@ -163,11 +163,12 @@ pub(super) fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -
     seen
 }
 
-pub(super) fn is_workspace_rc(path: &str, rc_files: &BTreeSet<String>) -> bool {
-    path == ".bazelrc" || rc_files.contains(path)
-}
-
-pub(super) fn is_workspace_input(path: &str, rc_files: &BTreeSet<String>) -> bool {
+pub(super) fn is_workspace_input(
+    path: &str,
+    rc_files: &BTreeSet<String>,
+    settled_rc: &BTreeSet<String>,
+) -> bool {
+    let rc = path == ".bazelrc" || rc_files.contains(path);
     matches!(
         path,
         "MODULE.bazel"
@@ -177,7 +178,7 @@ pub(super) fn is_workspace_input(path: &str, rc_files: &BTreeSet<String>) -> boo
             | ".bazeliskrc"
             | ".bazelignore"
             | "dx.toml"
-    ) || is_workspace_rc(path, rc_files)
+    ) || (rc && !settled_rc.contains(path))
 }
 
 pub(super) fn watched_lock_files(lock: &[u8]) -> Vec<String> {

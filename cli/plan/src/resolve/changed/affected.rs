@@ -2,7 +2,7 @@ use std::thread;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 
-use super::baseline::Baseline;
+use super::baseline::{Baseline, Comparison};
 use super::scope::{
     adds_package, enclosing_package_all, is_build_input, is_starlark_module, new_package_scopes,
     package_all, push_loaders, push_widened, rdeps_scope, sets_package_features, unowned,
@@ -142,8 +142,7 @@ fn widen_evaluated(
 
 #[inline]
 pub fn resolve_affected(
-    changes: &[dx_adopt::GitChange],
-    repos: &BTreeSet<String>,
+    comparison: &Comparison,
     runner: &dyn QueryRunner,
     startup_options: &[String],
     aspect_labels: &[String],
@@ -163,8 +162,9 @@ pub fn resolve_affected(
     let mut rules_dx_root = None;
     let mut cache = PackageCache::default();
     let inputs = module_inputs.current();
+    let repos = &comparison.repos;
     let rc_files = workspace_rc_files(workspace, startup_options);
-    for change in changes {
+    for change in &comparison.changes {
         let mut paths = vec![change.path.clone()];
         if let Some(ref from) = change.from {
             paths.push(from.clone());
@@ -188,7 +188,7 @@ pub fn resolve_affected(
                 }
                 continue;
             }
-            if is_workspace_input(&path, &rc_files) {
+            if is_workspace_input(&path, &rc_files, &comparison.settled_rc) {
                 push_widened(
                     &mut widened,
                     "//...".to_owned(),

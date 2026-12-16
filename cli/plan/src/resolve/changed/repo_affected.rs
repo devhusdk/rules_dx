@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use super::baseline::Comparison;
 use super::repo_digest::{RepoDigests, changed_repos};
 use super::types::AffectedSelection;
 use super::workspace_inputs::ModuleInputCache;
@@ -15,8 +16,10 @@ pub fn resolve_changed_repos(
     aspect_labels: &[String],
 ) -> Result<AffectedSelection, ResolveError> {
     super::affected::resolve_affected(
-        &[],
-        &changed_repos(base, head),
+        &Comparison {
+            repos: changed_repos(base, head),
+            ..Comparison::default()
+        },
         runner,
         startup_options,
         aspect_labels,

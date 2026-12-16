@@ -1,6 +1,3 @@
-extern crate alloc;
-
-use alloc::collections::BTreeSet;
 use core::cell::Cell;
 use core::hint::black_box;
 use core::time::Duration;
@@ -12,7 +9,7 @@ use std::time::Instant;
 use dx_adopt::{ChangeKind, GitChange};
 use dx_plan::plan::registry::all_aspect_labels;
 use dx_plan::resolve::{
-    ModuleInputCache, PersistentGraphQuery, QueryResult, QueryRunner, resolve_affected,
+    Comparison, ModuleInputCache, PersistentGraphQuery, QueryResult, QueryRunner, resolve_affected,
 };
 use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout};
 
@@ -72,9 +69,12 @@ fn select(root: &Path, bazel: &CountingQuery) -> Result<Vec<String>, String> {
     }];
     let runner = PersistentGraphQuery::new(bazel);
     let aspects = all_aspect_labels();
+    let comparison = Comparison {
+        changes: changes.to_vec(),
+        ..Comparison::default()
+    };
     let mut selection = resolve_affected(
-        &changes,
-        &BTreeSet::new(),
+        &comparison,
         &runner,
         &[],
         &aspects,

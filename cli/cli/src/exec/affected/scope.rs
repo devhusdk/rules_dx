@@ -121,12 +121,13 @@ pub(crate) fn plan(
     changes: Changes<'_>,
     scoping: Scoping<'_>,
 ) -> Result<AffectedPlan, PlanError> {
-    let Comparison {
-        changes: diff,
-        full_run,
-        repos,
-    } = changes.comparison;
-    let mut changed_files: Vec<String> = diff.iter().map(|change| change.path.clone()).collect();
+    let mut comparison = changes.comparison;
+    let full_run = mem::take(&mut comparison.full_run);
+    let mut changed_files: Vec<String> = comparison
+        .changes
+        .iter()
+        .map(|change| change.path.clone())
+        .collect();
     changed_files.sort();
     changed_files.dedup();
     let mut plan = AffectedPlan {
@@ -173,7 +174,7 @@ pub(crate) fn plan(
         explain(&mut plan, Scopes::default());
         return Ok(plan);
     }
-    if diff.is_empty() && repos.is_empty() {
+    if comparison.changes.is_empty() && comparison.repos.is_empty() {
         return Ok(plan);
     }
     if command == Command::Generate {
@@ -182,8 +183,7 @@ pub(crate) fn plan(
         return Ok(plan);
     }
     let mut selection = resolve_affected(
-        &diff,
-        &repos,
+        &comparison,
         runner,
         startup_options,
         aspect_labels,

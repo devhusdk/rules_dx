@@ -4,7 +4,8 @@ use crate::cache;
 use crate::configs::{stale_configs, still_stale};
 use crate::git;
 use crate::host::{
-    Host, OutputBase, Server, Snapshot, same_path, scan_install_bases, scan_output_bases,
+    Host, OutputBase, Server, Snapshot, download_stores, same_path, scan_install_bases,
+    scan_output_bases,
 };
 use crate::keep::keep;
 use crate::pool::{Pool, Record};
@@ -530,7 +531,12 @@ pub(super) fn plan_with_age(
     let (sources, kept_sources) = plan_sources(pool, host, &servers, &bases, trigger)?;
     base_rows.extend(sources);
     kept_bases.extend(kept_sources);
-    let downloads = stale_downloads(host, &roots, now, download_age)?;
+    let downloads = stale_downloads(
+        host,
+        &download_stores(host, &roots, &bases),
+        now,
+        download_age,
+    )?;
     base_rows.extend(plan_listed(pool, host, &bases, trigger, &slots)?);
     let configs = plan_configs(pool, host, &bases, &base_rows, &slots, &releases)?;
     base_rows.extend(configs);

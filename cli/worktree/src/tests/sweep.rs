@@ -214,3 +214,39 @@ fn the_sweep_drops_output_bases_of_deleted_workspaces_no_server_uses() {
         "an output base a process runs inside stays"
     );
 }
+
+#[test]
+fn prune_and_the_sweep_drop_old_downloads_of_a_repository_cache_a_workspace_rc_names() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+    let roots = roots_of(&fixture, &host);
+    let workspace = fixture.cache.join("upstream");
+    let cache = fixture.cache.join("upstream-repo-cache");
+    dx_test_scratch::write(
+        &workspace,
+        ".bazelrc",
+        &format!("common --repository_cache={}\n", cache.display()),
+    )
+    .unwrap();
+    let _base = output_base(&roots, "upstream", &workspace);
+    let store = cache.join("content_addressable");
+    let entry = |key: &str, used: u64| {
+        let dir = store.join("sha256").join(key);
+        dx_test_scratch::write(&dir, "file", "tarball").unwrap();
+        set_time(&dir.join("file"), used);
+        dir
+    };
+    let old = entry("old", STALE);
+    let recent = entry("recent", host.now() - 29 * DAY);
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+    assert_eq!(entry_dirs(&plan), vec![old.clone()]);
+    assert_eq!(plan.downloads[0].cache, store);
+    let warning = ops::sweep(&pool, &host).expect("a sweep message");
+    assert_eq!(
+        warning.message,
+        "removed 1 repository cache download(s) unused for 30 days"
+    );
+    assert!(!old.exists());
+    assert!(recent.exists(), "a download used within 30 days stays");
+}

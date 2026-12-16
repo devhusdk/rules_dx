@@ -2,8 +2,8 @@ use crate::WorktreeError;
 
 use crate::configs::stale_configs;
 use crate::host::{
-    DiskSpace, Download, Host, OutputBase, Server, find_output_bases, linked_output_bases,
-    path_key, scan_downloads, scan_output_bases,
+    DiskSpace, Download, Host, OutputBase, Server, download_stores, find_output_bases,
+    linked_output_bases, path_key, scan_downloads, scan_output_bases,
 };
 
 use crate::pool::Pool;
@@ -159,7 +159,8 @@ pub(super) fn reclaim_host_wide(
             stale_scratch = stale_scratch.saturating_add(1);
         }
     }
-    let mut stale: Vec<Download> = scan_downloads(&roots, &|| host.interrupted())
+    let stores = download_stores(host, &roots, &bases);
+    let mut stale: Vec<Download> = scan_downloads(&stores, &|| host.interrupted())
         .into_iter()
         .filter(|entry| now.saturating_sub(entry.used) >= STALE_AFTER_SECS)
         .collect();

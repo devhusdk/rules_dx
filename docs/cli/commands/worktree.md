@@ -198,7 +198,11 @@ each again under the pool lock before it deletes it.
 
 `prune` lists free slots idle for 30 days or left by a failed delete, held
 slots to release, removable external worktrees, output bases of removed worktrees, rebuildable caches in free
-slots, and repository cache downloads unused for 30 days, or for `--download-age` days. It releases a held
+slots, and repository cache downloads unused for 30 days, or for `--download-age` days. It looks for
+downloads in Bazel's own repository cache and in each repository cache that the `.bazelrc` of a
+workspace with an output base names with `--repository_cache`. It records each such cache in
+`~/.cache/dx/repository-caches` and keeps looking in it after the output base is gone, until the
+cache itself is gone. Bazel downloads a deleted file again when a build needs it. It releases a held
 slot when nothing used it for 8 hours after its holder process exited, or for
 24 hours while its holder still runs. Unused means no `dx` command ran in it,
 its output base and Bazel server were idle, no process works in it or holds or
@@ -279,11 +283,13 @@ If the disk stays full, `add` refuses with `disk_full`. Run
 
 At most once a day, whatever the free space, `add`, `release` and `hook create`
 also drop the Bazel install bases no Bazel server uses and the Bazel versions
-`prune` lists, when Bazel last used them 7 or more days ago, and the output
+`prune` lists, when Bazel last used them 7 or more days ago, the repository
+cache downloads `prune` lists when unused for 30 days, and the output
 bases whose workspace no longer exists, unless a Bazel server or another process
 uses them. They keep the install base of a version a checkout names, and keep
 everything while they cannot list Bazel servers. They print
-`dx worktree: removed <what> unused for 7 days` and
+`dx worktree: removed <what> unused for 7 days`,
+`dx worktree: removed <n> repository cache download(s) unused for 30 days` and
 `dx worktree: removed <n> orphaned output base(s)`, joined by `; `, and
 `--output=json` adds a `notice` event with code `bazel_unused`.
 

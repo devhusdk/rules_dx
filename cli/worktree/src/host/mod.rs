@@ -39,7 +39,7 @@ mod servers_tests;
 #[cfg(test)]
 mod system_tests;
 
-pub(crate) use self::downloads::{download_used, scan_downloads};
+pub(crate) use self::downloads::{download_stores, download_used, scan_downloads};
 pub use self::output_bases::has_output_base;
 pub(crate) use self::output_bases::{
     find_output_bases, linked_output_bases, scan_install_bases, scan_output_bases,
@@ -71,6 +71,7 @@ pub const SYSTEM: System = System;
 const DEFAULT_RAM_PERCENT: u64 = 25;
 
 const ROOTS_FILE: &str = "output-roots";
+const REPOSITORY_CACHES_FILE: &str = "repository-caches";
 
 #[cfg(target_os = "linux")]
 const INIT_PID_NAMESPACE: &str = "pid:[4026531836]";
@@ -156,6 +157,7 @@ pub trait Host: Sync {
     fn processes(&self) -> Processes;
     #[must_use]
     fn remove_tree(&self, path: &Path) -> bool;
+    fn repository_caches(&self, workspaces: &[PathBuf]) -> Vec<PathBuf>;
     fn server_footprint(&self, server: &Server) -> u64;
     fn server_idle(&self, server: &Server) -> Option<bool>;
     fn server_last_used(&self, server: &Server) -> Option<u64>;

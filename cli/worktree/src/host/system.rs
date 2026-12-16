@@ -1,7 +1,7 @@
 use super::disk_usage::{du_bytes, walk_bytes};
 use super::footprint::{descendant_bytes, swap_bytes};
 use super::output_bases::{output_base_idle, output_base_used};
-use super::roots::{default_output_roots, rc_output_roots, remember_roots};
+use super::roots::{default_output_roots, rc_output_roots, remember_dirs, remember_roots};
 use super::scan::scan;
 #[cfg(windows)]
 use super::servers::server_from;
@@ -9,8 +9,8 @@ use super::servers::{find_bazel, shutdown_argv, shutdown_spec};
 #[cfg(unix)]
 use super::servers::{list_servers, parse_servers};
 use super::{
-    DEFAULT_MAX_SLOTS, DiskSpace, EXIT_WAIT, Host, MAX_SLOTS_ENV, Processes, ROOTS_FILE,
-    SHUTDOWN_TIMEOUT, Server, System,
+    DEFAULT_MAX_SLOTS, DiskSpace, EXIT_WAIT, Host, MAX_SLOTS_ENV, Processes,
+    REPOSITORY_CACHES_FILE, ROOTS_FILE, SHUTDOWN_TIMEOUT, Server, System,
 };
 use crate::bazelisk::Bazelisk;
 use dx_os_sys::exit;
@@ -21,6 +21,7 @@ use dx_process_core::lifecycle::{
 };
 use dx_process_core::procs;
 use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time;
 use std::time::SystemTime;
@@ -253,6 +254,30 @@ impl Host for System {
             return !self.process_alive(server.pid);
         }
         exit::wait_gone(server.pid, EXIT_WAIT).unwrap_or(false)
+    }
+
+    #[inline]
+    fn repository_caches(&self, workspaces: &[PathBuf]) -> Vec<PathBuf> {
+        let env_get = |name: &str| env::var(name).ok();
+        let mut caches: Vec<PathBuf> = Vec::new();
+        for workspace in workspaces {
+            let named = rc::repository_caches(
+                &env_get,
+                workspace,
+                &|path| fs::read_to_string(path).ok(),
+                &[],
+                Os::host(),
+            );
+            for cache in named {
+                if !caches.contains(&cache) {
+                    caches.push(cache);
+                }
+            }
+        }
+        match rc::user_cache_dir(&env_get) {
+            Some(dir) => remember_dirs(&dir.join("dx").join(REPOSITORY_CACHES_FILE), &caches),
+            None => caches,
+        }
     }
 
     #[inline]

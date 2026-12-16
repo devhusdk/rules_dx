@@ -1,5 +1,5 @@
-use super::Download;
 use super::disk_usage::walk_bytes;
+use super::{Download, Host, OutputBase};
 use std::fs;
 use std::fs::Metadata;
 use std::path::{Path, PathBuf};
@@ -10,6 +10,27 @@ pub(super) fn download_store(root: &Path) -> PathBuf {
         .join("repos")
         .join("v1")
         .join("content_addressable")
+}
+
+pub(crate) fn download_stores(
+    host: &dyn Host,
+    roots: &[PathBuf],
+    bases: &[OutputBase],
+) -> Vec<PathBuf> {
+    let mut stores: Vec<PathBuf> = roots.iter().map(|root| download_store(root)).collect();
+    let mut workspaces: Vec<PathBuf> = Vec::new();
+    for base in bases {
+        if !workspaces.contains(&base.workspace) && base.workspace.is_dir() {
+            workspaces.push(base.workspace.clone());
+        }
+    }
+    for cache in host.repository_caches(&workspaces) {
+        let store = cache.join("content_addressable");
+        if !stores.contains(&store) {
+            stores.push(store);
+        }
+    }
+    stores
 }
 
 pub(crate) fn download_used(dir: &Path) -> Option<u64> {
@@ -31,16 +52,15 @@ pub(super) fn seconds(meta: &Metadata) -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-pub(crate) fn scan_downloads(roots: &[PathBuf], stop: &dyn Fn() -> Option<i32>) -> Vec<Download> {
+pub(crate) fn scan_downloads(stores: &[PathBuf], stop: &dyn Fn() -> Option<i32>) -> Vec<Download> {
     let mut downloads: Vec<Download> = Vec::new();
-    let mut seen: Vec<PathBuf> = Vec::new();
-    for root in roots {
-        let cache = download_store(root);
+    let mut seen: Vec<&PathBuf> = Vec::new();
+    for cache in stores {
         if seen.contains(&cache) {
             continue;
         }
-        seen.push(cache.clone());
-        let Ok(algos) = fs::read_dir(&cache) else {
+        seen.push(cache);
+        let Ok(algos) = fs::read_dir(cache) else {
             continue;
         };
         for algo in algos.flatten() {

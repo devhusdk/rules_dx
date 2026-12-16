@@ -1,13 +1,14 @@
 use crate::bazelisk;
-use crate::host::{Host, Snapshot, scan_output_bases};
+use crate::host::{Host, Snapshot, download_stores, scan_downloads, scan_output_bases};
 use crate::pool::Pool;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use super::apply::drop_download;
 use super::plan::{base_in_use, bazel_pins, drop_binary, unpinned_bazel, unused_install_bases};
-use super::{DAY_SECS, Warning};
+use super::{DAY_SECS, STALE_AFTER_SECS, Warning};
 
 const UNUSED_AFTER_SECS: u64 = 7 * DAY_SECS;
 const SWEEP_EVERY_SECS: u64 = DAY_SECS;
@@ -49,9 +50,20 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
             versions = versions.saturating_add(1);
         }
     }
+    let bases = scan_output_bases(&roots);
+    let mut downloads = 0usize;
+    let stores = download_stores(host, &roots, &bases);
+    for entry in scan_downloads(&stores, &|| host.interrupted()) {
+        if host.interrupted().is_none()
+            && now.saturating_sub(entry.used) >= STALE_AFTER_SECS
+            && drop_download(host, &entry)
+        {
+            downloads = downloads.saturating_add(1);
+        }
+    }
     let snapshot = Snapshot::new(host);
     let mut orphans = 0usize;
-    for base in scan_output_bases(&roots) {
+    for base in bases {
         if host.interrupted().is_none()
             && !base.workspace.exists()
             && !base_in_use(&servers, &base)
@@ -74,6 +86,12 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
             "removed {} unused for {} days",
             removed.join(" and "),
             UNUSED_AFTER_SECS / DAY_SECS
+        ));
+    }
+    if downloads > 0 {
+        parts.push(format!(
+            "removed {downloads} repository cache download(s) unused for {} days",
+            STALE_AFTER_SECS / DAY_SECS
         ));
     }
     if orphans > 0 {

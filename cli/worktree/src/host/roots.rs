@@ -16,33 +16,39 @@ pub(super) fn remember_roots(
     servers: &[Server],
     skip: Option<&Path>,
 ) -> Vec<PathBuf> {
+    let seen: Vec<PathBuf> = servers
+        .iter()
+        .flat_map(|server| {
+            let parent = server
+                .output_base
+                .as_deref()
+                .and_then(Path::parent)
+                .map(Path::to_path_buf);
+            server.output_user_root.clone().into_iter().chain(parent)
+        })
+        .filter(|root| {
+            !known.contains(root)
+                && !skip.is_some_and(|dir| root.starts_with(dir))
+                && root.is_absolute()
+                && root.parent().is_some()
+        })
+        .collect();
+    remember_dirs(file, &seen)
+}
+
+pub(super) fn remember_dirs(file: &Path, found: &[PathBuf]) -> Vec<PathBuf> {
     let text = fs::read_to_string(file).unwrap_or_default();
     let listed: Vec<PathBuf> = text.lines().map(PathBuf::from).collect();
-    let mut remembered: Vec<PathBuf> = listed
-        .iter()
-        .filter(|root| root.is_dir())
-        .cloned()
-        .collect();
-    let seen = servers.iter().flat_map(|server| {
-        let parent = server
-            .output_base
-            .as_deref()
-            .and_then(Path::parent)
-            .map(Path::to_path_buf);
-        server.output_user_root.clone().into_iter().chain(parent)
-    });
-    for root in seen {
-        let covered = known.contains(&root)
-            || remembered.contains(&root)
-            || skip.is_some_and(|dir| root.starts_with(dir));
-        if !covered && root.is_absolute() && root.parent().is_some() && root.is_dir() {
-            remembered.push(root);
+    let mut remembered: Vec<PathBuf> = listed.iter().filter(|dir| dir.is_dir()).cloned().collect();
+    for dir in found {
+        if !remembered.contains(dir) && dir.is_dir() {
+            remembered.push(dir.clone());
         }
     }
     if remembered != listed {
         let mut lines = String::new();
-        for root in &remembered {
-            lines.push_str(&root.to_string_lossy());
+        for dir in &remembered {
+            lines.push_str(&dir.to_string_lossy());
             lines.push('\n');
         }
         let _unused = dx_atomic_fs::write_scratch(file, lines.as_bytes());

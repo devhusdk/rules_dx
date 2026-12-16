@@ -1,0 +1,19 @@
+Upstream: aspect-build/rules_js#3119
+diff --git a/js/private/bash.bzl b/js/private/bash.bzl
+index 37c1a84..d859ebf 100644
+--- a/js/private/bash.bzl
++++ b/js/private/bash.bzl
+@@ -238,9 +238,10 @@ elif [ "${RUNFILES_MANIFEST_FILE:-}" ]; then
+         _runfiles_from_manifest "${_manifest}"
+     fi
+ else
+-    case "$0" in
+-    /*) self="$0" ;;
+-    *) self="$PWD/$0" ;;
++    self=$(_normalize_path "$0")
++    case "$self" in
++    /*) ;;
++    *) self="$PWD/$self" ;;
+     esac
+     while true; do
+         if [ -e "$self.runfiles" ]; then

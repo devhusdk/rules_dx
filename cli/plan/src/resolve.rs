@@ -10,6 +10,7 @@ pub(crate) mod extension_scope;
 #[cfg(test)]
 pub(crate) mod fake_query;
 pub mod graph_cache;
+pub(crate) mod graph_watch;
 pub mod graph_memo;
 pub mod implicit_cache;
 pub mod info_cache;

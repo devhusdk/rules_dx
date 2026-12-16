@@ -213,6 +213,11 @@ pub trait QueryRunner {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult>;
 
     #[inline]
+    fn output_base(&self, _head: &[String], _cwd: &Path) -> Option<PathBuf> {
+        None
+    }
+
+    #[inline]
     fn offer_graph(&self, _graph: GraphLoader, _repos: Option<SeedRepos>) {}
 
     #[inline]

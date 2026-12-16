@@ -251,20 +251,23 @@ mod tests {
         let root = scratch.path();
         dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         let argv = super::super::rule_graph::query_argv(root, &[]);
+        let roots = "output_base: /ob\nexecution_root: /ob/execroot/w\n";
         let fake = FakeQuery::new(vec![
             FakeQuery::ok("one\n"),
+            FakeQuery::ok(roots),
             FakeQuery::ok("two\n"),
-            FakeQuery::ok("three\n"),
+            FakeQuery::ok(roots),
         ]);
         let run = |options: &[&str]| {
             with_analysis_query(&fake, &strings(options), BuildMode::Dev, |runner| {
                 runner.run_query(&argv, root).unwrap().stdout
             })
         };
+        let queries = || fake.verbs().iter().filter(|verb| *verb == "query").count();
         assert_eq!(run(&["--package_path=a"]), b"one\n");
         assert_eq!(run(&["--package_path=a"]), b"one\n");
-        assert_eq!(fake.calls().len(), 1, "same options reuse the cached graph");
+        assert_eq!(queries(), 1, "same options reuse the cached graph");
         assert_eq!(run(&["--package_path=b"]), b"two\n");
-        assert_eq!(fake.calls().len(), 2, "other options get their own graph");
+        assert_eq!(queries(), 2, "other options get their own graph");
     }
 }

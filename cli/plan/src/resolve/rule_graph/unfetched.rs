@@ -112,12 +112,12 @@ pub(crate) fn unfetched_repos(stderr: &str) -> BTreeSet<String> {
     repos
 }
 
-fn launcher_head(argv: &[String]) -> Option<&[String]> {
+pub(crate) fn launcher_head(argv: &[String]) -> Option<&[String]> {
     let verb = argv.iter().position(|arg| arg == "query")?;
     argv.get(..verb)
 }
 
-fn mod_output(
+pub(crate) fn mod_output(
     runner: &dyn QueryRunner,
     head: &[String],
     options: &[String],

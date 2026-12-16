@@ -9,12 +9,14 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use super::changed::module_overrides;
 use super::module_scan::ModuleScan;
+use super::graph_watch;
 use super::rule_graph::{
-    Completed, GraphTiming, compact, complete, is_graph_query, only_external_errors,
-    package_errors, packages_argv, record_names, splice, unresolved, unseen_lines,
+    Completed, GraphTiming, compact, complete, is_graph_query, launcher_head, mod_output,
+    only_external_errors, package_errors, packages_argv, record_names, splice, unresolved,
+    unseen_lines,
 };
 use super::types::KEEP_GOING_PARTIAL;
-use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
+use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph, fetch_options};
 use dx_adopt::load_graph;
 use dx_path::state;
 use dx_path::state::DX_DIR;
@@ -30,7 +32,7 @@ use std::panic;
 use std::sync::{LazyLock, Mutex};
 use std::thread;
 
-const FORMAT: &str = "dx-rule-graph-v13";
+const FORMAT: &str = "dx-rule-graph-v14";
 
 const KEEP: usize = 4;
 
@@ -275,6 +277,7 @@ impl QueryRunner for PersistentGraphQuery<'_> {
             Some(file) => self.inner.run_query(&packages_argv(argv, file.path()), cwd),
             None => self.inner.run_query(argv, cwd),
         };
+        let since = SystemTime::now();
         let completed = self.complete(argv, cwd, &run, &[], start)?;
         let mut result = completed.result;
         let errors = if result.code == Some(0i32) {
@@ -290,7 +293,15 @@ impl QueryRunner for PersistentGraphQuery<'_> {
             }
             if let Some(head) = head.as_deref() {
                 let failed = failed_text(&errors);
-                self.keep(&cache, head, &loads, &failed, &result.stdout, false);
+                let watched = self.watched(argv, cwd, "", since, &BTreeSet::new());
+                let entry = Seed {
+                    failed: &failed,
+                    loads: &loads,
+                    manifest: head,
+                    records: &result.stdout,
+                    watched: &watched,
+                };
+                self.keep(&cache, &entry, false);
             }
         }
         Ok(result)
@@ -317,16 +328,8 @@ impl QueryRunner for PersistentGraphQuery<'_> {
 }
 
 impl PersistentGraphQuery<'_> {
-    fn keep(
-        &self,
-        cache: &GraphCache,
-        head: &str,
-        loads: &str,
-        failed: &str,
-        records: &[u8],
-        unchanged: bool,
-    ) {
-        let body = pack(head, loads, failed, records);
+    fn keep(&self, cache: &GraphCache, entry: &Seed<'_>, unchanged: bool) {
+        let body = entry.pack();
         cache.write(&body);
         *self.served.borrow_mut() = Some(ServedGraph {
             body: Rc::from(body),
@@ -402,8 +405,25 @@ impl PersistentGraphQuery<'_> {
         seed: &Seed<'_>,
         stale: Stale,
     ) -> io::Result<Option<QueryResult>> {
+        let since = SystemTime::now();
+        let mut stale = stale;
+        if !stale.watched.is_empty() {
+            let Some(repos) = self.watching(argv, cwd, &stale.watched)? else {
+                return Ok(None);
+            };
+            let Some(names) = record_names(seed.records) else {
+                return Ok(None);
+            };
+            stale.widen(&names, &repos);
+        }
         if stale.packages.is_empty() && stale.local.is_empty() && stale.deep.is_empty() {
-            self.keep(cache, head, seed.loads, seed.failed, seed.records, true);
+            let watched = self.watched(argv, cwd, seed.watched, since, &stale.watched);
+            let entry = Seed {
+                manifest: head,
+                watched: &watched,
+                ..*seed
+            };
+            self.keep(cache, &entry, true);
             return Ok(Some(answer(seed.records.to_vec(), seed.failed)));
         }
         let mut failed: Vec<&str> = failed_entries(seed.failed)
@@ -432,7 +452,15 @@ impl PersistentGraphQuery<'_> {
         let loads = merge_loads(seed.loads, &loads_of(&fresh));
         Ok(splice(seed.records, &fresh, &stale.packages).map(|records| {
             let failed: String = failed.iter().flat_map(|line| [*line, "\n"]).collect();
-            self.keep(cache, head, &loads, &failed, &records, false);
+            let watched = self.watched(argv, cwd, seed.watched, since, &stale.watched);
+            let entry = Seed {
+                failed: &failed,
+                loads: &loads,
+                manifest: head,
+                records: &records,
+                watched: &watched,
+            };
+            self.keep(cache, &entry, false);
             answer(records, &failed)
         }))
     }
@@ -509,6 +537,53 @@ impl PersistentGraphQuery<'_> {
             (Some(text), Some(found)) if completed.described => Some((text, found)),
             _ => None,
         })
+    }
+}
+
+impl PersistentGraphQuery<'_> {
+    fn watched(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        seed: &str,
+        since: SystemTime,
+        refreshed: &BTreeSet<String>,
+    ) -> String {
+        let markers = launcher_head(argv)
+            .and_then(|head| self.inner.output_base(head, cwd))
+            .map(|base| graph_watch::markers(&base, since))
+            .unwrap_or_default();
+        graph_watch::merged(seed, &markers, refreshed)
+    }
+
+    fn watching(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        canonical: &BTreeSet<String>,
+    ) -> io::Result<Option<HashSet<String>>> {
+        let Some(head) = launcher_head(argv) else {
+            return Ok(None);
+        };
+        let options = fetch_options(&self.build_options);
+        let command = ["dump_repo_mapping", ""];
+        let Some(text) = mod_output(self.inner, head, &options, &command, cwd)? else {
+            return Ok(None);
+        };
+        let Ok(mapping) = serde_json::from_str::<HashMap<String, String>>(&text) else {
+            return Ok(None);
+        };
+        let apparent = mapping
+            .into_iter()
+            .filter(|(_, repo)| canonical.contains(repo))
+            .map(|(name, _)| format!("@{name}"));
+        Ok(Some(
+            canonical
+                .iter()
+                .map(|repo| format!("@@{repo}"))
+                .chain(apparent)
+                .collect(),
+        ))
     }
 }
 
@@ -637,35 +712,36 @@ fn merge_loads(seed: &str, fresh: &str) -> String {
     out
 }
 
-fn pack(manifest: &str, loads: &str, failed: &str, records: &[u8]) -> Vec<u8> {
-    let mut body = format!(
-        "{}\n{manifest}{}\n{loads}{}\n{failed}",
-        manifest.len(),
-        loads.len(),
-        failed.len()
-    )
-    .into_bytes();
-    body.extend_from_slice(records);
-    body
-}
-
+#[derive(Clone, Copy)]
 struct Seed<'a> {
     failed: &'a str,
     loads: &'a str,
     manifest: &'a str,
     records: &'a [u8],
+    watched: &'a str,
 }
 
 impl<'a> Seed<'a> {
+    fn pack(&self) -> Vec<u8> {
+        let mut body = Vec::new();
+        for section in [self.manifest, self.loads, self.failed, self.watched] {
+            body.extend_from_slice(format!("{}\n{section}", section.len()).as_bytes());
+        }
+        body.extend_from_slice(self.records);
+        body
+    }
+
     fn unpack(body: &'a [u8]) -> Option<Self> {
         let (manifest, rest) = sized(body)?;
         let (loads, rest) = sized(rest)?;
-        let (failed, records) = sized(rest)?;
+        let (failed, rest) = sized(rest)?;
+        let (watched, records) = sized(rest)?;
         Some(Seed {
             failed: core::str::from_utf8(failed).ok()?,
             loads: core::str::from_utf8(loads).ok()?,
             manifest: core::str::from_utf8(manifest).ok()?,
             records,
+            watched: core::str::from_utf8(watched).ok()?,
         })
     }
 }
@@ -730,6 +806,25 @@ struct Stale {
     labels: Vec<String>,
     local: BTreeMap<String, String>,
     packages: BTreeSet<String>,
+    watched: BTreeSet<String>,
+}
+
+impl Stale {
+    fn widen(&mut self, names: &[String], repos: &HashSet<String>) {
+        for name in names {
+            let Some((repo, _)) = name.split_once("//") else {
+                continue;
+            };
+            let Some((package, _)) = name.split_once(':') else {
+                continue;
+            };
+            if repos.contains(repo) && !self.labels.contains(name) {
+                let _inserted = self.packages.insert(package.to_owned());
+                self.deep.push(dx_codegen::quote_label(name));
+                self.labels.push(name.clone());
+            }
+        }
+    }
 }
 
 fn is_build_file(name: &str) -> bool {
@@ -953,11 +1048,21 @@ fn stale_packages(
             deep.push(pattern.to_owned());
         }
     }
+    let moved: Vec<&str> = base
+        .names()
+        .filter(|name| !head.files.contains(*name) && !head.inputs.contains_key(*name))
+        .chain(
+            head.names()
+                .filter(|name| !base.files.contains(*name) && !base.inputs.contains_key(*name)),
+        )
+        .copied()
+        .collect();
     Some(Stale {
         deep,
         labels: external,
         local,
         packages: stale,
+        watched: graph_watch::changed(seed.watched, &moved, workspace),
     })
 }
 

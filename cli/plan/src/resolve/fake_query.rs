@@ -15,6 +15,7 @@ struct Call {
 
 pub(crate) struct FakeQuery {
     calls: RefCell<Vec<Call>>,
+    output_base: Option<PathBuf>,
     outputs: RefCell<Vec<QueryResult>>,
 }
 
@@ -49,7 +50,15 @@ impl FakeQuery {
     pub(crate) fn new(outputs: Vec<QueryResult>) -> Self {
         Self {
             calls: RefCell::new(Vec::new()),
+            output_base: None,
             outputs: RefCell::new(outputs),
+        }
+    }
+
+    pub(crate) fn with_output_base(self, output_base: &Path) -> Self {
+        Self {
+            output_base: Some(output_base.to_path_buf()),
+            ..self
         }
     }
 
@@ -104,6 +113,9 @@ impl QueryRunner for FakeQuery {
             expression,
         });
         Ok(self.outputs.borrow_mut().remove(0))
+    }
+    fn output_base(&self, _head: &[String], _cwd: &Path) -> Option<PathBuf> {
+        self.output_base.clone()
     }
 }
 

@@ -497,12 +497,12 @@ fn without_an_offered_seed_a_miss_refreshes_the_newest_graph_of_its_environment(
     let body = served(elsewhere.path());
     let seed = Seed::unpack(&body).unwrap();
     let environment = environment_of(seed.manifest).unwrap();
-    let moved = pack(
-        &seed.manifest.replace(environment, "environment other"),
-        seed.loads,
-        seed.failed,
-        seed.records,
-    );
+    let manifest = seed.manifest.replace(environment, "environment other");
+    let moved = Seed {
+        manifest: &manifest,
+        ..seed
+    }
+    .pack();
     let dir = state::local_dir(elsewhere.path()).join(RULE_GRAPH);
     for entry in fs::read_dir(&dir).unwrap() {
         let path = entry.unwrap().path();
@@ -836,6 +836,7 @@ fn the_host_fetch_carries_the_run_build_options_and_the_query_options() {
             ("//pkg:a", &["@x//:lib", "//pkg:a.py"]),
             ("@x//:lib", &[]),
         ])),
+        FakeQuery::ok("output_base: /ob\nexecution_root: /ob/execroot/w\n"),
     ]);
     drop(crate::resolve::with_analysis_query(
         &fake,
@@ -909,4 +910,61 @@ fn a_package_that_fails_to_load_is_kept_and_queried_again_on_the_next_change() {
     );
     assert_eq!(got.code, Some(0i32));
     assert_eq!(got.stderr, b"");
+}
+
+#[test]
+fn a_name_added_under_a_directory_a_repo_watches_refreshes_that_repo() {
+    let snapshot = |inputs: &[&str]| -> String {
+        lines(&[
+            ("//pkg:a", &["//pkg:a.py"]),
+            ("//other:b", &["//other:b.py", "@tags//:snapshot"]),
+            ("@tags//:snapshot", inputs),
+        ])
+    };
+    let cases: [(&str, Vec<String>); 2] = [
+        (
+            "data/new.txt",
+            vec![String::new(), full("\"@tags//:snapshot\"")],
+        ),
+        ("notes/new.txt", Vec::new()),
+    ];
+    for (added, want) in cases {
+        let scratch = workspace();
+        let root = scratch.path();
+        write(root, "data/old.txt", "").unwrap();
+        let output_base = root.join("ob");
+        write(
+            &output_base,
+            "external/@+tags+tags.marker",
+            "0123\nFILE:@@//data DIR\nDIRENTS:@@//data 00\n",
+        )
+        .unwrap();
+        let first = FakeQuery::new(vec![FakeQuery::ok(&snapshot(&["@tags//:old"]))])
+            .with_output_base(&output_base);
+        drop(
+            PersistentGraphQuery::new(&first)
+                .run_query(&graph_argv(), root)
+                .unwrap(),
+        );
+        write(root, added, "").unwrap();
+        let fake = FakeQuery::new(vec![
+            FakeQuery::ok("{\"\": \"\", \"tags\": \"+tags+tags\"}"),
+            FakeQuery::ok(&lines(&[("@tags//:snapshot", &["@tags//:new"])])),
+        ])
+        .with_output_base(&output_base);
+        let got = PersistentGraphQuery::new(&fake)
+            .run_query(&graph_argv(), root)
+            .unwrap();
+        assert_eq!(fake.expressions(), want, "{added}");
+        let inputs: &[&str] = if want.is_empty() {
+            &["@tags//:old"]
+        } else {
+            &["@tags//:new"]
+        };
+        assert_eq!(
+            got.stdout,
+            compact(&snapshot(inputs)).unwrap(),
+            "{added}"
+        );
+    }
 }

@@ -81,6 +81,16 @@ impl QueryRunner for CachedInfo<'_> {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_query(argv, cwd)
     }
+
+    #[inline]
+    fn output_base(&self, head: &[String], cwd: &Path) -> Option<PathBuf> {
+        let mut argv = head.to_vec();
+        argv.extend(["info".to_owned(), "output_base".to_owned()]);
+        let result = self.run_info(&argv, cwd).ok()?;
+        let text = String::from_utf8(result.stdout).ok()?;
+        let base = text.trim();
+        (result.code == Some(0i32) && !base.is_empty()).then(|| PathBuf::from(base))
+    }
 }
 
 fn root_request(argv: &[String]) -> Option<(&[String], &[String])> {

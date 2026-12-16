@@ -127,6 +127,7 @@ target_dx_tests(
         "completion_probe": "@dx_consumer_completion//:consumer_completion_probe",
         "dx_probe": "@dx_consumer_entry//:consumer_dx_probe",
         "env_tree": "//core/env:default_tree",
+        "man_pages": "//cli/cli:man_pages",
         "scaffold_probe": "@dx_consumer_scaffold//:consumer_scaffold_probe",
         "sets_probe": "@dx_consumer_sets//:consumer_sets_probe",
         "status_probe": "@dx_consumer_entry//:consumer_status_probe",

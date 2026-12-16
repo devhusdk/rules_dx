@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/hermetic-llvm#PENDING
+Upstream: hermeticbuild/hermetic-llvm#1074
 
 diff --git a/3rd_party/libc/glibc/BUILD.bazel b/3rd_party/libc/glibc/BUILD.bazel
 --- a/3rd_party/libc/glibc/BUILD.bazel
@@ -170,15 +170,11 @@ diff --git a/3rd_party/libc/glibc/helpers.bzl b/3rd_party/libc/glibc/helpers.bzl
  # A good starting point for this is https://codeberg.org/ziglang/zig/src/branch/master/src/libs/glibc.zig add_include_dirs function
  def glibc_includes(cpu):
      os_abi_variant = []
-@@ -60,6 +65,33 @@ def glibc_includes(cpu):
+@@ -60,6 +65,29 @@ def glibc_includes(cpu):
          paths = paths[:1] + ["ports/" + path for path in paths if path.startswith("sysdeps/")] + paths[1:]
      return paths
  
 +def _glibc_source_headers_impl(ctx):
-+    # glibc's Makeconfig searches its source tree with -I, ahead of the
-+    # installed headers. cc_library includes in an external repository become
-+    # -isystem after the repository root, whose generic bits/ headers would
-+    # then shadow the sysdeps ones.
 +    root = ctx.label.workspace_root
 +    headers = depset(ctx.files.hdrs)
 +    return [

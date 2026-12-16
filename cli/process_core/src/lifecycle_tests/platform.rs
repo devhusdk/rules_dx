@@ -49,8 +49,8 @@ fn spawn_terminal_streamed(
     cwd: &std::path::Path,
     flags: &[&str],
 ) -> (std::process::Child, backend::StreamTree) {
-    let argv = probe_argv(flags);
-    let (program, args) = argv.split_first().expect("the probe argv names a binary");
+    let probe = probe_argv(flags);
+    let (program, args) = probe.split_first().expect("the probe argv names a binary");
     let mut command = std::process::Command::new(program);
     let _: &mut std::process::Command = command.args(args).current_dir(cwd);
     backend::spawn_streamed(&mut command, Group::Own, &[]).expect("spawn the wrapper")

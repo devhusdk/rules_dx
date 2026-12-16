@@ -6,7 +6,6 @@ use crate::lifecycle::{Forwarding, Slot, escalates, forward_from, stop_when_due}
 #[cfg(unix)]
 use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-#[cfg(unix)]
 use core::time::Duration;
 #[cfg(unix)]
 use dx_testing::wait_armed;

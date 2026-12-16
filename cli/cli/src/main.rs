@@ -637,6 +637,7 @@ fn run() -> i32 {
         Ok(workspace) => workspace,
         Err(code) => return code,
     };
+    dx_exec_quality::quality_set::carry_remembered(&mut invocation, &workspace);
     let pid = process::id();
     let temp_base = env::temp_dir();
     let (temp_dir, nonce) = match make_run_dir(&invocation, &temp_base, pid) {

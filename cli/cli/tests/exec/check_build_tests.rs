@@ -7,6 +7,7 @@ use dx_plan::args;
 use dx_plan::args::AffectedHandoff;
 use dx_plan::args::{Command, Invocation};
 use dx_plan::plan;
+use dx_plan::resolve::RepositoryOptionsQuery;
 use dx_testing::cli;
 use serde_json::Value;
 use std::fs;
@@ -326,6 +327,76 @@ fn check_runs_generate_and_one_quality_build_with_every_command_aspect() {
         leftover_events(&harness).is_empty(),
         "no bep event files are left behind"
     );
+}
+
+fn quality_set(argv: &[String]) -> Option<&str> {
+    argv.iter()
+        .rev()
+        .find_map(|arg| arg.strip_prefix("--repo_env=DX_QUALITY_SET="))
+}
+
+#[test]
+fn a_check_rerun_carries_the_last_quality_set_on_every_bazel_command() {
+    let harness = Harness::umbrella_clean("rerun-quality-set");
+    harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
+    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let last = harness
+        .build_argv
+        .borrow()
+        .iter()
+        .find(|argv| argv.iter().any(|arg| arg.starts_with("--aspects=")))
+        .and_then(|argv| quality_set(argv).map(str::to_owned))
+        .expect("shared build set");
+    harness.build_argv.borrow_mut().clear();
+    harness.query.calls.borrow_mut().clear();
+    let mut invocation = umbrella_invocation(&harness, &["check", "--output=json"]);
+    dx_exec_quality::quality_set::carry_remembered(&mut invocation, &harness.workspace);
+    let query = RepositoryOptionsQuery::new(&harness.query, invocation.raw_bazel_options());
+    let runner = harness.runner();
+    let (mut rerun_out, mut rerun_err) = (Vec::new(), Vec::new());
+    let mut env = harness.env(&runner, &mut rerun_out, &mut rerun_err);
+    env.query_runner = &query;
+    let rerun = dx_cli::execute(&invocation, env);
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&rerun_out),
+        String::from_utf8_lossy(&rerun_err)
+    );
+    assert_eq!(rerun, 0i32, "{output}");
+    let launched = harness.build_argv.borrow();
+    let queried = harness.query.calls.borrow();
+    assert!(
+        launched
+            .iter()
+            .any(|argv| argv.iter().any(|arg| arg.starts_with("--aspects="))),
+        "{output}"
+    );
+    for argv in launched.iter().chain(queried.iter()) {
+        assert_eq!(quality_set(argv), Some(last.as_str()), "{argv:?}");
+    }
+}
+
+#[test]
+fn only_quality_commands_carry_the_remembered_quality_set() {
+    let harness = Harness::umbrella_clean("remembered-set-commands");
+    harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
+    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    for (words, carries) in [
+        (&["check"][..], true),
+        (&["lint", "//a:x"][..], true),
+        (&["build", "//a:x"][..], false),
+        (&["generate"][..], false),
+    ] {
+        let mut invocation = umbrella_invocation(&harness, words);
+        dx_exec_quality::quality_set::carry_remembered(&mut invocation, &harness.workspace);
+        assert_eq!(
+            quality_set(invocation.raw_bazel_options()).is_some(),
+            carries,
+            "{words:?}"
+        );
+    }
 }
 
 #[test]

@@ -10,6 +10,7 @@ mod quality_patch;
 mod quality_reconcile;
 mod quality_reports;
 mod quality_security;
+pub mod quality_set;
 mod results;
 
 #[cfg(test)]
@@ -762,6 +763,7 @@ pub(crate) fn run_build(
         remove_scratch(bep);
         *kind = PhaseKind::Host;
     })?;
+    quality_set::remember(env.workspace, argv);
     Ok((checked, read_build_metrics(bep, env.actions)))
 }
 

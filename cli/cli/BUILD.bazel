@@ -152,6 +152,7 @@ rust_binary(
         "//cli/codegen_shard",
         "//cli/compile_check:dx_compile_check",
         "//cli/exec_core:dx_exec_core",
+        "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_update:dx_exec_update",
         "//cli/http:dx_http",
         "//cli/lock:dx_lock",

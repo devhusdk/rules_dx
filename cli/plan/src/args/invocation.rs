@@ -17,6 +17,29 @@ pub const AGENT_QUIET_FLAGS: [&str; 6] = [
     "--test_summary=none",
 ];
 
+pub const DISCARD_ANALYSIS_FLAGS: [&str; 3] = [
+    "--notrack_incremental_state",
+    "--nokeep_state_after_build",
+    "--discard_analysis_cache",
+];
+
+/// `options` without the quiet, discard and remembered quality set flags, which never decide a finding.
+#[must_use]
+#[inline]
+pub fn stamp_options(options: &[String]) -> Vec<String> {
+    let remembered = format!("--repo_env={}=", plan::QUALITY_SET_ENV);
+    options
+        .iter()
+        .filter(|option| {
+            let option = option.as_str();
+            !AGENT_QUIET_FLAGS.contains(&option)
+                && !DISCARD_ANALYSIS_FLAGS.contains(&option)
+                && !option.starts_with(&remembered)
+        })
+        .cloned()
+        .collect()
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AffectedHandoff {
     pub base: Option<String>,
@@ -511,14 +534,8 @@ impl Invocation {
 
     #[inline]
     pub fn discard_analysis_state(&mut self) {
-        self.bazel_options.extend(
-            [
-                "--notrack_incremental_state",
-                "--nokeep_state_after_build",
-                "--discard_analysis_cache",
-            ]
-            .map(str::to_owned),
-        );
+        self.bazel_options
+            .extend(DISCARD_ANALYSIS_FLAGS.map(str::to_owned));
     }
     #[must_use]
     #[inline]
@@ -1628,6 +1645,18 @@ mod tests {
         assert_eq!(session.quiet_bazel_options(), want);
         let plain = parsed(&["build", "--", "--jobs=4"]);
         assert_eq!(plain.raw_bazel_options(), plain.quiet_bazel_options());
+    }
+
+    #[test]
+    fn stamp_options_leave_the_callers_options() {
+        let remembered = format!("--repo_env={}=rust", plan::QUALITY_SET_ENV);
+        let mut session = agent(&["build", "--output=json", "--", "--jobs=4"]);
+        session.bazel_options.insert(0, remembered);
+        session.discard_analysis_state();
+        assert_eq!(
+            stamp_options(&session.quiet_bazel_options()),
+            ["--jobs=4".to_owned()]
+        );
     }
 
     #[test]

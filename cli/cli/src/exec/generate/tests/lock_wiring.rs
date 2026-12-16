@@ -153,6 +153,27 @@ fn a_clean_check_is_not_rerun_until_an_input_changes() {
 }
 
 #[test]
+fn a_piped_check_with_a_remembered_set_replays_the_clean_check_of_a_terminal() {
+    let harness = module_lock_workspace("generate-clean-piped", "check", "kept\n");
+    write_settled(&harness, "pkg/BUILD.bazel", "");
+    let launches = || harness.build_argv.borrow().len();
+    let (code, out, err) = harness.run(&["generate"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let first = launches();
+    let mut piped = harness.parse_words(&["generate"], false).expect("parse");
+    piped.piped = true;
+    piped.bazel_options.insert(
+        0,
+        format!("--repo_env={}=rust", dx_plan::plan::QUALITY_SET_ENV),
+    );
+    let runner = harness.runner();
+    let (mut piped_out, mut piped_err) = (Vec::new(), Vec::new());
+    let piped_code = harness.run_streams(&piped, &runner, &mut piped_out, &mut piped_err);
+    assert_eq!(piped_code, 0i32, "{}", String::from_utf8_lossy(&piped_err));
+    assert_eq!(launches(), first, "a piped check launches nothing");
+}
+
+#[test]
 fn a_clean_scoped_apply_is_not_rerun_until_an_input_changes() {
     let mut harness = Harness::new("generate-clean-apply-stamp");
     harness.write_source("BUILD.bazel", "");

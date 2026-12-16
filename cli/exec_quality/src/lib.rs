@@ -25,7 +25,7 @@ use crate::quality_patch::render_diff_patch;
 use crate::quality_reports::{
     Snapshots, StandardReports, verified_snapshots, write_standard_reports,
 };
-use crate::results::{Collected, collect_results, invert_repo_mapping};
+use crate::results::{Collected, SkipNotes, collect_results, invert_repo_mapping};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use dx_adopt::build_output;
@@ -324,24 +324,37 @@ pub(crate) fn read_skip_notes(
     events: &dx_bep::OutputEvents,
     foreign: &dx_bep::Foreign,
     workspace: &Path,
-) -> Vec<String> {
+) -> SkipNotes {
     let Ok(account) = own_account(events, SKIP_OUTPUT_GROUP, workspace, foreign) else {
-        return Vec::new();
+        return SkipNotes::new();
     };
-    let mut seen = BTreeSet::new();
-    let mut notes = Vec::new();
+    let mut notes = SkipNotes::new();
     for target in account.targets.iter().chain(&account.no_work) {
         for artifact in &target.artifacts {
             for line in String::from_utf8_lossy(&artifact.bytes).lines() {
-                let tool = line.split(':').next().unwrap_or(line);
-                if !line.is_empty() && seen.insert(tool.to_owned()) {
-                    notes.push(line.to_owned());
+                if !line.is_empty() {
+                    let _added = notes
+                        .entry(target.label.clone())
+                        .or_default()
+                        .insert(line.to_owned());
                 }
             }
         }
     }
-    notes.sort();
     notes
+}
+
+/// One note per skipped tool, sorted.
+pub(crate) fn note_lines(notes: &SkipNotes) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    let mut lines: Vec<String> = notes
+        .values()
+        .flatten()
+        .filter(|line| seen.insert(line.split(':').next().unwrap_or(line)))
+        .cloned()
+        .collect();
+    lines.sort();
+    lines
 }
 
 pub(crate) fn skip_notice(command: &str, note: &str) -> NoticeEvent {
@@ -518,7 +531,7 @@ fn run_quality_request(
         stdout_report,
     };
     let clean = CleanStamp::lookup(raw, env.workspace);
-    let replayed = match clean.as_ref().and_then(CleanStamp::recorded) {
+    let replayed = match clean.as_ref().and_then(|stamp| stamp.recorded(&resolved)) {
         Some(recorded) => {
             if let Some(checks) = shared {
                 checks.forget(raw.command);
@@ -665,7 +678,7 @@ fn replay_clean(
         &build.summary,
         round.stdout_report,
     )?;
-    emit_skip_notes(request, env, &recorded.notes)?;
+    emit_skip_notes(request, env, &note_lines(&recorded.notes))?;
     let run = BuildRun {
         actions: None,
         failures: Vec::new(),
@@ -1024,7 +1037,7 @@ fn collect_run(
         }
     };
     collected.skip_notes = read_skip_notes(&output_events, foreign, workspace);
-    if let Err(exit) = emit_skip_notes(request, env, &collected.skip_notes) {
+    if let Err(exit) = emit_skip_notes(request, env, &note_lines(&collected.skip_notes)) {
         events.discard();
         return Err(exit);
     }

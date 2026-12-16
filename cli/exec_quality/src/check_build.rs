@@ -188,9 +188,7 @@ impl SharedChecks {
             members.extend(
                 self.pending
                     .iter()
-                    .filter(|pending| {
-                        same_build(pending, raw) && !CleanStamp::hits(pending, env.workspace)
-                    })
+                    .filter(|pending| same_build(pending, raw))
                     .filter_map(|pending| {
                         let scope = memo
                             .resolve(
@@ -200,7 +198,9 @@ impl SharedChecks {
                                 env.query_runner,
                             )
                             .ok()?;
-                        shares_build(&scope, resolved).then_some((pending.command, scope))
+                        let builds = shares_build(&scope, resolved)
+                            && !CleanStamp::hits(pending, &scope, env.workspace);
+                        builds.then_some((pending.command, scope))
                     }),
             );
             let prior = env.actions.take_phase();

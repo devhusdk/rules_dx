@@ -221,6 +221,8 @@ QUALITY_PLAN_CRATES = [
     "url",
     "utf8_iter",
     "want",
+    "windows_link",
+    "windows_sys",
     "winnow",
     "writeable",
     "xattr",

@@ -4,7 +4,7 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform_key.bzl", "on_windows", "only_on")
+load("//core:platform_key.bzl", "only_on")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/modules:langs.bzl", "LANGS")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
@@ -162,30 +162,24 @@ def _env(mode, subject, text, pattern):
         "DX_CONFORMANCE_TEXT": text,
     }
 
-WINDOWS_GCC_COVERAGE_OFF = ["-gcc_coverage_map_format"]
-
 COVERAGE_INSTRUMENTATION_FILTER = "^//"
 
-def coverage_subject_settings(features, windows):
+def coverage_subject_settings():
     """Returns the build settings of a coverage subject."""
-    if windows:
-        features = features + [f for f in WINDOWS_GCC_COVERAGE_OFF if f not in features]
     return {
         "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:features": features,
         "//command_line_option:instrument_test_targets": True,
         "//command_line_option:instrumentation_filter": COVERAGE_INSTRUMENTATION_FILTER,
     }
 
-def _coverage_transition_impl(settings, attr):
-    return coverage_subject_settings(settings["//command_line_option:features"], attr.windows)
+def _coverage_transition_impl(_settings, _attr):
+    return coverage_subject_settings()
 
 _coverage_transition = transition(
     implementation = _coverage_transition_impl,
-    inputs = ["//command_line_option:features"],
+    inputs = [],
     outputs = [
         "//command_line_option:collect_code_coverage",
-        "//command_line_option:features",
         "//command_line_option:instrument_test_targets",
         "//command_line_option:instrumentation_filter",
     ],
@@ -237,9 +231,7 @@ _coverage_off_subject = _subject_rule(
 
 _coverage_subject = _subject_rule(
     _coverage_transition,
-    {
-        "windows": attr.bool(),
-    },
+    {},
     "Forwards a subject built with code coverage on.",
 )
 
@@ -384,7 +376,6 @@ def dx_coverage_test(name, subject, covered_source, args = [], size = "small", *
     _coverage_subject(
         name = name + "_subject",
         subject = subject,
-        windows = on_windows(True, False),
         testonly = True,
         visibility = ["//visibility:private"],
     )
@@ -574,7 +565,6 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     _coverage_subject(
         name = prefix + "coverage_subject",
         subject = passing_test,
-        windows = on_windows(True, False),
         testonly = True,
         target_compatible_with = _compatible_with(lang, "coverage_test", not_applicable),
         visibility = ["//visibility:private"],

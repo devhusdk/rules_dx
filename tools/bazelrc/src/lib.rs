@@ -144,7 +144,7 @@ const RUNFILES_FLAGS: [Flag; 1] = [(
     "On Windows, build runfiles trees only for actions that run.",
 )];
 
-const WINDOWS_FLAGS: [Flag; 9] = [
+const WINDOWS_FLAGS: [Flag; 8] = [
     (
         r"common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0",
         "On Windows, give actions the same PATH on every host, the shell's own /usr/bin and then the system directories.",
@@ -176,10 +176,6 @@ const WINDOWS_FLAGS: [Flag; 9] = [
     (
         "common:windows --experimental_override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx",
         "On Windows, name the MSVC-ABI host output directory wx.",
-    ),
-    (
-        "build:windows --features=-gcc_coverage_map_format",
-        "On Windows, turn off gcov coverage maps.",
     ),
 ];
 

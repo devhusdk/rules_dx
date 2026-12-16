@@ -77,7 +77,6 @@ fn fix_apply_reloads_the_rule_graph_after_a_write() {
         "//test:corpus".to_owned(),
         harness.valid_result(vec![], vec![harness.replacement_in("pkg/a.py", b"y")]),
     ));
-    harness.intended = Some(intended_witness("default", true, "", ""));
     harness
         .query
         .script_graph(&[graph_rule("//pkg:lib", &["//pkg:a.py"], &[])]);

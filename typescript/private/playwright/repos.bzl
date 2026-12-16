@@ -4,7 +4,7 @@ load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:jammy_runtime.bzl", "jammy_deb_urls")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_table.bzl", "platform_constraints")
 load(":closure.bzl", "CLOSURE_DIR", "chromium_closure")
 
 visibility(["//..."])

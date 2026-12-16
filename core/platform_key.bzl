@@ -1,22 +1,13 @@
 """The platform key and the constraints it names."""
 
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
+load(":platform_table.bzl", _exe_suffix = "exe_suffix", _platform_constraints = "platform_constraints", _platform_key = "platform_key", _platform_name = "platform_name")
 
 visibility("public")
 
-def platform_key(key):
-    """Returns (os, cpu) of a platform key such as "linux_x86_64"."""
-    if key not in HOST_PLATFORMS:
-        oses = sorted({PLATFORMS[name]["os"]: True for name in HOST_PLATFORMS}.keys())
-        cpus = sorted({PLATFORMS[name]["cpu"]: True for name in HOST_PLATFORMS}.keys())
-        fail("platform key " + repr(key) + " is not <os>_<cpu> with os in " + ", ".join(oses) + " and cpu in " + ", ".join(cpus))
-    return PLATFORMS[key]["os"], PLATFORMS[key]["cpu"]
-
-def platform_constraints(key):
-    """Returns the @platforms os and cpu constraint values a platform key names."""
-    if key not in PLATFORMS:
-        fail("platform key " + repr(key) + " is not in platforms/platforms.json")
-    return list(PLATFORMS[key]["constraints"])
+exe_suffix = _exe_suffix
+platform_constraints = _platform_constraints
+platform_key = _platform_key
+platform_name = _platform_name
 
 def platform_cpu(key):
     """Returns the cpu name of a platform key, read from its @platforms//cpu constraint."""
@@ -37,10 +28,6 @@ def platform_settings(name, names, visibility = None):
 def arch_name(cpu, x86_64 = "x86_64"):
     """Returns arm64 for aarch64 and the given spelling for x86_64, or empty for any other cpu."""
     return {"aarch64": "arm64", "x86_64": x86_64}.get(cpu, "")
-
-def exe_suffix(windows):
-    """Returns `.exe` on Windows and the empty string elsewhere."""
-    return ".exe" if windows else ""
 
 def on_windows(yes, otherwise):
     """Returns a select of yes on Windows and otherwise elsewhere."""
@@ -106,10 +93,3 @@ def macos_os_attr():
 def target_is_macos(ctx):
     """Reports whether the target platform is macOS."""
     return target_is_os(ctx, "_macos")
-
-def platform_name(key, scheme, default = None):
-    """Returns the name a platform key has in an ecosystem's naming scheme, or default when it has none."""
-    name = PLATFORMS.get(key, {}).get("names", {}).get(scheme, default)
-    if name == None:
-        fail("platform " + repr(key) + " has no " + repr(scheme) + " name in platforms/platforms.json")
-    return name

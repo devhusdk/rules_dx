@@ -1,6 +1,6 @@
 """Pinned Qt archives of the macos_arm64 cell."""
 
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_table.bzl", "platform_constraints")
 load(":layout_macos.bzl", "LAYOUT")
 
 _RELEASE = "6.12.0-0-202609280346"

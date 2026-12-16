@@ -1,6 +1,6 @@
 """Pinned Qt archives and AlmaLinux 9.6 runtime closure of the linux_x86_64 cell."""
 
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_table.bzl", "platform_constraints")
 load(":layout_linux.bzl", "LAYOUT")
 
 _RELEASE = "6.12.0-0-202609280346"

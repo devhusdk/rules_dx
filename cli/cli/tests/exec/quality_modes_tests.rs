@@ -390,7 +390,7 @@ fn directory_scope_plans_pattern_without_an_owner_query() {
     assert!(
         expressions
             .iter()
-            .all(|expression| expression.contains("deps(set(") && expression.contains("//src/...")),
+            .all(|expression| expression.starts_with("set(") && expression.contains("//src/...")),
         "only the scoped sources: {expressions:?}"
     );
 }
@@ -408,7 +408,7 @@ fn here_flag_selects_cwd_tree_without_an_owner_query() {
     assert!(
         expressions
             .iter()
-            .all(|expression| expression.contains("deps(set(") && expression.contains("//src/...")),
+            .all(|expression| expression.starts_with("set(") && expression.contains("//src/...")),
         "only the scoped sources: {expressions:?}"
     );
 

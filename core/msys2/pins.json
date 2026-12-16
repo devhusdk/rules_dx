@@ -2,6 +2,15 @@
   "cells": {
     "windows_x86_64": {
       "binary": "usr/bin/bash.exe",
+      "overlays": [
+        {
+          "sha256": "7902c8ce3d4dd69a0f5e98dc9d5c83c17b23314ba486169db57ef6e2835ce3b6",
+          "type": "tar.zst",
+          "urls": [
+            "https://repo.msys2.org/msys/x86_64/diffutils-3.12-1-x86_64.pkg.tar.zst"
+          ]
+        }
+      ],
       "sha256": "8a2095647afbf799d113d0cae35f7544589d059819042635504e75bd2179bd02",
       "strip_prefix": "msys64",
       "urls": [

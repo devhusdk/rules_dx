@@ -9,7 +9,8 @@ def cell_repo(name, cell):
     """Returns the name of the repository holding one cell of a pin."""
     return name + "__" + cell
 
-def _fetch(rctx, tool, pin, build):
+def cell_fetch(rctx, tool, pin, build):
+    """Downloads one cell's archive and its overlays into the repository and writes its BUILD file."""
     build = build or rctx.read(rctx.attr.build_file)
     binary = pin["binary"]
     if "stub" in pin:
@@ -29,6 +30,8 @@ def _fetch(rctx, tool, pin, build):
         if not pin.get("ghcr_scope") or not fetch_pin(rctx, pin, type = archive_type, strip_prefix = strip_prefix, allow_fail = True).success:
             headers = ghcr_headers(rctx, pin["ghcr_scope"]) if pin.get("ghcr_scope") else {}
             fetch_pin(rctx, pin, type = archive_type, strip_prefix = strip_prefix, headers = headers)
+        for overlay in pin.get("overlays", []):
+            fetch_pin(rctx, overlay, type = overlay.get("type", ""), strip_prefix = overlay.get("strip_prefix", ""))
         if not rctx.path(binary).exists:
             fail("{} archive {} has no {}".format(tool, pin["urls"][0], binary))
         if pin.get("executable"):
@@ -38,7 +41,7 @@ def _fetch(rctx, tool, pin, build):
     return rctx.repo_metadata(reproducible = True)
 
 def _cell_archive_impl(rctx):
-    return _fetch(rctx, rctx.attr.tool, json.decode(rctx.attr.pin), rctx.attr.build)
+    return cell_fetch(rctx, rctx.attr.tool, json.decode(rctx.attr.pin), rctx.attr.build)
 
 cell_archive_rule = repository_rule(
     implementation = _cell_archive_impl,
@@ -46,7 +49,7 @@ cell_archive_rule = repository_rule(
     attrs = {
         "build": attr.string(doc = "BUILD file content; {binary} is replaced by the cell's binary path. Set this or build_file."),
         "build_file": attr.label(allow_single_file = True, doc = "BUILD file read by the repository rule, so the extension records no file; {binary} is replaced by the cell's binary path."),
-        "pin": attr.string(mandatory = True, doc = "JSON object of the cell's urls, sha256, binary and optional strip_prefix, type and ghcr_scope."),
+        "pin": attr.string(mandatory = True, doc = "JSON object of the cell's urls, sha256, binary and optional strip_prefix, type, ghcr_scope and overlays, archives extracted over it."),
         "tool": attr.string(mandatory = True, doc = "Tool name used in failure messages."),
     },
 )

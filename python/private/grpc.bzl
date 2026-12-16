@@ -1,6 +1,7 @@
 """Python gRPC stubs from a proto_library."""
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
+load("@rules_py//py/private:transitions.bzl", "reset_python_flags_transition")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
 load("//core:platform_key.bzl", "path_list_separator")
 load(":defs.bzl", "python_binary", "python_library")
@@ -53,6 +54,7 @@ def _srcs_impl(ctx):
 
 _py_grpc_srcs = rule(
     implementation = _srcs_impl,
+    cfg = reset_python_flags_transition,
     doc = "Compiles the gRPC services of a proto_library into Python stubs.",
     attrs = {
         "proto": attr.label(mandatory = True, providers = [ProtoInfo], doc = "The proto_library with the service."),

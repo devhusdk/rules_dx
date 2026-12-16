@@ -133,3 +133,21 @@ _dune_not_cc_test = analysistest.make(_dune_not_cc_impl, extra_target_under_test
 def ocaml_dune_not_cc_test(name, target_under_test):
     """Asserts the cc lint shard leaves a dune library alone although it provides CcInfo for its stubs."""
     _dune_not_cc_test(name = name, size = "small", target_under_test = target_under_test)
+
+def _manifest_shares_config_impl(ctx):
+    env = analysistest.begin(ctx)
+    archives = [a for a in analysistest.target_actions(env) if a.mnemonic == "ArchiveOCamlLibrary"]
+    asserts.equals(env, 1, len(archives))
+    inputs = [f.path for f in archives[0].inputs.to_list()]
+    for f in ctx.files.members:
+        asserts.true(env, f.path in inputs, "%s is not an archive input: %s" % (f.path, inputs))
+    return analysistest.end(env)
+
+_manifest_shares_config_test = analysistest.make(
+    _manifest_shares_config_impl,
+    attrs = {"members": attr.label_list()},
+)
+
+def ocaml_manifest_shares_config_test(name, target_under_test, members):
+    """Asserts a library archives its manifest members as built in its own configuration."""
+    _manifest_shares_config_test(name = name, size = "small", target_under_test = target_under_test, members = members)

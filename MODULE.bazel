@@ -530,6 +530,7 @@ single_version_override(
         "//patches/protobuf:registered_toolchains_lazy.patch",
         "//patches/protobuf:no_rules_rust.patch",
         "//patches/protobuf:upb_encoder_clang_cl_arm64.patch",
+        "//patches/protobuf:edition_defaults_python_reset.patch",
     ],
     version = "37.0-rc3",
 )
@@ -1582,6 +1583,7 @@ dx_pins.archive(
         "//patches/rules_ocaml:static_cc_deps.patch",
         "//patches/rules_ocaml:toolchain_type_alias.patch",
         "//patches/rules_ocaml:dx_providers.patch",
+        "//patches/rules_ocaml:manifest_level.patch",
     ],
     pins = "//ocaml:pins.json",
 )

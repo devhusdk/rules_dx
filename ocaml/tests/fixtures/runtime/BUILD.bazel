@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_library", "ocaml_module", "ocaml_signature", "ocaml_test")
-load("//ocaml/tests:defs_tests.bzl", "ocaml_coverage_files_test", "ocaml_coverage_manifest_test")
+load("//ocaml/tests:defs_tests.bzl", "ocaml_coverage_files_test", "ocaml_coverage_manifest_test", "ocaml_manifest_shares_config_test")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load(":cmt_check.bzl", "cmt_check")
 load(":compile_outputs.bzl", "ocaml_compile_outputs")
@@ -29,6 +29,15 @@ ocaml_library(
         ":greet",
         ":shout",
     ],
+)
+
+ocaml_manifest_shares_config_test(
+    name = "greeting_manifest_config_test",
+    members = [
+        ":greet",
+        ":shout",
+    ],
+    target_under_test = ":greeting_upstream",
 )
 
 ocaml_module(

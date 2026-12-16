@@ -3,6 +3,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
+    "edition_defaults_python_reset.patch",
     "no_rules_rust.patch",
     "registered_toolchains_lazy.patch",
     "upb_encoder_clang_cl_arm64.patch",

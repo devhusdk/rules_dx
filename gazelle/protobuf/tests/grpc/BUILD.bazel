@@ -4,6 +4,7 @@ load("@rules_go//proto:def.bzl", "go_proto_library")
 load("//go:defs.bzl", "go_binary")
 load("//python:defs.bzl", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
+load("//python/tests:dep_group_tests.bzl", "dep_group_reset_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":package_tests.bzl", "proto_package_tests")
 
@@ -112,6 +113,18 @@ python_grpc_library(
 )
 
 proto_package_tests(name = "other_package_tests")
+
+dep_group_reset_test(
+    name = "grpc_srcs_dep_group_reset_test",
+    file = "greeter_pb2_grpc.py",
+    target = ":greeter_py_grpc_srcs",
+)
+
+dep_group_reset_test(
+    name = "edition_defaults_dep_group_reset_test",
+    file = "python_edition_defaults.py",
+    target = "@protobuf//:protobuf_python",
+)
 
 filegroup(
     name = "module_srcs",

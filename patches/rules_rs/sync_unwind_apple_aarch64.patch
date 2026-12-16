@@ -1,17 +1,11 @@
 Upstream: hermeticbuild/rules_rs#PR
 --- a/rs/toolchains/declare_rustc_toolchains.bzl
 +++ b/rs/toolchains/declare_rustc_toolchains.bzl
-@@ -15,12 +15,27 @@
+@@ -15,12 +15,21 @@
          return "beta"
      return "stable"
  
 -def _rustc_flags_to_select(rustc_flags_by_triple):
-+# Compact unwind on AArch64 Apple targets cannot encode the epilogue CFI of
-+# rustc's default asynchronous unwind tables, so nearly every function falls
-+# back to a DWARF FDE in __eh_frame, and ld64 can only point at FDEs in the
-+# first 16 MiB of it. Without forced unwind tables, rustc still emits the
-+# unwind info that panics need, without epilogue CFI, which is what clang
-+# does on these targets too.
 +_DEFAULT_RUSTC_FLAGS = {
 +    triple: ["-Cforce-unwind-tables=no"]
 +    for triple in ALL_TARGET_TRIPLES

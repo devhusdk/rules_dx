@@ -33,7 +33,7 @@ _macos_arm64_test = _make("macos_arm64", True)
 _macos_x86_64_test = _make("macos_x86_64", False)
 
 def unwind_table_tests(name, size = "small"):
-    """Checks that only AArch64 Apple targets build Rust without async unwind tables, which their compact unwind cannot encode."""
+    """Checks that only AArch64 Apple targets build Rust without async unwind tables."""
     probe = name + "_probe"
     _flags_probe(name = probe)
     tests = []

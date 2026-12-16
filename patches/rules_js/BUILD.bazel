@@ -7,6 +7,7 @@ exports_files([
     "libc_select.patch",
     "manifest_only_runfiles.patch",
     "optional_platform_sources.patch",
+    "windows_drive_self.patch",
     "windows_shell_runfiles.patch",
 ])
 

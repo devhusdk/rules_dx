@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/rules_rust#129
+Upstream: hermeticbuild/rules_rust#129, bazelbuild/rules_rust#4422
 diff --git a/cargo/settings/settings.bzl b/cargo/settings/settings.bzl
 index 951adda..051c119 100644
 --- a/cargo/settings/settings.bzl

@@ -27,6 +27,7 @@ exports_files([
     "rustfmt_toolchain_optional_rust.patch",
     "static_archive_link_arg.patch",
     "supports_path_mapping.patch",
+    "tool_runfiles_sysroot_once.patch",
     "toolchain_linker_wrapper.patch",
 ])
 

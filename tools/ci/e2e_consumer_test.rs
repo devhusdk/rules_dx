@@ -223,7 +223,8 @@ genrule(
 
     fn asset_tag(extension: &str, name: &str, path: &Path) -> String {
         let sha256 = dx_testing::sha256_file(path).expect("hash the prebuilt tool");
-        let url = file_url(path);
+        let real = fs::canonicalize(path).expect("resolve the prebuilt tool");
+        let url = file_url(&dx_path::without_verbatim(&real));
         format!(
             "{extension}.asset(name = \"{name}\", os = \"{OS}\", cpu = \"{ARCH}\", url = \"{url}\", sha256 = \"{sha256}\")\n"
         )
@@ -262,6 +263,12 @@ genrule(
     #[test]
     fn dx_check_passes_on_the_generated_consumer() {
         let consumer = Consumer::new(&[]);
+        let analyzed = consumer.bazel("", "build", &["--nobuild", SOURCE_DX]);
+        assert!(
+            analyzed.status.success(),
+            "bazel build --nobuild {SOURCE_DX}:\n{}",
+            analyzed.combined()
+        );
         let mut check = vec!["@rules_dx//dx/launch:dx", "--", "check", "--"];
         check.extend(consumer.flags.iter().map(String::as_str));
         let checked = consumer.bazel("", "run", &check);
@@ -269,12 +276,6 @@ genrule(
             checked.status.success(),
             "dx check:\n{}",
             checked.combined()
-        );
-        let analyzed = consumer.bazel("", "build", &["--nobuild", SOURCE_DX]);
-        assert!(
-            analyzed.status.success(),
-            "bazel build --nobuild {SOURCE_DX}:\n{}",
-            analyzed.combined()
         );
     }
 

@@ -26,6 +26,7 @@ exports_files([
     "coverage_instrumentation_filter.patch",
     "version_tags.patch",
     "runtime_consumer_os_reset.patch",
+    "runtime_reset_noop_features.patch",
 ])
 
 real_source_target(

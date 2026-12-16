@@ -1052,20 +1052,18 @@ pub(super) fn stamp_of(path: &Path) -> (String, bool) {
     let nanos = modified
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |age| age.as_nanos());
-    let racy = modified.is_none_or(load_graph::is_racy);
-    let stamp = format!("{} {nanos}{}", meta.len(), inode_stamp(&meta));
+    let change = dx_os_sys_core::fs::change(path, &meta).ok();
+    let racy = modified.is_none_or(load_graph::is_racy) || change.is_none();
+    let identity = change.map_or_else(String::new, |found| {
+        format!(
+            " {} {}.{}",
+            found.file,
+            found.ctime / 1_000_000_000,
+            found.ctime % 1_000_000_000
+        )
+    });
+    let stamp = format!("{} {nanos}{identity}", meta.len());
     (stamp, racy)
-}
-
-#[cfg(unix)]
-fn inode_stamp(meta: &fs::Metadata) -> String {
-    use std::os::unix::fs::MetadataExt as _;
-    format!(" {} {}.{}", meta.ino(), meta.ctime(), meta.ctime_nsec())
-}
-
-#[cfg(not(unix))]
-fn inode_stamp(_meta: &fs::Metadata) -> String {
-    String::new()
 }
 
 fn input_digest(path: &Path) -> Option<String> {

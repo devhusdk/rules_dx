@@ -1,6 +1,6 @@
 use super::{
-    DigestTableError, MIN_CHUNK, Probe, StatCache, Table, diff, digests_of, probe_all, scan,
-    scan_with,
+    DigestTableError, MIN_CHUNK, Probe, StatCache, Table, diff, digests_at, digests_of, probe_all,
+    scan, scan_at, scan_with,
 };
 use dx_os_sys_core::fs as os_fs;
 use dx_test_scratch::{tempdir, write};
@@ -80,17 +80,17 @@ fn a_chmod_changes_the_digest_exactly_when_the_exec_bit_flips() {
 }
 
 #[test]
-fn a_chmod_reuses_the_cached_content_hash() {
+fn a_chmod_moves_the_ctime_and_rereads_the_content() {
     let root = tempdir("dx-digest-chmod-cache-");
     write(root.path(), "run.sh", "echo\n").unwrap();
     let path = root.path().join("run.sh");
     settle(&path);
     let mut cache = StatCache::default();
     let now = SystemTime::now();
-    let _first = scan_with(root.path(), &mut cache, now).unwrap();
+    let _first = scan_with(root.path(), &mut cache, now + hour()).unwrap();
     os_fs::set_executable(&path).unwrap();
-    let (_table, stats) = scan_with(root.path(), &mut cache, now).unwrap();
-    assert_eq!((stats.hashed, stats.reused), (0, 1));
+    let (_table, stats) = scan_with(root.path(), &mut cache, now + hour() * 2).unwrap();
+    assert_eq!((stats.hashed, stats.reused), (1, 0));
 }
 
 #[test]
@@ -138,21 +138,115 @@ fn untracked_and_gitignored_files_are_counted_without_any_repository() {
 }
 
 #[test]
-fn a_stat_cache_hit_never_reads_the_content() {
+fn a_settled_unchanged_file_is_not_read_again() {
     let root = tempdir("dx-digest-hit-");
+    write(root.path(), "a.txt", "aaaa\n").unwrap();
+    settle(&root.path().join("a.txt"));
+    let mut cache = StatCache::default();
+    let now = SystemTime::now();
+    let (first, stats) = scan_with(root.path(), &mut cache, now + hour()).unwrap();
+    assert_eq!((stats.hashed, stats.reused), (1, 0));
+    let (second, again) = scan_with(root.path(), &mut cache, now + hour() * 2).unwrap();
+    assert_eq!((again.hashed, again.reused), (0, 1));
+    assert_eq!(first, second);
+}
+
+fn rewrite_keeping_size_and_mtime(path: &Path, text: &str) {
+    let mtime = fs::metadata(path).unwrap().modified().unwrap();
+    fs::write(path, text).unwrap();
+    set_mtime(path, mtime);
+}
+
+#[test]
+fn a_rewrite_that_keeps_size_and_mtime_is_read_again_however_late_the_scan() {
+    let root = tempdir("dx-digest-ctime-");
     write(root.path(), "a.txt", "aaaa\n").unwrap();
     let path = root.path().join("a.txt");
     settle(&path);
     let mut cache = StatCache::default();
     let now = SystemTime::now();
-    let (first, stats) = scan_with(root.path(), &mut cache, now).unwrap();
-    assert_eq!((stats.hashed, stats.reused), (1, 0));
-    let mtime = fs::metadata(&path).unwrap().modified().unwrap();
-    fs::write(&path, "bbbb\n").unwrap();
-    set_mtime(&path, mtime);
-    let (second, again) = scan_with(root.path(), &mut cache, now).unwrap();
-    assert_eq!((again.hashed, again.reused), (0, 1));
-    assert_eq!(first, second);
+    let (first, _stats) = scan_with(root.path(), &mut cache, now + hour()).unwrap();
+    rewrite_keeping_size_and_mtime(&path, "bbbb\n");
+    let (second, again) = scan_with(root.path(), &mut cache, now + hour() * 2).unwrap();
+    assert_eq!((again.hashed, again.reused), (1, 0));
+    assert_eq!(diff(&first, &second).modified, ["a.txt"]);
+}
+
+#[test]
+fn a_tree_scan_sees_a_rewrite_that_keeps_size_and_mtime() {
+    let root = tempdir("dx-digest-scan-rewrite-");
+    write(root.path(), "a.txt", "aaaa\n").unwrap();
+    let path = root.path().join("a.txt");
+    settle(&path);
+    let first = scan(root.path()).unwrap();
+    rewrite_keeping_size_and_mtime(&path, "bbbb\n");
+    assert_eq!(
+        diff(&first, &scan(root.path()).unwrap()).modified,
+        ["a.txt"]
+    );
+}
+
+#[test]
+fn input_digests_see_a_rewrite_that_keeps_size_and_mtime() {
+    let root = tempdir("dx-digest-inputs-rewrite-");
+    write(root.path(), "a.bzl", "aaaa\n").unwrap();
+    let path = root.path().join("a.bzl");
+    settle(&path);
+    let rels = vec!["a.bzl".to_owned()];
+    let first = digests_of(root.path(), &rels).unwrap();
+    rewrite_keeping_size_and_mtime(&path, "bbbb\n");
+    assert_ne!(digests_of(root.path(), &rels).unwrap(), first);
+}
+
+#[test]
+fn an_entry_whose_ctime_is_within_two_seconds_of_the_scan_is_rehashed() {
+    let root = tempdir("dx-digest-racy-ctime-");
+    write(root.path(), "a.txt", "aaaa\n").unwrap();
+    settle(&root.path().join("a.txt"));
+    let mut cache = StatCache::default();
+    let now = SystemTime::now();
+    let _first = scan_with(root.path(), &mut cache, now).unwrap();
+    let (_second, rehash) = scan_with(root.path(), &mut cache, now + hour()).unwrap();
+    assert_eq!((rehash.hashed, rehash.reused), (1, 0));
+    let (_third, settled) = scan_with(root.path(), &mut cache, now + hour() * 2).unwrap();
+    assert_eq!((settled.hashed, settled.reused), (0, 1));
+}
+
+#[test]
+fn input_digests_keep_entries_of_other_calls_and_drop_deleted_files() {
+    let root = tempdir("dx-digest-inputs-merge-");
+    write(root.path(), "a.bzl", "aaaa\n").unwrap();
+    write(root.path(), "b.bzl", "bbbb\n").unwrap();
+    let cache = root.path().join("cache");
+    let now = SystemTime::now();
+    let only = |rel: &str| vec![rel.to_owned()];
+    let a = digests_at(&cache, root.path(), &only("a.bzl"), now + hour()).unwrap();
+    let _b = digests_at(&cache, root.path(), &only("b.bzl"), now + hour() * 2).unwrap();
+    let kept = StatCache::load(&cache);
+    assert_eq!(kept.files.keys().collect::<Vec<_>>(), ["a.bzl", "b.bzl"]);
+    assert_eq!(kept.files["a.bzl"].content, a[0]);
+    fs::remove_file(root.path().join("a.bzl")).unwrap();
+    let _again = digests_at(&cache, root.path(), &only("b.bzl"), now + hour() * 3).unwrap();
+    assert_eq!(
+        StatCache::load(&cache).files.keys().collect::<Vec<_>>(),
+        ["b.bzl"]
+    );
+}
+
+#[test]
+fn input_digests_drop_a_racy_entry_of_another_call() {
+    let root = tempdir("dx-digest-inputs-merge-racy-");
+    write(root.path(), "a.bzl", "aaaa\n").unwrap();
+    write(root.path(), "b.bzl", "bbbb\n").unwrap();
+    let cache = root.path().join("cache");
+    let now = SystemTime::now();
+    let only = |rel: &str| vec![rel.to_owned()];
+    let _a = digests_at(&cache, root.path(), &only("a.bzl"), now).unwrap();
+    let _b = digests_at(&cache, root.path(), &only("b.bzl"), now + hour()).unwrap();
+    assert_eq!(
+        StatCache::load(&cache).files.keys().collect::<Vec<_>>(),
+        ["b.bzl"]
+    );
 }
 
 #[test]
@@ -178,9 +272,10 @@ fn the_persisted_stat_cache_serves_the_next_scan() {
     let root = tempdir("dx-digest-persist-");
     write(root.path(), "a.txt", "aaaa\n").unwrap();
     settle(&root.path().join("a.txt"));
-    let first = scan(root.path()).unwrap();
+    let now = SystemTime::now();
+    let first = scan_at(root.path(), now + hour()).unwrap();
     let mut cache = StatCache::load(&dx_path::state::digest_stat_cache_path(root.path()));
-    let (second, stats) = scan_with(root.path(), &mut cache, SystemTime::now()).unwrap();
+    let (second, stats) = scan_with(root.path(), &mut cache, now + hour() * 2).unwrap();
     assert_eq!((stats.hashed, stats.reused), (0, 1));
     assert_eq!(first, second);
 }
@@ -275,24 +370,25 @@ fn an_unchanged_rescan_keeps_the_stat_cache_and_an_edit_or_a_racy_entry_rehashes
     write(root.path(), "b.txt", "bbbb\n").unwrap();
     settle(&root.path().join("a.txt"));
     settle(&root.path().join("b.txt"));
-    let first = scan(root.path()).unwrap();
+    let now = SystemTime::now();
+    let first = scan_at(root.path(), now + hour()).unwrap();
     let cache = dx_path::state::digest_stat_cache_path(root.path());
     let stored = SystemTime::now() - hour() * 2;
     set_mtime(&cache, stored);
-    assert_eq!(scan(root.path()).unwrap(), first);
+    assert_eq!(scan_at(root.path(), now + hour() * 2).unwrap(), first);
     assert_eq!(fs::metadata(&cache).unwrap().modified().unwrap(), stored);
 
     let path = root.path().join("a.txt");
-    let racy = SystemTime::now() + hour();
+    let racy = now + hour() * 3;
     fs::write(&path, "AAAA\n").unwrap();
     set_mtime(&path, racy);
-    let edited = scan(root.path()).unwrap();
+    let edited = scan_at(root.path(), now + hour() * 3).unwrap();
     assert_eq!(diff(&first, &edited).modified, ["a.txt"]);
     assert_ne!(fs::metadata(&cache).unwrap().modified().unwrap(), stored);
 
     fs::write(&path, "aaaa\n").unwrap();
     set_mtime(&path, racy);
-    let reverted = scan(root.path()).unwrap();
+    let reverted = scan_at(root.path(), now + hour() * 3).unwrap();
     assert_eq!(diff(&edited, &reverted).modified, ["a.txt"]);
     assert_eq!(reverted, first);
 }

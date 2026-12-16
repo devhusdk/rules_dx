@@ -214,3 +214,33 @@ fn is_executable_follows_the_execute_bits() {
         &fs::metadata(&file).expect("metadata")
     ));
 }
+
+#[test]
+fn change_sees_a_rewrite_that_keeps_the_mtime_and_tells_files_apart() {
+    let dir = dx_test_scratch::tempdir("dx-os-sys-change-");
+    let first = dir.path().join("first");
+    let second = dir.path().join("second");
+    fs::write(&first, b"one").expect("write first");
+    fs::write(&second, b"two").expect("write second");
+    let meta = fs::metadata(&first).expect("metadata");
+    let before = crate::fs::change(&first, &meta).expect("change");
+    assert_eq!(
+        crate::fs::change(&first, &meta).expect("change again"),
+        before
+    );
+    let other = crate::fs::change(&second, &fs::metadata(&second).expect("metadata"))
+        .expect("change of second");
+    assert_ne!(other.file, before.file);
+    std::thread::sleep(core::time::Duration::from_millis(50));
+    fs::write(&first, b"ONE").expect("rewrite");
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&first)
+        .and_then(|file| file.set_modified(meta.modified().expect("mtime")))
+        .expect("restore mtime");
+    let rewritten = fs::metadata(&first).expect("metadata after");
+    assert_eq!(rewritten.modified().ok(), meta.modified().ok());
+    let after = crate::fs::change(&first, &rewritten).expect("change after");
+    assert_eq!(after.file, before.file);
+    assert!(after.ctime > before.ctime, "{after:?} after {before:?}");
+}

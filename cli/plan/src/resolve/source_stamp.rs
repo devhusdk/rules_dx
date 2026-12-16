@@ -617,7 +617,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shared_key_does_not_read_a_file_whose_stat_is_unchanged() {
+    fn the_shared_key_rereads_a_file_rewritten_with_its_size_and_mtime_kept() {
         let source = workspace();
         let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let root = worktree(scratch.path(), "one", source.path());
@@ -633,7 +633,7 @@ mod tests {
             .set_modified(modified)
             .unwrap();
         fs::remove_file(root.join(".dx/local/stamp")).unwrap();
-        assert_eq!(stamp(&root).read().as_deref(), Some(&b"clean\n"[..]));
+        assert_eq!(stamp(&root).read(), None);
     }
 
     #[test]

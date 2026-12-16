@@ -141,6 +141,71 @@ pub fn inode(metadata: &std::fs::Metadata) -> u64 {
     };
 }
 
+/// When a file's metadata last changed, in nanoseconds since the Unix epoch, and its identity on its volume.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Change {
+    pub ctime: u64,
+    pub file: u64,
+}
+
+#[cfg(unix)]
+#[inline]
+pub fn change(path: &Path, metadata: &std::fs::Metadata) -> io::Result<Change> {
+    use std::os::unix::fs::MetadataExt as _;
+    let _: &Path = path;
+    let seconds = u64::try_from(metadata.ctime()).map_err(io::Error::other)?;
+    let nanos = u64::try_from(metadata.ctime_nsec()).map_err(io::Error::other)?;
+    Ok(Change {
+        ctime: seconds.saturating_mul(1_000_000_000).saturating_add(nanos),
+        file: metadata.ino(),
+    })
+}
+
+#[cfg(windows)]
+#[inline]
+pub fn change(path: &Path, metadata: &std::fs::Metadata) -> io::Result<Change> {
+    use core::mem;
+    use std::os::windows::fs::OpenOptionsExt as _;
+    use std::os::windows::io::AsRawHandle as _;
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FileBasicInfo,
+        GetFileInformationByHandle, GetFileInformationByHandleEx,
+    };
+    const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
+
+    let _: &std::fs::Metadata = metadata;
+    let file = std::fs::OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)?;
+    let handle = file.as_raw_handle();
+    let size = u32::try_from(size_of::<FILE_BASIC_INFO>()).map_err(io::Error::other)?;
+    // SAFETY: FILE_BASIC_INFO is plain integers, so all zeroes is a valid value.
+    let mut basic: FILE_BASIC_INFO = unsafe { mem::zeroed() };
+    // SAFETY: handle stays open while file lives and basic is a writable FILE_BASIC_INFO of size bytes.
+    let basic_ok = unsafe {
+        GetFileInformationByHandleEx(handle, FileBasicInfo, (&raw mut basic).cast(), size)
+    };
+    if basic_ok == 0i32 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: BY_HANDLE_FILE_INFORMATION is plain integers, so all zeroes is a valid value.
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { mem::zeroed() };
+    // SAFETY: handle stays open while file lives and info is a writable BY_HANDLE_FILE_INFORMATION.
+    let info_ok = unsafe { GetFileInformationByHandle(handle, &raw mut info) };
+    if info_ok == 0i32 {
+        return Err(io::Error::last_os_error());
+    }
+    let ticks = u64::try_from(basic.ChangeTime).map_err(io::Error::other)?;
+    Ok(Change {
+        ctime: ticks.saturating_sub(UNIX_EPOCH_TICKS).saturating_mul(100),
+        file: (u64::from(info.nFileIndexHigh) << 32u32) | u64::from(info.nFileIndexLow),
+    })
+}
+
 #[inline]
 pub fn set_file_executable(file: &std::fs::File, executable: bool) -> io::Result<()> {
     #[cfg(unix)]

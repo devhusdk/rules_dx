@@ -45,7 +45,6 @@ def _make(platform, format, filter, target = "executable"):
         config_settings = {
             "//command_line_option:collect_code_coverage": True,
             "//command_line_option:experimental_use_llvm_covmap": format == "llvm",
-            "//command_line_option:features": [],
             "//command_line_option:instrumentation_filter": _FILTERS[filter],
             "//command_line_option:platforms": [_PLATFORMS[platform]],
         },

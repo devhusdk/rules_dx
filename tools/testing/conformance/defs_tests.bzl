@@ -1,20 +1,14 @@
 """Tests for the coverage subject settings and quality configs."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":defs.bzl", "WINDOWS_GCC_COVERAGE_OFF", "coverage_subject_settings", "quality_config")
-
-_FEATURES = "//command_line_option:features"
+load(":defs.bzl", "coverage_subject_settings", "quality_config")
 
 def _checks():
-    linux = coverage_subject_settings(["a"], False)
-    windows = coverage_subject_settings(["a"], True)
-    again = coverage_subject_settings(["-gcc_coverage_map_format", "a"], True)
+    settings = coverage_subject_settings()
     return [
-        expect_equal("non-windows keeps features", linux[_FEATURES], ["a"]),
-        expect_equal("windows appends gcc coverage off", windows[_FEATURES], ["a"] + WINDOWS_GCC_COVERAGE_OFF),
-        expect_equal("windows append is idempotent", again[_FEATURES], ["-gcc_coverage_map_format", "a"]),
-        expect_equal("one shared filter", windows["//command_line_option:instrumentation_filter"], "^//"),
-        expect_equal("coverage on", windows["//command_line_option:collect_code_coverage"], True),
+        expect_equal("keeps features", "//command_line_option:features" in settings, False),
+        expect_equal("one shared filter", settings["//command_line_option:instrumentation_filter"], "^//"),
+        expect_equal("coverage on", settings["//command_line_option:collect_code_coverage"], True),
         expect_equal("string config covers lint", quality_config("haskell", "lint"), "shared"),
         expect_equal("string config covers format", quality_config("haskell", "format"), "shared"),
         expect_equal("per-kind config sets lint", quality_config("scala", "lint"), "shared"),

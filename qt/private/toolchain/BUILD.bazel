@@ -7,6 +7,7 @@ load(":cell_json.bzl", "qt_cell_data")
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
+    "archives.bzl",
     "cell_json.bzl",
     "extensions.bzl",
     "launcher.bzl",
@@ -32,6 +33,7 @@ qt_corpus(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "archives.bzl",
         "cell_json.bzl",
         "extensions.bzl",
         "hub_repo.bzl",

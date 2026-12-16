@@ -9,6 +9,7 @@ exports_files([
     "extensions.bzl",
     "repos.bzl",
     "toolchain.bzl",
+    "windows.bzl",
 ])
 
 filegroup(
@@ -89,6 +90,7 @@ real_source_target(
         "extensions.bzl",
         "tests.bzl",
         "toolchain.bzl",
+        "windows.bzl",
     ],
     tags = ["corpus"],
 )

@@ -3,9 +3,10 @@
 load("//core:lock_repo.bzl", "lock_repo")
 load("//core:pins.bzl", "lock_problems")
 load("//core:repo.bzl", "hub_repo")
+load(":archives.bzl", "dist_repo")
 load(":opam.bzl", "pick_annotation")
 load(":pins.bzl", "OCAML_CELLS")
-load(":repos.bzl", "HUB_NAME", "dist_repo", "dist_repository_name", "dune_package_build", "hub_build")
+load(":repos.bzl", "HUB_NAME", "dist_repository_name", "dune_package_build", "hub_build")
 
 def _package_build(mctx, tag, package, annotation):
     name = package["name"]

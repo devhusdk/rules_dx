@@ -8,6 +8,7 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "adapter.bzl",
+    "archives.bzl",
     "extensions.bzl",
     "ocaml.bzl",
     "pins.bzl",
@@ -43,6 +44,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "adapter.bzl",
+        "archives.bzl",
         "extensions.bzl",
         "ocaml.bzl",
         "pins.bzl",

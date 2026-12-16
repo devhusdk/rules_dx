@@ -5,6 +5,19 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//qt/private/platforms:libc.bzl", "glibc_at_least")
+load(
+    "//qt/private/toolchain:archives.bzl",
+    "canonical_id_for",
+    "cell_build",
+    "cell_from_json",
+    "cell_repository_name",
+    "closure_libraries",
+    "effective_cells",
+    "hub_targets",
+    "runtime_url_for",
+    "target_module",
+    "url_for",
+)
 load("//qt/private/toolchain:layout_linux.bzl", LINUX_LAYOUT = "LAYOUT")
 load("//qt/private/toolchain:layout_macos.bzl", MACOS_LAYOUT = "LAYOUT")
 load("//qt/private/toolchain:layout_windows.bzl", WINDOWS_LAYOUT = "LAYOUT")
@@ -23,27 +36,17 @@ load(
 load(
     "//qt/private/toolchain:repos.bzl",
     "HUB_NAME",
-    "canonical_id_for",
-    "cell_build",
     "cell_errors",
-    "cell_from_json",
-    "cell_repository_name",
     "cell_spec",
-    "closure_libraries",
     "consumer_cells",
     "default_request",
-    "effective_cells",
     "hub_build",
-    "hub_targets",
     "module_repository_name",
     "no_match_error",
     "pin_errors",
     "qualified_cells",
     "request_errors",
-    "runtime_url_for",
-    "target_module",
     "unsupported_hosts",
-    "url_for",
 )
 load("//qt/private/toolchain:tool.bzl", "qt_tool_descriptor")
 

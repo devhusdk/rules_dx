@@ -618,7 +618,7 @@ def _qt_cell_repo_impl(ctx):
         for key in sorted(LICENSE_TEXTS.keys()):
             if key.startswith("icu/") and len(layout.icu_libraries) == 0:
                 continue
-            fetch_pinned(ctx, urls = LICENSE_TEXTS[key].url, download_as = "licenses/" + key, sha256 = LICENSE_TEXTS[key].sha256, canonical_id = canonical_id_for(LICENSE_TEXTS[key].url))
+            fetch_pinned(ctx, urls = [LICENSE_TEXTS[key].url], download_as = "licenses/" + key, sha256 = LICENSE_TEXTS[key].sha256)
         if entry.runtime != None:
             _acquire_runtime(ctx, extractor, cells)
         if layout.os == "windows":

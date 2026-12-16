@@ -10,6 +10,7 @@ use dx_adopt::dependency_sets::Ecosystem;
 use dx_test_scratch::write;
 use dx_testing::cli::strings;
 use dx_tree_digest::digest_table::{StatCache, Table, scan_with};
+use dx_tree_digest::stamp_key::Host;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -168,14 +169,26 @@ fn a_module_edit_asks_bazel_for_the_mapping_and_repos() {
         "attribute": [{"name": "urls", "type": "STRING_LIST", "stringListValue": ["u"]}],
     });
     let query = FakeQuery::new(vec![
-        FakeQuery::ok("{\"\": \"\", \"rules_go\": \"rules_go+\"}"),
         FakeQuery::ok(&repo.to_string()),
+        FakeQuery::ok(
+            "{\"\": \"\", \"rules_go\": \"rules_go+\"}\n{\"skylib\": \"bazel_skylib+\"}\n",
+        ),
     ]);
     let head = head_state(scratch.path(), &query, &[], None).expect("head");
-    assert_eq!(query.calls().len(), 2);
+    let calls = query.calls();
+    assert_eq!(calls.len(), 2);
+    assert!(
+        calls[1]
+            .0
+            .ends_with(&strings(&["dump_repo_mapping", "", "rules_go+"])),
+        "the main mapping call also maps each module repo: {calls:?}"
+    );
     assert_eq!(
-        head.module.mapping.get("rules_go").map(String::as_str),
-        Some("rules_go+")
+        head.module.mapping,
+        BTreeMap::from([
+            (String::new(), String::new()),
+            ("rules_go".to_owned(), "rules_go+".to_owned()),
+        ])
     );
     assert_eq!(
         head.module.registrations,
@@ -195,8 +208,8 @@ fn a_rerun_on_the_same_module_files_reuses_the_module_state_bazel_gave_last() {
     let repo = serde_json::json!({"canonicalName": "rules_go+", "repoRuleName": "http_archive"});
     let answers = || {
         FakeQuery::new(vec![
-            FakeQuery::ok("{\"\": \"\", \"rules_go\": \"rules_go+\"}"),
             FakeQuery::ok(&repo.to_string()),
+            FakeQuery::ok("{\"\": \"\", \"rules_go\": \"rules_go+\"}"),
         ])
     };
     let first = head_state(scratch.path(), &answers(), &[], None).expect("first");
@@ -213,6 +226,25 @@ fn a_rerun_on_the_same_module_files_reuses_the_module_state_bazel_gave_last() {
     let edited = head_state(scratch.path(), &query, &[], None).expect("edited");
     assert_eq!(query.calls().len(), 2, "a module edit asks bazel again");
     assert_eq!(edited.module, first.module);
+}
+
+#[test]
+fn the_module_state_key_follows_bazel_inputs_not_the_dx_build() {
+    let scratch = dx_test_scratch::tempdir("dx-baseline-module-key-");
+    let root = scratch.path();
+    write(root, ".bazelversion", "9.0.0\n").unwrap();
+    let key = |exe: &str| {
+        let vars = vec![("PATH".to_owned(), "/nowhere".to_owned())];
+        let host = Host::new(vars, Some(root.join(exe)));
+        baseline::ModuleHead::new(root, &[], host).key
+    };
+    write(root, "dx-1", "dx 1\n").unwrap();
+    write(root, "dx-2", "dx 2\n").unwrap();
+    let first = key("dx-1");
+    assert!(first.is_some());
+    assert_eq!(key("dx-2"), first, "a new dx build keeps the module state");
+    write(root, ".bazelversion", "9.1.0\n").unwrap();
+    assert_ne!(key("dx-2"), first, "a bazel version bump drops it");
 }
 
 #[test]

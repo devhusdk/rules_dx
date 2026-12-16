@@ -15,6 +15,7 @@ use super::types::{ROOT_LOCK, ROOT_MODULE};
 use super::unverified::Unverified;
 use super::workspace_inputs::ModuleInputCache;
 use crate::resolve::module_inputs::registered_repo;
+use crate::resolve::rule_graph::mapping_command;
 use crate::resolve::{QueryRunner, RuleDigests};
 use dx_tree_digest::digest_table::{self, Diff, StatCache, Table};
 use dx_tree_digest::stamp_key::{self, Host};
@@ -23,6 +24,7 @@ const MAGIC: [u8; 4] = *b"DXBL";
 const VERSION: u8 = 3;
 const REGISTRATIONS: [&str; 2] = ["register_toolchains", "register_execution_platforms"];
 const MODULE_HEAD: &str = "module_head";
+const BAZEL_VERSION: &str = ".bazelversion";
 
 pub trait BaselineStore {
     fn load(&self, key: &str) -> Result<Option<Vec<u8>>, dx_error::DxError>;
@@ -217,7 +219,7 @@ pub fn head_state(
     let module = if let Some(base) = previous.filter(|base| reusable(base)) {
         base.module.clone()
     } else {
-        let last = ModuleHead::new(workspace, startup_options);
+        let last = ModuleHead::new(workspace, startup_options, Host::current());
         if let Some(known) = last.load().filter(|known| reusable(known)) {
             known.module
         } else {
@@ -239,20 +241,24 @@ pub fn head_state(
     })
 }
 
-struct ModuleHead {
-    key: Option<String>,
+pub(super) struct ModuleHead {
+    pub(super) key: Option<String>,
     path: PathBuf,
 }
 
 impl ModuleHead {
-    fn new(workspace: &Path, startup_options: &[String]) -> Self {
-        let key = stamp_key::environment(workspace, startup_options, &Host::current()).map(
-            |environment| {
-                dx_digest::sha256_hex(
-                    format!("{environment}\0{}", startup_options.join("\0")).as_bytes(),
-                )
-            },
+    pub(super) fn new(workspace: &Path, startup_options: &[String], host: Host) -> Self {
+        let host = host.without_executable();
+        let argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Mod, startup_options);
+        let version = fs::read(workspace.join(BAZEL_VERSION)).map_or_else(
+            |_| "absent".to_owned(),
+            |bytes| dx_digest::sha256_hex(&bytes),
         );
+        let key = stamp_key::environment(workspace, startup_options, &host).map(|environment| {
+            dx_digest::sha256_hex(
+                format!("{VERSION}\0{environment}\0{version}\0{}", argv.join("\0")).as_bytes(),
+            )
+        });
         Self {
             key,
             path: dx_path::state::affected_baseline_dir(workspace).join(MODULE_HEAD),
@@ -538,10 +544,11 @@ fn module_state(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<ModuleState, dx_error::DxError> {
+    let repos = repo_digests(workspace, runner, startup_options)?;
     Ok(ModuleState {
-        mapping: main_mapping(workspace, runner, startup_options)?,
+        mapping: main_mapping(workspace, runner, startup_options, &repos)?,
         registrations: registrations(workspace)?,
-        repos: repo_digests(workspace, runner, startup_options)?,
+        repos,
     })
 }
 
@@ -549,9 +556,10 @@ fn main_mapping(
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
+    repos: &RepoDigests,
 ) -> Result<BTreeMap<String, String>, dx_error::DxError> {
     let mut argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Mod, startup_options);
-    argv.extend(["dump_repo_mapping".to_owned(), String::new()]);
+    argv.extend(mapping_command(repos.map().keys().map(String::as_str)));
     let result = runner.run_query(&argv, workspace).map_err(|error| {
         dx_error::DxError::infra(format!("bazel mod dump_repo_mapping: {error}"))
     })?;
@@ -564,7 +572,12 @@ fn main_mapping(
             String::from_utf8_lossy(&result.stderr).trim()
         )));
     }
-    let mapping: Value = serde_json::from_slice(&result.stdout).map_err(|error| {
+    let main = result
+        .stdout
+        .split(|byte| *byte == b'\n')
+        .next()
+        .unwrap_or_default();
+    let mapping: Value = serde_json::from_slice(main).map_err(|error| {
         dx_error::DxError::infra(format!("bazel mod dump_repo_mapping output: {error}"))
     })?;
     Ok(mapping

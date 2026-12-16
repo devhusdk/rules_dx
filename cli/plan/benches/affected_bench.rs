@@ -20,11 +20,22 @@ const ROUNDS: u32 = 20;
 struct CountingQuery {
     calls: Cell<usize>,
     graph: Vec<u8>,
+    infos: Cell<usize>,
+    output_base: Vec<u8>,
 }
 
 impl QueryRunner for CountingQuery {
     fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
         None
+    }
+
+    fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        self.infos.set(self.infos.get().saturating_add(1));
+        Ok(QueryResult {
+            code: Some(0),
+            stdout: self.output_base.clone(),
+            stderr: Vec::new(),
+        })
     }
 
     fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
@@ -89,14 +100,23 @@ fn select(root: &Path, bazel: &CountingQuery) -> Result<Vec<String>, String> {
     Ok(graph.affected_tests(selection.scopes(), &graph.affected(selection.scopes())))
 }
 
-fn timed_select(root: &Path, bazel: &CountingQuery, queries: usize) -> Result<Duration, String> {
-    let before = bazel.calls.get();
+fn timed_select(
+    root: &Path,
+    bazel: &CountingQuery,
+    queries: usize,
+    infos: usize,
+) -> Result<Duration, String> {
+    let (before, infos_before) = (bazel.calls.get(), bazel.infos.get());
     let start = Instant::now();
     let tests = black_box(select(root, bazel)?);
     let elapsed = start.elapsed();
     let ran = bazel.calls.get().saturating_sub(before);
     if ran != queries {
         return Err(format!("expected {queries} Bazel queries, ran {ran}"));
+    }
+    let asked = bazel.infos.get().saturating_sub(infos_before);
+    if asked != infos {
+        return Err(format!("expected {infos} bazel info calls, ran {asked}"));
     }
     let want = [format!("//pkg_{CHANGED}:lib_test")];
     if tests != want {
@@ -117,15 +137,19 @@ fn run() -> Result<(), String> {
     let scratch = dx_test_scratch::scratch("dx-affected-bench-")?;
     let root = scratch.path();
     workspace(root)?;
+    let output_base = dx_test_scratch::scratch("dx-affected-bench-output-base-")?;
+    dx_test_scratch::write(output_base.path(), "external/repo+/MODULE.bazel", "")?;
     let bazel = CountingQuery {
         calls: Cell::new(0),
         graph: graph(),
+        infos: Cell::new(0),
+        output_base: format!("{}\n", output_base.path().display()).into_bytes(),
     };
-    report("affected_tests_cold", timed_select(root, &bazel, 1)?);
+    report("affected_tests_cold", timed_select(root, &bazel, 1, 1)?);
 
     let mut warm = Duration::ZERO;
     for _ in 0..ROUNDS {
-        warm = warm.saturating_add(timed_select(root, &bazel, 0)?);
+        warm = warm.saturating_add(timed_select(root, &bazel, 0, 0)?);
     }
     report(
         "affected_tests_warm",
@@ -133,8 +157,11 @@ fn run() -> Result<(), String> {
     );
 
     dx_test_scratch::write(root, "pkg_0/BUILD.bazel", "# edit\n")?;
-    report("affected_tests_build_edit", timed_select(root, &bazel, 1)?);
-    let _settled: Duration = timed_select(root, &bazel, 0)?;
+    report(
+        "affected_tests_build_edit",
+        timed_select(root, &bazel, 1, 1)?,
+    );
+    let _settled: Duration = timed_select(root, &bazel, 0, 0)?;
     Ok(())
 }
 

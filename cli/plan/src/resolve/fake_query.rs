@@ -15,6 +15,8 @@ struct Call {
 
 pub(crate) struct FakeQuery {
     calls: RefCell<Vec<Call>>,
+    info: Option<QueryResult>,
+    info_calls: RefCell<Vec<Vec<String>>>,
     outputs: RefCell<Vec<QueryResult>>,
 }
 
@@ -46,9 +48,16 @@ impl FakeQuery {
     pub(crate) fn graph(lines: &[String]) -> QueryResult {
         Self::ok(&graph_stdout(lines))
     }
+
+    pub(crate) fn info_calls(&self) -> Vec<Vec<String>> {
+        self.info_calls.borrow().clone()
+    }
+
     pub(crate) fn new(outputs: Vec<QueryResult>) -> Self {
         Self {
             calls: RefCell::new(Vec::new()),
+            info: None,
+            info_calls: RefCell::new(Vec::new()),
             outputs: RefCell::new(outputs),
         }
     }
@@ -63,6 +72,12 @@ impl FakeQuery {
             stdout,
             stderr: Vec::new(),
         }
+    }
+
+    /// Answers every `bazel info` with `result` instead of failing it.
+    pub(crate) fn with_info(mut self, result: QueryResult) -> Self {
+        self.info = Some(result);
+        self
     }
 
     pub(crate) fn verbs(&self) -> Vec<String> {
@@ -87,8 +102,12 @@ impl QueryRunner for FakeQuery {
     fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
         None
     }
-    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.run_query(argv, cwd)
+    fn run_info(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        self.info_calls.borrow_mut().push(argv.to_vec());
+        Ok(self
+            .info
+            .as_ref()
+            .map_or_else(|| Self::failed("ERROR: no info scripted"), Clone::clone))
     }
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         let expression = match argv

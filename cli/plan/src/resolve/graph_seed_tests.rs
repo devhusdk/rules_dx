@@ -828,6 +828,338 @@ fn a_repo_read_from_out_of_date_contents_is_fetched_and_queried_again() {
     assert!(on_disk(&calls[2].0), "{:?}", calls[2].0);
 }
 
+fn output_base(live: &[&str], gone: &[&str]) -> dx_test_scratch::TempDir {
+    let scratch = dx_test_scratch::tempdir("dx-resolve-graph-output-base-");
+    let base = scratch.path();
+    write(base, "external/plain+/MODULE.bazel", "").unwrap();
+    for repo in live.iter().chain(gone) {
+        write(base, &format!("cache/{repo}/MODULE.bazel"), "").unwrap();
+        dx_os_sys_core::fs::link_dir(
+            &base.join("cache").join(repo),
+            &base.join("external").join(repo),
+        )
+        .unwrap();
+    }
+    for repo in gone {
+        fs::remove_dir_all(base.join("cache").join(repo)).unwrap();
+    }
+    scratch
+}
+
+fn reaching_graph() -> String {
+    let mut text = lines(&[
+        ("//pkg:a", &["@@gone+//:lib", "//pkg:a.py"]),
+        ("//other:b", &["@@far+//:lib", "//other:b.py"]),
+        ("@@gone+//:lib", &[]),
+        ("@@far+//:lib", &[]),
+    ]);
+    for line in [
+        build_file("//pkg:BUILD.bazel", &["//pkg:defs.bzl"]),
+        build_file("//other:BUILD.bazel", &["@@far+//:x.bzl"]),
+    ] {
+        text.push_str(&line);
+        text.push('\n');
+    }
+    text
+}
+
+fn reaching_seed(root: &Path) -> Vec<u8> {
+    let fake = FakeQuery::new(vec![FakeQuery::ok(&reaching_graph())]);
+    let query = PersistentGraphQuery::new(&fake);
+    drop(query.run_query(&graph_argv(), root).unwrap());
+    query
+        .served_graph()
+        .expect("a full query serves its graph")
+        .body
+        .to_vec()
+}
+
+fn refreshed_pkg() -> QueryResult {
+    FakeQuery::ok(&lines(&[
+        ("//pkg:a", &["@@gone+//:lib", "//pkg:a.py"]),
+        ("@@gone+//:lib", &[]),
+    ]))
+}
+
+fn refresh_over(
+    root: &Path,
+    edit: &str,
+    seed: Vec<u8>,
+    base: &Path,
+    outputs: Vec<QueryResult>,
+) -> FakeQuery {
+    write(root, "pkg/BUILD.bazel", edit).unwrap();
+    let fake = FakeQuery::new(outputs).with_info(FakeQuery::ok(&format!("{}\n", base.display())));
+    drop(seeded(root, seed, &fake));
+    let calls = fake.calls();
+    let last = &calls.last().expect("the refresh queries").0;
+    assert!(on_disk(last), "{last:?}");
+    assert_eq!(
+        fake.expressions().last(),
+        Some(&full("siblings(\"//pkg:BUILD.bazel\")"))
+    );
+    fake
+}
+
+fn fetched(fake: &FakeQuery) -> Vec<String> {
+    fake.calls()
+        .iter()
+        .filter(|(argv, _)| argv.contains(&"fetch".to_owned()))
+        .flat_map(|(argv, _)| argv.iter().filter_map(|arg| arg.strip_prefix("--repo=")))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_repo_the_query_reads_whose_cache_entry_is_gone_is_fetched_before_the_on_disk_query() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let seed = reaching_seed(root);
+    let base = output_base(&["kept+"], &["gone+"]);
+    let fake = refresh_over(
+        root,
+        "# 1\n",
+        seed,
+        base.path(),
+        vec![FakeQuery::ok(""), refreshed_pkg()],
+    );
+    assert_eq!(fetched(&fake), ["@@gone+"]);
+    let calls = fake.calls();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert!(
+        !calls[0].0.contains(&"--nofetch".to_owned()),
+        "{:?}",
+        calls[0].0
+    );
+    let info: Vec<String> = fake.info_calls()[0].iter().rev().take(2).cloned().collect();
+    assert_eq!(info, ["output_base", "info"]);
+}
+
+#[test]
+fn a_dangling_repo_that_left_the_graph_is_not_fetched() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let seed = reaching_seed(root);
+    let base = output_base(&["gone+"], &["crate__old-1.0+"]);
+    let fake = refresh_over(root, "# 2\n", seed, base.path(), vec![refreshed_pkg()]);
+    assert_eq!(fetched(&fake), Vec::<String>::new());
+}
+
+#[test]
+fn a_dangling_repo_the_query_does_not_reach_is_not_fetched() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let seed = reaching_seed(root);
+    let base = output_base(&["gone+"], &["far+"]);
+    let fake = refresh_over(root, "# 3\n", seed, base.path(), vec![refreshed_pkg()]);
+    assert_eq!(fetched(&fake), Vec::<String>::new());
+}
+
+#[test]
+fn an_undefined_repo_is_fetched_again_only_once_its_link_changes() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let seed = reaching_seed(root);
+    let base = output_base(&[], &["gone+"]);
+    let first = refresh_over(
+        root,
+        "# 4\n",
+        seed.clone(),
+        base.path(),
+        vec![undefined("gone+"), refreshed_pkg()],
+    );
+    assert_eq!(fetched(&first), ["@@gone+"]);
+    let again = refresh_over(
+        root,
+        "# 5\n",
+        seed.clone(),
+        base.path(),
+        vec![refreshed_pkg()],
+    );
+    assert_eq!(fetched(&again), Vec::<String>::new());
+    let link = base.path().join("external/gone+");
+    fs::remove_file(&link).unwrap();
+    write(base.path(), "cache/elsewhere/MODULE.bazel", "").unwrap();
+    dx_os_sys_core::fs::link_dir(&base.path().join("cache/elsewhere"), &link).unwrap();
+    fs::remove_dir_all(base.path().join("cache/elsewhere")).unwrap();
+    let relinked = refresh_over(
+        root,
+        "# 6\n",
+        seed,
+        base.path(),
+        vec![FakeQuery::ok(""), refreshed_pkg()],
+    );
+    assert_eq!(fetched(&relinked), ["@@gone+"]);
+}
+
+fn undefined(repo: &str) -> QueryResult {
+    FakeQuery::failed(&format!(
+        "ERROR: Fetching some repos failed with errors: Repository '@@{repo}' is not defined\n"
+    ))
+}
+
+fn missing(repo: &str) -> QueryResult {
+    partial(
+        "",
+        &format!(
+            "ERROR: Skipping '//...': no such package '@@{repo}//shell': to fix, run\n\
+             \tbazel fetch //...\n\
+             External repository @@{repo} not found and fetching repositories is disabled.\n"
+        ),
+    )
+}
+
+fn queried_over(root: &Path, base: &Path, outputs: Vec<QueryResult>) -> (FakeQuery, QueryResult) {
+    let fake = FakeQuery::new(outputs).with_info(FakeQuery::ok(&format!("{}\n", base.display())));
+    let got = PersistentGraphQuery::new(&fake)
+        .run_query(&graph_argv(), root)
+        .unwrap();
+    (fake, got)
+}
+
+fn forget_graphs(root: &Path) {
+    let dir = state::local_dir(root).join(RULE_GRAPH);
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name() != "failed_fetches" && entry.path().is_file() {
+            fs::remove_file(entry.path()).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_dangling_repo_the_on_disk_query_reports_missing_is_fetched_and_queried_again() {
+    let scratch = workspace();
+    let base = output_base(&[], &["new+"]);
+    let (fake, got) = queried_over(
+        scratch.path(),
+        base.path(),
+        vec![
+            missing("new+"),
+            FakeQuery::ok(""),
+            FakeQuery::ok(&base_graph()),
+        ],
+    );
+    assert_eq!(got.stdout, compact(&base_graph()).unwrap());
+    assert_eq!(fetched(&fake), ["@@new+"]);
+    let calls = fake.calls();
+    assert_eq!(calls.len(), 3, "{calls:?}");
+    assert!(on_disk(&calls[2].0), "{:?}", calls[2].0);
+}
+
+#[test]
+fn each_dangling_repo_a_rerun_reveals_is_fetched_in_turn() {
+    let scratch = workspace();
+    let base = output_base(&[], &["a+", "b+"]);
+    let (fake, got) = queried_over(
+        scratch.path(),
+        base.path(),
+        vec![
+            missing("a+"),
+            FakeQuery::ok(""),
+            missing("b+"),
+            FakeQuery::ok(""),
+            FakeQuery::ok(&base_graph()),
+        ],
+    );
+    assert_eq!(got.stdout, compact(&base_graph()).unwrap());
+    assert_eq!(fetched(&fake), ["@@a+", "@@b+"]);
+}
+
+#[test]
+fn a_dangling_repo_a_build_edit_adds_is_fetched_after_the_refresh_reports_it() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let seed = reaching_seed(root);
+    let base = output_base(&["gone+"], &["new+"]);
+    let fake = refresh_over(
+        root,
+        "# 7\n",
+        seed,
+        base.path(),
+        vec![missing("new+"), FakeQuery::ok(""), refreshed_pkg()],
+    );
+    assert_eq!(fetched(&fake), ["@@new+"]);
+    assert_eq!(fake.calls().len(), 3);
+}
+
+#[test]
+fn a_missing_repo_without_a_dangling_link_is_not_fetched() {
+    let scratch = workspace();
+    let base = output_base(&["new+"], &[]);
+    let (fake, _) = queried_over(scratch.path(), base.path(), still_missing(vec![]));
+    assert_eq!(fetched(&fake), Vec::<String>::new());
+    assert_eq!(on_disk_queries(&fake), 1);
+}
+
+#[test]
+fn a_repo_still_missing_after_its_fetch_is_not_fetched_twice() {
+    let scratch = workspace();
+    let base = output_base(&[], &["new+"]);
+    let (fake, _) = queried_over(
+        scratch.path(),
+        base.path(),
+        after_missing(FakeQuery::ok("")),
+    );
+    assert_eq!(fetched(&fake), ["@@new+"]);
+    assert_eq!(on_disk_queries(&fake), 2);
+}
+
+fn still_missing(before: Vec<QueryResult>) -> Vec<QueryResult> {
+    let mut outputs = before;
+    outputs.extend([
+        missing("new+"),
+        FakeQuery::failed("ERROR: no module graph\n"),
+    ]);
+    outputs
+}
+
+fn after_missing(fetch: QueryResult) -> Vec<QueryResult> {
+    still_missing(vec![missing("new+"), fetch])
+}
+
+fn on_disk_queries(fake: &FakeQuery) -> usize {
+    fake.calls()
+        .iter()
+        .filter(|(argv, _)| on_disk(argv))
+        .count()
+}
+
+#[test]
+fn an_undefined_repo_is_not_fetched_again_until_the_module_resolution_changes() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let base = output_base(&[], &["new+"]);
+    let (first, _) = queried_over(root, base.path(), after_missing(undefined("new+")));
+    assert_eq!(fetched(&first), ["@@new+"]);
+    forget_graphs(root);
+    let (again, _) = queried_over(root, base.path(), still_missing(vec![]));
+    assert_eq!(fetched(&again), Vec::<String>::new());
+    assert_eq!(on_disk_queries(&again), 1);
+    forget_graphs(root);
+    write(root, "MODULE.bazel.lock", "{}\n").unwrap();
+    let (resolved, _) = queried_over(root, base.path(), after_missing(FakeQuery::ok("")));
+    assert_eq!(fetched(&resolved), ["@@new+"]);
+}
+
+#[test]
+fn a_fetch_that_failed_for_another_reason_is_tried_again_on_the_next_run() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let base = output_base(&[], &["new+"]);
+    let offline = FakeQuery::failed(
+        "ERROR: An error occurred during the fetch of repository 'new+':\n   \
+         Error downloading [https://example.com/new.tar.gz]: connect timed out\n",
+    );
+    let (first, _) = queried_over(root, base.path(), after_missing(offline));
+    assert_eq!(fetched(&first), ["@@new+"]);
+    forget_graphs(root);
+    let (again, _) = queried_over(root, base.path(), after_missing(FakeQuery::ok("")));
+    assert_eq!(fetched(&again), ["@@new+"]);
+}
+
 #[test]
 fn a_package_whose_loads_are_not_on_disk_is_fetched_for_the_host() {
     let scratch = workspace();

@@ -214,7 +214,7 @@ mod tests {
 
     #[test]
     fn runner_forwards_queries_with_options_and_info_as_is() {
-        let fake = FakeQuery::new(vec![FakeQuery::ok("q"), FakeQuery::ok("i")]);
+        let fake = FakeQuery::new(vec![FakeQuery::ok("q")]).with_info(FakeQuery::ok("i"));
         let runner = RepositoryOptionsQuery::new(&fake, &strings(&USER));
         drop(
             runner
@@ -229,19 +229,20 @@ mod tests {
         let argvs: Vec<Vec<String>> = fake.calls().into_iter().map(|(argv, _)| argv).collect();
         assert_eq!(
             argvs,
-            vec![
-                strings(&[
-                    "bazel",
-                    "query",
-                    "--lockfile_mode=error",
-                    "--config=ci",
-                    "--repo_env",
-                    "A=1",
-                    "--",
-                    "//a",
-                ]),
-                strings(&["bazel", "info", "output_base"]),
-            ]
+            vec![strings(&[
+                "bazel",
+                "query",
+                "--lockfile_mode=error",
+                "--config=ci",
+                "--repo_env",
+                "A=1",
+                "--",
+                "//a",
+            ])]
+        );
+        assert_eq!(
+            fake.info_calls(),
+            vec![strings(&["bazel", "info", "output_base"])]
         );
     }
 

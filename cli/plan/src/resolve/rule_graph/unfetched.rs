@@ -7,6 +7,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
+use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -384,14 +385,62 @@ pub(crate) fn fetch_stale(
     let Some(head) = launcher_head(argv).filter(|_| !stale.is_empty()) else {
         return Ok(false);
     };
+    fetch_repos(runner, head, build_options, cwd, &stale)?;
+    Ok(true)
+}
+
+/// Fetches the repos whose output base link points at a deleted repo contents cache entry.
+pub(crate) fn fetch_dangling(
+    runner: &dyn QueryRunner,
+    argv: &[String],
+    build_options: &[String],
+    cwd: &Path,
+) -> io::Result<()> {
+    let Some(head) = launcher_head(argv) else {
+        return Ok(());
+    };
+    let mut info = head.to_vec();
+    info.extend(["info".to_owned(), "output_base".to_owned()]);
+    let base = runner.run_info(&info, cwd)?;
+    let stdout = String::from_utf8_lossy(&base.stdout);
+    let output_base = Path::new(stdout.trim());
+    if base.code != Some(0i32) || !output_base.is_absolute() {
+        return Ok(());
+    }
+    let dangling = dangling_repos(&output_base.join("external"));
+    if !dangling.is_empty() {
+        fetch_repos(runner, head, build_options, cwd, &dangling)?;
+    }
+    Ok(())
+}
+
+fn dangling_repos(external: &Path) -> BTreeSet<String> {
+    let Ok(entries) = fs::read_dir(external) else {
+        return BTreeSet::new();
+    };
+    entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()))
+        .filter(|entry| fs::metadata(entry.path()).is_err())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect()
+}
+
+fn fetch_repos(
+    runner: &dyn QueryRunner,
+    head: &[String],
+    build_options: &[String],
+    cwd: &Path,
+    repos: &BTreeSet<String>,
+) -> io::Result<()> {
     let mut fetch = head.to_vec();
     fetch.push("fetch".to_owned());
     fetch.extend(build_options.iter().cloned());
     fetch.extend(crate::plan::shared_settings("fetch"));
     fetch.push("--keep_going".to_owned());
-    fetch.extend(stale.iter().map(|repo| format!("--repo=@@{repo}")));
+    fetch.extend(repos.iter().map(|repo| format!("--repo=@@{repo}")));
     drop(runner.run_query(&fetch, cwd)?);
-    Ok(true)
+    Ok(())
 }
 
 pub(crate) fn host_fetch_argv(

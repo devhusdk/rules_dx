@@ -829,6 +829,44 @@ fn a_repo_read_from_out_of_date_contents_is_fetched_and_queried_again() {
 }
 
 #[test]
+fn a_repo_whose_cache_entry_is_gone_is_fetched_before_the_on_disk_query() {
+    let scratch = workspace();
+    let output_base = dx_test_scratch::tempdir("dx-resolve-graph-output-base-");
+    let base = output_base.path();
+    write(base, "cache/gone/MODULE.bazel", "").unwrap();
+    write(base, "cache/kept/MODULE.bazel", "").unwrap();
+    write(base, "external/plain+/MODULE.bazel", "").unwrap();
+    for repo in ["gone", "kept"] {
+        dx_os_sys_core::fs::link_dir(
+            &base.join("cache").join(repo),
+            &base.join("external").join(format!("{repo}+")),
+        )
+        .unwrap();
+    }
+    fs::remove_dir_all(base.join("cache/gone")).unwrap();
+    let fake = FakeQuery::new(vec![FakeQuery::ok(""), FakeQuery::ok(&base_graph())])
+        .with_info(FakeQuery::ok(&format!("{}\n", base.display())));
+    let got = PersistentGraphQuery::new(&fake)
+        .run_query(&graph_argv(), scratch.path())
+        .unwrap();
+    assert_eq!(got.stdout, compact(&base_graph()).unwrap());
+    let calls = fake.calls();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    let fetch = &calls[0].0;
+    assert!(fetch.contains(&"fetch".to_owned()), "{fetch:?}");
+    let repos: Vec<&String> = fetch
+        .iter()
+        .filter(|arg| arg.starts_with("--repo="))
+        .collect();
+    assert_eq!(repos, ["--repo=@@gone+"], "{fetch:?}");
+    assert!(!fetch.contains(&"--nofetch".to_owned()), "{fetch:?}");
+    assert_eq!(fake.expressions()[1], full("//..."));
+    assert!(on_disk(&calls[1].0), "{:?}", calls[1].0);
+    let info: Vec<String> = fake.info_calls()[0].iter().rev().take(2).cloned().collect();
+    assert_eq!(info, ["output_base", "info"]);
+}
+
+#[test]
 fn a_package_whose_loads_are_not_on_disk_is_fetched_for_the_host() {
     let scratch = workspace();
     let root = scratch.path();

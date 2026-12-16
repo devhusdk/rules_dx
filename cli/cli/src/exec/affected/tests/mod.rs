@@ -87,6 +87,14 @@ impl QueryRunner for GitRunner {
         self.expressions.borrow().len()
     }
 
+    fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Ok(QueryResult {
+            code: Some(2),
+            stderr: Vec::new(),
+            stdout: Vec::new(),
+        })
+    }
+
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         if argv[0] == "git" {
             let out = Process::new("git")
@@ -132,6 +140,10 @@ struct Growing<'runner> {
 impl QueryRunner for Growing<'_> {
     fn bazel_runs(&self) -> usize {
         self.inner.bazel_runs()
+    }
+
+    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.inner.run_info(argv, cwd)
     }
 
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {

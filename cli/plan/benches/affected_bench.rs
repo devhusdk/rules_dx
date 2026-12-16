@@ -27,6 +27,14 @@ impl QueryRunner for CountingQuery {
         None
     }
 
+    fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Ok(QueryResult {
+            code: Some(2),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        })
+    }
+
     fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
         self.calls.set(self.calls.get().saturating_add(1));
         Ok(QueryResult {

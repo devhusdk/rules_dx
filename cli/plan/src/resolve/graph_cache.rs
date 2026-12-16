@@ -10,8 +10,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use super::changed::module_overrides;
 use super::module_scan::ModuleScan;
 use super::rule_graph::{
-    Completed, GraphTiming, ModuleReads, ON_DISK, compact, complete, fetch_stale, full_graph_argv,
-    is_graph_query, package_errors, packages_argv, record_names, splice,
+    Completed, GraphTiming, ModuleReads, ON_DISK, compact, complete, fetch_dangling, fetch_stale,
+    full_graph_argv, is_graph_query, package_errors, packages_argv, record_names, splice,
 };
 use super::types::KEEP_GOING_PARTIAL;
 use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
@@ -412,7 +412,7 @@ impl PersistentGraphQuery<'_> {
         Ok(completed)
     }
 
-    /// Runs the graph query of `roots` over the repos already on disk, loading the roots first when the output base cannot answer it yet.
+    /// Runs the graph query of `roots` over the repos already on disk, refetching repos whose cache entry is gone and loading the roots first when the output base cannot answer it yet.
     fn on_disk(&self, argv: &[String], cwd: &Path, roots: &str) -> io::Result<QueryResult> {
         let file = |expression: &str| {
             query_file(expression)
@@ -421,6 +421,7 @@ impl PersistentGraphQuery<'_> {
         let graph = file(&loads_query(&format!("deps({roots})")))?;
         let mut query = packages_argv(argv, graph.path());
         query.extend(ON_DISK.map(str::to_owned));
+        fetch_dangling(self.inner, argv, &self.build_options, cwd)?;
         let first = self.inner.run_query(&query, cwd)?;
         if !matches!(first.code, Some(0i32 | KEEP_GOING_PARTIAL))
             && String::from_utf8_lossy(&first.stderr).contains(NOT_ON_DISK)

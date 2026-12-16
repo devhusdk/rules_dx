@@ -1,6 +1,7 @@
 use super::*;
 use crate::resolve::FakeQuery;
 use crate::resolve::RuleGraph;
+use crate::resolve::repository_query::with_repository_options;
 use crate::resolve::rule_graph;
 use dx_test_scratch::write_settled as write;
 use dx_testing::cli::{graph_rule, graph_stdout};
@@ -251,6 +252,82 @@ fn a_changed_bzl_requeries_a_package_that_loads_it_without_a_listed_build_file()
         )],
         "the query can list a BUILD file without its loads, so the files are read as well"
     );
+}
+
+fn with_set(set: &str) -> Vec<String> {
+    with_repository_options(
+        &graph_argv(),
+        &[format!("--repo_env={QUALITY_SET_ENV}={set}")],
+    )
+}
+
+fn quality_graph() -> String {
+    let mut text = base_graph();
+    text.push_str(&build_file(
+        "//other:BUILD.bazel",
+        &["//core/quality:bundles.bzl", "@dx_quality//:bundles.bzl"],
+    ));
+    text.push('\n');
+    text
+}
+
+#[test]
+fn a_new_quality_set_requeries_only_the_packages_that_load_dx_quality() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let first = FakeQuery::new(vec![FakeQuery::ok(&quality_graph())]);
+    drop(
+        PersistentGraphQuery::new(&first)
+            .run_query(&with_set("rust,text"), root)
+            .unwrap(),
+    );
+    assert_eq!(first.expressions(), [full("//...")]);
+
+    let refresh = FakeQuery::new(vec![FakeQuery::ok(&lines(&[(
+        "//other:b",
+        &["//other:b.py"],
+    )]))]);
+    drop(
+        PersistentGraphQuery::new(&refresh)
+            .run_query(&with_set("rust,starlark,text"), root)
+            .unwrap(),
+    );
+    assert_eq!(
+        refresh.expressions(),
+        [full("siblings(\"//other:BUILD.bazel\")")],
+        "its aspect edges follow the set"
+    );
+    assert!(
+        refresh.calls()[0]
+            .0
+            .contains(&format!("--repo_env={QUALITY_SET_ENV}=rust,starlark,text")),
+        "{:?}",
+        refresh.calls()
+    );
+
+    let again = FakeQuery::new(Vec::new());
+    drop(
+        PersistentGraphQuery::new(&again)
+            .run_query(&with_set("rust,starlark,text"), root)
+            .unwrap(),
+    );
+    assert_eq!(again.calls(), []);
+}
+
+#[test]
+fn a_new_quality_set_keeps_a_graph_that_never_loads_dx_quality() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let first = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
+    let served = PersistentGraphQuery::new(&first)
+        .run_query(&with_set("rust,text"), root)
+        .unwrap();
+    let unchanged = FakeQuery::new(Vec::new());
+    let answer = PersistentGraphQuery::new(&unchanged)
+        .run_query(&with_set("go,text"), root)
+        .unwrap();
+    assert_eq!(unchanged.calls(), []);
+    assert_eq!(answer.stdout, served.stdout);
 }
 
 #[test]

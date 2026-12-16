@@ -541,7 +541,11 @@ struct FailedFetches {
 impl FailedFetches {
     fn read(cwd: &Path) -> Self {
         let lock = fs::read(cwd.join("MODULE.bazel.lock")).unwrap_or_default();
-        let key = format!("lock {}", dx_digest::sha256_hex(&lock));
+        let key = format!(
+            "lock {} module {}",
+            dx_digest::sha256_hex(&lock),
+            dx_digest::sha256_hex(&root_module_files(cwd))
+        );
         let path = state::local_dir(cwd).join(RULE_GRAPH).join(FAILED_FETCHES);
         let text = fs::read_to_string(&path).unwrap_or_default();
         let mut rows = text.lines();
@@ -564,6 +568,33 @@ impl FailedFetches {
         let written = self.path.parent().map_or(Ok(()), fs::create_dir_all);
         drop(written.and_then(|()| dx_atomic_fs::write_atomic(&self.path, text.as_bytes())));
     }
+}
+
+/// The bytes of `MODULE.bazel` and of each file it includes, each prefixed by its length.
+fn root_module_files(cwd: &Path) -> Vec<u8> {
+    let read = |rel: &str| fs::read(cwd.join(rel)).unwrap_or_default();
+    let root = read("MODULE.bazel");
+    let read_include = |label: &str| {
+        let rel = dx_module_bazel::label_path(label)?;
+        fs::read_to_string(cwd.join(rel)).map_err(|error| error.to_string())
+    };
+    let included: Vec<String> =
+        dx_module_bazel::load_with_includes_labeled(&String::from_utf8_lossy(&root), &read_include)
+            .map_or_else(
+                |_| Vec::new(),
+                |files| {
+                    files
+                        .into_iter()
+                        .filter_map(|(label, _)| dx_module_bazel::label_path(&label?).ok())
+                        .collect()
+                },
+            );
+    let mut bytes = Vec::new();
+    for file in core::iter::once(root).chain(included.iter().map(|rel| read(rel))) {
+        bytes.extend_from_slice(&file.len().to_le_bytes());
+        bytes.extend_from_slice(&file);
+    }
+    bytes
 }
 
 /// Repos a fetch reports the module resolution does not define.

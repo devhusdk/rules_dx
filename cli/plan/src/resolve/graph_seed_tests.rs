@@ -1145,6 +1145,44 @@ fn an_undefined_repo_is_not_fetched_again_until_the_module_resolution_changes() 
 }
 
 #[test]
+fn without_a_lockfile_a_module_file_edit_fetches_an_undefined_repo_again() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let base = output_base(&[], &["new+"]);
+    write(
+        root,
+        "MODULE.bazel",
+        "module(name = \"w\")\ninclude(\"//deps:more.MODULE.bazel\")\n",
+    )
+    .unwrap();
+    write(root, "deps/more.MODULE.bazel", "").unwrap();
+    let (first, _) = queried_over(root, base.path(), after_missing(undefined("new+")));
+    assert_eq!(fetched(&first), ["@@new+"]);
+    forget_graphs(root);
+    let (again, _) = queried_over(root, base.path(), still_missing(vec![]));
+    assert_eq!(fetched(&again), Vec::<String>::new());
+    forget_graphs(root);
+    write(
+        root,
+        "deps/more.MODULE.bazel",
+        "bazel_dep(name = \"new\")\n",
+    )
+    .unwrap();
+    let (included, _) = queried_over(root, base.path(), after_missing(undefined("new+")));
+    assert_eq!(fetched(&included), ["@@new+"]);
+    forget_graphs(root);
+    write(
+        root,
+        "MODULE.bazel",
+        "module(name = \"w\", version = \"1\")\ninclude(\"//deps:more.MODULE.bazel\")\n",
+    )
+    .unwrap();
+    let (resolved, _) = queried_over(root, base.path(), after_missing(FakeQuery::ok("")));
+    assert_eq!(fetched(&resolved), ["@@new+"]);
+    assert!(!root.join("MODULE.bazel.lock").exists());
+}
+
+#[test]
 fn a_fetch_that_failed_for_another_reason_is_tried_again_on_the_next_run() {
     let scratch = workspace();
     let root = scratch.path();

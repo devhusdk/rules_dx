@@ -647,3 +647,44 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
     };
     assert!(streamed.contains(&failed));
 }
+
+#[test]
+fn a_live_run_counts_only_clean_passes_including_those_after_the_interrupt() {
+    let dir = dx_test_scratch::tempdir("dx-exec-test-reports-live-passed-");
+    let bep = dir.path().join("bep.bin");
+    let summary = |label: &str, status: &str| {
+        bep_line(&serde_json::json!({
+            "id": {"testSummary": {"label": label}},
+            "testSummary": {"overallStatus": status},
+        }))
+    };
+    let mut stream = [
+        ("//a:t", "PASSED"),
+        ("//b:t", "FLAKY"),
+        ("//c:t", "FAILED"),
+        ("//d:t", "PASSED"),
+        ("//d:t", "TIMEOUT"),
+    ]
+    .iter()
+    .map(|(label, status)| summary(label, status))
+    .collect::<String>();
+    fs::write(&bep, encoded(&stream)).expect("bep");
+    let start = Instant::now();
+    let mut live = LiveTests::new(
+        dir.path(),
+        &bep,
+        WorkflowVerb::Test,
+        OutputMode::Text { quiet: false },
+        start,
+    );
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    live.poll(&mut out, &mut err, start, true);
+    assert_eq!(live.passed(), ["//a:t".to_owned()].into());
+    stream.push_str(&summary("//e:t", "PASSED"));
+    fs::write(&bep, encoded(&stream)).expect("bep");
+    live.settle();
+    assert_eq!(
+        live.passed(),
+        ["//a:t".to_owned(), "//e:t".to_owned()].into()
+    );
+}

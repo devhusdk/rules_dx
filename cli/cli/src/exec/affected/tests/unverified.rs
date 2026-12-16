@@ -166,3 +166,41 @@ fn the_observer_passes_output_through_and_records_split_lines() {
     let selected = Unverified::from([(TARGETS.to_owned(), vec!["//a:t".to_owned()])]);
     assert!(run.unverified(&selected, 1).is_empty());
 }
+
+#[test]
+fn a_stopped_run_keeps_only_the_tests_bazel_did_not_pass() {
+    let dir = repo();
+    let root = dir.path();
+    write(root, "a/a.txt", "changed\n").unwrap();
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    seed_baseline(root, &invocation);
+    let runner = answers();
+    let tally = ActionTally::default();
+    tally.record_passed(["//a:t".to_owned()].into());
+    let stopped = passed_in(RunRecord::default(), &tally);
+    let first = resolve_then_save(&invocation, root, &runner, 130, &stopped);
+    assert_eq!(first.targets, ["//a:t"]);
+    assert!(tally.take_passed().is_empty());
+    let again = resolve_then_save(&invocation, root, &runner, 0, &RunRecord::default());
+    assert!(again.targets.is_empty(), "{:?}", again.targets);
+}
+
+#[test]
+fn a_test_reported_failed_stays_unverified_even_when_bazel_passed_it() {
+    let failed =
+        record(&[json!({"event": "test_outcome", "target": "//a:t", "outcome": "failed"})]);
+    let tally = ActionTally::default();
+    tally.record_passed(["//a:t".to_owned(), "//b:t".to_owned()].into());
+    let run = passed_in(failed, &tally);
+    let selected = Unverified::from([(
+        TESTS.to_owned(),
+        vec!["//a:t".to_owned(), "//b:t".to_owned(), "//c:t".to_owned()],
+    )]);
+    assert_eq!(
+        run.unverified(&selected, 130),
+        Unverified::from([(
+            TESTS.to_owned(),
+            vec!["//a:t".to_owned(), "//c:t".to_owned()]
+        )])
+    );
+}

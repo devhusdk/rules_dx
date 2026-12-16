@@ -8,6 +8,7 @@ use core::fmt;
 use core::fmt::Display;
 use core::fmt::Formatter;
 use core::fmt::Write as _;
+use core::mem;
 use core::str;
 use core::time::Duration;
 use dx_apply::{FileSystem as _, RealFileSystem};
@@ -319,10 +320,21 @@ pub struct BuildReadout {
 pub struct ActionTally {
     bes_shown: Cell<bool>,
     bes_url: RefCell<Option<String>>,
+    passed: RefCell<BTreeSet<String>>,
     phase: RefCell<Option<ActionCounts>>,
     total: RefCell<Option<ActionCounts>>,
 }
 impl ActionTally {
+    #[inline]
+    pub fn record_passed(&self, labels: BTreeSet<String>) {
+        self.passed.borrow_mut().extend(labels);
+    }
+
+    #[inline]
+    pub fn take_passed(&self) -> BTreeSet<String> {
+        mem::take(&mut *self.passed.borrow_mut())
+    }
+
     #[inline]
     pub fn bes_url(&self) -> Option<String> {
         self.bes_url.borrow().clone()

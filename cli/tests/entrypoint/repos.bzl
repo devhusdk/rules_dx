@@ -4,6 +4,10 @@ load("//cli/prebuilt:pins.bzl", "DX_VERSION")
 
 _BUILD_BAZEL = '''genrule(
     name = "consumer_dx_probe",
+    srcs = [
+        "@rules_dx//cli/cli:dx",
+        "@rules_dx//dx/launch:dx",
+    ],
     outs = [
         "crate_help.txt",
         "public_completion.txt",
@@ -26,15 +30,16 @@ ws="$$(dirname "$(execpath workspace/MODULE.bazel)")"
 "$$public" --version > "$(execpath public_version.txt)"
 "$$public" completion bash --workspace "$$ws" > "$(execpath public_completion.txt)"
 """,
-    tools = [
-        "@rules_dx//dx/launch:dx",
-        "@rules_dx//cli/cli:dx",
-    ],
+    target_compatible_with = select({
+        "@rules_dx//core/exec:native": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
     visibility = ["//visibility:public"],
 )
 
 genrule(
     name = "consumer_status_probe",
+    srcs = ["@rules_dx//dx/launch:dx"],
     outs = [
         "status_bare.txt",
         "status_corrupt_tool.txt",
@@ -107,7 +112,10 @@ rm "$$root/corrupt_tool/.dx/local/environments/$$env/artifacts/tool"
 echo 'not the pinned tool' > "$$root/corrupt_tool/.dx/local/environments/$$env/artifacts/tool"
 status corrupt_tool 1
 """,
-    tools = ["@rules_dx//dx/launch:dx"],
+    target_compatible_with = select({
+        "@rules_dx//core/exec:native": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
     visibility = ["//visibility:public"],
 )
 '''

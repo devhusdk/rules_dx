@@ -70,7 +70,7 @@ env_tool = rule(
         "executable": attr.label(
             doc = "Executable target or file linked into the environment under its names.",
             allow_files = True,
-            cfg = "exec",
+            cfg = "target",
             executable = True,
             mandatory = True,
         ),

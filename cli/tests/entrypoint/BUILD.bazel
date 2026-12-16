@@ -1,6 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":target_dx_tests.bzl", "target_dx_tests")
 
 package(default_testonly = True)
 
@@ -120,12 +121,25 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+target_dx_tests(
+    name = "target_dx",
+    targets = {
+        "completion_probe": "@dx_consumer_completion//:consumer_completion_probe",
+        "dx_probe": "@dx_consumer_entry//:consumer_dx_probe",
+        "env_tree": "//core/env:default_tree",
+        "scaffold_probe": "@dx_consumer_scaffold//:consumer_scaffold_probe",
+        "sets_probe": "@dx_consumer_sets//:consumer_sets_probe",
+        "status_probe": "@dx_consumer_entry//:consumer_status_probe",
+    },
+)
+
 real_source_target(
     name = "corpus_starlark",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "repos.bzl",
+        "target_dx_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

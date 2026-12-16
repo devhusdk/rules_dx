@@ -1,5 +1,6 @@
 genrule(
     name = "consumer_sets_probe",
+    srcs = ["@rules_dx//dx/launch:dx"],
     outs = [
         "bad_kind.txt",
         "edit_cargo.txt",
@@ -267,8 +268,9 @@ grep -q "apps/frontend/uv.lock" "$(execpath nolock_license.txt)"
 cmp "$$orig/consumer_sets_frontend_uv_lock.orig" "$(execpath sets_ok/apps/frontend/uv.lock)"
 cmp "$$orig/consumer_sets_worker_uv_lock.orig" "$(execpath sets_ok/services/worker/uv.lock)"
 """,
-    tools = [
-        "@rules_dx//dx/launch:dx",
-    ],
+    target_compatible_with = select({
+        "@rules_dx//core/exec:native": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
     visibility = ["//visibility:public"],
 )

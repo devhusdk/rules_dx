@@ -1,5 +1,6 @@
 genrule(
     name = "consumer_scaffold_probe",
+    srcs = ["@rules_dx//dx/launch:dx"],
     outs = [
         "init_dir_apply.txt",
         "init_dir_reapply.txt",
@@ -60,8 +61,9 @@ fi
 grep -q "invalid directory for dx init" "$(execpath init_bad.txt)"
 test ! -e "$$root/evil"
 """,
-    tools = [
-        "@rules_dx//dx/launch:dx",
-    ],
+    target_compatible_with = select({
+        "@rules_dx//core/exec:native": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
     visibility = ["//visibility:public"],
 )

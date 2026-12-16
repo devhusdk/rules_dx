@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: replace with the hermeticbuild/hermetic-llvm pull request once it is open)
+Upstream: hermeticbuild/hermetic-llvm#PENDING
 
 diff --git a/3rd_party/libc/glibc/BUILD.bazel b/3rd_party/libc/glibc/BUILD.bazel
 index 6ac6eb8..58ab8fc 100644

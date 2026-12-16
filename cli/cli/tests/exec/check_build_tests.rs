@@ -348,6 +348,7 @@ fn a_check_rerun_carries_the_last_quality_set_on_every_bazel_command() {
         .find(|argv| argv.iter().any(|arg| arg.starts_with("--aspects=")))
         .and_then(|argv| quality_set(argv).map(str::to_owned))
         .expect("shared build set");
+    harness.write_source("src/a.py", "x = 2\n");
     harness.build_argv.borrow_mut().clear();
     harness.query.calls.borrow_mut().clear();
     let mut invocation = umbrella_invocation(&harness, &["check", "--output=json"]);

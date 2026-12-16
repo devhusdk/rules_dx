@@ -1,10 +1,10 @@
 Upstream: hermeticbuild/hermetic-llvm#979, hermeticbuild/hermetic-llvm#1026, hermeticbuild/hermetic-llvm#975, hermeticbuild/hermetic-llvm#1064
 
 diff --git a/toolchain/args/BUILD.bazel b/toolchain/args/BUILD.bazel
-index 394f46d..7e5b20d 100644
+index 394f46d..5fe3fb5 100644
 --- a/toolchain/args/BUILD.bazel
 +++ b/toolchain/args/BUILD.bazel
-@@ -1037,18 +1037,42 @@ cc_args(
+@@ -1037,18 +1037,43 @@ cc_args(
          "-fprofile-instr-generate",
          "-fcoverage-mapping",
      ],
@@ -12,8 +12,8 @@ index 394f46d..7e5b20d 100644
 +        "//toolchain/features:coverage_instrumented",
 +        "//toolchain/features:coverage_instrumentation_unknown",
 +    ],
-+)
-+
+ )
+ 
 +_LLVM_COVERAGE_MAP_FORMAT_LINK_ARGS = ["-fprofile-instr-generate"] + select({
 +    "@platforms//os:windows": [
 +        "-Wl,-u,__llvm_profile_runtime",
@@ -22,19 +22,20 @@ index 394f46d..7e5b20d 100644
 +    "//conditions:default": [],
 +})
 +
-+cc_args(
-+    name = "llvm_coverage_map_format_executable_link_args",
-+    actions = ["@rules_cc//cc/toolchains/actions:link_executable_actions"],
-+    args = _LLVM_COVERAGE_MAP_FORMAT_LINK_ARGS,
- )
- 
  cc_args(
-+    name = "llvm_coverage_map_format_dynamic_library_link_args",
-+    actions = ["@rules_cc//cc/toolchains/actions:dynamic_library_link_actions"],
++    name = "llvm_coverage_map_format_transitive_link_args",
++    actions = ["@rules_cc//cc/toolchains/actions:transitive_link_actions"],
++    args = _LLVM_COVERAGE_MAP_FORMAT_LINK_ARGS,
++)
++
++cc_args(
++    name = "llvm_coverage_map_format_nodeps_dynamic_library_link_args",
++    actions = ["@rules_cc//cc/toolchains/actions:nodeps_dynamic_library_link_actions"],
 +    args = _LLVM_COVERAGE_MAP_FORMAT_LINK_ARGS,
 +    requires_any_of = [
 +        "//toolchain/features:coverage_instrumented",
 +        "//toolchain/features:coverage_instrumentation_unknown",
++        "//toolchain/features:targets_windows",
 +    ],
 +)
 +
@@ -49,14 +50,14 @@ index 394f46d..7e5b20d 100644
 -        "//conditions:default": [],
 -    }),
 +    args = [
-+        ":llvm_coverage_map_format_executable_link_args",
-+        ":llvm_coverage_map_format_dynamic_library_link_args",
++        ":llvm_coverage_map_format_transitive_link_args",
++        ":llvm_coverage_map_format_nodeps_dynamic_library_link_args",
 +    ],
  )
  
  cc_args_list(
 diff --git a/toolchain/features/BUILD.bazel b/toolchain/features/BUILD.bazel
-index 6f8c0ca..3e2f4f5 100644
+index 6f8c0ca..2fb2ed7 100644
 --- a/toolchain/features/BUILD.bazel
 +++ b/toolchain/features/BUILD.bazel
 @@ -1,6 +1,7 @@
@@ -131,7 +132,7 @@ index 6f8c0ca..3e2f4f5 100644
  )
  
  cc_args(
-@@ -611,14 +643,36 @@ cc_args(
+@@ -611,14 +643,37 @@ cc_args(
          "-fprofile-arcs",
          "-ftest-coverage",
      ],
@@ -144,33 +145,34 @@ index 6f8c0ca..3e2f4f5 100644
  cc_args(
 -    name = "gcc_coverage_map_format_link_args",
 -    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-+    name = "gcc_coverage_map_format_executable_link_args",
-+    actions = ["@rules_cc//cc/toolchains/actions:link_executable_actions"],
++    name = "gcc_coverage_map_format_transitive_link_args",
++    actions = ["@rules_cc//cc/toolchains/actions:transitive_link_actions"],
      args = ["--coverage"],
  )
  
 +cc_args(
-+    name = "gcc_coverage_map_format_dynamic_library_link_args",
-+    actions = ["@rules_cc//cc/toolchains/actions:dynamic_library_link_actions"],
++    name = "gcc_coverage_map_format_nodeps_dynamic_library_link_args",
++    actions = ["@rules_cc//cc/toolchains/actions:nodeps_dynamic_library_link_actions"],
 +    args = ["--coverage"],
 +    requires_any_of = [
 +        ":coverage_instrumented",
 +        ":coverage_instrumentation_unknown",
++        ":targets_windows",
 +    ],
 +)
 +
 +cc_args_list(
 +    name = "gcc_coverage_map_format_link_args",
 +    args = [
-+        ":gcc_coverage_map_format_executable_link_args",
-+        ":gcc_coverage_map_format_dynamic_library_link_args",
++        ":gcc_coverage_map_format_transitive_link_args",
++        ":gcc_coverage_map_format_nodeps_dynamic_library_link_args",
 +    ],
 +)
 +
  cc_feature(
      name = "fully_static_link",
      args = [":fully_static_link_args"],
-@@ -719,7 +773,9 @@ cc_feature_set(
+@@ -719,7 +774,9 @@ cc_feature_set(
          ":fastbuild_stub",
          ":static_link_cpp_runtimes",
          ":parse_headers",
@@ -182,40 +184,43 @@ index 6f8c0ca..3e2f4f5 100644
          ":gcc_coverage_map_format",
          ":fully_static_link",
 diff --git a/toolchain/features/msvc/BUILD.bazel b/toolchain/features/msvc/BUILD.bazel
-index 94d6e60..ee18926 100644
+index 94d6e60..54adeaf 100644
 --- a/toolchain/features/msvc/BUILD.bazel
 +++ b/toolchain/features/msvc/BUILD.bazel
-@@ -245,9 +245,27 @@ cc_feature(
+@@ -245,11 +245,30 @@ cc_feature(
  )
  
  cc_args(
 -    name = "llvm_coverage_map_format_link_args",
 -    actions = _LINK_ACTIONS,
-+    name = "llvm_coverage_map_format_executable_link_args",
-+    actions = ["@rules_cc//cc/toolchains/actions:link_executable_actions"],
-+    args = ["-fprofile-instr-generate"],
-+)
-+
-+cc_args(
-+    name = "llvm_coverage_map_format_dynamic_library_link_args",
-+    actions = ["@rules_cc//cc/toolchains/actions:dynamic_library_link_actions"],
++    name = "llvm_coverage_map_format_transitive_link_args",
++    actions = ["@rules_cc//cc/toolchains/actions:transitive_link_actions"],
      args = ["-fprofile-instr-generate"],
+ )
+ 
++cc_args(
++    name = "llvm_coverage_map_format_nodeps_dynamic_library_link_args",
++    actions = ["@rules_cc//cc/toolchains/actions:nodeps_dynamic_library_link_actions"],
++    args = ["-fprofile-instr-generate"],
 +    requires_any_of = [
 +        "//toolchain/features:coverage_instrumented",
 +        "//toolchain/features:coverage_instrumentation_unknown",
++        "//toolchain/features:targets_windows",
 +    ],
 +)
 +
 +cc_args_list(
 +    name = "llvm_coverage_map_format_link_args",
 +    args = [
-+        ":llvm_coverage_map_format_executable_link_args",
-+        ":llvm_coverage_map_format_dynamic_library_link_args",
++        ":llvm_coverage_map_format_transitive_link_args",
++        ":llvm_coverage_map_format_nodeps_dynamic_library_link_args",
 +    ],
- )
- 
++)
++
  cc_feature(
-@@ -257,7 +275,7 @@ cc_feature(
+     name = "llvm_coverage_map_format",
+     args = [
+@@ -257,7 +276,7 @@ cc_feature(
          ":llvm_coverage_map_format_link_args",
      ],
      overrides = "@rules_cc//cc/toolchains/features/legacy:llvm_coverage_map_format",
@@ -224,7 +229,7 @@ index 94d6e60..ee18926 100644
  )
  
  cc_args(
-@@ -279,7 +297,9 @@ cc_feature_set(
+@@ -279,7 +298,9 @@ cc_feature_set(
          ":static_link_msvcrt",
          ":static_linking_mode",
          ":supported_configuration",

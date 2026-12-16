@@ -10,14 +10,20 @@ load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(
     ":coverage_instrumentation_test.bzl",
     "linux_gcc_instrumented_test",
+    "linux_gcc_library_instrumented_test",
+    "linux_gcc_library_not_instrumented_test",
     "linux_gcc_not_instrumented_test",
     "linux_gcc_shared_instrumented_test",
     "linux_gcc_shared_not_instrumented_test",
     "linux_llvm_instrumented_test",
+    "linux_llvm_library_instrumented_test",
+    "linux_llvm_library_not_instrumented_test",
     "linux_llvm_not_instrumented_test",
     "linux_llvm_shared_instrumented_test",
     "linux_llvm_shared_not_instrumented_test",
     "msvc_llvm_instrumented_test",
+    "msvc_llvm_library_instrumented_test",
+    "msvc_llvm_library_not_instrumented_test",
     "msvc_llvm_not_instrumented_test",
     "msvc_llvm_shared_instrumented_test",
     "msvc_llvm_shared_not_instrumented_test",
@@ -375,6 +381,29 @@ cc_binary(
         "coverage_linux_llvm_shared_not_instrumented_test": linux_llvm_shared_not_instrumented_test,
         "coverage_msvc_llvm_shared_instrumented_test": msvc_llvm_shared_instrumented_test,
         "coverage_msvc_llvm_shared_not_instrumented_test": msvc_llvm_shared_not_instrumented_test,
+    }.items()
+]
+
+cc_library(
+    name = "coverage_library",
+    testonly = True,
+    srcs = ["coverage_shared.c"],
+    hdrs = ["coverage_shared.h"],
+)
+
+[
+    test(
+        name = name,
+        size = "small",
+        target_under_test = ":coverage_library",
+    )
+    for name, test in {
+        "coverage_linux_gcc_library_instrumented_test": linux_gcc_library_instrumented_test,
+        "coverage_linux_gcc_library_not_instrumented_test": linux_gcc_library_not_instrumented_test,
+        "coverage_linux_llvm_library_instrumented_test": linux_llvm_library_instrumented_test,
+        "coverage_linux_llvm_library_not_instrumented_test": linux_llvm_library_not_instrumented_test,
+        "coverage_msvc_llvm_library_instrumented_test": msvc_llvm_library_instrumented_test,
+        "coverage_msvc_llvm_library_not_instrumented_test": msvc_llvm_library_not_instrumented_test,
     }.items()
 ]
 

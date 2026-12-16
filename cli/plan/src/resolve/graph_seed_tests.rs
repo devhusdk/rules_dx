@@ -1272,7 +1272,10 @@ fn an_edit_in_a_local_module_or_repository_fetches_an_undefined_repo_again() {
         "module(name = \"w\")\n\
          local_path_override(module_name = \"near\", path = \"near\")\n\
          local = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:local.bzl\", \"local_repository\")\n\
-         local(name = \"vendored\", path = \"vendored\")\n",
+         local(name = \"vendored\", path = \"vendored\")\n\
+         named = use_repo_rule(repo_rule_bzl_file = \"@bazel_tools//tools/build_defs/repo:local.bzl\", repo_rule_name = \"local_repository\")\n\
+         named(name = \"kept\", path = \"kept\")\n\
+         local_path_override(module_name = \"linked\", path = \"linked\")\n",
     )
     .unwrap();
     write(
@@ -1282,11 +1285,24 @@ fn an_edit_in_a_local_module_or_repository_fetches_an_undefined_repo_again() {
     )
     .unwrap();
     write(root, "near/deps.MODULE.bazel", "").unwrap();
+    write(
+        root,
+        ".bazelrc",
+        "common --override_module=over=%workspace%/over_link\n",
+    )
+    .unwrap();
+    for (link, real) in [("linked", "linked_real"), ("over_link", "over_real")] {
+        write(root, &format!("{real}/MODULE.bazel"), "").unwrap();
+        dx_os_sys_core::fs::link_dir(&root.join(real), &root.join(link)).unwrap();
+    }
     memoize_undefined(root, base.path(), &[]);
     for (rel, text) in [
         ("near/deps.MODULE.bazel", "bazel_dep(name = \"new\")\n"),
         ("near/MODULE.bazel", "module(name = \"near\")\n"),
         ("vendored/MODULE.bazel", "module(name = \"vendored\")\n"),
+        ("kept/MODULE.bazel", "module(name = \"kept\")\n"),
+        ("linked_real/MODULE.bazel", "module(name = \"linked\")\n"),
+        ("over_real/MODULE.bazel", "module(name = \"over\")\n"),
     ] {
         refetched_after_edit(root, base.path(), &[], rel, text);
     }
@@ -1408,7 +1424,7 @@ fn an_undefined_extension_repo_is_fetched_again_on_the_next_run() {
 
 #[test]
 fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
-    for (module, options) in [
+    for (module, options, wrapper) in [
         ("include(\"//deps:gone.MODULE.bazel\")\n", vec![]),
         (
             "single_version_override(module_name = \"dep\", patches = [\"//patches:gone.patch\"])\n",
@@ -1455,6 +1471,14 @@ fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
             vec![],
         ),
         (
+            "git_override(module_name = \"dep\", remote = \"C:\\\\repos\\\\dep\", commit = \"a\")\n",
+            vec![],
+        ),
+        (
+            "git_override(module_name = \"dep\", remote = \"C:/repos/dep\", commit = \"a\")\n",
+            vec![],
+        ),
+        (
             "single_version_override(**{\"module_name\": \"dep\", \"patches\": [\"//:dep.patch\"]})\n",
             vec![],
         ),
@@ -1496,7 +1520,11 @@ fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
         ("", strings(&["--override_module=new"])),
         ("", strings(&["--flagfile=flags.txt"])),
         ("", strings(&["--registry=file:///local/registry"])),
-    ] {
+    ]
+    .map(|(module, options)| (module, options, None))
+    .into_iter()
+    .chain(["tools/bazel", "tools/bazel.bat", "tools/bazel.ps1"].map(|wrapper| ("", vec![], Some(wrapper))))
+    {
         let scratch = workspace();
         let root = scratch.path();
         let base = output_base(&[], &["new+"]);
@@ -1514,7 +1542,10 @@ fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
                 "deps/alias.MODULE.bazel",
                 "o = local_path_override\no(module_name = \"near\", path = \"near\")\n",
             ),
-        ] {
+        ]
+        .into_iter()
+        .chain(wrapper.map(|rel| (rel, "")))
+        {
             write(root, rel, text).unwrap();
         }
         for run in ["first", "second"] {
@@ -1524,7 +1555,11 @@ fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
                 &options,
                 after_missing(undefined("new+")),
             );
-            assert_eq!(fetched(&result), ["@@new+"], "{module} {options:?} {run}");
+            assert_eq!(
+                fetched(&result),
+                ["@@new+"],
+                "{module} {options:?} {wrapper:?} {run}"
+            );
             forget_graphs(root);
         }
     }

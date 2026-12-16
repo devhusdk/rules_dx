@@ -557,6 +557,9 @@ fn resolution_defines(repo: &str) -> bool {
         .is_some_and(|(name, version)| !name.is_empty() && !version.contains('+'))
 }
 
+/// Launcher wrappers Bazelisk runs instead of Bazel; they may add startup flags the key cannot see.
+const BAZEL_WRAPPERS: [&str; 3] = ["tools/bazel", "tools/bazel.bat", "tools/bazel.ps1"];
+
 /// The digest of what decides which module repos exist.
 fn memo_key(
     cwd: &Path,
@@ -564,6 +567,12 @@ fn memo_key(
     build_options: &[String],
     output_base: &Path,
 ) -> Option<String> {
+    if BAZEL_WRAPPERS.iter().any(|wrapper| {
+        fs::symlink_metadata(cwd.join(wrapper))
+            .map_or_else(|error| error.kind() != io::ErrorKind::NotFound, |_| true)
+    }) {
+        return None;
+    }
     let startup = stamp_key::startup_of(head);
     let environment = stamp_key::environment(cwd, startup, &Host::current().without_executable())?;
     let mut bytes = Vec::new();
@@ -770,7 +779,7 @@ fn local_paths(file: &ModuleFile) -> Option<Vec<String>> {
         let rule = call
             .positional
             .get(1)
-            .or_else(|| call.arg("rule_name"))
+            .or_else(|| call.arg("repo_rule_name"))
             .and_then(dx_module_bazel::Value::as_str_literal)?;
         if rule.value == "local_repository" {
             repo_rules.extend(call.binding.as_deref());

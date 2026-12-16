@@ -175,7 +175,15 @@ fn every_module_override_and_downloader_config_on_the_command_line_or_an_rc_line
     let machine = Machine::local()
         .file(
             "/ws/.bazelrc",
-            "common:pinned --override_module=a=%workspace%/a\nbuild --override_module b=/abs/b\ncommon --downloader_config=tools/a.cfg\n",
+            "common:pinned --override_module=a=%workspace%/a\nbuild --override_module b=/abs/b\ncommon --downloader_config=tools/a.cfg\nimport %workspace%/tools/more.bazelrc\ntry-import %workspace%/tools/gone.bazelrc\n",
+        )
+        .file(
+            "/ws/tools/more.bazelrc",
+            "try-import %workspace%/tools/deeper.bazelrc\ncommon --override_module=e=/abs/e\n",
+        )
+        .file(
+            "/ws/tools/deeper.bazelrc",
+            "build --downloader_config=/abs/deep.cfg\n",
         )
         .file(
             "/home/u/.bazelrc",
@@ -203,11 +211,13 @@ fn every_module_override_and_downloader_config_on_the_command_line_or_an_rc_line
             override_dirs: vec![
                 import_path("%workspace%/a", Path::new("/ws")),
                 PathBuf::from("/abs/b"),
+                PathBuf::from("/abs/e"),
                 PathBuf::from("/home/u").join("c"),
                 PathBuf::from("/ws").join("d"),
             ],
             downloader_configs: vec![
                 import_path("tools/a.cfg", Path::new("/ws")),
+                PathBuf::from("/abs/deep.cfg"),
                 PathBuf::from("/abs/c.cfg"),
                 import_path("d.cfg", Path::new("/ws")),
                 import_path("e.cfg", Path::new("/ws")),

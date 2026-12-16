@@ -23,11 +23,15 @@ fn downloads_are_found_with_their_newest_file_time() {
     let reading = download(&root, "bbb", &[("file", 100), ("id-x", 500)]);
     let writing = download(&root, "ccc", &[("file", 100), ("tmp-1", 900)]);
     fs::create_dir_all(download_store(&root).join("sha256").join("empty")).expect("dir");
+    let cache = download_store(&root);
     let found = scan_downloads(
-        &[root.clone(), root.clone(), scratch.path().join("none")],
+        &[
+            cache.clone(),
+            cache.clone(),
+            download_store(&scratch.path().join("none")),
+        ],
         &|| None,
     );
-    let cache = download_store(&root);
     assert_eq!(
         found,
         vec![
@@ -62,7 +66,10 @@ fn a_root_without_a_repository_cache_has_no_downloads() {
     let root = scratch.path().join("root");
     fs::create_dir_all(root.join("cache").join("repos").join("v1").join("contents"))
         .expect("contents");
-    assert_eq!(scan_downloads(&[root], &|| None), Vec::<Download>::new());
+    assert_eq!(
+        scan_downloads(&[download_store(&root)], &|| None),
+        Vec::<Download>::new()
+    );
 }
 
 #[test]
@@ -71,9 +78,10 @@ fn scan_downloads_stops_when_the_stop_probe_fires() {
     let root = scratch.path().join("root");
     let _unused3 = download(&root, "aaa", &[("file", 100)]);
     let _unused4 = download(&root, "bbb", &[("file", 100)]);
-    assert_eq!(scan_downloads(slice::from_ref(&root), &|| None).len(), 2);
+    let cache = download_store(&root);
+    assert_eq!(scan_downloads(slice::from_ref(&cache), &|| None).len(), 2);
     assert_eq!(
-        scan_downloads(&[root], &|| Some(15i32)),
+        scan_downloads(&[cache], &|| Some(15i32)),
         Vec::<Download>::new()
     );
 }

@@ -277,12 +277,12 @@ pub(crate) fn prune_apply(
 
 pub(super) fn stale_downloads(
     host: &dyn Host,
-    roots: &[PathBuf],
+    stores: &[PathBuf],
     now: u64,
     age: u64,
 ) -> Result<Vec<PruneDownloads>, WorktreeError> {
     stop_check(host)?;
-    let found = scan_downloads(roots, &|| host.interrupted());
+    let found = scan_downloads(stores, &|| host.interrupted());
     stop_check(host)?;
     let mut groups: Vec<PruneDownloads> = Vec::new();
     for entry in found

@@ -21,6 +21,7 @@ use dx_process_core::lifecycle::{
 };
 use dx_process_core::procs;
 use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time;
 use std::time::SystemTime;
@@ -253,6 +254,17 @@ impl Host for System {
             return !self.process_alive(server.pid);
         }
         exit::wait_gone(server.pid, EXIT_WAIT).unwrap_or(false)
+    }
+
+    #[inline]
+    fn repository_caches(&self, workspace: &Path) -> Vec<PathBuf> {
+        rc::repository_caches(
+            &|name| env::var(name).ok(),
+            workspace,
+            &|path| fs::read_to_string(path).ok(),
+            &[],
+            Os::host(),
+        )
     }
 
     #[inline]

@@ -11,7 +11,8 @@ use super::changed::module_overrides;
 use super::module_scan::ModuleScan;
 use super::rule_graph::{
     Completed, GraphTiming, ModuleReads, ON_DISK, compact, complete, fetch_dangling, fetch_stale,
-    full_graph_argv, is_graph_query, package_errors, packages_argv, record_names, splice,
+    full_graph_argv, is_graph_query, package_errors, packages_argv, reached_packages, record_names,
+    splice,
 };
 use super::types::KEEP_GOING_PARTIAL;
 use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
@@ -245,29 +246,20 @@ impl QueryRunner for PersistentGraphQuery<'_> {
         let reads = self.modules.drain();
         let (head, key) = graph_head(argv, cwd).unzip();
         let cache = GraphCache::pooled_key(cwd, RULE_GRAPH, key);
-        if let Some(body) = cache.read()
-            && let Some(seed) = Seed::unpack(&body)
-        {
+        let body = cache.read();
+        let cached = body.as_deref().and_then(Seed::unpack);
+        if let Some(seed) = cached.as_ref() {
             if head.as_deref() == Some(seed.manifest) {
                 let result = answer(seed.records.to_vec(), seed.failed);
                 *self.served.borrow_mut() = Some(ServedGraph {
-                    body: Rc::from(body),
+                    body: Rc::from(body.as_deref().unwrap_or_default()),
                     unchanged: false,
                 });
                 return Ok(result);
             }
             if let Some(head) = head.as_deref()
-                && let Some(result) = self.refresh_from(
-                    argv,
-                    cwd,
-                    head,
-                    &cache,
-                    Basis {
-                        seed: &seed,
-                        repos: None,
-                    },
-                    &reads,
-                )?
+                && let Some(result) =
+                    self.refresh_from(argv, cwd, head, &cache, Basis { seed, repos: None }, &reads)?
             {
                 return Ok(result);
             }
@@ -279,8 +271,14 @@ impl QueryRunner for PersistentGraphQuery<'_> {
         }
         let roots = argv.last().and_then(|expression| roots_of(expression));
         let start = Instant::now();
+        let wanted = || {
+            cached
+                .as_ref()
+                .map(|seed| graph_repos(seed, None))
+                .unwrap_or_default()
+        };
         let run = || match roots {
-            Some(roots) => self.on_disk(argv, cwd, roots),
+            Some(roots) => self.on_disk(argv, cwd, roots, &reads, &wanted),
             None => self.inner.run_query(argv, cwd),
         };
         let completed = self.complete(argv, cwd, &run, &[], start, &reads)?;
@@ -412,8 +410,15 @@ impl PersistentGraphQuery<'_> {
         Ok(completed)
     }
 
-    /// Runs the graph query of `roots` over the repos already on disk, refetching repos whose cache entry is gone and loading the roots first when the output base cannot answer it yet.
-    fn on_disk(&self, argv: &[String], cwd: &Path, roots: &str) -> io::Result<QueryResult> {
+    /// Runs the graph query of `roots` over the repos already on disk.
+    fn on_disk(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        roots: &str,
+        reads: &ModuleReads,
+        wanted: &dyn Fn() -> BTreeSet<String>,
+    ) -> io::Result<QueryResult> {
         let file = |expression: &str| {
             query_file(expression)
                 .ok_or_else(|| io::Error::other("cannot write the graph query file"))
@@ -421,7 +426,7 @@ impl PersistentGraphQuery<'_> {
         let graph = file(&loads_query(&format!("deps({roots})")))?;
         let mut query = packages_argv(argv, graph.path());
         query.extend(ON_DISK.map(str::to_owned));
-        fetch_dangling(self.inner, argv, &self.build_options, cwd)?;
+        fetch_dangling(self.inner, reads, argv, &self.build_options, cwd, wanted)?;
         let first = self.inner.run_query(&query, cwd)?;
         if !matches!(first.code, Some(0i32 | KEEP_GOING_PARTIAL))
             && String::from_utf8_lossy(&first.stderr).contains(NOT_ON_DISK)
@@ -498,7 +503,8 @@ impl PersistentGraphQuery<'_> {
         if !terms.is_empty() {
             let roots = terms.join(" + ");
             let start = Instant::now();
-            let run = || self.on_disk(argv, cwd, &roots);
+            let wanted = || graph_repos(seed, Some(&packages));
+            let run = || self.on_disk(argv, cwd, &roots, reads, &wanted);
             let completed = self.complete(argv, cwd, &run, &labels, start, reads)?;
             let result = completed.result;
             let found = if result.code == Some(0i32) {
@@ -608,6 +614,23 @@ fn loads_of(text: &str) -> String {
         out.push('\n');
     }
     out
+}
+
+/// Repos the graph query of `packages`, or of every local package, reads according to `seed`.
+fn graph_repos(seed: &Seed<'_>, packages: Option<&BTreeSet<String>>) -> BTreeSet<String> {
+    let mut reached = reached_packages(seed.records, packages).unwrap_or_default();
+    reached.extend(packages.into_iter().flatten().cloned());
+    let loaded = load_entries(seed.loads)
+        .filter(|(package, _)| packages.is_none() || reached.contains(*package))
+        .flat_map(|(_, loads)| loads);
+    reached
+        .iter()
+        .map(String::as_str)
+        .chain(loaded)
+        .map(|label| label.split_once("//").map_or(label, |(repo, _)| repo))
+        .filter(|repo| repo.starts_with('@') && !repo.trim_start_matches('@').is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 fn load_entries(loads: &str) -> impl Iterator<Item = (&str, core::str::Split<'_, char>)> {

@@ -16,6 +16,33 @@ pub(crate) fn record_names(seed: &[u8]) -> Option<Vec<String>> {
     )
 }
 
+/// Packages of the rules reached from the rules in `packages`, or from every local rule, and of their inputs.
+pub(crate) fn reached_packages(
+    seed: &[u8],
+    packages: Option<&BTreeSet<String>>,
+) -> Option<BTreeSet<String>> {
+    let records = compact_records(seed)?;
+    let live = reached(&records, |_, record| match packages {
+        Some(packages) => {
+            package_of(&record.name).is_some_and(|package| packages.contains(package))
+        }
+        None => is_local(record),
+    });
+    Some(
+        records
+            .iter()
+            .zip(live)
+            .filter(|(_, live)| *live)
+            .flat_map(|(record, _)| {
+                core::iter::once(record.name.as_str())
+                    .chain(record.inputs.iter().map(AsRef::as_ref))
+            })
+            .filter_map(package_of)
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
 fn is_local(record: &Record) -> bool {
     record.name.starts_with("//")
 }

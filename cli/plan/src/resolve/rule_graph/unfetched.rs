@@ -5,6 +5,8 @@ use crate::resolve::graph_cache::loads_query;
 use crate::resolve::{QueryResult, QueryRunner, fetch_options};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
+use dx_path::state;
+use dx_path::state::RULE_GRAPH;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -13,6 +15,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const MAIN_MAPPING: [&str; 2] = ["dump_repo_mapping", ""];
+
+const FAILED_FETCHES: &str = "failed_fetches";
 
 const ALL_REPOS: [&str; 3] = ["show_repo", "--all_repos", "--output=streamed_jsonproto"];
 
@@ -74,6 +78,14 @@ impl ModuleReads {
 
     pub(crate) fn drain(&self) -> Self {
         Self(RefCell::new(self.0.take()))
+    }
+
+    fn peek(&self, argv: &[String], cwd: &Path) -> Option<QueryResult> {
+        self.0
+            .borrow()
+            .iter()
+            .find(|read| read.argv == argv && read.cwd == cwd)
+            .map(|read| read.result.clone())
     }
 
     fn take(&self, argv: &[String], cwd: &Path) -> Option<QueryResult> {
@@ -389,12 +401,14 @@ pub(crate) fn fetch_stale(
     Ok(true)
 }
 
-/// Fetches the repos whose output base link points at a deleted repo contents cache entry.
+/// Fetches the dangling repo links among the repos `wanted` names, skipping links whose fetch failed before.
 pub(crate) fn fetch_dangling(
     runner: &dyn QueryRunner,
+    reads: &ModuleReads,
     argv: &[String],
     build_options: &[String],
     cwd: &Path,
+    wanted: &dyn Fn() -> BTreeSet<String>,
 ) -> io::Result<()> {
     let Some(head) = launcher_head(argv) else {
         return Ok(());
@@ -407,14 +421,106 @@ pub(crate) fn fetch_dangling(
     if base.code != Some(0i32) || !output_base.is_absolute() {
         return Ok(());
     }
-    let dangling = dangling_repos(&output_base.join("external"));
-    if !dangling.is_empty() {
-        fetch_repos(runner, head, build_options, cwd, &dangling)?;
+    let external = output_base.join("external");
+    let dangling = dangling_links(&external);
+    if dangling.is_empty() {
+        return Ok(());
+    }
+    let memo = state::local_dir(cwd).join(RULE_GRAPH).join(FAILED_FETCHES);
+    let previous: BTreeSet<String> = fs::read_to_string(&memo)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let mut failed: BTreeSet<String> = previous.intersection(&dangling).cloned().collect();
+    let open: BTreeMap<&str, &String> = dangling
+        .difference(&failed)
+        .filter_map(|link| Some((link.split_once('\t')?.0, link)))
+        .collect();
+    let fetch = if open.is_empty() {
+        BTreeSet::new()
+    } else {
+        wanted_links(runner, reads, head, build_options, cwd, &wanted(), &open)?
+    };
+    if !fetch.is_empty() {
+        let repos: BTreeSet<String> = fetch
+            .iter()
+            .filter_map(|link| link.split_once('\t').map(|(repo, _)| repo.to_owned()))
+            .collect();
+        fetch_repos(runner, head, build_options, cwd, &repos)?;
+        let still = dangling_links(&external);
+        failed.extend(fetch.into_iter().filter(|link| still.contains(link)));
+    }
+    if failed != previous {
+        let text: String = failed
+            .iter()
+            .flat_map(|link| [link.as_str(), "\n"])
+            .collect();
+        let written = memo.parent().map_or(Ok(()), fs::create_dir_all);
+        drop(written.and_then(|()| dx_atomic_fs::write_atomic(&memo, text.as_bytes())));
     }
     Ok(())
 }
 
-fn dangling_repos(external: &Path) -> BTreeSet<String> {
+/// The links in `open` of the repos `names` refers to, resolving apparent names in the main repo.
+fn wanted_links(
+    runner: &dyn QueryRunner,
+    reads: &ModuleReads,
+    head: &[String],
+    build_options: &[String],
+    cwd: &Path,
+    names: &BTreeSet<String>,
+    open: &BTreeMap<&str, &String>,
+) -> io::Result<BTreeSet<String>> {
+    let mapping = if names.iter().any(|name| !name.starts_with("@@")) {
+        main_mapping(runner, reads, head, &fetch_options(build_options), cwd)?
+    } else {
+        HashMap::new()
+    };
+    Ok(names
+        .iter()
+        .filter_map(|name| {
+            if let Some(canonical) = name.strip_prefix("@@") {
+                open.get(canonical)
+            } else {
+                open.get(mapping.get(name.trim_start_matches('@'))?.as_str())
+            }
+        })
+        .map(|link| (*link).clone())
+        .collect())
+}
+
+fn main_mapping(
+    runner: &dyn QueryRunner,
+    reads: &ModuleReads,
+    head: &[String],
+    options: &[String],
+    cwd: &Path,
+) -> io::Result<HashMap<String, String>> {
+    let mut argv = head.to_vec();
+    argv.push("mod".to_owned());
+    argv.extend(options.iter().cloned());
+    argv.extend(MAIN_MAPPING.map(str::to_owned));
+    let result = if let Some(result) = reads.peek(&argv, cwd) {
+        result
+    } else {
+        let result = runner.run_query(&argv, cwd)?;
+        reads.keep(&argv, cwd, &result);
+        result
+    };
+    let Some(Ok(Value::Object(main))) =
+        (result.code == Some(0i32)).then(|| serde_json::from_slice::<Value>(&result.stdout))
+    else {
+        return Ok(HashMap::new());
+    };
+    Ok(main
+        .into_iter()
+        .filter_map(|(name, repo)| Some((name, repo.as_str()?.to_owned())))
+        .collect())
+}
+
+/// `name\ttarget` of every link in `external` whose target is gone.
+fn dangling_links(external: &Path) -> BTreeSet<String> {
     let Ok(entries) = fs::read_dir(external) else {
         return BTreeSet::new();
     };
@@ -422,7 +528,11 @@ fn dangling_repos(external: &Path) -> BTreeSet<String> {
         .flatten()
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()))
         .filter(|entry| fs::metadata(entry.path()).is_err())
-        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter_map(|entry| {
+            let target = fs::read_link(entry.path()).ok()?;
+            let name = entry.file_name().into_string().ok()?;
+            Some(format!("{name}\t{}", target.display()))
+        })
         .collect()
 }
 

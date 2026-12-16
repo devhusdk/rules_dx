@@ -180,7 +180,17 @@ EOF
 done
 cp "$(execpath sets_ok/apps/frontend/uv.lock)" "$$orig/consumer_sets_frontend_uv_lock.orig"
 cp "$(execpath sets_ok/services/worker/uv.lock)" "$$orig/consumer_sets_worker_uv_lock.orig"
-gitleaks="$$(type -P true)"
+gitleaks="$$orig/gitleaks"
+cat > "$$gitleaks" <<'EOF'
+#!/bin/sh
+while [ "$$#" -gt 0 ]; do
+  if [ "$$1" = --report-path ]; then
+    echo '{"version": "2.1.0", "runs": []}' > "$$2"
+  fi
+  shift
+done
+EOF
+chmod +x "$$gitleaks"
 if DX_GITLEAKS_BIN="$$gitleaks" "$$public" security --output=json --offline --workspace "$$ok" pypi-frontend > "$(execpath security_json.txt)" 2>/dev/null; then
   echo "security passed without cached advisories" >&2
   exit 1

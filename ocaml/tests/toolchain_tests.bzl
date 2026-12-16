@@ -2,10 +2,11 @@
 
 load("//core:toolchain.bzl", "hub_checks")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "placeholder_files", "relative_prefix", "softlink_paths")
 load("//ocaml/private/toolchain:ocaml.bzl", "native_cc_env", "toolchain_fields")
 load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
-load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE", "conda_stem", "dist_repository_name", "dune_package_build", "hub_build", "placeholder_files", "relative_prefix", "softlink_paths", "toolchains_build")
+load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE", "dist_repository_name", "dune_package_build", "hub_build", "toolchains_build")
 
 def _checks():
     linux = OCAML_CELLS["linux_x86_64"]

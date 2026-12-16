@@ -1,7 +1,8 @@
 """Module extension for typescript/private/playwright."""
 
 load("//core:repo.bzl", "hub_repo")
-load(":repos.bzl", "chromium_repo", "hub_build", "repository_name")
+load(":archives.bzl", "chromium_repo")
+load(":repos.bzl", "hub_build", "repository_name")
 
 visibility(["//..."])
 

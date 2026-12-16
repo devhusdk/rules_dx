@@ -1,15 +1,10 @@
-"""Hermetic GHC acquisition and toolchain registration."""
+"""Hermetic GHC acquisition."""
 
-load("//core:cell_archive.bzl", "cell_repo")
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin", "fetch_pinned")
 load("//core:host.bzl", "host_cell_of")
 load(":package_db.bzl", "package_conf", "package_dirs", "package_imports")
-load(":pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GHC_VERSION", "MUSL_CELLS", "qualified_cells", "runtime_urls")
-
-HUB_NAME = "dx_haskell_toolchains"
-
-LIBRARIES_PACKAGE = "lib"
+load(":pins.bzl", "ALL_CELLS", "CELLS", "GHC_VERSION", "runtime_urls")
 
 CLOSURE_DIR = "dx_closure"
 
@@ -353,29 +348,6 @@ _GMP_IMPORT = """cc_import(
 
 _GMP_EMPTY = """cc_library(
     name = "gmp",
-)
-"""
-
-_HUB_UNAVAILABLE = """filegroup(
-    name = "unavailable",
-    target_compatible_with = ["{incompatible}"],
-)
-"""
-
-_HUB_ALIAS = """alias(
-    name = "{name}",
-    actual = select({{
-{arms}
-        "//conditions:default": ":unavailable",
-    }}),
-)
-"""
-
-_LIBRARY = """haskell_toolchain_library(
-    name = "{name}",
-    target_compatible_with = select({{
-{arms}        "//conditions:default": ["{incompatible}"],
-    }}),
 )
 """
 
@@ -739,50 +711,4 @@ ghc_repo = repository_rule(
         "llvm_backend": attr.bool(doc = "Whether GHC compiles through llc and opt instead of its native code generator."),
         "_gmp_license": attr.label(default = Label("//haskell/private/toolchain:lgpl-3.0.txt")),
     },
-)
-
-def alias_repository(cell, host_os = None, host_arch = None):
-    """Returns the repository the hub aliases of one target cell select."""
-    if host_os == None or cell_matches_host(cell, host_os, host_arch):
-        return cell_repo(HUB_NAME, cell)
-    for name, cross in sorted(CROSS_CELLS.items()):
-        if cross.target == cell and cell_matches_host(cross.host, host_os, host_arch):
-            return cell_repo(HUB_NAME, name)
-    return cell_repo(HUB_NAME, cell)
-
-def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch = None):
-    """Returns the hub files: an empty root package and the runtime closure aliases under lib."""
-    content = []
-    arms = []
-    all_cells = qualified_cells(musl_cells) + qualified_cells(cells)
-    for cell in all_cells:
-        info = musl_cells[cell] if cell in musl_cells else cells[cell]
-        target = getattr(info, "target_compatible_with", info.exec_compatible_with)
-        content.append("config_setting(\n    name = \"{}_platform\",\n    constraint_values = {},\n)\n".format(
-            cell,
-            repr(target),
-        ))
-        arms.append("        \":{}_platform\": \"@{}//:{{name}}\",".format(cell, alias_repository(cell, host_os, host_arch)))
-    content.append(_HUB_UNAVAILABLE.format(incompatible = Label("@platforms//:incompatible")))
-    for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]:
-        content.append(_HUB_ALIAS.format(name = name, arms = "\n".join(arms).replace("{name}", name)))
-    libraries = {name: all_cells for name in COMMON_LIBRARIES}
-    for name in os_libraries():
-        libraries[name] = [cell for cell in qualified_cells(musl_cells) if name in musl_cells[cell].os_libraries] + [cell for cell in qualified_cells(cells) if name in cells[cell].os_libraries]
-    for name, compatible in libraries.items():
-        content.append(_LIBRARY.format(name = name, arms = "".join(["        \":{}_platform\": [],\n".format(cell) for cell in compatible]), incompatible = str(Label("@platforms//:incompatible"))))
-    return {
-        "BUILD.bazel": "",
-        LIBRARIES_PACKAGE + "/BUILD.bazel": "load(\"@rules_haskell//haskell:defs.bzl\", \"haskell_toolchain_library\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n" + "\n".join(content),
-    }
-
-def _haskell_hub_impl(rctx):
-    rctx.file("REPO.bazel", "")
-    for path, content in hub_files(host_os = rctx.os.name, host_arch = rctx.os.arch).items():
-        rctx.file(path, content)
-    return rctx.repo_metadata(reproducible = False)
-
-haskell_hub = repository_rule(
-    implementation = _haskell_hub_impl,
-    doc = "Writes the hub of the GHC library aliases, which select the cross cell when only that one runs on the host.",
 )

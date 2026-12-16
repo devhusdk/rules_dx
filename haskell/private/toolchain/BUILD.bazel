@@ -9,6 +9,7 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "extensions.bzl",
     "hackage_package.bzl",
+    "hub.bzl",
     "lock.bzl",
     "package_db.bzl",
     "packages.bzl",
@@ -38,6 +39,7 @@ real_source_target(
         "BUILD.bazel",
         "extensions.bzl",
         "hackage_package.bzl",
+        "hub.bzl",
         "lock.bzl",
         "package_db.bzl",
         "packages.bzl",

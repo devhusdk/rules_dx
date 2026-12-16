@@ -2,7 +2,8 @@
 
 load("@apple_support//tools/http_dmg:http_dmg.bzl", "http_dmg")
 load("//core:repo.bzl", "hub_repo")
-load(":repos.bzl", "artifact_errors", "firefox_repo", "hub_build", "repository_name", "tool_build")
+load(":archives.bzl", "firefox_repo", "tool_build")
+load(":repos.bzl", "artifact_errors", "hub_build", "repository_name")
 
 _HUB_NAME = "dx_firefox"
 

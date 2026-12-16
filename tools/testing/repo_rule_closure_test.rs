@@ -169,10 +169,8 @@ mod tests {
         (
             "haskell/private/toolchain/repos.bzl",
             &[
-                "core/cell_archive.bzl",
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
-                "core/ghcr.bzl",
                 "core/host.bzl",
                 "core/private/pins/dx_haskell.bzl",
                 "core/private/platform_constraints.bzl",
@@ -183,16 +181,12 @@ mod tests {
         ("javascript/private/dev_hub.bzl", &[]),
         ("ocaml/private/quality/repos.bzl", &["core/fetch.bzl"]),
         (
-            "ocaml/private/toolchain/repos.bzl",
+            "ocaml/private/toolchain/archives.bzl",
             &[
-                "core/cell_archive.bzl",
                 "core/fetch.bzl",
-                "core/ghcr.bzl",
                 "core/modules/platform_keys.bzl",
                 "core/platform_table.bzl",
                 "core/private/pins/dx_ocaml.bzl",
-                "core/private/toolchain_target.bzl",
-                "core/toolchain_hub.bzl",
                 "ocaml/private/toolchain/pins.bzl",
             ],
         ),
@@ -214,13 +208,11 @@ mod tests {
             ],
         ),
         ("python/tests/sdist_cargo_vendor.bzl", &["core/fetch.bzl"]),
-        ("qt/private/toolchain/hub_repo.bzl", &[]),
         (
-            "qt/private/toolchain/repos.bzl",
+            "qt/private/toolchain/archives.bzl",
             &[
                 "core/fetch.bzl",
                 "core/host.bzl",
-                "core/hub.bzl",
                 "core/modules/platform_keys.bzl",
                 "core/platform_table.bzl",
                 "core/private/pins/dx_qt.bzl",
@@ -238,6 +230,7 @@ mod tests {
                 "qt/private/toolchain/windows_x86_64.bzl",
             ],
         ),
+        ("qt/private/toolchain/hub_repo.bzl", &[]),
         (
             "ruby/private/coverage/repos.bzl",
             &[
@@ -272,24 +265,13 @@ mod tests {
         ("tools/bazelrc/repos.bzl", &[]),
         ("tools/ci/repos.bzl", &[]),
         ("tools/docs/ruby/repos.bzl", &["core/fetch.bzl"]),
+        ("tools/docs/site/browser/archives.bzl", &["core/fetch.bzl"]),
         (
-            "tools/docs/site/browser/repos.bzl",
-            &[
-                "core/fetch.bzl",
-                "core/hub.bzl",
-                "core/modules/platform_keys.bzl",
-                "core/platform_table.bzl",
-            ],
-        ),
-        (
-            "typescript/private/playwright/repos.bzl",
+            "typescript/private/playwright/archives.bzl",
             &[
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
-                "core/hub.bzl",
                 "core/jammy_runtime.bzl",
-                "core/modules/platform_keys.bzl",
-                "core/platform_table.bzl",
                 "typescript/private/playwright/closure.bzl",
             ],
         ),
@@ -317,7 +299,7 @@ mod tests {
             "lists host directories, which are environment inputs",
         ),
         (
-            "haskell/private/toolchain/repos.bzl",
+            "haskell/private/toolchain/hub.bzl",
             "haskell_hub",
             "writes the hub for the host os and arch",
         ),

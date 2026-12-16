@@ -1,9 +1,10 @@
 """The haskell module extension."""
 
 load("//core:cell_archive.bzl", "cell_repo")
+load(":hub.bzl", "HUB_NAME", "haskell_hub")
 load(":lock.bzl", "declare_packages")
 load(":pins.bzl", "ALL_CELLS", "CROSS_CELLS")
-load(":repos.bzl", "HUB_NAME", "ghc_repo", "haskell_hub")
+load(":repos.bzl", "ghc_repo")
 
 def _haskell_impl(mctx):
     for cell in sorted(ALL_CELLS):

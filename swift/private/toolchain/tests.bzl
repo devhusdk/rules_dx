@@ -9,7 +9,8 @@ load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 load(":extensions.bzl", "swift_toolchain_build")
-load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups", "swift_windows_stub_build")
+load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups")
+load(":windows.bzl", "SWIFT_WINDOWS", "swift_windows_stub_build")
 
 def _link_flags(cc_info):
     return [

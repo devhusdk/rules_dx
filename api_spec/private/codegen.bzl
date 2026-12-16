@@ -1,6 +1,7 @@
 """OpenAPI client generation: TypeScript (Redocly generate-client)."""
 
 load("@rules_py//py:defs.bzl", "PyInfo")
+load("@rules_py//py/private:transitions.bzl", "reset_python_flags_transition")
 load("//core:resources.bzl", "dx_check_resources", "dx_heavy_resources")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
@@ -178,6 +179,7 @@ def _python_client_impl(ctx):
 
 api_spec_python_client = rule(
     implementation = _python_client_impl,
+    cfg = reset_python_flags_transition,
     doc = "Generates one Python client package directory with openapi-python-client from an OpenAPI root of an api_spec_library; usable as a Python dep.",
     attrs = {
         "out": attr.string(doc = "Output directory name; defaults to NAME."),

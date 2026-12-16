@@ -1,6 +1,6 @@
 """Platform key lookups in the platform table."""
 
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
+load("//core/modules:platform_keys.bzl", "HOST_PLATFORMS", "PLATFORMS")
 
 visibility("public")
 

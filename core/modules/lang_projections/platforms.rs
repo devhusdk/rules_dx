@@ -154,6 +154,26 @@ pub(super) fn platforms_bzl(table: &Value) -> Result<String, String> {
     ))
 }
 
+pub(super) fn platform_keys_bzl(table: &Value) -> Result<String, String> {
+    let parsed = platform_table(table)?;
+    let mut keys = Map::new();
+    for (name, row) in parsed.platforms {
+        let fields = ["os", "cpu", "constraints", "names"]
+            .into_iter()
+            .filter_map(|field| {
+                row.get(field)
+                    .map(|value| (field.to_owned(), value.clone()))
+            })
+            .collect();
+        let _previous = keys.insert(name, Value::Object(fields));
+    }
+    let platforms = json_decode_line("PLATFORMS", &Value::Object(keys))?;
+    let host = name_list(&parsed.host)?;
+    Ok(format!(
+        "\"\"\"{PLATFORMS_REFRESH}\"\"\"\n\nvisibility(\"public\")\n\n{platforms}\nHOST_PLATFORMS = {host}\n"
+    ))
+}
+
 fn name_list(names: &[String]) -> Result<String, String> {
     let quoted = names
         .iter()

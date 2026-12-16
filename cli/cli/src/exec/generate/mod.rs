@@ -10,7 +10,8 @@ use dx_exec_core::common::{
     kept_child, operational_output, pre_exec, resolve_failed, run_bazel_output,
 };
 use dx_output::{
-    FinishedCounts, OutputMode, change_value, command_finished, command_started, notice_value,
+    FinishedCounts, NoticeEvent, OutputMode, change_value, command_finished, command_started,
+    notice_value,
 };
 use dx_path::state::GENERATE_CLEAN;
 use dx_plan::args::Command;
@@ -26,12 +27,71 @@ use dx_plan::resolve::source_stamp::SourceStamp;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
 pub(super) use locks::exit_text;
 use locks::{crate_inputs_visited, lock_check_sets, lock_sets, resolver_sets, root_lock};
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 use wiring::{Wiring, wire, wire_module};
 
 const CLEAN: &[u8] = b"clean\n";
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Recorded {
+    after: Vec<String>,
+    before: Vec<String>,
+    notices: Vec<RecordedNotice>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct RecordedNotice {
+    code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    import: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    labels: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
+    message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    related_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scope: Option<Vec<String>>,
+    severity: String,
+}
+
+impl From<&NoticeEvent> for RecordedNotice {
+    fn from(notice: &NoticeEvent) -> Self {
+        Self {
+            code: notice.code.clone(),
+            import: notice.import.clone(),
+            labels: notice.labels.clone(),
+            language: notice.language.clone(),
+            message: notice.message.clone(),
+            path: notice.path.clone(),
+            related_command: notice.related_command.clone(),
+            scope: notice.scope.clone(),
+            severity: notice.severity.clone(),
+        }
+    }
+}
+
+impl From<RecordedNotice> for NoticeEvent {
+    fn from(notice: RecordedNotice) -> Self {
+        Self {
+            code: notice.code,
+            import: notice.import,
+            labels: notice.labels,
+            language: notice.language,
+            message: notice.message,
+            path: notice.path,
+            related_command: notice.related_command,
+            scope: notice.scope,
+            severity: notice.severity,
+        }
+    }
+}
 
 struct Generated {
     bazel_code: i32,
@@ -144,13 +204,19 @@ fn run_generate_request(
     let recorded = clean_stamp
         .as_ref()
         .and_then(SourceStamp::read)
-        .and_then(|body| recorded_notes(&body));
+        .and_then(|body| recorded_run(&body));
     let unchanged = recorded.is_some();
-    let (mut wiring, unlocked, after) = if let Some((before, after)) = recorded {
-        (replay_notes(env.err, before), Some(Vec::new()), after)
+    let (mut wiring, unlocked, after, notices) = if let Some(run) = recorded {
+        let notices = run.notices.into_iter().map(NoticeEvent::from).collect();
+        (
+            replay_notes(env.err, run.before),
+            Some(Vec::new()),
+            run.after,
+            notices,
+        )
     } else {
         let (wiring, unlocked) = wire_module(request, &mut env);
-        (wiring, unlocked, Vec::new())
+        (wiring, unlocked, Vec::new(), Vec::new())
     };
     let locks_from = wiring.notices.len();
     let sets = resolver_sets(&mut env, &mut wiring);
@@ -161,7 +227,7 @@ fn run_generate_request(
     let checked = sets.as_deref().map(lock_check_sets);
     let Generated {
         bazel_code,
-        projected,
+        mut projected,
         gazelle,
     } = match launch_generate(
         request,
@@ -175,6 +241,7 @@ fn run_generate_request(
         Err(exit) => return exit,
     };
     if unchanged {
+        projected.notices = notices;
         for note in after {
             wiring.info(env.err, note);
         }
@@ -207,7 +274,7 @@ fn run_generate_request(
         && projected.is_clean()
         && (!apply || wiring.notices.is_empty())
     {
-        stamp.write(&clean_body(&wiring, locks));
+        stamp.write(&clean_body(&wiring, locks, &projected.notices));
     }
     let next_kind = generate_kind(code, gazelle, projected.results_complete);
     *effects = PhaseEffects {
@@ -235,21 +302,24 @@ fn run_generate_request(
     code
 }
 
-fn clean_body(wiring: &Wiring, locks: Range<usize>) -> Vec<u8> {
-    let messages = |notices: &[dx_output::NoticeEvent]| -> Vec<String> {
-        notices
+fn clean_body(wiring: &Wiring, locks: Range<usize>, notices: &[NoticeEvent]) -> Vec<u8> {
+    let messages = |events: &[NoticeEvent]| -> Vec<String> {
+        events
             .iter()
             .map(|notice| notice.message.clone())
             .collect()
     };
-    let before = wiring.notices.get(..locks.start).unwrap_or_default();
-    let after = wiring.notices.get(locks.end..).unwrap_or_default();
+    let recorded = Recorded {
+        after: messages(wiring.notices.get(locks.end..).unwrap_or_default()),
+        before: messages(wiring.notices.get(..locks.start).unwrap_or_default()),
+        notices: notices.iter().map(RecordedNotice::from).collect(),
+    };
     let mut body = CLEAN.to_vec();
-    body.extend(serde_json::to_vec(&(messages(before), messages(after))).unwrap_or_default());
+    body.extend(serde_json::to_vec(&recorded).unwrap_or_default());
     body
 }
 
-fn recorded_notes(body: &[u8]) -> Option<(Vec<String>, Vec<String>)> {
+fn recorded_run(body: &[u8]) -> Option<Recorded> {
     serde_json::from_slice(body.strip_prefix(CLEAN)?).ok()
 }
 

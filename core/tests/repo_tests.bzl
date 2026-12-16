@@ -1,8 +1,10 @@
 """Unit tests for the repository rule helpers."""
 
+load("//core:cell_archive.bzl", "cell_fetch")
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "digest_error", "fetch_pinned", "gem_extract", "output_error")
 load("//core:msys2.bzl", "msys2_archive")
+load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _fake_rctx(gem_files):
@@ -100,6 +102,47 @@ def _msys2_archive_checks():
         )),
     ]
 
+def _cell_fake():
+    calls = []
+    files = {}
+
+    def download_and_extract(url, sha256, stripPrefix, type, **_options):
+        calls.append(["download_and_extract", url, sha256, stripPrefix, type])
+        files["bin/tool"] = True
+        return struct(success = True)
+
+    def file(path, *_args, **_options):
+        calls.append(["file", path])
+
+    return struct(
+        name = "fake",
+        calls = calls,
+        download_and_extract = download_and_extract,
+        file = file,
+        path = lambda p: struct(exists = p in files),
+        repo_metadata = lambda reproducible: reproducible,
+    )
+
+def _cell_fetch_checks():
+    rctx = _cell_fake()
+    cell_fetch(rctx, "tool", {
+        "binary": "bin/tool",
+        "overlays": [{"sha256": "def", "type": "tar.zst", "urls": ["https://a.test/extra.pkg.tar.zst"]}],
+        "sha256": "abc",
+        "strip_prefix": "base",
+        "urls": ["https://a.test/base.tar.zst"],
+    }, "filegroup()")
+    msys2 = PINS["dx_msys2"]["cells"]["windows_x86_64"]
+    return [
+        expect_equal("cell_fetch extracts each overlay over the cell after its archive", rctx.calls, [
+            ["download_and_extract", ["https://a.test/base.tar.zst"], "abc", "base", ""],
+            ["download_and_extract", ["https://a.test/extra.pkg.tar.zst"], "def", "", "tar.zst"],
+            ["file", "REPO.bazel"],
+            ["file", "BUILD.bazel"],
+        ]),
+        expect_equal("the pinned MSYS2 bash ships diffutils for cmp and diff", [o["urls"][0].rpartition("/")[2].partition("-")[0] for o in msys2.get("overlays", [])], ["diffutils"]),
+    ]
+
 def _deb_fake():
     calls = []
     present = {}
@@ -169,5 +212,5 @@ def repo_unit_tests(name):
             expect_equal("a jar pin with output is rejected", output_error("demo", "jar", "sub"), "demo: output is for archives only, not type jar"),
             expect_equal("an archive pin with output is accepted", output_error("demo", "zip", "sub"), ""),
             expect_equal("a file pin without output is accepted", output_error("demo", "file", ""), ""),
-        ] + _gem_extract_checks() + _fetch_pinned_checks() + _msys2_archive_checks() + _deb_closure_checks(),
+        ] + _gem_extract_checks() + _fetch_pinned_checks() + _msys2_archive_checks() + _cell_fetch_checks() + _deb_closure_checks(),
     )

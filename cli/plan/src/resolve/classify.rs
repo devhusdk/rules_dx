@@ -502,7 +502,7 @@ mod tests {
         assert_eq!(calls[0].1, workspace, "query runs in the workspace");
         let mut expected = strings(&["bazel", "--nohome_rc", "--nosystem_rc", "query"]);
         expected.extend(strings(&QUERY_FLAGS));
-        expected.push("kind('rule', deps(//...))".to_owned());
+        expected.push("kind('rule', //...)".to_owned());
         assert_eq!(calls[0].0, expected);
     }
 
@@ -605,7 +605,7 @@ mod tests {
         assert_eq!(calls.len(), 1);
         assert_eq!(
             calls[0].0.last().expect("expression"),
-            "kind('rule', deps(//...))"
+            "kind('rule', //...)"
         );
         assert_eq!(quote_label("//pkg:a\"b\\c"), "\"//pkg:a\\\"b\\\\c\"");
     }
@@ -628,7 +628,7 @@ mod tests {
         assert_eq!(calls.len(), 1, "one rule graph query covers every file");
         assert_eq!(
             calls[0].0.last().expect("expression"),
-            "kind('rule', deps(//...))"
+            "kind('rule', //...)"
         );
     }
 

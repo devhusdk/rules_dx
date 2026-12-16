@@ -36,6 +36,10 @@ const EXPRESSION: &str = "kind('rule', deps(//...))";
 
 const ROOT_EXPRESSION: &str = "kind('rule', deps(//... + @dx_prebuilt//...))";
 
+const MAIN_EXPRESSION: &str = "kind('rule', //...)";
+
+const MAIN_ROOT_EXPRESSION: &str = "kind('rule', //... + @dx_prebuilt//...)";
+
 const SOURCE_EDGES: [&str; 5] = [
     "aspect_hints",
     "beam",
@@ -134,10 +138,22 @@ fn expression(workspace: &Path) -> &'static str {
     }
 }
 
+fn main_expression(workspace: &Path) -> &'static str {
+    if dx_adopt::is_rules_dx_root(workspace) {
+        MAIN_ROOT_EXPRESSION
+    } else {
+        MAIN_EXPRESSION
+    }
+}
+
 pub(crate) fn query_argv(workspace: &Path, startup_options: &[String]) -> Vec<String> {
+    expression_argv(expression(workspace), startup_options)
+}
+
+fn expression_argv(expression: &str, startup_options: &[String]) -> Vec<String> {
     let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
     argv.extend(QUERY_FLAGS.iter().map(|flag| (*flag).to_owned()));
-    argv.push(expression(workspace).to_owned());
+    argv.push(expression.to_owned());
     argv
 }
 
@@ -149,21 +165,33 @@ pub(crate) fn packages_argv(argv: &[String], query_file: &Path) -> Vec<String> {
 }
 
 pub(crate) fn is_graph_query(argv: &[String]) -> bool {
-    let Some((last, flags)) = argv.split_last() else {
-        return false;
+    graph_expression(argv).is_some_and(|last| [EXPRESSION, ROOT_EXPRESSION].contains(&last))
+}
+
+/// Full graph query whose cached answer also answers the main repository graph query `argv`.
+pub(crate) fn full_graph_argv(argv: &[String]) -> Option<Vec<String>> {
+    let full = match graph_expression(argv)? {
+        MAIN_EXPRESSION => EXPRESSION,
+        MAIN_ROOT_EXPRESSION => ROOT_EXPRESSION,
+        _ => return None,
     };
-    let Some(head_len) = flags.len().checked_sub(QUERY_FLAGS.len()) else {
-        return false;
-    };
+    let mut argv = argv.to_vec();
+    full.clone_into(argv.last_mut()?);
+    Some(argv)
+}
+
+fn graph_expression(argv: &[String]) -> Option<&str> {
+    let (last, flags) = argv.split_last()?;
+    let head_len = flags.len().checked_sub(QUERY_FLAGS.len())?;
     let (head, have) = flags.split_at(head_len);
-    [EXPRESSION, ROOT_EXPRESSION].contains(&last.as_str())
-        && have
-            .iter()
-            .zip(QUERY_FLAGS)
-            .all(|(have, want)| have == want)
+    let query = have
+        .iter()
+        .zip(QUERY_FLAGS)
+        .all(|(have, want)| have == want)
         && head
             .iter()
             .skip(1)
             .find(|arg| !arg.starts_with('-'))
-            .is_some_and(|verb| verb == SettinglessVerb::Query.name())
+            .is_some_and(|verb| verb == SettinglessVerb::Query.name());
+    query.then_some(last.as_str())
 }

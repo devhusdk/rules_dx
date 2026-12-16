@@ -69,7 +69,7 @@ pub fn bound_config_files(
             true
         } else {
             if graph.is_none() {
-                match RuleGraph::load(workspace, runner, startup_options) {
+                match RuleGraph::load_main(workspace, runner, startup_options) {
                     Ok(loaded) => graph = Some(loaded),
                     Err(_) => return Vec::new(),
                 }

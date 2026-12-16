@@ -140,7 +140,7 @@ fn expand(
     }
     let mut targets = classified.labels;
     if !classified.files.is_empty() {
-        let graph = RuleGraph::load(workspace, runner, startup_options)?;
+        let graph = RuleGraph::load_main(workspace, runner, startup_options)?;
         targets.extend(owners_in_graph(&classified.files, &graph)?);
     }
     targets.extend(classified.patterns);
@@ -218,7 +218,9 @@ mod tests {
             let (code, stdout) =
                 if expression.contains("rdeps(//...") || expression.contains("@@android") {
                     (7i32, String::new())
-                } else if expression == "kind('rule', deps(//...))" {
+                } else if ["kind('rule', deps(//...))", "kind('rule', //...)"]
+                    .contains(&expression.as_str())
+                {
                     (
                         0i32,
                         graph_stdout(&[
@@ -397,7 +399,7 @@ mod tests {
         assert_eq!(got.scope, Scope::ResolvedOwners(strings(&["//pkg:lib"])));
         assert_eq!(
             *query.expressions.borrow(),
-            strings(&["kind('rule', deps(//...))"])
+            strings(&["kind('rule', //...)"])
         );
     }
 

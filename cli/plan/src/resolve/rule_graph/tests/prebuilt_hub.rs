@@ -1,5 +1,8 @@
 use super::Answer;
-use crate::resolve::rule_graph::{EXPRESSION, ROOT_EXPRESSION, RuleGraph, is_graph_query};
+use crate::resolve::rule_graph::{
+    EXPRESSION, MAIN_EXPRESSION, MAIN_ROOT_EXPRESSION, ROOT_EXPRESSION, RuleGraph, full_graph_argv,
+    is_graph_query,
+};
 use core::cell::RefCell;
 use dx_testing::cli::{graph_rule_of_kind, graph_stdout, strings};
 
@@ -149,4 +152,43 @@ fn a_consumer_neither_queries_nor_follows_the_dx_prebuilt_hub() {
         Vec::<String>::new()
     );
     assert_eq!(graph.affected(&strings(&[HUB_DX])), ["//app:t"]);
+}
+
+#[test]
+fn the_main_graph_queries_main_rules_and_names_its_full_graph() {
+    for (module, main, full) in [
+        (
+            "module(name = \"rules_dx\")\n",
+            MAIN_ROOT_EXPRESSION,
+            ROOT_EXPRESSION,
+        ),
+        ("module(name = \"w\")\n", MAIN_EXPRESSION, EXPRESSION),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-rule-graph-main-");
+        dx_test_scratch::write(scratch.path(), "MODULE.bazel", module).expect("MODULE.bazel");
+        let answer = Answer {
+            code: Some(0i32),
+            stdout: graph_stdout(&[graph_rule_of_kind(
+                "//app:lib",
+                "py_library",
+                &["//app:a.py"],
+                &[],
+            )])
+            .into_bytes(),
+            argv: RefCell::new(Vec::new()),
+        };
+        let graph = RuleGraph::load_main(scratch.path(), &answer, &[]).expect("graph");
+        assert_eq!(graph.file_owners(&strings(&["//app:a.py"])), ["//app:lib"]);
+        let argv = answer.argv.borrow()[0].clone();
+        assert_eq!(argv.last().map(String::as_str), Some(main));
+        assert!(!is_graph_query(&argv), "{argv:?}");
+        let named = full_graph_argv(&argv).expect("a main graph query");
+        assert!(is_graph_query(&named), "{named:?}");
+        assert_eq!(named.last().map(String::as_str), Some(full));
+        assert_eq!(
+            named.split_last().map(|(_, head)| head),
+            argv.split_last().map(|(_, head)| head)
+        );
+        assert_eq!(full_graph_argv(&named), None);
+    }
 }

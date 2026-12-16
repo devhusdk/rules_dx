@@ -25,7 +25,7 @@ rust_test(
     srcs = ["sancov_launcher_test.rs"],
     data = [
         "sources.txt",
-        ":sancov_subject_test",
+        ":sancov_subject_test_upstream",
         "//cli/runtime:dx_runtime",
         "@llvm//tools:llvm-symbolizer",
     ],
@@ -33,7 +33,7 @@ rust_test(
         "DX_LLVM_SYMBOLIZER": "$(rlocationpath @llvm//tools:llvm-symbolizer)",
         "DX_RUNTIME": "$(rootpath //cli/runtime:dx_runtime)",
         "DX_SANCOV_SOURCES": "$(rlocationpath sources.txt)",
-        "DX_SANCOV_UPSTREAM": "$(rlocationpath :sancov_subject_test)",
+        "DX_SANCOV_UPSTREAM": "$(rlocationpath :sancov_subject_test_upstream)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [

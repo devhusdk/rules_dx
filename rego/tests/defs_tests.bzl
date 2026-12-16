@@ -5,7 +5,7 @@ load("//core:owns_class_test.bzl", "owns_class_test")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//rego/private:providers.bzl", "RegoInfo")
-load("//tools/testing:analysis_actions.bzl", "sole_file_write")
+load("//tools/testing:analysis_actions.bzl", "file_writes_named")
 
 owns_rego_class_test = owns_class_test("rego", ["app.rego"])
 
@@ -28,7 +28,9 @@ test_sources_test = target_test(_test_sources_impl)
 def _test_descriptor_impl(env, target):
     manifest = target[OutputGroupInfo].rego_test_manifest.to_list()[0]
     asserts.true(env, manifest.basename.endswith("_rego_test.manifest"))
-    content = sole_file_write(env)
+    writes = file_writes_named(env, manifest.basename)
+    asserts.equals(env, 1, len(writes), "expected one FileWrite of " + manifest.basename)
+    content = writes[0].content if writes else ""
     asserts.true(env, "\trego/tests/fixtures/policy/data.json\n" in content)
     asserts.true(env, "\trego/tests/fixtures/policy/lib/lib.rego\n" in content)
     asserts.true(env, "\trego/tests/fixtures/policy/app/app_test.rego\n" in content)

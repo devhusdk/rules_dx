@@ -2,11 +2,13 @@
 
 use core::cell::RefCell;
 use core::fmt::Write as _;
+use std::collections::HashMap;
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
 use std::time::UNIX_EPOCH;
 
 use dx_path::host::Os;
@@ -87,14 +89,18 @@ pub fn environment(workspace: &Path, startup: &[String], host: &Host) -> Option<
     let bazel = host
         .var("PATH")
         .and_then(|path| find_command_in(OsStr::new(&path), "bazel", Os::host()));
-    for (name, binary) in [("bazel", bazel), ("dx", host.exe.clone())] {
-        writeln!(
-            text,
-            "{name} {}",
-            binary.as_deref().map_or_else(String::new, stat)
-        )
-        .ok()?;
-    }
+    writeln!(
+        text,
+        "bazel {}",
+        bazel.as_deref().map_or_else(String::new, stat)
+    )
+    .ok()?;
+    writeln!(
+        text,
+        "dx {}",
+        host.exe.as_deref().map_or_else(String::new, executable)
+    )
+    .ok()?;
     Some(dx_digest::sha256_hex(text.as_bytes()))
 }
 
@@ -157,6 +163,25 @@ fn stat(path: &Path) -> String {
     format!("{} {} {nanos}", path.display(), meta.len())
 }
 
+fn executable(path: &Path) -> String {
+    static DIGESTS: LazyLock<Mutex<HashMap<String, String>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+    let stamp = stat(path);
+    if let Some(digest) = DIGESTS
+        .lock()
+        .ok()
+        .and_then(|digests| digests.get(&stamp).cloned())
+    {
+        return digest;
+    }
+    let digest = dx_digest::blake3_file(path)
+        .map_or_else(|_| String::from("?"), |raw| dx_digest::to_hex(&raw));
+    if let Ok(mut digests) = DIGESTS.lock() {
+        drop(digests.insert(stamp, digest.clone()));
+    }
+    digest
+}
+
 fn shown(workspace: &Path, path: &Path) -> String {
     path.strip_prefix(workspace).map_or_else(
         |_| path.display().to_string(),
@@ -207,6 +232,10 @@ mod tests {
         }
 
         fn key_in(&self, workspace: &Path, vars: &[(&str, &str)]) -> String {
+            self.key_running(workspace, vars, &self.bin.path().join("dx"))
+        }
+
+        fn key_running(&self, workspace: &Path, vars: &[(&str, &str)], exe: &Path) -> String {
             let mut all: Vec<(String, String)> =
                 [("HOME", self.home.path()), ("PATH", self.bin.path())]
                     .iter()
@@ -220,7 +249,7 @@ mod tests {
                 "--bazelrc={}",
                 self.outside.path().join("extra.rc").display()
             )];
-            let host = Host::new(all, Some(self.bin.path().join("dx")));
+            let host = Host::new(all, Some(exe.to_path_buf()));
             environment(workspace, &startup, &host).unwrap()
         }
 
@@ -302,6 +331,25 @@ mod tests {
         assert_eq!(fixture.key_in(other.path(), &[]), fixture.key(&[]));
         write(other.path(), "user.bazelrc", "build -c opt\n").unwrap();
         assert_ne!(fixture.key_in(other.path(), &[]), fixture.key(&[]));
+    }
+
+    #[test]
+    fn worktrees_running_the_same_dx_build_share_a_key() {
+        let fixture = Fixture::new();
+        let base = fixture.key(&[]);
+        let workspace = fixture.workspace.path();
+        let same = dx_test_scratch::tempdir("dx-plan-stamp-key-");
+        write(same.path(), "dx", "dx 1\n").unwrap();
+        assert_eq!(
+            fixture.key_running(workspace, &[], &same.path().join("dx")),
+            base
+        );
+        let other = dx_test_scratch::tempdir("dx-plan-stamp-key-");
+        write(other.path(), "dx", "dx 2\n").unwrap();
+        assert_ne!(
+            fixture.key_running(workspace, &[], &other.path().join("dx")),
+            base
+        );
     }
 
     #[test]

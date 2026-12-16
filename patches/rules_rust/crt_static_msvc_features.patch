@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/rules_rust#PENDING
+Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
 --- a/rust/private/rust.bzl
 +++ b/rust/private/rust.bzl
 @@ -14,6 +14,7 @@

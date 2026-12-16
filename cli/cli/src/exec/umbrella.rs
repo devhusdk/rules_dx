@@ -52,6 +52,7 @@ const RERUN_GENERATE: &str = "rerun/generate";
 const SHARED_BUILD: &str = "build";
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SARIF_VERSION: &str = "2.1.0";
+const ANALYSIS_KEEPING_HEAP_BYTES: u64 = 16_000_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PhaseState {
@@ -990,9 +991,43 @@ fn announce_report(
     Ok(())
 }
 
-fn umbrella_request(invocation: &Invocation) -> Result<UmbrellaRequest, dx_error::DxError> {
+pub(crate) fn heap_keeps_analysis(
+    query: &dyn QueryRunner,
+    workspace: &Path,
+    startup: &[String],
+) -> bool {
+    let mut argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Info, startup);
+    argv.push("max-heap-size".to_owned());
+    query
+        .run_info(&argv, workspace)
+        .ok()
+        .filter(|result| result.code == Some(0i32))
+        .and_then(|result| bazel_bytes(String::from_utf8_lossy(&result.stdout).trim()))
+        .is_some_and(|bytes| bytes >= ANALYSIS_KEEPING_HEAP_BYTES)
+}
+
+fn bazel_bytes(text: &str) -> Option<u64> {
+    let (digits, scale) = [
+        ("GB", 1_000_000_000u64),
+        ("MB", 1_000_000),
+        ("KB", 1_000),
+        ("B", 1),
+    ]
+    .into_iter()
+    .find_map(|(unit, scale)| text.strip_suffix(unit).map(|digits| (digits, scale)))?;
+    digits.parse::<u64>().ok()?.checked_mul(scale)
+}
+
+fn umbrella_request(
+    invocation: &Invocation,
+    query: &dyn QueryRunner,
+    workspace: &Path,
+) -> Result<UmbrellaRequest, dx_error::DxError> {
     let whole_repo = invocation.targets.is_empty() || invocation.targets == ["//..."];
-    if invocation.is_affected_plan() || !whole_repo {
+    if invocation.is_affected_plan()
+        || !whole_repo
+        || heap_keeps_analysis(query, workspace, &invocation.bazel_startup_options)
+    {
         return invocation.umbrella_request();
     }
     let mut discarding = invocation.clone();
@@ -1003,7 +1038,7 @@ fn umbrella_request(invocation: &Invocation) -> Result<UmbrellaRequest, dx_error
 }
 
 pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
-    let mut request = match umbrella_request(invocation) {
+    let mut request = match umbrella_request(invocation, env.query_runner, env.workspace) {
         Ok(request) => request,
         Err(message) => {
             let Env {

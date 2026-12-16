@@ -1,10 +1,10 @@
 """Ruby toolchain pin, host, line-ending and contract tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("@rules_ruby//ruby/private:download.bzl", "is_reproducible")
+load("@rules_ruby//ruby/private:download.bzl", "install_via_rubyinstaller", "is_reproducible")
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/private:pins_data.bzl", "PINS")
+load("//core/private:pins_data.bzl", "DATA", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test", "target_test")
 
 _TOOLCHAIN_TYPE = "@rules_ruby//ruby:toolchain_type"
@@ -69,8 +69,45 @@ def ruby_gems_frozen_tests(name, size):
         size = size,
     )
 
+def _install_steps(platform):
+    steps = []
+
+    def download(block = True, **_options):
+        steps.append("download" if not block else "fetch_7z")
+        return struct(wait = lambda: steps.append("wait"))
+
+    def download_and_extract(**_options):
+        steps.append("fetch_7z")
+
+    def execute(_command, **_options):
+        steps.append("execute")
+        return struct(return_code = 0, stdout = "", stderr = "")
+
+    def path(_name):
+        return struct(readdir = lambda: [], get_child = lambda _child: struct(exists = True))
+
+    fake = struct(
+        name = "fake",
+        os = struct(name = "linux", arch = "amd64"),
+        read = lambda _label: json.encode({"cells": {"windows_x86_64": {"sha256": "abc", "strip_prefix": "msys64", "urls": ["https://a.test/msys2-base.tar.zst"]}}}),
+        report_progress = lambda _message: None,
+        download = download,
+        download_and_extract = download_and_extract,
+        extract = lambda **_options: steps.append("extract"),
+        execute = execute,
+        path = path,
+        delete = lambda _path: None,
+        rename = lambda _child, _to: None,
+        file = lambda *_args, **_options: None,
+    )
+    portable = DATA["dx_ruby"]["portable_ruby"]
+    install_via_rubyinstaller(fake, portable["version"], platform, portable["sha256"])
+    return steps
+
 def _checks():
     return [
+        expect_equal("x64 RubyInstaller downloads every archive before it unpacks one", _install_steps("x86_64_windows"), ["download"] * 4 + ["wait"] * 4 + ["extract"] * 4),
+        expect_equal("arm RubyInstaller downloads every archive before it unpacks one", _install_steps("arm64_windows"), ["download"] * 4 + ["wait"] * 4 + ["fetch_7z"] + ["extract"] * 3 + ["execute"]),
         expect_true("sorbet gems", all([c["type"] == "gem" for c in PINS["dx_sorbet"]["cells"].values() if "urls" in c])),
         expect_true("sorbet windows stub", "stub" in PINS["dx_sorbet"]["cells"]["windows_x86_64"]),
         expect_equal("reproducible pinned linux portable", _reproducible("3.4.12", platform = "x86_64_linux"), True),

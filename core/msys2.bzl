@@ -1,12 +1,15 @@
-"""Fetches the MSYS2 base archive that core/msys2/pins.json pins."""
-
-load(":fetch.bzl", "fetch_pin")
+"""Names the MSYS2 base archive that core/msys2/pins.json pins."""
 
 visibility("public")
 
 _PINS = Label("//core/msys2:pins.json")
 
-def msys2_fetch(rctx, output):
-    """Unpacks the pinned MSYS2 base archive into output, reading the pin at fetch time."""
+def msys2_archive(rctx):
+    """Returns the pinned MSYS2 base archive as urls, sha256, strip_prefix and canonical_id, reading the pin at fetch time."""
     cell = json.decode(rctx.read(_PINS))["cells"]["windows_x86_64"]
-    fetch_pin(rctx, cell, output = output, strip_prefix = cell["strip_prefix"])
+    return struct(
+        urls = cell["urls"],
+        sha256 = cell["sha256"],
+        strip_prefix = cell["strip_prefix"],
+        canonical_id = " ".join(cell["urls"]),
+    )

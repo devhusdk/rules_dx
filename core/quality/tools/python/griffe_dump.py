@@ -286,9 +286,11 @@ def dump(root: str, package: str, docstyle: str) -> str:
 
 
 def _relativize(value: object, prefix: str) -> object:
-    """Return value with the working directory prefix stripped from every string."""
+    """Return value with every path under the working directory made relative and POSIX."""
     if isinstance(value, str):
-        return value.removeprefix(prefix)
+        if value.startswith(prefix):
+            return pathlib.PurePath(value.removeprefix(prefix)).as_posix()
+        return value
     if isinstance(value, list):
         return [_relativize(item, prefix) for item in value]
     if isinstance(value, dict):

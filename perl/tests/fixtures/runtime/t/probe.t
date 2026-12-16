@@ -7,6 +7,7 @@ our $VERSION = '0.01';
 
 use Cwd qw(realpath);
 use English qw(-no_match_vars);
+use File::Compare qw(compare);
 
 use Test::More tests => 5;
 use DxProbe;
@@ -18,11 +19,17 @@ my $perl     = DxProbe::interpreter();
 unlike( $perl, qr{\A/(?:usr|bin|opt)/}msx,
     "interpreter is not a host perl: $perl" );
 my $toolchain_perl = $runfiles->rlocation( $ENV{TOOLCHAIN_PERL} );
-is(
-    canonical($perl),
-    canonical($toolchain_perl),
-    "interpreter comes from the rules_perl toolchain: $perl"
-);
+if ( $OSNAME eq 'MSWin32' ) {
+    is( compare( $perl, $toolchain_perl ), 0,
+        "interpreter is the rules_perl toolchain's runfiles copy: $perl" );
+}
+else {
+    is(
+        realpath($perl),
+        realpath($toolchain_perl),
+        "interpreter comes from the rules_perl toolchain: $perl"
+    );
+}
 
 SKIP: {
     if ( $OSNAME eq 'MSWin32' ) {
@@ -41,15 +48,5 @@ is(
     "Hello from dx perl\n",
     'data.txt resolves through runfiles'
 );
-
-sub canonical {
-    my ($path) = @_;
-    my $real = realpath($path);
-    if ( $OSNAME eq 'MSWin32' ) {
-        $real =~ tr{\\}{/};
-        $real = lc $real;
-    }
-    return $real;
-}
 
 1;

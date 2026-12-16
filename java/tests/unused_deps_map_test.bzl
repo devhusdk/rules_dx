@@ -1,39 +1,50 @@
 """A test that the JVM dependency map does not depend on the output configuration."""
 
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("//core/private/testing:defs.bzl", "starlark_test")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
 
 _COMPILATION_MODE = "//command_line_option:compilation_mode"
 
-def _split_impl(_settings, _attr):
-    return {
-        "first": {_COMPILATION_MODE: "fastbuild"},
-        "second": {_COMPILATION_MODE: "dbg"},
-    }
+def _mode_impl(_settings, attr):
+    return {_COMPILATION_MODE: attr.compilation_mode}
 
-_split = transition(
-    implementation = _split_impl,
+_mode = transition(
+    implementation = _mode_impl,
     inputs = [],
     outputs = [_COMPILATION_MODE],
 )
 
-def _impl(ctx):
-    maps = []
-    for variant in ("first", "second"):
-        copy = ctx.actions.declare_file("%s_%s.jsonl" % (ctx.label.name, variant))
-        ctx.actions.symlink(output = copy, target_file = ctx.split_attr.target[variant][JvmCheckInfo].unused_deps[0])
-        maps.append(copy)
-    script = ctx.actions.declare_file(ctx.label.name + ".sh")
-    ctx.actions.write(script, """#!/bin/sh
-set -eu
-cd "$TEST_SRCDIR/${{TEST_WORKSPACE:-_main}}"
-test -s {first}
-diff {first} {second}
-""".format(first = maps[0].short_path, second = maps[1].short_path), is_executable = True)
-    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(files = maps))]
+def _map_impl(ctx):
+    copy = ctx.actions.declare_file(ctx.label.name + ".jsonl")
+    ctx.actions.symlink(output = copy, target_file = ctx.attr.target[0][JvmCheckInfo].unused_deps[0])
+    return [DefaultInfo(files = depset([copy]))]
 
-unused_deps_map_test = rule(
-    implementation = _impl,
-    doc = "Fails when the dependency map of a target differs between two configurations.",
-    test = True,
-    attrs = {"target": attr.label(mandatory = True, cfg = _split, aspects = [jvm_check_aspect], doc = "Java target whose dependency map is compared.")},
+_map = rule(
+    implementation = _map_impl,
+    doc = "The dependency map of a target built in one compilation mode.",
+    attrs = {
+        "compilation_mode": attr.string(mandatory = True, doc = "Compilation mode the target is built in."),
+        "target": attr.label(mandatory = True, cfg = _mode, aspects = [jvm_check_aspect], doc = "Java target whose dependency map is copied."),
+    },
 )
+
+def unused_deps_map_test(name, target, size = "small"):
+    """Declares a test that the dependency map of target is the same in fastbuild and dbg and lists a direct dep."""
+    for mode in ["fastbuild", "dbg"]:
+        _map(name = "%s_%s" % (name, mode), compilation_mode = mode, target = target, testonly = True)
+    starlark_test(
+        name = name + "_lists_deps",
+        file_checks = {":%s_fastbuild" % name: '"jars": ["'},
+        mode = "execution",
+        size = size,
+        testonly = True,
+    )
+    diff_test(
+        name = name + "_same",
+        file1 = ":%s_fastbuild" % name,
+        file2 = ":%s_dbg" % name,
+        size = size,
+        testonly = True,
+    )
+    native.test_suite(name = name, tests = [name + "_lists_deps", name + "_same"])

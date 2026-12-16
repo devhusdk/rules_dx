@@ -21,10 +21,26 @@ fn beside_log(suffix: &str) -> Option<String> {
     var("FAKE_LOG").map(|log| format!("{log}{suffix}"))
 }
 
+#[cfg(unix)]
+fn cancel_arg() -> Option<String> {
+    var("FAKE_CANCEL").map(|signo| {
+        format!(
+            "--signal-group-of={}:{signo}",
+            std::os::unix::process::parent_id()
+        )
+    })
+}
+
+#[cfg(not(unix))]
+fn cancel_arg() -> Option<String> {
+    None
+}
+
 fn started_args() -> Vec<String> {
     beside_log(".started")
         .map(|path| format!("--started={path}"))
         .into_iter()
+        .chain(cancel_arg())
         .collect()
 }
 

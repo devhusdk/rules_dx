@@ -12,27 +12,29 @@ use std::sync::mpsc;
 use std::sync::mpsc::RecvTimeoutError;
 
 fn run_cancelled(consumer: &Consumer, args: &[&str], env: &[(&str, &str)], signo: i32) -> Outcome {
-    let started = consumer.base.join("bazel.log.started");
-    dx_atomic_fs::discard_file(&started);
     let child = consumer
         .command(args, env, true)
+        .env("FAKE_CANCEL", signo.to_string())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0)
         .spawn()
         .expect("dx starts");
-    let reached = dx_test_wait::path_appears(&started, Duration::from_secs(20));
-    assert!(reached.is_ok(), "bazel never started: {reached:?}");
     let pgid = i32::try_from(child.id()).expect("pid fits i32");
-    process::signal(pgid.saturating_neg(), signo).expect("signal delivered");
     let output = child.wait_with_output().expect("dx stops");
     drop(process::signal(pgid.saturating_neg(), SIGKILL));
-    Outcome {
+    let outcome = Outcome {
         bazel: consumer.bazel_calls(),
         err: String::from_utf8_lossy(&output.stderr).into_owned(),
         out: String::from_utf8(output.stdout).expect("stdout"),
         status: output.status,
-    }
+    };
+    assert!(
+        consumer.base.join("bazel.log.started").exists(),
+        "bazel never started: {}",
+        outcome.context()
+    );
+    outcome
 }
 
 fn run_closed_stdout(consumer: &Consumer, args: &[&str], env: &[(&str, &str)]) -> Outcome {

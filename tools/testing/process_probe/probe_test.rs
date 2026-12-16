@@ -91,6 +91,7 @@ mod tests {
             "--descendant-alive-lock",
             "--descendant-gate",
             "--raise-signal",
+            "--signal-group-of",
             "--count-sigint",
             "--ctrl-c-console",
             "--ignore-console-ctrl",
@@ -397,6 +398,23 @@ mod tests {
         let run = run(&["--raise-signal=15"]);
         assert_eq!(run.status.code(), None);
         assert_eq!(run.status.signal(), Some(15i32));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_group_signal_reaches_the_named_process_group() {
+        use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+        let mut target = Probe(
+            Command::new(probe())
+                .arg("--sleep-ms=30000")
+                .process_group(0)
+                .spawn()
+                .expect("target starts"),
+        );
+        let run = run(&[&format!("--signal-group-of={}:15", target.0.id())]);
+        assert_exit_code(&run, 0);
+        let status = target.0.wait().expect("target ends");
+        assert_eq!(status.signal(), Some(15i32));
     }
 
     #[cfg(unix)]

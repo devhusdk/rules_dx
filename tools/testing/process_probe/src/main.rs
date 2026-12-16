@@ -53,6 +53,7 @@ Usage: process_probe [options]
                                 holding PATH; wait until it is held
   --descendant-gate=PATH        end the descendant's sleep early once PATH exists
   --raise-signal=N              die by signal N (unix only)
+  --signal-group-of=PID:N       after --started, send signal N to PID's process group (unix only)
   --descendant-count-sigint=PATH  the descendant appends one byte to PATH per SIGINT (unix only)
   --count-sigint=PATH           append one byte to PATH per SIGINT instead of dying (unix only)
   --stop-marker=PATH            append one byte to PATH when SIGTSTP arrives, then stop (unix only)
@@ -110,6 +111,7 @@ const VALUE_FLAGS: &[&str] = &[
     "--nested-server-lock",
     "--descendant-gate",
     "--raise-signal",
+    "--signal-group-of",
     "--count-sigint",
     "--descendant-count-sigint",
     "--stop-marker",
@@ -165,6 +167,7 @@ struct Plan {
     print_env_all: bool,
     print_exe: bool,
     raise_signal: Option<i32>,
+    signal_group_of: Option<(i32, i32)>,
     require_foreground: bool,
     required: Vec<(String, Option<String>)>,
     sleep: Duration,
@@ -274,6 +277,12 @@ fn parse(args: &[String]) -> Result<Plan, String> {
             "--descendant-gate" => plan.descendant_gate = Some(non_empty(value, flag, "a path")?),
             "--ctrl-c-console" => plan.ctrl_c_console = Some(count(value, flag)?),
             "--raise-signal" => plan.raise_signal = Some(count(value, flag)?),
+            "--signal-group-of" => {
+                let (pid, signo) = value
+                    .split_once(':')
+                    .ok_or_else(|| format!("{flag} needs PID:N, got {value}"))?;
+                plan.signal_group_of = Some((count(pid, flag)?, count(signo, flag)?));
+            }
             "--descendant-count-sigint" => {
                 plan.descendant_count_sigint = Some(non_empty(value, flag, "a path")?);
             }
@@ -547,6 +556,22 @@ fn write_started(plan: &Plan) -> Result<(), Failure> {
     }
 }
 
+#[cfg(unix)]
+fn signal_group_of(plan: &Plan) -> Result<(), Failure> {
+    use dx_os_sys::process;
+    let Some((pid, signo)) = plan.signal_group_of else {
+        return Ok(());
+    };
+    process::group_of(pid)
+        .and_then(|group| process::signal(group.saturating_neg(), signo))
+        .map_err(|error| {
+            fail(
+                EXIT_OUTPUT,
+                &format!("cannot signal the group of {pid}: {error}"),
+            )
+        })
+}
+
 fn sleep_until_gate(plan: &Plan) {
     let Some(gate) = plan.gate.as_ref() else {
         thread::sleep(plan.sleep);
@@ -739,6 +764,10 @@ fn apply_signal_flags(plan: &Plan) -> Result<(), Failure> {
     if plan.raise_signal.is_some() {
         return Err(fail(EXIT_USAGE, "--raise-signal needs unix"));
     }
+    #[cfg(not(unix))]
+    if plan.signal_group_of.is_some() {
+        return Err(fail(EXIT_USAGE, "--signal-group-of needs unix"));
+    }
     Ok(())
 }
 
@@ -839,6 +868,8 @@ fn run() -> Result<i32, Failure> {
         plan.exit_code
     };
     write_started(&plan)?;
+    #[cfg(unix)]
+    signal_group_of(&plan)?;
     if !plan.sleep.is_zero() {
         sleep_until_gate(&plan);
     }
@@ -887,7 +918,13 @@ mod tests {
 
     #[test]
     fn a_malformed_value_is_rejected() {
-        for arg in ["--exit-code=abc", "--exit-code=256", "--sleep-ms=-1"] {
+        for arg in [
+            "--exit-code=abc",
+            "--exit-code=256",
+            "--sleep-ms=-1",
+            "--signal-group-of=7",
+            "--signal-group-of=7:x",
+        ] {
             assert!(!rejected(arg).is_empty(), "{arg}");
         }
         assert!(rejected("--nope=1").contains("unknown flag --nope"));

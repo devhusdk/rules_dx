@@ -1,0 +1,212 @@
+Upstream: hermeticbuild/hermetic-llvm#1069
+hermeticbuild/hermetic-llvm#1069 is stacked on hermeticbuild/hermetic-llvm#1022; this patch targets the rules_dx form of runtime_configuration.bzl.
+
+diff --git a/tests/runtime_consumers/BUILD.bazel b/tests/runtime_consumers/BUILD.bazel
+index 8cb5eae..bcb7509 100644
+--- a/tests/runtime_consumers/BUILD.bazel
++++ b/tests/runtime_consumers/BUILD.bazel
+@@ -1,4 +1,15 @@
+-load(":runtime_consumers_test.bzl", "consumer_roots", "runtime_bin_dir_probe", "runtime_consumers_test", "runtime_crt_probe", "runtime_msvc_crt_test")
++load(
++    ":runtime_consumers_test.bzl",
++    "consumer_roots",
++    "runtime_bin_dir_probe",
++    "runtime_consumers_test",
++    "runtime_crt_probe",
++    "runtime_macos_minimum_os_probe",
++    "runtime_macos_minimum_os_test",
++    "runtime_msvc_crt_test",
++    "runtime_other_os_crt_test",
++    "runtime_other_os_macos_minimum_os_test",
++)
+ 
+ runtime_bin_dir_probe(name = "runtime_probe")
+ 
+@@ -25,3 +36,23 @@ runtime_msvc_crt_test(
+     name = "runtime_msvc_crt_test",
+     target_under_test = ":crt_probe",
+ )
++
++runtime_other_os_crt_test(
++    name = "runtime_other_os_crt_test",
++    target_under_test = ":crt_probe",
++)
++
++runtime_macos_minimum_os_probe(
++    name = "macos_minimum_os_probe",
++    tags = ["manual"],
++)
++
++runtime_macos_minimum_os_test(
++    name = "runtime_macos_minimum_os_test",
++    target_under_test = ":macos_minimum_os_probe",
++)
++
++runtime_other_os_macos_minimum_os_test(
++    name = "runtime_other_os_macos_minimum_os_test",
++    target_under_test = ":macos_minimum_os_probe",
++)
+diff --git a/tests/runtime_consumers/runtime_consumers_test.bzl b/tests/runtime_consumers/runtime_consumers_test.bzl
+index 60e51ae..6ff7823 100644
+--- a/tests/runtime_consumers/runtime_consumers_test.bzl
++++ b/tests/runtime_consumers/runtime_consumers_test.bzl
+@@ -1,4 +1,4 @@
+-"""Tests that the target and the exec consumers of a platform share each runtime, built with the consumer MSVC CRT."""
++"""Tests that the target and the exec consumers of a platform share each runtime, built with the MSVC CRT and macOS minimum of a consumer of that OS."""
+ 
+ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+ load("@with_cfg.bzl", "with_cfg")
+@@ -92,5 +92,56 @@ runtime_msvc_crt_test = analysistest.make(
+     _runtime_msvc_crt_test_impl,
+     config_settings = {
+         "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"],
++        "//command_line_option:platforms": str(Label("//platforms:windows_x86_64_msvc")),
+     },
+ )
++
++def _runtime_other_os_crt_test_impl(ctx):
++    env = analysistest.begin(ctx)
++    files = analysistest.target_under_test(env)[DefaultInfo].files.to_list()
++    asserts.equals(env, ["dynamic_crt"], [file.basename.split(".")[-2] for file in files])
++    return analysistest.end(env)
++
++runtime_other_os_crt_test = analysistest.make(
++    _runtime_other_os_crt_test_impl,
++    config_settings = {
++        "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"],
++        "//command_line_option:platforms": str(Label("//platforms:linux_x86_64")),
++    },
++)
++
++def _macos_minimum_os_probe_impl(ctx):
++    value = ctx.fragments.apple.macos_minimum_os_flag
++    out = ctx.actions.declare_file("{}.{}.txt".format(ctx.label.name, str(value).replace(".", "_") if value != None else "none"))
++    ctx.actions.write(out, "")
++    return [DefaultInfo(files = depset([out]))]
++
++_macos_minimum_os_probe = rule(
++    implementation = _macos_minimum_os_probe_impl,
++    fragments = ["apple"],
++)
++
++_runtime_macos_minimum_os_probe, _runtime_macos_minimum_os_probe_internal = configure_builder_for_runtimes(
++    with_cfg(_macos_minimum_os_probe),
++    "stage1",
++).build()
++
++runtime_macos_minimum_os_probe = runtime_target(_runtime_macos_minimum_os_probe)
++
++def _macos_minimum_os_test(expected, platform):
++    def _impl(ctx):
++        env = analysistest.begin(ctx)
++        files = analysistest.target_under_test(env)[DefaultInfo].files.to_list()
++        asserts.equals(env, [expected], [file.basename.split(".")[-2] for file in files])
++        return analysistest.end(env)
++
++    return analysistest.make(
++        _impl,
++        config_settings = {
++            "//command_line_option:macos_minimum_os": "14.0",
++            "//command_line_option:platforms": str(Label(platform)),
++        },
++    )
++
++runtime_macos_minimum_os_test = _macos_minimum_os_test("14_0", "//platforms:macos_aarch64")
++runtime_other_os_macos_minimum_os_test = _macos_minimum_os_test("none", "//platforms:linux_x86_64")
+diff --git a/tests/runtime_reset/BUILD.bazel b/tests/runtime_reset/BUILD.bazel
+index b7b8553..048380e 100644
+--- a/tests/runtime_reset/BUILD.bazel
++++ b/tests/runtime_reset/BUILD.bazel
+@@ -2,6 +2,9 @@ load(":runtime_reset_test.bzl", "bin_dir_probe", "reset_roots", "runtime_bin_dir
+ 
+ bin_dir_probe(name = "probe")
+ 
++# The runtimes never read Xcode, so any label stands in for another Xcode config.
++filegroup(name = "xcodes")
++
+ runtime_bin_dir_probe(name = "runtime_probe")
+ 
+ stage0_bin_dir_probe(
+diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/runtime_reset_test.bzl
+index 741c9c0..de441d0 100644
+--- a/tests/runtime_reset/runtime_reset_test.bzl
++++ b/tests/runtime_reset/runtime_reset_test.bzl
+@@ -48,6 +48,7 @@ def _plain_impl(_settings, _attr):
+         "//command_line_option:experimental_generate_llvm_lcov": False,
+         "//command_line_option:instrument_test_targets": False,
+         "//command_line_option:instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
++        "//command_line_option:xcode_version_config": str(Label("@bazel_tools//tools/cpp:host_xcodes")),
+         "//runtimes:linkmode": "static",
+         "@@rules_go+//go/config:race": False,
+         "@@rules_go+//go/private/rules:original_race": "",
+@@ -60,6 +61,7 @@ def _instrumented_impl(_settings, _attr):
+         "//command_line_option:experimental_generate_llvm_lcov": True,
+         "//command_line_option:instrument_test_targets": True,
+         "//command_line_option:instrumentation_filter": "^//tests[/:]",
++        "//command_line_option:xcode_version_config": str(Label("//tests/runtime_reset:xcodes")),
+         "//runtimes:linkmode": "dynamic",
+         "@@rules_go+//go/config:race": True,
+         "@@rules_go+//go/private/rules:original_race": "false",
+@@ -71,6 +73,7 @@ _OUTPUTS = [
+     "//command_line_option:experimental_generate_llvm_lcov",
+     "//command_line_option:instrument_test_targets",
+     "//command_line_option:instrumentation_filter",
++    "//command_line_option:xcode_version_config",
+     "//runtimes:linkmode",
+     "@@rules_go+//go/config:race",
+     "@@rules_go+//go/private/rules:original_race",
+diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/runtime_configuration.bzl
+index 4364d90..cf2110e 100644
+--- a/toolchain/runtimes/runtime_configuration.bzl
++++ b/toolchain/runtimes/runtime_configuration.bzl
+@@ -34,12 +34,12 @@ def _platform(platform, host_platform):
+         return str(host_platform)
+     return str(Label("@platforms//host"))
+ 
+-def _record_consumer_impl(settings, _attr):
++def _record_consumer_impl(settings, attr):
+     host_platform = settings[_HOST_PLATFORM]
+     # The runtime resets these anyway, so its wrappers need not split on them.
+     result = runtime_reset_transition_settings() | {_CONSUMER: json.encode({
+-        "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if settings[_MACOS_MINIMUM_OS] != None else None,
+-        "msvc_crt": [feature for feature in settings[_FEATURES] if feature in _MSVC_CRT_FEATURES],
++        "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if attr.consumer_os == "macos" and settings[_MACOS_MINIMUM_OS] != None else None,
++        "msvc_crt": [feature for feature in settings[_FEATURES] if feature in _MSVC_CRT_FEATURES] if attr.consumer_os == "windows" else [],
+         "platforms": [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
+     })}
+ 
+@@ -104,6 +104,7 @@ _runtime_exec = rule(
+     cfg = _record_consumer,
+     attrs = {
+         "actual": attr.label(cfg = "exec", mandatory = True),
++        "consumer_os": attr.string(doc = "The consumer OS when it reads the macOS minimum or the MSVC CRT, else empty."),
+     },
+ )
+ 
+@@ -145,6 +146,13 @@ def _runtime_target(*, rule, name, visibility, tags, testonly, kwargs):
+     _runtime_exec(
+         name = name,
+         actual = ":" + name + ".restore",
++        # Resolved in the consumer configuration, so that consumers of other
++        # OSes share a runtime whatever macOS minimum or MSVC CRT they carry.
++        consumer_os = select({
++            "@platforms//os:macos": "macos",
++            "@platforms//os:windows": "windows",
++            "//conditions:default": "",
++        }),
+         visibility = visibility,
+         tags = tags,
+         testonly = testonly,
+diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtimes/with_cfg_runtimes_common.bzl
+index 575973a..8ae3d6d 100644
+--- a/toolchain/runtimes/with_cfg_runtimes_common.bzl
++++ b/toolchain/runtimes/with_cfg_runtimes_common.bzl
+@@ -23,6 +23,8 @@ RUNTIME_RESET_SETTINGS = {
+     # Go race mode only changes the Go compiles of the targets that set it.
+     Label("@@rules_go+//go/config:race"): False,
+     Label("@@rules_go+//go/private/rules:original_race"): "",
++    # The runtimes never read Xcode, so they keep the Bazel default.
++    "xcode_version_config": str(Label("@bazel_tools//tools/cpp:host_xcodes")),
+ } | DX_RUNTIME_RESET_SETTINGS
+ 
+ def runtime_reset_transition_settings():

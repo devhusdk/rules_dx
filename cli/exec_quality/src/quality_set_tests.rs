@@ -59,6 +59,18 @@ fn a_fresh_slot_carries_the_set_another_slot_of_its_pool_built() {
 }
 
 #[test]
+fn a_slot_keeps_the_pool_set_it_adopted_when_another_slot_builds_again() {
+    let pooled = pooled();
+    let known = known();
+    let (first, later) = (known[0].clone(), known[1..].join(","));
+    built(&pooled.other, &first);
+    assert_eq!(carried(&pooled.slot), Some(first.clone()));
+    built(&pooled.other, &later);
+    assert_eq!(carried(&pooled.slot), Some(first.clone()));
+    assert_eq!(read_set(&path(&pooled.slot)), Some(first));
+}
+
+#[test]
 fn a_slot_keeps_carrying_its_own_set_over_the_pool_set() {
     let pooled = pooled();
     let known = known();
@@ -74,4 +86,5 @@ fn a_pool_set_naming_a_family_this_dx_does_not_ship_is_not_carried() {
     let families = format!("{},not-a-family", known()[0]);
     built(&pooled.other, &families);
     assert_eq!(carried(&pooled.slot), None);
+    assert_eq!(read_set(&path(&pooled.slot)), None);
 }

@@ -32,7 +32,20 @@ fn pooled_set(workspace: &Path) -> Option<String> {
         .then_some(families)
 }
 
-/// Prepends the set of the last quality build of this checkout, or of its pool when it has none.
+fn adopt_pooled_set(workspace: &Path) -> Option<String> {
+    let families = pooled_set(workspace)?;
+    write_set(&path(workspace), &families);
+    Some(families)
+}
+
+fn write_set(file: &Path, families: &str) {
+    drop(dx_atomic_fs::write_scratch(
+        file,
+        format!("{families}\n").as_bytes(),
+    ));
+}
+
+/// Prepends the set of the last quality build of this checkout, or the pool set it adopts when it has none.
 #[inline]
 pub fn carry_remembered(invocation: &mut Invocation, workspace: &Path) {
     if !matches!(
@@ -41,7 +54,7 @@ pub fn carry_remembered(invocation: &mut Invocation, workspace: &Path) {
     ) {
         return;
     }
-    let Some(families) = read_set(&path(workspace)).or_else(|| pooled_set(workspace)) else {
+    let Some(families) = read_set(&path(workspace)).or_else(|| adopt_pooled_set(workspace)) else {
         return;
     };
     invocation
@@ -54,12 +67,11 @@ pub(crate) fn remember(workspace: &Path, argv: &[String]) {
     let Some(families) = argv.iter().rev().find_map(|arg| arg.strip_prefix(&prefix)) else {
         return;
     };
-    let text = format!("{families}\n");
     for file in [Some(path(workspace)), pool_path(workspace)]
         .into_iter()
         .flatten()
     {
-        drop(dx_atomic_fs::write_scratch(&file, text.as_bytes()));
+        write_set(&file, families);
     }
 }
 

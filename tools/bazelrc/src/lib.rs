@@ -256,7 +256,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 24] = [
+const RESOURCE_FLAGS: [Flag; 26] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -312,6 +312,14 @@ const RESOURCE_FLAGS: [Flag; 24] = [
     (
         "common --repo_contents_cache_gc_idle_delay=2m",
         "Collect the repository contents cache once the server has idled for 2 minutes.",
+    ),
+    (
+        "common --repo_contents_cache_gc_keep_recent=3h",
+        "Keep repository contents cache entries used in the last 3 hours, even above the size limit.",
+    ),
+    (
+        "common --repo_contents_cache_gc_min_free_space=50G",
+        "Collect the least recently used repository contents cache entries while the disk has under 50 GB free.",
     ),
     (
         "common --experimental_repo_contents_cache_read_only",
@@ -445,7 +453,7 @@ const CI_PERFORMANCE_FLAGS: [Flag; 9] = [
     ),
 ];
 
-const CI_RESOURCE_FLAGS: [Flag; 3] = [
+const CI_RESOURCE_FLAGS: [Flag; 5] = [
     (
         "common:ci --local_resources=cpu=HOST_CPUS",
         "Under --config=ci, schedule local actions on every CPU.",
@@ -457,6 +465,14 @@ const CI_RESOURCE_FLAGS: [Flag; 3] = [
     (
         "common:ci --repo_contents_cache_gc_max_age=60d",
         "Under --config=ci, drop repository contents cache entries unused for 60 days.",
+    ),
+    (
+        "common:ci --repo_contents_cache_gc_keep_recent=0",
+        "Under --config=ci, hold the repository contents cache to its size limit however recently its entries were used.",
+    ),
+    (
+        "common:ci --repo_contents_cache_gc_min_free_space=0",
+        "Under --config=ci, collect the repository contents cache by its size limit only, not by free disk space.",
     ),
 ];
 
@@ -894,6 +910,15 @@ mod tests {
     #[test]
     fn repo_contents_cache_is_collected_after_a_short_idle() {
         assert!(render("my_dx").contains("common --repo_contents_cache_gc_idle_delay=2m"));
+    }
+
+    #[test]
+    fn repo_contents_cache_keeps_recent_entries_above_a_free_space_floor() {
+        let flags = rendered_flag_lines(&render("my_dx"));
+        assert!(flags.contains("common --repo_contents_cache_gc_keep_recent=3h"));
+        assert!(flags.contains("common --repo_contents_cache_gc_min_free_space=50G"));
+        assert!(flags.contains("common:ci --repo_contents_cache_gc_keep_recent=0"));
+        assert!(flags.contains("common:ci --repo_contents_cache_gc_min_free_space=0"));
     }
 
     #[test]

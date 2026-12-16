@@ -238,7 +238,12 @@ contents, and the many small files of fetched repositories take a few more GiB
 on disk, so 80 GB of contents fill about 85 GiB. It also sets
 `--repo_contents_cache_gc_idle_delay=2m` and
 `--experimental_repository_cache_gc_idle_delay=2m`, so both caches are
-collected once the server has idled for 2 minutes. With
+collected once the server has idled for 2 minutes. The size limit keeps
+repository contents cache entries used in the last 3 hours
+(`--repo_contents_cache_gc_keep_recent=3h`), and while the disk has less than
+50 GB free, Bazel deletes the least recently used entries, recent ones
+included (`--repo_contents_cache_gc_min_free_space=50G`). Under
+`--config=ci`, both are off. With
 `--experimental_repo_contents_cache_read_only`, a fetched repository becomes
 read-only when it enters the repository contents cache, so a build cannot edit
 the shared copy through `external/`. A build step that writes into an external

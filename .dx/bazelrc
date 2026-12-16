@@ -265,6 +265,12 @@ common --repo_contents_cache_gc_max_size=80G
 # Collect the repository contents cache once the server has idled for 2 minutes.
 common --repo_contents_cache_gc_idle_delay=2m
 
+# Keep repository contents cache entries used in the last 3 hours, even above the size limit.
+common --repo_contents_cache_gc_keep_recent=3h
+
+# Collect the least recently used repository contents cache entries while the disk has under 50 GB free.
+common --repo_contents_cache_gc_min_free_space=50G
+
 # Make repos read-only once they enter the repository contents cache, so no build edits a shared copy.
 common --experimental_repo_contents_cache_read_only
 
@@ -303,6 +309,12 @@ common:ci --disk_cache=
 
 # Under --config=ci, drop repository contents cache entries unused for 60 days.
 common:ci --repo_contents_cache_gc_max_age=60d
+
+# Under --config=ci, hold the repository contents cache to its size limit however recently its entries were used.
+common:ci --repo_contents_cache_gc_keep_recent=0
+
+# Under --config=ci, collect the repository contents cache by its size limit only, not by free disk space.
+common:ci --repo_contents_cache_gc_min_free_space=0
 
 # Compiler warnings fail the build.
 common --@rules_dx//config:warnings_as_errors=true

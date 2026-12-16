@@ -19,6 +19,7 @@ load(":raw_crt_link_tests.bzl", "raw_crt_link_tests")
 load(":rust_clippy_tests.bzl", "rust_clippy_test_suite")
 load(":rustfmt_platform_tests.bzl", "rustfmt_platform_tests")
 load(":toolchain_tests.bzl", "toolchain_identity_tests")
+load(":unwind_table_tests.bzl", "unwind_table_tests")
 
 toolchain_identity_subject(
     name = "identity_under_test",
@@ -48,6 +49,7 @@ real_source_target(
         "rustfmt_platform_tests.bzl",
         "cross_lint_fixtures.bzl",
         "raw_crt_link_tests.bzl",
+        "unwind_table_tests.bzl",
     ],
     tags = ["corpus"],
 )
@@ -102,6 +104,11 @@ toolchain_identity_tests(
 
 cross_link_tests(
     name = "cross_link",
+    size = "small",
+)
+
+unwind_table_tests(
+    name = "unwind_tables",
     size = "small",
 )
 

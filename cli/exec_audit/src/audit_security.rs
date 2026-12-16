@@ -1,5 +1,4 @@
 use crate::advisory_live;
-use crate::advisory_live::load_advisories;
 use crate::audit_accept::VulnCandidate;
 use crate::audit_error::AuditError;
 use crate::audit_images;
@@ -20,6 +19,7 @@ use crate::audit_uncovered;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
 use dx_audit::advisory;
+use dx_audit::advisory_live::load_advisories;
 use dx_audit::exception;
 use dx_audit::exception::RiskException;
 use dx_audit::exception::SecurityPolicy;
@@ -211,8 +211,8 @@ fn collect_target(
     };
     let source = advisory::source_base();
     let base = source.as_deref();
-    let mut advisories =
-        load_advisories(workspace, &key, &label, today, offline, base).map_err(fail)?;
+    let mut advisories = load_advisories(workspace, &key, &label, today, offline, base)
+        .map_err(|error| fail(error.into()))?;
     advisories.append(
         &mut advisory_live::load_yanked(workspace, &key, &label, &packages, today, offline, base)
             .map_err(fail)?,

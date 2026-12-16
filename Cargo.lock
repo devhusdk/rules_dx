@@ -1688,8 +1688,10 @@ dependencies = [
  "serde-sarif",
  "serde_json",
  "spdx",
+ "tempfile",
  "thiserror 2.0.20",
  "toml",
+ "tracing",
  "url",
  "yaml_serde",
  "yarn-lock-parser",
@@ -1871,9 +1873,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "serde_json",
- "tempfile",
  "thiserror 2.0.20",
- "tracing",
 ]
 
 [[package]]

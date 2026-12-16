@@ -87,7 +87,6 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/adopt:dx_adopt",
-        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/dx_config",

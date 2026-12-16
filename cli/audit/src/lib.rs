@@ -14,6 +14,7 @@ use dx_process as _;
 
 pub mod advisory;
 pub mod advisory_fetch;
+pub mod advisory_live;
 pub mod backend;
 mod base;
 pub mod config_schema;

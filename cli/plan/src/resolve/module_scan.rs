@@ -8,6 +8,7 @@ use dx_module_bazel::{ModuleFile, include_rel};
 use dx_path::state::DX_DIR;
 
 use super::graph_cache::{Walked, data_lines, environment_line, input_lines, request_text, walk};
+use crate::plan::without_quality_set;
 
 /// Everything `bazel mod deps` can read, scanned once: graph inputs by content and other files
 /// by size and mtime, in the workspace and in every override directory the walk does not cover.
@@ -22,7 +23,7 @@ impl ModuleScan {
     #[inline]
     #[must_use]
     pub fn key(&self, argv: &[String]) -> Option<String> {
-        let mut text = request_text(argv);
+        let mut text = request_text(&without_quality_set(argv));
         text.push_str(self.body.as_deref()?);
         Some(dx_digest::sha256_hex(text.as_bytes()))
     }
@@ -291,6 +292,17 @@ mod tests {
         let was = key(&e2e, &[]).unwrap();
         write(scratch.path(), "cuda/tool.rs", "fn g() {}\n").unwrap();
         assert_eq!(key(&e2e, &[]).unwrap(), was, "code does not");
+    }
+
+    #[test]
+    fn the_quality_set_is_not_part_of_the_key() {
+        let scratch = outer();
+        let scan = ModuleScan::new(scratch.path(), &[], &[]);
+        let with = |flag: &str| scan.key(&strings(&["mod", flag, "deps"])).unwrap();
+        let rust = with("--repo_env=DX_QUALITY_SET=core,rust");
+        assert_eq!(with("--repo_env=DX_QUALITY_SET=core,starlark"), rust);
+        assert_eq!(scan.key(&strings(ARGV)).unwrap(), rust);
+        assert_ne!(with("--repo_env=OTHER=1"), rust);
     }
 
     #[test]

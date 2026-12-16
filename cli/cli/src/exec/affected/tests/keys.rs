@@ -61,6 +61,16 @@ fn uploading_to_the_cache_keeps_the_key() {
 }
 
 #[test]
+fn the_carried_quality_set_keeps_the_key() {
+    let main = key(&["--config=ci"]);
+    assert_eq!(
+        key(&["--repo_env=DX_QUALITY_SET=core,rust", "--config=ci"]),
+        main
+    );
+    assert_ne!(key(&["--repo_env=OTHER=1", "--config=ci"]), main);
+}
+
+#[test]
 fn a_flag_that_changes_outputs_changes_the_key() {
     let main = key(&["--config=ci"]);
     assert_ne!(key(&["--config=ci", "--compilation_mode=opt"]), main);

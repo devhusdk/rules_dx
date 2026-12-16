@@ -15,6 +15,7 @@ use super::rule_graph::{
 };
 use super::types::KEEP_GOING_PARTIAL;
 use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
+use crate::plan::{QUALITY_SET_ENV, without_quality_set};
 use dx_adopt::load_graph;
 use dx_path::state;
 use dx_path::state::DX_DIR;
@@ -33,6 +34,8 @@ use std::thread;
 const FORMAT: &str = "dx-rule-graph-v13";
 
 const KEEP: usize = 4;
+
+const QUALITY_REPO: &str = "dx_quality";
 
 static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -235,20 +238,34 @@ impl QueryRunner for PersistentGraphQuery<'_> {
             return Ok(result);
         }
         let reads = self.modules.drain();
-        let head = manifest(argv, cwd);
-        let key = head
-            .as_deref()
-            .map(|text| dx_digest::sha256_hex(text.as_bytes()));
+        let (head, key) = graph_head(argv, cwd).unzip();
         let cache = GraphCache::pooled_key(cwd, RULE_GRAPH, key);
         if let Some(body) = cache.read()
             && let Some(seed) = Seed::unpack(&body)
         {
-            let result = answer(seed.records.to_vec(), seed.failed);
-            *self.served.borrow_mut() = Some(ServedGraph {
-                body: Rc::from(body),
-                unchanged: false,
-            });
-            return Ok(result);
+            if head.as_deref() == Some(seed.manifest) {
+                let result = answer(seed.records.to_vec(), seed.failed);
+                *self.served.borrow_mut() = Some(ServedGraph {
+                    body: Rc::from(body),
+                    unchanged: false,
+                });
+                return Ok(result);
+            }
+            if let Some(head) = head.as_deref()
+                && let Some(result) = self.refresh_from(
+                    argv,
+                    cwd,
+                    head,
+                    &cache,
+                    Basis {
+                        seed: &seed,
+                        repos: None,
+                    },
+                    &reads,
+                )?
+            {
+                return Ok(result);
+            }
         }
         if let Some(head) = head.as_deref()
             && let Some(result) = self.refresh(argv, cwd, head, &cache, &reads)?
@@ -368,12 +385,34 @@ impl PersistentGraphQuery<'_> {
         let Some(seed) = offer.graph().and_then(Seed::unpack) else {
             return Ok(None);
         };
+        self.refresh_from(
+            argv,
+            cwd,
+            head,
+            cache,
+            Basis {
+                seed: &seed,
+                repos: offer.repos.as_ref(),
+            },
+            reads,
+        )
+    }
+
+    fn refresh_from(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        head: &str,
+        cache: &GraphCache,
+        Basis { seed, repos }: Basis<'_, '_>,
+        reads: &ModuleReads,
+    ) -> io::Result<Option<QueryResult>> {
         let expression = argv.last().map_or("", String::as_str);
         let Some(Stale {
             labels,
             packages,
             terms,
-        }) = stale_packages(&seed, head, cwd, offer.repos.as_ref(), expression)
+        }) = stale_packages(seed, head, cwd, repos, expression)
         else {
             return Ok(None);
         };
@@ -539,6 +578,12 @@ fn pack(manifest: &str, loads: &str, failed: &str, records: &[u8]) -> Vec<u8> {
     body
 }
 
+/// A graph to refresh from and the repos changed since it was made.
+struct Basis<'basis, 'seed> {
+    repos: Option<&'basis SeedRepos>,
+    seed: &'basis Seed<'seed>,
+}
+
 struct Seed<'a> {
     failed: &'a str,
     loads: &'a str,
@@ -572,6 +617,7 @@ struct Listing<'a> {
     files: HashSet<&'a str>,
     inputs: HashMap<&'a str, &'a str>,
     overrides: Option<&'a str>,
+    quality: Option<&'a str>,
     request: Vec<&'a str>,
 }
 
@@ -585,6 +631,8 @@ impl<'a> Listing<'a> {
                 let _unused = listing.files.insert(file);
             } else if let Some(digest) = line.strip_prefix("overrides ") {
                 listing.overrides = Some(digest);
+            } else if let Some(set) = line.strip_prefix("quality ") {
+                listing.quality = Some(set);
             } else if let Some((digest, path)) = line.split_once(' ')
                 && digest != "environment"
             {
@@ -647,6 +695,14 @@ fn parent(path: &str) -> &str {
 
 fn ancestors(path: &str) -> impl Iterator<Item = &str> {
     core::iter::successors(Some(path), |dir| (!dir.is_empty()).then(|| parent(dir))).skip(1)
+}
+
+fn is_quality_repo(repo: &str) -> bool {
+    let name = repo.trim_start_matches('@');
+    name == QUALITY_REPO
+        || name
+            .strip_suffix(QUALITY_REPO)
+            .is_some_and(|scope| scope.ends_with(['+', '~']))
 }
 
 fn bzl_label(path: &str) -> String {
@@ -790,12 +846,16 @@ fn stale_packages(
         };
         Some(changed.contains(canonical))
     };
+    let quality_changed = base.quality != head.quality;
+    let reads_quality = |label: &str| {
+        quality_changed && is_quality_repo(label.split_once("//").map_or(label, |(repo, _)| repo))
+    };
     let mut listed: HashSet<&str> = HashSet::new();
     for (package, mut loaded) in load_entries(seed.loads) {
         let _listed = listed.insert(package);
-        let mut hit = repo_changed(package)?;
+        let mut hit = reads_quality(package) || repo_changed(package)?;
         for label in loaded.by_ref() {
-            hit = hit || labels.contains(label) || repo_changed(label)?;
+            hit = hit || labels.contains(label) || reads_quality(label) || repo_changed(label)?;
         }
         if hit {
             let _inserted = stale.insert(package.to_owned());
@@ -807,7 +867,9 @@ fn stale_packages(
             .split_once(':')
             .map_or(name.as_str(), |(package, _)| package);
         let unlisted = changed.is_some() && !listed.contains(package);
-        if unlisted || (!package.starts_with("//") && repo_changed(package)?) {
+        if unlisted
+            || (!package.starts_with("//") && (reads_quality(package) || repo_changed(package)?))
+        {
             let _inserted = stale.insert(package.to_owned());
         }
     }
@@ -1034,6 +1096,20 @@ pub(super) fn data_lines(
         writeln!(text, "- {prefix}{rel} {stamp}").ok()?;
     }
     Some(())
+}
+
+/// The rule-graph manifest and its key, which leaves out the quality set.
+fn graph_head(argv: &[String], workspace: &Path) -> Option<(String, String)> {
+    let mut text = manifest(&without_quality_set(argv), workspace)?;
+    let key = dx_digest::sha256_hex(text.as_bytes());
+    let prefix = format!("--repo_env={QUALITY_SET_ENV}=");
+    let set = argv
+        .iter()
+        .rev()
+        .find_map(|option| option.strip_prefix(&prefix))
+        .unwrap_or_default();
+    writeln!(text, "quality {set}").ok()?;
+    Some((text, key))
 }
 
 fn manifest(argv: &[String], workspace: &Path) -> Option<String> {

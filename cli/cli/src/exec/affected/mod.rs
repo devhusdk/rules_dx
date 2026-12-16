@@ -19,7 +19,7 @@ use dx_output::{FinishedCounts, OutputMode, command_finished, command_started};
 use dx_path::posix;
 use dx_plan::args::AffectedHandoff;
 use dx_plan::args::{Command, Invocation, TagFilter};
-use dx_plan::plan::registry;
+use dx_plan::plan::{registry, without_quality_set};
 use dx_plan::resolve::base::{PlanError, affected_base};
 use dx_plan::resolve::changed::unverified::{
     COVERAGE_TESTS, FAILED, FORMAT, GENERATE, LINT, RunRecord, TARGETS, TESTS, TYPECHECK,
@@ -438,7 +438,10 @@ fn baseline_key_of(invocation: &Invocation) -> String {
 }
 
 fn baseline_key_with(invocation: &Invocation, policy: &BazelRcPolicy) -> String {
-    let options = policy.command_options(rc_verb(invocation.command), &invocation.bazel_options);
+    let options = policy.command_options(
+        rc_verb(invocation.command),
+        &without_quality_set(&invocation.bazel_options),
+    );
     let keyed: Vec<String> = keyed_flags(&options)
         .into_iter()
         .flat_map(|(name, value)| [format!("--{name}"), value.unwrap_or_default()])

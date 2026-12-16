@@ -1,7 +1,9 @@
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(
     ":defs.bzl",
+    "EXEC_CONSTRAINTS",
     "exec_linux_arm64_flag",
     "exec_linux_x86_64_flag",
     "exec_macos_arm64_flag",
@@ -69,6 +71,29 @@ exec_windows_x86_64_flag(name = "windows_x86_64_flag")
         "windows_x86_64",
     ]
 ]
+
+_NATIVE_KEYS = [
+    "linux_arm64",
+    "linux_x86_64",
+    "macos_arm64",
+    "macos_x86_64",
+    "windows_arm64",
+    "windows_x86_64",
+]
+
+[
+    config_setting(
+        name = "native_" + key,
+        constraint_values = EXEC_CONSTRAINTS[key],
+        flag_values = {":" + key + "_flag": "true"},
+    )
+    for key in _NATIVE_KEYS
+]
+
+selects.config_setting_group(
+    name = "native",
+    match_any = [":native_" + key for key in _NATIVE_KEYS],
+)
 
 filegroup(
     name = "module_srcs",

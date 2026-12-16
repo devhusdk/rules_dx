@@ -832,6 +832,7 @@ fn output_base(live: &[&str], gone: &[&str]) -> dx_test_scratch::TempDir {
     let scratch = dx_test_scratch::tempdir("dx-resolve-graph-output-base-");
     let base = scratch.path();
     write(base, "external/plain+/MODULE.bazel", "").unwrap();
+    install(base, "a");
     for repo in live.iter().chain(gone) {
         write(base, &format!("cache/{repo}/MODULE.bazel"), "").unwrap();
         dx_os_sys_core::fs::link_dir(
@@ -844,6 +845,17 @@ fn output_base(live: &[&str], gone: &[&str]) -> dx_test_scratch::TempDir {
         fs::remove_dir_all(base.join("cache").join(repo)).unwrap();
     }
     scratch
+}
+
+fn uninstall(base: &Path) {
+    let link = base.join("install");
+    drop(fs::remove_file(&link).or_else(|_| fs::remove_dir(&link)));
+}
+
+fn install(base: &Path, id: &str) {
+    uninstall(base);
+    fs::create_dir_all(base.join("installs").join(id)).unwrap();
+    dx_os_sys_core::fs::link_dir(&base.join("installs").join(id), &base.join("install")).unwrap();
 }
 
 fn reaching_graph() -> String {
@@ -1010,8 +1022,18 @@ fn missing(repo: &str) -> QueryResult {
 }
 
 fn queried_over(root: &Path, base: &Path, outputs: Vec<QueryResult>) -> (FakeQuery, QueryResult) {
+    queried_with(root, base, &[], outputs)
+}
+
+fn queried_with(
+    root: &Path,
+    base: &Path,
+    options: &[String],
+    outputs: Vec<QueryResult>,
+) -> (FakeQuery, QueryResult) {
     let fake = FakeQuery::new(outputs).with_info(FakeQuery::ok(&format!("{}\n", base.display())));
     let got = PersistentGraphQuery::new(&fake)
+        .with_build_options(options.to_vec())
         .run_query(&graph_argv(), root)
         .unwrap();
     (fake, got)
@@ -1117,7 +1139,16 @@ fn still_missing(before: Vec<QueryResult>) -> Vec<QueryResult> {
 }
 
 fn after_missing(fetch: QueryResult) -> Vec<QueryResult> {
-    still_missing(vec![missing("new+"), fetch])
+    missing_after("new+", fetch)
+}
+
+fn missing_after(repo: &str, fetch: QueryResult) -> Vec<QueryResult> {
+    vec![
+        missing(repo),
+        fetch,
+        missing(repo),
+        FakeQuery::failed("ERROR: no module graph\n"),
+    ]
 }
 
 fn on_disk_queries(fake: &FakeQuery) -> usize {
@@ -1182,8 +1213,8 @@ fn without_a_lockfile_a_module_file_edit_fetches_an_undefined_repo_again() {
     assert!(!root.join("MODULE.bazel.lock").exists());
 }
 
-fn refetched_after_edit(root: &Path, base: &Path, rel: &str, text: &str) {
-    let (again, _) = queried_over(root, base, still_missing(vec![]));
+fn refetched_after_edit(root: &Path, base: &Path, options: &[String], rel: &str, text: &str) {
+    let (again, _) = queried_with(root, base, options, still_missing(vec![]));
     assert_eq!(
         fetched(&again),
         Vec::<String>::new(),
@@ -1191,14 +1222,14 @@ fn refetched_after_edit(root: &Path, base: &Path, rel: &str, text: &str) {
     );
     forget_graphs(root);
     write(root, rel, text).unwrap();
-    let (edited, _) = queried_over(root, base, after_missing(undefined("new+")));
+    let (edited, _) = queried_with(root, base, options, after_missing(undefined("new+")));
     assert_eq!(fetched(&edited), ["@@new+"], "{rel}");
     forget_graphs(root);
 }
 
-fn memoize_undefined(root: &Path, base: &Path) {
-    let (first, _) = queried_over(root, base, after_missing(undefined("new+")));
-    assert_eq!(fetched(&first), ["@@new+"]);
+fn memoize_undefined(root: &Path, base: &Path, options: &[String]) {
+    let (first, _) = queried_with(root, base, options, after_missing(undefined("new+")));
+    assert_eq!(fetched(&first), ["@@new+"], "{options:?}");
     forget_graphs(root);
 }
 
@@ -1220,10 +1251,11 @@ fn an_edit_in_an_include_of_an_include_fetches_an_undefined_repo_again() {
     )
     .unwrap();
     write(root, "deps/deeper.MODULE.bazel", "").unwrap();
-    memoize_undefined(root, base.path());
+    memoize_undefined(root, base.path(), &[]);
     refetched_after_edit(
         root,
         base.path(),
+        &[],
         "deps/deeper.MODULE.bazel",
         "bazel_dep(name = \"new\")\n",
     );
@@ -1240,7 +1272,10 @@ fn an_edit_in_a_local_module_or_repository_fetches_an_undefined_repo_again() {
         "module(name = \"w\")\n\
          local_path_override(module_name = \"near\", path = \"near\")\n\
          local = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:local.bzl\", \"local_repository\")\n\
-         local(name = \"vendored\", path = \"vendored\")\n",
+         local(name = \"vendored\", path = \"vendored\")\n\
+         named = use_repo_rule(repo_rule_bzl_file = \"@bazel_tools//tools/build_defs/repo:local.bzl\", repo_rule_name = \"local_repository\")\n\
+         named(name = \"kept\", path = \"kept\")\n\
+         local_path_override(module_name = \"linked\", path = \"linked\")\n",
     )
     .unwrap();
     write(
@@ -1250,31 +1285,283 @@ fn an_edit_in_a_local_module_or_repository_fetches_an_undefined_repo_again() {
     )
     .unwrap();
     write(root, "near/deps.MODULE.bazel", "").unwrap();
-    memoize_undefined(root, base.path());
+    write(
+        root,
+        ".bazelrc",
+        "common --override_module=over=%workspace%/over_link\n",
+    )
+    .unwrap();
+    for (link, real) in [("linked", "linked_real"), ("over_link", "over_real")] {
+        write(root, &format!("{real}/MODULE.bazel"), "").unwrap();
+        dx_os_sys_core::fs::link_dir(&root.join(real), &root.join(link)).unwrap();
+    }
+    memoize_undefined(root, base.path(), &[]);
     for (rel, text) in [
         ("near/deps.MODULE.bazel", "bazel_dep(name = \"new\")\n"),
         ("near/MODULE.bazel", "module(name = \"near\")\n"),
         ("vendored/MODULE.bazel", "module(name = \"vendored\")\n"),
+        ("kept/MODULE.bazel", "module(name = \"kept\")\n"),
+        ("linked_real/MODULE.bazel", "module(name = \"linked\")\n"),
+        ("over_real/MODULE.bazel", "module(name = \"over\")\n"),
     ] {
-        refetched_after_edit(root, base.path(), rel, text);
+        refetched_after_edit(root, base.path(), &[], rel, text);
     }
 }
 
 #[test]
-fn an_unreadable_include_memoizes_no_failed_fetch() {
+fn a_module_resolution_option_fetches_an_undefined_repo_again() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let base = output_base(&[], &["new+"]);
+    write(root, "new/MODULE.bazel", "module(name = \"new\")\n").unwrap();
+    memoize_undefined(root, base.path(), &[]);
+    let overridden = format!("new={}", root.join("new").display());
+    let split = strings(&["--override_module", &overridden]);
+    for options in [
+        vec![format!("--override_module={overridden}")],
+        split.clone(),
+        strings(&["--override_repository=new+=/elsewhere"]),
+        strings(&["--registry=https://registry.example"]),
+        strings(&["--ignore_dev_dependency"]),
+        strings(&["--lockfile_mode=off"]),
+    ] {
+        memoize_undefined(root, base.path(), &options);
+    }
+    memoize_undefined(root, base.path(), &split);
+    refetched_after_edit(
+        root,
+        base.path(),
+        &split,
+        "new/MODULE.bazel",
+        "module(name = \"new\")\nbazel_dep(name = \"more\")\n",
+    );
+}
+
+#[test]
+fn an_edit_to_an_override_patch_or_the_bazel_setup_fetches_an_undefined_repo_again() {
     let scratch = workspace();
     let root = scratch.path();
     let base = output_base(&[], &["new+"]);
     write(
         root,
         "MODULE.bazel",
-        "module(name = \"w\")\ninclude(\"//deps:gone.MODULE.bazel\")\n",
+        "module(name = \"w\")\n\
+         single_version_override(module_name = \"dep\", patches = [\"//patches:dep.patch\"])\n\
+         archive_override(module_name = \"far\", urls = [\"https://example.com/far.tar.gz\"], integrity = \"sha256-x\", patches = [\"//patches:far.patch\"])\n\
+         include(\"//deps:more.MODULE.bazel\")\n",
     )
     .unwrap();
+    write(
+        root,
+        "deps/more.MODULE.bazel",
+        "git_override(module_name = \"near\", remote = \"https://example.com/near.git\", commit = \"a\", patches = [\"//:near.patch\"])\n",
+    )
+    .unwrap();
+    for patch in ["patches/dep.patch", "patches/far.patch", "near.patch"] {
+        write(root, patch, "").unwrap();
+    }
+    write(
+        root,
+        ".bazelrc",
+        "common:pinned --override_module=new=%workspace%/new\nfetch --downloader_config=tools/dl.cfg\n",
+    )
+    .unwrap();
+    write(root, "new/MODULE.bazel", "module(name = \"new\")\n").unwrap();
+    write(root, "tools/dl.cfg", "").unwrap();
+    memoize_undefined(root, base.path(), &[]);
+    for (rel, text) in [
+        ("patches/dep.patch", "--- a/MODULE.bazel\n"),
+        ("patches/far.patch", "--- a/MODULE.bazel\n"),
+        ("near.patch", "--- a/MODULE.bazel\n"),
+        (
+            "new/MODULE.bazel",
+            "module(name = \"new\")\nbazel_dep(name = \"more\")\n",
+        ),
+        (
+            "tools/dl.cfg",
+            "rewrite example.com/(.*) mirror.example/$1\n",
+        ),
+        (".bazelrc", "common --registry=https://registry.example\n"),
+    ] {
+        refetched_after_edit(root, base.path(), &[], rel, text);
+    }
+}
+
+#[test]
+fn another_bazel_install_fetches_an_undefined_repo_again_and_none_keeps_no_memo() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let base = output_base(&[], &["new+"]);
+    memoize_undefined(root, base.path(), &[]);
+    let (again, _) = queried_over(root, base.path(), still_missing(vec![]));
+    assert_eq!(fetched(&again), Vec::<String>::new());
+    forget_graphs(root);
+    install(base.path(), "b");
+    let (moved, _) = queried_over(root, base.path(), after_missing(undefined("new+")));
+    assert_eq!(fetched(&moved), ["@@new+"]);
+    forget_graphs(root);
+    uninstall(base.path());
     for run in ["first", "second"] {
-        let (result, _) = queried_over(root, base.path(), after_missing(undefined("new+")));
-        assert_eq!(fetched(&result), ["@@new+"], "{run}");
+        let (gone, _) = queried_over(root, base.path(), after_missing(undefined("new+")));
+        assert_eq!(fetched(&gone), ["@@new+"], "{run}");
         forget_graphs(root);
+    }
+}
+
+#[test]
+fn an_undefined_extension_repo_is_fetched_again_on_the_next_run() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let base = output_base(&[], &["+ext+new", "new+ext+tool"]);
+    for repo in ["+ext+new", "new+ext+tool"] {
+        for run in ["first", "second"] {
+            let (result, _) = queried_over(root, base.path(), missing_after(repo, undefined(repo)));
+            assert_eq!(fetched(&result), [format!("@@{repo}")], "{repo} {run}");
+            forget_graphs(root);
+        }
+    }
+}
+
+#[test]
+fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
+    for (module, options, wrapper) in [
+        ("include(\"//deps:gone.MODULE.bazel\")\n", vec![]),
+        (
+            "single_version_override(module_name = \"dep\", patches = [\"//patches:gone.patch\"])\n",
+            vec![],
+        ),
+        (
+            "single_version_override(module_name = \"dep\", patches = PATCHES)\n",
+            vec![],
+        ),
+        (
+            "archive_override(module_name = \"dep\", urls = [\"https://example.com/dep.tar.gz\"], integrity = \"sha256-x\", patches = [\"@other//:dep.patch\"])\n",
+            vec![],
+        ),
+        (
+            "local_path_override(module_name = \"near\", path = NEAR)\n",
+            vec![],
+        ),
+        (
+            "single_version_override(module_name = \"dep\", registry = \"file:///registry\")\n",
+            vec![],
+        ),
+        (
+            "multiple_version_override(module_name = \"dep\", versions = [\"1.0\"], registry = \"file:///registry\")\n",
+            vec![],
+        ),
+        (
+            "archive_override(module_name = \"dep\", urls = [\"file:///dep.tar.gz\"], integrity = \"sha256-x\")\n",
+            vec![],
+        ),
+        (
+            "archive_override(module_name = \"dep\", urls = [\"https://example.com/dep.tar.gz\"])\n",
+            vec![],
+        ),
+        (
+            "git_override(module_name = \"dep\", remote = \"https://example.com/dep.git\", branch = \"main\")\n",
+            vec![],
+        ),
+        (
+            "git_override(module_name = \"dep\", remote = \"/repos/dep\", commit = \"a\")\n",
+            vec![],
+        ),
+        (
+            "git_override(module_name = \"dep\", remote = \"file:///repos/dep\", commit = \"a\")\n",
+            vec![],
+        ),
+        (
+            "git_override(module_name = \"dep\", remote = \"C:\\\\repos\\\\dep\", commit = \"a\")\n",
+            vec![],
+        ),
+        (
+            "git_override(module_name = \"dep\", remote = \"C:/repos/dep\", commit = \"a\")\n",
+            vec![],
+        ),
+        (
+            "single_version_override(**{\"module_name\": \"dep\", \"patches\": [\"//:dep.patch\"]})\n",
+            vec![],
+        ),
+        (
+            "single_version_override(module_name = \"dep\", registry = REGISTRY)\n",
+            vec![],
+        ),
+        (
+            "git_override(module_name = \"dep\", remote = \"https://example.com/dep.git\", commit = COMMIT)\n",
+            vec![],
+        ),
+        (
+            "git_override(module_name = \"dep\", remote = REMOTE, commit = \"a\")\n",
+            vec![],
+        ),
+        (
+            "o = local_path_override\no(module_name = \"near\", path = \"near\")\n",
+            vec![],
+        ),
+        (
+            "[local_path_override(module_name = n, path = n) for n in [\"near\"]]\n",
+            vec![],
+        ),
+        ("i = include\ni(\"//deps:more.MODULE.bazel\")\n", vec![]),
+        (
+            "u = use_repo_rule\nlocal = u(\"@bazel_tools//tools/build_defs/repo:local.bzl\", \"local_repository\")\nlocal(name = \"near\", path = \"near\")\n",
+            vec![],
+        ),
+        (
+            "local = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:local.bzl\", \"local_repository\")\n[local(name = n, path = n) for n in [\"near\"]]\n",
+            vec![],
+        ),
+        ("include(\"//deps:alias.MODULE.bazel\")\n", vec![]),
+        ("", strings(&["--downloader_config=missing.cfg"])),
+        (
+            "",
+            strings(&["--experimental_downloader_config=missing.cfg"]),
+        ),
+        ("", strings(&["--override_module=new"])),
+        ("", strings(&["--flagfile=flags.txt"])),
+        ("", strings(&["--registry=file:///local/registry"])),
+    ]
+    .map(|(module, options)| (module, options, None))
+    .into_iter()
+    .chain(["tools/bazel", "tools/bazel.bat", "tools/bazel.ps1"].map(|wrapper| ("", vec![], Some(wrapper))))
+    {
+        let scratch = workspace();
+        let root = scratch.path();
+        let base = output_base(&[], &["new+"]);
+        write(
+            root,
+            "MODULE.bazel",
+            &format!("module(name = \"w\")\n{module}"),
+        )
+        .unwrap();
+        for (rel, text) in [
+            ("dep.patch", ""),
+            ("near/MODULE.bazel", "module(name = \"near\")\n"),
+            ("deps/more.MODULE.bazel", ""),
+            (
+                "deps/alias.MODULE.bazel",
+                "o = local_path_override\no(module_name = \"near\", path = \"near\")\n",
+            ),
+        ]
+        .into_iter()
+        .chain(wrapper.map(|rel| (rel, "")))
+        {
+            write(root, rel, text).unwrap();
+        }
+        for run in ["first", "second"] {
+            let (result, _) = queried_with(
+                root,
+                base.path(),
+                &options,
+                after_missing(undefined("new+")),
+            );
+            assert_eq!(
+                fetched(&result),
+                ["@@new+"],
+                "{module} {options:?} {wrapper:?} {run}"
+            );
+            forget_graphs(root);
+        }
     }
 }
 

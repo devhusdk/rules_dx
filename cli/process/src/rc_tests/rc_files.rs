@@ -1,5 +1,8 @@
 use super::{Machine, ws_policy};
-use crate::rc::{VerbMask, decode, downloader_config, import_path, read_file, system_rc};
+use crate::rc::{
+    ResolutionPaths, VerbMask, decode, downloader_config, import_path, read_file, resolution_paths,
+    system_rc,
+};
 use dx_path::host::Os;
 use dx_testing::cli::strings;
 use std::fs;
@@ -165,6 +168,70 @@ fn the_last_effective_downloader_config_for_run_wins() {
         Some(flagged)
     );
     assert_eq!(downloader(&machine, true, &["--downloader_config="]), None);
+}
+
+#[test]
+fn every_module_override_and_downloader_config_on_the_command_line_or_an_rc_line_is_named() {
+    let machine = Machine::local()
+        .file(
+            "/ws/.bazelrc",
+            "common:pinned --override_module=a=%workspace%/a\nbuild --override_module b=/abs/b\ncommon --downloader_config=tools/a.cfg\nimport %workspace%/tools/more.bazelrc\ntry-import %workspace%/tools/gone.bazelrc\n",
+        )
+        .file(
+            "/ws/tools/more.bazelrc",
+            "try-import %workspace%/tools/deeper.bazelrc\ncommon --override_module=e=/abs/e\n",
+        )
+        .file(
+            "/ws/tools/deeper.bazelrc",
+            "build --downloader_config=/abs/deep.cfg\n",
+        )
+        .file(
+            "/home/u/.bazelrc",
+            "test --override_module=c=~/c\nrun --downloader_config=/abs/c.cfg\n",
+        );
+    let paths = |options: &[&str]| {
+        resolution_paths(
+            &|name| machine.env.get(name).cloned(),
+            Path::new("/ws"),
+            &|path| machine.files.get(path).cloned(),
+            &[],
+            &strings(options),
+        )
+    };
+    assert_eq!(
+        paths(&[
+            "--override_module",
+            "d=d",
+            "--downloader_config=",
+            "--downloader_config",
+            "d.cfg",
+            "--experimental_downloader_config=e.cfg"
+        ]),
+        Some(ResolutionPaths {
+            override_dirs: vec![
+                import_path("%workspace%/a", Path::new("/ws")),
+                PathBuf::from("/abs/b"),
+                PathBuf::from("/abs/e"),
+                PathBuf::from("/home/u").join("c"),
+                PathBuf::from("/ws").join("d"),
+            ],
+            downloader_configs: vec![
+                import_path("tools/a.cfg", Path::new("/ws")),
+                PathBuf::from("/abs/deep.cfg"),
+                PathBuf::from("/abs/c.cfg"),
+                import_path("d.cfg", Path::new("/ws")),
+                import_path("e.cfg", Path::new("/ws")),
+            ],
+        })
+    );
+    for options in [
+        &["--override_module=d"][..],
+        &["--flagfile=more.txt"],
+        &["--registry", "file:///ws/registry"],
+    ] {
+        assert_eq!(paths(options), None, "{options:?}");
+    }
+    assert!(paths(&["--registry=https://registry.example"]).is_some());
 }
 
 #[test]

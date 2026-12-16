@@ -1,3 +1,4 @@
+use alloc::collections::BTreeMap;
 use std::collections::HashMap;
 
 use starlark_syntax::codemap::Span;
@@ -326,6 +327,22 @@ fn line_of(ast: &AstModule, span: Span) -> usize {
 }
 
 impl ModuleFile {
+    /// How often each identifier is read anywhere in the file, callees included.
+    #[inline]
+    pub fn identifier_reads(&self) -> Result<BTreeMap<String, usize>, ModuleError> {
+        fn walk(expr: &AstExpr, reads: &mut BTreeMap<String, usize>) {
+            if let ExprP::Identifier(ref ident) = expr.node {
+                let count = reads.entry(ident.node.ident.clone()).or_default();
+                *count = count.saturating_add(1);
+            }
+            expr.visit_expr(|child| walk(child, reads));
+        }
+        let ast = parse_starlark(&self.source)?;
+        let mut reads = BTreeMap::new();
+        ast.statement().visit_expr(|expr| walk(expr, &mut reads));
+        Ok(reads)
+    }
+
     #[inline]
     pub fn parse(source: &str) -> Result<Self, ModuleError> {
         Self::parse_with(source, &dialect(), &Dicts::new())

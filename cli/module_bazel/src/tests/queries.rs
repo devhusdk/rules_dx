@@ -154,6 +154,23 @@ fn loaded_calls_follows_aliases_and_nested_calls() {
 }
 
 #[test]
+fn identifier_reads_count_callees_aliases_and_comprehensions() {
+    let source = "o = local_path_override\no(path = \"a\")\nlocal_path_override(path = P)\n[local_path_override(path = n) for n in [\"b\"]]\n";
+    let reads = parse(source).identifier_reads().expect("parses");
+    let count = |name: &str| reads.get(name).copied().unwrap_or_default();
+    assert_eq!(
+        [
+            count("local_path_override"),
+            count("o"),
+            count("n"),
+            count("P"),
+            count("path")
+        ],
+        [3, 1, 1, 1, 0]
+    );
+}
+
+#[test]
 fn globals_needs_follow_reads_and_reexports() {
     let source = r#"load(":prebuilt.bzl", _prebuilt = "dx_prebuilt")
 load(":repo.bzl", "hub_repo")

@@ -994,6 +994,54 @@ pub fn downloader_config(
         .map(|value| import_path(value, workspace))
 }
 
+/// Files and directories that `--override_module` and `--downloader_config` name.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ResolutionPaths {
+    pub override_dirs: Vec<PathBuf>,
+    pub downloader_configs: Vec<PathBuf>,
+}
+
+/// The resolution paths of `options` and every rc line.
+#[must_use]
+#[inline]
+pub fn resolution_paths(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    startup_options: &[String],
+    options: &[String],
+) -> Option<ResolutionPaths> {
+    let lines = sections::load_rc(env_get, workspace, read_file, true, startup_options);
+    let mut paths = ResolutionPaths::default();
+    for tokens in lines.iter().map(sections::Line::tokens).chain([options]) {
+        for (index, token) in tokens.iter().enumerate() {
+            if sets_flag(token, "--flagfile") {
+                return None;
+            }
+            let next = tokens.get(index.saturating_add(1)).map(String::as_str);
+            if flag_value(token, next, "--registry")
+                .is_some_and(|url| unquote(url).starts_with("file:"))
+            {
+                return None;
+            }
+            if let Some(value) = flag_value(token, next, "--override_module") {
+                let (_, dir) = unquote(value).split_once('=')?;
+                paths
+                    .override_dirs
+                    .push(expand_path(dir, env_get, workspace));
+            }
+            if let Some(value) = flag_value(token, next, "--downloader_config")
+                .or_else(|| flag_value(token, next, "--experimental_downloader_config"))
+                .map(unquote)
+                .filter(|value| !value.is_empty())
+            {
+                paths.downloader_configs.push(import_path(value, workspace));
+            }
+        }
+    }
+    Some(paths)
+}
+
 fn expand_path(value: &str, env_get: &dyn Fn(&str) -> Option<String>, workspace: &Path) -> PathBuf {
     let expanded = match (
         value.strip_prefix('~'),

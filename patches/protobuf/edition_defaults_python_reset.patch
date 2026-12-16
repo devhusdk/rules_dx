@@ -1,0 +1,20 @@
+Upstream: none (rules_dx only: resets the rules_py flags, which protobuf does not depend on)
+
+--- a/editions/defaults.bzl
++++ b/editions/defaults.bzl
+@@ -12,6 +12,7 @@
+ 
+ load("//bazel/common:proto_info.bzl", "ProtoInfo")
+ load("//bazel/private:toolchain_helpers.bzl", "toolchains")
++load("@@rules_py+//py/private:transitions.bzl", "reset_python_flags_transition")
+ 
+ def _compile_edition_defaults_impl(ctx):
+     out_file = ctx.actions.declare_file(ctx.outputs.output.basename)
+@@ -98,6 +99,7 @@
+ 
+ embed_edition_defaults = rule(
+     doc = "genrule to embed edition defaults binary data into a template file.",
++    cfg = reset_python_flags_transition,
+     attrs = {
+         "defaults": attr.label(
+             mandatory = True,

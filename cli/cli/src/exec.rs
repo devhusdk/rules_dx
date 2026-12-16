@@ -567,7 +567,7 @@ mod tests {
             for (agent, output) in [(true, "--output=text"), (false, "--output=json")] {
                 for argv in bazel_build_argvs(words, agent, output) {
                     assert!(
-                        !argv.contains(&"--noshow_progress".to_owned()),
+                        !argv.contains(&"--show_progress_rate_limit=60".to_owned()),
                         "{} agent={agent} {output}: {argv:?}",
                         command.name()
                     );

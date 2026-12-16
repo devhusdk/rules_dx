@@ -5,6 +5,7 @@ extern crate alloc;
 pub mod bazel_prints;
 pub mod capture;
 pub mod groups;
+pub mod heartbeat;
 pub mod host;
 pub mod lifecycle;
 #[cfg(unix)]

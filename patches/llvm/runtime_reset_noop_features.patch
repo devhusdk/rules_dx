@@ -1,0 +1,86 @@
+Upstream: hermeticbuild/hermetic-llvm#1071
+hermeticbuild/hermetic-llvm#1071 is stacked on hermeticbuild/hermetic-llvm#1069; this patch targets the rules_dx form of runtime_reset_test.bzl.
+
+diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/runtime_reset_test.bzl
+--- a/tests/runtime_reset/runtime_reset_test.bzl
++++ b/tests/runtime_reset/runtime_reset_test.bzl
+@@ -41,8 +41,19 @@
+     },
+ )
+ 
+-def _plain_impl(_settings, _attr):
++_FEATURES = "//command_line_option:features"
++
++# Features a coverage build or a Rust consumer adds, which no runtime reads.
++_CONSUMER_FEATURES = [
++    "coverage",
++    "llvm_coverage_map_format",
++    "-gcc_coverage_map_format",
++    "-static_link_cpp_runtimes",
++]
++
++def _plain_impl(settings, _attr):
+     return transition_settings(RUNTIME_RESET_SETTINGS) | {
++        _FEATURES: settings[_FEATURES],
+         "//command_line_option:allow_analysis_failures": False,
+         "//command_line_option:collect_code_coverage": False,
+         "//command_line_option:experimental_generate_llvm_lcov": False,
+@@ -54,8 +65,9 @@
+         "@@rules_go+//go/private/rules:original_race": "",
+     }
+ 
+-def _instrumented_impl(_settings, _attr):
++def _instrumented_impl(settings, _attr):
+     return transition_settings(RUNTIME_RESET_CARRIED) | {
++        _FEATURES: settings[_FEATURES] + _CONSUMER_FEATURES,
+         "//command_line_option:allow_analysis_failures": True,
+         "//command_line_option:collect_code_coverage": True,
+         "//command_line_option:experimental_generate_llvm_lcov": True,
+@@ -68,6 +80,7 @@
+     }
+ 
+ _OUTPUTS = [
++    _FEATURES,
+     "//command_line_option:allow_analysis_failures",
+     "//command_line_option:collect_code_coverage",
+     "//command_line_option:experimental_generate_llvm_lcov",
+@@ -81,13 +94,13 @@
+ 
+ _plain_transition = transition(
+     implementation = _plain_impl,
+-    inputs = [],
++    inputs = [_FEATURES],
+     outputs = _OUTPUTS,
+ )
+ 
+ _instrumented_transition = transition(
+     implementation = _instrumented_impl,
+-    inputs = [],
++    inputs = [_FEATURES],
+     outputs = _OUTPUTS,
+ )
+ 
+diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtimes/with_cfg_runtimes_common.bzl
+--- a/toolchain/runtimes/with_cfg_runtimes_common.bzl
++++ b/toolchain/runtimes/with_cfg_runtimes_common.bzl
+@@ -3,11 +3,19 @@
+ # Release policy is expressed through compiler-personality features rather
+ # than user compile options. Reset it at the same runtime boundary as the
+ # user options: each runtime owns its exception, RTTI, and frame-pointer
+-# requirements independently from the final LLVM product.
++# requirements independently from the final LLVM product. The coverage
++# features are off because runtimes are never instrumented, and every runtime
++# stage links the empty @llvm//runtimes:none whether or not
++# static_link_cpp_runtimes is on, so consumers that toggle these features
++# still share each runtime. Listed in the order Bazel normalizes features to.
+ RUNTIME_RESET_FEATURES = [
++    "-coverage",
++    "-gcc_coverage_map_format",
++    "-llvm_coverage_map_format",
+     "-no_exceptions",
+     "-no_rtti",
+     "-omit_frame_pointer",
++    "-static_link_cpp_runtimes",
+ ]
+ 
+ # Settings that split the configuration of the targets reaching a runtime but

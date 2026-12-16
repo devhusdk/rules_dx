@@ -24,6 +24,7 @@ pub use managed::{managed_aspects, plan_managed, plan_managed_with_roots};
 pub use quality::{
     Bundles, QUALITY_SET_ENV, Selection, bundle_event_key, bundles, command_aspects,
     host_platform_key, plan_build, plan_build_with, plan_docs, plan_shared_build,
+    without_quality_set,
 };
 pub(crate) use quality::{workflow_bazel_labels, workflow_scope_labels};
 pub use registry::{Consumer, spec};

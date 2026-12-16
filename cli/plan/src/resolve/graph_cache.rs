@@ -15,6 +15,7 @@ use super::rule_graph::{
 };
 use super::types::KEEP_GOING_PARTIAL;
 use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
+use crate::plan::without_quality_set;
 use dx_adopt::load_graph;
 use dx_path::state;
 use dx_path::state::DX_DIR;
@@ -1038,7 +1039,8 @@ pub(super) fn data_lines(
 
 fn manifest(argv: &[String], workspace: &Path) -> Option<String> {
     let Walked { inputs, files } = walk(workspace)?;
-    let mut text = head_text(argv, workspace, stamp_key::startup_of(argv), &inputs)?;
+    let request = without_quality_set(argv);
+    let mut text = head_text(&request, workspace, stamp_key::startup_of(argv), &inputs)?;
     if let Some(overrides) = module_overrides(workspace) {
         let digest = dx_digest::sha256_hex(overrides.text.as_bytes());
         writeln!(text, "overrides {digest}").ok()?;
@@ -1082,6 +1084,7 @@ mod seed_tests;
 mod tests {
     use super::*;
     use crate::resolve::FakeQuery;
+    use crate::resolve::repository_query::with_repository_options;
     use crate::resolve::rule_graph;
     use core::time::Duration;
     use dx_os_sys_core::fs::link_dir;
@@ -1205,6 +1208,32 @@ mod tests {
             assert_eq!(fake.calls().len(), before + 1, "{rel} invalidates");
             assert_ne!(got.stdout, b"one\n");
         }
+    }
+
+    #[test]
+    fn a_new_quality_set_keeps_the_graph() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let fake = answers();
+        let answer = |option: &str| {
+            let argv = with_repository_options(&graph_argv(), &strings(&[option]));
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap()
+                .stdout
+        };
+        assert_eq!(answer("--repo_env=DX_QUALITY_SET=core,rust"), b"one\n");
+        assert_eq!(answer("--repo_env=DX_QUALITY_SET=core,starlark"), b"one\n");
+        let calls = fake.calls();
+        assert_eq!(calls.len(), 1);
+        assert!(
+            calls[0]
+                .0
+                .contains(&"--repo_env=DX_QUALITY_SET=core,rust".to_owned()),
+            "{calls:?}"
+        );
+        assert_eq!(answer("--repo_env=OTHER=1"), b"two\n");
+        assert_eq!(fake.calls().len(), 2);
     }
 
     #[test]

@@ -544,8 +544,8 @@ class TestRequireTool:
         None
 
         """
-        path = self.make_tool("tool")
-        assert update.require_tool("tool") == path
+        path = self.make_tool("tool.exe" if sys.platform == "win32" else "tool")
+        assert pathlib.Path(update.require_tool("tool")).samefile(path)
 
     @pytest.mark.skipif(
         sys.platform != "win32", reason="PATHEXT applies only on Windows"

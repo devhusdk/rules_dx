@@ -832,6 +832,7 @@ fn output_base(live: &[&str], gone: &[&str]) -> dx_test_scratch::TempDir {
     let scratch = dx_test_scratch::tempdir("dx-resolve-graph-output-base-");
     let base = scratch.path();
     write(base, "external/plain+/MODULE.bazel", "").unwrap();
+    install(base, "a");
     for repo in live.iter().chain(gone) {
         write(base, &format!("cache/{repo}/MODULE.bazel"), "").unwrap();
         dx_os_sys_core::fs::link_dir(
@@ -844,6 +845,17 @@ fn output_base(live: &[&str], gone: &[&str]) -> dx_test_scratch::TempDir {
         fs::remove_dir_all(base.join("cache").join(repo)).unwrap();
     }
     scratch
+}
+
+fn uninstall(base: &Path) {
+    let link = base.join("install");
+    drop(fs::remove_file(&link).or_else(|_| fs::remove_dir(&link)));
+}
+
+fn install(base: &Path, id: &str) {
+    uninstall(base);
+    fs::create_dir_all(base.join("installs").join(id)).unwrap();
+    dx_os_sys_core::fs::link_dir(&base.join("installs").join(id), &base.join("install")).unwrap();
 }
 
 fn reaching_graph() -> String {
@@ -1319,7 +1331,7 @@ fn an_edit_to_an_override_patch_or_the_bazel_setup_fetches_an_undefined_repo_aga
         "MODULE.bazel",
         "module(name = \"w\")\n\
          single_version_override(module_name = \"dep\", patches = [\"//patches:dep.patch\"])\n\
-         archive_override(module_name = \"far\", urls = [\"https://example.com/far.tar.gz\"], patches = [\"//patches:far.patch\"])\n\
+         archive_override(module_name = \"far\", urls = [\"https://example.com/far.tar.gz\"], integrity = \"sha256-x\", patches = [\"//patches:far.patch\"])\n\
          include(\"//deps:more.MODULE.bazel\")\n",
     )
     .unwrap();
@@ -1339,7 +1351,6 @@ fn an_edit_to_an_override_patch_or_the_bazel_setup_fetches_an_undefined_repo_aga
     )
     .unwrap();
     write(root, "new/MODULE.bazel", "module(name = \"new\")\n").unwrap();
-    write(root, ".bazelversion", "9.0.0\n").unwrap();
     memoize_undefined(root, base.path(), &[]);
     for (rel, text) in [
         ("patches/dep.patch", "--- a/MODULE.bazel\n"),
@@ -1349,10 +1360,30 @@ fn an_edit_to_an_override_patch_or_the_bazel_setup_fetches_an_undefined_repo_aga
             "new/MODULE.bazel",
             "module(name = \"new\")\nbazel_dep(name = \"more\")\n",
         ),
-        (".bazelversion", "9.1.0\n"),
         (".bazelrc", "common --registry=https://registry.example\n"),
     ] {
         refetched_after_edit(root, base.path(), &[], rel, text);
+    }
+}
+
+#[test]
+fn another_bazel_install_fetches_an_undefined_repo_again_and_none_keeps_no_memo() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let base = output_base(&[], &["new+"]);
+    memoize_undefined(root, base.path(), &[]);
+    let (again, _) = queried_over(root, base.path(), still_missing(vec![]));
+    assert_eq!(fetched(&again), Vec::<String>::new());
+    forget_graphs(root);
+    install(base.path(), "b");
+    let (moved, _) = queried_over(root, base.path(), after_missing(undefined("new+")));
+    assert_eq!(fetched(&moved), ["@@new+"]);
+    forget_graphs(root);
+    uninstall(base.path());
+    for run in ["first", "second"] {
+        let (gone, _) = queried_over(root, base.path(), after_missing(undefined("new+")));
+        assert_eq!(fetched(&gone), ["@@new+"], "{run}");
+        forget_graphs(root);
     }
 }
 
@@ -1371,7 +1402,7 @@ fn an_undefined_extension_repo_is_fetched_again_on_the_next_run() {
 }
 
 #[test]
-fn an_unreadable_module_input_memoizes_no_failed_fetch() {
+fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
     for (module, options) in [
         ("include(\"//deps:gone.MODULE.bazel\")\n", vec![]),
         (
@@ -1388,6 +1419,34 @@ fn an_unreadable_module_input_memoizes_no_failed_fetch() {
         ),
         (
             "local_path_override(module_name = \"near\", path = NEAR)\n",
+            vec![],
+        ),
+        (
+            "single_version_override(module_name = \"dep\", registry = \"file:///registry\")\n",
+            vec![],
+        ),
+        (
+            "multiple_version_override(module_name = \"dep\", versions = [\"1.0\"], registry = \"file:///registry\")\n",
+            vec![],
+        ),
+        (
+            "archive_override(module_name = \"dep\", urls = [\"file:///dep.tar.gz\"], integrity = \"sha256-x\")\n",
+            vec![],
+        ),
+        (
+            "archive_override(module_name = \"dep\", urls = [\"https://example.com/dep.tar.gz\"])\n",
+            vec![],
+        ),
+        (
+            "git_override(module_name = \"dep\", remote = \"https://example.com/dep.git\", branch = \"main\")\n",
+            vec![],
+        ),
+        (
+            "git_override(module_name = \"dep\", remote = \"/repos/dep\", commit = \"a\")\n",
+            vec![],
+        ),
+        (
+            "git_override(module_name = \"dep\", remote = \"file:///repos/dep\", commit = \"a\")\n",
             vec![],
         ),
         ("", strings(&["--override_module=new"])),

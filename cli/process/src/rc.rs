@@ -994,7 +994,7 @@ pub fn downloader_config(
         .map(|value| import_path(value, workspace))
 }
 
-/// The directories each `--override_module` in `options` or on any rc line names, or `None` when one does not parse or a flag file or `file:` registry may change the modules too.
+/// The `--override_module` directories of `options` and every rc line.
 #[must_use]
 #[inline]
 pub fn module_override_dirs(

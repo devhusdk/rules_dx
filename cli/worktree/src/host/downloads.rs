@@ -18,18 +18,16 @@ pub(crate) fn download_stores(
     bases: &[OutputBase],
 ) -> Vec<PathBuf> {
     let mut stores: Vec<PathBuf> = roots.iter().map(|root| download_store(root)).collect();
-    let mut workspaces: Vec<&Path> = Vec::new();
+    let mut workspaces: Vec<PathBuf> = Vec::new();
     for base in bases {
-        let workspace = base.workspace.as_path();
-        if workspaces.contains(&workspace) || !workspace.is_dir() {
-            continue;
+        if !workspaces.contains(&base.workspace) && base.workspace.is_dir() {
+            workspaces.push(base.workspace.clone());
         }
-        workspaces.push(workspace);
-        for cache in host.repository_caches(workspace) {
-            let store = cache.join("content_addressable");
-            if !stores.contains(&store) {
-                stores.push(store);
-            }
+    }
+    for cache in host.repository_caches(&workspaces) {
+        let store = cache.join("content_addressable");
+        if !stores.contains(&store) {
+            stores.push(store);
         }
     }
     stores

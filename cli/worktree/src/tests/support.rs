@@ -434,18 +434,23 @@ impl Host for FakeHost {
         dx_process::remove_tree(path)
     }
 
-    fn repository_caches(&self, workspace: &Path) -> Vec<PathBuf> {
-        dx_process::rc::repository_caches(
-            &|_| None,
-            workspace,
-            &|path| {
-                path.starts_with(workspace)
-                    .then(|| fs::read_to_string(path).ok())
-                    .flatten()
-            },
-            &[],
-            dx_path::host::Os::host(),
-        )
+    fn repository_caches(&self, workspaces: &[PathBuf]) -> Vec<PathBuf> {
+        workspaces
+            .iter()
+            .flat_map(|workspace| {
+                dx_process::rc::repository_caches(
+                    &|_| None,
+                    workspace,
+                    &|path| {
+                        path.starts_with(workspace)
+                            .then(|| fs::read_to_string(path).ok())
+                            .flatten()
+                    },
+                    &[],
+                    dx_path::host::Os::host(),
+                )
+            })
+            .collect()
     }
 
     fn server_footprint(&self, server: &Server) -> u64 {

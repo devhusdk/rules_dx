@@ -200,8 +200,9 @@ each again under the pool lock before it deletes it.
 slots to release, removable external worktrees, output bases of removed worktrees, rebuildable caches in free
 slots, and repository cache downloads unused for 30 days, or for `--download-age` days. It looks for
 downloads in Bazel's own repository cache and in each repository cache that the `.bazelrc` of a
-workspace with an output base names with `--repository_cache`. Bazel downloads a deleted file again
-when a build needs it. It releases a held
+workspace with an output base names with `--repository_cache`. It records each such cache in
+`~/.cache/dx/repository-caches` and keeps looking in it after the output base is gone, until the
+cache itself is gone. Bazel downloads a deleted file again when a build needs it. It releases a held
 slot when nothing used it for 8 hours after its holder process exited, or for
 24 hours while its holder still runs. Unused means no `dx` command ran in it,
 its output base and Bazel server were idle, no process works in it or holds or

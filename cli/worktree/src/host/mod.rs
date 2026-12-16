@@ -71,6 +71,7 @@ pub const SYSTEM: System = System;
 const DEFAULT_RAM_PERCENT: u64 = 25;
 
 const ROOTS_FILE: &str = "output-roots";
+const REPOSITORY_CACHES_FILE: &str = "repository-caches";
 
 #[cfg(target_os = "linux")]
 const INIT_PID_NAMESPACE: &str = "pid:[4026531836]";
@@ -156,7 +157,7 @@ pub trait Host: Sync {
     fn processes(&self) -> Processes;
     #[must_use]
     fn remove_tree(&self, path: &Path) -> bool;
-    fn repository_caches(&self, workspace: &Path) -> Vec<PathBuf>;
+    fn repository_caches(&self, workspaces: &[PathBuf]) -> Vec<PathBuf>;
     fn server_footprint(&self, server: &Server) -> u64;
     fn server_idle(&self, server: &Server) -> Option<bool>;
     fn server_last_used(&self, server: &Server) -> Option<u64>;

@@ -1,4 +1,4 @@
-use super::roots::remember_roots;
+use super::roots::{remember_dirs, remember_roots};
 use super::{Server, default_output_roots, rc_output_roots};
 use dx_path::host::Os;
 use std::fs;
@@ -176,4 +176,18 @@ mod unix {
         let roots = rc_output_roots(vec![dir.path().join(".bazelrc")], dir.path());
         assert_eq!(roots, vec![dir.path().join("cache/bazel")]);
     }
+}
+
+#[test]
+fn remember_dirs_keeps_a_found_directory_until_it_is_gone() {
+    let dir = dx_test_scratch::tempdir("dx-worktree-host-");
+    let file = dir.path().join("repository-caches");
+    let cache = dir.path().join("cache");
+    let missing = dir.path().join("missing");
+    fs::create_dir_all(&cache).expect("cache");
+    let found = [cache.clone(), missing];
+    assert_eq!(remember_dirs(&file, &found), [cache.clone()]);
+    assert_eq!(remember_dirs(&file, &[]), [cache.clone()]);
+    fs::remove_dir(&cache).expect("gone");
+    assert_eq!(remember_dirs(&file, &[]), Vec::<PathBuf>::new());
 }

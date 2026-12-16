@@ -2,7 +2,7 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "digest_error", "fetch_pinned", "gem_extract", "output_error")
-load("//core:msys2.bzl", "msys2_fetch")
+load("//core:msys2.bzl", "msys2_archive")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _fake_rctx(gem_files):
@@ -82,20 +82,22 @@ def _fetch_pinned_checks():
         expect_equal("fetch_pinned returns the download result", retry.success, True),
     ]
 
-def _msys2_fetch_checks():
-    rctx = _fetch_fake()
+def _msys2_archive_checks():
     reads = []
 
     def read(label):
         reads.append(label)
-        return json.encode({"cells": {"windows_x86_64": {"sha256": "abc", "strip_prefix": "base64", "urls": ["https://a.test/base-2.tar.zst"]}}})
+        return json.encode({"cells": {"windows_x86_64": {"sha256": "abc", "strip_prefix": "base64", "urls": ["https://a.test/base-2.tar.zst", "https://b.test/base-2.tar.zst"]}}})
 
-    msys2_fetch(struct(name = rctx.name, download_and_extract = rctx.download_and_extract, read = read), "dist/msys64")
+    archive = msys2_archive(struct(name = "fake", read = read))
     return [
-        expect_equal("msys2_fetch reads core/msys2/pins.json at fetch time", [str(label) for label in reads], [str(Label("//core/msys2:pins.json"))]),
-        expect_equal("msys2_fetch unpacks the archive that pin names", rctx.calls, [
-            ["download_and_extract", ["https://a.test/base-2.tar.zst"], "dist/msys64", "abc", "", "https://a.test/base-2.tar.zst", "base64", "", {}, {}, False],
-        ]),
+        expect_equal("msys2_archive reads core/msys2/pins.json at fetch time", [str(label) for label in reads], [str(Label("//core/msys2:pins.json"))]),
+        expect_equal("msys2_archive names the pinned archive and its canonical id", archive, struct(
+            urls = ["https://a.test/base-2.tar.zst", "https://b.test/base-2.tar.zst"],
+            sha256 = "abc",
+            strip_prefix = "base64",
+            canonical_id = "https://a.test/base-2.tar.zst https://b.test/base-2.tar.zst",
+        )),
     ]
 
 def _deb_fake():
@@ -167,5 +169,5 @@ def repo_unit_tests(name):
             expect_equal("a jar pin with output is rejected", output_error("demo", "jar", "sub"), "demo: output is for archives only, not type jar"),
             expect_equal("an archive pin with output is accepted", output_error("demo", "zip", "sub"), ""),
             expect_equal("a file pin without output is accepted", output_error("demo", "file", ""), ""),
-        ] + _gem_extract_checks() + _fetch_pinned_checks() + _msys2_fetch_checks() + _deb_closure_checks(),
+        ] + _gem_extract_checks() + _fetch_pinned_checks() + _msys2_archive_checks() + _deb_closure_checks(),
     )

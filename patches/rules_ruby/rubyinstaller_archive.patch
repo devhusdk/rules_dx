@@ -1,12 +1,12 @@
-Upstream: none (rules_dx only: extracts RubyInstaller with the rules_dx 7-Zip)
+Upstream: none (rules_dx only: extracts RubyInstaller with the rules_dx 7-Zip, downloading every archive before it unpacks one)
 diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
-index 416dd943..6711247d 100644
+index 416dd94..c3bc72e 100644
 --- a/ruby/private/download.bzl
 +++ b/ruby/private/download.bzl
 @@ -1,5 +1,7 @@
  "Repository rule for fetching Ruby interpreters"
  
-+load("@rules_dx//core:msys2.bzl", "msys2_fetch")
++load("@rules_dx//core:msys2.bzl", "msys2_archive")
 +load("@rules_dx//core:seven_zip.bzl", "seven_zip_fetch")
  load("//ruby/private:portable_ruby_checksums.bzl", "PORTABLE_RUBY_CHECKSUMS", "PORTABLE_RUBY_DEFAULT_SUFFIXES")
  load(
@@ -31,7 +31,7 @@ index 416dd943..6711247d 100644
          # host (single-platform mode) or set explicitly via the `platform` attr
          # (multi-platform mode picking the Windows per-platform repo).
 -        _install_via_rubyinstaller(repository_ctx, version)
-+        sha256 = _install_via_rubyinstaller(repository_ctx, version, platform, repository_ctx.attr.portable_ruby_checksums)
++        sha256 = install_via_rubyinstaller(repository_ctx, version, platform, repository_ctx.attr.portable_ruby_checksums)
      elif repository_ctx.attr.portable_ruby:
          sha256 = _install_portable_ruby(
              repository_ctx,
@@ -55,7 +55,7 @@ index 416dd943..6711247d 100644
          return False
      if version == "system" or version.startswith("truffleruby"):
          return False
-@@ -355,47 +363,92 @@ def _install_jruby(repository_ctx, version):
+@@ -355,47 +363,90 @@ def _install_jruby(repository_ctx, version):
  
      return sha256
  
@@ -65,41 +65,7 @@ index 416dd943..6711247d 100644
 -    repository_ctx.download(
 -        url = _RUBY_INSTALLER_URL.format(version = version),
 -        output = "ruby-installer.exe",
-+def _install_via_rubyinstaller(repository_ctx, version, platform, checksums):
-+    """Unpacks the sha256-pinned RubyInstaller 7z archive; nothing is installed or downloaded later."""
-+    if platform == "x86_64_windows":
-+        arch = "x64"
-+    elif platform == "arm64_windows":
-+        arch = "arm"
-+    else:
-+        fail("no RubyInstaller archive for platform " + platform)
-+    stem = "rubyinstaller-{}-1-{}".format(version, arch)
-+    artifact_name = stem + ".7z"
-+    if artifact_name not in checksums:
-+        fail("missing sha256 for {} in portable_ruby_checksums".format(artifact_name))
-+    if arch == "x64":
-+        toolchain_name = _W64DEVKIT_NAME
-+        toolchain_url = _W64DEVKIT_URL
-+        toolchain_dir = "dist/msys64/ucrt64"
-+        toolchain_strip = "mingw64"
-+    else:
-+        toolchain_name = _LLVM_MINGW_NAME
-+        toolchain_url = _LLVM_MINGW_URL
-+        toolchain_dir = "dist/msys64/clangarm64"
-+        toolchain_strip = _LLVM_MINGW_NAME[:-len(".zip")]
-+
-+    # RubyInstaller devkit layout: MSYS2 (make, sh, coreutils) at
-+    # dist/msys64, the native gcc or clang toolchain below it.
-+    for name in (_MSYS2_MAKE_NAME, toolchain_name):
-+        if name not in checksums:
-+            fail("missing sha256 for {} in portable_ruby_checksums".format(name))
-+    repository_ctx.report_progress("Extracting MSYS2")
-+    msys2_fetch(repository_ctx, "dist/msys64")
-+    repository_ctx.download_and_extract(
-+        url = _MSYS2_MAKE_URL,
-+        sha256 = checksums[_MSYS2_MAKE_NAME],
-+        output = "dist/msys64",
-     )
+-    )
 -
 -    repository_ctx.report_progress("Installing Ruby %s" % version)
 -    _execute_command(repository_ctx, [
@@ -120,13 +86,58 @@ index 416dd943..6711247d 100644
 -            "-rruby_installer",
 -            "-e",
 -            "puts RubyInstaller::Runtime::Msys2Installation.new.mingw_package_prefix",
-+    repository_ctx.report_progress("Extracting " + toolchain_name)
-+    repository_ctx.download_and_extract(
-+        url = toolchain_url,
-+        sha256 = checksums[toolchain_name],
-+        output = toolchain_dir,
-+        stripPrefix = toolchain_strip,
-+    )
++def install_via_rubyinstaller(repository_ctx, version, platform, checksums):
++    """Downloads every sha256-pinned Windows archive, then unpacks them; nothing is installed or downloaded later."""
++    if platform == "x86_64_windows":
++        arch = "x64"
++    elif platform == "arm64_windows":
++        arch = "arm"
++    else:
++        fail("no RubyInstaller archive for platform " + platform)
++    stem = "rubyinstaller-{}-1-{}".format(version, arch)
++    artifact_name = stem + ".7z"
++    if arch == "x64":
++        toolchain_name = _W64DEVKIT_NAME
++        toolchain_url = _W64DEVKIT_URL
++        toolchain_dir = "dist/msys64/ucrt64"
++        toolchain_strip = "mingw64"
++    else:
++        toolchain_name = _LLVM_MINGW_NAME
++        toolchain_url = _LLVM_MINGW_URL
++        toolchain_dir = "dist/msys64/clangarm64"
++        toolchain_strip = _LLVM_MINGW_NAME[:-len(".zip")]
++    for name in (artifact_name, _MSYS2_MAKE_NAME, toolchain_name):
++        if name not in checksums:
++            fail("missing sha256 for {} in portable_ruby_checksums".format(name))
++
++    # RubyInstaller devkit layout: MSYS2 (make, sh, coreutils) at
++    # dist/msys64, the native gcc or clang toolchain below it.
++    msys2 = msys2_archive(repository_ctx)
++    archives = [
++        struct(name = msys2.urls[0].rpartition("/")[2], urls = msys2.urls, sha256 = msys2.sha256, canonical_id = msys2.canonical_id, output = "dist/msys64", strip = msys2.strip_prefix),
++        struct(name = _MSYS2_MAKE_NAME, urls = [_MSYS2_MAKE_URL], sha256 = checksums[_MSYS2_MAKE_NAME], canonical_id = "", output = "dist/msys64", strip = ""),
++        struct(name = toolchain_name, urls = [toolchain_url], sha256 = checksums[toolchain_name], canonical_id = "", output = toolchain_dir, strip = toolchain_strip),
++        struct(name = artifact_name, urls = [_RUBY_INSTALLER_ARCHIVE_URL.format(version = version, artifact = artifact_name)], sha256 = checksums[artifact_name], canonical_id = "", output = "dist", strip = stem),
++    ]
++
++    repository_ctx.report_progress("Downloading RubyInstaller " + version)
++    pending = [
++        repository_ctx.download(
++            url = archive.urls,
++            output = "_archives/" + archive.name,
++            sha256 = archive.sha256,
++            canonical_id = archive.canonical_id,
++            block = False,
++        )
++        for archive in archives
++    ]
++    for download in pending:
++        download.wait()
++    seven_zip = seven_zip_fetch(repository_ctx, "_seven_zip") if arch == "arm" else None
++
++    for archive in archives[:-1]:
++        repository_ctx.report_progress("Extracting " + archive.name)
++        repository_ctx.extract(archive = "_archives/" + archive.name, output = archive.output, strip_prefix = archive.strip)
 +    for path in (
 +        "dist/msys64/usr/share",
 +        "dist/msys64/usr/lib/terminfo",
@@ -137,33 +148,21 @@ index 416dd943..6711247d 100644
 +    ):
 +        repository_ctx.delete(path)
 +    repository_ctx.report_progress("Extracting RubyInstaller " + version)
-+    archive_url = _RUBY_INSTALLER_ARCHIVE_URL.format(version = version, artifact = artifact_name)
-+    if arch == "x64":
-+        repository_ctx.download_and_extract(
-+            url = archive_url,
-+            sha256 = checksums[artifact_name],
-+            output = "dist",
-+            stripPrefix = stem,
-+        )
-+    else:
-+        seven_zip = seven_zip_fetch(repository_ctx, "_seven_zip")
-+        repository_ctx.download(
-+            url = archive_url,
-+            sha256 = checksums[artifact_name],
-+            output = artifact_name,
-+        )
++    if seven_zip:
 +        _execute_command(repository_ctx, [
 +            seven_zip,
 +            "x",
 +            "-y",
 +            "-bd",
 +            "-o_rubyinstaller",
-+            artifact_name,
++            "_archives/" + artifact_name,
          ])
 +        for child in repository_ctx.path("_rubyinstaller/" + stem).readdir():
 +            repository_ctx.rename(child, "dist/" + child.basename)
-+        for path in (artifact_name, "_rubyinstaller"):
-+            repository_ctx.delete(path)
++        repository_ctx.delete("_rubyinstaller")
++    else:
++        repository_ctx.extract(archive = "_archives/" + artifact_name, output = "dist", strip_prefix = stem)
++    repository_ctx.delete("_archives")
  
 -        packages = ["%s-%s" % (mingw_package_prefix, package) for package in repository_ctx.attr.msys2_packages]
 -        _execute_command(repository_ctx, ["./dist/bin/ridk.cmd", "exec", "pacman", "--sync", "--noconfirm"] + packages)

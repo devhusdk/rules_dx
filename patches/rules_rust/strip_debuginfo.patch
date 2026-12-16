@@ -1,26 +1,33 @@
 Upstream: hermeticbuild/rules_rust#172, hermeticbuild/rules_rust#173, bazelbuild/rules_rust#4605, bazelbuild/rules_rust#4606
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -1530,7 +1530,17 @@
+@@ -1530,7 +1530,24 @@
      compilation_mode = get_compilation_mode_opts(ctx, toolchain)
      rustc_flags.add(compilation_mode.opt_level, format = "--codegen=opt-level=%s")
      rustc_flags.add(compilation_mode.debug_info, format = "--codegen=debuginfo=%s")
 -    rustc_flags.add(compilation_mode.strip_level, format = "--codegen=strip=%s")
 +    strip_level = compilation_mode.strip_level
-+    if (
-+        strip_level == "none" and
-+        compilation_mode.debug_info == "0" and
-+        crate_info.type in ("bin", "proc-macro") and
-+        not _requests_debuginfo(
-+            collect_extra_rustc_flags(ctx, toolchain, crate_info.root, crate_info.type) + getattr(attr, "rustc_flags", []),
-+        )
-+    ):
-+        strip_level = "debuginfo"
++
++    # Like Cargo, which strips debuginfo when a profile asks for none: binaries
++    # and proc macros, such as build scripts, would otherwise carry the
++    # standard library's debuginfo. The choice does not depend on the
++    # configuration, so a crate built for both the target and the exec
++    # configuration keeps the same command line and, under path mapping,
++    # shares one cache entry.
++    if strip_level == "none" and compilation_mode.debug_info == "0" and crate_info.type in ("bin", "proc-macro"):
++        flags = collect_extra_rustc_flags(ctx, toolchain, crate_info.root, crate_info.type) + tool_flags + getattr(attr, "rustc_flags", [])
++
++        # The list form of `rust_flags` carries the debuginfo flags that
++        # `--fission` adds. The `Args` form is opaque at analysis time.
++        if type(rust_flags) == "list":
++            flags = flags + rust_flags
++        if not _requests_debuginfo(flags):
++            strip_level = "debuginfo"
 +    rustc_flags.add(strip_level, format = "--codegen=strip=%s")
  
      # For determinism to help with build distribution and such
      if remap_path_prefix != None:
-@@ -1970,6 +1980,20 @@
+@@ -1970,6 +1987,22 @@
  
      return False
  
@@ -28,12 +35,14 @@ Upstream: hermeticbuild/rules_rust#172, hermeticbuild/rules_rust#173, bazelbuild
 +    """Whether `flags` set a rustc debuginfo level.
 +
 +    Args:
-+        flags (list): rustc flags.
++        flags (list): rustc flags. `(format_string, File)` entries are skipped.
 +
 +    Returns:
 +        bool: True if a flag is `-g` or sets `debuginfo`.
 +    """
 +    for flag in flags:
++        if type(flag) != "string":
++            continue
 +        if flag == "-g" or flag.startswith(("-Cdebuginfo=", "--codegen=debuginfo=", "debuginfo=")):
 +            return True
 +    return False
@@ -41,3 +50,16 @@ Upstream: hermeticbuild/rules_rust#172, hermeticbuild/rules_rust#173, bazelbuild
  def collect_extra_rustc_flags(ctx, toolchain, crate_root, crate_type):
      """Gather all 'extra' rustc flags from the target's attributes and toolchain.
  
+--- a/rust/private/toolchain.bzl
++++ b/rust/private/toolchain.bzl
+@@ -921,7 +921,9 @@
+         "strip_level": attr.string_dict(
+             doc = (
+                 "Rustc strip levels. For all potential options, see " +
+-                "https://doc.rust-lang.org/rustc/codegen-options/index.html#strip"
++                "https://doc.rust-lang.org/rustc/codegen-options/index.html#strip. " +
++                "Binaries and proc macros use `debuginfo` " +
++                "instead of `none` when `debug_info` is `0` and neither a rustc flag nor `--fission` sets a debuginfo level, as Cargo does."
+             ),
+             default = {
+                 "dbg": "none",

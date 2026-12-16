@@ -17,7 +17,7 @@ mod tests;
 mod toolchains;
 
 use crate::aspects::all_languages_bzl;
-use crate::manifests::{manifests, read_manifest};
+use crate::manifests::{manifests, read_manifest, read_text};
 use crate::platforms::{platforms_bzl, platforms_rs};
 use crate::quality::{conformance_quality_bzl, quality_members_bzl};
 use crate::registries::{
@@ -26,7 +26,6 @@ use crate::registries::{
 };
 use crate::toolchains::toolchains_build;
 use alloc::collections::BTreeMap;
-use dx_atomic_fs::path_io;
 use serde_json::Value;
 use std::env;
 use std::ffi::OsString;
@@ -97,7 +96,7 @@ fn render(
             let src = named
                 .get("all_languages_src")
                 .ok_or("all_languages.bzl needs all_languages_src=<path>")?;
-            let current = path_io::read_to_string(src).map_err(|error| error.to_string())?;
+            let current = read_text(src)?;
             all_languages_bzl(manifests, core, &current)
         }
         "conformance_quality.bzl" => conformance_quality_bzl(manifests),

@@ -1,14 +1,18 @@
 use alloc::collections::BTreeMap;
-use dx_atomic_fs::path_io;
 use serde_json::{Map, Value};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 const CORE_FAMILY_KEYS: [&str; 3] = ["owner", "classes", "defaults"];
 
 const NON_LANGUAGE: [&str; 1] = ["appimage"];
 
+pub(super) fn read_text(path: &Path) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
+}
+
 pub(super) fn read_manifest(path: &Path) -> Result<Value, String> {
-    let text = path_io::read_to_string(path).map_err(|error| error.to_string())?;
+    let text = read_text(path)?;
     serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
 }
 

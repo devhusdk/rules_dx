@@ -304,10 +304,7 @@ fn run_generate_request(
 
 fn clean_body(wiring: &Wiring, locks: Range<usize>, notices: &[NoticeEvent]) -> Vec<u8> {
     let messages = |events: &[NoticeEvent]| -> Vec<String> {
-        events
-            .iter()
-            .map(|notice| notice.message.clone())
-            .collect()
+        events.iter().map(|notice| notice.message.clone()).collect()
     };
     let recorded = Recorded {
         after: messages(wiring.notices.get(locks.end..).unwrap_or_default()),

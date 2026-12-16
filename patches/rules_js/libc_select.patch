@@ -1,0 +1,382 @@
+Upstream: aspect-build/rules_js#3076, aspect-build/rules_js#3040
+diff --git a/npm/extensions.bzl b/npm/extensions.bzl
+index 281dfb1..a9843d5 100644
+--- a/npm/extensions.bzl
++++ b/npm/extensions.bzl
+@@ -112,7 +112,7 @@ def _build_exclude_package_contents_config(module_ctx):
+ 
+     return exclusions
+ 
+-_LINKS_DICT_ATTRS = ["bins", "deps", "deps_cpus", "deps_oss", "transitive_closure"]
++_LINKS_DICT_ATTRS = ["bins", "deps", "deps_cpus", "deps_libcs", "deps_oss", "transitive_closure"]
+ 
+ def _or_default(value, default):
+     return default if value == None else value
+@@ -122,6 +122,7 @@ def _links_attrs_json(i, root_package):
+         "bins": _or_default(i.bins, {}),
+         "deps": _or_default(i.deps, {}),
+         "deps_cpus": _or_default(i.deps_cpus, {}),
++        "deps_libcs": _or_default(i.deps_libcs, {}),
+         "deps_oss": _or_default(i.deps_oss, {}),
+         "exclude_package_contents": _or_default(i.exclude_package_contents, []),
+         "exclude_package_contents_presets": _or_default(i.exclude_package_contents_presets, ["basic"]),
+@@ -208,6 +209,7 @@ def _npm_translate_lock_bzlmod(module_ctx, mod, attr, exclude_package_contents_c
+             deps = i.deps,
+             deps_oss = i.deps_oss,
+             deps_cpus = i.deps_cpus,
++            deps_libcs = i.deps_libcs,
+             integrity = i.integrity,
+             generate_package_json_bzl = i.is_direct_dep,
+             extract_full_archive = None,
+@@ -264,6 +266,7 @@ def _npm_import_bzlmod(i):
+         deps = i.deps,
+         deps_oss = None,
+         deps_cpus = None,
++        deps_libcs = None,
+         extra_build_content = i.extra_build_content,
+         integrity = i.integrity,
+         lifecycle_hooks = i.lifecycle_hooks,
+diff --git a/npm/private/npm_import.bzl b/npm/private/npm_import.bzl
+index 64e77f5..cbd9518 100644
+--- a/npm/private/npm_import.bzl
++++ b/npm/private/npm_import.bzl
+@@ -742,6 +742,7 @@ def npm_import_links_defs(name, attr):
+     # NOTE: will include the main target, /ref and /pkg all in one map for simplicity.
+     deps_oss = {}
+     deps_cpus = {}
++    deps_libcs = {}
+ 
+     has_lifecycle_build_target = bool(attr.lifecycle_build_target)
+     has_transitive_closure = len(attr.transitive_closure) > 0
+@@ -762,6 +763,9 @@ def npm_import_links_defs(name, attr):
+         dep_cpus = attr.deps_cpus.get(dep_key, None)
+         if dep_cpus:
+             deps_cpus[dep_store_target] = dep_cpus
++        dep_libcs = attr.deps_libcs.get(dep_key, None)
++        if dep_libcs:
++            deps_libcs[dep_store_target] = dep_libcs
+ 
+     self_ref_names = None
+ 
+@@ -787,6 +791,9 @@ def npm_import_links_defs(name, attr):
+             dep_cpus = attr.deps_cpus.get(dep_key, None)
+             if dep_cpus:
+                 deps_cpus[dep_store_target] = dep_cpus
++            dep_libcs = attr.deps_libcs.get(dep_key, None)
++            if dep_libcs:
++                deps_libcs[dep_store_target] = dep_libcs
+     else:
+         # regular deps pattern; reference each direct dependency's main store target
+         for (dep_name, dep_key) in attr.deps.items():
+@@ -805,6 +812,9 @@ def npm_import_links_defs(name, attr):
+             dep_cpus = attr.deps_cpus.get(dep_key, None)
+             if dep_cpus:
+                 deps_cpus[dep_store_target] = dep_cpus
++            dep_libcs = attr.deps_libcs.get(dep_key, None)
++            if dep_libcs:
++                deps_libcs[dep_store_target] = dep_libcs
+ 
+     if has_lifecycle_build_target:
+         # Lifecycle hooks require a self-reference. Use the regular package name if not named via transitive_closure.
+@@ -865,9 +875,9 @@ def npm_import_links_defs(name, attr):
+     public_visibility = ("//visibility:public" in attr.package_visibility)
+ 
+     npm_link_pkg_bzl_vars = dict(
+-        deps = _to_deps_attr(deps, deps_oss, deps_cpus),
++        deps = _to_deps_attr(deps, deps_oss, deps_cpus, deps_libcs),
+         npm_package_target = npm_package_target,
+-        lc_deps = _to_deps_attr(lc_deps, deps_oss, deps_cpus) if has_lifecycle_build_target else "{}",
++        lc_deps = _to_deps_attr(lc_deps, deps_oss, deps_cpus, deps_libcs) if has_lifecycle_build_target else "{}",
+         has_lifecycle_build_target = has_lifecycle_build_target,
+         has_transitive_closure = has_transitive_closure,
+         lifecycle_hooks_execution_requirements = starlark_codegen_utils.to_dict_attr(lifecycle_hooks_execution_requirements, 2),
+@@ -876,7 +886,7 @@ def npm_import_links_defs(name, attr):
+         public_visibility = str(public_visibility),
+         package_key = attr.key,
+         package = attr.package,
+-        ref_deps = _to_deps_attr(ref_deps, deps_oss, deps_cpus),
++        ref_deps = _to_deps_attr(ref_deps, deps_oss, deps_cpus, deps_libcs),
+         root_package = attr.root_package,
+         version = attr.version,
+         package_store_name = package_store_name,
+@@ -911,7 +921,7 @@ def _npm_import_links_rule_impl(rctx):
+ 
+     return rctx.repo_metadata(reproducible = True)
+ 
+-def _to_deps_attr(deps, deps_oss, deps_cpus):
++def _to_deps_attr(deps, deps_oss, deps_cpus, deps_libcs):
+     # Must split the deps into groups that share the same constraints based on
+     # cpu and os conditions.
+     # A bazel select() can only have one truthy condition so constraints such as:
+@@ -922,10 +932,22 @@ def _to_deps_attr(deps, deps_oss, deps_cpus):
+         "os": {},
+         "cpu": {},
+         "both": {},
++        "libc": {},
++        "libc_os": {},
++        "libc_cpu": {},
++        "libc_both": {},
+     }
+ 
+     for k, v in deps.items():
+-        if k in deps_oss and k in deps_cpus:
++        libcs = pnpm.linux_libcs(deps_libcs.get(k, None))
++        if libcs != None:
++            # libc conditions specialize os and cpu ones, so they get selects of their own
++            group = "libc_both" if k in deps_oss and k in deps_cpus else "libc_os" if k in deps_oss else "libc_cpu" if k in deps_cpus else "libc"
++            for condition in pnpm.to_bazel_libc_constraints(deps_oss.get(k, None), deps_cpus.get(k, None), libcs):
++                if condition not in constrained[group]:
++                    constrained[group][condition] = {}
++                constrained[group][condition][k] = v
++        elif k in deps_oss and k in deps_cpus:
+             for condition in pnpm.to_bazel_os_cpu_constraints(deps_oss[k], deps_cpus[k]):
+                 if condition not in constrained["both"]:
+                     constrained["both"][condition] = {}
+@@ -1219,6 +1241,7 @@ npm_import_links_rule = repository_rule(
+     attrs = _ATTRS_LINKS | _INTERNAL_COMMON_ATTRS | {
+         "deps_oss": attr.string_list_dict(),
+         "deps_cpus": attr.string_list_dict(),
++        "deps_libcs": attr.string_list_dict(),
+         "transitive_closure": attr.string_list_dict(doc = "Mapping of package store entry labels to a list of names to reference that package as"),
+     },
+ )
+@@ -1243,6 +1266,7 @@ def npm_import(
+         deps,
+         deps_oss,
+         deps_cpus,
++        deps_libcs,
+         extra_build_content,
+         transitive_closure,
+         root_package,
+@@ -1313,6 +1337,7 @@ def npm_import(
+         deps = deps,
+         deps_oss = deps_oss,
+         deps_cpus = deps_cpus,
++        deps_libcs = deps_libcs,
+         transitive_closure = transitive_closure,
+         lifecycle_build_target = has_lifecycle_hooks or has_custom_postinstall,
+         lifecycle_hooks_env = lifecycle_hooks_env,
+diff --git a/npm/private/npm_translate_lock_helpers.bzl b/npm/private/npm_translate_lock_helpers.bzl
+index daa6f56..ea98bc6 100644
+--- a/npm/private/npm_translate_lock_helpers.bzl
++++ b/npm/private/npm_translate_lock_helpers.bzl
+@@ -640,13 +640,14 @@ ERROR: can not apply both `pnpm.patchedDependencies` and `npm_translate_lock(pat
+ 
+         npm_auth_bearer, npm_auth_basic, npm_auth_username, npm_auth_password = _select_npm_auth(url, npm_auth, rctx)
+ 
+-        deps_oss, deps_cpus = _collect_dep_constraints(packages, package_info)
++        deps_oss, deps_cpus, deps_libcs = _collect_dep_constraints(packages, package_info)
+ 
+         result_pkg = struct(
+             custom_postinstall = custom_postinstall,
+             deps = package_info["dependencies"] | package_info["optional_dependencies"],
+             deps_oss = deps_oss,
+             deps_cpus = deps_cpus,
++            deps_libcs = deps_libcs,
+             integrity = integrity,
+             link_packages = link_packages,
+             repo_name = repo_name,
+@@ -704,10 +705,11 @@ Either remove this patch file if it is no longer needed or change its key to mat
+ def _collect_dep_constraints(packages, package_info):
+     # Quick-exit for packages with no optional dependencies
+     if not package_info["optional_dependencies"] and not package_info.get("transitive_optional_closure", None):
+-        return None, None
++        return None, None, None
+ 
+     constraints_os = {}
+     constraints_cpu = {}
++    constraints_libc = {}
+ 
+     optional_keys = package_info["optional_dependencies"].values() + package_info.get("transitive_optional_closure", {}).keys()
+     for dep_key in optional_keys:
+@@ -719,8 +721,10 @@ def _collect_dep_constraints(packages, package_info):
+             constraints_os[dep_key] = dep["os"]
+         if dep["cpu"]:
+             constraints_cpu[dep_key] = dep["cpu"]
++        if dep["libc"]:
++            constraints_libc[dep_key] = dep["libc"]
+ 
+-    return constraints_os, constraints_cpu
++    return constraints_os, constraints_cpu, constraints_libc
+ 
+ ################################################################################
+ def _link_package(root_package, import_path, rel_path = "."):
+diff --git a/npm/private/pnpm.bzl b/npm/private/pnpm.bzl
+index ea4aa48..8da5370 100644
+--- a/npm/private/pnpm.bzl
++++ b/npm/private/pnpm.bzl
+@@ -2,7 +2,7 @@
+ 
+ load("@bazel_skylib//lib:paths.bzl", "paths")
+ load("@bazel_skylib//lib:types.bzl", "types")
+-load("//platforms/pnpm:index.bzl", "PNPM_ARCHS", "PNPM_ARCH_ALIASES", "PNPM_PLATFORMS")
++load("//platforms/pnpm:index.bzl", "PNPM_ARCHS", "PNPM_ARCH_ALIASES", "PNPM_LIBCS", "PNPM_LINUX", "PNPM_PLATFORMS")
+ load(":utils.bzl", "utils")
+ 
+ # Metadata about a pnpm "project" (importer).
+@@ -37,8 +37,9 @@ def _new_import_info(dependencies, dev_dependencies, optional_dependencies):
+ #   resolution: the lockfile resolution field
+ #   cpu: list of allowed cpu architectures or None
+ #   os: list of allowed operating systems or None
++#   libc: list of allowed libc implementations or None
+ 
+-def _new_package_info(name, dependencies, optional_dependencies, has_bin, optional, version, friendly_version, resolution, cpu, os):
++def _new_package_info(name, dependencies, optional_dependencies, has_bin, optional, version, friendly_version, resolution, cpu, os, libc):
+     return {
+         "name": name,
+         "dependencies": dependencies,
+@@ -50,6 +51,7 @@ def _new_package_info(name, dependencies, optional_dependencies, has_bin, option
+         "resolution": resolution,
+         "cpu": cpu,
+         "os": os,
++        "libc": libc,
+     }
+ 
+ def _to_bazel_os_cpu_constraints(oss, cpus):
+@@ -69,6 +71,42 @@ def _to_bazel_cpu_constraints(cpus):
+     cpus = _resolve_pnpm_constraint_values(cpus, PNPM_ARCHS, PNPM_ARCH_ALIASES, "cpu")
+     return ["@aspect_rules_js//platforms/pnpm:{}".format(cpu) for cpu in cpus]
+ 
++# pnpm's checkList: a value matches unless the list excludes it with "!value",
++# or the list names other values and not this one.
++def _pnpm_list_allows(values, value):
++    if values == ["any"]:
++        return True
++    negations = [v for v in values if v.startswith("!")]
++    if "!" + value in negations:
++        return False
++    return value in values or len(negations) == len(values)
++
++# The libc implementations a linux platform links a package with these pnpm [libc]
++# values on, or None when the values allow every one.
++def _linux_libcs(libcs):
++    if not libcs:
++        return None
++    allowed = [libc for libc in PNPM_LIBCS if _pnpm_list_allows(libcs, libc)]
++    return None if len(allowed) == len(PNPM_LIBCS) else allowed
++
++# pnpm checks [libc] on linux only, so other operating systems keep their os and cpu
++# conditions. A package without [os] gets every known operating system.
++def _to_bazel_libc_constraints(oss, cpus, libcs):
++    oss = _resolve_pnpm_constraint_values(oss, PNPM_PLATFORMS, {}, "os") if oss else PNPM_PLATFORMS.keys()
++    oss = {("linux" if PNPM_PLATFORMS[os] == PNPM_LINUX else os): True for os in oss if PNPM_PLATFORMS[os]}
++    cpus = _resolve_pnpm_constraint_values(cpus, PNPM_ARCHS, PNPM_ARCH_ALIASES, "cpu") if cpus else [None]
++    r = []
++    for cpu in cpus:
++        for os in oss:
++            name = "_".join([part for part in [os, cpu] if part])
++            if os != "linux":
++                r.append("@aspect_rules_js//platforms/pnpm:{}".format(name))
++                continue
++            for libc in libcs:
++                for value in PNPM_LIBCS[libc]:
++                    r.append("@aspect_rules_js//platforms/pnpm:{}_{}".format(name, value))
++    return r
++
+ def _resolve_pnpm_constraint_values(values, known_map, aliases_map, kind):
+     if not values:
+         return []
+@@ -184,6 +222,12 @@ def _convert_v9_importers(importers, snapshots, no_dev, no_optional):
+         )
+     return result
+ 
++# pnpm copies package.json libc fields verbatim, so a single value can be a string
++def _constraint_list(value):
++    if value == None or types.is_list(value):
++        return value
++    return [value]
++
+ def _convert_v9_packages(packages, snapshots, no_optional):
+     # Convert pnpm lockfile v9 importers to the rules_js structure.
+ 
+@@ -258,6 +302,7 @@ def _convert_v9_packages(packages, snapshots, no_optional):
+             resolution = package_data["resolution"],
+             cpu = package_data.get("cpu", None),
+             os = package_data.get("os", None),
++            libc = _constraint_list(package_data.get("libc", None)),
+         )
+ 
+     return result
+@@ -398,4 +443,6 @@ pnpm = struct(
+     to_bazel_os_cpu_constraints = _to_bazel_os_cpu_constraints,
+     to_bazel_os_constraints = _to_bazel_os_constraints,
+     to_bazel_cpu_constraints = _to_bazel_cpu_constraints,
++    to_bazel_libc_constraints = _to_bazel_libc_constraints,
++    linux_libcs = _linux_libcs,
+ )
+diff --git a/npm/repositories.bzl b/npm/repositories.bzl
+index 339be2b..4f0cd28 100644
+--- a/npm/repositories.bzl
++++ b/npm/repositories.bzl
+@@ -32,6 +32,7 @@ def npm_import(name, package, integrity, version, **kwargs):
+         deps = {},
+         deps_oss = {},
+         deps_cpus = {},
++        deps_libcs = {},
+         extra_build_content = None,
+         transitive_closure = None,
+         root_package = "",
+diff --git a/platforms/pnpm/BUILD.bazel b/platforms/pnpm/BUILD.bazel
+index a900df4..596da19 100644
+--- a/platforms/pnpm/BUILD.bazel
++++ b/platforms/pnpm/BUILD.bazel
+@@ -1,5 +1,5 @@
+ load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+-load(":index.bzl", "PNPM_ARCHS", "PNPM_PLATFORMS")
++load(":index.bzl", "PNPM_ARCHS", "PNPM_LIBC_VALUES", "PNPM_PLATFORMS")
+ 
+ # Constraints representing the pnpm [os] and [cpu] fields.
+ bzl_library(
+@@ -47,3 +47,33 @@ bzl_library(
+     for p, ptarget in PNPM_PLATFORMS.items()
+     if ptarget
+ ]
++
++# Linux libc values, with and without an architecture
++[
++    config_setting(
++        name = "linux_{}".format(libc),
++        constraint_values = [
++            "@platforms//os:linux",
++            "//platforms/libc:{}".format(libc),
++        ],
++        visibility = ["//visibility:public"],
++    )
++    for libc in PNPM_LIBC_VALUES
++]
++
++[
++    [
++        config_setting(
++            name = "linux_{}_{}".format(a, libc),
++            constraint_values = [
++                "@platforms//os:linux",
++                atarget,
++                "//platforms/libc:{}".format(libc),
++            ],
++            visibility = ["//visibility:public"],
++        )
++        for libc in PNPM_LIBC_VALUES
++    ]
++    for a, atarget in PNPM_ARCHS.items()
++    if atarget
++]
+diff --git a/platforms/pnpm/index.bzl b/platforms/pnpm/index.bzl
+index 5316bca..5c5186e 100644
+--- a/platforms/pnpm/index.bzl
++++ b/platforms/pnpm/index.bzl
+@@ -54,3 +54,14 @@ PNPM_PLATFORMS = {
+     # See https://github.com/aspect-build/rules_js/issues/2745
+     "alpine": None,  # Alpine Linux reports "linux" via process.platform; no distinct bazel constraint
+ }
++
++PNPM_LINUX = "@platforms//os:linux"
++
++# Node/PNPM libc values and the rules_js //platforms/libc values that link them.
++# Linux platforms that leave libc unconstrained run the glibc Node.js builds, so they link glibc packages.
++PNPM_LIBCS = {
++    "glibc": ["glibc", "unconstrained"],
++    "musl": ["musl"],
++}
++
++PNPM_LIBC_VALUES = {value: True for values in PNPM_LIBCS.values() for value in values}.keys()

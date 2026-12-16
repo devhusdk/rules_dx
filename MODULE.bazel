@@ -2887,6 +2887,7 @@ single_version_override(
         "//patches/rules_js:hub_links_defs.patch",
         "//patches/rules_js:extract_resource_set.patch",
         "//patches/rules_js:windows_shell_runfiles.patch",
+        "//patches/rules_js:libc_select.patch",
     ],
     version = "3.6.1",
 )

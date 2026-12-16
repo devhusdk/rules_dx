@@ -18,9 +18,10 @@ filegroup(
 )
 
 toolchain(
-    name = "r95_linux_arm64_musl",
+    name = "r94_linux_arm64_musl",
     exec_compatible_with = platform_constraints("linux_arm64"),
     target_compatible_with = platform_constraints("linux_arm64") + [
+        "@aspect_rules_js//platforms/libc:musl",
         "@llvm//constraints/libc:musl",
         "@rules_rs//rs/platforms/constraints:musl",
     ],
@@ -32,9 +33,10 @@ toolchain(
 )
 
 toolchain(
-    name = "r95_linux_x86_64_musl",
+    name = "r94_linux_x86_64_musl",
     exec_compatible_with = platform_constraints("linux_x86_64"),
     target_compatible_with = platform_constraints("linux_x86_64") + [
+        "@aspect_rules_js//platforms/libc:musl",
         "@llvm//constraints/libc:musl",
         "@rules_rs//rs/platforms/constraints:musl",
     ],

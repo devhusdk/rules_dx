@@ -47,6 +47,7 @@ rules_rust.patch(
         "//patches/rules_rust:clippy_process_wrapper.patch",
         "//patches/rules_rust:metadata_emit_obj.patch",
         "//patches/rules_rust:prost_metadata_subdir.patch",
+        "//patches/rules_rust:prost_tonic_runtime_optional.patch",
         "//patches/rules_rust:proc_macro_exec_forward.patch",
         "//patches/rules_rust:dep_srcs_inputs.patch",
         "//patches/rules_rust:cc_common_bzl_library.patch",
@@ -3196,6 +3197,8 @@ use_repo(toolchains, "dx_rust_toolchains")
 register_toolchains("@dx_rust_toolchains//...")
 
 register_toolchains("//rust/private/toolchain:default_wasm_bindgen")
+
+register_toolchains("//rust/private/toolchain:default_prost")
 
 wasm_bindgen_browsers = use_extension("//rust/private/toolchain:browsers.bzl", "wasm_bindgen_browsers")
 use_repo(

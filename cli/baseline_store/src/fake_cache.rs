@@ -11,7 +11,7 @@ use prost::Message as _;
 use tokio_stream::wrappers::TcpListenerStream;
 use tonic::body::Body;
 use tonic::codegen::{BoxFuture, Context, Poll, Service, http};
-use tonic::server::{Grpc, NamedService};
+use tonic::server::Grpc;
 use tonic::transport::Server;
 use tonic::{Request, Response, Status, Streaming};
 use tonic_prost::ProstCodec;
@@ -188,20 +188,6 @@ struct GrpcFake {
     state: Arc<Mutex<State>>,
 }
 
-#[derive(Clone)]
-struct ActionCache(GrpcFake);
-
-#[derive(Clone)]
-struct ByteStream(GrpcFake);
-
-impl NamedService for ActionCache {
-    const NAME: &'static str = "build.bazel.remote.execution.v2.ActionCache";
-}
-
-impl NamedService for ByteStream {
-    const NAME: &'static str = "google.bytestream.ByteStream";
-}
-
 impl GrpcFake {
     async fn handle(self, request: http::Request<Body>) -> http::Response<Body> {
         record(&self.state, request.headers());
@@ -269,27 +255,20 @@ impl GrpcFake {
     }
 }
 
-macro_rules! grpc_service {
-    ($name:ident) => {
-        impl Service<http::Request<Body>> for $name {
-            type Response = http::Response<Body>;
-            type Error = Infallible;
-            type Future = BoxFuture<http::Response<Body>, Infallible>;
+impl Service<http::Request<Body>> for GrpcFake {
+    type Response = http::Response<Body>;
+    type Error = Infallible;
+    type Future = BoxFuture<http::Response<Body>, Infallible>;
 
-            fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
-                Poll::Ready(Ok(()))
-            }
+    fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
+        Poll::Ready(Ok(()))
+    }
 
-            fn call(&mut self, request: http::Request<Body>) -> Self::Future {
-                let fake = self.0.clone();
-                Box::pin(async move { Ok(fake.handle(request).await) })
-            }
-        }
-    };
+    fn call(&mut self, req: http::Request<Body>) -> Self::Future {
+        let fake = self.clone();
+        Box::pin(async move { Ok(fake.handle(req).await) })
+    }
 }
-
-grpc_service!(ActionCache);
-grpc_service!(ByteStream);
 
 fn serve_grpc(state: Arc<Mutex<State>>) -> String {
     let (sender, receiver) = mpsc::channel();
@@ -303,9 +282,7 @@ fn serve_grpc(state: Arc<Mutex<State>>) -> String {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             sender.send(listener.local_addr().unwrap()).unwrap();
             Server::builder()
-                .add_service(ActionCache(fake.clone()))
-                .add_service(ByteStream(fake))
-                .serve_with_incoming(TcpListenerStream::new(listener))
+                .serve_with_incoming(fake, TcpListenerStream::new(listener))
                 .await
                 .unwrap();
         });

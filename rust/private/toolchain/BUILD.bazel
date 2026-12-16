@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_rust//extensions/prost:defs.bzl", "rust_prost_toolchain")
 load("@rules_rust//extensions/wasm_bindgen:defs.bzl", "rust_wasm_bindgen_toolchain")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
@@ -59,6 +60,24 @@ toolchain(
     name = "default_wasm_bindgen",
     toolchain = ":default_wasm_bindgen_impl",
     toolchain_type = "@rules_rust//extensions/wasm_bindgen:toolchain_type",
+)
+
+rust_prost_toolchain(
+    name = "default_prost_impl",
+    compile_well_known_types = select({
+        "@rules_rs//rs/private/prost:compile_well_known_types_setting": True,
+        "//conditions:default": False,
+    }),
+    prost_plugin = "@rules_rs//rs/private/prost:protoc-gen-prost__protoc-gen-prost",
+    prost_runtime = "@rules_rs//rs/private/prost:prost_runtime",
+    prost_types = "@rules_rs//rs/private/prost:prost-types",
+    tonic_plugin = "@rules_rs//rs/private/prost:protoc-gen-tonic__protoc-gen-tonic",
+)
+
+toolchain(
+    name = "default_prost",
+    toolchain = ":default_prost_impl",
+    toolchain_type = "@rules_rust//extensions/prost:toolchain_type",
 )
 
 real_source_target(

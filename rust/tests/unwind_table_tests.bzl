@@ -21,7 +21,7 @@ def _make(platform, sync):
     def _check(env, target):
         info = target[_FlagsInfo]
         asserts.equals(env, sync, _NO_UNWIND_TABLES in info.target, "%s in the %s rustc flags %s" % (_NO_UNWIND_TABLES, platform, info.target))
-        asserts.equals(env, sync, _NO_UNWIND_TABLES in info.exec, "%s in the %s exec rustc flags %s" % (_NO_UNWIND_TABLES, platform, info.exec))
+        asserts.false(env, _NO_UNWIND_TABLES in info.exec, "%s in the %s exec rustc flags %s" % (_NO_UNWIND_TABLES, platform, info.exec))
 
     return platform_target_test(
         _check,

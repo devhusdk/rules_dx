@@ -112,6 +112,12 @@ unwind_table_tests(
     size = "small",
 )
 
+rust_test(
+    name = "unwind_test",
+    size = "small",
+    srcs = ["unwind_test.rs"],
+)
+
 rust_binary(
     name = "crt_bin",
     srcs = ["crt_link.rs"],

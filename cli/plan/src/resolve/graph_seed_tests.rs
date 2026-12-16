@@ -689,6 +689,85 @@ fn after_the_host_fetch_only_what_the_first_query_missed_is_queried_again() {
 }
 
 #[test]
+fn the_unfetched_completion_reuses_the_module_reads_of_the_baseline() {
+    let run_options = ["--lockfile_mode=error", "--config=ci"].map(str::to_owned);
+    let mapping = FakeQuery::ok(r#"{"x": "+ext+x", "y": "y+"}"#);
+    let definition = serde_json::json!({
+        "canonicalName": "+ext+x",
+        "attribute": [{"name": "dep", "type": "LABEL", "stringValue": "@@y+//:dep"}],
+    });
+    let repos = FakeQuery::ok(&format!("{definition}\n"));
+    let used = lines(&[("//pkg:a", &["@x//:lib", "//pkg:a.py"])]);
+    let reached = lines(&[("@y//:dep", &["//other:b.py"])]);
+    let load = |baseline: bool| {
+        let scratch = workspace();
+        let root = scratch.path();
+        let stderr = format!(
+            "ERROR: {}/pkg/BUILD.bazel:1:1: no such package '@@+ext+x//': download is disabled\n",
+            root.display()
+        );
+        let mut outputs = vec![partial(&used, &stderr), mapping.clone(), repos.clone()];
+        if baseline {
+            outputs.rotate_left(1);
+        }
+        outputs.extend([
+            FakeQuery::failed("ERROR: still unavailable on this host\n"),
+            partial(&used, &stderr),
+            FakeQuery::ok(&reached),
+        ]);
+        let fake = FakeQuery::new(outputs);
+        let (records, timing) = crate::resolve::with_analysis_query(
+            &fake,
+            &run_options,
+            crate::args::BuildMode::Dev,
+            |runner| {
+                if baseline {
+                    let inputs = crate::resolve::ModuleInputCache::new(root);
+                    drop(crate::resolve::head_state(root, runner, &[], None, &inputs).unwrap());
+                }
+                drop(RuleGraph::load(root, runner, &[]).expect("graph loads"));
+                let served = runner.served_graph().expect("the graph is served");
+                let records = Seed::unpack(&served.body).map(|seed| seed.records.to_vec());
+                (records, runner.graph_timing().expect("timed"))
+            },
+        );
+        let calls: Vec<Vec<String>> = fake.calls().into_iter().map(|(argv, _)| argv).collect();
+        (records, timing, calls)
+    };
+    let (alone, alone_timing, alone_calls) = load(false);
+    let (reused, reused_timing, reused_calls) = load(true);
+    assert_eq!(reused, alone);
+    assert!(alone.is_some());
+    assert_eq!(
+        (
+            reused_timing.fetched,
+            reused_timing.rounds,
+            reused_timing.unfetched
+        ),
+        (
+            alone_timing.fetched,
+            alone_timing.rounds,
+            alone_timing.unfetched
+        )
+    );
+    assert_eq!(reused_calls.len(), alone_calls.len(), "{reused_calls:#?}");
+    let module_reads = |calls: &[Vec<String>]| {
+        calls
+            .iter()
+            .filter(|argv| argv.contains(&"mod".to_owned()))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(module_reads(&reused_calls), module_reads(&alone_calls));
+    assert!(
+        reused_calls[..2]
+            .iter()
+            .all(|argv| argv.contains(&"mod".to_owned())),
+        "{reused_calls:#?}"
+    );
+}
+
+#[test]
 fn the_host_fetch_carries_the_run_build_options_and_the_query_options() {
     let scratch = workspace();
     let root = scratch.path();

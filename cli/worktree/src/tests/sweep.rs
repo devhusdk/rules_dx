@@ -176,3 +176,41 @@ fn add_and_release_sweep_while_the_disk_has_room() {
         "a slot without a .bazelversion keeps the newest release"
     );
 }
+
+#[test]
+fn the_sweep_drops_output_bases_of_deleted_workspaces_no_server_uses() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+    let roots = roots_of(&fixture, &host);
+    let orphan = output_base(&roots, "orphan", &fixture.cache.join("gone"));
+    let served = output_base(&roots, "served", &fixture.cache.join("also-gone"));
+    let live = output_base(&roots, "live", &fixture.main);
+    let entered = output_base(&roots, "entered", &fixture.cache.join("gone-too"));
+    host.occupied
+        .lock()
+        .expect("occupied")
+        .push(entered.join("external"));
+    host.servers.lock().expect("servers").push(Server {
+        pid: 7,
+        rss_bytes: 0,
+        workspace: None,
+        output_base: Some(served.clone()),
+        output_user_root: None,
+        heap_ceiling: None,
+        install_base: None,
+    });
+    let warning = ops::sweep(&pool, &host).expect("a sweep message");
+    assert_eq!(warning.code, "bazel_unused");
+    assert_eq!(warning.message, "removed 1 orphaned output base(s)");
+    assert!(!orphan.exists());
+    assert!(served.exists(), "a live server's output base stays");
+    assert!(
+        live.exists(),
+        "the output base of an existing workspace stays"
+    );
+    assert!(
+        entered.exists(),
+        "an output base a process runs inside stays"
+    );
+}

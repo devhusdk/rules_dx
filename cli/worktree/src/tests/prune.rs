@@ -139,6 +139,9 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
     let kept = roots.join("aaa");
     let orphan = roots.join("bbb");
     fs::create_dir_all(&kept).expect("kept");
+    host.roots.lock().expect("roots").push(roots);
+    let me = who("s1", 10);
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
     fs::create_dir_all(orphan.join("external")).expect("orphan");
     fs::write(orphan.join("external").join("fetched"), "x").expect("fetched");
     fs::write(
@@ -147,9 +150,6 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
     )
     .expect("orphan marker");
     fs::write(orphan.join("lock"), "").expect("lock");
-    host.roots.lock().expect("roots").push(roots);
-    let me = who("s1", 10);
-    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
     fs::write(
         kept.join("DO_NOT_BUILD_HERE"),
         first.path.to_string_lossy().as_bytes(),

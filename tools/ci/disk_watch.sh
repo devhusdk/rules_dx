@@ -10,6 +10,7 @@ floor_gb=${DX_DISK_WATCH_FLOOR_GB:-3}
 meminfo=${DX_DISK_WATCH_MEMINFO:-/proc/meminfo}
 mem_floor_mb=${DX_DISK_WATCH_MEM_FLOOR_MB:-1536}
 pressure=${DX_DISK_WATCH_PRESSURE:-/proc/pressure}
+ticks=${DX_DISK_WATCH_TICKS-}
 found=()
 
 existing() {
@@ -44,18 +45,30 @@ low_memory() {
     fi
   done
   echo "largest processes (RSS MB, pid, command):"
-  ps -eo rss=,pid=,args= --sort=-rss 2> /dev/null | head -n 8 | awk '{ rss = $1; $1 = ""; printf "%6d%s\n", rss / 1024, substr($0, 1, 160) }' || true
+  if ! ps -Ao rss=,pid=,args= | sort -rn | awk 'NR <= 8 { rss = $1; $1 = ""; printf "%6d%s\n", rss / 1024, substr($0, 1, 160) }'; then
+    echo "ps failed"
+  fi
+}
+
+nap_once() {
+  if [[ -n ${ticks} ]]; then
+    read -r _ < "${ticks}/tick"
+  else
+    exec sleep "${poll}"
+  fi
 }
 
 available_mb() {
-  awk '/^MemAvailable:/ { print int($2 / 1024) }' "${meminfo}" 2> /dev/null || true
+  if [[ -r ${meminfo} ]]; then
+    awk '/^MemAvailable:/ { print int($2 / 1024) }' "${meminfo}"
+  fi
 }
 
 watch() {
   local last=${SECONDS} nap="" free_kb avail_mb low_at=""
   trap 'kill "${nap}" 2> /dev/null; exit 0' TERM
   while true; do
-    sleep "${poll}" &
+    nap_once &
     nap=$!
     wait "${nap}"
     existing
@@ -77,6 +90,9 @@ watch() {
     if ((SECONDS - last >= every)); then
       report "every ${every}s"
       last=${SECONDS}
+    fi
+    if [[ -n ${ticks} ]]; then
+      echo polled > "${ticks}/ack"
     fi
   done
 }

@@ -16,7 +16,7 @@ exports_files([
     "toolchain_decls_once.patch",
     "uefi_target_constraint.patch",
     "bootstrap_toolchain_type.patch",
-    "clippy_links_rustc_lib.patch",
+    "preview_tools_link_rustc_lib.patch",
 ])
 
 real_source_target(

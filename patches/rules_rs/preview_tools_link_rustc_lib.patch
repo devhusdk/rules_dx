@@ -1,0 +1,210 @@
+Upstream: hermeticbuild/rules_rs#434, hermeticbuild/rules_rs#435
+--- a/rs/private/clippy_repository.bzl
++++ b/rs/private/clippy_repository.bzl
+@@ -1,6 +1,6 @@
+ load("@rules_rust//rust/platform:triple.bzl", "triple")
+ load("@rules_rust//rust/platform:triple_mappings.bzl", "system_to_binary_ext")
+-load(":rust_repository_utils.bzl", "RUST_REPOSITORY_COMMON_ATTR", "download_and_extract", "rustc_lib_build_file")
++load(":rust_repository_utils.bzl", "RUST_REPOSITORY_COMMON_ATTR", "download_and_extract", "link_rustc_libraries", "rustc_lib_alias")
+ 
+ _build_file_tmpl = """\
+ filegroup(
+@@ -22,13 +22,14 @@ filegroup(
+ 
+ def _clippy_repository_impl(rctx):
+     exec_triple = triple(rctx.attr.triple)
++    rustc_root = rctx.path(rctx.attr.rustc_anchor).dirname
+     download_and_extract(rctx, "clippy", "clippy-preview", exec_triple)
+-    download_and_extract(rctx, "rustc", "rustc", exec_triple, sha256 = rctx.attr.rustc_sha256)
++    link_rustc_libraries(rctx, rustc_root, exec_triple)
+     rctx.file(
+         "BUILD.bazel",
+         _build_file_tmpl.format(
+             binary_ext = system_to_binary_ext(exec_triple.system),
+-            rustc_lib = rustc_lib_build_file(exec_triple),
++            rustc_lib = rustc_lib_alias(rctx.attr.rustc_anchor),
+         ),
+     )
+ 
+@@ -37,6 +38,9 @@ def _clippy_repository_impl(rctx):
+ clippy_repository = repository_rule(
+     implementation = _clippy_repository_impl,
+     attrs = {
+-        "rustc_sha256": attr.string(mandatory = True),
++        "rustc_anchor": attr.label(
++            doc = "A file in the root of the rustc repository whose libraries clippy-driver loads.",
++            mandatory = True,
++        ),
+     } | RUST_REPOSITORY_COMMON_ATTR,
+ )
+--- a/rs/private/rust_analyzer_repository.bzl
++++ b/rs/private/rust_analyzer_repository.bzl
+@@ -1,6 +1,6 @@
+ load("@rules_rust//rust/platform:triple.bzl", "triple")
+ load("@rules_rust//rust/platform:triple_mappings.bzl", "system_to_binary_ext")
+-load(":rust_repository_utils.bzl", "RUST_REPOSITORY_COMMON_ATTR", "download_and_extract", "rustc_lib_build_file")
++load(":rust_repository_utils.bzl", "RUST_REPOSITORY_COMMON_ATTR", "download_and_extract", "link_rustc_libraries", "rustc_lib_alias")
+ 
+ _build_file_tmpl = """\
+ filegroup(
+@@ -15,13 +15,14 @@ filegroup(
+ 
+ def _rust_analyzer_repository_impl(rctx):
+     exec_triple = triple(rctx.attr.triple)
++    rustc_root = rctx.path(rctx.attr.rustc_anchor).dirname
+     download_and_extract(rctx, "rust-analyzer", "rust-analyzer-preview", exec_triple)
+-    download_and_extract(rctx, "rustc", "rustc", exec_triple, sha256 = rctx.attr.rustc_sha256)
++    link_rustc_libraries(rctx, rustc_root, exec_triple)
+     rctx.file(
+         "BUILD.bazel",
+         _build_file_tmpl.format(
+             binary_ext = system_to_binary_ext(exec_triple.system),
+-            rustc_lib = rustc_lib_build_file(exec_triple),
++            rustc_lib = rustc_lib_alias(rctx.attr.rustc_anchor),
+         ),
+     )
+ 
+@@ -30,6 +31,9 @@ def _rust_analyzer_repository_impl(rctx):
+ rust_analyzer_repository = repository_rule(
+     implementation = _rust_analyzer_repository_impl,
+     attrs = {
+-        "rustc_sha256": attr.string(mandatory = True),
++        "rustc_anchor": attr.label(
++            doc = "A file in the root of the rustc repository whose libraries rust-analyzer loads.",
++            mandatory = True,
++        ),
+     } | RUST_REPOSITORY_COMMON_ATTR,
+ )
+--- a/rs/private/rust_repository_utils.bzl
++++ b/rs/private/rust_repository_utils.bzl
+@@ -6,11 +6,21 @@ RUST_REDIST_RELEASE_URL_TEMPLATE = "https://github.com/hermeticbuild/rust-redist
+ 
+ _rustc_lib_build_file_tmpl = """\
+ filegroup(
+-    name = "rustc_lib",
++    name = "rustc_driver_lib",
+     srcs = glob(
+         [
+             "bin/*{dylib_ext}",
+             "lib/*{dylib_ext}*",
++        ],
++        allow_empty = True,
++    ),
++    visibility = ["//visibility:public"],
++)
++
++filegroup(
++    name = "rustc_lib",
++    srcs = [":rustc_driver_lib"] + glob(
++        [
+             "lib/rustlib/{target_triple}/codegen-backends/*{dylib_ext}",
+             "lib/rustlib/{target_triple}/lib/*{dylib_ext}*",
+             "lib/rustlib/{target_triple}/lib/*.rmeta",
+@@ -21,6 +31,14 @@ filegroup(
+ )
+ """
+ 
++_rustc_lib_alias_tmpl = """\
++alias(
++    name = "rustc_lib",
++    actual = "@@{repo_name}//:rustc_driver_lib",
++    visibility = ["//visibility:public"],
++)
++"""
++
+ def check_version_valid(version, iso_date, param_prefix = ""):
+     if not version and iso_date:
+         fail("{param_prefix}iso_date must be paired with a {param_prefix}version".format(param_prefix = param_prefix))
+@@ -102,6 +120,25 @@ def download_and_extract(rctx, tool, dir, triple, sha256 = None):
+         strip_prefix = archive.strip_prefix,
+     )
+ 
++def rustc_lib_alias(rustc_anchor):
++    """Returns a rustc_lib alias to the rustc repository that rustc_anchor belongs to."""
++    return _rustc_lib_alias_tmpl.format(repo_name = rustc_anchor.repo_name)
++
++def link_rustc_libraries(rctx, rustc_root, triple):
++    """Links the rustc repository's libraries beside this repository's binaries."""
++    lib = rctx.path("lib")
++    if lib.exists:
++        for entry in rustc_root.get_child("lib").readdir():
++            if not lib.get_child(entry.basename).exists:
++                rctx.symlink(entry, "lib/" + entry.basename)
++    else:
++        rctx.symlink(rustc_root.get_child("lib"), "lib")
++
++    if triple.system == "windows":
++        for entry in rustc_root.get_child("bin").readdir():
++            if entry.basename.endswith(".dll") and not rctx.path("bin/" + entry.basename).exists:
++                rctx.symlink(entry, "bin/" + entry.basename)
++
+ RUST_REPOSITORY_COMMON_ATTR = {
+     "triple": attr.string(mandatory = True),
+     "version": attr.string(mandatory = True),
+--- a/rs/private/rustfmt_repository.bzl
++++ b/rs/private/rustfmt_repository.bzl
+@@ -1,6 +1,6 @@
+ load("@rules_rust//rust/platform:triple.bzl", "triple")
+ load("@rules_rust//rust/platform:triple_mappings.bzl", "system_to_binary_ext")
+-load(":rust_repository_utils.bzl", "RUST_REPOSITORY_COMMON_ATTR", "download_and_extract", "rustc_lib_build_file")
++load(":rust_repository_utils.bzl", "RUST_REPOSITORY_COMMON_ATTR", "download_and_extract", "link_rustc_libraries", "rustc_lib_alias")
+ 
+ _build_file_tmpl = """\
+ load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+@@ -24,13 +24,14 @@ sh_binary(
+ 
+ def _rustfmt_repository_impl(rctx):
+     exec_triple = triple(rctx.attr.triple)
++    rustc_root = rctx.path(rctx.attr.rustc_anchor).dirname
+     download_and_extract(rctx, "rustfmt", "rustfmt-preview", exec_triple)
+-    download_and_extract(rctx, "rustc", "rustc", exec_triple, sha256 = rctx.attr.rustc_sha256)
++    link_rustc_libraries(rctx, rustc_root, exec_triple)
+     rctx.file(
+         "BUILD.bazel",
+         _build_file_tmpl.format(
+             binary_ext = system_to_binary_ext(exec_triple.system),
+-            rustc_lib = rustc_lib_build_file(exec_triple),
++            rustc_lib = rustc_lib_alias(rctx.attr.rustc_anchor),
+         ),
+     )
+ 
+@@ -39,6 +40,9 @@ def _rustfmt_repository_impl(rctx):
+ rustfmt_repository = repository_rule(
+     implementation = _rustfmt_repository_impl,
+     attrs = {
+-        "rustc_sha256": attr.string(mandatory = True),
++        "rustc_anchor": attr.label(
++            doc = "A file in the root of the rustc repository whose libraries rustfmt loads.",
++            mandatory = True,
++        ),
+     } | RUST_REPOSITORY_COMMON_ATTR,
+ )
+--- a/rs/toolchains/module_extension.bzl
++++ b/rs/toolchains/module_extension.bzl
+@@ -418,7 +418,7 @@ def _toolchains_impl(mctx):
+                     version = base_version,
+                     iso_date = iso_date,
+                     sha256 = _sha_for("clippy", base_version, iso_date, exec_triple),
+-                    rustc_sha256 = rustc_sha,
++                    rustc_anchor = "@{}//:BUILD.bazel".format(rustc_name),
+                     urls = urls,
+                 )
+ 
+@@ -458,7 +458,7 @@ def _toolchains_impl(mctx):
+                 version = base_version,
+                 iso_date = iso_date,
+                 sha256 = _sha_for("rustfmt", base_version, iso_date, exec_triple),
+-                rustc_sha256 = _sha_for("rustc", base_version, iso_date, exec_triple),
++                rustc_anchor = "@rustc_{}_{}//:BUILD.bazel".format(triple_suffix, version_key),
+                 urls = urls,
+             )
+ 
+@@ -484,7 +484,7 @@ def _toolchains_impl(mctx):
+                 version = base_version,
+                 iso_date = iso_date,
+                 sha256 = _sha_for("rust-analyzer", base_version, iso_date, exec_triple),
+-                rustc_sha256 = _sha_for("rustc", base_version, iso_date, exec_triple),
++                rustc_anchor = "@rustc_{}_{}//:BUILD.bazel".format(triple_suffix, version_key),
+                 urls = urls,
+             )
+ 

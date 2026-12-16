@@ -42,6 +42,25 @@ _mode_opt_test = analysistest.make(
     config_settings = {"//command_line_option:compilation_mode": "opt"},
 )
 
+_ZigUpstreamRootsInfo = provider(doc = "Output roots of the wrapped target.", fields = {"roots": "sorted list of root paths"})
+
+def _upstream_roots_aspect_impl(_target, ctx):
+    """Collects the output roots of the upstream target."""
+    dep = ctx.rule.attr.upstream
+    if type(dep) == "list":
+        dep = dep[0]
+    return [_ZigUpstreamRootsInfo(roots = sorted({f.root.path: True for f in dep[DefaultInfo].files.to_list()}.keys()))]
+
+_upstream_roots_aspect = aspect(implementation = _upstream_roots_aspect_impl)
+
+def _shared_configuration_impl(ctx):
+    env = analysistest.begin(ctx)
+    roots = analysistest.target_under_test(env)[_ZigUpstreamRootsInfo].roots
+    asserts.equals(env, [analysistest.target_bin_dir_path(env)], roots)
+    return analysistest.end(env)
+
+_shared_configuration_test = analysistest.make(_shared_configuration_impl, extra_target_under_test_aspects = [_upstream_roots_aspect])
+
 def _failure_impl(ctx):
     env = analysistest.begin(ctx)
     asserts.expect_failure(env, ctx.attr.message)
@@ -79,3 +98,7 @@ def zig_release_fast_failure_test(name, target, size):
 def zig_zigopts_failure_test(name, target, size, message = "zigopts set ReleaseFast"):
     """Asserts that target fails analysis on ReleaseFast from zigopts without allow_release_fast."""
     _zigopts_failure_test(name = name, size = size, target_under_test = target, message = message)
+
+def zig_shared_configuration_test(name, target, size):
+    """Asserts that the upstream of target builds in the configuration of target."""
+    _shared_configuration_test(name = name, size = size, target_under_test = target)

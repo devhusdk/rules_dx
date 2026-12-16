@@ -5,7 +5,7 @@ load("@rules_zig//zig/private/providers:zig_module_info.bzl", _ZigModuleInfo = "
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
-load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings")
+load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "single_target")
 load("//tools/coverage/kcov:kcov.bzl", "dx_kcov_attrs", "dx_kcov_test_coverage")
@@ -45,12 +45,10 @@ _zig_library_forward = dx_library_forward_rule(
 
 _ZIG_MODE = str(Label("//zig/private/toolchain:mode"))
 
-def _upstream_mode(settings, coverage = False):
-    """Returns the set Zig mode, else ReleaseSafe, or Debug under coverage so the collectors keep line data."""
+def _upstream_mode(settings, coverage):
+    """Returns the set Zig mode, or Debug for auto under coverage so the collectors keep line data."""
     mode = settings[_ZIG_MODE]
-    if mode != "auto":
-        return mode
-    return "debug" if coverage else "release_safe"
+    return "debug" if coverage and mode == "auto" else mode
 
 def _validate_release_fast(ctx):
     """Fails on ReleaseFast, from the mode or the zigopts of the target or its zig_library deps, unless the target sets allow_release_fast."""
@@ -60,16 +58,6 @@ def _validate_release_fast(ctx):
         fail("Zig mode release_fast drops safety checks; set allow_release_fast = True on the target to use it")
     if single_target(ctx.attr.upstream)[ZigOptsInfo].release_fast:
         fail("{}: zigopts set ReleaseFast or read an @file, on the target or a zig_library it depends on, which can drop safety checks; set allow_release_fast = True on the target to use it".format(ctx.label))
-
-def _zig_binary_upstream_impl(settings, _attr):
-    """Builds the Zig binary upstream without coverage, in ReleaseSafe unless a mode is set."""
-    return coverage_settings(settings) | {_ZIG_MODE: _upstream_mode(settings)}
-
-_zig_binary_upstream = transition(
-    implementation = _zig_binary_upstream_impl,
-    inputs = [_ZIG_MODE] + COVERAGE_SETTINGS,
-    outputs = [_ZIG_MODE] + COVERAGE_SETTINGS,
-)
 
 def _zig_test_upstream_impl(settings, _attr):
     """Builds the Zig test upstream in ReleaseSafe, and for kcov or sancov under coverage: Debug, LLVM DWARF, unstripped."""
@@ -105,8 +93,8 @@ _zig_binary_forward = dx_executable_forward_rule(
     "executable",
     dx_forward_spec(
         provides = _DX_ZIG_EXEC_PROVIDES,
-        extra_attrs = _release_mode_attrs(_zig_binary_upstream),
-        upstream_cfg = _zig_binary_upstream,
+        extra_attrs = _release_mode_attrs(no_coverage_transition),
+        upstream_cfg = no_coverage_transition,
         upstream_aspects = [zig_opts_aspect],
         validate = _validate_release_fast,
     ),

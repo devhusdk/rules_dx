@@ -1,0 +1,109 @@
+Upstream: none (rules_dx-only: auto builds ReleaseSafe in the target configuration, so the rules_dx wrappers keep auto instead of setting a mode)
+diff --git a/zig/config/mode/BUILD.bazel b/zig/config/mode/BUILD.bazel
+--- a/zig/config/mode/BUILD.bazel
++++ b/zig/config/mode/BUILD.bazel
+@@ -7,33 +7,9 @@ config_setting(
+     },
+ )
+ 
+-config_setting(
+-    name = "_debug_auto_dbg",
+-    flag_values = {
+-        "//zig/settings:mode": "auto",
+-    },
+-    values = {
+-        "compilation_mode": "dbg",
+-    },
+-)
+-
+-config_setting(
+-    name = "_debug_auto_fastbuild",
+-    flag_values = {
+-        "//zig/settings:mode": "auto",
+-    },
+-    values = {
+-        "compilation_mode": "fastbuild",
+-    },
+-)
+-
+ selects.config_setting_group(
+     name = "debug",
+-    match_any = [
+-        ":_debug_explicit",
+-        ":_debug_auto_dbg",
+-        ":_debug_auto_fastbuild",
+-    ],
++    match_any = [":_debug_explicit"],
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -44,9 +20,19 @@ config_setting(
+     },
+ )
+ 
++config_setting(
++    name = "_release_safe_auto",
++    flag_values = {
++        "//zig/settings:mode": "auto",
++    },
++)
++
+ selects.config_setting_group(
+     name = "release_safe",
+-    match_any = [":_release_safe_explicit"],
++    match_any = [
++        ":_release_safe_explicit",
++        ":_release_safe_auto",
++    ],
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -70,22 +56,9 @@ config_setting(
+     },
+ )
+ 
+-config_setting(
+-    name = "_release_fast_auto_opt",
+-    flag_values = {
+-        "//zig/settings:mode": "auto",
+-    },
+-    values = {
+-        "compilation_mode": "opt",
+-    },
+-)
+-
+ selects.config_setting_group(
+     name = "release_fast",
+-    match_any = [
+-        ":_release_fast_explicit",
+-        ":_release_fast_auto_opt",
+-    ],
++    match_any = [":_release_fast_explicit"],
+     visibility = ["//visibility:public"],
+ )
+ 
+diff --git a/zig/private/settings.bzl b/zig/private/settings.bzl
+--- a/zig/private/settings.bzl
++++ b/zig/private/settings.bzl
+@@ -102,9 +102,11 @@ BazelStripInfo = provider(
+ def _is_exec_configuration(ctx):
+     return ctx.genfiles_dir.path.find("-exec") != -1
+ 
+-def _resolve_mode(ctx, mode):
++def _resolve_mode(ctx, mode, is_exec_configuration):
+     if mode != "auto":
+         return mode
++    if not is_exec_configuration:
++        return "release_safe"
+ 
+     compilation_mode = ctx.var["COMPILATION_MODE"]
+     if compilation_mode not in COMPILATION_MODE_TO_MODE:
+@@ -128,7 +130,7 @@ def _settings_impl(ctx):
+     is_exec_configuration = _is_exec_configuration(ctx)
+ 
+     mode = ctx.attr.host_mode[BuildSettingInfo].value if is_exec_configuration else ctx.attr.mode[BuildSettingInfo].value
+-    mode = _resolve_mode(ctx, mode)
++    mode = _resolve_mode(ctx, mode, is_exec_configuration)
+     args.extend(MODE_ARGS[mode])
+ 
+     threaded = ctx.attr.host_threaded[BuildSettingInfo].value if is_exec_configuration else ctx.attr.threaded[BuildSettingInfo].value

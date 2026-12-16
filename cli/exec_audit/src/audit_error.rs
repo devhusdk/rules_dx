@@ -1,4 +1,5 @@
 use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
+use dx_audit::advisory_live::AdvisoryLoadError;
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_policy::PolicyProblem;
 use dx_error::DxError;
@@ -64,6 +65,30 @@ impl From<PolicyError> for AuditError {
             PolicyError::Read { rel, error } => Self::Read { rel, error },
             PolicyError::NotUtf8 { rel } => Self::NotUtf8 { rel },
             PolicyError::SecurityInvalid(problem) => Self::SecurityInvalid(problem),
+        }
+    }
+}
+
+impl From<AdvisoryLoadError> for AuditError {
+    #[inline]
+    fn from(source: AdvisoryLoadError) -> Self {
+        match source {
+            AdvisoryLoadError::Fetch {
+                set,
+                family,
+                detail,
+            } => Self::AdvisoryFetch {
+                set,
+                family,
+                detail,
+            },
+            AdvisoryLoadError::OfflineRequired { set, detail } => {
+                Self::OfflineRequired { set, detail }
+            }
+            AdvisoryLoadError::Parse { set, detail } => Self::AdvisoryParse { set, detail },
+            AdvisoryLoadError::Read { rel, error } => Self::Read { rel, error },
+            AdvisoryLoadError::Unsupported { set } => Self::AdvisoryUnsupported { set },
+            AdvisoryLoadError::Utf8 { set, rel } => Self::AdvisoryUtf8 { set, rel },
         }
     }
 }

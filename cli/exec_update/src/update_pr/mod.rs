@@ -23,6 +23,7 @@ use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::Selection;
 use dx_audit::advisory;
+use dx_audit::advisory_live;
 use dx_audit::vuln;
 use dx_audit::vuln::Advisory;
 use dx_error::DxError;
@@ -126,7 +127,7 @@ impl Advisories<'_> {
         };
         let advisories = self.loaded.entry(family).or_insert_with(|| {
             let base = advisory::source_base();
-            dx_exec_audit::load_advisories(
+            advisory_live::load_advisories(
                 self.workspace,
                 family,
                 &candidate.set,

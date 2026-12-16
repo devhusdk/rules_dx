@@ -711,15 +711,17 @@ fn advisory_loader_rejects_unusable_advisory_data() {
             "invalid-json" => write_advisory(&harness, "cargo", "{"),
             _ => {}
         }
-        let error = dx_exec_audit::load_advisories(
-            &harness.workspace,
-            "cargo",
-            "cargo",
-            TEST_AUDIT_TODAY,
-            false,
-            Some(absent),
-        )
-        .expect_err(variant);
+        let error = AuditError::from(
+            dx_audit::advisory_live::load_advisories(
+                &harness.workspace,
+                "cargo",
+                "cargo",
+                TEST_AUDIT_TODAY,
+                false,
+                Some(absent),
+            )
+            .expect_err(variant),
+        );
         let expected = match variant {
             "invalid-json" => matches!(error, AuditError::AdvisoryParse { .. }),
             _ => matches!(error, AuditError::AdvisoryFetch { .. }),
@@ -1342,15 +1344,17 @@ fn audit_security_and_offline_errors_are_typed() {
         "security.toml is invalid: schema_version is missing"
     );
     let harness = Harness::new("audit-typed-missing");
-    let missing = dx_exec_audit::load_advisories(
-        &harness.workspace,
-        "cargo",
-        "cargo",
-        TEST_AUDIT_TODAY,
-        true,
-        None,
-    )
-    .expect_err("offline without data fails");
+    let missing = AuditError::from(
+        dx_audit::advisory_live::load_advisories(
+            &harness.workspace,
+            "cargo",
+            "cargo",
+            TEST_AUDIT_TODAY,
+            true,
+            None,
+        )
+        .expect_err("offline without data fails"),
+    );
     assert!(matches!(missing, AuditError::OfflineRequired { .. }));
     assert!(missing.to_string().contains("offline_required"));
     let lock_missing = AuditError::LockMissing {

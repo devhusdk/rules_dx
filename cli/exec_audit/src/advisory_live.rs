@@ -1,66 +1,20 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use dx_audit::advisory::{self, CACHE_REL};
+use dx_audit::advisory;
 use dx_audit::advisory_fetch;
+use dx_audit::advisory_live::{download, newest_on_disk, read_text};
 use dx_audit::vuln::{Advisory, LockedPackage};
 use dx_error::DxError;
 
 use super::AuditError;
-use dx_audit::vuln;
 use dx_update::discover::cargo;
 use dx_update::discover::pypi;
 use dx_update::discover::pypi::DEFAULT_BASE;
-use std::fs;
 
 #[cfg(test)]
 #[path = "advisory_live_tests.rs"]
 mod tests;
-
-#[inline]
-pub fn load_advisories(
-    workspace: &Path,
-    key: &str,
-    label: &str,
-    today: &str,
-    offline: bool,
-    base: Option<&str>,
-) -> Result<Vec<Advisory>, AuditError> {
-    let (family, source) = advisory::advisory_family(key)
-        .and_then(|family| Some((family, advisory::advisory_source(family)?)))
-        .ok_or_else(|| AuditError::AdvisoryUnsupported {
-            set: label.to_owned(),
-        })?;
-    let file_name = format!("{family}.json");
-    let fetch_error = |detail: String| AuditError::AdvisoryFetch {
-        set: label.to_owned(),
-        family: family.to_owned(),
-        detail,
-    };
-    let path = if offline {
-        newest_on_disk(workspace, family, label)?
-    } else {
-        let path = advisory::day_dir(workspace, today).join(&file_name);
-        if !path.is_file() {
-            let url = advisory::source_url(source, base);
-            let records = download(&path, &[url])
-                .and_then(|mut bodies| {
-                    let body = bodies.pop().unwrap_or_default();
-                    advisory_fetch::records(family, &body).map_err(|error| error.to_string())
-                })
-                .map_err(fetch_error)?;
-            dx_atomic_fs::write_atomic(&path, &records)
-                .map_err(|error| fetch_error(error.to_string()))?;
-            advisory::prune_other_days(workspace, today, &file_name);
-        }
-        path
-    };
-    let text = read_text(&path, label)?;
-    vuln::parse_snapshot(&text).map_err(|detail| AuditError::AdvisoryParse {
-        set: label.to_owned(),
-        detail: detail.to_string(),
-    })
-}
 
 fn yanked_urls(missing: &[&String], pypi: bool, base: Option<&str>) -> Result<Vec<String>, String> {
     missing
@@ -177,49 +131,4 @@ pub(super) fn load_yanked(
         .into_iter()
         .flat_map(|(set, yanked)| advisory_fetch::yanked_advisories(set, &yanked))
         .collect())
-}
-
-fn newest_on_disk(workspace: &Path, family: &str, label: &str) -> Result<PathBuf, AuditError> {
-    let name = format!("{family}.json");
-    advisory::newest_day_with(workspace, &name)
-        .map(|day| day.join(&name))
-        .ok_or_else(|| AuditError::OfflineRequired {
-            set: label.to_owned(),
-            detail: format!("no {family} advisories under {CACHE_REL}"),
-        })
-}
-
-fn read_text(path: &Path, label: &str) -> Result<String, AuditError> {
-    let bytes = fs::read(path).map_err(|error| AuditError::Read {
-        rel: path.display().to_string(),
-        error,
-    })?;
-    String::from_utf8(bytes).map_err(|error| {
-        tracing::info!(%error, "advisory data is not valid UTF-8");
-        AuditError::AdvisoryUtf8 {
-            set: label.to_owned(),
-            rel: path.display().to_string(),
-        }
-    })
-}
-
-fn download(destination: &Path, urls: &[String]) -> Result<Vec<Vec<u8>>, String> {
-    let parent = destination
-        .parent()
-        .ok_or_else(|| format!("{} has no parent directory", destination.display()))?;
-    fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
-    let scratch = tempfile::Builder::new()
-        .prefix(".fetch-")
-        .tempdir_in(parent)
-        .map_err(|error| format!("{}: {error}", parent.display()))?;
-    let downloads: Vec<(String, PathBuf)> = urls
-        .iter()
-        .enumerate()
-        .map(|(index, url)| (url.clone(), scratch.path().join(index.to_string())))
-        .collect();
-    advisory_fetch::fetch_many(&downloads).map_err(|error| error.to_string())?;
-    downloads
-        .iter()
-        .map(|entry| fs::read(&entry.1).map_err(|error| format!("{}: {error}", entry.0)))
-        .collect()
 }

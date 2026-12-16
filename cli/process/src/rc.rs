@@ -994,6 +994,38 @@ pub fn downloader_config(
         .map(|value| import_path(value, workspace))
 }
 
+/// The directories each `--override_module` in `options` or on any rc line names, or `None` when one does not parse or a flag file or `file:` registry may change the modules too.
+#[must_use]
+#[inline]
+pub fn module_override_dirs(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    startup_options: &[String],
+    options: &[String],
+) -> Option<Vec<PathBuf>> {
+    let lines = sections::load_rc(env_get, workspace, read_file, true, startup_options);
+    let mut dirs = Vec::new();
+    for tokens in lines.iter().map(sections::Line::tokens).chain([options]) {
+        for (index, token) in tokens.iter().enumerate() {
+            if sets_flag(token, "--flagfile") {
+                return None;
+            }
+            let next = tokens.get(index.saturating_add(1)).map(String::as_str);
+            if flag_value(token, next, "--registry")
+                .is_some_and(|url| unquote(url).starts_with("file:"))
+            {
+                return None;
+            }
+            if let Some(value) = flag_value(token, next, "--override_module") {
+                let (_, dir) = unquote(value).split_once('=')?;
+                dirs.push(expand_path(dir, env_get, workspace));
+            }
+        }
+    }
+    Some(dirs)
+}
+
 fn expand_path(value: &str, env_get: &dyn Fn(&str) -> Option<String>, workspace: &Path) -> PathBuf {
     let expanded = match (
         value.strip_prefix('~'),

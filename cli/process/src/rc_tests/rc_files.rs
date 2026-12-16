@@ -1,5 +1,7 @@
 use super::{Machine, ws_policy};
-use crate::rc::{VerbMask, decode, downloader_config, import_path, read_file, system_rc};
+use crate::rc::{
+    VerbMask, decode, downloader_config, import_path, module_override_dirs, read_file, system_rc,
+};
 use dx_path::host::Os;
 use dx_testing::cli::strings;
 use std::fs;
@@ -165,6 +167,41 @@ fn the_last_effective_downloader_config_for_run_wins() {
         Some(flagged)
     );
     assert_eq!(downloader(&machine, true, &["--downloader_config="]), None);
+}
+
+#[test]
+fn every_module_override_on_the_command_line_or_an_rc_line_is_named() {
+    let machine = Machine::local()
+        .file(
+            "/ws/.bazelrc",
+            "common:pinned --override_module=a=%workspace%/a\nbuild --override_module b=/abs/b\n",
+        )
+        .file("/home/u/.bazelrc", "test --override_module=c=~/c\n");
+    let dirs = |options: &[&str]| {
+        module_override_dirs(
+            &|name| machine.env.get(name).cloned(),
+            Path::new("/ws"),
+            &|path| machine.files.get(path).cloned(),
+            &[],
+            &strings(options),
+        )
+    };
+    assert_eq!(
+        dirs(&["--override_module", "d=d"]),
+        Some(vec![
+            import_path("%workspace%/a", Path::new("/ws")),
+            PathBuf::from("/abs/b"),
+            PathBuf::from("/home/u").join("c"),
+            PathBuf::from("/ws").join("d"),
+        ])
+    );
+    assert_eq!(dirs(&["--override_module=d"]), None);
+    assert_eq!(dirs(&["--flagfile=more.txt"]), None);
+    assert_eq!(dirs(&["--registry", "file:///ws/registry"]), None);
+    assert_eq!(
+        dirs(&["--registry=https://registry.example"]).map(|dirs| dirs.len()),
+        Some(3)
+    );
 }
 
 #[test]

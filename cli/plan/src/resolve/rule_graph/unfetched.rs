@@ -8,6 +8,7 @@ use core::cell::RefCell;
 use dx_module_bazel::ModuleFile;
 use dx_path::state;
 use dx_path::state::RULE_GRAPH;
+use dx_tree_digest::stamp_key::{self, Host};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -444,7 +445,7 @@ impl<'argv> DanglingRepos<'argv> {
         if dangling.is_empty() {
             return Ok(());
         }
-        let memo = FailedFetches::read(cwd);
+        let memo = FailedFetches::read(cwd, self.head, build_options);
         let open: BTreeMap<&str, &String> = dangling
             .difference(&memo.links)
             .filter_map(|link| Some((link.split_once('\t')?.0, link)))
@@ -481,7 +482,7 @@ impl<'argv> DanglingRepos<'argv> {
             return Ok(false);
         }
         tried.extend(reported.iter().cloned());
-        let memo = FailedFetches::read(cwd);
+        let memo = FailedFetches::read(cwd, self.head, build_options);
         let fetch: BTreeSet<String> = dangling_links(&self.external)
             .difference(&memo.links)
             .filter(|link| {
@@ -521,9 +522,9 @@ impl<'argv> DanglingRepos<'argv> {
                 .iter()
                 .filter(|link| {
                     still.contains(*link)
-                        && link
-                            .split_once('\t')
-                            .is_some_and(|(repo, _)| undefined.contains(repo))
+                        && link.split_once('\t').is_some_and(|(repo, _)| {
+                            undefined.contains(repo) && resolution_defines(repo)
+                        })
                 })
                 .cloned(),
         );
@@ -539,16 +540,45 @@ struct FailedFetches {
     links: BTreeSet<String>,
 }
 
+/// A `name+` or `name+version` repo, which only the module resolution defines.
+fn resolution_defines(repo: &str) -> bool {
+    repo.split_once('+')
+        .is_some_and(|(name, version)| !name.is_empty() && !version.contains('+'))
+}
+
+/// The digest of what decides which module repos exist, or `None` when part of it cannot be read or parsed.
+fn memo_key(cwd: &Path, head: &[String], build_options: &[String]) -> Option<String> {
+    let startup = stamp_key::startup_of(head);
+    let environment = stamp_key::environment(cwd, startup, &Host::current().without_executable())?;
+    let mut bytes = Vec::new();
+    for argv in [head, build_options] {
+        append_sized(&mut bytes, argv.join("\0").as_bytes());
+    }
+    for file in ["MODULE.bazel.lock", ".bazelversion"] {
+        match fs::read(cwd.join(file)) {
+            Ok(text) => append_sized(&mut bytes, &text),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => bytes.push(0),
+            Err(_) => return None,
+        }
+    }
+    let env_get = |name: &str| std::env::var(name).ok();
+    let overrides = dx_process::rc::module_override_dirs(
+        &env_get,
+        cwd,
+        &dx_process::rc::read_file,
+        startup,
+        build_options,
+    )?;
+    module_files(cwd, &overrides, &mut bytes)?;
+    Some(format!(
+        "environment {environment} resolution {}",
+        dx_digest::sha256_hex(&bytes)
+    ))
+}
+
 impl FailedFetches {
-    fn read(cwd: &Path) -> Self {
-        let lock = fs::read(cwd.join("MODULE.bazel.lock")).unwrap_or_default();
-        let key = module_files(cwd).map(|modules| {
-            format!(
-                "lock {} module {}",
-                dx_digest::sha256_hex(&lock),
-                dx_digest::sha256_hex(&modules)
-            )
-        });
+    fn read(cwd: &Path, head: &[String], build_options: &[String]) -> Self {
+        let key = memo_key(cwd, head, build_options);
         let path = state::local_dir(cwd).join(RULE_GRAPH).join(FAILED_FETCHES);
         let text = fs::read_to_string(&path).unwrap_or_default();
         let mut rows = text.lines();
@@ -576,18 +606,47 @@ impl FailedFetches {
     }
 }
 
-/// The module files that decide which repos exist, each prefixed by its length, or `None` when one cannot be read or parsed.
+/// Appends the module files that decide which repos exist, each prefixed by its length, or returns `None` when one cannot be read or parsed.
 ///
-/// They are the root `MODULE.bazel`, the `MODULE.bazel` of each `local_path_override` and `local_repository` it declares, and their includes.
-fn module_files(cwd: &Path) -> Option<Vec<u8>> {
-    let mut bytes = Vec::new();
-    let root = module_with_includes(cwd, &mut bytes)?;
+/// They are the root `MODULE.bazel`, its override patches, the `MODULE.bazel` of each `local_path_override`, `local_repository` and `overrides` directory, and their includes.
+fn module_files(cwd: &Path, overrides: &[PathBuf], bytes: &mut Vec<u8>) -> Option<()> {
+    let root = module_with_includes(cwd, bytes)?;
     for file in &root {
-        for local in local_paths(file) {
-            let _local = module_with_includes(&cwd.join(local), &mut bytes)?;
+        for local in local_paths(file)? {
+            let _local = module_with_includes(&cwd.join(local), bytes)?;
+        }
+        for patch in override_patches(file)? {
+            append_sized(bytes, &fs::read(cwd.join(patch)).ok()?);
         }
     }
-    Some(bytes)
+    for dir in overrides {
+        let _overridden = module_with_includes(dir, bytes)?;
+    }
+    Some(())
+}
+
+/// The workspace paths of the `patches` each override in `file` applies, or `None` when one is not a `//package:file` literal.
+fn override_patches(file: &ModuleFile) -> Option<Vec<String>> {
+    let mut paths = Vec::new();
+    for call in [
+        "single_version_override",
+        "archive_override",
+        "git_override",
+    ]
+    .into_iter()
+    .flat_map(|name| file.calls_named(name))
+    {
+        if call.unpacked {
+            return None;
+        }
+        for patch in call
+            .arg("patches")
+            .map_or(Some(&[][..]), dx_module_bazel::Value::as_list)?
+        {
+            paths.push(dx_module_bazel::label_path(&patch.as_str_literal()?.value).ok()?);
+        }
+    }
+    Some(paths)
 }
 
 /// Appends the `MODULE.bazel` in `dir` and the files it includes to `bytes` and returns them parsed; an absent `MODULE.bazel` adds a marker.
@@ -618,8 +677,8 @@ fn append_sized(bytes: &mut Vec<u8>, file: &[u8]) {
     bytes.extend_from_slice(file);
 }
 
-/// The `path` of each `local_path_override` and `local_repository` call in `file`.
-fn local_paths(file: &ModuleFile) -> Vec<String> {
+/// The `path` of each `local_path_override` and `local_repository` call in `file`, or `None` when one is not a literal.
+fn local_paths(file: &ModuleFile) -> Option<Vec<String>> {
     let repo_rules: Vec<&str> = file
         .calls_named("use_repo_rule")
         .filter(|call| {
@@ -633,7 +692,7 @@ fn local_paths(file: &ModuleFile) -> Vec<String> {
     core::iter::once("local_path_override")
         .chain(repo_rules)
         .flat_map(|name| file.calls_named(name))
-        .filter_map(|call| call.str("path").map(str::to_owned))
+        .map(|call| call.str("path").map(str::to_owned))
         .collect()
 }
 

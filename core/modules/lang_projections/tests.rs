@@ -3,7 +3,7 @@ use crate::aspects::{
     TABLES_END, all_languages_bzl, aspect_names, load_lines, parse_loads, splice, table_symbols,
 };
 use crate::manifests::{core_families, manifests};
-use crate::platforms::{platform_table, platforms_bzl, platforms_rs};
+use crate::platforms::{platform_keys_bzl, platform_table, platforms_bzl, platforms_rs};
 use crate::quality::{QualityMember, conformance_quality_bzl, quality_members_bzl, quality_rows};
 use crate::registries::{
     ecosystems_languages_json, families_languages_json, langs_bzl, lock_registry_bzl,
@@ -592,12 +592,48 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
 }
 
 #[test]
+fn platform_keys_bzl_keeps_only_the_fields_repository_rules_read() {
+    let mut table = sample_platforms();
+    table["platforms"]["linux_arm64"]["libc"] =
+        serde_json::json!({"musl": {"rust": "aarch64-unknown-linux-musl"}});
+    let text = platform_keys_bzl(&table).unwrap();
+    let body = text
+        .split("PLATFORMS = json.decode(\"\"\"")
+        .nth(1)
+        .and_then(|rest| rest.split("\"\"\")").next())
+        .unwrap();
+    let decoded: Value = serde_json::from_str(body).unwrap();
+    assert_eq!(
+        decoded,
+        serde_json::json!({
+            "linux_arm64": {"os": "linux", "cpu": "arm64", "constraints": ["@platforms//os:linux", "@platforms//cpu:aarch64"], "names": {"gnu": "gnu", "triple": "arm64-gnu"}},
+            "web_wasm32": {"os": "web", "cpu": "wasm32", "constraints": ["@platforms//os:none", "@platforms//cpu:wasm32"], "names": {"gnu": "mac", "triple": "aarch64-mac"}}
+        })
+    );
+    assert!(
+        text.ends_with("\nHOST_PLATFORMS = [\"linux_arm64\"]\n"),
+        "{text}"
+    );
+}
+
+#[test]
 fn platform_outputs_render_from_the_table_parsed_once_by_run() {
     let named = BTreeMap::new();
     let table = sample_platforms();
     assert_eq!(
         render("platforms.rs", &sample(), &no_core(), &named, Some(&table)).unwrap(),
         platforms_rs(&table).unwrap()
+    );
+    assert_eq!(
+        render(
+            "platform_keys.bzl",
+            &sample(),
+            &no_core(),
+            &named,
+            Some(&table)
+        )
+        .unwrap(),
+        platform_keys_bzl(&table).unwrap()
     );
     assert_eq!(
         render("platforms.bzl", &sample(), &no_core(), &named, None).unwrap_err(),

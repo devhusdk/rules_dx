@@ -18,7 +18,7 @@ mod toolchains;
 
 use crate::aspects::all_languages_bzl;
 use crate::manifests::{manifests, read_manifest, read_text};
-use crate::platforms::{platforms_bzl, platforms_rs};
+use crate::platforms::{platform_keys_bzl, platforms_bzl, platforms_rs};
 use crate::quality::{conformance_quality_bzl, quality_members_bzl};
 use crate::registries::{
     ecosystems_languages_json, families_languages_json, langs_bzl, lock_registry_bzl,
@@ -34,7 +34,7 @@ use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const KINDS: [&str; 13] = [
+const KINDS: [&str; 14] = [
     "all_languages.bzl",
     "all_languages_src",
     "conformance_quality.bzl",
@@ -45,6 +45,7 @@ const KINDS: [&str; 13] = [
     "lock_registry.bzl",
     "lock_registry.json",
     "quality_members.bzl",
+    "platform_keys.bzl",
     "platforms.bzl",
     "platforms.rs",
     "platforms_json",
@@ -106,13 +107,13 @@ fn render(
         "lock_registry.bzl" => lock_registry_bzl(&lock_registry_entries(manifests)?),
         "lock_registry.json" => lock_registry_json(&lock_registry_entries(manifests)?),
         "quality_members.bzl" => quality_members_bzl(manifests, core),
-        "platforms.bzl" | "platforms.rs" => {
+        "platform_keys.bzl" | "platforms.bzl" | "platforms.rs" => {
             let table =
                 platforms.ok_or("platforms outputs need platforms_json=<platforms.json>")?;
-            if kind == "platforms.bzl" {
-                platforms_bzl(table)
-            } else {
-                platforms_rs(table)
+            match kind {
+                "platform_keys.bzl" => platform_keys_bzl(table),
+                "platforms.bzl" => platforms_bzl(table),
+                _ => platforms_rs(table),
             }
         }
         _ => {

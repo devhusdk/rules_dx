@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
 _ZIG_MODE = str(Label("//zig/private/toolchain:mode"))
 
+_NO_COVERAGE = {"//command_line_option:collect_code_coverage": False}
+
 _ZigArgvInfo = provider(doc = "Zig compile command lines under one wrapper.", fields = {"argvs": "list of argv lists"})
 
 def _zig_argv_aspect_impl(target, ctx):
@@ -33,13 +35,13 @@ def _mode_impl(ctx):
 
 _mode_attrs = {"mode": attr.string(doc = "The one -O value every Zig compile action must carry.")}
 
-_mode_test = analysistest.make(_mode_impl, attrs = _mode_attrs, extra_target_under_test_aspects = [_zig_argv_aspect])
+_mode_test = analysistest.make(_mode_impl, attrs = _mode_attrs, extra_target_under_test_aspects = [_zig_argv_aspect], config_settings = _NO_COVERAGE)
 
 _mode_opt_test = analysistest.make(
     _mode_impl,
     attrs = _mode_attrs,
     extra_target_under_test_aspects = [_zig_argv_aspect],
-    config_settings = {"//command_line_option:compilation_mode": "opt"},
+    config_settings = _NO_COVERAGE | {"//command_line_option:compilation_mode": "opt"},
 )
 
 _ZigUpstreamRootsInfo = provider(doc = "Output roots of the wrapped target.", fields = {"roots": "sorted list of root paths"})
@@ -59,7 +61,7 @@ def _shared_configuration_impl(ctx):
     asserts.equals(env, [analysistest.target_bin_dir_path(env)], roots)
     return analysistest.end(env)
 
-_shared_configuration_test = analysistest.make(_shared_configuration_impl, extra_target_under_test_aspects = [_upstream_roots_aspect])
+_shared_configuration_test = analysistest.make(_shared_configuration_impl, extra_target_under_test_aspects = [_upstream_roots_aspect], config_settings = _NO_COVERAGE)
 
 def _failure_impl(ctx):
     env = analysistest.begin(ctx)

@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 load("//core/private/pins:dx_haskell.bzl", "DATA")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//haskell/private/toolchain:lock.bzl", "pin_problems")
+load("//haskell/private/toolchain:package_db.bzl", "bindist_path", "glob_matches", "hs_library_patterns", "package_conf", "package_dirs", "package_imports")
 load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "render_deps", "tool_labels")
 load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GLIBC_FLOOR", "MUSL_CELLS", "qualified_cells", "runtime_urls")
 load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "alias_repository", "cell_matches_host", "closure_library_dirs", "cross_libdir_moves", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_settings", "host_cxx_library_dirs", "host_path", "hub_files", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "os_libraries", "stub_build", "toolchain_libraries")
@@ -54,6 +55,78 @@ library-dirs: ${pkgroot}/../lib/aarch64-linux-ghc-9.10.3/rts-1.0.2
 dynamic-library-dirs: ${pkgroot}/../lib/aarch64-linux-ghc-9.10.3
 extra-libraries: m rt dl ffi"""
 
+_DB_RTS_CONF = """name:                 rts
+version:              1.0.2
+id:                   rts-1.0.2
+description:
+    The GHC runtime system.
+
+library-dirs:         ${pkgroot}/../lib/x86_64-linux-ghc-9.10.3/rts-1.0.2
+dynamic-library-dirs: ${pkgroot}/../lib/x86_64-linux-ghc-9.10.3
+hs-libraries:         HSrts-1.0.2 Cffi
+extra-libraries:      m dl
+include-dirs:         ${pkgroot}/../lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include
+ld-options:
+    "-Wl,-u,a" "-Wl,-u,b"
+    "-Wl,-u,c"
+haddock-html:         ${pkgroot}/../../doc/html/libraries/rts-1.0.2
+"""
+
+_DB_BASE_CONF = """name: base
+version: 4.20.2.0
+id: base-4.20.2.0-f6da
+library-dirs: ${pkgroot}\\x86_64-windows-ghc-9.10.3\\base-4.20.2.0-f6da
+hs-libraries: HSbase-4.20.2.0-f6da
+depends: rts-1.0.2 ghc-prim-0.12.0
+"""
+
+_DB_FILES = {
+    "lib/x86_64-linux-ghc-9.10.3": ["libHSrts-1.0.2-ghc9.10.3.so", "libHSrts-1.0.2_thr-ghc9.10.3.so", "libffi.so", "libffi.so.8", "libgmp.so.10"],
+    "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2": ["libCffi.a", "libHSrts-1.0.2.a", "libHSrts-1.0.2_p.a", "libHSrts-1.0.2_thr.a"],
+    "lib/x86_64-windows-ghc-9.10.3/base-4.20.2.0-f6da": ["libHSbase-4.20.2.0-f6da-ghc9.10.3.dll", "libHSbase-4.20.2.0-f6da.a"],
+}
+
+def _package_db_checks():
+    rts = package_conf(_DB_RTS_CONF)
+    base = package_conf(_DB_BASE_CONF)
+    build = package_imports("r", [base, rts], "lib", {"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include": ["Rts.h", "rts/Flags.h"]}, _DB_FILES)
+    return [
+        expect_equal("a conf folds continuation lines and unquotes ld options", rts.ld_options, ["-Wl,-u,a", "-Wl,-u,b", "-Wl,-u,c"]),
+        expect_equal("a conf splits list fields on whitespace", (rts.hs_libraries, base.depends), (["HSrts-1.0.2", "Cffi"], ["rts-1.0.2", "ghc-prim-0.12.0"])),
+        expect_equal("a conf leaves fields it does not read out", hasattr(rts, "description"), False),
+        expect_equal("pkgroot paths resolve inside the bindist", bindist_path("${pkgroot}/../lib/x/rts", "lib"), "lib/x/rts"),
+        expect_equal("windows pkgroot paths resolve inside the bindist", bindist_path("${pkgroot}\\x\\rts", "lib"), "lib/x/rts"),
+        expect_equal("topdir is the library dir", bindist_path("$topdir", "lib"), "lib"),
+        expect_equal("quoted paths resolve", bindist_path("\"${pkgroot}/../doc/html\"", "lib"), "doc/html"),
+        expect_equal("paths above the repository resolve to nothing", bindist_path("${pkgroot}/../../doc/html", "lib"), None),
+        expect_equal("host paths resolve to nothing", bindist_path("/usr/lib", "lib"), None),
+        expect_equal(
+            "globs match only on star",
+            [(pattern, name) for pattern, name, matches in [
+                ("libffi.so", "libffi.so", True),
+                ("libffi.so.*", "libffi.so", False),
+                ("libffi.so.*", "libffi.so.8.1", True),
+                ("libHSa-ghc*.so", "libHSa-ghc9.10.3.so", True),
+                ("libHSa-ghc*.so", "libHSa-b-ghc9.10.3.so", False),
+                ("lib*a*a", "liba", False),
+                ("lib*a*a", "libaa", True),
+            ] if glob_matches(pattern, name) != matches],
+            [],
+        ),
+        expect_equal("rts libraries cover every runtime flavour", hs_library_patterns("rts", "HSrts-1.0.2", profiling = True), ["libHSrts-1.0.2_p.a", "libHSrts-1.0.2_thr_p.a", "libHSrts-1.0.2_debug_p.a", "libHSrts-1.0.2_thr_debug_p.a"]),
+        expect_equal("shared C libraries drop the C prefix", hs_library_patterns("x", "Cffi", dynamic = True), ["libffi.so", "libffi.so.*", "libffi.dylib", "libffi.dll"]),
+        expect_equal("package dirs resolve inside the bindist", package_dirs([rts], "lib"), (["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include"], ["lib/x86_64-linux-ghc-9.10.3", "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2"])),
+        expect_contains("an import lists the headers under its include dirs", build, "hdrs = [\"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include/Rts.h\", \"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include/rts/Flags.h\"],"),
+        expect_contains("an import names its include dirs by exec path", build, "includes = [\"external/r/lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include\"],"),
+        expect_contains("an import links its ld options and extra libraries", build, "linkopts = [\"-Wl,-u,a\", \"-Wl,-u,b\", \"-Wl,-u,c\", \"-lm\", \"-ldl\"],"),
+        expect_contains("an import takes the shared libraries of its flavours", build, "shared_libraries = [\"lib/x86_64-linux-ghc-9.10.3/libHSrts-1.0.2-ghc9.10.3.so\", \"lib/x86_64-linux-ghc-9.10.3/libHSrts-1.0.2_thr-ghc9.10.3.so\", \"lib/x86_64-linux-ghc-9.10.3/libffi.so\", \"lib/x86_64-linux-ghc-9.10.3/libffi.so.8\"],"),
+        expect_contains("an import takes the static libraries of its flavours", build, "static_libraries = [\"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2.a\", \"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2_thr.a\", \"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libCffi.a\"],"),
+        expect_contains("an import takes the profiling libraries", build, "static_profiling_libraries = [\"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2_p.a\"],"),
+        expect_contains("a windows import takes its dll", build, "shared_libraries = [\"lib/x86_64-windows-ghc-9.10.3/base-4.20.2.0-f6da/libHSbase-4.20.2.0-f6da-ghc9.10.3.dll\"],"),
+        expect_contains("a package id other than its name gets an alias", build, "alias(name = \"base-4.20.2.0-f6da\", actual = \"base\")"),
+        expect_true("toolchain libraries follow the database order", build.endswith("toolchain_libraries = [\"base\", \"rts\"]")),
+    ]
+
 def _version_at_least(version, floor):
     return [int(part) for part in version.split(".")] >= [int(part) for part in floor.split(".")]
 
@@ -61,7 +134,6 @@ def _cell_checks(name):
     cell = CELLS[name]
     triple = cell.ghc_libdir_triple
     has_runtime = len(cell.runtime) > 0
-    windows = name.startswith("windows_")
     conf = closure_library_dirs(_CONF.replace("{triple}", triple), CLOSURE_DIR)
     arch_dir = {"linux_x86_64": "x86_64-linux-gnu", "linux_arm64": "aarch64-linux-gnu", "macos_arm64": "", "windows_x86_64": ""}[name]
     return [
@@ -70,8 +142,6 @@ def _cell_checks(name):
         expect_equal(name + " every library ships a copyright", [package.package for package in cell.runtime if package.libraries and package.copyright == ""], []),
         expect_equal(name + " libraries come from its own architecture", [path for package in cell.runtime for path in package.libraries.values() if arch_dir not in path], []),
         expect_equal(name + " debs come from its own architecture", [package.deb for package in cell.runtime if not package.deb.endswith("_" + cell.deb_arch + ".deb")], []),
-        expect_equal(name + " python is a repo label", cell.python.startswith("@python_3_12_"), True),
-        expect_equal(name + " python label ends in its interpreter", cell.python.endswith("//:python.exe" if windows else "//:bin/python3"), True),
         expect_true(name + " ships the common libraries", "base" in toolchain_libraries(name)),
         expect_true(name + " without a runtime closure ships the gmp license", has_runtime or getattr(cell, "gmp_license", False)),
         expect_contains(name + " gmp resolves in the closure", conf, "library-dirs: ${pkgroot}/../dx_closure/lib ${pkgroot}/../lib/" + triple + "-ghc-9.10.3/ghc-bignum-1.3-0000"),
@@ -254,6 +324,7 @@ def _checks():
             "https://snapshot.debian.org/archive/debian-security/20240701T000000Z/pool/updates/main/n/ncurses/libtinfo6_6.1+20181013-2+deb10u5_amd64.deb",
         ],
     ))
+    checks += _package_db_checks()
     for name in sorted(CELLS.keys()):
         checks += _cell_checks(name)
         checks.append(expect_equal(name + " runs GHC in the C locale, which every host has", CELLS[name].locale, "C"))

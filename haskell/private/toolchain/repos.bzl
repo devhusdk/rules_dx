@@ -4,6 +4,7 @@ load("//core:cell_archive.bzl", "cell_repo")
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin", "fetch_pinned")
 load("//core:host.bzl", "host_cell_of")
+load(":package_db.bzl", "package_conf", "package_dirs", "package_imports")
 load(":pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GHC_VERSION", "MUSL_CELLS", "qualified_cells", "runtime_urls")
 
 HUB_NAME = "dx_haskell_toolchains"
@@ -482,10 +483,7 @@ def _gmp_registration(rctx):
     conf = confs[0]
     rctx.file(conf, closure_library_dirs(rctx.read(conf), CLOSURE_DIR), executable = False)
 
-def _drop_import_libs(rctx):
-    root = rctx.path("mingw")
-    if not root.exists:
-        fail("Windows bindist ships no mingw directory")
+def _files_under(root):
     pending = [root]
     found = []
     for _ in range(100000):
@@ -498,9 +496,31 @@ def _drop_import_libs(rctx):
             else:
                 found.append(str(entry))
     if pending:
-        fail("mingw directory tree is deeper than expected")
-    for path in dropped_import_libs(found):
+        fail("{} directory tree is deeper than expected".format(root))
+    return found
+
+def _drop_import_libs(rctx):
+    root = rctx.path("mingw")
+    if not root.exists:
+        fail("Windows bindist ships no mingw directory")
+    for path in dropped_import_libs(_files_under(root)):
         rctx.delete(path)
+
+def _package_imports(rctx):
+    confs = sorted([entry for entry in rctx.path(LIBDIR + "/package.conf.d").readdir() if entry.basename.endswith(".conf")], key = lambda entry: entry.basename)
+    packages = [package_conf(rctx.read(conf)) for conf in confs]
+    header_dirs, library_dirs = package_dirs(packages, LIBDIR)
+    headers = {}
+    for directory in header_dirs:
+        root = rctx.path(directory)
+        if root.exists:
+            headers[directory] = sorted([path[len(str(root)) + 1:] for path in _files_under(root) if path.endswith(".h")])
+    files = {}
+    for directory in library_dirs:
+        root = rctx.path(directory)
+        if root.exists:
+            files[directory] = sorted([entry.basename for entry in root.readdir()])
+    return package_imports(rctx.name, packages, LIBDIR, headers, files)
 
 MUSL_CONFIG = "dx_ghc_musl.json"
 
@@ -672,13 +692,6 @@ def _ghc_repo_impl(rctx):
     version = _execute(rctx, ghc + ["--numeric-version"]).stdout.strip()
     if version != GHC_VERSION:
         fail("GHC bindist reports {}, not {}".format(version, GHC_VERSION))
-    rctx.watch(rctx.attr.python)
-    rctx.watch(rctx.attr._pkgdb_to_bzl)
-    python = rctx.path(rctx.attr.python)
-    script = rctx.path(rctx.attr._pkgdb_to_bzl)
-    result = json.decode(_execute(rctx, [python, "-E", "-s", "-B", script, rctx.name, LIBDIR]).stdout)
-    if "#SYMLINK:" in result["file_content"]:
-        fail("GHC package database points outside the bindist:\n" + "\n".join([line for line in result["file_content"].split("\n") if "#SYMLINK:" in line]))
     mingw_cc = getattr(cell, "mingw_cc", False)
     if mingw_cc and not rctx.path("mingw/bin/clang.exe").exists:
         fail("Windows bindist ships no mingw/bin/clang.exe")
@@ -696,7 +709,7 @@ def _ghc_repo_impl(rctx):
             static = "\n    static_library = \"{}/lib/libgmp.a\",".format(CLOSURE_DIR) if apks else "",
         ),
         libdir = LIBDIR,
-        libraries = result["file_content"],
+        libraries = _package_imports(rctx),
         llvm = llvm_toolchain_attrs(rctx.attr.llvm_backend),
         ghc_flags = ghc_flag_attrs(cell.exe_suffix, _ghcversion_file(rctx, ghc_library_dir(target_name))),
         locale = host.locale,
@@ -724,9 +737,7 @@ ghc_repo = repository_rule(
         "target": attr.string(doc = "Qualified target cell of a cross toolchain."),
         "cc_target": attr.string(doc = "C compiler target triple of a cross toolchain."),
         "llvm_backend": attr.bool(doc = "Whether GHC compiles through llc and opt instead of its native code generator."),
-        "_pkgdb_to_bzl": attr.label(default = Label("@rules_haskell//haskell:private/pkgdb_to_bzl.py")),
         "_gmp_license": attr.label(default = Label("//haskell/private/toolchain:lgpl-3.0.txt")),
-        "python": attr.label(mandatory = True, doc = "Host interpreter for the package database conversion."),
     },
 )
 

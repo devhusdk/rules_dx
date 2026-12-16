@@ -166,6 +166,7 @@ mod tests {
                 "core/host.bzl",
                 "core/private/pins/dx_haskell.bzl",
                 "core/private/platform_constraints.bzl",
+                "haskell/private/toolchain/package_db.bzl",
                 "haskell/private/toolchain/pins.bzl",
             ],
         ),

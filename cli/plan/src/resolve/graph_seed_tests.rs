@@ -1347,10 +1347,11 @@ fn an_edit_to_an_override_patch_or_the_bazel_setup_fetches_an_undefined_repo_aga
     write(
         root,
         ".bazelrc",
-        "common:pinned --override_module=new=%workspace%/new\n",
+        "common:pinned --override_module=new=%workspace%/new\nfetch --downloader_config=tools/dl.cfg\n",
     )
     .unwrap();
     write(root, "new/MODULE.bazel", "module(name = \"new\")\n").unwrap();
+    write(root, "tools/dl.cfg", "").unwrap();
     memoize_undefined(root, base.path(), &[]);
     for (rel, text) in [
         ("patches/dep.patch", "--- a/MODULE.bazel\n"),
@@ -1359,6 +1360,10 @@ fn an_edit_to_an_override_patch_or_the_bazel_setup_fetches_an_undefined_repo_aga
         (
             "new/MODULE.bazel",
             "module(name = \"new\")\nbazel_dep(name = \"more\")\n",
+        ),
+        (
+            "tools/dl.cfg",
+            "rewrite example.com/(.*) mirror.example/$1\n",
         ),
         (".bazelrc", "common --registry=https://registry.example\n"),
     ] {
@@ -1414,7 +1419,7 @@ fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
             vec![],
         ),
         (
-            "archive_override(module_name = \"dep\", urls = [], patches = [\"@other//:dep.patch\"])\n",
+            "archive_override(module_name = \"dep\", urls = [\"https://example.com/dep.tar.gz\"], integrity = \"sha256-x\", patches = [\"@other//:dep.patch\"])\n",
             vec![],
         ),
         (
@@ -1449,6 +1454,41 @@ fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
             "git_override(module_name = \"dep\", remote = \"file:///repos/dep\", commit = \"a\")\n",
             vec![],
         ),
+        (
+            "single_version_override(**{\"module_name\": \"dep\", \"patches\": [\"//:dep.patch\"]})\n",
+            vec![],
+        ),
+        (
+            "single_version_override(module_name = \"dep\", registry = REGISTRY)\n",
+            vec![],
+        ),
+        (
+            "git_override(module_name = \"dep\", remote = \"https://example.com/dep.git\", commit = COMMIT)\n",
+            vec![],
+        ),
+        (
+            "git_override(module_name = \"dep\", remote = REMOTE, commit = \"a\")\n",
+            vec![],
+        ),
+        (
+            "o = local_path_override\no(module_name = \"near\", path = \"near\")\n",
+            vec![],
+        ),
+        (
+            "[local_path_override(module_name = n, path = n) for n in [\"near\"]]\n",
+            vec![],
+        ),
+        ("i = include\ni(\"//deps:more.MODULE.bazel\")\n", vec![]),
+        (
+            "u = use_repo_rule\nlocal = u(\"@bazel_tools//tools/build_defs/repo:local.bzl\", \"local_repository\")\nlocal(name = \"near\", path = \"near\")\n",
+            vec![],
+        ),
+        (
+            "local = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:local.bzl\", \"local_repository\")\n[local(name = n, path = n) for n in [\"near\"]]\n",
+            vec![],
+        ),
+        ("include(\"//deps:alias.MODULE.bazel\")\n", vec![]),
+        ("", strings(&["--downloader_config=missing.cfg"])),
         ("", strings(&["--override_module=new"])),
         ("", strings(&["--flagfile=flags.txt"])),
         ("", strings(&["--registry=file:///local/registry"])),
@@ -1462,6 +1502,17 @@ fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
             &format!("module(name = \"w\")\n{module}"),
         )
         .unwrap();
+        for (rel, text) in [
+            ("dep.patch", ""),
+            ("near/MODULE.bazel", "module(name = \"near\")\n"),
+            ("deps/more.MODULE.bazel", ""),
+            (
+                "deps/alias.MODULE.bazel",
+                "o = local_path_override\no(module_name = \"near\", path = \"near\")\n",
+            ),
+        ] {
+            write(root, rel, text).unwrap();
+        }
         for run in ["first", "second"] {
             let (result, _) = queried_with(
                 root,

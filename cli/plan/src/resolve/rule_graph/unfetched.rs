@@ -578,14 +578,17 @@ fn memo_key(
         Err(_) => return None,
     }
     let env_get = |name: &str| std::env::var(name).ok();
-    let overrides = dx_process::rc::module_override_dirs(
+    let paths = dx_process::rc::resolution_paths(
         &env_get,
         cwd,
         &dx_process::rc::read_file,
         startup,
         build_options,
     )?;
-    module_files(cwd, &overrides, &mut bytes)?;
+    for config in &paths.downloader_configs {
+        append_sized(&mut bytes, &fs::read(config).ok()?);
+    }
+    module_files(cwd, &paths.override_dirs, &mut bytes)?;
     Some(format!(
         "environment {environment} resolution {}",
         dx_digest::sha256_hex(&bytes)
@@ -625,6 +628,7 @@ impl FailedFetches {
 fn module_files(cwd: &Path, overrides: &[PathBuf], bytes: &mut Vec<u8>) -> Option<()> {
     let root = module_with_includes(cwd, bytes)?;
     for file in &root {
+        only_called(file)?;
         for local in local_paths(file)? {
             let _local = module_with_includes(&cwd.join(local), bytes)?;
         }
@@ -687,6 +691,27 @@ fn pinned_override_patches(file: &ModuleFile) -> Option<Vec<String>> {
     Some(paths)
 }
 
+/// `None` when a call that feeds the key is aliased, nested or otherwise read as a plain value.
+fn only_called(file: &ModuleFile) -> Option<()> {
+    let reads = file.identifier_reads().ok()?;
+    let bindings = file
+        .calls_named("use_repo_rule")
+        .filter_map(|call| call.binding.as_deref());
+    [
+        "include",
+        "use_repo_rule",
+        "local_path_override",
+        "single_version_override",
+        "multiple_version_override",
+        "archive_override",
+        "git_override",
+    ]
+    .into_iter()
+    .chain(bindings)
+    .all(|name| reads.get(name).copied().unwrap_or_default() <= file.calls_named(name).count())
+    .then_some(())
+}
+
 fn literal_strings(value: &dx_module_bazel::Value) -> Option<Vec<&str>> {
     value.as_str_literal().map_or_else(
         || {
@@ -740,16 +765,17 @@ fn append_sized(bytes: &mut Vec<u8>, file: &[u8]) {
 
 /// The `path` of each `local_path_override` and `local_repository` call in `file`, or `None` when one is not a literal.
 fn local_paths(file: &ModuleFile) -> Option<Vec<String>> {
-    let repo_rules: Vec<&str> = file
-        .calls_named("use_repo_rule")
-        .filter(|call| {
-            call.positional
-                .get(1)
-                .and_then(dx_module_bazel::Value::as_str_literal)
-                .is_some_and(|rule| rule.value == "local_repository")
-        })
-        .filter_map(|call| call.binding.as_deref())
-        .collect();
+    let mut repo_rules = Vec::new();
+    for call in file.calls_named("use_repo_rule") {
+        let rule = call
+            .positional
+            .get(1)
+            .or_else(|| call.arg("rule_name"))
+            .and_then(dx_module_bazel::Value::as_str_literal)?;
+        if rule.value == "local_repository" {
+            repo_rules.extend(call.binding.as_deref());
+        }
+    }
     core::iter::once("local_path_override")
         .chain(repo_rules)
         .flat_map(|name| file.calls_named(name))

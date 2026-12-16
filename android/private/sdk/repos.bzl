@@ -271,8 +271,8 @@ def ndk_repository_name(platform):
     return _NDK_REPOSITORY_PREFIX + platform
 
 def ndk_repositories():
-    """Returns the platform-keyed NDK repository names."""
-    return {platform: ndk_repository_name(platform) for platform in sorted(NDK_ARTIFACTS.keys())}
+    """Returns the host-keyed NDK repository names, one repository per archive."""
+    return {host: ndk_repository_name(SDK_HOSTS[host]) for host in sorted(NDK_ARTIFACTS.keys())}
 
 def build_tools_repository_name(platform):
     """Returns the repository name one platform's build-tools are acquired into."""

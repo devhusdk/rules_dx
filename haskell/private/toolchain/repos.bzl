@@ -156,10 +156,6 @@ COMMON_LIBRARIES = [
     "transformers",
 ]
 
-def os_libraries():
-    """Returns the sorted libraries that only some cells ship."""
-    return sorted({library: True for cell in CELLS.values() for library in cell.os_libraries}.keys())
-
 def toolchain_libraries(cell):
     """Returns the sorted libraries one cell's bindist ships."""
     return sorted(COMMON_LIBRARIES + list(CELLS[cell].os_libraries))

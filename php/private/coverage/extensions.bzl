@@ -1,7 +1,18 @@
 """Module extension for the PHP coverage runtimes: the Windows coverage PHP and the PCOV source build."""
 
-load("//php/private/toolchain:repos.bzl", "php_archive")
-load(":repos.bzl", "COVERAGE_PREFIX", "HEADERS_BUILD", "php_coverage_runtime")
+load("//php/private/toolchain:archives.bzl", "php_archive")
+load(":repos.bzl", "COVERAGE_PREFIX", "php_coverage_runtime")
+
+HEADERS_BUILD = """load("@rules_cc//cc:defs.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "headers",
+    hdrs = glob(["include/**/*.h"]),
+    includes = {includes},
+)
+"""
 
 _PHP_INCLUDES = ["include/php", "include/php/main", "include/php/Zend", "include/php/TSRM", "include/php/ext"]
 

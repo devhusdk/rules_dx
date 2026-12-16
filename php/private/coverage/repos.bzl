@@ -34,14 +34,3 @@ php_coverage_runtime = repository_rule(
         "php": attr.string(mandatory = True, doc = "The PHP zip pin as JSON with urls and sha256."),
     },
 )
-
-HEADERS_BUILD = """load("@rules_cc//cc:defs.bzl", "cc_library")
-
-package(default_visibility = ["//visibility:public"])
-
-cc_library(
-    name = "headers",
-    hdrs = glob(["include/**/*.h"]),
-    includes = {includes},
-)
-"""

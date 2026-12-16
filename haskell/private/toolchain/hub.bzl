@@ -2,7 +2,7 @@
 
 load("//core:cell_archive.bzl", "cell_repo")
 load(":pins.bzl", "CELLS", "CROSS_CELLS", "MUSL_CELLS", "qualified_cells")
-load(":repos.bzl", "COMMON_LIBRARIES", "cell_matches_host", "os_libraries")
+load(":repos.bzl", "COMMON_LIBRARIES", "cell_matches_host")
 
 HUB_NAME = "dx_haskell_toolchains"
 
@@ -30,6 +30,10 @@ _LIBRARY = """haskell_toolchain_library(
     }}),
 )
 """
+
+def os_libraries():
+    """Returns the sorted libraries that only some cells ship."""
+    return sorted({library: True for cell in CELLS.values() for library in cell.os_libraries}.keys())
 
 def alias_repository(cell, host_os = None, host_arch = None):
     """Returns the repository the hub aliases of one target cell select."""

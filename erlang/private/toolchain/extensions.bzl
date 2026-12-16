@@ -2,8 +2,9 @@
 
 load("//core:repo.bzl", "hub_repo")
 load("//elixir/private:hex.bzl", "hex_package")
+load(":archives.bzl", "otp_repo")
 load(":pins.bzl", "CELLS", "HEX_SOURCES")
-load(":repos.bzl", "HEX_BUILD", "HUB_NAME", "cell_repository_name", "hub_build", "otp_repo")
+load(":repos.bzl", "HEX_BUILD", "HUB_NAME", "cell_repository_name", "hub_build")
 
 HEX_DEPS = {"dx_erlperf": ["@dx_erlang_argparse//:erlang_app"]}
 

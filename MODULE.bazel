@@ -140,6 +140,7 @@ single_version_override(
         "//patches/llvm:runtime_lcov_reset.patch",
         "//patches/llvm:coverage_instrumentation_filter.patch",
         "//patches/llvm:version_tags.patch",
+        "//patches/llvm:runtime_consumer_os_reset.patch",
     ],
     version = "0.8.27",
 )

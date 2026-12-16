@@ -274,6 +274,15 @@ test_suite(
 )
 
 test_suite(
+    name = "runtime_consumer_os_test",
+    tests = [
+        "@llvm//tests/runtime_consumers:runtime_macos_minimum_os_test",
+        "@llvm//tests/runtime_consumers:runtime_other_os_crt_test",
+        "@llvm//tests/runtime_consumers:runtime_other_os_macos_minimum_os_test",
+    ],
+)
+
+test_suite(
     name = "runtime_consumer_reset_test",
     tests = ["@llvm//tests/runtime_consumer_reset:runtime_consumer_reset_test"],
 )

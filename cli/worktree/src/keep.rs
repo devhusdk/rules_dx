@@ -169,13 +169,24 @@ fn rebuilt_local(local: &Path, inside: &Path) -> bool {
                     found
                         .file_name()
                         .to_str()
-                        .is_some_and(state::rebuilt_local_entry)
+                        .is_some_and(|name| rebuilt_local_name(local, name))
                 })
             })
         }),
-        Some(Component::Normal(name)) => name.to_str().is_some_and(state::rebuilt_local_entry),
+        Some(Component::Normal(name)) => name
+            .to_str()
+            .is_some_and(|name| rebuilt_local_name(local, name)),
         Some(_) => false,
     }
+}
+
+fn rebuilt_local_name(local: &Path, name: &str) -> bool {
+    state::rebuilt_local_entry(name)
+        || state::CLEAN_ENTRIES
+            .iter()
+            .chain(&state::LOCAL_ENTRIES)
+            .chain(&[state::LAUNCHER])
+            .any(|entry| dx_atomic_fs::is_staging_sibling(&local.join(entry), &local.join(name)))
 }
 
 fn holds_only(dir: &Path, toward: &Path) -> bool {

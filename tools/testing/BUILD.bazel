@@ -198,7 +198,11 @@ rust_binary(
 testing_rust_test(
     name = "repo_rule_closure_test",
     size = "small",
-    data = ["//:module_srcs"],
+    data = [
+        "//:module_srcs",
+        "@rules_cuda//cuda/private:bzl_srcs",
+    ],
+    env = {"DX_PINNED_RULE_BZLS": "$(rlocationpaths @rules_cuda//cuda/private:bzl_srcs)"},
     deps = [":dx_testing"],
 )
 

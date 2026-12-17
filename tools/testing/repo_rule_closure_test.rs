@@ -309,6 +309,8 @@ mod tests {
 
     const BANNED_COMMANDS: [&str; 3] = ["ln", "rm", "cp"];
 
+    const PINNED_RULES: [&str; 1] = ["cuda_component"];
+
     const SKIPPED_DIRS: [&str; 3] = ["fixtures", "testdata", "third_party"];
 
     const CACHED_RULE: &str = "lang_repo = repository_rule(implementation = _impl)\n\ndef _impl(rctx):\n    return rctx.repo_metadata(reproducible = True)\n";
@@ -535,6 +537,46 @@ mod tests {
             }
         }
         found
+    }
+
+    fn foreign_loads(texts: &BTreeMap<String, String>, rules: &[&str]) -> Vec<String> {
+        let mut found = Vec::new();
+        for rule in rules {
+            let Some(file) = texts.iter().find_map(|(file, text)| {
+                repository_rules(text)
+                    .iter()
+                    .any(|(name, _)| name == rule)
+                    .then_some(file)
+            }) else {
+                found.push(format!("no file defines the repository rule {rule}"));
+                continue;
+            };
+            for reached in closure(file, texts) {
+                for label in texts
+                    .get(&reached)
+                    .map(|text| loads(text))
+                    .unwrap_or_default()
+                {
+                    if label.starts_with('@') {
+                        found.push(format!("{rule} ({file}): {reached} loads {label}"));
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    fn pinned_rule_texts() -> BTreeMap<String, String> {
+        let keys = dx_testing::env_text("DX_PINNED_RULE_BZLS");
+        let mut texts = BTreeMap::new();
+        for key in keys.split_whitespace() {
+            let path = dx_testing::rlocation(key).unwrap_or_else(|error| panic!("{key}: {error}"));
+            let (_, rel) = key
+                .split_once('/')
+                .unwrap_or_else(|| panic!("{key} names no repository"));
+            let _previous = texts.insert(rel.to_owned(), dx_testing::read(&path));
+        }
+        texts
     }
 
     fn json_labels(text: &str, file: &str) -> Vec<String> {
@@ -787,6 +829,39 @@ mod tests {
             found.is_empty(),
             "a repository rule that is not reproducible misses the repository contents cache, and ln, rm and cp are not reproducible; return rctx.repo_metadata(reproducible = True) from pinned inputs, or list the rule in NOT_REPRODUCIBLE with its reason:\n{}",
             found.join("\n")
+        );
+    }
+
+    #[test]
+    fn pinned_repository_rules_load_only_their_own_repository() {
+        let found = foreign_loads(&pinned_rule_texts(), &PINNED_RULES);
+        assert!(
+            found.is_empty(),
+            "a cached repository rule's key covers every .bzl file it loads, so a load from another repository re-fetches its downloads whenever Bazel or that repository changes; move the rule into a file of its own that loads only what it reads:\n{}",
+            found.join("\n")
+        );
+    }
+
+    #[test]
+    fn a_pinned_rule_reaching_another_repository_through_a_load_is_found() {
+        let texts = texts(&[
+            (
+                "r/rule.bzl",
+                "load(\":helper.bzl\", \"H\")\n\npinned = repository_rule(implementation = _impl)\n",
+            ),
+            ("r/helper.bzl", "load(\"@other//:x.bzl\", \"X\")\n"),
+            (
+                "r/clean.bzl",
+                "load(\"//r:leaf.bzl\", \"L\")\n\nclean = repository_rule(implementation = _impl)\n",
+            ),
+            ("r/leaf.bzl", ""),
+        ]);
+        assert_eq!(
+            foreign_loads(&texts, &["pinned", "clean", "missing"]),
+            [
+                "pinned (r/rule.bzl): r/helper.bzl loads @other//:x.bzl",
+                "no file defines the repository rule missing",
+            ]
         );
     }
 

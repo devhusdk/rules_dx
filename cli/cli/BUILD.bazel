@@ -487,7 +487,6 @@ rust_library(
     crate_name = "dx_cli_testing",
     crate_root = "testing/lib.rs",
     deps = [
-        "//cli/apply:dx_apply",
         "//cli/audit:dx_audit",
         "//cli/bep:dx_bep",
         "//cli/bep/testing:dx_bep_testing",

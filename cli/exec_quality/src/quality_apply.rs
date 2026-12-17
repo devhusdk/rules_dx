@@ -1,5 +1,5 @@
+use crate::WriteAtomic;
 use alloc::collections::BTreeMap;
-use dx_apply::FileSystem;
 use dx_exec_core::common::{
     FileChange, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS, REASON_OUTSIDE_SCOPE,
     REASON_OUTSIDE_WORKSPACE, REASON_STALE_SOURCE, REASON_UNREADABLE_SOURCE, REASON_WRITE_FAILED,
@@ -26,7 +26,7 @@ fn resolve_source(workspace: &Path, path: &str) -> Result<PathBuf, &'static str>
 }
 
 pub(crate) fn apply_collected_changes(
-    fs: &dyn FileSystem,
+    fs: &WriteAtomic,
     workspace: &Path,
     apply: bool,
     complete: bool,
@@ -75,7 +75,7 @@ pub(crate) fn apply_collected_changes(
                                 not_applied.push((change.path.clone(), REASON_STALE_SOURCE));
                                 continue;
                             }
-                            match fs.write_atomic(file, &candidate) {
+                            match fs(file, &candidate) {
                                 Ok(()) => {
                                     let _unused5 = applied.insert(change.path.clone(), true);
                                     None

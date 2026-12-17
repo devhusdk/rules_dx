@@ -118,7 +118,14 @@ mod tests {
         dx_testing::shell_script(
             &work.join("bin/lsregister"),
             &format!(
-                "w={0}\ncase \"$1\" in\n  -u) echo \"$*\" >> \"$w/lsregister_calls\"; [ -z \"$LS_FAIL_UNREGISTER\" ] ;;\n  -dump)\n    echo x >> \"$w/dump_calls\"\n    [ ! -e \"$w/ls_empty\" ] || exit 0\n    printf 'path:   /Applications/Other.app (0x1)\\nidentifier:   com.example.other (0x1)\\n\\n'\n    printf 'path:   {1} (0x2)\\nidentifier:   com.apple.dt.Xcode (0x2)\\n\\n'\n    [ -e \"$w/ls_clean\" ] || [ \"$(wc -l < \"$w/dump_calls\")\" -gt \"$STALE_LISTINGS\" ] || printf 'path:   {2} (0x3)\\nidentifier:   com.apple.dt.Xcode (0x3)\\n'\n    ;;\nesac\n",
+                "case \"$1\" in\n  -u) echo \"$*\" >> {}/lsregister_calls; [ -z \"$LS_FAIL_UNREGISTER\" ] ;;\nesac\n",
+                work.display()
+            ),
+        );
+        dx_testing::shell_script(
+            &work.join("bin/osascript"),
+            &format!(
+                "w={0}\ncase \"$*\" in\n  *com.apple.dt.Xcode*) ;;\n  *) exit 0 ;;\nesac\necho x >> \"$w/listing_calls\"\n[ ! -e \"$w/ls_empty\" ] || exit 0\n[ -e \"$w/ls_clean\" ] || [ \"$(wc -l < \"$w/listing_calls\")\" -gt \"$STALE_LISTINGS\" ] || echo '{2}'\necho '{1}'\n",
                 work.display(),
                 apps.join("Xcode_16.app").display(),
                 apps.join("Xcode_15.app").display()
@@ -285,7 +292,7 @@ mod tests {
         assert!(!mac.apps.join("Xcode_15.app").exists());
         assert!(!work.join("othervolume/trash/Xcode_15.trash").exists());
         assert!(!work.join("lsregister_calls").exists());
-        assert!(!work.join("dump_calls").exists());
+        assert!(!work.join("listing_calls").exists());
         assert!(!work.join("temp/dx-free-disk/xcode.moved").exists());
         assert_eq!(cleanup_status(work), "0");
     }
@@ -303,7 +310,9 @@ mod tests {
         set_var(&mut mac, "STALE_LISTINGS", "3".to_owned());
         dx_testing::assert_success(&mac_run(&mac, work, "start"));
         dx_testing::assert_success(&mac_run(&mac, work, "wait-xcode"));
-        let polls = dx_testing::read(&work.join("dump_calls")).lines().count();
+        let polls = dx_testing::read(&work.join("listing_calls"))
+            .lines()
+            .count();
         assert_eq!(polls, 4, "polled until the stale listing cleared");
         assert_eq!(
             trash_entries(&mac),
@@ -315,7 +324,7 @@ mod tests {
         assert_eq!(cleanup_status(work), "0");
     }
 
-    fn assert_wait_blocks_until(mac: &Mac, work: &Path, dumps: usize, unblock: impl FnOnce()) {
+    fn assert_wait_blocks_until(mac: &Mac, work: &Path, listings: usize, unblock: impl FnOnce()) {
         let vars: Vec<(&str, &str)> = mac
             .vars
             .iter()
@@ -330,16 +339,16 @@ mod tests {
             .stdout(Stdio::null())
             .spawn()
             .expect("spawn wait-xcode");
-        let (log, event) = if dumps == 0 {
+        let (log, event) = if listings == 0 {
             (
                 work.join("full_waits"),
                 "the wait falling back to the full wait",
             )
         } else {
-            (work.join("dump_calls"), "the wait listing Xcode again")
+            (work.join("listing_calls"), "the wait listing Xcode again")
         };
         let polled = dx_test_wait::watch_until(&log, event, Duration::from_secs(30), || {
-            fs::read_to_string(&log).is_ok_and(|text| text.lines().count() >= dumps.max(1))
+            fs::read_to_string(&log).is_ok_and(|text| text.lines().count() >= listings.max(1))
         });
         assert!(polled.is_ok(), "{polled:?}");
         assert!(
@@ -418,7 +427,7 @@ mod tests {
         dx_testing::assert_success(&mac_run(&mac, work, "wait-xcode"));
         assert!(!mac.apps.join("Xcode_15.app").exists());
         assert_eq!(trash_entries(&mac), Vec::<String>::new());
-        assert!(!work.join("dump_calls").exists());
+        assert!(!work.join("listing_calls").exists());
         assert_eq!(cleanup_status(work), "0");
     }
 

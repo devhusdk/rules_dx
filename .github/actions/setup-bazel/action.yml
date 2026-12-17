@@ -153,15 +153,15 @@ runs:
           ACTION_PATH="$(cygpath -u "$ACTION_PATH")"
         fi
         bash "$ACTION_PATH/startup.sh"
+    - name: Start the Bazel server
+      shell: bash
+      run: bazel info output_base > "$RUNNER_TEMP/dx-output-base" 2>/dev/null &
     - name: Wait for the Xcode deletes so xcode_configure sees a settled /Applications
       if: ${{ inputs.free-disk == 'true' && runner.os == 'macOS' }}
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
       run: bash "$ACTION_PATH/free_macos.sh" wait-xcode
-    - name: Start the Bazel server
-      shell: bash
-      run: bazel info output_base > "$RUNNER_TEMP/dx-output-base" 2>/dev/null &
     - name: Build dx and put it on PATH
       if: ${{ inputs.build-dx == 'true' }}
       shell: bash

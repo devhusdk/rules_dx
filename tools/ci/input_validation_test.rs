@@ -30,6 +30,7 @@ mod tests {
 
     #[cfg(unix)]
     const PRESET_STEP: &str = "Write the Bazel preset layers";
+    #[cfg(unix)]
     const AGGREGATE_STEP: &str = "Fail unless every selected check succeeded or was superseded";
     const COMMON_KEYS: [&str; 4] = ["check_lines", "checks", "checks_timeout", "runners"];
 

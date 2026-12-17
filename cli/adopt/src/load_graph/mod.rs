@@ -19,7 +19,7 @@ pub use build_files::build_file_labels;
 pub use graph::external_repos;
 pub use impact::{BzlImpact, bzl_impact, repo_impact};
 pub use module_inputs::{ModuleInput, ModuleInputs};
-pub use source::{is_racy, read_bazelignore, read_cached, walk_workspace};
+pub use source::{is_ignored, is_racy, read_bazelignore, read_cached, walk_workspace};
 
 #[cfg(test)]
 mod tests;

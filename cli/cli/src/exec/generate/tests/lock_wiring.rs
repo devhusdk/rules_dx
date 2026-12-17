@@ -92,7 +92,7 @@ fn module_lock_workspace(name: &str, mode: &str, recorded: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
     harness.write_source("BUILD.bazel", "");
-    harness.write_source("MODULE.bazel.lock", "kept\n");
+    harness.write_source("MODULE.bazel.lock", "{}\n");
     harness.intended = Some(intended_witness(mode, true, "", ""));
     harness.recorded_lock = Some(recorded.as_bytes().to_vec());
     harness
@@ -104,7 +104,7 @@ fn write_settled(harness: &Harness, path: &str, text: &str) {
 
 #[test]
 fn a_clean_check_is_not_rerun_until_an_input_changes() {
-    let harness = module_lock_workspace("generate-clean-stamp", "check", "kept\n");
+    let harness = module_lock_workspace("generate-clean-stamp", "check", "{}\n");
     write_settled(&harness, "pkg/BUILD.bazel", "");
     write_settled(&harness, "pkg/defs.bzl", "");
     write_settled(&harness, "pkg/a.py", "x = 1\n");
@@ -154,7 +154,7 @@ fn a_clean_check_is_not_rerun_until_an_input_changes() {
 
 #[test]
 fn a_piped_check_with_a_remembered_set_replays_the_clean_check_of_a_terminal() {
-    let harness = module_lock_workspace("generate-clean-piped", "check", "kept\n");
+    let harness = module_lock_workspace("generate-clean-piped", "check", "{}\n");
     write_settled(&harness, "pkg/BUILD.bazel", "");
     let launches = || harness.build_argv.borrow().len();
     let (code, out, err) = harness.run(&["generate"]);
@@ -290,8 +290,8 @@ fn module_launches(harness: &Harness) -> usize {
 }
 
 #[test]
-fn a_rust_comment_edit_skips_generate_and_other_edits_rerun_the_module_check() {
-    let harness = module_lock_workspace("generate-fact-stamp", "check", "kept\n");
+fn every_rust_edit_reruns_generate_and_the_module_check() {
+    let harness = module_lock_workspace("generate-rust-stamp", "check", "{}\n");
     write_settled(&harness, "pkg/BUILD.bazel", "");
     write_settled(&harness, "pkg/lib.rs", "use serde::Serialize;\nfn f() {}\n");
     let run = |label: &str| {
@@ -301,20 +301,17 @@ fn a_rust_comment_edit_skips_generate_and_other_edits_rerun_the_module_check() {
     };
     let (first, first_mods) = run("first");
     assert!(first_mods > 0, "the first check reads the module graph");
-
-    write_settled(
-        &harness,
-        "pkg/lib.rs",
-        "// note\nuse serde::Serialize;\nfn f() {} /* x */\n",
-    );
     assert_eq!(
-        run("comment"),
+        run("again"),
         (first, first_mods),
-        "a comment edit launches nothing"
+        "an unchanged workspace launches nothing"
     );
-    assert_eq!(run("comment again"), (first, first_mods));
 
     for (path, text) in [
+        (
+            "pkg/lib.rs",
+            "// note\nuse serde::Serialize;\nfn f() {} /* x */\n",
+        ),
         ("pkg/lib.rs", "use serde::Deserialize;\nfn f() {}\n"),
         ("pkg/new.rs", "fn g() {}\n"),
         ("pkg/a.py", "x = 1\n"),
@@ -342,7 +339,7 @@ fn module_launches_of(harness: &Harness, verb: &str) -> usize {
 
 #[test]
 fn a_clean_tidy_proves_the_lock_current_on_every_run() {
-    let harness = module_lock_workspace("generate-tidy-stamp", "check", "kept\n");
+    let harness = module_lock_workspace("generate-tidy-stamp", "check", "{}\n");
     let run = |label: &str| {
         let (code, out, err) = harness.run(&["generate"]);
         assert_eq!(code, 0i32, "{label}: {out}{err}");
@@ -372,7 +369,7 @@ fn module_lock(harness: &Harness) -> String {
 fn generate_check_fails_a_stale_module_lock_without_writing_it() {
     for (name, recorded, want, steps) in [
         ("stale", "fresh\n", 1i32, vec![vec!["tidy"], vec!["deps"]]),
-        ("current", "kept\n", 0i32, vec![vec!["tidy"]]),
+        ("current", "{}\n", 0i32, vec![vec!["tidy"]]),
     ] {
         let harness =
             module_lock_workspace(&format!("generate-module-lock-{name}"), "check", recorded);
@@ -383,7 +380,7 @@ fn generate_check_fails_a_stale_module_lock_without_writing_it() {
             want == 1i32,
             "{name}: {err}"
         );
-        assert_eq!(module_lock(&harness), "kept\n", "{name}");
+        assert_eq!(module_lock(&harness), "{}\n", "{name}");
         let argvs = harness.build_argv.borrow();
         let mods: Vec<_> = argvs
             .iter()
@@ -453,7 +450,7 @@ fn generate_apply_below_the_root_refreshes_the_lock_without_tidying() {
         let harness = module_lock_workspace(
             &format!("generate-module-lock-apply-{name}"),
             "default",
-            "kept\n",
+            "{}\n",
         );
         harness.write_source("sub/BUILD.bazel", "");
         let (code, out, err) = harness.run(&["generate", "--apply", scope]);
@@ -488,7 +485,7 @@ fn generate_checks_the_module_lock_when_the_scope_reaches_a_crate_input() {
         let harness = module_lock_workspace(
             &format!("generate-module-lock-crates-{}", name.replace(' ', "-")),
             if apply { "default" } else { "check" },
-            "kept\n",
+            "{}\n",
         );
         harness.write_source("MODULE.bazel", module);
         harness.write_source("sub/BUILD.bazel", "");

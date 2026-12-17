@@ -4,11 +4,11 @@ use crate::process::CommandExt as _;
 #[cfg(unix)]
 use crate::shell_script;
 use crate::{
-    Finished, alive_lock_held, assert_alive_lock_released, assert_exit_code, assert_success,
-    assert_valid_json, copy_tree, expect_absent, expect_contains, fake_generate_bazel_path,
-    for_each_parallel, forking, holding, process_probe, read, read_json, resolve_runfiles,
-    rlocation, rlocation_key, rules_dx_source, rules_dx_version, run, run_within, snapshot_diff,
-    starlark_const, workflow_paths, write, write_at, write_json,
+    Finished, Seeded, alive_lock_held, assert_alive_lock_released, assert_exit_code,
+    assert_success, assert_valid_json, copy_tree, expect_absent, expect_contains,
+    fake_generate_bazel_path, for_each_parallel, forking, holding, process_probe, read, read_json,
+    resolve_runfiles, rlocation, rlocation_key, rules_dx_source, rules_dx_version, run, run_within,
+    snapshot_diff, starlark_const, workflow_paths, write, write_at, write_json,
 };
 #[cfg(unix)]
 use core::fmt::Write as _;
@@ -662,4 +662,20 @@ fn write_panics_when_the_parent_is_a_file() {
         .cloned()
         .expect("panic message");
     assert!(text.starts_with("mkdir "), "{text}");
+}
+
+#[test]
+fn a_seed_replays_the_same_picks_within_bounds() {
+    let picks = |seed: u64| {
+        let mut rng = Seeded::new(seed);
+        core::iter::repeat_with(|| rng.below(5))
+            .take(64)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(picks(7), picks(7));
+    assert_ne!(picks(7), picks(8));
+    assert!(picks(7).iter().all(|pick| *pick < 5));
+    let mut rng = Seeded::new(1);
+    assert_eq!(rng.pick::<u8>(&[]), None);
+    assert_eq!(rng.pick(&["only"]), Some(&"only"));
 }

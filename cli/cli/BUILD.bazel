@@ -320,6 +320,7 @@ rust_test(
         "src/exec/fuzz.rs",
         "src/exec/generate/locks.rs",
         "src/exec/generate/mod.rs",
+        "src/exec/generate/tests/differential.rs",
         "src/exec/generate/tests/exit_and_witness.rs",
         "src/exec/generate/tests/lock_resolvers.rs",
         "src/exec/generate/tests/lock_wiring.rs",
@@ -383,8 +384,8 @@ rust_test(
     coverage_lib = ":dx_cli",
     crate_name = "dx_cli",
     crate_root = "src/lib.rs",
-    data = glob(["src/**/*.rs"]) + _EXEC_TEST_DATA,
-    env = _EXEC_TEST_ENV,
+    data = glob(["src/**/*.rs"]) + _EXEC_TEST_DATA + ["@dx_gazelle//:gazelle"],
+    env = _EXEC_TEST_ENV | {"DX_GAZELLE": "$(rootpath @dx_gazelle//:gazelle)"},
     shard_count = 4,
     tags = ["resources:cpu:2"],
     deps = [

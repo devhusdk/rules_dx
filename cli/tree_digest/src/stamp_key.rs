@@ -59,7 +59,9 @@ impl Host {
         Self { exe, vars }
     }
 
-    fn var(&self, name: &str) -> Option<String> {
+    #[inline]
+    #[must_use]
+    pub fn var(&self, name: &str) -> Option<String> {
         self.vars
             .iter()
             .find(|entry| entry.0 == name)

@@ -344,6 +344,7 @@ fn clean_stamp(
         GENERATE_CLEAN,
         &key,
         &request.bazel_startup_options,
+        &request.bazel_options,
     )
 }
 

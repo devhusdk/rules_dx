@@ -1,17 +1,26 @@
+use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
 use core::num::NonZeroUsize;
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use dx_adopt::load_graph;
-use dx_path::state::{DX_DIR, LOCAL_DIR};
+use dx_path::state::{self, DX_DIR, LOCAL_DIR};
 use dx_tree_digest::digest_table;
 use dx_tree_digest::stamp_key::{self, Host};
+use serde::Deserialize;
 use std::fs;
 use std::panic;
 use std::thread;
 
-const FORMAT: &str = "dx-rule-graph-v13";
+const FORMAT: &str = "dx-rule-graph-v14";
+
+const OVERRIDE_CACHES: &str = "override_stat_caches";
+
+const LOCAL_REPO_RULES: [&str; 2] = ["local_repository", "new_local_repository"];
 
 pub(super) struct Walked {
     pub files: Vec<String>,
@@ -42,11 +51,20 @@ pub(super) fn stamp_of(path: &Path) -> (String, bool) {
     let Ok(meta) = fs::metadata(path) else {
         return (String::from("?"), false);
     };
+    if meta.is_dir() {
+        let mut tree = Tree::default();
+        tree.dir(path, &mut Vec::new());
+        return (dx_digest::sha256_hex(tree.text.as_bytes()), tree.racy);
+    }
+    file_stamp(path, &meta)
+}
+
+fn file_stamp(path: &Path, meta: &fs::Metadata) -> (String, bool) {
     let modified = meta.modified().ok();
     let nanos = modified
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |age| age.as_nanos());
-    let change = dx_os_sys_core::fs::change(path, &meta).ok();
+    let change = dx_os_sys_core::fs::change(path, meta).ok();
     let racy = modified.is_none_or(load_graph::is_racy) || change.is_none();
     let identity = change.map_or_else(String::new, |found| {
         format!(
@@ -58,6 +76,58 @@ pub(super) fn stamp_of(path: &Path) -> (String, bool) {
     });
     let stamp = format!("{} {nanos}{identity}", meta.len());
     (stamp, racy)
+}
+
+#[derive(Default)]
+struct Tree {
+    racy: bool,
+    text: String,
+}
+
+impl Tree {
+    fn dir(&mut self, dir: &Path, open: &mut Vec<PathBuf>) {
+        let listed = fs::canonicalize(dir).and_then(|real| Ok((real, names(dir)?)));
+        let Ok((real, names)) = listed else {
+            self.racy = true;
+            return;
+        };
+        if open.contains(&real) {
+            self.text.push_str("cycle\n");
+            return;
+        }
+        open.push(real);
+        for name in names {
+            let path = dir.join(&name);
+            match fs::metadata(&path) {
+                Ok(meta) if meta.is_dir() => {
+                    self.line(format_args!("> {} {}", name.len(), name.display()));
+                    self.dir(&path, open);
+                    self.line(format_args!("<"));
+                }
+                Ok(meta) => {
+                    let (stamp, racy) = file_stamp(&path, &meta);
+                    self.racy |= racy;
+                    self.line(format_args!("- {} {} {stamp}", name.len(), name.display()));
+                }
+                Err(_) => self.line(format_args!("? {} {}", name.len(), name.display())),
+            }
+        }
+        drop(open.pop());
+    }
+
+    fn line(&mut self, line: core::fmt::Arguments<'_>) {
+        if writeln!(self.text, "{line}").is_err() {
+            self.racy = true;
+        }
+    }
+}
+
+fn names(dir: &Path) -> io::Result<Vec<OsString>> {
+    let mut names = fs::read_dir(dir)?
+        .map(|entry| entry.map(|found| found.file_name()))
+        .collect::<io::Result<Vec<_>>>()?;
+    names.sort();
+    Ok(names)
 }
 
 pub(super) fn par_map<T, R, F>(items: &[T], work: F) -> Vec<R>
@@ -112,21 +182,179 @@ pub(super) fn walk(workspace: &Path) -> Option<Walked> {
     Some(Walked { files, inputs })
 }
 
+pub(super) struct Head {
+    pub racy: bool,
+    pub text: String,
+}
+
 pub(super) fn head_text(
     argv: &[String],
     workspace: &Path,
     startup: &[String],
+    options: &[String],
     inputs: &[String],
-) -> Option<String> {
-    let environment = stamp_key::environment(workspace, startup, &Host::current())?;
-    let mut text = format!("{FORMAT}\n{}\nenvironment {environment}\n", argv.join("\0"));
-    for (rel, digest) in inputs
-        .iter()
-        .zip(digest_table::digests_of(workspace, inputs)?)
-    {
+    host: &Host,
+) -> Option<Head> {
+    let environment = stamp_key::environment(workspace, startup, host)?;
+    let mut head = Head {
+        racy: false,
+        text: format!("{FORMAT}\n{}\nenvironment {environment}\n", argv.join("\0")),
+    };
+    let cache = state::input_stat_cache_path(workspace);
+    digest_lines(&mut head.text, &cache, workspace, inputs)?;
+    for name in lock_env(workspace)? {
+        let value = host.var(&name);
+        writeln!(head.text, "lockenv {name} {value:?}").ok()?;
+    }
+    let env_get = |name: &str| host.var(name);
+    let resolution = dx_process::rc::resolution_paths(
+        &env_get,
+        workspace,
+        &dx_process::rc::read_file,
+        startup,
+        options,
+    )?;
+    for config in &resolution.downloader_configs {
+        let digest = dx_digest::sha256_hex(&fs::read(config).ok()?);
+        writeln!(head.text, "downloader {digest} {}", config.display()).ok()?;
+    }
+    let mut overrides = module_overrides(workspace)?;
+    overrides.extend(resolution.override_dirs);
+    for root in outside_roots(workspace, &overrides)? {
+        let shown = root.dir.display().to_string();
+        writeln!(head.text, "override {shown}").ok()?;
+        let override_cache = state::local_dir(workspace)
+            .join(OVERRIDE_CACHES)
+            .join(dx_digest::sha256_hex(shown.as_bytes()));
+        digest_lines(
+            &mut head.text,
+            &override_cache,
+            &root.dir,
+            &root.walked.inputs,
+        )?;
+        let stamps = par_map(&root.walked.files, |rel| stamp_of(&root.dir.join(rel)));
+        for (rel, (stamp, racy)) in root.walked.files.iter().zip(stamps) {
+            head.racy |= racy;
+            writeln!(head.text, "- {rel} {stamp}").ok()?;
+        }
+    }
+    Some(head)
+}
+
+fn digest_lines(text: &mut String, cache: &Path, root: &Path, inputs: &[String]) -> Option<()> {
+    let digests = digest_table::digests_cached_in(cache, root, inputs)?;
+    for (rel, digest) in inputs.iter().zip(digests) {
         writeln!(text, "{} {rel}", dx_digest::to_hex(&digest)).ok()?;
     }
-    Some(text)
+    Some(())
+}
+
+#[derive(Deserialize)]
+struct Lock {
+    #[serde(default, rename = "moduleExtensions")]
+    extensions: BTreeMap<String, BTreeMap<String, Evaluated>>,
+}
+
+#[derive(Deserialize)]
+struct Evaluated {
+    #[serde(default, rename = "recordedInputs")]
+    inputs: Vec<String>,
+}
+
+fn lock_env(workspace: &Path) -> Option<BTreeSet<String>> {
+    let bytes = match fs::read(workspace.join("MODULE.bazel.lock")) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Some(BTreeSet::new()),
+        Err(_) => return None,
+    };
+    let lock: Lock = serde_json::from_slice(&bytes).ok()?;
+    Some(
+        lock.extensions
+            .values()
+            .flat_map(BTreeMap::values)
+            .flat_map(|evaluated| &evaluated.inputs)
+            .filter_map(|input| input.strip_prefix("ENV:"))
+            .map(|input| {
+                input
+                    .split_once(' ')
+                    .map_or(input, |(name, _)| name)
+                    .to_owned()
+            })
+            .collect(),
+    )
+}
+
+fn module_overrides(workspace: &Path) -> Option<Vec<PathBuf>> {
+    let text = match fs::read_to_string(workspace.join("MODULE.bazel")) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Some(Vec::new()),
+        Err(_) => return None,
+    };
+    let read_include = |label: &str| {
+        let rel = dx_module_bazel::label_path(label)?;
+        fs::read_to_string(workspace.join(rel)).map_err(|error| error.to_string())
+    };
+    let files = dx_module_bazel::load_with_includes(&text, &read_include).ok()?;
+    let mut dirs = Vec::new();
+    for file in &files {
+        let mut path_calls: Vec<&str> = file
+            .calls_named("use_repo_rule")
+            .filter(|call| {
+                call.positional
+                    .get(1)
+                    .or_else(|| call.arg("repo_rule_name"))
+                    .and_then(dx_module_bazel::Value::as_str_literal)
+                    .is_some_and(|rule| LOCAL_REPO_RULES.contains(&rule.value.as_str()))
+            })
+            .filter_map(|call| call.binding.as_deref())
+            .collect();
+        path_calls.push("local_path_override");
+        let reads = file.identifier_reads().ok()?;
+        let aliased = ["include", "use_repo_rule"]
+            .iter()
+            .chain(&path_calls)
+            .any(|name| {
+                reads.get(*name).copied().unwrap_or_default() > file.calls_named(name).count()
+            });
+        if aliased {
+            return None;
+        }
+        for call in path_calls.iter().flat_map(|name| file.calls_named(name)) {
+            dirs.push(workspace.join(call.str("path")?));
+        }
+    }
+    Some(dirs)
+}
+
+struct Root {
+    dir: PathBuf,
+    walked: Walked,
+}
+
+fn outside_roots(workspace: &Path, declared: &[PathBuf]) -> Option<Vec<Root>> {
+    let canonical = fs::canonicalize(workspace).ok()?;
+    let ignores = load_graph::read_bazelignore(workspace).ok()?;
+    let mut dirs = BTreeSet::new();
+    for dir in declared {
+        let dir = fs::canonicalize(dir).ok()?;
+        let walked = dir.strip_prefix(&canonical).is_ok_and(|rel| {
+            !load_graph::is_ignored(&rel.to_string_lossy().replace('\\', "/"), &ignores)
+        });
+        if !walked {
+            let _new = dirs.insert(dir);
+        }
+    }
+    dirs.into_iter()
+        .map(|dir| {
+            let mut walked = walk(&dir)?;
+            if let Ok(inside) = canonical.strip_prefix(&dir) {
+                let own = format!("{}/", inside.to_string_lossy().replace('\\', "/"));
+                walked.files.retain(|rel| !rel.starts_with(&own));
+                walked.inputs.retain(|rel| !rel.starts_with(&own));
+            }
+            Some(Root { dir, walked })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -165,7 +393,16 @@ mod tests {
         let root = scratch.path();
         let input = |text: &str| {
             write_racy(root, "pkg/BUILD.bazel", text);
-            head_text(&[], root, &[], &strings(&["pkg/BUILD.bazel"])).unwrap()
+            head_text(
+                &[],
+                root,
+                &[],
+                &[],
+                &strings(&["pkg/BUILD.bazel"]),
+                &Host::current(),
+            )
+            .unwrap()
+            .text
         };
         assert_ne!(
             input("one\n"),
@@ -185,5 +422,178 @@ mod tests {
             .set_modified(past)
             .unwrap();
         assert!(!stamp_of(&data).1, "a settled stamp is not racy");
+    }
+
+    fn head(root: &Path, options: &[String], vars: &[(&str, &str)]) -> Option<String> {
+        let vars = vars
+            .iter()
+            .map(|&(name, value)| (name.to_owned(), value.to_owned()))
+            .collect();
+        head_text(&[], root, &[], options, &[], &Host::new(vars, None)).map(|head| head.text)
+    }
+
+    #[test]
+    fn a_linked_directory_is_stamped_by_its_whole_tree() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let outside = dx_test_scratch::tempdir("dx-resolve-linked-tree-");
+        write(outside.path(), "lib/deep/a.ex", "defmodule A do end\n").unwrap();
+        dx_os_sys_core::fs::link_dir(outside.path(), &root.join("linked")).unwrap();
+        dx_os_sys_core::fs::link_dir(
+            &outside.path().join("lib"),
+            &outside.path().join("lib/deep/up"),
+        )
+        .unwrap();
+        let link = root.join("linked");
+        let (first, racy) = stamp_of(&link);
+        assert!(!racy, "a settled tree is not racy");
+        assert_eq!(
+            stamp_of(&link).0,
+            first,
+            "a link cycle is stamped the same way twice"
+        );
+        write(outside.path(), "lib/deep/a.ex", "defmodule B do end\n").unwrap();
+        let edited = stamp_of(&link).0;
+        assert_ne!(edited, first, "a nested edit changes the stamp");
+        write(outside.path(), "lib/deep/b.ex", "").unwrap();
+        assert_ne!(stamp_of(&link).0, edited, "a nested file changes the stamp");
+        write(outside.path(), "lib/new.ex", "").unwrap();
+        let future = UNIX_EPOCH
+            .checked_add(Duration::from_hours(1_000_000))
+            .unwrap();
+        fs::File::options()
+            .write(true)
+            .open(outside.path().join("lib/new.ex"))
+            .unwrap()
+            .set_modified(future)
+            .unwrap();
+        assert!(stamp_of(&link).1, "a racy nested file makes the tree racy");
+    }
+
+    #[test]
+    fn an_env_var_the_lock_records_is_keyed() {
+        let scratch = workspace();
+        let root = scratch.path();
+        write(
+            root,
+            "MODULE.bazel.lock",
+            r#"{"lockFileVersion": 24, "moduleExtensions": {"//:e.bzl%e": {"general": {"recordedInputs": ["ENV:DX_TEST_TOOL \u0000", "FILE:@@//:x abc"]}}}}"#,
+        )
+        .unwrap();
+        let unset = head(root, &[], &[]).unwrap();
+        let one = head(root, &[], &[("DX_TEST_TOOL", "1")]).unwrap();
+        let two = head(root, &[], &[("DX_TEST_TOOL", "2")]).unwrap();
+        assert_ne!(unset, one, "setting the variable changes the key");
+        assert_ne!(one, two, "its value is keyed");
+        assert_eq!(
+            head(root, &[], &[("DX_UNRECORDED", "1")]).unwrap(),
+            unset,
+            "a variable no extension read is not keyed"
+        );
+        write(root, "MODULE.bazel.lock", "not json\n").unwrap();
+        assert_eq!(head(root, &[], &[]), None, "an unreadable lock has no key");
+    }
+
+    #[test]
+    fn an_override_outside_the_workspace_is_keyed_by_its_files() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let outside = dx_test_scratch::tempdir("dx-resolve-override-");
+        let dir = outside.path();
+        write(dir, "dep/MODULE.bazel", "module(name = \"dep\")\n").unwrap();
+        write(dir, "dep/lang/gen.go", "package lang\n").unwrap();
+        write(dir, "repo/BUILD.bazel", "").unwrap();
+        write(dir, "repo/data.txt", "one\n").unwrap();
+        write(dir, "flag/BUILD.bazel", "").unwrap();
+        write(dir, "flag/x.bzl", "").unwrap();
+        write(
+            root,
+            "MODULE.bazel",
+            &format!(
+                "module(name = \"w\")\nlocal_path_override(module_name = \"dep\", path = \"{}\")\nlocal = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:local.bzl\", \"local_repository\")\nlocal(name = \"repo\", path = \"{}\")\nlocal(name = \"inside\", path = \"pkg\")\n",
+                dir.join("dep").display(),
+                dir.join("repo").display()
+            ),
+        )
+        .unwrap();
+        let flag = strings(&[&format!(
+            "--override_module=flag={}",
+            dir.join("flag").display()
+        )]);
+        let before = head(root, &flag, &[]).unwrap();
+        assert!(
+            !before.contains("pkg"),
+            "a walked override is not listed twice: {before}"
+        );
+        for (rel, text) in [
+            (
+                "dep/MODULE.bazel",
+                "module(name = \"dep\", version = \"1\")\n",
+            ),
+            ("dep/lang/gen.go", "package lang\n\nfunc F() {}\n"),
+            ("dep/lang/new.go", "package lang\n"),
+            ("repo/data.txt", "two\n"),
+            ("flag/x.bzl", "X = 1\n"),
+        ] {
+            let was = head(root, &flag, &[]).unwrap();
+            write(dir, rel, text).unwrap();
+            assert_ne!(
+                head(root, &flag, &[]).unwrap(),
+                was,
+                "{rel} changes the key"
+            );
+        }
+        assert_ne!(
+            head(root, &[], &[]).unwrap(),
+            head(root, &flag, &[]).unwrap(),
+            "an --override_module directory is keyed"
+        );
+        for rel in ["dep", "repo", "flag"] {
+            assert!(!dir.join(rel).join(DX_DIR).exists(), "{rel} is only read");
+        }
+        write(
+            root,
+            "MODULE.bazel",
+            "o = local_path_override\no(module_name = \"dep\", path = \"/x\")\n",
+        )
+        .unwrap();
+        assert_eq!(head(root, &[], &[]), None, "an aliased override has no key");
+    }
+
+    #[test]
+    fn an_override_around_the_workspace_leaves_out_the_workspace() {
+        let outer = dx_test_scratch::tempdir("dx-resolve-override-outer-");
+        let dir = outer.path();
+        write(dir, "MODULE.bazel", "module(name = \"outer\")\n").unwrap();
+        write(dir, "BUILD.bazel", "").unwrap();
+        write(
+            dir,
+            "ws/MODULE.bazel",
+            "module(name = \"w\")\nlocal_path_override(module_name = \"outer\", path = \"..\")\n",
+        )
+        .unwrap();
+        write(dir, "ws/pkg/a.py", "x = 1\n").unwrap();
+        let root = dir.join("ws");
+        let text = head(&root, &[], &[]).unwrap();
+        assert!(text.contains("override "), "{text}");
+        assert!(
+            !text.contains("ws/"),
+            "the workspace is not walked again: {text}"
+        );
+    }
+
+    #[test]
+    fn a_downloader_config_is_keyed_by_content() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let outside = dx_test_scratch::tempdir("dx-resolve-downloader-");
+        write(outside.path(), "dl.cfg", "rewrite a b\n").unwrap();
+        let options = strings(&[&format!(
+            "--downloader_config={}",
+            outside.path().join("dl.cfg").display()
+        )]);
+        let before = head(root, &options, &[]).unwrap();
+        write(outside.path(), "dl.cfg", "rewrite a c\n").unwrap();
+        assert_ne!(head(root, &options, &[]).unwrap(), before);
     }
 }

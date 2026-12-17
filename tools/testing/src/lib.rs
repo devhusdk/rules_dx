@@ -9,6 +9,7 @@ mod jvm;
 mod probe;
 mod process;
 mod runfiles;
+mod seeded;
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -48,4 +49,5 @@ pub use runfiles::{
     dx_binary, read_runfile, read_runfiles, resolve_runfiles, rlocation, rlocation_key,
     rules_dx_runfiles, rules_dx_source, rules_dx_version, runfiles_root,
 };
+pub use seeded::Seeded;
 pub use snapshot::{snapshot_diff, update_expect};

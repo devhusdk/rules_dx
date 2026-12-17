@@ -1,6 +1,7 @@
 use crate::bazelisk;
 use crate::host::{Host, Snapshot, download_stores, scan_downloads, scan_output_bases};
 use crate::pool::Pool;
+use dx_os_sys::fs::remove_install_base;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -37,7 +38,7 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
         {
             continue;
         }
-        if host.remove_tree(&dir) {
+        if remove_install_base(&dir, |dir| host.remove_tree(dir)) {
             installs = installs.saturating_add(1);
         }
     }

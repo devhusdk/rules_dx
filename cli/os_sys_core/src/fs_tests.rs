@@ -1,12 +1,14 @@
-use crate::fs::{is_link, is_remote, link_dir, make_writable, read_dir_link, space, symlink_file};
+use crate::fs::{
+    is_link, is_remote, link_dir, make_writable, read_dir_link, remove_install_base, space,
+    symlink_file,
+};
 #[cfg(unix)]
 use crate::process;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use core::mem;
 use std::fs;
-#[cfg(target_os = "linux")]
 use std::fs::File;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use std::io::Error;
 use std::path::Path;
 #[cfg(unix)]
@@ -258,4 +260,76 @@ fn change_sees_a_rewrite_that_keeps_the_mtime_and_tells_files_apart() {
         after.ctime_nanos > before.ctime_nanos,
         "{after:?} after {before:?}"
     );
+}
+
+#[derive(Debug, Clone, Copy)]
+enum LockBefore {
+    Missing,
+    Free,
+    HeldShared,
+}
+
+#[cfg(unix)]
+fn hold_shared(path: &Path) -> File {
+    use std::os::fd::AsRawFd as _;
+    let file = File::open(path).expect("open");
+    // SAFETY: a zeroed `flock` is valid; the fields the call reads are set below.
+    let mut request: libc::flock = unsafe { mem::zeroed() };
+    request.l_type = libc::c_short::try_from(libc::F_RDLCK).expect("short");
+    request.l_whence = libc::c_short::try_from(libc::SEEK_SET).expect("short");
+    // SAFETY: the fd is open and `request` is a valid `flock`.
+    let status = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETLK, &raw const request) };
+    assert_eq!(status, 0i32, "{}", Error::last_os_error());
+    file
+}
+
+#[cfg(windows)]
+fn hold_shared(path: &Path) -> File {
+    let file = File::open(path).expect("open");
+    file.try_lock_shared().expect("shared lock");
+    file
+}
+
+#[test]
+fn an_install_base_goes_with_its_lock_only_while_no_process_holds_the_lock() {
+    let cases = [
+        ("free lock", LockBefore::Free, true, (true, false, false)),
+        (
+            "no lock yet",
+            LockBefore::Missing,
+            true,
+            (true, false, false),
+        ),
+        (
+            "held by a client",
+            LockBefore::HeldShared,
+            true,
+            (false, true, true),
+        ),
+        (
+            "removal fails",
+            LockBefore::Free,
+            false,
+            (false, true, true),
+        ),
+    ];
+    let scratch = dx_test_scratch::tempdir("dx-install-base-");
+    for (index, (name, before, removable, expected)) in cases.into_iter().enumerate() {
+        let key = format!("{index:032x}");
+        let dir = scratch.path().join(&key);
+        fs::create_dir_all(dir.join("embedded_tools")).expect("install base");
+        let lock = scratch.path().join(format!("{key}.lock"));
+        if !matches!(before, LockBefore::Missing) {
+            fs::write(&lock, "").expect("lock");
+        }
+        let holder = matches!(before, LockBefore::HeldShared).then(|| hold_shared(&lock));
+        let removed =
+            remove_install_base(&dir, |path| removable && fs::remove_dir_all(path).is_ok());
+        drop(holder);
+        assert_eq!(
+            (removed, dir.exists(), lock.exists()),
+            expected,
+            "{name}: {before:?}"
+        );
+    }
 }

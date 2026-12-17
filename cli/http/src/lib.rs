@@ -31,6 +31,10 @@ pub use ureq::http::HeaderMap;
 
 pub const CA_BUNDLE_ENV: &str = "SSL_CERT_FILE";
 
+pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
+
+const DOWNLOAD_USER_AGENT: &str = concat!("rules_dx/", env!("DX_VERSION"));
+
 const CHUNK: usize = 64 * 1024;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -57,6 +61,18 @@ impl Default for Settings {
             first_backoff: Duration::from_millis(500),
             max_backoff: Duration::from_secs(8),
             follow_redirects: true,
+        }
+    }
+}
+
+impl Settings {
+    #[must_use]
+    #[inline]
+    pub fn downloads() -> Self {
+        Self {
+            https_only: true,
+            user_agent: DOWNLOAD_USER_AGENT.to_owned(),
+            ..Self::default()
         }
     }
 }
@@ -198,6 +214,24 @@ impl Client {
                     .map(|response| response.headers().clone())
             })
         })
+    }
+
+    #[inline]
+    pub fn downloads_with(
+        settings: Settings,
+        env: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, Error> {
+        let config = env(DOWNLOADER_CONFIG_ENV).filter(|value| !value.is_empty());
+        let client = Self::with_env(settings, env)?;
+        match config {
+            Some(path) => Ok(client.with_rewrites(Rewrites::load(Path::new(&path))?)),
+            None => Ok(client),
+        }
+    }
+
+    #[inline]
+    pub fn for_downloads() -> Result<Self, Error> {
+        Self::downloads_with(Settings::downloads(), |name| env::var(name).ok())
     }
 
     #[inline]

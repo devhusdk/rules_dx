@@ -27,15 +27,12 @@ use dx_update::edit::gha;
 use dx_update::pins;
 use std::env;
 use std::fs;
-use std::io;
-use std::io::ErrorKind;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 use std::thread;
 
-pub(crate) const REGISTRY_DIR_ENV: &str = "DX_UPDATE_REGISTRY_DIR";
 const OPAM_SNAPSHOT_ENV: &str = "DX_OPAM_SNAPSHOT_DIR";
 
 pub(crate) const CODE_UPDATE_OUTDATED: &str = "update_outdated";
@@ -112,27 +109,6 @@ struct Ctx<'src> {
     workspace: &'src Path,
 }
 
-pub(super) struct DirFetch(pub PathBuf);
-
-impl Fetch for DirFetch {
-    fn digest(&self, url: &str) -> Result<String, DxError> {
-        self.get(url).map(|text| text.trim().to_owned())
-    }
-
-    fn download_sha256(&self, url: &str) -> Result<String, DxError> {
-        let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-        fs::read(self.0.join(rest))
-            .map(|bytes| dx_digest::sha256_hex(&bytes))
-            .map_err(|error| fixture_error(url, &error))
-    }
-
-    fn get(&self, url: &str) -> Result<String, DxError> {
-        let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-        let path: &Path = &self.0.join(rest);
-        fs::read_to_string(path).map_err(|error| fixture_error(url, &error))
-    }
-}
-
 struct HttpFetch(Result<dx_http::Client, dx_http::Error>, Option<String>);
 
 impl HttpFetch {
@@ -141,10 +117,7 @@ impl HttpFetch {
     }
 
     fn new() -> Self {
-        Self(
-            dx_http::Client::new(http_settings(true)),
-            dx_process::github_token(),
-        )
+        Self(dx_http::Client::for_downloads(), dx_process::github_token())
     }
 }
 
@@ -261,16 +234,12 @@ fn github_auth(url: &str, token: Option<&str>) -> Option<(&'static str, String)>
 
 #[inline]
 #[must_use]
-pub fn registry_fetch() -> Box<dyn Fetch + Sync> {
-    match env::var_os(REGISTRY_DIR_ENV) {
-        Some(dir) => Box::new(DirFetch(PathBuf::from(dir))),
-        None => Box::new(HttpFetch::new()),
-    }
+pub fn registry_fetch() -> impl Fetch + Sync {
+    HttpFetch::new()
 }
 
 pub(crate) fn execute_update_outdated(invocation: &Invocation, env: Env<'_>) -> i32 {
-    let fetch = registry_fetch();
-    run(invocation, env, fetch.as_ref())
+    run(invocation, env, &registry_fetch())
 }
 
 fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32 {
@@ -1303,22 +1272,6 @@ fn emit_text(
     update_unused::emit_missing_text(out, missing)
 }
 
-fn fixture_error(url: &str, error: &io::Error) -> DxError {
-    if error.kind() == ErrorKind::NotFound {
-        DxError::failure("HTTP 404")
-    } else {
-        DxError::from_io(format!("cannot read the registry fixture for {url}"), error)
-    }
-}
-
-fn http_settings(https_only: bool) -> dx_http::Settings {
-    dx_http::Settings {
-        https_only,
-        user_agent: format!("rules_dx/{}", dx_adopt::DX_VERSION),
-        ..dx_http::Settings::default()
-    }
-}
-
 fn http_error(error: dx_http::Error) -> DxError {
     match error {
         dx_http::Error::Status { code, .. } => DxError::failure(format!("HTTP {code}")),
@@ -1354,11 +1307,42 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use std::io;
+    use std::io::ErrorKind;
     use std::io::Read as _;
     use std::net::TcpListener;
     use std::sync::{Condvar, PoisonError};
+
+    pub(crate) struct DirFetch(pub PathBuf);
+
+    impl Fetch for DirFetch {
+        fn digest(&self, url: &str) -> Result<String, DxError> {
+            self.get(url).map(|text| text.trim().to_owned())
+        }
+
+        fn download_sha256(&self, url: &str) -> Result<String, DxError> {
+            let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+            fs::read(self.0.join(rest))
+                .map(|bytes| dx_digest::sha256_hex(&bytes))
+                .map_err(|error| fixture_error(url, &error))
+        }
+
+        fn get(&self, url: &str) -> Result<String, DxError> {
+            let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+            let path: &Path = &self.0.join(rest);
+            fs::read_to_string(path).map_err(|error| fixture_error(url, &error))
+        }
+    }
+
+    fn fixture_error(url: &str, error: &io::Error) -> DxError {
+        if error.kind() == ErrorKind::NotFound {
+            DxError::failure("HTTP 404")
+        } else {
+            DxError::from_io(format!("cannot read the registry fixture for {url}"), error)
+        }
+    }
 
     const NOT_FOUND: &str =
         "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
@@ -1396,9 +1380,45 @@ mod tests {
     fn plain_fetch() -> HttpFetch {
         let settings = dx_http::Settings {
             attempts: 1,
-            ..http_settings(false)
+            https_only: false,
+            ..dx_http::Settings::downloads()
         };
-        HttpFetch(dx_http::Client::with_env(settings, |_| None), None)
+        HttpFetch(dx_http::Client::downloads_with(settings, |_| None), None)
+    }
+
+    #[test]
+    fn a_lookup_goes_to_the_mirror_the_downloader_config_names() {
+        let (mirror, log) = dx_testing::http::serve(|target| {
+            (target == "/npm/left-pad").then(|| dx_testing::http::Reply {
+                body: br#"{"dist-tags":{"latest":"1.3.0"}}"#.to_vec(),
+                content_type: "application/json",
+            })
+        })
+        .expect("mirror");
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let config = dir.path().join("downloader.cfg");
+        fs::write(
+            &config,
+            format!("rewrite registry\\.npmjs\\.org/(.*) {mirror}/npm/$1\n"),
+        )
+        .expect("config");
+        let path = config.display().to_string();
+        let settings = dx_http::Settings {
+            attempts: 1,
+            https_only: false,
+            ..dx_http::Settings::downloads()
+        };
+        let fetch = HttpFetch(
+            dx_http::Client::downloads_with(settings, |name| {
+                (name == dx_http::DOWNLOADER_CONFIG_ENV).then(|| path.clone())
+            }),
+            None,
+        );
+        assert_eq!(
+            npm::latest_stable("left-pad", npm::DEFAULT_BASE, &fetch),
+            Ok("1.3.0".to_owned())
+        );
+        assert_eq!(dx_testing::http::requests(&log), ["/npm/left-pad"]);
     }
 
     #[test]

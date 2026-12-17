@@ -136,7 +136,7 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
                 env.workspace,
                 env.query_runner,
                 &registry,
-                fetch.as_ref(),
+                &fetch,
                 env.out,
                 env.err,
             )
@@ -150,7 +150,7 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
                 invocation,
                 env.workspace,
                 &registry,
-                fetch.as_ref(),
+                &fetch,
                 env.out,
                 env.err,
             )

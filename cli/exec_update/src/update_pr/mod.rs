@@ -168,7 +168,7 @@ pub(crate) fn execute_update_pr(
 ) -> i32 {
     let fetch = registry_fetch();
     let tools = Tools::system(env.workspace);
-    run(invocation, env, fetch.as_ref(), &tools, dispatch)
+    run(invocation, env, &fetch, &tools, dispatch)
 }
 
 fn run(

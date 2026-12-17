@@ -13,15 +13,6 @@ use dx_path::host::Os;
 use dx_path_resolve::lookup::find_command_in;
 use dx_process::rc::sections::load_rc;
 
-const DX_VARS: [&str; 6] = [
-    "DX_BUILD_MODE",
-    "DX_CC_TOOLCHAINS",
-    "DX_DOWNLOADER_CONFIG",
-    "DX_QUALITY_SET",
-    "DX_REMOTE_CACHE_READ_ONLY",
-    "DX_RUST_SETTINGS",
-];
-
 #[derive(Debug, Clone)]
 pub struct Host {
     exe: Option<PathBuf>,
@@ -74,14 +65,15 @@ impl Host {
 pub fn environment(workspace: &Path, startup: &[String], host: &Host) -> Option<String> {
     let mut text = String::new();
     rc_lines(&mut text, workspace, startup, host)?;
-    let mut vars: Vec<&(String, String)> = host
+    let own = escaped(&workspace.display().to_string());
+    let mut vars: Vec<(&str, String)> = host
         .vars
         .iter()
-        .filter(|entry| keyed_var(&entry.0))
+        .map(|(name, value)| (name.as_str(), escaped(value).replace(&own, "%w")))
         .collect();
     vars.sort();
-    for entry in vars {
-        writeln!(text, "env {}={}", entry.0, entry.1).ok()?;
+    for (name, value) in vars {
+        writeln!(text, "env {name:?}={value:?}").ok()?;
     }
     let bazeliskrcs = [Some(workspace.to_path_buf()), host.home()];
     for dir in bazeliskrcs.into_iter().flatten() {
@@ -117,10 +109,8 @@ pub fn startup_of(argv: &[String]) -> &[String] {
     rest.get(..verb).unwrap_or_default()
 }
 
-fn keyed_var(name: &str) -> bool {
-    name.starts_with("BAZEL")
-        || matches!(name, "REPIN" | "USE_BAZEL_VERSION")
-        || DX_VARS.contains(&name)
+fn escaped(text: &str) -> String {
+    text.replace('%', "%%")
 }
 
 fn rc_lines(text: &mut String, workspace: &Path, startup: &[String], host: &Host) -> Option<()> {
@@ -299,23 +289,24 @@ mod tests {
     }
 
     #[test]
-    fn the_key_moves_with_bazel_and_dx_variables_only() {
+    fn the_key_moves_with_every_variable() {
         let fixture = Fixture::new();
         let base = fixture.key(&[]);
-        for (name, moves) in [
-            ("BAZELISK_HOME", true),
-            ("BAZEL_SH", true),
-            ("CARGO_BAZEL_REPIN", false),
-            ("REPIN", true),
-            ("USE_BAZEL_VERSION", true),
-            ("DX_CC_TOOLCHAINS", true),
-            ("DX_QUALITY_SET", true),
-            ("DX_RUST_SETTINGS", true),
-            ("DX_OUTPUT", false),
-            ("EDITOR", false),
-        ] {
-            assert_eq!(fixture.key(&[(name, "1")]) != base, moves, "{name}");
+        for name in ["BAZELISK_HOME", "CARGO_BAZEL_REPIN", "DX_OUTPUT", "EDITOR"] {
+            let one = fixture.key(&[(name, "1")]);
+            assert_ne!(one, base, "{name} is keyed");
+            assert_ne!(fixture.key(&[(name, "2")]), one, "{name}'s value is keyed");
         }
+        assert_eq!(
+            fixture.key(&[("A", "1"), ("B", "2")]),
+            fixture.key(&[("B", "2"), ("A", "1")]),
+            "the order of the environment is not keyed"
+        );
+        assert_ne!(
+            fixture.key(&[("A", "1\nenv B=2")]),
+            fixture.key(&[("A", "1"), ("B", "2")]),
+            "a value cannot forge another variable"
+        );
         let rc = fixture.home.path().join("other.rc");
         write(fixture.home.path(), "other.rc", "build --jobs=5\n").unwrap();
         let path = rc.display().to_string();
@@ -330,6 +321,24 @@ mod tests {
         let other = dx_test_scratch::tempdir("dx-plan-stamp-key-");
         write(other.path(), ".bazelrc", WORKSPACE_RC).unwrap();
         assert_eq!(fixture.key_in(other.path(), &[]), fixture.key(&[]));
+        let within = |workspace: &Path, value: &str| {
+            let pwd = format!("{}{value}", workspace.display());
+            fixture.key_in(workspace, &[("PWD", &pwd)])
+        };
+        assert_eq!(
+            within(other.path(), "/sub"),
+            within(fixture.workspace.path(), "/sub"),
+            "a variable naming the workspace is keyed relative to it"
+        );
+        assert_ne!(
+            within(other.path(), "/sub"),
+            within(fixture.workspace.path(), "/other"),
+        );
+        assert_ne!(
+            fixture.key(&[("PWD", "%w")]),
+            within(fixture.workspace.path(), ""),
+            "a literal %w is not the workspace"
+        );
         write(other.path(), "user.bazelrc", "build -c opt\n").unwrap();
         assert_ne!(fixture.key_in(other.path(), &[]), fixture.key(&[]));
     }

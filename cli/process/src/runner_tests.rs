@@ -459,6 +459,7 @@ fn holding_forwards_every_runner_call() {
         None
     );
     assert_ne!(holding.free_disk_bytes(cwd), None);
+    assert_eq!(holding.vars(), inner.vars());
 }
 
 #[test]

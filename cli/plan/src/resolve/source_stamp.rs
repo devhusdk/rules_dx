@@ -1,12 +1,13 @@
 use core::fmt::Write as _;
 use core::time::Duration;
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::SystemTime;
 
 use super::git::common_git_dir;
-use super::workspace_walk::{Head, Walked, head_text, par_map, stamp_of, walk};
+use super::workspace_walk::{Bounds, Head, Walked, head_text, par_map, walk};
 use dx_path::state;
 use dx_tree_digest::digest_table;
 use dx_tree_digest::stamp_key::Host;
@@ -50,17 +51,7 @@ impl SourceStamp {
         argv: &[String],
         startup: &[String],
         options: &[String],
-    ) -> Self {
-        Self::on_host(workspace, file, argv, startup, options, &Host::current())
-    }
-
-    fn on_host(
-        workspace: &Path,
-        file: &str,
-        argv: &[String],
-        startup: &[String],
-        options: &[String],
-        host: &Host,
+        vars: Vec<(String, String)>,
     ) -> Self {
         let path = state::local_dir(workspace).join(file);
         let mut stamp = Self {
@@ -73,20 +64,23 @@ impl SourceStamp {
             stored: None,
             workspace: workspace.to_path_buf(),
         };
-        let Some(Walked { files, inputs }) = walk(workspace) else {
+        let (Some(Walked { files, inputs }), Some(bounds)) =
+            (walk(workspace), Bounds::new(workspace))
+        else {
             return stamp;
         };
+        let host = Host::new(vars, env::current_exe().ok());
         let Some(Head {
             racy: head_racy,
             mut text,
-        }) = head_text(argv, workspace, startup, options, &inputs, host)
+        }) = head_text(argv, workspace, &bounds, startup, options, &inputs, &host)
         else {
             return stamp;
         };
         stamp.racy = head_racy;
         stamp.head.clone_from(&text);
         stamp.files = files.iter().filter(|rel| *rel != ".git").cloned().collect();
-        let stamps = par_map(&files, |rel| stamp_of(&workspace.join(rel.as_str())));
+        let stamps = par_map(&files, |rel| bounds.stamp(&workspace.join(rel.as_str())));
         for (rel, (now, racy)) in files.iter().zip(stamps) {
             stamp.racy |= racy;
             if writeln!(text, "- {rel} {now}").is_err() {
@@ -207,7 +201,7 @@ mod tests {
     }
 
     fn stamp(root: &Path) -> SourceStamp {
-        SourceStamp::new(root, "stamp", &strings(&["generate"]), &[], &[])
+        SourceStamp::new(root, "stamp", &strings(&["generate"]), &[], &[], Vec::new())
     }
 
     fn write_at(root: &Path, rel: &str, text: &str, at: SystemTime) {
@@ -248,7 +242,7 @@ mod tests {
             assert_eq!(stamp(root).read(), None, "{rel} invalidates");
             settled(root);
         }
-        let other = SourceStamp::new(root, "stamp", &strings(&["other"]), &[], &[]);
+        let other = SourceStamp::new(root, "stamp", &strings(&["other"]), &[], &[], Vec::new());
         assert_eq!(other.read(), None, "the request is part of the key");
     }
 
@@ -296,13 +290,21 @@ mod tests {
         let source = workspace();
         let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
-        let nested =
-            |root: &Path| SourceStamp::new(root, "group/one", &strings(&["lint"]), &[], &[]);
+        let nested = |root: &Path| {
+            SourceStamp::new(root, "group/one", &strings(&["lint"]), &[], &[], Vec::new())
+        };
         nested(&first).write(b"clean\n");
         assert!(scratch.path().join(".git/dx/group/one").is_dir());
         let second = worktree(scratch.path(), "two", source.path());
         assert_eq!(nested(&second).read().as_deref(), Some(&b"clean\n"[..]));
-        let other = SourceStamp::new(&second, "group/two", &strings(&["lint"]), &[], &[]);
+        let other = SourceStamp::new(
+            &second,
+            "group/two",
+            &strings(&["lint"]),
+            &[],
+            &[],
+            Vec::new(),
+        );
         assert_eq!(other.read(), None);
     }
 
@@ -364,7 +366,7 @@ mod tests {
             fs::remove_dir_all(&second).unwrap();
         }
         let third = worktree(scratch.path(), "three", source.path());
-        let other = SourceStamp::new(&third, "stamp", &strings(&["other"]), &[], &[]);
+        let other = SourceStamp::new(&third, "stamp", &strings(&["other"]), &[], &[], Vec::new());
         assert_eq!(other.read(), None, "the request is part of the key");
     }
 
@@ -443,7 +445,14 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
         settled(&first);
-        let broken = SourceStamp::new(&first, "stamp", &strings(&["generate"]), &[], &[]);
+        let broken = SourceStamp::new(
+            &first,
+            "stamp",
+            &strings(&["generate"]),
+            &[],
+            &[],
+            Vec::new(),
+        );
         let unkeyed = SourceStamp {
             key: None,
             content: OnceLock::new(),

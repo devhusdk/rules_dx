@@ -11,6 +11,7 @@ struct RealGazelle {
     inner: FakeRunner,
     launched: Cell<usize>,
     output: RefCell<String>,
+    vars: RefCell<BTreeMap<String, String>>,
     workspace: PathBuf,
 }
 
@@ -21,6 +22,12 @@ impl dx_process::Runner for RealGazelle {
 
     fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
         self.inner.pinned_tool(var)
+    }
+
+    fn vars(&self) -> Vec<(String, String)> {
+        let mut vars: BTreeMap<String, String> = self.inner.vars().into_iter().collect();
+        vars.extend(self.vars.borrow().clone());
+        vars.into_iter().collect()
     }
 
     fn run(
@@ -44,7 +51,12 @@ impl dx_process::Runner for RealGazelle {
         let passed = argv.iter().skip_while(|arg| *arg != "--").skip(1);
         gazelle_args.extend(passed.map(String::as_str));
         let workspace = self.workspace.display().to_string();
-        let mut envs = env.to_vec();
+        let vars = self.vars.borrow().clone();
+        let mut envs: Vec<(&str, &str)> = vars
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        envs.extend(env);
         envs.push(("BUILD_WORKSPACE_DIRECTORY", &workspace));
         let run = dx_testing::run(&self.gazelle, &gazelle_args, &envs)?;
         *self.output.borrow_mut() = run.combined();
@@ -64,6 +76,7 @@ struct World {
     outside: dx_test_scratch::TempDir,
     rng: Seeded,
     runner: RealGazelle,
+    serial: usize,
 }
 
 impl World {
@@ -75,6 +88,12 @@ impl World {
         put(root, "dep/MODULE.bazel", "module(name = \"dep\")\n");
         put(root, "dep/BUILD.bazel", "");
         put(root, "dep/defs.bzl", "D = 1\n");
+        put(
+            root,
+            "base/DO_NOT_BUILD_HERE",
+            &format!("{}\n", harness.workspace.display()),
+        );
+        put(root, "base/execroot/_main/bazel-out/stable-status.txt", "");
         let workspace = harness.workspace.clone();
         for (rel, text) in [
             (
@@ -94,16 +113,25 @@ impl World {
             ),
             ("ex/lib/ex.ex".to_owned(), "defmodule Ex do\nend\n".to_owned()),
             ("proto/m.proto".to_owned(), "syntax = \"proto3\";\npackage p;\nmessage M {}\n".to_owned()),
+            (".dx/local/scratch/seed".to_owned(), String::new()),
         ] {
             put(&workspace, &rel, &text);
         }
-        dx_os_sys_core::fs::link_dir(&root.join("shared"), &workspace.join("ex/lib/shared"))
-            .expect("link the shared elixir tree");
+        for (target, link) in [
+            (root.join("shared"), "ex/lib/shared"),
+            (workspace.clone(), "ex/lib/loop"),
+            (root.join("base/execroot/_main/bazel-out"), "py/bazel-out"),
+            (workspace.join(".dx/local"), "py/state"),
+            (workspace.join(".git"), "py/gitdir"),
+        ] {
+            dx_os_sys_core::fs::link_dir(&target, &workspace.join(link)).expect("link a tree");
+        }
         let runner = RealGazelle {
             gazelle: dx_testing::env_file("DX_GAZELLE"),
             inner: harness.runner(),
             launched: Cell::new(0),
             output: RefCell::new(String::new()),
+            vars: RefCell::new(BTreeMap::new()),
             workspace,
         };
         let world = Self {
@@ -111,6 +139,7 @@ impl World {
             outside,
             rng: Seeded::new(seed),
             runner,
+            serial: 0,
         };
         world.converge();
         world
@@ -189,7 +218,7 @@ impl World {
 
     fn edit(&mut self) -> (String, Expect) {
         let python = self.files("py", ".py");
-        match self.rng.below(18) {
+        match self.rng.below(22) {
             0 => {
                 let modules: Vec<String> = python
                     .iter()
@@ -328,6 +357,46 @@ impl World {
                 let word = self.word();
                 self.write(&format!(".git/info/{word}"), &word);
                 (format!("write .git/info/{word}"), Expect::Hit)
+            }
+            17 => {
+                let lock = self.workspace().join("MODULE.bazel.lock");
+                if lock.exists() {
+                    fs::remove_file(&lock).expect("delete the lock");
+                    ("delete MODULE.bazel.lock".to_owned(), Expect::Miss)
+                } else {
+                    self.write("MODULE.bazel.lock", "{}\n");
+                    ("restore MODULE.bazel.lock".to_owned(), Expect::Miss)
+                }
+            }
+            18 => {
+                let rc = fs::read_to_string(self.workspace().join(".bazelrc")).unwrap_or_default();
+                if rc.contains("--lockfile_mode=off") {
+                    ("keep --lockfile_mode=off".to_owned(), Expect::Hit)
+                } else {
+                    self.write(".bazelrc", &format!("common --lockfile_mode=off\n{rc}"));
+                    ("turn the lockfile off".to_owned(), Expect::Miss)
+                }
+            }
+            19 => {
+                self.serial += 1;
+                let value = self.serial.to_string();
+                let _old = self
+                    .runner
+                    .vars
+                    .borrow_mut()
+                    .insert("DX_DIFFERENTIAL_REPO_ENV".to_owned(), value.clone());
+                (
+                    format!("set a repository rule's variable to {value}"),
+                    Expect::Miss,
+                )
+            }
+            20 => {
+                let word = self.word();
+                self.write_outside(&format!("base/execroot/_main/bazel-out/{word}"), &word);
+                (
+                    format!("write the output base's bazel-out/{word}"),
+                    Expect::Hit,
+                )
             }
             _ => ("nothing".to_owned(), Expect::Hit),
         }

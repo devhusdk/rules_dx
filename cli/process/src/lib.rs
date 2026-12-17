@@ -410,6 +410,18 @@ pub trait Runner {
         let _: &Path = path;
         None
     }
+
+    #[inline]
+    fn vars(&self) -> Vec<(String, String)> {
+        env::vars_os()
+            .map(|(name, value)| {
+                (
+                    name.to_string_lossy().into_owned(),
+                    value.to_string_lossy().into_owned(),
+                )
+            })
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

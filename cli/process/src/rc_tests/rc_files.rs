@@ -171,7 +171,7 @@ fn the_last_effective_downloader_config_for_run_wins() {
 }
 
 #[test]
-fn every_module_override_and_downloader_config_on_the_command_line_or_an_rc_line_is_named() {
+fn every_override_and_downloader_config_on_the_command_line_or_an_rc_line_is_named() {
     let machine = Machine::local()
         .file(
             "/ws/.bazelrc",
@@ -183,7 +183,7 @@ fn every_module_override_and_downloader_config_on_the_command_line_or_an_rc_line
         )
         .file(
             "/ws/tools/deeper.bazelrc",
-            "build --downloader_config=/abs/deep.cfg\n",
+            "build --downloader_config=/abs/deep.cfg\ncommon --override_repository=r=/abs/r\nbuild --inject_repository i=%workspace%/i\n",
         )
         .file(
             "/home/u/.bazelrc",
@@ -205,15 +205,20 @@ fn every_module_override_and_downloader_config_on_the_command_line_or_an_rc_line
             "--downloader_config=",
             "--downloader_config",
             "d.cfg",
-            "--experimental_downloader_config=e.cfg"
+            "--experimental_downloader_config=e.cfg",
+            "--override_repository",
+            "o=o"
         ]),
         Some(ResolutionPaths {
             override_dirs: vec![
                 import_path("%workspace%/a", Path::new("/ws")),
                 PathBuf::from("/abs/b"),
+                PathBuf::from("/abs/r"),
+                import_path("%workspace%/i", Path::new("/ws")),
                 PathBuf::from("/abs/e"),
                 PathBuf::from("/home/u").join("c"),
                 PathBuf::from("/ws").join("d"),
+                PathBuf::from("/ws").join("o"),
             ],
             downloader_configs: vec![
                 import_path("tools/a.cfg", Path::new("/ws")),
@@ -226,6 +231,8 @@ fn every_module_override_and_downloader_config_on_the_command_line_or_an_rc_line
     );
     for options in [
         &["--override_module=d"][..],
+        &["--override_repository=d"],
+        &["--inject_repository=d"],
         &["--flagfile=more.txt"],
         &["--registry", "file:///ws/registry"],
     ] {

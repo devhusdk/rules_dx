@@ -269,6 +269,11 @@ impl Runner for Holding<'_> {
     fn tool_version(&self, path: &Path) -> Option<String> {
         self.inner.tool_version(path)
     }
+
+    #[inline]
+    fn vars(&self) -> Vec<(String, String)> {
+        self.inner.vars()
+    }
 }
 
 fn watched<T>(

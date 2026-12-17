@@ -2,7 +2,6 @@ use std::io::Write;
 use std::path::Path;
 
 use dx_exec_core::common;
-use dx_generate::Mode;
 use dx_plan::args::{Command, Invocation};
 
 #[inline]
@@ -18,35 +17,7 @@ pub fn sync_preset(invocation: &Invocation, workspace: &Path, err: &mut dyn Writ
     {
         return;
     }
-    let mode = match invocation.command {
-        Command::Generate | Command::Check => Mode::Full,
-        Command::Security
-        | Command::License
-        | Command::Lint
-        | Command::Typecheck
-        | Command::Format
-        | Command::Build
-        | Command::Test
-        | Command::Coverage
-        | Command::Bench
-        | Command::Run
-        | Command::Deploy
-        | Command::Clean
-        | Command::Lock
-        | Command::Update
-        | Command::Sync
-        | Command::Init
-        | Command::Upgrade
-        | Command::Status
-        | Command::Watch
-        | Command::Completion
-        | Command::Docs
-        | Command::Worktree
-        | Command::Fuzz
-        | Command::Config
-        | Command::Fetch => Mode::Fast,
-    };
-    match dx_generate::sync(workspace, mode, &mut dx_adopt::detected_families) {
+    match dx_generate::sync(workspace, &mut dx_adopt::detected_families) {
         Ok(report) => {
             common::record_preset_rewritten(report.written.iter().chain(&report.deleted).cloned());
             for warning in report.warnings {
@@ -140,15 +111,18 @@ mod tests {
     }
 
     #[test]
-    fn generate_wires_a_language_added_after_the_first_sync() {
-        let scratch = workspace(true);
-        let root = scratch.path();
-        assert_eq!(run("build", root), "");
-        let policy = || fs::read_to_string(root.join(".dx/BUILD.bazel")).expect("policy");
-        assert!(!policy().contains("\"python\""), "{}", policy());
-        dx_test_scratch::write(root, "pkg/a.py", "").unwrap();
-        assert_eq!(run("generate", root), "");
-        assert!(policy().contains("\"python\""), "{}", policy());
+    fn every_syncing_command_wires_a_language_added_after_the_first_sync() {
+        for command in ["build", "generate"] {
+            let scratch = workspace(true);
+            let root = scratch.path();
+            dx_test_scratch::write(root, "pkg/notes.txt", "").unwrap();
+            assert_eq!(run("build", root), "");
+            let policy = || fs::read_to_string(root.join(".dx/BUILD.bazel")).expect("policy");
+            assert!(!policy().contains("\"python\""), "{}", policy());
+            dx_test_scratch::write(root, "pkg/a.py", "").unwrap();
+            assert_eq!(run(command, root), "");
+            assert!(policy().contains("\"python\""), "{command}: {}", policy());
+        }
     }
 
     #[test]

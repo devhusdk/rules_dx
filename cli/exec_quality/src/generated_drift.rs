@@ -126,12 +126,8 @@ mod tests {
             dx_test_scratch::write(&root, "MODULE.bazel", "").unwrap();
             dx_test_scratch::write(&root, "dx.toml", "").unwrap();
             dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
-            let _unused2 = dx_generate::sync(
-                &root,
-                dx_generate::Mode::Full,
-                &mut dx_adopt::detected_families,
-            )
-            .expect("sync");
+            let _unused2 =
+                dx_generate::sync(&root, &mut dx_adopt::detected_families).expect("sync");
             dx_test_git::init_main(repo, repo);
             dx_test_git::commit_all(repo, repo, "base");
         });
@@ -219,12 +215,7 @@ mod tests {
             root,
             &["commit", "--quiet", "-m", "edit"],
         ));
-        let _unused10 = dx_generate::sync(
-            root,
-            dx_generate::Mode::Full,
-            &mut dx_adopt::detected_families,
-        )
-        .expect("hook");
+        let _unused10 = dx_generate::sync(root, &mut dx_adopt::detected_families).expect("hook");
         let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
         assert_eq!(rules(root, &[BASE.to_owned()]), want);
     }

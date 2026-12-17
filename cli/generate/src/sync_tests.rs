@@ -7,25 +7,20 @@ use super::*;
 const DX_TOML: &str = "";
 const RUFF_BASE: &str = ".dx/config/ruff/base.toml";
 
-fn sync_with(
-    root: &Path,
-    mode: Mode,
-    families: &[&str],
-    count: &mut usize,
-) -> Result<SyncReport, SyncError> {
+fn sync_with(root: &Path, families: &[&str], count: &mut usize) -> Result<SyncReport, SyncError> {
     let mut detect = |_: &Path| {
         *count += 1;
         families.iter().map(|family| (*family).to_owned()).collect()
     };
-    sync(root, mode, &mut detect)
+    sync(root, &mut detect)
 }
 
-fn try_run(root: &Path, mode: Mode, count: &mut usize) -> Result<SyncReport, SyncError> {
-    sync_with(root, mode, &["python"], count)
+fn try_run(root: &Path, count: &mut usize) -> Result<SyncReport, SyncError> {
+    sync_with(root, &["python"], count)
 }
 
-fn run(root: &Path, mode: Mode, count: &mut usize) -> SyncReport {
-    try_run(root, mode, count).expect("sync")
+fn run(root: &Path, count: &mut usize) -> SyncReport {
+    try_run(root, count).expect("sync")
 }
 
 fn workspace() -> TempDir {
@@ -37,8 +32,7 @@ fn workspace() -> TempDir {
 
 fn synced() -> TempDir {
     let dir = workspace();
-    let report = run(dir.path(), Mode::Fast, &mut 0);
-    assert!(report.detected);
+    let report = run(dir.path(), &mut 0);
     assert!(
         report.written.iter().any(|path| path == RUFF_BASE),
         "{report:?}"
@@ -47,33 +41,40 @@ fn synced() -> TempDir {
 }
 
 #[test]
-fn a_second_fast_run_does_nothing() {
+fn a_second_run_renders_again_and_writes_nothing() {
     let dir = synced();
-    let fingerprint = state::fingerprint_path(dir.path());
-    let before = fs::metadata(&fingerprint)
-        .and_then(|map_value| map_value.modified())
-        .expect("mtime");
     let mut count = 0;
-    let report = run(dir.path(), Mode::Fast, &mut count);
-    assert_eq!(count, 0);
+    let report = run(dir.path(), &mut count);
+    assert_eq!(count, 1);
     assert_eq!(report, SyncReport::default());
-    let after = fs::metadata(&fingerprint)
-        .and_then(|map_value| map_value.modified())
-        .expect("mtime");
-    assert_eq!(before, after);
 }
 
 #[test]
-fn full_mode_always_detects() {
+fn editing_the_content_of_a_referenced_file_rerenders() {
     let dir = synced();
+    write(dir.path(), "ruff.toml", "extend = \"configs/base.toml\"\n").unwrap();
+    write(dir.path(), "configs/base.toml", "line-length = 100\n").unwrap();
+    let _unused14 = run(dir.path(), &mut 0);
+
+    write(dir.path(), "configs/base.toml", "line-length = 120\n").unwrap();
     let mut count = 0;
-    let report = run(dir.path(), Mode::Full, &mut count);
+    let _unused15 = run(dir.path(), &mut count);
     assert_eq!(count, 1);
-    assert!(report.detected);
-    assert!(
-        report.written.is_empty() && report.deleted.is_empty(),
-        "{report:?}"
-    );
+    assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("\"//:configs/base.toml\""));
+}
+
+#[test]
+fn a_missing_reference_fails_every_run_until_it_exists() {
+    let dir = synced();
+    write(dir.path(), "ruff.toml", "extend = \"configs/base.toml\"\n").unwrap();
+    for _ in 0..2 {
+        let error = try_run(dir.path(), &mut 0).expect_err("missing target");
+        assert!(matches!(error, SyncError::Generate(_)), "{error:?}");
+    }
+
+    write(dir.path(), "configs/base.toml", "line-length = 100\n").unwrap();
+    let _unused12 = run(dir.path(), &mut 0);
+    assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("\"//:configs/base.toml\""));
 }
 
 #[test]
@@ -86,7 +87,7 @@ fn removing_a_tool_deletes_its_base() {
     )
     .unwrap();
     let mut count = 0;
-    let report = run(dir.path(), Mode::Fast, &mut count);
+    let report = run(dir.path(), &mut count);
     assert_eq!(count, 1);
     assert!(
         report.deleted.iter().any(|path| path == RUFF_BASE),
@@ -101,7 +102,7 @@ fn editing_dx_toml_rerenders() {
     let dir = synced();
     write(dir.path(), "dx.toml", "[families.python]\ntypecheck = []\n").unwrap();
     let mut count = 0;
-    let report = run(dir.path(), Mode::Fast, &mut count);
+    let report = run(dir.path(), &mut count);
     assert_eq!(count, 1);
     assert!(
         report.written.iter().any(|path| path == ".dx/BUILD.bazel"),
@@ -120,7 +121,7 @@ fn a_root_ruff_toml_rerenders() {
     assert!(!read_file(dir.path(), ".dx/BUILD.bazel").contains("tool = \"ruff\""));
     write(dir.path(), "ruff.toml", "line-length = 100\n").unwrap();
     let mut count = 0;
-    let _unused1 = run(dir.path(), Mode::Fast, &mut count);
+    let _unused1 = run(dir.path(), &mut count);
     assert_eq!(count, 1);
     assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("tool = \"ruff\""));
     assert!(read_file(dir.path(), "BUILD.bazel").contains("ruff.toml"));
@@ -128,9 +129,8 @@ fn a_root_ruff_toml_rerenders() {
 
 #[test]
 fn an_override_copy_rebinds_hlint() {
-    let haskell = |root: &Path, count: &mut usize| {
-        sync_with(root, Mode::Fast, &["haskell"], count).expect("sync")
-    };
+    let haskell =
+        |root: &Path, count: &mut usize| sync_with(root, &["haskell"], count).expect("sync");
     let dir = workspace();
     write(
         dir.path(),
@@ -159,7 +159,7 @@ fn a_deleted_output_is_restored() {
     let dir = synced();
     let base = read_file(dir.path(), RUFF_BASE);
     fs::remove_file(dir.path().join(RUFF_BASE)).expect("remove");
-    let report = run(dir.path(), Mode::Fast, &mut 0);
+    let report = run(dir.path(), &mut 0);
     assert_eq!(report.written, vec![RUFF_BASE.to_owned()]);
     assert_eq!(read_file(dir.path(), RUFF_BASE), base);
 }
@@ -172,7 +172,7 @@ fn local_survives_and_a_stale_pins_file_and_strays_go() {
     write(dir.path(), ".dx/stray/old.txt", "x").unwrap();
     write(dir.path(), ".dx/config/local", "x").unwrap();
     write(dir.path(), "notes.txt", "x").unwrap();
-    let report = run(dir.path(), Mode::Fast, &mut 0);
+    let report = run(dir.path(), &mut 0);
     assert_eq!(
         report.deleted,
         vec![
@@ -211,7 +211,7 @@ fn a_referenced_dx_file_dx_does_not_render_is_kept_with_a_warning() {
         "{ \"extends\": \"./.dx/config/tsconfig/base.json\" }\n",
     )
     .unwrap();
-    let report = run(root, Mode::Fast, &mut 0);
+    let report = run(root, &mut 0);
     assert_eq!(
         report.warnings,
         [
@@ -223,10 +223,12 @@ fn a_referenced_dx_file_dx_does_not_render_is_kept_with_a_warning() {
     for rel in ["extra.mjs", "frameworks.mjs", "standard.mjs"] {
         assert!(root.join(".dx/config/eslint").join(rel).is_file(), "{rel}");
     }
-    assert_eq!(run(root, Mode::Fast, &mut 0), SyncReport::default());
+    let again = run(root, &mut 0);
+    assert_eq!(again.warnings, report.warnings);
+    assert_eq!(again.deleted, Vec::<String>::new());
 
     write(root, "eslint.config.mjs", "export default [];\n").unwrap();
-    let rerun = run(root, Mode::Fast, &mut 0);
+    let rerun = run(root, &mut 0);
     assert_eq!(rerun.deleted.len(), 3, "{rerun:?}");
 }
 
@@ -261,9 +263,8 @@ fn reference_files_cover_the_targets_and_the_build_files_above_them() {
 
 #[test]
 fn a_new_file_under_the_vale_styles_rerenders() {
-    let markdown = |root: &Path, count: &mut usize| {
-        sync_with(root, Mode::Fast, &["markdown"], count).expect("sync")
-    };
+    let markdown =
+        |root: &Path, count: &mut usize| sync_with(root, &["markdown"], count).expect("sync");
     let dir = workspace();
     write(
         dir.path(),
@@ -275,16 +276,9 @@ fn a_new_file_under_the_vale_styles_rerenders() {
     write(dir.path(), "styles/a.yml", "x").unwrap();
     let _unused4 = markdown(dir.path(), &mut 0);
     assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("\"//:styles/a.yml\""));
-    let mut count = 0;
-    let _unused5 = markdown(dir.path(), &mut count);
-    assert_eq!(
-        count, 0,
-        "the root BUILD this sync wrote must not cause a miss"
-    );
 
     write(dir.path(), "styles/b.yml", "x").unwrap();
-    let _unused6 = markdown(dir.path(), &mut count);
-    assert_eq!(count, 1);
+    let _unused6 = markdown(dir.path(), &mut 0);
     assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("\"//:styles/b.yml\""));
 }
 
@@ -293,12 +287,12 @@ fn a_build_file_above_a_ruff_extend_target_rerenders() {
     let dir = synced();
     write(dir.path(), "ruff.toml", "extend = \"configs/base.toml\"\n").unwrap();
     write(dir.path(), "configs/base.toml", "line-length = 100\n").unwrap();
-    let _unused7 = run(dir.path(), Mode::Fast, &mut 0);
+    let _unused7 = run(dir.path(), &mut 0);
     assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("\"//:configs/base.toml\""));
 
     write(dir.path(), "configs/BUILD.bazel", "").unwrap();
     let mut count = 0;
-    let _unused8 = run(dir.path(), Mode::Fast, &mut count);
+    let _unused8 = run(dir.path(), &mut count);
     assert_eq!(count, 1);
     let build = read_file(dir.path(), ".dx/BUILD.bazel");
     assert!(build.contains("\"//configs:base.toml\""), "{build}");
@@ -315,7 +309,7 @@ fn removing_a_user_export_rerenders() {
         "exports_files([\"ruff.toml\"])\n",
     )
     .unwrap();
-    let report = run(dir.path(), Mode::Fast, &mut 0);
+    let report = run(dir.path(), &mut 0);
     assert!(
         !report.written.iter().any(|path| path == "BUILD.bazel"),
         "{report:?}"
@@ -323,55 +317,18 @@ fn removing_a_user_export_rerenders() {
 
     write(dir.path(), "BUILD.bazel", "").unwrap();
     let mut count = 0;
-    let _unused9 = run(dir.path(), Mode::Fast, &mut count);
+    let _unused9 = run(dir.path(), &mut count);
     assert_eq!(count, 1);
     assert!(read_file(dir.path(), "BUILD.bazel").contains("ruff.toml"));
-}
-
-#[test]
-fn a_dx_toml_edit_during_a_sync_is_not_marked_synced() {
-    let dir = workspace();
-    let mut detect = |root: &Path| {
-        write(root, "dx.toml", "[families.python]\ntypecheck = []\n").unwrap();
-        BTreeSet::from(["python".to_owned()])
-    };
-    let _unused10 = sync(dir.path(), Mode::Fast, &mut detect).expect("sync");
-    assert!(runs_typecheck(dir.path()));
-
-    let mut count = 0;
-    let _unused11 = run(dir.path(), Mode::Fast, &mut count);
-    assert_eq!(count, 1);
-    assert!(!runs_typecheck(dir.path()));
-}
-
-#[test]
-fn a_failing_sync_is_not_retried_until_an_input_changes() {
-    let dir = synced();
-    write(dir.path(), "ruff.toml", "extend = \"configs/base.toml\"\n").unwrap();
-    let mut count = 0;
-    let first = try_run(dir.path(), Mode::Fast, &mut count).expect_err("missing target");
-    assert!(matches!(first, SyncError::Generate(_)), "{first:?}");
-    assert_eq!(count, 1);
-
-    let second = try_run(dir.path(), Mode::Fast, &mut count).expect_err("still missing");
-    assert!(matches!(second, SyncError::Unchanged(_)), "{second:?}");
-    assert_eq!(second.to_string(), first.to_string());
-    assert_eq!(count, 1);
-
-    write(dir.path(), "configs/base.toml", "line-length = 100\n").unwrap();
-    let _unused12 = run(dir.path(), Mode::Fast, &mut count);
-    assert_eq!(count, 2);
-    assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("\"//:configs/base.toml\""));
 }
 
 #[test]
 fn concurrent_full_syncs_both_succeed() {
     let dir = workspace();
     thread::scope(|scope| {
-        let runs: Vec<_> =
-            std::iter::repeat_with(|| scope.spawn(|| try_run(dir.path(), Mode::Full, &mut 0)))
-                .take(2)
-                .collect();
+        let runs: Vec<_> = std::iter::repeat_with(|| scope.spawn(|| try_run(dir.path(), &mut 0)))
+            .take(2)
+            .collect();
         for handle in runs {
             let _unused13 = handle.join().expect("thread").expect("sync");
         }

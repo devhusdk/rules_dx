@@ -1,6 +1,7 @@
 """Shared wrapper conformance checks for language rules."""
 
 load("//core:canonical.bzl", "strip_canonical")
+load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_binary_forward_kwargs", "dx_forwarded_test_kwargs", "dx_merge_run_environment", "dx_symlink_executable_name")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
@@ -129,11 +130,12 @@ def _runfiles_paths(runfiles):
 
 def _dx_wrapper_forward_subject_impl(ctx):
     """Observes whether one wrapper forwards what its upstream provides."""
-    attrs = ctx.attr.wrapper[_DxWrapperAttrsInfo]
+    target = ctx.attr.wrapper[0]
+    attrs = target[_DxWrapperAttrsInfo]
     wrapper = attrs.wrapper
     upstream = attrs.upstream
     if upstream == None:
-        fail("dx_wrapper_forward_subject: " + str(ctx.attr.wrapper.label) + " has no upstream attribute")
+        fail("dx_wrapper_forward_subject: " + str(target.label) + " has no upstream attribute")
     wrapper_quality = wrapper.quality != None and len(wrapper.quality.direct_sources) > 0
     fields = {
         "args_match": str(wrapper.args == upstream.args),
@@ -152,7 +154,7 @@ def _dx_wrapper_forward_subject_impl(ctx):
     if ctx.attr.kind in _EXECUTABLE_KINDS:
         executable_forwarded = False
         if wrapper.executable != None and upstream.executable != None:
-            want = dx_symlink_executable_name(ctx.attr.wrapper.label.name, upstream.executable)
+            want = dx_symlink_executable_name(target.label.name, upstream.executable)
             executable_forwarded = strip_exe(wrapper.executable.basename) == strip_exe(want)
         fields["executable_forwarded"] = str(executable_forwarded)
         wrapper_paths = _runfiles_paths(wrapper.runfiles)
@@ -181,9 +183,10 @@ dx_wrapper_forward_subject = rule(
             values = DX_WRAPPER_FORWARD_KINDS,
         ),
         "wrapper": attr.label(
-            doc = "Wrapper target compared against its private upstream.",
+            doc = "Wrapper target compared against its private upstream, built without coverage because coverage gives every target an InstrumentedFilesInfo.",
             mandatory = True,
             aspects = [_dx_wrapper_attrs_aspect],
+            cfg = no_coverage_transition,
         ),
     },
 )

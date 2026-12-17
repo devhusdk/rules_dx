@@ -341,7 +341,7 @@ pub(crate) fn split_stage(
     let check = split_check(tool_id, capability)?;
     if spawns_check(check, tool)
         && !tool.search_paths.is_empty()
-        && !super::reads_search_paths(tool_id)
+        && !super::plans_search_paths(tool_id)
     {
         return Err(execution(tool_id, format!("{tool_id} has no split plan")));
     }
@@ -370,6 +370,17 @@ fn made_by_check(
         }
         made.outputs
             .push(tokenized(tool_id, root, report.as_os_str())?);
+    }
+    if tool_id == "dart"
+        && let Some(summaries) =
+            super::native::dart_summaries(input.tool, input.capability, input.scratch_root)?
+    {
+        made.files.push((
+            tokenized(tool_id, root, summaries.list_file.as_os_str())?,
+            summaries.listed,
+        ));
+        made.outputs
+            .push(tokenized(tool_id, root, summaries.report.as_os_str())?);
     }
     if tool_id == "detekt" {
         let report = super::jvm::detekt_report(input.scratch_root);

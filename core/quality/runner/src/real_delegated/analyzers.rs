@@ -25,9 +25,17 @@ fn dart_analyze_behavior_output(argv: &[OsString], env: &[(OsString, OsString)])
     assert_eq!(argv[3], OsString::from("--format=json"));
     assert!(argv[4].to_string_lossy().starts_with("--cache="));
     let options = argv[5].to_string_lossy().into_owned();
+    let (code, report) = dart_report(&options, &last_file(argv));
+    ChildOutput {
+        code: Some(code),
+        stdout: report.into_bytes(),
+        stderr: Vec::new(),
+    }
+}
+
+fn dart_report(options: &str, file: &str) -> (i32, String) {
     assert!(options.ends_with("analysis_options.yaml"));
-    let file = last_file(argv);
-    let text = std::fs::read_to_string(&file).expect("read staged file");
+    let text = std::fs::read_to_string(file).expect("read staged file");
     let diagnostic = |path: &str, code: &str, severity: &str, kind: &str| {
         format!(
             r#"{{"code":"{code}","severity":"{severity}","type":"{kind}","location":{{"file":"{path}","range":{{"start":{{"offset":0,"line":1,"column":1}},"end":{{"offset":1,"line":1,"column":2}}}}}},"problemMessage":"msg."}}"#,
@@ -38,7 +46,7 @@ fn dart_analyze_behavior_output(argv: &[OsString], env: &[(OsString, OsString)])
         (
             3i32,
             vec![diagnostic(
-                &options,
+                options,
                 "undefined_lint",
                 "ERROR",
                 "COMPILE_TIME_ERROR",
@@ -47,28 +55,113 @@ fn dart_analyze_behavior_output(argv: &[OsString], env: &[(OsString, OsString)])
     } else if text.contains("mismatch") {
         (
             0i32,
-            vec![diagnostic(&file, "unused_import", "WARNING", "HINT")],
+            vec![diagnostic(file, "unused_import", "WARNING", "HINT")],
         )
     } else if text.contains("both") {
         (
             3i32,
             vec![
-                diagnostic(&file, "unused_import", "WARNING", "HINT"),
-                diagnostic(&file, "invalid_assignment", "ERROR", "COMPILE_TIME_ERROR"),
+                diagnostic(file, "unused_import", "WARNING", "HINT"),
+                diagnostic(file, "invalid_assignment", "ERROR", "COMPILE_TIME_ERROR"),
             ],
         )
     } else {
         (0i32, Vec::new())
     };
-    ChildOutput {
-        code: Some(code),
-        stdout: format!(
+    (
+        code,
+        format!(
             r#"{{"version":1,"diagnostics":[{}]}}"#,
             diagnostics.join(",")
-        )
-        .into_bytes(),
-        stderr: Vec::new(),
+        ),
+    )
+}
+
+const SUMMARY_ANALYZER: &str = "/fake/bin/summary_analyzer";
+
+fn summary_tool() -> RealTool {
+    let mut tool = plain_tool();
+    tool.search_paths = vec![
+        PathBuf::from("/sums/sdk.sum"),
+        PathBuf::from("/sums/flutter.sum"),
+        PathBuf::from("/sums/meta.sum"),
+    ];
+    tool.args = vec![SUMMARY_ANALYZER.to_owned()];
+    tool
+}
+
+fn summary_analyzer_behavior(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
+    let words: Vec<String> = argv
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let at = |index: usize| words.get(index).map_or("", String::as_str);
+    assert_eq!(at(0), SUMMARY_ANALYZER);
+    assert_eq!([at(1), at(2)], ["analyze", "--project"]);
+    assert_eq!(Path::new(at(3)), cwd);
+    let listed = at(4)
+        .strip_prefix('@')
+        .map(std::fs::read_to_string)
+        .transpose()?
+        .unwrap_or_default();
+    assert_eq!(
+        listed.lines().collect::<Vec<_>>(),
+        [
+            "--sdk-summary",
+            "/sums/sdk.sum",
+            "--summary",
+            "/sums/flutter.sum",
+            "--summary",
+            "/sums/meta.sum",
+        ]
+    );
+    assert_eq!([at(5), at(7), at(8)], ["--json", "--no-plugins", "--"]);
+    let file = last_file(argv);
+    if std::fs::read_to_string(&file)?.contains("refused") {
+        return Ok(ChildOutput {
+            code: Some(4),
+            stdout: Vec::new(),
+            stderr: b"analyzer refused the project".to_vec(),
+        });
     }
+    let (code, report) = dart_report(at(9), &file);
+    std::fs::write(at(6), report)?;
+    Ok(ChildOutput {
+        code: Some(code),
+        stdout: Vec::new(),
+        stderr: Vec::new(),
+    })
+}
+
+#[test]
+pub(super) fn dart_analyzes_against_its_summaries_and_reads_the_json_report() {
+    let backend = backend_for("dart", summary_tool(), summary_analyzer_behavior);
+    let run = |capability: &str, text: &str| {
+        backend.diagnose("dart", capability, &single("a.dart", text))
+    };
+    assert_eq!(run("typecheck", "ok\n").expect("typecheck"), []);
+    let lint = run("lint", "both\n").expect("lint");
+    let types = run("typecheck", "both\n").expect("typecheck");
+    assert_eq!(lint.len(), 1);
+    assert_eq!(lint[0].rule_id, "unused_import");
+    assert_eq!(types.len(), 1);
+    assert_eq!(types[0].rule_id, "invalid_assignment");
+    assert_eq!(types[0].path, "a.dart");
+    let options = run("lint", "badoptions\n").unwrap_err().to_string();
+    assert!(
+        options.contains("analysis_options.yaml is unusable: undefined_lint"),
+        "{options}"
+    );
+    let refused = run("typecheck", "refused\n").unwrap_err().to_string();
+    assert!(
+        refused.contains("exit Some(4)") && refused.contains("analyzer refused the project"),
+        "{refused}"
+    );
 }
 
 #[test]

@@ -1,0 +1,446 @@
+Upstream: aran/rules_dart#18, aran/rules_dart#19, aran/rules_dart#20
+
+diff -ruN a/dart/private/dart_summary.bzl b/dart/private/dart_summary.bzl
+--- a/dart/private/dart_summary.bzl
++++ b/dart/private/dart_summary.bzl
+@@ -26,6 +26,7 @@
+ """
+ 
+ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
++load("//dart:providers.bzl", _DartSummaryAnalyzerInfo = "DartSummaryAnalyzerInfo")
+ load("//dart/private:common.bzl", "PATH_MAPPING", "SDK_ENV")
+ load("//dart/private:dart_info.bzl", "dart_info_with_summaries", "dep_summaries", "summaries_info")
+ load("//dart/private:exec_groups.bzl", "PORTABLE", "portable_sdk")
+@@ -37,16 +38,7 @@
+ 
+ SUMMARIES_FLAG = "--@rules_dart//dart:analysis_summaries=false"
+ 
+-DartSummaryAnalyzerInfo = provider(
+-    doc = "The summary analyzer and the summary of the SDK it analyzes against, or `enabled = False` with `--@rules_dart//dart:analysis_summaries` off.",
+-    fields = {
+-        "enabled": "bool: Whether analysis runs against summaries.",
+-        "error": "str or None: Why no summary analyzer is available, reported by an analysis that needs one.",
+-        "tool": "FilesToRunProvider: The summary analyzer.",
+-        "sdk_summary": "File: The SDK's summary.",
+-        "version": "str: The version of the SDK.",
+-    },
+-)
++DartSummaryAnalyzerInfo = _DartSummaryAnalyzerInfo
+ 
+ def _analyzer_toolchain_error(ctx, sdk):
+     toolchain = ctx.toolchains["//dart:analyzer_toolchain_type"]
+diff -ruN a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tools/summary_analyzer/analyze.dart
+--- a/dart/private/tools/summary_analyzer/analyze.dart
++++ b/dart/private/tools/summary_analyzer/analyze.dart
+@@ -15,6 +15,7 @@
+ import 'package:analyzer/src/generated/engine.dart';
+ import 'package:analyzer/src/manifest/manifest_validator.dart';
+ import 'package:analyzer/src/pubspec/pubspec_validator.dart';
++import 'package:analyzer/src/summary/package_bundle_reader.dart';
+ import 'package:analyzer/src/util/file_paths.dart' as file_paths;
+ import 'package:analyzer/src/workspace/pub.dart';
+ import 'package:linter/src/rules.dart';
+@@ -29,11 +30,27 @@
+ 
+ var _rulesRegistered = false;
+ 
+-/// Analyzes `--project`; writes `--stamp` when nothing is reported.
++/// Analyzes `--project`, or only its files after `--` when given, as
++/// `dart analyze <paths>` does; writes `--stamp` when nothing is reported,
++/// and every diagnostic to `--json` when given. With `--no-plugins`, the
++/// analyzer plugins the options enable do not run, as with
++/// `dart analyze --no-plugins`, rather than refusing the project.
+ Future<Result> analyze(Args args) async {
+   final project = args.one('project');
+-  final stamp = args.one('stamp');
++  final stamp = args.all('stamp').singleOrNull;
++  final json = args.all('json').singleOrNull;
+   final fatalInfos = args.flag('fatal-infos');
++  final plugins = !args.flag('no-plugins');
++  if (stamp == null && json == null) {
++    throw ArgsException('give `--stamp` or `--json`');
++  }
++  final missing = [
++    for (final path in args.rest)
++      if (!File(path).existsSync()) path,
++  ];
++  if (missing.isNotEmpty) {
++    throw ArgsException('no file to analyze at ${missing.join(', ')}');
++  }
+   if (!_rulesRegistered) {
+     registerLintRules();
+     _rulesRegistered = true;
+@@ -45,9 +62,25 @@
+   final diagnostics = <Reported>[];
+   final refusals = <String>[];
+   try {
++    final named = _byContext(collection.contexts, args.rest);
++    final unread = <String>[];
+     for (final context in collection.contexts) {
+-      await _analyzeContext(context, diagnostics, refusals);
++      await _analyzeContext(
++        context,
++        args.rest.isEmpty
++            ? (context.contextRoot.analyzedFiles().toList()..sort())
++            : named[context] ?? const [],
++        plugins: plugins,
++        diagnostics: diagnostics,
++        refusals: refusals,
++        unread: unread,
++      );
++    }
++    if (args.rest.isNotEmpty && unread.isNotEmpty) {
++      throw ArgsException('the analyzer reads none of ${unread.join(', ')}');
+     }
++  } on ArgsException {
++    rethrow;
+   } catch (e, stack) {
+     refusals.add(crashed(e, stack));
+   } finally {
+@@ -57,21 +90,17 @@
+   refusals.addAll(exceptions.refusals);
+ 
+   final src = p.join(project, 'src');
+-  final out = StringBuffer();
+-  final code = report(
+-    out,
+-    withoutUnresolvedDocImports(
+-      diagnostics,
+-      project: project,
+-      code: (d) => d.code,
+-      file: (d) => d.file,
+-      message: (d) => d.message,
+-      line: (d) => d.line,
+-      column: (d) => d.column,
+-    ),
+-    src,
+-    fatalInfos: fatalInfos,
++  final kept = withoutUnresolvedDocImports(
++    diagnostics,
++    project: project,
++    code: (d) => d.code,
++    file: (d) => d.file,
++    message: (d) => d.message,
++    line: (d) => d.line,
++    column: (d) => d.column,
+   );
++  final out = StringBuffer();
++  final code = report(out, kept, src, fatalInfos: fatalInfos);
+   if (refusals.isNotEmpty) {
+     out.writeln();
+     for (final r in refusals) {
+@@ -80,21 +109,67 @@
+     out.write(turnOff);
+     return (exitCode: 4, output: unstage(out.toString(), src));
+   }
++  if (json != null) {
++    final written = StringBuffer();
++    reportJson(written, kept, fatalInfos: fatalInfos);
++    File(json).writeAsStringSync(written.toString());
++    return (exitCode: code, output: '');
++  }
+   if (code != 0) return (exitCode: code, output: unstage(out.toString(), src));
+-  File(stamp).writeAsStringSync('analyzed\n');
++  File(stamp!).writeAsStringSync('analyzed\n');
+   return (exitCode: 0, output: '');
+ }
+ 
++/// The files named after `--`, sorted, by the innermost context whose root
++/// holds each; a file of an excluded path is analyzed too, as
++/// `dart analyze <paths>` analyzes it.
++Map<DriverBasedAnalysisContext, List<String>> _byContext(
++  List<DriverBasedAnalysisContext> contexts,
++  List<String> files,
++) {
++  final named = <DriverBasedAnalysisContext, List<String>>{};
++  final outside = <String>[];
++  for (final file in files.toSet().toList()..sort()) {
++    DriverBasedAnalysisContext? owner;
++    for (final context in contexts) {
++      final root = context.contextRoot.root.path;
++      if (p.isWithin(root, file) &&
++          (owner == null || p.isWithin(owner.contextRoot.root.path, root))) {
++        owner = context;
++      }
++    }
++    if (owner == null) {
++      outside.add(file);
++    } else {
++      named.putIfAbsent(owner, () => []).add(file);
++    }
++  }
++  if (outside.isNotEmpty) {
++    throw ArgsException('not in `--project`: ${outside.join(', ')}');
++  }
++  return named;
++}
++
++/// Analyzes [paths] of [context]; adds each path it does not read to
++/// [unread].
++///
++/// A Dart file whose library a `--summary` holds, such as an executable's
++/// entrypoint that a library it depends on also lists, is analyzed by the
++/// target that built that summary; here the analyzer resolves its URI to the
++/// summary, not to the file, so it is left out.
+ Future<void> _analyzeContext(
+   DriverBasedAnalysisContext context,
+-  List<Reported> diagnostics,
+-  List<String> refusals,
+-) async {
++  List<String> paths, {
++  required bool plugins,
++  required List<Reported> diagnostics,
++  required List<String> refusals,
++  required List<String> unread,
++}) async {
+   final driver = context.driver;
+   final rp = PhysicalResourceProvider.INSTANCE;
+   final parseSession = AnalysisOptionsParseSession();
+   final libraries = <String>[];
+-  for (final path in context.contextRoot.analyzedFiles().toList()..sort()) {
++  for (final path in paths) {
+     if (file_paths.isAnalysisOptionsYaml(p.context, path)) {
+       final package = context.contextRoot.workspace.findPackageFor(path);
+       final r = parseSession.parse(
+@@ -114,13 +189,13 @@
+           r.analysisOptions,
+         );
+       }
+-      final plugins = [
++      final enabled = [
+         ...r.analysisOptions.enabledLegacyPluginNames,
+         for (final c in r.analysisOptions.pluginsOptions.configurations) c.name,
+       ];
+-      if (plugins.isNotEmpty) {
++      if (plugins && enabled.isNotEmpty) {
+         refusals.add(
+-          '$path enables analyzer plugins (${plugins.join(', ')}), which '
++          '$path enables analyzer plugins (${enabled.join(', ')}), which '
+           'analysis against summaries cannot run.',
+         );
+       }
+@@ -153,6 +228,10 @@
+         options,
+       );
+     } else if (file_paths.isDart(p.context, path)) {
++      final uri = driver.sourceFactory.pathToUri(path);
++      if (uri != null && driver.sourceFactory.forUri2(uri) is InSummarySource) {
++        continue;
++      }
+       final result = await context.currentSession.getErrors(path);
+       if (result is! ErrorsResult) {
+         refusals.add('the analyzer gave no diagnostics for $path ($result).');
+@@ -167,6 +246,8 @@
+         result: result,
+       );
+       if (!result.isPart) libraries.add(path);
++    } else {
++      unread.add(path);
+     }
+   }
+   final fixData = File(
+@@ -211,6 +292,7 @@
+       continue;
+     }
+     final loc = lineInfo.getLocation(d.offset);
++    final end = lineInfo.getLocation(d.offset + d.length);
+     final context = <Context>[];
+     for (final m in d.contextMessages) {
+       LineInfo? li;
+@@ -237,12 +319,15 @@
+     out.add(
+       Reported(
+         severity: severity,
++        type: code.type.name,
+         code: code.lowerCaseName,
+         file: d.source.fullName,
+         offset: d.offset,
+         length: d.length,
+         line: loc.lineNumber,
+         column: loc.columnNumber,
++        endLine: end.lineNumber,
++        endColumn: end.columnNumber,
+         message: d.message,
+         correction: d.correctionMessage,
+         context: context,
+diff -ruN a/dart/private/tools/summary_analyzer/args.dart b/dart/private/tools/summary_analyzer/args.dart
+--- a/dart/private/tools/summary_analyzer/args.dart
++++ b/dart/private/tools/summary_analyzer/args.dart
+@@ -22,11 +22,11 @@
+   final String message;
+ }
+ 
+-/// A command's `--name value` options and its `--flag`s.
++/// A command's `--name value` options, its `--flag`s, and the paths after `--`.
+ class Args {
+-  Args._(this._values, this._flags);
++  Args._(this._values, this._flags, this.rest);
+ 
+-  static const _flagNames = {'fatal-infos'};
++  static const _flagNames = {'fatal-infos', 'no-plugins'};
+ 
+   /// The options of [args], each value a path made absolute against the
+   /// current directory.
+@@ -34,8 +34,13 @@
+     final values = <String, List<String>>{};
+     final flags = <String>{};
+     final list = args.toList();
++    final rest = <String>[];
+     for (var i = 0; i < list.length; i++) {
+       final arg = list[i];
++      if (arg == '--') {
++        rest.addAll(list.skip(i + 1).map((r) => p.normalize(p.absolute(r))));
++        break;
++      }
+       if (!arg.startsWith('--')) throw ArgsException('unexpected `$arg`');
+       final name = arg.substring(2);
+       if (_flagNames.contains(name)) {
+@@ -46,12 +51,15 @@
+       final value = list[i];
+       values.putIfAbsent(name, () => []).add(p.normalize(p.absolute(value)));
+     }
+-    return Args._(values, flags);
++    return Args._(values, flags, rest);
+   }
+ 
+   final Map<String, List<String>> _values;
+   final Set<String> _flags;
+ 
++  /// The paths after `--`, each made absolute against the current directory.
++  final List<String> rest;
++
+   /// The one value of `--name`.
+   String one(String name) {
+     final values = _values[name];
+diff -ruN a/dart/private/tools/summary_analyzer/report.dart b/dart/private/tools/summary_analyzer/report.dart
+--- a/dart/private/tools/summary_analyzer/report.dart
++++ b/dart/private/tools/summary_analyzer/report.dart
+@@ -1,5 +1,7 @@
+ // The report `dart analyze` prints (no terminal: no colour, no wrapping),
+ // naming each staged file by the workspace path it was copied from.
++import 'dart:convert';
++
+ import 'package:analyzer/error/error.dart';
+ import 'package:path/path.dart' as p;
+ 
+@@ -14,21 +16,24 @@
+ class Reported {
+   Reported({
+     required this.severity,
++    required this.type,
+     required this.code,
+     required this.file,
+     required this.offset,
+     required this.length,
+     required this.line,
+     required this.column,
++    required this.endLine,
++    required this.endColumn,
+     required this.message,
+     required this.correction,
+     required this.context,
+   });
+ 
+   final DiagnosticSeverity severity;
+-  final String code, file, message;
++  final String type, code, file, message;
+   final String? correction;
+-  final int offset, length, line, column;
++  final int offset, length, line, column, endLine, endColumn;
+   final List<Context> context;
+ 
+   int get _level => switch (severity) {
+@@ -106,12 +111,54 @@
+   if (rest.isNotEmpty) emit(rest);
+   final n = all.length;
+   out.writeln('$n ${n == 1 ? 'issue' : 'issues'} found.');
++  return _exitCode(all, fatalInfos: fatalInfos);
++}
++
++int _exitCode(List<Reported> all, {required bool fatalInfos}) {
+   if (all.any((e) => e._level == 0)) return 3;
+   if (all.any((e) => e._level == 1)) return 2;
+   if (fatalInfos && all.any((e) => e._level == 2)) return 1;
+   return 0;
+ }
+ 
++/// Writes [all] to [out] as `dart analyze --format=json` does, every path
++/// absolute; returns the exit code [report] would.
++int reportJson(
++  StringBuffer out,
++  List<Reported> all, {
++  required bool fatalInfos,
++}) {
++  final sorted = [...all]..sort(_compare);
++  Map<String, Object> position(int offset, int line, int column) => {
++    'offset': offset,
++    'line': line,
++    'column': column,
++  };
++  out.write(
++    jsonEncode({
++      'version': 1,
++      'diagnostics': [
++        for (final e in sorted)
++          {
++            'code': e.code,
++            'severity': e.severity.name,
++            'type': e.type,
++            'location': {
++              'file': e.file,
++              'range': {
++                'start': position(e.offset, e.line, e.column),
++                'end': position(e.offset + e.length, e.endLine, e.endColumn),
++              },
++            },
++            'problemMessage': e.message,
++            if (e.correction != null) 'correctionMessage': e.correction!,
++          },
++      ],
++    }),
++  );
++  return _exitCode(all, fatalInfos: fatalInfos);
++}
++
+ /// [text] with the staged copy's absolute paths, which messages quote,
+ /// rewritten to workspace paths.
+ String unstage(String text, String src) =>
+diff -ruN a/dart/private/tools/summary_analyzer.dart b/dart/private/tools/summary_analyzer.dart
+--- a/dart/private/tools/summary_analyzer.dart
++++ b/dart/private/tools/summary_analyzer.dart
+@@ -7,7 +7,9 @@
+ //   summary_analyzer summarize --project <dir> --sdk-summary <file>
+ //       [--summary <file>]... --out <file>
+ //   summary_analyzer analyze --project <dir> --sdk-summary <file>
+-//       [--summary <file>]... --stamp <file> [--fatal-infos]
++//       [--summary <file>]... [--options <file>]
++//       (--stamp <file> | --json <file>) [--fatal-infos] [--no-plugins]
++//       [-- <file>...]
+ //
+ // Arguments may come in an `@file`, one per line. With `--persistent_worker`,
+ // it serves Bazel's worker protocol, every request a command line of its own
+diff -ruN a/dart/providers.bzl b/dart/providers.bzl
+--- a/dart/providers.bzl
++++ b/dart/providers.bzl
+@@ -368,6 +368,21 @@
+     },
+ )
+ 
++DartSummaryAnalyzerInfo = provider(
++    doc = """The summary analyzer and the summary of the SDK it analyzes against, or \
++`enabled = False` with `--@rules_dart//dart:analysis_summaries` off.
++
++`@rules_dart//dart/private:summary_analyzer` provides it, for a rule set that \
++analyzes a target against `DartInfo.summaries` with its own aspect.""",
++    fields = {
++        "enabled": "bool: Whether analysis runs against summaries.",
++        "error": "str or None: Why no summary analyzer is available, reported by an analysis that needs one.",
++        "tool": "FilesToRunProvider: The summary analyzer.",
++        "sdk_summary": "File: The SDK's summary.",
++        "version": "str: The version of the SDK.",
++    },
++)
++
+ DartImportCheckInfo = provider(
+     doc = """The import checks of a target and everything it depends on, from \
+ `dart_import_check_aspect`.

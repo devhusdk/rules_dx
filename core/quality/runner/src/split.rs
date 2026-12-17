@@ -81,7 +81,7 @@ fn split_tool(
         search_paths: entry::listed_search_paths(tool_id, entry)?
             .into_iter()
             .map(|dir| {
-                if real::reads_search_paths(tool_id) {
+                if real::plans_search_paths(tool_id) {
                     Path::new(EXECROOT).join(entry::site_packages(dir))
                 } else {
                     dir

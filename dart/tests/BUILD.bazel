@@ -6,6 +6,7 @@ load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH", "DART_SOURCE_SPECS")
 load("//dart/private:platforms.bzl", "DART_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
 load(":launcher_config_tests.bzl", "launcher_config_tests")
+load(":summary_analyzer.bzl", "summary_analyzer_tool")
 
 real_source_target(
     name = "corpus_starlark",
@@ -13,6 +14,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "launcher_config_tests.bzl",
+        "summary_analyzer.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],
@@ -104,6 +106,32 @@ rust_test(
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
         "@dx_crates//yaml_serde",
+    ],
+)
+
+summary_analyzer_tool(
+    name = "summary_analyzer_tool",
+    testonly = True,
+)
+
+rust_test(
+    name = "summary_analyzer_test",
+    size = "small",
+    srcs = ["summary_analyzer_test.rs"],
+    crate_name = "summary_analyzer_test",
+    crate_root = "summary_analyzer_test.rs",
+    data = [
+        ":summary_analyzer_tool",
+        "@rules_dart//dart/private:summary_analyzer",
+    ],
+    env = {
+        "SDK_SUMMARY": "$(rootpath @rules_dart//dart/private:summary_analyzer)",
+        "SUMMARY_ANALYZER": "$(rootpath :summary_analyzer_tool)",
+    },
+    target_compatible_with = DART_COMPATIBLE_WITH,
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 

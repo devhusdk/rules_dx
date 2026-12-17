@@ -4,6 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "launcher_config_output_group.patch",
     "registered_toolchains_lazy.patch",
+    "summary_analyzer_json.patch",
 ])
 
 real_source_target(

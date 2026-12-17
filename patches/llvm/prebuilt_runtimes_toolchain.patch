@@ -3,7 +3,7 @@ Upstream: hermeticbuild/hermetic-llvm#1016, hermeticbuild/hermetic-llvm#1014
 diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
 --- a/runtimes/BUILD.bazel
 +++ b/runtimes/BUILD.bazel
-@@ -528,6 +528,7 @@
+@@ -522,6 +522,7 @@
      srcs = ["prebuilt.bzl"],
      visibility = ["//visibility:public"],
      deps = [

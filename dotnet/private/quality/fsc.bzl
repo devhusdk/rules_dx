@@ -4,7 +4,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:common.bzl", "collect_compile_info", "framework_preprocessor_symbols", "is_core_framework", "is_standard_framework")
 load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//core/quality:sources.bzl", "forwarded_upstream", "helper_admits", "single_target")
+load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits", "single_target")
 load("//dotnet/private/quality:roslyn.bzl", "tfm_sort_key")
 
 visibility(["//dotnet/..."])
@@ -149,7 +149,7 @@ fsc_aspect = aspect(
     implementation = _fsc_impl,
     doc = "Replays the F# compilation of a target and records the fsc diagnostics.",
     attr_aspects = ["upstream", "dx_tfm_variants"],
-    propagation_predicate = helper_admits,
+    propagation_predicate = language_helper_admits("dotnet"),
     attrs = {
         "_windows_os": windows_os_attr(),
         "_capture": attr.label(

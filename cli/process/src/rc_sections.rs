@@ -228,10 +228,24 @@ pub fn load_rc(
     read_user_rc: bool,
     startup: &[String],
 ) -> Vec<Line> {
+    load_rc_files(
+        workspace,
+        read_file,
+        &rc_files(env_get, workspace, read_user_rc, startup),
+    )
+}
+
+#[must_use]
+#[inline]
+pub fn load_rc_files(
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    paths: &[PathBuf],
+) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut seen = HashSet::new();
-    for path in rc_files(env_get, workspace, read_user_rc, startup) {
-        load(&path, workspace, read_file, false, &mut seen, 0, &mut lines);
+    for path in paths {
+        load(path, workspace, read_file, false, &mut seen, 0, &mut lines);
     }
     lines
 }

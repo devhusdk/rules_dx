@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use dx_module_bazel::{ModuleFile, include_rel};
 use dx_path::state::DX_DIR;
+use dx_tree_digest::stamp_key::{self, Host};
 
 use super::graph_cache::{Walked, data_lines, environment_line, input_lines, request_text, walk};
 use crate::plan::without_quality_set;
@@ -126,6 +127,9 @@ impl Found {
 }
 
 fn scan(workspace: &Path, startup: &[String], flags: &[String]) -> Option<String> {
+    if !stamp_key::wrappers(workspace, &Host::current()).is_empty() {
+        return None;
+    }
     let walked = walk(workspace)?;
     let mut body = String::new();
     environment_line(&mut body, workspace, startup)?;
@@ -292,6 +296,16 @@ mod tests {
         let was = key(&e2e, &[]).unwrap();
         write(scratch.path(), "cuda/tool.rs", "fn g() {}\n").unwrap();
         assert_eq!(key(&e2e, &[]).unwrap(), was, "code does not");
+    }
+
+    #[test]
+    fn a_bazel_wrapper_leaves_the_module_scan_uncached() {
+        let scratch = outer();
+        let e2e = scratch.path().join("e2e");
+        assert!(key(&e2e, &[]).is_some());
+        write(&e2e, "tools/bazel", "x\n").unwrap();
+        stamp_key::record_rc_sources(&e2e, &Host::current(), &[e2e.join(".bazelrc")]).unwrap();
+        assert_eq!(key(&e2e, &[]), None);
     }
 
     #[test]

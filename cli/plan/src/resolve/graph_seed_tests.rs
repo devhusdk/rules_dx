@@ -1523,7 +1523,13 @@ fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
     ]
     .map(|(module, options)| (module, options, None))
     .into_iter()
-    .chain(["tools/bazel", "tools/bazel.bat", "tools/bazel.ps1"].map(|wrapper| ("", vec![], Some(wrapper))))
+    .chain(
+        [
+            &[("tools/bazel", "")][..],
+            &[(".bazeliskrc", "BAZELISK_WRAPPER_DIRECTORY=ci\n"), ("ci/bazel", "")],
+        ]
+        .map(|wrapper| ("", vec![], Some(wrapper))),
+    )
     {
         let scratch = workspace();
         let root = scratch.path();
@@ -1544,7 +1550,7 @@ fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
             ),
         ]
         .into_iter()
-        .chain(wrapper.map(|rel| (rel, "")))
+        .chain(wrapper.into_iter().flatten().copied())
         {
             write(root, rel, text).unwrap();
         }

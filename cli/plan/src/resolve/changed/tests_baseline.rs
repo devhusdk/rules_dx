@@ -79,6 +79,7 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
         rc: RcState {
             files: BTreeMap::from([(".bazelrc".to_owned(), "f".to_owned())]),
             model: Some("m".to_owned()),
+            wrapper: Some("w".to_owned()),
         },
         rules: Some(RuleDigests {
             digests: BTreeMap::from([("//pkg:a".to_owned(), "r".to_owned())]),
@@ -93,9 +94,9 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
     assert_eq!(Baseline::decode(&blob).expect("decodes"), baseline);
     assert_eq!(baseline_id(&blob).len(), 12);
     let mut newer = blob.clone();
-    newer[4] = 4;
+    newer[4] = 5;
     let error = Baseline::decode(&newer).expect_err("other version");
-    assert!(error.message().contains("not version 3"), "{error}");
+    assert!(error.message().contains("not version 4"), "{error}");
     drop(Baseline::decode(&blob[..blob.len() - 1]).expect_err("truncated"));
     drop(Baseline::decode(b"DXBL").expect_err("short"));
 }
@@ -245,6 +246,77 @@ fn the_module_state_key_follows_bazel_inputs_not_the_dx_build() {
     assert_eq!(key("dx-2"), first, "a new dx build keeps the module state");
     write(root, ".bazelversion", "9.1.0\n").unwrap();
     assert_ne!(key("dx-2"), first, "a bazel version bump drops it");
+}
+
+#[test]
+fn a_bazel_wrapper_keeps_no_module_state() {
+    let scratch = dx_test_scratch::tempdir("dx-baseline-module-wrapper-");
+    let root = scratch.path();
+    let key = || baseline::ModuleHead::new(root, &[], Host::current()).key;
+    assert!(key().is_some());
+    write(root, "tools/bazel", "x\n").unwrap();
+    dx_tree_digest::stamp_key::record_rc_sources(root, &Host::current(), &[root.join(".bazelrc")])
+        .unwrap();
+    assert_eq!(key(), None);
+}
+
+#[test]
+fn a_bazel_wrapper_runs_everything_until_its_rc_files_are_recorded_and_when_they_change() {
+    let scratch = dx_test_scratch::tempdir("dx-baseline-wrapper-");
+    let with = |wrapper: Option<&str>| Baseline {
+        rc: RcState {
+            wrapper: wrapper.map(str::to_owned),
+            ..RcState::default()
+        },
+        ..state(&[(HUB, "1")])
+    };
+    for (base, head, full_run) in [
+        (None, None, &[][..]),
+        (Some("a"), Some("a"), &[][..]),
+        (
+            Some("a"),
+            Some("b"),
+            &["a Bazel wrapper or the rc files it loads changed"][..],
+        ),
+        (
+            None,
+            Some("a"),
+            &["a Bazel wrapper or the rc files it loads changed"][..],
+        ),
+        (
+            Some(""),
+            Some("a"),
+            &["a Bazel wrapper whose rc files are not recorded yet"][..],
+        ),
+        (
+            Some("a"),
+            Some(""),
+            &["a Bazel wrapper whose rc files are not recorded yet"][..],
+        ),
+        (
+            Some(""),
+            Some(""),
+            &["a Bazel wrapper whose rc files are not recorded yet"][..],
+        ),
+    ] {
+        assert_eq!(
+            reasons(&with(base), &with(head), scratch.path()),
+            strings(full_run),
+            "{base:?} -> {head:?}"
+        );
+    }
+    let root = scratch.path();
+    write(root, "tools/bazel", "x\n").unwrap();
+    let head = head_state(root, &NeverQuery, &[], Some(&with(None))).expect("head");
+    assert_eq!(head.rc.wrapper.as_deref(), Some(""));
+    write(root, "ci.rc", "build -c opt\n").unwrap();
+    dx_tree_digest::stamp_key::record_rc_sources(root, &Host::current(), &[root.join("ci.rc")])
+        .unwrap();
+    let recorded = head_state(root, &NeverQuery, &[], Some(&with(None))).expect("head");
+    write(root, "ci.rc", "build -c dbg\n").unwrap();
+    let edited = head_state(root, &NeverQuery, &[], Some(&with(None))).expect("head");
+    assert_ne!(recorded.rc.wrapper, edited.rc.wrapper);
+    assert_ne!(recorded.rc.wrapper.as_deref(), Some(""));
 }
 
 #[test]

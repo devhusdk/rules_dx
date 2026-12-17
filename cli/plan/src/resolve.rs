@@ -18,6 +18,7 @@ pub(crate) mod module_inputs;
 pub mod module_scan;
 pub mod packages;
 pub mod query;
+pub mod rc_record;
 pub mod repository_query;
 pub mod rule_graph;
 pub mod run_deploy;
@@ -52,6 +53,7 @@ pub(crate) use packages::PackageCache;
 pub use query::quote_set;
 pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;
+pub use rc_record::RcRecording;
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query};
 pub use rule_graph::{Chain, GraphTiming, RuleDigests, RuleGraph, Scopes, package_group_digests};
 pub use run_deploy::{

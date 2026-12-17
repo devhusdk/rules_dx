@@ -557,9 +557,6 @@ fn resolution_defines(repo: &str) -> bool {
         .is_some_and(|(name, version)| !name.is_empty() && !version.contains('+'))
 }
 
-/// Launcher wrappers Bazelisk runs instead of Bazel; they may add startup flags the key cannot see.
-const BAZEL_WRAPPERS: [&str; 3] = ["tools/bazel", "tools/bazel.bat", "tools/bazel.ps1"];
-
 /// The digest of what decides which module repos exist.
 fn memo_key(
     cwd: &Path,
@@ -567,14 +564,12 @@ fn memo_key(
     build_options: &[String],
     output_base: &Path,
 ) -> Option<String> {
-    if BAZEL_WRAPPERS.iter().any(|wrapper| {
-        fs::symlink_metadata(cwd.join(wrapper))
-            .map_or_else(|error| error.kind() != io::ErrorKind::NotFound, |_| true)
-    }) {
+    let host = Host::current().without_executable();
+    if !stamp_key::wrappers(cwd, &host).is_empty() {
         return None;
     }
     let startup = stamp_key::startup_of(head);
-    let environment = stamp_key::environment(cwd, startup, &Host::current().without_executable())?;
+    let environment = stamp_key::environment(cwd, startup, &host)?;
     let mut bytes = Vec::new();
     let install = fs::read_link(output_base.join("install")).ok()?;
     append_sized(&mut bytes, install.as_os_str().as_encoded_bytes());

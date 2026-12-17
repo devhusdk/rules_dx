@@ -39,6 +39,7 @@ pub const STAMP_STAT_CACHE: &str = "stamp_stat_cache";
 pub const AFFECTED_BASELINE: &str = "affected_baseline";
 pub const QUALITY_SET: &str = "quality_set";
 pub const QUALITY_CLEAN: &str = "quality_clean";
+pub const RC_SOURCES: &str = "rc_sources";
 
 pub const LOCAL_ENTRIES: [&str; 13] = [
     SETUPS,
@@ -56,7 +57,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_FINGERPRINT,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 26] = [
+pub const CLEAN_ENTRIES: [&str; 27] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -83,6 +84,7 @@ pub const CLEAN_ENTRIES: [&str; 26] = [
     AFFECTED_BASELINE,
     QUALITY_SET,
     QUALITY_CLEAN,
+    RC_SOURCES,
 ];
 
 #[must_use]
@@ -143,6 +145,12 @@ pub fn stamp_stat_cache_path(workspace: &Path) -> PathBuf {
 #[inline]
 pub fn affected_baseline_dir(workspace: &Path) -> PathBuf {
     local_dir(workspace).join(AFFECTED_BASELINE)
+}
+
+#[must_use]
+#[inline]
+pub fn rc_sources_path(workspace: &Path) -> PathBuf {
+    local_dir(workspace).join(RC_SOURCES)
 }
 
 #[must_use]

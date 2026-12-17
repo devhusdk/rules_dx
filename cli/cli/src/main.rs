@@ -44,7 +44,7 @@ use dx_plan::plan::run_temp::RunTempDir;
 use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
-use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_plan::resolve::{QueryResult, QueryRunner, RcRecording};
 use dx_process::runner::BinaryLauncher;
 use dx_process::slot_pool::worktree_lane;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
@@ -126,6 +126,8 @@ impl QueryRunner for BinaryQueryRunner {
         let bazel = argv
             .first()
             .is_some_and(|program| state_loss::is_bazel(program.as_ref()));
+        let recording = bazel.then(|| RcRecording::start(argv, cwd)).flatten();
+        let argv = recording.as_ref().map_or(argv, RcRecording::argv);
         let (launched, captured): (Vec<String>, Box<dyn Write + Send>) = if bazel {
             bazel_prints::print_filtered(argv.to_vec(), Box::new(stderr.clone()))
         } else {
@@ -147,6 +149,9 @@ impl QueryRunner for BinaryQueryRunner {
                 error
             }
         })?;
+        if let Some(recording) = recording {
+            recording.finish(cwd);
+        }
         let stderr = stderr.take();
         if bazel {
             bazel_prints::forward_print_warnings(&stderr);

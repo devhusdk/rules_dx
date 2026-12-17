@@ -21,7 +21,7 @@ use dx_tree_digest::digest_table::{self, Diff, StatCache, Table};
 use dx_tree_digest::stamp_key::{self, Host};
 
 const MAGIC: [u8; 4] = *b"DXBL";
-const VERSION: u8 = 3;
+const VERSION: u8 = 4;
 const REGISTRATIONS: [&str; 2] = ["register_toolchains", "register_execution_platforms"];
 const MODULE_HEAD: &str = "module_head";
 const BAZEL_VERSION: &str = ".bazelversion";
@@ -85,6 +85,7 @@ pub struct ModuleState {
 pub struct RcState {
     pub files: BTreeMap<String, String>,
     pub model: Option<String>,
+    pub wrapper: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -254,11 +255,14 @@ impl ModuleHead {
             |_| "absent".to_owned(),
             |bytes| dx_digest::sha256_hex(&bytes),
         );
-        let key = stamp_key::environment(workspace, startup_options, &host).map(|environment| {
-            dx_digest::sha256_hex(
-                format!("{VERSION}\0{environment}\0{version}\0{}", argv.join("\0")).as_bytes(),
-            )
-        });
+        let wrapped = !stamp_key::wrappers(workspace, &host).is_empty();
+        let key = stamp_key::environment(workspace, startup_options, &host)
+            .filter(|_| !wrapped)
+            .map(|environment| {
+                dx_digest::sha256_hex(
+                    format!("{VERSION}\0{environment}\0{version}\0{}", argv.join("\0")).as_bytes(),
+                )
+            });
         Self {
             key,
             path: dx_path::state::affected_baseline_dir(workspace).join(MODULE_HEAD),
@@ -319,6 +323,15 @@ pub fn compare(
     let config_changed = format!("{} config changed", dx_path::state::DX_DIR);
     if base.config != head.config {
         full_run.push(config_changed.clone());
+    }
+    let wrappers = [&base.rc.wrapper, &head.rc.wrapper];
+    if wrappers
+        .iter()
+        .any(|wrapper| wrapper.as_deref() == Some(""))
+    {
+        full_run.push("a Bazel wrapper whose rc files are not recorded yet".to_owned());
+    } else if base.rc.wrapper != head.rc.wrapper {
+        full_run.push("a Bazel wrapper or the rc files it loads changed".to_owned());
     }
     let mut changes = changes_of(&diff);
     for path in base.rc.files.keys().chain(head.rc.files.keys()) {
@@ -660,7 +673,16 @@ fn rc_state(workspace: &Path, startup_options: &[String]) -> RcState {
         }
         dx_digest::to_hex(&fields.blake3())
     });
-    RcState { files, model }
+    let wrapper = match stamp_key::wrapped(workspace, &Host::current()) {
+        stamp_key::Wrapped::Absent => None,
+        stamp_key::Wrapped::Unrecorded => Some(String::new()),
+        stamp_key::Wrapped::Recorded { digest, .. } => Some(digest),
+    };
+    RcState {
+        files,
+        model,
+        wrapper,
+    }
 }
 
 fn config_digest(workspace: &Path, rc: &RcState) -> Result<String, dx_error::DxError> {

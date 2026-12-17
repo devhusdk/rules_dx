@@ -185,7 +185,6 @@ fn rebuilt_local_name(local: &Path, name: &str) -> bool {
         || state::CLEAN_ENTRIES
             .iter()
             .chain(&state::LOCAL_ENTRIES)
-            .chain(&[state::LAUNCHER])
             .any(|entry| dx_atomic_fs::is_staging_sibling(&local.join(entry), &local.join(name)))
 }
 

@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/hermetic-llvm (pull request drafted, not opened yet)
+Upstream: hermeticbuild/hermetic-llvm#1076
 
 diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
 --- a/toolchain/llvm/llvm.bzl

@@ -9,7 +9,7 @@ use crate::plan;
 use std::path::Path;
 
 pub const AGENT_QUIET_FLAGS: [&str; 6] = [
-    "--noshow_progress",
+    "--show_progress_rate_limit=60",
     "--noshow_loading_progress",
     "--noshow_timestamps",
     "--curses=no",

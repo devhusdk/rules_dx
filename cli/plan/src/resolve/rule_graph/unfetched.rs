@@ -1,24 +1,15 @@
-use super::packages_argv;
 use super::records::json_records;
 use super::unloaded::broken_packages;
-use crate::resolve::graph_cache::loads_query;
+use super::{loads_query, packages_argv};
 use crate::resolve::{QueryResult, QueryRunner, fetch_options};
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::cell::{OnceCell, RefCell};
-use dx_module_bazel::ModuleFile;
-use dx_path::state;
-use dx_path::state::RULE_GRAPH;
-use dx_tree_digest::stamp_key::{self, Host};
+use core::cell::RefCell;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
-use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 const MAIN_MAPPING: [&str; 2] = ["dump_repo_mapping", ""];
-
-const FAILED_FETCHES: &str = "failed_fetches";
 
 const ALL_REPOS: [&str; 3] = ["show_repo", "--all_repos", "--output=streamed_jsonproto"];
 
@@ -27,23 +18,6 @@ pub(crate) const ON_DISK: [&str; 3] = [
     "--repo_contents_cache=",
     "--noremote_accept_cached",
 ];
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct GraphTiming {
-    pub closure: Duration,
-    pub fetched: usize,
-    pub query: Duration,
-    pub rounds: usize,
-    pub unfetched: usize,
-}
-
-pub(crate) struct Completed {
-    pub(crate) described: bool,
-    pub(crate) fetched: usize,
-    pub(crate) result: QueryResult,
-    pub(crate) rounds: usize,
-    pub(crate) unfetched: usize,
-}
 
 struct ModuleRead {
     argv: Vec<String>,
@@ -78,14 +52,6 @@ impl ModuleReads {
 
     pub(crate) fn drain(&self) -> Self {
         Self(RefCell::new(self.0.take()))
-    }
-
-    fn peek(&self, argv: &[String], cwd: &Path) -> Option<QueryResult> {
-        self.0
-            .borrow()
-            .iter()
-            .find(|read| read.argv == argv && read.cwd == cwd)
-            .map(|read| read.result.clone())
     }
 
     fn take(&self, argv: &[String], cwd: &Path) -> Option<QueryResult> {
@@ -190,20 +156,7 @@ impl Definitions {
     }
 }
 
-fn stale_repos(stderr: &str) -> BTreeSet<String> {
-    stderr
-        .lines()
-        .filter(|line| line.starts_with("WARNING: ") && line.contains("is not up-to-date"))
-        .filter_map(|line| {
-            let (_, tail) = line.split_once("External repository '@@")?;
-            tail.split_once('\'').map(|(repo, _)| repo)
-        })
-        .filter(|repo| !repo.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-pub(crate) fn unfetched_repos(stderr: &str) -> BTreeSet<String> {
+fn unfetched_repos(stderr: &str) -> BTreeSet<String> {
     let mut repos = BTreeSet::new();
     for line in stderr.lines().filter(|line| line.starts_with("ERROR: ")) {
         for (marker, end) in [
@@ -384,494 +337,6 @@ fn fetch_for_host(
     Ok(())
 }
 
-pub(crate) fn fetch_stale(
-    runner: &dyn QueryRunner,
-    argv: &[String],
-    build_options: &[String],
-    cwd: &Path,
-    stderr: &[u8],
-) -> io::Result<bool> {
-    let stale = stale_repos(&String::from_utf8_lossy(stderr));
-    let Some(head) = launcher_head(argv).filter(|_| !stale.is_empty()) else {
-        return Ok(false);
-    };
-    drop(fetch_repos(runner, head, build_options, cwd, &stale)?);
-    Ok(true)
-}
-
-pub(crate) struct DanglingRepos<'argv> {
-    head: &'argv [String],
-    output_base: PathBuf,
-    external: PathBuf,
-    key: OnceCell<Option<String>>,
-}
-
-impl<'argv> DanglingRepos<'argv> {
-    pub(crate) fn locate(
-        runner: &dyn QueryRunner,
-        argv: &'argv [String],
-        cwd: &Path,
-    ) -> io::Result<Option<Self>> {
-        let Some(head) = launcher_head(argv) else {
-            return Ok(None);
-        };
-        let mut info = head.to_vec();
-        info.extend(["info".to_owned(), "output_base".to_owned()]);
-        let base = runner.run_info(&info, cwd)?;
-        let stdout = String::from_utf8_lossy(&base.stdout);
-        let output_base = Path::new(stdout.trim());
-        Ok(
-            (base.code == Some(0i32) && output_base.is_absolute()).then(|| Self {
-                head,
-                output_base: output_base.to_path_buf(),
-                external: output_base.join("external"),
-                key: OnceCell::new(),
-            }),
-        )
-    }
-
-    pub(crate) fn prefetch(
-        &self,
-        runner: &dyn QueryRunner,
-        reads: &ModuleReads,
-        build_options: &[String],
-        cwd: &Path,
-        wanted: &dyn Fn() -> BTreeSet<String>,
-    ) -> io::Result<()> {
-        let dangling = dangling_links(&self.external);
-        if dangling.is_empty() {
-            return Ok(());
-        }
-        let memo = self.memo(cwd, build_options);
-        let open: BTreeMap<&str, &String> = dangling
-            .difference(&memo.links)
-            .filter_map(|link| Some((link.split_once('\t')?.0, link)))
-            .collect();
-        if open.is_empty() {
-            return Ok(());
-        }
-        let fetch = wanted_links(
-            runner,
-            reads,
-            self.head,
-            build_options,
-            cwd,
-            &wanted(),
-            &open,
-        )?;
-        self.fetch(runner, build_options, cwd, memo, &fetch)
-    }
-
-    pub(crate) fn refetch(
-        &self,
-        runner: &dyn QueryRunner,
-        build_options: &[String],
-        cwd: &Path,
-        stderr: &[u8],
-        tried: &mut BTreeSet<String>,
-    ) -> io::Result<bool> {
-        let reported: BTreeSet<String> = unfetched_repos(&String::from_utf8_lossy(stderr))
-            .difference(tried)
-            .cloned()
-            .collect();
-        if reported.is_empty() {
-            return Ok(false);
-        }
-        tried.extend(reported.iter().cloned());
-        let memo = self.memo(cwd, build_options);
-        let fetch: BTreeSet<String> = dangling_links(&self.external)
-            .difference(&memo.links)
-            .filter(|link| {
-                link.split_once('\t')
-                    .is_some_and(|(repo, _)| reported.contains(repo))
-            })
-            .cloned()
-            .collect();
-        if fetch.is_empty() {
-            return Ok(false);
-        }
-        self.fetch(runner, build_options, cwd, memo, &fetch)?;
-        Ok(true)
-    }
-
-    fn memo(&self, cwd: &Path, build_options: &[String]) -> FailedFetches {
-        let key = self
-            .key
-            .get_or_init(|| memo_key(cwd, self.head, build_options, &self.output_base));
-        FailedFetches::read(cwd, key.clone())
-    }
-
-    fn fetch(
-        &self,
-        runner: &dyn QueryRunner,
-        build_options: &[String],
-        cwd: &Path,
-        memo: FailedFetches,
-        links: &BTreeSet<String>,
-    ) -> io::Result<()> {
-        if links.is_empty() {
-            return Ok(());
-        }
-        let repos: BTreeSet<String> = links
-            .iter()
-            .filter_map(|link| link.split_once('\t').map(|(repo, _)| repo.to_owned()))
-            .collect();
-        let result = fetch_repos(runner, self.head, build_options, cwd, &repos)?;
-        let undefined = undefined_repos(&String::from_utf8_lossy(&result.stderr));
-        let still = dangling_links(&self.external);
-        let mut failed: BTreeSet<String> = memo.links.intersection(&still).cloned().collect();
-        failed.extend(
-            links
-                .iter()
-                .filter(|link| {
-                    still.contains(*link)
-                        && link.split_once('\t').is_some_and(|(repo, _)| {
-                            undefined.contains(repo) && resolution_defines(repo)
-                        })
-                })
-                .cloned(),
-        );
-        memo.keep(&failed);
-        Ok(())
-    }
-}
-
-struct FailedFetches {
-    path: PathBuf,
-    key: Option<String>,
-    links: BTreeSet<String>,
-}
-
-fn resolution_defines(repo: &str) -> bool {
-    repo.split_once('+')
-        .is_some_and(|(name, version)| !name.is_empty() && !version.contains('+'))
-}
-
-const BAZEL_WRAPPERS: [&str; 3] = ["tools/bazel", "tools/bazel.bat", "tools/bazel.ps1"];
-
-fn memo_key(
-    cwd: &Path,
-    head: &[String],
-    build_options: &[String],
-    output_base: &Path,
-) -> Option<String> {
-    if BAZEL_WRAPPERS.iter().any(|wrapper| {
-        fs::symlink_metadata(cwd.join(wrapper))
-            .map_or_else(|error| error.kind() != io::ErrorKind::NotFound, |_| true)
-    }) {
-        return None;
-    }
-    let startup = stamp_key::startup_of(head);
-    let environment = stamp_key::environment(cwd, startup, &Host::current().without_executable())?;
-    let mut bytes = Vec::new();
-    let install = fs::read_link(output_base.join("install")).ok()?;
-    append_sized(&mut bytes, install.as_os_str().as_encoded_bytes());
-    append_sized(&mut bytes, head.join("\0").as_bytes());
-    append_sized(&mut bytes, build_options.join("\0").as_bytes());
-    match fs::read(cwd.join("MODULE.bazel.lock")) {
-        Ok(text) => append_sized(&mut bytes, &text),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => bytes.push(0),
-        Err(_) => return None,
-    }
-    let env_get = |name: &str| std::env::var(name).ok();
-    let paths = dx_process::rc::resolution_paths(
-        &env_get,
-        cwd,
-        &dx_process::rc::read_file,
-        startup,
-        build_options,
-    )?;
-    for config in &paths.downloader_configs {
-        append_sized(&mut bytes, &fs::read(config).ok()?);
-    }
-    module_files(cwd, &paths.override_dirs, &mut bytes)?;
-    Some(format!(
-        "environment {environment} resolution {}",
-        dx_digest::sha256_hex(&bytes)
-    ))
-}
-
-impl FailedFetches {
-    fn read(cwd: &Path, key: Option<String>) -> Self {
-        let path = state::local_dir(cwd).join(RULE_GRAPH).join(FAILED_FETCHES);
-        let text = fs::read_to_string(&path).unwrap_or_default();
-        let mut rows = text.lines();
-        let links = if key.is_some() && rows.next() == key.as_deref() {
-            rows.map(str::to_owned).collect()
-        } else {
-            BTreeSet::new()
-        };
-        Self { path, key, links }
-    }
-
-    fn keep(self, failed: &BTreeSet<String>) {
-        let Some(key) = self.key else {
-            return;
-        };
-        if *failed == self.links {
-            return;
-        }
-        let text: String = std::iter::once(key.as_str())
-            .chain(failed.iter().map(String::as_str))
-            .flat_map(|line| [line, "\n"])
-            .collect();
-        let written = self.path.parent().map_or(Ok(()), fs::create_dir_all);
-        drop(written.and_then(|()| dx_atomic_fs::write_atomic(&self.path, text.as_bytes())));
-    }
-}
-
-fn module_files(cwd: &Path, overrides: &[PathBuf], bytes: &mut Vec<u8>) -> Option<()> {
-    let root = module_with_includes(cwd, bytes)?;
-    for file in &root {
-        only_called(file)?;
-        for local in local_paths(file)? {
-            let _local = module_with_includes(&cwd.join(local), bytes)?;
-        }
-        for patch in pinned_override_patches(file)? {
-            append_sized(bytes, &fs::read(cwd.join(patch)).ok()?);
-        }
-    }
-    for dir in overrides {
-        let _overridden = module_with_includes(dir, bytes)?;
-    }
-    Some(())
-}
-
-fn pinned_override_patches(file: &ModuleFile) -> Option<Vec<String>> {
-    let mut paths = Vec::new();
-    for call in [
-        "single_version_override",
-        "multiple_version_override",
-        "archive_override",
-        "git_override",
-    ]
-    .into_iter()
-    .flat_map(|name| file.calls_named(name))
-    {
-        if call.unpacked {
-            return None;
-        }
-        if call.arg("registry").is_some_and(|registry| {
-            literal_strings(registry)
-                .is_none_or(|urls| urls.iter().any(|url| url.starts_with("file:")))
-        }) {
-            return None;
-        }
-        let pinned = match call.name.as_str() {
-            "archive_override" => {
-                call.str("integrity")
-                    .is_some_and(|integrity| !integrity.is_empty())
-                    && call
-                        .arg("urls")
-                        .and_then(literal_strings)
-                        .is_some_and(|urls| !urls.iter().any(|url| url.starts_with("file:")))
-            }
-            "git_override" => {
-                call.str("commit").is_some_and(|commit| !commit.is_empty())
-                    && call.str("remote").is_some_and(is_network_remote)
-            }
-            _ => true,
-        };
-        if !pinned {
-            return None;
-        }
-        for patch in call
-            .arg("patches")
-            .map_or(Some(&[][..]), dx_module_bazel::Value::as_list)?
-        {
-            paths.push(dx_module_bazel::label_path(&patch.as_str_literal()?.value).ok()?);
-        }
-    }
-    Some(paths)
-}
-
-fn only_called(file: &ModuleFile) -> Option<()> {
-    let reads = file.identifier_reads().ok()?;
-    let bindings = file
-        .calls_named("use_repo_rule")
-        .filter_map(|call| call.binding.as_deref());
-    [
-        "include",
-        "use_repo_rule",
-        "local_path_override",
-        "single_version_override",
-        "multiple_version_override",
-        "archive_override",
-        "git_override",
-    ]
-    .into_iter()
-    .chain(bindings)
-    .all(|name| reads.get(name).copied().unwrap_or_default() <= file.calls_named(name).count())
-    .then_some(())
-}
-
-fn literal_strings(value: &dx_module_bazel::Value) -> Option<Vec<&str>> {
-    value.as_str_literal().map_or_else(
-        || {
-            value
-                .as_list()?
-                .iter()
-                .map(|item| item.as_str_literal().map(|literal| literal.value.as_str()))
-                .collect()
-        },
-        |literal| Some(vec![literal.value.as_str()]),
-    )
-}
-
-fn is_network_remote(remote: &str) -> bool {
-    ["https://", "http://", "ssh://", "git://"]
-        .iter()
-        .any(|scheme| remote.starts_with(scheme))
-        || remote
-            .split_once(':')
-            .is_some_and(|(host, _)| host.contains('@') && !host.contains('/'))
-}
-
-fn module_with_includes(dir: &Path, bytes: &mut Vec<u8>) -> Option<Vec<ModuleFile>> {
-    let text = match fs::read_to_string(dir.join("MODULE.bazel")) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            bytes.push(0);
-            return Some(Vec::new());
-        }
-        Err(_) => return None,
-    };
-    let read_include = |label: &str| {
-        let rel = dx_module_bazel::label_path(label)?;
-        fs::read_to_string(dir.join(rel)).map_err(|error| error.to_string())
-    };
-    let files = dx_module_bazel::load_with_includes_labeled(&text, &read_include).ok()?;
-    bytes.push(1);
-    append_sized(bytes, text.as_bytes());
-    for label in files.iter().filter_map(|(label, _)| label.as_deref()) {
-        append_sized(bytes, read_include(label).ok()?.as_bytes());
-    }
-    Some(files.into_iter().map(|(_, file)| file).collect())
-}
-
-fn append_sized(bytes: &mut Vec<u8>, file: &[u8]) {
-    bytes.extend_from_slice(&file.len().to_le_bytes());
-    bytes.extend_from_slice(file);
-}
-
-fn local_paths(file: &ModuleFile) -> Option<Vec<String>> {
-    let mut repo_rules = Vec::new();
-    for call in file.calls_named("use_repo_rule") {
-        let rule = call
-            .positional
-            .get(1)
-            .or_else(|| call.arg("repo_rule_name"))
-            .and_then(dx_module_bazel::Value::as_str_literal)?;
-        if rule.value == "local_repository" {
-            repo_rules.extend(call.binding.as_deref());
-        }
-    }
-    core::iter::once("local_path_override")
-        .chain(repo_rules)
-        .flat_map(|name| file.calls_named(name))
-        .map(|call| call.str("path").map(str::to_owned))
-        .collect()
-}
-
-fn undefined_repos(stderr: &str) -> BTreeSet<String> {
-    stderr
-        .lines()
-        .filter(|line| line.starts_with("ERROR: "))
-        .flat_map(|line| line.split("Repository '@@").skip(1))
-        .filter_map(|tail| tail.split_once("' is not defined").map(|(repo, _)| repo))
-        .filter(|repo| !repo.is_empty() && !repo.contains('\''))
-        .map(str::to_owned)
-        .collect()
-}
-
-fn wanted_links(
-    runner: &dyn QueryRunner,
-    reads: &ModuleReads,
-    head: &[String],
-    build_options: &[String],
-    cwd: &Path,
-    names: &BTreeSet<String>,
-    open: &BTreeMap<&str, &String>,
-) -> io::Result<BTreeSet<String>> {
-    let mapping = if names.iter().any(|name| !name.starts_with("@@")) {
-        main_mapping(runner, reads, head, &fetch_options(build_options), cwd)?
-    } else {
-        HashMap::new()
-    };
-    Ok(names
-        .iter()
-        .filter_map(|name| {
-            if let Some(canonical) = name.strip_prefix("@@") {
-                open.get(canonical)
-            } else {
-                open.get(mapping.get(name.trim_start_matches('@'))?.as_str())
-            }
-        })
-        .map(|link| (*link).clone())
-        .collect())
-}
-
-fn main_mapping(
-    runner: &dyn QueryRunner,
-    reads: &ModuleReads,
-    head: &[String],
-    options: &[String],
-    cwd: &Path,
-) -> io::Result<HashMap<String, String>> {
-    let mut argv = head.to_vec();
-    argv.push("mod".to_owned());
-    argv.extend(options.iter().cloned());
-    argv.extend(MAIN_MAPPING.map(str::to_owned));
-    let result = if let Some(result) = reads.peek(&argv, cwd) {
-        result
-    } else {
-        let result = runner.run_query(&argv, cwd)?;
-        reads.keep(&argv, cwd, &result);
-        result
-    };
-    let Some(Ok(Value::Object(main))) =
-        (result.code == Some(0i32)).then(|| serde_json::from_slice::<Value>(&result.stdout))
-    else {
-        return Ok(HashMap::new());
-    };
-    Ok(main
-        .into_iter()
-        .filter_map(|(name, repo)| Some((name, repo.as_str()?.to_owned())))
-        .collect())
-}
-
-fn dangling_links(external: &Path) -> BTreeSet<String> {
-    let Ok(entries) = fs::read_dir(external) else {
-        return BTreeSet::new();
-    };
-    entries
-        .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()))
-        .filter(|entry| fs::metadata(entry.path()).is_err())
-        .filter_map(|entry| {
-            let target = fs::read_link(entry.path()).ok()?;
-            let name = entry.file_name().into_string().ok()?;
-            Some(format!("{name}\t{}", target.display()))
-        })
-        .collect()
-}
-
-fn fetch_repos(
-    runner: &dyn QueryRunner,
-    head: &[String],
-    build_options: &[String],
-    cwd: &Path,
-    repos: &BTreeSet<String>,
-) -> io::Result<QueryResult> {
-    let mut fetch = head.to_vec();
-    fetch.push("fetch".to_owned());
-    fetch.extend(build_options.iter().cloned());
-    fetch.extend(crate::plan::shared_settings("fetch"));
-    fetch.push("--keep_going".to_owned());
-    fetch.extend(repos.iter().map(|repo| format!("--repo=@@{repo}")));
-    runner.run_query(&fetch, cwd)
-}
-
 pub(crate) fn host_fetch_argv(
     mut fetch_head: Vec<String>,
     build_options: &[String],
@@ -989,42 +454,33 @@ pub(crate) fn complete(
     build_options: &[String],
     cwd: &Path,
     first: QueryResult,
-    asked: &[String],
-) -> io::Result<Completed> {
-    let unchanged = |kept, described| Completed {
-        described,
-        fetched: 0,
-        result: kept,
-        rounds: 0,
-        unfetched: 0,
-    };
+) -> io::Result<QueryResult> {
     let mut unfetched = unfetched_repos(&String::from_utf8_lossy(&first.stderr));
     if unfetched.is_empty() {
-        return Ok(unchanged(first, true));
+        return Ok(first);
     }
     let Some(head) = launcher_head(argv) else {
-        return Ok(unchanged(first, false));
+        return Ok(first);
     };
     let options = fetch_options(build_options);
     let Some(defs) = definitions(runner, reads, head, &options, cwd)? else {
-        return Ok(unchanged(first, false));
+        return Ok(first);
     };
     let Some(mut known) = known_in(&first, &defs) else {
-        return Ok(unchanged(first, false));
+        return Ok(first);
     };
     let users: BTreeSet<&String> = unfetched
         .iter()
         .filter_map(|repo| known.users.get(repo))
         .flatten()
         .collect();
-    let fetched = users.len();
     let broken: Vec<String> = broken_packages(cwd, &first.stderr)
         .into_iter()
         .flatten()
         .map(|package| format!("//{package}:all"))
         .collect();
     let mut result = first;
-    if fetched > 0 || !broken.is_empty() {
+    if !users.is_empty() || !broken.is_empty() {
         fetch_for_host(
             runner,
             head,
@@ -1043,27 +499,14 @@ pub(crate) fn complete(
             .and_then(|text| known.add(text, &defs))
             .is_none()
         {
-            return Ok(Completed {
-                fetched,
-                ..unchanged(result, false)
-            });
+            return Ok(result);
         }
         unfetched = unfetched_repos(&String::from_utf8_lossy(&reached.stderr));
         result.stdout.extend_from_slice(&fresh);
         result.stderr = reached.stderr;
         result.code = reached.code;
     }
-    for label in asked {
-        if let Some(repo) = defs.repo_of(label) {
-            let _inserted = known
-                .referenced
-                .entry(repo.to_owned())
-                .or_default()
-                .insert(label.clone());
-        }
-    }
     let mut queried: HashSet<String> = HashSet::new();
-    let mut rounds = 0usize;
     loop {
         let wanted: BTreeSet<String> = unfetched
             .iter()
@@ -1083,15 +526,11 @@ pub(crate) fn complete(
         }
         queried.extend(wanted.iter().cloned());
         let round = closure_of(runner, argv, cwd, &wanted, &[])?;
-        rounds = rounds.saturating_add(1);
         let Some(text) = core::str::from_utf8(&round.stdout)
             .ok()
             .filter(|text| known.add(text, &defs).is_some())
         else {
-            return Ok(Completed {
-                fetched,
-                ..unchanged(result, false)
-            });
+            return Ok(result);
         };
         unfetched.extend(unfetched_repos(&String::from_utf8_lossy(&round.stderr)));
         result.stdout.extend_from_slice(text.as_bytes());
@@ -1128,11 +567,5 @@ pub(crate) fn complete(
             result.stdout.push(b'\n');
         }
     }
-    Ok(Completed {
-        described: true,
-        fetched,
-        result,
-        rounds,
-        unfetched: missing.len(),
-    })
+    Ok(result)
 }

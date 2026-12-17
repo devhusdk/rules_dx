@@ -13,7 +13,6 @@ use crate::plan::without_quality_set;
 #[derive(Debug)]
 pub struct ModuleScan {
     body: Option<String>,
-    workspace: PathBuf,
 }
 
 impl ModuleScan {
@@ -30,7 +29,6 @@ impl ModuleScan {
     pub fn new(workspace: &Path, startup: &[String], flags: &[String]) -> Self {
         Self {
             body: scan(workspace, startup, flags),
-            workspace: workspace.to_path_buf(),
         }
     }
 
@@ -45,10 +43,6 @@ impl ModuleScan {
                 .filter_map(|rc| fs::read_to_string(rc).ok()),
         );
         Self::new(workspace, startup, &flags)
-    }
-
-    pub(super) fn workspace(&self) -> &Path {
-        &self.workspace
     }
 }
 
@@ -240,7 +234,6 @@ fn file_path(path: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::resolve::GraphCache;
     use dx_test_scratch::write_settled as write;
     use dx_testing::cli::strings;
 
@@ -301,21 +294,49 @@ mod tests {
     }
 
     #[test]
-    fn a_cached_check_misses_after_an_edit_under_the_override() {
-        let scratch = outer();
-        let e2e = scratch.path().join("e2e");
-        let argv = strings(ARGV);
-        let cache =
-            || GraphCache::for_module_scan(&ModuleScan::new(&e2e, &[], &[]), "fresh", &argv);
-        cache().write(b"current\n");
-        assert_eq!(cache().read().as_deref(), Some(&b"current\n"[..]));
-        write(
-            scratch.path(),
-            "MODULE.bazel",
-            "module(name = \"rules\", version = \"2\")\n",
-        )
-        .unwrap();
-        assert_eq!(cache().read(), None);
+    fn module_inputs_ignore_code_and_track_everything_else() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-module-inputs-");
+        let root = scratch.path();
+        write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
+        write(root, "pkg/BUILD.bazel", "").unwrap();
+        write(root, "pkg/defs.bzl", "").unwrap();
+        write(root, "pkg/a.py", "x = 1\n").unwrap();
+        write(root, "pkg/Cargo.toml", "[package]\n").unwrap();
+        let base = key(root, &[]).unwrap();
+        for (rel, text) in [
+            ("pkg/a.py", "x = 22\n"),
+            ("pkg/new.rs", "fn f() {}\n"),
+            ("pkg/notes.md", "# notes\n"),
+        ] {
+            write(root, rel, text).unwrap();
+            assert_eq!(key(root, &[]).unwrap(), base, "{rel} keeps the key");
+        }
+        write(root, "registry/bazel_registry.json", "{}\n").unwrap();
+        let registry_rc = format!(
+            "common --registry=file://{}\n",
+            root.join("registry").display()
+        );
+        for (rel, text) in [
+            ("pkg/Cargo.toml", "[package]\nname = \"x\"\n"),
+            ("pkg/Cargo.lock", "version = 3\n"),
+            ("pkg/BUILD.bazel", "# edit\n"),
+            ("pkg/defs.bzl", "# edit\n"),
+            ("MODULE.bazel", "module(name = \"w\", version = \"1\")\n"),
+            ("MODULE.bazel.lock", "{}\n"),
+            (".bazelrc", &registry_rc),
+            ("user.bazelrc", "build --jobs=3\n"),
+            (".bazelversion", "9.4.0\n"),
+        ] {
+            let was = key(root, &[]).unwrap();
+            write(root, rel, text).unwrap();
+            assert_ne!(key(root, &[]).unwrap(), was, "{rel} changes the key");
+        }
+        let scan = ModuleScan::new(root, &[], &[]);
+        assert_ne!(
+            scan.key(&strings(&["other"])),
+            scan.key(&strings(ARGV)),
+            "the request is part of the key"
+        );
     }
 
     #[test]

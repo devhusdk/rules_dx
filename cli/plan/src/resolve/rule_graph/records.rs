@@ -7,7 +7,7 @@ use core::fmt;
 use core::marker::PhantomData;
 use serde::Deserialize;
 use serde::de::{self, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 pub(super) fn is_test_kind(kind: &str) -> bool {
     kind.ends_with("_test")
@@ -78,84 +78,10 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
     })
 }
 
-const COMPACT_HEADER: &[u8] = b"dx-rule-records-v5\n";
-
-const HAS_KIND: u8 = 1;
-const HAS_SIZE: u8 = 2;
-const IS_SUITE: u8 = 4;
-const IS_MANUAL: u8 = 8;
-
 fn lines_of(text: &str) -> Vec<&str> {
     text.lines()
         .filter(|line| !line.trim().is_empty())
         .collect()
-}
-
-#[derive(Default)]
-struct Interner<'a> {
-    ids: HashMap<&'a str, u32>,
-    order: Vec<&'a str>,
-}
-
-impl<'a> Interner<'a> {
-    fn id(&mut self, text: &'a str) -> u32 {
-        if let Some(id) = self.ids.get(text) {
-            return *id;
-        }
-        let id = u32::try_from(self.order.len()).unwrap_or(u32::MAX);
-        let _unused = self.ids.insert(text, id);
-        self.order.push(text);
-        id
-    }
-
-    fn ids_of<T: AsRef<str>>(&mut self, items: &'a [T], out: &mut Vec<u8>) {
-        put(out, items.len());
-        for item in items {
-            let id = self.id(item.as_ref());
-            put(out, id as usize);
-        }
-    }
-}
-
-fn put(out: &mut Vec<u8>, value: usize) {
-    let mut rest = value;
-    while rest >= 0x80 {
-        out.push(u8::try_from(rest & 0x7f).unwrap_or(0) | 0x80);
-        rest >>= 7;
-    }
-    out.push(u8::try_from(rest).unwrap_or(0));
-}
-
-fn encode_record<'a>(record: &'a Record, strings: &mut Interner<'a>, out: &mut Vec<u8>) {
-    let kind = record.kind.as_ref();
-    let mut flags = 0u8;
-    for (set, bit) in [
-        (kind.is_some(), HAS_KIND),
-        (kind.is_some_and(|kind| kind.size.is_some()), HAS_SIZE),
-        (kind.is_some_and(|kind| kind.suite), IS_SUITE),
-        (record.manual, IS_MANUAL),
-    ] {
-        if set {
-            flags |= bit;
-        }
-    }
-    out.push(flags);
-    put(out, strings.id(&record.name) as usize);
-    strings.ids_of(&record.inputs, out);
-    strings.ids_of(&record.produced, out);
-    strings.ids_of(&record.upstream, out);
-    strings.ids_of(&record.aspect_only, out);
-    if let Some(kind) = kind {
-        put(out, strings.id(&kind.class) as usize);
-        if let Some(size) = &kind.size {
-            put(out, strings.id(size) as usize);
-        }
-        strings.ids_of(&kind.tags, out);
-    }
-}
-
-pub(crate) fn compact(text: &str) -> Option<Vec<u8>> {
-    Some(encode(&json_records(text)?))
 }
 
 pub(super) fn json_records(text: &str) -> Option<Vec<Record>> {
@@ -182,136 +108,6 @@ pub(super) fn json_records(text: &str) -> Option<Vec<Record>> {
     Some(records)
 }
 
-pub(super) fn encode(records: &[Record]) -> Vec<u8> {
-    let mut strings = Interner::default();
-    let mut body = Vec::new();
-    put(&mut body, records.len());
-    for record in records {
-        encode_record(record, &mut strings, &mut body);
-    }
-    let mut out = COMPACT_HEADER.to_vec();
-    put(&mut out, strings.order.len());
-    for entry in &strings.order {
-        put(&mut out, entry.len());
-        out.extend_from_slice(entry.as_bytes());
-    }
-    out.extend_from_slice(&body);
-    out
-}
-
-pub(super) fn compact_records(bytes: &[u8]) -> Option<Vec<Record>> {
-    decode(bytes.strip_prefix(COMPACT_HEADER)?)?
-        .into_iter()
-        .collect()
-}
-
-struct Reader<'a> {
-    bytes: &'a [u8],
-}
-
-impl<'a> Reader<'a> {
-    fn byte(&mut self) -> Option<u8> {
-        let (first, rest) = self.bytes.split_first()?;
-        self.bytes = rest;
-        Some(*first)
-    }
-
-    fn number(&mut self) -> Option<usize> {
-        let mut value = 0usize;
-        let mut shift = 0u32;
-        loop {
-            let byte = self.byte()?;
-            value |= usize::from(byte & 0x7f).checked_shl(shift)?;
-            if byte & 0x80 == 0 {
-                return Some(value);
-            }
-            shift = shift.checked_add(7)?;
-        }
-    }
-
-    fn text(&mut self) -> Option<&'a str> {
-        let len = self.number()?;
-        let (head, rest) = self.bytes.split_at_checked(len)?;
-        self.bytes = rest;
-        core::str::from_utf8(head).ok()
-    }
-
-    fn shared(&mut self, table: &[Arc<str>]) -> Option<Arc<str>> {
-        table.get(self.number()?).cloned()
-    }
-
-    fn string(&mut self, table: &[Arc<str>]) -> Option<String> {
-        Some(self.shared(table)?.to_string())
-    }
-
-    fn list<T>(&mut self, table: &[Arc<str>], item: fn(&Arc<str>) -> T) -> Option<Vec<T>> {
-        let count = self.number()?;
-        let mut items = Vec::with_capacity(count.min(self.bytes.len()));
-        for _ in 0..count {
-            items.push(item(table.get(self.number()?)?));
-        }
-        Some(items)
-    }
-
-    fn strings(&mut self, table: &[Arc<str>]) -> Option<Vec<String>> {
-        self.list(table, ToString::to_string)
-    }
-
-    fn shareds(&mut self, table: &[Arc<str>]) -> Option<Vec<Arc<str>>> {
-        self.list(table, Arc::clone)
-    }
-
-    fn record(&mut self, table: &[Arc<str>]) -> Option<Record> {
-        let flags = self.byte()?;
-        let has = |bit: u8| flags & bit != 0;
-        let name = self.string(table)?;
-        let inputs = self.shareds(table)?;
-        let produced = self.strings(table)?;
-        let upstream = self.strings(table)?;
-        let aspect_only = self.shareds(table)?;
-        let kind = if has(HAS_KIND) {
-            let class = self.string(table)?;
-            let size = if has(HAS_SIZE) {
-                Some(self.string(table)?)
-            } else {
-                None
-            };
-            Some(Kind {
-                class,
-                size,
-                suite: has(IS_SUITE),
-                tags: self.strings(table)?,
-            })
-        } else {
-            None
-        };
-        Some(Record {
-            aspect_only,
-            inputs,
-            kind,
-            manual: has(IS_MANUAL),
-            name,
-            produced,
-            upstream,
-        })
-    }
-}
-
-fn decode(bytes: &[u8]) -> Option<Vec<Option<Record>>> {
-    let mut reader = Reader { bytes };
-    let count = reader.number()?;
-    let mut table = Vec::with_capacity(count.min(reader.bytes.len()));
-    for _ in 0..count {
-        table.push(Arc::from(reader.text()?));
-    }
-    let total = reader.number()?;
-    let mut records = Vec::with_capacity(total.min(reader.bytes.len()));
-    for _ in 0..total {
-        records.push(Some(reader.record(&table)?));
-    }
-    Some(records)
-}
-
 fn not_json(detail: String, expression: &'static str) -> ResolveError {
     ResolveError::query(expression, QueryFailure::Output { detail })
 }
@@ -320,10 +116,6 @@ pub(super) fn parse_records(
     bytes: &[u8],
     expression: &'static str,
 ) -> Result<Vec<Option<Record>>, ResolveError> {
-    if let Some(packed) = bytes.strip_prefix(COMPACT_HEADER) {
-        return decode(packed)
-            .ok_or_else(|| not_json("cached rule records are corrupt".to_owned(), expression));
-    }
     let text = core::str::from_utf8(bytes)
         .map_err(|_utf8| not_json("query output is not UTF-8".to_owned(), expression))?;
     let lines = lines_of(text);

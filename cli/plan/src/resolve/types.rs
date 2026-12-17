@@ -149,8 +149,6 @@ mod tests {
         ));
     }
 }
-use alloc::collections::{BTreeMap, BTreeSet};
-use alloc::rc::Rc;
 use core::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -169,20 +167,6 @@ pub struct QueryResult {
     pub code: Option<i32>,
     pub stderr: Vec<u8>,
     pub stdout: Vec<u8>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SeedRepos {
-    pub changed: BTreeSet<String>,
-    pub mapping: BTreeMap<String, String>,
-}
-
-pub type GraphLoader = Box<dyn FnOnce() -> Option<Vec<u8>>>;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ServedGraph {
-    pub body: Rc<[u8]>,
-    pub unchanged: bool,
 }
 
 pub trait QueryRunner {
@@ -211,19 +195,6 @@ pub trait QueryRunner {
         self.run_query(argv, cwd)
     }
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult>;
-
-    #[inline]
-    fn offer_graph(&self, _graph: GraphLoader, _repos: Option<SeedRepos>) {}
-
-    #[inline]
-    fn graph_timing(&self) -> Option<super::rule_graph::GraphTiming> {
-        None
-    }
-
-    #[inline]
-    fn served_graph(&self) -> Option<ServedGraph> {
-        None
-    }
 }
 
 // LCOV_EXCL_START - reason: test guard, issue: 1055

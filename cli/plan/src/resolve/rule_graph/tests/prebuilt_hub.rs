@@ -1,7 +1,7 @@
 use super::Answer;
 use crate::resolve::rule_graph::{
-    EXPRESSION, MAIN_EXPRESSION, MAIN_ROOT_EXPRESSION, ROOT_EXPRESSION, RuleGraph, full_graph_argv,
-    is_graph_query,
+    EXPRESSION, MAIN_EXPRESSION, MAIN_ROOT_EXPRESSION, ROOT_EXPRESSION, RuleGraph, is_graph_query,
+    is_main_graph_query,
 };
 use core::cell::RefCell;
 use dx_testing::cli::{graph_rule_of_kind, graph_stdout, strings};
@@ -178,13 +178,12 @@ fn the_main_graph_queries_main_rules_and_names_its_full_graph() {
         let argv = answer.argv.borrow()[0].clone();
         assert_eq!(argv.last().map(String::as_str), Some(main));
         assert!(!is_graph_query(&argv), "{argv:?}");
-        let named = full_graph_argv(&argv).expect("a main graph query");
+        assert!(is_main_graph_query(&argv), "{argv:?}");
+        let mut named = argv.clone();
+        if let Some(last) = named.last_mut() {
+            full.clone_into(last);
+        }
         assert!(is_graph_query(&named), "{named:?}");
-        assert_eq!(named.last().map(String::as_str), Some(full));
-        assert_eq!(
-            named.split_last().map(|(_, head)| head),
-            argv.split_last().map(|(_, head)| head)
-        );
-        assert_eq!(full_graph_argv(&named), None);
+        assert!(!is_main_graph_query(&named), "{named:?}");
     }
 }

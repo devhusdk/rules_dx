@@ -3,15 +3,6 @@ use dx_path::posix;
 use std::path::Path;
 
 pub(crate) fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSet<String>> {
-    Some(
-        package_errors(workspace, stderr)?
-            .into_iter()
-            .map(|(package, _)| package)
-            .collect(),
-    )
-}
-
-pub(crate) fn package_errors(workspace: &Path, stderr: &[u8]) -> Option<Vec<(String, String)>> {
     let roots: Vec<String> = [Some(workspace.to_path_buf()), workspace.canonicalize().ok()]
         .into_iter()
         .flatten()
@@ -19,17 +10,17 @@ pub(crate) fn package_errors(workspace: &Path, stderr: &[u8]) -> Option<Vec<(Str
         .collect();
     let text = String::from_utf8_lossy(stderr);
     let mut found = false;
-    let mut errors = Vec::new();
+    let mut packages = BTreeSet::new();
     for line in text.lines().filter_map(|line| line.strip_prefix("ERROR: ")) {
         let Some(package) = error_package(line, &roots) else {
             continue;
         };
         found = true;
         if let ErrorPackage::Main(package) = package {
-            errors.push((package, line.to_owned()));
+            let _inserted = packages.insert(package);
         }
     }
-    found.then_some(errors)
+    found.then_some(packages)
 }
 
 enum ErrorPackage {

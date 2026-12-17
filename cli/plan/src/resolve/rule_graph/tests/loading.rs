@@ -93,65 +93,6 @@ fn a_missing_bazel_is_a_launch_failure() {
 }
 
 #[test]
-fn a_compacted_answer_loads_the_same_graph() {
-    let lines = [
-        rule("//a:lib", &["//a:a.txt", "//a:BUILD.bazel"], &[]),
-        rule("//a:t", &["//a:lib"], &["premanual", "size"]),
-        rule("//b:t", &["//a:lib", "@@ruby+x//:ruby"], &[]),
-        rule("//c:m", &["//a:lib"], &["manual"]),
-        rule("@@ruby+x//:ruby", &["//a:lib"], &[]),
-        dx_testing::cli::graph_rule_with_aspect(
-            "//e:subject",
-            &["//e:own.py", "//tool:both"],
-            &["//tool:driver", "//tool:both"],
-            &["manual"],
-        ),
-    ];
-    let raw = dx_testing::cli::graph_stdout(&lines);
-    let compacted = crate::resolve::rule_graph::compact(&raw).expect("compact");
-    let load = |stdout: Vec<u8>| {
-        let answer = Answer {
-            code: Some(0i32),
-            stdout,
-            argv: RefCell::new(Vec::new()),
-        };
-        RuleGraph::load(Path::new("/w"), &answer, &[]).expect("graph")
-    };
-    let (direct, packed) = (load(raw.into_bytes()), load(compacted));
-    assert_eq!(direct.inputs, packed.inputs);
-    assert_eq!(direct.users, packed.users);
-    assert_eq!(direct.manual, packed.manual);
-    assert_eq!(direct.kinds, packed.kinds);
-    assert_eq!(direct.filter_tags, packed.filter_tags);
-    assert_eq!(direct.upstreams, packed.upstreams);
-    assert_eq!(direct.aspect_only, packed.aspect_only);
-    assert_eq!(
-        direct.aspect_only.get("//e:subject"),
-        Some(&vec![Arc::from("//tool:driver")])
-    );
-    assert_eq!(crate::resolve::rule_graph::compact("not json\n"), None);
-}
-
-#[test]
-fn a_truncated_compacted_answer_is_a_typed_failure() {
-    let raw = dx_testing::cli::graph_stdout(&[rule("//a:lib", &["//a:a.txt"], &[])]);
-    let mut packed = crate::resolve::rule_graph::compact(&raw).expect("compact");
-    packed.truncate(packed.len() - 2);
-    let answer = Answer {
-        code: Some(0i32),
-        stdout: packed,
-        argv: RefCell::new(Vec::new()),
-    };
-    assert!(matches!(
-        RuleGraph::load(Path::new("/w"), &answer, &[]),
-        Err(ResolveError::QueryFailed {
-            label: _label,
-            failure: _failure
-        })
-    ));
-}
-
-#[test]
 fn escaped_strings_and_odd_field_types_read_as_bazel_wrote_them() {
     let line = r#"{"type": "RULE", "rule": {
         "name": "//a:test", "ruleClass": "sh_test", "ruleClassKey": 4,

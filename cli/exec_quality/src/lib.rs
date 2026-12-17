@@ -54,8 +54,8 @@ use dx_plan::plan::{
 };
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::{
-    MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, bound_config_files, path_filter,
-    with_source_labels,
+    MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, ScopedSources,
+    bound_config_files, path_filter,
 };
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -761,12 +761,13 @@ fn run_quality_build(
 }
 
 pub(crate) fn quality_marks(
+    sources: &mut ScopedSources,
     targets: &[String],
     startup: &[String],
     workspace: &Path,
     runner: &dyn QueryRunner,
 ) -> Result<BTreeSet<String>, ResolveError> {
-    let scope = with_source_labels(targets, workspace, runner, startup)?;
+    let scope = sources.widen(targets, workspace, runner, startup)?;
     dx_adopt::consumer_quality_marks(workspace, &scope).map_err(|error| ResolveError::Config {
         message: error.to_string(),
     })

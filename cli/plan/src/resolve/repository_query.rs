@@ -3,7 +3,7 @@ use std::io;
 use std::path::Path;
 
 use super::selection::fetch_options;
-use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner, SeedRepos};
+use super::{CachedInfo, LazyGraphQuery, QueryResult, QueryRunner};
 use crate::args::BuildMode;
 use crate::plan;
 
@@ -67,21 +67,6 @@ impl QueryRunner for RepositoryOptionsQuery<'_> {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_query(&self.argv(argv), cwd)
     }
-
-    #[inline]
-    fn offer_graph(&self, graph: super::GraphLoader, repos: Option<SeedRepos>) {
-        self.inner.offer_graph(graph, repos);
-    }
-
-    #[inline]
-    fn served_graph(&self) -> Option<super::ServedGraph> {
-        self.inner.served_graph()
-    }
-
-    #[inline]
-    fn graph_timing(&self) -> Option<super::GraphTiming> {
-        self.inner.graph_timing()
-    }
 }
 
 #[must_use]
@@ -125,7 +110,7 @@ where
     Body: FnOnce(&dyn QueryRunner) -> R,
 {
     let info = CachedInfo::new(base);
-    let graph = PersistentGraphQuery::new(&info)
+    let graph = LazyGraphQuery::new(&info)
         .with_build_options(plan::build_mode_options(Some(build_mode), bazel_options));
     body(&RepositoryOptionsQuery::new(&graph, bazel_options))
 }
@@ -247,7 +232,7 @@ mod tests {
     }
 
     #[test]
-    fn the_analysis_stack_caches_per_repository_options() {
+    fn the_analysis_stack_asks_bazel_with_each_runs_repository_options() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-analysis-stack-");
         let root = scratch.path();
         dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
@@ -263,9 +248,24 @@ mod tests {
             })
         };
         assert_eq!(run(&["--package_path=a"]), b"one\n");
-        assert_eq!(run(&["--package_path=a"]), b"one\n");
-        assert_eq!(fake.calls().len(), 1, "same options reuse the cached graph");
-        assert_eq!(run(&["--package_path=b"]), b"two\n");
-        assert_eq!(fake.calls().len(), 2, "other options get their own graph");
+        assert_eq!(run(&["--package_path=a"]), b"two\n");
+        assert_eq!(run(&["--package_path=b"]), b"three\n");
+        let packages: Vec<Vec<String>> = fake
+            .calls()
+            .into_iter()
+            .map(|(call, _)| {
+                call.into_iter()
+                    .filter(|arg| arg.starts_with("--package_path="))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            packages,
+            [
+                strings(&["--package_path=a"]),
+                strings(&["--package_path=a"]),
+                strings(&["--package_path=b"]),
+            ]
+        );
     }
 }

@@ -3,7 +3,6 @@ use dx_process::SettinglessVerb;
 use std::io;
 use std::path::Path;
 
-use super::graph_cache::GraphCache;
 use super::rule_graph::host_fetch_argv;
 use super::{QueryFailure, QueryResult, QueryRunner, ResolveError, parse_owners};
 use std::io::Write;
@@ -50,7 +49,7 @@ pub fn run_label_query_file(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<Vec<String>, ResolveError> {
-    run_query_file(expression, label, workspace, runner, None, |file| {
+    run_query_file(expression, label, workspace, runner, |file| {
         let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
         argv.push(format!("--query_file={}", file.display()));
         Ok(argv)
@@ -146,20 +145,12 @@ pub(crate) fn run_query_file(
     label: &str,
     workspace: &Path,
     runner: &dyn QueryRunner,
-    cache: Option<&GraphCache>,
     build_argv: impl FnOnce(&Path) -> Result<Vec<String>, ResolveError>,
 ) -> Result<Vec<String>, ResolveError> {
-    if let Some(stdout) = cache.and_then(GraphCache::read) {
-        return parse_owners(&stdout, label);
-    }
     let file = write_query_file(expression, label)?;
     let argv = build_argv(file.path())?;
     let result = ResolveError::run(runner, &argv, workspace, label)?;
-    let owners = parse_owners(&result.stdout, label)?;
-    if let Some(graph_cache) = cache {
-        graph_cache.write(&result.stdout);
-    }
-    Ok(owners)
+    parse_owners(&result.stdout, label)
 }
 
 #[cfg(test)]

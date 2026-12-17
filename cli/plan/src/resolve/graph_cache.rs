@@ -203,6 +203,11 @@ fn link_entry(from: &Path, to: &Path, key: &str) {
 
 impl QueryRunner for PersistentGraphQuery<'_> {
     #[inline]
+    fn rc_files_loaded_by(&self, argv: &[String], cwd: &Path) -> Option<Vec<PathBuf>> {
+        self.inner.rc_files_loaded_by(argv, cwd)
+    }
+
+    #[inline]
     fn bazel_runs(&self) -> usize {
         self.inner.bazel_runs()
     }
@@ -1149,7 +1154,7 @@ pub(super) fn rc_probe(workspace: &Path, argv: &[String]) -> Option<Vec<String>>
     {
         return None;
     }
-    stamp_key::probe_argv(argv)
+    stamp_key::probe_argv(argv, "query")
 }
 
 pub(super) fn environment_line(

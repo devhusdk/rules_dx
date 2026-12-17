@@ -640,19 +640,35 @@ fn wrapped_repo() -> dx_test_scratch::TempDir {
     write(root, "tools/bazel", "exec bazel \"$@\"\n").unwrap();
     write(root, ".bazelrc", "build -c opt\n").unwrap();
     write(root, "test.rc", "test --test_output=errors\n").unwrap();
-    let (code, err, runs) = test_loading(root, &[".bazelrc"]);
+    let first = test_loading(root, &[".bazelrc"]);
     assert_eq!(
-        (code, runs),
+        (first.code, first.runs),
         (0i32, 1),
-        "the first run covers everything: {err}"
+        "the first run covers everything: {}",
+        first.err
     );
     dir
 }
 
-fn test_loading(root: &Path, loaded: &[&str]) -> (i32, String, usize) {
-    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+struct Wrapped {
+    code: i32,
+    err: String,
+    out: String,
+    probes: Vec<String>,
+    runs: usize,
+}
+
+const RERUN: &str = "Bazel loaded rc files the plan did not cover";
+
+fn test_loading(root: &Path, loaded: &[&str]) -> Wrapped {
+    run_wrapped(root, &["test", "--affected"], Some(loaded), loaded)
+}
+
+fn run_wrapped(root: &Path, words: &[&str], probed: Option<&[&str]>, loaded: &[&str]) -> Wrapped {
+    let invocation = args::parse(&cli::strings(words)).expect("parses");
     let graph = graph();
-    let query = GitRunner::new(&[&graph, "", "", "", "", "", "", "", ""]);
+    let mut query = GitRunner::new(&[&graph, "", "", "", "", "", "", "", ""]);
+    query.probed = probed.map(|rels| rels.iter().map(|rel| root.join(rel)).collect());
     let mut harness = Harness::new("wrapped-rc");
     let uri = write_bep_artifact(
         &harness,
@@ -691,32 +707,174 @@ fn test_loading(root: &Path, loaded: &[&str]) -> (i32, String, usize) {
         },
     );
     let runs = runner.build_argv.borrow().len();
-    (code, String::from_utf8(err).expect("utf8"), runs)
+    Wrapped {
+        code,
+        err: String::from_utf8(err).expect("utf8"),
+        out: String::from_utf8(out).expect("utf8"),
+        probes: query.probes.take(),
+        runs,
+    }
 }
 
 #[test]
-fn a_test_only_rc_file_reruns_the_whole_scope_once_and_then_widens_when_edited() {
+fn a_test_only_rc_file_the_probe_reports_widens_the_plan_until_a_run_records_it() {
     let dir = wrapped_repo();
     let root = dir.path();
-    let rerun = "Bazel loaded rc files the plan did not cover";
     let loaded = [".bazelrc", "test.rc"];
     write(root, "a/a.txt", "changed\n").unwrap();
     let first = test_loading(root, &loaded);
-    assert_eq!((first.0, first.2), (0i32, 2), "{}", first.1);
-    assert!(first.1.contains(rerun), "{}", first.1);
+    assert_eq!((first.code, first.runs), (0i32, 1), "{}", first.err);
+    assert_eq!(first.probes, ["test"]);
+    assert!(
+        first.err.contains("the rc files it loads changed"),
+        "{}",
+        first.err
+    );
+    assert!(!first.err.contains(RERUN), "{}", first.err);
     write(root, "a/b.txt", "changed\n").unwrap();
     let covered = test_loading(root, &loaded);
-    assert_eq!((covered.0, covered.2), (0i32, 1), "{}", covered.1);
-    assert!(!covered.1.contains(rerun), "{}", covered.1);
+    assert_eq!((covered.code, covered.runs), (0i32, 1), "{}", covered.err);
+    assert!(!covered.err.contains("widened"), "{}", covered.err);
     write(root, "test.rc", "test --test_output=all\n").unwrap();
     let edited = test_loading(root, &loaded);
-    assert_eq!((edited.0, edited.2), (0i32, 1), "{}", edited.1);
+    assert_eq!((edited.code, edited.runs), (0i32, 1), "{}", edited.err);
     assert!(
-        edited.1.contains("the rc files it loads changed"),
+        edited.err.contains("the rc files it loads changed"),
         "{}",
-        edited.1
+        edited.err
     );
-    assert!(!edited.1.contains(rerun), "{}", edited.1);
+}
+
+#[test]
+fn an_empty_plan_still_runs_everything_when_the_probe_reports_a_new_rc_file() {
+    let dir = wrapped_repo();
+    let root = dir.path();
+    let widened = test_loading(root, &[".bazelrc", "test.rc"]);
+    assert_eq!((widened.code, widened.runs), (0i32, 1), "{}", widened.err);
+    assert!(
+        widened.err.contains("the rc files it loads changed"),
+        "{}",
+        widened.err
+    );
+    let unchanged = test_loading(root, &[".bazelrc", "test.rc"]);
+    assert_eq!(
+        (unchanged.code, unchanged.runs),
+        (0i32, 0),
+        "{}",
+        unchanged.err
+    );
+    assert!(
+        unchanged.out.contains("no affected targets"),
+        "{}",
+        unchanged.out
+    );
+}
+
+#[test]
+fn a_plan_only_listing_covers_the_rc_files_the_probe_reports() {
+    let dir = wrapped_repo();
+    let root = dir.path();
+    let loaded = [".bazelrc", "test.rc"];
+    let words = ["test", "--affected", "--plan-only"];
+    let listed = run_wrapped(root, &words, Some(&loaded), &loaded);
+    assert_eq!((listed.code, listed.runs), (0i32, 0), "{}", listed.err);
+    assert!(listed.out.contains("//a:t"), "{}", listed.out);
+    let again = run_wrapped(root, &words, Some(&loaded), &loaded);
+    assert!(
+        again.out.contains("//a:t"),
+        "plan-only saves nothing: {}",
+        again.out
+    );
+    let unchanged = run_wrapped(root, &words, Some(&[".bazelrc"]), &[".bazelrc"]);
+    assert!(
+        unchanged.out.contains("//a:t"),
+        "the record keeps test.rc: {}",
+        unchanged.out
+    );
+}
+
+#[test]
+fn a_wrapper_that_bazel_does_not_report_on_runs_everything() {
+    let dir = wrapped_repo();
+    let root = dir.path();
+    let unreported = run_wrapped(root, &["test", "--affected"], None, &[".bazelrc"]);
+    assert_eq!(
+        (unreported.code, unreported.runs),
+        (0i32, 1),
+        "{}",
+        unreported.err
+    );
+    assert!(
+        unreported.err.contains("rc files are not recorded yet"),
+        "{}",
+        unreported.err
+    );
+}
+
+#[test]
+fn check_probes_every_verb_it_runs() {
+    let dir = wrapped_repo();
+    let root = dir.path();
+    for (words, verbs) in [
+        (
+            &["check", "--affected", "--plan-only"][..],
+            &["build", "test"][..],
+        ),
+        (
+            &["check", "--affected", "--plan-only", "--coverage"][..],
+            &["build", "test", "coverage"][..],
+        ),
+        (&["build", "--affected", "--plan-only"][..], &["build"][..]),
+    ] {
+        let probed = run_wrapped(root, words, Some(&[".bazelrc"]), &[".bazelrc"]);
+        assert_eq!(probed.probes, verbs, "{words:?}: {}", probed.err);
+    }
+}
+
+#[test]
+fn a_run_that_loads_an_rc_file_the_probe_missed_reruns_the_whole_scope_once() {
+    let dir = wrapped_repo();
+    let root = dir.path();
+    write(root, "a/a.txt", "changed\n").unwrap();
+    let rerun = run_wrapped(
+        root,
+        &["test", "--affected"],
+        Some(&[".bazelrc"]),
+        &[".bazelrc", "test.rc"],
+    );
+    assert_eq!((rerun.code, rerun.runs), (0i32, 2), "{}", rerun.err);
+    assert!(rerun.err.contains(RERUN), "{}", rerun.err);
+    write(root, "a/b.txt", "changed\n").unwrap();
+    let covered = test_loading(root, &[".bazelrc", "test.rc"]);
+    assert_eq!((covered.code, covered.runs), (0i32, 1), "{}", covered.err);
+}
+
+#[test]
+fn a_json_rerun_prints_one_event_stream() {
+    let dir = wrapped_repo();
+    let root = dir.path();
+    write(root, "a/a.txt", "changed\n").unwrap();
+    let rerun = run_wrapped(
+        root,
+        &["test", "--affected", "--output=json"],
+        Some(&[".bazelrc"]),
+        &[".bazelrc", "test.rc"],
+    );
+    assert_eq!((rerun.code, rerun.runs), (0i32, 2), "{}", rerun.err);
+    let events: Vec<Value> = rerun
+        .out
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("json line"))
+        .collect();
+    let named = |name: &str| events.iter().filter(|event| event["event"] == name).count();
+    assert_eq!(
+        (named("command_started"), named("command_finished")),
+        (1, 1),
+        "{}",
+        rerun.out
+    );
+    assert!(events[0]["affected"].is_object(), "{}", rerun.out);
+    assert_eq!(events.last().expect("events")["event"], "command_finished");
 }
 
 #[test]
@@ -724,6 +882,7 @@ fn a_run_that_loads_only_recorded_rc_files_runs_once() {
     let dir = wrapped_repo();
     let root = dir.path();
     write(root, "a/a.txt", "changed\n").unwrap();
-    let (code, err, runs) = test_loading(root, &[".bazelrc"]);
-    assert_eq!((code, runs), (0i32, 1), "{err}");
+    let narrow = test_loading(root, &[".bazelrc"]);
+    assert_eq!((narrow.code, narrow.runs), (0i32, 1), "{}", narrow.err);
+    assert!(!narrow.err.contains(RERUN), "{}", narrow.err);
 }

@@ -24,6 +24,10 @@ const LEDGER_LOCK_WAIT: Duration = Duration::from_secs(30);
 
 const EMPTY_QUERY: &str = "set()";
 
+pub const QUERY_VERBS: [&str; 2] = ["query", "cquery"];
+
+pub const PROBED_VERBS: [&str; 4] = ["build", "test", "coverage", "fetch"];
+
 static OBSERVED: Mutex<BTreeMap<PathBuf, BTreeSet<String>>> = Mutex::new(BTreeMap::new());
 
 const DX_VARS: [&str; 6] = [
@@ -261,13 +265,22 @@ pub fn observed(workspace: &Path) -> Option<String> {
 
 #[inline]
 #[must_use]
-pub fn probe_argv(argv: &[String]) -> Option<Vec<String>> {
+pub fn probe_argv(argv: &[String], verb: &str) -> Option<Vec<String>> {
     let program = argv.first()?;
+    let options: &[&str] = match verb {
+        "query" => &[EMPTY_QUERY],
+        "fetch" => &["--repo=@bazel_tools"],
+        _ => &["--nobuild", "--noallow_analysis_cache_discard"],
+    };
     Some(
         iter::once(program)
             .chain(startup_of(argv))
             .cloned()
-            .chain([String::from("query"), String::from(EMPTY_QUERY)])
+            .chain(
+                iter::once(verb)
+                    .chain(options.iter().copied())
+                    .map(String::from),
+            )
             .collect(),
     )
 }
@@ -307,9 +320,9 @@ pub fn record_rc_sources(workspace: &Path, host: &Host, sources: &[PathBuf]) -> 
 
 #[inline]
 #[must_use]
-pub fn recorded_argv(argv: &[String], bep: &Path) -> Option<Vec<String>> {
+pub fn recorded_argv(argv: &[String], bep: &Path, verbs: &[&str]) -> Option<Vec<String>> {
     let verb = startup_of(argv).len().checked_add(1)?;
-    if !matches!(argv.get(verb)?.as_str(), "query" | "cquery")
+    if !verbs.contains(&argv.get(verb)?.as_str())
         || argv.iter().any(|arg| arg.starts_with("--build_event"))
     {
         return None;
@@ -835,18 +848,44 @@ mod tests {
 
     #[test]
     fn a_probe_keeps_the_program_and_startup_options_and_queries_nothing() {
-        let probe = probe_argv(&argv_of(&[
+        let argv = argv_of(&[
             "bazel",
             "--bazelrc=ci.rc",
             "cquery",
             "--keep_going",
             "//...",
-        ]));
+        ]);
         assert_eq!(
-            probe,
+            probe_argv(&argv, "query"),
             Some(argv_of(&["bazel", "--bazelrc=ci.rc", "query", "set()"]))
         );
-        assert_eq!(probe_argv(&[]), None);
+        assert_eq!(probe_argv(&[], "query"), None);
+    }
+
+    #[test]
+    fn a_verb_probe_loads_the_rc_files_of_the_verb_and_builds_nothing() {
+        let argv = argv_of(&["bazel", "--bazelrc=ci.rc", "query", "//..."]);
+        for verb in ["build", "test", "coverage"] {
+            assert_eq!(
+                probe_argv(&argv, verb),
+                Some(argv_of(&[
+                    "bazel",
+                    "--bazelrc=ci.rc",
+                    verb,
+                    "--nobuild",
+                    "--noallow_analysis_cache_discard",
+                ]))
+            );
+        }
+        assert_eq!(
+            probe_argv(&argv, "fetch"),
+            Some(argv_of(&[
+                "bazel",
+                "--bazelrc=ci.rc",
+                "fetch",
+                "--repo=@bazel_tools"
+            ]))
+        );
     }
 
     #[test]
@@ -900,12 +939,13 @@ mod tests {
     }
 
     #[test]
-    fn query_and_cquery_write_their_build_event_file() {
+    fn queries_and_probed_verbs_write_their_build_event_file() {
         let bep = Path::new("/t/bep");
         assert_eq!(
             recorded_argv(
                 &argv_of(&["bazel", "--output_base=/o", "cquery", "--a", "--", "//x"]),
-                bep
+                bep,
+                &QUERY_VERBS
             ),
             Some(argv_of(&[
                 "bazel",
@@ -918,7 +958,7 @@ mod tests {
             ]))
         );
         assert_eq!(
-            recorded_argv(&argv_of(&["bazel", "query", "//x"]), bep),
+            recorded_argv(&argv_of(&["bazel", "query", "//x"]), bep, &QUERY_VERBS),
             Some(argv_of(&[
                 "bazel",
                 "query",
@@ -926,13 +966,33 @@ mod tests {
                 "//x"
             ]))
         );
+        for verb in PROBED_VERBS {
+            assert_eq!(
+                recorded_argv(&argv_of(&["bazel", verb, "--nobuild"]), bep, &PROBED_VERBS),
+                Some(argv_of(&[
+                    "bazel",
+                    verb,
+                    "--build_event_binary_file=/t/bep",
+                    "--nobuild"
+                ]))
+            );
+        }
+        assert_eq!(
+            recorded_argv(&argv_of(&["bazel", "build", "//x"]), bep, &QUERY_VERBS),
+            None
+        );
         for words in [
+            &["bazel", "run", "//x"][..],
             &["bazel", "info", "output_base"][..],
             &["bazel", "mod", "graph"][..],
             &["bazel", "query", "--build_event_json_file=/j", "//x"][..],
             &["bazel"][..],
         ] {
-            assert_eq!(recorded_argv(&argv_of(words), bep), None, "{words:?}");
+            assert_eq!(
+                recorded_argv(&argv_of(words), bep, &QUERY_VERBS),
+                None,
+                "{words:?}"
+            );
         }
     }
 }

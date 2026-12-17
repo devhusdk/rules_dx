@@ -37,6 +37,11 @@ impl<'a> MemoizedGraphQuery<'a> {
 
 impl QueryRunner for MemoizedGraphQuery<'_> {
     #[inline]
+    fn rc_files_loaded_by(&self, argv: &[String], cwd: &Path) -> Option<Vec<PathBuf>> {
+        self.inner.rc_files_loaded_by(argv, cwd)
+    }
+
+    #[inline]
     fn bazel_runs(&self) -> usize {
         self.inner.bazel_runs()
     }

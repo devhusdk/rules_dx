@@ -32,8 +32,8 @@ pub use changed::{
     AffectedSelection, AspectWidening, Baseline, BaselineStore, Comparison, LocalBaselineStore,
     ModuleInputCache, ModuleState, RcState, RepoDigests, WidenedScope, baseline_id, baseline_key,
     changed_repos, compare, git_exit_detail, head_state, merge_base, missing_base_shallow_error,
-    repo_digests, resolve_affected, resolve_changed_repos, seed_repos, settle_wrapper,
-    shallow_clone,
+    probe_wrapper, repo_digests, resolve_affected, resolve_changed_repos, seed_repos,
+    settle_wrapper, shallow_clone,
 };
 pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, owners_in_graph, parse_owners,

@@ -28,13 +28,13 @@ use dx_plan::resolve::changed::unverified::{
 use dx_plan::resolve::{
     Baseline, BaselineStore as _, Comparison, GraphTiming, ModuleInputCache, QueryRunner,
     RuleGraph, baseline_id, baseline_key, compare, exclude, head_state, package_group_digests,
-    resolve, seed_repos, settle_wrapper,
+    probe_wrapper, resolve, seed_repos, settle_wrapper,
 };
 use dx_process::rc::BazelRcPolicy;
 use model::{
     AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, WHY_LINES_SHOWN, Why, resolving_line,
 };
-use observed::Observed;
+use observed::{Observed, Withheld};
 use scope::{Changes, Scoping, plan};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -124,6 +124,17 @@ fn report(
     }
 }
 
+fn probed_verbs(invocation: &Invocation) -> &'static [&'static str] {
+    match invocation.command {
+        Command::Test => &["test"],
+        Command::Coverage => &["coverage"],
+        Command::Fetch => &["fetch"],
+        Command::Check if invocation.coverage => &["build", "test", "coverage"],
+        Command::Check => &["build", "test"],
+        _ => &["build"],
+    }
+}
+
 fn resolve_plan(
     invocation: &Invocation,
     workspace: &Path,
@@ -143,13 +154,25 @@ fn resolve_plan(
     });
     let previous = stored.as_ref().ok().and_then(Option::as_ref);
     let module_inputs = ModuleInputCache::new(workspace);
+    let reported = probe_wrapper(
+        workspace,
+        query_runner,
+        &invocation.bazel_startup_options,
+        probed_verbs(invocation),
+    );
     let head = head_state(
         workspace,
         query_runner,
         &invocation.bazel_startup_options,
         previous.map(|entry| &entry.1),
         &module_inputs,
-    );
+    )
+    .map(|mut head| {
+        if !reported {
+            head.rc.wrapper = Some(String::new());
+        }
+        head
+    });
     let base = previous.map_or_else(|| "none".to_owned(), |entry| entry.0.clone());
     if text {
         dx_output::write_stderr(err, format_args!("{}\n", resolving_line(&base)));
@@ -640,7 +663,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     next.affected = false;
     let full = next.clone();
     let mut pending = pending;
-    let (code, record) = if invocation.command == Command::Deploy {
+    let (code, record, finished) = if invocation.command == Command::Deploy {
         let mut code = 0i32;
         let mut record = RunRecord::default();
         for label in &plan.targets {
@@ -667,7 +690,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 code = step;
             }
         }
-        (code, record)
+        (code, record, Vec::new())
     } else if invocation.output != OutputMode::Json {
         scope_handoff(&mut next, &plan, commits_base, workspace, query_runner);
         let code = execute(
@@ -688,10 +711,11 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 edit_commit_json,
             },
         );
-        (code, passed_in(RunRecord::default(), actions))
+        (code, passed_in(RunRecord::default(), actions), Vec::new())
     } else {
         scope_handoff(&mut next, &plan, commits_base, workspace, query_runner);
-        let mut observed = Observed::new(&mut *out);
+        let mut withheld = Withheld::new(&mut *out, Some("command_finished"));
+        let mut observed = Observed::new(&mut withheld);
         let mut injector = InjectAffected::new(&mut observed, plan.json(invocation.command));
         let code = execute(
             &next,
@@ -712,13 +736,19 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
             },
         );
         let code = exit_after_finish(code, injector.finish());
-        (code, passed_in(observed.into_record(), actions))
+        let record = passed_in(observed.into_record(), actions);
+        match withheld.into_held() {
+            Ok(finished) => (code, record, finished),
+            Err(error) => (exit_after_finish(code, Err(error)), record, Vec::new()),
+        }
     };
     let Err(now) = settled(workspace, pending.as_ref(), actions) else {
+        let code = exit_after_finish(code, out.write_all(&finished));
         save_baseline(code, pending, &record, err);
         return code;
     };
     if code != 0i32 || plan.whole_repo {
+        let code = exit_after_finish(code, out.write_all(&finished));
         if code == 0i32 {
             adopt_wrapper(pending.as_mut(), now);
         }
@@ -731,6 +761,8 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
             "dx: affected: Bazel loaded rc files the plan did not cover; running the whole scope\n"
         ),
     );
+    let json = invocation.output == OutputMode::Json;
+    let mut rest = Withheld::new(out, json.then_some("command_started"));
     let full_code = execute(
         &full,
         Env {
@@ -740,7 +772,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
             temp_dir,
             pid,
             nonce,
-            out,
+            out: &mut rest,
             err: &mut *err,
             ci,
             audit_today,
@@ -749,6 +781,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
             edit_commit_json,
         },
     );
+    let full_code = exit_after_finish(full_code, rest.into_held().map(drop));
     let record = passed_in(record, actions);
     if let Err(covered) = settled(workspace, pending.as_ref(), actions)
         && full_code == 0i32

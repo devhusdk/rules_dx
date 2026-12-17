@@ -174,6 +174,12 @@ impl QueryRunner for BinaryQueryRunner {
             stderr,
         })
     }
+
+    fn rc_files_loaded_by(&self, argv: &[String], cwd: &Path) -> Option<Vec<PathBuf>> {
+        let recording = RcRecording::probe(argv, cwd, &self.run_dir)?;
+        drop(self.run_query(recording.argv(), cwd));
+        recording.sources()
+    }
 }
 
 fn query_label(argv: &[String]) -> String {

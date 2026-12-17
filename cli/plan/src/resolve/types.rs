@@ -213,6 +213,11 @@ pub trait QueryRunner {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult>;
 
     #[inline]
+    fn rc_files_loaded_by(&self, _argv: &[String], _cwd: &Path) -> Option<Vec<PathBuf>> {
+        None
+    }
+
+    #[inline]
     fn offer_graph(&self, _graph: GraphLoader, _repos: Option<SeedRepos>) {}
 
     #[inline]

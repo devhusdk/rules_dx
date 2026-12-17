@@ -686,6 +686,26 @@ fn rc_state(workspace: &Path, startup_options: &[String]) -> RcState {
 }
 
 #[inline]
+#[must_use]
+pub fn probe_wrapper(
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+    verbs: &[&str],
+) -> bool {
+    let host = Host::current();
+    if stamp_key::wrappers(workspace, &host).is_empty() {
+        return true;
+    }
+    let head = dx_process::settingless_argv(dx_process::SettinglessVerb::Query, startup_options);
+    verbs.iter().all(|verb| {
+        stamp_key::probe_argv(&head, verb)
+            .and_then(|argv| runner.rc_files_loaded_by(&argv, workspace))
+            .is_some_and(|sources| stamp_key::record_rc_sources(workspace, &host, &sources).is_ok())
+    })
+}
+
+#[inline]
 pub fn settle_wrapper(
     workspace: &Path,
     rc: &RcState,

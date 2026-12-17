@@ -16,6 +16,16 @@ impl RcRecording {
     #[inline]
     #[must_use]
     pub fn start(argv: &[String], workspace: &Path, run_dir: &Path) -> Option<Self> {
+        Self::of(argv, workspace, run_dir, &stamp_key::QUERY_VERBS)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn probe(argv: &[String], workspace: &Path, run_dir: &Path) -> Option<Self> {
+        Self::of(argv, workspace, run_dir, &stamp_key::PROBED_VERBS)
+    }
+
+    fn of(argv: &[String], workspace: &Path, run_dir: &Path, verbs: &[&str]) -> Option<Self> {
         if stamp_key::wrappers(workspace, &Host::current()).is_empty() {
             return None;
         }
@@ -23,7 +33,7 @@ impl RcRecording {
             .prefix("dx-bep-")
             .tempdir_in(run_dir)
             .ok()?;
-        let argv = stamp_key::recorded_argv(argv, &dir.path().join(BEP))?;
+        let argv = stamp_key::recorded_argv(argv, &dir.path().join(BEP), verbs)?;
         Some(Self { argv, dir })
     }
 
@@ -35,10 +45,7 @@ impl RcRecording {
 
     #[inline]
     pub fn finish(self, workspace: &Path) {
-        let sources: Option<Vec<PathBuf>> = File::open(self.dir.path().join(BEP))
-            .ok()
-            .and_then(|file| dx_bep::rc_sources(BufReader::new(file)).ok().flatten());
-        if let Some(sources) = sources {
+        if let Some(sources) = self.sources() {
             stamp_key::observe(workspace, &sources);
             drop(stamp_key::record_rc_sources(
                 workspace,
@@ -46,6 +53,13 @@ impl RcRecording {
                 &sources,
             ));
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn sources(self) -> Option<Vec<PathBuf>> {
+        let file = File::open(self.dir.path().join(BEP)).ok()?;
+        dx_bep::rc_sources(BufReader::new(file)).ok().flatten()
     }
 }
 
@@ -92,6 +106,38 @@ mod tests {
         assert_eq!(
             files,
             vec![workspace.join("tools/bazel"), workspace.join("ci.rc")]
+        );
+    }
+
+    #[test]
+    fn a_verb_probe_reports_the_rc_files_without_recording_them() {
+        let scratch = dx_test_scratch::tempdir("dx-rc-probe-");
+        let workspace = scratch.path();
+        write(workspace, "tools/bazel", "x\n").unwrap();
+        write(workspace, "test.rc", "test -c opt\n").unwrap();
+        let query = strings(&["bazel", "query", "set()"]);
+        assert!(RcRecording::probe(&query, workspace, scratch.path()).is_none());
+        let argv = strings(&["bazel", "test", "--nobuild"]);
+        let probe = RcRecording::probe(&argv, workspace, scratch.path()).expect("wrapped");
+        let bep = probe.dir.path().join(BEP);
+        assert_eq!(
+            probe.argv(),
+            strings(&[
+                "bazel",
+                "test",
+                &format!("--build_event_binary_file={}", bep.display()),
+                "--nobuild",
+            ])
+        );
+        let line = format!(
+            r#"{{"id":{{"unstructuredCommandLine":{{}}}},"unstructuredCommandLine":{{"args":["bazel","--rc_source=client","--rc_source={}","test"]}}}}"#,
+            workspace.join("test.rc").display()
+        );
+        std::fs::write(&bep, dx_bep_testing::encode_stream(&line).unwrap()).unwrap();
+        assert_eq!(probe.sources(), Some(vec![workspace.join("test.rc")]));
+        assert_eq!(
+            stamp_key::wrapped(workspace, &Host::current()),
+            stamp_key::Wrapped::Unrecorded
         );
     }
 }

@@ -45,6 +45,8 @@ struct GitRunner {
     bazel: RefCell<Vec<String>>,
     expressions: RefCell<Vec<String>>,
     base_repos: String,
+    probed: Option<Vec<PathBuf>>,
+    probes: RefCell<Vec<String>>,
     repos: String,
 }
 
@@ -54,6 +56,8 @@ impl GitRunner {
             bazel: RefCell::new(answers.iter().map(ToString::to_string).collect()),
             expressions: RefCell::new(Vec::new()),
             base_repos: BAZEL_TOOLS.to_owned(),
+            probed: None,
+            probes: RefCell::new(Vec::new()),
             repos: BAZEL_TOOLS.to_owned(),
         }
     }
@@ -95,6 +99,12 @@ impl QueryRunner for GitRunner {
             stderr: Vec::new(),
             stdout: Vec::new(),
         })
+    }
+
+    fn rc_files_loaded_by(&self, argv: &[String], _cwd: &Path) -> Option<Vec<PathBuf>> {
+        let verb = argv.iter().skip(1).find(|arg| !arg.starts_with('-'))?;
+        self.probes.borrow_mut().push(verb.clone());
+        self.probed.clone()
     }
 
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {

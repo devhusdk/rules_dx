@@ -43,6 +43,8 @@ Changes are the files whose content differs from the baseline: the tree of the l
 
 The first run, a run with no baseline, and a run where dx cannot read the tree or the repos, run everything: `whole_repo` is true and the reason names why.
 
+In a workspace with a `tools/bazel` wrapper, dx first runs each Bazel command the plan is for through the wrapper without building, such as `bazel test --nobuild`, and records the rc files Bazel reports loading. `deploy` runs `bazel build` for this. When one of those files changed since the baseline, or Bazel reports none, the plan selects every target. When a run then loads an rc file the plan did not cover, dx runs the whole scope again, and `--output=json` prints one `command_started` and one `command_finished` for both runs.
+
 Each changed file maps to the targets that use it as an input, then to their reverse dependencies in `//...`: the targets that depend on them. Every phase leaves out targets tagged `manual`, as `//...` does, unless you name the target on the command line. Their non-`manual` dependents stay selected. A file no target uses, such as a README that no `srcs` or `glob` names, selects nothing. A new file that a `glob` picks up selects the target that uses the glob.
 
 - `format` and the format phase of `check` keep only the targets that read a changed file: the rules that own it, the rules that use a `filegroup` or `genrule` that owns it or a file such a rule generates, and the rules that take one of those, or an `alias` of one, as `crate`, `upstream`, `beam`, `dx_tfm_variants`, or `aspect_hints`, such as a Rust test of a library.

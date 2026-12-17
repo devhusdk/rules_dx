@@ -1,95 +1,30 @@
 Upstream: none
 
 diff --git a/cc/private/compile/BUILD b/cc/private/compile/BUILD
-index c8e69b1..c50ef50 100644
+index c8e69b1..08738ea 100644
 --- a/cc/private/compile/BUILD
 +++ b/cc/private/compile/BUILD
-@@ -49,11 +49,14 @@ bzl_library(
-     name = "cc_compilation_helper",
-     srcs = ["cc_compilation_helper.bzl"],
-     deps = [
-+        "//cc:action_names",
-         "//cc/common:cc_helper_internal",
-         "//cc/common:feature_names",
+@@ -54,6 +54,7 @@ bzl_library(
          "//cc/common:semantics",
          "//cc/private:cc_info",
          "//cc/private:cc_internal",
-+        "//cc/private/rules_impl:native_cc_common",
 +        "@bazel_features//:features",
          "@bazel_skylib//lib:paths",
      ],
  )
 diff --git a/cc/private/compile/cc_compilation_helper.bzl b/cc/private/compile/cc_compilation_helper.bzl
-index 0ef544b..cb7a00e 100644
+index 0ef544b..f91d776 100644
 --- a/cc/private/compile/cc_compilation_helper.bzl
 +++ b/cc/private/compile/cc_compilation_helper.bzl
-@@ -13,7 +13,9 @@
+@@ -13,6 +13,7 @@
  # limitations under the License.
  """Compilation helper for C++ rules."""
  
 +load("@bazel_features//:features.bzl", "bazel_features")
  load("@bazel_skylib//lib:paths.bzl", "paths")
-+load("//cc:action_names.bzl", "ACTION_NAMES")
  load(
      "//cc/common:cc_helper_internal.bzl",
-     "get_relative_path",
-@@ -24,6 +26,7 @@ load("//cc/common:feature_names.bzl", "feature_names")
- load("//cc/common:semantics.bzl", "STRIP_INCLUDE_PREFIX_APPLIES_TO_TEXTUAL_HEADERS", "USE_EXEC_ROOT_FOR_VIRTUAL_INCLUDES_SYMLINKS")
- load("//cc/private:cc_info.bzl", "create_compilation_context", "create_module_map", "get_module_map_name", "module_map_name_for_label")
- load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
-+load("//cc/private/rules_impl:native_cc_common.bzl", _cc_common_internal = "native_cc_common")
- 
- _VIRTUAL_INCLUDES_DIR = "_virtual_includes"
- 
-@@ -355,6 +358,47 @@ def _module_map_struct_to_module_map_content(parameters, tree_expander):
- 
-     return lines
- 
-+# The compiles of a target and of the targets that depend on it read its module map, which names
-+# headers by the paths those compiles see. A path mapped module map names generated headers by
-+# paths that only exist for path mapped compiles, so it is path mapped exactly when every compile
-+# that can read it is.
-+_MODULE_MAP_READING_ACTIONS = [
-+    ACTION_NAMES.assemble,
-+    ACTION_NAMES.preprocess_assemble,
-+    ACTION_NAMES.c_compile,
-+    ACTION_NAMES.cpp_compile,
-+    ACTION_NAMES.objc_compile,
-+    ACTION_NAMES.objcpp_compile,
-+]
-+
-+# Toolchains often enable these actions without running them, so they only read module maps when
-+# the feature that runs them is enabled.
-+_MODULE_MAP_READING_ACTIONS_BY_FEATURE = {
-+    feature_names.PARSE_HEADERS: [ACTION_NAMES.cpp_header_parsing],
-+    feature_names.HEADER_MODULES: [ACTION_NAMES.cpp_module_compile],
-+    feature_names.CPP_MODULES: [ACTION_NAMES.cpp20_module_compile, ACTION_NAMES.cpp_module_deps_scanning],
-+}
-+
-+def _module_map_execution_requirements(feature_configuration):
-+    action_names = list(_MODULE_MAP_READING_ACTIONS)
-+    for feature, feature_action_names in _MODULE_MAP_READING_ACTIONS_BY_FEATURE.items():
-+        if feature_configuration.is_enabled(feature):
-+            action_names.extend(feature_action_names)
-+    readers = [
-+        action_name
-+        for action_name in action_names
-+        if _cc_common_internal.action_is_enabled(feature_configuration = feature_configuration, action_name = action_name)
-+    ]
-+    if readers and all([
-+        "supports-path-mapping" in _cc_common_internal.get_execution_requirements(
-+            feature_configuration = feature_configuration,
-+            action_name = action_name,
-+        )
-+        for action_name in readers
-+    ]):
-+        return {"supports-path-mapping": ""}
-+    return {}
-+
- def _create_module_map_action(
-         actions,
-         module_map,
-@@ -368,7 +412,8 @@ def _create_module_map_action(
+@@ -368,7 +369,8 @@ def _create_module_map_action(
          compiled_module,
          module_map_home_is_cwd,
          generate_submodules,
@@ -99,7 +34,7 @@ index 0ef544b..cb7a00e 100644
      content = actions.args()
      content.set_param_file_format("multiline")
      segments_to_exec_path = module_map.file.path.count("/")
-@@ -404,7 +449,10 @@ def _create_module_map_action(
+@@ -404,7 +406,10 @@ def _create_module_map_action(
      tree_artifacts += [h for h in public_textual_headers if h.is_directory]
      content.add_all(tree_artifacts, map_each = lambda x: None, allow_closure = True)
  
@@ -111,11 +46,131 @@ index 0ef544b..cb7a00e 100644
  
  def _init_cc_compilation_context(
          # DO NOT use ctx, this is a temporary placeholder
-@@ -608,6 +656,7 @@ def _init_cc_compilation_context(
+@@ -426,6 +431,7 @@ def _init_cc_compilation_context(
+         strip_include_prefix,
+         non_module_map_headers,
+         cc_toolchain_compilation_context,
++        module_map_execution_requirements,
+         defines,
+         local_defines,
+         public_textual_headers,
+@@ -608,6 +614,7 @@ def _init_cc_compilation_context(
                  module_map_home_is_cwd = feature_configuration.is_enabled(feature_names.MODULE_MAP_HOME_CWD),
                  generate_submodules = feature_configuration.is_enabled(feature_names.GENERATE_SUBMODULES),
                  extern_dependencies = not feature_configuration.is_enabled(feature_names.MODULE_MAP_WITHOUT_EXTERN_MODULE),
-+                execution_requirements = _module_map_execution_requirements(feature_configuration),
++                execution_requirements = module_map_execution_requirements,
              )
  
          if generates_pic_header_module:
+diff --git a/cc/private/compile/compile.bzl b/cc/private/compile/compile.bzl
+index 2643b2a..1718391 100644
+--- a/cc/private/compile/compile.bzl
++++ b/cc/private/compile/compile.bzl
+@@ -306,6 +306,7 @@ def compile(
+         strip_include_prefix = strip_include_prefix,
+         non_module_map_headers = [],
+         cc_toolchain_compilation_context = None if cc_toolchain == None else cc_toolchain._cc_info.compilation_context,
++        module_map_execution_requirements = {} if cc_toolchain == None else cc_toolchain._module_map_execution_requirements,
+         defines = defines,
+         local_defines = local_defines,
+         public_textual_headers = textual_hdrs_list,
+diff --git a/cc/private/rules_impl/BUILD b/cc/private/rules_impl/BUILD
+index feabdfb..dac6c17 100644
+--- a/cc/private/rules_impl/BUILD
++++ b/cc/private/rules_impl/BUILD
+@@ -135,7 +135,10 @@ alias(
+ bzl_library(
+     name = "cc_toolchain_info",
+     srcs = ["cc_toolchain_info.bzl"],
+-    deps = ["//cc/common:feature_names"],
++    deps = [
++        "//cc:action_names",
++        "//cc/common:feature_names",
++    ],
+ )
+ 
+ alias(
+diff --git a/cc/private/rules_impl/cc_toolchain_info.bzl b/cc/private/rules_impl/cc_toolchain_info.bzl
+index ff7e6cc..f7cc255 100644
+--- a/cc/private/rules_impl/cc_toolchain_info.bzl
++++ b/cc/private/rules_impl/cc_toolchain_info.bzl
+@@ -15,6 +15,7 @@
+ Definition of CcToolchainInfo provider.
+ """
+ 
++load("//cc:action_names.bzl", "ACTION_NAMES")
+ load("//cc/common:feature_names.bzl", "feature_names")
+ 
+ visibility(["//cc/..."])
+@@ -42,6 +43,55 @@ def _dynamic_runtime_lib(dynamic_runtime_lib):
+ 
+     return dynamic_runtime_lib_func
+ 
++# The compile actions that rules_cc creates with a compilation context, so with the module maps of
++# the target and of its dependencies as inputs. Actions in the dict are only created when the
++# feature they are keyed under is enabled.
++_MODULE_MAP_READING_ACTIONS = [
++    ACTION_NAMES.assemble,
++    ACTION_NAMES.preprocess_assemble,
++    ACTION_NAMES.c_compile,
++    ACTION_NAMES.cpp_compile,
++    ACTION_NAMES.objc_compile,
++    ACTION_NAMES.objcpp_compile,
++    ACTION_NAMES.clif_match,
++]
++_MODULE_MAP_READING_ACTIONS_BY_FEATURE = {
++    feature_names.PARSE_HEADERS: [ACTION_NAMES.cpp_header_parsing],
++    feature_names.HEADER_MODULES: [ACTION_NAMES.cpp_module_compile],
++    feature_names.HEADER_MODULE_CODEGEN: [ACTION_NAMES.cpp_module_codegen],
++    feature_names.CPP_MODULES: [
++        ACTION_NAMES.cpp20_module_compile,
++        ACTION_NAMES.cpp20_module_codegen,
++        ACTION_NAMES.cpp_module_deps_scanning,
++    ],
++}
++
++def _module_map_execution_requirements(toolchain_config_info):
++    """Returns the execution requirements of the actions that write module maps.
++
++    A module map is read by the compiles of its target and of every target that depends on it,
++    each with its own features, and names headers by the paths those compiles see. A path mapped
++    module map names generated files by paths that only exist for path mapped compiles, and an
++    unmapped one by paths that only exist for unmapped compiles. So module maps are path mapped
++    only when every tool of every compile action of the toolchain that can read one is path
++    mapped, whichever features a target enables. A feature the toolchain does not declare can
++    never be enabled, so the actions it gates are left out.
++    """
++    declared_features = set([feature.name for feature in toolchain_config_info._features_DO_NOT_USE])
++    reading_actions = set(_MODULE_MAP_READING_ACTIONS)
++    for feature, action_names in _MODULE_MAP_READING_ACTIONS_BY_FEATURE.items():
++        if feature in declared_features:
++            reading_actions.update(action_names)
++    tools = [
++        tool
++        for action_config in toolchain_config_info._action_configs_DO_NOT_USE
++        if action_config.action_name in reading_actions
++        for tool in action_config.tools
++    ]
++    if tools and all(["supports-path-mapping" in tool.execution_requirements for tool in tools]):
++        return {"supports-path-mapping": ""}
++    return {}
++
+ def _create_cc_toolchain_info(
+         *,
+         built_in_include_directories,
+@@ -144,6 +194,7 @@ def _create_cc_toolchain_info(
+         _supports_param_files = supports_param_files,
+         _default_features_and_action_configs = toolchain_config_info._default_features_and_action_configs,
+         _toolchain_features = toolchain_features,
++        _module_map_execution_requirements = _module_map_execution_requirements(toolchain_config_info),
+         _toolchain_label = toolchain_label,
+         _cpp_configuration = cpp_configuration,
+         _link_dynamic_library_tool = link_dynamic_library_tool,
+@@ -242,6 +293,7 @@ CcToolchainInfo, _ = provider(
+         "_supports_param_files": "INTERNAL API, DO NOT USE!",
+         "_default_features_and_action_configs": "INTERNAL API, DO NOT USE!",
+         "_toolchain_features": "INTERNAL API, DO NOT USE!",
++        "_module_map_execution_requirements": "INTERNAL API, DO NOT USE!",
+         "_toolchain_label": "INTERNAL API, DO NOT USE!",
+         "_cpp_configuration": "INTERNAL API, DO NOT USE!",
+         "_link_dynamic_library_tool": "INTERNAL API, DO NOT USE!",

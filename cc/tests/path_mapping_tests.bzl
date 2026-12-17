@@ -25,6 +25,7 @@ _MAPPED_ACTIONS = [
     ACTION_NAMES.preprocess_assemble,
     ACTION_NAMES.objc_compile,
     ACTION_NAMES.objcpp_compile,
+    ACTION_NAMES.clif_match,
 ]
 
 _UNMAPPED_ACTIONS = [
@@ -36,7 +37,6 @@ _UNMAPPED_ACTIONS = [
     ACTION_NAMES.cpp_module_compile,
     ACTION_NAMES.cpp_module_codegen,
     ACTION_NAMES.linkstamp_compile,
-    ACTION_NAMES.clif_match,
     ACTION_NAMES.validate_static_library,
 ]
 

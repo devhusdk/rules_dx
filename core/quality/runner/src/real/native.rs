@@ -22,6 +22,8 @@ use quality_parsers_markup::latexindent::parse_latexindent;
 use quality_parsers_markup::tinymist::parse_tinymist;
 use quality_parsers_scripting::julia_format::parse_julia_format;
 
+use core::iter;
+
 use super::check::{CheckCall, ToolDef, in_file};
 use super::split::{SplitCheck, required_config};
 use super::{
@@ -32,6 +34,73 @@ use super::{
 const DART_OPTIONS_REL: &str = "analysis_options.yaml";
 
 const DART_CACHE_REL: &str = ".dx-dart-analysis";
+
+const DART_SUMMARIES_REL: &str = ".dx-dart-summaries";
+
+const DART_REPORT_REL: &str = ".dx-dart-report.json";
+
+pub(super) struct DartSummaries<'tool> {
+    pub analyzer: &'tool Path,
+    pub listed: String,
+    pub list_file: PathBuf,
+    pub report: PathBuf,
+}
+
+pub(super) fn dart_summaries<'tool>(
+    tool: &'tool RealTool,
+    capability: &str,
+    scratch_root: &Path,
+) -> Result<Option<DartSummaries<'tool>>, RunnerError> {
+    let Some(analyzer) = tool.args.first().filter(|_| capability != "format") else {
+        return Ok(None);
+    };
+    let Some((sdk, libraries)) = tool.search_paths.split_first() else {
+        return Err(execution(
+            "dart",
+            "summary analysis has no SDK summary".to_owned(),
+        ));
+    };
+    let mut listed = String::new();
+    for (flag, path) in iter::once(("--sdk-summary", sdk))
+        .chain(libraries.iter().map(|library| ("--summary", library)))
+    {
+        listed.push_str(flag);
+        listed.push('\n');
+        listed.push_str(&path.to_string_lossy());
+        listed.push('\n');
+    }
+    Ok(Some(DartSummaries {
+        analyzer: Path::new(analyzer),
+        listed,
+        list_file: scratch_root.join(DART_SUMMARIES_REL),
+        report: scratch_root.join(DART_REPORT_REL),
+    }))
+}
+
+fn dart_analysis(
+    tool: &RealTool,
+    summaries: Option<&DartSummaries<'_>>,
+    scratch_root: &Path,
+    files: &[&Path],
+) -> Invocation {
+    let options = scratch_root.join(DART_OPTIONS_REL);
+    match summaries {
+        Some(summaries) => commands::dart_summary_analyze(
+            summaries.analyzer,
+            scratch_root,
+            &summaries.list_file,
+            &summaries.report,
+            &options,
+            files,
+        ),
+        None => commands::dart_analyze(
+            &tool.binary,
+            &scratch_root.join(DART_CACHE_REL),
+            &options,
+            files,
+        ),
+    }
+}
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -336,10 +405,11 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
             if input.capability == "format" {
                 return Ok(commands::dart_format_check(&input.tool.binary, input.refs));
             }
-            Ok(commands::dart_analyze(
-                &input.tool.binary,
-                &input.scratch_root.join(DART_CACHE_REL),
-                &input.scratch_root.join(DART_OPTIONS_REL),
+            let summaries = dart_summaries(input.tool, input.capability, input.scratch_root)?;
+            Ok(dart_analysis(
+                input.tool,
+                summaries.as_ref(),
+                input.scratch_root,
                 input.refs,
             ))
         }),
@@ -776,9 +846,26 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
         .collect();
     let file_strs: Vec<&str> = file_names.iter().map(String::as_str).collect();
     let options = root.join(DART_OPTIONS_REL);
-    let cache = root.join(DART_CACHE_REL);
-    let invocation = commands::dart_analyze(&call.tool.binary, &cache, &options, &file_refs);
+    let summaries = dart_summaries(call.tool, call.capability, &root)?;
+    if let Some(summaries) = summaries.as_ref() {
+        fs::write(&summaries.list_file, &summaries.listed)
+            .map_err(|err| execution(tool_id, format!("write the summary list: {err}")))?;
+    }
+    let invocation = dart_analysis(call.tool, summaries.as_ref(), &root, &file_refs);
     let out = run(backend, call, &invocation)?;
+    let report = match summaries.as_ref() {
+        Some(summaries) => fs::read(&summaries.report).map_err(|err| {
+            execution(
+                tool_id,
+                format!(
+                    "no diagnostics file (exit {:?}): {err}: {}",
+                    out.code,
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ),
+            )
+        })?,
+        None => out.stdout,
+    };
     let view = if call.capability == "typecheck" {
         DartAnalyzeView::Typecheck
     } else {
@@ -787,7 +874,7 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
     let found = parsed(
         tool_id,
         parse_dart_analyze(
-            &out.stdout,
+            &report,
             out.code,
             &file_strs,
             &options.to_string_lossy(),

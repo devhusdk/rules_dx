@@ -2214,6 +2214,7 @@ single_version_override(
     patches = [
         "//patches/rules_dart:registered_toolchains_lazy.patch",
         "//patches/rules_dart:launcher_config_output_group.patch",
+        "//patches/rules_dart:summary_analyzer_json.patch",
     ],
     version = "0.12.0",
 )

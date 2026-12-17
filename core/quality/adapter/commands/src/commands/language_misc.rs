@@ -321,6 +321,33 @@ pub fn dart_analyze(
 }
 
 #[must_use]
+pub fn dart_summary_analyze(
+    binary: &Path,
+    project: &Path,
+    summaries: &Path,
+    report: &Path,
+    options: &Path,
+    files: &[&Path],
+) -> Invocation {
+    let mut argv = vec![
+        binary.as_os_str().to_owned(),
+        OsString::from("analyze"),
+        OsString::from("--project"),
+        project.as_os_str().to_owned(),
+        OsString::from(format!("@{}", summaries.display())),
+        OsString::from("--json"),
+        report.as_os_str().to_owned(),
+        OsString::from("--"),
+        options.as_os_str().to_owned(),
+    ];
+    argv.extend(files.iter().map(|file| file.as_os_str().to_owned()));
+    Invocation {
+        argv,
+        cwd_rel: String::new(),
+    }
+}
+
+#[must_use]
 pub fn dart_format_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, DART_FORMAT_FIX_ARGS, files, "")
 }

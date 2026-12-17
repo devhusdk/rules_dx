@@ -296,7 +296,8 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_dart/registered_toolchains_lazy.patch",
-      "rules_dart/launcher_config_output_group.patch"
+      "rules_dart/launcher_config_output_group.patch",
+      "rules_dart/summary_analyzer_json.patch"
     ],
     "version": "0.12.0"
   },

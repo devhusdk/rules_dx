@@ -25,8 +25,8 @@ pub(crate) fn reads_resolves(tool_id: &str) -> bool {
     RESOLVE_READERS.contains(&tool_id)
 }
 
-pub(crate) fn reads_search_paths(tool_id: &str) -> bool {
-    tool_id == "ty"
+pub(crate) fn plans_search_paths(tool_id: &str) -> bool {
+    ["dart", "ty"].contains(&tool_id)
 }
 
 pub(crate) fn reads_sources(tool_id: &str) -> bool {

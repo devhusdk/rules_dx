@@ -2,9 +2,9 @@
 
 load("//core/quality:dart_context.bzl", "DART_ANALYZE", "DART_FORMAT", "dart_external_root", "dart_merge_packages", "dart_package_entries", "dart_pubspec_stubs")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_config_targets", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_target_tool")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_config_targets", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_search_list", "real_target_tool")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
-load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo")
+load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo", "DartSummaryAnalyzerInfo")
 
 TOOLS = {
     "dart": {
@@ -18,6 +18,15 @@ TOOLS = {
     },
 }
 
+_SUMMARY_ANALYZER_ATTRS = {
+    "_dart_summary_analyzer": attr.label(
+        default = "@rules_dart//dart/private:summary_analyzer",
+        providers = [DartSummaryAnalyzerInfo],
+        cfg = "exec",
+        doc = "The rules_dart summary analyzer, which reads every dependency and the SDK from their summaries.",
+    ),
+}
+
 SHARD_SPECS = {
     "real_dart_format": {
         "capability": "format",
@@ -27,17 +36,21 @@ SHARD_SPECS = {
     "real_dart_lint": {
         "capability": "lint",
         "doc": "Additive Dart lint family aspect (dart analyze).",
+        "extra_attrs": _SUMMARY_ANALYZER_ATTRS,
         "shard": "dart",
     },
     "real_dart_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Dart typecheck family aspect (dart analyze).",
+        "extra_attrs": _SUMMARY_ANALYZER_ATTRS,
         "shard": "dart",
     },
 }
 
 _DART_PACKAGE_CONFIG_REL = ".dart_tool/package_config.json"
 _DART_OPTIONS_REL = "analysis_options.yaml"
+_DART_FETCHED_PACKAGES_REL = "fetched_packages.txt"
+_SUMMARY_ANALYZER = "summary_analyzer"
 
 def _dart_info(target, what):
     if DartAnalyzableInfo in target:
@@ -82,6 +95,20 @@ def _dart_src_line(f):
         return None
     return ws_path + "\t" + f.path
 
+def _exec_path(f):
+    return f.path
+
+def _dart_summaries(ctx, info):
+    """The summary analyzer and the SDK and dependency summaries info's own files analyze against, or None when rules_dart has none for it (summaries off, an SDK with no analyzer, a rule that declares none), and analysis reads every dependency from source as `dart analyze` does."""
+    analyzer = ctx.attr._dart_summary_analyzer[DartSummaryAnalyzerInfo]
+    summaries = getattr(info, "summaries", None)
+    if not analyzer.enabled or analyzer.error != None or summaries == None or summaries.error != None:
+        return None
+    return struct(
+        tool = analyzer.tool,
+        files = depset([summaries.sdk or analyzer.sdk_summary], transitive = [summaries.deps], order = "preorder"),
+    )
+
 def _dart_hook(target, ctx, _resolved, capability, what, _shared):
     config_packages = []
     config_files = []
@@ -96,13 +123,31 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
     pairs = []
     resolve_lists = []
     reserved = []
+    fetched = None
+    search_lists = []
+    run_tools = []
+    tool_options = {}
     if capability != "format":
         dart_info = _dart_info(target, what)
-
-        # The transitive sources go to the runner as a lazily written list, so
-        # each target in a deep Dart graph no longer flattens its whole closure.
-        resolve_lists.append(real_resolve_list(dart_info.transitive_srcs, map_each = _dart_src_line))
-        embedders = [f for f in dart_info.transitive_resources.to_list() if f.basename == "_embedder.yaml"]
+        summaries = _dart_summaries(ctx, dart_info)
+        if summaries == None:
+            # The transitive sources go to the runner as a lazily written list, so
+            # each target in a deep Dart graph no longer flattens its whole closure.
+            resolve_lists.append(real_resolve_list(dart_info.transitive_srcs, map_each = _dart_src_line))
+            embedders = [f for f in dart_info.transitive_resources.to_list() if f.basename == "_embedder.yaml"]
+        else:
+            resolve_lists.append(real_resolve_list(depset([f for f in dart_info.srcs if not f.short_path.startswith("../")]), map_each = _dart_src_line))
+            embedders = []
+            fetched = ctx.actions.declare_file(target.label.name + "-dart-fetched-packages-" + capability + ".txt")
+            ctx.actions.write(output = fetched, content = "".join(sorted({
+                pkg.package_name + "\n": True
+                for pkg in dart_merge_packages(dart_info.transitive_packages.to_list(), config_packages)
+                if getattr(pkg, "fetched_identity", None) != None
+            }.keys())))
+            reserved.append((_DART_FETCHED_PACKAGES_REL, "the fetched package list collides with the staged source " + _DART_FETCHED_PACKAGES_REL))
+            search_lists.append(real_search_list(summaries.files, _exec_path))
+            run_tools.append((_SUMMARY_ANALYZER, summaries.tool))
+            tool_options = {"args": [summaries.tool.executable.path]}
         for f in embedders + config_files:
             ws_path = _dart_ws_path(f)
             if ws_path != None:
@@ -121,13 +166,23 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
         if config_rel != _DART_OPTIONS_REL:
             tool_files.append((_DART_OPTIONS_REL, options))
         stage(tool_files, inputs, _DART_PACKAGE_CONFIG_REL, package_config)
+        if fetched != None:
+            stage(tool_files, inputs, _DART_FETCHED_PACKAGES_REL, fetched)
         for (stub_path, stub) in stubs:
             if stub_path == config_rel:
                 fail(what + ": generated pubspec stub collides with the config " + stub_path)
             stage(tool_files, inputs, stub_path, stub)
         return struct(tool_files = tool_files, inputs = inputs)
 
-    return real_context(resolve_pairs = pairs, resolve_lists = resolve_lists, reserved = reserved, with_config = _with_config)
+    return real_context(
+        resolve_pairs = pairs,
+        resolve_lists = resolve_lists,
+        reserved = reserved,
+        with_config = _with_config,
+        search_lists = search_lists,
+        run_tools = run_tools,
+        options = tool_options,
+    )
 
 HOOK_ORDER = ["dart"]
 

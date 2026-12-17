@@ -3,6 +3,7 @@ use dx_error::DxError;
 use dx_path::label::repo_of;
 use std::path::Path;
 
+use super::bazelrc::FlagLabel;
 use super::extensions::{ExtensionClosure, extension_repo};
 use super::graph::LoadGraph;
 use super::impact_graph::impact_graph;
@@ -39,7 +40,7 @@ pub(super) struct ImpactGraph<'a> {
     pub(super) aspects: Vec<String>,
     pub(super) bazelrc_aspect_inputs: BTreeSet<String>,
     pub(super) bazelrc_aspect_repos: BTreeSet<String>,
-    pub(super) bazelrc_flag_labels: Vec<(String, String)>,
+    pub(super) bazelrc_flag_labels: Vec<FlagLabel>,
     pub(super) bazelrc_repos: BTreeSet<String>,
     pub(super) extensions: Vec<ExtensionClosure>,
     pub(super) graph: LoadGraph<'a>,

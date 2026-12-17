@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize)]
 struct Stored {
     aspect_tools: BTreeMap<String, BTreeSet<String>>,
+    configured: BTreeMap<String, BTreeSet<String>>,
     global: BTreeSet<String>,
     settings: BTreeMap<String, BTreeSet<String>>,
 }
@@ -18,6 +19,7 @@ impl From<ImplicitDependencies> for Stored {
     fn from(found: ImplicitDependencies) -> Self {
         Self {
             aspect_tools: found.aspect_tools,
+            configured: found.configured,
             global: found.global,
             settings: found.settings,
         }
@@ -28,6 +30,7 @@ impl From<Stored> for ImplicitDependencies {
     fn from(stored: Stored) -> Self {
         Self {
             aspect_tools: stored.aspect_tools,
+            configured: stored.configured,
             global: stored.global,
             settings: stored.settings,
         }

@@ -5,8 +5,10 @@ use alloc::collections::BTreeSet;
 use super::scope::{push_aspect_widened, push_widened, rdeps_scope};
 use super::types::{AspectWidening, Implicit, Toolchains, WidenedScope};
 use crate::resolve::{RuleGraph, implicit_cache};
+use dx_process::rc::model::ActiveConfigs;
 
 pub(super) struct Users<'a> {
+    pub(super) active_configs: &'a ActiveConfigs,
     pub(super) aspect_labels: &'a [String],
     pub(super) graph: &'a RuleGraph,
     pub(super) implicit: &'a Implicit,
@@ -46,9 +48,16 @@ impl Users<'_> {
                 }
             };
         let reached = || labels.iter().chain(rules);
+        let flags_use = |label: &str| {
+            implicit.global.contains(label)
+                || implicit.configured.get(label).is_some_and(|configs| {
+                    configs
+                        .iter()
+                        .any(|config| self.active_configs.includes(Some(config)))
+                })
+        };
         if let Some(used) = reached().find(|label| {
-            implicit.global.contains(label.as_str())
-                && !self.toolchains.borrow().contains_key(*label)
+            flags_use(label.as_str()) && !self.toolchains.borrow().contains_key(*label)
         }) {
             push_widened(
                 widened,

@@ -18,6 +18,7 @@ use crate::resolve::module_inputs::registered_repo;
 use crate::resolve::rule_graph::mapping_command;
 use crate::resolve::wrapper_probe::POISON;
 use crate::resolve::{QueryRunner, RuleDigests};
+use dx_process::rc::model::ActiveConfigs;
 use dx_tree_digest::digest_table::{self, Diff, StatCache, Table};
 use dx_tree_digest::stamp_key::{self, Host};
 
@@ -402,6 +403,7 @@ impl ModuleHead {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Comparison {
+    pub active_configs: ActiveConfigs,
     pub changes: Vec<dx_adopt::GitChange>,
     pub full_run: Vec<String>,
     pub repos: BTreeSet<String>,
@@ -520,6 +522,7 @@ pub fn compare(
     full_run.sort();
     full_run.dedup();
     Comparison {
+        active_configs: ActiveConfigs::default(),
         changes,
         full_run,
         repos,
@@ -732,6 +735,26 @@ fn is_config_file(path: &str) -> bool {
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     };
     inside(dx_path::state::DX_DIR) && !inside(dx_path::state::LOCAL_DIR)
+}
+
+#[inline]
+#[must_use]
+pub fn active_configs(
+    workspace: &Path,
+    startup_options: &[String],
+    options: &[String],
+) -> ActiveConfigs {
+    let env_get = |name: &str| std::env::var(name).ok();
+    let read_bytes = |path: &Path| fs::read(path);
+    dx_process::rc::model::active_configs(
+        &env_get,
+        workspace,
+        &read_bytes,
+        &dx_process::rc::read_file,
+        startup_options,
+        options,
+        std::env::consts::OS,
+    )
 }
 
 fn rc_state(workspace: &Path, startup_options: &[String], scope: RcScope<'_>) -> RcState {

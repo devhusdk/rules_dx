@@ -29,8 +29,8 @@ use dx_plan::resolve::changed::unverified::{
 use dx_plan::resolve::wrapper_probe::{POISON, probe_wrapper};
 use dx_plan::resolve::{
     Baseline, BaselineStore as _, Comparison, GraphTiming, ModuleInputCache, QueryRunner, RcScope,
-    RuleGraph, baseline_id, baseline_key, compare, exclude, head_state, package_group_digests,
-    resolve, seed_repos,
+    RuleGraph, active_configs, baseline_id, baseline_key, compare, exclude, head_state,
+    package_group_digests, resolve, seed_repos,
 };
 use dx_process::rc::BazelRcPolicy;
 use model::{
@@ -168,7 +168,7 @@ fn resolve_plan(
     if text {
         dx_output::write_stderr(err, format_args!("{}\n", resolving_line(&base)));
     }
-    let comparison = match (&stored, &head) {
+    let mut comparison = match (&stored, &head) {
         (Err(error), _) | (_, Err(error)) => Comparison {
             full_run: vec![error.message().to_owned()],
             ..Comparison::default()
@@ -179,6 +179,14 @@ fn resolve_plan(
         },
         (Ok(Some(entry)), Ok(head)) => compare(&entry.1, head, workspace, &module_inputs),
     };
+    if let Some(reported) = probed
+        .as_ref()
+        .map_or(Some(&[][..]), |probed| probed.reported.as_deref())
+    {
+        let options = [invocation.bazel_options.as_slice(), reported].concat();
+        comparison.active_configs =
+            active_configs(workspace, &invocation.bazel_startup_options, &options);
+    }
     let seed = match (&stored, &head) {
         (Ok(Some(entry)), Ok(head)) if comparison.full_run.is_empty() => seed_repos(
             &entry.1.module,

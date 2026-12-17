@@ -128,16 +128,79 @@ const fn is_rc_space(ch: char) -> bool {
     matches!(ch, '\t' | '\n' | '\x0b' | '\x0c' | '\r' | ' ')
 }
 
-#[must_use]
-#[inline]
-pub fn workspace_model(
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ActiveConfigs {
+    named: Option<BTreeSet<String>>,
+}
+
+impl ActiveConfigs {
+    fn of(host: &str, options: &[String], sections: &[(Option<&str>, &[String])]) -> Self {
+        let mut named = configs_named(options);
+        let _host = named.insert(host.to_owned());
+        loop {
+            let found: BTreeSet<String> = sections
+                .iter()
+                .filter(|(config, _)| config.is_none_or(|name| is_active(&named, name)))
+                .flat_map(|(_, tokens)| configs_named(tokens))
+                .collect();
+            if found.is_subset(&named) {
+                return Self { named: Some(named) };
+            }
+            named.extend(found);
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn includes(&self, config: Option<&str>) -> bool {
+        config.is_none_or(|name| {
+            self.named
+                .as_ref()
+                .is_none_or(|named| is_active(named, name))
+        })
+    }
+}
+
+fn is_active(named: &BTreeSet<String>, config: &str) -> bool {
+    !PLATFORM_CONFIGS.contains(&config) || named.contains(config)
+}
+
+type Entries = Vec<(String, Vec<String>)>;
+
+struct Read {
+    bazel: Vec<(String, Entries)>,
+    views: Vec<(&'static str, Vec<sections::Line>)>,
+}
+
+impl Read {
+    fn active(&self, host: &str, options: &[String]) -> ActiveConfigs {
+        let sections: Vec<(Option<&str>, &[String])> = self
+            .bazel
+            .iter()
+            .flat_map(|(header, entries)| {
+                let config = header.split_once(':').map(|(_, config)| config);
+                entries
+                    .iter()
+                    .map(move |(_, tokens)| (config, tokens.as_slice()))
+            })
+            .chain(
+                self.views
+                    .iter()
+                    .flat_map(|(_, lines)| lines)
+                    .map(|line| (line.config(), line.tokens())),
+            )
+            .collect();
+        ActiveConfigs::of(host, options, &sections)
+    }
+}
+
+fn read_rc(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
     read_bytes: &dyn Fn(&Path) -> io::Result<Vec<u8>>,
     read_file: &dyn Fn(&Path) -> Option<String>,
     startup: &[String],
-    scope: Scope<'_>,
-) -> RcModel {
+) -> (Vec<(PathBuf, Vec<u8>)>, Option<Read>) {
     let mut reader = Reader {
         files: Vec::new(),
         read_bytes,
@@ -154,8 +217,8 @@ pub fn workspace_model(
     let read: Result<(), Unmodelled> = roots
         .iter()
         .try_for_each(|(root, missing)| reader.file(root, *missing));
-    let sections = read.ok().map(|()| {
-        let bazel: Vec<_> = reader
+    let found = read.ok().map(|()| Read {
+        bazel: reader
             .sections
             .into_iter()
             .map(|(command, entries)| {
@@ -165,11 +228,11 @@ pub fn workspace_model(
                         let tokens = tokenize(&entry);
                         (entry, tokens)
                     })
-                    .collect::<Vec<_>>();
+                    .collect();
                 (command, entries)
             })
-            .collect();
-        let views: Vec<(&str, Vec<sections::Line>)> = [("dx", &[][..]), ("dx startup", startup)]
+            .collect(),
+        views: [("dx", &[][..]), ("dx startup", startup)]
             .into_iter()
             .map(|(view, explicit)| {
                 (
@@ -177,32 +240,47 @@ pub fn workspace_model(
                     sections::load_rc(env_get, workspace, read_file, true, explicit),
                 )
             })
-            .collect();
-        let mut named = configs_named(scope.options);
-        named.extend(
-            bazel
-                .iter()
-                .flat_map(|(_, entries)| entries)
-                .flat_map(|(_, tokens)| configs_named(tokens)),
-        );
-        named.extend(
-            views
-                .iter()
-                .flat_map(|(_, lines)| lines)
-                .flat_map(|line| configs_named(line.tokens())),
-        );
+            .collect(),
+    });
+    (reader.files, found)
+}
+
+#[must_use]
+#[inline]
+pub fn active_configs(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    read_bytes: &dyn Fn(&Path) -> io::Result<Vec<u8>>,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    startup: &[String],
+    options: &[String],
+    host: &str,
+) -> ActiveConfigs {
+    read_rc(env_get, workspace, read_bytes, read_file, startup)
+        .1
+        .map_or_else(ActiveConfigs::default, |read| read.active(host, options))
+}
+
+#[must_use]
+#[inline]
+pub fn workspace_model(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    read_bytes: &dyn Fn(&Path) -> io::Result<Vec<u8>>,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    startup: &[String],
+    scope: Scope<'_>,
+) -> RcModel {
+    let (files, read) = read_rc(env_get, workspace, read_bytes, read_file, startup);
+    let sections = read.map(|read| {
+        let active = read.active(std::env::consts::OS, scope.options);
         let applies = |command: &str, config: Option<&str>, tokens: &[String]| {
-            let foreign = config.is_some_and(|name| {
-                PLATFORM_CONFIGS.contains(&name)
-                    && name != std::env::consts::OS
-                    && !named.contains(name)
-            });
             let ignored =
                 !tokens.is_empty() && tokens.iter().all(|token| (scope.ignores)(command, token));
-            !foreign && !ignored
+            active.includes(config) && !ignored
         };
         let mut sections = BTreeMap::new();
-        for (header, entries) in bazel {
+        for (header, entries) in read.bazel {
             let (command, config) = header
                 .split_once(':')
                 .map_or((header.as_str(), None), |(command, config)| {
@@ -217,7 +295,7 @@ pub fn workspace_model(
                 drop(sections.insert(format!("bazel {header}"), kept));
             }
         }
-        for (view, lines) in views {
+        for (view, lines) in read.views {
             let kept: Vec<sections::Line> = lines
                 .into_iter()
                 .filter(|line| applies(line.command(), line.config(), line.tokens()))
@@ -230,10 +308,7 @@ pub fn workspace_model(
         }
         sections
     });
-    RcModel {
-        files: reader.files,
-        sections,
-    }
+    RcModel { files, sections }
 }
 
 fn configs_named(tokens: &[String]) -> BTreeSet<String> {

@@ -307,6 +307,7 @@ pub fn resolve_affected(
             label.as_str()
         }))?;
         let users = Users {
+            active_configs: &comparison.active_configs,
             workspace,
             aspect_labels,
             graph: &loaded,
@@ -456,6 +457,7 @@ pub fn resolve_affected(
             .collect();
         let owners = loaded.owners_of(&labels);
         let users = Users {
+            active_configs: &comparison.active_configs,
             workspace,
             aspect_labels,
             graph: loaded,

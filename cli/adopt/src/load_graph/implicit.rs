@@ -9,6 +9,7 @@ use super::tokens::string_literals;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ImplicitDependencies {
     pub aspect_tools: BTreeMap<String, BTreeSet<String>>,
+    pub configured: BTreeMap<String, BTreeSet<String>>,
     pub global: BTreeSet<String>,
     pub settings: BTreeMap<String, BTreeSet<String>>,
 }
@@ -22,16 +23,23 @@ pub fn implicit_dependencies(
     let names = &graph.graph.names;
     let mut implicit = ImplicitDependencies::default();
     for entry in &graph.bazelrc_flag_labels {
-        let (flag, label) = (&entry.0, &entry.1);
-        let Some(value) = main_repo_label(label, names) else {
+        let flag = &entry.flag;
+        let Some(value) = main_repo_label(&entry.label, names) else {
             continue;
         };
         let propagated = (flag == "experimental_propagate_custom_flag").then(|| value.clone());
-        match build_setting(flag, names).or(propagated) {
-            Some(setting) => {
+        match (build_setting(flag, names).or(propagated), &entry.config) {
+            (Some(setting), _) => {
                 let _inserted = implicit.settings.entry(value).or_default().insert(setting);
             }
-            None => {
+            (None, Some(config)) => {
+                let _inserted = implicit
+                    .configured
+                    .entry(value)
+                    .or_default()
+                    .insert(config.clone());
+            }
+            (None, None) => {
                 let _inserted = implicit.global.insert(value);
             }
         }
@@ -59,6 +67,9 @@ pub fn implicit_dependencies(
         }
     }
     let global = &implicit.global;
+    implicit
+        .configured
+        .retain(|value, _| !global.contains(value));
     implicit
         .aspect_tools
         .retain(|value, _| !global.contains(value));

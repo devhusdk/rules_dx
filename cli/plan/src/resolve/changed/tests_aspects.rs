@@ -1,11 +1,15 @@
+use super::baseline::Comparison;
 use super::tests_bzl::{bzl_resolve, bzl_workspace, widened};
 use super::tests_support::{change, graph, graph_with_kinds};
 use super::tests_toolchains::toolchain;
 use super::types::{AspectWidening, WidenedScope};
+use super::workspace_inputs::ModuleInputCache;
 use crate::resolve::{FakeQuery, QueryResult};
 use alloc::collections::BTreeSet;
 use dx_test_scratch::write;
 use dx_testing::cli::strings;
+use std::fs;
+use std::path::Path;
 
 pub(super) fn aspect_widened(reason: &str, aspect: &str) -> Vec<AspectWidening> {
     vec![AspectWidening {
@@ -129,6 +133,141 @@ fn changes_that_reach_a_native_flag_value_widen() {
         "{:?}",
         selection.aspect_widened
     );
+}
+
+#[test]
+fn a_label_a_config_section_names_widens_only_runs_whose_configs_read_that_section() {
+    let windows = "common:windows --host_platform=//cfg:policy\n";
+    let through_ci = format!("{windows}build:ci --config=windows\n");
+    let through_macos = format!("{windows}build:macos --config=windows\n");
+    let ci = strings(&["--config=ci"]);
+    for (name, rc, options, host, widens) in [
+        (
+            "a Windows-only label on Linux",
+            windows,
+            &[][..],
+            "linux",
+            false,
+        ),
+        (
+            "a Windows-only label on macOS",
+            windows,
+            &[],
+            "macos",
+            false,
+        ),
+        (
+            "a Windows-only label another OS's config names, on Linux",
+            through_macos.as_str(),
+            &[],
+            "linux",
+            false,
+        ),
+        (
+            "a Windows-only label on Windows",
+            windows,
+            &[],
+            "windows",
+            true,
+        ),
+        (
+            "a Windows-only label reached through build:ci on Windows",
+            through_ci.as_str(),
+            &ci,
+            "windows",
+            true,
+        ),
+        (
+            "a Windows-only label reached through build:ci on Linux",
+            through_ci.as_str(),
+            &ci,
+            "linux",
+            true,
+        ),
+        (
+            "a Windows-only label reached through this OS's config",
+            &format!("{windows}build:linux --config=windows\n"),
+            &[],
+            "linux",
+            true,
+        ),
+        (
+            "a label under common",
+            "common --host_platform=//cfg:policy\n",
+            &[],
+            "linux",
+            true,
+        ),
+        (
+            "a label under a config that is not an OS",
+            "common:remote_windows --host_platform=//cfg:policy\n",
+            &[],
+            "linux",
+            true,
+        ),
+        (
+            "a label under a Windows config an unresolvable import may name",
+            &format!("{windows}try-import /elsewhere/ci.bazelrc\n"),
+            &[],
+            "linux",
+            true,
+        ),
+    ] {
+        let scratch = implicit_workspace("dx-changed-implicit-config-");
+        let workspace = scratch.path();
+        write(workspace, ".bazelrc", rc).unwrap();
+        let read_bytes = |path: &Path| fs::read(path);
+        let read_file = |path: &Path| {
+            path.starts_with(workspace)
+                .then(|| fs::read_to_string(path).ok())
+                .flatten()
+        };
+        let comparison = Comparison {
+            active_configs: dx_process::rc::model::active_configs(
+                &|_| None,
+                workspace,
+                &read_bytes,
+                &read_file,
+                &[],
+                options,
+                host,
+            ),
+            changes: vec![change("cfg/typos.toml", dx_adopt::ChangeKind::Modified)],
+            ..Comparison::default()
+        };
+        let query = FakeQuery::new(vec![implicit_graph()]);
+        let selection = super::affected::resolve_affected(
+            &comparison,
+            &query,
+            &[],
+            &[],
+            None,
+            &ModuleInputCache::new(workspace),
+        )
+        .expect("resolves");
+        if widens {
+            assert_eq!(
+                selection.targets,
+                strings(&["//...", "//cfg:typos"]),
+                "{name}"
+            );
+            assert_eq!(
+                selection.widened,
+                widened(&[(
+                    "//...",
+                    "changed files reach //cfg:policy, which bazelrc flags use"
+                )]),
+                "{name}"
+            );
+        } else {
+            assert_eq!(selection.targets, strings(&["//cfg:typos"]), "{name}");
+            assert!(
+                selection.widened.is_empty(),
+                "{name}: {:?}",
+                selection.widened
+            );
+        }
+    }
 }
 
 #[test]

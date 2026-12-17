@@ -105,6 +105,7 @@ fn aspect_closure_labels_are_aspect_tools_but_provider_loads_add_none() {
     assert_eq!(
         implicit_dependencies(root, &["//lint:aspect.bzl%lint".to_owned()]).unwrap(),
         ImplicitDependencies {
+            configured: BTreeMap::new(),
             global: BTreeSet::new(),
             aspect_tools: BTreeMap::from([(
                 "//tools:runner".to_owned(),
@@ -147,6 +148,7 @@ fn bazelrc_aspect_closure_labels_are_global() {
     assert_eq!(
         implicit_dependencies(root, &["//lint:aspect.bzl%lint".to_owned()]).unwrap(),
         ImplicitDependencies {
+            configured: BTreeMap::new(),
             global: BTreeSet::from([
                 "//rc:aspect.bzl%rc_aspect".to_owned(),
                 "//tools:rc".to_owned(),
@@ -254,6 +256,7 @@ fn build_setting_values_stay_apart_from_global_flag_values() {
     assert_eq!(
         implicit_dependencies(root, &[]).unwrap(),
         ImplicitDependencies {
+            configured: BTreeMap::new(),
             global: BTreeSet::from(["//tc:all".to_owned(), "//tc:shared".to_owned()]),
             aspect_tools: BTreeMap::new(),
             settings: BTreeMap::from([
@@ -284,6 +287,7 @@ fn propagated_and_aliased_flags_name_build_settings() {
     assert_eq!(
         implicit_dependencies(root, &[]).unwrap(),
         ImplicitDependencies {
+            configured: BTreeMap::new(),
             global: BTreeSet::from(["//cfg:host".to_owned()]),
             aspect_tools: BTreeMap::new(),
             settings: BTreeMap::from([

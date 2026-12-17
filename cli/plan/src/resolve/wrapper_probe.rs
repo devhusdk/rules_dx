@@ -31,6 +31,7 @@ pub const VERIFIED_VERBS: [&str; 5] = ["build", "coverage", "fetch", "run", "tes
 pub struct Probed {
     pub added: BTreeMap<String, String>,
     pub options: BTreeMap<String, String>,
+    pub reported: Option<Vec<String>>,
 }
 
 #[derive(Debug)]
@@ -180,13 +181,25 @@ pub fn probe_wrapper(
         return None;
     }
     let head = dx_process::settingless_argv(dx_process::SettinglessVerb::Query, startup_options);
-    let mut probed = Probed::default();
+    let mut probed = Probed {
+        reported: Some(Vec::new()),
+        ..Probed::default()
+    };
     for verb in verbs {
         let reported = VERIFIED_VERBS
             .contains(verb)
             .then(|| stamp_key::probe_argv(&head, verb))
             .flatten()
             .and_then(|argv| Some((runner.effective_options(&argv, workspace)?, argv)));
+        probed.reported =
+            probed
+                .reported
+                .take()
+                .zip(reported.as_ref())
+                .map(|(mut all, (options, _))| {
+                    all.extend(options.command.iter().chain(&options.command_args).cloned());
+                    all
+                });
         let (options, added) = reported.map_or_else(
             || (POISON.to_owned(), POISON.to_owned()),
             |(options, argv)| {

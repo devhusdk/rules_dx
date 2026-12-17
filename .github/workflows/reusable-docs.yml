@@ -97,7 +97,7 @@ jobs:
           repository-cache: false
           external-cache: false
       - name: Configure the remote cache credential helper
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@2880e144733551b785e87a06e8456e7a8234535f # main
+        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
       - name: Lint the docs scope
         env:
           DX_DOCS_SCOPE: ${{ inputs.docs_scope }}
@@ -139,7 +139,7 @@ jobs:
       - name: Check the upload holds no secret
         id: scan-site
         if: ${{ inputs.publish && github.event_name != 'pull_request' }}
-        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2880e144733551b785e87a06e8456e7a8234535f # main
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
         with:
           path: ${{ env.PAGES_STAGE }}
       - name: Upload rendered site as Pages artifact
@@ -192,7 +192,7 @@ jobs:
           external-cache: false
       - name: Configure the remote cache credential helper
         if: ${{ inputs.smoke_test != '' }}
-        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@2880e144733551b785e87a06e8456e7a8234535f # main
+        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
       - name: Smoke-test the deployed site
         if: ${{ inputs.smoke_test != '' }}
         env:

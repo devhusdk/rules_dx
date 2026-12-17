@@ -102,7 +102,7 @@ gh pr create --base main --head release/pins-v0.0.1 --fill
 
 It skips this when `main` is no longer at `0.0.1`.
 
-CI on that pull request fails when `main` builds a runtimes archive other than the one the tag published. Delete the platforms it names from `cc/llvm/runtimes_prebuilt.json` in the pull request, so they build from source until the next release.
+CI on that pull request fails when `main` builds a runtimes archive other than the one the tag published, and names its platforms. Find what changed the archive between the tag and `main` before you merge.
 
 ## 6. Publish
 

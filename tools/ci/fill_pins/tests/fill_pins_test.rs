@@ -656,10 +656,16 @@ mod tests {
 
     #[test]
     fn the_index_test_checks_each_archive_on_the_ci_host_that_builds_it_in_the_release() {
-        let workflow: yaml_serde::Value = yaml_serde::from_str(&dx_testing::read_runfiles(
+        let release: yaml_serde::Value = yaml_serde::from_str(&dx_testing::read_runfiles(
             ".github/workflows/release-tools.yml",
         ))
         .unwrap();
+        let ci: yaml_serde::Value =
+            yaml_serde::from_str(&dx_testing::read_runfiles(".github/workflows/ci.yml")).unwrap();
+        let runs_on = ci["jobs"]["check"]["runs-on"].as_str().unwrap();
+        let (_, runners) = runs_on.split_once("fromJSON('").unwrap();
+        let (runners, _) = runners.split_once("')").unwrap();
+        let ci_runners: BTreeMap<String, String> = serde_json::from_str(runners).unwrap();
         let checked_on: BTreeMap<String, String> = dx_testing::env_text("DX_RUNTIMES_BUILT_ON")
             .split_whitespace()
             .flat_map(|group| {
@@ -670,24 +676,28 @@ mod tests {
             })
             .collect();
         let built_on: BTreeMap<String, String> =
-            workflow["jobs"]["llvm-runtimes"]["strategy"]["matrix"]["include"]
+            release["jobs"]["llvm-runtimes"]["strategy"]["matrix"]["include"]
                 .as_sequence()
                 .unwrap()
                 .iter()
                 .flat_map(|row| {
                     let runner = row["runner"].as_str().unwrap();
-                    let host = match runner.split('-').next().unwrap() {
-                        "ubuntu" => "linux_x86_64",
-                        "macos" => "macos_arm64",
-                        other => panic!(
-                            "the release builds runtimes on {other}, which no CI host matches"
-                        ),
+                    let hosts: Vec<&String> = ci_runners
+                        .iter()
+                        .filter(|(_, ci_runner)| ci_runner.as_str() == runner)
+                        .map(|(host, _)| host)
+                        .collect();
+                    let [host] = hosts.as_slice() else {
+                        panic!(
+                            "the release builds runtimes on {runner}, which CI runs as {hosts:?}"
+                        );
                     };
+                    let host = (*host).clone();
                     row["platforms"]
                         .as_str()
                         .unwrap()
                         .split_whitespace()
-                        .map(move |platform| (platform.to_owned(), host.to_owned()))
+                        .map(move |platform| (platform.to_owned(), host.clone()))
                 })
                 .collect();
         assert_ne!(

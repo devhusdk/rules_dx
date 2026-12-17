@@ -1,6 +1,7 @@
 """A test that replays the spawn actions of targets in two roots and compares their outputs."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//rust:defs.bzl", "rust_test")
 
@@ -124,8 +125,9 @@ _action_replay = rule(
     attrs = {
         "targets": attr.label_list(
             aspects = [_replay_aspect],
+            cfg = no_coverage_transition,
             mandatory = True,
-            doc = "Targets whose spawn actions are replayed.",
+            doc = "Targets whose spawn actions are replayed, built without coverage because gcov objects embed the absolute path of their .gcda file.",
         ),
         "tools": attr.label_list(
             cfg = "exec",

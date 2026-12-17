@@ -8,6 +8,7 @@ load("//core:platform_key.bzl", "arch_name")
 load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+load(":archives.bzl", "swift_linux_build")
 load(":extensions.bzl", "swift_toolchain_build")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups")
 load(":windows.bzl", "SWIFT_WINDOWS", "swift_windows_stub_build")
@@ -147,6 +148,10 @@ def _linux_stub_checks():
         checks.append(expect_equal("stub {} missing paths".format(cpu), [p for p in _stub_paths(cpu) if repr(p) not in stub], []))
         checks.append(expect_equal("stub {} dynamic runtime has non-library files".format(cpu), [p for p in swift_linux_stub_filegroups(cpu)["linux_dynamic_runtime"] if ".so" not in p.split("/")[-1]], []))
         checks.append(expect_equal("stub {} missing filegroups".format(cpu), [n for n in _STUB_FILEGROUPS if repr(n) not in stub], []))
+    full = swift_linux_build(False)
+    checks.append(expect_equal("full repo missing driver", [tool for tool in ["usr/bin/swift-driver", "usr/bin/swift-frontend"] if repr(tool) not in full], []))
+    target_only = swift_linux_build(True)
+    checks.append(expect_equal("target-only repo missing tools", [p for p in _stub_paths("x86_64") if p.startswith("usr/bin/") and repr(p) not in target_only], []))
     return checks
 
 def swift_linux_repo_test(name, size):
@@ -162,8 +167,6 @@ def swift_linux_repo_test(name, size):
                 "name = \"swift_tool_inputs\",",
                 "name = \"linux_dynamic_runtime\",",
                 "name = \"linux_static_runtime\",",
-                "\"usr/bin/swift-driver\",",
-                "\"usr/bin/swift-frontend\",",
                 "\"libz.so.1\",",
             ]),
             "//swift/private/toolchain:repos.bzl": "\n".join([

@@ -46,6 +46,7 @@ def _swift_impl(module_ctx):
                 cell = cell,
                 libs = "@dx_swift_libs_linux_%s//:BUILD.bazel" % cpu,
                 sha256 = linux["cells"][cell]["sha256"],
+                target_only = host_cell(module_ctx) != cell,
                 urls = linux["cells"][cell]["urls"],
                 version = linux["version"],
             )

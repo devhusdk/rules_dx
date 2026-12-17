@@ -2,7 +2,7 @@
 
 load("//core:fetch.bzl", "fetch_pin")
 load("//core:host.bzl", "host_cell")
-load(":archives.bzl", "SWIFT_HOST_LIBS")
+load(":archives.bzl", "SWIFT_HOST_LIBS", "SWIFT_LINUX_TOOLS")
 
 SWIFT_LINUX_CPUS = ["aarch64", "x86_64"]
 
@@ -104,22 +104,11 @@ swift_libs_linux_repo = repository_rule(
     doc = "The sysroot libraries the Swift tools load and Swift binaries link, stubbed on non-Linux hosts.",
 )
 
-_SWIFT_LINUX_STUB_TOOLS = [
-    "ld",
-    "llvm-cov",
-    "llvm-objdump",
-    "llvm-profdata",
-    "swift",
-    "swift-autolink-extract",
-    "swift-symbolgraph-extract",
-    "swiftc",
-]
-
 _SWIFT_LINUX_STUB_RUNTIMES = ["asan", "asan_static", "fuzzer", "profile"]
 
 def swift_linux_stub_filegroups(cpu):
     """Returns the sources of each filegroup of the Linux toolchain repository on a non-Linux host."""
-    files = [".swift-version"] + ["usr/bin/" + tool for tool in _SWIFT_LINUX_STUB_TOOLS] + [
+    files = [".swift-version"] + ["usr/bin/" + tool for tool in SWIFT_LINUX_TOOLS] + [
         "usr/lib/clang/21/lib/linux/libclang_rt.{}-{}.a".format(runtime, cpu)
         for runtime in _SWIFT_LINUX_STUB_RUNTIMES
     ]

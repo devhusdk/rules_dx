@@ -46,16 +46,26 @@ impl RuleGraph {
     #[inline]
     pub fn rule_digests(&self) -> RuleDigests {
         let local = |rule: &&String| rule.starts_with("//");
-        let selected = |test: &&String| !self.manual.contains(*test) || self.opt_in.contains(*test);
         let mut env_inherit: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for (test, names) in self.env_inherit.iter().filter(|entry| selected(&entry.0)) {
-            for name in names {
-                let _new = env_inherit
-                    .entry(name.clone())
-                    .or_default()
-                    .insert(test.clone());
-            }
+        let inherits = self
+            .env_inherit
+            .iter()
+            .flat_map(|(test, names)| names.iter().map(move |name| (name, test)));
+        for (name, test) in inherits {
+            let _new = env_inherit
+                .entry(name.clone())
+                .or_default()
+                .insert(test.clone());
         }
+        let uncached: BTreeSet<String> = self
+            .test_tags
+            .iter()
+            .filter(|(_, tags)| {
+                tags.iter()
+                    .any(|tag| UNCACHED_TEST_TAGS.contains(&tag.as_str()))
+            })
+            .map(|(test, _)| test.clone())
+            .collect();
         RuleDigests {
             digests: self
                 .digests
@@ -69,20 +79,32 @@ impl RuleGraph {
                 .map(|(rule, _)| rule.clone())
                 .collect(),
             package_groups: None,
-            uncached: self
-                .test_tags
-                .iter()
-                .filter(|(test, tags)| {
-                    selected(test)
-                        && tags
-                            .iter()
-                            .any(|tag| UNCACHED_TEST_TAGS.contains(&tag.as_str()))
-                })
-                .map(|(test, _)| test.clone())
+            uncached: uncached.clone(),
+            manual: uncached
+                .into_iter()
+                .chain(env_inherit.values().flatten().cloned())
+                .filter(|test| !self.still_selects(test))
                 .collect(),
             env_inherit,
             env: BTreeMap::new(),
         }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn tests(&self) -> BTreeSet<String> {
+        self.test_tags
+            .keys()
+            .filter(|test| test.starts_with("//"))
+            .cloned()
+            .collect()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn still_runs(&self, test: &str, requested: &[String]) -> bool {
+        self.still_selects(test)
+            || (self.has_rule(test) && requested.iter().any(|label| label == test))
     }
 
     pub(crate) fn has_rule(&self, label: &str) -> bool {
@@ -221,7 +243,11 @@ impl RuleDigests {
 
     #[must_use]
     #[inline]
-    pub fn reruns(&self, get: &dyn Fn(&str) -> Option<String>) -> BTreeMap<String, String> {
+    pub fn reruns(
+        &self,
+        get: &dyn Fn(&str) -> Option<String>,
+        requested: &[String],
+    ) -> BTreeMap<String, String> {
         let mut reruns: BTreeMap<String, String> = self
             .uncached
             .iter()
@@ -236,6 +262,9 @@ impl RuleDigests {
                 }
             }
         }
+        reruns.retain(|test, _| {
+            !self.manual.contains(test) || requested.iter().any(|label| label == test)
+        });
         reruns
     }
 }

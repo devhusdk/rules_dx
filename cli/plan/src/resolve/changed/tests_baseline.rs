@@ -102,6 +102,7 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
                 BTreeSet::from(["//pkg:t".to_owned()]),
             )]),
             env: BTreeMap::from([("TOKEN".to_owned(), "d".to_owned())]),
+            manual: BTreeSet::from(["//pkg:t".to_owned()]),
         }),
         table: table(scratch.path()),
         unverified: BTreeMap::from([("test".to_owned(), strings(&["//pkg:a"]))]),
@@ -390,15 +391,13 @@ fn a_baseline_from_an_environment_where_the_wrapper_passed_more_runs_everything(
 fn reordering_toolchain_registrations_runs_everything() {
     let scratch = dx_test_scratch::tempdir("dx-baseline-order-");
     let root = scratch.path();
-    let registered = |first: &str, second: &str| {
-        write(
-            root,
-            "MODULE.bazel",
-            &format!(
-                "module(name = \"root\")\nregister_toolchains(\"{first}\")\nregister_toolchains(\"{second}\")\n"
-            ),
-        )
-        .unwrap();
+    let module = "module(name = \"root\")\n";
+    let go = "register_toolchains(\"@rules_go//go:all\")\n";
+    let include = "include(\"//tc:tc.MODULE.bazel\")\n";
+    let tc = "register_toolchains(\"//tc:a\")\nregister_toolchains(\"//tc:b\")\n";
+    let registered = |root_text: &str, included: &str| {
+        write(root, "MODULE.bazel", root_text).unwrap();
+        write(root, "tc/tc.MODULE.bazel", included).unwrap();
         let repo = serde_json::json!({
             "canonicalName": "rules_go+",
             "repoRuleName": "http_archive",
@@ -410,12 +409,41 @@ fn reordering_toolchain_registrations_runs_everything() {
         ]);
         head_state(root, &query, &[], None).expect("head")
     };
-    let base = registered("@rules_go//go:all", "//tc:all");
-    for (name, (first, second), runs_everything) in [
-        ("the same order", ("@rules_go//go:all", "//tc:all"), false),
-        ("the swapped order", ("//tc:all", "@rules_go//go:all"), true),
+    let base = registered(&format!("{module}{go}{include}"), tc);
+    for (name, root_text, included, runs_everything) in [
+        (
+            "the same order",
+            format!("{module}{go}{include}"),
+            tc.to_owned(),
+            false,
+        ),
+        (
+            "an include moved before a registration",
+            format!("{module}{include}{go}"),
+            tc.to_owned(),
+            true,
+        ),
+        (
+            "swapped registrations in an included file",
+            format!("{module}{go}{include}"),
+            "register_toolchains(\"//tc:b\")\nregister_toolchains(\"//tc:a\")\n".to_owned(),
+            true,
+        ),
+        (
+            "a changed registration in an included file",
+            format!("{module}{go}{include}"),
+            "register_toolchains(\"//tc:a\")\nregister_execution_platforms(\"//tc:b\")\n"
+                .to_owned(),
+            true,
+        ),
+        (
+            "an unrelated call added to an included file",
+            format!("{module}{go}{include}"),
+            format!("{tc}use_repo_rule(\"//tc:defs.bzl\", \"tc_repo\")\n"),
+            false,
+        ),
     ] {
-        let head = registered(first, second);
+        let head = registered(&root_text, &included);
         assert_eq!(
             reasons(&base, &head, root)
                 .iter()

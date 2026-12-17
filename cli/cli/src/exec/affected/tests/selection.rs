@@ -683,32 +683,84 @@ fn uncached_graph() -> String {
     ])
 }
 
+fn rerun_on_a_clean_tree(words: &[&str]) -> AffectedPlan {
+    let graph = uncached_graph();
+    let dir = repo();
+    let root = dir.path();
+    let invocation = args::parse(&cli::strings(words)).expect("parses");
+    let runner = GitRunner::new(&[&graph, &graph, &graph, &graph]);
+    let (_, pending) =
+        resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("first");
+    save_baseline(0i32, pending, &RunRecord::default(), &mut Vec::new());
+    let (next, _) = resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("next");
+    assert!(next.changed_files.is_empty(), "{words:?}");
+    next
+}
+
 #[test]
 fn tests_bazel_never_caches_run_again_on_a_clean_tree() {
-    let graph = uncached_graph();
-    for (words, tests) in [
-        (&["test", "--affected"][..], false),
-        (&["coverage", "--affected"][..], false),
-        (&["check", "--affected"][..], true),
+    let uncached: &[&str] = &["//a:external", "//a:uncached"];
+    for (words, targets, tests) in [
+        (&["test", "--affected"][..], uncached, &[][..]),
+        (&["coverage", "--affected"][..], uncached, &[][..]),
+        (&["check", "--affected"][..], uncached, uncached),
+        (
+            &["test", "--affected", "//a:manual_external"][..],
+            &["//a:manual_external"][..],
+            &[][..],
+        ),
+        (&["test", "--affected", "//a:plain"][..], &[][..], &[][..]),
     ] {
-        let dir = repo();
-        let root = dir.path();
-        let invocation = args::parse(&cli::strings(words)).expect("parses");
-        let runner = GitRunner::new(&[&graph, &graph, &graph, &graph]);
-        let (first, pending) =
-            resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("first");
-        assert!(first.whole_repo, "{words:?}");
-        save_baseline(0i32, pending, &RunRecord::default(), &mut Vec::new());
-        let (next, _) =
-            resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("next");
-        assert!(next.changed_files.is_empty(), "{words:?}");
-        assert_eq!(next.targets, ["//a:external", "//a:uncached"], "{words:?}");
-        let expected: &[&str] = if tests {
-            &["//a:external", "//a:uncached"]
-        } else {
-            &[]
-        };
-        assert_eq!(next.tests, expected, "{words:?}");
+        let next = rerun_on_a_clean_tree(words);
+        assert_eq!(next.targets, targets, "{words:?}");
+        assert_eq!(next.tests, tests, "{words:?}");
+    }
+}
+
+#[test]
+fn options_that_make_bazel_rerun_every_test_select_every_test() {
+    let every: &[&str] = &[
+        "//a:external",
+        "//a:no_remote_cache",
+        "//a:plain",
+        "//a:uncached",
+    ];
+    let uncached: &[&str] = &["//a:external", "//a:uncached"];
+    for (options, check, selected) in [
+        (&["--runs_per_test=2"][..], false, every),
+        (&["--runs_per_test=2"][..], true, every),
+        (&["--runs_per_test=//a:.*@3"][..], false, every),
+        (
+            &["--runs_per_test=3", "--runs_per_test=1"][..],
+            false,
+            uncached,
+        ),
+        (&["--runs_per_test=1"][..], false, uncached),
+        (
+            &["--runs_per_test=//b:.*@2", "--runs_per_test=1"][..],
+            false,
+            uncached,
+        ),
+        (&["--nocache_test_results"][..], false, every),
+        (&["--cache_test_results=no"][..], false, every),
+        (
+            &["--cache_test_results=no", "--cache_test_results=auto"][..],
+            false,
+            uncached,
+        ),
+        (&["-t-"][..], false, every),
+        (
+            &["--runs_per_test=2", "--cache_test_results=yes"][..],
+            false,
+            uncached,
+        ),
+    ] {
+        let mut words = vec![if check { "check" } else { "test" }, "--affected", "--"];
+        words.extend(options);
+        let next = rerun_on_a_clean_tree(&words);
+        assert_eq!(next.targets, selected, "{words:?}");
+        let tests: &[&str] = if check { selected } else { &[] };
+        assert_eq!(next.tests, tests, "{words:?}");
     }
 }
 
@@ -736,6 +788,9 @@ fn a_changed_env_inherit_value_reruns_the_tests_that_inherit_it() {
             "attribute": [{"name": "env_inherit", "selectorList": {"elements": [{"entries": [
                 {"label": "//conditions:default", "stringListValue": ["REGION"]}]}]}}]}),
         json!({"name": "//a:plain_test", "ruleClass": "sh_test", "ruleInput": ["//a:a.txt"]}),
+        json!({"name": "//a:manual_token_test", "ruleClass": "sh_test", "ruleInput": ["//a:a.txt"],
+            "attribute": [{"name": "env_inherit", "stringListValue": ["TOKEN"]},
+                {"name": "tags", "stringListValue": ["manual"]}]}),
     ]);
     let runner = GitRunner::new(&[&graph]);
     let rules = RuleGraph::load(dir.path(), &runner, &[])
@@ -750,26 +805,46 @@ fn a_changed_env_inherit_value_reruns_the_tests_that_inherit_it() {
         }
     };
     let before = rules.with_env(&saved(Some("one"), None));
-    for (name, now, rerun) in [
-        ("nothing changed", saved(Some("one"), None), &[][..]),
+    let named = ["//a:manual_token_test".to_owned()];
+    for (name, now, requested, rerun) in [
+        (
+            "nothing changed",
+            saved(Some("one"), None),
+            &[][..],
+            &[][..],
+        ),
         (
             "a new token",
             saved(Some("two"), None),
+            &[][..],
             &["//a:token_test"][..],
         ),
-        ("an unset token", saved(None, None), &["//a:token_test"][..]),
+        (
+            "a new token with the manual test named",
+            saved(Some("two"), None),
+            &named[..],
+            &["//a:manual_token_test", "//a:token_test"][..],
+        ),
+        (
+            "an unset token",
+            saved(None, None),
+            &[][..],
+            &["//a:token_test"][..],
+        ),
         (
             "an empty token",
             saved(Some(""), None),
+            &[][..],
             &["//a:token_test"][..],
         ),
         (
             "a region appears",
             saved(Some("one"), Some("eu")),
+            &[][..],
             &["//a:region_test"][..],
         ),
     ] {
-        let reruns: Vec<String> = before.reruns(&now).into_keys().collect();
+        let reruns: Vec<String> = before.reruns(&now, requested).into_keys().collect();
         assert_eq!(reruns, rerun, "{name}");
     }
 }

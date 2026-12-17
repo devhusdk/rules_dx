@@ -704,25 +704,49 @@ fn registrations(workspace: &Path) -> Result<Vec<String>, dx_error::DxError> {
         Err(error) => return Err(dx_error::DxError::infra(format!("cannot read {error}"))),
     };
     let read_include = |label: &str| read(&dx_module_bazel::label_path(label)?);
-    let files = dx_module_bazel::load_with_includes(&text, &read_include)
-        .map_err(|error| dx_error::DxError::infra(format!("cannot read {ROOT_MODULE}: {error}")))?;
-    let found: Vec<String> = files
-        .iter()
-        .flat_map(|file| {
-            file.calls()
-                .iter()
-                .filter(|call| REGISTRATIONS.contains(&call.name.as_str()))
-                .map(|call| {
-                    file.source()
-                        .get(call.span.clone())
-                        .unwrap_or_default()
-                        .split_whitespace()
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                })
-        })
-        .collect();
+    let files: BTreeMap<Option<String>, dx_module_bazel::ModuleFile> =
+        dx_module_bazel::load_with_includes_labeled(&text, &read_include)
+            .map_err(|error| {
+                dx_error::DxError::infra(format!("cannot read {ROOT_MODULE}: {error}"))
+            })?
+            .into_iter()
+            .collect();
+    let mut found = Vec::new();
+    registrations_in(&files, None, &mut found);
     Ok(found)
+}
+
+fn registrations_in(
+    files: &BTreeMap<Option<String>, dx_module_bazel::ModuleFile>,
+    label: Option<&str>,
+    found: &mut Vec<String>,
+) {
+    let Some(file) = files.get(&label.map(str::to_owned)) else {
+        return;
+    };
+    for call in file.calls() {
+        let text = || {
+            file.source()
+                .get(call.span.clone())
+                .unwrap_or_default()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        if REGISTRATIONS.contains(&call.name.as_str()) {
+            found.push(text());
+        } else if call.name == "include" {
+            found.push(text());
+            let included = call
+                .positional
+                .first()
+                .or_else(|| call.arg("label"))
+                .and_then(dx_module_bazel::Value::as_str_literal);
+            if let Some(included) = included {
+                registrations_in(files, Some(&included.value), found);
+            }
+        }
+    }
 }
 
 fn is_config_file(path: &str) -> bool {

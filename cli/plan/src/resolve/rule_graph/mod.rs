@@ -87,6 +87,8 @@ pub struct RuleDigests {
     pub env_inherit: BTreeMap<String, BTreeSet<String>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub manual: BTreeSet<String>,
 }
 
 #[derive(Debug)]

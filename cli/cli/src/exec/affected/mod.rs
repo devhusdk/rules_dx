@@ -12,7 +12,7 @@ use super::umbrella::{heap_keeps_analysis, lint_commits};
 use alloc::rc::Rc;
 use baselines::{BAZEL_VERSION_ENV, Baselines};
 use core::cell::{OnceCell, RefCell};
-use dx_baseline_store::{env_digest, inherited_env, keyed_flags};
+use dx_baseline_store::{env_digest, inherited_env, keyed_flags, reruns_every_test};
 use dx_exec_core::common::{
     ActionTally, Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed,
 };
@@ -233,12 +233,20 @@ fn resolve_plan(
     carry(&mut plan, invocation, &listed, workspace, query_runner)?;
     let reruns = previous
         .and_then(|entry| entry.1.rules.as_ref())
-        .map(|rules| rules.reruns(&|name| env::var(name).ok()))
+        .map(|rules| rules.reruns(&|name| env::var(name).ok(), &invocation.targets))
         .unwrap_or_default();
+    let every = reruns_every_test(&effective_options(
+        invocation,
+        dx_process::rc::current(),
+        test_verb(invocation),
+    ));
     rerun(
         &mut plan,
         invocation,
-        reruns,
+        Reruns {
+            every,
+            tests: reruns,
+        },
         unchanged,
         workspace,
         query_runner,
@@ -396,33 +404,47 @@ fn carry(
     Ok(())
 }
 
+struct Reruns {
+    every: Option<&'static str>,
+    tests: BTreeMap<String, String>,
+}
+
 fn rerun(
     plan: &mut AffectedPlan,
     invocation: &Invocation,
-    reruns: BTreeMap<String, String>,
+    reruns: Reruns,
     unchanged: bool,
     workspace: &Path,
     runner: &dyn QueryRunner,
 ) -> Result<(), PlanError> {
     let check = invocation.command == Command::Check;
-    if reruns.is_empty() || plan.whole_repo || !(check || tests_only(invocation.command)) {
+    let Reruns { every, mut tests } = reruns;
+    if (tests.is_empty() && every.is_none())
+        || plan.whole_repo
+        || !(check || tests_only(invocation.command))
+    {
         return Ok(());
     }
     let graph = match plan.graph.take() {
         Some(graph) => Some(graph),
-        None if unchanged => None,
+        None if unchanged && every.is_none() => None,
         None => Some(RuleGraph::load(
             workspace,
             runner,
             &invocation.bazel_startup_options,
         )?),
     };
+    if let (Some(reason), Some(loaded)) = (every, graph.as_ref()) {
+        for test in loaded.tests() {
+            let _kept = tests.entry(test).or_insert_with(|| reason.to_owned());
+        }
+    }
     let excludes = exclude::load(workspace)?;
     let mut present: HashSet<String> = plan.targets.iter().cloned().collect();
-    for (test, reason) in reruns {
+    for (test, reason) in tests {
         let gone = graph
             .as_ref()
-            .is_some_and(|graph| !graph.still_selects(&test));
+            .is_some_and(|graph| !graph.still_runs(&test, &invocation.targets));
         if gone || exclude::covered(&excludes, &test) {
             continue;
         }
@@ -538,15 +560,24 @@ fn baseline_key_of(invocation: &Invocation) -> String {
     })
 }
 
+fn effective_options(invocation: &Invocation, policy: &BazelRcPolicy, verb: &str) -> Vec<String> {
+    policy.command_options(verb, &without_quality_set(&invocation.bazel_options))
+}
+
+fn test_verb(invocation: &Invocation) -> &'static str {
+    if invocation.coverage || invocation.command == Command::Coverage {
+        "coverage"
+    } else {
+        "test"
+    }
+}
+
 fn baseline_key_with(
     invocation: &Invocation,
     policy: &BazelRcPolicy,
     get: &dyn Fn(&str) -> Option<String>,
 ) -> String {
-    let options = policy.command_options(
-        rc_verb(invocation.command),
-        &without_quality_set(&invocation.bazel_options),
-    );
+    let options = effective_options(invocation, policy, rc_verb(invocation.command));
     let keyed: Vec<String> = keyed_flags(&options)
         .into_iter()
         .flat_map(|(name, value)| [format!("--{name}"), value.unwrap_or_default()])

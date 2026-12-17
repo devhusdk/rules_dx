@@ -102,6 +102,53 @@ pub fn keyed_flags(options: &[String]) -> Vec<(String, Option<String>)> {
 
 #[must_use]
 #[inline]
+pub fn reruns_every_test(options: &[String]) -> Option<&'static str> {
+    let options: Vec<String> = options
+        .iter()
+        .map(|token| match token.as_str() {
+            "-t" => "--cache_test_results".to_owned(),
+            "-t-" => "--nocache_test_results".to_owned(),
+            _ => token.clone(),
+        })
+        .collect();
+    let pairs = flag_pairs(&options);
+    let cache = pairs
+        .iter()
+        .rev()
+        .find_map(|(name, value)| match name.as_str() {
+            "nocache_test_results" => Some("no".to_owned()),
+            "cache_test_results" => Some(
+                value
+                    .as_deref()
+                    .map_or_else(|| "yes".to_owned(), str::to_ascii_lowercase),
+            ),
+            _ => None,
+        });
+    match cache.as_deref() {
+        Some("no" | "false" | "0") => return Some("--cache_test_results=no reruns every test"),
+        None | Some("auto") => {}
+        Some(_) => return None,
+    }
+    let mut repeated = false;
+    for (_, value) in pairs
+        .iter()
+        .rev()
+        .filter(|(name, _)| name == "runs_per_test")
+    {
+        let value = value.as_deref().unwrap_or_default();
+        let (pattern, count) = value
+            .rsplit_once('@')
+            .map_or((None, value), |(pattern, count)| (Some(pattern), count));
+        repeated |= count.trim().parse::<u32>().is_ok_and(|count| count > 1);
+        if pattern.is_none() {
+            break;
+        }
+    }
+    repeated.then_some("--runs_per_test above 1 reruns every test")
+}
+
+#[must_use]
+#[inline]
 pub fn inherited_env(
     options: &[String],
     get: &dyn Fn(&str) -> Option<String>,

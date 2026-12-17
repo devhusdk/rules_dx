@@ -8,7 +8,7 @@ mod tests {
     use std::process::Command;
 
     use dx_testing::{env_file, env_text, read_runfiles};
-    use input_validation::{MATRIX_CHECKS, hosts};
+    use input_validation::{MATRIX_CHECKS, Run, aggregate, hosts};
     use serde_json::Value;
 
     const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
@@ -30,6 +30,7 @@ mod tests {
 
     #[cfg(unix)]
     const PRESET_STEP: &str = "Write the Bazel preset layers";
+    const AGGREGATE_STEP: &str = "Fail unless every selected check succeeded or was superseded";
     const COMMON_KEYS: [&str; 4] = ["check_lines", "checks", "checks_timeout", "runners"];
 
     const CASES: &[Case] = &[
@@ -737,6 +738,7 @@ mod tests {
         fs::create_dir_all(&bin).unwrap();
         let fake = bin.join("bazel");
         dx_testing::shell_script(&fake, "printf '%s\\n' \"$@\" >> \"$DX_FAKE_LOG\"\n");
+        dx_testing::shell_script(&bin.join("gh"), "exit 0\n");
         let log = scratch.path().join("log");
         let code = ci_workflow::step_code(step).join("\n");
         let done = Command::new("bash")
@@ -747,6 +749,7 @@ mod tests {
             .env("BAZEL_CONFIG", bazel_config)
             .env("BB_ARGS", "--bazelrc=cache.rc")
             .env("DX_FAKE_LOG", &log)
+            .env("DX_JOBS", scratch.path().join("jobs.json"))
             .run_output()
             .expect("run bash");
         assert!(done.status.success(), "{job}: {done:?}");
@@ -776,7 +779,20 @@ mod tests {
             .unwrap()
             .1;
         let preset = step_named(checks, PRESET_STEP).expect("checks writes the preset");
-        for (job, step) in [("validate", validate_step), ("preset", preset)] {
+        let dx_ci = &jobs
+            .iter()
+            .find(|&entry| {
+                let id = &entry.0;
+                id == "dx-ci"
+            })
+            .unwrap()
+            .1;
+        let aggregate_step = step_named(dx_ci, AGGREGATE_STEP).expect("dx-ci runs the helper");
+        for (job, step) in [
+            ("validate", validate_step),
+            ("preset", preset),
+            ("dx-ci", aggregate_step),
+        ] {
             let flags = bazel_args_of(job, step, config);
             assert!(flags.contains("--lockfile_mode=error"), "{job}: {flags}");
             assert!(!flags.contains("--config="), "{job}: {flags}");
@@ -856,5 +872,152 @@ mod tests {
         assert_eq!(covered.len(), 1, "{calls}");
         assert!(covered[0].starts_with("check "), "{calls}");
         assert!(covered[0].contains("//..."), "{calls}");
+    }
+
+    const NEEDS_CANCELLED_CHECKS: &str = r#"{"validate":{"result":"success","outputs":{"platforms":"[\"linux_x86_64\",\"macos_arm64\"]"}},"checks":{"result":"cancelled","outputs":{}},"security-audit":{"result":"success","outputs":{}}}"#;
+
+    const PLATFORMS: &str = r#"["linux_x86_64","macos_arm64"]"#;
+
+    fn job_record(id: u64, name: &str, conclusion: &str, started: bool) -> String {
+        let (steps, runner) = if started {
+            (
+                r#"[{"name":"Set up job","status":"completed","conclusion":"success","number":1}]"#,
+                r#""GitHub Actions 7""#,
+            )
+        } else {
+            ("[]", "null")
+        };
+        format!(
+            r#"{{"id":{id},"name":"{name}","status":"completed","conclusion":"{conclusion}","check_run_url":"https://api.github.com/repos/o/r/check-runs/{id}","runner_name":{runner},"labels":["ubuntu-latest"],"steps":{steps}}}"#
+        )
+    }
+
+    fn jobs_of_run(macos_checks: &str, macos_started: bool) -> String {
+        [
+            job_record(40, "dx / validate (inputs)", "success", true),
+            job_record(41, "dx / checks (linux_x86_64)", "success", true),
+            job_record(42, "dx / checks (macos_arm64)", macos_checks, macos_started),
+            job_record(43, "dx / security-audit (linux_x86_64)", "success", true),
+            job_record(44, "dx / security-audit (macos_arm64)", "success", true),
+            job_record(45, "other / checks (macos_arm64)", "failure", true),
+            job_record(46, "other / dx-ci (aggregate)", "", true)
+                .replace(r#""conclusion":"""#, r#""conclusion":null"#),
+            job_record(47, "dx / dx-ci (aggregate)", "", true)
+                .replace(r#""conclusion":"""#, r#""conclusion":null"#),
+        ]
+        .join("\n")
+    }
+
+    fn run_with<'run>(jobs: &'run str, needs: &'run str, superseded_passes: bool) -> Run<'run> {
+        Run {
+            check_run_id: "47",
+            jobs,
+            needs,
+            platforms: PLATFORMS,
+            superseded_passes,
+        }
+    }
+
+    #[test]
+    fn a_default_branch_push_passes_a_host_superseded_before_it_started() {
+        let jobs = jobs_of_run("cancelled", false);
+        let notices = aggregate(&run_with(&jobs, NEEDS_CANCELLED_CHECKS, true)).expect("passes");
+        assert_eq!(
+            notices,
+            [
+                "dx / checks (macos_arm64) was superseded before it started: a newer push to the default branch checks macos_arm64"
+            ]
+        );
+    }
+
+    #[test]
+    fn other_events_fail_a_superseded_host_as_before() {
+        let jobs = jobs_of_run("cancelled", false);
+        let errors = aggregate(&run_with(&jobs, NEEDS_CANCELLED_CHECKS, false)).unwrap_err();
+        assert_eq!(errors, ["checks ended cancelled"]);
+    }
+
+    #[test]
+    fn a_host_that_started_and_did_not_succeed_fails_a_default_branch_push() {
+        for conclusion in ["cancelled", "failure"] {
+            let jobs = jobs_of_run(conclusion, true);
+            let errors = aggregate(&run_with(&jobs, NEEDS_CANCELLED_CHECKS, true)).unwrap_err();
+            assert_eq!(
+                errors,
+                [format!(
+                    "dx / checks (macos_arm64) ended {conclusion} after it started"
+                )]
+            );
+        }
+    }
+
+    #[test]
+    fn a_failed_or_skipped_job_fails_a_default_branch_push() {
+        let jobs = jobs_of_run("success", true);
+        for (result, job) in [
+            ("failure", "checks"),
+            ("skipped", "checks"),
+            ("failure", "security-audit"),
+        ] {
+            let needs =
+                format!(r#"{{"validate":{{"result":"success"}},"{job}":{{"result":"{result}"}}}}"#);
+            let errors = aggregate(&run_with(&jobs, &needs, true)).unwrap_err();
+            assert_eq!(errors, [format!("{job} ended {result}")]);
+        }
+    }
+
+    #[test]
+    fn a_superseded_host_needs_its_own_job_and_every_leg_in_the_run() {
+        let jobs = jobs_of_run("cancelled", false);
+        let unknown = Run {
+            check_run_id: "99",
+            ..run_with(&jobs, NEEDS_CANCELLED_CHECKS, true)
+        };
+        let errors = aggregate(&unknown).unwrap_err();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(
+            errors[0].contains("holds no dx-ci (aggregate) job with check run \"99\""),
+            "{errors:?}"
+        );
+        let missing: String = jobs
+            .lines()
+            .filter(|line| !line.contains("dx / checks (linux_x86_64)"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let unlisted = aggregate(&run_with(&missing, NEEDS_CANCELLED_CHECKS, true)).unwrap_err();
+        assert_eq!(
+            unlisted,
+            ["dx / checks (linux_x86_64) is not among the jobs of this run"]
+        );
+    }
+
+    #[test]
+    fn aggregate_mode_exits_by_the_decision() {
+        let scratch = dx_test_scratch::tempdir("input-validation-aggregate");
+        let jobs = scratch.path().join("jobs.json");
+        fs::write(&jobs, jobs_of_run("cancelled", false)).unwrap();
+        let run = |superseded_passes: &str| {
+            Command::new(binary())
+                .arg("aggregate")
+                .env("DX_NEEDS", NEEDS_CANCELLED_CHECKS)
+                .env("DX_PLATFORMS", PLATFORMS)
+                .env("DX_CHECK_RUN_ID", "47")
+                .env("DX_JOBS", &jobs)
+                .env("DX_SUPERSEDED_PASSES", superseded_passes)
+                .run_output()
+                .expect("run input_validation_bin")
+        };
+        let passed = run("true");
+        dx_testing::assert_success(&passed);
+        assert_eq!(
+            String::from_utf8_lossy(&passed.stdout),
+            "::notice title=dx-ci::dx / checks (macos_arm64) was superseded before it started: a newer push to the default branch checks macos_arm64\n"
+        );
+        let failed = run("false");
+        assert!(!failed.status.success(), "{failed:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&failed.stderr),
+            "dx-ci: checks ended cancelled\n"
+        );
     }
 }

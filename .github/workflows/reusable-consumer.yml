@@ -73,7 +73,7 @@ env:
   BAZELISK_VERSION: "1.29.0"
 
 concurrency:
-  group: dx-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.invocation_id }}
+  group: dx-ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && format('run-{0}', github.run_id) || github.event.pull_request.number || github.ref }}-${{ inputs.invocation_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -84,6 +84,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      default_branch_push: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
       check_lines: ${{ steps.validate.outputs.check_lines }}
       checks_timeout: ${{ steps.validate.outputs.checks_timeout }}
       platforms: ${{ steps.validate.outputs.platforms }}
@@ -120,6 +121,8 @@ jobs:
   checks:
     name: checks (${{ matrix.platform }})
     needs: [validate]
+    concurrency:
+      group: dx-ci-${{ github.workflow }}-${{ needs.validate.outputs.default_branch_push == 'true' && github.ref || github.run_id }}-${{ inputs.invocation_id }}-checks-${{ matrix.platform }}
     timeout-minutes: ${{ fromJSON(needs.validate.outputs.checks_timeout) }}
     defaults:
       run:
@@ -490,6 +493,8 @@ jobs:
           echo "$line" | tee -a "$GITHUB_STEP_SUMMARY" || true
   security-audit:
     needs: [validate]
+    concurrency:
+      group: dx-ci-${{ github.workflow }}-${{ needs.validate.outputs.default_branch_push == 'true' && github.ref || github.run_id }}-${{ inputs.invocation_id }}-security-audit-${{ matrix.platform }}
     timeout-minutes: 30
     defaults:
       run:
@@ -586,6 +591,8 @@ jobs:
     name: fuzz
     needs: [validate]
     if: ${{ inputs.fuzz }}
+    concurrency:
+      group: dx-ci-${{ github.workflow }}-${{ needs.validate.outputs.default_branch_push == 'true' && github.ref || github.run_id }}-${{ inputs.invocation_id }}-fuzz
     timeout-minutes: 120
     runs-on: ubuntu-latest
     permissions:
@@ -662,6 +669,8 @@ jobs:
     name: deploy dry run
     needs: [validate]
     if: ${{ inputs.deploy_dry_run }}
+    concurrency:
+      group: dx-ci-${{ github.workflow }}-${{ needs.validate.outputs.default_branch_push == 'true' && github.ref || github.run_id }}-${{ inputs.invocation_id }}-deploy-dry-run
     timeout-minutes: 60
     runs-on: ubuntu-latest
     permissions:
@@ -687,6 +696,8 @@ jobs:
     name: bench
     needs: [validate]
     if: ${{ inputs.bench && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))) }}
+    concurrency:
+      group: dx-ci-${{ github.workflow }}-${{ needs.validate.outputs.default_branch_push == 'true' && github.ref || github.run_id }}-${{ inputs.invocation_id }}-bench
     timeout-minutes: 60
     runs-on: ubuntu-latest
     permissions:
@@ -738,9 +749,10 @@ jobs:
     name: dx-ci (aggregate)
     needs: [validate, checks, security-audit]
     if: ${{ !cancelled() || github.event_name == 'merge_group' }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
     steps:
       - name: Fail when input validation failed
@@ -753,11 +765,19 @@ jobs:
         run: |
           echo "dx-ci: validate wrote no checks list; pin the workflow and rules_dx to the same commit"
           exit 1
-      - name: Fail when a selected check did not succeed
+      - *checkout
+      - *setup-bazel
+      - *remote-cache-helper
+      - name: Fail unless every selected check succeeded or was superseded
         if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
         env:
-          NEEDS_JSON: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+          DX_NEEDS: ${{ toJSON(needs) }}
+          DX_PLATFORMS: ${{ needs.validate.outputs.platforms }}
+          DX_SUPERSEDED_PASSES: ${{ needs.validate.outputs.default_branch_push }}
+          DX_CHECK_RUN_ID: ${{ job.check_run_id }}
+          DX_JOBS: ${{ runner.temp }}/dx-jobs.json
         run: |
-          echo "dx-ci: a selected check did not succeed"
-          echo "$NEEDS_JSON"
-          exit 1
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" --jq '.jobs[]' > "$DX_JOBS"
+          read -ra bazel_args <<<"${BB_ARGS-}"
+          bazel run --lockfile_mode=error "${bazel_args[@]}" @rules_dx//tools/ci/input_validation:input_validation_bin -- aggregate

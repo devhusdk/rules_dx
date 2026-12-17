@@ -7,6 +7,14 @@ pub const DEPLOYABLES_ENV: &str = "DX_DEPLOYABLES";
 pub const INVOCATION_ENV: &str = "DX_INVOCATION_ID";
 pub const FUZZ_TIME_ENV: &str = "DX_FUZZ_TIME";
 pub const BENCH_MAX_REGRESSION_ENV: &str = "DX_BENCH_MAX_REGRESSION";
+pub const NEEDS_ENV: &str = "DX_NEEDS";
+pub const SUPERSEDED_PASSES_ENV: &str = "DX_SUPERSEDED_PASSES";
+pub const CHECK_RUN_ENV: &str = "DX_CHECK_RUN_ID";
+pub const JOBS_ENV: &str = "DX_JOBS";
+
+pub const AGGREGATE_JOB: &str = "dx-ci (aggregate)";
+
+pub const HOST_JOBS: [&str; 2] = ["checks", "security-audit"];
 
 pub const HOSTS_TXT: &str = include_str!("../hosts.txt");
 
@@ -70,7 +78,7 @@ enum Json {
     Bool,
     Null,
     Number,
-    Object,
+    Object(Vec<(String, Self)>),
     Str(String),
 }
 
@@ -82,7 +90,24 @@ impl Json {
             Self::Number => "number",
             Self::Str(_) => "string",
             Self::Array(_) => "array",
-            Self::Object => "object",
+            Self::Object(_) => "object",
+        }
+    }
+
+    fn field(&self, key: &str) -> Option<&Self> {
+        let Self::Object(fields) = self else {
+            return None;
+        };
+        fields
+            .iter()
+            .find(|entry| entry.0 == key)
+            .map(|entry| &entry.1)
+    }
+
+    fn text(&self, key: &str) -> Option<&str> {
+        match self.field(key) {
+            Some(Self::Str(text)) => Some(text),
+            _ => None,
         }
     }
 }
@@ -159,22 +184,23 @@ impl Parser<'_> {
     fn object(&mut self) -> Result<Json, String> {
         self.eat(b'{')?;
         self.blanks();
+        let mut fields = Vec::new();
         if self.bytes.get(self.at) == Some(&b'}') {
             self.at += 1;
-            return Ok(Json::Object);
+            return Ok(Json::Object(fields));
         }
         loop {
             self.blanks();
-            let _unused1 = self.string()?;
+            let key = self.string()?;
             self.blanks();
             self.eat(b':')?;
-            let _unused2 = self.value()?;
+            fields.push((key, self.value()?));
             self.blanks();
             match self.bytes.get(self.at).copied() {
                 Some(b',') => self.at += 1,
                 Some(b'}') => {
                     self.at += 1;
-                    return Ok(Json::Object);
+                    return Ok(Json::Object(fields));
                 }
                 None | Some(_) => return self.fail("expected ',' or '}'"),
             }
@@ -322,7 +348,7 @@ pub fn validate_platforms(text: &str) -> Result<Vec<String>, String> {
     for item in items {
         match item {
             Json::Str(label) => labels.push(label),
-            other @ (Json::Null | Json::Bool | Json::Number | Json::Array(_) | Json::Object) => {
+            other @ (Json::Null | Json::Bool | Json::Number | Json::Array(_) | Json::Object(_)) => {
                 return Err(format!(
                     "{PLATFORMS_ENV} holds a JSON {}, not a platform label string. {hint}",
                     other.type_name()
@@ -548,4 +574,128 @@ pub fn validate<F: Fn(&str) -> String>(get: F) -> Result<Validated, Vec<String>>
         format!("{BENCH_MAX_REGRESSION_ENV} {}", or_none(bench_max)),
     ];
     Ok(Validated { outputs, summary })
+}
+
+#[derive(Debug)]
+pub struct Run<'life_a> {
+    pub check_run_id: &'life_a str,
+    pub jobs: &'life_a str,
+    pub needs: &'life_a str,
+    pub platforms: &'life_a str,
+    pub superseded_passes: bool,
+}
+
+struct Leg {
+    conclusion: String,
+    name: String,
+    started: bool,
+}
+
+#[must_use]
+#[inline]
+pub fn leg_name(prefix: &str, job: &str, platform: &str) -> String {
+    format!("{prefix}{job} ({platform})")
+}
+
+fn parse_jobs(text: &str, check_run_id: &str) -> Result<(String, Vec<Leg>), String> {
+    let mut parser = Parser {
+        at: 0,
+        bytes: text.as_bytes(),
+    };
+    let own = format!("/check-runs/{check_run_id}");
+    let mut prefix = None;
+    let mut legs = Vec::new();
+    parser.blanks();
+    while parser.at < parser.bytes.len() {
+        let job = parser
+            .value()
+            .map_err(|error| format!("{JOBS_ENV} is not a stream of JSON jobs: {error}"))?;
+        parser.blanks();
+        let name = job.text("name").unwrap_or_default().to_owned();
+        if !check_run_id.is_empty()
+            && job
+                .text("check_run_url")
+                .is_some_and(|url| url.ends_with(&own))
+        {
+            prefix = name.strip_suffix(AGGREGATE_JOB).map(str::to_owned);
+        }
+        let ran_steps = matches!(job.field("steps"), Some(Json::Array(steps)) if !steps.is_empty());
+        let got_runner = job
+            .text("runner_name")
+            .is_some_and(|runner| !runner.is_empty());
+        legs.push(Leg {
+            conclusion: job.text("conclusion").unwrap_or("unfinished").to_owned(),
+            name,
+            started: ran_steps || got_runner,
+        });
+    }
+    let prefix = prefix.ok_or_else(|| {
+        format!("{JOBS_ENV} holds no {AGGREGATE_JOB} job with check run {check_run_id:?}, so the host jobs of this call are unknown")
+    })?;
+    Ok((prefix, legs))
+}
+
+fn host_legs(
+    run: &Run<'_>,
+    jobs: &[&str],
+    notices: &mut Vec<String>,
+    errors: &mut Vec<String>,
+) -> Result<(), String> {
+    let platforms = validate_platforms(run.platforms)?;
+    let (prefix, legs) = parse_jobs(run.jobs, run.check_run_id)?;
+    for (job, platform) in jobs
+        .iter()
+        .flat_map(|job| platforms.iter().map(move |platform| (job, platform)))
+    {
+        let name = leg_name(&prefix, job, platform);
+        match legs.iter().find(|leg| leg.name == name) {
+            None => errors.push(format!("{name} is not among the jobs of this run")),
+            Some(leg) if leg.conclusion == "success" => {}
+            Some(leg) if leg.conclusion == "cancelled" && !leg.started => notices.push(format!(
+                "{name} was superseded before it started: a newer push to the default branch checks {platform}"
+            )),
+            Some(leg) if leg.started => errors.push(format!(
+                "{name} ended {} after it started",
+                leg.conclusion
+            )),
+            Some(leg) => errors.push(format!("{name} ended {}", leg.conclusion)),
+        }
+    }
+    Ok(())
+}
+
+#[inline]
+pub fn aggregate(run: &Run<'_>) -> Result<Vec<String>, Vec<String>> {
+    let needs =
+        parse_json(run.needs).map_err(|error| vec![format!("{NEEDS_ENV} is not JSON: {error}")])?;
+    let Json::Object(needs) = needs else {
+        return Err(vec![format!(
+            "{NEEDS_ENV} is a JSON {}, not an object",
+            needs.type_name()
+        )]);
+    };
+    let mut notices = Vec::new();
+    let mut errors = Vec::new();
+    let mut cancelled_hosts = Vec::new();
+    for (job, need) in &needs {
+        let result = need.text("result").unwrap_or("missing");
+        if result == "success" {
+            continue;
+        }
+        if run.superseded_passes && result == "cancelled" && HOST_JOBS.contains(&job.as_str()) {
+            cancelled_hosts.push(job.as_str());
+        } else {
+            errors.push(format!("{job} ended {result}"));
+        }
+    }
+    if !cancelled_hosts.is_empty()
+        && let Err(error) = host_legs(run, &cancelled_hosts, &mut notices, &mut errors)
+    {
+        errors.push(error);
+    }
+    if errors.is_empty() {
+        Ok(notices)
+    } else {
+        Err(errors)
+    }
 }

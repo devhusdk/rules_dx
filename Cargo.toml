@@ -52,7 +52,6 @@ members = [
   "tools/docs/dotnet/extract",
   "d/private/tools/lock",
   "cli/adopt",
-  "cli/apply",
   "cli/archive",
   "cli/atomic_fs",
   "cli/atomic_fs_core",

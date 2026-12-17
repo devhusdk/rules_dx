@@ -29,7 +29,6 @@ use crate::results::{Collected, SkipNotes, collect_results, invert_repo_mapping}
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use dx_adopt::build_output;
-use dx_apply::{FileSystem, RealFileSystem};
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
     BuildReadout, CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_DIFF_FAILED,
@@ -60,10 +59,12 @@ use dx_plan::resolve::{
     MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, bound_config_files, path_filter,
     with_source_labels,
 };
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use std::rc::Rc;
+
+pub type WriteAtomic = dyn Fn(&Path, &[u8]) -> io::Result<()>;
 
 struct Settled {
     applied: BTreeMap<String, bool>,
@@ -180,7 +181,7 @@ pub fn execute_quality_request(request: &QualityRequest, env: Env<'_>) -> i32 {
     run_quality(
         request,
         env,
-        &RealFileSystem,
+        &dx_atomic_fs::write_atomic,
         &mut PhaseKind::Selection,
         &mut PhaseEffects::default(),
         None,
@@ -194,14 +195,14 @@ pub fn execute_quality_phase(
     env: Env<'_>,
     shared: Option<&mut SharedChecks>,
 ) -> PhaseRun {
-    execute_quality_phase_with_fs(request, env, &RealFileSystem, shared)
+    execute_quality_phase_with_fs(request, env, &dx_atomic_fs::write_atomic, shared)
 }
 
 #[inline]
 pub fn execute_quality_phase_with_fs(
     request: &QualityRequest,
     env: Env<'_>,
-    fs: &dyn FileSystem,
+    fs: &WriteAtomic,
     shared: Option<&mut SharedChecks>,
 ) -> PhaseRun {
     let mut kind = PhaseKind::Selection;
@@ -217,7 +218,7 @@ pub fn execute_quality_phase_with_fs(
 fn run_quality(
     request: &QualityRequest,
     env: Env<'_>,
-    fs: &dyn FileSystem,
+    fs: &WriteAtomic,
     kind: &mut PhaseKind,
     effects: &mut PhaseEffects,
     shared: Option<&mut SharedChecks>,
@@ -448,7 +449,7 @@ fn notify_bound_configs(
 fn run_quality_request(
     request: &QualityRequest,
     mut env: Env<'_>,
-    fs: &dyn FileSystem,
+    fs: &WriteAtomic,
     kind: &mut PhaseKind,
     effects: &mut PhaseEffects,
     mut shared: Option<&mut SharedChecks>,
@@ -1146,7 +1147,7 @@ fn report_host_failure(
 fn settle_changes(
     request: &QualityRequest,
     env: &Env<'_>,
-    fs: &dyn FileSystem,
+    fs: &WriteAtomic,
     collected: &mut Collected,
     effects: &mut PhaseEffects,
 ) -> Settled {

@@ -14,7 +14,7 @@ pub use delivery_sink::{Fault, Sink};
 use dx_audit::secrets::BASE_CONFIG_PATH;
 use dx_exec_core::common::{ActionTally, Env};
 use dx_exec_quality_testing as quality;
-pub use dx_exec_quality_testing::{FailingWrites, LAST_EVENT};
+pub use dx_exec_quality_testing::{LAST_EVENT, failing_writes};
 #[cfg(unix)]
 use dx_os_sys::fd;
 use dx_path::state;
@@ -572,7 +572,7 @@ impl<C: Cli> Harness<C> {
     pub fn run_with_fs(
         &self,
         words: &[&str],
-        fs: &dyn dx_apply::FileSystem,
+        fs: &dx_exec_quality::WriteAtomic,
     ) -> (i32, String, String) {
         let inv = match self.parse_words(words, false) {
             Ok(inv) => inv,

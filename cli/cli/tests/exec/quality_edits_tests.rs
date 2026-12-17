@@ -1,4 +1,4 @@
-use super::test_support::{FailingWrites, Harness, event, events_of_kind, json_events};
+use super::test_support::{Harness, event, events_of_kind, failing_writes, json_events};
 use dx_digest::blake3 as digest;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
@@ -555,14 +555,19 @@ fn json_counts_cover_all_severities() {
     );
 }
 
-fn write_failure(name: &str) -> (Harness, FailingWrites) {
+fn write_failure(
+    name: &str,
+) -> (
+    Harness,
+    impl Fn(&std::path::Path, &[u8]) -> std::io::Result<()>,
+) {
     let mut harness = Harness::new(name);
     harness.write_source("src/a.py", "x = 1\n");
     drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![], vec![harness.replacement(b"y")]),
     ));
-    let fs = FailingWrites::new(&[harness.workspace.join("src/a.py")]);
+    let fs = failing_writes(&[harness.workspace.join("src/a.py")]);
     (harness, fs)
 }
 
@@ -635,7 +640,7 @@ fn write_failure_fails_text_and_json_apply() {
 #[test]
 fn write_failure_keeps_the_original_finding_in_sarif() {
     let harness = Harness::two_file_replacements("sarif-write-failed");
-    let fs = FailingWrites::new(&[harness.workspace.join("src/a.py")]);
+    let fs = failing_writes(&[harness.workspace.join("src/a.py")]);
     let (code, out, err) = harness.run_with_fs(
         &[
             "lint",

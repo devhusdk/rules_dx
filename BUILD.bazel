@@ -472,7 +472,6 @@ filegroup(
         "//cc/tests/msvc_x86_64:module_srcs",
         "//cli:module_srcs",
         "//cli/adopt:module_srcs",
-        "//cli/apply:module_srcs",
         "//cli/archive:module_srcs",
         "//cli/atomic_fs:module_srcs",
         "//cli/atomic_fs_core:module_srcs",

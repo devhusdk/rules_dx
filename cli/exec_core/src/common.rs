@@ -11,7 +11,6 @@ use core::fmt::Write as _;
 use core::mem;
 use core::str;
 use core::time::Duration;
-use dx_apply::{FileSystem as _, RealFileSystem};
 use dx_bep::ArtifactReader;
 use dx_digest::blake3 as digest;
 use dx_output::{
@@ -1081,12 +1080,10 @@ pub fn write_report_file(
             reason: format!("parent directory {parent:?} does not exist"),
         });
     }
-    RealFileSystem
-        .write_atomic(&target, document.as_bytes())
-        .map_err(|error| ReportWriteError {
-            destination: display,
-            reason: error.to_string(),
-        })
+    dx_atomic_fs::write_atomic(&target, document.as_bytes()).map_err(|error| ReportWriteError {
+        destination: display,
+        reason: error.to_string(),
+    })
 }
 
 #[inline]

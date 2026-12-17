@@ -1,11 +1,10 @@
 use super::apply_collected_changes;
-use dx_apply::RealFileSystem;
 use dx_digest::blake3 as digest;
 use dx_exec_core::common::{
     FileChange, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS, REASON_OUTSIDE_SCOPE,
     REASON_STALE_SOURCE, REASON_WRITE_FAILED,
 };
-use dx_exec_quality_testing::FailingWrites;
+use dx_exec_quality_testing::failing_writes;
 use std::fs;
 
 fn write_workspace(name: &str, files: &[(&str, &[u8])]) -> dx_test_scratch::TempDir {
@@ -31,7 +30,7 @@ fn check_mode_writes_nothing() {
     let workspace = write_workspace("apply-check", &[("src/a.rs", b"BAD\n")]);
     let change = full_replace("src/a.rs", b"BAD\n", "GOOD\n");
     let outcome = apply_collected_changes(
-        &RealFileSystem,
+        &dx_atomic_fs::write_atomic,
         workspace.path(),
         false,
         true,
@@ -51,7 +50,7 @@ fn incomplete_collection_writes_nothing() {
     let workspace = write_workspace("apply-incomplete", &[("src/a.rs", b"BAD\n")]);
     let change = full_replace("src/a.rs", b"BAD\n", "GOOD\n");
     let outcome = apply_collected_changes(
-        &RealFileSystem,
+        &dx_atomic_fs::write_atomic,
         workspace.path(),
         true,
         false,
@@ -82,7 +81,7 @@ fn stale_source_untouched_while_valid_file_applies() {
         edits: vec![(0, 6, "NEW\n".to_owned())],
     };
     let outcome = apply_collected_changes(
-        &RealFileSystem,
+        &dx_atomic_fs::write_atomic,
         workspace.path(),
         true,
         true,
@@ -109,7 +108,7 @@ fn stale_source_untouched_while_valid_file_applies() {
 fn failed_write_leaves_source_untouched() {
     let workspace = write_workspace("apply-write-fails", &[("src/a.rs", b"BAD\n")]);
     let change = full_replace("src/a.rs", b"BAD\n", "GOOD\n");
-    let fs = FailingWrites::new(&[workspace.path().join("src/a.rs")]);
+    let fs = failing_writes(&[workspace.path().join("src/a.rs")]);
     let outcome = apply_collected_changes(&fs, workspace.path(), true, true, None, &[change]);
     assert_eq!(
         fs::read(workspace.path().join("src/a.rs")).expect("read back"),
@@ -130,7 +129,7 @@ fn failed_write_keeps_other_written_files() {
     );
     let first = full_replace("src/a.rs", b"BAD\n", "GOOD\n");
     let second = full_replace("src/b.rs", b"ALSO\n", "FINE\n");
-    let fs = FailingWrites::new(&[workspace.path().join("src/a.rs")]);
+    let fs = failing_writes(&[workspace.path().join("src/a.rs")]);
     let outcome =
         apply_collected_changes(&fs, workspace.path(), true, true, None, &[first, second]);
     assert_eq!(
@@ -161,7 +160,7 @@ fn symlinked_source_is_written_through_the_link() {
     .expect("symlink");
     let change = full_replace("src/shared.py", b"BAD\n", "GOOD\n");
     let outcome = apply_collected_changes(
-        &RealFileSystem,
+        &dx_atomic_fs::write_atomic,
         workspace.path(),
         true,
         true,
@@ -191,7 +190,7 @@ fn symlink_leaving_workspace_is_not_applied() {
     dx_os_sys_core::fs::symlink_file(&outside.path().join("shared.py"), &link).expect("symlink");
     let change = full_replace("src/shared.py", b"BAD\n", "GOOD\n");
     let outcome = apply_collected_changes(
-        &RealFileSystem,
+        &dx_atomic_fs::write_atomic,
         workspace.path(),
         true,
         true,
@@ -228,7 +227,7 @@ fn a_change_outside_the_writable_paths_is_refused() {
     let outside = full_replace("lib/BUILD.bazel", b"BAD\n", "GOOD\n");
     let writable = ["svc/a.rs".to_owned(), "svc/BUILD.bazel".to_owned()];
     let outcome = apply_collected_changes(
-        &RealFileSystem,
+        &dx_atomic_fs::write_atomic,
         workspace.path(),
         true,
         true,
@@ -259,7 +258,7 @@ fn invalid_edits_rejected_without_write() {
         edits: vec![(5, 2, "X".to_owned())],
     };
     let outcome = apply_collected_changes(
-        &RealFileSystem,
+        &dx_atomic_fs::write_atomic,
         workspace.path(),
         true,
         true,

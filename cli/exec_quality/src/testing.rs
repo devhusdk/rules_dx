@@ -10,36 +10,17 @@ use std::path::{Path, PathBuf};
 
 pub const LAST_EVENT: &str = r#"{"id":{"buildMetrics":{}},"lastMessage":true}"#;
 
-#[derive(Debug)]
-pub struct FailingWrites {
-    failing: Vec<PathBuf>,
-}
-
-impl FailingWrites {
-    #[must_use]
-    #[inline]
-    pub fn new(failing: &[PathBuf]) -> Self {
-        Self {
-            failing: failing
-                .iter()
-                .map(|path| fs::canonicalize(path).unwrap_or_else(|_| path.clone()))
-                .collect(),
-        }
-    }
-}
-
-impl dx_apply::FileSystem for FailingWrites {
-    #[inline]
-    fn read(&self, path: &Path) -> io::Result<Option<Vec<u8>>> {
-        dx_apply::RealFileSystem.read(path)
-    }
-
-    #[inline]
-    fn write_atomic(&self, path: &Path, content: &[u8]) -> io::Result<()> {
-        if self.failing.iter().any(|failing| failing == path) {
+#[inline]
+pub fn failing_writes(failing: &[PathBuf]) -> impl Fn(&Path, &[u8]) -> io::Result<()> + use<> {
+    let failing: Vec<PathBuf> = failing
+        .iter()
+        .map(|path| fs::canonicalize(path).unwrap_or_else(|_| path.clone()))
+        .collect();
+    move |path: &Path, content: &[u8]| {
+        if failing.iter().any(|failing| failing == path) {
             return Err(io::Error::other("injected write failure"));
         }
-        dx_apply::RealFileSystem.write_atomic(path, content)
+        dx_atomic_fs::write_atomic(path, content)
     }
 }
 

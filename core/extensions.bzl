@@ -64,7 +64,8 @@ def _dx_pins_impl(mctx):
             pin = _entry(ARCHIVES, tag, "archive")
             archives.append(tag.name)
             if tag.starlark:
-                starlark[tag.starlark] = tag.name
+                package, _, file = tag.starlark.rpartition("/")
+                starlark["@{}//{}:{}".format(tag.name, package, file)] = tag.name
             kind = pin.get("type", "")
             error = output_error(tag.name, kind, pin.get("output", ""))
             if error:
@@ -120,7 +121,7 @@ dx_pins = module_extension(
                 "patches": attr.label_list(doc = "Patches applied in order with strip 1."),
                 "pins": attr.label(mandatory = True, allow_single_file = True, doc = "JSON file with an archives object; an entry with type file or jar is downloaded without extraction, any other type names the archive format."),
                 "required": attr.string_list(doc = "Paths the archive must ship."),
-                "starlark": attr.label(doc = "A file of this archive, such as its root BUILD file, that locates it; its .bzl and .scl files are then copied into @dx_archive_starlark, whose cached repository rules //tools/testing:repo_rule_closure_test checks. Set it on every archive whose Starlark rules_dx loads."),
+                "starlark": attr.string(doc = "The path of a file in a package of this archive, such as BUILD.bazel or cuda/BUILD.bazel, that locates it; its .bzl and .scl files are then copied into @dx_archive_starlark, whose cached repository rules //tools/testing:repo_rule_closure_test checks. Set it on every archive whose Starlark rules_dx loads."),
             },
         ),
         "data": tag_class(

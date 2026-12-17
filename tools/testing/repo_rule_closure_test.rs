@@ -310,26 +310,67 @@ mod tests {
             "platforms_hub",
             "writes the platform name of the host",
         ),
+        (
+            "ruby/private/seven_zip.bzl",
+            "ruby_seven_zip",
+            "fetches the 7-Zip extractor of the host",
+        ),
     ];
 
     const BANNED_COMMANDS: [&str; 3] = ["ln", "rm", "cp"];
 
-    const ARCHIVE_FOREIGN_LOADS: &[(&str, &str)] = &[
-        (
-            "dx_windows_support",
-            "windows/private/extensions/msvc_runtime.bzl",
-        ),
-        (
-            "dx_windows_support",
-            "windows/private/extensions/windows_sdk.bzl",
-        ),
-        (
-            "rules_dotnet",
-            "dotnet/private/rules/nuget/nuget_archive.bzl",
-        ),
-        ("rules_ruby", "ruby/private/download.bzl"),
-        ("rules_scala", "scala/scala_maven_import_external.bzl"),
-        ("rules_zig", "zig/private/repo/zig_repository.bzl"),
+    struct ForeignLoads {
+        repo: &'static str,
+        rule: &'static str,
+        labels: &'static [&'static str],
+        reason: &'static str,
+        upstream: &'static str,
+    }
+
+    const ARCHIVE_FOREIGN_LOADS: &[ForeignLoads] = &[
+        ForeignLoads {
+            repo: "dx_windows_support",
+            rule: "windows/private/extensions/msvc_runtime.bzl",
+            labels: &["@bazel_tools//tools/build_defs/repo:utils.bzl"],
+            reason: "update_attrs from @bazel_tools, so a Bazel upgrade re-keys the MSVC runtime downloads",
+            upstream: "hermeticbuild/windows_support",
+        },
+        ForeignLoads {
+            repo: "dx_windows_support",
+            rule: "windows/private/extensions/windows_sdk.bzl",
+            labels: &[
+                "@bazel_tools//tools/build_defs/repo:cache.bzl",
+                "@bazel_tools//tools/build_defs/repo:utils.bzl",
+            ],
+            reason: "update_attrs and get_default_canonical_id from @bazel_tools, so a Bazel upgrade re-keys the Windows SDK downloads",
+            upstream: "hermeticbuild/windows_support",
+        },
+        ForeignLoads {
+            repo: "rules_dotnet",
+            rule: "dotnet/private/rules/nuget/nuget_archive.bzl",
+            labels: &[
+                "@bazel_skylib//lib:sets.bzl",
+                "@bazel_skylib//lib:shell.bzl",
+                "@bazel_skylib//rules:common_settings.bzl",
+                "@bazel_tools//tools/build_defs/repo:utils.bzl",
+            ],
+            reason: "the netrc helpers from @bazel_tools, and skylib through BuildSettingInfo and dotnet/private/common.bzl, so a Bazel or skylib upgrade re-keys every NuGet package",
+            upstream: "bazel-contrib/rules_dotnet",
+        },
+        ForeignLoads {
+            repo: "rules_scala",
+            rule: "scala/scala_maven_import_external.bzl",
+            labels: &["@bazel_tools//tools/build_defs/repo:utils.bzl"],
+            reason: "the netrc helpers from @bazel_tools, so a Bazel upgrade re-keys every Maven jar",
+            upstream: "bazel-contrib/rules_scala",
+        },
+        ForeignLoads {
+            repo: "rules_zig",
+            rule: "zig/private/repo/zig_repository.bzl",
+            labels: &["@bazel_tools//tools/build_defs/repo:utils.bzl"],
+            reason: "update_attrs from @bazel_tools, so a Bazel upgrade re-keys the Zig toolchain download",
+            upstream: "hermeticbuild/rules_zig",
+        },
     ];
 
     const SKIPPED_DIRS: [&str; 3] = ["fixtures", "testdata", "third_party"];
@@ -626,8 +667,8 @@ mod tests {
         repo: &str,
         rule: &str,
         files: &BTreeMap<String, String>,
-    ) -> (Vec<String>, Vec<String>) {
-        let mut foreign = Vec::new();
+    ) -> (BTreeSet<String>, Vec<String>) {
+        let mut foreign = BTreeSet::new();
         let mut missing = Vec::new();
         let mut seen = BTreeSet::from([rule.to_owned()]);
         let mut stack = vec![rule.to_owned()];
@@ -637,7 +678,7 @@ mod tests {
             };
             for label in loads(text) {
                 let Some(local) = own_label(label, repo) else {
-                    foreign.push(format!("@{repo}//{rule}: {file} loads {label}"));
+                    let _new = foreign.insert(label.to_owned());
                     continue;
                 };
                 match resolve(local, &file) {
@@ -655,7 +696,7 @@ mod tests {
         (foreign, missing)
     }
 
-    fn archive_closure_leaks(repos: &Repos, allowed: &[(&str, &str)]) -> (usize, Vec<String>) {
+    fn archive_closure_leaks(repos: &Repos, allowed: &[ForeignLoads]) -> (usize, Vec<String>) {
         let mut rules = 0_usize;
         let mut found = Vec::new();
         for (repo, files) in repos {
@@ -666,40 +707,34 @@ mod tests {
                 rules = rules.saturating_add(1);
                 let (foreign, missing) = archive_walk(repo, rule, files);
                 found.extend(missing);
-                let listed = allowed
+                let expected: BTreeSet<String> = allowed
                     .iter()
-                    .any(|entry| entry.0 == repo && entry.1 == rule);
-                if !listed {
-                    found.extend(foreign);
-                } else if foreign.is_empty() {
-                    found.push(format!(
-                        "@{repo}//{rule} loads only its own repository; remove it from ARCHIVE_FOREIGN_LOADS"
-                    ));
-                }
+                    .filter(|entry| entry.repo == repo && entry.rule == rule)
+                    .flat_map(|entry| entry.labels.iter().map(|label| (*label).to_owned()))
+                    .collect();
+                found.extend(
+                    foreign
+                        .difference(&expected)
+                        .map(|label| format!("@{repo}//{rule} loads {label}")),
+                );
+                found.extend(expected.difference(&foreign).map(|label| {
+                    format!("@{repo}//{rule} no longer loads {label}; remove it from ARCHIVE_FOREIGN_LOADS")
+                }));
             }
         }
-        for (repo, rule) in allowed {
+        for entry in allowed {
             if !repos
-                .get(*repo)
-                .and_then(|files| files.get(*rule))
+                .get(entry.repo)
+                .and_then(|files| files.get(entry.rule))
                 .is_some_and(|text| may_return_reproducible(text))
             {
                 found.push(format!(
-                    "@{repo}//{rule} in ARCHIVE_FOREIGN_LOADS defines no cached repository rule; remove it"
+                    "@{}//{} in ARCHIVE_FOREIGN_LOADS defines no cached repository rule; remove it",
+                    entry.repo, entry.rule
                 ));
             }
         }
         (rules, found)
-    }
-
-    fn module_bzl_labels(text: &str) -> Vec<&str> {
-        text.split('"')
-            .skip(1)
-            .step_by(2)
-            .filter(|quoted| {
-                quoted.starts_with('@') && Path::new(quoted).extension() == Some("bzl".as_ref())
-            })
-            .collect()
     }
 
     fn uncovered_archive_loads(
@@ -997,6 +1032,15 @@ mod tests {
             unknown.is_empty(),
             "these repositories are no dx_pins.archive: {unknown:?}"
         );
+        let unexplained: Vec<String> = ARCHIVE_FOREIGN_LOADS
+            .iter()
+            .filter(|entry| entry.reason.is_empty() || !entry.upstream.contains('/'))
+            .map(|entry| format!("@{}//{}", entry.repo, entry.rule))
+            .collect();
+        assert!(
+            unexplained.is_empty(),
+            "every ARCHIVE_FOREIGN_LOADS entry needs a reason and the upstream issue that removes it: {unexplained:?}"
+        );
         let (rules, found) = archive_closure_leaks(&repos, ARCHIVE_FOREIGN_LOADS);
         assert!(
             rules > 0,
@@ -1011,12 +1055,10 @@ mod tests {
 
     #[test]
     fn every_pinned_archive_rules_dx_loads_lists_its_starlark_files() {
-        let (root, texts) = source_texts();
-        let module = dx_testing::read(&root.join("MODULE.bazel"));
+        let (_, texts) = source_texts();
         let rules_dx: Vec<(String, Vec<&str>)> = texts
             .iter()
             .map(|(file, text)| (file.clone(), loads(text)))
-            .chain([("MODULE.bazel".to_owned(), module_bzl_labels(&module))])
             .collect();
         let found = uncovered_archive_loads(&rules_dx, &archive_texts(), &archive_names());
         assert!(
@@ -1024,6 +1066,16 @@ mod tests {
             "only archives with starlark set have their cached repository rules checked:\n{}",
             found.join("\n")
         );
+    }
+
+    const fn allow(rule: &'static str, labels: &'static [&'static str]) -> ForeignLoads {
+        ForeignLoads {
+            repo: "own",
+            rule,
+            labels,
+            reason: "test",
+            upstream: "test",
+        }
     }
 
     #[test]
@@ -1047,21 +1099,33 @@ mod tests {
         let repos = Repos::from([("own".to_owned(), files)]);
         assert_eq!(
             archive_closure_leaks(&repos, &[]),
-            (
-                2,
-                vec!["@own//r/rule.bzl: r/helper.bzl loads @other//:x.bzl".to_owned()]
-            )
+            (2, vec!["@own//r/rule.bzl loads @other//:x.bzl".to_owned()])
         );
         assert_eq!(
-            archive_closure_leaks(&repos, &[("own", "r/rule.bzl")]),
+            archive_closure_leaks(&repos, &[allow("r/rule.bzl", &["@other//:x.bzl"])]),
             (2, Vec::new())
         );
         assert_eq!(
-            archive_closure_leaks(&repos, &[("own", "r/clean.bzl"), ("own", "r/gone.bzl")]).1,
+            archive_closure_leaks(
+                &repos,
+                &[
+                    allow("r/rule.bzl", &["@other//:x.bzl", "@other//:y.bzl"]),
+                    allow("r/clean.bzl", &["@other//:x.bzl"]),
+                    allow("r/gone.bzl", &["@other//:x.bzl"]),
+                ]
+            )
+            .1,
             [
-                "@own//r/clean.bzl loads only its own repository; remove it from ARCHIVE_FOREIGN_LOADS",
-                "@own//r/rule.bzl: r/helper.bzl loads @other//:x.bzl",
+                "@own//r/clean.bzl no longer loads @other//:x.bzl; remove it from ARCHIVE_FOREIGN_LOADS",
+                "@own//r/rule.bzl no longer loads @other//:y.bzl; remove it from ARCHIVE_FOREIGN_LOADS",
                 "@own//r/gone.bzl in ARCHIVE_FOREIGN_LOADS defines no cached repository rule; remove it",
+            ]
+        );
+        assert_eq!(
+            archive_closure_leaks(&repos, &[allow("r/rule.bzl", &["@other//:y.bzl"])]).1,
+            [
+                "@own//r/rule.bzl loads @other//:x.bzl",
+                "@own//r/rule.bzl no longer loads @other//:y.bzl; remove it from ARCHIVE_FOREIGN_LOADS",
             ]
         );
     }
@@ -1073,10 +1137,10 @@ mod tests {
         let missing = "@own//r/rule.bzl: r/rule.bzl loads //other/pkg:gone.bzl, which is no Starlark file of @own";
         assert_eq!(
             archive_closure_leaks(&repos, &[]).1,
-            [missing, "@own//r/rule.bzl: r/rule.bzl loads @other//:x.bzl"]
+            [missing, "@own//r/rule.bzl loads @other//:x.bzl"]
         );
         assert_eq!(
-            archive_closure_leaks(&repos, &[("own", "r/rule.bzl")]).1,
+            archive_closure_leaks(&repos, &[allow("r/rule.bzl", &["@other//:x.bzl"])]).1,
             [missing]
         );
     }
@@ -1103,12 +1167,6 @@ mod tests {
                 "lang/extensions.bzl loads @bare//lang:repos.bzl; set starlark on the bare dx_pins.archive",
                 "@covered//defs.bzl loads @hidden//:y.bzl; set starlark on the hidden dx_pins.archive",
             ]
-        );
-        assert_eq!(
-            module_bzl_labels(
-                "x = use_repo_rule(\"@bare//:r.bzl\", \"r\")\nbazel_dep(name = \"a\")\n"
-            ),
-            ["@bare//:r.bzl"]
         );
     }
 

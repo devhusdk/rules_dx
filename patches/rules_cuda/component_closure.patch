@@ -1,4 +1,4 @@
-Upstream: TrapsterDK/rules_cuda@8ddea7e3d06ebb1a8c671756330cec1b88a94d2c
+Upstream: bazel-contrib/rules_cuda#568, bazel-contrib/rules_cuda#567
 --- a/cuda/extensions.bzl
 +++ b/cuda/extensions.bzl
 @@ -1,9 +1,10 @@

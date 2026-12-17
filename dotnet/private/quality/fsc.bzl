@@ -76,7 +76,7 @@ def _fsc_impl(target, ctx):
     tfm = attrs._target_framework[BuildSettingInfo].value
     fsc = toolchain.fsharp_compiler.files_to_run.executable
     runtime = toolchain.runtime.files_to_run.executable
-    wrapper = ctx.rule.executable._compiler_wrapper_sh
+    wrapper = ctx.rule.executable._compiler_wrapper
 
     assembly_name = getattr(attrs, "out", "") or target.label.name
     (refs, _, _, _, _, _, compile_data, framework_files, _, _) = collect_compile_info(

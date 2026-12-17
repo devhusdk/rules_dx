@@ -1,17 +1,9 @@
 Upstream: none (rules_dx only: extracts RubyInstaller with the rules_dx 7-Zip, downloading every archive before it unpacks one)
 diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
-index 416dd94..c3bc72e 100644
+index 416dd94..0e97d10 100644
 --- a/ruby/private/download.bzl
 +++ b/ruby/private/download.bzl
-@@ -1,5 +1,7 @@
- "Repository rule for fetching Ruby interpreters"
- 
-+load("@rules_dx//core:msys2.bzl", "msys2_archive")
-+load("@rules_dx//core:seven_zip.bzl", "seven_zip_fetch")
- load("//ruby/private:portable_ruby_checksums.bzl", "PORTABLE_RUBY_CHECKSUMS", "PORTABLE_RUBY_DEFAULT_SUFFIXES")
- load(
-     "//ruby/private/toolchain:platforms.bzl",
-@@ -11,7 +13,13 @@ RUBY_BUILD_VERSION = "20260924"
+@@ -11,7 +11,13 @@ RUBY_BUILD_VERSION = "20260924"
  
  _JRUBY_BINARY_URL = "https://repo1.maven.org/maven2/org/jruby/jruby-dist/{version}/jruby-dist-{version}-bin.tar.gz"
  _RUBY_BUILD_URL = "https://github.com/rbenv/ruby-build/archive/refs/tags/v{version}.tar.gz"
@@ -26,7 +18,7 @@ index 416dd94..c3bc72e 100644
  _PORTABLE_RUBY_NAME = "ruby-{version}.{platform}.tar.gz"
  _PORTABLE_RUBY_URL = "https://github.com/bazel-contrib/portable-ruby/releases/download/{release}/{name}"
  
-@@ -192,7 +200,7 @@ def _rb_download_impl(repository_ctx):
+@@ -192,7 +198,7 @@ def _rb_download_impl(repository_ctx):
          # Windows tarballs. Applies whether the platform was inferred from the
          # host (single-platform mode) or set explicitly via the `platform` attr
          # (multi-platform mode picking the Windows per-platform repo).
@@ -35,7 +27,7 @@ index 416dd94..c3bc72e 100644
      elif repository_ctx.attr.portable_ruby:
          sha256 = _install_portable_ruby(
              repository_ctx,
-@@ -284,8 +292,8 @@ def is_reproducible(version, portable_ruby, is_windows_target, platform, sha256)
+@@ -284,8 +290,8 @@ def is_reproducible(version, portable_ruby, is_windows_target, platform, sha256)
      set explicitly rather than detected from the host. JRuby is, when its
      archive is pinned by sha256; the archive is the same on every platform, so
      neither `portable_ruby` nor `platform` matter. System Ruby depends on the
@@ -46,7 +38,7 @@ index 416dd94..c3bc72e 100644
  
      Args:
          version: Ruby version string
-@@ -301,7 +309,7 @@ def is_reproducible(version, portable_ruby, is_windows_target, platform, sha256)
+@@ -301,7 +307,7 @@ def is_reproducible(version, portable_ruby, is_windows_target, platform, sha256)
          return False
      if version.startswith("jruby"):
          return True
@@ -55,7 +47,7 @@ index 416dd94..c3bc72e 100644
          return False
      if version == "system" or version.startswith("truffleruby"):
          return False
-@@ -355,47 +363,90 @@ def _install_jruby(repository_ctx, version):
+@@ -355,47 +361,90 @@ def _install_jruby(repository_ctx, version):
  
      return sha256
  
@@ -112,9 +104,9 @@ index 416dd94..c3bc72e 100644
 +
 +    # RubyInstaller devkit layout: MSYS2 (make, sh, coreutils) at
 +    # dist/msys64, the native gcc or clang toolchain below it.
-+    msys2 = msys2_archive(repository_ctx)
++    msys2 = json.decode(repository_ctx.read(Label("@rules_dx//core/msys2:pins.json")))["cells"]["windows_x86_64"]
 +    archives = [
-+        struct(name = msys2.urls[0].rpartition("/")[2], urls = msys2.urls, sha256 = msys2.sha256, canonical_id = msys2.canonical_id, output = "dist/msys64", strip = msys2.strip_prefix),
++        struct(name = msys2["urls"][0].rpartition("/")[2], urls = msys2["urls"], sha256 = msys2["sha256"], canonical_id = " ".join(msys2["urls"]), output = "dist/msys64", strip = msys2["strip_prefix"]),
 +        struct(name = _MSYS2_MAKE_NAME, urls = [_MSYS2_MAKE_URL], sha256 = checksums[_MSYS2_MAKE_NAME], canonical_id = "", output = "dist/msys64", strip = ""),
 +        struct(name = toolchain_name, urls = [toolchain_url], sha256 = checksums[toolchain_name], canonical_id = "", output = toolchain_dir, strip = toolchain_strip),
 +        struct(name = artifact_name, urls = [_RUBY_INSTALLER_ARCHIVE_URL.format(version = version, artifact = artifact_name)], sha256 = checksums[artifact_name], canonical_id = "", output = "dist", strip = stem),
@@ -133,7 +125,7 @@ index 416dd94..c3bc72e 100644
 +    ]
 +    for download in pending:
 +        download.wait()
-+    seven_zip = seven_zip_fetch(repository_ctx, "_seven_zip") if arch == "arm" else None
++    seven_zip = repository_ctx.path(repository_ctx.attr.seven_zip) if arch == "arm" else None
 +
 +    for archive in archives[:-1]:
 +        repository_ctx.report_progress("Extracting " + archive.name)
@@ -181,3 +173,11 @@ index 416dd94..c3bc72e 100644
  
  def _install_via_ruby_build(repository_ctx, version):
      repository_ctx.report_progress("Downloading ruby-build %s" % repository_ctx.attr.ruby_build_version)
+@@ -551,6 +600,7 @@ auto-detection and is used to select the right portable Ruby download. Used by
+ """,
+             values = [""] + MULTI_PLATFORM_RUBY_PLATFORMS,
+         ),
++        "seven_zip": attr.label(doc = "A 7-Zip extractor that runs on the host; it unpacks the RubyInstaller arm64 archive."),
+         "_build_tpl": attr.label(
+             allow_single_file = True,
+             default = "@rules_ruby//:ruby/private/download/BUILD.tpl",

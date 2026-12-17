@@ -1072,7 +1072,7 @@ dx_pins.archive(
         "//patches/windows_support:drop_downloads.patch",
     ],
     pins = "//cc:pins.json",
-    starlark = "@dx_windows_support//:BUILD.bazel",
+    starlark = "BUILD.bazel",
 )
 dx_pins.archive(
     name = "dx_ldoc",
@@ -1240,7 +1240,7 @@ dx_pins.archive(
         "//patches/rules_dotnet:host_rid_setting.patch",
     ],
     pins = "//dotnet:pins.json",
-    starlark = "@rules_dotnet//:BUILD.bazel",
+    starlark = "BUILD.bazel",
 )
 dx_pins.archive(
     name = "rules_perl",
@@ -1262,7 +1262,7 @@ dx_pins.archive(
         "//patches/rules_perl:repo_contents_cache.patch",
     ],
     pins = "//perl:pins.json",
-    starlark = "@rules_perl//:BUILD.bazel",
+    starlark = "BUILD.bazel",
 )
 dx_pins.archive(
     name = "rules_zig",
@@ -1284,7 +1284,7 @@ dx_pins.archive(
         "//patches/rules_zig:rules_cc_bzl_library.patch",
     ],
     pins = "//zig:pins.json",
-    starlark = "@rules_zig//:BUILD.bazel",
+    starlark = "BUILD.bazel",
 )
 dx_pins.archive(
     name = "dx_d_containers",
@@ -1413,7 +1413,7 @@ dx_pins.archive(
         "//patches/rules_d:cc_common_bzl_library.patch",
     ],
     pins = "//d:pins.json",
-    starlark = "@rules_d//:BUILD.bazel",
+    starlark = "BUILD.bazel",
 )
 dx_pins.archive(
     name = "rules_haskell",
@@ -1501,7 +1501,7 @@ dx_pins.archive(
         "//patches/rules_haskell:toolchain_profiling_libdir.patch",
     ],
     pins = "//haskell:pins.json",
-    starlark = "@rules_haskell//:BUILD.bazel",
+    starlark = "BUILD.bazel",
 )
 dx_pins.archive(
     name = "dx_elvis",
@@ -1557,7 +1557,7 @@ dx_pins.archive(
         "//patches/rules_fortran:cc_common_bzl_library.patch",
     ],
     pins = "//fortran:pins.json",
-    starlark = "@rules_fortran//:BUILD.bazel",
+    starlark = "BUILD.bazel",
 )
 dx_pins.archive(
     name = "rules_julia",
@@ -1571,7 +1571,7 @@ dx_pins.archive(
         "//patches/rules_julia:artifact_platforms.patch",
     ],
     pins = "//julia:pins.json",
-    starlark = "@rules_julia//:BUILD.bazel",
+    starlark = "BUILD.bazel",
 )
 dx_pins.archive(
     name = "rules_ocaml",
@@ -1600,7 +1600,7 @@ dx_pins.archive(
         "//patches/rules_ocaml:manifest_level.patch",
     ],
     pins = "//ocaml:pins.json",
-    starlark = "@rules_ocaml//:BUILD.bazel",
+    starlark = "BUILD.bazel",
 )
 dx_pins.archive(
     name = "rules_cuda",
@@ -1624,7 +1624,7 @@ dx_pins.archive(
         "//patches/rules_cuda:component_closure.patch",
     ],
     pins = "//cuda:pins.json",
-    starlark = "@rules_cuda//cuda:BUILD.bazel",
+    starlark = "cuda/BUILD.bazel",
 )
 dx_pins.archive(
     name = "dx_wartremover_2_13_18",
@@ -1665,7 +1665,7 @@ dx_pins.archive(
         "//patches/rules_scala:windows_coverage_launcher.patch",
     ],
     pins = "//scala:pins.json",
-    starlark = "@rules_scala//:BUILD",
+    starlark = "BUILD",
 )
 dx_pins.archive(
     name = "dx_ocaml_dune",
@@ -1692,7 +1692,7 @@ dx_pins.archive(
         "//patches/rules_powershell:toolchain_type_alias.patch",
     ],
     pins = "//powershell:pins.json",
-    starlark = "@rules_powershell//:BUILD.bazel",
+    starlark = "BUILD.bazel",
 )
 dx_pins.archive(
     name = "rules_ruby",
@@ -1706,7 +1706,7 @@ dx_pins.archive(
         "//patches/rules_ruby:toolchain_type_alias.patch",
     ],
     pins = "//ruby:pins.json",
-    starlark = "@rules_ruby//:BUILD",
+    starlark = "BUILD",
 )
 dx_pins.archive(
     name = "nfpm_linux_x86_64",

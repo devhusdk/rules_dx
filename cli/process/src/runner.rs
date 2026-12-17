@@ -1,12 +1,11 @@
 #[cfg(test)]
 #[path = "runner_tests.rs"]
 mod runner_tests;
-use core::cell::RefCell;
 use core::fmt;
 use core::time::Duration;
 use std::fs::File;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::lifecycle::{
     self, CleanupBudget, EnvPolicy, StreamGroup, StreamOutcome, StreamOutput, StreamSpec,
@@ -232,123 +231,6 @@ impl Runner for Holding<'_> {
             .chain(held.iter().copied())
             .collect();
         self.inner.run_app(argv, cwd, env, withdraw, &all)
-    }
-
-    #[inline]
-    fn run_hermetic(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-    ) -> io::Result<ChildStatus> {
-        self.inner.run_hermetic(argv, cwd, env)
-    }
-
-    #[inline]
-    fn run_watched(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        watch: &dyn Fn(),
-    ) -> io::Result<ChildStatus> {
-        self.inner.run_watched(argv, cwd, env, watch)
-    }
-
-    #[inline]
-    fn run_withdrawable(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        withdraw: &dyn Fn() -> bool,
-    ) -> io::Result<Option<ChildStatus>> {
-        self.inner.run_withdrawable(argv, cwd, env, withdraw)
-    }
-
-    #[inline]
-    fn tool_version(&self, path: &Path) -> Option<String> {
-        self.inner.tool_version(path)
-    }
-}
-
-type ModRun = (Vec<String>, PathBuf, Vec<(String, String)>, ChildStatus);
-
-pub struct ModOnce<'runner> {
-    inner: &'runner dyn Runner,
-    ran: RefCell<Vec<ModRun>>,
-}
-
-impl fmt::Debug for ModOnce<'_> {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ModOnce").finish_non_exhaustive()
-    }
-}
-
-impl<'runner> ModOnce<'runner> {
-    #[inline]
-    pub fn new(inner: &'runner dyn Runner) -> Self {
-        Self {
-            inner,
-            ran: RefCell::new(Vec::new()),
-        }
-    }
-}
-
-fn is_mod(argv: &[String]) -> bool {
-    argv.iter()
-        .skip(1)
-        .find(|arg| !arg.starts_with('-'))
-        .is_some_and(|verb| verb == "mod")
-}
-
-impl Runner for ModOnce<'_> {
-    #[inline]
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.inner.free_disk_bytes(path)
-    }
-
-    #[inline]
-    fn pinned_tool(&self, var: &str) -> crate::PinnedVar {
-        self.inner.pinned_tool(var)
-    }
-
-    #[inline]
-    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        if !is_mod(argv) {
-            return self.inner.run(argv, cwd, env);
-        }
-        let vars: Vec<(String, String)> = env
-            .iter()
-            .map(|pair| (pair.0.to_owned(), pair.1.to_owned()))
-            .collect();
-        let earlier = self
-            .ran
-            .borrow()
-            .iter()
-            .find(|run| run.0 == argv && run.1 == cwd && run.2 == vars)
-            .map(|run| run.3);
-        if let Some(status) = earlier {
-            return Ok(status);
-        }
-        let status = self.inner.run(argv, cwd, env)?;
-        self.ran
-            .borrow_mut()
-            .push((argv.to_vec(), cwd.to_path_buf(), vars, status));
-        Ok(status)
-    }
-
-    #[inline]
-    fn run_app(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        withdraw: Option<&dyn Fn() -> bool>,
-        held: &[&File],
-    ) -> io::Result<Option<ChildStatus>> {
-        self.inner.run_app(argv, cwd, env, withdraw, held)
     }
 
     #[inline]

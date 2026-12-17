@@ -18,7 +18,6 @@ type TidyCase = (
 struct FakeBazel {
     argv: RefCell<Vec<String>>,
     exit: i32,
-    runs: RefCell<usize>,
     writes: RefCell<usize>,
 }
 
@@ -27,7 +26,6 @@ impl FakeBazel {
         Self {
             argv: RefCell::new(Vec::new()),
             exit,
-            runs: RefCell::new(0),
             writes: RefCell::new(0),
         }
     }
@@ -38,9 +36,6 @@ impl Runner for FakeBazel {
 
     fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         *self.argv.borrow_mut() = argv.to_vec();
-        let mut runs = self.runs.borrow_mut();
-        *runs = runs.saturating_add(1);
-        drop(runs);
         if argv.iter().any(|arg| arg == "tidy") {
             for module in [cwd.join(ROOT_MODULE), cwd.join("deps/x.MODULE.bazel")] {
                 let Ok(text) = fs::read_to_string(&module) else {
@@ -311,19 +306,4 @@ fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one()
         tidy(&FakeBazel::exiting(0), &absent, &head(), false),
         Ok(Tidiness::Absent)
     );
-}
-
-#[test]
-fn a_run_that_generates_twice_tidies_and_refreshes_once() {
-    let scratch = dx_test_scratch::tempdir("dx-root-lock-once-");
-    let root = scratch.path();
-    fs::write(root.join(ROOT_MODULE), "untidy").unwrap();
-    fs::write(root.join(ROOT_LOCK), "lock of old").unwrap();
-    let bazel = FakeBazel::exiting(0);
-    let once = crate::runner::ModOnce::new(&bazel);
-    assert_eq!(tidy(&once, root, &head(), true), Ok(Tidiness::Tidied));
-    assert_eq!(refresh(&once, root, &head()), Ok(RootLock::Rewritten));
-    assert_eq!(tidy(&once, root, &head(), true), Ok(Tidiness::Tidy));
-    assert_eq!(refresh(&once, root, &head()), Ok(RootLock::Unchanged));
-    assert_eq!(*bazel.runs.borrow(), 2);
 }

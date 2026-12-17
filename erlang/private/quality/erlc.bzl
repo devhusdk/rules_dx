@@ -1,7 +1,7 @@
 """Replays the erlc compilation of a target and records the compiler warnings."""
 
 load("//core:resources.bzl", "dx_medium_resources")
-load("//core/quality:sources.bzl", "helper_admits")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//erlang/private:compile.bzl", "ErlcInputsInfo", "erlc_arguments")
 
 visibility(["//erlang/..."])
@@ -64,7 +64,7 @@ erlc_aspect = aspect(
     implementation = _erlc_impl,
     doc = "Replays the erlc compilation of a target and records the compiler warnings.",
     attr_aspects = ["upstream"],
-    propagation_predicate = helper_admits,
+    propagation_predicate = language_helper_admits("beam"),
     attrs = {
         "_escript": attr.label(default = "//erlang/private/tools:escript_or_stub", cfg = "exec", executable = True),
         "_driver": attr.label(default = "//erlang/private:erlc.escript", allow_single_file = True),

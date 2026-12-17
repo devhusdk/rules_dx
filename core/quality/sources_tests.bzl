@@ -1,7 +1,7 @@
 """Versioned semantic-class registry tests (freeze)."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_known_semantic_class", "is_named_source", "named_source_class_error", "path_source_class", "quality_admits", "single_target", "sources_schema_error", "upstream_source_class")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_known_semantic_class", "is_named_source", "language_helper_admits", "named_source_class_error", "path_source_class", "quality_admits", "single_target", "sources_schema_error", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -145,6 +145,27 @@ _SOURCE_FIXTURE_KINDS = [
     _kind(Label("//core/quality:fixtures.bzl"), "_real_source_target"),
 ]
 
+_RUST_KINDS = [
+    _kind(Label("@rules_rust//rust/private:rust.bzl"), "rust_library"),
+    _kind(Label("//rust/private:defs.bzl"), "_rust_forward_test"),
+    _kind(Label("//rust/private:upstream.bzl"), "rust_test"),
+]
+
+_CC_INFO_KINDS = [
+    _kind(Label("@rules_go//go/private/rules:binary.bzl"), "go_binary"),
+    _kind(Label("//go/private:defs.bzl"), "_go_binary_forward"),
+    _kind(Label("@rules_rust//rust/private:rust.bzl"), "rust_static_library"),
+]
+
+_NO_CC_INFO_KINDS = [
+    _kind(Label("@rules_go//go/private/rules:library.bzl"), "go_library"),
+    _kind(Label("@rules_kotlin//kotlin/internal/jvm:kt_jvm_library.bzl"), "kt_jvm_library"),
+    _kind(Label("//typescript/private:defs.bzl"), "_typescript_library_forward"),
+    _kind(Label("@rules_py//py/private:py_library.bzl"), "py_library"),
+]
+
+_OTHER_LANGUAGE_KINDS = [_kind(Label("@rules_cc//cc/private/rules_impl:cc_library.bzl"), "cc_library")] + _NO_CC_INFO_KINDS
+
 def sources_registry_tests(name):
     starlark_test(
         name = name,
@@ -174,6 +195,33 @@ def sources_registry_tests(name):
             expect_equal(
                 "helper aspects skip native and harness kinds that own no sources",
                 [k.rule.qualified_kind.rule_name for k in _INERT_KINDS + _SOURCE_FIXTURE_KINDS if helper_admits(k)],
+                [],
+            ),
+            expect_equal(
+                "a language helper visits its own language's rule kinds and every kind of no known language",
+                [k.rule.qualified_kind.rule_name for k in _RUST_KINDS + _ADMITTED_KINDS if not language_helper_admits("rust")(k)],
+                [],
+            ),
+            expect_equal(
+                "a language helper skips rule kinds that only another language's rules define",
+                [k.rule.qualified_kind.rule_name for k in _OTHER_LANGUAGE_KINDS if language_helper_admits("rust")(k)] +
+                [k.rule.qualified_kind.rule_name for k in _RUST_KINDS if language_helper_admits("jvm")(k)] +
+                [k.rule.qualified_kind.rule_name for k in _NO_CC_INFO_KINDS if language_helper_admits("cc")(k)],
+                [],
+            ),
+            expect_equal(
+                "a cc helper visits other languages' rule kinds that may return CcInfo, such as a c-archive go_binary",
+                [k.rule.qualified_kind.rule_name for k in _CC_INFO_KINDS if not language_helper_admits("cc")(k)],
+                [],
+            ),
+            expect_equal(
+                "a kind that may return CcInfo still skips helpers of languages it cannot carry",
+                [k.rule.qualified_kind.rule_name for k in _CC_INFO_KINDS if language_helper_admits("jvm")(k)],
+                [],
+            ),
+            expect_equal(
+                "a language helper skips native and harness kinds that own no sources",
+                [k.rule.qualified_kind.rule_name for k in _INERT_KINDS + _SOURCE_FIXTURE_KINDS if language_helper_admits("rust")(k)],
                 [],
             ),
             expect_equal(

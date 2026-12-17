@@ -7,7 +7,7 @@ load("@rules_rust//rust/private:clippy.bzl", "ClippyFlagsInfo")
 load("@rules_rust//rust/private:providers.bzl", "ProcMacroExecInfo")
 load("@rules_rust//rust/private:rustc.bzl", "get_error_format")
 load("@rules_rust//rust/settings:incompatible.bzl", "IncompatibleFlagInfo")
-load("//core/quality:sources.bzl", "forwarded_upstream", "single_target")
+load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits", "single_target")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
 DxClippyInfo = provider(
@@ -106,6 +106,7 @@ def _dx_clippy_aspect_impl(target, ctx):
 dx_clippy_aspect = aspect(
     implementation = _dx_clippy_aspect_impl,
     attr_aspects = ["actual", "upstream", "wasm_file"],
+    propagation_predicate = language_helper_admits("rust"),
     doc = "Runs clippy with unused_crate_dependencies forced to a warning and keeps its JSON diagnostics.",
     fragments = ["cpp"],
     attrs = {

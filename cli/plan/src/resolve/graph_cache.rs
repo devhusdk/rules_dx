@@ -204,6 +204,11 @@ impl GraphCache {
         }
     }
 
+    #[must_use]
+    pub(crate) fn key(&self) -> Option<&str> {
+        self.key.as_deref()
+    }
+
     #[inline]
     #[must_use]
     pub fn read(&self) -> Option<Vec<u8>> {

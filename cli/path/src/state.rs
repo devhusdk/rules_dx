@@ -30,6 +30,7 @@ pub const SYNC_FINGERPRINT: &str = "sync.fingerprint";
 pub const RULE_GRAPH: &str = "rule_graph";
 pub const TEST_SUPPORT: &str = "test_support";
 pub const SCOPED_SOURCES: &str = "scoped_sources";
+pub const SCOPED_SOURCE_TABLE: &str = "scoped_source_table";
 pub const GENERATE_CLEAN: &str = "generate_clean";
 pub const MODULE_FRESH: &str = "module_fresh";
 pub const REMOTE_CACHE_LAST_RUN: &str = "remote_cache_last_run.json";
@@ -56,7 +57,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_FINGERPRINT,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 26] = [
+pub const CLEAN_ENTRIES: [&str; 27] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -74,6 +75,7 @@ pub const CLEAN_ENTRIES: [&str; 26] = [
     TEST_SUPPORT,
     "skipped_targets",
     SCOPED_SOURCES,
+    SCOPED_SOURCE_TABLE,
     GENERATE_CLEAN,
     MODULE_FRESH,
     REMOTE_CACHE_LAST_RUN,

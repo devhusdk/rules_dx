@@ -16,8 +16,10 @@ use crate::schema::{
     Capture, CleanReport, Command, FILES, Fix, Plan, Runfiles, SCRATCH, Stage, Step,
 };
 use alloc::collections::BTreeMap;
+use core::iter;
 use core::time::Duration;
 use dx_testing::fake_tool;
+use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -53,12 +55,21 @@ pub(crate) fn temp(name: &str) -> TempRoot {
     }
 }
 
+fn tool_env() -> Vec<(String, String)> {
+    let profile = env::var("LLVM_PROFILE_FILE")
+        .ok()
+        .map(|path| ("LLVM_PROFILE_FILE".to_owned(), path));
+    iter::once(("TMPDIR".to_owned(), SCRATCH.to_owned()))
+        .chain(profile)
+        .collect()
+}
+
 fn command(mode: &str) -> Command {
     Command {
         argv: vec![fake_tool(), mode.to_owned(), FILES.to_owned()],
         argv_limit: Some(32_000),
         cwd: String::new(),
-        env: vec![("TMPDIR".to_owned(), SCRATCH.to_owned())],
+        env: tool_env(),
         inherit: vec!["SystemRoot".to_owned()],
         make_archives: Vec::new(),
         make_copies: Vec::new(),

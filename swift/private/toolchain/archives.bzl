@@ -1,7 +1,6 @@
 """The repository rule that downloads the swift.org Linux toolchain of one cell."""
 
 load("//core:fetch.bzl", "fetch_pinned")
-load("//core:host.bzl", "host_cell")
 
 _SWIFT_LINUX_BUILD = """package(default_visibility = ["//visibility:public"])
 
@@ -76,12 +75,11 @@ _TARGET_LIB_DIRS = ["clang", "swift", "swift_static"]
 
 _TARGET_ONLY_STUBS = SWIFT_LINUX_TOOLS + ["swift-driver", "swift-format", "swift-frontend"]
 
-def swift_target_only_stub(tool, cell, host):
+def swift_target_only_stub(tool, cell):
     """Returns the script that stands in for one tool of a target-only repository and names why it cannot run."""
-    return "#!/bin/sh\necho '{tool}: the Swift toolchain of {cell} holds only its target runtime on this {host} host, so its tools are not fetched; run this action on a {cell} host.' >&2\nexit 1\n".format(
+    return "#!/bin/sh\necho '{tool}: the Swift toolchain of {cell} holds only its target runtime on a host of another cpu, so its tools are not fetched; run this action on a {cell} host.' >&2\nexit 1\n".format(
         tool = tool,
         cell = cell,
-        host = host,
     )
 
 SWIFT_HOST_LIBS = [
@@ -147,7 +145,7 @@ def _swift_linux_impl(repository_ctx):
             if entry.basename not in _TARGET_LIB_DIRS:
                 repository_ctx.delete(entry)
         for tool in _TARGET_ONLY_STUBS:
-            repository_ctx.file("usr/bin/" + tool, swift_target_only_stub(tool, repository_ctx.attr.cell, host_cell(repository_ctx)), executable = True)
+            repository_ctx.file("usr/bin/" + tool, swift_target_only_stub(tool, repository_ctx.attr.cell), executable = True)
     elif not repository_ctx.path("usr/bin/llvm-strip").exists:
         repository_ctx.symlink("usr/bin/llvm-objcopy", "usr/bin/llvm-strip")
     host_libs = repository_ctx.path(repository_ctx.attr.libs.same_package_label("BUILD.bazel")).dirname.get_child("host_libs")

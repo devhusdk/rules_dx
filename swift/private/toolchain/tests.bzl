@@ -189,8 +189,6 @@ def swift_linux_repo_test(name, size):
                 "name = \"swift_tool_inputs\",",
                 "name = \"linux_dynamic_runtime\",",
                 "name = \"linux_static_runtime\",",
-                "\"usr/bin/swift-driver\",",
-                "\"usr/bin/swift-frontend\",",
                 "\"libz.so.1\",",
             ]),
             "//swift/private/toolchain:repos.bzl": "\n".join([

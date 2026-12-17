@@ -8,7 +8,7 @@ mod tests {
         let out = run(&swiftc, &["--version"], &[]).expect("the target-only swiftc starts");
         assert!(!out.status.success(), "{}", out.combined());
         assert!(
-            out.stderr.contains("holds only its target runtime on this linux_x86_64 host")
+            out.stderr.contains("holds only its target runtime on a host of another cpu")
                 && out.stderr.contains("run this action on a linux_arm64 host"),
             "{}",
             out.combined()

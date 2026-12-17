@@ -61,6 +61,92 @@ pub fn space(dir: &Path) -> io::Result<Space> {
     Ok(Space { free, total })
 }
 
+#[cfg(target_os = "linux")]
+const NFS_MAGIC: u32 = 0x6969;
+#[cfg(target_os = "linux")]
+const SMB_MAGIC: u32 = 0x517B;
+#[cfg(target_os = "linux")]
+const CIFS_MAGIC: u32 = 0xFF53_4D42;
+#[cfg(target_os = "linux")]
+const SMB2_MAGIC: u32 = 0xFE53_4D42;
+#[cfg(target_os = "linux")]
+const FUSE_MAGIC: u32 = 0x6573_5546;
+#[cfg(target_os = "linux")]
+const CEPH_MAGIC: u32 = 0x00C3_6400;
+#[cfg(target_os = "linux")]
+const AFS_MAGIC: u32 = 0x5346_414F;
+#[cfg(target_os = "linux")]
+const KAFS_MAGIC: u32 = 0x6B41_4653;
+#[cfg(target_os = "linux")]
+const V9FS_MAGIC: u32 = 0x0102_1997;
+#[cfg(target_os = "linux")]
+const CODA_MAGIC: u32 = 0x7375_7245;
+#[cfg(target_os = "linux")]
+const NCP_MAGIC: u32 = 0x564C;
+#[cfg(target_os = "linux")]
+const GFS2_MAGIC: u32 = 0x0116_1970;
+#[cfg(target_os = "linux")]
+const OCFS2_MAGIC: u32 = 0x7461_636F;
+#[cfg(target_os = "linux")]
+const LUSTRE_MAGIC: u32 = 0x0BD0_0BD0;
+#[cfg(target_os = "linux")]
+const REMOTE_MAGICS: [u32; 14] = [
+    NFS_MAGIC,
+    SMB_MAGIC,
+    CIFS_MAGIC,
+    SMB2_MAGIC,
+    FUSE_MAGIC,
+    CEPH_MAGIC,
+    AFS_MAGIC,
+    KAFS_MAGIC,
+    V9FS_MAGIC,
+    CODA_MAGIC,
+    NCP_MAGIC,
+    GFS2_MAGIC,
+    OCFS2_MAGIC,
+    LUSTRE_MAGIC,
+];
+
+#[cfg(target_os = "linux")]
+#[inline]
+pub fn is_remote(dir: &Path) -> io::Result<bool> {
+    let magic = u32::try_from(fs::statfs(dir)?.f_type & 0xFFFF_FFFF).map_err(io::Error::other)?;
+    Ok(REMOTE_MAGICS.contains(&magic))
+}
+
+#[cfg(target_vendor = "apple")]
+#[inline]
+pub fn is_remote(dir: &Path) -> io::Result<bool> {
+    let local = u32::try_from(libc::MNT_LOCAL).map_err(io::Error::other)?;
+    Ok(fs::statfs(dir)?.f_flags & local == 0)
+}
+
+#[cfg(all(unix, not(target_os = "linux"), not(target_vendor = "apple")))]
+#[inline]
+pub fn is_remote(dir: &Path) -> io::Result<bool> {
+    fs::statvfs(dir).map(|_| false)
+}
+
+#[cfg(windows)]
+#[inline]
+pub fn is_remote(dir: &Path) -> io::Result<bool> {
+    use std::os::windows::ffi::OsStrExt as _;
+    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetVolumePathNameW};
+    const DRIVE_REMOTE: u32 = 4;
+
+    let mut wide: Vec<u16> = dir.as_os_str().encode_wide().collect();
+    wide.push(0);
+    let mut volume = vec![0u16; wide.len().saturating_add(1).max(261)];
+    let capacity = u32::try_from(volume.len()).map_err(io::Error::other)?;
+    // SAFETY: wide is NUL-terminated and volume is a writable buffer of `capacity` u16s.
+    let ok = unsafe { GetVolumePathNameW(wide.as_ptr(), volume.as_mut_ptr(), capacity) };
+    if ok == 0i32 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: GetVolumePathNameW succeeded, so volume holds a NUL-terminated root path.
+    Ok(unsafe { GetDriveTypeW(volume.as_ptr()) } == DRIVE_REMOTE)
+}
+
 #[cfg(unix)]
 #[inline]
 pub fn write_locked<Fd>(file: Fd) -> io::Result<bool>

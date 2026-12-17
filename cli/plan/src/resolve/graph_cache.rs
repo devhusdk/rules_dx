@@ -7,7 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use super::changed::module_overrides;
+use super::changed::{keyed_argv, module_overrides};
 use super::module_scan::ModuleScan;
 use super::rule_graph::{
     Completed, DanglingRepos, GraphTiming, ModuleReads, ON_DISK, compact, complete, fetch_stale,
@@ -1274,7 +1274,7 @@ pub(super) fn environment_line(
 }
 
 pub(super) fn request_text(argv: &[String]) -> String {
-    format!("{FORMAT}\n{}\n", argv.join("\0"))
+    format!("{FORMAT}\n{}\n", keyed_argv(argv).join("\0"))
 }
 
 pub(super) fn input_lines(
@@ -1962,6 +1962,37 @@ mod tests {
             "startup options are part of the key"
         );
         assert_eq!(fake.calls().len(), 3);
+    }
+
+    #[test]
+    fn repo_contents_cache_gc_options_share_one_graph() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let fake = answers();
+        let verb = graph_argv()
+            .iter()
+            .position(|token| token == "query")
+            .unwrap();
+        let mut answers_seen = Vec::new();
+        for options in [
+            &["--repo_contents_cache_gc_max_size=18G"][..],
+            &[
+                "--repo_contents_cache_gc_max_size=114G",
+                "--repo_contents_cache_gc_min_free_space=9G",
+            ],
+            &["--lockfile_mode=error"],
+        ] {
+            let mut argv = graph_argv();
+            for option in options.iter().rev() {
+                argv.insert(verb.saturating_add(1), (*option).to_owned());
+            }
+            let got = PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap();
+            answers_seen.push(String::from_utf8(got.stdout).unwrap());
+        }
+        assert_eq!(answers_seen, ["one\n", "one\n", "two\n"]);
+        assert_eq!(fake.calls().len(), 2);
     }
 
     #[test]

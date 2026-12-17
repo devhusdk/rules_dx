@@ -91,11 +91,6 @@ runs:
           echo "common --repo_contents_cache=$contents"
           echo "common --noexperimental_check_external_repository_files"
           echo "test --sandbox_writable_path=$nested"
-          if [ "$RUNNER_OS" = Linux ]; then
-            free_gb=$(( $(df --output=avail -k "$root" | tail -n 1) >> 20 ))
-            echo "common --repo_contents_cache_gc_max_size=$(( free_gb / 2 ))G"
-            echo "common --experimental_disk_cache_gc_max_size=$(( free_gb / 4 ))G"
-          fi
         } >> user.bazelrc
         if [ "$RUNNER_OS" = Linux ]; then
           user_root="$HOME/.cache/bazel"

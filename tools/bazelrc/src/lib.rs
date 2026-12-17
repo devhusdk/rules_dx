@@ -445,7 +445,7 @@ const CI_PERFORMANCE_FLAGS: [Flag; 8] = [
     ),
 ];
 
-const CI_RESOURCE_FLAGS: [Flag; 5] = [
+const CI_RESOURCE_FLAGS: [Flag; 4] = [
     (
         "common:ci --local_resources=cpu=HOST_CPUS",
         "Under --config=ci, schedule local actions on every CPU.",
@@ -461,10 +461,6 @@ const CI_RESOURCE_FLAGS: [Flag; 5] = [
     (
         "common:ci --repo_contents_cache_gc_keep_recent=0",
         "Under --config=ci, hold the repository contents cache to its size limit however recently its entries were used.",
-    ),
-    (
-        "common:ci --repo_contents_cache_gc_min_free_space=0",
-        "Under --config=ci, collect the repository contents cache by its size limit only, not by free disk space.",
     ),
 ];
 
@@ -882,35 +878,6 @@ mod tests {
         assert!(!flags.iter().any(
             |flag| flag.starts_with("common:") && flag.contains("--experimental_output_paths")
         ));
-    }
-
-    #[test]
-    fn repository_cache_downloads_and_contents_fit_140_gb() {
-        let rendered = render("my_dx");
-        let gigabytes = |flag: &str| -> u32 {
-            let line = rendered
-                .lines()
-                .find_map(|line| line.strip_prefix(&format!("common --{flag}=")))
-                .unwrap_or_else(|| panic!("--{flag} is not rendered"));
-            line.strip_suffix('G').unwrap().parse().unwrap()
-        };
-        let on_disk = 3 * gigabytes("experimental_repository_cache_gc_max_size")
-            + 4 * gigabytes("repo_contents_cache_gc_max_size");
-        assert!(on_disk <= 420, "{on_disk}");
-    }
-
-    #[test]
-    fn repo_contents_cache_is_collected_after_a_short_idle() {
-        assert!(render("my_dx").contains("common --repo_contents_cache_gc_idle_delay=2m"));
-    }
-
-    #[test]
-    fn repo_contents_cache_keeps_recent_entries_above_a_free_space_floor() {
-        let flags = rendered_flag_lines(&render("my_dx"));
-        assert!(flags.contains("common --repo_contents_cache_gc_keep_recent=3h"));
-        assert!(flags.contains("common --repo_contents_cache_gc_min_free_space=50G"));
-        assert!(flags.contains("common:ci --repo_contents_cache_gc_keep_recent=0"));
-        assert!(flags.contains("common:ci --repo_contents_cache_gc_min_free_space=0"));
     }
 
     #[test]

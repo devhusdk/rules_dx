@@ -306,6 +306,17 @@ pub(super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
     })
 }
 
+pub(super) fn any_user_line_sets(lines: &[Line], names: &[&str]) -> bool {
+    any_line_sets(
+        &lines
+            .iter()
+            .filter(|line| !line.preset)
+            .cloned()
+            .collect::<Vec<_>>(),
+        names,
+    )
+}
+
 pub(super) fn any_unscoped_line_sets(lines: &[Line], names: &[&str]) -> bool {
     any_line_sets(
         &lines

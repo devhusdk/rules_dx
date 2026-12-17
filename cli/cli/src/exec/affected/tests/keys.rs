@@ -1,8 +1,9 @@
 use super::super::baseline_key_with;
 use dx_plan::args;
+use dx_process::DiskSpace;
 use dx_process::rc::{BazelRcPolicy, current, sections};
 use dx_testing::cli;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const RC: &str = "\
 common:ci --remote_cache=grpcs://cache.example
@@ -26,10 +27,34 @@ fn policy() -> BazelRcPolicy {
 }
 
 fn key(options: &[&str]) -> String {
+    key_with(options, &policy())
+}
+
+fn key_with(options: &[&str], policy: &BazelRcPolicy) -> String {
     let mut words = vec!["check", "--affected", "--"];
     words.extend(options);
     let invocation = args::parse(&cli::strings(&words)).expect("parses");
-    baseline_key_with(&invocation, &policy())
+    baseline_key_with(&invocation, policy)
+}
+
+#[test]
+fn the_repo_contents_cache_cap_of_another_disk_keeps_the_key() {
+    let on_disk = |free_gib: u64, total_gib: u64| {
+        let mut policy = policy();
+        policy.repo_contents_cache = Some(PathBuf::from("/c/contents"));
+        policy.repo_contents_space = Some(DiskSpace::new(free_gib << 30, total_gib << 30));
+        policy
+    };
+    let small = on_disk(20, 72);
+    let large = on_disk(300, 457);
+    for options in [&[][..], &["--config=ci"][..]] {
+        let user = cli::strings(options);
+        assert_ne!(
+            small.command_options("build", &user),
+            large.command_options("build", &user)
+        );
+        assert_eq!(key_with(options, &small), key_with(options, &large));
+    }
 }
 
 #[test]

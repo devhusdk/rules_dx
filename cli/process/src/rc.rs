@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use crate::remote_cache::{RemoteCache, RemoteState};
-use crate::{WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
+use crate::{DiskSpace, WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
 use core::mem;
 use dx_error::stdio;
@@ -36,6 +36,11 @@ const UPLOAD_FLAG: &str = "--remote_upload_local_results";
 const DISK_CACHE_FLAGS: &[&str] = &["--disk_cache", "--nodisk_cache"];
 const GC_IDLE_DELAY_FLAG: &str = "--experimental_disk_cache_gc_idle_delay";
 const SANDBOX_BASE_FLAG: &str = "--sandbox_base";
+const REPO_CONTENTS_CACHE_FLAG: &str = "--repo_contents_cache";
+const REPOSITORY_CACHE_FLAG: &str = "--repository_cache";
+const OUTPUT_USER_ROOT_FLAG: &str = "--output_user_root";
+const REPO_CONTENTS_GC_MAX_SIZE_FLAG: &str = "--repo_contents_cache_gc_max_size";
+const REPO_CONTENTS_GC_FREE_FLOOR_FLAG: &str = "--repo_contents_cache_gc_min_free_space";
 const SHM_DIR: &str = "/dev/shm";
 const SHM_MIN_FREE_BYTES: u64 = 8 << 30u32;
 const WORKER_LIMIT_FLAG: &str = "--experimental_total_worker_memory_limit_mb";
@@ -105,6 +110,8 @@ static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     read_user_rc: false,
     remote: None,
     remote_cache_read_only: false,
+    repo_contents_cache: None,
+    repo_contents_space: None,
     sandbox_base: None,
     slot_heap_args: Vec::new(),
     slot_idle_secs: None,
@@ -254,6 +261,8 @@ pub struct BazelRcPolicy {
     pub read_user_rc: bool,
     pub remote: Option<RemoteState>,
     pub remote_cache_read_only: bool,
+    pub repo_contents_cache: Option<PathBuf>,
+    pub repo_contents_space: Option<DiskSpace>,
     pub sandbox_base: Option<String>,
     pub slot_heap_args: Vec<String>,
     pub slot_idle_secs: Option<u64>,
@@ -453,6 +462,8 @@ impl BazelRcPolicy {
                 Some(value) if !value.is_empty() => is_ci_value(Some(&value)),
                 _ => lane.is_some() && !ci,
             },
+            repo_contents_cache: repo_contents_cache_dir(&lines, env_get, workspace, Os::host()),
+            repo_contents_space: None,
             sandbox_base: choose_sandbox_base(
                 &lines,
                 Os::host(),
@@ -482,6 +493,10 @@ impl BazelRcPolicy {
     ) -> Self {
         let env_get = |name: &str| env::var(name).ok();
         let mut policy = Self::from_env_in(&env_get, workspace, &read_file, lane);
+        policy.repo_contents_space = policy
+            .repo_contents_cache
+            .as_deref()
+            .and_then(crate::local_disk_space);
         policy.use_remote_cache(remote, &env_get, &|path| fs::read_to_string(path).ok());
         policy.ensure_remote_cache_helper(user_cache_dir(&env_get).as_deref());
         policy
@@ -598,11 +613,12 @@ impl BazelRcPolicy {
     #[must_use]
     #[inline]
     pub fn verb_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
+        let mut options = self.repo_contents_cache_gc_options(bazel_command, user_options);
         if !matches!(bazel_command, "build" | "test" | "coverage" | "run") {
-            return Vec::new();
+            return options;
         }
         let user_sets_flag = |name: &str| options_set(user_options, name);
-        let mut options = self.slot_options(bazel_command, user_options);
+        options.extend(self.slot_options(bazel_command, user_options));
         if self.remote_cache_read_only
             && !user_sets_flag(UPLOAD_FLAG)
             && !user_sets_flag("--noremote_upload_local_results")
@@ -649,6 +665,115 @@ impl BazelRcPolicy {
         }
         options
     }
+}
+
+impl BazelRcPolicy {
+    fn repo_contents_cache_gc_options(
+        &self,
+        bazel_command: &str,
+        user_options: &[String],
+    ) -> Vec<String> {
+        let Some(space) = self.repo_contents_space else {
+            return Vec::new();
+        };
+        let mut options = Vec::new();
+        if !options_set(user_options, REPO_CONTENTS_GC_MAX_SIZE_FLAG)
+            && !sections::any_user_line_sets(&self.rc_lines, &[REPO_CONTENTS_GC_MAX_SIZE_FLAG])
+        {
+            let gib = ((space.total >> 2u32) >> 30u32).max(1);
+            options.push(format!("{REPO_CONTENTS_GC_MAX_SIZE_FLAG}={gib}G"));
+        }
+        if !options_set(user_options, REPO_CONTENTS_GC_FREE_FLOOR_FLAG)
+            && !sections::any_user_line_sets(&self.rc_lines, &[REPO_CONTENTS_GC_FREE_FLOOR_FLAG])
+        {
+            let effective =
+                sections::effective_options(&self.rc_lines, bazel_command, user_options);
+            let rc_floor = last_flag_value(&effective, REPO_CONTENTS_GC_FREE_FLOOR_FLAG)
+                .and_then(byte_size)
+                .filter(|&bytes| bytes > 0);
+            let floor = space.total >> 3u32;
+            if rc_floor.is_none_or(|rc| floor < rc) {
+                let gib = (floor >> 30u32).max(1);
+                options.push(format!("{REPO_CONTENTS_GC_FREE_FLOOR_FLAG}={gib}G"));
+            }
+        }
+        options
+    }
+}
+
+fn byte_size(value: &str) -> Option<u64> {
+    let (digits, shift) = [("K", 10u32), ("M", 20u32), ("G", 30u32), ("T", 40u32)]
+        .into_iter()
+        .find_map(|(unit, shift)| value.strip_suffix(unit).map(|digits| (digits, shift)))
+        .unwrap_or((value, 0u32));
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse::<u64>().ok()?.checked_mul(1u64 << shift)
+}
+
+fn user_sets_cap_and_floor(lines: &[sections::Line]) -> bool {
+    [
+        REPO_CONTENTS_GC_MAX_SIZE_FLAG,
+        REPO_CONTENTS_GC_FREE_FLOOR_FLAG,
+    ]
+    .iter()
+    .all(|&flag| sections::any_user_line_sets(lines, &[flag]))
+}
+
+fn repo_contents_cache_dir(
+    lines: &[sections::Line],
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    os: Os,
+) -> Option<PathBuf> {
+    if user_sets_cap_and_floor(lines) {
+        return None;
+    }
+    let options = sections::effective_options(lines, "build", &[]);
+    let expand = |value: &str| expand_path(value, env_get, workspace);
+    if let Some(dir) = last_flag_value(&options, REPO_CONTENTS_CACHE_FLAG) {
+        return (!dir.is_empty()).then(|| expand(dir));
+    }
+    if let Some(dir) = last_flag_value(&options, REPOSITORY_CACHE_FLAG) {
+        return (!dir.is_empty()).then(|| expand(dir).join("contents"));
+    }
+    let startup: Vec<String> = lines
+        .iter()
+        .filter(|line| line.is_startup_any())
+        .flat_map(|line| line.tokens().to_vec())
+        .collect();
+    let root = last_flag_value(&startup, OUTPUT_USER_ROOT_FLAG)
+        .filter(|root| !root.is_empty())
+        .map(expand)
+        .or_else(|| default_output_user_root(env_get, os))?;
+    Some(root.join("cache").join("repos").join("v1").join("contents"))
+}
+
+fn default_output_user_root(env_get: &dyn Fn(&str) -> Option<String>, os: Os) -> Option<PathBuf> {
+    let non_empty = |name: &str| env_get(name).filter(|value| !value.is_empty());
+    let base = if os == Os::Windows {
+        dx_host_env::home_path_with(env_get)?
+    } else if os == Os::Macos {
+        PathBuf::from("/private/var/tmp")
+    } else {
+        user_cache_dir(env_get)?.join("bazel")
+    };
+    let user = non_empty("USER")
+        .or_else(|| non_empty("LOGNAME"))
+        .or_else(|| non_empty("USERNAME"));
+    Some(user.map_or_else(|| base.clone(), |user| base.join(format!("_bazel_{user}"))))
+}
+
+fn last_flag_value<'opts>(options: &'opts [String], name: &str) -> Option<&'opts str> {
+    let mut last = None;
+    for (index, token) in options.iter().enumerate() {
+        if sets_flag(token, name) {
+            let next = options.get(index.saturating_add(1)).map(String::as_str);
+            last = flag_value(token, next, name);
+        }
+    }
+    last
 }
 
 fn nested_shared_dir(lines: &[sections::Line], os: Os) -> Option<PathBuf> {

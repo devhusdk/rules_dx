@@ -33,6 +33,8 @@ fn local_policy() -> BazelRcPolicy {
         read_user_rc: true,
         remote: None,
         remote_cache_read_only: false,
+        repo_contents_cache: None,
+        repo_contents_space: None,
         sandbox_base: None,
         slot_heap_args: Vec::new(),
         slot_idle_secs: None,

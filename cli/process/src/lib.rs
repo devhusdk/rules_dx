@@ -85,7 +85,7 @@ pub mod stderr_tail;
 extern crate alloc;
 
 use dx_error::DxError;
-use dx_os_sys::fs::{make_writable, space as disk_usage};
+use dx_os_sys::fs::{is_remote, make_writable, space as disk_usage};
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -98,6 +98,8 @@ use std::env;
 use std::fs;
 use std::fs::File;
 use std::process::Stdio;
+use std::sync::mpsc;
+use std::thread;
 
 pub const AGENT_BYPASS_ENV: &str = "DX_AGENT_BYPASS";
 
@@ -150,6 +152,7 @@ pub const EXIT_PRE_EXEC: i32 = dx_error::EXIT_USAGE;
 pub const EXIT_BROKEN_PIPE: i32 = 128 + 13;
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
+const LOCAL_DISK_TIMEOUT: Duration = Duration::from_millis(500);
 
 const VERSION_CLEANUP: lifecycle::CleanupBudget = lifecycle::CleanupBudget::new(
     Duration::from_secs(1),
@@ -1190,6 +1193,25 @@ pub fn stdout_io_code(error: &io::Error) -> i32 {
 pub fn disk_space(path: &Path) -> Option<DiskSpace> {
     let dir = path.ancestors().find(|ancestor| ancestor.is_dir())?;
     dir_disk_space(dir)
+}
+
+#[must_use]
+#[inline]
+pub fn local_disk_space(path: &Path) -> Option<DiskSpace> {
+    let path = path.to_path_buf();
+    let (sender, receiver) = mpsc::channel();
+    let _detached = thread::Builder::new()
+        .name("dx-local-disk-space".to_owned())
+        .spawn(move || {
+            let space = path
+                .ancestors()
+                .find(|ancestor| ancestor.is_dir())
+                .filter(|dir| is_remote(dir).is_ok_and(|remote| !remote))
+                .and_then(dir_disk_space);
+            sender.send(space).unwrap_or_default();
+        })
+        .ok()?;
+    receiver.recv_timeout(LOCAL_DISK_TIMEOUT).ok().flatten()
 }
 
 fn dir_disk_space(dir: &Path) -> Option<DiskSpace> {

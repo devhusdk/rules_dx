@@ -2110,6 +2110,7 @@ single_version_override(
         "//patches/rules_swift:windows_standalone_toolchain.patch",
         "//patches/rules_swift:rules_cc_bzl_library.patch",
         "//patches/rules_swift:toolchain_decls_once.patch",
+        "//patches/rules_swift:windows_msvc_runtime_library.patch",
     ],
     version = "4.4.0",
 )

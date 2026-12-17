@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
+    "module_map_path_mapping.patch",
     "msvc_action_tmp.patch",
     "proto_info_rules_dx.patch",
 ])

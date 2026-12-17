@@ -9,14 +9,12 @@ use dx_process_core::capture::run_checked;
 
 const GH_TIMEOUT: Duration = Duration::from_secs(600);
 
-const USAGE: &str = "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--runtimes PATH] [--inputs PATH] [--expect-inputs PATH] [--repo OWNER/NAME] [--manifest FILE]...";
+const USAGE: &str = "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--runtimes PATH] [--repo OWNER/NAME] [--manifest FILE]...";
 
 struct Options {
     check: bool,
     dir: Option<PathBuf>,
-    expect_inputs: Option<PathBuf>,
     filled: bool,
-    inputs: PathBuf,
     manifests: Vec<PathBuf>,
     pins: PathBuf,
     repo: String,
@@ -45,9 +43,7 @@ fn run() -> Result<String, String> {
     let Options {
         check,
         dir,
-        expect_inputs,
         filled,
-        inputs,
         manifests,
         pins,
         repo,
@@ -55,7 +51,6 @@ fn run() -> Result<String, String> {
         tag,
     } = parse_args(env::args().skip(1))?;
     let text = fill_pins::read(&pins)?;
-    let inputs_text = fill_pins::read(&inputs)?;
     let write = |pinned: fill_pins::Pinned| {
         write_file(&pins, &pinned.pins_bzl)?;
         write_file(&runtimes, &pinned.runtimes)?;
@@ -67,13 +62,7 @@ fn run() -> Result<String, String> {
     };
     if !manifests.is_empty() {
         let texts = read_manifests(&manifests)?;
-        return write(fill_pins::fill_from_manifests(
-            &tag,
-            &texts,
-            &text,
-            &inputs_text,
-            &repo,
-        )?);
+        return write(fill_pins::fill_from_manifests(&tag, &texts, &text, &repo)?);
     }
     let scratch = tempfile::Builder::new()
         .prefix("dx-fill-pins-")
@@ -98,7 +87,6 @@ fn run() -> Result<String, String> {
                 tag: &tag,
                 dir: &work_dir,
                 current: &current,
-                inputs: &inputs_text,
                 repo: &repo,
                 filled,
             },
@@ -107,18 +95,8 @@ fn run() -> Result<String, String> {
         )
         .map(|()| format!("{} and {} match {tag}", pins.display(), runtimes.display()))
     } else {
-        if let Some(expected) = expect_inputs.as_deref() {
-            fill_pins::same_inputs(&tag, &inputs_text, &fill_pins::read(expected)?)?;
-        }
         fetch(&work_dir)?;
-        write(fill_pins::fill(
-            &tag,
-            &work_dir,
-            &text,
-            &inputs_text,
-            &repo,
-            verify,
-        )?)
+        write(fill_pins::fill(&tag, &work_dir, &text, &repo, verify)?)
     }
 }
 
@@ -127,9 +105,7 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String
     let mut options = Options {
         check: false,
         dir: None,
-        expect_inputs: None,
         filled: false,
-        inputs: PathBuf::from("bazel-bin/cli/prebuilt/inputs.json"),
         manifests: Vec::new(),
         pins: PathBuf::from("cli/prebuilt/pins.bzl"),
         repo: "devhusdk/rules_dx".to_owned(),
@@ -150,8 +126,6 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String
             "--dir" => options.dir = Some(PathBuf::from(value)),
             "--pins" => options.pins = PathBuf::from(value),
             "--runtimes" => options.runtimes = PathBuf::from(value),
-            "--inputs" => options.inputs = PathBuf::from(value),
-            "--expect-inputs" => options.expect_inputs = Some(PathBuf::from(value)),
             "--repo" => options.repo = value,
             "--manifest" => options.manifests.push(PathBuf::from(value)),
             _ => return Err(format!("unknown flag {flag}")),
@@ -159,9 +133,6 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String
     }
     if options.filled && !options.check {
         return Err("--filled only works with --check".to_owned());
-    }
-    if options.expect_inputs.is_some() && (options.check || !options.manifests.is_empty()) {
-        return Err("--expect-inputs only works when filling from a release".to_owned());
     }
     if !options.manifests.is_empty() && (options.check || options.dir.is_some()) {
         return Err("--manifest cannot be combined with --check or --dir".to_owned());

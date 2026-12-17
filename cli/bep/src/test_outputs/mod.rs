@@ -28,7 +28,7 @@ pub struct TestResultFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestResultRecord {
     pub attempt: u32,
-    pub cached_locally: Option<bool>,
+    pub cached: Option<bool>,
     pub configuration: Option<String>,
     pub duration_millis: Option<u64>,
     pub files: Vec<TestResultFile>,
@@ -94,7 +94,7 @@ struct PendingFile {
 
 struct PendingResult {
     attempt: u32,
-    cached_locally: Option<bool>,
+    cached: Option<bool>,
     configuration: Option<String>,
     duration_millis: Option<u64>,
     files: Vec<PendingFile>,
@@ -368,13 +368,17 @@ fn scan_result(
         .as_ref()
         .map(|duration| duration_ms(Some(duration)))
         .filter(|millis| *millis > 0);
+    let cached_remotely = result
+        .execution_info
+        .as_ref()
+        .is_some_and(|info| info.cached_remotely);
     let strategy = result
         .execution_info
         .map(|info| info.strategy)
         .filter(|strategy| !strategy.is_empty());
     scan.pending.push(PendingResult {
         attempt: index.attempt,
-        cached_locally: result.cached_locally.then_some(true),
+        cached: (result.cached_locally || cached_remotely).then_some(true),
         configuration: configuration_of(result_id.configuration.as_ref()),
         duration_millis,
         files,
@@ -455,7 +459,7 @@ where
         let files = resolve_files(result, identity, &scan.mnemonics, locations)?;
         results.push(TestResultRecord {
             attempt: result.attempt,
-            cached_locally: result.cached_locally,
+            cached: result.cached,
             configuration: result.configuration.clone(),
             duration_millis: result.duration_millis,
             files,

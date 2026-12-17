@@ -307,9 +307,6 @@ common:ci --repo_contents_cache_gc_max_age=60d
 # Under --config=ci, hold the repository contents cache to its size limit however recently its entries were used.
 common:ci --repo_contents_cache_gc_keep_recent=0
 
-# Under --config=ci, collect the repository contents cache by its size limit only, not by free disk space.
-common:ci --repo_contents_cache_gc_min_free_space=0
-
 # Compiler warnings fail the build.
 common --@rules_dx//config:warnings_as_errors=true
 

@@ -445,7 +445,7 @@ const CI_PERFORMANCE_FLAGS: [Flag; 8] = [
     ),
 ];
 
-const CI_RESOURCE_FLAGS: [Flag; 5] = [
+const CI_RESOURCE_FLAGS: [Flag; 4] = [
     (
         "common:ci --local_resources=cpu=HOST_CPUS",
         "Under --config=ci, schedule local actions on every CPU.",
@@ -461,10 +461,6 @@ const CI_RESOURCE_FLAGS: [Flag; 5] = [
     (
         "common:ci --repo_contents_cache_gc_keep_recent=0",
         "Under --config=ci, hold the repository contents cache to its size limit however recently its entries were used.",
-    ),
-    (
-        "common:ci --repo_contents_cache_gc_min_free_space=0",
-        "Under --config=ci, collect the repository contents cache by its size limit only, not by free disk space.",
     ),
 ];
 

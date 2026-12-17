@@ -1110,6 +1110,20 @@ fn disk_space_without_an_existing_ancestor_is_none() {
 }
 
 #[test]
+fn local_disk_space_matches_disk_space_on_a_local_directory() {
+    let scratch = dx_test_scratch::tempdir("dx-local-disk-space-");
+    let missing = scratch.path().join("dx-missing").join("child");
+    let local = local_disk_space(&missing).expect("the temp dir is local");
+    let space = disk_space(&missing).expect("reads the temp dir");
+    assert_eq!(local.total, space.total);
+}
+
+#[test]
+fn local_disk_space_without_an_existing_ancestor_is_none() {
+    assert_eq!(local_disk_space(Path::new("")), None);
+}
+
+#[test]
 fn bazel_head_puts_startup_before_the_verb_and_options_after_verb_options() {
     let head = BazelHead {
         options: vec!["--config=dx_build_dev".to_owned()],

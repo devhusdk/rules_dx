@@ -236,19 +236,23 @@ cache downloads with
 cache with `--repo_contents_cache_gc_max_size=80G`. When `dx` runs Bazel, it
 replaces that limit with one sized to the filesystem that holds the repository
 contents cache, on Linux, macOS and Windows alike: a quarter of its total size,
-or, without a free space floor as under `--config=ci`, the smaller of that
-quarter and half of its free space. The limit is at least 1 GiB, and a
-`--repo_contents_cache_gc_max_size` that you set in a bazelrc or on the command
-line wins. Bazel limits the file contents, and the many small files of fetched
-repositories take about 3% more on disk. It also sets
-`--repo_contents_cache_gc_idle_delay=2m` and
+at least 1 GiB. Free space does not change the limit, so the flags `dx` passes
+stay the same from one command to the next. Bazel limits the file contents, and
+the many small files of fetched repositories take about 3% more on disk. It also
+sets `--repo_contents_cache_gc_idle_delay=2m` and
 `--experimental_repository_cache_gc_idle_delay=2m`, so both caches are
 collected once the server has idled for 2 minutes. The size limit keeps
 repository contents cache entries used in the last 3 hours
-(`--repo_contents_cache_gc_keep_recent=3h`), and while the disk has less than
-50 GB free, Bazel deletes the least recently used entries, recent ones
-included (`--repo_contents_cache_gc_min_free_space=50G`). Under
-`--config=ci`, both are off. With
+(`--repo_contents_cache_gc_keep_recent=3h`, off under `--config=ci`), and while
+the disk has less than 50 GB free, Bazel deletes the least recently used
+entries, recent ones included (`--repo_contents_cache_gc_min_free_space=50G`).
+On a disk where an eighth of the total size is less than that, as on CI
+runners, `dx` lowers the free space floor to that eighth. `dx` skips both when
+the cache is on a network filesystem or the filesystem does not answer within
+half a second, and a `--repo_contents_cache_gc_max_size` or
+`--repo_contents_cache_gc_min_free_space` that you set in a bazelrc or on the
+command line wins. Neither flag is part of the keys of the `dx` graph and
+baseline caches. With
 `--experimental_repo_contents_cache_read_only`, a fetched repository becomes
 read-only when it enters the repository contents cache, so a build cannot edit
 the shared copy through `external/`. A build step that writes into an external

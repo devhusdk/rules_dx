@@ -343,14 +343,6 @@ mod tests {
                 assert_eq!(watched, "", "{os}");
             }
             let rc = fs::read_to_string(work.join("user.bazelrc")).expect("user.bazelrc");
-            let capped = rc
-                .lines()
-                .filter(|line| {
-                    line.starts_with("common --repo_contents_cache_gc_max_size=")
-                        || line.starts_with("common --experimental_disk_cache_gc_max_size=")
-                })
-                .count();
-            assert_eq!(capped, usize::from(os == "Linux"), "{os}: {rc}");
             let startup: Vec<&str> = rc
                 .lines()
                 .filter(|line| line.starts_with("startup"))

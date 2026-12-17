@@ -352,7 +352,10 @@ pub(super) struct ModuleHead {
 impl ModuleHead {
     pub(super) fn new(workspace: &Path, startup_options: &[String], host: Host) -> Self {
         let host = host.without_executable();
-        let argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Mod, startup_options);
+        let argv = keyed_argv(&dx_process::settingless_argv(
+            dx_process::SettinglessVerb::Mod,
+            startup_options,
+        ));
         let version = fs::read(workspace.join(BAZEL_VERSION)).map_or_else(
             |_| "absent".to_owned(),
             |bytes| dx_digest::sha256_hex(&bytes),
@@ -786,6 +789,21 @@ fn configures_coverage(header: &str) -> bool {
         .next()
         .and_then(|section| section.split(':').next())
         == Some(COVERAGE)
+}
+
+#[must_use]
+#[inline]
+pub fn keyed_argv(argv: &[String]) -> Vec<String> {
+    let verb_at = stamp_key::startup_of(argv).len().saturating_add(1);
+    let verb = argv.get(verb_at).map_or("", String::as_str);
+    argv.iter()
+        .enumerate()
+        .filter(|&(index, token)| {
+            let command = if index < verb_at { "startup" } else { verb };
+            !changes_no_result(command, token)
+        })
+        .map(|(_, token)| token.clone())
+        .collect()
 }
 
 fn changes_no_result(command: &str, token: &str) -> bool {

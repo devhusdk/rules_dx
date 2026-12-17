@@ -1,4 +1,4 @@
-use crate::fs::{is_link, link_dir, make_writable, read_dir_link, space, symlink_file};
+use crate::fs::{is_link, is_remote, link_dir, make_writable, read_dir_link, space, symlink_file};
 #[cfg(unix)]
 use crate::process;
 #[cfg(target_os = "linux")]
@@ -18,6 +18,18 @@ fn the_space_of_the_temp_dir_is_known() {
     let space = space(dir.path()).expect("statvfs");
     assert!(space.total > 0);
     assert!(space.free <= space.total);
+}
+
+#[test]
+fn the_temp_dir_is_not_remote() {
+    let dir = dx_test_scratch::tempdir("dx-os-sys-remote-");
+    assert!(!is_remote(dir.path()).expect("statfs"));
+}
+
+#[test]
+fn whether_a_missing_dir_is_remote_is_an_error() {
+    let dir = dx_test_scratch::tempdir("dx-os-sys-remote-missing-");
+    drop(is_remote(&dir.path().join("no/such/dx/dir")).expect_err("missing dir"));
 }
 
 #[test]

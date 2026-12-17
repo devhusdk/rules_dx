@@ -1,6 +1,7 @@
 use super::packages_argv;
 use super::records::json_records;
 use super::unloaded::broken_packages;
+use crate::resolve::changed::keyed_argv;
 use crate::resolve::graph_cache::loads_query;
 use crate::resolve::{QueryResult, QueryRunner, fetch_options};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -566,9 +567,8 @@ fn memo_key(
     let mut bytes = Vec::new();
     let install = fs::read_link(output_base.join("install")).ok()?;
     append_sized(&mut bytes, install.as_os_str().as_encoded_bytes());
-    for argv in [head, build_options] {
-        append_sized(&mut bytes, argv.join("\0").as_bytes());
-    }
+    append_sized(&mut bytes, keyed_argv(head).join("\0").as_bytes());
+    append_sized(&mut bytes, build_options.join("\0").as_bytes());
     match fs::read(cwd.join("MODULE.bazel.lock")) {
         Ok(text) => append_sized(&mut bytes, &text),
         Err(error) if error.kind() == io::ErrorKind::NotFound => bytes.push(0),

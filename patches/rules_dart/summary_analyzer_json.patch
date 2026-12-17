@@ -1,4 +1,4 @@
-Upstream: pending (aran/rules_dart: the summary analyzer writes `--json`, analyzes only the files after `--`, can skip analyzer plugins with `--no-plugins`, and DartSummaryAnalyzerInfo is public)
+Upstream: aran/rules_dart#18, aran/rules_dart#19, aran/rules_dart#20
 
 diff -ruN a/dart/private/dart_summary.bzl b/dart/private/dart_summary.bzl
 --- a/dart/private/dart_summary.bzl

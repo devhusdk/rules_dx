@@ -281,6 +281,11 @@ mod tests {
             "fails on the host PATH, an environment input",
         ),
         (
+            "core/archive_starlark.bzl",
+            "archive_starlark",
+            "copies files of other repositories, which are its inputs but not its key",
+        ),
+        (
             "core/quality/bundle_repo.bzl",
             "dx_quality_repo",
             "reads DX_QUALITY_SET from the environment",
@@ -309,7 +314,23 @@ mod tests {
 
     const BANNED_COMMANDS: [&str; 3] = ["ln", "rm", "cp"];
 
-    const PINNED_RULES: [&str; 1] = ["cuda_component"];
+    const ARCHIVE_FOREIGN_LOADS: &[(&str, &str)] = &[
+        (
+            "dx_windows_support",
+            "windows/private/extensions/msvc_runtime.bzl",
+        ),
+        (
+            "dx_windows_support",
+            "windows/private/extensions/windows_sdk.bzl",
+        ),
+        (
+            "rules_dotnet",
+            "dotnet/private/rules/nuget/nuget_archive.bzl",
+        ),
+        ("rules_ruby", "ruby/private/download.bzl"),
+        ("rules_scala", "scala/scala_maven_import_external.bzl"),
+        ("rules_zig", "zig/private/repo/zig_repository.bzl"),
+    ];
 
     const SKIPPED_DIRS: [&str; 3] = ["fixtures", "testdata", "third_party"];
 
@@ -539,44 +560,176 @@ mod tests {
         found
     }
 
-    fn foreign_loads(texts: &BTreeMap<String, String>, rules: &[&str]) -> Vec<String> {
-        let mut found = Vec::new();
-        for rule in rules {
-            let Some(file) = texts.iter().find_map(|(file, text)| {
-                repository_rules(text)
-                    .iter()
-                    .any(|(name, _)| name == rule)
-                    .then_some(file)
-            }) else {
-                found.push(format!("no file defines the repository rule {rule}"));
+    type Repos = BTreeMap<String, BTreeMap<String, String>>;
+
+    fn archive_texts() -> Repos {
+        let keys = dx_testing::env_text("DX_ARCHIVE_BZLS");
+        let mut repos = Repos::new();
+        for key in keys.split_whitespace() {
+            let path = dx_testing::rlocation(key).unwrap_or_else(|error| panic!("{key}: {error}"));
+            let Some((repo, rel)) = key
+                .split_once('/')
+                .and_then(|(_, copied)| copied.split_once('/'))
+            else {
+                panic!("{key} is no <copy repository>/<archive>/<path>");
+            };
+            let _previous = repos
+                .entry(repo.to_owned())
+                .or_default()
+                .insert(rel.to_owned(), dx_testing::read(&path));
+        }
+        repos
+    }
+
+    fn archive_names() -> BTreeSet<String> {
+        let key = dx_testing::env_text("DX_ARCHIVES");
+        let path =
+            dx_testing::rlocation(key.trim()).unwrap_or_else(|error| panic!("{key}: {error}"));
+        let names: serde_json::Value =
+            dx_testing::read_json(&path).unwrap_or_else(|error| panic!("{key}: {error}"));
+        names
+            .as_array()
+            .unwrap_or_else(|| panic!("{key} is no JSON list"))
+            .iter()
+            .map(|name| {
+                name.as_str()
+                    .unwrap_or_else(|| panic!("{key} lists {name}, which is no string"))
+                    .to_owned()
+            })
+            .collect()
+    }
+
+    fn may_return_reproducible(text: &str) -> bool {
+        !repository_rules(text).is_empty()
+            && text
+                .split("repo_metadata(reproducible")
+                .skip(1)
+                .any(|rest| {
+                    !rest
+                        .trim_start()
+                        .trim_start_matches('=')
+                        .trim_start()
+                        .starts_with("False")
+                })
+    }
+
+    fn own_label<'label>(label: &'label str, repo: &str) -> Option<&'label str> {
+        match label.strip_prefix('@') {
+            None => Some(label),
+            Some(apparent) => apparent
+                .strip_prefix(repo)
+                .filter(|rest| rest.starts_with("//")),
+        }
+    }
+
+    fn archive_walk(
+        repo: &str,
+        rule: &str,
+        files: &BTreeMap<String, String>,
+    ) -> (Vec<String>, Vec<String>) {
+        let mut foreign = Vec::new();
+        let mut missing = Vec::new();
+        let mut seen = BTreeSet::from([rule.to_owned()]);
+        let mut stack = vec![rule.to_owned()];
+        while let Some(file) = stack.pop() {
+            let Some(text) = files.get(&file) else {
                 continue;
             };
-            for reached in closure(file, texts) {
-                for label in texts
-                    .get(&reached)
-                    .map(|text| loads(text))
-                    .unwrap_or_default()
-                {
-                    if label.starts_with('@') {
-                        found.push(format!("{rule} ({file}): {reached} loads {label}"));
+            for label in loads(text) {
+                let Some(local) = own_label(label, repo) else {
+                    foreign.push(format!("@{repo}//{rule}: {file} loads {label}"));
+                    continue;
+                };
+                match resolve(local, &file) {
+                    Some(loaded) if files.contains_key(&loaded) => {
+                        if seen.insert(loaded.clone()) {
+                            stack.push(loaded);
+                        }
                     }
+                    _ => missing.push(format!(
+                        "@{repo}//{rule}: {file} loads {label}, which is no Starlark file of @{repo}"
+                    )),
+                }
+            }
+        }
+        (foreign, missing)
+    }
+
+    fn archive_closure_leaks(repos: &Repos, allowed: &[(&str, &str)]) -> (usize, Vec<String>) {
+        let mut rules = 0_usize;
+        let mut found = Vec::new();
+        for (repo, files) in repos {
+            for (rule, text) in files {
+                if !may_return_reproducible(text) {
+                    continue;
+                }
+                rules = rules.saturating_add(1);
+                let (foreign, missing) = archive_walk(repo, rule, files);
+                found.extend(missing);
+                let listed = allowed
+                    .iter()
+                    .any(|entry| entry.0 == repo && entry.1 == rule);
+                if !listed {
+                    found.extend(foreign);
+                } else if foreign.is_empty() {
+                    found.push(format!(
+                        "@{repo}//{rule} loads only its own repository; remove it from ARCHIVE_FOREIGN_LOADS"
+                    ));
+                }
+            }
+        }
+        for (repo, rule) in allowed {
+            if !repos
+                .get(*repo)
+                .and_then(|files| files.get(*rule))
+                .is_some_and(|text| may_return_reproducible(text))
+            {
+                found.push(format!(
+                    "@{repo}//{rule} in ARCHIVE_FOREIGN_LOADS defines no cached repository rule; remove it"
+                ));
+            }
+        }
+        (rules, found)
+    }
+
+    fn module_bzl_labels(text: &str) -> Vec<&str> {
+        text.split('"')
+            .skip(1)
+            .step_by(2)
+            .filter(|quoted| {
+                quoted.starts_with('@') && Path::new(quoted).extension() == Some("bzl".as_ref())
+            })
+            .collect()
+    }
+
+    fn uncovered_archive_loads(
+        rules_dx: &[(String, Vec<&str>)],
+        repos: &Repos,
+        archives: &BTreeSet<String>,
+    ) -> Vec<String> {
+        let archive_loads = repos.iter().flat_map(|(repo, files)| {
+            files
+                .iter()
+                .map(move |(file, text)| (format!("@{repo}//{file}"), loads(text)))
+        });
+        let mut found = Vec::new();
+        for (file, labels) in rules_dx.iter().cloned().chain(archive_loads) {
+            for label in labels {
+                let Some(repo) = label
+                    .strip_prefix('@')
+                    .and_then(|rest| rest.split_once("//"))
+                    .map(|split| split.0)
+                else {
+                    continue;
+                };
+                if archives.contains(repo) && !repos.contains_key(repo) {
+                    found.push(format!(
+                        "{file} loads {label}; set starlark on the {repo} dx_pins.archive"
+                    ));
                 }
             }
         }
         found
-    }
-
-    fn pinned_rule_texts() -> BTreeMap<String, String> {
-        let keys = dx_testing::env_text("DX_PINNED_RULE_BZLS");
-        let mut texts = BTreeMap::new();
-        for key in keys.split_whitespace() {
-            let path = dx_testing::rlocation(key).unwrap_or_else(|error| panic!("{key}: {error}"));
-            let (_, rel) = key
-                .split_once('/')
-                .unwrap_or_else(|| panic!("{key} names no repository"));
-            let _previous = texts.insert(rel.to_owned(), dx_testing::read(&path));
-        }
-        texts
     }
 
     fn json_labels(text: &str, file: &str) -> Vec<String> {
@@ -833,8 +986,22 @@ mod tests {
     }
 
     #[test]
-    fn pinned_repository_rules_load_only_their_own_repository() {
-        let found = foreign_loads(&pinned_rule_texts(), &PINNED_RULES);
+    fn cached_repository_rules_of_pinned_archives_load_only_their_own_repository() {
+        let repos = archive_texts();
+        let archives = archive_names();
+        let unknown: Vec<&String> = repos
+            .keys()
+            .filter(|repo| !archives.contains(*repo))
+            .collect();
+        assert!(
+            unknown.is_empty(),
+            "these repositories are no dx_pins.archive: {unknown:?}"
+        );
+        let (rules, found) = archive_closure_leaks(&repos, ARCHIVE_FOREIGN_LOADS);
+        assert!(
+            rules > 0,
+            "no pinned archive defines a cached repository rule"
+        );
         assert!(
             found.is_empty(),
             "a cached repository rule's key covers every .bzl file it loads, so a load from another repository re-fetches its downloads whenever Bazel or that repository changes; move the rule into a file of its own that loads only what it reads:\n{}",
@@ -843,25 +1010,105 @@ mod tests {
     }
 
     #[test]
-    fn a_pinned_rule_reaching_another_repository_through_a_load_is_found() {
-        let texts = texts(&[
+    fn every_pinned_archive_rules_dx_loads_lists_its_starlark_files() {
+        let (root, texts) = source_texts();
+        let module = dx_testing::read(&root.join("MODULE.bazel"));
+        let rules_dx: Vec<(String, Vec<&str>)> = texts
+            .iter()
+            .map(|(file, text)| (file.clone(), loads(text)))
+            .chain([("MODULE.bazel".to_owned(), module_bzl_labels(&module))])
+            .collect();
+        let found = uncovered_archive_loads(&rules_dx, &archive_texts(), &archive_names());
+        assert!(
+            found.is_empty(),
+            "only archives with starlark set have their cached repository rules checked:\n{}",
+            found.join("\n")
+        );
+    }
+
+    #[test]
+    fn an_archive_rule_reaching_another_repository_through_a_load_is_found() {
+        let files = texts(&[
             (
                 "r/rule.bzl",
-                "load(\":helper.bzl\", \"H\")\n\npinned = repository_rule(implementation = _impl)\n",
+                "load(\":helper.bzl\", \"H\")\n\npinned = repository_rule(implementation = _impl)\n\ndef _impl(rctx):\n    return rctx.repo_metadata(reproducible = True)\n",
             ),
             ("r/helper.bzl", "load(\"@other//:x.bzl\", \"X\")\n"),
             (
                 "r/clean.bzl",
-                "load(\"//r:leaf.bzl\", \"L\")\n\nclean = repository_rule(implementation = _impl)\n",
+                "load(\"//r:leaf.bzl\", \"L\")\nload(\"@own//r:leaf.bzl\", \"M\")\n\nclean = repository_rule(implementation = _impl)\n\ndef _impl(rctx):\n    return rctx.repo_metadata(reproducible = pinned(rctx))\n",
             ),
             ("r/leaf.bzl", ""),
+            (
+                "r/uncached.bzl",
+                "load(\"@other//:x.bzl\", \"X\")\n\nhub = repository_rule(implementation = _impl)\n\ndef _impl(rctx):\n    return rctx.repo_metadata(reproducible = False)\n",
+            ),
         ]);
+        let repos = Repos::from([("own".to_owned(), files)]);
         assert_eq!(
-            foreign_loads(&texts, &["pinned", "clean", "missing"]),
+            archive_closure_leaks(&repos, &[]),
+            (
+                2,
+                vec!["@own//r/rule.bzl: r/helper.bzl loads @other//:x.bzl".to_owned()]
+            )
+        );
+        assert_eq!(
+            archive_closure_leaks(&repos, &[("own", "r/rule.bzl")]),
+            (2, Vec::new())
+        );
+        assert_eq!(
+            archive_closure_leaks(&repos, &[("own", "r/clean.bzl"), ("own", "r/gone.bzl")]).1,
             [
-                "pinned (r/rule.bzl): r/helper.bzl loads @other//:x.bzl",
-                "no file defines the repository rule missing",
+                "@own//r/clean.bzl loads only its own repository; remove it from ARCHIVE_FOREIGN_LOADS",
+                "@own//r/rule.bzl: r/helper.bzl loads @other//:x.bzl",
+                "@own//r/gone.bzl in ARCHIVE_FOREIGN_LOADS defines no cached repository rule; remove it",
             ]
+        );
+    }
+
+    #[test]
+    fn an_archive_rule_loading_a_file_outside_its_starlark_files_fails_even_when_listed() {
+        let rule = "load(\"//other/pkg:gone.bzl\", \"G\")\nload(\"@other//:x.bzl\", \"X\")\n\nr = repository_rule(implementation = _impl)\n\ndef _impl(rctx):\n    return rctx.repo_metadata(reproducible = True)\n";
+        let repos = Repos::from([("own".to_owned(), texts(&[("r/rule.bzl", rule)]))]);
+        let missing = "@own//r/rule.bzl: r/rule.bzl loads //other/pkg:gone.bzl, which is no Starlark file of @own";
+        assert_eq!(
+            archive_closure_leaks(&repos, &[]).1,
+            [missing, "@own//r/rule.bzl: r/rule.bzl loads @other//:x.bzl"]
+        );
+        assert_eq!(
+            archive_closure_leaks(&repos, &[("own", "r/rule.bzl")]).1,
+            [missing]
+        );
+    }
+
+    #[test]
+    fn a_load_from_an_archive_not_marked_starlark_is_found() {
+        let rules_dx = vec![(
+            "lang/extensions.bzl".to_owned(),
+            vec![
+                "@covered//:defs.bzl",
+                "@bare//lang:repos.bzl",
+                "@not_pinned//:x.bzl",
+                "//lang:own.bzl",
+            ],
+        )];
+        let repos = Repos::from([(
+            "covered".to_owned(),
+            texts(&[("defs.bzl", "load(\"@hidden//:y.bzl\", \"Y\")\n")]),
+        )]);
+        let archives: BTreeSet<String> = ["covered", "bare", "hidden"].map(str::to_owned).into();
+        assert_eq!(
+            uncovered_archive_loads(&rules_dx, &repos, &archives),
+            [
+                "lang/extensions.bzl loads @bare//lang:repos.bzl; set starlark on the bare dx_pins.archive",
+                "@covered//defs.bzl loads @hidden//:y.bzl; set starlark on the hidden dx_pins.archive",
+            ]
+        );
+        assert_eq!(
+            module_bzl_labels(
+                "x = use_repo_rule(\"@bare//:r.bzl\", \"r\")\nbazel_dep(name = \"a\")\n"
+            ),
+            ["@bare//:r.bzl"]
         );
     }
 

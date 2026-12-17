@@ -1,8 +1,9 @@
 """Public CUDA module extensions."""
 
 load("@rules_cuda//cuda:platform_alias_extension.bzl", "platform_alias_repo")
+load("@rules_cuda//cuda/private:component.bzl", "cuda_component")
 load("@rules_cuda//cuda/private:platforms.bzl", "SUPPORTED_PLATFORMS")
-load("@rules_cuda//cuda/private:repositories.bzl", "cuda_component", "cuda_toolkit")
+load("@rules_cuda//cuda/private:repositories.bzl", "cuda_toolkit")
 load("//core:license.bzl", "accepted_ids", "unaccepted")
 load("//core/modules:cuda.bzl", "CUDA_PLATFORMS")
 load("//cuda/private:license.bzl", "cuda_unaccepted")

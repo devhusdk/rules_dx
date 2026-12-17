@@ -200,10 +200,17 @@ testing_rust_test(
     size = "small",
     data = [
         "//:module_srcs",
-        "@rules_cuda//cuda/private:bzl_srcs",
+        "@dx_archive_starlark//:archives.json",
+        "@dx_archive_starlark//:srcs",
     ],
-    env = {"DX_PINNED_RULE_BZLS": "$(rlocationpaths @rules_cuda//cuda/private:bzl_srcs)"},
-    deps = [":dx_testing"],
+    env = {
+        "DX_ARCHIVES": "$(rlocationpath @dx_archive_starlark//:archives.json)",
+        "DX_ARCHIVE_BZLS": "$(rlocationpaths @dx_archive_starlark//:srcs)",
+    },
+    deps = [
+        ":dx_testing",
+        "@dx_crates//serde_json",
+    ],
 )
 
 testing_rust_test(

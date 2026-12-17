@@ -4,7 +4,6 @@ load(
     "//core:plan_shard.bzl",
     "plan_shard_aspect_inputs",
     "plan_shard_conflict_error",
-    "plan_shard_edge_targets",
     "plan_shard_emit",
     "plan_shard_fingerprint",
     "plan_shard_has_control_char",
@@ -33,13 +32,6 @@ DxCodegenPlanCollectedInfo = provider(
     },
 )
 
-DxCodegenSourcesInfo = provider(
-    doc = "Workspace-relative sources and BUILD files the traversed closure reads that no sources sidecar lists yet.",
-    fields = {
-        "pending": "Depset of workspace-relative paths for the nearest planned ancestor's sidecar to write.",
-    },
-)
-
 DX_CODEGEN_PLAN_OUTPUT_GROUP = "dx_codegen_plans"
 
 CODEGEN_RUST_EDITION = "2021"
@@ -56,8 +48,6 @@ def codegen_rust_library_kwargs(name, generated, crate_name, runtime, deps, kwar
     args["srcs"] = [generated] + kwargs.get("srcs", [])
     args["deps"] = runtime + deps + kwargs.get("deps", [])
     return args
-
-DX_CODEGEN_SOURCES_SUFFIX = ".dxcodegen.src"
 
 DX_CODEGEN_SHARD_SUFFIX = ".dxcodegen.pb"
 
@@ -280,34 +270,14 @@ def _dx_codegen_plan_aspect_impl(target, ctx):
         DX_CODEGEN_PLAN_OUTPUT_GROUP,
         _CODEGEN_ASPECT_ATTRS,
     )
-    own = []
-    if ctx.label.workspace_name == "":
-        own.append(ctx.label.package + "/BUILD.bazel" if ctx.label.package else "BUILD.bazel")
-        own.extend([f.path for f in getattr(ctx.rule.files, "srcs", []) if f.is_source and not f.path.startswith("external/")])
-    transitive_pending = []
-    for name in _CODEGEN_ASPECT_ATTRS:
-        for dep in plan_shard_edge_targets(ctx.rule.attr, name):
-            if DxCodegenSourcesInfo in dep:
-                transitive_pending.append(dep[DxCodegenSourcesInfo].pending)
-    pending = depset(own, transitive = transitive_pending)
     records = inputs.merged_records
     files = []
     prost = _prost_plan(target, ctx)
     if prost != None:
         records = depset([prost.record], transitive = [records])
         files.extend(prost.files)
-    if prost != None or (DxCodegenPlanInfo in target and target[DxCodegenPlanInfo].direct):
-        sources = ctx.actions.declare_file(ctx.label.name + DX_CODEGEN_SOURCES_SUFFIX)
-
-        lines = ctx.actions.args()
-        lines.set_param_file_format("multiline")
-        lines.add_all(pending)
-        ctx.actions.write(sources, lines)
-        files.append(sources)
-        pending = depset()
     return [
         DxCodegenPlanCollectedInfo(records = records),
-        DxCodegenSourcesInfo(pending = pending),
         OutputGroupInfo(dx_codegen_plans = depset(files, transitive = inputs.transitive_files)),
     ]
 
@@ -381,7 +351,6 @@ def _codegen_plan_subject_impl(ctx):
         "files": ",".join([f.basename for f in shard_files]),
         "fingerprint": codegen_plan_fingerprint(merged),
         "label": display_label(ctx.attr.target.label),
-        "pending_sources": ",".join(sorted(target[DxCodegenSourcesInfo].pending.to_list())),
         "record_count": str(len(merged)),
     }
     return [

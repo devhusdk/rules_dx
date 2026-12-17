@@ -4,13 +4,11 @@ use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{
     CODE_INVALID_BEP, CODE_INVALID_RESULT, CODE_MANAGED_COMMIT_FAILED, CODE_UNREADABLE_BEP,
 };
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub(crate) struct PreparedSync {
-    pub artifacts: Vec<PathBuf>,
     pub leases: Vec<SharedLease>,
     pub sides: dx_setup::PreparedSides,
-    pub sources: Vec<PathBuf>,
 }
 
 pub(crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxError {
@@ -53,11 +51,6 @@ pub(crate) fn prepare_managed_sides(
     let (environment, env_lease) = stage_env_side(state_root, &env_plan)?;
     let (generated, codegen_lease) = stage_codegen_side(state_root, workspace, &codegen_plan)?;
     Ok(PreparedSync {
-        artifacts: codegen_plan
-            .projection
-            .iter()
-            .map(|entry| PathBuf::from(&entry.artifact))
-            .collect(),
         leases: vec![env_lease, codegen_lease],
         sides: dx_setup::PreparedSides {
             prepared_environment: Some(environment),
@@ -65,13 +58,13 @@ pub(crate) fn prepare_managed_sides(
             empty_environment: empty_env_id(),
             empty_generated: empty_generated_id(),
         },
-        sources: codegen_plan.sources.iter().map(PathBuf::from).collect(),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn managed_commit_errors_map_to_failures() {

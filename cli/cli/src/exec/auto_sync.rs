@@ -1,16 +1,17 @@
+use std::fs;
+use std::io;
 use std::io::Write;
+use std::path::Path;
 
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 
 use super::managed;
-use super::sync_fingerprint::{self, Check, Record};
 use dx_exec_core::common::{ActionTally, Env};
 use dx_exec_core::notice_codes::CODE_SYNC_FAILED;
 use dx_path::state;
 use dx_path::state::CURRENT;
 use dx_path::state::SETUPS;
-use std::io;
 
 pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
     let builds = matches!(
@@ -28,22 +29,15 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
     {
         return;
     }
-    let record = match sync_fingerprint::check(workspace) {
-        Check::Same => return,
-        Check::SameFailed(message) => {
-            warn(env.err, &message);
-            return;
-        }
-        Check::Missing => Record {
-            artifacts: Vec::new(),
-            sources: Vec::new(),
-            targets: Vec::new(),
-        },
-        Check::Changed(record) => record,
-    };
+    let before = setup_hex(workspace);
     let mut sync = invocation.clone();
     sync.command = Command::Sync;
-    sync.targets.clone_from(&record.targets);
+    sync.targets = fs::read_to_string(state::sync_targets_path(workspace))
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect();
     sync.reports.clear();
     sync.quiet = true;
     sync.verbose = false;
@@ -62,10 +56,12 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
         },
     );
     if code == 0i32 {
-        dx_output::write_stderr(
-            env.err,
-            format_args!("dx: synced .dx/local (codegen changed)\n"),
-        );
+        if setup_hex(workspace) != before {
+            dx_output::write_stderr(
+                env.err,
+                format_args!("dx: synced .dx/local (codegen changed)\n"),
+            );
+        }
         return;
     }
     let captured_2 = String::from_utf8_lossy(&captured);
@@ -78,10 +74,14 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
             || format!("sync build exited {code}"),
             |line| line.strip_prefix("dx: ").unwrap_or(line).to_owned(),
         );
-    if let Err(error) = sync_fingerprint::record(workspace, &record, Some(&message)) {
-        tracing::info!(%error, "cannot record the sync fingerprint");
-    }
     warn(env.err, &message);
+}
+
+fn setup_hex(workspace: &Path) -> Option<String> {
+    dx_setup::read_current_pair(workspace)
+        .ok()
+        .flatten()
+        .map(|pair| dx_setup::setup_hex(&pair))
 }
 
 fn warn(err: &mut dyn Write, message: &str) {
@@ -94,8 +94,6 @@ fn warn(err: &mut dyn Write, message: &str) {
 #[cfg(test)]
 mod tests {
     use super::super::test_support::*;
-    use super::*;
-    use std::fs;
 
     fn is_sync(argv: &[String]) -> bool {
         argv.iter()
@@ -120,41 +118,27 @@ mod tests {
     }
 
     #[test]
-    fn a_build_with_nothing_changed_makes_one_bazel_call() {
-        let harness = synced("auto-sync-same");
-        let (code, out, err) = harness.run(&["build"]);
-        assert_eq!(code, 0i32, "{out}{err}");
-        assert_eq!(harness.build_argv.borrow().len(), 1);
-        assert!(!err.contains("synced"), "{err}");
-    }
-
-    #[test]
-    fn a_rebuilt_artifact_syncs_once_after_the_build() {
-        let harness = synced("auto-sync-changed");
-        let artifact = harness.temp.join("gen.rs");
-        fs::write(&artifact, "pub fn a() {}\n").expect("artifact");
-        let record = Record {
-            artifacts: vec![artifact.clone()],
-            sources: Vec::new(),
-            targets: Vec::new(),
-        };
-        sync_fingerprint::record(&harness.workspace, &record, None).expect("record");
-        fs::write(&artifact, "pub fn a() {}\npub fn b() {}\n").expect("rebuild");
-
+    fn a_build_in_a_synced_workspace_syncs_after_the_build() {
+        let harness = synced("auto-sync-unchanged");
         let (code, out, err) = harness.run(&["build"]);
         assert_eq!(code, 0i32, "{out}{err}");
         let argv = harness.build_argv.borrow().clone();
         assert_eq!(argv.len(), 2, "{argv:?}");
         assert!(!is_sync(&argv[0]) && is_sync(&argv[1]), "{argv:?}");
+        assert!(!err.contains("synced"), "{err}");
+    }
+
+    #[test]
+    fn a_changed_setup_is_announced() {
+        let harness = Harness::new("auto-sync-changed");
+        drop(commit_clean_pair(&harness, 'a', 'b'));
+        let (code, out, err) = harness.run(&["build"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(syncs(&harness), 1);
         assert!(
             err.contains("dx: synced .dx/local (codegen changed)"),
             "{err}"
         );
-
-        harness.build_argv.borrow_mut().clear();
-        let (code_5, _, err_5) = harness.run(&["build"]);
-        assert_eq!(code_5, 0i32, "{err_5}");
-        assert_eq!(harness.build_argv.borrow().len(), 1);
     }
 
     #[test]
@@ -182,11 +166,11 @@ mod tests {
         assert!(err.contains("; next: dx sync"), "{err}");
 
         harness.build_argv.borrow_mut().clear();
-        harness.launch_codes = vec![0i32];
-        let (code_4, out_2, err_4) = harness.run(&["build"]);
-        assert_eq!(code_4, 0i32, "{out_2}{err_4}");
-        assert_eq!(harness.build_argv.borrow().len(), 1);
-        assert_eq!(err_4.matches("sync_failed").count(), 1, "{err_4}");
+        harness.launch_codes = vec![0i32, 1i32];
+        let (code_2, out_2, err_2) = harness.run(&["build"]);
+        assert_eq!(code_2, 0i32, "{out_2}{err_2}");
+        assert_eq!(syncs(&harness), 1);
+        assert_eq!(err_2.matches("sync_failed").count(), 1, "{err_2}");
     }
 
     #[test]

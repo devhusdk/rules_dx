@@ -925,37 +925,3 @@ fn renamed_repo_qualifies_labels() {
         "@dx//core/codegen:codegen.bzl%dx_codegen_plan_aspect"
     );
 }
-
-#[test]
-fn sources_sidecars_merge_sorted_and_stay_out_of_the_generated_artifacts() {
-    let sidecar = |path: &str, text: &str| CollectedArtifact {
-        exec_path: PathBuf::from(path),
-        bytes: text.as_bytes().to_vec(),
-    };
-    let outputs = vec![TargetOutput {
-        label: "//api:codegen".to_owned(),
-        aspect: None,
-        configuration: None,
-        success: true,
-        declared: true,
-        incomplete: false,
-        artifacts: vec![
-            sidecar(
-                "bazel-out/api/a.dxcodegen.src",
-                "api/b.proto\napi/BUILD.bazel\n",
-            ),
-            sidecar(
-                "bazel-out/api/b.dxcodegen.src",
-                "api/b.proto\n\napi/a.proto\n",
-            ),
-        ],
-    }];
-    assert_eq!(
-        decode_sources(&outputs),
-        ["api/BUILD.bazel", "api/a.proto", "api/b.proto"]
-    );
-    assert_eq!(
-        generated_artifact_paths(&outputs).unwrap(),
-        Vec::<String>::new()
-    );
-}

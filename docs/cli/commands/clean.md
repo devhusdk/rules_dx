@@ -48,7 +48,7 @@ It deletes these entries of `.dx/local/`:
 - `setups`, `environments`, `generated`;
 - `bin`, `bin.next`, `bin.prev`;
 - `ide`, `docs`, `profile`;
-- `results.json`, `remote_cache_last_run.json`, `fingerprint`, `sync.fingerprint`;
+- `results.json`, `remote_cache_last_run.json`, `fingerprint`, `sync.targets`;
 - the caches `rule_graph`, `test_support`, `scoped_source_table`, `generate_clean`, `module_fresh`, `digest_stat_cache`, `input_stat_cache` and `stamp_stat_cache`, plus a leftover `skipped_targets` cache from older dx;
 - the entries in `leases` that no running process holds.
 

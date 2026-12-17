@@ -19,7 +19,6 @@ mod profile_report;
 pub mod remote_cache;
 mod run;
 mod security_verify;
-mod sync_fingerprint;
 mod sync_prune;
 mod test_filter;
 #[cfg(test)]

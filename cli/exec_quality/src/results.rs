@@ -150,16 +150,6 @@ impl Collected {
         self.unstable.extend(other.unstable);
     }
 
-    pub(crate) fn is_clean(&self) -> bool {
-        self.complete
-            && self.changes.is_empty()
-            && self.conflicts.is_empty()
-            && self.initial.is_empty()
-            && self.problems.is_empty()
-            && self.terminal.is_empty()
-            && self.unstable.is_empty()
-    }
-
     pub(crate) fn absorb_host_result(&mut self, bytes: &[u8], label: &str, workspace: &Path) {
         let Some(mut staged) = stage_artifact(bytes, &mut BuildFiles::new(workspace)) else {
             self.problems

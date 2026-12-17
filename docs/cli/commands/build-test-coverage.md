@@ -221,16 +221,11 @@ dx drops command lines and never reports environment variables.
 
 ## Keeping `.dx/local` in step
 
-After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a workspace that `dx sync` has set up, dx checks whether any of these changed since the last sync:
+After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a workspace that `dx sync` has set up, dx runs `dx sync` again with the targets the last `dx sync` was given. Bazel's action cache decides what to rebuild, so a sync with nothing changed is quick and writes nothing. When the selected setup changes, dx prints `dx: synced .dx/local (codegen changed)` on stderr.
 
-- the generated files the selected setup links to;
-- `MODULE.bazel`, `MODULE.bazel.lock`, `.bazelversion`, `.bazelrc`, or `dx.toml`.
+A failed sync prints `dx: warning: sync_failed: <reason>; next: dx sync` and keeps the exit code.
 
-This check makes no Bazel call. When something changed, dx runs `dx sync` with the same scope and prints `dx: synced .dx/local (codegen changed)` on stderr.
-
-A failed sync prints one `dx: warning: sync_failed: <reason>; next: dx sync` and keeps the exit code. Later runs repeat the warning without calling Bazel until the inputs change.
-
-CI, `--quiet` and `--here` skip this check. It cannot see a new codegen target, or a generated file the command did not build. Run `dx sync` for those.
+CI, `--quiet` and `--here` skip this sync.
 
 ## Test details
 

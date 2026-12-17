@@ -33,10 +33,8 @@ fn curated_tools_are_known_tools() {
 
 #[test]
 fn a_family_override_replaces_one_capability() {
-    let config = parse(
-        "schema_version = 1\n[families.rust]\nlint = [\"typos\"]\n[families.go]\ndisabled = true\n",
-    )
-    .unwrap();
+    let config =
+        parse("[families.rust]\nlint = [\"typos\"]\n[families.go]\ndisabled = true\n").unwrap();
     let selection = effective(Some(&config)).unwrap();
     assert_eq!(selection.families["rust"].lint, ["typos"]);
     assert_eq!(selection.families["rust"].format, ["rustfmt"]);
@@ -46,7 +44,7 @@ fn a_family_override_replaces_one_capability() {
 
 #[test]
 fn an_unknown_family_gets_a_hint() {
-    let error = problem("schema_version = 1\n[families.pythn]\ndisabled = true\n");
+    let error = problem("[families.pythn]\ndisabled = true\n");
     assert!(error.to_string().contains("unknown family `pythn`"));
     assert!(error.to_string().contains("did you mean `python`?"));
 }
@@ -61,7 +59,7 @@ fn an_opt_in_family_runs_only_the_tools_it_names() {
         assert!(FAMILIES.iter().all(|curated| curated.id != family));
     }
     let config = parse(&format!(
-        "schema_version = 1\n[families.{formatted}]\nformat = [\"{format_tool}\"]\n[families.{linted}]\nlint = [\"{lint_tool}\"]\n"
+        "[families.{formatted}]\nformat = [\"{format_tool}\"]\n[families.{linted}]\nlint = [\"{lint_tool}\"]\n"
     ))
     .unwrap();
     let selection = effective(Some(&config)).unwrap();
@@ -74,23 +72,22 @@ fn an_opt_in_family_runs_only_the_tools_it_names() {
 
 #[test]
 fn a_misspelled_opt_in_family_gets_a_hint() {
-    let error = problem("schema_version = 1\n[families.luaa]\nformat = [\"stylua\"]\n");
+    let error = problem("[families.luaa]\nformat = [\"stylua\"]\n");
     assert!(error.to_string().contains("did you mean `lua`?"));
 }
 
 #[test]
 fn an_unknown_tool_gets_a_hint() {
-    let error = problem("schema_version = 1\n[families.rust]\nlint = [\"clipy\"]\n");
+    let error = problem("[families.rust]\nlint = [\"clipy\"]\n");
     assert!(error.to_string().contains("unknown tool `clipy`"));
     assert!(error.to_string().contains("did you mean `clippy`?"));
-    let unhinted = problem("schema_version = 1\n[families.rust]\nlint = [\"zzzzzzzzzz\"]\n");
+    let unhinted = problem("[families.rust]\nlint = [\"zzzzzzzzzz\"]\n");
     assert!(!unhinted.to_string().contains("did you mean"));
 }
 
 #[test]
 fn two_owners_of_one_concern_are_rejected() {
-    let error =
-        problem("schema_version = 1\n[families.javascript]\nlint = [\"eslint\", \"biome\"]\n");
+    let error = problem("[families.javascript]\nlint = [\"eslint\", \"biome\"]\n");
     let text = error.to_string();
     assert!(
         text.contains("`eslint`") && text.contains("`biome`"),
@@ -101,7 +98,7 @@ fn two_owners_of_one_concern_are_rejected() {
 
 #[test]
 fn skip_tools_drops_a_tool_everywhere() {
-    let config = parse("schema_version = 1\nskip_tools = [\"typos\"]\n").unwrap();
+    let config = parse("skip_tools = [\"typos\"]\n").unwrap();
     let selection = effective(Some(&config)).unwrap();
     assert!(
         selection
@@ -116,9 +113,7 @@ fn skip_tools_drops_a_tool_everywhere() {
 fn plus_and_minus_edit_the_curated_list() {
     let curated = effective(None).unwrap().families["cc"].lint.clone();
     assert!(curated.iter().any(|tool| tool == "typos"));
-    let config =
-        parse("schema_version = 1\n[families.cc]\nlint = [\"+yamllint\", \"-clang_tidy\"]\n")
-            .unwrap();
+    let config = parse("[families.cc]\nlint = [\"+yamllint\", \"-clang_tidy\"]\n").unwrap();
     let lint = effective(Some(&config)).unwrap().families["cc"]
         .lint
         .clone();
@@ -133,10 +128,10 @@ fn plus_and_minus_edit_the_curated_list() {
 #[test]
 fn mixed_edits_and_unknown_skips_are_rejected() {
     assert!(matches!(
-        problem("schema_version = 1\n[families.cc]\nlint = [\"+yamllint\", \"typos\"]\n"),
+        problem("[families.cc]\nlint = [\"+yamllint\", \"typos\"]\n"),
         SelectionProblem::MixedEdit { .. }
     ));
-    let skipped = problem("schema_version = 1\nskip_tools = [\"nope\"]\n");
+    let skipped = problem("skip_tools = [\"nope\"]\n");
     assert!(
         matches!(skipped, SelectionProblem::UnknownSkippedTool { ref tool, .. } if tool == "nope"),
         "{skipped:?}"
@@ -151,8 +146,7 @@ fn mixed_edits_and_unknown_skips_are_rejected() {
 
 #[test]
 fn a_full_list_names_each_tool_once() {
-    let config =
-        parse("schema_version = 1\n[families.rust]\nlint = [\"clippy\", \"clippy\"]\n").unwrap();
+    let config = parse("[families.rust]\nlint = [\"clippy\", \"clippy\"]\n").unwrap();
     let selection = effective(Some(&config)).unwrap();
     assert_eq!(selection.families["rust"].lint, ["clippy"]);
 }

@@ -328,7 +328,7 @@ fn load(text: &str) -> Result<SecurityPolicy, SecurityProblem> {
 
 fn security_toml(entries: &[RiskException]) -> String {
     use std::fmt::Write as _;
-    let mut text = String::from("schema_version = 1\n");
+    let mut text = String::new();
     for entry in entries {
         text.push_str("[[exception]]\n");
         for (key, value) in [
@@ -356,7 +356,7 @@ fn security_toml_loads_every_exception_in_file_order() {
     assert_eq!(
         policy.exceptions[0],
         RiskException {
-            line: 2,
+            line: 1,
             ..sample()
         }
     );
@@ -364,7 +364,7 @@ fn security_toml_loads_every_exception_in_file_order() {
 }
 
 #[test]
-fn security_toml_defaults_to_the_shipped_base_and_needs_a_schema_version() {
+fn security_toml_defaults_to_the_shipped_base() {
     let shipped = load_security(None).expect("no file");
     assert_eq!(
         shipped,
@@ -374,23 +374,12 @@ fn security_toml_defaults_to_the_shipped_base_and_needs_a_schema_version() {
         }
     );
     assert_eq!(load_security(Some("  \n")), Ok(shipped.clone()));
-    assert_eq!(load("schema_version = 1\n"), Ok(shipped));
-    for (text, want) in [
-        ("fail_on = []\n", "schema_version is missing"),
-        (
-            "schema_version = 99\n",
-            "schema_version 99 is not accepted; the only accepted value is 1",
-        ),
-        ("schema_version = \"1\"\n", "must be a whole number"),
-    ] {
-        let error = load(text).expect_err(text).to_string();
-        assert!(error.contains(want), "{text}: {error}");
-    }
+    assert_eq!(load("# no keys\n"), Ok(shipped));
 }
 
 #[test]
 fn security_toml_rejects_missing_and_unknown_keys() {
-    let text = "schema_version = 1\n[[exception]]\npackage = \"p\"\n";
+    let text = "[[exception]]\npackage = \"p\"\n";
     assert!(matches!(
         load(text),
         Err(SecurityProblem::InvalidToml { message: _message })
@@ -404,16 +393,16 @@ fn security_toml_rejects_missing_and_unknown_keys() {
 
 #[test]
 fn extends_is_an_unknown_key() {
-    let error = load("schema_version = 1\nextends = \"base.toml\"\n")
+    let error = load("extends = \"base.toml\"\n")
         .expect_err("extends")
         .to_string();
     assert!(error.contains("unknown field `extends`"), "{error}");
-    assert!(error.contains("line 2"), "{error}");
+    assert!(error.contains("line 1"), "{error}");
 }
 
 #[test]
 fn security_toml_loads_uncovered_acceptances() {
-    let text = "schema_version = 1\n[[uncovered]]\nset = \"powershell\"\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
+    let text = "[[uncovered]]\nset = \"powershell\"\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
     let policy = load(text).expect("loads");
     assert_eq!(
         policy.uncovered,
@@ -421,7 +410,7 @@ fn security_toml_loads_uncovered_acceptances() {
             set: "powershell".to_owned(),
             reason: "r".to_owned(),
             expires: "2027-01-01".to_owned(),
-            line: 2,
+            line: 1,
         }]
     );
     assert_eq!(policy.exceptions, Vec::<RiskException>::new());
@@ -473,7 +462,6 @@ fn line_of_counts_newlines_before_offset() {
 #[test]
 fn every_bad_entry_keeps_its_line_and_label() {
     let text = "\
-schema_version = 1
 [[exception]]
 advisory = \"GHSA-1\"
 package = \"alpha\"
@@ -513,18 +501,18 @@ expires = \"2999-01-01\"
     assert_eq!(
         found,
         vec![
-            (2, "GHSA-1 on alpha".to_owned(), true),
-            (10, "GHSA-2 on beta".to_owned(), true),
-            (18, "GHSA-3 on gamma".to_owned(), true),
+            (1, "GHSA-1 on alpha".to_owned(), true),
+            (9, "GHSA-2 on beta".to_owned(), true),
+            (17, "GHSA-3 on gamma".to_owned(), true),
         ]
     );
 }
 
 #[test]
 fn syntax_error_reports_its_line() {
-    let error = load("schema_version = 1\n[[exception\n").expect_err("bad toml");
+    let error = load("[[exception\n").expect_err("bad toml");
     assert!(
-        error.to_string().contains("invalid TOML at line 2"),
+        error.to_string().contains("invalid TOML at line 1"),
         "{error}"
     );
 }
@@ -552,14 +540,14 @@ fn the_shipped_base_fails_on_every_kind_and_a_root_list_replaces_it() {
     let merged = load_security(Some(&with_exception)).expect("merged");
     assert!(merged.fails_on(AdvisoryKind::Unmaintained));
     assert_eq!(merged.exceptions.len(), 1);
-    let own = "schema_version = 1\nfail_on = [\"unsound\"]\n";
+    let own = "fail_on = [\"unsound\"]\n";
     let own_2 = load_security(Some(own)).expect("own list");
     assert_eq!(own_2.fail_on, vec![AdvisoryKind::Unsound]);
 }
 
 #[test]
 fn unknown_kinds_are_rejected() {
-    let withdrawn = load("schema_version = 1\nfail_on = [\"withdrawn\"]\n");
+    let withdrawn = load("fail_on = [\"withdrawn\"]\n");
     assert!(matches!(
         withdrawn,
         Err(SecurityProblem::InvalidToml { message: _message })

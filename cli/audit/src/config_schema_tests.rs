@@ -24,18 +24,17 @@ fn repo_files_match_their_schemas() {
 #[test]
 fn typo_key_is_rejected() {
     let security = validator(&security_schema());
-    assert!(!security.is_valid(&toml_value("schema_verzion = 1")));
+    assert!(!security.is_valid(&toml_value("fail_when = []")));
     let licenses = validator(&licenses_schema());
     assert!(!licenses.is_valid(&toml_value("[plicy]\nblocked = []")));
 }
 
 #[test]
-fn schema_version_is_required_and_extends_is_unknown() {
+fn an_empty_file_is_valid_and_extends_is_unknown() {
     for schema in [security_schema(), licenses_schema()] {
         let schema_2 = validator(&schema);
-        assert!(schema_2.is_valid(&toml_value("schema_version = 1")));
-        assert!(!schema_2.is_valid(&toml_value("")));
-        assert!(!schema_2.is_valid(&toml_value("schema_version = 1\nextends = \"base.toml\"")));
+        assert!(schema_2.is_valid(&toml_value("")));
+        assert!(!schema_2.is_valid(&toml_value("extends = \"base.toml\"")));
     }
 }
 

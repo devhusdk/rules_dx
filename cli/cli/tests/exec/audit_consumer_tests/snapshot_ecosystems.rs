@@ -217,7 +217,7 @@ fn consumer_maven_set_reads_its_declared_lock_and_the_maven_snapshot() {
     );
     harness.write_source(
         "security.toml",
-        "schema_version = 1\n[[exception]]\nadvisory = \"GHSA-maven-0001\"\n\
+        "[[exception]]\nadvisory = \"GHSA-maven-0001\"\n\
          package = \"com.example:lib\"\nset = \"maven\"\nversions = \"1.1\"\n\
          reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
     );
@@ -331,7 +331,7 @@ fn consumer_go_set_reads_its_go_mod_and_the_go_snapshot() {
     );
     harness.write_source(
         "security.toml",
-        "schema_version = 1\n[[exception]]\nadvisory = \"GHSA-go-0001\"\n\
+        "[[exception]]\nadvisory = \"GHSA-go-0001\"\n\
          package = \"github.com/example/lib\"\nset = \"go\"\nversions = \"1.1.0\"\n\
          reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
     );

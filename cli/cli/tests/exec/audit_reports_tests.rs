@@ -127,10 +127,7 @@ fn write_demo_license(harness: &Harness, license: &str) {
         &format!("cc/private/tools/context/{}", dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]),
         "[[package]]\nname = \"demo\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
     );
-    harness.write_source(
-        "license.toml",
-        &format!("schema_version = 1\n{}", demo_inventory(license)),
-    );
+    harness.write_source("license.toml", &demo_inventory(license));
 }
 
 fn demo_inventory(license: &str) -> String {
@@ -207,7 +204,7 @@ fn an_inventory_texts_entry_needs_a_pinned_https_url() {
             &AuditRunner::clean(),
             &|harness| {
                 write_demo_license(harness, "MIT");
-                let mut policy = "schema_version = 1\n[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\n".to_owned();
+                let mut policy = "[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\n".to_owned();
                 if let Some(entries) = texts.as_ref() {
                     policy = format!("{policy}texts = [{entries}]\n");
                 }
@@ -236,7 +233,7 @@ fn the_shipped_license_base_denies_mpl() {
 
 #[test]
 fn an_internal_license_scope_skips_the_review_and_notice_tables() {
-    let policy = "schema_version = 1\n[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\nreview = []\ndeny = []\n[distribution]\ninternal = [\"//cc/private/tools/context:internal\"]\n";
+    let policy = "[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\nreview = []\ndeny = []\n[distribution]\ninternal = [\"//cc/private/tools/context:internal\"]\n";
     for (license, code) in [
         ("Zlib", 0i32),
         ("ISC", 0i32),
@@ -291,7 +288,7 @@ fn an_internal_license_scope_skips_the_review_and_notice_tables() {
 
 #[test]
 fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
-    let policy = "schema_version = 1\n[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\nreview = []\ndeny = []\n[distribution]\ninternal = [\"//...\"]\n";
+    let policy = "[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\nreview = []\ndeny = []\n[distribution]\ninternal = [\"//...\"]\n";
     for scope in [
         "//cc/private/tools/context:all",
         "//cc/private/tools/context:app",
@@ -327,7 +324,7 @@ fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
         dx_exec_audit::tier_for_roots(&wide, &roots(&["//cli/cli:dx_cli", "//cli/audit:dx_audit"])),
         Tier::Internal
     );
-    let narrow = load("schema_version = 1\n[distribution]\ninternal = [\"//cli/...\"]\n");
+    let narrow = load("[distribution]\ninternal = [\"//cli/...\"]\n");
     assert_eq!(
         dx_exec_audit::tier_for_roots(&narrow, &roots(&["//cli/cli:dx_cli", "//go:x"])),
         Tier::Distributed
@@ -365,7 +362,7 @@ fn license_exceptions_only_approve_matching_current_findings() {
             &AuditRunner::clean(),
             &|harness| {
                 write_demo_license(harness, license);
-                harness.write_source("license.toml", &format!("schema_version = 1\n[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\nreview = [\"MPL-2.0\"]\n{exception}\n[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"{license}\"\nversions = \"1.0.0\"\ntext_present = true\n"));
+                harness.write_source("license.toml", &format!("[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\nreview = [\"MPL-2.0\"]\n{exception}\n[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"{license}\"\nversions = \"1.0.0\"\ntext_present = true\n"));
             },
         );
         assert_eq!(code, expected, "{license}: {out}{err}");
@@ -399,7 +396,7 @@ fn license_accept_writes_an_exception_that_covers_the_finding() {
     harness.audit_today = Some(TEST_AUDIT_TODAY.to_owned());
     write_hubs(&harness);
     write_demo_license(&harness, "GPL-3.0-only");
-    let policy = "# keep this comment\nschema_version = 1\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\n\n[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\ntext_present = true\n";
+    let policy = "# keep this comment\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\n\n[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\ntext_present = true\n";
     harness.write_source("license.toml", policy);
     let run = |extra: &[&str]| {
         let mut argv = vec![
@@ -773,7 +770,7 @@ fn audit_live_names_the_lockfile_each_finding_came_from() {
     );
     harness.write_source(
         "license.toml",
-        "schema_version = 1\n[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\nreview = []\n[[inventory]]\npackage = \"pnpmonly\"\nset = \"cargo\"\nlicense = \"AGPL-3.0-only\"\nversions = \"1.0.0\"\ntext_present = false\n[[inventory]]\npackage = \"yarnonly\"\nset = \"cargo\"\nlicense = \"AGPL-3.0-only\"\nversions = \"3.0.0\"\ntext_present = false\n",
+        "[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\nreview = []\n[[inventory]]\npackage = \"pnpmonly\"\nset = \"cargo\"\nlicense = \"AGPL-3.0-only\"\nversions = \"1.0.0\"\ntext_present = false\n[[inventory]]\npackage = \"yarnonly\"\nset = \"cargo\"\nlicense = \"AGPL-3.0-only\"\nversions = \"3.0.0\"\ntext_present = false\n",
     );
     write_advisory(&harness, "npm", &advisories);
     {
@@ -1337,11 +1334,11 @@ fn audit_errors_stay_typed_with_stable_display() {
 fn audit_security_and_offline_errors_are_typed() {
     use dx_exec_audit::AuditError;
     let security = AuditError::SecurityInvalid(SecurityProblem::InvalidToml {
-        message: "schema_version is missing".to_owned(),
+        message: "unknown field `extends`".to_owned(),
     });
     assert_eq!(
         security.to_string(),
-        "security.toml is invalid: schema_version is missing"
+        "security.toml is invalid: unknown field `extends`"
     );
     let harness = Harness::new("audit-typed-missing");
     let missing = AuditError::from(

@@ -585,7 +585,7 @@ mod tests {
         fs::write(root.join("small.txt"), "x").expect("small");
         fs::write(
             root.join("dx.toml"),
-            "schema_version = 1\n[large_files]\nallow = [\"kept.bin\"]\n",
+            "[large_files]\nallow = [\"kept.bin\"]\n",
         )
         .expect("allow");
         fs::write(root.join("MODULE.bazel.lock"), &big).expect("lock");
@@ -607,7 +607,7 @@ mod tests {
     #[test]
     fn broken_dx_toml_is_an_error() {
         let root = temp();
-        fs::write(root.join("dx.toml"), "schema_version = 1\n[large_files\n").expect("toml");
+        fs::write(root.join("dx.toml"), "[large_files\n").expect("toml");
         let error = classify(&root, &[("big.bin".to_owned(), true)]).expect_err("broken");
         assert!(error.to_string().starts_with("dx.toml: "), "{error}");
     }
@@ -753,9 +753,7 @@ mod tests {
         dx_testing::write(&root.join("target/a"), b"x");
         dx_testing::write(&root.join("big.bin"), big());
         dx_testing::write(&root.join("vendor/big2.bin"), big());
-        let toml = |allow: &str| {
-            format!("schema_version = 1\n[large_files]\nallow = [{allow}]\n").into_bytes()
-        };
+        let toml = |allow: &str| format!("[large_files]\nallow = [{allow}]\n").into_bytes();
         dx_testing::write(&root.join("dx.toml"), toml("\"target/a\", \"vendor/\""));
         assert_eq!(found(&root), ["big.bin"]);
         dx_testing::write(&root.join("dx.toml"), toml("\"vendor\""));

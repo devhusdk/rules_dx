@@ -76,7 +76,7 @@ mod tests {
         if module {
             fs::write(root.join("MODULE.bazel"), "").expect("module");
         }
-        fs::write(root.join("dx.toml"), "schema_version = 1\n").expect("dx.toml");
+        fs::write(root.join("dx.toml"), "").expect("dx.toml");
         scratch
     }
 

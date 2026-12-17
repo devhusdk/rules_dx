@@ -21,7 +21,6 @@ pub struct DxConfig {
     pub families: BTreeMap<String, FamilyConfig>,
     #[serde(default)]
     pub large_files: LargeFiles,
-    pub schema_version: u32,
     #[serde(default)]
     pub scope: Scope,
     #[serde(default)]
@@ -198,7 +197,6 @@ pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
     if table.contains_key("paths") {
         return Err(LoadProblem::PathsNotSupported);
     }
-    conventions::check_schema_version(table.get("schema_version"))?;
     let config: DxConfig =
         toml::from_str(text).map_err(|error: toml::de::Error| LoadProblem::Invalid {
             message: located(text, &error, error.message().to_owned()),

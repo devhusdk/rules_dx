@@ -124,7 +124,7 @@ mod tests {
         let base = dx_testing::cached_tree(key, |repo| {
             let root = repo.join(dir);
             dx_test_scratch::write(&root, "MODULE.bazel", "").unwrap();
-            dx_test_scratch::write(&root, "dx.toml", "schema_version = 1\n").unwrap();
+            dx_test_scratch::write(&root, "dx.toml", "").unwrap();
             dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
             let _unused2 = dx_generate::sync(
                 &root,

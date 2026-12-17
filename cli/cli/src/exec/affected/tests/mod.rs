@@ -36,7 +36,7 @@ use std::path::PathBuf;
 use std::process::Command as Process;
 use std::sync::OnceLock;
 
-const COMMITS_ON: &str = "schema_version = 1\n[check]\ncommits = \"conventional\"\n";
+const COMMITS_ON: &str = "[check]\ncommits = \"conventional\"\n";
 
 const BAZEL_TOOLS: &str =
     r#"{"canonicalName":"bazel_tools","repoRuleName":"local_repository","attribute":[]}"#;

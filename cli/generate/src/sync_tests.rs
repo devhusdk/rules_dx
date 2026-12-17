@@ -4,7 +4,7 @@ use dx_test_scratch::{TempDir, read_file, tempdir, write};
 
 use super::*;
 
-const DX_TOML: &str = "schema_version = 1\n";
+const DX_TOML: &str = "";
 const RUFF_BASE: &str = ".dx/config/ruff/base.toml";
 
 fn sync_with(
@@ -82,7 +82,7 @@ fn removing_a_tool_deletes_its_base() {
     write(
         dir.path(),
         "dx.toml",
-        "schema_version = 1\n[families.python]\ndisabled = true\n",
+        "[families.python]\ndisabled = true\n",
     )
     .unwrap();
     let mut count = 0;
@@ -99,12 +99,7 @@ fn removing_a_tool_deletes_its_base() {
 #[test]
 fn editing_dx_toml_rerenders() {
     let dir = synced();
-    write(
-        dir.path(),
-        "dx.toml",
-        "schema_version = 1\n[families.python]\ntypecheck = []\n",
-    )
-    .unwrap();
+    write(dir.path(), "dx.toml", "[families.python]\ntypecheck = []\n").unwrap();
     let mut count = 0;
     let report = run(dir.path(), Mode::Fast, &mut count);
     assert_eq!(count, 1);
@@ -140,7 +135,7 @@ fn an_override_copy_rebinds_hlint() {
     write(
         dir.path(),
         "dx.toml",
-        "schema_version = 1\n[families.haskell]\nlint = [\"hlint\"]\n",
+        "[families.haskell]\nlint = [\"hlint\"]\n",
     )
     .unwrap();
     let _unused2 = haskell(dir.path(), &mut 0);
@@ -273,7 +268,7 @@ fn a_new_file_under_the_vale_styles_rerenders() {
     write(
         dir.path(),
         "dx.toml",
-        "schema_version = 1\n[families.markdown]\nlint = [\"vale\"]\n",
+        "[families.markdown]\nlint = [\"vale\"]\n",
     )
     .unwrap();
     write(dir.path(), ".vale.ini", "StylesPath = styles\n").unwrap();
@@ -337,12 +332,7 @@ fn removing_a_user_export_rerenders() {
 fn a_dx_toml_edit_during_a_sync_is_not_marked_synced() {
     let dir = workspace();
     let mut detect = |root: &Path| {
-        write(
-            root,
-            "dx.toml",
-            "schema_version = 1\n[families.python]\ntypecheck = []\n",
-        )
-        .unwrap();
+        write(root, "dx.toml", "[families.python]\ntypecheck = []\n").unwrap();
         BTreeSet::from(["python".to_owned()])
     };
     let _unused10 = sync(dir.path(), Mode::Fast, &mut detect).expect("sync");

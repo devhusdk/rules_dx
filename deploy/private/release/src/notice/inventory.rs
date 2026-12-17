@@ -990,9 +990,7 @@ mod tests {
     #[test]
     fn licenses_toml_exception_approves_missing_words() {
         let dir = dx_test_scratch::tempdir("dx-release-");
-        let policy = r#"schema_version = 1
-
-[[exception]]
+        let policy = r#"[[exception]]
 package = "beta"
 set = "cargo"
 license = "MIT"
@@ -1033,7 +1031,7 @@ expires = "2099-01-01"
             })
             .collect();
         format!(
-            "schema_version = 1\n\n[[inventory]]\npackage = \"beta\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"=2.0.0\"\ncopyright = [\"Copyright Beta\"]\ntexts = [{}]\n",
+            "[[inventory]]\npackage = \"beta\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"=2.0.0\"\ncopyright = [\"Copyright Beta\"]\ntexts = [{}]\n",
             texts.join(", ")
         )
     }

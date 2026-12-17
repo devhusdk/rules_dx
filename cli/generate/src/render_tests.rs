@@ -107,7 +107,7 @@ fn rendered(inputs: &Inputs) -> BTreeMap<String, Vec<u8>> {
 
 fn case(name: &str) -> Inputs {
     match name {
-        "python" => inputs(Some("schema_version = 1\n"), &["python"], &["ruff.toml"]),
+        "python" => inputs(Some(""), &["python"], &["ruff.toml"]),
         "no_dx_toml" => inputs(None, &["python", "core", "rust"], &[]),
         "existing_exports" => Inputs {
             root_build: Some(RootBuild {
@@ -120,7 +120,7 @@ fn case(name: &str) -> Inputs {
             root_build: None,
             ..inputs(None, &["python"], &["ruff.toml"])
         },
-        "rust" => inputs(Some("schema_version = 1\n"), &["rust"], &[]),
+        "rust" => inputs(Some(""), &["rust"], &[]),
         _ => panic!("no case {name}"),
     }
 }
@@ -638,7 +638,7 @@ fn rendered_bazel_files_pass_buildifier() {
             &["ruff.toml", "typos.toml"],
         ),
         inputs(
-            Some("schema_version = 1\n[families.python]\n"),
+            Some("[families.python]\n"),
             &["python", "core"],
             &["ruff.toml", ".yamlfmt"],
         ),
@@ -776,7 +776,7 @@ fn unused_families_are_left_out() {
 #[test]
 fn an_opt_in_family_reaches_the_build() {
     let out = rendered(&inputs(
-        Some("schema_version = 1\n[families.lua]\nformat = [\"stylua\"]\n"),
+        Some("[families.lua]\nformat = [\"stylua\"]\n"),
         &["lua"],
         &[],
     ));
@@ -788,7 +788,7 @@ fn an_opt_in_family_reaches_the_build() {
 #[test]
 fn an_opt_in_family_is_rendered_without_detected_files() {
     let out = rendered(&inputs(
-        Some("schema_version = 1\n[families.lua]\nformat = [\"stylua\"]\n"),
+        Some("[families.lua]\nformat = [\"stylua\"]\n"),
         &[],
         &[],
     ));
@@ -800,7 +800,7 @@ fn an_opt_in_family_is_rendered_without_detected_files() {
 #[test]
 fn a_disabled_family_is_dropped() {
     let out = rendered(&inputs(
-        Some("schema_version = 1\n[families.python]\ndisabled = true\n"),
+        Some("[families.python]\ndisabled = true\n"),
         &["python", "core"],
         &["ruff.toml"],
     ));
@@ -886,7 +886,7 @@ fn with_files(mut case: Inputs, texts: &[(&str, &str)], files: &[&str]) -> Input
 fn a_vale_styles_path_is_bound() {
     let case = with_files(
         inputs(
-            Some("schema_version = 1\n[families.markdown]\nlint = [\"vale\"]\n"),
+            Some("[families.markdown]\nlint = [\"vale\"]\n"),
             &["markdown"],
             &[".vale.ini"],
         ),
@@ -1109,7 +1109,7 @@ fn only_a_workspace_whose_languages_need_no_cc_turns_the_cc_toolchains_off() {
         let found = rc(None, families);
         assert!(!found.contains(&off), "{found}");
     }
-    let named = rc(Some("schema_version = 1\n[families.cc]\n"), &["python"]);
+    let named = rc(Some("[families.cc]\n"), &["python"]);
     assert!(!named.contains(&off), "{named}");
 }
 
@@ -1215,17 +1215,12 @@ fn a_tool_no_family_runs_points_at_the_off_tool() {
     let html = rc(None, &["html"]);
     assert!(!html.contains(&off("prettier")), "{html}");
     assert!(html.contains(&off("biome")), "{html}");
-    let lua = rc(
-        Some("schema_version = 1\n[families.lua]\nformat = [\"stylua\"]\n"),
-        &[],
-    );
+    let lua = rc(Some("[families.lua]\nformat = [\"stylua\"]\n"), &[]);
     assert!(!lua.contains(&off("stylua")), "{lua}");
     assert!(!lua.contains(&off("selene")), "{lua}");
     assert!(!lua.contains(&off("luals")), "{lua}");
     let lua_format_only = rc(
-        Some(
-            "schema_version = 1\n[families.lua]\nformat = [\"stylua\"]\nlint = []\ntypecheck = []\n",
-        ),
+        Some("[families.lua]\nformat = [\"stylua\"]\nlint = []\ntypecheck = []\n"),
         &[],
     );
     assert!(
@@ -1242,9 +1237,7 @@ fn a_tool_no_family_runs_points_at_the_off_tool() {
     assert!(!detected.contains(&off("ruff")), "{detected}");
     assert!(!detected.contains(&off("ty")), "{detected}");
     let opted_in = rc(
-        Some(
-            "schema_version = 1\n[families.python]\nlint = [\"pydoclint\", \"ruff\"]\ntypecheck = []\n",
-        ),
+        Some("[families.python]\nlint = [\"pydoclint\", \"ruff\"]\ntypecheck = []\n"),
         &["python"],
     );
     assert!(!opted_in.contains(&off("pydoclint")), "{opted_in}");

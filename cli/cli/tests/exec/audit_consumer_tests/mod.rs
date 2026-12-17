@@ -38,7 +38,7 @@ fn consumer_harness(name: &str, module: &str, with_locks: bool) -> Harness {
     let id = COUNTER.fetch_add(1, Ordering::SeqCst);
     let harness = Harness::new(&format!("audit-consumer-{name}-{id}"));
     harness.write_source("MODULE.bazel", module);
-    harness.write_source("dx.toml", "schema_version = 1\n");
+    harness.write_source("dx.toml", "");
     seed_yanked(&harness, "pypi", &["anyio", "django", "sqlparse"]);
     harness.write_source(
         &format!("apps/frontend/{}", manifest_of(Ecosystem::Uv)),

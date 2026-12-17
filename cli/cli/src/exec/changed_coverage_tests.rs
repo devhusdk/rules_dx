@@ -297,10 +297,7 @@ fn diff_failure_is_unavailable() {
 #[test]
 fn changed_line_minimum_comes_from_dx_toml() {
     let harness = gate_harness("changed-config", OWNS_A, HALF_LCOV);
-    harness.write_source(
-        "dx.toml",
-        "schema_version = 1\n[coverage]\nmin_changed_lines = 100\n",
-    );
+    harness.write_source("dx.toml", "[coverage]\nmin_changed_lines = 100\n");
     script_changes(&harness, &diff_adding("src/a.py", 2, 1), "");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
@@ -310,7 +307,7 @@ fn changed_line_minimum_comes_from_dx_toml() {
 #[test]
 fn check_coverage_phase_applies_the_dx_toml_minimum() {
     let harness_101 = gate_harness("cov-threshold-config-check", OWNS_A, HALF_LCOV);
-    harness_101.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 80\n");
+    harness_101.write_source("dx.toml", "[coverage]\nmin = 80\n");
     let mut check = dx_plan::args::apply_here(
         &invocation(&["check", "--affected", "--coverage", "--output=text"]),
         &harness_101.workspace,

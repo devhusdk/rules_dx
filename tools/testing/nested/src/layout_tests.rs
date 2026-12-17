@@ -83,14 +83,18 @@ fn only_windows_falls_back_to_remove_dir_for_an_entry() {
 }
 
 #[test]
-fn the_install_base_is_keyed_by_the_bazel_binary() {
+fn the_install_base_is_keyed_by_the_bazel_binary_contents() {
     let dir = dx_test_scratch::tempdir("nested-install-");
-    let (one, two) = (dir.path().join("one"), dir.path().join("two"));
-    fs::write(&one, "bazel 1").expect("write one");
-    fs::write(&two, "bazel 2.0").expect("write two");
+    let one = dir.path().join("a").join("bazel");
+    let copy = dir.path().join("b").join("bazel");
+    let two = dir.path().join("c").join("bazel");
+    for (path, text) in [(&one, "bazel 1"), (&copy, "bazel 1"), (&two, "bazel 2")] {
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        fs::write(path, text).expect("write");
+    }
     let shared = Path::new("/s");
     let base = install_base(shared, &one);
-    assert_eq!(base, install_base(shared, &one));
+    assert_eq!(base, install_base(shared, &copy));
     assert_ne!(base, install_base(shared, &two));
     assert_eq!(base.parent(), Some(Path::new("/s/install")));
 }

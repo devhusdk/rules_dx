@@ -3,7 +3,6 @@ use std::fs;
 use std::io::Error;
 use std::path::Path;
 use std::path::PathBuf;
-use std::time::UNIX_EPOCH;
 
 pub(crate) const USER_ROOT: &str = "u";
 
@@ -111,16 +110,9 @@ pub fn reset(root: &Path) -> Result<(), String> {
 #[must_use]
 #[inline]
 pub fn install_base(shared: &Path, bazel: &Path) -> PathBuf {
-    let real = fs::canonicalize(bazel).unwrap_or_else(|_| bazel.to_owned());
-    let (len, modified) = fs::metadata(&real).map_or((0, 0), |meta| {
-        let modified = meta
-            .modified()
-            .ok()
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .map_or(0, |elapsed| elapsed.as_nanos());
-        (meta.len(), modified)
-    });
-    let key = dx_digest::sha256_hex(format!("{}\n{len}\n{modified}", real.display()).as_bytes());
+    let digest = dx_digest::blake3_file(bazel)
+        .unwrap_or_else(|_| dx_digest::blake3(bazel.as_os_str().as_encoded_bytes()));
+    let key = dx_digest::to_hex(&digest);
     shared.join(INSTALL).join(key.get(..16).unwrap_or(&key))
 }
 

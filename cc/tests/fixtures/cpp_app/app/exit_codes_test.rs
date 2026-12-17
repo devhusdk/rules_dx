@@ -1,5 +1,3 @@
-//! Exit-code behaviour of the pantry binary.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

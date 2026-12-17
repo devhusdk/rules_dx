@@ -11,8 +11,6 @@ use dx_tree_digest::stamp_key::{self, Host};
 use super::graph_cache::{Walked, data_lines, environment_line, input_lines, request_text, walk};
 use crate::plan::without_quality_set;
 
-/// Everything `bazel mod deps` can read, scanned once: graph inputs by content and other files
-/// by size and mtime, in the workspace and in every override directory the walk does not cover.
 #[derive(Debug)]
 pub struct ModuleScan {
     body: Option<String>,
@@ -20,7 +18,6 @@ pub struct ModuleScan {
 }
 
 impl ModuleScan {
-    /// Key of this scan for a request named by `argv`.
     #[inline]
     #[must_use]
     pub fn key(&self, argv: &[String]) -> Option<String> {
@@ -29,7 +26,6 @@ impl ModuleScan {
         Some(dx_digest::sha256_hex(text.as_bytes()))
     }
 
-    /// New; `flags` are the command line and user `bazelrc` texts that may name overrides.
     #[inline]
     #[must_use]
     pub fn new(workspace: &Path, startup: &[String], flags: &[String]) -> Self {
@@ -39,7 +35,6 @@ impl ModuleScan {
         }
     }
 
-    /// New for these Bazel command `options`, adding the user `bazelrc` texts that may name overrides.
     #[inline]
     #[must_use]
     pub fn with_user_rcs(workspace: &Path, startup: &[String], options: &[String]) -> Self {

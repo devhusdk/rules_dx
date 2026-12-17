@@ -1,5 +1,3 @@
-//! Checks the WASI guest build uses native tools.
-
 #[cfg(test)]
 mod tests {
     #[test]

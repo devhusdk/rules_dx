@@ -1,5 +1,3 @@
-//! Checks that a malformed entry prints the usage text and the expected exit code.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::{env_rlocation, env_text, run};

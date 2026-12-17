@@ -34,9 +34,6 @@ pub(crate) type RepoMapping<'input> = &'input dyn Fn() -> Option<BTreeMap<String
 
 type BuildDepKey = (String, u64, u64, String, Option<String>, String);
 
-/// BUILD file texts read while staging one collection's results. A package's
-/// depcheck findings each look at its BUILD file twice (keep tag, placement)
-/// in both snapshots; this reads the file once for all of them.
 struct BuildFiles<'input> {
     texts: BTreeMap<String, Option<String>>,
     workspace: &'input Path,
@@ -96,7 +93,6 @@ impl Unstable {
     }
 }
 
-/// Skip notes, keyed by the label of the target that reported them.
 pub(crate) type SkipNotes = BTreeMap<String, BTreeSet<String>>;
 
 pub(crate) struct Collected {
@@ -223,10 +219,6 @@ fn place(diagnostic: &DiagnosticEvent) -> Place {
     )
 }
 
-/// Merges `more` into `held`: each incoming finding folds its origins into the
-/// first not yet matched equivalent finding held before the call, else it is
-/// appended. Equivalent findings share a place, so the held findings are
-/// indexed by place instead of scanned once per incoming finding.
 fn fold_diagnostics(held: &mut Vec<DiagnosticEvent>, more: Vec<DiagnosticEvent>) {
     let mut unmatched: BTreeMap<Place, Vec<usize>> = BTreeMap::new();
     for (index, kept) in held.iter().enumerate() {

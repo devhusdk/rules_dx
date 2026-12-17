@@ -31,7 +31,6 @@ impl LastRun {
     }
 }
 
-/// The remote cache dx.toml names, if any.
 #[must_use]
 #[inline]
 pub fn configured(workspace: &Path) -> Option<RemoteCache> {
@@ -41,7 +40,6 @@ pub fn configured(workspace: &Path) -> Option<RemoteCache> {
         .map(|url| RemoteCache::new(url, cache.header, cache.upload))
 }
 
-/// Says once per run when dx.toml names a remote cache that this run cannot use.
 #[inline]
 pub fn warn_if_off(
     invocation: &Invocation,
@@ -84,7 +82,6 @@ fn last_run_path(workspace: &Path) -> PathBuf {
     dx_path::state::local_dir(workspace).join(dx_path::state::REMOTE_CACHE_LAST_RUN)
 }
 
-/// Keeps this run's cache hits for `dx status`.
 #[inline]
 pub fn record_last_run(workspace: &Path, tally: &ActionTally) {
     let Some(counts) = tally.total() else {

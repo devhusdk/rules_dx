@@ -1,5 +1,3 @@
-//! WASI guest environment and preopen checks.
-
 #[cfg(test)]
 mod tests {
     #[test]

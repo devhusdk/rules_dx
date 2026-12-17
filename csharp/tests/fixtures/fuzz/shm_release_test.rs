@@ -1,5 +1,3 @@
-//! Runs a crashing SharpFuzz target under libfuzzer-dotnet and checks that `ipcs` lists none of its shared memory segments afterwards.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

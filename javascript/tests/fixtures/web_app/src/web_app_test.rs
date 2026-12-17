@@ -1,5 +1,3 @@
-//! Asserts the staged browser directory layout and its relocation.
-
 #[cfg(test)]
 mod tests {
     use std::fs;

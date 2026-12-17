@@ -1,5 +1,3 @@
-//! Checks the pinned Qt library dependency tables against the shipped ELF files.
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -104,7 +102,6 @@ mod tests {
         }
     }
 
-    /// Returns the `name` directory of the one runfiles repository that ships it.
     fn tree(runfiles: &Path, name: &str) -> PathBuf {
         let found: Vec<PathBuf> = fs::read_dir(runfiles)
             .expect("runfiles")

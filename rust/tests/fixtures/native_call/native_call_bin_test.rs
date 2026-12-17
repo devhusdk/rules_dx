@@ -1,5 +1,3 @@
-//! Runs the `native_call` binary and checks its output.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

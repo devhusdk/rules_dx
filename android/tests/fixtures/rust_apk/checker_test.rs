@@ -1,5 +1,3 @@
-//! Runs the dx android checker and apk-set builder on bad input and matches their exit codes and diagnostics.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

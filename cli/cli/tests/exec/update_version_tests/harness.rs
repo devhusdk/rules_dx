@@ -13,7 +13,6 @@ fn cargo_module(dir: &str) -> String {
     )
 }
 
-/// One manifest is the workspace root; several become members of a root virtual manifest.
 pub(super) fn seed_cargo(harness: &Harness, manifests: &[(&str, &str)]) {
     if let [(path, _)] = *manifests {
         let dir = path.strip_suffix("/Cargo.toml").expect("member manifest");

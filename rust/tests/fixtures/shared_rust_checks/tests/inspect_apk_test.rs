@@ -1,5 +1,3 @@
-//! Inspects a built shared-rust apk: badging, packaged assets, exported symbols and the signature.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

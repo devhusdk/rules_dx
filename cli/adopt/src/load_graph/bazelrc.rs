@@ -120,11 +120,6 @@ pub(super) fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
     Ok(roots)
 }
 
-/// Returns the targets named by label flags in the workspace's rc files.
-///
-/// # Errors
-///
-/// Fails when an rc file or `MODULE.bazel` cannot be read.
 #[inline]
 pub fn bazelrc_flag_targets(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
     let names = main_repo_names(workspace)?;

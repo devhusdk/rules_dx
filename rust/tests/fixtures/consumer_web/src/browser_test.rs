@@ -1,5 +1,3 @@
-//! Browser tests for the web consumer fixture.
-
 fn main() {}
 
 #[cfg(test)]

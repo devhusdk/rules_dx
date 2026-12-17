@@ -22,7 +22,6 @@ const FAILED_FETCHES: &str = "failed_fetches";
 
 const ALL_REPOS: [&str; 3] = ["show_repo", "--all_repos", "--output=streamed_jsonproto"];
 
-/// Query options that read only the repos already in the output base and run no repo rule.
 pub(crate) const ON_DISK: [&str; 3] = [
     "--nofetch",
     "--repo_contents_cache=",
@@ -52,7 +51,6 @@ struct ModuleRead {
     result: QueryResult,
 }
 
-/// Successful main repo mapping and `show_repo --all_repos` reads, kept for the next completion.
 #[derive(Default)]
 pub(crate) struct ModuleReads(RefCell<Vec<ModuleRead>>);
 
@@ -106,7 +104,6 @@ struct Definitions {
     modules: HashMap<String, Vec<String>>,
 }
 
-/// The `bazel mod` command that maps the main repo, then each module repo among `repos` in order.
 pub(crate) fn mapping_command<'repo>(repos: impl IntoIterator<Item = &'repo str>) -> Vec<String> {
     let modules: BTreeSet<&str> = repos
         .into_iter()
@@ -387,7 +384,6 @@ fn fetch_for_host(
     Ok(())
 }
 
-/// Fetches the repos an on-disk query read from out-of-date contents and reports whether any were.
 pub(crate) fn fetch_stale(
     runner: &dyn QueryRunner,
     argv: &[String],
@@ -403,7 +399,6 @@ pub(crate) fn fetch_stale(
     Ok(true)
 }
 
-/// Repo links of an output base whose repo contents cache entry may be gone.
 pub(crate) struct DanglingRepos<'argv> {
     head: &'argv [String],
     output_base: PathBuf,
@@ -412,7 +407,6 @@ pub(crate) struct DanglingRepos<'argv> {
 }
 
 impl<'argv> DanglingRepos<'argv> {
-    /// The external repo links of the output base `argv` queries, or `None` when Bazel names none.
     pub(crate) fn locate(
         runner: &dyn QueryRunner,
         argv: &'argv [String],
@@ -436,7 +430,6 @@ impl<'argv> DanglingRepos<'argv> {
         )
     }
 
-    /// Fetches the dangling links among the repos `wanted` names, skipping links that cannot be fetched.
     pub(crate) fn prefetch(
         &self,
         runner: &dyn QueryRunner,
@@ -469,7 +462,6 @@ impl<'argv> DanglingRepos<'argv> {
         self.fetch(runner, build_options, cwd, memo, &fetch)
     }
 
-    /// Fetches the dangling repos `stderr` reports missing that are not in `tried`, and reports whether any were.
     pub(crate) fn refetch(
         &self,
         runner: &dyn QueryRunner,
@@ -544,20 +536,17 @@ impl<'argv> DanglingRepos<'argv> {
     }
 }
 
-/// Dangling links whose fetch failed because the current module resolution does not define their repo.
 struct FailedFetches {
     path: PathBuf,
     key: Option<String>,
     links: BTreeSet<String>,
 }
 
-/// A `name+` or `name+version` repo, which only the module resolution defines.
 fn resolution_defines(repo: &str) -> bool {
     repo.split_once('+')
         .is_some_and(|(name, version)| !name.is_empty() && !version.contains('+'))
 }
 
-/// The digest of what decides which module repos exist.
 fn memo_key(
     cwd: &Path,
     head: &[String],
@@ -628,7 +617,6 @@ impl FailedFetches {
     }
 }
 
-/// Appends the module files and patches that decide which repos exist.
 fn module_files(cwd: &Path, overrides: &[PathBuf], bytes: &mut Vec<u8>) -> Option<()> {
     let root = module_with_includes(cwd, bytes)?;
     for file in &root {
@@ -646,7 +634,6 @@ fn module_files(cwd: &Path, overrides: &[PathBuf], bytes: &mut Vec<u8>) -> Optio
     Some(())
 }
 
-/// The workspace paths of the `patches` the overrides in `file` apply, or `None` when an override's source may change.
 fn pinned_override_patches(file: &ModuleFile) -> Option<Vec<String>> {
     let mut paths = Vec::new();
     for call in [
@@ -678,7 +665,7 @@ fn pinned_override_patches(file: &ModuleFile) -> Option<Vec<String>> {
             }
             "git_override" => {
                 call.str("commit").is_some_and(|commit| !commit.is_empty())
-                    && call.str("remote").is_some_and(remote_url)
+                    && call.str("remote").is_some_and(is_network_remote)
             }
             _ => true,
         };
@@ -695,7 +682,6 @@ fn pinned_override_patches(file: &ModuleFile) -> Option<Vec<String>> {
     Some(paths)
 }
 
-/// `None` when a call that feeds the key is aliased, nested or otherwise read as a plain value.
 fn only_called(file: &ModuleFile) -> Option<()> {
     let reads = file.identifier_reads().ok()?;
     let bindings = file
@@ -729,8 +715,7 @@ fn literal_strings(value: &dx_module_bazel::Value) -> Option<Vec<&str>> {
     )
 }
 
-/// Whether `remote` names a network Git remote rather than a local one.
-fn remote_url(remote: &str) -> bool {
+fn is_network_remote(remote: &str) -> bool {
     ["https://", "http://", "ssh://", "git://"]
         .iter()
         .any(|scheme| remote.starts_with(scheme))
@@ -739,7 +724,6 @@ fn remote_url(remote: &str) -> bool {
             .is_some_and(|(host, _)| host.contains('@') && !host.contains('/'))
 }
 
-/// Appends the `MODULE.bazel` in `dir` and the files it includes to `bytes` and returns them parsed; an absent `MODULE.bazel` adds a marker.
 fn module_with_includes(dir: &Path, bytes: &mut Vec<u8>) -> Option<Vec<ModuleFile>> {
     let text = match fs::read_to_string(dir.join("MODULE.bazel")) {
         Ok(text) => text,
@@ -767,7 +751,6 @@ fn append_sized(bytes: &mut Vec<u8>, file: &[u8]) {
     bytes.extend_from_slice(file);
 }
 
-/// The `path` of each `local_path_override` and `local_repository` call in `file`, or `None` when one is not a literal.
 fn local_paths(file: &ModuleFile) -> Option<Vec<String>> {
     let mut repo_rules = Vec::new();
     for call in file.calls_named("use_repo_rule") {
@@ -787,7 +770,6 @@ fn local_paths(file: &ModuleFile) -> Option<Vec<String>> {
         .collect()
 }
 
-/// Repos a fetch reports the module resolution does not define.
 fn undefined_repos(stderr: &str) -> BTreeSet<String> {
     stderr
         .lines()
@@ -799,7 +781,6 @@ fn undefined_repos(stderr: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The links in `open` of the repos `names` refers to, resolving apparent names in the main repo.
 fn wanted_links(
     runner: &dyn QueryRunner,
     reads: &ModuleReads,
@@ -856,7 +837,6 @@ fn main_mapping(
         .collect())
 }
 
-/// `name\ttarget` of every link in `external` whose target is gone.
 fn dangling_links(external: &Path) -> BTreeSet<String> {
     let Ok(entries) = fs::read_dir(external) else {
         return BTreeSet::new();

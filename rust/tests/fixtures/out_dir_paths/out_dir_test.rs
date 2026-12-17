@@ -1,5 +1,3 @@
-//! Tests that a build script's `out_dir` does not depend on where the script ran.
-
 #[cfg(test)]
 mod tests {
     extern crate alloc;

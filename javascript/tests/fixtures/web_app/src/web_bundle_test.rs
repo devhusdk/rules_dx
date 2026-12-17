@@ -1,5 +1,3 @@
-//! Asserts the opt-in bundle layout, its settings, and its serving.
-
 #[cfg(test)]
 mod tests {
     use core::time::Duration;

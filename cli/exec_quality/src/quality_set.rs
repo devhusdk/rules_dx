@@ -45,7 +45,6 @@ fn write_set(file: &Path, families: &str) {
     ));
 }
 
-/// Prepends the set of the last quality build of this checkout, or the pool set it adopts when it has none.
 #[inline]
 pub fn carry_remembered(invocation: &mut Invocation, workspace: &Path) {
     if !matches!(

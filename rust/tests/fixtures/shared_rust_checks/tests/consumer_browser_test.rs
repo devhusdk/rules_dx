@@ -1,5 +1,3 @@
-//! Runs the independent shared-tasks consumer in a real Firefox.
-
 #[cfg(test)]
 mod tests {
     use core::time::Duration;

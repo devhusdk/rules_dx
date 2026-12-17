@@ -1,5 +1,3 @@
-//! Checks the runtime identity recorded in the packaged Qt consumer archives.
-
 #[cfg(test)]
 mod tests {
     #[cfg(not(windows))]

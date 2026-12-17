@@ -263,16 +263,12 @@ fn scan_at(root: &Path, now: SystemTime) -> Result<Table, DigestTableError> {
     Ok(table)
 }
 
-/// Content digests of `rels` under `root`, in order, or `None` when one cannot be read.
-///
-/// Files whose size, mtime, ctime and file identity match a settled cache entry are not read again.
 #[must_use]
 #[inline]
 pub fn digests_of(root: &Path, rels: &[String]) -> Option<Vec<RawDigest>> {
     digests_cached_in(&dx_path::state::input_stat_cache_path(root), root, rels)
 }
 
-/// [`digests_of`] with the stat cache at `path`, which also keeps the still-valid entries of earlier calls.
 #[must_use]
 #[inline]
 pub fn digests_cached_in(path: &Path, root: &Path, rels: &[String]) -> Option<Vec<RawDigest>> {
@@ -351,8 +347,8 @@ fn stamp_of(full: &Path, meta: &fs::Metadata) -> Option<Stamp> {
     Some(Stamp {
         size: meta.len(),
         mtime: meta.modified().map_or(0, nanos),
-        ctime: change.ctime,
-        file: change.file,
+        ctime: change.ctime_nanos,
+        file: change.file_id,
     })
 }
 

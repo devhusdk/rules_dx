@@ -111,7 +111,6 @@ pub(super) fn wire_module(
     (wiring, Some(unlocked))
 }
 
-/// Gazelle loads `@<hub>//<package>:data.bzl` only into an existing BUILD file, so new Cargo packages get an empty one.
 pub(super) fn seed_cargo_builds(
     workspace: &Path,
     apply: bool,

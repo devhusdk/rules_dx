@@ -1,5 +1,3 @@
-//! Archive listing and extraction checks.
-
 #[cfg(test)]
 mod tests {
     use std::env;

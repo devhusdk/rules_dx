@@ -16,7 +16,6 @@ pub(crate) fn record_names(seed: &[u8]) -> Option<Vec<String>> {
     )
 }
 
-/// Packages of the rules reached from the rules in `packages`, or from every local rule, and of their inputs.
 pub(crate) fn reached_packages(
     seed: &[u8],
     packages: Option<&BTreeSet<String>>,

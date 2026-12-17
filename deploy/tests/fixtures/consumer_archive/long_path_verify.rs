@@ -1,5 +1,3 @@
-//! Long path archive checks.
-
 #[cfg(test)]
 mod tests {
     use std::fs;

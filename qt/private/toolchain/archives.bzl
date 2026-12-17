@@ -2,7 +2,7 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:seven_zip.bzl", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_unsupported", "seven_zip_reads_rpm")
-load(":pins.bzl", "CELLS", "LAYOUTS", "LICENSE_TEXTS", "MODULES", "QT_MIRROR", "QT_VERSION", "RUNTIME_MIRROR", "WINDOWS_FONT")
+load(":pins.bzl", "CELLS", "LAYOUTS", "MODULES", "QT_MIRROR", "QT_VERSION", "RUNTIME_MIRROR", "WINDOWS_FONT")
 
 VC_REDIST_VERSION = "14.50.35710"
 
@@ -124,6 +124,10 @@ def hub_targets():
         names.extend(module.targets)
     return sorted(names)
 
+def is_base_module(module):
+    """Returns whether module requires no other module, so its repository also carries the cell's shared archives and license texts."""
+    return len(MODULES[module].requires) == 0
+
 def archive_keys(entry):
     """Returns the archive keys a cell pins besides its Qt modules."""
     return ["icu"] if len(entry.layout.icu_libraries) > 0 else []
@@ -237,10 +241,6 @@ def runtime_url_for(cell, package, mirror = "", cells = CELLS):
 def canonical_id_for(url):
     """Returns the stable cache identity for one download URL."""
     return "dx-qt-archive:" + url
-
-def license_text_canonical_id(text):
-    """Returns the cache identity of one LICENSE_TEXTS entry: its own canonical_id when set, else the Qt archive identity of its URL."""
-    return text.canonical_id or canonical_id_for(text.url)
 
 def closure_libraries(cell, closure, cells = CELLS):
     """Returns the sonames of one runtime closure a Qt library of one cell links against."""
@@ -605,7 +605,7 @@ def _qt_cell_repo_impl(ctx):
         ))
         return ctx.repo_metadata(reproducible = True)
     required = [ctx.path(label).dirname for label in ctx.attr.requires]
-    base = len(MODULES[module].requires) == 0
+    base = is_base_module(module)
     layout = entry.layout
     extractor = seven_zip_fetch(ctx, _SEVEN_ZIP)
     for key in (archive_keys(entry) if base else []) + [module]:
@@ -619,10 +619,11 @@ def _qt_cell_repo_impl(ctx):
     if base:
         for library in layout.icu_libraries:
             _move_real(ctx, _EXTRACT + "/icu/" + library, "lib/" + library)
-        for key in sorted(LICENSE_TEXTS.keys()):
+        texts = json.decode(ctx.attr.license_texts)
+        for key in sorted(texts.keys()):
             if key.startswith("icu/") and len(layout.icu_libraries) == 0:
                 continue
-            fetch_pinned(ctx, urls = [LICENSE_TEXTS[key].url], download_as = "licenses/" + key, sha256 = LICENSE_TEXTS[key].sha256, canonical_id = license_text_canonical_id(LICENSE_TEXTS[key]))
+            fetch_pinned(ctx, urls = [texts[key]["url"]], download_as = "licenses/" + key, sha256 = texts[key]["sha256"], canonical_id = texts[key]["canonical_id"])
         if entry.runtime != None:
             _acquire_runtime(ctx, extractor, cells)
         if layout.os == "windows":
@@ -666,6 +667,10 @@ qt_cell_repo = repository_rule(
         "entry": attr.string(
             doc = "JSON of a consumer cell spec and layout; empty for a pinned cell.",
             default = "",
+        ),
+        "license_texts": attr.string(
+            doc = "JSON of the license texts a base module ships, keyed by path under licenses/, each with url, sha256 and canonical_id.",
+            default = "{}",
         ),
         "mirror": attr.string(
             doc = "Optional https mirror of the Qt online repository.",

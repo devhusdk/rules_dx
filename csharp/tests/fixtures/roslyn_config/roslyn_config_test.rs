@@ -1,5 +1,3 @@
-//! Checks the roslyn config reports the expected design rules.
-
 extern crate alloc;
 
 #[cfg(test)]

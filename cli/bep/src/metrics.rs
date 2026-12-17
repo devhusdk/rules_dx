@@ -34,8 +34,6 @@ pub struct MnemonicTime {
     pub mnemonic: String,
 }
 
-/// One BEP file's BES results link plus its last `BuildMetrics` event, read
-/// both as action counts and as build totals.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunMetrics {
     pub actions: Option<ActionSummary>,
@@ -99,9 +97,6 @@ where
     link.url()
 }
 
-/// Reads the BES link and the last `BuildMetrics` event in one pass, so a
-/// finished build's file is scanned once for its action counts, results link
-/// and build totals instead of once per field.
 #[must_use]
 #[inline]
 pub fn collect_run_metrics<R>(reader: R) -> RunMetrics
@@ -148,9 +143,6 @@ struct BesLink {
 }
 
 impl BesLink {
-    /// Takes one `Started` or `OptionsParsed` payload. The first options event
-    /// after the invocation id settles the link; later options events must not
-    /// rewrite it.
     fn visit(&mut self, payload: Payload) {
         if self.settled {
             return;

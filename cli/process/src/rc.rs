@@ -288,7 +288,6 @@ impl BazelRcPolicy {
         }
     }
 
-    /// Points builds at the dx.toml remote cache when this machine holds its key.
     #[inline]
     pub fn use_remote_cache(
         &mut self,
@@ -319,7 +318,6 @@ impl BazelRcPolicy {
         }
     }
 
-    /// Whether the rc files or the command line point this command at another remote cache.
     #[must_use]
     #[inline]
     pub fn rc_names_other_remote_cache(
@@ -331,7 +329,6 @@ impl BazelRcPolicy {
         other_remote_cache(&effective, self.remote.as_ref())
     }
 
-    /// What keeps the dx.toml remote cache off for this command, if anything does.
     #[must_use]
     #[inline]
     pub fn remote_cache_gap(&self, bazel_command: &str, user_options: &[String]) -> Option<String> {
@@ -994,14 +991,12 @@ pub fn downloader_config(
         .map(|value| import_path(value, workspace))
 }
 
-/// Files and directories that `--override_module` and `--downloader_config` name.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ResolutionPaths {
     pub override_dirs: Vec<PathBuf>,
     pub downloader_configs: Vec<PathBuf>,
 }
 
-/// The resolution paths of `options` and every rc line.
 #[must_use]
 #[inline]
 pub fn resolution_paths(

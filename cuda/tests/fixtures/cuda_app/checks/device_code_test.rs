@@ -1,11 +1,8 @@
-//! Checks that the CUDA app carries device code for each arch.
-
 #[cfg(test)]
 mod tests {
 
     use dx_testing_image::fatbin::{self, Entry, Kind};
 
-    /// `compute_80:compute_80,sm_80` gives PTX and SASS for 8.0; `sm_90` gives SASS only.
     fn expected() -> Vec<Entry> {
         vec![
             Entry {

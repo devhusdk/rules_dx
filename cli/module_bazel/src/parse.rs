@@ -327,7 +327,6 @@ fn line_of(ast: &AstModule, span: Span) -> usize {
 }
 
 impl ModuleFile {
-    /// How often each identifier is read anywhere in the file, callees included.
     #[inline]
     pub fn identifier_reads(&self) -> Result<BTreeMap<String, usize>, ModuleError> {
         fn walk(expr: &AstExpr, reads: &mut BTreeMap<String, usize>) {

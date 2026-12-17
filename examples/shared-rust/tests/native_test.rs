@@ -1,5 +1,3 @@
-//! Runs the native board binary relocated away from its build tree.
-
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};

@@ -74,7 +74,6 @@ impl FakeQuery {
         }
     }
 
-    /// Answers every `bazel info` with `result` instead of failing it.
     pub(crate) fn with_info(mut self, result: QueryResult) -> Self {
         self.info = Some(result);
         self

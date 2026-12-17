@@ -631,8 +631,6 @@ pub fn read_actions(bep: &Path, tally: &ActionTally) -> Option<ActionCounts> {
     read_build_metrics(bep, tally).counts
 }
 
-/// Reads a finished build's BEP file once for its action counts, build totals
-/// and BES link, recording the counts and the link in `tally`.
 #[inline]
 pub fn read_build_metrics(bep: &Path, tally: &ActionTally) -> BuildReadout {
     let Ok(file) = File::open(bep) else {

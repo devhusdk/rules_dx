@@ -1,5 +1,3 @@
-//! Checks the clang-tidy log names files relative to the execution root.
-
 #[cfg(test)]
 mod tests {
     #[test]

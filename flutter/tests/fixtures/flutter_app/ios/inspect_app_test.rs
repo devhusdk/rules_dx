@@ -1,5 +1,3 @@
-//! Checks the Flutter fixture iOS app bundle for the arm64 simulator.
-
 use std::path::{Path, PathBuf};
 
 const FAT_MAGIC: u32 = 0xcafe_babe;
@@ -45,7 +43,6 @@ fn big(bytes: &[u8], at: usize) -> u32 {
     u32::from_be_bytes(slice)
 }
 
-/// The arm64 slice of a universal Mach-O, or `bytes` itself.
 fn arm64_slice(bytes: &[u8]) -> Option<&[u8]> {
     if bytes.len() < 8 || big(bytes, 0) != FAT_MAGIC {
         return Some(bytes);
@@ -60,7 +57,6 @@ fn arm64_slice(bytes: &[u8]) -> Option<&[u8]> {
     })
 }
 
-/// The build platform of the arm64 Mach-O in `bytes`, or `None` when it holds none.
 fn simulator_platform(bytes: &[u8]) -> Option<u32> {
     let bytes = arm64_slice(bytes)?;
     if bytes.len() < 32 || word(bytes, 0) != MH_MAGIC_64 || word(bytes, 4) != CPU_TYPE_ARM64 {

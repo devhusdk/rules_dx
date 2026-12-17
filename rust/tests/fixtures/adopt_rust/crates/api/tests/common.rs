@@ -1,5 +1,3 @@
-//! Root test file named common.
-
 #[cfg(test)]
 mod tests {
     #[test]

@@ -440,7 +440,6 @@ mod tests {
         }
     }
 
-    /// Above Linux's `PID_MAX_LIMIT` and macOS's highest pid, so no process can have it.
     const GONE_PID: u32 = 4_194_305;
 
     fn finished_cleanup(work: &Path, status: &str) {

@@ -1,5 +1,3 @@
-//! Unpacks the device ledger ipa and checks its Info.plist facts, provisioning, architecture, platform and ledger symbol.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

@@ -1,5 +1,3 @@
-//! Asserts a real bundler (esbuild) resolves the staged bindgen companion modules.
-
 #[cfg(test)]
 mod tests {
     use std::fs;

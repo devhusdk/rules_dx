@@ -96,9 +96,6 @@ pub(crate) fn equivalent(first: &DiagnosticEvent, second: &DiagnosticEvent) -> b
         && first.package == second.package
 }
 
-/// Folds findings into records. It takes the findings by value so a caller
-/// that adjusts them (the JSON resolution pass) hands over its one copy instead
-/// of building a second full copy of every finding first.
 pub(crate) fn finding_records<I>(
     status: I,
     snapshots: &Snapshots,

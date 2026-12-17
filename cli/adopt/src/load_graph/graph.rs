@@ -261,11 +261,6 @@ pub(super) fn loaders_of(graph: &LoadGraph<'_>) -> BTreeMap<String, Vec<String>>
     loaders
 }
 
-/// Roots whose load closure contains a changed file.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn roots_loading(
     workspace: &Path,
@@ -291,11 +286,6 @@ pub fn roots_loading(
     Ok(found)
 }
 
-/// External repos.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn external_repos(
     workspace: &Path,

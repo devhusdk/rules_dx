@@ -1,5 +1,3 @@
-//! Runs the consumer module under the WASI runtime.
-
 #[cfg(test)]
 mod tests {
     extern crate alloc;

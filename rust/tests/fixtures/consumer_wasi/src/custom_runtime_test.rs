@@ -1,5 +1,3 @@
-//! Runs the module under a custom WASI runtime.
-
 #[cfg(test)]
 mod tests {
     #[test]

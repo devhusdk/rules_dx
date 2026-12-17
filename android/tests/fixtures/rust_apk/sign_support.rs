@@ -1,5 +1,3 @@
-//! Helpers shared by the apk and aab signing tests.
-
 use dx_testing::CommandExt as _;
 use std::env::consts::EXE_SUFFIX;
 use std::fs;

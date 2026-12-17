@@ -1,5 +1,3 @@
-//! Installs and launches the Flutter fixture app on the booted host template simulator and uninstalls it afterwards.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use dx_testing::CommandExt as _;

@@ -6,22 +6,13 @@ use super::impact_graph::impact_graph;
 use super::labels::{build_setting, is_starlark_file, main_repo_label};
 use super::tokens::string_literals;
 
-/// Implicit dependencies.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ImplicitDependencies {
-    /// Aspect tools, with the labels of the aspects that use each.
     pub aspect_tools: BTreeMap<String, BTreeSet<String>>,
-    /// Global.
     pub global: BTreeSet<String>,
-    /// Settings.
     pub settings: BTreeMap<String, BTreeSet<String>>,
 }
 
-/// Implicit dependencies.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn implicit_dependencies(
     workspace: &Path,

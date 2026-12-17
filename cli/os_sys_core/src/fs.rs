@@ -141,12 +141,11 @@ pub fn inode(metadata: &std::fs::Metadata) -> u64 {
     };
 }
 
-/// When a file's metadata last changed, in nanoseconds since the Unix epoch, and its identity on its volume.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Change {
-    pub ctime: u64,
-    pub file: u64,
+    pub ctime_nanos: u64,
+    pub file_id: u64,
 }
 
 #[cfg(unix)]
@@ -157,8 +156,8 @@ pub fn change(path: &Path, metadata: &std::fs::Metadata) -> io::Result<Change> {
     let seconds = u64::try_from(metadata.ctime()).map_err(io::Error::other)?;
     let nanos = u64::try_from(metadata.ctime_nsec()).map_err(io::Error::other)?;
     Ok(Change {
-        ctime: seconds.saturating_mul(1_000_000_000).saturating_add(nanos),
-        file: metadata.ino(),
+        ctime_nanos: seconds.saturating_mul(1_000_000_000).saturating_add(nanos),
+        file_id: metadata.ino(),
     })
 }
 
@@ -201,8 +200,8 @@ pub fn change(path: &Path, metadata: &std::fs::Metadata) -> io::Result<Change> {
     }
     let ticks = u64::try_from(basic.ChangeTime).map_err(io::Error::other)?;
     Ok(Change {
-        ctime: ticks.saturating_sub(UNIX_EPOCH_TICKS).saturating_mul(100),
-        file: (u64::from(info.nFileIndexHigh) << 32u32) | u64::from(info.nFileIndexLow),
+        ctime_nanos: ticks.saturating_sub(UNIX_EPOCH_TICKS).saturating_mul(100),
+        file_id: (u64::from(info.nFileIndexHigh) << 32u32) | u64::from(info.nFileIndexLow),
     })
 }
 

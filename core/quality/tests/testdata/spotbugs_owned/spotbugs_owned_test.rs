@@ -1,5 +1,3 @@
-//! `SpotBugs` results belong to the target that owns the source, including test and compile-only deps.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::{contains_bytes, read_runfile};

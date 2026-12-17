@@ -1,5 +1,3 @@
-//! Roundtrip test for the fixture word.
-
 mod cases;
 
 #[cfg(test)]

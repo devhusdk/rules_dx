@@ -41,14 +41,6 @@ impl Tracked {
     }
 }
 
-/// Records that a run found nothing to change, keyed on every file the run reads.
-///
-/// Rust files are keyed on their comment-free text, so a comment edit leaves the stamp valid,
-/// unless the stamp is `exact`.
-/// Every other file is keyed on its name and stamp, and a racy one keeps the stamp from being written.
-///
-/// A checkout's stamp that goes stale is also looked up by content in a store shared by every
-/// worktree of the repository, so a fresh worktree of a state that was already checked skips the run.
 #[derive(Debug)]
 pub struct SourceStamp {
     content: OnceLock<Option<String>>,
@@ -83,7 +75,6 @@ impl SourceStamp {
             .as_deref()
     }
 
-    /// New, keying Rust files on their exact text.
     #[inline]
     #[must_use]
     pub fn exact(workspace: &Path, file: &str, argv: &[String], startup: &[String]) -> Self {
@@ -164,7 +155,6 @@ impl SourceStamp {
         stamp
     }
 
-    /// New, for a run with these Bazel `startup` options.
     #[inline]
     #[must_use]
     pub fn new(workspace: &Path, file: &str, argv: &[String], startup: &[String]) -> Self {
@@ -181,8 +171,6 @@ impl SourceStamp {
         prune(&dir, &path);
     }
 
-    /// Read. A Rust file whose size or mtime moved still counts when its comment-free text did
-    /// not; the stamp then records the new mtime so the next run takes the quick path.
     #[inline]
     #[must_use]
     pub fn read(&self) -> Option<Vec<u8>> {
@@ -254,8 +242,6 @@ impl SourceStamp {
         drop(written);
     }
 
-    /// Write. The Rust facts are the ones read before the run, so an edit during the run is
-    /// never recorded as clean.
     #[inline]
     pub fn write(&self, body: &[u8]) {
         self.write_local(body);

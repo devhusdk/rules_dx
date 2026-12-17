@@ -6,25 +6,17 @@ use std::path::Path;
 use super::labels::{is_main_label, label_path};
 use super::module_roots::module_roots;
 
-/// Module input.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModuleInput {
-    /// Extension.
     pub extension: Option<(String, String)>,
-    /// Hub.
     pub hub: Option<String>,
-    /// Path.
     pub path: String,
-    /// Tag.
     pub tag: String,
 }
 
-/// Module inputs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModuleInputs {
-    /// Complete.
     pub complete: bool,
-    /// Files.
     pub files: Vec<ModuleInput>,
 }
 
@@ -41,11 +33,6 @@ pub(super) const UNSCANNED_CALLS: &[&str] = &[
     "include",
 ];
 
-/// Module inputs.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn module_inputs(workspace: &Path) -> Result<ModuleInputs, DxError> {
     module_roots(workspace).map(|roots| roots.inputs)

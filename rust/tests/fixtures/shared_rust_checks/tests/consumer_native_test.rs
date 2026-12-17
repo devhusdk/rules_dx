@@ -1,5 +1,3 @@
-//! Asserts the independent consumer's own adapter, features and release build.
-
 #[cfg(test)]
 mod tests {
     use std::fs;

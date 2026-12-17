@@ -8,11 +8,6 @@ use super::labels::main_repo;
 use super::module_roots::main_repo_names;
 use super::source::{read, walk_workspace};
 
-/// Returns the external labels that BUILD files load.
-///
-/// # Errors
-///
-/// Fails when a BUILD file cannot be read or parsed.
 #[inline]
 pub fn build_file_labels(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
     let names = main_repo_names(workspace)?;

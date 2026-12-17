@@ -1,5 +1,3 @@
-//! A browser binary with no deps bundles its module and bindings.
-
 use std::path::PathBuf;
 
 #[test]

@@ -1,5 +1,3 @@
-//! Scalafix results name each source and carry a patch, with semantic rules resolving types.
-
 #[cfg(test)]
 mod tests {
 

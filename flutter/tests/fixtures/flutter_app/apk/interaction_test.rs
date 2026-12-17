@@ -1,5 +1,3 @@
-//! Taps Add item in the Flutter fixture app on the declared emulator.
-
 use std::process::{Command, Output};
 use dx_testing::CommandExt as _;
 use std::thread::sleep;

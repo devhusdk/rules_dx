@@ -1,5 +1,3 @@
-//! Checks that the hello binary is arm64 and links no library from external/.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::{CommandExt as _, env_rlocation};

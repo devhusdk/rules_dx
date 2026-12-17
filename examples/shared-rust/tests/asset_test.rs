@@ -1,5 +1,3 @@
-//! Checks the staged web files and resources of the shared example.
-
 #[cfg(test)]
 mod tests {
     use std::fs;

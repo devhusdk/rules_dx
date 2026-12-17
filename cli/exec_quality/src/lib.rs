@@ -344,7 +344,6 @@ pub(crate) fn read_skip_notes(
     notes
 }
 
-/// One note per skipped tool, sorted.
 pub(crate) fn note_lines(notes: &SkipNotes) -> Vec<String> {
     let mut seen = BTreeSet::new();
     let mut lines: Vec<String> = notes

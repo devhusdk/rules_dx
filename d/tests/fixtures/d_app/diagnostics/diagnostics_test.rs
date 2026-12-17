@@ -1,5 +1,3 @@
-//! D diagnostics fixture tests.
-
 #[cfg(test)]
 mod tests {
     fn ldc(args: &[&str], source_env: &str) -> dx_testing::Run {

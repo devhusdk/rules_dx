@@ -1,5 +1,3 @@
-//! Device, emulator and API 34 libraries carry the architecture and API level they were built for.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

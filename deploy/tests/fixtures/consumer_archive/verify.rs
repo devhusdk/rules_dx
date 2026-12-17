@@ -1,4 +1,3 @@
-//! Archive layout checks.
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

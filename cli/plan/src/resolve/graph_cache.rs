@@ -43,7 +43,6 @@ const NOT_ON_DISK: &str = "fetching repositories is disabled";
 static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// Persistent graph query.
 pub struct PersistentGraphQuery<'runner> {
     build_options: Vec<String>,
     inner: &'runner dyn QueryRunner,
@@ -79,7 +78,6 @@ impl Offer {
 }
 
 impl<'runner> PersistentGraphQuery<'runner> {
-    /// New.
     #[inline]
     #[must_use]
     pub fn new(inner: &'runner dyn QueryRunner) -> Self {
@@ -102,7 +100,6 @@ impl<'runner> PersistentGraphQuery<'runner> {
     }
 }
 
-/// Graph cache: one entry per key, the [`KEEP`] newest kept.
 #[derive(Debug)]
 pub struct GraphCache {
     dir: PathBuf,
@@ -111,7 +108,6 @@ pub struct GraphCache {
 }
 
 impl GraphCache {
-    /// New, keyed on `scan`, which already covers everything `bazel mod deps` can read.
     #[inline]
     #[must_use]
     pub fn for_module_scan(scan: &ModuleScan, file: &str, argv: &[String]) -> Self {
@@ -122,7 +118,6 @@ impl GraphCache {
         }
     }
 
-    /// New.
     #[inline]
     #[must_use]
     pub fn new(workspace: &Path, file: &str, argv: &[String]) -> Self {
@@ -147,7 +142,6 @@ impl GraphCache {
         }
     }
 
-    /// Read.
     #[inline]
     #[must_use]
     pub fn read(&self) -> Option<Vec<u8>> {
@@ -161,7 +155,6 @@ impl GraphCache {
         Some(body)
     }
 
-    /// Write.
     #[inline]
     pub fn write(&self, body: &[u8]) {
         let Some(key) = self.key.as_deref() else {
@@ -410,7 +403,6 @@ impl PersistentGraphQuery<'_> {
         Ok(completed)
     }
 
-    /// Runs the graph query of `roots` over the repos already on disk.
     fn on_disk(
         &self,
         argv: &[String],
@@ -632,7 +624,6 @@ fn loads_of(text: &str) -> String {
     out
 }
 
-/// Repos the graph query of `packages`, or of every local package, reads according to `seed`.
 fn graph_repos(seed: &Seed<'_>, packages: Option<&BTreeSet<String>>) -> BTreeSet<String> {
     let mut reached = reached_packages(seed.records, packages).unwrap_or_default();
     reached.extend(packages.into_iter().flatten().cloned());
@@ -682,7 +673,6 @@ fn pack(manifest: &str, loads: &str, failed: &str, records: &[u8]) -> Vec<u8> {
     body
 }
 
-/// A graph to refresh from and the repos changed since it was made.
 struct Basis<'basis, 'seed> {
     repos: Option<&'basis SeedRepos>,
     seed: &'basis Seed<'seed>,
@@ -1013,9 +1003,7 @@ fn stale_packages(
 }
 
 pub(super) struct Walked {
-    /// Every other file.
     pub files: Vec<String>,
-    /// Graph inputs, read by content.
     pub inputs: Vec<String>,
 }
 
@@ -1057,9 +1045,9 @@ pub(super) fn stamp_of(path: &Path) -> (String, bool) {
     let identity = change.map_or_else(String::new, |found| {
         format!(
             " {} {}.{}",
-            found.file,
-            found.ctime / 1_000_000_000,
-            found.ctime % 1_000_000_000
+            found.file_id,
+            found.ctime_nanos / 1_000_000_000,
+            found.ctime_nanos % 1_000_000_000
         )
     });
     let stamp = format!("{} {nanos}{identity}", meta.len());
@@ -1200,7 +1188,6 @@ pub(super) fn data_lines(
     Some(())
 }
 
-/// The rule-graph manifest and its key, which leaves out the quality set.
 fn graph_head(argv: &[String], workspace: &Path) -> Option<(String, String)> {
     let mut text = manifest(&without_quality_set(argv), workspace)?;
     let key = dx_digest::sha256_hex(text.as_bytes());

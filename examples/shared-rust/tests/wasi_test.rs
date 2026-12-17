@@ -1,5 +1,3 @@
-//! Runs the shared board under the WASI runtime.
-
 extern crate alloc;
 
 #[cfg(test)]

@@ -1,5 +1,3 @@
-//! Checks that `-warnings-as-errors` fails a Swift warning.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

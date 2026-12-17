@@ -1,5 +1,3 @@
-//! Runs the relocated Flutter web bundle in Firefox with the network denied.
-
 #[cfg(test)]
 mod tests {
 

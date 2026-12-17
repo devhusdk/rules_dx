@@ -1,5 +1,3 @@
-//! Signs an apk through the dx runner and checks the signature, alignment, secrecy and every refusal path.
-
 #[cfg(test)]
 mod sign_support;
 

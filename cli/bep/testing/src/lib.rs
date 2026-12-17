@@ -1,5 +1,3 @@
-//! Encodes build events written in Bazel's JSON form to the binary build event stream.
-
 use core::mem;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -17,7 +15,6 @@ const DESCRIPTORS: &[u8] = include_bytes!(env!("DX_BEP_DESCRIPTORS"));
 
 const BUILD_EVENT: &str = ".build_event_stream.BuildEvent";
 
-/// A frame whose body ends inside a field key, so no build event decodes from it.
 pub const UNDECODABLE_FRAME: [u8; 3] = [0x02, 0xff, 0xfe];
 
 struct Schema {
@@ -303,11 +300,6 @@ fn schema() -> Result<&'static Schema, String> {
         .map_err(Clone::clone)
 }
 
-/// Encodes one JSON build event as a length-delimited `BuildEvent` frame.
-///
-/// # Errors
-///
-/// Returns an error when the event names a field or value the schema lacks.
 #[inline]
 pub fn encode_event(event: &Value) -> Result<Vec<u8>, String> {
     let mut body = Vec::new();
@@ -318,11 +310,6 @@ pub fn encode_event(event: &Value) -> Result<Vec<u8>, String> {
     Ok(frame)
 }
 
-/// Encodes JSON build events, one per non-blank line, as a binary build event stream.
-///
-/// # Errors
-///
-/// Returns an error when a line is not JSON or does not fit the schema.
 #[inline]
 pub fn encode_stream(text: &str) -> Result<Vec<u8>, String> {
     let mut stream = Vec::new();

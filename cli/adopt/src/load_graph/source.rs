@@ -16,8 +16,6 @@ pub(super) type Stamp = (u64, SystemTime);
 
 pub(super) type CachedFiles = BTreeMap<PathBuf, (Stamp, Arc<[u8]>)>;
 
-/// Whether a file last modified at `modified` is racy: an edit of the same size within the mtime
-/// granularity could leave its size and mtime unchanged, so they cannot vouch for its content.
 #[inline]
 #[must_use]
 pub fn is_racy(modified: SystemTime) -> bool {
@@ -26,11 +24,6 @@ pub fn is_racy(modified: SystemTime) -> bool {
         .is_ok_and(|age| age >= RACY_WINDOW)
 }
 
-/// Reads a file, serving repeat reads in this process from memory while its size and mtime hold.
-///
-/// # Errors
-///
-/// Returns an error when the file cannot be read.
 #[inline]
 pub fn read_cached(path: &Path) -> io::Result<Arc<[u8]>> {
     static FILES: OnceLock<Mutex<CachedFiles>> = OnceLock::new();
@@ -76,11 +69,6 @@ pub(super) fn read(workspace: &Path, rel: &str) -> Result<Option<String>, DxErro
     }
 }
 
-/// Read bazelignore.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn read_bazelignore(workspace: &Path) -> Result<Vec<String>, DxError> {
     let Some(text) = read(workspace, ".bazelignore")? else {
@@ -111,11 +99,6 @@ pub(super) fn is_ignored(rel: &str, ignores: &[String]) -> bool {
     })
 }
 
-/// Walk workspace. Inside a [`crate::FileSnapshot`] the listing is taken once per root.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn walk_workspace(
     workspace: &Path,

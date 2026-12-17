@@ -1,5 +1,3 @@
-//! Inspects a built rust apk: manifest facts, packaged native libraries, assets and the signature.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

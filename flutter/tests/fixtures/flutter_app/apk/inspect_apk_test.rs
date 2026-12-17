@@ -1,5 +1,3 @@
-//! Checks the files and the manifest of the signed Flutter fixture APK.
-
 #[cfg(test)]
 mod tests {
 

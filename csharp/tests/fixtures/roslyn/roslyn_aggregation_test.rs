@@ -1,5 +1,3 @@
-//! Checks Roslyn SARIF aggregation across target frameworks.
-
 #[cfg(test)]
 mod tests {
     use serde_json::Value;

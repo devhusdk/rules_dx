@@ -1,5 +1,3 @@
-//! Checks the argv the adb install, install-multiple, start and log runners send to adb, and how they surface adb failures.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

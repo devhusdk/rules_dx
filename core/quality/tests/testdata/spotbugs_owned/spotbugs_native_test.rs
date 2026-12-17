@@ -1,5 +1,3 @@
-//! `SpotBugs` reports missing classes without the dependency on the aux classpath and succeeds with it.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::{env_file, env_files, path_text, run};

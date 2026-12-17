@@ -118,7 +118,6 @@ pub fn first_run_notice(
     (first == Some(true)).then_some(FIRST_RUN_NOTICE)
 }
 
-/// Whether the command runs Bazel builds.
 #[must_use]
 #[inline]
 pub const fn bazel_backed(command: Command) -> bool {

@@ -1017,7 +1017,6 @@ pub fn cut_off_bep(event: &str) -> Vec<u8> {
     frame
 }
 
-/// pyproject.toml shared by the uv consumer fixtures.
 pub const PYPROJECT: &str = r#"
 [project]
 name = "project"
@@ -1025,7 +1024,6 @@ version = "0.1.0"
 requires-python = ">=3.9"
 dependencies = ["anyio>=4"]
 "#;
-/// uv.lock matching `PYPROJECT`.
 pub const UV_LOCK: &str = r#"
 version = 1
 requires-python = ">=3.9"
@@ -1035,9 +1033,7 @@ name = "anyio"
 version = "4.0.0"
 source = { registry = "https://pypi.org/simple" }
 "#;
-/// MODULE.bazel for the renamed-module launcher fixtures.
 pub const ACME_MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-/// MODULE.bazel for the sample-module stream fixtures.
 pub const SAMPLE_MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
 pub fn expect_args_contain<S>(argv: &[S], wanted: &[&str])

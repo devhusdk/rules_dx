@@ -1,5 +1,3 @@
-//! Tests the dynamic libraries of the Qt tools.
-
 use dx_testing::CommandExt as _;
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};

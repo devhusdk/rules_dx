@@ -1,5 +1,3 @@
-//! Tests for the sancov launcher coverage output.
-
 #[cfg(test)]
 mod tests {
     use core::time::Duration;

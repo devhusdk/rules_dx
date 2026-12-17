@@ -1,5 +1,3 @@
-//! Inspects the adopted apk: manifest facts, dex classes, the asset, native symbols and the signature.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

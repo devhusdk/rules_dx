@@ -37,7 +37,6 @@ impl Bundles {
     }
 }
 
-/// `options` without the quality family set, which only the `@dx_quality` repository reads.
 #[must_use]
 #[inline]
 pub fn without_quality_set(options: &[String]) -> Vec<String> {

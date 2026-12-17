@@ -9,30 +9,19 @@ use super::impact_graph::impact_graph;
 use super::labels::repo_matches;
 use super::prefixes::computed_matches;
 
-/// Bzl impact.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BzlImpact {
-    /// Aspect.
     Aspect {
-        /// Reason.
         reason: String,
-        /// Labels of the aspects the change reaches.
         aspects: BTreeSet<String>,
-        /// Names.
         names: BTreeSet<String>,
-        /// Packages.
         packages: BTreeSet<String>,
     },
-    /// Extensions.
     Extensions {
-        /// Names.
         names: BTreeSet<String>,
-        /// Packages.
         packages: BTreeSet<String>,
     },
-    /// Global.
     Global(String),
-    /// Packages.
     Packages(BTreeSet<String>),
 }
 
@@ -218,11 +207,6 @@ impl ImpactGraph<'_> {
     }
 }
 
-/// Bzl impact, widening a file to every aspect whose aspect file loads it.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn bzl_impact(
     workspace: &Path,
@@ -232,11 +216,6 @@ pub fn bzl_impact(
     impact_of(workspace, changed_bzl, aspect_labels, false)
 }
 
-/// Bzl impact when changed repos are compared one by one.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn compared_bzl_impact(
     workspace: &Path,
@@ -296,11 +275,6 @@ fn impact_of(
     Ok(impact)
 }
 
-/// Repo impact.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn repo_impact(
     workspace: &Path,

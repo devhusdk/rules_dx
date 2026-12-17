@@ -1,16 +1,20 @@
-"""Analysis tests that llvm runtime compiles are path mapped and match across two configurations, while consumer C++ actions and runtime archives stay unmapped."""
+"""Tests that llvm runtime compiles are path mapped and match across two configurations, while consumer C++ actions and runtime archives stay unmapped."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core/private/testing:defs.bzl", "target_test")
+load("//python:defs.bzl", "python_test")
 
 _PATH_MAPPING = "supports-path-mapping"
 
 _UNREAD_SETTING = str(Label(":path_mapping_unread"))
 
-_BUILTINS = Label("@llvm-project//compiler-rt:builtins")
+_RUNTIME_LIBRARIES = [
+    Label("@llvm-project//compiler-rt:builtins"),
+    Label("@llvm-project//libunwind:libunwind"),
+]
 
 _MAPPED_ACTIONS = [ACTION_NAMES.c_compile, ACTION_NAMES.cpp_compile, ACTION_NAMES.assemble, ACTION_NAMES.preprocess_assemble]
 
@@ -43,29 +47,32 @@ def _requirements(ctx):
         if cc_common.action_is_enabled(feature_configuration = features, action_name = action)
     }
 
-def _mapped(path):
-    """Returns path with its configuration directory replaced by `cfg`, as --experimental_output_paths=strip rewrites it."""
-    parts = path.split("bazel-out/")
-    return "bazel-out/".join([parts[0]] + ["cfg/" + part.partition("/")[2] for part in parts[1:]])
-
-_BuiltinsInfo = provider(
-    doc = "The compiles of compiler-rt builtins under a target and the execution requirements of its toolchain.",
-    fields = ["actions", "requirements"],
+_RuntimeCompilesInfo = provider(
+    doc = "The compiles of the runtime libraries under a target, by object, and the execution requirements of their toolchain.",
+    fields = ["compiles", "requirements"],
 )
 
-def _builtins_impl(target, ctx):
-    if target.label == _BUILTINS:
-        return [_BuiltinsInfo(actions = [a for a in target.actions if a.mnemonic == "CppCompile"], requirements = _requirements(ctx))]
+def _runtime_compiles_impl(target, ctx):
+    if target.label in _RUNTIME_LIBRARIES:
+        compiles = {}
+        for action in target.actions:
+            if action.mnemonic == "CppCompile":
+                outputs = action.outputs.to_list()
+                dotd = [f for f in outputs if f.extension == "d"]
+                compiles[outputs[0].short_path] = struct(action = action, dotd = dotd[0] if dotd else None)
+        return [_RuntimeCompilesInfo(compiles = compiles, requirements = [_requirements(ctx)])]
+    compiles, requirements = {}, []
     for name in dir(ctx.rule.attr):
         value = getattr(ctx.rule.attr, name)
         for dep in value if type(value) == "list" else [value]:
-            if type(dep) == "Target" and _BuiltinsInfo in dep:
-                return [dep[_BuiltinsInfo]]
-    return []
+            if type(dep) == "Target" and _RuntimeCompilesInfo in dep:
+                compiles |= dep[_RuntimeCompilesInfo].compiles
+                requirements += dep[_RuntimeCompilesInfo].requirements
+    return [_RuntimeCompilesInfo(compiles = compiles, requirements = requirements)] if compiles else []
 
-_builtins = aspect(
-    implementation = _builtins_impl,
-    doc = "Finds compiler-rt builtins below a runtime.",
+_runtime_compiles = aspect(
+    implementation = _runtime_compiles_impl,
+    doc = "Finds the compiles of the runtime libraries below a runtime.",
     attr_aspects = ["*"],
     attrs = CC_TOOLCHAIN_ATTRS,
     fragments = ["cpp"],
@@ -80,41 +87,68 @@ def _unread_transition(value):
         outputs = [_UNREAD_SETTING],
     )
 
-_RuntimePairInfo = provider(doc = "Builtins below one runtime in two configurations that differ only in a setting it does not read.", fields = ["first", "second"])
+def _source(action):
+    """Returns the source file a compile action compiles."""
+    argv = action.argv
+    return argv[argv.index("-c") + 1]
+
+_RuntimePairInfo = provider(doc = "Runtime compiles in two configurations that differ only in a setting no runtime reads.", fields = ["first", "second"])
+
+def _merged(runtimes):
+    """Returns the runtime compiles below runtimes as one provider."""
+    compiles, requirements = {}, []
+    for runtime in runtimes:
+        compiles |= runtime[_RuntimeCompilesInfo].compiles
+        requirements += runtime[_RuntimeCompilesInfo].requirements
+    return _RuntimeCompilesInfo(compiles = compiles, requirements = requirements)
+
+def _dependency_files(ctx, which, compiles):
+    """Links the dependency file of each compile under a directory named which, so both configurations fit in one runfiles tree."""
+    links = []
+    for output, compile in sorted(compiles.items()):
+        link = ctx.actions.declare_file("%s/%s/%s.d" % (ctx.label.name, which, output.removeprefix("../")))
+        ctx.actions.symlink(output = link, target_file = compile.dotd)
+        links.append(link)
+    return depset(links)
 
 def _runtime_pair_impl(ctx):
-    return [_RuntimePairInfo(first = ctx.attr.runtime[0][_BuiltinsInfo], second = ctx.attr.moved_runtime[0][_BuiltinsInfo])]
+    first = _merged(ctx.attr.runtimes)
+    second = _merged(ctx.attr.moved_runtimes)
+    return [
+        _RuntimePairInfo(first = first, second = second),
+        OutputGroupInfo(
+            first = _dependency_files(ctx, "first", first.compiles),
+            second = _dependency_files(ctx, "second", second.compiles),
+        ),
+    ]
 
 _runtime_pair = rule(
     implementation = _runtime_pair_impl,
-    doc = "Builds one runtime in two configurations whose runtime output directories differ.",
+    doc = "Builds runtimes in two configurations whose runtime output directories differ.",
     attrs = {
-        "moved_runtime": attr.label(cfg = _unread_transition("moved"), aspects = [_builtins], doc = "The runtime in the second configuration."),
-        "runtime": attr.label(cfg = _unread_transition(""), aspects = [_builtins], doc = "The runtime in the first configuration."),
+        "moved_runtimes": attr.label_list(cfg = _unread_transition("moved"), aspects = [_runtime_compiles], doc = "The runtimes in the second configuration."),
+        "runtimes": attr.label_list(cfg = _unread_transition(""), aspects = [_runtime_compiles], doc = "The runtimes in the first configuration."),
     },
 )
 
-def _compiles(builtins):
-    """Returns the builtins CppCompile actions, by primary output."""
-    return {a.outputs.to_list()[0].short_path: a for a in builtins.actions}
-
 def _runtime_pair_test_impl(env, subject):
     pair = subject[_RuntimePairInfo]
-    for builtins in [pair.first, pair.second]:
-        for action in _MAPPED_ACTIONS:
-            asserts.true(env, _PATH_MAPPING in builtins.requirements[action], "runtime %s is not path mapped: %s" % (action, builtins.requirements[action]))
-        for action in _UNMAPPED_ACTIONS:
-            asserts.false(env, _PATH_MAPPING in builtins.requirements.get(action, []), "runtime %s is path mapped, but names some inputs or outputs by unmapped path" % action)
-    first = _compiles(pair.first)
-    second = _compiles(pair.second)
-    asserts.true(env, len(first) > 0, "the builtins run no CppCompile action")
-    asserts.equals(env, sorted(first.keys()), sorted(second.keys()), "the builtins compile other sources in the second configuration")
-    roots = {a.outputs.to_list()[0].root.path: None for a in first.values() + second.values()}
+    for runtimes in [pair.first, pair.second]:
+        asserts.equals(env, len(_RUNTIME_LIBRARIES), len(runtimes.requirements), "a runtime library was not found below the runtimes")
+        for requirements in runtimes.requirements:
+            for action in _MAPPED_ACTIONS:
+                asserts.true(env, _PATH_MAPPING in requirements[action], "runtime %s is not path mapped: %s" % (action, requirements[action]))
+            for action in _UNMAPPED_ACTIONS:
+                asserts.false(env, _PATH_MAPPING in requirements.get(action, []), "runtime %s is path mapped, but names some inputs or outputs by unmapped path" % action)
+    first, second = pair.first.compiles, pair.second.compiles
+    asserts.equals(env, sorted(first.keys()), sorted(second.keys()), "the runtimes compile other sources in the second configuration")
+    kinds = {_source(compile.action).rpartition(".")[2]: None for compile in first.values()}
+    asserts.true(env, "cpp" in kinds and "c" in kinds, "the runtimes compile no C or no C++ source: " + repr(kinds.keys()))
+    roots = {compile.action.outputs.to_list()[0].root.path: None for compile in first.values() + second.values()}
     asserts.equals(env, 2, len(roots), "the two configurations share an output directory, so they cannot show a cache miss: " + repr(roots.keys()))
-    for output, action in first.items():
-        other = second[output]
-        asserts.equals(env, [_mapped(arg) for arg in action.argv], [_mapped(arg) for arg in other.argv], "%s argv differs once path mapped, so the two never share a cache entry" % output)
-        asserts.equals(env, action.env, other.env, "%s env differs between the configurations" % output)
+    for output, compile in first.items():
+        asserts.true(env, compile.dotd != None, "%s writes no dependency file" % output)
+        asserts.equals(env, compile.action.env, second[output].action.env, "%s env differs between the configurations" % output)
 
 runtime_pair_test = target_test(
     _runtime_pair_test_impl,
@@ -146,13 +180,27 @@ consumer_unmapped_test = target_test(
     config_settings = {"//command_line_option:experimental_output_paths": "strip"},
 )
 
-def path_mapping_tests(name, runtime, size = "small"):
-    """Fails when the builtins below runtime compile differently in two configurations once path mapped, or a consumer or archive action is path mapped."""
-    _runtime_pair(name = name + "_pair", runtime = runtime, moved_runtime = runtime, testonly = True)
+def path_mapping_tests(name, runtimes, size = "small"):
+    """Fails when the runtime compiles below runtimes are not path mapped when they run or differ between two configurations, or a consumer or archive action is path mapped."""
+    _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, testonly = True)
     runtime_pair_test(name = name + "_runtime", target_under_test = name + "_pair", size = size)
+    for which in ["first", "second"]:
+        native.filegroup(name = name + "_" + which, srcs = [name + "_pair"], output_group = which, testonly = True)
+    python_test(
+        name = name + "_dependency_files",
+        size = size,
+        srcs = ["path_mapping_test.py"],
+        data = [name + "_first", name + "_second"],
+        dep_group = "dx-python-tools-test",
+        env = {
+            "FIRST": "$(rootpaths %s_first)" % name,
+            "SECOND": "$(rootpaths %s_second)" % name,
+        },
+        deps = ["@dx_quality_pypi//pytest"],
+    )
     _consumer_requirements(name = name + "_toolchain", testonly = True)
     consumer_unmapped_test(name = name + "_consumer", target_under_test = name + "_toolchain", size = size)
     native.test_suite(
         name = name,
-        tests = [name + "_runtime", name + "_consumer"],
+        tests = [name + "_runtime", name + "_dependency_files", name + "_consumer"],
     )

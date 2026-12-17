@@ -141,11 +141,7 @@ def _swift_upstream_kwargs(kwargs):
     rest, copts = dx_warnings_as_errors(kwargs, ["-warnings-as-errors"])
     _, features = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
     out = dx_append_flags(dx_append_flags(dx_append_flags(rest, "copts", copts), "features", features), "features", _STATIC + _INDEX)
-    out = dx_append_flags(out, "copts", ["-strict-concurrency=complete"])
-    return dx_append_flags(out, "copts", select({
-        Label("//swift/private/platforms:is_windows_static_crt"): ["-libc", "MT"],
-        "//conditions:default": [],
-    }))
+    return dx_append_flags(out, "copts", ["-strict-concurrency=complete"])
 
 def swift_library(name, srcs = None, visibility = None, platforms = None, **kwargs):
     """Wraps swift_library and builds it for Linux, or with Xcode on macOS."""
@@ -173,10 +169,6 @@ def _swift_runtime_kwargs(kwargs, platforms):
 def _swift_coverage_kwargs(kwargs):
     """Links Swift's own profile runtime into a swift_test under bazel coverage."""
     out = _swift_upstream_kwargs(kwargs)
-    out = dx_append_flags(out, "linkopts", select({
-        Label("//swift/private/platforms:is_windows_static_crt"): ["-NODEFAULTLIB:msvcrt.lib", "-NODEFAULTLIB:msvcprt.lib"],
-        "//conditions:default": [],
-    }))
     out = dx_append_flags(out, "linkopts", select({
         Label("//core/platforms:coverage_windows_static_crt"): [],
         Label("//core/platforms:coverage_windows"): ["-NODEFAULTLIB:libcmt.lib"],

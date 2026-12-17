@@ -11,7 +11,7 @@ use super::execute;
 use super::umbrella::{heap_keeps_analysis, lint_commits};
 use alloc::rc::Rc;
 use baselines::Baselines;
-use core::cell::OnceCell;
+use core::cell::{OnceCell, RefCell};
 use dx_baseline_store::keyed_flags;
 use dx_exec_core::common::{
     ActionTally, Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed,
@@ -36,7 +36,7 @@ use dx_process::rc::BazelRcPolicy;
 use model::{
     AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, WHY_LINES_SHOWN, Why, resolving_line,
 };
-use observed::Observed;
+use observed::{Observed, Shared};
 use scope::{Changes, Scoping, plan};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
@@ -290,6 +290,7 @@ fn resolve_plan(
                 .map(|entry| entry.1),
             selected,
             store,
+            written: None,
         }),
     ))
 }
@@ -437,6 +438,7 @@ struct Pending {
     saved_locally: Option<Baseline>,
     selected: Unverified,
     store: Rc<Baselines>,
+    written: Option<Unverified>,
 }
 
 fn probed_verbs(invocation: &Invocation) -> Vec<&'static str> {
@@ -500,15 +502,24 @@ fn baseline_key_with(invocation: &Invocation, policy: &BazelRcPolicy) -> String 
 }
 
 fn save_baseline(code: i32, pending: Option<Pending>, record: &RunRecord, err: &mut dyn Write) {
-    let Some(mut pending) = pending else {
-        return;
-    };
-    pending.head.unverified = record.unverified(&pending.selected, code);
-    let unchanged = pending.saved_locally.as_ref() == Some(&pending.head);
+    if let Some(mut pending) = pending {
+        let unverified = record.unverified(&pending.selected, code);
+        let _saved = write_baseline(&mut pending, unverified, err);
+    }
+}
+
+fn write_baseline(pending: &mut Pending, unverified: Unverified, err: &mut dyn Write) -> bool {
+    if pending.written.as_ref() == Some(&unverified) {
+        return true;
+    }
+    pending.head.unverified = unverified;
+    let unchanged = pending.saved_locally.take().as_ref() == Some(&pending.head);
     let mut blob = None;
+    let mut saved = true;
     for key in pending.keys.iter().skip(usize::from(unchanged)) {
         let blob = blob.get_or_insert_with(|| pending.head.encode());
         if let Err(error) = pending.store.save(key, blob) {
+            saved = false;
             dx_output::write_stderr(
                 err,
                 format_args!(
@@ -517,6 +528,32 @@ fn save_baseline(code: i32, pending: Option<Pending>, record: &RunRecord, err: &
                 ),
             );
         }
+    }
+    pending.written = saved.then(|| pending.head.unverified.clone());
+    saved
+}
+
+const UNFINISHED: i32 = 1;
+
+fn poison(pending: &mut Pending) {
+    let options = &mut pending.head.rc.options;
+    if options.values().all(|digest| digest == POISON) {
+        return;
+    }
+    for digest in options.values_mut() {
+        POISON.clone_into(digest);
+    }
+    pending.written = None;
+}
+
+fn checkpoint(pending: &mut Pending, phase: &str, record: &RunRecord, err: &mut dyn Write) {
+    let unverified = record.unverified(&pending.selected, UNFINISHED);
+    let left: usize = unverified.values().map(Vec::len).sum();
+    if write_baseline(pending, unverified, err) {
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: affected: baseline saved after {phase}, {left} labels unverified\n"),
+        );
     }
 }
 
@@ -671,10 +708,11 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     let verified = added
         .as_ref()
         .map(|added| Verified::new(runner, added, temp_dir));
+    let mismatched = || verified.as_ref().is_some_and(Verified::mismatched);
     let (code, record) = run_plan(
         invocation,
-        &plan,
-        commits_base,
+        (&plan, commits_base),
+        (&mut pending, &mismatched),
         Env {
             workspace,
             runner: match verified.as_ref() {
@@ -694,7 +732,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
             edit_commit_json,
         },
     );
-    let code = if verified.as_ref().is_some_and(Verified::mismatched) {
+    let code = if mismatched() {
         dx_output::write_stderr(
             err,
             format_args!(
@@ -702,9 +740,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
             ),
         );
         if let Some(pending) = pending.as_mut() {
-            for digest in pending.head.rc.options.values_mut() {
-                POISON.clone_into(digest);
-            }
+            poison(pending);
         }
         if code == 0i32 && !plan.whole_repo {
             1i32
@@ -720,8 +756,8 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
 
 fn run_plan(
     invocation: &Invocation,
-    plan: &AffectedPlan,
-    commits_base: Option<String>,
+    (plan, commits_base): (&AffectedPlan, Option<String>),
+    (pending, mismatched): (&mut Option<Pending>, &dyn Fn() -> bool),
     env: Env<'_>,
 ) -> (i32, RunRecord) {
     let Env {
@@ -792,7 +828,17 @@ fn run_plan(
         );
         return (code, passed_in(RunRecord::default(), actions));
     }
-    let mut observed = Observed::new(out);
+    let err = RefCell::new(err);
+    let checkpoints = invocation.command == Command::Check;
+    let mut on_phase = |phase: &str, record: &RunRecord| {
+        if checkpoints && let Some(pending) = pending.as_mut() {
+            if mismatched() {
+                poison(pending);
+            }
+            checkpoint(pending, phase, record, &mut Shared(&err));
+        }
+    };
+    let mut observed = Observed::new(out, &mut on_phase);
     let mut injector = InjectAffected::new(&mut observed, plan.json(invocation.command));
     let code = execute(
         &next,
@@ -804,7 +850,7 @@ fn run_plan(
             pid,
             nonce,
             out: &mut injector,
-            err,
+            err: &mut Shared(&err),
             ci,
             audit_today,
             actions,

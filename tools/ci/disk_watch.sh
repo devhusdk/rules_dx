@@ -10,6 +10,7 @@ floor_gb=${DX_DISK_WATCH_FLOOR_GB:-3}
 meminfo=${DX_DISK_WATCH_MEMINFO:-/proc/meminfo}
 mem_floor_mb=${DX_DISK_WATCH_MEM_FLOOR_MB:-1536}
 pressure=${DX_DISK_WATCH_PRESSURE:-/proc/pressure}
+proc_root=${DX_DISK_WATCH_PROC:-/proc}
 ticks=${DX_DISK_WATCH_TICKS-}
 found=()
 
@@ -35,7 +36,7 @@ report() {
 }
 
 low_memory() {
-  local kind now
+  local kind now rows rss pid args cwd
   now=$(date -u +%H:%M:%S)
   echo "disk watch ${now}: less than ${mem_floor_mb} MB of memory available"
   awk '/^(MemAvailable|SwapFree|Dirty|Writeback):/ { line = line sprintf(" %s %d MB", $1, $2 / 1024) } END { print "memory:" line }' "${meminfo}"
@@ -44,10 +45,15 @@ low_memory() {
       awk -v kind="${kind}" '{ print "pressure " kind ": " $0 }' "${pressure}/${kind}"
     fi
   done
-  echo "largest processes (RSS MB, pid, command):"
-  if ! ps -Ao rss=,pid=,args= | sort -rn | awk 'NR <= 8 { rss = $1; $1 = ""; printf "%6d%s\n", rss / 1024, substr($0, 1, 160) }'; then
+  echo "largest processes (RSS MB, pid, cwd, command):"
+  if ! rows=$(ps -Ao rss=,pid=,args= | sort -rn | awk 'NR <= 8'); then
     echo "ps failed"
+    return
   fi
+  while read -r rss pid args; do
+    cwd=$(readlink "${proc_root}/${pid}/cwd" 2> /dev/null) || cwd="?"
+    printf '%6d %s %s %s\n' "$((rss / 1024))" "${pid}" "${cwd}" "${args:0:160}"
+  done <<< "${rows}"
 }
 
 nap_once() {
@@ -76,9 +82,10 @@ watch() {
     if ((free_kb < floor_gb * 1024 * 1024)); then
       report "less than ${floor_gb} GB free, stopping the command so the runner can still write its log"
       echo "::error::less than ${floor_gb} GB of disk left; see the disk watch lines for what grew"
+      trap '' TERM
       kill -TERM -- "-$1" 2> /dev/null || true
       if [[ ${#found[@]} -gt 0 ]]; then
-        du -xsh "${found[@]}" 2> /dev/null || true
+        timeout 30 du -xsh "${found[@]}" 2> /dev/null || true
       fi
       return
     fi

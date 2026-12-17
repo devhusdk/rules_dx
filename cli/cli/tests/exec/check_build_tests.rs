@@ -16,9 +16,11 @@ const FORMAT_TARGET: &str = "//a:f";
 const LINT_TARGET: &str = "//a:l";
 const TYPECHECK_TARGET: &str = "//a:t";
 
+type Events = Vec<(Option<&'static str>, String)>;
+
 type BothWays = ([Vec<(PhaseRun, String, String)>; 2], [Vec<Vec<String>>; 2]);
 
-fn mixed(name: &str, lint_succeeds: bool) -> (Harness, Vec<(Option<&'static str>, String)>) {
+fn mixed(name: &str, lint_succeeds: bool) -> (Harness, Events) {
     let harness = Harness::umbrella_clean(name);
     let mut events = aspect_events(&harness, FORMAT_ASPECT, "format finding", true);
     events.extend(aspect_events(
@@ -36,29 +38,24 @@ fn umbrella_invocation(harness: &Harness, words: &[&str]) -> Invocation {
     args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace")
 }
 
-fn both_ways(
-    harness: &Harness,
-    events: &[(Option<&'static str>, String)],
-    words: &[&str],
-) -> BothWays {
-    both_ways_for(harness, events, &umbrella_invocation(harness, words))
+fn both_ways(setup: impl Fn() -> (Harness, Events), words: &[&str]) -> BothWays {
+    both_ways_for(|| {
+        let (harness, events) = setup();
+        let inv = umbrella_invocation(&harness, words);
+        (harness, events, inv)
+    })
 }
 
-fn both_ways_for(
-    harness: &Harness,
-    events: &[(Option<&'static str>, String)],
-    inv: &Invocation,
-) -> BothWays {
-    let request = inv.umbrella_request().expect("umbrella request");
+fn both_ways_for(setup: impl Fn() -> (Harness, Events, Invocation)) -> BothWays {
     let mut runs = [Vec::new(), Vec::new()];
     let mut builds = [Vec::new(), Vec::new()];
-    for (way, mut shared) in [None, Some(SharedChecks::new(&request))]
-        .into_iter()
-        .enumerate()
-    {
+    for (way, shares) in [false, true].into_iter().enumerate() {
+        let (harness, events, inv) = setup();
+        let request = inv.umbrella_request().expect("umbrella request");
+        let mut shared = shares.then(|| SharedChecks::new(&request));
         let runner = AspectRunner {
             inner: harness.runner(),
-            events: events.to_vec(),
+            events,
             builds: RefCell::new(Vec::new()),
         };
         for phase in [Command::Format, Command::Lint, Command::Typecheck] {
@@ -79,6 +76,10 @@ fn both_ways_for(
         }
         drop(shared);
         builds[way] = runner.builds.take();
+        assert!(
+            leftover_events(&harness).is_empty(),
+            "no bep event files are left behind"
+        );
     }
     (runs, builds)
 }
@@ -94,8 +95,10 @@ fn leftover_events(harness: &Harness) -> Vec<String> {
 
 #[test]
 fn shared_phases_report_what_their_own_builds_report() {
-    let (harness, events) = mixed("shared-same-output", true);
-    let (runs, builds) = both_ways(&harness, &events, &["check", "--output=json"]);
+    let (runs, builds) = both_ways(
+        || mixed("shared-same-output", true),
+        &["check", "--output=json"],
+    );
     assert_eq!(builds[0].len(), 3, "one build per phase on its own");
     assert_eq!(builds[1].len(), 1, "one shared build");
     assert_eq!(runs[1], runs[0]);
@@ -132,16 +135,14 @@ fn shared_phases_report_what_their_own_builds_report() {
         !format.iter().any(|message| message.contains("lint")),
         "{format:?}"
     );
-    assert!(
-        leftover_events(&harness).is_empty(),
-        "no bep event files are left behind"
-    );
 }
 
 #[test]
 fn a_lint_failure_in_the_shared_build_leaves_format_and_typecheck_clean() {
-    let (harness, events) = mixed("shared-lint-fails", false);
-    let (runs, builds) = both_ways(&harness, &events, &["check", "--output=json"]);
+    let (runs, builds) = both_ways(
+        || mixed("shared-lint-fails", false),
+        &["check", "--output=json"],
+    );
     assert_eq!(builds[1].len(), 1);
     assert_eq!(runs[1], runs[0]);
     let codes: Vec<(i32, PhaseKind)> = runs[1]
@@ -164,10 +165,6 @@ fn a_lint_failure_in_the_shared_build_leaves_format_and_typecheck_clean() {
         "format reports no lint failure: {}",
         runs[1][0].1
     );
-    assert!(
-        leftover_events(&harness).is_empty(),
-        "no bep event files are left behind"
-    );
 }
 
 fn affected_scopes(harness: &Harness) -> Invocation {
@@ -182,10 +179,7 @@ fn affected_scopes(harness: &Harness) -> Invocation {
     inv
 }
 
-fn every_target_events(
-    harness: &Harness,
-    failing: &[(&str, &'static str)],
-) -> Vec<(Option<&'static str>, String)> {
+fn every_target_events(harness: &Harness, failing: &[(&str, &'static str)]) -> Events {
     let mut events = Vec::new();
     for label in [FORMAT_TARGET, LINT_TARGET, TYPECHECK_TARGET] {
         for (aspect, tool) in [
@@ -215,9 +209,12 @@ fn finding_messages(out: &str) -> Vec<String> {
 
 #[test]
 fn phases_with_different_targets_share_one_build_over_their_union() {
-    let harness = Harness::umbrella_clean("shared-affected-union");
-    let events = every_target_events(&harness, &[]);
-    let (runs, builds) = both_ways_for(&harness, &events, &affected_scopes(&harness));
+    let (runs, builds) = both_ways_for(|| {
+        let harness = Harness::umbrella_clean("shared-affected-union");
+        let events = every_target_events(&harness, &[]);
+        let inv = affected_scopes(&harness);
+        (harness, events, inv)
+    });
     let scopes: Vec<Vec<String>> = builds[0].iter().map(|argv| build_labels(argv)).collect();
     assert_eq!(
         scopes,
@@ -239,21 +236,20 @@ fn phases_with_different_targets_share_one_build_over_their_union() {
         finding_messages(&runs[1][1].1),
         ["lint finding on //a:f", "lint finding on //a:l"]
     );
-    assert!(
-        leftover_events(&harness).is_empty(),
-        "no bep event files are left behind"
-    );
 }
 
 #[test]
 fn a_failure_on_a_target_only_lint_selected_fails_only_lint() {
-    let harness = Harness::umbrella_clean("shared-affected-lint-fails");
     let failing = [
         (LINT_TARGET, LINT_ASPECT),
         (TYPECHECK_TARGET, FORMAT_ASPECT),
     ];
-    let events = every_target_events(&harness, &failing);
-    let (runs, builds) = both_ways_for(&harness, &events, &affected_scopes(&harness));
+    let (runs, builds) = both_ways_for(|| {
+        let harness = Harness::umbrella_clean("shared-affected-lint-fails");
+        let events = every_target_events(&harness, &failing);
+        let inv = affected_scopes(&harness);
+        (harness, events, inv)
+    });
     assert_eq!(builds[1].len(), 1);
     assert_eq!(runs[1], runs[0]);
     let codes: Vec<(i32, PhaseKind)> = runs[1]
@@ -282,10 +278,6 @@ fn a_failure_on_a_target_only_lint_selected_fails_only_lint() {
     let lint = failed_targets(&runs[1][1].1);
     assert!(!lint.is_empty(), "{}", runs[1][1].1);
     assert!(lint.iter().all(|target| target == LINT_TARGET), "{lint:?}");
-    assert!(
-        leftover_events(&harness).is_empty(),
-        "no bep event files are left behind"
-    );
 }
 
 #[test]
@@ -441,20 +433,22 @@ fn a_lint_failure_fails_only_lint_in_the_umbrella() {
 
 #[test]
 fn the_shared_build_bundles_the_families_of_every_phase_scope() {
-    let harness = Harness::umbrella_clean("shared-union-families");
-    harness.write_source("docs/BUILD.bazel", "");
-    harness.write_source("docs/guide.md", "# Guide\n");
-    harness.write_source("tool/BUILD.bazel", "");
-    harness.write_source("tool/main.sh", "true\n");
-    let mut inv = umbrella_invocation(&harness, &["check", "--output=json"]);
-    inv.targets = cli::strings(&["//docs:guide", "//tool:main"]);
-    inv.affected_handoff = Some(AffectedHandoff {
-        format: cli::strings(&["//docs:guide"]),
-        lint: cli::strings(&["//docs:guide", "//tool:main"]),
-        typecheck: cli::strings(&["//docs:guide", "//tool:main"]),
-        ..Default::default()
+    let (_, builds) = both_ways_for(|| {
+        let harness = Harness::umbrella_clean("shared-union-families");
+        harness.write_source("docs/BUILD.bazel", "");
+        harness.write_source("docs/guide.md", "# Guide\n");
+        harness.write_source("tool/BUILD.bazel", "");
+        harness.write_source("tool/main.sh", "true\n");
+        let mut inv = umbrella_invocation(&harness, &["check", "--output=json"]);
+        inv.targets = cli::strings(&["//docs:guide", "//tool:main"]);
+        inv.affected_handoff = Some(AffectedHandoff {
+            format: cli::strings(&["//docs:guide"]),
+            lint: cli::strings(&["//docs:guide", "//tool:main"]),
+            typecheck: cli::strings(&["//docs:guide", "//tool:main"]),
+            ..Default::default()
+        });
+        (harness, Vec::new(), inv)
     });
-    let (_, builds) = both_ways_for(&harness, &[], &inv);
     let families = |argv: &[String]| -> Vec<String> {
         argv.iter()
             .find_map(|arg| arg.strip_prefix("--repo_env=DX_QUALITY_SET="))

@@ -25,6 +25,7 @@ single_version_override(
         "//patches/rules_rs:uefi_target_constraint.patch",
         "//patches/rules_rs:bootstrap_toolchain_type.patch",
         "//patches/rules_rs:preview_tools_link_rustc_lib.patch",
+        "//patches/rules_rs:sync_unwind_apple_aarch64.patch",
     ],
     version = "0.2.6",
 )
@@ -2109,6 +2110,7 @@ single_version_override(
         "//patches/rules_swift:windows_standalone_toolchain.patch",
         "//patches/rules_swift:rules_cc_bzl_library.patch",
         "//patches/rules_swift:toolchain_decls_once.patch",
+        "//patches/rules_swift:windows_msvc_runtime_library.patch",
     ],
     version = "4.4.0",
 )

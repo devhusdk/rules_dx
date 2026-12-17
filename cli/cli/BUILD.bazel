@@ -330,6 +330,7 @@ rust_test(
         "src/exec/affected/observed.rs",
         "src/exec/affected/scope.rs",
         "src/exec/affected/tests/baselines.rs",
+        "src/exec/affected/tests/checkpoints.rs",
         "src/exec/affected/tests/execution.rs",
         "src/exec/affected/tests/graph_store.rs",
         "src/exec/affected/tests/keys.rs",

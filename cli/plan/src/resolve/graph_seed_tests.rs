@@ -1796,7 +1796,9 @@ fn the_unfetched_completion_reuses_the_module_reads_of_the_baseline() {
             |runner| {
                 if baseline {
                     let inputs = crate::resolve::ModuleInputCache::new(root);
-                    drop(crate::resolve::head_state(root, runner, &[], None, &inputs).unwrap());
+                    let scope = crate::resolve::RcScope::default();
+                    let head = crate::resolve::head_state(root, runner, &[], None, &inputs, scope);
+                    drop(head.unwrap());
                 }
                 drop(RuleGraph::load(root, runner, &[]).expect("graph loads"));
                 let served = runner.served_graph().expect("the graph is served");

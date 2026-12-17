@@ -28,7 +28,14 @@ fn model_of_bytes(files: &[(&str, &[u8])]) -> RcModel {
             .get(path)
             .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
     };
-    workspace_model(&|_| None, Path::new(WS), &read_bytes, &read_file, &[])
+    workspace_model(
+        &|_| None,
+        Path::new(WS),
+        &read_bytes,
+        &read_file,
+        &[],
+        Scope::new(&[], &|_, _| false),
+    )
 }
 
 #[test]
@@ -108,11 +115,11 @@ fn only_a_change_bazel_or_dx_reads_differently_changes_the_model() {
             false,
         ),
         (
-            "a line only another OS reads",
+            "a line only a config reads",
             &[
                 (
                     ".bazelrc",
-                    "try-import %workspace%/.dx/bazelrc\nbuild --a\ntest --t\ncommon --c\nbuild:windows --w\n",
+                    "try-import %workspace%/.dx/bazelrc\nbuild --a\ntest --t\ncommon --c\nbuild:ci --w\n",
                 ),
                 (".dx/bazelrc", "build --p\nstartup --s\n"),
             ][..],
@@ -144,6 +151,82 @@ fn only_a_change_bazel_or_dx_reads_differently_changes_the_model() {
         let (base, head) = (model(base).sections, model(head).sections);
         assert!(base.is_some() && head.is_some(), "{name}");
         assert_eq!(base == head, same, "{name}");
+    }
+}
+
+#[test]
+fn a_scoped_model_leaves_out_only_lines_the_run_cannot_read_or_that_change_no_result() {
+    let host = std::env::consts::OS;
+    let base = "build --a\n";
+    let modelled = |text: &str, options: &[String]| {
+        let files = HashMap::from([(Path::new(WS).join(".bazelrc"), text.to_owned())]);
+        let read_bytes = |path: &Path| {
+            files
+                .get(path)
+                .map(|found| found.clone().into_bytes())
+                .ok_or_else(|| io::Error::from(ErrorKind::NotFound))
+        };
+        let read_file = |path: &Path| files.get(path).cloned();
+        let ignores = |command: &str, token: &str| command == "build" && token == "--quiet";
+        workspace_model(
+            &|_| None,
+            Path::new(WS),
+            &read_bytes,
+            &read_file,
+            &[],
+            Scope::new(options, &ignores),
+        )
+        .sections
+    };
+    let named = ["--config".to_owned(), "openbsd".to_owned()];
+    for (name, added, options, same) in [
+        (
+            "an ignored flag",
+            "build --quiet\n".to_owned(),
+            &[][..],
+            true,
+        ),
+        (
+            "an ignored flag of another command",
+            "test --quiet\n".to_owned(),
+            &[],
+            false,
+        ),
+        (
+            "an ignored flag beside a read one",
+            "build --quiet --b\n".to_owned(),
+            &[],
+            false,
+        ),
+        (
+            "another OS's config",
+            "build:openbsd --b\n".to_owned(),
+            &[],
+            true,
+        ),
+        (
+            "another OS's config the run names",
+            "build:openbsd --b\n".to_owned(),
+            &named,
+            false,
+        ),
+        (
+            "this OS's config",
+            format!("build:{host} --b\n"),
+            &[],
+            false,
+        ),
+        (
+            "a config that is not an OS",
+            "build:ci --b\n".to_owned(),
+            &[],
+            false,
+        ),
+    ] {
+        let edited = format!("{base}{added}");
+        let (before, after) = (modelled(base, options), modelled(&edited, options));
+        assert!(before.is_some() && after.is_some(), "{name}");
+        assert_eq!(before == after, same, "{name}");
     }
 }
 

@@ -80,9 +80,22 @@ With `--noremote_upload_local_results`, the default in `dx worktree` slots, dx r
 | A lock or extension input that changes no external repo | `//...`. |
 | A changed repo that a toolchain registered by the root `MODULE.bazel` comes from: the repo of the `toolchain` target or of its implementation, another repo of the same module extension, the module that defines that extension, or the repo that defines their repository rule | The targets that use the toolchain's type or the `toolchain_type` an `alias` type resolves to, plus reverse dependencies. When those targets reach a `toolchain` target in the workspace, also the targets that use its type. `//...` when Bazel cannot list the registered toolchains. |
 | A changed `register_toolchains` or `register_execution_platforms` call, a changed repo of the module or root module extension a registered execution platform comes from, or a removed repo that is not part of a hub | `//...`. |
-| The root `.bazelrc` or a file it imports, `.bazelversion`, `.bazeliskrc`, `.bazelignore`, `REPO.bazel`, `dx.toml`, or a file under `.dx` other than `.dx/local` | `//...`. |
+| The root `.bazelrc` or a file it imports, `.bazelversion`, `.bazeliskrc`, `.bazelignore`, `REPO.bazel`, `dx.toml`, or a file under `.dx` other than `.dx/local` | `//...`, except for the bazelrc edits below. |
 | A nested `MODULE.bazel` or `MODULE.bazel.lock`, a `*.MODULE.bazel` the root does not include, or a `.bazelrc*` file the root `.bazelrc` does not import | Nothing, unless a target uses it as an input. |
 | A file under a `local_path_override` path outside the workspace | `//...`. |
+
+A bazelrc edit selects nothing when each line it adds or removes sets only flags of these kinds:
+
+- A flag that only places or sizes a cache, such as `--disk_cache`, `--repository_cache`, `--repo_contents_cache_gc_max_size` or `--experimental_disk_cache_gc_max_size`.
+- A flag that only connects to the remote cache, such as `--remote_cache`, `--remote_timeout`, `--remote_retries` or `--remote_upload_local_results`.
+- A credential flag, such as `--credential_helper`, `--google_credentials` or `--tls_client_certificate`.
+- A flag that only reports or logs, such as `--bes_backend`, `--build_event_binary_file`, `--build_metadata`, `--execution_log_compact_file`, `--profile`, `--color` or `--show_progress`.
+- A flag that only sets parallelism or local resources: `--jobs`, `--keep_going`, `--local_resources` or `--experimental_total_worker_memory_limit_mb`.
+- `startup --host_jvm_args=` with a heap size (`-Xmx`, `-Xms`, `-Xmn`, `-Xss`), a heap ratio or trim interval such as `-XX:MaxRAMPercentage=50`, or a garbage collector or object header switch such as `-XX:+UseG1GC`.
+
+A line also selects nothing when it sits under another OS's platform config, such as `build:windows` on Linux, that no `--config` names, or under `coverage` for a run without coverage.
+
+Any other flag runs everything, including remote execution flags such as `--remote_executor`, `--remote_default_exec_properties`, `--remote_header` or `--remote_local_fallback`, any other `-X` or `-XX:` JVM option, and any flag dx does not know to be one of these kinds.
 
 ### Output
 

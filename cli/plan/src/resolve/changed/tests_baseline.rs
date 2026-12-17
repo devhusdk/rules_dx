@@ -1,6 +1,6 @@
 use super::baseline::{
-    self, Baseline, BaselineStore as _, Comparison, LocalBaselineStore, ModuleState, RcState,
-    baseline_id, baseline_key,
+    self, Baseline, BaselineStore as _, Comparison, LocalBaselineStore, ModuleState, RcScope,
+    RcState, baseline_id, baseline_key,
 };
 use super::repo_digest::{RepoDigests, repo_digests};
 use super::workspace_inputs::ModuleInputCache;
@@ -52,7 +52,14 @@ fn head_state(
     previous: Option<&Baseline>,
 ) -> Result<Baseline, dx_error::DxError> {
     let inputs = ModuleInputCache::new(workspace);
-    baseline::head_state(workspace, runner, startup_options, previous, &inputs)
+    baseline::head_state(
+        workspace,
+        runner,
+        startup_options,
+        previous,
+        &inputs,
+        RcScope::default(),
+    )
 }
 
 fn compare(base: &Baseline, head: &Baseline, workspace: &Path) -> Comparison {
@@ -80,6 +87,7 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
         config: "c".to_owned(),
         outside: BTreeMap::from([("../shared".to_owned(), "d".to_owned())]),
         rc: RcState {
+            coverage: Some("v".to_owned()),
             files: BTreeMap::from([(".bazelrc".to_owned(), "f".to_owned())]),
             model: Some("m".to_owned()),
             options: BTreeMap::from([("build".to_owned(), "o".to_owned())]),
@@ -644,5 +652,251 @@ fn an_rc_edit_runs_everything_only_when_bazel_or_dx_reads_other_flags() {
         )
         .expect("resolves");
         assert_eq!(selection.targets, strings(targets), "{name}");
+    }
+}
+
+#[test]
+fn a_preset_edit_runs_everything_only_when_it_can_change_what_the_run_computes() {
+    let preset = "build --p\nstartup --s\ncoverage:ci --c\nbuild:release --config=freebsd\n";
+    let host = std::env::consts::OS;
+    let ci = strings(&["--config=ci"]);
+    let openbsd = strings(&["--config=openbsd"]);
+    let widened = &[".dx config changed"][..];
+    for (name, added, options, (saved_with, run_with), full_run) in [
+        (
+            "the cache sizes",
+            "common --repo_contents_cache_gc_max_size=40G\ncommon --experimental_disk_cache_gc_max_size=20G\n".to_owned(),
+            &[][..],
+            (false, false),
+            &[][..],
+        ),
+        (
+            "the job count, remote timeout and credential helper",
+            "common --jobs=8 --remote_timeout=60s\ncommon:ci --credential_helper=cache.example=%workspace%/helper.sh\n".to_owned(),
+            &ci,
+            (false, false),
+            &[],
+        ),
+        (
+            "the Bazel server heap and its native heap trimming",
+            "startup --host_jvm_args=-Xmx8g\nstartup --host_jvm_args=-XX:TrimNativeHeapInterval=10000\n".to_owned(),
+            &[],
+            (false, false),
+            &[],
+        ),
+        (
+            "a flag of another host's platform config",
+            "build:openbsd --f\ntest:openbsd --g\nstartup:openbsd --h\n".to_owned(),
+            &[],
+            (false, false),
+            &[],
+        ),
+        (
+            "a coverage flag, for runs without coverage",
+            "coverage:ci --d\n".to_owned(),
+            &ci,
+            (false, false),
+            &[],
+        ),
+        (
+            "a coverage flag, for a run without coverage on what a coverage run saved",
+            "coverage:ci --d\n".to_owned(),
+            &ci,
+            (true, false),
+            &[],
+        ),
+        (
+            "a coverage flag, for runs with coverage",
+            "coverage:ci --d\n".to_owned(),
+            &ci,
+            (true, true),
+            widened,
+        ),
+        (
+            "a flag of this host's platform config",
+            format!("build:{host} --f\n"),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "a flag of another host's platform config that the run names",
+            "build:openbsd --f\n".to_owned(),
+            &openbsd,
+            (false, false),
+            widened,
+        ),
+        (
+            "a flag of another host's platform config that an rc line names",
+            "build:freebsd --f\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "a startup flag that is not heap tuning",
+            "startup --host_jvm_args=-Dfile.encoding=UTF-8\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "a cache flag beside a build flag",
+            "common --jobs=8 --q\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "a cache flag with its value in the next word",
+            "common --jobs 8\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "the remote execution image",
+            "common:ci --remote_default_exec_properties=container-image=docker://img\n".to_owned(),
+            &ci,
+            (false, false),
+            widened,
+        ),
+        (
+            "the remote executor",
+            "common --remote_executor=grpcs://exec.example\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "negated cache upload and kept-going flags",
+            "common --noremote_upload_local_results --nokeep_going\n".to_owned(),
+            &[],
+            (false, false),
+            &[],
+        ),
+        (
+            "the JVM's initial heap and object headers",
+            "startup --host_jvm_args=-Xms512m\nstartup --host_jvm_args=-XX:+UseCompactObjectHeaders\n".to_owned(),
+            &[],
+            (false, false),
+            &[],
+        ),
+        (
+            "the remote scrubbing config",
+            "common --experimental_remote_scrubbing_config=tools/scrub.cfg\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "a remote execution header",
+            "common --remote_exec_header=x-pool=large\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "a remote header",
+            "common --remote_header=x-pool=large\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "the remote local fallback",
+            "common --remote_local_fallback\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "the remote local fallback strategy",
+            "common --remote_local_fallback_strategy=sandboxed\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "marking remote tool inputs",
+            "common --experimental_remote_mark_tool_inputs\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "a flag nobody classified",
+            "common --sandbox_base=/dev/shm\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "a JVM options file",
+            "startup --host_jvm_args=-XX:VMOptionsFile=tools/jvm.opts\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "a JVM option that is not heap tuning",
+            "startup --host_jvm_args=-XX:+UnlockDiagnosticVMOptions\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "a heap size that is not a size",
+            "startup --host_jvm_args=-Xmx8g:x\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "a test flag",
+            "test --test_timeout=5\n".to_owned(),
+            &[],
+            (false, false),
+            widened,
+        ),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-baseline-rc-noise-");
+        let root = scratch.path();
+        write(root, "pkg/BUILD.bazel", "").unwrap();
+        write(root, ".bazelrc", "try-import %workspace%/.dx/bazelrc\n").unwrap();
+        write(root, ".dx/bazelrc", preset).unwrap();
+        let inputs = ModuleInputCache::new(root);
+        let seed = Baseline {
+            table: table(root),
+            ..state(&[(HUB, "1")])
+        };
+        let saved = RcScope::new(options, saved_with);
+        let base = baseline::head_state(root, &NeverQuery, &[], Some(&seed), &inputs, saved)
+            .expect("base");
+        write(root, ".dx/bazelrc", &format!("{preset}{added}")).unwrap();
+        let run = RcScope::new(options, run_with);
+        let head = baseline::head_state(root, &NeverQuery, &[], Some(&base), &inputs, run)
+            .expect("head");
+        let comparison = compare(&base, &head, root);
+        assert_eq!(comparison.full_run, strings(full_run), "{name}");
+        if !full_run.is_empty() {
+            continue;
+        }
+        let changed: BTreeSet<&str> = comparison
+            .changes
+            .iter()
+            .map(|change| change.path.as_str())
+            .collect();
+        assert_eq!(changed, BTreeSet::from([".dx/bazelrc"]), "{name}");
+        let selection = super::affected::resolve_affected(
+            &comparison,
+            &NeverQuery,
+            &[],
+            &[],
+            Some(&base),
+            &inputs,
+        )
+        .expect("resolves");
+        assert_eq!(selection.targets, Vec::<String>::new(), "{name}");
     }
 }

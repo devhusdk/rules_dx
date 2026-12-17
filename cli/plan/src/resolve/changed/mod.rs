@@ -43,8 +43,8 @@ mod workspace_inputs;
 
 pub use self::affected::resolve_affected;
 pub use self::baseline::{
-    Baseline, BaselineStore, Comparison, LocalBaselineStore, ModuleState, RcState, baseline_id,
-    baseline_key, compare, head_state,
+    Baseline, BaselineStore, Comparison, LocalBaselineStore, ModuleState, RcScope, RcState,
+    baseline_id, baseline_key, compare, head_state,
 };
 pub(crate) use self::git::common_git_dir;
 pub use self::git::{git_exit_detail, merge_base, missing_base_shallow_error, shallow_clone};

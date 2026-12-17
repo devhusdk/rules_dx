@@ -26,6 +26,85 @@ const VERSION: u8 = 3;
 const REGISTRATIONS: [&str; 2] = ["register_toolchains", "register_execution_platforms"];
 const MODULE_HEAD: &str = "module_head";
 const BAZEL_VERSION: &str = ".bazelversion";
+const COVERAGE: &str = "coverage";
+const JVM_SIZES: [&str; 4] = ["-Xmn", "-Xms", "-Xmx", "-Xss"];
+const JVM_SIZE_UNITS: [char; 6] = ['G', 'K', 'M', 'g', 'k', 'm'];
+const JVM_RATIOS: [&str; 5] = [
+    "-XX:InitialRAMPercentage=",
+    "-XX:MaxHeapFreeRatio=",
+    "-XX:MaxRAMPercentage=",
+    "-XX:MinHeapFreeRatio=",
+    "-XX:TrimNativeHeapInterval=",
+];
+const JVM_SWITCHES: [&str; 6] = [
+    "-XX:+UseCompactObjectHeaders",
+    "-XX:+UseG1GC",
+    "-XX:+UseParallelGC",
+    "-XX:+UseSerialGC",
+    "-XX:+UseZGC",
+    "-XX:-UseCompactObjectHeaders",
+];
+const NEUTRAL_FLAGS: [&str; 59] = [
+    "announce_rc",
+    "bes_backend",
+    "bes_instance_name",
+    "bes_results_url",
+    "bes_timeout",
+    "bes_upload_mode",
+    "build_event_binary_file",
+    "build_event_json_file",
+    "build_event_text_file",
+    "build_metadata",
+    "color",
+    "credential_helper",
+    "credential_helper_cache_duration",
+    "credential_helper_timeout",
+    "curses",
+    "disk_cache",
+    "execution_log_binary_file",
+    "execution_log_compact_file",
+    "execution_log_json_file",
+    "experimental_action_cache_gc_max_age",
+    "experimental_disk_cache_gc_idle_delay",
+    "experimental_disk_cache_gc_max_age",
+    "experimental_disk_cache_gc_max_size",
+    "experimental_profile_include_primary_output",
+    "experimental_profile_include_target_label",
+    "experimental_repository_cache_gc_idle_delay",
+    "experimental_repository_cache_gc_max_age",
+    "experimental_repository_cache_gc_max_size",
+    "experimental_total_worker_memory_limit_mb",
+    "generate_json_trace_profile",
+    "google_credentials",
+    "google_default_credentials",
+    "jobs",
+    "keep_going",
+    "local_resources",
+    "profile",
+    "remote_cache",
+    "remote_cache_compression",
+    "remote_max_connections",
+    "remote_retries",
+    "remote_timeout",
+    "remote_upload_local_results",
+    "repo_contents_cache",
+    "repo_contents_cache_gc_idle_delay",
+    "repo_contents_cache_gc_keep_recent",
+    "repo_contents_cache_gc_max_age",
+    "repo_contents_cache_gc_max_size",
+    "repo_contents_cache_gc_min_free_space",
+    "repository_cache",
+    "show_progress",
+    "show_progress_rate_limit",
+    "show_timestamps",
+    "slim_profile",
+    "tls_certificate",
+    "tls_client_certificate",
+    "tls_client_key",
+    "ui_actions_shown",
+    "ui_event_filters",
+    "verbose_failures",
+];
 
 pub trait BaselineStore {
     fn load(&self, key: &str) -> Result<Option<Vec<u8>>, dx_error::DxError>;
@@ -84,10 +163,30 @@ pub struct ModuleState {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RcState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<String>,
     pub files: BTreeMap<String, String>,
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub options: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RcScope<'scope> {
+    pub bazel_options: &'scope [String],
+    pub coverage: bool,
+}
+
+impl<'scope> RcScope<'scope> {
+    #[inline]
+    #[must_use]
+    pub const fn new(bazel_options: &'scope [String], coverage: bool) -> Self {
+        Self {
+            bazel_options,
+            coverage,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -209,6 +308,7 @@ pub fn head_state(
     startup_options: &[String],
     previous: Option<&Baseline>,
     module_inputs: &ModuleInputCache,
+    rc_scope: RcScope<'_>,
 ) -> Result<Baseline, dx_error::DxError> {
     let table = digest_table::scan(workspace)
         .map_err(|error| dx_error::DxError::infra(format!("cannot digest the tree: {error}")))?;
@@ -231,7 +331,7 @@ pub fn head_state(
             module
         }
     };
-    let rc = rc_state(workspace, startup_options);
+    let rc = rc_state(workspace, startup_options, rc_scope);
     Ok(Baseline {
         builds: build_files(workspace, &table, previous),
         config: config_digest(workspace, &rc)?,
@@ -318,7 +418,9 @@ pub fn compare(
 ) -> Comparison {
     let diff = digest_table::diff(&base.table, &head.table);
     let mut full_run = Vec::new();
-    let rc_same = head.rc.model.is_some() && base.rc.model == head.rc.model;
+    let rc_same = head.rc.model.is_some()
+        && base.rc.model == head.rc.model
+        && (head.rc.coverage.is_none() || base.rc.coverage == head.rc.coverage);
     let config_changed = format!("{} config changed", dx_path::state::DX_DIR);
     if base.config != head.config {
         full_run.push(config_changed.clone());
@@ -632,7 +734,7 @@ fn is_config_file(path: &str) -> bool {
     inside(dx_path::state::DX_DIR) && !inside(dx_path::state::LOCAL_DIR)
 }
 
-fn rc_state(workspace: &Path, startup_options: &[String]) -> RcState {
+fn rc_state(workspace: &Path, startup_options: &[String], scope: RcScope<'_>) -> RcState {
     let env_get = |name: &str| std::env::var(name).ok();
     let read_bytes = |path: &Path| fs::read(path);
     let found = dx_process::rc::model::workspace_model(
@@ -641,6 +743,7 @@ fn rc_state(workspace: &Path, startup_options: &[String]) -> RcState {
         &read_bytes,
         &dx_process::rc::read_file,
         startup_options,
+        dx_process::rc::model::Scope::new(scope.bazel_options, &changes_no_result),
     );
     let files = found
         .files
@@ -653,22 +756,68 @@ fn rc_state(workspace: &Path, startup_options: &[String]) -> RcState {
             ))
         })
         .collect();
-    let model = found.sections.map(|sections| {
-        let mut fields = dx_digest::Fields::new();
-        for (command, entries) in &sections {
-            fields.field(command.as_bytes());
-            fields.field(&(entries.len() as u64).to_le_bytes());
-            for entry in entries {
-                fields.field(entry.as_bytes());
+    let digest = |coverage: bool| {
+        found.sections.as_ref().map(|sections| {
+            let mut fields = dx_digest::Fields::new();
+            for (command, entries) in sections
+                .iter()
+                .filter(|(header, _)| configures_coverage(header) == coverage)
+            {
+                fields.field(command.as_bytes());
+                fields.field(&(entries.len() as u64).to_le_bytes());
+                for entry in entries {
+                    fields.field(entry.as_bytes());
+                }
             }
-        }
-        dx_digest::to_hex(&fields.blake3())
-    });
+            dx_digest::to_hex(&fields.blake3())
+        })
+    };
     RcState {
+        coverage: digest(true).filter(|_| scope.coverage),
         files,
-        model,
+        model: digest(false),
         options: BTreeMap::new(),
     }
+}
+
+fn configures_coverage(header: &str) -> bool {
+    header
+        .rsplit(' ')
+        .next()
+        .and_then(|section| section.split(':').next())
+        == Some(COVERAGE)
+}
+
+fn changes_no_result(command: &str, token: &str) -> bool {
+    let Some(flag) = token.strip_prefix("--") else {
+        return false;
+    };
+    if command == "startup" {
+        return flag
+            .strip_prefix("host_jvm_args=")
+            .is_some_and(tunes_the_jvm_heap);
+    }
+    let name = flag.split_once('=').map_or(flag, |(name, _)| name);
+    let bare = name.strip_prefix("no").unwrap_or(name);
+    NEUTRAL_FLAGS.contains(&name) || NEUTRAL_FLAGS.contains(&bare)
+}
+
+fn tunes_the_jvm_heap(argument: &str) -> bool {
+    let sized = JVM_SIZES.iter().any(|prefix| {
+        argument.strip_prefix(prefix).is_some_and(|size| {
+            let digits = size.strip_suffix(JVM_SIZE_UNITS).unwrap_or(size);
+            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+        })
+    });
+    let ratio = JVM_RATIOS.iter().any(|prefix| {
+        argument.strip_prefix(prefix).is_some_and(|value| {
+            !value.is_empty()
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || byte == b'.')
+        })
+    });
+    sized || ratio || JVM_SWITCHES.contains(&argument)
 }
 
 fn options_changed(base: &RcState, head: &RcState) -> Option<String> {

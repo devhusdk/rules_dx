@@ -120,7 +120,7 @@ fn summary_analyzer_behavior(
             "/sums/meta.sum",
         ]
     );
-    assert_eq!([at(5), at(7)], ["--json", "--"]);
+    assert_eq!([at(5), at(7), at(8)], ["--json", "--no-plugins", "--"]);
     let file = last_file(argv);
     if std::fs::read_to_string(&file)?.contains("refused") {
         return Ok(ChildOutput {
@@ -129,7 +129,7 @@ fn summary_analyzer_behavior(
             stderr: b"analyzer refused the project".to_vec(),
         });
     }
-    let (code, report) = dart_report(at(8), &file);
+    let (code, report) = dart_report(at(9), &file);
     std::fs::write(at(6), report)?;
     Ok(ChildOutput {
         code: Some(code),
@@ -152,7 +152,11 @@ pub(super) fn dart_analyzes_against_its_summaries_and_reads_the_json_report() {
     assert_eq!(types.len(), 1);
     assert_eq!(types[0].rule_id, "invalid_assignment");
     assert_eq!(types[0].path, "a.dart");
-    let _unused = run("lint", "badoptions\n").unwrap_err();
+    let options = run("lint", "badoptions\n").unwrap_err().to_string();
+    assert!(
+        options.contains("analysis_options.yaml is unusable: undefined_lint"),
+        "{options}"
+    );
     let refused = run("typecheck", "refused\n").unwrap_err().to_string();
     assert!(
         refused.contains("exit Some(4)") && refused.contains("analyzer refused the project"),

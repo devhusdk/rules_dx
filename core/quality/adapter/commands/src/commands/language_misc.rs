@@ -337,6 +337,7 @@ pub fn dart_summary_analyze(
         OsString::from(format!("@{}", summaries.display())),
         OsString::from("--json"),
         report.as_os_str().to_owned(),
+        OsString::from("--no-plugins"),
         OsString::from("--"),
         options.as_os_str().to_owned(),
     ];

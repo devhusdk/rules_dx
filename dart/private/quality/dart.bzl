@@ -131,8 +131,6 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
         dart_info = _dart_info(target, what)
         summaries = _dart_summaries(ctx, dart_info)
         if summaries == None:
-            # The transitive sources go to the runner as a lazily written list, so
-            # each target in a deep Dart graph no longer flattens its whole closure.
             resolve_lists.append(real_resolve_list(dart_info.transitive_srcs, map_each = _dart_src_line))
             embedders = [f for f in dart_info.transitive_resources.to_list() if f.basename == "_embedder.yaml"]
         else:

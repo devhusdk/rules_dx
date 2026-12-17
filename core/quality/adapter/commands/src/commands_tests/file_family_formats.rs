@@ -485,6 +485,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part8() {
             "@/scratch/.dx-dart-summaries",
             "--json",
             "/scratch/.dx-dart-report.json",
+            "--no-plugins",
             "--",
             "/scratch/analysis_options.yaml",
             "/scratch/lib/a.dart",

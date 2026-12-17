@@ -8,7 +8,7 @@ pub const UPSTREAM_TARGET: &str = "//patches:upstream";
 
 pub const README: &str = "patches/README.md";
 
-pub const README_TARGET: &str = "//patches:update_readme";
+pub const GENERATED_TARGET: &str = "//patches:update_generated";
 
 pub const USERS: &str = "patches/users.bzl";
 

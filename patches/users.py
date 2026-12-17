@@ -1,4 +1,4 @@
-"""Writes the Rust source that embeds the patches dx generate gives consumers."""
+"""Writes the patches dx generate gives consumers as Starlark data."""
 
 import argparse
 import ast
@@ -189,67 +189,42 @@ def plan(
     return out
 
 
-def rust(
-    modules: Iterable[PlannedModule],
-    copies: str,
-    go_version: str,
-    go_sdks: Iterable[str],
-) -> str:
-    """Return the Rust source for the planned modules."""
-    rows = []
+def bzl(modules: Iterable[PlannedModule]) -> str:
+    """Return the .bzl that holds the planned modules."""
+    rows: list[dict[str, Value]] = []
     for name, version, strip, opt_in, labels in modules:
-        patches = ", ".join(
-            f"Patch {{ file: {json.dumps(file)}, "
-            f"text: include_str!({json.dumps(f'{copies}/{package}/{file}')}) }}"
-            for package, file in labels
-        )
-        rows.append(
-            f"Module {{ name: {json.dumps(name)}, "
-            f"opt_in: {'true' if opt_in else 'false'}, patch_strip: {strip}, "
-            f"patches: &[{patches}], version: {json.dumps(version)} }}"
-        )
-    sdks = ", ".join(
-        "(" + ", ".join(json.dumps(part) for part in sdk.split(",")) + ")"
-        for sdk in go_sdks
-    )
+        row: dict[str, Value] = {"name": name}
+        if opt_in:
+            row["opt_in"] = True
+        if strip:
+            row["patch_strip"] = strip
+        row["patches"] = [f"{package}/{file}" for package, file in labels]
+        row["version"] = version
+        rows.append(row)
     return "\n".join(
         [
-            f"pub const MODULES: &[Module] = &[{', '.join(rows)}];",
+            (
+                '"""Generated from MODULE.bazel and patches/users.bzl by '
+                "//patches:shipped_generated; "
+                'refresh with `bazel run //patches:update_generated`."""'
+            ),
             "",
-            f"pub const GO_SDK_VERSION: &str = {json.dumps(go_version)};",
+            'visibility("private")',
             "",
-            f"pub const GO_SDKS: &[(&str, &str, &str)] = &[{sdks}];",
-            "",
-            "#[derive(Clone, Copy, Debug)]",
-            "pub struct Patch {",
-            "    pub file: &'static str,",
-            "    pub text: &'static str,",
-            "}",
-            "",
-            "#[derive(Clone, Copy, Debug)]",
-            "pub struct Module {",
-            "    pub name: &'static str,",
-            "    pub opt_in: bool,",
-            "    pub patch_strip: u32,",
-            "    pub patches: &'static [Patch],",
-            "    pub version: &'static str,",
-            "}",
+            f'SHIPPED = json.decode("""{json.dumps(rows, indent=2)}""")',
             "",
         ]
     )
 
 
 def main(argv: Sequence[str]) -> None:
-    """Read MODULE.bazel and writes the Rust source."""
+    """Read MODULE.bazel and write the .bzl."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--module", required=True)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--copies", required=True)
     parser.add_argument("--user", action="append", default=[])
     parser.add_argument("--root-only", action="append", default=[])
     parser.add_argument("--consumer-only", action="append", default=[])
-    parser.add_argument("--go-version", required=True)
-    parser.add_argument("--go-sdk", action="append", default=[])
     args = parser.parse_args(argv[1:])
     module_text = Path(args.module).read_text(encoding="utf-8")
     root_only = {
@@ -262,7 +237,7 @@ def main(argv: Sequence[str]) -> None:
     ]
     modules = plan(module_text, set(args.user), root_only, consumer_only)
     with Path(args.out).open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write(rust(modules, args.copies, args.go_version, args.go_sdk))
+        handle.write(bzl(modules))
 
 
 if __name__ == "__main__":

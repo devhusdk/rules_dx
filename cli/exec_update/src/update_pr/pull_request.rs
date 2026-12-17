@@ -178,7 +178,7 @@ pub(super) fn apply_updates(
         .iter()
         .any(|item| patches.patched(&item.candidate))
     {
-        step(&["run".to_owned(), patch_fix::README_TARGET.to_owned()])?;
+        step(&["run".to_owned(), patch_fix::GENERATED_TARGET.to_owned()])?;
     }
     step(&["check".to_owned()])?;
     Ok(())

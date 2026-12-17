@@ -1,5 +1,6 @@
 """Tests for users."""
 
+import json
 import os
 import re
 from pathlib import Path
@@ -260,35 +261,26 @@ class TestUsers:
             == []
         )
 
-    def test_rust(self) -> None:
-        """Check rust."""
-        text = users.rust(
-            [("foo", "2.0", 1, False, [("foo", "a.patch")])],
-            "copies",
-            "1.0",
-            ["linux_amd64,go.tgz,abc"],
+    def test_bzl_holds_only_non_default_keys(self) -> None:
+        """Check bzl writes each module and leaves out default keys."""
+        text = users.bzl(
+            [
+                ("foo", "2.0", 1, False, [("foo", "a.patch")]),
+                ("bar", "3.0", 0, True, [("bar", "c.patch")]),
+            ]
         )
-        assert (
-            'Module { name: "foo", opt_in: false, patch_strip: 1, '
-            'patches: &[Patch { file: "a.patch", '
-            'text: include_str!("copies/foo/a.patch") }], version: "2.0" }' in text
-        )
-        assert '("linux_amd64", "go.tgz", "abc")' in text
-        assert "copies//" not in text
-
-    def test_rust_declares_struct_fields_alphabetically(self) -> None:
-        """Check the generated structs keep their fields alphabetical."""
-        text = users.rust([], "copies", "1.0", [])
-        for struct in ("Patch", "Module"):
-            body = text.split(f"pub struct {struct} {{")[1].split("}")[0]
-            names = re.findall(r"pub (\w+):", body)
-            assert names == sorted(names)
-
-    def test_rust_places_consts_before_types(self) -> None:
-        """Check rust places consts before types."""
-        text = users.rust([], "copies", "1.0", [])
-        consts = [
-            text.index(name) for name in ("pub const MODULES", "pub const GO_SDKS")
+        rows = json.loads(text.split('json.decode("""')[1].split('""")')[0])
+        assert rows == [
+            {
+                "name": "foo",
+                "patch_strip": 1,
+                "patches": ["foo/a.patch"],
+                "version": "2.0",
+            },
+            {
+                "name": "bar",
+                "opt_in": True,
+                "patches": ["bar/c.patch"],
+                "version": "3.0",
+            },
         ]
-        types = [text.index(name) for name in ("pub struct Patch", "pub struct Module")]
-        assert max(consts) < min(types)

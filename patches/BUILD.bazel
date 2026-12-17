@@ -4,7 +4,7 @@ load("@rules_dx//python:defs.bzl", "python_test")
 load("@rules_py//py:defs.bzl", "py_binary")
 load("//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load(":users.bzl", "USER_MODULES", "user_patches_rs")
+load(":users.bzl", "USER_MODULES", "user_patches_data", "user_patches_rs")
 
 # gazelle:resolve python pytest @dx_quality_pypi//pytest
 
@@ -146,9 +146,14 @@ genrule(
     tools = [":render"],
 )
 
+user_patches_data(name = "shipped_generated")
+
 write_source_files(
-    name = "update_readme",
-    files = {"README.md": ":readme_generated"},
+    name = "update_generated",
+    files = {
+        "README.md": ":readme_generated",
+        "shipped.bzl": ":shipped_generated",
+    },
 )
 
 user_patches_rs(name = "user_patches_rs")
@@ -179,6 +184,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "users.bzl",
+        "shipped.bzl",
     ],
     tags = ["corpus"],
 )

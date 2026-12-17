@@ -1,0 +1,274 @@
+Upstream: none (rules_dx only: goes with runtime_exec_configuration.patch and is dropped with it)
+The runtime exec rule reads the consumer cpu and libc through select() and records the matching @llvm//platforms label when the other LLVM constraints are the defaults, so consumer platforms with the same constraints share one runtime configuration.
+
+--- a/toolchain/runtimes/BUILD.bazel
++++ b/toolchain/runtimes/BUILD.bazel
+@@ -1,6 +1,7 @@
+ load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+ load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+ load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
++load(":runtime_configuration.bzl", "consumer_target_settings")
+ 
+ # gazelle:exclude cc_unsanitized_library.bzl
+ 
+@@ -18,6 +19,8 @@
+     visibility = ["//visibility:private"],
+ )
+ 
++consumer_target_settings()
++
+ cc_args_list(
+     name = "linker",
+     # Intermediate runtime links use LLD even for component targets. Component
+@@ -402,6 +405,9 @@
+     visibility = ["//visibility:public"],
+     deps = [
+         "//config:defs",
++        "//constraints/cxxstdlib:cxxstdlib_versions",
++        "//constraints/libc:libc_versions",
++        "//platforms:common",
+         "@rules_cc//cc/common:cc_info",
+         "@rules_cc//cc/common:cc_shared_library_info",
+     ],
+--- a/toolchain/runtimes/runtime_configuration.bzl
++++ b/toolchain/runtimes/runtime_configuration.bzl
+@@ -3,6 +3,9 @@
+ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+ load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
+ load("//config:defs.bzl", "SANITIZERS")
++load("//constraints/cxxstdlib:cxxstdlib_versions.bzl", "DEFAULT_CXXSTDLIB")
++load("//constraints/libc:libc_versions.bzl", "DEFAULT_LIBC", "LIBCS", "default_libc", "glibc_supported")
++load("//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS")
+ load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "runtime_reset_transition_settings")
+ 
+ _CONSUMER = "//toolchain/runtimes:consumer"
+@@ -34,13 +37,48 @@
+         return str(host_platform)
+     return str(Label("@platforms//host"))
+ 
++_LLVM_DEFAULT_CONSTRAINTS = [
++    "//constraints/cxxstdlib:" + DEFAULT_CXXSTDLIB,
++    "//constraints/fpu:neon",
++    "//constraints/kernel/linux:unconstrained",
++    "//constraints/pie:unset",
++    "//constraints/wasi:p1",
++    "//constraints/windows/abi:unconstrained",
++    "//constraints/windows/crt:ucrt",
++]
++
++def consumer_target_settings():
++    """Declares `consumer_<os>_<cpu>`, matching a platform of that libc-aware target whose other LLVM constraints are the defaults."""
++    for target_os, target_cpu in LIBC_SUPPORTED_TARGETS:
++        native.config_setting(
++            name = "consumer_{}_{}".format(target_os, target_cpu),
++            constraint_values = [
++                "@platforms//cpu:" + target_cpu,
++                "@platforms//os:" + target_os,
++            ] + _LLVM_DEFAULT_CONSTRAINTS,
++            visibility = ["//visibility:public"],
++        )
++
++def _canonical_platform(target, libc):
++    if not target or not libc:
++        return None
++    target_os, _, target_cpu = target.partition("_")
++    if libc == "unconstrained":
++        if default_libc(target_os, target_cpu) != DEFAULT_LIBC:
++            return None
++        libc = DEFAULT_LIBC
++    if libc.startswith("gnu.") and not glibc_supported(target_cpu, libc[4:]):
++        return None
++    return str(Label("//platforms:{}_{}".format(target, libc)))
++
+ def _record_consumer_impl(settings, attr):
+     host_platform = settings[_HOST_PLATFORM]
++    canonical_platform = _canonical_platform(attr.consumer_target, attr.consumer_libc)
+     # The runtime resets these anyway, so its wrappers need not split on them.
+     result = runtime_reset_transition_settings() | {_CONSUMER: json.encode({
+         "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if attr.consumer_os == "macos" and settings[_MACOS_MINIMUM_OS] != None else None,
+         "msvc_crt": [feature for feature in settings[_FEATURES] if feature in _MSVC_CRT_FEATURES] if attr.consumer_os == "windows" else [],
+-        "platforms": [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
++        "platforms": [canonical_platform] if canonical_platform else [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
+     })}
+ 
+     selected = _HOST_SANITIZER_SETTINGS if settings[_IS_EXEC] else _SANITIZER_SETTINGS
+@@ -104,7 +142,9 @@
+     cfg = _record_consumer,
+     attrs = {
+         "actual": attr.label(cfg = "exec", mandatory = True),
++        "consumer_libc": attr.string(doc = "The libc constraint of the consumer platform, else empty."),
+         "consumer_os": attr.string(doc = "The consumer OS when it reads the macOS minimum or the MSVC CRT, else empty."),
++        "consumer_target": attr.string(doc = "The `<os>_<cpu>` of the consumer platform when its other LLVM constraints are the defaults, else empty."),
+     },
+ )
+ 
+@@ -153,6 +193,18 @@
+             "@platforms//os:windows": "windows",
+             "//conditions:default": "",
+         }),
++        consumer_libc = select({
++            Label("//constraints/libc:" + libc): libc
++            for libc in LIBCS + ["unconstrained"]
++        } | {
++            "//conditions:default": "",
++        }),
++        consumer_target = select({
++            Label("//toolchain/runtimes:consumer_{}_{}".format(target_os, target_cpu)): "{}_{}".format(target_os, target_cpu)
++            for target_os, target_cpu in LIBC_SUPPORTED_TARGETS
++        } | {
++            "//conditions:default": "",
++        }),
+         visibility = visibility,
+         tags = tags,
+         testonly = testonly,
+--- a/tests/runtime_consumers/BUILD.bazel
++++ b/tests/runtime_consumers/BUILD.bazel
+@@ -1,6 +1,7 @@
+ load(
+     ":runtime_consumers_test.bzl",
+     "consumer_roots",
++    "platform_roots",
+     "runtime_bin_dir_probe",
+     "runtime_consumers_test",
+     "runtime_crt_probe",
+@@ -9,6 +10,8 @@
+     "runtime_msvc_crt_test",
+     "runtime_other_os_crt_test",
+     "runtime_other_os_macos_minimum_os_test",
++    "runtime_platform_distinct_test",
++    "runtime_platform_shared_test",
+ )
+ 
+ runtime_bin_dir_probe(name = "runtime_probe")
+@@ -56,3 +59,74 @@
+     name = "runtime_other_os_macos_minimum_os_test",
+     target_under_test = ":macos_minimum_os_probe",
+ )
++
++platform(
++    name = "linux_x86_64_os_cpu",
++    constraint_values = [
++        "@platforms//cpu:x86_64",
++        "@platforms//os:linux",
++    ],
++)
++
++platform(
++    name = "linux_x86_64_libcxx",
++    constraint_values = [
++        "@platforms//cpu:x86_64",
++        "@platforms//os:linux",
++        "//constraints/cxxstdlib:libcxx",
++    ],
++)
++
++platform(
++    name = "linux_x86_64_pie",
++    constraint_values = [
++        "@platforms//cpu:x86_64",
++        "@platforms//os:linux",
++        "//constraints/pie:on",
++    ],
++)
++
++platform(
++    name = "linux_riscv64_os_cpu",
++    constraint_values = [
++        "@platforms//cpu:riscv64",
++        "@platforms//os:linux",
++    ],
++)
++
++platform_roots(
++    name = "same_constraint_roots",
++    platforms = [
++        ":linux_x86_64_libcxx",
++        ":linux_x86_64_os_cpu",
++        "//platforms:linux_x86_64",
++        "//platforms:linux_x86_64_gnu.2.28",
++    ],
++    runtime = ":runtime_probe",
++    tags = ["manual"],
++)
++
++runtime_platform_shared_test(
++    name = "runtime_platform_shared_test",
++    target_under_test = ":same_constraint_roots",
++)
++
++platform_roots(
++    name = "other_constraint_roots",
++    platforms = [
++        ":linux_riscv64_os_cpu",
++        ":linux_x86_64_os_cpu",
++        ":linux_x86_64_pie",
++        "//platforms:linux_riscv64_gnu.2.28",
++        "//platforms:linux_riscv64_gnu.2.33",
++        "//platforms:linux_x86_64_gnu.2.31",
++        "//platforms:linux_x86_64_musl",
++    ],
++    runtime = ":runtime_probe",
++    tags = ["manual"],
++)
++
++runtime_platform_distinct_test(
++    name = "runtime_platform_distinct_test",
++    target_under_test = ":other_constraint_roots",
++)
+--- a/tests/runtime_consumers/runtime_consumers_test.bzl
++++ b/tests/runtime_consumers/runtime_consumers_test.bzl
+@@ -145,3 +145,54 @@
+ 
+ runtime_macos_minimum_os_test = _macos_minimum_os_test("14_0", "//platforms:macos_aarch64")
+ runtime_other_os_macos_minimum_os_test = _macos_minimum_os_test("none", "//platforms:linux_x86_64")
++
++PlatformRootsInfo = provider(
++    doc = "Output roots of a runtime reached from each consumer platform.",
++    fields = ["roots"],
++)
++
++def _platforms_transition_impl(_settings, attr):
++    return {
++        str(platform): {"//command_line_option:platforms": str(platform)}
++        for platform in attr.platforms
++    }
++
++_platforms_transition = transition(
++    implementation = _platforms_transition_impl,
++    inputs = [],
++    outputs = ["//command_line_option:platforms"],
++)
++
++def _platform_roots_impl(ctx):
++    return [PlatformRootsInfo(roots = {
++        platform: _roots([runtime])
++        for platform, runtime in ctx.split_attr.runtime.items()
++    })]
++
++platform_roots = rule(
++    doc = "Reaches `runtime` from a consumer of each of `platforms`.",
++    implementation = _platform_roots_impl,
++    attrs = {
++        "platforms": attr.label_list(),
++        "runtime": attr.label(cfg = _platforms_transition),
++    },
++)
++
++def _roots_by_platform(env):
++    return analysistest.target_under_test(env)[PlatformRootsInfo].roots
++
++def _runtime_platform_shared_test_impl(ctx):
++    env = analysistest.begin(ctx)
++    roots = _roots_by_platform(env)
++    asserts.equals(env, 1, len({str(root): None for root in roots.values()}), "roots by platform: {}".format(roots))
++    return analysistest.end(env)
++
++runtime_platform_shared_test = analysistest.make(_runtime_platform_shared_test_impl)
++
++def _runtime_platform_distinct_test_impl(ctx):
++    env = analysistest.begin(ctx)
++    roots = _roots_by_platform(env)
++    asserts.equals(env, len(roots), len({str(root): None for root in roots.values()}), "roots by platform: {}".format(roots))
++    return analysistest.end(env)
++
++runtime_platform_distinct_test = analysistest.make(_runtime_platform_distinct_test_impl)

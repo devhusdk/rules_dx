@@ -149,6 +149,7 @@ single_version_override(
         "//patches/llvm:runtime_reset_noop_features.patch",
         "//patches/llvm:glibc_include_order.patch",
         "//patches/llvm:path_mapping_tools.patch",
+        "//patches/llvm:runtime_consumer_platform.patch",
     ],
     version = "0.8.27",
 )

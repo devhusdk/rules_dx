@@ -15,22 +15,13 @@ use dx_config::LoadProblem;
 
 use crate::{GenerateError, Inputs, RootBuild, references, render};
 
-const VERSION: &str = "v1";
-
 const KEPT: [&str; 1] = ["local"];
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(60);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
-    Fast,
-    Full,
-}
-
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct SyncReport {
     pub deleted: Vec<String>,
-    pub detected: bool,
     pub warnings: Vec<String>,
     pub written: Vec<String>,
 }
@@ -43,8 +34,6 @@ pub enum SyncError {
     Io { path: PathBuf, source: io::Error },
     #[error("dx.toml: {0}")]
     Load(#[from] LoadProblem),
-    #[error("{0}")]
-    Unchanged(String),
 }
 
 struct Stale<'input> {
@@ -65,15 +54,10 @@ struct Snapshot {
     root_build: Option<RootBuild>,
     root_files: BTreeSet<String>,
     root_texts: BTreeMap<String, String>,
-    stats: Vec<Option<(u64, u128)>>,
 }
 
 impl Snapshot {
     fn take(root: &Path) -> Result<Self, SyncError> {
-        let stats = shared_inputs()
-            .iter()
-            .map(|rel| dx_digest::file_stat(&root.join(rel)))
-            .collect();
         let config = read_optional(&root.join("dx.toml"))?;
         let root_files = root_names(root)?;
         let root_build = ["BUILD.bazel", "BUILD"]
@@ -139,14 +123,8 @@ impl Snapshot {
             root_files,
             root_build,
             root_texts,
-            stats,
         })
     }
-}
-
-fn shared_inputs() -> [&'static str; 4] {
-    let manifest = dx_families::hub("uv").map_or("", |hub| hub.manifest.as_str());
-    ["MODULE.bazel", manifest, "BUILD.bazel", "BUILD"]
 }
 
 fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
@@ -157,71 +135,12 @@ fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
 #[inline]
 pub fn sync(
     root: &Path,
-    mode: Mode,
     detect: &mut dyn FnMut(&Path) -> BTreeSet<String>,
 ) -> Result<SyncReport, SyncError> {
-    if mode == Mode::Fast
-        && let Some(result) = cached(root, &Snapshot::take(root)?)
-    {
-        return result;
-    }
     let lock_path = state::sync_lock_path(root);
     let _lock =
         lease::acquire_exclusive_at(&lock_path, LOCK_TIMEOUT).map_err(io_error(&lock_path))?;
-    let snapshot = Snapshot::take(root)?;
-    if mode == Mode::Fast
-        && let Some(result) = cached(root, &snapshot)
-    {
-        return result;
-    }
-    match render_and_write(root, &snapshot, detect) {
-        Ok((report, outputs)) => {
-            let mut text = header(&fingerprint(&snapshot, root, &outputs));
-            for output in &outputs {
-                text.push('\n');
-                text.push_str(output);
-            }
-            text.push('\n');
-            record(root, &text)?;
-            Ok(report)
-        }
-        Err(error @ (SyncError::Load(_) | SyncError::Generate(_))) => {
-            let text = format!(
-                "{}\nerror\n{error}",
-                header(&fingerprint(&snapshot, root, &[]))
-            );
-            record(root, &text)?;
-            Err(error)
-        }
-        Err(error) => Err(error),
-    }
-}
-
-fn cached(root: &Path, snapshot: &Snapshot) -> Option<Result<SyncReport, SyncError>> {
-    let text = fs::read_to_string(state::fingerprint_path(root)).ok()?;
-    let (stored, rest) = text.split_once('\n').unwrap_or((&text, ""));
-    let (outputs, error) = match rest.strip_prefix("error\n") {
-        Some(message) => (Vec::new(), Some(message)),
-        None => (rest.lines().map(str::to_owned).collect(), None),
-    };
-    if stored != header(&fingerprint(snapshot, root, &outputs)) {
-        return None;
-    }
-    Some(match error {
-        Some(message) => Err(SyncError::Unchanged(message.to_owned())),
-        None => Ok(SyncReport::default()),
-    })
-}
-
-fn record(root: &Path, text: &str) -> Result<(), SyncError> {
-    let path = state::fingerprint_path(root);
-    if fs::read(&path).is_ok_and(|current| current == text.as_bytes()) {
-        return Ok(());
-    }
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(io_error(parent))?;
-    }
-    dx_atomic_fs::write_atomic(&path, text.as_bytes()).map_err(io_error(&path))
+    render_and_write(root, &Snapshot::take(root)?, detect)
 }
 
 #[inline]
@@ -266,13 +185,10 @@ fn render_and_write(
     root: &Path,
     snapshot: &Snapshot,
     detect: &mut dyn FnMut(&Path) -> BTreeSet<String>,
-) -> Result<(SyncReport, Vec<String>), SyncError> {
+) -> Result<SyncReport, SyncError> {
     let files = plan_from(root, snapshot, detect)?;
 
-    let mut report = SyncReport {
-        detected: true,
-        ..SyncReport::default()
-    };
+    let mut report = SyncReport::default();
     let mut keep: BTreeSet<&str> = files.keys().map(String::as_str).collect();
     let mut kept_dirs = Vec::new();
     for (file, paths) in &snapshot.dx_refs {
@@ -333,17 +249,13 @@ fn render_and_write(
     report
         .written
         .extend(pending.iter().map(|&(_, _, rel)| rel.clone()));
-    Ok((report, files.into_keys().collect()))
+    Ok(report)
 }
 
 fn user_owned(path: &str) -> bool {
     let rest = path.strip_prefix(".dx/").unwrap_or(path);
     let top = rest.split('/').next().unwrap_or(rest);
     KEPT.contains(&top)
-}
-
-fn header(digest: &[u8; 32]) -> String {
-    format!("{VERSION} {}", dx_digest::to_hex(digest))
 }
 
 fn is_not_found(error: &io::Error) -> bool {
@@ -471,67 +383,4 @@ fn reference_files(root: &Path, targets: &BTreeSet<String>) -> BTreeSet<String> 
         }
     }
     files
-}
-
-fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32] {
-    let mut fields = dx_digest::Fields::new();
-    fields.field(VERSION.as_bytes());
-    fields.field(dx_preset::render(dx_preset::DEFAULT_REPO).as_bytes());
-    match &snapshot.config {
-        Some(bytes) => {
-            fields.field(b"present");
-            fields.field(bytes);
-        }
-        None => fields.field(b"absent"),
-    }
-    let is_output = |name: &str| outputs.iter().any(|output| output == name);
-    let names: Vec<&String> = snapshot
-        .root_files
-        .iter()
-        .filter(|name| *name != state::DX_DIR && !is_output(name))
-        .collect();
-    fields.field(&(names.len() as u64).to_le_bytes());
-    for name in names {
-        fields.field(name.as_bytes());
-    }
-    fields.field(&(snapshot.root_texts.len() as u64).to_le_bytes());
-    for (name, text) in &snapshot.root_texts {
-        fields.field(name.as_bytes());
-        fields.field(text.as_bytes());
-    }
-    fields.field(&(snapshot.dx_refs.len() as u64).to_le_bytes());
-    for (name, paths) in &snapshot.dx_refs {
-        fields.field(name.as_bytes());
-        fields.field(paths.join("\n").as_bytes());
-    }
-    fields.field(&(snapshot.files.len() as u64).to_le_bytes());
-    for file in &snapshot.files {
-        fields.field(file.as_bytes());
-    }
-    let shared = shared_inputs()
-        .into_iter()
-        .zip(&snapshot.stats)
-        .filter(|entry| {
-            let rel = &entry.0;
-            !is_output(rel)
-        })
-        .map(|(rel, stats)| (rel, *stats));
-    let written = outputs
-        .iter()
-        .map(|rel| (rel.as_str(), dx_digest::file_stat(&root.join(rel))));
-    for (rel, stats) in shared.chain(written) {
-        fields.field(rel.as_bytes());
-        match stats {
-            Some((len, mtime)) => {
-                fields.field(&len.to_le_bytes());
-                fields.field(&mtime.to_le_bytes());
-            }
-            None => fields.field(b"absent"),
-        }
-    }
-    for config in TOOL_CONFIGS {
-        fields.field(config.id.as_bytes());
-        fields.field(config.shipped.as_bytes());
-    }
-    fields.blake3()
 }

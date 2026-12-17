@@ -43,7 +43,6 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         ":dx_tool_configs",
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/digest:dx_digest",
         "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/families:dx_families",
@@ -88,7 +87,6 @@ rust_test(
     ) + [
         ":dx_tool_configs",
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/digest:dx_digest",
         "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/families:dx_families",

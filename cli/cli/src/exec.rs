@@ -33,7 +33,6 @@ use crate::adopt::watch;
 use core::time::Duration;
 use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
-use dx_generate::Mode;
 use dx_output::OutputMode;
 use dx_process::runner::Holding;
 use dx_worktree::pool::BusyHold;
@@ -324,7 +323,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     if generate_code != 0i32 {
         return generate_code;
     }
-    match dx_generate::sync(&root, Mode::Full, &mut dx_adopt::detected_families) {
+    match dx_generate::sync(&root, &mut dx_adopt::detected_families) {
         Ok(_) => 0,
         Err(error) => {
             dx_output::write_stderr(

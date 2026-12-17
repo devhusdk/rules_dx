@@ -261,7 +261,7 @@ mod tests {
             fill(&harness, name);
         }
         fs::write(local(&harness, "results.json"), "{}").expect("results");
-        fs::write(local(&harness, "fingerprint"), "f").expect("fingerprint");
+        fs::write(local(&harness, "sync.targets"), "t").expect("sync targets");
         fs::write(local(&harness, "remote_cache_last_run.json"), "{}").expect("last run");
         let (code, out, err) = harness.run(&["clean"]);
         assert_eq!(code, 0i32, "{out}{err}");
@@ -276,7 +276,7 @@ mod tests {
             "docs",
             "profile",
             "results.json",
-            "fingerprint",
+            "sync.targets",
             "remote_cache_last_run.json",
             "generate_clean",
         ] {

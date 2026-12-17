@@ -863,12 +863,7 @@ mod tests {
     fn synced(prefix: &str, source: &str) -> (impl Sized, PathBuf) {
         let (scratch, root) = pinned(prefix, OLD);
         dx_test_scratch::write(&root, source, "").unwrap();
-        let _unused = dx_generate::sync(
-            &root,
-            dx_generate::Mode::Full,
-            &mut dx_adopt::detected_families,
-        )
-        .expect("sync");
+        let _unused = dx_generate::sync(&root, &mut dx_adopt::detected_families).expect("sync");
         (scratch, root)
     }
 

@@ -222,12 +222,8 @@ fn sync_generated(
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
-    let report = dx_generate::sync(
-        root,
-        dx_generate::Mode::Full,
-        &mut dx_adopt::detected_families,
-    )
-    .map_err(|error| DxError::failure(format!("{prefix}.dx not generated: {error}")))?;
+    let report = dx_generate::sync(root, &mut dx_adopt::detected_families)
+        .map_err(|error| DxError::failure(format!("{prefix}.dx not generated: {error}")))?;
     applied
         .wrote
         .extend(report.written.iter().map(|path| format!("{prefix}{path}")));

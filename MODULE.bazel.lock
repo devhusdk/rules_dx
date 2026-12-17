@@ -735,7 +735,7 @@
     },
     "@@bazel_jar_jar+//internal:non_module_deps.bzl%non_module_deps": {
       "general": {
-        "bzlTransitiveDigest": "rFK1Btzu+DERj/q68xvOzdWPvLCLWwwcFHoCEO6chdQ=",
+        "bzlTransitiveDigest": "Xo91RKnIyh9+M+hLEAgw5Jg4sTi/L+Eryz04coCKU2w=",
         "usagesDigest": "yPUJRbCRF7ZBu5lCj2Y0tKOlweQexKh04B+dgm99R3U=",
         "recordedInputs": [
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",
@@ -904,7 +904,7 @@
     },
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "dyfH42B+GRGwAlq9Lmf5umMczNag7bdadfUJMAbVabo=",
+        "bzlTransitiveDigest": "5qF1IqO1xSALeuLNpyc/9s+FasGvdnt9bBcbfYPMYRY=",
         "usagesDigest": "GCk8jYj1+2cxcM+Pb3YxYgFQNCHQuzMLfrrfetPXbpw=",
         "recordedInputs": [
           "REPO_MAPPING:apple_support+,bazel_features bazel_features+",
@@ -2487,7 +2487,7 @@
     },
     "@@rules_python+//python/extensions:python.bzl%python": {
       "general": {
-        "bzlTransitiveDigest": "3NGiYkkg9hjWLhAQC98rkYNzkLqlP8gE/2fq2YZV/PA=",
+        "bzlTransitiveDigest": "EXeZ6Q/eOyb4sdD4qX/wibFnjEmmbHYY7OyZBnpm4v8=",
         "usagesDigest": "wlNjdxit35a7cVBe7PUqd5KZwyTT6AogHUUOHCa+vww=",
         "recordedInputs": [
           "ENV:RULES_PYTHON_BZLMOD_DEBUG \\0",
@@ -3889,7 +3889,7 @@
   },
   "facts": {
     "//cli/bep/proto:repo.bzl%build_event_stream": {
-      "devhusdk/9.4.0-dx28": {
+      "devhusdk/9.4.0-dx30": {
         "src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto": "f15a652c9804e09fabf3a77919ecaf314750e547daabc7572fd0fad058174316",
         "src/main/java/com/google/devtools/build/lib/packages/metrics/package_load_metrics.proto": "679135cd318b1e13b920ded15094dc80a3483bb0c34514daeaa098b5fe334375"
       }
@@ -4301,13 +4301,13 @@
       "sha512/v1:nunitlite/3.14.0": "sha512-0TEZNUokBNFu03MYqaFdaWQrYNRwuLI5k1IR1ly/p3DUVLq48a+Ig5uVWjI6t1OKOkrS/cIKkl+FkQE+2nRboQ=="
     },
     "//tools/testing:extensions.bzl%nested_bazel": {
-      "devhusdk/9.4.0-dx28": {
-        "darwin-arm64": "27b10aa6aec66b4cd9dcfe1caae3a395ba6fb703c5e30ac4bec9a34d189da1e7",
-        "darwin-x86_64": "7780cba71c98e59cbe6ea2c2630c061d8da5ddb4c09776b2e5c9ab42028bb0c2",
-        "linux-arm64": "164e23b6fa1571749ed8dc3fd2d9f9acab0b9865301308d6b90773bd815509d2",
-        "linux-x86_64": "bdcf9e4d4c9a996a3fac03af30ef59481b319b147ded17521da7c44ea8bff312",
-        "windows-arm64": "acda32ac6b13992eac7dfa6ad58fd3def79d480d90568efd5f81fbb157782596",
-        "windows-x86_64": "f1cc206be06006e7323c841a2ffe8f2787b0f2fcc9382a518d6782c16c33fa53"
+      "devhusdk/9.4.0-dx30": {
+        "darwin-arm64": "827a4dc43377a46185153bae7739ba3ead25fca7286c0c0c3bb8f85449276fed",
+        "darwin-x86_64": "9ea8093b3dc55c13ca1df33613f7be0db9e461cd5119a170b4540ab84aed6b5a",
+        "linux-arm64": "94d9e4e1070e1e1958f03dc237055bdafec1c3cd1a4c1627be5bad04d7ae25ab",
+        "linux-x86_64": "6823996f565fa210622f10cc9f6ccd3c7e0ddf4bcd9bd1beedc03fe1f2c5b61d",
+        "windows-arm64": "566a2ca175d4f61333870edd0086d49a41918cec004e0f134ad5812460b3a67a",
+        "windows-x86_64": "3ed60546b9a5ab53caa0d787c697dcd6a548c636e7e1a197f7eb860063141c3f"
       }
     },
     "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {

@@ -1,21 +1,29 @@
 """Qt pin validation, request checks and the hub BUILD file."""
 
+load("//cc/private/toolchain:pins.bzl", "GCC_RUNTIME_COPYING3")
 load("//core:hub.bzl", "UNSUPPORTED_TARGET", "render_config_settings", "render_unsupported_target")
 load("//core:platform_table.bzl", "platform_constraints")
 load("//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
-load(":archives.bzl", "archive_keys", "cell_from_json", "cell_repository_name", "effective_cells", "hub_targets", "target_module")
+load(":archives.bzl", "archive_keys", "canonical_id_for", "cell_from_json", "cell_repository_name", "effective_cells", "hub_targets", "target_module")
 load(
     ":pins.bzl",
     "CELLS",
     "CLOSURES",
     "LAYOUTS",
-    "LICENSE_TEXTS",
     "MODULES",
+    "QT_LICENSE_TEXTS",
     "QT_VERSION",
     "RUNTIME_REPOSITORIES",
 )
 
 HUB_NAME = "dx_qt"
+
+LICENSE_TEXTS = {
+    key: struct(sha256 = text.sha256, url = text.url, canonical_id = canonical_id_for(text.url))
+    for key, text in QT_LICENSE_TEXTS.items()
+} | {
+    "qt/GPL-3.0-only.txt": struct(sha256 = GCC_RUNTIME_COPYING3["sha256"], url = GCC_RUNTIME_COPYING3["url"], canonical_id = GCC_RUNTIME_COPYING3["url"]),
+}
 
 QUALITY_TOOLS = ["qmlformat", "qmllint"]
 

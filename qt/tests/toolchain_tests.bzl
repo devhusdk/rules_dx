@@ -16,7 +16,6 @@ load(
     "closure_libraries",
     "effective_cells",
     "hub_targets",
-    "license_text_canonical_id",
     "runtime_url_for",
     "target_module",
     "url_for",
@@ -29,7 +28,6 @@ load(
     "CELLS",
     "IDENTITIES",
     "LAYOUTS",
-    "LICENSE_TEXTS",
     "MODULES",
     "QT_LIBRARY_LICENSE",
     "QT_TOOL_LICENSE",
@@ -40,6 +38,7 @@ load(
 load(
     "//qt/private/toolchain:repos.bzl",
     "HUB_NAME",
+    "LICENSE_TEXTS",
     "PINNED_CONSTRAINTS",
     "cell_errors",
     "cell_spec",
@@ -423,8 +422,8 @@ def _fetched_canonical_id(urls, sha256, canonical_id = ""):
 
 def _license_digests_with_many_ids():
     ids = {}
-    for text in LICENSE_TEXTS.values():
-        ids.setdefault(text.sha256, {})[_fetched_canonical_id([text.url], text.sha256, license_text_canonical_id(text))] = True
+    for text in json.decode(json.encode(LICENSE_TEXTS)).values():
+        ids.setdefault(text["sha256"], {})[_fetched_canonical_id([text["url"]], text["sha256"], text["canonical_id"])] = True
     for pin in [GCC_RUNTIME_COPYING3, GCC_RUNTIME_EXCEPTION]:
         ids.setdefault(pin["sha256"], {})[_fetched_canonical_id([pin["url"]], pin["sha256"])] = True
     return sorted([sha256 for sha256, found in ids.items() if len(found) != 1])

@@ -1,10 +1,10 @@
 """The qt module extension."""
 
 load("//cli/prebuilt:launcher.bzl", "FROM_SOURCE", "native_launcher_repos")
-load(":archives.bzl", "cell_repository_name", "effective_cells", "qt_cell_repo")
+load(":archives.bzl", "cell_repository_name", "effective_cells", "is_base_module", "qt_cell_repo")
 load(":hub_repo.bzl", "qt_hub")
 load(":pins.bzl", "MODULES", "QT_VERSION")
-load(":repos.bzl", "HUB_NAME", "cell_constraints", "cell_spec", "consumer_cells", "default_request", "hub_build", "module_repository_name", "no_match_error", "pin_errors", "qualified_cells", "request_errors")
+load(":repos.bzl", "HUB_NAME", "LICENSE_TEXTS", "cell_constraints", "cell_spec", "consumer_cells", "default_request", "hub_build", "module_repository_name", "no_match_error", "pin_errors", "qualified_cells", "request_errors")
 
 _HOST_BUILD = """load("@bazel_skylib//rules:common_settings.bzl", "string_setting")
 load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
@@ -100,6 +100,7 @@ def _qt_impl(module_ctx):
                 name = module_repository_name(cell, module),
                 cell = cell,
                 entry = entry,
+                license_texts = json.encode(LICENSE_TEXTS) if is_base_module(module) else "{}",
                 mirror = request.mirror,
                 module = module,
                 prefix = cells[cell],

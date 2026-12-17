@@ -20,25 +20,20 @@ Upstream: bazelbuild/rules_swift#PR
  
      Returns:
          A `CcInfo` provider that will provide linker flags to binaries that
-@@ -422,6 +425,10 @@
+@@ -422,6 +425,8 @@
          # under `/WX` (treat-warnings-as-errors).
          "-IGNORE:4217",
      ]
-+    linkopts.extend([
-+        "-NODEFAULTLIB:" + library
-+        for library in _DLL_CRT_DEFAULT_LIBRARIES.get(msvc_runtime_library, [])
-+    ])
++    if msvc_runtime_library in ("MT", "MTd"):
++        linkopts.extend(["-NODEFAULTLIB:" + library for library in _DLL_CRT_LIBRARIES])
      if swift_testing_version:
          linkopts.append(
              "-LIBPATH:{}".format(paths.join(sdkroot, "..", "..", "Library", "Testing-{}".format(swift_testing_version), "usr", "lib", "swift", "windows", arch)),
-@@ -653,6 +660,17 @@
+@@ -653,6 +658,14 @@
      else:
          return "%s-unknown-%s" % (arch, os)
  
-+_DLL_CRT_DEFAULT_LIBRARIES = {
-+    "MT": ["msvcrt.lib", "msvcprt.lib"],
-+    "MTd": ["msvcrtd.lib", "msvcprtd.lib"],
-+}
++_DLL_CRT_LIBRARIES = ["msvcrt.lib", "msvcprt.lib", "msvcrtd.lib", "msvcprtd.lib"]
 +
 +def _msvc_runtime_library(ctx, cc_toolchain):
 +    for arg in _c_compile_args(ctx, cc_toolchain):
@@ -49,7 +44,7 @@ Upstream: bazelbuild/rules_swift#PR
  def _c_compile_args(ctx, cc_toolchain):
      """Returns the C compiler arguments the CC toolchain passes by default."""
      feature_configuration = cc_common.configure_features(
-@@ -773,6 +791,7 @@
+@@ -773,6 +786,7 @@
  
      dynamic_runtime_cc_info = None
      static_runtime_cc_info = None
@@ -57,7 +52,7 @@ Upstream: bazelbuild/rules_swift#PR
      if ctx.attr.os == "windows":
          swift_linkopts_cc_info = _swift_windows_linkopts_cc_info(
              ctx.attr.arch,
-@@ -781,6 +800,7 @@
+@@ -781,6 +795,7 @@
              ctx.attr.swift_testing_version,
              ctx.label,
              ctx.files.linker_inputs,
@@ -65,7 +60,7 @@ Upstream: bazelbuild/rules_swift#PR
          )
      elif ctx.attr.os == "none":
          swift_linkopts_cc_info = CcInfo()
-@@ -830,6 +850,8 @@
+@@ -830,6 +845,8 @@
      for arg in _c_compile_args(ctx, cc_toolchain):
          if arg.startswith("--gcc-toolchain="):
              swiftcopts.extend(["-Xcc", arg])

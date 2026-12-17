@@ -5,6 +5,7 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_target_test")
 
 _TOOLCHAIN = str(Label("//swift/tests/windows_linker_inputs:windows_toolchain"))
+_MSVC_CC_TOOLCHAIN = str(Label("//swift/tests/windows_linker_inputs:msvc_cc_toolchain"))
 _WINDOWS = str(Label("//tools/platforms:windows_x86_64"))
 _STATIC_CRT = ["-dynamic_link_msvcrt", "static_link_msvcrt"]
 
@@ -19,7 +20,7 @@ _exec_tool = rule(
     attrs = {"tool": attr.label(cfg = "exec", mandatory = True)},
 )
 
-_DLL_CRT_DEFAULTS = ["-NODEFAULTLIB:msvcrt.lib", "-NODEFAULTLIB:msvcprt.lib"]
+_DLL_CRT_DEFAULTS = ["-NODEFAULTLIB:msvcrt.lib", "-NODEFAULTLIB:msvcprt.lib", "-NODEFAULTLIB:msvcrtd.lib", "-NODEFAULTLIB:msvcprtd.lib"]
 
 def _libc_check(want):
     def check(env, actions):
@@ -32,13 +33,14 @@ def _libc_check(want):
         asserts.true(env, links, "no CppLink action")
         for argv in links:
             ignored = [arg.removeprefix("/clang:") for arg in argv if arg.removeprefix("/clang:") in _DLL_CRT_DEFAULTS]
-            asserts.equals(env, _DLL_CRT_DEFAULTS if want == "MT" else [], ignored, "DLL CRT default libraries the link ignores")
+            asserts.equals(env, _DLL_CRT_DEFAULTS if want in ("MT", "MTd") else [], ignored, "DLL CRT default libraries the link ignores")
 
     return check
 
-def _make(features, want):
+def _make(features, want, toolchains = [_TOOLCHAIN], compilation_mode = "fastbuild"):
     return platform_actions_test(_libc_check(want), config_settings = {
-        "//command_line_option:extra_toolchains": [_TOOLCHAIN],
+        "//command_line_option:compilation_mode": compilation_mode,
+        "//command_line_option:extra_toolchains": toolchains,
         "//command_line_option:features": features,
         "//command_line_option:platforms": [_WINDOWS],
     })
@@ -48,6 +50,7 @@ def _exec_check(env, target):
 
 _static_test = _make(_STATIC_CRT, "MT")
 _dynamic_test = _make([], "MD")
+_debug_static_test = _make(_STATIC_CRT, "MTd", [_TOOLCHAIN, _MSVC_CC_TOOLCHAIN], "dbg")
 _exec_static_test = platform_target_test(_exec_check, cross_tests = True, config_settings = {
     "//command_line_option:extra_execution_platforms": [_WINDOWS],
     "//command_line_option:extra_toolchains": [_TOOLCHAIN],
@@ -61,10 +64,11 @@ def windows_crt_tests(name, target_under_test, size):
     _exec_tool(name = tool, testonly = True, tool = target_under_test, tags = ["manual"])
     _static_test(name = name + "_static", target_under_test = target_under_test, size = size)
     _dynamic_test(name = name + "_dynamic", target_under_test = target_under_test, size = size)
+    _debug_static_test(name = name + "_debug_static", target_under_test = target_under_test, size = size)
     _exec_static_test(
         name = name + "_exec_static",
         target_under_test = ":" + tool,
         size = size,
         target_compatible_with = cross_tests_compatible_with("windows_x86_64"),
     )
-    native.test_suite(name = name, tests = [":" + name + "_static", ":" + name + "_dynamic", ":" + name + "_exec_static"])
+    native.test_suite(name = name, tests = [":" + name + "_static", ":" + name + "_dynamic", ":" + name + "_debug_static", ":" + name + "_exec_static"])

@@ -48,6 +48,17 @@ toolchain(
     toolchain_type = "@rules_swift//toolchains:toolchain_type",
 )
 
+toolchain(
+    name = "msvc_cc_toolchain",
+    testonly = True,
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+    toolchain = "//cc/tests/fixtures/msvc_layout:toolchain",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
 swift_binary(
     name = "app",
     testonly = True,

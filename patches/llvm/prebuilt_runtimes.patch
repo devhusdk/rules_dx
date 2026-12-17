@@ -435,7 +435,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
  load(":resource_directory.bzl", "resource_directory")
  
  exports_files(["module_map.BUILD.bazel"])
-@@ -54,6 +56,48 @@
+@@ -54,6 +56,42 @@
      ],
  )
  
@@ -460,19 +460,13 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
 +    for sanitizer in SANITIZERS
 +]
 +
-+config_setting(
-+    name = "_coverage_disabled",
-+    values = {"collect_code_coverage": "false"},
-+)
-+
-+# The prebuilt runtimes match no sanitizer, no coverage, profile or FDO
-+# instrumentation and a compiler that is not built from source. Stage0 always
-+# builds the runtimes static, so the runtime linkmode does not change them.
++# The prebuilt runtimes match no sanitizer, profile or FDO instrumentation and
++# a compiler that is not built from source. Stage0 always builds the runtimes
++# static, so the runtime linkmode does not change them.
 +selects.config_setting_group(
 +    name = "prebuilt_eligible",
 +    match_all = [
 +        ":_prefer_prebuilt_enabled",
-+        ":_coverage_disabled",
 +        "//config:bazel_fdo_instrument_disabled",
 +        "//toolchain:bootstrap_stage0_prebuilt_seed",
 +    ] + [":_{}_not_selected".format(sanitizer) for sanitizer in SANITIZERS],
@@ -484,7 +478,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
  config_setting(
      name = "_ubsan_disabled",
      flag_values = {"//config:ubsan_selected_config": "false"},
-@@ -145,7 +189,7 @@
+@@ -145,7 +183,7 @@
  )
  
  cc_stage0_object(
@@ -493,7 +487,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
      srcs = [
          ":empty",
      ],
-@@ -153,11 +197,16 @@
+@@ -153,11 +191,16 @@
      copts = [
          "-target",
      ] + LLVM_TARGET_TRIPLE,
@@ -511,7 +505,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
      srcs = [
          ":empty",
      ],
-@@ -165,6 +214,11 @@
+@@ -165,6 +208,11 @@
      copts = [
          "-target",
      ] + LLVM_TARGET_TRIPLE,
@@ -523,7 +517,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -185,16 +239,17 @@
+@@ -185,16 +233,17 @@
      }) + [
          ":crti_object",
          ":crtn_object",
@@ -546,7 +540,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
          "runtimes/musl",
      ],
      target_compatible_with = [
-@@ -467,3 +522,13 @@
+@@ -467,3 +516,13 @@
          "@bazel_skylib//rules/directory:providers",
      ],
  )
@@ -1069,7 +1063,7 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
 +    tests = {
 +        "prebuilt": (_prebuilt_test, with_index, "prebuilt.txt"),
 +        "asan": (_asan_test, with_index, "source.txt"),
-+        "coverage": (_coverage_test, with_index, "source.txt"),
++        "coverage": (_coverage_test, with_index, "prebuilt.txt"),
 +        "static_linkmode": (_static_linkmode_test, with_index, "prebuilt.txt"),
 +        "source_bootstrap": (_source_bootstrap_test, with_index, "source.txt"),
 +        "not_preferred": (_not_preferred_test, with_index, "source.txt"),

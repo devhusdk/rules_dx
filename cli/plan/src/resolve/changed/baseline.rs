@@ -27,13 +27,83 @@ const REGISTRATIONS: [&str; 2] = ["register_toolchains", "register_execution_pla
 const MODULE_HEAD: &str = "module_head";
 const BAZEL_VERSION: &str = ".bazelversion";
 const COVERAGE: &str = "coverage";
-const JVM_TUNING: [&str; 5] = ["-XX:", "-Xmn", "-Xms", "-Xmx", "-Xss"];
-const REMOTE_EXECUTION: [&str; 5] = [
-    "experimental_remote_execution",
-    "remote_default_exec_properties",
-    "remote_default_platform_properties",
-    "remote_executor",
-    "remote_instance_name",
+const JVM_SIZES: [&str; 4] = ["-Xmn", "-Xms", "-Xmx", "-Xss"];
+const JVM_SIZE_UNITS: [char; 6] = ['G', 'K', 'M', 'g', 'k', 'm'];
+const JVM_RATIOS: [&str; 5] = [
+    "-XX:InitialRAMPercentage=",
+    "-XX:MaxHeapFreeRatio=",
+    "-XX:MaxRAMPercentage=",
+    "-XX:MinHeapFreeRatio=",
+    "-XX:TrimNativeHeapInterval=",
+];
+const JVM_SWITCHES: [&str; 6] = [
+    "-XX:+UseCompactObjectHeaders",
+    "-XX:+UseG1GC",
+    "-XX:+UseParallelGC",
+    "-XX:+UseSerialGC",
+    "-XX:+UseZGC",
+    "-XX:-UseCompactObjectHeaders",
+];
+const NEUTRAL_FLAGS: [&str; 59] = [
+    "announce_rc",
+    "bes_backend",
+    "bes_instance_name",
+    "bes_results_url",
+    "bes_timeout",
+    "bes_upload_mode",
+    "build_event_binary_file",
+    "build_event_json_file",
+    "build_event_text_file",
+    "build_metadata",
+    "color",
+    "credential_helper",
+    "credential_helper_cache_duration",
+    "credential_helper_timeout",
+    "curses",
+    "disk_cache",
+    "execution_log_binary_file",
+    "execution_log_compact_file",
+    "execution_log_json_file",
+    "experimental_action_cache_gc_max_age",
+    "experimental_disk_cache_gc_idle_delay",
+    "experimental_disk_cache_gc_max_age",
+    "experimental_disk_cache_gc_max_size",
+    "experimental_profile_include_primary_output",
+    "experimental_profile_include_target_label",
+    "experimental_repository_cache_gc_idle_delay",
+    "experimental_repository_cache_gc_max_age",
+    "experimental_repository_cache_gc_max_size",
+    "experimental_total_worker_memory_limit_mb",
+    "generate_json_trace_profile",
+    "google_credentials",
+    "google_default_credentials",
+    "jobs",
+    "keep_going",
+    "local_resources",
+    "profile",
+    "remote_cache",
+    "remote_cache_compression",
+    "remote_max_connections",
+    "remote_retries",
+    "remote_timeout",
+    "remote_upload_local_results",
+    "repo_contents_cache",
+    "repo_contents_cache_gc_idle_delay",
+    "repo_contents_cache_gc_keep_recent",
+    "repo_contents_cache_gc_max_age",
+    "repo_contents_cache_gc_max_size",
+    "repo_contents_cache_gc_min_free_space",
+    "repository_cache",
+    "show_progress",
+    "show_progress_rate_limit",
+    "show_timestamps",
+    "slim_profile",
+    "tls_certificate",
+    "tls_client_certificate",
+    "tls_client_key",
+    "ui_actions_shown",
+    "ui_event_filters",
+    "verbose_failures",
 ];
 
 pub trait BaselineStore {
@@ -722,17 +792,32 @@ fn changes_no_result(command: &str, token: &str) -> bool {
     let Some(flag) = token.strip_prefix("--") else {
         return false;
     };
-    if command == "startup"
-        && let Some(argument) = flag.strip_prefix("host_jvm_args=")
-    {
-        return JVM_TUNING.iter().any(|prefix| argument.starts_with(prefix));
+    if command == "startup" {
+        return flag
+            .strip_prefix("host_jvm_args=")
+            .is_some_and(tunes_the_jvm_heap);
     }
     let name = flag.split_once('=').map_or(flag, |(name, _)| name);
     let bare = name.strip_prefix("no").unwrap_or(name);
-    dx_baseline_store::transport_flag(name)
-        && !REMOTE_EXECUTION
-            .iter()
-            .any(|prefix| bare.starts_with(prefix))
+    NEUTRAL_FLAGS.contains(&name) || NEUTRAL_FLAGS.contains(&bare)
+}
+
+fn tunes_the_jvm_heap(argument: &str) -> bool {
+    let sized = JVM_SIZES.iter().any(|prefix| {
+        argument.strip_prefix(prefix).is_some_and(|size| {
+            let digits = size.strip_suffix(JVM_SIZE_UNITS).unwrap_or(size);
+            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+        })
+    });
+    let ratio = JVM_RATIOS.iter().any(|prefix| {
+        argument.strip_prefix(prefix).is_some_and(|value| {
+            !value.is_empty()
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || byte == b'.')
+        })
+    });
+    sized || ratio || JVM_SWITCHES.contains(&argument)
 }
 
 fn options_changed(base: &RcState, head: &RcState) -> Option<String> {

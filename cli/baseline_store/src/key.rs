@@ -51,9 +51,7 @@ pub struct Key {
     material: Vec<u8>,
 }
 
-#[must_use]
-#[inline]
-pub fn transport_flag(name: &str) -> bool {
+fn transport_flag(name: &str) -> bool {
     let bare = name.strip_prefix("no").filter(|rest| {
         TRANSPORT_FLAGS
             .iter()

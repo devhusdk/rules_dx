@@ -51,18 +51,11 @@ pub struct Pinned {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Archive {
-    pub inputs: String,
     pub sha256: String,
     pub url: String,
 }
 
 pub type Index = BTreeMap<String, Archive>;
-
-#[derive(Debug)]
-pub struct Input {
-    pub bytes: Vec<u8>,
-    pub path: String,
-}
 
 pub fn parse_registry(text: &str) -> Result<Vec<Entry>, String> {
     text.lines()
@@ -84,7 +77,6 @@ pub fn fill<V: Fn(&Path, &Path) -> Result<(), String>>(
     tag: &str,
     dir: &Path,
     pins_bzl: &str,
-    inputs: &str,
     repo: &str,
     verify: V,
 ) -> Result<Pinned, String> {
@@ -101,7 +93,7 @@ pub fn fill<V: Fn(&Path, &Path) -> Result<(), String>>(
         verify(manifest, &bundle)?;
         texts.push((manifest.display().to_string(), read(manifest)?));
     }
-    fill_from_manifests(tag, &texts, pins_bzl, inputs, repo)
+    fill_from_manifests(tag, &texts, pins_bzl, repo)
 }
 
 pub fn read(path: &Path) -> Result<String, String> {
@@ -112,7 +104,6 @@ pub fn fill_from_manifests(
     tag: &str,
     manifests: &[(String, String)],
     pins_bzl: &str,
-    inputs: &str,
     repo: &str,
 ) -> Result<Pinned, String> {
     check_tag(tag, pins_bzl)?;
@@ -134,14 +125,9 @@ pub fn fill_from_manifests(
             .insert(entry.key.as_str(), hash_of(entry)?);
     }
     let pins_for_repo = rewrite_repo(pins_bzl, repo)?;
-    let fingerprints = parse_inputs(inputs)?;
     let mut index = Index::new();
     for entry in &archives {
-        let fingerprint = fingerprints
-            .get(&entry.tool)
-            .ok_or_else(|| format!("//cli/prebuilt:inputs_generated has no {}", entry.tool))?;
         let archive = Archive {
-            inputs: fingerprint.clone(),
             sha256: hash_of(entry)?.to_owned(),
             url: release_url(&pins_for_repo, tag, &entry.asset)?,
         };
@@ -196,59 +182,25 @@ fn manifest_hashes<'a>(
     Ok(hashes)
 }
 
-pub fn parse_inputs(text: &str) -> Result<BTreeMap<String, String>, String> {
-    serde_json::from_str(text).map_err(|err| format!("//cli/prebuilt:inputs_generated: {err}"))
-}
-
-pub fn same_inputs(tag: &str, tagged: &str, current: &str) -> Result<(), String> {
-    let tagged_inputs = parse_inputs(tagged)?;
-    let current_inputs = parse_inputs(current)?;
-    let differ: Vec<&str> = tagged_inputs
-        .keys()
-        .chain(current_inputs.keys())
-        .filter(|archive| tagged_inputs.get(*archive) != current_inputs.get(*archive))
-        .map(String::as_str)
-        .collect::<alloc::collections::BTreeSet<_>>()
-        .into_iter()
+pub fn check_index(index: &str, built: &BTreeMap<String, String>) -> Result<(), String> {
+    let pinned: Index =
+        serde_json::from_str(index).map_err(|err| format!("runtimes_prebuilt.json: {err}"))?;
+    let stale: Vec<String> = built
+        .iter()
+        .filter_map(|(platform, sha256)| {
+            pinned
+                .get(platform)
+                .filter(|archive| &archive.sha256 != sha256)
+                .map(|archive| format!("{platform} pins {} and builds {sha256}", archive.sha256))
+        })
         .collect();
-    if differ.is_empty() {
+    if stale.is_empty() {
         return Ok(());
     }
     Err(format!(
-        "{tag} built {} from other inputs than //cli/prebuilt:inputs_generated of the default branch, so its prebuilts do not apply; release from a commit with these inputs",
-        differ.join(", ")
+        "runtimes_prebuilt.json pins archives that this commit does not build; delete their entries so these platforms build from source until a release pins new archives: {}",
+        stale.join(", ")
     ))
-}
-
-pub fn fresh_index(
-    text: &str,
-    fingerprint: &str,
-    platforms: &[&str],
-    drop: bool,
-) -> Result<Index, String> {
-    let entries: BTreeMap<String, serde_json::Value> =
-        serde_json::from_str(text).map_err(|err| format!("runtimes_prebuilt.json: {err}"))?;
-    let fresh: Index = entries
-        .iter()
-        .filter(|entry| platforms.contains(&entry.0.as_str()))
-        .filter_map(|(platform, value)| {
-            serde_json::from_value::<Archive>(value.clone())
-                .ok()
-                .filter(|archive| archive.inputs == fingerprint)
-                .map(|archive| (platform.clone(), archive))
-        })
-        .collect();
-    let stale: Vec<String> = entries
-        .into_keys()
-        .filter(|platform| !fresh.contains_key(platform))
-        .collect();
-    if !drop && !stale.is_empty() {
-        return Err(format!(
-            "the prebuilt runtimes of {} are stale and would drop to a source build",
-            stale.join(", ")
-        ));
-    }
-    Ok(fresh)
 }
 
 fn release_url(pins_bzl: &str, tag: &str, asset: &str) -> Result<String, String> {
@@ -356,7 +308,6 @@ pub struct Check<'a> {
     pub tag: &'a str,
     pub dir: &'a Path,
     pub current: &'a Pinned,
-    pub inputs: &'a str,
     pub repo: &'a str,
     pub filled: bool,
 }
@@ -370,7 +321,6 @@ pub fn check<F: FnOnce() -> Result<(), String>, V: Fn(&Path, &Path) -> Result<()
         tag,
         dir,
         current,
-        inputs,
         repo,
         filled,
     } = check;
@@ -381,7 +331,7 @@ pub fn check<F: FnOnce() -> Result<(), String>, V: Fn(&Path, &Path) -> Result<()
         return Ok(());
     }
     fetch()?;
-    let expected = fill(tag, dir, &current.pins_bzl, inputs, repo, verify)?;
+    let expected = fill(tag, dir, &current.pins_bzl, repo, verify)?;
     if expected.pins_bzl != current.pins_bzl {
         return Err(format!(
             "pins.bzl differs from the attested {} of {tag}",
@@ -403,101 +353,4 @@ fn declared_version(pins_bzl: &str) -> Result<String, String> {
         .and_then(|rest| rest.strip_suffix('"'))
         .map(str::to_owned)
         .ok_or_else(|| "pins.bzl has no DX_VERSION".to_owned())
-}
-
-pub fn fingerprint(
-    module_bazel: &str,
-    module: &str,
-    platforms: &[&str],
-    files: &[Input],
-) -> Result<String, String> {
-    let parsed = dx_module_bazel::ModuleFile::parse(module_bazel).map_err(|err| err.to_string())?;
-    let version = &parsed
-        .bazel_dep_version(module)
-        .map_err(|err| err.to_string())?
-        .value;
-    let patches = parsed
-        .single_version_override(module)
-        .map_err(|err| err.to_string())?
-        .str_list("patches");
-    let mut stream: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    for patch in &patches {
-        let path = label_path(patch)?;
-        if !files.iter().any(|file| file.path == path) {
-            return Err(format!("{patch} of the {module} override is not an input"));
-        }
-    }
-    let mut declared = format!(
-        "bazel_dep {module} {version}\npatches {}\nplatforms {}\n",
-        patches.join(" "),
-        platforms.join(" ")
-    );
-    for (bzl, name) in parsed.extensions() {
-        if !label_path(bzl).is_ok_and(|path| files.iter().any(|file| file.path == path)) {
-            continue;
-        }
-        for (binding, _line) in parsed.extension_bindings(bzl, name) {
-            let prefix = format!("{binding}.");
-            for call in parsed
-                .calls()
-                .iter()
-                .filter(|call| call.name.starts_with(&prefix))
-            {
-                let text = parsed.source().get(call.span.clone()).unwrap_or_default();
-                let _infallible = writeln!(declared, "tag {bzl} {name} {text}");
-            }
-        }
-    }
-    let _unused = stream.insert(String::new(), declared.into_bytes());
-    for file in files {
-        if stream
-            .insert(file.path.clone(), file.bytes.clone())
-            .is_some()
-        {
-            return Err(format!("{} is an input twice", file.path));
-        }
-    }
-    let mut bytes = Vec::new();
-    for (path, content) in &stream {
-        bytes.extend_from_slice(path.as_bytes());
-        bytes.extend_from_slice(format!("\0{}\0", content.len()).as_bytes());
-        bytes.extend_from_slice(content);
-    }
-    Ok(dx_digest::sha256_hex(&bytes))
-}
-
-pub fn read_input(arg: &str) -> Result<Input, String> {
-    let Some((path, pointers)) = arg.split_once('=') else {
-        return std::fs::read(arg)
-            .map(|bytes| Input {
-                path: arg.to_owned(),
-                bytes,
-            })
-            .map_err(|error| format!("read {arg}: {error}"));
-    };
-    let document: serde_json::Value = serde_json::from_str(&read(Path::new(path))?)
-        .map_err(|error| format!("{path}: {error}"))?;
-    let mut bytes = Vec::new();
-    for pointer in pointers.split(',') {
-        let value = document
-            .pointer(pointer)
-            .ok_or_else(|| format!("{path} has no {pointer}"))?;
-        bytes.extend_from_slice(format!("{pointer}\0{value}\n").as_bytes());
-    }
-    Ok(Input {
-        path: arg.to_owned(),
-        bytes,
-    })
-}
-
-fn label_path(label: &str) -> Result<String, String> {
-    let (package, name) = label
-        .strip_prefix("//")
-        .and_then(|rest| rest.split_once(':'))
-        .ok_or_else(|| format!("{label}: expected a //package:file label"))?;
-    Ok(if package.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{package}/{name}")
-    })
 }

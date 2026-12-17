@@ -1,6 +1,8 @@
 load("@dx_crates//ci_fill_pins:data.bzl", "all_crate_deps")
+load("@llvm//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//core:platform_key.bzl", "only_on", "platform_settings")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -21,22 +23,8 @@ rust_library(
     },
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/digest:dx_digest",
-        "//cli/module_bazel:dx_module_bazel",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
-    ],
-)
-
-rust_binary(
-    name = "prebuilt_inputs",
-    srcs = ["src/inputs.rs"],
-    crate_name = "prebuilt_inputs",
-    crate_root = "src/inputs.rs",
-    visibility = ["//cli/prebuilt:__pkg__"],
-    deps = [
-        ":fill_pins",
-        "//cli/atomic_fs:dx_atomic_fs",
     ],
 )
 
@@ -51,6 +39,19 @@ rust_binary(
     ],
 )
 
+platform_settings(
+    name = "release_hosts",
+    names = [
+        "linux_x86_64",
+        "macos_arm64",
+    ],
+)
+
+_RUNTIMES_BUILT_ON = {
+    ":linux_x86_64": [platform for platform in PREBUILT_RUNTIMES_PLATFORMS if not platform.startswith("macos_")],
+    ":macos_arm64": [platform for platform in PREBUILT_RUNTIMES_PLATFORMS if platform.startswith("macos_")],
+}
+
 rust_test(
     name = "fill_pins_test",
     size = "small",
@@ -58,13 +59,40 @@ rust_test(
     crate_name = "fill_pins_test",
     crate_root = "tests/fill_pins_test.rs",
     data = ["//.github:workflows"],
+    env = {
+        "DX_RUNTIMES_BUILT_ON": " ".join(["{}={}".format(
+            host.removeprefix(":"),
+            ",".join(platforms),
+        ) for host, platforms in _RUNTIMES_BUILT_ON.items()]),
+        "DX_RUNTIMES_LAYOUT": " ".join(PREBUILT_RUNTIMES_PLATFORMS),
+    },
     deps = [
         ":fill_pins",
-        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
         "@dx_crates//yaml_serde",
+    ],
+)
+
+rust_test(
+    name = "runtimes_index_test",
+    size = "small",
+    srcs = ["tests/runtimes_index_test.rs"],
+    crate_name = "runtimes_index_test",
+    crate_root = "tests/runtimes_index_test.rs",
+    data = ["//cc/llvm:runtimes_prebuilt.json"] + select({
+        host: ["@llvm//prebuilt/runtimes:" + platform for platform in platforms]
+        for host, platforms in _RUNTIMES_BUILT_ON.items()
+    } | {"//conditions:default": []}),
+    env = {"DX_RUNTIMES_INDEX": "$(rootpath //cc/llvm:runtimes_prebuilt.json)"} | select({
+        host: {"DX_RUNTIMES_ARCHIVES": " ".join(["{0}=$(rootpath @llvm//prebuilt/runtimes:{0})".format(platform) for platform in platforms])}
+        for host, platforms in _RUNTIMES_BUILT_ON.items()
+    } | {"//conditions:default": {}}),
+    target_compatible_with = only_on(_RUNTIMES_BUILT_ON.keys()),
+    deps = [
+        ":fill_pins",
+        "//tools/testing:dx_testing",
     ],
 )
 

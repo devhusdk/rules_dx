@@ -224,7 +224,7 @@ ARCHIVES = {
 }
 
 def archive_lines():
-    """Returns one "<archive> <platform> <asset>" line per inputs-keyed release asset, sorted, for fill_pins."""
+    """Returns one "<archive> <platform> <asset>" line per release archive asset, sorted, for fill_pins."""
     return sorted([
         "{} {} {}".format(name, platform, entry.asset.format(platform = platform))
         for name, entry in ARCHIVES.items()

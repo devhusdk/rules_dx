@@ -43,12 +43,12 @@ Each tool and host takes the first rule that applies.
 - Only the hub chooses between an upstream artifact and a release-built one; tool packages hold no `select()` over hosts.
 - A core default is one alias into `@dx_tools`. Its package leaves `PENDING_TOOL_PACKAGES` in the same change.
 
-## Inputs-keyed archives
+## Release-built archives
 
 - `ARCHIVES` in `cli/prebuilt/tools.bzl` names each release archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
-- `//cli/prebuilt:inputs_generated` builds each archive's fingerprint into `inputs.json`: the sha256 of the module version, its override patches, the platforms and the other declared inputs. An input given as `<file>=<json pointer>,...` counts only those values of the JSON file, so the llvm runtimes follow the MSVC and Windows SDK pins of `cc/pins.json` and not its other pins. A module extension whose `.bzl` file is an input adds its tags in `MODULE.bazel`, such as the `cc_windows` versions. Nothing checks it in.
-- `fill_pins` reads the archive's manifest from the release and writes the url, sha256 and fingerprint of each platform to the archive's index, `cc/llvm/runtimes_prebuilt.json`. With `--expect-inputs` set to the default branch's `inputs.json` it fails when the release's fingerprints differ, so the release's `pins` job never pins `main` to archives its inputs do not match.
-- `//cc/llvm:update_index` fails and lists the platforms whose index entry has another fingerprint. With `--//cli/prebuilt:drop_stale_prebuilts` it drops those entries, so a changed input builds that platform from source until a release publishes a new archive.
+- `fill_pins` reads the archive's manifest from the release and writes the url and sha256 of each platform to the archive's index, `cc/llvm/runtimes_prebuilt.json`.
+- An index entry is fresh when its sha256 is the sha256 of the archive the commit builds. Nothing else keys it.
+- `//tools/ci/fill_pins:runtimes_index_test` builds each archive on the CI host that builds it in `release-tools.yml`, `linux_x86_64` for the Linux and Windows archives and `macos_arm64` for the macOS ones, and fails on an entry with another sha256. Delete that entry, so the platform builds from source until a release publishes a new archive.
 - A published release that an index entry names is never deleted.
 
 ## Rule-set tools

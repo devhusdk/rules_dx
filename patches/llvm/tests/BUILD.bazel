@@ -1,7 +1,5 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@llvm//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -337,13 +335,6 @@ real_source_target(
         "glibc_include_order_test.bzl",
     ],
     tags = ["corpus"],
-)
-
-write_file(
-    name = "layout_platforms",
-    out = "layout_platforms.txt",
-    content = PREBUILT_RUNTIMES_PLATFORMS + [""],
-    visibility = ["//cli/prebuilt:__pkg__"],
 )
 
 cc_library(

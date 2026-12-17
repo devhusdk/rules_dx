@@ -314,6 +314,14 @@ test_suite(
 )
 
 test_suite(
+    name = "toolchain_reset_test",
+    tests = [
+        "@llvm//tests/toolchain_reset:toolchain_exec_test",
+        "@llvm//tests/toolchain_reset:toolchain_reset_test",
+    ],
+)
+
+test_suite(
     name = "stage0_features_test",
     tests = ["@llvm//tests/stage0_features:stage0_features_test"],
 )

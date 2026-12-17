@@ -26,11 +26,12 @@ use dx_plan::resolve::changed::unverified::{
     COVERAGE_TESTS, FAILED, FORMAT, GENERATE, LINT, RunRecord, TARGETS, TESTS, TYPECHECK,
     Unverified, carried,
 };
+use dx_plan::resolve::client_env::ClientEnv;
 use dx_plan::resolve::wrapper_probe::{POISON, probe_wrapper};
 use dx_plan::resolve::{
     Baseline, BaselineStore as _, Comparison, GraphTiming, ModuleInputCache, QueryRunner, RcScope,
-    RuleGraph, baseline_id, baseline_key, compare, exclude, head_state, package_group_digests,
-    resolve, seed_repos,
+    RuleGraph, WatchTable, baseline_id, baseline_key, carried_repos, compare, exclude,
+    fetched_repos, head_state, package_group_digests, resolve, seed_repos, unseen_env_repos,
 };
 use dx_process::rc::BazelRcPolicy;
 use model::{
@@ -44,6 +45,7 @@ use std::env;
 use std::io;
 use std::io::Write;
 use std::path::Path;
+use std::time::SystemTime;
 use verified::Verified;
 
 pub(crate) fn no_affected_targets(
@@ -134,6 +136,7 @@ fn resolve_plan(
     err: &mut dyn Write,
     text: bool,
 ) -> Result<(AffectedPlan, Option<Pending>), PlanError> {
+    let started = SystemTime::now();
     let runs = query_runner.bazel_runs();
     let store = Rc::new(Baselines::new(workspace, invocation));
     let key = baseline_key_of(invocation);
@@ -147,6 +150,15 @@ fn resolve_plan(
     let previous = stored.as_ref().ok().and_then(Option::as_ref);
     let module_inputs = ModuleInputCache::new(workspace);
     let verbs = probed_verbs(invocation);
+    let probed = probe_wrapper(
+        workspace,
+        query_runner,
+        &invocation.bazel_startup_options,
+        &verbs,
+    );
+    let env = query_runner
+        .client_env()
+        .reported(probed.as_ref().map_or(&[][..], |probed| &probed.reported));
     let mut head = head_state(
         workspace,
         query_runner,
@@ -154,12 +166,7 @@ fn resolve_plan(
         previous.map(|entry| &entry.1),
         &module_inputs,
         RcScope::new(&invocation.bazel_options, verbs.contains(&"coverage")),
-    );
-    let probed = probe_wrapper(
-        workspace,
-        query_runner,
-        &invocation.bazel_startup_options,
-        &verbs,
+        &env,
     );
     if let (Ok(head), Some(probed)) = (head.as_mut(), probed.as_ref()) {
         head.rc.options.clone_from(&probed.options);
@@ -177,8 +184,39 @@ fn resolve_plan(
             full_run: vec!["no baseline from an earlier run".to_owned()],
             ..Comparison::default()
         },
-        (Ok(Some(entry)), Ok(head)) => compare(&entry.1, head, workspace, &module_inputs),
+        (Ok(Some(entry)), Ok(head)) => {
+            let mut comparison = compare(&entry.1, head, workspace, &module_inputs, &env);
+            if comparison.full_run.is_empty() {
+                match unseen_env_repos(
+                    &entry.1,
+                    workspace,
+                    query_runner,
+                    &invocation.bazel_startup_options,
+                    &env,
+                ) {
+                    Some(repos) => {
+                        let defined = head.module.repos.map();
+                        comparison
+                            .repos
+                            .extend(repos.into_iter().filter(|repo| defined.contains_key(repo)));
+                    }
+                    None => comparison.full_run.push(
+                        "the environment changed and the repos that read it are unknown".to_owned(),
+                    ),
+                }
+            }
+            comparison
+        }
     };
+    let (carried, unread) = match &stored {
+        Ok(Some(entry)) if comparison.full_run.is_empty() => (
+            carried_repos(&entry.1, &comparison)
+                .unwrap_or_else(|| WatchTable::default().partial(&env)),
+            false,
+        ),
+        _ => (WatchTable::default(), true),
+    };
+    let carried = carried.salted();
     let seed = match (&stored, &head) {
         (Ok(Some(entry)), Ok(head)) if comparison.full_run.is_empty() => seed_repos(
             &entry.1.module,
@@ -253,6 +291,7 @@ fn resolve_plan(
         dx_output::write_stderr(err, format_args!("{}\n", timing_line(&timing)));
     }
     let pending = head.ok().map(|mut head| {
+        head.fetched = None;
         let startup = &invocation.bazel_startup_options;
         head.rules = match plan.graph.as_ref() {
             _ if invocation.plan_only => None,
@@ -282,7 +321,9 @@ fn resolve_plan(
     Ok((
         plan,
         pending.map(|saved| Pending {
+            carried: Some(carried),
             added: probed.map(|probed| probed.added),
+            env,
             head: saved,
             keys,
             saved_locally: stored
@@ -291,7 +332,9 @@ fn resolve_plan(
                 .filter(|_| stored_locally)
                 .map(|entry| entry.1),
             selected,
+            started,
             store,
+            unread,
             written: None,
         }),
     ))
@@ -434,12 +477,16 @@ fn timing_line(timing: &GraphTiming) -> String {
 }
 
 struct Pending {
+    carried: Option<WatchTable>,
     added: Option<BTreeMap<String, String>>,
+    env: ClientEnv,
     head: Baseline,
     keys: Vec<String>,
     saved_locally: Option<Baseline>,
     selected: Unverified,
+    started: SystemTime,
     store: Rc<Baselines>,
+    unread: bool,
     written: Option<Unverified>,
 }
 
@@ -503,6 +550,62 @@ fn baseline_key_with(invocation: &Invocation, policy: &BazelRcPolicy) -> String 
     baseline_key(&parts)
 }
 
+fn after_build(
+    mut pending: Option<Pending>,
+    invocation: &Invocation,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+) -> Option<Pending> {
+    if let Some(pending) = &mut pending
+        && let Some(carried) = pending.carried.take()
+    {
+        let fetched = fetched_repos(
+            workspace,
+            runner,
+            &invocation.bazel_startup_options,
+            carried,
+            pending.started,
+            &pending.env,
+        );
+        pending.keep_table(fetched);
+    }
+    pending
+}
+
+fn after_empty_plan(
+    pending: Option<Pending>,
+    invocation: &Invocation,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+) -> Option<Pending> {
+    match pending {
+        Some(pending) if pending.unread => {
+            after_build(Some(pending), invocation, workspace, runner)
+        }
+        Some(mut pending) => {
+            if let Some(carried) = pending.carried.take() {
+                pending.keep_table(carried);
+            }
+            Some(pending)
+        }
+        None => None,
+    }
+}
+
+impl Pending {
+    fn keep_table(&mut self, fetched: WatchTable) {
+        let fetched = Some(
+            fetched
+                .defined_in(self.head.module.repos.map())
+                .with_env(&|name| self.env.var(name)),
+        );
+        if fetched != self.head.fetched {
+            self.head.fetched = fetched;
+            self.written = None;
+        }
+    }
+}
+
 fn save_baseline(code: i32, pending: Option<Pending>, record: &RunRecord, err: &mut dyn Write) {
     if let Some(mut pending) = pending {
         let unverified = record.unverified(&pending.selected, code);
@@ -548,7 +651,26 @@ fn poison(pending: &mut Pending) {
     pending.written = None;
 }
 
-fn checkpoint(pending: &mut Pending, phase: &str, record: &RunRecord, err: &mut dyn Write) {
+fn checkpoint(
+    pending: &mut Pending,
+    phase: &str,
+    record: &RunRecord,
+    invocation: &Invocation,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    err: &mut dyn Write,
+) {
+    if let Some(carried) = pending.carried.clone() {
+        let fetched = fetched_repos(
+            workspace,
+            runner,
+            &invocation.bazel_startup_options,
+            carried,
+            pending.started,
+            &pending.env,
+        );
+        pending.keep_table(fetched.partial(&pending.env));
+    }
     let unverified = record.unverified(&pending.selected, UNFINISHED);
     let left: usize = unverified.values().map(Vec::len).sum();
     if write_baseline(pending, unverified, err) {
@@ -696,6 +818,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     if plan.empty() {
         let code = finished_empty(invocation, &plan, (commits_base, workspace), out, err);
         if !invocation.plan_only {
+            let pending = after_empty_plan(pending, invocation, workspace, query_runner);
             save_baseline(code, pending, &RunRecord::default(), err);
         }
         return code;
@@ -752,6 +875,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     } else {
         code
     };
+    let pending = after_build(pending, invocation, workspace, query_runner);
     save_baseline(code, pending, &record, err);
     code
 }
@@ -837,7 +961,15 @@ fn run_plan(
             if mismatched() {
                 poison(pending);
             }
-            checkpoint(pending, phase, record, &mut Shared(&err));
+            checkpoint(
+                pending,
+                phase,
+                record,
+                invocation,
+                workspace,
+                query_runner,
+                &mut Shared(&err),
+            );
         }
     };
     let mut observed = Observed::new(out, &mut on_phase);

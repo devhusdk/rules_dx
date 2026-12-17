@@ -47,6 +47,7 @@ struct GitRunner {
     bazel: RefCell<Vec<String>>,
     expressions: RefCell<Vec<String>>,
     base_repos: String,
+    output_base: dx_test_scratch::TempDir,
     probes: RefCell<Vec<String>>,
     repos: String,
     wrapper_adds: RefCell<Vec<String>>,
@@ -55,10 +56,13 @@ struct GitRunner {
 
 impl GitRunner {
     fn new(answers: &[&str]) -> Self {
+        let output_base = dx_test_scratch::tempdir("dx-cli-output-base-");
+        write(output_base.path(), "external/@bazel_tools.marker", "abc\n").unwrap();
         Self {
             bazel: RefCell::new(answers.iter().map(ToString::to_string).collect()),
             expressions: RefCell::new(Vec::new()),
             base_repos: BAZEL_TOOLS.to_owned(),
+            output_base,
             probes: RefCell::new(Vec::new()),
             repos: BAZEL_TOOLS.to_owned(),
             wrapper_adds: RefCell::new(Vec::new()),
@@ -95,12 +99,22 @@ impl QueryRunner for GitRunner {
         self.expressions.borrow().len()
     }
 
-    fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-        Ok(QueryResult {
-            code: Some(2),
-            stderr: Vec::new(),
-            stdout: Vec::new(),
-        })
+    fn run_info(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Ok(
+            if argv.ends_with(&["info".to_owned(), "output_base".to_owned()]) {
+                QueryResult {
+                    code: Some(0),
+                    stderr: Vec::new(),
+                    stdout: format!("{}\n", self.output_base.path().display()).into_bytes(),
+                }
+            } else {
+                QueryResult {
+                    code: Some(2),
+                    stderr: Vec::new(),
+                    stdout: Vec::new(),
+                }
+            },
+        )
     }
 
     fn effective_options(&self, argv: &[String], _cwd: &Path) -> Option<dx_bep::ParsedOptions> {
@@ -432,19 +446,27 @@ fn main_baseline(workspace: &Path, repos: &str) -> Baseline {
     fs::remove_file(checkout.join(".git")).expect("worktree pointer");
     let dir = checkout.join(prefix);
     let runner = GitRunner::with_repos(&[], "", repos);
-    head_state(
-        &dir,
-        &runner,
-        &[],
-        None,
-        &ModuleInputCache::new(&dir),
-        RcScope::default(),
-    )
-    .expect("main state")
+    let env = runner.client_env();
+    let mut base = Baseline {
+        fetched: Some(WatchTable::default()),
+        ..head_state(
+            &dir,
+            &runner,
+            &[],
+            None,
+            &ModuleInputCache::new(&dir),
+            RcScope::default(),
+            &env,
+        )
+        .expect("main state")
+    };
+    base.module.environ = Some(env.seen(Some("main-baseline-salt")));
+    base
 }
 
 fn changes_since<'base>(base: &'base Baseline, root: &Path, runner: &GitRunner) -> Changes<'base> {
     let module_inputs = ModuleInputCache::new(root);
+    let env = runner.client_env();
     let head = head_state(
         root,
         runner,
@@ -452,11 +474,12 @@ fn changes_since<'base>(base: &'base Baseline, root: &Path, runner: &GitRunner) 
         Some(base),
         &module_inputs,
         RcScope::default(),
+        &env,
     )
     .expect("head state");
     Changes {
         base: "main".to_owned(),
-        comparison: compare(base, &head, root, &module_inputs),
+        comparison: compare(base, &head, root, &module_inputs, &env),
         module_inputs,
         previous: Some(base),
     }

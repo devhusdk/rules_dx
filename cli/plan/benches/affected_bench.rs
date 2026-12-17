@@ -9,7 +9,8 @@ use std::time::Instant;
 use dx_adopt::{ChangeKind, GitChange};
 use dx_plan::plan::registry::all_aspect_labels;
 use dx_plan::resolve::{
-    Comparison, ModuleInputCache, PersistentGraphQuery, QueryResult, QueryRunner, resolve_affected,
+    CachedInfo, Comparison, ModuleInputCache, PersistentGraphQuery, QueryResult, QueryRunner,
+    resolve_affected,
 };
 use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout};
 
@@ -78,7 +79,8 @@ fn select(root: &Path, bazel: &CountingQuery) -> Result<Vec<String>, String> {
         from: None,
         kind: ChangeKind::Modified,
     }];
-    let runner = PersistentGraphQuery::new(bazel);
+    let info = CachedInfo::new(bazel);
+    let runner = PersistentGraphQuery::new(&info);
     let aspects = all_aspect_labels();
     let comparison = Comparison {
         changes: changes.to_vec(),
@@ -139,17 +141,22 @@ fn run() -> Result<(), String> {
     workspace(root)?;
     let output_base = dx_test_scratch::scratch("dx-affected-bench-output-base-")?;
     dx_test_scratch::write(output_base.path(), "external/repo+/MODULE.bazel", "")?;
+    dx_test_scratch::write(output_base.path(), "external/@repo+.marker", "abc\n")?;
     let bazel = CountingQuery {
         calls: Cell::new(0),
         graph: graph(),
         infos: Cell::new(0),
-        output_base: format!("{}\n", output_base.path().display()).into_bytes(),
+        output_base: format!(
+            "output_base: {base}\nexecution_root: {base}/execroot/_main\n",
+            base = output_base.path().display()
+        )
+        .into_bytes(),
     };
     report("affected_tests_cold", timed_select(root, &bazel, 1, 1)?);
 
     let mut warm = Duration::ZERO;
     for _ in 0..ROUNDS {
-        warm = warm.saturating_add(timed_select(root, &bazel, 0, 0)?);
+        warm = warm.saturating_add(timed_select(root, &bazel, 0, 1)?);
     }
     report(
         "affected_tests_warm",
@@ -161,7 +168,7 @@ fn run() -> Result<(), String> {
         "affected_tests_build_edit",
         timed_select(root, &bazel, 1, 1)?,
     );
-    let _settled: Duration = timed_select(root, &bazel, 0, 0)?;
+    let _settled: Duration = timed_select(root, &bazel, 0, 1)?;
     Ok(())
 }
 

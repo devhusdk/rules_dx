@@ -3,7 +3,7 @@ use core::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::{QueryResult, QueryRunner};
+use super::{QueryResult, QueryRunner, WatchMemo};
 
 const ROOT_KEYS: [&str; 2] = ["output_base", "execution_root"];
 
@@ -12,6 +12,7 @@ type Roots = (Vec<String>, PathBuf, [String; 2]);
 pub struct CachedInfo<'runner> {
     inner: &'runner dyn QueryRunner,
     roots: RefCell<Vec<Roots>>,
+    watches: WatchMemo,
 }
 
 impl fmt::Debug for CachedInfo<'_> {
@@ -27,6 +28,7 @@ impl<'runner> CachedInfo<'runner> {
         CachedInfo {
             inner,
             roots: RefCell::new(Vec::new()),
+            watches: WatchMemo::default(),
         }
     }
 }
@@ -85,6 +87,11 @@ impl QueryRunner for CachedInfo<'_> {
     #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_query(argv, cwd)
+    }
+
+    #[inline]
+    fn watch_memo(&self) -> Option<&WatchMemo> {
+        Some(&self.watches)
     }
 
     #[inline]

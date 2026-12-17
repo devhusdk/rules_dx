@@ -1,6 +1,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::SystemTime;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -14,6 +15,8 @@ use super::seed_repos::owner;
 use super::types::{ROOT_LOCK, ROOT_MODULE};
 use super::unverified::Unverified;
 use super::workspace_inputs::ModuleInputCache;
+use crate::resolve::WatchTable;
+use crate::resolve::client_env::{ClientEnv, EnvSeen};
 use crate::resolve::module_inputs::registered_repo;
 use crate::resolve::rule_graph::mapping_command;
 use crate::resolve::wrapper_probe::POISON;
@@ -22,7 +25,7 @@ use dx_tree_digest::digest_table::{self, Diff, StatCache, Table};
 use dx_tree_digest::stamp_key::{self, Host};
 
 const MAGIC: [u8; 4] = *b"DXBL";
-const VERSION: u8 = 3;
+const VERSION: u8 = 6;
 const REGISTRATIONS: [&str; 2] = ["register_toolchains", "register_execution_platforms"];
 const MODULE_HEAD: &str = "module_head";
 const BAZEL_VERSION: &str = ".bazelversion";
@@ -156,6 +159,8 @@ impl BaselineStore for LocalBaselineStore {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModuleState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environ: Option<EnvSeen>,
     pub mapping: BTreeMap<String, String>,
     pub registrations: Vec<String>,
     pub repos: RepoDigests,
@@ -204,6 +209,8 @@ struct Extras {
 struct BorrowedExtras<'a> {
     builds: &'a BTreeMap<String, String>,
     config: &'a str,
+    #[serde(skip)]
+    fetched: Option<&'a WatchTable>,
     module: &'a ModuleState,
     outside: &'a BTreeMap<String, String>,
     rc: &'a RcState,
@@ -213,11 +220,15 @@ struct BorrowedExtras<'a> {
 
 impl BorrowedExtras<'_> {
     fn encode(&self, table: &Table) -> Vec<u8> {
-        let table = table.encode();
         let mut out = MAGIC.to_vec();
         out.push(VERSION);
-        out.extend_from_slice(&(table.len() as u64).to_le_bytes());
-        out.extend_from_slice(&table);
+        for section in [
+            table.encode(),
+            serde_json::to_vec(&self.fetched).unwrap_or_default(),
+        ] {
+            out.extend_from_slice(&(section.len() as u64).to_le_bytes());
+            out.extend_from_slice(&section);
+        }
         out.extend_from_slice(&serde_json::to_vec(self).unwrap_or_default());
         out
     }
@@ -227,6 +238,7 @@ impl BorrowedExtras<'_> {
 pub struct Baseline {
     pub builds: BTreeMap<String, String>,
     pub config: String,
+    pub fetched: Option<WatchTable>,
     pub module: ModuleState,
     pub outside: BTreeMap<String, String>,
     pub rc: RcState,
@@ -242,6 +254,7 @@ impl Baseline {
         BorrowedExtras {
             builds: &self.builds,
             config: &self.config,
+            fetched: self.fetched.as_ref(),
             module: &self.module,
             outside: &self.outside,
             rc: &self.rc,
@@ -262,14 +275,28 @@ impl Baseline {
             .strip_prefix(&MAGIC)
             .and_then(|tail| tail.strip_prefix(&[VERSION]))
             .ok_or_else(malformed)?;
-        let (len, rest) = rest.split_first_chunk::<8>().ok_or_else(malformed)?;
-        let len = usize::try_from(u64::from_le_bytes(*len)).map_err(|_ignored| malformed())?;
-        let (table, extras) = rest.split_at_checked(len).ok_or_else(malformed)?;
-        let table = Table::decode(table).map_err(|_ignored| malformed())?;
-        let extras: Extras = serde_json::from_slice(extras).map_err(|_ignored| malformed())?;
+        let (table, rest) = section(rest).ok_or_else(malformed)?;
+        let (fetched, extras) = section(rest).ok_or_else(malformed)?;
+        let (table, fetched, extras) = thread::scope(|scope| {
+            let table = scope.spawn(|| Table::decode(table).ok());
+            let fetched =
+                scope.spawn(|| serde_json::from_slice::<Option<WatchTable>>(fetched).ok());
+            let extras = serde_json::from_slice::<Extras>(extras).ok();
+            (
+                table.join().ok().flatten(),
+                fetched.join().ok().flatten(),
+                extras,
+            )
+        });
+        let (table, fetched, extras) = table
+            .zip(fetched)
+            .zip(extras)
+            .map(|((table, fetched), extras)| (table, fetched, extras))
+            .ok_or_else(malformed)?;
         Ok(Self {
             builds: extras.builds,
             config: extras.config,
+            fetched,
             module: extras.module,
             outside: extras.outside,
             rc: extras.rc,
@@ -278,6 +305,11 @@ impl Baseline {
             unverified: extras.unverified,
         })
     }
+}
+
+fn section(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (len, rest) = bytes.split_first_chunk::<8>()?;
+    rest.split_at_checked(usize::try_from(u64::from_le_bytes(*len)).ok()?)
 }
 
 #[inline]
@@ -309,24 +341,37 @@ pub fn head_state(
     previous: Option<&Baseline>,
     module_inputs: &ModuleInputCache,
     rc_scope: RcScope<'_>,
+    env: &ClientEnv,
 ) -> Result<Baseline, dx_error::DxError> {
     let table = digest_table::scan(workspace)
         .map_err(|error| dx_error::DxError::infra(format!("cannot digest the tree: {error}")))?;
     let reusable = |base: &Baseline| {
-        !reaches_module(
-            &digest_table::diff(&base.table, &table),
-            base,
-            module_inputs,
-        )
+        base.module
+            .environ
+            .as_ref()
+            .is_some_and(|seen| seen.matches(env))
+            && !reaches_module(
+                &digest_table::diff(&base.table, &table),
+                base,
+                module_inputs,
+            )
     };
     let module = if let Some(base) = previous.filter(|base| reusable(base)) {
         base.module.clone()
     } else {
         let last = ModuleHead::new(workspace, startup_options, Host::current());
-        if let Some(known) = last.load().filter(|known| reusable(known)) {
-            known.module
+        let known = last.load();
+        if let Some(known) = known.as_ref().filter(|known| reusable(known)) {
+            known.module.clone()
         } else {
-            let module = module_state(workspace, runner, startup_options)?;
+            let salt = previous
+                .or(known.as_ref())
+                .and_then(|base| base.module.environ.as_ref())
+                .map(EnvSeen::salt);
+            let module = ModuleState {
+                environ: Some(env.seen(salt)),
+                ..module_state(workspace, runner, startup_options)?
+            };
             last.save(&module, &table);
             module
         }
@@ -335,6 +380,7 @@ pub fn head_state(
     Ok(Baseline {
         builds: build_files(workspace, &table, previous),
         config: config_digest(workspace, &rc)?,
+        fetched: None,
         module,
         outside: outside_digests(workspace),
         rc,
@@ -384,6 +430,7 @@ impl ModuleHead {
         let head = BorrowedExtras {
             builds: &BTreeMap::new(),
             config: "",
+            fetched: None,
             module,
             outside: &BTreeMap::new(),
             rc: &RcState::default(),
@@ -415,6 +462,7 @@ pub fn compare(
     head: &Baseline,
     workspace: &Path,
     module_inputs: &ModuleInputCache,
+    env: &ClientEnv,
 ) -> Comparison {
     let diff = digest_table::diff(&base.table, &head.table);
     let mut full_run = Vec::new();
@@ -474,6 +522,9 @@ pub fn compare(
         }
     }
     repos.extend(repos_loading(&diff, head, workspace, &mut full_run));
+    if let Some(table) = &base.fetched {
+        repos.extend(table.env_changed(&|name| env.var(name)));
+    }
     let head_repos = head.module.repos.map();
     for removed in base
         .module
@@ -652,20 +703,26 @@ fn module_state(
 ) -> Result<ModuleState, dx_error::DxError> {
     let repos = repo_digests(workspace, runner, startup_options)?;
     Ok(ModuleState {
-        mapping: main_mapping(workspace, runner, startup_options, &repos)?,
+        environ: None,
+        mapping: main_mapping(
+            workspace,
+            runner,
+            startup_options,
+            repos.map().keys().map(String::as_str),
+        )?,
         registrations: registrations(workspace)?,
         repos,
     })
 }
 
-fn main_mapping(
+pub(super) fn main_mapping<'repo>(
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-    repos: &RepoDigests,
+    repos: impl IntoIterator<Item = &'repo str>,
 ) -> Result<BTreeMap<String, String>, dx_error::DxError> {
     let mut argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Mod, startup_options);
-    argv.extend(mapping_command(repos.map().keys().map(String::as_str)));
+    argv.extend(mapping_command(repos));
     let result = runner.run_query(&argv, workspace).map_err(|error| {
         dx_error::DxError::infra(format!("bazel mod dump_repo_mapping: {error}"))
     })?;

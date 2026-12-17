@@ -16,6 +16,20 @@ pub(crate) fn record_names(seed: &[u8]) -> Option<Vec<String>> {
     )
 }
 
+pub(crate) fn record_packages(seed: &[u8]) -> Option<BTreeSet<String>> {
+    Some(
+        compact_records(seed)?
+            .iter()
+            .flat_map(|record| {
+                core::iter::once(record.name.as_str())
+                    .chain(record.inputs.iter().map(AsRef::as_ref))
+            })
+            .filter_map(package_of)
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
 pub(crate) fn reached_packages(
     seed: &[u8],
     packages: Option<&BTreeSet<String>>,

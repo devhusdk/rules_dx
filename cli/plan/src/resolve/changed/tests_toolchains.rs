@@ -51,6 +51,7 @@ fn base() -> Baseline {
     ];
     Baseline {
         module: ModuleState {
+            environ: None,
             mapping: BTreeMap::from([
                 (
                     "dx_cc_toolchains".to_owned(),

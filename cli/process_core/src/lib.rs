@@ -19,6 +19,7 @@ mod procs_tests;
 pub mod shell;
 pub mod state_loss;
 
+use alloc::collections::BTreeMap;
 use core::sync::atomic::{AtomicI32, Ordering};
 use dx_path::host::Os;
 use std::env;
@@ -41,13 +42,60 @@ pub enum EnvChange {
 
 #[inline]
 pub fn apply_bazel_env(command: &mut Command) {
+    apply_env_changes(command, &bazel_env_changes());
+}
+
+#[inline]
+#[must_use]
+pub fn bazel_child_env() -> BTreeMap<String, String> {
+    child_env(env::vars_os(), &bazel_env_changes())
+}
+
+fn bazel_env_changes() -> Vec<(&'static str, EnvChange)> {
     let mut changes: Vec<(&'static str, EnvChange)> =
         bazel_env_defaults(&|name| env::var_os(name), Os::host())
             .into_iter()
             .map(|(key, value)| (key, EnvChange::Set(OsString::from(value))))
             .collect();
     changes.extend(BAZEL_ENV.get().into_iter().flatten().cloned());
-    apply_env_changes(command, &changes);
+    changes
+}
+
+fn child_env(
+    vars: impl IntoIterator<Item = (OsString, OsString)>,
+    changes: &[(&'static str, EnvChange)],
+) -> BTreeMap<String, String> {
+    let mut seen: BTreeMap<String, String> = vars
+        .into_iter()
+        .map(|(key, value)| {
+            (
+                key.to_string_lossy().into_owned(),
+                value.to_string_lossy().into_owned(),
+            )
+        })
+        .collect();
+    for &(key, ref change) in changes {
+        let present: Vec<String> = seen
+            .keys()
+            .filter(|name| same_var(name, key))
+            .cloned()
+            .collect();
+        for name in present {
+            drop(seen.remove(&name));
+        }
+        if let EnvChange::Set(ref value) = *change {
+            drop(seen.insert(key.to_owned(), value.to_string_lossy().into_owned()));
+        }
+    }
+    seen
+}
+
+fn same_var(name: &str, key: &str) -> bool {
+    if cfg!(windows) {
+        name.eq_ignore_ascii_case(key)
+    } else {
+        name == key
+    }
 }
 
 fn apply_env_changes(command: &mut Command, changes: &[(&'static str, EnvChange)]) {

@@ -89,3 +89,31 @@ fn a_recorded_stop_signal_is_reported_with_its_exit_code() {
     record_interrupt(2);
     assert_eq!(interrupted(), Some(2i32));
 }
+
+#[test]
+fn the_bazel_child_env_applies_the_changes_dx_makes_for_bazel() {
+    let host = [
+        ("PATH", "/usr/bin"),
+        ("BAZEL_SH", "/bin/bash"),
+        ("CC", "gcc"),
+    ]
+    .map(|(key, value)| (OsString::from(key), OsString::from(value)));
+    let changes = [
+        ("PATH", EnvChange::Set(OsString::from("/git/bin;/usr/bin"))),
+        ("BAZEL_SH", EnvChange::Remove),
+        ("MALLOC_ARENA_MAX", EnvChange::Set(OsString::from("2"))),
+    ];
+    let seen = child_env(host, &changes);
+    let pairs: Vec<(&str, &str)> = seen
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
+    assert_eq!(
+        pairs,
+        [
+            ("CC", "gcc"),
+            ("MALLOC_ARENA_MAX", "2"),
+            ("PATH", "/git/bin;/usr/bin")
+        ]
+    );
+}

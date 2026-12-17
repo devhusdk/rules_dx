@@ -390,7 +390,8 @@ fn tool_config_in_a_consumer_selects_the_readers_of_the_external_setting() {
         ("//lint:policy_test", &["//lint:policy_subject"]),
         ("//app:lib", &["//app:main.py"]),
         ("//app:lib_test", &["//app:lib"]),
-    ])]);
+    ])])
+    .holding(&["rules_dx+"]);
     let selection = bzl_resolve(
         workspace,
         &[change(
@@ -446,7 +447,8 @@ fn a_toolchain_reading_the_setting_selects_the_users_of_its_type() {
         FakeQuery::ok("//app:lint_test\n//tc:wrapper\n"),
         FakeQuery::ok(&toolchain("//tc:outer", "//tc:outer_type", "//tc:wrapper")),
         FakeQuery::ok("//app:outer_test\n"),
-    ]);
+    ])
+    .holding(&["rules_dx+"]);
     let selection = bzl_resolve(
         workspace,
         &[change(

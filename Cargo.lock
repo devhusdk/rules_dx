@@ -2126,11 +2126,13 @@ version = "0.0.0"
 name = "dx_plan"
 version = "0.0.0"
 dependencies = [
+ "argon2",
  "base64 0.23.1",
  "clap",
  "clap_complete",
  "clap_lex",
  "clap_mangen",
+ "getrandom 0.4.3",
  "insta",
  "line-index",
  "quick-junit",

@@ -1,3 +1,4 @@
+use alloc::collections::BTreeSet;
 use core::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -17,6 +18,8 @@ pub(crate) struct FakeQuery {
     calls: RefCell<Vec<Call>>,
     info: Option<QueryResult>,
     info_calls: RefCell<Vec<Vec<String>>>,
+    kept: Option<BTreeSet<String>>,
+    _output_base: Option<dx_test_scratch::TempDir>,
     outputs: RefCell<Vec<QueryResult>>,
 }
 
@@ -58,6 +61,8 @@ impl FakeQuery {
             calls: RefCell::new(Vec::new()),
             info: None,
             info_calls: RefCell::new(Vec::new()),
+            kept: None,
+            _output_base: None,
             outputs: RefCell::new(outputs),
         }
     }
@@ -72,6 +77,29 @@ impl FakeQuery {
             stdout,
             stderr: Vec::new(),
         }
+    }
+
+    pub(crate) fn holding(self, repos: &[&str]) -> Self {
+        let base = dx_test_scratch::tempdir("dx-fake-output-base-");
+        for repo in repos {
+            dx_test_scratch::write(
+                &base.path().join("external"),
+                &format!("@{repo}.marker"),
+                "abc\n",
+            )
+            .expect("write fake repo marker");
+        }
+        let info = Self::ok(&format!("{}\n", base.path().display()));
+        Self {
+            _output_base: Some(base),
+            kept: Some(BTreeSet::new()),
+            ..self.with_info(info)
+        }
+    }
+
+    pub(crate) fn keeping(mut self, repos: &[&str]) -> Self {
+        self.kept = Some(repos.iter().map(|repo| (*repo).to_owned()).collect());
+        self
     }
 
     pub(crate) fn with_info(mut self, result: QueryResult) -> Self {
@@ -122,6 +150,9 @@ impl QueryRunner for FakeQuery {
             expression,
         });
         Ok(self.outputs.borrow_mut().remove(0))
+    }
+    fn kept_graph_repos(&self, _argv: &[String], _cwd: &Path) -> Option<BTreeSet<String>> {
+        self.kept.clone()
     }
 }
 

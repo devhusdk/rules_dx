@@ -770,6 +770,24 @@ fn the_full_graph_query_reads_only_repos_already_on_disk() {
 }
 
 #[test]
+fn the_on_disk_graph_query_never_downloads() {
+    let scratch = workspace();
+    let argv = graph_argv();
+    let fake = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
+    drop(
+        PersistentGraphQuery::new(&fake)
+            .run_query(&argv, scratch.path())
+            .unwrap(),
+    );
+    let query = &fake.calls()[0].0;
+    assert!(on_disk(query), "{query:?}");
+    assert!(
+        query.contains(&"--repository_disable_download".to_owned()),
+        "{query:?}"
+    );
+}
+
+#[test]
 fn an_output_base_without_the_module_repos_loads_the_build_files_first() {
     let scratch = workspace();
     let fake = FakeQuery::new(vec![
@@ -832,6 +850,7 @@ fn output_base(live: &[&str], gone: &[&str]) -> dx_test_scratch::TempDir {
     let scratch = dx_test_scratch::tempdir("dx-resolve-graph-output-base-");
     let base = scratch.path();
     write(base, "external/plain+/MODULE.bazel", "").unwrap();
+    write(base, "external/@plain+.marker", "abc\n").unwrap();
     install(base, "a");
     for repo in live.iter().chain(gone) {
         write(base, &format!("cache/{repo}/MODULE.bazel"), "").unwrap();
@@ -1797,7 +1816,9 @@ fn the_unfetched_completion_reuses_the_module_reads_of_the_baseline() {
                 if baseline {
                     let inputs = crate::resolve::ModuleInputCache::new(root);
                     let scope = crate::resolve::RcScope::default();
-                    let head = crate::resolve::head_state(root, runner, &[], None, &inputs, scope);
+                    let env = runner.client_env();
+                    let head =
+                        crate::resolve::head_state(root, runner, &[], None, &inputs, scope, &env);
                     drop(head.unwrap());
                 }
                 drop(RuleGraph::load(root, runner, &[]).expect("graph loads"));
@@ -1944,4 +1965,486 @@ fn a_package_that_fails_to_load_is_kept_and_queried_again_on_the_next_change() {
     );
     assert_eq!(got.code, Some(0i32));
     assert_eq!(got.stderr, b"");
+}
+
+fn stamp_graph() -> String {
+    let mut text = lines(&[
+        ("//pkg:a", &["@@stamp+//:lib", "//pkg:a.py"]),
+        ("//other:b", &["//other:b.py"]),
+        ("@@stamp+//:lib", &[]),
+    ]);
+    for line in [
+        build_file("//pkg:BUILD.bazel", &["//pkg:defs.bzl"]),
+        build_file("//other:BUILD.bazel", &[]),
+        build_file("@@stamp+//:BUILD", &[]),
+    ] {
+        text.push_str(&line);
+        text.push('\n');
+    }
+    text
+}
+
+fn housed(fake: FakeQuery, output_base: &Path) -> FakeQuery {
+    fake.with_info(FakeQuery::ok(&format!("{}\n", output_base.display())))
+}
+
+#[test]
+fn a_fresh_output_base_serves_the_kept_graph_until_a_file_its_repos_read_changes() {
+    let scratch = workspace();
+    let root = scratch.path();
+    write(root, "VERSION", "1\n").unwrap();
+    let held = dx_test_scratch::tempdir("dx-graph-seed-held-");
+    write(
+        held.path(),
+        "external/@stamp+.marker",
+        "abc\nFILE:@@//VERSION 0123\n",
+    )
+    .unwrap();
+    let run = |fake: &FakeQuery| {
+        PersistentGraphQuery::new(fake)
+            .run_query(&graph_argv(), root)
+            .unwrap()
+    };
+    let first = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&stamp_graph())]),
+        held.path(),
+    );
+    let kept = run(&first);
+    assert_eq!(first.expressions(), [full("//...")]);
+    let fresh = dx_test_scratch::tempdir("dx-graph-seed-fresh-");
+    let ci = housed(FakeQuery::new(Vec::new()), fresh.path());
+    assert_eq!(run(&ci).stdout, kept.stdout);
+    write(root, "other/b.py", "y = 2\n").unwrap();
+    assert_eq!(run(&ci).stdout, kept.stdout);
+    assert!(
+        ci.calls().is_empty(),
+        "an empty output base serves the kept graph"
+    );
+    write(root, "VERSION", "2\n").unwrap();
+    let edited = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&stamp_graph())]),
+        fresh.path(),
+    );
+    drop(run(&edited));
+    assert_eq!(
+        edited.expressions(),
+        [full("\"@@stamp+//:lib\"")],
+        "the kept graph's own table sees the edit"
+    );
+}
+
+#[test]
+fn a_kept_graph_refreshes_when_a_read_file_keeps_its_size_or_a_read_dir_gains_an_entry() {
+    let scratch = workspace();
+    let root = scratch.path();
+    write(root, "VERSION", "1\n").unwrap();
+    write(root, ".bazelignore", "listed\n").unwrap();
+    write(root, "listed/a.txt", "").unwrap();
+    let settled = SystemTime::now() - core::time::Duration::from_secs(3600);
+    let age = |path: &str, at: SystemTime| {
+        fs::File::open(root.join(path))
+            .and_then(|file| file.set_modified(at))
+            .unwrap();
+    };
+    age("listed", settled);
+    age("VERSION", settled);
+    let held = dx_test_scratch::tempdir("dx-graph-seed-stamped-");
+    write(
+        held.path(),
+        "external/@stamp+.marker",
+        "abc\nFILE:@@//VERSION 0123\nFILE:@@//listed DIR\nDIRENTS:@@//listed cdef\n",
+    )
+    .unwrap();
+    let run = |answers: Vec<QueryResult>| {
+        let fake = housed(FakeQuery::new(answers), held.path());
+        drop(
+            PersistentGraphQuery::new(&fake)
+                .run_query(&graph_argv(), root)
+                .unwrap(),
+        );
+        fake.expressions()
+    };
+    assert_eq!(run(vec![FakeQuery::ok(&stamp_graph())]), [full("//...")]);
+    assert_eq!(run(Vec::new()), Vec::<String>::new());
+    assert_eq!(run(Vec::new()), Vec::<String>::new(), "served twice");
+    fs::write(root.join("VERSION"), "2\n").unwrap();
+    age("VERSION", settled + core::time::Duration::from_secs(1));
+    assert_eq!(
+        run(vec![FakeQuery::ok(&stamp_graph())]),
+        [full("\"@@stamp+//:lib\"")],
+        "same size"
+    );
+    assert_eq!(run(Vec::new()), Vec::<String>::new());
+    write(root, "listed/b.txt", "").unwrap();
+    age("listed", settled);
+    assert_eq!(
+        run(vec![FakeQuery::ok(&stamp_graph())]),
+        [full("\"@@stamp+//:lib\"")],
+        "a new entry in a listed dir"
+    );
+}
+
+#[test]
+fn a_repo_whose_reads_are_unknown_is_queried_again_on_the_next_run() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let output_base = dx_test_scratch::tempdir("dx-graph-seed-opaque-");
+    fs::create_dir_all(output_base.path().join("external/stamp+")).unwrap();
+    let run = |fake: &FakeQuery| {
+        PersistentGraphQuery::new(fake)
+            .run_query(&graph_argv(), root)
+            .unwrap()
+    };
+    let first = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&stamp_graph())]),
+        output_base.path(),
+    );
+    drop(run(&first));
+    let again = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&stamp_graph())]),
+        output_base.path(),
+    );
+    drop(run(&again));
+    assert_eq!(again.expressions(), [full("\"@@stamp+//:lib\"")]);
+    write(root, "VERSION", "1\n").unwrap();
+    let copy = output_base.path().join("remote_repo_markers/stamp+");
+    write(
+        output_base.path(),
+        "remote_repo_markers/stamp+",
+        "abc\nFILE:@@//VERSION 0123\n",
+    )
+    .unwrap();
+    let during_the_query = SystemTime::now() + core::time::Duration::from_secs(60);
+    fs::File::options()
+        .write(true)
+        .open(&copy)
+        .and_then(|file| file.set_modified(during_the_query))
+        .unwrap();
+    let marked = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&stamp_graph())]),
+        output_base.path(),
+    );
+    drop(run(&marked));
+    let settled = housed(FakeQuery::new(Vec::new()), output_base.path());
+    drop(run(&settled));
+    assert!(
+        settled.calls().is_empty(),
+        "a marker copy makes the repo's reads known"
+    );
+}
+
+#[test]
+fn a_file_edited_while_the_query_runs_leaves_its_repos_unknown() {
+    let scratch = workspace();
+    let root = scratch.path();
+    write(root, "VERSION", "1\n").unwrap();
+    let output_base = dx_test_scratch::tempdir("dx-graph-seed-racy-");
+    write(
+        output_base.path(),
+        "external/@stamp+.marker",
+        "abc\nFILE:@@//VERSION 0123\n",
+    )
+    .unwrap();
+    let known: WatchTable = serde_json::from_value(serde_json::json!({
+        "live": ["stamp+"],
+        "recorded": {"stamp+": [["VERSION", "File"]]},
+    }))
+    .unwrap();
+    let fake = housed(FakeQuery::new(Vec::new()), output_base.path());
+    let query = PersistentGraphQuery::new(&fake);
+    let argv = graph_argv();
+    let earlier = SystemTime::now() - core::time::Duration::from_secs(7200);
+    assert_eq!(
+        query
+            .kept_table(&argv, root, None, earlier, &BTreeSet::new())
+            .unwrap(),
+        Some(
+            known
+                .clone()
+                .touched(&BTreeSet::from(["stamp+".to_owned()]))
+        )
+    );
+    let now = SystemTime::now();
+    assert_eq!(
+        query
+            .kept_table(&argv, root, None, now, &BTreeSet::new())
+            .unwrap(),
+        Some(known)
+    );
+}
+
+#[test]
+fn a_repo_the_refresh_reads_is_known_again_once_bazel_checked_it_even_if_it_kept_its_marker() {
+    let scratch = workspace();
+    let root = scratch.path();
+    write(root, "VERSION", "1\n").unwrap();
+    let output_base = dx_test_scratch::tempdir("dx-graph-seed-checked-");
+    write(
+        output_base.path(),
+        "external/@stamp+.marker",
+        "abc\nFILE:@@//VERSION 0123\n",
+    )
+    .unwrap();
+    let run = |fake: &FakeQuery| {
+        PersistentGraphQuery::new(fake)
+            .run_query(&graph_argv(), root)
+            .unwrap()
+    };
+    let first = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&stamp_graph())]),
+        output_base.path(),
+    );
+    drop(run(&first));
+    write(root, "VERSION", "2\n").unwrap();
+    let edited = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&stamp_graph())]),
+        output_base.path(),
+    );
+    drop(run(&edited));
+    assert_eq!(edited.expressions(), [full("\"@@stamp+//:lib\"")]);
+    let settled = housed(FakeQuery::new(Vec::new()), output_base.path());
+    drop(run(&settled));
+    assert!(
+        settled.calls().is_empty(),
+        "the refresh query made bazel check the repo against the edit"
+    );
+    write(root, "VERSION", "3\n").unwrap();
+    let again = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&stamp_graph())]),
+        output_base.path(),
+    );
+    drop(run(&again));
+    assert_eq!(again.expressions(), [full("\"@@stamp+//:lib\"")]);
+}
+
+#[test]
+fn a_partial_refresh_checks_the_repos_it_loaded_without_an_error() {
+    let refreshed = |broken: &str| {
+        let scratch = workspace();
+        let root = scratch.path();
+        write(root, "VERSION", "1\n").unwrap();
+        let output_base = dx_test_scratch::tempdir("dx-graph-seed-partial-");
+        write(
+            output_base.path(),
+            "external/@stamp+.marker",
+            "abc\nFILE:@@//VERSION 0123\n",
+        )
+        .unwrap();
+        let run = |fake: &FakeQuery| {
+            PersistentGraphQuery::new(fake)
+                .run_query(&graph_argv(), root)
+                .unwrap()
+        };
+        let first = housed(
+            FakeQuery::new(vec![FakeQuery::ok(&stamp_graph())]),
+            output_base.path(),
+        );
+        drop(run(&first));
+        write(root, "VERSION", "2\n").unwrap();
+        let stderr = format!(
+            "ERROR: {}/external/{broken}/BUILD.bazel:3:1: name 'oops' is not defined\n",
+            output_base.path().display()
+        );
+        let edited = housed(
+            FakeQuery::new(vec![partial(&stamp_graph(), &stderr)]),
+            output_base.path(),
+        );
+        drop(run(&edited));
+        assert_eq!(edited.expressions(), [full("\"@@stamp+//:lib\"")]);
+        let next = housed(
+            FakeQuery::new(vec![FakeQuery::ok(&stamp_graph())]),
+            output_base.path(),
+        );
+        drop(run(&next));
+        next.expressions()
+    };
+    assert_eq!(
+        refreshed("other+"),
+        Vec::<String>::new(),
+        "an error in another repo leaves the loaded repo checked"
+    );
+    assert_eq!(
+        refreshed("stamp+"),
+        [full("\"@@stamp+//:lib\"")],
+        "an error in the repo leaves it unknown"
+    );
+}
+
+#[test]
+fn a_changed_repo_the_graph_never_reads_leaves_the_kept_graph_served() {
+    let scratch = workspace();
+    let root = scratch.path();
+    write(root, "VERSION", "1\n").unwrap();
+    let output_base = dx_test_scratch::tempdir("dx-graph-seed-unread-");
+    write(
+        output_base.path(),
+        "external/@stamp+.marker",
+        "abc\nFILE:@@//VERSION 0123\n",
+    )
+    .unwrap();
+    let graph = {
+        let mut text = lines(&[("//pkg:a", &["//pkg:a.py"])]);
+        text.push_str(&build_file("//pkg:BUILD.bazel", &[]));
+        text.push('\n');
+        text
+    };
+    let first = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&graph)]),
+        output_base.path(),
+    );
+    drop(
+        PersistentGraphQuery::new(&first)
+            .run_query(&graph_argv(), root)
+            .unwrap(),
+    );
+    write(root, "VERSION", "2\n").unwrap();
+    let edited = housed(FakeQuery::new(Vec::new()), output_base.path());
+    drop(
+        PersistentGraphQuery::new(&edited)
+            .run_query(&graph_argv(), root)
+            .unwrap(),
+    );
+    assert_eq!(edited.calls(), []);
+    let settled = housed(FakeQuery::new(Vec::new()), output_base.path());
+    assert!(
+        PersistentGraphQuery::new(&settled)
+            .kept_graph_repos(&graph_argv(), root)
+            .is_some(),
+        "a repo outside the graph never keeps the graph from being served"
+    );
+}
+
+#[test]
+fn a_repo_the_graph_never_reads_stays_out_of_the_kept_graph_after_a_refresh() {
+    let scratch = workspace();
+    let root = scratch.path();
+    write(root, "VERSION", "1\n").unwrap();
+    let output_base = dx_test_scratch::tempdir("dx-graph-seed-leftover-");
+    write(
+        output_base.path(),
+        "external/@stamp+.marker",
+        "abc\nFILE:@@//VERSION 0123\n",
+    )
+    .unwrap();
+    fs::create_dir_all(output_base.path().join("external/leftover+")).unwrap();
+    let run = |fake: &FakeQuery| {
+        PersistentGraphQuery::new(fake)
+            .run_query(&graph_argv(), root)
+            .unwrap()
+    };
+    let first = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&stamp_graph())]),
+        output_base.path(),
+    );
+    drop(run(&first));
+    write(root, "VERSION", "2\n").unwrap();
+    let edited = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&stamp_graph())]),
+        output_base.path(),
+    );
+    drop(run(&edited));
+    assert_eq!(edited.expressions(), [full("\"@@stamp+//:lib\"")]);
+    let settled = housed(FakeQuery::new(Vec::new()), output_base.path());
+    assert!(
+        PersistentGraphQuery::new(&settled)
+            .kept_graph_repos(&graph_argv(), root)
+            .is_some(),
+        "a refresh leaves out a repo the graph never reads"
+    );
+    write(root, "VERSION", "3\n").unwrap();
+    let again = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&stamp_graph())]),
+        output_base.path(),
+    );
+    drop(run(&again));
+    assert_eq!(
+        again.expressions(),
+        [full("\"@@stamp+//:lib\"")],
+        "a repo the graph reads stays watched"
+    );
+}
+
+#[test]
+fn a_graph_with_a_package_that_failed_to_load_keeps_every_repo_watched() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let output_base = dx_test_scratch::tempdir("dx-graph-seed-failed-");
+    fs::create_dir_all(output_base.path().join("external/leftover+")).unwrap();
+    let stderr = format!(
+        "ERROR: {}/other/BUILD.bazel:3:1: name 'oops' is not defined\n",
+        root.display()
+    );
+    let first = housed(
+        FakeQuery::new(vec![partial(&stamp_graph(), &stderr)]),
+        output_base.path(),
+    );
+    drop(
+        PersistentGraphQuery::new(&first)
+            .run_query(&graph_argv(), root)
+            .unwrap(),
+    );
+    let next = housed(FakeQuery::new(Vec::new()), output_base.path());
+    assert_eq!(
+        PersistentGraphQuery::new(&next).kept_graph_repos(&graph_argv(), root),
+        None,
+        "a package that failed to load may read any repo"
+    );
+}
+
+#[test]
+fn a_changed_repo_refreshes_only_the_packages_that_load_it_by_its_apparent_name() {
+    let scratch = workspace();
+    let root = scratch.path();
+    write(root, "VERSION", "1\n").unwrap();
+    let output_base = dx_test_scratch::tempdir("dx-graph-seed-apparent-");
+    write(
+        output_base.path(),
+        "external/@stamp+.marker",
+        "abc\nFILE:@@//VERSION 0123\n",
+    )
+    .unwrap();
+    let graph = {
+        let mut text = lines(&[
+            ("//pkg:a", &["@stamp//:lib", "//pkg:a.py"]),
+            ("//other:b", &["//other:b.py"]),
+            ("@stamp//:lib", &[]),
+        ]);
+        for line in [
+            build_file("//pkg:BUILD.bazel", &["//pkg:defs.bzl"]),
+            build_file("//other:BUILD.bazel", &["@tools//:defs.bzl"]),
+            build_file("@stamp//:BUILD", &[]),
+        ] {
+            text.push_str(&line);
+            text.push('\n');
+        }
+        text
+    };
+    let first = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&graph)]),
+        output_base.path(),
+    );
+    drop(
+        PersistentGraphQuery::new(&first)
+            .run_query(&graph_argv(), root)
+            .unwrap(),
+    );
+    write(root, "VERSION", "2\n").unwrap();
+    let edited = housed(
+        FakeQuery::new(vec![FakeQuery::ok(&graph)]),
+        output_base.path(),
+    );
+    let query = PersistentGraphQuery::new(&edited);
+    query.offer_graph(
+        loaded(Vec::new()),
+        Some(SeedRepos {
+            changed: BTreeSet::new(),
+            mapping: [
+                ("stamp".to_owned(), "stamp+".to_owned()),
+                ("tools".to_owned(), "tools+".to_owned()),
+            ]
+            .into(),
+        }),
+    );
+    drop(query.run_query(&graph_argv(), root).unwrap());
+    assert_eq!(edited.expressions(), [full("\"@stamp//:lib\"")]);
 }

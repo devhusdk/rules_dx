@@ -11,7 +11,7 @@ use dx_testing::cli::{graph_rule_of_kind, strings};
 use std::path::Path;
 
 fn lock_change(workspace: &Path, changed: &str, repos: &[&str]) -> Vec<String> {
-    let query = FakeQuery::new(vec![crate_graph()]);
+    let query = FakeQuery::new(vec![crate_graph()]).holding(&["rules_rs++crate+crates"]);
     let repos: BTreeSet<String> = repos.iter().map(ToString::to_string).collect();
     let selection = resolve_affected(
         &[change(changed, dx_adopt::ChangeKind::Modified)],
@@ -247,6 +247,7 @@ fn a_changed_repo_selects_users_that_name_it_by_its_apparent_name() {
     ])]);
     let base = Baseline {
         module: ModuleState {
+            environ: None,
             mapping: BTreeMap::from([
                 ("aspect_rules_js".to_owned(), "aspect_rules_js+".to_owned()),
                 ("zlib".to_owned(), "zlib+".to_owned()),

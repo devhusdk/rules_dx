@@ -155,6 +155,8 @@ use core::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use super::WatchMemo;
+use super::client_env::ClientEnv;
 use crate::disk;
 use crate::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_process::Scope;
@@ -236,6 +238,21 @@ pub trait QueryRunner {
 
     #[inline]
     fn served_graph(&self) -> Option<ServedGraph> {
+        None
+    }
+
+    #[inline]
+    fn watch_memo(&self) -> Option<&WatchMemo> {
+        None
+    }
+
+    #[inline]
+    fn client_env(&self) -> ClientEnv {
+        ClientEnv::host()
+    }
+
+    #[inline]
+    fn kept_graph_repos(&self, _argv: &[String], _cwd: &Path) -> Option<BTreeSet<String>> {
         None
     }
 }

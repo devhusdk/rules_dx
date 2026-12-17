@@ -41,7 +41,7 @@ pub mod unverified;
 mod users;
 mod workspace_inputs;
 
-pub use self::affected::resolve_affected;
+pub use self::affected::{carried_repos, fetched_repos, resolve_affected, unseen_env_repos};
 pub use self::baseline::{
     Baseline, BaselineStore, Comparison, LocalBaselineStore, ModuleState, RcScope, RcState,
     baseline_id, baseline_key, compare, head_state,

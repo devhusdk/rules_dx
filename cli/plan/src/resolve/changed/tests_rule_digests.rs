@@ -146,7 +146,8 @@ fn external_rules_that_evaluate_differently_are_selected() {
             evaluated("//app:bin", "cc_binary", "b", &["@@ext+//:runtime"]),
         ]),
         no_groups(),
-    ]);
+    ])
+    .holding(&["ext+"]);
     let selection = resolve_bzl(workspace, &query, &base_with(base));
     assert_eq!(selection.targets, strings(&["@@ext+//:runtime"]));
     assert_eq!(
@@ -657,4 +658,53 @@ fn a_target_list_change_beside_an_exports_files_edit_keeps_the_whole_package() {
         selection.widened,
         widened(&[("//app:all", "build file app/BUILD.bazel")])
     );
+}
+
+#[test]
+fn a_rule_loading_a_bzl_from_a_repo_that_reads_a_changed_file_evaluates_differently() {
+    let scratch = bzl_workspace("dx-changed-digest-watched-");
+    let workspace = scratch.path();
+    write(workspace, "VERSION", "1.0\n").unwrap();
+    write(
+        workspace,
+        "app/BUILD.bazel",
+        "load(\"@stamp//:version.bzl\", \"VERSION\")\n",
+    )
+    .unwrap();
+    let output_base = dx_test_scratch::tempdir("dx-changed-digest-watched-base-");
+    write(
+        output_base.path(),
+        "external/@+stamp+stamp.marker",
+        "abc\nFILE:@@//VERSION 0123\n",
+    )
+    .unwrap();
+    let base = digests_of(
+        workspace,
+        &[
+            evaluated("//app:gen", "genrule", "v1", &[]),
+            evaluated("//app:kept", "genrule", "k", &[]),
+        ],
+    );
+    let query = FakeQuery::new(vec![
+        answer(&[
+            evaluated("//app:gen", "genrule", "v2", &[]),
+            evaluated("//app:kept", "genrule", "k", &[]),
+        ]),
+        no_groups(),
+    ])
+    .with_info(FakeQuery::ok(&format!(
+        "{}\n",
+        output_base.path().display()
+    )));
+    let selection = resolve_affected(
+        &[change("VERSION", dx_adopt::ChangeKind::Modified)],
+        &BTreeSet::new(),
+        workspace,
+        &query,
+        &[],
+        &[],
+        Some(&base_with(base)),
+    )
+    .expect("watched change resolves");
+    assert_eq!(selection.targets, strings(&["//app:gen"]));
 }

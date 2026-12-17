@@ -1,6 +1,6 @@
 use dx_digest::sha256_hex;
 
-use crate::config::flag_pairs;
+use crate::config::{boolean, flag_pairs};
 use crate::proto::Digest;
 
 const DOMAIN: &str = "dx-affected-baseline";
@@ -76,12 +76,22 @@ pub fn keyed_flags(options: &[String]) -> Vec<(String, Option<String>)> {
 #[inline]
 pub fn inherited_env(
     options: &[String],
+    bazel_version: &str,
     get: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<(String, String)> {
-    let mut env: Vec<(String, String)> = flag_pairs(options)
+    let pairs = flag_pairs(options);
+    let strict_by_default = major_version(bazel_version).is_some_and(|major| major >= 9);
+    let loose = !boolean(&pairs, "incompatible_strict_action_env", strict_by_default);
+    let host = loose
+        .then_some(["PATH", "LD_LIBRARY_PATH"])
+        .into_iter()
+        .flatten()
+        .map(str::to_owned);
+    let mut env: Vec<(String, String)> = pairs
         .into_iter()
         .filter(|(name, _)| matches!(name.as_str(), "action_env" | "repo_env" | "test_env"))
         .filter_map(|(_, value)| value.filter(|name| !name.is_empty() && !name.contains('=')))
+        .chain(host)
         .map(|name| {
             let value = get(&name).unwrap_or_default();
             (name, value)
@@ -90,6 +100,12 @@ pub fn inherited_env(
     env.sort();
     env.dedup();
     env
+}
+
+fn major_version(version: &str) -> Option<u32> {
+    let release = version.rsplit('/').next().unwrap_or(version);
+    let digits: String = release.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
 }
 
 fn push_field(material: &mut Vec<u8>, field: &str) {

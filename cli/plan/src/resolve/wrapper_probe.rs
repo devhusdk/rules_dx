@@ -8,6 +8,7 @@ use dx_bep::ParsedOptions;
 use dx_tree_digest::stamp_key::{self, Host};
 
 use super::QueryRunner;
+use super::client_env::ClientEnv;
 
 const BUILD_EVENT_FILE: &str = "--build_event_binary_file";
 
@@ -31,6 +32,7 @@ pub const VERIFIED_VERBS: [&str; 5] = ["build", "coverage", "fetch", "run", "tes
 pub struct Probed {
     pub added: BTreeMap<String, String>,
     pub options: BTreeMap<String, String>,
+    pub reported: Vec<ClientEnv>,
 }
 
 #[derive(Debug)]
@@ -140,7 +142,7 @@ pub fn options_digest(
         fields.field(format!("added {arg}").as_bytes());
     }
     let read = |name: &str| options.client_var(name).or_else(|| host.var(name));
-    for (name, value) in inherited_env(&shown, &read) {
+    for (name, value) in inherited_env(&shown, &options.version, &read) {
         fields.field(format!("env {name}").as_bytes());
         fields.field(value.as_bytes());
     }
@@ -190,10 +192,14 @@ pub fn probe_wrapper(
         let (options, added) = reported.map_or_else(
             || (POISON.to_owned(), POISON.to_owned()),
             |(options, argv)| {
-                (
+                let digests = (
                     options_digest(&options, &argv, workspace, &host).unwrap_or_default(),
                     added_digest(&options, &argv),
-                )
+                );
+                probed
+                    .reported
+                    .push(ClientEnv::from_reported(options.client_env));
+                digests
             },
         );
         drop(probed.options.insert((*verb).to_owned(), options));

@@ -8,15 +8,17 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use super::changed::module_overrides;
+use super::client_env::ClientEnv;
 use super::module_scan::ModuleScan;
+use super::repo_watch::{OPAQUE, WatchTable, read_watches};
 use super::rule_graph::{
     Completed, DanglingRepos, GraphTiming, ModuleReads, ON_DISK, compact, complete, fetch_stale,
-    full_graph_argv, is_graph_query, package_errors, packages_argv, reached_packages, record_names,
-    splice,
+    full_graph_argv, is_graph_query, package_errors, packages_argv, query_output_base,
+    reached_packages, record_names, record_packages, splice,
 };
 use super::types::KEEP_GOING_PARTIAL;
 use super::wrapper_probe::{added_digest, options_digest, verb_of};
-use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
+use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph, WatchMemo};
 use crate::plan::{QUALITY_SET_ENV, without_quality_set};
 use dx_adopt::load_graph;
 use dx_path::state;
@@ -41,6 +43,12 @@ const QUALITY_REPO: &str = "dx_quality";
 
 const NOT_ON_DISK: &str = "fetching repositories is disabled";
 
+const WATCHED: &str = "watched\n";
+
+const WATCH_TABLE: &str = "watches ";
+
+const RACY: core::time::Duration = core::time::Duration::from_secs(2);
+
 const QUERY: &str = "query";
 
 static WRAPPED: LazyLock<Mutex<HashMap<PathBuf, Option<QueryProbe>>>> =
@@ -53,6 +61,7 @@ static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
 struct QueryProbe {
     added: String,
     options: String,
+    reported: ClientEnv,
 }
 
 struct Checked<'runner> {
@@ -85,6 +94,14 @@ impl QueryRunner for Checked<'_> {
         self.inner.effective_options(argv, cwd)
     }
 
+    fn watch_memo(&self) -> Option<&WatchMemo> {
+        self.inner.watch_memo()
+    }
+
+    fn client_env(&self) -> ClientEnv {
+        self.inner.client_env()
+    }
+
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         let probed = WRAPPED
             .lock()
@@ -115,6 +132,7 @@ pub struct PersistentGraphQuery<'runner> {
     seed: RefCell<Option<Offer>>,
     served: RefCell<Option<ServedGraph>>,
     timing: RefCell<Option<GraphTiming>>,
+    verdicts: RefCell<HashMap<String, (String, bool)>>,
 }
 
 impl fmt::Debug for PersistentGraphQuery<'_> {
@@ -156,6 +174,7 @@ impl<'runner> PersistentGraphQuery<'runner> {
             seed: RefCell::new(None),
             served: RefCell::new(None),
             timing: RefCell::new(None),
+            verdicts: RefCell::new(HashMap::new()),
         }
     }
 
@@ -330,12 +349,13 @@ impl QueryRunner for PersistentGraphQuery<'_> {
             return Ok(result);
         }
         let reads = self.modules.drain();
-        let (head, key) = graph_head(argv, cwd).unzip();
-        let cache = GraphCache::pooled_key(cwd, RULE_GRAPH, key);
+        let head = graph_head(argv, cwd);
+        let cache =
+            GraphCache::pooled_key(cwd, RULE_GRAPH, head.as_ref().map(|head| head.key.clone()));
         let body = cache.read();
         let cached = body.as_deref().and_then(Seed::unpack);
-        if let Some(seed) = cached.as_ref() {
-            if head.as_deref() == Some(seed.manifest) {
+        if let (Some(seed), Some(head)) = (cached.as_ref(), head.as_ref()) {
+            if self.serves(head, seed, cwd) {
                 let result = answer(seed.records.to_vec(), seed.failed);
                 *self.served.borrow_mut() = Some(ServedGraph {
                     body: Rc::from(body.as_deref().unwrap_or_default()),
@@ -343,19 +363,25 @@ impl QueryRunner for PersistentGraphQuery<'_> {
                 });
                 return Ok(result);
             }
-            if let Some(head) = head.as_deref()
-                && let Some(result) =
-                    self.refresh_from(argv, cwd, head, &cache, Basis { seed, repos: None }, &reads)?
-            {
+            let mapped = self.mapping().map(|mapping| SeedRepos {
+                changed: BTreeSet::new(),
+                mapping,
+            });
+            let basis = Basis {
+                seed,
+                repos: mapped.as_ref(),
+            };
+            if let Some(result) = self.refresh_from(argv, cwd, head, &cache, basis, &reads)? {
                 return Ok(result);
             }
         }
-        if let Some(head) = head.as_deref()
+        if let Some(head) = head.as_ref()
             && let Some(result) = self.refresh(argv, cwd, head, &cache, &reads)?
         {
             return Ok(result);
         }
         let roots = argv.last().and_then(|expression| roots_of(expression));
+        let since = SystemTime::now();
         let start = Instant::now();
         let wanted = || {
             cached
@@ -380,9 +406,22 @@ impl QueryRunner for PersistentGraphQuery<'_> {
             if let Some(records) = text.and_then(compact) {
                 result.stdout = records;
             }
-            if let Some(head) = head.as_deref() {
-                let failed = failed_text(&errors);
-                self.keep(&cache, head, &loads, &failed, &result.stdout, false);
+            let failed = failed_text(&errors);
+            let mapping = self.mapping();
+            let graph = Graph {
+                failed: &failed,
+                loads: &loads,
+                records: &result.stdout,
+            };
+            if let Some(head) = head.as_ref()
+                && let Some(table) = self.kept_table(argv, cwd, None, since, &BTreeSet::new())?
+                && let Some(manifest) = head.with(
+                    &graph.confined(table, argv, mapping.as_ref()),
+                    cwd,
+                    &self.env_at(cwd),
+                )
+            {
+                self.keep(&cache, &manifest, &loads, &failed, &result.stdout, false);
             }
         }
         Ok(result)
@@ -406,9 +445,88 @@ impl QueryRunner for PersistentGraphQuery<'_> {
     fn graph_timing(&self) -> Option<GraphTiming> {
         *self.timing.borrow()
     }
+
+    #[inline]
+    fn watch_memo(&self) -> Option<&WatchMemo> {
+        self.inner.watch_memo()
+    }
+
+    #[inline]
+    fn client_env(&self) -> ClientEnv {
+        self.inner.client_env()
+    }
+
+    #[inline]
+    fn kept_graph_repos(&self, argv: &[String], cwd: &Path) -> Option<BTreeSet<String>> {
+        let head = graph_head(argv, cwd)?;
+        let body = GraphCache::pooled_key(cwd, RULE_GRAPH, Some(head.key.clone())).read()?;
+        let seed = Seed::unpack(&body)?;
+        self.serves(&head, &seed, cwd)
+            .then(|| graph_repos(&seed, None))
+    }
 }
 
 impl PersistentGraphQuery<'_> {
+    fn serves(&self, head: &Head, seed: &Seed<'_>, cwd: &Path) -> bool {
+        let manifest = dx_digest::Digest::blake3(seed.manifest.as_bytes()).to_hex();
+        if let Some((known, verdict)) = self.verdicts.borrow().get(&head.key)
+            && *known == manifest
+        {
+            return *verdict;
+        }
+        let verdict = head.serves(seed, cwd, &self.env_at(cwd));
+        drop(
+            self.verdicts
+                .borrow_mut()
+                .insert(head.key.clone(), (manifest, verdict)),
+        );
+        verdict
+    }
+
+    fn env_at(&self, cwd: &Path) -> ClientEnv {
+        let reported: Vec<ClientEnv> = WRAPPED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(cwd)
+            .into_iter()
+            .flatten()
+            .map(|probe| probe.reported.clone())
+            .collect();
+        self.inner.client_env().reported(&reported)
+    }
+
+    fn mapping(&self) -> Option<BTreeMap<String, String>> {
+        self.seed
+            .borrow()
+            .as_ref()
+            .and_then(|offer| offer.repos.as_ref())
+            .map(|repos| repos.mapping.clone())
+    }
+
+    fn kept_table(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        carried: Option<WatchTable>,
+        since: SystemTime,
+        checked: &BTreeSet<String>,
+    ) -> io::Result<Option<WatchTable>> {
+        let table = match query_output_base(&self.inner, argv, cwd)? {
+            Some(base) => {
+                let watches = read_watches(&self.inner, &base, cwd);
+                match carried {
+                    Some(carried) => watches.merged_into(carried, since, checked).ok(),
+                    None => watches.fetched(),
+                }
+            }
+            None => Some(carried.unwrap_or_default()),
+        };
+        Ok(table.map(|table| {
+            let racy = table.edited_since(cwd, since.checked_sub(RACY).unwrap_or(UNIX_EPOCH));
+            table.touched(&racy)
+        }))
+    }
+
     fn probe_wrapper(&self, argv: &[String], cwd: &Path) {
         let host = Host::current();
         if stamp_key::wrappers(cwd, &host).is_empty()
@@ -424,6 +542,7 @@ impl PersistentGraphQuery<'_> {
             Some(QueryProbe {
                 added: added_digest(&options, &probe),
                 options: options_digest(&options, &probe, cwd, &host)?,
+                reported: ClientEnv::from_reported(options.client_env),
             })
         });
         drop(
@@ -440,10 +559,11 @@ impl PersistentGraphQuery<'_> {
         full: &[String],
         cwd: &Path,
     ) -> io::Result<QueryResult> {
-        if let Some((head, key)) = graph_head(full, cwd)
-            && let Some(body) = GraphCache::pooled_key(cwd, RULE_GRAPH, Some(key)).read()
+        if let Some(head) = graph_head(full, cwd)
+            && let Some(body) =
+                GraphCache::pooled_key(cwd, RULE_GRAPH, Some(head.key.clone())).read()
             && let Some(seed) = Seed::unpack(&body)
-            && seed.manifest == head
+            && self.serves(&head, &seed, cwd)
         {
             return Ok(answer(seed.records.to_vec(), seed.failed));
         }
@@ -577,7 +697,7 @@ impl PersistentGraphQuery<'_> {
         &self,
         argv: &[String],
         cwd: &Path,
-        head: &str,
+        head: &Head,
         cache: &GraphCache,
         reads: &ModuleReads,
     ) -> io::Result<Option<QueryResult>> {
@@ -605,30 +725,57 @@ impl PersistentGraphQuery<'_> {
         &self,
         argv: &[String],
         cwd: &Path,
-        head: &str,
+        head: &Head,
         cache: &GraphCache,
         Basis { seed, repos }: Basis<'_, '_>,
         reads: &ModuleReads,
     ) -> io::Result<Option<QueryResult>> {
         let expression = argv.last().map_or("", String::as_str);
+        let Some(table) = seed_table(seed.manifest) else {
+            return Ok(None);
+        };
+        let Some(seeded) = head.with(&table, cwd, &self.env_at(cwd)) else {
+            return Ok(None);
+        };
         let Some(Stale {
             labels,
             packages,
+            read,
             terms,
-        }) = stale_packages(seed, head, cwd, repos, expression)
+        }) = stale_packages(seed, &seeded, cwd, repos, expression)
         else {
             return Ok(None);
         };
+        let mapping = repos.map(|repos| &repos.mapping);
+        let carried = table.touched(&read);
         if packages.is_empty() && terms.is_empty() {
-            self.keep(cache, head, seed.loads, seed.failed, seed.records, true);
+            let graph = Graph {
+                failed: seed.failed,
+                loads: seed.loads,
+                records: seed.records,
+            };
+            let kept = graph.confined(carried, argv, mapping);
+            let Some(manifest) = head.with(&kept, cwd, &self.env_at(cwd)) else {
+                return Ok(None);
+            };
+            self.keep(
+                cache,
+                &manifest,
+                seed.loads,
+                seed.failed,
+                seed.records,
+                true,
+            );
             return Ok(Some(answer(seed.records.to_vec(), seed.failed)));
         }
+        let since = SystemTime::now();
         let mut fresh = String::new();
         let mut failed: Vec<&str> = failed_entries(seed.failed)
             .filter(|(package, _)| !packages.contains(&format!("//{package}")))
             .map(|(_, line)| line)
             .collect();
         let mut errors = Vec::new();
+        let mut checked = BTreeSet::new();
         if !terms.is_empty() {
             let roots = terms.join(" + ");
             let start = Instant::now();
@@ -644,6 +791,7 @@ impl PersistentGraphQuery<'_> {
             let text = String::from_utf8(result.stdout).ok();
             match (text, found) {
                 (Some(text), Some(found)) if completed.described => {
+                    checked = loaded_cleanly(read, &text, &result.stderr, repos);
                     fresh = text;
                     errors = found;
                 }
@@ -653,11 +801,22 @@ impl PersistentGraphQuery<'_> {
         let added = failed_text(&errors);
         failed.extend(added.lines());
         let loads = merge_loads(seed.loads, &loads_of(&fresh));
-        Ok(splice(seed.records, &fresh, &packages).map(|records| {
-            let failed: String = failed.iter().flat_map(|line| [*line, "\n"]).collect();
-            self.keep(cache, head, &loads, &failed, &records, false);
-            answer(records, &failed)
-        }))
+        let Some(records) = splice(seed.records, &fresh, &packages) else {
+            return Ok(None);
+        };
+        let failed: String = failed.iter().flat_map(|line| [*line, "\n"]).collect();
+        let graph = Graph {
+            failed: &failed,
+            loads: &loads,
+            records: &records,
+        };
+        if let Some(kept) = self.kept_table(argv, cwd, Some(carried), since, &checked)?
+            && let Some(manifest) =
+                head.with(&graph.confined(kept, argv, mapping), cwd, &self.env_at(cwd))
+        {
+            self.keep(cache, &manifest, &loads, &failed, &records, false);
+        }
+        Ok(Some(answer(records, &failed)))
     }
 }
 
@@ -761,6 +920,80 @@ fn graph_repos(seed: &Seed<'_>, packages: Option<&BTreeSet<String>>) -> BTreeSet
         .collect()
 }
 
+fn loaded_cleanly(
+    read: BTreeSet<String>,
+    fresh: &str,
+    stderr: &[u8],
+    repos: Option<&SeedRepos>,
+) -> BTreeSet<String> {
+    let stderr = String::from_utf8_lossy(stderr);
+    read.into_iter()
+        .filter(|repo| {
+            let apparent = repos
+                .into_iter()
+                .flat_map(|repos| &repos.mapping)
+                .filter(|(_, canonical)| *canonical == repo)
+                .map(|(name, _)| format!("@{name}"));
+            let spellings: Vec<String> = core::iter::once(format!("@@{repo}"))
+                .chain(apparent)
+                .collect();
+            let loaded = spellings
+                .iter()
+                .any(|spelling| fresh.contains(&format!("\"{spelling}//")));
+            let failing = spellings
+                .iter()
+                .any(|spelling| stderr.contains(spelling.as_str()))
+                || stderr.contains(&format!("/external/{repo}/"));
+            loaded && !failing
+        })
+        .collect()
+}
+
+struct Graph<'a> {
+    failed: &'a str,
+    loads: &'a str,
+    records: &'a [u8],
+}
+
+impl Graph<'_> {
+    fn confined(
+        &self,
+        table: WatchTable,
+        argv: &[String],
+        mapping: Option<&BTreeMap<String, String>>,
+    ) -> WatchTable {
+        if failed_entries(self.failed).next().is_some() {
+            return table;
+        }
+        let Some(packages) = record_packages(self.records) else {
+            return table;
+        };
+        let loaded = load_entries(self.loads)
+            .flat_map(|(package, loaded)| core::iter::once(package).chain(loaded));
+        let patterns = argv
+            .last()
+            .map_or("", String::as_str)
+            .split([' ', '(', ')', '+'])
+            .map(|pattern| pattern.trim_matches(['\'', '"']));
+        let read: Option<BTreeSet<String>> = packages
+            .iter()
+            .map(String::as_str)
+            .chain(loaded)
+            .chain(patterns)
+            .map(|label| label.split_once("//").map_or(label, |(repo, _)| repo))
+            .filter(|repo| repo.starts_with('@') && !repo.trim_start_matches('@').is_empty())
+            .map(|repo| match repo.strip_prefix("@@") {
+                Some(canonical) => Some(canonical.to_owned()),
+                None => mapping?.get(repo.strip_prefix('@')?).cloned(),
+            })
+            .collect();
+        match read {
+            Some(read) => table.only(&read),
+            None => table,
+        }
+    }
+}
+
 fn load_entries(loads: &str) -> impl Iterator<Item = (&str, core::str::Split<'_, char>)> {
     loads.lines().filter_map(|line| {
         let mut fields = line.split('\t');
@@ -834,6 +1067,7 @@ struct Listing<'a> {
     overrides: Option<&'a str>,
     quality: Option<&'a str>,
     request: Vec<&'a str>,
+    watches: HashMap<&'a str, &'a str>,
 }
 
 impl<'a> Listing<'a> {
@@ -848,6 +1082,12 @@ impl<'a> Listing<'a> {
                 listing.overrides = Some(digest);
             } else if let Some(set) = line.strip_prefix("quality ") {
                 listing.quality = Some(set);
+            } else if line.starts_with(WATCH_TABLE) {
+            } else if let Some((repo, digest)) = line
+                .strip_prefix("watch ")
+                .and_then(|rest| rest.split_once(' '))
+            {
+                let _unused = listing.watches.insert(repo, digest);
             } else if let Some((digest, path)) = line.split_once(' ')
                 && digest != "environment"
             {
@@ -881,6 +1121,7 @@ impl<'a> Listing<'a> {
 struct Stale {
     labels: Vec<String>,
     packages: BTreeSet<String>,
+    read: BTreeSet<String>,
     terms: Vec<String>,
 }
 
@@ -1045,19 +1286,36 @@ fn stale_packages(
         .chain(loaders)
         .collect();
     let labels: HashSet<String> = bzls.iter().map(|path| bzl_label(path)).collect();
-    let changed = repos
-        .map(|repos| &repos.changed)
-        .filter(|changed| !changed.is_empty());
+    let mut changed_repos: BTreeSet<&str> = base
+        .watches
+        .iter()
+        .filter(|(repo, digest)| **digest == OPAQUE || head.watches.get(*repo) != Some(*digest))
+        .chain(
+            head.watches
+                .iter()
+                .filter(|(repo, _)| !base.watches.contains_key(*repo)),
+        )
+        .map(|(repo, _)| *repo)
+        .collect();
+    changed_repos.extend(
+        repos
+            .into_iter()
+            .flat_map(|repos| &repos.changed)
+            .map(String::as_str),
+    );
+    let changed = Some(&changed_repos).filter(|changed| !changed.is_empty());
     let repo_changed = |label: &str| -> Option<bool> {
         let Some(changed) = changed else {
             return Some(false);
         };
-        let repos = repos?;
         let repo = label.split_once("//").map_or(label, |(repo, _)| repo);
         let canonical = match repo.strip_prefix("@@") {
             Some(canonical) => canonical,
             None if repo.is_empty() => return Some(false),
-            None => repos.mapping.get(repo.strip_prefix('@')?)?.as_str(),
+            None => match repos {
+                Some(repos) => repos.mapping.get(repo.strip_prefix('@')?)?.as_str(),
+                None => return Some(true),
+            },
         };
         Some(changed.contains(canonical))
     };
@@ -1116,9 +1374,25 @@ fn stale_packages(
             terms.push(pattern.to_owned());
         }
     }
+    let canonical = |label: &str| -> Option<String> {
+        let repo = label.split_once("//").map_or(label, |(repo, _)| repo);
+        match repo.strip_prefix("@@") {
+            Some(canonical) => Some(canonical.to_owned()),
+            None => repos?.mapping.get(repo.strip_prefix('@')?).cloned(),
+        }
+    };
+    let mut read: BTreeSet<String> = load_entries(seed.loads)
+        .filter(|(package, _)| stale.contains(*package))
+        .flat_map(|(package, loaded)| core::iter::once(package).chain(loaded))
+        .chain(external.iter().map(String::as_str))
+        .chain(terms.iter().filter_map(|term| term.strip_suffix("//...")))
+        .filter_map(canonical)
+        .collect();
+    read.retain(|repo| changed_repos.contains(repo.as_str()));
     Some(Stale {
         labels: external,
         packages: stale,
+        read,
         terms,
     })
 }
@@ -1319,8 +1593,73 @@ pub(super) fn data_lines(
     Some(())
 }
 
-fn graph_head(argv: &[String], workspace: &Path) -> Option<(String, String)> {
+struct Head {
+    key: String,
+    quality: String,
+    text: String,
+}
+
+impl Head {
+    fn with(&self, table: &WatchTable, workspace: &Path, env: &ClientEnv) -> Option<String> {
+        let salted;
+        let table = if table.unsalted() {
+            salted = table.clone().salted();
+            &salted
+        } else {
+            table
+        };
+        let mut text = self.text.clone();
+        let json = serde_json::to_string(table).ok()?;
+        writeln!(text, "{WATCH_TABLE}{json}").ok()?;
+        let tracked = digest_table::last_scan(workspace);
+        text.push_str(
+            &table.state_lines(workspace, tracked.as_deref(), &input_digest, &|name| {
+                env.var(name)
+            }),
+        );
+        text.push_str(&self.quality);
+        Some(text)
+    }
+
+    fn serves(&self, seed: &Seed<'_>, workspace: &Path, env: &ClientEnv) -> bool {
+        let Some((line, rest)) = seed
+            .manifest
+            .strip_prefix(self.text.as_str())
+            .and_then(|rest| rest.split_once('\n'))
+        else {
+            return false;
+        };
+        let Some(table) = line
+            .strip_prefix(WATCH_TABLE)
+            .and_then(|json| serde_json::from_str::<WatchTable>(json).ok())
+        else {
+            return false;
+        };
+        table.opaque_repos().is_empty()
+            && rest.strip_suffix(self.quality.as_str())
+                == Some(
+                    table
+                        .state_lines(
+                            workspace,
+                            digest_table::last_scan(workspace).as_deref(),
+                            &input_digest,
+                            &|name| env.var(name),
+                        )
+                        .as_str(),
+                )
+    }
+}
+
+fn seed_table(manifest: &str) -> Option<WatchTable> {
+    let json = manifest
+        .lines()
+        .find_map(|line| line.strip_prefix(WATCH_TABLE))?;
+    serde_json::from_str(json).ok()
+}
+
+fn graph_head(argv: &[String], workspace: &Path) -> Option<Head> {
     let mut text = manifest(&without_quality_set(argv), workspace)?;
+    text.push_str(WATCHED);
     let key = dx_digest::sha256_hex(text.as_bytes());
     let prefix = format!("--repo_env={QUALITY_SET_ENV}=");
     let set = argv
@@ -1328,8 +1667,11 @@ fn graph_head(argv: &[String], workspace: &Path) -> Option<(String, String)> {
         .rev()
         .find_map(|option| option.strip_prefix(&prefix))
         .unwrap_or_default();
-    writeln!(text, "quality {set}").ok()?;
-    Some((text, key))
+    Some(Head {
+        key,
+        quality: format!("quality {set}\n"),
+        text,
+    })
 }
 
 fn manifest(argv: &[String], workspace: &Path) -> Option<String> {
@@ -1671,6 +2013,85 @@ mod tests {
     }
 
     #[test]
+    fn the_kept_graph_names_the_external_repos_it_reads_until_it_goes_stale() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let lines = [
+            graph_rule("//pkg:lib", &["//pkg:a.py", "@@+gen+stamp//:out"], &[]),
+            graph_rule("@@+gen+stamp//:out", &[], &[]),
+        ];
+        let fake = FakeQuery::new(vec![FakeQuery::graph(&lines)]);
+        let cache = PersistentGraphQuery::new(&fake);
+        assert_eq!(cache.kept_graph_repos(&graph_argv(), root), None);
+        drop(cache.run_query(&graph_argv(), root).unwrap());
+        assert_eq!(
+            cache.kept_graph_repos(&graph_argv(), root),
+            Some(BTreeSet::from(["@@+gen+stamp".to_owned()]))
+        );
+        write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
+        assert_eq!(cache.kept_graph_repos(&graph_argv(), root), None);
+    }
+
+    #[test]
+    fn a_kept_graph_is_checked_once_per_head() {
+        struct Counted<'fake> {
+            envs: Cell<usize>,
+            fake: &'fake FakeQuery,
+        }
+        impl QueryRunner for Counted<'_> {
+            fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+                self.fake.run_info(argv, cwd)
+            }
+
+            fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+                self.fake.run_query(argv, cwd)
+            }
+
+            fn client_env(&self) -> ClientEnv {
+                self.envs.set(self.envs.get().saturating_add(1));
+                ClientEnv::host()
+            }
+        }
+        let scratch = workspace();
+        let root = scratch.path();
+        let lines = [
+            graph_rule("//pkg:lib", &["//pkg:a.py", "@@+gen+stamp//:out"], &[]),
+            graph_rule("@@+gen+stamp//:out", &[], &[]),
+        ];
+        let fake = FakeQuery::new(vec![FakeQuery::graph(&lines)]);
+        let counted = Counted {
+            envs: Cell::new(0),
+            fake: &fake,
+        };
+        let cache = PersistentGraphQuery::new(&counted);
+        drop(cache.run_query(&graph_argv(), root).unwrap());
+        let before = counted.envs.get();
+        for _ in 0..3 {
+            assert!(cache.kept_graph_repos(&graph_argv(), root).is_some());
+        }
+        assert_eq!(counted.envs.get(), before.saturating_add(1));
+        write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
+        assert_eq!(cache.kept_graph_repos(&graph_argv(), root), None);
+    }
+
+    #[test]
+    fn a_graph_kept_under_other_flags_names_no_repos() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let lines = [
+            graph_rule("//pkg:lib", &["//pkg:a.py", "@@+gen+stamp//:out"], &[]),
+            graph_rule("@@+gen+stamp//:out", &[], &[]),
+        ];
+        let fake = FakeQuery::new(vec![FakeQuery::graph(&lines)]);
+        let cache = PersistentGraphQuery::new(&fake);
+        drop(cache.run_query(&graph_argv(), root).unwrap());
+        let mut flagged = graph_argv();
+        flagged.push("--repo_env=CC=clang".to_owned());
+        assert_eq!(cache.kept_graph_repos(&flagged, root), None);
+        assert!(cache.kept_graph_repos(&graph_argv(), root).is_some());
+    }
+
+    #[test]
     fn a_partial_main_graph_is_not_kept() {
         let scratch = workspace();
         let root = scratch.path();
@@ -1805,6 +2226,37 @@ mod tests {
             .unwrap();
         assert_eq!(fake.calls().len(), 3, "a deleted file can leave a glob");
         assert_eq!(deleted.stdout, b"three\n");
+    }
+
+    #[test]
+    fn a_content_edit_of_a_file_an_external_repo_reads_invalidates() {
+        let scratch = workspace();
+        let root = scratch.path();
+        write(root, "VERSION", "1\n").unwrap();
+        let output_base = dx_test_scratch::tempdir("dx-graph-cache-watched-");
+        write(
+            output_base.path(),
+            "external/@+stamp+stamp.marker",
+            "abc\nFILE:@@//VERSION 0123\n",
+        )
+        .unwrap();
+        let fake = answers().with_info(FakeQuery::ok(&format!(
+            "{}\n",
+            output_base.path().display()
+        )));
+        let argv = graph_argv();
+        let run = || {
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap()
+                .stdout
+        };
+        assert_eq!(run(), b"one\n");
+        write(root, "pkg/a.py", "x = 2\n").unwrap();
+        assert_eq!(run(), b"one\n");
+        write(root, "VERSION", "2\n").unwrap();
+        assert_eq!(run(), b"two\n");
+        assert_eq!(fake.calls().len(), 2);
     }
 
     #[test]

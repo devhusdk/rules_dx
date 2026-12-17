@@ -101,7 +101,9 @@ impl Baselines {
             bazel_version: bazel_version(&self.workspace),
             module_name: module_name(&self.workspace),
         });
-        let env = inherited_env(&self.options, &|name| env::var(name).ok());
+        let env = inherited_env(&self.options, &facts.bazel_version, &|name| {
+            env::var(name).ok()
+        });
         Key::new(&KeyParts {
             baseline,
             bazel_version: &facts.bazel_version,

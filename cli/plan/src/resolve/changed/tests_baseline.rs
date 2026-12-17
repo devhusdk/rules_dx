@@ -4,6 +4,7 @@ use super::baseline::{
 };
 use super::repo_digest::{RepoDigests, repo_digests};
 use super::workspace_inputs::ModuleInputCache;
+use crate::resolve::client_env::ClientEnv;
 use crate::resolve::wrapper_probe::probe_wrapper;
 use crate::resolve::{FakeQuery, NeverQuery, QueryResult, QueryRunner, RuleDigests};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -38,6 +39,7 @@ fn repos(entries: &[(&str, &str)]) -> RepoDigests {
 fn state(entries: &[(&str, &str)]) -> Baseline {
     Baseline {
         module: ModuleState {
+            environ: Some(ClientEnv::host().seen(None)),
             repos: repos(entries),
             ..ModuleState::default()
         },
@@ -59,11 +61,18 @@ fn head_state(
         previous,
         &inputs,
         RcScope::default(),
+        &runner.client_env(),
     )
 }
 
 fn compare(base: &Baseline, head: &Baseline, workspace: &Path) -> Comparison {
-    baseline::compare(base, head, workspace, &ModuleInputCache::new(workspace))
+    baseline::compare(
+        base,
+        head,
+        workspace,
+        &ModuleInputCache::new(workspace),
+        &ClientEnv::host(),
+    )
 }
 
 fn reasons(base: &Baseline, head: &Baseline, workspace: &Path) -> Vec<String> {
@@ -85,6 +94,14 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
             "filegroup(name = \"a\")\n".to_owned(),
         )]),
         config: "c".to_owned(),
+        fetched: Some(
+            serde_json::from_value(serde_json::json!({
+                "live": ["+gen+stamp"],
+                "opaque": ["+mac+sdk"],
+                "recorded": {"+gen+stamp": [["config/version.txt", "File"]]},
+            }))
+            .expect("watch table"),
+        ),
         outside: BTreeMap::from([("../shared".to_owned(), "d".to_owned())]),
         rc: RcState {
             coverage: Some("v".to_owned()),
@@ -105,9 +122,9 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
     assert_eq!(Baseline::decode(&blob).expect("decodes"), baseline);
     assert_eq!(baseline_id(&blob).len(), 12);
     let mut newer = blob.clone();
-    newer[4] = 4;
+    newer[4] = 7;
     let error = Baseline::decode(&newer).expect_err("other version");
-    assert!(error.message().contains("not version 3"), "{error}");
+    assert!(error.message().contains("not version 6"), "{error}");
     drop(Baseline::decode(&blob[..blob.len() - 1]).expect_err("truncated"));
     drop(Baseline::decode(b"DXBL").expect_err("short"));
 }
@@ -164,6 +181,47 @@ fn an_unchanged_tree_reuses_the_module_state_without_bazel() {
         .map(|change| change.path.as_str())
         .collect();
     assert_eq!(paths, ["pkg/a.py"]);
+}
+
+#[test]
+fn a_changed_client_env_asks_bazel_for_the_module_state_again() {
+    let scratch = dx_test_scratch::tempdir("dx-baseline-module-env-");
+    let root = scratch.path();
+    write(root, "MODULE.bazel", "module(name = \"root\")\n").unwrap();
+    write(root, "pkg/a.py", "x = 1\n").unwrap();
+    let answers = |mode: &str| {
+        let repo = serde_json::json!({
+            "canonicalName": "+gen+repo",
+            "repoRuleName": "http_archive",
+            "attribute": [{"name": "url", "type": "STRING", "stringValue": mode}],
+        });
+        FakeQuery::new(vec![
+            FakeQuery::ok(&repo.to_string()),
+            FakeQuery::ok("{\"\": \"\"}"),
+        ])
+    };
+    let env = |mode: &str| {
+        ClientEnv::new(BTreeMap::from([(
+            "DX_GEN_MODE".to_owned(),
+            mode.to_owned(),
+        )]))
+    };
+    let inputs = ModuleInputCache::new(root);
+    let state = |runner: &dyn QueryRunner, previous: Option<&Baseline>, mode: &str| {
+        baseline::head_state(root, runner, &[], previous, &inputs, &env(mode)).expect("state")
+    };
+    let base = state(&answers("one"), None, "one");
+    let same = state(&NeverQuery, Some(&base), "one");
+    assert_eq!(same.module, base.module);
+    let query = answers("two");
+    let head = state(&query, Some(&base), "two");
+    assert_eq!(query.calls().len(), 2, "a changed env asks bazel again");
+    let comparison = baseline::compare(&base, &head, root, &inputs, &env("two"));
+    assert_eq!(comparison.full_run, Vec::<String>::new());
+    assert_eq!(
+        comparison.repos.into_iter().collect::<Vec<_>>(),
+        ["+gen+repo"]
+    );
 }
 
 #[test]
@@ -539,6 +597,7 @@ fn a_changed_bzl_selects_the_repos_whose_main_repo_rule_loads_it() {
     );
     let base = Baseline {
         module: ModuleState {
+            environ: None,
             repos: digests,
             ..ModuleState::default()
         },
@@ -644,7 +703,7 @@ fn an_rc_edit_runs_everything_only_when_bazel_or_dx_reads_other_flags() {
         assert_eq!(changed, edits.iter().map(|edit| edit.0).collect(), "{name}");
         let selection = super::affected::resolve_affected(
             &comparison,
-            &NeverQuery,
+            &FakeQuery::new(Vec::new()).holding(&["bazel_tools"]),
             &[],
             &[],
             Some(&base),

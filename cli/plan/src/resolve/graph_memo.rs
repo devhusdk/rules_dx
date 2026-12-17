@@ -1,11 +1,13 @@
+use alloc::collections::BTreeSet;
 use core::cell::RefCell;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use super::client_env::ClientEnv;
 use super::rule_graph::{full_graph_argv, is_graph_query};
 use super::types::KEEP_GOING_PARTIAL;
-use super::{QueryResult, QueryRunner, SeedRepos};
+use super::{QueryResult, QueryRunner, SeedRepos, WatchMemo};
 
 const QUERY_FILE: &str = "--query_file=";
 
@@ -108,6 +110,21 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
     #[inline]
     fn graph_timing(&self) -> Option<super::GraphTiming> {
         self.inner.graph_timing()
+    }
+
+    #[inline]
+    fn watch_memo(&self) -> Option<&WatchMemo> {
+        self.inner.watch_memo()
+    }
+
+    #[inline]
+    fn client_env(&self) -> ClientEnv {
+        self.inner.client_env()
+    }
+
+    #[inline]
+    fn kept_graph_repos(&self, argv: &[String], cwd: &Path) -> Option<BTreeSet<String>> {
+        self.inner.kept_graph_repos(argv, cwd)
     }
 }
 

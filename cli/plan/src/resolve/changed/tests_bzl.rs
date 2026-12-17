@@ -113,7 +113,7 @@ fn deleted_scl_selects_packages_that_still_load_it() {
         "load(\"//tools:x.scl\", \"X\")\n",
     )
     .unwrap();
-    let query = FakeQuery::new(Vec::new());
+    let query = FakeQuery::new(Vec::new()).holding(&["bazel_tools"]);
     let selection = bzl_resolve(
         workspace,
         &[change("tools/x.scl", dx_adopt::ChangeKind::Deleted)],
@@ -173,7 +173,8 @@ fn bzl_used_by_module_extension_selects_its_users() {
         ("//app:a", &["@@+x+xr//:lib"]),
         ("//app:b", &["@@+x2+other//:lib", "@@rules_cc+//:cc"]),
         ("//app:c", &["@@+xy+other//:lib"]),
-    ])]);
+    ])])
+    .holding(&["+x+xr", "+x2+other", "+xy+other", "rules_cc+"]);
     let selection = bzl_resolve(
         workspace,
         &[change("tools/defs.bzl", dx_adopt::ChangeKind::Modified)],
@@ -455,7 +456,7 @@ fn unparsable_build_file_widens_bzl_changes() {
 fn deleted_bzl_loaded_by_nothing_selects_nothing() {
     let scratch = bzl_workspace("dx-changed-bzl-deleted-");
     let workspace = scratch.path();
-    let query = FakeQuery::new(Vec::new());
+    let query = FakeQuery::new(Vec::new()).holding(&["bazel_tools"]);
     let selection = bzl_resolve(
         workspace,
         &[change("tools/gone.bzl", dx_adopt::ChangeKind::Deleted)],
@@ -473,7 +474,7 @@ fn deleted_bzl_still_loaded_selects_its_loader() {
     let scratch = bzl_workspace("dx-changed-bzl-deleted-loaded-");
     let workspace = scratch.path();
     fs::remove_file(workspace.join("tools/defs.bzl")).expect("remove");
-    let query = FakeQuery::new(Vec::new());
+    let query = FakeQuery::new(Vec::new()).holding(&["bazel_tools"]);
     let selection = bzl_resolve(
         workspace,
         &[change("tools/defs.bzl", dx_adopt::ChangeKind::Deleted)],

@@ -2,8 +2,11 @@ use core::fmt;
 use std::io;
 use std::path::Path;
 
+use super::client_env::ClientEnv;
 use super::selection::fetch_options;
-use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner, SeedRepos};
+use alloc::collections::BTreeSet;
+
+use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner, SeedRepos, WatchMemo};
 use crate::args::BuildMode;
 use crate::plan;
 
@@ -95,6 +98,21 @@ impl QueryRunner for RepositoryOptionsQuery<'_> {
     #[inline]
     fn graph_timing(&self) -> Option<super::GraphTiming> {
         self.inner.graph_timing()
+    }
+
+    #[inline]
+    fn watch_memo(&self) -> Option<&WatchMemo> {
+        self.inner.watch_memo()
+    }
+
+    #[inline]
+    fn client_env(&self) -> ClientEnv {
+        self.inner.client_env()
+    }
+
+    #[inline]
+    fn kept_graph_repos(&self, argv: &[String], cwd: &Path) -> Option<BTreeSet<String>> {
+        self.inner.kept_graph_repos(&self.argv(argv), cwd)
     }
 }
 

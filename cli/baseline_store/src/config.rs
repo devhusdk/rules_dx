@@ -76,7 +76,7 @@ fn every<'pairs>(
         .filter_map(|(_, value)| value.as_deref())
 }
 
-fn boolean(pairs: &[(String, Option<String>)], name: &str, default: bool) -> bool {
+pub(crate) fn boolean(pairs: &[(String, Option<String>)], name: &str, default: bool) -> bool {
     let negated = format!("no{name}");
     pairs
         .iter()

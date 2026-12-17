@@ -86,7 +86,15 @@ fn each_finished_phase_saves_a_baseline_that_the_final_save_replaces() {
         let mut out = Vec::new();
         let mut err = Vec::new();
         let mut on_phase = |phase: &str, record: &RunRecord| {
-            checkpoint(&mut pending, phase, record, &mut err);
+            checkpoint(
+                &mut pending,
+                phase,
+                record,
+                &invocation,
+                root,
+                &cached,
+                &mut err,
+            );
         };
         let mut observed = Observed::new(&mut out, &mut on_phase);
         let (last_event, earlier) = events.split_last().expect("events");
@@ -146,7 +154,15 @@ fn a_wrapper_mismatch_after_a_checkpoint_still_reaches_the_saved_baseline() {
     };
     let record = RunRecord::default();
     let mut err = Vec::new();
-    checkpoint(&mut pending, "format", &record, &mut err);
+    checkpoint(
+        &mut pending,
+        "format",
+        &record,
+        &invocation,
+        root,
+        &cached,
+        &mut err,
+    );
     for key in &keys {
         assert_eq!(options(key), probed, "{key}");
     }

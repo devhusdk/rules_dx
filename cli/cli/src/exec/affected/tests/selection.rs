@@ -470,7 +470,12 @@ fn the_first_run_runs_everything_and_a_green_run_becomes_the_baseline() {
     assert_eq!(first.widened[0].reason, "no baseline from an earlier run");
     let mut err = Vec::new();
     save_baseline(1i32, None, &RunRecord::default(), &mut err);
-    save_baseline(0i32, pending, &RunRecord::default(), &mut err);
+    save_baseline(
+        0i32,
+        after_build(pending, &invocation, root, &runner),
+        &RunRecord::default(),
+        &mut err,
+    );
     assert_eq!(String::from_utf8_lossy(&err), "");
     write(root, "a/b.txt", "second\n").unwrap();
     let (second, _) =

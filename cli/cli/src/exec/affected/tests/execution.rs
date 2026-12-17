@@ -1,4 +1,5 @@
 use super::*;
+use alloc::collections::BTreeSet;
 
 #[test]
 fn widened_aspects_keep_only_those_the_command_applies() {
@@ -256,6 +257,611 @@ fn a_run_over_a_baseline_without_rule_digests_stores_them() {
         .expect("loads")
         .expect("saved");
     assert!(Baseline::decode(&blob).expect("decodes").rules.is_some());
+}
+
+struct Housed<'runner> {
+    inner: &'runner GitRunner,
+    output_base: Option<&'runner Path>,
+}
+
+impl QueryRunner for Housed<'_> {
+    fn bazel_runs(&self) -> usize {
+        self.inner.bazel_runs()
+    }
+
+    fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Ok(match self.output_base {
+            Some(base) => QueryResult {
+                code: Some(0),
+                stderr: Vec::new(),
+                stdout: format!("{}\n", base.display()).into_bytes(),
+            },
+            None => QueryResult {
+                code: Some(2),
+                stderr: Vec::new(),
+                stdout: Vec::new(),
+            },
+        })
+    }
+
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.inner.run_query(argv, cwd)
+    }
+}
+
+#[test]
+fn a_saved_baseline_keeps_the_watch_table_of_the_output_base_and_of_earlier_runs() {
+    let output_base = dx_test_scratch::tempdir("dx-cli-fetched-");
+    write(
+        output_base.path(),
+        "external/@+new+repo.marker",
+        "abc\nFILE:@@//new.txt 0\n",
+    )
+    .unwrap();
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    let table = |json: Value| -> Option<WatchTable> {
+        Some(serde_json::from_value(json).expect("watch table"))
+    };
+    let new_row = serde_json::json!({
+        "live": ["+new+repo"],
+        "recorded": {"+new+repo": [["new.txt", "File"]]},
+    });
+    let both = serde_json::json!({
+        "live": ["+new+repo", "+old+repo"],
+        "recorded": {
+            "+new+repo": [["new.txt", "File"]],
+            "+old+repo": [["old.txt", "File"]],
+        },
+    });
+    let old_row = serde_json::json!({
+        "live": ["+old+repo"],
+        "recorded": {"+old+repo": [["old.txt", "File"]]},
+    });
+    for (earlier, housed, saved) in [
+        (None, true, table(new_row)),
+        (Some(table(old_row)), true, table(both)),
+        (Some(None), true, None),
+        (None, false, None),
+    ] {
+        let dir = repo();
+        let root = dir.path();
+        if let Some(fetched) = &earlier {
+            let mut base = main_baseline(root, BAZEL_TOOLS);
+            base.fetched.clone_from(fetched);
+            LocalBaselineStore::new(root)
+                .save(&baseline_key_of(&invocation), &base.encode())
+                .expect("seed baseline");
+        }
+        let git = GitRunner::new(&[&graph()]);
+        let runner = Housed {
+            inner: &git,
+            output_base: housed.then(|| output_base.path()),
+        };
+        let cached = PersistentGraphQuery::new(&runner);
+        let (_plan, pending) =
+            resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
+        save_baseline(
+            0,
+            after_build(pending, &invocation, root, &cached),
+            &RunRecord::default(),
+            &mut Vec::new(),
+        );
+        let blob = LocalBaselineStore::new(root)
+            .load(&baseline_key_of(&invocation))
+            .expect("loads")
+            .expect("saved");
+        assert_eq!(
+            Baseline::decode(&blob)
+                .expect("decodes")
+                .fetched
+                .filter(|kept| !kept.is_partial()),
+            saved,
+            "{earlier:?} housed={housed}"
+        );
+    }
+}
+
+#[test]
+fn a_run_that_builds_nothing_saves_the_watch_table_of_the_output_base_without_an_earlier_one() {
+    let output_base = dx_test_scratch::tempdir("dx-cli-fetched-empty-");
+    write(
+        output_base.path(),
+        "external/@+new+repo.marker",
+        "abc\nFILE:@@//new.txt 0\n",
+    )
+    .unwrap();
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    let table = |json: Value| -> Option<WatchTable> {
+        Some(serde_json::from_value(json).expect("watch table"))
+    };
+    let old_row = serde_json::json!({
+        "live": ["+old+repo"],
+        "recorded": {"+old+repo": [["old.txt", "File"]]},
+    });
+    let new_row = serde_json::json!({
+        "live": ["+new+repo"],
+        "recorded": {"+new+repo": [["new.txt", "File"]]},
+    });
+    for (earlier, saved) in [
+        (None, table(new_row)),
+        (table(old_row.clone()), table(old_row)),
+    ] {
+        let dir = repo();
+        let root = dir.path();
+        if let Some(fetched) = &earlier {
+            let mut base = main_baseline(root, BAZEL_TOOLS);
+            base.fetched = Some(fetched.clone());
+            LocalBaselineStore::new(root)
+                .save(&baseline_key_of(&invocation), &base.encode())
+                .expect("seed baseline");
+        }
+        let git = GitRunner::new(&[&graph()]);
+        let runner = Housed {
+            inner: &git,
+            output_base: Some(output_base.path()),
+        };
+        let cached = PersistentGraphQuery::new(&runner);
+        let (_plan, pending) =
+            resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
+        save_baseline(
+            0,
+            after_empty_plan(pending, &invocation, root, &cached),
+            &RunRecord::default(),
+            &mut Vec::new(),
+        );
+        let blob = LocalBaselineStore::new(root)
+            .load(&baseline_key_of(&invocation))
+            .expect("loads")
+            .expect("saved");
+        assert_eq!(
+            Baseline::decode(&blob).expect("decodes").fetched,
+            saved,
+            "{earlier:?}"
+        );
+    }
+}
+
+#[test]
+fn a_saved_baseline_leaves_out_an_unreadable_repo_the_module_graph_no_longer_defines() {
+    let output_base = dx_test_scratch::tempdir("dx-cli-fetched-undefined-");
+    for repo in ["+gone+repo", "+kept+repo"] {
+        write(
+            output_base.path(),
+            &format!("external/{repo}/BUILD.bazel"),
+            "",
+        )
+        .unwrap();
+    }
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    let repos = format!(
+        "{BAZEL_TOOLS}\n{}",
+        r#"{"canonicalName":"+kept+repo","repoRuleName":"local_repository","attribute":[]}"#
+    );
+    let both: WatchTable =
+        serde_json::from_value(serde_json::json!({"opaque": ["+gone+repo", "+kept+repo"]}))
+            .expect("table");
+    let expected: WatchTable =
+        serde_json::from_value(serde_json::json!({"opaque": ["+kept+repo"]})).expect("table");
+    for earlier in [None, Some(both)] {
+        let dir = repo();
+        let root = dir.path();
+        let built = earlier.is_none();
+        if let Some(fetched) = earlier {
+            let mut base = main_baseline(root, &repos);
+            base.fetched = Some(fetched);
+            LocalBaselineStore::new(root)
+                .save(&baseline_key_of(&invocation), &base.encode())
+                .expect("seed baseline");
+        }
+        let git = GitRunner::with_repos(&[&graph()], &repos, &repos);
+        let runner = Housed {
+            inner: &git,
+            output_base: Some(output_base.path()),
+        };
+        let cached = PersistentGraphQuery::new(&runner);
+        let (_plan, pending) =
+            resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
+        let pending = if built {
+            after_build(pending, &invocation, root, &cached)
+        } else {
+            after_empty_plan(pending, &invocation, root, &cached)
+        };
+        save_baseline(0, pending, &RunRecord::default(), &mut Vec::new());
+        let blob = LocalBaselineStore::new(root)
+            .load(&baseline_key_of(&invocation))
+            .expect("loads")
+            .expect("saved");
+        assert_eq!(
+            Baseline::decode(&blob).expect("decodes").fetched,
+            Some(expected.clone()),
+            "built={built}"
+        );
+    }
+}
+
+#[test]
+fn the_save_after_the_build_keeps_the_watch_table_a_phase_checkpoint_saved_before_it() {
+    let output_base = dx_test_scratch::tempdir("dx-cli-fetched-checkpoint-");
+    let invocation = args::parse(&cli::strings(&["check", "--affected"])).expect("parses");
+    let dir = repo();
+    let root = dir.path();
+    write(root, "a/a.txt", "changed\n").unwrap();
+    let git = GitRunner::new(&[&graph(), &graph()]);
+    let runner = Housed {
+        inner: &git,
+        output_base: Some(output_base.path()),
+    };
+    let cached = PersistentGraphQuery::new(&runner);
+    let (_plan, pending) =
+        resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
+    let mut pending = pending.expect("head state");
+    pending.selected = Unverified::from([(TESTS.to_owned(), vec!["//a:t".to_owned()])]);
+    checkpoint(
+        &mut pending,
+        "test",
+        &RunRecord::default(),
+        &invocation,
+        root,
+        &cached,
+        &mut Vec::new(),
+    );
+    write(
+        output_base.path(),
+        "external/@+built+repo.marker",
+        "abc\nFILE:@@//built.txt 0\n",
+    )
+    .unwrap();
+    save_baseline(
+        1,
+        after_build(Some(pending), &invocation, root, &cached),
+        &RunRecord::default(),
+        &mut Vec::new(),
+    );
+    let blob = LocalBaselineStore::new(root)
+        .load(&baseline_key_of(&invocation))
+        .expect("loads")
+        .expect("saved");
+    let fetched = Baseline::decode(&blob).expect("decodes").fetched;
+    let expected: WatchTable = serde_json::from_value(serde_json::json!({
+        "live": ["+built+repo"],
+        "recorded": {"+built+repo": [["built.txt", "File"]]},
+    }))
+    .expect("watch table");
+    assert_eq!(fetched, Some(expected));
+}
+
+#[test]
+fn a_run_stopped_after_a_phase_checkpoint_leaves_the_next_run_to_find_the_repos_an_edit_reaches() {
+    let output_base = dx_test_scratch::tempdir("dx-cli-fetched-stopped-");
+    write(
+        output_base.path(),
+        "external/@+watch+repo.marker",
+        "abc\nFILE:@@//a/w.txt 0\n",
+    )
+    .unwrap();
+    let invocation = args::parse(&cli::strings(&["check", "--affected"])).expect("parses");
+    let dir = repo();
+    let root = dir.path();
+    write(root, "a/w.txt", "read by a repo\n").unwrap();
+    let graph = rules_graph(&[
+        json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
+        json!({"name": "//a:w", "ruleInput": ["@@+watch+repo//:w"]}),
+    ]);
+    let plan_with = |answers: &[&str]| {
+        let git = GitRunner::new(answers);
+        let runner = Housed {
+            inner: &git,
+            output_base: Some(output_base.path()),
+        };
+        let cached = PersistentGraphQuery::new(&runner);
+        resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan")
+    };
+    {
+        let git = GitRunner::new(&[&graph, &graph, &graph]);
+        let runner = Housed {
+            inner: &git,
+            output_base: Some(output_base.path()),
+        };
+        let cached = PersistentGraphQuery::new(&runner);
+        let (_plan, pending) =
+            resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
+        let mut pending = pending.expect("head state");
+        pending.selected = Unverified::default();
+        checkpoint(
+            &mut pending,
+            "build",
+            &RunRecord::default(),
+            &invocation,
+            root,
+            &cached,
+            &mut Vec::new(),
+        );
+    }
+    write(root, "a/w.txt", "edited\n").unwrap();
+    let (plan, _pending) = plan_with(&[&graph, &graph, &graph]);
+    assert!(
+        plan.targets.contains(&"//a:w".to_owned()),
+        "{:?}",
+        plan.targets
+    );
+}
+
+struct Enved<'runner> {
+    inner: &'runner dyn QueryRunner,
+    env: &'runner [(&'runner str, &'runner str)],
+}
+
+impl QueryRunner for Enved<'_> {
+    fn bazel_runs(&self) -> usize {
+        self.inner.bazel_runs()
+    }
+
+    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.inner.run_info(argv, cwd)
+    }
+
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.inner.run_query(argv, cwd)
+    }
+
+    fn client_env(&self) -> ClientEnv {
+        ClientEnv::new(
+            self.env
+                .iter()
+                .map(|&(name, value)| (name.to_owned(), value.to_owned()))
+                .collect(),
+        )
+    }
+}
+
+#[test]
+fn a_repo_rule_that_reads_an_env_var_selects_its_dependents_once_the_value_changes() {
+    let output_base = dx_test_scratch::tempdir("dx-cli-fetched-env-");
+    write(
+        output_base.path(),
+        "external/@+cc+repo.marker",
+        "abc\nENV:DX_TEST_CC gcc\n",
+    )
+    .unwrap();
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    let dir = repo();
+    let root = dir.path();
+    let repos = format!(
+        "{BAZEL_TOOLS}\n{}",
+        r#"{"canonicalName":"+cc+repo","repoRuleName":"cc_autoconf","attribute":[]}"#
+    );
+    let graph = rules_graph(&[
+        json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
+        json!({"name": "//a:cc", "ruleInput": ["@@+cc+repo//:cc"]}),
+    ]);
+    let run = |cc: &str| {
+        let git = GitRunner::with_repos(&[&graph, &graph, &graph], &repos, &repos);
+        let housed = Housed {
+            inner: &git,
+            output_base: Some(output_base.path()),
+        };
+        let env = [("DX_TEST_CC", cc)];
+        let runner = Enved {
+            inner: &housed,
+            env: &env,
+        };
+        let cached = PersistentGraphQuery::new(&runner);
+        let (plan, pending) =
+            resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
+        save_baseline(
+            0,
+            after_build(pending, &invocation, root, &cached),
+            &RunRecord::default(),
+            &mut Vec::new(),
+        );
+        plan.json(Command::Test)
+    };
+    let _whole = run("gcc");
+    let same = run("gcc");
+    assert_eq!(same["widened"], json!([]), "{same}");
+    assert_eq!(same["targets"], json!([]), "{same}");
+    let changed = run("clang");
+    let widened = changed["widened"].as_array().expect("widened");
+    assert!(
+        widened.contains(&json!({
+            "reason": "changed external repos",
+            "repos": ["@@+cc+repo"],
+            "scope": "rdeps(//..., @@+cc+repo)",
+        })),
+        "{changed}"
+    );
+}
+
+#[derive(Clone, Copy)]
+enum Ending {
+    Saved,
+    Stopped,
+    Unsaved,
+}
+
+#[test]
+fn an_env_change_after_a_run_stopped_at_a_checkpoint_selects_the_repos_that_read_it() {
+    let output_base = dx_test_scratch::tempdir("dx-cli-fetched-env-stopped-");
+    write(
+        output_base.path(),
+        "external/@+cc+repo.marker",
+        "abc\nENV:DX_TEST_CC gcc\n",
+    )
+    .unwrap();
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    let dir = repo();
+    let root = dir.path();
+    let repos = format!(
+        "{BAZEL_TOOLS}\n{}\n{}",
+        r#"{"canonicalName":"+cc+repo","repoRuleName":"cc_autoconf","attribute":[]}"#,
+        r#"{"canonicalName":"+late+repo","repoRuleName":"late_autoconf","attribute":[]}"#
+    );
+    let graph = rules_graph(&[
+        json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
+        json!({"name": "//a:cc", "ruleInput": ["@@+cc+repo//:cc"]}),
+        json!({"name": "//a:late", "ruleInput": ["@@+late+repo//:late"]}),
+    ]);
+    let run = |env: &[(&str, &str)], ending: Ending| {
+        let git = GitRunner::with_repos(&[&graph, &graph, &graph], &repos, &repos);
+        let housed = Housed {
+            inner: &git,
+            output_base: Some(output_base.path()),
+        };
+        let runner = Enved {
+            inner: &housed,
+            env,
+        };
+        let cached = PersistentGraphQuery::new(&runner);
+        let (plan, pending) =
+            resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
+        match ending {
+            Ending::Saved => save_baseline(
+                0,
+                after_build(pending, &invocation, root, &cached),
+                &RunRecord::default(),
+                &mut Vec::new(),
+            ),
+            Ending::Stopped => checkpoint(
+                &mut pending.expect("head state"),
+                "build",
+                &RunRecord::default(),
+                &invocation,
+                root,
+                &cached,
+                &mut Vec::new(),
+            ),
+            Ending::Unsaved => {}
+        }
+        plan.json(Command::Test)
+    };
+    let changed_repos = |plan: &Value| -> BTreeSet<String> {
+        plan["widened"]
+            .as_array()
+            .expect("widened")
+            .iter()
+            .filter(|entry| entry["reason"] == "changed external repos")
+            .flat_map(|entry| entry["repos"].as_array().expect("repos").iter())
+            .map(|repo| repo.as_str().expect("repo").to_owned())
+            .collect()
+    };
+    let gcc = [("DX_TEST_CC", "gcc"), ("DX_TEST_LATE", "a")];
+    let _whole = run(&gcc, Ending::Saved);
+    let _stopped = run(&gcc, Ending::Stopped);
+    write(
+        output_base.path(),
+        "external/@+late+repo.marker",
+        "abc\nENV:DX_TEST_LATE a\n",
+    )
+    .unwrap();
+    let same = run(&gcc, Ending::Unsaved);
+    assert_eq!(changed_repos(&same), BTreeSet::new(), "{same}");
+    let clang = run(
+        &[("DX_TEST_CC", "clang"), ("DX_TEST_LATE", "a")],
+        Ending::Unsaved,
+    );
+    assert!(changed_repos(&clang).contains("@@+cc+repo"), "{clang}");
+    let late = run(
+        &[("DX_TEST_CC", "gcc"), ("DX_TEST_LATE", "b")],
+        Ending::Unsaved,
+    );
+    assert_eq!(
+        changed_repos(&late),
+        BTreeSet::from(["@@+late+repo".to_owned()]),
+        "{late}"
+    );
+}
+
+struct Reported<'runner> {
+    inner: &'runner dyn QueryRunner,
+    env: &'runner [(&'runner str, &'runner str)],
+}
+
+impl QueryRunner for Reported<'_> {
+    fn bazel_runs(&self) -> usize {
+        self.inner.bazel_runs()
+    }
+
+    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.inner.run_info(argv, cwd)
+    }
+
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.inner.run_query(argv, cwd)
+    }
+
+    fn effective_options(&self, _argv: &[String], _cwd: &Path) -> Option<dx_bep::ParsedOptions> {
+        Some(dx_bep::ParsedOptions {
+            client_env: self
+                .env
+                .iter()
+                .map(|&(name, value)| (name.to_owned(), value.to_owned()))
+                .collect(),
+            ..dx_bep::ParsedOptions::default()
+        })
+    }
+}
+
+#[test]
+fn an_env_var_a_bazel_wrapper_exports_selects_the_repos_that_read_it_once_it_changes() {
+    let output_base = dx_test_scratch::tempdir("dx-cli-fetched-env-wrapper-");
+    write(
+        output_base.path(),
+        "external/@+cc+repo.marker",
+        "abc\nENV:DX_TEST_WRAPPED_CC gcc\n",
+    )
+    .unwrap();
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    let dir = repo();
+    let root = dir.path();
+    write(
+        root,
+        "tools/bazel",
+        "#!/bin/sh\nexec \"$BAZEL_REAL\" \"$@\"\n",
+    )
+    .unwrap();
+    let repos = format!(
+        "{BAZEL_TOOLS}\n{}",
+        r#"{"canonicalName":"+cc+repo","repoRuleName":"cc_autoconf","attribute":[]}"#
+    );
+    let graph = rules_graph(&[
+        json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
+        json!({"name": "//a:cc", "ruleInput": ["@@+cc+repo//:cc"]}),
+    ]);
+    let run = |cc: &str| {
+        let git = GitRunner::with_repos(&[&graph, &graph, &graph], &repos, &repos);
+        let housed = Housed {
+            inner: &git,
+            output_base: Some(output_base.path()),
+        };
+        let env = [("DX_TEST_WRAPPED_CC", cc)];
+        let runner = Reported {
+            inner: &housed,
+            env: &env,
+        };
+        let cached = PersistentGraphQuery::new(&runner);
+        let (plan, pending) =
+            resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
+        save_baseline(
+            0,
+            after_build(pending, &invocation, root, &cached),
+            &RunRecord::default(),
+            &mut Vec::new(),
+        );
+        plan.json(Command::Test)
+    };
+    let _whole = run("gcc");
+    let same = run("gcc");
+    assert_eq!(same["targets"], json!([]), "{same}");
+    let changed = run("clang");
+    let widened = changed["widened"].as_array().expect("widened");
+    assert!(
+        widened.contains(&json!({
+            "reason": "changed external repos",
+            "repos": ["@@+cc+repo"],
+            "scope": "rdeps(//..., @@+cc+repo)",
+        })),
+        "{changed}"
+    );
 }
 
 #[test]

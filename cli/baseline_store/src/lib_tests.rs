@@ -351,7 +351,7 @@ fn inherited_env_reads_only_pass_through_names() {
     ]);
     let get = |name: &str| Some(format!("value of {name}"));
     assert_eq!(
-        inherited_env(&flags, &get),
+        inherited_env(&flags, "9.4.0", &get),
         vec![
             ("HOME".to_owned(), "value of HOME".to_owned()),
             ("PATH".to_owned(), "value of PATH".to_owned()),
@@ -359,7 +359,39 @@ fn inherited_env_reads_only_pass_through_names() {
     );
     let changed = |name: &str| (name == "PATH").then(|| "/other".to_owned());
     assert_ne!(
-        key(&flags, &inherited_env(&flags, &get)),
-        key(&flags, &inherited_env(&flags, &changed))
+        key(&flags, &inherited_env(&flags, "9.4.0", &get)),
+        key(&flags, &inherited_env(&flags, "9.4.0", &changed))
     );
+}
+
+#[test]
+fn inherited_env_keys_the_host_path_when_actions_inherit_it() {
+    let get = |name: &str| Some(format!("value of {name}"));
+    let host = vec![
+        (
+            "LD_LIBRARY_PATH".to_owned(),
+            "value of LD_LIBRARY_PATH".to_owned(),
+        ),
+        ("PATH".to_owned(), "value of PATH".to_owned()),
+    ];
+    for (flags, version, inherits) in [
+        (&[][..], "devhusdk/9.4.0-dx29", false),
+        (&[][..], "9.0.0", false),
+        (&[][..], "8.4.2", true),
+        (&[][..], "", true),
+        (&["--noincompatible_strict_action_env"][..], "9.4.0", true),
+        (
+            &["--incompatible_strict_action_env=false"][..],
+            "9.4.0",
+            true,
+        ),
+        (&["--incompatible_strict_action_env"][..], "8.4.2", false),
+    ] {
+        let expected = if inherits { host.clone() } else { Vec::new() };
+        assert_eq!(
+            inherited_env(&options(flags), version, &get),
+            expected,
+            "{flags:?} {version}"
+        );
+    }
 }

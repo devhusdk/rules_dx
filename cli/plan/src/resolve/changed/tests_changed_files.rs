@@ -2,7 +2,7 @@ use super::scope::package_all;
 use super::tests_support::{ROOT_BUILD, change, graph, renamed, resolve_affected};
 use super::types::{AffectedSelection, WidenedScope};
 use crate::resolve::ResolveError;
-use crate::resolve::{FakeQuery, NeverQuery, QueryFailure};
+use crate::resolve::{FakeQuery, QueryFailure};
 use alloc::collections::BTreeSet;
 use dx_test_scratch::write;
 use dx_testing::cli::strings;
@@ -152,7 +152,7 @@ fn deleted_build_file_selects_the_package_that_takes_its_files() {
         &[change("pkg/BUILD.bazel", dx_adopt::ChangeKind::Deleted)],
         &BTreeSet::new(),
         &workspace,
-        &NeverQuery,
+        &FakeQuery::new(Vec::new()).holding(&["bazel_tools"]),
         &[],
         &[],
         None,
@@ -172,7 +172,7 @@ fn deleted_file_without_package_selects_nothing() {
         &[change("docs/gone.md", dx_adopt::ChangeKind::Deleted)],
         &BTreeSet::new(),
         &workspace,
-        &NeverQuery,
+        &FakeQuery::new(Vec::new()).holding(&["bazel_tools"]),
         &[],
         &[],
         None,

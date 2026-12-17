@@ -399,6 +399,27 @@ pub(crate) fn fetch_stale(
     Ok(true)
 }
 
+pub(crate) fn output_base(
+    runner: &dyn QueryRunner,
+    head: &[String],
+    cwd: &Path,
+) -> io::Result<Option<PathBuf>> {
+    let mut info = head.to_vec();
+    info.extend(["info".to_owned(), "output_base".to_owned()]);
+    let base = runner.run_info(&info, cwd)?;
+    let stdout = String::from_utf8_lossy(&base.stdout);
+    let output_base = Path::new(stdout.trim());
+    Ok((base.code == Some(0i32) && output_base.is_absolute()).then(|| output_base.to_path_buf()))
+}
+
+pub(crate) fn query_output_base(
+    runner: &dyn QueryRunner,
+    argv: &[String],
+    cwd: &Path,
+) -> io::Result<Option<PathBuf>> {
+    launcher_head(argv).map_or(Ok(None), |head| output_base(runner, head, cwd))
+}
+
 pub(crate) struct DanglingRepos<'argv> {
     head: &'argv [String],
     output_base: PathBuf,
@@ -415,19 +436,12 @@ impl<'argv> DanglingRepos<'argv> {
         let Some(head) = launcher_head(argv) else {
             return Ok(None);
         };
-        let mut info = head.to_vec();
-        info.extend(["info".to_owned(), "output_base".to_owned()]);
-        let base = runner.run_info(&info, cwd)?;
-        let stdout = String::from_utf8_lossy(&base.stdout);
-        let output_base = Path::new(stdout.trim());
-        Ok(
-            (base.code == Some(0i32) && output_base.is_absolute()).then(|| Self {
-                head,
-                output_base: output_base.to_path_buf(),
-                external: output_base.join("external"),
-                key: OnceCell::new(),
-            }),
-        )
+        Ok(output_base(runner, head, cwd)?.map(|base| Self {
+            head,
+            external: base.join("external"),
+            output_base: base,
+            key: OnceCell::new(),
+        }))
     }
 
     pub(crate) fn prefetch(

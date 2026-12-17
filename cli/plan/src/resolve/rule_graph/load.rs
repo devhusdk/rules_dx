@@ -4,7 +4,7 @@ use super::{
     Kind, Record, RuleGraph, Unloaded, expression, expression_argv, main_expression, query_argv,
 };
 use crate::resolve::{QueryFailure, QueryRunner, ResolveError};
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use dx_path::label::{Label, Repo};
 use std::collections::{HashMap, HashSet};
@@ -52,6 +52,14 @@ impl RuleGraph {
     ) -> Result<Self, ResolveError> {
         let argv = query_argv(workspace, startup_options);
         Self::load_argv(expression(workspace), &argv, workspace, runner)
+    }
+
+    pub(crate) fn kept_repos(
+        workspace: &Path,
+        runner: &dyn QueryRunner,
+        startup_options: &[String],
+    ) -> Option<BTreeSet<String>> {
+        runner.kept_graph_repos(&query_argv(workspace, startup_options), workspace)
     }
 
     #[inline]

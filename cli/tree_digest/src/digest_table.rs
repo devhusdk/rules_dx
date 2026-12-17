@@ -1,9 +1,11 @@
 use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 use dx_digest::{DIGEST_LEN, Fields, RawDigest};
 use dx_os_sys_core::fs as os_fs;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -15,6 +17,8 @@ const RACY_WINDOW_NANOS: u64 = 2_000_000_000;
 const MIN_CHUNK: usize = 64;
 const FLAG_EXEC: u8 = 1;
 const FLAG_LINK: u8 = 2;
+
+static SCANNED: Mutex<Option<(PathBuf, Arc<Table>)>> = Mutex::new(None);
 
 #[derive(Debug, thiserror::Error)]
 pub enum DigestTableError {
@@ -78,6 +82,15 @@ impl Table {
     #[inline]
     pub fn get(&self, path: &str) -> Option<&Entry> {
         self.0.get(path)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn file_digest(&self, path: &str) -> Option<String> {
+        self.0
+            .get(path)
+            .filter(|entry| entry.link.is_none())
+            .map(|entry| dx_digest::to_hex(&entry.digest))
     }
 
     #[inline]
@@ -260,7 +273,20 @@ fn scan_at(root: &Path, now: SystemTime) -> Result<Table, DigestTableError> {
     if stats.hashed > 0 || stats.reused != known {
         drop(cache.store(&path));
     }
+    *SCANNED.lock().unwrap_or_else(PoisonError::into_inner) =
+        Some((root.to_path_buf(), Arc::new(table.clone())));
     Ok(table)
+}
+
+#[must_use]
+#[inline]
+pub fn last_scan(root: &Path) -> Option<Arc<Table>> {
+    SCANNED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .filter(|(scanned, _)| scanned == root)
+        .map(|(_, table)| Arc::clone(table))
 }
 
 #[must_use]

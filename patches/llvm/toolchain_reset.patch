@@ -1,5 +1,4 @@
-Upstream: hermeticbuild/hermetic-llvm#1000
-hermetic-llvm has no pull request for this yet; it stacks on hermeticbuild/hermetic-llvm#1000, and this patch targets the rules_dx form of with_cfg_runtimes_common.bzl and runtime_reset.bzl.
+Upstream: none (no hermetic-llvm pull request yet: the draft stacks on hermeticbuild/hermetic-llvm#1000, and this patch targets the rules_dx form of with_cfg_runtimes_common.bzl and loads the reset table from the rules_dx root module)
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 index 29493bc..d4bf812 100644

@@ -1,5 +1,7 @@
 """Qt SDK pin, request and generated BUILD coverage."""
 
+load("//cc/private/toolchain:pins.bzl", "GCC_RUNTIME_COPYING3", "GCC_RUNTIME_EXCEPTION")
+load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell_of")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
@@ -14,6 +16,7 @@ load(
     "closure_libraries",
     "effective_cells",
     "hub_targets",
+    "license_text_canonical_id",
     "runtime_url_for",
     "target_module",
     "url_for",
@@ -26,6 +29,7 @@ load(
     "CELLS",
     "IDENTITIES",
     "LAYOUTS",
+    "LICENSE_TEXTS",
     "MODULES",
     "QT_LIBRARY_LICENSE",
     "QT_TOOL_LICENSE",
@@ -410,7 +414,20 @@ def _url_checks():
             "6.12.0-0-202609280346qtbase-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z",
         ),
         expect_equal("cache identity", canonical_id_for("https://x/y.7z"), "dx-qt-archive:https://x/y.7z"),
+        expect_equal("one cache identity per license text digest", _license_digests_with_many_ids(), []),
     ]
+
+def _fetched_canonical_id(urls, sha256, canonical_id = ""):
+    recorder = struct(name = "recorder", download = lambda **kwargs: kwargs)
+    return fetch_pinned(recorder, urls, sha256 = sha256, download_as = "text", canonical_id = canonical_id)["canonical_id"]
+
+def _license_digests_with_many_ids():
+    ids = {}
+    for text in LICENSE_TEXTS.values():
+        ids.setdefault(text.sha256, {})[_fetched_canonical_id([text.url], text.sha256, license_text_canonical_id(text))] = True
+    for pin in [GCC_RUNTIME_COPYING3, GCC_RUNTIME_EXCEPTION]:
+        ids.setdefault(pin["sha256"], {})[_fetched_canonical_id([pin["url"]], pin["sha256"])] = True
+    return sorted([sha256 for sha256, found in ids.items() if len(found) != 1])
 
 def _request_checks():
     return [

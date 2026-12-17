@@ -24,33 +24,36 @@ Upstream: bazelbuild/rules_swift#PR
          # under `/WX` (treat-warnings-as-errors).
          "-IGNORE:4217",
      ]
-+    if msvc_runtime_library in ("MT", "MTd"):
++    if msvc_runtime_library:
 +        linkopts.extend([
 +            "-NODEFAULTLIB:{}".format(library)
-+            for library in _DLL_CRT_LIBRARIES
++            for library in _IGNORED_DLL_CRT_LIBRARIES[msvc_runtime_library]
 +        ])
      if swift_testing_version:
          linkopts.append(
              "-LIBPATH:{}".format(paths.join(sdkroot, "..", "..", "Library", "Testing-{}".format(swift_testing_version), "usr", "lib", "swift", "windows", arch)),
-@@ -653,6 +661,17 @@
+@@ -653,6 +661,20 @@
      else:
          return "%s-unknown-%s" % (arch, os)
  
-+_MSVC_RUNTIME_LIBRARIES = ["MD", "MDd", "MT", "MTd"]
-+
-+_DLL_CRT_LIBRARIES = ["msvcrt.lib", "msvcprt.lib", "msvcrtd.lib", "msvcprtd.lib"]
++_IGNORED_DLL_CRT_LIBRARIES = {
++    "MD": [],
++    "MDd": ["msvcrt.lib", "msvcprt.lib"],
++    "MT": ["msvcrt.lib", "msvcprt.lib", "msvcrtd.lib", "msvcprtd.lib"],
++    "MTd": ["msvcrt.lib", "msvcprt.lib", "msvcrtd.lib", "msvcprtd.lib"],
++}
 +
 +def _msvc_runtime_library(ctx, cc_toolchain):
 +    """Returns the MSVC runtime library the C++ toolchain compiles with."""
 +    for arg in _c_compile_args(ctx, cc_toolchain):
-+        if arg[:1] in ("/", "-") and arg[1:] in _MSVC_RUNTIME_LIBRARIES:
++        if arg[:1] in ("/", "-") and arg[1:] in _IGNORED_DLL_CRT_LIBRARIES:
 +            return arg[1:]
 +    return None
 +
  def _c_compile_args(ctx, cc_toolchain):
      """Returns the C compiler arguments the CC toolchain passes by default."""
      feature_configuration = cc_common.configure_features(
-@@ -773,7 +792,9 @@
+@@ -773,7 +795,9 @@
  
      dynamic_runtime_cc_info = None
      static_runtime_cc_info = None
@@ -60,7 +63,7 @@ Upstream: bazelbuild/rules_swift#PR
          swift_linkopts_cc_info = _swift_windows_linkopts_cc_info(
              ctx.attr.arch,
              ctx.attr.sdkroot,
-@@ -781,6 +802,7 @@
+@@ -781,6 +805,7 @@
              ctx.attr.swift_testing_version,
              ctx.label,
              ctx.files.linker_inputs,
@@ -68,7 +71,7 @@ Upstream: bazelbuild/rules_swift#PR
          )
      elif ctx.attr.os == "none":
          swift_linkopts_cc_info = CcInfo()
-@@ -831,6 +853,9 @@
+@@ -831,6 +856,9 @@
          if arg.startswith("--gcc-toolchain="):
              swiftcopts.extend(["-Xcc", arg])
  

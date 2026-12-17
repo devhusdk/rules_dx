@@ -20,7 +20,9 @@ _exec_tool = rule(
     attrs = {"tool": attr.label(cfg = "exec", mandatory = True)},
 )
 
-_DLL_CRT_DEFAULTS = ["-NODEFAULTLIB:msvcrt.lib", "-NODEFAULTLIB:msvcprt.lib", "-NODEFAULTLIB:msvcrtd.lib", "-NODEFAULTLIB:msvcprtd.lib"]
+_RELEASE_DLL_CRT_DEFAULTS = ["-NODEFAULTLIB:msvcrt.lib", "-NODEFAULTLIB:msvcprt.lib"]
+_DLL_CRT_DEFAULTS = _RELEASE_DLL_CRT_DEFAULTS + ["-NODEFAULTLIB:msvcrtd.lib", "-NODEFAULTLIB:msvcprtd.lib"]
+_IGNORED_DLL_CRT_DEFAULTS = {"MD": [], "MDd": _RELEASE_DLL_CRT_DEFAULTS, "MT": _DLL_CRT_DEFAULTS, "MTd": _DLL_CRT_DEFAULTS}
 
 def _libc_check(want):
     def check(env, actions):
@@ -33,7 +35,7 @@ def _libc_check(want):
         asserts.true(env, links, "no CppLink action")
         for argv in links:
             ignored = [arg.removeprefix("/clang:") for arg in argv if arg.removeprefix("/clang:") in _DLL_CRT_DEFAULTS]
-            asserts.equals(env, _DLL_CRT_DEFAULTS if want in ("MT", "MTd") else [], ignored, "DLL CRT default libraries the link ignores")
+            asserts.equals(env, _IGNORED_DLL_CRT_DEFAULTS[want], ignored, "DLL CRT default libraries the link ignores")
 
     return check
 

@@ -1,4 +1,4 @@
-Upstream: bazelbuild/apple_support#PR
+Upstream: bazelbuild/apple_support#721
 --- a/tools/http_dmg/private/zip7.bzl
 +++ b/tools/http_dmg/private/zip7.bzl
 @@ -41,8 +41,9 @@ _LINUX_X86_64 = _zip7_data(

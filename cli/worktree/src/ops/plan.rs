@@ -591,7 +591,6 @@ pub(super) fn plan_configs(
     Ok(rows)
 }
 
-/// Deletes the stale config dir `dir` of `base` in `slot` and returns why it stays, if it does.
 pub(super) fn drop_config(
     pool: &Pool,
     host: &dyn Host,

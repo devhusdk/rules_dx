@@ -1,5 +1,3 @@
-//! Checks that the hello binary has no RUNPATH and needs no Swift runtime or external library.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::{CommandExt as _, env_rlocation};

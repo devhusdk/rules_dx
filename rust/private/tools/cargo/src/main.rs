@@ -1,5 +1,3 @@
-//! Runs the hermetic cargo with the hermetic rustc and an empty `CARGO_HOME`.
-
 use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -12,7 +10,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const CARGO: &str = env!("DX_CARGO");
 const RUSTC: &str = env!("DX_RUSTC");
 
-/// Host variables that only shape how cargo reaches a registry, not what it resolves.
 const TRANSPORT_PREFIXES: [&str; 2] = ["CARGO_HTTP_", "CARGO_NET_"];
 
 fn main() -> ExitCode {
@@ -76,7 +73,6 @@ fn run() -> Result<ExitCode, String> {
         .map_or(ExitCode::FAILURE, ExitCode::from))
 }
 
-/// An empty `CARGO_HOME`, so no host cargo config reaches the lock.
 fn fresh_home() -> Result<PathBuf, String> {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)

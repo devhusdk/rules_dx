@@ -1,5 +1,3 @@
-//! The cargo wrapper ignores host cargo config and writes the same lock every run.
-
 use dx_testing::CommandExt as _;
 
 use dx_testing::write;
@@ -30,7 +28,6 @@ fn workspace(root: &Path) -> PathBuf {
     dir
 }
 
-/// Runs `generate-lockfile` under a host whose cargo config and rustc would break or change it.
 fn lock(dir: &Path, host: &Path) -> String {
     let lock = dir.join("Cargo.lock");
     if lock.exists() {

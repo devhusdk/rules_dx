@@ -1,5 +1,3 @@
-//! Tests that a Rust binary links a Swift library.
-
 #[cfg(test)]
 mod tests {
     unsafe extern "C" {

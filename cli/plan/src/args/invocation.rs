@@ -23,7 +23,6 @@ pub const DISCARD_ANALYSIS_FLAGS: [&str; 3] = [
     "--discard_analysis_cache",
 ];
 
-/// `options` without the quiet, discard and remembered quality set flags, which never decide a finding.
 #[must_use]
 #[inline]
 pub fn stamp_options(options: &[String]) -> Vec<String> {

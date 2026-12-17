@@ -1,4 +1,3 @@
-//! Node app registry CLI exit code tests.
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

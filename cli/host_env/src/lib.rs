@@ -49,7 +49,6 @@ pub fn host_arch(os: Os, arch: Arch, sysctl: &dyn Fn(&str) -> Option<String>) ->
     if on_apple_silicon { Arch::Arm64 } else { arch }
 }
 
-/// Finds the first non-empty of HOME then USERPROFILE.
 #[must_use]
 #[inline]
 pub fn home_with<T>(env_get: impl Fn(&str) -> Option<T>) -> Option<T>
@@ -80,7 +79,6 @@ pub const fn home_var(os: Os) -> &'static str {
     }
 }
 
-/// Finds the non-empty home variable that `os` uses, returning the raw value.
 #[must_use]
 #[inline]
 pub fn home_for<T>(env_get: impl Fn(&str) -> Option<T>, os: Os) -> Option<T>

@@ -1,5 +1,3 @@
-//! Drives the managed development server over real HTTP and its negatives.
-
 #[cfg(test)]
 mod tests {
     use core::time::Duration;

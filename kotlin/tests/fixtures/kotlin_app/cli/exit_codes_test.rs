@@ -1,5 +1,3 @@
-//! Kotlin app exit code tests.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::exit_codes::{Cli, stderr, stdout};

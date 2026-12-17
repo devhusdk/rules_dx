@@ -1,5 +1,3 @@
-//! Checks the pinned Qt toolchain, libraries and tools against the host.
-
 extern crate alloc;
 
 #[cfg(test)]

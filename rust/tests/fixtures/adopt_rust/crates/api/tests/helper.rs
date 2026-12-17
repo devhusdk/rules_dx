@@ -1,5 +1,3 @@
-//! Root test file named helper.
-
 #[cfg(test)]
 mod tests {
     #[test]

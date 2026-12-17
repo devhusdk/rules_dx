@@ -230,7 +230,7 @@ fn change_sees_a_rewrite_that_keeps_the_mtime_and_tells_files_apart() {
     );
     let other = crate::fs::change(&second, &fs::metadata(&second).expect("metadata"))
         .expect("change of second");
-    assert_ne!(other.file, before.file);
+    assert_ne!(other.file_id, before.file_id);
     std::thread::sleep(core::time::Duration::from_millis(50));
     fs::write(&first, b"ONE").expect("rewrite");
     fs::OpenOptions::new()
@@ -241,6 +241,9 @@ fn change_sees_a_rewrite_that_keeps_the_mtime_and_tells_files_apart() {
     let rewritten = fs::metadata(&first).expect("metadata after");
     assert_eq!(rewritten.modified().ok(), meta.modified().ok());
     let after = crate::fs::change(&first, &rewritten).expect("change after");
-    assert_eq!(after.file, before.file);
-    assert!(after.ctime > before.ctime, "{after:?} after {before:?}");
+    assert_eq!(after.file_id, before.file_id);
+    assert!(
+        after.ctime_nanos > before.ctime_nanos,
+        "{after:?} after {before:?}"
+    );
 }

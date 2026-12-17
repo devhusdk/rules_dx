@@ -1,5 +1,3 @@
-//! Checks the test shard environment is set.
-
 #[cfg(test)]
 mod tests {
     use std::env;

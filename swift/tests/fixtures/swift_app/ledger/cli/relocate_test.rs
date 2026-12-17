@@ -1,5 +1,3 @@
-//! Checks that a copied ledger binary runs from another directory without a build path.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::{CommandExt as _, contains_bytes, copy_executable, env_rlocation, read_bytes};

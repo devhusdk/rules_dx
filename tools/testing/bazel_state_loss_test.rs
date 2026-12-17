@@ -9,7 +9,6 @@ mod tests {
 
     const IDLE: &str = "--max_idle_secs=60";
 
-    /// Shuts down the Bazel server at the case's output base when the test ends, panics included.
     struct Shutdown<'a>(&'a nested::Case);
 
     impl Drop for Shutdown<'_> {

@@ -1,5 +1,3 @@
-//! Asserts bundler-style bindgen companion modules are staged with the entry.
-
 #[cfg(test)]
 mod tests {
     use std::fs;

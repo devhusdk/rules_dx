@@ -1,5 +1,3 @@
-//! Loads the relocated application in a real Firefox and runs it.
-
 #[cfg(test)]
 mod tests {
     use core::time::Duration;

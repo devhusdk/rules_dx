@@ -15,7 +15,6 @@ use std::path::{Path, PathBuf};
 
 const WHOLE_REPO: &str = "//...";
 
-/// What a clean quality run reported besides its findings, replayed when nothing it reads changed.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Recorded {
     pub notes: SkipNotes,
@@ -108,7 +107,6 @@ impl Recorded {
     }
 }
 
-/// Stamp of a quality run that found nothing, keyed on the exact text of every file it reads.
 #[derive(Debug)]
 pub(crate) struct CleanStamp {
     stamp: SourceStamp,
@@ -174,7 +172,6 @@ impl CleanStamp {
         self.stamp.write(body.to_string().as_bytes());
     }
 
-    /// Its own clean run, else a whole-repo one that reported every target in `scope`.
     pub(crate) fn recorded(&self, scope: &ResolvedScope) -> Option<Recorded> {
         if let Some(own) = self.stamp.read().as_deref().and_then(Recorded::parse) {
             return Some(own);
@@ -185,7 +182,6 @@ impl CleanStamp {
     }
 }
 
-/// The request as the stamp keys it: everything that decides which findings the run can report.
 fn key_text(request: &QualityRequest, options: &[String], targets: &[String]) -> String {
     format!(
         "{:?}",

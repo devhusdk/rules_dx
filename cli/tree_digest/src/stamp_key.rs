@@ -1,5 +1,3 @@
-//! What a cached Bazel answer depends on outside the workspace walk.
-
 use core::cell::RefCell;
 use core::fmt::Write as _;
 use std::collections::HashMap;
@@ -24,7 +22,6 @@ const DX_VARS: [&str; 6] = [
     "DX_RUST_SETTINGS",
 ];
 
-/// The process environment and executable a key is built for.
 #[derive(Debug, Clone)]
 pub struct Host {
     exe: Option<PathBuf>,
@@ -32,7 +29,6 @@ pub struct Host {
 }
 
 impl Host {
-    /// This process.
     #[inline]
     #[must_use]
     pub fn current() -> Self {
@@ -47,7 +43,6 @@ impl Host {
         Self::new(vars, env::current_exe().ok())
     }
 
-    /// This host with no executable, for keys a dx rebuild must not move.
     #[inline]
     #[must_use]
     pub fn without_executable(self) -> Self {
@@ -58,7 +53,6 @@ impl Host {
         dx_host_env::home_path_with(|name| self.var(name))
     }
 
-    /// A host with these variables, running `exe`.
     #[inline]
     #[must_use]
     pub const fn new(vars: Vec<(String, String)>, exe: Option<PathBuf>) -> Self {
@@ -73,7 +67,6 @@ impl Host {
     }
 }
 
-/// The digest of what a Bazel run reads besides the workspace; `None` on an unreadable file.
 #[inline]
 #[must_use]
 pub fn environment(workspace: &Path, startup: &[String], host: &Host) -> Option<String> {
@@ -111,7 +104,6 @@ pub fn environment(workspace: &Path, startup: &[String], host: &Host) -> Option<
     Some(dx_digest::sha256_hex(text.as_bytes()))
 }
 
-/// The startup options of a Bazel `argv`: the flags between the launcher and the verb.
 #[inline]
 #[must_use]
 pub fn startup_of(argv: &[String]) -> &[String] {

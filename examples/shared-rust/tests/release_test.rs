@@ -1,5 +1,3 @@
-//! Runs the optimized native and WASI releases relocated away from their build tree.
-
 #[cfg(test)]
 mod tests {
     use std::fs;

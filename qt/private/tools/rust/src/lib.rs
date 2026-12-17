@@ -1,4 +1,3 @@
-//! Generates cxx and cxx-qt bridge sources for the `qt_rust_bridge` subcommand.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use cxx as _;
@@ -33,7 +32,6 @@ struct Generated {
     source: Vec<u8>,
 }
 
-/// Runs the subcommand on `args` and returns its exit code.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {

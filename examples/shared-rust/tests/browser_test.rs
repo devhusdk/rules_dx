@@ -1,5 +1,3 @@
-//! Drives the relocated release app in Firefox against the shared board.
-
 #[cfg(test)]
 mod tests {
     use core::time::Duration;

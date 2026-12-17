@@ -54,7 +54,6 @@ impl RuleGraph {
         Self::load_argv(expression(workspace), &argv, workspace, runner)
     }
 
-    /// Graph of the main repository's rules, without their external dependencies.
     #[inline]
     pub fn load_main(
         workspace: &Path,

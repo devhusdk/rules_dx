@@ -390,7 +390,6 @@ fn manifest_root(root: &str, os: Os) -> String {
     }
 }
 
-/// Returns the `<dir>_manifest` path Bazel launchers derive from `RUNFILES_DIR`.
 fn manifest_beside(root: &Path) -> PathBuf {
     let mut path = root.as_os_str().to_owned();
     path.push("_manifest");

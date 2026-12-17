@@ -1,5 +1,3 @@
-//! Signs an aab through the dx runner and checks the signature, secrecy and every refusal path.
-
 #[cfg(test)]
 mod sign_support;
 

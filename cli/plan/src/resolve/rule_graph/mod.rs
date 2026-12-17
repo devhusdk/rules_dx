@@ -171,7 +171,6 @@ pub(crate) fn is_graph_query(argv: &[String]) -> bool {
     graph_expression(argv).is_some_and(|last| [EXPRESSION, ROOT_EXPRESSION].contains(&last))
 }
 
-/// Full graph query whose cached answer also answers the main repository graph query `argv`.
 pub(crate) fn full_graph_argv(argv: &[String]) -> Option<Vec<String>> {
     let full = match graph_expression(argv)? {
         MAIN_EXPRESSION => EXPRESSION,

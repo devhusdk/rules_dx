@@ -1,5 +1,3 @@
-//! Runs fuzz targets through the dx fuzz runner and checks that each finds and reproduces the planted crash.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

@@ -1,5 +1,3 @@
-//! Inspects a built rust aab: base manifest facts, packaged native libraries and bundle entries.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;

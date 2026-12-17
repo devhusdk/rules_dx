@@ -9,7 +9,6 @@ pub(crate) const STALE_CONFIG_SECS: u64 = 3 * 24 * 60 * 60;
 
 const CONFIG_DEPTH: usize = 4;
 
-/// Config dirs of `base` that no link in its workspace names and nothing inside changed in for `STALE_CONFIG_SECS`.
 pub(crate) fn stale_configs(base: &OutputBase, now: u64) -> Vec<PathBuf> {
     candidates(base)
         .into_iter()
@@ -17,12 +16,10 @@ pub(crate) fn stale_configs(base: &OutputBase, now: u64) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Whether `dir` is still a stale config dir of `base`.
 pub(crate) fn still_stale(base: &OutputBase, dir: &Path, now: u64) -> bool {
     candidates(base).iter().any(|found| found == dir) && untouched(dir, now)
 }
 
-/// The output base that holds the config dir `dir`.
 pub(crate) fn base_of(dir: &Path, workspace: &Path) -> Option<OutputBase> {
     dir.ancestors().nth(CONFIG_DEPTH).map(|found| OutputBase {
         dir: found.to_path_buf(),

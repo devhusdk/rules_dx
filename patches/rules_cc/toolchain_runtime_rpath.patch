@@ -1,4 +1,4 @@
-Upstream: none (not yet filed: rules_cc emits the rpath to the toolchain's dynamic runtime libraries relative to the binary's own bin directory, which misses them when the cc_toolchain is analyzed in another configuration, as the llvm toolchain_reset.patch does)
+Upstream: bazelbuild/rules_cc#1047
 
 diff --git a/cc/private/link/collect_solib_dirs.bzl b/cc/private/link/collect_solib_dirs.bzl
 --- a/cc/private/link/collect_solib_dirs.bzl

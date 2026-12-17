@@ -108,7 +108,6 @@ impl RuleGraph {
                 manual,
                 kind,
                 upstream,
-                ..
             } = record;
             let shared: Arc<str> = Arc::from(name.as_str());
             if !produced.is_empty() {

@@ -237,3 +237,85 @@ fn a_memo_computes_the_marks_of_a_scope_once() {
         .expect("fresh");
     assert_ne!(fresh, first);
 }
+
+struct RuleQueries {
+    expressions: core::cell::RefCell<Vec<String>>,
+}
+
+impl QueryRunner for RuleQueries {
+    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+        None
+    }
+
+    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.run_query(argv, cwd)
+    }
+
+    fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        let file = argv
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--query_file="))
+            .ok_or_else(|| io::Error::other("no query file"))?;
+        let expression = std::fs::read_to_string(file)?;
+        let labels: Vec<&str> = expression.split('"').skip(1).step_by(2).collect();
+        let stdout = if expression.starts_with("set(") {
+            labels
+                .iter()
+                .map(|label| {
+                    serde_json::json!({
+                        "type": "RULE",
+                        "rule": {"name": label, "ruleClass": "rust_library", "ruleInput": [format!("{label}.rs")]},
+                    })
+                    .to_string()
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        } else if expression.starts_with("kind('source file'") {
+            labels.join("\n")
+        } else {
+            String::new()
+        };
+        self.expressions.borrow_mut().push(expression);
+        Ok(QueryResult {
+            code: Some(0),
+            stderr: Vec::new(),
+            stdout: stdout.into_bytes(),
+        })
+    }
+}
+
+#[test]
+fn the_first_marks_lookup_learns_the_scopes_of_every_phase_still_to_run() {
+    let scratch = memo_workspace();
+    let root = scratch.path();
+    let phases = [vec!["//pkg:a".to_owned()], vec!["//pkg:b".to_owned()]];
+    let mut memo = super::ScopeMemo {
+        ahead: phases.to_vec(),
+        ..super::ScopeMemo::default()
+    };
+    let queries = RuleQueries {
+        expressions: core::cell::RefCell::new(Vec::new()),
+    };
+    drop(
+        memo.marks(&phases[0], &[], root, &queries)
+            .expect("first phase"),
+    );
+    assert_eq!(
+        queries.expressions.borrow().first().map(String::as_str),
+        Some("set(\"//pkg:a\" \"//pkg:b\")")
+    );
+    let later = memo
+        .marks(&phases[1], &[], root, &NoQueries)
+        .expect("the later phase is answered from the learned scopes");
+    let elsewhere = memo_workspace();
+    assert_eq!(
+        super::ScopeMemo::default()
+            .marks(&phases[1], &[], elsewhere.path(), &queries)
+            .expect("fresh"),
+        later
+    );
+}

@@ -5,7 +5,7 @@ load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("//ansible:defs.bzl", "ansible_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:native_config.bzl", "yamlfmt_config")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//rust:defs.bzl", "rust_test")
 load(":defs_tests.bzl", "mixed_split_test", "plain_yaml_test")
 load(":layout_tests.bzl", "layout_unit_tests")
@@ -19,9 +19,10 @@ exports_files(
     visibility = ["//ansible/tests/conformance:__pkg__"],
 )
 
-yamlfmt_config(
+dx_tool_config(
     name = "yamlfmt_document_start",
     src = "fixtures/plain/yamlfmt.yaml",
+    tool = "yamlfmt",
 )
 
 ansible_library(

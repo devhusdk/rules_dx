@@ -6,7 +6,7 @@ load("//cc:defs.bzl", dx_cc_library = "cc_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:native_test.bzl", "native_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:native_config.bzl", "biome_config", "buildifier_config", "eslint_config", "pmd_config", "ruff_config", "rustfmt_config", "scalafix_config", "scalafmt_config", "vale_config")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:suite_membership.bzl", "suite_membership_test")
@@ -110,25 +110,29 @@ genrule(
     cmd = "cp $< $@",
 )
 
-vale_config(
+dx_tool_config(
     name = "vale_cfg",
     src = "vale_test.ini",
     data = ["styles/Dx/Markers.yml"],
+    tool = "vale",
 )
 
-buildifier_config(
+dx_tool_config(
     name = "buildifier_cfg",
     src = "buildifier_cfg/.buildifier.json",
+    tool = "buildifier",
 )
 
-rustfmt_config(
+dx_tool_config(
     name = "rustfmt_config",
     src = "rustfmt.toml",
+    tool = "rustfmt",
 )
 
-ruff_config(
+dx_tool_config(
     name = "ruff_cfg",
     src = "ruff.toml",
+    tool = "ruff",
 )
 
 genrule(
@@ -145,74 +149,86 @@ genrule(
     cmd = "cp $(SRCS) $@",
 )
 
-ruff_config(
+dx_tool_config(
     name = "ruff_cfg_generated",
     src = ":generated_ruff_toml",
     allow_generated = True,
     data = [":generated_ruff_extra"],
+    tool = "ruff",
 )
 
-ruff_config(
+dx_tool_config(
     name = "ruff_cfg_generated_no_option",
     src = ":generated_ruff_toml",
     tags = ["manual"],
+    tool = "ruff",
 )
 
-ruff_config(
+dx_tool_config(
     name = "ruff_cfg_generated_data_no_option",
     src = "ruff.toml",
     data = [":generated_ruff_extra"],
     tags = ["manual"],
+    tool = "ruff",
 )
 
-biome_config(
+dx_tool_config(
     name = "biome_cfg",
     src = "biome_cfg/biome.json",
+    tool = "biome",
 )
 
-eslint_config(
+dx_tool_config(
     name = "eslint_cfg",
     src = "eslint_cfg/eslint.config.js",
+    tool = "eslint",
 )
 
-eslint_config(
+dx_tool_config(
     name = "eslint_cfg_mjs",
     src = "eslint_cfg/eslint.config.mjs",
+    tool = "eslint",
 )
 
-eslint_config(
+dx_tool_config(
     name = "eslint_cfg_cjs",
     src = "eslint_cfg/eslint.config.cjs",
+    tool = "eslint",
 )
 
-eslint_config(
+dx_tool_config(
     name = "eslint_cfg_import",
     src = "eslint_cfg/eslint.import.mjs",
     data = ["eslint_cfg/eslint_helper.js"],
+    tool = "eslint",
 )
 
-eslint_config(
+dx_tool_config(
     name = "eslint_cfg_astro",
     src = "eslint_cfg/eslint.astro.mjs",
+    tool = "eslint",
     visibility = ["//astro/tests/conformance:__pkg__"],
 )
 
-eslint_config(
+dx_tool_config(
     name = "eslint_cfg_svelte",
     src = "eslint_cfg/eslint.svelte.mjs",
+    tool = "eslint",
     visibility = ["//svelte/tests/conformance:__pkg__"],
 )
 
-eslint_config(
+dx_tool_config(
     name = "eslint_cfg_vue",
     src = "eslint_cfg/eslint.vue.mjs",
+    tool = "eslint",
     visibility = ["//vue/tests/conformance:__pkg__"],
 )
 
-eslint_config(
+dx_tool_config(
     name = "eslint_cfg_bad",
     src = "ruff.toml",
     tags = ["manual"],
+    tool = "eslint",
 )
 
 real_source_target(
@@ -596,9 +612,10 @@ real_source_target(
     tags = ["manual"],
 )
 
-ruff_config(
+dx_tool_config(
     name = "ruff_cfg_alt",
     src = "ruff.toml",
+    tool = "ruff",
 )
 
 real_source_target(
@@ -622,10 +639,11 @@ failure_test(
     target = ":fixture_real_python_dup_config_subject",
 )
 
-ruff_config(
+dx_tool_config(
     name = "ruff_cfg_malformed",
     src = "real_clean.py",
     tags = ["manual"],
+    tool = "ruff",
 )
 
 real_source_target(
@@ -986,19 +1004,22 @@ real_source_target(
     scala_srcs = ["real_clean.scala"],
 )
 
-scalafmt_config(
+dx_tool_config(
     name = "scalafmt_cfg",
     src = "scalafmt_cfg/.scalafmt.conf",
+    tool = "scalafmt",
 )
 
-scalafix_config(
+dx_tool_config(
     name = "scalafix_cfg",
     src = "scalafix_cfg/.scalafix.conf",
+    tool = "scalafix",
 )
 
-pmd_config(
+dx_tool_config(
     name = "pmd_cfg",
     src = "pmd_cfg/pmd.xml",
+    tool = "pmd",
 )
 
 real_aspect_subject(

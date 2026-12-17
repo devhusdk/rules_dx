@@ -114,7 +114,7 @@ To use another `mix format` binary, wrap it in a `dx_quality_tool` and pass that
 - Each finding is a warning named `credo/<Category.Check>`.
 - A file Credo cannot parse is an error named `credo/syntax`.
 - The default checks are Credo's own non-strict checks. Bind a
-  `credo_config` to change them. `requires` and `plugins` are not
+  `dx_tool_config(tool = "credo")` to change them. `requires` and `plugins` are not
   supported.
 - The compiler still checks types and warnings.
 

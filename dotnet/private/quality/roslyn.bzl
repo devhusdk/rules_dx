@@ -69,7 +69,7 @@ def _bound_config(attrs, ctx, label):
     configs = policy_config_targets(ctx.attr._policy[QualityPolicyInfo], [ctx.attr._roslyn_config])
     target = bound_config_targets(attrs, configs, str(label)).get("roslyn")
     if not target:
-        fail("roslyn: %s has no roslyn config; bind a roslyn_config or a policy with the dx base" % label)
+        fail("roslyn: %s has no roslyn config; bind a dx_tool_config(tool = \"roslyn\") or a policy with the dx base" % label)
     return target[DxNativeConfigInfo].config, target[DxNativeConfigInfo].closure
 
 def _roslyn_impl(target, ctx):

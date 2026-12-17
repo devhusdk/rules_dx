@@ -27,7 +27,7 @@ dx format --apply -- --@rules_dx//config:tool_qmlformat=@dx_qt//:qmlformat_tool
 `dx check` lints Qt targets with the strict clang-tidy config plus a Qt profile.
 The profile accepts Qt's own `q*.h` headers and cxx-qt generated headers in
 `misc-include-cleaner`, and `qt_cc_test` and QtTest targets skip
-`readability-convert-member-functions-to-static`. A `clang_tidy_config` you bind
+`readability-convert-member-functions-to-static`. A `dx_tool_config(tool = "clang_tidy")` you bind
 replaces the profile.
 
 ## Packaging

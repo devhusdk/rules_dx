@@ -1,5 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:native_config.bzl", "clang_tidy_config")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -13,10 +13,11 @@ genrule(
     cmd = "sed 's/^  -modernize-use-trailing-return-type$$/&, -cert-err58-cpp, -cppcoreguidelines-avoid-goto, -modernize-type-traits/' $< > $@",
 )
 
-clang_tidy_config(
+dx_tool_config(
     name = "gtest_tidy",
     src = ":gtest_clang_tidy",
     allow_generated = True,
+    tool = "clang_tidy",
 )
 
 filegroup(

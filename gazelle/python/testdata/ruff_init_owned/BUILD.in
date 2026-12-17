@@ -1,12 +1,13 @@
-load("@rules_dx//core:defs.bzl", "ruff_config")
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
 
 exports_files([
     "ruff.toml",
 ])
 
-ruff_config(
+dx_tool_config(
     name = "ruff_config",
     src = "ruff.toml",
     data = [".dx/config/ruff/config.toml"],
+    tool = "ruff",
     visibility = ["//:__subpackages__"],
 )

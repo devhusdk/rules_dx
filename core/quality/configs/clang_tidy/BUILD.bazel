@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:native_config.bzl", "clang_tidy_config")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files(
@@ -19,9 +19,10 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-clang_tidy_config(
+dx_tool_config(
     name = "config",
     src = "config.clang-tidy",
+    tool = "clang_tidy",
     visibility = ["//visibility:public"],
 )
 

@@ -51,7 +51,7 @@ func kindInfo() rule.KindInfo {
 
 func ruffKindInfo() rule.KindInfo {
 	return rule.KindInfo{
-		MatchAttrs:     []string{"src"},
+		MatchAttrs:     []string{"tool"},
 		NonEmptyAttrs:  map[string]bool{"src": true},
 		MergeableAttrs: map[string]bool{"src": true, "data": true},
 	}
@@ -666,6 +666,8 @@ func mergeStale(dir string, file *rule.File, result language.GenerateResult) lan
 			return r.AttrString("runner") == ""
 		case binaryKind:
 			return common.GeneratedBinary(r, "deps")
+		case ruffKind:
+			return r.AttrString("tool") == ruffTool
 		}
 		return true
 	})

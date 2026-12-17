@@ -170,7 +170,7 @@ workspace_policy = rule(
             default = [],
         ),
         "configs": attr.label_list(
-            doc = "Native config targets (ruff_config, eslint_config, ...) bound for every target. A config in a target's aspect_hints wins; a config here wins over the one in `extends`.",
+            doc = "dx_tool_config targets bound for every target. A config in a target's aspect_hints wins; a config here wins over the one in `extends`.",
             providers = [DxNativeConfigInfo],
             default = [],
         ),

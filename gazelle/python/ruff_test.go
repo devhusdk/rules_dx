@@ -28,7 +28,7 @@ func TestRuffHintKeptForNestedOverrideWhenInitOwned(t *testing.T) {
 	writeFile(t, filepath.Join(root, "ruff.toml"), "line-length = 100\n")
 	writeFile(t, filepath.Join(root, "pkg", "ruff.toml"), "line-length = 80\n")
 	writeFile(t, filepath.Join(root, ".dx", "BUILD.bazel"),
-		"ruff_config(\n    name = \"ruff\",\n    src = \"//:ruff.toml\",\n)\n")
+		"dx_tool_config(\n    name = \"ruff\",\n    src = \"//:ruff.toml\",\n    tool = \"ruff\",\n)\n")
 	cfg := config.New()
 	cfg.RepoRoot = root
 	configureRuff(cfg, "", nil, nil)
@@ -54,7 +54,7 @@ func TestConfigureRuffInitOwned(t *testing.T) {
 		root := t.TempDir()
 		writeFile(t, filepath.Join(root, "ruff.toml"), "line-length = 100\n")
 		writeFile(t, filepath.Join(root, ".dx", "BUILD.bazel"),
-			"ruff_config(\n    name = \"ruff\",\n    src = \""+tc.src+"\",\n)\n")
+			"dx_tool_config(\n    name = \"ruff\",\n    src = \""+tc.src+"\",\n    tool = \"ruff\",\n)\n")
 		cfg := config.New()
 		cfg.RepoRoot = root
 		configureRuff(cfg, "", nil, nil)

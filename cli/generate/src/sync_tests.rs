@@ -117,12 +117,12 @@ fn runs_typecheck(root: &Path) -> bool {
 #[test]
 fn a_root_ruff_toml_rerenders() {
     let dir = synced();
-    assert!(!read_file(dir.path(), ".dx/BUILD.bazel").contains("ruff_config"));
+    assert!(!read_file(dir.path(), ".dx/BUILD.bazel").contains("tool = \"ruff\""));
     write(dir.path(), "ruff.toml", "line-length = 100\n").unwrap();
     let mut count = 0;
     let _unused1 = run(dir.path(), Mode::Fast, &mut count);
     assert_eq!(count, 1);
-    assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("ruff_config"));
+    assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("tool = \"ruff\""));
     assert!(read_file(dir.path(), "BUILD.bazel").contains("ruff.toml"));
 }
 
@@ -139,7 +139,7 @@ fn an_override_copy_rebinds_hlint() {
     )
     .unwrap();
     let _unused2 = haskell(dir.path(), &mut 0);
-    assert!(!read_file(dir.path(), ".dx/BUILD.bazel").contains("hlint_config("));
+    assert!(!read_file(dir.path(), ".dx/BUILD.bazel").contains("tool = \"hlint\""));
     write(
         dir.path(),
         ".hlint.yaml",
@@ -150,7 +150,7 @@ fn an_override_copy_rebinds_hlint() {
     let _unused3 = haskell(dir.path(), &mut count);
     assert_eq!(count, 1);
     let build = read_file(dir.path(), ".dx/BUILD.bazel");
-    assert!(build.contains("hlint_config("), "{build}");
+    assert!(build.contains("tool = \"hlint\""), "{build}");
     assert!(build.contains("src = \"//:.hlint.yaml\""), "{build}");
 }
 

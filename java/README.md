@@ -41,7 +41,7 @@ package path has no Java root, the build fails and asks you to set
 | Lint | `pmd`, `spotbugs`, `typos` |
 | Typecheck | `javac` |
 
-`pmd` reads a ruleset bound with `pmd_config`. Without one, it reports unused
+`pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. Without one, it reports unused
 private methods, fields, locals, parameters and assignments as info. See the
 [quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
 

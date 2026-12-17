@@ -13,7 +13,8 @@ import (
 var uvManifestFile = common.ManifestName("uv")
 
 const (
-	ruffKind   = "ruff_config"
+	ruffKind   = common.ToolConfigKind
+	ruffTool   = "ruff"
 	ruffName   = "ruff_config"
 	ruffExt    = "python_ruff"
 	nativeDefs = "core:defs.bzl"
@@ -53,7 +54,7 @@ func configureRuff(c *config.Config, rel string, f *rule.File, rep common.Report
 	common.ConfigureOwnedConfigs(c, rel)
 	if file := ruffFile(filepath.Join(c.RepoRoot, filepath.FromSlash(rel))); file != "" {
 		state := &ruffState{rel: rel, file: file}
-		state.initOwned = rel == "" && common.OwnsRootConfig(c, "ruff", file)
+		state.initOwned = rel == "" && common.OwnsRootConfig(c, ruffTool, file)
 		c.Exts[ruffExt] = state
 	}
 }
@@ -69,6 +70,7 @@ func ruffAt(c *config.Config) *ruffState {
 func ruffRule(state *ruffState, rel string) *rule.Rule {
 	r := rule.NewRule(ruffKind, ruffName)
 	r.SetAttr("src", state.file)
+	r.SetAttr("tool", ruffTool)
 	r.SetAttr("visibility", []string{"//" + rel + ":__subpackages__"})
 	return r
 }

@@ -6,7 +6,7 @@ load(":providers.bzl", "BicepInfo", "BicepRegistryInfo")
 def _bicep_library_impl(ctx):
     for f in ctx.files.data:
         if f.basename == "bicepconfig.json":
-            fail("bicep_library {}: {} cannot be listed in data; bind it with bicep_config".format(ctx.label, f.short_path))
+            fail("bicep_library {}: {} cannot be listed in data; bind it with dx_tool_config(tool = \"bicep\")".format(ctx.label, f.short_path))
     transitive_srcs = depset(
         ctx.files.srcs,
         transitive = [dep[BicepInfo].transitive_srcs for dep in ctx.attr.deps if BicepInfo in dep],

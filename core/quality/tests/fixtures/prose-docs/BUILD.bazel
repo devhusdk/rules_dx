@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_generated_policy", "latexindent_config", "vale_config")
+load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 
@@ -46,15 +46,17 @@ dx_generated_policy(
     },
 )
 
-vale_config(
+dx_tool_config(
     name = "docs_vale",
     src = "docs.vale.ini",
     data = ["styles/House/Todo.yml"],
+    tool = "vale",
 )
 
-latexindent_config(
+dx_tool_config(
     name = "docs_latexindent",
     src = "latexindent.yaml",
+    tool = "latexindent",
 )
 
 rust_test(

@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("//core/quality:native_config.bzl", "eslint_config")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
@@ -51,7 +51,7 @@ copy_file(
     ]
 ]
 
-eslint_config(
+dx_tool_config(
     name = "eslint",
     src = "eslint.config.mjs",
     allow_generated = True,
@@ -64,6 +64,7 @@ eslint_config(
         ":eslint_frameworks_vue",
         ":eslint_profile",
     ],
+    tool = "eslint",
 )
 
 typescript_library(

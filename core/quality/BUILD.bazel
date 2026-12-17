@@ -3,7 +3,7 @@ load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":fixtures.bzl", "real_source_target")
-load(":native_config.bzl", "vale_config")
+load(":native_config.bzl", "dx_tool_config")
 load(":suite_membership.bzl", "suite_membership_test")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -105,13 +105,14 @@ test_suite(
     ],
 )
 
-vale_config(
+dx_tool_config(
     name = "corpus_vale_config",
     src = "corpus_vale.ini",
     data = [
         "corpus_styles/Dx/Launcher.yml",
         "corpus_styles/Dx/Markers.yml",
     ],
+    tool = "vale",
 )
 
 real_source_target(

@@ -271,6 +271,9 @@ common --experimental_repo_contents_cache_read_only
 # Drop action cache entries unused for 14 days.
 common --experimental_action_cache_gc_max_age=14d
 
+# Delete the install bases of Bazel binaries unused for 7 days.
+common --experimental_install_base_gc_max_age=7d
+
 # Shrink persistent worker pools when memory runs low.
 build --experimental_shrink_worker_pool
 

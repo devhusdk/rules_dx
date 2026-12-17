@@ -252,7 +252,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 26] = [
+const RESOURCE_FLAGS: [Flag; 27] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -324,6 +324,10 @@ const RESOURCE_FLAGS: [Flag; 26] = [
     (
         "common --experimental_action_cache_gc_max_age=14d",
         "Drop action cache entries unused for 14 days.",
+    ),
+    (
+        "common --experimental_install_base_gc_max_age=7d",
+        "Delete the install bases of Bazel binaries unused for 7 days.",
     ),
     (
         "build --experimental_shrink_worker_pool",

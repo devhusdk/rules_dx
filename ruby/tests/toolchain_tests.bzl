@@ -69,30 +69,31 @@ def ruby_gems_frozen_tests(name, size):
         size = size,
     )
 
+_SEVEN_ZIP = "@dx_ruby_seven_zip//:7z.exe"
+
 def _install_steps(platform):
     steps = []
 
-    def download(block = True, **_options):
-        steps.append("download" if not block else "fetch_7z")
+    def download(**_options):
+        steps.append("download")
         return struct(wait = lambda: steps.append("wait"))
-
-    def download_and_extract(**_options):
-        steps.append("fetch_7z")
 
     def execute(_command, **_options):
         steps.append("execute")
         return struct(return_code = 0, stdout = "", stderr = "")
 
-    def path(_name):
+    def path(name):
+        if name == _SEVEN_ZIP:
+            steps.append("fetch_7z")
         return struct(readdir = lambda: [], get_child = lambda _child: struct(exists = True))
 
     fake = struct(
         name = "fake",
+        attr = struct(seven_zip = _SEVEN_ZIP),
         os = struct(name = "linux", arch = "amd64"),
         read = lambda _label: json.encode({"cells": {"windows_x86_64": {"sha256": "abc", "strip_prefix": "msys64", "urls": ["https://a.test/msys2-base.tar.zst"]}}}),
         report_progress = lambda _message: None,
         download = download,
-        download_and_extract = download_and_extract,
         extract = lambda **_options: steps.append("extract"),
         execute = execute,
         path = path,

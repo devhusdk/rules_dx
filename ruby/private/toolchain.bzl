@@ -5,6 +5,7 @@ load("//core:pins.bzl", "lock_tag")
 load("//core/modules:langs.bzl", "LANGS")
 load("//core/private/pins:dx_ruby.bzl", "DATA")
 load(":gems.bzl", "ruby_gems_repos")
+load(":seven_zip.bzl", "ruby_seven_zip")
 
 _PORTABLE_RUBY = DATA["portable_ruby"]
 
@@ -29,6 +30,7 @@ def _ruby_impl(module_ctx):
             toolchains.append(toolchain.name)
             names = [toolchain.name, "dx_%s_toolchains" % toolchain.name]
             (direct_dev if module_ctx.is_dev_dependency(toolchain) else direct).extend(names)
+    ruby_seven_zip(name = "dx_ruby_seven_zip")
     for name in toolchains:
         rb_register_toolchains(
             name = name,
@@ -36,6 +38,7 @@ def _ruby_impl(module_ctx):
             portable_ruby = True,
             portable_ruby_checksums = PORTABLE_RUBY_CHECKSUMS,
             resolved_version = RUBY_VERSION,
+            seven_zip = "@dx_ruby_seven_zip//:7z.exe",
         )
     return module_ctx.extension_metadata(
         reproducible = True,

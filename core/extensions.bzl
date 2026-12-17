@@ -6,6 +6,7 @@ load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/private:pins_data.bzl", "ARCHIVES", "DATA", "PINS", "TOOLCHAINS")
 load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/quality:bundle_repo.bzl", _dx_quality_repo = "dx_quality_repo")
+load(":archive_starlark.bzl", "archive_starlark")
 load(":cell_archive.bzl", "cell_archive_rule", "cell_repo")
 load(":fetch.bzl", "output_error")
 load(":license.bzl", "LICENSE_IDS", "TERMS_LABEL", "accepted_terms", "terms_errors", "unknown_ids")
@@ -44,6 +45,8 @@ def _reexport():
     return "load(\"{}\", {})\n\n".format(str(Label("//core/private:pins_data.bzl")), ", ".join(["_{0} = \"{0}\"".format(name) for name in names])) + "\n".join(["{0} = _{0}".format(name) for name in names]) + "\n"
 
 def _dx_pins_impl(mctx):
+    archives = []
+    starlark = {}
     for mod in mctx.modules:
         for tag in mod.tags.data:
             _entry(DATA | QUALITY_DATA, tag, "data")
@@ -59,6 +62,10 @@ def _dx_pins_impl(mctx):
                 hub_repo(name = tag.name, files = {"BUILD.bazel": exec_alias_hub(tag.name, pins["cells"].keys(), tag.exec_aliases, served_by = tag.served_by)})
         for tag in mod.tags.archive:
             pin = _entry(ARCHIVES, tag, "archive")
+            archives.append(tag.name)
+            if tag.starlark:
+                package, _, file = tag.starlark.rpartition("/")
+                starlark["@{}//{}:{}".format(tag.name, package, file)] = tag.name
             kind = pin.get("type", "")
             error = output_error(tag.name, kind, pin.get("output", ""))
             if error:
@@ -95,6 +102,7 @@ def _dx_pins_impl(mctx):
                 urls = pin["urls"],
             )
     hub_repo(name = "dx_pins_data", files = {"BUILD.bazel": "exports_files([\"pins.bzl\"])\n", "pins.bzl": _reexport()})
+    archive_starlark(name = "dx_archive_starlark", archives = sorted(archives), roots = starlark)
     return mctx.extension_metadata(reproducible = True)
 
 dx_pins = module_extension(
@@ -113,6 +121,7 @@ dx_pins = module_extension(
                 "patches": attr.label_list(doc = "Patches applied in order with strip 1."),
                 "pins": attr.label(mandatory = True, allow_single_file = True, doc = "JSON file with an archives object; an entry with type file or jar is downloaded without extraction, any other type names the archive format."),
                 "required": attr.string_list(doc = "Paths the archive must ship."),
+                "starlark": attr.string(doc = "The path of a file in a package of this archive, such as BUILD.bazel or cuda/BUILD.bazel, that locates it; its .bzl and .scl files are then copied into @dx_archive_starlark, whose cached repository rules //tools/testing:repo_rule_closure_test checks. Set it on every archive whose Starlark rules_dx loads."),
             },
         ),
         "data": tag_class(

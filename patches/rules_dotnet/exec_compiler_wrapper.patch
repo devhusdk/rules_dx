@@ -1,16 +1,27 @@
 Upstream: bazel-contrib/rules_dotnet#668, bazel-contrib/rules_dotnet#669
+diff -ruN a/dotnet/private/BUILD.bazel b/dotnet/private/BUILD.bazel
+--- a/dotnet/private/BUILD.bazel
++++ b/dotnet/private/BUILD.bazel
+@@ -29,6 +29,15 @@
+     visibility = ["//visibility:public"],
+ )
+ 
++alias(
++    name = "compiler_wrapper",
++    actual = select({
++        ":windows": ":compiler_wrapper.bat",
++        "//conditions:default": ":compiler_wrapper.sh",
++    }),
++    visibility = ["//dotnet:__subpackages__"],
++)
++
+ bzl_library(
+     name = "common",
+     srcs = ["common.bzl"],
 diff -ruN a/dotnet/private/common.bzl b/dotnet/private/common.bzl
 --- a/dotnet/private/common.bzl
 +++ b/dotnet/private/common.bzl
-@@ -6,6 +6,7 @@
- load("@bazel_skylib//lib:sets.bzl", "sets")
- load("@bazel_skylib//lib:shell.bzl", "shell")
- load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
-+load("@rules_dx//cli/exec_os:defs.bzl", "ExecOsInfo")
- load("//dotnet/private:nuget_version.bzl", "nuget_version")
- load(
-     "//dotnet/private:providers.bzl",
-@@ -196,10 +197,10 @@
+@@ -196,10 +196,10 @@
          ctx: The rule context.
  
      Returns:
@@ -19,22 +30,27 @@ diff -ruN a/dotnet/private/common.bzl b/dotnet/private/common.bzl
      """
  
 -    return ctx.executable._compiler_wrapper_bat if targets_windows(ctx) else ctx.executable._compiler_wrapper_sh
-+    return ctx.executable._compiler_wrapper_bat if ctx.attr._exec_os[ExecOsInfo].windows else ctx.executable._compiler_wrapper_sh
++    return ctx.executable._compiler_wrapper
  
  def _worker_executable(worker):
      files_to_run = worker[DefaultInfo].files_to_run
 diff -ruN a/dotnet/private/rules/common/attrs.bzl b/dotnet/private/rules/common/attrs.bzl
 --- a/dotnet/private/rules/common/attrs.bzl
 +++ b/dotnet/private/rules/common/attrs.bzl
-@@ -216,6 +216,11 @@
+@@ -204,14 +204,8 @@
+         default = "//dotnet:target_framework",
+     ),
+     "_windows_constraint": attr.label(default = "@platforms//os:windows"),
+-    "_compiler_wrapper_sh": attr.label(
+-        default = "//dotnet/private:compiler_wrapper.sh",
+-        executable = True,
+-        cfg = "exec",
+-        allow_single_file = True,
+-    ),
+-    "_compiler_wrapper_bat": attr.label(
+-        default = "//dotnet/private:compiler_wrapper.bat",
++    "_compiler_wrapper": attr.label(
++        default = "//dotnet/private:compiler_wrapper",
+         executable = True,
          cfg = "exec",
          allow_single_file = True,
-     ),
-+    "_exec_os": attr.label(
-+        doc = "The OS of the execution platform, which picks the compiler wrapper",
-+        default = Label("@rules_dx//cli/exec_os"),
-+        cfg = "exec",
-+    ),
-     "_pack_set": attr.string(
-         doc = "The reference packs to compile against, set by the rule to match the toolchain type it resolves.",
-         default = USER_PACKS,

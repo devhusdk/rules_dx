@@ -198,8 +198,19 @@ rust_binary(
 testing_rust_test(
     name = "repo_rule_closure_test",
     size = "small",
-    data = ["//:module_srcs"],
-    deps = [":dx_testing"],
+    data = [
+        "//:module_srcs",
+        "@dx_archive_starlark//:archives.json",
+        "@dx_archive_starlark//:srcs",
+    ],
+    env = {
+        "DX_ARCHIVES": "$(rlocationpath @dx_archive_starlark//:archives.json)",
+        "DX_ARCHIVE_BZLS": "$(rlocationpaths @dx_archive_starlark//:srcs)",
+    },
+    deps = [
+        ":dx_testing",
+        "@dx_crates//serde_json",
+    ],
 )
 
 testing_rust_test(

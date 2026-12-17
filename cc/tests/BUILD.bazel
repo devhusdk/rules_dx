@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//cc/private:defs.bzl", "CC_STRICT_WARNINGS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
@@ -17,6 +18,7 @@ load(":msvc_exec_tests.bzl", "msvc_exec_tests")
 load(":msvc_repos_tests.bzl", "msvc_repos_tests", "msvc_unaccepted_directory_tests", "msvc_unavailable_tests", "msvc_unsupported_tests")
 load(":msvc_toolchain_tests.bzl", "msvc_toolchain_tests", "msvc_version_tests")
 load(":nvcc_syntax_tests.bzl", "nvcc_syntax_unit_tests")
+load(":path_mapping_tests.bzl", "path_mapping_tests")
 load(":resolved_toolchain.bzl", "APPLE_SUPPORT_TOOLCHAIN_ID", "resolved_cc_toolchain", "resolved_cc_toolchain_analyzes_test")
 load(":toolchain_tests.bzl", "cc_toolchain_identity_tests")
 
@@ -770,6 +772,7 @@ real_source_target(
         "nvcc_syntax_tests.bzl",
         "resolved_toolchain.bzl",
         "toolchain_tests.bzl",
+        "path_mapping_tests.bzl",
     ],
     tags = ["corpus"],
 )
@@ -820,4 +823,18 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
+)
+
+string_flag(
+    name = "path_mapping_unread",
+    build_setting_default = "",
+    scope = "universal",
+)
+
+path_mapping_tests(
+    name = "path_mapping",
+    runtimes = [
+        "@llvm-project//compiler-rt:clang_rt.builtins.static",
+        "@llvm-project//libunwind:libunwind.static",
+    ],
 )

@@ -2,6 +2,7 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use std::env;
+    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
     use std::process::{Command, Output};
 
@@ -107,14 +108,31 @@ mod tests {
             "some avg10=40.00 avg60=20.00 avg300=5.00 total=1\n",
         )
         .expect("write pressure");
+        let bin = dir.path().join("bin");
+        std::fs::create_dir_all(&bin).expect("bin dir");
+        std::fs::write(
+            bin.join("ps"),
+            "#!/bin/sh\nprintf '   2048 4243 sh -c true\\n10485760 4242 julia --project=. runtests.jl\\n'\n",
+        )
+        .expect("write ps");
+        std::fs::set_permissions(bin.join("ps"), std::fs::Permissions::from_mode(0o755))
+            .expect("make ps runnable");
+        let suite = dir.path().join("suite");
+        let proc_root = dir.path().join("proc");
+        std::fs::create_dir_all(proc_root.join("4242")).expect("proc dir");
+        std::os::unix::fs::symlink(&suite, proc_root.join("4242/cwd")).expect("cwd link");
+        let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap_or_default());
         let meminfo = meminfo.display().to_string();
         let pressure = pressure.display().to_string();
+        let proc_root = proc_root.display().to_string();
         let ticks = fifos(dir.path(), &["tick", "ack"]);
         let done = watch(
             &roots(dir.path()),
             &[
+                ("PATH", &path),
                 ("DX_DISK_WATCH_MEMINFO", &meminfo),
                 ("DX_DISK_WATCH_PRESSURE", &pressure),
+                ("DX_DISK_WATCH_PROC", &proc_root),
                 ("DX_DISK_WATCH_MEM_FLOOR_MB", "2048"),
                 ("DX_DISK_WATCH_TICKS", &ticks),
                 ("DX_DISK_WATCH_FLOOR_GB", "0"),
@@ -131,18 +149,20 @@ mod tests {
             out.contains("pressure memory: some avg10=40.00 avg60=20.00 avg300=5.00 total=1\n"),
             "{out}"
         );
-        let listed = out
-            .split("largest processes (RSS MB, pid, command):\n")
+        let listed: Vec<&str> = out
+            .split("largest processes (RSS MB, pid, cwd, command):\n")
             .nth(1)
-            .and_then(|rest| rest.lines().next())
+            .map(|rest| rest.lines().take(2).collect())
             .unwrap_or_default();
-        let fields: Vec<&str> = listed.split_whitespace().collect();
-        assert!(
-            fields.len() >= 3
-                && fields
-                    .iter()
-                    .take(2)
-                    .all(|field| field.bytes().all(|byte| byte.is_ascii_digit())),
+        assert_eq!(
+            listed,
+            [
+                format!(
+                    " 10240 4242 {} julia --project=. runtests.jl",
+                    suite.display()
+                ),
+                "     2 4243 ? sh -c true".to_owned(),
+            ],
             "{out}"
         );
         assert!(!out.contains("ps failed"), "{out}");

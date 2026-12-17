@@ -12,12 +12,14 @@ toolchain(
     name = "custom_gcc_x86_64",
     exec_compatible_with = _LINUX_X86_64,
     target_compatible_with = _LINUX_X86_64,
+    target_settings = ["//cc/private/toolchain:gcc_selected"],
     toolchain = "@custom_gcc_x86_64//:_cc_toolchain",
     toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
 )
 
 cc_toolchain_identity_subject(
     name = "custom_gcc_subject",
+    compiler = "gcc",
     extra_toolchains = ["//cc/tests/fixtures/custom_gcc:custom_gcc_x86_64"],
 )
 

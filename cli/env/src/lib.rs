@@ -366,7 +366,7 @@ pub fn refresh(options: &RefreshOptions) -> Result<RefreshOutcome, EnvError> {
         return Ok(RefreshOutcome::AlreadyCurrent);
     }
     let fresh = current.is_none();
-    stage_tree(&stage_dir, &staged, &candidate, os)?;
+    stage_tree(&stage_dir, &staged, &candidate)?;
     publish_tree_swap(&swap)?;
     if fresh {
         Ok(RefreshOutcome::InstalledFresh)
@@ -496,17 +496,9 @@ fn installed_matches(link: &Path, target: &Path, os: host::Os) -> bool {
     }
 }
 
-fn link_entry(target: &Path, link: &Path, os: host::Os) -> io::Result<()> {
+fn link_entry(target: &Path, link: &Path) -> io::Result<()> {
     if target.is_dir() {
         link_dir(target, link)
-    } else if os == host::Os::Windows {
-        fs::hard_link(target, link).or_else(|error| {
-            if error.kind() == io::ErrorKind::AlreadyExists {
-                Err(error)
-            } else {
-                fs::copy(target, link).map(drop)
-            }
-        })
     } else {
         link_file(target, link)
     }
@@ -529,7 +521,6 @@ fn stage_tree(
     stage_dir: &Path,
     staged: &[(String, PathBuf)],
     identity: &[u8; 32],
-    os: host::Os,
 ) -> Result<(), EnvError> {
     if present(stage_dir) {
         fs::remove_dir_all(stage_dir).map_err(|error| EnvError::Install {
@@ -552,7 +543,7 @@ fn stage_tree(
     // LCOV_EXCL_STOP - reason: end freshly created staging dir, issue: 1055
     for pair in staged {
         let name = &pair.0;
-        link_entry(&pair.1, &stage_dir.join(name), os).map_err(|error| EnvError::Install {
+        link_entry(&pair.1, &stage_dir.join(name)).map_err(|error| EnvError::Install {
             reason: format!("cannot stage host name '{name}': {error}"),
         })?;
     }

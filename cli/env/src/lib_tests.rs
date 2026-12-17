@@ -32,7 +32,7 @@ fn write_staged(root: &Path, tools: &[(&str, &str, &[&str])]) -> (PathBuf, PathB
         dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &real);
         for host in hosts {
             dx_atomic_fs::discard_file(staged_bin.join(host));
-            link_entry(&real, &staged_bin.join(host), host::Os::host()).expect("stage link");
+            link_entry(&real, &staged_bin.join(host)).expect("stage link");
         }
         let host_list = hosts
             .iter()
@@ -517,7 +517,7 @@ fn changed_target_is_repaired() {
     let other = scratch.path().join("other");
     fs::write(&other, "x").expect("other target");
     fs::remove_file(bin.join("a")).expect("remove link");
-    link_entry(&other, &bin.join("a"), host::Os::host()).expect("stale link");
+    link_entry(&other, &bin.join("a")).expect("stale link");
     assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledReplacement);
     assert_installed_as(&bin.join("a"), &scratch.path().join("targets").join("a"));
 }
@@ -530,12 +530,7 @@ fn moved_output_base_is_repaired() {
     fs::create_dir_all(&moved).expect("targets2");
     fs::write(moved.join("a"), "x").expect("new a");
     fs::remove_file(opts.staged_bin.join("a")).expect("remove staged");
-    link_entry(
-        &moved.join("a"),
-        &opts.staged_bin.join("a"),
-        host::Os::host(),
-    )
-    .expect("restage");
+    link_entry(&moved.join("a"), &opts.staged_bin.join("a")).expect("restage");
     assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledReplacement);
     assert_installed_as(&bin.join("a"), &moved.join("a"));
 }
@@ -695,7 +690,6 @@ fn duplicate_host_name_reports_install() {
         &root.join("stage"),
         &[("dup".to_owned(), target_a), ("dup".to_owned(), target_b)],
         &[7u8; 32],
-        host::Os::Linux,
     )
     .unwrap_err();
     assert!(matches!(
@@ -716,7 +710,6 @@ fn marker_named_host_leaves_its_target_intact() {
         &root.join("stage"),
         &[(MARKER_FILE_NAME.to_owned(), target.clone())],
         &[7u8; 32],
-        host::Os::Linux,
     )
     .unwrap_err();
     assert!(matches!(
@@ -830,13 +823,7 @@ fn uncreatable_staging_reports_install() {
     let staged = vec![("a".to_owned(), target)];
     let blocker = root.join("blocker");
     fs::write(&blocker, "file blocks dir").expect("blocker file");
-    let error = stage_tree(
-        &blocker.join(STAGE_DIR_NAME),
-        &staged,
-        &[7u8; 32],
-        host::Os::Linux,
-    )
-    .unwrap_err();
+    let error = stage_tree(&blocker.join(STAGE_DIR_NAME), &staged, &[7u8; 32]).unwrap_err();
     assert!(matches!(
         error,
         EnvError::Install { reason } if reason.contains("cannot create staging")
@@ -918,12 +905,13 @@ fn link_fixture(root: &Path) -> (PathBuf, PathBuf) {
     (file, dir)
 }
 
+#[cfg(windows)]
 #[test]
 fn windows_file_links_are_hard_links() {
     let scratch = dx_test_scratch::tempdir("dx-env-test-hard-");
     let (file, _) = link_fixture(scratch.path());
     let link = scratch.path().join("link");
-    link_entry(&file, &link, host::Os::Windows).expect("link");
+    link_entry(&file, &link).expect("link");
     assert!(!fs::symlink_metadata(&link).expect("meta").is_symlink());
     assert_eq!(fs::read(&link).expect("read"), b"payload");
     fs::write(&file, b"changed").expect("rewrite");
@@ -936,41 +924,39 @@ fn unix_file_links_are_symlinks() {
     let scratch = dx_test_scratch::tempdir("dx-env-test-sym-");
     let (file, _) = link_fixture(scratch.path());
     let link = scratch.path().join("link");
-    link_entry(&file, &link, host::Os::Linux).expect("link");
+    link_entry(&file, &link).expect("link");
     assert_eq!(fs::read_link(&link).expect("symlink"), file);
 }
 
 #[test]
-fn directory_targets_are_linked_as_directories_on_both_arms() {
+fn directory_targets_are_linked_as_directories() {
     let scratch = dx_test_scratch::tempdir("dx-env-test-dirlink-");
     let (_, dir) = link_fixture(scratch.path());
-    for (name, os) in [("win", host::Os::Windows), ("unix", host::Os::Linux)] {
-        let link = scratch.path().join(name);
-        link_entry(&dir, &link, os).expect("link");
-        assert_eq!(
-            fs::read(link.join("inner")).expect("through link"),
-            b"inner"
-        );
-    }
+    let link = scratch.path().join("link");
+    link_entry(&dir, &link).expect("link");
+    assert_eq!(
+        fs::read(link.join("inner")).expect("through link"),
+        b"inner"
+    );
 }
 
 #[test]
-fn windows_link_entry_keeps_existing_entries() {
+fn link_entry_keeps_existing_entries() {
     let scratch = dx_test_scratch::tempdir("dx-env-test-exists-");
     let (file, _) = link_fixture(scratch.path());
     let link = scratch.path().join("link");
     fs::write(&link, b"mine").expect("existing");
-    let error = link_entry(&file, &link, host::Os::Windows).unwrap_err();
+    let error = link_entry(&file, &link).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
     assert_eq!(fs::read(&link).expect("untouched"), b"mine");
 }
 
 #[test]
-fn windows_link_entry_reports_an_uncreatable_destination() {
+fn link_entry_reports_an_uncreatable_destination() {
     let scratch = dx_test_scratch::tempdir("dx-env-test-copy-");
     let (file, _) = link_fixture(scratch.path());
     let link = scratch.path().join("missing").join("link");
-    let error = link_entry(&file, &link, host::Os::Windows).unwrap_err();
+    let error = link_entry(&file, &link).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::NotFound);
 }
 
@@ -1004,6 +990,7 @@ fn installed_symlinks_match_on_both_arms() {
     assert!(installed_matches(&link, &target, host::Os::Windows));
 }
 
+#[cfg(windows)]
 #[test]
 fn windows_stage_tree_hard_links_and_verifies_current() {
     let scratch = dx_test_scratch::tempdir("dx-env-test-stage-win-");
@@ -1013,7 +1000,7 @@ fn windows_stage_tree_hard_links_and_verifies_current() {
         "tool".to_owned(),
         fs::canonicalize(&file).expect("canonical"),
     )];
-    stage_tree(&stage, &staged, &[7u8; 32], host::Os::Windows).expect("stage");
+    stage_tree(&stage, &staged, &[7u8; 32]).expect("stage");
     assert!(
         !fs::symlink_metadata(stage.join("tool"))
             .expect("meta")
@@ -1036,7 +1023,7 @@ fn staged_hard_links_and_copies_are_accepted_only_on_windows() {
     let (file, _) = link_fixture(root);
     let staged_bin = root.join("staged");
     fs::create_dir_all(&staged_bin).expect("staged");
-    link_entry(&file, &staged_bin.join("hard"), host::Os::Windows).expect("hard link");
+    fs::hard_link(&file, staged_bin.join("hard")).expect("hard link");
     fs::write(staged_bin.join("copy"), b"payload").expect("copy");
     let tools = ["hard", "copy"].map(|name| plan(name, "o"));
     let canonical = |name: &str| fs::canonicalize(staged_bin.join(name)).expect("canonical");

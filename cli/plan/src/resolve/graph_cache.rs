@@ -1286,7 +1286,7 @@ pub(super) fn input_lines(
     let digests: Vec<String> = if prefix.is_empty() {
         digest_table::digests_of(root, inputs)?
             .iter()
-            .map(dx_digest::to_hex)
+            .map(|digest| dx_digest::to_hex(digest))
             .collect()
     } else {
         par_map(inputs, |rel| input_digest(&root.join(rel)))

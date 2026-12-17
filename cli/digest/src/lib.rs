@@ -225,13 +225,7 @@ pub fn is_commit_sha(text: &str) -> bool {
 
 #[must_use]
 #[inline]
-pub fn to_hex(bytes: &RawDigest) -> String {
-    hex::encode(bytes)
-}
-
-#[must_use]
-#[inline]
-pub fn to_hex_bytes(bytes: &[u8]) -> String {
+pub fn to_hex(bytes: &[u8]) -> String {
     hex::encode(bytes)
 }
 
@@ -524,7 +518,7 @@ mod tests {
         assert!(is_commit_sha(&"aB".repeat(SHA1_LEN)));
         assert!(is_commit_sha(&"aB".repeat(DIGEST_LEN)));
         assert!(!is_commit_sha("abc"));
-        assert_eq!(to_hex_bytes(&[0xab, 0x01]), "ab01");
+        assert_eq!(to_hex(&[0xab, 0x01]), "ab01");
     }
 
     #[test]
@@ -556,7 +550,7 @@ mod tests {
 
     #[test]
     fn sha512_bytes_match_the_hex() {
-        assert_eq!(to_hex_bytes(&sha512(b"abc")), sha512_hex(b"abc"));
+        assert_eq!(to_hex(&sha512(b"abc")), sha512_hex(b"abc"));
     }
 
     #[test]

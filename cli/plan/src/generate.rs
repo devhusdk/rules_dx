@@ -224,7 +224,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
                 ChangeEvent {
                     path: file.path.clone(),
                     kind: ChangeKind::Modify,
-                    source_digest: Some(dx_digest::to_hex_bytes(text.original_digest)),
+                    source_digest: Some(dx_digest::to_hex(text.original_digest)),
                     edits: text
                         .edits
                         .iter()

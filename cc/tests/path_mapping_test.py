@@ -8,9 +8,9 @@ _CONFIG = re.compile(r"bazel-out/([^/\s]+)/")
 
 
 def dependency_files(variable: str) -> dict[str, str]:
-    """Return the text of each dependency file in variable, by its path below the configuration directory."""
+    """Return the text of each dependency file the manifest in variable lists, by its path below the configuration directory."""
     found = {}
-    for path in os.environ[variable].split():
+    for path in Path(os.environ[variable]).read_text(encoding="utf-8").split():
         _, _, below = path.partition("/" + variable.lower() + "/")
         found[below] = Path(path).read_text(encoding="utf-8")
     return found
@@ -20,16 +20,8 @@ class TestDependencyFiles:
     """Tests for the dependency files clang wrote for each runtime compile."""
 
     def test_both_configurations_compile_the_same_sources(self) -> None:
-        """Check the two configurations write one dependency file per compile, for C and C++."""
-        first = dependency_files("FIRST")
-        assert sorted(first) == sorted(dependency_files("SECOND"))
-        sources = {
-            next(
-                part for part in text.split(":", 1)[1].split() if part != "\\"
-            ).rpartition(".")[2]
-            for text in first.values()
-        }
-        assert {"c", "cpp", "S"} <= sources, sorted(sources)
+        """Check the two configurations write one dependency file per compile."""
+        assert sorted(dependency_files("FIRST")) == sorted(dependency_files("SECOND"))
 
     def test_clang_saw_only_mapped_paths(self) -> None:
         """Check every output path clang was given and every header it read is under bazel-out/cfg."""

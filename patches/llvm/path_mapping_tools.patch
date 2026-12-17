@@ -3,7 +3,7 @@ Upstream: hermeticbuild/hermetic-llvm (pull request drafted, not opened yet)
 diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
 --- a/toolchain/llvm/llvm.bzl
 +++ b/toolchain/llvm/llvm.bzl
-@@ -132,6 +132,21 @@
+@@ -132,6 +132,16 @@
      BASE_TOOLS = TOOLS_WITHOUT_LINKER | {
          "@rules_cc//cc/toolchains/actions:link_actions": ":lld",
      }
@@ -15,17 +15,12 @@ diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
 +        "@rules_cc//cc/toolchains/actions:assembly_actions": ":path_mapped_clang",
 +        "@rules_cc//cc/toolchains/actions:c_compile": ":path_mapped_clang",
 +        "@rules_cc//cc/toolchains/actions:cpp_compile": ":path_mapped_clang++",
-+        "@rules_cc//cc/toolchains/actions:linkstamp_compile": ":clang++",
-+        "@rules_cc//cc/toolchains/actions:cpp_module_compile": ":clang++",
-+        "@rules_cc//cc/toolchains/actions:cpp_module_codegen": ":clang++",
-+        "@rules_cc//cc/toolchains/actions:lto_backend": ":clang++",
-+        "@rules_cc//cc/toolchains/actions:clif_match": ":clang++",
-+        "@rules_cc//cc/toolchains/actions:objcpp_compile": ":clang++",
++        "@llvm//toolchain:cpp_compile_actions_without_header_parsing_or_cpp_compile": ":clang++",
 +    }
      UEFI_TOOLS_WITHOUT_LINKER = TOOLS_WITHOUT_LINKER | {
          "@rules_cc//cc/toolchains/actions:assembly_actions": ":uefi-clang",
          "@rules_cc//cc/toolchains/actions:c_compile": ":uefi-clang",
-@@ -230,7 +245,7 @@
+@@ -230,7 +240,7 @@
  
      cc_tool_map(
          name = "staged_default_tools",
@@ -34,7 +29,7 @@ diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
              "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-ar",
          },
          visibility = ["//visibility:public"],
-@@ -238,7 +253,7 @@
+@@ -238,7 +248,7 @@
  
      cc_tool_map(
          name = "staged_tools_with_libtool",
@@ -43,7 +38,7 @@ diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
              "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-libtool-darwin",
          },
          visibility = ["//visibility:public"],
-@@ -327,6 +342,28 @@
+@@ -327,6 +337,28 @@
      )
  
      cc_tool(
@@ -72,3 +67,20 @@ diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
          name = "clang-cl",
          src = "bin/clang-cl" + suffix,
          data = [
+diff --git a/toolchain/BUILD.bazel b/toolchain/BUILD.bazel
+--- a/toolchain/BUILD.bazel
++++ b/toolchain/BUILD.bazel
+@@ -654,6 +654,13 @@
+     visibility = ["//visibility:public"],
+ )
+ 
++cc_action_type_set(
++    name = "cpp_compile_actions_without_header_parsing_or_cpp_compile",
++    actions = [":cpp_compile_actions_without_header_parsing"],
++    excludes = ["@rules_cc//cc/toolchains/actions:cpp_compile"],
++    visibility = ["//visibility:public"],
++)
++
+ declare_toolchains()
+ 
+ declare_bootstrap_toolchains()

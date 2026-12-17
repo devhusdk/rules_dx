@@ -47,10 +47,25 @@ def _requirements(ctx):
         if cc_common.action_is_enabled(feature_configuration = features, action_name = action)
     }
 
+_GNU_DRIVERS = ["clang", "clang++"]
+
+_CL_DRIVER = "clang-cl"
+
+_SOURCE_EXTENSIONS = ["c", "cc", "cpp", "S", "s"]
+
 _RuntimeCompilesInfo = provider(
-    doc = "The compiles of the runtime libraries under a target, by object, and the execution requirements of their toolchain.",
-    fields = ["compiles", "requirements"],
+    doc = "The runtime libraries under a target, each with the driver and objects of its compiles and the execution requirements of its toolchain.",
+    fields = ["libraries"],
 )
+
+def _driver(action):
+    """Returns the name of the compiler driver a compile action runs."""
+    return action.argv[0].rpartition("/")[2].removesuffix(".exe")
+
+def _source(action):
+    """Returns the extension of the source file a compile action compiles."""
+    sources = [f.extension for f in action.inputs.to_list() if f.extension in _SOURCE_EXTENSIONS and f.path in action.argv]
+    return sources[0] if len(sources) == 1 else repr(sources)
 
 def _runtime_compiles_impl(target, ctx):
     if target.label in _RUNTIME_LIBRARIES:
@@ -60,15 +75,20 @@ def _runtime_compiles_impl(target, ctx):
                 outputs = action.outputs.to_list()
                 dotd = [f for f in outputs if f.extension == "d"]
                 compiles[outputs[0].short_path] = struct(action = action, dotd = dotd[0] if dotd else None)
-        return [_RuntimeCompilesInfo(compiles = compiles, requirements = [_requirements(ctx)])]
-    compiles, requirements = {}, []
+        library = struct(
+            label = target.label,
+            drivers = sorted({_driver(compile.action): None for compile in compiles.values()}.keys()),
+            compiles = compiles,
+            requirements = _requirements(ctx),
+        )
+        return [_RuntimeCompilesInfo(libraries = [library])]
+    libraries = []
     for name in dir(ctx.rule.attr):
         value = getattr(ctx.rule.attr, name)
         for dep in value if type(value) == "list" else [value]:
             if type(dep) == "Target" and _RuntimeCompilesInfo in dep:
-                compiles |= dep[_RuntimeCompilesInfo].compiles
-                requirements += dep[_RuntimeCompilesInfo].requirements
-    return [_RuntimeCompilesInfo(compiles = compiles, requirements = requirements)] if compiles else []
+                libraries += dep[_RuntimeCompilesInfo].libraries
+    return [_RuntimeCompilesInfo(libraries = libraries)] if libraries else []
 
 _runtime_compiles = aspect(
     implementation = _runtime_compiles_impl,
@@ -87,38 +107,48 @@ def _unread_transition(value):
         outputs = [_UNREAD_SETTING],
     )
 
-def _source(action):
-    """Returns the source file a compile action compiles."""
-    argv = action.argv
-    return argv[argv.index("-c") + 1]
+_RuntimePairInfo = provider(doc = "Runtime libraries in two configurations that differ only in a setting no runtime reads.", fields = ["first", "second"])
 
-_RuntimePairInfo = provider(doc = "Runtime compiles in two configurations that differ only in a setting no runtime reads.", fields = ["first", "second"])
+def _libraries(runtimes):
+    """Returns the runtime libraries below runtimes."""
+    return [library for runtime in runtimes for library in runtime[_RuntimeCompilesInfo].libraries]
 
-def _merged(runtimes):
-    """Returns the runtime compiles below runtimes as one provider."""
-    compiles, requirements = {}, []
-    for runtime in runtimes:
-        compiles |= runtime[_RuntimeCompilesInfo].compiles
-        requirements += runtime[_RuntimeCompilesInfo].requirements
-    return _RuntimeCompilesInfo(compiles = compiles, requirements = requirements)
+def _tagged(library):
+    """Returns whether a runtime library compiles only with the clang drivers whose tools the patch tags."""
+    return all([driver in _GNU_DRIVERS for driver in library.drivers])
+
+def _mapped_compiles(libraries):
+    """Returns the compiles, by object, of the libraries whose toolchain uses the clang tools the patch tags."""
+    compiles = {}
+    for library in libraries:
+        if _tagged(library):
+            compiles |= library.compiles
+    return compiles
 
 def _dependency_files(ctx, which, compiles):
-    """Links the dependency file of each compile under a directory named which, so both configurations fit in one runfiles tree."""
+    """Links the dependency file of each compile under a directory named which, so both configurations fit in one runfiles tree, and lists the links in a manifest."""
     links = []
     for output, compile in sorted(compiles.items()):
-        link = ctx.actions.declare_file("%s/%s/%s.d" % (ctx.label.name, which, output.removeprefix("../")))
-        ctx.actions.symlink(output = link, target_file = compile.dotd)
-        links.append(link)
-    return depset(links)
+        if compile.dotd:
+            link = ctx.actions.declare_file("%s/%s/%s.d" % (ctx.label.name, which, output.removeprefix("../")))
+            ctx.actions.symlink(output = link, target_file = compile.dotd)
+            links.append(link)
+    manifest = ctx.actions.declare_file("%s/%s.txt" % (ctx.label.name, which))
+    ctx.actions.write(manifest, "".join([link.short_path + "\n" for link in links]))
+    return manifest, depset(links + [manifest])
 
 def _runtime_pair_impl(ctx):
-    first = _merged(ctx.attr.runtimes)
-    second = _merged(ctx.attr.moved_runtimes)
+    first = _libraries(ctx.attr.runtimes)
+    second = _libraries(ctx.attr.moved_runtimes)
+    first_manifest, first_files = _dependency_files(ctx, "first", _mapped_compiles(first))
+    second_manifest, second_files = _dependency_files(ctx, "second", _mapped_compiles(second))
     return [
         _RuntimePairInfo(first = first, second = second),
         OutputGroupInfo(
-            first = _dependency_files(ctx, "first", first.compiles),
-            second = _dependency_files(ctx, "second", second.compiles),
+            first = first_files,
+            first_manifest = depset([first_manifest]),
+            second = second_files,
+            second_manifest = depset([second_manifest]),
         ),
     ]
 
@@ -131,21 +161,33 @@ _runtime_pair = rule(
     },
 )
 
+def _roots(compiles):
+    """Returns the output roots of compiles."""
+    return {compile.action.outputs.to_list()[0].root.path: None for compile in compiles.values()}
+
 def _runtime_pair_test_impl(env, subject):
     pair = subject[_RuntimePairInfo]
-    for runtimes in [pair.first, pair.second]:
-        asserts.equals(env, len(_RUNTIME_LIBRARIES), len(runtimes.requirements), "a runtime library was not found below the runtimes")
-        for requirements in runtimes.requirements:
-            for action in _MAPPED_ACTIONS:
-                asserts.true(env, _PATH_MAPPING in requirements[action], "runtime %s is not path mapped: %s" % (action, requirements[action]))
-            for action in _UNMAPPED_ACTIONS:
-                asserts.false(env, _PATH_MAPPING in requirements.get(action, []), "runtime %s is path mapped, but names some inputs or outputs by unmapped path" % action)
-    first, second = pair.first.compiles, pair.second.compiles
+    for libraries in [pair.first, pair.second]:
+        asserts.equals(env, sorted([str(label) for label in _RUNTIME_LIBRARIES]), sorted([str(library.label) for library in libraries]), "a runtime library was not found below the runtimes")
+        for library in libraries:
+            requirements = library.requirements
+            if _tagged(library):
+                for action in _MAPPED_ACTIONS:
+                    asserts.true(env, _PATH_MAPPING in requirements[action], "%s %s is not path mapped: %s" % (library.label, action, requirements[action]))
+                for action in _UNMAPPED_ACTIONS:
+                    asserts.false(env, _PATH_MAPPING in requirements.get(action, []), "%s %s is path mapped, but names some inputs or outputs by unmapped path" % (library.label, action))
+            else:
+                asserts.equals(env, [_CL_DRIVER], library.drivers, "%s compiles with a driver the patch does not know" % library.label)
+                for action, value in requirements.items():
+                    asserts.false(env, _PATH_MAPPING in value, "%s %s is path mapped, but the patch leaves clang-cl untagged" % (library.label, action))
+    first, second = _mapped_compiles(pair.first), _mapped_compiles(pair.second)
     asserts.equals(env, sorted(first.keys()), sorted(second.keys()), "the runtimes compile other sources in the second configuration")
-    kinds = {_source(compile.action).rpartition(".")[2]: None for compile in first.values()}
-    asserts.true(env, "cpp" in kinds and "c" in kinds, "the runtimes compile no C or no C++ source: " + repr(kinds.keys()))
-    roots = {compile.action.outputs.to_list()[0].root.path: None for compile in first.values() + second.values()}
-    asserts.equals(env, 2, len(roots), "the two configurations share an output directory, so they cannot show a cache miss: " + repr(roots.keys()))
+    if not first:
+        return
+    kinds = {_source(compile.action): None for compile in first.values()}
+    asserts.equals(env, ["S", "c", "cpp"], sorted([kind for kind in kinds if kind in ["S", "c", "cpp"]]), "the runtimes do not compile C, C++ and assembly: " + repr(kinds.keys()))
+    first_roots, second_roots = _roots(first), _roots(second)
+    asserts.equals(env, [], [root for root in first_roots if root in second_roots], "the two configurations share an output directory, so they cannot show a cache miss")
     for output, compile in first.items():
         asserts.true(env, compile.dotd != None, "%s writes no dependency file" % output)
         asserts.equals(env, compile.action.env, second[output].action.env, "%s env differs between the configurations" % output)
@@ -184,17 +226,17 @@ def path_mapping_tests(name, runtimes, size = "small"):
     """Fails when the runtime compiles below runtimes are not path mapped when they run or differ between two configurations, or a consumer or archive action is path mapped."""
     _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, testonly = True)
     runtime_pair_test(name = name + "_runtime", target_under_test = name + "_pair", size = size)
-    for which in ["first", "second"]:
-        native.filegroup(name = name + "_" + which, srcs = [name + "_pair"], output_group = which, testonly = True)
+    for group in ["first", "first_manifest", "second", "second_manifest"]:
+        native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True)
     python_test(
         name = name + "_dependency_files",
         size = size,
         srcs = ["path_mapping_test.py"],
-        data = [name + "_first", name + "_second"],
+        data = [name + "_first", name + "_first_manifest", name + "_second", name + "_second_manifest"],
         dep_group = "dx-python-tools-test",
         env = {
-            "FIRST": "$(rootpaths %s_first)" % name,
-            "SECOND": "$(rootpaths %s_second)" % name,
+            "FIRST": "$(rootpath %s_first_manifest)" % name,
+            "SECOND": "$(rootpath %s_second_manifest)" % name,
         },
         deps = ["@dx_quality_pypi//pytest"],
     )

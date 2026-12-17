@@ -83,17 +83,13 @@ impl Bounds {
         })
     }
 
-    fn skips(&self, real: &Path, parent: Option<&Path>) -> bool {
+    fn skips(&self, real: &Path) -> bool {
         let parts: Vec<&OsStr> = real.iter().collect();
         self.walked(real)
             || parts.contains(&OsStr::new(".git"))
             || parts
                 .windows(2)
                 .any(|pair| pair == [OsStr::new(DX_DIR), OsStr::new("local")])
-            || real
-                .ancestors()
-                .take_while(|step| Some(*step) != parent)
-                .any(|step| self.builds_into(step))
     }
 
     fn builds_into(&self, dir: &Path) -> bool {
@@ -140,11 +136,16 @@ impl Tree<'_> {
             self.line(format_args!("cycle"));
             return;
         }
-        if self
-            .bounds
-            .skips(&real, self.open.last().map(PathBuf::as_path))
-        {
+        if self.bounds.skips(&real) {
             self.line(format_args!("skipped"));
+            return;
+        }
+        if real
+            .ancestors()
+            .take_while(|step| Some(*step) != self.open.last().map(PathBuf::as_path))
+            .any(|step| self.bounds.builds_into(step))
+        {
+            self.racy = true;
             return;
         }
         let Ok(names) = names(dir) else {
@@ -441,7 +442,7 @@ mod tests {
     fn head(root: &Path, options: &[String], vars: &[(&str, &str)]) -> Option<String> {
         let vars = vars
             .iter()
-            .map(|&(name, value)| (name.to_owned(), value.to_owned()))
+            .map(|&(name, value)| (OsString::from(name), OsString::from(value)))
             .collect();
         let bounds = Bounds::new(root)?;
         head_text(
@@ -526,7 +527,7 @@ mod tests {
     }
 
     #[test]
-    fn a_link_back_into_the_workspace_or_into_bazel_state_is_left_out() {
+    fn a_link_back_into_the_workspace_or_its_git_or_local_state_is_left_out() {
         let outer = dx_test_scratch::tempdir("dx-resolve-linked-bounds-");
         let dir = outer.path();
         let root = dir.join("ws");
@@ -534,20 +535,12 @@ mod tests {
         write(&root, "pkg/a.py", "x = 1\n").unwrap();
         write(&root, ".git/info/exclude", "").unwrap();
         write(&root, ".dx/local/state", "").unwrap();
-        write(dir, "note.txt", "one\n").unwrap();
-        write(
-            dir,
-            "base/DO_NOT_BUILD_HERE",
-            &format!("{}\n", root.display()),
-        )
-        .unwrap();
-        write(dir, "other/DO_NOT_BUILD_HERE", "/elsewhere\n").unwrap();
-        write(dir, "other/execroot/_main/bazel-out/x", "").unwrap();
-        write(dir, "base/execroot/_main/bazel-out/x", "").unwrap();
+        write(dir, "up/note.txt", "one\n").unwrap();
+        write(dir, "up/other/DO_NOT_BUILD_HERE", "/elsewhere\n").unwrap();
+        write(dir, "up/other/execroot/_main/bazel-out/x", "").unwrap();
         let links = [
             ("root", root.clone()),
-            ("up", dir.to_path_buf()),
-            ("out", dir.join("base/execroot/_main/bazel-out")),
+            ("up", dir.join("up")),
             ("local", root.join(".dx/local")),
             ("git", root.join(".git")),
         ];
@@ -562,25 +555,44 @@ mod tests {
         };
         let before = stamps();
         assert!(before.iter().all(|found| !found.1), "{before:?}");
-        for (base, rel) in [
-            (&root, "pkg/a.py"),
-            (&root, ".dx/local/state"),
-            (&root, ".git/info/new"),
-            (&dir.to_path_buf(), "base/execroot/_main/bazel-out/y"),
-        ] {
-            write(base, rel, "two\n").unwrap();
+        for rel in ["pkg/a.py", ".dx/local/state", ".git/info/new"] {
+            write(&root, rel, "two\n").unwrap();
             assert_eq!(stamps(), before, "{rel} is not read through a link");
         }
-        write(dir, "note.txt", "two\n").unwrap();
+        write(dir, "up/note.txt", "two\n").unwrap();
         let noted = stamps();
-        assert_ne!(noted[1], before[1], "the parent's own files are read");
+        assert_ne!(noted[1], before[1], "the linked tree's own files are read");
         assert_eq!(noted[0], before[0]);
-        write(dir, "other/execroot/_main/bazel-out/y", "").unwrap();
+        write(dir, "up/other/execroot/_main/bazel-out/y", "").unwrap();
         assert_ne!(
             stamps()[1],
             noted[1],
             "another workspace's output base is read"
         );
+    }
+
+    #[test]
+    fn a_link_into_the_own_output_base_is_never_a_key() {
+        let outer = dx_test_scratch::tempdir("dx-resolve-linked-base-");
+        let dir = outer.path();
+        let root = dir.join("ws");
+        write(&root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
+        write(&root, "pkg/a.py", "x = 1\n").unwrap();
+        write(
+            dir,
+            "base/DO_NOT_BUILD_HERE",
+            &format!("{}\n", root.display()),
+        )
+        .unwrap();
+        write(dir, "base/execroot/_main/bazel-out/x", "").unwrap();
+        for (name, target) in [
+            ("out", dir.join("base/execroot/_main/bazel-out")),
+            ("around", dir.to_path_buf()),
+        ] {
+            let link = root.join("pkg").join(name);
+            dx_os_sys_core::fs::link_dir(&target, &link).unwrap();
+            assert!(stamp(&root, &link).1, "{name} reaches the output base");
+        }
     }
 
     #[test]

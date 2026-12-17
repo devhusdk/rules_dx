@@ -2,7 +2,7 @@ use core::cell::RefCell;
 use core::fmt::Write as _;
 use std::collections::HashMap;
 use std::env;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,26 +12,21 @@ use std::time::UNIX_EPOCH;
 use dx_path::host::Os;
 use dx_path_resolve::lookup::find_command_in;
 use dx_process::rc::sections::load_rc;
+use dx_process_core::{CA_BUNDLE_ENV, DOWNLOADER_CONFIG_ENV};
+
+const FILE_VARS: [&str; 3] = [CA_BUNDLE_ENV, DOWNLOADER_CONFIG_ENV, "NETRC"];
 
 #[derive(Debug, Clone)]
 pub struct Host {
     exe: Option<PathBuf>,
-    vars: Vec<(String, String)>,
+    vars: Vec<(OsString, OsString)>,
 }
 
 impl Host {
     #[inline]
     #[must_use]
     pub fn current() -> Self {
-        let vars = env::vars_os()
-            .map(|(name, value)| {
-                (
-                    name.to_string_lossy().into_owned(),
-                    value.to_string_lossy().into_owned(),
-                )
-            })
-            .collect();
-        Self::new(vars, env::current_exe().ok())
+        Self::new(env::vars_os().collect(), env::current_exe().ok())
     }
 
     #[inline]
@@ -46,17 +41,21 @@ impl Host {
 
     #[inline]
     #[must_use]
-    pub const fn new(vars: Vec<(String, String)>, exe: Option<PathBuf>) -> Self {
+    pub const fn new(vars: Vec<(OsString, OsString)>, exe: Option<PathBuf>) -> Self {
         Self { exe, vars }
     }
 
     #[inline]
     #[must_use]
     pub fn var(&self, name: &str) -> Option<String> {
+        self.var_os(name).and_then(OsStr::to_str).map(str::to_owned)
+    }
+
+    fn var_os(&self, name: &str) -> Option<&OsStr> {
         self.vars
             .iter()
             .find(|entry| entry.0 == name)
-            .map(|entry| entry.1.clone())
+            .map(|entry| entry.1.as_os_str())
     }
 }
 
@@ -65,15 +64,27 @@ impl Host {
 pub fn environment(workspace: &Path, startup: &[String], host: &Host) -> Option<String> {
     let mut text = String::new();
     rc_lines(&mut text, workspace, startup, host)?;
-    let own = escaped(&workspace.display().to_string());
-    let mut vars: Vec<(&str, String)> = host
+    let mut vars: Vec<(String, String)> = host
         .vars
         .iter()
-        .map(|(name, value)| (name.as_str(), escaped(value).replace(&own, "%w")))
+        .map(|(name, value)| (escaped(name.as_encoded_bytes()), relative(value, workspace)))
         .collect();
     vars.sort();
     for (name, value) in vars {
-        writeln!(text, "env {name:?}={value:?}").ok()?;
+        writeln!(text, "env \"{name}\"=\"{value}\"").ok()?;
+    }
+    for name in FILE_VARS {
+        let Some(path) = host
+            .var_os(name)
+            .filter(|value| !value.is_empty())
+            .map(Path::new)
+        else {
+            continue;
+        };
+        if !path.is_absolute() {
+            return None;
+        }
+        writeln!(text, "file {name} {}", content(path)?).ok()?;
     }
     let bazeliskrcs = [Some(workspace.to_path_buf()), host.home()];
     for dir in bazeliskrcs.into_iter().flatten() {
@@ -109,8 +120,28 @@ pub fn startup_of(argv: &[String]) -> &[String] {
     rest.get(..verb).unwrap_or_default()
 }
 
-fn escaped(text: &str) -> String {
-    text.replace('%', "%%")
+fn relative(value: &OsStr, workspace: &Path) -> String {
+    let bytes = value.as_encoded_bytes();
+    bytes
+        .strip_prefix(workspace.as_os_str().as_encoded_bytes())
+        .filter(|rest| {
+            rest.first()
+                .is_none_or(|&next| std::path::is_separator(char::from(next)))
+        })
+        .map_or_else(|| escaped(bytes), |rest| format!("%w{}", escaped(rest)))
+}
+
+fn escaped(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|&byte| {
+            if byte == b'%' {
+                String::from("%%")
+            } else {
+                byte.escape_ascii().to_string()
+            }
+        })
+        .collect()
 }
 
 fn rc_lines(text: &mut String, workspace: &Path, startup: &[String], host: &Host) -> Option<()> {
@@ -193,6 +224,18 @@ mod tests {
 
     const WORKSPACE_RC: &str = "try-import %workspace%/user.bazelrc\n";
 
+    #[cfg(unix)]
+    fn invalid(unit: u8) -> OsString {
+        use std::os::unix::ffi::OsStringExt as _;
+        OsString::from_vec(vec![b'a', unit])
+    }
+
+    #[cfg(windows)]
+    fn invalid(unit: u8) -> OsString {
+        use std::os::windows::ffi::OsStringExt as _;
+        OsString::from_wide(&[u16::from(b'a'), 0xd800 | u16::from(unit)])
+    }
+
     #[derive(Clone, Copy)]
     enum Dir {
         Bin,
@@ -227,21 +270,35 @@ mod tests {
         }
 
         fn key_running(&self, workspace: &Path, vars: &[(&str, &str)], exe: &Path) -> String {
-            let mut all: Vec<(String, String)> =
+            let vars = vars
+                .iter()
+                .map(|&(name, value)| (OsString::from(name), OsString::from(value)))
+                .collect();
+            self.key_raw(workspace, vars, exe)
+        }
+
+        fn key_raw(&self, workspace: &Path, vars: Vec<(OsString, OsString)>, exe: &Path) -> String {
+            self.maybe_key(workspace, vars, exe).unwrap()
+        }
+
+        fn maybe_key(
+            &self,
+            workspace: &Path,
+            vars: Vec<(OsString, OsString)>,
+            exe: &Path,
+        ) -> Option<String> {
+            let mut all: Vec<(OsString, OsString)> =
                 [("HOME", self.home.path()), ("PATH", self.bin.path())]
                     .iter()
-                    .map(|&(name, path)| (name.to_owned(), path.display().to_string()))
+                    .map(|&(name, path)| (OsString::from(name), path.as_os_str().to_owned()))
                     .collect();
-            all.extend(
-                vars.iter()
-                    .map(|&(name, value)| (name.to_owned(), value.to_owned())),
-            );
+            all.extend(vars);
             let startup = vec![format!(
                 "--bazelrc={}",
                 self.outside.path().join("extra.rc").display()
             )];
             let host = Host::new(all, Some(exe.to_path_buf()));
-            environment(workspace, &startup, &host).unwrap()
+            environment(workspace, &startup, &host)
         }
 
         fn new() -> Self {
@@ -307,6 +364,15 @@ mod tests {
             fixture.key(&[("A", "1"), ("B", "2")]),
             "a value cannot forge another variable"
         );
+        let raw = |unit: u8| {
+            let vars = vec![(OsString::from("X"), invalid(unit))];
+            fixture.key_raw(
+                fixture.workspace.path(),
+                vars,
+                &fixture.bin.path().join("dx"),
+            )
+        };
+        assert_ne!(raw(0xff), raw(0xfe), "a value is keyed by its bytes");
         let rc = fixture.home.path().join("other.rc");
         write(fixture.home.path(), "other.rc", "build --jobs=5\n").unwrap();
         let path = rc.display().to_string();
@@ -316,20 +382,56 @@ mod tests {
     }
 
     #[test]
+    fn a_file_a_variable_names_is_keyed_by_its_content() {
+        let fixture = Fixture::new();
+        let workspace = fixture.workspace.path();
+        let exe = fixture.bin.path().join("dx");
+        let file = fixture.outside.path().join("named.cfg");
+        for name in FILE_VARS {
+            let named = |value: &OsStr| {
+                let vars = vec![(OsString::from(name), value.to_owned())];
+                fixture.maybe_key(workspace, vars, &exe)
+            };
+            write(fixture.outside.path(), "named.cfg", "one\n").unwrap();
+            let one = named(file.as_os_str());
+            write(fixture.outside.path(), "named.cfg", "two\n").unwrap();
+            assert_ne!(named(file.as_os_str()), one, "{name} is keyed by content");
+            fs::remove_file(&file).unwrap();
+            assert!(named(file.as_os_str()).is_some(), "{name} may name no file");
+            assert_eq!(
+                named(OsStr::new("named.cfg")),
+                None,
+                "{name} relative to an unknown directory is never a key"
+            );
+        }
+    }
+
+    #[test]
     fn worktrees_with_the_same_rc_files_share_a_key() {
         let fixture = Fixture::new();
         let other = dx_test_scratch::tempdir("dx-plan-stamp-key-");
         write(other.path(), ".bazelrc", WORKSPACE_RC).unwrap();
         assert_eq!(fixture.key_in(other.path(), &[]), fixture.key(&[]));
-        let within = |workspace: &Path, value: &str| {
-            let pwd = format!("{}{value}", workspace.display());
+        let named = |workspace: &Path, before: &str, after: &str| {
+            let pwd = format!("{before}{}{after}", workspace.display());
             fixture.key_in(workspace, &[("PWD", &pwd)])
         };
-        assert_eq!(
-            within(other.path(), "/sub"),
-            within(fixture.workspace.path(), "/sub"),
-            "a variable naming the workspace is keyed relative to it"
-        );
+        let within = |workspace: &Path, value: &str| named(workspace, "", value);
+        for (before, after, shared) in [
+            ("", "", true),
+            ("", "/sub", true),
+            ("", "-tools", false),
+            ("", "tools", false),
+            ("/mnt", "/sub", false),
+            ("/bin:", "/sub", false),
+        ] {
+            assert_eq!(
+                named(other.path(), before, after)
+                    == named(fixture.workspace.path(), before, after),
+                shared,
+                "{before}<workspace>{after}"
+            );
+        }
         assert_ne!(
             within(other.path(), "/sub"),
             within(fixture.workspace.path(), "/other"),
@@ -368,7 +470,10 @@ mod tests {
         let other = dx_test_scratch::tempdir("dx-plan-stamp-key-");
         write(other.path(), "dx", "dx 2\n").unwrap();
         let key = |exe: PathBuf| {
-            let vars = vec![("PATH".to_owned(), fixture.bin.path().display().to_string())];
+            let vars = vec![(
+                OsString::from("PATH"),
+                fixture.bin.path().as_os_str().to_owned(),
+            )];
             let host = Host::new(vars, Some(exe)).without_executable();
             environment(fixture.workspace.path(), &[], &host).unwrap()
         };

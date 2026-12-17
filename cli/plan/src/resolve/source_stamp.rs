@@ -1,6 +1,7 @@
 use core::fmt::Write as _;
 use core::time::Duration;
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -51,7 +52,7 @@ impl SourceStamp {
         argv: &[String],
         startup: &[String],
         options: &[String],
-        vars: Vec<(String, String)>,
+        vars: Vec<(OsString, OsString)>,
     ) -> Self {
         let path = state::local_dir(workspace).join(file);
         let mut stamp = Self {

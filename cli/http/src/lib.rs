@@ -15,6 +15,7 @@ use std::io::{self, Read as _, Seek as _};
 use std::path::{Path, PathBuf};
 
 use dx_digest::Sha256Writer;
+use dx_process_core::{CA_BUNDLE_ENV, DOWNLOADER_CONFIG_ENV};
 use ureq::RequestBuilder;
 use ureq::tls::{PemItem, RootCerts, TlsConfig, TlsProvider};
 use ureq::typestate::WithBody;
@@ -29,10 +30,6 @@ use ureq::tls;
 pub use rewrites::Rewrites;
 
 pub use ureq::http::HeaderMap;
-
-pub const CA_BUNDLE_ENV: &str = "SSL_CERT_FILE";
-
-pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
 
 const CHUNK: usize = 64 * 1024;
 

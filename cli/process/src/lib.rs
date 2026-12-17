@@ -412,15 +412,8 @@ pub trait Runner {
     }
 
     #[inline]
-    fn vars(&self) -> Vec<(String, String)> {
-        env::vars_os()
-            .map(|(name, value)| {
-                (
-                    name.to_string_lossy().into_owned(),
-                    value.to_string_lossy().into_owned(),
-                )
-            })
-            .collect()
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        env::vars_os().collect()
     }
 }
 

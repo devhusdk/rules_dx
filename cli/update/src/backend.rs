@@ -745,7 +745,7 @@ pub fn resolver_env(workspace: &Path, head: &dx_process::BazelHead) -> Vec<(Stri
     downloader_config(workspace, head)
         .map(|path| {
             vec![(
-                dx_http::DOWNLOADER_CONFIG_ENV.to_owned(),
+                dx_process_core::DOWNLOADER_CONFIG_ENV.to_owned(),
                 path.to_string_lossy().into_owned(),
             )]
         })

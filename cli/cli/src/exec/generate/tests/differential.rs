@@ -2,6 +2,7 @@ use super::*;
 use core::cell::Cell;
 use dx_testing::Seeded;
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 const STEPS: usize = 30;
@@ -24,9 +25,14 @@ impl dx_process::Runner for RealGazelle {
         self.inner.pinned_tool(var)
     }
 
-    fn vars(&self) -> Vec<(String, String)> {
-        let mut vars: BTreeMap<String, String> = self.inner.vars().into_iter().collect();
-        vars.extend(self.vars.borrow().clone());
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        let mut vars: BTreeMap<OsString, OsString> = self.inner.vars().into_iter().collect();
+        vars.extend(
+            self.vars
+                .borrow()
+                .iter()
+                .map(|(name, value)| (OsString::from(name), OsString::from(value))),
+        );
         vars.into_iter().collect()
     }
 
@@ -72,6 +78,7 @@ enum Expect {
 }
 
 struct World {
+    base_linked: bool,
     harness: Harness,
     outside: dx_test_scratch::TempDir,
     rng: Seeded,
@@ -120,7 +127,6 @@ impl World {
         for (target, link) in [
             (root.join("shared"), "ex/lib/shared"),
             (workspace.clone(), "ex/lib/loop"),
-            (root.join("base/execroot/_main/bazel-out"), "py/bazel-out"),
             (workspace.join(".dx/local"), "py/state"),
             (workspace.join(".git"), "py/gitdir"),
         ] {
@@ -135,6 +141,7 @@ impl World {
             workspace,
         };
         let world = Self {
+            base_linked: false,
             harness,
             outside,
             rng: Seeded::new(seed),
@@ -217,8 +224,16 @@ impl World {
     }
 
     fn edit(&mut self) -> (String, Expect) {
+        let link = self.workspace().join("py/bazel-out");
+        if self.base_linked {
+            fs::remove_file(&link)
+                .or_else(|_| fs::remove_dir(&link))
+                .expect("unlink the output base");
+            self.base_linked = false;
+            return ("unlink py/bazel-out".to_owned(), Expect::Miss);
+        }
         let python = self.files("py", ".py");
-        match self.rng.below(22) {
+        match self.rng.below(23) {
             0 => {
                 let modules: Vec<String> = python
                     .iter()
@@ -393,9 +408,26 @@ impl World {
             20 => {
                 let word = self.word();
                 self.write_outside(&format!("base/execroot/_main/bazel-out/{word}"), &word);
+                let target = self.outside.path().join("base/execroot/_main/bazel-out");
+                dx_os_sys_core::fs::link_dir(&target, &link).expect("link the output base");
+                self.base_linked = true;
                 (
-                    format!("write the output base's bazel-out/{word}"),
-                    Expect::Hit,
+                    format!("link py/bazel-out into the output base with {word}"),
+                    Expect::Miss,
+                )
+            }
+            21 => {
+                self.serial += 1;
+                let word = format!("mirror{}", self.serial);
+                self.write_outside("downloader.cfg", &format!("rewrite (.*) {word}/$1\n"));
+                let path = self.outside.path().join("downloader.cfg");
+                let _old = self.runner.vars.borrow_mut().insert(
+                    dx_process_core::DOWNLOADER_CONFIG_ENV.to_owned(),
+                    path.display().to_string(),
+                );
+                (
+                    format!("point the downloader config at {word}"),
+                    Expect::Miss,
                 )
             }
             _ => ("nothing".to_owned(), Expect::Hit),
@@ -450,6 +482,7 @@ fn differential(seed: u64) {
     let mut hits = 0usize;
     for step in 0..STEPS {
         let (edit, expect) = world.edit();
+        let unkeyed = world.base_linked;
         let label = format!("seed {seed} step {step} ({edit})");
         let before = (tree(world.workspace()), tree(world.outside.path()));
         let launched = world.runner.launched.get();
@@ -471,6 +504,7 @@ fn differential(seed: u64) {
         );
         assert_eq!(skipped, full, "{label}: hit={hit}");
         match expect {
+            _ if unkeyed => assert!(!hit, "{label}: a link into the output base always reruns"),
             Expect::Miss => assert!(!hit, "{label}: an edit the run reads reruns generate"),
             Expect::Hit if clean => {
                 assert!(hit, "{label}: an unchanged clean workspace is skipped");
@@ -478,7 +512,14 @@ fn differential(seed: u64) {
             Expect::Any | Expect::Hit => {}
         }
         clean = full.0 == 0i32;
-        if clean {
+        if clean && unkeyed {
+            let before_again = world.runner.launched.get();
+            let _again = world.generate(&["generate", "--output=json"]);
+            assert!(
+                world.runner.launched.get() > before_again,
+                "{label}: a link into the output base is never remembered"
+            );
+        } else if clean {
             let remembered = world.runner.launched.get();
             let again = world.generate(&["generate", "--output=json"]);
             assert_eq!(

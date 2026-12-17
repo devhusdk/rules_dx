@@ -28,6 +28,10 @@ use std::sync::OnceLock;
 
 pub const BAZEL_CHILD_ENV: &str = "DX_BAZEL_CHILD";
 
+pub const CA_BUNDLE_ENV: &str = "SSL_CERT_FILE";
+
+pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
+
 static BAZEL_ENV: OnceLock<Vec<(&'static str, EnvChange)>> = OnceLock::new();
 
 static INTERRUPT: AtomicI32 = AtomicI32::new(0);

@@ -3,6 +3,7 @@
 mod runner_tests;
 use core::fmt;
 use core::time::Duration;
+use std::ffi::OsString;
 use std::fs::File;
 use std::io;
 use std::path::Path;
@@ -271,7 +272,7 @@ impl Runner for Holding<'_> {
     }
 
     #[inline]
-    fn vars(&self) -> Vec<(String, String)> {
+    fn vars(&self) -> Vec<(OsString, OsString)> {
         self.inner.vars()
     }
 }

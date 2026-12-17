@@ -581,7 +581,7 @@ pub(super) fn outcome_for(result: &TestResultRecord, summaries: &Summaries<'_>) 
         configuration: result.configuration.clone(),
         outcome: result_outcome(result.status.as_deref(), summary),
         status: result.status.clone(),
-        cached: result.cached_locally,
+        cached: result.cached,
         run: Some(result.run),
         shard: Some(result.shard),
         attempt: Some(result.attempt),

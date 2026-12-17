@@ -20,7 +20,7 @@ fn events_capture_result_metadata() {
     assert_eq!(result.configuration.as_deref(), Some("cfg1"));
     assert_eq!((result.run, result.shard, result.attempt), (1, 1, 2));
     assert_eq!(result.status.as_deref(), Some("FAILED"));
-    assert_eq!(result.cached_locally, Some(true));
+    assert_eq!(result.cached, Some(true));
     assert_eq!(result.duration_millis, Some(29));
     assert_eq!(result.strategy.as_deref(), Some("remote"));
     assert_eq!(events.summaries, Vec::<TestSummaryRecord>::new());
@@ -62,7 +62,7 @@ fn events_leave_default_leaf_metadata_unknown() {
     assert_eq!(events.results.len(), 1);
     let result = &events.results[0];
     assert_eq!(result.status, None);
-    assert_eq!(result.cached_locally, None);
+    assert_eq!(result.cached, None);
     assert_eq!(result.duration_millis, None);
     assert_eq!(result.strategy, None);
 }
@@ -89,12 +89,23 @@ fn events_capture_executed_result_without_cache_facts() {
     let result = &events.results[0];
     assert_eq!(result.status.as_deref(), Some("PASSED"));
     assert_eq!(
-        result.cached_locally, None,
+        result.cached, None,
         "an executed run without cachedLocally stays unknown, not false"
     );
     assert_eq!(result.duration_millis, Some(23));
     assert_eq!(result.strategy.as_deref(), Some("linux-sandbox"));
     assert_eq!(result.configuration, None);
+}
+
+#[test]
+fn events_count_a_remote_cache_hit_as_cached() {
+    let stream = format!(
+        r#"{{"id":{{"testResult":{{"label":"//a:t"}}}},"testResult":{{"status":"PASSED","testAttemptDuration":"0.023s","executionInfo":{{"strategy":"remote","cachedRemotely":true}},"testActionOutput":[{{"name":"test.xml","uri":"{}"}}]}}}}"#,
+        out_uri("a.xml")
+    );
+    let events = collect_test_events(bep(&stream), || None).expect("events");
+    assert_eq!(events.results.len(), 1);
+    assert_eq!(events.results[0].cached, Some(true));
 }
 
 #[test]

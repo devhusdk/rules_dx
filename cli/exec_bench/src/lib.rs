@@ -632,7 +632,7 @@ mod tests {
             shard: 1,
             attempt: 1,
             status: Some("PASSED".to_owned()),
-            cached_locally: None,
+            cached: None,
             duration_millis: None,
             size: None,
             strategy: None,

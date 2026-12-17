@@ -2906,6 +2906,7 @@ archive_override(
         "//patches/rules_py:bazel_placeholders.patch",
         "//patches/rules_py:no_build_package.patch",
         "//patches/rules_py:toolchain_decls_once.patch",
+        "//patches/rules_py:build_toolchains_dep_group.patch",
     ],
     strip_prefix = "rules_py-319cf6e3a868568f4947f18afee9ea1a8a51c70c",
     urls = ["https://github.com/aspect-build/rules_py/archive/319cf6e3a868568f4947f18afee9ea1a8a51c70c.tar.gz"],

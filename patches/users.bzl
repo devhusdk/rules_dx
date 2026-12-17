@@ -62,6 +62,7 @@ ROOT_ONLY_PATCHES = {
     ],
     "rules_py": [
         "bazel_placeholders.patch",
+        "build_toolchains_dep_group.patch",
         "hub_unknown_dep_group.patch",
         "no_build_package.patch",
         "pinned_pbs_index.patch",

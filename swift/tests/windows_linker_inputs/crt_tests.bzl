@@ -51,6 +51,7 @@ def _exec_check(env, target):
 _static_test = _make(_STATIC_CRT, "MT")
 _dynamic_test = _make([], "MD")
 _debug_static_test = _make(_STATIC_CRT, "MTd", [_TOOLCHAIN, _MSVC_CC_TOOLCHAIN], "dbg")
+_debug_dynamic_test = _make([], "MDd", [_TOOLCHAIN, _MSVC_CC_TOOLCHAIN], "dbg")
 _exec_static_test = platform_target_test(_exec_check, cross_tests = True, config_settings = {
     "//command_line_option:extra_execution_platforms": [_WINDOWS],
     "//command_line_option:extra_toolchains": [_TOOLCHAIN],
@@ -65,10 +66,11 @@ def windows_crt_tests(name, target_under_test, size):
     _static_test(name = name + "_static", target_under_test = target_under_test, size = size)
     _dynamic_test(name = name + "_dynamic", target_under_test = target_under_test, size = size)
     _debug_static_test(name = name + "_debug_static", target_under_test = target_under_test, size = size)
+    _debug_dynamic_test(name = name + "_debug_dynamic", target_under_test = target_under_test, size = size)
     _exec_static_test(
         name = name + "_exec_static",
         target_under_test = ":" + tool,
         size = size,
         target_compatible_with = cross_tests_compatible_with("windows_x86_64"),
     )
-    native.test_suite(name = name, tests = [":" + name + "_static", ":" + name + "_dynamic", ":" + name + "_debug_static", ":" + name + "_exec_static"])
+    native.test_suite(name = name, tests = [":" + name + "_static", ":" + name + "_dynamic", ":" + name + "_debug_static", ":" + name + "_debug_dynamic", ":" + name + "_exec_static"])

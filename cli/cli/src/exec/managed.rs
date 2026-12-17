@@ -8,6 +8,7 @@ use dx_output::{
     ActionCounts, FinishedCounts, OutputMode, command_finished, command_started, operation_event,
     selection_event,
 };
+use dx_path::state;
 use dx_plan::args::Invocation;
 use dx_plan::plan::BuildPlan;
 use dx_plan::plan::{bep_path, plan_managed, plan_managed_with_roots};
@@ -274,13 +275,15 @@ fn commit_collection(
     };
     drop(prepared.leases);
     dx_atomic_fs::discard_file(bep);
-    let record = super::sync_fingerprint::Record {
-        artifacts: prepared.artifacts,
-        sources: prepared.sources,
-        targets: invocation.targets.clone(),
-    };
-    if let Err(error) = super::sync_fingerprint::record(workspace, &record, None) {
-        tracing::info!(%error, "cannot record the sync fingerprint");
+    let targets: String = invocation
+        .targets
+        .iter()
+        .flat_map(|target| [target.as_str(), "\n"])
+        .collect();
+    if let Err(error) =
+        dx_atomic_fs::write_atomic(&state::sync_targets_path(workspace), targets.as_bytes())
+    {
+        tracing::info!(%error, "cannot record the sync targets");
     }
     let previous = before.filter(|hex| *hex != dx_setup::setup_hex(&pair));
     Ok((pair, outcome, previous))
@@ -554,6 +557,26 @@ mod tests {
             "{out}"
         );
         assert!(out.contains("selected setup "), "{out}");
+    }
+
+    #[test]
+    fn the_sync_after_a_build_keeps_the_targets_dx_sync_was_given() {
+        let harness = Harness::new("managed-sync-targets");
+        harness.query.script_graph(&prost_fixture_graph());
+        let (code, out, err) = harness.run(&["sync", "//core/codegen:result_proto"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        harness.build_argv.borrow_mut().clear();
+        harness.query.script_graph(&prost_fixture_graph());
+        let (code_2, out_2, err_2) = harness.run(&["build"]);
+        assert_eq!(code_2, 0i32, "{out_2}{err_2}");
+        let argv = harness.build_argv.borrow().clone();
+        assert_eq!(argv.len(), 2, "{argv:?}");
+        assert!(
+            argv[1]
+                .iter()
+                .any(|arg| arg == "//core/codegen:result_proto_rs"),
+            "{argv:?}"
+        );
     }
 
     #[test]

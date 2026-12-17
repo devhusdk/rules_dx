@@ -17,8 +17,6 @@ pub const OUTPUT_GROUP: &str = "dx_codegen_plans";
 
 pub const SHARD_SUFFIX: &str = ".dxcodegen.pb";
 
-pub const SOURCES_SUFFIX: &str = ".dxcodegen.src";
-
 pub const CODEGEN_ASPECT: &str = "core/codegen:codegen.bzl%dx_codegen_plan_aspect";
 
 pub const LIBRARY_KINDS: &[&str] = &[
@@ -111,7 +109,6 @@ pub struct CollectedPlan {
     pub fingerprint: String,
     pub projection: Vec<ProjectionEntry>,
     pub records: Vec<CodegenRecord>,
-    pub sources: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -259,31 +256,6 @@ pub fn decode_shards(outputs: &[TargetOutput]) -> Result<Vec<CodegenRecord>, Col
         }
     }
     Ok(records)
-}
-
-fn generated_artifact_paths(outputs: &[TargetOutput]) -> Result<Vec<String>, CollectError> {
-    let mut paths = dx_bep::non_shard_artifact_paths(outputs, SHARD_SUFFIX)?;
-    paths.retain(|path| !path.ends_with(SOURCES_SUFFIX));
-    Ok(paths)
-}
-
-#[inline]
-#[must_use]
-pub fn decode_sources(outputs: &[TargetOutput]) -> Vec<String> {
-    let mut sources = BTreeSet::new();
-    for output in outputs {
-        for artifact in &output.artifacts {
-            if dx_bep::is_shard_artifact(&artifact.exec_path, SOURCES_SUFFIX) {
-                let text = String::from_utf8_lossy(&artifact.bytes);
-                sources.extend(
-                    text.lines()
-                        .filter(|line| !line.is_empty())
-                        .map(str::to_owned),
-                );
-            }
-        }
-    }
-    sources.into_iter().collect()
 }
 
 fn bound_entries(records: &[CodegenRecord]) -> Vec<(&CodegenRecord, &CodegenEntry)> {
@@ -466,7 +438,6 @@ pub fn collect_plan(outputs: &[TargetOutput]) -> Result<CollectedPlan, CollectEr
         fingerprint: rendered,
         projection,
         records: merged,
-        sources: decode_sources(outputs),
     })
 }
 
@@ -475,7 +446,7 @@ fn plan_projection(
     outputs: &[TargetOutput],
 ) -> Result<Vec<ProjectionEntry>, CollectError> {
     let bound = bound_entries(records);
-    let generated_paths = generated_artifact_paths(outputs)?;
+    let generated_paths = dx_bep::non_shard_artifact_paths(outputs, SHARD_SUFFIX)?;
     let resolved = bind_artifacts(&bound, &generated_paths)?;
     let mut projection: Vec<ProjectionEntry> = bound
         .iter()

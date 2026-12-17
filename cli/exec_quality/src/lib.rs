@@ -2,7 +2,6 @@ extern crate alloc;
 
 mod breaking_base;
 pub mod check_build;
-mod clean_stamp;
 mod generated_drift;
 mod link_check;
 mod quality_apply;
@@ -18,7 +17,6 @@ mod results;
 #[path = "quality_skip_notes_tests.rs"]
 mod quality_skip_notes_tests;
 use crate::check_build::{ScopeMemo, SharedChecks, SharedRead};
-use crate::clean_stamp::{CleanStamp, Recorded};
 use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
 use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings};
 use crate::quality_patch::render_diff_patch;
@@ -530,25 +528,8 @@ fn run_quality_request(
         bep_text,
         stdout_report,
     };
-    let clean = CleanStamp::lookup(raw, env.workspace);
-    let replayed = match clean.as_ref().and_then(|stamp| stamp.recorded(&resolved)) {
-        Some(recorded) => {
-            if let Some(checks) = shared {
-                checks.forget(raw.command);
-            }
-            replay_clean(request, &mut env, kind, &round, recorded)
-        }
-        None => {
-            run_rounds(request, raw, &mut env, kind, &round, shared).inspect(|(collected, run)| {
-                if let Some(stamp) = &clean
-                    && run.failures.is_empty()
-                {
-                    stamp.record(collected);
-                }
-            })
-        }
-    };
-    let (mut collected, build_run) = match replayed {
+    let (mut collected, build_run) = match run_rounds(request, raw, &mut env, kind, &round, shared)
+    {
         Ok(done) => done,
         Err(exit) => return exit,
     };
@@ -655,35 +636,6 @@ fn run_rounds(
         run = run.absorb(next_run);
     }
     Ok((collected, run))
-}
-
-fn replay_clean(
-    request: &QualityRequest,
-    env: &mut Env<'_>,
-    kind: &mut PhaseKind,
-    round: &Round<'_>,
-    recorded: Recorded,
-) -> Result<(Collected, BuildRun), i32> {
-    let build = plan_quality_build(
-        request,
-        env,
-        kind,
-        (round.resolved, round.consumer),
-        round.bep_text,
-    )?;
-    announce_quality_start(
-        request,
-        env,
-        round.resolved,
-        &build.summary,
-        round.stdout_report,
-    )?;
-    emit_skip_notes(request, env, &note_lines(&recorded.notes))?;
-    let run = BuildRun {
-        actions: None,
-        failures: Vec::new(),
-    };
-    Ok((recorded.collected(), run))
 }
 
 fn emit_skip_notes(

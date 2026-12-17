@@ -1,7 +1,6 @@
 #[cfg(test)]
 #[path = "check_build_tests.rs"]
 mod tests;
-use crate::clean_stamp::CleanStamp;
 use crate::run_build;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_bep::{Foreign, aspect_key, target_key};
@@ -225,9 +224,7 @@ impl SharedChecks {
                                 env.query_runner,
                             )
                             .ok()?;
-                        let builds = shares_build(&scope, resolved)
-                            && !CleanStamp::hits(pending, &scope, env.workspace);
-                        builds.then_some((pending.command, scope))
+                        shares_build(&scope, resolved).then_some((pending.command, scope))
                     }),
             );
             let prior = env.actions.take_phase();

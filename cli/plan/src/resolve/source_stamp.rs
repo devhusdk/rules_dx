@@ -44,7 +44,6 @@ impl Tracked {
 #[derive(Debug)]
 pub struct SourceStamp {
     content: OnceLock<Option<String>>,
-    exact: bool,
     files: Vec<String>,
     head: String,
     key: Option<String>,
@@ -75,32 +74,16 @@ impl SourceStamp {
             .as_deref()
     }
 
+    fn facts_of(&self, rel: &str) -> Option<String> {
+        comment_free_digest(&fs::read(self.workspace.join(rel)).ok()?)
+    }
+
     #[inline]
     #[must_use]
-    pub fn exact(workspace: &Path, file: &str, argv: &[String], startup: &[String]) -> Self {
-        Self::keyed(workspace, file, argv, startup, true)
-    }
-
-    fn facts_of(&self, rel: &str) -> Option<String> {
-        let bytes = fs::read(self.workspace.join(rel)).ok()?;
-        if self.exact {
-            Some(dx_digest::sha256_hex(&bytes))
-        } else {
-            comment_free_digest(&bytes)
-        }
-    }
-
-    fn keyed(
-        workspace: &Path,
-        file: &str,
-        argv: &[String],
-        startup: &[String],
-        exact: bool,
-    ) -> Self {
+    pub fn new(workspace: &Path, file: &str, argv: &[String], startup: &[String]) -> Self {
         let path = state::local_dir(workspace).join(file);
         let mut stamp = Self {
             content: OnceLock::new(),
-            exact,
             files: Vec::new(),
             head: String::new(),
             key: None,
@@ -153,12 +136,6 @@ impl SourceStamp {
         stamp.key = Some(key);
         stamp.stored = stored;
         stamp
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn new(workspace: &Path, file: &str, argv: &[String], startup: &[String]) -> Self {
-        Self::keyed(workspace, file, argv, startup, false)
     }
 
     fn publish(&self, body: &[u8]) {
@@ -455,34 +432,16 @@ mod tests {
     }
 
     #[test]
-    fn an_exact_stamp_is_invalidated_by_a_comment_edit() {
-        let scratch = workspace();
-        let root = scratch.path();
-        let exact = || SourceStamp::exact(root, "exact", &strings(&["lint"]), &[]);
-        exact().write(b"clean\n");
-        assert_eq!(exact().read().as_deref(), Some(&b"clean\n"[..]));
-        write(
-            root,
-            "pkg/lib.rs",
-            "use serde::Serialize;\nfn f() {} // one\n",
-        )
-        .unwrap();
-        assert_eq!(exact().read(), None);
-        write(root, "pkg/lib.rs", "use serde::Serialize;\nfn f() {}\n").unwrap();
-        assert_eq!(exact().read().as_deref(), Some(&b"clean\n"[..]));
-    }
-
-    #[test]
     fn a_nested_stamp_shares_under_its_own_name() {
         let source = workspace();
         let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
-        let nested = |root: &Path| SourceStamp::exact(root, "group/one", &strings(&["lint"]), &[]);
+        let nested = |root: &Path| SourceStamp::new(root, "group/one", &strings(&["lint"]), &[]);
         nested(&first).write(b"clean\n");
         assert!(scratch.path().join(".git/dx/group/one").is_dir());
         let second = worktree(scratch.path(), "two", source.path());
         assert_eq!(nested(&second).read().as_deref(), Some(&b"clean\n"[..]));
-        let other = SourceStamp::exact(&second, "group/two", &strings(&["lint"]), &[]);
+        let other = SourceStamp::new(&second, "group/two", &strings(&["lint"]), &[]);
         assert_eq!(other.read(), None);
     }
 

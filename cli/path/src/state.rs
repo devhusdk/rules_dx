@@ -26,7 +26,7 @@ pub const PROFILE: &str = "profile";
 pub const LAUNCHER: &str = "launcher";
 pub const FINGERPRINT: &str = "fingerprint";
 pub const SYNC_LOCK: &str = "sync.lock";
-pub const SYNC_FINGERPRINT: &str = "sync.fingerprint";
+pub const SYNC_TARGETS: &str = "sync.targets";
 pub const RULE_GRAPH: &str = "rule_graph";
 pub const TEST_SUPPORT: &str = "test_support";
 pub const SCOPED_SOURCE_TABLE: &str = "scoped_source_table";
@@ -37,7 +37,6 @@ pub const DIGEST_STAT_CACHE: &str = "digest_stat_cache";
 pub const INPUT_STAT_CACHE: &str = "input_stat_cache";
 pub const STAMP_STAT_CACHE: &str = "stamp_stat_cache";
 pub const QUALITY_SET: &str = "quality_set";
-pub const QUALITY_CLEAN: &str = "quality_clean";
 
 pub const LOCAL_ENTRIES: [&str; 13] = [
     SETUPS,
@@ -52,10 +51,10 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     COMMIT_LOCK,
     COMMIT_LOCK_HOLDER,
     SYNC_LOCK,
-    SYNC_FINGERPRINT,
+    SYNC_TARGETS,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 25] = [
+pub const CLEAN_ENTRIES: [&str; 24] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -68,7 +67,7 @@ pub const CLEAN_ENTRIES: [&str; 25] = [
     RESULTS,
     LEASES,
     FINGERPRINT,
-    SYNC_FINGERPRINT,
+    SYNC_TARGETS,
     RULE_GRAPH,
     TEST_SUPPORT,
     "skipped_targets",
@@ -80,7 +79,6 @@ pub const CLEAN_ENTRIES: [&str; 25] = [
     INPUT_STAT_CACHE,
     STAMP_STAT_CACHE,
     QUALITY_SET,
-    QUALITY_CLEAN,
 ];
 
 #[must_use]
@@ -109,8 +107,8 @@ pub fn fingerprint_path(workspace: &Path) -> PathBuf {
 
 #[must_use]
 #[inline]
-pub fn sync_fingerprint_path(workspace: &Path) -> PathBuf {
-    local_dir(workspace).join(SYNC_FINGERPRINT)
+pub fn sync_targets_path(workspace: &Path) -> PathBuf {
+    local_dir(workspace).join(SYNC_TARGETS)
 }
 
 #[must_use]
@@ -174,15 +172,11 @@ mod tests {
     }
 
     #[test]
-    fn sync_fingerprint_is_managed_and_cleaned() {
+    fn sync_targets_are_managed_and_cleaned() {
         let ws = Path::new("ws");
-        assert_eq!(
-            sync_fingerprint_path(ws),
-            local_dir(ws).join(SYNC_FINGERPRINT)
-        );
-        assert_ne!(SYNC_FINGERPRINT, FINGERPRINT);
-        assert!(LOCAL_ENTRIES.contains(&SYNC_FINGERPRINT));
-        assert!(CLEAN_ENTRIES.contains(&SYNC_FINGERPRINT));
+        assert_eq!(sync_targets_path(ws), local_dir(ws).join(SYNC_TARGETS));
+        assert!(LOCAL_ENTRIES.contains(&SYNC_TARGETS));
+        assert!(CLEAN_ENTRIES.contains(&SYNC_TARGETS));
     }
 
     #[test]

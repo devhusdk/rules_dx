@@ -20,7 +20,7 @@ Read [AGENTS.md](AGENTS.md) before you change code, and `docs/design/layout.md` 
    dx check --apply <paths>
    ```
 
-   Pass the files, directories or labels you changed. A label names one buildable thing, like a library or a test, such as `//cli/cli:dx`. `--affected` is for CI pull request jobs; don't use it locally.
+   Pass the files, directories or labels you changed. A label names one buildable thing, like a library or a test, such as `//cli/cli:dx`.
 
 4. Run the tests for what you changed:
 
@@ -62,7 +62,7 @@ dx worktree release
 
 ## What CI runs
 
-A pull request runs six jobs, one `check (<host>)` per platform. Each runs `dx check --affected` against the pull request base, so it checks and tests only the targets your change reaches. A docs-only change runs only the docs checks. The `e2e` consumer checks are tests in `//tools/ci`, so they run when your change reaches a file rules_dx ships, `e2e/` or the `dx` CLI, and not otherwise. No test is left out by its tags. The merge queue runs the same jobs. A push to `main` runs the six jobs with `dx check --affected --output=json`, and `check (linux_x86_64)` with `--coverage`, and each job publishes the affected baseline whatever its exit code, with the targets it did not see pass. A newer push cancels the run of an older one. The docs publish also runs on a push to `main`.
+A pull request runs six jobs, one `check (<host>)` per platform. Each runs `dx check --output=json`, and `check (linux_x86_64)` adds `--coverage`. The `e2e` consumer checks are tests in `//tools/ci`. No test is left out by its tags. The merge queue and a push to `main` run the same jobs. A newer push cancels the run of an older one. The docs publish also runs on a push to `main`.
 
 The full `dx check` and every test, the `e2e` consumer tests included, run every night on every platform through `nightly.yml`. A failed nightly opens the issue `nightly CI failed`. To start that run on a branch, dispatch `ci.yml`:
 

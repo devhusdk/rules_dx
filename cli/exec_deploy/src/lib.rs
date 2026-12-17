@@ -8,19 +8,22 @@ use dx_plan::plan::{BuildPlan, plan_deploy_build, plan_deploy_run, shell_join};
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::DeployInfo;
 use dx_plan::resolve::QueryRunner;
-use dx_plan::resolve::{ResolveError, check_deployable, deploy_label_hint, resolve_deploy};
+use dx_plan::resolve::{
+    DeployTarget, ResolveError, check_deployable, deploy_label_hint, release_deployments,
+    resolve_deploy,
+};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 
 const DEPLOY_LIVE_ENV: &str = "DX_DEPLOY_LIVE";
 
-fn deploy_label(
+fn deploy_target(
     invocation: &Invocation,
     workspace: &Path,
     query_runner: &dyn QueryRunner,
-) -> Result<String, Failure> {
-    resolve_deploy(&invocation.targets).map_err(|error| {
+) -> Result<DeployTarget, Failure> {
+    resolve_deploy(&invocation.targets, invocation.applies()).map_err(|error| {
         let mut failure = Failure::resolve(&error);
         if matches!(error, ResolveError::DeployCount { count: ref _count })
             || matches!(error, ResolveError::DeployScope { scope: ref _scope })
@@ -88,9 +91,9 @@ fn run_deploy_app(
     label: &str,
     argv: &[String],
     build_mode: BuildMode,
-) -> i32 {
+) -> Result<i32, i32> {
     let live = if invocation.applies() { "1" } else { "0" };
-    match run_bazel_app(
+    let app = run_bazel_app(
         invocation,
         out,
         err,
@@ -101,24 +104,21 @@ fn run_deploy_app(
             (DX_BUILD_MODE_ENV, build_mode.name()),
             (DEPLOY_LIVE_ENV, live),
         ],
-    ) {
-        Ok(AppExit {
-            code,
-            signal: Some(signo),
-        }) => {
-            app_signalled_line(err, label, signo);
-            code
-        }
-        Ok(app) => app.code,
-        Err(exit) => exit,
+    )?;
+    if let AppExit {
+        signal: Some(signo),
+        ..
+    } = app
+    {
+        app_signalled_line(err, label, signo);
     }
+    Ok(app.code)
 }
 
 #[inline]
 #[must_use]
 pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
     let workspace = env.workspace;
-    let runner = env.runner;
     let query_runner = env.query_runner;
     let out = env.out;
     let err = env.err;
@@ -132,23 +132,112 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
         Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
     };
     debug_assert!(planned_reports.is_empty(), "dx deploy takes no --report");
-    let label = match deploy_label(invocation, workspace, query_runner) {
-        Ok(label) => label,
+    let target = match deploy_target(invocation, workspace, query_runner) {
+        Ok(target) => target,
         Err(failure) => return report_failure(invocation.output, out, err, &failure),
     };
-    let info = match check_deployable(
+    let label = match target {
+        DeployTarget::Label(label) => label,
+        DeployTarget::Release(pattern) => {
+            return dry_run_release(
+                invocation,
+                (out, err),
+                env.runner,
+                query_runner,
+                workspace,
+                &pattern,
+            );
+        }
+    };
+    deploy_one(
+        invocation,
+        (out, err),
+        env.runner,
+        query_runner,
+        workspace,
         &label,
+    )
+    .unwrap_or_else(|exit| exit)
+}
+
+fn dry_run_release(
+    invocation: &Invocation,
+    (out, err): (&mut dyn Write, &mut dyn Write),
+    runner: &dyn dx_process::Runner,
+    query_runner: &dyn QueryRunner,
+    workspace: &Path,
+    pattern: &str,
+) -> i32 {
+    let found = match release_deployments(
+        pattern,
+        workspace,
+        query_runner,
+        &invocation.bazel_startup_options,
+    ) {
+        Ok(found) => found,
+        Err(error) => return resolve_failed(invocation.output, out, err, &error),
+    };
+    for line in &found.load_errors {
+        dx_output::write_stderr(err, format_args!("{line}\n"));
+    }
+    if found.labels.is_empty() && !invocation.quiet {
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: no release deployments in {pattern}\n"),
+        );
+    }
+    let mut status = 0i32;
+    for label in &found.labels {
+        match deploy_one(
+            invocation,
+            (out, err),
+            runner,
+            query_runner,
+            workspace,
+            label,
+        ) {
+            Ok(0i32) => {}
+            Ok(code) => {
+                if status == 0i32 {
+                    status = code;
+                }
+            }
+            Err(exit) => return exit,
+        }
+    }
+    if status == 0i32 && !found.load_errors.is_empty() {
+        dx_output::write_stderr(
+            err,
+            format_args!(
+                "dx: some packages in {pattern} did not load, so their release deployments did not run\n"
+            ),
+        );
+        status = 1i32;
+    }
+    status
+}
+
+fn deploy_one(
+    invocation: &Invocation,
+    (out, err): (&mut dyn Write, &mut dyn Write),
+    runner: &dyn dx_process::Runner,
+    query_runner: &dyn QueryRunner,
+    workspace: &Path,
+    label: &str,
+) -> Result<i32, i32> {
+    let info = match check_deployable(
+        label,
         workspace,
         query_runner,
         &invocation.bazel_startup_options,
     ) {
         Ok(info) => info,
-        Err(error) => return resolve_failed(invocation.output, out, err, &error),
+        Err(error) => return Ok(resolve_failed(invocation.output, out, err, &error)),
     };
     let build_mode = deploy_build_mode(invocation, &info.build_mode_raw);
-    let (build_plan, run_plan) = match deploy_plans(invocation, &label, build_mode) {
+    let (build_plan, run_plan) = match deploy_plans(invocation, label, build_mode) {
         Ok(plans) => plans,
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
+        Err(error) => return Ok(pre_exec(invocation.output, out, err, &error.to_string())),
     };
     if !invocation.quiet {
         let summary = if invocation.applies() {
@@ -161,7 +250,7 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
         };
         dx_output::write_stderr(err, format_args!("{summary}\n"));
     }
-    let built = match run_bazel(
+    let built = run_bazel(
         invocation,
         out,
         err,
@@ -169,15 +258,12 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
         runner,
         &build_plan.argv,
         &[],
-    ) {
-        Ok(code) => code,
-        Err(exit) => return exit,
-    };
+    )?;
     if built != 0i32 {
-        return built;
+        return Ok(built);
     }
     if !invocation.applies() && !invocation.quiet {
-        write_artifact_notes(err, workspace, &label, &info);
+        write_artifact_notes(err, workspace, label, &info);
     }
     if !invocation.applies() && !info.has_provider {
         if !invocation.quiet {
@@ -185,30 +271,30 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
                 err,
                 format_args!(
                     "Validated {label} (built, not published; publish with: {})\n",
-                    publish_command(invocation, &label)
+                    publish_command(invocation, label)
                 ),
             );
         }
-        return 0;
+        return Ok(0);
     }
     let code = run_deploy_app(
         invocation,
         (out, err),
         (workspace, runner),
-        &label,
+        label,
         &run_plan.argv,
         build_mode,
-    );
+    )?;
     if code == 0i32 && !invocation.applies() && !invocation.quiet {
         dx_output::write_stderr(
             err,
             format_args!(
                 "Dry run of {label} (nothing published; publish with: {})\n",
-                publish_command(invocation, &label)
+                publish_command(invocation, label)
             ),
         );
     }
-    code
+    Ok(code)
 }
 
 fn publish_command(invocation: &Invocation, label: &str) -> String {

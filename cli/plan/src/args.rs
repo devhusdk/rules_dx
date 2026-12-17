@@ -16,9 +16,9 @@ pub use completion::{
 };
 pub use grammar::{Agent, Ci, cli_command, man_page};
 pub use invocation::{
-    AGENT_QUIET_FLAGS, AffectedHandoff, CommonOptions, DISCARD_ANALYSIS_FLAGS, GenerateRequest,
-    HintScope, Invocation, OperationMode, QualityRequest, ReportRequest, UmbrellaOrigin,
-    UmbrellaRequest, apply_here, bare_scope_note, here_scope, stamp_options,
+    AGENT_QUIET_FLAGS, CommonOptions, DISCARD_ANALYSIS_FLAGS, GenerateRequest, Invocation,
+    OperationMode, QualityRequest, ReportRequest, UmbrellaOrigin, UmbrellaRequest, apply_here,
+    bare_scope_note, here_scope, stamp_options,
 };
 pub use parser::{
     BREAKING_AGAINST_OPTION, ci_ignores_env, early_output_flag, is_discovery_exempt,
@@ -31,8 +31,6 @@ pub use test_tags::{
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ArgsError {
-    #[error("option \"--affected\" cannot be combined with \"--here\"")]
-    AffectedWithHere,
     #[error("unknown --color {value:?}: want auto|always|never")]
     BadColor { value: String },
     #[error("unknown --fail-on {value:?}: want info|warning|error")]
@@ -43,16 +41,10 @@ pub enum ArgsError {
         "unknown --bazel-startup-option {value:?}: want --output_base=<path>|--output_user_root=<path>"
     )]
     BadStartupOption { value: String },
-    #[error(
-        "option \"--base\" was removed: --affected compares the tree with the last run of the same command"
-    )]
-    BaseRemoved,
-    #[error("option \"--affected\" cannot be combined with explicit scopes")]
-    ConflictingAffected,
     #[error("option \"--here\" cannot be combined with explicit scopes")]
     ConflictingHere,
-    #[error("option \"--coverage\" requires \"--affected\" or the whole-repository scope")]
-    CoverageNeedsAffected,
+    #[error("option \"--coverage\" requires the whole-repository scope")]
+    CoverageNeedsWholeRepo,
     #[error("option \"--coverage\" cannot be combined with \"--apply\"")]
     CoverageWithApply,
     #[error(
@@ -65,8 +57,6 @@ pub enum ArgsError {
         "unsupported scope {scope:?}: want // or @ labels, or workspace-relative file and directory paths"
     )]
     InvalidScope { scope: String },
-    #[error("option \"--lint-scope\" requires \"--affected\"")]
-    LintScopeNeedsAffected,
     #[error(
         "missing command: want security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock"
     )]
@@ -75,8 +65,8 @@ pub enum ArgsError {
     MissingValue { option: String },
     #[error("option {option:?} requires --output=json")]
     NeedsJson { option: &'static str },
-    #[error("option \"--plan-only\" requires \"--affected\" or a scope")]
-    PlanOnlyNeedsAffected,
+    #[error("option \"--plan-only\" requires a scope")]
+    PlanOnlyNeedsScope,
     #[error("option \"--platforms\" lints only; it cannot be combined with --apply or --diff")]
     PlatformsNeedCheck,
     #[error(
@@ -85,10 +75,6 @@ pub enum ArgsError {
     RelativeLabel { scope: String },
     #[error("option \"--report={format}\" requires \"--coverage\"")]
     ReportNeedsCoverage { format: String },
-    #[error(
-        "option \"--since\" was removed: --affected compares the tree with the last run of the same command"
-    )]
-    SinceRemoved,
     #[error("unknown option {option:?}")]
     UnknownOption { option: String },
     #[error("unknown shell {shell:?}: want {}", COMPLETION_SHELLS.join("|"))]

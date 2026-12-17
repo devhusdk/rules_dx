@@ -7,7 +7,7 @@ use dx_deploy_tools::Env;
 use dx_process_core::capture::{DEFAULT_TIMEOUT, RunError, run_checked};
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret, remote-cache-helper and free-disk-report action pins in every file that carries them and refreshes tools/ci/starter_pin.sha256 from the workflows in the checkout, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main, must have the affected_on_pr input and must carry the assert-no-secret, remote-cache-helper and free-disk-report actions.";
+const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret, remote-cache-helper and free-disk-report action pins in every file that carries them and refreshes tools/ci/starter_pin.sha256 from the workflows in the checkout, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main, must carry the reusable consumer workflow and the assert-no-secret, remote-cache-helper and free-disk-report actions.";
 const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
 const DOCS_WORKFLOW: &str = ".github/workflows/reusable-docs.yml";
 const SCAN_ACTION: &str = ".github/actions/assert-no-secret";
@@ -50,9 +50,6 @@ enum BumpError {
         file: String,
         source: RunError,
     },
-    NoAffectedOnPr {
-        commit: String,
-    },
     NoMarker {
         file: String,
         marker: &'static str,
@@ -83,10 +80,6 @@ impl fmt::Display for BumpError {
                 file,
                 source: _source,
             } => write!(f, "{commit} has no {file}"),
-            Self::NoAffectedOnPr { commit } => write!(
-                f,
-                "{commit} has no affected_on_pr input in {CONSUMER_WORKFLOW}"
-            ),
             Self::WorkflowRefValue => f.write_str("--workflow-ref needs a commit"),
             Self::Unexpected { arg } => write!(f, "unexpected argument `{arg}`\n{USAGE}"),
             Self::Usage => f.write_str(USAGE),
@@ -107,7 +100,6 @@ impl core::error::Error for BumpError {
             | Self::Commit { .. }
             | Self::NoMarker { .. }
             | Self::DigestLine { .. }
-            | Self::NoAffectedOnPr { .. }
             | Self::WorkflowRefValue
             | Self::Unexpected { .. }
             | Self::Usage
@@ -357,19 +349,10 @@ fn git(root: &Path, args: &[&str]) -> Result<String, BumpError> {
     })
 }
 
-fn has_affected_on_pr(workflow: &str) -> bool {
-    workflow
-        .lines()
-        .any(|line| line.trim_start().starts_with("affected_on_pr:"))
-}
-
 fn resolve_commit(root: &Path, reference: &str) -> Result<String, BumpError> {
     let commit = git(root, &["rev-parse", &format!("{reference}^{{commit}}")])?;
-    let workflow = git(root, &["show", &format!("{commit}:{CONSUMER_WORKFLOW}")])?;
-    if !has_affected_on_pr(&workflow) {
-        return Err(BumpError::NoAffectedOnPr { commit });
-    }
     for file in [
+        CONSUMER_WORKFLOW.to_owned(),
         format!("{SCAN_ACTION}/action.yml"),
         format!("{HELPER_ACTION}/helper.cjs"),
         format!("{FREE_DISK_ACTION}/action.yml"),
@@ -632,16 +615,6 @@ mod tests {
         assert!(
             read_file(dir.path(), "cli/prebuilt/pins.bzl").contains("\"linux_x86_64\": \"00\"")
         );
-    }
-
-    #[test]
-    fn refuses_a_workflow_without_affected_on_pr() {
-        assert!(!has_affected_on_pr(
-            "on:\n  workflow_call:\n    inputs:\n      platforms:\n"
-        ));
-        assert!(has_affected_on_pr(
-            "    inputs:\n      affected_on_pr:\n        type: boolean\n"
-        ));
     }
 
     #[test]

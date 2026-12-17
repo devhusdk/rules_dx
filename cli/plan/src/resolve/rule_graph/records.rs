@@ -1,4 +1,4 @@
-use super::{Kind, OPT_IN_TAG, Record, SOURCE_EDGES};
+use super::{Kind, OPT_IN_TAG, Record};
 use crate::resolve::graph_cache::par_map;
 use crate::resolve::{QueryFailure, ResolveError};
 use alloc::borrow::Cow;
@@ -7,24 +7,10 @@ use core::fmt;
 use core::marker::PhantomData;
 use serde::Deserialize;
 use serde::de::{self, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
-use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 pub(super) fn is_test_kind(kind: &str) -> bool {
     kind.ends_with("_test")
-}
-
-fn strings_of(rule: &Value, key: &str) -> Vec<String> {
-    rule.get(key)
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 pub(super) fn links(name: &str, input: &str, is_rule_or_output: impl Fn(&str) -> bool) -> bool {
@@ -33,40 +19,6 @@ pub(super) fn links(name: &str, input: &str, is_rule_or_output: impl Fn(&str) ->
 
 fn repo_of(label: &str) -> Option<&str> {
     label.split_once("//").map(|(repo, _)| repo)
-}
-
-fn digest_of(rule: &Rule<'_>) -> Option<String> {
-    let hash = |name: &str| rule.attribute(name)?.string_value.text();
-    let mut fields = dx_digest::Fields::new();
-    fields.field(rule.class.text()?.as_bytes());
-    fields.field(hash(ATTRIBUTE_HASH)?.as_bytes());
-    fields.field(hash(IMPLEMENTATION_HASH).unwrap_or_default().as_bytes());
-    Some(
-        dx_digest::to_hex(&fields.blake3())
-            .chars()
-            .take(16)
-            .collect(),
-    )
-}
-
-pub(super) fn package_group_digest(group: &Value) -> Option<(String, String)> {
-    let name = group.get("name").and_then(Value::as_str)?.to_owned();
-    let mut fields = dx_digest::Fields::new();
-    for key in ["containedPackage", "includedPackageGroup"] {
-        let mut labels = strings_of(group, key);
-        labels.sort();
-        fields.field(key.as_bytes());
-        for label in labels {
-            fields.field(label.as_bytes());
-        }
-    }
-    Some((
-        name,
-        dx_digest::to_hex(&fields.blake3())
-            .chars()
-            .take(16)
-            .collect(),
-    ))
 }
 
 fn record_of(line: &Line<'_>) -> Option<Record> {
@@ -92,12 +44,7 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
             name,
             inputs,
             produced,
-            reads: Vec::new(),
-            generator: None,
-            digest: digest_of(rule),
             manual: false,
-            opt_in: false,
-            release: false,
             kind: None,
             upstream: Vec::new(),
         });
@@ -122,37 +69,21 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
         } else {
             Vec::new()
         },
-        digest: digest_of(rule),
         produced,
-        reads: edge_labels(rule, &SOURCE_EDGES),
         upstream: edge_labels(rule, &["upstream"]),
-        generator: rule
-            .attribute("generator_name")
-            .and_then(|generator| generator.string_value.text())
-            .map(str::to_owned),
         manual,
-        opt_in,
-        release: tags.iter().any(|tag| tag == "release"),
         kind,
         name,
         inputs,
     })
 }
 
-const COMPACT_HEADER: &[u8] = b"dx-rule-records-v4\n";
-
-const ATTRIBUTE_HASH: &str = "$internal_attr_hash";
-
-const IMPLEMENTATION_HASH: &str = "$rule_implementation_hash";
+const COMPACT_HEADER: &[u8] = b"dx-rule-records-v5\n";
 
 const HAS_KIND: u8 = 1;
 const HAS_SIZE: u8 = 2;
 const IS_SUITE: u8 = 4;
 const IS_MANUAL: u8 = 8;
-const IS_OPT_IN: u8 = 16;
-const IS_RELEASE: u8 = 32;
-const HAS_GENERATOR: u8 = 64;
-const HAS_DIGEST: u8 = 128;
 
 fn lines_of(text: &str) -> Vec<&str> {
     text.lines()
@@ -203,10 +134,6 @@ fn encode_record<'a>(record: &'a Record, strings: &mut Interner<'a>, out: &mut V
         (kind.is_some_and(|kind| kind.size.is_some()), HAS_SIZE),
         (kind.is_some_and(|kind| kind.suite), IS_SUITE),
         (record.manual, IS_MANUAL),
-        (record.opt_in, IS_OPT_IN),
-        (record.release, IS_RELEASE),
-        (record.generator.is_some(), HAS_GENERATOR),
-        (record.digest.is_some(), HAS_DIGEST),
     ] {
         if set {
             flags |= bit;
@@ -216,15 +143,8 @@ fn encode_record<'a>(record: &'a Record, strings: &mut Interner<'a>, out: &mut V
     put(out, strings.id(&record.name) as usize);
     strings.ids_of(&record.inputs, out);
     strings.ids_of(&record.produced, out);
-    strings.ids_of(&record.reads, out);
     strings.ids_of(&record.upstream, out);
     strings.ids_of(&record.aspect_only, out);
-    if let Some(generator) = &record.generator {
-        put(out, strings.id(generator) as usize);
-    }
-    if let Some(digest) = &record.digest {
-        put(out, strings.id(digest) as usize);
-    }
     if let Some(kind) = kind {
         put(out, strings.id(&kind.class) as usize);
         if let Some(size) = &kind.size {
@@ -347,19 +267,8 @@ impl<'a> Reader<'a> {
         let name = self.string(table)?;
         let inputs = self.shareds(table)?;
         let produced = self.strings(table)?;
-        let reads = self.strings(table)?;
         let upstream = self.strings(table)?;
         let aspect_only = self.shareds(table)?;
-        let generator = if has(HAS_GENERATOR) {
-            Some(self.string(table)?)
-        } else {
-            None
-        };
-        let digest = if has(HAS_DIGEST) {
-            Some(self.string(table)?)
-        } else {
-            None
-        };
         let kind = if has(HAS_KIND) {
             let class = self.string(table)?;
             let size = if has(HAS_SIZE) {
@@ -378,16 +287,11 @@ impl<'a> Reader<'a> {
         };
         Some(Record {
             aspect_only,
-            digest,
-            generator,
             inputs,
             kind,
             manual: has(IS_MANUAL),
             name,
-            opt_in: has(IS_OPT_IN),
             produced,
-            reads,
-            release: has(IS_RELEASE),
             upstream,
         })
     }

@@ -233,38 +233,6 @@ fn a_withdrawable_bazel_build_keeps_its_stderr() {
 }
 
 #[test]
-fn an_unwatched_bazel_stream_reports_no_lost_state() {
-    let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::tempdir("dx-runner-unwatched-");
-    let probe = bazel_probe(scratch.path());
-    let discarded = |run: &dyn Fn(StreamSpec) -> io::Result<Option<ChildStatus>>| {
-        let mut spec = StreamSpec::new(
-            [
-                probe.as_str(),
-                "--stderr-text=ERROR: Build option --unwatched_probe has changed, analysis cache would have been discarded.",
-                "--exit-code=2",
-            ]
-            .map(Into::into)
-            .to_vec(),
-            scratch.path().to_path_buf(),
-            EnvPolicy::Inherited { extra: Vec::new() },
-            lifecycle::stream_group(),
-        );
-        spec.stdin = StreamStdin::Null;
-        spec.stdout = StreamOutput::Forward(Box::new(io::sink()));
-        spec.stderr = StreamOutput::Forward(Box::new(io::sink()));
-        let status = run(spec).expect("streams");
-        assert_eq!(status.and_then(|finished| finished.code), Some(2i32));
-        dx_process_core::state_loss::recorded()
-            .iter()
-            .any(|loss| loss.event.detail.contains("--unwatched_probe"))
-    };
-    let launcher = runner();
-    assert!(!discarded(&|spec| launcher.stream_unwatched(spec)));
-    assert!(discarded(&|spec| launcher.stream(spec)));
-}
-
-#[test]
 fn free_disk_bytes_delegates() {
     let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();

@@ -50,13 +50,19 @@ fn require_work_tree(runner: &dyn QueryRunner, workspace: &Path) -> Result<(), P
     }
 }
 
-fn configured_base(workspace: &Path) -> Result<Option<String>, PlanError> {
-    Ok(affected_config(workspace)?.base)
+#[inline]
+#[must_use]
+pub fn base_expected(workspace: &Path) -> bool {
+    shallow_clone(workspace) || matches!(configured_base(workspace), Ok(Some(_)))
 }
 
-fn affected_config(workspace: &Path) -> Result<dx_config::AffectedConfig, PlanError> {
+fn configured_base(workspace: &Path) -> Result<Option<String>, PlanError> {
+    Ok(git_config(workspace)?.base)
+}
+
+fn git_config(workspace: &Path) -> Result<dx_config::GitConfig, PlanError> {
     match dx_config::load(workspace) {
-        Ok(config) => Ok(config.map(|loaded| loaded.affected).unwrap_or_default()),
+        Ok(config) => Ok(config.map(|loaded| loaded.git).unwrap_or_default()),
         Err(problem) => Err(PlanError::Resolve(ResolveError::Config {
             message: problem.to_string(),
         })),
@@ -74,7 +80,7 @@ fn base_branch(runner: &dyn QueryRunner, workspace: &Path) -> Result<String, Pla
         return Err(PlanError::Git(missing_base_shallow_error()));
     }
     Err(PlanError::Git(format!(
-        "dx.toml [affected] base {name:?} does not name a commit"
+        "dx.toml [git] base {name:?} does not name a commit"
     )))
 }
 
@@ -109,7 +115,7 @@ fn default_branch(runner: &dyn QueryRunner, workspace: &Path) -> Result<String, 
 }
 
 #[inline]
-pub fn affected_base(workspace: &Path, runner: &dyn QueryRunner) -> Result<String, PlanError> {
+pub fn base_commit(workspace: &Path, runner: &dyn QueryRunner) -> Result<String, PlanError> {
     require_work_tree(runner, workspace)?;
     named_base(workspace, runner).map(|(_, base)| base)
 }
@@ -185,7 +191,7 @@ mod tests {
         let dir = dev_repo();
         let runner = GitRunner;
         assert!(matches!(
-            affected_base(dir.path(), &runner),
+            base_commit(dir.path(), &runner),
             Err(PlanError::Git(_))
         ));
     }
@@ -219,7 +225,7 @@ mod tests {
     fn missing_default_branch_error_names_the_refs_tried() {
         let dir = dev_repo();
         let runner = GitRunner;
-        let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner) else {
+        let Err(PlanError::Git(message)) = base_commit(dir.path(), &runner) else {
             panic!("expected a git error");
         };
         assert!(message.contains("origin/main"), "{message}");
@@ -230,7 +236,7 @@ mod tests {
         let dir = dev_repo();
         write(dir.path(), ".git/shallow", "").unwrap();
         let runner = GitRunner;
-        let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner) else {
+        let Err(PlanError::Git(message)) = base_commit(dir.path(), &runner) else {
             panic!("expected a git error");
         };
         assert!(message.contains("shallow"), "{message}");
@@ -241,7 +247,7 @@ mod tests {
     fn outside_git_says_so_instead_of_blaming_the_default_branch() {
         let dir = dx_test_scratch::tempdir("dx-plan-");
         let runner = GitRunner;
-        let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner) else {
+        let Err(PlanError::Git(message)) = base_commit(dir.path(), &runner) else {
             panic!("expected a git error");
         };
         assert!(message.contains("not inside a git work tree"), "{message}");
@@ -259,14 +265,14 @@ mod tests {
         let runner = GitRunner;
         let branch = || named_base(root, &runner).map(|(branch, _)| branch);
         assert!(matches!(branch().as_deref(), Ok("main")));
-        write(root, "dx.toml", "[affected]\nbase = \"develop\"\n").unwrap();
+        write(root, "dx.toml", "[git]\nbase = \"develop\"\n").unwrap();
         assert!(matches!(branch().as_deref(), Ok("develop")));
-        write(root, "dx.toml", "[affected]\nbase = \"gone\"\n").unwrap();
+        write(root, "dx.toml", "[git]\nbase = \"gone\"\n").unwrap();
         let Err(PlanError::Git(none_message)) = branch() else {
             panic!("expected a git error");
         };
         assert!(
-            none_message.contains("dx.toml [affected] base \"gone\""),
+            none_message.contains("dx.toml [git] base \"gone\""),
             "{none_message}"
         );
     }

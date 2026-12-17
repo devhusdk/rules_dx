@@ -1,8 +1,7 @@
 use super::support::{aspect, extension, global, impact, packages, repo_effects, repo_global};
 use crate::load_graph::bazelrc::bazelrc_flag_targets;
 use crate::load_graph::impact::BzlImpact;
-use crate::load_graph::implicit::{ImplicitDependencies, implicit_dependencies};
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeSet;
 use dx_test_scratch::write;
 
 #[test]
@@ -64,100 +63,6 @@ fn shared_aspect_core_widens_every_aspect_file_that_loads_it() {
                 &[]
             )
         )]
-    );
-}
-
-#[test]
-fn aspect_closure_labels_are_aspect_tools_but_provider_loads_add_none() {
-    let scratch = dx_test_scratch::tempdir("dx-load-implicit-aspects-");
-    let root = scratch.path();
-    write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
-    write(
-        root,
-        "lint/aspect.bzl",
-        "load(\"//lint:runner.bzl\", \"RUNNER\")\nload(\"//testing:providers.bzl\", \"SubjectInfo\")\n",
-    )
-    .unwrap();
-    write(
-        root,
-        "lint/runner.bzl",
-        "RUNNER = {\"_runner\": attr.label(default = \"//tools:runner\")}\n",
-    )
-    .unwrap();
-    write(
-        root,
-        "testing/providers.bzl",
-        "load(\"//core:canonical.bzl\", \"strip\")\nSubjectInfo = provider(fields = [\"fields\"])\n",
-    )
-    .unwrap();
-    write(
-        root,
-        "testing/defs.bzl",
-        "HARNESS = attr.label(default = \"//tools:harness\")\n",
-    )
-    .unwrap();
-    write(
-        root,
-        "core/canonical.bzl",
-        "def strip(text):\n    return text\n",
-    )
-    .unwrap();
-    assert_eq!(
-        implicit_dependencies(root, &["//lint:aspect.bzl%lint".to_owned()]).unwrap(),
-        ImplicitDependencies {
-            global: BTreeSet::new(),
-            aspect_tools: BTreeMap::from([(
-                "//tools:runner".to_owned(),
-                BTreeSet::from(["//lint:aspect.bzl%lint".to_owned()])
-            )]),
-            settings: BTreeMap::new(),
-        }
-    );
-}
-
-#[test]
-fn bazelrc_aspect_closure_labels_are_global() {
-    let scratch = dx_test_scratch::tempdir("dx-load-implicit-rc-aspects-");
-    let root = scratch.path();
-    write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
-    write(
-        root,
-        ".bazelrc",
-        "build --aspects=//rc:aspect.bzl%rc_aspect\n",
-    )
-    .unwrap();
-    write(
-        root,
-        "rc/aspect.bzl",
-        "load(\"//lint:runner.bzl\", \"RUNNER\")\nRC = attr.label(default = \"//tools:rc\")\n",
-    )
-    .unwrap();
-    write(
-        root,
-        "lint/aspect.bzl",
-        "load(\"//lint:runner.bzl\", \"RUNNER\")\nLINT = attr.label(default = \"//tools:lint\")\n",
-    )
-    .unwrap();
-    write(
-        root,
-        "lint/runner.bzl",
-        "RUNNER = attr.label(default = \"//tools:runner\")\n",
-    )
-    .unwrap();
-    assert_eq!(
-        implicit_dependencies(root, &["//lint:aspect.bzl%lint".to_owned()]).unwrap(),
-        ImplicitDependencies {
-            global: BTreeSet::from([
-                "//rc:aspect.bzl%rc_aspect".to_owned(),
-                "//tools:rc".to_owned(),
-                "//tools:runner".to_owned(),
-            ]),
-            aspect_tools: BTreeMap::from([(
-                "//tools:lint".to_owned(),
-                BTreeSet::from(["//lint:aspect.bzl%lint".to_owned()])
-            )]),
-            settings: BTreeMap::new(),
-        }
     );
 }
 
@@ -237,66 +142,6 @@ fn bazelrc_flag_targets_keep_main_repo_labels() {
             "//.dx:policy".to_owned(),
             "//tools/workspace:clippy.toml".to_owned(),
         ])
-    );
-}
-
-#[test]
-fn build_setting_values_stay_apart_from_global_flag_values() {
-    let scratch = dx_test_scratch::tempdir("dx-load-implicit-settings-");
-    let root = scratch.path();
-    write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
-    write(
-        root,
-        ".bazelrc",
-        "common --@rules_dx//config:workspace=//.dx:policy\nbuild --@demo//cfg:mode //cfg:fast\nbuild --//cfg:shared=//tc:shared\nbuild --extra_toolchains=//tc:all,//tc:shared\nbuild --platforms=@other//:p\n",
-    )
-    .unwrap();
-    assert_eq!(
-        implicit_dependencies(root, &[]).unwrap(),
-        ImplicitDependencies {
-            global: BTreeSet::from(["//tc:all".to_owned(), "//tc:shared".to_owned()]),
-            aspect_tools: BTreeMap::new(),
-            settings: BTreeMap::from([
-                (
-                    "//.dx:policy".to_owned(),
-                    BTreeSet::from(["@rules_dx//config:workspace".to_owned()]),
-                ),
-                (
-                    "//cfg:fast".to_owned(),
-                    BTreeSet::from(["//cfg:mode".to_owned()]),
-                ),
-            ]),
-        }
-    );
-}
-
-#[test]
-fn propagated_and_aliased_flags_name_build_settings() {
-    let scratch = dx_test_scratch::tempdir("dx-load-implicit-propagated-");
-    let root = scratch.path();
-    write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
-    write(
-        root,
-        ".bazelrc",
-        "common --experimental_propagate_custom_flag=@demo//cfg:toolchains\nbuild --mode=//cfg:fast\nbuild --flag_alias=mode=//cfg:mode\nbuild --host_platform=//cfg:host\n",
-    )
-    .unwrap();
-    assert_eq!(
-        implicit_dependencies(root, &[]).unwrap(),
-        ImplicitDependencies {
-            global: BTreeSet::from(["//cfg:host".to_owned()]),
-            aspect_tools: BTreeMap::new(),
-            settings: BTreeMap::from([
-                (
-                    "//cfg:fast".to_owned(),
-                    BTreeSet::from(["//cfg:mode".to_owned()]),
-                ),
-                (
-                    "//cfg:toolchains".to_owned(),
-                    BTreeSet::from(["//cfg:toolchains".to_owned()]),
-                ),
-            ]),
-        }
     );
 }
 

@@ -1,36 +1,14 @@
+use super::RuleGraph;
 use super::records::is_test_kind;
-use super::scope::Scopes;
-use super::{Reached, RuleGraph};
-use crate::args::{TagFilter, takes_coverage};
 use std::collections::HashSet;
 
 impl RuleGraph {
     #[must_use]
     #[inline]
-    pub fn admits_any(&self, tests: &[String], filter: &TagFilter) -> bool {
-        tests.iter().any(|test| {
-            self.test_tags
-                .get(test)
-                .is_none_or(|tags| filter.admits(tags))
-        })
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn affected_tests<'a>(
-        &'a self,
-        seeds: impl Into<Scopes<'a>>,
-        rules: &[String],
-    ) -> Vec<String> {
-        let seeds = seeds.into();
-        let reached = self.reach(seeds);
-        self.collect_tests(rules, Some(&Reached { reached, seeds }))
-    }
-
-    fn collect_tests(&self, rules: &[String], reached: Option<&Reached<'_>>) -> Vec<String> {
+    pub fn tests_of(&self, rules: &[String]) -> Vec<String> {
         let mut tests: Vec<String> = rules
             .iter()
-            .flat_map(|rule| self.expand_tests(rule, reached, &mut Vec::new()))
+            .flat_map(|rule| self.expand_tests(rule, &mut Vec::new()))
             .map(str::to_owned)
             .collect();
         tests.sort();
@@ -45,22 +23,7 @@ impl RuleGraph {
         tests
     }
 
-    #[must_use]
-    #[inline]
-    pub fn coverage_split(&self, tests: &[String]) -> (Vec<String>, Vec<String>) {
-        tests.iter().cloned().partition(|test| {
-            self.test_tags
-                .get(test)
-                .is_none_or(|tags| takes_coverage(tags))
-        })
-    }
-
-    fn expand_tests<'a>(
-        &'a self,
-        rule: &'a str,
-        reached: Option<&Reached<'_>>,
-        stack: &mut Vec<&'a str>,
-    ) -> Vec<&'a str> {
+    fn expand_tests<'a>(&'a self, rule: &'a str, stack: &mut Vec<&'a str>) -> Vec<&'a str> {
         let Some(kind) = self.kinds.get(rule) else {
             return Vec::new();
         };
@@ -71,14 +34,10 @@ impl RuleGraph {
             return Vec::new();
         }
         stack.push(rule);
-        let reached = reached.filter(|reached| !reached.seeds.contains(rule));
         let suite_tags = self.filter_tags.get(rule).map_or(&[][..], Vec::as_slice);
         let mut tests = Vec::new();
-        let members = self.inputs.get(rule).into_iter().flatten();
-        for member in members
-            .filter(|member| reached.is_none_or(|reached| reached.reached.contains(&***member)))
-        {
-            for test in self.expand_tests(member, reached, stack) {
+        for member in self.inputs.get(rule).into_iter().flatten() {
+            for test in self.expand_tests(member, stack) {
                 let tags = self.filter_tags.get(test).map_or(&[][..], Vec::as_slice);
                 if suite_admits(suite_tags, tags) {
                     tests.push(test);
@@ -87,12 +46,6 @@ impl RuleGraph {
         }
         let _unused = stack.pop();
         tests
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn tests_of(&self, rules: &[String]) -> Vec<String> {
-        self.collect_tests(rules, None)
     }
 }
 

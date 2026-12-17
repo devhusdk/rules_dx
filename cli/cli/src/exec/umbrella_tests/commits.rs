@@ -7,10 +7,8 @@ use crate::exec::test_support::events_of_kind;
 use crate::exec::test_support::json_events;
 use alloc::collections::BTreeMap;
 use dx_exec_core::common::PhaseKind;
-use dx_plan::args::AffectedHandoff;
 use dx_plan::args::Command;
 use dx_plan::args::Invocation;
-use dx_plan::plan::GENERATE_ENV_SCOPE;
 use dx_plan::reports;
 use dx_process::ChildStatus;
 use dx_process::Runner;
@@ -63,29 +61,11 @@ fn check_with_failing_lint(name: &str, words: &[&str]) -> (Harness, i32, String,
     (harness, code, out, err)
 }
 
-#[test]
-fn check_affected_hints_name_dx_check_apply_with_paths() {
-    let harness = Harness::umbrella_findings("umbrella-affected-hint");
-    harness.write_source("test/BUILD.bazel", "");
-    let mut inv = umbrella_invocation(&harness, &["check", "--affected", "--output=text"]);
-    inv.affected = false;
-    inv.targets = vec!["//test:corpus".to_owned(), "//test:other".to_owned()];
-    inv.affected_handoff = Some(AffectedHandoff {
-        format: vec!["//test:corpus".to_owned()],
-        generate: vec!["//test/...".to_owned()],
-        lint: vec!["//test:corpus".to_owned()],
-        typecheck: vec!["//test:corpus".to_owned(), "//test:other".to_owned()],
-        ..Default::default()
-    });
-    let (code, out, err) = harness.execute_with(&inv, &harness.runner());
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(
-        err.contains("file(s) need changes. Apply them with: dx check --apply <paths>\n"),
-        "{err}"
-    );
-    for stale in ["dx format --apply", "dx lint --apply", "//test:"] {
-        assert!(!err.contains(stale), "{stale}: {err}");
-    }
+fn script_base(harness: &Harness, base: &str) {
+    harness.query.script_checkout_git(0, "true\n");
+    harness.query.script_git(0, "origin/main\n");
+    harness.query.script_git(0, &format!("{base}\n"));
+    harness.query.script_git(0, &format!("{base}\n"));
 }
 
 fn commits_harness(name: &str, config: &str, subject: &str) -> (Harness, Invocation) {
@@ -98,21 +78,13 @@ fn commits_harness(name: &str, config: &str, subject: &str) -> (Harness, Invocat
     harness.write_source("dx.toml", config);
     drop(git(&["add", "dx.toml"]));
     drop(git(&["commit", "-q", "-m", subject]));
-    let mut inv = umbrella_invocation(&harness, &["check", "--affected", "--output=text"]);
-    inv.affected = false;
-    inv.targets = vec!["//test:corpus".to_owned()];
-    inv.affected_handoff = Some(AffectedHandoff {
-        base: Some(base),
-        format: inv.targets.clone(),
-        generate: vec!["//test/...".to_owned()],
-        lint: inv.targets.clone(),
-        ..Default::default()
-    });
+    script_base(&harness, &base);
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=text"]);
     (harness, inv)
 }
 
 #[test]
-fn check_affected_reports_a_commit_that_is_not_conventional() {
+fn check_reports_a_commit_that_is_not_conventional() {
     let (harness, inv) = commits_harness("umbrella-commits-bad", COMMITS_ON, "update stuff");
     harness.write_source("test/BUILD.bazel", "");
     let (code, out, err) = harness.execute_with(&inv, &harness.runner());
@@ -124,7 +96,7 @@ fn check_affected_reports_a_commit_that_is_not_conventional() {
 }
 
 #[test]
-fn check_affected_accepts_conventional_commits() {
+fn check_accepts_conventional_commits() {
     let (harness, inv) = commits_harness("umbrella-commits-good", COMMITS_ON, "fix: update stuff");
     harness.write_source("test/BUILD.bazel", "");
     let (code, out, err) = harness.execute_with(&inv, &harness.runner());
@@ -133,12 +105,50 @@ fn check_affected_accepts_conventional_commits() {
 }
 
 #[test]
-fn check_affected_skips_the_commits_phase_without_the_key() {
+fn check_skips_the_commits_phase_without_the_key() {
     let (harness, inv) = commits_harness("umbrella-commits-off", "", "update stuff");
     harness.write_source("test/BUILD.bazel", "");
     let (code, out, err) = harness.execute_with(&inv, &harness.runner());
     assert_eq!(code, 0i32, "{out}{err}");
     assert!(!err.contains("conventional"), "{err}");
+}
+
+fn unscripted_base_harness(name: &str, config: &str) -> (Harness, Invocation) {
+    let harness = Harness::umbrella_clean(name);
+    let root = harness.workspace.clone();
+    dx_test_git::init_main(&root, &root);
+    drop(dx_test_git::git_ok(
+        &root,
+        &root,
+        &["commit", "-q", "--allow-empty", "-m", "update stuff"],
+    ));
+    harness.write_source("dx.toml", config);
+    harness.write_source("test/BUILD.bazel", "");
+    harness.query.script_checkout_git(0, "true\n");
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=text"]);
+    (harness, inv)
+}
+
+#[test]
+fn check_fails_when_the_configured_base_is_not_in_history() {
+    let config = format!("{COMMITS_ON}[git]\nbase = \"gone\"\n");
+    let (harness, inv) = unscripted_base_harness("umbrella-commits-gone", &config);
+    let (code, out, err) = harness.execute_with(&inv, &harness.runner());
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        err.contains(
+            "dx: commits: dx.toml [git] base \"gone\" does not name a commit (commits_unavailable)\n"
+        ),
+        "{err}"
+    );
+}
+
+#[test]
+fn check_skips_commits_without_a_configured_base_or_merge_base() {
+    let (harness, inv) = unscripted_base_harness("umbrella-commits-no-base", COMMITS_ON);
+    let (code, out, err) = harness.execute_with(&inv, &harness.runner());
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(!err.contains("commits"), "{err}");
 }
 
 fn patches_harness(name: &str, version: &str, output: &str) -> (Harness, Invocation) {
@@ -153,22 +163,16 @@ fn patches_harness(name: &str, version: &str, output: &str) -> (Harness, Invocat
     let base = git(&["rev-parse", "HEAD"]);
     harness.write_source("MODULE.bazel", &PATCHED_MODULE.replace("1.0.0", version));
     drop(git(&["commit", "-q", "-am", "bump m"]));
-    let mut inv = umbrella_invocation(&harness, &["check", "--affected", output]);
-    inv.affected = false;
-    inv.targets = vec!["//test:corpus".to_owned()];
-    inv.affected_handoff = Some(AffectedHandoff {
-        base: Some(base),
-        format: inv.targets.clone(),
-        generate: vec!["//test/...".to_owned()],
-        lint: inv.targets.clone(),
-        ..Default::default()
-    });
+    harness.query.script_git(0, "");
+    harness.query.script_git(0, "");
+    script_base(&harness, &base);
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", output]);
     harness.write_source("test/BUILD.bazel", "");
     (harness, inv)
 }
 
 #[test]
-fn check_affected_flags_a_patch_whose_fix_is_in_the_bumped_version() {
+fn check_flags_a_patch_whose_fix_is_in_the_bumped_version() {
     let released = "{\"patches/m/a.patch\": [\"v1.1.0\"]}";
     let (harness, inv) = patches_harness("umbrella-patch-released", "1.1.0", "--output=text");
     let runner = Upstream {
@@ -206,7 +210,7 @@ fn check_affected_flags_a_patch_whose_fix_is_in_the_bumped_version() {
 }
 
 #[test]
-fn check_affected_warns_when_the_upstream_check_cannot_run() {
+fn check_warns_when_the_upstream_check_cannot_run() {
     let (harness, inv) = patches_harness("umbrella-patch-broken", "1.1.0", "--output=text");
     let runner = Upstream {
         inner: harness.runner(),
@@ -221,69 +225,6 @@ fn check_affected_warns_when_the_upstream_check_cannot_run() {
         ),
         "{err}"
     );
-}
-
-#[test]
-fn check_affected_generate_runs_on_affected_packages() {
-    let harness = Harness::umbrella_clean("umbrella-affected-generate");
-    harness.write_source("test/BUILD.bazel", "");
-    let mut inv = umbrella_invocation(&harness, &["check", "--affected", "--output=text"]);
-    inv.affected = false;
-    inv.targets = vec!["//test:corpus".to_owned(), "//test:other".to_owned()];
-    inv.affected_handoff = Some(AffectedHandoff {
-        format: vec!["//test:corpus".to_owned()],
-        generate: vec!["//test/...".to_owned()],
-        lint: vec!["//test:corpus".to_owned()],
-        typecheck: vec!["//test:corpus".to_owned(), "//test:other".to_owned()],
-        ..Default::default()
-    });
-    let (code, out, err) = harness.execute_with(&inv, &harness.runner());
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert!(out.contains("Running generate for //test/..."), "{out}");
-    assert!(!out.contains("Running generate for //..."), "{out}");
-    let scopes: Vec<String> = harness
-        .seen_env
-        .borrow()
-        .iter()
-        .flatten()
-        .filter(|&entry| {
-            let key = &entry.0;
-            key == GENERATE_ENV_SCOPE
-        })
-        .map(|entry| {
-            let value = &entry.1;
-            value.clone()
-        })
-        .collect();
-    assert_eq!(
-        scopes,
-        vec![r#"[{"dirs":["test"],"element":"//test/..."}]"#.to_owned()],
-        "{out}"
-    );
-}
-
-#[test]
-fn check_affected_skips_format_and_lint_when_their_scope_is_empty() {
-    let harness = Harness::umbrella_clean("umbrella-affected-empty-lint");
-    harness.write_source("test/BUILD.bazel", "");
-    let mut inv = umbrella_invocation(&harness, &["check", "--affected", "--output=text"]);
-    inv.affected = false;
-    inv.targets = vec!["//test:corpus".to_owned()];
-    inv.affected_handoff = Some(AffectedHandoff {
-        generate: vec!["//test/...".to_owned()],
-        typecheck: vec!["//test:corpus".to_owned()],
-        ..Default::default()
-    });
-    let (code, out, err) = harness.execute_with(&inv, &harness.runner());
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert_eq!(out.matches("no affected targets\n").count(), 2, "{out}");
-    assert!(
-        out.contains("Running typecheck analysis for //test:corpus"),
-        "{out}"
-    );
-    for skipped in ["Running format analysis", "Running lint analysis", "//..."] {
-        assert!(!out.contains(skipped), "{skipped}: {out}");
-    }
 }
 
 #[test]

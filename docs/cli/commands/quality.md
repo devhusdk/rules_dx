@@ -17,9 +17,9 @@ dx format --apply //cli/...
 ## Usage
 
 ```text
-dx lint [--apply] [--diff] [--unsafe] [--online] [--platforms <host,...>] [--breaking-against[=REF]] [--here] [--affected [--lint-scope direct|closure]] [scope ...] [-- bazel-options ...]
-dx typecheck [--apply] [--diff] [--unsafe] [--here] [--affected] [scope ...] [-- bazel-options ...]
-dx format [--apply] [--diff] [--unsafe] [--here] [--affected] [scope ...] [-- bazel-options ...]
+dx lint [--apply] [--diff] [--unsafe] [--online] [--platforms <host,...>] [--breaking-against[=REF]] [--here] [scope ...] [-- bazel-options ...]
+dx typecheck [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]
+dx format [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
@@ -38,8 +38,6 @@ dx format [--apply] [--diff] [--unsafe] [--here] [--affected] [scope ...] [-- ba
 | `--include-edits` | Add `source_digest` and full `edits` to JSON `change` events. Needs `--output json`, else exit `2`. |
 | `--max-findings <n>` | Print at most `n` `diagnostic` events per tool in JSON output. Default `50`; `0` prints all. Needs `--output json`, else exit `2`. A `findings_truncated` notice says how many were left out, and `command_finished` carries `findings.omitted`, `findings.by_tool` and `findings.by_rule` with exact counts. |
 | `--here` | Scope to the current directory tree. |
-| `--affected` | Scope to targets your changes reach. A changed file no target uses selects nothing. `format` takes only the targets that read a changed file. `lint` adds the targets that depend on them directly. It adds every target that depends on them with `--lint-scope closure` or when a dependency version changes. With none, prints `no affected targets` and exits `0`. With `--diff`, the line goes to stderr and stdout stays empty. |
-| `--lint-scope direct\|closure` | `lint` only. With `--affected`: add the direct dependents (`direct`, the default) or every dependent (`closure`). Without `--affected`, exit `2`. |
 | `--workspace <dir>` | Use this workspace dir. |
 | `-q, --quiet` | Hide summaries. Findings and failures still print. |
 | `-v, --verbose` | Show more logs. |
@@ -48,7 +46,7 @@ dx format [--apply] [--diff] [--unsafe] [--here] [--affected] [scope ...] [-- ba
 
 ## Scopes
 
-No scope means `//...`, every target in the workspace. A Bazel target is one buildable unit, such as a library or a test. Pass Bazel labels such as `//cli:dx` or patterns such as `//cli/...`, or workspace-relative files and dirs. `--here` cannot be combined with explicit scopes or with `--affected`. `--affected` with scopes keeps only the affected targets inside them. When every scope is a file or directory, findings and fixes are limited to those paths; the rest of the owning target is checked but neither reported nor rewritten. A `clippy.toml` scope stands for its package. A file that a `.bazelrc` flag names, or one that reaches such a target, is checked through its owning targets only, and dx prints a `next:` line telling you to run `dx check` to re-check everything that reads it. With `--output=json` the same message is an info `notice` with code `config_readers_unchecked`. `--apply` writes only to the given paths. A label or pattern among the scopes reports its whole target. With `--affected`, `--apply` writes only the changed files and the `BUILD` file of each one's package. A fix to any other file is refused as `outside_scope`. Targets that do not fit the target platform are skipped, even when named. See [Scope defaults](scope-defaults.md).
+No scope means `//...`, every target in the workspace. A Bazel target is one buildable unit, such as a library or a test. Pass Bazel labels such as `//cli:dx` or patterns such as `//cli/...`, or workspace-relative files and dirs. `--here` cannot be combined with explicit scopes. When every scope is a file or directory, findings and fixes are limited to those paths; the rest of the owning target is checked but neither reported nor rewritten. A `clippy.toml` scope stands for its package. A file that a `.bazelrc` flag names, or one that reaches such a target, is checked through its owning targets only, and dx prints a `next:` line telling you to run `dx check` to re-check everything that reads it. With `--output=json` the same message is an info `notice` with code `config_readers_unchecked`. `--apply` writes only to the given paths. A label or pattern among the scopes reports its whole target. Targets that do not fit the target platform are skipped, even when named. See [Scope defaults](scope-defaults.md).
 
 ## Bazel options
 

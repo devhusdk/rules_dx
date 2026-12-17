@@ -101,7 +101,7 @@ fn the_guard_tips_but_never_blocks_in_the_main_checkout() {
         "git commit -m x",
         "git checkout x",
         "bazel build //x",
-        "tools/dx test --affected",
+        "tools/dx test //x",
     ] {
         assert_eq!(specific(&input(&fixture.main, command)), tip, "{command}");
         assert_eq!(specific(&input(&added.path, command)), None, "{command}");
@@ -109,7 +109,7 @@ fn the_guard_tips_but_never_blocks_in_the_main_checkout() {
     for command in ["git status", "ls", "tools/dx worktree list"] {
         assert_eq!(specific(&input(&fixture.main, command)), None, "{command}");
     }
-    let mut cursor = input(&fixture.main, "tools/dx test --affected");
+    let mut cursor = input(&fixture.main, "tools/dx test //x");
     cursor["cursor_version"] = serde_json::json!("1");
     let merged = specific(&cursor).expect("rewrite");
     assert_eq!(
@@ -120,7 +120,7 @@ fn the_guard_tips_but_never_blocks_in_the_main_checkout() {
         merged
             .pointer("/updatedInput/command")
             .and_then(serde_json::Value::as_str)
-            .is_some_and(|command| command.ends_with("\ntools/dx test --affected")),
+            .is_some_and(|command| command.ends_with("\ntools/dx test //x")),
         "{merged}"
     );
     let edit = serde_json::json!({

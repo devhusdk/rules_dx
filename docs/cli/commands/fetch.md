@@ -14,7 +14,7 @@ A *target* is one thing Bazel can build or test. A *repository* is a dependency 
 ## Usage
 
 ```text
-dx fetch [--vendor[=DIR]] [--here] [--affected] [--debug|--release] [scope ...] [-- bazel-options ...]
+dx fetch [--vendor[=DIR]] [--here] [--debug|--release] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
@@ -23,7 +23,6 @@ dx fetch [--vendor[=DIR]] [--here] [--affected] [--debug|--release] [scope ...] 
 | --- | --- |
 | `--vendor[=DIR]` | Run `bazel vendor` into `DIR` instead of `bazel fetch`. Default `vendor_src`. |
 | `--here` | Use the current directory tree. |
-| `--affected` | Only targets affected by changes since the last run of the same command (for CI PR jobs). |
 | `--debug` | Fetch for the `dx_build_debug` build mode. |
 | `--release` | Fetch for the `dx_build_release` build mode. No flag uses `dx_build_dev`. |
 | `-o, --output text\|json` | Choose the output format. |
@@ -37,7 +36,7 @@ To build from a vendor directory, add `common --vendor_dir=vendor_src` to `.baze
 
 No scope means `//...`. Pass labels, patterns, files, or directories. A file fetches for its owning targets.
 
-`--here` does not combine with scopes or `--affected`. With scopes, `--affected` keeps only the affected targets inside them. See [Scope defaults](scope-defaults.md).
+`--here` does not combine with scopes. See [Scope defaults](scope-defaults.md).
 
 Args after `--` go to Bazel. Bazel startup options after `--` exit `2`.
 

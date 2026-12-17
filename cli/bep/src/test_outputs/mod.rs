@@ -152,35 +152,17 @@ pub fn configured_test(event: &BuildEvent) -> Option<&str> {
         .then_some(target.label.as_str())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Finished {
-    Failed,
-    Flaky,
-    Passed,
-}
-
 #[must_use]
 #[inline]
-pub fn finished_test(event: &BuildEvent) -> Option<(&str, Finished)> {
+pub fn finished_test(event: &BuildEvent) -> Option<(&str, bool)> {
     let Id::TestSummary(ref summary) = *event.id.as_ref()?.id.as_ref()? else {
         return None;
     };
-    let status = event
-        .payload
-        .as_ref()
-        .map_or(TestStatus::NoStatus, |payload| {
-            if let Payload::TestSummary(ref body) = *payload {
-                body.overall_status()
-            } else {
-                TestStatus::NoStatus
-            }
-        });
-    let finished = match status {
-        TestStatus::Passed => Finished::Passed,
-        TestStatus::Flaky => Finished::Flaky,
-        _ => Finished::Failed,
-    };
-    Some((summary.label.as_str(), finished))
+    let passed = event.payload.as_ref().is_some_and(|payload| {
+        matches!(*payload, Payload::TestSummary(ref body)
+            if matches!(body.overall_status(), TestStatus::Passed | TestStatus::Flaky))
+    });
+    Some((summary.label.as_str(), passed))
 }
 
 #[inline]

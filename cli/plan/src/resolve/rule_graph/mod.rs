@@ -2,13 +2,11 @@ use crate::resolve::QueryFailure;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use dx_process::SettinglessVerb;
-use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 mod load;
 mod ownership;
-mod package_groups;
 mod reach;
 mod records;
 mod rule_selection;
@@ -20,16 +18,12 @@ mod tests;
 mod unfetched;
 mod unloaded;
 
-pub use package_groups::package_group_digests;
-pub use reach::Chain;
 pub(crate) use records::compact;
-pub use scope::Scopes;
-pub(crate) use scope::{apparent_repo_matches, is_pattern};
+pub(crate) use scope::is_pattern;
 pub(crate) use splice::{reached_packages, record_names, splice};
 pub use unfetched::GraphTiming;
 pub(crate) use unfetched::{
     Completed, DanglingRepos, ModuleReads, ON_DISK, complete, fetch_stale, host_fetch_argv,
-    mapping_command,
 };
 pub(crate) use unloaded::package_errors;
 
@@ -43,57 +37,25 @@ const MAIN_EXPRESSION: &str = "kind('rule', //...)";
 
 const MAIN_ROOT_EXPRESSION: &str = "kind('rule', //... + @dx_prebuilt//...)";
 
-const SOURCE_EDGES: [&str; 5] = [
-    "aspect_hints",
-    "beam",
-    "crate",
-    "dx_tfm_variants",
-    "upstream",
-];
-
-const FORWARDING_KINDS: [&str; 2] = ["filegroup", "genrule"];
-
-const UNCHECKED_KINDS: [&str; 5] = [
-    "filegroup",
-    "genquery",
-    "genrule",
-    "starlark_doc_extract",
-    "test_suite",
-];
-
-pub const QUERY_FLAGS: [&str; 10] = [
+pub const QUERY_FLAGS: [&str; 9] = [
     "--keep_going",
     "--repository_disable_download",
     "--output=streamed_jsonproto",
-    "--proto:output_rule_attrs=aspect_hints,beam,crate,dx_tfm_variants,generator_name,size,tags,upstream,$default_tsconfig,$driver,$erlang_driver,$error_prone_config,$lua_filter,$perl_driver,$php_driver,$pwsh_script,$ruby_driver,$selene_std,$taplo_lint_schema,$warts,$warts_scala2,$warts_scala3",
+    "--proto:output_rule_attrs=size,tags,upstream,$default_tsconfig,$driver,$erlang_driver,$error_prone_config,$lua_filter,$perl_driver,$php_driver,$pwsh_script,$ruby_driver,$selene_std,$taplo_lint_schema,$warts,$warts_scala2,$warts_scala3",
     "--noproto:default_values",
     "--noproto:locations",
     "--noproto:instantiation_stack",
     "--proto:rule_classes",
-    "--proto:include_synthetic_attribute_hash",
     "--",
 ];
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RuleDigests {
-    pub digests: BTreeMap<String, String>,
-    pub toolchains: BTreeSet<String>,
-    pub package_groups: Option<BTreeMap<String, String>>,
-}
 
 #[derive(Debug)]
 pub struct RuleGraph {
     aspect_only: HashMap<String, Vec<Arc<str>>>,
-    digests: HashMap<String, String>,
     filter_tags: HashMap<String, Vec<String>>,
-    generators: HashMap<String, String>,
     inputs: BTreeMap<String, Vec<Arc<str>>>,
     kinds: HashMap<String, String>,
     manual: HashSet<String>,
-    opt_in: HashSet<String>,
-    release: HashSet<String>,
-    source_readers: HashMap<String, Vec<String>>,
-    test_tags: HashMap<String, Vec<String>>,
     unloaded: Option<Unloaded>,
     upstreams: HashMap<String, Vec<String>>,
     users: HashMap<String, Vec<Arc<str>>>,
@@ -106,11 +68,6 @@ struct Unloaded {
     packages: BTreeSet<String>,
 }
 
-struct Reached<'a> {
-    reached: HashSet<&'a str>,
-    seeds: Scopes<'a>,
-}
-
 struct Kind {
     class: String,
     size: Option<String>,
@@ -120,16 +77,11 @@ struct Kind {
 
 struct Record {
     aspect_only: Vec<Arc<str>>,
-    digest: Option<String>,
-    generator: Option<String>,
     inputs: Vec<Arc<str>>,
     kind: Option<Kind>,
     manual: bool,
     name: String,
-    opt_in: bool,
     produced: Vec<String>,
-    reads: Vec<String>,
-    release: bool,
     upstream: Vec<String>,
 }
 

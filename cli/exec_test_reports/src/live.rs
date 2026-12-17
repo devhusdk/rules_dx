@@ -7,8 +7,7 @@ use core::fmt::Write as _;
 use core::mem;
 use core::time::Duration;
 use dx_bep::{
-    BepError, Finished, OutputLocations, TestEventScan, complete_events, configured_test,
-    finished_test,
+    BepError, OutputLocations, TestEventScan, complete_events, configured_test, finished_test,
 };
 use std::fs::File;
 use std::io;
@@ -44,11 +43,9 @@ pub struct LiveTests<'input> {
     closed: bool,
     failed: BTreeSet<String>,
     finished: BTreeSet<String>,
-    flaky: BTreeSet<String>,
     number: u64,
     offset: u64,
     output: OutputMode,
-    passed: BTreeSet<String>,
     progress_at: Instant,
     read_at: Option<Instant>,
     // None after a malformed test event: no more outcomes stream, as a
@@ -113,8 +110,6 @@ impl<'input> LiveTests<'input> {
             tests: BTreeSet::new(),
             finished: BTreeSet::new(),
             failed: BTreeSet::new(),
-            flaky: BTreeSet::new(),
-            passed: BTreeSet::new(),
             unsent: BTreeSet::new(),
             streamed: Streamed::default(),
             closed: false,
@@ -190,8 +185,6 @@ impl<'input> LiveTests<'input> {
             self.tests.clear();
             self.finished.clear();
             self.failed.clear();
-            self.flaky.clear();
-            self.passed.clear();
             self.unsent.clear();
         }
         if file.seek(SeekFrom::Start(self.read_end())).is_err()
@@ -216,13 +209,10 @@ impl<'input> LiveTests<'input> {
             if let Some(label) = configured_test(&event) {
                 let _new_test = self.tests.insert(label.to_owned());
             }
-            if let Some((label, finished)) = finished_test(&event) {
-                let verdicts = match finished {
-                    Finished::Failed => &mut self.failed,
-                    Finished::Flaky => &mut self.flaky,
-                    Finished::Passed => &mut self.passed,
-                };
-                let _new_verdict = verdicts.insert(label.to_owned());
+            if let Some((label, passed)) = finished_test(&event) {
+                if !passed {
+                    let _new_failure = self.failed.insert(label.to_owned());
+                }
                 let _new_finish = self.finished.insert(label.to_owned());
                 let _new_unsent = self.unsent.insert(label.to_owned());
             }
@@ -288,21 +278,6 @@ impl<'input> LiveTests<'input> {
     #[inline]
     pub fn streamed(self) -> Streamed {
         self.streamed
-    }
-
-    #[inline]
-    pub fn settle(&mut self) {
-        drop(self.read());
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn passed(&self) -> BTreeSet<String> {
-        self.passed
-            .iter()
-            .filter(|label| !self.failed.contains(*label) && !self.flaky.contains(*label))
-            .cloned()
-            .collect()
     }
 }
 

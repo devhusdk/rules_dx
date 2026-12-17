@@ -39,18 +39,6 @@ pub fn stamp_options(options: &[String]) -> Vec<String> {
         .collect()
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct AffectedHandoff {
-    pub base: Option<String>,
-    pub coverage_tests: Vec<String>,
-    pub format: Vec<String>,
-    pub generate: Vec<String>,
-    pub lint: Vec<String>,
-    pub tests: Vec<String>,
-    pub typecheck: Vec<String>,
-    pub writable: Option<Vec<String>>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportRequest {
     pub destination: String,
@@ -86,15 +74,9 @@ pub struct CommonOptions {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HintScope {
-    Affected,
-    Targets(Vec<String>),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UmbrellaOrigin {
     pub command: Command,
-    pub scope: HintScope,
+    pub targets: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,19 +113,13 @@ pub struct UmbrellaRequest {
     pub bazel_options: Vec<String>,
     pub bazel_startup_options: Vec<String>,
     pub command: Command,
-    pub commits_base: Option<String>,
     pub common: CommonOptions,
     pub coverage: Option<Box<Invocation>>,
     pub fail_on: Threshold,
-    pub format_targets: Vec<String>,
     pub generate_bazel_options: Vec<String>,
-    pub generate_targets: Vec<String>,
-    pub lint_targets: Vec<String>,
     pub mode: OperationMode,
-    pub scope: HintScope,
     pub targets: Vec<String>,
     pub test: Option<Box<Invocation>>,
-    pub typecheck_targets: Vec<String>,
     pub unsafe_fixes: bool,
     pub workspace: Option<String>,
     pub writable: Option<Vec<String>>,
@@ -233,7 +209,7 @@ impl UmbrellaRequest {
     ) -> GenerateRequest {
         GenerateRequest {
             mode,
-            targets: self.generate_targets.clone(),
+            targets: self.targets.clone(),
             bazel_options: self.generate_bazel_options.clone(),
             bazel_startup_options: self.bazel_startup_options.clone(),
             workspace: self.workspace.clone(),
@@ -250,7 +226,7 @@ impl UmbrellaRequest {
     fn origin(&self) -> UmbrellaOrigin {
         UmbrellaOrigin {
             command: self.command,
-            scope: self.scope.clone(),
+            targets: self.targets.clone(),
         }
     }
 
@@ -284,13 +260,7 @@ impl UmbrellaRequest {
         Ok(QualityRequest {
             command: phase,
             mode,
-            targets: if phase == Command::Format {
-                self.format_targets.clone()
-            } else if phase == Command::Lint {
-                self.lint_targets.clone()
-            } else {
-                self.typecheck_targets.clone()
-            },
+            targets: self.targets.clone(),
             bazel_options: self.bazel_options.clone(),
             bazel_startup_options: self.bazel_startup_options.clone(),
             workspace: self.workspace.clone(),
@@ -302,23 +272,6 @@ impl UmbrellaRequest {
             online: false,
             writable: self.writable.clone(),
         })
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn selects_nothing(&self, phase: Command) -> bool {
-        let targets = if phase == Command::Format {
-            &self.format_targets
-        } else if phase == Command::Lint {
-            &self.lint_targets
-        } else if phase == Command::Typecheck {
-            &self.typecheck_targets
-        } else if phase == Command::Generate {
-            &self.generate_targets
-        } else {
-            return false;
-        };
-        self.scope == HintScope::Affected && targets.is_empty()
     }
 
     #[must_use]
@@ -343,8 +296,6 @@ pub struct Invocation {
     pub accept: Vec<String>,
     pub accept_license: Vec<String>,
     pub add_missing: bool,
-    pub affected: bool,
-    pub affected_handoff: Option<AffectedHandoff>,
     pub agent: bool,
     pub agents: Vec<Agent>,
     pub allow_major: bool,
@@ -381,7 +332,6 @@ pub struct Invocation {
     pub host: Option<String>,
     pub include_edits: bool,
     pub jobs: Option<u16>,
-    pub lint_closure: bool,
     pub max_findings: Option<u32>,
     pub max_prs: Option<u16>,
     pub min_age: Option<u32>,
@@ -558,14 +508,8 @@ impl Invocation {
             bazel_startup_options: self.bazel_startup_options.clone(),
             workspace: self.workspace.clone(),
             common: self.common_options(),
-            writable: self.writable(),
+            writable: None,
         })
-    }
-
-    #[must_use]
-    #[inline]
-    pub const fn is_affected_plan(&self) -> bool {
-        self.affected_handoff.is_some()
     }
 
     #[must_use]
@@ -605,7 +549,7 @@ impl Invocation {
             platforms: self.platforms.clone(),
             unsafe_fixes: self.unsafe_fixes,
             online: self.online,
-            writable: self.writable(),
+            writable: None,
         })
     }
 
@@ -621,16 +565,6 @@ impl Invocation {
     #[inline]
     pub fn raw_bazel_options(&self) -> &[String] {
         &self.bazel_options
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn started_mode(&self) -> &'static str {
-        if self.command.supports_apply() && !self.applies() {
-            "check"
-        } else {
-            "default"
-        }
     }
 
     fn test_phase(
@@ -653,7 +587,6 @@ impl Invocation {
         phase.coverage = false;
         phase.targets = tests.to_vec();
         phase.bazel_options = bazel_options;
-        phase.affected_handoff = None;
         Some(Box::new(phase))
     }
 
@@ -671,55 +604,30 @@ impl Invocation {
                 self.command.name()
             )));
         }
-        let affected = self.is_affected_plan();
-        let (test, coverage) = match self.affected_handoff.as_ref() {
-            Some(handoff) if !self.applies() => (
+        let test_options = if self.coverage {
+            super::require_tags(&self.bazel_options, &super::COVERAGE_EXCLUDED_TAGS)
+        } else {
+            None
+        };
+        let (test, coverage) = if self.applies() || self.targets != ["//..."] {
+            (None, None)
+        } else if let Some(test_options) = test_options {
+            (
                 self.test_phase(
                     Command::Test,
-                    &handoff.tests,
+                    &self.targets,
                     self.test_reports(),
-                    self.bazel_options.clone(),
+                    test_options,
                 ),
                 self.test_phase(
                     Command::Coverage,
-                    &handoff.coverage_tests,
+                    &self.targets,
                     self.coverage_reports(),
                     self.coverage_options(),
                 ),
-            ),
-            None if !self.applies() && self.targets == ["//..."] && self.coverage => {
-                super::require_tags(&self.bazel_options, &super::COVERAGE_EXCLUDED_TAGS)
-                    .map_or_else(
-                        || {
-                            (
-                                self.test_phase(
-                                    Command::Test,
-                                    &self.targets,
-                                    self.test_reports(),
-                                    self.bazel_options.clone(),
-                                ),
-                                None,
-                            )
-                        },
-                        |test_options| {
-                            (
-                                self.test_phase(
-                                    Command::Test,
-                                    &self.targets,
-                                    self.test_reports(),
-                                    test_options,
-                                ),
-                                self.test_phase(
-                                    Command::Coverage,
-                                    &self.targets,
-                                    self.coverage_reports(),
-                                    self.coverage_options(),
-                                ),
-                            )
-                        },
-                    )
-            }
-            None if !self.applies() && self.targets == ["//..."] => (
+            )
+        } else {
+            (
                 self.test_phase(
                     Command::Test,
                     &self.targets,
@@ -727,41 +635,15 @@ impl Invocation {
                     self.bazel_options.clone(),
                 ),
                 None,
-            ),
-            _ => (None, None),
+            )
         };
         Ok(UmbrellaRequest {
             command: self.command,
             mode: self.operation(),
             apply: self.apply,
             targets: self.targets.clone(),
-            scope: if affected {
-                HintScope::Affected
-            } else {
-                HintScope::Targets(self.targets.clone())
-            },
-            generate_targets: self
-                .affected_handoff
-                .as_ref()
-                .map_or_else(|| self.targets.clone(), |handoff| handoff.generate.clone()),
-            format_targets: self
-                .affected_handoff
-                .as_ref()
-                .map_or_else(|| self.targets.clone(), |handoff| handoff.format.clone()),
-            lint_targets: self
-                .affected_handoff
-                .as_ref()
-                .map_or_else(|| self.targets.clone(), |handoff| handoff.lint.clone()),
-            typecheck_targets: self
-                .affected_handoff
-                .as_ref()
-                .map_or_else(|| self.targets.clone(), |handoff| handoff.typecheck.clone()),
             test,
             coverage,
-            commits_base: self
-                .affected_handoff
-                .as_ref()
-                .and_then(|handoff| handoff.base.clone()),
             bazel_options: self.quiet_bazel_options(),
             generate_bazel_options: self.quiet_bazel_options(),
             bazel_startup_options: self.bazel_startup_options.clone(),
@@ -769,13 +651,8 @@ impl Invocation {
             common: self.common_options(),
             fail_on: self.fail_on,
             unsafe_fixes: self.unsafe_fixes,
-            writable: self.writable(),
+            writable: None,
         })
-    }
-
-    fn writable(&self) -> Option<Vec<String>> {
-        let handoff = self.affected_handoff.as_ref()?;
-        handoff.writable.clone()
     }
 }
 
@@ -962,10 +839,7 @@ mod tests {
             accept_license: Vec::new(),
             to: None,
             here: true,
-            affected: false,
-            lint_closure: false,
             plan_only: false,
-            affected_handoff: None,
             serve: false,
             port: None,
             host: None,
@@ -1026,92 +900,13 @@ mod tests {
     }
 
     #[test]
-    fn affected_phases_write_only_the_handed_off_paths() {
-        let mut check = invocation_for(Command::Check, &["//a:x"]);
-        let writable = vec!["a/BUILD.bazel".to_owned(), "a/x.rs".to_owned()];
-        check.affected_handoff = Some(AffectedHandoff {
-            writable: Some(writable.clone()),
-            ..AffectedHandoff::default()
-        });
-        let request = check.umbrella_request().expect("umbrella");
-        for phase in [Command::Format, Command::Lint, Command::Typecheck] {
-            assert_eq!(
-                request
-                    .phase_quality_request(phase, Vec::new())
-                    .expect("phase")
-                    .writable,
-                Some(writable.clone())
-            );
-        }
-        let plain = invocation_for(Command::Check, &["//a:x"]);
-        assert_eq!(
-            plain
-                .umbrella_request()
-                .expect("umbrella")
-                .phase_quality_request(Command::Lint, Vec::new())
-                .expect("phase")
-                .writable,
-            None
-        );
-    }
-
-    #[test]
-    fn coverage_handoff_splits_the_tests_into_two_phases() {
-        let mut check = invocation_for(Command::Check, &["//a:x"]);
-        check.bazel_options = vec![
-            "--allow_analysis_cache_discard=false".to_owned(),
-            "--test_tag_filters=-audit".to_owned(),
-        ];
-        check.reports = vec![
-            ReportRequest {
-                format: "sarif".to_owned(),
-                destination: "check.sarif".to_owned(),
-            },
-            ReportRequest {
-                format: "lcov".to_owned(),
-                destination: "lcov.dat".to_owned(),
-            },
-        ];
-        check.affected_handoff = Some(AffectedHandoff {
-            tests: vec!["//a:plain_test".to_owned()],
-            coverage_tests: vec!["//a:x_test".to_owned()],
-            ..AffectedHandoff::default()
-        });
-        let request = check.umbrella_request().expect("umbrella");
-        let test = request.test.expect("test phase");
-        assert_eq!(test.command, Command::Test);
-        assert_eq!(test.targets, ["//a:plain_test"]);
-        assert_eq!(test.reports, []);
-        assert_eq!(test.bazel_options, check.bazel_options);
-        let coverage = request.coverage.expect("coverage phase");
-        assert_eq!(coverage.command, Command::Coverage);
-        assert_eq!(coverage.targets, ["//a:x_test"]);
-        assert_eq!(coverage.reports, check.reports[1..]);
-        assert_eq!(
-            coverage.bazel_options,
-            [
-                "--allow_analysis_cache_discard=false".to_owned(),
-                format!(
-                    "--test_tag_filters=-audit,-{}",
-                    COVERAGE_EXCLUDED_TAGS.join(",-")
-                ),
-                "--allow_analysis_cache_discard".to_owned(),
-            ]
-        );
-    }
-
-    #[test]
     fn results_report_goes_to_both_test_phases_under_distinct_paths() {
-        let mut check = invocation_for(Command::Check, &["//a:x"]);
+        let mut check = invocation_for(Command::Check, &["//..."]);
+        check.coverage = true;
         check.reports = vec![ReportRequest {
             format: "results".to_owned(),
             destination: "out/timings.json".to_owned(),
         }];
-        check.affected_handoff = Some(AffectedHandoff {
-            tests: vec!["//a:plain_test".to_owned()],
-            coverage_tests: vec!["//a:x_test".to_owned()],
-            ..AffectedHandoff::default()
-        });
         let request = check.umbrella_request().expect("umbrella");
         let destinations = |phase: &Invocation| {
             phase
@@ -1128,15 +923,6 @@ mod tests {
             destinations(&request.coverage.expect("coverage phase")),
             ["out/timings.coverage.json"]
         );
-    }
-
-    #[test]
-    fn empty_test_lists_plan_no_test_phase() {
-        let mut check = invocation_for(Command::Check, &["//a:x"]);
-        check.affected_handoff = Some(AffectedHandoff::default());
-        let request = check.umbrella_request().expect("umbrella");
-        assert!(request.test.is_none());
-        assert!(request.coverage.is_none());
     }
 
     #[test]
@@ -1215,16 +1001,9 @@ mod tests {
 
     #[test]
     fn umbrella_phases_carry_the_user_scope() {
-        let mut affected = invocation_for(Command::Check, &["//a:x", "//a:y", "//b:user"]);
-        affected.affected_handoff = Some(AffectedHandoff {
-            generate: vec!["//a/...".to_owned()],
-            format: vec!["//a:x".to_owned()],
-            lint: vec!["//a:x".to_owned(), "//a:y".to_owned()],
-            typecheck: vec!["//a:x".to_owned(), "//b:user".to_owned()],
-            ..AffectedHandoff::default()
-        });
-        let request = affected.umbrella_request().expect("umbrella");
-        assert_eq!(request.scope, HintScope::Affected);
+        let mut fix = invocation_for(Command::Check, &["//a/..."]);
+        fix.apply = true;
+        let request = fix.umbrella_request().expect("umbrella");
         let phase = request
             .phase_quality_request(Command::Format, Vec::new())
             .expect("phase");
@@ -1232,114 +1011,30 @@ mod tests {
             phase.origin,
             Some(UmbrellaOrigin {
                 command: Command::Check,
-                scope: HintScope::Affected,
+                targets: vec!["//a/...".to_owned()],
             })
         );
-        assert_eq!(phase.targets, vec!["//a:x".to_owned()]);
-        assert_eq!(
-            request
-                .verify_quality_request(Command::Format)
-                .expect("verify")
-                .targets,
-            vec!["//a:x".to_owned()]
-        );
-        assert_eq!(
-            request
-                .phase_quality_request(Command::Lint, Vec::new())
-                .expect("phase")
-                .targets,
-            vec!["//a:x".to_owned(), "//a:y".to_owned()]
-        );
-        assert_eq!(
+        for verify in [
             request
                 .verify_quality_request(Command::Lint)
-                .expect("verify")
-                .targets,
-            vec!["//a:x".to_owned(), "//a:y".to_owned()]
-        );
-        assert_eq!(
+                .expect("verify"),
             request
                 .phase_quality_request(Command::Typecheck, Vec::new())
-                .expect("phase")
-                .targets,
-            vec!["//a:x".to_owned(), "//b:user".to_owned()]
-        );
-        assert_eq!(
-            request.phase_generate_request(Vec::new()).targets,
-            vec!["//a/...".to_owned()]
-        );
+                .expect("phase"),
+        ] {
+            assert_eq!(verify.targets, vec!["//a/...".to_owned()]);
+            assert_eq!(
+                verify.origin.map(|origin| origin.command),
+                Some(Command::Check)
+            );
+        }
         assert_eq!(
             request.verify_generate_request().targets,
             vec!["//a/...".to_owned()]
-        );
-
-        let mut fix = invocation_for(Command::Check, &["//a/..."]);
-        fix.apply = true;
-        let request_second = fix.umbrella_request().expect("umbrella");
-        assert_eq!(
-            request_second.scope,
-            HintScope::Targets(vec!["//a/...".to_owned()])
-        );
-        let verify = request_second
-            .verify_quality_request(Command::Lint)
-            .expect("verify");
-        assert_eq!(
-            verify.origin.map(|origin| origin.command),
-            Some(Command::Check)
         );
 
         let direct = invocation_for(Command::Lint, &["//a/..."]);
         assert_eq!(direct.quality_request().expect("quality").origin, None);
-    }
-
-    #[test]
-    fn affected_phases_with_no_targets_select_nothing() {
-        let mut affected = invocation_for(Command::Check, &["//svc:bin"]);
-        affected.affected_handoff = Some(AffectedHandoff::default());
-        let request = affected.umbrella_request().expect("umbrella");
-        assert!(request.selects_nothing(Command::Format));
-        assert!(request.selects_nothing(Command::Lint));
-        assert!(request.selects_nothing(Command::Typecheck));
-        assert!(request.selects_nothing(Command::Generate));
-        let plain = invocation_for(Command::Check, &[]);
-        let request_second = plain.umbrella_request().expect("umbrella");
-        assert!(!request_second.selects_nothing(Command::Lint));
-    }
-
-    #[test]
-    fn affected_fix_scopes_generate_apply_and_verify_to_packages() {
-        let mut fix = invocation_for(Command::Check, &["//a:x", "//b:y"]);
-        fix.apply = true;
-        let want = vec!["//a/...".to_owned(), "//b/...".to_owned()];
-        fix.affected_handoff = Some(AffectedHandoff {
-            generate: want.clone(),
-            ..AffectedHandoff::default()
-        });
-        let request = fix.umbrella_request().expect("umbrella");
-        let phase = request.phase_generate_request(Vec::new());
-        assert_eq!(phase.mode, OperationMode::Apply);
-        assert_eq!(phase.targets, want);
-        let verify = request.verify_generate_request();
-        assert_eq!(verify.mode, OperationMode::Check);
-        assert_eq!(verify.targets, want);
-    }
-
-    #[test]
-    fn affected_repo_scope_keeps_generate_repo_wide() {
-        let mut check = invocation_for(Command::Check, &["//..."]);
-        check.affected_handoff = Some(AffectedHandoff {
-            generate: vec!["//...".to_owned()],
-            ..AffectedHandoff::default()
-        });
-        let request = check.umbrella_request().expect("umbrella");
-        assert_eq!(
-            request.phase_generate_request(Vec::new()).targets,
-            vec!["//...".to_owned()]
-        );
-        assert_eq!(
-            request.verify_generate_request().targets,
-            vec!["//...".to_owned()]
-        );
     }
 
     #[test]

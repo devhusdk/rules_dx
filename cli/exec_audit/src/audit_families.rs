@@ -206,7 +206,7 @@ pub(crate) fn audit_request(
 ) -> dx_audit::AuditRequest {
     dx_audit::AuditRequest {
         families: vec![family],
-        scope: if invocation.targets.is_empty() && !invocation.is_affected_plan() {
+        scope: if invocation.targets.is_empty() {
             dx_audit::AuditScope::Default
         } else {
             dx_audit::AuditScope::Only(invocation.targets.clone())

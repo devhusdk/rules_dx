@@ -298,7 +298,7 @@ fn the_cap_ignores_groups_with_nothing_to_change() {
 #[test]
 fn a_failed_verify_pushes_nothing() {
     let fx = fixture("[]");
-    let mut step = editing(fx.work.clone(), Some("test"));
+    let mut step = editing(fx.work.clone(), Some("check"));
     let got = publish(
         &fx.work,
         &fx.tools,

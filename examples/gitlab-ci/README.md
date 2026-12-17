@@ -13,7 +13,7 @@ It writes a `.gitlab-ci.yml` that includes the rules_dx template
 `include:` URL. The template runs three jobs on Linux runners: `check`,
 `test` and `coverage`, plus `fuzz`, `bench` and `deploy_dry_run` when
 their inputs are set. Each of the three runs one `dx` line. `test` also builds every
-non-test target in scope. On merge requests, `check` and `test` use `--affected` instead of `//...`, `check` adds `--coverage --report lcov=reports/coverage.lcov`, and the `coverage` job is skipped:
+non-test target in scope:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- check --report sarif=reports/dx.sarif //...
@@ -37,10 +37,9 @@ include:
 
 | Input | Meaning |
 |---|---|
-| `affected_on_pr` | Default `true`. On merge requests, `check` and `test` use `--affected`, `check` also collects coverage with `--coverage`, and the `coverage` job is skipped. |
 | `buf_breaking_on_pr` | Default `false`. On merge requests, `check` also runs `dx lint --breaking-against`. |
 | `link_check_online` | Default `false`. Outside merge requests, `check` also runs `dx lint --online //...`. |
-| `deploy_dry_run` | Default `false`. Adds a `deploy_dry_run` job that runs `dx deploy --affected`, the dry run, on every `deployment` tagged `release`. On merge requests with `affected_on_pr` it dry-runs only the deployments the change reaches. The log is `reports/deploy.log`. |
+| `deploy_dry_run` | Default `false`. Adds a `deploy_dry_run` job that runs `dx deploy //...`, the dry run of every `deployment` tagged `release` outside `[scope] exclude`. The log is `reports/deploy.log`. |
 | `fuzz` | Default `false`. Adds a `fuzz` job that runs `dx fuzz` on `dx-fuzz` targets. The log is `reports/fuzz.log`; a crash fails the job and keeps `.dx/local/fuzz` under `reports/`. |
 | `fuzz_time` | Default `300s`. Time budget per fuzz target: `90s`, `5m` or `1h`. |
 | `bench` | Default `false`. Adds a `bench` job that runs `dx bench`. On merge requests it first benchmarks the merge base in a worktree under `.cache/`, then runs `dx bench --compare` against it. The table is `reports/bench.txt` and the results are `reports/last.json`. |
@@ -50,7 +49,7 @@ The coverage minimums come from `[coverage]` in `dx.toml` (`min` and
 `min_changed_lines`).
 
 On merge requests the template fetches the target branch and points
-`origin/HEAD` at it, so `--affected`, `--breaking-against` and changed-line
+`origin/HEAD` at it, so `--breaking-against` and changed-line
 coverage find the merge base. On other pipelines it points `origin/HEAD` at
 the commit itself, so the changed-line minimum has no lines to check.
 

@@ -116,7 +116,6 @@ nested_bazel_test(
     args = [
         "--exact",
         "tests::dx_check_passes_on_the_generated_consumer",
-        "tests::dx_test_affected_selects_only_the_edited_target",
     ],
     crate_name = "e2e_consumer_test",
     crate_root = "e2e_consumer_test.rs",

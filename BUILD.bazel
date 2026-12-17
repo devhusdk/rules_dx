@@ -476,7 +476,6 @@ filegroup(
         "//cli/atomic_fs:module_srcs",
         "//cli/atomic_fs_core:module_srcs",
         "//cli/audit:module_srcs",
-        "//cli/baseline_store:module_srcs",
         "//cli/bench_run:module_srcs",
         "//cli/bep:module_srcs",
         "//cli/bep/proto:module_srcs",

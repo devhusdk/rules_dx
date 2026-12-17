@@ -1,4 +1,3 @@
-mod affected;
 mod auto_sync;
 #[cfg(test)]
 mod changed_coverage_tests;
@@ -339,9 +338,6 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
 }
 
 fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
-    if invocation.affected && invocation.command != Command::Watch {
-        return affected::execute_affected(invocation, env);
-    }
     match invocation.command {
         Command::Init if invocation.applies() && !invocation.no_generate => {
             init_then_generate(invocation, env)
@@ -749,55 +745,6 @@ mod tests {
         assert!(!err.contains("usage:"), "{err}");
         assert_eq!(err.lines().count(), 1, "{err}");
         assert!(harness.seen_env.borrow().is_empty());
-    }
-
-    #[test]
-    fn affected_in_a_foreign_leased_slot_is_refused_before_any_query() {
-        let scratch = leased_slot(Some("session-that-is-not-ours"), true);
-        let mut harness = Harness::new("exec-affected-lease-refusal");
-        harness.workspace = scratch.path().join("pool").join("1");
-        harness.cwd = harness.workspace.clone();
-        let (code, out, err) = harness.run(&["check", "--affected"]);
-        assert_eq!(code, dx_process::pre_exec_code());
-        assert!(out.is_empty(), "{out}");
-        assert!(err.starts_with("dx: "), "{err}");
-        assert!(err.contains("dx worktree add"), "{err}");
-        assert_eq!(err.lines().count(), 1, "{err}");
-        assert!(harness.query.calls.borrow().is_empty());
-        assert!(harness.query.info_calls.borrow().is_empty());
-        assert!(harness.seen_env.borrow().is_empty());
-    }
-
-    #[test]
-    fn watch_with_affected_reaches_watch_before_any_affected_query() {
-        let harness = Harness::new("exec-watch-affected");
-        let (code, out, err) = harness.run_with_ci(&["watch", "test", "--affected"], true);
-        assert_eq!(code, dx_process::pre_exec_code(), "{out}{err}");
-        assert!(err.contains("refuses CI"), "{err}");
-        assert!(harness.query.calls.borrow().is_empty());
-        assert!(harness.seen_env.borrow().is_empty());
-    }
-
-    #[test]
-    fn affected_query_errors_print_the_query_diagnostic_and_no_usage() {
-        let harness = Harness::new("exec-affected-state");
-        for _ in 0i32..5i32 {
-            harness.query.outputs.borrow_mut().push(QueryResult {
-                code: Some(1i32),
-                stdout: Vec::new(),
-                stderr: Vec::new(),
-            });
-        }
-        let (code, _out, err) = harness.run(&["build", "--affected"]);
-        assert_eq!(code, dx_process::pre_exec_code());
-        assert!(err.starts_with("dx: "), "{err}");
-        assert!(!err.contains("usage:"), "{err}");
-        let lines: Vec<&str> = err.lines().collect();
-        assert_eq!(
-            lines[0], "dx: affected: resolving changes since baseline none",
-            "{err}"
-        );
-        assert!(lines[1].starts_with("dx: query_failed: "), "{err}");
     }
 
     #[test]

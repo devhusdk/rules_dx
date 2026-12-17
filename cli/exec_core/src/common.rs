@@ -8,7 +8,6 @@ use core::fmt;
 use core::fmt::Display;
 use core::fmt::Formatter;
 use core::fmt::Write as _;
-use core::mem;
 use core::str;
 use core::time::Duration;
 use dx_bep::ArtifactReader;
@@ -94,6 +93,7 @@ pub const CODE_COVERAGE_SOURCES: &str = "coverage_sources";
 pub const CODE_CHANGED_LINE_BELOW_MINIMUM: &str = "changed_line_coverage_below_minimum";
 pub const CODE_CHANGED_LINE_INCOMPLETE: &str = "changed_line_coverage_incomplete";
 pub const CODE_CHANGED_LINE_UNAVAILABLE: &str = "changed_line_coverage_unavailable";
+pub const CODE_COMMITS_UNAVAILABLE: &str = "commits_unavailable";
 pub const CODE_CLEAN_FAILED: &str = "clean_failed";
 pub const CODE_CLEAN_REMOVED: &str = "clean_removed";
 pub const CODE_LOCK_CURRENT: &str = "lock_current";
@@ -319,21 +319,10 @@ pub struct BuildReadout {
 pub struct ActionTally {
     bes_shown: Cell<bool>,
     bes_url: RefCell<Option<String>>,
-    passed: RefCell<BTreeSet<String>>,
     phase: RefCell<Option<ActionCounts>>,
     total: RefCell<Option<ActionCounts>>,
 }
 impl ActionTally {
-    #[inline]
-    pub fn record_passed(&self, labels: BTreeSet<String>) {
-        self.passed.borrow_mut().extend(labels);
-    }
-
-    #[inline]
-    pub fn take_passed(&self) -> BTreeSet<String> {
-        mem::take(&mut *self.passed.borrow_mut())
-    }
-
     #[inline]
     pub fn bes_url(&self) -> Option<String> {
         self.bes_url.borrow().clone()

@@ -1065,7 +1065,7 @@ fn a_refused_change_ends_the_phase_as_findings() {
 }
 
 #[test]
-fn file_no_target_uses_selects_nothing_and_succeeds() {
+fn a_file_without_a_target_runs_nothing_and_succeeds() {
     for command in ["format", "lint", "typecheck"] {
         let harness = Harness::new(&format!("unowned-{command}"));
         harness.write_source("pkg/BUILD.bazel", "");

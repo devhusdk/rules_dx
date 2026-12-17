@@ -10,8 +10,6 @@ use crate::conventions::{self, ConventionProblem};
 #[serde(deny_unknown_fields)]
 pub struct DxConfig {
     #[serde(default)]
-    pub affected: AffectedConfig,
-    #[serde(default)]
     pub cache: CacheConfig,
     #[serde(default)]
     pub check: CheckConfig,
@@ -19,6 +17,8 @@ pub struct DxConfig {
     pub coverage: CoverageConfig,
     #[serde(default)]
     pub families: BTreeMap<String, FamilyConfig>,
+    #[serde(default)]
+    pub git: GitConfig,
     #[serde(default)]
     pub large_files: LargeFiles,
     #[serde(default)]
@@ -107,7 +107,7 @@ pub struct CheckConfig {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct AffectedConfig {
+pub struct GitConfig {
     #[serde(default)]
     pub base: Option<String>,
 }

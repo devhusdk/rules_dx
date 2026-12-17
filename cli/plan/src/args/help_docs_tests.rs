@@ -25,7 +25,7 @@ const UPGRADE: &str = include_str!("../../../../docs/cli/commands/upgrade.md");
 const WATCH: &str = include_str!("../../../../docs/cli/commands/watch.md");
 const WORKTREE: &str = include_str!("../../../../docs/cli/commands/worktree.md");
 
-const README_FLAGS: [&str; 16] = [
+const README_FLAGS: [&str; 15] = [
     "workspace",
     "quiet",
     "verbose",
@@ -37,7 +37,6 @@ const README_FLAGS: [&str; 16] = [
     "apply",
     "diff",
     "here",
-    "affected",
     "offline",
     "frozen",
     "debug",

@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::resolve::QueryRunner;
 
-pub(super) fn git_failure(what: &str, detail: &str) -> dx_error::DxError {
+fn git_failure(what: &str, detail: &str) -> dx_error::DxError {
     dx_error::DxError::infra(format!("git {what} failed: {detail}"))
 }
 
@@ -33,7 +33,7 @@ pub(crate) fn common_git_dir(workspace: &Path) -> Option<PathBuf> {
     }
 }
 
-pub(super) fn git_dir_of(workspace: &Path) -> Option<PathBuf> {
+fn git_dir_of(workspace: &Path) -> Option<PathBuf> {
     use std::fs;
     let dot_git = workspace.join(".git");
     if dot_git.is_dir() {
@@ -65,7 +65,7 @@ pub fn shallow_clone(workspace: &Path) -> bool {
 }
 
 #[must_use]
-pub(super) fn shallow_error() -> String {
+fn shallow_error() -> String {
     "git history is shallow: fetch full history with `git fetch --unshallow` or pass explicit scopes".to_owned()
 }
 
@@ -116,3 +116,7 @@ pub fn merge_base(
     }
     Ok(base.to_owned())
 }
+
+#[cfg(test)]
+#[path = "git_tests.rs"]
+mod tests;

@@ -301,13 +301,11 @@ mod tests {
                         &scope,
                         &[("github.event_name", event), ("matrix.platform", platform)],
                     );
-                    let args: Vec<&str> = value
+                    value
                         .as_str()
                         .expect("SCOPE is a string")
                         .split_whitespace()
-                        .collect();
-                    assert!(args.contains(&"--affected"), "{platform} {event}: {args:?}");
-                    args.contains(&"--coverage")
+                        .any(|arg| arg == "--coverage")
                 })
                 .collect();
             assert_eq!(
@@ -326,7 +324,7 @@ mod tests {
     }
 
     #[test]
-    fn main_publishes_the_baseline_from_the_one_dx_check_run() {
+    fn one_step_runs_the_dx_check() {
         let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
         let runs: Vec<&Value> = steps
             .iter()
@@ -405,14 +403,6 @@ mod tests {
                 "{path}: {called_config}"
             );
         }
-    }
-
-    #[test]
-    fn only_the_default_branch_publishes_the_baseline() {
-        assert_eq!(
-            text_at(&check_job(), "/env/DX_BASELINE_PUBLISH"),
-            "${{ github.ref_name == github.event.repository.default_branch }}"
-        );
     }
 
     #[test]

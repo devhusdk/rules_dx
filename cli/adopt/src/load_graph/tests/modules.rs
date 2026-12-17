@@ -1,10 +1,6 @@
-use super::support::{compared, extension, global, impact, packages};
+use super::support::{extension, global, impact, packages};
 use crate::load_graph::impact::bzl_impact;
-use crate::load_graph::module_inputs::{ModuleInput, module_inputs};
-use crate::lock_hubs::{lock_of, manifest_of};
-use dx_error::ErrorKind;
 use dx_test_scratch::write;
-use std::path::Path;
 
 #[test]
 fn extension_files_fail_on_parse_errors() {
@@ -201,157 +197,9 @@ dep = use_extension(\"//e:dep.bzl\", \"dep\")\nuse_repo(dep, \"dep_repo\")\n",
             global("e/tc.bzl", "module extension input"),
         ]
     );
-    assert_eq!(
-        compared(root, &changed),
-        [
-            packages("e/dep.bzl", &[]),
-            packages("e/dyn.bzl", &[]),
-            packages("e/iso.bzl", &[]),
-            extension("e/plain.bzl", &["plain"], &["//app:all"]),
-            packages("e/rc.bzl", &[]),
-            extension("e/sink.bzl", &["sink"], &[]),
-            packages("e/src.bzl", &[]),
-            packages("e/tc.bzl", &[]),
-        ]
-    );
     write(root, ".bazelrc", "build --@@+plain+plain_repo//:flag=1\n").unwrap();
     assert_eq!(
         impact(root, &["e/plain.bzl"], &[]),
         [global("e/plain.bzl", "module extension input")]
     );
-}
-
-fn input_paths(root: &Path) -> (Vec<String>, bool) {
-    let inputs = module_inputs(root).expect("module inputs");
-    let mut paths: Vec<String> = inputs.files.into_iter().map(|file| file.path).collect();
-    paths.sort();
-    (paths, inputs.complete)
-}
-
-#[test]
-fn module_inputs_are_incomplete_for_computed_values_or_missing_module() {
-    let scratch = dx_test_scratch::tempdir("dx-module-inputs-computed-");
-    let root = scratch.path();
-    assert_eq!(input_paths(root), (Vec::new(), false));
-    let split = format!(
-        "npm.npm_translate_lock(pnpm_lock = \"//:\" + \"{}\")",
-        lock_of("npm").expect("hub")
-    );
-    for tag in [
-        "npm.npm_translate_lock(pnpm_lock = LOCK)",
-        split.as_str(),
-        "npm.npm_translate_lock(**KW)",
-    ] {
-        write(
-            root,
-            "MODULE.bazel",
-            &format!(
-                "module(name = \"demo\")\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n{tag}\n"
-            ),
-        ).unwrap();
-        assert_eq!(input_paths(root), (Vec::new(), false), "{tag}");
-    }
-    write(
-        root,
-        "MODULE.bazel",
-        "module(name = \"demo\")\nbazel_dep(name = \"x\", version = VERSION)\nother.tag(lock = \"//:x.lock\")\n",
-    ).unwrap();
-    assert_eq!(input_paths(root), (Vec::new(), true));
-}
-
-#[test]
-fn module_inputs_collect_tag_repo_rule_override_and_include_labels() {
-    let scratch = dx_test_scratch::tempdir("dx-module-inputs-");
-    let root = scratch.path();
-    let npm_lock = lock_of("npm").expect("hub");
-    let npm_manifest = manifest_of("npm").expect("hub");
-    let go_manifest = manifest_of("go").expect("hub");
-    write(
-        root,
-        "MODULE.bazel",
-        &[
-            "module(name = \"demo\")\n",
-            "bazel_dep(name = \"rules_go\", version = \"0.50.0\")\n",
-            "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n",
-            &format!("npm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:{npm_lock}\", data = [\"@demo//web:{npm_manifest}\", \"@other//:x.json\"], dev = True)\n"),
-            "pip = use_extension(\"@rules_python//python/extensions:pip.bzl\", \"pip\")\n",
-            "pip.parse(hub_name = \"pypi\", python_version = \"3.11\", requirements_by_platform = {\"//py:r.txt\": \"linux_*\"})\n",
-            "archive = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_archive\")\n",
-            "archive(name = \"zlib\", build_file = \"@@//third_party:zlib.BUILD\", urls = [\"https://example.com/z.tgz\"])\n",
-            "archive_override(module_name = \"rules_go\", patches = [\"@//patches:go.patch\"])\n",
-            "register_toolchains(\"//toolchains:all\")\n",
-            "use_repo(npm, \"npm\")\n",
-            "include(\"//deps:go.MODULE.bazel\")\n",
-        ]
-        .concat(),
-    ).unwrap();
-    write(
-        root,
-        "deps/go.MODULE.bazel",
-        &format!(
-            "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \":{go_manifest}\")\n"
-        ),
-    ).unwrap();
-    let mut expected = vec![
-        "deps/go.MODULE.bazel".to_owned(),
-        format!("deps/{go_manifest}"),
-        "patches/go.patch".to_owned(),
-        npm_lock.to_owned(),
-        "py/r.txt".to_owned(),
-        "third_party/zlib.BUILD".to_owned(),
-        format!("web/{npm_manifest}"),
-    ];
-    expected.sort();
-    assert_eq!(input_paths(root), (expected, true));
-    let inputs = module_inputs(root).expect("module inputs");
-    let lock = inputs
-        .files
-        .iter()
-        .find(|file| file.path == npm_lock)
-        .expect("pnpm lock");
-    assert_eq!(
-        lock,
-        &ModuleInput {
-            path: npm_lock.to_owned(),
-            extension: Some((
-                "@aspect_rules_js//npm:extensions.bzl".to_owned(),
-                "npm".to_owned()
-            )),
-            tag: "npm_translate_lock".to_owned(),
-            hub: Some("npm".to_owned()),
-        }
-    );
-    let requirements = inputs
-        .files
-        .iter()
-        .find(|file| file.path == "py/r.txt")
-        .expect("requirements");
-    assert_eq!(requirements.hub.as_deref(), Some("pypi"));
-    let build_file = inputs
-        .files
-        .iter()
-        .find(|file| file.path == "third_party/zlib.BUILD")
-        .expect("build file");
-    assert_eq!(build_file.tag, "archive");
-}
-
-#[test]
-fn module_inputs_fail_on_parse_errors_and_missing_includes() {
-    let scratch = dx_test_scratch::tempdir("dx-module-inputs-error-");
-    let root = scratch.path();
-    write(root, "MODULE.bazel", "module(name = \n").unwrap();
-    let error = module_inputs(root).expect_err("parse error");
-    assert!(error.message().starts_with("MODULE.bazel: "), "{error}");
-    write(
-        root,
-        "MODULE.bazel",
-        "include(\"//deps:gone.MODULE.bazel\")\n",
-    )
-    .unwrap();
-    let missing = module_inputs(root).expect_err("missing include");
-    assert_eq!(
-        missing.message(),
-        "deps/gone.MODULE.bazel is included but missing"
-    );
-    assert_eq!(missing.kind(), ErrorKind::Failure);
 }

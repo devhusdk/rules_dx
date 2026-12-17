@@ -1,5 +1,4 @@
 use super::*;
-use crate::resolve::query::run_partial_label_query_file;
 use crate::resolve::types::KEEP_GOING_PARTIAL;
 use crate::resolve::{NeverQuery, QueryResult};
 use core::cell::RefCell;
@@ -391,34 +390,4 @@ fn nothing_is_kept_when_an_input_of_the_scope_fails_to_load() {
         Vec::<String>::new(),
         "the inputs of //app:lib were not all resolved"
     );
-}
-
-#[test]
-fn the_table_survives_a_run_that_also_writes_owner_caches() {
-    let scratch = workspace();
-    let root = scratch.path();
-    let graph = GraphQuery::new();
-    let scope = strings(&["//app:gen"]);
-    let before = widened(&scope, root, &graph);
-    for source in [
-        "//app:lib.rs",
-        "//app:bin.rs",
-        "//app:deep.txt",
-        "//app:gen.in",
-        "//shared:a.json",
-        "//shared:b.json",
-        "//other:a.py",
-    ] {
-        let owners = run_partial_label_query_file(
-            &format!("kind('source file', set(\"{source}\"))"),
-            SOURCES_LABEL,
-            root,
-            &graph,
-            &[],
-        )
-        .expect("owners");
-        assert_eq!(owners, strings(&[source]));
-    }
-    forget_in_process(root);
-    assert_eq!(widened(&scope, root, &NeverQuery), before);
 }

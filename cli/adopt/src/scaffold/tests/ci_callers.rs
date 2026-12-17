@@ -247,14 +247,6 @@ fn caller_leaves_reusable_defaults_out() {
 }
 
 #[test]
-fn generated_caller_pin_is_newer_than_the_one_without_affected_on_pr() {
-    assert_ne!(
-        CONSUMER_WORKFLOW_PIN,
-        "e97ab7b550d08e047c35edc5f50c7d242227842f"
-    );
-}
-
-#[test]
 fn generated_caller_carries_the_required_inputs_permissions_and_secrets() {
     let caller = render_consumer_caller();
     let pin_ok = CONSUMER_WORKFLOW_PIN.len() == 40

@@ -149,23 +149,6 @@ dx generate --apply
 dx test //...
 ```
 
-## Test only what changed
-
-`--affected` tests only what changed since the last run of the same
-command, plus what that run did not see pass. The first run has no baseline,
-so it tests everything. It is meant for CI pull request jobs.
-
-```sh
-dx test --affected
-```
-
-Now edit `hello/hello.py`, for example change its docstring, and run the
-tests. `greeter` depends on `hello`, so both packages run.
-
-```sh
-dx test
-```
-
 ## Set up CI
 
 `dx init` wrote a GitHub Actions workflow that runs the same checks on every

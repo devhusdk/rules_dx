@@ -165,12 +165,10 @@ pub(crate) struct Flags {
     pub accept: Vec<String>,
     pub accept_license: Vec<String>,
     pub add_missing: bool,
-    pub affected: bool,
     pub agents: Vec<Agent>,
     pub allow_major: bool,
     pub apply: bool,
     pub automerge: Option<String>,
-    pub base: Option<String>,
     pub bases: bool,
     pub bazel_options: Vec<String>,
     pub bazel_startup_options: Vec<String>,
@@ -200,7 +198,6 @@ pub(crate) struct Flags {
     pub host: Option<String>,
     pub include_edits: bool,
     pub jobs: Option<u16>,
-    pub lint_scope: Option<String>,
     pub max_findings: Option<u32>,
     pub max_prs: Option<u16>,
     pub max_regression: Option<u32>,
@@ -224,7 +221,6 @@ pub(crate) struct Flags {
     pub repo: Option<String>,
     pub report: Vec<ReportRequest>,
     pub serve: bool,
-    pub since: Option<String>,
     pub timings: bool,
     pub to: Option<String>,
     pub unsafe_fixes: bool,
@@ -575,43 +571,9 @@ flag_group! {
 }
 
 flag_group! {
-    AffectedFlag, {
-        #[arg(long, overrides_with = "affected", help = "Only targets affected by changes since the last run of the same command (for CI PR jobs)")]
-        affected: bool,
-    }
-}
-
-flag_group! {
-    SinceFlag, {
-        #[arg(long, hide = true, allow_negative_numbers = true, overrides_with = "since", value_name = "REF", help = "Removed")]
-        since: Option<String>,
-    }
-}
-
-flag_group! {
-    BaseFlag, {
-        #[arg(long, hide = true, allow_negative_numbers = true, overrides_with = "base", value_name = "REF", help = "Removed")]
-        base: Option<String>,
-    }
-}
-
-flag_group! {
-    LintScopeFlag, {
-        #[arg(
-            long,
-            value_name = "SCOPE",
-            overrides_with = "lint_scope",
-            value_parser = clap::builder::PossibleValuesParser::new(["direct", "closure"]),
-            help = "With --affected, lint the changed targets and their direct users (direct) or every reverse dependency (closure)"
-        )]
-        lint_scope: Option<String>,
-    }
-}
-
-flag_group! {
     const
     PlanOnlyFlag, {
-        #[arg(long = "plan-only", overrides_with = "plan_only", help = "Print the targets that would run (affected, or the given scopes) and exit without building")]
+        #[arg(long = "plan-only", overrides_with = "plan_only", help = "Print the targets that would run and exit without building")]
         plan_only: bool,
     }
 }
@@ -914,7 +876,7 @@ composite_group! {
 
 flag_group! {
     CoverageFlag, {
-        #[arg(long, overrides_with = "coverage", help = "With --affected, run the tests that take coverage under coverage")]
+        #[arg(long, overrides_with = "coverage", help = "Run the tests that take coverage under coverage")]
         coverage: bool,
     }
 }
@@ -963,9 +925,6 @@ command_args! {
         verify: VerifyArgs,
         report: ReportFlag,
         here: HereFlag,
-        affected: AffectedFlag,
-        since: SinceFlag,
-        base: BaseFlag,
     };
     License => 1, NoPassthroughTail, {
         output: OutputFlag,
@@ -975,9 +934,6 @@ command_args! {
         accept: AcceptArgs,
         report: ReportFlag,
         here: HereFlag,
-        affected: AffectedFlag,
-        since: SinceFlag,
-        base: BaseFlag,
     };
     Lint => 2, BazelTail, {
         output: OutputFlag,
@@ -992,10 +948,6 @@ command_args! {
         fail_on: FailOnFlag,
         report: ReportFlag,
         here: HereFlag,
-        affected: AffectedFlag,
-        since: SinceFlag,
-        base: BaseFlag,
-        scope: LintScopeFlag,
     };
     Typecheck => 3, BazelTail, {
         output: OutputFlag,
@@ -1007,9 +959,6 @@ command_args! {
         fail_on: FailOnFlag,
         report: ReportFlag,
         here: HereFlag,
-        affected: AffectedFlag,
-        since: SinceFlag,
-        base: BaseFlag,
     };
     Format => 4, BazelTail, {
         output: OutputFlag,
@@ -1020,16 +969,12 @@ command_args! {
         unsafe_fixes: UnsafeFlag,
         fail_on: FailOnFlag,
         here: HereFlag,
-        affected: AffectedFlag,
-        since: SinceFlag,
-        base: BaseFlag,
     };
     Generate => 5, BazelTail, {
         output: OutputFlag,
         diff: DiffFlag,
         apply: ApplyFlag,
         here: HereFlag,
-        affected: AffectedFlag,
     };
     Build => 6, BazelTail, {
         output: OutputFlag,
@@ -1038,9 +983,6 @@ command_args! {
         timings: TimingsFlag,
         report: ReportFlag,
         here: HereFlag,
-        affected: AffectedFlag,
-        since: SinceFlag,
-        base: BaseFlag,
         plan_only: PlanOnlyFlag,
     };
     Test => 7, BazelTail, {
@@ -1050,9 +992,6 @@ command_args! {
         timings: TimingsFlag,
         report: ReportFlag,
         here: HereFlag,
-        affected: AffectedFlag,
-        since: SinceFlag,
-        base: BaseFlag,
         plan_only: PlanOnlyFlag,
     };
     Coverage => 8, BazelTail, {
@@ -1061,9 +1000,6 @@ command_args! {
         timings: TimingsFlag,
         report: ReportFlag,
         here: HereFlag,
-        affected: AffectedFlag,
-        since: SinceFlag,
-        base: BaseFlag,
         plan_only: PlanOnlyFlag,
     };
     Bench => 9, BazelTail, {
@@ -1081,9 +1017,6 @@ command_args! {
     Deploy => 11, AppTail, {
         own: BuildModeArgs,
         apply: ApplyFlag,
-        affected: AffectedFlag,
-        since: SinceFlag,
-        base: BaseFlag,
     };
     Check => 12, BazelTail, {
         output: OutputFlag,
@@ -1095,12 +1028,7 @@ command_args! {
         fail_on: FailOnFlag,
         report: ReportFlag,
         here: HereFlag,
-        affected: AffectedFlag,
-        since: SinceFlag,
-        base: BaseFlag,
-        plan_only: PlanOnlyFlag,
         coverage: CoverageFlag,
-        lint_scope: LintScopeFlag,
     };
     Clean => 13, NoScopeTail, {
         output: OutputFlag,
@@ -1147,9 +1075,6 @@ command_args! {
         fail_on: FailOnFlag,
         report: ReportFlag,
         here: HereFlag,
-        affected: AffectedFlag,
-        since: SinceFlag,
-        base: BaseFlag,
         poll: PollFlag,
         own: BuildModeArgs,
     };
@@ -1176,9 +1101,6 @@ command_args! {
         vendor: VendorFlag,
         own: BuildModeArgs,
         here: HereFlag,
-        affected: AffectedFlag,
-        since: SinceFlag,
-        base: BaseFlag,
     };
     Lock => 26, NoScopeTail, { output: OutputFlag, check: CheckFlag, };
 }

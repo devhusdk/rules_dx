@@ -6,7 +6,6 @@ use std::path::Path;
 use super::graph_cache::GraphCache;
 use super::rule_graph::host_fetch_argv;
 use super::{QueryFailure, QueryResult, QueryRunner, ResolveError, parse_owners};
-use dx_path::state::SCOPED_SOURCES;
 use std::io::Write;
 
 #[must_use]
@@ -56,27 +55,6 @@ pub fn run_label_query_file(
         argv.push(format!("--query_file={}", file.display()));
         Ok(argv)
     })
-}
-
-pub(crate) fn run_partial_label_query_file(
-    expression: &str,
-    label: &str,
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-) -> Result<Vec<String>, ResolveError> {
-    let mut key = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
-    key.push(expression.to_owned());
-    let cache = GraphCache::new(workspace, SCOPED_SOURCES, &key);
-    if let Some(stdout) = cache.read() {
-        return parse_owners(&stdout, label);
-    }
-    let result =
-        run_partial_query_file(expression, &[], label, workspace, runner, startup_options)?;
-    if result.code == Some(0i32) {
-        cache.write(&result.stdout);
-    }
-    parse_owners(&result.stdout, label)
 }
 
 pub(crate) fn run_partial_query_file(
@@ -279,13 +257,15 @@ mod tests {
                 stderr: unfetched.as_bytes().to_vec(),
             },
         ]);
-        let labels = run_partial_label_query_file(
+        let labels = run_partial_query_file(
             "kind(rule, rdeps(//..., set(\"//tc:type\"))) intersect //...",
+            &[],
             "users",
             scratch.path(),
             &query,
             &[],
         )
+        .and_then(|result| parse_owners(&result.stdout, "users"))
         .expect("query");
         assert_eq!(labels, vec!["//pkg:a", "//pkg:b"]);
         assert_eq!(query.verbs(), strings(&["query", "", "query"]));
@@ -324,7 +304,9 @@ mod tests {
             "--nobuild_runfile_links",
         ]);
         let labels = with_analysis_query(&query, &options, BuildMode::Dev, |runner| {
-            run_partial_label_query_file("//pkg:a", "users", scratch.path(), runner, &[])
+            let result =
+                run_partial_query_file("//pkg:a", &[], "users", scratch.path(), runner, &[])?;
+            parse_owners(&result.stdout, "users")
         })
         .expect("query");
         assert_eq!(labels, vec!["//pkg:a"]);

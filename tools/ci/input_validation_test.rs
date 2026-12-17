@@ -785,7 +785,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn the_checks_step_runs_the_tests_once_under_coverage_for_every_scope() {
+    fn the_checks_step_runs_the_tests_once_under_coverage() {
         let jobs = consumer_jobs();
         let checks = &jobs
             .iter()
@@ -810,54 +810,51 @@ mod tests {
             })
             .collect::<Vec<_>>()
             .join("\n");
-        for (affected, scope) in [("true", "--affected"), ("false", "//...")] {
-            let scratch = dx_test_scratch::tempdir("consumer_checks_step");
-            let root = scratch.path();
-            let bin = root.join("bin");
-            fs::create_dir_all(&bin).unwrap();
-            dx_testing::shell_script(
-                &bin.join("bazel"),
-                &format!(
-                    "case \"$1\" in\n  cquery) echo bin/dx ;;\n  info) echo {} ;;\nesac\n",
-                    root.display()
-                ),
-            );
-            dx_testing::shell_script(
-                &root.join("bin/dx"),
-                "printf '%s\\n' \"$*\" >> \"$DX_FAKE_LOG\"\n",
-            );
-            let log = root.join("log");
-            let done = Command::new("bash")
-                .arg("-c")
-                .arg(&code)
-                .current_dir(root)
-                .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-                .env("BAZEL_CONFIG", "")
-                .env("BB_ARGS", "")
-                .env("RUNNER_TEMP", root)
-                .env("GITHUB_STEP_SUMMARY", root.join("summary"))
-                .env("DX_AFFECTED", affected)
-                .env("DX_CHECK_LINES", &lines)
-                .env("DX_FAKE_LOG", &log)
-                .run_output()
-                .expect("run bash");
-            assert!(done.status.success(), "{affected}: {done:?}");
-            let calls = fs::read_to_string(&log).unwrap();
-            let verbs = |verb: &str| {
-                calls
-                    .lines()
-                    .filter(|call| call.split(' ').next() == Some(verb))
-                    .count()
-            };
-            let covered: Vec<&str> = calls
+        let scratch = dx_test_scratch::tempdir("consumer_checks_step");
+        let root = scratch.path();
+        let bin = root.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        dx_testing::shell_script(
+            &bin.join("bazel"),
+            &format!(
+                "case \"$1\" in\n  cquery) echo bin/dx ;;\n  info) echo {} ;;\nesac\n",
+                root.display()
+            ),
+        );
+        dx_testing::shell_script(
+            &root.join("bin/dx"),
+            "printf '%s\\n' \"$*\" >> \"$DX_FAKE_LOG\"\n",
+        );
+        let log = root.join("log");
+        let done = Command::new("bash")
+            .arg("-c")
+            .arg(&code)
+            .current_dir(root)
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("BAZEL_CONFIG", "")
+            .env("BB_ARGS", "")
+            .env("RUNNER_TEMP", root)
+            .env("GITHUB_STEP_SUMMARY", root.join("summary"))
+            .env("DX_CHECK_LINES", &lines)
+            .env("DX_FAKE_LOG", &log)
+            .run_output()
+            .expect("run bash");
+        assert!(done.status.success(), "{done:?}");
+        let calls = fs::read_to_string(&log).unwrap();
+        let verbs = |verb: &str| {
+            calls
                 .lines()
-                .filter(|call| call.contains(" --coverage "))
-                .collect();
-            assert_eq!(verbs("test"), 0, "{affected}: {calls}");
-            assert_eq!(verbs("coverage"), 0, "{affected}: {calls}");
-            assert_eq!(covered.len(), 1, "{affected}: {calls}");
-            assert!(covered[0].starts_with("check "), "{affected}: {calls}");
-            assert!(covered[0].contains(scope), "{affected}: {calls}");
-        }
+                .filter(|call| call.split(' ').next() == Some(verb))
+                .count()
+        };
+        let covered: Vec<&str> = calls
+            .lines()
+            .filter(|call| call.contains(" --coverage "))
+            .collect();
+        assert_eq!(verbs("test"), 0, "{calls}");
+        assert_eq!(verbs("coverage"), 0, "{calls}");
+        assert_eq!(covered.len(), 1, "{calls}");
+        assert!(covered[0].starts_with("check "), "{calls}");
+        assert!(covered[0].contains("//..."), "{calls}");
     }
 }

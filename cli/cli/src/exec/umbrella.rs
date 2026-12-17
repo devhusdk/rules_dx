@@ -4,7 +4,6 @@ mod relay;
 #[path = "umbrella_tests/mod.rs"]
 mod tests;
 
-use super::affected::{no_affected_targets, writable_paths};
 use super::generate::execute_generate_phase;
 use super::generate::execute_generate_request;
 use core::mem;
@@ -13,10 +12,10 @@ use dx_conventional as conventional;
 use dx_conventional::LOG_ARGS;
 use dx_exec_core::common::{
     ActionTally, BAZEL_TESTS_FAILED, CODE_COLLECTION_FAILED, CODE_COMMIT_NOT_CONVENTIONAL,
-    CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS, CODE_UMBRELLA_PHASE_SKIPPED,
-    CODE_VERIFICATION_FAILED, Env, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
-    check_stdout_write, emit_built, emit_event, kept_child, pre_exec, print_phase, report_failed,
-    write_report_file,
+    CODE_COMMITS_UNAVAILABLE, CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS,
+    CODE_UMBRELLA_PHASE_SKIPPED, CODE_VERIFICATION_FAILED, Env, LatchedOut, PhaseEffects,
+    PhaseKind, PhaseRun, check_stdout_write, emit_built, emit_event, kept_child, pre_exec,
+    print_phase, report_failed, write_report_file,
 };
 use dx_exec_core::failure::CODE_INVALID_SCOPE;
 use dx_exec_quality::check_build::SharedChecks;
@@ -27,9 +26,11 @@ use dx_output::{
     error_event, nest_phase_event, notice_event, quality_started, read_event, report_event,
     with_correlation, write_event,
 };
+use dx_path::posix;
 use dx_plan::args::{Command, Invocation, ReportRequest, UmbrellaRequest};
 use dx_plan::plan::spec;
 use dx_plan::reports::{StandardFormat, plan_reports};
+use dx_plan::resolve::base::{PlanError, base_commit, base_expected};
 use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, path_filter};
 use dx_process::Runner;
 use dx_process_core::interrupted;
@@ -506,7 +507,7 @@ fn last_stderr_line(phase_err: &[u8]) -> String {
 fn selection_stop_message(phase: &str, code: i32, phase_err: &[u8]) -> String {
     format!(
         "{phase} rejected its scope or configuration (exit {code}) without saying why; \
-         last stderr line: {}; pass a Bazel label or package such as //pkg, or use --affected",
+         last stderr line: {}; pass a Bazel label or package such as //pkg",
         last_stderr_line(phase_err)
     )
 }
@@ -821,10 +822,9 @@ fn verify_fix(
     let command = request.command.name();
     let through_2 = through.min(UMBRELLA_PHASES.len() - 1);
     for (index, phase) in UMBRELLA_PHASES.iter().enumerate().take(through_2 + 1) {
-        if request.selects_nothing(*phase)
-            || failed_during_apply
-                .iter()
-                .any(|&(failed, _)| failed == *phase)
+        if failed_during_apply
+            .iter()
+            .any(|&(failed, _)| failed == *phase)
         {
             continue;
         }
@@ -1027,7 +1027,7 @@ fn umbrella_requests(
 ) -> Result<(UmbrellaRequest, Option<UmbrellaRequest>), dx_error::DxError> {
     let request = invocation.umbrella_request()?;
     let whole_repo = invocation.targets.is_empty() || invocation.targets == ["//..."];
-    if invocation.is_affected_plan() || !whole_repo {
+    if !whole_repo {
         return Ok((request, None));
     }
     let mut discarding = invocation.clone();
@@ -1037,6 +1037,32 @@ fn umbrella_requests(
         .generate_bazel_options
         .clone_from(&request.generate_bazel_options);
     Ok((request, Some(discarding)))
+}
+
+const BUILD_FILE_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
+
+fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
+    let mut paths = changed_files.to_vec();
+    for file in changed_files {
+        if workspace.join(file).is_dir() {
+            continue;
+        }
+        let mut dir = Path::new(file).parent();
+        while let Some(path) = dir {
+            let build = BUILD_FILE_NAMES
+                .iter()
+                .map(|name| path.join(name))
+                .find(|candidate| workspace.join(candidate).is_file());
+            if let Some(found) = build {
+                paths.push(posix(&found));
+                break;
+            }
+            dir = path.parent();
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    paths
 }
 
 pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
@@ -1193,14 +1219,7 @@ fn execute_phase(
 ) -> PhaseRun {
     let request = base.request;
     let phase_env = base.env(phase_nonce, phase_out, phase_err);
-    if request.selects_nothing(phase) {
-        let written = no_affected_targets(request.common.output, phase_env.out, phase_env.err);
-        PhaseRun {
-            code: i32::from(written.is_err()),
-            kind: PhaseKind::Clean,
-            effects: PhaseEffects::default(),
-        }
-    } else if phase == Command::Generate {
+    if phase == Command::Generate {
         let generate = request.phase_generate_request(phase_reports);
         execute_generate_phase(&generate, phase_env)
     } else if let Some((_, test)) = test_phases(request)
@@ -1251,12 +1270,7 @@ fn run_step(
     let phase_nonce = base
         .nonce
         .wrapping_add(u64::try_from(index).unwrap_or(u64::MAX));
-    let reports = if base.request.selects_nothing(phase) {
-        Some((Vec::new(), None))
-    } else {
-        capture_reports(base, phase, phase_nonce)
-    };
-    let Some((phase_reports, capture)) = reports else {
+    let Some((phase_reports, capture)) = capture_reports(base, phase, phase_nonce) else {
         return Step::Exit(pre_exec(
             output,
             out,
@@ -1617,23 +1631,49 @@ fn finish_umbrella(
         }
     }
     let mut warned = false;
-    if run.stdout_exit.is_none() && !base.fix_apply {
-        match lint_commit_subjects(request, base.workspace, out, err) {
+    let mut base_unavailable = false;
+    let commits_base =
+        if run.stdout_exit.is_none() && !base.fix_apply && request.command == Command::Check {
+            match base_commit(base.workspace, base.query_runner) {
+                Ok(commit) => Some(commit),
+                Err(error) if commits_enabled(base.workspace) && base_expected(base.workspace) => {
+                    base_unavailable = true;
+                    if let Err(exit) =
+                        report_unavailable_base(&error, request.common.output, out, err)
+                    {
+                        run.stdout_exit = Some(exit);
+                    }
+                    None
+                }
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
+    if let Some(commits) = commits_base.as_deref() {
+        match lint_commits(
+            commits,
+            request.command,
+            request.common.output,
+            base.workspace,
+            out,
+            err,
+        ) {
             Ok(flagged) => warned = flagged,
             Err(exit) => run.stdout_exit = Some(exit),
         }
-    }
-    if run.stdout_exit.is_none() && !base.fix_apply && request.command == Command::Check {
-        match flag_released_patches(base, out, err) {
-            Ok(flagged) => warned |= flagged,
-            Err(exit) => run.stdout_exit = Some(exit),
+        if run.stdout_exit.is_none() {
+            match flag_released_patches(base, commits, out, err) {
+                Ok(flagged) => warned |= flagged,
+                Err(exit) => run.stdout_exit = Some(exit),
+            }
         }
     }
     let code = match (run.stdout_exit, verify_forward_exit) {
         (Some(exit), _) | (None, Some(exit)) => exit,
         (None, None) => match run.stop_code.or(run.failed_code) {
             Some(phase_code) => phase_code,
-            None if run.reports_ok && !verification_failed && !warned => 0i32,
+            None if run.reports_ok && !verification_failed && !warned && !base_unavailable => 0i32,
             None => 1i32,
         },
     };
@@ -1658,33 +1698,12 @@ fn finish_umbrella(
     code
 }
 
-fn lint_commit_subjects(
-    request: &UmbrellaRequest,
-    workspace: &Path,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> Result<bool, i32> {
-    let Some(base) = request.commits_base.as_deref() else {
-        return Ok(false);
-    };
-    lint_commits(
-        base,
-        request.command,
-        request.common.output,
-        workspace,
-        out,
-        err,
-    )
-}
-
 fn flag_released_patches(
     base: &Base<'_>,
+    commits: &str,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<bool, i32> {
-    let Some(commits) = base.request.commits_base.as_deref() else {
-        return Ok(false);
-    };
     let Some(before) = git(
         base.workspace,
         &["show", &format!("{commits}:./MODULE.bazel")],
@@ -1728,7 +1747,7 @@ fn flag_released_patches(
     Ok(!flagged.is_empty())
 }
 
-pub(super) fn lint_commits(
+fn lint_commits(
     base: &str,
     command: Command,
     output: OutputMode,
@@ -1736,11 +1755,7 @@ pub(super) fn lint_commits(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<bool, i32> {
-    let enabled = matches!(
-        dx_config::load(workspace),
-        Ok(Some(config)) if config.check.commits == Some(dx_config::CommitsPolicy::Conventional)
-    );
-    if !enabled {
+    if !commits_enabled(workspace) {
         return Ok(false);
     }
     let range = format!("{base}..HEAD");
@@ -1769,6 +1784,38 @@ pub(super) fn lint_commits(
         }
     }
     Ok(!bad.is_empty())
+}
+
+fn commits_enabled(workspace: &Path) -> bool {
+    matches!(
+        dx_config::load(workspace),
+        Ok(Some(config)) if config.check.commits == Some(dx_config::CommitsPolicy::Conventional)
+    )
+}
+
+fn report_unavailable_base(
+    error: &PlanError,
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<(), i32> {
+    let message = match error {
+        PlanError::Git(message) => message.clone(),
+        PlanError::Resolve(resolve) => resolve.to_string(),
+    };
+    let message = format!("commits: {message}");
+    if output == OutputMode::Json {
+        emit_built(
+            out,
+            error_event(CODE_COMMITS_UNAVAILABLE, &message, None, None, None),
+        )
+    } else {
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: {message} ({CODE_COMMITS_UNAVAILABLE})\n"),
+        );
+        Ok(())
+    }
 }
 
 fn git(workspace: &Path, args: &[&str]) -> Option<String> {

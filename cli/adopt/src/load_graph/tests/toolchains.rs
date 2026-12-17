@@ -1,7 +1,7 @@
 use super::support::{extension, global, impact, packages};
 use crate::load_graph::bazelrc::bazelrc_flag_targets;
 use crate::load_graph::build_files::build_file_labels;
-use crate::load_graph::graph::{external_repos, roots_loading};
+use crate::load_graph::graph::external_repos;
 use crate::load_graph::impact::bzl_impact;
 use crate::load_graph::toolchains::pattern_builds;
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -71,10 +71,6 @@ fn computed_module_calls_leave_the_name_only_graphs_alone() {
     assert_eq!(
         bazelrc_flag_targets(root).unwrap(),
         BTreeSet::from(["//tools:value".to_owned()])
-    );
-    assert_eq!(
-        roots_loading(root, &roots, &["lib/inner.bzl".to_owned()]).unwrap(),
-        BTreeSet::from(["app/BUILD.bazel".to_owned()])
     );
     assert_eq!(
         external_repos(root, &roots).unwrap(),

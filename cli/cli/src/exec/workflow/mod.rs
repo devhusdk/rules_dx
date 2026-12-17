@@ -297,8 +297,6 @@ fn launch_plan(
                 );
             },
         );
-        live.settle();
-        tally.record_passed(live.passed());
         streamed = live.streamed();
         ran
     } else {

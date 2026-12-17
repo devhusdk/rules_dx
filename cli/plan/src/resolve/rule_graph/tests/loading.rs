@@ -106,12 +106,6 @@ fn a_compacted_answer_loads_the_same_graph() {
             &["//tool:driver", "//tool:both"],
             &["manual"],
         ),
-        serde_json::json!({"type": "RULE", "rule": {
-            "name": "//d:hashed",
-            "ruleClass": "py_library",
-            "attribute": [{"name": "$internal_attr_hash", "type": "STRING", "stringValue": "h"}],
-        }})
-        .to_string(),
     ];
     let raw = dx_testing::cli::graph_stdout(&lines);
     let compacted = crate::resolve::rule_graph::compact(&raw).expect("compact");
@@ -129,19 +123,12 @@ fn a_compacted_answer_loads_the_same_graph() {
     assert_eq!(direct.manual, packed.manual);
     assert_eq!(direct.kinds, packed.kinds);
     assert_eq!(direct.filter_tags, packed.filter_tags);
-    assert_eq!(direct.test_tags, packed.test_tags);
-    assert_eq!(direct.source_readers, packed.source_readers);
-    assert_eq!(direct.generators, packed.generators);
     assert_eq!(direct.upstreams, packed.upstreams);
-    assert_eq!(direct.opt_in, packed.opt_in);
-    assert_eq!(direct.release, packed.release);
-    assert_eq!(direct.digests, packed.digests);
     assert_eq!(direct.aspect_only, packed.aspect_only);
     assert_eq!(
         direct.aspect_only.get("//e:subject"),
         Some(&vec![Arc::from("//tool:driver")])
     );
-    assert_eq!(direct.digests.keys().collect::<Vec<_>>(), ["//d:hashed"]);
     assert_eq!(crate::resolve::rule_graph::compact("not json\n"), None);
 }
 
@@ -175,8 +162,7 @@ fn escaped_strings_and_odd_field_types_read_as_bazel_wrote_them() {
             {"name": "tags", "stringListValue": ["second"]},
             {"name": "size", "stringValue": 3},
             {"name": "size", "stringValue": "large"},
-            {"name": "generator_name", "stringValue": "g\\n", "intValue": 2},
-            {"name": "aspect_hints", "type": "LABEL_LIST", "stringListValue": ["//a:in\"q.txt", false],
+            {"name": "upstream", "type": "LABEL_LIST", "stringListValue": ["//a:in\"q.txt", false],
              "selectorList": {"elements": [{"entries": [{"label": "//c:x", "stringValue": "//a:picked"}]}]}},
             {"name": "$aspect", "type": "LABEL", "stringValue": "//tool:aspect"},
             {"name": 9, "type": "LABEL", "stringValue": "//a:unnamed"}
@@ -198,8 +184,6 @@ fn escaped_strings_and_odd_field_types_read_as_bazel_wrote_them() {
         record.manual,
         "the word manual in no-manual marks it manual"
     );
-    assert!(record.release);
-    assert_eq!(record.generator.as_deref(), Some("g\\n"));
-    assert_eq!(record.reads, strings(&["//a:in\"q.txt", "//a:picked"]));
+    assert_eq!(record.upstream, strings(&["//a:in\"q.txt", "//a:picked"]));
     assert_eq!(record.aspect_only, vec![Arc::<str>::from("//tool:aspect")]);
 }

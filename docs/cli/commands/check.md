@@ -4,11 +4,11 @@ Use `dx check` to find and fix generated-file drift, formatting, lint and type e
 
 ```sh
 dx check //pkg/...
-dx check --affected --coverage --report lcov=lcov.info
+dx check --coverage --report lcov=lcov.info
 dx check --apply //pkg/...
 dx check --diff //pkg/...
 dx check --output json --report sarif=out.sarif //pkg/...
-dx check --affected --report results=results.json
+dx check --report results=results.json
 ```
 
 `dx check` runs `dx generate`, `dx format`, `dx lint` and `dx typecheck` in that order. By default it only reports. `--apply` writes the fixes, then checks again without writing.
@@ -21,12 +21,10 @@ Locally, run `dx check` on the paths you changed:
 dx check --apply //pkg/...
 ```
 
-In a CI pull request job, run `dx check --affected`.
-
 ## Usage
 
 ```text
-dx check [--here] [--coverage] [--affected [--plan-only] [--lint-scope direct|closure]] [--apply] [--diff] [--unsafe] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources|results=<dest>] [scope...] [-- bazel-options...]
+dx check [--here] [--coverage] [--apply] [--diff] [--unsafe] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources|results=<dest>] [scope...] [-- bazel-options...]
 ```
 
 Args after `--` go to Bazel.
@@ -39,10 +37,7 @@ Args after `--` go to Bazel.
 | `--diff` | Print the edits as a patch. |
 | `--unsafe` | With `--apply` or `--diff`, also include fixes the tools mark unsafe. Without either, exits `2`. The read-only check after `--apply` runs without it. |
 | `--here` | Use the current directory tree: `//path/...`, or `//...` at the workspace root. |
-| `--affected` | Only targets affected by changes since the last run of the same command (for CI PR jobs). Runs only their tests in the last phase. |
-| `--coverage` | With `--affected` or the whole `//...` scope, run the tests that take coverage under coverage. With a narrower scope, `--here` or `--apply`, exits `2`. |
-| `--plan-only` | With `--affected`: print the affected plan and exit `0` without building, linting or testing. Without `--affected`, exits `2`. |
-| `--lint-scope direct\|closure` | With `--affected`: the lint phase adds the direct dependents (`direct`, the default) or every dependent (`closure`). Without `--affected`, exits `2`. |
+| `--coverage` | With the whole `//...` scope, run the tests that take coverage under coverage. With a narrower scope, `--here` or `--apply`, exits `2`. |
 | `--fail-on info\|warning\|error` | Fail on findings of this severity or worse. Applies to `format`, `lint` and `typecheck`. |
 | `--include-edits` | Add full edits to JSON change records. Needs `--output json`. |
 | `--max-findings <n>` | Print at most `n` findings per tool in JSON output. Default `50`. `0` means no limit. Needs `--output json`. |
@@ -62,15 +57,12 @@ Args after `--` go to Bazel.
 A scope picks what to check. Pass a label such as `//pkg:target` (one Bazel target), a pattern such as `//pkg/...` (every target in `pkg` and below), or a workspace file or directory. With no scope, dx checks `//...`, every target in the workspace.
 
 - `--here` uses the current directory tree.
-- `--affected` uses the targets whose files changed since the last run of the same command, plus the targets that depend on them and the targets that run did not see pass. It is for CI pull request jobs. Targets tagged `manual` are left out unless you name them. A changed file no target uses, such as a README, selects nothing. See [Scope defaults](scope-defaults.md#--affected) for what each kind of change selects. The format phase uses only the targets that read a changed file. The lint phase adds the targets that depend on them directly. It adds every target that depends on them with `--lint-scope closure` or when a dependency version changes. The format, lint and typecheck phases leave out `filegroup`, `genquery`, `genrule`, `starlark_doc_extract` and `test_suite` targets, which report no findings. A format, lint or typecheck phase with no affected targets prints `no affected targets` and runs nothing. A package that fails to load is left out of the affected targets and listed under `skipped_packages` in the `--output=json` `affected` result, and dx prints one `dx: warning: skipped ... packages that fail to load` line. The run fails only when a changed file is in such a package.
-- `--here` does not combine with scopes or `--affected`.
-- `--affected` with scopes keeps only the affected targets inside them.
-- With nothing affected, dx prints `no affected targets`, runs no phase, and exits `0`. With `--diff`, that line goes to stderr and stdout stays empty.
-- The generate phase writes only the `BUILD` files of packages in scope. A file or `//pkg:target` is its own package. `//pkg/...` or a directory is the tree under it. `--affected` is the directories of the changed files, without those `.bazelignore` or a `# gazelle:exclude` directive leaves out, unless the change is in a lock set's directory, whose `<set>_lock_check` target is still generated; when none is left, the phase is skipped.
+- `--here` does not combine with scopes.
+- The format, lint and typecheck phases leave out `filegroup`, `genquery`, `genrule`, `starlark_doc_extract` and `test_suite` targets, which report no findings.
+- The generate phase writes only the `BUILD` files of packages in scope. A file or `//pkg:target` is its own package. `//pkg/...` or a directory is the tree under it.
 - A file path that no target uses selects nothing for the format, lint and typecheck phases: each prints `no affected targets` and the command exits `0` if nothing else fails. Other files in the same scope are still checked.
 - A file selects the targets that use it. A target tagged `manual` that uses the file only through an aspect, such as a lint tool, is left out unless no other target uses the file.
 - A `# gazelle:exclude` directive stops Gazelle from generating rules in the directory, but not from checking its `BUILD`, `.bzl`, and `MODULE.bazel` files: the package that declares the directive lists them in its `corpus_starlark` target, so they are formatted and linted like any other Starlark file. A directory in `.bazelignore` is not covered. A package that is listed this way needs `exports_files` for those files, and Bazel names the missing one when it is not exported.
-- With `--affected`, the other phases write only the changed files and the `BUILD` file of each one's package. A fix to any other file is refused as `outside_scope`.
 
 Read [Scope defaults](scope-defaults.md) for details.
 
@@ -78,15 +70,15 @@ Read [Scope defaults](scope-defaults.md) for details.
 
 - Every phase runs, even after an earlier phase reports findings. The run still exits nonzero.
 - Each lock that a rules_dx lock step writes, `<ecosystem>.lock.json`, `pubspec.lock` and a dx-written `maven_install.json`, has a `<set>_lock_check` target that `dx generate --apply` adds. Building it compares the lock with its manifest, offline, as a Bazel validation action, so `dx check`, `dx build` and `bazel build` of a scope that reaches it fail on a stale or missing lock with `lock of <set> is stale; run dx generate --apply`. A `maven_install.json` that rules_jvm_external pins is skipped. A `pubspec.lock` or `maven_install.json` without the dx marker is stale until one `dx generate --apply`. When the scope reaches the workspace root, `generate` also runs `bazel mod deps --lockfile_mode=update` and compares `MODULE.bazel.lock` with the result. A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale; run dx generate --apply`, fails the run, and is left as it was. `--apply` writes the refreshed lock. With a current `MODULE.bazel.lock`, `generate` then runs `bazel mod tidy`: without `--apply` a `MODULE.bazel` that it would rewrite prints `dx: MODULE.bazel is not tidy: bazel mod tidy rewrites it; run dx generate --apply`, fails the run, and is restored; `--apply` keeps the tidied file and then refreshes the lock.
-- Without `--apply`, `format`, `lint` and `typecheck` share one Bazel build, also with `--affected`. Each phase still reports only its own targets, findings and exit code.
-- A check of `//...`, or an `--affected` check whose changes select `//...`, reads the Bazel server's heap ceiling with `bazel info max-heap-size`. Below 16 GB, or when Bazel does not report it, dx passes `--notrack_incremental_state --nokeep_state_after_build --discard_analysis_cache` to every phase after `generate`, so a phase does not keep the analysis of the phases before it and drops its own analysis once execution starts. A plain `dx check` runs `generate` without them, so it reuses the packages an earlier Bazel command on the same server loaded. At 16 GB or more, dx passes none of them, so Bazel keeps its analysis cache and a rerun on the same server reuses it. In a [`dx worktree`](worktree.md) slot, a larger `DX_BUILD_SLOT_MEMORY` gives the slot a larger heap.
+- Without `--apply`, `format`, `lint` and `typecheck` share one Bazel build. Each phase still reports only its own targets, findings and exit code.
+- A check of `//...` reads the Bazel server's heap ceiling with `bazel info max-heap-size`. Below 16 GB, or when Bazel does not report it, dx passes `--notrack_incremental_state --nokeep_state_after_build --discard_analysis_cache` to every phase after `generate`, so a phase does not keep the analysis of the phases before it and drops its own analysis once execution starts. A plain `dx check` runs `generate` without them, so it reuses the packages an earlier Bazel command on the same server loaded. At 16 GB or more, dx passes none of them, so Bazel keeps its analysis cache and a rerun on the same server reuses it. In a [`dx worktree`](worktree.md) slot, a larger `DX_BUILD_SLOT_MEMORY` gives the slot a larger heap.
 - The run stops when the scope is bad, `generate` fails, Bazel cannot run, or you cancel.
 - With `--apply`, the run also stops when a phase fails to compile. The remaining phases are skipped.
 - With `--apply`, dx runs `generate` again after `typecheck` when a phase wrote a file.
-- A check of `//...` ends with a `test` phase that runs every test. `--affected` narrows it to the affected tests. A check of a narrower scope has no `test` phase. `--apply` skips it. See [Scope defaults](scope-defaults.md#--affected).
-- With `--coverage`, a `coverage` phase runs each affected test, or with `//...` every test, that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`. No test runs in both phases.
+- A check of `//...` ends with a `test` phase that runs every test. A check of a narrower scope has no `test` phase. `--apply` skips it.
+- With `--coverage`, a `coverage` phase runs every test that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`. No test runs in both phases.
 - Bazel throws away its analysis cache, the configured targets it keeps between commands, when coverage turns on. The `coverage` phase passes `--allow_analysis_cache_discard`, so this switch does not fail the phase when you pass `--allow_analysis_cache_discard=false`. Any other changed option still fails it with `bazel_analysis_discarded`.
-- The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the same base as `--affected`. See [Coverage minimums](build-test-coverage.md#coverage-minimums).
+- The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. See [Coverage minimums](build-test-coverage.md#coverage-minimums).
 - A `test` or `coverage` phase with no tests is skipped.
 - The `test` and `coverage` phases print a failed test as soon as it finishes, with the last 40 lines of its `test.log`, as in [`dx test`](build-test-coverage.md#output). They print `dx: <phase>: <finished>/<total> tests finished, <failed> failed, <elapsed>` on stderr every 60 seconds.
 - When you cancel a `test` or `coverage` phase, dx prints the count line and `dx: <phase>: not finished: <labels>` on stderr.
@@ -101,11 +93,11 @@ Set this in `dx.toml` to lint commit subjects:
 commits = "conventional"
 ```
 
-Then `dx check --affected` checks every commit subject since the merge base of `HEAD` with `[affected] base` in `dx.toml`, else the default branch. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. The check runs even when nothing is affected. It does not run under `--apply`. Without the key, it is off.
+Then `dx check` checks every commit subject since the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. When `[git] base` is set but is not in the Git history, or the clone is shallow, the run fails with `commits_unavailable` and exits `1`. Without `[git] base`, a checkout with no Git history or no merge base skips the check. It does not run under `--apply`. Without the key, it is off.
 
 ### Released patch fixes
 
-In a workspace with `patches/upstream.py`, as in rules_dx itself, `dx check --affected` reads the `Upstream:` line of each patch of a `single_version_override` whose version changed since the baseline. It runs `//patches:upstream` for them. A patch whose upstream fixes are all in a release at or below the new version is a `warning`, and the run exits `1`. When `//patches:upstream` cannot run, dx prints a warning and goes on. It does not run under `--apply`.
+In a workspace with `patches/upstream.py`, as in rules_dx itself, `dx check` reads the `Upstream:` line of each patch of a `single_version_override` whose version changed since the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. It runs `//patches:upstream` for them. A patch whose upstream fixes are all in a release at or below the new version is a `warning`, and the run exits `1`. When `//patches:upstream` cannot run, dx prints a warning and goes on. It does not run under `--apply`.
 
 ### Build output check
 

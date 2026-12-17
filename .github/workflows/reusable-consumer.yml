@@ -8,11 +8,6 @@ on:
         required: false
         default: ""
         type: string
-      affected_on_pr:
-        description: "On pull_request events, run check --coverage and build with --affected; Every event runs check --coverage, which runs the tests once under coverage and applies the dx.toml [coverage] minimums, so there is no separate test or coverage step. Push and merge_group events keep //... ."
-        required: false
-        default: true
-        type: boolean
       buf_breaking_on_pr:
         description: "On pull_request events, run dx lint with --breaking-against so buf breaking compares the proto files with the pull request base."
         required: false
@@ -39,7 +34,7 @@ on:
         default: false
         type: boolean
       deploy_dry_run:
-        description: "Run dx deploy, the dry run, on every deployment tagged release on Linux x86_64. Pull requests with affected_on_pr dry-run only the deployments the change reaches."
+        description: "Run dx deploy, the dry run, on every deployment tagged release on Linux x86_64."
         required: false
         default: false
         type: boolean
@@ -71,7 +66,6 @@ permissions:
 
 env:
   BAZEL_CONFIG: ${{ (inputs.remote_cache != '' || secrets.BUILDBUDDY_API_KEY != '') && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
-  DX_BASELINE_PUBLISH: ${{ github.ref_name == github.event.repository.default_branch }}
   DX_REMOTE_CACHE_ARG: ${{ inputs.remote_cache != '' && format('--remote_cache={0}', inputs.remote_cache) || '' }}
   BUILDBUDDY_API_KEY: ${{ secrets.REMOTE_CACHE_HEADER == '' && secrets.BUILDBUDDY_API_KEY || '' }}
   REMOTE_CACHE_HEADER: ${{ secrets.REMOTE_CACHE_HEADER }}
@@ -139,7 +133,6 @@ jobs:
       contents: read
       pull-requests: write
     env:
-      DX_AFFECTED: ${{ github.event_name == 'pull_request' && inputs.affected_on_pr }}
       DX_LINK_CHECK_ONLINE: ${{ github.event_name != 'pull_request' && inputs.link_check_online }}
       DX_BUF_BREAKING: ${{ github.event_name == 'pull_request' && inputs.buf_breaking_on_pr }}
     steps:
@@ -257,12 +250,6 @@ jobs:
           fi
           while IFS='|' read -r id dx_args dx_reports passthrough; do
             [ -n "$id" ] || continue
-            scope='//...'
-            case "$id" in
-              check|lint|test|build)
-                if [ "$DX_AFFECTED" = "true" ]; then scope='--affected'; fi
-                ;;
-            esac
             if [ "$id" = "test" ] && [ "$check_ran_tests" = true ]; then
               echo "test: skipped, check --coverage ran the tests" >> "$GITHUB_STEP_SUMMARY"
               continue
@@ -285,8 +272,8 @@ jobs:
               args+=(--coverage --report "lcov=$covreports/coverage.lcov")
               ran+=" --coverage"
             fi
-            args+=("$scope")
-            ran+=" $scope"
+            args+=(//...)
+            ran+=" //..."
             if [ "$passthrough" = "true" ]; then
               args+=(-- "$@")
             fi
@@ -295,9 +282,6 @@ jobs:
             log="$logs/$id.log"
             "$dx" "${args[@]}" < /dev/null 2>&1 | tee "$log" || rc=$?
             echo "::endgroup::"
-            if [ "$scope" = --affected ] && grep -qx 'no affected targets' "$log"; then
-              ran+=" (nothing affected)"
-            fi
             if [ "$coverage" = true ]; then
               phases="$(grep '^dx: phases: ' "$log" | tail -n 1 || true)"
               case "$rc:$phases" in
@@ -698,7 +682,7 @@ jobs:
           set -euo pipefail
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
           set -- --lockfile_mode=error "${bazel_args[@]}"
-          bazel run "$@" @rules_dx//dx/launch:dx -- deploy --affected < /dev/null
+          bazel run "$@" @rules_dx//dx/launch:dx -- deploy //... < /dev/null
   bench:
     name: bench
     needs: [validate]

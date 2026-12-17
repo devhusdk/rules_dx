@@ -30,20 +30,17 @@ Pass arguments to the deploy launcher after `--`:
 dx deploy //app:deploy -- <launcher-args>
 ```
 
-In a CI pull request job, deploy every release deployment your change reaches:
+Dry run every `deployment` tagged `release`, as in a CI pull request job:
 
 ```sh
-dx deploy --affected
-dx deploy --apply --affected
+dx deploy //...
 ```
-
-A module, Starlark or deleted-file change selects every release deployment.
 
 ## Usage
 
 ```text
 dx deploy [--apply] [--debug|--release] <label> [-- app-args ...]
-dx deploy [--apply] [--debug|--release] --affected
+dx deploy [--debug|--release] <pattern> [-- app-args ...]
 ```
 
 ## Dry run
@@ -51,6 +48,8 @@ dx deploy [--apply] [--debug|--release] --affected
 Without `--apply`, dx builds the target, then runs its launcher with `DX_DEPLOY_LIVE=0`. The launcher stages, validates and prints what it would publish. It contacts no registry.
 
 A plain executable target that is not a deploy rule is only built in a dry run.
+
+With a pattern such as `//...`, dx dry runs every `deployment` tagged `release` in it, one after another. Targets under `[scope] exclude` in `dx.toml` are skipped. A package that does not load is skipped, its Bazel error is printed, and the run exits `1`. When the pattern holds no release deployment, dx prints `no release deployments in <pattern>` and exits `0`.
 
 ## Publish
 
@@ -61,10 +60,6 @@ NPM_PUBLISH_APPROVED=1 dx deploy --apply //pkg:npm
 ```
 
 `--apply` on a plain executable target runs it with `DX_DEPLOY_LIVE=1`.
-
-## Affected deployments
-
-`--affected` finds the files changed since the last `dx deploy --affected` run, plus the deployments that run did not see succeed. It then deploys every `deployment` tagged `release` that those changes reach, one after another. `--affected` takes no label. Targets under `[scope] exclude` in `dx.toml` are skipped. When nothing is affected, dx prints `no affected targets` and exits `0`.
 
 ## Agent sessions
 
@@ -87,7 +82,6 @@ PHP, opam and CPAN have deploy rules: `packagist_deploy`, `opam_deploy` and `cpa
 | `--apply` | Publish. Runs the launcher with `DX_DEPLOY_LIVE=1`. |
 | `--debug` | Build in debug mode. |
 | `--release` | Build in release mode. |
-| `--affected` | Deploy every `deployment` tagged `release` that your change reaches. Takes no label. |
 | `--workspace <dir>` | Run in this workspace. |
 | `-q, --quiet` | Hide summaries. |
 | `-v, --verbose` | Show more logs. |
@@ -98,7 +92,7 @@ PHP, opam and CPAN have deploy rules: `packagist_deploy`, `opam_deploy` and `cpa
 
 ## Scopes
 
-Exactly one label in your workspace, such as `//app:deploy`. A pattern like `//...`, several labels, or a file path is a usage error. The error lists every `deployment` label in the repository and marks the ones tagged `release`.
+Exactly one label in your workspace, such as `//app:deploy`, or one pattern such as `//...` without `--apply`. A pattern with `--apply`, several scopes, or a file path is a usage error. The error lists every `deployment` label in the repository and marks the ones tagged `release`.
 
 ## Output
 
@@ -117,9 +111,9 @@ Text only. dx prints a summary line, then the build and the launcher output as t
 | --- | --- |
 | `0` | Success. |
 | `1` | Operational failure. |
-| `2` | Usage or scope error: no label, a pattern, several labels, or a target that is neither a deploy rule nor executable. |
+| `2` | Usage or scope error: no label, a pattern with `--apply`, several scopes, or a target that is neither a deploy rule nor executable. |
 | Bazel's code | The build failed. |
 | The launcher's code | The launcher exited nonzero. |
 | `128`+N | Signal N stopped the launcher or dx. |
 
-With `--affected`, every deployment runs, and dx exits with the code of the first one that failed.
+With a pattern, every release deployment runs, and dx exits with the code of the first one that failed.

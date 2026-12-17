@@ -1,5 +1,4 @@
-use super::scope::Scopes;
-use super::{FORWARDING_KINDS, RuleGraph};
+use super::RuleGraph;
 use dx_path::label::{Label, Repo};
 use std::collections::HashSet;
 
@@ -61,62 +60,6 @@ impl RuleGraph {
         self.keep(near, |label| {
             !self.manual.contains(label) || owner_set.contains(label)
         })
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn own_sources<'a>(&self, scopes: impl Into<Scopes<'a>>) -> Vec<String> {
-        self.keep(self.owned(scopes.into()), |rule| {
-            !self.manual.contains(rule)
-        })
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn own_sources_and_direct_users<'a>(&self, scopes: impl Into<Scopes<'a>>) -> Vec<String> {
-        let mut reached = self.owned(scopes.into());
-        reached.extend(self.direct_users(&reached));
-        self.keep(reached, |rule| !self.manual.contains(rule))
-    }
-
-    fn owned(&self, scopes: Scopes<'_>) -> HashSet<&str> {
-        let mut pending: Vec<&str> = self
-            .inputs
-            .keys()
-            .map(String::as_str)
-            .filter(|rule| scopes.contains(rule))
-            .collect();
-        let mut seen: HashSet<&str> = HashSet::new();
-        while let Some(rule) = pending.pop() {
-            if !seen.insert(rule) {
-                continue;
-            }
-            if let Some(readers) = self.source_readers.get(rule) {
-                pending.extend(readers.iter().map(String::as_str));
-            }
-            let forwards = FORWARDING_KINDS.iter().any(|kind| self.is_kind(rule, kind));
-            pending.extend(
-                self.users
-                    .get(rule)
-                    .into_iter()
-                    .flatten()
-                    .map(|name| &**name)
-                    .filter(|user| forwards || self.is_kind(user, "alias")),
-            );
-        }
-        seen
-    }
-
-    pub(crate) fn owners_of(&self, labels: &[String]) -> Vec<String> {
-        let mut owners: Vec<String> = labels
-            .iter()
-            .filter_map(|label| self.users.get(label))
-            .flatten()
-            .map(ToString::to_string)
-            .collect();
-        owners.sort();
-        owners.dedup();
-        owners
     }
 
     fn carries_only_through_aspect(&self, rule: &str, input: &str) -> bool {

@@ -17,7 +17,7 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
         invocation.command,
         Command::Build | Command::Test | Command::Coverage | Command::Run | Command::Check
     );
-    if !builds || env.ci || invocation.quiet || invocation.here || invocation.is_affected_plan() {
+    if !builds || env.ci || invocation.quiet || invocation.here {
         return;
     }
     let workspace = env.workspace;
@@ -45,8 +45,6 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
     sync.command = Command::Sync;
     sync.targets.clone_from(&record.targets);
     sync.reports.clear();
-    sync.affected = false;
-    sync.affected_handoff = None;
     sync.quiet = true;
     sync.verbose = false;
     sync.output = OutputMode::Text { quiet: true };

@@ -1,20 +1,16 @@
 pub mod base;
-pub mod changed;
 pub mod classify;
 pub mod codegen_expand;
 pub mod config_scope;
-pub(crate) mod consumer_fixtures;
 pub mod entry;
 pub mod exclude;
-pub(crate) mod extension_scope;
 #[cfg(test)]
 pub(crate) mod fake_query;
+pub(crate) mod git;
 pub mod graph_cache;
 pub mod graph_memo;
-pub mod implicit_cache;
 pub mod info_cache;
-pub(crate) mod lock_inputs;
-pub(crate) mod module_inputs;
+pub(crate) mod module_overrides;
 pub mod module_scan;
 pub mod packages;
 pub mod query;
@@ -26,15 +22,7 @@ pub mod selection;
 pub mod source_stamp;
 pub mod test_map;
 pub mod types;
-pub mod wrapper_probe;
 
-pub use changed::{
-    AffectedSelection, AspectWidening, Baseline, BaselineStore, Comparison, LocalBaselineStore,
-    ModuleInputCache, ModuleState, RcScope, RcState, RepoDigests, WidenedScope, baseline_id,
-    baseline_key, changed_repos, compare, git_exit_detail, head_state, merge_base,
-    missing_base_shallow_error, repo_digests, resolve_affected, resolve_changed_repos, seed_repos,
-    shallow_clone,
-};
 pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, owners_in_graph, parse_owners,
 };
@@ -47,6 +35,7 @@ pub use entry::{
 };
 #[cfg(test)]
 pub(crate) use fake_query::FakeQuery;
+pub use git::{git_exit_detail, merge_base, missing_base_shallow_error, shallow_clone};
 pub use graph_cache::{GraphCache, PersistentGraphQuery};
 pub use graph_memo::MemoizedGraphQuery;
 pub use info_cache::CachedInfo;
@@ -55,9 +44,10 @@ pub use query::quote_set;
 pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query};
-pub use rule_graph::{Chain, GraphTiming, RuleDigests, RuleGraph, Scopes, package_group_digests};
+pub use rule_graph::{GraphTiming, RuleGraph};
 pub use run_deploy::{
-    DeployInfo, check_deployable, deploy_label_hint, resolve_deploy, resolve_run,
+    DeployInfo, DeployTarget, ReleaseDeployments, check_deployable, deploy_label_hint,
+    release_deployments, resolve_deploy, resolve_run,
 };
 pub use selection::{SelectionContext, fetch_options, module_head, repository_options};
 #[cfg(test)]

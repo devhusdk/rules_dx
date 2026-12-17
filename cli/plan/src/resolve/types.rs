@@ -213,20 +213,6 @@ pub trait QueryRunner {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult>;
 
     #[inline]
-    fn effective_options(&self, _argv: &[String], _cwd: &Path) -> Option<dx_bep::ParsedOptions> {
-        None
-    }
-
-    #[inline]
-    fn run_query_added(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-    ) -> io::Result<(QueryResult, Option<String>)> {
-        self.run_query(argv, cwd).map(|result| (result, None))
-    }
-
-    #[inline]
     fn offer_graph(&self, _graph: GraphLoader, _repos: Option<SeedRepos>) {}
 
     #[inline]
@@ -286,7 +272,7 @@ pub enum ResolveError {
     )]
     DeployCount { count: usize },
     #[error(
-        "unsupported deploy scope {scope:?}: pass exactly one deploy label such as //deploy:production (patterns like //..., files, and directories are not deployable)"
+        "unsupported deploy scope {scope:?}: pass exactly one deploy label such as //deploy:production (a pattern like //... only dry runs, and files and directories are not deployable)"
     )]
     DeployScope { scope: String },
     #[error("empty scope: pass a label, pattern, file, or directory")]

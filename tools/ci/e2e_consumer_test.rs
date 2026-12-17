@@ -3,7 +3,7 @@ mod tests {
     use consumer_network::prebuilt_guard_test::placeholder_inputs;
     use dx_nested::{Case, bazel_in, capture, compose, shared_case};
     use dx_testing::Run;
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
     use std::env;
     use std::env::consts::{ARCH, OS};
     use std::fs;
@@ -29,8 +29,6 @@ mod tests {
     const SOURCE_DX: &str = "@rules_dx//cli/cli:dx";
 
     const PREBUILT: [&str; 2] = ["internal_bzl", "root_only_tag"];
-
-    const AFFECTED_EDIT: &str = "\n\ndef unrelated_edit() -> int:\n    return 0\n";
 
     const UNRELATED_DX_EDIT: &str = "\n\ndef unrelated_dx_edit():\n    return None\n";
 
@@ -366,33 +364,6 @@ genrule(
         assert!(
             !output.contains(" local"),
             "the upgrade reran an action:\n{output}"
-        );
-    }
-
-    #[test]
-    fn dx_test_affected_selects_only_the_edited_target() {
-        let consumer = Consumer::new(&[]);
-        let seeded = consumer.dx("", &["test", "--affected"], &[]);
-        assert!(
-            seeded.status.success(),
-            "dx test --affected (seed):\n{}",
-            seeded.combined()
-        );
-        let path = consumer.case.root().join("pytools/rectangles.py");
-        let text = dx_testing::read(&path);
-        dx_testing::write(&path, format!("{text}{AFFECTED_EDIT}"));
-        let tested = consumer.dx("", &["test", "--affected"], &[]);
-        let output = tested.combined();
-        assert!(tested.status.success(), "dx test --affected:\n{output}");
-        let labels: BTreeSet<&str> = output
-            .lines()
-            .filter_map(|line| line.strip_prefix("Running test for "))
-            .flat_map(str::split_whitespace)
-            .collect();
-        assert_eq!(
-            labels,
-            BTreeSet::from(["//pytools:rectangles_test"]),
-            "{output}"
         );
     }
 }

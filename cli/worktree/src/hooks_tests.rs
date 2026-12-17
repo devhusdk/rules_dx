@@ -147,7 +147,7 @@ fn writing_git_bazel_and_dx_are_blocked_in_another_agents_slot() {
         "bazel build //x",
         "bazelisk test //x",
         "tools/dx build //x",
-        "dx --verbose test --affected",
+        "dx --verbose test //x",
         "dx check",
     ] {
         let line = blocked_in(command, "/pool/1", "a2").unwrap_or_default();

@@ -7,7 +7,6 @@ use dx_exec_core::common::Env;
 use dx_path::state::MODULE_FRESH;
 use dx_plan::args::GenerateRequest;
 use dx_plan::plan::generate_scope_visits;
-use dx_plan::resolve::changed::keyed_argv;
 use dx_plan::resolve::module_scan::ModuleScan;
 use dx_plan::resolve::{GraphCache, ResolvedScope};
 use dx_process::root_lock::{Freshness, RefreshError, Tidiness};
@@ -120,7 +119,7 @@ pub(super) fn root_lock(
 }
 
 fn module_fresh(scan: &ModuleScan, head: &dx_process::BazelHead, variant: &str) -> GraphCache {
-    let key = [variant.to_owned(), keyed_argv(&head.argv("mod")).join("\0")];
+    let key = [variant.to_owned(), head.argv("mod").join("\0")];
     GraphCache::for_module_scan(scan, &format!("{MODULE_FRESH}/{variant}"), &key)
 }
 

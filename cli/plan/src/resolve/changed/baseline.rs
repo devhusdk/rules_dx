@@ -16,6 +16,7 @@ use super::unverified::Unverified;
 use super::workspace_inputs::ModuleInputCache;
 use crate::resolve::module_inputs::registered_repo;
 use crate::resolve::rule_graph::mapping_command;
+use crate::resolve::wrapper_probe::POISON;
 use crate::resolve::{QueryRunner, RuleDigests};
 use dx_tree_digest::digest_table::{self, Diff, StatCache, Table};
 use dx_tree_digest::stamp_key::{self, Host};
@@ -85,6 +86,8 @@ pub struct ModuleState {
 pub struct RcState {
     pub files: BTreeMap<String, String>,
     pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -320,6 +323,7 @@ pub fn compare(
     if base.config != head.config {
         full_run.push(config_changed.clone());
     }
+    full_run.extend(options_changed(&base.rc, &head.rc));
     let mut changes = changes_of(&diff);
     for path in base.rc.files.keys().chain(head.rc.files.keys()) {
         let (before, after) = (base.rc.files.get(path), head.rc.files.get(path));
@@ -660,7 +664,25 @@ fn rc_state(workspace: &Path, startup_options: &[String]) -> RcState {
         }
         dx_digest::to_hex(&fields.blake3())
     });
-    RcState { files, model }
+    RcState {
+        files,
+        model,
+        options: BTreeMap::new(),
+    }
+}
+
+fn options_changed(base: &RcState, head: &RcState) -> Option<String> {
+    if head.options.values().any(|digest| digest == POISON) {
+        return Some("dx could not read the options a Bazel wrapper passes".to_owned());
+    }
+    let changed = if head.options.is_empty() {
+        !base.options.is_empty()
+    } else {
+        head.options
+            .iter()
+            .any(|(verb, digest)| base.options.get(verb) != Some(digest))
+    };
+    changed.then(|| "a Bazel wrapper or the options it passes changed".to_owned())
 }
 
 fn config_digest(workspace: &Path, rc: &RcState) -> Result<String, dx_error::DxError> {

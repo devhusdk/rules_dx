@@ -26,6 +26,7 @@ pub mod selection;
 pub mod source_stamp;
 pub mod test_map;
 pub mod types;
+pub mod wrapper_probe;
 
 pub use changed::{
     AffectedSelection, AspectWidening, Baseline, BaselineStore, Comparison, LocalBaselineStore,

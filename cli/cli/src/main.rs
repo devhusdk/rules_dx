@@ -9,6 +9,7 @@ use core::iter::Peekable;
 use core::mem;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
+use dx_bep::ParsedOptions;
 use dx_cli::after_first_line::AfterFirstLine;
 use dx_cli::exec;
 use dx_cli::exec::AUDIT_TODAY_ENV;
@@ -44,6 +45,7 @@ use dx_plan::plan::run_temp::RunTempDir;
 use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
+use dx_plan::resolve::wrapper_probe::{OptionsProbe, added_digest};
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::runner::BinaryLauncher;
 use dx_process::slot_pool::worktree_lane;
@@ -99,6 +101,7 @@ impl Write for Captured {
 struct BinaryQueryRunner {
     bazel_runs: AtomicUsize,
     quiet: bool,
+    run_dir: PathBuf,
     runner: BinaryLauncher,
 }
 
@@ -165,6 +168,43 @@ impl QueryRunner for BinaryQueryRunner {
             stdout: stdout.take(),
             stderr,
         })
+    }
+
+    fn effective_options(&self, argv: &[String], cwd: &Path) -> Option<ParsedOptions> {
+        let probe = OptionsProbe::new(argv, &self.run_dir)?;
+        let _before = self.bazel_runs.fetch_add(1, Ordering::Relaxed);
+        let mut spec = StreamSpec::new(
+            probe.argv().iter().map(Into::into).collect(),
+            cwd.to_path_buf(),
+            EnvPolicy::Inherited { extra: Vec::new() },
+            lifecycle::stream_group(),
+        );
+        spec.stdin = StreamStdin::Null;
+        spec.stdout = StreamOutput::Forward(Box::new(io::sink()));
+        spec.stderr = StreamOutput::Forward(Box::new(io::sink()));
+        let launched = heartbeat::while_running(
+            &query_label(probe.argv()),
+            heartbeat::ticks(self.quiet, heartbeat::EVERY),
+            &mut io::stderr(),
+            || self.runner.stream_unwatched(spec),
+        );
+        launched.is_ok().then(|| probe.options()).flatten()
+    }
+
+    fn run_query_added(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+    ) -> io::Result<(QueryResult, Option<String>)> {
+        let Some(probe) = OptionsProbe::new(argv, &self.run_dir) else {
+            return self.run_query(argv, cwd).map(|result| (result, None));
+        };
+        let result = self.run_query(probe.argv(), cwd)?;
+        let probed = probe.argv().to_vec();
+        let added = probe
+            .options()
+            .map(|options| added_digest(&options, &probed));
+        Ok((result, added))
     }
 }
 
@@ -681,6 +721,7 @@ fn run() -> i32 {
     let bazel_query_runner = BinaryQueryRunner {
         bazel_runs: AtomicUsize::new(0),
         quiet: invocation.quiet,
+        run_dir: temp_dir.path().to_path_buf(),
         runner: BinaryLauncher::new(inherit_stdout, die_by_signal),
     };
     let stdout = io::stdout();

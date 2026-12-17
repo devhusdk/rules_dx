@@ -23,7 +23,9 @@ use std::path::Path;
 use dx_plan::args;
 use dx_plan::args::grammar;
 use dx_plan::plan::managed_aspects;
+use dx_plan::resolve::wrapper_probe;
 use dx_plan::resolve::{PersistentGraphQuery, QueryResult};
+use dx_process::Runner;
 use dx_test_scratch::write;
 use dx_testing::CommandExt as _;
 use dx_testing::cli;
@@ -45,7 +47,10 @@ struct GitRunner {
     bazel: RefCell<Vec<String>>,
     expressions: RefCell<Vec<String>>,
     base_repos: String,
+    probes: RefCell<Vec<String>>,
     repos: String,
+    wrapper_adds: RefCell<Vec<String>>,
+    wrapper_startup: RefCell<Vec<String>>,
 }
 
 impl GitRunner {
@@ -54,7 +59,10 @@ impl GitRunner {
             bazel: RefCell::new(answers.iter().map(ToString::to_string).collect()),
             expressions: RefCell::new(Vec::new()),
             base_repos: BAZEL_TOOLS.to_owned(),
+            probes: RefCell::new(Vec::new()),
             repos: BAZEL_TOOLS.to_owned(),
+            wrapper_adds: RefCell::new(Vec::new()),
+            wrapper_startup: RefCell::new(Vec::new()),
         }
     }
 
@@ -95,6 +103,16 @@ impl QueryRunner for GitRunner {
         })
     }
 
+    fn effective_options(&self, argv: &[String], _cwd: &Path) -> Option<dx_bep::ParsedOptions> {
+        let verb = wrapper_probe::verb_of(argv)?;
+        self.probes.borrow_mut().push(verb.to_owned());
+        reported_by_bazel(
+            argv,
+            &self.wrapper_startup.borrow(),
+            &self.wrapper_adds.borrow(),
+        )
+    }
+
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         if argv[0] == "git" {
             let out = Process::new("git")
@@ -130,6 +148,118 @@ impl QueryRunner for GitRunner {
             stdout: answer.into_bytes(),
         })
     }
+}
+
+fn bazel_events(argv: &[String], startup: &[String], adds: &[String]) -> Vec<Value> {
+    let mut explicit_startup: Vec<String> = argv
+        .iter()
+        .skip(1)
+        .take_while(|arg| arg.starts_with('-'))
+        .cloned()
+        .collect();
+    let verb = argv
+        .get(explicit_startup.len().saturating_add(1))
+        .cloned()
+        .unwrap_or_default();
+    let tail = argv
+        .get(explicit_startup.len().saturating_add(2)..)
+        .unwrap_or_default();
+    let split = tail
+        .iter()
+        .position(|arg| arg == "--")
+        .unwrap_or(tail.len());
+    let mut options = tail[..split].to_vec();
+    for add in adds {
+        match add.strip_prefix("--drop=") {
+            Some(dropped) => options.retain(|option| option != dropped),
+            None => options.push(add.clone()),
+        }
+    }
+    explicit_startup.extend(startup.iter().cloned());
+    let (starlark, command): (Vec<String>, Vec<String>) = options
+        .iter()
+        .filter(|option| option.starts_with('-'))
+        .map(|option| {
+            option
+                .strip_prefix("--feat=")
+                .map_or_else(|| option.clone(), |value| format!("--//:feature={value}"))
+        })
+        .partition(|option| option.starts_with("--@") || option.starts_with("--//"));
+    let starlark: Vec<Value> = starlark
+        .iter()
+        .filter(|form| !form.ends_with("=off"))
+        .map(|form| {
+            let name = form.trim_start_matches('-').split('=').next();
+            json!({"combinedForm": form, "optionName": name})
+        })
+        .collect();
+    let shown = verb != "run"
+        || options
+            .iter()
+            .any(|option| option == "--experimental_run_bep_event_include_residue");
+    let unstructured: Vec<String> = if shown {
+        let mut reported = cli::strings(&[
+            &verb,
+            "--startup_time=1",
+            "--rc_source=client",
+            "--default_override=0:common=--isatty=0",
+            "--client_env=TERM=dumb",
+            "--client_cwd=/w",
+        ]);
+        reported.extend(options.iter().cloned());
+        reported.extend(tail[split..].iter().cloned());
+        reported
+    } else {
+        cli::strings(&["REDACTED"])
+    };
+    let startup_section: Vec<Value> = explicit_startup
+        .iter()
+        .map(|form| json!({"combinedForm": form}))
+        .collect();
+    let line = |label: &str| {
+        json!({
+            "id": {"structuredCommandLine": {"commandLineLabel": label}},
+            "structuredCommandLine": {
+                "commandLineLabel": label,
+                "sections": [
+                    {"sectionLabel": "startup options", "optionList": {"option": startup_section}},
+                    {"sectionLabel": "command options", "optionList": {"option": starlark}},
+                ],
+            },
+        })
+    };
+    vec![
+        json!({"id": {"started": {}}, "started": {"buildToolVersion": "9.4.0"}}),
+        json!({
+            "id": {"unstructuredCommandLine": {}},
+            "unstructuredCommandLine": {"args": unstructured},
+        }),
+        json!({
+            "id": {"optionsParsed": {}},
+            "optionsParsed": {
+                "startupOptions": explicit_startup,
+                "cmdLine": command,
+                "explicitCmdLine": command,
+            },
+        }),
+        line("original"),
+        line("canonical"),
+    ]
+}
+
+fn bazel_bep(argv: &[String], startup: &[String], adds: &[String]) -> Vec<u8> {
+    bazel_events(argv, startup, adds)
+        .iter()
+        .flat_map(|event| dx_bep_testing::encode_event(event).expect("options event"))
+        .collect()
+}
+
+fn reported_by_bazel(
+    argv: &[String],
+    startup: &[String],
+    adds: &[String],
+) -> Option<dx_bep::ParsedOptions> {
+    dx_bep::parsed_options(bazel_bep(argv, startup, adds).as_slice()).expect("parses")
 }
 
 struct Growing<'runner> {

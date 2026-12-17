@@ -122,3 +122,38 @@ fn each_finished_phase_saves_a_baseline_that_the_final_save_replaces() {
         }
     }
 }
+
+#[test]
+fn a_wrapper_mismatch_after_a_checkpoint_still_reaches_the_saved_baseline() {
+    let dir = repo();
+    let root = dir.path();
+    let invocation = args::parse(&cli::strings(&["check", "--affected"])).expect("parses");
+    seed_baseline(root, &invocation);
+    let runner = GitRunner::new(&[&graph(), &graph()]);
+    let cached = PersistentGraphQuery::new(&runner);
+    let (_plan, pending) =
+        resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
+    let mut pending = pending.expect("head state");
+    let probed = BTreeMap::from([("build".to_owned(), "probed".to_owned())]);
+    pending.head.rc.options.clone_from(&probed);
+    let keys = pending.keys.clone();
+    let options = |key: &str| {
+        let blob = LocalBaselineStore::new(root)
+            .load(key)
+            .expect("loads")
+            .expect("saved");
+        Baseline::decode(&blob).expect("decodes").rc.options
+    };
+    let record = RunRecord::default();
+    let mut err = Vec::new();
+    checkpoint(&mut pending, "format", &record, &mut err);
+    for key in &keys {
+        assert_eq!(options(key), probed, "{key}");
+    }
+    poison(&mut pending);
+    save_baseline(UNFINISHED, Some(pending), &record, &mut err);
+    let poisoned = BTreeMap::from([("build".to_owned(), POISON.to_owned())]);
+    for key in &keys {
+        assert_eq!(options(key), poisoned, "{key}");
+    }
+}

@@ -632,3 +632,331 @@ fn local_path_override_change_outside_the_workspace_widens() {
     assert_eq!(plan.targets, ["//a:t"]);
     assert_eq!(plan.widened[0].reason, "local_path_override ../lib");
 }
+
+struct WrappedBazel {
+    adds: RefCell<Vec<String>>,
+    inner: dx_cli_testing::FakeRunner,
+    startup: RefCell<Vec<String>>,
+}
+
+impl Runner for WrappedBazel {
+    fn run(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<dx_process::ChildStatus> {
+        let status = self.inner.run(argv, cwd, env)?;
+        if let Some(bep) = argv
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
+        {
+            let mut bytes = bazel_bep(argv, &self.startup.borrow(), &self.adds.borrow());
+            bytes.extend(fs::read(bep).unwrap_or_default());
+            fs::write(bep, bytes)?;
+        }
+        Ok(status)
+    }
+}
+
+fn wrapped_run(root: &Path, query: &GitRunner, adds: &[&str]) -> (i32, String, Vec<Value>) {
+    wrapped_run_with(root, query, adds, &[])
+}
+
+fn wrapped_run_with(
+    root: &Path,
+    query: &GitRunner,
+    adds: &[&str],
+    bazel: &[&str],
+) -> (i32, String, Vec<Value>) {
+    let mut words = vec!["build", "--affected", "--output=json"];
+    if !bazel.is_empty() {
+        words.push("--");
+        words.extend(bazel);
+    }
+    let (code, err, out) = wrapped_command(root, query, adds, &words);
+    let events = out
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("json event"))
+        .collect();
+    (code, err, events)
+}
+
+fn wrapped_command(
+    root: &Path,
+    query: &GitRunner,
+    adds: &[&str],
+    words: &[&str],
+) -> (i32, String, String) {
+    let invocation = args::parse(&cli::strings(words)).expect("parses");
+    let harness = Harness {
+        intended: Some(dx_cli_testing::intended_witness("check", true, "", "")),
+        ..Harness::new("wrapped")
+    };
+    let runner = WrappedBazel {
+        adds: RefCell::new(cli::strings(adds)),
+        inner: harness.runner(),
+        startup: query.wrapper_startup.clone(),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = execute_affected(
+        &invocation,
+        Env {
+            workspace: root,
+            runner: &runner,
+            query_runner: query,
+            temp_dir: &harness.temp,
+            pid: 1,
+            nonce: 1,
+            out: &mut out,
+            err: &mut err,
+            ci: false,
+            audit_today: None,
+            actions: &harness.actions,
+            proc_root: &harness.proc_root,
+            edit_commit_json: None,
+        },
+    );
+    (
+        code,
+        String::from_utf8(err).expect("utf8"),
+        String::from_utf8(out).expect("utf8"),
+    )
+}
+
+#[test]
+fn a_wrapper_that_passes_options_its_probe_did_not_report_fails_a_narrow_run_once() {
+    let dir = repo();
+    let root = dir.path();
+    let graphs = vec![graph(); 8];
+    let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
+    let query = GitRunner::new(&answers);
+    let unread = "the Bazel wrapper passed options the plan did not probe";
+    let step = |adds: &[&str]| {
+        let (code, err, events) = wrapped_run(root, &query, adds);
+        let finished = events
+            .iter()
+            .filter(|event| event["event"] == json!("command_finished"))
+            .count();
+        assert_eq!(finished, 1, "one JSON stream: {err}");
+        (
+            code,
+            events[0]["affected"]["whole_repo"].clone(),
+            err.contains(unread),
+        )
+    };
+    assert_eq!(step(&[]), (0, json!(true), false));
+    assert!(query.probes.borrow().is_empty(), "no wrapper, no probe");
+    write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
+    *query.wrapper_adds.borrow_mut() = cli::strings(&["--config=ci"]);
+    assert_eq!(step(&["--config=ci"]), (0, json!(true), false));
+    assert_eq!(*query.probes.borrow(), ["build"]);
+    write(root, "a/a.txt", "changed\n").unwrap();
+    assert_eq!(step(&["--config=ci"]), (0, json!(false), false));
+    write(root, "a/b.txt", "changed\n").unwrap();
+    assert_eq!(
+        step(&["--config=ci", "--define=x=1"]),
+        (1, json!(false), true)
+    );
+    assert_eq!(step(&["--config=ci"]), (0, json!(true), false));
+}
+
+#[test]
+fn a_startup_option_a_wrapper_reads_from_an_outside_file_keys_the_baseline() {
+    let dir = repo();
+    let root = dir.path();
+    let graphs = vec![graph(); 8];
+    let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
+    let query = GitRunner::new(&answers);
+    let step = |whole: bool| {
+        let (code, err, events) = wrapped_run(root, &query, &[]);
+        assert_eq!(
+            (code, &events[0]["affected"]["whole_repo"]),
+            (0, &json!(whole)),
+            "{err}"
+        );
+    };
+    write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
+    *query.wrapper_startup.borrow_mut() = cli::strings(&["--host_jvm_args=-Dfile=1"]);
+    step(true);
+    write(root, "a/a.txt", "changed\n").unwrap();
+    step(false);
+    *query.wrapper_startup.borrow_mut() = cli::strings(&["--host_jvm_args=-Dfile=2"]);
+    write(root, "a/b.txt", "changed\n").unwrap();
+    step(true);
+}
+
+#[test]
+fn a_wrapper_that_drops_an_option_dx_passed_fails_a_narrow_run_once() {
+    let dir = repo();
+    let root = dir.path();
+    let graphs = vec![graph(); 8];
+    let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
+    let query = GitRunner::new(&answers);
+    let unread = "the Bazel wrapper passed options the plan did not probe";
+    let feature = ["--//:feature=on"];
+    let step = |adds: &[&str], expected: i32, whole: bool| {
+        let (code, err, events) = wrapped_run_with(root, &query, adds, &feature);
+        assert_eq!(
+            (code, &events[0]["affected"]["whole_repo"]),
+            (expected, &json!(whole)),
+            "{err}"
+        );
+        err.contains(unread)
+    };
+    write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
+    assert!(!step(&[], 0, true));
+    for dropped in ["--drop=--config=dx_build_dev", "--drop=--//:feature=on"] {
+        write(root, "a/a.txt", dropped).unwrap();
+        assert!(step(&[dropped], 1, false), "{dropped}");
+        assert!(!step(&[], 0, true), "{dropped}");
+    }
+}
+
+#[test]
+fn a_wrapped_run_is_checked_against_its_whole_command_line() {
+    let dir = repo();
+    let root = dir.path();
+    let graphs = vec![graph(); 16];
+    let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
+    let query = GitRunner::new(&answers);
+    let unread = "the Bazel wrapper passed options the plan did not probe";
+    let step = |adds: &[&str], expected: i32, whole: bool| {
+        let (code, err, out) = wrapped_command(
+            root,
+            &query,
+            adds,
+            &["generate", "--affected", "--output=json"],
+        );
+        let events: Vec<Value> = out
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("json event"))
+            .collect();
+        assert_eq!(
+            (code, &events[0]["affected"]["whole_repo"]),
+            (expected, &json!(whole)),
+            "{adds:?} {err}"
+        );
+        err.contains(unread)
+    };
+    write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
+    assert!(!step(&[], 0, true));
+    write(root, "a/a.txt", "changed\n").unwrap();
+    assert!(
+        !step(&[], 0, false),
+        "the Starlark flags dx passes to a run are not the wrapper's"
+    );
+    for changed in [
+        "--feat=on",
+        "--feat=off",
+        "--//:feature=off",
+        "--drop=--@rules_dx//config:clippy_output_diagnostics=true",
+    ] {
+        write(root, "a/a.txt", changed).unwrap();
+        assert!(step(&[changed], 1, false), "{changed}");
+        assert!(!step(&[], 0, true), "{changed}");
+    }
+    *query.wrapper_adds.borrow_mut() = cli::strings(&["--feat=off"]);
+    assert!(!step(&["--feat=off"], 0, true));
+    write(root, "a/b.txt", "changed\n").unwrap();
+    assert!(
+        !step(&["--feat=off"], 0, false),
+        "an alias the wrapper always passes is probed"
+    );
+}
+
+#[test]
+fn the_sync_after_a_narrow_wrapped_test_run_is_not_a_mismatch() {
+    let dir = repo();
+    let root = dir.path();
+    let graphs = vec![graph(); 8];
+    let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
+    let query = GitRunner::new(&answers);
+    write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
+    fs::create_dir_all(
+        dx_path::state::local_dir(root)
+            .join(dx_path::state::SETUPS)
+            .join(dx_path::state::CURRENT),
+    )
+    .unwrap();
+    let fresh = Harness::new("wrapped-sync");
+    let uri = dx_cli_testing::write_bep_artifact(
+        &fresh,
+        "test.xml",
+        br#"<testsuites><testsuite name="s"><testcase name="passes" classname="c"/></testsuite></testsuites>"#,
+    );
+    let harness = Harness {
+        raw_bep: Some(vec![dx_cli_testing::test_result_line(
+            "//a:t",
+            &[(String::from("test.xml"), uri)],
+        )]),
+        ..fresh
+    };
+    let runner = WrappedBazel {
+        adds: RefCell::new(Vec::new()),
+        inner: harness.runner(),
+        startup: query.wrapper_startup.clone(),
+    };
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    let step = || {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = execute(
+            &invocation,
+            Env {
+                workspace: root,
+                runner: &runner,
+                query_runner: &query,
+                temp_dir: &harness.temp,
+                pid: 1,
+                nonce: 1,
+                out: &mut out,
+                err: &mut err,
+                ci: false,
+                audit_today: None,
+                actions: &harness.actions,
+                proc_root: &harness.proc_root,
+                edit_commit_json: None,
+            },
+        );
+        (code, String::from_utf8(err).expect("utf8"))
+    };
+    let (whole, whole_err) = step();
+    assert_eq!(whole, 0i32, "{whole_err}");
+    assert!(!whole_err.contains("did not probe"), "{whole_err}");
+    let artifact = harness.temp.join("gen.rs");
+    fs::write(&artifact, "pub fn a() {}\n").unwrap();
+    let record = crate::exec::sync_fingerprint::Record {
+        artifacts: vec![artifact.clone()],
+        sources: Vec::new(),
+        targets: Vec::new(),
+    };
+    crate::exec::sync_fingerprint::record(root, &record, None).unwrap();
+    fs::write(&artifact, "pub fn b() {}\n").unwrap();
+    write(root, "a/a.txt", "changed\n").unwrap();
+    harness.build_argv.borrow_mut().clear();
+    let (code, err) = step();
+    assert_eq!(code, 0i32, "{err}");
+    assert!(err.contains("1 targets from 1 changed files"), "{err}");
+    let launched = harness.build_argv.borrow().clone();
+    assert!(
+        launched.iter().any(|argv| argv
+            .iter()
+            .any(|arg| arg.contains(dx_codegen::OUTPUT_GROUP))),
+        "{launched:?}"
+    );
+}
+
+#[test]
+fn every_bazel_verb_an_affected_command_runs_is_probed() {
+    let verbs = |words: &[&str]| probed_verbs(&args::parse(&cli::strings(words)).expect("parses"));
+    assert_eq!(verbs(&["build", "--affected"]), ["build"]);
+    assert_eq!(verbs(&["test", "--affected"]), ["test"]);
+    assert_eq!(verbs(&["coverage", "--affected"]), ["coverage"]);
+    assert_eq!(verbs(&["generate", "--affected"]), ["run"]);
+    assert_eq!(verbs(&["deploy", "--affected"]), ["build", "run"]);
+    assert_eq!(verbs(&["check", "--affected"]), ["run", "build", "test"]);
+    assert_eq!(
+        verbs(&["check", "--affected", "--coverage"]),
+        ["run", "build", "test", "coverage"]
+    );
+}

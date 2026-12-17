@@ -5,6 +5,7 @@ mod observed;
 mod scope;
 #[cfg(test)]
 mod tests;
+mod verified;
 
 use super::execute;
 use super::umbrella::{heap_keeps_analysis, lint_commits};
@@ -25,6 +26,7 @@ use dx_plan::resolve::changed::unverified::{
     COVERAGE_TESTS, FAILED, FORMAT, GENERATE, LINT, RunRecord, TARGETS, TESTS, TYPECHECK,
     Unverified, carried,
 };
+use dx_plan::resolve::wrapper_probe::{POISON, probe_wrapper};
 use dx_plan::resolve::{
     Baseline, BaselineStore as _, Comparison, GraphTiming, ModuleInputCache, QueryRunner,
     RuleGraph, baseline_id, baseline_key, compare, exclude, head_state, package_group_digests,
@@ -37,11 +39,12 @@ use model::{
 use observed::{Observed, Shared};
 use scope::{Changes, Scoping, plan};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::env;
 use std::io;
 use std::io::Write;
 use std::path::Path;
+use verified::Verified;
 
 pub(crate) fn no_affected_targets(
     output: OutputMode,
@@ -143,13 +146,22 @@ fn resolve_plan(
     });
     let previous = stored.as_ref().ok().and_then(Option::as_ref);
     let module_inputs = ModuleInputCache::new(workspace);
-    let head = head_state(
+    let mut head = head_state(
         workspace,
         query_runner,
         &invocation.bazel_startup_options,
         previous.map(|entry| &entry.1),
         &module_inputs,
     );
+    let probed = probe_wrapper(
+        workspace,
+        query_runner,
+        &invocation.bazel_startup_options,
+        &probed_verbs(invocation),
+    );
+    if let (Ok(head), Some(probed)) = (head.as_mut(), probed.as_ref()) {
+        head.rc.options.clone_from(&probed.options);
+    }
     let base = previous.map_or_else(|| "none".to_owned(), |entry| entry.0.clone());
     if text {
         dx_output::write_stderr(err, format_args!("{}\n", resolving_line(&base)));
@@ -268,6 +280,7 @@ fn resolve_plan(
     Ok((
         plan,
         pending.map(|saved| Pending {
+            added: probed.map(|probed| probed.added),
             head: saved,
             keys,
             saved_locally: stored
@@ -419,12 +432,30 @@ fn timing_line(timing: &GraphTiming) -> String {
 }
 
 struct Pending {
+    added: Option<BTreeMap<String, String>>,
     head: Baseline,
     keys: Vec<String>,
     saved_locally: Option<Baseline>,
     selected: Unverified,
     store: Rc<Baselines>,
     written: Option<Unverified>,
+}
+
+fn probed_verbs(invocation: &Invocation) -> Vec<&'static str> {
+    let mut verbs = match invocation.command {
+        Command::Test => vec!["test"],
+        Command::Coverage => vec!["coverage"],
+        Command::Fetch if invocation.vendor.is_some() => vec!["vendor"],
+        Command::Fetch => vec!["fetch"],
+        Command::Deploy => vec!["build", "run"],
+        Command::Generate => vec!["run"],
+        Command::Check => vec!["run", "build", "test"],
+        _ => vec!["build"],
+    };
+    if invocation.coverage && !verbs.contains(&"coverage") {
+        verbs.push("coverage");
+    }
+    verbs
 }
 
 fn rc_verb(command: Command) -> &'static str {
@@ -503,6 +534,17 @@ fn write_baseline(pending: &mut Pending, unverified: Unverified, err: &mut dyn W
 }
 
 const UNFINISHED: i32 = 1;
+
+fn poison(pending: &mut Pending) {
+    let options = &mut pending.head.rc.options;
+    if options.values().all(|digest| digest == POISON) {
+        return;
+    }
+    for digest in options.values_mut() {
+        POISON.clone_into(digest);
+    }
+    pending.written = None;
+}
 
 fn checkpoint(pending: &mut Pending, phase: &str, record: &RunRecord, err: &mut dyn Write) {
     let unverified = record.unverified(&pending.selected, UNFINISHED);
@@ -642,7 +684,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         edit_commit_json,
     } = env;
     let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { quiet: _quiet });
-    let (plan, pending) = match resolve_plan(invocation, workspace, query_runner, err, text) {
+    let (plan, mut pending) = match resolve_plan(invocation, workspace, query_runner, err, text) {
         Ok(resolved) => resolved,
         Err(failure) => return report(&failure, invocation.output, out, err),
     };
@@ -662,6 +704,77 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     if invocation.plan_only {
         return list_plan(invocation, &plan, out);
     }
+    let added = pending.as_mut().and_then(|pending| pending.added.take());
+    let verified = added
+        .as_ref()
+        .map(|added| Verified::new(runner, added, temp_dir));
+    let mismatched = || verified.as_ref().is_some_and(Verified::mismatched);
+    let (code, record) = run_plan(
+        invocation,
+        (&plan, commits_base),
+        (&mut pending, &mismatched),
+        Env {
+            workspace,
+            runner: match verified.as_ref() {
+                Some(verified) => verified,
+                None => runner,
+            },
+            query_runner,
+            temp_dir,
+            pid,
+            nonce,
+            out,
+            err: &mut *err,
+            ci,
+            audit_today,
+            actions,
+            proc_root,
+            edit_commit_json,
+        },
+    );
+    let code = if mismatched() {
+        dx_output::write_stderr(
+            err,
+            format_args!(
+                "dx: affected: the Bazel wrapper passed options the plan did not probe; the next --affected run covers every target\n"
+            ),
+        );
+        if let Some(pending) = pending.as_mut() {
+            poison(pending);
+        }
+        if code == 0i32 && !plan.whole_repo {
+            1i32
+        } else {
+            code
+        }
+    } else {
+        code
+    };
+    save_baseline(code, pending, &record, err);
+    code
+}
+
+fn run_plan(
+    invocation: &Invocation,
+    (plan, commits_base): (&AffectedPlan, Option<String>),
+    (pending, mismatched): (&mut Option<Pending>, &dyn Fn() -> bool),
+    env: Env<'_>,
+) -> (i32, RunRecord) {
+    let Env {
+        workspace,
+        runner,
+        query_runner,
+        temp_dir,
+        pid,
+        nonce,
+        out,
+        err,
+        ci,
+        audit_today,
+        actions,
+        proc_root,
+        edit_commit_json,
+    } = env;
     let mut next = invocation.clone();
     next.affected = false;
     if invocation.command == Command::Deploy {
@@ -691,10 +804,9 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 code = step;
             }
         }
-        save_baseline(code, pending, &record, err);
-        return code;
+        return (code, record);
     }
-    scope_handoff(&mut next, &plan, commits_base, workspace, query_runner);
+    scope_handoff(&mut next, plan, commits_base, workspace, query_runner);
     if invocation.output != OutputMode::Json {
         let code = execute(
             &next,
@@ -714,19 +826,15 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 edit_commit_json,
             },
         );
-        save_baseline(
-            code,
-            pending,
-            &passed_in(RunRecord::default(), actions),
-            err,
-        );
-        return code;
+        return (code, passed_in(RunRecord::default(), actions));
     }
-    let mut pending = pending;
     let err = RefCell::new(err);
     let checkpoints = invocation.command == Command::Check;
     let mut on_phase = |phase: &str, record: &RunRecord| {
         if checkpoints && let Some(pending) = pending.as_mut() {
+            if mismatched() {
+                poison(pending);
+            }
             checkpoint(pending, phase, record, &mut Shared(&err));
         }
     };
@@ -751,9 +859,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         },
     );
     let code = exit_after_finish(code, injector.finish());
-    let record = passed_in(observed.into_record(), actions);
-    save_baseline(code, pending, &record, err.into_inner());
-    code
+    (code, passed_in(observed.into_record(), actions))
 }
 
 fn passed_in(mut record: RunRecord, actions: &ActionTally) -> RunRecord {

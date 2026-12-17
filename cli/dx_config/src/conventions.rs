@@ -1,26 +1,16 @@
 use chrono::{Datelike as _, NaiveDate};
 use dx_path::label::Label;
 
-pub const CURRENT_SCHEMA_VERSION: u32 = 1;
-
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ConventionProblem {
     #[error("invalid label pattern {value:?}")]
     BadPattern { value: String },
-    #[error("schema_version must be a whole number, found {found}")]
-    BadSchemaVersion { found: String },
     #[error("{field} must not be empty")]
     EmptyField { field: &'static str },
     #[error("expired {expires} (today is {today}); renewal needs review")]
     Expired { expires: String, today: String },
     #[error("invalid date {value:?}; want YYYY-MM-DD")]
     InvalidDate { value: String },
-    #[error("schema_version is missing; add `schema_version = {CURRENT_SCHEMA_VERSION}`")]
-    MissingSchemaVersion,
-    #[error(
-        "schema_version {found} is not accepted; the only accepted value is {CURRENT_SCHEMA_VERSION}"
-    )]
-    UnsupportedSchemaVersion { found: i64 },
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -35,21 +25,6 @@ struct ParsedPattern<'a> {
     name: &'a str,
     package: &'a str,
     repo: &'a str,
-}
-
-pub fn check_schema_version(value: Option<&toml::Value>) -> Result<(), ConventionProblem> {
-    let Some(raw) = value else {
-        return Err(ConventionProblem::MissingSchemaVersion);
-    };
-    let Some(found) = raw.as_integer() else {
-        return Err(ConventionProblem::BadSchemaVersion {
-            found: raw.to_string(),
-        });
-    };
-    if found != i64::from(CURRENT_SCHEMA_VERSION) {
-        return Err(ConventionProblem::UnsupportedSchemaVersion { found });
-    }
-    Ok(())
 }
 
 pub fn parse_date(value: &str) -> Result<NaiveDate, ConventionProblem> {

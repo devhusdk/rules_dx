@@ -138,8 +138,6 @@ Pick the tools in `dx.toml` at the workspace root. dx writes
 each root tool config. Never edit `.dx/`; it is generated.
 
 ```toml
-schema_version = 1
-
 [families.toml]
 lint = ["taplo", "typos"]
 format = ["taplo"]

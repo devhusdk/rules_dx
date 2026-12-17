@@ -155,7 +155,7 @@ When the scope holds `oci_deploy` targets, `dx security` builds each image and s
 
 ### `security.toml`
 
-`security.toml` in the workspace root exempts findings. Without it nothing is exempted. It needs `schema_version = 1`. Keys are in [Config Reference](config.md).
+`security.toml` in the workspace root exempts findings. Without it nothing is exempted. Keys are in [Config Reference](config.md).
 
 ```toml
 [[exception]]
@@ -180,11 +180,9 @@ expires = "2027-04-24"
 
 ### `license.toml`
 
-`dx license` reads `license.toml` from the workspace root. Without it, every scope is distributed and only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC` and `Unlicense` pass. `schema_version` is `1`. An unknown key fails the run.
+`dx license` reads `license.toml` from the workspace root. Without it, every scope is distributed and only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC` and `Unlicense` pass. An unknown key fails the run.
 
 ```toml
-schema_version = 1
-
 [policy]
 blocked = ["AGPL-3.0-only", "SSPL-1.0"]
 
@@ -232,7 +230,7 @@ dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03
 - `--reason` and `--expires` are required. Either one without `--accept` exits `2`.
 - An `--accept` that matches no finding exits `2` and leaves the file unchanged.
 - An entry that is already there is not added again.
-- The edit keeps comments and order. A missing file is created with the `#:schema` line and `schema_version = 1`.
+- The edit keeps comments and order. A missing file is created with the `#:schema` line.
 
 ### Verify a downloaded asset
 

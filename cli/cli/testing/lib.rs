@@ -1290,10 +1290,7 @@ pub fn test_flaky_summary_line(label: &str) -> String {
 }
 
 pub fn coverage_minimums<C: Cli>(harness: &Harness<C>, table: &str) {
-    harness.write_source(
-        "dx.toml",
-        &format!("schema_version = 1\n[coverage]\n{table}\n"),
-    );
+    harness.write_source("dx.toml", &format!("[coverage]\n{table}\n"));
 }
 
 pub fn commit_clean_pair<C: Cli>(harness: &Harness<C>, env: char, gen_id: char) -> String {

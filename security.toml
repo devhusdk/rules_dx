@@ -1,5 +1,4 @@
 #:schema https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json
-schema_version = 1
 
 [[exception]]
 advisory = "RUSTSEC-2023-0089"

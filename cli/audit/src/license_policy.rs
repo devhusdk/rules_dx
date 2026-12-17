@@ -197,7 +197,6 @@ pub(crate) struct LicensesFile {
     inventory: Vec<LicenseInventory>,
     #[serde(default)]
     policy: PolicyFile,
-    schema_version: u32,
 }
 
 #[derive(Default, Deserialize, JsonSchema)]
@@ -276,8 +275,7 @@ impl LicensesFile {
             distribution,
             exception,
             inventory,
-            policy,
-            schema_version
+            policy
         })
     }
 }
@@ -419,24 +417,9 @@ pub fn validate_license_inventory(entry: &LicenseInventory) -> Result<(), Policy
 }
 
 fn parse_file(text: &str) -> Result<LicensesFile, PolicyProblem> {
-    let invalid = |message: String| PolicyProblem::InvalidLicensesToml { message };
-    let table: toml::Table = text.parse().map_err(|error: de::Error| {
-        invalid(toml_message(text, &error, error.message().to_owned()))
-    })?;
-    conventions::check_schema_version(table.get("schema_version"))
-        .map_err(|problem| invalid(problem.to_string()))?;
-    let file: LicensesFile = toml::from_str(text).map_err(|error: de::Error| {
-        invalid(toml_message(text, &error, error.message().to_owned()))
-    })?;
-    if file.schema_version != conventions::CURRENT_SCHEMA_VERSION {
-        return Err(invalid(
-            ConventionProblem::UnsupportedSchemaVersion {
-                found: i64::from(file.schema_version),
-            }
-            .to_string(),
-        ));
-    }
-    Ok(file)
+    toml::from_str(text).map_err(|error: de::Error| PolicyProblem::InvalidLicensesToml {
+        message: toml_message(text, &error, error.message().to_owned()),
+    })
 }
 
 #[inline]

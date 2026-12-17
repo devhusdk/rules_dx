@@ -152,7 +152,7 @@ fn coverage_merges_the_lcov_an_ocaml_test_writes() {
 fn coverage_minimum_comes_from_dx_toml() {
     let harness = Harness::coverage("cov-threshold-config", HALF_LCOV.as_bytes());
     let harness_102 = with_sources(harness, PY_SOURCES);
-    harness_102.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 80\n");
+    harness_102.write_source("dx.toml", "[coverage]\nmin = 80\n");
     let (code, _, err) = harness_102.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("coverage_below_minimum"), "{err}");
@@ -162,7 +162,7 @@ fn coverage_minimum_comes_from_dx_toml() {
 #[test]
 fn coverage_rejects_an_out_of_range_dx_toml_minimum() {
     let harness = Harness::coverage("cov-threshold-config-bad", HALF_LCOV.as_bytes());
-    harness.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 101\n");
+    harness.write_source("dx.toml", "[coverage]\nmin = 101\n");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 2i32, "{err}");
     assert!(err.contains("[coverage] min = 101"), "{err}");

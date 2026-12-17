@@ -2,7 +2,7 @@
 mod scope_exclude_tests {
     use super::*;
 
-    const DX_TOML: &str = "schema_version = 1\n[scope]\nexclude = [\"//third_party/...\"]\n";
+    const DX_TOML: &str = "[scope]\nexclude = [\"//third_party/...\"]\n";
 
     fn excluding_harness(name: &str) -> Harness {
         let mut harness = Harness::new(name);
@@ -58,10 +58,7 @@ mod scope_exclude_tests {
     #[test]
     fn a_bad_exclude_fails_before_bazel_runs() {
         let harness = Harness::new("exclude-bad");
-        harness.write_source(
-            "dx.toml",
-            "schema_version = 1\n[scope]\nexclude = [\"oops\"]\n",
-        );
+        harness.write_source("dx.toml", "[scope]\nexclude = [\"oops\"]\n");
         let (code, _, err) = harness.run(&["build", "--output=text"]);
         assert_eq!(code, 2i32, "{err}");
         assert!(err.contains("invalid dx.toml"), "{err}");

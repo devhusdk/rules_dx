@@ -1,5 +1,3 @@
-schema_version = 1
-
 [cache]
 header = "x-buildbuddy-api-key"
 remote = "grpcs://remote.buildbuddy.io"

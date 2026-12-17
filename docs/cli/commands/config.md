@@ -104,7 +104,6 @@ Start the file with the `#:schema` line below. An editor with a TOML schema plug
 
 ```toml
 #:schema https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json
-schema_version = 1
 
 [families.rust]
 lint = ["clippy", "typos"]
@@ -120,7 +119,6 @@ exclude = ["//third_party/..."]
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `schema_version` | integer | none | Must be `1`. |
 | `skip_tools` | array of strings | `[]` | Tool ids dropped from every family, such as `["typos"]`. An unknown id fails the run. |
 | `families` | table | empty | Per-family settings, keyed by family id. An unknown id fails the run. |
 | `scope` | table | empty | What dx leaves out. |
@@ -199,7 +197,6 @@ Sets the policy for `dx security`. dx merges this file over the dx base. The com
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `schema_version` | integer | none | Must be `1`. |
 | `exception` | array of tables | none | Accepted advisories. |
 | `uncovered` | array of tables | none | Accepted dependency sets with no advisory source. |
 | `fail_on` | array of strings | all five kinds | Advisory kinds that fail the run: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Other kinds are reported as `info`. A list set here replaces the default. |
@@ -239,7 +236,6 @@ A list you set here replaces the dx base's list. A list you leave out comes from
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `schema_version` | integer | none | Must be `1`. |
 | `policy` | table | empty | License tiers. |
 | `distribution` | table | empty | Which scopes are internal. |
 | `exception` | array of tables | none | Accepted license findings. |

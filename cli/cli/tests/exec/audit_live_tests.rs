@@ -356,14 +356,14 @@ pub(super) fn write_nuget_lock(harness: &Harness) {
 pub(super) fn write_mit_licenses(harness: &Harness) {
     harness.write_source(
         "license.toml",
-        "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n",
+        "[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n",
     );
 }
 
 pub(super) fn write_cargo_inventory_licenses(harness: &Harness) {
     harness.write_source(
         "license.toml",
-        "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"serde\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"1.0.100\"\ntext_present = true\n",
+        "[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"serde\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"1.0.100\"\ntext_present = true\n",
     );
 }
 
@@ -848,11 +848,7 @@ fn go_exception(versions: &str, expires: &str) -> String {
     security_exception("go", GO_PACKAGE, versions, expires)
 }
 
-fn security_with_go_advisory(exceptions: &str) -> (i32, String, String) {
-    security_with_go_advisory_file(&format!("schema_version = 1\n{exceptions}"))
-}
-
-fn security_with_go_advisory_file(security_toml: &str) -> (i32, String, String) {
+fn security_with_go_advisory(security_toml: &str) -> (i32, String, String) {
     run_with(
         &["security", "//third_party/go:go"],
         &AuditRunner::clean(),
@@ -919,21 +915,10 @@ pub(super) fn audit_live_security_toml_exceptions_outside_the_scope_stay_unrepor
 
 #[test]
 pub(super) fn audit_live_invalid_security_toml_fails_without_assessing() {
-    for (text, detail) in [
-        (
-            "schema_version = 99\n",
-            "schema_version 99 is not accepted; the only accepted value is 1",
-        ),
-        (
-            &go_exception(">=v0.6.0", "2999-01-01"),
-            "schema_version is missing",
-        ),
-    ] {
-        let (code, out, err) = security_with_go_advisory_file(text);
-        assert_eq!(code, 1i32, "{out}{err}");
-        assert!(err.contains(detail), "{err}");
-        assert!(err.contains("security.toml"), "{err}");
-    }
+    let (code, out, err) = security_with_go_advisory("extends = \"base.toml\"\n");
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(err.contains("unknown field `extends`"), "{err}");
+    assert!(err.contains("security.toml"), "{err}");
 }
 
 #[test]
@@ -1062,7 +1047,7 @@ fn write_junit_exception(harness: &Harness) {
     );
     harness.write_source(
         "license.toml",
-        "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = [\"EPL-1.0\"]\ndeny = []\n\n[[exception]]\npackage = \"junit:junit\"\nset = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\nreason = \"Test approval.\"\nexpires = \"2999-01-01\"\n\n[[inventory]]\npackage = \"junit:junit\"\nset = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\ntext_present = true\n",
+        "[policy.distributed]\nallow = [\"MIT\"]\nreview = [\"EPL-1.0\"]\ndeny = []\n\n[[exception]]\npackage = \"junit:junit\"\nset = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\nreason = \"Test approval.\"\nexpires = \"2999-01-01\"\n\n[[inventory]]\npackage = \"junit:junit\"\nset = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\ntext_present = true\n",
     );
 }
 
@@ -1093,7 +1078,7 @@ pub(super) fn audit_live_license_skips_exceptions_for_sets_outside_the_run() {
         write_empty_cargo_lock(harness);
         harness.write_source(
                 "license.toml",
-                "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = [\"EPL-1.0\"]\ndeny = []\n\n[[exception]]\npackage = \"junit:junit\"\nset = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\nreason = \"Test approval.\"\nexpires = \"2999-01-01\"\n\n[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\ntext_present = true\n",
+                "[policy.distributed]\nallow = [\"MIT\"]\nreview = [\"EPL-1.0\"]\ndeny = []\n\n[[exception]]\npackage = \"junit:junit\"\nset = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\nreason = \"Test approval.\"\nexpires = \"2999-01-01\"\n\n[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\ntext_present = true\n",
             );
     });
     assert_eq!(code, 0i32, "{out}{err}");
@@ -1111,7 +1096,7 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
         write_empty_cargo_lock(harness);
         harness.write_source(
                 "license.toml",
-                "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\ntext_present = true\n",
+                "[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\ntext_present = true\n",
             );
     });
     assert_eq!(code, 0i32, "{out}{err}");
@@ -1153,7 +1138,7 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
             );
             harness.write_source(
                 "license.toml",
-                "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"FSharp.Core\"\nset = \"nuget\"\nlicense = \"MIT\"\nversions = \"10.1.201\"\ntext_present = true\n",
+                "[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"FSharp.Core\"\nset = \"nuget\"\nlicense = \"MIT\"\nversions = \"10.1.201\"\ntext_present = true\n",
             );
         },
     );
@@ -1171,7 +1156,7 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
             );
             harness.write_source(
                 "license.toml",
-                "schema_version = 1\n[policy.distributed]\nallow = [\"BSD-3-Clause\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"example.com/hello\"\nset = \"go\"\nlicense = \"BSD-3-Clause\"\nversions = \"v1.0.0\"\ntext_present = true\n",
+                "[policy.distributed]\nallow = [\"BSD-3-Clause\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"example.com/hello\"\nset = \"go\"\nlicense = \"BSD-3-Clause\"\nversions = \"v1.0.0\"\ntext_present = true\n",
             );
         },
     );
@@ -1189,7 +1174,7 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
             );
             harness.write_source(
                 "license.toml",
-                "schema_version = 1\n[policy.distributed]\nallow = [\"BSD-3-Clause\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"example.com/hello\"\nset = \"go\"\nlicense = \"BSD-3-Clause\"\nversions = \"v1.0.0\"\n",
+                "[policy.distributed]\nallow = [\"BSD-3-Clause\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"example.com/hello\"\nset = \"go\"\nlicense = \"BSD-3-Clause\"\nversions = \"v1.0.0\"\n",
             );
         },
     );
@@ -1204,7 +1189,7 @@ pub(super) fn audit_live_target_scopes_to_owning_set_only() {
         write_go_mod(harness);
         harness.write_source(
                 "license.toml",
-                "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[distribution]\ninternal = [\"//third_party/go:go\"]\n",
+                "[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[distribution]\ninternal = [\"//third_party/go:go\"]\n",
             );
     });
     assert_eq!(code, 0i32, "{out}{err}");

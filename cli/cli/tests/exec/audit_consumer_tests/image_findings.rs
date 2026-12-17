@@ -136,11 +136,7 @@ fn consumer_a_label_pattern_exception_covers_image_findings() {
             "[[exception]]\nadvisory = \"{advisory}\"\npackage = \"libssl1.1\"\nset = \"//app/...\"\nversions = \"*\"\nreason = \"base image\"\nexpires = \"2999-01-01\"\n"
         )
     };
-    let security = format!(
-        "schema_version = 1\n{}{}",
-        entry("CVE-2022-3602"),
-        entry("CVE-2023-0286")
-    );
+    let security = format!("{}{}", entry("CVE-2022-3602"), entry("CVE-2023-0286"));
     let (code, out, _, _) = audit_image("image-excepted", DEBIAN_REPORT, Some(&security), &[]);
     assert_eq!(code, 0i32, "{out}");
     assert!(

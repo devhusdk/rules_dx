@@ -1,35 +1,7 @@
 use crate::conventions::{
-    ConventionProblem, check_exception, check_expiry, check_schema_version, is_valid_pattern,
-    pattern_covers, recursive_dir,
+    ConventionProblem, check_exception, check_expiry, is_valid_pattern, pattern_covers,
+    recursive_dir,
 };
-
-fn value(text: &str) -> toml::Value {
-    text.parse().unwrap()
-}
-
-#[test]
-fn schema_version_is_required_and_checked() {
-    assert_eq!(
-        check_schema_version(None),
-        Err(ConventionProblem::MissingSchemaVersion)
-    );
-    assert_eq!(check_schema_version(Some(&value("1"))), Ok(()));
-    assert!(matches!(
-        check_schema_version(Some(&value("\"1\""))),
-        Err(ConventionProblem::BadSchemaVersion { .. })
-    ));
-    for (text, found) in [("2", 2), ("0", 0), ("-1", -1)] {
-        let problem = check_schema_version(Some(&value(text))).unwrap_err();
-        assert_eq!(
-            problem,
-            ConventionProblem::UnsupportedSchemaVersion { found }
-        );
-        assert_eq!(
-            problem.to_string(),
-            format!("schema_version {found} is not accepted; the only accepted value is 1")
-        );
-    }
-}
 
 #[test]
 fn expiry_needs_a_valid_future_date() {

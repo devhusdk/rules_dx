@@ -5,7 +5,7 @@ use crate::vuln::LockedPackage;
 use core::slice;
 
 fn load(body: &str) -> Result<LicensePolicy, PolicyProblem> {
-    load_licenses(Some(&format!("schema_version = 1\n{body}")))
+    load_licenses(Some(body))
 }
 
 fn shipped() -> LicensePolicy {
@@ -500,7 +500,7 @@ fn loader_converts_doc_shape_to_domain_records() {
         vec![LicenseException {
             expires: "2027-03-01".to_owned(),
             license: "GPL-3.0-only".to_owned(),
-            line: 17,
+            line: 16,
             package: "some-copyleft-lib".to_owned(),
             reason: "Legal approved for internal fork.".to_owned(),
             set: "cargo".to_owned(),
@@ -566,30 +566,6 @@ fn loaded_exceptions_validate_against_audit_date() {
     let policy = load(doc_example()).expect("doc example loads");
     validate_license_exception(&policy.exceptions[0], "2026-09-14").expect("valid");
     drop(validate_license_exception(&policy.exceptions[0], "2027-03-01").unwrap_err());
-}
-
-#[test]
-fn schema_version_is_required_and_must_be_current() {
-    let read = |text: &str| load_licenses(Some(text));
-    let _unused = read("schema_version = 1\n").expect("v1 loads");
-    for (bad, want) in [
-        ("[policy]\nblocked = []\n", "schema_version is missing"),
-        (
-            "schema_version = 0\n",
-            "schema_version 0 is not accepted; the only accepted value is 1",
-        ),
-        (
-            "schema_version = 2\n",
-            "schema_version 2 is not accepted; the only accepted value is 1",
-        ),
-        (
-            "schema_version = 999\n",
-            "schema_version 999 is not accepted",
-        ),
-    ] {
-        let error = read(bad).expect_err(bad).to_string();
-        assert!(error.contains(want), "{bad:?}: {error}");
-    }
 }
 
 #[test]
@@ -772,8 +748,8 @@ expires = \"2000-01-01\"
     assert_eq!(
         found,
         vec![
-            (2usize, "MIT for alpha in cargo".to_owned(), true),
-            (10usize, "ISC for beta in npm".to_owned(), true),
+            (1usize, "MIT for alpha in cargo".to_owned(), true),
+            (9usize, "ISC for beta in npm".to_owned(), true),
         ]
     );
 }
@@ -795,7 +771,7 @@ fn the_shipped_base_denies_weak_copyleft_and_reviews_nothing() {
         assert!(base.tables.deny.contains(id), "{id}");
     }
     assert!(base.tables.review.is_empty());
-    let root = "schema_version = 1\n[distribution]\ninternal = [\"//a/...\"]\n";
+    let root = "[distribution]\ninternal = [\"//a/...\"]\n";
     let with_root = load_licenses(Some(root)).expect("root");
     assert_eq!(with_root.tables, base.tables);
     assert_eq!(
@@ -815,7 +791,7 @@ fn merged_tables_are_validated_and_exceptions_keep_root_lines() {
     ));
     let root = "\n[[exception]]\npackage = \"a\"\nset = \"cargo\"\nlicense = \"MPL-2.0\"\nversions = \"*\"\nreason = \"r\"\nexpires = \"2999-01-01\"\n";
     let policy = load(root).expect("merged");
-    assert_eq!(policy.exceptions[0].line, 3);
+    assert_eq!(policy.exceptions[0].line, 2);
 }
 
 #[test]

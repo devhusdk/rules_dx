@@ -39,7 +39,7 @@ fn go_files_get_the_gopls_view() {
 #[test]
 fn broken_dx_toml_is_an_error() {
     let root = dx_test_scratch::tempdir("broken-dx-toml");
-    fs::write(root.path().join("dx.toml"), "schema_version = [").expect("write");
+    fs::write(root.path().join("dx.toml"), "skip_tools = [").expect("write");
     let error = EditorTools::detect(root.path()).expect_err("broken");
     assert!(error.to_string().starts_with("dx.toml: "), "{error}");
     let plan_error = plan_init_files_at(root.path(), "demo", None).expect_err("broken");

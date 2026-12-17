@@ -52,7 +52,7 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
     assert!(!out.contains("pypi"), "{out}");
     harness.write_source(
         "security.toml",
-        "schema_version = 1\n[[exception]]\nadvisory = \"RUSTSEC-2021-0003\"\n\
+        "[[exception]]\nadvisory = \"RUSTSEC-2021-0003\"\n\
          package = \"smallvec\"\nset = \"crates\"\nversions = \">=1.6.0\"\n\
          reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
     );
@@ -91,7 +91,7 @@ fn consumer_cargo_license_comes_from_the_inventory() {
     assert!(unknown.contains("UNKNOWN"), "{unknown}");
     harness.write_source(
         "license.toml",
-        "schema_version = 1\n[[inventory]]\npackage = \"smallvec\"\nset = \"cargo\"\nlicense = \"MIT OR Apache-2.0\"\nversions = \"1.6.0\"\n",
+        "[[inventory]]\npackage = \"smallvec\"\nset = \"cargo\"\nlicense = \"MIT OR Apache-2.0\"\nversions = \"1.6.0\"\n",
     );
     let (_, out, err) = run_with(&["license", "--output=json", "crates"], &runner, &harness);
     assert!(out.contains("smallvec"), "{out}{err}");

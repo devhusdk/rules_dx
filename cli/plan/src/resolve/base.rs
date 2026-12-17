@@ -259,19 +259,9 @@ mod tests {
         let runner = GitRunner;
         let branch = || named_base(root, &runner).map(|(branch, _)| branch);
         assert!(matches!(branch().as_deref(), Ok("main")));
-        write(
-            root,
-            "dx.toml",
-            "schema_version = 1\n\n[affected]\nbase = \"develop\"\n",
-        )
-        .unwrap();
+        write(root, "dx.toml", "[affected]\nbase = \"develop\"\n").unwrap();
         assert!(matches!(branch().as_deref(), Ok("develop")));
-        write(
-            root,
-            "dx.toml",
-            "schema_version = 1\n\n[affected]\nbase = \"gone\"\n",
-        )
-        .unwrap();
+        write(root, "dx.toml", "[affected]\nbase = \"gone\"\n").unwrap();
         let Err(PlanError::Git(none_message)) = branch() else {
             panic!("expected a git error");
         };

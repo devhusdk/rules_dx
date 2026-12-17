@@ -19,7 +19,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-const COMMITS_ON: &str = "schema_version = 1\n[check]\ncommits = \"conventional\"\n";
+const COMMITS_ON: &str = "[check]\ncommits = \"conventional\"\n";
 
 const PATCHED_MODULE: &str = "single_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\"//patches/m:a.patch\"],\n    version = \"1.0.0\",\n)\n";
 
@@ -134,11 +134,7 @@ fn check_affected_accepts_conventional_commits() {
 
 #[test]
 fn check_affected_skips_the_commits_phase_without_the_key() {
-    let (harness, inv) = commits_harness(
-        "umbrella-commits-off",
-        "schema_version = 1\n",
-        "update stuff",
-    );
+    let (harness, inv) = commits_harness("umbrella-commits-off", "", "update stuff");
     harness.write_source("test/BUILD.bazel", "");
     let (code, out, err) = harness.execute_with(&inv, &harness.runner());
     assert_eq!(code, 0i32, "{out}{err}");

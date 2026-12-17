@@ -49,7 +49,7 @@ fn consumer_npm_set_reads_its_lock_and_the_npm_snapshot() {
     assert!(!out.contains("pypi"), "{out}");
     harness.write_source(
         "security.toml",
-        "schema_version = 1\n[[exception]]\nadvisory = \"GHSA-react-0001\"\n\
+        "[[exception]]\nadvisory = \"GHSA-react-0001\"\n\
          package = \"react\"\nset = \"frontend\"\nversions = \">=18.0.0\"\n\
          reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
     );
@@ -89,7 +89,7 @@ fn consumer_npm_license_reports_unknown_until_inventoried() {
     assert!(out.contains("UNKNOWN"), "{out}");
     harness.write_source(
         "license.toml",
-        "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\", \"Apache-2.0\"]\nreview = []\ndeny = []\n\n\
+        "[policy.distributed]\nallow = [\"MIT\", \"Apache-2.0\"]\nreview = []\ndeny = []\n\n\
          [[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\n\
          versions = \"18.2.0\"\ntext_present = true\n",
     );

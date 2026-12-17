@@ -9,7 +9,6 @@ use serde::Deserialize;
 
 use crate::base::base_text;
 use crate::vuln::{AdvisoryKind, VersionScope};
-use dx_config::conventions;
 use toml::de;
 
 pub use exception_apply::*;
@@ -135,7 +134,6 @@ pub(crate) struct SecurityFile {
     exception: Vec<toml::Spanned<RiskException>>,
     #[serde(default)]
     fail_on: Option<Vec<AdvisoryKind>>,
-    schema_version: u32,
     #[serde(default)]
     #[schemars(with = "Vec<UncoveredAcceptance>")]
     uncovered: Vec<toml::Spanned<UncoveredAcceptance>>,
@@ -178,7 +176,6 @@ impl UncoveredAcceptance {
 impl SecurityFile {
     pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
-            schema_version,
             exception,
             uncovered,
             fail_on
@@ -297,15 +294,6 @@ pub fn check_expiry(expires: &str, today: &str) -> Result<(), ExceptionProblem> 
                 today: expired_today,
             },
             ConventionProblem::InvalidDate { value } => ExceptionProblem::InvalidDate { value },
-            ConventionProblem::MissingSchemaVersion => {
-                invalid(ConventionProblem::MissingSchemaVersion)
-            }
-            ConventionProblem::BadSchemaVersion { found } => {
-                invalid(ConventionProblem::BadSchemaVersion { found })
-            }
-            ConventionProblem::UnsupportedSchemaVersion { found } => {
-                invalid(ConventionProblem::UnsupportedSchemaVersion { found })
-            }
             ConventionProblem::EmptyField { field } => {
                 invalid(ConventionProblem::EmptyField { field })
             }
@@ -342,24 +330,9 @@ pub fn version_in_scope(scope: &str, version: &str) -> bool {
 }
 
 fn parse_file(text: &str) -> Result<SecurityFile, SecurityProblem> {
-    let invalid = |message: String| SecurityProblem::InvalidToml { message };
-    let table: toml::Table = text.parse().map_err(|error: de::Error| {
-        invalid(toml_message(text, &error, error.message().to_owned()))
-    })?;
-    conventions::check_schema_version(table.get("schema_version"))
-        .map_err(|problem| invalid(problem.to_string()))?;
-    let file: SecurityFile = toml::from_str(text).map_err(|error: de::Error| {
-        invalid(toml_message(text, &error, error.message().to_owned()))
-    })?;
-    if file.schema_version != conventions::CURRENT_SCHEMA_VERSION {
-        return Err(invalid(
-            conventions::ConventionProblem::UnsupportedSchemaVersion {
-                found: i64::from(file.schema_version),
-            }
-            .to_string(),
-        ));
-    }
-    Ok(file)
+    toml::from_str(text).map_err(|error: de::Error| SecurityProblem::InvalidToml {
+        message: toml_message(text, &error, error.message().to_owned()),
+    })
 }
 
 pub(crate) fn toml_message(text: &str, error: &de::Error, message: String) -> String {

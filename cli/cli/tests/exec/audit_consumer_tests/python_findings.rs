@@ -222,7 +222,7 @@ fn consumer_security_toml_exception_exempts_a_configured_set_finding() {
     write_advisory(&harness, "pypi", DJANGO_ADVISORY);
     harness.write_source(
         "security.toml",
-        "schema_version = 1\n[[exception]]\nadvisory = \"PYSEC-2021-0001\"\n\
+        "[[exception]]\nadvisory = \"PYSEC-2021-0001\"\n\
          package = \"Django\"\nset = \"pypi-frontend\"\nversions = \">=3.2, <3.2.5\"\n\
          reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
     );
@@ -244,7 +244,7 @@ fn accept_writes_an_exception_that_covers_the_finding_and_is_a_no_op_twice() {
         &lock_with(&registry_package("django", "3.2.0")),
     );
     write_advisory(&harness, "pypi", DJANGO_ADVISORY);
-    let before = "# keep this comment\nschema_version = 1\n";
+    let before = "# keep this comment\n";
     harness.write_source("security.toml", before);
     let runner = clean_runner();
     let accept = [

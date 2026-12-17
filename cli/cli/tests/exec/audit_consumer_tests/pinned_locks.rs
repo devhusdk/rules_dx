@@ -78,7 +78,7 @@ fn consumer_ruby_set_reads_its_gemfile_lock_and_the_rubygems_snapshot() {
     assert!(!out.contains("pypi"), "{out}");
     harness.write_source(
         "security.toml",
-        "schema_version = 1\n[[exception]]\nadvisory = \"GHSA-rack-0001\"\n\
+        "[[exception]]\nadvisory = \"GHSA-rack-0001\"\n\
          package = \"rack\"\nset = \"gems\"\nversions = \">= 2.0.0\"\n\
          reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
     );
@@ -175,7 +175,7 @@ fn consumer_pinned_license_uses_the_ecosystem_inventory_keys() {
     assert!(!out.contains("failed to assess"), "{out}");
     harness.write_source(
         "license.toml",
-        "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\", \"Apache-2.0\"]\nreview = []\ndeny = []\n\n\
+        "[policy.distributed]\nallow = [\"MIT\", \"Apache-2.0\"]\nreview = []\ndeny = []\n\n\
          [[inventory]]\npackage = \"rack\"\nset = \"ruby\"\nlicense = \"MIT\"\n\
          versions = \"2.2.0\"\ntext_present = true\n",
     );

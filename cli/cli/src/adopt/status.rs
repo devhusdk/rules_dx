@@ -672,7 +672,7 @@ mod tests {
         assert!(none.detail.contains("no remote cache"), "{}", none.detail);
         fs::write(
             root.join("dx.toml"),
-            "schema_version = 1\n[cache]\nremote = \"grpcs://remote.buildbuddy.io\"\nheader = \"x-buildbuddy-api-key\"\n",
+            "[cache]\nremote = \"grpcs://remote.buildbuddy.io\"\nheader = \"x-buildbuddy-api-key\"\n",
         )
         .expect("dx.toml");
         let config = root.join("config");
@@ -868,7 +868,7 @@ mod tests {
             ("a.py", "x = 1\n"),
             (
                 "dx.toml",
-                "schema_version = 1\nskip_tools = [\"typos\"]\n[families.python]\nformat = [\"-ruff\"]\n",
+                "skip_tools = [\"typos\"]\n[families.python]\nformat = [\"-ruff\"]\n",
             ),
         ];
         let out = status_with(&files, &["status"]);
@@ -889,10 +889,7 @@ mod tests {
 
     #[test]
     fn status_warns_about_a_dx_toml_it_cannot_load() {
-        for text in [
-            "schema_version = [\n",
-            "schema_version = 1\nnosuchkey = 1\n",
-        ] {
+        for text in ["skip_tools = [\n", "nosuchkey = 1\n"] {
             let files = [("dx.toml", text)];
             let out = status_with(&files, &["status"]);
             assert!(out.contains("dx.toml: warn"), "{text}: {out}");
@@ -907,10 +904,7 @@ mod tests {
 
     #[test]
     fn status_warns_about_an_unknown_family() {
-        let files = [(
-            "dx.toml",
-            "schema_version = 1\n[families.nosuchfamily]\nlint = []\n",
-        )];
+        let files = [("dx.toml", "[families.nosuchfamily]\nlint = []\n")];
         let out = status_with(&files, &["status"]);
         assert_eq!(out.matches("dx.toml: warn").count(), 1, "{out}");
         assert!(out.contains("unknown family `nosuchfamily`"), "{out}");
@@ -1195,7 +1189,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-files-config-");
         let root = scratch.path().to_path_buf();
         write_module(&root);
-        fs::write(root.join("dx.toml"), "schema_version = [\n").expect("config");
+        fs::write(root.join("dx.toml"), "skip_tools = [\n").expect("config");
         let (code, _out, err) = run(&invocation(&["status", "--files"]), &root);
         assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("init_failed"), "{err}");

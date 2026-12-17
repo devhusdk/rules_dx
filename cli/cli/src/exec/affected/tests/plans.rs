@@ -207,12 +207,7 @@ fn a_change_only_under_an_excluded_package_selects_nothing() {
     let root = dir.path();
     dx_test_git::init_main(root, root);
     write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
-    write(
-        root,
-        "dx.toml",
-        "schema_version = 1\n[scope]\nexclude = [\"//a/...\"]\n",
-    )
-    .unwrap();
+    write(root, "dx.toml", "[scope]\nexclude = [\"//a/...\"]\n").unwrap();
     write(root, "a/BUILD.bazel", "").unwrap();
     write(root, "a/a.txt", "a\n").unwrap();
     dx_test_git::commit_all(root, root, "base");

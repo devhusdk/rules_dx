@@ -11,21 +11,17 @@ fn toml_value(text: &str) -> serde_json::Value {
 #[test]
 fn schema_accepts_a_config_and_rejects_typos() {
     let schema = validator();
-    assert!(schema.is_valid(&toml_value(
-        "schema_version = 1\n[families.go]\nlint = [\"typos\"]\n"
-    )));
-    assert!(!schema.is_valid(&toml_value("schema_version = 1\nskip_tool = []")));
+    assert!(schema.is_valid(&toml_value("[families.go]\nlint = [\"typos\"]\n")));
+    assert!(!schema.is_valid(&toml_value("skip_tool = []")));
 }
 
 #[test]
 fn schema_lists_family_and_tool_ids() {
     let schema = validator();
     assert!(schema.is_valid(&toml_value(
-        "schema_version = 1\nskip_tools = [\"typos\"]\n[families.erlang]\nlint = [\"elvis\", \"+typos\", \"-dialyzer\"]\n"
+        "skip_tools = [\"typos\"]\n[families.erlang]\nlint = [\"elvis\", \"+typos\", \"-dialyzer\"]\n"
     )));
-    assert!(!schema.is_valid(&toml_value("schema_version = 1\n[families.erlnag]\n")));
-    assert!(!schema.is_valid(&toml_value(
-        "schema_version = 1\n[families.erlang]\nlint = [\"elvs\"]\n"
-    )));
-    assert!(!schema.is_valid(&toml_value("schema_version = 1\nskip_tools = [\"nope\"]\n")));
+    assert!(!schema.is_valid(&toml_value("[families.erlnag]\n")));
+    assert!(!schema.is_valid(&toml_value("[families.erlang]\nlint = [\"elvs\"]\n")));
+    assert!(!schema.is_valid(&toml_value("skip_tools = [\"nope\"]\n")));
 }

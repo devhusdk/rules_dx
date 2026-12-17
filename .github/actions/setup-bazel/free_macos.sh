@@ -84,10 +84,7 @@ case "${1:?}" in
       keep="$(cd "${developer}/../.." && pwd -P)"
       deadline=$((SECONDS + ${DX_XCODE_POLL_SECONDS:-30}))
       while ((SECONDS < deadline)) && kill -0 "${xcode}" 2> /dev/null; do
-        listed="$("${lsregister}" -dump 2> /dev/null | awk '
-          /^path:/ { path = $0; sub(/^path:[ \t]+/, "", path); sub(/ \(0x[0-9a-f]+\)$/, "", path); sub(/\/$/, "", path) }
-          /^identifier:[ \t]+com\.apple\.dt\.Xcode([ \t]|$)/ { print path }
-        ' | sort -u)" || listed=""
+        listed="$(osascript -l JavaScript -e "ObjC.import('AppKit'); ObjC.unwrap(\$.NSWorkspace.sharedWorkspace.URLsForApplicationsWithBundleIdentifier('com.apple.dt.Xcode')).map((url) => url.path.js).join('\n')" 2> /dev/null | sort -u)" || listed=""
         if [[ ${listed} == "${keep}" ]]; then
           settled=1
           break

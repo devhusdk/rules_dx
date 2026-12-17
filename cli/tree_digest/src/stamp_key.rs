@@ -1,34 +1,26 @@
 use core::cell::RefCell;
 use core::fmt::Write as _;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::iter;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex, PoisonError};
-use std::time::{Duration, UNIX_EPOCH};
+use std::sync::{LazyLock, Mutex};
+use std::time::UNIX_EPOCH;
 
 use dx_path::host::Os;
 use dx_path_resolve::lookup::find_command_in;
-use dx_process::rc::sections::{load_rc, load_rc_files};
+use dx_process::rc::sections::load_rc;
 
 const WRAPPER_DIRECTORY: &str = "BAZELISK_WRAPPER_DIRECTORY";
 
 const BUILD_EVENT_FILE: &str = "--build_event_binary_file=";
 
-const WORKSPACE_PREFIX: &str = "%workspace%/";
-
-const LEDGER_LOCK_WAIT: Duration = Duration::from_secs(30);
-
 const EMPTY_QUERY: &str = "set()";
 
-pub const QUERY_VERBS: [&str; 2] = ["query", "cquery"];
-
-pub const PROBED_VERBS: [&str; 4] = ["build", "test", "coverage", "fetch"];
-
-static OBSERVED: Mutex<BTreeMap<PathBuf, BTreeSet<String>>> = Mutex::new(BTreeMap::new());
+const INVALID_TARGET: &str = "//:";
 
 const DX_VARS: [&str; 6] = [
     "DX_BUILD_MODE",
@@ -76,7 +68,9 @@ impl Host {
         Self { exe, vars }
     }
 
-    fn var(&self, name: &str) -> Option<String> {
+    #[inline]
+    #[must_use]
+    pub fn var(&self, name: &str) -> Option<String> {
         self.vars
             .iter()
             .find(|entry| entry.0 == name)
@@ -87,13 +81,31 @@ impl Host {
 #[inline]
 #[must_use]
 pub fn environment(workspace: &Path, startup: &[String], host: &Host) -> Option<String> {
-    let mut text = String::new();
-    rc_lines(&mut text, workspace, startup, host)?;
-    match wrapped(workspace, host) {
-        Wrapped::Absent => {}
-        Wrapped::Unrecorded => return None,
-        Wrapped::Recorded { ref digest, .. } => writeln!(text, "wrapped {digest}").ok()?,
+    if !wrappers(workspace, host).is_empty() {
+        return None;
     }
+    keyed(String::new(), workspace, startup, host)
+}
+
+#[inline]
+#[must_use]
+pub fn wrapped_environment(
+    workspace: &Path,
+    startup: &[String],
+    host: &Host,
+    options: &str,
+) -> Option<String> {
+    let fingerprint = wrapper_fingerprint(workspace, host)?;
+    keyed(
+        format!("wrapped {fingerprint} {options}\n"),
+        workspace,
+        startup,
+        host,
+    )
+}
+
+fn keyed(mut text: String, workspace: &Path, startup: &[String], host: &Host) -> Option<String> {
+    rc_lines(&mut text, workspace, startup, host)?;
     let mut vars: Vec<&(String, String)> = host
         .vars
         .iter()
@@ -124,43 +136,6 @@ pub fn environment(workspace: &Path, startup: &[String], host: &Host) -> Option<
     )
     .ok()?;
     Some(dx_digest::sha256_hex(text.as_bytes()))
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Wrapped {
-    Absent,
-    Unrecorded,
-    Recorded { digest: String, files: Vec<PathBuf> },
-}
-
-#[inline]
-#[must_use]
-pub fn wrapped(workspace: &Path, host: &Host) -> Wrapped {
-    let wrappers = wrappers(workspace, host);
-    if wrappers.is_empty() {
-        return Wrapped::Absent;
-    }
-    let recorded = fingerprint(workspace, &wrappers).and_then(|fingerprint| {
-        let sources = ledger(workspace, &fingerprint)?;
-        let reads = recorded_reads(|read_file| {
-            drop(load_rc_files(workspace, read_file, &sources));
-        })?;
-        let mut text = format!("wrapper {fingerprint}\n");
-        for (path, digest) in &reads {
-            writeln!(text, "wrapped-rc {digest} {}", shown(workspace, path)).ok()?;
-        }
-        Some((dx_digest::sha256_hex(text.as_bytes()), reads))
-    });
-    match recorded {
-        None => Wrapped::Unrecorded,
-        Some((digest, reads)) => Wrapped::Recorded {
-            digest,
-            files: wrappers
-                .into_iter()
-                .chain(reads.into_iter().map(|(path, _)| path))
-                .collect(),
-        },
-    }
 }
 
 #[inline]
@@ -221,56 +196,16 @@ pub fn wrappers(workspace: &Path, host: &Host) -> Vec<PathBuf> {
 
 #[inline]
 #[must_use]
-pub fn stored_set(workspace: &Path, sources: &[PathBuf]) -> BTreeSet<String> {
-    let canonical = fs::canonicalize(workspace).ok();
-    let roots: Vec<&Path> = [Some(workspace), canonical.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect();
-    sources
-        .iter()
-        .map(|path| {
-            roots
-                .iter()
-                .find_map(|root| path.strip_prefix(root).ok())
-                .map_or_else(
-                    || path.display().to_string(),
-                    |rel| format!("{WORKSPACE_PREFIX}{}", dx_path::posix(rel)),
-                )
-        })
-        .collect()
-}
-
-#[inline]
-pub fn observe(workspace: &Path, sources: &[PathBuf]) {
-    let set = stored_set(workspace, sources);
-    OBSERVED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .entry(workspace.to_path_buf())
-        .or_default()
-        .extend(set);
-}
-
-#[inline]
-#[must_use]
-pub fn observed(workspace: &Path) -> Option<String> {
-    let held = OBSERVED.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut text = String::new();
-    for source in held.get(workspace)? {
-        writeln!(text, "{source}").ok()?;
-    }
-    Some(dx_digest::sha256_hex(text.as_bytes()))
-}
-
-#[inline]
-#[must_use]
 pub fn probe_argv(argv: &[String], verb: &str) -> Option<Vec<String>> {
     let program = argv.first()?;
     let options: &[&str] = match verb {
         "query" => &[EMPTY_QUERY],
         "fetch" => &["--repo=@bazel_tools"],
-        _ => &["--nobuild", "--noallow_analysis_cache_discard"],
+        _ => &[
+            "--nobuild",
+            "--noallow_analysis_cache_discard",
+            INVALID_TARGET,
+        ],
     };
     Some(
         iter::once(program)
@@ -286,45 +221,10 @@ pub fn probe_argv(argv: &[String], verb: &str) -> Option<Vec<String>> {
 }
 
 #[inline]
-pub fn record_rc_sources(workspace: &Path, host: &Host, sources: &[PathBuf]) -> io::Result<()> {
-    let wrappers = wrappers(workspace, host);
-    if wrappers.is_empty() {
-        return Ok(());
-    }
-    let Some(fingerprint) = fingerprint(workspace, &wrappers) else {
-        return Ok(());
-    };
-    let sources = stored_set(workspace, sources);
-    let path = dx_path::state::rc_sources_path(workspace);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let mut lock = path.clone().into_os_string();
-    lock.push(".lock");
-    let _held = dx_atomic_fs::lease::acquire_exclusive_at(Path::new(&lock), LEDGER_LOCK_WAIT)?;
-    let known: Option<BTreeSet<String>> = ledger_lines(workspace, &fingerprint);
-    if known
-        .as_ref()
-        .is_some_and(|known| known.is_superset(&sources))
-    {
-        return Ok(());
-    }
-    let mut all = known.unwrap_or_default();
-    all.extend(sources);
-    let mut text = format!("{fingerprint}\n");
-    for source in &all {
-        writeln!(text, "{source}").map_err(io::Error::other)?;
-    }
-    dx_atomic_fs::write_scratch(&path, text.as_bytes())
-}
-
-#[inline]
 #[must_use]
-pub fn recorded_argv(argv: &[String], bep: &Path, verbs: &[&str]) -> Option<Vec<String>> {
+pub fn with_build_events(argv: &[String], bep: &Path) -> Option<Vec<String>> {
     let verb = startup_of(argv).len().checked_add(1)?;
-    if !verbs.contains(&argv.get(verb)?.as_str())
-        || argv.iter().any(|arg| arg.starts_with("--build_event"))
-    {
+    if verb >= argv.len() {
         return None;
     }
     let mut recorded = argv.to_vec();
@@ -335,52 +235,22 @@ pub fn recorded_argv(argv: &[String], bep: &Path, verbs: &[&str]) -> Option<Vec<
     Some(recorded)
 }
 
+#[inline]
+#[must_use]
+pub fn wrapper_fingerprint(workspace: &Path, host: &Host) -> Option<String> {
+    let wrappers = wrappers(workspace, host);
+    if wrappers.is_empty() {
+        return None;
+    }
+    fingerprint(workspace, &wrappers)
+}
+
 fn fingerprint(workspace: &Path, wrappers: &[PathBuf]) -> Option<String> {
     let mut text = String::new();
     for wrapper in wrappers {
         writeln!(text, "{} {}", content(wrapper)?, shown(workspace, wrapper)).ok()?;
     }
     Some(dx_digest::sha256_hex(text.as_bytes()))
-}
-
-fn ledger_lines(workspace: &Path, fingerprint: &str) -> Option<BTreeSet<String>> {
-    let text = fs::read_to_string(dx_path::state::rc_sources_path(workspace)).ok()?;
-    let mut lines = text.lines();
-    (lines.next()? == fingerprint).then(|| lines.map(str::to_owned).collect())
-}
-
-fn ledger(workspace: &Path, fingerprint: &str) -> Option<Vec<PathBuf>> {
-    Some(
-        ledger_lines(workspace, fingerprint)?
-            .iter()
-            .map(|line| {
-                line.strip_prefix(WORKSPACE_PREFIX)
-                    .map_or_else(|| PathBuf::from(line), |rel| workspace.join(rel))
-            })
-            .collect(),
-    )
-}
-
-fn recorded_reads(
-    load: impl FnOnce(&dyn Fn(&Path) -> Option<String>),
-) -> Option<Vec<(PathBuf, String)>> {
-    let read: RefCell<Vec<(PathBuf, Option<String>)>> = RefCell::new(Vec::new());
-    let read_file = |path: &Path| {
-        let (digest, body) = match fs::read_to_string(path) {
-            Ok(body) => (Some(dx_digest::sha256_hex(body.as_bytes())), Some(body)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                (Some(String::from("absent")), None)
-            }
-            Err(_) => (None, None),
-        };
-        read.borrow_mut().push((path.to_path_buf(), digest));
-        body
-    };
-    load(&read_file);
-    read.into_inner()
-        .into_iter()
-        .map(|(path, digest)| Some((path, digest?)))
-        .collect()
 }
 
 #[inline]
@@ -401,12 +271,22 @@ fn keyed_var(name: &str) -> bool {
 }
 
 fn rc_lines(text: &mut String, workspace: &Path, startup: &[String], host: &Host) -> Option<()> {
+    let read: RefCell<Vec<(PathBuf, Option<String>)>> = RefCell::new(Vec::new());
+    let read_file = |path: &Path| {
+        let (digest, body) = match fs::read_to_string(path) {
+            Ok(body) => (Some(dx_digest::sha256_hex(body.as_bytes())), Some(body)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                (Some(String::from("absent")), None)
+            }
+            Err(_) => (None, None),
+        };
+        read.borrow_mut().push((path.to_path_buf(), digest));
+        body
+    };
     let env_get = |name: &str| host.var(name);
-    let reads = recorded_reads(|read_file| {
-        drop(load_rc(&env_get, workspace, read_file, true, startup));
-    })?;
-    for (path, digest) in reads {
-        writeln!(text, "rc {digest} {}", shown(workspace, &path)).ok()?;
+    drop(load_rc(&env_get, workspace, &read_file, true, startup));
+    for (path, digest) in read.into_inner() {
+        writeln!(text, "rc {} {}", digest?, shown(workspace, &path)).ok()?;
     }
     Some(())
 }
@@ -458,7 +338,7 @@ fn shown(workspace: &Path, path: &Path) -> String {
                 .components()
                 .map(|part| part.as_os_str().to_string_lossy())
                 .collect();
-            format!("{WORKSPACE_PREFIX}{}", parts.join("/"))
+            format!("%workspace%/{}", parts.join("/"))
         },
     )
 }
@@ -530,14 +410,6 @@ mod tests {
                     .map(|&(name, value)| (name.to_owned(), value.to_owned())),
             );
             Host::new(all, Some(exe.to_path_buf()))
-        }
-
-        fn record(&self, rels: &[&str]) {
-            let sources: Vec<PathBuf> = rels
-                .iter()
-                .map(|rel| self.workspace.path().join(rel))
-                .collect();
-            record_rc_sources(self.workspace.path(), &self.host(&[]), &sources).unwrap();
         }
 
         fn key_or_none(
@@ -744,106 +616,24 @@ mod tests {
     }
 
     #[test]
-    fn a_wrapper_without_recorded_rc_files_has_no_key() {
-        let fixture = Fixture::new();
-        write(fixture.workspace.path(), "tools/bazel", "x\n").unwrap();
-        assert_eq!(fixture.wrapped_key(), None);
-        assert_eq!(
-            wrapped(fixture.workspace.path(), &fixture.host(&[])),
-            Wrapped::Unrecorded
-        );
-    }
-
-    #[test]
-    fn the_key_moves_with_the_rc_files_a_wrapper_made_bazel_load() {
-        let cases = [
-            ("ci.rc", "build --jobs=9\n", true),
-            ("shared.rc", "build --jobs=9\n", true),
-            ("local.rc", "build --jobs=9\n", true),
-            ("tools/bazel.bzl", "x = 1\n", false),
-            ("other.rc", "build --jobs=9\n", false),
-        ];
-        for (rel, text, moves) in cases {
-            let fixture = Fixture::new();
-            let workspace = fixture.workspace.path();
-            write(workspace, "tools/bazel", "x\n").unwrap();
-            write(
-                workspace,
-                "ci.rc",
-                "import %workspace%/shared.rc\ntry-import %workspace%/local.rc\n",
-            )
-            .unwrap();
-            write(workspace, "shared.rc", "build -c opt\n").unwrap();
-            fixture.record(&["ci.rc"]);
-            let before = fixture.wrapped_key().expect("recorded");
-            write(workspace, rel, text).unwrap();
-            assert_eq!(fixture.wrapped_key().unwrap() != before, moves, "{rel}");
-        }
-    }
-
-    #[test]
-    fn concurrent_records_keep_every_rc_file() {
+    fn a_wrapper_keys_only_on_the_options_its_probe_reported_and_its_own_files() {
         let fixture = Fixture::new();
         let workspace = fixture.workspace.path();
+        let startup = Vec::new();
+        let host = fixture.host(&[]);
+        assert_eq!(wrapped_environment(workspace, &startup, &host, "o"), None);
         write(workspace, "tools/bazel", "x\n").unwrap();
-        let host = fixture.host(&[]);
-        let names: Vec<String> = (0..64).map(|index| format!("rc{index}.rc")).collect();
-        std::thread::scope(|scope| {
-            for chunk in names.chunks(4) {
-                let host = &host;
-                drop(scope.spawn(move || {
-                    for name in chunk {
-                        record_rc_sources(workspace, host, &[workspace.join(name)]).unwrap();
-                    }
-                }));
-            }
-        });
-        let Wrapped::Recorded { files, .. } = wrapped(workspace, &host) else {
-            panic!("recorded");
-        };
-        for name in &names {
-            assert!(files.contains(&workspace.join(name)), "{name}");
-        }
-    }
-
-    #[test]
-    fn a_moved_workspace_keys_on_its_own_rc_files() {
-        let fixture = Fixture::new();
-        let scratch = dx_test_scratch::tempdir("dx-plan-stamp-key-move-");
-        let before = scratch.path().join("w");
-        let after = scratch.path().join("w2");
-        write(&before, "tools/bazel", "x\n").unwrap();
-        write(&before, "ci.rc", "build -c opt\n").unwrap();
-        let host = fixture.host(&[]);
-        record_rc_sources(&before, &host, &[before.join("ci.rc")]).unwrap();
-        let Wrapped::Recorded { digest, .. } = wrapped(&before, &host) else {
-            panic!("recorded");
-        };
-        fs::rename(&before, &after).unwrap();
-        write(&after, "ci.rc", "build -c dbg\n").unwrap();
-        let Wrapped::Recorded {
-            digest: moved,
-            files,
-        } = wrapped(&after, &host)
-        else {
-            panic!("recorded after the move");
-        };
-        assert_ne!(moved, digest);
-        assert_eq!(files, vec![after.join("tools/bazel"), after.join("ci.rc")]);
-    }
-
-    #[test]
-    fn observations_key_on_the_rc_files_this_process_saw_bazel_load() {
-        let scratch = dx_test_scratch::tempdir("dx-plan-stamp-key-observed-");
-        let workspace = scratch.path();
-        assert_eq!(observed(workspace), None);
-        observe(workspace, &[workspace.join("a.rc")]);
-        let first = observed(workspace).expect("observed");
-        observe(workspace, &[workspace.join("a.rc")]);
-        assert_eq!(observed(workspace).as_deref(), Some(first.as_str()));
-        observe(workspace, &[workspace.join("ci.rc")]);
-        assert_ne!(observed(workspace).expect("observed"), first);
-        assert_eq!(observed(&workspace.join("other")), None);
+        assert_eq!(fixture.wrapped_key(), None);
+        let first = wrapped_environment(workspace, &startup, &host, "o").expect("wrapped");
+        assert_ne!(
+            wrapped_environment(workspace, &startup, &host, "p").expect("wrapped"),
+            first
+        );
+        write(workspace, "tools/bazel", "y\n").unwrap();
+        assert_ne!(
+            wrapped_environment(workspace, &startup, &host, "o").expect("wrapped"),
+            first
+        );
     }
 
     #[test]
@@ -863,9 +653,9 @@ mod tests {
     }
 
     #[test]
-    fn a_verb_probe_loads_the_rc_files_of_the_verb_and_builds_nothing() {
+    fn a_verb_probe_loads_the_options_of_the_verb_and_stops_before_analysis() {
         let argv = argv_of(&["bazel", "--bazelrc=ci.rc", "query", "//..."]);
-        for verb in ["build", "test", "coverage"] {
+        for verb in ["build", "test", "coverage", "run"] {
             assert_eq!(
                 probe_argv(&argv, verb),
                 Some(argv_of(&[
@@ -874,6 +664,7 @@ mod tests {
                     verb,
                     "--nobuild",
                     "--noallow_analysis_cache_discard",
+                    "//:",
                 ]))
             );
         }
@@ -889,110 +680,23 @@ mod tests {
     }
 
     #[test]
-    fn a_wrapper_edit_drops_the_record_and_the_same_wrapper_adds_to_it() {
-        let fixture = Fixture::new();
-        let workspace = fixture.workspace.path();
-        write(workspace, "tools/bazel", "x\n").unwrap();
-        write(workspace, "a.rc", "build -c opt\n").unwrap();
-        write(workspace, "b.rc", "build -c dbg\n").unwrap();
-        fixture.record(&["a.rc"]);
-        fixture.record(&["b.rc"]);
-        let both = fixture.wrapped_key().expect("recorded");
-        write(workspace, "a.rc", "build -c fastbuild\n").unwrap();
-        assert_ne!(fixture.wrapped_key().unwrap(), both, "the union keeps a.rc");
-        write(workspace, "tools/bazel", "y\n").unwrap();
-        assert_eq!(
-            fixture.wrapped_key(),
-            None,
-            "an edited wrapper is unrecorded"
-        );
-        fixture.record(&["b.rc"]);
-        let only_b = fixture.wrapped_key().expect("recorded again");
-        write(workspace, "a.rc", "build -c opt\n").unwrap();
-        assert_eq!(
-            fixture.wrapped_key().unwrap(),
-            only_b,
-            "a.rc left the record"
-        );
-        let Wrapped::Recorded { files, .. } = wrapped(workspace, &fixture.host(&[])) else {
-            panic!("recorded");
-        };
-        assert_eq!(
-            files,
-            vec![workspace.join("tools/bazel"), workspace.join("b.rc")]
-        );
-    }
-
-    #[test]
-    fn without_a_wrapper_a_record_changes_nothing() {
-        let fixture = Fixture::new();
-        let workspace = fixture.workspace.path();
-        let before = fixture.key(&[]);
-        write(workspace, "ci.rc", "build -c opt\n").unwrap();
-        write(workspace, "tools/bazel", "x\n").unwrap();
-        fixture.record(&["ci.rc"]);
-        fs::remove_file(workspace.join("tools/bazel")).unwrap();
-        assert_eq!(fixture.key(&[]), before);
-        write(workspace, "ci.rc", "build -c dbg\n").unwrap();
-        assert_eq!(fixture.key(&[]), before);
-        assert_eq!(wrapped(workspace, &fixture.host(&[])), Wrapped::Absent);
-    }
-
-    #[test]
-    fn queries_and_probed_verbs_write_their_build_event_file() {
+    fn a_launch_writes_its_build_event_file_after_the_verb() {
         let bep = Path::new("/t/bep");
         assert_eq!(
-            recorded_argv(
-                &argv_of(&["bazel", "--output_base=/o", "cquery", "--a", "--", "//x"]),
-                bep,
-                &QUERY_VERBS
+            with_build_events(
+                &argv_of(&["bazel", "--output_base=/o", "run", "--a", "--", "//x"]),
+                bep
             ),
             Some(argv_of(&[
                 "bazel",
                 "--output_base=/o",
-                "cquery",
+                "run",
                 "--build_event_binary_file=/t/bep",
                 "--a",
                 "--",
                 "//x"
             ]))
         );
-        assert_eq!(
-            recorded_argv(&argv_of(&["bazel", "query", "//x"]), bep, &QUERY_VERBS),
-            Some(argv_of(&[
-                "bazel",
-                "query",
-                "--build_event_binary_file=/t/bep",
-                "//x"
-            ]))
-        );
-        for verb in PROBED_VERBS {
-            assert_eq!(
-                recorded_argv(&argv_of(&["bazel", verb, "--nobuild"]), bep, &PROBED_VERBS),
-                Some(argv_of(&[
-                    "bazel",
-                    verb,
-                    "--build_event_binary_file=/t/bep",
-                    "--nobuild"
-                ]))
-            );
-        }
-        assert_eq!(
-            recorded_argv(&argv_of(&["bazel", "build", "//x"]), bep, &QUERY_VERBS),
-            None
-        );
-        for words in [
-            &["bazel", "run", "//x"][..],
-            &["bazel", "info", "output_base"][..],
-            &["bazel", "mod", "graph"][..],
-            &["bazel", "query", "--build_event_json_file=/j", "//x"][..],
-            &["bazel"][..],
-        ] {
-            assert_eq!(
-                recorded_argv(&argv_of(words), bep, &QUERY_VERBS),
-                None,
-                "{words:?}"
-            );
-        }
+        assert_eq!(with_build_events(&argv_of(&["bazel"]), bep), None);
     }
 }

@@ -9,6 +9,7 @@ use core::iter::Peekable;
 use core::mem;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
+use dx_bep::ParsedOptions;
 use dx_cli::after_first_line::AfterFirstLine;
 use dx_cli::exec;
 use dx_cli::exec::AUDIT_TODAY_ENV;
@@ -44,7 +45,8 @@ use dx_plan::plan::run_temp::RunTempDir;
 use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
-use dx_plan::resolve::{QueryResult, QueryRunner, RcRecording};
+use dx_plan::resolve::wrapper_probe::OptionsProbe;
+use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::runner::BinaryLauncher;
 use dx_process::slot_pool::worktree_lane;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
@@ -98,8 +100,8 @@ impl Write for Captured {
 
 struct BinaryQueryRunner {
     bazel_runs: AtomicUsize,
-    run_dir: PathBuf,
     quiet: bool,
+    run_dir: PathBuf,
     runner: BinaryLauncher,
 }
 
@@ -129,10 +131,6 @@ impl QueryRunner for BinaryQueryRunner {
         let bazel = argv
             .first()
             .is_some_and(|program| state_loss::is_bazel(program.as_ref()));
-        let recording = bazel
-            .then(|| RcRecording::start(argv, cwd, &self.run_dir))
-            .flatten();
-        let argv = recording.as_ref().map_or(argv, RcRecording::argv);
         let (launched, captured): (Vec<String>, Box<dyn Write + Send>) = if bazel {
             bazel_prints::print_filtered(argv.to_vec(), Box::new(stderr.clone()))
         } else {
@@ -161,9 +159,6 @@ impl QueryRunner for BinaryQueryRunner {
                 error
             }
         })?;
-        if let Some(recording) = recording {
-            recording.finish(cwd);
-        }
         let stderr = stderr.take();
         if bazel {
             bazel_prints::forward_print_warnings(&stderr);
@@ -175,10 +170,25 @@ impl QueryRunner for BinaryQueryRunner {
         })
     }
 
-    fn rc_files_loaded_by(&self, argv: &[String], cwd: &Path) -> Option<Vec<PathBuf>> {
-        let recording = RcRecording::probe(argv, cwd, &self.run_dir)?;
-        drop(self.run_query(recording.argv(), cwd));
-        recording.sources()
+    fn effective_options(&self, argv: &[String], cwd: &Path) -> Option<ParsedOptions> {
+        let probe = OptionsProbe::new(argv, &self.run_dir)?;
+        let _before = self.bazel_runs.fetch_add(1, Ordering::Relaxed);
+        let mut spec = StreamSpec::new(
+            probe.argv().iter().map(Into::into).collect(),
+            cwd.to_path_buf(),
+            EnvPolicy::Inherited { extra: Vec::new() },
+            lifecycle::stream_group(),
+        );
+        spec.stdin = StreamStdin::Null;
+        spec.stdout = StreamOutput::Forward(Box::new(io::sink()));
+        spec.stderr = StreamOutput::Forward(Box::new(io::sink()));
+        let launched = heartbeat::while_running(
+            &query_label(probe.argv()),
+            heartbeat::ticks(self.quiet, heartbeat::EVERY),
+            &mut io::stderr(),
+            || self.runner.stream_unwatched(spec),
+        );
+        launched.is_ok().then(|| probe.options()).flatten()
     }
 }
 
@@ -694,8 +704,8 @@ fn run() -> i32 {
     let runner = BinaryLauncher::new(inherit_stdout, die_by_signal);
     let bazel_query_runner = BinaryQueryRunner {
         bazel_runs: AtomicUsize::new(0),
-        run_dir: temp_dir.path().to_path_buf(),
         quiet: invocation.quiet,
+        run_dir: temp_dir.path().to_path_buf(),
         runner: BinaryLauncher::new(inherit_stdout, die_by_signal),
     };
     let stdout = io::stdout();

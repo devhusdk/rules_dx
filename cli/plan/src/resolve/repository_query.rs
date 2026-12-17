@@ -1,6 +1,6 @@
 use core::fmt;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::selection::fetch_options;
 use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner, SeedRepos};
@@ -40,8 +40,8 @@ impl<'runner> RepositoryOptionsQuery<'runner> {
 
 impl QueryRunner for RepositoryOptionsQuery<'_> {
     #[inline]
-    fn rc_files_loaded_by(&self, argv: &[String], cwd: &Path) -> Option<Vec<PathBuf>> {
-        self.inner.rc_files_loaded_by(argv, cwd)
+    fn effective_options(&self, argv: &[String], cwd: &Path) -> Option<dx_bep::ParsedOptions> {
+        self.inner.effective_options(argv, cwd)
     }
 
     #[inline]

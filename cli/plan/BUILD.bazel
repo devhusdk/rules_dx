@@ -76,7 +76,6 @@ rust_library(
         "src/resolve/module_scan.rs",
         "src/resolve/packages.rs",
         "src/resolve/query.rs",
-        "src/resolve/rc_record.rs",
         "src/resolve/repository_query.rs",
         "src/resolve/rule_graph/load.rs",
         "src/resolve/rule_graph/mod.rs",
@@ -96,6 +95,7 @@ rust_library(
         "src/resolve/source_stamp.rs",
         "src/resolve/test_map.rs",
         "src/resolve/types.rs",
+        "src/resolve/wrapper_probe.rs",
     ],
     crate_name = "dx_plan",
     crate_root = "src/lib.rs",
@@ -107,6 +107,7 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/baseline_store:dx_baseline_store",
         "//cli/bep:dx_bep",
         "//cli/codegen:dx_codegen",
         "//cli/diff:dx_diff",
@@ -227,7 +228,6 @@ rust_test(
         "src/resolve/module_scan.rs",
         "src/resolve/packages.rs",
         "src/resolve/query.rs",
-        "src/resolve/rc_record.rs",
         "src/resolve/repository_query.rs",
         "src/resolve/rule_graph/load.rs",
         "src/resolve/rule_graph/mod.rs",
@@ -255,6 +255,7 @@ rust_test(
         "src/resolve/source_stamp.rs",
         "src/resolve/test_map.rs",
         "src/resolve/types.rs",
+        "src/resolve/wrapper_probe.rs",
     ],
     allow_unsafe_code = True,
     compile_data = [
@@ -285,6 +286,7 @@ rust_test(
     ) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/baseline_store:dx_baseline_store",
         "//cli/bep:dx_bep",
         "//cli/bep/testing:dx_bep_testing",
         "//cli/codegen:dx_codegen",

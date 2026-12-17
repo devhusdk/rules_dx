@@ -15,6 +15,7 @@ use super::rule_graph::{
     splice,
 };
 use super::types::KEEP_GOING_PARTIAL;
+use super::wrapper_probe::options_digest;
 use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
 use crate::plan::{QUALITY_SET_ENV, without_quality_set};
 use dx_adopt::load_graph;
@@ -39,6 +40,9 @@ const KEEP: usize = 4;
 const QUALITY_REPO: &str = "dx_quality";
 
 const NOT_ON_DISK: &str = "fetching repositories is disabled";
+
+static WRAPPED: LazyLock<Mutex<HashMap<PathBuf, Option<String>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -203,11 +207,6 @@ fn link_entry(from: &Path, to: &Path, key: &str) {
 
 impl QueryRunner for PersistentGraphQuery<'_> {
     #[inline]
-    fn rc_files_loaded_by(&self, argv: &[String], cwd: &Path) -> Option<Vec<PathBuf>> {
-        self.inner.rc_files_loaded_by(argv, cwd)
-    }
-
-    #[inline]
     fn bazel_runs(&self) -> usize {
         self.inner.bazel_runs()
     }
@@ -232,14 +231,14 @@ impl QueryRunner for PersistentGraphQuery<'_> {
         self.inner.run_info(argv, cwd)
     }
     #[inline]
+    fn effective_options(&self, argv: &[String], cwd: &Path) -> Option<dx_bep::ParsedOptions> {
+        self.inner.effective_options(argv, cwd)
+    }
+
+    #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        if let Some(probe) = rc_probe(cwd, argv)
-            && PROBED
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .insert(cwd.to_path_buf())
-        {
-            drop(self.inner.run_query(&probe, cwd));
+        if full_graph_argv(argv).is_some() || is_graph_query(argv) {
+            self.probe_wrapper(argv, cwd);
         }
         if let Some(full) = full_graph_argv(argv) {
             return self.run_main_query(argv, &full, cwd);
@@ -329,6 +328,27 @@ impl QueryRunner for PersistentGraphQuery<'_> {
 }
 
 impl PersistentGraphQuery<'_> {
+    fn probe_wrapper(&self, argv: &[String], cwd: &Path) {
+        let host = Host::current();
+        if stamp_key::wrappers(cwd, &host).is_empty()
+            || WRAPPED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .contains_key(cwd)
+        {
+            return;
+        }
+        let digest = stamp_key::probe_argv(argv, "query")
+            .and_then(|probe| self.inner.effective_options(&probe, cwd))
+            .and_then(|options| options_digest(&options, cwd, &host));
+        drop(
+            WRAPPED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(cwd.to_path_buf(), digest),
+        );
+    }
+
     fn run_main_query(
         &self,
         argv: &[String],
@@ -1146,29 +1166,22 @@ pub(super) fn head_text(
     Some(text)
 }
 
-static PROBED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
-
-pub(super) fn rc_probe(workspace: &Path, argv: &[String]) -> Option<Vec<String>> {
-    if stamp_key::observed(workspace).is_some()
-        || stamp_key::wrappers(workspace, &Host::current()).is_empty()
-    {
-        return None;
-    }
-    stamp_key::probe_argv(argv, "query")
-}
-
 pub(super) fn environment_line(
     text: &mut String,
     workspace: &Path,
     startup: &[String],
 ) -> Option<()> {
     let host = Host::current();
-    let key = stamp_key::environment(workspace, startup, &host)?;
-    writeln!(text, "environment {key}").ok()?;
-    if !stamp_key::wrappers(workspace, &host).is_empty() {
-        writeln!(text, "observed {}", stamp_key::observed(workspace)?).ok()?;
-    }
-    Some(())
+    let key = stamp_key::environment(workspace, startup, &host).or_else(|| {
+        let options = WRAPPED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(workspace)
+            .cloned()
+            .flatten()?;
+        stamp_key::wrapped_environment(workspace, startup, &host, &options)
+    })?;
+    writeln!(text, "environment {key}").ok()
 }
 
 pub(super) fn request_text(argv: &[String]) -> String {
@@ -1316,6 +1329,65 @@ mod tests {
         ])
     }
 
+    struct Wrapped {
+        define: RefCell<Option<&'static str>>,
+        fake: FakeQuery,
+        probes: Cell<usize>,
+    }
+
+    impl QueryRunner for Wrapped {
+        fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            self.fake.run_info(argv, cwd)
+        }
+
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            self.fake.run_query(argv, cwd)
+        }
+
+        fn effective_options(&self, argv: &[String], _cwd: &Path) -> Option<dx_bep::ParsedOptions> {
+            assert_eq!(argv.last().map(String::as_str), Some("set()"));
+            self.probes.set(self.probes.get().saturating_add(1));
+            let define = (*self.define.borrow())?;
+            Some(dx_bep::ParsedOptions {
+                command: strings(&[define]),
+                ..dx_bep::ParsedOptions::default()
+            })
+        }
+    }
+
+    #[test]
+    fn a_wrapped_graph_is_kept_under_the_options_its_query_probe_reported() {
+        let scratch = workspace();
+        let root = scratch.path();
+        write(root, "tools/bazel", "x\n").unwrap();
+        let wrapped = Wrapped {
+            define: RefCell::new(Some("--define=a=1")),
+            fake: answers(),
+            probes: Cell::new(0),
+        };
+        let argv = graph_argv();
+        let answer = || {
+            PersistentGraphQuery::new(&wrapped)
+                .run_query(&argv, root)
+                .unwrap()
+                .stdout
+        };
+        assert_eq!(answer(), b"one\n");
+        assert_eq!(answer(), b"one\n");
+        assert_eq!(wrapped.probes.get(), 1, "one probe per process");
+        let next_process = |define| {
+            *wrapped.define.borrow_mut() = define;
+            drop(WRAPPED.lock().unwrap().remove(root));
+        };
+        next_process(Some("--define=a=2"));
+        assert_eq!(answer(), b"two\n");
+        next_process(Some("--define=a=1"));
+        assert_eq!(answer(), b"one\n");
+        next_process(None);
+        assert_eq!(answer(), b"three\n");
+        assert_eq!(wrapped.probes.get(), 4);
+    }
+
     fn fill(root: &Path) {
         write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         write(root, "pkg/BUILD.bazel", "").unwrap();
@@ -1407,63 +1479,6 @@ mod tests {
         write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
         drop(run());
         assert_eq!(fake.calls().len(), 2, "a BUILD edit invalidates");
-    }
-
-    struct Wrapper<'fake> {
-        fake: &'fake FakeQuery,
-        loaded: RefCell<Vec<PathBuf>>,
-        probes: Cell<usize>,
-    }
-
-    impl QueryRunner for Wrapper<'_> {
-        fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-            self.fake.run_info(argv, cwd)
-        }
-
-        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-            if argv.last().map(String::as_str) != Some("set()") {
-                return self.fake.run_query(argv, cwd);
-            }
-            self.probes.set(self.probes.get().saturating_add(1));
-            let loaded = self.loaded.borrow();
-            stamp_key::observe(cwd, &loaded);
-            stamp_key::record_rc_sources(cwd, &Host::current(), &loaded)?;
-            Ok(FakeQuery::ok(""))
-        }
-    }
-
-    #[test]
-    fn a_wrapped_graph_query_probes_once_and_keys_on_the_rc_files_bazel_loaded() {
-        let scratch = workspace();
-        let root = scratch.path();
-        write(root, "tools/bazel", "exec bazel \"$@\"\n").unwrap();
-        write(root, "a.rc", "build -c opt\n").unwrap();
-        write(root, "ci.rc", "build --config=ci\n").unwrap();
-        let lines = [graph_rule("//pkg:lib", &["//pkg:a.py"], &[])];
-        let fake = FakeQuery::new(vec![FakeQuery::graph(&lines), FakeQuery::graph(&lines)]);
-        let wrapper = Wrapper {
-            fake: &fake,
-            loaded: RefCell::new(vec![root.join("a.rc")]),
-            probes: Cell::new(0),
-        };
-        let argv = main_argv();
-        let run = || {
-            PersistentGraphQuery::new(&wrapper)
-                .run_query(&argv, root)
-                .unwrap()
-        };
-        drop(run());
-        drop(run());
-        assert_eq!(wrapper.probes.get(), 1, "one probe per process");
-        assert_eq!(fake.calls().len(), 1, "the second query is a cache hit");
-        wrapper.loaded.borrow_mut().push(root.join("ci.rc"));
-        stamp_key::observe(root, &wrapper.loaded.borrow());
-        drop(run());
-        assert_eq!(
-            fake.calls().len(),
-            2,
-            "an rc file Bazel loads in this environment misses the cache"
-        );
     }
 
     #[test]

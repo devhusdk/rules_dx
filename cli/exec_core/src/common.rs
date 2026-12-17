@@ -36,7 +36,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::fs::File;
 use std::io::{self, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use std::sync::Mutex;
 
@@ -322,22 +322,9 @@ pub struct ActionTally {
     bes_url: RefCell<Option<String>>,
     passed: RefCell<BTreeSet<String>>,
     phase: RefCell<Option<ActionCounts>>,
-    rc_sources: RefCell<BTreeSet<PathBuf>>,
     total: RefCell<Option<ActionCounts>>,
 }
 impl ActionTally {
-    #[inline]
-    pub fn record_rc_sources(&self, sources: Vec<PathBuf>) {
-        self.rc_sources.borrow_mut().extend(sources);
-    }
-
-    #[inline]
-    pub fn take_rc_sources(&self) -> Vec<PathBuf> {
-        mem::take(&mut *self.rc_sources.borrow_mut())
-            .into_iter()
-            .collect()
-    }
-
     #[inline]
     pub fn record_passed(&self, labels: BTreeSet<String>) {
         self.passed.borrow_mut().extend(labels);
@@ -639,9 +626,6 @@ pub fn read_build_metrics(bep: &Path, tally: &ActionTally) -> BuildReadout {
     let metrics = dx_bep::collect_run_metrics(BufReader::new(file));
     if let Some(url) = metrics.bes_url {
         tally.record_bes_url(url);
-    }
-    if let Some(sources) = metrics.rc_sources {
-        tally.record_rc_sources(sources);
     }
     let counts = metrics.actions.map(|summary| ActionCounts {
         created: summary.created,

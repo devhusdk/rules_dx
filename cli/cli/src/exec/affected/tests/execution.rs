@@ -1,5 +1,4 @@
 use super::*;
-use crate::exec::test_support::{test_result_line, write_bep_artifact};
 
 #[test]
 fn widened_aspects_keep_only_those_the_command_applies() {
@@ -634,66 +633,51 @@ fn local_path_override_change_outside_the_workspace_widens() {
     assert_eq!(plan.widened[0].reason, "local_path_override ../lib");
 }
 
-fn wrapped_repo() -> dx_test_scratch::TempDir {
-    let dir = repo();
-    let root = dir.path();
-    write(root, "tools/bazel", "exec bazel \"$@\"\n").unwrap();
-    write(root, ".bazelrc", "build -c opt\n").unwrap();
-    write(root, "test.rc", "test --test_output=errors\n").unwrap();
-    let first = test_loading(root, &[".bazelrc"]);
-    assert_eq!(
-        (first.code, first.runs),
-        (0i32, 1),
-        "the first run covers everything: {}",
-        first.err
-    );
-    dir
+struct WrappedBazel {
+    adds: RefCell<Vec<String>>,
+    inner: dx_cli_testing::FakeRunner,
 }
 
-struct Wrapped {
-    code: i32,
-    err: String,
-    out: String,
-    probes: Vec<String>,
-    runs: usize,
-}
-
-const RERUN: &str = "Bazel loaded rc files the plan did not cover";
-
-fn test_loading(root: &Path, loaded: &[&str]) -> Wrapped {
-    run_wrapped(root, &["test", "--affected"], Some(loaded), loaded)
-}
-
-fn run_wrapped(root: &Path, words: &[&str], probed: Option<&[&str]>, loaded: &[&str]) -> Wrapped {
-    let invocation = args::parse(&cli::strings(words)).expect("parses");
-    let graph = graph();
-    let mut query = GitRunner::new(&[&graph, "", "", "", "", "", "", "", ""]);
-    query.probed = probed.map(|rels| rels.iter().map(|rel| root.join(rel)).collect());
-    let mut harness = Harness::new("wrapped-rc");
-    let uri = write_bep_artifact(
-        &harness,
-        "test.xml",
-        br#"<testsuites><testsuite name="s"><testcase name="passes" classname="c"/></testsuite></testsuites>"#,
-    );
-    let mut line = vec!["--rc_source=client".to_owned()];
-    line.extend(
-        loaded
+impl Runner for WrappedBazel {
+    fn run(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<dx_process::ChildStatus> {
+        let status = self.inner.run(argv, cwd, env)?;
+        if let Some(bep) = argv
             .iter()
-            .map(|rel| format!("--rc_source={}", root.join(rel).display())),
-    );
-    harness.raw_bep = Some(vec![
-        json!({"id": {"unstructuredCommandLine": {}}, "unstructuredCommandLine": {"args": line}})
-            .to_string(),
-        test_result_line("//a:t", &[("test.xml".to_owned(), uri)]),
-    ]);
-    let runner = harness.runner();
+            .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
+        {
+            let parsed = reported_by_bazel(argv, &self.adds.borrow());
+            let event = json!({
+                "id": {"optionsParsed": {}},
+                "optionsParsed": {"cmdLine": parsed.command, "explicitCmdLine": parsed.explicit_command},
+            });
+            let mut bytes = dx_bep_testing::encode_event(&event).expect("options event");
+            bytes.extend(fs::read(bep).unwrap_or_default());
+            fs::write(bep, bytes)?;
+        }
+        Ok(status)
+    }
+}
+
+fn wrapped_run(root: &Path, query: &GitRunner, adds: &[&str]) -> (i32, String, Vec<Value>) {
+    let invocation =
+        args::parse(&cli::strings(&["build", "--affected", "--output=json"])).expect("parses");
+    let harness = Harness::new("wrapped");
+    let runner = WrappedBazel {
+        adds: RefCell::new(cli::strings(adds)),
+        inner: harness.runner(),
+    };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = execute_affected(
         &invocation,
         Env {
             workspace: root,
             runner: &runner,
-            query_runner: &query,
+            query_runner: query,
             temp_dir: &harness.temp,
             pid: 1,
             nonce: 1,
@@ -706,183 +690,62 @@ fn run_wrapped(root: &Path, words: &[&str], probed: Option<&[&str]>, loaded: &[&
             edit_commit_json: None,
         },
     );
-    let runs = runner.build_argv.borrow().len();
-    Wrapped {
-        code,
-        err: String::from_utf8(err).expect("utf8"),
-        out: String::from_utf8(out).expect("utf8"),
-        probes: query.probes.take(),
-        runs,
-    }
-}
-
-#[test]
-fn a_test_only_rc_file_the_probe_reports_widens_the_plan_until_a_run_records_it() {
-    let dir = wrapped_repo();
-    let root = dir.path();
-    let loaded = [".bazelrc", "test.rc"];
-    write(root, "a/a.txt", "changed\n").unwrap();
-    let first = test_loading(root, &loaded);
-    assert_eq!((first.code, first.runs), (0i32, 1), "{}", first.err);
-    assert_eq!(first.probes, ["test"]);
-    assert!(
-        first.err.contains("the rc files it loads changed"),
-        "{}",
-        first.err
-    );
-    assert!(!first.err.contains(RERUN), "{}", first.err);
-    write(root, "a/b.txt", "changed\n").unwrap();
-    let covered = test_loading(root, &loaded);
-    assert_eq!((covered.code, covered.runs), (0i32, 1), "{}", covered.err);
-    assert!(!covered.err.contains("widened"), "{}", covered.err);
-    write(root, "test.rc", "test --test_output=all\n").unwrap();
-    let edited = test_loading(root, &loaded);
-    assert_eq!((edited.code, edited.runs), (0i32, 1), "{}", edited.err);
-    assert!(
-        edited.err.contains("the rc files it loads changed"),
-        "{}",
-        edited.err
-    );
-}
-
-#[test]
-fn an_empty_plan_still_runs_everything_when_the_probe_reports_a_new_rc_file() {
-    let dir = wrapped_repo();
-    let root = dir.path();
-    let widened = test_loading(root, &[".bazelrc", "test.rc"]);
-    assert_eq!((widened.code, widened.runs), (0i32, 1), "{}", widened.err);
-    assert!(
-        widened.err.contains("the rc files it loads changed"),
-        "{}",
-        widened.err
-    );
-    let unchanged = test_loading(root, &[".bazelrc", "test.rc"]);
-    assert_eq!(
-        (unchanged.code, unchanged.runs),
-        (0i32, 0),
-        "{}",
-        unchanged.err
-    );
-    assert!(
-        unchanged.out.contains("no affected targets"),
-        "{}",
-        unchanged.out
-    );
-}
-
-#[test]
-fn a_plan_only_listing_covers_the_rc_files_the_probe_reports() {
-    let dir = wrapped_repo();
-    let root = dir.path();
-    let loaded = [".bazelrc", "test.rc"];
-    let words = ["test", "--affected", "--plan-only"];
-    let listed = run_wrapped(root, &words, Some(&loaded), &loaded);
-    assert_eq!((listed.code, listed.runs), (0i32, 0), "{}", listed.err);
-    assert!(listed.out.contains("//a:t"), "{}", listed.out);
-    let again = run_wrapped(root, &words, Some(&loaded), &loaded);
-    assert!(
-        again.out.contains("//a:t"),
-        "plan-only saves nothing: {}",
-        again.out
-    );
-    let unchanged = run_wrapped(root, &words, Some(&[".bazelrc"]), &[".bazelrc"]);
-    assert!(
-        unchanged.out.contains("//a:t"),
-        "the record keeps test.rc: {}",
-        unchanged.out
-    );
-}
-
-#[test]
-fn a_wrapper_that_bazel_does_not_report_on_runs_everything() {
-    let dir = wrapped_repo();
-    let root = dir.path();
-    let unreported = run_wrapped(root, &["test", "--affected"], None, &[".bazelrc"]);
-    assert_eq!(
-        (unreported.code, unreported.runs),
-        (0i32, 1),
-        "{}",
-        unreported.err
-    );
-    assert!(
-        unreported.err.contains("rc files are not recorded yet"),
-        "{}",
-        unreported.err
-    );
-}
-
-#[test]
-fn check_probes_every_verb_it_runs() {
-    let dir = wrapped_repo();
-    let root = dir.path();
-    for (words, verbs) in [
-        (
-            &["check", "--affected", "--plan-only"][..],
-            &["build", "test"][..],
-        ),
-        (
-            &["check", "--affected", "--plan-only", "--coverage"][..],
-            &["build", "test", "coverage"][..],
-        ),
-        (&["build", "--affected", "--plan-only"][..], &["build"][..]),
-    ] {
-        let probed = run_wrapped(root, words, Some(&[".bazelrc"]), &[".bazelrc"]);
-        assert_eq!(probed.probes, verbs, "{words:?}: {}", probed.err);
-    }
-}
-
-#[test]
-fn a_run_that_loads_an_rc_file_the_probe_missed_reruns_the_whole_scope_once() {
-    let dir = wrapped_repo();
-    let root = dir.path();
-    write(root, "a/a.txt", "changed\n").unwrap();
-    let rerun = run_wrapped(
-        root,
-        &["test", "--affected"],
-        Some(&[".bazelrc"]),
-        &[".bazelrc", "test.rc"],
-    );
-    assert_eq!((rerun.code, rerun.runs), (0i32, 2), "{}", rerun.err);
-    assert!(rerun.err.contains(RERUN), "{}", rerun.err);
-    write(root, "a/b.txt", "changed\n").unwrap();
-    let covered = test_loading(root, &[".bazelrc", "test.rc"]);
-    assert_eq!((covered.code, covered.runs), (0i32, 1), "{}", covered.err);
-}
-
-#[test]
-fn a_json_rerun_prints_one_event_stream() {
-    let dir = wrapped_repo();
-    let root = dir.path();
-    write(root, "a/a.txt", "changed\n").unwrap();
-    let rerun = run_wrapped(
-        root,
-        &["test", "--affected", "--output=json"],
-        Some(&[".bazelrc"]),
-        &[".bazelrc", "test.rc"],
-    );
-    assert_eq!((rerun.code, rerun.runs), (0i32, 2), "{}", rerun.err);
-    let events: Vec<Value> = rerun
-        .out
+    let events = String::from_utf8(out)
+        .expect("utf8")
         .lines()
-        .map(|line| serde_json::from_str(line).expect("json line"))
+        .map(|line| serde_json::from_str(line).expect("json event"))
         .collect();
-    let named = |name: &str| events.iter().filter(|event| event["event"] == name).count();
-    assert_eq!(
-        (named("command_started"), named("command_finished")),
-        (1, 1),
-        "{}",
-        rerun.out
-    );
-    assert!(events[0]["affected"].is_object(), "{}", rerun.out);
-    assert_eq!(events.last().expect("events")["event"], "command_finished");
+    (code, String::from_utf8(err).expect("utf8"), events)
 }
 
 #[test]
-fn a_run_that_loads_only_recorded_rc_files_runs_once() {
-    let dir = wrapped_repo();
+fn a_wrapper_that_passes_options_its_probe_did_not_report_fails_a_narrow_run_once() {
+    let dir = repo();
     let root = dir.path();
+    let graphs = vec![graph(); 8];
+    let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
+    let query = GitRunner::new(&answers);
+    let unread = "the Bazel wrapper passed options the plan did not probe";
+    let step = |adds: &[&str]| {
+        let (code, err, events) = wrapped_run(root, &query, adds);
+        let finished = events
+            .iter()
+            .filter(|event| event["event"] == json!("command_finished"))
+            .count();
+        assert_eq!(finished, 1, "one JSON stream: {err}");
+        (
+            code,
+            events[0]["affected"]["whole_repo"].clone(),
+            err.contains(unread),
+        )
+    };
+    assert_eq!(step(&[]), (0, json!(true), false));
+    assert!(query.probes.borrow().is_empty(), "no wrapper, no probe");
+    write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
+    *query.wrapper_adds.borrow_mut() = cli::strings(&["--config=ci"]);
+    assert_eq!(step(&["--config=ci"]), (0, json!(true), false));
+    assert_eq!(*query.probes.borrow(), ["build"]);
     write(root, "a/a.txt", "changed\n").unwrap();
-    let narrow = test_loading(root, &[".bazelrc"]);
-    assert_eq!((narrow.code, narrow.runs), (0i32, 1), "{}", narrow.err);
-    assert!(!narrow.err.contains(RERUN), "{}", narrow.err);
+    assert_eq!(step(&["--config=ci"]), (0, json!(false), false));
+    write(root, "a/b.txt", "changed\n").unwrap();
+    assert_eq!(
+        step(&["--config=ci", "--define=x=1"]),
+        (1, json!(false), true)
+    );
+    assert_eq!(step(&["--config=ci"]), (0, json!(true), false));
+}
+
+#[test]
+fn every_bazel_verb_an_affected_command_runs_is_probed() {
+    let verbs = |words: &[&str]| probed_verbs(&args::parse(&cli::strings(words)).expect("parses"));
+    assert_eq!(verbs(&["build", "--affected"]), ["build"]);
+    assert_eq!(verbs(&["test", "--affected"]), ["test"]);
+    assert_eq!(verbs(&["coverage", "--affected"]), ["coverage"]);
+    assert_eq!(verbs(&["generate", "--affected"]), ["run"]);
+    assert_eq!(verbs(&["deploy", "--affected"]), ["build", "run"]);
+    assert_eq!(verbs(&["check", "--affected"]), ["run", "build", "test"]);
+    assert_eq!(
+        verbs(&["check", "--affected", "--coverage"]),
+        ["run", "build", "test", "coverage"]
+    );
 }

@@ -10,7 +10,6 @@ use super::baseline::Baseline;
 use super::types::ROOT_LOCK;
 use crate::resolve::lock_inputs::{self, Hub, LockKind};
 use dx_adopt::dependency_sets::Ecosystem;
-use dx_tree_digest::stamp_key;
 
 #[derive(Debug)]
 pub(super) struct ModuleInputPaths {
@@ -150,19 +149,6 @@ pub(super) fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -
             stack.push(name);
         }
     }
-    let host = stamp_key::Host::current();
-    let wrapped = match stamp_key::wrapped(workspace, &host) {
-        stamp_key::Wrapped::Recorded { files, .. } => files,
-        stamp_key::Wrapped::Absent | stamp_key::Wrapped::Unrecorded => {
-            stamp_key::wrappers(workspace, &host)
-        }
-    };
-    seen.extend(
-        wrapped
-            .iter()
-            .filter_map(|path| path.strip_prefix(workspace).ok())
-            .map(dx_path::posix),
-    );
     while let Some(current) = stack.pop() {
         let Ok(content) = fs::read_to_string(workspace.join(&current)) else {
             continue;

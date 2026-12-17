@@ -547,18 +547,22 @@ fn resolution_defines(repo: &str) -> bool {
         .is_some_and(|(name, version)| !name.is_empty() && !version.contains('+'))
 }
 
+const BAZEL_WRAPPERS: [&str; 3] = ["tools/bazel", "tools/bazel.bat", "tools/bazel.ps1"];
+
 fn memo_key(
     cwd: &Path,
     head: &[String],
     build_options: &[String],
     output_base: &Path,
 ) -> Option<String> {
-    let host = Host::current().without_executable();
-    if !stamp_key::wrappers(cwd, &host).is_empty() {
+    if BAZEL_WRAPPERS.iter().any(|wrapper| {
+        fs::symlink_metadata(cwd.join(wrapper))
+            .map_or_else(|error| error.kind() != io::ErrorKind::NotFound, |_| true)
+    }) {
         return None;
     }
     let startup = stamp_key::startup_of(head);
-    let environment = stamp_key::environment(cwd, startup, &host)?;
+    let environment = stamp_key::environment(cwd, startup, &Host::current().without_executable())?;
     let mut bytes = Vec::new();
     let install = fs::read_link(output_base.join("install")).ok()?;
     append_sized(&mut bytes, install.as_os_str().as_encoded_bytes());

@@ -3,8 +3,8 @@ pub mod failures;
 pub mod ledger;
 pub mod log_tail;
 pub mod metrics;
+pub mod options;
 pub mod outputs;
-pub mod rc_sources;
 pub mod test_outputs;
 use std::fs::File;
 use std::io;
@@ -28,8 +28,8 @@ pub use metrics::{
     ActionSummary, BuildTotals, MnemonicTime, RunMetrics, collect_action_summary, collect_bes_url,
     collect_build_totals, collect_bytes_received, collect_run_metrics,
 };
+pub use options::{ParsedOptions, parsed_options};
 pub use outputs::{OutputAccount, OutputEvents, read_output_events};
-pub use rc_sources::rc_sources;
 pub use test_outputs::{
     Finished, TestEventScan, TestEvents, TestResultFile, TestResultRecord, TestSummaryRecord,
     UnbuiltTest, collect_test_events, configured_test, finished_test,

@@ -4,16 +4,17 @@ use super::baseline::{
 };
 use super::repo_digest::{RepoDigests, repo_digests};
 use super::workspace_inputs::ModuleInputCache;
+use crate::resolve::wrapper_probe::probe_wrapper;
 use crate::resolve::{FakeQuery, NeverQuery, QueryResult, QueryRunner, RuleDigests};
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::cell::RefCell;
+use core::cell::Cell;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_test_scratch::write;
 use dx_testing::cli::strings;
 use dx_tree_digest::digest_table::{StatCache, Table, scan_with};
 use dx_tree_digest::stamp_key::Host;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::SystemTime;
 
 const HUB: &str = "aspect_rules_js++npm+npm__lodash";
@@ -81,7 +82,7 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
         rc: RcState {
             files: BTreeMap::from([(".bazelrc".to_owned(), "f".to_owned())]),
             model: Some("m".to_owned()),
-            wrapper: Some("w".to_owned()),
+            options: BTreeMap::from([("build".to_owned(), "o".to_owned())]),
         },
         rules: Some(RuleDigests {
             digests: BTreeMap::from([("//pkg:a".to_owned(), "r".to_owned())]),
@@ -96,9 +97,9 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
     assert_eq!(Baseline::decode(&blob).expect("decodes"), baseline);
     assert_eq!(baseline_id(&blob).len(), 12);
     let mut newer = blob.clone();
-    newer[4] = 5;
+    newer[4] = 4;
     let error = Baseline::decode(&newer).expect_err("other version");
-    assert!(error.message().contains("not version 4"), "{error}");
+    assert!(error.message().contains("not version 3"), "{error}");
     drop(Baseline::decode(&blob[..blob.len() - 1]).expect_err("truncated"));
     drop(Baseline::decode(b"DXBL").expect_err("short"));
 }
@@ -257,49 +258,38 @@ fn a_bazel_wrapper_keeps_no_module_state() {
     let key = || baseline::ModuleHead::new(root, &[], Host::current()).key;
     assert!(key().is_some());
     write(root, "tools/bazel", "x\n").unwrap();
-    dx_tree_digest::stamp_key::record_rc_sources(root, &Host::current(), &[root.join(".bazelrc")])
-        .unwrap();
     assert_eq!(key(), None);
 }
 
 #[test]
-fn a_bazel_wrapper_runs_everything_until_its_rc_files_are_recorded_and_when_they_change() {
-    let scratch = dx_test_scratch::tempdir("dx-baseline-wrapper-");
-    let with = |wrapper: Option<&str>| Baseline {
+fn every_verb_the_run_uses_must_match_the_options_the_baseline_saw() {
+    let scratch = dx_test_scratch::tempdir("dx-baseline-options-");
+    let with = |options: &[(&str, &str)]| Baseline {
         rc: RcState {
-            wrapper: wrapper.map(str::to_owned),
+            options: options
+                .iter()
+                .map(|&(verb, digest)| (verb.to_owned(), digest.to_owned()))
+                .collect(),
             ..RcState::default()
         },
         ..state(&[(HUB, "1")])
     };
+    let changed = "a Bazel wrapper or the options it passes changed";
+    let unread = "dx could not read the options a Bazel wrapper passes";
     for (base, head, full_run) in [
-        (None, None, &[][..]),
-        (Some("a"), Some("a"), &[][..]),
+        (&[][..], &[][..], &[][..]),
+        (&[("build", "a")], &[("build", "a")], &[]),
+        (&[("build", "a"), ("test", "t")], &[("build", "a")], &[]),
+        (&[("build", "a")], &[("build", "b")], &[changed]),
         (
-            Some("a"),
-            Some("b"),
-            &["a Bazel wrapper or the rc files it loads changed"][..],
+            &[("build", "a")],
+            &[("build", "a"), ("run", "r")],
+            &[changed],
         ),
-        (
-            None,
-            Some("a"),
-            &["a Bazel wrapper or the rc files it loads changed"][..],
-        ),
-        (
-            Some(""),
-            Some("a"),
-            &["a Bazel wrapper whose rc files are not recorded yet"][..],
-        ),
-        (
-            Some("a"),
-            Some(""),
-            &["a Bazel wrapper whose rc files are not recorded yet"][..],
-        ),
-        (
-            Some(""),
-            Some(""),
-            &["a Bazel wrapper whose rc files are not recorded yet"][..],
-        ),
+        (&[], &[("build", "a")], &[changed]),
+        (&[("build", "a")], &[], &[changed]),
+        (&[("build", "")], &[("build", "a")], &[changed]),
+        (&[("build", "a")], &[("build", "")], &[unread]),
     ] {
         assert_eq!(
             reasons(&with(base), &with(head), scratch.path()),
@@ -307,89 +297,79 @@ fn a_bazel_wrapper_runs_everything_until_its_rc_files_are_recorded_and_when_they
             "{base:?} -> {head:?}"
         );
     }
-    let root = scratch.path();
-    write(root, "tools/bazel", "x\n").unwrap();
-    let head = head_state(root, &NeverQuery, &[], Some(&with(None))).expect("head");
-    assert_eq!(head.rc.wrapper.as_deref(), Some(""));
-    write(root, "ci.rc", "build -c opt\n").unwrap();
-    dx_tree_digest::stamp_key::record_rc_sources(root, &Host::current(), &[root.join("ci.rc")])
-        .unwrap();
-    let recorded = head_state(root, &NeverQuery, &[], Some(&with(None))).expect("head");
-    write(root, "ci.rc", "build -c dbg\n").unwrap();
-    let edited = head_state(root, &NeverQuery, &[], Some(&with(None))).expect("head");
-    assert_ne!(recorded.rc.wrapper, edited.rc.wrapper);
-    assert_ne!(recorded.rc.wrapper.as_deref(), Some(""));
 }
 
-struct Loads(RefCell<Vec<PathBuf>>);
+struct Probes {
+    ci: Cell<bool>,
+    probes: Cell<usize>,
+}
 
-impl QueryRunner for Loads {
+impl QueryRunner for Probes {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        if argv.last().map(String::as_str) != Some("set()") {
-            return NeverQuery.run_query(argv, cwd);
+        NeverQuery.run_query(argv, cwd)
+    }
+
+    fn effective_options(&self, argv: &[String], _cwd: &Path) -> Option<dx_bep::ParsedOptions> {
+        self.probes.set(self.probes.get().saturating_add(1));
+        let mut command = strings(&["--define=c=1"]);
+        let mut explicit = argv
+            .iter()
+            .skip_while(|arg| !matches!(arg.as_str(), "build" | "test" | "run"))
+            .skip(1)
+            .cloned()
+            .collect::<Vec<_>>();
+        command.extend(explicit.iter().cloned());
+        if self.ci.get() {
+            command.extend(strings(&["--config=ci", "--define=ci=1"]));
+            explicit.push("--config=ci".to_owned());
         }
-        dx_tree_digest::stamp_key::record_rc_sources(cwd, &Host::current(), &self.0.borrow())?;
-        Ok(QueryResult {
-            code: Some(0i32),
-            stderr: Vec::new(),
-            stdout: Vec::new(),
+        Some(dx_bep::ParsedOptions {
+            command,
+            explicit_command: explicit,
+            ..dx_bep::ParsedOptions::default()
         })
     }
 }
 
 #[test]
-fn a_wrapper_that_loads_more_rc_files_in_this_environment_runs_everything() {
+fn a_baseline_from_an_environment_where_the_wrapper_passed_more_runs_everything() {
     let scratch = dx_test_scratch::tempdir("dx-baseline-wrapper-env-");
     let root = scratch.path();
-    write(root, "tools/bazel", "x\n").unwrap();
-    write(root, "a.rc", "build -c opt\n").unwrap();
-    write(root, "ci.rc", "build --config=ci\n").unwrap();
-    let previous = state(&[(HUB, "1")]);
-    let loads = Loads(RefCell::new(vec![root.join("a.rc")]));
-    let base = head_state(root, &loads, &[], Some(&previous)).expect("base");
-    let again = head_state(root, &loads, &[], Some(&previous)).expect("same environment");
-    assert_eq!(reasons(&base, &again, root), Vec::<String>::new());
-    loads.0.borrow_mut().push(root.join("ci.rc"));
-    let ci = head_state(root, &loads, &[], Some(&previous)).expect("ci environment");
-    assert_eq!(
-        reasons(&base, &ci, root),
-        strings(&["a Bazel wrapper or the rc files it loads changed"])
-    );
-}
-
-#[test]
-fn a_run_that_loads_an_rc_file_the_plan_did_not_cover_reports_the_new_digest() {
-    let scratch = dx_test_scratch::tempdir("dx-baseline-wrapper-run-");
-    let root = scratch.path();
-    write(root, "tools/bazel", "x\n").unwrap();
-    write(root, "a.rc", "build -c opt\n").unwrap();
-    write(root, "test.rc", "test --test_env=X=1\n").unwrap();
-    dx_tree_digest::stamp_key::record_rc_sources(root, &Host::current(), &[root.join("a.rc")])
-        .unwrap();
-    let previous = state(&[(HUB, "1")]);
-    let planned = head_state(root, &NeverQuery, &[], Some(&previous))
-        .expect("head")
-        .rc;
-    assert_eq!(baseline::settle_wrapper(root, &planned, &[]), Ok(()));
-    assert_eq!(
-        baseline::settle_wrapper(root, &planned, &[root.join("a.rc")]),
-        Ok(())
-    );
-    let loaded = [root.join("a.rc"), root.join("test.rc")];
-    let Err(now) = baseline::settle_wrapper(root, &planned, &loaded) else {
-        panic!("test.rc was not covered by the plan");
+    let probes = Probes {
+        ci: Cell::new(true),
+        probes: Cell::new(0),
     };
-    assert_ne!(now, planned.wrapper);
-    let settled = RcState {
-        wrapper: now,
-        ..planned
+    let previous = state(&[(HUB, "1")]);
+    let head = |verbs: &[&str]| {
+        let mut head = head_state(root, &probes, &[], Some(&previous)).expect("head");
+        head.rc.options = probe_wrapper(root, &probes, &[], verbs)
+            .map_or_else(BTreeMap::new, |probed| probed.options);
+        head
     };
-    assert_eq!(baseline::settle_wrapper(root, &settled, &loaded), Ok(()));
-    let plain = dx_test_scratch::tempdir("dx-baseline-unwrapped-run-");
+    let unwrapped = head(&["build", "test"]);
+    assert!(unwrapped.rc.options.is_empty());
     assert_eq!(
-        baseline::settle_wrapper(plain.path(), &RcState::default(), &loaded),
-        Ok(())
+        probes.probes.get(),
+        0,
+        "an unwrapped workspace runs no probe"
     );
+    write(root, "tools/bazel", "x\n").unwrap();
+    let ci = head(&["build", "test"]);
+    assert_eq!(probes.probes.get(), 2);
+    assert_eq!(
+        reasons(&ci, &head(&["build", "test"]), root),
+        Vec::<String>::new()
+    );
+    assert_eq!(reasons(&ci, &head(&["test"]), root), Vec::<String>::new());
+    probes.ci.set(false);
+    let changed = strings(&["a Bazel wrapper or the options it passes changed"]);
+    assert_eq!(reasons(&ci, &head(&["build", "test"]), root), changed);
+    assert_eq!(reasons(&ci, &head(&["test"]), root), changed);
+    assert_eq!(reasons(&unwrapped, &ci, root), changed);
+    assert_eq!(reasons(&ci, &unwrapped, root), changed);
+    write(root, "tools/bazel", "y\n").unwrap();
+    probes.ci.set(true);
+    assert_eq!(reasons(&ci, &head(&["build", "test"]), root), changed);
 }
 
 #[test]

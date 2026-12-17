@@ -5,6 +5,7 @@ use dx_plan::args;
 use dx_plan::resolve::QueryResult;
 
 use dx_output::{FinishedCounts, command_finished};
+use std::path::PathBuf;
 use std::rc::Rc;
 struct Flaky {
     calls: usize,

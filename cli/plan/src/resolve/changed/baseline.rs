@@ -14,15 +14,15 @@ use super::seed_repos::owner;
 use super::types::{ROOT_LOCK, ROOT_MODULE};
 use super::unverified::Unverified;
 use super::workspace_inputs::ModuleInputCache;
-use crate::resolve::graph_cache::rc_probe;
 use crate::resolve::module_inputs::registered_repo;
 use crate::resolve::rule_graph::mapping_command;
+use crate::resolve::wrapper_probe::POISON;
 use crate::resolve::{QueryRunner, RuleDigests};
 use dx_tree_digest::digest_table::{self, Diff, StatCache, Table};
 use dx_tree_digest::stamp_key::{self, Host};
 
 const MAGIC: [u8; 4] = *b"DXBL";
-const VERSION: u8 = 4;
+const VERSION: u8 = 3;
 const REGISTRATIONS: [&str; 2] = ["register_toolchains", "register_execution_platforms"];
 const MODULE_HEAD: &str = "module_head";
 const BAZEL_VERSION: &str = ".bazelversion";
@@ -86,7 +86,8 @@ pub struct ModuleState {
 pub struct RcState {
     pub files: BTreeMap<String, String>,
     pub model: Option<String>,
-    pub wrapper: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -230,10 +231,6 @@ pub fn head_state(
             module
         }
     };
-    let probe = dx_process::settingless_argv(dx_process::SettinglessVerb::Query, startup_options);
-    if let Some(probe) = rc_probe(workspace, &probe) {
-        drop(runner.run_query(&probe, workspace));
-    }
     let rc = rc_state(workspace, startup_options);
     Ok(Baseline {
         builds: build_files(workspace, &table, previous),
@@ -260,14 +257,11 @@ impl ModuleHead {
             |_| "absent".to_owned(),
             |bytes| dx_digest::sha256_hex(&bytes),
         );
-        let wrapped = !stamp_key::wrappers(workspace, &host).is_empty();
-        let key = stamp_key::environment(workspace, startup_options, &host)
-            .filter(|_| !wrapped)
-            .map(|environment| {
-                dx_digest::sha256_hex(
-                    format!("{VERSION}\0{environment}\0{version}\0{}", argv.join("\0")).as_bytes(),
-                )
-            });
+        let key = stamp_key::environment(workspace, startup_options, &host).map(|environment| {
+            dx_digest::sha256_hex(
+                format!("{VERSION}\0{environment}\0{version}\0{}", argv.join("\0")).as_bytes(),
+            )
+        });
         Self {
             key,
             path: dx_path::state::affected_baseline_dir(workspace).join(MODULE_HEAD),
@@ -329,15 +323,7 @@ pub fn compare(
     if base.config != head.config {
         full_run.push(config_changed.clone());
     }
-    let wrappers = [&base.rc.wrapper, &head.rc.wrapper];
-    if wrappers
-        .iter()
-        .any(|wrapper| wrapper.as_deref() == Some(""))
-    {
-        full_run.push("a Bazel wrapper whose rc files are not recorded yet".to_owned());
-    } else if base.rc.wrapper != head.rc.wrapper {
-        full_run.push("a Bazel wrapper or the rc files it loads changed".to_owned());
-    }
+    full_run.extend(options_changed(&base.rc, &head.rc));
     let mut changes = changes_of(&diff);
     for path in base.rc.files.keys().chain(head.rc.files.keys()) {
         let (before, after) = (base.rc.files.get(path), head.rc.files.get(path));
@@ -681,55 +667,22 @@ fn rc_state(workspace: &Path, startup_options: &[String]) -> RcState {
     RcState {
         files,
         model,
-        wrapper: wrapper_state(workspace),
+        options: BTreeMap::new(),
     }
 }
 
-#[inline]
-#[must_use]
-pub fn probe_wrapper(
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-    verbs: &[&str],
-) -> bool {
-    let host = Host::current();
-    if stamp_key::wrappers(workspace, &host).is_empty() {
-        return true;
+fn options_changed(base: &RcState, head: &RcState) -> Option<String> {
+    if head.options.values().any(|digest| digest == POISON) {
+        return Some("dx could not read the options a Bazel wrapper passes".to_owned());
     }
-    let head = dx_process::settingless_argv(dx_process::SettinglessVerb::Query, startup_options);
-    verbs.iter().all(|verb| {
-        stamp_key::probe_argv(&head, verb)
-            .and_then(|argv| runner.rc_files_loaded_by(&argv, workspace))
-            .is_some_and(|sources| stamp_key::record_rc_sources(workspace, &host, &sources).is_ok())
-    })
-}
-
-#[inline]
-pub fn settle_wrapper(
-    workspace: &Path,
-    rc: &RcState,
-    sources: &[PathBuf],
-) -> Result<(), Option<String>> {
-    if rc.wrapper.is_none() && stamp_key::wrappers(workspace, &Host::current()).is_empty() {
-        return Ok(());
-    }
-    let recorded = sources.is_empty()
-        || stamp_key::record_rc_sources(workspace, &Host::current(), sources).is_ok();
-    let now = wrapper_state(workspace);
-    if recorded && now == rc.wrapper {
-        Ok(())
+    let changed = if head.options.is_empty() {
+        !base.options.is_empty()
     } else {
-        Err(now)
-    }
-}
-
-fn wrapper_state(workspace: &Path) -> Option<String> {
-    match stamp_key::wrapped(workspace, &Host::current()) {
-        stamp_key::Wrapped::Absent => None,
-        stamp_key::Wrapped::Unrecorded => Some(String::new()),
-        stamp_key::Wrapped::Recorded { digest, .. } => Some(digest),
-    }
+        head.options
+            .iter()
+            .any(|(verb, digest)| base.options.get(verb) != Some(digest))
+    };
+    changed.then(|| "a Bazel wrapper or the options it passes changed".to_owned())
 }
 
 fn config_digest(workspace: &Path, rc: &RcState) -> Result<String, dx_error::DxError> {

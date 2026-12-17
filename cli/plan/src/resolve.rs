@@ -18,7 +18,6 @@ pub(crate) mod module_inputs;
 pub mod module_scan;
 pub mod packages;
 pub mod query;
-pub mod rc_record;
 pub mod repository_query;
 pub mod rule_graph;
 pub mod run_deploy;
@@ -27,13 +26,13 @@ pub mod selection;
 pub mod source_stamp;
 pub mod test_map;
 pub mod types;
+pub mod wrapper_probe;
 
 pub use changed::{
     AffectedSelection, AspectWidening, Baseline, BaselineStore, Comparison, LocalBaselineStore,
     ModuleInputCache, ModuleState, RcState, RepoDigests, WidenedScope, baseline_id, baseline_key,
     changed_repos, compare, git_exit_detail, head_state, merge_base, missing_base_shallow_error,
-    probe_wrapper, repo_digests, resolve_affected, resolve_changed_repos, seed_repos,
-    settle_wrapper, shallow_clone,
+    repo_digests, resolve_affected, resolve_changed_repos, seed_repos, shallow_clone,
 };
 pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, owners_in_graph, parse_owners,
@@ -54,7 +53,6 @@ pub(crate) use packages::PackageCache;
 pub use query::quote_set;
 pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;
-pub use rc_record::RcRecording;
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query};
 pub use rule_graph::{Chain, GraphTiming, RuleDigests, RuleGraph, Scopes, package_group_digests};
 pub use run_deploy::{

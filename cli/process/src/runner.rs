@@ -78,6 +78,12 @@ impl BinaryLauncher {
         Ok(self.child_status(outcome))
     }
 
+    #[inline]
+    pub fn stream_unwatched(&self, spec: StreamSpec) -> io::Result<Option<ChildStatus>> {
+        let outcome = lifecycle::run_streamed(spec, self.cleanup, &self.stop)?;
+        Ok(self.child_status(outcome))
+    }
+
     fn stream_until(&self, spec: StreamSpec, poll: &dyn Fn() -> bool) -> io::Result<StreamOutcome> {
         watched(spec, |spec| {
             lifecycle::run_streamed_until(spec, self.cleanup, &self.stop, poll)

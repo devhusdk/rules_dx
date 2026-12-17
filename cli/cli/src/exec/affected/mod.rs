@@ -5,6 +5,7 @@ mod observed;
 mod scope;
 #[cfg(test)]
 mod tests;
+mod verified;
 
 use super::execute;
 use super::umbrella::{heap_keeps_analysis, lint_commits};
@@ -25,23 +26,25 @@ use dx_plan::resolve::changed::unverified::{
     COVERAGE_TESTS, FAILED, FORMAT, GENERATE, LINT, RunRecord, TARGETS, TESTS, TYPECHECK,
     Unverified, carried,
 };
+use dx_plan::resolve::wrapper_probe::{POISON, probe_wrapper};
 use dx_plan::resolve::{
     Baseline, BaselineStore as _, Comparison, GraphTiming, ModuleInputCache, QueryRunner,
     RuleGraph, baseline_id, baseline_key, compare, exclude, head_state, package_group_digests,
-    probe_wrapper, resolve, seed_repos, settle_wrapper,
+    resolve, seed_repos,
 };
 use dx_process::rc::BazelRcPolicy;
 use model::{
     AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, WHY_LINES_SHOWN, Why, resolving_line,
 };
-use observed::{Observed, Withheld};
+use observed::Observed;
 use scope::{Changes, Scoping, plan};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::env;
 use std::io;
 use std::io::Write;
 use std::path::Path;
+use verified::Verified;
 
 pub(crate) fn no_affected_targets(
     output: OutputMode,
@@ -124,17 +127,6 @@ fn report(
     }
 }
 
-fn probed_verbs(invocation: &Invocation) -> &'static [&'static str] {
-    match invocation.command {
-        Command::Test => &["test"],
-        Command::Coverage => &["coverage"],
-        Command::Fetch => &["fetch"],
-        Command::Check if invocation.coverage => &["build", "test", "coverage"],
-        Command::Check => &["build", "test"],
-        _ => &["build"],
-    }
-}
-
 fn resolve_plan(
     invocation: &Invocation,
     workspace: &Path,
@@ -154,25 +146,22 @@ fn resolve_plan(
     });
     let previous = stored.as_ref().ok().and_then(Option::as_ref);
     let module_inputs = ModuleInputCache::new(workspace);
-    let reported = probe_wrapper(
-        workspace,
-        query_runner,
-        &invocation.bazel_startup_options,
-        probed_verbs(invocation),
-    );
-    let head = head_state(
+    let mut head = head_state(
         workspace,
         query_runner,
         &invocation.bazel_startup_options,
         previous.map(|entry| &entry.1),
         &module_inputs,
-    )
-    .map(|mut head| {
-        if !reported {
-            head.rc.wrapper = Some(String::new());
-        }
-        head
-    });
+    );
+    let probed = probe_wrapper(
+        workspace,
+        query_runner,
+        &invocation.bazel_startup_options,
+        &probed_verbs(invocation),
+    );
+    if let (Ok(head), Some(probed)) = (head.as_mut(), probed.as_ref()) {
+        head.rc.options.clone_from(&probed.options);
+    }
     let base = previous.map_or_else(|| "none".to_owned(), |entry| entry.0.clone());
     if text {
         dx_output::write_stderr(err, format_args!("{}\n", resolving_line(&base)));
@@ -291,6 +280,7 @@ fn resolve_plan(
     Ok((
         plan,
         pending.map(|saved| Pending {
+            added: probed.map(|probed| probed.added),
             head: saved,
             keys,
             saved_locally: stored
@@ -441,11 +431,29 @@ fn timing_line(timing: &GraphTiming) -> String {
 }
 
 struct Pending {
+    added: Option<BTreeMap<String, String>>,
     head: Baseline,
     keys: Vec<String>,
     saved_locally: Option<Baseline>,
     selected: Unverified,
     store: Rc<Baselines>,
+}
+
+fn probed_verbs(invocation: &Invocation) -> Vec<&'static str> {
+    let mut verbs = match invocation.command {
+        Command::Test => vec!["test"],
+        Command::Coverage => vec!["coverage"],
+        Command::Fetch if invocation.vendor.is_some() => vec!["vendor"],
+        Command::Fetch => vec!["fetch"],
+        Command::Deploy => vec!["build", "run"],
+        Command::Generate => vec!["run"],
+        Command::Check => vec!["run", "build", "test"],
+        _ => vec!["build"],
+    };
+    if invocation.coverage && !verbs.contains(&"coverage") {
+        verbs.push("coverage");
+    }
+    verbs
 }
 
 fn rc_verb(command: Command) -> &'static str {
@@ -639,7 +647,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         edit_commit_json,
     } = env;
     let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { quiet: _quiet });
-    let (plan, pending) = match resolve_plan(invocation, workspace, query_runner, err, text) {
+    let (plan, mut pending) = match resolve_plan(invocation, workspace, query_runner, err, text) {
         Ok(resolved) => resolved,
         Err(failure) => return report(&failure, invocation.output, out, err),
     };
@@ -659,11 +667,81 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     if invocation.plan_only {
         return list_plan(invocation, &plan, out);
     }
+    let added = pending.as_mut().and_then(|pending| pending.added.take());
+    let verified = added
+        .as_ref()
+        .map(|added| Verified::new(runner, added, temp_dir));
+    let (code, record) = run_plan(
+        invocation,
+        &plan,
+        commits_base,
+        Env {
+            workspace,
+            runner: match verified.as_ref() {
+                Some(verified) => verified,
+                None => runner,
+            },
+            query_runner,
+            temp_dir,
+            pid,
+            nonce,
+            out,
+            err: &mut *err,
+            ci,
+            audit_today,
+            actions,
+            proc_root,
+            edit_commit_json,
+        },
+    );
+    let code = if verified.as_ref().is_some_and(Verified::mismatched) {
+        dx_output::write_stderr(
+            err,
+            format_args!(
+                "dx: affected: the Bazel wrapper passed options the plan did not probe; the next --affected run covers every target\n"
+            ),
+        );
+        if let Some(pending) = pending.as_mut() {
+            for digest in pending.head.rc.options.values_mut() {
+                POISON.clone_into(digest);
+            }
+        }
+        if code == 0i32 && !plan.whole_repo {
+            1i32
+        } else {
+            code
+        }
+    } else {
+        code
+    };
+    save_baseline(code, pending, &record, err);
+    code
+}
+
+fn run_plan(
+    invocation: &Invocation,
+    plan: &AffectedPlan,
+    commits_base: Option<String>,
+    env: Env<'_>,
+) -> (i32, RunRecord) {
+    let Env {
+        workspace,
+        runner,
+        query_runner,
+        temp_dir,
+        pid,
+        nonce,
+        out,
+        err,
+        ci,
+        audit_today,
+        actions,
+        proc_root,
+        edit_commit_json,
+    } = env;
     let mut next = invocation.clone();
     next.affected = false;
-    let full = next.clone();
-    let mut pending = pending;
-    let (code, record, finished) = if invocation.command == Command::Deploy {
+    if invocation.command == Command::Deploy {
         let mut code = 0i32;
         let mut record = RunRecord::default();
         for label in &plan.targets {
@@ -690,81 +768,34 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 code = step;
             }
         }
-        (code, record, Vec::new())
-    } else if invocation.output != OutputMode::Json {
-        scope_handoff(&mut next, &plan, commits_base, workspace, query_runner);
-        let code = execute(
-            &next,
-            Env {
-                workspace,
-                runner,
-                query_runner,
-                temp_dir,
-                pid,
-                nonce,
-                out: &mut *out,
-                err: &mut *err,
-                ci,
-                audit_today,
-                actions,
-                proc_root,
-                edit_commit_json,
-            },
-        );
-        (code, passed_in(RunRecord::default(), actions), Vec::new())
-    } else {
-        scope_handoff(&mut next, &plan, commits_base, workspace, query_runner);
-        let mut withheld = Withheld::new(&mut *out, Some("command_finished"));
-        let mut observed = Observed::new(&mut withheld);
-        let mut injector = InjectAffected::new(&mut observed, plan.json(invocation.command));
-        let code = execute(
-            &next,
-            Env {
-                workspace,
-                runner,
-                query_runner,
-                temp_dir,
-                pid,
-                nonce,
-                out: &mut injector,
-                err: &mut *err,
-                ci,
-                audit_today,
-                actions,
-                proc_root,
-                edit_commit_json,
-            },
-        );
-        let code = exit_after_finish(code, injector.finish());
-        let record = passed_in(observed.into_record(), actions);
-        match withheld.into_held() {
-            Ok(finished) => (code, record, finished),
-            Err(error) => (exit_after_finish(code, Err(error)), record, Vec::new()),
-        }
-    };
-    let Err(now) = settled(workspace, pending.as_ref(), actions) else {
-        let code = exit_after_finish(code, out.write_all(&finished));
-        save_baseline(code, pending, &record, err);
-        return code;
-    };
-    if code != 0i32 || plan.whole_repo {
-        let code = exit_after_finish(code, out.write_all(&finished));
-        if code == 0i32 {
-            adopt_wrapper(pending.as_mut(), now);
-        }
-        save_baseline(code, pending, &record, err);
-        return code;
+        return (code, record);
     }
-    dx_output::write_stderr(
-        err,
-        format_args!(
-            "dx: affected: Bazel loaded rc files the plan did not cover; running the whole scope\n"
-        ),
-    );
-    let json = invocation.output == OutputMode::Json;
-    let mut rest = Withheld::new(out, json.then_some("command_started"));
-    let full_code = execute(
-        &full,
+    scope_handoff(&mut next, plan, commits_base, workspace, query_runner);
+    if invocation.output != OutputMode::Json {
+        let code = execute(
+            &next,
+            Env {
+                workspace,
+                runner,
+                query_runner,
+                temp_dir,
+                pid,
+                nonce,
+                out,
+                err,
+                ci,
+                audit_today,
+                actions,
+                proc_root,
+                edit_commit_json,
+            },
+        );
+        return (code, passed_in(RunRecord::default(), actions));
+    }
+    let mut observed = Observed::new(out);
+    let mut injector = InjectAffected::new(&mut observed, plan.json(invocation.command));
+    let code = execute(
+        &next,
         Env {
             workspace,
             runner,
@@ -772,8 +803,8 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
             temp_dir,
             pid,
             nonce,
-            out: &mut rest,
-            err: &mut *err,
+            out: &mut injector,
+            err,
             ci,
             audit_today,
             actions,
@@ -781,32 +812,8 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
             edit_commit_json,
         },
     );
-    let full_code = exit_after_finish(full_code, rest.into_held().map(drop));
-    let record = passed_in(record, actions);
-    if let Err(covered) = settled(workspace, pending.as_ref(), actions)
-        && full_code == 0i32
-    {
-        adopt_wrapper(pending.as_mut(), covered);
-    }
-    save_baseline(full_code, pending, &record, err);
-    full_code
-}
-
-fn settled(
-    workspace: &Path,
-    pending: Option<&Pending>,
-    actions: &ActionTally,
-) -> Result<(), Option<String>> {
-    let sources = actions.take_rc_sources();
-    pending.map_or(Ok(()), |pending| {
-        settle_wrapper(workspace, &pending.head.rc, &sources)
-    })
-}
-
-fn adopt_wrapper(pending: Option<&mut Pending>, now: Option<String>) {
-    if let Some(pending) = pending {
-        pending.head.rc.wrapper = now;
-    }
+    let code = exit_after_finish(code, injector.finish());
+    (code, passed_in(observed.into_record(), actions))
 }
 
 fn passed_in(mut record: RunRecord, actions: &ActionTally) -> RunRecord {

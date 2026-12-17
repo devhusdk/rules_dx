@@ -23,7 +23,9 @@ use core::cell::RefCell;
 use dx_plan::args;
 use dx_plan::args::grammar;
 use dx_plan::plan::managed_aspects;
+use dx_plan::resolve::wrapper_probe;
 use dx_plan::resolve::{PersistentGraphQuery, QueryResult};
+use dx_process::Runner;
 use dx_test_scratch::write;
 use dx_testing::CommandExt as _;
 use dx_testing::cli;
@@ -45,9 +47,9 @@ struct GitRunner {
     bazel: RefCell<Vec<String>>,
     expressions: RefCell<Vec<String>>,
     base_repos: String,
-    probed: Option<Vec<PathBuf>>,
     probes: RefCell<Vec<String>>,
     repos: String,
+    wrapper_adds: RefCell<Vec<String>>,
 }
 
 impl GitRunner {
@@ -56,9 +58,9 @@ impl GitRunner {
             bazel: RefCell::new(answers.iter().map(ToString::to_string).collect()),
             expressions: RefCell::new(Vec::new()),
             base_repos: BAZEL_TOOLS.to_owned(),
-            probed: None,
             probes: RefCell::new(Vec::new()),
             repos: BAZEL_TOOLS.to_owned(),
+            wrapper_adds: RefCell::new(Vec::new()),
         }
     }
 
@@ -71,9 +73,7 @@ impl GitRunner {
     }
 
     fn module_answer(&self, argv: &[String]) -> Option<String> {
-        if argv.iter().any(|arg| arg == "dump_repo_mapping")
-            || argv.last().is_some_and(|expression| expression == "set()")
-        {
+        if argv.iter().any(|arg| arg == "dump_repo_mapping") {
             return Some("{}".to_owned());
         }
         if argv
@@ -101,10 +101,10 @@ impl QueryRunner for GitRunner {
         })
     }
 
-    fn rc_files_loaded_by(&self, argv: &[String], _cwd: &Path) -> Option<Vec<PathBuf>> {
-        let verb = argv.iter().skip(1).find(|arg| !arg.starts_with('-'))?;
-        self.probes.borrow_mut().push(verb.clone());
-        self.probed.clone()
+    fn effective_options(&self, argv: &[String], _cwd: &Path) -> Option<dx_bep::ParsedOptions> {
+        let verb = wrapper_probe::verb_of(argv)?;
+        self.probes.borrow_mut().push(verb.to_owned());
+        Some(reported_by_bazel(argv, &self.wrapper_adds.borrow()))
     }
 
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
@@ -141,6 +141,24 @@ impl QueryRunner for GitRunner {
             stderr: Vec::new(),
             stdout: answer.into_bytes(),
         })
+    }
+}
+
+fn reported_by_bazel(argv: &[String], adds: &[String]) -> dx_bep::ParsedOptions {
+    let mut explicit: Vec<String> = argv
+        .iter()
+        .skip(1)
+        .skip_while(|arg| arg.starts_with('-'))
+        .skip(1)
+        .take_while(|arg| *arg != "--")
+        .filter(|arg| arg.starts_with('-'))
+        .cloned()
+        .collect();
+    explicit.extend(adds.iter().cloned());
+    dx_bep::ParsedOptions {
+        command: explicit.clone(),
+        explicit_command: explicit,
+        ..dx_bep::ParsedOptions::default()
     }
 }
 

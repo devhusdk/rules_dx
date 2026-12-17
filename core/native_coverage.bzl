@@ -64,8 +64,8 @@ def dx_gcov_tool(cc_toolchain):
             return f
     fail("the gcc toolchain does not ship gcov at " + gcov_path)
 
-def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_profdata = None, tool_runfiles = None, data = None):
-    """Returns coverage providers that collect native LLVM or gcov coverage, over the data targets too when data is set."""
+def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_profdata = None, tool_runfiles = None, data = None, test_binary = False):
+    """Returns coverage providers that collect native LLVM or gcov coverage, over the data targets too when data is set, and over the test binary when test_binary is set or nothing lists objects."""
     collector = ctx.executable._collect_cc_coverage
     cc_toolchain = _cc_toolchain(ctx)
     gcov_tool = None
@@ -103,7 +103,7 @@ def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_p
     if gcov:
         env["GCOV"] = gcov_tool.path
     else:
-        if not infos:
+        if test_binary or not infos:
             env["DX_COVERAGE_CLANG_OBJECTS"] = "test_binary"
         env["LLVM_COV"] = llvm_cov.path
         env["LLVM_PROFDATA"] = llvm_profdata.path

@@ -12,7 +12,7 @@ load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
-load("//core:native_test.bzl", "native_test")
+load("//core:native_test.bzl", "native_test", "native_test_rule")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
@@ -151,7 +151,7 @@ def swift_library(name, srcs = None, visibility = None, platforms = None, **kwar
 def swift_binary(name, *, srcs = None, visibility = None, platforms = None, **kwargs):
     """Wraps swift_binary and builds it for Linux, or with Xcode on macOS."""
     kwargs = swift_kwargs(kwargs)
-    dx_wrap_binary(name, _swift_binary, _swift_binary_forward, srcs, visibility = visibility, upstream_kwargs = _swift_upstream_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_forward_kwargs(platforms), **kwargs)
+    dx_wrap_binary(name, _swift_binary, _swift_binary_forward, srcs, visibility = visibility, upstream_kwargs = _swift_coverage_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_forward_kwargs(platforms), **kwargs)
 
 def _swift_forward_kwargs(platforms):
     """Returns the forwarder kwargs naming the platform and the Swift runtime DLLs."""
@@ -167,7 +167,7 @@ def _swift_runtime_kwargs(kwargs, platforms):
     return out
 
 def _swift_coverage_kwargs(kwargs):
-    """Links Swift's own profile runtime into a swift_test under bazel coverage."""
+    """Links Swift's own profile runtime into a swift_binary or swift_test under bazel coverage."""
     out = _swift_upstream_kwargs(kwargs)
     out = dx_append_flags(out, "linkopts", select({
         Label("//core/platforms:coverage_windows_static_crt"): [],
@@ -208,6 +208,11 @@ _swift_benchmark_lib = dx_private_dep_rule(
     "Provides the DxBench module swift_bench links.",
 )
 
+_swift_bench_test = native_test_rule(
+    llvm_cov = Label("//swift/private/tools:llvm_cov"),
+    llvm_profdata = Label("//swift/private/tools:llvm_profdata"),
+)
+
 def swift_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """A swift_binary timing loop run by `dx bench`; it links the rules_dx bench harness to write dx-bench.json."""
     _swift_benchmark_lib(
@@ -225,5 +230,8 @@ def swift_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
         visibility = visibility,
         binary_kwargs = {"srcs": srcs},
         extra_deps = [":" + name + "_dx_bench"],
-        runner_kwargs = {"src": ":" + name + "_bin"},
+        runner_kwargs = {
+            "src": ":" + name + "_bin",
+            "test_rule": _swift_bench_test,
+        },
     )

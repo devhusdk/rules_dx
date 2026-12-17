@@ -19,6 +19,8 @@ _exec_tool = rule(
     attrs = {"tool": attr.label(cfg = "exec", mandatory = True)},
 )
 
+_DLL_CRT_DEFAULTS = ["-NODEFAULTLIB:msvcrt.lib", "-NODEFAULTLIB:msvcprt.lib"]
+
 def _libc_check(want):
     def check(env, actions):
         compiles = [action.argv for action in actions if action.mnemonic == "SwiftCompile"]
@@ -26,6 +28,11 @@ def _libc_check(want):
         for argv in compiles:
             libcs = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] == "-libc"]
             asserts.equals(env, [want], libcs, "-libc values")
+        links = [action.argv for action in actions if action.mnemonic == "CppLink"]
+        asserts.true(env, links, "no CppLink action")
+        for argv in links:
+            ignored = [arg.removeprefix("/clang:") for arg in argv if arg.removeprefix("/clang:") in _DLL_CRT_DEFAULTS]
+            asserts.equals(env, _DLL_CRT_DEFAULTS if want == "MT" else [], ignored, "DLL CRT default libraries the link ignores")
 
     return check
 

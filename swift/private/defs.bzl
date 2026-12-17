@@ -170,10 +170,6 @@ def _swift_coverage_kwargs(kwargs):
     """Links Swift's own profile runtime into a swift_test under bazel coverage."""
     out = _swift_upstream_kwargs(kwargs)
     out = dx_append_flags(out, "linkopts", select({
-        Label("//swift/private/platforms:is_windows_static_crt"): ["-NODEFAULTLIB:msvcrt.lib", "-NODEFAULTLIB:msvcprt.lib"],
-        "//conditions:default": [],
-    }))
-    out = dx_append_flags(out, "linkopts", select({
         Label("//core/platforms:coverage_windows_static_crt"): [],
         Label("//core/platforms:coverage_windows"): ["-NODEFAULTLIB:libcmt.lib"],
         "//conditions:default": [],

@@ -1,4 +1,4 @@
-Upstream: none
+Upstream: bazelbuild/rules_cc#1037
 
 diff --git a/cc/private/compile/BUILD b/cc/private/compile/BUILD
 index c8e69b1..08738ea 100644

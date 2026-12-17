@@ -332,7 +332,7 @@ mod tests {
             repo: "dx_windows_support",
             rule: "windows/private/extensions/msvc_runtime.bzl",
             labels: &["@bazel_tools//tools/build_defs/repo:utils.bzl"],
-            reason: "update_attrs from @bazel_tools, so a Bazel upgrade re-keys the MSVC runtime downloads",
+            reason: "loads update_attrs from @bazel_tools, so an edit to that file re-keys the MSVC runtime downloads",
             upstream: "hermeticbuild/windows_support",
         },
         ForeignLoads {
@@ -342,7 +342,7 @@ mod tests {
                 "@bazel_tools//tools/build_defs/repo:cache.bzl",
                 "@bazel_tools//tools/build_defs/repo:utils.bzl",
             ],
-            reason: "update_attrs and get_default_canonical_id from @bazel_tools, so a Bazel upgrade re-keys the Windows SDK downloads",
+            reason: "loads update_attrs and get_default_canonical_id from @bazel_tools, so an edit to either file re-keys the Windows SDK downloads",
             upstream: "hermeticbuild/windows_support",
         },
         ForeignLoads {
@@ -354,21 +354,21 @@ mod tests {
                 "@bazel_skylib//rules:common_settings.bzl",
                 "@bazel_tools//tools/build_defs/repo:utils.bzl",
             ],
-            reason: "the netrc helpers from @bazel_tools, and skylib through BuildSettingInfo and dotnet/private/common.bzl, so a Bazel or skylib upgrade re-keys every NuGet package",
+            reason: "loads the netrc helpers from @bazel_tools, and skylib through BuildSettingInfo and dotnet/private/common.bzl, so an edit to any of those files re-keys every NuGet package",
             upstream: "bazel-contrib/rules_dotnet",
         },
         ForeignLoads {
             repo: "rules_scala",
             rule: "scala/scala_maven_import_external.bzl",
             labels: &["@bazel_tools//tools/build_defs/repo:utils.bzl"],
-            reason: "the netrc helpers from @bazel_tools, so a Bazel upgrade re-keys every Maven jar",
+            reason: "loads the netrc helpers from @bazel_tools, so an edit to that file re-keys every Maven jar",
             upstream: "bazel-contrib/rules_scala",
         },
         ForeignLoads {
             repo: "rules_zig",
             rule: "zig/private/repo/zig_repository.bzl",
             labels: &["@bazel_tools//tools/build_defs/repo:utils.bzl"],
-            reason: "update_attrs from @bazel_tools, so a Bazel upgrade re-keys the Zig toolchain download",
+            reason: "loads update_attrs from @bazel_tools, so an edit to that file re-keys the Zig toolchain download",
             upstream: "hermeticbuild/rules_zig",
         },
     ];
@@ -1039,7 +1039,7 @@ mod tests {
             .collect();
         assert!(
             unexplained.is_empty(),
-            "every ARCHIVE_FOREIGN_LOADS entry needs a reason and the upstream issue that removes it: {unexplained:?}"
+            "every ARCHIVE_FOREIGN_LOADS entry needs a reason and the upstream repository whose rule loads it: {unexplained:?}"
         );
         let (rules, found) = archive_closure_leaks(&repos, ARCHIVE_FOREIGN_LOADS);
         assert!(
@@ -1048,7 +1048,7 @@ mod tests {
         );
         assert!(
             found.is_empty(),
-            "a cached repository rule's key covers every .bzl file it loads, so a load from another repository re-fetches its downloads whenever Bazel or that repository changes; move the rule into a file of its own that loads only what it reads:\n{}",
+            "a cached repository rule's key covers every .bzl file it loads, so a load from another repository re-fetches its downloads whenever a loaded file of that repository changes; move the rule into a file of its own that loads only what it reads:\n{}",
             found.join("\n")
         );
     }

@@ -17,7 +17,7 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
         invocation.command,
         Command::Build | Command::Test | Command::Coverage | Command::Run | Command::Check
     );
-    if !builds || env.ci || invocation.quiet || invocation.here {
+    if !builds || env.ci || invocation.quiet || invocation.here || invocation.is_affected_plan() {
         return;
     }
     let workspace = env.workspace;

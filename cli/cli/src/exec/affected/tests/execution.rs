@@ -680,6 +680,10 @@ impl Runner for WrappedBazel {
             let events = [
                 json!({"id": {"started": {}}, "started": {"buildToolVersion": parsed.version}}),
                 json!({
+                    "id": {"unstructuredCommandLine": {}},
+                    "unstructuredCommandLine": {"args": parsed.starlark_args},
+                }),
+                json!({
                     "id": {"optionsParsed": {}},
                     "optionsParsed": {
                         "startupOptions": parsed.startup,
@@ -702,8 +706,35 @@ impl Runner for WrappedBazel {
 }
 
 fn wrapped_run(root: &Path, query: &GitRunner, adds: &[&str]) -> (i32, String, Vec<Value>) {
-    let invocation =
-        args::parse(&cli::strings(&["build", "--affected", "--output=json"])).expect("parses");
+    wrapped_run_with(root, query, adds, &[])
+}
+
+fn wrapped_run_with(
+    root: &Path,
+    query: &GitRunner,
+    adds: &[&str],
+    bazel: &[&str],
+) -> (i32, String, Vec<Value>) {
+    let mut words = vec!["build", "--affected", "--output=json"];
+    if !bazel.is_empty() {
+        words.push("--");
+        words.extend(bazel);
+    }
+    let (code, err, out) = wrapped_command(root, query, adds, &words);
+    let events = out
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("json event"))
+        .collect();
+    (code, err, events)
+}
+
+fn wrapped_command(
+    root: &Path,
+    query: &GitRunner,
+    adds: &[&str],
+    words: &[&str],
+) -> (i32, String, String) {
+    let invocation = args::parse(&cli::strings(words)).expect("parses");
     let harness = Harness::new("wrapped");
     let runner = WrappedBazel {
         adds: RefCell::new(cli::strings(adds)),
@@ -729,12 +760,11 @@ fn wrapped_run(root: &Path, query: &GitRunner, adds: &[&str]) -> (i32, String, V
             edit_commit_json: None,
         },
     );
-    let events = String::from_utf8(out)
-        .expect("utf8")
-        .lines()
-        .map(|line| serde_json::from_str(line).expect("json event"))
-        .collect();
-    (code, String::from_utf8(err).expect("utf8"), events)
+    (
+        code,
+        String::from_utf8(err).expect("utf8"),
+        String::from_utf8(out).expect("utf8"),
+    )
 }
 
 #[test]
@@ -807,8 +837,9 @@ fn a_wrapper_that_drops_an_option_dx_passed_fails_a_narrow_run_once() {
     let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
     let query = GitRunner::new(&answers);
     let unread = "the Bazel wrapper passed options the plan did not probe";
+    let feature = ["--//:feature=on"];
     let step = |adds: &[&str], expected: i32, whole: bool| {
-        let (code, err, events) = wrapped_run(root, &query, adds);
+        let (code, err, events) = wrapped_run_with(root, &query, adds, &feature);
         assert_eq!(
             (code, &events[0]["affected"]["whole_repo"]),
             (expected, &json!(whole)),
@@ -818,9 +849,92 @@ fn a_wrapper_that_drops_an_option_dx_passed_fails_a_narrow_run_once() {
     };
     write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
     assert!(!step(&[], 0, true));
+    for dropped in ["--drop=--config=dx_build_dev", "--drop=--//:feature=on"] {
+        write(root, "a/a.txt", dropped).unwrap();
+        assert!(step(&[dropped], 1, false), "{dropped}");
+        assert!(!step(&[], 0, true), "{dropped}");
+    }
+}
+
+#[test]
+fn the_sync_after_a_narrow_wrapped_test_run_is_not_a_mismatch() {
+    let dir = repo();
+    let root = dir.path();
+    let graphs = vec![graph(); 8];
+    let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
+    let query = GitRunner::new(&answers);
+    write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
+    fs::create_dir_all(
+        dx_path::state::local_dir(root)
+            .join(dx_path::state::SETUPS)
+            .join(dx_path::state::CURRENT),
+    )
+    .unwrap();
+    let fresh = Harness::new("wrapped-sync");
+    let uri = dx_cli_testing::write_bep_artifact(
+        &fresh,
+        "test.xml",
+        br#"<testsuites><testsuite name="s"><testcase name="passes" classname="c"/></testsuite></testsuites>"#,
+    );
+    let harness = Harness {
+        raw_bep: Some(vec![dx_cli_testing::test_result_line(
+            "//a:t",
+            &[(String::from("test.xml"), uri)],
+        )]),
+        ..fresh
+    };
+    let runner = WrappedBazel {
+        adds: RefCell::new(Vec::new()),
+        inner: harness.runner(),
+        startup: query.wrapper_startup.clone(),
+    };
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    let step = || {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = execute(
+            &invocation,
+            Env {
+                workspace: root,
+                runner: &runner,
+                query_runner: &query,
+                temp_dir: &harness.temp,
+                pid: 1,
+                nonce: 1,
+                out: &mut out,
+                err: &mut err,
+                ci: false,
+                audit_today: None,
+                actions: &harness.actions,
+                proc_root: &harness.proc_root,
+                edit_commit_json: None,
+            },
+        );
+        (code, String::from_utf8(err).expect("utf8"))
+    };
+    let (whole, whole_err) = step();
+    assert_eq!(whole, 0i32, "{whole_err}");
+    assert!(!whole_err.contains("did not probe"), "{whole_err}");
+    let artifact = harness.temp.join("gen.rs");
+    fs::write(&artifact, "pub fn a() {}\n").unwrap();
+    let record = crate::exec::sync_fingerprint::Record {
+        artifacts: vec![artifact.clone()],
+        sources: Vec::new(),
+        targets: Vec::new(),
+    };
+    crate::exec::sync_fingerprint::record(root, &record, None).unwrap();
+    fs::write(&artifact, "pub fn b() {}\n").unwrap();
     write(root, "a/a.txt", "changed\n").unwrap();
-    assert!(step(&["--drop=--config=dx_build_dev"], 1, false));
-    assert!(!step(&[], 0, true));
+    harness.build_argv.borrow_mut().clear();
+    let (code, err) = step();
+    assert_eq!(code, 0i32, "{err}");
+    assert!(err.contains("1 targets from 1 changed files"), "{err}");
+    let launched = harness.build_argv.borrow().clone();
+    assert!(
+        launched.iter().any(|argv| argv
+            .iter()
+            .any(|arg| arg.contains(dx_codegen::OUTPUT_GROUP))),
+        "{launched:?}"
+    );
 }
 
 #[test]

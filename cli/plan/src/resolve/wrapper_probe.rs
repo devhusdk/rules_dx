@@ -28,13 +28,9 @@ const LOCATION_FLAGS: [&str; 5] = [
     "server_jvm_out",
 ];
 
-const TRUE: &str = "true";
+const TRUE_VALUES: [&str; 3] = ["1", "true", "yes"];
 
-const FALSE: &str = "false";
-
-const TRUE_VALUES: [&str; 3] = ["1", TRUE, "yes"];
-
-const FALSE_VALUES: [&str; 3] = ["0", FALSE, "no"];
+const FALSE_VALUES: [&str; 3] = ["0", "false", "no"];
 
 pub const POISON: &str = "";
 
@@ -147,6 +143,10 @@ pub fn options_digest(
     for option in in_workspace(&options.starlark, workspace) {
         fields.field(format!("starlark {option}").as_bytes());
     }
+    let starlark = unmatched_starlark(options, launched);
+    for option in in_workspace(&starlark.added, workspace) {
+        fields.field(format!("added starlark {option}").as_bytes());
+    }
     let read = |name: &str| options.client_var(name).or_else(|| host.var(name));
     for (name, value) in inherited_env(&shown, &read) {
         fields.field(format!("env {name}").as_bytes());
@@ -159,12 +159,13 @@ pub fn options_digest(
 #[must_use]
 pub fn added_digest(options: &ParsedOptions, launched: &[String]) -> String {
     let after_verb = stamp_key::startup_of(launched).len().saturating_add(2);
-    let (flags, command): (Vec<&String>, Vec<&String>) = launched
+    let command: Vec<&String> = launched
         .get(after_verb..)
         .unwrap_or_default()
         .iter()
         .take_while(|token| *token != "--")
-        .partition(|token| starlark_flag(token).is_some());
+        .filter(|token| !dx_bep::is_starlark_flag(token))
+        .collect();
     let startup = unmatched_startup(&options.explicit_startup, stamp_key::startup_of(launched));
     let command = unmatched_command(&options.explicit_command, &command);
     let mut fields = dx_digest::Fields::new();
@@ -180,7 +181,7 @@ pub fn added_digest(options: &ParsedOptions, launched: &[String]) -> String {
             fields.field(value.unwrap_or_default().as_bytes());
         }
     }
-    let starlark = unmatched_starlark(options, &flags);
+    let starlark = unmatched_starlark(options, launched);
     for (kind, unmatched) in [("added", &starlark.added), ("missing", &starlark.missing)] {
         for option in unmatched {
             fields.field(format!("{kind} starlark {option}").as_bytes());
@@ -298,75 +299,22 @@ fn unmatched_command(explicit: &[String], launched: &[&String]) -> Unmatched {
     Unmatched { added, missing }
 }
 
-fn unmatched_starlark(options: &ParsedOptions, launched: &[&String]) -> Unmatched {
-    let mut set: Vec<(&str, Vec<String>)> = Vec::new();
-    for (name, value) in launched.iter().filter_map(|token| starlark_flag(token)) {
-        match set.iter_mut().find(|(known, _)| *known == name) {
-            Some((_, values)) => values.push(value),
-            None => set.push((name, vec![value])),
-        }
-    }
-    let added = options
-        .explicit_starlark
-        .iter()
-        .filter(|option| {
-            starlark_flag(option)
-                .is_none_or(|(name, _)| !set.iter().any(|(known, _)| *known == name))
-        })
+fn unmatched_starlark(options: &ParsedOptions, launched: &[String]) -> Unmatched {
+    let mut added = options.starlark_args.clone();
+    let missing = launched_starlark(launched)
+        .filter(|token| take(&mut added, token).is_none())
         .cloned()
-        .collect();
-    let missing = set
-        .iter()
-        .filter(|(name, values)| {
-            options
-                .starlark
-                .iter()
-                .rev()
-                .filter_map(|option| starlark_flag(option))
-                .find(|(reported, _)| reported == name)
-                .is_some_and(|(_, reported)| !same_value(&reported, values))
-        })
-        .map(|(name, _)| (*name).to_owned())
         .collect();
     Unmatched { added, missing }
 }
 
-fn starlark_flag(token: &str) -> Option<(&str, String)> {
-    let flag = token.strip_prefix("--")?;
-    let negated = flag.strip_prefix("no").filter(|rest| is_label(rest));
-    let label = negated.unwrap_or(flag);
-    if !is_label(label) {
-        return None;
-    }
-    let (name, value) = label
-        .split_once('=')
-        .map_or((label, None), |(name, value)| (name, Some(value)));
-    let name = name.get(name.find("//")?..)?;
-    let value = if negated.is_some() {
-        FALSE
-    } else {
-        value.unwrap_or(TRUE)
-    };
-    Some((name, value.to_owned()))
-}
-
-fn is_label(flag: &str) -> bool {
-    flag.starts_with("//") || flag.starts_with('@')
-}
-
-fn same_value(reported: &str, launched: &[String]) -> bool {
-    let Some(last) = launched.last() else {
-        return false;
-    };
-    let listed = launched
+fn launched_starlark(launched: &[String]) -> impl Iterator<Item = &String> {
+    launched
+        .get(stamp_key::startup_of(launched).len().saturating_add(2)..)
+        .unwrap_or_default()
         .iter()
-        .flat_map(|value| value.split(','))
-        .collect::<Vec<_>>()
-        .join(", ");
-    reported == last
-        || (reported == TRUE && TRUE_VALUES.contains(&last.as_str()))
-        || (reported == FALSE && FALSE_VALUES.contains(&last.as_str()))
-        || reported == format!("[{listed}]")
+        .take_while(|token| *token != "--")
+        .filter(|token| dx_bep::is_starlark_flag(token))
 }
 
 fn take(remaining: &mut Vec<String>, token: &str) -> Option<String> {
@@ -428,10 +376,10 @@ mod tests {
         }
     }
 
-    fn flagged(starlark: &[&str], explicit_starlark: &[&str]) -> ParsedOptions {
+    fn flagged(starlark: &[&str], starlark_args: &[&str]) -> ParsedOptions {
         ParsedOptions {
-            explicit_starlark: strings(explicit_starlark),
             starlark: strings(starlark),
+            starlark_args: strings(starlark_args),
             ..ParsedOptions::default()
         }
     }
@@ -510,6 +458,11 @@ mod tests {
             digest(&flagged(&["--//:f=ci"], &[])),
             digest(&flagged(&[], &[])),
             "a Starlark flag the wrapper or an rc file sets is an option of the build"
+        );
+        assert_ne!(
+            digest(&flagged(&[], &["--//:f=a"])),
+            digest(&flagged(&[], &[])),
+            "a Starlark flag the wrapper adds counts even at its default value"
         );
     }
 
@@ -602,65 +555,71 @@ mod tests {
             "--define=x=1",
             "--compilation_mode=opt",
         ];
-        let starlark = [
-            "--@@rules_rust+//rust/settings:lint=true",
-            "--//:slow=false",
-            "--//:list=[a, b, c]",
+        let passed = [
+            "--@rules_rust//rust/settings:lint=true",
+            "--no@ws//:slow",
+            "--//:list=a",
+            "--//:list=b,c",
+            "--//:same=default",
         ];
-        let options =
-            |command: &[&str], effective: &[&str], explicit_starlark: &[&str]| ParsedOptions {
-                explicit_command: strings(command),
-                explicit_starlark: strings(explicit_starlark),
-                starlark: strings(effective),
-                ..ParsedOptions::default()
-            };
+        let options = |command: &[&str], starlark_args: &[&str]| ParsedOptions {
+            explicit_command: strings(command),
+            starlark_args: strings(starlark_args),
+            ..ParsedOptions::default()
+        };
         let nothing = added_digest(&ParsedOptions::default(), &[]);
         assert_eq!(
-            added_digest(&options(&explicit, &starlark, &starlark), &launched),
+            added_digest(&options(&explicit, &passed), &launched),
             nothing
         );
         for changed in [
-            options(
-                &["--define=x=1", "--compilation_mode=opt"],
-                &starlark,
-                &starlark,
-            ),
+            options(&["--define=x=1", "--compilation_mode=opt"], &passed),
             options(
                 &[
                     "--config=dx_build_dev",
                     "--define=x=2",
                     "--compilation_mode=opt",
                 ],
-                &starlark,
-                &starlark,
+                &passed,
             ),
+            options(&["--config=dx_build_dev", "--define=x=1"], &passed),
             options(
-                &["--config=dx_build_dev", "--define=x=1"],
-                &starlark,
-                &starlark,
+                &explicit,
+                &[
+                    "--@rules_rust//rust/settings:lint=true",
+                    "--no@ws//:slow",
+                    "--//:list=a",
+                    "--//:list=b,c",
+                ],
             ),
             options(
                 &explicit,
                 &[
-                    "--@@rules_rust+//rust/settings:lint=false",
-                    "--//:slow=false",
-                    "--//:list=[a, b, c]",
+                    "--@rules_rust//rust/settings:lint=false",
+                    "--no@ws//:slow",
+                    "--//:list=a",
+                    "--//:list=b,c",
+                    "--//:same=default",
                 ],
-                &starlark,
             ),
             options(
                 &explicit,
                 &[
-                    "--@@rules_rust+//rust/settings:lint=true",
-                    "--//:slow=false",
-                    "--//:list=[a, b, c]",
-                    "--//:ci=true",
+                    "--@rules_rust//rust/settings:lint=true",
+                    "--no@ws//:slow",
+                    "--//:list=a",
+                    "--//:list=b,c",
+                    "--//:same=default",
+                    "--//:same=other",
                 ],
+            ),
+            options(
+                &explicit,
                 &[
-                    "--@@rules_rust+//rust/settings:lint=true",
-                    "--//:slow=false",
-                    "--//:list=[a, b, c]",
-                    "--//:ci=true",
+                    "--@rules_rust//rust/settings:lint=true",
+                    "--no@ws//:slow",
+                    "--//:list=a",
+                    "--//:same=default",
                 ],
             ),
         ] {

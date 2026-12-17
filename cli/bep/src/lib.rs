@@ -28,7 +28,7 @@ pub use metrics::{
     ActionSummary, BuildTotals, MnemonicTime, RunMetrics, collect_action_summary, collect_bes_url,
     collect_build_totals, collect_bytes_received, collect_run_metrics,
 };
-pub use options::{ParsedOptions, parsed_options};
+pub use options::{ParsedOptions, is_starlark_flag, parsed_options};
 pub use outputs::{OutputAccount, OutputEvents, read_output_events};
 pub use test_outputs::{
     Finished, TestEventScan, TestEvents, TestResultFile, TestResultRecord, TestSummaryRecord,

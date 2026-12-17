@@ -97,6 +97,12 @@ impl QueryRunner for Checked<'_> {
         let (result, added) = self.inner.run_query_added(argv, cwd)?;
         if probed.is_none_or(|probed| added != Some(probed.added)) {
             self.mismatched.set(true);
+            drop(
+                WRAPPED
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(cwd.to_path_buf(), None),
+            );
         }
         Ok(result)
     }
@@ -167,6 +173,7 @@ pub struct GraphCache {
     dir: PathBuf,
     key: Option<String>,
     shared: Option<PathBuf>,
+    workspace: PathBuf,
 }
 
 impl GraphCache {
@@ -177,6 +184,7 @@ impl GraphCache {
             dir: state::local_dir(scan.workspace()).join(file),
             key: scan.key(argv),
             shared: None,
+            workspace: scan.workspace().to_path_buf(),
         }
     }
 
@@ -187,6 +195,7 @@ impl GraphCache {
             dir: state::local_dir(workspace).join(file),
             key: names_key(argv, workspace),
             shared: None,
+            workspace: workspace.to_path_buf(),
         }
     }
 
@@ -201,6 +210,7 @@ impl GraphCache {
             dir: state::local_dir(workspace).join(file),
             key,
             shared: Pool::open_slot(workspace).map(|pool| state::local_dir(&pool.base).join(file)),
+            workspace: workspace.to_path_buf(),
         }
     }
 
@@ -227,6 +237,14 @@ impl GraphCache {
         let Some(key) = self.key.as_deref() else {
             return;
         };
+        if WRAPPED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&self.workspace)
+            .is_some_and(Option::is_none)
+        {
+            return;
+        }
         let mut content =
             Vec::with_capacity(key.len().saturating_add(1).saturating_add(body.len()));
         content.extend_from_slice(key.as_bytes());
@@ -449,9 +467,7 @@ impl PersistentGraphQuery<'_> {
             && let Some(records) = core::str::from_utf8(&result.stdout).ok().and_then(compact)
         {
             result.stdout = records;
-            if let Some(head) = head.as_deref()
-                && !self.inner.mismatched.get()
-            {
+            if let Some(head) = head.as_deref() {
                 cache.write(&pack(head, "", "", &result.stdout));
             }
         }
@@ -1513,6 +1529,37 @@ mod tests {
         assert_eq!(answer(None), (b"two\n".to_vec(), false));
         assert_eq!(answer(Some("--define=a=1")), (b"three\n".to_vec(), true));
         assert_eq!(answer(Some("--define=a=2")), (b"three\n".to_vec(), true));
+    }
+
+    #[test]
+    fn no_cache_is_written_once_the_wrapper_changed_a_query() {
+        let scratch = workspace();
+        let root = scratch.path();
+        write(root, "tools/bazel", "x\n").unwrap();
+        let wrapped = Wrapped::new("--define=a=1");
+        let argv = graph_argv();
+        let written = |queried| {
+            *wrapped.queried.borrow_mut() = Some("--define=a=1");
+            drop(WRAPPED.lock().unwrap().remove(root));
+            drop(
+                PersistentGraphQuery::new(&wrapped)
+                    .run_query(&argv, root)
+                    .unwrap(),
+            );
+            let early = GraphCache::new(root, state::TEST_SUPPORT, &strings(&["support"]));
+            *wrapped.queried.borrow_mut() = queried;
+            let checked = Checked {
+                inner: &wrapped,
+                mismatched: Cell::new(false),
+            };
+            drop(checked.run_query(&argv, root).unwrap());
+            let late = GraphCache::new(root, state::SCOPED_SOURCE_TABLE, &strings(&["table"]));
+            early.write(b"early");
+            late.write(b"late");
+            (early.read().is_some(), late.read().is_some())
+        };
+        assert_eq!(written(Some("--define=a=2")), (false, false));
+        assert_eq!(written(Some("--define=a=1")), (true, true));
     }
 
     fn fill(root: &Path) {

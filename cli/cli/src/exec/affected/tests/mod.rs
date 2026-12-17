@@ -181,8 +181,8 @@ fn reported_by_bazel(
     dx_bep::ParsedOptions {
         command: explicit.clone(),
         explicit_command: explicit,
-        explicit_starlark: starlark.clone(),
-        starlark,
+        starlark: starlark.clone(),
+        starlark_args: starlark,
         startup: explicit_startup.clone(),
         explicit_startup,
         version: "9.4.0".to_owned(),

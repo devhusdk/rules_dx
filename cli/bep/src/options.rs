@@ -27,9 +27,9 @@ pub struct ParsedOptions {
     pub client_env: Vec<(String, String)>,
     pub command: Vec<String>,
     pub explicit_command: Vec<String>,
-    pub explicit_starlark: Vec<String>,
     pub explicit_startup: Vec<String>,
     pub starlark: Vec<String>,
+    pub starlark_args: Vec<String>,
     pub startup: Vec<String>,
     pub version: String,
 }
@@ -53,9 +53,9 @@ impl fmt::Debug for ParsedOptions {
             .field("client_env", &self.client_env.len())
             .field("command", &self.command.len())
             .field("explicit_command", &self.explicit_command.len())
-            .field("explicit_starlark", &self.explicit_starlark.len())
             .field("explicit_startup", &self.explicit_startup.len())
             .field("starlark", &self.starlark.len())
+            .field("starlark_args", &self.starlark_args.len())
             .field("startup", &self.startup.len())
             .field("version", &self.version.len())
             .finish()
@@ -68,6 +68,7 @@ where
     R: BufRead,
 {
     let mut client_env = Vec::new();
+    let mut starlark_args = Vec::new();
     let mut version = String::new();
     let mut starlark = None;
     let mut original = None;
@@ -90,6 +91,13 @@ where
                         .filter_map(|arg| arg.strip_prefix(CLIENT_ENV)?.split_once('='))
                         .map(|(name, value)| (name.to_owned(), value.to_owned()))
                         .collect();
+                    starlark_args = line
+                        .args
+                        .iter()
+                        .take_while(|arg| *arg != "--")
+                        .filter(|arg| is_starlark_flag(arg))
+                        .cloned()
+                        .collect();
                 }
                 Some(Payload::OptionsParsed(options)) => {
                     found = Some(ParsedOptions {
@@ -103,13 +111,12 @@ where
                     match line.command_line_label.as_str() {
                         CANONICAL => starlark = Some(starlark_options(&line)),
                         ORIGINAL => {
-                            original = Some((
-                                starlark_options(&line),
+                            original = Some(
                                 section(&line, STARTUP_OPTIONS)
                                     .map(|option| option.combined_form.clone())
                                     .filter(|form| !form.is_empty())
                                     .collect(),
-                            ));
+                            );
                         }
                         _ => {}
                     }
@@ -119,16 +126,25 @@ where
             found.is_some() && starlark.is_some() && original.is_some()
         },
     )?;
-    Ok(found.zip(starlark.zip(original)).map(
-        |(options, (starlark, (explicit_starlark, explicit_startup)))| ParsedOptions {
+    Ok(found
+        .zip(starlark.zip(original))
+        .map(|(options, (starlark, explicit_startup))| ParsedOptions {
             client_env,
-            explicit_starlark,
             explicit_startup,
             starlark,
+            starlark_args,
             version,
             ..options
-        },
-    ))
+        }))
+}
+
+#[inline]
+#[must_use]
+pub fn is_starlark_flag(token: &str) -> bool {
+    token
+        .strip_prefix("--")
+        .map(|flag| flag.strip_prefix("no").unwrap_or(flag))
+        .is_some_and(|label| label.starts_with("//") || label.starts_with('@'))
 }
 
 fn section<'line>(
@@ -170,7 +186,7 @@ mod tests {
 
     #[test]
     fn parsed_options_reads_every_option_bazel_reports_and_the_client_env() {
-        let line = r#"{"id":{"unstructuredCommandLine":{}},"unstructuredCommandLine":{"args":["bazel","--client_env=CI=1","--client_env=EMPTY=","--rc_source=/w/.bazelrc","build"]}}"#;
+        let line = r#"{"id":{"unstructuredCommandLine":{}},"unstructuredCommandLine":{"args":["build","--client_env=CI=1","--client_env=EMPTY=","--rc_source=/w/.bazelrc","--default_override=0:build=--//:rc=1","--client_cwd=/w","--//:a=true","--config=ci","--no@r//:c","--@r//:b=x","//:a","--","--//:arg=1"]}}"#;
         let parsed = r#"{"id":{"optionsParsed":{}},"optionsParsed":{"startupOptions":["--output_base=/o","--max_idle_secs=1"],"explicitStartupOptions":["--max_idle_secs=1"],"cmdLine":["--define=c=1","--nobuild","--config=ci","--define=ci=1"],"explicitCmdLine":["--nobuild","--config=ci"]}}"#;
         let flag = |form: &str, name: &str| {
             format!(r#"{{"combinedForm":"{form}","optionName":"{name}"}}"#)
@@ -216,7 +232,10 @@ mod tests {
             ["--bazelrc=/w/ci.rc", "--host_jvm_args -Da=1"]
         );
         assert_eq!(options.starlark, ["--//:a=true", "--@@r+//:b=x"]);
-        assert_eq!(options.explicit_starlark, ["--//:a=true"]);
+        assert_eq!(
+            options.starlark_args,
+            ["--//:a=true", "--no@r//:c", "--@r//:b=x"]
+        );
         assert_eq!(options.version, "9.4.0");
         assert_eq!(options.client_var("CI").as_deref(), Some("1"));
         assert_eq!(options.client_var("EMPTY").as_deref(), Some(""));

@@ -155,7 +155,8 @@ fn a_whole_repo_check_keeps_its_quality_phases_on_one_scope_with_carried_targets
 #[test]
 fn the_observer_passes_output_through_and_records_split_lines() {
     let mut out = Vec::new();
-    let mut observed = Observed::new(&mut out);
+    let mut ignore = |_: &str, _: &RunRecord| {};
+    let mut observed = Observed::new(&mut out, &mut ignore);
     let line = r#"{"event":"test_outcome","target":"//a:t","outcome":"passed"}"#;
     let (head, tail) = line.split_at(20);
     observed.write_all(head.as_bytes()).expect("write");

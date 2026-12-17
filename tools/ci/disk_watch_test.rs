@@ -4,7 +4,6 @@ mod tests {
     use std::env;
     use std::path::Path;
     use std::process::{Command, Output};
-    use std::time::{Duration, Instant};
 
     fn watch(roots: &str, vars: &[(&str, &str)], command: &[&str]) -> Output {
         Command::new("bash")
@@ -30,6 +29,18 @@ mod tests {
         out.lines()
             .any(|line| line.ends_with(&format!("\t{}", dir.display())))
     }
+
+    fn fifos(dir: &Path, names: &[&str]) -> String {
+        let done = Command::new("mkfifo")
+            .args(names.iter().map(|name| dir.join(name)))
+            .run_output()
+            .expect("run mkfifo");
+        assert!(done.status.success(), "{}", text(&done));
+        dir.display().to_string()
+    }
+
+    const POLL_TWICE: &str =
+        "for _ in 1 2; do echo tick > \"$0/tick\"; read -r _ < \"$0/ack\"; done";
 
     fn roots(dir: &Path) -> String {
         format!("{} {}", dir.display(), dir.join("missing").display())
@@ -81,16 +92,96 @@ mod tests {
     }
 
     #[test]
+    fn reports_the_largest_processes_while_memory_is_low() {
+        let dir = dx_test_scratch::tempdir("disk-watch-low-memory");
+        let meminfo = dir.path().join("meminfo");
+        std::fs::write(
+            &meminfo,
+            "MemTotal:       16777216 kB\nMemAvailable:    1048576 kB\nSwapFree:              0 kB\n",
+        )
+        .expect("write meminfo");
+        let pressure = dir.path().join("pressure");
+        std::fs::create_dir_all(&pressure).expect("pressure dir");
+        std::fs::write(
+            pressure.join("memory"),
+            "some avg10=40.00 avg60=20.00 avg300=5.00 total=1\n",
+        )
+        .expect("write pressure");
+        let meminfo = meminfo.display().to_string();
+        let pressure = pressure.display().to_string();
+        let ticks = fifos(dir.path(), &["tick", "ack"]);
+        let done = watch(
+            &roots(dir.path()),
+            &[
+                ("DX_DISK_WATCH_MEMINFO", &meminfo),
+                ("DX_DISK_WATCH_PRESSURE", &pressure),
+                ("DX_DISK_WATCH_MEM_FLOOR_MB", "2048"),
+                ("DX_DISK_WATCH_TICKS", &ticks),
+                ("DX_DISK_WATCH_FLOOR_GB", "0"),
+            ],
+            &["bash", "-c", POLL_TWICE, &ticks],
+        );
+        let out = text(&done);
+        assert_eq!(done.status.code(), Some(0), "{out}");
+        assert!(
+            out.contains(": less than 2048 MB of memory available\n"),
+            "{out}"
+        );
+        assert!(
+            out.contains("pressure memory: some avg10=40.00 avg60=20.00 avg300=5.00 total=1\n"),
+            "{out}"
+        );
+        let listed = out
+            .split("largest processes (RSS MB, pid, command):\n")
+            .nth(1)
+            .and_then(|rest| rest.lines().next())
+            .unwrap_or_default();
+        let fields: Vec<&str> = listed.split_whitespace().collect();
+        assert!(
+            fields.len() >= 3
+                && fields
+                    .iter()
+                    .take(2)
+                    .all(|field| field.bytes().all(|byte| byte.is_ascii_digit())),
+            "{out}"
+        );
+        assert!(!out.contains("ps failed"), "{out}");
+    }
+
+    #[test]
+    fn stays_quiet_while_memory_is_above_the_floor() {
+        let dir = dx_test_scratch::tempdir("disk-watch-enough-memory");
+        let meminfo = dir.path().join("meminfo");
+        std::fs::write(&meminfo, "MemAvailable:    4194304 kB\n").expect("write meminfo");
+        let meminfo = meminfo.display().to_string();
+        let ticks = fifos(dir.path(), &["tick", "ack"]);
+        let done = watch(
+            &roots(dir.path()),
+            &[
+                ("DX_DISK_WATCH_MEMINFO", &meminfo),
+                ("DX_DISK_WATCH_MEM_FLOOR_MB", "2048"),
+                ("DX_DISK_WATCH_TICKS", &ticks),
+                ("DX_DISK_WATCH_FLOOR_GB", "0"),
+            ],
+            &["bash", "-c", POLL_TWICE, &ticks],
+        );
+        let out = text(&done);
+        assert_eq!(done.status.code(), Some(0), "{out}");
+        assert!(!out.contains("of memory available"), "{out}");
+    }
+
+    #[test]
     fn reports_again_while_the_command_runs() {
         let dir = dx_test_scratch::tempdir("disk-watch-every");
+        let ticks = fifos(dir.path(), &["tick", "ack"]);
         let done = watch(
             &roots(dir.path()),
             &[
                 ("DX_DISK_WATCH_SECONDS", "0"),
-                ("DX_DISK_WATCH_POLL_SECONDS", "0.1"),
+                ("DX_DISK_WATCH_TICKS", &ticks),
                 ("DX_DISK_WATCH_FLOOR_GB", "0"),
             ],
-            &["sleep", "1"],
+            &["bash", "-c", POLL_TWICE, &ticks],
         );
         let out = text(&done);
         assert_eq!(done.status.code(), Some(0), "{out}");
@@ -100,19 +191,17 @@ mod tests {
     #[test]
     fn stops_the_whole_command_below_the_floor() {
         let dir = dx_test_scratch::tempdir("disk-watch-floor");
-        let marker = dir.path().join("child-survived");
-        let script = format!("(sleep 1; touch '{}') & sleep 60", marker.display());
-        let started = Instant::now();
+        let ticks = fifos(dir.path(), &["tick", "ack", "hold"]);
+        let script = "(read -r _ < \"$0/hold\") & echo tick > \"$0/tick\"; read -r _ < \"$0/ack\"";
         let done = watch(
             &roots(dir.path()),
             &[
-                ("DX_DISK_WATCH_POLL_SECONDS", "0.1"),
+                ("DX_DISK_WATCH_TICKS", &ticks),
                 ("DX_DISK_WATCH_FLOOR_GB", "1000000000"),
             ],
-            &["bash", "-c", &script],
+            &["bash", "-c", script, &ticks],
         );
         let out = text(&done);
-        assert!(started.elapsed() < Duration::from_secs(30), "{out}");
         assert_ne!(done.status.code(), Some(0), "{out}");
         assert!(
             out.contains("::error::less than 1000000000 GB of disk left"),
@@ -120,7 +209,5 @@ mod tests {
         );
         assert!(sized(&out, dir.path()), "{out}");
         assert!(out.contains(": end, exit "), "{out}");
-        std::thread::sleep(Duration::from_secs(2));
-        assert!(!marker.exists(), "a child of the command outlived the stop");
     }
 }

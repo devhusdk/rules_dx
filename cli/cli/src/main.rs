@@ -52,6 +52,7 @@ use dx_process_core::bazel_prints;
 use dx_process_core::groups;
 use dx_process_core::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED;
 use dx_process_core::groups::Reaped;
+use dx_process_core::heartbeat;
 use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
 use dx_process_core::state_loss;
 use dx_tool_resolve::cli;
@@ -98,6 +99,7 @@ impl Write for Captured {
 struct BinaryQueryRunner {
     bazel_runs: AtomicUsize,
     run_dir: PathBuf,
+    quiet: bool,
     runner: BinaryLauncher,
 }
 
@@ -145,7 +147,14 @@ impl QueryRunner for BinaryQueryRunner {
         spec.stdin = StreamStdin::Null;
         spec.stdout = StreamOutput::Forward(Box::new(stdout.clone()));
         spec.stderr = StreamOutput::Forward(captured);
-        let status = self.runner.stream(spec).map_err(|error| {
+        let label = query_label(&launched);
+        let status = heartbeat::while_running(
+            &label,
+            heartbeat::ticks(self.quiet, heartbeat::EVERY),
+            &mut io::stderr(),
+            || self.runner.stream(spec),
+        )
+        .map_err(|error| {
             if error.kind() == ErrorKind::InvalidInput {
                 io::Error::new(ErrorKind::InvalidInput, "query needs a binary")
             } else {
@@ -165,6 +174,19 @@ impl QueryRunner for BinaryQueryRunner {
             stderr,
         })
     }
+}
+
+fn query_label(argv: &[String]) -> String {
+    let program = argv.first().map_or("", |program| {
+        Path::new(program)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or(program)
+    });
+    argv.iter()
+        .skip(1)
+        .find(|arg| !arg.starts_with('-'))
+        .map_or_else(|| program.to_owned(), |verb| format!("{program} {verb}"))
 }
 
 #[cfg(unix)]
@@ -667,6 +689,7 @@ fn run() -> i32 {
     let bazel_query_runner = BinaryQueryRunner {
         bazel_runs: AtomicUsize::new(0),
         run_dir: temp_dir.path().to_path_buf(),
+        quiet: invocation.quiet,
         runner: BinaryLauncher::new(inherit_stdout, die_by_signal),
     };
     let stdout = io::stdout();

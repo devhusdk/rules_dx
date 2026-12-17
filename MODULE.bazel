@@ -371,6 +371,7 @@ single_version_override(
         "//patches/apple_support:registered_toolchains_lazy.patch",
         "//patches/apple_support:toolchains_gate.patch",
         "//patches/apple_support:toolchain_decls_once.patch",
+        "//patches/apple_support:http_dmg_reproducible.patch",
     ],
     version = "2.13.0",
 )

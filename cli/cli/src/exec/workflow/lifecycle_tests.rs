@@ -95,7 +95,7 @@ fn agent_json_runs_pass_quiet_flags_before_the_callers_options() {
     let argv = &run.argv[0];
     let quiet = argv
         .iter()
-        .position(|arg| arg == "--noshow_progress")
+        .position(|arg| arg == "--show_progress_rate_limit=60")
         .expect("quiet flag");
     let jobs = argv.iter().position(|arg| arg == "--jobs=2").expect("jobs");
     assert!(quiet < jobs, "{argv:?}");
@@ -105,11 +105,11 @@ fn agent_json_runs_pass_quiet_flags_before_the_callers_options() {
     let plain = Harness::new("agent-off");
     let json_inv = invocation(&["test", "--output=json"]);
     let json_run = plain.probe_with(&json_inv, &[Some(0i32)]);
-    assert!(!json_run.argv[0].contains(&"--noshow_progress".to_owned()));
+    assert!(!json_run.argv[0].contains(&"--show_progress_rate_limit=60".to_owned()));
     let mut text_inv = invocation(&["test", "--output=text"]);
     text_inv.agent = true;
     let text_run = plain.probe_with(&text_inv, &[Some(0i32)]);
-    assert!(!text_run.argv[0].contains(&"--noshow_progress".to_owned()));
+    assert!(!text_run.argv[0].contains(&"--show_progress_rate_limit=60".to_owned()));
 }
 
 #[test]

@@ -68,7 +68,6 @@ jobs:
           build-dx: true
           # tools/ci/check.sh adds it even when BAZEL_CONFIG is empty.
           build-dx-flags: --//config:cross_tests
-          persist-rule-graph: true
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: dx check
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -139,12 +138,6 @@ jobs:
           path: bazel-testlogs/**/test.log
           if-no-files-found: ignore
           retention-days: 7
-      - name: Save the dx rule graph even when the job failed
-        if: ${{ always() }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .dx/local/rule_graph
-          key: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
       - name: Fail if building rewrote the committed .dx
         uses: ./.github/actions/assert-clean-tree
         with:

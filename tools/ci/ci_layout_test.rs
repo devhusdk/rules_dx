@@ -159,6 +159,17 @@ mod tests {
             if let Some(literal) = token.strip_prefix('\'') {
                 return Value::String(literal.to_owned());
             }
+            if token == "format" {
+                assert!(self.eat("("), "format without arguments");
+                let mut text = string_of(&self.or());
+                let mut index = 0;
+                while self.eat(",") {
+                    text = text.replace(&format!("{{{index}}}"), &string_of(&self.or()));
+                    index += 1;
+                }
+                assert!(self.eat(")"), "unclosed format");
+                return Value::String(text);
+            }
             if token == "(" || token == "fromJSON" {
                 assert!(token == "(" || self.eat("("), "fromJSON without arguments");
                 let inner = self.or();
@@ -183,6 +194,27 @@ mod tests {
                     ),
             }
         }
+    }
+
+    fn string_of(value: &Value) -> String {
+        match *value {
+            Value::Null => String::new(),
+            Value::String(ref text) => text.clone(),
+            ref other => other.to_string(),
+        }
+    }
+
+    fn interpolate(text: &str, context: &[(&str, &str)]) -> String {
+        let mut out = String::new();
+        let mut rest = text;
+        while let Some(start) = rest.find("${{") {
+            out.push_str(&rest[..start]);
+            let end = start + rest[start..].find("}}").expect("closed expression") + 2;
+            out.push_str(&string_of(&evaluate(&rest[start..end], context)));
+            rest = &rest[end..];
+        }
+        out.push_str(rest);
+        out
     }
 
     fn truthy(value: &Value) -> bool {
@@ -218,7 +250,7 @@ mod tests {
                     }
                     out.push(literal);
                 }
-                '(' | ')' => out.push(first.to_string()),
+                '(' | ')' | ',' => out.push(first.to_string()),
                 '&' | '|' | '=' => {
                     assert_eq!(chars.next(), Some(first), "single {first} in {text}");
                     out.push(format!("{first}{first}"));
@@ -271,9 +303,17 @@ mod tests {
             ("${{ !(matrix.platform == 'x') && 'it''s' || 'b' }}", "it's"),
             ("${{ false || '' || 'c' }}", "c"),
             ("${{ fromJSON('[\"x\"]') && 'd' }}", "d"),
+            (
+                "${{ format('{0}-{1}', matrix.platform, 'e') }}",
+                "linux_x86_64-e",
+            ),
         ] {
             assert_eq!(evaluate(expression, &context), wanted, "{expression}");
         }
+        assert_eq!(
+            interpolate("a-${{ matrix.platform }}-${{ 'b' }}", &context),
+            "a-linux_x86_64-b"
+        );
     }
 
     #[test]
@@ -406,17 +446,55 @@ mod tests {
     }
 
     #[test]
-    fn a_push_to_main_runs_the_check_and_only_pull_requests_cancel() {
+    fn main_runs_queue_per_host_and_a_newer_pull_request_run_cancels_the_older() {
         let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
+        let job = check_job();
         let triggers = ci_workflow::triggers(".github/workflows/ci.yml").expect("triggers");
         assert_eq!(
             triggers.pointer("/push/branches"),
             Some(&serde_json::json!(["main"]))
         );
-        assert_eq!(
-            text_at(&document, "/concurrency/cancel-in-progress"),
-            "${{ github.event_name == 'pull_request' }}"
-        );
+        let run = |event: &str, number: &str, run_id: &str, platform: &str| {
+            let reference = if number.is_empty() {
+                "refs/heads/main".to_owned()
+            } else {
+                format!("refs/pull/{number}/merge")
+            };
+            let context = [
+                ("github.workflow", "ci"),
+                ("github.event_name", event),
+                ("github.event.pull_request.number", number),
+                ("github.ref", reference.as_str()),
+                ("github.run_id", run_id),
+                ("matrix.platform", platform),
+            ];
+            (
+                interpolate(text_at(&document, "/concurrency/group"), &context),
+                interpolate(text_at(&job, "/concurrency/group"), &context),
+                truthy(&evaluate(
+                    text_at(&document, "/concurrency/cancel-in-progress"),
+                    &context,
+                )),
+            )
+        };
+        let (first_main, first_main_linux, main_cancels) = run("push", "", "1", "linux_x86_64");
+        let (second_main, second_main_linux, _) = run("push", "", "2", "linux_x86_64");
+        let (_, second_main_macos, _) = run("push", "", "2", "macos_arm64");
+        assert_ne!(first_main, second_main);
+        assert_eq!(first_main_linux, second_main_linux);
+        assert_ne!(second_main_linux, second_main_macos);
+        assert!(!main_cancels);
+        assert!(job.pointer("/concurrency/cancel-in-progress").is_none());
+
+        let (first_pull, first_pull_linux, pull_cancels) =
+            run("pull_request", "7", "3", "linux_x86_64");
+        let (second_pull, second_pull_linux, _) = run("pull_request", "7", "4", "linux_x86_64");
+        let (other_pull, _, _) = run("pull_request", "8", "5", "linux_x86_64");
+        assert_eq!(first_pull, second_pull);
+        assert_ne!(first_pull, other_pull);
+        assert_ne!(first_pull_linux, second_pull_linux);
+        assert_ne!(first_pull_linux, first_main_linux);
+        assert!(pull_cancels);
     }
 
     #[test]

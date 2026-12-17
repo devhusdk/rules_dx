@@ -9,7 +9,8 @@ load(":fail.bzl", "dx_unavailable")
 load(":gazelle_hub_tests.bzl", "dx_gazelle_hub_tests")
 load(":hub.bzl", "GO_TOOLS", "unsupported_message")
 load(":hub_tests.bzl", "dx_prebuilt_hub_tests")
-load(":tools.bzl", "DX_SUBCOMMANDS", "archive_lines", "python_hub_lines", "registry_lines", "target_tools")
+load(":runtimes_inputs.bzl", "archive_inputs")
+load(":tools.bzl", "ARCHIVES", "DX_SUBCOMMANDS", "archive_lines", "python_hub_lines", "registry_lines", "target_tools")
 
 exports_files(
     [
@@ -19,6 +20,7 @@ exports_files(
         "hub.bzl",
         "launcher.bzl",
         "pins.bzl",
+        "runtimes_inputs.bzl",
         "tools.bzl",
     ],
     visibility = ["//visibility:public"],
@@ -38,6 +40,7 @@ filegroup(
         "hub_tests.bzl",
         "launcher.bzl",
         "pins.bzl",
+        "runtimes_inputs.bzl",
         "tools.bzl",
     ],
     visibility = ["//:__subpackages__"],
@@ -64,29 +67,12 @@ write_file(
     visibility = ["//tools/ci/fill_pins:__pkg__"],
 )
 
-_INPUTS = [
-    "//cc:windows_extensions.bzl",
-    "//cc/private/toolchain:windows_extensions.bzl",
-    "//patches/llvm:patches",
-    "//patches/windows_support:patches",
-]
-
-run_binary(
+archive_inputs(
     name = "inputs_generated",
-    srcs = [
-        "//:MODULE.bazel",
-        "//cc:pins.json",
-        "//patches/llvm/tests:layout_platforms",
-    ] + _INPUTS,
-    outs = ["inputs.json"],
-    args = [
-        "llvm_runtimes",
-        "$(execpath inputs.json)",
-        "$(execpath //patches/llvm/tests:layout_platforms)",
-        "$(execpath //:MODULE.bazel)",
-        "$(execpath //cc:pins.json)",
-    ] + ["$(execpaths %s)" % label for label in _INPUTS],
-    tool = "//tools/ci/fill_pins:prebuilt_inputs",
+    out = "inputs.json",
+    archive = "llvm_runtimes",
+    archives = ["@llvm//prebuilt/runtimes:" + platform for platform in ARCHIVES["llvm_runtimes"].platforms],
+    layout = "//patches/llvm/tests:layout_platforms",
     visibility = ["//tools/ci/fill_pins:__pkg__"],
 )
 
@@ -181,6 +167,7 @@ real_source_target(
         "launcher.bzl",
         "pins.bzl",
         "tools.bzl",
+        "runtimes_inputs.bzl",
     ],
     tags = ["corpus"],
 )

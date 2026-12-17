@@ -1,7 +1,9 @@
 load("@dx_crates//ci_fill_pins:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -36,6 +38,7 @@ rust_binary(
     deps = [
         ":fill_pins",
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
     ],
 )
 
@@ -77,10 +80,33 @@ rust_test(
         "//cc/llvm:runtimes_prebuilt.json",
         "//cli/prebuilt:inputs_generated",
     ],
+    tags = ["no-coverage"],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         ":fill_pins",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
+    ],
+)
+
+nested_bazel_test(
+    name = "runtimes_inputs_test",
+    srcs = ["runtimes_inputs_test.rs"],
+    crate_name = "runtimes_inputs_test",
+    crate_root = "runtimes_inputs_test.rs",
+    data = [
+        ":prebuilt_inputs",
+        "//cli/prebuilt:runtimes_inputs.bzl",
+        "//patches/llvm/tests:layout_platforms",
+    ],
+    env = {"DX_PREBUILT_INPUTS": "$(rootpath :prebuilt_inputs)"},
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    deps = [
+        ":fill_pins",
+        "//cli/archive:dx_archive_testing",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested",
     ],
 )
 

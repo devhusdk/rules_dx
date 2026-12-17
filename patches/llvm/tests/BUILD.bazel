@@ -343,7 +343,10 @@ write_file(
     name = "layout_platforms",
     out = "layout_platforms.txt",
     content = PREBUILT_RUNTIMES_PLATFORMS + [""],
-    visibility = ["//cli/prebuilt:__pkg__"],
+    visibility = [
+        "//cli/prebuilt:__pkg__",
+        "//tools/ci/fill_pins:__pkg__",
+    ],
 )
 
 cc_library(

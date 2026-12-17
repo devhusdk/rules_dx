@@ -58,12 +58,6 @@ pub struct Archive {
 
 pub type Index = BTreeMap<String, Archive>;
 
-#[derive(Debug)]
-pub struct Input {
-    pub bytes: Vec<u8>,
-    pub path: String,
-}
-
 pub fn parse_registry(text: &str) -> Result<Vec<Entry>, String> {
     text.lines()
         .filter(|line| !line.is_empty())
@@ -374,18 +368,11 @@ fn declared_version(pins_bzl: &str) -> Result<String, String> {
         .ok_or_else(|| "pins.bzl has no DX_VERSION".to_owned())
 }
 
-pub fn fingerprint(files: &[Input]) -> Result<String, String> {
-    let mut stream: BTreeMap<&str, &[u8]> = BTreeMap::new();
-    for file in files {
-        if stream.insert(&file.path, &file.bytes).is_some() {
-            return Err(format!("{} is an input twice", file.path));
-        }
+#[must_use]
+pub fn fingerprint(digests: &BTreeMap<String, String>) -> String {
+    let mut lines = String::new();
+    for (path, digest) in digests {
+        let _infallible = writeln!(lines, "{path}\0{digest}");
     }
-    let mut bytes = Vec::new();
-    for (path, content) in stream {
-        bytes.extend_from_slice(path.as_bytes());
-        bytes.extend_from_slice(format!("\0{}\0", content.len()).as_bytes());
-        bytes.extend_from_slice(content);
-    }
-    Ok(dx_digest::sha256_hex(&bytes))
+    dx_digest::sha256_hex(lines.as_bytes())
 }

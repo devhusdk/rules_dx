@@ -672,45 +672,41 @@ mod tests {
         );
     }
 
-    fn input(path: &str, text: &str) -> fill_pins::Input {
-        fill_pins::Input {
-            path: path.to_owned(),
-            bytes: text.as_bytes().to_vec(),
-        }
-    }
-
     #[test]
-    fn the_fingerprint_follows_every_byte_of_every_input() {
-        let module = "bazel_dep(name = \"llvm\", version = \"1.0\")\n";
+    fn the_fingerprint_follows_every_path_and_digest() {
         let fingerprint = |files: &[(&str, &str)]| {
-            let inputs: Vec<fill_pins::Input> =
-                files.iter().map(|(path, text)| input(path, text)).collect();
-            fill_pins::fingerprint(&inputs).unwrap()
+            let digests: BTreeMap<String, String> = files
+                .iter()
+                .map(|(path, digest)| ((*path).to_owned(), (*digest).to_owned()))
+                .collect();
+            fill_pins::fingerprint(&digests)
         };
-        let base = fingerprint(&[("MODULE.bazel", module), ("patches/llvm/a.patch", "a")]);
-        assert_eq!(
-            fingerprint(&[("patches/llvm/a.patch", "a"), ("MODULE.bazel", module)]),
-            base
-        );
-        let unrelated = format!("{module}bazel_dep(name = \"other\", version = \"2\")\n");
-        let shifted = format!("{module}a");
+        let base = fingerprint(&[
+            ("external/llvm+/a.c", "aa"),
+            ("bazel-out/a.runtimes_actions", "bb"),
+        ]);
         for changed in [
-            fingerprint(&[("MODULE.bazel", &unrelated), ("patches/llvm/a.patch", "a")]),
-            fingerprint(&[("MODULE.bazel", module), ("patches/llvm/a.patch", "b")]),
-            fingerprint(&[("MODULE.bazel", module), ("patches/llvm/b.patch", "a")]),
-            fingerprint(&[("MODULE.bazel", module)]),
-            fingerprint(&[("MODULE.bazel", ""), ("patches/llvm/a.patch", &shifted)]),
+            fingerprint(&[
+                ("external/llvm+/a.c", "ab"),
+                ("bazel-out/a.runtimes_actions", "bb"),
+            ]),
+            fingerprint(&[
+                ("external/llvm+/b.c", "aa"),
+                ("bazel-out/a.runtimes_actions", "bb"),
+            ]),
+            fingerprint(&[("external/llvm+/a.c", "aa")]),
+            fingerprint(&[
+                ("external/llvm+/a.c", "aa"),
+                ("bazel-out/a.runtimes_actions", "bb"),
+                ("external/llvm+/b.c", "cc"),
+            ]),
+            fingerprint(&[
+                ("external/llvm+/a.ca", "a"),
+                ("bazel-out/a.runtimes_actions", "bb"),
+            ]),
         ] {
             assert_ne!(changed, base);
         }
-    }
-
-    #[test]
-    fn an_input_given_twice_fails() {
-        let error =
-            fill_pins::fingerprint(&[input("cc/pins.json", "{}"), input("cc/pins.json", "{}")])
-                .unwrap_err();
-        assert_eq!(error, "cc/pins.json is an input twice");
     }
 
     #[test]

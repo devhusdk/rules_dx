@@ -22,13 +22,15 @@ env:
   MSYS2_ARG_CONV_EXCL: "//"
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
     name: check (${{ matrix.platform }})
     if: ${{ github.event.action != 'closed' }}
+    concurrency:
+      group: ci-${{ github.workflow }}-${{ github.event.pull_request.number && github.run_id || github.ref }}-${{ matrix.platform }}
     timeout-minutes: ${{ fromJSON('{"linux_x86_64":50,"linux_arm64":50,"macos_arm64":70,"macos_x86_64":70,"windows_x86_64":80,"windows_arm64":80}')[matrix.platform] }}
     defaults:
       run:

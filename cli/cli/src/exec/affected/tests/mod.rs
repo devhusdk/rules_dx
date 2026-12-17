@@ -1,4 +1,5 @@
 mod baselines;
+mod checkpoints;
 mod execution;
 mod graph_store;
 mod keys;
@@ -19,7 +20,6 @@ use dx_plan::resolve::{AspectWidening, LocalBaselineStore, WidenedScope};
 use serde_json::{Value, json};
 use std::path::Path;
 
-use core::cell::RefCell;
 use dx_plan::args;
 use dx_plan::args::grammar;
 use dx_plan::plan::managed_aspects;

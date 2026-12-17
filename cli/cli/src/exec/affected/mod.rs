@@ -10,7 +10,7 @@ use super::execute;
 use super::umbrella::{heap_keeps_analysis, lint_commits};
 use alloc::rc::Rc;
 use baselines::Baselines;
-use core::cell::OnceCell;
+use core::cell::{OnceCell, RefCell};
 use dx_baseline_store::keyed_flags;
 use dx_exec_core::common::{
     ActionTally, Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed,
@@ -34,7 +34,7 @@ use dx_process::rc::BazelRcPolicy;
 use model::{
     AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, WHY_LINES_SHOWN, Why, resolving_line,
 };
-use observed::Observed;
+use observed::{Observed, Shared};
 use scope::{Changes, Scoping, plan};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -469,15 +469,21 @@ fn baseline_key_with(invocation: &Invocation, policy: &BazelRcPolicy) -> String 
 }
 
 fn save_baseline(code: i32, pending: Option<Pending>, record: &RunRecord, err: &mut dyn Write) {
-    let Some(mut pending) = pending else {
-        return;
-    };
-    pending.head.unverified = record.unverified(&pending.selected, code);
+    if let Some(mut pending) = pending {
+        let unverified = record.unverified(&pending.selected, code);
+        let _saved = write_baseline(&mut pending, unverified, err);
+    }
+}
+
+fn write_baseline(pending: &mut Pending, unverified: Unverified, err: &mut dyn Write) -> bool {
+    pending.head.unverified = unverified;
     let unchanged = pending.saved_locally.as_ref() == Some(&pending.head);
     let mut blob = None;
+    let mut saved = true;
     for key in pending.keys.iter().skip(usize::from(unchanged)) {
         let blob = blob.get_or_insert_with(|| pending.head.encode());
         if let Err(error) = pending.store.save(key, blob) {
+            saved = false;
             dx_output::write_stderr(
                 err,
                 format_args!(
@@ -486,6 +492,23 @@ fn save_baseline(code: i32, pending: Option<Pending>, record: &RunRecord, err: &
                 ),
             );
         }
+    }
+    if blob.is_some() {
+        pending.saved_locally = None;
+    }
+    saved
+}
+
+const UNFINISHED: i32 = 1;
+
+fn checkpoint(pending: &mut Pending, phase: &str, record: &RunRecord, err: &mut dyn Write) {
+    let unverified = record.unverified(&pending.selected, UNFINISHED);
+    let left: usize = unverified.values().map(Vec::len).sum();
+    if write_baseline(pending, unverified, err) {
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: affected: baseline saved after {phase}, {left} labels unverified\n"),
+        );
     }
 }
 
@@ -696,7 +719,15 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         );
         return code;
     }
-    let mut observed = Observed::new(out);
+    let mut pending = pending;
+    let err = RefCell::new(err);
+    let checkpoints = invocation.command == Command::Check;
+    let mut on_phase = |phase: &str, record: &RunRecord| {
+        if checkpoints && let Some(pending) = pending.as_mut() {
+            checkpoint(pending, phase, record, &mut Shared(&err));
+        }
+    };
+    let mut observed = Observed::new(out, &mut on_phase);
     let mut injector = InjectAffected::new(&mut observed, plan.json(invocation.command));
     let code = execute(
         &next,
@@ -708,7 +739,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
             pid,
             nonce,
             out: &mut injector,
-            err,
+            err: &mut Shared(&err),
             ci,
             audit_today,
             actions,
@@ -717,12 +748,8 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         },
     );
     let code = exit_after_finish(code, injector.finish());
-    save_baseline(
-        code,
-        pending,
-        &passed_in(observed.into_record(), actions),
-        err,
-    );
+    let record = passed_in(observed.into_record(), actions);
+    save_baseline(code, pending, &record, err.into_inner());
     code
 }
 

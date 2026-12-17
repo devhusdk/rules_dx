@@ -40,7 +40,7 @@ use model::{
 use observed::{Observed, Shared};
 use scope::{Changes, Scoping, plan};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::env;
 use std::io;
 use std::io::Write;
@@ -231,20 +231,18 @@ fn resolve_plan(
         },
     )?;
     carry(&mut plan, invocation, &listed, workspace, query_runner)?;
-    let reruns = previous
-        .and_then(|entry| entry.1.rules.as_ref())
-        .map(|rules| rules.reruns(&|name| env::var(name).ok(), &invocation.targets))
+    let client = client_env();
+    let saved_rules = previous.and_then(|entry| entry.1.rules.as_ref());
+    let reruns = saved_rules
+        .map(|rules| rules.reruns(&client))
         .unwrap_or_default();
-    let every = reruns_every_test(&effective_options(
-        invocation,
-        dx_process::rc::current(),
-        test_verb(invocation),
-    ));
+    let every = every_test_reason(invocation, dx_process::rc::current());
     rerun(
         &mut plan,
         invocation,
         Reruns {
             every,
+            manual: saved_rules.map(|rules| &rules.manual),
             tests: reruns,
         },
         unchanged,
@@ -258,7 +256,11 @@ fn resolve_plan(
             query_runner,
             &invocation.bazel_startup_options,
         )?;
-        narrow_to_scope(&mut plan, &scope.targets);
+        let mut within = scope.targets;
+        if let Some(graph) = plan.graph.as_ref() {
+            within.extend(graph.named(&invocation.targets));
+        }
+        narrow_to_scope(&mut plan, &within);
     }
     if invocation.command == Command::Check && !plan.empty() {
         split_tests(
@@ -288,7 +290,7 @@ fn resolve_plan(
             if rules.package_groups.is_none() {
                 rules.package_groups = package_group_digests(workspace, query_runner, startup).ok();
             }
-            rules.with_env(&|name| env::var(name).ok())
+            rules.with_env(&client)
         });
         head
     });
@@ -404,21 +406,32 @@ fn carry(
     Ok(())
 }
 
-struct Reruns {
+struct Reruns<'saved> {
     every: Option<&'static str>,
+    manual: Option<&'saved BTreeSet<String>>,
     tests: BTreeMap<String, String>,
+}
+
+fn client_env() -> BTreeMap<String, String> {
+    env::vars_os()
+        .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
+        .collect()
 }
 
 fn rerun(
     plan: &mut AffectedPlan,
     invocation: &Invocation,
-    reruns: Reruns,
+    reruns: Reruns<'_>,
     unchanged: bool,
     workspace: &Path,
     runner: &dyn QueryRunner,
 ) -> Result<(), PlanError> {
     let check = invocation.command == Command::Check;
-    let Reruns { every, mut tests } = reruns;
+    let Reruns {
+        every,
+        manual,
+        mut tests,
+    } = reruns;
     if (tests.is_empty() && every.is_none())
         || plan.whole_repo
         || !(check || tests_only(invocation.command))
@@ -427,7 +440,7 @@ fn rerun(
     }
     let graph = match plan.graph.take() {
         Some(graph) => Some(graph),
-        None if unchanged && every.is_none() => None,
+        None if unchanged && every.is_none() && invocation.targets.is_empty() => None,
         None => Some(RuleGraph::load(
             workspace,
             runner,
@@ -441,10 +454,15 @@ fn rerun(
     }
     let excludes = exclude::load(workspace)?;
     let mut present: HashSet<String> = plan.targets.iter().cloned().collect();
+    let named = graph
+        .as_ref()
+        .map(|graph| graph.named(&invocation.targets))
+        .unwrap_or_default();
     for (test, reason) in tests {
-        let gone = graph
-            .as_ref()
-            .is_some_and(|graph| !graph.still_runs(&test, &invocation.targets));
+        let gone = match graph.as_ref() {
+            Some(graph) => !graph.still_runs(&test, &named),
+            None => manual.is_some_and(|manual| manual.contains(&test)),
+        };
         if gone || exclude::covered(&excludes, &test) {
             continue;
         }
@@ -572,6 +590,22 @@ fn test_verb(invocation: &Invocation) -> &'static str {
     }
 }
 
+fn every_test_reason(invocation: &Invocation, policy: &BazelRcPolicy) -> Option<&'static str> {
+    reruns_every_test(&effective_options(
+        invocation,
+        policy,
+        test_verb(invocation),
+    ))
+}
+
+fn env_verb(invocation: &Invocation) -> &'static str {
+    if invocation.command == Command::Check || tests_only(invocation.command) {
+        test_verb(invocation)
+    } else {
+        rc_verb(invocation.command)
+    }
+}
+
 fn baseline_key_with(
     invocation: &Invocation,
     policy: &BazelRcPolicy,
@@ -582,14 +616,17 @@ fn baseline_key_with(
         .into_iter()
         .flat_map(|(name, value)| [format!("--{name}"), value.unwrap_or_default()])
         .collect();
-    let inherited: Vec<String> = inherited_env(&options, get)
-        .into_iter()
-        .chain([(
-            BAZEL_VERSION_ENV.to_owned(),
-            env_digest(get(BAZEL_VERSION_ENV).as_deref()),
-        )])
-        .map(|(name, digest)| format!("{name}={digest}"))
-        .collect();
+    let inherited: Vec<String> = inherited_env(
+        &effective_options(invocation, policy, env_verb(invocation)),
+        get,
+    )
+    .into_iter()
+    .chain([(
+        BAZEL_VERSION_ENV.to_owned(),
+        env_digest(get(BAZEL_VERSION_ENV).as_deref()),
+    )])
+    .map(|(name, digest)| format!("{name}={digest}"))
+    .collect();
     let flags = format!(
         "apply={} coverage={} debug={} release={} lint_closure={}",
         invocation.apply,

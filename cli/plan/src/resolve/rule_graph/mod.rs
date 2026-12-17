@@ -37,6 +37,8 @@ const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
 
 const UNCACHED_TEST_TAGS: [&str; 2] = ["external", "no-cache"];
 
+pub const CLIENT_ENV: &str = "*";
+
 const EXPRESSION: &str = "kind('rule', deps(//...))";
 
 const ROOT_EXPRESSION: &str = "kind('rule', deps(//... + @dx_prebuilt//...))";

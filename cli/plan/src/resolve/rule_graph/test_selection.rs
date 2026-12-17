@@ -55,7 +55,7 @@ impl RuleGraph {
         })
     }
 
-    fn expand_tests<'a>(
+    pub(super) fn expand_tests<'a>(
         &'a self,
         rule: &'a str,
         reached: Option<&Reached<'_>>,

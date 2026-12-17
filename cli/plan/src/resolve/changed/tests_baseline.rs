@@ -394,10 +394,13 @@ fn reordering_toolchain_registrations_runs_everything() {
     let module = "module(name = \"root\")\n";
     let go = "register_toolchains(\"@rules_go//go:all\")\n";
     let include = "include(\"//tc:tc.MODULE.bazel\")\n";
+    let nest = "include(\"//tc:nested.MODULE.bazel\")\n";
     let tc = "register_toolchains(\"//tc:a\")\nregister_toolchains(\"//tc:b\")\n";
-    let registered = |root_text: &str, included: &str| {
+    let nested = "register_execution_platforms(\"//tc:host\")\n";
+    let registered = |root_text: &str, included: &str, inner: &str| {
         write(root, "MODULE.bazel", root_text).unwrap();
         write(root, "tc/tc.MODULE.bazel", included).unwrap();
+        write(root, "tc/nested.MODULE.bazel", inner).unwrap();
         let repo = serde_json::json!({
             "canonicalName": "rules_go+",
             "repoRuleName": "http_archive",
@@ -409,41 +412,62 @@ fn reordering_toolchain_registrations_runs_everything() {
         ]);
         head_state(root, &query, &[], None).expect("head")
     };
-    let base = registered(&format!("{module}{go}{include}"), tc);
-    for (name, root_text, included, runs_everything) in [
+    let rooted = format!("{module}{go}{include}");
+    let base = registered(&rooted, &format!("{tc}{nest}"), nested);
+    for (name, root_text, included, inner, runs_everything) in [
         (
             "the same order",
-            format!("{module}{go}{include}"),
-            tc.to_owned(),
+            rooted.clone(),
+            format!("{tc}{nest}"),
+            nested,
             false,
         ),
         (
             "an include moved before a registration",
             format!("{module}{include}{go}"),
-            tc.to_owned(),
+            format!("{tc}{nest}"),
+            nested,
             true,
         ),
         (
             "swapped registrations in an included file",
-            format!("{module}{go}{include}"),
-            "register_toolchains(\"//tc:b\")\nregister_toolchains(\"//tc:a\")\n".to_owned(),
+            rooted.clone(),
+            format!("register_toolchains(\"//tc:b\")\nregister_toolchains(\"//tc:a\")\n{nest}"),
+            nested,
             true,
         ),
         (
             "a changed registration in an included file",
-            format!("{module}{go}{include}"),
-            "register_toolchains(\"//tc:a\")\nregister_execution_platforms(\"//tc:b\")\n"
-                .to_owned(),
+            rooted.clone(),
+            format!(
+                "register_toolchains(\"//tc:a\")\nregister_execution_platforms(\"//tc:b\")\n{nest}"
+            ),
+            nested,
+            true,
+        ),
+        (
+            "a nested include moved before the registrations of its parent",
+            rooted.clone(),
+            format!("{nest}{tc}"),
+            nested,
+            true,
+        ),
+        (
+            "a changed registration in a nested include",
+            rooted.clone(),
+            format!("{tc}{nest}"),
+            "register_execution_platforms(\"//tc:other\")\n",
             true,
         ),
         (
             "an unrelated call added to an included file",
-            format!("{module}{go}{include}"),
-            format!("{tc}use_repo_rule(\"//tc:defs.bzl\", \"tc_repo\")\n"),
+            rooted,
+            format!("{tc}{nest}use_repo_rule(\"//tc:defs.bzl\", \"tc_repo\")\n"),
+            nested,
             false,
         ),
     ] {
-        let head = registered(&root_text, &included);
+        let head = registered(&root_text, &included, inner);
         assert_eq!(
             reasons(&base, &head, root)
                 .iter()

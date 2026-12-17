@@ -12,6 +12,7 @@ use dx_plan::resolve::{BaselineStore, LocalBaselineStore};
 #[derive(Debug)]
 pub(super) struct Baselines {
     local: LocalBaselineStore,
+    env_options: Vec<String>,
     options: Vec<String>,
     publish: bool,
     remote: OnceCell<Result<Option<Store>, String>>,
@@ -64,6 +65,8 @@ impl Baselines {
     pub(super) fn new(workspace: &Path, invocation: &Invocation) -> Self {
         Self {
             local: LocalBaselineStore::new(workspace),
+            env_options: dx_process::rc::current()
+                .command_options(super::env_verb(invocation), &invocation.bazel_options),
             options: dx_process::rc::current().command_options(
                 super::rc_verb(invocation.command),
                 &invocation.bazel_options,
@@ -103,7 +106,7 @@ impl Baselines {
             bazel_version: bazel_version(&self.workspace),
             module_name: module_name(&self.workspace),
         });
-        let env = inherited_env(&self.options, &|name| env::var(name).ok());
+        let env = inherited_env(&self.env_options, &|name| env::var(name).ok());
         Key::new(&KeyParts {
             baseline,
             bazel_version: &facts.bazel_version,

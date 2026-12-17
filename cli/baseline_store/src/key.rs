@@ -125,9 +125,9 @@ pub fn reruns_every_test(options: &[String]) -> Option<&'static str> {
             _ => None,
         });
     match cache.as_deref() {
-        Some("no" | "false" | "0") => return Some("--cache_test_results=no reruns every test"),
         None | Some("auto") => {}
-        Some(_) => return None,
+        Some("yes" | "true" | "1" | "y" | "t") => return None,
+        Some(_) => return Some("--cache_test_results=no reruns every test"),
     }
     let mut repeated = false;
     for (_, value) in pairs
@@ -155,7 +155,12 @@ pub fn inherited_env(
 ) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = flag_pairs(options)
         .into_iter()
-        .filter(|(name, _)| matches!(name.as_str(), "action_env" | "repo_env" | "test_env"))
+        .filter(|(name, _)| {
+            matches!(
+                name.as_str(),
+                "action_env" | "host_action_env" | "repo_env" | "test_env"
+            )
+        })
         .filter_map(|(_, value)| value.filter(|name| !name.is_empty() && !name.contains('=')))
         .map(|name| {
             let digest = env_digest(get(&name).as_deref());

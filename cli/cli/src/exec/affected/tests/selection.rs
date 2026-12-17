@@ -680,6 +680,9 @@ fn uncached_graph() -> String {
         test("//a:uncached", &["no-cache"]),
         test("//a:no_remote_cache", &["no-remote-cache"]),
         test("//a:manual_external", &["external", "manual"]),
+        test("//a:a", &["external", "manual"]),
+        json!({"name": "//a:suite", "ruleClass": "test_suite",
+            "ruleInput": ["//a:manual_external"]}),
     ])
 }
 
@@ -709,6 +712,13 @@ fn tests_bazel_never_caches_run_again_on_a_clean_tree() {
             &["//a:manual_external"][..],
             &[][..],
         ),
+        (&["test", "--affected", "//a"][..], &["//a:a"][..], &[][..]),
+        (
+            &["test", "--affected", "//a:suite"][..],
+            &["//a:manual_external"][..],
+            &[][..],
+        ),
+        (&["test", "--affected", "//a:all"][..], uncached, &[][..]),
         (&["test", "--affected", "//a:plain"][..], &[][..], &[][..]),
     ] {
         let next = rerun_on_a_clean_tree(words);
@@ -791,61 +801,141 @@ fn a_changed_env_inherit_value_reruns_the_tests_that_inherit_it() {
         json!({"name": "//a:manual_token_test", "ruleClass": "sh_test", "ruleInput": ["//a:a.txt"],
             "attribute": [{"name": "env_inherit", "stringListValue": ["TOKEN"]},
                 {"name": "tags", "stringListValue": ["manual"]}]}),
+        json!({"name": "//a:starlark_test", "ruleClass": "x_test", "ruleInput": ["//a:a.txt"],
+            "ruleClassKey": "//a:defs.bzl%x_test"}),
     ]);
     let runner = GitRunner::new(&[&graph]);
     let rules = RuleGraph::load(dir.path(), &runner, &[])
         .expect("graph")
         .rule_digests();
-    let saved = |token: Option<&str>, region: Option<&str>| {
-        let (token, region) = (token.map(str::to_owned), region.map(str::to_owned));
-        move |name: &str| match name {
-            "TOKEN" => token.clone(),
-            "REGION" => region.clone(),
-            _ => Some("unrelated".to_owned()),
-        }
+    let env = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect()
     };
-    let before = rules.with_env(&saved(Some("one"), None));
-    let named = ["//a:manual_token_test".to_owned()];
-    for (name, now, requested, rerun) in [
+    let before = rules.with_env(&env(&[("TOKEN", "one"), ("OTHER", "x")]));
+    for (name, now, rerun) in [
         (
             "nothing changed",
-            saved(Some("one"), None),
-            &[][..],
+            env(&[("TOKEN", "one"), ("OTHER", "x")]),
             &[][..],
         ),
         (
             "a new token",
-            saved(Some("two"), None),
-            &[][..],
-            &["//a:token_test"][..],
-        ),
-        (
-            "a new token with the manual test named",
-            saved(Some("two"), None),
-            &named[..],
-            &["//a:manual_token_test", "//a:token_test"][..],
+            env(&[("TOKEN", "two"), ("OTHER", "x")]),
+            &[
+                "//a:manual_token_test",
+                "//a:starlark_test",
+                "//a:token_test",
+            ][..],
         ),
         (
             "an unset token",
-            saved(None, None),
-            &[][..],
-            &["//a:token_test"][..],
+            env(&[("OTHER", "x")]),
+            &[
+                "//a:manual_token_test",
+                "//a:starlark_test",
+                "//a:token_test",
+            ][..],
         ),
         (
             "an empty token",
-            saved(Some(""), None),
-            &[][..],
-            &["//a:token_test"][..],
+            env(&[("TOKEN", ""), ("OTHER", "x")]),
+            &[
+                "//a:manual_token_test",
+                "//a:starlark_test",
+                "//a:token_test",
+            ][..],
         ),
         (
             "a region appears",
-            saved(Some("one"), Some("eu")),
-            &[][..],
-            &["//a:region_test"][..],
+            env(&[("TOKEN", "one"), ("OTHER", "x"), ("REGION", "eu")]),
+            &["//a:region_test", "//a:starlark_test"][..],
+        ),
+        (
+            "a variable no env_inherit names changes",
+            env(&[("TOKEN", "one"), ("OTHER", "y")]),
+            &["//a:starlark_test"][..],
         ),
     ] {
-        let reruns: Vec<String> = before.reruns(&now, requested).into_keys().collect();
+        let reruns: Vec<String> = before.reruns(&now).into_keys().collect();
         assert_eq!(reruns, rerun, "{name}");
+    }
+}
+
+fn rc_policy(rc: &str) -> BazelRcPolicy {
+    let mut policy = dx_process::rc::current().clone();
+    policy.rc_lines = dx_process::rc::sections::load_rc(
+        &|_| None,
+        Path::new("/ws"),
+        &|path| (path == Path::new("/ws/.bazelrc")).then(|| rc.to_owned()),
+        false,
+        &[],
+    );
+    policy
+}
+
+fn invocation_of(command: &str, options: &[&str]) -> Invocation {
+    let mut words = vec![command, "--affected", "--"];
+    words.extend(options);
+    args::parse(&cli::strings(&words)).expect("parses")
+}
+
+#[test]
+fn rc_sections_and_configs_the_tests_read_decide_whether_every_test_reruns() {
+    for (rc, command, options, every) in [
+        ("test --runs_per_test=2\n", "test", &[][..], true),
+        ("test --runs_per_test=2\n", "check", &[][..], true),
+        ("coverage --runs_per_test=2\n", "test", &[][..], false),
+        ("test:ci --runs_per_test=2\n", "test", &[][..], false),
+        (
+            "test:ci --runs_per_test=2\n",
+            "test",
+            &["--config=ci"][..],
+            true,
+        ),
+        (
+            "test:ci --runs_per_test=2\n",
+            "check",
+            &["--config=ci"][..],
+            true,
+        ),
+        (
+            "test:ci --cache_test_results=n\n",
+            "check",
+            &["--config=ci"][..],
+            true,
+        ),
+    ] {
+        let reason = every_test_reason(&invocation_of(command, options), &rc_policy(rc));
+        assert_eq!(reason.is_some(), every, "{rc} {command} {options:?}");
+    }
+}
+
+#[test]
+fn a_check_keys_the_env_its_tests_inherit_from_the_test_rc_section() {
+    let rc = "test --test_env=TOKEN\ntest:ci --action_env=REGION\n";
+    let policy = rc_policy(rc);
+    let key = |command: &str, options: &[&str], value: &str| {
+        let value = value.to_owned();
+        baseline_key_with(
+            &invocation_of(command, options),
+            &policy,
+            &move |name: &str| matches!(name, "TOKEN" | "REGION").then(|| value.clone()),
+        )
+    };
+    for (command, options, keyed) in [
+        ("check", &[][..], true),
+        ("check", &["--config=ci"][..], true),
+        ("test", &["--config=ci"][..], true),
+        ("build", &[][..], false),
+    ] {
+        assert_eq!(
+            key(command, options, "one") != key(command, options, "two"),
+            keyed,
+            "{command} {options:?}"
+        );
     }
 }
 

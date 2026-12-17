@@ -1,4 +1,4 @@
-use super::{Kind, OPT_IN_TAG, Record, SOURCE_EDGES};
+use super::{CLIENT_ENV, Kind, OPT_IN_TAG, Record, SOURCE_EDGES};
 use crate::resolve::graph_cache::par_map;
 use crate::resolve::{QueryFailure, ResolveError};
 use alloc::borrow::Cow;
@@ -125,7 +125,11 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
         },
         digest: digest_of(rule),
         inherits: if rule.class.text().is_some_and(is_test_kind) {
-            edge_labels(rule, &["env_inherit"])
+            let mut names = edge_labels(rule, &["env_inherit"]);
+            if rule.class_key.text().is_some_and(|key| key.contains('%')) {
+                names.push(CLIENT_ENV.to_owned());
+            }
+            names
         } else {
             Vec::new()
         },
@@ -145,7 +149,7 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
     })
 }
 
-const COMPACT_HEADER: &[u8] = b"dx-rule-records-v5\n";
+const COMPACT_HEADER: &[u8] = b"dx-rule-records-v6\n";
 
 const ATTRIBUTE_HASH: &str = "$internal_attr_hash";
 

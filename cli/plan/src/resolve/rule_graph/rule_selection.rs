@@ -1,5 +1,5 @@
 use super::scope::{is_pattern, local_label};
-use super::{RuleDigests, RuleGraph, UNCACHED_TEST_TAGS, UNCHECKED_KINDS};
+use super::{CLIENT_ENV, RuleDigests, RuleGraph, UNCACHED_TEST_TAGS, UNCHECKED_KINDS};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::ops::Bound;
 use dx_baseline_store::env_digest;
@@ -102,9 +102,25 @@ impl RuleGraph {
 
     #[must_use]
     #[inline]
-    pub fn still_runs(&self, test: &str, requested: &[String]) -> bool {
-        self.still_selects(test)
-            || (self.has_rule(test) && requested.iter().any(|label| label == test))
+    pub fn still_runs(&self, test: &str, named: &BTreeSet<String>) -> bool {
+        self.still_selects(test) || (self.has_rule(test) && named.contains(test))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn named(&self, targets: &[String]) -> BTreeSet<String> {
+        let mut named = BTreeSet::new();
+        for label in targets.iter().filter_map(|target| main_repo_target(target)) {
+            if let Some((rule, _)) = self.kinds.get_key_value(label.as_str()) {
+                named.extend(
+                    self.expand_tests(rule, None, &mut Vec::new())
+                        .into_iter()
+                        .map(str::to_owned),
+                );
+            }
+            let _new = named.insert(label);
+        }
+        named
     }
 
     pub(crate) fn has_rule(&self, label: &str) -> bool {
@@ -232,39 +248,59 @@ impl RuleGraph {
 impl RuleDigests {
     #[must_use]
     #[inline]
-    pub fn with_env(mut self, get: &dyn Fn(&str) -> Option<String>) -> Self {
+    pub fn with_env(mut self, env: &BTreeMap<String, String>) -> Self {
         self.env = self
             .env_inherit
             .keys()
-            .map(|name| (name.clone(), env_digest(get(name).as_deref())))
+            .map(|name| (name.clone(), inherited_digest(name, env)))
             .collect();
         self
     }
 
     #[must_use]
     #[inline]
-    pub fn reruns(
-        &self,
-        get: &dyn Fn(&str) -> Option<String>,
-        requested: &[String],
-    ) -> BTreeMap<String, String> {
+    pub fn reruns(&self, env: &BTreeMap<String, String>) -> BTreeMap<String, String> {
         let mut reruns: BTreeMap<String, String> = self
             .uncached
             .iter()
             .map(|test| (test.clone(), "Bazel never caches its result".to_owned()))
             .collect();
         for (name, tests) in &self.env_inherit {
-            if self.env.get(name) != Some(&env_digest(get(name).as_deref())) {
+            if self.env.get(name) != Some(&inherited_digest(name, env)) {
+                let reason = if name == CLIENT_ENV {
+                    "the client environment its rule may inherit changed".to_owned()
+                } else {
+                    format!("{name} in its env_inherit changed")
+                };
                 for test in tests {
-                    let _kept = reruns
-                        .entry(test.clone())
-                        .or_insert_with(|| format!("{name} in its env_inherit changed"));
+                    let _kept = reruns.entry(test.clone()).or_insert_with(|| reason.clone());
                 }
             }
         }
-        reruns.retain(|test, _| {
-            !self.manual.contains(test) || requested.iter().any(|label| label == test)
-        });
         reruns
     }
+}
+
+fn inherited_digest(name: &str, env: &BTreeMap<String, String>) -> String {
+    if name == CLIENT_ENV {
+        let whole: Vec<String> = env
+            .iter()
+            .map(|(var, value)| format!("{}:{var}={value}", var.len()))
+            .collect();
+        env_digest(Some(&whole.join("\0")))
+    } else {
+        env_digest(env.get(name).map(String::as_str))
+    }
+}
+
+fn main_repo_target(target: &str) -> Option<String> {
+    let label = Label::parse(target)?;
+    let main = match label.repo {
+        Repo::Local => !label.relative,
+        Repo::Apparent(name) | Repo::Canonical(name) => name.is_empty(),
+    };
+    let wildcard = matches!(label.name, "all" | "*" | "all-targets")
+        || label.package.ends_with("...")
+        || label.name.ends_with("...");
+    (main && !wildcard).then(|| format!("//{}:{}", label.package, label.name))
 }

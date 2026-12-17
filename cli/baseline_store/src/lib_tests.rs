@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::config::{Endpoint, Protocol as Wire};
 use crate::fake_cache::{FakeCache, Protocol, Proxy};
-use crate::{Key, KeyParts, Store, StoreError, env_digest, inherited_env};
+use crate::{Key, KeyParts, Store, StoreError, env_digest, inherited_env, reruns_every_test};
 
 const SECRET: &str = "s3cret-header";
 const HELPER_SECRET: &str = "h3lper-token";
@@ -347,6 +347,8 @@ fn inherited_env_reads_only_pass_through_names() {
         "--test_env",
         "HOME",
         "--action_env=PATH",
+        "--host_action_env=CI",
+        "--host_action_env=TZ=UTC",
         "--copt=-DPATH",
     ]);
     let get = |name: &str| Some(format!("value of {name}"));
@@ -354,7 +356,7 @@ fn inherited_env_reads_only_pass_through_names() {
         .into_iter()
         .map(|(name, _)| name)
         .collect();
-    assert_eq!(names, ["HOME", "PATH"]);
+    assert_eq!(names, ["CI", "HOME", "PATH"]);
     let changed = |name: &str| (name == "PATH").then(|| "/other".to_owned());
     assert_ne!(
         key(&flags, &inherited_env(&flags, &get)),
@@ -400,5 +402,34 @@ fn remote_flags_that_change_action_keys_change_the_baseline_key_and_transport_fl
     ] {
         let with = key(&options(&[flag, "--copt=-O2"]), &[]);
         assert_eq!(with != main, keyed, "{flag}");
+    }
+}
+
+#[test]
+fn cached_test_values_that_are_not_a_clear_yes_rerun_every_test() {
+    for (flags, every) in [
+        (&[][..], false),
+        (&["--cache_test_results=auto"][..], false),
+        (&["--cache_test_results=yes"][..], false),
+        (&["--cache_test_results=Y"][..], false),
+        (&["--cache_test_results"][..], false),
+        (&["-t"][..], false),
+        (&["--cache_test_results=no"][..], true),
+        (&["--cache_test_results=n"][..], true),
+        (&["--cache_test_results=f"][..], true),
+        (&["--cache_test_results=0"][..], true),
+        (&["--cache_test_results=sometimes"][..], true),
+        (&["--nocache_test_results"][..], true),
+        (&["-t-"][..], true),
+        (
+            &["--nocache_test_results", "--cache_test_results=yes"][..],
+            false,
+        ),
+    ] {
+        assert_eq!(
+            reruns_every_test(&options(flags)).is_some(),
+            every,
+            "{flags:?}"
+        );
     }
 }

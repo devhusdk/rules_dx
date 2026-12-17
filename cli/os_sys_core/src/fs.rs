@@ -4,10 +4,11 @@ use core::error::Error;
 use core::mem;
 #[cfg(unix)]
 use rustix::fs;
+use std::fs::File;
 use std::io;
 #[cfg(unix)]
 use std::os::fd::{AsFd, AsRawFd as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -166,6 +167,55 @@ where
 }
 
 #[inline]
+pub fn remove_install_base(dir: &Path, remove: impl FnOnce(&Path) -> bool) -> bool {
+    let mut name = dir.as_os_str().to_os_string();
+    name.push(".lock");
+    let lock = PathBuf::from(name);
+    let Ok(file) = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock)
+    else {
+        return false;
+    };
+    try_lock_exclusive(&file).unwrap_or(false) && remove(dir) && std::fs::remove_file(&lock).is_ok()
+}
+
+#[cfg(any(target_os = "linux", target_vendor = "apple"))]
+const SET_LOCK: libc::c_int = libc::F_OFD_SETLK;
+#[cfg(all(unix, not(target_os = "linux"), not(target_vendor = "apple")))]
+const SET_LOCK: libc::c_int = libc::F_SETLK;
+
+#[cfg(unix)]
+pub(crate) fn try_lock_exclusive(file: &File) -> io::Result<bool> {
+    // SAFETY: a zeroed `flock` is a valid value; it already describes the whole file from offset 0.
+    let mut lock: libc::flock = unsafe { mem::zeroed() };
+    lock.l_type = short(libc::F_WRLCK)?;
+    lock.l_whence = short(libc::SEEK_SET)?;
+    // SAFETY: the fd is borrowed open for the call and `lock` is a valid `flock` that outlives it.
+    let status = unsafe { libc::fcntl(file.as_raw_fd(), SET_LOCK, &raw const lock) };
+    if status == 0i32 {
+        return Ok(true);
+    }
+    let error = io::Error::last_os_error();
+    match error.raw_os_error() {
+        Some(libc::EAGAIN | libc::EACCES) => Ok(false),
+        _ => Err(error),
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn try_lock_exclusive(file: &File) -> io::Result<bool> {
+    match file.try_lock() {
+        Ok(()) => Ok(true),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(false),
+        Err(std::fs::TryLockError::Error(error)) => Err(error),
+    }
+}
+
+#[inline]
 pub fn make_writable(path: &Path) {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
         return;
@@ -292,14 +342,14 @@ pub fn change(path: &Path, metadata: &std::fs::Metadata) -> io::Result<Change> {
 }
 
 #[inline]
-pub fn set_file_executable(file: &std::fs::File, executable: bool) -> io::Result<()> {
+pub fn set_file_executable(file: &File, executable: bool) -> io::Result<()> {
     #[cfg(unix)]
     return file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(
         if executable { 0o755 } else { 0o644 },
     ));
     #[cfg(windows)]
     return {
-        let _: (&std::fs::File, bool) = (file, executable);
+        let _: (&File, bool) = (file, executable);
         Ok(())
     };
 }
@@ -344,7 +394,7 @@ pub fn is_link(path: &Path) -> bool {
 }
 
 #[inline]
-pub fn read_dir_link(path: &Path) -> io::Result<std::path::PathBuf> {
+pub fn read_dir_link(path: &Path) -> io::Result<PathBuf> {
     std::fs::read_link(path)
 }
 

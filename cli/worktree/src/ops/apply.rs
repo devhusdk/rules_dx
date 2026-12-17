@@ -6,6 +6,7 @@ use crate::host::{
 };
 use crate::pool::Pool;
 use dx_atomic_fs::lease::ExclusiveLease;
+use dx_os_sys::fs::remove_install_base;
 use std::path::PathBuf;
 
 use super::list::stop_check;
@@ -184,7 +185,12 @@ pub(super) fn apply_bases(
             skipped.push(skip("server"));
             continue;
         }
-        if !host.remove_tree(&base.dir) {
+        let removed = if base.owner == BaseOwner::Install {
+            remove_install_base(&base.dir, |dir| host.remove_tree(dir))
+        } else {
+            host.remove_tree(&base.dir)
+        };
+        if !removed {
             skipped.push(skip("busy"));
         }
     }

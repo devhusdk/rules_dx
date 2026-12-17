@@ -8,6 +8,7 @@ use crate::host::{
 
 use crate::pool::Pool;
 use dx_atomic_fs::lease::ExclusiveLease;
+use dx_os_sys::fs::remove_install_base;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -147,7 +148,7 @@ pub(super) fn reclaim_host_wide(
     }
     let mut installs = 0usize;
     for dir in unused_install_bases(&servers, &roots) {
-        if disk_low(host, &dir) && host.remove_tree(&dir) {
+        if disk_low(host, &dir) && remove_install_base(&dir, |dir| host.remove_tree(dir)) {
             installs = installs.saturating_add(1);
         }
     }

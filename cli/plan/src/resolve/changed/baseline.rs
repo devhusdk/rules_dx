@@ -26,6 +26,15 @@ const VERSION: u8 = 3;
 const REGISTRATIONS: [&str; 2] = ["register_toolchains", "register_execution_platforms"];
 const MODULE_HEAD: &str = "module_head";
 const BAZEL_VERSION: &str = ".bazelversion";
+const COVERAGE: &str = "coverage";
+const JVM_TUNING: [&str; 5] = ["-XX:", "-Xmn", "-Xms", "-Xmx", "-Xss"];
+const REMOTE_EXECUTION: [&str; 5] = [
+    "experimental_remote_execution",
+    "remote_default_exec_properties",
+    "remote_default_platform_properties",
+    "remote_executor",
+    "remote_instance_name",
+];
 
 pub trait BaselineStore {
     fn load(&self, key: &str) -> Result<Option<Vec<u8>>, dx_error::DxError>;
@@ -84,10 +93,30 @@ pub struct ModuleState {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RcState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<String>,
     pub files: BTreeMap<String, String>,
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub options: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RcScope<'scope> {
+    pub bazel_options: &'scope [String],
+    pub coverage: bool,
+}
+
+impl<'scope> RcScope<'scope> {
+    #[inline]
+    #[must_use]
+    pub const fn new(bazel_options: &'scope [String], coverage: bool) -> Self {
+        Self {
+            bazel_options,
+            coverage,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -209,6 +238,7 @@ pub fn head_state(
     startup_options: &[String],
     previous: Option<&Baseline>,
     module_inputs: &ModuleInputCache,
+    rc_scope: RcScope<'_>,
 ) -> Result<Baseline, dx_error::DxError> {
     let table = digest_table::scan(workspace)
         .map_err(|error| dx_error::DxError::infra(format!("cannot digest the tree: {error}")))?;
@@ -231,7 +261,7 @@ pub fn head_state(
             module
         }
     };
-    let rc = rc_state(workspace, startup_options);
+    let rc = rc_state(workspace, startup_options, rc_scope);
     Ok(Baseline {
         builds: build_files(workspace, &table, previous),
         config: config_digest(workspace, &rc)?,
@@ -318,7 +348,9 @@ pub fn compare(
 ) -> Comparison {
     let diff = digest_table::diff(&base.table, &head.table);
     let mut full_run = Vec::new();
-    let rc_same = head.rc.model.is_some() && base.rc.model == head.rc.model;
+    let rc_same = head.rc.model.is_some()
+        && base.rc.model == head.rc.model
+        && (head.rc.coverage.is_none() || base.rc.coverage == head.rc.coverage);
     let config_changed = format!("{} config changed", dx_path::state::DX_DIR);
     if base.config != head.config {
         full_run.push(config_changed.clone());
@@ -632,7 +664,7 @@ fn is_config_file(path: &str) -> bool {
     inside(dx_path::state::DX_DIR) && !inside(dx_path::state::LOCAL_DIR)
 }
 
-fn rc_state(workspace: &Path, startup_options: &[String]) -> RcState {
+fn rc_state(workspace: &Path, startup_options: &[String], scope: RcScope<'_>) -> RcState {
     let env_get = |name: &str| std::env::var(name).ok();
     let read_bytes = |path: &Path| fs::read(path);
     let found = dx_process::rc::model::workspace_model(
@@ -641,6 +673,7 @@ fn rc_state(workspace: &Path, startup_options: &[String]) -> RcState {
         &read_bytes,
         &dx_process::rc::read_file,
         startup_options,
+        dx_process::rc::model::Scope::new(scope.bazel_options, &changes_no_result),
     );
     let files = found
         .files
@@ -653,22 +686,53 @@ fn rc_state(workspace: &Path, startup_options: &[String]) -> RcState {
             ))
         })
         .collect();
-    let model = found.sections.map(|sections| {
-        let mut fields = dx_digest::Fields::new();
-        for (command, entries) in &sections {
-            fields.field(command.as_bytes());
-            fields.field(&(entries.len() as u64).to_le_bytes());
-            for entry in entries {
-                fields.field(entry.as_bytes());
+    let digest = |coverage: bool| {
+        found.sections.as_ref().map(|sections| {
+            let mut fields = dx_digest::Fields::new();
+            for (command, entries) in sections
+                .iter()
+                .filter(|(header, _)| configures_coverage(header) == coverage)
+            {
+                fields.field(command.as_bytes());
+                fields.field(&(entries.len() as u64).to_le_bytes());
+                for entry in entries {
+                    fields.field(entry.as_bytes());
+                }
             }
-        }
-        dx_digest::to_hex(&fields.blake3())
-    });
+            dx_digest::to_hex(&fields.blake3())
+        })
+    };
     RcState {
+        coverage: digest(true).filter(|_| scope.coverage),
         files,
-        model,
+        model: digest(false),
         options: BTreeMap::new(),
     }
+}
+
+fn configures_coverage(header: &str) -> bool {
+    header
+        .rsplit(' ')
+        .next()
+        .and_then(|section| section.split(':').next())
+        == Some(COVERAGE)
+}
+
+fn changes_no_result(command: &str, token: &str) -> bool {
+    let Some(flag) = token.strip_prefix("--") else {
+        return false;
+    };
+    if command == "startup"
+        && let Some(argument) = flag.strip_prefix("host_jvm_args=")
+    {
+        return JVM_TUNING.iter().any(|prefix| argument.starts_with(prefix));
+    }
+    let name = flag.split_once('=').map_or(flag, |(name, _)| name);
+    let bare = name.strip_prefix("no").unwrap_or(name);
+    dx_baseline_store::transport_flag(name)
+        && !REMOTE_EXECUTION
+            .iter()
+            .any(|prefix| bare.starts_with(prefix))
 }
 
 fn options_changed(base: &RcState, head: &RcState) -> Option<String> {

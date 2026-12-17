@@ -34,6 +34,14 @@ impl Line {
         &self.tokens
     }
 
+    pub(super) fn command(&self) -> &str {
+        &self.command
+    }
+
+    pub(super) fn config(&self) -> Option<&str> {
+        self.config.as_deref()
+    }
+
     pub(super) fn is_user_test(&self) -> bool {
         self.command == "test"
             && !self.preset

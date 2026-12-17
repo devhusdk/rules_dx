@@ -28,7 +28,7 @@ use dx_plan::resolve::changed::unverified::{
 };
 use dx_plan::resolve::wrapper_probe::{POISON, probe_wrapper};
 use dx_plan::resolve::{
-    Baseline, BaselineStore as _, Comparison, GraphTiming, ModuleInputCache, QueryRunner,
+    Baseline, BaselineStore as _, Comparison, GraphTiming, ModuleInputCache, QueryRunner, RcScope,
     RuleGraph, baseline_id, baseline_key, compare, exclude, head_state, package_group_digests,
     resolve, seed_repos,
 };
@@ -146,18 +146,20 @@ fn resolve_plan(
     });
     let previous = stored.as_ref().ok().and_then(Option::as_ref);
     let module_inputs = ModuleInputCache::new(workspace);
+    let verbs = probed_verbs(invocation);
     let mut head = head_state(
         workspace,
         query_runner,
         &invocation.bazel_startup_options,
         previous.map(|entry| &entry.1),
         &module_inputs,
+        RcScope::new(&invocation.bazel_options, verbs.contains(&"coverage")),
     );
     let probed = probe_wrapper(
         workspace,
         query_runner,
         &invocation.bazel_startup_options,
-        &probed_verbs(invocation),
+        &verbs,
     );
     if let (Ok(head), Some(probed)) = (head.as_mut(), probed.as_ref()) {
         head.rc.options.clone_from(&probed.options);

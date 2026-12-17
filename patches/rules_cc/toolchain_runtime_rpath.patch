@@ -1,0 +1,25 @@
+Upstream: none (not yet filed: rules_cc emits the rpath to the toolchain's dynamic runtime libraries relative to the binary's own bin directory, which misses them when the cc_toolchain is analyzed in another configuration, as the llvm toolchain_reset.patch does)
+
+diff --git a/cc/private/link/collect_solib_dirs.bzl b/cc/private/link/collect_solib_dirs.bzl
+--- a/cc/private/link/collect_solib_dirs.bzl
++++ b/cc/private/link/collect_solib_dirs.bzl
+@@ -376,9 +376,17 @@
+     uses_legacy_repository_layout = not cc_toolchain._is_sibling_repository_layout
+ 
+     # When -experimental_sibling_repository_layout is not enabled, the toolchain solib sits next to
+-    # the solib_<cpu> directory - so that it shares the same parents.
++    # the solib_<cpu> directory of the toolchain's configuration. Under runfiles it shares the
++    # parents of the binary's solib_<cpu> directory. When the toolchain is analyzed in another
++    # configuration than the binary, a binary staged as a symlink also needs the relative path from
++    # the binary to the toolchain's bin directory (cases 1, 3, 5a and 7a above).
+     if uses_legacy_repository_layout:
+-        return potential_solib_parents
++        toolchain_bin_exec_path = paths.dirname(toolchain_libraries_solib_dir)
++        if toolchain_bin_exec_path == output.root.path:
++            return potential_solib_parents
++        return potential_solib_parents + [
++            _get_relative(output.dirname, toolchain_bin_exec_path) + "/",
++        ]
+ 
+     # When -experimental_sibling_repository_layout is enabled, the toolchain solib is located in
+     # these 2 places:

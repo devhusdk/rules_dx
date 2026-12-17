@@ -5,6 +5,7 @@ exports_files([
     "module_map_path_mapping.patch",
     "msvc_action_tmp.patch",
     "proto_info_rules_dx.patch",
+    "toolchain_runtime_rpath.patch",
 ])
 
 real_source_target(

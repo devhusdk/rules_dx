@@ -59,6 +59,7 @@ A scope picks what to check. Pass a label such as `//pkg:target` (one Bazel targ
 - `--here` uses the current directory tree.
 - `--here` does not combine with scopes.
 - The format, lint and typecheck phases leave out `filegroup`, `genquery`, `genrule`, `starlark_doc_extract` and `test_suite` targets, which report no findings.
+- With a scope narrower than `//...`, dx fetches the tools of a language only when a target in scope takes a file of that language as a source. A file that a target lists only in `data`, such as a test fixture, does not count. Neither does a file that only a `filegroup` or a `genrule` in scope holds. When Bazel cannot load the scope, dx uses every file in the scope's packages instead.
 - The generate phase writes only the `BUILD` files of packages in scope. A file or `//pkg:target` is its own package. `//pkg/...` or a directory is the tree under it.
 - A file path that no target uses selects nothing for the format, lint and typecheck phases: each prints `no affected targets` and the command exits `0` if nothing else fails. Other files in the same scope are still checked.
 - A file selects the targets that use it. A target tagged `manual` that uses the file only through an aspect, such as a lint tool, is left out unless no other target uses the file.

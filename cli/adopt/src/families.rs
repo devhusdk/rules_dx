@@ -297,12 +297,26 @@ pub fn consumer_quality_marks(
         })
         .cloned()
         .collect();
+    quality_marks_of(root, &files)
+}
+
+#[inline]
+pub fn owned_quality_marks(root: &Path, owned: &[String]) -> Result<BTreeSet<String>, AdoptError> {
+    let owned: BTreeSet<&str> = owned.iter().map(String::as_str).collect();
+    let files: Vec<String> = source_files(root)
+        .into_iter()
+        .filter(|path| owned.contains(path.as_str()))
+        .collect();
+    quality_marks_of(root, &files)
+}
+
+fn quality_marks_of(root: &Path, files: &[String]) -> Result<BTreeSet<String>, AdoptError> {
     let module = fs::read_to_string(root.join("MODULE.bazel")).unwrap_or_default();
     let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
         detail: error.to_string(),
     })?;
-    let mut marks = project_quality_marks(&files, &module, config.as_ref())?;
-    marks.extend(content_marks_of(root, &files));
+    let mut marks = project_quality_marks(files, &module, config.as_ref())?;
+    marks.extend(content_marks_of(root, files));
     Ok(marks)
 }
 
@@ -956,6 +970,23 @@ mod tests {
                 subpackages,
                 "{scope:?}: {scoped_marks:?}"
             );
+        }
+    }
+
+    #[test]
+    fn owned_quality_marks_hold_only_the_owned_workspace_files() {
+        let dir = workspace(
+            &["app/lib.rs", "app/BUILD.bazel", "app/testdata/a.jl"],
+            false,
+        );
+        let owned = owned_quality_marks(
+            dir.path(),
+            &["app/lib.rs".to_owned(), "gone/b.go".to_owned()],
+        )
+        .expect("dx.toml");
+        assert!(owned.contains(".rs"), "{owned:?}");
+        for mark in [".bazel", ".jl", ".go"] {
+            assert!(!owned.contains(mark), "{mark}: {owned:?}");
         }
     }
 

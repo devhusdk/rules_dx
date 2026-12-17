@@ -37,7 +37,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 
 - Don't wait on upstream. Patch it here, or fetch the fixed rule set in rules_dx's own module extension. Then open an upstream issue and a small PR with a regression test that follows that repo's contributing guide. Link both from the rules_dx issue.
 - Bazel bugs get fixed in Bazel, never worked around with retries, sleeps, restarts, flag downgrades or tags. Put the fix on the `devhusdk/bazel` fork, cut `<version>-dxN`, and move `.bazelversion` to it.
-- Patches only shrink. Every patch's `Upstream:` line names the upstream issue or PR; `none` only for a rules_dx-only change. Bump to a release with the fix instead of patching, and delete the patch once the pinned release has it.
+- Patch whatever is needed. Every patch's `Upstream:` line names the upstream issue or PR; `none` only for a rules_dx-only change. Delete the patch once the pinned release has the fix.
 
 ## Workflow
 

@@ -35,6 +35,14 @@ filegroup(
 )
 
 filegroup(
+    name = "swift_target_inputs",
+    srcs = glob(
+        ["usr/lib/swift/**"],
+        exclude = ["usr/lib/swift/host/**"],
+    ),
+)
+
+filegroup(
     name = "linux_dynamic_runtime",
     srcs = glob(["usr/lib/swift/linux/*.so*"]),
 )
@@ -49,6 +57,30 @@ filegroup(
     ]),
 )
 """
+
+SWIFT_LINUX_TOOLS = [
+    "ld",
+    "llvm-cov",
+    "llvm-objdump",
+    "llvm-profdata",
+    "swift",
+    "swift-autolink-extract",
+    "swift-symbolgraph-extract",
+    "swiftc",
+]
+
+_TARGET_ONLY_DELETED = ["usr/bin", "usr/include", "usr/lib/swift/host", "usr/libexec", "usr/local", "usr/share"]
+
+_TARGET_LIB_DIRS = ["clang", "swift", "swift_static"]
+
+_TARGET_ONLY_STUBS = SWIFT_LINUX_TOOLS + ["swift-driver", "swift-format", "swift-frontend"]
+
+def swift_target_only_stub(tool, cell):
+    """Returns the script that stands in for one tool of a target-only repository and names why it cannot run."""
+    return "#!/bin/sh\necho '{tool}: the Swift toolchain of {cell} holds only its target runtime on a host of another cpu, so its tools are not fetched; run this action on a {cell} host.' >&2\nexit 1\n".format(
+        tool = tool,
+        cell = cell,
+    )
 
 SWIFT_HOST_LIBS = [
     "libbrotlicommon.so.1",
@@ -105,12 +137,22 @@ def _swift_linux_impl(repository_ctx):
         strip_prefix = prefix,
         canonical_id = "swift-linux-" + version + "-" + repository_ctx.attr.cell,
     )
-    if not repository_ctx.path("usr/bin/llvm-strip").exists:
+    target_only = repository_ctx.attr.target_only
+    if target_only:
+        for path in _TARGET_ONLY_DELETED:
+            repository_ctx.delete(path)
+        for entry in repository_ctx.path("usr/lib").readdir():
+            if entry.basename not in _TARGET_LIB_DIRS:
+                repository_ctx.delete(entry)
+        for tool in _TARGET_ONLY_STUBS:
+            repository_ctx.file("usr/bin/" + tool, swift_target_only_stub(tool, repository_ctx.attr.cell), executable = True)
+    elif not repository_ctx.path("usr/bin/llvm-strip").exists:
         repository_ctx.symlink("usr/bin/llvm-objcopy", "usr/bin/llvm-strip")
     host_libs = repository_ctx.path(repository_ctx.attr.libs.same_package_label("BUILD.bazel")).dirname.get_child("host_libs")
     for lib in SWIFT_HOST_LIBS:
         repository_ctx.copy(host_libs.get_child(lib), "usr/lib/swift/linux/" + lib, watch_src = "yes")
-        repository_ctx.symlink("usr/lib/swift/linux/" + lib, "usr/lib/" + lib)
+        if not target_only:
+            repository_ctx.symlink("usr/lib/swift/linux/" + lib, "usr/lib/" + lib)
     if not repository_ctx.path("usr/bin/ld").exists:
         repository_ctx.symlink("usr/bin/ld.lld", "usr/bin/ld")
     repository_ctx.file(".swift-version", version + "\n")
@@ -123,8 +165,9 @@ swift_linux_repo = repository_rule(
         "cell": attr.string(mandatory = True, values = ["linux_arm64", "linux_x86_64"]),
         "libs": attr.label(mandatory = True, doc = "A file of the libraries repository whose `host_libs` are copied in for the tools to load."),
         "sha256": attr.string(mandatory = True),
+        "target_only": attr.bool(doc = "Keeps only the runtime, modules and clang resources a build for this cell reads, for a Linux host of the other cpu that cannot run the cell's tools; each tool is a script that fails naming that cause."),
         "urls": attr.string_list(mandatory = True),
         "version": attr.string(mandatory = True),
     },
-    doc = "The sha256-pinned swift.org Ubuntu 22.04 toolchain, with the host libraries of its sysroot.",
+    doc = "The sha256-pinned swift.org Ubuntu 22.04 toolchain, with the host libraries of its sysroot; target-only on a Linux host of the other cpu.",
 )

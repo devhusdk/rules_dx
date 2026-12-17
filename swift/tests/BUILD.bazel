@@ -122,6 +122,7 @@ swift_windows_repo_test(
         env = {"LLVM_OBJDUMP": "$(rootpath @dx_swift_linux_%s//:usr/bin/llvm-objdump)" % cpu},
         tags = ["no-coverage"],
         target_compatible_with = platform_constraints(key),
+        visibility = ["//swift/tests/cross:__pkg__"],
         deps = ["//tools/testing:dx_testing"],
     )
     for key in [

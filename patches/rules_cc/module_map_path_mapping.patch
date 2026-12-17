@@ -1,0 +1,121 @@
+Upstream: none
+
+diff --git a/cc/private/compile/BUILD b/cc/private/compile/BUILD
+index c8e69b1..c50ef50 100644
+--- a/cc/private/compile/BUILD
++++ b/cc/private/compile/BUILD
+@@ -49,11 +49,14 @@ bzl_library(
+     name = "cc_compilation_helper",
+     srcs = ["cc_compilation_helper.bzl"],
+     deps = [
++        "//cc:action_names",
+         "//cc/common:cc_helper_internal",
+         "//cc/common:feature_names",
+         "//cc/common:semantics",
+         "//cc/private:cc_info",
+         "//cc/private:cc_internal",
++        "//cc/private/rules_impl:native_cc_common",
++        "@bazel_features//:features",
+         "@bazel_skylib//lib:paths",
+     ],
+ )
+diff --git a/cc/private/compile/cc_compilation_helper.bzl b/cc/private/compile/cc_compilation_helper.bzl
+index 0ef544b..cb7a00e 100644
+--- a/cc/private/compile/cc_compilation_helper.bzl
++++ b/cc/private/compile/cc_compilation_helper.bzl
+@@ -13,7 +13,9 @@
+ # limitations under the License.
+ """Compilation helper for C++ rules."""
+ 
++load("@bazel_features//:features.bzl", "bazel_features")
+ load("@bazel_skylib//lib:paths.bzl", "paths")
++load("//cc:action_names.bzl", "ACTION_NAMES")
+ load(
+     "//cc/common:cc_helper_internal.bzl",
+     "get_relative_path",
+@@ -24,6 +26,7 @@ load("//cc/common:feature_names.bzl", "feature_names")
+ load("//cc/common:semantics.bzl", "STRIP_INCLUDE_PREFIX_APPLIES_TO_TEXTUAL_HEADERS", "USE_EXEC_ROOT_FOR_VIRTUAL_INCLUDES_SYMLINKS")
+ load("//cc/private:cc_info.bzl", "create_compilation_context", "create_module_map", "get_module_map_name", "module_map_name_for_label")
+ load("//cc/private:cc_internal.bzl", _cc_internal = "cc_internal")
++load("//cc/private/rules_impl:native_cc_common.bzl", _cc_common_internal = "native_cc_common")
+ 
+ _VIRTUAL_INCLUDES_DIR = "_virtual_includes"
+ 
+@@ -355,6 +358,47 @@ def _module_map_struct_to_module_map_content(parameters, tree_expander):
+ 
+     return lines
+ 
++# The compiles of a target and of the targets that depend on it read its module map, which names
++# headers by the paths those compiles see. A path mapped module map names generated headers by
++# paths that only exist for path mapped compiles, so it is path mapped exactly when every compile
++# that can read it is.
++_MODULE_MAP_READING_ACTIONS = [
++    ACTION_NAMES.assemble,
++    ACTION_NAMES.preprocess_assemble,
++    ACTION_NAMES.c_compile,
++    ACTION_NAMES.cpp_compile,
++    ACTION_NAMES.objc_compile,
++    ACTION_NAMES.objcpp_compile,
++]
++
++# Toolchains often enable these actions without running them, so they only read module maps when
++# the feature that runs them is enabled.
++_MODULE_MAP_READING_ACTIONS_BY_FEATURE = {
++    feature_names.PARSE_HEADERS: [ACTION_NAMES.cpp_header_parsing],
++    feature_names.HEADER_MODULES: [ACTION_NAMES.cpp_module_compile],
++    feature_names.CPP_MODULES: [ACTION_NAMES.cpp20_module_compile, ACTION_NAMES.cpp_module_deps_scanning],
++}
++
++def _module_map_execution_requirements(feature_configuration):
++    action_names = list(_MODULE_MAP_READING_ACTIONS)
++    for feature, feature_action_names in _MODULE_MAP_READING_ACTIONS_BY_FEATURE.items():
++        if feature_configuration.is_enabled(feature):
++            action_names.extend(feature_action_names)
++    readers = [
++        action_name
++        for action_name in action_names
++        if _cc_common_internal.action_is_enabled(feature_configuration = feature_configuration, action_name = action_name)
++    ]
++    if readers and all([
++        "supports-path-mapping" in _cc_common_internal.get_execution_requirements(
++            feature_configuration = feature_configuration,
++            action_name = action_name,
++        )
++        for action_name in readers
++    ]):
++        return {"supports-path-mapping": ""}
++    return {}
++
+ def _create_module_map_action(
+         actions,
+         module_map,
+@@ -368,7 +412,8 @@ def _create_module_map_action(
+         compiled_module,
+         module_map_home_is_cwd,
+         generate_submodules,
+-        extern_dependencies):
++        extern_dependencies,
++        execution_requirements):
+     content = actions.args()
+     content.set_param_file_format("multiline")
+     segments_to_exec_path = module_map.file.path.count("/")
+@@ -404,7 +449,10 @@ def _create_module_map_action(
+     tree_artifacts += [h for h in public_textual_headers if h.is_directory]
+     content.add_all(tree_artifacts, map_each = lambda x: None, allow_closure = True)
+ 
+-    actions.write(module_map.file, content = content, is_executable = True, mnemonic = "CppModuleMap")
++    write_kwargs = {}
++    if execution_requirements and bazel_features.rules.write_action_has_execution_requirements:
++        write_kwargs["execution_requirements"] = execution_requirements
++    actions.write(module_map.file, content = content, is_executable = True, mnemonic = "CppModuleMap", **write_kwargs)
+ 
+ def _init_cc_compilation_context(
+         # DO NOT use ctx, this is a temporary placeholder
+@@ -608,6 +656,7 @@ def _init_cc_compilation_context(
+                 module_map_home_is_cwd = feature_configuration.is_enabled(feature_names.MODULE_MAP_HOME_CWD),
+                 generate_submodules = feature_configuration.is_enabled(feature_names.GENERATE_SUBMODULES),
+                 extern_dependencies = not feature_configuration.is_enabled(feature_names.MODULE_MAP_WITHOUT_EXTERN_MODULE),
++                execution_requirements = _module_map_execution_requirements(feature_configuration),
+             )
+ 
+         if generates_pic_header_module:

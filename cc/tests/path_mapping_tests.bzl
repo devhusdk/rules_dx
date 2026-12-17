@@ -13,10 +13,19 @@ _UNREAD_SETTING = str(Label(":path_mapping_unread"))
 
 _RUNTIME_LIBRARIES = [
     Label("@llvm-project//compiler-rt:builtins"),
+    Label("@llvm-project//libcxx:libcxx"),
+    Label("@llvm-project//libcxxabi:libcxxabi"),
     Label("@llvm-project//libunwind:libunwind"),
 ]
 
-_MAPPED_ACTIONS = [ACTION_NAMES.c_compile, ACTION_NAMES.cpp_compile, ACTION_NAMES.assemble, ACTION_NAMES.preprocess_assemble]
+_MAPPED_ACTIONS = [
+    ACTION_NAMES.c_compile,
+    ACTION_NAMES.cpp_compile,
+    ACTION_NAMES.assemble,
+    ACTION_NAMES.preprocess_assemble,
+    ACTION_NAMES.objc_compile,
+    ACTION_NAMES.objcpp_compile,
+]
 
 _UNMAPPED_ACTIONS = [
     ACTION_NAMES.cpp_header_parsing,
@@ -27,7 +36,6 @@ _UNMAPPED_ACTIONS = [
     ACTION_NAMES.cpp_module_compile,
     ACTION_NAMES.cpp_module_codegen,
     ACTION_NAMES.linkstamp_compile,
-    ACTION_NAMES.objcpp_compile,
     ACTION_NAMES.clif_match,
     ACTION_NAMES.validate_static_library,
 ]
@@ -74,7 +82,8 @@ def _runtime_compiles_impl(target, ctx):
             if action.mnemonic == "CppCompile":
                 outputs = action.outputs.to_list()
                 dotd = [f for f in outputs if f.extension == "d"]
-                compiles[outputs[0].short_path] = struct(action = action, dotd = dotd[0] if dotd else None)
+                module_maps = [f for f in action.inputs.to_list() if f.extension == "cppmap" and not f.is_source]
+                compiles[outputs[0].short_path] = struct(action = action, dotd = dotd[0] if dotd else None, module_maps = module_maps)
         library = struct(
             label = target.label,
             drivers = sorted({_driver(compile.action): None for compile in compiles.values()}.keys()),
@@ -129,20 +138,25 @@ def _mapped_compiles(libraries):
             compiles |= library.compiles
     return compiles
 
+def _link(ctx, which, path, target_file):
+    """Links target_file at path under a directory named which, so both configurations fit in one runfiles tree."""
+    link = ctx.actions.declare_file("%s/%s/%s" % (ctx.label.name, which, path.removeprefix("../")))
+    ctx.actions.symlink(output = link, target_file = target_file)
+    return link
+
 def _dependency_files(ctx, which, libraries):
-    """Links the dependency file of each mapped compile under a directory named which, so both configurations fit in one runfiles tree, and lists the links in a manifest."""
-    links = []
-    for output, compile in sorted(_mapped_compiles(libraries).items()):
-        if compile.dotd:
-            link = ctx.actions.declare_file("%s/%s/%s.d" % (ctx.label.name, which, output.removeprefix("../")))
-            ctx.actions.symlink(output = link, target_file = compile.dotd)
-            links.append(link)
+    """Links the dependency file and the generated module maps of each mapped compile under a directory named which, and lists the links in a manifest."""
+    compiles = sorted(_mapped_compiles(libraries).items())
+    links = [_link(ctx, which, output + ".d", compile.dotd) for output, compile in compiles if compile.dotd]
+    module_maps = {module_map.short_path: module_map for _, compile in compiles for module_map in compile.module_maps}
+    module_map_links = [_link(ctx, which, path, module_map) for path, module_map in sorted(module_maps.items())]
     manifest = ctx.actions.declare_file("%s/%s.json" % (ctx.label.name, which))
     ctx.actions.write(manifest, json.encode({
         "clang_cl_only": _clang_cl_only(libraries),
         "files": [link.short_path for link in links],
+        "module_maps": [link.short_path for link in module_map_links],
     }))
-    return manifest, depset(links + [manifest])
+    return manifest, depset(links + module_map_links + [manifest])
 
 def _runtime_pair_impl(ctx):
     first = _libraries(ctx.attr.runtimes)
@@ -223,7 +237,7 @@ _consumer_requirements = rule(
 
 def _consumer_unmapped_impl(env, target):
     for action, requirements in target[_RequirementsInfo].requirements.items():
-        asserts.false(env, _PATH_MAPPING in requirements, "consumer %s is path mapped, but module maps and rules that copy toolchain requirements name unmapped paths" % action)
+        asserts.false(env, _PATH_MAPPING in requirements, "consumer %s is path mapped, but rules that copy toolchain requirements name unmapped paths" % action)
 
 consumer_unmapped_test = target_test(
     _consumer_unmapped_impl,

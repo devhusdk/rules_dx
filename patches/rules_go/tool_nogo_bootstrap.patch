@@ -1,0 +1,47 @@
+Upstream: bazel-contrib/rules_go#2999
+--- a/go/private/nogo.bzl
++++ b/go/private/nogo.bzl
+@@ -39,9 +39,11 @@
+         """
+ INCLUDES = {includes}
+ EXCLUDES = {excludes}
++CONFIGURED = {configured}
+ """.format(
+             includes = _scope_list_repr(ctx.attr.includes),
+             excludes = _scope_list_repr(ctx.attr.excludes),
++            configured = Label(ctx.attr.nogo) != Label(DEFAULT_NOGO),
+         ),
+         executable = False,
+     )
+--- a/go/private/rules/BUILD.bazel
++++ b/go/private/rules/BUILD.bazel
+@@ -158,6 +158,7 @@
+         "//go/private:mode",
+         "//go/private:platforms",
+         "//go/private:providers",
++        "@io_bazel_rules_nogo//:scope.bzl",
+     ],
+ )
+ 
+--- a/go/private/rules/transition.bzl
++++ b/go/private/rules/transition.bzl
+@@ -17,6 +17,10 @@
+     "paths",
+ )
+ load(
++    "@io_bazel_rules_nogo//:scope.bzl",
++    NOGO_CONFIGURED = "CONFIGURED",
++)
++load(
+     "//go/private:mode.bzl",
+     "LINKMODES",
+ )
+@@ -236,7 +240,7 @@
+ 
+     # Keeps nogo from running on nogo's own dependencies, which would be a
+     # dependency cycle.
+-    new_settings["//go/private:bootstrap_nogo"] = True
++    new_settings["//go/private:bootstrap_nogo"] = NOGO_CONFIGURED
+     return new_settings
+ 
+ go_tool_transition = transition(

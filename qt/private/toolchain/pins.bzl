@@ -1,6 +1,5 @@
 """Pinned Qt SDK, runtime closure and extractor identities."""
 
-load("//cc/private/toolchain:pins.bzl", "GCC_RUNTIME_COPYING3")
 load("//core/private/pins:dx_qt.bzl", "DATA")
 load(":layout_linux.bzl", LINUX_LAYOUT = "LAYOUT")
 load(":layout_macos.bzl", MACOS_LAYOUT = "LAYOUT")
@@ -70,10 +69,8 @@ WINDOWS_FONT = struct(
     url = _PINS["archives"]["dejavu/dejavu-fonts-ttf-2.37.tar.bz2"]["urls"][0],
 )
 
-LICENSE_TEXTS = {
-    key: struct(sha256 = entry["sha256"], url = entry["urls"][0], canonical_id = "")
+QT_LICENSE_TEXTS = {
+    key: struct(sha256 = entry["sha256"], url = entry["urls"][0])
     for key, entry in _PINS["archives"].items()
     if not key.startswith("dejavu/")
-} | {
-    "qt/GPL-3.0-only.txt": struct(sha256 = GCC_RUNTIME_COPYING3["sha256"], url = GCC_RUNTIME_COPYING3["url"], canonical_id = GCC_RUNTIME_COPYING3["url"]),
 }

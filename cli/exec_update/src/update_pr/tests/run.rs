@@ -279,7 +279,7 @@ fn a_patched_module_drops_its_released_patches_and_renders_the_readme() {
         runs,
         [&vec![
             "run".to_owned(),
-            "//patches:update_readme".to_owned()
+            "//patches:update_generated".to_owned()
         ]]
     );
     assert!(

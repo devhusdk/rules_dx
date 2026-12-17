@@ -506,7 +506,7 @@ In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each
 - removes it from `exports_files` in the patch's `BUILD.bazel`;
 - removes its row from `patches/README.md`.
 
-Then dx runs `//patches:update_readme` for each pull request that bumps a patched module. When `//patches:upstream` fails, dx keeps every patch and the lookup fails.
+Then dx runs `//patches:update_generated` for each pull request that bumps a patched module. When `//patches:upstream` fails, dx keeps every patch and the lookup fails.
 
 After the sets, dx closes open `dx-update/<set>` pull requests on the base branch for whole sets this run covers but that have no updates left. It deletes the branch, comments `dx update: no updates left for this group.` and prints `closed #<n>`. Pull requests from forks are left alone.
 

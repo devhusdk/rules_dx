@@ -1,6 +1,5 @@
 load("@dx_crates//dx_process:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core:platform_key.bzl", "on_windows")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//rust/tests:defs_tests.bzl", "rust_test_srcs_split_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -94,16 +93,14 @@ rust_test(
         "//cli/host_env:dx_host_env",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys:dx_os_sys",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
-    ] + on_windows(
-        ["//cli/os_sys_core:dx_os_sys_core"],
-        [],
-    ),
+    ],
 )
 
 rust_test_srcs_split_tests(

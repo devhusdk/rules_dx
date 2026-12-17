@@ -157,40 +157,6 @@ const VERSION_CLEANUP: lifecycle::CleanupBudget = lifecycle::CleanupBudget::new(
     Duration::from_secs(1),
 );
 
-pub trait Fs {
-    #[inline]
-    fn broken_marker_hint(&self, dir: &Path) -> Option<String> {
-        let _: &Path = dir;
-        None
-    }
-    fn is_file(&self, path: &Path) -> bool;
-}
-
-#[derive(Debug, Clone, Copy)]
-#[non_exhaustive]
-pub struct RealFs;
-
-impl Fs for RealFs {
-    #[inline]
-    fn broken_marker_hint(&self, dir: &Path) -> Option<String> {
-        let marker = dir.join("MODULE.bazel");
-        if self.is_file(&marker) {
-            return None;
-        }
-        if fs::symlink_metadata(&marker).is_err() {
-            return None;
-        }
-        match fs::metadata(&marker) {
-            Ok(_) => Some("symlink target is not a regular file".to_owned()),
-            Err(err) => Some(err.to_string()),
-        }
-    }
-    #[inline]
-    fn is_file(&self, path: &Path) -> bool {
-        path.is_file()
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum DiscoverError {
@@ -494,8 +460,19 @@ impl PinnedVar {
     }
 }
 
-fn has_module(fs: &dyn Fs, dir: &Path) -> bool {
-    fs.is_file(&dir.join("MODULE.bazel"))
+fn has_module(dir: &Path) -> bool {
+    dir.join("MODULE.bazel").is_file()
+}
+
+fn broken_marker_hint(dir: &Path) -> Option<String> {
+    let marker = dir.join("MODULE.bazel");
+    if marker.is_file() || fs::symlink_metadata(&marker).is_err() {
+        return None;
+    }
+    match fs::metadata(&marker) {
+        Ok(_) => Some("symlink target is not a regular file".to_owned()),
+        Err(err) => Some(err.to_string()),
+    }
 }
 
 #[must_use]
@@ -557,17 +534,12 @@ pub fn resolve_override_effective(raw: &Path, base: &Path) -> (PathBuf, PathBuf)
     (effective, display)
 }
 
-#[inline]
-pub fn discover(
-    start: &Path,
-    override_dir: Option<&Path>,
-    fs: &dyn Fs,
-) -> Result<PathBuf, DiscoverError> {
+fn discover(start: &Path, override_dir: Option<&Path>) -> Result<PathBuf, DiscoverError> {
     if let Some(dir) = override_dir {
-        if has_module(fs, dir) {
+        if has_module(dir) {
             return Ok(dir.to_path_buf());
         }
-        if let Some(reason) = fs.broken_marker_hint(dir) {
+        if let Some(reason) = broken_marker_hint(dir) {
             return Err(DiscoverError::UnreadableOverride {
                 path: dir.to_path_buf(),
                 reason,
@@ -577,13 +549,17 @@ pub fn discover(
             path: dir.to_path_buf(),
         });
     }
+    search(start.ancestors())
+}
+
+fn search<'dir>(dirs: impl IntoIterator<Item = &'dir Path>) -> Result<PathBuf, DiscoverError> {
     let mut searched = Vec::new();
-    for dir in start.ancestors() {
+    for dir in dirs {
         searched.push(dir.to_path_buf());
-        if has_module(fs, dir) {
+        if has_module(dir) {
             return Ok(dir.to_path_buf());
         }
-        if let Some(reason) = fs.broken_marker_hint(dir) {
+        if let Some(reason) = broken_marker_hint(dir) {
             return Err(DiscoverError::UnreadableMarker {
                 path: dir.to_path_buf(),
                 reason,
@@ -597,13 +573,13 @@ pub fn discover(
 pub fn discover_real(start: &Path, override_dir: Option<&Path>) -> Result<PathBuf, DiscoverError> {
     let effective_start = canonicalize_or_keep(start);
     override_dir.map_or_else(
-        || match discover(&effective_start, None, &RealFs) {
+        || match discover(&effective_start, None) {
             Ok(workspace) => Ok(canonicalize_or_keep(&workspace)),
             Err(err) => Err(err),
         },
         |raw| {
             let (effective, display) = resolve_override_effective(raw, &effective_start);
-            match discover(&effective_start, Some(&effective), &RealFs) {
+            match discover(&effective_start, Some(&effective)) {
                 Ok(workspace) => Ok(workspace),
                 Err(DiscoverError::InvalidOverride { path: _original }) => {
                     Err(DiscoverError::InvalidOverride { path: display })

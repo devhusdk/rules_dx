@@ -1,36 +1,12 @@
 use super::*;
 use dx_host_env::home_with;
 
-use std::collections::{HashMap, HashSet};
 #[cfg(unix)]
 use std::fs::Permissions;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
 
 const ROOT: &str = if cfg!(windows) { "C:" } else { "" };
-
-struct FakeFs {
-    broken: HashMap<PathBuf, String>,
-    files: HashSet<PathBuf>,
-}
-
-impl FakeFs {
-    fn with_files(paths: &[&str]) -> Self {
-        Self {
-            broken: HashMap::new(),
-            files: paths.iter().map(PathBuf::from).collect(),
-        }
-    }
-}
-
-impl Fs for FakeFs {
-    fn broken_marker_hint(&self, dir: &Path) -> Option<String> {
-        self.broken.get(dir).cloned()
-    }
-    fn is_file(&self, path: &Path) -> bool {
-        self.files.contains(path)
-    }
-}
 
 struct FakeRunner {
     status: ChildStatus,
@@ -62,49 +38,56 @@ impl Runner for Plain {
 }
 
 #[test]
-fn discovers_module_at_start() {
-    let fs = FakeFs::with_files(&["/repo/MODULE.bazel"]);
-    let found = discover(Path::new("/repo/sub/dir"), None, &fs).expect("discover");
-    assert_eq!(found, PathBuf::from("/repo"));
-}
-
-#[test]
-fn discovers_module_at_start_itself() {
-    let fs = FakeFs::with_files(&["/repo/MODULE.bazel"]);
-    let found = discover(Path::new("/repo"), None, &fs).expect("discover");
-    assert_eq!(found, PathBuf::from("/repo"));
+fn discovers_the_module_at_the_start_or_an_ancestor() {
+    let scratch = dx_test_scratch::tempdir("dx-discover-ancestor-");
+    let root = scratch.path();
+    let nested = root.join("sub").join("dir");
+    fs::create_dir_all(&nested).expect("dirs");
+    fs::write(root.join("MODULE.bazel"), "").expect("marker");
+    for start in [nested.as_path(), root] {
+        assert_eq!(discover(start, None).expect("discover"), root);
+    }
 }
 
 #[test]
 fn override_with_module_wins() {
-    let fs = FakeFs::with_files(&["/other/MODULE.bazel"]);
-    let found = discover(Path::new("/repo/sub"), Some(Path::new("/other")), &fs).expect("override");
-    assert_eq!(found, PathBuf::from("/other"));
+    let scratch = dx_test_scratch::tempdir("dx-discover-override-");
+    let start = scratch.path().join("repo").join("sub");
+    let other = scratch.path().join("other");
+    fs::create_dir_all(&start).expect("start");
+    fs::create_dir_all(&other).expect("other");
+    fs::write(other.join("MODULE.bazel"), "").expect("marker");
+    assert_eq!(discover(&start, Some(&other)).expect("override"), other);
 }
 
 #[test]
 fn override_without_marker_fails() {
-    let fs = FakeFs::with_files(&[]);
-    let err = discover(Path::new("/repo"), Some(Path::new("/other")), &fs).expect_err("must fail");
+    let scratch = dx_test_scratch::tempdir("dx-discover-no-marker-");
+    let other = scratch.path().join("other");
+    fs::create_dir_all(&other).expect("other");
+    let err = discover(scratch.path(), Some(&other)).expect_err("must fail");
     assert_eq!(
         err,
         DiscoverError::InvalidOverride {
-            path: PathBuf::from("/other"),
+            path: other.clone()
         }
     );
     assert!(err.to_string().contains("--workspace"));
-    assert!(err.to_string().contains("/other"));
+    assert!(err.to_string().contains(&other.display().to_string()));
 }
 
 #[test]
 fn missing_module_lists_searched_and_suggests_override() {
-    let fs = FakeFs::with_files(&[]);
-    let err = discover(Path::new("/repo/sub"), None, &fs).expect_err("must fail");
-    assert!(
-        matches!(err, DiscoverError::NotFound { ref searched } if searched.contains(&PathBuf::from("/repo/sub")))
-    );
-    assert!(
-        matches!(err, DiscoverError::NotFound { ref searched } if searched.contains(&PathBuf::from("/repo")))
+    let scratch = dx_test_scratch::tempdir("dx-discover-missing-");
+    let repo = scratch.path().join("repo");
+    let sub = repo.join("sub");
+    fs::create_dir_all(&sub).expect("dirs");
+    let err = search([sub.as_path(), repo.as_path()]).expect_err("must fail");
+    assert_eq!(
+        err,
+        DiscoverError::NotFound {
+            searched: vec![sub, repo]
+        }
     );
     assert!(err.to_string().contains("--workspace"));
     assert!(err.to_string().contains("or run dx init here to start one"));
@@ -942,42 +925,6 @@ fn stdout_broken_pipe_maps_to_141() {
 }
 
 #[test]
-fn override_broken_marker_reports_unreadable() {
-    let mut fs = FakeFs::with_files(&[]);
-    drop(fs.broken.insert(
-        PathBuf::from("/other"),
-        "No such file or directory".to_owned(),
-    ));
-    let err = discover(Path::new("/repo"), Some(Path::new("/other")), &fs).expect_err("broken");
-    assert!(matches!(err,
-        DiscoverError::UnreadableOverride {
-            path: ref _path,
-            reason: ref _reason
-        }
-    ));
-    assert!(err.to_string().contains("workspace_unreadable"));
-    assert!(err.to_string().contains("/other"));
-    assert!(err.to_string().contains("No such file"));
-}
-
-#[test]
-fn ancestor_broken_marker_reports_unreadable() {
-    let mut fs = FakeFs::with_files(&[]);
-    drop(fs.broken.insert(
-        PathBuf::from("/repo"),
-        "No such file or directory".to_owned(),
-    ));
-    let err = discover(Path::new("/repo/sub"), None, &fs).expect_err("broken ancestor");
-    assert!(matches!(err,
-        DiscoverError::UnreadableMarker {
-            path: ref _path,
-            reason: ref _reason
-        }
-    ));
-    assert!(err.to_string().contains("workspace_unreadable"));
-}
-
-#[test]
 fn expand_tilde_uses_home_and_leaves_user() {
     let home = || Some(OsString::from("/home/me"));
     assert_eq!(
@@ -1105,36 +1052,24 @@ fn real_fs_symlinked_root_canonicalizes() {
     scratch.close().expect("cleanup");
 }
 
-#[cfg(unix)]
 #[test]
-fn real_fs_broken_marker_carries_io_hint() {
+fn real_fs_dangling_marker_reports_unreadable() {
     let scratch = dx_test_scratch::tempdir("dx-workspace-broken-");
     let root = scratch.path().to_path_buf();
-    fs::create_dir_all(&root).expect("dirs");
-    let missing = root.join("missing-target");
     let marker = root.join("MODULE.bazel");
-    link(&missing, &marker).expect("broken link");
+    dx_os_sys_core::fs::link_dir(&root.join("missing-target"), &marker).expect("dangling link");
     let err = discover_real(&root, Some(root.as_path())).expect_err("broken override");
     assert!(
-        matches!(err,
-            DiscoverError::UnreadableOverride {
-                path: ref _path,
-                reason: ref _reason
-            }
-        ),
+        matches!(err, DiscoverError::UnreadableOverride { ref path, .. } if *path == root),
         "got {err:?}"
     );
     assert!(err.to_string().contains("workspace_unreadable"));
     let ancestor_err = discover_real(&root.join("sub"), None).expect_err("broken ancestor");
     assert!(
-        matches!(ancestor_err,
-            DiscoverError::UnreadableMarker {
-                path: ref _path,
-                reason: ref _reason
-            }
-        ),
+        matches!(ancestor_err, DiscoverError::UnreadableMarker { ref path, .. } if *path == root),
         "got {ancestor_err:?}"
     );
+    assert!(ancestor_err.to_string().contains("workspace_unreadable"));
     scratch.close().expect("cleanup");
 }
 
@@ -1456,33 +1391,19 @@ fn runner_defaults_know_no_tools() {
 }
 
 #[test]
-fn the_default_marker_hint_is_none() {
-    struct Bare;
-    impl Fs for Bare {
-        fn broken_marker_hint(&self, _: &Path) -> Option<String> {
-            None
-        }
-        fn is_file(&self, _: &Path) -> bool {
-            false
-        }
-    }
-    assert_eq!(Bare.broken_marker_hint(Path::new("/")), None);
-}
-
-#[test]
 fn real_marker_hint_reports_only_a_broken_marker() {
     let scratch = dx_test_scratch::tempdir("dx-marker-hint-");
     let root = scratch.path();
-    assert_eq!(RealFs.broken_marker_hint(root), None);
+    assert_eq!(broken_marker_hint(root), None);
     let plain = scratch.path().join("plain");
     fs::create_dir_all(&plain).expect("plain");
     fs::write(plain.join("MODULE.bazel"), "").expect("marker");
-    assert_eq!(RealFs.broken_marker_hint(&plain), None);
+    assert_eq!(broken_marker_hint(&plain), None);
     let target = root.join("target-dir");
     fs::create_dir_all(&target).expect("target");
     link(&target, &root.join("MODULE.bazel")).expect("link");
     assert_eq!(
-        RealFs.broken_marker_hint(root).as_deref(),
+        broken_marker_hint(root).as_deref(),
         Some("symlink target is not a regular file")
     );
 }

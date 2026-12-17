@@ -469,11 +469,9 @@ impl Inputs {
     }
 
     fn digests(&self, dir: &Path) -> Result<BTreeMap<String, String>, Error> {
-        let mut digests = BTreeMap::new();
-        for name in self.copied() {
-            drop(digests.insert(name.clone(), dx_digest::sha256_hex(&read(&dir.join(name))?)));
-        }
-        Ok(digests)
+        let names: BTreeSet<&String> = self.copied().collect();
+        let paths: Vec<PathBuf> = names.into_iter().map(|name| dir.join(name)).collect();
+        check::digests(&paths)
     }
     fn of(spec: &Spec, sources: &[String], dir: &Path) -> Result<Self, Error> {
         let names = file_names(dir)?;

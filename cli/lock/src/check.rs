@@ -86,7 +86,7 @@ fn read(path: &Path) -> Result<Vec<u8>, Error> {
     fs::read(path).map_err(|error| Error::new(format!("{}: {error}", path.display())))
 }
 
-fn digests(inputs: &[PathBuf]) -> Result<BTreeMap<String, String>, Error> {
+pub(crate) fn digests(inputs: &[PathBuf]) -> Result<BTreeMap<String, String>, Error> {
     let mut found = BTreeMap::new();
     for path in inputs {
         let name = path

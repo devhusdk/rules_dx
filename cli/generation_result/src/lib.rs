@@ -28,8 +28,6 @@ pub enum Error {
     CheckOutcome { path: String },
     #[error("complete scope at scope[{index}] with errors: failed runs have incomplete scopes")]
     CompleteScopeWithErrors { index: usize },
-    #[error("cannot decode generation result: {0}")]
-    Decode(String),
     #[error("digest mismatch for {path:?}: original digest does not match content")]
     DigestMismatch { path: String },
     #[error("duplicate ancestor_owned at index {index}")]
@@ -476,18 +474,6 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
     validate_ancestor_owned(&manifest.ancestor_owned)
 }
 
-#[inline]
-pub fn encode_validated(manifest: &GenerationManifest) -> Result<Vec<u8>, Error> {
-    use dx_path::proto_validate;
-    proto_validate::encode_with_validation(manifest, validate)
-}
-
-#[inline]
-pub fn decode_validated(bytes: &[u8]) -> Result<GenerationManifest, Error> {
-    use dx_path::proto_validate;
-    proto_validate::decode_with_validation(bytes, validate, Error::Decode)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -668,26 +654,6 @@ mod tests {
         let mut emptied = failed(Mode::Default);
         emptied.errors[1].package = Some(String::new());
         assert_eq!(validate(&emptied), Ok(()));
-    }
-
-    #[test]
-    fn digest_and_roundtrip() {
-        let expected = [
-            0xaf, 0x13, 0x49, 0xb9, 0xf5, 0xf9, 0xa1, 0xa6, 0xa0, 0x40, 0x4d, 0xea, 0x36, 0xdc,
-            0xc9, 0x49, 0x9b, 0xcb, 0x25, 0xc9, 0xad, 0xc1, 0x12, 0xb7, 0xcc, 0x9a, 0x93, 0xca,
-            0xe4, 0x1f, 0x32, 0x62,
-        ];
-        assert_eq!(dx_digest::blake3(b""), expected);
-        let manifest = sample(Mode::Default);
-        let bytes = encode_validated(&manifest).unwrap();
-        assert_eq!(decode_validated(&bytes).unwrap(), manifest);
-        let mut unknown = bytes;
-        unknown.extend_from_slice(&[0xa0, 0x06, 0x07]);
-        assert_eq!(decode_validated(&unknown).unwrap(), manifest);
-        assert!(matches!(
-            decode_validated(&[0xff; 5]),
-            Err(Error::Decode(_))
-        ));
     }
 
     #[test]

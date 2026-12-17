@@ -1,4 +1,4 @@
-Upstream: none (no hermetic-llvm pull request yet: the draft stacks on hermeticbuild/hermetic-llvm#1000, and this patch targets the rules_dx form of with_cfg_runtimes_common.bzl and loads the reset table from the rules_dx root module)
+Upstream: none (rules_dx only: upstream the reset table holds only command-line options, which the toolchain keeps, so all of the saving comes from rules_dx settings loaded from the rules_dx root module, and hermetic-llvm declined an API for outside settings in hermeticbuild/hermetic-llvm#895; drop when Bazel lets a toolchain edge declare a transition)
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 index 29493bc..d4bf812 100644
@@ -15,11 +15,11 @@ index 29493bc..d4bf812 100644
  # Exercise these backends here without building them into every
 diff --git a/tests/toolchain_reset/BUILD.bazel b/tests/toolchain_reset/BUILD.bazel
 new file mode 100644
-index 0000000..13e12d2
+index 0000000..8c9a669
 --- /dev/null
 +++ b/tests/toolchain_reset/BUILD.bazel
-@@ -0,0 +1,15 @@
-+load(":toolchain_reset_test.bzl", "toolchain_probe", "toolchain_reset_test", "toolchain_roots")
+@@ -0,0 +1,18 @@
++load(":toolchain_reset_test.bzl", "toolchain_exec_tests", "toolchain_probe", "toolchain_reset_test", "toolchain_roots")
 +
 +toolchain_probe(name = "probe")
 +
@@ -32,14 +32,17 @@ index 0000000..13e12d2
 +
 +toolchain_reset_test(
 +    name = "toolchain_reset_test",
++    size = "small",
 +    target_under_test = ":roots",
 +)
++
++toolchain_exec_tests(name = "toolchain_exec_test")
 diff --git a/tests/toolchain_reset/toolchain_reset_test.bzl b/tests/toolchain_reset/toolchain_reset_test.bzl
 new file mode 100644
-index 0000000..1b326fb
+index 0000000..1a27d5b
 --- /dev/null
 +++ b/tests/toolchain_reset/toolchain_reset_test.bzl
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,168 @@
 +"""Tests that settings the cc toolchain does not read leave it in one configuration."""
 +
 +load("@@//config:runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "transition_settings")
@@ -47,18 +50,23 @@ index 0000000..1b326fb
 +load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 +
 +ToolchainProbeInfo = provider(
-+    doc = "Make variables and generated file roots of the resolved cc toolchain.",
-+    fields = ["cc", "roots"],
++    doc = "Make variables, generated file roots and tool repositories of the resolved cc toolchain.",
++    fields = ["cc", "roots", "tools"],
 +)
 +
 +def _toolchain_probe_impl(ctx):
-+    cc_toolchain = find_cc_toolchain(ctx)
++    files = find_cc_toolchain(ctx).all_files.to_list()
 +    return [ToolchainProbeInfo(
 +        cc = ctx.var.get("CC"),
 +        roots = sorted({
 +            file.root.path: None
-+            for file in cc_toolchain.all_files.to_list()
++            for file in files
 +            if not file.is_source
++        }.keys()),
++        tools = sorted({
++            file.owner.repo_name.rpartition("+")[2]: None
++            for file in files
++            if "llvm-toolchain-minimal-" in file.owner.repo_name
 +        }.keys()),
 +    )]
 +
@@ -125,6 +133,84 @@ index 0000000..1b326fb
 +    return analysistest.end(env)
 +
 +toolchain_reset_test = analysistest.make(_toolchain_reset_test_impl)
++
++_EXEC_PLATFORMS = "//command_line_option:extra_execution_platforms"
++
++_EXEC_CASES = [
++    struct(
++        cpu = "aarch64",
++        exec_platforms = ["linux_x86_64", "linux_aarch64"],
++        tools = "llvm-toolchain-minimal-linux-arm64",
++    ),
++    struct(
++        cpu = "x86_64",
++        exec_platforms = ["linux_aarch64", "linux_x86_64"],
++        tools = "llvm-toolchain-minimal-linux-amd64",
++    ),
++]
++
++def _exec_platforms_impl(_settings, attr):
++    return {_EXEC_PLATFORMS: attr.exec_platforms}
++
++_exec_platforms_transition = transition(
++    implementation = _exec_platforms_impl,
++    inputs = [],
++    outputs = [_EXEC_PLATFORMS],
++)
++
++def _toolchain_exec_impl(ctx):
++    return [ctx.attr.probe[0][ToolchainProbeInfo]]
++
++_toolchain_exec = rule(
++    implementation = _toolchain_exec_impl,
++    attrs = {
++        "exec_platforms": attr.string_list(mandatory = True),
++        "probe": attr.label(cfg = _exec_platforms_transition, providers = [ToolchainProbeInfo]),
++    },
++)
++
++def _toolchain_exec_test_impl(ctx):
++    env = analysistest.begin(ctx)
++    probe = analysistest.target_under_test(env)[ToolchainProbeInfo]
++    asserts.equals(env, [ctx.attr.tools], probe.tools)
++    return analysistest.end(env)
++
++_toolchain_exec_test = analysistest.make(
++    _toolchain_exec_test_impl,
++    attrs = {"tools": attr.string(mandatory = True)},
++)
++
++def toolchain_exec_tests(name):
++    """Declares a test per execution platform that the forwarded cc toolchain carries the tools of that platform.
++
++    Each consumer can only run on the last of its execution platforms, so a forwarder
++    that resolved its toolchain on the first one would carry the wrong tools.
++
++    Args:
++        name: Name of the test suite.
++    """
++    tests = []
++    for case in _EXEC_CASES:
++        probe = "%s_%s_probe" % (name, case.cpu)
++        toolchain_probe(
++            name = probe,
++            exec_compatible_with = ["@platforms//cpu:" + case.cpu],
++            tags = ["manual"],
++        )
++        _toolchain_exec(
++            name = probe + "_exec",
++            exec_platforms = [str(Label("//platforms:" + platform)) for platform in case.exec_platforms],
++            probe = ":" + probe,
++            tags = ["manual"],
++        )
++        _toolchain_exec_test(
++            name = "%s_%s" % (name, case.cpu),
++            size = "small",
++            target_under_test = ":%s_exec" % probe,
++            tools = case.tools,
++        )
++        tests.append(":%s_%s" % (name, case.cpu))
++    native.test_suite(name = name, tests = tests)
 diff --git a/toolchain/cc_toolchain_reset.bzl b/toolchain/cc_toolchain_reset.bzl
 new file mode 100644
 index 0000000..657fe24

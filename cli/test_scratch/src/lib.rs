@@ -140,6 +140,36 @@ pub fn write_settled(root: &Path, rel: &str, text: &str) -> Result<(), String> {
         .map_err(|err| format!("test scratch ages {}: {err}", full.display()))
 }
 
+#[inline]
+pub fn settle_tree(root: &Path) -> Result<(), String> {
+    let past = SystemTime::now()
+        .checked_sub(Duration::from_secs(3600))
+        .ok_or("test scratch has no time an hour ago")?;
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        let entries = fs::read_dir(&dir)
+            .map_err(|err| format!("test scratch lists {}: {err}", dir.display()))?;
+        for entry in entries {
+            let path = entry
+                .map_err(|err| format!("test scratch lists {}: {err}", dir.display()))?
+                .path();
+            let kind = fs::symlink_metadata(&path)
+                .map_err(|err| format!("test scratch reads {}: {err}", path.display()))?
+                .file_type();
+            if kind.is_dir() {
+                dirs.push(path);
+            } else if kind.is_file() {
+                fs::File::options()
+                    .write(true)
+                    .open(&path)
+                    .and_then(|file| file.set_modified(past))
+                    .map_err(|err| format!("test scratch ages {}: {err}", path.display()))?;
+            }
+        }
+    }
+    Ok(())
+}
+
 #[must_use]
 #[track_caller]
 #[inline]
@@ -245,6 +275,25 @@ mod tests {
             !bounded.contains(':'),
             "separators are sanitized: {bounded}"
         );
+    }
+
+    #[test]
+    fn settle_tree_ages_every_file_but_not_what_a_link_points_at() {
+        let dir = scratch("dx-test-scratch-settle-").unwrap();
+        let outside = scratch("dx-test-scratch-settle-out-").unwrap();
+        write_file(dir.path(), "a/b/c.txt", "c");
+        write_file(dir.path(), "top.txt", "t");
+        write_file(outside.path(), "kept.txt", "k");
+        directory_link(outside.path(), &dir.path().join("linked")).unwrap();
+        settle_tree(dir.path()).unwrap();
+        let age = |path: &Path| {
+            SystemTime::now()
+                .duration_since(fs::metadata(path).unwrap().modified().unwrap())
+                .unwrap()
+        };
+        assert!(age(&dir.path().join("a/b/c.txt")) >= Duration::from_secs(3000));
+        assert!(age(&dir.path().join("top.txt")) >= Duration::from_secs(3000));
+        assert!(age(&outside.path().join("kept.txt")) < Duration::from_secs(3000));
     }
 
     #[test]

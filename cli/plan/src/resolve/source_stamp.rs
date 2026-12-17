@@ -1,45 +1,17 @@
 use core::fmt::Write as _;
 use core::time::Duration;
-use std::collections::HashMap;
+use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::SystemTime;
 
 use super::git::common_git_dir;
-use super::rust_facts::comment_free_digest;
-use super::workspace_walk::{Walked, head_text, par_map, stamp_of, walk};
+use super::workspace_walk::{Bounds, Head, Walked, head_text, par_map, walk};
 use dx_path::state;
 use dx_tree_digest::digest_table;
-
-const RACY: &str = "racy";
-
-#[derive(Debug)]
-struct Entry {
-    facts: Option<String>,
-    stamp: String,
-}
-
-#[derive(Debug)]
-struct Stored {
-    body: String,
-    current: bool,
-    entries: HashMap<String, Entry>,
-}
-
-#[derive(Debug)]
-struct Tracked {
-    facts: Option<String>,
-    racy: bool,
-    rel: String,
-    stamp: String,
-}
-
-impl Tracked {
-    fn recorded(&self) -> &str {
-        if self.racy { RACY } else { &self.stamp }
-    }
-}
+use dx_tree_digest::stamp_key::Host;
 
 #[derive(Debug)]
 pub struct SourceStamp {
@@ -49,9 +21,7 @@ pub struct SourceStamp {
     key: Option<String>,
     path: PathBuf,
     racy: bool,
-    rust: Vec<Tracked>,
-    // The stamp file as read once in `new`; `read` checks it without reading it again.
-    stored: Option<Stored>,
+    stored: Option<Vec<u8>>,
     workspace: PathBuf,
 }
 
@@ -74,13 +44,16 @@ impl SourceStamp {
             .as_deref()
     }
 
-    fn facts_of(&self, rel: &str) -> Option<String> {
-        comment_free_digest(&fs::read(self.workspace.join(rel)).ok()?)
-    }
-
     #[inline]
     #[must_use]
-    pub fn new(workspace: &Path, file: &str, argv: &[String], startup: &[String]) -> Self {
+    pub fn new(
+        workspace: &Path,
+        file: &str,
+        argv: &[String],
+        startup: &[String],
+        options: &[String],
+        vars: Vec<(OsString, OsString)>,
+    ) -> Self {
         let path = state::local_dir(workspace).join(file);
         let mut stamp = Self {
             content: OnceLock::new(),
@@ -89,52 +62,40 @@ impl SourceStamp {
             key: None,
             path,
             racy: false,
-            rust: Vec::new(),
             stored: None,
             workspace: workspace.to_path_buf(),
         };
-        let Some(Walked { files, inputs }) = walk(workspace) else {
+        let (Some(Walked { files, inputs }), Some(bounds)) =
+            (walk(workspace), Bounds::new(workspace))
+        else {
             return stamp;
         };
-        let Some(mut text) = head_text(argv, workspace, startup, &inputs) else {
+        let host = Host::new(vars, env::current_exe().ok());
+        let Some(Head {
+            racy: head_racy,
+            mut text,
+        }) = head_text(argv, workspace, &bounds, startup, options, &inputs, &host)
+        else {
             return stamp;
         };
+        stamp.racy = head_racy;
         stamp.head.clone_from(&text);
         stamp.files = files.iter().filter(|rel| *rel != ".git").cloned().collect();
-        let (rust, other): (Vec<&String>, Vec<&String>) =
-            files.iter().partition(|rel| is_rust(rel));
-        let other_stamps = par_map(&other, |rel| stamp_of(&workspace.join(rel.as_str())));
-        for (rel, (other_stamp, racy)) in other.iter().zip(other_stamps) {
+        let stamps = par_map(&files, |rel| bounds.stamp(&workspace.join(rel.as_str())));
+        for (rel, (now, racy)) in files.iter().zip(stamps) {
             stamp.racy |= racy;
-            if writeln!(text, "- {rel} {other_stamp}").is_err() {
-                return stamp;
-            }
-        }
-        for rel in &rust {
-            if writeln!(text, "- {rel}").is_err() {
+            if writeln!(text, "- {rel} {now}").is_err() {
                 return stamp;
             }
         }
         let key = dx_digest::sha256_hex(text.as_bytes());
-        let stored = fs::read_to_string(&stamp.path)
-            .ok()
-            .and_then(|stored_text| parse(&stored_text, &key));
-        stamp.rust = par_map(&rust, |rel| {
-            let (now, racy) = stamp_of(&workspace.join(rel.as_str()));
-            let known = stored
-                .as_ref()
-                .and_then(|found| found.entries.get(rel.as_str()))
-                .filter(|entry| !racy && entry.stamp == now);
-            let facts = known.map_or_else(|| stamp.facts_of(rel), |entry| entry.facts.clone());
-            Tracked {
-                facts,
-                racy,
-                rel: (*rel).clone(),
-                stamp: now,
-            }
+        stamp.stored = fs::read(&stamp.path).ok().and_then(|stored| {
+            stored
+                .strip_prefix(key.as_bytes())?
+                .strip_prefix(b"\n")
+                .map(<[u8]>::to_vec)
         });
         stamp.key = Some(key);
-        stamp.stored = stored;
         stamp
     }
 
@@ -151,26 +112,7 @@ impl SourceStamp {
     #[inline]
     #[must_use]
     pub fn read(&self) -> Option<Vec<u8>> {
-        self.read_local().or_else(|| self.read_shared())
-    }
-
-    fn read_local(&self) -> Option<Vec<u8>> {
-        let key = self.key.as_deref()?;
-        let stored = self.stored.as_ref().filter(|found| found.current)?;
-        let mut moved = false;
-        for file in &self.rust {
-            let known = stored.entries.get(&file.rel)?;
-            if known.stamp != file.stamp {
-                if file.facts.is_none() || known.facts != file.facts {
-                    return None;
-                }
-                moved = true;
-            }
-        }
-        if moved {
-            self.store(key, &stored.body);
-        }
-        Some(stored.body.as_bytes().to_vec())
+        self.stored.clone().or_else(|| self.read_shared())
     }
 
     fn read_shared(&self) -> Option<Vec<u8>> {
@@ -198,27 +140,6 @@ impl SourceStamp {
         Some(self.shared_dir()?.join(self.content_key()?))
     }
 
-    fn store(&self, key: &str, body: &str) {
-        if self.racy {
-            return;
-        }
-        let mut content = format!("{key}\n");
-        for file in &self.rust {
-            let facts = file.facts.as_deref().unwrap_or_default();
-            if writeln!(content, "{}\t{}\t{facts}", file.rel, file.recorded()).is_err() {
-                return;
-            }
-        }
-        content.push('\n');
-        content.push_str(body);
-        let written = self
-            .path
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| dx_atomic_fs::write_atomic(&self.path, content.as_bytes()));
-        drop(written);
-    }
-
     #[inline]
     pub fn write(&self, body: &[u8]) {
         self.write_local(body);
@@ -226,9 +147,17 @@ impl SourceStamp {
     }
 
     fn write_local(&self, body: &[u8]) {
-        if let Some(key) = self.key.as_deref() {
-            self.store(key, &String::from_utf8_lossy(body));
-        }
+        let Some(key) = self.key.as_deref().filter(|_| !self.racy) else {
+            return;
+        };
+        let mut content = format!("{key}\n").into_bytes();
+        content.extend_from_slice(body);
+        let written = self
+            .path
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| dx_atomic_fs::write_atomic(&self.path, &content));
+        drop(written);
     }
 }
 
@@ -248,36 +177,6 @@ fn prune(dir: &Path, keep: &Path) {
             drop(fs::remove_file(entry.path()));
         }
     }
-}
-
-fn is_rust(rel: &str) -> bool {
-    Path::new(rel)
-        .extension()
-        .is_some_and(|extension| extension == "rs")
-        && !rel.contains(['\t', '\n'])
-}
-
-fn parse(text: &str, key: &str) -> Option<Stored> {
-    let (head, rest) = text.split_once('\n')?;
-    let (manifest, body) = match rest.strip_prefix('\n') {
-        Some(body) => ("", body),
-        None => rest.split_once("\n\n")?,
-    };
-    let mut entries = HashMap::new();
-    for line in manifest.lines().filter(|line| !line.is_empty()) {
-        let mut parts = line.split('\t');
-        let (rel, stamp, facts) = (parts.next()?, parts.next()?, parts.next()?);
-        let entry = Entry {
-            facts: (!facts.is_empty()).then(|| facts.to_owned()),
-            stamp: stamp.to_owned(),
-        };
-        let _unused = entries.insert(rel.to_owned(), entry);
-    }
-    Some(Stored {
-        body: body.to_owned(),
-        current: head == key,
-        entries,
-    })
 }
 
 #[cfg(test)]
@@ -303,7 +202,7 @@ mod tests {
     }
 
     fn stamp(root: &Path) -> SourceStamp {
-        SourceStamp::new(root, "stamp", &strings(&["generate"]), &[])
+        SourceStamp::new(root, "stamp", &strings(&["generate"]), &[], &[], Vec::new())
     }
 
     fn write_at(root: &Path, rel: &str, text: &str, at: SystemTime) {
@@ -336,6 +235,7 @@ mod tests {
             ("user.bazelrc", "build --jobs=3\n"),
             (".bazelversion", "9.4.0\n"),
             ("pkg/lib.rs", "use serde::Deserialize;\nfn f() {}\n"),
+            ("pkg/lib.rs", "// c\nuse serde::Deserialize;\nfn f() {}\n"),
             ("pkg/new.rs", "fn g() {}\n"),
             ("pkg/new.py", "y = 1\n"),
         ] {
@@ -343,7 +243,7 @@ mod tests {
             assert_eq!(stamp(root).read(), None, "{rel} invalidates");
             settled(root);
         }
-        let other = SourceStamp::new(root, "stamp", &strings(&["other"]), &[]);
+        let other = SourceStamp::new(root, "stamp", &strings(&["other"]), &[], &[], Vec::new());
         assert_eq!(other.read(), None, "the request is part of the key");
     }
 
@@ -378,31 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn a_racy_rust_file_is_recorded_with_the_facts_read_before_the_run() {
-        let scratch = workspace();
-        let root = scratch.path();
-        write_at(
-            root,
-            "pkg/lib.rs",
-            "use serde::Serialize;\nfn f() {}\n",
-            future(),
-        );
-        settled(root);
-        let recorded = fs::read_to_string(root.join(".dx/local/stamp")).unwrap();
-        assert!(recorded.contains("\tracy\t"), "{recorded}");
-        let before_run = stamp(root);
-        write_at(
-            root,
-            "pkg/lib.rs",
-            "use serde::Serialize;\nfn g() {}\n",
-            future(),
-        );
-        before_run.write(b"clean\n");
-        assert_eq!(stamp(root).read(), None, "an edit during the run");
-    }
-
-    #[test]
-    fn a_deleted_rust_file_invalidates() {
+    fn a_deleted_file_invalidates() {
         let scratch = workspace();
         let root = scratch.path();
         settled(root);
@@ -411,92 +287,26 @@ mod tests {
     }
 
     #[test]
-    fn a_comment_edit_keeps_the_stamp_and_settles() {
-        let scratch = workspace();
-        let root = scratch.path();
-        settled(root);
-        for text in [
-            "use serde::Serialize;\nfn f() {} // one\n",
-            "// head\nuse serde::Serialize;\n/* two */\nfn f() {}\n",
-            "use serde::Serialize;\nfn f() {}\n",
-        ] {
-            write(root, "pkg/lib.rs", text).unwrap();
-            assert_eq!(
-                stamp(root).read().as_deref(),
-                Some(&b"clean\n"[..]),
-                "{text}"
-            );
-        }
-        write(root, "pkg/lib.rs", "use serde::Deserialize;\nfn f() {}\n").unwrap();
-        assert_eq!(stamp(root).read(), None, "a code edit after comment edits");
-    }
-
-    #[test]
     fn a_nested_stamp_shares_under_its_own_name() {
         let source = workspace();
         let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
-        let nested = |root: &Path| SourceStamp::new(root, "group/one", &strings(&["lint"]), &[]);
+        let nested = |root: &Path| {
+            SourceStamp::new(root, "group/one", &strings(&["lint"]), &[], &[], Vec::new())
+        };
         nested(&first).write(b"clean\n");
         assert!(scratch.path().join(".git/dx/group/one").is_dir());
         let second = worktree(scratch.path(), "two", source.path());
         assert_eq!(nested(&second).read().as_deref(), Some(&b"clean\n"[..]));
-        let other = SourceStamp::new(&second, "group/two", &strings(&["lint"]), &[]);
+        let other = SourceStamp::new(
+            &second,
+            "group/two",
+            &strings(&["lint"]),
+            &[],
+            &[],
+            Vec::new(),
+        );
         assert_eq!(other.read(), None);
-    }
-
-    #[test]
-    fn a_comment_edit_is_remembered_across_reads() {
-        let scratch = workspace();
-        let root = scratch.path();
-        settled(root);
-        let settled_at = SystemTime::now()
-            .checked_sub(Duration::from_hours(1))
-            .unwrap();
-        write_at(
-            root,
-            "pkg/lib.rs",
-            "// c\nuse serde::Serialize;\nfn f() {}\n",
-            settled_at,
-        );
-        let first = stamp(root).read();
-        assert!(first.is_some());
-        let recorded = fs::read_to_string(root.join(".dx/local/stamp")).unwrap();
-        assert!(
-            recorded.contains(&stamp_of(&root.join("pkg/lib.rs")).0),
-            "{recorded}"
-        );
-        assert_eq!(stamp(root).read(), first);
-    }
-
-    #[test]
-    fn digests_survive_a_change_of_key() {
-        let scratch = workspace();
-        let root = scratch.path();
-        settled(root);
-        write(root, "pkg/new.py", "y = 1\n").unwrap();
-        assert_eq!(stamp(root).read(), None);
-        stamp(root).write(b"clean\n");
-        write(
-            root,
-            "pkg/lib.rs",
-            "// c\nuse serde::Serialize;\nfn f() {}\n",
-        )
-        .unwrap();
-        assert!(stamp(root).read().is_some());
-    }
-
-    #[test]
-    fn a_file_without_recorded_facts_is_not_trusted() {
-        let scratch = workspace();
-        let root = scratch.path();
-        let settled_at = SystemTime::now()
-            .checked_sub(Duration::from_hours(1))
-            .unwrap();
-        write_at(root, "pkg/lib.rs", "/* open", settled_at);
-        settled(root);
-        write(root, "pkg/lib.rs", "/* open\n").unwrap();
-        assert_eq!(stamp(root).read(), None);
     }
 
     #[test]
@@ -557,7 +367,7 @@ mod tests {
             fs::remove_dir_all(&second).unwrap();
         }
         let third = worktree(scratch.path(), "three", source.path());
-        let other = SourceStamp::new(&third, "stamp", &strings(&["other"]), &[]);
+        let other = SourceStamp::new(&third, "stamp", &strings(&["other"]), &[], &[], Vec::new());
         assert_eq!(other.read(), None, "the request is part of the key");
     }
 
@@ -636,7 +446,14 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
         settled(&first);
-        let broken = SourceStamp::new(&first, "stamp", &strings(&["generate"]), &[]);
+        let broken = SourceStamp::new(
+            &first,
+            "stamp",
+            &strings(&["generate"]),
+            &[],
+            &[],
+            Vec::new(),
+        );
         let unkeyed = SourceStamp {
             key: None,
             content: OnceLock::new(),

@@ -410,6 +410,11 @@ pub trait Runner {
         let _: &Path = path;
         None
     }
+
+    #[inline]
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        env::vars_os().collect()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

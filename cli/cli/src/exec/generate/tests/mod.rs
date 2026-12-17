@@ -45,6 +45,7 @@ impl dx_process::Runner for ModuleAtRefresh<'_> {
     }
 }
 
+mod differential;
 mod exit_and_witness;
 mod lock_resolvers;
 mod lock_wiring;

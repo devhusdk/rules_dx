@@ -199,8 +199,7 @@ fn run_generate_request(
         Err(error) => return resolve_failed(request.common.output, env.out, env.err, &error),
     };
     let apply = request.applies();
-    let clean_stamp =
-        (!gazelle_writes(request)).then(|| clean_stamp(request, env.workspace, &resolved));
+    let clean_stamp = (!gazelle_writes(request)).then(|| clean_stamp(request, &env, &resolved));
     let recorded = clean_stamp
         .as_ref()
         .and_then(SourceStamp::read)
@@ -328,11 +327,7 @@ fn replay_notes(err: &mut dyn Write, notes: Vec<String>) -> Wiring {
     wiring
 }
 
-fn clean_stamp(
-    request: &GenerateRequest,
-    workspace: &Path,
-    resolved: &ResolvedScope,
-) -> SourceStamp {
+fn clean_stamp(request: &GenerateRequest, env: &Env<'_>, resolved: &ResolvedScope) -> SourceStamp {
     let key = [
         GENERATE_CLEAN.to_owned(),
         generate_scope_json(resolved),
@@ -340,10 +335,12 @@ fn clean_stamp(
         request.bazel_startup_options.join("\0"),
     ];
     SourceStamp::new(
-        workspace,
+        env.workspace,
         GENERATE_CLEAN,
         &key,
         &request.bazel_startup_options,
+        &request.bazel_options,
+        env.runner.vars(),
     )
 }
 

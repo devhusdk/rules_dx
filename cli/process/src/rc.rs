@@ -1113,6 +1113,12 @@ pub fn downloader_config(
         .map(|value| import_path(value, workspace))
 }
 
+const OVERRIDE_FLAGS: [&str; 3] = [
+    "--override_module",
+    "--override_repository",
+    "--inject_repository",
+];
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ResolutionPaths {
     pub override_dirs: Vec<PathBuf>,
@@ -1141,7 +1147,10 @@ pub fn resolution_paths(
             {
                 return None;
             }
-            if let Some(value) = flag_value(token, next, "--override_module") {
+            if let Some(value) = OVERRIDE_FLAGS
+                .iter()
+                .find_map(|flag| flag_value(token, next, flag))
+            {
                 let (_, dir) = unquote(value).split_once('=')?;
                 paths
                     .override_dirs

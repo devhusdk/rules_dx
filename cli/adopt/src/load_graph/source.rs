@@ -90,7 +90,9 @@ pub fn read_bazelignore(workspace: &Path) -> Result<Vec<String>, DxError> {
     Ok(out)
 }
 
-pub(super) fn is_ignored(rel: &str, ignores: &[String]) -> bool {
+#[inline]
+#[must_use]
+pub fn is_ignored(rel: &str, ignores: &[String]) -> bool {
     ignores.iter().any(|prefix| {
         rel == prefix
             || rel

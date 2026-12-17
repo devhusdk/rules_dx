@@ -15,7 +15,6 @@ pub mod query;
 pub mod repository_query;
 pub mod rule_graph;
 pub mod run_deploy;
-pub(crate) mod rust_facts;
 pub mod selection;
 pub mod source_stamp;
 pub mod test_map;

@@ -622,7 +622,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wrapper_that_drops_or_rewrites_an_option_dx_passed_changes_the_host_added() {
+    fn a_wrapper_that_drops_or_rewrites_an_option_dx_passed_changes_the_added_digest() {
         let passed = [
             "--config=dx_build_dev",
             "--define",

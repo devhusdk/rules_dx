@@ -1,7 +1,7 @@
 """Versioned semantic-class registry tests (freeze)."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_known_semantic_class", "is_named_source", "named_source_class_error", "path_source_class", "single_target", "sources_schema_error", "upstream_source_class")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_known_semantic_class", "is_named_source", "named_source_class_error", "path_source_class", "quality_admits", "single_target", "sources_schema_error", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -131,8 +131,11 @@ _INERT_KINDS = [
     _kind(None, "filegroup"),
     _kind(None, "genrule"),
     _kind(Label("//rust/private/quality:lint_test.bzl"), "cross_lint_test"),
-    _kind(Label("//core/quality:fixtures.bzl"), "_real_source_target"),
     _kind(Label("//core:native_test.bzl"), "native_test"),
+]
+
+_SOURCE_FIXTURE_KINDS = [
+    _kind(Label("//core/quality:fixtures.bzl"), "_real_source_target"),
 ]
 
 def sources_registry_tests(name):
@@ -163,7 +166,17 @@ def sources_registry_tests(name):
             ),
             expect_equal(
                 "helper aspects skip native and harness kinds that own no sources",
-                [k.rule.qualified_kind.rule_name for k in _INERT_KINDS if helper_admits(k)],
+                [k.rule.qualified_kind.rule_name for k in _INERT_KINDS + _SOURCE_FIXTURE_KINDS if helper_admits(k)],
+                [],
+            ),
+            expect_equal(
+                "bundle aspects visit every rule kind that may carry sources",
+                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS + _SOURCE_FIXTURE_KINDS if not quality_admits(k)],
+                [],
+            ),
+            expect_equal(
+                "bundle aspects skip native and harness kinds that carry no sources",
+                [k.rule.qualified_kind.rule_name for k in _INERT_KINDS if quality_admits(k)],
                 [],
             ),
             expect_equal(

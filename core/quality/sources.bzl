@@ -259,7 +259,6 @@ _INERT_RULE_FILES = {Label(f): True for f in [
     "//core:failure_test.bzl",
     "//core:native_test.bzl",
     "//core/private/testing:defs.bzl",
-    "//core/quality:fixtures.bzl",
     "//core/quality:policy.bzl",
     "//core/quality:quality_tool.bzl",
     "//core/quality/testdata:config_subject.bzl",
@@ -288,12 +287,18 @@ _INERT_RULE_FILES = {Label(f): True for f in [
     "@rules_cc//cc/toolchains:tool_map.bzl",
 ]}
 
-def helper_admits(ctx):
-    """Propagation predicate for helper aspects: skips only rule kinds known to own no sources."""
+_FIXTURE_RULE_FILE = Label("//core/quality:fixtures.bzl")
+
+def quality_admits(ctx):
+    """Propagation predicate for the bundle aspects: skips only rule kinds known to carry no QualitySourcesInfo and no source provider a recognizer reads."""
     kind = ctx.rule.qualified_kind
     if kind.file_label == None:
         return kind.rule_name not in _INERT_NATIVE_KINDS
     return kind.file_label not in _INERT_RULE_FILES
+
+def helper_admits(ctx):
+    """Propagation predicate for helper aspects: also skips the QualitySourcesInfo fixtures, whose sources no helper reads."""
+    return quality_admits(ctx) and ctx.rule.qualified_kind.file_label != _FIXTURE_RULE_FILE
 
 def forwarded_upstream(attrs, provider):
     """Returns the upstream target when it carries the provider."""

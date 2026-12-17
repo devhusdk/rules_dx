@@ -6,7 +6,7 @@ load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "CAPABILITIES", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_single_file")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "upstream_source_class")
+load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "quality_admits", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "staged_config_rel", "takes_config")
@@ -1143,6 +1143,9 @@ def _union_unique(lists):
                 out.append(value)
     return out
 
+def _bundle_admits(ctx):
+    return real_in_main_repo(ctx) and quality_admits(ctx)
+
 def real_make_bundle_aspect(capability, members):
     """Builds one aspect that runs the capability shards of several family members."""
     error = real_bundle_error(capability, members)
@@ -1175,7 +1178,7 @@ def real_make_bundle_aspect(capability, members):
         implementation = _impl,
         doc = shards[0]["doc"] if len(shards) == 1 else "Bundle of the " + capability + " shards: " + names + ".",
         attr_aspects = ["aspect_hints", "crate"] if follows_crate else ["aspect_hints"],
-        propagation_predicate = real_in_main_repo,
+        propagation_predicate = _bundle_admits,
         attrs = attrs,
         toolchains = real_merged_toolchains([shard.get("toolchains", []) for shard in shards]),
         requires = _union_unique([[real_classify_aspect]] + [shard.get("requires", []) for shard in shards]),

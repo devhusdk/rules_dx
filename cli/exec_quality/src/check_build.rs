@@ -44,6 +44,7 @@ type ScopeKey = (Vec<String>, Vec<String>);
 
 #[derive(Debug, Default)]
 pub(crate) struct ScopeMemo {
+    ahead: Vec<Vec<String>>,
     marks: BTreeMap<ScopeKey, BTreeSet<String>>,
     resolved: BTreeMap<ScopeKey, ResolvedScope>,
 }
@@ -60,9 +61,30 @@ impl ScopeMemo {
         if let Some(known) = self.marks.get(&key) {
             return Ok(known.clone());
         }
+        self.learn_ahead(targets, startup, workspace, runner);
         let found = crate::quality_marks(targets, startup, workspace, runner)?;
         drop(self.marks.insert(key, found.clone()));
         Ok(found)
+    }
+
+    fn learn_ahead(
+        &mut self,
+        targets: &[String],
+        startup: &[String],
+        workspace: &Path,
+        runner: &dyn QueryRunner,
+    ) {
+        let mut union: BTreeSet<String> = targets.iter().cloned().collect();
+        let wanted = union.len();
+        for pending in core::mem::take(&mut self.ahead) {
+            if let Ok(scope) = self.resolve(&pending, startup, workspace, runner) {
+                union.extend(scope.targets);
+            }
+        }
+        if union.len() > wanted {
+            let union: Vec<String> = union.into_iter().collect();
+            drop(self.marks(&union, startup, workspace, runner));
+        }
     }
 
     pub(crate) fn resolve(
@@ -143,14 +165,20 @@ impl SharedChecks {
     #[inline]
     #[must_use]
     pub fn new(request: &UmbrellaRequest) -> Self {
-        let pending = [Command::Format, Command::Lint, Command::Typecheck]
+        let pending: Vec<QualityRequest> = [Command::Format, Command::Lint, Command::Typecheck]
             .into_iter()
             .filter(|phase| !request.selects_nothing(*phase))
             .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
             .collect();
         Self {
             build: None,
-            memo: ScopeMemo::default(),
+            memo: ScopeMemo {
+                ahead: pending
+                    .iter()
+                    .map(|pending| pending.targets.clone())
+                    .collect(),
+                ..ScopeMemo::default()
+            },
             notified: false,
             pending,
             timing: None,

@@ -651,53 +651,7 @@ impl Runner for WrappedBazel {
             .iter()
             .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
         {
-            let parsed = reported_by_bazel(argv, &self.startup.borrow(), &self.adds.borrow());
-            let line = |label: &str| {
-                let startup: Vec<Value> = parsed
-                    .explicit_startup
-                    .iter()
-                    .map(|form| json!({"combinedForm": form}))
-                    .collect();
-                let starlark: Vec<Value> = parsed
-                    .starlark
-                    .iter()
-                    .map(|form| {
-                        let name = form.trim_start_matches('-').split('=').next();
-                        json!({"combinedForm": form, "optionName": name})
-                    })
-                    .collect();
-                json!({
-                    "id": {"structuredCommandLine": {"commandLineLabel": label}},
-                    "structuredCommandLine": {
-                        "commandLineLabel": label,
-                        "sections": [
-                            {"sectionLabel": "startup options", "optionList": {"option": startup}},
-                            {"sectionLabel": "command options", "optionList": {"option": starlark}},
-                        ],
-                    },
-                })
-            };
-            let events = [
-                json!({"id": {"started": {}}, "started": {"buildToolVersion": parsed.version}}),
-                json!({
-                    "id": {"unstructuredCommandLine": {}},
-                    "unstructuredCommandLine": {"args": parsed.starlark_args},
-                }),
-                json!({
-                    "id": {"optionsParsed": {}},
-                    "optionsParsed": {
-                        "startupOptions": parsed.startup,
-                        "cmdLine": parsed.command,
-                        "explicitCmdLine": parsed.explicit_command,
-                    },
-                }),
-                line("original"),
-                line("canonical"),
-            ];
-            let mut bytes = Vec::new();
-            for event in &events {
-                bytes.extend(dx_bep_testing::encode_event(event).expect("options event"));
-            }
+            let mut bytes = bazel_bep(argv, &self.startup.borrow(), &self.adds.borrow());
             bytes.extend(fs::read(bep).unwrap_or_default());
             fs::write(bep, bytes)?;
         }
@@ -735,7 +689,10 @@ fn wrapped_command(
     words: &[&str],
 ) -> (i32, String, String) {
     let invocation = args::parse(&cli::strings(words)).expect("parses");
-    let harness = Harness::new("wrapped");
+    let harness = Harness {
+        intended: Some(dx_cli_testing::intended_witness("check", true, "", "")),
+        ..Harness::new("wrapped")
+    };
     let runner = WrappedBazel {
         adds: RefCell::new(cli::strings(adds)),
         inner: harness.runner(),
@@ -854,6 +811,58 @@ fn a_wrapper_that_drops_an_option_dx_passed_fails_a_narrow_run_once() {
         assert!(step(&[dropped], 1, false), "{dropped}");
         assert!(!step(&[], 0, true), "{dropped}");
     }
+}
+
+#[test]
+fn a_wrapped_run_is_checked_against_its_whole_command_line() {
+    let dir = repo();
+    let root = dir.path();
+    let graphs = vec![graph(); 16];
+    let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
+    let query = GitRunner::new(&answers);
+    let unread = "the Bazel wrapper passed options the plan did not probe";
+    let step = |adds: &[&str], expected: i32, whole: bool| {
+        let (code, err, out) = wrapped_command(
+            root,
+            &query,
+            adds,
+            &["generate", "--affected", "--output=json"],
+        );
+        let events: Vec<Value> = out
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("json event"))
+            .collect();
+        assert_eq!(
+            (code, &events[0]["affected"]["whole_repo"]),
+            (expected, &json!(whole)),
+            "{adds:?} {err}"
+        );
+        err.contains(unread)
+    };
+    write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
+    assert!(!step(&[], 0, true));
+    write(root, "a/a.txt", "changed\n").unwrap();
+    assert!(
+        !step(&[], 0, false),
+        "the Starlark flags dx passes to a run are not the wrapper's"
+    );
+    for changed in [
+        "--feat=on",
+        "--feat=off",
+        "--//:feature=off",
+        "--drop=--@rules_dx//config:clippy_output_diagnostics=true",
+    ] {
+        write(root, "a/a.txt", changed).unwrap();
+        assert!(step(&[changed], 1, false), "{changed}");
+        assert!(!step(&[], 0, true), "{changed}");
+    }
+    *query.wrapper_adds.borrow_mut() = cli::strings(&["--feat=off"]);
+    assert!(!step(&["--feat=off"], 0, true));
+    write(root, "a/b.txt", "changed\n").unwrap();
+    assert!(
+        !step(&["--feat=off"], 0, false),
+        "an alias the wrapper always passes is probed"
+    );
 }
 
 #[test]

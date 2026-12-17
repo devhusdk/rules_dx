@@ -312,20 +312,20 @@ impl QueryRunner for Probes {
     fn effective_options(&self, argv: &[String], _cwd: &Path) -> Option<dx_bep::ParsedOptions> {
         self.probes.set(self.probes.get().saturating_add(1));
         let mut command = strings(&["--define=c=1"]);
-        let mut explicit = argv
+        let mut command_args = argv
             .iter()
             .skip_while(|arg| !matches!(arg.as_str(), "build" | "test" | "run"))
             .skip(1)
             .cloned()
             .collect::<Vec<_>>();
-        command.extend(explicit.iter().cloned());
+        command.extend(command_args.iter().cloned());
         if self.ci.get() {
             command.extend(strings(&["--config=ci", "--define=ci=1"]));
-            explicit.push("--config=ci".to_owned());
+            command_args.insert(0, "--config=ci".to_owned());
         }
         Some(dx_bep::ParsedOptions {
             command,
-            explicit_command: explicit,
+            command_args,
             ..dx_bep::ParsedOptions::default()
         })
     }

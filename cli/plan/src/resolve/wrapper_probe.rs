@@ -13,13 +13,6 @@ const BUILD_EVENT_FILE: &str = "--build_event_binary_file";
 
 const UI_FLAGS: [&str; 3] = ["isatty", "terminal_columns", "ui_event_filters"];
 
-const SHORT_FLAGS: [(&str, &str, bool); 4] = [
-    ("-c", "compilation_mode", true),
-    ("-j", "jobs", true),
-    ("-k", "keep_going", false),
-    ("-s", "subcommands", false),
-];
-
 const LOCATION_FLAGS: [&str; 5] = [
     "failure_detail_out",
     "install_base",
@@ -28,9 +21,7 @@ const LOCATION_FLAGS: [&str; 5] = [
     "server_jvm_out",
 ];
 
-const TRUE_VALUES: [&str; 3] = ["1", "true", "yes"];
-
-const FALSE_VALUES: [&str; 3] = ["0", "false", "no"];
+const RESIDUE: &str = "residue ";
 
 pub const POISON: &str = "";
 
@@ -53,6 +44,7 @@ impl OptionsProbe {
     #[inline]
     #[must_use]
     pub fn new(argv: &[String], run_dir: &Path) -> Option<Self> {
+        let argv = &stamp_key::with_run_residue(argv);
         let options = argv.iter().take_while(|arg| *arg != "--");
         let mut named = options.clone().skip(1);
         let given = options.clone().find_map(|arg| {
@@ -66,7 +58,7 @@ impl OptionsProbe {
             .map(PathBuf::from);
         if let Some(bep) = given.or(split) {
             return Some(Self {
-                argv: argv.to_vec(),
+                argv: argv.clone(),
                 bep,
                 _file: None,
             });
@@ -143,9 +135,9 @@ pub fn options_digest(
     for option in in_workspace(&options.starlark, workspace) {
         fields.field(format!("starlark {option}").as_bytes());
     }
-    let starlark = unmatched_starlark(options, launched);
-    for option in in_workspace(&starlark.added, workspace) {
-        fields.field(format!("added starlark {option}").as_bytes());
+    let args = unmatched_args(&options.command_args, launched);
+    for arg in in_workspace(&args.added, workspace) {
+        fields.field(format!("added {arg}").as_bytes());
     }
     let read = |name: &str| options.client_var(name).or_else(|| host.var(name));
     for (name, value) in inherited_env(&shown, &read) {
@@ -158,16 +150,8 @@ pub fn options_digest(
 #[inline]
 #[must_use]
 pub fn added_digest(options: &ParsedOptions, launched: &[String]) -> String {
-    let after_verb = stamp_key::startup_of(launched).len().saturating_add(2);
-    let command: Vec<&String> = launched
-        .get(after_verb..)
-        .unwrap_or_default()
-        .iter()
-        .take_while(|token| *token != "--")
-        .filter(|token| !dx_bep::is_starlark_flag(token))
-        .collect();
     let startup = unmatched_startup(&options.explicit_startup, stamp_key::startup_of(launched));
-    let command = unmatched_command(&options.explicit_command, &command);
+    let args = unmatched_args(&options.command_args, launched);
     let mut fields = dx_digest::Fields::new();
     fields.field(options.version.as_bytes());
     for (kind, unmatched) in [("added", &startup.added), ("missing", &startup.missing)] {
@@ -175,16 +159,9 @@ pub fn added_digest(options: &ParsedOptions, launched: &[String]) -> String {
             fields.field(format!("{kind} startup {option}").as_bytes());
         }
     }
-    for (kind, unmatched) in [("added", &command.added), ("missing", &command.missing)] {
-        for (name, value) in keyed(unmatched) {
-            fields.field(format!("{kind} {name}").as_bytes());
-            fields.field(value.unwrap_or_default().as_bytes());
-        }
-    }
-    let starlark = unmatched_starlark(options, launched);
-    for (kind, unmatched) in [("added", &starlark.added), ("missing", &starlark.missing)] {
-        for option in unmatched {
-            fields.field(format!("{kind} starlark {option}").as_bytes());
+    for (kind, unmatched) in [("added", &args.added), ("missing", &args.missing)] {
+        for arg in unmatched {
+            fields.field(format!("{kind} {arg}").as_bytes());
         }
     }
     dx_digest::to_hex(&fields.blake3())
@@ -257,64 +234,39 @@ fn unmatched_startup(reported: &[String], launched: &[String]) -> Unmatched {
     Unmatched { added, missing }
 }
 
-fn unmatched_command(explicit: &[String], launched: &[&String]) -> Unmatched {
-    let mut added = explicit.to_vec();
-    let mut missing = Vec::new();
-    let mut tokens = launched.iter().peekable();
-    while let Some(token) = tokens.next() {
-        if take(&mut added, token).is_some() || !token.starts_with('-') {
-            continue;
-        }
-        if let Some((flag, value)) = token.split_once('=') {
-            let bare = flag.trim_start_matches('-');
-            let canonical = if TRUE_VALUES.contains(&value) {
-                Some(format!("--{bare}"))
-            } else if FALSE_VALUES.contains(&value) {
-                Some(format!("--no{bare}"))
-            } else {
-                None
-            };
-            if canonical.is_none_or(|canonical| take(&mut added, &canonical).is_none()) {
-                missing.push((*token).clone());
-            }
-            continue;
-        }
-        let short = SHORT_FLAGS
-            .iter()
-            .find(|flag| flag.0 == token.as_str())
-            .map(|flag| (format!("--{}", flag.1), flag.2));
-        let (name, valued) = short.unwrap_or_else(|| ((*token).clone(), true));
-        if !valued {
-            if take(&mut added, &name).is_none() {
-                missing.push(name);
-            }
-        } else if let Some(value) = tokens.peek()
-            && take(&mut added, &format!("{name}={value}")).is_some()
-        {
-            let _value = tokens.next();
-        } else {
-            missing.push(name);
-        }
-    }
-    Unmatched { added, missing }
-}
-
-fn unmatched_starlark(options: &ParsedOptions, launched: &[String]) -> Unmatched {
-    let mut added = options.starlark_args.clone();
-    let missing = launched_starlark(launched)
-        .filter(|token| take(&mut added, token).is_none())
-        .cloned()
-        .collect();
-    Unmatched { added, missing }
-}
-
-fn launched_starlark(launched: &[String]) -> impl Iterator<Item = &String> {
-    launched
+fn unmatched_args(reported: &[String], launched: &[String]) -> Unmatched {
+    let given = launched
         .get(stamp_key::startup_of(launched).len().saturating_add(2)..)
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let mut added = sectioned(reported);
+    let mut missing: Vec<String> = sectioned(given)
+        .into_iter()
+        .filter(|arg| take(&mut added, arg).is_none())
+        .collect();
+    added.retain(|arg| keyed_arg(arg));
+    missing.retain(|arg| keyed_arg(arg));
+    Unmatched { added, missing }
+}
+
+fn sectioned(args: &[String]) -> Vec<String> {
+    let split = args
         .iter()
-        .take_while(|token| *token != "--")
-        .filter(|token| dx_bep::is_starlark_flag(token))
+        .position(|arg| arg == "--")
+        .unwrap_or(args.len());
+    args.iter()
+        .enumerate()
+        .map(|(at, arg)| {
+            if at > split {
+                format!("{RESIDUE}{arg}")
+            } else {
+                arg.clone()
+            }
+        })
+        .collect()
+}
+
+fn keyed_arg(arg: &str) -> bool {
+    !arg.starts_with("--") || arg == "--" || !keyed(&[arg.to_owned()]).is_empty()
 }
 
 fn take(remaining: &mut Vec<String>, token: &str) -> Option<String> {
@@ -355,14 +307,14 @@ mod tests {
     use std::io;
     use std::io::Write as _;
 
-    fn parsed(command: &[&str], explicit: &[&str], env: &[(&str, &str)]) -> ParsedOptions {
+    fn parsed(command: &[&str], args: &[&str], env: &[(&str, &str)]) -> ParsedOptions {
         ParsedOptions {
             client_env: env
                 .iter()
                 .map(|&(name, value)| (name.to_owned(), value.to_owned()))
                 .collect(),
             command: strings(command),
-            explicit_command: strings(explicit),
+            command_args: strings(args),
             ..ParsedOptions::default()
         }
     }
@@ -376,10 +328,10 @@ mod tests {
         }
     }
 
-    fn flagged(starlark: &[&str], starlark_args: &[&str]) -> ParsedOptions {
+    fn flagged(starlark: &[&str], args: &[&str]) -> ParsedOptions {
         ParsedOptions {
+            command_args: strings(args),
             starlark: strings(starlark),
-            starlark_args: strings(starlark_args),
             ..ParsedOptions::default()
         }
     }
@@ -459,11 +411,13 @@ mod tests {
             digest(&flagged(&[], &[])),
             "a Starlark flag the wrapper or an rc file sets is an option of the build"
         );
-        assert_ne!(
-            digest(&flagged(&[], &["--//:f=a"])),
-            digest(&flagged(&[], &[])),
-            "a Starlark flag the wrapper adds counts even at its default value"
-        );
+        for added in ["--//:f=a", "--alias=a"] {
+            assert_ne!(
+                digest(&flagged(&[], &[added, "//:"])),
+                digest(&flagged(&[], &["//:"])),
+                "a Starlark flag the wrapper adds counts even at its default value: {added}"
+            );
+        }
     }
 
     #[test]
@@ -478,21 +432,31 @@ mod tests {
             "build",
             "//:a",
         ]);
+        let given = |options: ParsedOptions, target: &str| ParsedOptions {
+            command_args: strings(&[target]),
+            ..options
+        };
         let probed = added_digest(
-            &started(&[], &["--nohome_rc", "--host_jvm_args=-Dci=1"], "9.4.0"),
+            &given(
+                started(&[], &["--nohome_rc", "--host_jvm_args=-Dci=1"], "9.4.0"),
+                "//:",
+            ),
             &probe,
         );
         assert_eq!(
             added_digest(
-                &started(
-                    &[],
-                    &[
-                        "--nohome_rc",
-                        "--max_idle_secs=5",
-                        "--host_jvm_args -Xmx2g",
-                        "--host_jvm_args=-Dci=1"
-                    ],
-                    "9.4.0"
+                &given(
+                    started(
+                        &[],
+                        &[
+                            "--nohome_rc",
+                            "--max_idle_secs=5",
+                            "--host_jvm_args -Xmx2g",
+                            "--host_jvm_args=-Dci=1"
+                        ],
+                        "9.4.0"
+                    ),
+                    "//:a"
                 ),
                 &launch
             ),
@@ -529,15 +493,17 @@ mod tests {
                 "9.4.0",
             ),
         ] {
-            assert_ne!(added_digest(&changed, &launch), probed, "{changed:?}");
+            assert_ne!(
+                added_digest(&given(changed.clone(), "//:a"), &launch),
+                probed,
+                "{changed:?}"
+            );
         }
     }
 
     #[test]
     fn a_wrapper_that_drops_or_rewrites_an_option_dx_passed_changes_the_added_digest() {
-        let launched = strings(&[
-            "bazel",
-            "build",
+        let passed = [
             "--config=dx_build_dev",
             "--define",
             "x=1",
@@ -548,82 +514,53 @@ mod tests {
             "--//:list=a",
             "--//:list=b,c",
             "--//:same=default",
+            "--alias=default",
             "//:a",
-        ]);
-        let explicit = [
-            "--config=dx_build_dev",
-            "--define=x=1",
-            "--compilation_mode=opt",
+            "--",
+            "--app=1",
         ];
-        let passed = [
-            "--@rules_rust//rust/settings:lint=true",
-            "--no@ws//:slow",
-            "--//:list=a",
-            "--//:list=b,c",
-            "--//:same=default",
-        ];
-        let options = |command: &[&str], starlark_args: &[&str]| ParsedOptions {
-            explicit_command: strings(command),
-            starlark_args: strings(starlark_args),
-            ..ParsedOptions::default()
-        };
+        let mut launched = strings(&["bazel", "run"]);
+        launched.extend(strings(&passed));
         let nothing = added_digest(&ParsedOptions::default(), &[]);
-        assert_eq!(
-            added_digest(&options(&explicit, &passed), &launched),
-            nothing
-        );
-        for changed in [
-            options(&["--define=x=1", "--compilation_mode=opt"], &passed),
-            options(
-                &[
-                    "--config=dx_build_dev",
-                    "--define=x=2",
-                    "--compilation_mode=opt",
-                ],
-                &passed,
-            ),
-            options(&["--config=dx_build_dev", "--define=x=1"], &passed),
-            options(
-                &explicit,
-                &[
-                    "--@rules_rust//rust/settings:lint=true",
-                    "--no@ws//:slow",
-                    "--//:list=a",
-                    "--//:list=b,c",
-                ],
-            ),
-            options(
-                &explicit,
-                &[
-                    "--@rules_rust//rust/settings:lint=false",
-                    "--no@ws//:slow",
-                    "--//:list=a",
-                    "--//:list=b,c",
-                    "--//:same=default",
-                ],
-            ),
-            options(
-                &explicit,
-                &[
-                    "--@rules_rust//rust/settings:lint=true",
-                    "--no@ws//:slow",
-                    "--//:list=a",
-                    "--//:list=b,c",
-                    "--//:same=default",
-                    "--//:same=other",
-                ],
-            ),
-            options(
-                &explicit,
-                &[
-                    "--@rules_rust//rust/settings:lint=true",
-                    "--no@ws//:slow",
-                    "--//:list=a",
-                    "--//:same=default",
-                ],
-            ),
-        ] {
-            assert_ne!(added_digest(&changed, &launched), nothing, "{changed:?}");
+        let options = |args: &[&str]| parsed(&[], args, &[]);
+        assert_eq!(added_digest(&options(&passed), &launched), nothing);
+        let rewritten = |from: &str, to: &str| -> Vec<String> {
+            passed
+                .iter()
+                .filter(|arg| !to.is_empty() || **arg != from)
+                .map(|arg| if *arg == from { to } else { *arg })
+                .map(str::to_owned)
+                .collect()
+        };
+        let mut changed = vec![
+            rewritten("--config=dx_build_dev", ""),
+            rewritten("x=1", "x=2"),
+            rewritten("opt", "dbg"),
+            rewritten("--@rules_rust//rust/settings:lint=true", ""),
+            rewritten("--//:list=b,c", ""),
+            rewritten("--//:same=default", ""),
+            rewritten("--//:same=default", "--//:same=other"),
+            rewritten("--alias=default", ""),
+            rewritten("--alias=default", "--alias=other"),
+            rewritten("//:a", "//:b"),
+            rewritten("--app=1", "--app=2"),
+            rewritten("--app=1", ""),
+        ];
+        for added in ["--//:same=default", "--alias=x", "--config=ci"] {
+            let mut more: Vec<String> = strings(&passed);
+            more.insert(1, added.to_owned());
+            changed.push(more);
+        }
+        let mut moved: Vec<String> = strings(&passed);
+        moved.retain(|arg| arg != "--app=1");
+        moved.insert(0, "--app=1".to_owned());
+        changed.push(moved);
+        for args in changed {
+            let reported = ParsedOptions {
+                command_args: args.clone(),
+                ..ParsedOptions::default()
+            };
+            assert_ne!(added_digest(&reported, &launched), nothing, "{args:?}");
         }
     }
 
@@ -721,44 +658,41 @@ mod tests {
             "--config=dx_build_dev",
             "-c",
             "opt",
-            "--define",
-            "x=1",
-            "-k",
             "--stamp=true",
-            "--nocache_test_results",
-            "--ui_event_filters=-info,-debug",
             "//pkg:a",
             "--",
             "--config=ci",
         ]);
-        let explicit = [
-            "--build_event_binary_file=/run/bep",
-            "--config=dx_build_dev",
-            "--compilation_mode=opt",
-            "--define=x=1",
-            "--keep_going",
-            "--stamp",
-            "--nocache_test_results",
-            "--ui_event_filters=-info",
-            "--isatty=1",
-            "--terminal_columns=80",
-            "--color=no",
-        ];
-        let reported = |command: &[&str]| ParsedOptions {
+        let given: Vec<&str> = launched[3..].iter().map(String::as_str).collect();
+        let reported = |args: &[&str]| ParsedOptions {
             explicit_startup: strings(&["--output_base=/o"]),
-            ..parsed(&[], command, &[])
+            ..parsed(&[], args, &[])
         };
         let nothing = added_digest(&parsed(&[], &[], &[]), &[]);
-        assert_eq!(added_digest(&reported(&explicit), &launched), nothing);
-        let mut wrapped = explicit.to_vec();
-        wrapped.push("--config=ci");
+        assert_eq!(added_digest(&reported(&given), &launched), nothing);
+        for transport in ["--jobs=4", "--invocation_id=a", "--isatty=1"] {
+            let mut wrapped = given.clone();
+            wrapped.insert(0, transport);
+            assert_eq!(
+                added_digest(&reported(&wrapped), &launched),
+                nothing,
+                "{transport}"
+            );
+        }
+        let mut wrapped = given.clone();
+        wrapped.insert(0, "--config=ci");
         assert_ne!(added_digest(&reported(&wrapped), &launched), nothing);
         let probe = strings(&["bazel", "test", "--build_event_binary_file=/p", "--nobuild"]);
         assert_eq!(
             added_digest(
                 &parsed(
                     &[],
-                    &["--build_event_binary_file=/p", "--nobuild", "--config=ci"],
+                    &[
+                        "--config=ci",
+                        "--invocation_id=b",
+                        "--build_event_binary_file=/p",
+                        "--nobuild"
+                    ],
                     &[]
                 ),
                 &probe
@@ -768,7 +702,8 @@ mod tests {
         );
     }
 
-    const PROBE_BEP_LINES: [&str; 3] = [
+    const PROBE_BEP_LINES: [&str; 4] = [
+        r#"{"id":{"unstructuredCommandLine":{}},"unstructuredCommandLine":{"args":["build","--client_cwd=/w","--config=ci"]}}"#,
         r#"{"id":{"optionsParsed":{}},"optionsParsed":{"cmdLine":["--define=c=1"],"explicitCmdLine":["--config=ci"]}}"#,
         r#"{"id":{"structuredCommandLine":{"commandLineLabel":"original"}},"structuredCommandLine":{"commandLineLabel":"original"}}"#,
         r#"{"id":{"structuredCommandLine":{"commandLineLabel":"canonical"}},"structuredCommandLine":{"commandLineLabel":"canonical"}}"#,
@@ -794,8 +729,13 @@ mod tests {
         assert_eq!(empty.options(), None);
         assert!(!unread.exists(), "an unreadable file is removed too");
         let probe = OptionsProbe::new(&argv, scratch.path()).expect("probe");
-        assert_eq!(probe.argv().len(), argv.len() + 1);
+        assert_eq!(probe.argv().len(), argv.len() + 2);
         assert_eq!(probe.argv()[2], "run");
+        assert_eq!(
+            probe.argv()[4],
+            "--experimental_run_bep_event_include_residue",
+            "a run reports its command line only with its residue"
+        );
         let named = named_by(&probe);
         assert!(named.starts_with(scratch.path()));
         #[cfg(unix)]
@@ -816,7 +756,7 @@ mod tests {
             .write_all(&probe_bep())
             .unwrap();
         assert_eq!(
-            probe.options().map(|options| options.explicit_command),
+            probe.options().map(|options| options.command_args),
             Some(strings(&["--config=ci"]))
         );
         assert!(
@@ -845,11 +785,24 @@ mod tests {
             let reused = OptionsProbe::new(&argv, scratch.path()).expect("reused");
             assert_eq!(reused.argv(), argv);
             assert_eq!(
-                reused.options().map(|options| options.explicit_command),
+                reused.options().map(|options| options.command_args),
                 Some(strings(&["--config=ci"]))
             );
             assert!(given.exists(), "a file the user named is theirs");
         }
+        let named = format!("--build_event_binary_file={path}");
+        let run = OptionsProbe::new(&strings(&["bazel", "run", &named, "//:a"]), scratch.path())
+            .expect("reused");
+        assert_eq!(
+            run.argv(),
+            strings(&[
+                "bazel",
+                "run",
+                "--experimental_run_bep_event_include_residue",
+                &named,
+                "//:a"
+            ])
+        );
     }
 
     struct Reports {
@@ -865,7 +818,7 @@ mod tests {
         fn effective_options(&self, argv: &[String], _cwd: &Path) -> Option<ParsedOptions> {
             self.launched.borrow_mut().push(argv.to_vec());
             let after_verb = stamp_key::startup_of(argv).len().saturating_add(2);
-            let explicit: Vec<&str> = argv
+            let given: Vec<&str> = argv
                 .get(after_verb..)
                 .unwrap_or_default()
                 .iter()
@@ -873,7 +826,7 @@ mod tests {
                 .collect();
             (!self.fails).then(|| ParsedOptions {
                 explicit_startup: stamp_key::startup_of(argv).to_vec(),
-                ..parsed(&["--define=c=1"], &explicit, &[])
+                ..parsed(&["--define=c=1"], &given, &[])
             })
         }
     }

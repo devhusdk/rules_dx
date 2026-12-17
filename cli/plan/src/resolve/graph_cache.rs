@@ -1438,17 +1438,16 @@ mod tests {
 
     fn reported(argv: &[String], define: &str) -> dx_bep::ParsedOptions {
         let startup = stamp_key::startup_of(argv);
-        let mut explicit: Vec<String> = argv
-            .iter()
-            .skip(startup.len().saturating_add(2))
-            .take_while(|token| *token != "--")
-            .filter(|token| token.starts_with('-'))
-            .cloned()
-            .collect();
-        explicit.push(define.to_owned());
+        let mut command_args = vec![define.to_owned()];
+        command_args.extend(argv.iter().skip(startup.len().saturating_add(2)).cloned());
         dx_bep::ParsedOptions {
-            command: explicit.clone(),
-            explicit_command: explicit,
+            command: command_args
+                .iter()
+                .take_while(|token| *token != "--")
+                .filter(|token| token.starts_with('-'))
+                .cloned()
+                .collect(),
+            command_args,
             explicit_startup: startup.to_vec(),
             ..dx_bep::ParsedOptions::default()
         }

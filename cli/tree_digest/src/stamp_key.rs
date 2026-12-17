@@ -22,6 +22,8 @@ const EMPTY_QUERY: &str = "set()";
 
 const INVALID_TARGET: &str = "//:";
 
+pub const RUN_RESIDUE: &str = "--experimental_run_bep_event_include_residue";
+
 const DX_VARS: [&str; 6] = [
     "DX_BUILD_MODE",
     "DX_CC_TOOLCHAINS",
@@ -201,6 +203,12 @@ pub fn probe_argv(argv: &[String], verb: &str) -> Option<Vec<String>> {
     let options: &[&str] = match verb {
         "query" => &[EMPTY_QUERY],
         "fetch" => &["--repo=@bazel_tools"],
+        "run" => &[
+            "--nobuild",
+            "--noallow_analysis_cache_discard",
+            RUN_RESIDUE,
+            INVALID_TARGET,
+        ],
         _ => &[
             "--nobuild",
             "--noallow_analysis_cache_discard",
@@ -233,6 +241,19 @@ pub fn with_build_events(argv: &[String], bep: &Path) -> Option<Vec<String>> {
         format!("{BUILD_EVENT_FILE}{}", bep.display()),
     );
     Some(recorded)
+}
+
+#[inline]
+#[must_use]
+pub fn with_run_residue(argv: &[String]) -> Vec<String> {
+    let verb = startup_of(argv).len().saturating_add(1);
+    let mut recorded = argv.to_vec();
+    let options = argv.iter().take_while(|arg| *arg != "--");
+    let mut given = options.skip(verb.saturating_add(1));
+    if argv.get(verb).is_some_and(|name| name == "run") && !given.any(|arg| arg == RUN_RESIDUE) {
+        recorded.insert(verb.saturating_add(1), RUN_RESIDUE.to_owned());
+    }
+    recorded
 }
 
 #[inline]
@@ -655,7 +676,7 @@ mod tests {
     #[test]
     fn a_verb_probe_loads_the_options_of_the_verb_and_stops_before_analysis() {
         let argv = argv_of(&["bazel", "--bazelrc=ci.rc", "query", "//..."]);
-        for verb in ["build", "test", "coverage", "run"] {
+        for verb in ["build", "test", "coverage"] {
             assert_eq!(
                 probe_argv(&argv, verb),
                 Some(argv_of(&[
@@ -668,6 +689,18 @@ mod tests {
                 ]))
             );
         }
+        assert_eq!(
+            probe_argv(&argv, "run"),
+            Some(argv_of(&[
+                "bazel",
+                "--bazelrc=ci.rc",
+                "run",
+                "--nobuild",
+                "--noallow_analysis_cache_discard",
+                "--experimental_run_bep_event_include_residue",
+                "//:",
+            ]))
+        );
         assert_eq!(
             probe_argv(&argv, "fetch"),
             Some(argv_of(&[
@@ -698,5 +731,46 @@ mod tests {
             ]))
         );
         assert_eq!(with_build_events(&argv_of(&["bazel"]), bep), None);
+    }
+
+    #[test]
+    fn a_run_reports_its_whole_command_line_to_its_build_event_file() {
+        let run = argv_of(&["bazel", "--output_base=/o", "run", "//:a", "--", "--x"]);
+        let shown = argv_of(&[
+            "bazel",
+            "--output_base=/o",
+            "run",
+            "--experimental_run_bep_event_include_residue",
+            "//:a",
+            "--",
+            "--x",
+        ]);
+        assert_eq!(with_run_residue(&run), shown);
+        assert_eq!(with_run_residue(&shown), shown);
+        let passed_on = argv_of(&[
+            "bazel",
+            "run",
+            "//:a",
+            "--",
+            "--experimental_run_bep_event_include_residue",
+        ]);
+        assert_eq!(
+            with_run_residue(&passed_on),
+            argv_of(&[
+                "bazel",
+                "run",
+                "--experimental_run_bep_event_include_residue",
+                "//:a",
+                "--",
+                "--experimental_run_bep_event_include_residue",
+            ])
+        );
+        for other in [
+            argv_of(&["bazel", "build", "//:a"]),
+            argv_of(&["bazel", "query", "run"]),
+            argv_of(&["bazel"]),
+        ] {
+            assert_eq!(with_run_residue(&other), other);
+        }
     }
 }

@@ -1,4 +1,6 @@
 use super::*;
+use crate::resolve::query::run_partial_label_query_file;
+use crate::resolve::types::KEEP_GOING_PARTIAL;
 use crate::resolve::{NeverQuery, QueryResult};
 use core::cell::RefCell;
 use dx_test_scratch::write_settled as write;
@@ -14,6 +16,7 @@ enum Node {
 }
 
 struct GraphQuery {
+    broken: RefCell<BTreeSet<String>>,
     edit: RefCell<Option<(PathBuf, String)>>,
     nodes: RefCell<BTreeMap<String, Node>>,
     runs: RefCell<Vec<String>>,
@@ -64,6 +67,7 @@ impl GraphQuery {
             ("//other:a.py", Node::Source),
         ];
         Self {
+            broken: RefCell::new(BTreeSet::new()),
             edit: RefCell::new(None),
             nodes: RefCell::new(
                 nodes
@@ -77,11 +81,13 @@ impl GraphQuery {
 
     fn answer(&self, expression: &str) -> String {
         let nodes = self.nodes.borrow();
+        let broken = self.broken.borrow();
         let named = expression
             .split('"')
             .skip(1)
             .step_by(2)
-            .flat_map(|scope| expand(&nodes, scope));
+            .flat_map(|scope| expand(&nodes, scope))
+            .filter(|(label, _)| !broken.contains(*label));
         let lines: Vec<String> = if expression.starts_with("kind('source file'") {
             named
                 .filter(|(_, node)| matches!(node, Node::Source))
@@ -129,8 +135,13 @@ impl QueryRunner for GraphQuery {
             .ok_or_else(|| io::Error::other("no query file"))?;
         let expression = fs::read_to_string(file)?;
         self.runs.borrow_mut().push(expression.clone());
+        let fails = self
+            .broken
+            .borrow()
+            .iter()
+            .any(|label| expression.contains(&format!("\"{label}\"")));
         Ok(QueryResult {
-            code: Some(0),
+            code: Some(if fails { KEEP_GOING_PARTIAL } else { 0i32 }),
             stderr: Vec::new(),
             stdout: self.answer(&expression).into_bytes(),
         })
@@ -208,7 +219,7 @@ fn every_subset_of_a_queried_scope_answers_from_the_table_as_a_fresh_query_would
             .map(|(_, label)| label.clone())
             .collect();
         let fresh = scoped_sources(&subset, root, &graph, &[]).expect("fresh");
-        assert!(fresh.complete);
+        assert!(fresh.loaded && fresh.resolved);
         let mut expected: BTreeSet<String> = subset.iter().cloned().collect();
         expected.extend(fresh.sources());
         drop(graph.take_runs());
@@ -334,4 +345,80 @@ fn a_workspace_edit_during_the_query_is_not_recorded() {
         widened(&scope, root, &NeverQuery),
         strings(&["//app:gen", "//app:gen.in"])
     );
+}
+
+#[test]
+fn the_targets_that_loaded_are_kept_when_another_target_fails_to_load() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = GraphQuery::new();
+    drop(graph.nodes.borrow_mut().insert(
+        "//broken:lib".to_owned(),
+        Node::Rule("rust_library", strings(&["//broken:lib.rs"])),
+    ));
+    let _broken = graph.broken.borrow_mut().insert("//broken:lib".to_owned());
+    let union = strings(&["//app:gen", "//broken:lib", "//other:lib"]);
+    drop(widened(&union, root, &graph));
+    drop(graph.take_runs());
+    let loaded = strings(&["//app:gen", "//other:lib"]);
+    let fresh = scoped_sources(&loaded, root, &graph, &[]).expect("fresh");
+    drop(graph.take_runs());
+    let mut expected: BTreeSet<String> = loaded.iter().cloned().collect();
+    expected.extend(fresh.sources());
+    assert_eq!(
+        widened(&loaded, root, &NeverQuery),
+        expected.into_iter().collect::<Vec<_>>()
+    );
+    drop(widened(&union, root, &graph));
+    assert_eq!(graph.take_runs(), strings(&["set(\"//broken:lib\")"]));
+}
+
+#[test]
+fn nothing_is_kept_when_an_input_of_the_scope_fails_to_load() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = GraphQuery::new();
+    let _broken = graph
+        .broken
+        .borrow_mut()
+        .insert("//shared:files".to_owned());
+    let scope = strings(&["//app:gen", "//app:lib"]);
+    drop(widened(&scope, root, &graph));
+    drop(graph.take_runs());
+    drop(widened(&scope, root, &graph));
+    assert_ne!(
+        graph.take_runs(),
+        Vec::<String>::new(),
+        "the inputs of //app:lib were not all resolved"
+    );
+}
+
+#[test]
+fn the_table_survives_a_run_that_also_writes_owner_caches() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = GraphQuery::new();
+    let scope = strings(&["//app:gen"]);
+    let before = widened(&scope, root, &graph);
+    for source in [
+        "//app:lib.rs",
+        "//app:bin.rs",
+        "//app:deep.txt",
+        "//app:gen.in",
+        "//shared:a.json",
+        "//shared:b.json",
+        "//other:a.py",
+    ] {
+        let owners = run_partial_label_query_file(
+            &format!("kind('source file', set(\"{source}\"))"),
+            SOURCES_LABEL,
+            root,
+            &graph,
+            &[],
+        )
+        .expect("owners");
+        assert_eq!(owners, strings(&[source]));
+    }
+    forget_in_process(root);
+    assert_eq!(widened(&scope, root, &NeverQuery), before);
 }

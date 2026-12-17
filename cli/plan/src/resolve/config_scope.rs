@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_path::state::SCOPED_SOURCES;
+use dx_path::state::SCOPED_SOURCE_TABLE;
 use dx_process::SettinglessVerb;
 use serde::{Deserialize, Serialize};
 
@@ -114,6 +114,7 @@ pub fn with_source_labels(
         .partition(|scope| names_one_target(scope));
     let memo = Memo::open(workspace, startup_options);
     let mut widened = unique;
+    let mut fresh = Vec::new();
     if !patterns.is_empty() {
         let group = patterns.join("\n");
         if let Some(sources) = memo.pattern(&group) {
@@ -121,15 +122,16 @@ pub fn with_source_labels(
         } else {
             let found = scoped_sources(&patterns, workspace, runner, startup_options)?;
             widened.extend(found.sources());
-            memo.record(Some(group), found);
+            fresh.push((Some(group), found));
         }
     }
     let missing = memo.targets(&targets, &mut widened);
     if !missing.is_empty() {
         let found = scoped_sources(&missing, workspace, runner, startup_options)?;
         widened.extend(found.sources());
-        memo.record(None, found);
+        fresh.push((None, found));
     }
+    memo.record(fresh);
     Ok(widened.into_iter().collect())
 }
 
@@ -197,8 +199,12 @@ impl<'scope> Memo<'scope> {
         .unwrap_or_else(|| targets.to_vec())
     }
 
-    fn record(&self, group: Option<String>, found: Found) {
-        if !found.complete {
+    fn record(&self, fresh: Vec<(Option<String>, Found)>) {
+        let resolved: Vec<(Option<String>, Found)> = fresh
+            .into_iter()
+            .filter(|(_, found)| found.resolved)
+            .collect();
+        if resolved.is_empty() {
             return;
         }
         let after = table_cache(self.workspace, self.startup_options);
@@ -206,10 +212,12 @@ impl<'scope> Memo<'scope> {
             return;
         }
         let body = self.with_table(|table| {
-            if let Some(group) = group {
-                drop(table.patterns.insert(group, found.sources()));
+            for (group, found) in resolved {
+                if let Some(group) = group.filter(|_| found.loaded) {
+                    drop(table.patterns.insert(group, found.sources()));
+                }
+                table.targets.extend(found.targets);
             }
-            table.targets.extend(found.targets);
             serde_json::to_vec(table).ok()
         });
         if let Some(body) = body.flatten() {
@@ -221,12 +229,13 @@ impl<'scope> Memo<'scope> {
 fn table_cache(workspace: &Path, startup_options: &[String]) -> GraphCache {
     let mut key = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
     key.push(TABLE_LABEL.to_owned());
-    GraphCache::new(workspace, SCOPED_SOURCES, &key)
+    GraphCache::new(workspace, SCOPED_SOURCE_TABLE, &key)
 }
 
 #[derive(Debug, Default)]
 struct Found {
-    complete: bool,
+    loaded: bool,
+    resolved: bool,
     targets: BTreeMap<String, BTreeSet<String>>,
 }
 
@@ -253,7 +262,8 @@ fn scoped_sources(
         )
     };
     let in_scope = query(format!("set({})", quote_set(scopes)))?;
-    let mut complete = in_scope.code == Some(0i32);
+    let loaded = in_scope.code == Some(0i32);
+    let mut resolved = true;
     let direct = Records::parse(&in_scope.stdout)?;
     let outside: Vec<String> = direct
         .inputs()
@@ -269,7 +279,7 @@ fn scoped_sources(
             "kind('{FORWARDING_KINDS}', set({}))",
             quote_set(&outside)
         ))?;
-        complete &= found.code == Some(0i32);
+        resolved &= found.code == Some(0i32);
         Records::parse(&found.stdout)?
     };
     let unknown: Vec<String> = direct
@@ -290,7 +300,7 @@ fn scoped_sources(
             runner,
             startup_options,
         )?;
-        complete &= classified.code == Some(0i32);
+        resolved &= classified.code == Some(0i32);
         sources.extend(
             parse_owners(&classified.stdout, SOURCES_LABEL)?
                 .into_iter()
@@ -302,7 +312,11 @@ fn scoped_sources(
         .iter()
         .map(|name| (name.clone(), direct.sources_of(name, &forwarding, &sources)))
         .collect();
-    Ok(Found { complete, targets })
+    Ok(Found {
+        loaded,
+        resolved,
+        targets,
+    })
 }
 
 fn is_local(label: &str) -> bool {

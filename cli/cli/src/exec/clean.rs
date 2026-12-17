@@ -257,6 +257,7 @@ mod tests {
             "test_support",
             "skipped_targets",
             "scoped_sources",
+            "scoped_source_table",
             "generate_clean",
             "module_fresh",
         ] {
@@ -287,6 +288,7 @@ mod tests {
             "test_support",
             "skipped_targets",
             "scoped_sources",
+            "scoped_source_table",
             "generate_clean",
             "module_fresh",
         ] {

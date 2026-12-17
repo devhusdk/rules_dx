@@ -767,10 +767,15 @@ pub(crate) fn quality_marks(
     workspace: &Path,
     runner: &dyn QueryRunner,
 ) -> Result<BTreeSet<String>, ResolveError> {
-    let scope = sources.widen(targets, workspace, runner, startup)?;
-    dx_adopt::consumer_quality_marks(workspace, &scope).map_err(|error| ResolveError::Config {
-        message: error.to_string(),
-    })
+    let widened = sources.widen(targets, workspace, runner, startup)?;
+    let mut marks =
+        dx_adopt::consumer_quality_marks(workspace, &widened.scopes).map_err(|error| {
+            ResolveError::Config {
+                message: error.to_string(),
+            }
+        })?;
+    marks.extend(widened.rule_kind_marks());
+    Ok(marks)
 }
 
 pub(crate) fn run_build(

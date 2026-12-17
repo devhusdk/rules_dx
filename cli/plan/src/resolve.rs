@@ -26,7 +26,7 @@ pub(crate) use classify::{
 };
 pub use classify::{first_line, path_filter, path_in_filter};
 pub use codegen_expand::expand_codegen_roots;
-pub use config_scope::{ScopedSources, bound_config_files};
+pub use config_scope::{ScopedSources, Widened, bound_config_files};
 pub use dx_tree_digest::digest_table::Table;
 pub use entry::{
     exclude_test_support, resolve, resolve_for_generate, resolve_for_test_with_selection,

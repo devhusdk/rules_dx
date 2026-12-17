@@ -11,6 +11,7 @@ fn quality_entries_merge_by_aspect_file() {
     assert_eq!(
         merged,
         vec![QualityFiles {
+            aspect_rule_kinds: Vec::new(),
             aspect_yaml_keys: Vec::new(),
             bzl: "core/quality:families/a.bzl".to_owned(),
             file_extensions: vec![".x".to_owned(), ".y".to_owned()],
@@ -173,7 +174,9 @@ fn scoped_core_rows_are_the_tool_shards_with_their_marks() {
     assert_eq!(biome.tools, ["biome"]);
     for row in scoped {
         assert!(
-            !row.file_extensions.is_empty() || !row.file_names.is_empty(),
+            !row.file_extensions.is_empty()
+                || !row.file_names.is_empty()
+                || !row.aspect_rule_kinds.is_empty(),
             "{row:?}"
         );
         assert!(row.tools.len() <= 1, "{row:?}");

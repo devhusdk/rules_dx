@@ -6,7 +6,9 @@ use serde::Deserialize;
 use super::classify::normalize_rel;
 use super::packages::PackageCache;
 use super::query::run_partial_query_file;
-use super::{QueryFailure, QueryRunner, ResolveError, RuleGraph, parse_owners, quote_set};
+use super::{
+    QueryFailure, QueryResult, QueryRunner, ResolveError, RuleGraph, parse_owners, quote_set,
+};
 use core::slice;
 
 const EVERYTHING: &str = "//...";
@@ -18,6 +20,8 @@ const WILDCARDS: [&str; 3] = ["all", "*", "all-targets"];
 const FORWARDING_CLASSES: [&str; 3] = ["alias", "filegroup", "genrule"];
 
 const FORWARDING_KINDS: &str = "^(alias|filegroup|genrule) rule$";
+
+const EXPANDING_CLASSES: [&str; 2] = ["alias", "test_suite"];
 
 const INPUT_FLAGS: [&str; 6] = [
     "--output=streamed_jsonproto",
@@ -87,10 +91,49 @@ pub fn bound_config_files(
     bound
 }
 
+#[derive(Debug, Clone, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct Widened {
+    pub rule_kinds: Option<BTreeSet<String>>,
+    pub scopes: Vec<String>,
+}
+
+impl Widened {
+    #[inline]
+    #[must_use]
+    pub fn rule_kind_marks(&self) -> Vec<String> {
+        let mut marks = dx_families::rule_kind_marks();
+        if let Some(kinds) = &self.rule_kinds {
+            marks.retain(|mark| {
+                kinds
+                    .iter()
+                    .any(|kind| *mark == dx_families::rule_kind_mark(kind))
+            });
+        }
+        marks
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+struct Scoped {
+    kinds: Option<BTreeSet<String>>,
+    sources: BTreeSet<String>,
+}
+
+impl Scoped {
+    fn add(&mut self, other: &Self) {
+        self.sources.extend(other.sources.iter().cloned());
+        match (&mut self.kinds, &other.kinds) {
+            (Some(kinds), Some(more)) => kinds.extend(more.iter().cloned()),
+            (kinds, _) => *kinds = None,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct ScopedSources {
-    patterns: BTreeMap<String, BTreeSet<String>>,
-    targets: BTreeMap<String, BTreeSet<String>>,
+    patterns: BTreeMap<String, Scoped>,
+    targets: BTreeMap<String, Scoped>,
 }
 
 impl ScopedSources {
@@ -101,31 +144,37 @@ impl ScopedSources {
         workspace: &Path,
         runner: &dyn QueryRunner,
         startup_options: &[String],
-    ) -> Result<Vec<String>, ResolveError> {
+    ) -> Result<Widened, ResolveError> {
         if scopes.is_empty() || scopes.iter().any(|scope| scope == EVERYTHING) {
-            return Ok(scopes.to_vec());
+            return Ok(Widened {
+                rule_kinds: None,
+                scopes: scopes.to_vec(),
+            });
         }
         let unique: BTreeSet<String> = scopes.iter().cloned().collect();
         let (targets, patterns): (Vec<String>, Vec<String>) = unique
             .iter()
             .cloned()
             .partition(|scope| names_one_target(scope));
-        let mut widened = unique;
+        let mut widened = Scoped {
+            kinds: Some(BTreeSet::new()),
+            sources: unique,
+        };
         if !patterns.is_empty() {
             let group = patterns.join("\n");
-            if let Some(sources) = self.patterns.get(&group) {
-                widened.extend(sources.iter().cloned());
+            if let Some(known) = self.patterns.get(&group) {
+                widened.add(known);
             } else {
                 let found = scoped_sources(&patterns, workspace, runner, startup_options)?;
-                widened.extend(found.sources());
+                widened.add(&found.scoped());
                 self.record(Some(group), found);
             }
         }
         let missing: Vec<String> = targets
             .into_iter()
             .filter(|target| match self.targets.get(target) {
-                Some(sources) => {
-                    widened.extend(sources.iter().cloned());
+                Some(known) => {
+                    widened.add(known);
                     false
                 }
                 None => true,
@@ -133,10 +182,13 @@ impl ScopedSources {
             .collect();
         if !missing.is_empty() {
             let found = scoped_sources(&missing, workspace, runner, startup_options)?;
-            widened.extend(found.sources());
+            widened.add(&found.scoped());
             self.record(None, found);
         }
-        Ok(widened.into_iter().collect())
+        Ok(Widened {
+            rule_kinds: widened.kinds,
+            scopes: widened.sources.into_iter().collect(),
+        })
     }
 
     fn record(&mut self, group: Option<String>, found: Found) {
@@ -144,7 +196,7 @@ impl ScopedSources {
             return;
         }
         if let Some(group) = group.filter(|_| found.loaded) {
-            drop(self.patterns.insert(group, found.sources()));
+            drop(self.patterns.insert(group, found.scoped()));
         }
         self.targets.extend(found.targets);
     }
@@ -162,12 +214,19 @@ fn names_one_target(scope: &str) -> bool {
 struct Found {
     loaded: bool,
     resolved: bool,
-    targets: BTreeMap<String, BTreeSet<String>>,
+    targets: BTreeMap<String, Scoped>,
 }
 
 impl Found {
-    fn sources(&self) -> BTreeSet<String> {
-        self.targets.values().flatten().cloned().collect()
+    fn scoped(&self) -> Scoped {
+        let mut all = Scoped {
+            kinds: self.loaded.then(BTreeSet::new),
+            sources: BTreeSet::new(),
+        };
+        for scoped in self.targets.values() {
+            all.add(scoped);
+        }
+        all
     }
 }
 
@@ -233,10 +292,24 @@ fn scoped_sources(
                 .filter(|label| is_local(label)),
         );
     }
+    let (expansion, complete) = expansions([&direct, &forwarding], &sources, &query)?;
+    resolved &= complete;
+    let known: Vec<&Records> = [&direct, &forwarding]
+        .into_iter()
+        .chain(&expansion)
+        .collect();
     let targets = direct
         .names
         .iter()
-        .map(|name| (name.clone(), direct.sources_of(name, &forwarding, &sources)))
+        .map(|name| {
+            (
+                name.clone(),
+                Scoped {
+                    kinds: kinds_of(name, &known, &sources, &mut BTreeSet::new()),
+                    sources: direct.sources_of(name, &forwarding, &sources),
+                },
+            )
+        })
         .collect();
     Ok(Found {
         loaded,
@@ -245,14 +318,74 @@ fn scoped_sources(
     })
 }
 
+fn expansions(
+    base: [&Records; 2],
+    sources: &BTreeSet<String>,
+    query: &dyn Fn(String) -> Result<QueryResult, ResolveError>,
+) -> Result<(Vec<Records>, bool), ResolveError> {
+    let mut expansion: Vec<Records> = Vec::new();
+    let mut asked = BTreeSet::new();
+    let mut complete = true;
+    loop {
+        let known: Vec<&Records> = base.into_iter().chain(&expansion).collect();
+        let pending: Vec<String> = known
+            .iter()
+            .flat_map(|records| records.expanded())
+            .filter(|label| {
+                !sources.contains(*label)
+                    && !asked.contains(*label)
+                    && !known.iter().any(|records| records.contains(label))
+            })
+            .cloned()
+            .collect::<BTreeSet<String>>()
+            .into_iter()
+            .collect();
+        if pending.is_empty() {
+            return Ok((expansion, complete));
+        }
+        let found = query(format!("set({})", quote_set(&pending)))?;
+        complete &= found.code == Some(0i32);
+        expansion.push(Records::parse(&found.stdout)?);
+        asked.extend(pending);
+    }
+}
+
+fn kinds_of(
+    name: &str,
+    known: &[&Records],
+    sources: &BTreeSet<String>,
+    seen: &mut BTreeSet<String>,
+) -> Option<BTreeSet<String>> {
+    if sources.contains(name) {
+        return Some(BTreeSet::new());
+    }
+    let records = known.iter().find(|records| records.contains(name))?;
+    let Some(class) = records.classes.get(name) else {
+        return Some(BTreeSet::new());
+    };
+    let mut kinds = BTreeSet::from([class.clone()]);
+    if !EXPANDING_CLASSES.contains(&class.as_str()) || !seen.insert(name.to_owned()) {
+        return Some(kinds);
+    }
+    if records.opaque.contains(name) {
+        return None;
+    }
+    for input in records.rules.get(name).into_iter().flatten() {
+        kinds.extend(kinds_of(input, known, sources, seen)?);
+    }
+    Some(kinds)
+}
+
 fn is_local(label: &str) -> bool {
     label.starts_with("//")
 }
 
 #[derive(Debug, Default)]
 struct Records {
+    classes: BTreeMap<String, String>,
     forwarding: BTreeSet<String>,
     names: BTreeSet<String>,
+    opaque: BTreeSet<String>,
     rules: BTreeMap<String, Vec<String>>,
     sources: BTreeSet<String>,
 }
@@ -294,12 +427,18 @@ impl Records {
                 if FORWARDING_CLASSES.contains(&rule.rule_class.as_str()) {
                     let _forwarding = records.forwarding.insert(rule.name.clone());
                 }
+                if EXPANDING_CLASSES.contains(&rule.rule_class.as_str())
+                    && rule.rule_input.is_empty()
+                {
+                    let _opaque = records.opaque.insert(rule.name.clone());
+                }
                 let local = rule
                     .rule_input
                     .into_iter()
                     .filter(|input| is_local(input))
                     .collect();
                 let _named = records.names.insert(rule.name.clone());
+                drop(records.classes.insert(rule.name.clone(), rule.rule_class));
                 drop(records.rules.insert(rule.name, local));
             } else if let Some(file) = target.source_file {
                 if is_local(&file.name) {
@@ -315,6 +454,14 @@ impl Records {
 
     fn contains(&self, label: &str) -> bool {
         self.names.contains(label)
+    }
+
+    fn expanded(&self) -> impl Iterator<Item = &String> {
+        self.classes
+            .iter()
+            .filter(|(_, class)| EXPANDING_CLASSES.contains(&class.as_str()))
+            .filter_map(|(name, _)| self.rules.get(name))
+            .flatten()
     }
 
     fn inputs(&self) -> impl Iterator<Item = &String> {
@@ -358,7 +505,7 @@ mod source_tests;
 mod tests {
     use super::*;
     use crate::resolve::types::KEEP_GOING_PARTIAL;
-    use crate::resolve::{FakeQuery, NeverQuery, QueryResult};
+    use crate::resolve::{FakeQuery, NeverQuery};
     use dx_test_scratch::write;
     use dx_testing::cli::{graph_rule, strings};
 
@@ -503,10 +650,12 @@ mod tests {
             FakeQuery::ok(&scoped),
             FakeQuery::ok(&forwarding),
             FakeQuery::ok("//app:gen.in\n//app:lib.rs\n//shared:a.json\n"),
+            FakeQuery::ok(&rule("//app:linux_arm64", "native_binary", &[])),
         ]);
         let widened = ScopedSources::default()
             .widen(&strings(&["//app/..."]), root, &query, &[])
-            .expect("sources");
+            .expect("sources")
+            .scopes;
         assert_eq!(
             widened,
             strings(&[
@@ -523,6 +672,7 @@ mod tests {
                 "set(\"//app/...\")",
                 "kind('^(alias|filegroup|genrule) rule$', set(\"//app:gen.in\" \"//app:lib.rs\" \"//app:linux_arm64\" \"//shared:files\"))",
                 "kind('source file', set(\"//app:gen.in\" \"//app:lib.rs\" \"//app:linux_arm64\" \"//shared:a.json\"))",
+                "set(\"//app:linux_arm64\")",
             ])
         );
         let calls = query.calls();
@@ -549,7 +699,8 @@ mod tests {
         assert_eq!(
             ScopedSources::default()
                 .widen(&strings(&["//pkg:a.py"]), root, &query, &[])
-                .expect("sources"),
+                .expect("sources")
+                .scopes,
             strings(&["//pkg:a.py"])
         );
         assert_eq!(query.expressions(), strings(&["set(\"//pkg:a.py\")"]));
@@ -573,7 +724,8 @@ mod tests {
         assert_eq!(
             ScopedSources::default()
                 .widen(&strings(&["//pkg/..."]), root, &query, &[])
-                .expect("sources"),
+                .expect("sources")
+                .scopes,
             strings(&["//pkg/...", "//pkg:a.py"])
         );
         let rerun = FakeQuery::new(vec![
@@ -584,7 +736,8 @@ mod tests {
         assert_eq!(
             ScopedSources::default()
                 .widen(&strings(&["//pkg/..."]), root, &rerun, &[])
-                .expect("rerun"),
+                .expect("rerun")
+                .scopes,
             strings(&["//pkg/...", "//pkg:a.py"])
         );
         assert_eq!(rerun.calls().len(), 3);

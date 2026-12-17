@@ -96,6 +96,7 @@ def _verify_executable(ctx, kind):
         executable = True,
         canonical_id = "dx-tool-executable:" + ctx.attr.url + ":" + ctx.attr.executable_sha256,
     )
+    ctx.delete(_STAGING)
 
 def _runtime(ctx):
     """Writes the runtime files and returns their paths."""
@@ -128,6 +129,8 @@ def _runtime(ctx):
                 canonical_id = "dx-tool-runtime-file:" + entry["url"] + ":" + entry["member_sha256"],
             )
         paths.append(path)
+    for staging in staged.values():
+        ctx.delete(staging)
     return paths
 
 def _extracted(ctx, kind):

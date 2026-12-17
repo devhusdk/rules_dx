@@ -93,6 +93,7 @@ pub const CODE_COVERAGE_SOURCES: &str = "coverage_sources";
 pub const CODE_CHANGED_LINE_BELOW_MINIMUM: &str = "changed_line_coverage_below_minimum";
 pub const CODE_CHANGED_LINE_INCOMPLETE: &str = "changed_line_coverage_incomplete";
 pub const CODE_CHANGED_LINE_UNAVAILABLE: &str = "changed_line_coverage_unavailable";
+pub const CODE_COMMITS_UNAVAILABLE: &str = "commits_unavailable";
 pub const CODE_CLEAN_FAILED: &str = "clean_failed";
 pub const CODE_CLEAN_REMOVED: &str = "clean_removed";
 pub const CODE_LOCK_CURRENT: &str = "lock_current";

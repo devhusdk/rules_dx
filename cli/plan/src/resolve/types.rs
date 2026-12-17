@@ -272,7 +272,7 @@ pub enum ResolveError {
     )]
     DeployCount { count: usize },
     #[error(
-        "unsupported deploy scope {scope:?}: pass exactly one deploy label such as //deploy:production (patterns like //..., files, and directories are not deployable)"
+        "unsupported deploy scope {scope:?}: pass exactly one deploy label such as //deploy:production (a pattern like //... only dry runs, and files and directories are not deployable)"
     )]
     DeployScope { scope: String },
     #[error("empty scope: pass a label, pattern, file, or directory")]

@@ -39,7 +39,7 @@ A few Bazel words you will see on this page:
 - [`dx bench`](bench.md): run `dx-bench` tests and print their numbers.
 - [`dx fetch`](fetch.md): download what targets need, for offline builds.
 - [`dx run`](build-test-coverage.md): build and run a target.
-- [`dx deploy`](deploy.md): dry run one deploy target, or publish it with `--apply`.
+- [`dx deploy`](deploy.md): dry run one deploy target or every release deployment in a pattern, or publish one with `--apply`.
 - [`dx lint`](quality.md): run linters.
 - [`dx typecheck`](quality.md): run type checkers.
 - [`dx format`](quality.md): check or rewrite formatting.

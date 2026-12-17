@@ -130,9 +130,7 @@ deploy_dry_run:
     DX_REPORT: reports/deploy.log
   script:
     - status=0
-    - ': > reports/deploy.log'
-    - 'labels="$(bazel query --lockfile_mode=error --output=label ''attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", //...))'')" || status=$?'
-    - 'for label in $labels; do bazel run --lockfile_mode=error @rules_dx//dx/launch:dx -- deploy "$label" < /dev/null >> reports/deploy.log 2>&1 || { rc=$?; [ "$status" -ne 0 ] || status=$rc; }; done'
+    - bazel run --lockfile_mode=error @rules_dx//dx/launch:dx -- deploy //... < /dev/null > reports/deploy.log 2>&1 || status=$?
     - cat reports/deploy.log || status=$?
     - !reference [.dx_finish, script]
 

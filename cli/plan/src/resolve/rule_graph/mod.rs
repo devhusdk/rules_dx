@@ -37,24 +37,15 @@ const MAIN_EXPRESSION: &str = "kind('rule', //...)";
 
 const MAIN_ROOT_EXPRESSION: &str = "kind('rule', //... + @dx_prebuilt//...)";
 
-const SOURCE_EDGES: [&str; 5] = [
-    "aspect_hints",
-    "beam",
-    "crate",
-    "dx_tfm_variants",
-    "upstream",
-];
-
-pub const QUERY_FLAGS: [&str; 10] = [
+pub const QUERY_FLAGS: [&str; 9] = [
     "--keep_going",
     "--repository_disable_download",
     "--output=streamed_jsonproto",
-    "--proto:output_rule_attrs=aspect_hints,beam,crate,dx_tfm_variants,generator_name,size,tags,upstream,$default_tsconfig,$driver,$erlang_driver,$error_prone_config,$lua_filter,$perl_driver,$php_driver,$pwsh_script,$ruby_driver,$selene_std,$taplo_lint_schema,$warts,$warts_scala2,$warts_scala3",
+    "--proto:output_rule_attrs=size,tags,upstream,$default_tsconfig,$driver,$erlang_driver,$error_prone_config,$lua_filter,$perl_driver,$php_driver,$pwsh_script,$ruby_driver,$selene_std,$taplo_lint_schema,$warts,$warts_scala2,$warts_scala3",
     "--noproto:default_values",
     "--noproto:locations",
     "--noproto:instantiation_stack",
     "--proto:rule_classes",
-    "--proto:include_synthetic_attribute_hash",
     "--",
 ];
 
@@ -86,16 +77,11 @@ struct Kind {
 
 struct Record {
     aspect_only: Vec<Arc<str>>,
-    digest: Option<String>,
-    generator: Option<String>,
     inputs: Vec<Arc<str>>,
     kind: Option<Kind>,
     manual: bool,
     name: String,
-    opt_in: bool,
     produced: Vec<String>,
-    reads: Vec<String>,
-    release: bool,
     upstream: Vec<String>,
 }
 

@@ -264,7 +264,7 @@ No flag sets a minimum. See [`[coverage]`](config.md#dxtoml-coverage) for the ke
 
 A passing gate prints `coverage <percent>% (<covered>/<eligible> lines) meets minimum <n>% in cell <cell>`. A failing gate exits `1` with `coverage_below_minimum`.
 
-`min_changed_lines` checks the lines added since the merge base of `HEAD` with `dx.toml [affected] base`, else `origin/HEAD`, `main`, or `master`. The base and the merge base must be in the Git history; a shallow clone or a missing base fails with `changed_line_coverage_unavailable`. It exits `1` below the minimum, for a changed source the LCOV never saw, or on a Git failure.
+`min_changed_lines` checks the lines added since the merge base of `HEAD` with `dx.toml [git] base`, else `origin/HEAD`, `main`, or `master`. The base and the merge base must be in the Git history; a shallow clone or a missing base fails with `changed_line_coverage_unavailable`. It exits `1` below the minimum, for a changed source the LCOV never saw, or on a Git failure.
 
 A whole-workspace run (`//...`) also fails on a tracked source that no Bazel target owns. Add the file to a rule or delete it.
 

@@ -30,10 +30,17 @@ Pass arguments to the deploy launcher after `--`:
 dx deploy //app:deploy -- <launcher-args>
 ```
 
+Dry run every `deployment` tagged `release`, as in a CI pull request job:
+
+```sh
+dx deploy //...
+```
+
 ## Usage
 
 ```text
 dx deploy [--apply] [--debug|--release] <label> [-- app-args ...]
+dx deploy [--debug|--release] <pattern> [-- app-args ...]
 ```
 
 ## Dry run
@@ -41,6 +48,8 @@ dx deploy [--apply] [--debug|--release] <label> [-- app-args ...]
 Without `--apply`, dx builds the target, then runs its launcher with `DX_DEPLOY_LIVE=0`. The launcher stages, validates and prints what it would publish. It contacts no registry.
 
 A plain executable target that is not a deploy rule is only built in a dry run.
+
+With a pattern such as `//...`, dx dry runs every `deployment` tagged `release` in it, one after another. Targets under `[scope] exclude` in `dx.toml` are skipped. A package that does not load is skipped, its Bazel error is printed, and the run exits `1`. When the pattern holds no release deployment, dx prints `no release deployments in <pattern>` and exits `0`.
 
 ## Publish
 
@@ -83,7 +92,7 @@ PHP, opam and CPAN have deploy rules: `packagist_deploy`, `opam_deploy` and `cpa
 
 ## Scopes
 
-Exactly one label in your workspace, such as `//app:deploy`. A pattern like `//...`, several labels, or a file path is a usage error. The error lists every `deployment` label in the repository and marks the ones tagged `release`.
+Exactly one label in your workspace, such as `//app:deploy`, or one pattern such as `//...` without `--apply`. A pattern with `--apply`, several scopes, or a file path is a usage error. The error lists every `deployment` label in the repository and marks the ones tagged `release`.
 
 ## Output
 
@@ -102,7 +111,9 @@ Text only. dx prints a summary line, then the build and the launcher output as t
 | --- | --- |
 | `0` | Success. |
 | `1` | Operational failure. |
-| `2` | Usage or scope error: no label, a pattern, several labels, or a target that is neither a deploy rule nor executable. |
+| `2` | Usage or scope error: no label, a pattern with `--apply`, several scopes, or a target that is neither a deploy rule nor executable. |
 | Bazel's code | The build failed. |
 | The launcher's code | The launcher exited nonzero. |
 | `128`+N | Signal N stopped the launcher or dx. |
+
+With a pattern, every release deployment runs, and dx exits with the code of the first one that failed.

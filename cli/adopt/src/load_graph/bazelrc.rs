@@ -11,7 +11,6 @@ use super::source::read;
 pub(super) struct BazelrcRoots {
     pub(super) aspects: Vec<String>,
     pub(super) flag_labels: Vec<(String, String)>,
-    pub(super) platforms: BTreeSet<String>,
     pub(super) repos: BTreeSet<String>,
     pub(super) toolchains: Vec<String>,
 }
@@ -33,7 +32,6 @@ pub(super) fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
     let mut roots = BazelrcRoots {
         aspects: Vec::new(),
         toolchains: Vec::new(),
-        platforms: BTreeSet::new(),
         repos: BTreeSet::new(),
         flag_labels: Vec::new(),
     };
@@ -102,13 +100,7 @@ pub(super) fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
                     .filter(|item| !item.is_empty())
                     .map(str::to_owned)
                     .collect();
-                list.extend(items.iter().cloned());
-                if matches!(
-                    name,
-                    "extra_execution_platforms" | "platforms" | "host_platform"
-                ) {
-                    roots.platforms.extend(items);
-                }
+                list.extend(items);
             }
         }
     }

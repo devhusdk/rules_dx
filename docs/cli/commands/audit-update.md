@@ -466,7 +466,7 @@ For each set, dx:
 1. Resets the branch to the base commit.
 2. Widens each package, then runs `dx update --apply <set>`. GitHub Actions pins and `.bazelversion` are only widened.
 3. Drops released patches and refreshes `patches/README.md` in a workspace with `patches/upstream.py`, as in rules_dx itself. See [Patches](#patches).
-4. Runs `dx check` and `dx test`.
+4. Runs `dx check`, which also runs the tests.
 5. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
 6. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
 7. Edits the open pull request or creates one.

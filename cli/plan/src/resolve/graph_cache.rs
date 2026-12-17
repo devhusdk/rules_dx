@@ -128,12 +128,6 @@ impl GraphCache {
         }
     }
 
-    #[inline]
-    #[must_use]
-    pub fn pooled(workspace: &Path, file: &str, argv: &[String]) -> Self {
-        Self::pooled_key(workspace, file, names_key(argv, workspace))
-    }
-
     fn pooled_key(workspace: &Path, file: &str, key: Option<String>) -> Self {
         Self {
             dir: state::local_dir(workspace).join(file),

@@ -46,7 +46,8 @@ pub use query::run_label_query_file;
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query};
 pub use rule_graph::{GraphTiming, RuleGraph};
 pub use run_deploy::{
-    DeployInfo, check_deployable, deploy_label_hint, resolve_deploy, resolve_run,
+    DeployInfo, DeployTarget, ReleaseDeployments, check_deployable, deploy_label_hint,
+    release_deployments, resolve_deploy, resolve_run,
 };
 pub use selection::{SelectionContext, fetch_options, module_head, repository_options};
 #[cfg(test)]

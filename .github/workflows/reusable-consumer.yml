@@ -682,16 +682,7 @@ jobs:
           set -euo pipefail
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
           set -- --lockfile_mode=error "${bazel_args[@]}"
-          labels="$(bazel query --lockfile_mode=error --output=label 'attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", //...))')"
-          status=0
-          for label in $labels; do
-            echo "::group::dx deploy $label (dry run)"
-            rc=0
-            bazel run "$@" @rules_dx//dx/launch:dx -- deploy "$label" < /dev/null || rc=$?
-            echo "::endgroup::"
-            if [ "$status" -eq 0 ]; then status=$rc; fi
-          done
-          exit "$status"
+          bazel run "$@" @rules_dx//dx/launch:dx -- deploy //... < /dev/null
   bench:
     name: bench
     needs: [validate]

@@ -113,6 +113,44 @@ fn check_skips_the_commits_phase_without_the_key() {
     assert!(!err.contains("conventional"), "{err}");
 }
 
+fn unscripted_base_harness(name: &str, config: &str) -> (Harness, Invocation) {
+    let harness = Harness::umbrella_clean(name);
+    let root = harness.workspace.clone();
+    dx_test_git::init_main(&root, &root);
+    drop(dx_test_git::git_ok(
+        &root,
+        &root,
+        &["commit", "-q", "--allow-empty", "-m", "update stuff"],
+    ));
+    harness.write_source("dx.toml", config);
+    harness.write_source("test/BUILD.bazel", "");
+    harness.query.script_checkout_git(0, "true\n");
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=text"]);
+    (harness, inv)
+}
+
+#[test]
+fn check_fails_when_the_configured_base_is_not_in_history() {
+    let config = format!("{COMMITS_ON}[git]\nbase = \"gone\"\n");
+    let (harness, inv) = unscripted_base_harness("umbrella-commits-gone", &config);
+    let (code, out, err) = harness.execute_with(&inv, &harness.runner());
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        err.contains(
+            "dx: commits: dx.toml [git] base \"gone\" does not name a commit (commits_unavailable)\n"
+        ),
+        "{err}"
+    );
+}
+
+#[test]
+fn check_skips_commits_without_a_configured_base_or_merge_base() {
+    let (harness, inv) = unscripted_base_harness("umbrella-commits-no-base", COMMITS_ON);
+    let (code, out, err) = harness.execute_with(&inv, &harness.runner());
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(!err.contains("commits"), "{err}");
+}
+
 fn patches_harness(name: &str, version: &str, output: &str) -> (Harness, Invocation) {
     let harness = Harness::umbrella_clean(name);
     let root = harness.workspace.clone();

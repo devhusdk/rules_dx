@@ -12,10 +12,10 @@ use dx_conventional as conventional;
 use dx_conventional::LOG_ARGS;
 use dx_exec_core::common::{
     ActionTally, BAZEL_TESTS_FAILED, CODE_COLLECTION_FAILED, CODE_COMMIT_NOT_CONVENTIONAL,
-    CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS, CODE_UMBRELLA_PHASE_SKIPPED,
-    CODE_VERIFICATION_FAILED, Env, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
-    check_stdout_write, emit_built, emit_event, kept_child, pre_exec, print_phase, report_failed,
-    write_report_file,
+    CODE_COMMITS_UNAVAILABLE, CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS,
+    CODE_UMBRELLA_PHASE_SKIPPED, CODE_VERIFICATION_FAILED, Env, LatchedOut, PhaseEffects,
+    PhaseKind, PhaseRun, check_stdout_write, emit_built, emit_event, kept_child, pre_exec,
+    print_phase, report_failed, write_report_file,
 };
 use dx_exec_core::failure::CODE_INVALID_SCOPE;
 use dx_exec_quality::check_build::SharedChecks;
@@ -30,7 +30,7 @@ use dx_path::posix;
 use dx_plan::args::{Command, Invocation, ReportRequest, UmbrellaRequest};
 use dx_plan::plan::spec;
 use dx_plan::reports::{StandardFormat, plan_reports};
-use dx_plan::resolve::base::base_commit;
+use dx_plan::resolve::base::{PlanError, base_commit, base_expected};
 use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, path_filter};
 use dx_process::Runner;
 use dx_process_core::interrupted;
@@ -1631,10 +1631,25 @@ fn finish_umbrella(
         }
     }
     let mut warned = false;
+    let mut base_unavailable = false;
     let commits_base =
-        (run.stdout_exit.is_none() && !base.fix_apply && request.command == Command::Check)
-            .then(|| base_commit(base.workspace, base.query_runner).ok())
-            .flatten();
+        if run.stdout_exit.is_none() && !base.fix_apply && request.command == Command::Check {
+            match base_commit(base.workspace, base.query_runner) {
+                Ok(commit) => Some(commit),
+                Err(error) if commits_enabled(base.workspace) && base_expected(base.workspace) => {
+                    base_unavailable = true;
+                    if let Err(exit) =
+                        report_unavailable_base(&error, request.common.output, out, err)
+                    {
+                        run.stdout_exit = Some(exit);
+                    }
+                    None
+                }
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
     if let Some(commits) = commits_base.as_deref() {
         match lint_commits(
             commits,
@@ -1658,7 +1673,7 @@ fn finish_umbrella(
         (Some(exit), _) | (None, Some(exit)) => exit,
         (None, None) => match run.stop_code.or(run.failed_code) {
             Some(phase_code) => phase_code,
-            None if run.reports_ok && !verification_failed && !warned => 0i32,
+            None if run.reports_ok && !verification_failed && !warned && !base_unavailable => 0i32,
             None => 1i32,
         },
     };
@@ -1740,11 +1755,7 @@ fn lint_commits(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<bool, i32> {
-    let enabled = matches!(
-        dx_config::load(workspace),
-        Ok(Some(config)) if config.check.commits == Some(dx_config::CommitsPolicy::Conventional)
-    );
-    if !enabled {
+    if !commits_enabled(workspace) {
         return Ok(false);
     }
     let range = format!("{base}..HEAD");
@@ -1773,6 +1784,38 @@ fn lint_commits(
         }
     }
     Ok(!bad.is_empty())
+}
+
+fn commits_enabled(workspace: &Path) -> bool {
+    matches!(
+        dx_config::load(workspace),
+        Ok(Some(config)) if config.check.commits == Some(dx_config::CommitsPolicy::Conventional)
+    )
+}
+
+fn report_unavailable_base(
+    error: &PlanError,
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<(), i32> {
+    let message = match error {
+        PlanError::Git(message) => message.clone(),
+        PlanError::Resolve(resolve) => resolve.to_string(),
+    };
+    let message = format!("commits: {message}");
+    if output == OutputMode::Json {
+        emit_built(
+            out,
+            error_event(CODE_COMMITS_UNAVAILABLE, &message, None, None, None),
+        )
+    } else {
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: {message} ({CODE_COMMITS_UNAVAILABLE})\n"),
+        );
+        Ok(())
+    }
 }
 
 fn git(workspace: &Path, args: &[&str]) -> Option<String> {

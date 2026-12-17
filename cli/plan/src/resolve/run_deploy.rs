@@ -30,7 +30,10 @@ mod tests {
         assert!(hint.ends_with("//deploy:b (release)"), "{hint}");
         let calls = query.calls();
         assert_eq!(calls[0].0.last().expect("expr"), DEPLOYMENTS_QUERY);
-        assert_eq!(calls[1].0.last().expect("expr"), RELEASE_DEPLOYMENTS_QUERY);
+        assert_eq!(
+            calls[1].0.last().expect("expr"),
+            &release_deployments_query("//...")
+        );
     }
 
     #[test]
@@ -498,9 +501,12 @@ use std::path::Path;
 
 use super::classify::classify_run_scopes;
 use super::packages::PackageCache;
+use super::query::run_partial_query_file;
+use super::rule_graph::is_pattern;
+use super::types::KEEP_GOING_PARTIAL;
 use super::{
-    QueryFailure, QueryRunner, ResolveError, RuleGraph, SelectionContext, owners_in_graph,
-    quote_set, run_label_query,
+    QueryFailure, QueryRunner, ResolveError, RuleGraph, SelectionContext, exclude, owners_in_graph,
+    parse_owners, quote_set, resolve, run_label_query,
 };
 use core::str;
 use std::collections::HashSet;
@@ -510,8 +516,26 @@ const CHOOSE_RUNNABLE_CAP: usize = 10;
 
 pub const DEPLOYMENTS_QUERY: &str = r#"kind("^deployment rule$", //...)"#;
 
-pub const RELEASE_DEPLOYMENTS_QUERY: &str =
-    r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", //...))"#;
+const RELEASE_DEPLOYMENTS: &str = "release deployments";
+
+#[must_use]
+#[inline]
+pub fn release_deployments_query(universe: &str) -> String {
+    format!(r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", {universe}))"#)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeployTarget {
+    Label(String),
+    Release(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ReleaseDeployments {
+    pub labels: Vec<String>,
+    pub load_errors: Vec<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -722,7 +746,7 @@ pub fn deploy_label_hint(
         return String::new();
     };
     let release = run_label_query(
-        RELEASE_DEPLOYMENTS_QUERY,
+        &release_deployments_query("//..."),
         workspace,
         runner,
         startup_options,
@@ -749,22 +773,61 @@ pub fn format_deploy_labels(all: &[String], release: &[String]) -> String {
 }
 
 #[inline]
-pub fn resolve_deploy(scopes: &[String]) -> Result<String, ResolveError> {
+pub fn resolve_deploy(scopes: &[String], apply: bool) -> Result<DeployTarget, ResolveError> {
     let [ref scope] = *scopes else {
         return Err(ResolveError::DeployCount {
             count: scopes.len(),
         });
     };
-    if scope.starts_with("//") {
-        if scope.contains("...") {
-            return Err(ResolveError::DeployScope {
-                scope: scope.clone(),
-            });
-        }
-        return Ok(scope.clone());
+    if !scope.starts_with("//") {
+        return Err(ResolveError::DeployScope {
+            scope: scope.clone(),
+        });
     }
-    Err(ResolveError::DeployScope {
-        scope: scope.clone(),
+    if !is_pattern(scope) && !scope.contains("...") {
+        return Ok(DeployTarget::Label(scope.clone()));
+    }
+    if apply {
+        return Err(ResolveError::DeployScope {
+            scope: scope.clone(),
+        });
+    }
+    Ok(DeployTarget::Release(scope.clone()))
+}
+
+#[inline]
+pub fn release_deployments(
+    pattern: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<ReleaseDeployments, ResolveError> {
+    let scope = resolve(&[pattern.to_owned()], workspace, runner, startup_options)?;
+    let expression = release_deployments_query(&exclude::query_set(&scope));
+    let result = run_partial_query_file(
+        &expression,
+        &[],
+        RELEASE_DEPLOYMENTS,
+        workspace,
+        runner,
+        startup_options,
+    )?;
+    let labels = parse_owners(&result.stdout, RELEASE_DEPLOYMENTS)?;
+    let mut load_errors = Vec::new();
+    if result.code == Some(KEEP_GOING_PARTIAL) {
+        load_errors.extend(
+            String::from_utf8_lossy(&result.stderr)
+                .lines()
+                .filter(|line| line.starts_with("ERROR: "))
+                .map(str::to_owned),
+        );
+        if load_errors.is_empty() {
+            load_errors.push(format!("Bazel exited {KEEP_GOING_PARTIAL}"));
+        }
+    }
+    Ok(ReleaseDeployments {
+        labels,
+        load_errors,
     })
 }
 

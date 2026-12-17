@@ -78,7 +78,7 @@ Read [Scope defaults](scope-defaults.md) for details.
 - A check of `//...` ends with a `test` phase that runs every test. A check of a narrower scope has no `test` phase. `--apply` skips it.
 - With `--coverage`, a `coverage` phase runs every test that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`. No test runs in both phases.
 - Bazel throws away its analysis cache, the configured targets it keeps between commands, when coverage turns on. The `coverage` phase passes `--allow_analysis_cache_discard`, so this switch does not fail the phase when you pass `--allow_analysis_cache_discard=false`. Any other changed option still fails it with `bazel_analysis_discarded`.
-- The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the merge base of `HEAD` with `[affected] base` in `dx.toml`, else the default branch. See [Coverage minimums](build-test-coverage.md#coverage-minimums).
+- The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. See [Coverage minimums](build-test-coverage.md#coverage-minimums).
 - A `test` or `coverage` phase with no tests is skipped.
 - The `test` and `coverage` phases print a failed test as soon as it finishes, with the last 40 lines of its `test.log`, as in [`dx test`](build-test-coverage.md#output). They print `dx: <phase>: <finished>/<total> tests finished, <failed> failed, <elapsed>` on stderr every 60 seconds.
 - When you cancel a `test` or `coverage` phase, dx prints the count line and `dx: <phase>: not finished: <labels>` on stderr.
@@ -93,11 +93,11 @@ Set this in `dx.toml` to lint commit subjects:
 commits = "conventional"
 ```
 
-Then `dx check` checks every commit subject since the merge base of `HEAD` with `[affected] base` in `dx.toml`, else the default branch. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. It does not run under `--apply`. Without the key, it is off.
+Then `dx check` checks every commit subject since the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. When `[git] base` is set but is not in the Git history, or the clone is shallow, the run fails with `commits_unavailable` and exits `1`. Without `[git] base`, a checkout with no Git history or no merge base skips the check. It does not run under `--apply`. Without the key, it is off.
 
 ### Released patch fixes
 
-In a workspace with `patches/upstream.py`, as in rules_dx itself, `dx check` reads the `Upstream:` line of each patch of a `single_version_override` whose version changed since the merge base of `HEAD` with `[affected] base` in `dx.toml`, else the default branch. It runs `//patches:upstream` for them. A patch whose upstream fixes are all in a release at or below the new version is a `warning`, and the run exits `1`. When `//patches:upstream` cannot run, dx prints a warning and goes on. It does not run under `--apply`.
+In a workspace with `patches/upstream.py`, as in rules_dx itself, `dx check` reads the `Upstream:` line of each patch of a `single_version_override` whose version changed since the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. It runs `//patches:upstream` for them. A patch whose upstream fixes are all in a release at or below the new version is a `warning`, and the run exits `1`. When `//patches:upstream` cannot run, dx prints a warning and goes on. It does not run under `--apply`.
 
 ### Build output check
 

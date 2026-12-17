@@ -46,7 +46,6 @@ pub(super) struct ImpactGraph<'a> {
     pub(super) loaders: BTreeMap<String, Vec<String>>,
     pub(super) module_repos: Option<BTreeSet<String>>,
     pub(super) packages: BTreeMap<String, String>,
-    pub(super) platform_inputs: BTreeSet<String>,
     pub(super) toolchain_inputs: BTreeSet<String>,
 }
 
@@ -212,41 +211,18 @@ pub fn bzl_impact(
     changed_bzl: &[String],
     aspect_labels: &[String],
 ) -> Result<BTreeMap<String, BzlImpact>, DxError> {
-    impact_of(workspace, changed_bzl, aspect_labels, false)
-}
-
-fn impact_of(
-    workspace: &Path,
-    changed_bzl: &[String],
-    aspect_labels: &[String],
-    compared: bool,
-) -> Result<BTreeMap<String, BzlImpact>, DxError> {
     let graph = impact_graph(workspace, aspect_labels)?;
     let mut impact = BTreeMap::new();
     for path in changed_bzl {
-        let matched = match graph.extensions_using(|inputs| inputs.contains(path)) {
-            Some(matched) => matched,
-            None if compared => graph
-                .extensions
-                .iter()
-                .filter(|extension| {
-                    extension.name.is_some()
-                        && extension.inputs.contains(path)
-                        && !extension.global.contains(path)
-                })
-                .collect(),
-            None => {
-                let _inserted = impact.insert(
-                    path.clone(),
-                    BzlImpact::Global(format!("module extension input {path}")),
-                );
-                continue;
-            }
+        let Some(matched) = graph.extensions_using(|inputs| inputs.contains(path)) else {
+            let _inserted = impact.insert(
+                path.clone(),
+                BzlImpact::Global(format!("module extension input {path}")),
+            );
+            continue;
         };
-        let effect = if !compared && graph.toolchain_inputs.contains(path) {
+        let effect = if graph.toolchain_inputs.contains(path) {
             BzlImpact::Global(format!("toolchain input {path}"))
-        } else if compared && graph.platform_inputs.contains(path) {
-            BzlImpact::Global(format!("platform input {path}"))
         } else if graph.bazelrc_aspect_inputs.contains(path) {
             BzlImpact::Global(format!("bazelrc aspect input {path}"))
         } else {

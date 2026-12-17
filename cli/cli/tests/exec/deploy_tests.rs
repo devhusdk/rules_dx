@@ -33,10 +33,93 @@ fn deploy_empty_and_multiple_are_pre_exec() {
     assert!(err_12.contains("exactly one label"), "{err_12}");
 }
 
+fn harness_with_queries(name: &str, outputs: Vec<QueryResult>) -> Harness {
+    let harness = Harness::new(name);
+    harness.query.outputs.borrow_mut().extend(outputs);
+    harness
+}
+
 #[test]
-fn deploy_pattern_and_path_are_pre_exec() {
-    let harness = Harness::new("deploy-pattern");
+fn deploy_pattern_dry_runs_each_release_deployment_outside_the_excludes() {
+    let harness = harness_with_queries(
+        "deploy-pattern-release",
+        vec![
+            deploy_query_output("//deploy:a\n//deploy:b\n"),
+            deploy_query_output("True|release|None|True"),
+            deploy_query_output("True|release|None|True"),
+        ],
+    );
+    harness.write_source("dx.toml", "[scope]\nexclude = [\"//vendor/...\"]\n");
+    let inv = invocation(&["deploy", "//..."]);
+    let mut err = Vec::new();
+    let run = harness.probe_streams(
+        &inv,
+        &[Some(0i32), Some(4i32), Some(0i32), Some(0i32)],
+        &mut Vec::new(),
+        &mut err,
+    );
+    let err_text = String::from_utf8(err).expect("stderr");
+    assert_eq!(run.code, 4i32, "{err_text}");
+    assert_eq!(run.argv.len(), 4, "build and dry run of both: {run:?}");
+    assert!(run.argv[0].contains(&"//deploy:a".to_owned()), "{run:?}");
+    assert!(run.argv[2].contains(&"//deploy:b".to_owned()), "{run:?}");
+    assert!(
+        err_text.contains("Dry run of //deploy:b (nothing published"),
+        "{err_text}"
+    );
+    let release = harness.query.expressions.borrow()[0].clone();
+    assert_eq!(
+        release,
+        r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", (set("//...") except set("//vendor/..."))))"#
+    );
+    let partial = harness.query.calls.borrow()[0].clone();
+    assert!(partial.contains(&"--keep_going".to_owned()), "{partial:?}");
+}
+
+#[test]
+fn deploy_pattern_with_a_package_that_does_not_load_runs_the_rest_and_fails() {
+    let harness = harness_with_queries(
+        "deploy-pattern-partial",
+        vec![
+            QueryResult {
+                code: Some(3),
+                stderr: b"ERROR: /w/broken/BUILD.bazel:1:1: name 'x' is not defined\n".to_vec(),
+                stdout: b"//deploy:a\n".to_vec(),
+            },
+            deploy_query_output("True|release|None|True"),
+        ],
+    );
+    let inv = invocation(&["deploy", "//..."]);
+    let mut err = Vec::new();
+    let run = harness.probe_streams(&inv, &[Some(0i32), Some(0i32)], &mut Vec::new(), &mut err);
+    let err_text = String::from_utf8(err).expect("stderr");
+    assert_eq!(run.code, 1i32, "{err_text}");
+    assert_eq!(run.argv.len(), 2, "{run:?}");
+    assert!(
+        err_text.contains("ERROR: /w/broken/BUILD.bazel:1:1: name 'x' is not defined\n"),
+        "{err_text}"
+    );
+    assert!(
+        err_text.contains("dx: some packages in //... did not load"),
+        "{err_text}"
+    );
+}
+
+#[test]
+fn deploy_pattern_without_release_deployments_succeeds() {
+    let harness = harness_with_queries("deploy-pattern-none", vec![deploy_query_output("")]);
     let (code, _, err) = harness.run(&["deploy", "//..."]);
+    assert_eq!(code, 0i32, "{err}");
+    assert!(
+        err.contains("dx: no release deployments in //...\n"),
+        "{err}"
+    );
+}
+
+#[test]
+fn deploy_pattern_with_apply_and_path_are_pre_exec() {
+    let harness = Harness::new("deploy-pattern");
+    let (code, _, err) = harness.run(&["deploy", "--apply", "//..."]);
     assert_eq!(code, 2i32, "{err}");
     assert!(err.contains("pass exactly one deploy label"), "{err}");
     let harness_10 = Harness::new("deploy-path");

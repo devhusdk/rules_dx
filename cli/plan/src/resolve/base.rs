@@ -50,13 +50,19 @@ fn require_work_tree(runner: &dyn QueryRunner, workspace: &Path) -> Result<(), P
     }
 }
 
-fn configured_base(workspace: &Path) -> Result<Option<String>, PlanError> {
-    Ok(affected_config(workspace)?.base)
+#[inline]
+#[must_use]
+pub fn base_expected(workspace: &Path) -> bool {
+    shallow_clone(workspace) || matches!(configured_base(workspace), Ok(Some(_)))
 }
 
-fn affected_config(workspace: &Path) -> Result<dx_config::AffectedConfig, PlanError> {
+fn configured_base(workspace: &Path) -> Result<Option<String>, PlanError> {
+    Ok(git_config(workspace)?.base)
+}
+
+fn git_config(workspace: &Path) -> Result<dx_config::GitConfig, PlanError> {
     match dx_config::load(workspace) {
-        Ok(config) => Ok(config.map(|loaded| loaded.affected).unwrap_or_default()),
+        Ok(config) => Ok(config.map(|loaded| loaded.git).unwrap_or_default()),
         Err(problem) => Err(PlanError::Resolve(ResolveError::Config {
             message: problem.to_string(),
         })),
@@ -74,7 +80,7 @@ fn base_branch(runner: &dyn QueryRunner, workspace: &Path) -> Result<String, Pla
         return Err(PlanError::Git(missing_base_shallow_error()));
     }
     Err(PlanError::Git(format!(
-        "dx.toml [affected] base {name:?} does not name a commit"
+        "dx.toml [git] base {name:?} does not name a commit"
     )))
 }
 
@@ -259,14 +265,14 @@ mod tests {
         let runner = GitRunner;
         let branch = || named_base(root, &runner).map(|(branch, _)| branch);
         assert!(matches!(branch().as_deref(), Ok("main")));
-        write(root, "dx.toml", "[affected]\nbase = \"develop\"\n").unwrap();
+        write(root, "dx.toml", "[git]\nbase = \"develop\"\n").unwrap();
         assert!(matches!(branch().as_deref(), Ok("develop")));
-        write(root, "dx.toml", "[affected]\nbase = \"gone\"\n").unwrap();
+        write(root, "dx.toml", "[git]\nbase = \"gone\"\n").unwrap();
         let Err(PlanError::Git(none_message)) = branch() else {
             panic!("expected a git error");
         };
         assert!(
-            none_message.contains("dx.toml [affected] base \"gone\""),
+            none_message.contains("dx.toml [git] base \"gone\""),
             "{none_message}"
         );
     }

@@ -18,3 +18,7 @@ path = "src/main.rs"
 [[test]]
 name = "fill_pins_test"
 path = "tests/fill_pins_test.rs"
+
+[[test]]
+name = "runtimes_index_test"
+path = "tests/runtimes_index_test.rs"

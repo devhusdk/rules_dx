@@ -1,5 +1,4 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core:failure_test.bzl", "failure_test")
@@ -72,51 +71,23 @@ _INPUTS = [
     "//patches/windows_support:patches",
 ]
 
-_WINDOWS_PINS = [
-    "/archives/windows_support",
-    "/visual_studio_installer_manifest",
-    "/windows_sdk_integrity",
-]
-
-bool_flag(
-    name = "drop_stale_prebuilts",
-    build_setting_default = False,
-)
-
-config_setting(
-    name = "drop_stale_prebuilts_on",
-    flag_values = {":drop_stale_prebuilts": "true"},
-)
-
 run_binary(
     name = "inputs_generated",
     srcs = [
         "//:MODULE.bazel",
         "//cc:pins.json",
-        "//cc/llvm:runtimes_prebuilt.json",
         "//patches/llvm/tests:layout_platforms",
     ] + _INPUTS,
-    outs = [
-        "generated/runtimes_prebuilt.json",
-        "inputs.json",
-    ],
-    args = select({
-        ":drop_stale_prebuilts_on": ["--drop"],
-        "//conditions:default": [],
-    }) + [
+    outs = ["inputs.json"],
+    args = [
         "llvm_runtimes",
-        "llvm",
         "$(execpath inputs.json)",
-        "$(execpath generated/runtimes_prebuilt.json)",
-        "$(execpath //cc/llvm:runtimes_prebuilt.json)",
         "$(execpath //patches/llvm/tests:layout_platforms)",
         "$(execpath //:MODULE.bazel)",
-        "--",
-    ] + ["$(execpaths %s)" % label for label in _INPUTS] + [
-        "$(execpath //cc:pins.json)=" + ",".join(_WINDOWS_PINS),
-    ],
+        "$(execpath //cc:pins.json)",
+    ] + ["$(execpaths %s)" % label for label in _INPUTS],
     tool = "//tools/ci/fill_pins:prebuilt_inputs",
-    visibility = ["//cc/llvm:__pkg__"],
+    visibility = ["//tools/ci/fill_pins:__pkg__"],
 )
 
 write_file(

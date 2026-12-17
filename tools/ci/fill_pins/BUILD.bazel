@@ -22,7 +22,6 @@ rust_library(
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
-        "//cli/module_bazel:dx_module_bazel",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
     ],
@@ -65,6 +64,23 @@ rust_test(
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
         "@dx_crates//yaml_serde",
+    ],
+)
+
+rust_test(
+    name = "runtimes_index_test",
+    size = "small",
+    srcs = ["tests/runtimes_index_test.rs"],
+    crate_name = "runtimes_index_test",
+    crate_root = "tests/runtimes_index_test.rs",
+    data = [
+        "//cc/llvm:runtimes_prebuilt.json",
+        "//cli/prebuilt:inputs_generated",
+    ],
+    deps = [
+        ":fill_pins",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 

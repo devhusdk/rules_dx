@@ -13,8 +13,6 @@ mod tests {
     const FINGERPRINT: &str = "f00d";
     const PINS: &str = "\"\"\"Pins.\"\"\"\n\nSCHEMA = 1\n\nDX_VERSION = \"1.2.3\"\n\nURL_TEMPLATE = \"https://github.com/devhusdk/rules_dx/releases/download/v{version}/{asset}\"\n\nPINS = {}\n";
 
-    const MODULE: &str = "bazel_dep(name = \"llvm\", version = \"1.0\")\nsingle_version_override(\n    module_name = \"llvm\",\n    patches = [\"//patches/llvm:a.patch\"],\n    version = \"1.0\",\n)\n";
-
     const GMP_COMPANIONS: [&str; 4] = [
         "dx-haskell-gmp-LICENSE",
         "dx-haskell-gmp-source.tar.xz",
@@ -682,124 +680,37 @@ mod tests {
     }
 
     #[test]
-    fn the_fingerprint_follows_the_declared_inputs_and_nothing_else() {
-        let files = [
-            input("patches/llvm/a.patch", "a"),
-            input("config/reset.bzl", "r"),
-        ];
-        let base = fill_pins::fingerprint(MODULE, "llvm", &["p1"], &files).unwrap();
-        let reordered = [
-            input("config/reset.bzl", "r"),
-            input("patches/llvm/a.patch", "a"),
-        ];
+    fn the_fingerprint_follows_every_byte_of_every_input() {
+        let module = "bazel_dep(name = \"llvm\", version = \"1.0\")\n";
+        let fingerprint = |files: &[(&str, &str)]| {
+            let inputs: Vec<fill_pins::Input> =
+                files.iter().map(|(path, text)| input(path, text)).collect();
+            fill_pins::fingerprint(&inputs).unwrap()
+        };
+        let base = fingerprint(&[("MODULE.bazel", module), ("patches/llvm/a.patch", "a")]);
         assert_eq!(
-            fill_pins::fingerprint(MODULE, "llvm", &["p1"], &reordered).unwrap(),
+            fingerprint(&[("patches/llvm/a.patch", "a"), ("MODULE.bazel", module)]),
             base
         );
-        let unrelated = format!("{MODULE}bazel_dep(name = \"other\", version = \"2\")\n");
-        assert_eq!(
-            fill_pins::fingerprint(&unrelated, "llvm", &["p1"], &files).unwrap(),
-            base
-        );
-        let edited = [
-            input("patches/llvm/a.patch", "b"),
-            input("config/reset.bzl", "r"),
-        ];
-        let bumped = MODULE.replace("\"1.0\")", "\"1.1\")");
+        let unrelated = format!("{module}bazel_dep(name = \"other\", version = \"2\")\n");
+        let shifted = format!("{module}a");
         for changed in [
-            fill_pins::fingerprint(MODULE, "llvm", &["p1"], &edited),
-            fill_pins::fingerprint(&bumped, "llvm", &["p1"], &files),
-            fill_pins::fingerprint(MODULE, "llvm", &["p1", "p2"], &files),
-            fill_pins::fingerprint(MODULE, "llvm", &["p1"], &files[..1]),
+            fingerprint(&[("MODULE.bazel", &unrelated), ("patches/llvm/a.patch", "a")]),
+            fingerprint(&[("MODULE.bazel", module), ("patches/llvm/a.patch", "b")]),
+            fingerprint(&[("MODULE.bazel", module), ("patches/llvm/b.patch", "a")]),
+            fingerprint(&[("MODULE.bazel", module)]),
+            fingerprint(&[("MODULE.bazel", ""), ("patches/llvm/a.patch", &shifted)]),
         ] {
-            assert_ne!(changed.unwrap(), base);
+            assert_ne!(changed, base);
         }
     }
 
     #[test]
-    fn the_fingerprint_follows_the_tags_of_an_input_extension() {
-        let files = [
-            input("patches/llvm/a.patch", "a"),
-            input("cc/windows.bzl", "w"),
-        ];
-        let module = |version: &str| {
-            format!(
-                "{MODULE}w = use_extension(\"//cc:windows.bzl\", \"w\")\nw.sdk(version = \"{version}\")\no = use_extension(\"//cc:other.bzl\", \"o\")\no.tag(version = \"{version}\")\n"
-            )
-        };
-        let base = fill_pins::fingerprint(&module("1"), "llvm", &["p1"], &files).unwrap();
-        assert_ne!(
-            fill_pins::fingerprint(&module("2"), "llvm", &["p1"], &files).unwrap(),
-            base
-        );
-        let unrelated = module("1").replace("o.tag(version = \"1\")", "o.tag(version = \"2\")");
-        assert_eq!(
-            fill_pins::fingerprint(&unrelated, "llvm", &["p1"], &files).unwrap(),
-            base
-        );
-    }
-
-    #[test]
-    fn a_json_input_keeps_only_its_pointers() {
-        let dir = tempdir("fill_pins");
-        let path = dir.path().join("pins.json");
-        let arg = format!("{}=/a,/b/c", dx_testing::path_text(&path));
-        let read = |text: &str| {
-            fs::write(&path, text).unwrap();
-            fill_pins::read_input(&arg)
-        };
-        let base = read(r#"{"a": 1, "b": {"c": [2], "d": 3}, "e": 4}"#).unwrap();
-        assert_eq!(base.path, arg);
-        assert_eq!(
-            read(r#"{"a": 1, "b": {"c": [2], "d": 5}, "e": 6}"#)
-                .unwrap()
-                .bytes,
-            base.bytes
-        );
-        assert_ne!(
-            read(r#"{"a": 1, "b": {"c": [7], "d": 3}, "e": 4}"#)
-                .unwrap()
-                .bytes,
-            base.bytes
-        );
-        let error = read(r#"{"a": 1}"#).unwrap_err();
-        assert!(error.ends_with("has no /b/c"), "{error}");
-    }
-
-    #[test]
-    fn the_fingerprint_needs_every_override_patch_as_an_input() {
+    fn an_input_given_twice_fails() {
         let error =
-            fill_pins::fingerprint(MODULE, "llvm", &["p1"], &[input("config/reset.bzl", "r")])
+            fill_pins::fingerprint(&[input("cc/pins.json", "{}"), input("cc/pins.json", "{}")])
                 .unwrap_err();
-        assert_eq!(
-            error,
-            "//patches/llvm:a.patch of the llvm override is not an input"
-        );
-    }
-
-    #[test]
-    fn a_fresh_index_drops_stale_unknown_and_malformed_entries() {
-        let index = serde_json::json!({
-            "p1": {"inputs": "f00d", "sha256": "1", "url": "u1"},
-            "p2": {"inputs": "beef", "sha256": "2", "url": "u2"},
-            "p3": {"sha256": "3", "url": "u3"},
-            "gone": {"inputs": "f00d", "sha256": "4", "url": "u4"},
-        });
-        let fresh =
-            fill_pins::fresh_index(&index.to_string(), FINGERPRINT, &["p1", "p2", "p3"], true)
-                .unwrap();
-        assert_eq!(fresh.keys().collect::<Vec<_>>(), ["p1"]);
-    }
-
-    #[test]
-    fn a_filled_runtimes_index_stays_fresh_until_the_fingerprint_changes() {
-        let runtimes = pinned().runtimes;
-        let entries = archives();
-        let platforms: Vec<&str> = entries.iter().map(|entry| entry.key.as_str()).collect();
-        let fresh = fill_pins::fresh_index(&runtimes, FINGERPRINT, &platforms, false).unwrap();
-        assert_eq!(dx_atomic_fs::json::render_json(&fresh).unwrap(), runtimes);
-        let stale = fill_pins::fresh_index(&runtimes, "beef", &platforms, true).unwrap();
-        assert_eq!(dx_atomic_fs::json::render_json(&stale).unwrap(), "{}\n");
+        assert_eq!(error, "cc/pins.json is an input twice");
     }
 
     #[test]
@@ -828,31 +739,6 @@ mod tests {
             "no runtimes platform is registered"
         );
         assert_eq!(built, registered);
-    }
-
-    #[test]
-    fn a_stale_index_fails_unless_dropping_is_explicit() {
-        let index = serde_json::json!({
-            "p1": {"inputs": "f00d", "sha256": "1", "url": "u1"},
-            "p2": {"inputs": "beef", "sha256": "2", "url": "u2"},
-            "gone": {"inputs": "f00d", "sha256": "3", "url": "u3"},
-        })
-        .to_string();
-        let error = fill_pins::fresh_index(&index, FINGERPRINT, &["p1", "p2"], false).unwrap_err();
-        assert_eq!(
-            error,
-            "the prebuilt runtimes of gone, p2 are stale and would drop to a source build"
-        );
-        let fresh = fill_pins::fresh_index(&index, FINGERPRINT, &["p1", "p2"], true).unwrap();
-        assert_eq!(fresh.keys().collect::<Vec<_>>(), ["p1"]);
-        let kept = fill_pins::fresh_index(
-            &dx_atomic_fs::json::render_json(&fresh).unwrap(),
-            FINGERPRINT,
-            &["p1", "p2"],
-            false,
-        )
-        .unwrap();
-        assert_eq!(kept, fresh);
     }
 
     #[test]

@@ -7,7 +7,8 @@ use std::io::{self, Write as _};
 use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: prebuilt_inputs [--drop] <archive> <module> <inputs.json out> <index out> <index> <layout platforms> <MODULE.bazel> -- <file>[=<json pointer>,...]...";
+const USAGE: &str =
+    "usage: prebuilt_inputs <archive> <inputs.json out> <layout platforms> <file>...";
 
 fn main() -> ExitCode {
     match run(&env::args().skip(1).collect::<Vec<_>>()) {
@@ -20,26 +21,12 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let (drop, positional) = match args.split_first() {
-        Some((flag, rest)) if flag == "--drop" => (true, rest),
-        Some(_) | None => (false, args),
-    };
-    let Some((fixed, files)) = positional.split_first_chunk::<8>() else {
+    let Some(([archive, inputs_out], files)) = args.split_first_chunk::<2>() else {
         return Err(USAGE.to_owned());
     };
-    let [
-        archive,
-        module,
-        inputs_out,
-        index_out,
-        index,
-        layout,
-        module_bazel,
-        separator,
-    ] = fixed.each_ref();
-    if separator != "--" {
+    let Some(layout) = files.first() else {
         return Err(USAGE.to_owned());
-    }
+    };
     let archives = fill_pins::parse_registry(fill_pins::ARCHIVES)?;
     let platforms: Vec<&str> = archives
         .iter()
@@ -59,33 +46,20 @@ fn run(args: &[String]) -> Result<(), String> {
     }
     let inputs_files = files
         .iter()
-        .map(String::as_str)
-        .map(fill_pins::read_input)
+        .map(|path| {
+            fs::read(path)
+                .map(|bytes| fill_pins::Input {
+                    bytes,
+                    path: path.clone(),
+                })
+                .map_err(|error| format!("read {path}: {error}"))
+        })
         .collect::<Result<Vec<_>, String>>()?;
-    let fingerprint = fill_pins::fingerprint(
-        &fill_pins::read(Path::new(module_bazel))?,
-        module,
-        &platforms,
-        &inputs_files,
-    )?;
-    let fresh = fill_pins::fresh_index(
-        &fill_pins::read(Path::new(index))?,
-        &fingerprint,
-        &platforms,
-        drop,
-    )
-    .map_err(|error| format!("{error}; pass --//cli/prebuilt:drop_stale_prebuilts to accept"))?;
+    let fingerprint = fill_pins::fingerprint(&inputs_files)?;
     let inputs = BTreeMap::from([(archive.as_str(), fingerprint.as_str())]);
-    write(
+    fs::write(
         inputs_out,
-        &dx_atomic_fs::json::render_json(&inputs).map_err(|err| err.to_string())?,
-    )?;
-    write(
-        index_out,
-        &dx_atomic_fs::json::render_json(&fresh).map_err(|err| err.to_string())?,
+        dx_atomic_fs::json::render_json(&inputs).map_err(|err| err.to_string())?,
     )
-}
-
-fn write(path: &str, text: &str) -> Result<(), String> {
-    fs::write(path, text).map_err(|error| format!("write {path}: {error}"))
+    .map_err(|error| format!("write {inputs_out}: {error}"))
 }

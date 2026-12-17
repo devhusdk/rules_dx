@@ -300,14 +300,14 @@ def helper_admits(ctx):
     """Propagation predicate for helper aspects: also skips the QualitySourcesInfo fixtures, whose sources no helper reads."""
     return quality_admits(ctx) and ctx.rule.qualified_kind.file_label != _FIXTURE_RULE_FILE
 
-_RULE_FILE_LANGUAGES = {Label(f): language for language, files in {
-    "cc": [
+_RULE_FILE_LANGUAGES = {Label(f): languages for languages, files in {
+    ("cc",): [
         "//cc/private:defs.bzl",
         "@rules_cc//cc/private/rules_impl:cc_binary.bzl",
         "@rules_cc//cc/private/rules_impl:cc_library.bzl",
         "@rules_cc//cc/private/rules_impl:cc_test.bzl",
     ],
-    "dotnet": [
+    ("dotnet",): [
         "//csharp/private:defs.bzl",
         "//fsharp/private:defs.bzl",
         "@rules_dotnet//dotnet/private/rules/csharp:binary.bzl",
@@ -317,20 +317,22 @@ _RULE_FILE_LANGUAGES = {Label(f): language for language, files in {
         "@rules_dotnet//dotnet/private/rules/fsharp:library.bzl",
         "@rules_dotnet//dotnet/private/rules/fsharp:test.bzl",
     ],
-    "go": [
-        "//go/private:defs.bzl",
-        "@rules_go//go/private/rules:binary.bzl",
+    ("go",): [
         "@rules_go//go/private/rules:library.bzl",
         "@rules_go//go/private/rules:test.bzl",
     ],
-    "javascript": [
+    ("go", "cc"): [
+        "//go/private:defs.bzl",
+        "@rules_go//go/private/rules:binary.bzl",
+    ],
+    ("javascript",): [
         "//javascript/private:defs.bzl",
         "//typescript/private:defs.bzl",
         "@aspect_rules_js//js/private:js_binary.bzl",
         "@aspect_rules_js//js/private:js_library.bzl",
         "@aspect_rules_ts//ts/private:ts_project.bzl",
     ],
-    "jvm": [
+    ("jvm",): [
         "//java/private:defs.bzl",
         "//kotlin/private:defs.bzl",
         "//scala/private:defs.bzl",
@@ -345,12 +347,12 @@ _RULE_FILE_LANGUAGES = {Label(f): language for language, files in {
         "@rules_scala//scala/private:rules/scala_library.bzl",
         "@rules_scala//scala/private:rules/scala_test.bzl",
     ],
-    "python": [
+    ("python",): [
         "//python/private:defs.bzl",
         "@rules_py//py/private:py_library.bzl",
         "@rules_py//py/private/py_venv:py_venv_exec.bzl",
     ],
-    "rust": [
+    ("rust", "cc"): [
         "//rust/private:defs.bzl",
         "//rust/private:upstream.bzl",
         "@rules_rust//rust/private:rust.bzl",
@@ -358,10 +360,10 @@ _RULE_FILE_LANGUAGES = {Label(f): language for language, files in {
 }.items() for f in files}
 
 def language_helper_admits(language):
-    """Returns the propagation predicate of a helper aspect that reads only one language's targets: it also skips rule kinds whose rule file defines only another language's targets."""
+    """Returns the propagation predicate of a helper aspect that reads only one language's targets: it also skips rule kinds whose rule file defines only targets that cannot carry that language, so cc helpers still visit every kind that may return CcInfo."""
 
     def admits(ctx):
-        return helper_admits(ctx) and _RULE_FILE_LANGUAGES.get(ctx.rule.qualified_kind.file_label, language) == language
+        return helper_admits(ctx) and language in _RULE_FILE_LANGUAGES.get(ctx.rule.qualified_kind.file_label, [language])
 
     return admits
 

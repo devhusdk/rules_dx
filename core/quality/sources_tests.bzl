@@ -144,13 +144,20 @@ _RUST_KINDS = [
     _kind(Label("//rust/private:upstream.bzl"), "rust_test"),
 ]
 
-_OTHER_LANGUAGE_KINDS = [
-    _kind(Label("@rules_cc//cc/private/rules_impl:cc_library.bzl"), "cc_library"),
+_CC_INFO_KINDS = [
+    _kind(Label("@rules_go//go/private/rules:binary.bzl"), "go_binary"),
+    _kind(Label("//go/private:defs.bzl"), "_go_binary_forward"),
+    _kind(Label("@rules_rust//rust/private:rust.bzl"), "rust_static_library"),
+]
+
+_NO_CC_INFO_KINDS = [
     _kind(Label("@rules_go//go/private/rules:library.bzl"), "go_library"),
     _kind(Label("@rules_kotlin//kotlin/internal/jvm:kt_jvm_library.bzl"), "kt_jvm_library"),
     _kind(Label("//typescript/private:defs.bzl"), "_typescript_library_forward"),
     _kind(Label("@rules_py//py/private:py_library.bzl"), "py_library"),
 ]
+
+_OTHER_LANGUAGE_KINDS = [_kind(Label("@rules_cc//cc/private/rules_impl:cc_library.bzl"), "cc_library")] + _NO_CC_INFO_KINDS
 
 def sources_registry_tests(name):
     starlark_test(
@@ -191,7 +198,18 @@ def sources_registry_tests(name):
             expect_equal(
                 "a language helper skips rule kinds that only another language's rules define",
                 [k.rule.qualified_kind.rule_name for k in _OTHER_LANGUAGE_KINDS if language_helper_admits("rust")(k)] +
-                [k.rule.qualified_kind.rule_name for k in _RUST_KINDS if language_helper_admits("jvm")(k)],
+                [k.rule.qualified_kind.rule_name for k in _RUST_KINDS if language_helper_admits("jvm")(k)] +
+                [k.rule.qualified_kind.rule_name for k in _NO_CC_INFO_KINDS if language_helper_admits("cc")(k)],
+                [],
+            ),
+            expect_equal(
+                "a cc helper visits other languages' rule kinds that may return CcInfo, such as a c-archive go_binary",
+                [k.rule.qualified_kind.rule_name for k in _CC_INFO_KINDS if not language_helper_admits("cc")(k)],
+                [],
+            ),
+            expect_equal(
+                "a kind that may return CcInfo still skips helpers of languages it cannot carry",
+                [k.rule.qualified_kind.rule_name for k in _CC_INFO_KINDS if language_helper_admits("jvm")(k)],
                 [],
             ),
             expect_equal(

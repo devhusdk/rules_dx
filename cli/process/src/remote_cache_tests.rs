@@ -183,7 +183,7 @@ fn the_written_helper_prints_the_header_bazel_reads() {
         run(&[(BUILDBUDDY_KEY_ENV, "fr0m-vendor")]),
         "{\"headers\":{\"x-buildbuddy-api-key\":[\"fr0m-vendor\"]}}\n"
     );
-    let options = state.options("build", &|_| false);
+    let options = state.options(&|_| false);
     assert!(options.contains(&format!(
         "--credential_helper=remote.buildbuddy.io={}",
         helper.display()

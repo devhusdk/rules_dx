@@ -410,7 +410,7 @@ const REMOTE_CACHE_FLAGS: [Flag; 7] = [
     ),
 ];
 
-const CI_PERFORMANCE_FLAGS: [Flag; 9] = [
+const CI_PERFORMANCE_FLAGS: [Flag; 8] = [
     (
         "common:ci --remote_local_fallback",
         "Under --config=ci, build locally when the remote cache fails.",
@@ -434,10 +434,6 @@ const CI_PERFORMANCE_FLAGS: [Flag; 9] = [
     (
         "common:ci --experimental_collect_resource_estimation",
         "Under --config=ci, record CPU and memory estimates of local actions in the profile.",
-    ),
-    (
-        "coverage:ci --experimental_fetch_all_coverage_outputs",
-        "Under --config=ci, fetch each test's whole coverage data directory from the remote cache.",
     ),
     (
         "test:ci --test_summary=short_uncached",

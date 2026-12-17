@@ -233,14 +233,15 @@ contents cache entries unused for 60 days. The preset also bounds the repository
 cache downloads with
 `--experimental_repository_cache_gc_max_size=30G` and
 `--experimental_repository_cache_gc_max_age=30d`, and the repository contents
-cache with `--repo_contents_cache_gc_max_size=80G`. Bazel limits the file
-contents, and the many small files of fetched repositories take a few more GiB
-on disk, so 80 GB of contents fill about 85 GiB. It also sets
+cache with `--repo_contents_cache_gc_max_size=110G`, enough for the
+repositories that 4 worktrees link. Bazel limits the file contents, and the
+many small files of fetched repositories take a few more GiB on disk, so
+110 GiB of contents fill about 113 GiB. It also sets
 `--repo_contents_cache_gc_idle_delay=2m` and
 `--experimental_repository_cache_gc_idle_delay=2m`, so both caches are
 collected once the server has idled for 2 minutes. The size limit keeps
-repository contents cache entries used in the last 30 minutes
-(`--repo_contents_cache_gc_keep_recent=30m`), and while the disk has less than
+repository contents cache entries used in the last 3 hours
+(`--repo_contents_cache_gc_keep_recent=3h`), and while the disk has less than
 50 GB free, Bazel deletes the least recently used entries, recent ones
 included (`--repo_contents_cache_gc_min_free_space=50G`). Under
 `--config=ci`, both are off. With

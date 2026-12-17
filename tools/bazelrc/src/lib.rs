@@ -302,16 +302,16 @@ const RESOURCE_FLAGS: [Flag; 26] = [
         "Collect the repository cache downloads once the server has idled for 2 minutes.",
     ),
     (
-        "common --repo_contents_cache_gc_max_size=80G",
-        "Keep the repository contents cache under 80 GB of file contents, about 85 GiB on disk.",
+        "common --repo_contents_cache_gc_max_size=110G",
+        "Keep the repository contents cache under 110 GiB of file contents, enough for the repos that 4 worktrees link.",
     ),
     (
         "common --repo_contents_cache_gc_idle_delay=2m",
         "Collect the repository contents cache once the server has idled for 2 minutes.",
     ),
     (
-        "common --repo_contents_cache_gc_keep_recent=30m",
-        "Keep repository contents cache entries used in the last 30 minutes, even above the size limit.",
+        "common --repo_contents_cache_gc_keep_recent=3h",
+        "Keep repository contents cache entries used in the last 3 hours, even above the size limit.",
     ),
     (
         "common --repo_contents_cache_gc_min_free_space=50G",
@@ -885,7 +885,7 @@ mod tests {
     }
 
     #[test]
-    fn repository_cache_downloads_and_contents_fit_140_gb() {
+    fn repository_cache_downloads_and_contents_fit_150_gib() {
         let rendered = render("my_dx");
         let gigabytes = |flag: &str| -> u32 {
             let line = rendered
@@ -894,9 +894,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("--{flag} is not rendered"));
             line.strip_suffix('G').unwrap().parse().unwrap()
         };
-        let on_disk = 3 * gigabytes("experimental_repository_cache_gc_max_size")
-            + 4 * gigabytes("repo_contents_cache_gc_max_size");
-        assert!(on_disk <= 420, "{on_disk}");
+        let on_disk = 100 * gigabytes("experimental_repository_cache_gc_max_size")
+            + 103 * gigabytes("repo_contents_cache_gc_max_size");
+        assert!(on_disk <= 100 * 150, "{on_disk}");
     }
 
     #[test]
@@ -907,18 +907,7 @@ mod tests {
     #[test]
     fn repo_contents_cache_keeps_recent_entries_above_a_free_space_floor() {
         let flags = rendered_flag_lines(&render("my_dx"));
-        let keep_recent = flags
-            .iter()
-            .find_map(|line| line.strip_prefix("common --repo_contents_cache_gc_keep_recent="))
-            .expect("keep_recent is rendered");
-        let (count, unit) = keep_recent.split_at(keep_recent.len() - 1);
-        let minutes: u32 = count.parse::<u32>().unwrap()
-            * match unit {
-                "m" => 1,
-                "h" => 60,
-                other => panic!("unit {other}"),
-            };
-        assert!(minutes <= 60, "{keep_recent}");
+        assert!(flags.contains("common --repo_contents_cache_gc_keep_recent=3h"));
         assert!(flags.contains("common --repo_contents_cache_gc_min_free_space=50G"));
         assert!(flags.contains("common:ci --repo_contents_cache_gc_keep_recent=0"));
         assert!(flags.contains("common:ci --repo_contents_cache_gc_min_free_space=0"));

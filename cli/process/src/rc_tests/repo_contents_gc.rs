@@ -159,7 +159,6 @@ fn a_user_cap_wins() {
         76,
         457,
     );
-    assert_eq!(rc_cap.repo_contents_cache, None);
     assert_eq!(cap(&rc_cap, "build", &[]), None);
     let flag_cap = on_disk(&workspace(""), 76, 457);
     assert_eq!(
@@ -170,6 +169,27 @@ fn a_user_cap_wins() {
         ),
         None
     );
+}
+
+#[test]
+fn a_user_cap_still_lowers_the_floor_on_a_small_disk() {
+    let policy = on_disk(
+        &workspace("common --repo_contents_cache_gc_max_size=7G\n"),
+        10,
+        72,
+    );
+    assert_eq!(cap(&policy, "build", &[]), None);
+    assert_eq!(floor(&policy, "build", &[]).as_deref(), Some("9G"));
+}
+
+#[test]
+fn a_user_cap_and_floor_skip_the_disk_probe() {
+    let policy = workspace(
+        "common --repo_contents_cache_gc_max_size=7G\n\
+         common --repo_contents_cache_gc_min_free_space=2G\n",
+    )
+    .policy();
+    assert_eq!(policy.repo_contents_cache, None);
 }
 
 #[test]

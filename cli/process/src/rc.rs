@@ -677,7 +677,9 @@ impl BazelRcPolicy {
             return Vec::new();
         };
         let mut options = Vec::new();
-        if !options_set(user_options, REPO_CONTENTS_GC_MAX_SIZE_FLAG) {
+        if !options_set(user_options, REPO_CONTENTS_GC_MAX_SIZE_FLAG)
+            && !sections::any_user_line_sets(&self.rc_lines, &[REPO_CONTENTS_GC_MAX_SIZE_FLAG])
+        {
             let gib = ((space.total >> 2u32) >> 30u32).max(1);
             options.push(format!("{REPO_CONTENTS_GC_MAX_SIZE_FLAG}={gib}G"));
         }
@@ -710,13 +712,22 @@ fn byte_size(value: &str) -> Option<u64> {
     digits.parse::<u64>().ok()?.checked_mul(1u64 << shift)
 }
 
+fn user_sets_cap_and_floor(lines: &[sections::Line]) -> bool {
+    [
+        REPO_CONTENTS_GC_MAX_SIZE_FLAG,
+        REPO_CONTENTS_GC_FREE_FLOOR_FLAG,
+    ]
+    .iter()
+    .all(|&flag| sections::any_user_line_sets(lines, &[flag]))
+}
+
 fn repo_contents_cache_dir(
     lines: &[sections::Line],
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
     os: Os,
 ) -> Option<PathBuf> {
-    if sections::any_user_line_sets(lines, &[REPO_CONTENTS_GC_MAX_SIZE_FLAG]) {
+    if user_sets_cap_and_floor(lines) {
         return None;
     }
     let options = sections::effective_options(lines, "build", &[]);

@@ -2,17 +2,13 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
+load("//core/private/testing:source_free_subject.bzl", "source_free_subject")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect")
 load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_toolchains", "rust_toolchain_tools")
 
 _RUSTFMT_TOOLCHAIN_TYPE = "@rules_rust//rust/rustfmt:toolchain_type"
 
 _RustfmtInfo = provider(doc = "Whether a rustfmt toolchain resolved for the target platform.", fields = ["resolved"])
-
-def _subject_impl(_ctx):
-    return []
-
-_subject = rule(implementation = _subject_impl)
 
 def _probe_impl(ctx):
     return [_RustfmtInfo(resolved = ctx.toolchains[_RUSTFMT_TOOLCHAIN_TYPE] != None)]
@@ -58,7 +54,7 @@ _linux_riscv64_test = _make("//tools/platforms:linux_riscv64")
 
 def rustfmt_platform_tests(name, size):
     """Declares the format aspect tests for linux_x86_64 and linux_riscv64 and the missing-toolchain test for windows_x86_64_no_msvc."""
-    _subject(name = name + "_subject")
+    source_free_subject(name = name + "_subject")
     _rustfmt_probe(name = name + "_probe", subject = ":" + name + "_subject")
     _linux_x86_64_test(name = name + "_linux_x86_64_test", size = size, target_under_test = ":" + name + "_probe")
     _linux_riscv64_test(name = name + "_linux_riscv64_test", size = size, target_under_test = ":" + name + "_probe")

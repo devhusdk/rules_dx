@@ -1,4 +1,3 @@
-use alloc::collections::BTreeSet;
 use core::time::Duration;
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -85,35 +84,6 @@ pub(crate) fn build(dir: &Path, startup: &[String], context: &str) -> Result<(),
     }
 }
 
-pub(crate) fn closure(dir: &Path, startup: &[String]) -> Option<BTreeSet<String>> {
-    let deps = format!("deps({TARGET})");
-    let done = capture::run_checked(
-        Command::new("bazel")
-            .args(startup)
-            .args(["cquery", deps.as_str()])
-            .current_dir(dir),
-        TOOL_TIMEOUT,
-    )
-    .ok()?;
-    let packages = main_packages(&done.stdout_text());
-    let own = TARGET.strip_prefix("//")?.split_once(':')?.0;
-    packages.contains(own).then_some(packages)
-}
-
-fn main_packages(labels: &str) -> BTreeSet<String> {
-    labels
-        .lines()
-        .filter_map(|line| {
-            let label = line
-                .strip_prefix("@@")
-                .or_else(|| line.strip_prefix('@'))
-                .unwrap_or(line);
-            let (package, _) = label.strip_prefix("//")?.split_once(':')?;
-            Some(package.to_owned())
-        })
-        .collect()
-}
-
 fn io_failure(action: &str, path: &Path, error: &io::Error) -> LaunchError {
     LaunchError::failure(format!("cannot {action} {}: {error}", path.display()))
 }
@@ -135,14 +105,6 @@ mod tests {
         assert!(!runs_from_head(true, main.path(), &[]));
         assert!(!runs_from_head(false, main.path(), &worktree));
         assert!(!runs_from_head(true, slot.path(), &worktree));
-    }
-
-    #[test]
-    fn the_closure_keeps_main_repo_packages_only() {
-        let labels = "//cli/cli:dx (62c08b2)\n//:MODULE.bazel (null)\n@@//core/a:b (1a)\n@//core/c:d (1a)\n@rules_rs//rs:x (2b)\n@@rules_rs++crate+a__b-1.0//:lib (3c)\n";
-        let packages = main_packages(labels);
-        let expected = ["", "cli/cli", "core/a", "core/c"].map(str::to_owned);
-        assert_eq!(packages, BTreeSet::from(expected));
     }
 
     #[test]

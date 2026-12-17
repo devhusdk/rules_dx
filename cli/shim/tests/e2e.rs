@@ -252,15 +252,12 @@ mod tests {
         dx_testing::assert_success(&output);
         assert_eq!(stdout(&output), "shim=1\narg=[b]\n");
         let calls = fs::read_to_string(log).expect("log");
-        assert_eq!(
-            calls,
-            "run @rules_dx//:dx -- a\nbuild //cli/cli:dx\ncquery deps(//cli/cli:dx)\n"
-        );
+        assert_eq!(calls, "run @rules_dx//:dx -- a\nbuild //cli/cli:dx\n");
         assert_eq!(fixture.server.hits(), 0usize);
     }
 
     #[test]
-    fn the_rules_dx_repo_rebuilds_dx_only_when_its_tree_changes() {
+    fn the_rules_dx_repo_asks_bazel_to_build_dx_on_every_run() {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();
         let (bin, log) = Fixture::stub_bazel();
@@ -274,65 +271,11 @@ mod tests {
             fs::read_to_string(&log).expect("log")
         };
         let built = "build //cli/cli:dx\n";
-        let first = format!("{built}cquery deps(//cli/cli:dx)\n");
-        assert_eq!(run("one"), first);
-        assert_eq!(run("two"), first);
+        assert_eq!(run("one"), built);
+        assert_eq!(run("two"), built.repeat(2));
         fs::write(root.join("main.rs"), "fn main() { edited() }\n").expect("edit");
-        assert_eq!(run("three"), format!("{first}{built}"));
-        assert_eq!(run("four"), format!("{first}{built}"));
-        fs::write(root.join("new.rs"), "\n").expect("add");
-        assert_eq!(run("five"), format!("{first}{}", built.repeat(2)));
+        assert_eq!(run("three"), built.repeat(3));
         assert_eq!(fixture.server.hits(), 0usize);
-    }
-
-    #[test]
-    fn an_edit_outside_the_dx_closure_runs_no_bazel() {
-        let fixture = Fixture::new();
-        let root = fixture.workspace.path();
-        let (bin, log) = Fixture::stub_bazel();
-        let write = |rel: &str, text: &str| {
-            let path = root.join(rel);
-            fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
-            fs::write(path, text).expect("write");
-        };
-        write("MODULE.bazel", "module(name = \"rules_dx\")\n");
-        for rel in [
-            "cli/cli/BUILD.bazel",
-            "cli/cli/main.rs",
-            "docs/BUILD.bazel",
-            "docs/guide.rs",
-        ] {
-            write(rel, "one\n");
-        }
-        fixture.place_built_dx();
-        let run = |arg: &str| {
-            let output = fixture
-                .command(root, &[arg])
-                .env("PATH", bin.path())
-                .env("DX_STUB_CALLS", &log)
-                .env(
-                    "DX_STUB_STDOUT",
-                    "//cli/cli:dx (1a2b)\n@rules_rs//rs:x (1a2b)\n",
-                )
-                .run_output()
-                .expect("run launcher");
-            dx_testing::assert_success(&output);
-            assert_eq!(stdout(&output), format!("shim=1\narg=[{arg}]\n"));
-            fs::read_to_string(&log).expect("log")
-        };
-        let built = "build //cli/cli:dx\n";
-        let queried = "cquery deps(//cli/cli:dx)\n";
-        let first = format!("{built}{queried}");
-        assert_eq!(run("one"), first);
-        write("docs/guide.rs", "two\n");
-        write("docs/more/new.rs", "new\n");
-        assert_eq!(run("two"), first);
-        write("cli/cli/main.rs", "two\n");
-        let rebuilt = format!("{first}{built}");
-        assert_eq!(run("three"), rebuilt);
-        write("docs/BUILD.bazel", "two\n");
-        assert_eq!(run("four"), format!("{rebuilt}{first}"));
-        assert_eq!(run("five"), format!("{rebuilt}{first}"));
     }
 
     #[cfg(unix)]
@@ -414,7 +357,7 @@ mod tests {
         assert_eq!(
             calls,
             format!(
-                "{built}{built}{here} build //cli/cli:dx\n{here} cquery deps(//cli/cli:dx)\n",
+                "{built}{built}{here} build //cli/cli:dx\n",
                 here = here.display()
             )
         );

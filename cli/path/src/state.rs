@@ -23,7 +23,6 @@ pub const BENCH: &str = "bench";
 pub const ADVISORY: &str = "advisory";
 pub const IDE: &str = "ide";
 pub const PROFILE: &str = "profile";
-pub const LAUNCHER: &str = "launcher";
 pub const FINGERPRINT: &str = "fingerprint";
 pub const SYNC_LOCK: &str = "sync.lock";
 pub const SYNC_FINGERPRINT: &str = "sync.fingerprint";
@@ -86,7 +85,7 @@ pub const CLEAN_ENTRIES: [&str; 25] = [
 #[must_use]
 #[inline]
 pub fn rebuilt_local_entry(entry: &str) -> bool {
-    CLEAN_ENTRIES.contains(&entry) || LOCAL_ENTRIES.contains(&entry) || entry == LAUNCHER
+    CLEAN_ENTRIES.contains(&entry) || LOCAL_ENTRIES.contains(&entry)
 }
 
 #[must_use]
@@ -137,12 +136,6 @@ pub fn stamp_stat_cache_path(workspace: &Path) -> PathBuf {
     local_dir(workspace).join(STAMP_STAT_CACHE)
 }
 
-#[must_use]
-#[inline]
-pub fn launcher_dir(workspace: &Path) -> PathBuf {
-    local_dir(workspace).join(LAUNCHER)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,12 +158,8 @@ mod tests {
     }
 
     #[test]
-    fn ide_and_launcher_dirs_live_under_local() {
-        let ws = Path::new("ws");
-        assert_eq!(IDE, "ide");
-        assert_eq!(launcher_dir(ws), local_dir(ws).join("launcher"));
+    fn the_ide_dir_lives_under_local() {
         assert!(!LOCAL_ENTRIES.contains(&IDE));
-        assert!(!LOCAL_ENTRIES.contains(&LAUNCHER));
     }
 
     #[test]
@@ -187,11 +176,7 @@ mod tests {
 
     #[test]
     fn only_dx_state_is_rebuilt_and_user_data_is_not() {
-        for entry in CLEAN_ENTRIES
-            .iter()
-            .chain(&LOCAL_ENTRIES)
-            .chain(&[LAUNCHER])
-        {
+        for entry in CLEAN_ENTRIES.iter().chain(&LOCAL_ENTRIES) {
             assert!(rebuilt_local_entry(entry), "{entry}");
         }
         for kept in [FUZZ, BENCH, ADVISORY, TIMINGS, "notes", ""] {
@@ -200,8 +185,8 @@ mod tests {
     }
 
     #[test]
-    fn clean_keeps_user_data_and_the_running_launcher() {
-        for kept in [FUZZ, BENCH, ADVISORY, LAUNCHER, COMMIT_LOCK] {
+    fn clean_keeps_user_data() {
+        for kept in [FUZZ, BENCH, ADVISORY, COMMIT_LOCK] {
             assert!(!CLEAN_ENTRIES.contains(&kept), "{kept}");
         }
     }

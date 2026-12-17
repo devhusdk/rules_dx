@@ -926,7 +926,6 @@ fn reuse_keeps_user_data_under_dx_local_and_edited_include_copies() {
         fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
         let first = ops::add(&pool, &host, &me, &create(&format!("case-{index}/a"))).expect("a");
         for name in [
-            state::LAUNCHER,
             state::SYNC_LOCK,
             state::FINGERPRINT,
             state::REMOTE_CACHE_LAST_RUN,

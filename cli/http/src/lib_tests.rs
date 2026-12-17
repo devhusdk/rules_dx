@@ -599,3 +599,38 @@ fn a_failed_download_to_leaves_neither_dest_nor_staging() {
     assert!(matches!(error, Error::Transport { .. }), "{error}");
     assert_eq!(entries(dir.path()), Vec::<String>::new());
 }
+
+#[test]
+fn a_github_token_never_reaches_a_rewritten_mirror() {
+    let server = Server::start(&[Reply::Full(200, b"[]")]);
+    let dir = dx_test_scratch::tempdir("dx-http-");
+    let config = dir.path().join("downloader.cfg");
+    fs::write(&config, format!("rewrite (.*) {}/$1\n", server.url)).expect("write");
+    let client = Client::downloads_with(quick(), Some(&config), no_env)
+        .expect("client")
+        .with_github_token(Some("secret".to_owned()));
+    let body = client
+        .text("https://api.github.com/repos/o/r/releases", &[], 1024)
+        .expect("mirror");
+    assert_eq!(body, "[]");
+    assert_eq!(
+        server.requests(),
+        ["GET /api.github.com/repos/o/r/releases HTTP/1.1"]
+    );
+    assert_eq!(server.seen()[0].header("authorization"), None);
+}
+
+#[test]
+fn a_github_token_goes_to_api_github_only() {
+    let with_token = client(quick()).with_github_token(Some("t".to_owned()));
+    let api = "https://api.github.com/repos/o/r/releases/latest";
+    assert_eq!(with_token.github_bearer(api), Some("Bearer t".to_owned()));
+    assert_eq!(client(quick()).github_bearer(api), None);
+    for other in [
+        "https://bcr.bazel.build/x",
+        "https://api.github.com.evil.io/x",
+        "http://api.github.com/x",
+    ] {
+        assert_eq!(with_token.github_bearer(other), None, "{other}");
+    }
+}

@@ -8,10 +8,11 @@ mod rewrites;
 mod lib_tests;
 
 use alloc::sync::Arc;
+use core::fmt;
 use core::time::Duration;
 use std::fs::File;
 use std::io::{self, Read as _, Seek as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use dx_digest::Sha256Writer;
 use ureq::RequestBuilder;
@@ -32,8 +33,6 @@ pub use ureq::http::HeaderMap;
 pub const CA_BUNDLE_ENV: &str = "SSL_CERT_FILE";
 
 pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
-
-const DOWNLOAD_USER_AGENT: &str = concat!("rules_dx/", env!("DX_VERSION"));
 
 const CHUNK: usize = 64 * 1024;
 
@@ -65,18 +64,6 @@ impl Default for Settings {
     }
 }
 
-impl Settings {
-    #[must_use]
-    #[inline]
-    pub fn downloads() -> Self {
-        Self {
-            https_only: true,
-            user_agent: DOWNLOAD_USER_AGENT.to_owned(),
-            ..Self::default()
-        }
-    }
-}
-
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum Error {
     #[error("{0}")]
@@ -93,9 +80,18 @@ pub enum Error {
     Write { url: String, message: String },
 }
 
+struct Token(String);
+
+impl fmt::Debug for Token {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("<redacted>")
+    }
+}
+
 #[derive(Debug)]
 pub struct Client {
     agent: ureq::Agent,
+    github_token: Option<Token>,
     proxies: Proxies,
     rewrites: Rewrites,
     settings: Settings,
@@ -219,19 +215,31 @@ impl Client {
     #[inline]
     pub fn downloads_with(
         settings: Settings,
+        config: Option<&Path>,
         env: impl Fn(&str) -> Option<String>,
     ) -> Result<Self, Error> {
-        let config = env(DOWNLOADER_CONFIG_ENV).filter(|value| !value.is_empty());
         let client = Self::with_env(settings, env)?;
         match config {
-            Some(path) => Ok(client.with_rewrites(Rewrites::load(Path::new(&path))?)),
+            Some(path) => Ok(client.with_rewrites(Rewrites::load(path)?)),
             None => Ok(client),
         }
     }
 
     #[inline]
-    pub fn for_downloads() -> Result<Self, Error> {
-        Self::downloads_with(Settings::downloads(), |name| env::var(name).ok())
+    pub fn for_downloads(settings: Settings, config: Option<&Path>) -> Result<Self, Error> {
+        let from_env = env::var_os(DOWNLOADER_CONFIG_ENV)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from);
+        Self::downloads_with(settings, config.or(from_env.as_deref()), |name| {
+            env::var(name).ok()
+        })
+    }
+
+    fn github_bearer(&self, url: &str) -> Option<String> {
+        let token = self.github_token.as_ref()?;
+        url.strip_prefix(github::DEFAULT_API)
+            .is_some_and(|path| path.starts_with('/'))
+            .then(|| format!("Bearer {}", token.0))
     }
 
     #[inline]
@@ -247,13 +255,18 @@ impl Client {
         body: Body<'_>,
     ) -> Result<ureq::http::Response<ureq::Body>, Failure> {
         let proxy = self.proxies.for_url(url).map_err(Failure::Final)?;
+        let bearer = self.github_bearer(url);
+        let mut all = headers.to_vec();
+        if let Some(value) = bearer.as_deref() {
+            all.push(("Authorization", value));
+        }
         match method {
-            Method::Get => prepare(self.agent.get(url), headers, proxy).call(),
-            Method::Head => prepare(self.agent.head(url), headers, proxy).call(),
-            Method::Post => body.send(prepare(self.agent.post(url), headers, proxy)),
-            Method::Put => body.send(prepare(self.agent.put(url), headers, proxy)),
-            Method::Patch => body.send(prepare(self.agent.patch(url), headers, proxy)),
-            Method::Delete => prepare(self.agent.delete(url), headers, proxy).call(),
+            Method::Get => prepare(self.agent.get(url), &all, proxy).call(),
+            Method::Head => prepare(self.agent.head(url), &all, proxy).call(),
+            Method::Post => body.send(prepare(self.agent.post(url), &all, proxy)),
+            Method::Put => body.send(prepare(self.agent.put(url), &all, proxy)),
+            Method::Patch => body.send(prepare(self.agent.patch(url), &all, proxy)),
+            Method::Delete => prepare(self.agent.delete(url), &all, proxy).call(),
         }
         .map_err(|error| classify(url, &error))
     }
@@ -396,10 +409,20 @@ impl Client {
             .into();
         Ok(Self {
             agent,
+            github_token: None,
             proxies,
             settings,
             rewrites: Rewrites::default(),
         })
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn with_github_token(self, token: Option<String>) -> Self {
+        Self {
+            github_token: token.filter(|value| !value.is_empty()).map(Token),
+            ..self
+        }
     }
 
     #[must_use]
@@ -568,9 +591,8 @@ fn root_certs(env: &dyn Fn(&str) -> Option<String>) -> Result<RootCerts, Error> 
     let Some(path) = env(CA_BUNDLE_ENV) else {
         return Ok(RootCerts::PlatformVerifier);
     };
-    let unusable = |reason: &dyn core::fmt::Display| {
-        Error::Config(format!("{CA_BUNDLE_ENV}={path}: {reason}"))
-    };
+    let unusable =
+        |reason: &dyn fmt::Display| Error::Config(format!("{CA_BUNDLE_ENV}={path}: {reason}"));
     let pem = fs::read(&path).map_err(|error| unusable(&error))?;
     let mut certs = Vec::new();
     for item in tls::parse_pem(&pem) {

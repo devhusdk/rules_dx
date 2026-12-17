@@ -129,7 +129,7 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
         {
             return code;
         }
-        let fetch = update_outdated::registry_fetch();
+        let fetch = update_outdated::registry_fetch(env.workspace, &invocation.bazel_head());
         if invocation.add_missing
             && let Err(code) = add_missing(
                 invocation,

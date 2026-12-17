@@ -17,6 +17,7 @@ use dx_plan::args::Invocation;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use dx_process_core::capture::RunOptions;
+use dx_update::backend;
 use dx_update::discover::LookupError;
 use dx_update::discover::Overridden;
 use dx_update::discover::{
@@ -109,15 +110,18 @@ struct Ctx<'src> {
     workspace: &'src Path,
 }
 
-struct HttpFetch(Result<dx_http::Client, dx_http::Error>, Option<String>);
+struct HttpFetch(Result<dx_http::Client, dx_http::Error>);
 
 impl HttpFetch {
     fn client(&self) -> Result<&dx_http::Client, DxError> {
         self.0.as_ref().map_err(|error| http_error(error.clone()))
     }
 
-    fn new() -> Self {
-        Self(dx_http::Client::for_downloads(), dx_process::github_token())
+    fn new(config: Option<&Path>) -> Self {
+        Self(
+            dx_http::Client::for_downloads(http_settings(), config)
+                .map(|client| client.with_github_token(dx_process::github_token())),
+        )
     }
 }
 
@@ -151,16 +155,8 @@ impl Fetch for HttpFetch {
     }
 
     fn get(&self, url: &str) -> Result<String, DxError> {
-        let auth = github_auth(url, self.1.as_deref());
-        let headers: Vec<(&str, &str)> = match auth {
-            Some((name, ref value)) => vec![
-                (name, value.as_str()),
-                ("Accept", "application/vnd.github+json"),
-            ],
-            None => Vec::new(),
-        };
         self.client()?
-            .text(url, &headers, DOCUMENT_LIMIT)
+            .text(url, &[], DOCUMENT_LIMIT)
             .map_err(http_error)
     }
 }
@@ -226,20 +222,22 @@ pub(super) fn split_builtin(targets: &[String]) -> (Builtins, Vec<String>) {
     (builtins, rest)
 }
 
-fn github_auth(url: &str, token: Option<&str>) -> Option<(&'static str, String)> {
-    let token_next = token.filter(|token_checked| !token_checked.is_empty())?;
-    url.starts_with("https://api.github.com/")
-        .then(|| ("Authorization", format!("Bearer {token_next}")))
+fn http_settings() -> dx_http::Settings {
+    dx_http::Settings {
+        user_agent: format!("rules_dx/{}", dx_adopt::DX_VERSION),
+        ..dx_http::Settings::default()
+    }
 }
 
 #[inline]
 #[must_use]
-pub fn registry_fetch() -> impl Fetch + Sync {
-    HttpFetch::new()
+pub fn registry_fetch(workspace: &Path, head: &dx_process::BazelHead) -> impl Fetch + Sync + use<> {
+    HttpFetch::new(backend::downloader_config(workspace, head).as_deref())
 }
 
 pub(crate) fn execute_update_outdated(invocation: &Invocation, env: Env<'_>) -> i32 {
-    run(invocation, env, &registry_fetch())
+    let fetch = registry_fetch(env.workspace, &invocation.bazel_head());
+    run(invocation, env, &fetch)
 }
 
 fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32 {
@@ -1378,16 +1376,23 @@ pub(crate) mod tests {
     }
 
     fn plain_fetch() -> HttpFetch {
-        let settings = dx_http::Settings {
+        HttpFetch(dx_http::Client::downloads_with(
+            test_settings(),
+            None,
+            |_| None,
+        ))
+    }
+
+    fn test_settings() -> dx_http::Settings {
+        dx_http::Settings {
             attempts: 1,
             https_only: false,
-            ..dx_http::Settings::downloads()
-        };
-        HttpFetch(dx_http::Client::downloads_with(settings, |_| None), None)
+            ..http_settings()
+        }
     }
 
     #[test]
-    fn a_lookup_goes_to_the_mirror_the_downloader_config_names() {
+    fn a_lookup_goes_to_the_mirror_the_bazelrc_downloader_config_names() {
         let (mirror, log) = dx_testing::http::serve(|target| {
             (target == "/npm/left-pad").then(|| dx_testing::http::Reply {
                 body: br#"{"dist-tags":{"latest":"1.3.0"}}"#.to_vec(),
@@ -1396,24 +1401,22 @@ pub(crate) mod tests {
         })
         .expect("mirror");
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
-        let config = dir.path().join("downloader.cfg");
-        fs::write(
-            &config,
-            format!("rewrite registry\\.npmjs\\.org/(.*) {mirror}/npm/$1\n"),
-        )
-        .expect("config");
-        let path = config.display().to_string();
-        let settings = dx_http::Settings {
-            attempts: 1,
-            https_only: false,
-            ..dx_http::Settings::downloads()
-        };
-        let fetch = HttpFetch(
-            dx_http::Client::downloads_with(settings, |name| {
-                (name == dx_http::DOWNLOADER_CONFIG_ENV).then(|| path.clone())
-            }),
-            None,
+        dx_test_scratch::write_file(
+            dir.path(),
+            "mirrors/downloader.cfg",
+            &format!("rewrite registry\\.npmjs\\.org/(.*) {mirror}/npm/$1\n"),
         );
+        dx_test_scratch::write_file(
+            dir.path(),
+            ".bazelrc",
+            "common --downloader_config=mirrors/downloader.cfg\n",
+        );
+        let config = backend::downloader_config(dir.path(), &dx_process::BazelHead::default());
+        let fetch = HttpFetch(dx_http::Client::downloads_with(
+            test_settings(),
+            config.as_deref(),
+            |_| None,
+        ));
         assert_eq!(
             npm::latest_stable("left-pad", npm::DEFAULT_BASE, &fetch),
             Ok("1.3.0".to_owned())
@@ -1774,22 +1777,6 @@ pub(crate) mod tests {
             "{\n  \"rules_cc\": \"0.2.0\"\n}\n"
         );
         assert!(!split_builtin(&[]).0.bcr_newest);
-    }
-
-    #[test]
-    fn token_goes_to_api_github_only() {
-        let api = "https://api.github.com/repos/o/r/releases/latest";
-        assert_eq!(
-            github_auth(api, Some("t")),
-            Some(("Authorization", "Bearer t".to_owned()))
-        );
-        assert_eq!(github_auth(api, None), None);
-        assert_eq!(github_auth("https://bcr.bazel.build/x", Some("t")), None);
-        assert_eq!(github_auth("https://index.crates.io/x", Some("t")), None);
-        assert_eq!(
-            github_auth("https://api.github.com.evil.io/x", Some("t")),
-            None
-        );
     }
 
     #[test]

@@ -100,8 +100,6 @@ const MAVEN_ONE_PACKAGE: &str =
 const CARGO_CHECK_SELECTIVE: &str =
     "the crate extension checks the whole lock file; select the set without a package";
 
-pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
-
 const SWIFT_SCRIPT: &str = r#"dir=$1; apply=$2; shift 2; tmp=$(mktemp -d) || exit 1; cp -R "$dir"/. "$tmp"; (cd "$tmp" && "$@"); code=$?; if [ $code -eq 0 ] && ! cmp -s "$tmp/$state" "$dir/$state"; then if [ "$apply" = apply ]; then cp "$tmp/$state" "$dir/$state"; code=$?; else echo "$state is out of date; run dx update" >&2; code=1; fi; fi; rm -rf "$tmp"; exit $code"#;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -729,7 +727,7 @@ pub fn plan_ruby_lock(
 
 #[must_use]
 #[inline]
-pub fn resolver_env(workspace: &Path, head: &dx_process::BazelHead) -> Vec<(String, String)> {
+pub fn downloader_config(workspace: &Path, head: &dx_process::BazelHead) -> Option<PathBuf> {
     use std::env;
     rc::downloader_config(
         &|name| env::var(name).ok(),
@@ -739,13 +737,19 @@ pub fn resolver_env(workspace: &Path, head: &dx_process::BazelHead) -> Vec<(Stri
         &head.startup,
         &head.options,
     )
-    .map(|path| {
-        vec![(
-            DOWNLOADER_CONFIG_ENV.to_owned(),
-            path.to_string_lossy().into_owned(),
-        )]
-    })
-    .unwrap_or_default()
+}
+
+#[must_use]
+#[inline]
+pub fn resolver_env(workspace: &Path, head: &dx_process::BazelHead) -> Vec<(String, String)> {
+    downloader_config(workspace, head)
+        .map(|path| {
+            vec![(
+                dx_http::DOWNLOADER_CONFIG_ENV.to_owned(),
+                path.to_string_lossy().into_owned(),
+            )]
+        })
+        .unwrap_or_default()
 }
 
 fn with_env(env: &mut Vec<(String, String)>, extra: &[(String, String)]) {

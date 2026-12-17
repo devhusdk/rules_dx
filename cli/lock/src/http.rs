@@ -1,4 +1,4 @@
-use dx_http::Client;
+use dx_http::{Client, Settings};
 
 use crate::{Download, Error, Fetch};
 
@@ -22,7 +22,7 @@ impl HttpFetch {
     #[must_use]
     #[inline]
     pub fn new() -> Self {
-        Self(Client::for_downloads().map_err(lock_error))
+        Self(Client::for_downloads(Settings::default(), None).map_err(lock_error))
     }
 }
 
@@ -67,7 +67,6 @@ mod tests {
 
     use super::*;
     use core::time::Duration;
-    use dx_http::{DOWNLOADER_CONFIG_ENV, Settings};
     use std::fs;
     use std::path::Path;
     use std::thread;
@@ -100,22 +99,16 @@ mod tests {
         Settings {
             https_only: false,
             first_backoff: Duration::from_millis(10),
-            ..Settings::downloads()
+            ..Settings::default()
         }
     }
 
     fn with_config(settings: Settings, config: &Path) -> HttpFetch {
-        let path = config.display().to_string();
-        HttpFetch(
-            Client::downloads_with(settings, |name| {
-                (name == DOWNLOADER_CONFIG_ENV).then(|| path.clone())
-            })
-            .map_err(lock_error),
-        )
+        HttpFetch(Client::downloads_with(settings, Some(config), |_| None).map_err(lock_error))
     }
 
     fn plain() -> HttpFetch {
-        HttpFetch(Client::downloads_with(plain_settings(), |_| None).map_err(lock_error))
+        HttpFetch(Client::downloads_with(plain_settings(), None, |_| None).map_err(lock_error))
     }
 
     #[test]
@@ -177,7 +170,7 @@ mod tests {
     #[test]
     fn an_unreadable_config_fails_each_download() {
         let fetch = with_config(
-            Settings::downloads(),
+            Settings::default(),
             Path::new("/nonexistent/downloader.cfg"),
         );
         let error = fetch

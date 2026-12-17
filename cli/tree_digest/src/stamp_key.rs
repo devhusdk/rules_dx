@@ -16,6 +16,8 @@ use dx_process_core::{CA_BUNDLE_ENV, DOWNLOADER_CONFIG_ENV};
 
 const FILE_VARS: [&str; 3] = [CA_BUNDLE_ENV, DOWNLOADER_CONFIG_ENV, "NETRC"];
 
+const PER_LAUNCH_VARS: [&str; 1] = ["BUILD_ID"];
+
 #[derive(Debug, Clone)]
 pub struct Host {
     exe: Option<PathBuf>,
@@ -67,6 +69,7 @@ pub fn environment(workspace: &Path, startup: &[String], host: &Host) -> Option<
     let mut vars: Vec<(String, String)> = host
         .vars
         .iter()
+        .filter(|(name, _)| !PER_LAUNCH_VARS.iter().any(|var| name == var))
         .map(|(name, value)| (escaped(name.as_encoded_bytes()), relative(value, workspace)))
         .collect();
     vars.sort();

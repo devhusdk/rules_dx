@@ -131,7 +131,7 @@ pub fn write_settled(root: &Path, rel: &str, text: &str) -> Result<(), String> {
     write(root, rel, text)?;
     let full = root.join(rel);
     let past = SystemTime::now()
-        .checked_sub(Duration::from_secs(3600))
+        .checked_sub(Duration::from_hours(1))
         .ok_or("test scratch has no time an hour ago")?;
     fs::File::options()
         .write(true)
@@ -143,7 +143,7 @@ pub fn write_settled(root: &Path, rel: &str, text: &str) -> Result<(), String> {
 #[inline]
 pub fn settle_tree(root: &Path) -> Result<(), String> {
     let past = SystemTime::now()
-        .checked_sub(Duration::from_secs(3600))
+        .checked_sub(Duration::from_hours(1))
         .ok_or("test scratch has no time an hour ago")?;
     let mut dirs = vec![root.to_path_buf()];
     while let Some(dir) = dirs.pop() {
@@ -291,9 +291,9 @@ mod tests {
                 .duration_since(fs::metadata(path).unwrap().modified().unwrap())
                 .unwrap()
         };
-        assert!(age(&dir.path().join("a/b/c.txt")) >= Duration::from_secs(3000));
-        assert!(age(&dir.path().join("top.txt")) >= Duration::from_secs(3000));
-        assert!(age(&outside.path().join("kept.txt")) < Duration::from_secs(3000));
+        assert!(age(&dir.path().join("a/b/c.txt")) >= Duration::from_mins(50));
+        assert!(age(&dir.path().join("top.txt")) >= Duration::from_mins(50));
+        assert!(age(&outside.path().join("kept.txt")) < Duration::from_mins(50));
     }
 
     #[test]

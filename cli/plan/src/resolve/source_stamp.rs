@@ -248,6 +248,25 @@ mod tests {
     }
 
     #[test]
+    fn a_new_bazel_run_launch_still_hits_the_stamp() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let launched = |id: Option<&str>| {
+            let mut vars = vec![(OsString::from("BUILD_WORKSPACE_DIRECTORY"), root.into())];
+            vars.extend(id.map(|id| (OsString::from("BUILD_ID"), OsString::from(id))));
+            SourceStamp::new(root, "stamp", &strings(&["generate"]), &[], &[], vars)
+        };
+        launched(Some("8f0c-1")).write(b"clean\n");
+        for id in [Some("a7d2-2"), None] {
+            assert_eq!(
+                launched(id).read().as_deref(),
+                Some(&b"clean\n"[..]),
+                "{id:?}"
+            );
+        }
+    }
+
+    #[test]
     fn an_rc_file_imported_from_outside_the_workspace_invalidates() {
         let scratch = workspace();
         let root = scratch.path();

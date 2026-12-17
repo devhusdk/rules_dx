@@ -72,7 +72,7 @@ rust_test(
     ],
     env = {
         "COLLECT_NATIVE": "$(rootpath :collect_native)",
-        "LCOV_MERGER": "$(rootpath @bazel_tools//tools/test:lcov_merger)",
+        "LCOV_MERGER_TOOL": "$(rootpath @bazel_tools//tools/test:lcov_merger)",
         "GCOV_FIXTURE": "$(rootpath //cc/tests/fixtures/gcc_coverage:gcov_fixture)",
         "GCOV_FIXTURE_ALT": "$(rootpath //cc/tests/fixtures/gcc_coverage:gcov_fixture_alt)",
     },

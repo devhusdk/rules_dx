@@ -192,7 +192,7 @@ mod tests {
         assert!(single.iter().any(|&(_, count)| count > 0));
         assert!(single.iter().any(|&(_, count)| count == 0));
         let output = merge_dir.join("merged.out");
-        let status = Command::new(absolute(&env::var("LCOV_MERGER").unwrap()))
+        let status = Command::new(absolute(&env::var("LCOV_MERGER_TOOL").unwrap()))
             .arg(format!("--coverage_dir={}", merge_dir.display()))
             .arg(format!("--output_file={}", output.display()))
             .run_status()

@@ -1,4 +1,4 @@
-Upstream: aspect-build/rules_py#1794
+Upstream: aspect-build/rules_py#1799
 diff --git a/py/private/transitions.bzl b/py/private/transitions.bzl
 index 02ab66f..5d40451 100644
 --- a/py/private/transitions.bzl

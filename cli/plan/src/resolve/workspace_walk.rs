@@ -1,35 +1,24 @@
 use core::fmt::Write as _;
 use core::num::NonZeroUsize;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use dx_adopt::load_graph;
-use dx_path::state::DX_DIR;
-use dx_path::state::LOCAL_DIR;
+use dx_path::state::{DX_DIR, LOCAL_DIR};
 use dx_tree_digest::digest_table;
 use dx_tree_digest::stamp_key::{self, Host};
-use std::collections::HashMap;
 use std::fs;
 use std::panic;
-use std::sync::{LazyLock, Mutex};
 use std::thread;
 
 const FORMAT: &str = "dx-rule-graph-v13";
-
-static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(super) struct Walked {
     pub files: Vec<String>,
     pub inputs: Vec<String>,
 }
 
-pub(super) fn is_code(name: &str) -> bool {
-    name.rsplit_once('.')
-        .is_some_and(|(_, extension)| dx_families::source_extensions().contains(extension))
-}
-
-pub(super) fn is_graph_input(name: &str) -> bool {
+fn is_graph_input(name: &str) -> bool {
     matches!(
         name,
         "BUILD"
@@ -45,7 +34,7 @@ pub(super) fn is_graph_input(name: &str) -> bool {
         || name.ends_with("bazelrc")
 }
 
-pub(super) fn is_convenience_link(name: &str, dir: &str) -> bool {
+fn is_convenience_link(name: &str, dir: &str) -> bool {
     dir.is_empty() && name.starts_with("bazel-")
 }
 
@@ -69,21 +58,6 @@ pub(super) fn stamp_of(path: &Path) -> (String, bool) {
     });
     let stamp = format!("{} {nanos}{identity}", meta.len());
     (stamp, racy)
-}
-
-fn input_digest(path: &Path) -> Option<String> {
-    let (stamp, racy) = stamp_of(path);
-    if let Ok(known) = DIGESTS.lock()
-        && let Some(entry) = known.get(path)
-        && entry.0 == stamp
-    {
-        return Some(entry.1.clone());
-    }
-    let digest = dx_digest::sha256_hex(&load_graph::read_cached(path).ok()?);
-    if !racy && let Ok(mut known) = DIGESTS.lock() {
-        let _unused = known.insert(path.to_path_buf(), (stamp, digest.clone()));
-    }
-    Some(digest)
 }
 
 pub(super) fn par_map<T, R, F>(items: &[T], work: F) -> Vec<R>
@@ -144,65 +118,15 @@ pub(super) fn head_text(
     startup: &[String],
     inputs: &[String],
 ) -> Option<String> {
-    let mut text = request_text(argv);
-    environment_line(&mut text, workspace, startup)?;
-    input_lines(&mut text, workspace, "", inputs)?;
-    Some(text)
-}
-
-pub(super) fn environment_line(
-    text: &mut String,
-    workspace: &Path,
-    startup: &[String],
-) -> Option<()> {
-    let key = stamp_key::environment(workspace, startup, &Host::current())?;
-    writeln!(text, "environment {key}").ok()
-}
-
-pub(super) fn request_text(argv: &[String]) -> String {
-    format!("{FORMAT}\n{}\n", argv.join("\0"))
-}
-
-pub(super) fn input_lines(
-    text: &mut String,
-    root: &Path,
-    prefix: &str,
-    inputs: &[String],
-) -> Option<()> {
-    let digests: Vec<String> = if prefix.is_empty() {
-        digest_table::digests_of(root, inputs)?
-            .iter()
-            .map(|digest| dx_digest::to_hex(digest))
-            .collect()
-    } else {
-        par_map(inputs, |rel| input_digest(&root.join(rel)))
-            .into_iter()
-            .collect::<Option<_>>()?
-    };
-    for (rel, digest) in inputs.iter().zip(digests) {
-        writeln!(text, "{digest} {prefix}{rel}").ok()?;
-    }
-    Some(())
-}
-
-pub(super) fn data_lines(
-    text: &mut String,
-    root: &Path,
-    prefix: &str,
-    files: &[String],
-) -> Option<()> {
-    let data: Vec<&String> = files
+    let environment = stamp_key::environment(workspace, startup, &Host::current())?;
+    let mut text = format!("{FORMAT}\n{}\nenvironment {environment}\n", argv.join("\0"));
+    for (rel, digest) in inputs
         .iter()
-        .filter(|rel| !is_code(rel.rsplit('/').next().unwrap_or(rel)))
-        .collect();
-    let stamps = par_map(&data, |rel| stamp_of(&root.join(rel.as_str())));
-    for (rel, (stamp, racy)) in data.iter().zip(stamps) {
-        if racy {
-            return None;
-        }
-        writeln!(text, "- {prefix}{rel} {stamp}").ok()?;
+        .zip(digest_table::digests_of(workspace, inputs)?)
+    {
+        writeln!(text, "{} {rel}", dx_digest::to_hex(&digest)).ok()?;
     }
-    Some(())
+    Some(text)
 }
 
 #[cfg(test)]
@@ -214,7 +138,7 @@ mod tests {
     use std::time::SystemTime;
 
     fn workspace() -> dx_test_scratch::TempDir {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-graph-cache-");
+        let scratch = dx_test_scratch::tempdir("dx-resolve-workspace-walk-");
         write(scratch.path(), "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         write(scratch.path(), "pkg/BUILD.bazel", "").unwrap();
         write(scratch.path(), "pkg/defs.bzl", "").unwrap();
@@ -241,9 +165,7 @@ mod tests {
         let root = scratch.path();
         let input = |text: &str| {
             write_racy(root, "pkg/BUILD.bazel", text);
-            let mut lines = String::new();
-            input_lines(&mut lines, root, "", &strings(&["pkg/BUILD.bazel"])).unwrap();
-            lines
+            head_text(&[], root, &[], &strings(&["pkg/BUILD.bazel"])).unwrap()
         };
         assert_ne!(
             input("one\n"),
@@ -251,17 +173,17 @@ mod tests {
             "an input is keyed by content"
         );
         write_racy(root, "pkg/data.txt", "one\n");
-        let data = strings(&["pkg/data.txt"]);
-        assert_eq!(data_lines(&mut String::new(), root, "", &data), None);
+        let data = root.join("pkg/data.txt");
+        assert!(stamp_of(&data).1, "a future stamp is racy");
         let past = SystemTime::now()
             .checked_sub(Duration::from_hours(1))
             .unwrap();
         fs::File::options()
             .write(true)
-            .open(root.join("pkg/data.txt"))
+            .open(&data)
             .unwrap()
             .set_modified(past)
             .unwrap();
-        assert_eq!(data_lines(&mut String::new(), root, "", &data), Some(()));
+        assert!(!stamp_of(&data).1, "a settled stamp is not racy");
     }
 }

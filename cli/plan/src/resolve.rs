@@ -7,11 +7,9 @@ pub mod exclude;
 #[cfg(test)]
 pub(crate) mod fake_query;
 pub(crate) mod git;
-pub mod graph_cache;
 pub mod graph_memo;
 pub mod graph_query;
 pub mod info_cache;
-pub mod module_scan;
 pub mod packages;
 pub mod query;
 pub mod repository_query;
@@ -22,13 +20,14 @@ pub mod selection;
 pub mod source_stamp;
 pub mod test_map;
 pub mod types;
+pub(crate) mod workspace_walk;
 
 pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, owners_in_graph, parse_owners,
 };
 pub use classify::{first_line, path_filter, path_in_filter};
 pub use codegen_expand::expand_codegen_roots;
-pub use config_scope::{ScopedSources, bound_config_files, with_source_labels};
+pub use config_scope::{ScopedSources, bound_config_files};
 pub use dx_tree_digest::digest_table::Table;
 pub use entry::{
     exclude_test_support, resolve, resolve_for_generate, resolve_for_test_with_selection,

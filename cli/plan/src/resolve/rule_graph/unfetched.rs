@@ -13,11 +13,7 @@ const MAIN_MAPPING: [&str; 2] = ["dump_repo_mapping", ""];
 
 const ALL_REPOS: [&str; 3] = ["show_repo", "--all_repos", "--output=streamed_jsonproto"];
 
-pub(crate) const ON_DISK: [&str; 3] = [
-    "--nofetch",
-    "--repo_contents_cache=",
-    "--noremote_accept_cached",
-];
+pub(crate) const NO_REMOTE_REPOS: [&str; 1] = ["--noremote_accept_cached"];
 
 struct ModuleRead {
     argv: Vec<String>,
@@ -492,7 +488,7 @@ pub(crate) fn complete(
                 .chain(broken.iter().map(String::as_str)),
         )?;
         let labels = unreached(&known, &unfetched, cwd, &result.stderr);
-        let reached = closure_of(runner, argv, cwd, &labels, &ON_DISK)?;
+        let reached = closure_of(runner, argv, cwd, &labels, &NO_REMOTE_REPOS)?;
         let fresh = unseen_lines(&result.stdout, &reached.stdout);
         if core::str::from_utf8(&fresh)
             .ok()

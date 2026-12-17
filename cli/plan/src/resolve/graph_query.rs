@@ -3,12 +3,10 @@ use std::io::{self, Write as _};
 use std::path::Path;
 
 use super::rule_graph::{
-    ModuleReads, ON_DISK, complete, is_graph_query, is_main_graph_query, loads_query, packages_argv,
+    ModuleReads, NO_REMOTE_REPOS, complete, is_graph_query, is_main_graph_query, loads_query,
+    packages_argv,
 };
-use super::types::KEEP_GOING_PARTIAL;
 use super::{QueryResult, QueryRunner};
-
-const NOT_ON_DISK: &str = "fetching repositories is disabled";
 
 pub struct LazyGraphQuery<'runner> {
     build_options: Vec<String>,
@@ -86,7 +84,7 @@ impl QueryRunner for LazyGraphQuery<'_> {
         }
         let reads = self.modules.drain();
         let first = match argv.last().and_then(|expression| roots_of(expression)) {
-            Some(roots) => self.on_disk(argv, cwd, roots)?,
+            Some(roots) => self.with_loads(argv, cwd, roots)?,
             None => self.inner.run_query(argv, cwd)?,
         };
         complete(self.inner, &reads, argv, &self.build_options, cwd, first)
@@ -94,22 +92,11 @@ impl QueryRunner for LazyGraphQuery<'_> {
 }
 
 impl LazyGraphQuery<'_> {
-    fn on_disk(&self, argv: &[String], cwd: &Path, roots: &str) -> io::Result<QueryResult> {
+    fn with_loads(&self, argv: &[String], cwd: &Path, roots: &str) -> io::Result<QueryResult> {
         let graph = query_file(&loads_query(&format!("deps({roots})")))?;
         let mut query = packages_argv(argv, graph.path());
-        query.extend(ON_DISK.map(str::to_owned));
-        let first = self.inner.run_query(&query, cwd)?;
-        if !matches!(first.code, Some(0i32 | KEEP_GOING_PARTIAL))
-            && String::from_utf8_lossy(&first.stderr).contains(NOT_ON_DISK)
-        {
-            let prime = query_file(&format!("buildfiles({roots})"))?;
-            drop(
-                self.inner
-                    .run_query(&packages_argv(argv, prime.path()), cwd)?,
-            );
-            return self.inner.run_query(&query, cwd);
-        }
-        Ok(first)
+        query.extend(NO_REMOTE_REPOS.map(str::to_owned));
+        self.inner.run_query(&query, cwd)
     }
 }
 

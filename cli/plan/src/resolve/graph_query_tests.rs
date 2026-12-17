@@ -1,6 +1,8 @@
 use super::*;
 use crate::resolve::rule_graph;
+use crate::resolve::types::KEEP_GOING_PARTIAL;
 use crate::resolve::{FakeQuery, RuleGraph};
+use core::cell::RefCell;
 use dx_test_scratch::write_settled as write;
 use dx_testing::cli::{graph_rule, graph_stdout, strings};
 
@@ -91,17 +93,16 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
         ("//pkg:c", &["@m//:lib"]),
         ("//other:b", &["//other:b.py"]),
     ]);
-    let not_on_disk = |label: &str, repo: &str| {
+    let download_disabled = |label: &str, repo: &str| {
         format!(
-            "ERROR: Skipping '{label}': no such package '@@{repo}//': to fix, run\n\
-             \tbazel fetch //...\n\
-             External repository @@{repo} not found and fetching repositories is disabled.\n"
+            "ERROR: Skipping '{label}': no such package '@@{repo}//': \
+             java.io.IOException: Failed to download repository @@{repo}: download is disabled.\n"
         )
     };
     let left = format!(
         "{}{}",
-        not_on_disk("@m//:lib", "m+"),
-        not_on_disk("@x//:lib", "+ext+x")
+        download_disabled("@m//:lib", "m+"),
+        download_disabled("@x//:lib", "+ext+x")
     );
     let fake = FakeQuery::new(vec![
         partial(&listed, &stderr),
@@ -124,10 +125,6 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
     assert!(fetch.contains(&"fetch".to_owned()), "{fetch:?}");
     assert!(!fetch.contains(&"--repository_disable_download".to_owned()));
     assert_eq!(expressions[4], full("set(\"@m//:lib\" \"@x//:lib\")"));
-    assert!(
-        on_disk(&fake.calls()[4].0),
-        "after the host fetch only repos on disk are read"
-    );
     assert_eq!(
         expressions[5],
         full("set(\"@@+ext+sib//:s\" \"@@y+//:dep\" \"@y//:dep\")")
@@ -136,10 +133,6 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
         fake.calls()[5]
             .0
             .contains(&"--repository_disable_download".to_owned())
-    );
-    assert!(
-        !fake.calls()[5].0.contains(&"--nofetch".to_owned()),
-        "a round may fetch the repos a definition names"
     );
     assert_eq!(expressions[6], "m+");
     graph.require_loaded(["//other:b"]).expect("loaded");
@@ -152,62 +145,59 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
     assert!(!seeds("//other:s.py").contains(&"//pkg:c".to_owned()));
 }
 
-fn on_disk(argv: &[String]) -> bool {
-    ON_DISK
-        .iter()
-        .all(|flag| argv.contains(&(*flag).to_owned()))
+struct OutputBase {
+    defined: &'static str,
+    fetched: RefCell<&'static str>,
+}
+
+impl QueryRunner for OutputBase {
+    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+        None
+    }
+
+    fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Ok(FakeQuery::ok(""))
+    }
+
+    fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        if !argv.iter().any(|arg| arg == "--nofetch") {
+            *self.fetched.borrow_mut() = self.defined;
+        }
+        let target = format!("@ext//:{}", self.fetched.borrow());
+        Ok(FakeQuery::ok(&lines(&[
+            ("//pkg:a", &["@ext//:lib", "//pkg:a.py"]),
+            ("@ext//:lib", &[target.as_str()]),
+            (target.as_str(), &[]),
+        ])))
+    }
 }
 
 #[test]
-fn the_full_graph_query_reads_only_repos_already_on_disk() {
+fn a_repo_redefined_under_the_same_name_yields_the_new_repos_targets() {
     let scratch = workspace();
-    let fake = FakeQuery::new(vec![FakeQuery::ok(&base_graph())]);
-    let got = LazyGraphQuery::new(&fake)
-        .run_query(&graph_argv(), scratch.path())
-        .unwrap();
-    assert_eq!(got.stdout, base_graph().into_bytes());
-    assert_eq!(fake.expressions(), [full("//...")]);
-    assert!(on_disk(&fake.calls()[0].0), "{:?}", fake.calls()[0].0);
+    let root = scratch.path();
+    let bazel = OutputBase {
+        defined: "new_lib",
+        fetched: RefCell::new("old_lib"),
+    };
+    let graph = RuleGraph::load(root, &LazyGraphQuery::new(&bazel), &[]).expect("graph loads");
+    let reaches = |label: &str| {
+        graph
+            .reached_rules(&[label.to_owned()])
+            .contains(&"//pkg:a".to_owned())
+    };
+    assert!(reaches("@ext//:new_lib"));
+    assert!(!reaches("@ext//:old_lib"));
 }
 
 #[test]
-fn an_output_base_without_the_module_repos_loads_the_build_files_first() {
-    let scratch = workspace();
-    let fake = FakeQuery::new(vec![
-        FakeQuery::failed(
-            "ERROR: Error computing the main repository mapping: to fix, run\n\
-             \tbazel fetch //...\n\
-             External repository @@rules_py+ not found and fetching repositories is disabled.\n",
-        ),
-        FakeQuery::ok(""),
-        FakeQuery::ok(&base_graph()),
-    ]);
-    let got = LazyGraphQuery::new(&fake)
-        .run_query(&graph_argv(), scratch.path())
-        .unwrap();
-    assert_eq!(got.stdout, base_graph().into_bytes());
-    assert_eq!(
-        fake.expressions(),
-        [full("//..."), "buildfiles(//...)".to_owned(), full("//...")]
-    );
-    let calls = fake.calls();
-    assert!(
-        !calls[1].0.contains(&"--nofetch".to_owned()),
-        "{:?}",
-        calls[1].0
-    );
-    assert!(on_disk(&calls[2].0), "{:?}", calls[2].0);
-}
-
-#[test]
-fn a_package_whose_loads_are_not_on_disk_is_fetched_for_the_host() {
+fn a_package_whose_loads_cannot_be_downloaded_is_fetched_for_the_host() {
     let scratch = workspace();
     let root = scratch.path();
     let stderr = format!(
         "ERROR: {}/other/BUILD.bazel:1:1: error loading package 'other': \
-         no such package '@@new+//': to fix, run\n\
-         \tbazel fetch //...\n\
-         External repository @@new+ not found and fetching repositories is disabled.\n",
+         no such package '@@new+//': java.io.IOException: \
+         Failed to download repository @@new+: download is disabled.\n",
         root.display()
     );
     let fake = FakeQuery::new(vec![
@@ -228,7 +218,6 @@ fn a_package_whose_loads_are_not_on_disk_is_fetched_for_the_host() {
         "a package that failed to load is fetched with no user record: {calls:?}"
     );
     assert_eq!(fake.expressions()[4], full("set(\"//other:all\")"));
-    assert!(on_disk(&calls[4].0), "{:?}", calls[4].0);
     graph.require_loaded(["//other:b"]).expect("loaded");
     assert!(
         graph
@@ -420,7 +409,7 @@ fn the_host_fetch_carries_the_run_build_options_and_the_query_options() {
         .take_while(|option| *option != "--")
         .filter(|option| {
             !rule_graph::QUERY_FLAGS.contains(&option.as_str())
-                && !ON_DISK.contains(&option.as_str())
+                && !NO_REMOTE_REPOS.contains(&option.as_str())
                 && !option.starts_with("--query_file=")
         })
     {

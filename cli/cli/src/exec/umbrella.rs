@@ -33,6 +33,7 @@ use dx_plan::reports::{StandardFormat, plan_reports};
 use dx_plan::resolve::base::{PlanError, base_commit, base_expected};
 use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, path_filter};
 use dx_process::Runner;
+use dx_process::runner::ModOnce;
 use dx_process_core::interrupted;
 use relay::{Relay, Tee};
 use serde_json::{Value, json};
@@ -1473,6 +1474,7 @@ fn run_umbrella(
         edit_commit_json,
     } = env;
     let graph_memo = MemoizedGraphQuery::new(query_runner);
+    let mod_once = ModOnce::new(runner);
     let fix_apply = request.applies();
     let _files = (!fix_apply).then(FileSnapshot::begin);
     let mut base = Base {
@@ -1488,7 +1490,7 @@ fn run_umbrella(
         proc_root,
         query_runner: &graph_memo,
         request,
-        runner,
+        runner: &mod_once,
         temp_dir,
         workspace,
     };

@@ -7,8 +7,8 @@ use std::sync::OnceLock;
 use std::time::SystemTime;
 
 use super::git::common_git_dir;
-use super::graph_cache::{Walked, head_text, par_map, stamp_of, walk};
 use super::rust_facts::comment_free_digest;
+use super::workspace_walk::{Walked, head_text, par_map, stamp_of, walk};
 use dx_path::state;
 use dx_tree_digest::digest_table;
 

@@ -171,7 +171,9 @@ fn workspace() -> dx_test_scratch::TempDir {
 }
 
 fn widened(scopes: &[String], root: &Path, runner: &dyn QueryRunner) -> Vec<String> {
-    with_source_labels(scopes, root, runner, &[]).expect("scoped sources")
+    ScopedSources::default()
+        .widen(scopes, root, runner, &[])
+        .expect("scoped sources")
 }
 
 fn widen(

@@ -87,16 +87,6 @@ pub fn bound_config_files(
     bound
 }
 
-#[inline]
-pub fn with_source_labels(
-    scopes: &[String],
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-) -> Result<Vec<String>, ResolveError> {
-    ScopedSources::default().widen(scopes, workspace, runner, startup_options)
-}
-
 #[derive(Debug, Default)]
 pub struct ScopedSources {
     patterns: BTreeMap<String, BTreeSet<String>>,
@@ -514,8 +504,9 @@ mod tests {
             FakeQuery::ok(&forwarding),
             FakeQuery::ok("//app:gen.in\n//app:lib.rs\n//shared:a.json\n"),
         ]);
-        let widened =
-            with_source_labels(&strings(&["//app/..."]), root, &query, &[]).expect("sources");
+        let widened = ScopedSources::default()
+            .widen(&strings(&["//app/..."]), root, &query, &[])
+            .expect("sources");
         assert_eq!(
             widened,
             strings(&[
@@ -556,7 +547,9 @@ mod tests {
         workspace(root);
         let query = FakeQuery::new(vec![FakeQuery::ok(&source("//pkg:a.py"))]);
         assert_eq!(
-            with_source_labels(&strings(&["//pkg:a.py"]), root, &query, &[]).expect("sources"),
+            ScopedSources::default()
+                .widen(&strings(&["//pkg:a.py"]), root, &query, &[])
+                .expect("sources"),
             strings(&["//pkg:a.py"])
         );
         assert_eq!(query.expressions(), strings(&["set(\"//pkg:a.py\")"]));
@@ -578,7 +571,9 @@ mod tests {
             FakeQuery::ok("//pkg:a.py\n"),
         ]);
         assert_eq!(
-            with_source_labels(&strings(&["//pkg/..."]), root, &query, &[]).expect("sources"),
+            ScopedSources::default()
+                .widen(&strings(&["//pkg/..."]), root, &query, &[])
+                .expect("sources"),
             strings(&["//pkg/...", "//pkg:a.py"])
         );
         let rerun = FakeQuery::new(vec![
@@ -587,7 +582,9 @@ mod tests {
             FakeQuery::ok("//pkg:a.py\n"),
         ]);
         assert_eq!(
-            with_source_labels(&strings(&["//pkg/..."]), root, &rerun, &[]).expect("rerun"),
+            ScopedSources::default()
+                .widen(&strings(&["//pkg/..."]), root, &rerun, &[])
+                .expect("rerun"),
             strings(&["//pkg/...", "//pkg:a.py"])
         );
         assert_eq!(rerun.calls().len(), 3);

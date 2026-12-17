@@ -1,5 +1,5 @@
 use super::{Kind, OPT_IN_TAG, Record};
-use crate::resolve::graph_cache::par_map;
+use crate::resolve::workspace_walk::par_map;
 use crate::resolve::{QueryFailure, ResolveError};
 use alloc::borrow::Cow;
 use alloc::sync::Arc;

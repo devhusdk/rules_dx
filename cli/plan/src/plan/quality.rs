@@ -37,17 +37,6 @@ impl Bundles {
     }
 }
 
-#[must_use]
-#[inline]
-pub fn without_quality_set(options: &[String]) -> Vec<String> {
-    let flag = format!("--repo_env={QUALITY_SET_ENV}=");
-    options
-        .iter()
-        .filter(|option| !option.starts_with(&flag))
-        .cloned()
-        .collect()
-}
-
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Selection<'sel> {
     pub consumer: Option<Consumer<'sel>>,

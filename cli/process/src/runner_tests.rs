@@ -7,7 +7,6 @@ use dx_path::host::Os;
 #[cfg(not(unix))]
 use dx_test_wait as _;
 use std::fs;
-use std::path::PathBuf;
 
 static STOPPED: AtomicI32 = AtomicI32::new(0);
 

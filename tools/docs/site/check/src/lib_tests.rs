@@ -51,7 +51,7 @@ fn an_anchor_matches_mdbook_ids() {
     assert_eq!(anchor_name("### Spaced -- Out"), "spaced----out");
     assert_eq!(anchor_name("#  Trim  Me  "), "trim--me");
     assert_eq!(anchor_name("## rust_library"), "rust_library");
-    assert_eq!(anchor_name("## `--affected`"), "--affected");
+    assert_eq!(anchor_name("## `--here`"), "--here");
     assert_eq!(
         anchor_name("## \u{4e2d}\u{6587} Stra\u{df}e"),
         "\u{4e2d}\u{6587}-stra\u{df}e"
@@ -189,7 +189,7 @@ fn anchor_site(dir: &Path, guide_links: &str) -> Result<(), CheckError> {
     write_file(
         dir,
         "guide.md",
-        &format!("# Guide\n\n## `--affected`\n\n## 中文\n\n{guide_links}\n"),
+        &format!("# Guide\n\n## `--here`\n\n## 中文\n\n{guide_links}\n"),
     );
     check(&inputs(dir))
 }
@@ -197,7 +197,7 @@ fn anchor_site(dir: &Path, guide_links: &str) -> Result<(), CheckError> {
 #[test]
 fn an_anchor_with_underscores_or_dashes_resolves() {
     let guard = dx_test_scratch::tempdir("anchor-ok");
-    let result = anchor_site(guard.path(), "[a](api.md#rust_library) [b](#--affected)");
+    let result = anchor_site(guard.path(), "[a](api.md#rust_library) [b](#--here)");
     assert!(result.is_ok(), "{result:?}");
 }
 
@@ -215,12 +215,12 @@ fn a_fragment_without_underscores_is_dangling() {
 #[test]
 fn a_collapsed_dash_anchor_is_dangling() {
     let guard = dx_test_scratch::tempdir("anchor-bad");
-    let error = anchor_site(guard.path(), "[a](#-affected)").unwrap_err();
+    let error = anchor_site(guard.path(), "[a](#-here)").unwrap_err();
     assert!(
         matches!(error, CheckError::DanglingAnchor { .. }),
         "{error:?}"
     );
-    assert_eq!(error.to_string(), "dangling anchor '#-affected'");
+    assert_eq!(error.to_string(), "dangling anchor '#-here'");
 }
 
 #[test]

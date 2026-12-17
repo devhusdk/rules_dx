@@ -129,19 +129,12 @@ fn a_compacted_answer_loads_the_same_graph() {
     assert_eq!(direct.manual, packed.manual);
     assert_eq!(direct.kinds, packed.kinds);
     assert_eq!(direct.filter_tags, packed.filter_tags);
-    assert_eq!(direct.test_tags, packed.test_tags);
-    assert_eq!(direct.source_readers, packed.source_readers);
-    assert_eq!(direct.generators, packed.generators);
     assert_eq!(direct.upstreams, packed.upstreams);
-    assert_eq!(direct.opt_in, packed.opt_in);
-    assert_eq!(direct.release, packed.release);
-    assert_eq!(direct.digests, packed.digests);
     assert_eq!(direct.aspect_only, packed.aspect_only);
     assert_eq!(
         direct.aspect_only.get("//e:subject"),
         Some(&vec![Arc::from("//tool:driver")])
     );
-    assert_eq!(direct.digests.keys().collect::<Vec<_>>(), ["//d:hashed"]);
     assert_eq!(crate::resolve::rule_graph::compact("not json\n"), None);
 }
 

@@ -1,15 +1,11 @@
 spec:
   inputs:
-    affected_on_pr:
-      description: "On merge requests, run check (with --coverage) and test with --affected, and skip the separate coverage job. The coverage minimums come from dx.toml [coverage]."
-      type: boolean
-      default: true
     buf_breaking_on_pr:
       description: "On merge requests, also run dx lint --breaking-against so buf breaking compares the proto files with the target branch."
       type: boolean
       default: false
     deploy_dry_run:
-      description: "Run dx deploy, the dry run, on every deployment tagged release. Merge requests with affected_on_pr dry-run only the deployments the change reaches."
+      description: "Run dx deploy, the dry run, on every deployment tagged release."
       type: boolean
       default: false
     link_check_online:
@@ -58,8 +54,6 @@ workflow:
     - if [ -n "${DX_REMOTE_CACHE:-}" ]; then { echo "common --remote_cache=$DX_REMOTE_CACHE"; [ -z "${DX_REMOTE_CACHE_HEADER:-}" ] || echo "common --remote_header=$DX_REMOTE_CACHE_HEADER"; } >> user.bazelrc; fi
     - if [ -n "${CI_MERGE_REQUEST_IID:-}" ]; then git fetch --quiet $([ "$(git rev-parse --is-shallow-repository)" = false ] || echo --unshallow) origin "+refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" && git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"; fi
     - if [ -z "${CI_MERGE_REQUEST_IID:-}" ]; then git update-ref "refs/remotes/origin/$CI_COMMIT_REF_NAME" HEAD && git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$CI_COMMIT_REF_NAME"; fi
-    - DX_SCOPE=//... DX_CHECK_COVERAGE=
-    - if [ -n "${CI_MERGE_REQUEST_IID:-}" ] && [ "$[[ inputs.affected_on_pr ]]" = true ]; then DX_SCOPE=--affected DX_CHECK_COVERAGE="--coverage --report lcov=reports/coverage.lcov"; fi
   cache:
     key:
       files:
@@ -85,8 +79,8 @@ check:
     DX_REPORT: reports/dx.sarif
   script:
     - status=0
-    - bazel run @rules_dx//dx/launch:dx -- check --report sarif=reports/dx.sarif $DX_CHECK_COVERAGE $DX_SCOPE || status=$?
-    - '[ "$[[ inputs.buf_breaking_on_pr ]]" != true ] || [ -z "${CI_MERGE_REQUEST_IID:-}" ] || bazel run @rules_dx//dx/launch:dx -- lint --breaking-against $DX_SCOPE || status=$?'
+    - bazel run @rules_dx//dx/launch:dx -- check --report sarif=reports/dx.sarif //... || status=$?
+    - '[ "$[[ inputs.buf_breaking_on_pr ]]" != true ] || [ -z "${CI_MERGE_REQUEST_IID:-}" ] || bazel run @rules_dx//dx/launch:dx -- lint --breaking-against //... || status=$?'
     - '[ "$[[ inputs.link_check_online ]]" != true ] || [ -n "${CI_MERGE_REQUEST_IID:-}" ] || bazel run @rules_dx//dx/launch:dx -- lint --online //... || status=$?'
     - !reference [.dx_finish, script]
 
@@ -96,7 +90,7 @@ test:
     DX_REPORT: reports/junit.xml
   script:
     - status=0
-    - bazel run @rules_dx//dx/launch:dx -- test --report junit=reports/junit.xml $DX_SCOPE || status=$?
+    - bazel run @rules_dx//dx/launch:dx -- test --report junit=reports/junit.xml //... || status=$?
     - !reference [.dx_finish, script]
   artifacts:
     reports:
@@ -104,12 +98,7 @@ test:
 
 coverage:
   extends: .dx
-  rules:
-    - if: $CI_MERGE_REQUEST_IID && $DX_AFFECTED_ON_PR == "true"
-      when: never
-    - when: on_success
   variables:
-    DX_AFFECTED_ON_PR: "$[[ inputs.affected_on_pr ]]"
     DX_REPORT: reports/coverage.lcov
   script:
     - status=0
@@ -141,7 +130,9 @@ deploy_dry_run:
     DX_REPORT: reports/deploy.log
   script:
     - status=0
-    - bazel run --lockfile_mode=error @rules_dx//dx/launch:dx -- deploy --affected < /dev/null > reports/deploy.log 2>&1 || status=$?
+    - ': > reports/deploy.log'
+    - 'labels="$(bazel query --lockfile_mode=error --output=label ''attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", //...))'')" || status=$?'
+    - 'for label in $labels; do bazel run --lockfile_mode=error @rules_dx//dx/launch:dx -- deploy "$label" < /dev/null >> reports/deploy.log 2>&1 || { rc=$?; [ "$status" -ne 0 ] || status=$rc; }; done'
     - cat reports/deploy.log || status=$?
     - !reference [.dx_finish, script]
 

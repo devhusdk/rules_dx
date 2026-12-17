@@ -100,18 +100,13 @@ Every check runs on every call. A skipped required job fails `dx-ci`. To turn a 
 
 ### Scope
 
-On pull requests, `check` and `build` run with `--affected`, which picks only the targets your change reaches. Other events use `//...`.
+Every event runs `check` and `build` on `//...`.
 
 - `build` still runs: `check` builds only what its phases and the tests need, not every target in scope.
-- Set `affected_on_pr: false` to use `//...` on pull requests.
-- `--affected` compares with the baseline of the last run and adds the targets that run did not see pass. dx reads it from `.dx/local`, then from the remote cache, and a run with none runs `//...`. See [Remote baselines](cli/commands/scope-defaults.md#remote-baselines).
-- A run on the default branch with a writable remote cache publishes the baseline, whatever its exit code. Run `dx check --affected --output=json` there: with JSON output, a failed run saves only the targets it did not see pass, not every selected target. `dx check --coverage --affected --output=json` publishes the baseline of the same command with and without `--coverage`, so one run serves both. A run on any other ref saves the baseline locally only; `DX_BASELINE_PUBLISH=false` does the same on any ref. Pull requests from the same repository and merge queues write the remote cache but not the baseline. Pull requests from forks run with `--noremote_upload_local_results` (`--config=ci-pr`) and read the cache only. Neither `--config=ci-pr` nor `--remote_upload_local_results` changes the baseline key, nor do flags that only place or size caches and memory (`--repo_contents_cache*`, `--experimental_disk_cache_gc_*`, `--experimental_total_worker_memory_limit_mb`, `--local_resources`), so every run finds the baseline main wrote even when runners differ in free disk or RAM.
-- `--affected` reads no Git history, so the checkout can use `fetch-depth: 1`.
-- When nothing is affected, the check passes and uploads no reports.
 
 ## Read a failure
 
-1. Open the run summary. Each check has a line like `<check>: passed (exit 0), ran: dx <check> ... <scope>` or `<check>: failed (exit N), ran: ...`. A scoped check with nothing affected adds `(nothing affected)`. A failed `check` adds its `dx: phases:` line, such as `check phases: generate clean, format clean, lint findings, typecheck clean`, up to 10 annotations on the affected lines, and a table of the first 50 findings.
+1. Open the run summary. Each check has a line like `<check>: passed (exit 0), ran: dx <check> ... <scope>` or `<check>: failed (exit N), ran: ...`. A failed `check` adds its `dx: phases:` line, such as `check phases: generate clean, format clean, lint findings, typecheck clean`, up to 10 annotations on the affected lines, and a table of the first 50 findings.
 2. Open the failed job log.
 3. Download the reports with the GitHub CLI:
 
@@ -196,14 +191,13 @@ These are the `with:` inputs of `reusable-consumer.yml`.
 | Input | Meaning |
 |---|---|
 | `platforms` | JSON array. Default `["linux_x86_64"]`. Values: `linux_x86_64`, `linux_arm64`, `macos_arm64`, `macos_x86_64`, `windows_x86_64`, `windows_arm64`, from `tools/ci/input_validation/hosts.txt`. `[]` fails validation. |
-| `affected_on_pr` | Default `true`. Use `--affected` for `check` and `build` on pull requests. |
 | `buf_breaking_on_pr` | Default `false`. On pull requests, also run `dx lint --breaking-against` after the other checks so `buf breaking` compares the proto files with the pull request base. Its reports upload as `dx-reports-lint-<platform>`. |
 | `link_check_online` | Default `false`. Also run `dx lint --online` after the other checks so lychee checks external links. Its reports upload as `dx-reports-lint-<platform>`. Ignored on pull requests; call the workflow from a `schedule` trigger to use it. |
 | `fuzz` | Default `false`. Run [`dx fuzz`](cli/commands/fuzz.md) on `dx-fuzz` targets on Linux x86_64. Passing runs on the default branch upload the corpus under `.dx/local/fuzz` as a `dx-fuzz-corpus` artifact for 30 days, named by a hash of the `BUILD` files and `MODULE.bazel.lock`. The next run starts from the newest artifact with the same name, without `crash-*` files. The job needs `actions: read`. A crash fails the job and uploads the `dx-fuzz-crashes` artifact for 30 days; the log shows the reproduce line. |
 | `fuzz_time` | Default `300s`. Time budget per fuzz target, such as `90s`, `5m` or `1h`. |
 | `bench` | Default `false`. Run [`dx bench`](cli/commands/bench.md) on Linux x86_64. Pushes to the default branch upload `.dx/local/bench/last.json` as the `dx-bench-linux_x86_64` artifact for 90 days. Pull requests run `dx bench --compare <base branch> --max-regression=<bench_max_regression>` and add the table to the job summary. |
 | `bench_max_regression` | Default `20`. Whole number 0 to 100. Percent a benchmark may be slower than the base branch before a pull request fails. |
-| `deploy_dry_run` | Default `false`. Run [`dx deploy`](cli/commands/deploy.md), the dry run, on every `deployment` tagged `release` on Linux x86_64. The job runs `dx deploy --affected`. Pull requests with `affected_on_pr` dry-run only the deployments the change reaches. A Starlark or module change, or a deleted file, checks every release deployment. |
+| `deploy_dry_run` | Default `false`. Run [`dx deploy`](cli/commands/deploy.md), the dry run, on every `deployment` tagged `release` on Linux x86_64. |
 | `remote_cache` | REAPI cache URL. `dx init --apply` sets it to the `DX_REMOTE_CACHE` Actions variable. |
 | `invocation_id` | 1 to 40 letters, digits, underscores or hyphens. Set a different one per call when a run has several calls. |
 

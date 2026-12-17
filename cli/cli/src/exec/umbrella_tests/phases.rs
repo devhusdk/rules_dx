@@ -1,8 +1,6 @@
 use super::super::PhaseCollector;
-use super::super::Run;
 use super::super::UMBRELLA_PHASES;
 use super::super::execute_test_phase;
-use super::super::test_phases;
 use super::support::umbrella_invocation;
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::TestResultArgs;
@@ -12,7 +10,6 @@ use alloc::collections::BTreeSet;
 use core::slice;
 use dx_exec_core::common::PhaseEffects;
 use dx_exec_core::common::PhaseKind;
-use dx_plan::args::AffectedHandoff;
 use dx_plan::args::BuildMode;
 use dx_plan::args::Command;
 use dx_plan::plan::BAZEL_SETTINGS;
@@ -134,36 +131,6 @@ fn phase_results_complete_follows_kind() {
             "{:?}",
             incomplete.with_findings()
         );
-    }
-}
-
-#[test]
-fn affected_checks_plan_a_phase_only_for_each_non_empty_test_list() {
-    let harness = Harness::new("umbrella-test-phase-list");
-    let mut inv = umbrella_invocation(&harness, &["check", "--output=text"]);
-    let quality: Vec<&str> = UMBRELLA_PHASES.iter().map(|phase| phase.name()).collect();
-    let tests = vec!["//a:plain_test".to_owned()];
-    let coverage = vec!["//a:x_test".to_owned()];
-    for (plain, covered, extra) in [
-        (Vec::new(), Vec::new(), Vec::new()),
-        (tests.clone(), Vec::new(), vec!["test"]),
-        (Vec::new(), coverage.clone(), vec!["coverage"]),
-        (tests, coverage, vec!["test", "coverage"]),
-    ] {
-        inv.affected_handoff = Some(AffectedHandoff {
-            coverage_tests: covered,
-            tests: plain,
-            ..Default::default()
-        });
-        let request = inv.umbrella_request().expect("umbrella");
-        let run = Run::new(&request);
-        let labels: Vec<&str> = run.phases.iter().map(|&(_, label)| label).collect();
-        let mut want = quality.clone();
-        want.extend(extra);
-        assert_eq!(labels, want);
-        for (phase, invocation) in test_phases(&request) {
-            assert_eq!(invocation.command, phase);
-        }
     }
 }
 

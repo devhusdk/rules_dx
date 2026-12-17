@@ -103,11 +103,11 @@ fn a_rules_dx_root_follows_the_dx_prebuilt_alias_back_to_the_source_built_dx() {
     );
     assert_eq!(argv.last().map(String::as_str), Some(ROOT_EXPRESSION));
     assert_eq!(
-        graph.affected(&strings(&["//cli/cli:main.rs"])),
+        graph.reached_rules(&strings(&["//cli/cli:main.rs"])),
         ["//cli/cli:dx", "//go:lint_test"]
     );
     assert_eq!(
-        graph.affected(&strings(&["//lua/private/tools/lock:src/main.rs"])),
+        graph.reached_rules(&strings(&["//lua/private/tools/lock:src/main.rs"])),
         [
             "//lua/private/tools/lock:lock",
             "//lua/private/tools/lock:lua_lock",
@@ -115,18 +115,14 @@ fn a_rules_dx_root_follows_the_dx_prebuilt_alias_back_to_the_source_built_dx() {
         ]
     );
     assert_eq!(
-        graph.affected(&strings(&["//perl/private/tools/lock:src/main.rs"])),
+        graph.reached_rules(&strings(&["//perl/private/tools/lock:src/main.rs"])),
         [
             "//perl/private/tools/lock:lock",
             "//perl/private/tools/lock:perl_lock"
         ]
     );
     assert_eq!(
-        graph.affected_tests(&strings(&["//cli/cli:dx"]), &strings(&["//go:lint_test"])),
-        ["//go:lint_test"]
-    );
-    assert_eq!(
-        graph.affected(&strings(&["@@other+//:tool"])),
+        graph.reached_rules(&strings(&["@@other+//:tool"])),
         ["//go:lint_test"]
     );
     assert!(
@@ -148,10 +144,10 @@ fn a_consumer_neither_queries_nor_follows_the_dx_prebuilt_hub() {
         "{argv:?}"
     );
     assert_eq!(
-        graph.affected(&strings(&["//cli/cli:dx"])),
+        graph.reached_rules(&strings(&["//cli/cli:dx"])),
         Vec::<String>::new()
     );
-    assert_eq!(graph.affected(&strings(&[HUB_DX])), ["//app:t"]);
+    assert_eq!(graph.reached_rules(&strings(&[HUB_DX])), ["//app:t"]);
 }
 
 #[test]

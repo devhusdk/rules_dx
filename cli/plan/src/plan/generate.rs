@@ -35,13 +35,6 @@ impl Traversal {
         self.recursive && self.dir.is_empty()
     }
 
-    fn pattern(&self) -> String {
-        match (self.recursive, self.dir.is_empty()) {
-            (true, true) => "//...".to_owned(),
-            (true, false) => format!("//{}/...", self.dir),
-            (false, _) => format!("//{}:all", self.dir),
-        }
-    }
     const fn repo_wide() -> Self {
         Self {
             dir: String::new(),
@@ -103,41 +96,6 @@ fn collapse(mut traversals: Vec<Traversal>) -> Vec<Traversal> {
         .cloned()
         .collect();
     kept
-}
-
-#[inline]
-pub fn generate_package_scope(targets: &[String]) -> Vec<String> {
-    collapse(
-        targets
-            .iter()
-            .map(|target| generate_traversal(target))
-            .collect(),
-    )
-    .iter()
-    .map(Traversal::pattern)
-    .collect()
-}
-
-#[inline]
-pub fn generate_package_scope_within(patterns: &[String], scope: &[String]) -> Vec<String> {
-    let scope_second: Vec<Traversal> = scope
-        .iter()
-        .map(|entry| generate_traversal(entry))
-        .collect();
-    let mut kept = Vec::new();
-    for pattern in patterns {
-        let walk = generate_traversal(pattern);
-        for entry in &scope_second {
-            let covered = entry.covers(&walk);
-            if covered {
-                kept.push(walk.clone());
-            }
-            if !covered && walk.covers(entry) {
-                kept.push(entry.clone());
-            }
-        }
-    }
-    collapse(kept).iter().map(Traversal::pattern).collect()
 }
 
 #[must_use]
@@ -497,39 +455,6 @@ mod tests {
     }
 
     #[test]
-    fn generate_package_scope_collapses_labels_to_packages() {
-        assert_eq!(
-            generate_package_scope(&strings(&["//a:x", "//a:y", "//b/c:z"])),
-            strings(&["//a:all", "//b/c:all"])
-        );
-        assert_eq!(
-            generate_package_scope(&strings(&["//a/...", "//a/b:x", "//a:y"])),
-            strings(&["//a/..."])
-        );
-        assert_eq!(
-            generate_package_scope(&strings(&["//a:x", "//a/b:y", "//a/...:all"])),
-            strings(&["//a/..."])
-        );
-        assert_eq!(
-            generate_package_scope(&strings(&["//ab:x", "//a:y", "//a/b:z"])),
-            strings(&["//a:all", "//a/b:all", "//ab:all"])
-        );
-        assert_eq!(
-            generate_package_scope(&strings(&["//a:x", "//..."])),
-            strings(&["//..."])
-        );
-        assert_eq!(
-            generate_package_scope(&strings(&["//:root", "//b:y"])),
-            strings(&["//:all", "//b:all"])
-        );
-        assert_eq!(
-            generate_package_scope(&strings(&["@ext//p:t", "//b:y"])),
-            strings(&["//..."])
-        );
-        assert_eq!(generate_package_scope(&[]), Vec::<String>::new());
-    }
-
-    #[test]
     fn generate_traversal_dirs_sort_dedup_and_fall_back() {
         assert_eq!(
             generate_traversal_dirs(&resolved(&["//b/...", "//b/...", "//a:one"])),
@@ -556,29 +481,6 @@ mod tests {
                 element: "//a:one".to_owned(),
                 dirs: vec!["a".to_owned()],
             }]
-        );
-    }
-
-    #[test]
-    fn generate_package_scope_within_keeps_the_overlap() {
-        let within = |patterns: &[&str], scope: &[&str]| {
-            generate_package_scope_within(&strings(patterns), &strings(scope))
-        };
-        assert_eq!(
-            within(&["//..."], &["//svc:bin", "//web/..."]),
-            strings(&["//svc:all", "//web/..."])
-        );
-        assert_eq!(
-            within(&["//svc/...", "//web:all"], &["//svc/api:lib"]),
-            strings(&["//svc/api:all"])
-        );
-        assert_eq!(
-            within(&["//svc:all", "//svc/api:all"], &["//svc/..."]),
-            strings(&["//svc:all", "//svc/api:all"])
-        );
-        assert_eq!(
-            within(&["//svc:all"], &["//svc/api/...", "//web:all"]),
-            Vec::<String>::new()
         );
     }
 

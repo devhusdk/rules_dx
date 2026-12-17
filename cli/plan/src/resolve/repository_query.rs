@@ -40,11 +40,6 @@ impl<'runner> RepositoryOptionsQuery<'runner> {
 
 impl QueryRunner for RepositoryOptionsQuery<'_> {
     #[inline]
-    fn effective_options(&self, argv: &[String], cwd: &Path) -> Option<dx_bep::ParsedOptions> {
-        self.inner.effective_options(argv, cwd)
-    }
-
-    #[inline]
     fn bazel_runs(&self) -> usize {
         self.inner.bazel_runs()
     }
@@ -71,15 +66,6 @@ impl QueryRunner for RepositoryOptionsQuery<'_> {
     #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_query(&self.argv(argv), cwd)
-    }
-
-    #[inline]
-    fn run_query_added(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-    ) -> io::Result<(QueryResult, Option<String>)> {
-        self.inner.run_query_added(&self.argv(argv), cwd)
     }
 
     #[inline]

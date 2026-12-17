@@ -1,9 +1,6 @@
 #[path = "rc_sections.rs"]
 pub mod sections;
 
-#[path = "rc_model.rs"]
-pub mod model;
-
 use alloc::collections::BTreeSet;
 use core::sync::atomic::{AtomicU64, Ordering};
 use std::collections::HashSet;

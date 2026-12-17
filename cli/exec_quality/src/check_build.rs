@@ -167,7 +167,6 @@ impl SharedChecks {
     pub fn new(request: &UmbrellaRequest) -> Self {
         let pending: Vec<QualityRequest> = [Command::Format, Command::Lint, Command::Typecheck]
             .into_iter()
-            .filter(|phase| !request.selects_nothing(*phase))
             .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
             .collect();
         Self {

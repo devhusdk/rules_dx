@@ -30,7 +30,7 @@ pub(crate) fn block() -> String {
          - Start: `{dx} {worktree} add <branch>`. Finish: `{dx} {worktree} release`. Work in the slot it prints, not in the main checkout.\n\
          - Fix first: `{dx} {check} --apply <paths>`.\n\
          - Then verify: `{dx} {test} <paths>`.\n\
-         - Before a PR: `{dx} {check} <paths>`. CI runs the full gate; `--affected` is for CI PR jobs, not local runs.\n\
+         - Before a PR: `{dx} {check} <paths>`. CI runs the full gate.\n\
          - One file: `{dx} {test} <file>`.\n\
          - One test: `{dx} {test} <label> -- --test_filter=<name>`.\n\
          - Read the `--output=json` result.\n\
@@ -125,7 +125,6 @@ mod tests {
     use super::*;
 
     use dx_plan::args;
-    use dx_plan::args::grammar;
     use dx_test_scratch::tempdir;
 
     #[test]
@@ -138,7 +137,7 @@ mod tests {
             "dx check --apply <paths>",
             "dx test <paths>",
             "dx check <paths>",
-            "--affected` is for CI PR jobs",
+            "CI runs the full gate.",
             "dx test <file>",
             "dx test <label> -- --test_filter=<name>",
             "--output=json",
@@ -151,9 +150,6 @@ mod tests {
     fn the_block_commands_are_real_dx_commands() {
         for command in [Command::Worktree, Command::Check, Command::Test] {
             assert!(Command::parse(command.name()).is_some());
-        }
-        for command in [Command::Check, Command::Test] {
-            assert!(grammar::advertised_flags(command).contains(&"affected".to_owned()));
         }
     }
 
@@ -174,10 +170,10 @@ mod tests {
         };
         let fix = args::parse(&line("- Fix first:")).expect("fix parses");
         assert_eq!(fix.command, Command::Check);
-        assert!(fix.applies() && !fix.affected);
+        assert!(fix.applies());
         let verify = args::parse(&line("- Then verify:")).expect("verify parses");
         assert_eq!(verify.command, Command::Test);
-        assert!(!verify.applies() && !verify.affected);
+        assert!(!verify.applies());
     }
 
     #[cfg(unix)]

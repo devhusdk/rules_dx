@@ -109,7 +109,7 @@ fn default_branch(runner: &dyn QueryRunner, workspace: &Path) -> Result<String, 
 }
 
 #[inline]
-pub fn affected_base(workspace: &Path, runner: &dyn QueryRunner) -> Result<String, PlanError> {
+pub fn base_commit(workspace: &Path, runner: &dyn QueryRunner) -> Result<String, PlanError> {
     require_work_tree(runner, workspace)?;
     named_base(workspace, runner).map(|(_, base)| base)
 }
@@ -185,7 +185,7 @@ mod tests {
         let dir = dev_repo();
         let runner = GitRunner;
         assert!(matches!(
-            affected_base(dir.path(), &runner),
+            base_commit(dir.path(), &runner),
             Err(PlanError::Git(_))
         ));
     }
@@ -219,7 +219,7 @@ mod tests {
     fn missing_default_branch_error_names_the_refs_tried() {
         let dir = dev_repo();
         let runner = GitRunner;
-        let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner) else {
+        let Err(PlanError::Git(message)) = base_commit(dir.path(), &runner) else {
             panic!("expected a git error");
         };
         assert!(message.contains("origin/main"), "{message}");
@@ -230,7 +230,7 @@ mod tests {
         let dir = dev_repo();
         write(dir.path(), ".git/shallow", "").unwrap();
         let runner = GitRunner;
-        let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner) else {
+        let Err(PlanError::Git(message)) = base_commit(dir.path(), &runner) else {
             panic!("expected a git error");
         };
         assert!(message.contains("shallow"), "{message}");
@@ -241,7 +241,7 @@ mod tests {
     fn outside_git_says_so_instead_of_blaming_the_default_branch() {
         let dir = dx_test_scratch::tempdir("dx-plan-");
         let runner = GitRunner;
-        let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner) else {
+        let Err(PlanError::Git(message)) = base_commit(dir.path(), &runner) else {
             panic!("expected a git error");
         };
         assert!(message.contains("not inside a git work tree"), "{message}");

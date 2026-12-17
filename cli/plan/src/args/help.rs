@@ -26,26 +26,16 @@ const EXAMPLES: &[(Command, &[&str])] = &[
         Command::Security,
         &["security", "security --offline --fail-on warning"],
     ),
-    (Command::License, &["license", "license --affected"]),
-    (
-        Command::Lint,
-        &["lint --affected", "lint --apply //pkg/..."],
-    ),
-    (
-        Command::Typecheck,
-        &["typecheck --affected", "typecheck //pkg/..."],
-    ),
+    (Command::License, &["license", "license --here"]),
+    (Command::Lint, &["lint", "lint --apply //pkg/..."]),
+    (Command::Typecheck, &["typecheck", "typecheck //pkg/..."]),
     (
         Command::Format,
-        &["format --apply", "format --affected --diff"],
+        &["format --apply", "format --diff //pkg/..."],
     ),
     (
         Command::Generate,
-        &[
-            "generate",
-            "generate --apply //pkg/...",
-            "generate --affected",
-        ],
+        &["generate", "generate --apply //pkg/..."],
     ),
     (
         Command::Build,
@@ -54,7 +44,7 @@ const EXAMPLES: &[(Command, &[&str])] = &[
             "build --release //app -- --local_resources=cpu=4",
         ],
     ),
-    (Command::Test, &["test --affected", "test //pkg/..."]),
+    (Command::Test, &["test", "test //pkg/..."]),
     (
         Command::Coverage,
         &["coverage //pkg/...", "coverage --report lcov=lcov.info"],
@@ -76,7 +66,7 @@ const EXAMPLES: &[(Command, &[&str])] = &[
         Command::Deploy,
         &["deploy //app:push", "deploy --apply //app:push"],
     ),
-    (Command::Check, &["check --affected", "check --apply"]),
+    (Command::Check, &["check", "check --apply"]),
     (Command::Clean, &["clean", "clean --bazel"]),
     (Command::Lock, &["lock", "lock --check --output json"]),
     (Command::Update, &["update --outdated", "update --apply"]),
@@ -86,7 +76,7 @@ const EXAMPLES: &[(Command, &[&str])] = &[
     (Command::Status, &["status", "status --output json"]),
     (
         Command::Watch,
-        &["watch test //pkg/...", "watch lint --affected"],
+        &["watch test //pkg/...", "watch lint --here"],
     ),
     (Command::Completion, &["completion bash", "completion zsh"]),
     (Command::Docs, &["docs", "docs --serve --open"]),
@@ -102,10 +92,7 @@ const EXAMPLES: &[(Command, &[&str])] = &[
         Command::Config,
         &["config", "config hlint", "config diff hlint"],
     ),
-    (
-        Command::Fetch,
-        &["fetch //...", "fetch --affected", "fetch --vendor //..."],
-    ),
+    (Command::Fetch, &["fetch //...", "fetch --vendor //..."]),
 ];
 
 const ENV_LINE: &str = "Environment: NO_COLOR=<non-empty> disables color; \

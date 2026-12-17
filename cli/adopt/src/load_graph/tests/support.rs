@@ -1,4 +1,4 @@
-use crate::load_graph::impact::{BzlImpact, bzl_impact, compared_bzl_impact, repo_impact};
+use crate::load_graph::impact::{BzlImpact, bzl_impact, repo_impact};
 use std::path::Path;
 
 pub(super) fn aspect(
@@ -36,14 +36,6 @@ pub(super) fn impact(root: &Path, changed: &[&str], aspects: &[&str]) -> Vec<(St
     let changed: Vec<String> = changed.iter().map(ToString::to_string).collect();
     let aspects: Vec<String> = aspects.iter().map(ToString::to_string).collect();
     bzl_impact(root, &changed, &aspects)
-        .expect("load graph")
-        .into_iter()
-        .collect()
-}
-
-pub(super) fn compared(root: &Path, changed: &[&str]) -> Vec<(String, BzlImpact)> {
-    let changed: Vec<String> = changed.iter().map(ToString::to_string).collect();
-    compared_bzl_impact(root, &changed, &[])
         .expect("load graph")
         .into_iter()
         .collect()

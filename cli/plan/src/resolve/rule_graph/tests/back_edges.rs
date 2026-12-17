@@ -1,6 +1,7 @@
+use super::reached_tests;
 use crate::resolve::rule_graph::RuleGraph;
 use crate::resolve::{FakeQuery, PersistentGraphQuery};
-use dx_testing::cli::{graph_rule_of_kind, strings};
+use dx_testing::cli::graph_rule_of_kind;
 
 const PROBE: &str = "@dx_consumer_entry//:consumer_dx_probe";
 
@@ -45,11 +46,6 @@ fn answers() -> FakeQuery {
     ])])
 }
 
-fn tests_of(graph: &RuleGraph, changed: &str) -> Vec<String> {
-    let seeds = strings(&[changed]);
-    graph.affected_tests(&seeds, &graph.affected(&seeds))
-}
-
 #[test]
 fn a_main_test_behind_an_external_repo_that_depends_back_on_a_changed_main_target_is_selected() {
     let scratch = dx_test_scratch::tempdir("dx-resolve-back-edges-");
@@ -60,11 +56,11 @@ fn a_main_test_behind_an_external_repo_that_depends_back_on_a_changed_main_targe
         || RuleGraph::load(scratch.path(), &PersistentGraphQuery::new(&fake), &[]).expect("graph");
     let graph = load();
     assert_eq!(
-        tests_of(&graph, "//cli/cli:main.rs"),
+        reached_tests(&graph, &["//cli/cli:main.rs"]),
         ["//entry:completion_test", "//entry:consumer_test"]
     );
     assert_eq!(
-        tests_of(&graph, "//cli/launcher:main.rs"),
+        reached_tests(&graph, &["//cli/launcher:main.rs"]),
         ["//qt/tests:moc_test"]
     );
     assert_eq!(
@@ -80,7 +76,7 @@ fn a_main_test_behind_an_external_repo_that_depends_back_on_a_changed_main_targe
         "a warm load reads one cache entry"
     );
     assert_eq!(
-        tests_of(&warm, "//cli/launcher:main.rs"),
+        reached_tests(&warm, &["//cli/launcher:main.rs"]),
         ["//qt/tests:moc_test"]
     );
 }
@@ -124,8 +120,8 @@ fn a_main_test_that_reaches_a_repo_only_through_other_external_repos_is_selected
     let load =
         || RuleGraph::load(scratch.path(), &PersistentGraphQuery::new(&fake), &[]).expect("graph");
     let graph = load();
-    assert_eq!(tests_of(&graph, TEMPLATE), ["//web:typecheck_test"]);
+    assert_eq!(reached_tests(&graph, &[TEMPLATE]), ["//web:typecheck_test"]);
     let warm = load();
     assert_eq!(fake.calls().len(), 1, "a warm load reads one cache entry");
-    assert_eq!(tests_of(&warm, TEMPLATE), ["//web:typecheck_test"]);
+    assert_eq!(reached_tests(&warm, &[TEMPLATE]), ["//web:typecheck_test"]);
 }

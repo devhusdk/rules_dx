@@ -74,19 +74,11 @@ lookup of the targets that use it.
 dx test //app:server_test
 dx lint app/server.py
 dx lint --here
-dx test --affected
 ```
 
 - No scope means `//...` for commands that take scopes.
 - `--here` uses the directory tree you are in. It does not combine with
   explicit scopes.
-- `--affected` uses the targets your changes reach: the changed targets and
-  everything that depends on them. It compares the tree with the last run
-  of the same command, adds the targets that run did not see pass, and runs everything when there is none. It does not combine
-  with `--here`. With scopes, `build`, `test`, `coverage`, `fetch`, `lint`,
-  `typecheck`, `format` and `check` keep only the affected targets inside them.
-  Other commands reject scopes with it. Use it in CI pull request jobs, not
-  locally.
 
 Each command's defaults and the accepted shapes are in
 [Scope Defaults](scope-defaults.md).
@@ -118,7 +110,6 @@ pages list the rest.
 | `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
 | `--diff` | Print the edits as a patch. | `lint`, `typecheck`, `format`, `generate`, `check`. |
 | `--here` | Scope to the current directory tree. | See [Scopes](#scopes). |
-| `--affected` | Scope to what your changes reach. | See [Scopes](#scopes). |
 | `--offline` | Use no network. | `security`, `license`, `update`. |
 | `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
 | `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `watch`. |
@@ -251,8 +242,8 @@ runners, `dx` lowers the free space floor to that eighth. `dx` skips both when
 the cache is on a network filesystem or the filesystem does not answer within
 half a second, and a `--repo_contents_cache_gc_max_size` or
 `--repo_contents_cache_gc_min_free_space` that you set in a bazelrc or on the
-command line wins. Neither flag is part of the keys of the `dx` graph and
-baseline caches. With
+command line wins. Neither flag is part of the keys of the `dx` graph
+cache. With
 `--experimental_repo_contents_cache_read_only`, a fetched repository becomes
 read-only when it enters the repository contents cache, so a build cannot edit
 the shared copy through `external/`. A build step that writes into an external
@@ -269,7 +260,7 @@ A flag on the command line wins over these.
 | `DX_OUTPUT=<mode>` | Default for `--output`. |
 | `DX_BUILD_SLOT_MEMORY=<size>` | Memory planned per `dx worktree` lane. Default `8g`. |
 | `DX_DISK_WARN_BELOW_BYTES=<bytes>` | Overrides the low-disk notice threshold in bytes. Default 20 GiB. |
-| `DX_STOP_AT=<seconds>` | Unix time at which dx stops the run as on Ctrl-C, kills what still runs after 10 seconds, writes its results and the `--affected` baseline, and exits non-zero. |
+| `DX_STOP_AT=<seconds>` | Unix time at which dx stops the run as on Ctrl-C, kills what still runs after 10 seconds, writes its results, and exits non-zero. |
 | `DX_AGENT_BYPASS=1` | Turns worktree slot-cap and lease refusals into warnings, in `dx worktree` and in commands run in a leased slot. `dx worktree hook guard` sets it in `bypassPermissions` mode. See [bypass mode](worktree.md#bypass-mode). |
 | `NO_COLOR=<non-empty>` | Turn off color in `auto` mode. |
 | `BUILD_WORKSPACE_DIRECTORY=<dir>` | Where dx starts looking for the workspace under `bazel run`. |

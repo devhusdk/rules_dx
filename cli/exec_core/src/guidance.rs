@@ -1,4 +1,4 @@
-use dx_plan::args::{HintScope, QualityRequest};
+use dx_plan::args::QualityRequest;
 use dx_plan::plan::quality;
 
 use dx_plan::plan::shell_quote;
@@ -48,12 +48,8 @@ pub fn command_line(request: &QualityRequest, apply: bool) -> String {
     for option in echoed(&request.bazel_startup_options).0 {
         words.push(shell_quote(&format!("--bazel-startup-option={option}")));
     }
-    let targets = match request.origin.as_ref().map(|origin| &origin.scope) {
-        Some(HintScope::Affected) => {
-            words.push("<paths>".to_owned());
-            &[][..]
-        }
-        Some(HintScope::Targets(targets)) => &**targets,
+    let targets = match request.origin.as_ref() {
+        Some(origin) => &*origin.targets,
         None => &*request.targets,
     };
     words.extend(targets.iter().map(|target| shell_quote(target)));
@@ -182,44 +178,35 @@ mod tests {
         );
     }
 
-    fn umbrella(command: Command, scope: HintScope) -> QualityRequest {
+    fn umbrella(command: Command, targets: &[&str]) -> QualityRequest {
         let mut request = request_of(&["format", "//a:x", "//a:y", "--", "--config=ci"]);
-        request.origin = Some(UmbrellaOrigin { command, scope });
+        request.origin = Some(UmbrellaOrigin {
+            command,
+            targets: targets.iter().map(|&target| target.to_owned()).collect(),
+        });
         request
     }
 
     #[test]
     fn umbrella_hints_name_the_umbrella_command_and_user_scope() {
-        let affected = umbrella(Command::Check, HintScope::Affected);
-        assert_eq!(
-            command_line(&affected, true),
-            "dx check --apply <paths> -- --config=ci"
-        );
-        assert_eq!(
-            apply_hint(&affected, 3),
-            "3 file(s) need changes. Apply them with: dx check --apply <paths> -- --config=ci"
-        );
-        assert_eq!(
-            rerun_hint(&affected, "fix the Bazel error above"),
-            "next: fix the Bazel error above, then run: dx check <paths> -- --config=ci"
-        );
-        let patterns = umbrella(
-            Command::Check,
-            HintScope::Targets(vec!["//a/...".to_owned()]),
-        );
+        let patterns = umbrella(Command::Check, &["//a/..."]);
         assert_eq!(
             command_line(&patterns, true),
             "dx check --apply //a/... -- --config=ci"
         );
         assert_eq!(
+            apply_hint(&patterns, 3),
+            "3 file(s) need changes. Apply them with: dx check --apply //a/... -- --config=ci"
+        );
+        assert_eq!(
             rerun_hint(&patterns, "fix it"),
             "next: fix it, then run: dx check //a/... -- --config=ci"
         );
-        let mut secret = umbrella(Command::Check, HintScope::Affected);
+        let mut secret = umbrella(Command::Check, &["//a/..."]);
         secret.bazel_options = vec!["--remote_header=x-token=abc".to_owned()];
         assert_eq!(
             apply_hint(&secret, 1),
-            "1 file(s) need changes. Apply them with: dx check --apply <paths> (add your credential options again)"
+            "1 file(s) need changes. Apply them with: dx check --apply //a/... (add your credential options again)"
         );
     }
 

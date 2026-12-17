@@ -39,7 +39,6 @@ pub(super) struct ImpactGraph<'a> {
     pub(super) aspects: Vec<String>,
     pub(super) bazelrc_aspect_inputs: BTreeSet<String>,
     pub(super) bazelrc_aspect_repos: BTreeSet<String>,
-    pub(super) bazelrc_flag_labels: Vec<(String, String)>,
     pub(super) bazelrc_repos: BTreeSet<String>,
     pub(super) extensions: Vec<ExtensionClosure>,
     pub(super) graph: LoadGraph<'a>,
@@ -214,15 +213,6 @@ pub fn bzl_impact(
     aspect_labels: &[String],
 ) -> Result<BTreeMap<String, BzlImpact>, DxError> {
     impact_of(workspace, changed_bzl, aspect_labels, false)
-}
-
-#[inline]
-pub fn compared_bzl_impact(
-    workspace: &Path,
-    changed_bzl: &[String],
-    aspect_labels: &[String],
-) -> Result<BTreeMap<String, BzlImpact>, DxError> {
-    impact_of(workspace, changed_bzl, aspect_labels, true)
 }
 
 fn impact_of(

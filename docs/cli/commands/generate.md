@@ -46,7 +46,7 @@ dx generate --apply -- --jobs=4
 ## Usage
 
 ```text
-dx generate [--apply] [--here] [--affected] [--diff] [scope ...] [-- bazel-options ...]
+dx generate [--apply] [--here] [--diff] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
@@ -56,7 +56,6 @@ dx generate [--apply] [--here] [--affected] [--diff] [scope ...] [-- bazel-optio
 | `--apply` | Write the updated `BUILD` files. Without it, stale files fail the run. |
 | `--diff` | Print one unified patch per stale file, or per file `--apply` wrote or refused. Cannot be combined with `--output json`. |
 | `--here` | Use the current directory tree. |
-| `--affected` | Use the directories of files changed since the last run, plus those that run did not see pass, without the packages below them. Cannot be combined with scopes or `--here`. |
 | `-o, --output text\|json` | Choose the output format. Default `text`. |
 | `--workspace <dir>` | Run in this workspace. |
 | `-q, --quiet` | Hide summaries. |

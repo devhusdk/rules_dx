@@ -464,9 +464,6 @@ fn build_iteration(invocation: &Invocation) -> Result<Invocation, DxError> {
 }
 
 fn scope_label(iteration: &Invocation) -> String {
-    if iteration.affected {
-        return "--affected".to_owned();
-    }
     if iteration.targets.is_empty() {
         return "//...".to_owned();
     }
@@ -1249,7 +1246,7 @@ mod tests {
     }
 
     #[test]
-    fn watch_iteration_carries_include_edits_and_affected() {
+    fn watch_iteration_carries_include_edits() {
         let lint_iteration = build_iteration(&invocation(&[
             "watch",
             "lint",
@@ -1260,16 +1257,6 @@ mod tests {
         assert_eq!(lint_iteration.command, Command::Lint);
         assert!(lint_iteration.include_edits);
         assert_eq!(lint_iteration.output, OutputMode::Json);
-
-        let test_iteration =
-            build_iteration(&invocation(&["watch", "test", "--affected"])).expect("test iteration");
-        assert_eq!(test_iteration.command, Command::Test);
-        assert!(test_iteration.affected);
-        assert!(
-            test_iteration.targets.is_empty(),
-            "{:?}",
-            test_iteration.targets
-        );
     }
 
     #[test]
@@ -1282,35 +1269,13 @@ mod tests {
     }
 
     #[test]
-    fn watch_scope_label_names_affected_bare_and_explicit_scopes() {
+    fn watch_scope_label_names_bare_and_explicit_scopes() {
         let label = |words: &[&str]| scope_label(&build_iteration(&invocation(words)).unwrap());
-        assert_eq!(label(&["watch", "test", "--affected"]), "--affected");
         assert_eq!(label(&["watch", "build"]), "//...");
         assert_eq!(
             label(&["watch", "build", "//a:one", "//b/..."]),
             "//a:one //b/..."
         );
-    }
-
-    #[test]
-    fn watch_reaches_the_loop_with_affected() {
-        let mut harness = Harness::new("dx-watch-affected-");
-        let _unused = harness.run(&["watch", "test", "--affected"], Some(1), &mut |_| {
-            Ok(Vec::new())
-        });
-        let stdout = harness.stdout();
-        assert_eq!(
-            stdout.lines().next(),
-            Some("watch:test:debounce=200ms scope=--affected iteration=1"),
-            "{stdout}\n{}",
-            harness.stderr()
-        );
-        assert!(
-            !harness.stderr().contains("not watchable"),
-            "{}",
-            harness.stderr()
-        );
-        assert!(!stdout.contains("not watchable"), "{stdout}");
     }
 
     #[test]

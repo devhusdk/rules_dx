@@ -32,7 +32,7 @@ Every module whose override has patches goes in `USER_MODULES` in `patches/users
 
 In a patch, write the rules_dx repository as `@@//`; `dx generate` rewrites it to `@@rules_dx+//` in the copy.
 
-When the upstream fix is in a release rules_dx uses, delete the patch file, its label, its row and its `patches/users.bzl` entry, then run `bazel run //patches:update_readme` again. `dx update --pr` does this when it bumps the module, and `dx check --affected` warns about a patch whose fix is in the version you bump to.
+When the upstream fix is in a release rules_dx uses, delete the patch file, its label, its row and its `patches/users.bzl` entry, then run `bazel run //patches:update_readme` again. `dx update --pr` does this when it bumps the module, and `dx check` warns about a patch whose fix is in the version you bump to.
 
 Some upstream fixes are carried as rules_dx code instead of a patch, such as extra toolchain args. Mark such a carry with a `# Upstream: owner/repo#N` comment line in its `BUILD.bazel` or `.bzl` file, above the code to delete. The weekly check reads these lines like patch headers. When the fix is in a release, bump the module and delete the carry and its marker.
 

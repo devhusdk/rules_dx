@@ -132,18 +132,6 @@ pub fn parse_module_dependency(
     Ok(dependency)
 }
 
-#[must_use]
-#[inline]
-pub fn local_path_overrides(text: &str) -> Vec<String> {
-    let Ok(module) = ModuleFile::parse(text) else {
-        return Vec::new();
-    };
-    module
-        .calls_named("local_path_override")
-        .filter_map(|call| call.str("path").map(str::to_owned))
-        .collect()
-}
-
 #[inline]
 pub fn read_module_dependency(root: &Path) -> Result<ModuleDependency, AdoptError> {
     let text = fs::read_to_string(root.join("MODULE.bazel")).map_err(|err| {
@@ -511,15 +499,6 @@ mod tests {
         assert_eq!(module_dependency_status(&matching), "ok");
         let none = dep("module(name = \"demo\")\n");
         assert_eq!(module_dependency_status(&none), "warn");
-    }
-
-    #[test]
-    fn local_path_overrides_lists_every_override_path() {
-        let paths = local_path_overrides(
-            "module(name = \"demo\")\nlocal_path_override(module_name = \"a\", path = \"../a\")\ngit_override(module_name = \"b\", remote = \"r\")\nlocal_path_override(module_name = \"c\", path = \"third_party/c\")\n",
-        );
-        assert_eq!(paths, vec!["../a".to_owned(), "third_party/c".to_owned()]);
-        assert_eq!(local_path_overrides("not starlark ("), Vec::<String>::new());
     }
 
     #[test]

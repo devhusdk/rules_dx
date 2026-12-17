@@ -180,8 +180,8 @@ pub(super) fn apply_updates(
     {
         step(&["run".to_owned(), patch_fix::README_TARGET.to_owned()])?;
     }
-    step(&["check".to_owned(), "--affected".to_owned()])?;
-    step(&["test".to_owned(), "--affected".to_owned()])?;
+    step(&["check".to_owned()])?;
+    step(&["test".to_owned()])?;
     Ok(())
 }
 

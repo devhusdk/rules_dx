@@ -1,6 +1,5 @@
 use super::test_support::*;
 use dx_exec_test_reports::changed_lines;
-use dx_plan::args::AffectedHandoff;
 use dx_plan::resolve::base;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_testing::CommandExt as _;
@@ -308,16 +307,12 @@ fn changed_line_minimum_comes_from_dx_toml() {
 fn check_coverage_phase_applies_the_dx_toml_minimum() {
     let harness_101 = gate_harness("cov-threshold-config-check", OWNS_A, HALF_LCOV);
     harness_101.write_source("dx.toml", "[coverage]\nmin = 80\n");
-    let mut check = dx_plan::args::apply_here(
-        &invocation(&["check", "--affected", "--coverage", "--output=text"]),
+    let check = dx_plan::args::apply_here(
+        &invocation(&["check", "--coverage", "--output=text", "//..."]),
         &harness_101.workspace,
         &harness_101.cwd,
     )
     .expect("resolve workspace");
-    check.affected_handoff = Some(AffectedHandoff {
-        coverage_tests: vec!["//a:t".to_owned()],
-        ..AffectedHandoff::default()
-    });
     let phase = check
         .umbrella_request()
         .expect("umbrella")
@@ -402,20 +397,6 @@ fn bare_test_runs_everything_without_git() {
     let (_, _, err) = harness.execute_with(&inv, &harness.runner());
     assert!(harness.query.git_calls.borrow().is_empty());
     assert!(!err.contains("dx: scope:"), "{err}");
-    assert!(!err.contains("dx: affected:"), "{err}");
-}
-
-#[test]
-fn explicit_affected_runs_no_git() {
-    let harness = Harness::new("explicit-no-git");
-    let words = cli::strings(&["test", "--affected", "--output=text"]);
-    let inv = dx_plan::args::parse(&words).expect("parse");
-    let (_, _, err) = harness.execute_with(&inv, &harness.runner());
-    assert!(harness.query.git_calls.borrow().is_empty());
-    assert!(
-        err.starts_with("dx: affected: resolving changes since baseline none\n"),
-        "{err}"
-    );
 }
 
 #[test]

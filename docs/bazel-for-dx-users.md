@@ -119,6 +119,6 @@ messages, and `--test_filter`. Do not reuse these names in the same package.
 ## Next steps
 
 - [Command reference](cli/commands/README.md): every `dx` command and flag.
-- [Scope defaults](cli/commands/scope-defaults.md): what `//...`,
-  `--here` and `--affected` select.
+- [Scope defaults](cli/commands/scope-defaults.md): what `//...` and
+  `--here` select.
 - [Adopting rules_dx in an existing Bazel repo](adopting-existing-bazel.md).

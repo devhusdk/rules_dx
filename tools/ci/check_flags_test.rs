@@ -65,7 +65,7 @@ mod tests {
                     "TESTS",
                     "--test_tag_filters=-audit --build_tag_filters=-resources:nested_bazel:1",
                 ),
-                ("SCOPE", "--affected"),
+                ("SCOPE", "--output=json"),
             ],
             &[
                 ("BAZEL_CONFIG", "--config=ci --config=ci-pr"),
@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn config_flags_reach_the_check() {
-        let recorded = record(&[("BAZEL_CONFIG", "--config=ci"), ("SCOPE", "--affected")]);
+        let recorded = record(&[("BAZEL_CONFIG", "--config=ci"), ("SCOPE", "--output=json")]);
         assert!(recorded.check.iter().any(|word| word == "--config=ci"));
     }
 

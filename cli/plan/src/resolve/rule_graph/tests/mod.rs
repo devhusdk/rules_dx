@@ -49,7 +49,6 @@ fn sample() -> RuleGraph {
     ])
 }
 
-fn affected_tests(graph: &RuleGraph, seeds: &[&str]) -> Vec<String> {
-    let seeds = strings(seeds);
-    graph.affected_tests(&seeds, &graph.affected(&seeds))
+fn reached_tests(graph: &RuleGraph, seeds: &[&str]) -> Vec<String> {
+    graph.tests_of(&graph.reached_rules(&strings(seeds)))
 }

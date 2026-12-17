@@ -1,10 +1,7 @@
 use alloc::collections::BTreeMap;
-use dx_error::DxError;
 use dx_module_bazel::{Call, ModuleFile, Value};
-use std::path::Path;
 
 use super::labels::{is_main_label, label_path};
-use super::module_roots::module_roots;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModuleInput {
@@ -32,11 +29,6 @@ pub(super) const UNSCANNED_CALLS: &[&str] = &[
     "register_execution_platforms",
     "include",
 ];
-
-#[inline]
-pub fn module_inputs(workspace: &Path) -> Result<ModuleInputs, DxError> {
-    module_roots(workspace).map(|roots| roots.inputs)
-}
 
 pub(super) fn scan_inputs(
     file: &ModuleFile,

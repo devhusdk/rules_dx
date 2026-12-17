@@ -1,4 +1,4 @@
-use super::git::{merge_base, missing_base_shallow_error, shallow_clone};
+use super::{merge_base, missing_base_shallow_error, shallow_clone};
 use crate::resolve::{FakeQuery, QueryResult};
 use std::path::Path;
 
@@ -69,7 +69,7 @@ fn worktree_shallow_marker_is_found_through_the_gitdir_pointer() {
     assert!(shallow_clone(&workspace));
 }
 
-pub(super) fn git_failure_message(code: Option<i32>, stderr: &str) -> String {
+fn git_failure_message(code: Option<i32>, stderr: &str) -> String {
     let scratch = dx_test_scratch::tempdir("dx-changed-git-exit-");
     let query = FakeQuery::new(vec![QueryResult {
         code,

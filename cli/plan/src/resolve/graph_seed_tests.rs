@@ -733,8 +733,8 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
         "a round may fetch the repos a definition names"
     );
     assert_eq!(expressions[6], "m+");
-    assert_eq!(graph.unloaded_packages(), Vec::<String>::new());
-    let seeds = |label: &str| graph.affected(&[label.to_owned()]);
+    graph.require_loaded(["//other:b"]).expect("loaded");
+    let seeds = |label: &str| graph.reached_rules(&[label.to_owned()]);
     assert!(seeds("//other:b").contains(&"//pkg:a".to_owned()));
     assert!(seeds("//other:b.py").contains(&"//pkg:a".to_owned()));
     assert!(seeds("//other:s.py").contains(&"//pkg:a".to_owned()));
@@ -1611,10 +1611,10 @@ fn a_package_whose_loads_are_not_on_disk_is_fetched_for_the_host() {
     );
     assert_eq!(fake.expressions()[4], full("set(\"//other:all\")"));
     assert!(on_disk(&calls[4].0), "{:?}", calls[4].0);
-    assert_eq!(graph.unloaded_packages(), Vec::<String>::new());
+    graph.require_loaded(["//other:b"]).expect("loaded");
     assert!(
         graph
-            .affected(&["//other:b.py".to_owned()])
+            .reached_rules(&["//other:b.py".to_owned()])
             .contains(&"//other:b".to_owned())
     );
 }
@@ -1665,7 +1665,7 @@ fn the_main_mapping_call_also_maps_the_module_repos_the_completion_misses() {
         let graph = RuleGraph::load(root, &query, &[]).expect("graph loads");
         assert!(
             graph
-                .affected(&["@@y+//:BUILD".to_owned()])
+                .reached_rules(&["@@y+//:BUILD".to_owned()])
                 .contains(&"//pkg:c".to_owned())
         );
         let records = query
@@ -1732,10 +1732,10 @@ fn after_the_host_fetch_only_what_the_first_query_missed_is_queried_again() {
         expressions.last(),
         Some(&full("set(\"//other:all\" \"@x//:lib\")"))
     );
-    assert_eq!(graph.unloaded_packages(), ["//other"]);
+    assert!(graph.require_loaded(["//other:b"]).is_err());
     assert!(
         graph
-            .affected(&["//pkg:x.txt".to_owned()])
+            .reached_rules(&["//pkg:x.txt".to_owned()])
             .contains(&"//pkg:a".to_owned())
     );
     let timing = query.graph_timing().expect("a run query is timed");
@@ -1758,87 +1758,6 @@ fn after_the_host_fetch_only_what_the_first_query_missed_is_queried_again() {
             .served_graph()
             .and_then(|served| Seed::unpack(&served.body).map(|seed| seed.records.to_vec())),
         "the splice holds each record once, as one query after the fetch would"
-    );
-}
-
-#[test]
-fn the_unfetched_completion_reuses_the_module_reads_of_the_baseline() {
-    let run_options = ["--lockfile_mode=error", "--config=ci"].map(str::to_owned);
-    let mapping = FakeQuery::ok(r#"{"x": "+ext+x", "y": "y+"}"#);
-    let definition = serde_json::json!({
-        "canonicalName": "+ext+x",
-        "attribute": [{"name": "dep", "type": "LABEL", "stringValue": "@@y+//:dep"}],
-    });
-    let repos = FakeQuery::ok(&format!("{definition}\n"));
-    let used = lines(&[("//pkg:a", &["@x//:lib", "//pkg:a.py"])]);
-    let reached = lines(&[("@y//:dep", &["//other:b.py"])]);
-    let load = |baseline: bool| {
-        let scratch = workspace();
-        let root = scratch.path();
-        let stderr = format!(
-            "ERROR: {}/pkg/BUILD.bazel:1:1: no such package '@@+ext+x//': download is disabled\n",
-            root.display()
-        );
-        let mut outputs = vec![partial(&used, &stderr), repos.clone(), mapping.clone()];
-        if baseline {
-            outputs.rotate_left(1);
-        }
-        outputs.extend([
-            FakeQuery::failed("ERROR: still unavailable on this host\n"),
-            partial(&used, &stderr),
-            FakeQuery::ok(&reached),
-        ]);
-        let fake = FakeQuery::new(outputs);
-        let (records, timing) = crate::resolve::with_analysis_query(
-            &fake,
-            &run_options,
-            crate::args::BuildMode::Dev,
-            |runner| {
-                if baseline {
-                    let inputs = crate::resolve::ModuleInputCache::new(root);
-                    let scope = crate::resolve::RcScope::default();
-                    let head = crate::resolve::head_state(root, runner, &[], None, &inputs, scope);
-                    drop(head.unwrap());
-                }
-                drop(RuleGraph::load(root, runner, &[]).expect("graph loads"));
-                let served = runner.served_graph().expect("the graph is served");
-                let records = Seed::unpack(&served.body).map(|seed| seed.records.to_vec());
-                (records, runner.graph_timing().expect("timed"))
-            },
-        );
-        let calls: Vec<Vec<String>> = fake.calls().into_iter().map(|(argv, _)| argv).collect();
-        (records, timing, calls)
-    };
-    let (alone, alone_timing, alone_calls) = load(false);
-    let (reused, reused_timing, reused_calls) = load(true);
-    assert_eq!(reused, alone);
-    assert!(alone.is_some());
-    assert_eq!(
-        (
-            reused_timing.fetched,
-            reused_timing.rounds,
-            reused_timing.unfetched
-        ),
-        (
-            alone_timing.fetched,
-            alone_timing.rounds,
-            alone_timing.unfetched
-        )
-    );
-    assert_eq!(reused_calls.len(), alone_calls.len(), "{reused_calls:#?}");
-    let module_reads = |calls: &[Vec<String>]| {
-        calls
-            .iter()
-            .filter(|argv| argv.contains(&"mod".to_owned()))
-            .cloned()
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(module_reads(&reused_calls), module_reads(&alone_calls));
-    assert!(
-        reused_calls[..2]
-            .iter()
-            .all(|argv| argv.contains(&"mod".to_owned())),
-        "{reused_calls:#?}"
     );
 }
 
@@ -1929,7 +1848,7 @@ fn a_package_that_fails_to_load_is_kept_and_queried_again_on_the_next_change() {
     let warm = FakeQuery::new(Vec::new());
     let graph = RuleGraph::load(root, &PersistentGraphQuery::new(&warm), &[]).expect("cached");
     assert_eq!(warm.calls(), []);
-    assert_eq!(graph.unloaded_packages(), ["//other"]);
+    assert!(graph.require_loaded(["//other:b"]).is_err());
     write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
     let edited = FakeQuery::new(vec![FakeQuery::ok(&lines(&[
         ("//pkg:a", &["//pkg:a.py"]),

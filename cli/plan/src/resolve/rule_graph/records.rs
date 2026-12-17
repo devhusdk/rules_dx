@@ -7,24 +7,10 @@ use core::fmt;
 use core::marker::PhantomData;
 use serde::Deserialize;
 use serde::de::{self, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
-use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 pub(super) fn is_test_kind(kind: &str) -> bool {
     kind.ends_with("_test")
-}
-
-fn strings_of(rule: &Value, key: &str) -> Vec<String> {
-    rule.get(key)
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 pub(super) fn links(name: &str, input: &str, is_rule_or_output: impl Fn(&str) -> bool) -> bool {
@@ -47,26 +33,6 @@ fn digest_of(rule: &Rule<'_>) -> Option<String> {
             .take(16)
             .collect(),
     )
-}
-
-pub(super) fn package_group_digest(group: &Value) -> Option<(String, String)> {
-    let name = group.get("name").and_then(Value::as_str)?.to_owned();
-    let mut fields = dx_digest::Fields::new();
-    for key in ["containedPackage", "includedPackageGroup"] {
-        let mut labels = strings_of(group, key);
-        labels.sort();
-        fields.field(key.as_bytes());
-        for label in labels {
-            fields.field(label.as_bytes());
-        }
-    }
-    Some((
-        name,
-        dx_digest::to_hex(&fields.blake3())
-            .chars()
-            .take(16)
-            .collect(),
-    ))
 }
 
 fn record_of(line: &Line<'_>) -> Option<Record> {

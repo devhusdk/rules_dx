@@ -1,4 +1,4 @@
-use super::super::command::owners::{AFFECTED_OWNERS, BUILD_MODE_OWNERS};
+use super::super::command::owners::BUILD_MODE_OWNERS;
 use super::super::scope_error;
 use super::super::{ArgsError, Command, OperationMode, assert_usage};
 use super::parse;
@@ -20,17 +20,12 @@ fn assert_unsupported(words: &[&str], option: &str) {
     }
 }
 
-const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 10] = [
+const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 9] = [
     ("--breaking-against", &["--breaking-against"], &["lint"]),
     (
-        "--lint-scope",
-        &["--affected", "--lint-scope=closure"],
-        &["lint", "check"],
-    ),
-    (
         "--plan-only",
-        &["--affected", "--plan-only"],
-        &["build", "test", "coverage", "check"],
+        &["//pkg/...", "--plan-only"],
+        &["build", "test", "coverage"],
     ),
     ("--online", &["--online"], &["lint"]),
     ("--platforms", &["--platforms=linux_x86_64"], &["lint"]),
@@ -47,12 +42,7 @@ const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 10] = [
 
 type RegistryGate = (&'static str, fn(Command) -> bool, &'static [&'static str]);
 
-const REGISTRY_GATES: [RegistryGate; 6] = [
-    (
-        "--affected",
-        |cmd| AFFECTED_OWNERS.contains(&cmd),
-        &["--affected"],
-    ),
+const REGISTRY_GATES: [RegistryGate; 5] = [
     ("--fail-on", Command::supports_fail_on, &["--fail-on=info"]),
     (
         "--fail-on",
@@ -253,10 +243,7 @@ fn a_global_gate_is_accepted_exactly_where_the_registry_declares() {
     for command in Command::value_variants() {
         let command_second = *command;
         for (flag, supported, argv) in REGISTRY_GATES {
-            let mut words = owned_option_words(command_second, argv);
-            if command_second == Command::Deploy && flag == "--affected" {
-                words.retain(|word| word != "//:demo");
-            }
+            let words = owned_option_words(command_second, argv);
             match parse(&words) {
                 Ok(_) => assert!(
                     supported(command_second),
@@ -882,15 +869,11 @@ fn init_has_no_overwrite_flag() {
 }
 
 #[test]
-fn watch_takes_here_and_affected_as_the_wrapped_command_does() {
+fn watch_takes_here_as_the_wrapped_command_does() {
     let got = parse(&strings(&["watch", "test", "--here"])).expect("here parses");
     assert_eq!(got.command, Command::Watch);
     assert!(got.here);
     assert_eq!(got.targets, vec!["test".to_owned()]);
-    let got_second = parse(&strings(&["watch", "lint", "--affected"])).expect("affected parses");
-    assert_eq!(got_second.command, Command::Watch);
-    assert!(got_second.affected);
-    assert_eq!(got_second.targets, vec!["lint".to_owned()]);
     assert!(matches!(
         parse(&strings(&["watch", "run", "//:demo", "--here"])),
         Err(ArgsError::UnsupportedOption { command: _command, option }) if option == "--here"
@@ -1025,7 +1008,7 @@ fn build_and_test_offline_disable_bazel_downloads_and_never_use_nofetch() {
 }
 
 #[test]
-fn fetch_takes_scopes_affected_and_an_optional_vendor_dir() {
+fn fetch_takes_scopes_and_an_optional_vendor_dir() {
     let bare = parse(&strings(&["fetch"])).expect("bare fetch");
     assert_eq!(bare.command, Command::Fetch);
     assert_eq!(bare.vendor, None);
@@ -1034,14 +1017,6 @@ fn fetch_takes_scopes_affected_and_an_optional_vendor_dir() {
     assert_eq!(vendor.targets, ["//pkg/..."]);
     let dir = parse(&strings(&["fetch", "--vendor=third_party/vendor"])).expect("vendor dir");
     assert_eq!(dir.vendor.as_deref(), Some("third_party/vendor"));
-    assert!(
-        parse(&strings(&["fetch", "--affected"]))
-            .expect("affected")
-            .affected
-    );
-    let narrowed =
-        parse(&strings(&["fetch", "--affected", "//svc/..."])).expect("affected with scopes");
-    assert_eq!(narrowed.targets, ["//svc/..."]);
     drop(parse(&strings(&["fetch", "--vendor="])).unwrap_err());
     assert!(
         parse(&strings(&["fetch", "--release"]))
@@ -1440,9 +1415,9 @@ fn update_outdated_is_a_read_only_listing() {
 
 #[test]
 fn unsupported_flag_names_the_commands_that_take_it() {
-    drop(parse(&strings(&["lint", "--affected"])).unwrap());
-    let err = parse(&strings(&["run", "--affected"]))
-        .expect_err("run takes no --affected")
+    drop(parse(&strings(&["test", "//a/...", "--plan-only"])).unwrap());
+    let err = parse(&strings(&["run", "--plan-only"]))
+        .expect_err("run takes no --plan-only")
         .to_string();
     assert!(err.contains("use it with dx"), "{err}");
     assert!(err.contains("test"), "{err}");

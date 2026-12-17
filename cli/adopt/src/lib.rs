@@ -45,10 +45,7 @@ pub use licenses::{
     NeededLicense, accepted_license_ids, host_platform, known_license_ids, needed_licenses,
     render_license_accept,
 };
-pub use load_graph::{
-    BzlImpact, ImplicitDependencies, bazelrc_flag_targets, bzl_impact, compared_bzl_impact,
-    external_repos, implicit_dependencies, module_inputs, repo_impact, roots_loading,
-};
+pub use load_graph::{BzlImpact, bazelrc_flag_targets, bzl_impact, external_repos, repo_impact};
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{
     LockHubs, PNPM_SETTINGS, RESOLVER_LOCKS, ResolverSet, plan_lock_hubs, plan_pnpm_settings,
@@ -79,8 +76,8 @@ pub use upgrade::{
 };
 pub use user_patches::{UserPatches, plan_user_patches};
 pub use version::{
-    DX_VERSION, MODULE_VERSION, local_path_overrides, module_dependency_status,
-    module_rules_dx_version, pin_is_valid, pin_rewrite_hint, read_module_dependency,
-    read_version_pin, render_module_dependency, version_pin_matches_module,
+    DX_VERSION, MODULE_VERSION, module_dependency_status, module_rules_dx_version, pin_is_valid,
+    pin_rewrite_hint, read_module_dependency, read_version_pin, render_module_dependency,
+    version_pin_matches_module,
 };
 pub use watch::{WATCHABLE_COMMANDS, plan_watch};

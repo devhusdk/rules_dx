@@ -2,13 +2,11 @@ use crate::resolve::QueryFailure;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use dx_process::SettinglessVerb;
-use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 mod load;
 mod ownership;
-mod package_groups;
 mod reach;
 mod records;
 mod rule_selection;
@@ -20,16 +18,12 @@ mod tests;
 mod unfetched;
 mod unloaded;
 
-pub use package_groups::package_group_digests;
-pub use reach::Chain;
 pub(crate) use records::compact;
-pub use scope::Scopes;
-pub(crate) use scope::{apparent_repo_matches, is_pattern};
+pub(crate) use scope::is_pattern;
 pub(crate) use splice::{reached_packages, record_names, splice};
 pub use unfetched::GraphTiming;
 pub(crate) use unfetched::{
     Completed, DanglingRepos, ModuleReads, ON_DISK, complete, fetch_stale, host_fetch_argv,
-    mapping_command,
 };
 pub(crate) use unloaded::package_errors;
 
@@ -51,16 +45,6 @@ const SOURCE_EDGES: [&str; 5] = [
     "upstream",
 ];
 
-const FORWARDING_KINDS: [&str; 2] = ["filegroup", "genrule"];
-
-const UNCHECKED_KINDS: [&str; 5] = [
-    "filegroup",
-    "genquery",
-    "genrule",
-    "starlark_doc_extract",
-    "test_suite",
-];
-
 pub const QUERY_FLAGS: [&str; 10] = [
     "--keep_going",
     "--repository_disable_download",
@@ -74,26 +58,13 @@ pub const QUERY_FLAGS: [&str; 10] = [
     "--",
 ];
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RuleDigests {
-    pub digests: BTreeMap<String, String>,
-    pub toolchains: BTreeSet<String>,
-    pub package_groups: Option<BTreeMap<String, String>>,
-}
-
 #[derive(Debug)]
 pub struct RuleGraph {
     aspect_only: HashMap<String, Vec<Arc<str>>>,
-    digests: HashMap<String, String>,
     filter_tags: HashMap<String, Vec<String>>,
-    generators: HashMap<String, String>,
     inputs: BTreeMap<String, Vec<Arc<str>>>,
     kinds: HashMap<String, String>,
     manual: HashSet<String>,
-    opt_in: HashSet<String>,
-    release: HashSet<String>,
-    source_readers: HashMap<String, Vec<String>>,
-    test_tags: HashMap<String, Vec<String>>,
     unloaded: Option<Unloaded>,
     upstreams: HashMap<String, Vec<String>>,
     users: HashMap<String, Vec<Arc<str>>>,
@@ -104,11 +75,6 @@ struct Unloaded {
     expression: &'static str,
     failure: QueryFailure,
     packages: BTreeSet<String>,
-}
-
-struct Reached<'a> {
-    reached: HashSet<&'a str>,
-    seeds: Scopes<'a>,
 }
 
 struct Kind {

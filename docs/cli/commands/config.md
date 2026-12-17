@@ -124,7 +124,7 @@ exclude = ["//third_party/..."]
 | `scope` | table | empty | What dx leaves out. |
 | `large_files` | table | empty | Files the large-file check skips. |
 | `check` | table | empty | Extra checks for `dx check`. |
-| `affected` | table | empty | Settings for `--affected`. See below. |
+| `affected` | table | empty | The base branch of the commit subject check and `min_changed_lines`. See below. |
 | `coverage` | table | empty | Coverage minimums. See below. |
 | `cache` | table | empty | The remote cache every build uses. See below. |
 
@@ -158,13 +158,13 @@ A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entri
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `commits` | string | off | `"conventional"` makes `dx check --affected` report each commit subject since the merge base that is not a conventional commit. See [Check](check.md). |
+| `commits` | string | off | `"conventional"` makes `dx check` report each commit subject since the merge base that is not a conventional commit. See [Check](check.md). |
 
 ### dx.toml `[affected]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `base` | string | detected | The branch, such as `"origin/develop"`, whose merge base with `HEAD` the commit subject check of `dx check --affected` and `min_changed_lines` start from. Left out, dx uses `origin/HEAD`, else `main` or `master`. `--affected` itself compares with the last run, see [Scope defaults](scope-defaults.md#--affected). |
+| `base` | string | detected | The branch, such as `"origin/develop"`, whose merge base with `HEAD` the commit subject check of `dx check` and `min_changed_lines` start from. Left out, dx uses `origin/HEAD`, else `main` or `master`. |
 
 ### dx.toml `[coverage]`
 

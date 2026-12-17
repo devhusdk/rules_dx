@@ -1,8 +1,6 @@
 use super::graph;
-use crate::resolve::rule_graph::apparent_repo_matches;
-use crate::resolve::rule_graph::scope::matches_scope;
-use alloc::collections::BTreeSet;
-use dx_testing::cli::{graph_rule as rule, strings};
+use crate::resolve::rule_graph::scope::{apparent_repo_matches, matches_scope};
+use dx_testing::cli::graph_rule as rule;
 
 #[test]
 fn scopes_match_by_repo_package_and_name() {
@@ -33,109 +31,6 @@ fn scopes_match_by_repo_package_and_name() {
     ] {
         assert!(!matches_scope(scope, label), "{scope} {label}");
     }
-}
-
-#[test]
-fn declared_by_finds_named_and_generated_labels() {
-    let generated = serde_json::json!({"type": "RULE", "rule": {
-        "name": "//:node_modules/pkg",
-        "attribute": [{"name": "generator_name", "stringValue": "node_modules"}],
-    }})
-    .to_string();
-    let graph = graph(&[
-        rule("//:schema", &["//:schema.json"], &[]),
-        rule("//:schema_test", &["//:schema"], &[]),
-        generated,
-        rule("//:user", &["//:node_modules/pkg", "//:gone_bin"], &[]),
-        rule("//sub:schema", &[], &[]),
-        rule("//sub/inner:schema", &[], &[]),
-        rule("//subway:schema", &[], &[]),
-    ]);
-    let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
-    assert_eq!(graph.declared_by("", &names(&["schema"])), ["//:schema"]);
-    assert_eq!(
-        graph.declared_by("sub", &names(&["schema"])),
-        ["//sub:schema"],
-        "rules of nested and prefix-sharing packages are not declared by sub"
-    );
-    assert_eq!(
-        graph.declared_by("", &names(&["node_modules"])),
-        ["//:node_modules/pkg"]
-    );
-    assert_eq!(
-        graph.declared_by("", &names(&["gone"])),
-        Vec::<String>::new()
-    );
-    assert_eq!(
-        graph.declared_by("sub", &names(&["absent"])),
-        Vec::<String>::new()
-    );
-}
-
-#[test]
-fn buildable_drops_manual_rules_unless_named_but_keeps_opt_in_rules() {
-    let graph = graph(&[
-        rule("//a:lib", &[], &[]),
-        rule("//a:hand", &["//a:lib"], &["manual"]),
-        rule("//a:all_hosts", &["//a:lib"], &["dx-clippy-all-hosts"]),
-    ]);
-    let reached = graph.affected(&strings(&["//a:lib"]));
-    assert_eq!(
-        graph.buildable(reached.clone(), &strings(&["//a:lib"])),
-        ["//a:all_hosts", "//a:lib"]
-    );
-    assert_eq!(
-        graph.buildable(reached, &strings(&["//a:hand"])),
-        ["//a:all_hosts", "//a:hand", "//a:lib"]
-    );
-}
-
-#[test]
-fn inputs_in_lists_the_main_repo_inputs_of_every_named_package() {
-    let graph = graph(&[
-        rule("//a:lib", &["//a:lib.rs", "//b:gen", "@@r+//a:x"], &[]),
-        rule("//b:gen", &["//b/c:tool", "//b:in.txt"], &[]),
-        rule("//d:bin", &["//d:main.rs"], &[]),
-    ]);
-    assert_eq!(
-        graph.inputs_in(&BTreeSet::from(["a", "b"])),
-        ["//a:lib.rs", "//b:gen", "//b:in.txt"]
-    );
-    assert_eq!(graph.inputs_in(&BTreeSet::new()), Vec::<String>::new());
-}
-
-#[test]
-fn still_selects_drops_manual_rules_but_keeps_opt_in_rules() {
-    let graph = graph(&[
-        rule("//a:lib", &[], &[]),
-        rule("//a:hand", &["//a:lib"], &["manual"]),
-        rule("//a:all_hosts", &["//a:lib"], &["dx-clippy-all-hosts"]),
-    ]);
-    assert!(graph.still_selects("//a:lib"));
-    assert!(graph.still_selects("//a:all_hosts"));
-    assert!(!graph.still_selects("//a:hand"));
-    assert!(!graph.still_selects("//a:gone"));
-}
-
-#[test]
-fn opt_in_all_hosts_lint_rules_are_affected() {
-    let graph = graph(&[
-        rule("//a:lib", &[], &[]),
-        rule("//a:lib_lint_test", &["//a:lib"], &[]),
-        rule(
-            "//a:lib_linux_arm64_lint_test",
-            &["//a:lib"],
-            &["dx-clippy-all-hosts"],
-        ),
-    ]);
-    assert_eq!(
-        graph.affected(&strings(&["//a:lib"])),
-        [
-            "//a:lib",
-            "//a:lib_lint_test",
-            "//a:lib_linux_arm64_lint_test"
-        ]
-    );
 }
 
 #[test]

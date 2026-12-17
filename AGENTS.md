@@ -51,7 +51,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - Start: `dx worktree add <branch>`. Finish: `dx worktree release`. Work in the slot it prints, not in the main checkout.
 - Fix first: `dx check --apply <paths>`.
 - Then verify: `dx test <paths>`.
-- Before a PR: `dx check <paths>`. CI runs the full gate; `--affected` is for CI PR jobs, not local runs.
+- Before a PR: `dx check <paths>`. CI runs the full gate.
 - One file: `dx test <file>`.
 - One test: `dx test <label> -- --test_filter=<name>`.
 - Read the `--output=json` result.

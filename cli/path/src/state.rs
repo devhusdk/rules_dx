@@ -29,7 +29,6 @@ pub const SYNC_LOCK: &str = "sync.lock";
 pub const SYNC_FINGERPRINT: &str = "sync.fingerprint";
 pub const RULE_GRAPH: &str = "rule_graph";
 pub const TEST_SUPPORT: &str = "test_support";
-pub const SCOPED_SOURCES: &str = "scoped_sources";
 pub const SCOPED_SOURCE_TABLE: &str = "scoped_source_table";
 pub const GENERATE_CLEAN: &str = "generate_clean";
 pub const MODULE_FRESH: &str = "module_fresh";
@@ -37,7 +36,6 @@ pub const REMOTE_CACHE_LAST_RUN: &str = "remote_cache_last_run.json";
 pub const DIGEST_STAT_CACHE: &str = "digest_stat_cache";
 pub const INPUT_STAT_CACHE: &str = "input_stat_cache";
 pub const STAMP_STAT_CACHE: &str = "stamp_stat_cache";
-pub const AFFECTED_BASELINE: &str = "affected_baseline";
 pub const QUALITY_SET: &str = "quality_set";
 pub const QUALITY_CLEAN: &str = "quality_clean";
 
@@ -57,7 +55,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_FINGERPRINT,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 27] = [
+pub const CLEAN_ENTRIES: [&str; 25] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -74,7 +72,6 @@ pub const CLEAN_ENTRIES: [&str; 27] = [
     RULE_GRAPH,
     TEST_SUPPORT,
     "skipped_targets",
-    SCOPED_SOURCES,
     SCOPED_SOURCE_TABLE,
     GENERATE_CLEAN,
     MODULE_FRESH,
@@ -82,7 +79,6 @@ pub const CLEAN_ENTRIES: [&str; 27] = [
     DIGEST_STAT_CACHE,
     INPUT_STAT_CACHE,
     STAMP_STAT_CACHE,
-    AFFECTED_BASELINE,
     QUALITY_SET,
     QUALITY_CLEAN,
 ];
@@ -139,12 +135,6 @@ pub fn input_stat_cache_path(workspace: &Path) -> PathBuf {
 #[inline]
 pub fn stamp_stat_cache_path(workspace: &Path) -> PathBuf {
     local_dir(workspace).join(STAMP_STAT_CACHE)
-}
-
-#[must_use]
-#[inline]
-pub fn affected_baseline_dir(workspace: &Path) -> PathBuf {
-    local_dir(workspace).join(AFFECTED_BASELINE)
 }
 
 #[must_use]

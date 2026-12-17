@@ -25,16 +25,15 @@ dx license --report spdx=sbom.spdx.json --report cyclonedx=sbom.cdx.json
 ```
 
 ```text
-dx security [--here] [--affected] [--offline] [--frozen] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|uncovered:<set> --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
+dx security [--here] [--offline] [--frozen] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|uncovered:<set> --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
 dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]
-dx license  [--here] [--affected] [--offline] [--frozen] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
+dx license  [--here] [--offline] [--frozen] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
 ```
 
 ### Flags
 
 | Flag | What it does |
 | --- | --- |
-| `--affected` | Runs the sets that own targets your git changes reach. Not with scopes or `--here`. |
 | `--here` | Uses the current directory tree. Not with scopes. |
 | `--offline` | Runs without network. Uses the newest advisory data on disk, or fails with `offline_required`. |
 | `--frozen` | Keeps manifest and lock resolution unchanged. |
@@ -69,8 +68,6 @@ A scope is a dependency set name, a package or a target. A target is something B
 - Each set reads its whole lock file.
 - A scope that owns no set exits `2`.
 
-With `--affected` and no changes, or no owned set for `dx license`, they print `no affected targets` and exit `0`. With changes that no set owns, `dx security` runs only the secrets scan.
-
 ### Output
 
 Text prints one line per finding:
@@ -102,7 +99,7 @@ Reports:
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Success, or `no affected targets`. |
+| `0` | Success. |
 | `1` | A finding at or above `--fail-on`, an unassessed package, `offline_required`, an expired or unmatched exception, a failed `--verify`, or another operational failure. |
 | `2` | Usage error, a scope that owns no set, or an `--accept` that matches no finding. |
 | `3` | A `security.toml` or `license.toml` that dx cannot read or write. |
@@ -206,7 +203,7 @@ text_present = true
 ```
 
 - `[policy] blocked`, `[policy.distributed] allow|review|deny` and `[policy.sets.<set>] review` list license ids. An id in two lists fails the run.
-- `[distribution] internal` lists label patterns: `//...` is every scope, `//pkg/...` is `pkg` and below, `//pkg:all` is the targets in `pkg`, anything else is one label. A run is internal only when the entries cover every scope, also with `--here` and `--affected`.
+- `[distribution] internal` lists label patterns: `//...` is every scope, `//pkg/...` is `pkg` and below, `//pkg:all` is the targets in `pkg`, anything else is one label. A run is internal only when the entries cover every scope, also with `--here`.
 - An internal run fails only on `blocked`. A distributed run fails on every list and on unlisted ids.
 - `MIT`, `Apache-2.0`, `BSD-2-Clause` and `BSD-3-Clause` also need their license text, or the finding is `license/missing-notice-text`.
 - `[[inventory]]` needs `package`, `set`, `license` and `versions`. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
@@ -238,7 +235,7 @@ dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03
 dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bundle dx-sha256sums.txt.sigstore.json
 ```
 
-`dx security --verify <file> --repo <owner/name>` checks one downloaded asset, such as a release archive, against its Sigstore bundle. It runs no audit, and it does not combine with scopes, `--here`, `--affected`, `--report` or `--accept`.
+`dx security --verify <file> --repo <owner/name>` checks one downloaded asset, such as a release archive, against its Sigstore bundle. It runs no audit, and it does not combine with scopes, `--here`, `--report` or `--accept`.
 
 - A bundle from `cosign sign-blob` is checked with `cosign verify-blob`. An attestation bundle from `actions/attest` is checked with `cosign verify-blob-attestation` for SLSA provenance v1.
 - cosign is the cosign rules_dx pins. Set `DX_COSIGN_BIN` to an absolute path to use another copy.
@@ -469,7 +466,7 @@ For each set, dx:
 1. Resets the branch to the base commit.
 2. Widens each package, then runs `dx update --apply <set>`. GitHub Actions pins and `.bazelversion` are only widened.
 3. Drops released patches and refreshes `patches/README.md` in a workspace with `patches/upstream.py`, as in rules_dx itself. See [Patches](#patches).
-4. Runs `dx check --affected` and `dx test --affected`.
+4. Runs `dx check` and `dx test`.
 5. Commits. If `origin` has the same files on the same base and a pull request is open, it prints `unchanged #<n>` and stops.
 6. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
 7. Edits the open pull request or creates one.

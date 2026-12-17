@@ -77,14 +77,6 @@ pub(super) fn repo_literals(
         .collect())
 }
 
-pub(super) fn build_setting(flag: &str, names: &[String]) -> Option<String> {
-    if !flag.starts_with("//") && !flag.starts_with('@') {
-        return None;
-    }
-    let _label = Label::parse(flag)?;
-    Some(main_repo_label(flag, names).unwrap_or_else(|| flag.to_owned()))
-}
-
 pub(super) fn names_repo(literals: &BTreeSet<String>, repo: &str) -> bool {
     let label = format!("@{repo}//");
     literals

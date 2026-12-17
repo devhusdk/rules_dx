@@ -88,17 +88,11 @@ impl RuleGraph {
         let mut external: Vec<(Arc<str>, Vec<Arc<str>>)> = Vec::new();
         let mut graph = Self {
             aspect_only: HashMap::new(),
-            digests: HashMap::new(),
             inputs: BTreeMap::new(),
             users: HashMap::new(),
             manual: HashSet::new(),
-            opt_in: HashSet::new(),
-            release: HashSet::new(),
             kinds: HashMap::new(),
             filter_tags: HashMap::new(),
-            test_tags: HashMap::new(),
-            source_readers: HashMap::new(),
-            generators: HashMap::new(),
             unloaded,
             upstreams: HashMap::new(),
         };
@@ -108,24 +102,17 @@ impl RuleGraph {
         {
             let Record {
                 aspect_only,
-                digest,
                 name,
                 inputs,
                 produced,
-                reads,
-                generator,
                 manual,
-                opt_in,
-                release,
                 kind,
                 upstream,
+                ..
             } = record;
             let shared: Arc<str> = Arc::from(name.as_str());
             if !produced.is_empty() {
                 outputs.push((name.clone(), produced));
-            }
-            if let Some(evaluated) = digest {
-                let _unused = graph.digests.insert(name.clone(), evaluated);
             }
             if name.starts_with('@') {
                 external.push((shared, inputs));
@@ -134,30 +121,14 @@ impl RuleGraph {
             for input in &inputs {
                 add_user(&mut graph.users, input, &shared);
             }
-            for read in reads {
-                graph
-                    .source_readers
-                    .entry(read)
-                    .or_default()
-                    .push(name.clone());
-            }
             if !aspect_only.is_empty() {
                 let _unused = graph.aspect_only.insert(name.clone(), aspect_only);
             }
             if !upstream.is_empty() {
                 let _unused = graph.upstreams.insert(name.clone(), upstream);
             }
-            if let Some(parent) = generator {
-                let _unused = graph.generators.insert(name.clone(), parent);
-            }
             if manual {
                 let _unused = graph.manual.insert(name.clone());
-            }
-            if opt_in {
-                let _unused = graph.opt_in.insert(name.clone());
-            }
-            if release {
-                let _unused = graph.release.insert(name.clone());
             }
             if let Some(Kind {
                 class,
@@ -167,7 +138,6 @@ impl RuleGraph {
             }) = kind
             {
                 if let Some(weight) = size {
-                    let _unused = graph.test_tags.insert(name.clone(), tags.clone());
                     let mut with_size = tags;
                     with_size.push(weight);
                     drop(graph.filter_tags.insert(name.clone(), with_size));
@@ -187,11 +157,6 @@ impl RuleGraph {
                 .cloned()
                 .collect();
             if !consumers.is_empty() {
-                graph
-                    .source_readers
-                    .entry(name.clone())
-                    .or_default()
-                    .extend(consumers.iter().map(ToString::to_string));
                 graph.users.entry(name).or_default().extend(consumers);
             }
         }
@@ -216,17 +181,5 @@ impl RuleGraph {
             ));
         }
         Ok(())
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn unloaded_packages(&self) -> Vec<String> {
-        self.unloaded.as_ref().map_or_else(Vec::new, |unloaded| {
-            unloaded
-                .packages
-                .iter()
-                .map(|package| format!("//{package}"))
-                .collect()
-        })
     }
 }

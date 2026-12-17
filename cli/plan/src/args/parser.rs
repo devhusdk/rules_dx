@@ -26,20 +26,6 @@ fn decode_scope(value: &OsStr) -> Result<String, ArgsError> {
     )
 }
 
-const fn affected_narrows_by_scope(command: Command) -> bool {
-    matches!(
-        command,
-        Command::Build
-            | Command::Test
-            | Command::Coverage
-            | Command::Lint
-            | Command::Typecheck
-            | Command::Format
-            | Command::Check
-            | Command::Fetch
-    )
-}
-
 fn missing_positional(command: Command) -> ArgsError {
     ArgsError::MissingValue {
         option: command
@@ -337,10 +323,6 @@ where
         accept_license,
         to,
         here,
-        affected,
-        since,
-        base,
-        lint_scope,
         plan_only,
         serve,
         port,
@@ -431,23 +413,11 @@ where
     if here && !targets.is_empty() {
         return Err(ArgsError::ConflictingHere);
     }
-    if since.is_some() {
-        return Err(ArgsError::SinceRemoved);
+    if plan_only && targets.is_empty() {
+        return Err(ArgsError::PlanOnlyNeedsScope);
     }
-    if base.is_some() {
-        return Err(ArgsError::BaseRemoved);
-    }
-    if lint_scope.is_some() && !affected {
-        return Err(ArgsError::LintScopeNeedsAffected);
-    }
-    if plan_only && !affected && (command == Command::Check || targets.is_empty()) {
-        return Err(ArgsError::PlanOnlyNeedsAffected);
-    }
-    if affected && here {
-        return Err(ArgsError::AffectedWithHere);
-    }
-    if coverage && !affected && (here || !targets.iter().all(|scope| scope == "//...")) {
-        return Err(ArgsError::CoverageNeedsAffected);
+    if coverage && (here || !targets.iter().all(|scope| scope == "//...")) {
+        return Err(ArgsError::CoverageNeedsWholeRepo);
     }
     if coverage && apply {
         return Err(ArgsError::CoverageWithApply);
@@ -460,9 +430,6 @@ where
         return Err(ArgsError::ReportNeedsCoverage {
             format: unmet.format.clone(),
         });
-    }
-    if affected && !targets.is_empty() && !affected_narrows_by_scope(command) {
-        return Err(ArgsError::ConflictingAffected);
     }
     for scope in &targets {
         if scope == "-" {
@@ -633,10 +600,10 @@ where
             if !accept.is_empty() {
                 return Err(unsupported(command, "--verify with --accept"));
             }
-            if affected || here || !reports.is_empty() || !targets.is_empty() {
+            if here || !reports.is_empty() || !targets.is_empty() {
                 return Err(unsupported(
                     command,
-                    "--verify with scopes, --here, --affected or --report",
+                    "--verify with scopes, --here or --report",
                 ));
             }
             if !bazel_options.is_empty() {
@@ -797,10 +764,7 @@ where
         accept_license,
         to,
         here,
-        affected,
-        lint_closure: lint_scope.as_deref() == Some("closure"),
         plan_only,
-        affected_handoff: None,
         serve,
         port,
         host,
@@ -847,9 +811,6 @@ where
 }
 
 #[cfg(test)]
-#[path = "affected_tests.rs"]
-mod affected_tests;
-#[cfg(test)]
 #[path = "defaults_tests.rs"]
 mod defaults_tests;
 #[cfg(test)]
@@ -861,6 +822,9 @@ mod parser_commands;
 #[cfg(test)]
 #[path = "parser_core.rs"]
 mod parser_core;
+#[cfg(test)]
+#[path = "scope_flag_tests.rs"]
+mod scope_flag_tests;
 #[cfg(test)]
 #[path = "strict_tests.rs"]
 mod strict_tests;

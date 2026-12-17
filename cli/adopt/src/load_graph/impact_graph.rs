@@ -167,7 +167,6 @@ pub(super) fn impact_graph<'a>(
         aspects,
         bazelrc_aspect_inputs,
         bazelrc_aspect_repos,
-        bazelrc_flag_labels: bazelrc.flag_labels,
         bazelrc_repos: bazelrc.repos,
         extensions,
         graph,

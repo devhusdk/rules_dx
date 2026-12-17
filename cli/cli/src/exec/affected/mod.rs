@@ -277,6 +277,7 @@ fn resolve_plan(
                 .map(|entry| entry.1),
             selected,
             store,
+            written: None,
         }),
     ))
 }
@@ -423,6 +424,7 @@ struct Pending {
     saved_locally: Option<Baseline>,
     selected: Unverified,
     store: Rc<Baselines>,
+    written: Option<Unverified>,
 }
 
 fn rc_verb(command: Command) -> &'static str {
@@ -476,8 +478,11 @@ fn save_baseline(code: i32, pending: Option<Pending>, record: &RunRecord, err: &
 }
 
 fn write_baseline(pending: &mut Pending, unverified: Unverified, err: &mut dyn Write) -> bool {
+    if pending.written.as_ref() == Some(&unverified) {
+        return true;
+    }
     pending.head.unverified = unverified;
-    let unchanged = pending.saved_locally.as_ref() == Some(&pending.head);
+    let unchanged = pending.saved_locally.take().as_ref() == Some(&pending.head);
     let mut blob = None;
     let mut saved = true;
     for key in pending.keys.iter().skip(usize::from(unchanged)) {
@@ -493,9 +498,7 @@ fn write_baseline(pending: &mut Pending, unverified: Unverified, err: &mut dyn W
             );
         }
     }
-    if blob.is_some() {
-        pending.saved_locally = None;
-    }
+    pending.written = saved.then(|| pending.head.unverified.clone());
     saved
 }
 

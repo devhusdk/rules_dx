@@ -43,20 +43,30 @@ fn each_finished_phase_saves_a_baseline_that_the_final_save_replaces() {
     lint_failed.push(phase("coverage", 0));
     let mut green = cut_after_test.clone();
     green.push(phase("coverage", 0));
+    let mut repeated = cut_after_test.clone();
+    repeated.push(phase("lint", 0));
     let cases = [
         (
             "cut after test",
             cut_after_test,
             Unverified::from([(COVERAGE_TESTS.to_owned(), labels("//a:c"))]),
+            true,
+        ),
+        (
+            "unchanged after a repeated phase",
+            repeated,
+            Unverified::from([(COVERAGE_TESTS.to_owned(), labels("//a:c"))]),
+            false,
         ),
         (
             "lint exited 1",
             lint_failed,
             Unverified::from([(LINT.to_owned(), labels("//a:lib"))]),
+            true,
         ),
-        ("green", green, Unverified::new()),
+        ("green", green, Unverified::new(), true),
     ];
-    for (name, events, checkpointed) in cases {
+    for (name, events, checkpointed, rewrites) in cases {
         let dir = repo();
         let root = dir.path();
         write(root, "a/a.txt", "changed\n").unwrap();
@@ -79,13 +89,17 @@ fn each_finished_phase_saves_a_baseline_that_the_final_save_replaces() {
             checkpoint(&mut pending, phase, record, &mut err);
         };
         let mut observed = Observed::new(&mut out, &mut on_phase);
-        for event in &events {
+        let (last_event, earlier) = events.split_last().expect("events");
+        for event in earlier {
             writeln!(observed, "{event}").expect("write");
         }
+        let store = dx_path::state::affected_baseline_dir(root);
+        for key in &keys {
+            fs::remove_file(store.join(key)).expect("checkpoint saved");
+        }
+        writeln!(observed, "{last_event}").expect("write");
         let record = observed.into_record();
-        let last = events.last().expect("events")["phase"]
-            .as_str()
-            .expect("phase");
+        let last = last_event["phase"].as_str().expect("phase");
         let left: usize = checkpointed.values().map(Vec::len).sum();
         assert_eq!(
             String::from_utf8_lossy(&err).lines().last(),
@@ -96,7 +110,11 @@ fn each_finished_phase_saves_a_baseline_that_the_final_save_replaces() {
             "{name}"
         );
         for key in &keys {
-            assert_eq!(saved(root, key), checkpointed, "{name}: {key}");
+            if rewrites {
+                assert_eq!(saved(root, key), checkpointed, "{name}: {key}");
+            } else {
+                assert!(!store.join(key).exists(), "{name}: {key}");
+            }
         }
         save_baseline(0, Some(pending), &record, &mut err);
         for key in &keys {

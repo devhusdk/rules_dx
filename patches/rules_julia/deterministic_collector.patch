@@ -1,0 +1,114 @@
+Upstream: none (upstream PR to periareon/rules_julia not opened yet)
+diff -ruN a/julia/private/rules_julia_common.jl b/julia/private/rules_julia_common.jl
+--- a/julia/private/rules_julia_common.jl
++++ b/julia/private/rules_julia_common.jl
+@@ -177,6 +177,19 @@
+ 
+ const ADDR_NO_RANDOMIZE = Culong(0x0040000)
+ 
++# Collector flags for the re-run process, on Julia 1.13 and later. They make
++# every collection depend only on what the process allocated: one collector
++# thread, a memory limit that does not depend on the machine, and a fixed amount
++# the heap grows between collections instead of a rate measured in time.
++const COLLECTOR_FLAGS =
++    hasfield(Base.JLOptions, :heap_target_increment) ?
++    ["--gcthreads=1,0", "--heap-size-hint=1T", "--heap-target-increment=256M"] :
++    String[]
++
++# Whether this process was started with `COLLECTOR_FLAGS`.
++collects_by_allocation() =
++    !isempty(COLLECTOR_FLAGS) && Base.JLOptions().heap_target_increment != 0
++
+ # The directory the process is re-run from. Julia sees paths under it and
+ # images store some of them, so it is named after the command line: the same in
+ # every build of an action, and different for actions that run at the same time.
+@@ -270,8 +283,11 @@
+ package, inherit all three.
+ 
+ The collector picks its next heap target from allocation and collection rates
+-it measures in time, so the run does not collect. Building a small system
+-image this way peaks at 6 GB.
++it measures in time, so the run gets `COLLECTOR_FLAGS`, which make it collect
++each time the heap has grown by a fixed number of bytes. Where Julia lacks
++those flags, or the process was started with randomization off without the
++flags, the run does not collect, and building the system image of a
++one-package app peaks at 8 to 15 GB.
+ 
+ The current process waits for the run, removes the launcher and exits with the
+ run's status. It skips its own exit hooks, which under `--output-o` would write
+@@ -285,7 +301,7 @@
+     current = ccall(:personality, Cint, (Culong,), typemax(UInt32))
+     current == -1 && return
+     if Culong(current) & ADDR_NO_RANDOMIZE != 0
+-        GC.enable(false)
++        collects_by_allocation() || GC.enable(false)
+         return
+     end
+     if ccall(:personality, Cint, (Culong,), Culong(current) | ADDR_NO_RANDOMIZE) == -1
+@@ -295,8 +311,10 @@
+     # element is the empty string after the final one.
+     argv = String.(split(read("/proc/self/cmdline", String), '\0'))
+     pop!(argv)
++    args = argv[2:end]
++    argv = [argv[1]; COLLECTOR_FLAGS; args]
+     launcher = try
+-        make_launcher(hash(join(argv[2:end], '\0')), dirname(Sys.BINDIR), pwd())
++        make_launcher(hash(join(args, '\0')), dirname(Sys.BINDIR), pwd())
+     catch err
+         err isa Base.IOError || rethrow()
+         nothing
+diff -ruN a/julia/private/tests/heap/fixed_heap_addresses_test.jl b/julia/private/tests/heap/fixed_heap_addresses_test.jl
+--- a/julia/private/tests/heap/fixed_heap_addresses_test.jl
++++ b/julia/private/tests/heap/fixed_heap_addresses_test.jl
+@@ -48,7 +48,7 @@
+                 @test code_b == 0
+                 @test out_a == out_b
+ 
+-                libjulia, base, id, bindir, cwd, collector =
++                libjulia, base, id, bindir, cwd, collections =
+                     split(out_a, '\n'; keepempty = false)
+                 @test parse(UInt, libjulia) != 0
+                 @test parse(UInt, base) != 0
+@@ -56,8 +56,10 @@
+                 launchers = joinpath(realpath(tempdir()), "rules_julia_")
+                 @test startswith(bindir, launchers)
+                 @test startswith(cwd, launchers)
+-                # The collector is off for the run.
+-                @test collector == "false"
++                # The run collects where Julia can make collections depend
++                # only on what it allocated, and does not collect otherwise.
++                @test (parse(Int, collections) > 0) ==
++                      hasfield(Base.JLOptions, :heap_target_increment)
+             end
+ 
+             @testset "exit status is passed on" begin
+diff -ruN a/julia/private/tests/heap/heap_addresses.jl b/julia/private/tests/heap/heap_addresses.jl
+--- a/julia/private/tests/heap/heap_addresses.jl
++++ b/julia/private/tests/heap/heap_addresses.jl
+@@ -1,16 +1,22 @@
+-# Prints what the run depends on after `fixed_heap_addresses!`: where Julia is
+-# mapped, the id of a new object, the paths it sees and whether the collector
+-# is on.
++# Prints what the run depends on after `fixed_heap_addresses!` and 300 MB of
++# garbage: where Julia is mapped, the id of a new object, the paths it sees and
++# how many collections the garbage caused.
+ 
+ include(ENV["RULES_JULIA_COMMON"])
+ 
+ fixed_heap_addresses!()
+ 
++const COLLECTIONS = Base.gc_num().pause
++const SINK = Ref{Any}()
++for _ in 1:75_000
++    SINK[] = Vector{UInt8}(undef, 4096)
++end
++
+ println(UInt(cglobal(:jl_gc_collect)))
+ println(UInt(pointer_from_objref(Base)))
+ println(objectid(Ref(1)))
+ println(Sys.BINDIR)
+ println(pwd())
+-println(GC.enable(true))
++println(Base.gc_num().pause - COLLECTIONS)
+ 
+ exit(parse(Int, get(ENV, "HEAP_PROBE_EXIT", "0")))

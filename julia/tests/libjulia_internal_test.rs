@@ -201,11 +201,50 @@ mod tests {
         );
     }
 
+    fn toolchain_julia() -> PathBuf {
+        let rel = env::var("DX_TOOLCHAIN_JULIA").expect("DX_TOOLCHAIN_JULIA must be set");
+        dx_testing::rlocation(&rel).unwrap_or_else(|error| panic!("runfile {rel}: {error}"))
+    }
+
+    fn package_image(root: &Path, heap_target_increment: &str) -> (u64, Vec<Vec<u8>>) {
+        let rel = env::var("DX_PACKAGE_IMAGE").expect("DX_PACKAGE_IMAGE must be set");
+        let driver = dx_testing::resolve_runfiles(&rel);
+        let run = dx_testing::run(
+            &toolchain_julia(),
+            &[
+                "--startup-file=no",
+                &driver.to_string_lossy(),
+                &root.to_string_lossy(),
+                heap_target_increment,
+            ],
+            &[],
+        )
+        .expect("spawn julia");
+        assert!(run.status.success(), "julia failed: {}", run.stderr);
+        let mut lines = run.stdout.lines();
+        let collections = lines
+            .next()
+            .and_then(|line| line.parse().ok())
+            .unwrap_or_else(|| panic!("collection count first, stdout: {}", run.stdout));
+        let images = lines
+            .map(|path| fs::read(path).unwrap_or_else(|error| panic!("read {path}: {error}")))
+            .collect();
+        (collections, images)
+    }
+
+    #[test]
+    fn package_images_do_not_depend_on_when_the_collector_runs() {
+        let scratch = dx_test_scratch::tempdir("package_image");
+        let (few, rare) = package_image(scratch.path(), "4M");
+        let (many, frequent) = package_image(scratch.path(), "1M");
+        assert!(few < many, "collections: {few} at 4M, {many} at 1M");
+        assert!(!rare.is_empty(), "no package image written");
+        assert!(rare == frequent, "package images differ");
+    }
+
     #[test]
     fn the_registered_toolchain_runs_on_the_built_library() {
-        let rel = env::var("DX_TOOLCHAIN_JULIA").expect("DX_TOOLCHAIN_JULIA must be set");
-        let julia =
-            dx_testing::rlocation(&rel).unwrap_or_else(|error| panic!("runfile {rel}: {error}"));
+        let julia = toolchain_julia();
         let run = dx_testing::run(
             &julia,
             &[

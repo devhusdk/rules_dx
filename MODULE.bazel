@@ -1569,6 +1569,7 @@ dx_pins.archive(
         "//patches/rules_julia:cc_common_bzl_library.patch",
         "//patches/rules_julia:julia_1_13.patch",
         "//patches/rules_julia:artifact_platforms.patch",
+        "//patches/rules_julia:deterministic_collector.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",

@@ -97,6 +97,7 @@ impl Write for Captured {
 
 struct BinaryQueryRunner {
     bazel_runs: AtomicUsize,
+    run_dir: PathBuf,
     runner: BinaryLauncher,
 }
 
@@ -126,7 +127,9 @@ impl QueryRunner for BinaryQueryRunner {
         let bazel = argv
             .first()
             .is_some_and(|program| state_loss::is_bazel(program.as_ref()));
-        let recording = bazel.then(|| RcRecording::start(argv, cwd)).flatten();
+        let recording = bazel
+            .then(|| RcRecording::start(argv, cwd, &self.run_dir))
+            .flatten();
         let argv = recording.as_ref().map_or(argv, RcRecording::argv);
         let (launched, captured): (Vec<String>, Box<dyn Write + Send>) = if bazel {
             bazel_prints::print_filtered(argv.to_vec(), Box::new(stderr.clone()))
@@ -663,6 +666,7 @@ fn run() -> i32 {
     let runner = BinaryLauncher::new(inherit_stdout, die_by_signal);
     let bazel_query_runner = BinaryQueryRunner {
         bazel_runs: AtomicUsize::new(0),
+        run_dir: temp_dir.path().to_path_buf(),
         runner: BinaryLauncher::new(inherit_stdout, die_by_signal),
     };
     let stdout = io::stdout();

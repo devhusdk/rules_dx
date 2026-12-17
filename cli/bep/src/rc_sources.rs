@@ -18,20 +18,21 @@ where
         &[Id::UnstructuredCommandLine(UnstructuredCommandLineId {})],
         |event| {
             if let Some(Payload::UnstructuredCommandLine(line)) = event.payload {
-                found = Some(
-                    line.args
-                        .iter()
-                        .filter_map(|arg| arg.strip_prefix(RC_SOURCE))
-                        .filter(|source| *source != "client")
-                        .map(PathBuf::from)
-                        .collect(),
-                );
+                found = Some(loaded_rc_files(&line.args));
                 return true;
             }
             false
         },
     )?;
     Ok(found)
+}
+
+pub(crate) fn loaded_rc_files(args: &[String]) -> Vec<PathBuf> {
+    args.iter()
+        .filter_map(|arg| arg.strip_prefix(RC_SOURCE))
+        .filter(|source| *source != "client")
+        .map(PathBuf::from)
+        .collect()
 }
 
 #[cfg(test)]

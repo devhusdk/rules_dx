@@ -4,14 +4,16 @@ use super::baseline::{
 };
 use super::repo_digest::{RepoDigests, repo_digests};
 use super::workspace_inputs::ModuleInputCache;
-use crate::resolve::{FakeQuery, NeverQuery, QueryRunner, RuleDigests};
+use crate::resolve::{FakeQuery, NeverQuery, QueryResult, QueryRunner, RuleDigests};
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::cell::RefCell;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_test_scratch::write;
 use dx_testing::cli::strings;
 use dx_tree_digest::digest_table::{StatCache, Table, scan_with};
 use dx_tree_digest::stamp_key::Host;
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 const HUB: &str = "aspect_rules_js++npm+npm__lodash";
@@ -317,6 +319,77 @@ fn a_bazel_wrapper_runs_everything_until_its_rc_files_are_recorded_and_when_they
     let edited = head_state(root, &NeverQuery, &[], Some(&with(None))).expect("head");
     assert_ne!(recorded.rc.wrapper, edited.rc.wrapper);
     assert_ne!(recorded.rc.wrapper.as_deref(), Some(""));
+}
+
+struct Loads(RefCell<Vec<PathBuf>>);
+
+impl QueryRunner for Loads {
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        if argv.last().map(String::as_str) != Some("set()") {
+            return NeverQuery.run_query(argv, cwd);
+        }
+        dx_tree_digest::stamp_key::record_rc_sources(cwd, &Host::current(), &self.0.borrow())?;
+        Ok(QueryResult {
+            code: Some(0i32),
+            stderr: Vec::new(),
+            stdout: Vec::new(),
+        })
+    }
+}
+
+#[test]
+fn a_wrapper_that_loads_more_rc_files_in_this_environment_runs_everything() {
+    let scratch = dx_test_scratch::tempdir("dx-baseline-wrapper-env-");
+    let root = scratch.path();
+    write(root, "tools/bazel", "x\n").unwrap();
+    write(root, "a.rc", "build -c opt\n").unwrap();
+    write(root, "ci.rc", "build --config=ci\n").unwrap();
+    let previous = state(&[(HUB, "1")]);
+    let loads = Loads(RefCell::new(vec![root.join("a.rc")]));
+    let base = head_state(root, &loads, &[], Some(&previous)).expect("base");
+    let again = head_state(root, &loads, &[], Some(&previous)).expect("same environment");
+    assert_eq!(reasons(&base, &again, root), Vec::<String>::new());
+    loads.0.borrow_mut().push(root.join("ci.rc"));
+    let ci = head_state(root, &loads, &[], Some(&previous)).expect("ci environment");
+    assert_eq!(
+        reasons(&base, &ci, root),
+        strings(&["a Bazel wrapper or the rc files it loads changed"])
+    );
+}
+
+#[test]
+fn a_run_that_loads_an_rc_file_the_plan_did_not_cover_reports_the_new_digest() {
+    let scratch = dx_test_scratch::tempdir("dx-baseline-wrapper-run-");
+    let root = scratch.path();
+    write(root, "tools/bazel", "x\n").unwrap();
+    write(root, "a.rc", "build -c opt\n").unwrap();
+    write(root, "test.rc", "test --test_env=X=1\n").unwrap();
+    dx_tree_digest::stamp_key::record_rc_sources(root, &Host::current(), &[root.join("a.rc")])
+        .unwrap();
+    let previous = state(&[(HUB, "1")]);
+    let planned = head_state(root, &NeverQuery, &[], Some(&previous))
+        .expect("head")
+        .rc;
+    assert_eq!(baseline::settle_wrapper(root, &planned, &[]), Ok(()));
+    assert_eq!(
+        baseline::settle_wrapper(root, &planned, &[root.join("a.rc")]),
+        Ok(())
+    );
+    let loaded = [root.join("a.rc"), root.join("test.rc")];
+    let Err(now) = baseline::settle_wrapper(root, &planned, &loaded) else {
+        panic!("test.rc was not covered by the plan");
+    };
+    assert_ne!(now, planned.wrapper);
+    let settled = RcState {
+        wrapper: now,
+        ..planned
+    };
+    assert_eq!(baseline::settle_wrapper(root, &settled, &loaded), Ok(()));
+    let plain = dx_test_scratch::tempdir("dx-baseline-unwrapped-run-");
+    assert_eq!(
+        baseline::settle_wrapper(plain.path(), &RcState::default(), &loaded),
+        Ok(())
+    );
 }
 
 #[test]

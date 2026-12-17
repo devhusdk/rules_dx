@@ -1,10 +1,14 @@
 use alloc::collections::BTreeMap;
 use std::io::BufRead;
+use std::path::PathBuf;
 
 use super::proto::build_event::Payload;
-use super::proto::build_event_id::{BuildMetricsId, BuildStartedId, Id, OptionsParsedId};
+use super::proto::build_event_id::{
+    BuildMetricsId, BuildStartedId, Id, OptionsParsedId, UnstructuredCommandLineId,
+};
 use super::proto::build_metrics::ActionSummary as RawSummary;
 use super::proto::{BuildEvent, BuildMetrics};
+use super::rc_sources::loaded_rc_files;
 use super::{count, duration_ms, visit_kinds};
 
 const DISK_RUNNER: &str = "disk cache hit";
@@ -36,6 +40,7 @@ pub struct MnemonicTime {
 pub struct RunMetrics {
     pub actions: Option<ActionSummary>,
     pub bes_url: Option<String>,
+    pub rc_sources: Option<Vec<PathBuf>>,
     pub totals: Option<BuildTotals>,
 }
 
@@ -105,14 +110,19 @@ where
 {
     let mut link = BesLink::default();
     let mut last = None;
+    let mut rc_sources = None;
     let kinds = [
         Id::Started(BuildStartedId {}),
         Id::OptionsParsed(OptionsParsedId {}),
+        Id::UnstructuredCommandLine(UnstructuredCommandLineId {}),
         Id::BuildMetrics(BuildMetricsId {}),
     ];
     let _complete = visit_kinds(reader, &kinds, |event: BuildEvent| {
         match event.payload {
             Some(Payload::BuildMetrics(metrics)) => last = Some(metrics),
+            Some(Payload::UnstructuredCommandLine(command)) => {
+                rc_sources = Some(loaded_rc_files(&command.args));
+            }
             Some(payload) => link.visit(payload),
             None => {}
         }
@@ -124,6 +134,7 @@ where
             .and_then(|metrics| metrics.action_summary.as_ref())
             .map(parse_summary),
         bes_url: link.url(),
+        rc_sources,
         totals: last.as_ref().map(parse_totals),
     }
 }
@@ -403,6 +414,14 @@ mod tests {
         assert_eq!(metrics.totals, collect_build_totals(stream(&events)));
         assert!(metrics.totals.is_some());
         assert_eq!(collect_run_metrics(stream(STARTED)), RunMetrics::default());
+    }
+
+    #[test]
+    fn run_metrics_lists_the_rc_files_a_build_loaded_without_other_arguments() {
+        let line = r#"{"id":{"unstructuredCommandLine":{}},"unstructuredCommandLine":{"args":["bazel","--rc_source=client","--client_env=TOKEN=y","--rc_source=/w/test.rc","test","//a"]}}"#;
+        let metrics = collect_run_metrics(stream(&[STARTED, line, FULL].join("\n")));
+        assert_eq!(metrics.rc_sources, Some(vec![PathBuf::from("/w/test.rc")]));
+        assert!(metrics.actions.is_some());
     }
 
     fn bep_with_runners(runners: &str) -> String {

@@ -67,7 +67,9 @@ impl GitRunner {
     }
 
     fn module_answer(&self, argv: &[String]) -> Option<String> {
-        if argv.iter().any(|arg| arg == "dump_repo_mapping") {
+        if argv.iter().any(|arg| arg == "dump_repo_mapping")
+            || argv.last().is_some_and(|expression| expression == "set()")
+        {
             return Some("{}".to_owned());
         }
         if argv

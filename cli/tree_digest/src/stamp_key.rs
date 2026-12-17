@@ -2,14 +2,15 @@
 
 use core::cell::RefCell;
 use core::fmt::Write as _;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
+use std::iter;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
-use std::time::UNIX_EPOCH;
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::{Duration, UNIX_EPOCH};
 
 use dx_path::host::Os;
 use dx_path_resolve::lookup::find_command_in;
@@ -18,6 +19,14 @@ use dx_process::rc::sections::{load_rc, load_rc_files};
 const WRAPPER_DIRECTORY: &str = "BAZELISK_WRAPPER_DIRECTORY";
 
 const BUILD_EVENT_FILE: &str = "--build_event_binary_file=";
+
+const WORKSPACE_PREFIX: &str = "%workspace%/";
+
+const LEDGER_LOCK_WAIT: Duration = Duration::from_secs(30);
+
+const EMPTY_QUERY: &str = "set()";
+
+static OBSERVED: Mutex<BTreeMap<PathBuf, BTreeSet<String>>> = Mutex::new(BTreeMap::new());
 
 const DX_VARS: [&str; 6] = [
     "DX_BUILD_MODE",
@@ -214,6 +223,63 @@ pub fn wrappers(workspace: &Path, host: &Host) -> Vec<PathBuf> {
 }
 
 #[inline]
+#[must_use]
+pub fn stored_set(workspace: &Path, sources: &[PathBuf]) -> BTreeSet<String> {
+    let canonical = fs::canonicalize(workspace).ok();
+    let roots: Vec<&Path> = [Some(workspace), canonical.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect();
+    sources
+        .iter()
+        .map(|path| {
+            roots
+                .iter()
+                .find_map(|root| path.strip_prefix(root).ok())
+                .map_or_else(
+                    || path.display().to_string(),
+                    |rel| format!("{WORKSPACE_PREFIX}{}", dx_path::posix(rel)),
+                )
+        })
+        .collect()
+}
+
+#[inline]
+pub fn observe(workspace: &Path, sources: &[PathBuf]) {
+    let set = stored_set(workspace, sources);
+    OBSERVED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(workspace.to_path_buf())
+        .or_default()
+        .extend(set);
+}
+
+#[inline]
+#[must_use]
+pub fn observed(workspace: &Path) -> Option<String> {
+    let held = OBSERVED.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut text = String::new();
+    for source in held.get(workspace)? {
+        writeln!(text, "{source}").ok()?;
+    }
+    Some(dx_digest::sha256_hex(text.as_bytes()))
+}
+
+#[inline]
+#[must_use]
+pub fn probe_argv(argv: &[String]) -> Option<Vec<String>> {
+    let program = argv.first()?;
+    Some(
+        iter::once(program)
+            .chain(startup_of(argv))
+            .cloned()
+            .chain([String::from("query"), String::from(EMPTY_QUERY)])
+            .collect(),
+    )
+}
+
+#[inline]
 pub fn record_rc_sources(workspace: &Path, host: &Host, sources: &[PathBuf]) -> io::Result<()> {
     let wrappers = wrappers(workspace, host);
     if wrappers.is_empty() {
@@ -222,22 +288,26 @@ pub fn record_rc_sources(workspace: &Path, host: &Host, sources: &[PathBuf]) -> 
     let Some(fingerprint) = fingerprint(workspace, &wrappers) else {
         return Ok(());
     };
-    let known = ledger(workspace, &fingerprint);
-    if known
-        .as_ref()
-        .is_some_and(|known| sources.iter().all(|source| known.contains(source)))
-    {
-        return Ok(());
-    }
-    let mut all: BTreeSet<PathBuf> = known.unwrap_or_default().into_iter().collect();
-    all.extend(sources.iter().cloned());
-    let mut text = format!("{fingerprint}\n");
-    for source in &all {
-        writeln!(text, "{}", source.display()).map_err(io::Error::other)?;
-    }
+    let sources = stored_set(workspace, sources);
     let path = dx_path::state::rc_sources_path(workspace);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
+    }
+    let mut lock = path.clone().into_os_string();
+    lock.push(".lock");
+    let _held = dx_atomic_fs::lease::acquire_exclusive_at(Path::new(&lock), LEDGER_LOCK_WAIT)?;
+    let known: Option<BTreeSet<String>> = ledger_lines(workspace, &fingerprint);
+    if known
+        .as_ref()
+        .is_some_and(|known| known.is_superset(&sources))
+    {
+        return Ok(());
+    }
+    let mut all = known.unwrap_or_default();
+    all.extend(sources);
+    let mut text = format!("{fingerprint}\n");
+    for source in &all {
+        writeln!(text, "{source}").map_err(io::Error::other)?;
     }
     dx_atomic_fs::write_scratch(&path, text.as_bytes())
 }
@@ -267,10 +337,22 @@ fn fingerprint(workspace: &Path, wrappers: &[PathBuf]) -> Option<String> {
     Some(dx_digest::sha256_hex(text.as_bytes()))
 }
 
-fn ledger(workspace: &Path, fingerprint: &str) -> Option<Vec<PathBuf>> {
+fn ledger_lines(workspace: &Path, fingerprint: &str) -> Option<BTreeSet<String>> {
     let text = fs::read_to_string(dx_path::state::rc_sources_path(workspace)).ok()?;
     let mut lines = text.lines();
-    (lines.next()? == fingerprint).then(|| lines.map(PathBuf::from).collect())
+    (lines.next()? == fingerprint).then(|| lines.map(str::to_owned).collect())
+}
+
+fn ledger(workspace: &Path, fingerprint: &str) -> Option<Vec<PathBuf>> {
+    Some(
+        ledger_lines(workspace, fingerprint)?
+            .iter()
+            .map(|line| {
+                line.strip_prefix(WORKSPACE_PREFIX)
+                    .map_or_else(|| PathBuf::from(line), |rel| workspace.join(rel))
+            })
+            .collect(),
+    )
 }
 
 fn recorded_reads(
@@ -371,7 +453,7 @@ fn shown(workspace: &Path, path: &Path) -> String {
                 .components()
                 .map(|part| part.as_os_str().to_string_lossy())
                 .collect();
-            format!("%workspace%/{}", parts.join("/"))
+            format!("{WORKSPACE_PREFIX}{}", parts.join("/"))
         },
     )
 }
@@ -380,6 +462,10 @@ fn shown(workspace: &Path, path: &Path) -> String {
 mod tests {
     use super::*;
     use dx_test_scratch::write;
+
+    fn argv_of(words: &[&str]) -> Vec<String> {
+        words.iter().map(|word| (*word).to_owned()).collect()
+    }
 
     const WORKSPACE_RC: &str = "try-import %workspace%/user.bazelrc\n";
 
@@ -691,6 +777,87 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_records_keep_every_rc_file() {
+        let fixture = Fixture::new();
+        let workspace = fixture.workspace.path();
+        write(workspace, "tools/bazel", "x\n").unwrap();
+        let host = fixture.host(&[]);
+        let names: Vec<String> = (0..64).map(|index| format!("rc{index}.rc")).collect();
+        std::thread::scope(|scope| {
+            for chunk in names.chunks(4) {
+                let host = &host;
+                drop(scope.spawn(move || {
+                    for name in chunk {
+                        record_rc_sources(workspace, host, &[workspace.join(name)]).unwrap();
+                    }
+                }));
+            }
+        });
+        let Wrapped::Recorded { files, .. } = wrapped(workspace, &host) else {
+            panic!("recorded");
+        };
+        for name in &names {
+            assert!(files.contains(&workspace.join(name)), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_moved_workspace_keys_on_its_own_rc_files() {
+        let fixture = Fixture::new();
+        let scratch = dx_test_scratch::tempdir("dx-plan-stamp-key-move-");
+        let before = scratch.path().join("w");
+        let after = scratch.path().join("w2");
+        write(&before, "tools/bazel", "x\n").unwrap();
+        write(&before, "ci.rc", "build -c opt\n").unwrap();
+        let host = fixture.host(&[]);
+        record_rc_sources(&before, &host, &[before.join("ci.rc")]).unwrap();
+        let Wrapped::Recorded { digest, .. } = wrapped(&before, &host) else {
+            panic!("recorded");
+        };
+        fs::rename(&before, &after).unwrap();
+        write(&after, "ci.rc", "build -c dbg\n").unwrap();
+        let Wrapped::Recorded {
+            digest: moved,
+            files,
+        } = wrapped(&after, &host)
+        else {
+            panic!("recorded after the move");
+        };
+        assert_ne!(moved, digest);
+        assert_eq!(files, vec![after.join("tools/bazel"), after.join("ci.rc")]);
+    }
+
+    #[test]
+    fn observations_key_on_the_rc_files_this_process_saw_bazel_load() {
+        let scratch = dx_test_scratch::tempdir("dx-plan-stamp-key-observed-");
+        let workspace = scratch.path();
+        assert_eq!(observed(workspace), None);
+        observe(workspace, &[workspace.join("a.rc")]);
+        let first = observed(workspace).expect("observed");
+        observe(workspace, &[workspace.join("a.rc")]);
+        assert_eq!(observed(workspace).as_deref(), Some(first.as_str()));
+        observe(workspace, &[workspace.join("ci.rc")]);
+        assert_ne!(observed(workspace).expect("observed"), first);
+        assert_eq!(observed(&workspace.join("other")), None);
+    }
+
+    #[test]
+    fn a_probe_keeps_the_program_and_startup_options_and_queries_nothing() {
+        let probe = probe_argv(&argv_of(&[
+            "bazel",
+            "--bazelrc=ci.rc",
+            "cquery",
+            "--keep_going",
+            "//...",
+        ]));
+        assert_eq!(
+            probe,
+            Some(argv_of(&["bazel", "--bazelrc=ci.rc", "query", "set()"]))
+        );
+        assert_eq!(probe_argv(&[]), None);
+    }
+
+    #[test]
     fn a_wrapper_edit_drops_the_record_and_the_same_wrapper_adds_to_it() {
         let fixture = Fixture::new();
         let workspace = fixture.workspace.path();
@@ -742,19 +909,13 @@ mod tests {
 
     #[test]
     fn query_and_cquery_write_their_build_event_file() {
-        let argv = |words: &[&str]| {
-            words
-                .iter()
-                .map(|word| (*word).to_owned())
-                .collect::<Vec<_>>()
-        };
         let bep = Path::new("/t/bep");
         assert_eq!(
             recorded_argv(
-                &argv(&["bazel", "--output_base=/o", "cquery", "--a", "--", "//x"]),
+                &argv_of(&["bazel", "--output_base=/o", "cquery", "--a", "--", "//x"]),
                 bep
             ),
-            Some(argv(&[
+            Some(argv_of(&[
                 "bazel",
                 "--output_base=/o",
                 "cquery",
@@ -765,8 +926,8 @@ mod tests {
             ]))
         );
         assert_eq!(
-            recorded_argv(&argv(&["bazel", "query", "//x"]), bep),
-            Some(argv(&[
+            recorded_argv(&argv_of(&["bazel", "query", "//x"]), bep),
+            Some(argv_of(&[
                 "bazel",
                 "query",
                 "--build_event_binary_file=/t/bep",
@@ -779,7 +940,7 @@ mod tests {
             &["bazel", "query", "--build_event_json_file=/j", "//x"][..],
             &["bazel"][..],
         ] {
-            assert_eq!(recorded_argv(&argv(words), bep), None, "{words:?}");
+            assert_eq!(recorded_argv(&argv_of(words), bep), None, "{words:?}");
         }
     }
 }

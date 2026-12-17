@@ -14,6 +14,7 @@ use super::seed_repos::owner;
 use super::types::{ROOT_LOCK, ROOT_MODULE};
 use super::unverified::Unverified;
 use super::workspace_inputs::ModuleInputCache;
+use crate::resolve::graph_cache::rc_probe;
 use crate::resolve::module_inputs::registered_repo;
 use crate::resolve::rule_graph::mapping_command;
 use crate::resolve::{QueryRunner, RuleDigests};
@@ -229,6 +230,10 @@ pub fn head_state(
             module
         }
     };
+    let probe = dx_process::settingless_argv(dx_process::SettinglessVerb::Query, startup_options);
+    if let Some(probe) = rc_probe(workspace, &probe) {
+        drop(runner.run_query(&probe, workspace));
+    }
     let rc = rc_state(workspace, startup_options);
     Ok(Baseline {
         builds: build_files(workspace, &table, previous),
@@ -673,15 +678,37 @@ fn rc_state(workspace: &Path, startup_options: &[String]) -> RcState {
         }
         dx_digest::to_hex(&fields.blake3())
     });
-    let wrapper = match stamp_key::wrapped(workspace, &Host::current()) {
-        stamp_key::Wrapped::Absent => None,
-        stamp_key::Wrapped::Unrecorded => Some(String::new()),
-        stamp_key::Wrapped::Recorded { digest, .. } => Some(digest),
-    };
     RcState {
         files,
         model,
-        wrapper,
+        wrapper: wrapper_state(workspace),
+    }
+}
+
+#[inline]
+pub fn settle_wrapper(
+    workspace: &Path,
+    rc: &RcState,
+    sources: &[PathBuf],
+) -> Result<(), Option<String>> {
+    if rc.wrapper.is_none() && stamp_key::wrappers(workspace, &Host::current()).is_empty() {
+        return Ok(());
+    }
+    let recorded = sources.is_empty()
+        || stamp_key::record_rc_sources(workspace, &Host::current(), sources).is_ok();
+    let now = wrapper_state(workspace);
+    if recorded && now == rc.wrapper {
+        Ok(())
+    } else {
+        Err(now)
+    }
+}
+
+fn wrapper_state(workspace: &Path) -> Option<String> {
+    match stamp_key::wrapped(workspace, &Host::current()) {
+        stamp_key::Wrapped::Absent => None,
+        stamp_key::Wrapped::Unrecorded => Some(String::new()),
+        stamp_key::Wrapped::Recorded { digest, .. } => Some(digest),
     }
 }
 

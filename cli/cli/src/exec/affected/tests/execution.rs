@@ -1,4 +1,5 @@
 use super::*;
+use crate::exec::test_support::{test_result_line, write_bep_artifact};
 
 #[test]
 fn widened_aspects_keep_only_those_the_command_applies() {
@@ -631,4 +632,98 @@ fn local_path_override_change_outside_the_workspace_widens() {
     let (plan, _) = run(&workspace, Command::Test, &[&graph()]);
     assert_eq!(plan.targets, ["//a:t"]);
     assert_eq!(plan.widened[0].reason, "local_path_override ../lib");
+}
+
+fn wrapped_repo() -> dx_test_scratch::TempDir {
+    let dir = repo();
+    let root = dir.path();
+    write(root, "tools/bazel", "exec bazel \"$@\"\n").unwrap();
+    write(root, ".bazelrc", "build -c opt\n").unwrap();
+    write(root, "test.rc", "test --test_output=errors\n").unwrap();
+    let (code, err, runs) = test_loading(root, &[".bazelrc"]);
+    assert_eq!(
+        (code, runs),
+        (0i32, 1),
+        "the first run covers everything: {err}"
+    );
+    dir
+}
+
+fn test_loading(root: &Path, loaded: &[&str]) -> (i32, String, usize) {
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    let graph = graph();
+    let query = GitRunner::new(&[&graph, "", "", "", "", "", "", "", ""]);
+    let mut harness = Harness::new("wrapped-rc");
+    let uri = write_bep_artifact(
+        &harness,
+        "test.xml",
+        br#"<testsuites><testsuite name="s"><testcase name="passes" classname="c"/></testsuite></testsuites>"#,
+    );
+    let mut line = vec!["--rc_source=client".to_owned()];
+    line.extend(
+        loaded
+            .iter()
+            .map(|rel| format!("--rc_source={}", root.join(rel).display())),
+    );
+    harness.raw_bep = Some(vec![
+        json!({"id": {"unstructuredCommandLine": {}}, "unstructuredCommandLine": {"args": line}})
+            .to_string(),
+        test_result_line("//a:t", &[("test.xml".to_owned(), uri)]),
+    ]);
+    let runner = harness.runner();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = execute_affected(
+        &invocation,
+        Env {
+            workspace: root,
+            runner: &runner,
+            query_runner: &query,
+            temp_dir: &harness.temp,
+            pid: 1,
+            nonce: 1,
+            out: &mut out,
+            err: &mut err,
+            ci: false,
+            audit_today: None,
+            actions: &harness.actions,
+            proc_root: &harness.proc_root,
+            edit_commit_json: None,
+        },
+    );
+    let runs = runner.build_argv.borrow().len();
+    (code, String::from_utf8(err).expect("utf8"), runs)
+}
+
+#[test]
+fn a_test_only_rc_file_reruns_the_whole_scope_once_and_then_widens_when_edited() {
+    let dir = wrapped_repo();
+    let root = dir.path();
+    let rerun = "Bazel loaded rc files the plan did not cover";
+    let loaded = [".bazelrc", "test.rc"];
+    write(root, "a/a.txt", "changed\n").unwrap();
+    let first = test_loading(root, &loaded);
+    assert_eq!((first.0, first.2), (0i32, 2), "{}", first.1);
+    assert!(first.1.contains(rerun), "{}", first.1);
+    write(root, "a/b.txt", "changed\n").unwrap();
+    let covered = test_loading(root, &loaded);
+    assert_eq!((covered.0, covered.2), (0i32, 1), "{}", covered.1);
+    assert!(!covered.1.contains(rerun), "{}", covered.1);
+    write(root, "test.rc", "test --test_output=all\n").unwrap();
+    let edited = test_loading(root, &loaded);
+    assert_eq!((edited.0, edited.2), (0i32, 1), "{}", edited.1);
+    assert!(
+        edited.1.contains("the rc files it loads changed"),
+        "{}",
+        edited.1
+    );
+    assert!(!edited.1.contains(rerun), "{}", edited.1);
+}
+
+#[test]
+fn a_run_that_loads_only_recorded_rc_files_runs_once() {
+    let dir = wrapped_repo();
+    let root = dir.path();
+    write(root, "a/a.txt", "changed\n").unwrap();
+    let (code, err, runs) = test_loading(root, &[".bazelrc"]);
+    assert_eq!((code, runs), (0i32, 1), "{err}");
 }

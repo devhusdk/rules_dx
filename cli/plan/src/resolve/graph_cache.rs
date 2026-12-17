@@ -29,7 +29,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write as _;
 use std::panic;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::thread;
 
 const FORMAT: &str = "dx-rule-graph-v13";
@@ -235,6 +235,14 @@ impl QueryRunner for PersistentGraphQuery<'_> {
     }
     #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        if let Some(probe) = rc_probe(cwd, argv)
+            && PROBED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(cwd.to_path_buf())
+        {
+            drop(self.inner.run_query(&probe, cwd));
+        }
         if let Some(full) = full_graph_argv(argv) {
             return self.run_main_query(argv, &full, cwd);
         }
@@ -1145,13 +1153,29 @@ pub(super) fn head_text(
     Some(text)
 }
 
+static PROBED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+pub(super) fn rc_probe(workspace: &Path, argv: &[String]) -> Option<Vec<String>> {
+    if stamp_key::observed(workspace).is_some()
+        || stamp_key::wrappers(workspace, &Host::current()).is_empty()
+    {
+        return None;
+    }
+    stamp_key::probe_argv(argv)
+}
+
 pub(super) fn environment_line(
     text: &mut String,
     workspace: &Path,
     startup: &[String],
 ) -> Option<()> {
-    let key = stamp_key::environment(workspace, startup, &Host::current())?;
-    writeln!(text, "environment {key}").ok()
+    let host = Host::current();
+    let key = stamp_key::environment(workspace, startup, &host)?;
+    writeln!(text, "environment {key}").ok()?;
+    if !stamp_key::wrappers(workspace, &host).is_empty() {
+        writeln!(text, "observed {}", stamp_key::observed(workspace)?).ok()?;
+    }
+    Some(())
 }
 
 pub(super) fn request_text(argv: &[String]) -> String {
@@ -1391,6 +1415,63 @@ mod tests {
         write(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
         drop(run());
         assert_eq!(fake.calls().len(), 2, "a BUILD edit invalidates");
+    }
+
+    struct Wrapper<'fake> {
+        fake: &'fake FakeQuery,
+        loaded: RefCell<Vec<PathBuf>>,
+        probes: Cell<usize>,
+    }
+
+    impl QueryRunner for Wrapper<'_> {
+        fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            self.fake.run_info(argv, cwd)
+        }
+
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            if argv.last().map(String::as_str) != Some("set()") {
+                return self.fake.run_query(argv, cwd);
+            }
+            self.probes.set(self.probes.get().saturating_add(1));
+            let loaded = self.loaded.borrow();
+            stamp_key::observe(cwd, &loaded);
+            stamp_key::record_rc_sources(cwd, &Host::current(), &loaded)?;
+            Ok(FakeQuery::ok(""))
+        }
+    }
+
+    #[test]
+    fn a_wrapped_graph_query_probes_once_and_keys_on_the_rc_files_bazel_loaded() {
+        let scratch = workspace();
+        let root = scratch.path();
+        write(root, "tools/bazel", "exec bazel \"$@\"\n").unwrap();
+        write(root, "a.rc", "build -c opt\n").unwrap();
+        write(root, "ci.rc", "build --config=ci\n").unwrap();
+        let lines = [graph_rule("//pkg:lib", &["//pkg:a.py"], &[])];
+        let fake = FakeQuery::new(vec![FakeQuery::graph(&lines), FakeQuery::graph(&lines)]);
+        let wrapper = Wrapper {
+            fake: &fake,
+            loaded: RefCell::new(vec![root.join("a.rc")]),
+            probes: Cell::new(0),
+        };
+        let argv = main_argv();
+        let run = || {
+            PersistentGraphQuery::new(&wrapper)
+                .run_query(&argv, root)
+                .unwrap()
+        };
+        drop(run());
+        drop(run());
+        assert_eq!(wrapper.probes.get(), 1, "one probe per process");
+        assert_eq!(fake.calls().len(), 1, "the second query is a cache hit");
+        wrapper.loaded.borrow_mut().push(root.join("ci.rc"));
+        stamp_key::observe(root, &wrapper.loaded.borrow());
+        drop(run());
+        assert_eq!(
+            fake.calls().len(),
+            2,
+            "an rc file Bazel loads in this environment misses the cache"
+        );
     }
 
     #[test]

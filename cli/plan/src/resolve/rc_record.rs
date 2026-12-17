@@ -15,11 +15,14 @@ pub struct RcRecording {
 impl RcRecording {
     #[inline]
     #[must_use]
-    pub fn start(argv: &[String], workspace: &Path) -> Option<Self> {
+    pub fn start(argv: &[String], workspace: &Path, run_dir: &Path) -> Option<Self> {
         if stamp_key::wrappers(workspace, &Host::current()).is_empty() {
             return None;
         }
-        let dir = tempfile::Builder::new().prefix("dx-bep-").tempdir().ok()?;
+        let dir = tempfile::Builder::new()
+            .prefix("dx-bep-")
+            .tempdir_in(run_dir)
+            .ok()?;
         let argv = stamp_key::recorded_argv(argv, &dir.path().join(BEP))?;
         Some(Self { argv, dir })
     }
@@ -36,6 +39,7 @@ impl RcRecording {
             .ok()
             .and_then(|file| dx_bep::rc_sources(BufReader::new(file)).ok().flatten());
         if let Some(sources) = sources {
+            stamp_key::observe(workspace, &sources);
             drop(stamp_key::record_rc_sources(
                 workspace,
                 &Host::current(),
@@ -56,10 +60,10 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-rc-record-");
         let workspace = scratch.path();
         let argv = strings(&["bazel", "query", "//..."]);
-        assert!(RcRecording::start(&argv, workspace).is_none());
+        assert!(RcRecording::start(&argv, workspace, scratch.path()).is_none());
         write(workspace, "tools/bazel", "x\n").unwrap();
         write(workspace, "ci.rc", "build -c opt\n").unwrap();
-        let recording = RcRecording::start(&argv, workspace).expect("wrapped");
+        let recording = RcRecording::start(&argv, workspace, scratch.path()).expect("wrapped");
         let bep = recording.dir.path().join(BEP);
         assert_eq!(
             recording.argv(),

@@ -1555,16 +1555,26 @@ fn an_unpinned_or_unreadable_module_input_memoizes_no_failed_fetch() {
             write(root, rel, text).unwrap();
         }
         for run in ["first", "second"] {
-            let (result, _) = queried_with(
-                root,
-                base.path(),
-                &options,
-                after_missing(undefined("new+")),
-            );
+            let probed = wrapper.is_some() && run == "first";
+            let outputs = probed
+                .then(|| FakeQuery::ok(""))
+                .into_iter()
+                .chain(after_missing(undefined("new+")))
+                .collect();
+            let (result, _) = queried_with(root, base.path(), &options, outputs);
             assert_eq!(
                 fetched(&result),
                 ["@@new+"],
                 "{module} {options:?} {wrapper:?} {run}"
+            );
+            assert_eq!(
+                result
+                    .calls()
+                    .iter()
+                    .filter(|(argv, _)| argv.last().is_some_and(|last| last == "set()"))
+                    .count(),
+                usize::from(probed),
+                "a wrapped workspace probes its rc files once per process"
             );
             forget_graphs(root);
         }

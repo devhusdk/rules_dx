@@ -28,7 +28,7 @@ use dx_plan::resolve::changed::unverified::{
 use dx_plan::resolve::{
     Baseline, BaselineStore as _, Comparison, GraphTiming, ModuleInputCache, QueryRunner,
     RuleGraph, baseline_id, baseline_key, compare, exclude, head_state, package_group_digests,
-    resolve, seed_repos,
+    resolve, seed_repos, settle_wrapper,
 };
 use dx_process::rc::BazelRcPolicy;
 use model::{
@@ -638,7 +638,9 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
     let mut next = invocation.clone();
     next.affected = false;
-    if invocation.command == Command::Deploy {
+    let full = next.clone();
+    let mut pending = pending;
+    let (code, record) = if invocation.command == Command::Deploy {
         let mut code = 0i32;
         let mut record = RunRecord::default();
         for label in &plan.targets {
@@ -665,11 +667,9 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 code = step;
             }
         }
-        save_baseline(code, pending, &record, err);
-        return code;
-    }
-    scope_handoff(&mut next, &plan, commits_base, workspace, query_runner);
-    if invocation.output != OutputMode::Json {
+        (code, record)
+    } else if invocation.output != OutputMode::Json {
+        scope_handoff(&mut next, &plan, commits_base, workspace, query_runner);
         let code = execute(
             &next,
             Env {
@@ -679,8 +679,8 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 temp_dir,
                 pid,
                 nonce,
-                out,
-                err,
+                out: &mut *out,
+                err: &mut *err,
                 ci,
                 audit_today,
                 actions,
@@ -688,18 +688,51 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 edit_commit_json,
             },
         );
-        save_baseline(
-            code,
-            pending,
-            &passed_in(RunRecord::default(), actions),
-            err,
+        (code, passed_in(RunRecord::default(), actions))
+    } else {
+        scope_handoff(&mut next, &plan, commits_base, workspace, query_runner);
+        let mut observed = Observed::new(&mut *out);
+        let mut injector = InjectAffected::new(&mut observed, plan.json(invocation.command));
+        let code = execute(
+            &next,
+            Env {
+                workspace,
+                runner,
+                query_runner,
+                temp_dir,
+                pid,
+                nonce,
+                out: &mut injector,
+                err: &mut *err,
+                ci,
+                audit_today,
+                actions,
+                proc_root,
+                edit_commit_json,
+            },
         );
+        let code = exit_after_finish(code, injector.finish());
+        (code, passed_in(observed.into_record(), actions))
+    };
+    let Err(now) = settled(workspace, pending.as_ref(), actions) else {
+        save_baseline(code, pending, &record, err);
+        return code;
+    };
+    if code != 0i32 || plan.whole_repo {
+        if code == 0i32 {
+            adopt_wrapper(pending.as_mut(), now);
+        }
+        save_baseline(code, pending, &record, err);
         return code;
     }
-    let mut observed = Observed::new(out);
-    let mut injector = InjectAffected::new(&mut observed, plan.json(invocation.command));
-    let code = execute(
-        &next,
+    dx_output::write_stderr(
+        err,
+        format_args!(
+            "dx: affected: Bazel loaded rc files the plan did not cover; running the whole scope\n"
+        ),
+    );
+    let full_code = execute(
+        &full,
         Env {
             workspace,
             runner,
@@ -707,8 +740,8 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
             temp_dir,
             pid,
             nonce,
-            out: &mut injector,
-            err,
+            out,
+            err: &mut *err,
             ci,
             audit_today,
             actions,
@@ -716,14 +749,31 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
             edit_commit_json,
         },
     );
-    let code = exit_after_finish(code, injector.finish());
-    save_baseline(
-        code,
-        pending,
-        &passed_in(observed.into_record(), actions),
-        err,
-    );
-    code
+    let record = passed_in(record, actions);
+    if let Err(covered) = settled(workspace, pending.as_ref(), actions)
+        && full_code == 0i32
+    {
+        adopt_wrapper(pending.as_mut(), covered);
+    }
+    save_baseline(full_code, pending, &record, err);
+    full_code
+}
+
+fn settled(
+    workspace: &Path,
+    pending: Option<&Pending>,
+    actions: &ActionTally,
+) -> Result<(), Option<String>> {
+    let sources = actions.take_rc_sources();
+    pending.map_or(Ok(()), |pending| {
+        settle_wrapper(workspace, &pending.head.rc, &sources)
+    })
+}
+
+fn adopt_wrapper(pending: Option<&mut Pending>, now: Option<String>) {
+    if let Some(pending) = pending {
+        pending.head.rc.wrapper = now;
+    }
 }
 
 fn passed_in(mut record: RunRecord, actions: &ActionTally) -> RunRecord {

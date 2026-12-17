@@ -1,4 +1,4 @@
-Upstream: bazelbuild/rules_swift#PR
+Upstream: bazelbuild/rules_swift#2073
 --- a/swift/toolchains/swift_toolchain.bzl
 +++ b/swift/toolchains/swift_toolchain.bzl
 @@ -378,7 +378,8 @@

@@ -115,7 +115,11 @@ def _libraries(runtimes):
 
 def _tagged(library):
     """Returns whether a runtime library compiles only with the clang drivers whose tools the patch tags."""
-    return all([driver in _GNU_DRIVERS for driver in library.drivers])
+    return bool(library.drivers) and all([driver in _GNU_DRIVERS for driver in library.drivers])
+
+def _clang_cl_only(libraries):
+    """Returns whether every compile of libraries runs clang-cl, which the patch leaves untagged, so there is nothing mapped to check."""
+    return bool(libraries) and all([library.drivers == [_CL_DRIVER] for library in libraries])
 
 def _mapped_compiles(libraries):
     """Returns the compiles, by object, of the libraries whose toolchain uses the clang tools the patch tags."""
@@ -125,23 +129,26 @@ def _mapped_compiles(libraries):
             compiles |= library.compiles
     return compiles
 
-def _dependency_files(ctx, which, compiles):
-    """Links the dependency file of each compile under a directory named which, so both configurations fit in one runfiles tree, and lists the links in a manifest."""
+def _dependency_files(ctx, which, libraries):
+    """Links the dependency file of each mapped compile under a directory named which, so both configurations fit in one runfiles tree, and lists the links in a manifest."""
     links = []
-    for output, compile in sorted(compiles.items()):
+    for output, compile in sorted(_mapped_compiles(libraries).items()):
         if compile.dotd:
             link = ctx.actions.declare_file("%s/%s/%s.d" % (ctx.label.name, which, output.removeprefix("../")))
             ctx.actions.symlink(output = link, target_file = compile.dotd)
             links.append(link)
-    manifest = ctx.actions.declare_file("%s/%s.txt" % (ctx.label.name, which))
-    ctx.actions.write(manifest, "".join([link.short_path + "\n" for link in links]))
+    manifest = ctx.actions.declare_file("%s/%s.json" % (ctx.label.name, which))
+    ctx.actions.write(manifest, json.encode({
+        "clang_cl_only": _clang_cl_only(libraries),
+        "files": [link.short_path for link in links],
+    }))
     return manifest, depset(links + [manifest])
 
 def _runtime_pair_impl(ctx):
     first = _libraries(ctx.attr.runtimes)
     second = _libraries(ctx.attr.moved_runtimes)
-    first_manifest, first_files = _dependency_files(ctx, "first", _mapped_compiles(first))
-    second_manifest, second_files = _dependency_files(ctx, "second", _mapped_compiles(second))
+    first_manifest, first_files = _dependency_files(ctx, "first", first)
+    second_manifest, second_files = _dependency_files(ctx, "second", second)
     return [
         _RuntimePairInfo(first = first, second = second),
         OutputGroupInfo(
@@ -170,6 +177,7 @@ def _runtime_pair_test_impl(env, subject):
     for libraries in [pair.first, pair.second]:
         asserts.equals(env, sorted([str(label) for label in _RUNTIME_LIBRARIES]), sorted([str(library.label) for library in libraries]), "a runtime library was not found below the runtimes")
         for library in libraries:
+            asserts.true(env, library.compiles, "%s has no compile, so nothing below it can be checked" % library.label)
             requirements = library.requirements
             if _tagged(library):
                 for action in _MAPPED_ACTIONS:
@@ -182,7 +190,7 @@ def _runtime_pair_test_impl(env, subject):
                     asserts.false(env, _PATH_MAPPING in value, "%s %s is path mapped, but the patch leaves clang-cl untagged" % (library.label, action))
     first, second = _mapped_compiles(pair.first), _mapped_compiles(pair.second)
     asserts.equals(env, sorted(first.keys()), sorted(second.keys()), "the runtimes compile other sources in the second configuration")
-    if not first:
+    if _clang_cl_only(pair.first + pair.second):
         return
     kinds = {_source(compile.action): None for compile in first.values()}
     asserts.equals(env, ["S", "c", "cpp"], sorted([kind for kind in kinds if kind in ["S", "c", "cpp"]]), "the runtimes do not compile C, C++ and assembly: " + repr(kinds.keys()))

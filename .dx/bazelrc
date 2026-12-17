@@ -209,9 +209,6 @@ common:ci --experimental_collect_pressure_stall_indicators
 # Under --config=ci, record CPU and memory estimates of local actions in the profile.
 common:ci --experimental_collect_resource_estimation
 
-# Under --config=ci, fetch each test's whole coverage data directory from the remote cache.
-coverage:ci --experimental_fetch_all_coverage_outputs
-
 # Under --config=ci, list only the tests that ran, not every cached one.
 test:ci --test_summary=short_uncached
 

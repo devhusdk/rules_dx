@@ -621,7 +621,7 @@ impl BazelRcPolicy {
                 sections::effective_options(&self.rc_lines, bazel_command, user_options);
             let sets = |name: &str| options_set(&effective, name);
             if !other_remote_cache(&effective, Some(remote)) {
-                options.extend(remote.options(bazel_command, &sets));
+                options.extend(remote.options(&sets));
             }
         }
         if let Some(dir) = self.profile_dir.as_ref() {

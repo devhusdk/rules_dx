@@ -250,7 +250,7 @@ fn an_rc_naming_the_same_cache_still_gets_the_dx_credentials() {
 fn coverage_read_only_and_user_download_modes_shape_the_flags() {
     let policy = Machine::local().key_file().remote_policy("/ws", false);
     let coverage = remote_flags(&policy, "coverage", &[]);
-    assert!(coverage.contains(&"--experimental_fetch_all_coverage_outputs".to_owned()));
+    assert_eq!(coverage, remote_flags(&policy, "test", &[]));
     assert!(coverage.contains(&"--noremote_upload_local_results".to_owned()));
     let minimal = remote_flags(&policy, "build", &["--remote_download_minimal"]);
     assert!(!minimal.contains(&"--remote_download_toplevel".to_owned()));

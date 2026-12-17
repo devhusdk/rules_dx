@@ -135,7 +135,7 @@ impl RemoteState {
 
     #[must_use]
     #[inline]
-    pub fn options(&self, bazel_command: &str, user_sets: &dyn Fn(&str) -> bool) -> Vec<String> {
+    pub fn options(&self, user_sets: &dyn Fn(&str) -> bool) -> Vec<String> {
         let mut options = vec![format!("--remote_cache={}", self.cache.url)];
         if !COMPRESSION_FLAGS.into_iter().any(user_sets) {
             options.push("--remote_cache_compression".to_owned());
@@ -146,9 +146,6 @@ impl RemoteState {
         ]);
         if !DOWNLOAD_FLAGS.into_iter().any(user_sets) {
             options.push("--remote_download_toplevel".to_owned());
-        }
-        if bazel_command == "coverage" {
-            options.push("--experimental_fetch_all_coverage_outputs".to_owned());
         }
         if !self.cache.upload && !UPLOAD_FLAGS.into_iter().any(user_sets) {
             options.push("--noremote_upload_local_results".to_owned());

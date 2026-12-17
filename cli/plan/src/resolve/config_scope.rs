@@ -1,14 +1,9 @@
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_path::state::SCOPED_SOURCE_TABLE;
-use dx_process::SettinglessVerb;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use super::classify::normalize_rel;
-use super::graph_cache::GraphCache;
 use super::packages::PackageCache;
 use super::query::run_partial_query_file;
 use super::{QueryFailure, QueryRunner, ResolveError, RuleGraph, parse_owners, quote_set};
@@ -18,12 +13,7 @@ const EVERYTHING: &str = "//...";
 
 const SOURCES_LABEL: &str = "scoped sources";
 
-const TABLE_LABEL: &str = "scoped sources of each target";
-
 const WILDCARDS: [&str; 3] = ["all", "*", "all-targets"];
-
-static TABLES: LazyLock<Mutex<HashMap<PathBuf, (String, SourceTable)>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 const FORWARDING_CLASSES: [&str; 3] = ["alias", "filegroup", "genrule"];
 
@@ -97,42 +87,67 @@ pub fn bound_config_files(
     bound
 }
 
-#[inline]
-pub fn with_source_labels(
-    scopes: &[String],
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-) -> Result<Vec<String>, ResolveError> {
-    if scopes.is_empty() || scopes.iter().any(|scope| scope == EVERYTHING) {
-        return Ok(scopes.to_vec());
-    }
-    let unique: BTreeSet<String> = scopes.iter().cloned().collect();
-    let (targets, patterns): (Vec<String>, Vec<String>) = unique
-        .iter()
-        .cloned()
-        .partition(|scope| names_one_target(scope));
-    let memo = Memo::open(workspace, startup_options);
-    let mut widened = unique;
-    let mut fresh = Vec::new();
-    if !patterns.is_empty() {
-        let group = patterns.join("\n");
-        if let Some(sources) = memo.pattern(&group) {
-            widened.extend(sources);
-        } else {
-            let found = scoped_sources(&patterns, workspace, runner, startup_options)?;
-            widened.extend(found.sources());
-            fresh.push((Some(group), found));
+#[derive(Debug, Default)]
+pub struct ScopedSources {
+    patterns: BTreeMap<String, BTreeSet<String>>,
+    targets: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl ScopedSources {
+    #[inline]
+    pub fn widen(
+        &mut self,
+        scopes: &[String],
+        workspace: &Path,
+        runner: &dyn QueryRunner,
+        startup_options: &[String],
+    ) -> Result<Vec<String>, ResolveError> {
+        if scopes.is_empty() || scopes.iter().any(|scope| scope == EVERYTHING) {
+            return Ok(scopes.to_vec());
         }
+        let unique: BTreeSet<String> = scopes.iter().cloned().collect();
+        let (targets, patterns): (Vec<String>, Vec<String>) = unique
+            .iter()
+            .cloned()
+            .partition(|scope| names_one_target(scope));
+        let mut widened = unique;
+        if !patterns.is_empty() {
+            let group = patterns.join("\n");
+            if let Some(sources) = self.patterns.get(&group) {
+                widened.extend(sources.iter().cloned());
+            } else {
+                let found = scoped_sources(&patterns, workspace, runner, startup_options)?;
+                widened.extend(found.sources());
+                self.record(Some(group), found);
+            }
+        }
+        let missing: Vec<String> = targets
+            .into_iter()
+            .filter(|target| match self.targets.get(target) {
+                Some(sources) => {
+                    widened.extend(sources.iter().cloned());
+                    false
+                }
+                None => true,
+            })
+            .collect();
+        if !missing.is_empty() {
+            let found = scoped_sources(&missing, workspace, runner, startup_options)?;
+            widened.extend(found.sources());
+            self.record(None, found);
+        }
+        Ok(widened.into_iter().collect())
     }
-    let missing = memo.targets(&targets, &mut widened);
-    if !missing.is_empty() {
-        let found = scoped_sources(&missing, workspace, runner, startup_options)?;
-        widened.extend(found.sources());
-        fresh.push((None, found));
+
+    fn record(&mut self, group: Option<String>, found: Found) {
+        if !found.resolved {
+            return;
+        }
+        if let Some(group) = group.filter(|_| found.loaded) {
+            drop(self.patterns.insert(group, found.sources()));
+        }
+        self.targets.extend(found.targets);
     }
-    memo.record(fresh);
-    Ok(widened.into_iter().collect())
 }
 
 fn names_one_target(scope: &str) -> bool {
@@ -141,95 +156,6 @@ fn names_one_target(scope: &str) -> bool {
             .rsplit_once(':')
             .is_some_and(|(package, name)| !package.ends_with("...") && !WILDCARDS.contains(&name))
     })
-}
-
-#[derive(Debug, Default, Deserialize, Serialize)]
-struct SourceTable {
-    patterns: BTreeMap<String, BTreeSet<String>>,
-    targets: BTreeMap<String, BTreeSet<String>>,
-}
-
-struct Memo<'scope> {
-    cache: GraphCache,
-    startup_options: &'scope [String],
-    workspace: &'scope Path,
-}
-
-impl<'scope> Memo<'scope> {
-    fn open(workspace: &'scope Path, startup_options: &'scope [String]) -> Self {
-        Self {
-            cache: table_cache(workspace, startup_options),
-            startup_options,
-            workspace,
-        }
-    }
-
-    fn with_table<R>(&self, read: impl FnOnce(&mut SourceTable) -> R) -> Option<R> {
-        let key = self.cache.key()?;
-        let mut tables = TABLES.lock().unwrap_or_else(PoisonError::into_inner);
-        let held = tables
-            .entry(self.workspace.to_path_buf())
-            .or_insert_with(|| (String::new(), SourceTable::default()));
-        if held.0 != key {
-            let stored = self
-                .cache
-                .read()
-                .and_then(|body| serde_json::from_slice(&body).ok());
-            *held = (key.to_owned(), stored.unwrap_or_default());
-        }
-        Some(read(&mut held.1))
-    }
-
-    fn pattern(&self, group: &str) -> Option<BTreeSet<String>> {
-        self.with_table(|table| table.patterns.get(group).cloned())
-            .flatten()
-    }
-
-    fn targets(&self, targets: &[String], widened: &mut BTreeSet<String>) -> Vec<String> {
-        self.with_table(|table| {
-            let mut missing = Vec::new();
-            for target in targets {
-                match table.targets.get(target) {
-                    Some(sources) => widened.extend(sources.iter().cloned()),
-                    None => missing.push(target.clone()),
-                }
-            }
-            missing
-        })
-        .unwrap_or_else(|| targets.to_vec())
-    }
-
-    fn record(&self, fresh: Vec<(Option<String>, Found)>) {
-        let resolved: Vec<(Option<String>, Found)> = fresh
-            .into_iter()
-            .filter(|(_, found)| found.resolved)
-            .collect();
-        if resolved.is_empty() {
-            return;
-        }
-        let after = table_cache(self.workspace, self.startup_options);
-        if after.key() != self.cache.key() {
-            return;
-        }
-        let body = self.with_table(|table| {
-            for (group, found) in resolved {
-                if let Some(group) = group.filter(|_| found.loaded) {
-                    drop(table.patterns.insert(group, found.sources()));
-                }
-                table.targets.extend(found.targets);
-            }
-            serde_json::to_vec(table).ok()
-        });
-        if let Some(body) = body.flatten() {
-            self.cache.write(&body);
-        }
-    }
-}
-
-fn table_cache(workspace: &Path, startup_options: &[String]) -> GraphCache {
-    let mut key = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
-    key.push(TABLE_LABEL.to_owned());
-    GraphCache::new(workspace, SCOPED_SOURCE_TABLE, &key)
 }
 
 #[derive(Debug, Default)]
@@ -426,7 +352,7 @@ impl Records {
 
 #[cfg(test)]
 #[path = "config_scope_tests.rs"]
-mod table_tests;
+mod source_tests;
 
 #[cfg(test)]
 mod tests {
@@ -578,8 +504,9 @@ mod tests {
             FakeQuery::ok(&forwarding),
             FakeQuery::ok("//app:gen.in\n//app:lib.rs\n//shared:a.json\n"),
         ]);
-        let widened =
-            with_source_labels(&strings(&["//app/..."]), root, &query, &[]).expect("sources");
+        let widened = ScopedSources::default()
+            .widen(&strings(&["//app/..."]), root, &query, &[])
+            .expect("sources");
         assert_eq!(
             widened,
             strings(&[
@@ -611,9 +538,6 @@ mod tests {
             "{:?}",
             calls[2].0
         );
-        let cached = with_source_labels(&strings(&["//app/..."]), root, &NeverQuery, &[])
-            .expect("cached sources");
-        assert_eq!(cached, widened);
     }
 
     #[test]
@@ -623,14 +547,16 @@ mod tests {
         workspace(root);
         let query = FakeQuery::new(vec![FakeQuery::ok(&source("//pkg:a.py"))]);
         assert_eq!(
-            with_source_labels(&strings(&["//pkg:a.py"]), root, &query, &[]).expect("sources"),
+            ScopedSources::default()
+                .widen(&strings(&["//pkg:a.py"]), root, &query, &[])
+                .expect("sources"),
             strings(&["//pkg:a.py"])
         );
         assert_eq!(query.expressions(), strings(&["set(\"//pkg:a.py\")"]));
     }
 
     #[test]
-    fn partial_scoped_sources_are_used_but_not_cached() {
+    fn partial_scoped_sources_are_used_and_each_run_asks_bazel_again() {
         let scratch = dx_test_scratch::tempdir("dx-config-scope-partial-");
         let root = scratch.path();
         workspace(root);
@@ -645,7 +571,9 @@ mod tests {
             FakeQuery::ok("//pkg:a.py\n"),
         ]);
         assert_eq!(
-            with_source_labels(&strings(&["//pkg/..."]), root, &query, &[]).expect("sources"),
+            ScopedSources::default()
+                .widen(&strings(&["//pkg/..."]), root, &query, &[])
+                .expect("sources"),
             strings(&["//pkg/...", "//pkg:a.py"])
         );
         let rerun = FakeQuery::new(vec![
@@ -654,7 +582,9 @@ mod tests {
             FakeQuery::ok("//pkg:a.py\n"),
         ]);
         assert_eq!(
-            with_source_labels(&strings(&["//pkg/..."]), root, &rerun, &[]).expect("rerun"),
+            ScopedSources::default()
+                .widen(&strings(&["//pkg/..."]), root, &rerun, &[])
+                .expect("rerun"),
             strings(&["//pkg/...", "//pkg:a.py"])
         );
         assert_eq!(rerun.calls().len(), 3);

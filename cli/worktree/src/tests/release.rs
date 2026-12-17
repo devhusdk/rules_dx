@@ -319,7 +319,7 @@ fn release_treats_an_interrupted_dx_state_write_as_its_own() {
     ));
     let local = state::local_dir(&added.path);
     fs::create_dir_all(&local).expect("local");
-    let staged = local.join(format!(".{}.p6WcEf.tmp", state::RULE_GRAPH));
+    let staged = local.join(format!(".{}.p6WcEf.tmp", state::SYNC_TARGETS));
     fs::write(staged, "x").expect("staged");
     let user = local.join(format!(".{}.p6WcEf.tmp", state::TIMINGS));
     fs::write(&user, "x").expect("user");

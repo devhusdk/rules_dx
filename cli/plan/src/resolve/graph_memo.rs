@@ -3,9 +3,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::rule_graph::{full_graph_argv, is_graph_query};
+use super::rule_graph::{is_graph_query, is_main_graph_query};
 use super::types::KEEP_GOING_PARTIAL;
-use super::{QueryResult, QueryRunner, SeedRepos};
+use super::{QueryResult, QueryRunner};
 
 const QUERY_FILE: &str = "--query_file=";
 
@@ -89,25 +89,10 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
         }
         Ok(result)
     }
-
-    #[inline]
-    fn offer_graph(&self, graph: super::GraphLoader, repos: Option<SeedRepos>) {
-        self.inner.offer_graph(graph, repos);
-    }
-
-    #[inline]
-    fn served_graph(&self) -> Option<super::ServedGraph> {
-        self.inner.served_graph()
-    }
-
-    #[inline]
-    fn graph_timing(&self) -> Option<super::GraphTiming> {
-        self.inner.graph_timing()
-    }
 }
 
 fn cache_key(argv: &[String]) -> Option<Vec<String>> {
-    if is_graph_query(argv) || full_graph_argv(argv).is_some() {
+    if is_graph_query(argv) || is_main_graph_query(argv) {
         return Some(argv.to_vec());
     }
     if !argv.iter().any(|arg| arg == "--keep_going") {

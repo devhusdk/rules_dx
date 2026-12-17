@@ -1,6 +1,4 @@
 use super::test_support::{Harness, encode_bep, install_fake_bazel};
-use dx_path::state;
-use dx_path::state::RULE_GRAPH;
 use dx_plan::args::help::help_command_in;
 use dx_plan::args::{Command as DxCommand, json_output_intent, parse_with};
 use dx_plan::disk::WARN_BELOW_ENV;
@@ -351,9 +349,7 @@ fn agent_sessions_keep_text_only_failures_in_text() {
 #[test]
 fn owned_and_unowned_file_scopes_resolve_before_building() {
     let consumer = Consumer::new();
-    let cached = state::local_dir(&consumer.workspace()).join(RULE_GRAPH);
     for (flags, env) in JSON_MODES {
-        dx_atomic_fs::discard_dir(&cached);
         let unowned = consumer.run(&with_mode(&["build", "src/main.rs"], flags), env, true);
         assert_terminal_failure(&unowned, "no_owner", "input", 2);
         assert_eq!(
@@ -365,7 +361,6 @@ fn owned_and_unowned_file_scopes_resolve_before_building() {
         assert!(!unowned.built(), "{}", unowned.context());
         let mut owner_env = env.to_vec();
         owner_env.push(("FAKE_QUERY", "owner"));
-        dx_atomic_fs::discard_dir(&cached);
         let owned = consumer.run(
             &with_mode(&["build", "src/main.rs"], flags),
             &owner_env,

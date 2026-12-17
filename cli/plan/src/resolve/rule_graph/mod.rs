@@ -11,21 +11,14 @@ mod reach;
 mod records;
 mod rule_selection;
 mod scope;
-mod splice;
 mod test_selection;
 #[cfg(test)]
 mod tests;
 mod unfetched;
 mod unloaded;
 
-pub(crate) use records::compact;
 pub(crate) use scope::is_pattern;
-pub(crate) use splice::{reached_packages, record_names, splice};
-pub use unfetched::GraphTiming;
-pub(crate) use unfetched::{
-    Completed, DanglingRepos, ModuleReads, ON_DISK, complete, fetch_stale, host_fetch_argv,
-};
-pub(crate) use unloaded::package_errors;
+pub(crate) use unfetched::{ModuleReads, NO_REMOTE_REPOS, complete, host_fetch_argv};
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
 
@@ -123,15 +116,13 @@ pub(crate) fn is_graph_query(argv: &[String]) -> bool {
     graph_expression(argv).is_some_and(|last| [EXPRESSION, ROOT_EXPRESSION].contains(&last))
 }
 
-pub(crate) fn full_graph_argv(argv: &[String]) -> Option<Vec<String>> {
-    let full = match graph_expression(argv)? {
-        MAIN_EXPRESSION => EXPRESSION,
-        MAIN_ROOT_EXPRESSION => ROOT_EXPRESSION,
-        _ => return None,
-    };
-    let mut argv = argv.to_vec();
-    full.clone_into(argv.last_mut()?);
-    Some(argv)
+pub(crate) fn is_main_graph_query(argv: &[String]) -> bool {
+    graph_expression(argv)
+        .is_some_and(|last| [MAIN_EXPRESSION, MAIN_ROOT_EXPRESSION].contains(&last))
+}
+
+pub(crate) fn loads_query(deps: &str) -> String {
+    format!("let graph = {deps} in kind('rule', $graph) + buildfiles($graph)")
 }
 
 fn graph_expression(argv: &[String]) -> Option<&str> {

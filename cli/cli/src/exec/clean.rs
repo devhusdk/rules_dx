@@ -253,12 +253,7 @@ mod tests {
             "ide",
             "docs",
             "profile",
-            "rule_graph",
-            "test_support",
-            "skipped_targets",
-            "scoped_source_table",
             "generate_clean",
-            "module_fresh",
         ] {
             fill(&harness, name);
         }
@@ -283,12 +278,7 @@ mod tests {
             "results.json",
             "fingerprint",
             "remote_cache_last_run.json",
-            "rule_graph",
-            "test_support",
-            "skipped_targets",
-            "scoped_source_table",
             "generate_clean",
-            "module_fresh",
         ] {
             assert!(
                 fs::symlink_metadata(local(&harness, name)).is_err(),

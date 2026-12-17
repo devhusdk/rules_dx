@@ -7,11 +7,9 @@ pub mod exclude;
 #[cfg(test)]
 pub(crate) mod fake_query;
 pub(crate) mod git;
-pub mod graph_cache;
 pub mod graph_memo;
+pub mod graph_query;
 pub mod info_cache;
-pub(crate) mod module_overrides;
-pub mod module_scan;
 pub mod packages;
 pub mod query;
 pub mod repository_query;
@@ -22,13 +20,14 @@ pub mod selection;
 pub mod source_stamp;
 pub mod test_map;
 pub mod types;
+pub(crate) mod workspace_walk;
 
 pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, owners_in_graph, parse_owners,
 };
 pub use classify::{first_line, path_filter, path_in_filter};
 pub use codegen_expand::expand_codegen_roots;
-pub use config_scope::{bound_config_files, with_source_labels};
+pub use config_scope::{ScopedSources, bound_config_files};
 pub use dx_tree_digest::digest_table::Table;
 pub use entry::{
     exclude_test_support, resolve, resolve_for_generate, resolve_for_test_with_selection,
@@ -36,15 +35,15 @@ pub use entry::{
 #[cfg(test)]
 pub(crate) use fake_query::FakeQuery;
 pub use git::{git_exit_detail, merge_base, missing_base_shallow_error, shallow_clone};
-pub use graph_cache::{GraphCache, PersistentGraphQuery};
 pub use graph_memo::MemoizedGraphQuery;
+pub use graph_query::LazyGraphQuery;
 pub use info_cache::CachedInfo;
 pub(crate) use packages::PackageCache;
 pub use query::quote_set;
 pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query};
-pub use rule_graph::{GraphTiming, RuleGraph};
+pub use rule_graph::RuleGraph;
 pub use run_deploy::{
     DeployInfo, DeployTarget, ReleaseDeployments, check_deployable, deploy_label_hint,
     release_deployments, resolve_deploy, resolve_run,
@@ -56,10 +55,7 @@ pub use test_map::set_expression;
 pub(crate) use test_map::tests_for_owners;
 #[cfg(test)]
 pub(crate) use types::NeverQuery;
-pub use types::{
-    GraphLoader, QueryFailure, QueryResult, QueryRunner, ResolveError, ResolvedScope, SeedRepos,
-    ServedGraph,
-};
+pub use types::{QueryFailure, QueryResult, QueryRunner, ResolveError, ResolvedScope};
 
 #[cfg(test)]
 mod tests {

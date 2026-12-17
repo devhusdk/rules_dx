@@ -1,15 +1,12 @@
 use super::wiring::Wiring;
-use core::cell::RefCell;
 use dx_adopt::ResolverSet;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_exec_core::common::Env;
-use dx_path::state::MODULE_FRESH;
 use dx_plan::args::GenerateRequest;
 use dx_plan::plan::generate_scope_visits;
-use dx_plan::resolve::module_scan::ModuleScan;
-use dx_plan::resolve::{GraphCache, ResolvedScope};
-use dx_process::root_lock::{Freshness, RefreshError, Tidiness};
+use dx_plan::resolve::ResolvedScope;
+use dx_process::root_lock::{Freshness, Tidiness};
 use dx_update::backend;
 use std::path::Path;
 
@@ -40,24 +37,11 @@ pub(super) fn root_lock(
         return;
     }
     let apply = request.applies();
-    let scan = RefCell::new(None);
-    let cache = |variant: &str| {
-        let mut slot = scan.borrow_mut();
-        let scanned = slot.get_or_insert_with(|| {
-            ModuleScan::with_user_rcs(env.workspace, &head.startup, &head.argv("mod"))
-        });
-        module_fresh(scanned, &head, variant)
-    };
-    let mut tidied = (!apply && at_root).then(|| {
-        tidy_unless_cached(&cache("tidy"), || {
-            root_lock::tidy(env.runner, env.workspace, &head, apply)
-        })
-    });
+    let mut tidied =
+        (!apply && at_root).then(|| root_lock::tidy(env.runner, env.workspace, &head, apply));
     let implied_fresh = matches!(tidied, Some(Ok(Tidiness::Tidy)));
     if !apply && !implied_fresh {
-        let checked = fresh_unless_cached(&cache("check"), || {
-            root_lock::check(env.runner, env.workspace, &head)
-        });
+        let checked = root_lock::check(env.runner, env.workspace, &head);
         match checked {
             Ok(Freshness::Stale { code }) => {
                 wiring.pending(
@@ -80,10 +64,7 @@ pub(super) fn root_lock(
             .take()
             .unwrap_or_else(|| root_lock::tidy(env.runner, env.workspace, &head, apply));
         match tidied {
-            Ok(Tidiness::Tidied) => {
-                drop(scan.take());
-                wiring.info(env.err, format!("tidied {ROOT_MODULE}"));
-            }
+            Ok(Tidiness::Tidied) => wiring.info(env.err, format!("tidied {ROOT_MODULE}")),
             Ok(Tidiness::Untidy) => wiring.pending(
                 env.err,
                 format!(
@@ -95,60 +76,15 @@ pub(super) fn root_lock(
         }
     }
     if apply {
-        let refresh_cache = cache("refresh");
-        let refreshed = if refresh_cache.read().is_some() {
-            Ok(RootLock::Unchanged)
-        } else {
-            let run = root_lock::refresh(env.runner, env.workspace, &head);
-            if matches!(run, Ok(RootLock::Unchanged)) {
-                refresh_cache.write(b"unchanged\n");
-            }
-            run
-        };
+        let refreshed = root_lock::refresh(env.runner, env.workspace, &head);
         match refreshed {
-            Ok(RootLock::Rewritten) => {
-                drop(scan.take());
-                wiring.info(env.err, format!("refreshed {ROOT_LOCK}"));
-            }
+            Ok(RootLock::Rewritten) => wiring.info(env.err, format!("refreshed {ROOT_LOCK}")),
             Ok(_) => {}
             Err(error) => {
                 wiring.failed(env.err, format!("{ROOT_LOCK} not refreshed: {error}"));
             }
         }
     }
-}
-
-fn module_fresh(scan: &ModuleScan, head: &dx_process::BazelHead, variant: &str) -> GraphCache {
-    let key = [variant.to_owned(), head.argv("mod").join("\0")];
-    GraphCache::for_module_scan(scan, &format!("{MODULE_FRESH}/{variant}"), &key)
-}
-
-fn fresh_unless_cached(
-    cache: &GraphCache,
-    check: impl FnOnce() -> Result<Freshness, RefreshError>,
-) -> Result<Freshness, RefreshError> {
-    if cache.read().is_some() {
-        return Ok(Freshness::Current);
-    }
-    let checked = check();
-    if matches!(checked, Ok(Freshness::Current)) {
-        cache.write(b"current\n");
-    }
-    checked
-}
-
-fn tidy_unless_cached(
-    cache: &GraphCache,
-    tidy: impl FnOnce() -> Result<Tidiness, RefreshError>,
-) -> Result<Tidiness, RefreshError> {
-    if cache.read().is_some() {
-        return Ok(Tidiness::Tidy);
-    }
-    let tidied = tidy();
-    if matches!(tidied, Ok(Tidiness::Tidy)) {
-        cache.write(b"tidy\n");
-    }
-    tidied
 }
 
 pub(super) fn resolver_sets(env: &mut Env<'_>, wiring: &mut Wiring) -> Option<Vec<ResolverSet>> {

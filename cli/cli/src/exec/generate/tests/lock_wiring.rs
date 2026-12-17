@@ -290,7 +290,7 @@ fn module_launches(harness: &Harness) -> usize {
 }
 
 #[test]
-fn a_rust_comment_edit_skips_generate_and_other_edits_skip_only_the_module_check() {
+fn a_rust_comment_edit_skips_generate_and_other_edits_rerun_the_module_check() {
     let harness = module_lock_workspace("generate-fact-stamp", "check", "kept\n");
     write_settled(&harness, "pkg/BUILD.bazel", "");
     write_settled(&harness, "pkg/lib.rs", "use serde::Serialize;\nfn f() {}\n");
@@ -318,23 +318,15 @@ fn a_rust_comment_edit_skips_generate_and_other_edits_skip_only_the_module_check
         ("pkg/lib.rs", "use serde::Deserialize;\nfn f() {}\n"),
         ("pkg/new.rs", "fn g() {}\n"),
         ("pkg/a.py", "x = 1\n"),
-    ] {
-        let (before, before_mods) = run("before");
-        write_settled(&harness, path, text);
-        let (after, after_mods) = run(path);
-        assert!(after > before, "{path} reruns generate");
-        assert_eq!(after_mods, before_mods, "{path} keeps the module check");
-    }
-
-    for (path, text) in [
         ("MODULE.bazel", "module(name = \"app\", version = \"1\")\n"),
         (".bazelrc", "common --registry=file:///r\n"),
         (".bazelversion", "9.4.0\n"),
         ("pkg/Cargo.toml", "[package]\n"),
     ] {
-        let (_, before_mods) = run("before");
+        let (before, before_mods) = run("before");
         write_settled(&harness, path, text);
-        let (_, after_mods) = run(path);
+        let (after, after_mods) = run(path);
+        assert!(after > before, "{path} reruns generate");
         assert!(after_mods > before_mods, "{path} reruns the module check");
     }
 }
@@ -349,7 +341,7 @@ fn module_launches_of(harness: &Harness, verb: &str) -> usize {
 }
 
 #[test]
-fn a_clean_tidy_check_is_not_rerun_until_a_module_input_changes() {
+fn a_clean_tidy_proves_the_lock_current_on_every_run() {
     let harness = module_lock_workspace("generate-tidy-stamp", "check", "kept\n");
     let run = |label: &str| {
         let (code, out, err) = harness.run(&["generate"]);
@@ -364,14 +356,12 @@ fn a_clean_tidy_check_is_not_rerun_until_a_module_input_changes() {
         (0, 1),
         "a clean tidy also proves the lock current"
     );
-    write_settled(&harness, "notes.md", "# notes\n");
-    assert_eq!(run("root data edit"), (0, 1), "the check does not rerun");
     write_settled(
         &harness,
         "MODULE.bazel",
         "module(name = \"app\", version = \"1\")\n",
     );
-    assert_eq!(run("module edit"), (0, 2), "the check reruns");
+    assert_eq!(run("module edit"), (0, 2), "bazel is asked again");
 }
 
 fn module_lock(harness: &Harness) -> String {

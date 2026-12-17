@@ -14,7 +14,7 @@ use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
 };
-use dx_plan::resolve::{QueryRunner, ResolveError, ResolvedScope, resolve};
+use dx_plan::resolve::{QueryRunner, ResolveError, ResolvedScope, ScopedSources, resolve};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -46,6 +46,7 @@ pub(crate) struct ScopeMemo {
     ahead: Vec<Vec<String>>,
     marks: BTreeMap<ScopeKey, BTreeSet<String>>,
     resolved: BTreeMap<ScopeKey, ResolvedScope>,
+    sources: BTreeMap<Vec<String>, ScopedSources>,
 }
 
 impl ScopeMemo {
@@ -61,7 +62,8 @@ impl ScopeMemo {
             return Ok(known.clone());
         }
         self.learn_ahead(targets, startup, workspace, runner);
-        let found = crate::quality_marks(targets, startup, workspace, runner)?;
+        let sources = self.sources.entry(startup.to_vec()).or_default();
+        let found = crate::quality_marks(sources, targets, startup, workspace, runner)?;
         drop(self.marks.insert(key, found.clone()));
         Ok(found)
     }

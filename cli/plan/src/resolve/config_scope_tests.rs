@@ -16,7 +16,6 @@ enum Node {
 
 struct GraphQuery {
     broken: RefCell<BTreeSet<String>>,
-    edit: RefCell<Option<(PathBuf, String)>>,
     nodes: RefCell<BTreeMap<String, Node>>,
     runs: RefCell<Vec<String>>,
 }
@@ -67,7 +66,6 @@ impl GraphQuery {
         ];
         Self {
             broken: RefCell::new(BTreeSet::new()),
-            edit: RefCell::new(None),
             nodes: RefCell::new(
                 nodes
                     .into_iter()
@@ -125,9 +123,6 @@ impl GraphQuery {
 
 impl QueryRunner for GraphQuery {
     fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-        if let Some((path, text)) = self.edit.borrow_mut().take() {
-            fs::write(path, text)?;
-        }
         let file = argv
             .iter()
             .find_map(|arg| arg.strip_prefix("--query_file="))
@@ -168,27 +163,27 @@ fn expand<'graph>(
 }
 
 fn workspace() -> dx_test_scratch::TempDir {
-    let scratch = dx_test_scratch::tempdir("dx-config-scope-table-");
+    let scratch = dx_test_scratch::tempdir("dx-config-scope-sources-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
-    write(root, ".bazelrc", "build --jobs=4\n").unwrap();
     write(root, "app/BUILD.bazel", "").unwrap();
-    write(root, "app/defs.bzl", "").unwrap();
-    write(root, "app/lib.rs", "").unwrap();
     scratch
 }
 
-fn forget_in_process(root: &Path) {
-    drop(
-        TABLES
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(root),
-    );
+fn widened(scopes: &[String], root: &Path, runner: &dyn QueryRunner) -> Vec<String> {
+    ScopedSources::default()
+        .widen(scopes, root, runner, &[])
+        .expect("scoped sources")
 }
 
-fn widened(scopes: &[String], root: &Path, runner: &dyn QueryRunner) -> Vec<String> {
-    with_source_labels(scopes, root, runner, &[]).expect("scoped sources")
+fn widen(
+    memo: &mut ScopedSources,
+    scopes: &[String],
+    root: &Path,
+    runner: &dyn QueryRunner,
+) -> Vec<String> {
+    memo.widen(scopes, root, runner, &[])
+        .expect("scoped sources")
 }
 
 const UNIVERSE: [&str; 7] = [
@@ -202,14 +197,53 @@ const UNIVERSE: [&str; 7] = [
 ];
 
 #[test]
-fn every_subset_of_a_queried_scope_answers_from_the_table_as_a_fresh_query_would() {
+fn a_scope_widens_to_the_local_sources_its_forwarding_rules_reach() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = GraphQuery::new();
+    assert_eq!(
+        widened(&strings(&["//app:gen"]), root, &graph),
+        strings(&["//app:gen", "//app:gen.in"])
+    );
+    let tree = widened(&strings(&["//app/..."]), root, &graph);
+    for source in ["//app:lib.rs", "//app:deep.txt", "//shared:a.json"] {
+        assert!(tree.contains(&source.to_owned()), "{source}: {tree:?}");
+    }
+    assert!(!tree.iter().any(|label| label.starts_with('@')), "{tree:?}");
+}
+
+#[test]
+fn every_run_asks_bazel_and_sees_its_current_graph() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = GraphQuery::new();
+    let scope = strings(&["//app:gen"]);
+    let before = widened(&scope, root, &graph);
+    assert_ne!(graph.take_runs(), Vec::<String>::new());
+    if let Some(Node::Rule(_, inputs)) = graph.nodes.borrow_mut().get_mut("//app:gen") {
+        inputs.push("//app:added.in".to_owned());
+    }
+    drop(
+        graph
+            .nodes
+            .borrow_mut()
+            .insert("//app:added.in".to_owned(), Node::Source),
+    );
+    let after = widened(&scope, root, &graph);
+    assert_ne!(graph.take_runs(), Vec::<String>::new());
+    assert!(!before.contains(&"//app:added.in".to_owned()), "{before:?}");
+    assert!(after.contains(&"//app:added.in".to_owned()), "{after:?}");
+}
+
+#[test]
+fn every_subset_of_a_scope_the_run_queried_answers_as_a_fresh_query_would() {
     let scratch = workspace();
     let root = scratch.path();
     let graph = GraphQuery::new();
     let universe = strings(&UNIVERSE);
-    let all = widened(&universe, root, &graph);
-    assert_ne!(graph.take_runs(), Vec::<String>::new());
-    forget_in_process(root);
+    let mut memo = ScopedSources::default();
+    let all = widen(&mut memo, &universe, root, &graph);
+    drop(graph.take_runs());
     for mask in 1..(1u32 << universe.len()) {
         let subset: Vec<String> = universe
             .iter()
@@ -217,29 +251,28 @@ fn every_subset_of_a_queried_scope_answers_from_the_table_as_a_fresh_query_would
             .filter(|(bit, _)| mask & (1u32 << bit) != 0)
             .map(|(_, label)| label.clone())
             .collect();
-        let fresh = scoped_sources(&subset, root, &graph, &[]).expect("fresh");
-        assert!(fresh.loaded && fresh.resolved);
-        let mut expected: BTreeSet<String> = subset.iter().cloned().collect();
-        expected.extend(fresh.sources());
+        let fresh = widened(&subset, root, &graph);
         drop(graph.take_runs());
-        let cached = widened(&subset, root, &NeverQuery);
-        assert_eq!(
-            cached,
-            expected.into_iter().collect::<Vec<_>>(),
-            "{subset:?}"
-        );
-        assert!(cached.iter().all(|label| all.contains(label)), "{subset:?}");
+        let known = widen(&mut memo, &subset, root, &NeverQuery);
+        assert_eq!(known, fresh, "{subset:?}");
+        assert!(known.iter().all(|label| all.contains(label)), "{subset:?}");
     }
 }
 
 #[test]
-fn a_wider_scope_queries_only_the_targets_the_table_lacks() {
+fn a_wider_scope_queries_only_the_targets_the_run_has_not_seen() {
     let scratch = workspace();
     let root = scratch.path();
     let graph = GraphQuery::new();
-    drop(widened(&strings(&["//app:gen"]), root, &graph));
+    let mut memo = ScopedSources::default();
+    drop(widen(&mut memo, &strings(&["//app:gen"]), root, &graph));
     drop(graph.take_runs());
-    let wider = widened(&strings(&["//app:gen", "//app:nested"]), root, &graph);
+    let wider = widen(
+        &mut memo,
+        &strings(&["//app:gen", "//app:nested"]),
+        root,
+        &graph,
+    );
     assert_eq!(
         wider,
         strings(&[
@@ -266,84 +299,17 @@ fn a_pattern_scope_is_kept_as_a_group_and_teaches_its_targets() {
     let root = scratch.path();
     let graph = GraphQuery::new();
     let pattern = strings(&["//app/..."]);
-    let tree = widened(&pattern, root, &graph);
+    let mut memo = ScopedSources::default();
+    let tree = widen(&mut memo, &pattern, root, &graph);
     assert!(tree.contains(&"//shared:a.json".to_owned()), "{tree:?}");
-    assert_ne!(graph.take_runs(), Vec::<String>::new());
-    assert_eq!(widened(&pattern, root, &NeverQuery), tree);
+    assert_eq!(widen(&mut memo, &pattern, root, &NeverQuery), tree);
     assert_eq!(
-        widened(&strings(&["//app:gen"]), root, &NeverQuery),
+        widen(&mut memo, &strings(&["//app:gen"]), root, &NeverQuery),
         strings(&["//app:gen", "//app:gen.in"])
     );
     assert!(!names_one_target("//app:all"));
     assert!(!names_one_target("//app/...:all"));
     assert!(names_one_target("//app:gen"));
-}
-
-#[test]
-fn the_table_outlives_the_process_and_every_key_input_recomputes_it() {
-    let scratch = workspace();
-    let root = scratch.path();
-    let graph = GraphQuery::new();
-    let scope = strings(&["//app:gen"]);
-    assert_eq!(
-        widened(&scope, root, &graph),
-        strings(&["//app:gen", "//app:gen.in"])
-    );
-    forget_in_process(root);
-    assert_eq!(
-        widened(&scope, root, &NeverQuery),
-        strings(&["//app:gen", "//app:gen.in"]),
-        "a later dx invocation reads the persisted table"
-    );
-    let edits = [
-        ("app/BUILD.bazel", "genrule(name = \"gen\")\n"),
-        ("app/defs.bzl", "X = 1\n"),
-        (".bazelrc", "build --jobs=8\n"),
-        ("MODULE.bazel", "module(name = \"demo\", version = \"1\")\n"),
-        ("app/extra.in", ""),
-    ];
-    for (round, (rel, text)) in edits.into_iter().enumerate() {
-        let input = format!("//app:in{round}.txt");
-        if let Some(Node::Rule(_, inputs)) = graph.nodes.borrow_mut().get_mut("//app:gen") {
-            inputs.push(input.clone());
-        }
-        drop(graph.nodes.borrow_mut().insert(input.clone(), Node::Source));
-        drop(graph.take_runs());
-        write(root, rel, text).unwrap();
-        let after = widened(&scope, root, &graph);
-        assert!(after.contains(&input), "{rel}: {after:?}");
-        assert_ne!(graph.take_runs(), Vec::<String>::new(), "{rel} recomputes");
-        assert_eq!(widened(&scope, root, &NeverQuery), after, "{rel} settles");
-    }
-    let startup = strings(&["--output_user_root=/elsewhere"]);
-    drop(graph.take_runs());
-    drop(with_source_labels(&scope, root, &graph, &startup).expect("other startup"));
-    assert_ne!(
-        graph.take_runs(),
-        Vec::<String>::new(),
-        "startup options recompute"
-    );
-}
-
-#[test]
-fn a_workspace_edit_during_the_query_is_not_recorded() {
-    let scratch = workspace();
-    let root = scratch.path();
-    let graph = GraphQuery::new();
-    *graph.edit.borrow_mut() = Some((root.join("app/BUILD.bazel"), "# edited\n".to_owned()));
-    let scope = strings(&["//app:gen"]);
-    drop(widened(&scope, root, &graph));
-    drop(graph.take_runs());
-    drop(widened(&scope, root, &graph));
-    assert_ne!(
-        graph.take_runs(),
-        Vec::<String>::new(),
-        "the answer raced an edit"
-    );
-    assert_eq!(
-        widened(&scope, root, &NeverQuery),
-        strings(&["//app:gen", "//app:gen.in"])
-    );
 }
 
 #[test]
@@ -357,18 +323,14 @@ fn the_targets_that_loaded_are_kept_when_another_target_fails_to_load() {
     ));
     let _broken = graph.broken.borrow_mut().insert("//broken:lib".to_owned());
     let union = strings(&["//app:gen", "//broken:lib", "//other:lib"]);
-    drop(widened(&union, root, &graph));
+    let mut memo = ScopedSources::default();
+    drop(widen(&mut memo, &union, root, &graph));
     drop(graph.take_runs());
     let loaded = strings(&["//app:gen", "//other:lib"]);
-    let fresh = scoped_sources(&loaded, root, &graph, &[]).expect("fresh");
+    let fresh = widened(&loaded, root, &graph);
     drop(graph.take_runs());
-    let mut expected: BTreeSet<String> = loaded.iter().cloned().collect();
-    expected.extend(fresh.sources());
-    assert_eq!(
-        widened(&loaded, root, &NeverQuery),
-        expected.into_iter().collect::<Vec<_>>()
-    );
-    drop(widened(&union, root, &graph));
+    assert_eq!(widen(&mut memo, &loaded, root, &NeverQuery), fresh);
+    drop(widen(&mut memo, &union, root, &graph));
     assert_eq!(graph.take_runs(), strings(&["set(\"//broken:lib\")"]));
 }
 
@@ -382,9 +344,10 @@ fn nothing_is_kept_when_an_input_of_the_scope_fails_to_load() {
         .borrow_mut()
         .insert("//shared:files".to_owned());
     let scope = strings(&["//app:gen", "//app:lib"]);
-    drop(widened(&scope, root, &graph));
+    let mut memo = ScopedSources::default();
+    drop(widen(&mut memo, &scope, root, &graph));
     drop(graph.take_runs());
-    drop(widened(&scope, root, &graph));
+    drop(widen(&mut memo, &scope, root, &graph));
     assert_ne!(
         graph.take_runs(),
         Vec::<String>::new(),

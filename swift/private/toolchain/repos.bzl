@@ -116,6 +116,7 @@ def swift_linux_stub_filegroups(cpu):
         "files": files,
         "linux_dynamic_runtime": [],
         "linux_static_runtime": files,
+        "swift_target_inputs": [],
         "swift_tool_inputs": files,
     }
 

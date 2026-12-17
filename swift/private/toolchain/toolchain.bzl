@@ -66,7 +66,7 @@ def _swift_cross_toolchain(name, exec_cpu, target_cpu):
                 exec_repo + "//:swift_tool_inputs",
                 exec_libs + "//:host_libs",
                 exec_libs + "//:sysroot",
-                target_repo + "//:swift_tool_inputs",
+                target_repo + "//:swift_target_inputs",
                 target_libs + "//:sysroot",
             ]
         }.keys(),

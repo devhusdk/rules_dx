@@ -4,11 +4,11 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_swift//swift:providers.bzl", "SwiftToolchainInfo")
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "get_download_url")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core:platform_key.bzl", "arch_name")
 load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
-load(":archives.bzl", "swift_linux_build")
 load(":extensions.bzl", "swift_toolchain_build")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups")
 load(":windows.bzl", "SWIFT_WINDOWS", "swift_windows_stub_build")
@@ -90,6 +90,32 @@ def swift_tool_inputs_test(name, cpu, target_under_test, size = "small", **kwarg
         **kwargs
     )
 
+_AARCH64_ROOT = Label("@dx_swift_linux_aarch64//:files").repo_root
+
+def _target_inputs_check(env, actions):
+    for mnemonic in ["SwiftCompile", "CppLink"]:
+        found = [action for action in actions if action.mnemonic == mnemonic]
+        asserts.true(env, len(found) > 0, "no %s action" % mnemonic)
+        for action in found:
+            inputs = [file.path for file in action.inputs.to_list()]
+            asserts.equals(env, [], [path for path in inputs if path.startswith(_AARCH64_ROOT + "/usr/bin/")], mnemonic + " takes a tool of the aarch64 archive")
+            asserts.true(env, [path for path in inputs if path.startswith(_AARCH64_ROOT + "/usr/lib/swift/linux/")], mnemonic + " takes nothing of the aarch64 runtime")
+
+_target_inputs_test = platform_actions_test(
+    _target_inputs_check,
+    config_settings = {"//command_line_option:platforms": [str(Label("//tools/platforms:linux_arm64"))]},
+)
+
+def swift_target_inputs_test(name, target_under_test, **kwargs):
+    """Asserts an x86_64 build of a binary for linux_arm64 reads the aarch64 archive's runtime and none of its tools, under --//config:cross_tests only."""
+    _target_inputs_test(
+        name = name,
+        size = "small",
+        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"] + cross_tests_compatible_with(),
+        target_under_test = target_under_test,
+        **kwargs
+    )
+
 def _windows_stub_targets(cpu):
     return ["files", "runtime_dlls", "swift_toolchain_exec"] + ["usr/bin/{}.exe".format(tool) for tool in ["llvm-cov", "llvm-profdata", "swift-format", "swiftc"]] + [
         "usr/lib/clang/21/lib/{}/clang_rt.profile.lib".format(SWIFT_WINDOWS[cpu].triple),
@@ -122,7 +148,7 @@ def swift_windows_repo_test(name, size):
         checks = _windows_checks(),
     )
 
-_STUB_FILEGROUPS = ["files", "swift_tool_inputs", "linux_dynamic_runtime", "linux_static_runtime"]
+_STUB_FILEGROUPS = ["files", "swift_target_inputs", "swift_tool_inputs", "linux_dynamic_runtime", "linux_static_runtime"]
 
 def _stub_paths(cpu):
     return [".swift-version"] + [
@@ -148,10 +174,6 @@ def _linux_stub_checks():
         checks.append(expect_equal("stub {} missing paths".format(cpu), [p for p in _stub_paths(cpu) if repr(p) not in stub], []))
         checks.append(expect_equal("stub {} dynamic runtime has non-library files".format(cpu), [p for p in swift_linux_stub_filegroups(cpu)["linux_dynamic_runtime"] if ".so" not in p.split("/")[-1]], []))
         checks.append(expect_equal("stub {} missing filegroups".format(cpu), [n for n in _STUB_FILEGROUPS if repr(n) not in stub], []))
-    full = swift_linux_build(False)
-    checks.append(expect_equal("full repo missing driver", [tool for tool in ["usr/bin/swift-driver", "usr/bin/swift-frontend"] if repr(tool) not in full], []))
-    target_only = swift_linux_build(True)
-    checks.append(expect_equal("target-only repo missing tools", [p for p in _stub_paths("x86_64") if p.startswith("usr/bin/") and repr(p) not in target_only], []))
     return checks
 
 def swift_linux_repo_test(name, size):
@@ -167,6 +189,8 @@ def swift_linux_repo_test(name, size):
                 "name = \"swift_tool_inputs\",",
                 "name = \"linux_dynamic_runtime\",",
                 "name = \"linux_static_runtime\",",
+                "\"usr/bin/swift-driver\",",
+                "\"usr/bin/swift-frontend\",",
                 "\"libz.so.1\",",
             ]),
             "//swift/private/toolchain:repos.bzl": "\n".join([

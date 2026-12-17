@@ -10,9 +10,9 @@ mod verified;
 use super::execute;
 use super::umbrella::{heap_keeps_analysis, lint_commits};
 use alloc::rc::Rc;
-use baselines::Baselines;
+use baselines::{BAZEL_VERSION_ENV, Baselines};
 use core::cell::{OnceCell, RefCell};
-use dx_baseline_store::keyed_flags;
+use dx_baseline_store::{env_digest, inherited_env, keyed_flags};
 use dx_exec_core::common::{
     ActionTally, Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed,
 };
@@ -34,7 +34,8 @@ use dx_plan::resolve::{
 };
 use dx_process::rc::BazelRcPolicy;
 use model::{
-    AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, WHY_LINES_SHOWN, Why, resolving_line,
+    AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, WHY_LINES_SHOWN, Why,
+    resolving_line, tests_only,
 };
 use observed::{Observed, Shared};
 use scope::{Changes, Scoping, plan};
@@ -230,6 +231,18 @@ fn resolve_plan(
         },
     )?;
     carry(&mut plan, invocation, &listed, workspace, query_runner)?;
+    let reruns = previous
+        .and_then(|entry| entry.1.rules.as_ref())
+        .map(|rules| rules.reruns(&|name| env::var(name).ok()))
+        .unwrap_or_default();
+    rerun(
+        &mut plan,
+        invocation,
+        reruns,
+        unchanged,
+        workspace,
+        query_runner,
+    )?;
     if !invocation.targets.is_empty() && !plan.empty() {
         let scope = resolve(
             &invocation.targets,
@@ -267,7 +280,7 @@ fn resolve_plan(
             if rules.package_groups.is_none() {
                 rules.package_groups = package_group_digests(workspace, query_runner, startup).ok();
             }
-            rules
+            rules.with_env(&|name| env::var(name).ok())
         });
         head
     });
@@ -383,6 +396,57 @@ fn carry(
     Ok(())
 }
 
+fn rerun(
+    plan: &mut AffectedPlan,
+    invocation: &Invocation,
+    reruns: BTreeMap<String, String>,
+    unchanged: bool,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+) -> Result<(), PlanError> {
+    let check = invocation.command == Command::Check;
+    if reruns.is_empty() || plan.whole_repo || !(check || tests_only(invocation.command)) {
+        return Ok(());
+    }
+    let graph = match plan.graph.take() {
+        Some(graph) => Some(graph),
+        None if unchanged => None,
+        None => Some(RuleGraph::load(
+            workspace,
+            runner,
+            &invocation.bazel_startup_options,
+        )?),
+    };
+    let excludes = exclude::load(workspace)?;
+    let mut present: HashSet<String> = plan.targets.iter().cloned().collect();
+    for (test, reason) in reruns {
+        let gone = graph
+            .as_ref()
+            .is_some_and(|graph| !graph.still_selects(&test));
+        if gone || exclude::covered(&excludes, &test) {
+            continue;
+        }
+        if present.insert(test.clone()) {
+            plan.why.push(Why {
+                cause: None,
+                chain: vec![test.clone()],
+                reason,
+                target: test.clone(),
+            });
+            plan.targets.push(test.clone());
+        }
+        if check {
+            plan.tests.push(test);
+        }
+    }
+    for bucket in [&mut plan.targets, &mut plan.tests] {
+        bucket.sort();
+        bucket.dedup();
+    }
+    plan.graph = graph;
+    Ok(())
+}
+
 fn add_to_scope(scope: &mut Vec<String>, labels: &[String]) {
     if !scope.iter().any(|pattern| pattern == "//...") {
         scope.extend(labels.iter().cloned());
@@ -469,10 +533,16 @@ fn rc_verb(command: Command) -> &'static str {
 }
 
 fn baseline_key_of(invocation: &Invocation) -> String {
-    baseline_key_with(invocation, dx_process::rc::current())
+    baseline_key_with(invocation, dx_process::rc::current(), &|name| {
+        env::var(name).ok()
+    })
 }
 
-fn baseline_key_with(invocation: &Invocation, policy: &BazelRcPolicy) -> String {
+fn baseline_key_with(
+    invocation: &Invocation,
+    policy: &BazelRcPolicy,
+    get: &dyn Fn(&str) -> Option<String>,
+) -> String {
     let options = policy.command_options(
         rc_verb(invocation.command),
         &without_quality_set(&invocation.bazel_options),
@@ -480,6 +550,14 @@ fn baseline_key_with(invocation: &Invocation, policy: &BazelRcPolicy) -> String 
     let keyed: Vec<String> = keyed_flags(&options)
         .into_iter()
         .flat_map(|(name, value)| [format!("--{name}"), value.unwrap_or_default()])
+        .collect();
+    let inherited: Vec<String> = inherited_env(&options, get)
+        .into_iter()
+        .chain([(
+            BAZEL_VERSION_ENV.to_owned(),
+            env_digest(get(BAZEL_VERSION_ENV).as_deref()),
+        )])
+        .map(|(name, digest)| format!("{name}={digest}"))
         .collect();
     let flags = format!(
         "apply={} coverage={} debug={} release={} lint_closure={}",
@@ -500,6 +578,8 @@ fn baseline_key_with(invocation: &Invocation, policy: &BazelRcPolicy) -> String 
     parts.extend(invocation.bazel_startup_options.iter().map(String::as_str));
     parts.push("--");
     parts.extend(keyed.iter().map(String::as_str));
+    parts.push("--");
+    parts.extend(inherited.iter().map(String::as_str));
     baseline_key(&parts)
 }
 

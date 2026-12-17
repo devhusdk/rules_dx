@@ -1,7 +1,8 @@
 use super::scope::{is_pattern, local_label};
-use super::{RuleDigests, RuleGraph, UNCHECKED_KINDS};
+use super::{RuleDigests, RuleGraph, UNCACHED_TEST_TAGS, UNCHECKED_KINDS};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::ops::Bound;
+use dx_baseline_store::env_digest;
 use dx_path::label::{Label, Repo};
 
 impl RuleGraph {
@@ -45,6 +46,16 @@ impl RuleGraph {
     #[inline]
     pub fn rule_digests(&self) -> RuleDigests {
         let local = |rule: &&String| rule.starts_with("//");
+        let selected = |test: &&String| !self.manual.contains(*test) || self.opt_in.contains(*test);
+        let mut env_inherit: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for (test, names) in self.env_inherit.iter().filter(|entry| selected(&entry.0)) {
+            for name in names {
+                let _new = env_inherit
+                    .entry(name.clone())
+                    .or_default()
+                    .insert(test.clone());
+            }
+        }
         RuleDigests {
             digests: self
                 .digests
@@ -58,6 +69,19 @@ impl RuleGraph {
                 .map(|(rule, _)| rule.clone())
                 .collect(),
             package_groups: None,
+            uncached: self
+                .test_tags
+                .iter()
+                .filter(|(test, tags)| {
+                    selected(test)
+                        && tags
+                            .iter()
+                            .any(|tag| UNCACHED_TEST_TAGS.contains(&tag.as_str()))
+                })
+                .map(|(test, _)| test.clone())
+                .collect(),
+            env_inherit,
+            env: BTreeMap::new(),
         }
     }
 
@@ -180,5 +204,38 @@ impl RuleGraph {
             })
             .collect();
         self.keep(rules, |rule| !self.manual.contains(rule))
+    }
+}
+
+impl RuleDigests {
+    #[must_use]
+    #[inline]
+    pub fn with_env(mut self, get: &dyn Fn(&str) -> Option<String>) -> Self {
+        self.env = self
+            .env_inherit
+            .keys()
+            .map(|name| (name.clone(), env_digest(get(name).as_deref())))
+            .collect();
+        self
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn reruns(&self, get: &dyn Fn(&str) -> Option<String>) -> BTreeMap<String, String> {
+        let mut reruns: BTreeMap<String, String> = self
+            .uncached
+            .iter()
+            .map(|test| (test.clone(), "Bazel never caches its result".to_owned()))
+            .collect();
+        for (name, tests) in &self.env_inherit {
+            if self.env.get(name) != Some(&env_digest(get(name).as_deref())) {
+                for test in tests {
+                    let _kept = reruns
+                        .entry(test.clone())
+                        .or_insert_with(|| format!("{name} in its env_inherit changed"));
+                }
+            }
+        }
+        reruns
     }
 }

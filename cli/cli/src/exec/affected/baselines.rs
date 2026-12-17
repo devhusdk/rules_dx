@@ -34,8 +34,10 @@ fn remote_error(error: impl core::fmt::Display) -> DxError {
     DxError::infra(format!("remote baseline: {error}"))
 }
 
+pub(super) const BAZEL_VERSION_ENV: &str = "USE_BAZEL_VERSION";
+
 fn bazel_version(workspace: &Path) -> String {
-    env::var("USE_BAZEL_VERSION")
+    env::var(BAZEL_VERSION_ENV)
         .ok()
         .filter(|version| !version.trim().is_empty())
         .or_else(|| fs::read_to_string(workspace.join(".bazelversion")).ok())

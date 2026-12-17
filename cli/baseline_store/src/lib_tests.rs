@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::config::{Endpoint, Protocol as Wire};
 use crate::fake_cache::{FakeCache, Protocol, Proxy};
-use crate::{Key, KeyParts, Store, StoreError, inherited_env};
+use crate::{Key, KeyParts, Store, StoreError, env_digest, inherited_env};
 
 const SECRET: &str = "s3cret-header";
 const HELPER_SECRET: &str = "h3lper-token";
@@ -350,16 +350,55 @@ fn inherited_env_reads_only_pass_through_names() {
         "--copt=-DPATH",
     ]);
     let get = |name: &str| Some(format!("value of {name}"));
-    assert_eq!(
-        inherited_env(&flags, &get),
-        vec![
-            ("HOME".to_owned(), "value of HOME".to_owned()),
-            ("PATH".to_owned(), "value of PATH".to_owned()),
-        ]
-    );
+    let names: Vec<String> = inherited_env(&flags, &get)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(names, ["HOME", "PATH"]);
     let changed = |name: &str| (name == "PATH").then(|| "/other".to_owned());
     assert_ne!(
         key(&flags, &inherited_env(&flags, &get)),
         key(&flags, &inherited_env(&flags, &changed))
     );
+}
+
+#[test]
+fn inherited_env_keeps_digests_of_values_not_the_values() {
+    let flags = options(&["--action_env=TOKEN", "--test_env=EMPTY", "--repo_env=UNSET"]);
+    let values = |name: &str| match name {
+        "TOKEN" => Some("s3cr3t".to_owned()),
+        "EMPTY" => Some(String::new()),
+        _ => None,
+    };
+    for (name, digest) in inherited_env(&flags, &values) {
+        let value = values(&name);
+        assert_eq!(digest, env_digest(value.as_deref()), "{name}");
+        assert_ne!(Some(digest), value, "{name}");
+    }
+    assert_ne!(env_digest(Some("")), env_digest(None));
+}
+
+#[test]
+fn remote_flags_that_change_action_keys_change_the_baseline_key_and_transport_flags_do_not() {
+    let main = key(&options(&["--copt=-O2"]), &[]);
+    for (flag, keyed) in [
+        ("--remote_instance_name=main", true),
+        ("--remote_default_exec_properties=OSFamily=linux", true),
+        ("--experimental_remote_scrubbing_config=/ws/scrub.cfg", true),
+        ("--experimental_remote_mark_tool_inputs", true),
+        ("--remote_cache=grpcs://cache.example", false),
+        ("--remote_executor=grpcs://exec.example", false),
+        ("--remote_header=x-key=one", false),
+        ("--remote_exec_header=x-key=one", false),
+        ("--remote_timeout=60", false),
+        ("--remote_retries=9", false),
+        ("--remote_max_connections=200", false),
+        ("--remote_download_toplevel", false),
+        ("--noremote_accept_cached", false),
+        ("--experimental_remote_cache_eviction_retries=5", false),
+        ("--experimental_remote_downloader=grpcs://dl.example", false),
+    ] {
+        let with = key(&options(&[flag, "--copt=-O2"]), &[]);
+        assert_eq!(with != main, keyed, "{flag}");
+    }
 }

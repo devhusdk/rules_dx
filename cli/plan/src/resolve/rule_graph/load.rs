@@ -89,6 +89,7 @@ impl RuleGraph {
         let mut graph = Self {
             aspect_only: HashMap::new(),
             digests: HashMap::new(),
+            env_inherit: HashMap::new(),
             inputs: BTreeMap::new(),
             users: HashMap::new(),
             manual: HashSet::new(),
@@ -109,6 +110,7 @@ impl RuleGraph {
             let Record {
                 aspect_only,
                 digest,
+                inherits,
                 name,
                 inputs,
                 produced,
@@ -143,6 +145,9 @@ impl RuleGraph {
             }
             if !aspect_only.is_empty() {
                 let _unused = graph.aspect_only.insert(name.clone(), aspect_only);
+            }
+            if !inherits.is_empty() {
+                let _unused = graph.env_inherit.insert(name.clone(), inherits);
             }
             if !upstream.is_empty() {
                 let _unused = graph.upstreams.insert(name.clone(), upstream);

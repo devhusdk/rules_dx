@@ -95,6 +95,7 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
             reads: Vec::new(),
             generator: None,
             digest: digest_of(rule),
+            inherits: Vec::new(),
             manual: false,
             opt_in: false,
             release: false,
@@ -123,6 +124,11 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
             Vec::new()
         },
         digest: digest_of(rule),
+        inherits: if rule.class.text().is_some_and(is_test_kind) {
+            edge_labels(rule, &["env_inherit"])
+        } else {
+            Vec::new()
+        },
         produced,
         reads: edge_labels(rule, &SOURCE_EDGES),
         upstream: edge_labels(rule, &["upstream"]),
@@ -139,7 +145,7 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
     })
 }
 
-const COMPACT_HEADER: &[u8] = b"dx-rule-records-v4\n";
+const COMPACT_HEADER: &[u8] = b"dx-rule-records-v5\n";
 
 const ATTRIBUTE_HASH: &str = "$internal_attr_hash";
 
@@ -219,6 +225,7 @@ fn encode_record<'a>(record: &'a Record, strings: &mut Interner<'a>, out: &mut V
     strings.ids_of(&record.reads, out);
     strings.ids_of(&record.upstream, out);
     strings.ids_of(&record.aspect_only, out);
+    strings.ids_of(&record.inherits, out);
     if let Some(generator) = &record.generator {
         put(out, strings.id(generator) as usize);
     }
@@ -350,6 +357,7 @@ impl<'a> Reader<'a> {
         let reads = self.strings(table)?;
         let upstream = self.strings(table)?;
         let aspect_only = self.shareds(table)?;
+        let inherits = self.strings(table)?;
         let generator = if has(HAS_GENERATOR) {
             Some(self.string(table)?)
         } else {
@@ -380,6 +388,7 @@ impl<'a> Reader<'a> {
             aspect_only,
             digest,
             generator,
+            inherits,
             inputs,
             kind,
             manual: has(IS_MANUAL),

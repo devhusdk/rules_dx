@@ -35,6 +35,8 @@ pub(crate) use unloaded::package_errors;
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
 
+const UNCACHED_TEST_TAGS: [&str; 2] = ["external", "no-cache"];
+
 const EXPRESSION: &str = "kind('rule', deps(//...))";
 
 const ROOT_EXPRESSION: &str = "kind('rule', deps(//... + @dx_prebuilt//...))";
@@ -65,7 +67,7 @@ pub const QUERY_FLAGS: [&str; 10] = [
     "--keep_going",
     "--repository_disable_download",
     "--output=streamed_jsonproto",
-    "--proto:output_rule_attrs=aspect_hints,beam,crate,dx_tfm_variants,generator_name,size,tags,upstream,$default_tsconfig,$driver,$erlang_driver,$error_prone_config,$lua_filter,$perl_driver,$php_driver,$pwsh_script,$ruby_driver,$selene_std,$taplo_lint_schema,$warts,$warts_scala2,$warts_scala3",
+    "--proto:output_rule_attrs=aspect_hints,beam,crate,dx_tfm_variants,env_inherit,generator_name,size,tags,upstream,$default_tsconfig,$driver,$erlang_driver,$error_prone_config,$lua_filter,$perl_driver,$php_driver,$pwsh_script,$ruby_driver,$selene_std,$taplo_lint_schema,$warts,$warts_scala2,$warts_scala3",
     "--noproto:default_values",
     "--noproto:locations",
     "--noproto:instantiation_stack",
@@ -79,12 +81,19 @@ pub struct RuleDigests {
     pub digests: BTreeMap<String, String>,
     pub toolchains: BTreeSet<String>,
     pub package_groups: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub uncached: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env_inherit: BTreeMap<String, BTreeSet<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
 }
 
 #[derive(Debug)]
 pub struct RuleGraph {
     aspect_only: HashMap<String, Vec<Arc<str>>>,
     digests: HashMap<String, String>,
+    env_inherit: HashMap<String, Vec<String>>,
     filter_tags: HashMap<String, Vec<String>>,
     generators: HashMap<String, String>,
     inputs: BTreeMap<String, Vec<Arc<str>>>,
@@ -122,6 +131,7 @@ struct Record {
     aspect_only: Vec<Arc<str>>,
     digest: Option<String>,
     generator: Option<String>,
+    inherits: Vec<String>,
     inputs: Vec<Arc<str>>,
     kind: Option<Kind>,
     manual: bool,

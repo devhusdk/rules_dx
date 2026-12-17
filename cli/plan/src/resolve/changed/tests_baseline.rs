@@ -96,6 +96,12 @@ fn a_baseline_round_trips_and_rejects_other_versions() {
             digests: BTreeMap::from([("//pkg:a".to_owned(), "r".to_owned())]),
             toolchains: BTreeSet::from(["//pkg:tc".to_owned()]),
             package_groups: Some(BTreeMap::from([("//pkg:g".to_owned(), "g".to_owned())])),
+            uncached: BTreeSet::from(["//pkg:t".to_owned()]),
+            env_inherit: BTreeMap::from([(
+                "TOKEN".to_owned(),
+                BTreeSet::from(["//pkg:t".to_owned()]),
+            )]),
+            env: BTreeMap::from([("TOKEN".to_owned(), "d".to_owned())]),
         }),
         table: table(scratch.path()),
         unverified: BTreeMap::from([("test".to_owned(), strings(&["//pkg:a"]))]),
@@ -378,6 +384,46 @@ fn a_baseline_from_an_environment_where_the_wrapper_passed_more_runs_everything(
     write(root, "tools/bazel", "y\n").unwrap();
     probes.ci.set(true);
     assert_eq!(reasons(&ci, &head(&["build", "test"]), root), changed);
+}
+
+#[test]
+fn reordering_toolchain_registrations_runs_everything() {
+    let scratch = dx_test_scratch::tempdir("dx-baseline-order-");
+    let root = scratch.path();
+    let registered = |first: &str, second: &str| {
+        write(
+            root,
+            "MODULE.bazel",
+            &format!(
+                "module(name = \"root\")\nregister_toolchains(\"{first}\")\nregister_toolchains(\"{second}\")\n"
+            ),
+        )
+        .unwrap();
+        let repo = serde_json::json!({
+            "canonicalName": "rules_go+",
+            "repoRuleName": "http_archive",
+            "attribute": [{"name": "urls", "type": "STRING_LIST", "stringListValue": ["u"]}],
+        });
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&repo.to_string()),
+            FakeQuery::ok("{\"\": \"\", \"rules_go\": \"rules_go+\"}\n"),
+        ]);
+        head_state(root, &query, &[], None).expect("head")
+    };
+    let base = registered("@rules_go//go:all", "//tc:all");
+    for (name, (first, second), runs_everything) in [
+        ("the same order", ("@rules_go//go:all", "//tc:all"), false),
+        ("the swapped order", ("//tc:all", "@rules_go//go:all"), true),
+    ] {
+        let head = registered(first, second);
+        assert_eq!(
+            reasons(&base, &head, root)
+                .iter()
+                .any(|reason| reason == "toolchain registration changed"),
+            runs_everything,
+            "{name}"
+        );
+    }
 }
 
 #[test]
@@ -786,6 +832,13 @@ fn a_preset_edit_runs_everything_only_when_it_can_change_what_the_run_computes()
             "the remote scrubbing config",
             "common --experimental_remote_scrubbing_config=tools/scrub.cfg\n".to_owned(),
             &[],
+            (false, false),
+            widened,
+        ),
+        (
+            "the remote instance name",
+            "common:ci --remote_instance_name=projects/x/instances/main\n".to_owned(),
+            &ci,
             (false, false),
             widened,
         ),

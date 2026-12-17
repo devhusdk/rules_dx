@@ -706,7 +706,7 @@ fn registrations(workspace: &Path) -> Result<Vec<String>, dx_error::DxError> {
     let read_include = |label: &str| read(&dx_module_bazel::label_path(label)?);
     let files = dx_module_bazel::load_with_includes(&text, &read_include)
         .map_err(|error| dx_error::DxError::infra(format!("cannot read {ROOT_MODULE}: {error}")))?;
-    let mut found: Vec<String> = files
+    let found: Vec<String> = files
         .iter()
         .flat_map(|file| {
             file.calls()
@@ -722,7 +722,6 @@ fn registrations(workspace: &Path) -> Result<Vec<String>, dx_error::DxError> {
                 })
         })
         .collect();
-    found.sort();
     Ok(found)
 }
 

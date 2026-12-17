@@ -25,7 +25,7 @@ use grpc::GrpcCache;
 use http::HttpCache;
 use proto::{ActionResult, Digest, OutputFile};
 
-pub use key::{Key, KeyParts, inherited_env, keyed_flags};
+pub use key::{Key, KeyParts, env_digest, inherited_env, keyed_flags};
 
 pub const BASELINE_FILE: &str = "dx-affected-baseline";
 

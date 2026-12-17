@@ -668,3 +668,136 @@ fn workspace_inputs_widen_to_everything_with_a_reason() {
     assert_eq!(plan.widened[0].reason, "workspace input .bazelversion");
     assert!(plan.summary().contains("widened to //..."));
 }
+
+fn uncached_graph() -> String {
+    let test = |name: &str, tags: &[&str]| {
+        json!({"name": name, "ruleClass": "sh_test", "ruleInput": ["//a:a.txt"],
+            "attribute": [{"name": "tags", "stringListValue": tags}]})
+    };
+    rules_graph(&[
+        test("//a:plain", &[]),
+        test("//a:external", &["external"]),
+        test("//a:uncached", &["no-cache"]),
+        test("//a:no_remote_cache", &["no-remote-cache"]),
+        test("//a:manual_external", &["external", "manual"]),
+    ])
+}
+
+#[test]
+fn tests_bazel_never_caches_run_again_on_a_clean_tree() {
+    let graph = uncached_graph();
+    for (words, tests) in [
+        (&["test", "--affected"][..], false),
+        (&["coverage", "--affected"][..], false),
+        (&["check", "--affected"][..], true),
+    ] {
+        let dir = repo();
+        let root = dir.path();
+        let invocation = args::parse(&cli::strings(words)).expect("parses");
+        let runner = GitRunner::new(&[&graph, &graph, &graph, &graph]);
+        let (first, pending) =
+            resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("first");
+        assert!(first.whole_repo, "{words:?}");
+        save_baseline(0i32, pending, &RunRecord::default(), &mut Vec::new());
+        let (next, _) =
+            resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("next");
+        assert!(next.changed_files.is_empty(), "{words:?}");
+        assert_eq!(next.targets, ["//a:external", "//a:uncached"], "{words:?}");
+        let expected: &[&str] = if tests {
+            &["//a:external", "//a:uncached"]
+        } else {
+            &[]
+        };
+        assert_eq!(next.tests, expected, "{words:?}");
+    }
+}
+
+#[test]
+fn a_build_does_not_rerun_tests_bazel_never_caches() {
+    let dir = repo();
+    let root = dir.path();
+    let invocation = args::parse(&cli::strings(&["build", "--affected"])).expect("parses");
+    let graph = uncached_graph();
+    let runner = GitRunner::new(&[&graph, &graph]);
+    let (_, pending) =
+        resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("first");
+    save_baseline(0i32, pending, &RunRecord::default(), &mut Vec::new());
+    let (next, _) = resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("next");
+    assert!(next.empty());
+}
+
+#[test]
+fn a_changed_env_inherit_value_reruns_the_tests_that_inherit_it() {
+    let dir = repo();
+    let graph = rules_graph(&[
+        json!({"name": "//a:token_test", "ruleClass": "sh_test", "ruleInput": ["//a:a.txt"],
+            "attribute": [{"name": "env_inherit", "stringListValue": ["TOKEN"]}]}),
+        json!({"name": "//a:region_test", "ruleClass": "sh_test", "ruleInput": ["//a:a.txt"],
+            "attribute": [{"name": "env_inherit", "selectorList": {"elements": [{"entries": [
+                {"label": "//conditions:default", "stringListValue": ["REGION"]}]}]}}]}),
+        json!({"name": "//a:plain_test", "ruleClass": "sh_test", "ruleInput": ["//a:a.txt"]}),
+    ]);
+    let runner = GitRunner::new(&[&graph]);
+    let rules = RuleGraph::load(dir.path(), &runner, &[])
+        .expect("graph")
+        .rule_digests();
+    let saved = |token: Option<&str>, region: Option<&str>| {
+        let (token, region) = (token.map(str::to_owned), region.map(str::to_owned));
+        move |name: &str| match name {
+            "TOKEN" => token.clone(),
+            "REGION" => region.clone(),
+            _ => Some("unrelated".to_owned()),
+        }
+    };
+    let before = rules.with_env(&saved(Some("one"), None));
+    for (name, now, rerun) in [
+        ("nothing changed", saved(Some("one"), None), &[][..]),
+        (
+            "a new token",
+            saved(Some("two"), None),
+            &["//a:token_test"][..],
+        ),
+        ("an unset token", saved(None, None), &["//a:token_test"][..]),
+        (
+            "an empty token",
+            saved(Some(""), None),
+            &["//a:token_test"][..],
+        ),
+        (
+            "a region appears",
+            saved(Some("one"), Some("eu")),
+            &["//a:region_test"][..],
+        ),
+    ] {
+        let reruns: Vec<String> = before.reruns(&now).into_keys().collect();
+        assert_eq!(reruns, rerun, "{name}");
+    }
+}
+
+#[test]
+fn inherited_env_values_and_the_bazel_version_are_part_of_the_local_key() {
+    let policy = dx_process::rc::current();
+    let key = |options: &[&str], get: &dyn Fn(&str) -> Option<String>| {
+        let mut words = vec!["test", "--affected", "--"];
+        words.extend(options);
+        let invocation = args::parse(&cli::strings(&words)).expect("parses");
+        baseline_key_with(&invocation, policy, get)
+    };
+    let one = |name: &str| (name == "TOKEN").then(|| "one".to_owned());
+    let two = |name: &str| (name == "TOKEN").then(|| "two".to_owned());
+    let unset = |_: &str| None;
+    for (options, changes) in [
+        (&["--action_env=TOKEN"][..], true),
+        (&["--test_env=TOKEN"][..], true),
+        (&["--repo_env=TOKEN"][..], true),
+        (&["--action_env=TOKEN=fixed"][..], false),
+    ] {
+        assert_eq!(
+            key(options, &one) != key(options, &two),
+            changes,
+            "{options:?}"
+        );
+    }
+    let version = |name: &str| (name == "USE_BAZEL_VERSION").then(|| "9.4.0".to_owned());
+    assert_ne!(key(&[], &unset), key(&[], &version));
+}

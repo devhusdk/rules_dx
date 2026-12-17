@@ -9,7 +9,7 @@ const DOMAIN: &str = "dx-affected-baseline";
 // run reaches them. None changes what a target builds to, and CI derives some
 // from the runner (free disk, RAM), so keying on them would turn every runner
 // difference into a full run.
-const TRANSPORT_FLAGS: [&str; 25] = [
+const TRANSPORT_FLAGS: [&str; 53] = [
     "announce_rc",
     "bes_",
     "build_event_",
@@ -21,7 +21,17 @@ const TRANSPORT_FLAGS: [&str; 25] = [
     "execution_log_",
     "experimental_disk_cache_gc",
     "experimental_execution_log",
-    "experimental_remote",
+    "experimental_remote_analysis",
+    "experimental_remote_cache",
+    "experimental_remote_capture",
+    "experimental_remote_discard",
+    "experimental_remote_downloader",
+    "experimental_remote_execution_keepalive",
+    "experimental_remote_failure",
+    "experimental_remote_include_extraction",
+    "experimental_remote_output_service",
+    "experimental_remote_repo_contents_cache",
+    "experimental_remote_require_cached",
     "experimental_total_worker_memory_limit_mb",
     "google_",
     "invocation_id",
@@ -30,7 +40,25 @@ const TRANSPORT_FLAGS: [&str; 25] = [
     "local_resources",
     "profile",
     "progress_",
-    "remote_",
+    "remote_accept_cached",
+    "remote_analysis",
+    "remote_build_event_upload",
+    "remote_bytestream_uri_prefix",
+    "remote_cache",
+    "remote_download",
+    "remote_exec",
+    "remote_grpc",
+    "remote_header",
+    "remote_local_fallback",
+    "remote_max_",
+    "remote_output_checker",
+    "remote_print_execution_messages",
+    "remote_proxy",
+    "remote_result_cache_priority",
+    "remote_retr",
+    "remote_timeout",
+    "remote_upload_local_results",
+    "remote_verify_downloads",
     "repo_contents_cache",
     "repository_cache",
     "sandbox_base",
@@ -83,13 +111,21 @@ pub fn inherited_env(
         .filter(|(name, _)| matches!(name.as_str(), "action_env" | "repo_env" | "test_env"))
         .filter_map(|(_, value)| value.filter(|name| !name.is_empty() && !name.contains('=')))
         .map(|name| {
-            let value = get(&name).unwrap_or_default();
-            (name, value)
+            let digest = env_digest(get(&name).as_deref());
+            (name, digest)
         })
         .collect();
     env.sort();
     env.dedup();
     env
+}
+
+#[must_use]
+#[inline]
+pub fn env_digest(value: Option<&str>) -> String {
+    value
+        .map(|value| sha256_hex(value.as_bytes()))
+        .unwrap_or_default()
 }
 
 fn push_field(material: &mut Vec<u8>, field: &str) {

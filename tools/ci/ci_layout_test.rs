@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use serde_json::Value;
 
@@ -495,6 +495,255 @@ mod tests {
         assert_ne!(first_pull_linux, second_pull_linux);
         assert_ne!(first_pull_linux, first_main_linux);
         assert!(pull_cancels);
+    }
+
+    const CONSUMER: &str = ".github/workflows/reusable-consumer.yml";
+
+    const CONSUMER_HOSTS: [&str; 2] = ["linux_x86_64", "macos_arm64"];
+
+    struct ConsumerRun {
+        event: &'static str,
+        reference: &'static str,
+        number: &'static str,
+        run_id: &'static str,
+        invocation: &'static str,
+    }
+
+    struct ConsumerQueues {
+        run: String,
+        cancels: bool,
+        jobs: BTreeMap<String, String>,
+        superseded_passes: bool,
+    }
+
+    fn borrowed<'context>(
+        context: &'context [(&'static str, String)],
+    ) -> Vec<(&'static str, &'context str)> {
+        context
+            .iter()
+            .map(|&(name, ref value)| (name, value.as_str()))
+            .collect()
+    }
+
+    fn host_jobs(document: &Value) -> Vec<String> {
+        let needs = document
+            .pointer("/jobs/dx-ci/needs")
+            .and_then(Value::as_array)
+            .expect("dx-ci needs");
+        needs
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|job| {
+                document
+                    .pointer(&format!("/jobs/{job}/strategy/matrix/platform"))
+                    .is_some()
+            })
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn display_name(document: &Value, job: &str, host: &str) -> String {
+        let name = document
+            .pointer(&format!("/jobs/{job}/name"))
+            .and_then(Value::as_str)
+            .map_or_else(
+                || format!("{job} (${{{{ matrix.platform }}}})"),
+                str::to_owned,
+            );
+        interpolate(&name, &[("matrix.platform", host)])
+    }
+
+    fn consumer_queues(document: &Value, run: &ConsumerRun) -> ConsumerQueues {
+        let mut context = vec![
+            ("github.workflow", "ci".to_owned()),
+            ("github.event_name", run.event.to_owned()),
+            ("github.ref", run.reference.to_owned()),
+            ("github.event.pull_request.number", run.number.to_owned()),
+            ("github.event.repository.default_branch", "main".to_owned()),
+            ("github.run_id", run.run_id.to_owned()),
+            ("inputs.invocation_id", run.invocation.to_owned()),
+        ];
+        let pushed = string_of(&evaluate(
+            text_at(document, "/jobs/validate/outputs/default_branch_push"),
+            &borrowed(&context),
+        ));
+        context.push(("needs.validate.outputs.default_branch_push", pushed));
+        let mut jobs = BTreeMap::new();
+        for (job, body) in ci_workflow::jobs_of(document) {
+            let Some(group) = body.pointer("/concurrency/group").and_then(Value::as_str) else {
+                continue;
+            };
+            assert!(
+                body.pointer("/concurrency/cancel-in-progress").is_none(),
+                "{job} cancels a running job"
+            );
+            let hosts: &[&str] = if body.pointer("/strategy/matrix/platform").is_some() {
+                &CONSUMER_HOSTS
+            } else {
+                &[""]
+            };
+            for &host in hosts {
+                let mut leg = context.clone();
+                leg.push(("matrix.platform", host.to_owned()));
+                let _unused =
+                    jobs.insert(format!("{job} {host}"), interpolate(group, &borrowed(&leg)));
+            }
+        }
+        let aggregate = ci_workflow::steps_of(document.pointer("/jobs/dx-ci").expect("dx-ci job"))
+            .iter()
+            .find(|step| step.pointer("/env/DX_SUPERSEDED_PASSES").is_some())
+            .expect("dx-ci passes the superseded rule to the helper");
+        let superseded = interpolate(
+            text_at(aggregate, "/env/DX_SUPERSEDED_PASSES"),
+            &borrowed(&context),
+        );
+        ConsumerQueues {
+            run: interpolate(text_at(document, "/concurrency/group"), &borrowed(&context)),
+            cancels: truthy(&evaluate(
+                text_at(document, "/concurrency/cancel-in-progress"),
+                &borrowed(&context),
+            )),
+            jobs,
+            superseded_passes: superseded == "true",
+        }
+    }
+
+    fn aggregate_with_macos_checks(
+        document: &Value,
+        superseded_passes: bool,
+        started: bool,
+    ) -> Result<Vec<String>, Vec<String>> {
+        let prefix = "dx / ";
+        let mut jobs = vec![serde_json::json!({
+            "name": format!("{prefix}{}", text_at(document, "/jobs/dx-ci/name")),
+            "conclusion": null,
+            "check_run_url": "https://api.github.com/repos/o/r/check-runs/9",
+            "runner_name": "GitHub Actions 1",
+            "steps": [{"name": "Set up job"}],
+        })];
+        let mut needs = serde_json::json!({"validate": {"result": "success"}});
+        for job in host_jobs(document) {
+            let mut result = "success";
+            for host in CONSUMER_HOSTS {
+                let superseded = job == "checks" && host == "macos_arm64";
+                let ran = !superseded || started;
+                if superseded {
+                    result = "cancelled";
+                }
+                jobs.push(serde_json::json!({
+                    "name": format!("{prefix}{}", display_name(document, &job, host)),
+                    "conclusion": if superseded { "cancelled" } else { "success" },
+                    "check_run_url": "https://api.github.com/repos/o/r/check-runs/1",
+                    "runner_name": if ran { Value::from("GitHub Actions 2") } else { Value::Null },
+                    "steps": if ran { serde_json::json!([{"name": "Set up job"}]) } else { serde_json::json!([]) },
+                }));
+            }
+            needs[job.as_str()] = serde_json::json!({"result": result});
+        }
+        let jobs: Vec<String> = jobs.iter().map(Value::to_string).collect();
+        let jobs = jobs.join("\n");
+        let needs = needs.to_string();
+        let platforms = Value::from(CONSUMER_HOSTS.to_vec()).to_string();
+        input_validation::aggregate(&input_validation::Run {
+            check_run_id: "9",
+            jobs: &jobs,
+            needs: &needs,
+            platforms: &platforms,
+            superseded_passes,
+        })
+    }
+
+    #[test]
+    fn consumer_default_branch_pushes_queue_per_host_and_pass_a_superseded_host() {
+        let document = ci_workflow::document(CONSUMER).expect("consumer workflow parses");
+        assert_eq!(
+            text_at(&document, "/jobs/dx-ci/name"),
+            input_validation::AGGREGATE_JOB
+        );
+        assert_eq!(host_jobs(&document), input_validation::HOST_JOBS);
+        for job in host_jobs(&document) {
+            for host in CONSUMER_HOSTS {
+                assert_eq!(
+                    display_name(&document, &job, host),
+                    input_validation::leg_name("", &job, host)
+                );
+            }
+        }
+        let run = |event, reference, number, run_id, invocation| {
+            consumer_queues(
+                &document,
+                &ConsumerRun {
+                    event,
+                    reference,
+                    number,
+                    run_id,
+                    invocation,
+                },
+            )
+        };
+
+        let main_one = run("push", "refs/heads/main", "", "1", "");
+        let main_two = run("push", "refs/heads/main", "", "2", "");
+        let main_other_call = run("push", "refs/heads/main", "", "2", "api");
+        assert_ne!(main_one.run, main_two.run);
+        assert!(!main_one.cancels);
+        assert_eq!(main_one.jobs, main_two.jobs);
+        let distinct: BTreeSet<&String> = main_one.jobs.values().collect();
+        assert_eq!(distinct.len(), main_one.jobs.len(), "{:?}", main_one.jobs);
+        for job in host_jobs(&document) {
+            assert!(
+                main_one.jobs.contains_key(&format!("{job} linux_x86_64")),
+                "{job} has no host queue"
+            );
+        }
+        assert!(
+            main_other_call
+                .jobs
+                .values()
+                .all(|group| !distinct.contains(group))
+        );
+        assert!(main_one.superseded_passes);
+        let notices = aggregate_with_macos_checks(&document, main_one.superseded_passes, false)
+            .expect("a superseded host passes a default branch push");
+        assert_eq!(notices.len(), 1, "{notices:?}");
+        assert_eq!(
+            aggregate_with_macos_checks(&document, main_one.superseded_passes, true),
+            Err(vec![
+                "dx / checks (macos_arm64) ended cancelled after it started".to_owned()
+            ])
+        );
+
+        let pull_one = run("pull_request", "refs/pull/7/merge", "7", "3", "");
+        let pull_two = run("pull_request", "refs/pull/7/merge", "7", "4", "");
+        let other_pull = run("pull_request", "refs/pull/8/merge", "8", "5", "");
+        assert_eq!(pull_one.run, pull_two.run);
+        assert_ne!(pull_one.run, other_pull.run);
+        assert!(pull_one.cancels);
+
+        let branch_one = run("push", "refs/heads/dev", "", "6", "");
+        let branch_two = run("push", "refs/heads/dev", "", "7", "");
+        let dispatch_one = run("workflow_dispatch", "refs/heads/main", "", "8", "");
+        let dispatch_two = run("workflow_dispatch", "refs/heads/main", "", "9", "");
+        for (one, two) in [
+            (&pull_one, &pull_two),
+            (&branch_one, &branch_two),
+            (&dispatch_one, &dispatch_two),
+        ] {
+            assert_eq!(one.run, two.run);
+            assert!(
+                one.jobs
+                    .values()
+                    .all(|group| !two.jobs.values().any(|other| other == group))
+            );
+            assert!(one.jobs.values().all(|group| !distinct.contains(group)));
+            assert!(!one.superseded_passes);
+            assert_eq!(
+                aggregate_with_macos_checks(&document, one.superseded_passes, false),
+                Err(vec!["checks ended cancelled".to_owned()])
+            );
+        }
+        assert!(!branch_one.cancels);
+        assert!(!dispatch_one.cancels);
     }
 
     #[test]

@@ -94,9 +94,13 @@ The other jobs:
 | `validate (inputs)` | Checks the inputs. Runs first. |
 | `security-audit` | Runs `dx security //...` in its own job per platform. It downloads current advisory data. Every minute it logs how long it has run and the processes it is running. |
 | `fuzz`, `bench`, `deploy dry run` | Run when their inputs are set. |
-| `dx-ci (aggregate)` | Reports the result of `validate`, `checks` and `security-audit`. |
+| `dx-ci (aggregate)` | Reports the result of `validate`, `checks` and `security-audit`. On a push to the default branch, it passes a host whose job a newer push superseded. |
 
 Every check runs on every call. A skipped required job fails `dx-ci`. To turn a tool off, set it under `[families.<id>]` in `dx.toml` (see [Choose tools](cli/commands/quality.md#choose-tools)). CI and local runs then agree.
+
+### Queues
+
+A newer run of a pull request cancels the older run. A push to the default branch queues each job on its own host: a `checks (<platform>)` or `security-audit (<platform>)` job waits for the running job of the same host, and only the newest waiting job starts. A fast host then checks the newest commit and fills the remote cache without waiting for the slower hosts. `fuzz`, `bench` and `deploy dry run` queue the same way. A job that a newer push supersedes before it starts ends cancelled, and `dx-ci` notes the host as superseded and passes. A failed, skipped or timed out job still fails `dx-ci`. To tell a superseded job from a timeout, `dx-ci` reads the jobs of the run, so the caller grants `actions: read`. Every other event queues whole runs by ref, and only the newest waiting run starts.
 
 ### Scope
 

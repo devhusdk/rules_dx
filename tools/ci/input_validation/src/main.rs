@@ -1,5 +1,5 @@
 use std::env;
-use std::fs::OpenOptions;
+use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::process::ExitCode;
 
@@ -24,9 +24,45 @@ fn deployables() -> ExitCode {
     }
 }
 
+fn aggregate() -> ExitCode {
+    let path = get(input_validation::JOBS_ENV);
+    let jobs = match fs::read_to_string(&path) {
+        Ok(jobs) => jobs,
+        Err(error) => {
+            return fail(&format!(
+                "cannot read the jobs of this run from {}={path}: {error}",
+                input_validation::JOBS_ENV
+            ));
+        }
+    };
+    let run = input_validation::Run {
+        check_run_id: &get(input_validation::CHECK_RUN_ENV),
+        jobs: &jobs,
+        needs: &get(input_validation::NEEDS_ENV),
+        platforms: &get(input_validation::PLATFORMS_ENV),
+        superseded_passes: get(input_validation::SUPERSEDED_PASSES_ENV) == "true",
+    };
+    match input_validation::aggregate(&run) {
+        Ok(notices) => {
+            for notice in &notices {
+                println!("::notice title=dx-ci::{notice}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(messages) => {
+            for message in &messages {
+                eprintln!("dx-ci: {message}");
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
-    if env::args().nth(1).as_deref() == Some("deployables") {
-        return deployables();
+    match env::args().nth(1).as_deref() {
+        Some("deployables") => return deployables(),
+        Some("aggregate") => return aggregate(),
+        _ => {}
     }
     let validated = match input_validation::validate(get) {
         Ok(validated) => validated,

@@ -5,7 +5,6 @@ exports_files([
     "http_dmg_reproducible.patch",
     "registered_toolchains_lazy.patch",
     "toolchains_gate.patch",
-    "toolchain_decls_once.patch",
 ])
 
 real_source_target(

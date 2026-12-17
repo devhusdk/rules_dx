@@ -2,7 +2,7 @@ Upstream: none (rules_dx only: gates toolchains behind //config:toolchains_gate)
 --- a/crosstool/BUILD.toolchains
 +++ b/crosstool/BUILD.toolchains
 @@ -14,6 +14,7 @@
-             "@platforms//cpu:" + cpu,
+             cpu_constraint,
          ],
          target_compatible_with = APPLE_PLATFORMS_CONSTRAINTS[arch],
 +        target_settings = ["@@//config:toolchains_gate"],

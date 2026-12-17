@@ -3,7 +3,7 @@ load("@rules_rust//rust/private:rust.bzl", "rust_binary_without_process_wrapper"
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust/private:defs.bzl", "MSVC_LINK_FLAGS")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load(":exec_tool.bzl", "exec_tool")
+load(":exec_tool.bzl", "exec_tool", "linker_tool")
 
 _RUSTC_FLAGS = select({
     "//core/platforms:msvc": MSVC_LINK_FLAGS,
@@ -45,8 +45,17 @@ rust_binary_without_process_wrapper(
 
 exec_tool(
     name = "msvc_link_exec",
-    tool = "@dx_prebuilt//:msvc_link",
+    tool = ":msvc_link_plain",
     visibility = ["//visibility:public"],
+)
+
+linker_tool(
+    name = "msvc_link_plain",
+    plain_linker = select({
+        "//core/platforms:msvc": True,
+        "//conditions:default": False,
+    }),
+    tool = "@dx_prebuilt//:msvc_link",
 )
 
 filegroup(name = "no_linker")

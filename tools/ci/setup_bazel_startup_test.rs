@@ -350,7 +350,7 @@ mod tests {
                         || line.starts_with("common --experimental_disk_cache_gc_max_size=")
                 })
                 .count();
-            assert_eq!(capped, if os == "Linux" { 2 } else { 0 }, "{os}: {rc}");
+            assert_eq!(capped, usize::from(os == "Linux"), "{os}: {rc}");
             let startup: Vec<&str> = rc
                 .lines()
                 .filter(|line| line.starts_with("startup"))

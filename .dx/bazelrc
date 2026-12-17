@@ -253,8 +253,8 @@ common --experimental_repository_cache_gc_max_age=30d
 # Collect the repository cache downloads once the server has idled for 2 minutes.
 common --experimental_repository_cache_gc_idle_delay=2m
 
-# Keep the repository contents cache under 110 GiB of file contents, enough for the repos that 4 worktrees link.
-common --repo_contents_cache_gc_max_size=110G
+# Keep the repository contents cache under 80 GB of file contents, about 85 GiB on disk.
+common --repo_contents_cache_gc_max_size=80G
 
 # Collect the repository contents cache once the server has idled for 2 minutes.
 common --repo_contents_cache_gc_idle_delay=2m

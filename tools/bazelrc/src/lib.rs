@@ -302,8 +302,8 @@ const RESOURCE_FLAGS: [Flag; 26] = [
         "Collect the repository cache downloads once the server has idled for 2 minutes.",
     ),
     (
-        "common --repo_contents_cache_gc_max_size=110G",
-        "Keep the repository contents cache under 110 GiB of file contents, enough for the repos that 4 worktrees link.",
+        "common --repo_contents_cache_gc_max_size=80G",
+        "Keep the repository contents cache under 80 GB of file contents, about 85 GiB on disk.",
     ),
     (
         "common --repo_contents_cache_gc_idle_delay=2m",
@@ -882,35 +882,6 @@ mod tests {
         assert!(!flags.iter().any(
             |flag| flag.starts_with("common:") && flag.contains("--experimental_output_paths")
         ));
-    }
-
-    #[test]
-    fn repository_cache_downloads_and_contents_fit_150_gib() {
-        let rendered = render("my_dx");
-        let gigabytes = |flag: &str| -> u32 {
-            let line = rendered
-                .lines()
-                .find_map(|line| line.strip_prefix(&format!("common --{flag}=")))
-                .unwrap_or_else(|| panic!("--{flag} is not rendered"));
-            line.strip_suffix('G').unwrap().parse().unwrap()
-        };
-        let on_disk = 100 * gigabytes("experimental_repository_cache_gc_max_size")
-            + 103 * gigabytes("repo_contents_cache_gc_max_size");
-        assert!(on_disk <= 100 * 150, "{on_disk}");
-    }
-
-    #[test]
-    fn repo_contents_cache_is_collected_after_a_short_idle() {
-        assert!(render("my_dx").contains("common --repo_contents_cache_gc_idle_delay=2m"));
-    }
-
-    #[test]
-    fn repo_contents_cache_keeps_recent_entries_above_a_free_space_floor() {
-        let flags = rendered_flag_lines(&render("my_dx"));
-        assert!(flags.contains("common --repo_contents_cache_gc_keep_recent=3h"));
-        assert!(flags.contains("common --repo_contents_cache_gc_min_free_space=50G"));
-        assert!(flags.contains("common:ci --repo_contents_cache_gc_keep_recent=0"));
-        assert!(flags.contains("common:ci --repo_contents_cache_gc_min_free_space=0"));
     }
 
     #[test]

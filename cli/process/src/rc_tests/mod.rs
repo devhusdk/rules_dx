@@ -8,6 +8,7 @@ mod disk_cache_gc;
 mod policy_argv;
 mod rc_files;
 mod remote_cache_flags;
+mod repo_contents_gc;
 mod repository_cache;
 mod sandbox;
 mod slot_resources;

@@ -220,6 +220,7 @@ rust_test(
     size = "small",
     srcs = ["libjulia_internal_test.rs"],
     data = [
+        "package_image.jl",
         "//julia/private/runtime:julia_runtime_files",
         "//julia/private/runtime:libjulia_internal",
         "@rules_julia//julia:current_julia_toolchain",
@@ -227,6 +228,7 @@ rust_test(
     env = {
         "DX_JULIA": "$(rootpath //julia/private/runtime:julia_runtime_files)",
         "DX_LIBJULIA_INTERNAL": "$(rootpaths //julia/private/runtime:libjulia_internal)",
+        "DX_PACKAGE_IMAGE": "$(rootpath package_image.jl)",
         "DX_TOOLCHAIN_JULIA": "$(JULIA_RLOCATIONPATH)",
     },
     target_compatible_with = _LINUX_X86_64,

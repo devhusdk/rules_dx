@@ -242,7 +242,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 - `rules_fortran`: `toolchain_type_alias.patch`, `cc_common_bzl_library.patch`
 - `rules_dotnet`: `bootstrap_module.patch`, `toolchain_aliases.patch`, `toolchain_type_alias.patch`, `target_runtime.patch`, `fsharp_pdb_path.patch`, `exec_compiler_wrapper.patch`, `cc_common_bzl_library.patch`, `host_rid_setting.patch`
 - `rules_haskell`: `coverage_wrapper_no_report.patch`, `prune_dropped_files.patch`, `hermetic_haskell.patch`, `cabal_rules.patch`, `cabal_mingw_transition.patch`, `cc_wrapper_windows_exe.patch`, `cc_toolchain_config_info.patch`, `cabal_llvm_ar.patch`, `cc_wrapper_darwin_ffi.patch`, `cabal_binary_dep_data.patch`, `cabal_static_exe.patch`, `cabal_ghcversion_relpath.patch`, `ghc_xcode_env.patch`, `llvm_backend.patch`, `toolchain_type_alias.patch`, `cabal_windows_relocatable.patch`, `cc_toolchain_inputs.patch`, `cc_wrapper_external_cc.patch`, `toolchain_profiling_libdir.patch`
-- `rules_julia`: `in_process_resolve_test.patch`, `locate_installed_package.patch`, `julia_1_13.patch`, `artifact_platforms.patch`, `toolchain_type_alias.patch`, `version_alias.patch`, `cc_common_bzl_library.patch`
+- `rules_julia`: `in_process_resolve_test.patch`, `locate_installed_package.patch`, `julia_1_13.patch`, `artifact_platforms.patch`, `toolchain_type_alias.patch`, `version_alias.patch`, `cc_common_bzl_library.patch`, `deterministic_collector.patch`
 - `rules_ocaml`: `compile_env.patch`, `empty_glob.patch`, `hermetic_ocaml.patch`, `native_cc_env.patch`, `option_visibility.patch`, `platform_alias.patch`, `platform_names.patch`, `static_cc_deps.patch`, `toolchain_type_alias.patch`, `dx_providers.patch`, `manifest_level.patch`
 - `rules_perl`: `manifest_only_runfiles.patch`, `toolchain_type_alias.patch`, `repo_contents_cache.patch`
 - `rules_powershell`: `inline_runfiles_sh.patch`, `toolchain_type_alias.patch`
@@ -256,7 +256,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 
 ## julia
 
-`MODULE.bazel` patches the Julia 1.13.4 source archive for `//julia/private/runtime:libjulia_internal`: `deterministic_objectid.patch` gives a mutable object outside any image an `objectid` from a counter while Julia writes an image; it stays rules_dx only, because the ids are exact only while the collector is off. `deterministic_image_fields.patch` takes a module's `build_id` from creation order, name and parent while Julia writes an image, zeroes the padding of a new `Core.Binding`, and keeps inference timings out of the image.
+`MODULE.bazel` patches the Julia 1.13.4 source archive for `//julia/private/runtime:libjulia_internal`: `deterministic_objectid.patch` gives a mutable object outside any image an `objectid` from a counter while Julia writes an image and drops that id when the collector frees the object. `deterministic_image_fields.patch` takes a module's `build_id` from creation order, name and parent while Julia writes an image, zeroes the padding of a new `Core.Binding`, and keeps inference timings out of the image.
 
 ## kcov
 

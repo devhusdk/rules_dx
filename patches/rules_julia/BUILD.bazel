@@ -4,6 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "artifact_platforms.patch",
     "cc_common_bzl_library.patch",
+    "deterministic_collector.patch",
     "in_process_resolve_test.patch",
     "julia_1_13.patch",
     "locate_installed_package.patch",

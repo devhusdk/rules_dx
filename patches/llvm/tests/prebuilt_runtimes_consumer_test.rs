@@ -7,7 +7,7 @@ mod tests {
 
     const INDEX: &str = "cc/llvm/runtimes_prebuilt.json";
 
-    const USER_PATCHES: &str = "bazel_dep(name = \"rules_cc\", version = \"0.2.29\")\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
+    const USER_PATCHES: &str = "bazel_dep(name = \"rules_cc\", version = \"0.2.30\")\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
 
     const LLVM_PROJECT: &str = "llvm++llvm+llvm-project";
 

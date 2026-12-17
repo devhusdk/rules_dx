@@ -34,7 +34,7 @@ SHIPPED = json.decode("""[
       "rules_cc/proto_info_rules_dx.patch",
       "rules_cc/module_map_path_mapping.patch"
     ],
-    "version": "0.2.29"
+    "version": "0.2.30"
   },
   {
     "name": "avro-cpp",
@@ -179,10 +179,10 @@ SHIPPED = json.decode("""[
     "patches": [
       "apple_support/registered_toolchains_lazy.patch",
       "apple_support/toolchains_gate.patch",
-      "apple_support/toolchain_decls_once.patch",
-      "apple_support/http_dmg_reproducible.patch"
+      "apple_support/http_dmg_reproducible.patch",
+      "apple_support/zip7_macos_x86_64.patch"
     ],
-    "version": "2.13.0"
+    "version": "2.14.0"
   },
   {
     "name": "rules_apple",
@@ -279,11 +279,9 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_swift/windows_standalone_toolchain.patch",
-      "rules_swift/rules_cc_bzl_library.patch",
-      "rules_swift/toolchain_decls_once.patch",
       "rules_swift/windows_msvc_runtime_library.patch"
     ],
-    "version": "4.4.0"
+    "version": "4.5.0"
   },
   {
     "name": "bazel_linux_packages",

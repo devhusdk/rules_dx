@@ -20,9 +20,13 @@ pub fn append_entries(
     let mut doc: DocumentMut = source
         .parse()
         .map_err(|error| DxError::failure(format!("invalid TOML: {error}")))?;
-    let mut lead = doc
-        .is_empty()
-        .then(|| doc.trailing().as_str().unwrap_or_default().to_owned());
+    let mut lead = doc.is_empty().then(|| {
+        let mut comment = doc.trailing().as_str().unwrap_or_default().to_owned();
+        if !comment.ends_with('\n') {
+            comment.push('\n');
+        }
+        comment
+    });
     let mut added = false;
     for entry in entries {
         if holds(&doc, entry) {
@@ -92,10 +96,15 @@ mod tests {
 
     #[test]
     fn a_comment_only_file_keeps_its_comment_first() {
-        let out = append_entries(Some("# keep me\n"), "", &[exception("A-1")])
-            .expect("appends")
-            .expect("changed");
-        assert!(out.starts_with("# keep me\n[[exception]]\n"), "{out}");
+        for before in ["# keep me\n", "# keep me"] {
+            let out = append_entries(Some(before), "", &[exception("A-1")])
+                .expect("appends")
+                .expect("changed");
+            assert!(
+                out.starts_with("# keep me\n[[exception]]\n"),
+                "{before:?}: {out}"
+            );
+        }
     }
 
     #[test]

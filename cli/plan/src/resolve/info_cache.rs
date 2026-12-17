@@ -86,6 +86,15 @@ impl QueryRunner for CachedInfo<'_> {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_query(argv, cwd)
     }
+
+    #[inline]
+    fn run_query_added(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+    ) -> io::Result<(QueryResult, Option<String>)> {
+        self.inner.run_query_added(argv, cwd)
+    }
 }
 
 fn root_request(argv: &[String]) -> Option<(&[String], &[String])> {

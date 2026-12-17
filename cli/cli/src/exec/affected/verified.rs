@@ -51,9 +51,10 @@ impl<'a> Verified<'a> {
             return launch(argv);
         };
         let launched = launch(probe.argv());
-        let matched = probe.options().is_some_and(|options| {
-            self.added.get(verb) == Some(&added_digest(&options, probe.argv()))
-        });
+        let probed = probe.argv().to_vec();
+        let matched = probe
+            .options()
+            .is_some_and(|options| self.added.get(verb) == Some(&added_digest(&options, &probed)));
         if !matched {
             self.mismatched.set(true);
         }

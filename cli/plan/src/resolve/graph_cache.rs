@@ -15,7 +15,7 @@ use super::rule_graph::{
     splice,
 };
 use super::types::KEEP_GOING_PARTIAL;
-use super::wrapper_probe::options_digest;
+use super::wrapper_probe::{added_digest, options_digest, verb_of};
 use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
 use crate::plan::{QUALITY_SET_ENV, without_quality_set};
 use dx_adopt::load_graph;
@@ -41,15 +41,70 @@ const QUALITY_REPO: &str = "dx_quality";
 
 const NOT_ON_DISK: &str = "fetching repositories is disabled";
 
-static WRAPPED: LazyLock<Mutex<HashMap<PathBuf, Option<String>>>> =
+const QUERY: &str = "query";
+
+static WRAPPED: LazyLock<Mutex<HashMap<PathBuf, Option<QueryProbe>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+#[derive(Debug, Clone)]
+struct QueryProbe {
+    added: String,
+    options: String,
+}
+
+struct Checked<'runner> {
+    inner: &'runner dyn QueryRunner,
+    mismatched: Cell<bool>,
+}
+
+impl QueryRunner for Checked<'_> {
+    fn bazel_runs(&self) -> usize {
+        self.inner.bazel_runs()
+    }
+
+    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+        self.inner.fetch_registry_file(url)
+    }
+
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    fn build_options(&self) -> &[String] {
+        self.inner.build_options()
+    }
+
+    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.inner.run_info(argv, cwd)
+    }
+
+    fn effective_options(&self, argv: &[String], cwd: &Path) -> Option<dx_bep::ParsedOptions> {
+        self.inner.effective_options(argv, cwd)
+    }
+
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        let probed = WRAPPED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(cwd)
+            .cloned();
+        let Some(probed) = probed.filter(|_| verb_of(argv) == Some(QUERY)) else {
+            return self.inner.run_query(argv, cwd);
+        };
+        let (result, added) = self.inner.run_query_added(argv, cwd)?;
+        if probed.is_none_or(|probed| added != Some(probed.added)) {
+            self.mismatched.set(true);
+        }
+        Ok(result)
+    }
+}
+
 pub struct PersistentGraphQuery<'runner> {
     build_options: Vec<String>,
-    inner: &'runner dyn QueryRunner,
+    inner: Checked<'runner>,
     modules: ModuleReads,
     seed: RefCell<Option<Offer>>,
     served: RefCell<Option<ServedGraph>>,
@@ -84,10 +139,13 @@ impl Offer {
 impl<'runner> PersistentGraphQuery<'runner> {
     #[inline]
     #[must_use]
-    pub fn new(inner: &'runner dyn QueryRunner) -> Self {
+    pub fn new(runner: &'runner dyn QueryRunner) -> Self {
         PersistentGraphQuery {
             build_options: Vec::new(),
-            inner,
+            inner: Checked {
+                inner: runner,
+                mismatched: Cell::new(false),
+            },
             modules: ModuleReads::default(),
             seed: RefCell::new(None),
             served: RefCell::new(None),
@@ -338,9 +396,13 @@ impl PersistentGraphQuery<'_> {
         {
             return;
         }
-        let digest = stamp_key::probe_argv(argv, "query")
-            .and_then(|probe| self.inner.effective_options(&probe, cwd))
-            .and_then(|options| options_digest(&options, cwd, &host));
+        let digest = stamp_key::probe_argv(argv, QUERY).and_then(|probe| {
+            let options = self.inner.effective_options(&probe, cwd)?;
+            Some(QueryProbe {
+                added: added_digest(&options, &probe),
+                options: options_digest(&options, &probe, cwd, &host)?,
+            })
+        });
         drop(
             WRAPPED
                 .lock()
@@ -382,7 +444,9 @@ impl PersistentGraphQuery<'_> {
             && let Some(records) = core::str::from_utf8(&result.stdout).ok().and_then(compact)
         {
             result.stdout = records;
-            if let Some(head) = head.as_deref() {
+            if let Some(head) = head.as_deref()
+                && !self.inner.mismatched.get()
+            {
                 cache.write(&pack(head, "", "", &result.stdout));
             }
         }
@@ -398,6 +462,9 @@ impl PersistentGraphQuery<'_> {
         records: &[u8],
         unchanged: bool,
     ) {
+        if self.inner.mismatched.get() {
+            return;
+        }
         let body = pack(head, loads, failed, records);
         cache.write(&body);
         *self.served.borrow_mut() = Some(ServedGraph {
@@ -418,7 +485,7 @@ impl PersistentGraphQuery<'_> {
         let first = run()?;
         let query = start.elapsed();
         let completed = complete(
-            self.inner,
+            &self.inner,
             reads,
             argv,
             &self.build_options,
@@ -451,16 +518,16 @@ impl PersistentGraphQuery<'_> {
         let graph = file(&loads_query(&format!("deps({roots})")))?;
         let mut query = packages_argv(argv, graph.path());
         query.extend(ON_DISK.map(str::to_owned));
-        let dangling = DanglingRepos::locate(self.inner, argv, cwd)?;
+        let dangling = DanglingRepos::locate(&self.inner, argv, cwd)?;
         if let Some(links) = &dangling {
-            links.prefetch(self.inner, reads, &self.build_options, cwd, wanted)?;
+            links.prefetch(&self.inner, reads, &self.build_options, cwd, wanted)?;
         }
         let mut first = self.inner.run_query(&query, cwd)?;
         let mut tried = BTreeSet::new();
         while first.code != Some(0i32)
             && let Some(links) = &dangling
             && links.refetch(
-                self.inner,
+                &self.inner,
                 &self.build_options,
                 cwd,
                 &first.stderr,
@@ -479,7 +546,7 @@ impl PersistentGraphQuery<'_> {
             );
             return self.inner.run_query(&query, cwd);
         }
-        if fetch_stale(self.inner, argv, &self.build_options, cwd, &first.stderr)? {
+        if fetch_stale(&self.inner, argv, &self.build_options, cwd, &first.stderr)? {
             return self.inner.run_query(&query, cwd);
         }
         Ok(first)
@@ -1178,7 +1245,8 @@ pub(super) fn environment_line(
             .unwrap_or_else(PoisonError::into_inner)
             .get(workspace)
             .cloned()
-            .flatten()?;
+            .flatten()?
+            .options;
         stamp_key::wrapped_environment(workspace, startup, &host, &options)
     })?;
     writeln!(text, "environment {key}").ok()
@@ -1333,6 +1401,36 @@ mod tests {
         define: RefCell<Option<&'static str>>,
         fake: FakeQuery,
         probes: Cell<usize>,
+        queried: RefCell<Option<&'static str>>,
+    }
+
+    impl Wrapped {
+        fn new(define: &'static str) -> Self {
+            Self {
+                define: RefCell::new(Some(define)),
+                fake: answers(),
+                probes: Cell::new(0),
+                queried: RefCell::new(Some(define)),
+            }
+        }
+    }
+
+    fn reported(argv: &[String], define: &str) -> dx_bep::ParsedOptions {
+        let startup = stamp_key::startup_of(argv);
+        let mut explicit: Vec<String> = argv
+            .iter()
+            .skip(startup.len().saturating_add(2))
+            .take_while(|token| *token != "--")
+            .filter(|token| token.starts_with('-'))
+            .cloned()
+            .collect();
+        explicit.push(define.to_owned());
+        dx_bep::ParsedOptions {
+            command: explicit.clone(),
+            explicit_command: explicit,
+            explicit_startup: startup.to_vec(),
+            ..dx_bep::ParsedOptions::default()
+        }
     }
 
     impl QueryRunner for Wrapped {
@@ -1344,14 +1442,21 @@ mod tests {
             self.fake.run_query(argv, cwd)
         }
 
+        fn run_query_added(
+            &self,
+            argv: &[String],
+            cwd: &Path,
+        ) -> io::Result<(QueryResult, Option<String>)> {
+            let added =
+                (*self.queried.borrow()).map(|define| added_digest(&reported(argv, define), argv));
+            Ok((self.fake.run_query(argv, cwd)?, added))
+        }
+
         fn effective_options(&self, argv: &[String], _cwd: &Path) -> Option<dx_bep::ParsedOptions> {
             assert_eq!(argv.last().map(String::as_str), Some("set()"));
             self.probes.set(self.probes.get().saturating_add(1));
             let define = (*self.define.borrow())?;
-            Some(dx_bep::ParsedOptions {
-                command: strings(&[define]),
-                ..dx_bep::ParsedOptions::default()
-            })
+            Some(reported(argv, define))
         }
     }
 
@@ -1360,11 +1465,7 @@ mod tests {
         let scratch = workspace();
         let root = scratch.path();
         write(root, "tools/bazel", "x\n").unwrap();
-        let wrapped = Wrapped {
-            define: RefCell::new(Some("--define=a=1")),
-            fake: answers(),
-            probes: Cell::new(0),
-        };
+        let wrapped = Wrapped::new("--define=a=1");
         let argv = graph_argv();
         let answer = || {
             PersistentGraphQuery::new(&wrapped)
@@ -1377,6 +1478,7 @@ mod tests {
         assert_eq!(wrapped.probes.get(), 1, "one probe per process");
         let next_process = |define| {
             *wrapped.define.borrow_mut() = define;
+            *wrapped.queried.borrow_mut() = define;
             drop(WRAPPED.lock().unwrap().remove(root));
         };
         next_process(Some("--define=a=2"));
@@ -1386,6 +1488,26 @@ mod tests {
         next_process(None);
         assert_eq!(answer(), b"three\n");
         assert_eq!(wrapped.probes.get(), 4);
+    }
+
+    #[test]
+    fn a_graph_whose_query_the_wrapper_changed_differently_from_the_probe_is_not_kept() {
+        let scratch = workspace();
+        let root = scratch.path();
+        write(root, "tools/bazel", "x\n").unwrap();
+        let wrapped = Wrapped::new("--define=a=1");
+        let argv = graph_argv();
+        let answer = |queried| {
+            *wrapped.queried.borrow_mut() = queried;
+            drop(WRAPPED.lock().unwrap().remove(root));
+            let query = PersistentGraphQuery::new(&wrapped);
+            let stdout = query.run_query(&argv, root).unwrap().stdout;
+            (stdout, query.served_graph().is_some())
+        };
+        assert_eq!(answer(Some("--define=a=2")), (b"one\n".to_vec(), false));
+        assert_eq!(answer(None), (b"two\n".to_vec(), false));
+        assert_eq!(answer(Some("--define=a=1")), (b"three\n".to_vec(), true));
+        assert_eq!(answer(Some("--define=a=2")), (b"three\n".to_vec(), true));
     }
 
     fn fill(root: &Path) {

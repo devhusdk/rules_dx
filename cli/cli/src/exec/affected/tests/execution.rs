@@ -636,6 +636,7 @@ fn local_path_override_change_outside_the_workspace_widens() {
 struct WrappedBazel {
     adds: RefCell<Vec<String>>,
     inner: dx_cli_testing::FakeRunner,
+    startup: RefCell<Vec<String>>,
 }
 
 impl Runner for WrappedBazel {
@@ -650,12 +651,49 @@ impl Runner for WrappedBazel {
             .iter()
             .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
         {
-            let parsed = reported_by_bazel(argv, &self.adds.borrow());
-            let event = json!({
-                "id": {"optionsParsed": {}},
-                "optionsParsed": {"cmdLine": parsed.command, "explicitCmdLine": parsed.explicit_command},
-            });
-            let mut bytes = dx_bep_testing::encode_event(&event).expect("options event");
+            let parsed = reported_by_bazel(argv, &self.startup.borrow(), &self.adds.borrow());
+            let line = |label: &str| {
+                let startup: Vec<Value> = parsed
+                    .explicit_startup
+                    .iter()
+                    .map(|form| json!({"combinedForm": form}))
+                    .collect();
+                let starlark: Vec<Value> = parsed
+                    .starlark
+                    .iter()
+                    .map(|form| {
+                        let name = form.trim_start_matches('-').split('=').next();
+                        json!({"combinedForm": form, "optionName": name})
+                    })
+                    .collect();
+                json!({
+                    "id": {"structuredCommandLine": {"commandLineLabel": label}},
+                    "structuredCommandLine": {
+                        "commandLineLabel": label,
+                        "sections": [
+                            {"sectionLabel": "startup options", "optionList": {"option": startup}},
+                            {"sectionLabel": "command options", "optionList": {"option": starlark}},
+                        ],
+                    },
+                })
+            };
+            let events = [
+                json!({"id": {"started": {}}, "started": {"buildToolVersion": parsed.version}}),
+                json!({
+                    "id": {"optionsParsed": {}},
+                    "optionsParsed": {
+                        "startupOptions": parsed.startup,
+                        "cmdLine": parsed.command,
+                        "explicitCmdLine": parsed.explicit_command,
+                    },
+                }),
+                line("original"),
+                line("canonical"),
+            ];
+            let mut bytes = Vec::new();
+            for event in &events {
+                bytes.extend(dx_bep_testing::encode_event(event).expect("options event"));
+            }
             bytes.extend(fs::read(bep).unwrap_or_default());
             fs::write(bep, bytes)?;
         }
@@ -670,6 +708,7 @@ fn wrapped_run(root: &Path, query: &GitRunner, adds: &[&str]) -> (i32, String, V
     let runner = WrappedBazel {
         adds: RefCell::new(cli::strings(adds)),
         inner: harness.runner(),
+        startup: query.wrapper_startup.clone(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = execute_affected(
@@ -733,6 +772,55 @@ fn a_wrapper_that_passes_options_its_probe_did_not_report_fails_a_narrow_run_onc
         (1, json!(false), true)
     );
     assert_eq!(step(&["--config=ci"]), (0, json!(true), false));
+}
+
+#[test]
+fn a_startup_option_a_wrapper_reads_from_an_outside_file_keys_the_baseline() {
+    let dir = repo();
+    let root = dir.path();
+    let graphs = vec![graph(); 8];
+    let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
+    let query = GitRunner::new(&answers);
+    let step = |whole: bool| {
+        let (code, err, events) = wrapped_run(root, &query, &[]);
+        assert_eq!(
+            (code, &events[0]["affected"]["whole_repo"]),
+            (0, &json!(whole)),
+            "{err}"
+        );
+    };
+    write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
+    *query.wrapper_startup.borrow_mut() = cli::strings(&["--host_jvm_args=-Dfile=1"]);
+    step(true);
+    write(root, "a/a.txt", "changed\n").unwrap();
+    step(false);
+    *query.wrapper_startup.borrow_mut() = cli::strings(&["--host_jvm_args=-Dfile=2"]);
+    write(root, "a/b.txt", "changed\n").unwrap();
+    step(true);
+}
+
+#[test]
+fn a_wrapper_that_drops_an_option_dx_passed_fails_a_narrow_run_once() {
+    let dir = repo();
+    let root = dir.path();
+    let graphs = vec![graph(); 8];
+    let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
+    let query = GitRunner::new(&answers);
+    let unread = "the Bazel wrapper passed options the plan did not probe";
+    let step = |adds: &[&str], expected: i32, whole: bool| {
+        let (code, err, events) = wrapped_run(root, &query, adds);
+        assert_eq!(
+            (code, &events[0]["affected"]["whole_repo"]),
+            (expected, &json!(whole)),
+            "{err}"
+        );
+        err.contains(unread)
+    };
+    write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
+    assert!(!step(&[], 0, true));
+    write(root, "a/a.txt", "changed\n").unwrap();
+    assert!(step(&["--drop=--config=dx_build_dev"], 1, false));
+    assert!(!step(&[], 0, true));
 }
 
 #[test]

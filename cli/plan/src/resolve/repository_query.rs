@@ -74,6 +74,15 @@ impl QueryRunner for RepositoryOptionsQuery<'_> {
     }
 
     #[inline]
+    fn run_query_added(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+    ) -> io::Result<(QueryResult, Option<String>)> {
+        self.inner.run_query_added(&self.argv(argv), cwd)
+    }
+
+    #[inline]
     fn offer_graph(&self, graph: super::GraphLoader, repos: Option<SeedRepos>) {
         self.inner.offer_graph(graph, repos);
     }

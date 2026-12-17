@@ -50,6 +50,7 @@ struct GitRunner {
     probes: RefCell<Vec<String>>,
     repos: String,
     wrapper_adds: RefCell<Vec<String>>,
+    wrapper_startup: RefCell<Vec<String>>,
 }
 
 impl GitRunner {
@@ -61,6 +62,7 @@ impl GitRunner {
             probes: RefCell::new(Vec::new()),
             repos: BAZEL_TOOLS.to_owned(),
             wrapper_adds: RefCell::new(Vec::new()),
+            wrapper_startup: RefCell::new(Vec::new()),
         }
     }
 
@@ -104,7 +106,11 @@ impl QueryRunner for GitRunner {
     fn effective_options(&self, argv: &[String], _cwd: &Path) -> Option<dx_bep::ParsedOptions> {
         let verb = wrapper_probe::verb_of(argv)?;
         self.probes.borrow_mut().push(verb.to_owned());
-        Some(reported_by_bazel(argv, &self.wrapper_adds.borrow()))
+        Some(reported_by_bazel(
+            argv,
+            &self.wrapper_startup.borrow(),
+            &self.wrapper_adds.borrow(),
+        ))
     }
 
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
@@ -144,20 +150,42 @@ impl QueryRunner for GitRunner {
     }
 }
 
-fn reported_by_bazel(argv: &[String], adds: &[String]) -> dx_bep::ParsedOptions {
-    let mut explicit: Vec<String> = argv
+fn reported_by_bazel(
+    argv: &[String],
+    startup: &[String],
+    adds: &[String],
+) -> dx_bep::ParsedOptions {
+    let mut explicit_startup: Vec<String> = argv
         .iter()
         .skip(1)
-        .skip_while(|arg| arg.starts_with('-'))
-        .skip(1)
+        .take_while(|arg| arg.starts_with('-'))
+        .cloned()
+        .collect();
+    let mut explicit: Vec<String> = argv
+        .iter()
+        .skip(explicit_startup.len().saturating_add(2))
         .take_while(|arg| *arg != "--")
         .filter(|arg| arg.starts_with('-'))
         .cloned()
         .collect();
-    explicit.extend(adds.iter().cloned());
+    for add in adds {
+        match add.strip_prefix("--drop=") {
+            Some(dropped) => explicit.retain(|option| option != dropped),
+            None => explicit.push(add.clone()),
+        }
+    }
+    explicit_startup.extend(startup.iter().cloned());
+    let (starlark, explicit): (Vec<String>, Vec<String>) = explicit
+        .into_iter()
+        .partition(|option| option.starts_with("--@") || option.starts_with("--//"));
     dx_bep::ParsedOptions {
         command: explicit.clone(),
         explicit_command: explicit,
+        explicit_starlark: starlark.clone(),
+        starlark,
+        startup: explicit_startup.clone(),
+        explicit_startup,
+        version: "9.4.0".to_owned(),
         ..dx_bep::ParsedOptions::default()
     }
 }

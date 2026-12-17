@@ -2018,7 +2018,6 @@ use_repo(
     "dx_opam_repository",
     "dx_paket",
     "dx_penlight",
-    "dx_pins_data",
     "dx_powershell_toolchains__linux_arm64",
     "dx_powershell_toolchains__linux_x86_64",
     "dx_powershell_toolchains__macos_arm64",

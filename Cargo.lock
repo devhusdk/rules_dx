@@ -4971,10 +4971,6 @@ name = "rego_tests"
 version = "0.0.0"
 
 [[package]]
-name = "repin_all"
-version = "0.0.0"
-
-[[package]]
 name = "replace_with"
 version = "0.1.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"

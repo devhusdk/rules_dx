@@ -46,10 +46,6 @@ SHARD_SPECS = {
     },
 }
 
-HOOK_ORDER = []
-
-HOOKS = {}
-
 def _zig_ast_check_hook(_target, _ctx, _resolved, _capability, _what, _shared):
     return real_context()
 

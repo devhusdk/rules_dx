@@ -40,10 +40,6 @@ def _entry(table, tag, kind):
         fail("dx_pins.{} {} is not in core/private/pins_data.bzl or quality_pins_data.bzl; {}".format(kind, tag.name, _REFRESH))
     return table[tag.name]
 
-def _reexport():
-    names = ["ARCHIVES", "DATA", "PINS", "TOOLCHAINS"]
-    return "load(\"{}\", {})\n\n".format(str(Label("//core/private:pins_data.bzl")), ", ".join(["_{0} = \"{0}\"".format(name) for name in names])) + "\n".join(["{0} = _{0}".format(name) for name in names]) + "\n"
-
 def _dx_pins_impl(mctx):
     archives = []
     starlark = {}
@@ -101,7 +97,6 @@ def _dx_pins_impl(mctx):
                 type = archive_type,
                 urls = pin["urls"],
             )
-    hub_repo(name = "dx_pins_data", files = {"BUILD.bazel": "exports_files([\"pins.bzl\"])\n", "pins.bzl": _reexport()})
     archive_starlark(name = "dx_archive_starlark", archives = sorted(archives), roots = starlark)
     return mctx.extension_metadata(reproducible = True)
 
@@ -188,8 +183,6 @@ dx_quality = module_extension(
     implementation = _dx_quality_impl,
     doc = "Creates @dx_quality, whose bundles.bzl is made lazily from --repo_env=DX_QUALITY_SET; load it only through //core/quality:bundles.bzl.",
 )
-
-dx_quality_repo = _dx_quality_repo
 
 dx_prebuilt = _dx_prebuilt
 

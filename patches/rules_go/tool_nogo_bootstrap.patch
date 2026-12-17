@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/rules_go#2999
+Upstream: bazel-contrib/rules_go#4856
 --- a/go/private/nogo.bzl
 +++ b/go/private/nogo.bzl
 @@ -39,9 +39,11 @@

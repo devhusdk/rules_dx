@@ -229,6 +229,9 @@
           "container_structure_test"
         ]
       },
+      "aspect_rule_kinds": [
+        "oci_image_quality"
+      ],
       "aspects": {
         "lint": [
           "real_oci_image_lint_aspect"

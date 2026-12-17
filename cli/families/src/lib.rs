@@ -53,10 +53,11 @@ impl From<CoreTable> for Core {
                     ]
                     .concat(),
                 });
-                if let Some(file_extensions) = row.aspect_file_extensions {
+                if row.aspect_file_extensions.is_some() || !row.files.aspect_rule_kinds.is_empty() {
                     scoped.push(QualityFiles {
+                        aspect_rule_kinds: row.files.aspect_rule_kinds.clone(),
                         bzl: row.files.bzl.clone(),
-                        file_extensions,
+                        file_extensions: row.aspect_file_extensions.unwrap_or_default(),
                         aspects: row.files.aspects.clone(),
                         ..QualityFiles::default()
                     });
@@ -191,6 +192,7 @@ struct ManifestQuality {
 #[serde(default)]
 #[non_exhaustive]
 pub struct QualityFiles {
+    pub aspect_rule_kinds: Vec<String>,
     pub aspect_yaml_keys: Vec<String>,
     pub aspects: BTreeMap<String, Vec<String>>,
     pub bzl: String,
@@ -229,6 +231,11 @@ impl QualityFiles {
             .cloned()
             .chain(content)
             .chain(self.licenses.iter().map(|id| license_mark(id)))
+            .chain(
+                self.aspect_rule_kinds
+                    .iter()
+                    .map(|kind| rule_kind_mark(kind)),
+            )
             .collect();
         let mut all = vec![present];
         if !self.tools.is_empty() {
@@ -659,6 +666,25 @@ fn shipped_core() -> &'static Core {
 
 fn shipped_table() -> Option<Languages> {
     serde_json::from_str::<Languages>(LANGUAGES).ok()
+}
+
+#[inline]
+#[must_use]
+pub fn rule_kind_mark(kind: &str) -> String {
+    format!("rule:{kind}")
+}
+
+#[inline]
+#[must_use]
+pub fn rule_kind_marks() -> Vec<String> {
+    let mut marks: Vec<String> = core_scoped_quality()
+        .iter()
+        .flat_map(|row| &row.aspect_rule_kinds)
+        .map(|kind| rule_kind_mark(kind))
+        .collect();
+    marks.sort_unstable();
+    marks.dedup();
+    marks
 }
 
 #[inline]

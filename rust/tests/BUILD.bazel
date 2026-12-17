@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "except_on")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
@@ -116,6 +117,20 @@ rust_test(
     name = "unwind_test",
     size = "small",
     srcs = ["unwind_test.rs"],
+)
+
+rust_test(
+    name = "lcov_merger_env",
+    size = "small",
+    srcs = ["unwind_test.rs"],
+    env = {"LCOV_MERGER": "merger"},
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "lcov_merger_env_test",
+    expected_failure_substring = "env sets LCOV_MERGER",
+    target = ":lcov_merger_env",
 )
 
 rust_binary(

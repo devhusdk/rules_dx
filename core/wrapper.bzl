@@ -487,7 +487,7 @@ def dx_merge_run_environment(upstream_env, upstream_inherited, env, inherited):
     return struct(environment = merged, inherited_environment = names)
 
 def dx_run_environment(ctx, base_info):
-    """Returns RunEnvironmentInfo with base_info (or None) plus the forwarder's env and env_inherit."""
+    """Returns RunEnvironmentInfo with base_info (or None) plus the forwarder's env and env_inherit; fails when a test env sets LCOV_MERGER."""
     data = getattr(ctx.attr, "data", [])
     env = {
         key: ctx.expand_make_variables("env", ctx.expand_location(value, data), {})
@@ -499,6 +499,8 @@ def dx_run_environment(ctx, base_info):
         env,
         getattr(ctx.attr, "env_inherit", []),
     )
+    if hasattr(ctx.attr, "_lcov_merger") and "LCOV_MERGER" in out.environment:
+        fail("%s: env sets LCOV_MERGER, which replaces the LCOV merger path the coverage runner reads from the execroot; rename the variable" % ctx.label)
     return RunEnvironmentInfo(environment = out.environment, inherited_environment = out.inherited_environment)
 
 def _dx_with_run_environment(ctx, providers):

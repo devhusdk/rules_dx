@@ -434,6 +434,20 @@ starlark_test(
     subjects = [":exec_group_forwarder"],
 )
 
+cc_test(
+    name = "lcov_merger_env",
+    size = "small",
+    srcs = [":exec_group_forwarder_src"],
+    env = {"LCOV_MERGER": "merger"},
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "lcov_merger_env_test",
+    expected_failure_substring = "env sets LCOV_MERGER",
+    target = ":lcov_merger_env",
+)
+
 filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),

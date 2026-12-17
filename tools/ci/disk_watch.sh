@@ -85,7 +85,7 @@ watch() {
       trap '' TERM
       kill -TERM -- "-$1" 2> /dev/null || true
       if [[ ${#found[@]} -gt 0 ]]; then
-        du -xsh "${found[@]}" 2> /dev/null || true
+        timeout 30 du -xsh "${found[@]}" 2> /dev/null || true
       fi
       return
     fi

@@ -33,11 +33,20 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("outputs");
         let outputs = scratch.path();
         let outputs_text = outputs.display().to_string();
+        let profiles = dx_test_scratch::tempdir("profiles");
+        let profile = profiles
+            .path()
+            .join("bench-%p.profraw")
+            .display()
+            .to_string();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let bench = run(
             &program,
             &args,
-            &[("TEST_UNDECLARED_OUTPUTS_DIR", &outputs_text)],
+            &[
+                ("TEST_UNDECLARED_OUTPUTS_DIR", &outputs_text),
+                ("LLVM_PROFILE_FILE", &profile),
+            ],
         )
         .expect("bench command must execute");
         assert!(bench.status.success(), "bench failed: {}", bench.combined());

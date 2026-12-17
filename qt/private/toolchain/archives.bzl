@@ -238,6 +238,10 @@ def canonical_id_for(url):
     """Returns the stable cache identity for one download URL."""
     return "dx-qt-archive:" + url
 
+def license_text_canonical_id(text):
+    """Returns the cache identity of one LICENSE_TEXTS entry: its own canonical_id when set, else the Qt archive identity of its URL."""
+    return text.canonical_id or canonical_id_for(text.url)
+
 def closure_libraries(cell, closure, cells = CELLS):
     """Returns the sonames of one runtime closure a Qt library of one cell links against."""
     names = list(cells[cell].layout.icu_libraries) if closure == "core" else []
@@ -618,7 +622,7 @@ def _qt_cell_repo_impl(ctx):
         for key in sorted(LICENSE_TEXTS.keys()):
             if key.startswith("icu/") and len(layout.icu_libraries) == 0:
                 continue
-            fetch_pinned(ctx, urls = [LICENSE_TEXTS[key].url], download_as = "licenses/" + key, sha256 = LICENSE_TEXTS[key].sha256)
+            fetch_pinned(ctx, urls = [LICENSE_TEXTS[key].url], download_as = "licenses/" + key, sha256 = LICENSE_TEXTS[key].sha256, canonical_id = license_text_canonical_id(LICENSE_TEXTS[key]))
         if entry.runtime != None:
             _acquire_runtime(ctx, extractor, cells)
         if layout.os == "windows":

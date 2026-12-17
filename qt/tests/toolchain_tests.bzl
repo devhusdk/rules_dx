@@ -1,5 +1,6 @@
 """Qt SDK pin, request and generated BUILD coverage."""
 
+load("//cc/private/toolchain:pins.bzl", "GCC_RUNTIME_COPYING3")
 load("//core:host.bzl", "host_cell_of")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
@@ -14,6 +15,7 @@ load(
     "closure_libraries",
     "effective_cells",
     "hub_targets",
+    "license_text_canonical_id",
     "runtime_url_for",
     "target_module",
     "url_for",
@@ -26,6 +28,7 @@ load(
     "CELLS",
     "IDENTITIES",
     "LAYOUTS",
+    "LICENSE_TEXTS",
     "MODULES",
     "QT_LIBRARY_LICENSE",
     "QT_TOOL_LICENSE",
@@ -410,6 +413,11 @@ def _url_checks():
             "6.12.0-0-202609280346qtbase-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z",
         ),
         expect_equal("cache identity", canonical_id_for("https://x/y.7z"), "dx-qt-archive:https://x/y.7z"),
+        expect_equal(
+            "license text cache identities",
+            {key: license_text_canonical_id(text) for key, text in LICENSE_TEXTS.items()},
+            {key: GCC_RUNTIME_COPYING3["url"] if key == "qt/GPL-3.0-only.txt" else canonical_id_for(text.url) for key, text in LICENSE_TEXTS.items()},
+        ),
     ]
 
 def _request_checks():

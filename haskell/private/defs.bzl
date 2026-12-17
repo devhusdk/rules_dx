@@ -18,8 +18,6 @@ HASKELL_COMPATIBLE_WITH = _HASKELL_COMPATIBLE_WITH
 
 HaskellInfo = _HaskellInfo
 
-HaskellLibraryInfo = _HaskellLibraryInfo
-
 GMP = Label("@dx_haskell_toolchains//lib:gmp")
 
 _HASKELL = [("haskell", ["hs"])]

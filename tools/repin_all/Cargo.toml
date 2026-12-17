@@ -1,9 +1,0 @@
-[package]
-license = "Apache-2.0"
-name = "repin_all"
-version = "0.0.0"
-edition = "2024"
-
-[[bin]]
-name = "repin_all"
-path = "src/main.rs"

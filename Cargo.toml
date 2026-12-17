@@ -187,7 +187,6 @@ members = [
   "core/quality/tests/adapters",
   "java/tests",
   "rego/tests",
-  "tools/repin_all",
   "tools/docs/ruby",
   "tools/docs/ruby/extract",
   "tools/docs/rust/extract",

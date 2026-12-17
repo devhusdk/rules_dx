@@ -540,7 +540,6 @@ real_source_target(
         "hub_order_tests.bzl",
         "module_srcs.bzl",
         "nested_bazel.bzl",
-        "repos.bzl",
         "extensions.bzl",
         "action_input.bzl",
         "analysis_actions.bzl",

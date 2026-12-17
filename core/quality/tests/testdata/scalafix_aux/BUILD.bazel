@@ -1,4 +1,4 @@
-load("//core/quality:native_config.bzl", "scalafix_config")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family")
 load("//java:defs.bzl", "java_library")
 load("//rust:defs.bzl", "rust_test")
@@ -25,9 +25,10 @@ quality_family(
     visibility = ["//core/quality/tests/fixtures/consumer_policy:__pkg__"],
 )
 
-scalafix_config(
+dx_tool_config(
     name = "types",
     src = "types.scalafix.conf",
+    tool = "scalafix",
 )
 
 java_library(
@@ -45,9 +46,10 @@ scala_library(
     deps = [":api"],
 )
 
-scalafix_config(
+dx_tool_config(
     name = "unused",
     src = "unused.scalafix.conf",
+    tool = "scalafix",
 )
 
 scala_library(

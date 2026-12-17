@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:native_config.bzl", "ruff_config")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//python:defs.bzl", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
@@ -25,9 +25,10 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-ruff_config(
+dx_tool_config(
     name = "config",
     src = "config.toml",
+    tool = "ruff",
     visibility = ["//visibility:public"],
 )
 

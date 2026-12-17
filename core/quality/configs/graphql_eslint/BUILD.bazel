@@ -1,4 +1,4 @@
-load("//core/quality:native_config.bzl", "graphql_eslint_config")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files(
@@ -23,9 +23,10 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-graphql_eslint_config(
+dx_tool_config(
     name = "config",
     src = "config.json",
+    tool = "graphql_eslint",
     visibility = ["//visibility:public"],
 )
 

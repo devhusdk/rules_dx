@@ -1,4 +1,4 @@
-load("//core/quality:native_config.bzl", "govet_config")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//go:defs.bzl", "go_library")
 
 package(
@@ -33,9 +33,10 @@ go_library(
     tags = ["manual"],
 )
 
-govet_config(
+dx_tool_config(
     name = "excludes",
     src = "govet.json",
+    tool = "govet",
 )
 
 go_library(

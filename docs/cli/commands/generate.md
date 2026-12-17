@@ -168,7 +168,7 @@ Set directives as `# gazelle:<name> <value>` comments in a `BUILD` file. They ap
 | `dx_fixture_testonly true\|false` | Mark generated libraries under a `tests/`, `fixtures/` or `testdata/` directory `testonly`. Off by default. Inherited by child packages. |
 | `lang <languages>` | Must list `dx_dispatch`, for example `go,dx_dispatch`. |
 
-When `.dx/BUILD.bazel` from `dx generate` already has a `ruff_config` for the root ruff file, Gazelle writes no root `ruff_config` and no `aspect_hints` for it.
+When `.dx/BUILD.bazel` from `dx generate` already has a `dx_tool_config(tool = "ruff")` for the root ruff file, Gazelle writes no root `ruff_config` target and no `aspect_hints` for it.
 
 `dx_ignore_import` takes every language `dx generate` writes rules for, including schema languages such as `protobuf` and `avro`. An unknown language fails, and the error lists the accepted ones.
 

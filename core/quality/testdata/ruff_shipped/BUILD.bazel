@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:native_config.bzl", "ruff_config")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
@@ -16,9 +16,10 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-ruff_config(
+dx_tool_config(
     name = "ruff",
     src = "//core/quality/configs/ruff:config.toml",
+    tool = "ruff",
 )
 
 [

@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:native_config.bzl", "vale_config")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 _WRITE_GOOD_STYLE_FILES = [
@@ -38,11 +38,12 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-vale_config(
+dx_tool_config(
     name = "config",
     src = "config.ini",
     allow_generated = True,
     data = glob(["styles/**"]) + [":write_good_" + name for name in _WRITE_GOOD_STYLE_FILES],
+    tool = "vale",
     visibility = ["//visibility:public"],
 )
 

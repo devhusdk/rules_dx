@@ -1,9 +1,10 @@
-load("@rules_dx//core:defs.bzl", "ruff_config")
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
 
 # gazelle:resolve python pytest @pypi//pytest
 
-ruff_config(
+dx_tool_config(
     name = "ruff_config",
     src = "pyproject.toml",
+    tool = "ruff",
     visibility = ["//:__subpackages__"],
 )

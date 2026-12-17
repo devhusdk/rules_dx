@@ -1,6 +1,6 @@
 """The dart_config rule and the provider the Dart quality aspects read from it."""
 
-load("//core/quality:native_config.bzl", "native_config_attrs", "native_config_impl")
+load("//core/quality:native_config.bzl", "NATIVE_CONFIG_ATTRS", "native_config_impl")
 load("//dart/private:providers.bzl", "DartInfo")
 
 DartConfigInfo = provider(
@@ -13,7 +13,7 @@ DartConfigInfo = provider(
 )
 
 def _dart_config_impl(ctx):
-    result = native_config_impl(ctx)
+    result = native_config_impl(ctx, "dart")
     infos = [dep[DartInfo] for dep in ctx.attr.deps]
     return result + [DartConfigInfo(
         packages = depset(transitive = [i.transitive_packages for i in infos]),
@@ -24,7 +24,7 @@ def _dart_config_impl(ctx):
 dart_config = rule(
     implementation = _dart_config_impl,
     doc = "Native config file for dart, with the packages its include: lines name.",
-    attrs = native_config_attrs("dart") | {
+    attrs = NATIVE_CONFIG_ATTRS | {
         "deps": attr.label_list(
             doc = "Dart packages the config includes, for example @my_pub_deps//:lints.",
             providers = [DartInfo],

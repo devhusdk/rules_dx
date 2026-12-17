@@ -1,5 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:native_config.bzl", "staticcheck_config")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//go:defs.bzl", "go_library")
 
 package(
@@ -46,9 +46,10 @@ go_library(
     importpath = "rules_dx/go/tests/fixtures/staticcheck/initialisms",
 )
 
-staticcheck_config(
+dx_tool_config(
     name = "opt_in_config",
     src = "opt_in/staticcheck.conf",
+    tool = "staticcheck",
 )
 
 go_library(
@@ -59,9 +60,10 @@ go_library(
     tags = ["manual"],
 )
 
-staticcheck_config(
+dx_tool_config(
     name = "initialisms_config",
     src = "initialisms/staticcheck.conf",
+    tool = "staticcheck",
 )
 
 go_library(

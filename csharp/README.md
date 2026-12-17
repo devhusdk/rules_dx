@@ -64,7 +64,7 @@ runtime only. A finding that only some frameworks report ends with those
 frameworks, such as `[net8.0]`. When `target_frameworks` is a `select()`,
 only the framework it resolves to is analyzed.
 
-`roslyn` reads a `.globalconfig` bound with `roslyn_config`. Name it
+`roslyn` reads a `.globalconfig` bound with `dx_tool_config(tool = "roslyn")`. Name it
 `.globalconfig` and put it at the root: the C# Dev Kit picks it up by that
 name, so your editor and `dx` report the same findings. Start from
 `core/quality/configs/roslyn/config.globalconfig`.

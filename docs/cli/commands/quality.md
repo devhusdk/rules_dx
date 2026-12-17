@@ -242,7 +242,7 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 
 `clang_tidy` on MSVC toolchains runs in clang-cl mode and names flags it cannot model: `/Yc`, `/Yu`, `/clr`, `/ZW`.
 
-`clang_tidy` runs on the shipped config unless a `clang_tidy_config` is bound.
+`clang_tidy` runs on the shipped config unless a `dx_tool_config(tool = "clang_tidy")` is bound.
 
 `clang_tidy` drops warnings located in an external repository's header or a generated header under `bazel-out/`. A compile error in such a header still fails the check.
 
@@ -314,7 +314,7 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 
 `dart` takes its config from `core/quality/configs/dart/`. It turns on `strict-casts`, `strict-inference` and `strict-raw-types` and every lint of the pinned analyzer except incompatible pairs, `do_not_use_environment`, `one_member_abstracts` and the Flutter-codebase rules `diagnostic_describe_all_properties` and `flutter_style_todos`.
 
-`spotbugs` runs at max effort, and the shipped filter XML sets the confidence threshold. A bound `spotbugs_config` is used as an `-exclude` filter with `-low`, so it exposes every low-confidence finding.
+`spotbugs` runs at max effort, and the shipped filter XML sets the confidence threshold. A bound `dx_tool_config(tool = "spotbugs")` is used as an `-exclude` filter with `-low`, so it exposes every low-confidence finding.
 
 `credo` takes its config from `core/quality/configs/credo/`. It runs Credo in strict mode with the warning, refactor, readability and design checks, including `IoInspect`, `Dbg`, `IoPuts`, `UnsafeToAtom`, `UnsafeExec`, `MixEnv`, `LeakyEnvironment`, `Specs`, `ImplTrue`, `WithCustomTaggedTuple`, `SkipTestWithoutComment`, `TagTODO`, `TagFIXME` and `UnusedVariableNames`.
 
@@ -554,6 +554,6 @@ trivy config and terraform typecheck read a Terraform file (`.tf` or `.tf.json`)
 
 Edit the tool's own root file. Where the Base column of the [tool table](../../quality-configs.md#native-files) says `extends`, the file extends the dx base, so your edit is the only thing you keep. Where it says `override copy`, the root file is a copy of the base, and you edit the copy.
 
-rules_dx ships one strict config per tool. To change it, point the tool at your own config: edit the tool's root file, bind `clang_tidy_config`, or set `--@rules_dx//config:config_<tool>` to a `<tool>_config` target. The flag applies when your policy uses the default shipped bases or extends the default policy. A hand-written `workspace_policy` without `shipped_bases` ignores it. [Quality configs](../../quality-configs.md) lists each shipped config.
+rules_dx ships one strict config per tool. To change it, point the tool at your own config: edit the tool's root file, bind a `dx_tool_config`, or set `--@rules_dx//config:config_<tool>` to a `dx_tool_config` target of that tool. The flag applies when your policy uses the default shipped bases or extends the default policy. A hand-written `workspace_policy` without `shipped_bases` ignores it. [Quality configs](../../quality-configs.md) lists each shipped config.
 
 Formatters run on their tool defaults. dx ships no style for them, and `dx init` writes no formatter file.

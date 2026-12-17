@@ -46,7 +46,7 @@ function Assert-FormatterSettings([string]$Settings) {
         $named = @($rules.Keys | Where-Object { $FormatterRules -contains [string]$_ })
     }
     if ($named.Count -eq 0) {
-        throw "$Settings configures no formatter rule; add one of $($FormatterRules -join ', ') under Rules with Enable = `$true, or unbind psscriptanalyzer_config to format with the CodeFormatting preset"
+        throw "$Settings configures no formatter rule; add one of $($FormatterRules -join ', ') under Rules with Enable = `$true, or unbind its dx_tool_config to format with the CodeFormatting preset"
     }
 }
 

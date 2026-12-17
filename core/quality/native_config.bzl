@@ -12,9 +12,8 @@ visibility(["//..."])
 DxNativeConfigInfo = _DxNativeConfigInfo
 DxClangTidyProfileInfo = _DxClangTidyProfileInfo
 
-def native_config_impl(ctx):
-    """Checks one native config target and returns its files and DxNativeConfigInfo."""
-    tool_id = ctx.attr._tool_id
+def native_config_impl(ctx, tool_id):
+    """Checks one native config target of tool_id and returns its files and DxNativeConfigInfo."""
     config = ctx.file.src
     config_path = config.path if config else ""
     config_is_source = config.is_source if config else False
@@ -32,34 +31,36 @@ def native_config_impl(ctx):
         ),
     ]
 
-def native_config_attrs(tool_id):
-    """Returns the attrs native_config_impl reads, for a config rule of tool_id."""
-    return {
-        "allow_generated": attr.bool(
-            doc = "Accepts generated config and data files, not only checked-in sources.",
-            default = False,
-        ),
-        "data": attr.label_list(
-            doc = "Extra files the tool reads alongside its config.",
-            allow_files = True,
-            default = [],
-        ),
-        "src": attr.label(
-            doc = "Config file the tool reads, normally a checked-in source.",
-            allow_single_file = True,
+NATIVE_CONFIG_ATTRS = {
+    "allow_generated": attr.bool(
+        doc = "Accepts generated config and data files, not only checked-in sources.",
+        default = False,
+    ),
+    "data": attr.label_list(
+        doc = "Extra files the tool reads alongside its config.",
+        allow_files = True,
+        default = [],
+    ),
+    "src": attr.label(
+        doc = "Config file the tool reads, normally a checked-in source.",
+        allow_single_file = True,
+        mandatory = True,
+    ),
+}
+
+def _dx_tool_config_impl(ctx):
+    return native_config_impl(ctx, ctx.attr.tool)
+
+dx_tool_config = rule(
+    implementation = _dx_tool_config_impl,
+    doc = "Native config file for the tool its tool attr names; that tool's tool() row sets the suffixes src may end in.",
+    attrs = NATIVE_CONFIG_ATTRS | {
+        "tool": attr.string(
+            doc = "Tool ID the config is for, such as ruff or eslint.",
             mandatory = True,
         ),
-        "_tool_id": attr.string(
-            default = tool_id,
-        ),
-    }
-
-def _make_native_config_rule(tool_id):
-    return rule(
-        implementation = native_config_impl,
-        doc = "Native config file for " + tool_id + ".",
-        attrs = native_config_attrs(tool_id),
-    )
+    },
+)
 
 def _clang_tidy_profile_impl(ctx):
     return [
@@ -75,133 +76,3 @@ clang_tidy_profile = rule(
         "src": attr.label(doc = "clang-tidy config file.", allow_single_file = [".clang-tidy"], mandatory = True),
     },
 )
-
-dart_config = _make_native_config_rule("dart")
-
-buildifier_config = _make_native_config_rule("buildifier")
-
-stylua_config = _make_native_config_rule("stylua")
-
-selene_config = _make_native_config_rule("selene")
-
-taplo_config = _make_native_config_rule("taplo")
-
-tombi_config = _make_native_config_rule("tombi")
-
-latexindent_config = _make_native_config_rule("latexindent")
-
-vale_config = _make_native_config_rule("vale")
-
-rustfmt_config = _make_native_config_rule("rustfmt")
-
-ruff_config = _make_native_config_rule("ruff")
-
-ty_config = _make_native_config_rule("ty")
-
-biome_config = _make_native_config_rule("biome")
-
-eslint_config = _make_native_config_rule("eslint")
-
-scalafmt_config = _make_native_config_rule("scalafmt")
-
-scalafix_config = _make_native_config_rule("scalafix")
-
-sqlfluff_config = _make_native_config_rule("sqlfluff")
-
-csharpier_config = _make_native_config_rule("csharpier")
-
-clang_format_config = _make_native_config_rule("clang_format")
-
-clang_tidy_config = _make_native_config_rule("clang_tidy")
-
-roslyn_config = _make_native_config_rule("roslyn")
-
-staticcheck_config = _make_native_config_rule("staticcheck")
-
-errcheck_config = _make_native_config_rule("errcheck")
-
-govet_config = _make_native_config_rule("govet")
-
-fsharplint_config = _make_native_config_rule("fsharplint")
-
-pmd_config = _make_native_config_rule("pmd")
-
-spotbugs_config = _make_native_config_rule("spotbugs")
-
-buf_config = _make_native_config_rule("buf")
-
-qmlformat_config = _make_native_config_rule("qmlformat")
-
-qmllint_config = _make_native_config_rule("qmllint")
-
-prettier_config = _make_native_config_rule("prettier")
-
-stylelint_config = _make_native_config_rule("stylelint")
-
-gplint_config = _make_native_config_rule("gplint")
-
-graphql_eslint_config = _make_native_config_rule("graphql_eslint")
-
-redocly_config = _make_native_config_rule("redocly")
-
-markdown_check_config = _make_native_config_rule("markdown_check")
-remark_config = _make_native_config_rule("remark")
-
-psscriptanalyzer_config = _make_native_config_rule("psscriptanalyzer")
-
-djlint_config = _make_native_config_rule("djlint")
-
-yamlfmt_config = _make_native_config_rule("yamlfmt")
-
-shellcheck_config = _make_native_config_rule("shellcheck")
-
-yamllint_config = _make_native_config_rule("yamllint")
-
-ansible_lint_config = _make_native_config_rule("ansible_lint")
-
-bicep_config = _make_native_config_rule("bicep")
-
-cfn_lint_config = _make_native_config_rule("cfn_lint")
-
-hadolint_config = _make_native_config_rule("hadolint")
-hlint_config = _make_native_config_rule("hlint")
-julialint_config = _make_native_config_rule("julialint")
-regal_config = _make_native_config_rule("regal")
-checkmake_config = _make_native_config_rule("checkmake")
-gersemi_config = _make_native_config_rule("gersemi")
-cmakelint_config = _make_native_config_rule("cmakelint")
-docstrfmt_config = _make_native_config_rule("docstrfmt")
-dscanner_config = _make_native_config_rule("dscanner")
-mbake_config = _make_native_config_rule("mbake")
-tflint_config = _make_native_config_rule("tflint")
-trivy_config_config = _make_native_config_rule("trivy_config")
-zizmor_config = _make_native_config_rule("zizmor")
-fortitude_config = _make_native_config_rule("fortitude")
-swift_format_config = _make_native_config_rule("swift_format")
-swift_lint_config = _make_native_config_rule("swift_lint")
-credo_config = _make_native_config_rule("credo")
-detekt_config = _make_native_config_rule("detekt")
-
-elvis_config = _make_native_config_rule("elvis")
-
-luals_config = _make_native_config_rule("luals")
-
-perlcritic_config = _make_native_config_rule("perlcritic")
-
-perltidy_config = _make_native_config_rule("perltidy")
-
-shfmt_config = _make_native_config_rule("shfmt")
-
-mix_format_config = _make_native_config_rule("mix_format")
-
-lychee_config = _make_native_config_rule("lychee")
-
-typos_config = _make_native_config_rule("typos")
-
-pydoclint_config = _make_native_config_rule("pydoclint")
-
-phpcs_config = _make_native_config_rule("phpcs")
-
-phpstan_config = _make_native_config_rule("phpstan")
-
-rubocop_config = _make_native_config_rule("rubocop")

@@ -428,7 +428,7 @@ fn a_toolchain_reading_the_setting_selects_the_users_of_its_type() {
         graph_with_kinds(&[
             (
                 "//.dx:typos",
-                "typos_config",
+                "dx_tool_config",
                 &["//.dx:config/typos/base.toml"],
             ),
             ("//.dx:policy", "dx_generated_policy", &["//.dx:typos"]),

@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//api_spec:defs.bzl", "api_spec_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:native_config.bzl", "clang_tidy_config", "eslint_config", "rubocop_config", "ruff_config")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//kubernetes:defs.bzl", "kubernetes_schemas")
@@ -370,14 +370,16 @@ workspace_policy(
     families = [":clang_tidy_cc_family"],
 )
 
-eslint_config(
+dx_tool_config(
     name = "consumer_eslint_config",
     src = "eslint.config.js",
+    tool = "eslint",
 )
 
-clang_tidy_config(
+dx_tool_config(
     name = "consumer_clang_tidy_config",
     src = ".clang-tidy",
+    tool = "clang_tidy",
 )
 
 real_source_target(
@@ -983,19 +985,22 @@ quality_family(
     typecheck = ["nope"],
 )
 
-rubocop_config(
+dx_tool_config(
     name = "policy_rubocop_config",
     src = "rubocop.yml",
+    tool = "rubocop",
 )
 
-ruff_config(
+dx_tool_config(
     name = "policy_ruff_config",
     src = "ruff.toml",
+    tool = "ruff",
 )
 
-ruff_config(
+dx_tool_config(
     name = "target_ruff_config",
     src = "override/ruff.toml",
+    tool = "ruff",
 )
 
 workspace_policy(

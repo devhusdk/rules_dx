@@ -48,7 +48,7 @@ bicep_library(
 
 failure_test(
     name = "config_in_data_fails",
-    expected_failure_substring = "bind it with bicep_config",
+    expected_failure_substring = 'bind it with dx_tool_config(tool = "bicep")',
     target = ":config_in_data",
 )
 

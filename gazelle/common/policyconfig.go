@@ -2,13 +2,15 @@ package common
 
 import (
 	"path/filepath"
-	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
 
-const ownedConfigsKey = "dx_owned_configs"
+const (
+	ownedConfigsKey = "dx_owned_configs"
+	ToolConfigKind  = "dx_tool_config"
+)
 
 type ownedConfigs map[string]string
 
@@ -30,8 +32,8 @@ func InitOwnedConfigs(repoRoot string) map[string]string {
 	}
 	owned := map[string]string{}
 	for _, r := range f.Rules {
-		tool, ok := strings.CutSuffix(r.Kind(), "_config")
-		if !ok || tool == "" {
+		tool := r.AttrString("tool")
+		if r.Kind() != ToolConfigKind || tool == "" {
 			continue
 		}
 		if src := r.AttrString("src"); src != "" {

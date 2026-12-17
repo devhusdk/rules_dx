@@ -193,12 +193,12 @@ The [config reference](../docs/cli/commands/config.md#dxtoml) covers
 ### Format with StyLua
 
 StyLua never reads a `stylua.toml` or `.editorconfig` next to the sources.
-Bind a `stylua_config` to set indent width or quote style.
+Bind a `dx_tool_config(tool = "stylua")` to set indent width or quote style.
 
 ### Lint with selene
 
 rules_dx builds `selene` 0.32.0 from source with the Lua 5.2 to 5.5 parsers.
-The default config uses `std = "lua53+lua54"`. Bind a `selene_config` to
+The default config uses `std = "lua53+lua54"`. Bind a `dx_tool_config(tool = "selene")` to
 change lints or the standard library. selene has no autofix.
 
 ### Type check with LuaLS
@@ -208,7 +208,7 @@ Linux x86_64 only.
 
 - Modules of `deps` are staged as a library and never reported. Only the
   target's own sources are.
-- Bind a `luals_config`, a plain `.luarc.json` (never `.jsonc`), to set
+- Bind a `dx_tool_config(tool = "luals")`, a plain `.luarc.json` (never `.jsonc`), to set
   globals or diagnostics.
 - dx always sets the runtime version, the library, `libraryFiles` and the
   output paths.

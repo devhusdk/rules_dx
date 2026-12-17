@@ -672,6 +672,71 @@ fn a_repo_rule_that_reads_an_env_var_selects_its_dependents_once_the_value_chang
     );
 }
 
+#[test]
+fn an_unreadable_repo_the_build_fetched_still_answers_for_the_env_it_read() {
+    let output_base = dx_test_scratch::tempdir("dx-cli-fetched-opaque-env-");
+    write(
+        output_base.path(),
+        "external/@+cc+repo.marker",
+        "abc\nENV:DX_TEST_CC gcc\n",
+    )
+    .unwrap();
+    let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+    let dir = repo();
+    let root = dir.path();
+    let repos = format!(
+        "{BAZEL_TOOLS}\n{}\n{}",
+        r#"{"canonicalName":"+cc+repo","repoRuleName":"cc_autoconf","attribute":[]}"#,
+        r#"{"canonicalName":"+odd+repo","repoRuleName":"odd_autoconf","attribute":[]}"#
+    );
+    let graph = rules_graph(&[
+        json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
+        json!({"name": "//a:cc", "ruleInput": ["@@+cc+repo//:cc"]}),
+        json!({"name": "//a:odd", "ruleInput": ["@@+odd+repo//:odd"]}),
+    ]);
+    let run = |odd: &str| {
+        let git = GitRunner::with_repos(&[&graph, &graph, &graph], &repos, &repos);
+        let housed = Housed {
+            inner: &git,
+            output_base: Some(output_base.path()),
+        };
+        let env = [("DX_TEST_CC", "gcc"), ("DX_TEST_ODD", odd)];
+        let runner = Enved {
+            inner: &housed,
+            env: &env,
+        };
+        let cached = PersistentGraphQuery::new(&runner);
+        let (plan, pending) =
+            resolve_plan(&invocation, root, &cached, &mut Vec::new(), false).expect("plan");
+        save_baseline(
+            0,
+            after_build(pending, &invocation, root, &cached),
+            &RunRecord::default(),
+            &mut Vec::new(),
+        );
+        plan.json(Command::Test)
+    };
+    let _whole = run("a");
+    write(
+        output_base.path(),
+        "external/@+odd+repo.marker",
+        "abc\nNEVER_SEEN:x 1\nENV:DX_TEST_ODD a\n",
+    )
+    .unwrap();
+    let _fetched = run("a");
+    let changed = run("b");
+    let widened = changed["widened"].as_array().expect("widened");
+    assert!(
+        widened.iter().any(|entry| {
+            entry["reason"] == "changed external repos"
+                && entry["repos"]
+                    .as_array()
+                    .is_some_and(|repos| repos.contains(&json!("@@+odd+repo")))
+        }),
+        "{changed}"
+    );
+}
+
 #[derive(Clone, Copy)]
 enum Ending {
     Saved,

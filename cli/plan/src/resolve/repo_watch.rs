@@ -236,7 +236,6 @@ impl Watches {
                     let _home = homes.insert(name.clone(), home);
                 } else {
                     let cached = if target.exists() {
-                        live = true;
                         recorded_inputs(&target).map(|recorded| vec![(target, recorded)])
                     } else {
                         Some(siblings(&target))
@@ -428,6 +427,12 @@ impl Watches {
         for repo in &self.table.opaque {
             if !kept.live.contains(repo) {
                 let _opaque = kept.opaque.insert(repo.clone());
+            }
+            if let Some(names) = self.table.env.get(repo) {
+                kept.env
+                    .entry(repo.clone())
+                    .or_default()
+                    .extend(names.iter().cloned());
             }
         }
         Ok(kept)
@@ -1434,6 +1439,25 @@ mod tests {
             );
         }
         assert!(!lines.contains(&format!("watch {MAVEN} {OPAQUE}")));
+    }
+
+    #[test]
+    fn a_cache_entry_without_recorded_inputs_reads_every_path() {
+        const UNRECORDED: &str = "+remote+unrecorded";
+        let workspace = dx_test_scratch::tempdir("dx-repo-watch-unrecorded-");
+        let scratch = output_base(workspace.path());
+        let entry = scratch.path().join("cache/repos/v1/contents/cd/9999");
+        write(&entry, "BUILD.bazel", "").unwrap();
+        link_dir(&entry, &scratch.path().join("external").join(UNRECORDED)).unwrap();
+        let watches = Watches::read(scratch.path(), workspace.path());
+        assert!(!watches.holds(UNRECORDED));
+        assert!(
+            watches
+                .watchers([("docs/guide.md", false)])
+                .contains(UNRECORDED)
+        );
+        let table = watches.fetched().unwrap();
+        assert!(table.opaque.contains(UNRECORDED) && !table.live.contains(UNRECORDED));
     }
 
     #[test]

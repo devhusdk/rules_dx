@@ -6,7 +6,7 @@ use super::repo_digest::{RepoDigests, repo_digests};
 use super::workspace_inputs::ModuleInputCache;
 use crate::resolve::client_env::ClientEnv;
 use crate::resolve::wrapper_probe::probe_wrapper;
-use crate::resolve::{FakeQuery, NeverQuery, QueryResult, QueryRunner, RuleDigests};
+use crate::resolve::{FakeQuery, NeverQuery, QueryResult, QueryRunner, RuleDigests, WatchTable};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::Cell;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -208,7 +208,16 @@ fn a_changed_client_env_asks_bazel_for_the_module_state_again() {
     };
     let inputs = ModuleInputCache::new(root);
     let state = |runner: &dyn QueryRunner, previous: Option<&Baseline>, mode: &str| {
-        baseline::head_state(root, runner, &[], previous, &inputs, &env(mode)).expect("state")
+        baseline::head_state(
+            root,
+            runner,
+            &[],
+            previous,
+            &inputs,
+            RcScope::default(),
+            &env(mode),
+        )
+        .expect("state")
     };
     let base = state(&answers("one"), None, "one");
     let same = state(&NeverQuery, Some(&base), "one");
@@ -930,12 +939,17 @@ fn a_preset_edit_runs_everything_only_when_it_can_change_what_the_run_computes()
             ..state(&[(HUB, "1")])
         };
         let saved = RcScope::new(options, saved_with);
-        let base = baseline::head_state(root, &NeverQuery, &[], Some(&seed), &inputs, saved)
-            .expect("base");
+        let host = ClientEnv::host();
+        let base = Baseline {
+            fetched: Some(WatchTable::default()),
+            ..baseline::head_state(root, &NeverQuery, &[], Some(&seed), &inputs, saved, &host)
+                .expect("base")
+        };
         write(root, ".dx/bazelrc", &format!("{preset}{added}")).unwrap();
         let run = RcScope::new(options, run_with);
-        let head = baseline::head_state(root, &NeverQuery, &[], Some(&base), &inputs, run)
-            .expect("head");
+        let head =
+            baseline::head_state(root, &NeverQuery, &[], Some(&base), &inputs, run, &host)
+                .expect("head");
         let comparison = compare(&base, &head, root);
         assert_eq!(comparison.full_run, strings(full_run), "{name}");
         if !full_run.is_empty() {

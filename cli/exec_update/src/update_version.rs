@@ -280,7 +280,8 @@ fn build_request(
         }
         Err(exit) => return Err(exit),
     };
-    let lazy_fetch = |url: &str| super::update_outdated::registry_fetch().get(url);
+    let head = invocation.bazel_head();
+    let lazy_fetch = |url: &str| super::update_outdated::registry_fetch(workspace, &head).get(url);
     let request_3 = match resolve_gha_tag_request(
         &request,
         edit_commit_json,
@@ -292,7 +293,8 @@ fn build_request(
             return Err(report_dx_error(invocation.output, out, err, code, &error));
         }
     };
-    let request_inner = match resolve_pins_request(&request_3, workspace, invocation.offline) {
+    let request_inner = match resolve_pins_request(&request_3, workspace, &head, invocation.offline)
+    {
         Ok(request_next) => request_next,
         Err((code, error)) => {
             return Err(report_dx_error(invocation.output, out, err, code, &error));
@@ -544,6 +546,7 @@ fn plan_widens(
 fn resolve_pins_request(
     request: &UpdateRequest,
     workspace: &Path,
+    head: &dx_process::BazelHead,
     offline: bool,
 ) -> Result<UpdateRequest, (&'static str, DxError)> {
     let WidenVersion::Release(version) = request.version() else {
@@ -574,7 +577,7 @@ fn resolve_pins_request(
     let text = workspace::resolve_in_workspace(workspace, path)
         .and_then(fs::read_to_string)
         .map_err(|error| failed(ErrorKind::Failure, format!("cannot read {path}: {error}")))?;
-    let fetch = super::update_outdated::registry_fetch();
+    let fetch = super::update_outdated::registry_fetch(workspace, head);
     let archive = pins::split(request.package()).1;
     let rewritten = pins::rewrite(&text, archive, version, &|url| fetch.download_sha256(url))
         .map_err(|error| failed(error.kind(), format!("{error} (nothing widened)")))?;

@@ -333,7 +333,7 @@ use std::path::{Path, PathBuf};
 use globset::{Glob, GlobSetBuilder};
 
 use dx_error::stdio;
-pub use http::{DOWNLOADER_CONFIG_ENV, HttpFetch};
+pub use http::HttpFetch;
 pub use model::{Archive, Lock, Package, Resolution, SCHEMA};
 pub use scratch::{RESOLVER_TIMEOUT, Scratch};
 use std::fs;

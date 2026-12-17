@@ -1,12 +1,8 @@
-use dx_http::{Client, Rewrites, Settings};
+use dx_http::{Client, Settings};
 
 use crate::{Download, Error, Fetch};
-use std::env;
-use std::path::Path;
 
 const BODY_LIMIT: u64 = 1 << 30u32;
-
-pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
 
 #[derive(Debug)]
 pub struct HttpFetch(Result<Client, Error>);
@@ -26,11 +22,7 @@ impl HttpFetch {
     #[must_use]
     #[inline]
     pub fn new() -> Self {
-        let config = env::var_os(DOWNLOADER_CONFIG_ENV).filter(|value| !value.is_empty());
-        Self(with_config(
-            Client::new(settings()),
-            config.as_deref().map(Path::new),
-        ))
+        Self(Client::for_downloads(Settings::default(), None).map_err(lock_error))
     }
 }
 
@@ -57,26 +49,6 @@ impl Fetch for HttpFetch {
     }
 }
 
-fn settings() -> Settings {
-    Settings {
-        https_only: true,
-        user_agent: "rules_dx".to_owned(),
-        ..Settings::default()
-    }
-}
-
-fn with_config(
-    built: Result<Client, dx_http::Error>,
-    config: Option<&Path>,
-) -> Result<Client, Error> {
-    let client = built.map_err(lock_error)?;
-    let Some(path) = config else {
-        return Ok(client);
-    };
-    let rewrites = Rewrites::load(path).map_err(lock_error)?;
-    Ok(client.with_rewrites(rewrites))
-}
-
 fn lock_error(error: dx_http::Error) -> Error {
     match error {
         dx_http::Error::Status { code, .. } => Error::new(format!("HTTP {code}")),
@@ -96,6 +68,7 @@ mod tests {
     use super::*;
     use core::time::Duration;
     use std::fs;
+    use std::path::Path;
     use std::thread;
 
     fn serve(responses: &[(&'static str, &'static str)]) -> String {
@@ -122,13 +95,20 @@ mod tests {
         format!("http://127.0.0.1:{port}/archive")
     }
 
-    fn plain() -> HttpFetch {
-        let settings = Settings {
+    fn plain_settings() -> Settings {
+        Settings {
             https_only: false,
             first_backoff: Duration::from_millis(10),
-            ..settings()
-        };
-        HttpFetch(Client::with_env(settings, |_| None).map_err(lock_error))
+            ..Settings::default()
+        }
+    }
+
+    fn with_config(settings: Settings, config: &Path) -> HttpFetch {
+        HttpFetch(Client::downloads_with(settings, Some(config), |_| None).map_err(lock_error))
+    }
+
+    fn plain() -> HttpFetch {
+        HttpFetch(Client::downloads_with(plain_settings(), None, |_| None).map_err(lock_error))
     }
 
     #[test]
@@ -159,15 +139,7 @@ mod tests {
         let dir = dx_test_scratch::tempdir("dx-lock-");
         let path = dir.path().join("downloader.cfg");
         fs::write(&path, text).expect("config");
-        let settings = Settings {
-            https_only: false,
-            first_backoff: Duration::from_millis(10),
-            ..settings()
-        };
-        HttpFetch(with_config(
-            Client::with_env(settings, |_| None),
-            Some(&path),
-        ))
+        with_config(plain_settings(), &path)
     }
 
     #[test]
@@ -197,10 +169,10 @@ mod tests {
 
     #[test]
     fn an_unreadable_config_fails_each_download() {
-        let fetch = HttpFetch(with_config(
-            Client::with_env(settings(), |_| None),
-            Some(Path::new("/nonexistent/downloader.cfg")),
-        ));
+        let fetch = with_config(
+            Settings::default(),
+            Path::new("/nonexistent/downloader.cfg"),
+        );
         let error = fetch
             .bytes("https://upstream.invalid/a")
             .expect_err("config");

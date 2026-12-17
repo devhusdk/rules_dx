@@ -2,7 +2,7 @@ use crate::patch_drop;
 use crate::test_env;
 use crate::test_env::Released;
 use crate::test_env::TestEnv;
-use crate::update_outdated::DirFetch;
+use crate::update_outdated::tests::DirFetch;
 use crate::update_pr::Advisories;
 use crate::update_pr::pull_request::apply_updates;
 use crate::update_pr::report::emit;

@@ -21,6 +21,7 @@ cc_toolchain_identity_subject(
     name = "custom_gcc_subject",
     compiler = "gcc",
     extra_toolchains = ["//cc/tests/fixtures/custom_gcc:custom_gcc_x86_64"],
+    target_compatible_with = _LINUX_X86_64,
 )
 
 custom_gcc_identity_test(

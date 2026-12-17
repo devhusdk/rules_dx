@@ -239,8 +239,8 @@ on disk, so 80 GB of contents fill about 85 GiB. It also sets
 `--repo_contents_cache_gc_idle_delay=2m` and
 `--experimental_repository_cache_gc_idle_delay=2m`, so both caches are
 collected once the server has idled for 2 minutes. The size limit keeps
-repository contents cache entries used in the last 3 hours
-(`--repo_contents_cache_gc_keep_recent=3h`), and while the disk has less than
+repository contents cache entries used in the last 30 minutes
+(`--repo_contents_cache_gc_keep_recent=30m`), and while the disk has less than
 50 GB free, Bazel deletes the least recently used entries, recent ones
 included (`--repo_contents_cache_gc_min_free_space=50G`). Under
 `--config=ci`, both are off. With

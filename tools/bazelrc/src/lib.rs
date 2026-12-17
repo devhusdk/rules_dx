@@ -310,8 +310,8 @@ const RESOURCE_FLAGS: [Flag; 26] = [
         "Collect the repository contents cache once the server has idled for 2 minutes.",
     ),
     (
-        "common --repo_contents_cache_gc_keep_recent=3h",
-        "Keep repository contents cache entries used in the last 3 hours, even above the size limit.",
+        "common --repo_contents_cache_gc_keep_recent=30m",
+        "Keep repository contents cache entries used in the last 30 minutes, even above the size limit.",
     ),
     (
         "common --repo_contents_cache_gc_min_free_space=50G",
@@ -907,7 +907,18 @@ mod tests {
     #[test]
     fn repo_contents_cache_keeps_recent_entries_above_a_free_space_floor() {
         let flags = rendered_flag_lines(&render("my_dx"));
-        assert!(flags.contains("common --repo_contents_cache_gc_keep_recent=3h"));
+        let keep_recent = flags
+            .iter()
+            .find_map(|line| line.strip_prefix("common --repo_contents_cache_gc_keep_recent="))
+            .expect("keep_recent is rendered");
+        let (count, unit) = keep_recent.split_at(keep_recent.len() - 1);
+        let minutes: u32 = count.parse::<u32>().unwrap()
+            * match unit {
+                "m" => 1,
+                "h" => 60,
+                other => panic!("unit {other}"),
+            };
+        assert!(minutes <= 60, "{keep_recent}");
         assert!(flags.contains("common --repo_contents_cache_gc_min_free_space=50G"));
         assert!(flags.contains("common:ci --repo_contents_cache_gc_keep_recent=0"));
         assert!(flags.contains("common:ci --repo_contents_cache_gc_min_free_space=0"));

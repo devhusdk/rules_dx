@@ -209,6 +209,7 @@ rust_test(
         "src/resolve/classify.rs",
         "src/resolve/codegen_expand.rs",
         "src/resolve/config_scope.rs",
+        "src/resolve/config_scope_tests.rs",
         "src/resolve/consumer_fixtures.rs",
         "src/resolve/entry.rs",
         "src/resolve/exclude.rs",

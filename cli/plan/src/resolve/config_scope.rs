@@ -1,9 +1,11 @@
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_path::state::SCOPED_SOURCES;
 use dx_process::SettinglessVerb;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::classify::normalize_rel;
 use super::graph_cache::GraphCache;
@@ -15,6 +17,13 @@ use core::slice;
 const EVERYTHING: &str = "//...";
 
 const SOURCES_LABEL: &str = "scoped sources";
+
+const TABLE_LABEL: &str = "scoped sources of each target";
+
+const WILDCARDS: [&str; 3] = ["all", "*", "all-targets"];
+
+static TABLES: LazyLock<Mutex<HashMap<PathBuf, (String, SourceTable)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 const FORWARDING_CLASSES: [&str; 3] = ["alias", "filegroup", "genrule"];
 
@@ -98,23 +107,133 @@ pub fn with_source_labels(
     if scopes.is_empty() || scopes.iter().any(|scope| scope == EVERYTHING) {
         return Ok(scopes.to_vec());
     }
-    let mut key = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
-    key.push(format!("{SOURCES_LABEL}: set({})", quote_set(scopes)));
-    let cache = GraphCache::new(workspace, SCOPED_SOURCES, &key);
-    let sources = if let Some(stdout) = cache.read() {
-        parse_owners(&stdout, SOURCES_LABEL)?
-    } else {
-        let (sources, complete) = scoped_sources(scopes, workspace, runner, startup_options)?;
-        if complete {
-            cache.write(sources.join("\n").as_bytes());
+    let unique: BTreeSet<String> = scopes.iter().cloned().collect();
+    let (targets, patterns): (Vec<String>, Vec<String>) = unique
+        .iter()
+        .cloned()
+        .partition(|scope| names_one_target(scope));
+    let memo = Memo::open(workspace, startup_options);
+    let mut widened = unique;
+    if !patterns.is_empty() {
+        let group = patterns.join("\n");
+        if let Some(sources) = memo.pattern(&group) {
+            widened.extend(sources);
+        } else {
+            let found = scoped_sources(&patterns, workspace, runner, startup_options)?;
+            widened.extend(found.sources());
+            memo.record(Some(group), found);
         }
-        sources
-    };
-    let mut widened = scopes.to_vec();
-    widened.extend(sources);
-    widened.sort();
-    widened.dedup();
-    Ok(widened)
+    }
+    let missing = memo.targets(&targets, &mut widened);
+    if !missing.is_empty() {
+        let found = scoped_sources(&missing, workspace, runner, startup_options)?;
+        widened.extend(found.sources());
+        memo.record(None, found);
+    }
+    Ok(widened.into_iter().collect())
+}
+
+fn names_one_target(scope: &str) -> bool {
+    scope.strip_prefix("//").is_some_and(|label| {
+        label
+            .rsplit_once(':')
+            .is_some_and(|(package, name)| !package.ends_with("...") && !WILDCARDS.contains(&name))
+    })
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+struct SourceTable {
+    patterns: BTreeMap<String, BTreeSet<String>>,
+    targets: BTreeMap<String, BTreeSet<String>>,
+}
+
+struct Memo<'scope> {
+    cache: GraphCache,
+    startup_options: &'scope [String],
+    workspace: &'scope Path,
+}
+
+impl<'scope> Memo<'scope> {
+    fn open(workspace: &'scope Path, startup_options: &'scope [String]) -> Self {
+        Self {
+            cache: table_cache(workspace, startup_options),
+            startup_options,
+            workspace,
+        }
+    }
+
+    fn with_table<R>(&self, read: impl FnOnce(&mut SourceTable) -> R) -> Option<R> {
+        let key = self.cache.key()?;
+        let mut tables = TABLES.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = tables
+            .entry(self.workspace.to_path_buf())
+            .or_insert_with(|| (String::new(), SourceTable::default()));
+        if held.0 != key {
+            let stored = self
+                .cache
+                .read()
+                .and_then(|body| serde_json::from_slice(&body).ok());
+            *held = (key.to_owned(), stored.unwrap_or_default());
+        }
+        Some(read(&mut held.1))
+    }
+
+    fn pattern(&self, group: &str) -> Option<BTreeSet<String>> {
+        self.with_table(|table| table.patterns.get(group).cloned())
+            .flatten()
+    }
+
+    fn targets(&self, targets: &[String], widened: &mut BTreeSet<String>) -> Vec<String> {
+        self.with_table(|table| {
+            let mut missing = Vec::new();
+            for target in targets {
+                match table.targets.get(target) {
+                    Some(sources) => widened.extend(sources.iter().cloned()),
+                    None => missing.push(target.clone()),
+                }
+            }
+            missing
+        })
+        .unwrap_or_else(|| targets.to_vec())
+    }
+
+    fn record(&self, group: Option<String>, found: Found) {
+        if !found.complete {
+            return;
+        }
+        let after = table_cache(self.workspace, self.startup_options);
+        if after.key() != self.cache.key() {
+            return;
+        }
+        let body = self.with_table(|table| {
+            if let Some(group) = group {
+                drop(table.patterns.insert(group, found.sources()));
+            }
+            table.targets.extend(found.targets);
+            serde_json::to_vec(table).ok()
+        });
+        if let Some(body) = body.flatten() {
+            self.cache.write(&body);
+        }
+    }
+}
+
+fn table_cache(workspace: &Path, startup_options: &[String]) -> GraphCache {
+    let mut key = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
+    key.push(TABLE_LABEL.to_owned());
+    GraphCache::new(workspace, SCOPED_SOURCES, &key)
+}
+
+#[derive(Debug, Default)]
+struct Found {
+    complete: bool,
+    targets: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl Found {
+    fn sources(&self) -> BTreeSet<String> {
+        self.targets.values().flatten().cloned().collect()
+    }
 }
 
 fn scoped_sources(
@@ -122,7 +241,7 @@ fn scoped_sources(
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-) -> Result<(Vec<String>, bool), ResolveError> {
+) -> Result<Found, ResolveError> {
     let query = |expression: String| {
         run_partial_query_file(
             &expression,
@@ -133,27 +252,35 @@ fn scoped_sources(
             startup_options,
         )
     };
-    let mut complete = true;
-    let mut found = Inputs::default();
     let in_scope = query(format!("set({})", quote_set(scopes)))?;
-    complete &= in_scope.code == Some(0i32);
-    found.add(&in_scope.stdout)?;
-    let outside: Vec<String> = found.direct.difference(&found.known).cloned().collect();
-    if !outside.is_empty() {
-        let forwarding = query(format!(
+    let mut complete = in_scope.code == Some(0i32);
+    let direct = Records::parse(&in_scope.stdout)?;
+    let outside: Vec<String> = direct
+        .inputs()
+        .filter(|label| !direct.contains(label))
+        .cloned()
+        .collect::<BTreeSet<String>>()
+        .into_iter()
+        .collect();
+    let forwarding = if outside.is_empty() {
+        Records::default()
+    } else {
+        let found = query(format!(
             "kind('{FORWARDING_KINDS}', set({}))",
             quote_set(&outside)
         ))?;
-        complete &= forwarding.code == Some(0i32);
-        found.add(&forwarding.stdout)?;
-    }
-    let unknown: Vec<String> = found
-        .direct
-        .union(&found.forwarded)
-        .filter(|label| !found.known.contains(*label))
+        complete &= found.code == Some(0i32);
+        Records::parse(&found.stdout)?
+    };
+    let unknown: Vec<String> = direct
+        .inputs()
+        .chain(forwarding.inputs())
+        .filter(|label| !direct.contains(label) && !forwarding.contains(label))
         .cloned()
+        .collect::<BTreeSet<String>>()
+        .into_iter()
         .collect();
-    let mut sources: BTreeSet<String> = found.sources;
+    let mut sources: BTreeSet<String> = direct.sources.clone();
     if !unknown.is_empty() {
         let classified = run_partial_query_file(
             &format!("kind('source file', set({}))", quote_set(&unknown)),
@@ -170,7 +297,12 @@ fn scoped_sources(
                 .filter(|label| is_local(label)),
         );
     }
-    Ok((sources.into_iter().collect(), complete))
+    let targets = direct
+        .names
+        .iter()
+        .map(|name| (name.clone(), direct.sources_of(name, &forwarding, &sources)))
+        .collect();
+    Ok(Found { complete, targets })
 }
 
 fn is_local(label: &str) -> bool {
@@ -178,10 +310,10 @@ fn is_local(label: &str) -> bool {
 }
 
 #[derive(Debug, Default)]
-struct Inputs {
-    direct: BTreeSet<String>,
-    forwarded: BTreeSet<String>,
-    known: BTreeSet<String>,
+struct Records {
+    forwarding: BTreeSet<String>,
+    names: BTreeSet<String>,
+    rules: BTreeMap<String, Vec<String>>,
     sources: BTreeSet<String>,
 }
 
@@ -207,38 +339,80 @@ struct RuleRecord {
     rule_input: Vec<String>,
 }
 
-impl Inputs {
-    fn add(&mut self, stdout: &[u8]) -> Result<(), ResolveError> {
+impl Records {
+    fn parse(stdout: &[u8]) -> Result<Self, ResolveError> {
         let malformed =
             |detail: String| ResolveError::query(SOURCES_LABEL, QueryFailure::Output { detail });
         let text = core::str::from_utf8(stdout)
             .map_err(|error| malformed(format!("query output is not UTF-8: {error}")))?;
+        let mut records = Self::default();
         for line in text.lines().filter(|line| !line.trim().is_empty()) {
             let target: Target = serde_json::from_str(line).map_err(|error| {
                 malformed(format!("query output is not a target record: {error}"))
             })?;
             if let Some(rule) = target.rule {
-                let local = rule.rule_input.into_iter().filter(|input| is_local(input));
                 if FORWARDING_CLASSES.contains(&rule.rule_class.as_str()) {
-                    let local: Vec<String> = local.collect();
-                    self.forwarded.extend(local.iter().cloned());
-                    self.direct.extend(local);
-                } else {
-                    self.direct.extend(local);
+                    let _forwarding = records.forwarding.insert(rule.name.clone());
                 }
-                let _known = self.known.insert(rule.name);
+                let local = rule
+                    .rule_input
+                    .into_iter()
+                    .filter(|input| is_local(input))
+                    .collect();
+                let _named = records.names.insert(rule.name.clone());
+                drop(records.rules.insert(rule.name, local));
             } else if let Some(file) = target.source_file {
                 if is_local(&file.name) {
-                    let _source = self.sources.insert(file.name.clone());
+                    let _source = records.sources.insert(file.name.clone());
                 }
-                let _known = self.known.insert(file.name);
+                let _named = records.names.insert(file.name);
             } else if let Some(file) = target.generated_file {
-                let _known = self.known.insert(file.name);
+                let _named = records.names.insert(file.name);
             }
         }
-        Ok(())
+        Ok(records)
+    }
+
+    fn contains(&self, label: &str) -> bool {
+        self.names.contains(label)
+    }
+
+    fn inputs(&self) -> impl Iterator<Item = &String> {
+        self.rules.values().flatten()
+    }
+
+    fn sources_of(
+        &self,
+        name: &str,
+        forwarding: &Self,
+        sources: &BTreeSet<String>,
+    ) -> BTreeSet<String> {
+        let mut found = BTreeSet::new();
+        if self.sources.contains(name) {
+            let _own = found.insert(name.to_owned());
+        }
+        for input in self.rules.get(name).into_iter().flatten() {
+            if sources.contains(input) {
+                let _source = found.insert(input.clone());
+            }
+            let forwarded = [self, forwarding]
+                .into_iter()
+                .filter(|records| records.forwarding.contains(input))
+                .filter_map(|records| records.rules.get(input));
+            found.extend(
+                forwarded
+                    .flatten()
+                    .filter(|label| sources.contains(*label))
+                    .cloned(),
+            );
+        }
+        found
     }
 }
+
+#[cfg(test)]
+#[path = "config_scope_tests.rs"]
+mod table_tests;
 
 #[cfg(test)]
 mod tests {

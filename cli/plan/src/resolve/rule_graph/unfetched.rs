@@ -334,16 +334,38 @@ fn fetch_for_host(
 }
 
 pub(crate) fn host_fetch_argv(
-    mut fetch_head: Vec<String>,
+    fetch_head: Vec<String>,
     build_options: &[String],
     file: &Path,
 ) -> Vec<String> {
+    fetch_argv(
+        fetch_head,
+        build_options,
+        [format!("--target_pattern_file={}", file.display())],
+    )
+}
+
+pub(crate) fn repo_fetch_argv(
+    fetch_head: Vec<String>,
+    build_options: &[String],
+    repos: &BTreeSet<String>,
+) -> Vec<String> {
+    fetch_argv(
+        fetch_head,
+        build_options,
+        repos.iter().map(|repo| format!("--repo=@@{repo}")),
+    )
+}
+
+fn fetch_argv(
+    mut fetch_head: Vec<String>,
+    build_options: &[String],
+    wanted: impl IntoIterator<Item = String>,
+) -> Vec<String> {
     fetch_head.extend(build_options.iter().cloned());
     fetch_head.extend(crate::plan::shared_settings("fetch"));
-    fetch_head.extend([
-        "--keep_going".to_owned(),
-        format!("--target_pattern_file={}", file.display()),
-    ]);
+    fetch_head.push("--keep_going".to_owned());
+    fetch_head.extend(wanted);
     fetch_head
 }
 

@@ -18,7 +18,9 @@ mod unfetched;
 mod unloaded;
 
 pub(crate) use scope::is_pattern;
-pub(crate) use unfetched::{ModuleReads, NO_REMOTE_REPOS, complete, host_fetch_argv};
+pub(crate) use unfetched::{
+    ModuleReads, NO_REMOTE_REPOS, complete, host_fetch_argv, repo_fetch_argv,
+};
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
 

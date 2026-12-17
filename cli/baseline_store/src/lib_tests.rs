@@ -347,6 +347,7 @@ fn inherited_env_reads_only_pass_through_names() {
         "--test_env",
         "HOME",
         "--action_env=PATH",
+        "--host_action_env=JAVA_HOME",
         "--copt=-DPATH",
     ]);
     let get = |name: &str| Some(format!("value of {name}"));
@@ -354,6 +355,7 @@ fn inherited_env_reads_only_pass_through_names() {
         inherited_env(&flags, &get),
         vec![
             ("HOME".to_owned(), "value of HOME".to_owned()),
+            ("JAVA_HOME".to_owned(), "value of JAVA_HOME".to_owned()),
             ("PATH".to_owned(), "value of PATH".to_owned()),
         ]
     );

@@ -15,7 +15,7 @@ use super::rule_graph::{
     splice,
 };
 use super::types::KEEP_GOING_PARTIAL;
-use super::wrapper_probe::{added_digest, options_digest, verb_of};
+use super::wrapper_probe::{LaunchEnv, added_digest, options_digest, verb_of};
 use super::{GraphLoader, QueryResult, QueryRunner, SeedRepos, ServedGraph};
 use crate::plan::{QUALITY_SET_ENV, without_quality_set};
 use dx_adopt::load_graph;
@@ -422,7 +422,7 @@ impl PersistentGraphQuery<'_> {
         let digest = stamp_key::probe_argv(argv, QUERY).and_then(|probe| {
             let options = self.inner.effective_options(&probe, cwd)?;
             Some(QueryProbe {
-                added: added_digest(&options, &probe),
+                added: added_digest(&options, &probe, LaunchEnv::HOST),
                 options: options_digest(&options, &probe, cwd, &host)?,
             })
         });
@@ -1467,8 +1467,8 @@ mod tests {
             argv: &[String],
             cwd: &Path,
         ) -> io::Result<(QueryResult, Option<String>)> {
-            let added =
-                (*self.queried.borrow()).map(|define| added_digest(&reported(argv, define), argv));
+            let added = (*self.queried.borrow())
+                .map(|define| added_digest(&reported(argv, define), argv, LaunchEnv::HOST));
             Ok((self.fake.run_query(argv, cwd)?, added))
         }
 

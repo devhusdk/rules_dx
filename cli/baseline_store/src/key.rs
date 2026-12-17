@@ -74,22 +74,35 @@ pub fn keyed_flags(options: &[String]) -> Vec<(String, Option<String>)> {
 
 #[must_use]
 #[inline]
+pub fn inherited_names(options: &[String]) -> Vec<String> {
+    let mut names: Vec<String> = flag_pairs(options)
+        .into_iter()
+        .filter(|(name, _)| {
+            matches!(
+                name.as_str(),
+                "action_env" | "host_action_env" | "repo_env" | "test_env"
+            )
+        })
+        .filter_map(|(_, value)| value.filter(|name| !name.is_empty() && !name.contains('=')))
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+#[must_use]
+#[inline]
 pub fn inherited_env(
     options: &[String],
     get: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<(String, String)> {
-    let mut env: Vec<(String, String)> = flag_pairs(options)
+    inherited_names(options)
         .into_iter()
-        .filter(|(name, _)| matches!(name.as_str(), "action_env" | "repo_env" | "test_env"))
-        .filter_map(|(_, value)| value.filter(|name| !name.is_empty() && !name.contains('=')))
         .map(|name| {
             let value = get(&name).unwrap_or_default();
             (name, value)
         })
-        .collect();
-    env.sort();
-    env.dedup();
-    env
+        .collect()
 }
 
 fn push_field(material: &mut Vec<u8>, field: &str) {

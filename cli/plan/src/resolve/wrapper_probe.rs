@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
+use std::env;
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
-use dx_baseline_store::{inherited_env, keyed_flags};
+use dx_baseline_store::{inherited_env, inherited_names, keyed_flags};
 use dx_bep::ParsedOptions;
 use dx_tree_digest::stamp_key::{self, Host};
 
@@ -11,7 +12,21 @@ use super::QueryRunner;
 
 const BUILD_EVENT_FILE: &str = "--build_event_binary_file";
 
-const UI_FLAGS: [&str; 3] = ["isatty", "terminal_columns", "ui_event_filters"];
+const UI_FLAGS: [&str; 4] = ["emacs", "isatty", "terminal_columns", "ui_event_filters"];
+
+const CREDENTIAL_FLAGS: [&str; 9] = [
+    "--auth_credentials",
+    "--bes_header",
+    "--google_credentials",
+    "--invocation_policy",
+    "--remote_cache_header",
+    "--remote_downloader_header",
+    "--remote_exec_header",
+    "--remote_header",
+    "--tls_client_key",
+];
+
+const REDACTED: &str = "<REDACTED>";
 
 const LOCATION_FLAGS: [&str; 5] = [
     "failure_detail_out",
@@ -26,6 +41,30 @@ const RESIDUE: &str = "residue ";
 pub const POISON: &str = "";
 
 pub const VERIFIED_VERBS: [&str; 5] = ["build", "coverage", "fetch", "run", "test"];
+
+#[derive(Debug, Clone, Copy)]
+pub enum LaunchEnv<'a> {
+    Cleared(&'a [(&'a str, &'a str)]),
+    Inherited(&'a [(&'a str, &'a str)]),
+}
+
+impl LaunchEnv<'_> {
+    pub const HOST: LaunchEnv<'static> = LaunchEnv::Inherited(&[]);
+
+    fn var(self, name: &str) -> Option<String> {
+        let (Self::Cleared(set) | Self::Inherited(set)) = self;
+        let given = set
+            .iter()
+            .rev()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| (*value).to_owned());
+        match self {
+            Self::Cleared(_) => given,
+            Self::Inherited(_) => given
+                .or_else(|| env::var_os(name).map(|value| value.to_string_lossy().into_owned())),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Probed {
@@ -135,7 +174,7 @@ pub fn options_digest(
     for option in in_workspace(&options.starlark, workspace) {
         fields.field(format!("starlark {option}").as_bytes());
     }
-    let args = unmatched_args(&options.command_args, launched);
+    let args = unmatched_args(options, launched);
     for arg in in_workspace(&args.added, workspace) {
         fields.field(format!("added {arg}").as_bytes());
     }
@@ -149,11 +188,12 @@ pub fn options_digest(
 
 #[inline]
 #[must_use]
-pub fn added_digest(options: &ParsedOptions, launched: &[String]) -> String {
+pub fn added_digest(options: &ParsedOptions, launched: &[String], env: LaunchEnv<'_>) -> String {
     let startup = unmatched_startup(&options.explicit_startup, stamp_key::startup_of(launched));
-    let args = unmatched_args(&options.command_args, launched);
+    let args = unmatched_args(options, launched);
     let mut fields = dx_digest::Fields::new();
     fields.field(options.version.as_bytes());
+    fields.field(&options.invocation_policy);
     for (kind, unmatched) in [("added", &startup.added), ("missing", &startup.missing)] {
         for option in unmatched {
             fields.field(format!("{kind} startup {option}").as_bytes());
@@ -162,6 +202,26 @@ pub fn added_digest(options: &ParsedOptions, launched: &[String]) -> String {
     for (kind, unmatched) in [("added", &args.added), ("missing", &args.missing)] {
         for arg in unmatched {
             fields.field(format!("{kind} {arg}").as_bytes());
+        }
+    }
+    let rc = rc_options(options);
+    for (command, option) in &rc {
+        fields.field(format!("rc {command}={option}").as_bytes());
+    }
+    let mut named: Vec<String> = rc.into_iter().map(|(_, option)| option).collect();
+    named.extend(
+        options
+            .command_args
+            .iter()
+            .take_while(|arg| *arg != "--")
+            .cloned(),
+    );
+    named.extend(options.command.iter().cloned());
+    for name in inherited_names(&named) {
+        let reported = options.client_var(&name);
+        if reported != env.var(&name) {
+            fields.field(format!("env {name}").as_bytes());
+            fields.field(reported.as_deref().map_or(b"\0".as_slice(), str::as_bytes));
         }
     }
     dx_digest::to_hex(&fields.blake3())
@@ -192,7 +252,7 @@ pub fn probe_wrapper(
             |(options, argv)| {
                 (
                     options_digest(&options, &argv, workspace, &host).unwrap_or_default(),
-                    added_digest(&options, &argv),
+                    added_digest(&options, &argv, LaunchEnv::HOST),
                 )
             },
         );
@@ -234,18 +294,57 @@ fn unmatched_startup(reported: &[String], launched: &[String]) -> Unmatched {
     Unmatched { added, missing }
 }
 
-fn unmatched_args(reported: &[String], launched: &[String]) -> Unmatched {
+fn unmatched_args(options: &ParsedOptions, launched: &[String]) -> Unmatched {
     let given = launched
         .get(stamp_key::startup_of(launched).len().saturating_add(2)..)
         .unwrap_or_default();
-    let mut added = sectioned(reported);
-    let mut missing: Vec<String> = sectioned(given)
+    let kept = |args: &[String]| keyed_args(&sectioned(&redacted(args)), &options.command);
+    let mut added = kept(&options.command_args);
+    let missing: Vec<String> = kept(given)
         .into_iter()
         .filter(|arg| take(&mut added, arg).is_none())
         .collect();
-    added.retain(|arg| keyed_arg(arg));
-    missing.retain(|arg| keyed_arg(arg));
     Unmatched { added, missing }
+}
+
+fn rc_options(options: &ParsedOptions) -> Vec<(String, String)> {
+    let mut commands: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for line in &options.rc {
+        let (source, option) = line.split_once('=').unwrap_or((line.as_str(), ""));
+        let command = source
+            .split_once(':')
+            .map_or(source, |(_, command)| command);
+        commands.entry(command).or_default().push(option.to_owned());
+    }
+    commands
+        .into_iter()
+        .flat_map(|(command, group)| {
+            keyed_args(&group, &options.command)
+                .into_iter()
+                .map(move |option| (command.to_owned(), option))
+        })
+        .collect()
+}
+
+fn redacted(args: &[String]) -> Vec<String> {
+    let mut next = false;
+    args.iter()
+        .map(|arg| {
+            if core::mem::take(&mut next) {
+                return REDACTED.to_owned();
+            }
+            let prefix = CREDENTIAL_FLAGS.iter().find_map(|name| {
+                let prefix = arg.get(..name.len().checked_add(1)?)?;
+                let (flag, equals) = prefix.split_at(name.len());
+                (flag.eq_ignore_ascii_case(name) && equals == "=").then_some(prefix)
+            });
+            if let Some(prefix) = prefix {
+                return format!("{prefix}{REDACTED}");
+            }
+            next = CREDENTIAL_FLAGS.contains(&arg.as_str());
+            arg.clone()
+        })
+        .collect()
 }
 
 fn sectioned(args: &[String]) -> Vec<String> {
@@ -265,8 +364,25 @@ fn sectioned(args: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn keyed_arg(arg: &str) -> bool {
-    !arg.starts_with("--") || arg == "--" || !keyed(&[arg.to_owned()]).is_empty()
+fn keyed_args(args: &[String], effective: &[String]) -> Vec<String> {
+    let mut kept = Vec::new();
+    let mut tokens = args.iter().peekable();
+    while let Some(arg) = tokens.next() {
+        if !arg.starts_with("--") || arg == "--" || !keyed(core::slice::from_ref(arg)).is_empty() {
+            kept.push(arg.clone());
+            continue;
+        }
+        let separate = tokens.peek().is_some_and(|value| {
+            !arg.contains('=')
+                && !value.starts_with(RESIDUE)
+                && !effective.contains(arg)
+                && effective.contains(&format!("{arg}={value}"))
+        });
+        if separate {
+            let _value = tokens.next();
+        }
+    }
+    kept
 }
 
 fn take(remaining: &mut Vec<String>, token: &str) -> Option<String> {
@@ -326,6 +442,10 @@ mod tests {
             version: version.to_owned(),
             ..ParsedOptions::default()
         }
+    }
+
+    fn host_added(options: &ParsedOptions, launched: &[String]) -> String {
+        added_digest(options, launched, LaunchEnv::Inherited(&[]))
     }
 
     fn flagged(starlark: &[&str], args: &[&str]) -> ParsedOptions {
@@ -436,7 +556,7 @@ mod tests {
             command_args: strings(&[target]),
             ..options
         };
-        let probed = added_digest(
+        let probed = host_added(
             &given(
                 started(&[], &["--nohome_rc", "--host_jvm_args=-Dci=1"], "9.4.0"),
                 "//:",
@@ -444,7 +564,7 @@ mod tests {
             &probe,
         );
         assert_eq!(
-            added_digest(
+            host_added(
                 &given(
                     started(
                         &[],
@@ -494,7 +614,7 @@ mod tests {
             ),
         ] {
             assert_ne!(
-                added_digest(&given(changed.clone(), "//:a"), &launch),
+                host_added(&given(changed.clone(), "//:a"), &launch),
                 probed,
                 "{changed:?}"
             );
@@ -502,7 +622,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wrapper_that_drops_or_rewrites_an_option_dx_passed_changes_the_added_digest() {
+    fn a_wrapper_that_drops_or_rewrites_an_option_dx_passed_changes_the_host_added() {
         let passed = [
             "--config=dx_build_dev",
             "--define",
@@ -521,9 +641,9 @@ mod tests {
         ];
         let mut launched = strings(&["bazel", "run"]);
         launched.extend(strings(&passed));
-        let nothing = added_digest(&ParsedOptions::default(), &[]);
+        let nothing = host_added(&ParsedOptions::default(), &[]);
         let options = |args: &[&str]| parsed(&[], args, &[]);
-        assert_eq!(added_digest(&options(&passed), &launched), nothing);
+        assert_eq!(host_added(&options(&passed), &launched), nothing);
         let rewritten = |from: &str, to: &str| -> Vec<String> {
             passed
                 .iter()
@@ -560,7 +680,7 @@ mod tests {
                 command_args: args.clone(),
                 ..ParsedOptions::default()
             };
-            assert_ne!(added_digest(&reported, &launched), nothing, "{args:?}");
+            assert_ne!(host_added(&reported, &launched), nothing, "{args:?}");
         }
     }
 
@@ -668,23 +788,23 @@ mod tests {
             explicit_startup: strings(&["--output_base=/o"]),
             ..parsed(&[], args, &[])
         };
-        let nothing = added_digest(&parsed(&[], &[], &[]), &[]);
-        assert_eq!(added_digest(&reported(&given), &launched), nothing);
+        let nothing = host_added(&parsed(&[], &[], &[]), &[]);
+        assert_eq!(host_added(&reported(&given), &launched), nothing);
         for transport in ["--jobs=4", "--invocation_id=a", "--isatty=1"] {
             let mut wrapped = given.clone();
             wrapped.insert(0, transport);
             assert_eq!(
-                added_digest(&reported(&wrapped), &launched),
+                host_added(&reported(&wrapped), &launched),
                 nothing,
                 "{transport}"
             );
         }
         let mut wrapped = given.clone();
         wrapped.insert(0, "--config=ci");
-        assert_ne!(added_digest(&reported(&wrapped), &launched), nothing);
+        assert_ne!(host_added(&reported(&wrapped), &launched), nothing);
         let probe = strings(&["bazel", "test", "--build_event_binary_file=/p", "--nobuild"]);
         assert_eq!(
-            added_digest(
+            host_added(
                 &parsed(
                     &[],
                     &[
@@ -697,9 +817,269 @@ mod tests {
                 ),
                 &probe
             ),
-            added_digest(&reported(&wrapped), &launched),
+            host_added(&reported(&wrapped), &launched),
             "the probe and the run see the same wrapper additions"
         );
+    }
+
+    #[test]
+    fn an_rc_file_or_an_inherited_variable_the_wrapper_changes_changes_the_added_digest() {
+        let launched = strings(&["bazel", "build", "--config=dx_build_dev", "//:a"]);
+        let inherited = [
+            "--action_env=DX_PROBE_ACTION",
+            "--host_action_env=DX_PROBE_HOST",
+            "--repo_env=DX_PROBE_REPO",
+            "--test_env=DX_PROBE_TEST",
+        ];
+        let rc = [
+            "0:common=--isatty=0",
+            "0:common=--terminal_columns=80",
+            "1:build=--action_env=DX_PROBE_ACTION",
+            "1:build=--host_action_env=DX_PROBE_HOST",
+            "1:common=--repo_env=DX_PROBE_REPO",
+            "1:test=--test_env=DX_PROBE_TEST",
+            "1:build=--define=rc=1",
+        ];
+        let reported = |lines: &[&str], command: &[&str], env: &[(&str, &str)]| {
+            let mut effective = strings(&inherited);
+            effective.extend(strings(command));
+            ParsedOptions {
+                command: effective,
+                rc: strings(lines),
+                ..parsed(&[], &["--config=dx_build_dev", "//:a"], env)
+            }
+        };
+        let with_rc = |more: &[&'static str]| {
+            let mut all = rc.to_vec();
+            all.extend(more);
+            all
+        };
+        let digest =
+            |options: &ParsedOptions, env: LaunchEnv<'_>| added_digest(options, &launched, env);
+        let nothing = digest(&reported(&rc, &[], &[]), LaunchEnv::Cleared(&[]));
+        assert_eq!(
+            digest(
+                &reported(
+                    &[
+                        "0:common=--isatty=0",
+                        "0:common=--terminal_columns=80",
+                        "1:common=--repo_env=DX_PROBE_REPO",
+                        "2:test=--test_env=DX_PROBE_TEST",
+                        "1:build=--action_env=DX_PROBE_ACTION",
+                        "1:build=--host_action_env=DX_PROBE_HOST",
+                        "1:build=--define=rc=1",
+                    ],
+                    &[],
+                    &[],
+                ),
+                LaunchEnv::Cleared(&[]),
+            ),
+            nothing,
+            "Bazel lists the commands of an rc file in any order and numbers files as it meets them"
+        );
+        let exported = [("DX_PROBE_ACTION", "1"), ("DX_PROBE_OTHER", "1")];
+        for (options, env) in [
+            (
+                reported(
+                    &[
+                        "0:common=--isatty=1",
+                        "0:common=--terminal_columns=120",
+                        "0:common=--emacs",
+                        "1:build=--action_env=DX_PROBE_ACTION",
+                        "1:build=--host_action_env=DX_PROBE_HOST",
+                        "1:common=--repo_env=DX_PROBE_REPO",
+                        "1:test=--test_env=DX_PROBE_TEST",
+                        "1:build=--define=rc=1",
+                    ],
+                    &[],
+                    &[],
+                ),
+                LaunchEnv::Cleared(&[]),
+            ),
+            (
+                reported(
+                    &with_rc(&[
+                        "2:build=--build_metadata",
+                        "2:build=COMMIT_SHA=2",
+                        "2:build=--invocation_id=b",
+                    ]),
+                    &["--build_metadata=COMMIT_SHA=2", "--invocation_id=b"],
+                    &[],
+                ),
+                LaunchEnv::Cleared(&[]),
+            ),
+            (
+                reported(&rc, &[], &[("DX_PROBE_OTHER", "1")]),
+                LaunchEnv::Cleared(&[]),
+            ),
+            (
+                reported(&rc, &[], &[("DX_PROBE_ACTION", "dx")]),
+                LaunchEnv::Cleared(&[("DX_PROBE_ACTION", "dx")]),
+            ),
+            (
+                reported(&rc, &[], &[("DX_PROBE_HOST", "dx")]),
+                LaunchEnv::Inherited(&[("DX_PROBE_HOST", "dx")]),
+            ),
+        ] {
+            assert_eq!(digest(&options, env), nothing, "{options:?}");
+        }
+        assert_eq!(
+            digest(&reported(&rc, &[], &exported), LaunchEnv::Inherited(&[])),
+            digest(&reported(&rc, &[], &exported), LaunchEnv::Cleared(&[])),
+            "a variable the wrapper always exports is the same for the probe and the launch"
+        );
+        let mut changed: Vec<(ParsedOptions, LaunchEnv<'_>)> =
+            ["2:build=--define=extra=1", "2:build=--//:f=default"]
+                .iter()
+                .map(|line| {
+                    (
+                        reported(&with_rc(&[line]), &[], &[]),
+                        LaunchEnv::Cleared(&[]),
+                    )
+                })
+                .collect();
+        changed.push((reported(&rc[..6], &[], &[]), LaunchEnv::Cleared(&[])));
+        let mut moved = rc;
+        moved[6] = "1:test=--define=rc=1";
+        changed.push((reported(&moved, &[], &[]), LaunchEnv::Cleared(&[])));
+        let mut reordered = rc;
+        reordered.swap(2, 6);
+        changed.push((reported(&reordered, &[], &[]), LaunchEnv::Cleared(&[])));
+        for (unset, set, dx, wrapper) in [
+            (
+                [("DX_PROBE_ACTION", "1")],
+                [("DX_PROBE_ACTION", "dx")],
+                [("DX_PROBE_ACTION", "wrapper")],
+                [("DX_PROBE_ACTION", "dx")],
+            ),
+            (
+                [("DX_PROBE_HOST", "1")],
+                [("DX_PROBE_HOST", "dx")],
+                [("DX_PROBE_HOST", "wrapper")],
+                [("DX_PROBE_HOST", "dx")],
+            ),
+            (
+                [("DX_PROBE_REPO", "1")],
+                [("DX_PROBE_REPO", "dx")],
+                [("DX_PROBE_REPO", "wrapper")],
+                [("DX_PROBE_REPO", "dx")],
+            ),
+            (
+                [("DX_PROBE_TEST", "1")],
+                [("DX_PROBE_TEST", "dx")],
+                [("DX_PROBE_TEST", "wrapper")],
+                [("DX_PROBE_TEST", "dx")],
+            ),
+        ] {
+            assert_ne!(
+                digest(&reported(&rc, &[], &unset), LaunchEnv::Cleared(&[])),
+                nothing
+            );
+            assert_ne!(
+                digest(&reported(&rc, &[], &[]), LaunchEnv::Cleared(&set)),
+                nothing
+            );
+            assert_ne!(
+                digest(&reported(&rc, &[], &dx), LaunchEnv::Inherited(&wrapper)),
+                nothing
+            );
+        }
+        for (options, env) in changed {
+            assert_ne!(digest(&options, env), nothing, "{options:?}");
+        }
+    }
+
+    #[test]
+    fn an_ignored_option_given_with_a_separate_value_is_left_out_with_its_value() {
+        let launched = strings(&["bazel", "build", "//:a"]);
+        let reported = |command: &[&str], args: &[&str]| parsed(command, args, &[]);
+        let nothing = host_added(&reported(&[], &["//:a"]), &launched);
+        for (command, args) in [
+            (
+                &[
+                    "--invocation_id=7c9e6679",
+                    "--build_metadata=COMMIT_SHA=abc",
+                ][..],
+                &[
+                    "--invocation_id",
+                    "7c9e6679",
+                    "--build_metadata",
+                    "COMMIT_SHA=abc",
+                    "//:a",
+                ][..],
+            ),
+            (&["--jobs=8"], &["--jobs", "8", "//:a"]),
+            (&["--jobs=1"], &["--jobs", "1", "//:a"]),
+        ] {
+            assert_eq!(
+                host_added(&reported(command, args), &launched),
+                nothing,
+                "{args:?}"
+            );
+        }
+        for (command, args) in [
+            (&["--keep_going"][..], &["--keep_going", "//:b"][..]),
+            (&["--keep_going"], &["--keep_going", "true", "//:a"]),
+            (&["--jobs=8"], &["--jobs", "8", "//:b"]),
+            (&[], &["--invocation_id", "7c9e6679", "//:a"]),
+        ] {
+            assert_ne!(
+                host_added(&reported(command, args), &launched),
+                nothing,
+                "{args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn what_bazel_redacts_from_the_command_line_matches_what_dx_passed() {
+        let passed = [
+            "--remote_header=h=1",
+            "--bes_header",
+            "h=2",
+            "--invocation_policy=p",
+            "--Remote_Cache_Header=h=3",
+            "//:a",
+            "--",
+            "--auth_credentials=x",
+            "--remote_header",
+            "h=4",
+        ];
+        let mut launched = strings(&["bazel", "run"]);
+        launched.extend(strings(&passed));
+        let reported = |args: &[&str], policy: &[u8]| ParsedOptions {
+            invocation_policy: policy.to_vec(),
+            ..parsed(&["--bes_header=<REDACTED>"], args, &[])
+        };
+        let nothing = host_added(&reported(&passed, &[1]), &launched);
+        let redacted = [
+            "--remote_header=<REDACTED>",
+            "--bes_header",
+            "<REDACTED>",
+            "--invocation_policy=<REDACTED>",
+            "--Remote_Cache_Header=<REDACTED>",
+            "//:a",
+            "--",
+            "--auth_credentials=<REDACTED>",
+            "--remote_header",
+            "<REDACTED>",
+        ];
+        assert_eq!(host_added(&reported(&redacted, &[1]), &launched), nothing);
+        let mut older = redacted;
+        older[7] = "--auth_credentials=x";
+        assert_eq!(
+            host_added(&reported(&older, &[1]), &launched),
+            nothing,
+            "a Bazel that does not redact a credential reports it as given"
+        );
+        assert_ne!(
+            host_added(&reported(&redacted, &[2]), &launched),
+            nothing,
+            "a policy the wrapper rewrote is seen in the policy Bazel applied"
+        );
+        let mut dropped = redacted.to_vec();
+        dropped.truncate(9);
+        assert_ne!(host_added(&reported(&dropped, &[1]), &launched), nothing);
     }
 
     const PROBE_BEP_LINES: [&str; 4] = [
@@ -854,10 +1234,7 @@ mod tests {
         assert_eq!(probed.options["vendor"], POISON);
         assert_eq!(probed.added["vendor"], POISON);
         assert_ne!(probed.options["run"], POISON);
-        assert_eq!(
-            probed.added["run"],
-            added_digest(&parsed(&[], &[], &[]), &[])
-        );
+        assert_eq!(probed.added["run"], host_added(&parsed(&[], &[], &[]), &[]));
         let failing = Reports {
             launched: RefCell::new(Vec::new()),
             fails: true,

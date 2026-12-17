@@ -1,6 +1,8 @@
 use core::fmt;
 use std::io::BufRead;
 
+use prost::Message as _;
+
 use build_event_stream_proto::command_line_proto::command_line::command_line_section::SectionType;
 use build_event_stream_proto::command_line_proto::command_line::{
     CommandLine, Option as LineOption,
@@ -16,6 +18,8 @@ const CLIENT_ENV: &str = "--client_env=";
 
 const CLIENT_CWD: &str = "--client_cwd=";
 
+const DEFAULT_OVERRIDE: &str = "--default_override=";
+
 const CANONICAL: &str = "canonical";
 
 const ORIGINAL: &str = "original";
@@ -30,6 +34,8 @@ pub struct ParsedOptions {
     pub command: Vec<String>,
     pub command_args: Vec<String>,
     pub explicit_startup: Vec<String>,
+    pub invocation_policy: Vec<u8>,
+    pub rc: Vec<String>,
     pub starlark: Vec<String>,
     pub startup: Vec<String>,
     pub version: String,
@@ -55,6 +61,8 @@ impl fmt::Debug for ParsedOptions {
             .field("command", &self.command.len())
             .field("command_args", &self.command_args.len())
             .field("explicit_startup", &self.explicit_startup.len())
+            .field("invocation_policy", &self.invocation_policy.len())
+            .field("rc", &self.rc.len())
             .field("starlark", &self.starlark.len())
             .field("startup", &self.startup.len())
             .field("version", &self.version.len())
@@ -69,6 +77,7 @@ where
 {
     let mut client_env = Vec::new();
     let mut command_args = None;
+    let mut rc = Vec::new();
     let mut version = String::new();
     let mut starlark = None;
     let mut original = None;
@@ -91,6 +100,12 @@ where
                         .filter_map(|arg| arg.strip_prefix(CLIENT_ENV)?.split_once('='))
                         .map(|(name, value)| (name.to_owned(), value.to_owned()))
                         .collect();
+                    rc = line
+                        .args
+                        .iter()
+                        .filter_map(|arg| arg.strip_prefix(DEFAULT_OVERRIDE))
+                        .map(str::to_owned)
+                        .collect();
                     command_args = line
                         .args
                         .iter()
@@ -101,6 +116,10 @@ where
                 Some(Payload::OptionsParsed(options)) => {
                     found = Some(ParsedOptions {
                         command: options.cmd_line,
+                        invocation_policy: options
+                            .invocation_policy
+                            .map(|policy| policy.encode_to_vec())
+                            .unwrap_or_default(),
                         startup: options.startup_options,
                         ..ParsedOptions::default()
                     });
@@ -129,6 +148,7 @@ where
             client_env,
             command_args,
             explicit_startup,
+            rc,
             starlark,
             version,
             ..options
@@ -175,8 +195,8 @@ mod tests {
 
     #[test]
     fn parsed_options_reads_every_option_bazel_reports_and_the_client_env() {
-        let line = r#"{"id":{"unstructuredCommandLine":{}},"unstructuredCommandLine":{"args":["build","--client_env=CI=1","--client_env=EMPTY=","--rc_source=/w/.bazelrc","--default_override=0:build=--//:rc=1","--client_cwd=/w","--//:a=true","--config=ci","--no@r//:c","--@r//:b=x","//:a","--","--//:arg=1"]}}"#;
-        let parsed = r#"{"id":{"optionsParsed":{}},"optionsParsed":{"startupOptions":["--output_base=/o","--max_idle_secs=1"],"explicitStartupOptions":["--max_idle_secs=1"],"cmdLine":["--define=c=1","--nobuild","--config=ci","--define=ci=1"],"explicitCmdLine":["--nobuild","--config=ci"]}}"#;
+        let line = r#"{"id":{"unstructuredCommandLine":{}},"unstructuredCommandLine":{"args":["build","--client_env=CI=1","--client_env=EMPTY=","--rc_source=/w/.bazelrc","--default_override=0:build=--//:rc=1","--default_override=1:build:ci=--define","--default_override=1:build:ci=x=1","--client_cwd=/w","--//:a=true","--config=ci","--no@r//:c","--@r//:b=x","//:a","--","--//:arg=1"]}}"#;
+        let parsed = r#"{"id":{"optionsParsed":{}},"optionsParsed":{"startupOptions":["--output_base=/o","--max_idle_secs=1"],"explicitStartupOptions":["--max_idle_secs=1"],"cmdLine":["--define=c=1","--nobuild","--config=ci","--define=ci=1"],"explicitCmdLine":["--nobuild","--config=ci"],"invocationPolicy":{"flagPolicies":[{"flagName":"jobs","useDefault":{}}]}}}"#;
         let flag = |form: &str, name: &str| {
             format!(r#"{{"combinedForm":"{form}","optionName":"{name}"}}"#)
         };
@@ -232,12 +252,17 @@ mod tests {
                 "--//:arg=1"
             ]
         );
+        assert_eq!(
+            options.rc,
+            ["0:build=--//:rc=1", "1:build:ci=--define", "1:build:ci=x=1"]
+        );
+        assert_eq!(options.invocation_policy, b"\n\x08\n\x04jobs\"\x00");
         assert_eq!(options.version, "9.4.0");
         assert_eq!(options.client_var("CI").as_deref(), Some("1"));
         assert_eq!(options.client_var("EMPTY").as_deref(), Some(""));
         assert_eq!(options.client_var("HOME"), None);
         let shown = format!("{options:?}");
-        for hidden in ["define", "CI", "bazelrc", "//:a", "9.4"] {
+        for hidden in ["define", "CI", "bazelrc", "//:a", "9.4", "jobs"] {
             assert!(!shown.contains(hidden), "{hidden}");
         }
         let unstructured = [STARTED, line, parsed].join("\n");

@@ -45,7 +45,7 @@ use dx_plan::plan::run_temp::RunTempDir;
 use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
-use dx_plan::resolve::wrapper_probe::{OptionsProbe, added_digest};
+use dx_plan::resolve::wrapper_probe::{LaunchEnv, OptionsProbe, added_digest};
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::runner::BinaryLauncher;
 use dx_process::slot_pool::worktree_lane;
@@ -203,7 +203,7 @@ impl QueryRunner for BinaryQueryRunner {
         let probed = probe.argv().to_vec();
         let added = probe
             .options()
-            .map(|options| added_digest(&options, &probed));
+            .map(|options| added_digest(&options, &probed, LaunchEnv::HOST));
         Ok((result, added))
     }
 }

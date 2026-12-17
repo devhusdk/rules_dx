@@ -1,5 +1,7 @@
 use core::cell::Cell;
-use dx_plan::resolve::wrapper_probe::{OptionsProbe, VERIFIED_VERBS, added_digest, verb_of};
+use dx_plan::resolve::wrapper_probe::{
+    LaunchEnv, OptionsProbe, VERIFIED_VERBS, added_digest, verb_of,
+};
 use dx_process::{ChildStatus, PinnedVar, Runner};
 use dx_process_core::state_loss;
 use std::collections::BTreeMap;
@@ -36,6 +38,7 @@ impl<'a> Verified<'a> {
     fn launch<T>(
         &self,
         argv: &[String],
+        env: LaunchEnv<'_>,
         launch: impl FnOnce(&[String]) -> io::Result<T>,
     ) -> io::Result<T> {
         let verb = argv
@@ -52,9 +55,9 @@ impl<'a> Verified<'a> {
         };
         let launched = launch(probe.argv());
         let probed = probe.argv().to_vec();
-        let matched = probe
-            .options()
-            .is_some_and(|options| self.added.get(verb) == Some(&added_digest(&options, &probed)));
+        let matched = probe.options().is_some_and(|options| {
+            self.added.get(verb) == Some(&added_digest(&options, &probed, env))
+        });
         if !matched {
             self.mismatched.set(true);
         }
@@ -72,7 +75,9 @@ impl Runner for Verified<'_> {
     }
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        self.launch(argv, |argv| self.inner.run(argv, cwd, env))
+        self.launch(argv, LaunchEnv::Inherited(env), |argv| {
+            self.inner.run(argv, cwd, env)
+        })
     }
 
     fn run_app(
@@ -83,7 +88,7 @@ impl Runner for Verified<'_> {
         withdraw: Option<&dyn Fn() -> bool>,
         held: &[&File],
     ) -> io::Result<Option<ChildStatus>> {
-        self.launch(argv, |argv| {
+        self.launch(argv, LaunchEnv::Inherited(env), |argv| {
             self.inner.run_app(argv, cwd, env, withdraw, held)
         })
     }
@@ -94,7 +99,9 @@ impl Runner for Verified<'_> {
         cwd: &Path,
         env: &[(&str, &str)],
     ) -> io::Result<ChildStatus> {
-        self.launch(argv, |argv| self.inner.run_hermetic(argv, cwd, env))
+        self.launch(argv, LaunchEnv::Cleared(env), |argv| {
+            self.inner.run_hermetic(argv, cwd, env)
+        })
     }
 
     fn run_watched(
@@ -104,7 +111,9 @@ impl Runner for Verified<'_> {
         env: &[(&str, &str)],
         watch: &dyn Fn(),
     ) -> io::Result<ChildStatus> {
-        self.launch(argv, |argv| self.inner.run_watched(argv, cwd, env, watch))
+        self.launch(argv, LaunchEnv::Inherited(env), |argv| {
+            self.inner.run_watched(argv, cwd, env, watch)
+        })
     }
 
     fn run_withdrawable(
@@ -114,7 +123,7 @@ impl Runner for Verified<'_> {
         env: &[(&str, &str)],
         withdraw: &dyn Fn() -> bool,
     ) -> io::Result<Option<ChildStatus>> {
-        self.launch(argv, |argv| {
+        self.launch(argv, LaunchEnv::Inherited(env), |argv| {
             self.inner.run_withdrawable(argv, cwd, env, withdraw)
         })
     }

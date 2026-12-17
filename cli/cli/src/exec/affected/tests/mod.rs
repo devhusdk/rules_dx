@@ -41,6 +41,22 @@ const COMMITS_ON: &str = "schema_version = 1\n[check]\ncommits = \"conventional\
 const BAZEL_TOOLS: &str =
     r#"{"canonicalName":"bazel_tools","repoRuleName":"local_repository","attribute":[]}"#;
 
+const WRAPPED_VAR: &str = "DX_AFFECTED_TESTS_WRAPPED";
+
+const CREDENTIALS: [&str; 9] = [
+    "--auth_credentials",
+    "--bes_header",
+    "--google_credentials",
+    "--invocation_policy",
+    "--remote_cache_header",
+    "--remote_downloader_header",
+    "--remote_exec_header",
+    "--remote_header",
+    "--tls_client_key",
+];
+
+const SEPARATE_VALUES: [&str; 3] = ["--build_metadata", "--invocation_id", "--remote_header"];
+
 const OVERRIDE: &str = "module(name = \"x\")\nbazel_dep(name = \"lib\", version = \"0\")\nlocal_path_override(module_name = \"lib\", path = \"../lib\")\n";
 
 struct GitRunner {
@@ -110,6 +126,7 @@ impl QueryRunner for GitRunner {
             argv,
             &self.wrapper_startup.borrow(),
             &self.wrapper_adds.borrow(),
+            &[],
         )
     }
 
@@ -150,7 +167,29 @@ impl QueryRunner for GitRunner {
     }
 }
 
-fn bazel_events(argv: &[String], startup: &[String], adds: &[String]) -> Vec<Value> {
+fn redacted_by_bazel(args: &[String]) -> Vec<String> {
+    let mut next = false;
+    args.iter()
+        .map(|arg| {
+            if core::mem::take(&mut next) {
+                return "<REDACTED>".to_owned();
+            }
+            let equals = arg.find('=').unwrap_or(arg.len());
+            if equals < arg.len() && CREDENTIALS.contains(&arg[..equals].to_lowercase().as_str()) {
+                return format!("{}<REDACTED>", &arg[..=equals]);
+            }
+            next = CREDENTIALS.contains(&arg.as_str());
+            arg.clone()
+        })
+        .collect()
+}
+
+fn bazel_events(
+    argv: &[String],
+    startup: &[String],
+    adds: &[String],
+    env: &[(&str, &str)],
+) -> Vec<Value> {
     let mut explicit_startup: Vec<String> = argv
         .iter()
         .skip(1)
@@ -169,22 +208,65 @@ fn bazel_events(argv: &[String], startup: &[String], adds: &[String]) -> Vec<Val
         .position(|arg| arg == "--")
         .unwrap_or(tail.len());
     let mut options = tail[..split].to_vec();
+    let mut rc = vec![
+        format!("1:build=--action_env={WRAPPED_VAR}"),
+        format!("1:test=--test_env={WRAPPED_VAR}"),
+    ];
+    let mut client_env: Vec<String> = env
+        .iter()
+        .map(|(name, value)| format!("--client_env={name}={value}"))
+        .collect();
     for add in adds {
-        match add.strip_prefix("--drop=") {
-            Some(dropped) => options.retain(|option| option != dropped),
-            None => options.push(add.clone()),
+        if let Some(dropped) = add.strip_prefix("--drop=") {
+            options.retain(|option| option != dropped);
+        } else if let Some(line) = add.strip_prefix("--rc=") {
+            let (section, words) = line.split_once(' ').unwrap_or((line, ""));
+            rc.extend(words.split(' ').map(|word| format!("2:{section}={word}")));
+        } else if let Some(var) = add.strip_prefix("--env=") {
+            client_env.push(format!("--client_env={var}"));
+        } else {
+            options.push(add.clone());
         }
     }
-    explicit_startup.extend(startup.iter().cloned());
-    let (starlark, command): (Vec<String>, Vec<String>) = options
+    let command_of = |line: &String| {
+        line.split_once('=')
+            .and_then(|(source, _)| source.split_once(':'))
+            .map(|(_, command)| command.to_owned())
+    };
+    if tail.iter().any(|arg| arg == "--nobuild") {
+        rc.sort_by_key(|line| core::cmp::Reverse(command_of(line)));
+    }
+    let applied: Vec<String> = rc
         .iter()
-        .filter(|option| option.starts_with('-'))
+        .filter_map(|line| line.split_once('='))
+        .filter(|(source, _)| {
+            let section = source.split(':').nth(1).unwrap_or_default();
+            section == "common" || section == verb || (section == "build" && verb != "query")
+        })
+        .map(|(_, option)| option.to_owned())
+        .collect();
+    explicit_startup.extend(startup.iter().cloned());
+    let mut parsed = Vec::new();
+    let mut tokens = options.iter();
+    while let Some(option) = tokens.next() {
+        if SEPARATE_VALUES.contains(&option.as_str())
+            && let Some(value) = tokens.next()
+        {
+            parsed.push(format!("{option}={value}"));
+        } else if option.starts_with('-') {
+            parsed.push(option.clone());
+        }
+    }
+    let (starlark, command): (Vec<String>, Vec<String>) = parsed
+        .iter()
         .map(|option| {
             option
                 .strip_prefix("--feat=")
                 .map_or_else(|| option.clone(), |value| format!("--//:feature={value}"))
         })
         .partition(|option| option.starts_with("--@") || option.starts_with("--//"));
+    let mut effective = applied;
+    effective.extend(command.iter().cloned());
     let starlark: Vec<Value> = starlark
         .iter()
         .filter(|form| !form.ends_with("=off"))
@@ -202,12 +284,16 @@ fn bazel_events(argv: &[String], startup: &[String], adds: &[String]) -> Vec<Val
             &verb,
             "--startup_time=1",
             "--rc_source=client",
+            "--rc_source=/w/.bazelrc",
             "--default_override=0:common=--isatty=0",
-            "--client_env=TERM=dumb",
-            "--client_cwd=/w",
         ]);
-        reported.extend(options.iter().cloned());
-        reported.extend(tail[split..].iter().cloned());
+        reported.extend(rc.iter().map(|line| format!("--default_override={line}")));
+        reported.push("--client_env=TERM=dumb".to_owned());
+        reported.extend(client_env);
+        reported.push("--client_cwd=/w".to_owned());
+        let mut given = options.clone();
+        given.extend(tail[split..].iter().cloned());
+        reported.extend(redacted_by_bazel(&given));
         reported
     } else {
         cli::strings(&["REDACTED"])
@@ -238,7 +324,7 @@ fn bazel_events(argv: &[String], startup: &[String], adds: &[String]) -> Vec<Val
             "id": {"optionsParsed": {}},
             "optionsParsed": {
                 "startupOptions": explicit_startup,
-                "cmdLine": command,
+                "cmdLine": effective,
                 "explicitCmdLine": command,
             },
         }),
@@ -247,8 +333,13 @@ fn bazel_events(argv: &[String], startup: &[String], adds: &[String]) -> Vec<Val
     ]
 }
 
-fn bazel_bep(argv: &[String], startup: &[String], adds: &[String]) -> Vec<u8> {
-    bazel_events(argv, startup, adds)
+fn bazel_bep(
+    argv: &[String],
+    startup: &[String],
+    adds: &[String],
+    env: &[(&str, &str)],
+) -> Vec<u8> {
+    bazel_events(argv, startup, adds, env)
         .iter()
         .flat_map(|event| dx_bep_testing::encode_event(event).expect("options event"))
         .collect()
@@ -258,8 +349,9 @@ fn reported_by_bazel(
     argv: &[String],
     startup: &[String],
     adds: &[String],
+    env: &[(&str, &str)],
 ) -> Option<dx_bep::ParsedOptions> {
-    dx_bep::parsed_options(bazel_bep(argv, startup, adds).as_slice()).expect("parses")
+    dx_bep::parsed_options(bazel_bep(argv, startup, adds, env).as_slice()).expect("parses")
 }
 
 struct Growing<'runner> {

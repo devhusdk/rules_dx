@@ -651,7 +651,7 @@ impl Runner for WrappedBazel {
             .iter()
             .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
         {
-            let mut bytes = bazel_bep(argv, &self.startup.borrow(), &self.adds.borrow());
+            let mut bytes = bazel_bep(argv, &self.startup.borrow(), &self.adds.borrow(), env);
             bytes.extend(fs::read(bep).unwrap_or_default());
             fs::write(bep, bytes)?;
         }
@@ -863,6 +863,122 @@ fn a_wrapped_run_is_checked_against_its_whole_command_line() {
         !step(&["--feat=off"], 0, false),
         "an alias the wrapper always passes is probed"
     );
+}
+
+#[test]
+fn a_wrapper_that_reads_an_rc_file_or_exports_a_variable_only_on_a_launch_fails_a_narrow_run_once()
+{
+    let dir = repo();
+    let root = dir.path();
+    let graphs = vec![graph(); 24];
+    let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
+    let query = GitRunner::new(&answers);
+    let unread = "the Bazel wrapper passed options the plan did not probe";
+    let exported = format!("--env={WRAPPED_VAR}=1");
+    let step = |adds: &[&str], expected: i32, whole: bool| {
+        let (code, err, events) = wrapped_run(root, &query, adds);
+        assert_eq!(
+            (code, &events[0]["affected"]["whole_repo"]),
+            (expected, &json!(whole)),
+            "{adds:?} {err}"
+        );
+        err.contains(unread)
+    };
+    write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
+    assert!(!step(&[], 0, true));
+    for launched in ["--rc=build --define=extra=1", exported.as_str()] {
+        write(root, "a/a.txt", launched).unwrap();
+        assert!(step(&[launched], 1, false), "{launched}");
+        assert!(!step(&[], 0, true), "{launched}");
+    }
+    write(root, "a/a.txt", "unread\n").unwrap();
+    assert!(
+        !step(&["--env=DX_AFFECTED_TESTS_UNREAD=1"], 0, false),
+        "a variable no option passes to an action is not the build's"
+    );
+    let always = ["--rc=build --define=extra=1", exported.as_str()];
+    *query.wrapper_adds.borrow_mut() = cli::strings(&always);
+    assert!(!step(&always, 0, true));
+    write(root, "a/b.txt", "changed\n").unwrap();
+    assert!(
+        !step(&always, 0, false),
+        "an rc file and a variable the wrapper always adds are probed"
+    );
+}
+
+#[test]
+fn an_ignored_option_a_wrapper_passes_with_a_fresh_value_keeps_a_run_narrow() {
+    let dir = repo();
+    let root = dir.path();
+    let graphs = vec![graph(); 8];
+    let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
+    let query = GitRunner::new(&answers);
+    let step = |adds: &[&str]| {
+        let (code, err, events) = wrapped_run(root, &query, adds);
+        assert!(!err.contains("did not probe"), "{adds:?} {err}");
+        (code, events[0]["affected"]["whole_repo"].clone())
+    };
+    write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
+    *query.wrapper_adds.borrow_mut() = cli::strings(&[
+        "--invocation_id",
+        "0d0d",
+        "--build_metadata",
+        "COMMIT_SHA=a",
+    ]);
+    assert_eq!(
+        step(&[
+            "--invocation_id",
+            "1e1e",
+            "--build_metadata",
+            "COMMIT_SHA=b"
+        ]),
+        (0, json!(true))
+    );
+    write(root, "a/a.txt", "changed\n").unwrap();
+    assert_eq!(
+        step(&[
+            "--invocation_id",
+            "2f2f",
+            "--build_metadata",
+            "COMMIT_SHA=c"
+        ]),
+        (0, json!(false))
+    );
+}
+
+#[test]
+fn credentials_bazel_redacts_from_a_wrapped_run_keep_it_narrow() {
+    let dir = repo();
+    let root = dir.path();
+    let graphs = vec![graph(); 8];
+    let answers: Vec<&str> = graphs.iter().map(String::as_str).collect();
+    let query = GitRunner::new(&answers);
+    let step = || {
+        let (code, err, out) = wrapped_command(
+            root,
+            &query,
+            &[],
+            &[
+                "generate",
+                "--affected",
+                "--output=json",
+                "--",
+                "--auth_credentials=x",
+                "--remote_header",
+                "h=x",
+            ],
+        );
+        let events: Vec<Value> = out
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("json event"))
+            .collect();
+        assert!(!err.contains("did not probe"), "{err}");
+        (code, events[0]["affected"]["whole_repo"].clone())
+    };
+    write(root, "tools/bazel", "#!/bin/sh\n").unwrap();
+    assert_eq!(step(), (0, json!(true)));
+    write(root, "a/a.txt", "changed\n").unwrap();
+    assert_eq!(step(), (0, json!(false)));
 }
 
 #[test]

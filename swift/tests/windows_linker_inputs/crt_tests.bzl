@@ -3,9 +3,11 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_target_test")
+load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 
-_TOOLCHAIN = str(Label("//swift/tests/windows_linker_inputs:windows_toolchain"))
-_MSVC_CC_TOOLCHAIN = str(Label("//swift/tests/windows_linker_inputs:msvc_cc_toolchain"))
+_TOOLCHAIN = "//swift/tests/windows_linker_inputs:windows_toolchain"
+_EXEC_TOOLCHAIN = str(Label("//swift/tests/windows_linker_inputs:windows_exec_toolchain"))
+_MSVC_CC_TOOLCHAIN = "//swift/tests/windows_linker_inputs:msvc_cc_toolchain"
 _WINDOWS = str(Label("//tools/platforms:windows_x86_64"))
 _STATIC_CRT = ["-dynamic_link_msvcrt", "static_link_msvcrt"]
 
@@ -42,9 +44,9 @@ def _libc_check(want):
 def _make(features, want, toolchains = [_TOOLCHAIN], compilation_mode = "fastbuild"):
     return platform_actions_test(_libc_check(want), config_settings = {
         "//command_line_option:compilation_mode": compilation_mode,
-        "//command_line_option:extra_toolchains": toolchains,
         "//command_line_option:features": features,
         "//command_line_option:platforms": [_WINDOWS],
+        TARGET_TOOLCHAINS: target_toolchains(toolchains),
     })
 
 def _exec_check(env, target):
@@ -56,7 +58,7 @@ _debug_static_test = _make(_STATIC_CRT, "MTd", [_TOOLCHAIN, _MSVC_CC_TOOLCHAIN],
 _debug_dynamic_test = _make([], "MDd", [_TOOLCHAIN, _MSVC_CC_TOOLCHAIN], "dbg")
 _exec_static_test = platform_target_test(_exec_check, cross_tests = True, config_settings = {
     "//command_line_option:extra_execution_platforms": [_WINDOWS],
-    "//command_line_option:extra_toolchains": [_TOOLCHAIN],
+    "//command_line_option:extra_toolchains": [_EXEC_TOOLCHAIN],
     "//command_line_option:host_features": _STATIC_CRT,
     "//command_line_option:platforms": [_WINDOWS],
 })

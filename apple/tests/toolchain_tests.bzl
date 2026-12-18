@@ -1,7 +1,7 @@
 """Apple iOS pin and selection coverage."""
 
 load("@apple_support//configs:platforms.bzl", "APPLE_PLATFORMS_CONSTRAINTS")
-load("//apple/private/ios:defs.bzl", "CELL_SETTINGS", "DEVICE_ENV", "SIMULATOR_ENV", "apple_extra_toolchains", "cell_platforms", "cell_settings", "deployment_env", "framework_linkopts", "ios_platform_errors", "platform_for", "platform_slice", "single_cell", "split_platform")
+load("//apple/private/ios:defs.bzl", "CELL_SETTINGS", "DEVICE_ENV", "SIMULATOR_ENV", "cell_platforms", "cell_settings", "deployment_env", "framework_linkopts", "ios_platform_errors", "platform_for", "platform_slice", "single_cell", "split_platform")
 load("//apple/private/ios:validate.bzl", "ios_arch_errors", "ios_arches", "ios_config_errors", "ios_default_config", "ios_deployment_errors", "ios_environment_errors", "ios_environments", "ios_framework_errors", "ios_sdk_errors", "ios_sdk_for", "ios_triple_errors", "ios_triple_for", "ios_xcode_errors")
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
@@ -16,19 +16,15 @@ _MACOS = Label("@apple_support//platforms:macos_arm64")
 
 _LINUX = Label("@platforms//host")
 
-_APPLE_CC = str(Label("@local_config_apple_cc_toolchains//:all"))
-
 _ORDER = [
     "//command_line_option:apple_platform_type",
     "//command_line_option:ios_minimum_os",
     "//command_line_option:xcode_version",
-    "//command_line_option:extra_toolchains",
 ]
 
-def _settings(platform, toolchains = []):
+def _settings(platform):
     return {
         "//command_line_option:apple_platform_type": "macos",
-        "//command_line_option:extra_toolchains": toolchains,
         "//command_line_option:ios_minimum_os": None,
         "//command_line_option:platforms": [platform],
         "//command_line_option:xcode_version": None,
@@ -210,14 +206,13 @@ def _ios_checks():
         checks.append(expect_equal(
             "an iOS platform keeps its settings: " + str(platform),
             _cell(_settings(platform), "device", "arm64", "18.0", "16.4"),
-            _plain(_settings(platform, [_APPLE_CC])),
+            _plain(_settings(platform)),
         ))
     checks.append(expect_equal(
         "a macOS build moves to the simulator cell",
         _cell(_settings(_MACOS), "simulator", "x86_64", "18.0", "16.4"),
         {
             "//command_line_option:apple_platform_type": "ios",
-            "//command_line_option:extra_toolchains": [_APPLE_CC],
             "//command_line_option:ios_minimum_os": "18.0",
             "//command_line_option:platforms": [str(_IOS_X86)],
             "//command_line_option:xcode_version": "16.4",
@@ -228,7 +223,6 @@ def _ios_checks():
         _cell(_settings(_LINUX), "device", "arm64", "", ""),
         {
             "//command_line_option:apple_platform_type": "ios",
-            "//command_line_option:extra_toolchains": [_APPLE_CC],
             "//command_line_option:ios_minimum_os": "17.0",
             "//command_line_option:platforms": [str(_IOS_DEVICE)],
             "//command_line_option:xcode_version": None,
@@ -238,16 +232,6 @@ def _ios_checks():
         "an invalid cell keeps its settings",
         _cell(_settings(_MACOS), "device", "x86_64", "", ""),
         _plain(_settings(_MACOS)),
-    ))
-    checks.append(expect_equal(
-        "the Xcode C++ toolchains lead the extra toolchains once",
-        apple_extra_toolchains(apple_extra_toolchains(["//a:b"])),
-        [_APPLE_CC, "//a:b"],
-    ))
-    checks.append(expect_equal(
-        "an iOS cell keeps the Xcode C++ toolchains once",
-        _cell(_settings(_IOS_SIM, [_APPLE_CC, "//a:b"]), "simulator", "arm64", "", ""),
-        _plain(_settings(_IOS_SIM, [_APPLE_CC, "//a:b"])),
     ))
     checks.append(expect_equal("cell settings", CELL_SETTINGS, _ORDER))
     checks.append(expect_equal("no frameworks link no flags", framework_linkopts([]), []))

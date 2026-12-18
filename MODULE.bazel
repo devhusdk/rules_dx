@@ -652,6 +652,16 @@ use_repo(
 )
 
 register_toolchains(
+    "//cc/tests/fixtures/custom_gcc:custom_gcc_x86_64",
+    "//cc/tests/fixtures/external_toolchain:gcc_toolchain",
+    "//cc/tests/fixtures/external_toolchain:icx_toolchain",
+    "//core/quality/tests:clang_syntax_analysis_cuda_unavailable_toolchain",
+    "//swift/tests/windows_linker_inputs:msvc_cc_toolchain",
+    "//swift/tests/windows_linker_inputs:windows_toolchain",
+    dev_dependency = True,
+)
+
+register_toolchains(
     "//java/private/toolchain:all",
     "@dx_scala_toolchains//:all",
 )

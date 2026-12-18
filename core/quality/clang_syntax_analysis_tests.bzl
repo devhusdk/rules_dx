@@ -7,6 +7,7 @@ load("//cc/private/quality:cc.bzl", "real_cc_format_aspect", "real_cc_lint_aspec
 load("//config:config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
+load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchain", "target_toolchains")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
@@ -188,7 +189,7 @@ def _without_cuda_impl(env, target):
 
 _without_cuda_test = platform_target_test(
     _without_cuda_impl,
-    config_settings = {"//command_line_option:extra_toolchains": [str(Label("//core/quality/tests:" + _CUDA_UNAVAILABLE_TOOLCHAIN))]},
+    config_settings = {TARGET_TOOLCHAINS: target_toolchains(["//core/quality/tests:" + _CUDA_UNAVAILABLE_TOOLCHAIN])},
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
@@ -326,7 +327,7 @@ def clang_syntax_analysis_tests(name):
         name = name + "_cuda_unavailable",
         tags = ["manual"],
     )
-    native.toolchain(
+    target_toolchain(
         name = _CUDA_UNAVAILABLE_TOOLCHAIN,
         tags = ["manual"],
         toolchain = name + "_cuda_unavailable",

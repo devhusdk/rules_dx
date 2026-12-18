@@ -7,7 +7,7 @@ load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//apple/private/bundle:defs.bzl", "EXTRA_TOOLCHAINS_SETTING", "NO_PATH", "SIGNING_CERTIFICATE", "apple_extra_toolchains", "archives", "check_cell", "display", "flat_resources", "label_text", "resolved_xcode")
+load("//apple/private/bundle:defs.bzl", "NO_PATH", "SIGNING_CERTIFICATE", "archives", "check_cell", "display", "flat_resources", "label_text", "resolved_xcode")
 load("//apple/private/bundle:pins.bzl", "MACOS_DEPLOYMENT", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
@@ -276,9 +276,8 @@ _MACOS_MINIMUM_OS = "//command_line_option:macos_minimum_os"
 
 _XCODE_VERSION_SETTING = "//command_line_option:xcode_version"
 
-def _macos_cell_transition_impl(settings, attr):
+def _macos_cell_transition_impl(_settings, attr):
     return {
-        EXTRA_TOOLCHAINS_SETTING: apple_extra_toolchains(settings[EXTRA_TOOLCHAINS_SETTING]),
         SIGNING_CERTIFICATE: "-",
         _MACOS_CPUS: ["arm64"],
         _MACOS_MINIMUM_OS: attr.deployment,
@@ -287,8 +286,8 @@ def _macos_cell_transition_impl(settings, attr):
 
 _macos_cell_transition = transition(
     implementation = _macos_cell_transition_impl,
-    inputs = [EXTRA_TOOLCHAINS_SETTING],
-    outputs = [EXTRA_TOOLCHAINS_SETTING, SIGNING_CERTIFICATE, _MACOS_CPUS, _MACOS_MINIMUM_OS, _XCODE_VERSION_SETTING],
+    inputs = [],
+    outputs = [SIGNING_CERTIFICATE, _MACOS_CPUS, _MACOS_MINIMUM_OS, _XCODE_VERSION_SETTING],
 )
 
 _macos_app_check = rule(

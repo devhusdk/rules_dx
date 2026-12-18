@@ -1,6 +1,7 @@
 load("@rules_swift//swift:swift_binary.bzl", "swift_binary")
 load("@rules_swift//swift/toolchains:swift_toolchain.bzl", "swift_toolchain")
 load("@rules_swift//swift/toolchains:swift_tools.bzl", "swift_tools")
+load("//core:target_toolchain.bzl", "target_toolchain")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load(":crt_tests.bzl", "windows_crt_tests")
 load(":tests.bzl", "windows_linker_inputs_test")
@@ -40,15 +41,21 @@ swift_toolchain(
     xctest_version = "0.0.0",
 )
 
-toolchain(
-    name = "windows_toolchain",
-    testonly = True,
-    target_compatible_with = ["@platforms//os:windows"],
-    toolchain = ":swift_toolchain_windows",
-    toolchain_type = "@rules_swift//toolchains:toolchain_type",
-)
+[
+    declare(
+        name = name,
+        testonly = True,
+        target_compatible_with = ["@platforms//os:windows"],
+        toolchain = ":swift_toolchain_windows",
+        toolchain_type = "@rules_swift//toolchains:toolchain_type",
+    )
+    for name, declare in [
+        ("windows_toolchain", target_toolchain),
+        ("windows_exec_toolchain", toolchain),
+    ]
+]
 
-toolchain(
+target_toolchain(
     name = "msvc_cc_toolchain",
     testonly = True,
     target_compatible_with = [

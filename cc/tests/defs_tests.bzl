@@ -7,6 +7,7 @@ load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_co
 load("//cc/private/toolchain/launcher:defs.bzl", "msvcstl_launcher_settings")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
+load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "target_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
@@ -129,7 +130,7 @@ def _external_toolchain_asan_test(toolchain):
         attrs = {"expect": attr.string()},
         config_settings = {
             "//command_line_option:collect_code_coverage": False,
-            "//command_line_option:extra_toolchains": [toolchain],
+            TARGET_TOOLCHAINS: target_toolchains([toolchain]),
         },
     )
 
@@ -162,7 +163,7 @@ def _external_coverage_test(toolchain, impl, **settings):
         expect_failure = impl != _icx_coverage_impl,
         config_settings = {
             "//command_line_option:collect_code_coverage": True,
-            "//command_line_option:extra_toolchains": [toolchain],
+            TARGET_TOOLCHAINS: target_toolchains([toolchain]),
         } | settings,
     )
 

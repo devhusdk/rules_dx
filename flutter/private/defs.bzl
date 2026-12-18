@@ -7,7 +7,6 @@ load("@rules_flutter//flutter:defs.bzl", _flutter_application = "flutter_applica
 load("@rules_flutter//flutter:ios.bzl", _flutter_ios_app = "flutter_ios_app")
 load("@rules_flutter//flutter:providers.bzl", "FlutterApplicationInfo", "FlutterApplicationInputsInfo", "FlutterInfo")
 load("@rules_flutter//flutter:web.bzl", _flutter_web_app = "flutter_web_app", _flutter_web_bundle = "flutter_web_bundle")
-load("//apple/private/bundle:defs.bzl", "EXTRA_TOOLCHAINS_SETTING", "apple_extra_toolchains")
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:platform_support.bzl", "compatible_with")
@@ -159,17 +158,16 @@ _IOS_MULTI_CPUS = "//command_line_option:ios_multi_cpus"
 
 _COMPILATION_MODE = "//command_line_option:compilation_mode"
 
-def _ios_simulator_impl(settings, _attr):
+def _ios_simulator_impl(_settings, _attr):
     return {
-        EXTRA_TOOLCHAINS_SETTING: apple_extra_toolchains(settings[EXTRA_TOOLCHAINS_SETTING]),
         _COMPILATION_MODE: "dbg",
         _IOS_MULTI_CPUS: ["sim_arm64"],
     }
 
 _ios_simulator_transition = transition(
     implementation = _ios_simulator_impl,
-    inputs = [EXTRA_TOOLCHAINS_SETTING],
-    outputs = [EXTRA_TOOLCHAINS_SETTING, _COMPILATION_MODE, _IOS_MULTI_CPUS],
+    inputs = [],
+    outputs = [_COMPILATION_MODE, _IOS_MULTI_CPUS],
 )
 
 def _flutter_ios_simulator_app_impl(ctx):

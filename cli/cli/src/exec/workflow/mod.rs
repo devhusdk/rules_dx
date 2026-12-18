@@ -28,8 +28,6 @@ use dx_plan::resolve::{
     ResolveError, SelectionContext, exclude_test_support, resolve, resolve_for_test_with_selection,
 };
 
-use std::ffi::OsString;
-
 use std::fs;
 
 use std::io::Write;
@@ -156,7 +154,6 @@ fn execute_checked(
         selection.as_ref(),
         workspace,
         query_runner,
-        runner.vars(),
         out,
         err,
     ) {
@@ -534,7 +531,6 @@ fn resolve_scope(
     selection: Option<&SelectionContext>,
     workspace: &Path,
     query_runner: &dyn QueryRunner,
-    vars: Vec<(OsString, OsString)>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<ResolvedScope, i32> {
@@ -552,7 +548,7 @@ fn resolve_scope(
             &invocation.bazel_startup_options,
             active,
         )
-        .and_then(|resolved| exclude_test_support(resolved, workspace, query_runner, active, vars)),
+        .and_then(|resolved| exclude_test_support(resolved, workspace, query_runner, active)),
         _ => {
             return Err(pre_exec(
                 invocation.output,

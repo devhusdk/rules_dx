@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::{QueryResult, QueryRunner};
+use dx_source_stamp::QueryMemo;
 
 const ROOT_KEYS: [&str; 2] = ["output_base", "execution_root"];
 
@@ -77,6 +78,16 @@ impl QueryRunner for CachedInfo<'_> {
             .push((head.to_vec(), cwd.to_path_buf(), roots));
         Ok(result)
     }
+    #[inline]
+    fn query_memo(&self) -> Option<&QueryMemo> {
+        self.inner.query_memo()
+    }
+
+    #[inline]
+    fn memo_argv(&self, argv: &[String]) -> Option<Vec<String>> {
+        self.inner.memo_argv(argv)
+    }
+
     #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_query(argv, cwd)

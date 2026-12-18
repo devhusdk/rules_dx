@@ -24,13 +24,14 @@ use dx_plan::plan::{
 };
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
-use dx_source_stamp::SourceStamp;
+use dx_source_stamp::{QueryMemo, SourceStamp, WorkspaceStamp};
 pub(super) use locks::exit_text;
 use locks::{crate_inputs_visited, lock_check_sets, lock_sets, resolver_sets, root_lock};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
+use std::sync::Arc;
 use wiring::{Wiring, wire, wire_module};
 
 const CLEAN: &[u8] = b"clean\n";
@@ -199,7 +200,15 @@ fn run_generate_request(
         Err(error) => return resolve_failed(request.common.output, env.out, env.err, &error),
     };
     let apply = request.applies();
-    let clean_stamp = (!gazelle_writes(request)).then(|| clean_stamp(request, &env, &resolved));
+    let workspace_stamp = (!gazelle_writes(request)).then(|| {
+        env.query_runner.query_memo().map_or_else(
+            || Arc::new(WorkspaceStamp::new(env.workspace)),
+            QueryMemo::stamp,
+        )
+    });
+    let clean_stamp = workspace_stamp
+        .as_deref()
+        .map(|stamp| clean_stamp(request, &env, &resolved, stamp));
     let recorded = clean_stamp
         .as_ref()
         .and_then(SourceStamp::read)
@@ -327,7 +336,12 @@ fn replay_notes(err: &mut dyn Write, notes: Vec<String>) -> Wiring {
     wiring
 }
 
-fn clean_stamp(request: &GenerateRequest, env: &Env<'_>, resolved: &ResolvedScope) -> SourceStamp {
+fn clean_stamp<'stamp>(
+    request: &GenerateRequest,
+    env: &Env<'_>,
+    resolved: &ResolvedScope,
+    stamp: &'stamp WorkspaceStamp,
+) -> SourceStamp<'stamp> {
     let key = [
         GENERATE_CLEAN.to_owned(),
         generate_scope_json(resolved),
@@ -335,7 +349,7 @@ fn clean_stamp(request: &GenerateRequest, env: &Env<'_>, resolved: &ResolvedScop
         request.bazel_startup_options.join("\0"),
     ];
     SourceStamp::new(
-        env.workspace,
+        stamp,
         GENERATE_CLEAN,
         &key,
         &request.bazel_startup_options,

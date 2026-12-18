@@ -45,6 +45,7 @@ use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
 use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_process::Runner as _;
 use dx_process::runner::BinaryLauncher;
 use dx_process::slot_pool::worktree_lane;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
@@ -55,6 +56,7 @@ use dx_process_core::groups::Reaped;
 use dx_process_core::heartbeat;
 use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
 use dx_process_core::state_loss;
+use dx_source_stamp::QueryMemo;
 use dx_tool_resolve::cli;
 use dx_worktree::pool::lease_for_dir;
 use env_shard::writer;
@@ -714,8 +716,12 @@ fn run() -> i32 {
     let audit_today = env::var(AUDIT_TODAY_ENV).ok();
     let edit_commit_json = env::var(COMMIT_JSON_ENV).ok();
     let actions = ActionTally::default();
-    let code = resolve::with_analysis_query(
+    let memo_query = resolve::MemoQuery::new(
         &bazel_query_runner,
+        QueryMemo::new(&workspace, runner.vars()),
+    );
+    let code = resolve::with_analysis_query(
+        &memo_query,
         invocation.raw_bazel_options(),
         invocation.build_mode(),
         |query_runner| {

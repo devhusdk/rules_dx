@@ -49,7 +49,7 @@ It deletes these entries of `.dx/local/`:
 - `bin`, `bin.next`, `bin.prev`;
 - `ide`, `docs`, `profile`;
 - `results.json`, `remote_cache_last_run.json`, `sync.targets`;
-- the caches `generate_clean`, `test_support`, `quality_marks`, `dx_build`, `digest_stat_cache`, `input_stat_cache`, `stamp_stat_cache` and `override_stat_caches`;
+- the caches `generate_clean`, `query_memo`, `dx_build`, `digest_stat_cache`, `input_stat_cache`, `stamp_stat_cache` and `override_stat_caches`;
 - the entries in `leases` that no running process holds.
 
 It keeps:

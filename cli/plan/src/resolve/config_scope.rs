@@ -2,14 +2,13 @@ use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_path::label::Label;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::classify::normalize_rel;
+use super::memo_query::Answered;
 use super::packages::PackageCache;
-use super::query::run_partial_query_file;
-use super::{
-    QueryFailure, QueryResult, QueryRunner, ResolveError, RuleGraph, parse_owners, quote_set,
-};
+use super::query::remembered_partial_query_file;
+use super::{QueryFailure, QueryRunner, ResolveError, RuleGraph, parse_owners, quote_set};
 use core::slice;
 
 const EVERYTHING: &str = "//...";
@@ -103,7 +102,6 @@ pub struct Widened {
     pub owned_files: Option<Vec<String>>,
     pub rule_kinds: Option<BTreeSet<String>>,
     pub scopes: Vec<String>,
-    pub settled: bool,
 }
 
 impl Widened {
@@ -164,7 +162,6 @@ impl ScopedSources {
                 owned_files: None,
                 rule_kinds: None,
                 scopes: scopes.to_vec(),
-                settled: true,
             });
         }
         let unique: BTreeSet<String> = scopes.iter().cloned().collect();
@@ -177,14 +174,12 @@ impl ScopedSources {
             owned: Some(BTreeSet::new()),
             sources: unique,
         };
-        let mut settled = true;
         if !patterns.is_empty() {
             let group = patterns.join("\n");
             if let Some(known) = self.patterns.get(&group) {
                 widened.add(known);
             } else {
                 let found = scoped_sources(&patterns, workspace, runner, startup_options)?;
-                settled &= found.settled();
                 widened.add(&found.scoped());
                 self.record(Some(group), found);
             }
@@ -201,7 +196,6 @@ impl ScopedSources {
             .collect();
         if !missing.is_empty() {
             let found = scoped_sources(&missing, workspace, runner, startup_options)?;
-            settled &= found.settled();
             widened.add(&found.scoped());
             self.record(None, found);
         }
@@ -215,7 +209,6 @@ impl ScopedSources {
             }),
             rule_kinds: widened.kinds,
             scopes: widened.sources.into_iter().collect(),
-            settled,
         })
     }
 
@@ -246,10 +239,6 @@ struct Found {
 }
 
 impl Found {
-    const fn settled(&self) -> bool {
-        self.loaded && self.resolved
-    }
-
     fn scoped(&self) -> Scoped {
         let mut all = Scoped {
             kinds: self.loaded.then(BTreeSet::new),
@@ -270,18 +259,19 @@ fn scoped_sources(
     startup_options: &[String],
 ) -> Result<Found, ResolveError> {
     let query = |expression: String| {
-        run_partial_query_file(
+        remembered_partial_query_file(
             &expression,
             &INPUT_FLAGS,
             SOURCES_LABEL,
             workspace,
             runner,
             startup_options,
+            Records::parse,
         )
     };
     let in_scope = query(format!("set({})", quote_set(scopes)))?;
-    let loaded = in_scope.code == Some(0i32);
-    let (mut graph, mut resolved) = expansions(Records::parse(&in_scope.stdout)?, &query)?;
+    let loaded = in_scope.complete;
+    let (mut graph, mut resolved) = expansions(in_scope.value, &query)?;
     let mut sources: BTreeSet<String> = graph
         .iter()
         .flat_map(|records| records.sources.iter().cloned())
@@ -294,10 +284,9 @@ fn scoped_sources(
             "kind('{FORWARDING_KINDS}', set({}))",
             quote_set(&pending)
         ))?;
-        resolved &= found.code == Some(0i32);
-        let forwarding = Records::parse(&found.stdout)?;
+        resolved &= found.complete;
         probed.extend(pending.iter().cloned());
-        graph.push(forwarding);
+        graph.push(found.value);
         let unknown: Vec<String> = unknown_inputs(
             &graph,
             pending
@@ -309,20 +298,17 @@ fn scoped_sources(
         .collect();
         classified.extend(unknown.iter().cloned());
         if !unknown.is_empty() {
-            let classes = run_partial_query_file(
+            let classes = remembered_partial_query_file(
                 &format!("kind('source file', set({}))", quote_set(&unknown)),
                 &[],
                 SOURCES_LABEL,
                 workspace,
                 runner,
                 startup_options,
+                |stdout| parse_owners(stdout, SOURCES_LABEL),
             )?;
-            resolved &= classes.code == Some(0i32);
-            sources.extend(
-                parse_owners(&classes.stdout, SOURCES_LABEL)?
-                    .into_iter()
-                    .filter(|label| is_local(label)),
-            );
+            resolved &= classes.complete;
+            sources.extend(classes.value.into_iter().filter(|label| is_local(label)));
         }
         pending = unknown_inputs(&graph, graph.last().into_iter().flat_map(Records::inputs))
             .into_iter()
@@ -368,7 +354,7 @@ fn unknown_inputs<'label>(
 
 fn expansions(
     direct: Records,
-    query: &dyn Fn(String) -> Result<QueryResult, ResolveError>,
+    query: &dyn Fn(String) -> Result<Answered<Records>, ResolveError>,
 ) -> Result<(Vec<Records>, bool), ResolveError> {
     let mut graph = vec![direct];
     let mut asked = BTreeSet::new();
@@ -388,8 +374,8 @@ fn expansions(
             return Ok((graph, complete));
         }
         let found = query(format!("set({})", quote_set(&pending)))?;
-        complete &= found.code == Some(0i32);
-        graph.push(Records::parse(&found.stdout)?);
+        complete &= found.complete;
+        graph.push(found.value);
         asked.extend(pending);
     }
 }
@@ -502,7 +488,7 @@ fn is_local(label: &str) -> bool {
     label.starts_with("//")
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Deserialize, Serialize)]
 struct Records {
     classes: BTreeMap<String, String>,
     data_only: BTreeMap<String, BTreeSet<String>>,
@@ -687,7 +673,7 @@ mod source_tests;
 mod tests {
     use super::*;
     use crate::resolve::types::KEEP_GOING_PARTIAL;
-    use crate::resolve::{FakeQuery, NeverQuery};
+    use crate::resolve::{FakeQuery, NeverQuery, QueryResult};
     use dx_test_scratch::write;
     use dx_testing::cli::{graph_rule, strings};
 
@@ -903,21 +889,25 @@ mod tests {
             FakeQuery::ok(""),
             FakeQuery::ok("//pkg:a.py\n"),
         ]);
-        let widened = ScopedSources::default()
-            .widen(&strings(&["//pkg/..."]), root, &query, &[])
-            .expect("sources");
-        assert_eq!(widened.scopes, strings(&["//pkg/...", "//pkg:a.py"]));
-        assert!(!widened.settled);
+        assert_eq!(
+            ScopedSources::default()
+                .widen(&strings(&["//pkg/..."]), root, &query, &[])
+                .expect("sources")
+                .scopes,
+            strings(&["//pkg/...", "//pkg:a.py"])
+        );
         let rerun = FakeQuery::new(vec![
             FakeQuery::ok(&rule("//pkg:lib", "py_library", &["//pkg:a.py"])),
             FakeQuery::ok(""),
             FakeQuery::ok("//pkg:a.py\n"),
         ]);
-        let complete = ScopedSources::default()
-            .widen(&strings(&["//pkg/..."]), root, &rerun, &[])
-            .expect("rerun");
-        assert_eq!(complete.scopes, strings(&["//pkg/...", "//pkg:a.py"]));
-        assert!(complete.settled);
+        assert_eq!(
+            ScopedSources::default()
+                .widen(&strings(&["//pkg/..."]), root, &rerun, &[])
+                .expect("rerun")
+                .scopes,
+            strings(&["//pkg/...", "//pkg:a.py"])
+        );
         assert_eq!(rerun.calls().len(), 3);
     }
 

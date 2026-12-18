@@ -10,7 +10,6 @@ use dx_exec_core::common::{
 };
 use dx_exec_reports::build_failures::read_build_failures;
 use dx_output::{ActionCounts, MnemonicCpu};
-use dx_path::state::QUALITY_MARKS;
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, QUALITY_COMMANDS, Selection, bundle_event_key, bundles,
@@ -19,8 +18,6 @@ use dx_plan::plan::{
 use dx_plan::resolve::{
     QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve,
 };
-use dx_source_stamp::SourceStamp;
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -47,41 +44,6 @@ pub struct BuildTiming {
 
 type ScopeKey = (Vec<String>, Vec<String>);
 
-pub(crate) struct ScopeQuery<'query> {
-    pub(crate) options: &'query [String],
-    pub(crate) runner: &'query dyn QueryRunner,
-    pub(crate) startup: &'query [String],
-    pub(crate) vars: Vec<(OsString, OsString)>,
-    pub(crate) workspace: &'query Path,
-}
-
-impl<'query> ScopeQuery<'query> {
-    pub(crate) fn of(request: &'query QualityRequest, env: &'query Env<'_>) -> Self {
-        Self {
-            options: &request.bazel_options,
-            runner: env.query_runner,
-            startup: &request.bazel_startup_options,
-            vars: env.runner.vars(),
-            workspace: env.workspace,
-        }
-    }
-
-    fn stamp(&self, targets: &[String]) -> SourceStamp {
-        let key = [
-            QUALITY_MARKS.to_owned(),
-            serde_json::json!([targets, self.options, self.startup]).to_string(),
-        ];
-        SourceStamp::new(
-            self.workspace,
-            QUALITY_MARKS,
-            &key,
-            self.startup,
-            self.options,
-            self.vars.clone(),
-        )
-    }
-}
-
 #[derive(Debug, Default)]
 pub(crate) struct ScopeMemo {
     ahead: Vec<Vec<String>>,
@@ -94,51 +56,38 @@ impl ScopeMemo {
     pub(crate) fn marks(
         &mut self,
         targets: &[String],
-        query: &ScopeQuery<'_>,
+        startup: &[String],
+        workspace: &Path,
+        runner: &dyn QueryRunner,
     ) -> Result<BTreeSet<String>, ResolveError> {
-        let key = (targets.to_vec(), query.startup.to_vec());
+        let key = (targets.to_vec(), startup.to_vec());
         if let Some(known) = self.marks.get(&key) {
             return Ok(known.clone());
         }
-        let stamp = query.stamp(targets);
-        let recorded = stamp
-            .read()
-            .and_then(|body| String::from_utf8(body).ok())
-            .map(|text| text.lines().map(str::to_owned).collect());
-        let found = if let Some(recorded) = recorded {
-            recorded
-        } else {
-            self.learn_ahead(targets, query);
-            let sources = self.sources.entry(query.startup.to_vec()).or_default();
-            let (found, settled) = crate::quality_marks(
-                sources,
-                targets,
-                query.startup,
-                query.workspace,
-                query.runner,
-            )?;
-            if settled {
-                let lines: Vec<&str> = found.iter().map(String::as_str).collect();
-                stamp.write(lines.join("\n").as_bytes());
-            }
-            found
-        };
+        self.learn_ahead(targets, startup, workspace, runner);
+        let sources = self.sources.entry(startup.to_vec()).or_default();
+        let found = crate::quality_marks(sources, targets, startup, workspace, runner)?;
         drop(self.marks.insert(key, found.clone()));
         Ok(found)
     }
 
-    fn learn_ahead(&mut self, targets: &[String], query: &ScopeQuery<'_>) {
+    fn learn_ahead(
+        &mut self,
+        targets: &[String],
+        startup: &[String],
+        workspace: &Path,
+        runner: &dyn QueryRunner,
+    ) {
         let mut union: BTreeSet<String> = targets.iter().cloned().collect();
         let wanted = union.len();
         for pending in core::mem::take(&mut self.ahead) {
-            if let Ok(scope) = self.resolve(&pending, query.startup, query.workspace, query.runner)
-            {
+            if let Ok(scope) = self.resolve(&pending, startup, workspace, runner) {
                 union.extend(scope.targets);
             }
         }
         if union.len() > wanted {
             let union: Vec<String> = union.into_iter().collect();
-            drop(self.marks(&union, query));
+            drop(self.marks(&union, startup, workspace, runner));
         }
     }
 
@@ -382,7 +331,12 @@ impl SharedBuild {
         let Some(scope) = union_scope(members) else {
             return Ok(None);
         };
-        let extensions = match memo.marks(&scope.targets, &ScopeQuery::of(request, env)) {
+        let extensions = match memo.marks(
+            &scope.targets,
+            &request.bazel_startup_options,
+            env.workspace,
+            env.query_runner,
+        ) {
             Ok(extensions) => extensions,
             Err(error) => {
                 return Err(resolve_failed(

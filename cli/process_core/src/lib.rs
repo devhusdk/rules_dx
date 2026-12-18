@@ -32,6 +32,10 @@ pub const CA_BUNDLE_ENV: &str = "SSL_CERT_FILE";
 
 pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
 
+pub const WORKTREE_HOLDER_ENV: &str = "DX_WORKTREE_HOLDER";
+
+pub const WORKTREE_SESSION_ENV: &str = "DX_WORKTREE_SESSION";
+
 static BAZEL_ENV: OnceLock<Vec<(&'static str, EnvChange)>> = OnceLock::new();
 
 static INTERRUPT: AtomicI32 = AtomicI32::new(0);

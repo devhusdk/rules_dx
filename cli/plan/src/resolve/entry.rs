@@ -1,15 +1,11 @@
-use std::ffi::OsString;
 use std::path::Path;
 
-use dx_error::DxError;
-use dx_path::state::TEST_SUPPORT;
 use dx_process::Scope;
-use dx_source_stamp::SourceStamp;
 
 use super::{
     PackageCache, QueryFailure, QueryRunner, ResolveError, ResolvedScope, RuleGraph,
     SelectionContext, classify_generate_scopes, classify_scopes, exclude, owners_in_graph,
-    query::run_query_file, tests_for_owners,
+    query::remembered_query_file, tests_for_owners,
 };
 
 #[inline]
@@ -59,46 +55,23 @@ pub fn exclude_test_support(
     workspace: &Path,
     runner: &dyn QueryRunner,
     selection: &SelectionContext,
-    vars: Vec<(OsString, OsString)>,
 ) -> Result<ResolvedScope, ResolveError> {
     let Some(expression) = exclude::test_support_query(&resolved) else {
         return Ok(resolved);
     };
     let label = "testonly support targets";
-    let prepare = |error: DxError| {
-        ResolveError::query(
-            label,
-            QueryFailure::Prepare {
-                detail: error.to_string(),
-            },
-        )
-    };
-    let key = selection
-        .selection_argv("query", &[], &expression)
-        .map_err(prepare)?;
-    let options = selection.filtered_options().map_err(prepare)?;
-    let stamp = SourceStamp::new(
-        workspace,
-        TEST_SUPPORT,
-        &key,
-        selection.startup(),
-        &options,
-        vars,
-    );
-    let recorded = stamp
-        .read()
-        .and_then(|body| String::from_utf8(body).ok())
-        .map(|text| text.lines().map(str::to_owned).collect::<Vec<_>>());
-    if let Some(support) = recorded {
-        resolved.excluded.extend(support);
-        return Ok(resolved);
-    }
-    let support = run_query_file(&expression, label, workspace, runner, |file| {
+    let support = remembered_query_file(&expression, label, workspace, runner, |file| {
         selection
             .selection_query_file_argv("query", &[], file)
-            .map_err(prepare)
+            .map_err(|error| {
+                ResolveError::query(
+                    label,
+                    QueryFailure::Prepare {
+                        detail: error.to_string(),
+                    },
+                )
+            })
     })?;
-    stamp.write(support.join("\n").as_bytes());
     resolved.excluded.extend(support);
     Ok(resolved)
 }
@@ -191,8 +164,9 @@ fn expand_for_test(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::resolve::{FakeQuery, NeverQuery, QueryResult};
+    use crate::resolve::{FakeQuery, MemoQuery, NeverQuery, QueryResult};
     use core::cell::RefCell;
+    use dx_source_stamp::QueryMemo;
     use dx_test_scratch::{write, write_settled};
     use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout, strings};
     use std::fs;
@@ -458,8 +432,8 @@ mod tests {
             &[],
         );
         let scratch = support_workspace();
-        let got = exclude_test_support(resolved, scratch.path(), &query, &selection, Vec::new())
-            .expect("query");
+        let got =
+            exclude_test_support(resolved, scratch.path(), &query, &selection).expect("query");
         assert_eq!(
             got.excluded,
             strings(&[
@@ -500,7 +474,6 @@ mod tests {
             Path::new("/w"),
             &NeverQuery,
             &SelectionContext::unconfigured(&[]),
-            Vec::new(),
         )
         .expect("no query");
         assert_eq!(got, resolved);
@@ -521,9 +494,8 @@ mod tests {
         exclude_test_support(
             owners(strings(scope)),
             workspace,
-            query,
+            &MemoQuery::new(query, QueryMemo::new(workspace, Vec::new())),
             &SelectionContext::unconfigured(&[]),
-            Vec::new(),
         )
         .map(|resolved| resolved.excluded)
     }

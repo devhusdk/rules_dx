@@ -1,6 +1,6 @@
 use super::*;
-use crate::resolve::NeverQuery;
 use crate::resolve::types::KEEP_GOING_PARTIAL;
+use crate::resolve::{NeverQuery, QueryResult};
 use core::cell::RefCell;
 use dx_test_scratch::write_settled as write;
 use dx_testing::cli::strings;

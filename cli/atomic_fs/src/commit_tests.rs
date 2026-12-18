@@ -201,6 +201,14 @@ fn swap_in(dir: &Path, target: &str) -> PointerSwap {
     }
 }
 
+fn recorded_target(dir: &Path, target: &str) -> PathBuf {
+    if cfg!(windows) {
+        dir.join(target)
+    } else {
+        PathBuf::from(target)
+    }
+}
+
 #[test]
 fn publish_fresh_swap_installs_the_pointer() {
     let scratch = dx_test_scratch::tempdir("dx-commit-publish-fresh-");
@@ -210,7 +218,7 @@ fn publish_fresh_swap_installs_the_pointer() {
     publish_pointer_swap(&swap).expect("fresh publish");
     assert_eq!(
         fs::read_link(&swap.current).expect("pointer target"),
-        PathBuf::from("record-a")
+        recorded_target(&dir, "record-a")
     );
     assert!(
         swap.stage.symlink_metadata().is_err(),
@@ -229,7 +237,7 @@ fn republish_same_swap_is_idempotent() {
     publish_pointer_swap(&swap).expect("republish");
     assert_eq!(
         fs::read_link(&swap.current).expect("pointer target"),
-        PathBuf::from("record-a")
+        recorded_target(&dir, "record-a")
     );
     scratch.close().expect("cleanup");
 }
@@ -243,7 +251,7 @@ fn publish_replaces_the_prior_pointer() {
     publish_pointer_swap(&swap_in(&dir, "record-b")).expect("replacement publish");
     assert_eq!(
         fs::read_link(dir.join("current")).expect("pointer target"),
-        PathBuf::from("record-b")
+        recorded_target(&dir, "record-b")
     );
     scratch.close().expect("cleanup");
 }
@@ -257,7 +265,7 @@ fn publish_clears_a_stale_file_stage_first() {
     publish_pointer_swap(&swap_in(&dir, "record-a")).expect("publish over stale stage");
     assert_eq!(
         fs::read_link(dir.join("current")).expect("pointer target"),
-        PathBuf::from("record-a")
+        recorded_target(&dir, "record-a")
     );
     scratch.close().expect("cleanup");
 }
@@ -295,7 +303,7 @@ fn publish_stage_failure_keeps_the_prior_pointer() {
     assert!(matches!(error, CommitError::Install { reason: _reason }));
     assert_eq!(
         fs::read_link(dir.join("current")).expect("prior pointer survives"),
-        PathBuf::from("record-a")
+        recorded_target(&dir, "record-a")
     );
     scratch.close().expect("cleanup");
 }

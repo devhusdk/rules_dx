@@ -106,8 +106,8 @@ impl World {
             (
                 "MODULE.bazel".to_owned(),
                 format!(
-                    "module(name = \"app\")\n\nbazel_dep(name = \"dep\", version = \"1.0\")\nlocal_path_override(\n    module_name = \"dep\",\n    path = \"{}\",\n)\n",
-                    root.join("dep").display()
+                    "module(name = \"app\")\n\nbazel_dep(name = \"dep\", version = \"1.0\")\nlocal_path_override(\n    module_name = \"dep\",\n    path = {:?},\n)\n",
+                    root.join("dep").display().to_string()
                 ),
             ),
             ("MODULE.bazel.lock".to_owned(), "{}\n".to_owned()),

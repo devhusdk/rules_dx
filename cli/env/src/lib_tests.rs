@@ -426,14 +426,24 @@ fn staged_rejects_non_link_and_dangling() {
     fs::remove_file(staged_bin.join("a")).expect("remove link");
     fs::write(staged_bin.join("a"), "regular file, not a link").expect("clobber link");
     let opts = options(&root, staged_bin.clone(), metadata);
-    assert!(matches!(refresh(&opts), Err(EnvError::Staged { .. })));
+    let tools = parse_staged(&text, false).expect("valid metadata");
+    for os in [host::Os::Linux, host::Os::Macos] {
+        assert!(matches!(
+            read_staged_links(&staged_bin, &tools, os),
+            Err(EnvError::Staged { .. })
+        ));
+    }
+    assert_eq!(
+        read_staged_links(&staged_bin, &tools, host::Os::Windows).expect("a copied leaf"),
+        vec![(
+            "a".to_owned(),
+            fs::canonicalize(staged_bin.join("a")).expect("canonical leaf")
+        )]
+    );
     fs::remove_file(staged_bin.join("a")).expect("remove clobber");
     link_dir(&root.join("dangling-target"), &staged_bin.join("a")).expect("dangling link");
     assert!(matches!(refresh(&opts), Err(EnvError::Staged { .. })));
-    assert_ne!(
-        parse_staged(&text, false).expect("valid metadata"),
-        Vec::<ToolPlan>::new()
-    );
+    assert_ne!(tools, Vec::<ToolPlan>::new());
     dx_atomic_fs::discard_dir(&root);
 }
 

@@ -43,10 +43,11 @@ fn hard_file_pointer_resolves_relative_targets_without_a_symlink() {
 #[test]
 fn soft_file_pointer_is_a_link() {
     let scratch = tempdir("dx-fs-soft-pointer-");
-    fs::write(scratch.path().join("real.txt"), b"payload").expect("write");
+    let real = scratch.path().join("real.txt");
+    fs::write(&real, b"payload").expect("write");
     let pointer = scratch.path().join("pointer.txt");
-    file_pointer(Path::new("real.txt"), &pointer, false).expect("pointer");
-    assert_file_pointer(&pointer, Path::new("real.txt"));
+    file_pointer(&real, &pointer, false).expect("pointer");
+    assert_file_pointer(&pointer, &real);
     scratch.close().expect("cleanup");
 }
 

@@ -48,6 +48,10 @@ mod tests {
         fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
     }
 
+    fn is_managed_leaf(path: &Path) -> bool {
+        is_symlink(path) != cfg!(windows) && path.is_file()
+    }
+
     #[test]
     fn help_exits_zero_on_stdout() {
         for flag in ["--help", "-h"] {
@@ -89,8 +93,8 @@ mod tests {
                 "generated host name is not native for {tool}"
             );
             assert!(
-                is_symlink(&root.join(".dx/local/bin").join(host(tool))),
-                "missing managed symlink: {tool}"
+                is_managed_leaf(&root.join(".dx/local/bin").join(host(tool))),
+                "missing managed leaf: {tool}"
             );
         }
         assert!(
@@ -194,7 +198,7 @@ mod tests {
             "stale entry survived replacement"
         );
         assert!(
-            is_symlink(&root.join(".dx/local/bin").join(host("doctor"))),
+            is_managed_leaf(&root.join(".dx/local/bin").join(host("doctor"))),
             "surviving entry lost in replacement"
         );
 
@@ -204,7 +208,7 @@ mod tests {
             "unexpected restore output: {restore}"
         );
         assert!(
-            is_symlink(&root.join(".dx/local/bin").join(host("quality_markdown"))),
+            is_managed_leaf(&root.join(".dx/local/bin").join(host("quality_markdown"))),
             "restored entry missing"
         );
 
@@ -251,7 +255,7 @@ mod tests {
             run.combined()
         );
         assert!(
-            is_symlink(&base.join("ws/.dx/local/bin").join(host("doctor"))),
+            is_managed_leaf(&base.join("ws/.dx/local/bin").join(host("doctor"))),
             "install did not land under BUILD_WORKING_DIRECTORY: {}",
             run.combined()
         );

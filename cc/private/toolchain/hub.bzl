@@ -12,6 +12,7 @@ _GCC = str(Label("//cc/private/toolchain:gcc_selected"))
 _MSVC = str(Label("//cc/private/toolchain:msvc_selected"))
 _MSVC_EXEC_TOOLCHAIN_TYPE = str(Label("//cc/private/toolchain/msvc:exec_toolchain_type"))
 _ON = str(Label("//config:toolchains_on"))
+_GATE = str(Label("//config:toolchains_gate"))
 _STAGE0 = str(Label("@llvm//toolchain:bootstrap_stage0_prebuilt_seed"))
 _WINDOWS_MSVC_ABI = str(Label("@llvm//constraints/windows/abi:msvc"))
 
@@ -103,7 +104,7 @@ def _apple():
             name = "xcode_" + arch + "_" + cpu,
             exec_compatible_with = _platform("macos", cpu),
             target_compatible_with = apple_constraints(arch),
-            target_settings = [_ON],
+            target_settings = [_GATE],
             toolchain = "@apple_support//toolchain",
         )
         for arch in APPLE_PLATFORMS.keys()

@@ -188,7 +188,6 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "apple_support/registered_toolchains_lazy.patch",
-      "apple_support/toolchains_gate.patch",
       "apple_support/http_dmg_reproducible.patch",
       "apple_support/zip7_macos_x86_64.patch"
     ],

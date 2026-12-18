@@ -4,7 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "http_dmg_reproducible.patch",
     "registered_toolchains_lazy.patch",
-    "toolchains_gate.patch",
     "zip7_macos_x86_64.patch",
 ])
 

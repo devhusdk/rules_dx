@@ -1,6 +1,7 @@
 load("@rules_swift//swift:swift_interop_hint.bzl", "swift_interop_hint")
 load("//apple:defs.bzl", "apple_ios_app", "apple_ios_app_test")
 load("//apple/private/ios:cell.bzl", "APPLE_HOSTS")
+load("//apple/tests:cell_config_tests.bzl", "apple_cell_config_test")
 load("//apple/tests:coverage_tests.bzl", "apple_coverage_link_test")
 load("//cc:defs.bzl", "cc_library")
 
@@ -111,6 +112,17 @@ apple_ios_app_test(
     os_version = "18.5",
     target_compatible_with = exec_only("macos_x86_64"),
     deps = [":ledger_xctests"],
+)
+
+apple_cell_config_test(
+    name = "ledger_app_cell_config_test",
+    size = "small",
+    shared = [
+        ":ledger_core",
+        ":ledger_rust",
+        "//apple/tests/fixtures/swift_app/main:ledger_main",
+    ],
+    target_under_test = ":ledger_app",
 )
 
 apple_coverage_link_test(

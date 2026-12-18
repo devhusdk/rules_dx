@@ -186,7 +186,4 @@ pub(crate) static NULL: Value = Value::Null;
 
 pub(crate) const NATIVE_LANGUAGES: [&str; 6] = ["appimage", "c", "cpp", "cuda", "rust", "zig"];
 
-pub(crate) const APPLE_SUPPORT_SKIP: [(&str, &str); 1] =
-    [("apple_support", "toolchains_gate.patch")];
-
 pub const COMMAND_LINE_LIMIT: usize = 1024;

@@ -3,7 +3,7 @@
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", "rust_static_library")
-load("//apple/private/bundle:defs.bzl", "archives", "check_cell", "display", "resolved_xcode")
+load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "XCODE_CC", "archives", "check_cell", "display", "resolved_xcode")
 load("//apple/private/provisioning:defs.bzl", _deployment_floor = "deployment_floor")
 load("//apple/private/provisioning:validate.bzl", _version_below = "provisioning_version_below")
 load("//core:platform.bzl", "platforms_transition")
@@ -34,6 +34,7 @@ CELL_SETTINGS = [
     _PLATFORM_TYPE_SETTING,
     _MINIMUM_OS_SETTING,
     _XCODE_SETTING,
+    CC_COMPILER,
 ]
 
 def ios_platforms():
@@ -95,9 +96,11 @@ def cell_platforms(environment, arch, current):
 def cell_settings(settings, environment, arch, deployment, xcode, platforms):
     """Returns the build settings beside the platforms that build one cell, unchanged on an iOS platform."""
     unchanged = {key: settings[key] for key in CELL_SETTINGS}
-    if platform_for(environment, arch) == None or not platforms:
+    if platform_for(environment, arch) == None:
         return unchanged
-    changed = dict(unchanged)
+    changed = unchanged | XCODE_CC
+    if not platforms:
+        return changed
     changed[_PLATFORM_TYPE_SETTING] = "ios"
     changed[_MINIMUM_OS_SETTING] = deployment if deployment != "" else _deployment_floor(ios_sdk_for(environment))
     if xcode != "":

@@ -1,0 +1,55 @@
+load("//cc/tests/fixtures/custom_gcc:toolchain.bzl", "custom_gcc_x86_64_toolchain")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//swift/tests/windows_linker_inputs:toolchain.bzl", "windows_swift_toolchain")
+load(":defs.bzl", "target_toolchain")
+
+package(default_visibility = ["//:__subpackages__"])
+
+custom_gcc_x86_64_toolchain(
+    name = "custom_gcc_x86_64",
+    declare = target_toolchain,
+)
+
+[
+    target_toolchain(
+        name = "external_" + compiler,
+        toolchain = "//cc/tests/fixtures/external_toolchain:{}_cc_toolchain".format(compiler),
+        toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+    )
+    for compiler in [
+        "gcc",
+        "icx",
+    ]
+]
+
+target_toolchain(
+    name = "clang_syntax_analysis_cuda_unavailable",
+    toolchain = "//core/quality/tests:clang_syntax_analysis_cuda_unavailable",
+    toolchain_type = "//cuda:toolchain_type",
+)
+
+windows_swift_toolchain(
+    name = "swift_windows",
+    declare = target_toolchain,
+)
+
+target_toolchain(
+    name = "msvc_cc",
+    testonly = True,
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+    toolchain = "//cc/tests/fixtures/msvc_layout:toolchain",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    tags = ["corpus"],
+)

@@ -9,7 +9,7 @@ load("@rules_apple//apple/testing/default_runner:ios_xctestrun_runner.bzl", "ios
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//apple/private/bundle:defs.bzl", "NO_PATH", "SIGNING_CERTIFICATE", "archives", "check_cell", "display", "flat_resources", "framework_binaries", "label_text", "resolved_xcode")
+load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "archives", "check_cell", "display", "flat_resources", "framework_binaries", "label_text", "resolved_xcode")
 load("//apple/private/bundle:pins.bzl", "IOS_DEPLOYMENT", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//core:no_coverage.bzl", "no_coverage_transition")
@@ -360,7 +360,7 @@ def _device_app_impl(ctx):
     return providers
 
 def _device_cpu_impl(_settings, _attr):
-    return {
+    return XCODE_CC | {
         _IOS_MULTI_CPUS: [MULTI_CPUS["device/arm64"]],
         SIGNING_CERTIFICATE: "-",
     }
@@ -368,7 +368,7 @@ def _device_cpu_impl(_settings, _attr):
 _device_cpu_transition = transition(
     implementation = _device_cpu_impl,
     inputs = [],
-    outputs = [_IOS_MULTI_CPUS, SIGNING_CERTIFICATE],
+    outputs = [CC_COMPILER, _IOS_MULTI_CPUS, SIGNING_CERTIFICATE],
 )
 
 _device_app = rule(
@@ -435,7 +435,7 @@ def _simulator_app_impl(ctx):
 
 def _simulator_cell_impl(settings, attr):
     xcode = attr.xcode_version if attr.xcode_version != "" else settings[_XCODE_VERSION]
-    return {
+    return XCODE_CC | {
         _IOS_MULTI_CPUS: [MULTI_CPUS[attr.environment + "/" + attr.arch]],
         _IOS_MINIMUM_OS: attr.deployment if attr.deployment != "" else settings[_IOS_MINIMUM_OS],
         _XCODE_VERSION: xcode,
@@ -444,7 +444,7 @@ def _simulator_cell_impl(settings, attr):
 _simulator_cell_transition = transition(
     implementation = _simulator_cell_impl,
     inputs = [_IOS_MINIMUM_OS, _XCODE_VERSION],
-    outputs = [_IOS_MULTI_CPUS, _IOS_MINIMUM_OS, _XCODE_VERSION],
+    outputs = [CC_COMPILER, _IOS_MULTI_CPUS, _IOS_MINIMUM_OS, _XCODE_VERSION],
 )
 
 _simulator_app = rule(

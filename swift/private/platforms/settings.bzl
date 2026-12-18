@@ -1,25 +1,18 @@
-"""Execution platforms and toolchains Swift targets build with."""
-
-load("//core:platform.bzl", "prepend_toolchains")
+"""Execution platforms Swift targets build with."""
 
 _EXEC = "//command_line_option:extra_execution_platforms"
-_TOOLCHAINS = "//command_line_option:extra_toolchains"
 _EXEC_HOST = str(Label("//swift/private/platforms:exec_host"))
 _EXEC_LINUX = [str(Label("//swift/private/platforms:exec_linux_" + cpu)) for cpu in ["aarch64", "x86_64"]]
 
-def swift_platform_settings(settings, attr, platforms):
-    """Returns the execution platforms and toolchains for Swift: the host, then the requested platform or every Linux cpu."""
-    toolchains = prepend_toolchains(attr._swift_extra_toolchains, settings[_TOOLCHAINS])
+def swift_platform_settings(settings, _attr, platforms):
+    """Returns the execution platforms for Swift: the host, then the requested platform or every Linux cpu."""
     if len(platforms) == 0:
-        return {_EXEC: settings[_EXEC], _TOOLCHAINS: toolchains}
+        return {_EXEC: settings[_EXEC]}
     requested = str(platforms[0])
     first = [_EXEC_HOST] + (_EXEC_LINUX if requested in _EXEC_LINUX else [p for p in [requested] if p != _EXEC_HOST])
-    return {
-        _EXEC: first + [str(p) for p in settings[_EXEC] if str(p) not in first],
-        _TOOLCHAINS: toolchains,
-    }
+    return {_EXEC: first + [str(p) for p in settings[_EXEC] if str(p) not in first]}
 
-SWIFT_PLATFORM_SETTINGS = [_EXEC, _TOOLCHAINS]
+SWIFT_PLATFORM_SETTINGS = [_EXEC]
 
 def swift_linux_platforms():
     """Returns the Linux platform for the current target cpu, or no platform elsewhere."""

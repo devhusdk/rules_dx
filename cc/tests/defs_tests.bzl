@@ -10,6 +10,7 @@ load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_c
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "target_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load(":resolved_toolchain.bzl", "built_cc", "built_compilers")
 
 _STRICT = CC_STRICT_WARNINGS
 
@@ -124,23 +125,31 @@ def cc_gcc_asan_env_tests(name, target, expect, expect_llvm = "", **kwargs):
     _gcc_asan_env_llvm_test(name = name + "_llvm", size = "small", expect = expect_llvm, target_under_test = target, **kwargs)
     native.test_suite(name = name, tests = [name + "_gcc", name + "_llvm"], **kwargs)
 
+def _external_toolchain_asan_impl(env, target):
+    asserts.equals(env, [env.ctx.attr.compiler], built_compilers(target), "compilers of the resolved C++ toolchains")
+    _gcc_asan_env_impl(env, target)
+
 def _external_toolchain_asan_test(toolchain):
     return target_test(
-        _gcc_asan_env_impl,
-        attrs = {"expect": attr.string()},
+        _external_toolchain_asan_impl,
+        attrs = {
+            "compiler": attr.string(mandatory = True),
+            "expect": attr.string(),
+        },
         config_settings = {
             "//command_line_option:collect_code_coverage": False,
             TARGET_TOOLCHAINS: target_toolchains([toolchain]),
         },
+        extra_target_under_test_aspects = [built_cc],
     )
 
-_asan_env_external_gcc_test = _external_toolchain_asan_test(str(Label("//cc/tests/fixtures/external_toolchain:gcc_toolchain")))
-_asan_env_external_icx_test = _external_toolchain_asan_test(str(Label("//cc/tests/fixtures/external_toolchain:icx_toolchain")))
+_asan_env_external_gcc_test = _external_toolchain_asan_test(str(Label("//core/tests/target_toolchains:external_gcc")))
+_asan_env_external_icx_test = _external_toolchain_asan_test(str(Label("//core/tests/target_toolchains:external_icx")))
 
 def cc_external_asan_env_tests(name, target, **kwargs):
     """Asserts cc_test sets ASAN_OPTIONS under an external GCC toolchain and not under another external compiler."""
-    _asan_env_external_gcc_test(name = name + "_gcc", size = "small", expect = "verify_asan_link_order=0", target_under_test = target, **kwargs)
-    _asan_env_external_icx_test(name = name + "_icx", size = "small", target_under_test = target, **kwargs)
+    _asan_env_external_gcc_test(name = name + "_gcc", size = "small", compiler = "gcc", expect = "verify_asan_link_order=0", target_under_test = target, **kwargs)
+    _asan_env_external_icx_test(name = name + "_icx", size = "small", compiler = "icx", target_under_test = target, **kwargs)
     native.test_suite(name = name, tests = [name + "_gcc", name + "_icx"], **kwargs)
 
 def _coverage_mismatch_impl(ctx):
@@ -150,6 +159,7 @@ def _coverage_mismatch_impl(ctx):
 
 def _icx_coverage_impl(ctx):
     env = analysistest.begin(ctx)
+    asserts.equals(env, ["icx"], built_compilers(analysistest.target_under_test(env)), "compilers of the resolved C++ toolchains")
     return analysistest.end(env)
 
 def _coverage_flag_impl(ctx):
@@ -161,15 +171,16 @@ def _external_coverage_test(toolchain, impl, **settings):
     return analysistest.make(
         impl,
         expect_failure = impl != _icx_coverage_impl,
+        extra_target_under_test_aspects = [built_cc],
         config_settings = {
             "//command_line_option:collect_code_coverage": True,
             TARGET_TOOLCHAINS: target_toolchains([toolchain]),
         } | settings,
     )
 
-_coverage_external_gcc_test = _external_coverage_test(str(Label("//cc/tests/fixtures/external_toolchain:gcc_toolchain")), _coverage_mismatch_impl, **{"//command_line_option:features": []})
-_coverage_external_gcc_flag_test = _external_coverage_test(str(Label("//cc/tests/fixtures/external_toolchain:gcc_toolchain")), _coverage_flag_impl, **{"//command_line_option:compiler": "gcc"})
-_coverage_external_icx_test = _external_coverage_test(str(Label("//cc/tests/fixtures/external_toolchain:icx_toolchain")), _icx_coverage_impl)
+_coverage_external_gcc_test = _external_coverage_test(str(Label("//core/tests/target_toolchains:external_gcc")), _coverage_mismatch_impl, **{"//command_line_option:features": []})
+_coverage_external_gcc_flag_test = _external_coverage_test(str(Label("//core/tests/target_toolchains:external_gcc")), _coverage_flag_impl, **{"//command_line_option:compiler": "gcc"})
+_coverage_external_icx_test = _external_coverage_test(str(Label("//core/tests/target_toolchains:external_icx")), _icx_coverage_impl)
 
 def cc_external_coverage_tests(name, target, **kwargs):
     """Asserts cc_test coverage fails fast under an external GCC toolchain without --compiler."""

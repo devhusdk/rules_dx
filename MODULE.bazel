@@ -382,7 +382,6 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/apple_support:registered_toolchains_lazy.patch",
-        "//patches/apple_support:toolchains_gate.patch",
         "//patches/apple_support:http_dmg_reproducible.patch",
         "//patches/apple_support:zip7_macos_x86_64.patch",
     ],
@@ -652,12 +651,7 @@ use_repo(
 )
 
 register_toolchains(
-    "//cc/tests/fixtures/custom_gcc:custom_gcc_x86_64",
-    "//cc/tests/fixtures/external_toolchain:gcc_toolchain",
-    "//cc/tests/fixtures/external_toolchain:icx_toolchain",
-    "//core/quality/tests:clang_syntax_analysis_cuda_unavailable_toolchain",
-    "//swift/tests/windows_linker_inputs:msvc_cc_toolchain",
-    "//swift/tests/windows_linker_inputs:windows_toolchain",
+    "//core/tests/target_toolchains:all",
     dev_dependency = True,
 )
 
@@ -841,9 +835,6 @@ osx.libraries(names = ["libffi"])
 use_repo(osx, "macos_sdk")
 
 register_toolchains("//toolchains/haskell:all")
-
-apple_cc_configure = use_extension("@apple_support//crosstool:setup.bzl", "apple_cc_configure_extension")
-use_repo(apple_cc_configure, "local_config_apple_cc_toolchains")
 
 register_toolchains("@dx_cc_toolchains//:all")
 

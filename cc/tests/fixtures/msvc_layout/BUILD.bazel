@@ -2,8 +2,8 @@ load("//cc/private/toolchain/msvc:toolchain.bzl", "msvc_cc_toolchain")
 
 package(default_visibility = [
     "//cc/tests:__pkg__",
+    "//core/tests/target_toolchains:__pkg__",
     "//python/tests/sdist_native/msvc:__pkg__",
-    "//swift/tests/windows_linker_inputs:__pkg__",
 ])
 
 exports_files(

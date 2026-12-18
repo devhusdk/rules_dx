@@ -106,14 +106,6 @@ def single_platform_error(rule, platforms):
         return ""
     return rule + ": platforms takes exactly one platform label, got " + str(len(platforms))
 
-def prepend_toolchains(first, current):
-    """Returns first followed by each toolchain of current that first does not already hold."""
-    toolchains = [str(t) for t in first]
-    for t in current:
-        if str(t) not in toolchains:
-            toolchains.append(str(t))
-    return toolchains
-
 def msvc_crt_static_flag(arg):
     """Whether a rustc argument turns on +crt-static."""
     return arg.startswith(("-Ctarget-feature=", "--codegen=target-feature=")) and "+crt-static" in arg

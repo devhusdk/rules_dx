@@ -1,8 +1,9 @@
 """Unit tests for the shared packaging helpers."""
 
 load("//core:packaging.bzl", "claim_dest", "data_path")
-load("//core:platform.bzl", "prepend_toolchains", "single_platform_error")
+load("//core:platform.bzl", "single_platform_error")
 load("//core:rlocation.bzl", "external_path", "repo_relative_path", "rlocation_path", "runfiles_path")
+load("//core:target_toolchain.bzl", "target_toolchains")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _data_path_checks():
@@ -54,11 +55,11 @@ def _single_platform_checks():
         expect_equal("two platforms", single_platform_error("dx_x", ["//p:a", "//p:b"]), "dx_x: platforms takes exactly one platform label, got 2"),
     ]
 
-def _prepend_toolchains_checks():
+def _target_toolchains_checks():
+    a, b = str(Label("//a:a")), str(Label("//b:b"))
     return [
-        expect_equal("order kept, duplicates dropped", prepend_toolchains(["//a:a", "//b:b"], ["//b:b", "//c:c", "//a:a"]), ["//a:a", "//b:b", "//c:c"]),
-        expect_equal("label inputs become strings", prepend_toolchains([Label("//a:a")], [Label("//a:a"), Label("//c:c")]), [str(Label("//a:a")), str(Label("//c:c"))]),
-        expect_equal("empty first", prepend_toolchains([], ["//c:c"]), ["//c:c"]),
+        expect_equal("order kept, duplicates dropped", target_toolchains(["//a:a", "//b:b"], [b, "//c:c", a]), [a, b, "//c:c"]),
+        expect_equal("empty first", target_toolchains([], ["//c:c"]), ["//c:c"]),
     ]
 
 def _rlocation_checks():
@@ -80,5 +81,5 @@ def packaging_unit_tests(name):
     starlark_test(
         name = name,
         mode = "unit",
-        checks = _data_path_checks() + _claim_checks() + _single_platform_checks() + _prepend_toolchains_checks() + _rlocation_checks(),
+        checks = _data_path_checks() + _claim_checks() + _single_platform_checks() + _target_toolchains_checks() + _rlocation_checks(),
     )

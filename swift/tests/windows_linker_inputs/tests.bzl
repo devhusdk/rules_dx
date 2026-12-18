@@ -25,7 +25,7 @@ _test = platform_analysistest(
     attrs = {"expected_input": attr.string(mandatory = True)},
     config_settings = {
         "//command_line_option:platforms": [str(Label("//tools/platforms:windows_x86_64_no_msvc"))],
-        TARGET_TOOLCHAINS: target_toolchains(["//swift/tests/windows_linker_inputs:windows_toolchain"]),
+        TARGET_TOOLCHAINS: target_toolchains(["//core/tests/target_toolchains:swift_windows"]),
     },
 )
 

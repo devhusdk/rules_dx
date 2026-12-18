@@ -27,9 +27,6 @@ SWIFT_PLATFORM_ATTRS = {
     "platforms": attr.string_list(
         doc = "The one platform label to build for. Empty uses the command-line platform.",
     ),
-    "_swift_extra_toolchains": attr.string_list(
-        default = [str(Label("@local_config_apple_cc_toolchains//:all"))],
-    ),
 }
 swift_platforms_transition = platforms_transition(
     swift_platform_settings,

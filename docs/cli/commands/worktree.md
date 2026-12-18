@@ -180,23 +180,25 @@ disk column and adds the shared disk cache size to the last line.
 After `add` switches its slot it deletes free slots, oldest first, while the pool
 holds more than `DX_WORKTREE_MAX_SLOTS` slots (default `24`; `0` turns it off),
 and one when the disk is low. A surplus slot is deleted only when it is free, no
-process or `dx` command runs in it and dx would not keep it.
+process, `dx` command or Bazel server runs in it and dx would not keep it.
 
 dx keeps a checkout, in every delete, release and reuse, when it has no
 `.git`, a rebase, merge, cherry-pick, revert or bisect is in progress, the tree
 has uncommitted changes, a commit is on no remote (a detached `HEAD` included),
 or `git status --ignored` shows an ignored file other than `bazel-*` links,
-state in `.dx/local/` that dx rebuilds (what `dx clean` removes and its locks; `fuzz/`, `bench/`, `advisory/`, `timings/` and anything else
+state in `.dx/local/` that dx rebuilds (what `dx clean` removes, its locks and
+the caches older dx versions wrote; `fuzz/`, `bench/`, `advisory/`, `timings/` and anything else
 there is kept), and files `.worktreeinclude` copies from the main checkout that
 still match the main checkout's file, apart from the slot settings in
 `user.bazelrc`. `add` checks every free slot this way
-before it reuses it. `add` checks the oldest few slots and checks
-each again under the pool lock before it deletes it.
+before it reuses it. `add` checks free slots, oldest first, until the pool is
+back at the limit, and checks each again under the pool lock before it deletes it.
 
 `path <branch>` prints the path of the checkout that holds `<branch>`. It exits
 `1` when none does.
 
-`prune` lists free slots idle for 30 days or left by a failed delete, held
+`prune` lists free slots idle for 30 days or left by a failed delete, the
+surplus slots `add` would delete, held
 slots to release, removable external worktrees, output bases of removed worktrees, rebuildable caches in free
 slots, and repository cache downloads unused for 30 days, or for `--download-age` days. It looks for
 downloads in Bazel's own repository cache and in each repository cache that the `.bazelrc` of a

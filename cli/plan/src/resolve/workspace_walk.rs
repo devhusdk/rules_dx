@@ -16,8 +16,6 @@ use std::thread;
 
 const FORMAT: &str = "dx-rule-graph-v15";
 
-const OVERRIDE_CACHES: &str = "override_stat_caches";
-
 const LOCAL_REPO_RULES: [&str; 2] = ["local_repository", "new_local_repository"];
 
 const OUTPUT_BASE_MARKER: &str = "DO_NOT_BUILD_HERE";
@@ -278,7 +276,7 @@ pub(super) fn head_text(
         let shown = root.dir.display().to_string();
         writeln!(head.text, "override {shown}").ok()?;
         let override_cache = state::local_dir(workspace)
-            .join(OVERRIDE_CACHES)
+            .join(state::OVERRIDE_STAT_CACHES)
             .join(dx_digest::sha256_hex(shown.as_bytes()));
         digest_lines(
             &mut head.text,

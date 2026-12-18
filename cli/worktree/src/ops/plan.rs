@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use super::apply::{prune_apply, stale_downloads};
 use super::hold::holder_running;
-use super::list::measure;
+use super::list::{measure, prunable_slots};
 use super::reclaim::disk_low;
 use super::release::{bases_of, external_plan_reason, server_in};
 use super::{
@@ -130,9 +130,11 @@ pub(super) fn plan_slots(
     now: u64,
 ) -> Result<Vec<PruneSlot>, WorktreeError> {
     let mut slots = Vec::new();
-    for record in pool.records() {
+    let records = pool.records();
+    let prunable = prunable_slots(pool, host, &records, true);
+    for record in records {
         let idle = now.saturating_sub(record.last_used);
-        if record.held || (!record.health.broken && idle < STALE_AFTER_SECS) {
+        if record.held || !(record.health.broken || prunable.contains(&record.slot)) {
             continue;
         }
         slots.push(prune_slot(pool, host, bases, record.slot, idle)?);

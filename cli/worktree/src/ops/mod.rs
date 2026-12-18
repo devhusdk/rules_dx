@@ -28,8 +28,6 @@ const BASE_DEPTH: usize = 2;
 
 pub const STOP_GRACE_SECS: u64 = 30 * 60;
 
-const SCAN_EXTRA: usize = 4;
-
 const LINGER_STEP: Duration = Duration::from_millis(50);
 
 const SLOT_UNCLEAN: &str = "slot_unclean";

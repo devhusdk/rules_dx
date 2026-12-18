@@ -32,6 +32,7 @@ pub const DIGEST_STAT_CACHE: &str = "digest_stat_cache";
 pub const INPUT_STAT_CACHE: &str = "input_stat_cache";
 pub const STAMP_STAT_CACHE: &str = "stamp_stat_cache";
 pub const QUALITY_SET: &str = "quality_set";
+pub const OVERRIDE_STAT_CACHES: &str = "override_stat_caches";
 
 pub const LOCAL_ENTRIES: [&str; 13] = [
     SETUPS,
@@ -49,7 +50,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_TARGETS,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 19] = [
+pub const CLEAN_ENTRIES: [&str; 20] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -69,12 +70,27 @@ pub const CLEAN_ENTRIES: [&str; 19] = [
     INPUT_STAT_CACHE,
     STAMP_STAT_CACHE,
     QUALITY_SET,
+    OVERRIDE_STAT_CACHES,
+];
+
+pub const RETIRED_ENTRIES: [&str; 9] = [
+    "affected_baseline",
+    "fingerprint",
+    "module_fresh",
+    "quality_clean",
+    "rule_graph",
+    "scoped_source_table",
+    "scoped_sources",
+    "skipped_targets",
+    "sync.fingerprint",
 ];
 
 #[must_use]
 #[inline]
 pub fn rebuilt_local_entry(entry: &str) -> bool {
-    CLEAN_ENTRIES.contains(&entry) || LOCAL_ENTRIES.contains(&entry)
+    CLEAN_ENTRIES.contains(&entry)
+        || LOCAL_ENTRIES.contains(&entry)
+        || RETIRED_ENTRIES.contains(&entry)
 }
 
 #[must_use]
@@ -155,10 +171,14 @@ mod tests {
 
     #[test]
     fn only_dx_state_is_rebuilt_and_user_data_is_not() {
-        for entry in CLEAN_ENTRIES.iter().chain(&LOCAL_ENTRIES) {
+        for entry in CLEAN_ENTRIES
+            .iter()
+            .chain(&LOCAL_ENTRIES)
+            .chain(&RETIRED_ENTRIES)
+        {
             assert!(rebuilt_local_entry(entry), "{entry}");
         }
-        for kept in [FUZZ, BENCH, ADVISORY, TIMINGS, "notes", ""] {
+        for kept in [FUZZ, BENCH, ADVISORY, TIMINGS, "launcher", "notes", ""] {
             assert!(!rebuilt_local_entry(kept), "{kept}");
         }
     }

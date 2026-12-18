@@ -1,5 +1,5 @@
-Upstream: bazelbuild/rules_rust#4554, bazelbuild/rules_rust#4526
-Neither pull request has two parts, which have no upstream pull request yet. The build script part: BuildInfo carries the build script's .crf directory, the runner turns link search paths into it (CARGO_MANIFEST_DIR) into substitution tokens, and rustc adds a path mapped --subst for each. The location expansion part: a target stays mapped unless an expanded rustc_flags element or rustc_env value names a file in the output tree, so the $(execpath :Cargo.toml) that rules_rs gives every crate's CARGO_MANIFEST_PATH no longer turns path mapping off for every third-party crate.
+Upstream: bazelbuild/rules_rust#4554, bazelbuild/rules_rust#4526, bazelbuild/rules_rust#4564, bazelbuild/rules_rust#4565, hermeticbuild/rules_rust#187
+The build script part (bazelbuild/rules_rust#4564): BuildInfo carries the build script's .crf directory, the runner turns link search paths into it (CARGO_MANIFEST_DIR) into substitution tokens, and rustc adds a path mapped --subst for each. The location expansion part (bazelbuild/rules_rust#4565, hermeticbuild/rules_rust#187): a target stays mapped unless an expanded rustc_flags element or rustc_env value names a file in the output tree, so the $(execpath :Cargo.toml) that rules_rs gives every crate's CARGO_MANIFEST_PATH no longer turns path mapping off for every third-party crate.
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 index 07b7c2f..75eab55 100644
 --- a/cargo/private/cargo_build_script.bzl

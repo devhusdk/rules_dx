@@ -162,9 +162,13 @@ mod tests {
                 "a setup-bazel step caches {path}"
             );
         }
-        let setup = ci_workflow::steps(".github/workflows/ci.yml", "check")
-            .expect("check steps")
-            .into_iter()
+        let check =
+            ci_workflow::document(".github/actions/setup-check/action.yml").expect("action parses");
+        let setup = check
+            .pointer("/runs")
+            .map(ci_workflow::steps_of)
+            .unwrap_or_default()
+            .iter()
             .find(|step| {
                 step.get("uses").and_then(Value::as_str) == Some("./.github/actions/setup-bazel")
             })
@@ -214,6 +218,23 @@ mod tests {
         );
     }
 
+    fn builds_dx(step: &Value) -> bool {
+        let uses = step.get("uses").and_then(Value::as_str).unwrap_or_default();
+        if uses == "./.github/actions/setup-bazel" {
+            return step.pointer("/with/build-dx").and_then(Value::as_bool) == Some(true);
+        }
+        uses.strip_prefix("./").is_some_and(|action| {
+            action.starts_with(".github/actions/")
+                && ci_workflow::document(&format!("{action}/action.yml"))
+                    .expect("action parses")
+                    .pointer("/runs")
+                    .map(ci_workflow::steps_of)
+                    .unwrap_or_default()
+                    .iter()
+                    .any(builds_dx)
+        })
+    }
+
     #[test]
     fn only_the_jobs_that_run_dx_build_it() {
         let action =
@@ -243,12 +264,7 @@ mod tests {
         let mut building = Vec::new();
         for (path, document) in ci_workflow::all().expect("workflows parse") {
             for (job, value) in ci_workflow::jobs_of(&document) {
-                let opts_in = ci_workflow::steps_of(value).iter().any(|step| {
-                    step.get("uses").and_then(Value::as_str)
-                        == Some("./.github/actions/setup-bazel")
-                        && step.pointer("/with/build-dx").and_then(Value::as_bool) == Some(true)
-                });
-                if opts_in {
+                if ci_workflow::steps_of(value).iter().any(builds_dx) {
                     building.push(format!("{path} {job}"));
                 }
             }
@@ -259,6 +275,7 @@ mod tests {
             [
                 ".github/workflows/ci.yml check",
                 ".github/workflows/dx-update.yml update",
+                ".github/workflows/evidence.yml evidence",
                 ".github/workflows/lock-refresh.yml refresh",
             ],
             "only these jobs run dx from PATH; the rest run their tools through bazel"
@@ -269,10 +286,7 @@ mod tests {
     fn the_dx_build_reads_the_remote_cache_of_its_job() {
         for (path, document) in ci_workflow::all().expect("workflows parse") {
             for (job, value) in ci_workflow::jobs_of(&document) {
-                let builds_dx = ci_workflow::steps_of(value).iter().any(|step| {
-                    step.pointer("/with/build-dx").and_then(Value::as_bool) == Some(true)
-                });
-                if !builds_dx {
+                if !ci_workflow::steps_of(value).iter().any(builds_dx) {
                     continue;
                 }
                 let config = value

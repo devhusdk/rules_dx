@@ -42,17 +42,11 @@ mod tests {
     }
 
     fn is_selection(word: &str) -> bool {
-        [
-            "--test_tag_filters=",
-            "--build_tag_filters=",
-            "--keep_going",
-        ]
-        .iter()
-        .any(|prefix| word.starts_with(prefix))
+        ["--test_tag_filters=", "--keep_going"].contains(&word)
     }
 
     #[test]
-    fn the_check_forwards_its_build_flags_before_the_test_selection() {
+    fn the_check_forwards_its_build_flags_before_selecting_every_test() {
         let cases: &[&[(&str, &str)]] = &[
             &[],
             &[
@@ -61,16 +55,9 @@ mod tests {
                     "BB_ARGS",
                     "--credential_helper=remote.buildbuddy.io=/tmp/helper.sh",
                 ),
-                (
-                    "TESTS",
-                    "--test_tag_filters=-audit --build_tag_filters=-resources:nested_bazel:1",
-                ),
                 ("SCOPE", "--output=json"),
             ],
-            &[
-                ("BAZEL_CONFIG", "--config=ci --config=ci-pr"),
-                ("TESTS", "--test_tag_filters=-audit"),
-            ],
+            &[("BAZEL_CONFIG", "--config=ci --config=ci-pr")],
         ];
         for env in cases {
             let check = record(env).check;
@@ -79,9 +66,10 @@ mod tests {
                 .position(|word| is_selection(word))
                 .unwrap_or(check.len());
             let (build, selection) = check.split_at(at);
-            assert!(
-                selection.iter().all(|word| is_selection(word)),
-                "{env:?}: {check:?}"
+            assert_eq!(
+                selection,
+                ["--test_tag_filters=", "--keep_going"],
+                "{env:?}"
             );
             for flag in [
                 "--lockfile_mode=error",
@@ -178,8 +166,12 @@ mod tests {
 
     #[test]
     fn the_ci_dx_build_configures_what_the_check_configures() {
-        let job = ci_workflow::job(".github/workflows/ci.yml", "check").expect("the check job");
-        let extra = ci_workflow::steps_of(&job)
+        let action =
+            ci_workflow::document(".github/actions/setup-check/action.yml").expect("action parses");
+        let extra = action
+            .pointer("/runs")
+            .map(ci_workflow::steps_of)
+            .unwrap_or_default()
             .iter()
             .find_map(|step| step.pointer("/with/build-dx-flags").and_then(Value::as_str))
             .unwrap_or_default()

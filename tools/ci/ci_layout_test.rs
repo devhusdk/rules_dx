@@ -99,11 +99,6 @@ mod tests {
             .expect("dx check step")
     }
 
-    #[test]
-    fn a_change_checks_every_test_it_affects_whatever_the_tags() {
-        assert_eq!(text_at(&check_job(), "/env/TESTS"), "--test_tag_filters=");
-    }
-
     struct Parser<'a> {
         tokens: &'a [String],
         at: usize,
@@ -317,7 +312,7 @@ mod tests {
     }
 
     #[test]
-    fn each_host_takes_coverage_on_every_event_or_on_none() {
+    fn each_host_runs_the_tests_and_takes_coverage_on_every_event_or_on_none() {
         let platforms = evaluate(text_at(&check_job(), "/strategy/matrix/platform"), &[]);
         let scope = text_at(&dx_check_step(), "/env/SCOPE").to_owned();
         let triggers = ci_workflow::triggers(".github/workflows/ci.yml").expect("ci.yml triggers");
@@ -341,11 +336,23 @@ mod tests {
                         &scope,
                         &[("github.event_name", event), ("matrix.platform", platform)],
                     );
-                    value
-                        .as_str()
-                        .expect("SCOPE is a string")
-                        .split_whitespace()
-                        .any(|arg| arg == "--coverage")
+                    let args: Vec<&str> = std::iter::once("check")
+                        .chain(
+                            value
+                                .as_str()
+                                .expect("SCOPE is a string")
+                                .split_whitespace(),
+                        )
+                        .collect();
+                    let planned = dx_plan::args::parse(&args)
+                        .expect("dx accepts the check job's arguments")
+                        .umbrella_request()
+                        .expect("dx check plans its phases");
+                    assert!(
+                        planned.test.is_some(),
+                        "{platform} {event}: {args:?} runs no test phase"
+                    );
+                    planned.coverage.is_some()
                 })
                 .collect();
             assert_eq!(

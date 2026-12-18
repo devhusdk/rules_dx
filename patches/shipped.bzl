@@ -367,14 +367,6 @@ SHIPPED = json.decode("""[
     "version": "0.3.5"
   },
   {
-    "name": "hermetic_launcher",
-    "patch_strip": 1,
-    "patches": [
-      "hermetic_launcher/toolchain_decls_once.patch"
-    ],
-    "version": "0.0.17"
-  },
-  {
     "name": "aspect_rules_js",
     "patch_strip": 1,
     "patches": [

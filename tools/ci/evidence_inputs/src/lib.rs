@@ -172,6 +172,12 @@ where
     } else {
         "false"
     };
+    let symlinks = get("DX_WINDOWS_SYMLINKS");
+    if !["", "on", "off"].contains(&symlinks.as_str()) {
+        return Err(format!(
+            "windows_symlinks must be on or off, got '{symlinks}'"
+        ));
+    }
     let platforms_json = json!(platforms).to_string();
     Ok(Validated {
         outputs: vec![

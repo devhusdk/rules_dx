@@ -1,4 +1,4 @@
-use crate::config::Config;
+use crate::config::{Config, WINDOWS_SYMLINKS_ENV, WindowsSymlinks};
 use crate::layout::{REPO_CONTENTS, install_base};
 use crate::shared::Shares;
 use std::path::Path;
@@ -39,6 +39,11 @@ pub fn wrapper_argv(config: &Config, user_root: &Path, rc: &Path) -> Vec<String>
     if !config.remote.is_empty() {
         argv.push(REMOTE_REPO_CONTENTS_CACHE.to_owned());
     }
+    argv.extend(
+        config
+            .windows_symlinks
+            .map(|mode| mode.startup_option().to_owned()),
+    );
     argv.push(format!("--bazelrc={}", rc.display()));
     argv
 }
@@ -92,6 +97,12 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
     )]);
     text.push_str("common --repo_env=BAZEL_HTTP_RULES_URLS_AS_DEFAULT_CANONICAL_ID=0\n");
     text.push_str("build --spawn_strategy=local\n");
+    if config.windows_symlinks == Some(WindowsSymlinks::Off) {
+        text.extend([format!(
+            "build --test_env={WINDOWS_SYMLINKS_ENV}={}\n",
+            WindowsSymlinks::Off.name()
+        )]);
+    }
     text
 }
 

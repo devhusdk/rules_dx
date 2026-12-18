@@ -933,6 +933,56 @@ mod tests {
         assert_eq!(missing, Vec::<String>::new());
     }
 
+    #[test]
+    fn evidence_with_symlinks_on_and_off_neither_cancels_nor_overwrites() {
+        let path = ".github/workflows/evidence.yml";
+        let document = ci_workflow::document(path).expect("evidence.yml parses");
+        let seen = |symlinks: &str| -> Vec<String> {
+            let mut context: Vec<(&str, &str)> = [
+                "github.ref",
+                "github.repository",
+                "github.token",
+                "inputs.accept_licenses",
+                "inputs.android",
+                "inputs.concurrency_key",
+                "inputs.displays",
+                "inputs.flags",
+                "inputs.platforms",
+                "inputs.qualify",
+                "inputs.relocate",
+                "inputs.release_cell",
+                "inputs.scope",
+                "inputs.task",
+                "inputs.test_timeout",
+            ]
+            .map(|name| (name, ""))
+            .to_vec();
+            context.push(("inputs.windows_symlinks", symlinks));
+            let mut texts = vec![interpolate(
+                text_at(&document, "/concurrency/group"),
+                &context,
+            )];
+            for job in ["pending", "finish"] {
+                let step = ci_workflow::steps(path, job)
+                    .expect("status steps")
+                    .pop()
+                    .expect("a status step");
+                texts.push(interpolate(
+                    text_at(&step, "/env/DX_STATUS_SUFFIX"),
+                    &context,
+                ));
+            }
+            texts
+        };
+        let on = seen("on");
+        let off = seen("off");
+        for (left, right) in on.iter().zip(&off) {
+            assert_ne!(left, right);
+        }
+        assert_eq!(on[1..], ["", ""]);
+        assert_eq!(off[1], off[2]);
+    }
+
     fn may_run_on_macos(job: &Value) -> bool {
         job.get("runs-on")
             .and_then(Value::as_str)

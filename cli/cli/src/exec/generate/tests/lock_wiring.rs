@@ -162,10 +162,9 @@ fn a_piped_check_with_a_remembered_set_replays_the_clean_check_of_a_terminal() {
     let first = launches();
     let mut piped = harness.parse_words(&["generate"], false).expect("parse");
     piped.piped = true;
-    piped.bazel_options.insert(
-        0,
-        format!("--repo_env={}=rust", dx_plan::plan::QUALITY_SET_ENV),
-    );
+    piped
+        .bazel_options
+        .insert(0, dx_path::state::quality_set_option("rust"));
     let runner = harness.runner();
     let (mut piped_out, mut piped_err) = (Vec::new(), Vec::new());
     let piped_code = harness.run_streams(&piped, &runner, &mut piped_out, &mut piped_err);

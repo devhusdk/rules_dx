@@ -260,7 +260,7 @@ fn extra_aspect_labels(command: Command) -> Vec<String> {
 #[inline]
 pub fn command_aspect_labels(command: Command) -> BTreeSet<String> {
     let commands = if command == Command::Check {
-        vec![Command::Format, Command::Lint, Command::Typecheck]
+        super::quality::QUALITY_COMMANDS.to_vec()
     } else {
         vec![command]
     };

@@ -14,10 +14,9 @@ use crate::args::Command;
 use crate::platform;
 use crate::resolve::ResolvedScope;
 use crate::resolve::exclude;
+use alloc::collections::BTreeSet;
 use core::mem;
 use dx_shim::protocol;
-
-pub const QUALITY_SET_ENV: &str = "DX_QUALITY_SET";
 
 const BUNDLES_FILE: &str = "core/quality:bundles.bzl";
 
@@ -31,10 +30,38 @@ pub struct Bundles {
 impl Bundles {
     #[must_use]
     #[inline]
-    pub fn repo_env(&self) -> Option<String> {
-        (!self.families.is_empty())
-            .then(|| format!("--repo_env={QUALITY_SET_ENV}={}", self.families.join(",")))
+    pub fn repo_env(&self, bazel_options: &[String]) -> Option<String> {
+        if self.families.is_empty() {
+            return None;
+        }
+        let mut families = recorded_families(bazel_options);
+        families.extend(self.families.iter().cloned());
+        let families: Vec<String> = families.into_iter().collect();
+        Some(dx_path::state::quality_set_option(&families.join(",")))
     }
+}
+
+#[must_use]
+#[inline]
+pub fn known_families(recorded: &str) -> Vec<String> {
+    let known = bundles(&QUALITY_COMMANDS, None).families;
+    recorded
+        .split(',')
+        .filter(|id| known.iter().any(|family| family == id))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn recorded_families(bazel_options: &[String]) -> BTreeSet<String> {
+    let prefix = dx_path::state::quality_set_option("");
+    bazel_options
+        .iter()
+        .rev()
+        .find_map(|option| option.strip_prefix(&prefix))
+        .map(known_families)
+        .unwrap_or_default()
+        .into_iter()
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -105,6 +132,28 @@ pub fn bundle_aspect(command: Command) -> Option<&'static str> {
     capability(command).map(bundle_label)
 }
 
+pub const QUALITY_COMMANDS: [Command; 3] = [Command::Format, Command::Lint, Command::Typecheck];
+
+fn command_families(command: Command, consumer: Option<Consumer<'_>>) -> Vec<String> {
+    let shards: Vec<&str> = command_aspects(command, consumer)
+        .into_iter()
+        .filter(|label| {
+            label
+                .split_once('%')
+                .is_some_and(|(_, name)| name.starts_with("real_"))
+        })
+        .collect();
+    let mut families = dx_families::installed(shards);
+    if let Some(selected) = consumer {
+        families.retain(|id| {
+            !selected
+                .extensions
+                .contains(&dx_families::disabled_mark(id))
+        });
+    }
+    families
+}
+
 #[must_use]
 #[inline]
 pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles {
@@ -113,23 +162,7 @@ pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles 
         let Some(capability) = capability(*command) else {
             continue;
         };
-        let shards: Vec<&str> = command_aspects(*command, consumer)
-            .into_iter()
-            .filter(|label| {
-                label
-                    .split_once('%')
-                    .is_some_and(|(_, name)| name.starts_with("real_"))
-            })
-            .collect();
-        let mut families = dx_families::installed(shards);
-        if let Some(selected) = consumer {
-            families.retain(|id| {
-                !selected
-                    .extensions
-                    .contains(&dx_families::disabled_mark(id))
-            });
-        }
-        if families.is_empty() {
+        if command_families(*command, consumer).is_empty() {
             continue;
         }
         for label in command_aspects(*command, consumer) {
@@ -144,13 +177,15 @@ pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles 
         if !found.aspects.contains(&label) {
             found.aspects.push(label);
         }
-        for family in families {
-            if !found.families.contains(&family) {
-                found.families.push(family);
-            }
-        }
     }
-    found.families.sort_unstable();
+    if !found.aspects.is_empty() {
+        found.families = QUALITY_COMMANDS
+            .into_iter()
+            .flat_map(|command| command_families(command, consumer))
+            .collect();
+        found.families.sort_unstable();
+        found.families.dedup();
+    }
     found
 }
 
@@ -356,7 +391,7 @@ fn selected_options(
     if selection.unsafe_fixes {
         required.push("--aspects_parameters=unsafe_fixes=true".to_owned());
     }
-    required.extend(bundles.repo_env());
+    required.extend(bundles.repo_env(bazel_options));
     required
 }
 
@@ -605,7 +640,6 @@ mod tests {
     use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
     use crate::plan::resolved;
     use crate::resolve::{FakeQuery, resolve};
-    use alloc::collections::BTreeSet;
     use dx_error::ErrorKind;
     use dx_process::rc::BazelRcPolicy;
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
@@ -954,7 +988,7 @@ mod tests {
         let mut sorted = found.families.clone();
         sorted.sort_unstable();
         assert_eq!(found.families, sorted);
-        let env = found.repo_env().expect("env");
+        let env = found.repo_env(&[]).expect("env");
         assert_eq!(
             env,
             format!("--repo_env=DX_QUALITY_SET={}", found.families.join(","))
@@ -1002,6 +1036,42 @@ mod tests {
     }
 
     #[test]
+    fn every_quality_command_passes_one_quality_set() {
+        let marks = extensions(&[".rs", ".md", ".sh", ".cue"]);
+        let consumer = Some(Consumer { extensions: &marks });
+        let shared = bundles(&QUALITY_COMMANDS, consumer).repo_env(&[]);
+        assert!(shared.is_some(), "{shared:?}");
+        for command in QUALITY_COMMANDS {
+            assert_eq!(
+                bundles(&[command], consumer).repo_env(&[]),
+                shared,
+                "{command:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_quality_set_grows_by_the_recorded_known_families() {
+        let rust = extensions(&[".rs"]);
+        let docs = extensions(&[".md"]);
+        let narrow = bundles(&QUALITY_COMMANDS, Some(Consumer { extensions: &rust }));
+        let wide = bundles(&QUALITY_COMMANDS, Some(Consumer { extensions: &docs }));
+        let recorded = wide.repo_env(&[]).expect("recorded");
+        let grown = narrow
+            .repo_env(&[recorded.clone(), "--jobs=4".to_owned()])
+            .expect("grown");
+        let mut union = narrow.families;
+        union.extend(wide.families.clone());
+        union.sort_unstable();
+        union.dedup();
+        assert_eq!(grown, dx_path::state::quality_set_option(&union.join(",")));
+        let stale = format!("{recorded},not-a-family");
+        assert_eq!(wide.repo_env(&[stale]), Some(recorded.clone()));
+        let none = bundles(&[Command::Test], Some(Consumer { extensions: &rust }));
+        assert_eq!(none.repo_env(&[recorded]), None);
+    }
+
+    #[test]
     fn bundle_event_keys_match_the_aspect_bazel_reports() {
         for capability in ["format", "lint", "typecheck"] {
             let label = format!("core/quality:bundles.bzl%{capability}");
@@ -1027,7 +1097,7 @@ mod tests {
             Some(Consumer { extensions: &rust }),
         );
         assert_eq!(found, Bundles::default());
-        assert_eq!(found.repo_env(), None);
+        assert_eq!(found.repo_env(&[]), None);
     }
 
     #[test]
@@ -1149,7 +1219,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("{flag} missing: {plan:?}"))
         };
         let set = bundles(&[Command::Lint], None)
-            .repo_env()
+            .repo_env(&[])
             .expect("lint families");
         let user = position("--jobs=4");
         for required in [

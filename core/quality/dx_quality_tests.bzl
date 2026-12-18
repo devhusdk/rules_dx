@@ -4,7 +4,8 @@ load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect")
 load(":bundle_repo.bzl", "bundle_members", "bundles_bzl", "quality_set", "quality_set_error")
 load(":bundle_tests.bzl", "FORMAT_ROWS", "LINT_ROWS", "bundle_rows_test")
-load(":bundles.bzl", "format", "lint")
+load(":bundles.bzl", "format", "lint", "members")
+load(":families/core.bzl", "real_format_aspect", "real_lint_aspect")
 load(":families/text.bzl", "real_text_lint_aspect")
 
 visibility(["//core/quality/dx_quality_test/..."])
@@ -22,6 +23,8 @@ _HEAD = '"""Quality bundles of DX_QUALITY_SET=rust,text."""\n\nload("@rules_dx//
 
 _RUST_TEXT = _HEAD + """load("@rules_dx//rust/private/quality:rust.bzl", _member_0 = "MEMBER")
 load("@rules_dx//core/quality:families/text.bzl", _member_1 = "MEMBER")
+
+members = [_member_0, _member_1]
 
 format = real_make_bundle_aspect("format", [_member_0])
 
@@ -52,20 +55,43 @@ def dx_quality_unit_tests(name):
         ],
     )
 
-_FORMAT_ROWS = [row for row in FORMAT_ROWS if " real_rust_format -> " in row]
+_SEPARATE = {
+    "real_format": real_format_aspect,
+    "real_lint": real_lint_aspect,
+    "real_rust_format": real_rust_format_aspect,
+    "real_rust_lint": real_rust_lint_aspect,
+    "real_text_lint": real_text_lint_aspect,
+}
 
-_LINT_ROWS = [row for row in LINT_ROWS if " real_rust_lint -> " in row or " real_text_lint -> " in row]
+def _shard(row):
+    return row.split(" ")[1]
 
-_separate_format_test = bundle_rows_test(_FORMAT_ROWS, [real_rust_format_aspect])
+def _selected(rows):
+    shards = {}
+    for member in members:
+        for name in member.shards if member.shards != None else member.cfg.shards.keys():
+            shards[name] = True
+    return [row for row in rows if _shard(row) in shards]
+
+_FORMAT_ROWS = _selected(FORMAT_ROWS)
+
+_LINT_ROWS = _selected(LINT_ROWS)
+
+_separate_format_test = bundle_rows_test(_FORMAT_ROWS, [_SEPARATE[_shard(row)] for row in _FORMAT_ROWS])
 _bundle_format_test = bundle_rows_test(_FORMAT_ROWS, [format], bundle = True)
-_separate_lint_test = bundle_rows_test(_LINT_ROWS, [real_rust_lint_aspect, real_text_lint_aspect])
+_separate_lint_test = bundle_rows_test(_LINT_ROWS, [_SEPARATE[_shard(row)] for row in _LINT_ROWS])
 _bundle_lint_test = bundle_rows_test(_LINT_ROWS, [lint], bundle = True)
 
 def dx_quality_analysis_tests(name):
-    """Instantiates the tests that the bundles of a rust,text set match their separate members; run with --repo_env=DX_QUALITY_SET=rust,text."""
+    """Instantiates the tests that the bundles of the --repo_env=DX_QUALITY_SET members match their separate members on the rows those members run."""
     target = "//core/quality/testdata:fixture_real_mixed"
-    _separate_format_test(name = name + "_separate_format", target_under_test = target)
-    _bundle_format_test(name = name + "_bundle_format", target_under_test = target)
-    _separate_lint_test(name = name + "_separate_lint", target_under_test = target)
-    _bundle_lint_test(name = name + "_bundle_lint", target_under_test = target)
-    native.test_suite(name = name, tests = [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint"])
+    tests = []
+    for (suffix, rows, separate, bundle) in [
+        ("format", _FORMAT_ROWS, _separate_format_test, _bundle_format_test),
+        ("lint", _LINT_ROWS, _separate_lint_test, _bundle_lint_test),
+    ]:
+        if rows:
+            separate(name = name + "_separate_" + suffix, target_under_test = target)
+            bundle(name = name + "_bundle_" + suffix, target_under_test = target)
+            tests += [name + "_separate_" + suffix, name + "_bundle_" + suffix]
+    native.test_suite(name = name, tests = tests)

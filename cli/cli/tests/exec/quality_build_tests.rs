@@ -27,6 +27,7 @@ fn clean_harness(name: &str) -> Harness {
 
 fn families(argv: &[String]) -> Vec<String> {
     argv.iter()
+        .rev()
         .find_map(|arg| arg.strip_prefix("--repo_env=DX_QUALITY_SET="))
         .expect("quality set")
         .split(',')
@@ -187,4 +188,54 @@ fn unsafe_apply_prints_one_text_notice() {
     let harness_2 = Harness::umbrella_findings("safe-no-notice");
     let (_, out_2, _) = harness_2.run(&["lint", "--apply", "--output=text"]);
     assert!(!out_2.contains("--unsafe"), "{out_2}");
+}
+
+fn carried_run(harness: &Harness, words: &[&str]) -> Vec<String> {
+    let mut invocation = harness.parse_words(words, false).expect("parse");
+    dx_exec_quality::quality_set::carry_remembered(&mut invocation, &harness.workspace);
+    let runner = harness.runner();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = harness.run_streams(&invocation, &runner, &mut out, &mut err);
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out),
+        String::from_utf8_lossy(&err)
+    );
+    assert_eq!(code, 0i32, "{output}");
+    let builds = harness.build_argv.borrow();
+    assert_eq!(builds.len(), 1, "{builds:?}");
+    families(&builds[0])
+}
+
+#[test]
+fn a_recorded_set_grows_by_the_sources_a_target_reads_from_another_package() {
+    let mut harness = Harness::new("recorded-set-cross-package");
+    let record = dx_path::state::quality_set_path(&harness.workspace);
+    for (path, text) in [
+        ("app/BUILD.bazel", ""),
+        ("app/x.py", "x = 1\n"),
+        ("lib/BUILD.bazel", ""),
+        ("lib/x.go", "package lib\n"),
+    ] {
+        harness.write_source(path, text);
+    }
+    drop(
+        harness
+            .results
+            .insert("//app:x".to_owned(), harness.valid_result(vec![], vec![])),
+    );
+    std::fs::create_dir_all(record.parent().expect("local dir")).expect("local dir");
+    std::fs::write(&record, "nix,python\n").expect("record");
+    harness
+        .query
+        .stand_sources(0, &["//app:x.py", "//lib:x.go"]);
+    let built = carried_run(&harness, &["lint", "//app:x", "--output=text"]);
+    let recorded = dx_path::state::read_quality_set(&record).expect("recorded");
+    for id in ["go", "nix", "python"] {
+        assert!(built.iter().any(|found| found == id), "{id}: {built:?}");
+        assert!(
+            recorded.split(',').any(|found| found == id),
+            "{id}: {recorded}"
+        );
+    }
 }

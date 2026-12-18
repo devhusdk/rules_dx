@@ -1,0 +1,51 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+rust_library(
+    name = "dx_source_stamp",
+    srcs = [
+        "src/git.rs",
+        "src/lib.rs",
+        "src/source_stamp.rs",
+        "src/workspace_walk.rs",
+    ],
+    crate_name = "dx_source_stamp",
+    crate_root = "src/lib.rs",
+    deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/path:dx_path",
+        "//cli/process:dx_process",
+        "//cli/tree_digest:dx_tree_digest",
+    ],
+)
+
+rust_test(
+    name = "dx_source_stamp_test",
+    size = "small",
+    crate = ":dx_source_stamp",
+    deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

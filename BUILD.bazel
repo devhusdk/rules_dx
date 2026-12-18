@@ -542,6 +542,7 @@ filegroup(
         "//cli/setup:module_srcs",
         "//cli/shard_writer:module_srcs",
         "//cli/shim:module_srcs",
+        "//cli/source_stamp:module_srcs",
         "//cli/test_git:module_srcs",
         "//cli/test_scratch:module_srcs",
         "//cli/test_wait:module_srcs",

@@ -4,11 +4,12 @@ use std::path::Path;
 use dx_error::DxError;
 use dx_path::state::TEST_SUPPORT;
 use dx_process::Scope;
+use dx_source_stamp::SourceStamp;
 
 use super::{
     PackageCache, QueryFailure, QueryRunner, ResolveError, ResolvedScope, RuleGraph,
     SelectionContext, classify_generate_scopes, classify_scopes, exclude, owners_in_graph,
-    query::run_query_file, source_stamp::SourceStamp, tests_for_owners,
+    query::run_query_file, tests_for_owners,
 };
 
 #[inline]

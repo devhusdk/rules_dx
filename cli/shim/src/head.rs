@@ -67,12 +67,17 @@ fn git(command: &mut Command) -> Result<String, LaunchError> {
         .map_err(|error| LaunchError::failure(format!("cannot copy HEAD for dx worktree: {error}")))
 }
 
+pub(crate) fn build_args(startup: &[String], options: &[String]) -> Vec<String> {
+    let mut args = startup.to_vec();
+    args.push("build".to_owned());
+    args.extend_from_slice(options);
+    args.push(TARGET.to_owned());
+    args
+}
+
 pub(crate) fn build_argv(startup: &[String], options: &[String]) -> Vec<OsString> {
     let mut argv = vec![OsString::from("bazel")];
-    argv.extend(startup.iter().map(OsString::from));
-    argv.push(OsString::from("build"));
-    argv.extend(options.iter().map(OsString::from));
-    argv.push(TARGET.into());
+    argv.extend(build_args(startup, options).into_iter().map(OsString::from));
     argv
 }
 

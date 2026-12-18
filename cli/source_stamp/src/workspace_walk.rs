@@ -98,7 +98,9 @@ impl Bounds {
     }
 }
 
-fn file_stamp(path: &Path, meta: &fs::Metadata) -> (String, bool) {
+#[inline]
+#[must_use]
+pub fn file_stamp(path: &Path, meta: &fs::Metadata) -> (String, bool) {
     let modified = meta.modified().ok();
     let nanos = modified
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
@@ -185,7 +187,8 @@ fn names(dir: &Path) -> io::Result<Vec<OsString>> {
     Ok(names)
 }
 
-pub(super) fn par_map<T, R, F>(items: &[T], work: F) -> Vec<R>
+#[inline]
+pub fn par_map<T, R, F>(items: &[T], work: F) -> Vec<R>
 where
     T: Sync,
     R: Send,

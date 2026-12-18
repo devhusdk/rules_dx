@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::SystemTime;
 
-use super::git::common_git_dir;
-use super::workspace_walk::{Bounds, Head, Walked, head_text, par_map, walk};
+use crate::git::common_git_dir;
+use crate::workspace_walk::{Bounds, Head, Walked, head_text, par_map, walk};
 use dx_path::state;
 use dx_tree_digest::digest_table;
 use dx_tree_digest::stamp_key::Host;
@@ -115,6 +115,12 @@ impl SourceStamp {
         self.stored.clone().or_else(|| self.read_shared())
     }
 
+    #[inline]
+    #[must_use]
+    pub fn read_local(&self) -> Option<&[u8]> {
+        self.stored.as_deref()
+    }
+
     fn read_shared(&self) -> Option<Vec<u8>> {
         let path = self.shared_path()?;
         let body = fs::read(&path).ok()?;
@@ -146,7 +152,8 @@ impl SourceStamp {
         self.publish(body);
     }
 
-    fn write_local(&self, body: &[u8]) {
+    #[inline]
+    pub fn write_local(&self, body: &[u8]) {
         let Some(key) = self.key.as_deref().filter(|_| !self.racy) else {
             return;
         };

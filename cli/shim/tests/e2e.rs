@@ -68,10 +68,9 @@ mod tests {
         fn place_built_dx(&self) {
             let dir = self.workspace.path().join("bazel-bin/cli/cli");
             fs::create_dir_all(&dir).expect("bazel-bin");
-            dx_testing::copy_executable(
-                &dx_testing::env_file("DX_FAKE_BIN"),
-                &dir.join(dx_path::host::host_filename("dx")),
-            );
+            let built = dir.join(dx_path::host::host_filename("dx"));
+            dx_testing::copy_executable(&dx_testing::env_file("DX_FAKE_BIN"), &built);
+            dx_os_sys_core::fs::make_writable(&built);
         }
 
         fn stub_bazel() -> (dx_test_scratch::TempDir, PathBuf) {
@@ -257,25 +256,70 @@ mod tests {
     }
 
     #[test]
-    fn the_rules_dx_repo_asks_bazel_to_build_dx_on_every_run() {
+    fn the_rules_dx_repo_skips_bazel_only_while_inputs_and_binary_match_its_last_no_op_build() {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();
         let (bin, log) = Fixture::stub_bazel();
         fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
         fs::write(root.join("main.rs"), "fn main() {}\n").expect("source");
         fixture.place_built_dx();
-        let run = |arg: &str| {
+        dx_os_sys_core::fs::make_writable(bin.path());
+        let settle = || {
+            dx_test_scratch::settle_tree(root).expect("settle workspace");
+            dx_test_scratch::settle_tree(bin.path()).expect("settle bazel");
+        };
+        let builds = |arg: &str| {
             let output = fixture.run_with_bazel(bin.path(), &[arg]);
             dx_testing::assert_success(&output);
             assert_eq!(stdout(&output), format!("shim=1\narg=[{arg}]\n"));
-            fs::read_to_string(&log).expect("log")
+            fs::read_to_string(&log)
+                .expect("log")
+                .matches("build //cli/cli:dx\n")
+                .count()
         };
-        let built = "build //cli/cli:dx\n";
-        assert_eq!(run("one"), built);
-        assert_eq!(run("two"), built.repeat(2));
+        settle();
+        assert_eq!(builds("one"), 1);
+        assert_eq!(builds("two"), 1);
         fs::write(root.join("main.rs"), "fn main() { edited() }\n").expect("edit");
-        assert_eq!(run("three"), built.repeat(3));
+        assert_eq!(builds("three"), 2);
+        assert_eq!(builds("four"), 3);
+        settle();
+        assert_eq!(builds("five"), 4);
+        assert_eq!(builds("six"), 4);
+        fixture.place_built_dx();
+        settle();
+        assert_eq!(builds("seven"), 5);
+        assert_eq!(builds("eight"), 5);
         assert_eq!(fixture.server.hits(), 0usize);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_rules_dx_repo_keeps_asking_bazel_while_each_build_replaces_dx() {
+        let fixture = Fixture::new();
+        let root = fixture.workspace.path();
+        let bin = dx_test_scratch::tempdir("dx-shim-");
+        let log = bin.path().join("calls");
+        let script = format!(
+            "#!/bin/sh\necho \"$*\" >> '{}'\nnext=bazel-bin/cli/cli/next\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM $*\"\\n' > $next\n/bin/chmod +x $next\n/usr/bin/touch -t 200001010000 $next\n/bin/mv $next bazel-bin/cli/cli/dx\n",
+            log.display()
+        );
+        dx_testing::executable_script(&bin.path().join("bazel"), &script);
+        fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
+        fixture.place_built_dx();
+        dx_test_scratch::settle_tree(root).expect("settle workspace");
+        dx_test_scratch::settle_tree(bin.path()).expect("settle bazel");
+        for (arg, builds) in [("one", 1), ("two", 2), ("three", 3)] {
+            let output = fixture
+                .command(root, &[arg])
+                .env("PATH", bin.path())
+                .run_output()
+                .expect("run launcher");
+            dx_testing::assert_success(&output);
+            assert_eq!(stdout(&output), format!("shim=1 {arg}\n"));
+            let calls = fs::read_to_string(&log).expect("log");
+            assert_eq!(calls, "build //cli/cli:dx\n".repeat(builds));
+        }
     }
 
     #[cfg(unix)]

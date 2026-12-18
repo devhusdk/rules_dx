@@ -1,4 +1,6 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use dx_source_stamp::git::git_dir_of;
 
 use crate::resolve::QueryRunner;
 
@@ -22,30 +24,6 @@ pub fn git_exit_detail(stderr: &[u8], code: Option<i32>) -> String {
         Some(code) => format!("{line} (exit {code})"),
         None => format!("{line} (ended by a signal)"),
     }
-}
-
-pub(crate) fn common_git_dir(workspace: &Path) -> Option<PathBuf> {
-    use std::fs;
-    let git_dir = git_dir_of(workspace)?;
-    match fs::read_to_string(git_dir.join("commondir")) {
-        Ok(common) => Some(git_dir.join(common.trim())),
-        Err(_) => Some(git_dir),
-    }
-}
-
-fn git_dir_of(workspace: &Path) -> Option<PathBuf> {
-    use std::fs;
-    let dot_git = workspace.join(".git");
-    if dot_git.is_dir() {
-        return Some(dot_git);
-    }
-    let pointer = fs::read_to_string(&dot_git).ok()?;
-    let gitdir = pointer.strip_prefix("gitdir: ")?.trim();
-    let gitdir_path = Path::new(gitdir);
-    if gitdir_path.is_absolute() {
-        return Some(gitdir_path.to_path_buf());
-    }
-    Some(workspace.join(gitdir_path))
 }
 
 #[must_use]

@@ -23,8 +23,8 @@ use dx_plan::plan::{
     generate_scope_json, generate_scope_visits, intended_path, patch_path, plan_generate,
 };
 use dx_plan::reports::plan_reports;
-use dx_plan::resolve::source_stamp::SourceStamp;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
+use dx_source_stamp::SourceStamp;
 pub(super) use locks::exit_text;
 use locks::{crate_inputs_visited, lock_check_sets, lock_sets, resolver_sets, root_lock};
 use serde::{Deserialize, Serialize};

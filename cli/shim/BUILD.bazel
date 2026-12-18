@@ -29,6 +29,7 @@ rust_library(
         "//cli/path:dx_path",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//cli/source_stamp:dx_source_stamp",
         "//cli/worktree:dx_worktree",
     ],
 )
@@ -72,6 +73,7 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//cli/source_stamp:dx_source_stamp",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/worktree:dx_worktree",
     ],
@@ -122,6 +124,7 @@ rust_test(
     deps = [
         ":dx_shim",
         ":release_server",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

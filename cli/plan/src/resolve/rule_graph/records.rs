@@ -1,10 +1,10 @@
 use super::{Kind, OPT_IN_TAG, Record};
-use crate::resolve::workspace_walk::par_map;
 use crate::resolve::{QueryFailure, ResolveError};
 use alloc::borrow::Cow;
 use alloc::sync::Arc;
 use core::fmt;
 use core::marker::PhantomData;
+use dx_source_stamp::par_map;
 use serde::Deserialize;
 use serde::de::{self, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use std::collections::HashSet;

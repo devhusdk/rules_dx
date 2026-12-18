@@ -3,6 +3,7 @@
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//core/quality:buf_breaking_tests.bzl", "BUF_BREAKING_CONFIGS")
 load("//core/quality:consumer_policy_tests.bzl", "CONSUMER_POLICY_CONFIGS", "POLICY_CONFIG_TEST_CONFIGS")
+load("//core/quality:real_pipeline_tests.bzl", "UNSUPPORTED_PLATFORM_CONFIG")
 load("//core/quality/tests/testdata/scalafix_aux:results.bzl", "SCALAFIX_CONFIG")
 load("//core/quality/tests/testdata/spotbugs_owned:results.bzl", "SPOTBUGS_CONFIG")
 load(":real_result_cases.bzl", "REAL_RESULT_CASES")
@@ -21,7 +22,7 @@ def test_configs_test(name):
         if TEST_CONFIGS[a] == TEST_CONFIGS[b]
     ]
     used = {case["config"]: True for case in REAL_RESULT_CASES}
-    for config in BUF_BREAKING_CONFIGS + CONSUMER_POLICY_CONFIGS + POLICY_CONFIG_TEST_CONFIGS + TOOL_OVERRIDE_CONFIGS + [SCALAFIX_CONFIG, SPOTBUGS_CONFIG]:
+    for config in BUF_BREAKING_CONFIGS + CONSUMER_POLICY_CONFIGS + POLICY_CONFIG_TEST_CONFIGS + TOOL_OVERRIDE_CONFIGS + [SCALAFIX_CONFIG, SPOTBUGS_CONFIG, UNSUPPORTED_PLATFORM_CONFIG]:
         used[config] = True
     starlark_test(
         name = name,

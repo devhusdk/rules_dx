@@ -18,7 +18,7 @@ load(":policy.bzl", "family_section_error")
 load(":real_core.bzl", "real_config", "real_in_main_repo", "real_merged_output_groups", "real_target_tool")
 load(":unavailable_tool.bzl", "DxUnavailableToolInfo")
 
-visibility(["//core/quality/tests/all_languages"])
+visibility(["//core/quality/testdata", "//core/quality/tests/all_languages"])
 
 def _f(path, is_source = True, extension = "rs", repo_name = ""):
     return struct(path = path, is_source = is_source, extension = extension, owner = struct(repo_name = repo_name))
@@ -1372,10 +1372,13 @@ def _unsupported_platform_impl(env, target):
     if hasattr(groups, "dx_skips"):
         asserts.equals(env, 1, len(groups.dx_skips.to_list()))
 
-_unsupported_platform_test = platform_target_test(
+UNSUPPORTED_PLATFORM_CONFIG = "foreign_exec_tools"
+
+_unsupported_platform_test = target_test(_unsupported_platform_impl)
+
+_unsupported_platform_coverage_test = target_test(
     _unsupported_platform_impl,
-    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:macos_x86_64"))},
-    cross_tests = True,
+    config_settings = {"//command_line_option:collect_code_coverage": True},
 )
 
 _haskell_subject = config_subject_rule([real_haskell_lint_aspect], [OutputGroupInfo])
@@ -1389,26 +1392,11 @@ _marked_tool_subject = platform_subject_rule([], [DxUnavailableToolInfo])
 
 _marked_tool_test = target_test(_marked_tool_impl)
 
-_zanuda_policy_test = platform_target_test(
-    _unsupported_platform_impl,
-    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:windows_x86_64"))},
-    cross_tests = True,
-)
-
-_zanuda_policy_coverage_test = platform_target_test(
-    _unsupported_platform_impl,
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:windows_x86_64")),
-    },
-    cross_tests = True,
-)
-
 def unsupported_platform_analysis_tests(name):
     """Instantiates the forced unsupported platform analysis test as one suite; the tests on a real foreign exec platform run under --//config:cross_tests only."""
     _haskell_subject(
         name = name + "_hlint_macos_subject",
-        config = "shared",
+        config = UNSUPPORTED_PLATFORM_CONFIG,
         tags = ["manual"],
         target = "//core/quality/testdata/haskell_owned:clean",
     )
@@ -1444,17 +1432,17 @@ def unsupported_platform_analysis_tests(name):
     )
     _ocaml_subject(
         name = name + "_zanuda_windows_subject",
-        config = "shared",
+        config = UNSUPPORTED_PLATFORM_CONFIG,
         tags = ["manual"],
         target = "//core/quality/testdata/ocaml_owned:clean",
     )
-    _zanuda_policy_test(
+    _unsupported_platform_test(
         name = name + "_zanuda_windows",
         size = "small",
         target_compatible_with = cross_tests_compatible_with(),
         target_under_test = name + "_zanuda_windows_subject",
     )
-    _zanuda_policy_coverage_test(
+    _unsupported_platform_coverage_test(
         name = name + "_zanuda_windows_coverage",
         size = "small",
         target_compatible_with = cross_tests_compatible_with(),

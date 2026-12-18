@@ -1,0 +1,182 @@
+Upstream: bazel-contrib/rules_go#4858
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -104,7 +104,7 @@
+     linkmode = "//go/config:linkmode",
+     msan = "//go/config:msan",
+     pgoprofile = "//go/config:pgoprofile",
+-    pure = "//go/config:pure",
++    pure = "//go/private/rules:pure",
+     race = "//go/config:race",
+     stamp = select({
+         "//go/private:stamp": True,
+--- a/go/private/context.bzl
++++ b/go/private/context.bzl
+@@ -84,7 +84,7 @@
+ CPP_TOOLCHAIN_TYPE = Label("@bazel_tools//tools/cpp:toolchain_type")
+ CGO_ATTRS = {
+     "_xcode_config": attr.label(default = configuration_field(fragment = "apple", name = "xcode_config_label")),
+-    "_pure_flag": attr.label(default = "//go/config:pure"),
++    "_pure_flag": attr.label(default = "//go/private/rules:pure"),
+     "_pure_constraint": attr.label(default = "//go/toolchain:cgo_off"),
+ }
+ CGO_TOOLCHAINS = [
+--- a/go/private/rules/BUILD.bazel
++++ b/go/private/rules/BUILD.bazel
+@@ -4,6 +4,7 @@
+     ":transition.bzl",
+     "TOOL_INHERITED_SETTING_KEYS",
+     "TRANSITIONED_GO_SETTING_KEYS",
++    "go_pure",
+ )
+ 
+ exports_files([
+@@ -23,6 +24,24 @@
+     for setting in TRANSITIONED_GO_SETTING_KEYS
+ ]
+ 
++string_setting(
++    name = "pure_attribute",
++    build_setting_default = "",
++    values = [
++        "",
++        "off",
++        "on",
++    ],
++    visibility = ["//visibility:private"],
++)
++
++go_pure(
++    name = "pure",
++    attribute = ":pure_attribute",
++    flag = "//go/config:pure",
++    visibility = ["//visibility:public"],
++)
++
+ filegroup(
+     name = "all_rules",
+     srcs = glob(["**/*.bzl"]),
+@@ -158,6 +177,7 @@
+         "//go/private:mode",
+         "//go/private:platforms",
+         "//go/private:providers",
++        "@bazel_skylib//rules:common_settings",
+         "@io_bazel_rules_nogo//:scope.bzl",
+     ],
+ )
+--- a/go/private/rules/transition.bzl
++++ b/go/private/rules/transition.bzl
+@@ -17,6 +17,10 @@
+     "paths",
+ )
+ load(
++    "@bazel_skylib//rules:common_settings.bzl",
++    "BuildSettingInfo",
++)
++load(
+     "@io_bazel_rules_nogo//:scope.bzl",
+     NOGO_CONFIGURED = "CONFIGURED",
+ )
+@@ -61,6 +65,8 @@
+     for setting in TRANSITIONED_GO_SETTING_KEYS
+ }
+ 
++_PURE_ATTRIBUTE_KEY = "//go/private/rules:pure_attribute"
++
+ # Settings that go_tool_transition inherits from the command line instead of
+ # resetting: whether a binary has to be linked statically or without cgo is a
+ # property of the platform it runs on, so it applies to Go tool binaries as much
+@@ -96,17 +102,15 @@
+     # go_context rather than propagated to all dependencies as a setting.
+     race = _set_ternary(settings, attr, "race")
+     msan = _set_ternary(settings, attr, "msan")
+-    pure = _set_ternary(settings, attr, "pure")
++    pure = getattr(attr, "pure", "auto")
+     if race == "on":
+         if pure == "on":
+             fail('race = "on" cannot be set when pure = "on" is set. race requires cgo.')
+         pure = "off"
+-        settings["//go/config:pure"] = False
+     if msan == "on":
+         if pure == "on":
+             fail('msan = "on" cannot be set when msan = "on" is set. msan requires cgo.')
+         pure = "off"
+-        settings["//go/config:pure"] = False
+     if pure == "on":
+         settings["//go/config:race"] = False
+         settings["//go/config:msan"] = False
+@@ -115,6 +119,8 @@
+     goos = getattr(attr, "goos", "auto")
+     goarch = getattr(attr, "goarch", "auto")
+     _check_ternary("pure", pure)
++    if pure != "auto":
++        settings[_PURE_ATTRIBUTE_KEY] = pure
+     if goos != "auto" or goarch != "auto":
+         if goos == "auto":
+             fail("goos must be set if goarch is set")
+@@ -177,9 +183,11 @@
+     implementation = _go_transition_impl,
+     inputs = [
+         "//command_line_option:platforms",
++        _PURE_ATTRIBUTE_KEY,
+     ] + TRANSITIONED_GO_SETTING_KEYS + _SETTING_KEY_TO_ORIGINAL_SETTING_KEY.values(),
+     outputs = [
+         "//command_line_option:platforms",
++        _PURE_ATTRIBUTE_KEY,
+     ] + TRANSITIONED_GO_SETTING_KEYS + _SETTING_KEY_TO_ORIGINAL_SETTING_KEY.values(),
+ )
+ 
+@@ -197,6 +205,7 @@
+     "//go/config:linkmode": "auto",
+     "//go/config:tags": [],
+     "//go/config:pgoprofile": Label("//go/config:empty"),
++    _PURE_ATTRIBUTE_KEY: "",
+ }, **{setting: "" for setting in _SETTING_KEY_TO_ORIGINAL_SETTING_KEY.values()})
+ 
+ _reset_transition_keys = sorted(_reset_transition_dict.keys())
+@@ -205,6 +214,7 @@
+     "//go/config:msan",
+     "//go/config:race",
+     "//go/config:pure",
++    _PURE_ATTRIBUTE_KEY,
+     "//go/config:linkmode",
+     "//go/config:tags",
+     "//go/config:pgoprofile",
+@@ -413,13 +423,35 @@
+         #    replacement for go_binary), this transition could be applied again
+         #    and cause incorrect Go setting values.
+         new_settings[original_key] = ""
++    new_settings[_PURE_ATTRIBUTE_KEY] = ""
+ 
+     return new_settings
+ 
+ non_go_transition = transition(
+     implementation = _non_go_transition_impl,
+-    inputs = TRANSITIONED_GO_SETTING_KEYS + _SETTING_KEY_TO_ORIGINAL_SETTING_KEY.values(),
+-    outputs = TRANSITIONED_GO_SETTING_KEYS + _SETTING_KEY_TO_ORIGINAL_SETTING_KEY.values(),
++    inputs = [_PURE_ATTRIBUTE_KEY] + TRANSITIONED_GO_SETTING_KEYS + _SETTING_KEY_TO_ORIGINAL_SETTING_KEY.values(),
++    outputs = [_PURE_ATTRIBUTE_KEY] + TRANSITIONED_GO_SETTING_KEYS + _SETTING_KEY_TO_ORIGINAL_SETTING_KEY.values(),
++)
++
++def _go_pure_impl(ctx):
++    attribute = ctx.attr.attribute[BuildSettingInfo].value
++    if attribute:
++        return [BuildSettingInfo(value = attribute == "on")]
++    return [ctx.attr.flag[BuildSettingInfo]]
++
++go_pure = rule(
++    implementation = _go_pure_impl,
++    attrs = {
++        "attribute": attr.label(
++            mandatory = True,
++            providers = [BuildSettingInfo],
++        ),
++        "flag": attr.label(
++            mandatory = True,
++            providers = [BuildSettingInfo],
++        ),
++    },
++    doc = """Whether Go code is built without cgo: the pure attribute of the last go_transition, else //go/config:pure.""",
+ )
+ 
+ def _check_ternary(name, value):

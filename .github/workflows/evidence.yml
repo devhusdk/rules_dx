@@ -132,11 +132,10 @@ jobs:
           git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 fetch --depth=1 --no-tags origin "$GITHUB_SHA"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
-      - uses: ./.github/actions/setup-bazel
-        with:
-          free-disk: ${{ inputs.task == 'check' }}
-          build-dx: ${{ inputs.task == 'check' }}
-          build-dx-flags: --//config:cross_tests
+      - if: ${{ inputs.task != 'check' }}
+        uses: ./.github/actions/setup-bazel
+      - if: ${{ inputs.task == 'check' }}
+        uses: ./.github/actions/setup-check
       - name: Validate workflow inputs
         id: inputs
         env:
@@ -344,7 +343,7 @@ jobs:
               echo "build_scripts: $(wc -l < "$covered.labels") cargo_build_script instances configured with coverage on" | tee -a "$log"
               cat "$covered"
             elif [ "$DX_TASK" = "check" ]; then
-              BAZEL_CONFIG="$BAZEL_CONFIG ${flags[*]}" DX_PROFILE_DIR="$RUNNER_TEMP/evidence/dx-profiles" SCOPE="--output=json ${patterns[*]}" tools/ci/check.sh 2>&1 | tee "$log"
+              BAZEL_CONFIG="$BAZEL_CONFIG ${flags[*]}" DX_PROFILE_DIR="$RUNNER_TEMP/evidence/dx-profiles" SCOPE="--output=json ${patterns[*]}" tools/ci/disk_watch.sh tools/ci/check.sh 2>&1 | tee "$log"
             elif [ "$DX_TASK" = "coverage" ]; then
               DX_PROFILE_DIR="$RUNNER_TEMP/evidence/dx-profiles" bazel run --noshow_progress "${profile[@]}" //cli/cli:dx -- coverage "${patterns[@]}" ${flags[@]:+-- "${flags[@]}"} 2>&1 | tee "$log"
             else

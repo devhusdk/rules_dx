@@ -1,10 +1,10 @@
 Give ghc actions the Xcode env so an Xcode cc toolchain (wrapped_clang) gets DEVELOPER_DIR and SDKROOT on macOS.
 GHC hands the cc toolchain flags to every phase, assembler included, where clang reports them as unused, so ghc actions drop treat_warnings_as_errors as the cabal rules do.
 On macOS GHC's rts/ghc_ffi.h includes "ffi.h", which the SDK keeps under usr/include/ffi.
-The static library action takes the same Xcode env, since Xcode's libtool fails with "DEVELOPER_DIR not set" without it.
+The static library action takes the same Xcode env, since Xcode's libtool fails with "DEVELOPER_DIR not set" without it, and ZERO_AR_DATE, without which Apple's ar writes the build time into the archive.
 cc_interop_info takes unsupported_features.
 defs.bzl hunks use one line of context so the file applies after hermetic_haskell.patch and on tweag master.
-Upstream: tweag/rules_haskell#2521, tweag/rules_haskell#2525
+Upstream: tweag/rules_haskell#2521, tweag/rules_haskell#2525, tweag/rules_haskell#2550
 
 diff --git a/haskell/cc.bzl b/haskell/cc.bzl
 --- a/haskell/cc.bzl

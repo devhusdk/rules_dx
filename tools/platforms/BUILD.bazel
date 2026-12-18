@@ -1,3 +1,5 @@
+load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
+load("//core:platform_key.bzl", "platform_constraints", "platform_name")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -23,6 +25,18 @@ alias(
     name = "host_platform",
     actual = HOST_PLATFORM,
 )
+
+[
+    alias(
+        name = "swift_linux_" + cpu,
+        actual = "//swift/private/platforms:exec_host" if sorted(platform_constraints(key)) == sorted(HOST_CONSTRAINTS) else "//swift/private/platforms:exec_linux_" + cpu,
+    )
+    for key in [
+        "linux_arm64",
+        "linux_x86_64",
+    ]
+    for cpu in [platform_name(key, "swift")]
+]
 
 [
     platform(

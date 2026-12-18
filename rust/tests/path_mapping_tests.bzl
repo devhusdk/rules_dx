@@ -44,6 +44,18 @@ path_mapping_test = target_test(
 def _path_mapping_clippy_impl(env, target):
     _assert_mapped(env, _actions(target, ["Clippy"]).values(), "Clippy")
 
+def _path_mapping_unmapped_impl(env, target):
+    actions = _actions(target, _RUSTC).values()
+    asserts.true(env, len(actions) > 0, "no Rustc or RustcMetadata action")
+    for action in actions:
+        mapped = [arg for arg in action.argv if "bazel-out/cfg/" in arg]
+        asserts.equals(env, [], mapped, "%s is path mapped although its env names a generated file by its configuration path" % action.mnemonic)
+
+path_mapping_unmapped_test = target_test(
+    _path_mapping_unmapped_impl,
+    config_settings = _PATH_MAPPING_SETTINGS,
+)
+
 path_mapping_clippy_test = target_test(
     _path_mapping_clippy_impl,
     config_settings = _PATH_MAPPING_SETTINGS,
@@ -99,16 +111,18 @@ path_mapping_exec_test = target_test(
     config_settings = _PATH_MAPPING_SETTINGS | {"//command_line_option:collect_code_coverage": False},
 )
 
-def path_mapping_tests(name, library, binary, proc_macro, env_file_library, size = "small"):
-    """Fails when an rlib, binary, proc macro or crate with a generated env file, or the Clippy run of a library or binary, is not path mapped cleanly, or a crate compiles differently as an exec tool."""
+def path_mapping_tests(name, library, binary, proc_macro, env_file_library, source_path_env_library, generated_path_env_library, size = "small"):
+    """Fails when an rlib, binary, proc macro, crate with a generated env file or with a source file path in rustc_env, or the Clippy run of a library or binary, is not path mapped cleanly, when a crate with a generated file path in rustc_env is, or when a crate compiles differently as an exec tool."""
     path_mapping_test(name = name + "_library", target_under_test = library, size = size)
     path_mapping_test(name = name + "_binary", target_under_test = binary, size = size)
     path_mapping_test(name = name + "_proc_macro", target_under_test = proc_macro, size = size)
     path_mapping_test(name = name + "_env_file", target_under_test = env_file_library, size = size)
+    path_mapping_test(name = name + "_source_path_env", target_under_test = source_path_env_library, size = size)
+    path_mapping_unmapped_test(name = name + "_generated_path_env", target_under_test = generated_path_env_library, size = size)
     path_mapping_clippy_test(name = name + "_library_clippy", target_under_test = library, size = size)
     path_mapping_clippy_test(name = name + "_binary_clippy", target_under_test = binary, size = size)
-    tests = [name + "_library", name + "_binary", name + "_proc_macro", name + "_env_file", name + "_library_clippy", name + "_binary_clippy"]
-    for kind, crate in [("library", library), ("binary", binary)]:
+    tests = [name + "_library", name + "_binary", name + "_proc_macro", name + "_env_file", name + "_source_path_env", name + "_generated_path_env", name + "_library_clippy", name + "_binary_clippy"]
+    for kind, crate in [("library", library), ("binary", binary), ("source_path_env", source_path_env_library)]:
         _exec_pair(name = name + "_" + kind + "_pair", crate = crate, exec_crate = crate, testonly = True)
         path_mapping_exec_test(name = name + "_" + kind + "_exec", target_under_test = name + "_" + kind + "_pair", size = size)
         tests.append(name + "_" + kind + "_exec")

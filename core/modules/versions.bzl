@@ -127,7 +127,7 @@ CONSUMER_BAZEL_DEPS = {
     "aspect_rules_ts": struct(floor = ASPECT_RULES_TS_VERSION, tested = ASPECT_RULES_TS_VERSION),
     "aspect_rules_jest": struct(floor = ASPECT_RULES_JEST_VERSION, tested = ASPECT_RULES_JEST_VERSION),
     "rules_nodejs": struct(floor = RULES_NODEJS_VERSION, tested = RULES_NODEJS_VERSION),
-    "hermetic_launcher": struct(floor = "0.0.17", tested = "0.0.17"),
+    "hermetic_launcher": struct(floor = "0.0.18", tested = "0.0.18"),
     "windows_support": struct(floor = "0.5.0", tested = "0.5.0"),
     "google_benchmark": struct(floor = "1.10.0", tested = "1.10.0"),
     "libpfm": struct(floor = "4.11.0.bcr.2", tested = "4.11.0.bcr.2"),

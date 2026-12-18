@@ -2335,10 +2335,6 @@ dx_toolchains.package(
     name = "kotlin",
     build = "//kotlin/private:toolchains.BUILD.bazel",
 )
-dx_toolchains.package(
-    name = "launcher",
-    build = "//core/hermetic_launcher:toolchains.BUILD.bazel",
-)
 use_repo(dx_toolchains, "dx_toolchains")
 
 register_toolchains("@dx_toolchains//julia:all")
@@ -2887,21 +2883,8 @@ use_repo(
     "dotnet_runtime_linux_arm64",
 )
 
-# floor: equals tested; @dx_toolchains//launcher registers the Windows aarch64 stubs until a release has hermetic-launcher#94
-bazel_dep(name = "hermetic_launcher", version = "0.0.17")
-single_version_override(
-    module_name = "hermetic_launcher",
-    patch_strip = 1,
-    patches = [
-        "//patches/hermetic_launcher:toolchain_decls_once.patch",
-    ],
-    version = "0.0.17",
-)
-
-hermetic_launcher_stubs = use_extension("@hermetic_launcher//launcher/private:extensions.bzl", "non_module_dependencies")
-use_repo(hermetic_launcher_stubs, "finalize_stub_aarch64_linux", "finalize_stub_aarch64_macos", "finalize_stub_aarch64_windows", "finalize_stub_s390x_linux", "finalize_stub_x86_64_linux", "finalize_stub_x86_64_macos", "finalize_stub_x86_64_windows", "runfiles_stub_aarch64_linux", "runfiles_stub_aarch64_macos", "runfiles_stub_aarch64_windows", "runfiles_stub_s390x_linux", "runfiles_stub_x86_64_linux", "runfiles_stub_x86_64_macos", "runfiles_stub_x86_64_windows")
-
-register_toolchains("@dx_toolchains//launcher:all")
+# floor: equals tested
+bazel_dep(name = "hermetic_launcher", version = "0.0.18")
 
 # floor: equals tested; patched
 bazel_dep(name = "rules_py", version = "2.0.0-rc0")

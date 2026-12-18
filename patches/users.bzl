@@ -19,7 +19,6 @@ USER_MODULES = {
     "gazelle": "gazelle",
     "gcc_toolchain": "gcc_toolchain",
     "grpc": "grpc",
-    "hermetic_launcher": "hermetic_launcher",
     "jq.bzl": "jq",
     "llvm": "llvm",
     "protobuf": "protobuf",

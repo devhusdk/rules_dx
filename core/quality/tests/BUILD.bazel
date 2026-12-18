@@ -18,6 +18,8 @@ load("//core/quality:pipeline_tests.bzl", "pipeline_unit_tests")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality:policy_subject.bzl", "policy_subject")
 load("//core/quality:policy_tests.bzl", "policy_analysis_tests", "policy_profile_analysis_tests", "policy_unit_tests")
+load("//core/quality:quality_tool.bzl", "dx_quality_tool")
+load("//core/quality:quality_tool_tests.bzl", "quality_tool_analysis_tests")
 load("//core/quality:registry_tests.bzl", "registry_unit_tests")
 load("//core/quality:sources_tests.bzl", "sources_registry_tests")
 load("//core/quality:suite_membership.bzl", "suite_membership_test")
@@ -211,6 +213,23 @@ clang_syntax_analysis_tests(name = "clang_syntax_analysis")
 
 compile_check_unit_tests(name = "compile_check_unit")
 
+write_file(
+    name = "probe_tool_file",
+    out = "probe_tool.txt",
+    content = ["probe"],
+)
+
+dx_quality_tool(
+    name = "probe_tool",
+    testonly = True,
+    binary = ":probe_tool_file",
+)
+
+quality_tool_analysis_tests(
+    name = "quality_tool_analysis",
+    tool = ":probe_tool",
+)
+
 test_suite(
     name = "starlark_units",
     tests = [
@@ -229,6 +248,7 @@ test_suite(
         ":policy_analysis",
         ":policy_profile_analysis",
         ":policy_unit",
+        ":quality_tool_analysis",
         ":registry_unit",
         ":sources_registry",
         ":tools_gen_unit",

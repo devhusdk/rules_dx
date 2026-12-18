@@ -2,13 +2,13 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER", _ANSIBLE_HOOKS = "HOOKS")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect", _RUST_MEMBER = "MEMBER")
 load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEMBER")
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_ALL = "MEMBER", _YAML_HOOKS = "HOOKS")
-load(":real_core.bzl", "real_bundle_error", "real_config", "real_config_flag", "real_make_bundle_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
+load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_config_flag", "real_make_bundle_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
 
 visibility(["//core/quality/..."])
 
@@ -181,6 +181,26 @@ _bundle_format_test = bundle_rows_test(FORMAT_ROWS, [_FORMAT_BUNDLE], bundle = T
 _separate_lint_test = bundle_rows_test(LINT_ROWS, [real_lint_aspect, real_biome_lint_aspect, real_vale_lint_aspect, real_rust_lint_aspect, real_text_lint_aspect])
 _bundle_lint_test = bundle_rows_test(LINT_ROWS, [_LINT_BUNDLE], bundle = True)
 
+_ClassifiedInfo = provider(doc = "Whether real_classify_aspect ran on a target.", fields = {"classified": "bool"})
+
+def _classified_probe_impl(target, _ctx):
+    return [_ClassifiedInfo(classified = RealClassInfo in target)]
+
+_classified_probe = aspect(
+    implementation = _classified_probe_impl,
+    doc = "Requires real_classify_aspect the way the bundle aspects do and reports whether it ran.",
+    requires = [real_classify_aspect],
+)
+
+def _classified_impl(expected):
+    def check(env, target):
+        asserts.equals(env, expected, target[_ClassifiedInfo].classified)
+
+    return check
+
+_classified_test = target_test(_classified_impl(True), extra_target_under_test_aspects = [_classified_probe])
+_unclassified_test = target_test(_classified_impl(False), extra_target_under_test_aspects = [_classified_probe])
+
 def bundle_analysis_tests(name):
     """Instantiates the bundle tests; the bundle and its separate members must match one shared expectation."""
     target = "//core/quality/testdata:fixture_real_mixed"
@@ -190,4 +210,6 @@ def bundle_analysis_tests(name):
     _bundle_lint_test(name = name + "_bundle_lint", target_under_test = target)
     _one_producer_test(name = name + "_one_producer_zig", target_under_test = "//zig/tests/fixtures/hello:greet")
     _one_producer_test(name = name + "_one_producer_mixed", target_under_test = target, exec_batched = True)
-    native.test_suite(name = name, tests = [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed"])
+    _classified_test(name = name + "_classifies_admitted", target_under_test = target)
+    _unclassified_test(name = name + "_skips_inert", target_under_test = "//core/quality/testdata:plain")
+    native.test_suite(name = name, tests = [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])

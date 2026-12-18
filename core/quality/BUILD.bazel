@@ -187,6 +187,7 @@ real_source_target(
         "policy_subject.bzl",
         "policy_tests.bzl",
         "quality_tool.bzl",
+        "quality_tool_tests.bzl",
         "real_core.bzl",
         "real_pipeline_tests.bzl",
         "registry.bzl",

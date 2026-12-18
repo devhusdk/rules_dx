@@ -28,6 +28,7 @@ pub const TRIVY: &str = "@rules_dx//core/quality/artifacts:trivy";
 
 #[derive(Default)]
 struct Core {
+    attr_aspects: BTreeSet<String>,
     docs: Vec<DocsFiles>,
     families: Vec<FamilyMarks>,
     family_files: Vec<(String, String)>,
@@ -68,6 +69,7 @@ impl From<CoreTable> for Core {
             quality.push(row.files);
         }
         Self {
+            attr_aspects: table.attr_aspects.into_values().flatten().collect(),
             docs: table.docs,
             families,
             family_files,
@@ -80,6 +82,7 @@ impl From<CoreTable> for Core {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct CoreTable {
+    attr_aspects: BTreeMap<String, Vec<String>>,
     docs: Vec<DocsFiles>,
     quality: Vec<ManifestQuality>,
 }
@@ -335,6 +338,12 @@ fn commands() -> &'static BTreeMap<String, BTreeMap<String, String>> {
             .map(|manifest| (manifest.name, manifest.commands))
             .collect()
     })
+}
+
+#[inline]
+#[must_use]
+pub fn core_attr_aspects() -> &'static BTreeSet<String> {
+    &shipped_core().attr_aspects
 }
 
 #[inline]

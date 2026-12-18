@@ -7,11 +7,38 @@ use dx_testing::cli::strings;
 use std::fs;
 use std::io;
 
+type Attributes = Vec<(&'static str, &'static str, Vec<String>)>;
+
 #[derive(Clone)]
 enum Node {
+    Attributed(&'static str, Attributes),
     Generated,
     Rule(&'static str, Vec<String>),
     Source,
+}
+
+fn record(
+    label: &str,
+    class: &str,
+    inputs: &[String],
+    attributes: &Attributes,
+) -> serde_json::Value {
+    let attribute: Vec<serde_json::Value> = attributes
+        .iter()
+        .map(|(name, kind, labels)| match (*kind, labels.as_slice()) {
+            (_, []) => serde_json::json!({"name": name, "type": kind}),
+            ("LABEL", [first, ..]) => {
+                serde_json::json!({"name": name, "type": kind, "stringValue": first})
+            }
+            (_, labels) => {
+                serde_json::json!({"name": name, "type": kind, "stringListValue": labels})
+            }
+        })
+        .collect();
+    serde_json::json!({
+        "type": "RULE",
+        "rule": {"name": label, "ruleClass": class, "ruleInput": inputs, "attribute": attribute},
+    })
 }
 
 struct GraphQuery {
@@ -51,9 +78,17 @@ impl GraphQuery {
             ("//shared:inner", rule("filegroup", &["//shared:b.json"])),
             (
                 "//other:lib",
-                rule(
+                Node::Attributed(
                     "py_library",
-                    &["//other:a.py", "//app:lib", "//app:gen.out"],
+                    vec![
+                        ("srcs", "LABEL_LIST", strings(&["//other:a.py"])),
+                        ("deps", "LABEL_LIST", strings(&["//app:lib"])),
+                        (
+                            "data",
+                            "LABEL_LIST",
+                            strings(&["//app:gen.out", "//shared:files"]),
+                        ),
+                    ],
                 ),
             ),
             ("//app:lib.rs", Node::Source),
@@ -97,10 +132,17 @@ impl GraphQuery {
                     Node::Rule(class, inputs)
                         if !forwarding_only || FORWARDING_CLASSES.contains(class) =>
                     {
-                        Some(serde_json::json!({
-                            "type": "RULE",
-                            "rule": {"name": label, "ruleClass": class, "ruleInput": inputs},
-                        }))
+                        Some(record(label, class, inputs, &Vec::new()))
+                    }
+                    Node::Attributed(class, attributes)
+                        if !forwarding_only || FORWARDING_CLASSES.contains(class) =>
+                    {
+                        let inputs: BTreeSet<String> = attributes
+                            .iter()
+                            .flat_map(|(_, _, labels)| labels.iter().cloned())
+                            .collect();
+                        let inputs: Vec<String> = inputs.into_iter().collect();
+                        Some(record(label, class, &inputs, attributes))
                     }
                     Node::Source if !forwarding_only => Some(
                         serde_json::json!({"type": "SOURCE_FILE", "sourceFile": {"name": label}}),
@@ -108,7 +150,9 @@ impl GraphQuery {
                     Node::Generated if !forwarding_only => Some(
                         serde_json::json!({"type": "GENERATED_FILE", "generatedFile": {"name": label}}),
                     ),
-                    Node::Rule(..) | Node::Source | Node::Generated => None,
+                    Node::Attributed(..) | Node::Rule(..) | Node::Source | Node::Generated => {
+                        None
+                    }
                 })
                 .map(|record| record.to_string())
                 .collect()
@@ -151,7 +195,7 @@ fn expand<'graph>(
         .iter()
         .filter(|(name, node)| match tree {
             Some(tree) => {
-                matches!(node, Node::Rule(..))
+                matches!(node, Node::Rule(..) | Node::Attributed(..))
                     && name
                         .split_once(':')
                         .is_some_and(|(package, _)| package == tree)
@@ -447,4 +491,193 @@ fn a_scope_wants_the_rule_kind_marks_of_what_it_builds_or_all_when_unknown() {
         widened(&strings(&["//app:image_test"]), root, &graph).rule_kind_marks(),
         vec![dx_families::rule_kind_mark("oci_image_quality")]
     );
+}
+
+#[test]
+fn a_scope_owns_the_sources_its_rules_take_outside_data() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = GraphQuery::new();
+    let list = |name: &'static str, labels: &[&str]| (name, "LABEL_LIST", strings(labels));
+    for (name, node) in [
+        (
+            "//fixture:lib",
+            Node::Attributed(
+                "rust_library",
+                vec![
+                    list("srcs", &["//fixture:lib.rs", "//fixture:sources"]),
+                    list("data", &["//fixture:corpus"]),
+                ],
+            ),
+        ),
+        (
+            "//fixture:sources",
+            Node::Attributed(
+                "filegroup",
+                vec![
+                    list("srcs", &["//fixture:util.rs"]),
+                    list("data", &["//fixture:testdata/c.zig"]),
+                ],
+            ),
+        ),
+        (
+            "//fixture:corpus",
+            Node::Rule(
+                "filegroup",
+                strings(&["//fixture:testdata/a.jl", "//fixture:testdata/b.cc"]),
+            ),
+        ),
+        (
+            "//fixture:both",
+            Node::Attributed(
+                "rust_test",
+                vec![
+                    list("srcs", &["//fixture:main.rs"]),
+                    list("data", &["//fixture:main.rs", "//fixture:testdata/a.jl"]),
+                ],
+            ),
+        ),
+        (
+            "//fixture:picked",
+            Node::Attributed(
+                "rust_test",
+                vec![
+                    list("srcs", &["//fixture:main.rs"]),
+                    list("data", &["//fixture:testdata/b.cc"]),
+                    ("crate_root", "LABEL", Vec::new()),
+                ],
+            ),
+        ),
+        (
+            "//fixture:embeds",
+            Node::Attributed(
+                "rust_test",
+                vec![
+                    list("srcs", &["//fixture:main.rs"]),
+                    list("compile_data", &["//fixture:testdata/c.zig"]),
+                ],
+            ),
+        ),
+        (
+            "//fixture:suite",
+            Node::Rule("test_suite", strings(&["//fixture:lib"])),
+        ),
+        (
+            "//fixture:forwarded",
+            Node::Attributed(
+                "rust_test",
+                vec![("crate", "LABEL", strings(&["//fixture:lib"]))],
+            ),
+        ),
+        (
+            "//fixture:hinted",
+            Node::Attributed(
+                "rust_test",
+                vec![
+                    list("srcs", &["//fixture:main.rs"]),
+                    list("aspect_hints", &["//config:policy"]),
+                ],
+            ),
+        ),
+        (
+            "//config:policy",
+            Node::Attributed(
+                "dx_tool_config",
+                vec![list("srcs", &["//config:policy.toml"])],
+            ),
+        ),
+        (
+            "//far:test",
+            Node::Attributed(
+                "rust_test",
+                vec![("crate", "LABEL", strings(&["//broken:lib"]))],
+            ),
+        ),
+        (
+            "//broken:lib",
+            Node::Rule("rust_library", strings(&["//broken:lib.rs"])),
+        ),
+        ("//app:empty", Node::Rule("test_suite", Vec::new())),
+    ] {
+        drop(graph.nodes.borrow_mut().insert(name.to_owned(), node));
+    }
+    for source in [
+        "//fixture:lib.rs",
+        "//fixture:util.rs",
+        "//fixture:main.rs",
+        "//fixture:testdata/a.jl",
+        "//fixture:testdata/b.cc",
+        "//fixture:testdata/c.zig",
+        "//config:policy.toml",
+        "//broken:lib.rs",
+    ] {
+        drop(
+            graph
+                .nodes
+                .borrow_mut()
+                .insert(source.to_owned(), Node::Source),
+        );
+    }
+    let _broken = graph.broken.borrow_mut().insert("//broken:lib".to_owned());
+    let files = |paths: &[&str]| Some(strings(paths));
+    for (scopes, owned) in [
+        (
+            vec!["//app:lib"],
+            files(&[
+                "app/bin.rs",
+                "app/deep.txt",
+                "app/lib.rs",
+                "shared/a.json",
+                "shared/b.json",
+            ]),
+        ),
+        (vec!["//app:tool"], files(&["app/bin.rs"])),
+        (vec!["//other:lib"], files(&["other/a.py"])),
+        (vec!["//app:nested"], files(&[])),
+        (vec!["//app:gen"], files(&[])),
+        (vec!["//app:lib.rs"], files(&["app/lib.rs"])),
+        (
+            vec!["//fixture:lib"],
+            files(&["fixture/lib.rs", "fixture/util.rs"]),
+        ),
+        (vec!["//fixture:corpus"], files(&[])),
+        (vec!["//fixture:both"], files(&["fixture/main.rs"])),
+        (vec!["//fixture:embeds"], files(&["fixture/main.rs"])),
+        (
+            vec!["//fixture:picked"],
+            files(&["fixture/main.rs", "fixture/testdata/b.cc"]),
+        ),
+        (
+            vec!["//fixture:suite"],
+            files(&["fixture/lib.rs", "fixture/util.rs"]),
+        ),
+        (
+            vec!["//fixture/..."],
+            files(&[
+                "config/policy.toml",
+                "fixture/lib.rs",
+                "fixture/main.rs",
+                "fixture/testdata/b.cc",
+                "fixture/util.rs",
+            ]),
+        ),
+        (
+            vec!["//fixture:forwarded"],
+            files(&["fixture/lib.rs", "fixture/util.rs"]),
+        ),
+        (
+            vec!["//fixture:hinted"],
+            files(&["config/policy.toml", "fixture/main.rs"]),
+        ),
+        (vec!["//far:test"], None),
+        (vec!["//broken:lib", "//app:gen"], None),
+        (vec!["//app:empty"], None),
+        (vec!["//..."], None),
+    ] {
+        assert_eq!(
+            widened(&strings(&scopes), root, &graph).owned_files,
+            owned,
+            "{scopes:?}"
+        );
+    }
 }

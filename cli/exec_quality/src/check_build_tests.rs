@@ -1,5 +1,5 @@
 use dx_plan::args::Command;
-use dx_plan::resolve::{QueryResult, QueryRunner, ResolvedScope};
+use dx_plan::resolve::{QueryResult, QueryRunner, ResolvedScope, ScopedSources};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -234,7 +234,17 @@ fn a_memo_computes_the_marks_of_a_scope_once() {
 }
 
 struct RuleQueries {
+    code: i32,
     expressions: core::cell::RefCell<Vec<String>>,
+}
+
+impl RuleQueries {
+    fn answering(code: i32) -> Self {
+        Self {
+            code,
+            expressions: core::cell::RefCell::new(Vec::new()),
+        }
+    }
 }
 
 impl QueryRunner for RuleQueries {
@@ -263,7 +273,12 @@ impl QueryRunner for RuleQueries {
                 .map(|label| {
                     serde_json::json!({
                         "type": "RULE",
-                        "rule": {"name": label, "ruleClass": "rust_library", "ruleInput": [format!("{label}.rs")]},
+                        "rule": {
+                            "name": label,
+                            "ruleClass": "rust_library",
+                            "ruleInput": [format!("{label}.rs"), format!("{label}.go")],
+                            "attribute": [{"name": "data", "type": "LABEL_LIST", "stringListValue": [format!("{label}.go")]}],
+                        },
                     })
                     .to_string()
                 })
@@ -276,7 +291,7 @@ impl QueryRunner for RuleQueries {
         };
         self.expressions.borrow_mut().push(expression);
         Ok(QueryResult {
-            code: Some(0),
+            code: Some(self.code),
             stderr: Vec::new(),
             stdout: stdout.into_bytes(),
         })
@@ -292,9 +307,7 @@ fn the_first_marks_lookup_learns_the_scopes_of_every_phase_still_to_run() {
         ahead: phases.to_vec(),
         ..super::ScopeMemo::default()
     };
-    let queries = RuleQueries {
-        expressions: core::cell::RefCell::new(Vec::new()),
-    };
+    let queries = RuleQueries::answering(0);
     drop(
         memo.marks(&phases[0], &[], root, &queries)
             .expect("first phase"),
@@ -313,4 +326,24 @@ fn the_first_marks_lookup_learns_the_scopes_of_every_phase_still_to_run() {
             .expect("fresh"),
         later
     );
+}
+
+#[test]
+fn marks_come_from_the_owned_sources_and_from_the_package_walk_when_the_scope_fails_to_load() {
+    let scratch = memo_workspace();
+    let root = scratch.path();
+    dx_test_scratch::write(root, "pkg/a.go", "").unwrap();
+    let targets = vec!["//pkg:a".to_owned()];
+    for (code, walked) in [(0, false), (3, true)] {
+        let marks = crate::quality_marks(
+            &mut ScopedSources::default(),
+            &targets,
+            &[],
+            root,
+            &RuleQueries::answering(code),
+        )
+        .expect("marks");
+        assert!(marks.contains(".rs"), "{code}: {marks:?}");
+        assert_eq!(marks.contains(".go"), walked, "{code}: {marks:?}");
+    }
 }

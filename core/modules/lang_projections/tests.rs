@@ -47,7 +47,7 @@ fn sample() -> BTreeMap<String, Value> {
 }
 
 fn no_core() -> Value {
-    serde_json::json!({"quality": [], "docs": []})
+    serde_json::json!({"attr_aspects": {}, "quality": [], "docs": []})
 }
 
 #[test]
@@ -125,9 +125,13 @@ fn quality_members_name_each_family_with_its_bzl_and_capabilities() {
         {"bzl": "core/quality:families/core.bzl", "family": "toml"},
         {"bzl": "core/quality:families/core.bzl",
          "aspects": {"typecheck": ["real_x_typecheck_aspect"]}},
-    ], "docs": []});
+    ], "docs": [], "attr_aspects": {"bundle": ["aspect_hints"], "follows_crate": ["crate"]}});
     let text = quality_members_bzl(&sample(), &core).unwrap();
     assert!(text.contains("QUALITY_MEMBERS = {\n"), "{text}");
+    assert!(
+        text.contains("QUALITY_ATTR_ASPECTS = {\n    \"bundle\": [\"aspect_hints\"],\n    \"follows_crate\": [\"crate\"],\n}\n"),
+        "{text}"
+    );
     assert!(
         text.contains("    \"core\": {\"bzl\": \"@rules_dx//core/quality:families/core.bzl\", \"capabilities\": [\"format\", \"lint\", \"typecheck\"]},\n"),
         "{text}"

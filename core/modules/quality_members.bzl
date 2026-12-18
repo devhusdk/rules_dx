@@ -86,3 +86,8 @@ QUALITY_MEMBERS = {
     "yaml": {"bzl": "@rules_dx//core/quality:families/yaml.bzl", "capabilities": ["format", "lint"]},
     "zig": {"bzl": "@rules_dx//zig/private/quality:zig.bzl", "capabilities": ["format", "lint", "typecheck"]},
 }
+
+QUALITY_ATTR_ASPECTS = {
+    "bundle": ["aspect_hints"],
+    "follows_crate": ["crate"],
+}

@@ -768,12 +768,13 @@ pub(crate) fn quality_marks(
     runner: &dyn QueryRunner,
 ) -> Result<BTreeSet<String>, ResolveError> {
     let widened = sources.widen(targets, workspace, runner, startup)?;
-    let mut marks =
-        dx_adopt::consumer_quality_marks(workspace, &widened.scopes).map_err(|error| {
-            ResolveError::Config {
-                message: error.to_string(),
-            }
-        })?;
+    let marks = match &widened.owned_files {
+        Some(owned) => dx_adopt::owned_quality_marks(workspace, owned),
+        None => dx_adopt::consumer_quality_marks(workspace, &widened.scopes),
+    };
+    let mut marks = marks.map_err(|error| ResolveError::Config {
+        message: error.to_string(),
+    })?;
     marks.extend(widened.rule_kind_marks());
     Ok(marks)
 }

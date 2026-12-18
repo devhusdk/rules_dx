@@ -1,5 +1,5 @@
 use super::records::json_records;
-use super::unloaded::broken_packages;
+use super::unloaded::{broken_packages, names_main_package};
 use super::{loads_query, packages_argv};
 use crate::resolve::{QueryResult, QueryRunner, fetch_options};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -152,27 +152,55 @@ impl Definitions {
     }
 }
 
-fn unfetched_repos(stderr: &str) -> BTreeSet<String> {
-    let mut repos = BTreeSet::new();
-    for line in stderr.lines().filter(|line| line.starts_with("ERROR: ")) {
+#[derive(Default)]
+pub(crate) struct Unfetched {
+    pub(crate) loads: BTreeSet<String>,
+    pub(crate) packages: BTreeSet<String>,
+    pub(crate) repos: BTreeSet<String>,
+    pub(crate) users: BTreeSet<String>,
+}
+
+pub(crate) fn unfetched(workspace: &Path, stderr: &[u8]) -> Unfetched {
+    let mut found = Unfetched {
+        packages: broken_packages(workspace, stderr)
+            .into_iter()
+            .flatten()
+            .map(|package| format!("//{package}:all"))
+            .collect(),
+        ..Unfetched::default()
+    };
+    let text = String::from_utf8_lossy(stderr);
+    for line in text.lines().filter_map(|line| line.strip_prefix("ERROR: ")) {
         for (marker, end) in [
             ("no such package '@@", "//"),
             ("fetch of repository '", "'"),
         ] {
-            if let Some(repo) = line
-                .split_once(marker)
-                .and_then(|(_, tail)| tail.split_once(end))
-                .map(|(repo, _)| repo)
-                .filter(|repo| !repo.is_empty())
-            {
-                let _inserted = repos.insert(repo.to_owned());
+            if let Some(repo) = quoted_after(line, marker, end) {
+                let _inserted = found.repos.insert(repo.to_owned());
             }
         }
+        if !line.contains("download is disabled") {
+            continue;
+        }
+        if let Some(user) = quoted_after(line, "referenced by '", "'") {
+            let _user = found.users.insert(user.to_owned());
+        } else if !names_main_package(workspace, line)
+            && let Some(repo) = quoted_after(line, "no such package '@@", "//")
+        {
+            let _load = found.loads.insert(repo.to_owned());
+        }
     }
-    repos
+    found
 }
 
-fn launcher_head(argv: &[String]) -> Option<&[String]> {
+fn quoted_after<'line>(line: &'line str, marker: &str, end: &str) -> Option<&'line str> {
+    line.split_once(marker)
+        .and_then(|(_, tail)| tail.split_once(end))
+        .map(|(found, _)| found)
+        .filter(|found| !found.is_empty())
+}
+
+pub(crate) fn launcher_head(argv: &[String]) -> Option<&[String]> {
     let verb = argv.iter().position(|arg| arg == "query")?;
     argv.get(..verb)
 }
@@ -316,34 +344,66 @@ fn module_mappings(
         .collect())
 }
 
-fn fetch_for_host(
+pub(crate) fn fetch_missing<'target>(
     runner: &dyn QueryRunner,
     head: &[String],
     build_options: &[String],
     cwd: &Path,
-    targets: impl IntoIterator<Item = impl core::fmt::Display>,
+    users: impl IntoIterator<Item = &'target str>,
+    loads: &BTreeSet<String>,
 ) -> io::Result<()> {
-    let mut file = tempfile::NamedTempFile::new()?;
-    for target in targets {
-        writeln!(file, "{target}")?;
-    }
     let mut fetch = head.to_vec();
     fetch.push("fetch".to_owned());
-    drop(runner.run_query(&host_fetch_argv(fetch, build_options, file.path()), cwd)?);
+    let mut users = users.into_iter().peekable();
+    if users.peek().is_some() {
+        let mut file = tempfile::NamedTempFile::new()?;
+        for user in users {
+            writeln!(file, "{user}")?;
+        }
+        drop(runner.run_query(
+            &host_fetch_argv(fetch.clone(), build_options, file.path()),
+            cwd,
+        )?);
+    }
+    if !loads.is_empty() {
+        drop(runner.run_query(&repo_fetch_argv(fetch, build_options, loads), cwd)?);
+    }
     Ok(())
 }
 
 pub(crate) fn host_fetch_argv(
-    mut fetch_head: Vec<String>,
+    fetch_head: Vec<String>,
     build_options: &[String],
     file: &Path,
 ) -> Vec<String> {
+    fetch_argv(
+        fetch_head,
+        build_options,
+        [format!("--target_pattern_file={}", file.display())],
+    )
+}
+
+pub(crate) fn repo_fetch_argv(
+    fetch_head: Vec<String>,
+    build_options: &[String],
+    repos: &BTreeSet<String>,
+) -> Vec<String> {
+    fetch_argv(
+        fetch_head,
+        build_options,
+        repos.iter().map(|repo| format!("--repo=@@{repo}")),
+    )
+}
+
+fn fetch_argv(
+    mut fetch_head: Vec<String>,
+    build_options: &[String],
+    wanted: impl IntoIterator<Item = String>,
+) -> Vec<String> {
     fetch_head.extend(build_options.iter().cloned());
     fetch_head.extend(crate::plan::shared_settings("fetch"));
-    fetch_head.extend([
-        "--keep_going".to_owned(),
-        format!("--target_pattern_file={}", file.display()),
-    ]);
+    fetch_head.push("--keep_going".to_owned());
+    fetch_head.extend(wanted);
     fetch_head
 }
 
@@ -451,8 +511,9 @@ pub(crate) fn complete(
     cwd: &Path,
     first: QueryResult,
 ) -> io::Result<QueryResult> {
-    let mut unfetched = unfetched_repos(&String::from_utf8_lossy(&first.stderr));
-    if unfetched.is_empty() {
+    let found = unfetched(cwd, &first.stderr);
+    let mut absent = found.repos;
+    if absent.is_empty() {
         return Ok(first);
     }
     let Some(head) = launcher_head(argv) else {
@@ -465,19 +526,19 @@ pub(crate) fn complete(
     let Some(mut known) = known_in(&first, &defs) else {
         return Ok(first);
     };
-    let users: BTreeSet<&String> = unfetched
+    let users: BTreeSet<&String> = absent
         .iter()
         .filter_map(|repo| known.users.get(repo))
         .flatten()
         .collect();
-    let broken: Vec<String> = broken_packages(cwd, &first.stderr)
+    let loads: BTreeSet<String> = found
+        .loads
         .into_iter()
-        .flatten()
-        .map(|package| format!("//{package}:all"))
+        .filter(|repo| !known.users.contains_key(repo))
         .collect();
     let mut result = first;
-    if !users.is_empty() || !broken.is_empty() {
-        fetch_for_host(
+    if !users.is_empty() || !found.packages.is_empty() || !loads.is_empty() {
+        fetch_missing(
             runner,
             head,
             build_options,
@@ -485,9 +546,10 @@ pub(crate) fn complete(
             users
                 .iter()
                 .map(|user| user.as_str())
-                .chain(broken.iter().map(String::as_str)),
+                .chain(found.packages.iter().map(String::as_str)),
+            &loads,
         )?;
-        let labels = unreached(&known, &unfetched, cwd, &result.stderr);
+        let labels = unreached(&known, &absent, cwd, &result.stderr);
         let reached = closure_of(runner, argv, cwd, &labels, &NO_REMOTE_REPOS)?;
         let fresh = unseen_lines(&result.stdout, &reached.stdout);
         if core::str::from_utf8(&fresh)
@@ -497,14 +559,14 @@ pub(crate) fn complete(
         {
             return Ok(result);
         }
-        unfetched = unfetched_repos(&String::from_utf8_lossy(&reached.stderr));
+        absent = unfetched(cwd, &reached.stderr).repos;
         result.stdout.extend_from_slice(&fresh);
         result.stderr = reached.stderr;
         result.code = reached.code;
     }
     let mut queried: HashSet<String> = HashSet::new();
     loop {
-        let wanted: BTreeSet<String> = unfetched
+        let wanted: BTreeSet<String> = absent
             .iter()
             .filter(|repo| !known.repos.contains(*repo) && known.referenced.contains_key(*repo))
             .flat_map(|repo| defs.named_by(repo))
@@ -514,7 +576,7 @@ pub(crate) fn complete(
                     && !queried.contains(label)
                     && defs
                         .repo_of(label)
-                        .is_some_and(|repo| !unfetched.contains(repo))
+                        .is_some_and(|repo| !absent.contains(repo))
             })
             .collect();
         if wanted.is_empty() {
@@ -528,11 +590,11 @@ pub(crate) fn complete(
         else {
             return Ok(result);
         };
-        unfetched.extend(unfetched_repos(&String::from_utf8_lossy(&round.stderr)));
+        absent.extend(unfetched(cwd, &round.stderr).repos);
         result.stdout.extend_from_slice(text.as_bytes());
         result.stderr.extend_from_slice(&round.stderr);
     }
-    let missing: Vec<&String> = unfetched
+    let missing: Vec<&String> = absent
         .iter()
         .filter(|repo| !known.repos.contains(*repo) && known.referenced.contains_key(*repo))
         .collect();

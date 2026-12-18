@@ -181,11 +181,9 @@ fn rebuilt_local(local: &Path, inside: &Path) -> bool {
 }
 
 fn rebuilt_local_name(local: &Path, name: &str) -> bool {
-    state::rebuilt_local_entry(name)
-        || state::CLEAN_ENTRIES
-            .iter()
-            .chain(&state::LOCAL_ENTRIES)
-            .any(|entry| dx_atomic_fs::is_staging_sibling(&local.join(entry), &local.join(name)))
+    !state::USER_ENTRIES.iter().any(|entry| {
+        *entry == name || dx_atomic_fs::is_staging_sibling(&local.join(entry), &local.join(name))
+    })
 }
 
 fn holds_only(dir: &Path, toward: &Path) -> bool {

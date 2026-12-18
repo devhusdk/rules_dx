@@ -1089,3 +1089,22 @@ fn prune_never_deletes_the_base_of_a_slot_an_add_leases_at_the_same_time() {
     assert_eq!(reasons, vec!["held"]);
     assert!(base.exists());
 }
+
+#[test]
+fn prune_lists_and_deletes_the_surplus_slots_add_would_delete() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let slots = three_free_slots(&pool, &host, &me);
+    let checked = ops::prune(&pool, &host, false, false, None).expect("check");
+    let listed: Vec<u32> = checked.plan.slots.iter().map(|slot| slot.slot).collect();
+    assert_eq!(listed, vec![slots[0].slot]);
+    assert!(slots[0].path.exists());
+    let _pruned = ops::prune(&pool, &host, true, false, None).expect("apply");
+    assert!(!slots[0].path.exists());
+    assert!(pool.record(slots[0].slot).is_none());
+    assert!(slots[1].path.exists());
+    assert!(slots[2].path.exists());
+}

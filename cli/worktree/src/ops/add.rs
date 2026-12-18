@@ -22,6 +22,7 @@ use super::reclaim::{disk_low, drop_bases, low_disk, reclaim_locked};
 use super::release::{bases_of, stop_server};
 use super::slot::{delete_slot, size};
 use super::sweep::sweep;
+use super::trash::Trash;
 use super::{
     AddRequest, Added, Choice, FREE_LOCK_REASON, Hold, Missed, SLOT_UNCLEAN, STALE_AFTER_SECS,
     Start, Warning,
@@ -227,6 +228,20 @@ pub(crate) fn lease(
 }
 
 pub(crate) fn lease_locked(
+    pool: &Pool,
+    host: &dyn Host,
+    who: &Who,
+    request: &AddRequest,
+    skipped: &[u32],
+    warnings: Vec<Warning>,
+    lock: ExclusiveLease,
+) -> Result<Added, WorktreeError> {
+    let added = lease_retrying(pool, host, who, request, skipped, warnings, lock);
+    Trash::of(pool).empty(host);
+    added
+}
+
+fn lease_retrying(
     pool: &Pool,
     host: &dyn Host,
     who: &Who,
@@ -446,8 +461,9 @@ pub(super) fn delete_stale(pool: &Pool, host: &dyn Host, stale: &[u32]) {
     } else {
         scan_output_bases(&host.output_roots(&host.servers()))
     };
+    let trash = Trash::of(pool);
     for slot in stale {
-        drop(delete_slot(pool, host, *slot, &bases));
+        drop(delete_slot(pool, host, *slot, &bases, Some(&trash)));
     }
 }
 

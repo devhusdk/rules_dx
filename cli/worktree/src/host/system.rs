@@ -119,6 +119,11 @@ impl Host for System {
     }
 
     #[inline]
+    fn move_tree(&self, from: &Path, to: &Path) -> bool {
+        fs::rename(from, to).is_ok()
+    }
+
+    #[inline]
     fn now(&self) -> u64 {
         SystemTime::now()
             .duration_since(time::UNIX_EPOCH)

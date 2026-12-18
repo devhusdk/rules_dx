@@ -21,6 +21,8 @@ pub const TIMINGS: &str = "timings";
 pub const FUZZ: &str = "fuzz";
 pub const BENCH: &str = "bench";
 pub const ADVISORY: &str = "advisory";
+pub const LAUNCHER: &str = "launcher";
+pub const REMOTE_CACHE_RC: &str = "remote_cache.bazelrc";
 pub const IDE: &str = "ide";
 pub const PROFILE: &str = "profile";
 pub const SYNC_LOCK: &str = "sync.lock";
@@ -32,6 +34,7 @@ pub const DIGEST_STAT_CACHE: &str = "digest_stat_cache";
 pub const INPUT_STAT_CACHE: &str = "input_stat_cache";
 pub const STAMP_STAT_CACHE: &str = "stamp_stat_cache";
 pub const QUALITY_SET: &str = "quality_set";
+pub const OVERRIDE_STAT_CACHES: &str = "override_stat_caches";
 
 pub const LOCAL_ENTRIES: [&str; 13] = [
     SETUPS,
@@ -49,7 +52,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_TARGETS,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 19] = [
+pub const CLEAN_ENTRIES: [&str; 20] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -69,13 +72,10 @@ pub const CLEAN_ENTRIES: [&str; 19] = [
     INPUT_STAT_CACHE,
     STAMP_STAT_CACHE,
     QUALITY_SET,
+    OVERRIDE_STAT_CACHES,
 ];
 
-#[must_use]
-#[inline]
-pub fn rebuilt_local_entry(entry: &str) -> bool {
-    CLEAN_ENTRIES.contains(&entry) || LOCAL_ENTRIES.contains(&entry)
-}
+pub const USER_ENTRIES: [&str; 6] = [ADVISORY, BENCH, FUZZ, LAUNCHER, REMOTE_CACHE_RC, TIMINGS];
 
 #[must_use]
 #[inline]
@@ -154,19 +154,9 @@ mod tests {
     }
 
     #[test]
-    fn only_dx_state_is_rebuilt_and_user_data_is_not() {
-        for entry in CLEAN_ENTRIES.iter().chain(&LOCAL_ENTRIES) {
-            assert!(rebuilt_local_entry(entry), "{entry}");
-        }
-        for kept in [FUZZ, BENCH, ADVISORY, TIMINGS, "notes", ""] {
-            assert!(!rebuilt_local_entry(kept), "{kept}");
-        }
-    }
-
-    #[test]
     fn clean_keeps_user_data() {
-        for kept in [FUZZ, BENCH, ADVISORY, COMMIT_LOCK] {
-            assert!(!CLEAN_ENTRIES.contains(&kept), "{kept}");
+        for kept in USER_ENTRIES.iter().chain(&[COMMIT_LOCK]) {
+            assert!(!CLEAN_ENTRIES.contains(kept), "{kept}");
         }
     }
 }

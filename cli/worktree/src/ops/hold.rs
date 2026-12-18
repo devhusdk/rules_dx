@@ -1,11 +1,13 @@
-use crate::host::{Host, Snapshot, scan_output_bases};
+use crate::host::{Host, Server, Snapshot, scan_output_bases};
 use crate::keep::{keep, keep_on_reuse};
 use crate::pool::{Pool, Record};
 use std::panic::resume_unwind;
 use std::thread;
 
+use super::release::server_in;
 use super::slot::delete_slot;
-use super::{Hold, SCAN_EXTRA, STOP_GRACE_SECS, SurplusLimit};
+use super::trash::Trash;
+use super::{Hold, STOP_GRACE_SECS, SurplusLimit};
 
 pub(crate) fn holder_alive(host: &dyn Host, record: &Record) -> bool {
     holder_running(host, record) || holder_recent(host, record)
@@ -68,7 +70,7 @@ pub(super) fn hold_without_git(
         return Some(Hold::Free);
     }
     let path = pool.slot_path(record.slot);
-    if busy || holder_alive(host, record) || procs.inside(&path) == Some(true) {
+    if busy || holder_alive(host, record) || procs.inside(&path) != Some(false) {
         return Some(Hold::Alive);
     }
     None
@@ -124,17 +126,20 @@ pub(super) fn surplus_slots(
     if want == 0 {
         return Vec::new();
     }
+    let Some(servers) = host.servers_checked() else {
+        return Vec::new();
+    };
     let mut candidates: Vec<&Record> = records
         .iter()
         .filter(|record| record.slot != limit.keep && !record.held && !record.health.broken)
         .collect();
     candidates.sort_by_key(|record| (record.last_used, record.slot));
     let mut picked = Vec::new();
-    for record in candidates.into_iter().take(want.saturating_add(SCAN_EXTRA)) {
+    for record in candidates {
         if picked.len() == want || host.interrupted().is_some() {
             break;
         }
-        if deletable(pool, host, record, procs) {
+        if deletable(pool, host, record, procs, &servers) {
             picked.push(record.slot);
         }
     }
@@ -146,12 +151,13 @@ pub(super) fn deletable(
     host: &dyn Host,
     record: &Record,
     procs: &Snapshot<'_>,
+    servers: &[Server],
 ) -> bool {
     if record.held || record.health.broken {
         return false;
     }
     let path = pool.slot_path(record.slot);
-    if pool.busy(record.slot) || procs.inside(&path) != Some(false) {
+    if pool.busy(record.slot) || procs.inside(&path) != Some(false) || server_in(servers, &path) {
         return false;
     }
     keep_on_reuse(host, &pool.main, &path).is_none()
@@ -180,14 +186,18 @@ pub(super) fn delete_surplus(pool: &Pool, host: &dyn Host, keep: u32, low_disk: 
     let Ok(_lock) = pool.lock() else {
         return;
     };
-    let bases = scan_output_bases(&host.output_roots(&host.servers()));
+    let Some(servers) = host.servers_checked() else {
+        return;
+    };
+    let bases = scan_output_bases(&host.output_roots(&servers));
     let procs = Snapshot::new(host);
+    let trash = Trash::of(pool);
     for slot in picked {
         let Some(record) = pool.record(slot) else {
             continue;
         };
-        if slot != keep && deletable(pool, host, &record, &procs) {
-            drop(delete_slot(pool, host, slot, &bases));
+        if slot != keep && deletable(pool, host, &record, &procs, &servers) {
+            drop(delete_slot(pool, host, slot, &bases, Some(&trash)));
         }
     }
 }

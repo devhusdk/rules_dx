@@ -911,13 +911,17 @@ fn reuse_keeps_user_data_under_dx_local_and_edited_include_copies() {
     host.live(10);
     let me = who("s1", 10);
     let local = |slot: &Path, name: &str| {
-        let dir = state::local_dir(slot);
-        fs::create_dir_all(&dir).expect("local");
-        fs::write(dir.join(name), "x").expect("entry");
+        let file = state::local_dir(slot).join(name);
+        fs::create_dir_all(file.parent().expect("parent")).expect("local");
+        fs::write(file, "x").expect("entry");
     };
     let cases = [
         Leftover::Local(state::FUZZ),
-        Leftover::Local("notes"),
+        Leftover::Local("fuzz/notes"),
+        Leftover::Local("advisory/2026-01-01/osv.json"),
+        Leftover::Local(state::REMOTE_CACHE_RC),
+        Leftover::Local(state::LAUNCHER),
+        Leftover::Local(state::TIMINGS),
         Leftover::Copy("common --config=mine\n"),
         Leftover::Copy(MAIN_BAZELRC),
         Leftover::MainCopyGone,
@@ -1191,4 +1195,301 @@ mod unix {
         fs::write(&source, "#".repeat(2 << 20)).expect("large");
         let _refused = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("too large");
     }
+}
+
+fn leave_dx_state(slot: &Path) {
+    let local = state::local_dir(slot);
+    fs::create_dir_all(local.join("a_cache_dx_adds_later").join("digest")).expect("dx cache");
+    fs::write(local.join("fingerprint"), "x").expect("old dx cache");
+    fs::write(local.join(state::TEST_SUPPORT), "x").expect("test support");
+}
+
+#[test]
+fn bypass_add_reuses_a_free_slot_that_holds_only_state_dx_wrote() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    host.max_slots.store(1, Ordering::SeqCst);
+    ignore_dx_local(&fixture);
+    let me = crate::pool::Who {
+        bypass: true,
+        ..who("s1", 10)
+    };
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    leave_dx_state(&first.path);
+    let _released = ops::release(&pool, &host, &me, &first.path, false).expect("release");
+    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    assert_eq!(second.slot, first.slot);
+    assert!(
+        second
+            .warnings
+            .iter()
+            .all(|warning| warning.code != "pool_full"),
+        "{:?}",
+        second.warnings
+    );
+    assert_eq!(pool.records().len(), 1);
+}
+
+#[test]
+fn a_gone_holders_slot_with_only_dx_state_is_reclaimed() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(20);
+    host.max_slots.store(1, Ordering::SeqCst);
+    ignore_dx_local(&fixture);
+    let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("a");
+    leave_dx_state(&first.path);
+    host.advance(ops::STOP_GRACE_SECS);
+    let listing = ops::list(&pool, &host, false).expect("list");
+    assert_eq!(slot_one(&listing).state, ops::State::Reclaimable);
+    let second = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect("b");
+    assert_eq!(second.slot, first.slot);
+    assert_eq!(pool.records().len(), 1);
+}
+
+#[test]
+fn a_held_slot_stays_held_while_the_process_scan_fails() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(20);
+    host.max_slots.store(1, Ordering::SeqCst);
+    ignore_dx_local(&fixture);
+    let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("a");
+    leave_dx_state(&first.path);
+    host.advance(ops::STOP_GRACE_SECS);
+    host.blind.store(true, Ordering::SeqCst);
+    let listing = ops::list(&pool, &host, false).expect("list");
+    assert_eq!(slot_one(&listing).state, ops::State::Held);
+    let full = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect_err("full");
+    assert_eq!(full.code, "pool_full");
+    assert_eq!(
+        dx_test_git::git_ok(&first.path, &first.path, &["branch", "--show-current"]),
+        "feature/a"
+    );
+}
+
+#[test]
+fn a_held_slot_from_another_boot_is_reclaimed_though_its_pid_runs() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    host.live(20);
+    host.max_slots.store(1, Ordering::SeqCst);
+    ignore_dx_local(&fixture);
+    *host.boot.lock().expect("boot") = Some("boot-a".to_owned());
+    let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("a");
+    leave_dx_state(&first.path);
+    host.advance(ops::STOP_GRACE_SECS);
+    let same_boot = ops::list(&pool, &host, false).expect("list");
+    assert_eq!(slot_one(&same_boot).state, ops::State::Held);
+    *host.boot.lock().expect("boot") = Some("boot-b".to_owned());
+    let other_boot = ops::list(&pool, &host, false).expect("list");
+    assert_eq!(slot_one(&other_boot).state, ops::State::Reclaimable);
+    let second = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect("b");
+    assert_eq!(second.slot, first.slot);
+    assert_eq!(pool.records().len(), 1);
+}
+
+#[test]
+fn a_gone_holders_slot_with_user_work_is_never_reset_or_trashed() {
+    fn user_entry(slot: &Path, name: &str) -> PathBuf {
+        let file = state::local_dir(slot).join(name);
+        fs::create_dir_all(file.parent().expect("parent")).expect("local");
+        fs::write(&file, "x").expect("entry");
+        file
+    }
+    type LeaveWork = fn(&Path) -> PathBuf;
+    let cases: [(&str, LeaveWork); 3] = [
+        ("fuzz", |slot| user_entry(slot, "fuzz/pkg/target/crash-1")),
+        ("remote cache rc", |slot| {
+            user_entry(slot, state::REMOTE_CACHE_RC)
+        }),
+        ("unpushed", |slot| {
+            commit_in(slot, "work.txt");
+            slot.join("work.txt")
+        }),
+    ];
+    for (name, leave) in cases {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        host.live(20);
+        host.max_slots.store(1, Ordering::SeqCst);
+        ignore_dx_local(&fixture);
+        let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("a");
+        leave_dx_state(&first.path);
+        let work = leave(&first.path);
+        host.advance(ops::STOP_GRACE_SECS);
+        let listing = ops::list(&pool, &host, false).expect("list");
+        assert_eq!(slot_one(&listing).state, ops::State::Held, "{name}");
+        let full = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect_err("full");
+        assert_eq!(full.code, "pool_full", "{name}");
+        host.max_slots.store(2, Ordering::SeqCst);
+        let second = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect("b");
+        let _released =
+            ops::release(&pool, &host, &who("s2", 20), &second.path, true).expect("release");
+        let third = ops::add(&pool, &host, &who("s3", 20), &create("feature/c")).expect("c");
+        assert_ne!(second.slot, first.slot, "{name}");
+        assert_ne!(third.slot, first.slot, "{name}");
+        assert!(work.exists(), "{name}");
+        assert!(
+            pool.record(first.slot).is_some_and(|record| record.held),
+            "{name}"
+        );
+        assert_eq!(
+            dx_test_git::git_ok(&first.path, &first.path, &["branch", "--show-current"]),
+            "feature/a",
+            "{name}"
+        );
+        let trash = state::dx_dir(&pool.base).join("trash");
+        assert!(
+            fs::read_dir(&trash).map_or(true, |mut entries| entries.next().is_none()),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_gone_holders_stash_outlives_the_reclaim_of_its_slot() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(20);
+    host.max_slots.store(1, Ordering::SeqCst);
+    ignore_dx_local(&fixture);
+    let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("a");
+    fs::write(first.path.join("stashed.txt"), "stashed work\n").expect("work");
+    drop(dx_test_git::git_ok(
+        &first.path,
+        &first.path,
+        &[
+            "stash",
+            "push",
+            "--include-untracked",
+            "--message",
+            "held work",
+        ],
+    ));
+    leave_dx_state(&first.path);
+    host.advance(ops::STOP_GRACE_SECS);
+    let second = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect("b");
+    assert_eq!(second.slot, first.slot);
+    let listed = dx_test_git::git_ok(&fixture.main, &fixture.main, &["stash", "list"]);
+    assert!(listed.contains("held work"), "{listed}");
+    let kept = dx_test_git::git_ok(
+        &fixture.main,
+        &fixture.main,
+        &["show", "stash@{0}^3:stashed.txt"],
+    );
+    assert_eq!(kept, "stashed work");
+}
+
+#[test]
+fn add_trims_the_oldest_clean_free_slot_and_its_base_past_older_kept_ones() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    let mut kept = Vec::new();
+    for index in 0..6 {
+        let added =
+            ops::add(&pool, &host, &me, &create(&format!("feature/kept-{index}"))).expect("kept");
+        fs::write(added.path.join("work.txt"), "work\n").expect("work");
+        kept.push(added);
+        host.advance(10);
+    }
+    let oldest_clean = ops::add(&pool, &host, &me, &create("feature/old")).expect("old");
+    host.advance(10);
+    let newest_clean = ops::add(&pool, &host, &me, &create("feature/new")).expect("new");
+    let base = output_base(&roots, "old", &oldest_clean.path);
+    for added in kept.iter().chain([&oldest_clean, &newest_clean]) {
+        let _released = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+        host.advance(10);
+    }
+    host.max_slots.store(7, Ordering::SeqCst);
+    let leased = ops::add(&pool, &host, &me, &create("feature/z")).expect("z");
+    assert_eq!(leased.slot, newest_clean.slot);
+    assert!(!oldest_clean.path.exists());
+    assert!(pool.record(oldest_clean.slot).is_none());
+    assert!(!base.exists());
+    for added in &kept {
+        assert!(added.path.join("work.txt").exists(), "{}", added.slot);
+    }
+    assert_eq!(pool.records().len(), 7);
+}
+
+#[test]
+fn add_deletes_a_trimmed_slot_after_it_releases_the_pool() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    let old = ops::add(&pool, &host, &me, &create("feature/old")).expect("old");
+    host.advance(10);
+    let new = ops::add(&pool, &host, &me, &create("feature/new")).expect("new");
+    let base = output_base(&roots, "old", &old.path);
+    for added in [&old, &new] {
+        let _released = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+        host.advance(10);
+    }
+    host.max_slots.store(1, Ordering::SeqCst);
+    let mut racer = pool.clone();
+    racer.lock_wait = Duration::from_secs(1);
+    let trimmed = old.path.clone();
+    let (sender, receiver) = mpsc::channel();
+    *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
+        let unlinked = racer.record(old.slot).is_none() && !trimmed.exists();
+        sender.send((racer.lock().is_ok(), unlinked)).expect("send");
+    }));
+    let leased = ops::add(&pool, &host, &me, &create("feature/z")).expect("z");
+    assert_eq!(leased.slot, new.slot);
+    assert_eq!(receiver.try_recv().expect("deleted"), (true, true));
+    assert!(!base.exists());
+    let trash = state::dx_dir(&pool.base).join("trash");
+    assert!(fs::read_dir(&trash).expect("trash").next().is_none());
+}
+
+#[test]
+fn add_deletes_a_trimmed_slot_in_place_when_it_cannot_move_it_to_the_trash() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    let old = ops::add(&pool, &host, &me, &create("feature/old")).expect("old");
+    host.advance(10);
+    let new = ops::add(&pool, &host, &me, &create("feature/new")).expect("new");
+    let base = output_base(&roots, "old", &old.path);
+    for added in [&old, &new] {
+        let _released = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+        host.advance(10);
+    }
+    host.max_slots.store(1, Ordering::SeqCst);
+    let trash = state::dx_dir(&pool.base).join("trash");
+    fs::write(&trash, "not a directory").expect("block trash");
+    let leased = ops::add(&pool, &host, &me, &create("feature/z")).expect("z");
+    assert_eq!(leased.slot, new.slot);
+    assert!(!old.path.exists());
+    assert!(pool.record(old.slot).is_none());
+    assert!(!base.exists());
+    assert!(listed(&fixture.main, &old.path).is_none());
+    assert!(trash.is_file());
+}
+
+#[test]
+fn add_keeps_a_free_slot_with_a_running_bazel_server() {
+    assert_refused(|host, slot| host.serve(70, &slot.path));
 }

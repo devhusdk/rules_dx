@@ -366,6 +366,10 @@ impl Host for FakeHost {
         self.memory.lock().expect("memory").0
     }
 
+    fn move_tree(&self, from: &Path, to: &Path) -> bool {
+        !self.stuck.lock().expect("stuck").contains(from) && fs::rename(from, to).is_ok()
+    }
+
     fn now(&self) -> u64 {
         self.clock.load(Ordering::SeqCst)
     }

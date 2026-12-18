@@ -83,7 +83,7 @@ pub(super) fn apply_slots(
                 slot: Some("held"),
             }
         } else {
-            delete_slot(pool, host, slot.slot, bases)?
+            delete_slot(pool, host, slot.slot, bases, None)?
         };
         if let Some(reason) = left.slot {
             skipped_slots.push(PruneSkippedSlot {

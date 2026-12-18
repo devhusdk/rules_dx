@@ -8,6 +8,7 @@ mod reclaim;
 mod release;
 mod slot;
 mod sweep;
+mod trash;
 
 use super::WorktreeError;
 
@@ -27,8 +28,6 @@ const FREE_LOCK_REASON: &str = "dx: free";
 const BASE_DEPTH: usize = 2;
 
 pub const STOP_GRACE_SECS: u64 = 30 * 60;
-
-const SCAN_EXTRA: usize = 4;
 
 const LINGER_STEP: Duration = Duration::from_millis(50);
 

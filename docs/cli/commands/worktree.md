@@ -75,7 +75,7 @@ It refuses a branch checked out by another holder, except in
 returns your own slot for `<branch>` as is, apart from the slot settings. It takes over a held slot only
 when its holder is gone, the tree is clean, nothing is unpushed and no `dx`
 command runs in it and no process other than `git` has it as its working
-directory. If `git fetch origin` fails, it uses local refs and warns.
+directory. When dx cannot read the process list, it treats the holder as alive. If `git fetch origin` fails, it uses local refs and warns.
 It reuses a free slot whose commits are on a local branch or a remote, and
 keeps a free slot with uncommitted, ignored or unbranched work.
 Outside bypass mode it never grows the pool past `DX_WORKTREE_MAX_SLOTS` slots: when no
@@ -180,23 +180,24 @@ disk column and adds the shared disk cache size to the last line.
 After `add` switches its slot it deletes free slots, oldest first, while the pool
 holds more than `DX_WORKTREE_MAX_SLOTS` slots (default `24`; `0` turns it off),
 and one when the disk is low. A surplus slot is deleted only when it is free, no
-process or `dx` command runs in it and dx would not keep it.
+process, `dx` command or Bazel server runs in it and dx would not keep it.
 
 dx keeps a checkout, in every delete, release and reuse, when it has no
 `.git`, a rebase, merge, cherry-pick, revert or bisect is in progress, the tree
 has uncommitted changes, a commit is on no remote (a detached `HEAD` included),
 or `git status --ignored` shows an ignored file other than `bazel-*` links,
-state in `.dx/local/` that dx rebuilds (what `dx clean` removes and its locks; `fuzz/`, `bench/`, `advisory/`, `timings/` and anything else
-there is kept), and files `.worktreeinclude` copies from the main checkout that
+anything in `.dx/local/` except the user data `advisory/`, `bench/`, `fuzz/`,
+`launcher/`, `remote_cache.bazelrc` and `timings/`, and files `.worktreeinclude` copies from the main checkout that
 still match the main checkout's file, apart from the slot settings in
 `user.bazelrc`. `add` checks every free slot this way
-before it reuses it. `add` checks the oldest few slots and checks
-each again under the pool lock before it deletes it.
+before it reuses it. `add` checks free slots, oldest first, until the pool is
+back at the limit, and checks each again under the pool lock before it deletes it.
 
 `path <branch>` prints the path of the checkout that holds `<branch>`. It exits
 `1` when none does.
 
-`prune` lists free slots idle for 30 days or left by a failed delete, held
+`prune` lists free slots idle for 30 days or left by a failed delete, the
+surplus slots `add` would delete, held
 slots to release, removable external worktrees, output bases of removed worktrees, rebuildable caches in free
 slots, and repository cache downloads unused for 30 days, or for `--download-age` days. It looks for
 downloads in Bazel's own repository cache and in each repository cache that the `.bazelrc` of a
@@ -225,7 +226,9 @@ server still uses. Without `--apply` it deletes nothing and exits `1` when it
 found something. With `--apply` it deletes the items, keeps the branches, and
 exits `0`. Every delete, by `prune`, `release` or `add`, runs under the pool lock: it
 checks that no process works in the checkout and that dx would not keep it,
-stops its Bazel server, then checks both again before it deletes. It skips the
+stops its Bazel server, then checks both again before it deletes. `add` only
+moves the slots it deletes and their output bases to `.dx/trash/` in the pool
+under the lock, and deletes them after it releases the lock. It skips the
 slot as `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress`
 or `no checkout`. It keeps an external worktree for those reasons, and when it
 is locked, unmerged, on a local branch, runs a Bazel server, or its last

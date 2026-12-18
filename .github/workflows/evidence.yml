@@ -7,7 +7,7 @@ on:
         description: "Space-separated Bazel target patterns such as //cli/cli/... or //pkg:target. Apple on macOS: //apple/... //apple/tests/fixtures/macos_ledger/... //apple/tests/fixtures/macos_bundle/... //apple/tests/fixtures/swift_app/... Android SDK on every host but linux_arm64: //android/tests:androidsdk_build_test //android/tests/fixtures/android_library/..."
         required: true
       task:
-        description: "One of test, build, coverage or build_scripts. build_scripts lists each cargo_build_script in deps of the non-manual targets in scope configured with collect_code_coverage on, with a somepath from the scope, in build-scripts.txt."
+        description: "One of test, build, coverage, build_scripts or check. check runs tools/ci/check.sh on the scope as the CI check job does. build_scripts lists each cargo_build_script in deps of the non-manual targets in scope configured with collect_code_coverage on, with a somepath from the scope, in build-scripts.txt."
         required: false
         default: "test"
       platforms:
@@ -132,7 +132,10 @@ jobs:
           git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 fetch --depth=1 --no-tags origin "$GITHUB_SHA"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
-      - uses: ./.github/actions/setup-bazel
+      - if: ${{ inputs.task != 'check' }}
+        uses: ./.github/actions/setup-bazel
+      - if: ${{ inputs.task == 'check' }}
+        uses: ./.github/actions/setup-check
       - name: Validate workflow inputs
         id: inputs
         env:
@@ -339,6 +342,8 @@ jobs:
               fi
               echo "build_scripts: $(wc -l < "$covered.labels") cargo_build_script instances configured with coverage on" | tee -a "$log"
               cat "$covered"
+            elif [ "$DX_TASK" = "check" ]; then
+              BAZEL_CONFIG="$BAZEL_CONFIG ${flags[*]}" DX_PROFILE_DIR="$RUNNER_TEMP/evidence/dx-profiles" SCOPE="--output=json ${patterns[*]}" tools/ci/disk_watch.sh tools/ci/check.sh 2>&1 | tee "$log"
             elif [ "$DX_TASK" = "coverage" ]; then
               DX_PROFILE_DIR="$RUNNER_TEMP/evidence/dx-profiles" bazel run --noshow_progress "${profile[@]}" //cli/cli:dx -- coverage "${patterns[@]}" ${flags[@]:+-- "${flags[@]}"} 2>&1 | tee "$log"
             else

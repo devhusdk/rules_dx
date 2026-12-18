@@ -352,6 +352,7 @@ single_version_override(
         "//patches/rules_go:default_sdk_version.patch",
         "//patches/rules_go:toolchain_decls_once.patch",
         "//patches/rules_go:tool_nogo_bootstrap.patch",
+        "//patches/rules_go:pure_attribute_target_scope.patch",
     ],
     version = "0.66.0",
 )

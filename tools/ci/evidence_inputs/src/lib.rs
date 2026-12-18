@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-const TASKS: [&str; 4] = ["test", "build", "coverage", "build_scripts"];
+const TASKS: [&str; 5] = ["test", "build", "coverage", "build_scripts", "check"];
 
 const DISPLAYS: [&str; 4] = ["xcb", "wayland", "xcb,wayland", "wayland,xcb"];
 

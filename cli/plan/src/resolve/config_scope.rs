@@ -26,7 +26,7 @@ const EXPANDING_CLASSES: [&str; 2] = ["alias", "test_suite"];
 
 const PASSING_CLASSES: [&str; 2] = ["alias", "filegroup"];
 
-const DATA_ATTRIBUTE: &str = "data";
+const DATA_ATTRIBUTES: [&str; 2] = ["compile_data", "data"];
 
 const SELECTABLE_LABEL: &str = "LABEL";
 
@@ -558,7 +558,7 @@ fn data_only(attributes: &[Attribute]) -> BTreeSet<String> {
     let mut named = BTreeSet::new();
     for attribute in attributes {
         let strings = attribute.strings();
-        if attribute.name == DATA_ATTRIBUTE {
+        if DATA_ATTRIBUTES.contains(&attribute.name.as_str()) {
             data.extend(strings);
         } else if attribute.kind == SELECTABLE_LABEL && strings.is_empty() {
             return BTreeSet::new();

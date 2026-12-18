@@ -549,6 +549,16 @@ fn a_scope_owns_the_sources_its_rules_take_outside_data() {
             ),
         ),
         (
+            "//fixture:embeds",
+            Node::Attributed(
+                "rust_test",
+                vec![
+                    list("srcs", &["//fixture:main.rs"]),
+                    list("compile_data", &["//fixture:testdata/c.zig"]),
+                ],
+            ),
+        ),
+        (
             "//fixture:suite",
             Node::Rule("test_suite", strings(&["//fixture:lib"])),
         ),
@@ -594,6 +604,7 @@ fn a_scope_owns_the_sources_its_rules_take_outside_data() {
         ),
         (vec!["//fixture:corpus"], files(&[])),
         (vec!["//fixture:both"], files(&["fixture/main.rs"])),
+        (vec!["//fixture:embeds"], files(&["fixture/main.rs"])),
         (
             vec!["//fixture:picked"],
             files(&["fixture/main.rs", "fixture/testdata/b.cc"]),

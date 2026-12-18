@@ -22,6 +22,12 @@ QUALITY_TOOL_WRAPPERS = {
     "two_ruffs_tool": ":two_ruffs",
 }
 
+FOREIGN_EXEC_TOOLS = {
+    "hlint_macos_x86_64_tool": {"flag": "tool_hlint", "platform": "macos_x86_64"},
+    "weeder_macos_x86_64_tool": {"flag": "tool_weeder", "platform": "macos_x86_64"},
+    "zanuda_windows_x86_64_tool": {"flag": "tool_zanuda", "platform": "windows_x86_64"},
+}
+
 _TOOL_OVERRIDES = dict(_TOOL_DEFAULTS, **{
     "//config:tool_dart": "//config:tool_dart_fallback",
     "//config:tool_govet": _TESTDATA + "errcheck_as_govet_tool",
@@ -69,6 +75,7 @@ TEST_CONFIGS = {
     "consumer_generated": _config("//core/quality/tests/fixtures/consumer_policy:generated_policy"),
     "shared": _config(_SHARED),
     "default": _config("//config:default_workspace_policy"),
+    "foreign_exec_tools": _config(_SHARED, tools = {"//config:" + tool["flag"]: _TESTDATA + name for name, tool in FOREIGN_EXEC_TOOLS.items()}),
     "generated": _config("//core/quality/tests/fixtures/generated_policy:policy"),
     "objc": _config("//core/quality/testdata/clang_syntax:objc_policy"),
     "ruff_alternate": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "alternate_ruff_tool"}),

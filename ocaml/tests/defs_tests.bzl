@@ -151,3 +151,19 @@ _manifest_shares_config_test = analysistest.make(
 def ocaml_manifest_shares_config_test(name, target_under_test, members):
     """Asserts a library archives its manifest members as built in its own configuration."""
     _manifest_shares_config_test(name = name, size = "small", target_under_test = target_under_test, members = members)
+
+def _exec_tools_shared_impl(ctx):
+    env = analysistest.begin(ctx)
+    compiles = [a for a in analysistest.target_actions(env) if a.mnemonic == "CompileOCamlModule"]
+    asserts.equals(env, 1, len(compiles))
+    asserts.true(env, ctx.executable._dx in compiles[0].inputs.to_list(), "the compile runs an ocaml_dune built outside the shared exec configuration")
+    return analysistest.end(env)
+
+_exec_tools_shared_test = analysistest.make(
+    _exec_tools_shared_impl,
+    attrs = {"_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec")},
+)
+
+def ocaml_exec_tools_shared_test(name, target_under_test):
+    """Asserts a module compiles with the exec tools every other rule in the build uses."""
+    _exec_tools_shared_test(name = name, size = "small", target_under_test = target_under_test)

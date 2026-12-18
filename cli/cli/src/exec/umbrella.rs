@@ -1026,8 +1026,7 @@ fn umbrella_requests(
     invocation: &Invocation,
 ) -> Result<(UmbrellaRequest, Option<UmbrellaRequest>), dx_error::DxError> {
     let request = invocation.umbrella_request()?;
-    let whole_repo = invocation.targets.is_empty() || invocation.targets == ["//..."];
-    if !whole_repo {
+    if !invocation.whole_repo() {
         return Ok((request, None));
     }
     let mut discarding = invocation.clone();

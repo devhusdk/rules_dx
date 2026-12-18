@@ -441,12 +441,16 @@ fn oscillating(harness: &Harness) -> Vec<u8> {
 
 #[test]
 fn check_and_fix_keep_going_after_a_diagnostic_free_unstable_phase() {
-    for (words, launches) in [(["check", "--output=text"], 2), (["check", "--apply"], 4)] {
+    for (words, launches) in [
+        (&["check", "//test:corpus", "--output=text"][..], 2),
+        (&["check", "--apply"], 4),
+    ] {
         let mut harness = Harness::new("umbrella-unstable");
+        harness.query.stand_sources(0, &["//src:a.py"]);
         harness.write_source("src/a.py", "x = 1\n");
         let bytes = oscillating(&harness);
         drop(harness.results.insert("//test:corpus".to_owned(), bytes));
-        let (code, out, err) = harness.run(&words);
+        let (code, out, err) = harness.run(words);
         assert_eq!(code, 1i32, "{words:?}: {out}{err}");
         assert!(err.contains(NOT_CONVERGED), "{words:?}: {err}");
         assert!(out.contains("Running lint analysis"), "{words:?}: {out}");
@@ -463,10 +467,11 @@ fn check_and_fix_keep_going_after_a_diagnostic_free_unstable_phase() {
 #[test]
 fn check_json_forwards_the_unstable_producer() {
     let mut harness = Harness::new("umbrella-unstable-json");
+    harness.query.stand_sources(0, &["//src:a.py"]);
     harness.write_source("src/a.py", "x = 1\n");
     let bytes = oscillating(&harness);
     drop(harness.results.insert("//test:corpus".to_owned(), bytes));
-    let (code, out, _) = harness.run(&["check", "--output=json"]);
+    let (code, out, _) = harness.run(&["check", "//test:corpus", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
     let events = json_events(&out);
     let failure = events

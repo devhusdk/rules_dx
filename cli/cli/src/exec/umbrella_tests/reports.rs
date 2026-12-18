@@ -27,7 +27,12 @@ fn umbrella_unknown_report_is_rejected_pre_exec() {
 #[test]
 fn umbrella_sarif_merges_executed_phases_in_order() {
     let harness = Harness::umbrella_clean("umbrella-sarif");
-    let (code, out, err) = harness.run(&["check", "--output=json", "--report=sarif=out.sarif"]);
+    let (code, out, err) = harness.run(&[
+        "check",
+        "//test:corpus",
+        "--output=json",
+        "--report=sarif=out.sarif",
+    ]);
     assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
     let report = *events_of_kind(&events, "report")
@@ -57,7 +62,12 @@ fn umbrella_sarif_merges_executed_phases_in_order() {
         "both phases replay the shared clean fixture"
     );
 
-    let (code_7, out_4, _) = harness.run(&["check", "--output=text", "--report=sarif=out.sarif"]);
+    let (code_7, out_4, _) = harness.run(&[
+        "check",
+        "//test:corpus",
+        "--output=text",
+        "--report=sarif=out.sarif",
+    ]);
     assert_eq!(code_7, 0i32, "{out_4}");
     assert_eq!(
         out_4.lines().last().expect("last line"),
@@ -77,7 +87,10 @@ fn fix_sarif_covers_only_executed_phases() {
             launches: Cell::new(0),
             to: None,
         };
-        let inv = umbrella_invocation(&harness, &["check", output, "--report=sarif=out.sarif"]);
+        let inv = umbrella_invocation(
+            &harness,
+            &["check", "//test:corpus", output, "--report=sarif=out.sarif"],
+        );
         harness.execute_with(&inv, &runner)
     };
     let (code, out, err) = run("--output=json");
@@ -148,6 +161,7 @@ fn umbrella_report_write_failure_fails() {
     let harness = Harness::umbrella_clean("umbrella-report-fail");
     let (code, _, err) = harness.run(&[
         "check",
+        "//test:corpus",
         "--output=text",
         "--report=sarif=missing-dir/out.sarif",
     ]);
@@ -156,6 +170,7 @@ fn umbrella_report_write_failure_fails() {
 
     let (code_5, out, _) = harness.run(&[
         "check",
+        "//test:corpus",
         "--output=json",
         "--report=sarif=missing-dir/out.sarif",
     ]);
@@ -167,7 +182,12 @@ fn umbrella_report_write_failure_fails() {
 fn umbrella_report_into_a_directory_ends_with_one_finished() {
     let harness = Harness::umbrella_clean("umbrella-report-dir");
     fs::create_dir_all(harness.workspace.join("out.sarif")).expect("directory");
-    let (code, out, _) = harness.run(&["check", "--output=json", "--report=sarif=out.sarif"]);
+    let (code, out, _) = harness.run(&[
+        "check",
+        "//test:corpus",
+        "--output=json",
+        "--report=sarif=out.sarif",
+    ]);
     assert_eq!(code, 1i32, "{out}");
     let events = json_events(&out);
     let finished = events
@@ -191,6 +211,7 @@ fn umbrella_failed_phase_and_failed_report_still_fails() {
     let harness = Harness::umbrella_findings("umbrella-report-fail-stop");
     let (code, _, err) = harness.run(&[
         "check",
+        "//test:corpus",
         "--output=text",
         "--report=sarif=missing-dir/out.sarif",
     ]);
@@ -201,7 +222,7 @@ fn umbrella_failed_phase_and_failed_report_still_fails() {
 #[test]
 fn fix_json_reports_umbrella_lifecycle() {
     let harness = Harness::umbrella_clean("umbrella-fix-json");
-    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
     assert_eq!(events.first().expect("first")["command"], "check");
@@ -216,7 +237,7 @@ fn fix_json_reports_umbrella_lifecycle() {
 #[test]
 fn umbrella_diff_renders_every_phase_patch() {
     let harness = Harness::umbrella_findings("umbrella-diff");
-    let (code, out, _) = harness.run(&["check", "--diff"]);
+    let (code, out, _) = harness.run(&["check", "//test:corpus", "--diff"]);
     assert_eq!(code, 1i32, "{out}");
     assert!(out.contains("src/a.py"), "{out}");
     assert_eq!(
@@ -229,7 +250,7 @@ fn umbrella_diff_renders_every_phase_patch() {
 #[test]
 fn check_json_correlates_one_phase_start_per_phase() {
     let harness = Harness::umbrella_clean("umbrella-phase-events");
-    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
     assert!(
@@ -276,7 +297,7 @@ fn check_json_correlates_one_phase_start_per_phase() {
 #[test]
 fn check_skips_the_later_phases_after_bazel_runs_out_of_memory() {
     let harness = Harness::umbrella_clean("umbrella-out-of-memory");
-    let inv = umbrella_invocation(&harness, &["check", "--output=json"]);
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
     let runner = FailFrom {
         inner: harness.runner(),
         from: 1,
@@ -316,7 +337,7 @@ fn umbrella_stdout_write_failure_is_operational() {
     }
 
     let harness = Harness::umbrella_clean("umbrella-stdout-failure");
-    let inv = umbrella_invocation(&harness, &["check", "--output=json"]);
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
     let runner = harness.runner();
     let mut out = FailAfterOne { seen: 0 };
     let mut err = Vec::new();

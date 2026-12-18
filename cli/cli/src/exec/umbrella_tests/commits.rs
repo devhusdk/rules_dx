@@ -243,7 +243,12 @@ fn check_target_hints_name_dx_check_apply_with_the_user_patterns() {
 fn check_findings_phases_keep_their_findings_in_a_complete_report() {
     let (harness, code, out, err) = check_with_failing_lint(
         "umbrella-failed-lint",
-        &["check", "--output=json", "--report=sarif=out.sarif"],
+        &[
+            "check",
+            "//test:corpus",
+            "--output=json",
+            "--report=sarif=out.sarif",
+        ],
     );
     assert_eq!(code, 1i32, "{out}{err}");
     let events = json_events(&out);
@@ -282,6 +287,7 @@ fn check_failed_phase_with_a_failed_report_write_keeps_its_exit() {
         "umbrella-failed-lint-write",
         &[
             "check",
+            "//test:corpus",
             "--output=text",
             "--report=sarif=missing-dir/out.sarif",
         ],

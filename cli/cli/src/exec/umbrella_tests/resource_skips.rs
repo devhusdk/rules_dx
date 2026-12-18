@@ -15,7 +15,7 @@ use dx_exec_core::common::CODE_UMBRELLA_PHASE_SKIPPED;
 fn check_reports_a_full_disk_once_and_skips_the_later_phases() {
     let mut harness = Harness::umbrella_clean("umbrella-disk-full");
     harness.free_disk_bytes = Some(1 << 20i32);
-    let inv = umbrella_invocation(&harness, &["check", "--output=json"]);
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
     let runner = FailFrom {
         inner: harness.runner(),
         from: 1,
@@ -60,7 +60,12 @@ fn check_json_names_every_skipped_phase() {
     };
     let inv = umbrella_invocation(
         &harness,
-        &["check", "--output=json", "--report=sarif=out.sarif"],
+        &[
+            "check",
+            "//test:corpus",
+            "--output=json",
+            "--report=sarif=out.sarif",
+        ],
     );
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 36i32, "{out}{err}");
@@ -118,7 +123,12 @@ fn check_missing_capture_fails_the_run_and_keeps_valid_partial_runs() {
     let (harness, code, out, err) = umbrella_with_broken_capture(
         Harness::umbrella_clean("umbrella-missing-capture"),
         Rewrite::Remove,
-        &["check", "--output=text", "--report=sarif=out.sarif"],
+        &[
+            "check",
+            "//test:corpus",
+            "--output=text",
+            "--report=sarif=out.sarif",
+        ],
     );
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
@@ -132,8 +142,8 @@ fn check_missing_capture_fails_the_run_and_keeps_valid_partial_runs() {
     );
     for phase in ["format", "lint", "typecheck", "generate"] {
         let marker = match phase {
-            "generate" => "Running generate for //...",
-            _ => &format!("Running {phase} analysis for //..."),
+            "generate" => "Running generate for //test:corpus",
+            _ => &format!("Running {phase} analysis for //test:corpus"),
         };
         assert!(out.contains(marker), "{phase} ran: {out}");
     }

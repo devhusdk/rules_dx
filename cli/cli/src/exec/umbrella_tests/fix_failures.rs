@@ -87,7 +87,7 @@ fn fix_apply_fails_when_format_refuses_a_stale_source() {
 fn fix_runs_every_phase_after_a_tool_failure() {
     let harness = Harness::umbrella_clean("umbrella-fix-tool-failure");
     let runner = fail_shared_build_under(&harness, FORMAT_ASPECT, 1);
-    let inv = umbrella_invocation(&harness, &["check", "--output=json"]);
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
@@ -272,14 +272,14 @@ fn fix_apply_does_not_recheck_the_failed_phase() {
 fn check_runs_every_phase_after_a_tool_failure() {
     let harness = Harness::umbrella_clean("umbrella-check-tool-failure");
     let runner = fail_shared_build_under(&harness, LINT_ASPECT, 1);
-    let inv = umbrella_invocation(&harness, &["check", "--output=text"]);
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=text"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(
-        out.contains("Running typecheck analysis for //..."),
+        out.contains("Running typecheck analysis for //test:corpus"),
         "{out}"
     );
-    assert!(out.contains("Running generate for //..."), "{out}");
+    assert!(out.contains("Running generate for //test:corpus"), "{out}");
     assert!(
         err.contains("dx: analysis_failed: lint analysis failed"),
         "{err}"
@@ -305,7 +305,7 @@ fn check_runs_every_phase_after_a_lint_compile_error() {
         runner.bep_line,
         failed_target("//app:bin", LINT_ASPECT)
     );
-    let inv = umbrella_invocation(&harness, &["check", "--output=json"]);
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(

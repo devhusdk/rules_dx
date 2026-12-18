@@ -567,16 +567,18 @@ impl Invocation {
         &self.bazel_options
     }
 
+    #[must_use]
+    #[inline]
+    pub fn whole_repo(&self) -> bool {
+        self.targets.iter().all(|scope| scope == "//...")
+    }
+
     fn test_phase(
         &self,
         command: Command,
-        tests: &[String],
         reports: Vec<ReportRequest>,
         bazel_options: Vec<String>,
-    ) -> Option<Box<Self>> {
-        if tests.is_empty() {
-            return None;
-        }
+    ) -> Box<Self> {
         let mut phase = self.clone();
         phase.command = command;
         phase.apply = false;
@@ -585,9 +587,9 @@ impl Invocation {
         phase.max_findings = None;
         phase.unsafe_fixes = false;
         phase.coverage = false;
-        phase.targets = tests.to_vec();
+        phase.targets = vec!["//...".to_owned()];
         phase.bazel_options = bazel_options;
-        Some(Box::new(phase))
+        Box::new(phase)
     }
 
     fn coverage_options(&self) -> Vec<String> {
@@ -609,31 +611,25 @@ impl Invocation {
         } else {
             None
         };
-        let (test, coverage) = if self.applies() || self.targets != ["//..."] {
+        let (test, coverage) = if self.applies() || !self.whole_repo() {
             (None, None)
-        } else if let Some(test_options) = test_options {
+        } else if let Some(mut test_options) = test_options {
+            test_options.push("--build_tests_only".to_owned());
             (
-                self.test_phase(
-                    Command::Test,
-                    &self.targets,
-                    self.test_reports(),
-                    test_options,
-                ),
-                self.test_phase(
+                Some(self.test_phase(Command::Test, self.test_reports(), test_options)),
+                Some(self.test_phase(
                     Command::Coverage,
-                    &self.targets,
                     self.coverage_reports(),
                     self.coverage_options(),
-                ),
+                )),
             )
         } else {
             (
-                self.test_phase(
+                Some(self.test_phase(
                     Command::Test,
-                    &self.targets,
                     self.test_reports(),
                     self.bazel_options.clone(),
-                ),
+                )),
                 None,
             )
         };
@@ -927,26 +923,31 @@ mod tests {
 
     #[test]
     fn full_repo_check_tests_everything_unless_applying() {
-        let check = invocation_for(Command::Check, &["//..."]);
-        let request = check.umbrella_request().expect("umbrella");
-        let test = request.test.expect("test phase");
-        assert_eq!(test.command, Command::Test);
-        assert_eq!(test.targets, ["//..."]);
-        assert!(request.coverage.is_none());
+        for scope in [&[][..], &["//..."], &["//...", "//..."]] {
+            let mut check = invocation_for(Command::Check, scope);
+            let request = check.umbrella_request().expect("umbrella");
+            let test = request.test.expect("test phase");
+            assert_eq!(test.command, Command::Test, "{scope:?}");
+            assert_eq!(test.targets, ["//..."], "{scope:?}");
+            assert!(request.coverage.is_none(), "{scope:?}");
 
-        let narrowed = invocation_for(Command::Check, &["//a/..."]);
-        assert!(
-            narrowed
+            check.coverage = true;
+            let covered = check.umbrella_request().expect("umbrella");
+            assert!(covered.test.is_some(), "{scope:?}");
+            let coverage = covered.coverage.expect("coverage phase");
+            assert_eq!(coverage.targets, ["//..."], "{scope:?}");
+
+            check.coverage = false;
+            check.apply = true;
+            let fix = check.umbrella_request().expect("umbrella");
+            assert!(fix.test.is_none(), "{scope:?}");
+        }
+        for scope in [&["//a/..."][..], &["//...", "//a:x"]] {
+            let narrowed = invocation_for(Command::Check, scope)
                 .umbrella_request()
-                .expect("umbrella")
-                .test
-                .is_none()
-        );
-
-        let mut fix = invocation_for(Command::Check, &["//..."]);
-        fix.apply = true;
-        let request_second = fix.umbrella_request().expect("umbrella");
-        assert!(request_second.test.is_none());
+                .expect("umbrella");
+            assert!(narrowed.test.is_none(), "{scope:?}");
+        }
     }
 
     #[test]
@@ -971,6 +972,14 @@ mod tests {
         assert_eq!(test.command, Command::Test);
         assert_eq!(test.targets, ["//..."]);
         assert_eq!(test.reports, []);
+        let only_tests = |phase: &Invocation| {
+            phase
+                .bazel_options
+                .iter()
+                .any(|option| option == "--build_tests_only")
+        };
+        assert!(only_tests(&test));
+        assert!(!only_tests(&coverage));
         let tags = |options: &[String]| TagFilter::from_options(options);
         for excluded in COVERAGE_EXCLUDED_TAGS {
             let carrying = vec![excluded.to_owned()];

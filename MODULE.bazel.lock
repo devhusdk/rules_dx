@@ -283,7 +283,6 @@
     "https://bcr.bazel.build/modules/hermetic_launcher/0.0.18/MODULE.bazel": "b9726af3389393bff895a5cb3c2dfc6e966a2adeeb43a4775cc5a17e6ec5600c",
     "https://bcr.bazel.build/modules/hermetic_launcher/0.0.18/source.json": "baa88f0d473385a657b4576f6247971cf0529521105fe09d6529e7b4a31a7f5f",
     "https://bcr.bazel.build/modules/hermetic_launcher/0.0.8/MODULE.bazel": "3be7b0faca6f1e69e89197999e0b01ce058c42f3e764ef028466f7e0ff77c761",
-    "https://bcr.bazel.build/modules/jq.bzl/0.1.0/MODULE.bazel": "2ce69b1af49952cd4121a9c3055faa679e748ce774c7f1fda9657f936cae902f",
     "https://bcr.bazel.build/modules/jq.bzl/0.4.0/MODULE.bazel": "a7b39b37589f2b0dad53fd6c1ccaabbdb290330caa920d7ef3e6aad068cd4ab2",
     "https://bcr.bazel.build/modules/jq.bzl/0.4.0/source.json": "52ec7530c4618e03f634b30ff719814a68d7d39c235938b7aa2abbfe1eb1c52c",
     "https://bcr.bazel.build/modules/jsoncpp/1.9.6.bcr.2/MODULE.bazel": "64f508885f907ac2518039b3d0c5c1703a8f6137d9f5d635067ba93d33c2670a",
@@ -401,7 +400,6 @@
     "https://bcr.bazel.build/modules/rules_license/1.0.0/source.json": "a52c89e54cc311196e478f8382df91c15f7a2bfdf4c6cd0e2675cc2ff0b56efb",
     "https://bcr.bazel.build/modules/rules_m4/0.3.1/MODULE.bazel": "dcfb70aa14ba4ab99bcda9605d6fd0c8de4531a74bf854fb76ecd9f93a6f1e7e",
     "https://bcr.bazel.build/modules/rules_m4/0.3.1/source.json": "43e9093a7921c709a70395f4af26da7af6e1419c8e9d76726bce1ea9d90557fd",
-    "https://bcr.bazel.build/modules/rules_nodejs/6.7.4/MODULE.bazel": "e6a241a55c82e999145553d2e00a08fc6ebadf62b63d108fb5e984696ffd0bd2",
     "https://bcr.bazel.build/modules/rules_nodejs/6.7.7/MODULE.bazel": "e80c95eebba3e38fa28ea0553ec580e4bffbbe8d0e8fa892457fa0e6b616f3d8",
     "https://bcr.bazel.build/modules/rules_nodejs/6.7.7/source.json": "60081c2448d70db3c5c0e75f55c0a55a22b2144646c21977c46c4986dacacdb6",
     "https://bcr.bazel.build/modules/rules_oci/2.3.5/MODULE.bazel": "3aa52163d51d1c18aceb90cff6a2222dd1413a894138af57acc5a6ac6ddc5bbd",
@@ -458,8 +456,6 @@
     "https://bcr.bazel.build/modules/xz/5.4.5.bcr.8/MODULE.bazel": "e48a69bd54053c2ec5fffc2a29fb70122afd3e83ab6c07068f63bc6553fa57cc",
     "https://bcr.bazel.build/modules/yaml.bzl/0.1.2/MODULE.bazel": "bd9b2434761c3b1ee41e77fcda787af3bcd7874513d1a5eba4a7395cbd5ed618",
     "https://bcr.bazel.build/modules/yaml.bzl/0.1.2/source.json": "fc9af4a6e1ebc109f7d9d85cd75f112d495b448a8defa88af9c2a2148be0498a",
-    "https://bcr.bazel.build/modules/yq.bzl/0.1.1/MODULE.bazel": "9039681f9bcb8958ee2c87ffc74bdafba9f4369096a2b5634b88abc0eaefa072",
-    "https://bcr.bazel.build/modules/yq.bzl/0.3.4/MODULE.bazel": "d3a270662f5d766cd7229732d65a5a5bc485240c3007343dd279edfb60c9ae27",
     "https://bcr.bazel.build/modules/yq.bzl/0.3.5/MODULE.bazel": "130c603e54be717bdf84100210f06598a0d2b4b4e01888fb01b70f50f41767ec",
     "https://bcr.bazel.build/modules/yq.bzl/0.3.5/source.json": "1ae7bdc03cb26aaa8bd2bceadf65e90d90f0b2d03008ba9a0564da2e21396c39",
     "https://bcr.bazel.build/modules/zipkin-api/1.0.0/MODULE.bazel": "86dc44be96aab387be0d5e00891e8bd16abd249e06ba2d7c9b0d974044c5f89a",
@@ -735,7 +731,7 @@
     },
     "@@bazel_jar_jar+//internal:non_module_deps.bzl%non_module_deps": {
       "general": {
-        "bzlTransitiveDigest": "eSdsojoCkG8lwZuXtE+DuoqNWg6xrUsLf/hyKqgvqG4=",
+        "bzlTransitiveDigest": "81TCvyBqIX5SrpPCwfA3SarJQapQ8OG3xTthkcqqae4=",
         "usagesDigest": "yPUJRbCRF7ZBu5lCj2Y0tKOlweQexKh04B+dgm99R3U=",
         "recordedInputs": [
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",
@@ -904,7 +900,7 @@
     },
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "9uWPq59BKdjRGuRSZvVT2Q8qsmCujour35qzjWgeWtA=",
+        "bzlTransitiveDigest": "l2QzDtm40J6a083E6I4Dd5DMawEmZAPiMvjehk+tRcY=",
         "usagesDigest": "GCk8jYj1+2cxcM+Pb3YxYgFQNCHQuzMLfrrfetPXbpw=",
         "recordedInputs": [
           "REPO_MAPPING:apple_support+,bazel_features bazel_features+",
@@ -2487,7 +2483,7 @@
     },
     "@@rules_python+//python/extensions:python.bzl%python": {
       "general": {
-        "bzlTransitiveDigest": "93vDfeHRuCYiJXNFU2Wjbe4FGexkCpLXacMehXsWY1E=",
+        "bzlTransitiveDigest": "LEe+qzzfexkKMUPdf0fgk5cpMogaWFi0CV/BjGEM1Rc=",
         "usagesDigest": "wlNjdxit35a7cVBe7PUqd5KZwyTT6AogHUUOHCa+vww=",
         "recordedInputs": [
           "ENV:RULES_PYTHON_BZLMOD_DEBUG \\0",
@@ -3359,15 +3355,15 @@
               },
               "toolchain_target_compatible_with_map": {
                 "0": [
-                  "@platforms//os:macos",
+                  "@platforms//os:osx",
                   "@platforms//cpu:aarch64"
                 ],
                 "1": [
-                  "@platforms//os:macos",
+                  "@platforms//os:osx",
                   "@platforms//cpu:aarch64"
                 ],
                 "2": [
-                  "@platforms//os:macos",
+                  "@platforms//os:osx",
                   "@platforms//cpu:aarch64"
                 ],
                 "3": [
@@ -3443,15 +3439,15 @@
                   "@platforms//cpu:s390x"
                 ],
                 "21": [
-                  "@platforms//os:macos",
+                  "@platforms//os:osx",
                   "@platforms//cpu:x86_64"
                 ],
                 "22": [
-                  "@platforms//os:macos",
+                  "@platforms//os:osx",
                   "@platforms//cpu:x86_64"
                 ],
                 "23": [
-                  "@platforms//os:macos",
+                  "@platforms//os:osx",
                   "@platforms//cpu:x86_64"
                 ],
                 "24": [
@@ -3810,7 +3806,7 @@
     },
     "@@yq.bzl+//yq:extensions.bzl%yq": {
       "general": {
-        "bzlTransitiveDigest": "UfFMy8CWK4/dVo/tfaSAIYUiDGNAPes5eRllx9O9Q9Q=",
+        "bzlTransitiveDigest": "1IjS9TWkfT45dMt7vEqQnm5Vn8Ec2XDUsIX7kkYzQmE=",
         "usagesDigest": "bAEwTb+0sukHxRsF/HqEqxKZ+YAKiOLVhjYeT/ZC4U8=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
@@ -3889,7 +3885,7 @@
   },
   "facts": {
     "//cli/bep/proto:repo.bzl%build_event_stream": {
-      "devhusdk/9.4.0-dx36": {
+      "devhusdk/9.4.0-dx37": {
         "src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto": "f15a652c9804e09fabf3a77919ecaf314750e547daabc7572fd0fad058174316",
         "src/main/java/com/google/devtools/build/lib/packages/metrics/package_load_metrics.proto": "679135cd318b1e13b920ded15094dc80a3483bb0c34514daeaa098b5fe334375"
       }
@@ -4301,13 +4297,13 @@
       "sha512/v1:nunitlite/3.14.0": "sha512-0TEZNUokBNFu03MYqaFdaWQrYNRwuLI5k1IR1ly/p3DUVLq48a+Ig5uVWjI6t1OKOkrS/cIKkl+FkQE+2nRboQ=="
     },
     "//tools/testing:extensions.bzl%nested_bazel": {
-      "devhusdk/9.4.0-dx36": {
-        "darwin-arm64": "eaa73b81be09fc3bf046093dca5d9cb779eb1493c150a01e300fcf34e06117d8",
-        "darwin-x86_64": "28db6f1799058d7bf52542cd2ecdd9dfb16c41fcd7d0f3ae115be35192a5ef89",
-        "linux-arm64": "317dbbf98d42172e0836d89e93ee9b402abaec3d4bc59cded5e72ee294afa555",
-        "linux-x86_64": "229a5b58ce48de195485098e28649aa10bbfd0bb07302fd6ee04453ead4aa4bc",
-        "windows-arm64": "a613e488d019055ea54ec17a6dc663756fedeb74544df3e79298f5eeb1f4b429",
-        "windows-x86_64": "d8ebdd5b8e945b77df091a75012bd38edbd0381937e229336dda8c72f8cad022"
+      "devhusdk/9.4.0-dx37": {
+        "darwin-arm64": "d2dee595dcb5cd8c29e30b33c7d7a39ba0f4a32f2d0e300a05c150cd61a11a00",
+        "darwin-x86_64": "694d7d64b2298f2cb1b13381dab4a6521e02a73fe5d7bb467a9610c52f48f729",
+        "linux-arm64": "6b950313a68642a0b12eb32ce97f2d7edda9fd05996fc242bd606a3bcf41104b",
+        "linux-x86_64": "31496547e7000d53fda798fcc374f399a90018c627bea043fb80199ec6c6f2c6",
+        "windows-arm64": "9ba2f173988e69cf22e6ad4b66b472ad13230810dd298effa46f0ea11d0857e3",
+        "windows-x86_64": "8f8a927f131c7640bd399057b7a5dbf223b6bcc6d8318dff2514765fbfbbbb64"
       }
     },
     "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {

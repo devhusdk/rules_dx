@@ -257,7 +257,10 @@ impl QueryRunner for ScriptQuery {
             Some(path) => std::fs::read_to_string(path)?,
             None => argv.last().cloned().unwrap_or_default(),
         };
-        if argv.iter().any(|arg| arg == "--proto:output_rule_attrs=") {
+        if argv
+            .iter()
+            .any(|arg| arg == "--proto:output_rule_attrs=tests")
+        {
             self.inert_expressions.borrow_mut().push(expression);
             let mut outputs = self.inert_outputs.borrow_mut();
             if outputs.is_empty() {

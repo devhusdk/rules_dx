@@ -200,7 +200,11 @@ fn check_runs_generate_and_one_quality_build_with_every_command_aspect() {
 fn check_and_lint_leave_inert_pattern_targets_out_of_the_quality_build() {
     let records = [
         ("//pkg:srcs", "filegroup", "filegroup"),
-        ("//pkg:host_tests", "test_suite", "test_suite"),
+        (
+            "//pkg:host_build_test",
+            "build_test",
+            "@@bazel_skylib+//rules:build_test.bzl%build_test",
+        ),
         (
             "//pkg:lib",
             "rust_library",
@@ -231,7 +235,10 @@ fn check_and_lint_leave_inert_pattern_targets_out_of_the_quality_build() {
             .expect("scope");
         assert_eq!(
             quality[scope + 1..scope + 3],
-            ["-//pkg:srcs".to_owned(), "-//pkg:host_tests".to_owned()],
+            [
+                "-//pkg:srcs".to_owned(),
+                "-//pkg:host_build_test".to_owned()
+            ],
             "{verb}: {quality:?}"
         );
         assert!(

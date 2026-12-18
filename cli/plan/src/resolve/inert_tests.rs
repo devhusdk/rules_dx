@@ -14,21 +14,37 @@ fn scope(targets: &[&str]) -> ResolvedScope {
     }
 }
 
-fn record(name: &str, class: &str, key: &str) -> String {
+fn record(name: &str, class: &str, key: &str) -> serde_json::Value {
     serde_json::json!({
         "type": "RULE",
         "rule": {"name": name, "ruleClass": class, "ruleClassKey": key},
     })
-    .to_string()
+}
+
+fn suite(name: &str, tests: &[&str]) -> serde_json::Value {
+    let mut suite = record(name, "test_suite", "test_suite");
+    suite["rule"]["attribute"] = serde_json::json!([
+        {"name": "tests", "type": "LABEL_LIST", "stringListValue": tests},
+    ]);
+    suite
+}
+
+fn answer(lines: &[serde_json::Value]) -> FakeQuery {
+    let lines: Vec<String> = lines.iter().map(ToString::to_string).collect();
+    FakeQuery::new(vec![FakeQuery::ok(&format!("{}\n", lines.join("\n")))])
 }
 
 fn records(rows: &[(&str, &str, &str)]) -> FakeQuery {
-    let lines: Vec<String> = rows
+    let lines: Vec<serde_json::Value> = rows
         .iter()
         .map(|(name, class, key)| record(name, class, key))
         .collect();
-    FakeQuery::new(vec![FakeQuery::ok(&format!("{}\n", lines.join("\n")))])
+    answer(&lines)
 }
+
+const BUILD_TEST: &str = "@@bazel_skylib+//rules:build_test.bzl%build_test";
+
+const RUST_TEST: &str = "@@rules_rs++rules_rust+rules_rust//rust/private:rust.bzl%rust_test";
 
 fn workspace(module: &str) -> TempDir {
     let scratch = tempdir("dx-inert-");
@@ -45,7 +61,6 @@ fn pattern_targets_of_inert_kinds_become_negative_patterns() {
     let scratch = workspace("app");
     let query = records(&[
         ("//app:srcs", "filegroup", "filegroup"),
-        ("//app:host_tests", "test_suite", "test_suite"),
         (
             "//app:cross",
             "platform_transition_filegroup",
@@ -81,7 +96,6 @@ fn pattern_targets_of_inert_kinds_become_negative_patterns() {
             "//app:named_srcs",
             "-//third_party/...",
             "-//app:srcs",
-            "-//app:host_tests",
             "-//app:cross",
             "-//app:release_config",
         ])
@@ -101,12 +115,80 @@ fn pattern_targets_of_inert_kinds_become_negative_patterns() {
 fn a_target_named_like_a_wildcard_stays_in_the_build() {
     let scratch = workspace("app");
     let query = records(&[
-        ("//app:all", "test_suite", "test_suite"),
+        ("//app:all", "filegroup", "filegroup"),
+        ("//app:*", "filegroup", "filegroup"),
         ("//app:all-targets", "filegroup", "filegroup"),
         ("//app:docs", "filegroup", "filegroup"),
     ]);
     let got = exclude_inert(scope(&["//app/..."]), scratch.path(), &query, &[]).expect("query");
     assert_eq!(got.excluded, strings(&["//third_party/...", "//app:docs"]));
+}
+
+#[test]
+fn a_suite_is_negated_only_when_every_test_in_it_is_inert() {
+    let scratch = workspace("app");
+    let query = answer(&[
+        record("//app:x86_build_test", "build_test", BUILD_TEST),
+        record("//app:arm_build_test", "build_test", BUILD_TEST),
+        record("//app:unit_test", "rust_test", RUST_TEST),
+        suite(
+            "//app:host_tests",
+            &["//app:x86_build_test", "//app:arm_build_test"],
+        ),
+        suite("//app:mixed", &["//app:x86_build_test", "//app:unit_test"]),
+        suite("//app:outside", &["//other:x86_build_test"]),
+        suite("//app:package_tests", &[]),
+    ]);
+    let got = exclude_inert(scope(&["//app/..."]), scratch.path(), &query, &[]).expect("query");
+    assert_eq!(
+        got.excluded,
+        strings(&[
+            "//third_party/...",
+            "//app:x86_build_test",
+            "//app:arm_build_test",
+            "//app:host_tests",
+        ])
+    );
+}
+
+#[test]
+fn targets_in_other_repositories_are_left_to_the_aspects() {
+    let scratch = workspace("app");
+    let query = records(&[
+        ("@@foo+//pkg:x", "filegroup", "filegroup"),
+        ("//app:srcs", "filegroup", "filegroup"),
+    ]);
+    let got = exclude_inert(
+        scope(&["//app/...", "@foo//pkg/..."]),
+        scratch.path(),
+        &query,
+        &[],
+    )
+    .expect("query");
+    assert_eq!(got.excluded, strings(&["//third_party/...", "//app:srcs"]));
+}
+
+#[test]
+fn a_kept_target_is_queried_as_named_and_still_built() {
+    let scratch = workspace("app");
+    let query = records(&[("//app:docs", "filegroup", "filegroup")]);
+    let mut resolved = scope(&["//app/...", "//app:srcs"]);
+    resolved.kept = strings(&["//app:srcs"]);
+    let got = exclude_inert(resolved, scratch.path(), &query, &[]).expect("query");
+    assert_eq!(
+        bazel_labels(&got),
+        strings(&[
+            "//app/...",
+            "-//third_party/...",
+            "-//app:docs",
+            "//app:srcs"
+        ])
+    );
+    let expression = &query.expressions()[0];
+    assert!(
+        expression.contains("except set(\"//app:srcs\")"),
+        "{expression}"
+    );
 }
 
 #[test]

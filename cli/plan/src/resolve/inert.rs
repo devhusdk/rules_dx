@@ -1,3 +1,4 @@
+use alloc::collections::BTreeSet;
 use std::path::Path;
 
 use dx_families::InertRules;
@@ -10,10 +11,12 @@ use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope};
 
 const LABEL: &str = "inert targets";
 
+const TEST_SUITE: &str = "test_suite";
+
 const FLAGS: [&str; 7] = [
     "--output=streamed_jsonproto",
     "--proto:rule_classes",
-    "--proto:output_rule_attrs=",
+    "--proto:output_rule_attrs=tests",
     "--noproto:rule_inputs_and_outputs",
     "--noproto:default_values",
     "--noproto:locations",
@@ -33,6 +36,24 @@ struct Rule {
     class: String,
     #[serde(default, rename = "ruleClassKey")]
     class_key: String,
+    #[serde(default)]
+    attribute: Vec<Attribute>,
+}
+
+#[derive(Deserialize)]
+struct Attribute {
+    name: String,
+    #[serde(default, rename = "stringListValue")]
+    labels: Vec<String>,
+}
+
+impl Rule {
+    fn tests(&self) -> &[String] {
+        self.attribute
+            .iter()
+            .find(|attribute| attribute.name == "tests")
+            .map_or(&[], |attribute| attribute.labels.as_slice())
+    }
 }
 
 #[inline]
@@ -72,16 +93,35 @@ fn inert_rules(
     let text = core::str::from_utf8(stdout)
         .map_err(|error| malformed(format!("query output is not UTF-8: {error}")))?;
     let mut found = Vec::new();
+    let mut suites = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let line: Line = serde_json::from_str(line)
             .map_err(|error| malformed(format!("query output is not a target record: {error}")))?;
         let Some(rule) = line.rule else {
             continue;
         };
-        if names_one_target(&rule.name) && is_inert(&rule, inert, rules_dx_root) {
+        if !rule.name.starts_with("//") || !names_one_target(&rule.name) {
+            continue;
+        }
+        if rule.class_key == TEST_SUITE {
+            suites.push(rule);
+        } else if is_inert(&rule, inert, rules_dx_root) {
             found.push(rule.name);
         }
     }
+    let inert_tests: BTreeSet<&str> = found.iter().map(String::as_str).collect();
+    let suites: Vec<String> = suites
+        .into_iter()
+        .filter(|suite| {
+            !suite.tests().is_empty()
+                && suite
+                    .tests()
+                    .iter()
+                    .all(|test| inert_tests.contains(test.as_str()))
+        })
+        .map(|suite| suite.name)
+        .collect();
+    found.extend(suites);
     Ok(found)
 }
 

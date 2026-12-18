@@ -10,11 +10,11 @@
       "version": "1.25.0"
     },
     "rules_powershell": {
-      "sha256": "8ef875aa1dad8dc0f8f568547d2283f3d4b686b8e50374d6cdda4c5688fe6b7f",
+      "sha256": "b00cdbd34bc8788ab0ada1e596305a7999df604b804cfafbeaf6a5326432a65b",
       "urls": [
-        "https://github.com/periareon/rules_powershell/releases/download/0.3.1/rules_powershell-0.3.1.tar.gz"
+        "https://github.com/periareon/rules_powershell/releases/download/0.4.0/rules_powershell-0.4.0.tar.gz"
       ],
-      "version": "0.3.1"
+      "version": "0.4.0"
     }
   },
   "cells": {

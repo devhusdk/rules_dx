@@ -196,6 +196,58 @@ fn check_runs_generate_and_one_quality_build_with_every_command_aspect() {
     );
 }
 
+#[test]
+fn check_and_lint_leave_inert_pattern_targets_out_of_the_quality_build() {
+    let records = [
+        ("//pkg:srcs", "filegroup", "filegroup"),
+        (
+            "//pkg:host_build_test",
+            "build_test",
+            "@@bazel_skylib+//rules:build_test.bzl%build_test",
+        ),
+        (
+            "//pkg:lib",
+            "rust_library",
+            "@@rules_rs++rules_rust+rules_rust//rust/private:rust.bzl%rust_library",
+        ),
+    ]
+    .map(|(name, class, key)| {
+        serde_json::json!({
+            "type": "RULE",
+            "rule": {"name": name, "ruleClass": class, "ruleClassKey": key},
+        })
+        .to_string()
+    })
+    .join("\n");
+    for verb in ["check", "lint"] {
+        let harness = Harness::umbrella_clean(&format!("inert-{verb}"));
+        harness.query.script_inert(&records);
+        let (code, out, err) = harness.run(&[verb, "--output=json"]);
+        assert_eq!(code, 0i32, "{verb}: {out}{err}");
+        let builds = harness.build_argv.borrow();
+        let quality = builds
+            .iter()
+            .find(|argv| argv.iter().any(|arg| arg.starts_with("--aspects=")))
+            .expect("quality build");
+        let scope = quality
+            .iter()
+            .position(|arg| arg == "//...")
+            .expect("scope");
+        assert_eq!(
+            quality[scope + 1..scope + 3],
+            [
+                "-//pkg:srcs".to_owned(),
+                "-//pkg:host_build_test".to_owned()
+            ],
+            "{verb}: {quality:?}"
+        );
+        assert!(
+            !quality.iter().any(|arg| arg == "-//pkg:lib"),
+            "{verb}: {quality:?}"
+        );
+    }
+}
+
 fn quality_set(argv: &[String]) -> Option<&str> {
     argv.iter()
         .rev()

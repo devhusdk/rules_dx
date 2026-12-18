@@ -262,6 +262,20 @@ pub(super) fn quality_members_bzl(
         writeln!(text, "    \"{group}\": [{}],", quoted.join(", "))
             .map_err(|error| error.to_string())?;
     }
+    text.push_str("}\n\nQUALITY_INERT = {\n");
+    for group in ["kinds", "rule_files"] {
+        let names = core
+            .get("inert")
+            .and_then(|inert| inert.get(group))
+            .and_then(Value::as_array)
+            .ok_or_else(|| format!("core_aspects inert.{group} is not a list"))?;
+        writeln!(text, "    \"{group}\": [").map_err(|error| error.to_string())?;
+        for name in names {
+            writeln!(text, "        \"{}\",", str_at(name, "inert entry")?)
+                .map_err(|error| error.to_string())?;
+        }
+        text.push_str("    ],\n");
+    }
     text.push_str("}\n");
     Ok(text)
 }

@@ -25,7 +25,7 @@ use crate::quality_reports::{
 };
 use crate::results::{Collected, SkipNotes, collect_results, invert_repo_mapping};
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::cell::RefCell;
+use core::cell::{OnceCell, RefCell};
 use dx_adopt::build_output;
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
@@ -55,7 +55,7 @@ use dx_plan::plan::{
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::{
     MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, ScopedSources,
-    bound_config_files, path_filter,
+    bound_config_files, exclude_inert, path_filter,
 };
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -117,6 +117,7 @@ struct Round<'round> {
     bep: &'round Path,
     bep_text: &'round str,
     consumer: Option<Consumer<'round>>,
+    inert_free: OnceCell<ResolvedScope>,
     printed: RefCell<BTreeSet<String>>,
     resolved: &'round ResolvedScope,
     stdout_report: bool,
@@ -521,6 +522,7 @@ fn run_quality_request(
         extensions: &extensions,
     });
     let round = Round {
+        inert_free: OnceCell::new(),
         resolved: &resolved,
         consumer,
         printed: RefCell::new(BTreeSet::new()),
@@ -662,7 +664,7 @@ fn run_round(
     round: &Round<'_>,
     slot: Slot<'_>,
 ) -> Result<(Collected, BuildRun), i32> {
-    let build = plan_quality_build(
+    let announced = plan_quality_build(
         request,
         env,
         kind,
@@ -679,7 +681,7 @@ fn run_round(
             request,
             env,
             round.resolved,
-            &build.summary,
+            &announced.summary,
             round.stdout_report,
         )?;
     }
@@ -698,6 +700,14 @@ fn run_round(
             },
         )
     } else {
+        let inert_free = inert_free_scope(request, env, round)?;
+        let build = plan_quality_build(
+            request,
+            env,
+            kind,
+            (inert_free, round.consumer),
+            round.bep_text,
+        )?;
         let (run, foreign, events) = run_quality_build(
             request,
             env,
@@ -720,6 +730,24 @@ fn run_round(
         checks.finish_read();
     }
     Ok((collected?, build_run))
+}
+
+fn inert_free_scope<'round>(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    round: &'round Round<'_>,
+) -> Result<&'round ResolvedScope, i32> {
+    if let Some(scope) = round.inert_free.get() {
+        return Ok(scope);
+    }
+    let scope = exclude_inert(
+        round.resolved.clone(),
+        env.workspace,
+        env.query_runner,
+        &request.bazel_startup_options,
+    )
+    .map_err(|error| resolve_failed(request.common.output, env.out, env.err, &error))?;
+    Ok(round.inert_free.get_or_init(|| scope))
 }
 
 fn run_quality_build(

@@ -89,7 +89,7 @@ examples/   tested examples
 - A language's aspects, tool rows and tool packages live in `<lang>/private/quality/`.
 - A file family with no rules, such as Markdown, CSS or YAML, gets no root directory.
 - Such a family's aspects and non-Node tool rows stay in `core/quality/families/`. Its Node tools follow the section below.
-- `core/quality/core_aspects.json` lists those families' aspects, and the core docs aspect, in the shape of the `lang.json` `quality` and `docs` entries. Its `attr_aspects` entry names the attributes the quality bundle aspects follow, such as `crate`. dx check follows the same attributes to find the sources a target's checks read.
+- `core/quality/core_aspects.json` lists those families' aspects, and the core docs aspect, in the shape of the `lang.json` `quality` and `docs` entries. Its `attr_aspects` entry names the attributes the quality bundle aspects follow, such as `crate`. dx check follows the same attributes to find the sources a target's checks read. Its `inert` entry names the rule kinds and rule files the bundle aspects skip; dx check leaves targets of those kinds out of the quality build when a pattern expands to them, so Bazel never analyzes them or fetches what they transition to.
 - A shard that serves several languages lives with the language that owns its runtime: `js` in `javascript/`, `jvm` in `java/`, `beam` in `erlang/`, `dotnet` in `dotnet/`, `cc` in `cc/`.
 - A tool has all its rows in one `_tools.bzl` table. Moving a tool binary never moves its rows.
 - A `<name>_tools.bzl` file is data and loads only core data files `//core/quality:tool_defs.bzl` and `//core/quality:taxonomy.bzl`.

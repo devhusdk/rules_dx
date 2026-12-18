@@ -134,6 +134,7 @@ _INERT_KINDS = [
     _kind(Label("//core:native_test.bzl"), "native_test"),
     _kind(Label("//cc/tests:identity_subject.bzl"), "cc_toolchain_identity_subject"),
     _kind(Label("//core/quality:policy_subject.bzl"), "policy_subject"),
+    _kind(Label("//deploy/private:github.bzl"), "_github_config"),
     _kind(Label("//erlang/tests:escript_tool_tests.bzl"), "_tool_subject"),
     _kind(Label("//julia/private/runtime:defs.bzl"), "julia_shipped_libs"),
     _kind(Label("//patches/with_cfg:fixed_values_tests.bzl"), "_plain"),

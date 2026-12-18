@@ -4,6 +4,7 @@ load("//core:platform.bzl", "single_platform_error")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//qt/private/toolchain:pins.bzl", "CELLS")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
+load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 
 _COMPILER = str(Label("//cc:compiler"))
 
@@ -18,6 +19,8 @@ _HOST_CELL = str(Label("@qt_host//:cell"))
 _HOST_PLATFORMS = [
     str(Label("@bazel_tools//tools:host_platform")),
     str(Label("@platforms//host")),
+    str(Label("//tools/platforms:host_platform")),
+    str(HOST_PLATFORM),
 ]
 
 _SHARED_PLATFORM_CELLS = ["macos_arm64"]

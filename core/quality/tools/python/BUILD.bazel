@@ -2,7 +2,7 @@ load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
-load("//python:defs.bzl", "python_test")
+load("//python:defs.bzl", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:public"])
@@ -295,6 +295,13 @@ py_binary(
     deps = ["@dx_quality_pypi//griffelib"],
 )
 
+python_library(
+    name = "link_directory",
+    testonly = True,
+    srcs = ["link_directory.py"],
+    imports = ["."],
+)
+
 python_test(
     name = "griffe_dump_test",
     srcs = [
@@ -304,6 +311,7 @@ python_test(
     ],
     dep_group = "dx-python-tools-test",
     deps = [
+        ":link_directory",
         "@dx_quality_pypi//griffelib",
         "@dx_quality_pypi//pytest",
     ],
@@ -343,7 +351,10 @@ python_test(
         "tool_bootstrap_test.py",
     ],
     dep_group = "dx-python-tools-test",
-    deps = ["@dx_quality_pypi//pytest"],
+    deps = [
+        ":link_directory",
+        "@dx_quality_pypi//pytest",
+    ],
 )
 
 real_source_target(

@@ -120,7 +120,7 @@ mod tests {
     use super::*;
     use core::time::Duration;
     use dx_atomic_fs::lease::GenerationUse;
-    use dx_os_sys_core::fs::symlink_file;
+    use dx_os_sys_core::fs::link_file;
     use dx_path::state;
     use dx_setup::{ENVIRONMENTS_DIR_NAME, read_current_pair};
 
@@ -197,14 +197,8 @@ mod tests {
         let dir = state::local_dir(&workspace)
             .join(ENVIRONMENTS_DIR_NAME)
             .join(id.as_str());
-        assert_eq!(
-            fs::read_link(dir.join("artifacts/k1")).expect("leaf"),
-            first
-        );
-        assert_eq!(
-            fs::read_link(dir.join("artifacts/k2")).expect("leaf"),
-            second
-        );
+        assert_leaf(&dir.join("artifacts/k1"), &first);
+        assert_leaf(&dir.join("artifacts/k2"), &second);
         let values = fs::read_to_string(dir.join("values.json")).expect("values");
         assert_eq!(values, "{\"k1\":\"v1\",\"k2\":\"x\\\"y\"}");
         assert!(
@@ -212,17 +206,11 @@ mod tests {
             "staging file is always published"
         );
         drop(stage_env_generation(&workspace, &id, &projection).expect("restage"));
-        assert_eq!(
-            fs::read_link(dir.join("artifacts/k1")).expect("leaf"),
-            first
-        );
+        assert_leaf(&dir.join("artifacts/k1"), &first);
         fs::remove_file(dir.join("artifacts/k1")).expect("remove leaf");
-        symlink_file(&second, &dir.join("artifacts/k1")).expect("stale leaf");
+        link_file(&second, &dir.join("artifacts/k1")).expect("stale leaf");
         drop(stage_env_generation(&workspace, &id, &projection).expect("repair stale"));
-        assert_eq!(
-            fs::read_link(dir.join("artifacts/k1")).expect("leaf"),
-            first
-        );
+        assert_leaf(&dir.join("artifacts/k1"), &first);
         let doubled = vec![env_entry("k1", "v1", &first), env_entry("k1", "v1", &first)];
         drop(stage_env_generation(&workspace, &id, &doubled).expect("identical duplicates"));
     }

@@ -103,12 +103,6 @@ fn handed_off_handles_keep_the_lock() {
     scratch.close().expect("cleanup");
 }
 
-fn links_allowed(probe: &io::Result<()>) -> bool {
-    // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
-    probe.is_ok()
-    // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
-}
-
 #[test]
 fn stale_stage_clear_matches_the_entry_kind() {
     let scratch = dx_test_scratch::tempdir("dx-commit-stage-kinds-");
@@ -118,20 +112,16 @@ fn stale_stage_clear_matches_the_entry_kind() {
         "a missing staged entry needs no clearing"
     );
 
-    let probe = scratch.path().join("probe");
-    if links_allowed(&link_dir(Path::new("missing-target"), &probe)) {
-        remove_managed(&probe).expect("remove probe");
-        link_dir(Path::new("missing-target"), &stage).expect("dangling directory link");
-        clear_stale_stage(&stage).expect("clear dangling directory link");
-        assert!(stage.symlink_metadata().is_err(), "directory link removed");
+    link_dir(Path::new("missing-target"), &stage).expect("dangling directory link");
+    clear_stale_stage(&stage).expect("clear dangling directory link");
+    assert!(stage.symlink_metadata().is_err(), "directory link removed");
 
-        let file = scratch.path().join("foreign.txt");
-        fs::write(&file, "foreign").expect("foreign file");
-        link_file(&file, &stage).expect("file link");
-        clear_stale_stage(&stage).expect("clear file link");
-        assert!(stage.symlink_metadata().is_err(), "file link removed");
-        assert!(file.is_file(), "the linked file survives");
-    } // LCOV_EXCL_LINE - reason: implicit else on hosts that refuse links, issue: 8104
+    let file = scratch.path().join("foreign.txt");
+    fs::write(&file, "foreign").expect("foreign file");
+    link_file(&file, &stage).expect("file link");
+    clear_stale_stage(&stage).expect("clear file link");
+    assert!(stage.symlink_metadata().is_err(), "file link removed");
+    assert!(file.is_file(), "the linked file survives");
 
     fs::write(&stage, "foreign").expect("foreign staged file");
     clear_stale_stage(&stage).expect("clear foreign staged file");
@@ -211,6 +201,14 @@ fn swap_in(dir: &Path, target: &str) -> PointerSwap {
     }
 }
 
+fn recorded_target(dir: &Path, target: &str) -> PathBuf {
+    if cfg!(windows) {
+        dir.join(target)
+    } else {
+        PathBuf::from(target)
+    }
+}
+
 #[test]
 fn publish_fresh_swap_installs_the_pointer() {
     let scratch = dx_test_scratch::tempdir("dx-commit-publish-fresh-");
@@ -220,7 +218,7 @@ fn publish_fresh_swap_installs_the_pointer() {
     publish_pointer_swap(&swap).expect("fresh publish");
     assert_eq!(
         fs::read_link(&swap.current).expect("pointer target"),
-        PathBuf::from("record-a")
+        recorded_target(&dir, "record-a")
     );
     assert!(
         swap.stage.symlink_metadata().is_err(),
@@ -239,7 +237,7 @@ fn republish_same_swap_is_idempotent() {
     publish_pointer_swap(&swap).expect("republish");
     assert_eq!(
         fs::read_link(&swap.current).expect("pointer target"),
-        PathBuf::from("record-a")
+        recorded_target(&dir, "record-a")
     );
     scratch.close().expect("cleanup");
 }
@@ -253,7 +251,7 @@ fn publish_replaces_the_prior_pointer() {
     publish_pointer_swap(&swap_in(&dir, "record-b")).expect("replacement publish");
     assert_eq!(
         fs::read_link(dir.join("current")).expect("pointer target"),
-        PathBuf::from("record-b")
+        recorded_target(&dir, "record-b")
     );
     scratch.close().expect("cleanup");
 }
@@ -267,7 +265,7 @@ fn publish_clears_a_stale_file_stage_first() {
     publish_pointer_swap(&swap_in(&dir, "record-a")).expect("publish over stale stage");
     assert_eq!(
         fs::read_link(dir.join("current")).expect("pointer target"),
-        PathBuf::from("record-a")
+        recorded_target(&dir, "record-a")
     );
     scratch.close().expect("cleanup");
 }
@@ -305,7 +303,7 @@ fn publish_stage_failure_keeps_the_prior_pointer() {
     assert!(matches!(error, CommitError::Install { reason: _reason }));
     assert_eq!(
         fs::read_link(dir.join("current")).expect("prior pointer survives"),
-        PathBuf::from("record-a")
+        recorded_target(&dir, "record-a")
     );
     scratch.close().expect("cleanup");
 }

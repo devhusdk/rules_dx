@@ -5,9 +5,10 @@ mod runfiles_manifest;
 mod tests {
     use super::runfiles_manifest::{launcher_stem, manifest_file};
     use core::{fmt::Write as _, time::Duration};
+    use dx_os_sys_core::fs::link_entry;
     use dx_testing::Run;
     use std::{
-        env, fs, io,
+        env, fs,
         path::{Path, PathBuf},
     };
 
@@ -270,21 +271,6 @@ mod tests {
         da_lines(report, source)
             .iter()
             .fold(0u64, |total, entry| total.saturating_add(entry.1))
-    }
-
-    #[cfg(unix)]
-    fn link_entry(target: &Path, link: &Path) -> io::Result<()> {
-        use std::os::unix::fs::symlink;
-        symlink(target, link)
-    }
-
-    #[cfg(windows)]
-    fn link_entry(target: &Path, link: &Path) -> io::Result<()> {
-        if target.is_dir() {
-            dx_os_sys_core::fs::link_dir(target, link)
-        } else {
-            std::os::windows::fs::symlink_file(target, link)
-        }
     }
 
     fn list_subject(key: &str) -> Listing {

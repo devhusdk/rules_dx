@@ -6,6 +6,7 @@ use dx_exec_core::common::{
 };
 use dx_exec_quality_testing::failing_writes;
 use std::fs;
+use std::sync::{Arc, Mutex};
 
 fn write_workspace(name: &str, files: &[(&str, &[u8])]) -> dx_test_scratch::TempDir {
     let workspace = dx_test_scratch::tempdir(&format!("dx-exec-quality-test-{name}-"));
@@ -151,31 +152,23 @@ fn failed_write_keeps_other_written_files() {
 #[test]
 fn symlinked_source_is_written_through_the_link() {
     let workspace = write_workspace("apply-link", &[("common/shared.py", b"BAD\n")]);
-    fs::create_dir_all(workspace.path().join("src")).expect("mkdir");
-    let link = workspace.path().join("src/shared.py");
-    dx_os_sys_core::fs::symlink_file(
-        &std::path::Path::new("..").join("common").join("shared.py"),
-        &link,
-    )
-    .expect("symlink");
+    let link = workspace.path().join("src");
+    dx_os_sys_core::fs::link_dir(std::path::Path::new("common"), &link).expect("link");
+    let written = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&written);
+    let write = move |path: &std::path::Path, bytes: &[u8]| {
+        log.lock().expect("lock").push(path.to_path_buf());
+        dx_atomic_fs::write_atomic(path, bytes)
+    };
     let change = full_replace("src/shared.py", b"BAD\n", "GOOD\n");
-    let outcome = apply_collected_changes(
-        &dx_atomic_fs::write_atomic,
-        workspace.path(),
-        true,
-        true,
-        None,
-        &[change],
-    );
-    assert!(
-        fs::symlink_metadata(&link)
-            .expect("link metadata")
-            .file_type()
-            .is_symlink()
-    );
+    let outcome = apply_collected_changes(&write, workspace.path(), true, true, None, &[change]);
+    assert!(dx_os_sys_core::fs::is_link(&link));
+    let target = workspace.path().join("common/shared.py");
+    assert_eq!(fs::read(&target).expect("read back"), b"GOOD\n");
     assert_eq!(
-        fs::read(workspace.path().join("common/shared.py")).expect("read back"),
-        b"GOOD\n"
+        *written.lock().expect("written"),
+        [fs::canonicalize(&target).expect("canonical target")],
+        "the write names the linked file, not the link"
     );
     assert_eq!(outcome.applied.get("src/shared.py"), Some(&true));
     assert!(outcome.not_applied.is_empty(), "{:?}", outcome.not_applied);
@@ -185,9 +178,8 @@ fn symlinked_source_is_written_through_the_link() {
 fn symlink_leaving_workspace_is_not_applied() {
     let outside = write_workspace("apply-link-outside", &[("shared.py", b"BAD\n")]);
     let workspace = write_workspace("apply-link-inside", &[]);
-    fs::create_dir_all(workspace.path().join("src")).expect("mkdir");
-    let link = workspace.path().join("src/shared.py");
-    dx_os_sys_core::fs::symlink_file(&outside.path().join("shared.py"), &link).expect("symlink");
+    let link = workspace.path().join("src");
+    dx_os_sys_core::fs::link_dir(outside.path(), &link).expect("link");
     let change = full_replace("src/shared.py", b"BAD\n", "GOOD\n");
     let outcome = apply_collected_changes(
         &dx_atomic_fs::write_atomic,
@@ -197,12 +189,7 @@ fn symlink_leaving_workspace_is_not_applied() {
         None,
         &[change],
     );
-    assert!(
-        fs::symlink_metadata(&link)
-            .expect("link metadata")
-            .file_type()
-            .is_symlink()
-    );
+    assert!(dx_os_sys_core::fs::is_link(&link));
     assert_eq!(
         fs::read(outside.path().join("shared.py")).expect("read back"),
         b"BAD\n"

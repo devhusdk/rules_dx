@@ -2,6 +2,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
+# gazelle:resolve python link_directory //core/quality/tools/python:link_directory
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 
 package(default_visibility = ["//visibility:public"])
@@ -32,6 +33,7 @@ python_test(
     imports = ["."],
     deps = [
         ":web_server",
+        "//core/quality/tools/python:link_directory",
         "@dx_pypi_fixtures//pytest",
     ],
 )

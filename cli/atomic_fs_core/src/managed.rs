@@ -221,19 +221,26 @@ pub fn publish_pointer(
 }
 
 fn unlink_entry(path: &Path) -> io::Result<()> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt as _;
+    remove_link(path, is_directory_entry(path)?)
+}
 
-        const DIRECTORY_ATTRIBUTE: u32 = 0x10;
-        if fs::symlink_metadata(path)?.file_attributes() & DIRECTORY_ATTRIBUTE != 0 {
-            return fs::remove_dir(path);
-        }
-        fs::remove_file(path)
-    }
+#[cfg(windows)]
+fn is_directory_entry(path: &Path) -> io::Result<bool> {
+    use std::os::windows::fs::MetadataExt as _;
 
-    #[cfg(unix)]
-    {
+    const DIRECTORY_ATTRIBUTE: u32 = 0x10;
+    Ok(fs::symlink_metadata(path)?.file_attributes() & DIRECTORY_ATTRIBUTE != 0)
+}
+
+#[cfg(unix)]
+fn is_directory_entry(path: &Path) -> io::Result<bool> {
+    Ok(fs::symlink_metadata(path)?.is_dir())
+}
+
+fn remove_link(path: &Path, directory: bool) -> io::Result<()> {
+    if directory {
+        fs::remove_dir(path)
+    } else {
         fs::remove_file(path)
     }
 }

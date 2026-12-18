@@ -7,6 +7,7 @@ load(":defs_tests.bzl", "javascript_wrapper_contract_tests")
 load(":dev_hub_tests.bzl", "dev_hub_tests")
 load(":libc_tests.bzl", "libc_select_tests")
 load(":platform_store_tests.bzl", "platform_store_tests")
+load(":runfiles_tests.bzl", "js_runfiles_probe")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -61,6 +62,20 @@ javascript_test(
     runner = "node",
 )
 
+js_runfiles_probe(name = "js_runfiles_probe")
+
+rust_test(
+    name = "js_runfiles_test",
+    size = "small",
+    srcs = ["js_runfiles_test.rs"],
+    data = [":js_runfiles_probe"],
+    env = {"DX_JS_RUNFILES_PROBE": "$(rlocationpath :js_runfiles_probe)"},
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 rust_test(
     name = "js_launcher_test",
     size = "small",
@@ -93,6 +108,7 @@ real_source_target(
         "defs_tests.bzl",
         "libc_tests.bzl",
         "platform_store_tests.bzl",
+        "runfiles_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

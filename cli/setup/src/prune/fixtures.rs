@@ -70,6 +70,6 @@ pub(crate) fn two_record_workspace(root: &Path) -> (PathBuf, String, String) {
     (workspace, stale_hex, current_hex)
 }
 
-pub(crate) fn stage_symlink(target: &Path, link: &Path) {
-    dx_os_sys_core::fs::symlink_file(target, link).expect("stage test link");
+pub(crate) fn stage_link(target: &Path, link: &Path) {
+    dx_os_sys_core::fs::link_dir(target, link).expect("stage test link");
 }

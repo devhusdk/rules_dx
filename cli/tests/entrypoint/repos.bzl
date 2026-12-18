@@ -50,11 +50,25 @@ genrule(
     ],
     cmd = """
 set -eu
-export MSYS=winsymlinks:nativestrict
 public="$(execpath @rules_dx//dx/launch:dx)"
 out="$$(dirname "$(execpath status_healthy.txt)")"
 root="$$(mktemp -d)"
 trap 'rm -rf "$$root"' EXIT
+link_dir() { ln -s "$$1" "$$2"; }
+link_file() { ln -s "$$1" "$$2"; }
+lose_tool() { rm "$$1/bazel-out/tool"; }
+replace_leaf() { echo 'not the pinned tool' > "$$1"; }
+case "$$(uname -s)" in
+  CYGWIN*|MINGW*|MSYS*)
+    root="$$(cygpath -m -l "$$root")"
+    link_dir() {
+      MSYS2_ARG_CONV_EXCL='*' "$$(cygpath -S)/cmd.exe" /d /c mklink /J "$$(cygpath -w "$$2")" "$$(cygpath -w "$$(dirname "$$2")/$${1%/}")" > /dev/null
+    }
+    link_file() { ln "$$1" "$$2"; }
+    lose_tool() { rm "$$1/.dx/local/environments/$$env/artifacts/tool"; }
+    replace_leaf() { mkdir "$$1"; }
+    ;;
+esac
 env=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 gen=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 setup=3b047baa3764c0439825877a47aabce13030571807c14b34ba597ca402021770
@@ -68,13 +82,13 @@ workspace() {
 select_tool() {
   ws="$$root/$$1"
   mkdir -p "$$ws/.dx/local/environments/$$env/artifacts" "$$ws/.dx/local/generated/$$gen" "$$ws/.dx/local/setups/$$setup"
-  ln -s "../../environments/$$env/" "$$ws/.dx/local/setups/$$setup/environment"
-  ln -s "../../generated/$$gen/" "$$ws/.dx/local/setups/$$setup/generated"
-  ln -s "$$setup" "$$ws/.dx/local/setups/current"
+  link_dir "../../environments/$$env/" "$$ws/.dx/local/setups/$$setup/environment"
+  link_dir "../../generated/$$gen/" "$$ws/.dx/local/setups/$$setup/generated"
+  link_dir "$$setup" "$$ws/.dx/local/setups/current"
   mkdir -p "$$ws/bazel-out"
   echo '#!/bin/sh' > "$$ws/bazel-out/tool"
   chmod +x "$$ws/bazel-out/tool"
-  ln -s "$$ws/bazel-out/tool" "$$ws/.dx/local/environments/$$env/artifacts/tool"
+  link_file "$$ws/bazel-out/tool" "$$ws/.dx/local/environments/$$env/artifacts/tool"
   echo '{"tool":"v1"}' > "$$ws/.dx/local/environments/$$env/values.json"
 }
 status() {
@@ -104,12 +118,12 @@ workspace skew 9.9.9
 status skew 1
 workspace missing_tool @@DX_VERSION@@
 select_tool missing_tool
-rm "$$root/missing_tool/bazel-out/tool"
+lose_tool "$$root/missing_tool"
 status missing_tool 1
 workspace corrupt_tool @@DX_VERSION@@
 select_tool corrupt_tool
 rm "$$root/corrupt_tool/.dx/local/environments/$$env/artifacts/tool"
-echo 'not the pinned tool' > "$$root/corrupt_tool/.dx/local/environments/$$env/artifacts/tool"
+replace_leaf "$$root/corrupt_tool/.dx/local/environments/$$env/artifacts/tool"
 status corrupt_tool 1
 """,
     target_compatible_with = select({

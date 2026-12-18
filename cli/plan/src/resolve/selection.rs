@@ -530,7 +530,6 @@ impl SelectionContext {
         Ok(argv)
     }
 
-    #[cfg(test)]
     pub(crate) fn startup(&self) -> &[String] {
         &self.startup
     }

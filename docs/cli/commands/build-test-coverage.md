@@ -120,7 +120,7 @@ A scope picks what to run. Pass labels, patterns, files, or directories. With no
 - A file runs the targets that own it. A target tagged `manual` that uses the file only through an aspect, such as a lint tool, is left out unless no other target uses the file.
 - For `test` and `coverage`, a file runs the tests in its package and the tests that depend directly on its owning targets. Tests further up the dependency chain do not run.
 - A test tagged `manual` runs only when it owns the file. A *tag* is a word in a target's `tags` list.
-- For `test` and `coverage`, a pattern leaves out `testonly` targets that are not tests. They still build when a test depends on them.
+- For `test` and `coverage`, a pattern leaves out `testonly` targets that are not tests. They still build when a test depends on them. dx keeps that list in `.dx/local/test_support` and asks Bazel again when a workspace file, an option or the environment changes.
 - `--here` uses the current directory tree.
 - `--here` does not combine with scopes.
 

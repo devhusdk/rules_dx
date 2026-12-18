@@ -7,6 +7,8 @@ use super::rule_graph::{is_graph_query, is_main_graph_query};
 use super::types::KEEP_GOING_PARTIAL;
 use super::{QueryResult, QueryRunner};
 
+const FETCH: &str = "fetch";
+
 const QUERY_FILE: &str = "--query_file=";
 
 pub struct MemoizedGraphQuery<'a> {
@@ -64,7 +66,11 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
     #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         let Some(wanted) = cache_key(argv) else {
-            return self.inner.run_query(argv, cwd);
+            let result = self.inner.run_query(argv, cwd);
+            if verb(argv) == Some(FETCH) {
+                self.invalidate();
+            }
+            return result;
         };
         let hit = self
             .cache
@@ -89,6 +95,13 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
         }
         Ok(result)
     }
+}
+
+fn verb(argv: &[String]) -> Option<&str> {
+    argv.iter()
+        .skip(1)
+        .map(String::as_str)
+        .find(|arg| !arg.starts_with('-'))
 }
 
 fn cache_key(argv: &[String]) -> Option<Vec<String>> {
@@ -273,14 +286,38 @@ mod tests {
     }
 
     #[test]
-    fn invalidate_forces_reload() {
-        let fake = FakeQuery::new(vec![FakeQuery::ok("a"), FakeQuery::ok("b")]);
-        let memo = MemoizedGraphQuery::new(&fake);
-        let argv = graph_argv(&[]);
-        let _unused = memo.run_query(&argv, Path::new("/w")).unwrap();
-        memo.invalidate();
-        let again = memo.run_query(&argv, Path::new("/w")).unwrap();
-        assert_eq!(again.stdout, b"b");
-        assert_eq!(fake.calls().len(), 2);
+    fn an_invalidation_or_a_fetch_forces_a_reload_and_other_commands_do_not() {
+        let fetch: Vec<String> = [
+            "bazel",
+            "--output_base=/o",
+            "fetch",
+            "--keep_going",
+            "--repo=@@r",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let cases = [
+            ("invalidate", None, b"b", 2),
+            ("fetch", Some(fetch), b"b", 3),
+            ("query", Some(other_argv()), b"a", 2),
+        ];
+        for (case, between, again, calls) in cases {
+            let outputs = if between.is_some() {
+                ["a", "between", "b"].as_slice()
+            } else {
+                ["a", "b"].as_slice()
+            };
+            let fake = FakeQuery::new(outputs.iter().map(|out| FakeQuery::ok(out)).collect());
+            let memo = MemoizedGraphQuery::new(&fake);
+            let argv = graph_argv(&[]);
+            let _unused = memo.run_query(&argv, Path::new("/w")).unwrap();
+            match between {
+                Some(command) => drop(memo.run_query(&command, Path::new("/w")).unwrap()),
+                None => memo.invalidate(),
+            }
+            let reloaded = memo.run_query(&argv, Path::new("/w")).unwrap();
+            assert_eq!(reloaded.stdout, again, "{case}");
+            assert_eq!(fake.calls().len(), calls, "{case}");
+        }
     }
 }

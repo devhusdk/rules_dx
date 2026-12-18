@@ -51,7 +51,12 @@ pub(crate) fn dx_from_head(root: &Path, dir: &Path) -> Result<PathBuf, LaunchErr
         .env("GIT_INDEX_FILE", dir.join("index"))
         .arg(work_tree)
         .args(["read-tree", "--reset", "-u", &tree]))?;
-    build(&src, &[SERVER_IDLE.to_owned()], "cannot build dx from HEAD")?;
+    build(
+        &src,
+        &[SERVER_IDLE.to_owned()],
+        &[],
+        "cannot build dx from HEAD",
+    )?;
     fs::write(&stamp, &tree).map_err(|error| io_failure("write", &stamp, &error))?;
     Ok(bin)
 }
@@ -62,10 +67,22 @@ fn git(command: &mut Command) -> Result<String, LaunchError> {
         .map_err(|error| LaunchError::failure(format!("cannot copy HEAD for dx worktree: {error}")))
 }
 
-pub(crate) fn build(dir: &Path, startup: &[String], context: &str) -> Result<(), LaunchError> {
+pub(crate) fn build_argv(startup: &[String], options: &[String]) -> Vec<OsString> {
     let mut argv = vec![OsString::from("bazel")];
     argv.extend(startup.iter().map(OsString::from));
-    argv.extend([OsString::from("build"), TARGET.into()]);
+    argv.push(OsString::from("build"));
+    argv.extend(options.iter().map(OsString::from));
+    argv.push(TARGET.into());
+    argv
+}
+
+pub(crate) fn build(
+    dir: &Path,
+    startup: &[String],
+    options: &[String],
+    context: &str,
+) -> Result<(), LaunchError> {
+    let argv = build_argv(startup, options);
     let mut spec = StreamSpec::new(
         argv,
         dir.to_path_buf(),

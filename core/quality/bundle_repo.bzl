@@ -36,7 +36,7 @@ def bundle_members(ids, members):
     return found
 
 def bundles_bzl(ids, members):
-    """Renders bundles.bzl: one bundle aspect per capability over the members that have it."""
+    """Renders bundles.bzl: the selected members and one bundle aspect per capability over the members that have it."""
     loaded = bundle_members(ids, members)
     lines = [
         '"""Quality bundles of DX_QUALITY_SET=' + ",".join(ids) + '."""',
@@ -45,6 +45,7 @@ def bundles_bzl(ids, members):
     ]
     for index, (bzl, symbol) in enumerate(loaded):
         lines.append('load("{}", _member_{} = "{}")'.format(bzl, index, symbol))
+    lines += ["", "members = [{}]".format(", ".join(["_member_" + str(index) for index in range(len(loaded))]))]
     for capability in CAPABILITIES:
         indexes = [index for index, member in enumerate(loaded) if capability in _capabilities(ids, members, member)]
         lines.append("")

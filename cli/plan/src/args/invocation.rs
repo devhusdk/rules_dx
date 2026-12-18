@@ -26,7 +26,7 @@ pub const DISCARD_ANALYSIS_FLAGS: [&str; 3] = [
 #[must_use]
 #[inline]
 pub fn stamp_options(options: &[String]) -> Vec<String> {
-    let remembered = format!("--repo_env={}=", plan::QUALITY_SET_ENV);
+    let remembered = dx_path::state::quality_set_option("");
     options
         .iter()
         .filter(|option| {
@@ -1343,7 +1343,7 @@ mod tests {
 
     #[test]
     fn stamp_options_leave_the_callers_options() {
-        let remembered = format!("--repo_env={}=rust", plan::QUALITY_SET_ENV);
+        let remembered = dx_path::state::quality_set_option("rust");
         let mut session = agent(&["build", "--output=json", "--", "--jobs=4"]);
         session.bazel_options.insert(0, remembered);
         session.discard_analysis_state();

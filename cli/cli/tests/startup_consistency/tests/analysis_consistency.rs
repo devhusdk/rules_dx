@@ -9,7 +9,6 @@ mod tests {
 
     use dx_plan::args::parser::OFFLINE_OPTION;
     use dx_plan::args::{Command, WorkflowVerb};
-    use dx_plan::plan::quality::QUALITY_SET_ENV;
     use dx_plan::plan::{plan_build, plan_generate, plan_workflow};
     use dx_plan::resolve::{
         QueryResult, QueryRunner, RepositoryOptionsQuery, ResolvedScope, RuleGraph,
@@ -76,7 +75,7 @@ mod tests {
             .iter()
             .position(|arg| arg == "--")
             .unwrap_or(options.len());
-        let quality_set = format!("--repo_env={QUALITY_SET_ENV}=");
+        let quality_set = dx_path::state::quality_set_option("");
         repository_options(options.get(..end).unwrap_or_default())
             .into_iter()
             .filter(|option| !option.starts_with(&quality_set) && option != OFFLINE_OPTION)

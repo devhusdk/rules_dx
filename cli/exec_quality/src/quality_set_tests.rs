@@ -1,3 +1,7 @@
+use std::fs;
+
+use dx_plan::plan::{QUALITY_COMMANDS, bundles};
+
 use super::*;
 
 struct Pooled {
@@ -37,15 +41,15 @@ fn carried(workspace: &Path) -> Option<String> {
     invocation
         .raw_bazel_options()
         .iter()
-        .find_map(|arg| arg.strip_prefix(&prefix()).map(str::to_owned))
+        .find_map(|arg| arg.strip_prefix(&quality_set_option("")).map(str::to_owned))
 }
 
 fn known() -> Vec<String> {
-    bundles(&[Command::Format, Command::Lint, Command::Typecheck], None).families
+    bundles(&QUALITY_COMMANDS, None).families
 }
 
 fn built(workspace: &Path, families: &str) {
-    remember(workspace, &[format!("{}{families}", prefix())]);
+    remember(workspace, &[quality_set_option(families)]);
 }
 
 #[test]
@@ -55,7 +59,10 @@ fn a_fresh_slot_carries_the_set_another_slot_of_its_pool_built() {
     let families = known().join(",");
     built(&pooled.other, &families);
     assert_eq!(carried(&pooled.slot), Some(families.clone()));
-    assert_eq!(read_set(&path(&pooled.pool)), Some(families));
+    assert_eq!(
+        read_quality_set(&quality_set_path(&pooled.pool)),
+        Some(families)
+    );
 }
 
 #[test]
@@ -67,7 +74,10 @@ fn a_slot_keeps_the_pool_set_it_adopted_when_another_slot_builds_again() {
     assert_eq!(carried(&pooled.slot), Some(first.clone()));
     built(&pooled.other, &later);
     assert_eq!(carried(&pooled.slot), Some(first.clone()));
-    assert_eq!(read_set(&path(&pooled.slot)), Some(first));
+    assert_eq!(
+        read_quality_set(&quality_set_path(&pooled.slot)),
+        Some(first)
+    );
 }
 
 #[test]
@@ -81,10 +91,24 @@ fn a_slot_keeps_carrying_its_own_set_over_the_pool_set() {
 }
 
 #[test]
-fn a_pool_set_naming_a_family_this_dx_does_not_ship_is_not_carried() {
+fn a_recorded_id_this_dx_does_not_ship_is_dropped_wherever_the_record_is_read() {
     let pooled = pooled();
-    let families = format!("{},not-a-family", known()[0]);
-    built(&pooled.other, &families);
+    let known = known();
+    let shipped = known[..2].join(",");
+    let stale = format!("{},not-a-family,{}", known[0], known[1]);
+    for checkout in [&pooled.slot, &pooled.other] {
+        write_set(&quality_set_path(checkout), &stale);
+        assert_eq!(carried(checkout), Some(shipped.clone()));
+        assert_eq!(
+            read_quality_set(&quality_set_path(checkout)),
+            Some(shipped.clone())
+        );
+    }
+    built(&pooled.other, &stale);
+    let fresh = pooled.pool.join("6");
+    fs::create_dir_all(dx_path::state::local_dir(&fresh)).expect("local");
+    assert_eq!(carried(&fresh), Some(shipped.clone()));
+    assert_eq!(read_quality_set(&quality_set_path(&fresh)), Some(shipped));
+    write_set(&quality_set_path(&pooled.slot), "not-a-family");
     assert_eq!(carried(&pooled.slot), None);
-    assert_eq!(read_set(&path(&pooled.slot)), None);
 }

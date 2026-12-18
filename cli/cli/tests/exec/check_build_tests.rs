@@ -298,22 +298,26 @@ fn a_check_rerun_carries_the_last_quality_set_on_every_bazel_command() {
 }
 
 #[test]
-fn only_quality_commands_carry_the_remembered_quality_set() {
+fn every_command_carries_the_quality_set_the_last_check_built() {
     let harness = Harness::umbrella_clean("remembered-set-commands");
     harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
     let (code, out, err) = harness.run(&["check", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    for (words, carries) in [
-        (&["check"][..], true),
-        (&["lint", "//a:x"][..], true),
-        (&["build", "//a:x"][..], false),
-        (&["generate"][..], false),
+    let built = quality_set(harness.build_argv.borrow().last().expect("check build"))
+        .expect("check build set")
+        .to_owned();
+    for words in [
+        &["check"][..],
+        &["lint", "//a:x"][..],
+        &["test", "//a:x"][..],
+        &["build", "//a:x"][..],
+        &["generate"][..],
     ] {
         let mut invocation = umbrella_invocation(&harness, words);
         dx_exec_quality::quality_set::carry_remembered(&mut invocation, &harness.workspace);
         assert_eq!(
-            quality_set(invocation.raw_bazel_options()).is_some(),
-            carries,
+            quality_set(invocation.raw_bazel_options()),
+            Some(built.as_str()),
             "{words:?}"
         );
     }

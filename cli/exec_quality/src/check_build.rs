@@ -12,7 +12,8 @@ use dx_exec_reports::build_failures::read_build_failures;
 use dx_output::{ActionCounts, MnemonicCpu};
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
-    Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
+    Consumer, OUTPUT_GROUP, QUALITY_COMMANDS, Selection, bundle_event_key, bundles,
+    plan_shared_build,
 };
 use dx_plan::resolve::{
     QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve,
@@ -168,7 +169,7 @@ impl SharedChecks {
     #[inline]
     #[must_use]
     pub fn new(request: &UmbrellaRequest) -> Self {
-        let pending: Vec<QualityRequest> = [Command::Format, Command::Lint, Command::Typecheck]
+        let pending: Vec<QualityRequest> = QUALITY_COMMANDS
             .into_iter()
             .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
             .collect();

@@ -24,6 +24,9 @@ common --incompatible_exclude_starlark_flags_from_exec_config
 # Keep the target's Xcode version and Xcode config out of the exec configuration.
 common --experimental_exclude_xcode_from_exec_config
 
+# Give a target platform named through an alias the configuration of the platform it names.
+common --experimental_resolve_platform_aliases
+
 # Resolve the toolchains rules_dx registers for shared toolchain types.
 common --@rules_dx//config:toolchains=true
 
@@ -60,6 +63,9 @@ coverage --instrumentation_filter=^//
 # Instrument test targets so sources a test compiles itself are counted.
 coverage --instrument_test_targets
 
+# On Linux, make the host the rules_dx platform of this host, so host and per-platform builds of a target share one configuration.
+common:linux --host_platform=@rules_dx//tools/platforms:host_platform
+
 # On Linux, keep clang quiet about compile flags it ignores at link time.
 build:linux --linkopt=-Wno-unused-command-line-argument
 
@@ -95,6 +101,9 @@ common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_ms
 
 # On Windows, name the MSVC-ABI host output directory wx.
 common:windows --experimental_override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx
+
+# On macOS, make the host the rules_dx platform of this host too.
+common:macos --host_platform=@rules_dx//tools/platforms:host_platform
 
 # On macOS, target macOS 14.0.
 common:macos --macos_minimum_os=14.0

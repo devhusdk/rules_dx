@@ -39,6 +39,7 @@ def _unit_checks():
         expect_equal("platforms attribute wins", qt_platforms(struct(platforms = [Label("//tools/platforms:macos_arm64")]), [Label("@bazel_tools//tools:host_platform")], "linux_x86_64"), [str(Label("//tools/platforms:macos_arm64"))]),
         expect_equal("chosen platform keeps", qt_platforms(struct(platforms = []), [Label("//qt:linux_arm64")], "linux_x86_64"), []),
         expect_equal("host build takes the host cell", qt_platforms(struct(platforms = []), [Label("@platforms//host")], "windows_x86_64"), [QT_PLATFORMS["windows_x86_64"]]),
+        expect_equal("rules_dx host platform build takes the host cell", qt_platforms(struct(platforms = []), [Label("//tools/platforms:host_platform")], "linux_x86_64"), [QT_PLATFORMS["linux_x86_64"]]),
         expect_equal("host without a cell keeps", qt_platforms(struct(platforms = []), [Label("@platforms//host")], ""), []),
         expect_equal("macos host build takes the shared platform", qt_platforms(struct(platforms = []), [Label("@platforms//host")], "macos_arm64"), [str(Label("//tools/platforms:macos_arm64"))]),
         expect_equal("windows qt platform builds with msvc", qt_platform_settings({_COMPILER: "", _FEATURES: []}, [QT_PLATFORMS["windows_x86_64"]]), {_COMPILER: "msvc", _FEATURES: []}),

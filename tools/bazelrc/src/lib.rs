@@ -59,7 +59,7 @@ const PYTHON_FLAGS: [Flag; 1] = [(
     "Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.",
 )];
 
-const MODULE_FLAGS: [Flag; 3] = [
+const MODULE_FLAGS: [Flag; 4] = [
     (
         "common --check_direct_dependencies=error",
         "Fail when MODULE.bazel asks for an older version of a dependency than the build resolves.",
@@ -71,6 +71,10 @@ const MODULE_FLAGS: [Flag; 3] = [
     (
         "common --experimental_exclude_xcode_from_exec_config",
         "Keep the target's Xcode version and Xcode config out of the exec configuration.",
+    ),
+    (
+        "common --experimental_resolve_platform_aliases",
+        "Give a target platform named through an alias the configuration of the platform it names.",
     ),
 ];
 
@@ -101,7 +105,11 @@ const COVERAGE_FLAGS: [Flag; 6] = [
     ),
 ];
 
-const LINUX_FLAGS: [Flag; 3] = [
+const LINUX_FLAGS: [Flag; 4] = [
+    (
+        "common:linux --host_platform=@rules_dx//tools/platforms:host_platform",
+        "On Linux, make the host the rules_dx platform of this host, so host and per-platform builds of a target share one configuration.",
+    ),
     (
         "build:linux --linkopt=-Wno-unused-command-line-argument",
         "On Linux, keep clang quiet about compile flags it ignores at link time.",
@@ -183,7 +191,11 @@ const WINDOWS_FLAGS: [Flag; 8] = [
     ),
 ];
 
-const MACOS_FLAGS: [Flag; 5] = [
+const MACOS_FLAGS: [Flag; 6] = [
+    (
+        "common:macos --host_platform=@rules_dx//tools/platforms:host_platform",
+        "On macOS, make the host the rules_dx platform of this host too.",
+    ),
     (
         "common:macos --macos_minimum_os=14.0",
         "On macOS, target macOS 14.0.",

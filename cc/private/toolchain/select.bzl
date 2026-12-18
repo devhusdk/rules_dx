@@ -5,14 +5,13 @@ load("//cc/private/toolchain/msvc:exec.bzl", "MSVC_EXEC_ONLY")
 load("//core:native_coverage.bzl", "dx_gcov_tool")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings")
 load("//core:platform.bzl", "platforms_transition")
+load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core:wrapper.bzl", "dx_lcov_merger_attr", "dx_symlink_executable", "dx_symlink_executable_name")
 load(":bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
 
 _COMPILER = str(Label("//cc:compiler"))
 
 _FEATURES = "//command_line_option:features"
-
-_EXTRA_TOOLCHAINS = "//command_line_option:extra_toolchains"
 
 _MODE = "//command_line_option:compilation_mode"
 
@@ -33,16 +32,12 @@ def _features(inherited, extra):
 
 def _impl(settings, attr, _platforms):
     features = _features(settings[_FEATURES], getattr(attr, "extra_features", []))
-    extra_toolchains = list(getattr(attr, "extra_toolchains", []))
-    for t in settings[_EXTRA_TOOLCHAINS]:
-        if t not in extra_toolchains:
-            extra_toolchains.append(t)
     compiler = attr.compiler or settings[_COMPILER]
     out = coverage_settings(settings, cc_compiler_identity(CC_COMPILERS[compiler], "").coverage != "") | {
         _COMPILER: compiler,
-        _EXTRA_TOOLCHAINS: extra_toolchains,
         _FEATURES: features,
         _MODE: getattr(attr, "compilation_mode", "") or settings[_MODE],
+        TARGET_TOOLCHAINS: target_toolchains(getattr(attr, "target_toolchains", []), settings[TARGET_TOOLCHAINS]),
     }
     for name, label in _LLVM_SANITIZERS.items():
         out[label] = settings[label] or name in getattr(attr, "llvm_sanitizers", [])
@@ -50,8 +45,8 @@ def _impl(settings, attr, _platforms):
 
 toolchain_transition = platforms_transition(
     _impl,
-    inputs = [_COMPILER, _EXTRA_TOOLCHAINS, _FEATURES, _MODE] + COVERAGE_SETTINGS + _LLVM_SANITIZERS.values(),
-    outputs = [_COMPILER, _EXTRA_TOOLCHAINS, _FEATURES, _MODE] + COVERAGE_SETTINGS + _LLVM_SANITIZERS.values(),
+    inputs = [_COMPILER, _FEATURES, _MODE, TARGET_TOOLCHAINS] + COVERAGE_SETTINGS + _LLVM_SANITIZERS.values(),
+    outputs = [_COMPILER, _FEATURES, _MODE, TARGET_TOOLCHAINS] + COVERAGE_SETTINGS + _LLVM_SANITIZERS.values(),
 )
 
 def _test_impl(ctx):
@@ -86,7 +81,7 @@ _cc_toolchain_test = rule(
     doc = "Runs a test built with the selected C++ toolchain.",
     attrs = {
         "compiler": attr.string(doc = "Compiler flag value to build with.", mandatory = True),
-        "extra_toolchains": attr.string_list(doc = "Toolchain labels to register ahead of the registered ones.", default = []),
+        "target_toolchains": attr.string_list(doc = "Labels of target_toolchain toolchains to resolve for the test only.", default = []),
         "compilation_mode": attr.string(doc = "Compilation mode to build with, or empty to keep the command line value.", values = ["", "dbg", "fastbuild", "opt"]),
         "extra_features": attr.string_list(doc = "Features to enable on top of the command line features, such as asan.", default = []),
         "llvm_sanitizers": attr.string_list(doc = "Sanitizers to enable in the llvm toolchain: asan, ubsan or tsan.", default = [], allow_empty = True),

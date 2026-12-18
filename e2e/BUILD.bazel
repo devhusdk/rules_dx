@@ -25,6 +25,19 @@ resolved_cc_toolchain(
     target_compatible_with = platform_constraints("macos_arm64"),
 )
 
+filegroup(
+    name = "macos_arm64_host",
+    target_compatible_with = platform_constraints("macos_arm64"),
+)
+
+resolved_cc_toolchain(
+    name = "ios_sim_arm64_cc_without_preset",
+    exec_host = ":macos_arm64_host",
+    expected = APPLE_SUPPORT_TOOLCHAIN_ID,
+    platform = "@rules_dx//apple:ios_sim_arm64",
+    preset = False,
+)
+
 npm_link_all_packages(name = "node_modules")
 
 javascript_library(

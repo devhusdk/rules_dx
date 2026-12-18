@@ -46,52 +46,57 @@ fake_cc_toolchain_config(
     tool = "C:/fake/bin/cl.exe",
 )
 
+_TOOLCHAINS = [
+    "clang_cl",
+    "clang_msvc",
+    "fake_windows_cc",
+    "msvc_cl",
+]
+
 [
-    (
-        cc_toolchain(
-            name = name + "_cc_toolchain",
-            all_files = ":empty",
-            ar_files = ":empty",
-            compiler_files = ":empty",
-            dwp_files = ":empty",
-            linker_files = ":empty",
-            objcopy_files = ":empty",
-            strip_files = ":empty",
-            supports_param_files = False,
-            toolchain_config = ":" + name + "_config",
-        ),
-        toolchain(
-            name = name + "_toolchain",
-            exec_compatible_with = ["@platforms//os:windows"] if name == "fake_windows_cc" else [],
-            target_compatible_with = ["@platforms//os:windows"] if name == "fake_windows_cc" else [],
-            toolchain = ":" + name + "_cc_toolchain",
-            toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
-        ),
+    cc_toolchain(
+        name = name + "_cc_toolchain",
+        all_files = ":empty",
+        ar_files = ":empty",
+        compiler_files = ":empty",
+        dwp_files = ":empty",
+        linker_files = ":empty",
+        objcopy_files = ":empty",
+        strip_files = ":empty",
+        supports_param_files = False,
+        toolchain_config = ":" + name + "_config",
     )
-    for name in [
-        "clang_cl",
-        "clang_msvc",
-        "fake_windows_cc",
+    for name in _TOOLCHAINS + [
         "gcc",
         "icx",
-        "msvc_cl",
     ]
+]
+
+[
+    toolchain(
+        name = name + "_toolchain",
+        exec_compatible_with = ["@platforms//os:windows"] if name == "fake_windows_cc" else [],
+        target_compatible_with = ["@platforms//os:windows"] if name == "fake_windows_cc" else [],
+        toolchain = ":" + name + "_cc_toolchain",
+        toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+    )
+    for name in _TOOLCHAINS
 ]
 
 cc_toolchain_identity_subject(
     name = "gcc_subject",
-    extra_toolchains = ["//cc/tests/fixtures/external_toolchain:gcc_toolchain"],
+    target_toolchains = ["//core/tests/target_toolchains:external_gcc"],
 )
 
 cc_toolchain_identity_subject(
     name = "gcc_flag_subject",
     compiler = "gcc",
-    extra_toolchains = ["//cc/tests/fixtures/external_toolchain:gcc_toolchain"],
+    target_toolchains = ["//core/tests/target_toolchains:external_gcc"],
 )
 
 cc_toolchain_identity_subject(
     name = "icx_subject",
-    extra_toolchains = ["//cc/tests/fixtures/external_toolchain:icx_toolchain"],
+    target_toolchains = ["//core/tests/target_toolchains:external_icx"],
 )
 
 external_toolchain_tests(name = "external")

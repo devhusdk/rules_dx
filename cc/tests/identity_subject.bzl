@@ -32,7 +32,7 @@ cc_toolchain_identity_subject = rule(
     attrs = {
         "compiler": attr.string(doc = "Compiler flag value to build with."),
         "platforms": attr.string_list(doc = "Target platform labels to build with."),
-        "extra_toolchains": attr.string_list(doc = "Toolchain labels to register ahead of the defaults."),
+        "target_toolchains": attr.string_list(doc = "Labels of target_toolchain toolchains to resolve for the subject only."),
     },
     cfg = toolchain_transition,
     toolchains = cc_toolchain_toolchains(),

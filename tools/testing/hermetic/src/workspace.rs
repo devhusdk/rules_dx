@@ -1,4 +1,4 @@
-use crate::constants::{APPLE_SUPPORT_SKIP, LEAKS_PACKAGE};
+use crate::constants::LEAKS_PACKAGE;
 use crate::manifest::Manifest;
 use crate::probes::{capture, leaks_build_host};
 use dx_nested::compose::{compose_module, write_user_patches};
@@ -258,7 +258,7 @@ fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Res
         _ => composed,
     };
     write(&workspace.join("MODULE.bazel"), &module)?;
-    let _unused26 = write_user_patches(workspace, &APPLE_SUPPORT_SKIP)?;
+    let _unused26 = write_user_patches(workspace)?;
     copy(&manifest.bazelversion, &workspace.join(".bazelversion"))
 }
 

@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _impl(ctx):
@@ -23,8 +24,8 @@ _test = platform_analysistest(
     _impl,
     attrs = {"expected_input": attr.string(mandatory = True)},
     config_settings = {
-        "//command_line_option:extra_toolchains": [str(Label("//swift/tests/windows_linker_inputs:windows_toolchain"))],
         "//command_line_option:platforms": [str(Label("//tools/platforms:windows_x86_64_no_msvc"))],
+        TARGET_TOOLCHAINS: target_toolchains(["//core/tests/target_toolchains:swift_windows"]),
     },
 )
 

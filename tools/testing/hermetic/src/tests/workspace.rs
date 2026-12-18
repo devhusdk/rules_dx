@@ -1,6 +1,6 @@
 use super::{fake_elf, fixture_session, runfiles_manifest};
 #[cfg(unix)]
-use crate::constants::{APPLE_SUPPORT_SKIP, LEAKS_PACKAGE};
+use crate::constants::LEAKS_PACKAGE;
 #[cfg(unix)]
 use crate::probes::leaks_build_host;
 #[cfg(unix)]
@@ -47,18 +47,12 @@ fn the_consumer_materializes_from_dx_init() {
             continue;
         }
         for patch in known.patches {
-            if APPLE_SUPPORT_SKIP.contains(&(known.name, patch.file)) {
-                continue;
-            }
             let written = patches.join(format!("{}.{}", known.name, patch.file));
             assert!(written.is_file(), "{written:?}");
             checked += 1;
         }
     }
     assert!(checked > 0, "no source patch was checked: {include}");
-    for (name, file) in APPLE_SUPPORT_SKIP {
-        assert!(!patches.join(format!("{name}.{file}")).exists(), "{file}");
-    }
     for needle in [
         "module(name = \"hermetic_consumer\")",
         "bazel_dep(name = \"rules_dx\", repo_name = \"my_dx\", version = ",

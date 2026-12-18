@@ -82,7 +82,7 @@ cc_static_library(
 
         let case = Case::consumer_at("prebuilt_runtimes_consumer", rules, USER_PATCHES);
         let _include = dx_testing::must(
-            compose::write_user_patches(case.root(), &[]),
+            compose::write_user_patches(case.root()),
             "write the rules_dx patches",
         );
         case.write("BUILD.bazel", BUILD);

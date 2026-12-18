@@ -1,4 +1,4 @@
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_list_setting")
 load("//core/quality:default_policy.bzl", "default_workspace_policy")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
@@ -45,6 +45,12 @@ filegroup(
 bool_flag(
     name = "toolchains",
     build_setting_default = False,
+)
+
+string_list_setting(
+    name = "target_toolchains",
+    build_setting_default = [],
+    scope = "target",
 )
 
 alias(

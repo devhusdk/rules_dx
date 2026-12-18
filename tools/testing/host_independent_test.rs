@@ -180,7 +180,7 @@ flutter_android_app(
             "create the consumer",
         );
         let _include = dx_testing::must(
-            compose::write_user_patches(case.root(), &[]),
+            compose::write_user_patches(case.root()),
             "write the rules_dx patches",
         );
         case.write("BUILD.bazel", BUILD);

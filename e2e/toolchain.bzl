@@ -7,14 +7,15 @@ APPLE_SUPPORT_TOOLCHAIN_ID = str(Label("@apple_support//toolchain:toolchain"))
 _TOOLCHAINS = "@rules_dx//config:toolchains"
 
 def _platform_impl(settings, attr):
-    if not attr.platform:
-        return {
-            "//command_line_option:platforms": settings["//command_line_option:platforms"],
-            _TOOLCHAINS: settings[_TOOLCHAINS],
-        }
+    if not attr.preset:
+        toolchains = False
+    elif attr.platform:
+        toolchains = True
+    else:
+        toolchains = settings[_TOOLCHAINS]
     return {
-        "//command_line_option:platforms": [attr.platform],
-        _TOOLCHAINS: True,
+        "//command_line_option:platforms": [attr.platform] if attr.platform else settings["//command_line_option:platforms"],
+        _TOOLCHAINS: toolchains,
     }
 
 _to_platform = transition(
@@ -43,6 +44,10 @@ resolved_cc_toolchain = rule(
         ),
         "expected": attr.string(mandatory = True),
         "platform": attr.string(),
+        "preset": attr.bool(
+            doc = "Whether the build sets @rules_dx//config:toolchains as the dx preset does; False builds as a consumer without the preset.",
+            default = True,
+        ),
     },
     cfg = _to_platform,
     fragments = ["cpp"],

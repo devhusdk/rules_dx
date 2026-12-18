@@ -3,25 +3,19 @@ load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//cc/tests:identity_subject.bzl", "cc_toolchain_identity_subject")
 load("//core:platform_key.bzl", "platform_constraints")
 load(":identity.bzl", "custom_gcc_identity_test")
+load(":toolchain.bzl", "custom_gcc_x86_64_toolchain")
 
 package(default_visibility = ["//:__subpackages__"])
 
 _LINUX_X86_64 = platform_constraints("linux_x86_64")
 
-toolchain(
-    name = "custom_gcc_x86_64",
-    exec_compatible_with = _LINUX_X86_64,
-    target_compatible_with = _LINUX_X86_64,
-    target_settings = ["//cc/private/toolchain:gcc_selected"],
-    toolchain = "@custom_gcc_x86_64//:_cc_toolchain",
-    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
-)
+custom_gcc_x86_64_toolchain(name = "custom_gcc_x86_64")
 
 cc_toolchain_identity_subject(
     name = "custom_gcc_subject",
     compiler = "gcc",
-    extra_toolchains = ["//cc/tests/fixtures/custom_gcc:custom_gcc_x86_64"],
     target_compatible_with = _LINUX_X86_64,
+    target_toolchains = ["//core/tests/target_toolchains:custom_gcc_x86_64"],
 )
 
 custom_gcc_identity_test(
@@ -33,8 +27,8 @@ cc_toolchain_test(
     name = "custom_gcc_hello_test",
     size = "small",
     compiler = "gcc",
-    extra_toolchains = ["//cc/tests/fixtures/custom_gcc:custom_gcc_x86_64"],
     target_compatible_with = _LINUX_X86_64,
+    target_toolchains = ["//core/tests/target_toolchains:custom_gcc_x86_64"],
     test = "//cc/tests/fixtures/hello:hello_private_header_test",
 )
 
@@ -52,6 +46,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "identity.bzl",
+        "toolchain.bzl",
     ],
     tags = ["corpus"],
 )

@@ -3,7 +3,7 @@
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", "rust_static_library")
-load("//apple/private/bundle:defs.bzl", "EXTRA_TOOLCHAINS_SETTING", "archives", "check_cell", "display", "resolved_xcode", _apple_extra_toolchains = "apple_extra_toolchains")
+load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "XCODE_CC", "archives", "check_cell", "display", "resolved_xcode")
 load("//apple/private/provisioning:defs.bzl", _deployment_floor = "deployment_floor")
 load("//apple/private/provisioning:validate.bzl", _version_below = "provisioning_version_below")
 load("//core:platform.bzl", "platforms_transition")
@@ -13,8 +13,6 @@ load(":cell.bzl", "APPLE_HOSTS", "CELL_ATTRS", "MACH_O_PLATFORMS", "ios_platform
 load(":validate.bzl", "IOS_PLATFORMS", "ios_config_errors", "ios_sdk_for", "ios_triple_for", _DEVICE_ENV = "DEVICE_ENV")
 
 DEVICE_ENV = _DEVICE_ENV
-
-apple_extra_toolchains = _apple_extra_toolchains
 
 SIMULATOR_ENV = "simulator"
 
@@ -32,13 +30,11 @@ _MINIMUM_OS_SETTING = "//command_line_option:ios_minimum_os"
 
 _XCODE_SETTING = "//command_line_option:xcode_version"
 
-_EXTRA_TOOLCHAINS_SETTING = EXTRA_TOOLCHAINS_SETTING
-
 CELL_SETTINGS = [
     _PLATFORM_TYPE_SETTING,
     _MINIMUM_OS_SETTING,
     _XCODE_SETTING,
-    _EXTRA_TOOLCHAINS_SETTING,
+    CC_COMPILER,
 ]
 
 def ios_platforms():
@@ -102,11 +98,9 @@ def cell_settings(settings, environment, arch, deployment, xcode, platforms):
     unchanged = {key: settings[key] for key in CELL_SETTINGS}
     if platform_for(environment, arch) == None:
         return unchanged
-    toolchains = apple_extra_toolchains(settings[_EXTRA_TOOLCHAINS_SETTING])
+    changed = unchanged | XCODE_CC
     if not platforms:
-        return dict(unchanged, **{_EXTRA_TOOLCHAINS_SETTING: toolchains})
-    changed = dict(unchanged)
-    changed[_EXTRA_TOOLCHAINS_SETTING] = toolchains
+        return changed
     changed[_PLATFORM_TYPE_SETTING] = "ios"
     changed[_MINIMUM_OS_SETTING] = deployment if deployment != "" else _deployment_floor(ios_sdk_for(environment))
     if xcode != "":

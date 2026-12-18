@@ -3,7 +3,7 @@ pub use dx_nested_core::*;
 pub mod compose {
     pub use dx_nested_core::compose::*;
 
-    use dx_adopt::user_patches::{MODULES, Module, Patch, apply, plan_with};
+    use dx_adopt::user_patches::{apply, plan_user_patches};
     use std::fs;
     use std::path::Path;
 
@@ -15,36 +15,8 @@ pub mod compose {
         "module(name = \"consumer\")\n\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")";
 
     #[inline]
-    pub fn write_user_patches(workspace: &Path, skip: &[(&str, &str)]) -> Result<String, String> {
-        for &(module, file) in skip {
-            if !MODULES.iter().any(|known| {
-                known.name == module && known.patches.iter().any(|patch| patch.file == file)
-            }) {
-                return Err(format!("rules_dx gives no {module} patch {file}"));
-            }
-        }
-        let modules = MODULES.iter().map(|module| {
-            if !skip.iter().any(|&(name, _)| name == module.name) {
-                return module;
-            }
-            let patches: Vec<Patch> = module
-                .patches
-                .iter()
-                .filter(|patch| !skip.contains(&(module.name, patch.file)))
-                .map(|patch| Patch {
-                    file: patch.file,
-                    text: patch.text,
-                })
-                .collect();
-            &*Box::leak(Box::new(Module {
-                name: module.name,
-                version: module.version,
-                patch_strip: module.patch_strip,
-                opt_in: module.opt_in,
-                patches: Vec::leak(patches),
-            }))
-        });
-        let plan = plan_with(workspace, modules).map_err(|error| error.to_string())?;
+    pub fn write_user_patches(workspace: &Path) -> Result<String, String> {
+        let plan = plan_user_patches(workspace).map_err(|error| error.to_string())?;
         drop(apply(workspace, &plan).map_err(|error| error.to_string())?);
         let include = workspace.join(USER_PATCHES_INCLUDE);
         fs::read_to_string(&include).map_err(|error| {
@@ -73,7 +45,7 @@ pub mod compose {
             format!("{CONSUMER_HEAD}\n{}", module_body(&fixture_module)),
         )
         .map_err(|error| format!("{}: {error}", module_path.display()))?;
-        drop(write_user_patches(scratch, &[])?);
+        drop(write_user_patches(scratch)?);
         let patched = fs::read_to_string(&module_path)
             .map_err(|error| format!("{}: {error}", module_path.display()))?;
         let body = patched
@@ -175,12 +147,10 @@ pub mod compose {
         }
 
         #[test]
-        fn user_patches_are_the_ones_dx_generate_gives_without_the_skipped_files() {
+        fn user_patches_are_the_ones_dx_generate_gives() {
             let dir = dx_test_scratch::tempdir("dx-tools-testing-compose-");
             fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
-            let include =
-                write_user_patches(dir.path(), &[("apple_support", "toolchains_gate.patch")])
-                    .unwrap();
+            let include = write_user_patches(dir.path()).unwrap();
             assert!(
                 include.contains("module_name = \"apple_support\""),
                 "{include}"
@@ -191,15 +161,9 @@ pub mod compose {
                     .join("apple_support.registered_toolchains_lazy.patch")
                     .is_file()
             );
-            assert!(!patches.join("apple_support.toolchains_gate.patch").exists());
             assert!(!patches.join("rules_flutter.lock_extension.patch").exists());
             assert!(!patches.join("windows_support.pins.patch").exists());
-            let _include = write_user_patches(dir.path(), &[]).unwrap();
-            assert!(
-                patches
-                    .join("apple_support.toolchains_gate.patch")
-                    .is_file()
-            );
+            let _include = write_user_patches(dir.path()).unwrap();
             let module = fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
             assert_eq!(
                 module.matches(RULES_DX_PATCHES_INCLUDE).count(),
@@ -216,7 +180,7 @@ pub mod compose {
                 format!("{CONSUMER}{RULES_DX_PATCHES_INCLUDE}\n"),
             )
             .unwrap();
-            let _include = write_user_patches(dir.path(), &[]).unwrap();
+            let _include = write_user_patches(dir.path()).unwrap();
             let module = fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
             assert_eq!(
                 module.matches(RULES_DX_PATCHES_INCLUDE).count(),
@@ -226,14 +190,10 @@ pub mod compose {
         }
 
         #[test]
-        fn user_patches_refuse_an_unknown_skip_and_a_module_without_rules_dx() {
+        fn user_patches_refuse_a_module_without_rules_dx() {
             let dir = dx_test_scratch::tempdir("dx-tools-testing-compose-");
-            fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
-            let error =
-                write_user_patches(dir.path(), &[("apple_support", "gone.patch")]).unwrap_err();
-            assert!(error.contains("gone.patch"), "{error}");
             fs::write(dir.path().join("MODULE.bazel"), "module(name = \"m\")\n").unwrap();
-            let _failure = write_user_patches(dir.path(), &[]).unwrap_err();
+            let _failure = write_user_patches(dir.path()).unwrap_err();
         }
     }
 }

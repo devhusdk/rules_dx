@@ -32,15 +32,15 @@ aspect_field transitive_count=0""".format(
     )
 
 def _flag_wins_impl(env, target):
-    asserts.equals(env, "icx", target[DxSubjectInfo].fields["cc.compiler"], "the target's extra_toolchains beat --extra_toolchains")
+    asserts.equals(env, "clang-cl", target[DxSubjectInfo].fields["cc.compiler"], "--extra_toolchains beat the target's target_toolchains")
 
 _flag_wins_test = target_test(
     _flag_wins_impl,
-    config_settings = {"//command_line_option:extra_toolchains": [str(Label("//cc/tests/fixtures/external_toolchain:icx_toolchain"))]},
+    config_settings = {"//command_line_option:extra_toolchains": [str(Label("//cc/tests/fixtures/external_toolchain:clang_cl_toolchain"))]},
 )
 
 def external_toolchain_tests(name):
-    """Pins how --extra_toolchains cc toolchains are reported."""
+    """Pins how user-supplied cc toolchains are reported."""
     for subject, compiler, family, driver, abi, coverage, syntax_only in [
         ("gcc_subject", "gcc", "gcc", "gnu", "itanium", "gcov", "-fsyntax-only"),
         ("gcc_flag_subject", "gcc", "gcc", "gnu", "itanium", "gcov", "-fsyntax-only"),

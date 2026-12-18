@@ -57,6 +57,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "cell_config_tests.bzl",
         "cell_tests.bzl",
         "coverage_tests.bzl",
         "ios_app_tests.bzl",

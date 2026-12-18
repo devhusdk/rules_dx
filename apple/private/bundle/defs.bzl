@@ -1,7 +1,6 @@
 """Shared Apple bundle checks for iOS and macOS rules."""
 
 load("//apple/private/provisioning:defs.bzl", "version_matches")
-load("//core:platform.bzl", "prepend_toolchains")
 load("//core:resources.bzl", "dx_heavy_resources")
 
 NO_PATH = "/dx_no_path"
@@ -12,13 +11,9 @@ _GROUPED_RESOURCES = (".alticon", ".atlas", ".bundle", ".icon", ".lproj", ".mlpa
 
 SIGNING_CERTIFICATE = str(Label("@rules_apple//apple/build_settings:signing_certificate_name"))
 
-EXTRA_TOOLCHAINS_SETTING = "//command_line_option:extra_toolchains"
+CC_COMPILER = str(Label("//cc:compiler"))
 
-_APPLE_CC_TOOLCHAINS = str(Label("@local_config_apple_cc_toolchains//:all"))
-
-def apple_extra_toolchains(current):
-    """Returns the Xcode C++ toolchains followed by the current extra toolchains."""
-    return prepend_toolchains([_APPLE_CC_TOOLCHAINS], current)
+XCODE_CC = {CC_COMPILER: "llvm"}
 
 def display(label):
     """Returns a label as users write it in their own repository."""
@@ -113,14 +108,11 @@ def check_cell(ctx, kind, cell, sdk, mach_o_platform, platform, platform_type, m
     )
     return report
 
-def _adhoc_signing_impl(settings, _attr):
-    return {
-        EXTRA_TOOLCHAINS_SETTING: apple_extra_toolchains(settings[EXTRA_TOOLCHAINS_SETTING]),
-        SIGNING_CERTIFICATE: "-",
-    }
+def _adhoc_signing_impl(_settings, _attr):
+    return XCODE_CC | {SIGNING_CERTIFICATE: "-"}
 
 adhoc_signing_transition = transition(
     implementation = _adhoc_signing_impl,
-    inputs = [EXTRA_TOOLCHAINS_SETTING],
-    outputs = [EXTRA_TOOLCHAINS_SETTING, SIGNING_CERTIFICATE],
+    inputs = [],
+    outputs = [CC_COMPILER, SIGNING_CERTIFICATE],
 )

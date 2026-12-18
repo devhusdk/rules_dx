@@ -3,9 +3,9 @@ use std::path::Path;
 use dx_process::Scope;
 
 use super::{
-    Memoized, PackageCache, QueryFailure, QueryRunner, ResolveError, ResolvedScope, RuleGraph,
+    PackageCache, QueryFailure, QueryRunner, ResolveError, ResolvedScope, RuleGraph,
     SelectionContext, classify_generate_scopes, classify_scopes, exclude, owners_in_graph,
-    query::run_query_file, tests_for_owners,
+    query::remembered_query_file, tests_for_owners,
 };
 
 #[inline]
@@ -60,7 +60,7 @@ pub fn exclude_test_support(
         return Ok(resolved);
     };
     let label = "testonly support targets";
-    let support = run_query_file(&expression, label, workspace, &Memoized(runner), |file| {
+    let support = remembered_query_file(&expression, label, workspace, runner, |file| {
         selection
             .selection_query_file_argv("query", &[], file)
             .map_err(|error| {

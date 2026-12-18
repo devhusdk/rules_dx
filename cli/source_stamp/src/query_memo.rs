@@ -2,15 +2,18 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::SystemTime;
 
 use crate::source_stamp::{Keyed, WorkspaceStamp};
 use crate::workspace_walk::Head;
 use dx_path::state::{self, QUERY_MEMO};
 
-pub trait Answer: Sized {
-    fn complete(&self) -> Option<&[u8]>;
+const MAX_BYTES: u64 = 32 << 20;
 
-    fn recorded(stdout: Vec<u8>) -> Self;
+pub trait Answer: Sized {
+    fn kept(&self) -> Option<Vec<u8>>;
+
+    fn recorded(kept: &[u8]) -> Option<Self>;
 }
 
 #[derive(Debug)]
@@ -57,12 +60,12 @@ impl QueryMemo {
         }) else {
             return run();
         };
-        if let Some(stdout) = entry.read() {
-            return Ok(A::recorded(stdout));
+        if let Some(answer) = entry.read() {
+            return Ok(answer);
         }
         let answer = run()?;
-        if let Some(stdout) = answer.complete() {
-            entry.write(stdout);
+        if let Some(kept) = answer.kept() {
+            entry.write(&kept);
         }
         Ok(answer)
     }
@@ -127,28 +130,59 @@ impl Entry<'_> {
             .join(self.keyed.request())
     }
 
-    fn read(&self) -> Option<Vec<u8>> {
-        fs::read(self.path()).ok()
+    fn read<A: Answer>(&self) -> Option<A> {
+        let path = self.path();
+        let answer = A::recorded(&fs::read(&path).ok()?)?;
+        drop(fs::File::open(&path).and_then(|file| file.set_modified(SystemTime::now())));
+        Some(answer)
     }
 
-    fn write(&self, stdout: &[u8]) {
-        if !self.keyed.writable() {
+    fn write(&self, kept: &[u8]) {
+        if !self.keyed.writable() || u64::try_from(kept.len()).map_or(true, |len| len > MAX_BYTES) {
             return;
         }
         let path = self.path();
-        let written = path
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| dx_atomic_fs::write_atomic(&path, stdout));
-        drop(written);
-        let Ok(stamps) = fs::read_dir(&self.root) else {
+        let Some(dir) = path.parent() else {
             return;
         };
-        for stale in stamps
-            .flatten()
-            .filter(|found| found.file_name() != self.keyed.workspace_key())
+        if fs::create_dir_all(dir)
+            .and_then(|()| dx_atomic_fs::write_atomic(&path, kept))
+            .is_err()
         {
-            drop(fs::remove_dir_all(stale.path()));
+            return;
+        }
+        if let Ok(stamps) = fs::read_dir(&self.root) {
+            for stale in stamps
+                .flatten()
+                .filter(|found| found.file_name() != self.keyed.workspace_key())
+            {
+                drop(fs::remove_dir_all(stale.path()));
+            }
+        }
+        evict(dir, &path);
+    }
+}
+
+fn evict(dir: &Path, kept: &Path) {
+    let Ok(found) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<(SystemTime, u64, PathBuf)> = found
+        .flatten()
+        .filter(|entry| {
+            entry.path() != kept && !entry.file_name().as_encoded_bytes().starts_with(b".")
+        })
+        .filter_map(|entry| {
+            let meta = entry.metadata().ok()?;
+            Some((meta.modified().ok()?, meta.len(), entry.path()))
+        })
+        .collect();
+    entries.sort_by_key(|entry| core::cmp::Reverse(entry.0));
+    let mut used = fs::metadata(kept).map_or(0, |meta| meta.len());
+    for (_, len, path) in entries {
+        used = used.saturating_add(len);
+        if used > MAX_BYTES {
+            drop(fs::remove_file(path));
         }
     }
 }
@@ -160,17 +194,16 @@ mod tests {
     use core::convert::Infallible;
     use core::time::Duration;
     use dx_test_scratch::write_settled;
-    use std::time::SystemTime;
 
     struct Reply(Vec<u8>);
 
     impl Answer for Reply {
-        fn complete(&self) -> Option<&[u8]> {
-            Some(&self.0)
+        fn kept(&self) -> Option<Vec<u8>> {
+            Some(self.0.clone())
         }
 
-        fn recorded(stdout: Vec<u8>) -> Self {
-            Self(stdout)
+        fn recorded(kept: &[u8]) -> Option<Self> {
+            Some(Self(kept.to_vec()))
         }
     }
 
@@ -181,14 +214,42 @@ mod tests {
     }
 
     fn ask(root: &Path, asked: &Cell<usize>) -> Vec<u8> {
-        let argv = ["bazel".to_owned(), "query".to_owned(), "//...".to_owned()];
+        ask_for(root, "//...", b"//:a\n", asked)
+    }
+
+    fn ask_for(root: &Path, expression: &str, reply: &[u8], asked: &Cell<usize>) -> Vec<u8> {
+        let argv = [
+            "bazel".to_owned(),
+            "query".to_owned(),
+            expression.to_owned(),
+        ];
         QueryMemo::new(root, Vec::new())
             .query(&argv, &[], &[], || {
                 asked.set(asked.get().saturating_add(1));
-                Ok::<_, Infallible>(Reply(b"//:a\n".to_vec()))
+                Ok::<_, Infallible>(Reply(reply.to_vec()))
             })
             .map(|reply| reply.0)
             .unwrap_or_default()
+    }
+
+    #[test]
+    fn the_least_recently_used_answers_go_past_the_byte_ceiling() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let asked = Cell::new(0);
+        let large = vec![b'x'; 12 << 20];
+        for expression in ["//a", "//b", "//a", "//c", "//a", "//b"] {
+            drop(ask_for(root, expression, &large, &asked));
+        }
+        assert_eq!(
+            asked.get(),
+            4,
+            "//b was the least recently used when //c came"
+        );
+        let huge = vec![b'x'; 33 << 20];
+        drop(ask_for(root, "//huge", &huge, &asked));
+        drop(ask_for(root, "//huge", &huge, &asked));
+        assert_eq!(asked.get(), 6, "an answer over the ceiling is never kept");
     }
 
     #[test]

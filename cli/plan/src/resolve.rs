@@ -38,7 +38,7 @@ pub use graph_memo::MemoizedGraphQuery;
 pub use graph_query::LazyGraphQuery;
 pub use inert::exclude_inert;
 pub use info_cache::CachedInfo;
-pub use memo_query::{MemoQuery, Memoized};
+pub use memo_query::MemoQuery;
 pub(crate) use packages::PackageCache;
 pub use query::quote_set;
 pub(crate) use query::run_label_query;

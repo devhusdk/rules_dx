@@ -12,11 +12,21 @@ use std::time::UNIX_EPOCH;
 use dx_path::host::Os;
 use dx_path_resolve::lookup::find_command_in;
 use dx_process::rc::sections::load_rc;
-use dx_process_core::{CA_BUNDLE_ENV, DOWNLOADER_CONFIG_ENV};
+use dx_process_core::{
+    CA_BUNDLE_ENV, DOWNLOADER_CONFIG_ENV, WORKTREE_HOLDER_ENV, WORKTREE_SESSION_ENV,
+};
 
 const FILE_VARS: [&str; 3] = [CA_BUNDLE_ENV, DOWNLOADER_CONFIG_ENV, "NETRC"];
 
-const PER_LAUNCH_VARS: [&str; 1] = ["BUILD_ID"];
+const SESSION_VARS: [&str; 7] = [
+    "BUILD_ID",
+    "OLDPWD",
+    "PWD",
+    "SHLVL",
+    "_",
+    WORKTREE_HOLDER_ENV,
+    WORKTREE_SESSION_ENV,
+];
 
 #[derive(Debug, Clone)]
 pub struct Host {
@@ -69,7 +79,7 @@ pub fn environment(workspace: &Path, startup: &[String], host: &Host) -> Option<
     let mut vars: Vec<(String, String)> = host
         .vars
         .iter()
-        .filter(|(name, _)| !PER_LAUNCH_VARS.iter().any(|var| name == var))
+        .filter(|(name, _)| !SESSION_VARS.iter().any(|var| name == var))
         .map(|(name, value)| (escaped(name.as_encoded_bytes()), relative(value, workspace)))
         .collect();
     vars.sort();
@@ -385,6 +395,31 @@ mod tests {
     }
 
     #[test]
+    fn the_shell_session_around_dx_is_not_keyed() {
+        let fixture = Fixture::new();
+        let workspace = fixture.workspace.path().display().to_string();
+        let base = fixture.key(&[("EDITOR", "vi")]);
+        let session = |shell: &str, cwd: &str, level: &str, agent: &str| {
+            fixture.key(&[
+                ("BUILD_ID", shell),
+                ("DX_WORKTREE_HOLDER", agent),
+                ("DX_WORKTREE_SESSION", agent),
+                ("EDITOR", "vi"),
+                ("OLDPWD", agent),
+                ("PWD", cwd),
+                ("SHLVL", level),
+                ("_", shell),
+            ])
+        };
+        assert_eq!(session("/usr/bin/dx", &workspace, "1", "a1"), base);
+        assert_eq!(
+            session("/bin/env", &format!("{workspace}/cli"), "3", "b2"),
+            base
+        );
+        assert_ne!(fixture.key(&[("EDITOR", "nano")]), base);
+    }
+
+    #[test]
     fn a_file_a_variable_names_is_keyed_by_its_content() {
         let fixture = Fixture::new();
         let workspace = fixture.workspace.path();
@@ -416,8 +451,8 @@ mod tests {
         write(other.path(), ".bazelrc", WORKSPACE_RC).unwrap();
         assert_eq!(fixture.key_in(other.path(), &[]), fixture.key(&[]));
         let named = |workspace: &Path, before: &str, after: &str| {
-            let pwd = format!("{before}{}{after}", workspace.display());
-            fixture.key_in(workspace, &[("PWD", &pwd)])
+            let dir = format!("{before}{}{after}", workspace.display());
+            fixture.key_in(workspace, &[("TOOLS_DIR", &dir)])
         };
         let within = |workspace: &Path, value: &str| named(workspace, "", value);
         for (before, after, shared) in [
@@ -440,7 +475,7 @@ mod tests {
             within(fixture.workspace.path(), "/other"),
         );
         assert_ne!(
-            fixture.key(&[("PWD", "%w")]),
+            fixture.key(&[("TOOLS_DIR", "%w")]),
             within(fixture.workspace.path(), ""),
             "a literal %w is not the workspace"
         );

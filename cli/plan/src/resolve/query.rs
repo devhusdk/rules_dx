@@ -2,6 +2,10 @@ use alloc::collections::BTreeSet;
 use dx_process::SettinglessVerb;
 use std::path::Path;
 
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use super::memo_query::{Answered, remembered};
 use super::rule_graph::{fetch_missing, launcher_head, unfetched};
 use super::{QueryFailure, QueryResult, QueryRunner, ResolveError, parse_owners};
 use std::io::Write;
@@ -64,12 +68,46 @@ pub(crate) fn run_partial_query_file(
     startup_options: &[String],
 ) -> Result<QueryResult, ResolveError> {
     let file = write_query_file(expression, label)?;
+    let argv = partial_argv(flags, file.path(), startup_options);
+    run_partial(&argv, label, workspace, runner)
+}
+
+pub(crate) fn remembered_partial_query_file<T: Serialize + DeserializeOwned>(
+    expression: &str,
+    flags: &[&str],
+    label: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+    parse: impl FnOnce(&[u8]) -> Result<T, ResolveError>,
+) -> Result<Answered<T>, ResolveError> {
+    let file = write_query_file(expression, label)?;
+    let argv = partial_argv(flags, file.path(), startup_options);
+    remembered(runner, &argv, workspace, (file.path(), expression), || {
+        let result = run_partial(&argv, label, workspace, runner)?;
+        Ok(Answered {
+            complete: result.code == Some(0i32),
+            value: parse(&result.stdout)?,
+        })
+    })
+}
+
+fn partial_argv(flags: &[&str], file: &Path, startup_options: &[String]) -> Vec<String> {
     let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
     argv.extend(["--keep_going", "--repository_disable_download"].map(str::to_owned));
     argv.extend(flags.iter().map(|flag| (*flag).to_owned()));
-    argv.push(format!("--query_file={}", file.path().display()));
-    let mut result = ResolveError::run_partial(runner, &argv, workspace, label)?;
-    let head = launcher_head(&argv).unwrap_or_default();
+    argv.push(format!("--query_file={}", file.display()));
+    argv
+}
+
+fn run_partial(
+    argv: &[String],
+    label: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+) -> Result<QueryResult, ResolveError> {
+    let mut result = ResolveError::run_partial(runner, argv, workspace, label)?;
+    let head = launcher_head(argv).unwrap_or_default();
     let (mut targets, mut loads) = (BTreeSet::new(), BTreeSet::new());
     loop {
         let found = unfetched(workspace, &result.stderr);
@@ -97,7 +135,7 @@ pub(crate) fn run_partial_query_file(
         .map_err(|error| ResolveError::query(label, QueryFailure::launch(&error)))?;
         targets.extend(new_targets);
         loads.extend(new_loads);
-        result = ResolveError::run_partial(runner, &argv, workspace, label)?;
+        result = ResolveError::run_partial(runner, argv, workspace, label)?;
     }
     Ok(result)
 }
@@ -125,6 +163,25 @@ pub(crate) fn run_query_file(
     let argv = build_argv(file.path())?;
     let result = ResolveError::run(runner, &argv, workspace, label)?;
     parse_owners(&result.stdout, label)
+}
+
+pub(crate) fn remembered_query_file(
+    expression: &str,
+    label: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    build_argv: impl FnOnce(&Path) -> Result<Vec<String>, ResolveError>,
+) -> Result<Vec<String>, ResolveError> {
+    let file = write_query_file(expression, label)?;
+    let argv = build_argv(file.path())?;
+    let answer = remembered(runner, &argv, workspace, (file.path(), expression), || {
+        let result = ResolveError::run(runner, &argv, workspace, label)?;
+        Ok(Answered {
+            complete: true,
+            value: parse_owners(&result.stdout, label)?,
+        })
+    })?;
+    Ok(answer.value)
 }
 
 #[cfg(test)]

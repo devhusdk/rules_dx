@@ -84,8 +84,8 @@ impl QueryRunner for CachedInfo<'_> {
     }
 
     #[inline]
-    fn run_memoized(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.inner.run_memoized(argv, cwd)
+    fn memo_argv(&self, argv: &[String]) -> Option<Vec<String>> {
+        self.inner.memo_argv(argv)
     }
 
     #[inline]

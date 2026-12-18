@@ -1,4 +1,5 @@
 use dx_merge::jsonc;
+use dx_process_core::{WORKTREE_HOLDER_ENV, WORKTREE_SESSION_ENV};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -54,7 +55,7 @@ pub const HOOK_FILES: [&HookFile; 4] = [&CLAUDE, &CODEX, &GEMINI, &COPILOT];
 
 const ALLOW: [&str; 4] = ["check", "test", "build", "status"];
 
-const EXPORT_ALLOW: [&str; 2] = ["DX_WORKTREE_SESSION", "DX_WORKTREE_HOLDER"];
+const EXPORT_ALLOW: [&str; 2] = [WORKTREE_SESSION_ENV, WORKTREE_HOLDER_ENV];
 
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]

@@ -74,13 +74,11 @@ impl QueryRunner for LazyGraphQuery<'_> {
     }
 
     #[inline]
-    fn run_memoized(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+    fn memo_argv(&self, argv: &[String]) -> Option<Vec<String>> {
         if is_main_graph_query(argv) || is_graph_query(argv) {
-            return self.run_query(argv, cwd);
+            return None;
         }
-        let result = self.inner.run_memoized(argv, cwd)?;
-        self.modules.keep(argv, cwd, &result);
-        Ok(result)
+        self.inner.memo_argv(argv)
     }
 
     #[inline]

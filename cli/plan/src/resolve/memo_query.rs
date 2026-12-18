@@ -1,28 +1,34 @@
 use core::fmt;
-use std::fs;
 use std::io;
 use std::path::Path;
 
-use super::{QueryResult, QueryRunner};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use super::{QueryResult, QueryRunner, ResolveError};
 use dx_source_stamp::{Answer, QueryMemo};
 
 const QUERY: &str = "query";
 
 const QUERY_FILE: &str = "--query_file=";
 
-impl Answer for QueryResult {
-    #[inline]
-    fn complete(&self) -> Option<&[u8]> {
-        (self.code == Some(0i32)).then_some(self.stdout.as_slice())
+pub(crate) struct Answered<T> {
+    pub(crate) complete: bool,
+    pub(crate) value: T,
+}
+
+impl<T: Serialize + DeserializeOwned> Answer for Answered<T> {
+    fn kept(&self) -> Option<Vec<u8>> {
+        self.complete
+            .then(|| serde_json::to_vec(&self.value).ok())
+            .flatten()
     }
 
-    #[inline]
-    fn recorded(stdout: Vec<u8>) -> Self {
-        Self {
-            code: Some(0i32),
-            stderr: Vec::new(),
-            stdout,
-        }
+    fn recorded(kept: &[u8]) -> Option<Self> {
+        serde_json::from_slice(kept).ok().map(|value| Self {
+            complete: true,
+            value,
+        })
     }
 }
 
@@ -68,6 +74,11 @@ impl QueryRunner for MemoQuery<'_> {
     }
 
     #[inline]
+    fn memo_argv(&self, argv: &[String]) -> Option<Vec<String>> {
+        Some(argv.to_vec())
+    }
+
+    #[inline]
     fn query_memo(&self) -> Option<&QueryMemo> {
         Some(&self.memo)
     }
@@ -78,99 +89,56 @@ impl QueryRunner for MemoQuery<'_> {
     }
 
     #[inline]
-    fn run_memoized(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        let run = || self.inner.run_query(argv, cwd);
-        let Some((startup, key)) = memo_key(argv).filter(|_| cwd == self.memo.workspace()) else {
-            return run();
-        };
-        let options: Vec<String> = key
-            .iter()
-            .skip(startup.saturating_add(2))
-            .take_while(|arg| *arg != "--")
-            .cloned()
-            .collect();
-        let startup = key.get(1..startup.saturating_add(1)).unwrap_or_default();
-        self.memo.query(&key, &options, startup, run)
-    }
-
-    #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_query(argv, cwd)
     }
 }
 
-fn memo_key(argv: &[String]) -> Option<(usize, Vec<String>)> {
-    let startup = argv.iter().skip(1).position(|arg| !arg.starts_with('-'))?;
-    if argv.get(startup.saturating_add(1)).map(String::as_str) != Some(QUERY) {
-        return None;
+pub(crate) fn remembered<T: Serialize + DeserializeOwned>(
+    runner: &dyn QueryRunner,
+    argv: &[String],
+    cwd: &Path,
+    (file, expression): (&Path, &str),
+    run: impl FnOnce() -> Result<Answered<T>, ResolveError>,
+) -> Result<Answered<T>, ResolveError> {
+    let Some(memo) = runner.query_memo().filter(|memo| memo.workspace() == cwd) else {
+        return run();
+    };
+    let Some(sent) = runner.memo_argv(argv) else {
+        return run();
+    };
+    let Some(verb) = sent.iter().skip(1).position(|arg| !arg.starts_with('-')) else {
+        return run();
+    };
+    if sent.get(verb.saturating_add(1)).map(String::as_str) != Some(QUERY) {
+        return run();
     }
-    let key = argv
+    let path = format!("{QUERY_FILE}{}", file.display());
+    let key: Vec<String> = sent
         .iter()
-        .map(|arg| match arg.strip_prefix(QUERY_FILE) {
-            Some(path) => fs::read_to_string(path)
-                .ok()
-                .map(|expression| format!("{QUERY_FILE}{expression}")),
-            None => Some(arg.clone()),
+        .map(|arg| {
+            if *arg == path {
+                format!("{QUERY_FILE}{expression}")
+            } else {
+                arg.clone()
+            }
         })
-        .collect::<Option<Vec<String>>>()?;
-    Some((startup, key))
-}
-
-pub struct Memoized<'runner>(pub &'runner dyn QueryRunner);
-
-impl fmt::Debug for Memoized<'_> {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Memoized").finish_non_exhaustive()
-    }
-}
-
-impl QueryRunner for Memoized<'_> {
-    #[inline]
-    fn bazel_runs(&self) -> usize {
-        self.0.bazel_runs()
-    }
-
-    #[inline]
-    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
-        self.0.fetch_registry_file(url)
-    }
-
-    #[inline]
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.0.free_disk_bytes(path)
-    }
-
-    #[inline]
-    fn build_options(&self) -> &[String] {
-        self.0.build_options()
-    }
-
-    #[inline]
-    fn query_memo(&self) -> Option<&QueryMemo> {
-        self.0.query_memo()
-    }
-
-    #[inline]
-    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.0.run_info(argv, cwd)
-    }
-
-    #[inline]
-    fn run_memoized(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.0.run_memoized(argv, cwd)
-    }
-
-    #[inline]
-    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.0.run_memoized(argv, cwd)
-    }
+        .collect();
+    let startup = key.get(1..verb.saturating_add(1)).unwrap_or_default();
+    let options: Vec<String> = key
+        .iter()
+        .skip(verb.saturating_add(2))
+        .take_while(|arg| *arg != "--")
+        .cloned()
+        .collect();
+    memo.query(&key, &options, startup, run)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::resolve::{FakeQuery, MemoizedGraphQuery};
+    use crate::resolve::query::remembered_partial_query_file;
+    use crate::resolve::{FakeQuery, MemoizedGraphQuery, RepositoryOptionsQuery, parse_owners};
     use dx_test_scratch::write_settled;
     use dx_testing::cli::strings;
 
@@ -181,13 +149,6 @@ mod tests {
         scratch
     }
 
-    fn query(options: &[&str]) -> Vec<String> {
-        let mut argv = strings(&["bazel", "--output_base=/o", "query"]);
-        argv.extend(strings(options));
-        argv.extend(strings(&["--", "//pkg/..."]));
-        argv
-    }
-
     fn partial() -> QueryResult {
         QueryResult {
             code: Some(3i32),
@@ -195,27 +156,41 @@ mod tests {
         }
     }
 
-    fn answer(fake: &FakeQuery, root: &Path, argv: &[String]) -> Vec<u8> {
+    fn ask(
+        runner: &dyn QueryRunner,
+        root: &Path,
+        expression: &str,
+        flags: &[&str],
+    ) -> Result<Vec<String>, ResolveError> {
+        remembered_partial_query_file(expression, flags, "labels", root, runner, &[], |stdout| {
+            parse_owners(stdout, "labels")
+        })
+        .map(|answer| answer.value)
+    }
+
+    fn answer(fake: &FakeQuery, root: &Path, expression: &str, flags: &[&str]) -> Vec<String> {
         let memo = MemoQuery::new(fake, QueryMemo::new(root, Vec::new()));
-        Memoized(&memo).run_query(argv, root).unwrap().stdout
+        ask(&memo, root, expression, flags).unwrap_or_default()
     }
 
     #[test]
-    fn a_new_process_reuses_an_answer_until_a_file_or_an_option_changes() {
+    fn a_new_process_reuses_an_answer_until_a_file_an_option_or_the_expression_changes() {
         let scratch = workspace();
         let root = scratch.path();
         let fake = FakeQuery::new(vec![
             FakeQuery::ok("//pkg:a\n"),
             FakeQuery::ok("//pkg:b\n"),
             FakeQuery::ok("//pkg:c\n"),
+            FakeQuery::ok("//pkg:d\n"),
         ]);
-        assert_eq!(answer(&fake, root, &query(&[])), b"//pkg:a\n");
-        assert_eq!(answer(&fake, root, &query(&[])), b"//pkg:a\n");
+        assert_eq!(answer(&fake, root, "//pkg/...", &[]), ["//pkg:a"]);
+        assert_eq!(answer(&fake, root, "//pkg/...", &[]), ["//pkg:a"]);
         assert_eq!(fake.calls().len(), 1);
-        assert_eq!(answer(&fake, root, &query(&["--jobs=2"])), b"//pkg:b\n");
+        assert_eq!(answer(&fake, root, "//pkg/...", &["--jobs=2"]), ["//pkg:b"]);
+        assert_eq!(answer(&fake, root, "//pkg:all", &[]), ["//pkg:c"]);
         write_settled(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
-        assert_eq!(answer(&fake, root, &query(&[])), b"//pkg:c\n");
-        assert_eq!(fake.calls().len(), 3);
+        assert_eq!(answer(&fake, root, "//pkg/...", &[]), ["//pkg:d"]);
+        assert_eq!(fake.calls().len(), 4);
     }
 
     #[test]
@@ -228,53 +203,40 @@ mod tests {
             FakeQuery::ok("//pkg:a\n"),
         ]);
         for _ in 0..4 {
-            drop(answer(&fake, root, &query(&[])));
+            drop(answer(&fake, root, "//pkg/...", &[]));
         }
         assert_eq!(fake.calls().len(), 3);
-        assert_eq!(answer(&fake, root, &query(&[])), b"//pkg:a\n");
+        assert_eq!(answer(&fake, root, "//pkg/...", &[]), ["//pkg:a"]);
     }
 
     #[test]
-    fn a_query_file_is_keyed_by_its_expression() {
+    fn the_options_a_runner_adds_are_keyed() {
         let scratch = workspace();
         let root = scratch.path();
-        let files = dx_test_scratch::tempdir("dx-memo-query-files-");
-        for (name, expression) in [("one", "//pkg/..."), ("two", "//pkg/..."), ("three", "//x")] {
-            write_settled(files.path(), name, expression).unwrap();
-        }
-        let fake = FakeQuery::new(vec![FakeQuery::ok("//pkg:a\n"), FakeQuery::ok("//x:b\n")]);
-        let from = |name: &str| {
-            let mut argv = strings(&["bazel", "query"]);
-            argv.push(format!(
-                "--query_file={}",
-                files.path().join(name).display()
-            ));
-            answer(&fake, root, &argv)
+        let fake = FakeQuery::new(vec![FakeQuery::ok("//pkg:a\n"), FakeQuery::ok("//pkg:b\n")]);
+        let added = |options: &[&str]| {
+            let memo = MemoQuery::new(&fake, QueryMemo::new(root, Vec::new()));
+            let added = RepositoryOptionsQuery::new(&memo, &strings(options));
+            ask(&added, root, "//pkg/...", &[]).unwrap()
         };
-        assert_eq!(from("one"), b"//pkg:a\n");
-        assert_eq!(from("two"), b"//pkg:a\n");
-        assert_eq!(from("three"), b"//x:b\n");
+        assert_eq!(added(&["--repo_env=A=1"]), ["//pkg:a"]);
+        assert_eq!(added(&["--repo_env=A=2"]), ["//pkg:b"]);
+        assert_eq!(added(&["--repo_env=A=1"]), ["//pkg:a"]);
         assert_eq!(fake.calls().len(), 2);
     }
 
     #[test]
-    fn other_commands_and_unmarked_queries_ask_bazel_every_time() {
+    fn without_a_memo_or_outside_its_workspace_bazel_is_asked_every_time() {
         let scratch = workspace();
         let root = scratch.path();
-        let elsewhere = dx_test_scratch::tempdir("dx-memo-query-elsewhere-");
-        let fake = FakeQuery::new(vec![FakeQuery::ok("//pkg:a\n"); 6]);
-        let cquery = strings(&["bazel", "cquery", "--", "//pkg/..."]);
+        let elsewhere = workspace();
+        let fake = FakeQuery::new(vec![FakeQuery::ok("//pkg:a\n"); 4]);
         for _ in 0..2 {
-            drop(answer(&fake, root, &cquery));
             let memo = MemoQuery::new(&fake, QueryMemo::new(root, Vec::new()));
-            drop(
-                Memoized(&memo)
-                    .run_query(&query(&[]), elsewhere.path())
-                    .unwrap(),
-            );
-            drop(memo.run_query(&query(&[]), root).unwrap());
+            drop(ask(&memo, elsewhere.path(), "//pkg/...", &[]).unwrap());
+            drop(ask(&fake, root, "//pkg/...", &[]).unwrap());
         }
-        assert_eq!(fake.calls().len(), 6);
+        assert_eq!(fake.calls().len(), 4);
     }
 
     #[test]
@@ -283,14 +245,14 @@ mod tests {
         let root = scratch.path();
         let fake = FakeQuery::new(vec![FakeQuery::ok("//pkg:a\n"), FakeQuery::ok("//pkg:b\n")]);
         let stamps = || {
-            fs::read_dir(dx_path::state::local_dir(root).join(dx_path::state::QUERY_MEMO))
+            std::fs::read_dir(dx_path::state::local_dir(root).join(dx_path::state::QUERY_MEMO))
                 .unwrap()
                 .count()
         };
-        drop(answer(&fake, root, &query(&[])));
+        drop(answer(&fake, root, "//pkg/...", &[]));
         assert_eq!(stamps(), 1);
         write_settled(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
-        drop(answer(&fake, root, &query(&[])));
+        drop(answer(&fake, root, "//pkg/...", &[]));
         assert_eq!(stamps(), 1);
     }
 
@@ -301,16 +263,10 @@ mod tests {
         let fake = FakeQuery::new(vec![FakeQuery::ok("//pkg:a\n"), FakeQuery::ok("//pkg:b\n")]);
         let memo = MemoQuery::new(&fake, QueryMemo::new(root, Vec::new()));
         let graph = MemoizedGraphQuery::new(&memo);
-        let run = || {
-            Memoized(&graph)
-                .run_query(&query(&[]), root)
-                .unwrap()
-                .stdout
-        };
-        assert_eq!(run(), b"//pkg:a\n");
+        assert_eq!(ask(&graph, root, "//pkg/...", &[]).unwrap(), ["//pkg:a"]);
         write_settled(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
         graph.invalidate();
-        assert_eq!(run(), b"//pkg:b\n");
+        assert_eq!(ask(&graph, root, "//pkg/...", &[]).unwrap(), ["//pkg:b"]);
         assert_eq!(fake.calls().len(), 2);
     }
 }

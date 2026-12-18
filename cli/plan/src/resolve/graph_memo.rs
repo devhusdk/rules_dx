@@ -68,30 +68,19 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
     }
 
     #[inline]
+    fn memo_argv(&self, argv: &[String]) -> Option<Vec<String>> {
+        self.inner.memo_argv(argv)
+    }
+
+    #[inline]
     fn query_memo(&self) -> Option<&QueryMemo> {
         self.inner.query_memo()
     }
 
     #[inline]
-    fn run_memoized(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.cached(argv, cwd, || self.inner.run_memoized(argv, cwd))
-    }
-
-    #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.cached(argv, cwd, || self.inner.run_query(argv, cwd))
-    }
-}
-
-impl MemoizedGraphQuery<'_> {
-    fn cached(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        run: impl Fn() -> io::Result<QueryResult>,
-    ) -> io::Result<QueryResult> {
         let Some(wanted) = cache_key(argv) else {
-            let result = run();
+            let result = self.inner.run_query(argv, cwd);
             if verb(argv) == Some(FETCH) {
                 self.cache.borrow_mut().clear();
             }
@@ -112,7 +101,7 @@ impl MemoizedGraphQuery<'_> {
         if let Some(result) = hit {
             return Ok(result);
         }
-        let result = run()?;
+        let result = self.inner.run_query(argv, cwd)?;
         if matches!(result.code, Some(0i32 | KEEP_GOING_PARTIAL)) {
             self.cache
                 .borrow_mut()

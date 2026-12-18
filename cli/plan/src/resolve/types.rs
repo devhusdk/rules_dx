@@ -192,17 +192,17 @@ pub trait QueryRunner {
     }
 
     #[inline]
+    fn memo_argv(&self, _argv: &[String]) -> Option<Vec<String>> {
+        None
+    }
+
+    #[inline]
     fn query_memo(&self) -> Option<&QueryMemo> {
         None
     }
 
     #[inline]
     fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.run_query(argv, cwd)
-    }
-
-    #[inline]
-    fn run_memoized(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.run_query(argv, cwd)
     }
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult>;

@@ -32,9 +32,9 @@ use dx_process_core::procs::process_table;
 pub const POOL_LOCK_WAIT: Duration = Duration::from_secs(120);
 const QUIET_WAIT: Duration = Duration::from_millis(250);
 
-pub(crate) const HOLDER_ENV: &str = "DX_WORKTREE_HOLDER";
-
-pub(crate) const SESSION_ENV: &str = "DX_WORKTREE_SESSION";
+pub(crate) use dx_process_core::{
+    WORKTREE_HOLDER_ENV as HOLDER_ENV, WORKTREE_SESSION_ENV as SESSION_ENV,
+};
 
 const SKIPPED: &[&str] = &[
     "dx",

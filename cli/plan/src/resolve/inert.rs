@@ -6,8 +6,8 @@ use serde::Deserialize;
 
 use super::config_scope::names_one_target;
 use super::exclude::query_wildcards_and_named;
-use super::query::run_partial_query_file;
-use super::{Memoized, QueryFailure, QueryRunner, ResolveError, ResolvedScope};
+use super::query::remembered_partial_query_file;
+use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope};
 
 const LABEL: &str = "inert targets";
 
@@ -70,17 +70,17 @@ pub fn exclude_inert(
     if let Some(named) = named {
         expression = format!("({expression} except {named})");
     }
-    let result = run_partial_query_file(
+    let rules_dx_root = dx_adopt::is_rules_dx_root(workspace);
+    let inert = remembered_partial_query_file(
         &expression,
         &FLAGS,
         LABEL,
         workspace,
-        &Memoized(runner),
+        runner,
         startup_options,
+        |stdout| inert_rules(stdout, dx_families::core_inert(), rules_dx_root),
     )?;
-    let rules_dx_root = dx_adopt::is_rules_dx_root(workspace);
-    let inert = inert_rules(&result.stdout, dx_families::core_inert(), rules_dx_root)?;
-    resolved.excluded.extend(inert);
+    resolved.excluded.extend(inert.value);
     Ok(resolved)
 }
 

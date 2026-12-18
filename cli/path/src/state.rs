@@ -22,6 +22,7 @@ pub const FUZZ: &str = "fuzz";
 pub const BENCH: &str = "bench";
 pub const ADVISORY: &str = "advisory";
 pub const LAUNCHER: &str = "launcher";
+pub const REMOTE_CACHE_RC: &str = "remote_cache.bazelrc";
 pub const IDE: &str = "ide";
 pub const PROFILE: &str = "profile";
 pub const SYNC_LOCK: &str = "sync.lock";
@@ -74,7 +75,7 @@ pub const CLEAN_ENTRIES: [&str; 20] = [
     OVERRIDE_STAT_CACHES,
 ];
 
-pub const USER_ENTRIES: [&str; 4] = [FUZZ, BENCH, TIMINGS, LAUNCHER];
+pub const USER_ENTRIES: [&str; 6] = [ADVISORY, BENCH, FUZZ, LAUNCHER, REMOTE_CACHE_RC, TIMINGS];
 
 #[must_use]
 #[inline]
@@ -154,7 +155,7 @@ mod tests {
 
     #[test]
     fn clean_keeps_user_data() {
-        for kept in USER_ENTRIES.iter().chain(&[ADVISORY, COMMIT_LOCK]) {
+        for kept in USER_ENTRIES.iter().chain(&[COMMIT_LOCK]) {
             assert!(!CLEAN_ENTRIES.contains(kept), "{kept}");
         }
     }

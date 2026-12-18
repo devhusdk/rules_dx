@@ -75,7 +75,7 @@ It refuses a branch checked out by another holder, except in
 returns your own slot for `<branch>` as is, apart from the slot settings. It takes over a held slot only
 when its holder is gone, the tree is clean, nothing is unpushed and no `dx`
 command runs in it and no process other than `git` has it as its working
-directory. If `git fetch origin` fails, it uses local refs and warns.
+directory. When dx cannot read the process list, it treats the holder as alive. If `git fetch origin` fails, it uses local refs and warns.
 It reuses a free slot whose commits are on a local branch or a remote, and
 keeps a free slot with uncommitted, ignored or unbranched work.
 Outside bypass mode it never grows the pool past `DX_WORKTREE_MAX_SLOTS` slots: when no
@@ -186,8 +186,8 @@ dx keeps a checkout, in every delete, release and reuse, when it has no
 `.git`, a rebase, merge, cherry-pick, revert or bisect is in progress, the tree
 has uncommitted changes, a commit is on no remote (a detached `HEAD` included),
 or `git status --ignored` shows an ignored file other than `bazel-*` links,
-anything in `.dx/local/` except the user data `fuzz/`, `bench/`, `timings/`
-and `launcher/`, and files `.worktreeinclude` copies from the main checkout that
+anything in `.dx/local/` except the user data `advisory/`, `bench/`, `fuzz/`,
+`launcher/`, `remote_cache.bazelrc` and `timings/`, and files `.worktreeinclude` copies from the main checkout that
 still match the main checkout's file, apart from the slot settings in
 `user.bazelrc`. `add` checks every free slot this way
 before it reuses it. `add` checks free slots, oldest first, until the pool is

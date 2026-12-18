@@ -70,7 +70,7 @@ pub(super) fn hold_without_git(
         return Some(Hold::Free);
     }
     let path = pool.slot_path(record.slot);
-    if busy || holder_alive(host, record) || procs.inside(&path) == Some(true) {
+    if busy || holder_alive(host, record) || procs.inside(&path) != Some(false) {
         return Some(Hold::Alive);
     }
     None

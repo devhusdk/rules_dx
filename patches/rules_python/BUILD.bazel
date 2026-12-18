@@ -3,10 +3,10 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "cc_common_bzl_library.patch",
+    "exec_tools_target_settings.patch",
     "host_independent.patch",
     "install_name_tool.patch",
     "lock_extension.patch",
-    "toolchain_decls_once.patch",
 ])
 
 real_source_target(

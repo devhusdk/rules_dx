@@ -306,3 +306,7 @@ consumers get it too. Remove it once a cxx-qt-gen release carries the fix.
 ## gotreesitter (go_repository)
 
 `MODULE.bazel` patches the `com_github_odvcencio_gotreesitter` `go_repository` with `embed.patch`. It is applied to rules_dx's own build and needs nothing from consumers.
+
+## gplint (npm package)
+
+`MODULE.bazel` patches gplint 2.6.2 in `dx_npm_tools` with `lint_files_in_order.patch`, so it lints files one after another in the order dx passes them instead of all at once. The `no-dupe-feature-names` and `no-dupe-scenario-names` rules report the second file that uses a name, and with concurrent parsing that was whichever file finished parsing later, so the reported file changed from run to run (gplint/gplint#1290). It is applied to the gplint that rules_dx runs for consumers too. Remove it once a gplint release lints files in order.

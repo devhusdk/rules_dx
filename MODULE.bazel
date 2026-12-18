@@ -2993,6 +2993,7 @@ npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "dx_npm_tools",
     npmrc = "//:.npmrc",
+    patches = {"gplint": ["//patches/gplint:lint_files_in_order.patch"]},
     pnpm_lock = "//javascript/private/quality:pnpm-lock.yaml",
     verify_node_modules_ignored = "//:.bazelignore",
 )

@@ -2,7 +2,7 @@
 
 load("@rules_perl//perl:defs.bzl", _PerlInfo = "PerlInfo")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
-load("//tools/docs/perl:defs.bzl", "perl_shard_action")
+load("//tools/docs/perl:defs.bzl", "PERL_POD_ATTRS", "perl_shard_action")
 
 _PERL_TOOLCHAIN = "@rules_perl//perl:exec_toolchain_type"
 
@@ -36,7 +36,7 @@ real_perl_docs_aspect = aspect(
             default = Label("@dx_prebuilt//dx:perl_extract"),
             executable = True,
         ),
-    },
+    } | PERL_POD_ATTRS,
     fragments = ["cpp"],
     toolchains = [
         config_common.toolchain_type(_PERL_TOOLCHAIN, mandatory = False),

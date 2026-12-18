@@ -35,6 +35,10 @@ alias(
         ":no_pod",
         macos = "@dx_perl_pod//:pod",
     ),
+    visibility = [
+        "//perl:__subpackages__",
+        "//tools/docs/perl:__pkg__",
+    ],
 )
 
 _rules_perl_library(

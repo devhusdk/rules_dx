@@ -1,0 +1,54 @@
+Upstream: none (rules_dx only: cc_deps of an ocaml_module keep its compilation mode, so they share one configuration with the rest of the C graph)
+diff -ru a/build/_lib/apis.bzl b/build/_lib/apis.bzl
+--- a/build/_lib/apis.bzl
++++ b/build/_lib/apis.bzl
+@@ -24,7 +24,6 @@
+      "ocaml_binary_deps_out_transition",
+      "ocaml_module_deps_out_transition",
+ 
+-     "ocaml_module_cc_deps_out_transition",
+      "ocaml_nslib_main_out_transition",
+      "ocaml_nslib_resolver_out_transition",
+      "ocaml_nslib_submodules_out_transition",
+@@ -820,10 +819,8 @@
+ 
+         ################
+         cc_deps = attr.label_list(
+-            doc = "Static (.a) or dynamic (.so, .dylib) libraries. Must by built or imported using Bazel's rules_cc ruleset (thus providing CcInfo output).  CC libraries listed here will be built with compilation_mode set to `opt`.  CC libraries listed in `deps` will be built with the compilation mode in effect for this `ocaml_module` target, usually `fastbuild`.",
++            doc = "Static (.a) or dynamic (.so, .dylib) libraries. Must by built or imported using Bazel's rules_cc ruleset (thus providing CcInfo output).  CC libraries listed here are built with the compilation mode in effect for this `ocaml_module` target.",
+             providers = [CcInfo],
+-            # out transition sets compilation mode to opt
+-            cfg = ocaml_module_cc_deps_out_transition
+         ),
+ 
+         cc_linkage = attr.label_keyed_string_dict(
+diff -ru a/build/_transitions/out_transitions.bzl b/build/_transitions/out_transitions.bzl
+--- a/build/_transitions/out_transitions.bzl
++++ b/build/_transitions/out_transitions.bzl
+@@ -327,26 +327,6 @@
+     ]
+ )
+ 
+-##############################################################
+-# Purpose: set compilation_mode for (external) cc deps
+-def _ocaml_module_cc_deps_out_transition_impl(settings, attr):
+-    return {
+-        "//command_line_option:compilation_mode": "opt",
+-    }
+-
+-################
+-ocaml_module_cc_deps_out_transition = transition(
+-    implementation = _ocaml_module_cc_deps_out_transition_impl,
+-    inputs = [
+-        # "@rules_ocaml//cfg/ns:prefixes",
+-        # "@rules_ocaml//cfg/ns:submodules",
+-    ],
+-    outputs = [
+-        "//command_line_option:compilation_mode",
+-        # "@rules_ocaml//cfg/ns:prefixes",
+-        # "@rules_ocaml//cfg/ns:submodules",
+-    ]
+-)
+ 
+ #####################################################
+ def _ocaml_binary_deps_out_transition_impl(settings, attr):

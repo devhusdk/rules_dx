@@ -1,11 +1,14 @@
+use std::ffi::OsString;
 use std::path::Path;
 
+use dx_error::DxError;
+use dx_path::state::TEST_SUPPORT;
 use dx_process::Scope;
 
 use super::{
     PackageCache, QueryFailure, QueryRunner, ResolveError, ResolvedScope, RuleGraph,
     SelectionContext, classify_generate_scopes, classify_scopes, exclude, owners_in_graph,
-    query::run_query_file, tests_for_owners,
+    query::run_query_file, source_stamp::SourceStamp, tests_for_owners,
 };
 
 #[inline]
@@ -55,23 +58,46 @@ pub fn exclude_test_support(
     workspace: &Path,
     runner: &dyn QueryRunner,
     selection: &SelectionContext,
+    vars: Vec<(OsString, OsString)>,
 ) -> Result<ResolvedScope, ResolveError> {
     let Some(expression) = exclude::test_support_query(&resolved) else {
         return Ok(resolved);
     };
     let label = "testonly support targets";
+    let prepare = |error: DxError| {
+        ResolveError::query(
+            label,
+            QueryFailure::Prepare {
+                detail: error.to_string(),
+            },
+        )
+    };
+    let key = selection
+        .selection_argv("query", &[], &expression)
+        .map_err(prepare)?;
+    let options = selection.filtered_options().map_err(prepare)?;
+    let stamp = SourceStamp::new(
+        workspace,
+        TEST_SUPPORT,
+        &key,
+        selection.startup(),
+        &options,
+        vars,
+    );
+    let recorded = stamp
+        .read()
+        .and_then(|body| String::from_utf8(body).ok())
+        .map(|text| text.lines().map(str::to_owned).collect::<Vec<_>>());
+    if let Some(support) = recorded {
+        resolved.excluded.extend(support);
+        return Ok(resolved);
+    }
     let support = run_query_file(&expression, label, workspace, runner, |file| {
         selection
             .selection_query_file_argv("query", &[], file)
-            .map_err(|error| {
-                ResolveError::query(
-                    label,
-                    QueryFailure::Prepare {
-                        detail: error.to_string(),
-                    },
-                )
-            })
+            .map_err(prepare)
     })?;
+    stamp.write(support.join("\n").as_bytes());
     resolved.excluded.extend(support);
     Ok(resolved)
 }
@@ -166,7 +192,7 @@ mod tests {
     use super::*;
     use crate::resolve::{FakeQuery, NeverQuery, QueryResult};
     use core::cell::RefCell;
-    use dx_test_scratch::write;
+    use dx_test_scratch::{write, write_settled};
     use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout, strings};
     use std::fs;
     use std::io;
@@ -430,8 +456,9 @@ mod tests {
             &strings(&["--override_repository=foo=/x", "--config=ci"]),
             &[],
         );
-        let got =
-            exclude_test_support(resolved, Path::new("/w"), &query, &selection).expect("query");
+        let scratch = support_workspace();
+        let got = exclude_test_support(resolved, scratch.path(), &query, &selection, Vec::new())
+            .expect("query");
         assert_eq!(
             got.excluded,
             strings(&[
@@ -472,8 +499,107 @@ mod tests {
             Path::new("/w"),
             &NeverQuery,
             &SelectionContext::unconfigured(&[]),
+            Vec::new(),
         )
         .expect("no query");
         assert_eq!(got, resolved);
+    }
+
+    fn support_workspace() -> dx_test_scratch::TempDir {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-support-");
+        write_settled(scratch.path(), "MODULE.bazel", "module(name = \"w\")\n").unwrap();
+        write_settled(scratch.path(), "pkg/BUILD.bazel", "").unwrap();
+        scratch
+    }
+
+    fn support(
+        workspace: &Path,
+        query: &FakeQuery,
+        scope: &[&str],
+    ) -> Result<Vec<String>, ResolveError> {
+        exclude_test_support(
+            owners(strings(scope)),
+            workspace,
+            query,
+            &SelectionContext::unconfigured(&[]),
+            Vec::new(),
+        )
+        .map(|resolved| resolved.excluded)
+    }
+
+    #[test]
+    fn unchanged_inputs_reuse_the_support_targets() {
+        let scratch = support_workspace();
+        let query = FakeQuery::new(vec![FakeQuery::ok("//pkg:fixture_bin\n")]);
+        let first = support(scratch.path(), &query, &["//pkg/..."]).expect("query");
+        assert_eq!(first, strings(&["//pkg:fixture_bin"]));
+        let again = support(scratch.path(), &query, &["//pkg/..."]).expect("recorded");
+        assert_eq!(again, first);
+        assert_eq!(query.calls().len(), 1);
+    }
+
+    #[test]
+    fn an_empty_support_set_is_reused() {
+        let scratch = support_workspace();
+        let query = FakeQuery::new(vec![FakeQuery::ok("")]);
+        assert_eq!(
+            support(scratch.path(), &query, &["//pkg/..."]).expect("query"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            support(scratch.path(), &query, &["//pkg/..."]).expect("recorded"),
+            Vec::<String>::new()
+        );
+        assert_eq!(query.calls().len(), 1);
+    }
+
+    #[test]
+    fn an_edit_or_another_scope_queries_bazel_again() {
+        let scratch = support_workspace();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok("//pkg:fixture_bin\n"),
+            FakeQuery::ok("//pkg:fixture_bin\n//pkg:support_lib\n"),
+            FakeQuery::ok("//other:fixture_bin\n"),
+        ]);
+        assert_eq!(
+            support(scratch.path(), &query, &["//pkg/..."]).expect("query"),
+            strings(&["//pkg:fixture_bin"])
+        );
+        write_settled(
+            scratch.path(),
+            "pkg/BUILD.bazel",
+            "sh_binary(name = \"support_lib\")\n",
+        )
+        .unwrap();
+        assert_eq!(
+            support(scratch.path(), &query, &["//pkg/..."]).expect("edited"),
+            strings(&["//pkg:fixture_bin", "//pkg:support_lib"])
+        );
+        assert_eq!(
+            support(scratch.path(), &query, &["//other/..."]).expect("scope"),
+            strings(&["//other:fixture_bin"])
+        );
+        assert_eq!(query.calls().len(), 3);
+    }
+
+    #[test]
+    fn a_failed_query_is_not_reused() {
+        let scratch = support_workspace();
+        let query = FakeQuery::new(vec![
+            FakeQuery::failed("ERROR: no such package"),
+            FakeQuery::ok("//pkg:fixture_bin\n"),
+        ]);
+        assert_eq!(
+            support(scratch.path(), &query, &["//pkg/..."]),
+            Err(ResolveError::QueryFailed {
+                label: "testonly support targets".to_owned(),
+                failure: QueryFailure::exit_for_test(2, "ERROR: no such package"),
+            })
+        );
+        assert_eq!(
+            support(scratch.path(), &query, &["//pkg/..."]).expect("retried"),
+            strings(&["//pkg:fixture_bin"])
+        );
+        assert_eq!(query.calls().len(), 2);
     }
 }

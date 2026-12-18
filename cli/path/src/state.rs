@@ -26,6 +26,7 @@ pub const PROFILE: &str = "profile";
 pub const SYNC_LOCK: &str = "sync.lock";
 pub const SYNC_TARGETS: &str = "sync.targets";
 pub const GENERATE_CLEAN: &str = "generate_clean";
+pub const TEST_SUPPORT: &str = "test_support";
 pub const REMOTE_CACHE_LAST_RUN: &str = "remote_cache_last_run.json";
 pub const DIGEST_STAT_CACHE: &str = "digest_stat_cache";
 pub const INPUT_STAT_CACHE: &str = "input_stat_cache";
@@ -48,7 +49,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_TARGETS,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 18] = [
+pub const CLEAN_ENTRIES: [&str; 19] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -62,6 +63,7 @@ pub const CLEAN_ENTRIES: [&str; 18] = [
     LEASES,
     SYNC_TARGETS,
     GENERATE_CLEAN,
+    TEST_SUPPORT,
     REMOTE_CACHE_LAST_RUN,
     DIGEST_STAT_CACHE,
     INPUT_STAT_CACHE,

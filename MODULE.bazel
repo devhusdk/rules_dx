@@ -1608,6 +1608,7 @@ dx_pins.archive(
         "//patches/rules_ocaml:toolchain_type_alias.patch",
         "//patches/rules_ocaml:dx_providers.patch",
         "//patches/rules_ocaml:manifest_level.patch",
+        "//patches/rules_ocaml:keep_host_platform.patch",
     ],
     pins = "//ocaml:pins.json",
     starlark = "BUILD.bazel",

@@ -10,11 +10,11 @@ EXEC_TOOLCHAIN_TYPE = str(Label("//ocaml:exec_toolchain_type"))
 
 EMITTERS = {
     "sys": struct(
-        exec_compatible_with = [str(Label("//ocaml/private/toolchain/platform/emitter:sys"))],
+        exec_compatible_with = [],
         target_compatible_with = [str(Label("//ocaml/private/toolchain/platform/executor:sys"))],
     ),
     "vm": struct(
-        exec_compatible_with = [str(Label("//ocaml/private/toolchain/platform/emitter:vm"))],
+        exec_compatible_with = [],
         target_compatible_with = [str(Label("//ocaml/private/toolchain/platform/executor:vm"))],
     ),
 }

@@ -116,6 +116,8 @@ pub struct ScriptQuery {
     pub git_calls: RefCell<Vec<Vec<String>>>,
     pub git_outputs: RefCell<Vec<QueryResult>>,
     pub images_outputs: RefCell<Vec<QueryResult>>,
+    pub inert_expressions: RefCell<Vec<String>>,
+    pub inert_outputs: RefCell<Vec<QueryResult>>,
     pub info: RefCell<Option<QueryResult>>,
     pub info_calls: RefCell<Vec<Vec<String>>>,
     pub outputs: RefCell<Vec<QueryResult>>,
@@ -174,6 +176,14 @@ impl ScriptQuery {
             code: Some(0i32),
             stderr: Vec::new(),
             stdout: owners.as_bytes().to_vec(),
+        });
+    }
+
+    pub fn script_inert(&self, stdout: &str) {
+        self.inert_outputs.borrow_mut().push(QueryResult {
+            code: Some(0i32),
+            stderr: Vec::new(),
+            stdout: stdout.as_bytes().to_vec(),
         });
     }
 
@@ -247,6 +257,18 @@ impl QueryRunner for ScriptQuery {
             Some(path) => std::fs::read_to_string(path)?,
             None => argv.last().cloned().unwrap_or_default(),
         };
+        if argv.iter().any(|arg| arg == "--proto:output_rule_attrs=") {
+            self.inert_expressions.borrow_mut().push(expression);
+            let mut outputs = self.inert_outputs.borrow_mut();
+            if outputs.is_empty() {
+                return Ok(QueryResult {
+                    code: Some(0),
+                    stderr: Vec::new(),
+                    stdout: Vec::new(),
+                });
+            }
+            return Ok(outputs.remove(0));
+        }
         if expression.contains("attr(testonly, 1, $s)") {
             self.test_support_expressions.borrow_mut().push(expression);
             let mut outputs = self.test_support_outputs.borrow_mut();
@@ -441,6 +463,8 @@ impl<C: Cli> Harness<C> {
                 git_calls: RefCell::new(Vec::new()),
                 git_outputs: RefCell::new(Vec::new()),
                 images_outputs: RefCell::new(Vec::new()),
+                inert_expressions: RefCell::new(Vec::new()),
+                inert_outputs: RefCell::new(Vec::new()),
                 info: RefCell::new(None),
                 info_calls: RefCell::new(Vec::new()),
                 outputs: RefCell::new(Vec::new()),

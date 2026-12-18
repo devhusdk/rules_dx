@@ -32,6 +32,7 @@ struct Core {
     docs: Vec<DocsFiles>,
     families: Vec<FamilyMarks>,
     family_files: Vec<(String, String)>,
+    inert: InertRules,
     quality: Vec<QualityFiles>,
     scoped: Vec<QualityFiles>,
 }
@@ -73,6 +74,7 @@ impl From<CoreTable> for Core {
             docs: table.docs,
             families,
             family_files,
+            inert: table.inert,
             quality,
             scoped,
         }
@@ -84,6 +86,7 @@ impl From<CoreTable> for Core {
 struct CoreTable {
     attr_aspects: BTreeMap<String, Vec<String>>,
     docs: Vec<DocsFiles>,
+    inert: InertRules,
     quality: Vec<ManifestQuality>,
 }
 
@@ -128,6 +131,14 @@ pub struct Hub {
     pub sources: Vec<String>,
     pub state: Option<String>,
     pub tag: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct InertRules {
+    pub kinds: BTreeSet<String>,
+    pub rule_files: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Default, Eq, PartialEq)]
@@ -356,6 +367,12 @@ pub fn core_docs() -> &'static [DocsFiles] {
 #[must_use]
 pub fn core_families() -> &'static [FamilyMarks] {
     &shipped_core().families
+}
+
+#[inline]
+#[must_use]
+pub fn core_inert() -> &'static InertRules {
+    &shipped_core().inert
 }
 
 #[inline]

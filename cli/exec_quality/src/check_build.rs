@@ -14,7 +14,9 @@ use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
 };
-use dx_plan::resolve::{QueryRunner, ResolveError, ResolvedScope, ScopedSources, resolve};
+use dx_plan::resolve::{
+    QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve,
+};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -344,6 +346,22 @@ impl SharedBuild {
                 ));
             }
         };
+        let inert_free = match exclude_inert(
+            scope,
+            env.workspace,
+            env.query_runner,
+            &request.bazel_startup_options,
+        ) {
+            Ok(inert_free) => inert_free,
+            Err(error) => {
+                return Err(resolve_failed(
+                    request.common.output,
+                    env.out,
+                    env.err,
+                    &error,
+                ));
+            }
+        };
         let consumer = Some(Consumer {
             extensions: &extensions,
         });
@@ -355,7 +373,7 @@ impl SharedBuild {
         };
         let Ok(plan) = plan_shared_build(
             &commands,
-            &scope,
+            &inert_free,
             &request.bazel_options,
             bep_text,
             &request.bazel_startup_options,

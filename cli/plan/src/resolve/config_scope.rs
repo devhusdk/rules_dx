@@ -224,7 +224,7 @@ impl ScopedSources {
     }
 }
 
-fn names_one_target(scope: &str) -> bool {
+pub(crate) fn names_one_target(scope: &str) -> bool {
     scope.strip_prefix("//").is_some_and(|label| {
         label
             .rsplit_once(':')

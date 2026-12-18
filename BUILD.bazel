@@ -1046,6 +1046,7 @@ filegroup(
         "//tools/ci/fill_pins:module_srcs",
         "//tools/ci/input_validation:module_srcs",
         "//tools/ci/producers:module_srcs",
+        "//tools/ci/without_symlinks:module_srcs",
         "//tools/coverage:module_srcs",
         "//tools/coverage/collect:module_srcs",
         "//tools/coverage/kcov:module_srcs",

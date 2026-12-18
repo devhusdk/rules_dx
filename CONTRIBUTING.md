@@ -86,6 +86,14 @@ gh pr checks <n> --watch
 
 A second run for the same platform, task and scope on one commit replaces the status.
 
+To run Windows hosts without symlinks, add `windows_symlinks=off`:
+
+```text
+/evidence platforms=["windows_x86_64","windows_arm64"] task=test scope=//pkg/... windows_symlinks=off
+```
+
+Every Bazel server in the run then starts with `--nowindows_enable_symlinks` and cannot create a symlink. The status is `evidence/<platform>/<task>/<scope>/windows-symlinks-off`.
+
 ## Refresh the lock
 
 A change to a `MODULE.bazel`, a `.bzl` file, `patches/**`, `.bazelversion`, a `pins.json` or `zig/private/sdk_versions.json` refreshes `MODULE.bazel.lock` in the same pull request. `dx check --apply`, `dx update --apply` and the version bump do it for you:

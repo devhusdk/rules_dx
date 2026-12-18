@@ -205,6 +205,26 @@ mod tests {
     }
 
     #[test]
+    fn windows_symlinks_is_on_or_off() {
+        let with = |symlinks: &str| {
+            check(&[
+                ("DX_SCOPE", "//a:t"),
+                ("DX_TASK", "test"),
+                ("DX_PLATFORMS", OK),
+                ("DX_TEST_TIMEOUT", "600"),
+                ("DX_WINDOWS_SYMLINKS", symlinks),
+            ])
+        };
+        for symlinks in ["", "on", "off"] {
+            let _unused = with(symlinks).unwrap_or_else(|err| panic!("{symlinks:?}: {err}"));
+        }
+        assert_eq!(
+            with("OFF").unwrap_err(),
+            "windows_symlinks must be on or off, got 'OFF'"
+        );
+    }
+
+    #[test]
     fn accepts_spaced_platform_lists() {
         for platforms in [
             r#"["linux_x86_64", "windows_arm64"]"#,

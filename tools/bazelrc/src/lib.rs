@@ -59,7 +59,7 @@ const PYTHON_FLAGS: [Flag; 1] = [(
     "Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.",
 )];
 
-const MODULE_FLAGS: [Flag; 2] = [
+const MODULE_FLAGS: [Flag; 3] = [
     (
         "common --check_direct_dependencies=error",
         "Fail when MODULE.bazel asks for an older version of a dependency than the build resolves.",
@@ -67,6 +67,10 @@ const MODULE_FLAGS: [Flag; 2] = [
     (
         "common --incompatible_exclude_starlark_flags_from_exec_config",
         "Keep target-only Starlark settings out of the exec configuration.",
+    ),
+    (
+        "common --experimental_exclude_xcode_from_exec_config",
+        "Keep the target's Xcode version and Xcode config out of the exec configuration.",
     ),
 ];
 

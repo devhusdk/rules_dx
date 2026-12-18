@@ -21,6 +21,9 @@ common --check_direct_dependencies=error
 # Keep target-only Starlark settings out of the exec configuration.
 common --incompatible_exclude_starlark_flags_from_exec_config
 
+# Keep the target's Xcode version and Xcode config out of the exec configuration.
+common --experimental_exclude_xcode_from_exec_config
+
 # Resolve the toolchains rules_dx registers for shared toolchain types.
 common --@rules_dx//config:toolchains=true
 

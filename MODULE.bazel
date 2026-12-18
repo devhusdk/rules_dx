@@ -21,7 +21,6 @@ single_version_override(
         "//patches/rules_rs:miri_proc_macro_exec.patch",
         "//patches/rules_rs:crate_exports_macros.patch",
         "//patches/rules_rs:crate_env_export.patch",
-        "//patches/rules_rs:toolchain_decls_once.patch",
         "//patches/rules_rs:uefi_target_constraint.patch",
         "//patches/rules_rs:bootstrap_toolchain_type.patch",
         "//patches/rules_rs:preview_tools_link_rustc_lib.patch",
@@ -202,7 +201,6 @@ single_version_override(
     patches = [
         "//patches/rules_foreign_cc:cmake_4_1_to_4_5.patch",
         "//patches/rules_foreign_cc:deterministic_ar.patch",
-        "//patches/rules_foreign_cc:toolchain_decls_once.patch",
     ],
     version = "0.17.0",
 )
@@ -313,7 +311,7 @@ single_version_override(
         "//patches/rules_python:lock_extension.patch",
         "//patches/rules_python:host_independent.patch",
         "//patches/rules_python:cc_common_bzl_library.patch",
-        "//patches/rules_python:toolchain_decls_once.patch",
+        "//patches/rules_python:exec_tools_target_settings.patch",
     ],
     version = "2.5.1",
 )
@@ -350,7 +348,6 @@ single_version_override(
     patches = [
         "//patches/rules_go:root_sdk_toolchains.patch",
         "//patches/rules_go:default_sdk_version.patch",
-        "//patches/rules_go:toolchain_decls_once.patch",
         "//patches/rules_go:tool_nogo_bootstrap.patch",
         "//patches/rules_go:pure_attribute_target_scope.patch",
     ],
@@ -586,7 +583,6 @@ single_version_override(
     patches = [
         "//patches/rules_java:toolchains_gate.patch",
         "//patches/rules_java:cc_common_bzl_library.patch",
-        "//patches/rules_java:toolchain_decls_once.patch",
     ],
     version = "10.0.0",
 )
@@ -681,7 +677,6 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/bazel_lib:windows_shell_runfiles.patch",
-        "//patches/bazel_lib:toolchain_decls_once.patch",
     ],
     version = "3.9.0",
 )
@@ -2446,10 +2441,6 @@ use_repo(julia_pkg, "dx_julia_coverage", "dx_julia_docs", "dx_julia_format", "dx
 
 single_version_override(
     module_name = "rules_perl",
-    patch_strip = 1,
-    patches = [
-        "//patches/rules_perl_bcr:toolchain_decls_once.patch",
-    ],
     version = "2.1.0",
 )
 
@@ -2742,7 +2733,6 @@ single_version_override(
         "//patches/rules_oci:image_layout.patch",
         "//patches/rules_oci:windows_wrappers.patch",
         "//patches/rules_oci:windows_shell_runfiles.patch",
-        "//patches/rules_oci:toolchain_decls_once.patch",
     ],
     version = "2.3.5",
 )
@@ -2755,32 +2745,15 @@ single_version_override(
     patches = [
         "//patches/aspect_bazel_lib:shadowed_toolchains.patch",
         "//patches/aspect_bazel_lib:windows_shell_runfiles.patch",
-        "//patches/aspect_bazel_lib:toolchain_decls_once.patch",
     ],
     version = "2.22.5",
 )
 
 # floor: equals tested
 bazel_dep(name = "jq.bzl", version = "0.4.0")
-single_version_override(
-    module_name = "jq.bzl",
-    patch_strip = 1,
-    patches = [
-        "//patches/jq:toolchain_decls_once.patch",
-    ],
-    version = "0.4.0",
-)
 
 # floor: equals tested; 0.3.5 keeps the yq binaries in the repository contents cache
 bazel_dep(name = "yq.bzl", version = "0.3.5")
-single_version_override(
-    module_name = "yq.bzl",
-    patch_strip = 1,
-    patches = [
-        "//patches/yq:toolchain_decls_once.patch",
-    ],
-    version = "0.3.5",
-)
 
 aspect_bazel_lib_toolchains = use_extension("@aspect_bazel_lib//lib:extensions.bzl", "toolchains")
 use_repo(
@@ -2896,7 +2869,6 @@ archive_override(
         "//patches/rules_py:hub_unknown_dep_group.patch",
         "//patches/rules_py:bazel_placeholders.patch",
         "//patches/rules_py:no_build_package.patch",
-        "//patches/rules_py:toolchain_decls_once.patch",
         "//patches/rules_py:build_toolchains_dep_group.patch",
     ],
     strip_prefix = "rules_py-319cf6e3a868568f4947f18afee9ea1a8a51c70c",
@@ -2942,14 +2914,6 @@ single_version_override(
 
 # floor: equals tested
 bazel_dep(name = "rules_nodejs", version = "6.7.7")
-single_version_override(
-    module_name = "rules_nodejs",
-    patch_strip = 1,
-    patches = [
-        "//patches/rules_nodejs:toolchain_decls_once.patch",
-    ],
-    version = "6.7.7",
-)
 
 node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
 use_repo(

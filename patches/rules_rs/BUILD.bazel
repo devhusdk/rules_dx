@@ -13,7 +13,6 @@ exports_files([
     "wasm_bindgen_ring_clang_cl.patch",
     "wildcard_crate_annotation.patch",
     "workspace_member_outside_root.patch",
-    "toolchain_decls_once.patch",
     "uefi_target_constraint.patch",
     "bootstrap_toolchain_type.patch",
     "preview_tools_link_rustc_lib.patch",

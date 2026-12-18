@@ -4,7 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "shadowed_toolchains.patch",
     "windows_shell_runfiles.patch",
-    "toolchain_decls_once.patch",
 ])
 
 real_source_target(

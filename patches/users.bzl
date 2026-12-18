@@ -19,7 +19,6 @@ USER_MODULES = {
     "gazelle": "gazelle",
     "gcc_toolchain": "gcc_toolchain",
     "grpc": "grpc",
-    "jq.bzl": "jq",
     "llvm": "llvm",
     "protobuf": "protobuf",
     "rules_android": "rules_android",
@@ -33,9 +32,7 @@ USER_MODULES = {
     "rules_jvm_external": "rules_jvm_external",
     "rules_kotlin": "rules_kotlin",
     "rules_m4": "rules_m4",
-    "rules_nodejs": "rules_nodejs",
     "rules_oci": "rules_oci",
-    "rules_perl": "rules_perl_bcr",
     "rules_py": "rules_py",
     "rules_python": "rules_python",
     "rules_rs": "rules_rs",
@@ -43,7 +40,6 @@ USER_MODULES = {
     "rules_swift": "rules_swift",
     "windows_support": "windows_support",
     "with_cfg.bzl": "with_cfg",
-    "yq.bzl": "yq",
 }
 
 ROOT_ONLY_PATCHES = {
@@ -66,7 +62,6 @@ ROOT_ONLY_PATCHES = {
         "hub_unknown_dep_group.patch",
         "no_build_package.patch",
         "pinned_pbs_index.patch",
-        "toolchain_decls_once.patch",
         "unmerged_extras.patch",
     ],
     "windows_support": [

@@ -18,7 +18,6 @@ SHIPPED = json.decode("""[
       "rules_rs/miri_proc_macro_exec.patch",
       "rules_rs/crate_exports_macros.patch",
       "rules_rs/crate_env_export.patch",
-      "rules_rs/toolchain_decls_once.patch",
       "rules_rs/uefi_target_constraint.patch",
       "rules_rs/bootstrap_toolchain_type.patch",
       "rules_rs/preview_tools_link_rustc_lib.patch",
@@ -108,8 +107,7 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_foreign_cc/cmake_4_1_to_4_5.patch",
-      "rules_foreign_cc/deterministic_ar.patch",
-      "rules_foreign_cc/toolchain_decls_once.patch"
+      "rules_foreign_cc/deterministic_ar.patch"
     ],
     "version": "0.17.0"
   },
@@ -132,7 +130,7 @@ SHIPPED = json.decode("""[
       "rules_python/lock_extension.patch",
       "rules_python/host_independent.patch",
       "rules_python/cc_common_bzl_library.patch",
-      "rules_python/toolchain_decls_once.patch"
+      "rules_python/exec_tools_target_settings.patch"
     ],
     "version": "2.5.1"
   },
@@ -161,7 +159,6 @@ SHIPPED = json.decode("""[
     "patches": [
       "rules_go/root_sdk_toolchains.patch",
       "rules_go/default_sdk_version.patch",
-      "rules_go/toolchain_decls_once.patch",
       "rules_go/tool_nogo_bootstrap.patch",
       "rules_go/pure_attribute_target_scope.patch"
     ],
@@ -236,8 +233,7 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_java/toolchains_gate.patch",
-      "rules_java/cc_common_bzl_library.patch",
-      "rules_java/toolchain_decls_once.patch"
+      "rules_java/cc_common_bzl_library.patch"
     ],
     "version": "10.0.0"
   },
@@ -270,8 +266,7 @@ SHIPPED = json.decode("""[
     "name": "bazel_lib",
     "patch_strip": 1,
     "patches": [
-      "bazel_lib/windows_shell_runfiles.patch",
-      "bazel_lib/toolchain_decls_once.patch"
+      "bazel_lib/windows_shell_runfiles.patch"
     ],
     "version": "3.9.0"
   },
@@ -320,23 +315,13 @@ SHIPPED = json.decode("""[
     "version": "0.4.0"
   },
   {
-    "name": "rules_perl",
-    "opt_in": true,
-    "patch_strip": 1,
-    "patches": [
-      "rules_perl_bcr/toolchain_decls_once.patch"
-    ],
-    "version": "2.1.0"
-  },
-  {
     "name": "rules_oci",
     "patch_strip": 1,
     "patches": [
       "rules_oci/image_index_blob.patch",
       "rules_oci/image_layout.patch",
       "rules_oci/windows_wrappers.patch",
-      "rules_oci/windows_shell_runfiles.patch",
-      "rules_oci/toolchain_decls_once.patch"
+      "rules_oci/windows_shell_runfiles.patch"
     ],
     "version": "2.3.5"
   },
@@ -345,26 +330,9 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "aspect_bazel_lib/shadowed_toolchains.patch",
-      "aspect_bazel_lib/windows_shell_runfiles.patch",
-      "aspect_bazel_lib/toolchain_decls_once.patch"
+      "aspect_bazel_lib/windows_shell_runfiles.patch"
     ],
     "version": "2.22.5"
-  },
-  {
-    "name": "jq.bzl",
-    "patch_strip": 1,
-    "patches": [
-      "jq/toolchain_decls_once.patch"
-    ],
-    "version": "0.4.0"
-  },
-  {
-    "name": "yq.bzl",
-    "patch_strip": 1,
-    "patches": [
-      "yq/toolchain_decls_once.patch"
-    ],
-    "version": "0.3.5"
   },
   {
     "name": "aspect_rules_js",
@@ -395,14 +363,6 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [],
     "version": "0.5.1"
-  },
-  {
-    "name": "rules_nodejs",
-    "patch_strip": 1,
-    "patches": [
-      "rules_nodejs/toolchain_decls_once.patch"
-    ],
-    "version": "6.7.7"
   },
   {
     "name": "rules_py",

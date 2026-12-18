@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "default_sdk_version.patch",
+    "pure_attr_exec_config.patch",
     "root_sdk_toolchains.patch",
     "tool_nogo_bootstrap.patch",
     "toolchain_decls_once.patch",

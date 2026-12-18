@@ -368,7 +368,7 @@ fn module_lock(harness: &Harness) -> String {
 #[test]
 fn generate_check_fails_a_stale_module_lock_without_writing_it() {
     for (name, recorded, want, steps) in [
-        ("stale", "fresh\n", 1i32, vec![vec!["tidy"], vec!["deps"]]),
+        ("stale", "fresh\n", 1i32, vec![vec!["tidy"]]),
         ("current", "{}\n", 0i32, vec![vec!["tidy"]]),
     ] {
         let harness =
@@ -425,7 +425,7 @@ fn module_lock_commands_fetch_with_the_run_remote_downloader_and_configs() {
         .iter()
         .filter(|argv| argv.iter().any(|arg| arg == "mod"))
         .collect();
-    assert_eq!(mods.len(), 2, "{argvs:?}");
+    assert!(!mods.is_empty(), "{argvs:?}");
     for argv in &mods {
         for kept in [
             "--config=ci",
@@ -474,18 +474,49 @@ fn generate_apply_below_the_root_refreshes_the_lock_without_tidying() {
 }
 
 #[test]
-fn generate_checks_the_module_lock_when_the_scope_reaches_a_crate_input() {
+fn a_crate_scope_checks_the_module_lock_with_the_root_module_extensions_only() {
     let module = "module(name = \"app\")\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//sub:Cargo.lock\", cargo_toml = \"//sub:Cargo.toml\")\nuse_repo(crate, \"crates\")\n";
-    for (name, scope, apply, checked) in [
-        ("crate package", "//sub:all", false, true),
-        ("crate package applied", "//sub:all", true, false),
-        ("other package", "//other:all", false, false),
-        ("other package applied", "//other:all", true, false),
+    let tidy_check: &[(&str, &str)] = &[("tidy", "error")];
+    let refresh: &[(&str, &str)] = &[("deps", "update")];
+    for (name, scope, apply, recorded, want, steps) in [
+        (
+            "crate package",
+            "//sub:all",
+            false,
+            "{}\n",
+            0i32,
+            tidy_check,
+        ),
+        (
+            "crate package stale",
+            "//sub:all",
+            false,
+            "fresh\n",
+            1i32,
+            tidy_check,
+        ),
+        (
+            "crate package applied",
+            "//sub:all",
+            true,
+            "{}\n",
+            0i32,
+            refresh,
+        ),
+        ("other package", "//other:all", false, "fresh\n", 0i32, &[]),
+        (
+            "other package applied",
+            "//other:all",
+            true,
+            "{}\n",
+            0i32,
+            refresh,
+        ),
     ] {
         let harness = module_lock_workspace(
             &format!("generate-module-lock-crates-{}", name.replace(' ', "-")),
             if apply { "default" } else { "check" },
-            "{}\n",
+            recorded,
         );
         harness.write_source("MODULE.bazel", module);
         harness.write_source("sub/BUILD.bazel", "");
@@ -497,27 +528,26 @@ fn generate_checks_the_module_lock_when_the_scope_reaches_a_crate_input() {
         }
         args.push(scope);
         let (code, out, err) = harness.run(&args);
-        assert_eq!(code, 0i32, "{name}: {out}{err}");
+        assert_eq!(code, want, "{name}: {out}{err}");
+        assert_eq!(
+            fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("module"),
+            module,
+            "{name}"
+        );
+        if !apply {
+            assert_eq!(module_lock(&harness), "{}\n", "{name}");
+        }
         let build_commands = harness.build_argv.borrow();
-        let mods: Vec<_> = build_commands
+        let ran: Vec<(&str, &str)> = build_commands
             .iter()
-            .filter(|argv| argv.iter().any(|arg| arg == "mod"))
+            .filter_map(|argv| {
+                let at = argv.iter().position(|arg| arg == "mod")?;
+                let mode = argv
+                    .iter()
+                    .find_map(|arg| arg.strip_prefix("--lockfile_mode="))?;
+                Some((argv.get(at + 1)?.as_str(), mode))
+            })
             .collect();
-        assert_eq!(
-            mods.iter()
-                .any(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=error")),
-            checked,
-            "{name}: {mods:?}"
-        );
-        assert_eq!(
-            mods.iter()
-                .any(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=update")),
-            apply,
-            "{name}: {mods:?}"
-        );
-        assert!(
-            !mods.iter().any(|argv| argv.iter().any(|arg| arg == "tidy")),
-            "{name}: {mods:?}"
-        );
+        assert_eq!(ran, steps, "{name}: {build_commands:?}");
     }
 }

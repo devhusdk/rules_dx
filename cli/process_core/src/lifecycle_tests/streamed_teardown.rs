@@ -164,6 +164,7 @@ fn streamed_stop_during_drain_cleans_up_the_owned_descendant() {
     let scratch = dx_test_scratch::tempdir("dx-stream-drain");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let (main_lock, main_marker) = lock_and_marker(scratch.path(), "main");
+    let main_gate = scratch.path().join("main.gate");
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
@@ -172,6 +173,8 @@ fn streamed_stop_during_drain_cleans_up_the_owned_descendant() {
             "--descendant-sleep-ms=30000",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
+            "--sleep-ms=30000",
+            &format!("--gate={}", main_gate.display()),
             &format!("--alive-lock={}", main_lock.display()),
             &format!("--marker={}", main_marker.display()),
         ]),
@@ -182,7 +185,7 @@ fn streamed_stop_during_drain_cleans_up_the_owned_descendant() {
         drain: Duration::from_secs(3600),
         ..STREAM_BUDGET
     };
-    let stop = stop_once_exited(&main_lock, &main_marker, 2);
+    let stop = stop_once_exited(&lock, &main_gate, &main_lock, &main_marker, 2);
     assert_eq!(
         run_streamed(spec, budget, &stop).expect("stop is an outcome"),
         StreamOutcome::Cancelled { signal: 2i32 }
@@ -196,6 +199,7 @@ fn streamed_terminal_stop_during_drain_returns_without_waiting() {
     let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let (main_lock, main_marker) = lock_and_marker(scratch.path(), "main");
+    let main_gate = scratch.path().join("main.gate");
     let gate = scratch.path().join("descendant.gate");
     let sink = Sink::default();
     let spec = streamed(
@@ -206,6 +210,8 @@ fn streamed_terminal_stop_during_drain_returns_without_waiting() {
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
             &format!("--descendant-gate={}", gate.display()),
+            "--sleep-ms=30000",
+            &format!("--gate={}", main_gate.display()),
             &format!("--alive-lock={}", main_lock.display()),
             &format!("--marker={}", main_marker.display()),
         ]),
@@ -216,7 +222,7 @@ fn streamed_terminal_stop_during_drain_returns_without_waiting() {
         drain: Duration::from_secs(3600),
         ..STREAM_BUDGET
     };
-    let stop = stop_once_exited(&main_lock, &main_marker, 2);
+    let stop = stop_once_exited(&lock, &main_gate, &main_lock, &main_marker, 2);
     let outcome = run_streamed(spec, budget, &stop).expect("stop is an outcome");
     let descendant_running = dx_testing::alive_lock_held(&lock) && !marker.exists();
     fs::write(&gate, b"").expect("open the descendant gate");

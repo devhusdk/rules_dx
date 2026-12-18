@@ -4,9 +4,11 @@ use crate::lifecycle::{
 };
 use alloc::fmt;
 use alloc::sync::Arc;
+use core::cell::Cell;
 use core::time::Duration;
 use dx_testing::assert_alive_lock_released as assert_released;
 use std::ffi::OsString;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -177,10 +179,24 @@ pub(super) fn withdraw_when_armed(lock: &Path) -> impl Fn() -> bool {
 }
 
 pub(super) fn stop_once_exited(
+    armed: &Path,
+    gate: &Path,
     lock: &Path,
     marker: &Path,
     signal: i32,
 ) -> impl Fn() -> Option<i32> {
+    let (owned_armed, owned_gate) = (armed.to_path_buf(), gate.to_path_buf());
     let (owned_lock, owned_marker) = (lock.to_path_buf(), marker.to_path_buf());
-    move || (owned_marker.exists() && !dx_testing::alive_lock_held(&owned_lock)).then_some(signal)
+    let opened = Cell::new(false);
+    move || {
+        if opened.get() {
+            return (owned_marker.exists() && !dx_testing::alive_lock_held(&owned_lock))
+                .then_some(signal);
+        }
+        if owned_armed.exists() {
+            fs::write(&owned_gate, b"").expect("open the main gate");
+            opened.set(true);
+        }
+        None
+    }
 }

@@ -562,6 +562,41 @@ fn a_scope_owns_the_sources_its_rules_take_outside_data() {
             "//fixture:suite",
             Node::Rule("test_suite", strings(&["//fixture:lib"])),
         ),
+        (
+            "//fixture:forwarded",
+            Node::Attributed(
+                "rust_test",
+                vec![("crate", "LABEL", strings(&["//fixture:lib"]))],
+            ),
+        ),
+        (
+            "//fixture:hinted",
+            Node::Attributed(
+                "rust_test",
+                vec![
+                    list("srcs", &["//fixture:main.rs"]),
+                    list("aspect_hints", &["//config:policy"]),
+                ],
+            ),
+        ),
+        (
+            "//config:policy",
+            Node::Attributed(
+                "dx_tool_config",
+                vec![list("srcs", &["//config:policy.toml"])],
+            ),
+        ),
+        (
+            "//far:test",
+            Node::Attributed(
+                "rust_test",
+                vec![("crate", "LABEL", strings(&["//broken:lib"]))],
+            ),
+        ),
+        (
+            "//broken:lib",
+            Node::Rule("rust_library", strings(&["//broken:lib.rs"])),
+        ),
         ("//app:empty", Node::Rule("test_suite", Vec::new())),
     ] {
         drop(graph.nodes.borrow_mut().insert(name.to_owned(), node));
@@ -573,6 +608,8 @@ fn a_scope_owns_the_sources_its_rules_take_outside_data() {
         "//fixture:testdata/a.jl",
         "//fixture:testdata/b.cc",
         "//fixture:testdata/c.zig",
+        "//config:policy.toml",
+        "//broken:lib.rs",
     ] {
         drop(
             graph
@@ -581,6 +618,7 @@ fn a_scope_owns_the_sources_its_rules_take_outside_data() {
                 .insert(source.to_owned(), Node::Source),
         );
     }
+    let _broken = graph.broken.borrow_mut().insert("//broken:lib".to_owned());
     let files = |paths: &[&str]| Some(strings(paths));
     for (scopes, owned) in [
         (
@@ -616,12 +654,23 @@ fn a_scope_owns_the_sources_its_rules_take_outside_data() {
         (
             vec!["//fixture/..."],
             files(&[
+                "config/policy.toml",
                 "fixture/lib.rs",
                 "fixture/main.rs",
                 "fixture/testdata/b.cc",
                 "fixture/util.rs",
             ]),
         ),
+        (
+            vec!["//fixture:forwarded"],
+            files(&["fixture/lib.rs", "fixture/util.rs"]),
+        ),
+        (
+            vec!["//fixture:hinted"],
+            files(&["config/policy.toml", "fixture/main.rs"]),
+        ),
+        (vec!["//far:test"], None),
+        (vec!["//broken:lib", "//app:gen"], None),
         (vec!["//app:empty"], None),
         (vec!["//..."], None),
     ] {

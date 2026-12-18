@@ -366,7 +366,7 @@ fn expansions(
     loop {
         let pending: Vec<String> = graph
             .iter()
-            .flat_map(Records::expanded)
+            .flat_map(|records| records.expanded().chain(records.edges.values().flatten()))
             .filter(|label| {
                 !asked.contains(*label) && !graph.iter().any(|records| records.contains(label))
             })
@@ -455,6 +455,9 @@ fn owned_of(
             }
         }
     }
+    for edge in records.edges.get(name).into_iter().flatten() {
+        owned.extend(owned_of(edge, known, sources, seen)?);
+    }
     Some(owned)
 }
 
@@ -493,6 +496,7 @@ fn is_local(label: &str) -> bool {
 struct Records {
     classes: BTreeMap<String, String>,
     data_only: BTreeMap<String, BTreeSet<String>>,
+    edges: BTreeMap<String, BTreeSet<String>>,
     forwarding: BTreeSet<String>,
     names: BTreeSet<String>,
     opaque: BTreeSet<String>,
@@ -572,6 +576,16 @@ fn data_only(attributes: &[Attribute]) -> BTreeSet<String> {
         .collect()
 }
 
+fn followed(attributes: &[Attribute]) -> BTreeSet<String> {
+    attributes
+        .iter()
+        .filter(|attribute| dx_families::core_attr_aspects().contains(&attribute.name))
+        .flat_map(Attribute::strings)
+        .filter(|label| is_local(label))
+        .map(str::to_owned)
+        .collect()
+}
+
 impl Records {
     fn parse(stdout: &[u8]) -> Result<Self, ResolveError> {
         let malformed =
@@ -595,6 +609,10 @@ impl Records {
                 let data = data_only(&rule.attribute);
                 if !data.is_empty() {
                     drop(records.data_only.insert(rule.name.clone(), data));
+                }
+                let edges = followed(&rule.attribute);
+                if !edges.is_empty() {
+                    drop(records.edges.insert(rule.name.clone(), edges));
                 }
                 let local = rule
                     .rule_input

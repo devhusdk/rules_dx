@@ -1,4 +1,12 @@
 {
+  "attr_aspects": {
+    "bundle": [
+      "aspect_hints"
+    ],
+    "follows_crate": [
+      "crate"
+    ]
+  },
   "quality": [
     {
       "bzl": "core/quality:families/core.bzl",

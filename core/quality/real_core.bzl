@@ -2,6 +2,7 @@
 
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
+load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "CAPABILITIES", "QualityPolicyInfo", "family_section_error")
@@ -1033,10 +1034,11 @@ def real_merged_output_groups(groups):
 
 def _workspace_crate(ctx):
     """Returns the in-workspace crate a test rule points at, or None."""
-    crate = getattr(ctx.rule.attr, "crate", None)
-    if type(crate) != "Target" or crate.label.repo_name != "" or OutputGroupInfo not in crate:
-        return None
-    return crate
+    for name in QUALITY_ATTR_ASPECTS["follows_crate"]:
+        crate = getattr(ctx.rule.attr, name, None)
+        if type(crate) == "Target" and crate.label.repo_name == "" and OutputGroupInfo in crate:
+            return crate
+    return None
 
 def real_member(cfg, shards = None, follows_crate = False):
     """Names the shards of one family config a bundle runs; all of them by default."""
@@ -1177,7 +1179,7 @@ def real_make_bundle_aspect(capability, members):
     return aspect(
         implementation = _impl,
         doc = shards[0]["doc"] if len(shards) == 1 else "Bundle of the " + capability + " shards: " + names + ".",
-        attr_aspects = ["aspect_hints", "crate"] if follows_crate else ["aspect_hints"],
+        attr_aspects = QUALITY_ATTR_ASPECTS["bundle"] + (QUALITY_ATTR_ASPECTS["follows_crate"] if follows_crate else []),
         propagation_predicate = _bundle_admits,
         attrs = attrs,
         toolchains = real_merged_toolchains([shard.get("toolchains", []) for shard in shards]),

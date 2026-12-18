@@ -247,6 +247,21 @@ pub(super) fn quality_members_bzl(
         )
         .map_err(|error| error.to_string())?;
     }
+    text.push_str("}\n\nQUALITY_ATTR_ASPECTS = {\n");
+    let groups = core["attr_aspects"]
+        .as_object()
+        .ok_or("core_aspects attr_aspects is not an object of attribute lists")?;
+    for (group, names) in groups {
+        let names = names
+            .as_array()
+            .ok_or_else(|| format!("core_aspects attr_aspects.{group} is not a list"))?;
+        let quoted = names
+            .iter()
+            .map(|name| str_at(name, "attr_aspects attribute").map(|name| format!("\"{name}\"")))
+            .collect::<Result<Vec<String>, String>>()?;
+        writeln!(text, "    \"{group}\": [{}],", quoted.join(", "))
+            .map_err(|error| error.to_string())?;
+    }
     text.push_str("}\n");
     Ok(text)
 }

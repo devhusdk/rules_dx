@@ -1,9 +1,8 @@
 use alloc::collections::BTreeSet;
 use dx_process::SettinglessVerb;
-use std::io;
 use std::path::Path;
 
-use super::rule_graph::{host_fetch_argv, repo_fetch_argv};
+use super::rule_graph::{fetch_missing, launcher_head, unfetched};
 use super::{QueryFailure, QueryResult, QueryRunner, ResolveError, parse_owners};
 use std::io::Write;
 
@@ -70,99 +69,37 @@ pub(crate) fn run_partial_query_file(
     argv.extend(flags.iter().map(|flag| (*flag).to_owned()));
     argv.push(format!("--query_file={}", file.path().display()));
     let mut result = ResolveError::run_partial(runner, &argv, workspace, label)?;
-    let mut fetched = Unfetched::default();
+    let head = launcher_head(&argv).unwrap_or_default();
+    let (mut targets, mut loads) = (BTreeSet::new(), BTreeSet::new());
     loop {
-        let mut wanted = unfetched(&result.stderr);
-        wanted.users.retain(|user| !fetched.users.contains(user));
-        wanted.repos.retain(|repo| !fetched.repos.contains(repo));
-        if wanted.users.is_empty() && wanted.repos.is_empty() {
+        let found = unfetched(workspace, &result.stderr);
+        if found.repos.is_empty() {
             break;
         }
-        if !wanted.users.is_empty() {
-            fetch_for_host(runner, startup_options, workspace, &wanted.users, label)?;
+        let new_targets: Vec<String> = found
+            .users
+            .into_iter()
+            .chain(found.packages)
+            .filter(|target| !targets.contains(target))
+            .collect();
+        let new_loads: BTreeSet<String> = found.loads.difference(&loads).cloned().collect();
+        if new_targets.is_empty() && new_loads.is_empty() {
+            break;
         }
-        if !wanted.repos.is_empty() {
-            let fetch = repo_fetch_argv(
-                dx_process::rc::current().command_head(startup_options, "fetch", &[]),
-                runner.build_options(),
-                &wanted.repos,
-            );
-            run_fetch(runner, &fetch, workspace, label)?;
-        }
-        fetched.users.extend(wanted.users);
-        fetched.repos.extend(wanted.repos);
+        fetch_missing(
+            runner,
+            head,
+            runner.build_options(),
+            workspace,
+            new_targets.iter().map(String::as_str),
+            &new_loads,
+        )
+        .map_err(|error| ResolveError::query(label, QueryFailure::launch(&error)))?;
+        targets.extend(new_targets);
+        loads.extend(new_loads);
         result = ResolveError::run_partial(runner, &argv, workspace, label)?;
     }
     Ok(result)
-}
-
-#[derive(Default)]
-struct Unfetched {
-    repos: BTreeSet<String>,
-    users: BTreeSet<String>,
-}
-
-fn unfetched(stderr: &[u8]) -> Unfetched {
-    let mut found = Unfetched::default();
-    let text = String::from_utf8_lossy(stderr);
-    let lines = text
-        .lines()
-        .filter(|line| line.starts_with("ERROR: ") && line.contains("download is disabled"));
-    for line in lines {
-        if let Some((_, tail)) = line.split_once("referenced by '") {
-            if let Some((user, _)) = tail.split_once('\'') {
-                let _user = found.users.insert(user.to_owned());
-            }
-        } else if let Some((repo, _)) = line
-            .split_once("no such package '@@")
-            .and_then(|(_, tail)| tail.split_once("//"))
-            .filter(|(repo, _)| !repo.is_empty())
-        {
-            let _repo = found.repos.insert(repo.to_owned());
-        }
-    }
-    found
-}
-
-fn fetch_for_host(
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-    workspace: &Path,
-    users: &BTreeSet<String>,
-    label: &str,
-) -> Result<(), ResolveError> {
-    let prepare = |error: io::Error| {
-        ResolveError::query(
-            label,
-            QueryFailure::Prepare {
-                detail: format!("cannot write the fetch target file: {error}"),
-            },
-        )
-    };
-    let mut file = tempfile::NamedTempFile::new().map_err(prepare)?;
-    for user in users {
-        writeln!(file, "{user}").map_err(prepare)?;
-    }
-    let argv = host_fetch_argv(
-        dx_process::rc::current().command_head(startup_options, "fetch", &[]),
-        runner.build_options(),
-        file.path(),
-    );
-    run_fetch(runner, &argv, workspace, label)
-}
-
-fn run_fetch(
-    runner: &dyn QueryRunner,
-    argv: &[String],
-    workspace: &Path,
-    label: &str,
-) -> Result<(), ResolveError> {
-    drop(
-        runner
-            .run_query(argv, workspace)
-            .map_err(|error| ResolveError::query(label, QueryFailure::launch(&error)))?,
-    );
-    Ok(())
 }
 
 fn write_query_file(

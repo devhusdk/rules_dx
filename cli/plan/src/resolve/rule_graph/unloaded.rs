@@ -2,12 +2,23 @@ use alloc::collections::BTreeSet;
 use dx_path::posix;
 use std::path::Path;
 
-pub(crate) fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSet<String>> {
-    let roots: Vec<String> = [Some(workspace.to_path_buf()), workspace.canonicalize().ok()]
+fn roots(workspace: &Path) -> Vec<String> {
+    [Some(workspace.to_path_buf()), workspace.canonicalize().ok()]
         .into_iter()
         .flatten()
         .map(|root| posix(&root))
-        .collect();
+        .collect()
+}
+
+pub(crate) fn names_main_package(workspace: &Path, line: &str) -> bool {
+    matches!(
+        error_package(line, &roots(workspace)),
+        Some(ErrorPackage::Main(_))
+    )
+}
+
+pub(crate) fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSet<String>> {
+    let roots = roots(workspace);
     let text = String::from_utf8_lossy(stderr);
     let mut found = false;
     let mut packages = BTreeSet::new();

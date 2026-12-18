@@ -186,6 +186,19 @@ fn target_lists_share_a_build_and_patterns_only_an_identical_one() {
     assert_eq!(same, Some(everything));
 }
 
+fn scope_query<'query>(
+    workspace: &'query Path,
+    runner: &'query dyn QueryRunner,
+) -> super::ScopeQuery<'query> {
+    super::ScopeQuery {
+        options: &[],
+        runner,
+        startup: &[],
+        vars: Vec::new(),
+        workspace,
+    }
+}
+
 fn memo_workspace() -> dx_test_scratch::TempDir {
     let scratch = dx_test_scratch::tempdir("dx-scope-memo-");
     dx_test_scratch::write(scratch.path(), "MODULE.bazel", "module(name = \"w\")\n").unwrap();
@@ -221,14 +234,17 @@ fn a_memo_computes_the_marks_of_a_scope_once() {
     let root = scratch.path();
     let targets = vec!["//...".to_owned()];
     let mut memo = super::ScopeMemo::default();
-    let first = memo.marks(&targets, &[], root, &NoQueries).expect("first");
+    let first = memo
+        .marks(&targets, &scope_query(root, &NoQueries))
+        .expect("first");
     dx_test_scratch::write(root, "pkg/b.go", "").unwrap();
     assert_eq!(
-        memo.marks(&targets, &[], root, &NoQueries).expect("again"),
+        memo.marks(&targets, &scope_query(root, &NoQueries))
+            .expect("again"),
         first
     );
     let fresh = super::ScopeMemo::default()
-        .marks(&targets, &[], root, &NoQueries)
+        .marks(&targets, &scope_query(root, &NoQueries))
         .expect("fresh");
     assert_ne!(fresh, first);
 }
@@ -309,7 +325,7 @@ fn the_first_marks_lookup_learns_the_scopes_of_every_phase_still_to_run() {
     };
     let queries = RuleQueries::answering(0);
     drop(
-        memo.marks(&phases[0], &[], root, &queries)
+        memo.marks(&phases[0], &scope_query(root, &queries))
             .expect("first phase"),
     );
     assert_eq!(
@@ -317,12 +333,12 @@ fn the_first_marks_lookup_learns_the_scopes_of_every_phase_still_to_run() {
         Some("set(\"//pkg:a\" \"//pkg:b\")")
     );
     let later = memo
-        .marks(&phases[1], &[], root, &NoQueries)
+        .marks(&phases[1], &scope_query(root, &NoQueries))
         .expect("the later phase is answered from the learned scopes");
     let elsewhere = memo_workspace();
     assert_eq!(
         super::ScopeMemo::default()
-            .marks(&phases[1], &[], elsewhere.path(), &queries)
+            .marks(&phases[1], &scope_query(elsewhere.path(), &queries))
             .expect("fresh"),
         later
     );
@@ -335,7 +351,7 @@ fn marks_come_from_the_owned_sources_and_from_the_package_walk_when_the_scope_fa
     dx_test_scratch::write(root, "pkg/a.go", "").unwrap();
     let targets = vec!["//pkg:a".to_owned()];
     for (code, walked) in [(0, false), (3, true)] {
-        let marks = crate::quality_marks(
+        let (marks, settled) = crate::quality_marks(
             &mut ScopedSources::default(),
             &targets,
             &[],
@@ -345,5 +361,68 @@ fn marks_come_from_the_owned_sources_and_from_the_package_walk_when_the_scope_fa
         .expect("marks");
         assert!(marks.contains(".rs"), "{code}: {marks:?}");
         assert_eq!(marks.contains(".go"), walked, "{code}: {marks:?}");
+        assert_eq!(settled, !walked, "{code}");
     }
+}
+
+fn settled_workspace() -> dx_test_scratch::TempDir {
+    let scratch = dx_test_scratch::tempdir("dx-scope-marks-");
+    for (rel, text) in [
+        ("MODULE.bazel", "module(name = \"w\")\n"),
+        ("pkg/BUILD.bazel", ""),
+        ("pkg/a.rs", ""),
+    ] {
+        dx_test_scratch::write_settled(scratch.path(), rel, text).unwrap();
+    }
+    scratch
+}
+
+#[test]
+fn a_fresh_memo_reuses_settled_marks_until_an_input_or_option_changes() {
+    let scratch = settled_workspace();
+    let root = scratch.path();
+    let targets = vec!["//pkg:a".to_owned()];
+    let queries = RuleQueries::answering(0);
+    let first = super::ScopeMemo::default()
+        .marks(&targets, &scope_query(root, &queries))
+        .expect("first");
+    assert_eq!(
+        super::ScopeMemo::default()
+            .marks(&targets, &scope_query(root, &NoQueries))
+            .expect("recorded"),
+        first
+    );
+    let options = vec!["--config=ci".to_owned()];
+    let configured = super::ScopeQuery {
+        options: &options,
+        ..scope_query(root, &NoQueries)
+    };
+    drop(
+        super::ScopeMemo::default()
+            .marks(&targets, &configured)
+            .expect_err("another option asks Bazel"),
+    );
+    dx_test_scratch::write_settled(root, "pkg/BUILD.bazel", "# edit\n").unwrap();
+    drop(
+        super::ScopeMemo::default()
+            .marks(&targets, &scope_query(root, &NoQueries))
+            .expect_err("an edit asks Bazel"),
+    );
+}
+
+#[test]
+fn marks_from_a_partial_query_are_not_reused() {
+    let scratch = settled_workspace();
+    let root = scratch.path();
+    let targets = vec!["//pkg:a".to_owned()];
+    drop(
+        super::ScopeMemo::default()
+            .marks(&targets, &scope_query(root, &RuleQueries::answering(3)))
+            .expect("partial"),
+    );
+    drop(
+        super::ScopeMemo::default()
+            .marks(&targets, &scope_query(root, &NoQueries))
+            .expect_err("a partial result asks Bazel again"),
+    );
 }

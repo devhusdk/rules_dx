@@ -16,7 +16,7 @@ mod results;
 #[cfg(test)]
 #[path = "quality_skip_notes_tests.rs"]
 mod quality_skip_notes_tests;
-use crate::check_build::{ScopeMemo, SharedChecks, SharedRead};
+use crate::check_build::{ScopeMemo, ScopeQuery, SharedChecks, SharedRead};
 use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
 use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings};
 use crate::quality_patch::render_diff_patch;
@@ -489,14 +489,7 @@ fn run_quality_request(
     let looked_up = resolve_owned(request, &env, memo).and_then(|found| {
         let marks = found
             .as_ref()
-            .map(|scope| {
-                memo.marks(
-                    &scope.targets,
-                    &request.bazel_startup_options,
-                    env.workspace,
-                    env.query_runner,
-                )
-            })
+            .map(|scope| memo.marks(&scope.targets, &ScopeQuery::of(request, &env)))
             .transpose()?;
         Ok(found.zip(marks))
     });
@@ -794,7 +787,7 @@ pub(crate) fn quality_marks(
     startup: &[String],
     workspace: &Path,
     runner: &dyn QueryRunner,
-) -> Result<BTreeSet<String>, ResolveError> {
+) -> Result<(BTreeSet<String>, bool), ResolveError> {
     let widened = sources.widen(targets, workspace, runner, startup)?;
     let marks = match &widened.owned_files {
         Some(owned) => dx_adopt::owned_quality_marks(workspace, owned),
@@ -804,7 +797,7 @@ pub(crate) fn quality_marks(
         message: error.to_string(),
     })?;
     marks.extend(widened.rule_kind_marks());
-    Ok(marks)
+    Ok((marks, widened.settled))
 }
 
 pub(crate) fn run_build(

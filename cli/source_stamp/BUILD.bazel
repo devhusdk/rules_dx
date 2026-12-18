@@ -10,6 +10,7 @@ rust_library(
     srcs = [
         "src/git.rs",
         "src/lib.rs",
+        "src/query_memo.rs",
         "src/source_stamp.rs",
         "src/workspace_walk.rs",
     ],

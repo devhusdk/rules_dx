@@ -7,6 +7,7 @@ use super::rule_graph::{
     packages_argv,
 };
 use super::{QueryResult, QueryRunner};
+use dx_source_stamp::QueryMemo;
 
 pub struct LazyGraphQuery<'runner> {
     build_options: Vec<String>,
@@ -63,8 +64,23 @@ impl QueryRunner for LazyGraphQuery<'_> {
     }
 
     #[inline]
+    fn query_memo(&self) -> Option<&QueryMemo> {
+        self.inner.query_memo()
+    }
+
+    #[inline]
     fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_info(argv, cwd)
+    }
+
+    #[inline]
+    fn run_memoized(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        if is_main_graph_query(argv) || is_graph_query(argv) {
+            return self.run_query(argv, cwd);
+        }
+        let result = self.inner.run_memoized(argv, cwd)?;
+        self.modules.keep(argv, cwd, &result);
+        Ok(result)
     }
 
     #[inline]

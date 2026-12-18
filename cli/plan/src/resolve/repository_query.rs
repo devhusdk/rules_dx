@@ -6,6 +6,7 @@ use super::selection::fetch_options;
 use super::{CachedInfo, LazyGraphQuery, QueryResult, QueryRunner};
 use crate::args::BuildMode;
 use crate::plan;
+use dx_source_stamp::QueryMemo;
 
 const REPOSITORY_VERBS: [&str; 4] = ["query", "cquery", "aquery", "mod"];
 
@@ -63,6 +64,17 @@ impl QueryRunner for RepositoryOptionsQuery<'_> {
     fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_info(argv, cwd)
     }
+
+    #[inline]
+    fn query_memo(&self) -> Option<&QueryMemo> {
+        self.inner.query_memo()
+    }
+
+    #[inline]
+    fn run_memoized(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.inner.run_memoized(&self.argv(argv), cwd)
+    }
+
     #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_query(&self.argv(argv), cwd)

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::config_scope::names_one_target;
 use super::exclude::query_wildcards_and_named;
 use super::query::run_partial_query_file;
-use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope};
+use super::{Memoized, QueryFailure, QueryRunner, ResolveError, ResolvedScope};
 
 const LABEL: &str = "inert targets";
 
@@ -75,7 +75,7 @@ pub fn exclude_inert(
         &FLAGS,
         LABEL,
         workspace,
-        runner,
+        &Memoized(runner),
         startup_options,
     )?;
     let rules_dx_root = dx_adopt::is_rules_dx_root(workspace);

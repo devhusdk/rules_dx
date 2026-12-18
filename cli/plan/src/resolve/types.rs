@@ -156,6 +156,7 @@ use std::path::{Path, PathBuf};
 use crate::disk;
 use crate::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_process::Scope;
+use dx_source_stamp::QueryMemo;
 
 const EXCERPT_LINES: usize = 20;
 const EXCERPT_BYTES: usize = 4096;
@@ -191,7 +192,17 @@ pub trait QueryRunner {
     }
 
     #[inline]
+    fn query_memo(&self) -> Option<&QueryMemo> {
+        None
+    }
+
+    #[inline]
     fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.run_query(argv, cwd)
+    }
+
+    #[inline]
+    fn run_memoized(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.run_query(argv, cwd)
     }
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult>;

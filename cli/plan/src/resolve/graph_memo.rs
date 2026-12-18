@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use super::rule_graph::{is_graph_query, is_main_graph_query};
 use super::types::KEEP_GOING_PARTIAL;
 use super::{QueryResult, QueryRunner};
+use dx_source_stamp::QueryMemo;
 
 const FETCH: &str = "fetch";
 
@@ -26,6 +27,9 @@ impl<'a> MemoizedGraphQuery<'a> {
     #[inline]
     pub fn invalidate(&self) {
         self.cache.borrow_mut().clear();
+        if let Some(memo) = self.inner.query_memo() {
+            memo.restamp();
+        }
     }
 
     #[inline]
@@ -64,11 +68,32 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
     }
 
     #[inline]
+    fn query_memo(&self) -> Option<&QueryMemo> {
+        self.inner.query_memo()
+    }
+
+    #[inline]
+    fn run_memoized(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.cached(argv, cwd, || self.inner.run_memoized(argv, cwd))
+    }
+
+    #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.cached(argv, cwd, || self.inner.run_query(argv, cwd))
+    }
+}
+
+impl MemoizedGraphQuery<'_> {
+    fn cached(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        run: impl Fn() -> io::Result<QueryResult>,
+    ) -> io::Result<QueryResult> {
         let Some(wanted) = cache_key(argv) else {
-            let result = self.inner.run_query(argv, cwd);
+            let result = run();
             if verb(argv) == Some(FETCH) {
-                self.invalidate();
+                self.cache.borrow_mut().clear();
             }
             return result;
         };
@@ -87,7 +112,7 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
         if let Some(result) = hit {
             return Ok(result);
         }
-        let result = self.inner.run_query(argv, cwd)?;
+        let result = run()?;
         if matches!(result.code, Some(0i32 | KEEP_GOING_PARTIAL)) {
             self.cache
                 .borrow_mut()

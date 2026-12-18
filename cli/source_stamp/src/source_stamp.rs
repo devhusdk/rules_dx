@@ -8,111 +8,215 @@ use std::sync::OnceLock;
 use std::time::SystemTime;
 
 use crate::git::common_git_dir;
-use crate::workspace_walk::{Bounds, Head, Walked, head_text, par_map, walk};
+use crate::workspace_walk::{Bounds, Head, Walked, digest_lines, par_map, settings_head, walk};
 use dx_path::state;
-use dx_tree_digest::digest_table;
 use dx_tree_digest::stamp_key::Host;
 
 #[derive(Debug)]
-pub struct SourceStamp {
+pub struct WorkspaceStamp {
     content: OnceLock<Option<String>>,
-    files: Vec<String>,
-    head: String,
-    key: Option<String>,
-    path: PathBuf,
-    racy: bool,
-    stored: Option<Vec<u8>>,
+    stamped: Option<Stamped>,
     workspace: PathBuf,
 }
 
-impl SourceStamp {
+#[derive(Debug)]
+struct Stamped {
+    bounds: Bounds,
+    files: Vec<String>,
+    inputs: String,
+    key: String,
+    racy: bool,
+}
+
+impl Stamped {
+    fn new(workspace: &Path) -> Option<Self> {
+        let (Some(Walked { files, inputs }), Some(bounds)) =
+            (walk(workspace), Bounds::new(workspace))
+        else {
+            return None;
+        };
+        let mut digests = String::new();
+        digest_lines(
+            &mut digests,
+            &state::input_stat_cache_path(workspace),
+            workspace,
+            &inputs,
+        )?;
+        let mut text = digests.clone();
+        let mut racy = false;
+        let stamps = par_map(&files, |rel| bounds.stamp(&workspace.join(rel.as_str())));
+        for (rel, (now, file_racy)) in files.iter().zip(stamps) {
+            racy |= file_racy;
+            writeln!(text, "- {rel} {now}").ok()?;
+        }
+        Some(Self {
+            bounds,
+            files: files.into_iter().filter(|rel| rel != ".git").collect(),
+            inputs: digests,
+            key: dx_digest::sha256_hex(text.as_bytes()),
+            racy,
+        })
+    }
+}
+
+impl WorkspaceStamp {
+    #[inline]
+    #[must_use]
+    pub fn new(workspace: &Path) -> Self {
+        Self {
+            content: OnceLock::new(),
+            stamped: Stamped::new(workspace),
+            workspace: workspace.to_path_buf(),
+        }
+    }
+
     fn content_key(&self) -> Option<&str> {
-        let _key = self.key.as_deref()?;
+        let stamped = self.stamped.as_ref()?;
         self.content
             .get_or_init(|| {
-                let digests = digest_table::digests_cached_in(
+                let mut text = stamped.inputs.clone();
+                digest_lines(
+                    &mut text,
                     &state::stamp_stat_cache_path(&self.workspace),
                     &self.workspace,
-                    &self.files,
+                    &stamped.files,
                 )?;
-                let mut text = self.head.clone();
-                for (rel, digest) in self.files.iter().zip(digests) {
-                    writeln!(text, "{} {rel}", dx_digest::to_hex(&digest)).ok()?;
-                }
                 Some(dx_digest::sha256_hex(text.as_bytes()))
             })
             .as_deref()
     }
 
+    pub(crate) fn keyed(&self, argv: &[String], settings: &Head) -> Option<Keyed<'_>> {
+        let stamped = self.stamped.as_ref()?;
+        let text = format!("{}\n{}", argv.join("\0"), settings.text);
+        Some(Keyed {
+            racy: settings.racy || stamped.racy,
+            request: dx_digest::sha256_hex(text.as_bytes()),
+            stamp: self,
+            stamped,
+        })
+    }
+
+    pub(crate) fn settings(
+        &self,
+        startup: &[String],
+        options: &[String],
+        vars: Vec<(OsString, OsString)>,
+    ) -> Option<Head> {
+        let stamped = self.stamped.as_ref()?;
+        let host = Host::new(vars, env::current_exe().ok());
+        settings_head(&self.workspace, &stamped.bounds, startup, options, &host)
+    }
+
+    pub(crate) fn workspace(&self) -> &Path {
+        &self.workspace
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Keyed<'stamp> {
+    racy: bool,
+    request: String,
+    stamp: &'stamp WorkspaceStamp,
+    stamped: &'stamp Stamped,
+}
+
+impl Keyed<'_> {
+    pub(crate) fn publish(&self, name: &str, body: &[u8]) {
+        let Some(path) = self.shared_path(name) else {
+            return;
+        };
+        let Some(dir) = path.parent() else {
+            return;
+        };
+        let written =
+            fs::create_dir_all(dir).and_then(|()| dx_atomic_fs::write_atomic(&path, body));
+        drop(written);
+        prune(dir, &path);
+    }
+
+    pub(crate) fn read_shared(&self, name: &str) -> Option<Vec<u8>> {
+        let path = self.shared_path(name)?;
+        let body = fs::read(&path).ok()?;
+        drop(
+            fs::File::options()
+                .write(true)
+                .open(&path)
+                .and_then(|file| file.set_modified(SystemTime::now())),
+        );
+        Some(body)
+    }
+
+    pub(crate) fn request(&self) -> &str {
+        &self.request
+    }
+
+    fn shared_path(&self, name: &str) -> Option<PathBuf> {
+        let content = self.stamp.content_key()?;
+        let key = dx_digest::sha256_hex(format!("{}\n{content}", self.request).as_bytes());
+        Some(
+            common_git_dir(&self.stamp.workspace)?
+                .join("dx")
+                .join(name)
+                .join(key),
+        )
+    }
+
+    pub(crate) fn workspace_key(&self) -> &str {
+        &self.stamped.key
+    }
+
+    pub(crate) const fn writable(&self) -> bool {
+        !self.racy
+    }
+}
+
+#[derive(Debug)]
+pub struct SourceStamp<'stamp> {
+    keyed: Option<Keyed<'stamp>>,
+    name: String,
+    path: PathBuf,
+    stored: Option<Vec<u8>>,
+}
+
+impl<'stamp> SourceStamp<'stamp> {
     #[inline]
     #[must_use]
     pub fn new(
-        workspace: &Path,
+        stamp: &'stamp WorkspaceStamp,
         file: &str,
         argv: &[String],
         startup: &[String],
         options: &[String],
         vars: Vec<(OsString, OsString)>,
     ) -> Self {
-        let path = state::local_dir(workspace).join(file);
-        let mut stamp = Self {
-            content: OnceLock::new(),
-            files: Vec::new(),
-            head: String::new(),
-            key: None,
-            path,
-            racy: false,
-            stored: None,
-            workspace: workspace.to_path_buf(),
-        };
-        let (Some(Walked { files, inputs }), Some(bounds)) =
-            (walk(workspace), Bounds::new(workspace))
-        else {
-            return stamp;
-        };
-        let host = Host::new(vars, env::current_exe().ok());
-        let Some(Head {
-            racy: head_racy,
-            mut text,
-        }) = head_text(argv, workspace, &bounds, startup, options, &inputs, &host)
-        else {
-            return stamp;
-        };
-        stamp.racy = head_racy;
-        stamp.head.clone_from(&text);
-        stamp.files = files.iter().filter(|rel| *rel != ".git").cloned().collect();
-        let stamps = par_map(&files, |rel| bounds.stamp(&workspace.join(rel.as_str())));
-        for (rel, (now, racy)) in files.iter().zip(stamps) {
-            stamp.racy |= racy;
-            if writeln!(text, "- {rel} {now}").is_err() {
-                return stamp;
-            }
-        }
-        let key = dx_digest::sha256_hex(text.as_bytes());
-        stamp.stored = fs::read(&stamp.path).ok().and_then(|stored| {
-            stored
-                .strip_prefix(key.as_bytes())?
+        let path = state::local_dir(stamp.workspace()).join(file);
+        let keyed = stamp
+            .settings(startup, options, vars)
+            .and_then(|settings| stamp.keyed(argv, &settings));
+        let stored = keyed.as_ref().and_then(|keyed| {
+            fs::read(&path)
+                .ok()?
+                .strip_prefix(local_key(keyed).as_bytes())?
                 .strip_prefix(b"\n")
                 .map(<[u8]>::to_vec)
         });
-        stamp.key = Some(key);
-        stamp
-    }
-
-    fn publish(&self, body: &[u8]) {
-        let (Some(dir), Some(path)) = (self.shared_dir(), self.shared_path()) else {
-            return;
-        };
-        let written =
-            fs::create_dir_all(&dir).and_then(|()| dx_atomic_fs::write_atomic(&path, body));
-        drop(written);
-        prune(&dir, &path);
+        Self {
+            keyed,
+            name: file.to_owned(),
+            path,
+            stored,
+        }
     }
 
     #[inline]
     #[must_use]
     pub fn read(&self) -> Option<Vec<u8>> {
-        self.stored.clone().or_else(|| self.read_shared())
+        self.stored.clone().or_else(|| {
+            let body = self.keyed.as_ref()?.read_shared(&self.name)?;
+            self.write_local(&body);
+            Some(body)
+        })
     }
 
     #[inline]
@@ -121,43 +225,20 @@ impl SourceStamp {
         self.stored.as_deref()
     }
 
-    fn read_shared(&self) -> Option<Vec<u8>> {
-        let path = self.shared_path()?;
-        let body = fs::read(&path).ok()?;
-        drop(
-            fs::File::options()
-                .write(true)
-                .open(&path)
-                .and_then(|file| file.set_modified(SystemTime::now())),
-        );
-        self.write_local(&body);
-        Some(body)
-    }
-
-    fn shared_dir(&self) -> Option<PathBuf> {
-        let name = self
-            .path
-            .strip_prefix(state::local_dir(&self.workspace))
-            .ok()?;
-        Some(common_git_dir(&self.workspace)?.join("dx").join(name))
-    }
-
-    fn shared_path(&self) -> Option<PathBuf> {
-        Some(self.shared_dir()?.join(self.content_key()?))
-    }
-
     #[inline]
     pub fn write(&self, body: &[u8]) {
         self.write_local(body);
-        self.publish(body);
+        if let Some(keyed) = &self.keyed {
+            keyed.publish(&self.name, body);
+        }
     }
 
     #[inline]
     pub fn write_local(&self, body: &[u8]) {
-        let Some(key) = self.key.as_deref().filter(|_| !self.racy) else {
+        let Some(keyed) = self.keyed.as_ref().filter(|keyed| keyed.writable()) else {
             return;
         };
-        let mut content = format!("{key}\n").into_bytes();
+        let mut content = format!("{}\n", local_key(keyed)).into_bytes();
         content.extend_from_slice(body);
         let written = self
             .path
@@ -166,6 +247,10 @@ impl SourceStamp {
             .and_then(|()| dx_atomic_fs::write_atomic(&self.path, &content));
         drop(written);
     }
+}
+
+fn local_key(keyed: &Keyed<'_>) -> String {
+    dx_digest::sha256_hex(format!("{}\n{}", keyed.request(), keyed.workspace_key()).as_bytes())
 }
 
 fn prune(dir: &Path, keep: &Path) {
@@ -208,8 +293,50 @@ mod tests {
         scratch
     }
 
-    fn stamp(root: &Path) -> SourceStamp {
-        SourceStamp::new(root, "stamp", &strings(&["generate"]), &[], &[], Vec::new())
+    struct Probe {
+        argv: Vec<String>,
+        file: &'static str,
+        stamp: WorkspaceStamp,
+        vars: Vec<(OsString, OsString)>,
+    }
+
+    impl Probe {
+        fn read(&self) -> Option<Vec<u8>> {
+            self.source().read()
+        }
+
+        fn source(&self) -> SourceStamp<'_> {
+            SourceStamp::new(
+                &self.stamp,
+                self.file,
+                &self.argv,
+                &[],
+                &[],
+                self.vars.clone(),
+            )
+        }
+
+        fn write(&self, body: &[u8]) {
+            self.source().write(body);
+        }
+    }
+
+    fn probe(
+        root: &Path,
+        file: &'static str,
+        argv: &[&str],
+        vars: Vec<(OsString, OsString)>,
+    ) -> Probe {
+        Probe {
+            argv: strings(argv),
+            file,
+            stamp: WorkspaceStamp::new(root),
+            vars,
+        }
+    }
+
+    fn stamp(root: &Path) -> Probe {
+        probe(root, "stamp", &["generate"], Vec::new())
     }
 
     fn write_at(root: &Path, rel: &str, text: &str, at: SystemTime) {
@@ -250,7 +377,7 @@ mod tests {
             assert_eq!(stamp(root).read(), None, "{rel} invalidates");
             settled(root);
         }
-        let other = SourceStamp::new(root, "stamp", &strings(&["other"]), &[], &[], Vec::new());
+        let other = probe(root, "stamp", &["other"], Vec::new());
         assert_eq!(other.read(), None, "the request is part of the key");
     }
 
@@ -261,7 +388,7 @@ mod tests {
         let launched = |id: Option<&str>| {
             let mut vars = vec![(OsString::from("BUILD_WORKSPACE_DIRECTORY"), root.into())];
             vars.extend(id.map(|id| (OsString::from("BUILD_ID"), OsString::from(id))));
-            SourceStamp::new(root, "stamp", &strings(&["generate"]), &[], &[], vars)
+            probe(root, "stamp", &["generate"], vars)
         };
         launched(Some("8f0c-1")).write(b"clean\n");
         for id in [Some("a7d2-2"), None] {
@@ -317,21 +444,12 @@ mod tests {
         let source = workspace();
         let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
-        let nested = |root: &Path| {
-            SourceStamp::new(root, "group/one", &strings(&["lint"]), &[], &[], Vec::new())
-        };
+        let nested = |root: &Path| probe(root, "group/one", &["lint"], Vec::new());
         nested(&first).write(b"clean\n");
         assert!(scratch.path().join(".git/dx/group/one").is_dir());
         let second = worktree(scratch.path(), "two", source.path());
         assert_eq!(nested(&second).read().as_deref(), Some(&b"clean\n"[..]));
-        let other = SourceStamp::new(
-            &second,
-            "group/two",
-            &strings(&["lint"]),
-            &[],
-            &[],
-            Vec::new(),
-        );
+        let other = probe(&second, "group/two", &["lint"], Vec::new());
         assert_eq!(other.read(), None);
     }
 
@@ -393,7 +511,7 @@ mod tests {
             fs::remove_dir_all(&second).unwrap();
         }
         let third = worktree(scratch.path(), "three", source.path());
-        let other = SourceStamp::new(&third, "stamp", &strings(&["other"]), &[], &[], Vec::new());
+        let other = probe(&third, "stamp", &["other"], Vec::new());
         assert_eq!(other.read(), None, "the request is part of the key");
     }
 
@@ -472,25 +590,24 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let first = worktree(scratch.path(), "one", source.path());
         settled(&first);
-        let broken = SourceStamp::new(
-            &first,
+        let unwalked = WorkspaceStamp {
+            content: OnceLock::new(),
+            stamped: None,
+            workspace: first,
+        };
+        let unkeyed = SourceStamp::new(
+            &unwalked,
             "stamp",
             &strings(&["generate"]),
             &[],
             &[],
             Vec::new(),
         );
-        let unkeyed = SourceStamp {
-            key: None,
-            content: OnceLock::new(),
-            ..broken
-        };
-        assert_eq!(unkeyed.content_key(), None);
-        assert_eq!(unkeyed.shared_path(), None);
-        assert_eq!(unkeyed.read_shared(), None);
+        assert_eq!(unwalked.content_key(), None);
+        assert_eq!(unkeyed.read(), None);
         let shared = scratch.path().join(".git/dx/stamp");
         let before = fs::read_dir(&shared).unwrap().count();
-        unkeyed.publish(b"clean\n");
+        unkeyed.write(b"clean\n");
         assert_eq!(fs::read_dir(&shared).unwrap().count(), before);
     }
 

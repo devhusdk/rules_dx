@@ -45,6 +45,7 @@ fn is_convenience_link(name: &str, dir: &str) -> bool {
     dir.is_empty() && name.starts_with("bazel-")
 }
 
+#[derive(Debug)]
 pub(super) struct Bounds {
     ignores: Vec<String>,
     workspace: PathBuf,
@@ -240,27 +241,24 @@ pub(super) fn walk(workspace: &Path) -> Option<Walked> {
     Some(Walked { files, inputs })
 }
 
+#[derive(Clone, Debug)]
 pub(super) struct Head {
     pub racy: bool,
     pub text: String,
 }
 
-pub(super) fn head_text(
-    argv: &[String],
+pub(super) fn settings_head(
     workspace: &Path,
     bounds: &Bounds,
     startup: &[String],
     options: &[String],
-    inputs: &[String],
     host: &Host,
 ) -> Option<Head> {
     let environment = stamp_key::environment(workspace, startup, host)?;
     let mut head = Head {
         racy: false,
-        text: format!("{FORMAT}\n{}\nenvironment {environment}\n", argv.join("\0")),
+        text: format!("{FORMAT}\nenvironment {environment}\n"),
     };
-    let cache = state::input_stat_cache_path(workspace);
-    digest_lines(&mut head.text, &cache, workspace, inputs)?;
     let env_get = |name: &str| host.var(name);
     let resolution = dx_process::rc::resolution_paths(
         &env_get,
@@ -296,7 +294,12 @@ pub(super) fn head_text(
     Some(head)
 }
 
-fn digest_lines(text: &mut String, cache: &Path, root: &Path, inputs: &[String]) -> Option<()> {
+pub(super) fn digest_lines(
+    text: &mut String,
+    cache: &Path,
+    root: &Path,
+    inputs: &[String],
+) -> Option<()> {
     let digests = digest_table::digests_cached_in(cache, root, inputs)?;
     for (rel, digest) in inputs.iter().zip(digests) {
         writeln!(text, "{} {rel}", dx_digest::to_hex(&digest)).ok()?;
@@ -408,17 +411,15 @@ mod tests {
         let root = scratch.path();
         let input = |text: &str| {
             write_racy(root, "pkg/BUILD.bazel", text);
-            head_text(
-                &[],
+            let mut lines = String::new();
+            digest_lines(
+                &mut lines,
+                &state::input_stat_cache_path(root),
                 root,
-                &Bounds::new(root).unwrap(),
-                &[],
-                &[],
                 &strings(&["pkg/BUILD.bazel"]),
-                &Host::current(),
             )
-            .unwrap()
-            .text
+            .unwrap();
+            lines
         };
         assert_ne!(
             input("one\n"),
@@ -446,16 +447,7 @@ mod tests {
             .map(|&(name, value)| (OsString::from(name), OsString::from(value)))
             .collect();
         let bounds = Bounds::new(root)?;
-        head_text(
-            &[],
-            root,
-            &bounds,
-            &[],
-            options,
-            &[],
-            &Host::new(vars, None),
-        )
-        .map(|head| head.text)
+        settings_head(root, &bounds, &[], options, &Host::new(vars, None)).map(|head| head.text)
     }
 
     fn stamp(root: &Path, path: &Path) -> (String, bool) {

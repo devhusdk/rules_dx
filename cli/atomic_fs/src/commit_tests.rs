@@ -103,12 +103,6 @@ fn handed_off_handles_keep_the_lock() {
     scratch.close().expect("cleanup");
 }
 
-fn links_allowed(probe: &io::Result<()>) -> bool {
-    // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
-    probe.is_ok()
-    // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
-}
-
 #[test]
 fn stale_stage_clear_matches_the_entry_kind() {
     let scratch = dx_test_scratch::tempdir("dx-commit-stage-kinds-");
@@ -118,20 +112,16 @@ fn stale_stage_clear_matches_the_entry_kind() {
         "a missing staged entry needs no clearing"
     );
 
-    let probe = scratch.path().join("probe");
-    if links_allowed(&link_dir(Path::new("missing-target"), &probe)) {
-        remove_managed(&probe).expect("remove probe");
-        link_dir(Path::new("missing-target"), &stage).expect("dangling directory link");
-        clear_stale_stage(&stage).expect("clear dangling directory link");
-        assert!(stage.symlink_metadata().is_err(), "directory link removed");
+    link_dir(Path::new("missing-target"), &stage).expect("dangling directory link");
+    clear_stale_stage(&stage).expect("clear dangling directory link");
+    assert!(stage.symlink_metadata().is_err(), "directory link removed");
 
-        let file = scratch.path().join("foreign.txt");
-        fs::write(&file, "foreign").expect("foreign file");
-        link_file(&file, &stage).expect("file link");
-        clear_stale_stage(&stage).expect("clear file link");
-        assert!(stage.symlink_metadata().is_err(), "file link removed");
-        assert!(file.is_file(), "the linked file survives");
-    } // LCOV_EXCL_LINE - reason: implicit else on hosts that refuse links, issue: 8104
+    let file = scratch.path().join("foreign.txt");
+    fs::write(&file, "foreign").expect("foreign file");
+    link_file(&file, &stage).expect("file link");
+    clear_stale_stage(&stage).expect("clear file link");
+    assert!(stage.symlink_metadata().is_err(), "file link removed");
+    assert!(file.is_file(), "the linked file survives");
 
     fs::write(&stage, "foreign").expect("foreign staged file");
     clear_stale_stage(&stage).expect("clear foreign staged file");

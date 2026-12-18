@@ -1372,6 +1372,17 @@ pub fn managed_stage_fixture(name: &str) -> ManagedStageFixture {
     }
 }
 
+#[track_caller]
+pub fn assert_leaf(leaf: &Path, artifact: &Path) {
+    if cfg!(unix) {
+        assert_eq!(std::fs::read_link(leaf).expect("leaf"), artifact);
+    }
+    assert_eq!(
+        std::fs::read(leaf).expect("leaf bytes"),
+        std::fs::read(artifact).expect("artifact bytes")
+    );
+}
+
 #[must_use]
 pub fn codegen_entry(logical: &str, artifact: &Path) -> dx_codegen::ProjectionEntry {
     dx_codegen::ProjectionEntry {

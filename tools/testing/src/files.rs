@@ -1,5 +1,5 @@
 use core::fmt::Write as _;
-use dx_os_sys_core::fs::{link_dir, symlink_file};
+use dx_os_sys_core::fs::{link_dir, link_file};
 use dx_path::without_verbatim;
 use std::collections::BTreeMap;
 use std::fs;
@@ -269,12 +269,14 @@ pub fn shell_script(path: &Path, body: &str) {
 
 #[track_caller]
 fn symlink(destination: &Path, link: &Path, source: &Path) {
-    let make = if source.is_dir() {
-        link_dir
+    let made = if source.is_dir() {
+        link_dir(destination, link)
+    } else if cfg!(windows) {
+        link_file(source, link)
     } else {
-        symlink_file
+        link_file(destination, link)
     };
-    make(destination, link).unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
+    made.unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
 }
 
 #[track_caller]

@@ -465,7 +465,7 @@ mod tests {
     use core::fmt::Write as _;
     use dx_os_sys_core::fs::link_dir;
     #[cfg(unix)]
-    use dx_os_sys_core::fs::symlink_file;
+    use dx_os_sys_core::fs::link_file;
 
     #[test]
     fn apply_within_refuses_a_directory_link_out_of_the_workspace() {
@@ -532,7 +532,7 @@ mod tests {
         let hello = dir.path().join("rust/tests/fixtures/hello");
         fs::write(hello.join("real.bazel"), b"abc\n").unwrap();
         fs::remove_file(hello.join("BUILD.bazel")).unwrap();
-        symlink_file(Path::new("real.bazel"), &hello.join("BUILD.bazel")).unwrap();
+        link_file(Path::new("real.bazel"), &hello.join("BUILD.bazel")).unwrap();
         let mut manifest = checked(dir.path());
         apply_within(&mut manifest, dir.path(), &["rust".to_owned()]);
         assert_eq!(manifest.files[0].outcome, i32::from(WriteOutcome::Applied));

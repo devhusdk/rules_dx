@@ -1102,7 +1102,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-symlink-kind-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "target.txt", "x\n").unwrap();
-        dx_os_sys_core::fs::symlink_file(&workspace.join("target.txt"), &workspace.join("link"))
+        dx_os_sys_core::fs::link_file(&workspace.join("target.txt"), &workspace.join("link"))
             .expect("link");
         {
             let query = NeverQuery;

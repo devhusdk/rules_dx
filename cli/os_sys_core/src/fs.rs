@@ -369,19 +369,20 @@ pub fn link_file(target: &Path, link: &Path) -> io::Result<()> {
 }
 
 #[inline]
-pub fn symlink_file(target: &Path, link: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    return std::os::unix::fs::symlink(target, link);
-    #[cfg(windows)]
-    return std::os::windows::fs::symlink_file(target, link);
-}
-
-#[inline]
 pub fn link_dir(target: &Path, link: &Path) -> io::Result<()> {
     #[cfg(unix)]
     return std::os::unix::fs::symlink(target, link);
     #[cfg(windows)]
     return junction::create(target, link);
+}
+
+#[inline]
+pub fn link_entry(target: &Path, link: &Path) -> io::Result<()> {
+    if target.is_dir() {
+        link_dir(target, link)
+    } else {
+        link_file(target, link)
+    }
 }
 
 #[inline]

@@ -1,7 +1,6 @@
 use super::*;
 #[cfg(unix)]
 use crate::test_util::chmod;
-use dx_os_sys_core::fs::symlink_file;
 use dx_test_scratch::tempdir;
 
 fn refuses_link(_target: &Path, _pointer: &Path) -> io::Result<()> {
@@ -11,13 +10,23 @@ fn refuses_link(_target: &Path, _pointer: &Path) -> io::Result<()> {
     ))
 }
 
-fn skip_without_link_privileges(result: &io::Result<()>) -> bool {
-    if result.is_ok() {
-        return false;
-    } // LCOV_EXCL_LINE - reason: hosts that refuse links, issue: 8104
-    // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
-    true
-    // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
+fn assert_file_pointer(pointer: &Path, target: &Path) {
+    let expected = if cfg!(windows) {
+        EntryKind::File
+    } else {
+        EntryKind::Link
+    };
+    assert_eq!(classify(pointer).expect("pointer"), expected);
+    if expected == EntryKind::Link {
+        assert_eq!(fs::read_link(pointer).expect("identity"), target);
+    }
+    let resolved = pointer.parent().expect("parent").join(target);
+    fs::write(&resolved, b"rewritten\n").expect("rewrite target");
+    assert_eq!(
+        fs::read(pointer).expect("bytes"),
+        b"rewritten\n",
+        "the pointer keeps naming the target"
+    );
 }
 
 #[test]
@@ -37,7 +46,7 @@ fn soft_file_pointer_is_a_link() {
     fs::write(scratch.path().join("real.txt"), b"payload").expect("write");
     let pointer = scratch.path().join("pointer.txt");
     file_pointer(Path::new("real.txt"), &pointer, false).expect("pointer");
-    assert_eq!(classify(&pointer).expect("kind"), EntryKind::Link);
+    assert_file_pointer(&pointer, Path::new("real.txt"));
     scratch.close().expect("cleanup");
 }
 
@@ -95,15 +104,10 @@ fn classifies_links_and_dangling_links() {
     let scratch = tempdir("dx-fs-classify-link-");
     let outside = scratch.path().join("outside");
     fs::create_dir_all(&outside).expect("outside dir");
-    let file = scratch.path().join("f.txt");
-    fs::write(&file, b"f\n").expect("outside file");
-    let file_link = scratch.path().join("file-link");
     let dir_link = scratch.path().join("dir-link");
     let dangling = scratch.path().join("dangling");
-    symlink_file(&file, &file_link).expect("file link");
     link_dir(&outside, &dir_link).expect("dir link");
-    symlink_file(&scratch.path().join("gone"), &dangling).expect("dangling");
-    assert_eq!(classify(&file_link).expect("file link"), EntryKind::Link);
+    link_dir(&scratch.path().join("gone"), &dangling).expect("dangling");
     assert_eq!(
         classify(&dir_link).expect("dir link"),
         EntryKind::Link,
@@ -176,14 +180,7 @@ fn prefers_a_link_and_keeps_its_identity() {
         materialize_file(&source, &destination, LinkPolicy::LinkOrCopy).expect("link"),
         Mechanism::Linked
     );
-    assert_eq!(fs::read_link(&destination).expect("link identity"), source);
-    assert_eq!(classify(&destination).expect("link"), EntryKind::Link);
-    fs::write(&source, b"config = false\n").expect("rewrite source");
-    assert_eq!(
-        fs::read(&destination).expect("linked bytes"),
-        b"config = false\n",
-        "the link keeps naming the source"
-    );
+    assert_file_pointer(&destination, &source);
     scratch.close().expect("cleanup");
 }
 
@@ -249,16 +246,6 @@ fn rejects_a_refused_link_when_identity_is_required() {
 #[test]
 fn materialize_required_link_keeps_its_identity() {
     let scratch = tempdir("dx-fs-require-link-ok-");
-    let probe_source = scratch.path().join("probe.bin");
-    fs::write(&probe_source, b"probe\n").expect("probe source");
-    let probe_link = scratch.path().join("probe-link");
-    if skip_without_link_privileges(&symlink_file(&probe_source, &probe_link)) {
-        // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
-        scratch.close().expect("cleanup");
-        return;
-        // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
-    }
-    remove_managed(&probe_link).expect("remove probe link");
     let source = scratch.path().join("pointer.bin");
     fs::write(&source, b"tool\n").expect("source");
     let destination = scratch.path().join("current");
@@ -266,8 +253,7 @@ fn materialize_required_link_keeps_its_identity() {
         materialize_file(&source, &destination, LinkPolicy::RequireLink).expect("required link"),
         Mechanism::Linked
     );
-    assert_eq!(fs::read_link(&destination).expect("link identity"), source);
-    assert_eq!(classify(&destination).expect("link"), EntryKind::Link);
+    assert_file_pointer(&destination, &source);
     scratch.close().expect("cleanup");
 }
 
@@ -313,20 +299,16 @@ fn refuses_a_link_destination_and_keeps_the_target() {
     let scratch = tempdir("dx-fs-link-dest-");
     let source = scratch.path().join("source.toml");
     fs::write(&source, b"config = true\n").expect("source");
-    let outside = scratch.path().join("outside.toml");
-    fs::write(&outside, b"secret\n").expect("outside");
+    let outside = scratch.path().join("outside");
+    fs::create_dir_all(&outside).expect("outside");
+    fs::write(outside.join("inner.toml"), b"secret\n").expect("inner");
     let destination = scratch.path().join("current.toml");
-    if skip_without_link_privileges(&symlink_file(&outside, &destination)) {
-        // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
-        scratch.close().expect("cleanup");
-        return;
-        // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
-    }
+    link_dir(&outside, &destination).expect("link");
     let err = materialize_file(&source, &destination, LinkPolicy::LinkOrCopy)
         .expect_err("a managed link is never written through");
     assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
     assert_eq!(
-        fs::read(&outside).expect("outside"),
+        fs::read(outside.join("inner.toml")).expect("inner"),
         b"secret\n",
         "the link target keeps its bytes"
     );
@@ -470,22 +452,17 @@ fn removes_a_file_and_reports_missing_paths_and_trees() {
 #[test]
 fn removes_links_without_following_them() {
     let scratch = tempdir("dx-fs-remove-link-");
-    let outside_file = scratch.path().join("outside.txt");
-    fs::write(&outside_file, b"secret\n").expect("outside file");
     let outside_dir = scratch.path().join("outside-dir");
     fs::create_dir_all(&outside_dir).expect("outside dir");
     fs::write(outside_dir.join("inner.txt"), b"inner\n").expect("inner");
-    let file_link = scratch.path().join("file-link");
     let dir_link = scratch.path().join("dir-link");
     let dangling = scratch.path().join("dangling");
-    symlink_file(&outside_file, &file_link).expect("file link");
     link_dir(&outside_dir, &dir_link).expect("dir link");
-    symlink_file(&scratch.path().join("gone"), &dangling).expect("dangling");
-    for link in [&file_link, &dir_link, &dangling] {
+    link_dir(&scratch.path().join("gone"), &dangling).expect("dangling");
+    for link in [&dir_link, &dangling] {
         remove_managed(link).expect("remove link");
         assert_eq!(classify(link).expect("link gone"), EntryKind::Missing);
     }
-    assert_eq!(fs::read(&outside_file).expect("file target"), b"secret\n");
     assert_eq!(
         fs::read(outside_dir.join("inner.txt")).expect("dir target"),
         b"inner\n"
@@ -495,17 +472,28 @@ fn removes_links_without_following_them() {
 }
 
 #[test]
-fn replaces_directory_pointers_when_the_host_allows_links() {
+fn a_link_is_removed_as_the_kind_of_entry_it_is() {
+    let scratch = tempdir("dx-fs-remove-kind-");
+    let file = scratch.path().join("file");
+    let dir = scratch.path().join("dir");
+    fs::write(&file, b"x\n").expect("file");
+    fs::create_dir_all(&dir).expect("dir");
+    drop(remove_link(&dir, false).expect_err("a directory entry is not a file"));
+    drop(remove_link(&file, true).expect_err("a file entry is not a directory"));
+    remove_link(&file, is_directory_entry(&file).expect("file kind")).expect("file entry");
+    remove_link(&dir, is_directory_entry(&dir).expect("dir kind")).expect("directory entry");
+    assert_eq!(classify(&file).expect("file gone"), EntryKind::Missing);
+    assert_eq!(classify(&dir).expect("dir gone"), EntryKind::Missing);
+    scratch.close().expect("cleanup");
+}
+
+#[test]
+fn removing_a_directory_pointer_keeps_its_target() {
     let scratch = tempdir("dx-fs-dir-pointer-");
     let first = scratch.path().join("first");
     fs::create_dir_all(&first).expect("first dir");
     let pointer = scratch.path().join("current");
-    if skip_without_link_privileges(&link_dir(&first, &pointer)) {
-        // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
-        scratch.close().expect("cleanup");
-        return;
-        // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
-    }
+    link_dir(&first, &pointer).expect("link");
     assert_eq!(classify(&pointer).expect("pointer"), EntryKind::Link);
     remove_managed(&pointer).expect("remove pointer");
     assert!(first.is_dir(), "the directory target survives removal");
@@ -518,14 +506,8 @@ fn create_pointer_links_a_file() {
     let target = scratch.path().join("target.txt");
     fs::write(&target, b"target\n").expect("target");
     let link = scratch.path().join("link");
-    if skip_without_link_privileges(&create_pointer(&target, &link, PointerKind::File)) {
-        // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
-        scratch.close().expect("cleanup");
-        return;
-        // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
-    }
-    assert_eq!(classify(&link).expect("link"), EntryKind::Link);
-    assert_eq!(fs::read_link(&link).expect("identity"), target);
+    create_pointer(&target, &link, PointerKind::File).expect("link");
+    assert_file_pointer(&link, &target);
     scratch.close().expect("cleanup");
 }
 
@@ -552,7 +534,7 @@ fn link_leaf_replaces_a_stale_symlink() {
     fs::write(&first, b"one").expect("first");
     fs::write(&second, b"two").expect("second");
     let leaf = scratch.path().join("leaf");
-    symlink_file(&first, &leaf).expect("stale link");
+    link_file(&first, &leaf).expect("stale link");
     link_leaf(&second, &leaf, Os::Linux).expect("replace");
     assert_eq!(fs::read_link(&leaf).expect("link"), second);
     scratch.close().expect("cleanup");
@@ -615,12 +597,7 @@ fn create_pointer_refuses_an_existing_entry() {
     let other = scratch.path().join("other");
     fs::create_dir_all(&other).expect("other dir");
     let link = scratch.path().join("link");
-    if skip_without_link_privileges(&link_dir(&target, &link)) {
-        // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
-        scratch.close().expect("cleanup");
-        return;
-        // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
-    }
+    link_dir(&target, &link).expect("link");
     let file = scratch.path().join("file");
     fs::write(&file, b"file\n").expect("file");
     drop(
@@ -666,14 +643,9 @@ fn replace_pointer_swaps_file_and_directory_links() {
     fs::create_dir_all(&second_dir).expect("second dir");
     let links = scratch.path().join("links");
     let file_link = links.join("file");
-    if skip_without_link_privileges(&replace_pointer(&first, &file_link, PointerKind::File)) {
-        // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
-        scratch.close().expect("cleanup");
-        return;
-        // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
-    }
+    replace_pointer(&first, &file_link, PointerKind::File).expect("link");
     replace_pointer(&second, &file_link, PointerKind::File).expect("replace file link");
-    assert_eq!(fs::read_link(&file_link).expect("file link"), second);
+    assert_file_pointer(&file_link, &second);
     let dir_link = links.join("dir");
     replace_pointer(&first_dir, &dir_link, PointerKind::Directory).expect("dir link");
     replace_pointer(&second_dir, &dir_link, PointerKind::Directory).expect("replace dir link");
@@ -692,14 +664,6 @@ fn replace_pointer_keeps_a_real_directory_and_drops_the_stage() {
     let pointer = links.join("dir");
     fs::create_dir_all(&pointer).expect("real dir");
     fs::write(pointer.join("keep"), b"keep\n").expect("keep");
-    let probe = links.join("probe");
-    if skip_without_link_privileges(&create_pointer(&target, &probe, PointerKind::Directory)) {
-        // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
-        scratch.close().expect("cleanup");
-        return;
-        // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
-    }
-    remove_managed(&probe).expect("drop probe");
     drop(
         replace_pointer(&target, &pointer, PointerKind::Directory)
             .expect_err("a non-empty directory is not replaced"),

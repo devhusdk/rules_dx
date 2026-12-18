@@ -11,7 +11,7 @@ genrule(
     cmd = """
 set -eu
 unset CI
-export MSYS=winsymlinks:nativestrict MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 public="$$PWD/$(execpath @rules_dx//dx/launch:dx)"
 probe="$$PWD/$(execpath @rules_dx//tools/testing/process_probe)"
 out="$$PWD/$$(dirname "$(execpath completion_flag.txt)")"
@@ -20,11 +20,13 @@ trap 'rm -rf "$$root"' EXIT
 bin="$$root/bin"
 ext=
 native() { printf '%s' "$$1"; }
+place() { ln -s "$$1" "$$2"; }
 case "$$probe" in
   *.exe)
     ext=.exe
     root="$$(cygpath -m -l "$$root")"
     native() { printf '%s' "$$(cygpath -m -l "$$1")"; }
+    place() { cp "$$1" "$$2"; }
     ;;
 esac
 ws="$$root/consumer ws ü"
@@ -36,7 +38,7 @@ for dir in "$$ws" "$$other"; do
   touch "$$dir/BUILD.bazel"
 done
 touch "$$ws/pkg/BUILD.bazel" "$$other/lib/BUILD.bazel"
-ln -s "$$public" "$$root/bin/dx$$ext"
+place "$$public" "$$root/bin/dx$$ext"
 cp "$$probe" "$$root/bin/bazel$$ext"
 "$$public" completion bash > "$$root/dx.bash"
 . "$$root/dx.bash"

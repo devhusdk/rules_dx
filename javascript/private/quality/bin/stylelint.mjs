@@ -25,7 +25,7 @@ const link = (target, name) => {
   const path = join(modules, name);
   if (!existsSync(path)) {
     targets.set(name, follow(target));
-    symlinkSync(targets.get(name), path, "dir");
+    symlinkSync(targets.get(name), path, "junction");
     links.push(path);
   }
 };

@@ -1,6 +1,5 @@
 """Covers the runfiles fallback that keeps the pinned wheels importable."""
 
-import importlib
 import os
 import pathlib
 import sys
@@ -9,19 +8,10 @@ from collections.abc import Iterable, Iterator
 sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
 import pytest
+from link_directory import link_directory
 from tool_bootstrap import import_tool, site_packages
 
 PROBE = "dx_bootstrap_probe"
-
-
-def link_directory(link: pathlib.Path, target: pathlib.Path) -> None:
-    """Link a directory; Windows falls back to a junction, which needs no privilege."""
-    try:
-        link.symlink_to(target, target_is_directory=True)
-    except OSError:
-        if sys.platform != "win32":
-            raise
-        importlib.import_module("_winapi").CreateJunction(str(target), str(link))
 
 
 class TestBootstrap:

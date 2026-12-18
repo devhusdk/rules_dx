@@ -6,7 +6,7 @@ use dx_path::state::LOCAL_DIR;
 use dx_setup::{CURRENT_LINK_NAME, CommitError, ENVIRONMENTS_DIR_NAME, SETUPS_DIR_NAME};
 
 use crate::exec::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
-use dx_path::state;
+use dx_path::{host::Os, state};
 use std::fs;
 
 const REFRESH: &str = "dx sync";
@@ -33,14 +33,14 @@ fn selection_error(error: &CommitError, workspace: &Path) -> StatusCheck {
     )
 }
 
-fn leaf_problem(leaf: &Path, key: &str) -> Option<String> {
+fn leaf_problem(leaf: &Path, key: &str, os: Os) -> Option<String> {
     match fs::symlink_metadata(leaf) {
         Err(_) => Some(format!("{key} is missing")),
-        Ok(meta) if !meta.file_type().is_symlink() => Some(format!("{key} is not a managed link")),
-        Ok(_) if fs::metadata(leaf).is_err() => {
-            Some(format!("{key} points at a missing Bazel artifact"))
-        }
-        Ok(_) => None,
+        Ok(meta) if meta.file_type().is_symlink() => fs::metadata(leaf)
+            .is_err()
+            .then(|| format!("{key} points at a missing Bazel artifact")),
+        Ok(meta) if os == Os::Windows && meta.is_file() => None,
+        Ok(_) => Some(format!("{key} is not a managed link")),
     }
 }
 
@@ -101,7 +101,7 @@ pub(crate) fn managed_tools_check(workspace: &Path) -> StatusCheck {
     let artifacts = dir.join(ENV_ARTIFACTS_DIR);
     let problems: Vec<String> = keys
         .keys()
-        .filter_map(|key| leaf_problem(&artifacts.join(key), key))
+        .filter_map(|key| leaf_problem(&artifacts.join(key), key, Os::host()))
         .collect();
     if !problems.is_empty() {
         return tools(
@@ -151,11 +151,10 @@ mod tests {
         env
     }
 
-    fn install(env: &Path, root: &Path, key: &str) -> PathBuf {
+    fn install(env: &Path, root: &Path, key: &str) {
         let artifact = root.join(format!("bazel-out-{key}"));
         fs::write(&artifact, "#!/bin/sh\n").expect("artifact");
-        link_file(&artifact, &env.join("artifacts").join(key)).expect("symlink");
-        artifact
+        link_file(&artifact, &env.join("artifacts").join(key)).expect("link");
     }
 
     #[test]
@@ -172,7 +171,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-status-tools-ok-");
         let root = scratch.path();
         let env = select(root);
-        let _unused = install(&env, root, "tool");
+        install(&env, root, "tool");
         fs::write(env.join("values.json"), r#"{"tool":"v"}"#).expect("values");
         let check = managed_tools_check(root);
         assert_eq!(check.status, "ok", "{}", check.detail);
@@ -191,13 +190,37 @@ mod tests {
     }
 
     #[test]
+    fn a_leaf_is_what_the_host_creates_for_it() {
+        let scratch = dx_test_scratch::tempdir("dx-status-tools-leaf-");
+        let file = scratch.path().join("file");
+        let tree = scratch.path().join("tree");
+        let dangling = scratch.path().join("dangling");
+        fs::write(&file, "tool").expect("file");
+        fs::create_dir_all(&tree).expect("tree");
+        link_dir(&scratch.path().join("gone"), &dangling).expect("dangling");
+        let foreign = Some("k is not a managed link".to_owned());
+        assert_eq!(leaf_problem(&file, "k", Os::Windows), None);
+        assert_eq!(leaf_problem(&file, "k", Os::Linux), foreign);
+        for os in [Os::Windows, Os::Linux] {
+            assert_eq!(leaf_problem(&tree, "k", os), foreign);
+            assert_eq!(
+                leaf_problem(&dangling, "k", os),
+                Some("k points at a missing Bazel artifact".to_owned())
+            );
+            assert_eq!(
+                leaf_problem(&scratch.path().join("absent"), "k", os),
+                Some("k is missing".to_owned())
+            );
+        }
+    }
+
+    #[test]
     fn missing_and_corrupt_tools_fail() {
         let scratch = dx_test_scratch::tempdir("dx-status-tools-bad-");
         let root = scratch.path();
         let env = select(root);
-        let artifact = install(&env, root, "gone");
-        fs::remove_file(&artifact).expect("rm artifact");
-        fs::write(env.join("artifacts/plain"), "copied").expect("plain");
+        link_dir(&root.join("bazel-out-gone"), &env.join("artifacts/gone")).expect("dangling");
+        fs::create_dir_all(env.join("artifacts/plain")).expect("plain");
         fs::write(
             env.join("values.json"),
             r#"{"absent":"v","gone":"v","plain":"v"}"#,

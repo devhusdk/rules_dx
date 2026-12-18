@@ -336,7 +336,7 @@ fn collect_inventory_with(
 mod tests {
     use super::*;
     use crate::prune::fixtures::{
-        digest, pair_env_gen, setup_pair, stage_symlink, two_record_workspace, workspace_of,
+        digest, pair_env_gen, setup_pair, stage_link, two_record_workspace, workspace_of,
     };
     use core::time::Duration;
     use std::collections::HashMap;
@@ -407,10 +407,10 @@ mod tests {
         let dir = proc_root.join(pid);
         fs::create_dir_all(dir.join("fd")).expect("stage fd dir");
         if let Some(target) = cwd {
-            stage_symlink(target, &dir.join("cwd"));
+            stage_link(target, &dir.join("cwd"));
         }
         for (index, target) in fds.iter().enumerate() {
-            stage_symlink(target, &dir.join("fd").join(index.to_string()));
+            stage_link(target, &dir.join("fd").join(index.to_string()));
         }
     }
 
@@ -546,16 +546,16 @@ mod tests {
         let deleted_text = format!("{} (deleted)", deleted.display());
         let dir = proc_root.join("7");
         fs::create_dir_all(dir.join("fd")).expect("fd dir");
-        stage_symlink(Path::new(&deleted_text), &dir.join("cwd"));
-        stage_symlink(
+        stage_link(Path::new(&deleted_text), &dir.join("cwd"));
+        stage_link(
             &dx_dir.join("setups").join("latest"),
             &dir.join("fd").join("0"),
         );
-        stage_symlink(
+        stage_link(
             &dx_dir.join("notes").join(digest('9')),
             &dir.join("fd").join("1"),
         );
-        stage_symlink(
+        stage_link(
             &root.join("elsewhere").join(digest('8')),
             &dir.join("fd").join("2"),
         );
@@ -755,7 +755,7 @@ mod tests {
         let real = root.join("real");
         fs::create_dir_all(real.join("ws")).expect("create workspace");
         let link = root.join("link");
-        stage_symlink(&real, &link);
+        stage_link(&real, &link);
         let real_dx_dir = state::local_dir(&real.join("ws"));
         let env_hex = digest('1');
         let env_dir = real_dx_dir.join("environments").join(&env_hex);

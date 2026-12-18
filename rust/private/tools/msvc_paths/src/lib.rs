@@ -4,11 +4,6 @@ mod tests {
     use super::*;
     use std::path::MAIN_SEPARATOR_STR;
 
-    #[cfg(unix)]
-    use std::os::unix::fs::symlink as symlink_file;
-    #[cfg(windows)]
-    use std::os::windows::fs::symlink_file;
-
     const ROOT: &str = r"C:\b\out\execroot\_main";
 
     #[test]
@@ -150,22 +145,26 @@ mod tests {
         let real = scratch.path().join("out").join("execroot").join("_main");
         let sandbox = scratch.path().join("sandbox").join("_main");
         let bin = Path::new("bazel-out").join("k8-fastbuild").join("bin");
-        fs::create_dir_all(real.join(&bin)).unwrap();
-        fs::write(real.join(&bin).join("a.rlib"), "a").unwrap();
+        fs::create_dir_all(real.join(&bin).join("linked")).unwrap();
+        fs::write(real.join(&bin).join("linked").join("a.rlib"), "a").unwrap();
         fs::write(real.join(&bin).join("b.rlib"), "b").unwrap();
         fs::create_dir_all(sandbox.join("bazel-out").join("cfg").join("bin")).unwrap();
         fs::create_dir_all(sandbox.join("bazel-out").join("empty")).unwrap();
-        symlink_file(
-            real.join(&bin).join("a.rlib"),
-            sandbox
+        dx_os_sys_core::fs::link_dir(
+            &real.join(&bin).join("linked"),
+            &sandbox
                 .join("bazel-out")
                 .join("cfg")
                 .join("bin")
-                .join("a.rlib"),
+                .join("linked"),
         )
         .unwrap();
         let resolved = fs::canonicalize(real.join(&bin)).unwrap();
-        let a = resolved.join("a.rlib").to_string_lossy().into_owned();
+        let a = resolved
+            .join("linked")
+            .join("a.rlib")
+            .to_string_lossy()
+            .into_owned();
         let b = resolved.join("b.rlib").to_string_lossy().into_owned();
         let mut rewriter = Rewriter::new(&sandbox.to_string_lossy(), "../");
         rewriter.learn_resolved_roots(&sandbox, &[b.clone(), "/NOLOGO".to_owned()]);
@@ -173,7 +172,7 @@ mod tests {
         rewriter.learn_resolved_roots(&sandbox, &[a.clone()]);
         assert_eq!(
             rewriter.rewrite(&a).replace('\\', "/"),
-            "../bazel-out/cfg/bin/a.rlib"
+            "../bazel-out/cfg/bin/linked/a.rlib"
         );
         assert_eq!(
             rewriter.rewrite(&b).replace('\\', "/"),

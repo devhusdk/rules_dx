@@ -153,11 +153,13 @@ fn consumer_status_findings_use_their_own_error_code() {
 
 #[test]
 fn consumer_status_detects_missing_and_corrupt_tools() {
+    let missing = if cfg!(windows) {
+        "tool is missing"
+    } else {
+        "tool points at a missing Bazel artifact"
+    };
     for (key, problem) in [
-        (
-            "DX_STATUS_MISSING_TOOL",
-            "tool points at a missing Bazel artifact",
-        ),
+        ("DX_STATUS_MISSING_TOOL", missing),
         ("DX_STATUS_CORRUPT_TOOL", "tool is not a managed link"),
     ] {
         let run = status_run(key).unwrap();

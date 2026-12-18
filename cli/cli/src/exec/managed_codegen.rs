@@ -169,10 +169,11 @@ mod tests {
     #[cfg(unix)]
     use super::super::test_support::set_mode;
     use super::super::test_support::{
-        Harness, codegen_entry, codegen_replacement_entry, managed_shard_bep, managed_stage_fixture,
+        Harness, assert_leaf, codegen_entry, codegen_replacement_entry, managed_shard_bep,
+        managed_stage_fixture,
     };
     use super::*;
-    use dx_os_sys_core::fs::symlink_file;
+    use dx_os_sys_core::fs::link_file;
     use dx_path::state;
     use dx_setup::{GENERATED_DIR_NAME, read_current_pair};
 
@@ -295,27 +296,24 @@ mod tests {
         let dir = state::local_dir(&workspace)
             .join(GENERATED_DIR_NAME)
             .join(id.as_str());
-        assert_eq!(fs::read_link(dir.join("gen/a.txt")).expect("leaf"), first);
-        assert_eq!(
-            fs::read_link(dir.join("nested/b.txt")).expect("leaf"),
-            second
-        );
+        assert_leaf(&dir.join("gen/a.txt"), &first);
+        assert_leaf(&dir.join("nested/b.txt"), &second);
         drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("restage"));
-        assert_eq!(fs::read_link(dir.join("gen/a.txt")).expect("leaf"), first);
+        assert_leaf(&dir.join("gen/a.txt"), &first);
         fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
-        symlink_file(&second, &dir.join("gen/a.txt")).expect("stale leaf");
+        link_file(&second, &dir.join("gen/a.txt")).expect("stale leaf");
         drop(
             stage_codegen_generation(&workspace, &workspace, &id, &projection)
                 .expect("repair stale"),
         );
-        assert_eq!(fs::read_link(dir.join("gen/a.txt")).expect("leaf"), first);
+        assert_leaf(&dir.join("gen/a.txt"), &first);
         fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
         fs::write(dir.join("gen/a.txt"), "foreign").expect("foreign leaf");
         drop(
             stage_codegen_generation(&workspace, &workspace, &id, &projection)
                 .expect("repair foreign"),
         );
-        assert_eq!(fs::read_link(dir.join("gen/a.txt")).expect("leaf"), first);
+        assert_leaf(&dir.join("gen/a.txt"), &first);
         let doubled = vec![
             codegen_entry("gen/a.txt", &first),
             codegen_entry("gen/a.txt", &first),
@@ -458,10 +456,7 @@ mod tests {
         let dir = state::local_dir(&workspace)
             .join(GENERATED_DIR_NAME)
             .join(id.as_str());
-        assert_eq!(
-            fs::read_link(dir.join("gen/owned.txt")).expect("leaf"),
-            first
-        );
+        assert_leaf(&dir.join("gen/owned.txt"), &first);
         assert_eq!(
             fs::read(workspace.join("gen/owned.txt")).expect("source"),
             b"source"

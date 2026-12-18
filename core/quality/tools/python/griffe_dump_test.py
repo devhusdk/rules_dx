@@ -14,6 +14,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
 import griffe_dump
 import pytest
+from link_directory import link_directory
 
 
 class TestGriffeDump:
@@ -92,12 +93,11 @@ class TestGriffeDump:
         assert document["module"]["members"]["sub"]["filepath"] == "root/pkg/sub.py"
 
     def test_symlink_staged_package_is_accepted(self) -> None:
-        """Inputs staged as symlinks to files outside the root still resolve."""
+        """A package linked to a directory outside the root still resolves."""
         source = self.base / "source"
         (source / "pkg").mkdir(parents=True)
         (source / "pkg" / "__init__.py").write_text('"""Doc."""\n', encoding="utf-8")
-        (self.root / "pkg").mkdir()
-        (self.root / "pkg" / "__init__.py").symlink_to(source / "pkg" / "__init__.py")
+        link_directory(self.root / "pkg", source / "pkg")
         assert self.run_driver("pkg") == 0, self.stderr
 
     def test_missing_package_fails(self) -> None:

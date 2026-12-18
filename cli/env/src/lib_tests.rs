@@ -1,5 +1,6 @@
 use super::*;
 use dx_atomic_fs::commit::COMMIT_LOCK_FILE_NAME;
+use dx_os_sys_core::fs::link_dir;
 use dx_testing::CommandExt as _;
 use std::env;
 use std::process::{self, Command};

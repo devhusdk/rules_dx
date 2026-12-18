@@ -224,4 +224,4 @@ Filters: [user issues](https://github.com/devhusdk/rules_dx/issues?q=is%3Aissue+
 
 ## The dx you run here
 
-Put the [global shim](docs/cli/commands/README.md#global-shim) on your PATH as `dx`, never the full dx binary. In this repository the shim builds `//cli/cli:dx` and runs `bazel-bin/cli/cli/dx`, so each `dx` command runs dx built from the current checkout. It skips Bazel when the checkout, rc files and Bazel variables have not changed since that build. In the main checkout, `dx worktree ...` runs dx built from the committed `HEAD` in a copy under the dx cache, because Bazel does not run in the main checkout.
+Put the [global shim](docs/cli/commands/README.md#global-shim) on your PATH as `dx`, never the full dx binary. In this repository the shim builds `//cli/cli:dx` and runs `bazel-bin/cli/cli/dx`, so each `dx` command runs dx built from the current checkout. It skips Bazel when the checkout, rc files, environment and built binary have not changed since a build that left the binary as it was. In the main checkout, `dx worktree ...` runs dx built from the committed `HEAD` in a copy under the dx cache, because Bazel does not run in the main checkout.

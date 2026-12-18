@@ -17,10 +17,8 @@ pub mod repository_query;
 pub mod rule_graph;
 pub mod run_deploy;
 pub mod selection;
-pub mod source_stamp;
 pub mod test_map;
 pub mod types;
-pub(crate) mod workspace_walk;
 
 pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, owners_in_graph, parse_owners,

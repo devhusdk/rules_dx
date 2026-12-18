@@ -296,9 +296,12 @@ How it picks and runs dx:
    `local_path_override`, `git_override` or `archive_override` exists, or
    there is no `bazel_dep` line, or the dep spans several lines or is not a
    literal. In the rules_dx repo itself it
-   runs `bazel build //cli/cli:dx` and then `bazel-bin/cli/cli/dx` on every
-   run. When nothing changed, the warm Bazel server finishes that build
-   without running any action. The one exception
+   runs `bazel build //cli/cli:dx` and then `bazel-bin/cli/cli/dx`. When a
+   build leaves the binary as it was, the shim stores a stamp of every
+   workspace file, the rc files, the environment, the Bazel binary and the shim
+   in `.dx/local/dx_build`, next to the binary's size, mtime, inode and ctime.
+   The next run skips Bazel only when the stamp and the binary both still
+   match. A file changed in the last two seconds stores no stamp. The one exception
    is `dx worktree ...` in the main checkout, where `.git` is a directory:
    the shim copies the committed `HEAD` tree to `<cache>/source/<id>/src`,
    runs `bazel --max_idle_secs=600 build //cli/cli:dx` there, and runs

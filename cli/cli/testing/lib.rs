@@ -259,7 +259,7 @@ impl QueryRunner for ScriptQuery {
         };
         if argv
             .iter()
-            .any(|arg| arg == "--proto:output_rule_attrs=tests")
+            .any(|arg| arg == "--proto:output_rule_attrs=tests,tags")
         {
             self.inert_expressions.borrow_mut().push(expression);
             let mut outputs = self.inert_outputs.borrow_mut();

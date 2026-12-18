@@ -7,16 +7,19 @@ use serde::Deserialize;
 use super::config_scope::names_one_target;
 use super::exclude::query_wildcards_and_named;
 use super::query::run_partial_query_file;
+use super::rule_graph::is_pattern;
 use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope};
 
 const LABEL: &str = "inert targets";
 
 const TEST_SUITE: &str = "test_suite";
 
+const MANUAL: &str = "manual";
+
 const FLAGS: [&str; 7] = [
     "--output=streamed_jsonproto",
     "--proto:rule_classes",
-    "--proto:output_rule_attrs=tests",
+    "--proto:output_rule_attrs=tests,tags",
     "--noproto:rule_inputs_and_outputs",
     "--noproto:default_values",
     "--noproto:locations",
@@ -48,12 +51,25 @@ struct Attribute {
 }
 
 impl Rule {
-    fn tests(&self) -> &[String] {
+    fn list(&self, name: &str) -> &[String] {
         self.attribute
             .iter()
-            .find(|attribute| attribute.name == "tests")
+            .find(|attribute| attribute.name == name)
             .map_or(&[], |attribute| attribute.labels.as_slice())
     }
+
+    fn tests(&self) -> &[String] {
+        self.list("tests")
+    }
+
+    fn manual(&self) -> bool {
+        self.list("tags").iter().any(|tag| tag == MANUAL)
+    }
+}
+
+struct Partition {
+    built: Vec<String>,
+    inert: Vec<String>,
 }
 
 #[inline]
@@ -79,50 +95,63 @@ pub fn exclude_inert(
         startup_options,
     )?;
     let rules_dx_root = dx_adopt::is_rules_dx_root(workspace);
-    let inert = inert_rules(&result.stdout, dx_families::core_inert(), rules_dx_root)?;
-    resolved.excluded.extend(inert);
+    let partition = partition(&result.stdout, dx_families::core_inert(), rules_dx_root)?;
+    if result.code == Some(0i32) && !partition.built.is_empty() {
+        resolved.targets.retain(|target| !is_pattern(target));
+        resolved.targets.extend(partition.built);
+        resolved.excluded = Vec::new();
+    } else {
+        resolved.excluded.extend(partition.inert);
+    }
     Ok(resolved)
 }
 
-fn inert_rules(
+fn partition(
     stdout: &[u8],
     inert: &InertRules,
     rules_dx_root: bool,
-) -> Result<Vec<String>, ResolveError> {
+) -> Result<Partition, ResolveError> {
     let malformed = |detail: String| ResolveError::query(LABEL, QueryFailure::Output { detail });
     let text = core::str::from_utf8(stdout)
         .map_err(|error| malformed(format!("query output is not UTF-8: {error}")))?;
-    let mut found = Vec::new();
-    let mut suites = Vec::new();
+    let mut rules = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let line: Line = serde_json::from_str(line)
             .map_err(|error| malformed(format!("query output is not a target record: {error}")))?;
-        let Some(rule) = line.rule else {
-            continue;
-        };
-        if !rule.name.starts_with("//") || !names_one_target(&rule.name) {
-            continue;
-        }
-        if rule.class_key == TEST_SUITE {
-            suites.push(rule);
-        } else if is_inert(&rule, inert, rules_dx_root) {
-            found.push(rule.name);
+        rules.extend(line.rule);
+    }
+    let inert_rules: BTreeSet<&str> = rules
+        .iter()
+        .filter(|rule| {
+            rule.class_key != TEST_SUITE && negatable(rule) && is_inert(rule, inert, rules_dx_root)
+        })
+        .map(|rule| rule.name.as_str())
+        .collect();
+    let inert_suite = |rule: &Rule| {
+        rule.class_key == TEST_SUITE
+            && negatable(rule)
+            && !rule.tests().is_empty()
+            && rule
+                .tests()
+                .iter()
+                .all(|test| inert_rules.contains(test.as_str()))
+    };
+    let mut partition = Partition {
+        built: Vec::new(),
+        inert: Vec::new(),
+    };
+    for rule in &rules {
+        if inert_rules.contains(rule.name.as_str()) || inert_suite(rule) {
+            partition.inert.push(rule.name.clone());
+        } else if !rule.manual() {
+            partition.built.push(rule.name.clone());
         }
     }
-    let inert_tests: BTreeSet<&str> = found.iter().map(String::as_str).collect();
-    let suites: Vec<String> = suites
-        .into_iter()
-        .filter(|suite| {
-            !suite.tests().is_empty()
-                && suite
-                    .tests()
-                    .iter()
-                    .all(|test| inert_tests.contains(test.as_str()))
-        })
-        .map(|suite| suite.name)
-        .collect();
-    found.extend(suites);
-    Ok(found)
+    Ok(partition)
+}
+
+fn negatable(rule: &Rule) -> bool {
+    rule.name.starts_with("//") && names_one_target(&rule.name)
 }
 
 fn is_inert(rule: &Rule, inert: &InertRules, rules_dx_root: bool) -> bool {

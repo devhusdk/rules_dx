@@ -197,7 +197,7 @@ fn check_runs_generate_and_one_quality_build_with_every_command_aspect() {
 }
 
 #[test]
-fn check_and_lint_leave_inert_pattern_targets_out_of_the_quality_build() {
+fn check_and_lint_name_only_the_pattern_rules_that_can_report() {
     let records = [
         ("//pkg:srcs", "filegroup", "filegroup"),
         (
@@ -229,22 +229,12 @@ fn check_and_lint_leave_inert_pattern_targets_out_of_the_quality_build() {
             .iter()
             .find(|argv| argv.iter().any(|arg| arg.starts_with("--aspects=")))
             .expect("quality build");
-        let scope = quality
+        let labels: Vec<&str> = quality
             .iter()
-            .position(|arg| arg == "//...")
-            .expect("scope");
-        assert_eq!(
-            quality[scope + 1..scope + 3],
-            [
-                "-//pkg:srcs".to_owned(),
-                "-//pkg:host_build_test".to_owned()
-            ],
-            "{verb}: {quality:?}"
-        );
-        assert!(
-            !quality.iter().any(|arg| arg == "-//pkg:lib"),
-            "{verb}: {quality:?}"
-        );
+            .map(String::as_str)
+            .filter(|arg| arg.starts_with("//") || arg.starts_with("-//"))
+            .collect();
+        assert_eq!(labels, ["//pkg:lib"], "{verb}: {quality:?}");
     }
 }
 

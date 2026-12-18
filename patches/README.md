@@ -283,13 +283,6 @@ opens `../../third_party/fiat/...` without collapsing the `..` parts and the
 path passes 260 characters under the build script runfiles. Both are
 applied to rules_dx's own `dx_crates` and are not exported to consumers: `clang_cl_aarch64_windows.patch`, `msvc_fiat_include_path.patch`.
 
-## gomod-parser (crate annotation)
-
-`MODULE.bazel` patches gomod-parser 0.6.0 so a require version followed
-directly by `//` parses (baz-scm/gomod-parser#52, merged) with `glued_comment.patch`. It is applied to
-rules_dx's own `dx_crates` and needs nothing from consumers. Remove it once a
-gomod-parser release after 0.6.0 carries the fix.
-
 ## cxx-qt-gen (crate annotation)
 
 `MODULE.bazel` patches cxx-qt-gen 0.10.0 with `generated_code_lints.patch` so

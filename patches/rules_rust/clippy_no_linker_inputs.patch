@@ -1,4 +1,4 @@
-Upstream: bazelbuild/rules_rust#4588
+Upstream: bazelbuild/rules_rust#4588, hermeticbuild/rules_rust#194
 --- a/rust/private/clippy.bzl
 +++ b/rust/private/clippy.bzl
 @@ -203,6 +203,7 @@

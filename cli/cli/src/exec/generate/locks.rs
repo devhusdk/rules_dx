@@ -6,7 +6,7 @@ use dx_exec_core::common::Env;
 use dx_plan::args::GenerateRequest;
 use dx_plan::plan::generate_scope_visits;
 use dx_plan::resolve::ResolvedScope;
-use dx_process::root_lock::{Freshness, Tidiness};
+use dx_process::root_lock::Tidiness;
 use dx_update::backend;
 use std::path::Path;
 
@@ -37,52 +37,38 @@ pub(super) fn root_lock(
         return;
     }
     let apply = request.applies();
-    let mut tidied =
-        (!apply && at_root).then(|| root_lock::tidy(env.runner, env.workspace, &head, apply));
-    let implied_fresh = matches!(tidied, Some(Ok(Tidiness::Tidy)));
-    if !apply && !implied_fresh {
-        let checked = root_lock::check(env.runner, env.workspace, &head);
-        match checked {
-            Ok(Freshness::Stale { code }) => {
-                wiring.pending(
-                    env.err,
-                    format!(
-                        "{ROOT_LOCK} is stale: bazel mod deps --lockfile_mode=error exited {code}; run dx generate --apply"
-                    ),
-                );
-                return;
-            }
-            Ok(_) => {}
-            Err(error) => {
-                wiring.failed(env.err, format!("{ROOT_LOCK} not checked: {error}"));
-                return;
-            }
-        }
-    }
-    if at_root {
-        let tidied = tidied
-            .take()
-            .unwrap_or_else(|| root_lock::tidy(env.runner, env.workspace, &head, apply));
-        match tidied {
-            Ok(Tidiness::Tidied) => wiring.info(env.err, format!("tidied {ROOT_MODULE}")),
-            Ok(Tidiness::Untidy) => wiring.pending(
+    if !apply {
+        match root_lock::tidy(env.runner, env.workspace, &head, apply) {
+            Ok(Tidiness::Stale { code }) => wiring.pending(
+                env.err,
+                format!(
+                    "{ROOT_LOCK} is stale: bazel mod tidy --lockfile_mode=error exited {code}; run dx generate --apply"
+                ),
+            ),
+            Ok(Tidiness::Untidy) if at_root => wiring.pending(
                 env.err,
                 format!(
                     "{ROOT_MODULE} is not tidy: bazel mod tidy rewrites it; run dx generate --apply"
                 ),
             ),
             Ok(_) => {}
+            Err(error) => wiring.failed(env.err, format!("{ROOT_LOCK} not checked: {error}")),
+        }
+        return;
+    }
+    if at_root {
+        match root_lock::tidy(env.runner, env.workspace, &head, apply) {
+            Ok(Tidiness::Tidied) => wiring.info(env.err, format!("tidied {ROOT_MODULE}")),
+            Ok(_) => {}
             Err(error) => wiring.failed(env.err, format!("{ROOT_MODULE} not tidied: {error}")),
         }
     }
-    if apply {
-        let refreshed = root_lock::refresh(env.runner, env.workspace, &head);
-        match refreshed {
-            Ok(RootLock::Rewritten) => wiring.info(env.err, format!("refreshed {ROOT_LOCK}")),
-            Ok(_) => {}
-            Err(error) => {
-                wiring.failed(env.err, format!("{ROOT_LOCK} not refreshed: {error}"));
-            }
+    let refreshed = root_lock::refresh(env.runner, env.workspace, &head);
+    match refreshed {
+        Ok(RootLock::Rewritten) => wiring.info(env.err, format!("refreshed {ROOT_LOCK}")),
+        Ok(_) => {}
+        Err(error) => {
+            wiring.failed(env.err, format!("{ROOT_LOCK} not refreshed: {error}"));
         }
     }
 }

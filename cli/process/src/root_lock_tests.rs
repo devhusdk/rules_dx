@@ -180,7 +180,7 @@ fn the_check_reports_a_failed_fetch_as_an_error_not_a_stale_lock() {
     }
 }
 
-fn tidy_cases() -> [TidyCase; 8] {
+fn tidy_cases() -> [TidyCase; 10] {
     [
         (
             "untidy",
@@ -229,6 +229,26 @@ fn tidy_cases() -> [TidyCase; 8] {
             true,
             3i32,
             Err(3i32),
+            "untidy",
+            None,
+        ),
+        (
+            "stale",
+            "untidy",
+            None,
+            false,
+            48i32,
+            Ok(Tidiness::Stale { code: 48i32 }),
+            "untidy",
+            None,
+        ),
+        (
+            "applied stale",
+            "untidy",
+            None,
+            true,
+            48i32,
+            Err(48i32),
             "untidy",
             None,
         ),

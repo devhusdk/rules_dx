@@ -33,6 +33,7 @@ pub enum Freshness {
 #[non_exhaustive]
 pub enum Tidiness {
     Absent,
+    Stale { code: i32 },
     Tidied,
     Tidy,
     Untidy,
@@ -218,6 +219,9 @@ pub fn tidy(
         Some(0) if !changed => Ok(Tidiness::Tidy),
         Some(0) if apply => Ok(Tidiness::Tidied),
         Some(0) => Ok(Tidiness::Untidy),
+        Some(EXTERNAL_DEPS_EXIT) if !apply => Ok(Tidiness::Stale {
+            code: EXTERNAL_DEPS_EXIT,
+        }),
         Some(code) => Err(RefreshError::Exited { argv: joined, code }),
         None => Err(RefreshError::Signaled { argv: joined }),
     }

@@ -913,20 +913,20 @@ ARCHIVES = {
         "version": "0.25.1",
     },
     "dx_elvis": {
-        "sha256": "ea0d3438062d94b686b375e98995584ed7b6b8863582f77b1966971299e400f4",
-        "strip_prefix": "elvis-6.0.0",
+        "sha256": "f5df9d5dd9aac9830e7c3dd4a5f0fc3cbc519c139980b8b8dd4736433e98ffa1",
+        "strip_prefix": "elvis-6.0.1",
         "urls": [
-            "https://github.com/inaka/elvis/archive/refs/tags/6.0.0.tar.gz",
+            "https://github.com/inaka/elvis/archive/refs/tags/6.0.1.tar.gz",
         ],
-        "version": "6.0.0",
+        "version": "6.0.1",
     },
     "dx_elvis_core": {
-        "sha256": "b93a464eb500e9e3f199d0dec280af6f2000335c0e0c8bb21af3782119fc5b73",
-        "strip_prefix": "elvis_core-6.0.0",
+        "sha256": "8c447ced3621a8b6c2728c174d0a23f710dc477b5612453d82e27e9c6ed0921b",
+        "strip_prefix": "elvis_core-6.0.1",
         "urls": [
-            "https://github.com/inaka/elvis_core/archive/refs/tags/6.0.0.tar.gz",
+            "https://github.com/inaka/elvis_core/archive/refs/tags/6.0.1.tar.gz",
         ],
-        "version": "6.0.0",
+        "version": "6.0.1",
     },
     "dx_erlang_getopt": {
         "sha256": "e5a4ec9c6312ec5a850dea13ffa2cd50850e694fd79597cf76acb548287134d9",

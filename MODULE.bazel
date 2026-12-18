@@ -1518,7 +1518,6 @@ dx_pins.archive(
     name = "dx_elvis",
     build = "//erlang/private:elvis.BUILD.bazel",
     dropped = ["src/elvis.app.src"],
-    patches = ["//patches/elvis:lazy_format.patch"],
     pins = "//erlang:pins.json",
 )
 dx_pins.archive(

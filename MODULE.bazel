@@ -3321,13 +3321,6 @@ crate.annotation_select(
     version = "0.17.14",
 )
 crate.annotation(
-    crate = "gomod-parser",
-    patch_args = ["-p1"],
-    patches = ["@rules_dx//patches/gomod-parser:glued_comment.patch"],
-    repositories = ["dx_crates"],
-    version = "0.6.0",
-)
-crate.annotation(
     crate = "cxx-qt-gen",
     patch_args = ["-p1"],
     patches = ["@rules_dx//patches/cxx-qt-gen:generated_code_lints.patch"],

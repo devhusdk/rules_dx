@@ -894,7 +894,6 @@ filegroup(
         "//patches/elfutils:module_srcs",
         "//patches/gazelle:module_srcs",
         "//patches/gcc_toolchain:module_srcs",
-        "//patches/gomod-parser:module_srcs",
         "//patches/gotreesitter:module_srcs",
         "//patches/gplint:module_srcs",
         "//patches/grpc:module_srcs",

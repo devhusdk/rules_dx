@@ -108,13 +108,33 @@ rust_library(
     rustc_env_files = [":greet_env"],
 )
 
+rust_library(
+    name = "greet_with_source_path_env",
+    srcs = ["greet.rs"],
+    compile_data = ["data.txt"],
+    crate_root = "greet.rs",
+    edition = "2024",
+    rustc_env = {"DX_GREET_DATA": "$(execpath data.txt)"},
+)
+
+rust_library(
+    name = "greet_with_generated_path_env",
+    srcs = ["greet.rs"],
+    compile_data = [":greet_env"],
+    crate_root = "greet.rs",
+    edition = "2024",
+    rustc_env = {"DX_GREET_DATA": "$(execpath :greet_env)"},
+)
+
 path_mapping_tests(
     name = "path_mapping",
     size = "small",
     binary = ":hello_upstream",
     env_file_library = ":greet_with_env_upstream",
+    generated_path_env_library = ":greet_with_generated_path_env_upstream",
     library = ":conformance_upstream",
     proc_macro = ":noop_derive_upstream",
+    source_path_env_library = ":greet_with_source_path_env_upstream",
 )
 
 rust_library(

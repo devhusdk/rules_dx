@@ -1,5 +1,5 @@
 Upstream: bazelbuild/rules_rust#4554, bazelbuild/rules_rust#4526
-Neither pull request has the build script part, which has no upstream pull request yet: BuildInfo carries the build script's .crf directory, the runner turns link search paths into it (CARGO_MANIFEST_DIR) into substitution tokens, and rustc adds a path mapped --subst for each.
+Neither pull request has two parts, which have no upstream pull request yet. The build script part: BuildInfo carries the build script's .crf directory, the runner turns link search paths into it (CARGO_MANIFEST_DIR) into substitution tokens, and rustc adds a path mapped --subst for each. The location expansion part: a target stays mapped unless an expanded rustc_flags element or rustc_env value names a file in the output tree, so the $(execpath :Cargo.toml) that rules_rs gives every crate's CARGO_MANIFEST_PATH no longer turns path mapping off for every third-party crate.
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 index 07b7c2f..75eab55 100644
 --- a/cargo/private/cargo_build_script.bzl
@@ -206,7 +206,7 @@ index 055b3d8..27d8807 100644
      },
  )
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
-index 32b39f4..90edba8 100644
+index 32b39f4..7eda23e 100644
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
 @@ -662,6 +662,11 @@ def _split_os_version(os_version):
@@ -221,7 +221,30 @@ index 32b39f4..90edba8 100644
  def apple_deployment_target_env(link_args):
      """Derives the Apple deployment target variable rustc expects from linker arguments.
  
-@@ -1373,20 +1378,22 @@ def construct_arguments(
+@@ -1133,22 +1138,6 @@ def _extract_allowed_unstable_features_from_flags(rust_flags, all_allowed_unstab
+             other_flags.append(flag)
+     return other_flags
+ 
+-def has_location_expansion(values):
+-    """Return True if any string in `values` contains a Bazel location-expansion directive.
+-
+-    Args:
+-        values: Iterable of strings (e.g. `rustc_flags`, or `rustc_env.values()`).
+-
+-    Returns:
+-        bool: True if any value contains `$(location ...)`, `$(locations ...)`,
+-        `$(execpath ...)`, or `$(execpaths ...)`.
+-    """
+-    for value in values:
+-        for directive in ("$(location ", "$(locations ", "$(execpath ", "$(execpaths "):
+-            if directive in value:
+-                return True
+-    return False
+-
+ def _args_map_bin_dir(file):
+     """Extract `bazel-out/<config>/bin` from a File whose path lives in the configuration's bin directory.
+ 
+@@ -1373,20 +1362,22 @@ def construct_arguments(
          )
  
      # Build-script flag files (link search paths, link flags) embed the
@@ -257,7 +280,7 @@ index 32b39f4..90edba8 100644
      if out_dir != None:
          process_wrapper_flags.add_all(
              [out_dir],
-@@ -1569,6 +1576,7 @@ def construct_arguments(
+@@ -1569,6 +1560,7 @@ def construct_arguments(
          rustc_flags.add(toolchain.dlltool, format = "--codegen=dlltool=%s")
  
      # Link!
@@ -265,7 +288,7 @@ index 32b39f4..90edba8 100644
      if ("link" in emit and crate_info.type not in ["rlib", "lib"]) or add_flags_for_binary:
          # Rust's built-in linker can handle linking wasm files. We don't want to attempt to use the cc
          # linker since it won't understand.
-@@ -1609,6 +1617,7 @@ def construct_arguments(
+@@ -1609,6 +1601,7 @@ def construct_arguments(
              ld_is_direct_driver = linker_config.is_direct_driver
              link_env = _get_linker_env(linker_config)
              env.update(link_env)
@@ -273,16 +296,84 @@ index 32b39f4..90edba8 100644
  
              # Only expand C++ linker arguments during analysis when the target
              # or an explicit --linkopt selects an Apple deployment target.
-@@ -1889,7 +1898,7 @@ def construct_arguments(
+@@ -1752,14 +1745,15 @@ def construct_arguments(
+ 
+     # Update environment with user provided variables.
+     if skip_expanding_rustc_env:
+-        env.update(crate_info.rustc_env)
++        user_env = crate_info.rustc_env
+     else:
+-        env.update(expand_dict_value_locations(
++        user_env = expand_dict_value_locations(
+             ctx,
+             crate_info.rustc_env,
+             data_paths,
+             {},
+-        ))
++        )
++    env.update(user_env)
+ 
+     # Ensure the sysroot is set for the target platform. Compute the dirname
+     # from the underlying `sysroot_anchor` `File` via `map_each` so Bazel's
+@@ -1847,16 +1841,13 @@ def construct_arguments(
+                     rustc_flags.add(flag)
+ 
+     # Add target specific flags last, so they can override previous flags
+-    authored_rustc_flags = getattr(attr, "rustc_flags", [])
+-    rustc_flags.add_all(
+-        expand_list_element_locations(
+-            ctx,
+-            authored_rustc_flags,
+-            data_paths,
+-            {},
+-        ),
+-        map_each = map_flag,
++    authored_rustc_flags = expand_list_element_locations(
++        ctx,
++        getattr(attr, "rustc_flags", []),
++        data_paths,
++        {},
+     )
++    rustc_flags.add_all(authored_rustc_flags, map_each = map_flag)
+ 
+     # Needed for bzlmod-aware runfiles resolution.
+     env["REPOSITORY_NAME"] = ctx.label.workspace_name
+@@ -1870,26 +1861,20 @@ def construct_arguments(
+     if rust_flags_args != None:
+         all_args.append(rust_flags_args)
+ 
+-    # Path mapping must be disabled whenever any input string carries a
+-    # `$(location ...)` / `$(execpath ...)` macro: location expansion
+-    # runs outside path mapping and would produce configuration-specific
+-    # paths inside env values that the sandbox layout no longer matches.
+-    # Check both `authored_rustc_flags` and `attr.rustc_env` (raw). We
+-    # cannot rely on `crate_info.rustc_env`: `rust_test` pre-expands its
+-    # own `rustc_env` inside the rule impl (see `rust.bzl`), so the
+-    # markers are gone by the time they reach `crate_info`.
+-    target_has_location_expansion = has_location_expansion(authored_rustc_flags)
+-    if not target_has_location_expansion:
+-        rustc_env_attr = getattr(attr, "rustc_env", None)
+-        if rustc_env_attr:
+-            target_has_location_expansion = has_location_expansion(rustc_env_attr.values())
++    # Path mapping rewrites the paths of files, not strings, so a target
++    # runs unmapped when an expanded `rustc_flags` element or `rustc_env`
++    # value names a file in the output tree: its configuration path would
++    # not match the sandbox. A source file, such as the `Cargo.toml` every
++    # crate_universe crate expands into `CARGO_MANIFEST_PATH`, has the same
++    # path in every configuration and keeps the target mapped.
++    has_unmapped_user_paths = _has_generated_path(ctx, authored_rustc_flags + user_env.values())
+ 
+     args = struct(
+         process_wrapper_flags = process_wrapper_flags,
          rustc_path = rustc_path,
          rustc_flags = rustc_flags,
          extra_rustc_flags = rust_flags_args,
 -        supports_path_mapping = not target_has_location_expansion,
-+        supports_path_mapping = toolchain._cc_common_supports_path_mapping and not target_has_location_expansion and not has_unmapped_link_paths,
++        supports_path_mapping = toolchain._cc_common_supports_path_mapping and not has_unmapped_user_paths and not has_unmapped_link_paths,
          all = all_args,
      )
  
-@@ -2513,7 +2522,7 @@ def rustc_compile(
+@@ -2513,7 +2498,7 @@ def rustc_compile(
              progress_message = progress_message or "Compiling Rust {} %{{label}} ({})".format(crate_info.type, mnemonic),
              toolchain = toolchain,
              resource_set = get_rustc_resource_set(rust_toolchain),
@@ -291,7 +382,7 @@ index 32b39f4..90edba8 100644
          )
          if args_metadata:
              ctx.actions.run(
-@@ -2525,7 +2534,7 @@ def rustc_compile(
+@@ -2525,7 +2510,7 @@ def rustc_compile(
                  mnemonic = metadata_mnemonic,
                  progress_message = metadata_progress_message or "Compiling Rust metadata {} %{{label}} ({})".format(crate_info.type, metadata_mnemonic),
                  toolchain = toolchain,
@@ -300,7 +391,7 @@ index 32b39f4..90edba8 100644
              )
      else:
          # Run without process_wrapper
-@@ -2541,7 +2550,7 @@ def rustc_compile(
+@@ -2541,7 +2526,7 @@ def rustc_compile(
              progress_message = progress_message or "Compiling Rust (without process_wrapper) {} %{{label}} ({})".format(crate_info.type, mnemonic),
              toolchain = toolchain,
              resource_set = get_rustc_resource_set(rust_toolchain),

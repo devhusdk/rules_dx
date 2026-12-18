@@ -166,7 +166,7 @@ diff --git a/tests/prebuilt_runtimes/consumer/BUILD.bazel b/tests/prebuilt_runti
 +)
 +
 +prebuilt_runtimes_tests(
-+    name = "prebuilt_runtimes_consumer_test",
++    name = "consumer_test",
 +    with_index = ":probe_with_index",
 +    with_empty_index = ":probe_with_empty_index",
 +)

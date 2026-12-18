@@ -42,7 +42,7 @@ new file mode 100644
 index 0000000..1a27d5b
 --- /dev/null
 +++ b/tests/toolchain_reset/toolchain_reset_test.bzl
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,171 @@
 +"""Tests that settings the cc toolchain does not read leave it in one configuration."""
 +
 +load("@@//config:runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "transition_settings")
@@ -132,7 +132,10 @@ index 0000000..1a27d5b
 +    asserts.equals(env, roots.plain.roots, roots.carried.roots)
 +    return analysistest.end(env)
 +
-+toolchain_reset_test = analysistest.make(_toolchain_reset_test_impl)
++toolchain_reset_test = analysistest.make(
++    _toolchain_reset_test_impl,
++    config_settings = {"//command_line_option:platforms": str(Label("//platforms:linux_x86_64"))},
++)
 +
 +_EXEC_PLATFORMS = "//command_line_option:extra_execution_platforms"
 +

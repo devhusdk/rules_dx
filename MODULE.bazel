@@ -1701,7 +1701,6 @@ dx_pins.archive(
 dx_pins.archive(
     name = "rules_powershell",
     patches = [
-        "//patches/rules_powershell:inline_runfiles_sh.patch",
         "//patches/rules_powershell:toolchain_type_alias.patch",
     ],
     pins = "//powershell:pins.json",

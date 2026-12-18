@@ -249,7 +249,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 - `rules_julia`: `in_process_resolve_test.patch`, `locate_installed_package.patch`, `julia_1_13.patch`, `artifact_platforms.patch`, `toolchain_type_alias.patch`, `version_alias.patch`, `cc_common_bzl_library.patch`, `deterministic_collector.patch`
 - `rules_ocaml`: `compile_env.patch`, `empty_glob.patch`, `hermetic_ocaml.patch`, `native_cc_env.patch`, `option_visibility.patch`, `platform_alias.patch`, `platform_names.patch`, `static_cc_deps.patch`, `toolchain_type_alias.patch`, `dx_providers.patch`, `manifest_level.patch`, `keep_host_platform.patch`
 - `rules_perl`: `manifest_only_runfiles.patch`, `toolchain_type_alias.patch`, `repo_contents_cache.patch`
-- `rules_powershell`: `inline_runfiles_sh.patch`, `toolchain_type_alias.patch`
+- `rules_powershell`: `toolchain_type_alias.patch`
 - `rules_ruby`: `coverage.patch`, `reproducible_install.patch`, `root_dev_targets.patch`, `rubyinstaller_archive.patch`, `toolchains_hub.patch`, `toolchain_type_alias.patch`
 - `rules_scala`: `dependency_analyzer_exec.patch`, `dx_bzl_srcs.patch`, `manifest_only_wrapper.patch`, `protobuf_repo_name.patch`, `reproducible_jvm_import.patch`, `srcjar_sha256.patch`, `toolchain_type_alias.patch`, `windows_coverage_launcher.patch`
 - `rules_zig`: `bazel_lib.patch`, `toolchain_type_alias.patch`, `rules_cc_bzl_library.patch`, `contents_cache.patch`, `auto_mode.patch`

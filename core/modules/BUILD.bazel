@@ -299,6 +299,7 @@ PINS_DATA_INPUTS = [
     "//perl:pins.json",
     "//php:pins.json",
     "//powershell:pins.json",
+    "//python:pins.json",
     "//qt:pins.json",
     "//ruby:pins.json",
     "//rust:pins.json",

@@ -1,0 +1,54 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//python:defs.bzl", "python_binary", "python_library", "python_test")
+
+# gazelle:resolve python first_party //python/tests/fixtures/windows_venv:first_party
+
+_WINDOWS = ["@platforms//os:windows"]
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+python_library(
+    name = "first_party",
+    srcs = ["lib/first_party.py"],
+    imports = ["lib"],
+    target_compatible_with = _WINDOWS,
+)
+
+python_binary(
+    name = "app",
+    srcs = ["app.py"],
+    main = "app.py",
+    target_compatible_with = _WINDOWS,
+    deps = [":first_party"],
+)
+
+python_test(
+    name = "launch_test",
+    srcs = ["launch_test.py"],
+    args = ["$(rootpath :app)"],
+    data = [":app"],
+    imports = ["."],
+    main = "launch_test.py",
+    runner = "plain",
+    target_compatible_with = _WINDOWS,
+)
+
+python_test(
+    name = "regular_files_test",
+    srcs = ["regular_files_test.py"],
+    imports = ["."],
+    main = "regular_files_test.py",
+    runner = "plain",
+    target_compatible_with = _WINDOWS,
+    deps = [":first_party"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    visibility = ["//:__pkg__"],
+)

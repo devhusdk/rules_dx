@@ -1001,6 +1001,14 @@ ARCHIVES = {
         ],
         "version": "25.12.19",
     },
+    "dx_hermetic_launcher": {
+        "sha256": "b97f9c83015530e7146f9dc3f1f4098f6e2ebccf68380f9bb2a548d962d04ef0",
+        "strip_prefix": "hermetic-launcher-0dc01c7a8a4656afb921fd99e1d1014e24daf104",
+        "urls": [
+            "https://github.com/hermeticbuild/hermetic-launcher/archive/0dc01c7a8a4656afb921fd99e1d1014e24daf104.tar.gz",
+        ],
+        "version": "0dc01c7a8a4656afb921fd99e1d1014e24daf104",
+    },
     "dx_javabuilder_build_request": {
         "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java",
         "sha256": "15d495c367c0dc986f044717b5e43088f684747a95db5aaba750cef8dddde595",

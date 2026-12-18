@@ -63,6 +63,7 @@ ROOT_ONLY_PATCHES = {
         "no_build_package.patch",
         "pinned_pbs_index.patch",
         "unmerged_extras.patch",
+        "windows_venv_launcher.patch",
     ],
     "windows_support": [
         "asan_packages.patch",
@@ -77,6 +78,7 @@ ROOT_ONLY_PATCHES = {
 CONSUMER_ONLY_PATCHES = {
     "rules_py": [
         "host_libc_glibc.patch",
+        "windows_venv_launcher_rc0.patch",
     ],
 }
 

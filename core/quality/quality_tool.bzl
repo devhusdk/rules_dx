@@ -1,5 +1,7 @@
 """Names the tool a --@rules_dx//config:tool_<name> flag runs, built for the execution platform."""
 
+load("@rules_go//go/private/rules:transition.bzl", "non_go_transition")
+
 visibility("public")
 
 DxQualityToolInfo = provider(
@@ -15,6 +17,7 @@ dx_quality_tool = rule(
     attrs = {
         "binary": attr.label(allow_files = True, cfg = "exec", mandatory = True, doc = "The tool: an executable target or a single file."),
     },
+    cfg = non_go_transition,
     doc = "Wraps a tool so a --@rules_dx//config:tool_<name> flag can name it.",
 )
 

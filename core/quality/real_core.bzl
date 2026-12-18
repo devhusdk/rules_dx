@@ -635,10 +635,14 @@ def _real_classify_impl(target, ctx):
         resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, selections, REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
     return [RealClassInfo(direct_files = direct_files, path_to_file = path_to_file, resolved = resolved, failures = failures)]
 
+def _bundle_admits(ctx):
+    return real_in_main_repo(ctx) and quality_admits(ctx)
+
 real_classify_aspect = aspect(
     implementation = _real_classify_impl,
     doc = "Classifies a main-repository target's quality sources once for every shard aspect.",
     attrs = {"_policy": _REAL_BASE_ATTRS["_policy"]},
+    propagation_predicate = _bundle_admits,
     provides = [RealClassInfo],
 )
 
@@ -1144,9 +1148,6 @@ def _union_unique(lists):
             if value not in out:
                 out.append(value)
     return out
-
-def _bundle_admits(ctx):
-    return real_in_main_repo(ctx) and quality_admits(ctx)
 
 def real_make_bundle_aspect(capability, members):
     """Builds one aspect that runs the capability shards of several family members."""

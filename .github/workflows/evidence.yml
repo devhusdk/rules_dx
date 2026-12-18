@@ -7,7 +7,7 @@ on:
         description: "Space-separated Bazel target patterns such as //cli/cli/... or //pkg:target. Apple on macOS: //apple/... //apple/tests/fixtures/macos_ledger/... //apple/tests/fixtures/macos_bundle/... //apple/tests/fixtures/swift_app/... Android SDK on every host but linux_arm64: //android/tests:androidsdk_build_test //android/tests/fixtures/android_library/..."
         required: true
       task:
-        description: "One of test, build, coverage or build_scripts. build_scripts lists each cargo_build_script in deps of the non-manual targets in scope configured with collect_code_coverage on, with a somepath from the scope, in build-scripts.txt."
+        description: "One of test, build, coverage, build_scripts or check. check runs tools/ci/check.sh on the scope as the CI check job does. build_scripts lists each cargo_build_script in deps of the non-manual targets in scope configured with collect_code_coverage on, with a somepath from the scope, in build-scripts.txt."
         required: false
         default: "test"
       platforms:
@@ -50,6 +50,10 @@ on:
         description: "release_cell only: comma-separated licence ids the cell's consumer accepts at dx init, as release-cells.yml windows_accept_licenses passes to Windows cells."
         required: false
         default: ""
+      windows_symlinks:
+        description: "Windows only: on or off, the --windows_enable_symlinks mode of every Bazel server. off also takes the right to create symlinks from the job."
+        required: false
+        default: "on"
       concurrency_key:
         description: "Concurrency group key, such as the hash of the other inputs that /evidence passes. Empty keys the group on the raw inputs."
         required: false
@@ -59,7 +63,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: evidence-${{ github.ref }}-${{ inputs.concurrency_key || format('{0}-{1}-{2}-{3}-{4}-{5}-{6}-{7}-{8}-{9}-{10}', inputs.platforms, inputs.task, inputs.scope, inputs.flags, inputs.test_timeout, inputs.displays, inputs.android, inputs.qualify, inputs.relocate, inputs.release_cell, inputs.accept_licenses) }}
+  group: evidence-${{ github.ref }}-${{ inputs.concurrency_key || format('{0}-{1}-{2}-{3}-{4}-{5}-{6}-{7}-{8}-{9}-{10}-{11}', inputs.platforms, inputs.task, inputs.scope, inputs.flags, inputs.test_timeout, inputs.displays, inputs.android, inputs.qualify, inputs.relocate, inputs.release_cell, inputs.accept_licenses, inputs.windows_symlinks) }}
   cancel-in-progress: true
 
 env:
@@ -88,6 +92,7 @@ jobs:
           DX_SCOPE: ${{ inputs.scope }}
           DX_TASK: ${{ inputs.task }}
           DX_PLATFORMS: ${{ inputs.platforms }}
+          DX_STATUS_SUFFIX: ${{ inputs.windows_symlinks == 'off' && '/windows-symlinks-off' || '' }}
         run: |
           set -o pipefail
           task="$(printf '%s' "$DX_TASK" | tr -c 'a-z0-9_' '_' | cut -c1-40)"
@@ -98,7 +103,7 @@ jobs:
             [[ "$platform" =~ ^[a-z0-9_]{1,40}$ ]] || continue
             gh api "repos/$GH_REPO/statuses/$GITHUB_SHA" \
               -f state=pending \
-              -f "context=evidence/$platform/$task/$scope" \
+              -f "context=evidence/$platform/$task/$scope$DX_STATUS_SUFFIX" \
               -f "target_url=$url" \
               -f "description=$description"
           done
@@ -132,7 +137,14 @@ jobs:
           git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 fetch --depth=1 --no-tags origin "$GITHUB_SHA"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
-      - uses: ./.github/actions/setup-bazel
+      - if: ${{ inputs.task != 'check' }}
+        uses: ./.github/actions/setup-bazel
+        with:
+          windows-symlinks: ${{ inputs.windows_symlinks }}
+      - if: ${{ inputs.task == 'check' }}
+        uses: ./.github/actions/setup-check
+        with:
+          windows-symlinks: ${{ inputs.windows_symlinks }}
       - name: Validate workflow inputs
         id: inputs
         env:
@@ -143,6 +155,7 @@ jobs:
           DX_TEST_TIMEOUT: ${{ inputs.test_timeout }}
           DX_FLAGS: ${{ inputs.flags }}
           DX_RELOCATE: ${{ inputs.relocate }}
+          DX_WINDOWS_SYMLINKS: ${{ inputs.windows_symlinks }}
         run: |
           cache=()
           [ -z "${BB_ARGS:-}" ] || read -ra cache <<< "$BAZEL_CONFIG $BB_ARGS"
@@ -339,6 +352,8 @@ jobs:
               fi
               echo "build_scripts: $(wc -l < "$covered.labels") cargo_build_script instances configured with coverage on" | tee -a "$log"
               cat "$covered"
+            elif [ "$DX_TASK" = "check" ]; then
+              BAZEL_CONFIG="$BAZEL_CONFIG ${flags[*]}" DX_PROFILE_DIR="$RUNNER_TEMP/evidence/dx-profiles" SCOPE="--output=json ${patterns[*]}" tools/ci/disk_watch.sh tools/ci/check.sh 2>&1 | tee "$log"
             elif [ "$DX_TASK" = "coverage" ]; then
               DX_PROFILE_DIR="$RUNNER_TEMP/evidence/dx-profiles" bazel run --noshow_progress "${profile[@]}" //cli/cli:dx -- coverage "${patterns[@]}" ${flags[@]:+-- "${flags[@]}"} 2>&1 | tee "$log"
             else
@@ -573,6 +588,7 @@ jobs:
           DX_SCOPE: ${{ inputs.scope }}
           DX_TASK: ${{ inputs.task }}
           DX_PLATFORMS: ${{ inputs.platforms }}
+          DX_STATUS_SUFFIX: ${{ inputs.windows_symlinks == 'off' && '/windows-symlinks-off' || '' }}
         run: |
           set -o pipefail
           task="$(printf '%s' "$DX_TASK" | tr -c 'a-z0-9_' '_' | cut -c1-40)"
@@ -589,7 +605,7 @@ jobs:
             esac
             gh api "repos/$GH_REPO/statuses/$GITHUB_SHA" \
               -f "state=$state" \
-              -f "context=evidence/$platform/$task/$scope" \
+              -f "context=evidence/$platform/$task/$scope$DX_STATUS_SUFFIX" \
               -f "target_url=$url" \
               -f "description=$description"
           done

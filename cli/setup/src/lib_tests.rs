@@ -337,7 +337,11 @@ fn fresh_install_noop_and_replacement() {
     assert!(record.join("generated").is_symlink());
     assert_eq!(
         fs::read_link(setups.join("current")).expect("pointer"),
-        PathBuf::from(setup_hex(&pair('3', '4')))
+        if cfg!(windows) {
+            record
+        } else {
+            PathBuf::from(setup_hex(&pair('3', '4')))
+        }
     );
     assert!(!setups.join("current.next").exists());
     dx_atomic_fs::discard_dir(&root);
@@ -825,25 +829,19 @@ fn layout_targets_match_without_a_trailing_separator() {
 #[test]
 fn absolute_layout_targets_match_the_resolved_layout() {
     let want = "../../environments/abc/";
-    let base = Path::new("/ws/.dx/local/setups/current");
-    assert!(is_layout_target(
-        Path::new("/ws/.dx/local/environments/abc"),
-        base,
-        want,
-        Os::host()
-    ));
-    assert!(!is_layout_target(
-        Path::new("/ws/.dx/local/environments/other"),
-        base,
-        want,
-        Os::host()
-    ));
-    assert!(!is_layout_target(
-        Path::new("/elsewhere/environments/abc"),
-        base,
-        want,
-        Os::host()
-    ));
+    let root = std::path::absolute("/").expect("root");
+    let base = root.join("ws/.dx/local/setups/current");
+    for (target, expected) in [
+        ("ws/.dx/local/environments/abc", true),
+        ("ws/.dx/local/environments/other", false),
+        ("elsewhere/environments/abc", false),
+    ] {
+        assert_eq!(
+            is_layout_target(&root.join(target), &base, want, Os::host()),
+            expected,
+            "{target}"
+        );
+    }
 }
 
 #[test]

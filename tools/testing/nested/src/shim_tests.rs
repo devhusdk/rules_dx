@@ -40,6 +40,7 @@ fn shim_args_round_trip_and_reject_newlines() {
         root: PathBuf::from("/b"),
         shared: None,
         shim: None,
+        windows_symlinks: None,
     };
     let argv = wrapper_argv(&config, Path::new("/b/0/u"), Path::new("/b/0/bazelrc"));
     let text = shim_args(&argv).expect("args");

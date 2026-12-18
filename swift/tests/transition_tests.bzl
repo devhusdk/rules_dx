@@ -35,6 +35,11 @@ def transition_test_suite(name):
                 cross[_PLATFORMS],
             ),
             expect_equal(
+                "the host spelling of a linux cpu gets the same execution platforms",
+                _run(_settings(), _attr([str(Label("//tools/platforms:swift_linux_x86_64"))]))[_PLATFORMS],
+                cross[_PLATFORMS],
+            ),
+            expect_equal(
                 "the host comes before another requested platform",
                 _run(_settings(), _attr(["//a:windows"]))[_PLATFORMS],
                 [_EXEC_HOST, "//a:windows"],

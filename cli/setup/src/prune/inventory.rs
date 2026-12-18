@@ -5,13 +5,14 @@ use std::path::Path;
 
 use crate::{
     CURRENT_LINK_NAME, CURRENT_STAGE_NAME, ENVIRONMENT_LINK_NAME, GENERATED_LINK_NAME,
-    GenerationId, SETUPS_DIR_NAME,
+    GenerationId, SETUPS_DIR_NAME, is_layout_target,
 };
 
 use crate::prune::Failure;
 use crate::prune::planning::{GenerationView, PruneInputs, PrunePlan, plan_prune};
 use crate::prune::records::{SetupRecordView, validate_record};
 use dx_atomic_fs::lease::GenerationUse;
+use dx_path::host::Os;
 use dx_path::state;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -122,8 +123,14 @@ pub fn collect_inventory(
             let target = fs::read_link(&current_link).map_err(|error| Failure::CurrentInvalid {
                 reason: format!("cannot read {}: {error}", current_link.display()),
             })?;
-            let hex = target.to_str().unwrap_or_default().to_owned();
-            if GenerationId::new(&hex).is_err() {
+            let hex = target
+                .file_name()
+                .and_then(OsStr::to_str)
+                .unwrap_or_default()
+                .to_owned();
+            if GenerationId::new(&hex).is_err()
+                || !is_layout_target(&target, &setups_dir, &hex, Os::host())
+            {
                 return Err(Failure::CurrentInvalid {
                     reason: format!(
                         "{} points at \"{}\", want a setup digest beside it; refusing foreign or digest-spoofed state",
@@ -265,6 +272,21 @@ mod tests {
             collect_inventory(&workspace, &[], &[]),
             Err(Failure::Install { reason: _reason })
         ));
+    }
+
+    #[test]
+    fn an_absolute_current_pointer_beside_itself_is_the_selection() {
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-pointer-absolute-");
+        let workspace = workspace_of(scratch.path());
+        fs::create_dir_all(&workspace).expect("workspace");
+        crate::prune::fixtures::commit(&workspace, &setup_pair('1', '2'), "commit");
+        let (hex, _, _) = pair_env_gen('1', '2');
+        let setups = state::local_dir(&workspace).join("setups");
+        let current = setups.join("current");
+        dx_test_scratch::remove_directory_link(&current).expect("remove pointer");
+        link_dir(&setups.join(&hex), &current);
+        let inventory = collect_inventory(&workspace, &[], &[]).expect("collect");
+        assert_eq!(inventory.current_hex, Some(hex));
     }
 
     #[test]

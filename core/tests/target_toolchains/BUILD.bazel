@@ -1,4 +1,6 @@
 load("//cc/tests/fixtures/custom_gcc:toolchain.bzl", "custom_gcc_x86_64_toolchain")
+load("//cc/tests/fixtures/external_toolchain:fake_cc_toolchain.bzl", "fake_cc_toolchain")
+load("//core/private:sdk_not_registered.bzl", "sdk_not_registered")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//swift/tests/windows_linker_inputs:toolchain.bzl", "windows_swift_toolchain")
 load(":defs.bzl", "target_toolchain")
@@ -11,10 +13,17 @@ custom_gcc_x86_64_toolchain(
 )
 
 [
-    target_toolchain(
-        name = "external_" + compiler,
-        toolchain = "//cc/tests/fixtures/external_toolchain:{}_cc_toolchain".format(compiler),
-        toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+    (
+        fake_cc_toolchain(
+            name = "external_{}_cc_toolchain".format(compiler),
+            compiler = compiler,
+            target = "fake-{}-linux-gnu".format(compiler),
+        ),
+        target_toolchain(
+            name = "external_" + compiler,
+            toolchain = ":external_{}_cc_toolchain".format(compiler),
+            toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+        ),
     )
     for compiler in [
         "gcc",
@@ -22,9 +31,15 @@ custom_gcc_x86_64_toolchain(
     ]
 ]
 
+sdk_not_registered(
+    name = "cuda_resolved",
+    message = "clang_syntax resolved the CUDA toolchain",
+    tags = ["manual"],
+)
+
 target_toolchain(
     name = "clang_syntax_analysis_cuda_unavailable",
-    toolchain = "//core/quality/tests:clang_syntax_analysis_cuda_unavailable",
+    toolchain = ":cuda_resolved",
     toolchain_type = "//cuda:toolchain_type",
 )
 

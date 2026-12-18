@@ -836,7 +836,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn planning_rejects_symlink_alias_collisions() {
-        use dx_os_sys_core::fs::symlink_file as symlink;
+        use dx_os_sys_core::fs::link_file as symlink;
         let workspace = workspace();
         fs::write(workspace.path().join("real.sarif"), "{}\n").expect("real");
         symlink(

@@ -1,4 +1,7 @@
-use crate::config::{Config, PINNED_ENV, SHARED_ENV, TMPDIR_ENV, pinned_bazel, resolve_runfile};
+use crate::config::{
+    Config, PINNED_ENV, SHARED_ENV, TMPDIR_ENV, WINDOWS_SYMLINKS_ENV, WindowsSymlinks,
+    pinned_bazel, resolve_runfile,
+};
 use crate::layout::nested_root;
 use core::cell::RefCell;
 use dx_path::host::Os;
@@ -91,6 +94,38 @@ fn the_config_shares_the_cache_root_only_when_one_is_named() {
 }
 
 #[test]
+fn the_config_takes_the_declared_symlink_mode_only_on_windows() {
+    let fixture = Fixture::new();
+    for (vars, mode) in [
+        (&[][..], WindowsSymlinks::On),
+        (&[(WINDOWS_SYMLINKS_ENV, "on")], WindowsSymlinks::On),
+        (&[(WINDOWS_SYMLINKS_ENV, "off")], WindowsSymlinks::Off),
+    ] {
+        let expected = (Os::host() == Os::Windows).then_some(mode);
+        assert_eq!(fixture.config(vars).windows_symlinks, expected, "{vars:?}");
+    }
+    assert_eq!(
+        WindowsSymlinks::declared(Some("1")),
+        Err("DX_WINDOWS_SYMLINKS must be on or off, got \"1\"".to_owned())
+    );
+}
+
+#[test]
+fn a_symlink_mode_the_test_does_not_declare_fails_it() {
+    use WindowsSymlinks::{Off, On};
+    assert_eq!(On.matches_runfiles(true), Ok(()));
+    assert_eq!(Off.matches_runfiles(false), Ok(()));
+    assert_eq!(
+        On.matches_runfiles(false),
+        Err("Bazel runs with --nowindows_enable_symlinks, but the test declares --windows_enable_symlinks; run Bazel with both --nowindows_enable_symlinks and --test_env=DX_WINDOWS_SYMLINKS=off".to_owned())
+    );
+    assert_eq!(
+        Off.matches_runfiles(true),
+        Err("Bazel runs with --windows_enable_symlinks, but the test declares --nowindows_enable_symlinks; run Bazel with both --windows_enable_symlinks and --test_env=DX_WINDOWS_SYMLINKS=on".to_owned())
+    );
+}
+
+#[test]
 fn pinned_bazel_rejects_a_missing_binary() {
     let dir = dx_test_scratch::tempdir("nested-pinned-missing-");
     let missing = dir.path().join("missing/bazel");
@@ -169,6 +204,7 @@ fn env_names_from_parts() -> Vec<String> {
         Some(match name {
             TMPDIR_ENV => dir.path().join("tmp").into_os_string(),
             PINNED_ENV => bazel.clone().into_os_string(),
+            WINDOWS_SYMLINKS_ENV => OsString::from("off"),
             _ => OsString::from("1"),
         })
     };

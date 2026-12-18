@@ -99,11 +99,6 @@ mod tests {
             .expect("dx check step")
     }
 
-    #[test]
-    fn a_change_checks_every_test_it_affects_whatever_the_tags() {
-        assert_eq!(text_at(&check_job(), "/env/TESTS"), "--test_tag_filters=");
-    }
-
     struct Parser<'a> {
         tokens: &'a [String],
         at: usize,
@@ -317,7 +312,7 @@ mod tests {
     }
 
     #[test]
-    fn each_host_takes_coverage_on_every_event_or_on_none() {
+    fn each_host_runs_the_tests_and_takes_coverage_on_every_event_or_on_none() {
         let platforms = evaluate(text_at(&check_job(), "/strategy/matrix/platform"), &[]);
         let scope = text_at(&dx_check_step(), "/env/SCOPE").to_owned();
         let triggers = ci_workflow::triggers(".github/workflows/ci.yml").expect("ci.yml triggers");
@@ -341,11 +336,23 @@ mod tests {
                         &scope,
                         &[("github.event_name", event), ("matrix.platform", platform)],
                     );
-                    value
-                        .as_str()
-                        .expect("SCOPE is a string")
-                        .split_whitespace()
-                        .any(|arg| arg == "--coverage")
+                    let args: Vec<&str> = std::iter::once("check")
+                        .chain(
+                            value
+                                .as_str()
+                                .expect("SCOPE is a string")
+                                .split_whitespace(),
+                        )
+                        .collect();
+                    let planned = dx_plan::args::parse(&args)
+                        .expect("dx accepts the check job's arguments")
+                        .umbrella_request()
+                        .expect("dx check plans its phases");
+                    assert!(
+                        planned.test.is_some(),
+                        "{platform} {event}: {args:?} runs no test phase"
+                    );
+                    planned.coverage.is_some()
                 })
                 .collect();
             assert_eq!(
@@ -924,6 +931,56 @@ mod tests {
             }
         }
         assert_eq!(missing, Vec::<String>::new());
+    }
+
+    #[test]
+    fn evidence_with_symlinks_on_and_off_neither_cancels_nor_overwrites() {
+        let path = ".github/workflows/evidence.yml";
+        let document = ci_workflow::document(path).expect("evidence.yml parses");
+        let seen = |symlinks: &str| -> Vec<String> {
+            let mut context: Vec<(&str, &str)> = [
+                "github.ref",
+                "github.repository",
+                "github.token",
+                "inputs.accept_licenses",
+                "inputs.android",
+                "inputs.concurrency_key",
+                "inputs.displays",
+                "inputs.flags",
+                "inputs.platforms",
+                "inputs.qualify",
+                "inputs.relocate",
+                "inputs.release_cell",
+                "inputs.scope",
+                "inputs.task",
+                "inputs.test_timeout",
+            ]
+            .map(|name| (name, ""))
+            .to_vec();
+            context.push(("inputs.windows_symlinks", symlinks));
+            let mut texts = vec![interpolate(
+                text_at(&document, "/concurrency/group"),
+                &context,
+            )];
+            for job in ["pending", "finish"] {
+                let step = ci_workflow::steps(path, job)
+                    .expect("status steps")
+                    .pop()
+                    .expect("a status step");
+                texts.push(interpolate(
+                    text_at(&step, "/env/DX_STATUS_SUFFIX"),
+                    &context,
+                ));
+            }
+            texts
+        };
+        let on = seen("on");
+        let off = seen("off");
+        for (left, right) in on.iter().zip(&off) {
+            assert_ne!(left, right);
+        }
+        assert_eq!(on[1..], ["", ""]);
+        assert_eq!(off[1], off[2]);
     }
 
     fn may_run_on_macos(job: &Value) -> bool {

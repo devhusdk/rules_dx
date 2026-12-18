@@ -347,7 +347,7 @@ rust_test(
     crate_name = "setup_bazel_startup_test",
     crate_root = "setup_bazel_startup_test.rs",
     data = [
-        "//.github:actions/setup-bazel/action.yml",
+        "//.github:actions",
         "//.github:actions/setup-bazel/startup.sh",
         "//.github:actions/setup-bazel/windows.sh",
         "//.github:workflows",
@@ -573,6 +573,7 @@ rust_test(
     ],
     env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
     deps = [
+        "//cli/plan:dx_plan",
         "//tools/ci/ci_workflow",
         "//tools/ci/input_validation",
         "//tools/testing:dx_testing",
@@ -589,7 +590,7 @@ rust_test(
     data = [
         "check.sh",
         "//.github:actions/setup-bazel/build_dx.sh",
-        "//.github:workflows",
+        "//.github:actions/setup-check/action.yml",
     ],
     env = {
         "DX_BUILD_DX_SH": "$(rootpath //.github:actions/setup-bazel/build_dx.sh)",

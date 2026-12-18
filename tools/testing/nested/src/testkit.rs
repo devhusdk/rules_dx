@@ -105,6 +105,7 @@ pub(crate) fn config(root: &Path, bazel: &Path) -> Config {
         root: root.to_path_buf(),
         shared: None,
         shim: Some(bazel_wrapper_runfile()),
+        windows_symlinks: None,
     }
 }
 

@@ -1,7 +1,7 @@
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::agents::{FILE as AGENTS, eol, target};
+use super::agents::{FILE as AGENTS, eol, followed};
 use std::fs;
 use std::io::ErrorKind;
 
@@ -64,29 +64,28 @@ fn read(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
-fn links_to_agents(workspace: &Path) -> bool {
-    let path = workspace.join(FILE);
-    let Ok(meta) = fs::symlink_metadata(&path) else {
-        return false;
-    };
-    if !meta.file_type().is_symlink() {
-        return false;
-    }
-    match (
-        fs::canonicalize(&path),
-        fs::canonicalize(workspace.join(AGENTS)),
-    ) {
+fn links_to_agents(workspace: &Path, link: &Path) -> bool {
+    let target = workspace.join(link);
+    let agents = workspace.join(AGENTS);
+    match (fs::canonicalize(&target), fs::canonicalize(&agents)) {
         (Ok(lhs), Ok(rhs)) => lhs == rhs,
-        _ => fs::read_link(&path)
-            .is_ok_and(|link| link == Path::new(AGENTS) || link == Path::new("./AGENTS.md")),
+        _ => target == agents,
     }
 }
 
+fn link(workspace: &Path) -> Option<PathBuf> {
+    fs::read_link(workspace.join(FILE)).ok()
+}
+
 pub(crate) fn state(workspace: &Path) -> io::Result<State> {
-    if links_to_agents(workspace) {
+    state_of(workspace, link(workspace).as_deref())
+}
+
+fn state_of(workspace: &Path, link: Option<&Path>) -> io::Result<State> {
+    if link.is_some_and(|link| links_to_agents(workspace, link)) {
         return Ok(State::Linked);
     }
-    let top = read(&workspace.join(FILE))?;
+    let top = read(&followed(workspace.join(FILE), link)?)?;
     let nested = read(&workspace.join(NESTED))?;
     if top
         .as_deref()
@@ -105,11 +104,16 @@ pub(crate) fn state(workspace: &Path) -> io::Result<State> {
 }
 
 pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
-    match state(workspace)? {
+    write_to(workspace, link(workspace).as_deref())
+}
+
+fn write_to(workspace: &Path, link: Option<&Path>) -> io::Result<bool> {
+    match state_of(workspace, link)? {
         State::Imported | State::Linked => return Ok(false),
         State::Missing | State::Absent => {}
     }
-    let text = read(&workspace.join(FILE))?.unwrap_or_default();
+    let file = followed(workspace.join(FILE), link)?;
+    let text = read(&file)?.unwrap_or_default();
     let eol = eol(&text);
     let mut out = text.clone();
     if !out.is_empty() && !out.ends_with('\n') {
@@ -120,7 +124,7 @@ pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
     }
     out.push_str(IMPORT);
     out.push_str(eol);
-    dx_atomic_fs::write_atomic(&target(workspace, FILE)?, out.as_bytes())?;
+    dx_atomic_fs::write_atomic(&file, out.as_bytes())?;
     Ok(true)
 }
 
@@ -135,12 +139,7 @@ pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
 mod tests {
     use super::*;
 
-    use dx_atomic_fs::{PointerKind, create_pointer};
     use dx_test_scratch::{read_file, tempdir, write_file};
-
-    fn link(target: impl AsRef<Path>, at: &Path) {
-        create_pointer(target.as_ref(), at, PointerKind::File).expect("link");
-    }
 
     #[test]
     fn refresh_leaves_an_absent_file_and_imports_into_an_existing_one() {
@@ -215,38 +214,41 @@ mod tests {
     }
 
     #[test]
-    fn a_symlink_to_agents_is_never_written() {
+    fn a_link_to_agents_is_never_written() {
         let dir = tempdir("dx-claude-md-link-");
+        for link in ["AGENTS.md", "./AGENTS.md"] {
+            let link = Some(Path::new(link));
+            assert!(!write_to(dir.path(), link).expect("dangling"));
+            assert!(!dir.path().join(AGENTS).exists());
+        }
         write_file(dir.path(), AGENTS, "# Agents\n");
-        link(AGENTS, &dir.path().join(FILE));
-        assert_eq!(state(dir.path()).expect("state"), State::Linked);
-        assert!(!write(dir.path()).expect("write"));
+        let link = Some(Path::new(AGENTS));
+        assert_eq!(state_of(dir.path(), link).expect("state"), State::Linked);
+        assert!(!write_to(dir.path(), link).expect("write"));
         assert_eq!(read_file(dir.path(), AGENTS), "# Agents\n");
     }
 
     #[test]
-    fn a_dangling_symlink_to_agents_is_never_written() {
-        let dir = tempdir("dx-claude-md-dangling-");
-        link(AGENTS, &dir.path().join(FILE));
+    fn a_link_on_disk_is_followed() {
+        let dir = tempdir("dx-claude-md-disk-");
+        let agents = dir.path().join(AGENTS);
+        fs::create_dir_all(&agents).expect("agents");
+        dx_os_sys_core::fs::link_dir(&agents, &dir.path().join(FILE)).expect("link");
+        assert_eq!(state(dir.path()).expect("state"), State::Linked);
         assert!(!write(dir.path()).expect("write"));
-        assert!(!dir.path().join(AGENTS).exists());
     }
 
     #[test]
-    fn a_symlink_to_another_file_is_written_through() {
+    fn a_link_to_another_file_is_written_through() {
         let dir = tempdir("dx-claude-md-other-");
         write_file(dir.path(), "docs/memory.md", "# Memory\n");
-        link(Path::new("docs").join("memory.md"), &dir.path().join(FILE));
-        assert!(write(dir.path()).expect("write"));
+        let link = Path::new("docs").join("memory.md");
+        assert!(write_to(dir.path(), Some(&link)).expect("write"));
         assert_eq!(
             read_file(dir.path(), "docs/memory.md"),
             "# Memory\n\n@AGENTS.md\n"
         );
-        assert!(
-            fs::symlink_metadata(dir.path().join(FILE))
-                .expect("meta")
-                .file_type()
-                .is_symlink()
-        );
+        assert!(!dir.path().join(FILE).exists());
+        assert!(!write_to(dir.path(), Some(&link)).expect("again"));
     }
 }

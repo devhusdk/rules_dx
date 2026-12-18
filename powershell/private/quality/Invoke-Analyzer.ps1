@@ -124,7 +124,9 @@ function Format-Files($Paths, [string]$Settings, [bool]$Write, [string]$Version)
 
 $ParameterMetadataRules = @(
     'PSUseCorrectCasing',
-    'PSUseCmdletCorrectly'
+    'PSUseCmdletCorrectly',
+    'PSProvideCommentHelp',
+    'PSReservedCmdletChar'
 )
 
 function Get-LintPasses([string]$Settings) {
@@ -202,7 +204,8 @@ function Main {
         $passes = Get-LintPasses $settings
         $files = foreach ($path in $paths) {
             $found = @(foreach ($pass in $passes) {
-                    Invoke-ScriptAnalyzer -Path $path -Settings $pass
+                    Invoke-ScriptAnalyzer -Path $path -Settings $pass |
+                        Where-Object { $pass -eq $passes[0] -or $_.Severity -ne 'ParseError' }
                 })
             [ordered]@{
                 path        = $path

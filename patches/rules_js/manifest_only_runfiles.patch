@@ -1,7 +1,7 @@
 Upstream: aspect-build/rules_js#3103
 --- a/js/private/bash.bzl
 +++ b/js/private/bash.bzl
-@@ -29,6 +29,168 @@
+@@ -29,6 +29,208 @@
      return
  }
  
@@ -17,6 +17,10 @@ Upstream: aspect-build/rules_js#3103
 +# emptied, is replaced. Each entry costs one bash iteration: parent
 +# directories are made by one batched mkdir, and the symlinks of a directory
 +# whose names match their targets' names are made by one ln.
++#
++# Windows only lets some users create symlinks, so there a file is a hard link,
++# or a copy when its target is on another volume, and a directory is a junction.
++# One cmd.exe makes all junctions; MSYS and Cygwin cannot make them.
 +function _build_runfiles_tree {
 +    local manifest="$1" prefix="$2" tree="$3"
 +    (
@@ -24,14 +28,15 @@ Upstream: aspect-build/rules_js#3103
 +            log_fatal "$1"
 +            exit 1
 +        }
-+        if [ "$_IS_WINDOWS" -eq "1" ]; then
-+            # ln on MSYS and Cygwin copies files unless told to make native
-+            # symlinks. A copy would go stale when its source changes under the
-+            # same manifest, so fail instead. ln takes the Windows paths of the
-+            # manifest as they are, so they are not normalized.
-+            export MSYS="${MSYS:+$MSYS }winsymlinks:nativestrict"
-+            export CYGWIN="${CYGWIN:+$CYGWIN }winsymlinks:nativestrict"
-+        fi
++        # Takes the arguments of ln. The Windows paths of the manifest work as
++        # they are, so they are not normalized.
++        _link() {
++            if [ "$_IS_WINDOWS" -eq "1" ]; then
++                ln -L "$@" 2>/dev/null || cp -Lp --remove-destination "$@"
++            else
++                ln -s "$@"
++            fi
++        }
 +        tmp=$(mktemp -d "$prefix.tmp.XXXXXX")
 +        trap 'rm -rf "$tmp"' EXIT
 +
@@ -82,6 +87,7 @@ Upstream: aspect-build/rules_js#3103
 +            printf '%s\0' "${dirs[@]}" | xargs -0 mkdir -p
 +        fi
 +
++        junctions=()
 +        # Pending targets for one `ln -s target... dir/`, capped well below ARG_MAX.
 +        group=()
 +        group_dir=""
@@ -96,14 +102,18 @@ Upstream: aspect-build/rules_js#3103
 +                : >"$key"
 +                continue
 +            fi
++            if [ "$_IS_WINDOWS" -eq "1" ] && [ -d "$target" ]; then
++                junctions+=("$key" "$target")
++                continue
++            fi
 +            if [ "${key##*/}" != "${target##*/}" ]; then
-+                ln -s "$target" "$key" || _fail "Cannot create runfiles symlink $tmp/$key"
++                _link "$target" "$key" || _fail "Cannot create runfiles symlink $tmp/$key"
 +                continue
 +            fi
 +            dir=${key%/*}
 +            [ "$dir" = "$key" ] && dir="."
 +            if [ ${#group[@]} -gt 0 ] && { [ "$dir" != "$group_dir" ] || [ "$group_len" -gt 65536 ]; }; then
-+                ln -s "${group[@]}" "$group_dir/" || _fail "Cannot create runfiles symlinks in $tmp/$group_dir"
++                _link "${group[@]}" "$group_dir/" || _fail "Cannot create runfiles symlinks in $tmp/$group_dir"
 +                group=()
 +                group_len=0
 +            fi
@@ -112,7 +122,26 @@ Upstream: aspect-build/rules_js#3103
 +            group_len=$((group_len + ${#target}))
 +        done
 +        if [ ${#group[@]} -gt 0 ]; then
-+            ln -s "${group[@]}" "$group_dir/" || _fail "Cannot create runfiles symlinks in $tmp/$group_dir"
++            _link "${group[@]}" "$group_dir/" || _fail "Cannot create runfiles symlinks in $tmp/$group_dir"
++        fi
++
++        if [ ${#junctions[@]} -gt 0 ]; then
++            # The \\?\ prefix lifts the 260 character limit on the link's path.
++            batch=".js_binary_junctions.bat"
++            root="\\\\?\\$(cygpath -w "$tmp")"
++            {
++                printf '@chcp 65001 >nul\r\n'
++                i=0
++                while [ "$i" -lt ${#junctions[@]} ]; do
++                    link="$root\\${junctions[$i]//\//\\}"
++                    target="${junctions[$((i + 1))]//\//\\}"
++                    printf '@mklink /J "%s" "%s" >nul || exit 1\r\n' "${link//%/%%}" "${target//%/%%}"
++                    i=$((i + 2))
++                done
++            } >"$batch"
++            MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$(cygpath -S)/cmd.exe" /d /c ".\\$batch" </dev/null ||
++                _fail "Cannot create runfiles junctions in $tmp"
++            rm -f "$batch"
 +        fi
 +
 +        : >"$_RUNFILES_TREE_COMPLETE"
@@ -146,6 +175,9 @@ Upstream: aspect-build/rules_js#3103
 +# `exec`, so a trap could not remove a per-launch tree. Trees for earlier
 +# contents of a manifest are left to the cleaner of temporary files, since a
 +# process started from one may still be running.
++#
++# On Windows the tree is named after the state of each target file, too: a hard
++# link or copy keeps the old content when the target is replaced.
 +function _runfiles_from_manifest {
 +    local manifest="$1" crc len path_sum content_sum base prefix
 +    # cksum prints "<crc> <length>" for its standard input. BSD cksum reads a
@@ -154,6 +186,14 @@ Upstream: aspect-build/rules_js#3103
 +    path_sum="${crc}_${len}"
 +    read -r crc len _ <<<"$(cksum <"$manifest")"
 +    content_sum="${crc}_${len}"
++    if [ "$_IS_WINDOWS" -eq "1" ]; then
++        read -r crc len _ <<<"$(
++            sed -n 's/^ \{0,1\}[^ ]* \(.\)/\1/p' "$manifest" | tr '\n' '\0' |
++                xargs -0 stat -L -c '%F|%n|%i %s %y' 2>/dev/null |
++                sed 's/^\(directory|.*\)|[^|]*$/\1/' | cksum
++        )"
++        content_sum="$content_sum.${crc}_${len}"
++    fi
 +    base="$(_normalize_path "${TEST_TMPDIR:-${TMPDIR:-/tmp}}")/js_binary_runfiles.$UID"
 +    mkdir -m 700 "$base" 2>/dev/null || true
 +    if [ -L "$base" ] || [ ! -d "$base" ] || [ ! -O "$base" ]; then
@@ -170,7 +210,7 @@ Upstream: aspect-build/rules_js#3103
  # Set a RUNFILES environment variable to the root of the runfiles tree
  # since RUNFILES_DIR is not set by Bazel in all contexts.
  # For example, `RUNFILES=/path/to/my_js_binary.sh.runfiles`.
-@@ -56,18 +218,24 @@
+@@ -56,18 +258,24 @@
      # Case 4, bazel has identified runfiles for us.
      RUNFILES=$(_normalize_path "$TEST_SRCDIR")
  elif [ "${RUNFILES_MANIFEST_FILE:-}" ]; then

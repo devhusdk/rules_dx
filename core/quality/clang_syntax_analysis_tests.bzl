@@ -151,14 +151,6 @@ _forwarded_test = platform_target_test(
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
-def _cuda_unavailable_impl(ctx):
-    fail("clang_syntax: %s resolved the CUDA toolchain" % ctx.label)
-
-_cuda_unavailable = rule(
-    implementation = _cuda_unavailable_impl,
-    doc = "A CUDA toolchain that fails analysis, like one whose EULA is not accepted.",
-)
-
 def _imported_impl(env, target):
     """Checks a cc_import's workspace headers get a syntax replay under the cc typecheck bundle."""
     info = target[ClangSyntaxInfo]
@@ -179,8 +171,6 @@ _consumer_forwarded_test = platform_target_test(
     extra_target_under_test_aspects = [clang_syntax_aspect, real_cc_typecheck_aspect],
 )
 
-_CUDA_UNAVAILABLE = "clang_syntax_analysis_cuda_unavailable"
-
 def _without_cuda_impl(env, target):
     """Checks plain C/C++ lint never resolves the CUDA toolchain."""
     info = target[ClangSyntaxInfo]
@@ -189,7 +179,7 @@ def _without_cuda_impl(env, target):
 
 _without_cuda_test = platform_target_test(
     _without_cuda_impl,
-    config_settings = {TARGET_TOOLCHAINS: target_toolchains(["//core/tests/target_toolchains:" + _CUDA_UNAVAILABLE])},
+    config_settings = {TARGET_TOOLCHAINS: target_toolchains(["//core/tests/target_toolchains:clang_syntax_analysis_cuda_unavailable"])},
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
@@ -322,11 +312,6 @@ def clang_syntax_analysis_tests(name):
         name = name + "_consumer_forwarded",
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:consumer_forwarded",
-    )
-    _cuda_unavailable(
-        name = _CUDA_UNAVAILABLE,
-        tags = ["manual"],
-        visibility = ["//core/tests/target_toolchains:__pkg__"],
     )
     _without_cuda_test(
         name = name + "_without_cuda",

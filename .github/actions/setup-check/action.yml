@@ -1,0 +1,19 @@
+name: setup-check
+description: Set up Bazel and dx for tools/ci/check.sh, so every check run builds dx and reaches the remote cache with the same flags and nested Bazel flags.
+inputs:
+  windows-symlinks:
+    description: on or off, passed to setup-bazel.
+    required: false
+    default: "on"
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup-bazel
+      env:
+        DX_REMOTE_CACHE_ARG: ${{ env.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
+      with:
+        free-disk: true
+        build-dx: true
+        build-dx-flags: --//config:cross_tests
+        local-cache: ${{ env.BAZEL_CONFIG == '' }}
+        windows-symlinks: ${{ inputs.windows-symlinks }}

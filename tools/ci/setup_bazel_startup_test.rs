@@ -3,16 +3,18 @@ mod tests {
     use dx_testing::CommandExt as _;
     use std::fs;
     use std::path::Path;
-    use std::process::Command;
+    use std::process::{Command, Output};
 
     use serde_json::Value;
 
-    const HOSTS: [Host; 5] = [
+    const HOSTS: [Host; 6] = [
         Host {
             os: "Linux",
             disk_root: "",
             d_drive: false,
             own_profile: false,
+            symlinks: "off",
+            symlinks_rc: &[],
             user_root: None,
         },
         Host {
@@ -20,6 +22,8 @@ mod tests {
             disk_root: "/mnt/dx",
             d_drive: false,
             own_profile: false,
+            symlinks: "on",
+            symlinks_rc: &[],
             user_root: Some("startup --output_user_root=/mnt/dx/bazel"),
         },
         Host {
@@ -27,6 +31,8 @@ mod tests {
             disk_root: "",
             d_drive: false,
             own_profile: false,
+            symlinks: "off",
+            symlinks_rc: &[],
             user_root: None,
         },
         Host {
@@ -34,6 +40,17 @@ mod tests {
             disk_root: "",
             d_drive: true,
             own_profile: true,
+            symlinks: "on",
+            symlinks_rc: &["startup:windows --windows_enable_symlinks"],
+            user_root: Some("startup:windows --output_user_root=D:/bz"),
+        },
+        Host {
+            os: "Windows",
+            disk_root: "",
+            d_drive: true,
+            own_profile: true,
+            symlinks: "off",
+            symlinks_rc: SYMLINKS_OFF,
             user_root: Some("startup:windows --output_user_root=D:/bz"),
         },
         Host {
@@ -41,6 +58,8 @@ mod tests {
             disk_root: "",
             d_drive: false,
             own_profile: false,
+            symlinks: "on",
+            symlinks_rc: &["startup:windows --windows_enable_symlinks"],
             user_root: Some("startup:windows --output_user_root=C:/bz"),
         },
     ];
@@ -48,11 +67,18 @@ mod tests {
     const ROOT_RC_STEP: &str = "Point Bazel at a repository cache and the shared nested cache root";
     const SETUP_BAZEL_RC: &str = "startup --output_base=/home/runner/.bazel\ncommon --color=yes";
 
+    const SYMLINKS_OFF: &[&str] = &[
+        "startup:windows --nowindows_enable_symlinks",
+        "build --test_env=DX_WINDOWS_SYMLINKS=off",
+    ];
+
     struct Host {
         d_drive: bool,
         disk_root: &'static str,
         os: &'static str,
         own_profile: bool,
+        symlinks: &'static str,
+        symlinks_rc: &'static [&'static str],
         user_root: Option<&'static str>,
     }
 
@@ -65,6 +91,15 @@ mod tests {
     }
 
     fn bash(work: &Path, script: &str, envs: &[(&str, &Path)], vars: &[(&str, &str)]) {
+        dx_testing::assert_success(&bash_output(work, script, envs, vars));
+    }
+
+    fn bash_output(
+        work: &Path,
+        script: &str,
+        envs: &[(&str, &Path)],
+        vars: &[(&str, &str)],
+    ) -> Output {
         let bin = work.join("bin");
         fake_cygpath(&bin);
         let mut command = Command::new("bash");
@@ -75,13 +110,13 @@ mod tests {
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
             .envs(envs.iter().copied())
             .envs(vars.iter().copied());
-        let done = command.run_output().expect("run bash");
-        dx_testing::assert_success(&done);
+        command.run_output().expect("run bash")
     }
 
-    fn expected_rc(user_root: Option<&str>) -> Vec<String> {
+    fn expected_rc(host: &Host) -> Vec<String> {
         let mut lines = vec!["common --color=yes".to_owned()];
-        lines.extend(user_root.map(str::to_owned));
+        lines.extend(host.user_root.map(str::to_owned));
+        lines.extend(host.symlinks_rc.iter().map(|line| (*line).to_owned()));
         lines.push("startup --experimental_remote_repo_contents_cache".to_owned());
         lines.push("startup --host_jvm_args=-Xmx4096m".to_owned());
         lines
@@ -122,20 +157,30 @@ mod tests {
                     ("DISK_ROOT", host.disk_root),
                     ("REMOTE_REPO_CONTENTS_CACHE", "true"),
                     ("DX_BAZEL_HEAP", "4096m"),
+                    ("WINDOWS_SYMLINKS", host.symlinks),
                 ],
             );
             for rc in [&home, &profile] {
                 let text = fs::read_to_string(rc.join(".bazelrc")).expect("home rc");
                 let lines: Vec<String> = text.lines().map(str::to_owned).collect();
-                assert_eq!(
-                    lines,
-                    expected_rc(host.user_root),
-                    "{} {}",
-                    host.os,
-                    rc.display()
-                );
+                assert_eq!(lines, expected_rc(&host), "{} {}", host.os, rc.display());
             }
         }
+    }
+
+    #[test]
+    fn an_unknown_symlink_mode_stops_the_setup() {
+        let script = dx_testing::env_file("DX_SETUP_STARTUP_SH");
+        let scratch = dx_test_scratch::tempdir("setup_symlinks");
+        let work = scratch.path();
+        let done = bash_output(
+            work,
+            &format!("bash '{}'", script.display()),
+            &[("HOME", work), ("USERPROFILE", work)],
+            &[("RUNNER_OS", "Windows"), ("WINDOWS_SYMLINKS", "OFF")],
+        );
+        assert!(!done.status.success(), "{done:?}");
+        assert!(!work.join(".bazelrc").exists());
     }
 
     #[test]
@@ -162,9 +207,13 @@ mod tests {
                 "a setup-bazel step caches {path}"
             );
         }
-        let setup = ci_workflow::steps(".github/workflows/ci.yml", "check")
-            .expect("check steps")
-            .into_iter()
+        let check =
+            ci_workflow::document(".github/actions/setup-check/action.yml").expect("action parses");
+        let setup = check
+            .pointer("/runs")
+            .map(ci_workflow::steps_of)
+            .unwrap_or_default()
+            .iter()
             .find(|step| {
                 step.get("uses").and_then(Value::as_str) == Some("./.github/actions/setup-bazel")
             })
@@ -214,6 +263,23 @@ mod tests {
         );
     }
 
+    fn builds_dx(step: &Value) -> bool {
+        let uses = step.get("uses").and_then(Value::as_str).unwrap_or_default();
+        if uses == "./.github/actions/setup-bazel" {
+            return step.pointer("/with/build-dx").and_then(Value::as_bool) == Some(true);
+        }
+        uses.strip_prefix("./").is_some_and(|action| {
+            action.starts_with(".github/actions/")
+                && ci_workflow::document(&format!("{action}/action.yml"))
+                    .expect("action parses")
+                    .pointer("/runs")
+                    .map(ci_workflow::steps_of)
+                    .unwrap_or_default()
+                    .iter()
+                    .any(builds_dx)
+        })
+    }
+
     #[test]
     fn only_the_jobs_that_run_dx_build_it() {
         let action =
@@ -243,12 +309,7 @@ mod tests {
         let mut building = Vec::new();
         for (path, document) in ci_workflow::all().expect("workflows parse") {
             for (job, value) in ci_workflow::jobs_of(&document) {
-                let opts_in = ci_workflow::steps_of(value).iter().any(|step| {
-                    step.get("uses").and_then(Value::as_str)
-                        == Some("./.github/actions/setup-bazel")
-                        && step.pointer("/with/build-dx").and_then(Value::as_bool) == Some(true)
-                });
-                if opts_in {
+                if ci_workflow::steps_of(value).iter().any(builds_dx) {
                     building.push(format!("{path} {job}"));
                 }
             }
@@ -259,6 +320,7 @@ mod tests {
             [
                 ".github/workflows/ci.yml check",
                 ".github/workflows/dx-update.yml update",
+                ".github/workflows/evidence.yml evidence",
                 ".github/workflows/lock-refresh.yml refresh",
             ],
             "only these jobs run dx from PATH; the rest run their tools through bazel"
@@ -269,10 +331,7 @@ mod tests {
     fn the_dx_build_reads_the_remote_cache_of_its_job() {
         for (path, document) in ci_workflow::all().expect("workflows parse") {
             for (job, value) in ci_workflow::jobs_of(&document) {
-                let builds_dx = ci_workflow::steps_of(value).iter().any(|step| {
-                    step.pointer("/with/build-dx").and_then(Value::as_bool) == Some(true)
-                });
-                if !builds_dx {
+                if !ci_workflow::steps_of(value).iter().any(builds_dx) {
                     continue;
                 }
                 let config = value

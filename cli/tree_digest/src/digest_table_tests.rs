@@ -98,18 +98,19 @@ fn a_chmod_moves_the_ctime_and_rereads_the_content() {
 #[test]
 fn a_symlink_is_keyed_by_its_target_not_the_target_content() {
     let root = tempdir("dx-digest-link-");
-    write(root.path(), "one.txt", "1\n").unwrap();
-    write(root.path(), "two.txt", "2\n").unwrap();
+    write(root.path(), "one/a.txt", "1\n").unwrap();
+    write(root.path(), "two/a.txt", "2\n").unwrap();
     let link = root.path().join("link");
-    os_fs::symlink_file(Path::new("one.txt"), &link).unwrap();
+    let first = root.path().join("one");
+    os_fs::link_dir(&first, &link).unwrap();
     let before = fresh(root.path());
     let entry = before.get("link").expect("link entry");
-    assert_eq!(entry.link.as_deref(), Some("one.txt"));
-    write(root.path(), "one.txt", "changed\n").unwrap();
+    assert_eq!(entry.link.as_deref(), first.to_str());
+    write(root.path(), "one/a.txt", "changed\n").unwrap();
     let edited = fresh(root.path());
-    assert_eq!(diff(&before, &edited).modified, ["one.txt"]);
-    fs::remove_file(&link).unwrap();
-    os_fs::symlink_file(Path::new("two.txt"), &link).unwrap();
+    assert_eq!(diff(&before, &edited).modified, ["one/a.txt"]);
+    dx_atomic_fs::managed::remove_managed(&link).unwrap();
+    os_fs::link_dir(&root.path().join("two"), &link).unwrap();
     let retargeted = diff(&edited, &fresh(root.path()));
     assert_eq!(retargeted.modified, ["link"]);
 }
@@ -287,7 +288,7 @@ fn a_table_round_trips_and_rejects_other_versions_or_truncation() {
     let root = tempdir("dx-digest-codec-");
     write(root.path(), "a.txt", "aaaa\n").unwrap();
     write(root.path(), "dir/ü.txt", "b\n").unwrap();
-    os_fs::symlink_file(Path::new("a.txt"), &root.path().join("link")).unwrap();
+    os_fs::link_dir(Path::new("dir"), &root.path().join("link")).unwrap();
     let table = fresh(root.path());
     let bytes = table.encode();
     assert_eq!(Table::decode(&bytes).unwrap(), table);
@@ -343,7 +344,7 @@ fn a_parallel_probe_matches_a_serial_one_with_links_and_vanished_files() {
         rels.push(name.clone());
         if index % 3 == 0 {
             let link = format!("l{index:04}");
-            os_fs::symlink_file(Path::new(&name), &root.path().join(&link)).unwrap();
+            os_fs::link_dir(Path::new(&name), &root.path().join(&link)).unwrap();
             rels.push(link);
         }
         if index % 7 == 0 {

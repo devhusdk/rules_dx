@@ -1,6 +1,6 @@
 use crate::fs::{
-    is_link, is_remote, link_dir, make_writable, read_dir_link, remove_install_base, space,
-    symlink_file,
+    is_link, is_remote, link_dir, link_entry, make_writable, read_dir_link, remove_install_base,
+    space,
 };
 #[cfg(unix)]
 use crate::process;
@@ -41,22 +41,23 @@ fn the_space_of_a_missing_dir_is_an_error() {
 }
 
 #[test]
-fn symlink_file_links_to_the_file() {
-    let scratch = dx_test_scratch::tempdir("dx-symlink-file-");
-    let target = scratch.path().join("target.txt");
-    let link = scratch.path().join("link.txt");
-    fs::write(&target, "body").expect("target");
-    symlink_file(&target, &link).expect("link");
-    assert!(
-        fs::symlink_metadata(&link)
-            .expect("link")
-            .file_type()
-            .is_symlink()
-    );
-    assert_eq!(fs::read_link(&link).expect("read link"), target);
+fn link_entry_shares_files_and_directories_with_their_targets() {
+    let scratch = dx_test_scratch::tempdir("dx-link-entry-");
+    let file = scratch.path().join("target.txt");
+    let dir = scratch.path().join("target");
+    fs::write(&file, "body").expect("file");
+    fs::create_dir_all(&dir).expect("dir");
+    let file_link = scratch.path().join("link.txt");
+    let dir_link = scratch.path().join("link");
+    link_entry(&file, &file_link).expect("file link");
+    link_entry(&dir, &dir_link).expect("dir link");
+    assert!(is_link(&dir_link));
+    fs::write(&file, "changed").expect("rewrite");
+    fs::write(dir.join("late.txt"), "late").expect("late file");
+    assert_eq!(fs::read_to_string(&file_link).expect("file"), "changed");
     assert_eq!(
-        fs::read_to_string(&link).expect("read through link"),
-        "body"
+        fs::read_to_string(dir_link.join("late.txt")).expect("late"),
+        "late"
     );
     scratch.close().expect("cleanup");
 }
@@ -65,8 +66,10 @@ fn symlink_file_links_to_the_file() {
 fn make_writable_clears_read_only_entries_but_not_through_links() {
     let scratch = dx_test_scratch::tempdir("dx-writable-tree-");
     let tree = scratch.path().join("tree");
-    let outside = scratch.path().join("outside.txt");
+    let outside = scratch.path().join("outside");
+    let kept = outside.join("kept.txt");
     fs::create_dir_all(&tree).expect("tree");
+    fs::create_dir_all(&outside).expect("outside");
     let read_only = |path: &Path| fs::metadata(path).expect("entry").permissions().readonly();
     let set_read_only = |path: &Path| {
         fs::write(path, "x").expect("file");
@@ -75,11 +78,11 @@ fn make_writable_clears_read_only_entries_but_not_through_links() {
         fs::set_permissions(path, permissions).expect("read-only");
     };
     set_read_only(&tree.join("f"));
-    set_read_only(&outside);
-    symlink_file(&outside, &tree.join("link")).expect("link");
+    set_read_only(&kept);
+    link_dir(&outside, &tree.join("link")).expect("link");
     make_writable(&tree);
     assert!(!read_only(&tree.join("f")));
-    assert!(read_only(&outside), "a link target keeps its mode");
+    assert!(read_only(&kept), "a link target keeps its mode");
     make_writable(&outside);
     fs::remove_dir_all(&tree).expect("remove");
     scratch.close().expect("cleanup");

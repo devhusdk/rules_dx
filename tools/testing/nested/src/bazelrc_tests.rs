@@ -1,7 +1,7 @@
 #[cfg(unix)]
 use crate::bazelrc::remote_report;
 use crate::bazelrc::{bazelrc, remote_flags, wrapper_argv};
-use crate::config::Config;
+use crate::config::{Config, WindowsSymlinks};
 #[cfg(unix)]
 use crate::layout::install_base;
 use crate::shim::shim_args;
@@ -64,6 +64,39 @@ fn the_remote_flags_reach_the_rc_without_uploads_and_the_server_reads_remote_rep
         .expect("args"),
         "/usr/bin/bazel\n--output_user_root=/b/0/u\n--max_idle_secs=60\n--host_jvm_args=-Xmx1536m\n--experimental_remote_repo_contents_cache\n--bazelrc=/b/0/bazelrc\n"
     );
+}
+
+#[test]
+fn the_nested_server_and_its_tests_take_the_outer_symlink_mode() {
+    let rc = Path::new("/b/0/bazelrc");
+    let cache = Path::new("/b/repository-cache");
+    let nested = |windows_symlinks| {
+        let config = Config {
+            windows_symlinks,
+            ..config(Path::new("/b"), Path::new("/usr/bin/bazel"))
+        };
+        (
+            wrapper_argv(&config, Path::new("/b/0/u"), rc),
+            bazelrc(&config, cache),
+        )
+    };
+    let (plain_argv, plain_rc) = nested(None);
+    for (mode, option, test_env) in [
+        (WindowsSymlinks::On, "--windows_enable_symlinks", ""),
+        (
+            WindowsSymlinks::Off,
+            "--nowindows_enable_symlinks",
+            "build --test_env=DX_WINDOWS_SYMLINKS=off\n",
+        ),
+    ] {
+        let (argv, text) = nested(Some(mode));
+        let added: Vec<&String> = argv
+            .iter()
+            .filter(|arg| !plain_argv.contains(arg))
+            .collect();
+        assert_eq!(added, [option]);
+        assert_eq!(text, format!("{plain_rc}{test_env}"));
+    }
 }
 
 #[test]

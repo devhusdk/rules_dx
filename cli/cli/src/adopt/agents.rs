@@ -108,15 +108,18 @@ pub(crate) fn write(workspace: &Path, create: bool) -> io::Result<bool> {
 
 pub(super) fn target(workspace: &Path, rel: &str) -> io::Result<PathBuf> {
     let path = workspace.join(rel);
-    match fs::symlink_metadata(&path) {
-        Ok(meta) if meta.file_type().is_symlink() => match fs::canonicalize(&path) {
-            Ok(resolved) => Ok(resolved),
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                Ok(workspace.join(fs::read_link(&path)?))
-            }
-            Err(error) => Err(error),
-        },
-        _ => Ok(path),
+    let link = fs::read_link(&path).ok();
+    followed(path, link.as_deref())
+}
+
+pub(super) fn followed(path: PathBuf, link: Option<&Path>) -> io::Result<PathBuf> {
+    let Some(link) = link else {
+        return Ok(path);
+    };
+    let target = path.with_file_name("").join(link);
+    match fs::canonicalize(&target) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(target),
+        resolved => resolved,
     }
 }
 

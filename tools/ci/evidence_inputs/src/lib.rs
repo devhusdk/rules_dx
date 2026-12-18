@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-const TASKS: [&str; 4] = ["test", "build", "coverage", "build_scripts"];
+const TASKS: [&str; 5] = ["test", "build", "coverage", "build_scripts", "check"];
 
 const DISPLAYS: [&str; 4] = ["xcb", "wayland", "xcb,wayland", "wayland,xcb"];
 
@@ -172,6 +172,12 @@ where
     } else {
         "false"
     };
+    let symlinks = get("DX_WINDOWS_SYMLINKS");
+    if !["", "on", "off"].contains(&symlinks.as_str()) {
+        return Err(format!(
+            "windows_symlinks must be on or off, got '{symlinks}'"
+        ));
+    }
     let platforms_json = json!(platforms).to_string();
     Ok(Validated {
         outputs: vec![

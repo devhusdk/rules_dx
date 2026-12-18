@@ -8,7 +8,7 @@ use dx_atomic_fs::commit::{
     CommitError, LockError, ManagedRoot, TreeSwap, acquire_commit_lock, busy_message,
     publish_tree_swap, recover_tree_swap,
 };
-use dx_os_sys_core::fs::{link_dir, link_file};
+use dx_os_sys_core::fs::link_entry;
 use dx_path::{host, state};
 use marker_proto::dx::env::v1::{EnvIdentity, EnvMarker, ToolEntry};
 use prost::Message as _;
@@ -493,14 +493,6 @@ fn installed_matches(link: &Path, target: &Path, os: host::Os) -> bool {
             os == host::Os::Windows
                 && matches!((fs::read(link), fs::read(target)), (Ok(left), Ok(right)) if left == right)
         }
-    }
-}
-
-fn link_entry(target: &Path, link: &Path) -> io::Result<()> {
-    if target.is_dir() {
-        link_dir(target, link)
-    } else {
-        link_file(target, link)
     }
 }
 

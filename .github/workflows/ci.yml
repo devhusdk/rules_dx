@@ -43,9 +43,6 @@ jobs:
     permissions:
       actions: read
       contents: read
-    env:
-      DX_REMOTE_CACHE_ARG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
-      TESTS: --test_tag_filters=
     steps:
       - name: Record the job start
         run: echo "DX_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
@@ -63,20 +60,14 @@ jobs:
       - name: Print disk at the start of the job
         run: df -h
       - id: setup
-        uses: ./.github/actions/setup-bazel
-        with:
-          free-disk: true
-          build-dx: true
-          # tools/ci/check.sh adds it even when BAZEL_CONFIG is empty.
-          build-dx-flags: --//config:cross_tests
-          local-cache: ${{ env.BAZEL_CONFIG == '' }}
+        uses: ./.github/actions/setup-check
       - name: dx check
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env:
           DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
           DX_JOB_TIMEOUT_MINUTES: ${{ fromJSON('{"linux_x86_64":50,"linux_arm64":50,"macos_arm64":70,"macos_x86_64":70,"windows_x86_64":80,"windows_arm64":80}')[matrix.platform] }}
           DX_RESULTS_DIR: ${{ runner.temp }}/dx-test-results
-          SCOPE: ${{ matrix.platform == 'linux_x86_64' && '--coverage --output=json' || '--output=json' }}
+          SCOPE: ${{ matrix.platform == 'linux_x86_64' && '--coverage --output=json //...' || '--output=json //...' }}
         run: tools/ci/disk_watch.sh tools/ci/check.sh
       - name: Report the background disk cleanup without failing the check
         if: ${{ !cancelled() }}

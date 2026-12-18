@@ -119,12 +119,7 @@ mod tests {
     use std::io::ErrorKind;
 
     fn link(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
-        let target = target.as_ref();
-        if target.is_dir() {
-            dx_os_sys_core::fs::link_dir(target, link.as_ref())
-        } else {
-            dx_os_sys_core::fs::symlink_file(target, link.as_ref())
-        }
+        dx_os_sys_core::fs::link_dir(target.as_ref(), link.as_ref())
     }
 
     #[test]
@@ -148,10 +143,11 @@ mod tests {
         let outer = dx_test_scratch::tempdir("dx-path-workspace-");
         let workspace = outer.path().join("ws");
         fs::create_dir_all(&workspace).unwrap();
-        let outside = outer.path().join("target.lock");
-        fs::write(&outside, "x").unwrap();
-        link(&outside, workspace.join("target.lock")).unwrap();
-        let error = resolve_in_workspace(&workspace, "target.lock").unwrap_err();
+        let outside = outer.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("target.lock"), "x").unwrap();
+        link(&outside, workspace.join("locks")).unwrap();
+        let error = resolve_in_workspace(&workspace, "locks/target.lock").unwrap_err();
         assert_eq!(error.kind(), ErrorKind::InvalidInput);
         assert!(error.to_string().contains(LEAVES_WORKSPACE), "{error}");
     }
@@ -162,10 +158,10 @@ mod tests {
         let real = outer.path().join("real");
         fs::create_dir_all(real.join("locks")).unwrap();
         fs::write(real.join("locks/target.lock"), "x").unwrap();
-        link(real.join("locks/target.lock"), real.join("target.lock")).unwrap();
+        link(real.join("locks"), real.join("current")).unwrap();
         let linked = outer.path().join("linked");
         link(&real, &linked).unwrap();
-        let resolved = resolve_in_workspace(&linked, "target.lock").unwrap();
+        let resolved = resolve_in_workspace(&linked, "current/target.lock").unwrap();
         assert_eq!(fs::read_to_string(resolved).unwrap(), "x");
     }
 

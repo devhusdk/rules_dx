@@ -22,16 +22,6 @@ mod tests {
         ),
     ];
 
-    #[cfg(unix)]
-    fn symlink(target: &Path, link: &Path) {
-        std::os::unix::fs::symlink(target, link).expect("symlink");
-    }
-
-    #[cfg(windows)]
-    fn symlink(target: &Path, link: &Path) {
-        std::os::windows::fs::symlink_file(target, link).expect("symlink");
-    }
-
     fn jarsigner(javabase: &Path, args: &[&str], bundle: &Path) -> Output {
         Command::new(java_tool(javabase, "jarsigner"))
             .args(["-verify"])
@@ -349,9 +339,11 @@ mod tests {
                     2,
                     &[("DX_SIGN_OUT", Some(&unsigned_text))],
                 );
-                let link = work.join("link.aab");
-                symlink(&unsigned, &link);
-                let link_text = path_text(&link);
+                let before = fs::read(&unsigned).expect("unsigned");
+                let linked = work.join("linked");
+                dx_os_sys_core::fs::link_dir(unsigned.parent().expect("input dir"), &linked)
+                    .expect("link input dir");
+                let link_text = path_text(&linked.join(unsigned.file_name().expect("input name")));
                 fails(
                     runner,
                     &work.join("fail-link.aab"),
@@ -362,8 +354,8 @@ mod tests {
                 );
                 assert_eq!(
                     fs::read(&unsigned).expect("unsigned"),
-                    fs::read(&link).expect("link"),
-                    "overwrite through a symlink replaced the input"
+                    before,
+                    "overwrite through a link replaced the input"
                 );
             }));
             tasks.push(scope.spawn(|| {

@@ -10,9 +10,11 @@ def swift_platform_config_test(name, size):
         name = name,
         size = size,
         subject_rule = _swift_platforms_subject,
-        constraints = ["@platforms//os:linux", "@platforms//cpu:aarch64", "@platforms//cpu:x86_64"],
+        constraints = ["@platforms//os:linux", "@platforms//cpu:aarch64", "@platforms//cpu:x86_64", "@llvm//constraints/libc:gnu.2.35"],
         subjects = {
-            "aarch64": ({"platforms": [str(Label("//swift/private/platforms:exec_linux_aarch64"))]}, "linux,aarch64"),
-            "x86_64": ({"platforms": [str(Label("//swift/private/platforms:exec_linux_x86_64"))]}, "linux,x86_64"),
+            "aarch64": ({"platforms": [str(Label("//swift/private/platforms:exec_linux_aarch64"))]}, "linux,aarch64,gnu.2.35"),
+            "swift_linux_aarch64": ({"platforms": [str(Label("//tools/platforms:swift_linux_aarch64"))]}, "linux,aarch64,gnu.2.35"),
+            "swift_linux_x86_64": ({"platforms": [str(Label("//tools/platforms:swift_linux_x86_64"))]}, "linux,x86_64,gnu.2.35"),
+            "x86_64": ({"platforms": [str(Label("//swift/private/platforms:exec_linux_x86_64"))]}, "linux,x86_64,gnu.2.35"),
         },
     )

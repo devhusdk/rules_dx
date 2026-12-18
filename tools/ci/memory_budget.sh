@@ -25,7 +25,7 @@ echo "${RUNNER_OS} ${RUNNER_ARCH:-}: ${total_mb} MB RAM, ${spawn_mb} MB for loca
     echo "aquery --track_incremental_state"
     echo "startup --host_jvm_args=-XX:+UseCompactObjectHeaders"
   fi
-  if [[ "${RUNNER_OS}" == Linux ]]; then
+  if [[ "${RUNNER_OS}" == Linux || "${RUNNER_OS}" == macOS ]]; then
     echo "startup --host_jvm_args=-XX:+UseParallelGC"
   fi
   echo "common --local_resources=memory=${spawn_mb}"

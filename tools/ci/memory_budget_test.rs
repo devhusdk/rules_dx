@@ -113,7 +113,7 @@ mod tests {
                     .map(str::to_owned),
                 );
             }
-            if host.os == "Linux" {
+            if host.os != "Windows" {
                 lines.push("startup --host_jvm_args=-XX:+UseParallelGC".to_owned());
             }
             lines.push(format!("common --local_resources=memory={}", host.spawn_mb));

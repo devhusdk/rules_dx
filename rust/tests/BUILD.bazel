@@ -148,6 +148,7 @@ crt_link_tests(
     name = "crt_link",
     size = "small",
     targets = [
+        "//rust/private/tools/msvc_paths:msvc_link",
         ":crt_bin_upstream",
         ":crt_test_upstream",
     ],

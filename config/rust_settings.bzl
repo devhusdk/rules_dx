@@ -12,7 +12,7 @@ def _dx_rust_settings_impl(rctx):
     if bzl == None:
         fail("dx_rust_settings: --repo_env=DX_RUST_SETTINGS takes only off, not " + value)
     rctx.file("REPO.bazel", "")
-    rctx.file("BUILD.bazel", "")
+    rctx.file("BUILD.bazel", 'exports_files(["defs.bzl"], visibility = ["//visibility:public"])\n')
     rctx.file("defs.bzl", bzl)
     return rctx.repo_metadata(reproducible = True)
 

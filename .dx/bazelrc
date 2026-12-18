@@ -30,6 +30,9 @@ common --experimental_propagate_custom_flag=@rules_dx//config:toolchains
 # Analyze a toolchain declaration once, not once per configuration, when it doesn't depend on one.
 common --experimental_analyze_toolchain_declarations_once
 
+# Analyze a toolchain with the build settings its reset_settings lists at their defaults, so targets that differ only in those share it.
+common --experimental_toolchain_reset_settings
+
 # Include headers from external repositories as system headers.
 build --features=external_include_paths
 

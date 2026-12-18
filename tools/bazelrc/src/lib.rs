@@ -31,7 +31,7 @@ const UPSTREAM_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const TOOLCHAIN_FLAGS: [Flag; 5] = [
+const TOOLCHAIN_FLAGS: [Flag; 6] = [
     (
         "common --@rules_dx//config:toolchains=true",
         "Resolve the toolchains rules_dx registers for shared toolchain types.",
@@ -43,6 +43,10 @@ const TOOLCHAIN_FLAGS: [Flag; 5] = [
     (
         "common --experimental_analyze_toolchain_declarations_once",
         "Analyze a toolchain declaration once, not once per configuration, when it doesn't depend on one.",
+    ),
+    (
+        "common --experimental_toolchain_reset_settings",
+        "Analyze a toolchain with the build settings its reset_settings lists at their defaults, so targets that differ only in those share it.",
     ),
     (
         "build --features=external_include_paths",

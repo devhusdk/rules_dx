@@ -89,8 +89,7 @@ SHIPPED = json.decode("""[
       "llvm/runtime_consumer_os_reset.patch",
       "llvm/runtime_reset_noop_features.patch",
       "llvm/glibc_include_order.patch",
-      "llvm/path_mapping_tools.patch",
-      "llvm/toolchain_reset.patch"
+      "llvm/path_mapping_tools.patch"
     ],
     "version": "0.8.27"
   },

@@ -16,6 +16,7 @@ def _checks():
         exec_compatible_with = ["//c:a", "//c:b"],
         target_compatible_with = ["//c:c"],
         target_settings = ["//s:on"],
+        reset_settings = ["//s:unread", "//p/..."],
         visibility = ["//visibility:public"],
     )
     minimal = toolchain_target(name = "min", toolchain = "@min//:toolchain", toolchain_type = "//t:type")
@@ -37,6 +38,7 @@ def _checks():
     exec_compatible_with = ["//c:a", "//c:b"],
     target_compatible_with = ["//c:c"],
     target_settings = ["//s:on"],
+    reset_settings = ["//s:unread", "//p/..."],
     toolchain = "@full//:toolchain",
     toolchain_type = "//t:type",
     visibility = ["//visibility:public"],

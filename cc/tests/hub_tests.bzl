@@ -1,6 +1,6 @@
 """Tests for the dx_cc_toolchains hub."""
 
-load("//cc/private/toolchain:hub.bzl", "CC_TOOLCHAIN_TYPE", "cc_hub", "cc_hub_bootstrap", "cc_hub_bootstrap_entries", "cc_hub_entries", "cc_hub_files", "cc_hub_names")
+load("//cc/private/toolchain:hub.bzl", "CC_TOOLCHAIN_TYPE", "LLVM_RESET_SETTINGS", "cc_hub", "cc_hub_bootstrap", "cc_hub_bootstrap_entries", "cc_hub_entries", "cc_hub_files", "cc_hub_names")
 load("//core:toolchain.bzl", "hub_checks")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 
@@ -39,6 +39,11 @@ def _msvc_abi_settings(entries):
 def _stages(entries):
     return sorted({s: True for e in entries for s in e.target_settings if s == _STAGE0 or s in _LATER_STAGES}.keys())
 
+_LLVM_REPO = str(Label("@llvm//:BUILD.bazel")).partition("//")[0] + "//"
+
+def _llvm_without_reset(entries):
+    return [e.name for e in entries if e.toolchain.startswith(_LLVM_REPO) and e.reset_settings != LLVM_RESET_SETTINGS]
+
 def _first(names, prefix):
     return [i for i, name in enumerate(names) if name.startswith(prefix)][0]
 
@@ -63,6 +68,7 @@ def cc_hub_tests(name, size):
             expect_true("some registered toolchains target the msvc abi", len(_msvc_abi_targets(entries)) > 0),
             expect_equal("clang-cl and llvm msvc toolchains constrain the target abi", _msvc_abi_constrained(entries), _msvc_abi_targets(entries)),
             expect_equal("no toolchain needs a config_setting for the msvc abi", _msvc_abi_settings(entries), []),
+            expect_equal("every registered llvm toolchain resets the runtime reset settings", _llvm_without_reset(entries), []),
         ],
     )
     starlark_test(

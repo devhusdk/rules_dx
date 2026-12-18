@@ -20,6 +20,7 @@ load(":msvc_toolchain_tests.bzl", "msvc_toolchain_tests", "msvc_version_tests")
 load(":nvcc_syntax_tests.bzl", "nvcc_syntax_unit_tests")
 load(":path_mapping_tests.bzl", "path_mapping_tests")
 load(":resolved_toolchain.bzl", "APPLE_SUPPORT_TOOLCHAIN_ID", "resolved_cc_toolchain", "resolved_cc_toolchain_analyzes_test")
+load(":toolchain_reset_tests.bzl", "toolchain_reset_tests")
 load(":toolchain_tests.bzl", "cc_toolchain_identity_tests")
 
 # gazelle:lang rust,dx_dispatch
@@ -209,6 +210,8 @@ cc_hub_tests(
     name = "hub_test",
     size = "small",
 )
+
+toolchain_reset_tests(name = "toolchain_reset_test")
 
 objc_library_tests(
     name = "objc_library_test",
@@ -771,6 +774,7 @@ real_source_target(
         "msvc_toolchain_tests.bzl",
         "nvcc_syntax_tests.bzl",
         "resolved_toolchain.bzl",
+        "toolchain_reset_tests.bzl",
         "toolchain_tests.bzl",
         "path_mapping_tests.bzl",
     ],

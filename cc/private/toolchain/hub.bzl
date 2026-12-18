@@ -4,6 +4,7 @@ load("@llvm//platforms:common.bzl", "MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS", "MS
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
 load("//cc/private/toolchain/msvc:layout.bzl", "SUPPORTED_CELLS")
 load("//cc/private/toolchain/msvc:repos.bzl", "cell_name")
+load("//config:runtime_reset.bzl", "RUNTIME_RESET_SETTINGS")
 load("//core:toolchain_hub.bzl", "toolchain_target")
 
 CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
@@ -14,6 +15,8 @@ _MSVC_EXEC_TOOLCHAIN_TYPE = str(Label("//cc/private/toolchain/msvc:exec_toolchai
 _ON = str(Label("//config:toolchains_on"))
 _STAGE0 = str(Label("@llvm//toolchain:bootstrap_stage0_prebuilt_seed"))
 _WINDOWS_MSVC_ABI = str(Label("@llvm//constraints/windows/abi:msvc"))
+
+LLVM_RESET_SETTINGS = sorted([str(setting) for setting in RUNTIME_RESET_SETTINGS if type(setting) != "string"])
 
 _BOOTSTRAP_STAGES = [
     ("stage3", str(Label("@llvm//toolchain:bootstrap_stage3_lto_and_fdo_applied"))),
@@ -33,10 +36,11 @@ _MSVC_SUFFIX = {
 def _platform(os, cpu):
     return ["@platforms//os:" + os, "@platforms//cpu:" + cpu]
 
-def _entry(name, toolchain, target_settings, exec_compatible_with = None, target_compatible_with = None, toolchain_type = CC_TOOLCHAIN_TYPE):
+def _entry(name, toolchain, target_settings, exec_compatible_with = None, target_compatible_with = None, toolchain_type = CC_TOOLCHAIN_TYPE, reset_settings = None):
     return struct(
         name = name,
         exec_compatible_with = exec_compatible_with,
+        reset_settings = reset_settings,
         target_compatible_with = target_compatible_with,
         target_settings = target_settings,
         toolchain = str(Label(toolchain)),
@@ -93,6 +97,7 @@ def _fuzzer():
             target_compatible_with = _platform("macos", cpu),
             target_settings = [_ON, str(Label("@llvm//config:fuzzer_enabled")), _STAGE0],
             toolchain = "@llvm//toolchain:macos_%s_cc_toolchain" % llvm_cpu,
+            reset_settings = LLVM_RESET_SETTINGS,
         )
         for cpu, llvm_cpu in [("arm64", "aarch64"), ("x86_64", "x86_64")]
     ]
@@ -123,7 +128,7 @@ def _clang_cl():
         for (target_os, target_cpu) in WINDOWS_TARGETS
     ], key = lambda e: e.name)
 
-def _llvm_pair(prefix, exec_os, exec_cpu, target_os, target_cpu, stage_setting, cc_toolchain, msvc_execs):
+def _llvm_pair(prefix, exec_os, exec_cpu, target_os, target_cpu, stage_setting, cc_toolchain, msvc_execs, reset_settings = None):
     name = "llvm_{}{}_{}_to_{}_{}".format(prefix, exec_os, exec_cpu, target_os, target_cpu)
     settings = [_ON, stage_setting]
     if target_os == "windows":
@@ -132,7 +137,7 @@ def _llvm_pair(prefix, exec_os, exec_cpu, target_os, target_cpu, stage_setting, 
         "exec_compatible_with": ["@platforms//cpu:" + exec_cpu, "@platforms//os:" + exec_os],
         "target_compatible_with": ["@platforms//cpu:" + target_cpu, "@platforms//os:" + target_os],
     }
-    entries = [_entry(name = name, target_settings = settings, toolchain = cc_toolchain, **constraints)]
+    entries = [_entry(name = name, target_settings = settings, toolchain = cc_toolchain, reset_settings = reset_settings, **constraints)]
     if target_os == "windows" and (exec_os, exec_cpu) in msvc_execs:
         entries.append(_entry(
             name = name + "_msvc",
@@ -140,6 +145,7 @@ def _llvm_pair(prefix, exec_os, exec_cpu, target_os, target_cpu, stage_setting, 
             target_compatible_with = constraints["target_compatible_with"] + [_WINDOWS_MSVC_ABI],
             target_settings = [_ON, stage_setting],
             toolchain = cc_toolchain,
+            reset_settings = reset_settings,
         ))
     return entries
 
@@ -156,6 +162,7 @@ def _llvm():
                 _STAGE0,
                 "@llvm//toolchain:{}_{}_cc_toolchain".format(exec_os, exec_cpu),
                 MSVC_TARGET_STAGE0_SUPPORTED_EXECS,
+                LLVM_RESET_SETTINGS,
             ))
     return sorted(entries, key = lambda e: e.name)
 
@@ -194,6 +201,7 @@ def _build(names, entries):
             exec_compatible_with = e.exec_compatible_with,
             target_compatible_with = e.target_compatible_with,
             target_settings = e.target_settings,
+            reset_settings = e.reset_settings,
             toolchain = e.toolchain,
             toolchain_type = e.toolchain_type,
             visibility = ["//visibility:public"],

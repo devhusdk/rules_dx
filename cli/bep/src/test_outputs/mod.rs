@@ -19,6 +19,12 @@ use super::{
 
 pub const NO_COVERAGE_COLLECTOR_TAG: &str = "dx-no-coverage-collector";
 
+const SKIP_KINDS: [&str; 1] = ["targetCompleted"];
+
+const RESULT_KINDS: [&str; 2] = ["testResult", "testSummary"];
+
+const LEDGER_KINDS: &[&str] = &[SKIP_KINDS[0], RESULT_KINDS[0], RESULT_KINDS[1]];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestResultFile {
     pub exec_path: PathBuf,
@@ -117,7 +123,6 @@ struct PendingSummary {
 #[derive(Default)]
 struct TestScan {
     failed_completions: Vec<UnbuiltTest>,
-    ledger: EventLedger,
     mnemonics: HashMap<String, String>,
     no_coverage_collector: BTreeMap<String, String>,
     passed_completions: Vec<UnbuiltTest>,
@@ -186,15 +191,16 @@ where
 {
     let lazy_locations = LazyCell::new(locations);
     let mut scan = TestScan::default();
+    let mut ledger = EventLedger::tracking(LEDGER_KINDS);
     let mut stream = Events::new(reader);
     while let Some((number, event)) = stream.next_event()? {
-        scan.ledger.observe(&event);
+        ledger.observe(&event);
         scan_event(&mut scan, event, number)?;
     }
     let pending: Vec<&PendingResult> = scan.pending.iter().collect();
     let results = resolve_results(&scan, &pending, &lazy_locations)?;
     let summaries = summary_records(scan.summaries.iter());
-    let events = finish_events(scan, results, summaries);
+    let events = finish_events(scan, &ledger, results, summaries);
     Ok((events, stream.tail))
 }
 
@@ -519,12 +525,12 @@ fn summary_records<'scan>(
 
 fn finish_events(
     scan: TestScan,
+    ledger: &EventLedger,
     results: Vec<TestResultRecord>,
     summaries: Vec<TestSummaryRecord>,
 ) -> TestEvents {
     let TestScan {
         failed_completions,
-        ledger,
         no_coverage_collector,
         passed_completions,
         test_labels,
@@ -536,7 +542,7 @@ fn finish_events(
         timeouts: _timeouts,
     } = scan;
     let skipped: Vec<EventGap> = ledger
-        .gaps(&["targetCompleted"])
+        .gaps(&SKIP_KINDS)
         .into_iter()
         .filter(|gap| {
             gap.is_skipped()
@@ -552,7 +558,7 @@ fn finish_events(
         .filter(|target| test_labels.contains(&target.label))
         .collect();
     unbuilt.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
-    let gaps = ledger.gaps(&["testResult", "testSummary"]);
+    let gaps = ledger.gaps(&RESULT_KINDS);
     let accounted: HashSet<&str> = results
         .iter()
         .map(|result| result.label.as_str())

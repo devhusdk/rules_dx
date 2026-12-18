@@ -31,6 +31,7 @@ rust_library(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//cli/source_stamp:dx_source_stamp",
     ],
 )
 
@@ -66,6 +67,7 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//cli/source_stamp:dx_source_stamp",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],

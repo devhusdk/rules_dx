@@ -1069,7 +1069,7 @@ pub fn write_report_file(
             reason: format!("parent directory {parent:?} does not exist"),
         });
     }
-    dx_atomic_fs::write_atomic(&target, document.as_bytes()).map_err(|error| ReportWriteError {
+    dx_atomic_fs::write_scratch(&target, document.as_bytes()).map_err(|error| ReportWriteError {
         destination: display,
         reason: error.to_string(),
     })

@@ -120,25 +120,16 @@ mod tests {
     }
 
     #[test]
-    fn accepts_the_coverage_task() {
-        let done = check(&[
-            ("DX_SCOPE", "//..."),
-            ("DX_TASK", "coverage"),
-            ("DX_PLATFORMS", OK),
-            ("DX_TEST_TIMEOUT", "600"),
-        ]);
-        let _unused = done.expect("the task is accepted");
-    }
-
-    #[test]
-    fn accepts_the_build_scripts_task() {
-        let done = check(&[
-            ("DX_SCOPE", "//..."),
-            ("DX_TASK", "build_scripts"),
-            ("DX_PLATFORMS", OK),
-            ("DX_TEST_TIMEOUT", "600"),
-        ]);
-        let _unused = done.expect("the task is accepted");
+    fn accepts_the_tasks_beyond_test_and_build() {
+        for task in ["coverage", "build_scripts", "check"] {
+            let done = check(&[
+                ("DX_SCOPE", "//..."),
+                ("DX_TASK", task),
+                ("DX_PLATFORMS", OK),
+                ("DX_TEST_TIMEOUT", "600"),
+            ]);
+            let _unused = done.unwrap_or_else(|err| panic!("{task} is rejected: {err}"));
+        }
     }
 
     fn with_flags(flags: &str) -> Result<Vec<(String, String)>, String> {

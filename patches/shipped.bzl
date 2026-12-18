@@ -167,6 +167,14 @@ SHIPPED = json.decode("""[
     "version": "0.66.0"
   },
   {
+    "name": "gazelle",
+    "patch_strip": 1,
+    "patches": [
+      "gazelle/sdk_path_host_cache_only.patch"
+    ],
+    "version": "0.54.0"
+  },
+  {
     "name": "rules_shell",
     "patch_strip": 1,
     "patches": [

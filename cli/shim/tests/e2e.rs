@@ -19,6 +19,7 @@ mod tests {
 
     struct Fixture {
         cache: dx_test_scratch::TempDir,
+        outputs: dx_test_scratch::TempDir,
         server: Server,
         workspace: dx_test_scratch::TempDir,
     }
@@ -47,6 +48,7 @@ mod tests {
             Self {
                 server,
                 cache: dx_test_scratch::tempdir("dx-shim-"),
+                outputs: dx_test_scratch::tempdir("dx-shim-"),
                 workspace,
             }
         }
@@ -66,8 +68,13 @@ mod tests {
         }
 
         fn place_built_dx(&self) {
-            let dir = self.workspace.path().join("bazel-bin/cli/cli");
+            let bazel_bin = self.workspace.path().join("bazel-bin");
+            let dir = self.outputs.path().join("cli/cli");
             fs::create_dir_all(&dir).expect("bazel-bin");
+            if !bazel_bin.exists() {
+                dx_os_sys_core::fs::link_dir(self.outputs.path(), &bazel_bin)
+                    .expect("bazel-bin link");
+            }
             let built = dir.join(dx_path::host::host_filename("dx"));
             dx_testing::copy_executable(&dx_testing::env_file("DX_FAKE_BIN"), &built);
             dx_os_sys_core::fs::make_writable(&built);
@@ -267,6 +274,7 @@ mod tests {
         let settle = || {
             dx_test_scratch::settle_tree(root).expect("settle workspace");
             dx_test_scratch::settle_tree(bin.path()).expect("settle bazel");
+            dx_test_scratch::settle_tree(fixture.outputs.path()).expect("settle outputs");
         };
         let builds = |arg: &str| {
             let output = fixture.run_with_bazel(bin.path(), &[arg]);
@@ -287,7 +295,7 @@ mod tests {
         assert_eq!(builds("five"), 4);
         assert_eq!(builds("six"), 4);
         fixture.place_built_dx();
-        settle();
+        dx_test_scratch::settle_tree(fixture.outputs.path()).expect("settle outputs");
         assert_eq!(builds("seven"), 5);
         assert_eq!(builds("eight"), 5);
         assert_eq!(fixture.server.hits(), 0usize);
@@ -309,6 +317,7 @@ mod tests {
         fixture.place_built_dx();
         dx_test_scratch::settle_tree(root).expect("settle workspace");
         dx_test_scratch::settle_tree(bin.path()).expect("settle bazel");
+        dx_test_scratch::settle_tree(fixture.outputs.path()).expect("settle outputs");
         for (arg, builds) in [("one", 1), ("two", 2), ("three", 3)] {
             let output = fixture
                 .command(root, &[arg])

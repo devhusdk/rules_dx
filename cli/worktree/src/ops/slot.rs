@@ -4,6 +4,7 @@ use crate::keep::{Keep, keep_on_reuse};
 use crate::pool::Pool;
 
 use super::release::{bases_of, teardown};
+use super::trash::Trash;
 use super::{IN_USE, Leftover, Teardown};
 
 #[must_use]
@@ -39,6 +40,7 @@ pub(super) fn delete_slot(
     host: &dyn Host,
     slot: u32,
     bases: &[OutputBase],
+    trash: Option<&Trash>,
 ) -> Result<Leftover, WorktreeError> {
     let Ok(Some(_quiet)) = pool.try_quiet(slot) else {
         return Ok(Leftover {
@@ -53,7 +55,7 @@ pub(super) fn delete_slot(
             .filter(|kept| !(broken && *kept == Keep::NoCheckout))
             .map(Keep::reason)
     };
-    let (gone, stuck) = match teardown(pool, host, &path, bases_of(bases, &path), &guard)? {
+    let (gone, stuck) = match teardown(pool, host, &path, bases_of(bases, &path), &guard, trash)? {
         Teardown::Done { gone, stuck } => (gone, stuck),
         Teardown::InUse => {
             return Ok(Leftover {

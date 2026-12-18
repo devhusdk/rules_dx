@@ -8,6 +8,7 @@ mod reclaim;
 mod release;
 mod slot;
 mod sweep;
+mod trash;
 
 use super::WorktreeError;
 

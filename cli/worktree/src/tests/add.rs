@@ -917,7 +917,8 @@ fn reuse_keeps_user_data_under_dx_local_and_edited_include_copies() {
     };
     let cases = [
         Leftover::Local(state::FUZZ),
-        Leftover::Local("notes"),
+        Leftover::Local(state::LAUNCHER),
+        Leftover::Local(state::TIMINGS),
         Leftover::Copy("common --config=mine\n"),
         Leftover::Copy(MAIN_BAZELRC),
         Leftover::MainCopyGone,
@@ -1195,11 +1196,10 @@ mod unix {
 
 fn leave_dx_state(slot: &Path) {
     let local = state::local_dir(slot);
-    fs::create_dir_all(local.join(state::OVERRIDE_STAT_CACHES).join("digest"))
-        .expect("override caches");
-    for retired in state::RETIRED_ENTRIES {
-        fs::write(local.join(retired), "x").expect("retired entry");
-    }
+    fs::create_dir_all(local.join("a_cache_dx_adds_later").join("digest")).expect("dx cache");
+    fs::write(local.join(state::ADVISORY), "x").expect("advisory");
+    fs::write(local.join("fingerprint"), "x").expect("retired entry");
+    fs::write(local.join(state::TEST_SUPPORT), "x").expect("test support");
 }
 
 #[test]
@@ -1283,6 +1283,40 @@ fn add_trims_the_oldest_clean_free_slot_and_its_base_past_older_kept_ones() {
         assert!(added.path.join("work.txt").exists(), "{}", added.slot);
     }
     assert_eq!(pool.records().len(), 7);
+}
+
+#[test]
+fn add_deletes_a_trimmed_slot_after_it_releases_the_pool() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    let old = ops::add(&pool, &host, &me, &create("feature/old")).expect("old");
+    host.advance(10);
+    let new = ops::add(&pool, &host, &me, &create("feature/new")).expect("new");
+    let base = output_base(&roots, "old", &old.path);
+    for added in [&old, &new] {
+        let _released = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+        host.advance(10);
+    }
+    host.max_slots.store(1, Ordering::SeqCst);
+    let mut racer = pool.clone();
+    racer.lock_wait = Duration::ZERO;
+    let trimmed = old.path.clone();
+    let (sender, receiver) = mpsc::channel();
+    *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
+        let unlinked = racer.record(old.slot).is_none() && !trimmed.exists();
+        sender.send((racer.lock().is_ok(), unlinked)).expect("send");
+    }));
+    let leased = ops::add(&pool, &host, &me, &create("feature/z")).expect("z");
+    assert_eq!(leased.slot, new.slot);
+    assert_eq!(receiver.try_recv().expect("deleted"), (true, true));
+    assert!(!base.exists());
+    let trash = state::dx_dir(&pool.base).join("trash");
+    assert!(fs::read_dir(&trash).expect("trash").next().is_none());
 }
 
 #[test]

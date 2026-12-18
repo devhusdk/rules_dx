@@ -13,6 +13,7 @@ use super::list::stop_check;
 use super::plan::base_in_use;
 use super::reclaim::{drop_bases, reclaim};
 use super::sweep::sweep;
+use super::trash::Trash;
 use super::{
     EXTERNAL_GRACE_SECS, FREE_LOCK_REASON, Hold, IN_USE, LINGER_STEP, Released, Teardown, Warning,
 };
@@ -324,6 +325,7 @@ pub(super) fn teardown(
     path: &Path,
     owned: Vec<&OutputBase>,
     guard: &dyn Fn() -> Option<&'static str>,
+    trash: Option<&Trash>,
 ) -> Result<Teardown, WorktreeError> {
     let held = || {
         if Snapshot::new(host).inside(path) != Some(false) {
@@ -345,20 +347,23 @@ pub(super) fn teardown(
         &pool.main,
         &[OsStr::new("worktree"), OsStr::new("unlock"), arg],
     ));
-    drop(git::run(
-        &pool.main,
-        &[
-            OsStr::new("worktree"),
-            OsStr::new("remove"),
-            OsStr::new("--force"),
-            arg,
-        ],
-    ));
-    let gone = host.remove_tree(path);
+    let moved = |dir: &Path| trash.is_some_and(|trash| trash.take(host, dir));
+    let gone = moved(path) || {
+        drop(git::run(
+            &pool.main,
+            &[
+                OsStr::new("worktree"),
+                OsStr::new("remove"),
+                OsStr::new("--force"),
+                arg,
+            ],
+        ));
+        host.remove_tree(path)
+    };
     drop(git::run(&pool.main, &["worktree", "prune"]));
     let stuck = owned
         .into_iter()
-        .filter(|base| !host.remove_tree(&base.dir))
+        .filter(|base| !moved(&base.dir) && !host.remove_tree(&base.dir))
         .cloned()
         .collect();
     Ok(Teardown::Done { gone, stuck })
@@ -372,7 +377,7 @@ pub(super) fn remove_external(
     guard: &dyn Fn() -> Option<&'static str>,
 ) -> Result<Option<&'static str>, WorktreeError> {
     Ok(
-        match teardown(pool, host, path, bases_of(bases, path), guard)? {
+        match teardown(pool, host, path, bases_of(bases, path), guard, None)? {
             Teardown::InUse => Some(IN_USE),
             Teardown::Kept(reason) => Some(reason),
             Teardown::Done { gone, stuck } => (!gone || !stuck.is_empty()).then_some("busy"),

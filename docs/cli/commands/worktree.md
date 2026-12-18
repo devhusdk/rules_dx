@@ -186,9 +186,8 @@ dx keeps a checkout, in every delete, release and reuse, when it has no
 `.git`, a rebase, merge, cherry-pick, revert or bisect is in progress, the tree
 has uncommitted changes, a commit is on no remote (a detached `HEAD` included),
 or `git status --ignored` shows an ignored file other than `bazel-*` links,
-state in `.dx/local/` that dx rebuilds (what `dx clean` removes, its locks and
-the caches older dx versions wrote; `fuzz/`, `bench/`, `advisory/`, `timings/` and anything else
-there is kept), and files `.worktreeinclude` copies from the main checkout that
+anything in `.dx/local/` except the user data `fuzz/`, `bench/`, `timings/`
+and `launcher/`, and files `.worktreeinclude` copies from the main checkout that
 still match the main checkout's file, apart from the slot settings in
 `user.bazelrc`. `add` checks every free slot this way
 before it reuses it. `add` checks free slots, oldest first, until the pool is
@@ -227,7 +226,9 @@ server still uses. Without `--apply` it deletes nothing and exits `1` when it
 found something. With `--apply` it deletes the items, keeps the branches, and
 exits `0`. Every delete, by `prune`, `release` or `add`, runs under the pool lock: it
 checks that no process works in the checkout and that dx would not keep it,
-stops its Bazel server, then checks both again before it deletes. It skips the
+stops its Bazel server, then checks both again before it deletes. `add` only
+moves the slots it deletes and their output bases to `.dx/trash/` in the pool
+under the lock, and deletes them after it releases the lock. It skips the
 slot as `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress`
 or `no checkout`. It keeps an external worktree for those reasons, and when it
 is locked, unmerged, on a local branch, runs a Bazel server, or its last

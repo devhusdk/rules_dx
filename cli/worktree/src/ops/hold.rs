@@ -6,6 +6,7 @@ use std::thread;
 
 use super::release::server_in;
 use super::slot::delete_slot;
+use super::trash::Trash;
 use super::{Hold, STOP_GRACE_SECS, SurplusLimit};
 
 pub(crate) fn holder_alive(host: &dyn Host, record: &Record) -> bool {
@@ -190,12 +191,13 @@ pub(super) fn delete_surplus(pool: &Pool, host: &dyn Host, keep: u32, low_disk: 
     };
     let bases = scan_output_bases(&host.output_roots(&servers));
     let procs = Snapshot::new(host);
+    let trash = Trash::of(pool);
     for slot in picked {
         let Some(record) = pool.record(slot) else {
             continue;
         };
         if slot != keep && deletable(pool, host, &record, &procs, &servers) {
-            drop(delete_slot(pool, host, slot, &bases));
+            drop(delete_slot(pool, host, slot, &bases, Some(&trash)));
         }
     }
 }

@@ -150,6 +150,8 @@ pub trait Host: Sync {
     }
     fn memory_available(&self) -> Option<u64>;
     fn memory_total(&self) -> Option<u64>;
+    #[must_use]
+    fn move_tree(&self, from: &Path, to: &Path) -> bool;
     fn now(&self) -> u64;
     fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf>;
     fn process_alive(&self, pid: u32) -> bool;

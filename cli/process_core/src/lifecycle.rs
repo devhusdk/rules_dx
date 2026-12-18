@@ -705,7 +705,7 @@ pub fn forward_stop(signo: i32) {
 #[inline]
 pub fn stop_at(at: SystemTime, announce: fn()) {
     drop(thread::spawn(move || {
-        stop_when_due(at, &DEADLINE, announce, forward_stop);
+        stop_when_due(at, &DEADLINE, thread::sleep, announce, forward_stop);
     }));
 }
 
@@ -715,9 +715,15 @@ pub fn deadline_passed() -> bool {
     DEADLINE.load(Ordering::SeqCst)
 }
 
-fn stop_when_due(at: SystemTime, reached: &AtomicBool, announce: fn(), stop: fn(i32)) {
+fn stop_when_due(
+    at: SystemTime,
+    reached: &AtomicBool,
+    sleep: fn(Duration),
+    announce: fn(),
+    stop: fn(i32),
+) {
     if let Ok(wait) = at.duration_since(SystemTime::now()) {
-        thread::sleep(wait);
+        sleep(wait);
     }
     reached.store(true, Ordering::SeqCst);
     announce();

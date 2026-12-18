@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::process::{Child, Command};
 use std::sync::Mutex;
-use std::time::{Instant, SystemTime};
+use std::time::SystemTime;
 
 #[cfg(unix)]
 struct Probe(Child);
@@ -204,18 +204,26 @@ fn a_deadline_marks_itself_then_announces_and_stops_with_sigint() {
     fn stop(signo: i32) {
         STEPS.lock().unwrap().push(format!("stop {signo}"));
     }
-    let started = Instant::now();
+    fn sleep(wait: Duration) {
+        let reached = REACHED.load(Ordering::SeqCst);
+        let bounded = !wait.is_zero() && wait <= Duration::from_secs(3600);
+        STEPS
+            .lock()
+            .unwrap()
+            .push(format!("sleep bounded={bounded} reached={reached}"));
+    }
     stop_when_due(
-        SystemTime::now() + Duration::from_millis(50),
+        SystemTime::now() + Duration::from_secs(3600),
         &REACHED,
+        sleep,
         announce,
         stop,
     );
-    assert!(started.elapsed() >= Duration::from_millis(50));
-    stop_when_due(SystemTime::UNIX_EPOCH, &REACHED, announce, stop);
+    stop_when_due(SystemTime::UNIX_EPOCH, &REACHED, sleep, announce, stop);
     assert_eq!(
         *STEPS.lock().unwrap(),
         [
+            "sleep bounded=true reached=false",
             "announce reached=true",
             "stop 2",
             "announce reached=true",

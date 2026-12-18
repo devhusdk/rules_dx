@@ -8,6 +8,8 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+_TIDY_LOG_PLATFORMS = ["@platforms//os:linux"]
+
 exports_files([
     "Dirty.c",
     "Sample.c",
@@ -37,6 +39,7 @@ cc_library(
     testonly = True,
     srcs = ["Dirty.c"],
     tags = ["no-lint"],
+    target_compatible_with = _TIDY_LOG_PLATFORMS,
 )
 
 tidy_logs(
@@ -50,6 +53,6 @@ rust_test(
     data = [":dirty_logs"],
     env = {"DX_DIRTY_LOG": "$(rootpath :dirty_logs)"},
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = _TIDY_LOG_PLATFORMS,
     deps = ["@rules_dx//tools/testing:dx_testing"],
 )

@@ -1,9 +1,12 @@
 """Tests that llvm runtime compiles are path mapped and match across two configurations, while consumer C++ actions and runtime archives stay unmapped."""
 
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
+load("//core:platform_key.bzl", "except_on")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//python:defs.bzl", "python_test")
 
@@ -244,15 +247,25 @@ consumer_unmapped_test = target_test(
     config_settings = {"//command_line_option:experimental_output_paths": "strip"},
 )
 
+def _xcode_compiles(name):
+    """Declares a setting that matches where the hub resolves Xcode's toolchain before llvm, a macOS execution platform and an Apple target, and returns its name."""
+    for arch in APPLE_PLATFORMS:
+        native.config_setting(name = "%s_%s_target" % (name, arch), constraint_values = apple_constraints(arch))
+    selects.config_setting_group(name = name + "_apple_target", match_any = ["%s_%s_target" % (name, arch) for arch in APPLE_PLATFORMS])
+    selects.config_setting_group(name = name + "_xcode_compiles", match_all = [Label("//core/exec:macos"), name + "_apple_target"])
+    return name + "_xcode_compiles"
+
 def path_mapping_tests(name, runtimes, size = "small"):
-    """Fails when the runtime compiles below runtimes are not path mapped when they run or differ between two configurations, or a consumer or archive action is path mapped."""
-    _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, testonly = True)
-    runtime_pair_test(name = name + "_runtime", target_under_test = name + "_pair", size = size)
+    """Fails when the runtime compiles below runtimes are not path mapped when they run or differ between two configurations, or a consumer or archive action is path mapped; the runtime checks need the llvm toolchain, so they are incompatible where Xcode's compiles."""
+    llvm_compiles = except_on([_xcode_compiles(name)])
+    _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, testonly = True, target_compatible_with = llvm_compiles)
+    runtime_pair_test(name = name + "_runtime", target_under_test = name + "_pair", size = size, target_compatible_with = llvm_compiles)
     for group in ["first", "first_manifest", "second", "second_manifest"]:
-        native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True)
+        native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True, target_compatible_with = llvm_compiles)
     python_test(
         name = name + "_dependency_files",
         size = size,
+        target_compatible_with = llvm_compiles,
         srcs = ["path_mapping_test.py"],
         data = [name + "_first", name + "_first_manifest", name + "_second", name + "_second_manifest"],
         dep_group = "dx-python-tools-test",

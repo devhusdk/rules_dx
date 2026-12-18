@@ -60,7 +60,7 @@ mod tests {
         for job in ["pending", "finish"] {
             let text = run_text(&workflow, job);
             assert!(
-                text.contains("context=evidence/$platform/$task/$scope"),
+                text.contains("context=evidence/$platform/$task/$scope$DX_STATUS_SUFFIX\""),
                 "{job}"
             );
             assert!(text.contains("statuses/$GITHUB_SHA"), "{job}");

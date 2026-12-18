@@ -97,6 +97,41 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
         assert_nested_environment(&case);
     }
 
+    #[test]
+    fn nested_bazel_links_files_exactly_when_the_outer_one_does() {
+        let config = nested::Config::from_env().unwrap_or_else(|error| panic!("config: {error}"));
+        let case = nested::case("symlinks");
+        case.write("MODULE.bazel", "module(name = \"symlinks\")\n");
+        case.write(
+            "link.bzl",
+            r#"def _impl(ctx):
+    target = ctx.actions.declare_file("target")
+    link = ctx.actions.declare_file("link")
+    ctx.actions.write(target, "text")
+    ctx.actions.symlink(output = link, target_file = target)
+    return DefaultInfo(files = depset([link]))
+
+link = rule(implementation = _impl)
+"#,
+        );
+        case.write(
+            "BUILD.bazel",
+            "load(\":link.bzl\", \"link\")\n\nlink(name = \"links\")\n",
+        );
+        let build = case.bazel(&["build", "//:links"]);
+        assert!(build.status.success(), "{}", build.combined());
+        let info = case.bazel(&["info", "bazel-bin"]);
+        assert!(info.status.success(), "{}", info.combined());
+        let link = PathBuf::from(info.stdout.trim()).join("link");
+        assert_eq!(fs::read_to_string(&link).expect("link reads"), "text");
+        assert_eq!(
+            fs::symlink_metadata(&link).expect("link").is_symlink(),
+            config.windows_symlinks != Some(nested::WindowsSymlinks::Off),
+            "{}",
+            link.display()
+        );
+    }
+
     #[cfg(target_os = "linux")]
     fn assert_nested_environment(case: &nested::Case) {
         let tmpdir = PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"));

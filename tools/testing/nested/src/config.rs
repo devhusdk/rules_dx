@@ -21,6 +21,55 @@ pub const SHARED_ENV: &str = "DX_NESTED_SHARED";
 
 pub const SHARED_LIMIT_ENV: &str = "DX_NESTED_SHARED_LIMIT";
 
+pub const WINDOWS_SYMLINKS_ENV: &str = "DX_WINDOWS_SYMLINKS";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum WindowsSymlinks {
+    Off,
+    On,
+}
+
+impl WindowsSymlinks {
+    pub(crate) fn declared(value: Option<&str>) -> Result<Self, String> {
+        match value {
+            None | Some("on") => Ok(Self::On),
+            Some("off") => Ok(Self::Off),
+            Some(other) => Err(format!(
+                "{WINDOWS_SYMLINKS_ENV} must be on or off, got {other:?}"
+            )),
+        }
+    }
+
+    pub(crate) fn matches_runfiles(self, linked: bool) -> Result<(), String> {
+        let actual = if linked { Self::On } else { Self::Off };
+        if self == actual {
+            return Ok(());
+        }
+        Err(format!(
+            "Bazel runs with {}, but the test declares {}; run Bazel with both {} and --test_env={WINDOWS_SYMLINKS_ENV}={}",
+            actual.startup_option(),
+            self.startup_option(),
+            actual.startup_option(),
+            actual.name(),
+        ))
+    }
+
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::On => "on",
+        }
+    }
+
+    pub(crate) const fn startup_option(self) -> &'static str {
+        match self {
+            Self::Off => "--nowindows_enable_symlinks",
+            Self::On => "--windows_enable_symlinks",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Config {
@@ -31,12 +80,20 @@ pub struct Config {
     pub root: PathBuf,
     pub shared: Option<PathBuf>,
     pub shim: Option<PathBuf>,
+    pub windows_symlinks: Option<WindowsSymlinks>,
 }
 
 impl Config {
     #[inline]
     pub fn from_env() -> Result<Self, String> {
-        Self::from_parts(&|name| env::var_os(name), &resolve_runfile)
+        let config = Self::from_parts(&|name| env::var_os(name), &resolve_runfile)?;
+        if let Some(mode) = config.windows_symlinks {
+            let pinned = env::var(PINNED_ENV).map_err(|error| format!("{PINNED_ENV}: {error}"))?;
+            let linked = dx_testing::runfile_is_link(&pinned)
+                .map_err(|error| format!("{PINNED_ENV} {error}"))?;
+            mode.matches_runfiles(linked)?;
+        }
+        Ok(config)
     }
 
     #[inline]
@@ -81,6 +138,12 @@ impl Config {
         let remote = text(REMOTE_ENV)
             .map(|args| remote_flags(&args))
             .unwrap_or_default();
+        let windows_symlinks = match Os::host() {
+            Os::Windows => Some(WindowsSymlinks::declared(
+                text(WINDOWS_SYMLINKS_ENV).as_deref(),
+            )?),
+            _ => None,
+        };
         Ok(Self {
             bazel,
             heap,
@@ -89,6 +152,7 @@ impl Config {
             root,
             shared,
             shim,
+            windows_symlinks,
         })
     }
 }

@@ -21,6 +21,10 @@ inputs:
     description: Build flags, beyond BAZEL_CONFIG and BB_ARGS, that the job's later dx commands pass, so the dx build configures what they configure and they keep its analysis.
     required: false
     default: ""
+  windows-symlinks:
+    description: on or off. The --windows_enable_symlinks mode of every Bazel server on Windows. off also takes the right to create symlinks from every later bash, pwsh and powershell step.
+    required: false
+    default: "on"
 runs:
   using: composite
   steps:
@@ -34,6 +38,10 @@ runs:
         fi
         [ ! -f tools/bazelisk/pin.env ] || test -n "$version"
         echo "version=$version" >> "$GITHUB_OUTPUT"
+    - name: Run the later bash and PowerShell steps without the right to create symlinks
+      if: ${{ runner.os == 'Windows' && inputs.windows-symlinks == 'off' }}
+      shell: pwsh
+      run: ./tools/ci/without_symlinks/install.ps1
     - name: Show free space on C and D
       if: ${{ runner.os == 'Windows' }}
       shell: pwsh
@@ -148,6 +156,7 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
         DISK_ROOT: ${{ steps.disk-root.outputs.root }}
         REMOTE_REPO_CONTENTS_CACHE: ${{ inputs.remote-repo-contents-cache }}
+        WINDOWS_SYMLINKS: ${{ inputs.windows-symlinks }}
       run: |
         if [ "$RUNNER_OS" = Windows ]; then
           ACTION_PATH="$(cygpath -u "$ACTION_PATH")"

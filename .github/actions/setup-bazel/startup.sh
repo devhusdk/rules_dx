@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+symlinks=()
 case "${RUNNER_OS:?}" in
   Windows)
     d_drive="${DX_WINDOWS_MOUNTS:+${DX_WINDOWS_MOUNTS}/d}"
@@ -9,6 +10,19 @@ case "${RUNNER_OS:?}" in
       root=C:/bz
     fi
     root_option="startup:windows"
+    case "${WINDOWS_SYMLINKS:?}" in
+      on) symlinks=("startup:windows --windows_enable_symlinks") ;;
+      off)
+        symlinks=(
+          "startup:windows --nowindows_enable_symlinks"
+          "build --test_env=DX_WINDOWS_SYMLINKS=off"
+        )
+        ;;
+      *)
+        echo "windows-symlinks must be on or off, got '${WINDOWS_SYMLINKS}'" >&2
+        exit 1
+        ;;
+    esac
     rcs=("${HOME}/.bazelrc" "$(cygpath -u "${USERPROFILE:?}")/.bazelrc")
     ;;
   *)
@@ -33,6 +47,9 @@ for rc in "${rcs[@]}"; do
     if [[ -n "${root}" ]]; then
       echo "${root_option} --output_user_root=${root}"
     fi
+    for line in ${symlinks[@]+"${symlinks[@]}"}; do
+      echo "${line}"
+    done
     if [[ "${REMOTE_REPO_CONTENTS_CACHE:-}" == true ]]; then
       echo "startup --experimental_remote_repo_contents_cache"
     fi

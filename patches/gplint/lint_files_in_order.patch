@@ -1,0 +1,22 @@
+Upstream: gplint/gplint#1290
+
+--- build/linter.js
++++ build/linter.js
+@@ -69,7 +69,7 @@
+         global.crypto = (await import('crypto')).webcrypto;
+     }
+     const results = [];
+-    await Promise.all(files.map(async (f) => {
++    for (const f of files) {
+         let perFileErrors;
+         try {
+             const gherkinData = await readAndParseFile(f);
+@@ -90,7 +90,7 @@
+             };
+             results.push(fileErrors);
+         }
+-    }));
++    }
+     return results;
+ }
+ function processFatalErrors(errors) {

@@ -1,12 +1,15 @@
 use super::{
     ArtifactReader, BTreeMap, CODE_COVERAGE_EMPTY, CODE_NO_COVERAGE_COLLECTOR, Candidate, Evidence,
-    JunitCase, NoticeEvent, OutputMode, Path, SOURCES_OUTPUT_GROUP, SourceManifest, Summaries,
-    TestCase, TestEvents, TestOutcome, Write, account_stream, attach_log, collect_output_account,
-    emit_built, evidence_gap, final_coverage_attempts, is_coverage_file, is_coverage_output,
-    notice_event, outcome_for, parse_cases, parse_source_manifest, read_or_record, result_where,
-    stable_exec_path, tally_cases, validate_lcov,
+    JunitCase, NoticeEvent, OutputMode, Path, ReportError, SOURCES_OUTPUT_GROUP, SourceManifest,
+    Summaries, TestCase, TestEvents, TestOutcome, TestResultFile, TestResultRecord, Write,
+    account_stream, attach_log, collect_output_account, emit_built, evidence_gap,
+    final_coverage_attempts, is_coverage_file, is_coverage_output, notice_event, outcome_for,
+    parse_cases, parse_source_manifest, read_or_record, result_where, stable_exec_path,
+    tally_cases, validate_lcov,
 };
 use core::str;
+use dx_source_stamp::par_map;
+use std::io;
 
 pub(super) const SOURCES_ASPECT_SUFFIX: &str = "coverage_sources.bzl%dx_coverage_sources_aspect";
 
@@ -18,6 +21,11 @@ pub(super) struct Sources {
     pub(super) manifests: Vec<SourceManifest>,
     pub(super) missing: Vec<String>,
     pub(super) tracked_unavailable: Option<String>,
+}
+
+struct TestXml {
+    cases: Result<Vec<JunitCase>, ReportError>,
+    lossy: bool,
 }
 
 #[derive(Default)]
@@ -76,23 +84,39 @@ pub(super) fn collect_sources(bep: &Path, workspace: &Path) -> Sources {
     sources
 }
 
+fn test_xml_files(result: &TestResultRecord) -> impl Iterator<Item = &TestResultFile> {
+    result.files.iter().filter(|file| file.name == "test.xml")
+}
+
+fn read_test_xml(
+    result: &TestResultRecord,
+    reader: &(dyn ArtifactReader + Sync),
+) -> Vec<io::Result<TestXml>> {
+    test_xml_files(result)
+        .map(|file| {
+            reader.read_artifact(&file.exec_path).map(|bytes| TestXml {
+                cases: parse_cases(result, &bytes),
+                lossy: str::from_utf8(&bytes).is_err(),
+            })
+        })
+        .collect()
+}
+
 pub(super) fn collect_test_xml(
     events: &TestEvents,
     summaries: &Summaries<'_>,
-    reader: &dyn ArtifactReader,
+    reader: &(dyn ArtifactReader + Sync),
     mut evidence: Evidence,
     err: &mut dyn Write,
 ) -> Collected {
     let mut grouped: BTreeMap<String, Vec<JunitCase>> = BTreeMap::new();
     let mut reported: Vec<TestOutcome> = Vec::new();
-    for result in &events.results {
+    let read = par_map(&events.results, |result| read_test_xml(result, reader));
+    for (result, xmls) in events.results.iter().zip(read) {
         let mut outcome = outcome_for(result, summaries);
         let mut cases_seen: Vec<TestCase> = Vec::new();
         let mut reports = 0usize;
-        for file in &result.files {
-            if file.name != "test.xml" {
-                continue;
-            }
+        for (file, xml) in test_xml_files(result).zip(xmls) {
             reports += 1;
             let where_ = result_where(
                 &result.label,
@@ -101,13 +125,12 @@ pub(super) fn collect_test_xml(
                 result.shard,
                 result.attempt,
             );
-            let Some(bytes) = read_or_record(reader, file, &where_, &mut outcome, &mut evidence)
-            else {
+            let Some(xml) = read_or_record(xml, file, &where_, &mut outcome, &mut evidence) else {
                 continue;
             };
-            match parse_cases(result, &bytes) {
+            match xml.cases {
                 Ok(cases) => {
-                    if str::from_utf8(&bytes).is_err() {
+                    if xml.lossy {
                         dx_output::write_stderr(
                             err,
                             format_args!(
@@ -216,8 +239,13 @@ pub(super) fn collect_lcov(
                 result.shard,
                 result.attempt,
             );
-            let Some(bytes) = read_or_record(reader, file, &where_, &mut outcome, &mut evidence)
-            else {
+            let Some(bytes) = read_or_record(
+                reader.read_artifact(&file.exec_path),
+                file,
+                &where_,
+                &mut outcome,
+                &mut evidence,
+            ) else {
                 continue;
             };
             match validate_lcov(&bytes) {

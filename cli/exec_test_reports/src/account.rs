@@ -5,6 +5,7 @@ use super::{
     Write, emit_built, notice_event, parse_test_xml, test_result_record,
 };
 use core::fmt::Write as _;
+use dx_source_stamp::par_map;
 use std::fs::File;
 use std::io;
 use std::io::{Read as _, Seek as _, SeekFrom};
@@ -558,9 +559,8 @@ pub(super) fn results_document(
     bazel_code: i32,
     run_id: &str,
 ) -> Result<String, dx_output::OutputError> {
-    let results = reported
-        .iter()
-        .map(test_result_record)
+    let results = par_map(reported, test_result_record)
+        .into_iter()
         .collect::<Result<Vec<_>, _>>()?;
     let document = serde_json::json!({
         "record_version": 1i32,
@@ -592,15 +592,15 @@ pub(super) fn outcome_for(result: &TestResultRecord, summaries: &Summaries<'_>) 
     }
 }
 
-pub(super) fn read_or_record(
-    reader: &dyn ArtifactReader,
+pub(super) fn read_or_record<T>(
+    read: io::Result<T>,
     file: &TestResultFile,
     where_: &str,
     outcome: &mut TestOutcome,
     evidence: &mut Evidence,
-) -> Option<Vec<u8>> {
-    match reader.read_artifact(&file.exec_path) {
-        Ok(bytes) => Some(bytes),
+) -> Option<T> {
+    match read {
+        Ok(read) => Some(read),
         Err(error) => {
             outcome.artifacts_missing += 1;
             evidence.record(format!(

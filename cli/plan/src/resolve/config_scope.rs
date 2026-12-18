@@ -103,6 +103,7 @@ pub struct Widened {
     pub owned_files: Option<Vec<String>>,
     pub rule_kinds: Option<BTreeSet<String>>,
     pub scopes: Vec<String>,
+    pub settled: bool,
 }
 
 impl Widened {
@@ -163,6 +164,7 @@ impl ScopedSources {
                 owned_files: None,
                 rule_kinds: None,
                 scopes: scopes.to_vec(),
+                settled: true,
             });
         }
         let unique: BTreeSet<String> = scopes.iter().cloned().collect();
@@ -175,12 +177,14 @@ impl ScopedSources {
             owned: Some(BTreeSet::new()),
             sources: unique,
         };
+        let mut settled = true;
         if !patterns.is_empty() {
             let group = patterns.join("\n");
             if let Some(known) = self.patterns.get(&group) {
                 widened.add(known);
             } else {
                 let found = scoped_sources(&patterns, workspace, runner, startup_options)?;
+                settled &= found.settled();
                 widened.add(&found.scoped());
                 self.record(Some(group), found);
             }
@@ -197,6 +201,7 @@ impl ScopedSources {
             .collect();
         if !missing.is_empty() {
             let found = scoped_sources(&missing, workspace, runner, startup_options)?;
+            settled &= found.settled();
             widened.add(&found.scoped());
             self.record(None, found);
         }
@@ -210,6 +215,7 @@ impl ScopedSources {
             }),
             rule_kinds: widened.kinds,
             scopes: widened.sources.into_iter().collect(),
+            settled,
         })
     }
 
@@ -240,6 +246,10 @@ struct Found {
 }
 
 impl Found {
+    const fn settled(&self) -> bool {
+        self.loaded && self.resolved
+    }
+
     fn scoped(&self) -> Scoped {
         let mut all = Scoped {
             kinds: self.loaded.then(BTreeSet::new),
@@ -893,25 +903,21 @@ mod tests {
             FakeQuery::ok(""),
             FakeQuery::ok("//pkg:a.py\n"),
         ]);
-        assert_eq!(
-            ScopedSources::default()
-                .widen(&strings(&["//pkg/..."]), root, &query, &[])
-                .expect("sources")
-                .scopes,
-            strings(&["//pkg/...", "//pkg:a.py"])
-        );
+        let widened = ScopedSources::default()
+            .widen(&strings(&["//pkg/..."]), root, &query, &[])
+            .expect("sources");
+        assert_eq!(widened.scopes, strings(&["//pkg/...", "//pkg:a.py"]));
+        assert!(!widened.settled);
         let rerun = FakeQuery::new(vec![
             FakeQuery::ok(&rule("//pkg:lib", "py_library", &["//pkg:a.py"])),
             FakeQuery::ok(""),
             FakeQuery::ok("//pkg:a.py\n"),
         ]);
-        assert_eq!(
-            ScopedSources::default()
-                .widen(&strings(&["//pkg/..."]), root, &rerun, &[])
-                .expect("rerun")
-                .scopes,
-            strings(&["//pkg/...", "//pkg:a.py"])
-        );
+        let complete = ScopedSources::default()
+            .widen(&strings(&["//pkg/..."]), root, &rerun, &[])
+            .expect("rerun");
+        assert_eq!(complete.scopes, strings(&["//pkg/...", "//pkg:a.py"]));
+        assert!(complete.settled);
         assert_eq!(rerun.calls().len(), 3);
     }
 

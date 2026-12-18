@@ -587,12 +587,7 @@ mod tests {
     }
 
     fn workspace_with_package() -> dx_test_scratch::TempDir {
-        let scratch = dx_test_scratch::tempdir("dx-plan-");
-        let root = scratch.path();
-        fs::create_dir_all(root.join("pkg")).expect("mkdir");
-        fs::write(root.join("BUILD.bazel"), "").expect("marker");
-        fs::write(root.join("pkg/BUILD.bazel"), "").expect("marker");
-        scratch
+        workspace_with_packages(&["pkg"])
     }
 
     #[test]

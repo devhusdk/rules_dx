@@ -1,0 +1,23 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary")
+
+package(default_testonly = True)
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
+rust_binary(
+    name = "fake_gitleaks",
+    srcs = ["main.rs"],
+    crate_name = "fake_gitleaks",
+    crate_root = "main.rs",
+    visibility = ["@dx_consumer_sets//:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

@@ -148,6 +148,7 @@ mod tests {
             let out = Process::new(&argv[0])
                 .args(&argv[1..])
                 .current_dir(cwd)
+                .env("GIT_CEILING_DIRECTORIES", cwd.parent().unwrap_or(cwd))
                 .run_output()?;
             Ok(QueryResult {
                 code: out.status.code(),

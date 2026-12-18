@@ -1,6 +1,10 @@
 genrule(
     name = "consumer_sets_probe",
-    srcs = ["@rules_dx//dx/launch:dx"],
+    testonly = True,
+    srcs = [
+        "@rules_dx//cli/tests/entrypoint/fake_gitleaks",
+        "@rules_dx//dx/launch:dx",
+    ],
     outs = [
         "bad_kind.txt",
         "edit_cargo.txt",
@@ -57,6 +61,13 @@ bad="$$(dirname "$(execpath sets_bad/MODULE.bazel)")"
 nolock="$$(dirname "$(execpath sets_nolock/MODULE.bazel)")"
 orig="$$(mktemp -d)"
 trap 'rm -rf "$$orig"' EXIT
+expect() {
+  if ! grep -q "$$1" "$$2"; then
+    echo "$$2 lacks: $$1" >&2
+    cat "$$2" >&2
+    exit 1
+  fi
+}
 for ws in "$$ok" "$$bad" "$$nolock"; do
   echo 'module(name = "consumer_sets", version = "0.0.0")' > "$$ws/MODULE.bazel"
 done
@@ -179,17 +190,7 @@ EOF
 done
 cp "$(execpath sets_ok/apps/frontend/uv.lock)" "$$orig/consumer_sets_frontend_uv_lock.orig"
 cp "$(execpath sets_ok/services/worker/uv.lock)" "$$orig/consumer_sets_worker_uv_lock.orig"
-gitleaks="$$orig/gitleaks"
-cat > "$$gitleaks" <<'EOF'
-#!/bin/sh
-while [ "$$#" -gt 0 ]; do
-  if [ "$$1" = --report-path ]; then
-    echo '{"version": "2.1.0", "runs": []}' > "$$2"
-  fi
-  shift
-done
-EOF
-chmod +x "$$gitleaks"
+gitleaks="$$PWD/$(execpath @rules_dx//cli/tests/entrypoint/fake_gitleaks)"
 if DX_GITLEAKS_BIN="$$gitleaks" "$$public" security --output=json --offline --workspace "$$ok" pypi-frontend > "$(execpath security_json.txt)" 2>/dev/null; then
   echo "security passed without cached advisories" >&2
   exit 1
@@ -206,12 +207,12 @@ if "$$public" update crates:serde 2.0.0 --workspace "$$ok" > "$(execpath edit_ca
   echo "update unexpectedly widened a configured cargo set" >&2
   exit 1
 fi
-grep -q 'update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml' "$(execpath edit_cargo.txt)"
+expect 'update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml' "$(execpath edit_cargo.txt)"
 if "$$public" update --workspace "$$ok" crates >> "$(execpath edit_cargo.txt)" 2>&1; then
   echo "update checked a cargo set without its crate hub" >&2
   exit 1
 fi
-grep -q 'cannot resolve cargo hub "crates": MODULE.bazel must list "crates" in use_repo' "$(execpath edit_cargo.txt)"
+expect 'cannot resolve cargo hub "crates": MODULE.bazel must list "crates" in use_repo' "$(execpath edit_cargo.txt)"
 cmp "$$orig/consumer_sets_cargo_lock.orig" "$(execpath sets_ok/apps/rs/Cargo.lock)"
 if DX_GITLEAKS_BIN="$$gitleaks" "$$public" security --output=json --offline --workspace "$$ok" vendor > "$(execpath security_composer_json.txt)" 2>/dev/null; then
   echo "security passed without cached advisories" >&2
@@ -221,8 +222,8 @@ if DX_GITLEAKS_BIN="$$gitleaks" "$$public" security --output=json --offline --wo
   echo "security passed for a LuaRocks set without an uncovered entry" >&2
   exit 1
 fi
-grep -q "failed to assess rocks" "$(execpath security_luarocks_json.txt)"
-grep -q "OSV defines no LuaRocks ecosystem" "$(execpath security_luarocks_json.txt)"
+expect "failed to assess rocks" "$(execpath security_luarocks_json.txt)"
+expect "OSV defines no LuaRocks ecosystem" "$(execpath security_luarocks_json.txt)"
 if "$$public" update vendor:acme/other 1.0.0 --apply --workspace "$$ok" > "$(execpath edit_composer.txt)" 2>&1; then
   echo "update declared a package in a configured composer set" >&2
   exit 1
@@ -237,7 +238,7 @@ if "$$public" update --offline --workspace "$$ok" gems > "$(execpath update_ruby
   echo "update checked a configured ruby set offline" >&2
   exit 1
 fi
-grep -q "offline_required" "$(execpath update_ruby.txt)"
+expect "offline_required" "$(execpath update_ruby.txt)"
 if DX_GITLEAKS_BIN="$$gitleaks" "$$public" security --output=json --offline --workspace "$$ok" gems > "$(execpath security_ruby_json.txt)" 2>/dev/null; then
   echo "security passed without cached advisories" >&2
   exit 1
@@ -254,26 +255,26 @@ if "$$public" update gems:rack 1.0 --workspace "$$ok" > "$(execpath edit_pinned.
   echo "update unexpectedly widened a configured ruby set" >&2
   exit 1
 fi
-grep -q "update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile" "$(execpath edit_pinned.txt)"
+expect "update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile" "$(execpath edit_pinned.txt)"
 cmp "$$orig/consumer_sets_gemfile_lock.orig" "$(execpath sets_ok/apps/rb/Gemfile.lock)"
 "$$public" license --output=json --workspace "$$ok" > "$(execpath license_json.txt)"
-grep -q audit_license_clean "$(execpath license_json.txt)"
+expect audit_license_clean "$(execpath license_json.txt)"
 if "$$public" update pypi-frontend 4.1.0 --workspace "$$ok" > "$(execpath edit_unsupported.txt)" 2>&1; then
   echo "update accepted a bare configured uv set" >&2
   exit 1
 fi
-grep -q "update needs one package, not a whole set" "$(execpath edit_unsupported.txt)"
+expect "update needs one package, not a whole set" "$(execpath edit_unsupported.txt)"
 if "$$public" update --workspace "$$bad" > "$(execpath bad_kind.txt)" 2>&1; then
   echo "update accepted a computed hub" >&2
   exit 1
 fi
-grep -q "needs literal arguments" "$(execpath bad_kind.txt)"
+expect "needs literal arguments" "$(execpath bad_kind.txt)"
 if "$$public" license --output=json --workspace "$$nolock" > "$(execpath nolock_license.txt)" 2>&1; then
   echo "license passed with a missing lockfile" >&2
   exit 1
 fi
-grep -q "failed to assess pypi-frontend" "$(execpath nolock_license.txt)"
-grep -q "apps/frontend/uv.lock" "$(execpath nolock_license.txt)"
+expect "failed to assess pypi-frontend" "$(execpath nolock_license.txt)"
+expect "apps/frontend/uv.lock" "$(execpath nolock_license.txt)"
 cmp "$$orig/consumer_sets_frontend_uv_lock.orig" "$(execpath sets_ok/apps/frontend/uv.lock)"
 cmp "$$orig/consumer_sets_worker_uv_lock.orig" "$(execpath sets_ok/services/worker/uv.lock)"
 """,

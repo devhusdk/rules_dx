@@ -135,6 +135,7 @@ pub fn is_remote(dir: &Path) -> io::Result<bool> {
     use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetVolumePathNameW};
     const DRIVE_REMOTE: u32 = 4;
 
+    let _exists = dir.metadata()?;
     let mut wide: Vec<u16> = dir.as_os_str().encode_wide().collect();
     wide.push(0);
     let mut volume = vec![0u16; wide.len().saturating_add(1).max(261)];

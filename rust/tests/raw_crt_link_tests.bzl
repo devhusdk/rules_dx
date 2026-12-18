@@ -31,7 +31,11 @@ def _make(flags, static):
 
 _static_test = _make(["-Ctarget-feature=+crt-static"], True)
 _dynamic_test = _make([], False)
-_disabled_test = _make(["-Ctarget-feature=+crt-static", "-Ctarget-feature=-crt-static"], False)
+_disabled_test = _make(["-Ctarget-feature=-crt-static"], False)
+
+# rustc links the static CRT when `+crt-static` appears anywhere in the target
+# features, even before a `-crt-static` (`Session::crt_static`).
+_both_test = _make(["-Ctarget-feature=+crt-static", "-Ctarget-feature=-crt-static"], True)
 _rustc_flags_static_test = _make([], True)
 
 def raw_crt_link_tests(name, bin_src, lib_src, size = "small"):
@@ -48,7 +52,7 @@ def raw_crt_link_tests(name, bin_src, lib_src, size = "small"):
     )
     tests = []
     for kind in ["bin", "test", "shared"]:
-        for suffix, test in [("static", _static_test), ("dynamic", _dynamic_test), ("disabled", _disabled_test)]:
+        for suffix, test in [("static", _static_test), ("dynamic", _dynamic_test), ("disabled", _disabled_test), ("both", _both_test)]:
             test_name = "%s_%s_%s" % (name, kind, suffix)
             test(name = test_name, target_under_test = ":%s_%s" % (name, kind), size = size)
             tests.append(":" + test_name)

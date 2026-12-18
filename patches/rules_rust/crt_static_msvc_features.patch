@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
+Upstream: bazelbuild/rules_rust#4623, hermeticbuild/rules_rust#189
 --- a/rust/private/rust.bzl
 +++ b/rust/private/rust.bzl
 @@ -14,6 +14,7 @@
@@ -9,7 +9,7 @@ Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
  load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
  load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
  load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-@@ -71,6 +72,57 @@
+@@ -71,6 +72,78 @@
  # Setting path for per_crate_rustc_flag, used in transition definitions
  _PER_CRATE_FLAG_SETTING = "@rules_rust//rust/settings:per_crate_rustc_flag"
  
@@ -24,16 +24,31 @@ Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
 +    "@rules_rust//rust/settings:extra_exec_rustc_flag",
 +]
 +
++# Settings `_crt_static_features` reads, for the inputs of a transition.
 +_CRT_STATIC_SETTINGS = [_FEATURES_SETTING, _IS_EXEC_SETTING] + _EXTRA_RUSTC_FLAG_SETTINGS + _EXTRA_EXEC_RUSTC_FLAG_SETTINGS
 +
 +_CRT_STATIC_ATTRS = {
 +    "crt_static_features": attr.string_list(
-+        doc = "C++ features added under `+crt-static`; unset, the static MSVC CRT on Windows target platforms and none elsewhere.",
++        doc = dedent("""\
++            C++ toolchain features that this target and its dependencies are built with when the
++            extra rustc flags (`@rules_rust//rust/settings:extra_rustc_flag(s)`, or the exec ones in
++            the exec configuration) or `rustc_flags` set `-Ctarget-feature=+crt-static`. As with
++            rustc, a `+crt-static` anywhere in them wins over `-crt-static`. Flags set on the
++            `rust_toolchain` and per-crate flags are not read.
++
++            Unset, it is `["-dynamic_link_msvcrt", "static_link_msvcrt"]` for a Windows target
++            platform and `[]` otherwise, so the C++ objects and the MSVC link use the static CRT
++            that rustc asks for. Other platforms get no new configuration. It is also `[]` when
++            `platform` is set, and with Bazel 7, which has no rule initializers.
++            """),
 +    ),
 +}
 +
 +def _crt_static_features_initializer(**kwargs):
 +    """Defaults `crt_static_features` to the static MSVC CRT on Windows target platforms."""
++
++    # The select resolves against the incoming target platform, so leave the
++    # default empty when `platform` moves the target to another one.
 +    if kwargs.get("crt_static_features") != None or kwargs.get("platform") != None:
 +        return {}
 +    return {"crt_static_features": select({
@@ -41,33 +56,39 @@ Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
 +        "//conditions:default": [],
 +    })}
 +
++# Rule initializers need Bazel 8; with Bazel 7 even `initializer = None` fails.
 +_CRT_STATIC_INITIALIZER = {"initializer": _crt_static_features_initializer} if bazel_features.rules.rule_extension_apis_available else {}
 +
 +def _crt_static_features(settings, attr):
-+    """Returns `--features` plus `crt_static_features` when the rustc flags set `+crt-static`."""
++    """Returns `--features` plus `crt_static_features` when the rustc flags set `+crt-static`.
++
++    Args:
++        settings (dict): The transition inputs, including `_CRT_STATIC_SETTINGS`.
++        attr (struct): The attributes of the target.
++
++    Returns:
++        list: The value of `--features` for the target.
++    """
 +    features = settings[_FEATURES_SETTING]
 +    extra = attr.crt_static_features
 +    if not extra:
 +        return features
 +    names = _EXTRA_EXEC_RUSTC_FLAG_SETTINGS if settings[_IS_EXEC_SETTING] else _EXTRA_RUSTC_FLAG_SETTINGS
 +    flags = [flag for name in names for flag in settings[name]] + attr.rustc_flags
-+    crt_static = False
++
++    # rustc joins every `-C target-feature` value into one list and links the
++    # static CRT when `+crt-static` is anywhere in it, even before a
++    # `-crt-static` (`Session::crt_static`). It also accepts `target_feature`.
 +    for flag in flags:
-+        if "target-feature=" not in flag:
-+            continue
-+        for feature in flag.split("target-feature=", 1)[1].split(","):
-+            if feature == "+crt-static":
-+                crt_static = True
-+            elif feature == "-crt-static":
-+                crt_static = False
-+    if not crt_static:
-+        return features
-+    return features + [feature for feature in extra if feature not in features]
++        _, found, value = flag.replace("target_feature=", "target-feature=").partition("target-feature=")
++        if found and "+crt-static" in value.split(","):
++            return features + [feature for feature in extra if feature not in features]
++    return features
 +
  def _toolchain_make_variables(ctx):
      make_variables = {}
      for toolchain_target in getattr(ctx.attr, "toolchains", []):
-@@ -1329,6 +1381,7 @@
+@@ -1329,6 +1402,7 @@
      return {
          "//command_line_option:platforms": _resolve_platform(settings, attr),
          _PER_CRATE_FLAG_SETTING: per_crate_flags,
@@ -75,7 +96,7 @@ Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
      }
  
  _rust_shared_library_transition = transition(
-@@ -1336,10 +1389,11 @@
+@@ -1336,10 +1410,11 @@
      inputs = [
          "//command_line_option:platforms",
          _PER_CRATE_FLAG_SETTING,
@@ -88,7 +109,7 @@ Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
      ],
  )
  
-@@ -1361,7 +1415,7 @@
+@@ -1361,7 +1436,7 @@
  
  rust_cdylib_library = rule(
      implementation = _rust_cdylib_library_impl,
@@ -97,7 +118,7 @@ Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
      fragments = ["cpp"],
      cfg = _rust_shared_library_transition,
      toolchains = [
-@@ -1382,6 +1436,7 @@
+@@ -1382,6 +1457,7 @@
  
          When building the whole binary in Bazel, use `rust_library` instead.
          """),
@@ -105,7 +126,7 @@ Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
  )
  
  rust_proc_macro = rule(
-@@ -1496,6 +1551,7 @@
+@@ -1496,6 +1572,7 @@
      return {
          "//command_line_option:platforms": _resolve_platform(settings, attr),
          _PER_CRATE_FLAG_SETTING: per_crate_flags,
@@ -113,7 +134,7 @@ Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
      }
  
  _rust_binary_transition = transition(
-@@ -1503,17 +1559,18 @@
+@@ -1503,17 +1580,18 @@
      inputs = [
          "//command_line_option:platforms",
          _PER_CRATE_FLAG_SETTING,
@@ -134,7 +155,7 @@ Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
      executable = True,
      fragments = ["cpp"],
      cfg = _rust_binary_transition,
-@@ -1616,6 +1673,7 @@
+@@ -1616,6 +1694,7 @@
          `DebugPackageInfo` provider are also declared, and require a configured C++
          toolchain (`@rules_cc//cc:toolchain_type`).
  """),
@@ -142,7 +163,7 @@ Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
  )
  
  _WITHOUT_PROCESS_WRAPPER_ATTRS = {
-@@ -1735,6 +1793,7 @@
+@@ -1735,6 +1814,7 @@
      return {
          "//command_line_option:platforms": _resolve_platform(settings, attr),
          _PER_CRATE_FLAG_SETTING: per_crate_flags,
@@ -150,7 +171,7 @@ Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
      }
  
  _rust_test_transition = transition(
-@@ -1742,17 +1801,18 @@
+@@ -1742,17 +1822,18 @@
      inputs = [
          "//command_line_option:platforms",
          _PER_CRATE_FLAG_SETTING,
@@ -171,7 +192,7 @@ Upstream: hermeticbuild/rules_rust#189, bazelbuild/rules_rust#4615
      executable = True,
      fragments = ["cpp"],
      cfg = _rust_test_transition,
-@@ -1882,6 +1942,7 @@
+@@ -1882,6 +1963,7 @@
  
          Run the test with `bazel test //hello_lib:greeting_test`.
  """),

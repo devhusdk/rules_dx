@@ -4,6 +4,7 @@ use dx_testing::resolve_runfiles;
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -105,10 +106,14 @@ pub fn run_inherited(
     preopens: &[(String, PathBuf)],
 ) -> Result<i32, String> {
     let (mut command, _guards) = command(runtime, module, args, env, preopens)?;
-    let status = command
-        .run_status()
+    let output = command
+        .run_output()
         .map_err(|error| format!("the WASI runtime cannot execute: {error}"))?;
-    Ok(status.code().unwrap_or(1))
+    io::stdout()
+        .write_all(&output.stdout)
+        .and_then(|()| io::stderr().write_all(&output.stderr))
+        .map_err(|error| format!("cannot print the WASI runtime's output: {error}"))?;
+    Ok(output.status.code().unwrap_or(1))
 }
 
 #[cfg(test)]

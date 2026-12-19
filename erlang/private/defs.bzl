@@ -275,6 +275,7 @@ def nif_linkopts(version_script):
         [],
         macos = ["-Wl,-undefined,dynamic_lookup", "-Wl,-exported_symbol,_nif_init"],
         linux = ["-Wl,--version-script=$(execpath " + version_script + ")"],
+        windows = ["/build-id"],
     )
 
 _X64_WINDOWS = str(Label("//erlang/private:windows_x86_64"))

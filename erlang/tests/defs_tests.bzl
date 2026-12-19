@@ -60,6 +60,7 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("windows nifs are dlls", nif_priv_path("kv_checksum_nif", True), "priv/kv_checksum_nif.dll"),
             expect_equal("nifs link per os and add nothing elsewhere", str(nif_linkopts("//x:s")), str(select({
                 "//conditions:default": [],
+                Label("@platforms//os:windows"): ["/build-id"],
                 Label("@platforms//os:macos"): ["-Wl,-undefined,dynamic_lookup", "-Wl,-exported_symbol,_nif_init"],
                 Label("@platforms//os:linux"): ["-Wl,--version-script=$(execpath //x:s)"],
             }))),

@@ -38,7 +38,7 @@ setup(Mode, Flags) ->
         values("env", Flags)
     ),
     case {os:type(), os:getenv("LLVM_PROFILE_FILE", "")} of
-        {{unix, linux}, Profile} when Profile =/= "" ->
+        {{_, Os}, Profile} when Profile =/= "", Os =/= darwin ->
             os:putenv("LLVM_PROFILE_FILE", string:replace(Profile, "%m", "%b-%m", all));
         _ ->
             ok

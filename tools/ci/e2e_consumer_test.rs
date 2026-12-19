@@ -17,7 +17,7 @@ mod tests {
     const ROOT_ONLY_WARNING: &str = "module 'mid' sets python.toolchain(...), which is ignored";
 
     const SPAWN_STRATEGY: &str = if cfg!(windows) {
-        "--spawn_strategy=local"
+        "--spawn_strategy=local,hardlink-sandbox"
     } else {
         "--spawn_strategy=processwrapper-sandbox,local"
     };

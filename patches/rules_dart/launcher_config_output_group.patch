@@ -1,4 +1,4 @@
-Upstream: none (not posted: aran/rules_dart has no handle on a launched binary's or test's <name>.launcher.json for a rule that wraps it)
+Upstream: held (aran/rules_dart)
 
 diff -ruN a/dart/private/dart_binary.bzl b/dart/private/dart_binary.bzl
 --- a/dart/private/dart_binary.bzl

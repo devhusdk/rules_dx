@@ -1,4 +1,4 @@
-Upstream: none (not posted: lets more than three .NET fuzz tests run at once on an Intel Mac, whose shared memory is 4 MiB in total)
+Upstream: held (Metalnem/libfuzzer-dotnet)
 --- a/libfuzzer-dotnet.cc
 +++ b/libfuzzer-dotnet.cc
 @@ -5,6 +5,9 @@

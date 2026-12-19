@@ -1,4 +1,4 @@
-Upstream: none
+Upstream: held (obazl/rules_ocaml)
 diff --git a/build/_rules/ocaml_ns_module.bzl b/build/_rules/ocaml_ns_module.bzl
 --- a/build/_rules/ocaml_ns_module.bzl
 +++ b/build/_rules/ocaml_ns_module.bzl

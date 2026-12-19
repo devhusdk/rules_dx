@@ -1,4 +1,4 @@
-Upstream: none (not reported yet: jest_test writes SF: paths relative to chdir, aspect_rules_jest should set projectRoot to the workspace)
+Upstream: held (aspect-build/rules_jest)
 --- a/jest/private/jest_config_template.mjs
 +++ b/jest/private/jest_config_template.mjs
 @@ -308,7 +308,10 @@

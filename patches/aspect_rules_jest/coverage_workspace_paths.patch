@@ -1,0 +1,15 @@
+Upstream: none (not reported yet: jest_test writes SF: paths relative to chdir, aspect_rules_jest should set projectRoot to the workspace)
+--- a/jest/private/jest_config_template.mjs
++++ b/jest/private/jest_config_template.mjs
+@@ -308,7 +308,10 @@
+       }
+ 
+       config.coverageDirectory = coverageDirectory;
+-      config.coverageReporters = ["text", ["lcovonly", { file: coverageFile }]];
++      config.coverageReporters = [
++        "text",
++        ["lcovonly", { file: coverageFile, projectRoot: _resolveRunfilesPath(".") }],
++      ];
+     }
+   }
+ 

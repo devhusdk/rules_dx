@@ -363,6 +363,14 @@ SHIPPED = json.decode("""[
     "version": "3.10.1"
   },
   {
+    "name": "aspect_rules_jest",
+    "patch_strip": 1,
+    "patches": [
+      "aspect_rules_jest/coverage_workspace_paths.patch"
+    ],
+    "version": "0.26.0"
+  },
+  {
     "name": "aspect_tools_telemetry",
     "opt_in": true,
     "patch_strip": 1,

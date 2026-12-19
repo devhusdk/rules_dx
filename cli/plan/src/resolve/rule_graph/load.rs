@@ -162,6 +162,14 @@ impl RuleGraph {
         Ok(graph)
     }
 
+    #[inline]
+    pub fn require_complete(self) -> Result<Self, ResolveError> {
+        match self.unloaded {
+            Some(unloaded) => Err(ResolveError::query(unloaded.expression, unloaded.failure)),
+            None => Ok(self),
+        }
+    }
+
     pub(crate) fn require_loaded<'a>(
         &self,
         labels: impl IntoIterator<Item = &'a str>,

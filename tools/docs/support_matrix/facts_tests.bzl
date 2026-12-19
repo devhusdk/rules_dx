@@ -1,6 +1,7 @@
 """Schema tests for the support matrix facts."""
 
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
+load("//core/modules:langs.bzl", "LANGS")
 load("//core/platforms:unsupported.bzl", "UNSUPPORTED_CONSTRAINTS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//core/quality:adapters.bzl", "TYPECHECK_CANDIDATES")
@@ -32,7 +33,7 @@ load("//tools/docs/swift:defs.bzl", "swift_doc_shard")
 load("//tools/docs/typescript:defs.bzl", "typescript_doc_shard")
 load("//tools/docs/zig:defs.bzl", "zig_doc_shard")
 load(":facts.bzl", "compiler_blocker_problems", "support_matrix_facts_dict", "tool_not_applicable")
-load(":languages.bzl", "BENCH", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "PLATFORMS")
+load(":languages.bzl", "BENCH", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "PLATFORMS", "unmanaged_deps")
 
 _SHARD_RULES = {
     "avro_doc_shard": avro_doc_shard,
@@ -151,6 +152,20 @@ def support_matrix_facts_tests(name):
             ),
             expect_equal("every language has a doc tool or a gap", _doc_problems(facts), []),
             expect_equal("every language shows its dependency sets or none", _dependency_problems(facts), []),
+            expect_equal(
+                "every language with unmanaged lock files has a row that names them",
+                [name for name, lang in LANGS.items() if "unmanaged_lockfiles" in lang and name not in DEPENDENCIES],
+                [],
+            ),
+            expect_equal(
+                "unmanaged lock files follow the sets, then their reason",
+                [
+                    unmanaged_deps(None, "`uv`", "r"),
+                    unmanaged_deps({"a": "x"}, None, None),
+                    unmanaged_deps({"a": "x", "b": "x"}, "`uv`", "r"),
+                ],
+                ["`uv`", "none for `a`", "`uv`; none for `a` and `b`: r"],
+            ),
             expect_equal("every family resolves", _families_resolve(facts), []),
             expect_equal(
                 "rows are sorted by name",

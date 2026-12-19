@@ -1,28 +1,8 @@
 #[cfg(test)]
 mod tests {
-    use super::{find_unowned, unowned_names};
+    use super::find_unowned;
     use dx_adopt::dependency_sets;
     use std::fs;
-
-    #[test]
-    fn locks_without_a_set_have_a_none_reason_in_the_matrix() {
-        let matrix = fs::read_to_string(dx_testing::resolve_runfiles("docs/support-matrix.md"))
-            .expect("support-matrix.md");
-        for (name, _, _) in unowned_names()
-            .expect("hub")
-            .into_iter()
-            .filter(|&(_, _, has_set)| !has_set)
-        {
-            let shown = matrix.lines().any(|line| {
-                line.contains(&format!("`{name}`"))
-                    && (line.contains("none for ") || line.contains("| none:"))
-            });
-            assert!(
-                shown,
-                "docs/support-matrix.md has no none reason for {name}"
-            );
-        }
-    }
 
     #[test]
     fn reports_unowned_locks_and_skips_owned_and_vendored_dirs() {
@@ -31,9 +11,12 @@ mod tests {
         let composer = dependency_sets::composer_lock().expect("hub");
         let mix = &dx_ecosystems::Ecosystem::Hex.lockfiles()[0];
         let pub_lock = &dx_ecosystems::Ecosystem::Pub.lockfiles()[0];
+        let (pypi_lock, _) = dx_ecosystems::unmanaged_lockfiles()
+            .find(|&(_, registry)| registry == "pypi")
+            .expect("a pypi lock without a set");
         for rel in [
             format!("pkg/{mix}"),
-            "poetry.lock".to_owned(),
+            format!("py/{pypi_lock}"),
             format!("d/{dub}"),
             format!("app/{pub_lock}"),
             format!("node_modules/x/{composer}"),
@@ -49,9 +32,15 @@ mod tests {
         assert_eq!(
             messages,
             [
-                format!("dx: no dependency set for d/{dub} (dub); advisories not checked, see docs/support-matrix.md"),
-                format!("dx: no dependency set for pkg/{mix} (hex); advisories not checked, see docs/support-matrix.md"),
-                "dx: no dependency set for poetry.lock (pypi); advisories not checked, use a uv set".to_owned(),
+                format!(
+                    "dx: no dependency set for d/{dub} (dub); advisories not checked, see docs/support-matrix.md"
+                ),
+                format!(
+                    "dx: no dependency set for pkg/{mix} (hex); advisories not checked, see docs/support-matrix.md"
+                ),
+                format!(
+                    "dx: no dependency set for py/{pypi_lock} (pypi); advisories not checked, use a uv set"
+                ),
             ]
         );
     }
@@ -60,14 +49,6 @@ use dx_adopt::dependency_sets;
 use dx_path::state::DX_DIR;
 use std::fs;
 use std::path::Path;
-
-const FIXED_NAMES: &[(&str, &str, bool)] = &[
-    ("stack.yaml.lock", "hackage", false),
-    ("opam.locked", "opam", true),
-    ("vcpkg.json", "vcpkg", false),
-    ("poetry.lock", "pypi", false),
-    ("Pipfile.lock", "pypi", false),
-];
 
 const SKIPPED_DIRS: &[&str] = &["node_modules", DX_DIR, ".git"];
 
@@ -92,20 +73,21 @@ impl UnownedLock {
     }
 }
 
-fn unowned_names() -> Result<Vec<(&'static str, &'static str, bool)>, dx_adopt::AdoptError> {
-    let mut names = FIXED_NAMES.to_vec();
-    names.push((dependency_sets::composer_lock()?, "composer", true));
+fn unowned_names() -> Result<Vec<(&'static str, &'static str)>, dx_adopt::AdoptError> {
+    let mut names: Vec<_> = dx_ecosystems::unmanaged_lockfiles().collect();
+    names.push(("opam.locked", "opam"));
+    names.push((dependency_sets::composer_lock()?, "composer"));
     for (ecosystem, label) in [
         (dx_ecosystems::Ecosystem::Hex, "hex"),
         (dx_ecosystems::Ecosystem::Pub, "pub"),
         (dx_ecosystems::Ecosystem::Cpan, "cpan"),
     ] {
         for lock in ecosystem.lockfiles() {
-            names.push((lock.as_str(), label, true));
+            names.push((lock.as_str(), label));
         }
     }
-    names.push((dx_ecosystems::Ecosystem::Zig.manifest_name(), "zig", true));
-    names.push((dependency_sets::dub_selections()?, "dub", true));
+    names.push((dx_ecosystems::Ecosystem::Zig.manifest_name(), "zig"));
+    names.push((dependency_sets::dub_selections()?, "dub"));
     Ok(names)
 }
 
@@ -124,7 +106,7 @@ fn walk(
     dir: &Path,
     rel: &str,
     owned: &[&str],
-    names: &[(&'static str, &'static str, bool)],
+    names: &[(&'static str, &'static str)],
     found: &mut Vec<UnownedLock>,
 ) {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -149,7 +131,7 @@ fn walk(
         if !kind.is_symlink()
             && entry.metadata().is_ok_and(|meta| meta.is_file())
             && !owned.contains(&path.as_str())
-            && let Some(&(_, ecosystem, _)) = names.iter().find(|known| known.0 == name)
+            && let Some(&(_, ecosystem)) = names.iter().find(|known| known.0 == name)
         {
             found.push(UnownedLock {
                 ecosystem,

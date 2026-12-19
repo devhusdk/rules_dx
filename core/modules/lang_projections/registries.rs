@@ -123,15 +123,16 @@ pub(super) fn ecosystems_languages_json(
         if manifest["depcheck"].is_null() {
             continue;
         }
-        rows.push((
-            str_at(&manifest["name"], "name")?.to_owned(),
-            serde_json::json!({
-                "name": manifest["name"],
-                "depcheck": manifest["depcheck"],
-                "semver": manifest["semver"],
-                "ecosystems": manifest["ecosystems"],
-            }),
-        ));
+        let mut row = serde_json::json!({
+            "name": manifest["name"],
+            "depcheck": manifest["depcheck"],
+            "semver": manifest["semver"],
+            "ecosystems": manifest["ecosystems"],
+        });
+        if let Some(unmanaged) = manifest.get("unmanaged_lockfiles") {
+            row["unmanaged_lockfiles"] = unmanaged.clone();
+        }
+        rows.push((str_at(&manifest["name"], "name")?.to_owned(), row));
     }
     languages_table(rows)
 }

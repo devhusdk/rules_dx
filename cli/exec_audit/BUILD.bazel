@@ -78,7 +78,6 @@ rust_test(
     coverage_lib = ":dx_exec_audit",
     crate_name = "dx_exec_audit",
     crate_root = "src/lib.rs",
-    data = ["//docs:support-matrix.md"],
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

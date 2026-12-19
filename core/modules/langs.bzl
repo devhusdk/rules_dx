@@ -637,7 +637,10 @@ LANGS = json.decode("""{
       "clang_format",
       "clang_syntax",
       "clang_tidy"
-    ]
+    ],
+    "unmanaged_lockfiles": {
+      "vcpkg.json": "vcpkg"
+    }
   },
   "cloudformation": {
     "ecosystems": [],
@@ -1919,6 +1922,9 @@ LANGS = json.decode("""{
       "ormolu",
       "weeder"
     ],
+    "unmanaged_lockfiles": {
+      "stack.yaml.lock": "hackage"
+    },
     "unsupported": {
       "windows_arm64": "GHC 9.12.5 ships no Windows arm64 bindist"
     }
@@ -3326,7 +3332,11 @@ LANGS = json.decode("""{
       "pydoclint",
       "ruff",
       "ty"
-    ]
+    ],
+    "unmanaged_lockfiles": {
+      "Pipfile.lock": "pypi",
+      "poetry.lock": "pypi"
+    }
   },
   "qt": {
     "ecosystems": [],

@@ -307,16 +307,15 @@ SHIPPED = json.decode("""[
       "rules_dart/summary_analyzer_json.patch",
       "rules_dart/vm_service_snapshot.patch"
     ],
-    "version": "0.12.0"
+    "version": "0.12.1"
   },
   {
     "name": "rules_flutter",
     "patch_strip": 1,
     "patches": [
-      "rules_flutter/registered_toolchains_lazy.patch",
-      "rules_flutter/local_machine_toolchain.patch"
+      "rules_flutter/registered_toolchains_lazy.patch"
     ],
-    "version": "0.4.0"
+    "version": "0.4.1"
   },
   {
     "name": "rules_oci",

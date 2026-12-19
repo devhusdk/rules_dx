@@ -1,9 +1,9 @@
 Upstream: aran/rules_dart#18, aran/rules_dart#19, aran/rules_dart#20
 
-diff -ruN a/dart/private/dart_summary.bzl b/dart/private/dart_summary.bzl
+diff --git a/dart/private/dart_summary.bzl b/dart/private/dart_summary.bzl
 --- a/dart/private/dart_summary.bzl
 +++ b/dart/private/dart_summary.bzl
-@@ -26,6 +26,7 @@
+@@ -26,6 +26,7 @@ build that analyzes nothing never fails over summaries.
  """
  
  load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
@@ -11,7 +11,7 @@ diff -ruN a/dart/private/dart_summary.bzl b/dart/private/dart_summary.bzl
  load("//dart/private:common.bzl", "PATH_MAPPING", "SDK_ENV")
  load("//dart/private:dart_info.bzl", "dart_info_with_summaries", "dep_summaries", "summaries_info")
  load("//dart/private:exec_groups.bzl", "PORTABLE", "portable_sdk")
-@@ -37,16 +38,7 @@
+@@ -37,16 +38,7 @@ visibility("//dart/...")
  
  SUMMARIES_FLAG = "--@rules_dart//dart:analysis_summaries=false"
  
@@ -29,10 +29,24 @@ diff -ruN a/dart/private/dart_summary.bzl b/dart/private/dart_summary.bzl
  
  def _analyzer_toolchain_error(ctx, sdk):
      toolchain = ctx.toolchains["//dart:analyzer_toolchain_type"]
-diff -ruN a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tools/summary_analyzer/analyze.dart
+diff --git a/dart/private/tools/summary_analyzer.dart b/dart/private/tools/summary_analyzer.dart
+--- a/dart/private/tools/summary_analyzer.dart
++++ b/dart/private/tools/summary_analyzer.dart
+@@ -7,7 +7,9 @@
+ //   summary_analyzer summarize --project <dir> --sdk-summary <file>
+ //       [--summary <file>]... --out <file>
+ //   summary_analyzer analyze --project <dir> --sdk-summary <file>
+-//       [--summary <file>]... --stamp <file> [--fatal-infos]
++//       [--summary <file>]... [--options <file>]
++//       (--stamp <file> | --json <file>) [--fatal-infos] [--no-plugins]
++//       [-- <file>...]
+ //
+ // Arguments may come in an `@file`, one per line. With `--persistent_worker`,
+ // it serves Bazel's worker protocol, every request a command line of its own
+diff --git a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tools/summary_analyzer/analyze.dart
 --- a/dart/private/tools/summary_analyzer/analyze.dart
 +++ b/dart/private/tools/summary_analyzer/analyze.dart
-@@ -15,6 +15,7 @@
+@@ -15,6 +15,7 @@ import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
  import 'package:analyzer/src/generated/engine.dart';
  import 'package:analyzer/src/manifest/manifest_validator.dart';
  import 'package:analyzer/src/pubspec/pubspec_validator.dart';
@@ -40,7 +54,7 @@ diff -ruN a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tool
  import 'package:analyzer/src/util/file_paths.dart' as file_paths;
  import 'package:analyzer/src/workspace/pub.dart';
  import 'package:linter/src/rules.dart';
-@@ -29,11 +30,27 @@
+@@ -29,11 +30,27 @@ import 'report.dart';
  
  var _rulesRegistered = false;
  
@@ -70,7 +84,7 @@ diff -ruN a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tool
    if (!_rulesRegistered) {
      registerLintRules();
      _rulesRegistered = true;
-@@ -45,9 +62,25 @@
+@@ -45,9 +62,25 @@ Future<Result> analyze(Args args) async {
    final diagnostics = <Reported>[];
    final refusals = <String>[];
    try {
@@ -97,7 +111,7 @@ diff -ruN a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tool
    } catch (e, stack) {
      refusals.add(crashed(e, stack));
    } finally {
-@@ -57,21 +90,17 @@
+@@ -57,21 +90,17 @@ Future<Result> analyze(Args args) async {
    refusals.addAll(exceptions.refusals);
  
    final src = p.join(project, 'src');
@@ -129,7 +143,7 @@ diff -ruN a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tool
    if (refusals.isNotEmpty) {
      out.writeln();
      for (final r in refusals) {
-@@ -80,21 +109,67 @@
+@@ -80,21 +109,67 @@ Future<Result> analyze(Args args) async {
      out.write(turnOff);
      return (exitCode: 4, output: unstage(out.toString(), src));
    }
@@ -202,7 +216,7 @@ diff -ruN a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tool
      if (file_paths.isAnalysisOptionsYaml(p.context, path)) {
        final package = context.contextRoot.workspace.findPackageFor(path);
        final r = parseSession.parse(
-@@ -114,13 +189,13 @@
+@@ -114,13 +189,13 @@ Future<void> _analyzeContext(
            r.analysisOptions,
          );
        }
@@ -219,7 +233,7 @@ diff -ruN a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tool
            'analysis against summaries cannot run.',
          );
        }
-@@ -153,6 +228,10 @@
+@@ -153,6 +228,10 @@ Future<void> _analyzeContext(
          options,
        );
      } else if (file_paths.isDart(p.context, path)) {
@@ -227,10 +241,10 @@ diff -ruN a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tool
 +      if (uri != null && driver.sourceFactory.forUri2(uri) is InSummarySource) {
 +        continue;
 +      }
-       final result = await context.currentSession.getErrors(path);
-       if (result is! ErrorsResult) {
-         refusals.add('the analyzer gave no diagnostics for $path ($result).');
-@@ -167,6 +246,8 @@
+       final SomeErrorsResult result;
+       try {
+         result = await context.currentSession.getErrors(path);
+@@ -176,6 +255,8 @@ Future<void> _analyzeContext(
          result: result,
        );
        if (!result.isPart) libraries.add(path);
@@ -239,7 +253,7 @@ diff -ruN a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tool
      }
    }
    final fixData = File(
-@@ -211,6 +292,7 @@
+@@ -222,6 +303,7 @@ void convert(
        continue;
      }
      final loc = lineInfo.getLocation(d.offset);
@@ -247,7 +261,7 @@ diff -ruN a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tool
      final context = <Context>[];
      for (final m in d.contextMessages) {
        LineInfo? li;
-@@ -237,12 +319,15 @@
+@@ -248,12 +330,15 @@ void convert(
      out.add(
        Reported(
          severity: severity,
@@ -263,10 +277,10 @@ diff -ruN a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tool
          message: d.message,
          correction: d.correctionMessage,
          context: context,
-diff -ruN a/dart/private/tools/summary_analyzer/args.dart b/dart/private/tools/summary_analyzer/args.dart
+diff --git a/dart/private/tools/summary_analyzer/args.dart b/dart/private/tools/summary_analyzer/args.dart
 --- a/dart/private/tools/summary_analyzer/args.dart
 +++ b/dart/private/tools/summary_analyzer/args.dart
-@@ -22,11 +22,11 @@
+@@ -22,11 +22,11 @@ class ArgsException implements Exception {
    final String message;
  }
  
@@ -281,7 +295,7 @@ diff -ruN a/dart/private/tools/summary_analyzer/args.dart b/dart/private/tools/s
  
    /// The options of [args], each value a path made absolute against the
    /// current directory.
-@@ -34,8 +34,13 @@
+@@ -34,8 +34,13 @@ class Args {
      final values = <String, List<String>>{};
      final flags = <String>{};
      final list = args.toList();
@@ -295,7 +309,7 @@ diff -ruN a/dart/private/tools/summary_analyzer/args.dart b/dart/private/tools/s
        if (!arg.startsWith('--')) throw ArgsException('unexpected `$arg`');
        final name = arg.substring(2);
        if (_flagNames.contains(name)) {
-@@ -46,12 +51,15 @@
+@@ -46,12 +51,15 @@ class Args {
        final value = list[i];
        values.putIfAbsent(name, () => []).add(p.normalize(p.absolute(value)));
      }
@@ -312,7 +326,7 @@ diff -ruN a/dart/private/tools/summary_analyzer/args.dart b/dart/private/tools/s
    /// The one value of `--name`.
    String one(String name) {
      final values = _values[name];
-diff -ruN a/dart/private/tools/summary_analyzer/report.dart b/dart/private/tools/summary_analyzer/report.dart
+diff --git a/dart/private/tools/summary_analyzer/report.dart b/dart/private/tools/summary_analyzer/report.dart
 --- a/dart/private/tools/summary_analyzer/report.dart
 +++ b/dart/private/tools/summary_analyzer/report.dart
 @@ -1,5 +1,7 @@
@@ -323,7 +337,7 @@ diff -ruN a/dart/private/tools/summary_analyzer/report.dart b/dart/private/tools
  import 'package:analyzer/error/error.dart';
  import 'package:path/path.dart' as p;
  
-@@ -14,21 +16,24 @@
+@@ -14,21 +16,24 @@ class Context {
  class Reported {
    Reported({
      required this.severity,
@@ -350,7 +364,7 @@ diff -ruN a/dart/private/tools/summary_analyzer/report.dart b/dart/private/tools
    final List<Context> context;
  
    int get _level => switch (severity) {
-@@ -106,12 +111,54 @@
+@@ -106,12 +111,54 @@ int report(
    if (rest.isNotEmpty) emit(rest);
    final n = all.length;
    out.writeln('$n ${n == 1 ? 'issue' : 'issues'} found.');
@@ -405,24 +419,10 @@ diff -ruN a/dart/private/tools/summary_analyzer/report.dart b/dart/private/tools
  /// [text] with the staged copy's absolute paths, which messages quote,
  /// rewritten to workspace paths.
  String unstage(String text, String src) =>
-diff -ruN a/dart/private/tools/summary_analyzer.dart b/dart/private/tools/summary_analyzer.dart
---- a/dart/private/tools/summary_analyzer.dart
-+++ b/dart/private/tools/summary_analyzer.dart
-@@ -7,7 +7,9 @@
- //   summary_analyzer summarize --project <dir> --sdk-summary <file>
- //       [--summary <file>]... --out <file>
- //   summary_analyzer analyze --project <dir> --sdk-summary <file>
--//       [--summary <file>]... --stamp <file> [--fatal-infos]
-+//       [--summary <file>]... [--options <file>]
-+//       (--stamp <file> | --json <file>) [--fatal-infos] [--no-plugins]
-+//       [-- <file>...]
- //
- // Arguments may come in an `@file`, one per line. With `--persistent_worker`,
- // it serves Bazel's worker protocol, every request a command line of its own
-diff -ruN a/dart/providers.bzl b/dart/providers.bzl
+diff --git a/dart/providers.bzl b/dart/providers.bzl
 --- a/dart/providers.bzl
 +++ b/dart/providers.bzl
-@@ -368,6 +368,21 @@
+@@ -368,6 +368,21 @@ function body leaves unchanged; only the link reads the full `modules`.""",
      },
  )
  

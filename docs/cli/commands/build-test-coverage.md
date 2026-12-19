@@ -186,6 +186,8 @@ JSON adds a `test_outcome` event per result that did not plainly pass. A failed 
 
 A production source that no test reported is a `coverage_sources_incomplete` gap when it sits in a package of the requested scope. With a scope such as `//pkg/...`, an unreported source of a dependency in another package is not a gap. `dx coverage //...` and `dx coverage` without a scope check every source.
 
+A Rust module file is not a gap when every `mod` line that names it has a `cfg` that is false on the measured platform. A run on that other platform measures it.
+
 `--output json` streams events while the command runs. An agent session defaults to `--output=json`. `--output` and `DX_OUTPUT` win.
 
 ## Reports

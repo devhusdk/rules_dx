@@ -170,11 +170,11 @@ fn end_line(token: &TokenTree) -> u32 {
     u32::try_from(token.span().end().line).unwrap_or(u32::MAX)
 }
 
-fn is_attribute(token: &TokenTree) -> bool {
+pub(crate) fn is_attribute(token: &TokenTree) -> bool {
     matches!(token, TokenTree::Group(group) if group.delimiter() == Delimiter::Bracket)
 }
 
-fn is_punct(token: &TokenTree, wanted: char) -> bool {
+pub(crate) fn is_punct(token: &TokenTree, wanted: char) -> bool {
     matches!(token, TokenTree::Punct(punct) if punct.as_char() == wanted)
 }
 
@@ -187,6 +187,6 @@ fn split_commas(stream: TokenStream) -> Vec<TokenStream> {
         .collect()
 }
 
-fn start_line(token: &TokenTree) -> u32 {
+pub(crate) fn start_line(token: &TokenTree) -> u32 {
     u32::try_from(token.span().start().line).unwrap_or(u32::MAX)
 }

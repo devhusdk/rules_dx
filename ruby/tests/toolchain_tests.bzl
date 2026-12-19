@@ -55,6 +55,24 @@ def ruby_toolchain_contract_tests(name, size):
         size = size,
     )
 
+def _ri_docs_impl(ctx):
+    env = analysistest.begin(ctx)
+    ri = analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files.to_list()
+    asserts.true(env, [f for f in ri if "/dist/share/ri/" in f.short_path] != [], "ri runs without its documentation")
+    shared = [f.short_path for f in ctx.files.toolchain_files if "/dist/share/" in f.short_path]
+    asserts.equals(env, [], shared[:1])
+    return analysistest.end(env)
+
+_ri_docs_test = analysistest.make(_ri_docs_impl, attrs = {"toolchain_files": attr.label(default = "@ruby//:files")})
+
+def ruby_ri_docs_tests(name, size):
+    """Asserts ri carries the share/ documentation and the toolchain tree, which every Ruby action takes, does not."""
+    _ri_docs_test(
+        name = name,
+        target_under_test = "@ruby//:ri",
+        size = size,
+    )
+
 def _frozen_impl(env, target):
     bundle_env = target[BundlerInfo].env
     asserts.equals(env, "true", bundle_env.get("BUNDLE_FROZEN"))

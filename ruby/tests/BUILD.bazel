@@ -7,7 +7,7 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "ruby_wrapper_contract_tests")
-load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gems_frozen_tests", "ruby_metadata_tests", "ruby_toolchain_contract_tests")
+load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gems_frozen_tests", "ruby_metadata_tests", "ruby_ri_docs_tests", "ruby_toolchain_contract_tests")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -30,6 +30,11 @@ ruby_crlf_tests(
 
 ruby_gems_frozen_tests(
     name = "gems_frozen_test",
+    size = "small",
+)
+
+ruby_ri_docs_tests(
+    name = "ri_docs_test",
     size = "small",
 )
 

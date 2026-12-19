@@ -1,0 +1,59 @@
+Upstream: held (bazel-contrib/rules_ruby)
+diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
+index 0e97d10..2d5d09c 100644
+--- a/ruby/private/download.bzl
++++ b/ruby/private/download.bzl
+@@ -18,6 +18,13 @@ _MSYS2_MAKE_NAME = "make-4.4.1-3-x86_64.pkg.tar.zst"
+ _MSYS2_MAKE_URL = "https://repo.msys2.org/msys/x86_64/" + _MSYS2_MAKE_NAME
+ _LLVM_MINGW_NAME = "llvm-mingw-20261104-ucrt-aarch64.zip"
+ _LLVM_MINGW_URL = "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/" + _LLVM_MINGW_NAME
++_SHARE_BUILD = """\
++filegroup(
++    name = "ri",
++    srcs = glob(["ri/**"], allow_empty = True),
++    visibility = ["//:__pkg__"],
++)
++"""
+ _PORTABLE_RUBY_NAME = "ruby-{version}.{platform}.tar.gz"
+ _PORTABLE_RUBY_URL = "https://github.com/bazel-contrib/portable-ruby/releases/download/{release}/{name}"
+ 
+@@ -227,11 +234,17 @@ def _rb_download_impl(repository_ctx):
+                     if archdir.is_dir and archdir.basename != "ruby":
+                         includes.append("dist/include/%s/%s" % (hdrdir.basename, archdir.basename))
+ 
++    ri_data = []
++    if engine == "ruby" and version != "system" and repository_ctx.path("dist/share").exists:
++        repository_ctx.file("dist/share/BUILD.bazel", _SHARE_BUILD)
++        ri_data = ["//dist/share:ri"]
++
+     repository_ctx.template(
+         "BUILD",
+         repository_ctx.attr._build_tpl,
+         executable = False,
+         substitutions = {
++            "{ri_data}": repr(ri_data),
+             "{version}": version,
+             "{ruby_binary_name}": ruby_binary_name,
+             "{gem_binary_name}": gem_binary_name,
+diff --git a/ruby/private/download/BUILD.tpl b/ruby/private/download/BUILD.tpl
+index 145bc14..0eb9283 100644
+--- a/ruby/private/download/BUILD.tpl
++++ b/ruby/private/download/BUILD.tpl
+@@ -13,7 +13,8 @@ filegroup(
+     }),
+ )
+ 
+-# The complete Ruby install tree (bin/, lib/, include/, ...). This is the single
++# The Ruby install tree (bin/, lib/, include/, ...) without the documentation in
++# share/, which ri alone reads through its own data. This is the single
+ # definition of that tree: rb_toolchain's `files` attribute below consumes it
+ # rather than re-globbing, so the toolchain and anything depending on this
+ # target can never drift apart.
+@@ -99,6 +100,7 @@ rb_toolchain(
+ [
+     rb_binary(
+         name = file.removeprefix("dist/bin/"),
++        data = {ri_data} if file == "dist/bin/ri" else [],
+         main = file,
+     )
+     for file in glob(

@@ -6,6 +6,7 @@ exports_files([
     "reproducible_install.patch",
     "root_dev_targets.patch",
     "rubyinstaller_archive.patch",
+    "share_package.patch",
     "toolchain_type_alias.patch",
     "toolchains_hub.patch",
 ])

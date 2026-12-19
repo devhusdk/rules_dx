@@ -1624,12 +1624,12 @@ ARCHIVES = {
         "version": "7.4.1",
     },
     "rules_zig": {
-        "sha256": "3c1314f4cb90f55372068fb19aa2a5f8724d94240da45504db35f48d7a88c2a9",
-        "strip_prefix": "rules_zig-0.17.0",
+        "sha256": "f01133938039a67391bb91bac1a5c1c857afba5be004478b352ae210e39fdb8e",
+        "strip_prefix": "rules_zig-0.18.0",
         "urls": [
-            "https://github.com/hermeticbuild/rules_zig/releases/download/v0.17.0/rules_zig-0.17.0.tar.gz",
+            "https://github.com/hermeticbuild/rules_zig/releases/download/v0.18.0/rules_zig-0.18.0.tar.gz",
         ],
-        "version": "0.17.0",
+        "version": "0.18.0",
     },
     "shared_tasks_adler2": {
         "sha256": "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa",

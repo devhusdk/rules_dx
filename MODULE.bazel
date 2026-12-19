@@ -1286,11 +1286,9 @@ dx_pins.archive(
         "util",
     ],
     patches = [
-        "//patches/rules_zig:bazel_lib.patch",
         "//patches/rules_zig:contents_cache.patch",
         "//patches/rules_zig:auto_mode.patch",
         "//patches/rules_zig:toolchain_type_alias.patch",
-        "//patches/rules_zig:rules_cc_bzl_library.patch",
         "//patches/rules_zig:test_dsym.patch",
     ],
     pins = "//zig:pins.json",
@@ -2579,7 +2577,6 @@ register_toolchains("//toolchains/fortran:all")
 
 zig_sdk = use_extension("//zig/private:rules_zig.bzl", "zig_sdk")
 zig_sdk.index(file = "@rules_zig//zig/private:versions.json")
-zig_sdk.index(file = "//zig/private:sdk_versions.json")
 zig_sdk.mirrors(urls = [
     "https://pkg.machengine.org/zig",
     "https://zigmirror.hryx.net/zig",

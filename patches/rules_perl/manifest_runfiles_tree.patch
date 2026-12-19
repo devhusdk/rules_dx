@@ -1,0 +1,31 @@
+Upstream: held (bazel-contrib/rules_perl)
+--- a/perl/private/entrypoint.pl
++++ b/perl/private/entrypoint.pl
+@@ -33,9 +33,26 @@
+ my $includes = $config->{includes} // [];
+ my $perlopt = $config->{perlopt} // [];
+ 
+-# Create RUNFILES_DIR if not set or empty
++# The runfiles tree a manifest belongs to, if the tree holds every runfile.
++sub manifest_tree {
++    my ($manifest, $rlocations) = @_;
++    return unless defined $manifest;
++    my $tree = $manifest =~ s{(?:[/\\]MANIFEST|_manifest)\z}{}r;
++    return if $tree eq $manifest;
++    return if grep { !-e File::Spec->catfile($tree, $_) } @$rlocations;
++    return $tree;
++}
++
++# Use the runfiles tree of the manifest when RUNFILES_DIR is not set, so a
++# launcher that only passes the manifest does not copy every runfile.
+ my $runfiles = $ENV{RUNFILES_DIR};
+ unless (defined $runfiles && length $runfiles) {
++    $runfiles = manifest_tree($ENV{RUNFILES_MANIFEST_FILE}, $config->{runfiles} // []);
++    $ENV{RUNFILES_DIR} = $runfiles if defined $runfiles;
++}
++
++# Create RUNFILES_DIR if not set or empty
++unless (defined $runfiles && length $runfiles) {
+     my $manifest = $ENV{RUNFILES_MANIFEST_FILE}
+         or die "RUNFILES_DIR is not set and RUNFILES_MANIFEST_FILE is not provided.\n";
+ 

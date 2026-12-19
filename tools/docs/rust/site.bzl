@@ -7,6 +7,6 @@ visibility(["//..."])
 
 rust_docs_api = make_docs_api([real_rust_docs_aspect])
 
-def rust_docs_site(name, libraries, prose, book_toml, prose_route = "prose.md", source_url = ""):
+def rust_docs_site(name, libraries, prose, book_toml, prose_route = "prose.md", source_url = "", testonly = None):
     """Renders one prose page and the API reference of some Rust libraries."""
-    docs_site_targets(rust_docs_api, name, libraries, prose, book_toml, prose_route, source_url)
+    docs_site_targets(rust_docs_api, name, libraries, prose, book_toml, prose_route, source_url, testonly)

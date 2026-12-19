@@ -189,10 +189,11 @@ def _docs_api_attrs(aspects):
 
 docs_api = make_docs_api()
 
-def docs_site_targets(docs_api_rule, name, libraries, prose, book_toml, prose_route, source_url):
+def docs_site_targets(docs_api_rule, name, libraries, prose, book_toml, prose_route, source_url, testonly):
     """Declares the API, summary and site targets of one docs site."""
     docs_api_rule(
         name = name + "_docs",
+        testonly = testonly,
         book_toml = book_toml,
         prose = prose,
         libraries = libraries,
@@ -200,11 +201,13 @@ def docs_site_targets(docs_api_rule, name, libraries, prose, book_toml, prose_ro
     )
     mdbook_text(
         name = name + "_SUMMARY",
+        testonly = testonly,
         out = name + "_SUMMARY.md",
         text = "# Summary\n\n- [Prose](" + prose_route + ")\n",
     )
     mdbook_site(
         name = name,
+        testonly = testonly,
         api = ":" + name + "_docs",
         book_toml = book_toml,
         pages = prose,
@@ -212,9 +215,9 @@ def docs_site_targets(docs_api_rule, name, libraries, prose, book_toml, prose_ro
         summary = ":" + name + "_SUMMARY.md",
     )
 
-def docs_site(name, libraries, prose, book_toml, prose_route = "prose.md", source_url = ""):
+def docs_site(name, libraries, prose, book_toml, prose_route = "prose.md", source_url = "", testonly = None):
     """Renders one prose page and the API reference of some libraries."""
-    docs_site_targets(docs_api, name, libraries, prose, book_toml, prose_route, source_url)
+    docs_site_targets(docs_api, name, libraries, prose, book_toml, prose_route, source_url, testonly)
 
 def _docs_scope_tools_impl(ctx):
     tools = [("mdbook", ctx.file.mdbook)]

@@ -4,7 +4,10 @@ load("//javascript:defs.bzl", "javascript_library")
 load("//tools/docs/javascript:defs.bzl", "javascript_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
-package(default_visibility = VIS_TOOLS)
+package(
+    default_testonly = True,
+    default_visibility = VIS_TOOLS,
+)
 
 exports_files(
     ["tsconfig.json"],

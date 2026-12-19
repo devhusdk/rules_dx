@@ -251,6 +251,7 @@ def clang_syntax_analysis_tests(name):
         config = "cc_syntax",
         tags = ["manual"],
         target = "//core/quality/testdata/clang_syntax:dirty",
+        testonly = True,
     )
     _no_tidy_config_test(
         name = name + "_no_tidy_config",

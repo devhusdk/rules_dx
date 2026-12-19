@@ -5,7 +5,10 @@ load("//tools/docs/ruby:aspect.bzl", "ruby_docs_shard_files")
 load("//tools/docs/ruby:defs.bzl", "ruby_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
-package(default_visibility = VIS_TOOLS)
+package(
+    default_testonly = True,
+    default_visibility = VIS_TOOLS,
+)
 
 exports_files(
     [

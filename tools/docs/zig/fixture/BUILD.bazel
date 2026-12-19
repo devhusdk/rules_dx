@@ -4,7 +4,10 @@ load("//tools/docs/zig:defs.bzl", "zig_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load("//zig:defs.bzl", "zig_library")
 
-package(default_visibility = VIS_TOOLS)
+package(
+    default_testonly = True,
+    default_visibility = VIS_TOOLS,
+)
 
 zig_library(
     name = "geometry",

@@ -3,7 +3,10 @@ load("//powershell:defs.bzl", "powershell_library")
 load("//tools/docs/powershell:defs.bzl", "powershell_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
-package(default_visibility = VIS_TOOLS)
+package(
+    default_testonly = True,
+    default_visibility = VIS_TOOLS,
+)
 
 filegroup(
     name = "ledger_srcs",

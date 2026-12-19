@@ -1,10 +1,9 @@
-use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
+use dx_process_core::lifecycle;
 use std::env;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fs;
-use std::iter;
 use std::path::PathBuf;
-use std::process::{self, ExitCode};
+use std::process::{self, Command, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const CARGO: &str = env!("DX_CARGO");
@@ -34,41 +33,25 @@ fn run() -> Result<ExitCode, String> {
     };
     let cargo = tool(CARGO)?;
     let rustc = tool(RUSTC)?;
-    let dir = match env::var_os("BUILD_WORKING_DIRECTORY") {
-        Some(dir) => PathBuf::from(dir),
-        None => env::current_dir().map_err(|error| format!("no working directory: {error}"))?,
-    };
     let home = fresh_home()?;
-    let mut vars: Vec<(OsString, OsString)> = env::vars_os()
-        .filter(|(key, _)| !leaks_into_resolution(key))
-        .collect();
-    vars.extend([
-        (OsString::from("CARGO_HOME"), home.clone().into_os_string()),
-        (OsString::from("RUSTC"), rustc.into_os_string()),
-        (
-            OsString::from("CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS"),
-            OsString::from("fallback"),
-        ),
-    ]);
-    let argv = iter::once(cargo.clone().into_os_string())
-        .chain(env::args_os().skip(1))
-        .collect();
-    let spec = StreamSpec::new(
-        argv,
-        dir,
-        EnvPolicy::Controlled { vars },
-        lifecycle::stream_group(),
-    );
-    let outcome = lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None);
+    let mut command = Command::new(&cargo);
+    let _args = command.args(env::args_os().skip(1));
+    if let Some(dir) = env::var_os("BUILD_WORKING_DIRECTORY") {
+        let _dir = command.current_dir(dir);
+    }
+    for (key, _) in env::vars_os().filter(|(key, _)| leaks_into_resolution(key)) {
+        let _removed = command.env_remove(key);
+    }
+    let _configured = command
+        .env("CARGO_HOME", &home)
+        .env("RUSTC", rustc)
+        .env("CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS", "fallback");
+    let exit = lifecycle::run_command_streamed(&command);
     let cleaned = fs::remove_dir_all(&home);
-    let outcome = outcome.map_err(|error| format!("cannot run {}: {error}", cargo.display()))?;
+    let exit = exit.map_err(|error| format!("cannot run {}: {error}", cargo.display()))?;
     cleaned.map_err(|error| format!("cannot remove {}: {error}", home.display()))?;
-    let code = if let StreamOutcome::Exited(exit) = outcome {
-        exit.code()
-    } else {
-        None
-    };
-    Ok(code
+    Ok(exit
+        .code()
         .and_then(|code| u8::try_from(code).ok())
         .map_or(ExitCode::FAILURE, ExitCode::from))
 }
@@ -84,12 +67,11 @@ fn fresh_home() -> Result<PathBuf, String> {
 }
 
 fn leaks_into_resolution(key: &OsStr) -> bool {
-    let Some(key) = key.to_str() else {
-        return false;
-    };
-    let cargo_config = key.starts_with("CARGO_")
-        && !TRANSPORT_PREFIXES
-            .iter()
-            .any(|prefix| key.starts_with(prefix));
-    cargo_config || matches!(key, "RUSTC_WRAPPER" | "RUSTC_WORKSPACE_WRAPPER")
+    key.to_str().is_some_and(|key| {
+        let cargo_config = key.starts_with("CARGO_")
+            && !TRANSPORT_PREFIXES
+                .iter()
+                .any(|prefix| key.starts_with(prefix));
+        cargo_config || matches!(key, "RUSTC_WRAPPER" | "RUSTC_WORKSPACE_WRAPPER")
+    })
 }

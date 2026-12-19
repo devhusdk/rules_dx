@@ -1,9 +1,10 @@
 use super::{command, plan, run_plan, running, stage, step, temp};
 use crate::run_cli;
 use crate::schema::{Capture, FILES, Rendered, SCRATCH, Step};
-use dx_testing::fake_tool;
+use dx_testing::{CommandExt as _, fake_tool};
 use std::fs;
 use std::path::{MAIN_SEPARATOR, Path};
+use std::process::Command;
 
 #[test]
 fn cli_writes_the_capture() {
@@ -30,6 +31,17 @@ fn cli_writes_the_capture() {
     assert_eq!(run_cli(&["--bogus".to_owned(), "x".to_owned()]), 1i32);
     let path = plan_path.to_str().expect("utf8").to_owned();
     assert_eq!(run_cli(&["--plan".to_owned(), path]), 1i32);
+}
+
+#[test]
+fn the_binary_refuses_an_unknown_argument() {
+    let output = Command::new(dx_testing::env_file("DX_QUALITY_EXEC"))
+        .arg("--bogus")
+        .run_output()
+        .expect("run quality_exec");
+    dx_testing::assert_exit_code(&output, 1);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("unknown argument --bogus"), "{stderr}");
 }
 
 #[test]

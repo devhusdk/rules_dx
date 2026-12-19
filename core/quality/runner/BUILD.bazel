@@ -1,5 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:tools_gen.bzl", "tools_gen")
+load("//core/quality:tools_gen.bzl", "tools_gen", "tools_support_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -10,6 +10,11 @@ package(default_visibility = VIS_QUALITY)
 tools_gen(
     name = "real_tools_gen",
     out = "real_tools.rs",
+)
+
+tools_support_gen(
+    name = "tools_support",
+    out = "tools_support.json",
 )
 
 rust_library(
@@ -304,15 +309,20 @@ rust_test(
         "//core/quality/configs/zizmor:config.txt",
         "//core/quality/configs/zanuda:config.txt",
         "//core/quality/configs/pmd:config.xml",
-        "//core/quality:tools_registry.bzl",
         "//docs:cli/commands/quality.md",
         "//lua/private/quality:lua54.yml",
     ],
     coverage_lib = ":quality_runner_lib",
     crate_name = "quality_runner",
     crate_root = "src/lib.rs",
-    data = ["//tools/testing/stub_tool"],
-    env = {"DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)"},
+    data = [
+        ":tools_support",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+        "DX_TOOLS_SUPPORT_JSON": "$(rlocationpath :tools_support)",
+    },
     deps = [
         ":quality_real_tools",
         "//cli/archive:dx_archive",
@@ -323,6 +333,7 @@ rust_test(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/modules:dx_platforms",
         "//core/quality/adapter:quality_adapter",
         "//core/quality/adapter/commands:quality_commands",
         "//core/quality/adapter/common:quality_finding",

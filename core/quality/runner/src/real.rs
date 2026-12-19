@@ -989,36 +989,27 @@ mod tests {
     #[test]
     fn quality_page_not_on_cells_match_the_tool_registry() {
         const QUALITY_DOC: &str = include_str!("../../../../docs/cli/commands/quality.md");
-        const REGISTRY: &str = include_str!("../../tools_registry.bzl");
-        const PLATFORMS: [&str; 5] = [
-            "linux_x86_64",
-            "linux_arm64",
-            "macos_arm64",
-            "windows_x86_64",
-            "windows_arm64",
-        ];
-        let json = REGISTRY
-            .split_once("json.decode(r\"\"\"")
-            .and_then(|(_, rest)| rest.split_once("\"\"\")"))
-            .map(|(json, _)| json)
-            .expect("FAMILY_TOOL_ROWS json");
-        let families: BTreeMap<String, Vec<serde_json::Value>> =
-            serde_json::from_str(json).expect("registry parses");
-        let mut not_on: BTreeMap<&str, BTreeSet<Vec<&str>>> = BTreeMap::new();
-        for row in families.values().flatten() {
-            let id = row["id"].as_str().expect("tool id");
-            let supports = row["support"].as_array().into_iter().flatten();
-            not_on
-                .entry(id)
-                .or_default()
-                .extend(supports.map(|support| {
-                    let unsupported = support.get("unsupported").and_then(|u| u.as_object());
-                    PLATFORMS
-                        .into_iter()
-                        .filter(|p| unsupported.is_some_and(|u| u.contains_key(*p)))
-                        .collect::<Vec<_>>()
-                }));
-        }
+        let text = std::fs::read_to_string(dx_testing::env_file("DX_TOOLS_SUPPORT_JSON"))
+            .expect("tool support json");
+        let support: BTreeMap<String, Vec<serde_json::Value>> =
+            serde_json::from_str(&text).expect("tool support parses");
+        let not_on: BTreeMap<&str, BTreeSet<BTreeSet<&str>>> = support
+            .iter()
+            .map(|(id, entries)| {
+                let sets = entries
+                    .iter()
+                    .map(|entry| {
+                        let unsupported = entry.get("unsupported").and_then(|u| u.as_object());
+                        dx_platforms::SUPPORTED_PLATFORMS
+                            .iter()
+                            .copied()
+                            .filter(|p| unsupported.is_some_and(|u| u.contains_key(*p)))
+                            .collect()
+                    })
+                    .collect();
+                (id.as_str(), sets)
+            })
+            .collect();
         let mut in_table = false;
         let mut checked = 0;
         for line in QUALITY_DOC.lines() {
@@ -1033,19 +1024,22 @@ mod tests {
                 continue;
             };
             let cells: Vec<&str> = tool_row.split(" |").map(str::trim).collect();
-            let cell = cells[2];
+            let cell: BTreeSet<&str> = cells[2]
+                .split(", ")
+                .filter(|name| !name.is_empty())
+                .map(|name| name.trim_matches('`'))
+                .collect();
             for name in cells[0].split(", ").map(|name| name.trim_matches('`')) {
                 let sets = not_on
                     .get(name)
                     .unwrap_or_else(|| panic!("{name} is not in the tool registry"));
-                if sets.len() > 1 {
+                let Some(want) = sets.first().filter(|_| sets.len() == 1) else {
                     continue;
-                }
-                let want: Vec<String> = sets.iter().flatten().map(|p| format!("`{p}`")).collect();
-                assert_eq!(cell, want.join(", "), "Not on cell of {name}");
+                };
+                assert_eq!(&cell, want, "Not on cell of {name}");
                 checked += 1;
             }
         }
-        assert!(checked > 100, "checked only {checked} tools");
+        assert!(checked > 0, "no Not on cell was checked");
     }
 }

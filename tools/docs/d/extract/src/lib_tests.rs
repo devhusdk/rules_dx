@@ -65,6 +65,16 @@ fn signature_params_and_sections() {
 }
 
 #[test]
+fn windows_module_paths_match_the_manifest() {
+    let sources = parse_sources("src/geometry.d\tgeometry/src/geometry.d\t0\n").expect("manifest");
+    let mut texts = BTreeMap::new();
+    let _previous: Option<String> = texts.insert("src/geometry.d".to_owned(), SOURCE.to_owned());
+    let json = JSON.replace("src/geometry.d", r"src\\geometry.d");
+    let windows = convert(&json, &sources, &texts, "geometry", "").expect("converts");
+    assert_eq!(windows, shard(""));
+}
+
+#[test]
 fn unknown_module_file_is_rejected() {
     let error = convert(JSON, &[], &BTreeMap::new(), "geometry", "").expect_err("rejected");
     assert!(matches!(error, DExtractError::NotInManifest { ref file } if file == "src/geometry.d"));

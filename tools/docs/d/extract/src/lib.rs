@@ -240,17 +240,13 @@ pub fn convert(
         .iter()
         .filter(|node| text_of(node, "kind") == "module")
     {
-        let file = text_of(module, "file");
+        let file = text_of(module, "file").replace('\\', "/");
         let Some(source) = sources.iter().find(|candidate| candidate.exec_path == file) else {
-            return Err(DExtractError::NotInManifest {
-                file: file.to_owned(),
-            });
+            return Err(DExtractError::NotInManifest { file });
         };
         let name = text_of(module, "name");
         if name.is_empty() {
-            return Err(DExtractError::NoModuleName {
-                file: file.to_owned(),
-            });
+            return Err(DExtractError::NoModuleName { file });
         }
         let id = qualified("", name);
         symbols.push(symbol(

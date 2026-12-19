@@ -265,11 +265,9 @@ fn prettier_flags(_binary: &Path, _file: &Path) -> Invocation {
 }
 
 fn configured_tools() -> BTreeSet<String> {
-    std::fs::read_to_string(dx_testing::env_file("DX_TOOL_CONFIGS"))
-        .expect("read tool_configs.rs")
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("id: \""))
-        .map(|id| id.trim_end_matches("\",").to_owned())
+    dx_tool_configs::TOOL_CONFIGS
+        .iter()
+        .map(|config| config.id.to_owned())
         .collect()
 }
 

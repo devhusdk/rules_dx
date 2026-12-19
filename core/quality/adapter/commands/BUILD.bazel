@@ -65,17 +65,12 @@ rust_test(
     coverage_lib = ":quality_commands",
     crate_name = "quality_commands",
     crate_root = "src/lib.rs",
-    data = [
-        "//cli/generate:tool_configs.rs",
-    ],
-    env = {
-        "DX_TOOL_CONFIGS": "$(rootpath //cli/generate:tool_configs.rs)",
-    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
     ) + [
         "//cli/atomic_fs_core:dx_atomic_fs_core",
+        "//cli/generate:dx_tool_configs",
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/exec:quality_exec_schema",

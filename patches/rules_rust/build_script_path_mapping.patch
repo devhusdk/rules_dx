@@ -1,0 +1,520 @@
+Upstream: held (hermeticbuild/rules_rust)
+The build script part of hermeticbuild/rules_rust#195 makes the same change with the same --env=KEY=VALUE runner arguments.
+diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
+--- a/cargo/private/cargo_build_script.bzl
++++ b/cargo/private/cargo_build_script.bzl
+@@ -2,6 +2,7 @@
+ 
+ load("@apple_support//lib:apple_support.bzl", "apple_support")
+ load("@bazel_skylib//lib:paths.bzl", "paths")
++load("@bazel_skylib//lib:structs.bzl", "structs")
+ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
+ load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
+@@ -16,7 +17,11 @@
+     "apple_deployment_target_env",
+     "collect_cfg_query_rustc_flags",
+     "get_compilation_mode_opts",
+-    "get_linker_and_args",
++    "get_linker_args",
++    "get_linker_config",
++    "get_linker_env",
++    "get_linker_path",
++    "has_generated_path",
+ )
+ 
+ # buildifier: disable=bzl-visibility
+@@ -71,6 +76,19 @@
+     executable = True,
+ )
+ 
++def _cc_compile_variables(ctx, cc_toolchain, feature_configuration):
++    c_compile_variables = cc_common.create_compile_variables(
++        feature_configuration = feature_configuration,
++        cc_toolchain = cc_toolchain,
++        user_compile_flags = ctx.fragments.cpp.copts + ctx.fragments.cpp.conlyopts,
++    )
++    cxx_compile_variables = cc_common.create_compile_variables(
++        feature_configuration = feature_configuration,
++        cc_toolchain = cc_toolchain,
++        user_compile_flags = ctx.fragments.cpp.copts + ctx.fragments.cpp.cxxopts,
++    )
++    return c_compile_variables, cxx_compile_variables
++
+ def get_cc_compile_args_and_env(ctx, cc_toolchain, feature_configuration):
+     """Gather cc environment variables from the given `cc_toolchain`
+ 
+@@ -85,16 +103,7 @@
+             - (sequence): A flattened list of CXX command line flags.
+             - (dict): C environment variables to be set for this configuration.
+     """
+-    c_compile_variables = cc_common.create_compile_variables(
+-        feature_configuration = feature_configuration,
+-        cc_toolchain = cc_toolchain,
+-        user_compile_flags = ctx.fragments.cpp.copts + ctx.fragments.cpp.conlyopts,
+-    )
+-    cxx_compile_variables = cc_common.create_compile_variables(
+-        feature_configuration = feature_configuration,
+-        cc_toolchain = cc_toolchain,
+-        user_compile_flags = ctx.fragments.cpp.copts + ctx.fragments.cpp.cxxopts,
+-    )
++    c_compile_variables, cxx_compile_variables = _cc_compile_variables(ctx, cc_toolchain, feature_configuration)
+     cc_c_args = cc_common.get_memory_inefficient_command_line(
+         feature_configuration = feature_configuration,
+         action_name = ACTION_NAMES.c_compile,
+@@ -473,6 +482,41 @@
+ def _get_dirname(file):
+     return file.dirname
+ 
++def _lazy_env(kind, prefix = "", suffix = "", **fields):
++    return struct(kind = kind, prefix = prefix, suffix = suffix, **fields)
++
++def _lazy_env_value(value):
++    if value.kind == "path":
++        result = value.file.path
++    elif value.kind == "dirname":
++        result = value.file.dirname
++    elif value.kind == "cc_flags":
++        result = " ".join(_pwd_flags(cc_common.get_memory_inefficient_command_line(
++            feature_configuration = value.feature_configuration,
++            action_name = value.action_name,
++            variables = value.variables,
++        ) + value.extra_args))
++    elif value.kind == "cc_tool":
++        result = cc_common.get_tool_for_action(
++            feature_configuration = value.feature_configuration,
++            action_name = value.action_name,
++        )
++    elif value.kind == "cc_include":
++        include = cc_common.get_environment_variables(
++            feature_configuration = value.feature_configuration,
++            action_name = value.action_name,
++            variables = value.variables,
++        )["INCLUDE"]
++        result = value.separator.join(_pwd_paths(include.split(value.separator)))
++    elif value.kind == "linker":
++        result = get_linker_path(value.linker_config)
++    else:
++        result = " ".join(_pwd_flags(get_linker_args(value.linker_config)))
++    return value.prefix + result + value.suffix
++
++def _env_arg(entry):
++    return "--env={}={}".format(entry.key, _lazy_env_value(entry.value))
++
+ def _cargo_build_script_impl(ctx):
+     """The implementation for the `cargo_build_script` rule.
+ 
+@@ -524,7 +568,6 @@
+         workspace_name = workspace_name,
+         manifest_rlocation_prefix = _manifest_rlocation_prefix(workspace_name, ctx.label.package),
+     )
+-    manifest_dir = paths.join(runfiles_dir.path, _CARGO_MANIFEST_DIR)
+ 
+     pkg_name = ctx.attr.pkg_name
+     if pkg_name == "":
+@@ -549,21 +592,21 @@
+         env.update(ctx.configuration.default_shell_env)
+ 
+     if cargo.cargo:
+-        env["CARGO"] = "${pwd}/%s" % cargo.cargo.path
++        env["CARGO"] = _lazy_env("path", prefix = "${pwd}/", file = cargo.cargo)
+ 
+     if toolchain.rust_doc:
+-        env["RUSTDOC"] = "${pwd}/%s" % toolchain.rust_doc.path
++        env["RUSTDOC"] = _lazy_env("path", prefix = "${pwd}/", file = toolchain.rust_doc)
+         toolchain_tools.append(depset([toolchain.rust_doc], transitive = [toolchain.rustdoc_runfiles]))
+ 
+     env.update({
+         "CARGO_CRATE_NAME": name_to_crate_name(pkg_name),
+-        "CARGO_MANIFEST_DIR": manifest_dir,
++        "CARGO_MANIFEST_DIR": _lazy_env("path", suffix = "/" + _CARGO_MANIFEST_DIR, file = runfiles_dir),
+         "CARGO_PKG_NAME": pkg_name,
+         "HOST": toolchain.exec_triple.str,
+         "NUM_JOBS": "1",
+         "OPT_LEVEL": compilation_mode_opt_level,
+-        "RUSTC": toolchain.rustc.path,
+-        "TARGET": toolchain.target_json.path if toolchain.target_json else toolchain.target_flag_value,
++        "RUSTC": _lazy_env("path", file = toolchain.rustc),
++        "TARGET": _lazy_env("path", file = toolchain.target_json) if toolchain.target_json else toolchain.target_flag_value,
+         # OUT_DIR is set by the runner itself, rather than on the action.
+     })
+ 
+@@ -596,53 +639,58 @@
+ 
+     # Explicit opt-in: arbitrary YAML is not parsed by the JSON adapter.
+     vfs_overlays = {} if _feature_enabled(ctx, "cargo-rebase-json-vfs-overlays") else None
+-    linker, _, link_args, linker_env = get_linker_and_args(ctx, "bin", toolchain, cc_toolchain, feature_configuration, None)
+-    env.update(**linker_env)
+-    env["LD"] = linker
+-    env["LDFLAGS"] = " ".join(_pwd_flags(link_args, vfs_overlays, runfiles_dir.path))
++    linker_config = get_linker_config(ctx, "bin", toolchain, cc_toolchain, feature_configuration, None, False)
++    env.update(**get_linker_env(linker_config))
++    env["LD"] = _lazy_env("linker", linker_config = linker_config)
++    if vfs_overlays == None:
++        env["LDFLAGS"] = _lazy_env("linker_args", linker_config = linker_config)
++    else:
++        env["LDFLAGS"] = " ".join(_pwd_flags(get_linker_args(linker_config), vfs_overlays, runfiles_dir.path))
+ 
+     # Defaults for cxx flags.
+     env["ARFLAGS"] = ""
+     env["CFLAGS"] = ""
+     env["CXXFLAGS"] = ""
+     if cc_toolchain:
++        c_compile_variables, cxx_compile_variables = _cc_compile_variables(ctx, cc_toolchain, feature_configuration)
++        cc_env = cc_common.get_environment_variables(
++            feature_configuration = feature_configuration,
++            action_name = ACTION_NAMES.c_compile,
++            variables = c_compile_variables,
++        )
++
+         # MSVC requires INCLUDE to be set
+-        cc_c_args, cc_cxx_args, cc_env = get_cc_compile_args_and_env(ctx, cc_toolchain, feature_configuration)
+-        include = cc_env.get("INCLUDE")
+-        if include:
+-            if toolchain.exec_triple.str.find("windows") > 0:
+-                path_separator = ";"
+-            else:
+-                path_separator = ":"
+-            env["INCLUDE"] = path_separator.join(_pwd_paths(include.split(path_separator)))
++        if cc_env.get("INCLUDE"):
++            env["INCLUDE"] = _lazy_env(
++                "cc_include",
++                feature_configuration = feature_configuration,
++                action_name = ACTION_NAMES.c_compile,
++                variables = c_compile_variables,
++                separator = ";" if toolchain.exec_triple.str.find("windows") > 0 else ":",
++            )
+ 
+         toolchain_tools.append(cc_toolchain.all_files)
+ 
+-        env["CC"] = cc_common.get_tool_for_action(
+-            feature_configuration = feature_configuration,
+-            action_name = ACTION_NAMES.c_compile,
+-        )
+-        env["CXX"] = cc_common.get_tool_for_action(
+-            feature_configuration = feature_configuration,
+-            action_name = ACTION_NAMES.cpp_compile,
+-        )
+-        env["AR"] = cc_common.get_tool_for_action(
++        env["CC"] = _lazy_env("cc_tool", feature_configuration = feature_configuration, action_name = ACTION_NAMES.c_compile)
++        env["CXX"] = _lazy_env("cc_tool", feature_configuration = feature_configuration, action_name = ACTION_NAMES.cpp_compile)
++        ar = cc_common.get_tool_for_action(
+             feature_configuration = feature_configuration,
+             action_name = ACTION_NAMES.cpp_link_static_library,
+         )
+ 
+-        # Many C/C++ toolchains are missing an action_config for AR because
+-        # one was never included in the unix_cc_toolchain_config.
+-        if not env["AR"]:
+-            env["AR"] = cc_toolchain.ar_executable
+-
+-        if paths.basename(env["AR"]).find("libtool") != -1:
++        if paths.basename(ar or cc_toolchain.ar_executable).find("libtool") != -1:
+             # cc-rs passes cq and s, and llvm-ar enables deterministic archives by default.
+             # Empty ARFLAGS provides the rcsD behavior used by @llvm's C++ toolchain
+             # without passing a second archive operation to llvm-ar.
+-            env["AR"] = ctx.file._llvm_ar.path
++            env["AR"] = _lazy_env("path", file = ctx.file._llvm_ar)
+             env["ARFLAGS"] = ""
+             toolchain_tools.append(ctx.attr._llvm_ar[DefaultInfo].files)
++        elif ar:
++            env["AR"] = _lazy_env("cc_tool", feature_configuration = feature_configuration, action_name = ACTION_NAMES.cpp_link_static_library)
++        else:
++            # Many C/C++ toolchains are missing an action_config for AR because
++            # one was never included in the unix_cc_toolchain_config.
++            env["AR"] = cc_toolchain.ar_executable
+ 
+         # Populate CFLAGS and CXXFLAGS that cc-rs relies on when building from source, in particular
+         # to determine the deployment target when building for apple platforms (`macosx-version-min`
+@@ -651,13 +699,38 @@
+             # gcc forwards only the `-fdebug-prefix-map` spelling to a separate
+             # `as`, so without it `.S` sources keep an absolute `DW_AT_comp_dir`.
+             prefix_map_args = ["-ffile-prefix-map=${pwd}=.", "-fdebug-prefix-map=${pwd}=."]
+-            cc_c_args = cc_c_args + prefix_map_args
+-            cc_cxx_args = cc_cxx_args + prefix_map_args
+         elif cc_toolchain.compiler == "clang-cl":
+-            cc_c_args = cc_c_args + ["/clang:-ffile-prefix-map=${pwd}=."]
+-            cc_cxx_args = cc_cxx_args + ["/clang:-ffile-prefix-map=${pwd}=."]
+-        env["CFLAGS"] = " ".join(_pwd_flags(cc_c_args, vfs_overlays, runfiles_dir.path))
+-        env["CXXFLAGS"] = " ".join(_pwd_flags(cc_cxx_args, vfs_overlays, runfiles_dir.path))
++            prefix_map_args = ["/clang:-ffile-prefix-map=${pwd}=."]
++        else:
++            prefix_map_args = []
++        cc_c_args = cc_common.get_memory_inefficient_command_line(
++            feature_configuration = feature_configuration,
++            action_name = ACTION_NAMES.c_compile,
++            variables = c_compile_variables,
++        )
++        if vfs_overlays == None:
++            env["CFLAGS"] = _lazy_env(
++                "cc_flags",
++                feature_configuration = feature_configuration,
++                action_name = ACTION_NAMES.c_compile,
++                variables = c_compile_variables,
++                extra_args = prefix_map_args,
++            )
++            env["CXXFLAGS"] = _lazy_env(
++                "cc_flags",
++                feature_configuration = feature_configuration,
++                action_name = ACTION_NAMES.cpp_compile,
++                variables = cxx_compile_variables,
++                extra_args = prefix_map_args,
++            )
++        else:
++            cc_cxx_args = cc_common.get_memory_inefficient_command_line(
++                feature_configuration = feature_configuration,
++                action_name = ACTION_NAMES.cpp_compile,
++                variables = cxx_compile_variables,
++            )
++            env["CFLAGS"] = " ".join(_pwd_flags(cc_c_args + prefix_map_args, vfs_overlays, runfiles_dir.path))
++            env["CXXFLAGS"] = " ".join(_pwd_flags(cc_cxx_args + prefix_map_args, vfs_overlays, runfiles_dir.path))
+         env.update(apple_deployment_target_env(cc_c_args))
+         # It may be tempting to forward ARFLAGS, but cc-rs is opinionated enough
+         # that doing so is more likely to hurt than help. If you need to change
+@@ -671,12 +744,14 @@
+ 
+     # Inform build scripts of rustc flags
+     # https://github.com/rust-lang/cargo/issues/9600
+-    env["CARGO_ENCODED_RUSTFLAGS"] = "\\x1f".join([
++    env["CARGO_ENCODED_RUSTFLAGS"] = _lazy_env(
++        "dirname",
+         # Allow build scripts to locate the generated sysroot
+-        "--sysroot=${{pwd}}/{}".format(toolchain.sysroot),
++        prefix = "--sysroot=${pwd}/",
+         # Keep build scripts from baking the exec root into their output
+-        "--remap-path-prefix=${pwd}=.",
+-    ] + ctx.attr.rustc_flags)
++        suffix = "\\x1f".join(["", "--remap-path-prefix=${pwd}=."] + ctx.attr.rustc_flags),
++        file = toolchain.sysroot_anchor,
++    )
+ 
+     for f in ctx.attr.crate_features:
+         env["CARGO_FEATURE_" + f.upper().replace("-", "_")] = "1"
+@@ -746,7 +821,8 @@
+             map_each = _get_dirname,
+             format_each = "--target_rustc_flag=--sysroot=%s",
+         )
+-    args.add_all(collect_cfg_query_rustc_flags(ctx, toolchain), format_each = "--target_rustc_flag=%s")
++    cfg_query_rustc_flags = collect_cfg_query_rustc_flags(ctx, toolchain)
++    args.add_all(cfg_query_rustc_flags, format_each = "--target_rustc_flag=%s")
+     args.add(script, format = "--script=%s")
+     args.add(links, format = "--links=%s")
+     args.add_all([out_dir], format_each = "--out_dir=%s", expand_directories = False)
+@@ -809,6 +885,18 @@
+     if not emit_warnings:
+         env["RULES_RUST_SUPPRESS_BUILD_SCRIPT_WARNINGS"] = "1"
+ 
++    action_env = {}
++    for key, value in env.items():
++        if type(value) == "string":
++            action_env[key] = value
++        else:
++            args.add_all([struct(key = key, value = value)], map_each = _env_arg)
++
++    supports_path_mapping = toolchain._cc_common_supports_path_mapping and not has_generated_path(
++        ctx,
++        action_env.values() + cfg_query_rustc_flags,
++    )
++
+     ctx.actions.run(
+         executable = ctx.executable._cargo_build_script_runner,
+         arguments = [args, runfiles_args],
+@@ -830,9 +918,10 @@
+         inputs = depset(build_script_inputs, transitive = [runfiles_inputs]),
+         mnemonic = "CargoBuildScriptRun",
+         progress_message = "Running Cargo build script %{label}",
+-        env = env,
++        env = action_env,
+         toolchain = None,
+         use_default_shell_env = use_default_shell_env,
++        execution_requirements = {"supports-path-mapping": ""} if supports_path_mapping else None,
+     )
+ 
+     return [
+@@ -1055,7 +1144,12 @@
+     """Merges suffix_dict into prefix_dict, appending rather than replacing certain env vars."""
+     for key in ["CFLAGS", "CXXFLAGS", "LDFLAGS"]:
+         if key in prefix_dict and key in suffix_dict and prefix_dict[key]:
+-            prefix_dict[key] += " " + suffix_dict.pop(key)
++            value = prefix_dict[key]
++            suffix = " " + suffix_dict.pop(key)
++            if type(value) == "string":
++                prefix_dict[key] = value + suffix
++            else:
++                prefix_dict[key] = struct(**(structs.to_dict(value) | {"suffix": value.suffix + suffix}))
+     prefix_dict.update(suffix_dict)
+ 
+ def _fail_on_rlocationpath_env(env):
+diff --git a/cargo/private/cargo_build_script_runner/bin.rs b/cargo/private/cargo_build_script_runner/bin.rs
+--- a/cargo/private/cargo_build_script_runner/bin.rs
++++ b/cargo/private/cargo_build_script_runner/bin.rs
+@@ -62,6 +62,16 @@
+     Ok(variables)
+ }
+ 
++fn resolve_dep_env_value(value: &str, dep_env_path: &str, exec_root: &str) -> String {
++    let dep_env_dir = Path::new(dep_env_path)
++        .parent()
++        .map(|dir| dir.to_string_lossy())
++        .unwrap_or_default();
++    value
++        .replace("${arg_file_dir}", &dep_env_dir)
++        .replace("${pwd}", exec_root)
++}
++
+ fn run_buildrs() -> Result<(), String> {
+     // We use exec_root.join rather than std::fs::canonicalize, to avoid resolving symlinks, as
+     // some execution strategies and remote execution environments may use symlinks in ways which
+@@ -69,6 +79,14 @@
+     // directory - resolving these may cause tools which inspect $0, or try to resolve files
+     // relative to themselves, to fail.
+     let exec_root = env::current_dir().expect("Failed to get current directory");
++    for arg in env::args().skip(1) {
++        if let Some((key, value)) = arg
++            .strip_prefix("--env=")
++            .and_then(|binding| binding.split_once('='))
++        {
++            env::set_var(key, value);
++        }
++    }
+     let manifest_dir_env = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR was not set");
+     let rustc_env = env::var("RUSTC").expect("RUSTC was not set");
+     let manifest_dir = exec_root.join(manifest_dir_env);
+@@ -156,7 +174,10 @@
+         let contents = read_to_string(dep_env_path)
+             .map_err(|_| "error: Dependency environment file unreadable".to_owned())?;
+         for (key, value) in parse_env_file(&contents)? {
+-            command.env(key, value.replace("${pwd}", &exec_root.to_string_lossy()));
++            command.env(
++                key,
++                resolve_dep_env_value(&value, dep_env_path, &exec_root.to_string_lossy()),
++            );
+         }
+     }
+ 
+@@ -243,6 +264,8 @@
+             &buildrs_outputs,
+             &crate_links,
+             &exec_root.to_string_lossy(),
++            &out_dir,
++            &cargo_manifest_maker.output_dir().to_string_lossy(),
+         )
+         .as_bytes(),
+     )
+@@ -617,6 +640,18 @@
+     }
+ 
+     #[test]
++    fn dep_env_value_resolves_directories_next_to_the_dep_env_file() {
++        assert_eq!(
++            resolve_dep_env_value(
++                "${pwd}/${arg_file_dir}/_bs.out_dir/include",
++                "bazel-out/cfg/bin/pkg/_bs.depenv",
++                "/abs/exec_root",
++            ),
++            "/abs/exec_root/bazel-out/cfg/bin/pkg/_bs.out_dir/include"
++        );
++    }
++
++    #[test]
+     fn remove_nondeterministic_named_files() {
+         let names = &["config.log", "config.status", "Makefile", "commit_hash"];
+         let dir = make_temp_dir("named");
+diff --git a/cargo/private/cargo_build_script_runner/lib.rs b/cargo/private/cargo_build_script_runner/lib.rs
+--- a/cargo/private/cargo_build_script_runner/lib.rs
++++ b/cargo/private/cargo_build_script_runner/lib.rs
+@@ -296,6 +296,8 @@
+         outputs: &[BuildScriptOutput],
+         crate_links: &str,
+         exec_root: &str,
++        out_dir: &str,
++        runfiles_dir: &str,
+     ) -> String {
+         let prefix = format!("DEP_{}_", crate_links.replace('-', "_").to_uppercase());
+         outputs
+@@ -305,14 +307,11 @@
+                     Some(format!(
+                         "{}{}",
+                         prefix,
+-                        // Do NOT redact the producer's out_dir to the generic
+-                        // `${out_dir}` token here: DEP_* env vars are consumed
+-                        // by *downstream* crates' build scripts, whose runner
+-                        // only substitutes `${pwd}` and whose own out_dir
+-                        // points to a different directory, so the token would
+-                        // resolve incorrectly (or not at all). Only the exec
+-                        // root is safe to substitute.
+-                        Self::escape_for_serializing(Self::redact_exec_root(env, exec_root))
++                        Self::escape_for_serializing(Self::redact_flags(
++                            env,
++                            exec_root,
++                            &[out_dir, runfiles_dir]
++                        ))
+                     ))
+                 } else {
+                     None
+@@ -486,7 +485,7 @@
+             BuildScriptOutput::Env("no_trailing_newline=true".to_owned())
+         );
+         assert_eq!(
+-            BuildScriptOutput::outputs_to_dep_env(&result, "ssh2", "/some/absolute/path"),
++            BuildScriptOutput::outputs_to_dep_env(&result, "ssh2", "/some/absolute/path", "", ""),
+             "DEP_SSH2_VERSION=123\nDEP_SSH2_VERSION_NUMBER=1010107f\nDEP_SSH2_INCLUDE_PATH=${pwd}/include".to_owned()
+         );
+         assert_eq!(
+@@ -715,14 +714,8 @@
+         );
+     }
+ 
+-    /// Verify that `DEP_*` values referencing the producer's `out_dir` keep
+-    /// the real path (with only the exec root substituted). Dep env files are
+-    /// consumed by *downstream* crates' build scripts, whose runner only
+-    /// substitutes `${pwd}` and whose own `out_dir` points to a different
+-    /// directory, so a `${out_dir}` token would be left unresolved (e.g.
+-    /// libssh2-sys failing to find `zlib.h` from libz-sys's `DEP_Z_INCLUDE`).
+     #[test]
+-    fn out_dir_in_dep_env_value_is_not_redacted_to_substitution_token() {
++    fn out_dir_in_dep_env_value_is_relative_to_the_dep_env_file() {
+         let buff = Cursor::new(
+             "
+ cargo::include=/abs/exec_root/bazel-out/cfg/bin/pkg/_bs.out_dir/include
+@@ -731,8 +724,14 @@
+         let reader = BufReader::new(buff);
+         let result = BuildScriptOutput::outputs_from_reader(reader, true);
+         assert_eq!(
+-            BuildScriptOutput::outputs_to_dep_env(&result, "z", "/abs/exec_root"),
+-            "DEP_Z_INCLUDE=${pwd}/bazel-out/cfg/bin/pkg/_bs.out_dir/include"
++            BuildScriptOutput::outputs_to_dep_env(
++                &result,
++                "z",
++                "/abs/exec_root",
++                "bazel-out/cfg/bin/pkg/_bs.out_dir",
++                "bazel-out/cfg/bin/pkg/_bs.crf",
++            ),
++            "DEP_Z_INCLUDE=${pwd}/${arg_file_dir}/_bs.out_dir/include"
+         );
+     }
+ 
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -639,6 +639,11 @@
+ 
+     return link_args
+ 
++get_linker_config = _get_linker_config
++get_linker_path = _get_linker_path
++get_linker_args = _get_linker_args
++get_linker_env = _get_linker_env
++
+ _EMPTY_MACOS_SDKROOT = Label("//rust/private:empty_macos_sdkroot")
+ 
+ def _apple_sdkroot(ctx, attr):
+@@ -678,6 +683,8 @@
+     output_root = ctx.bin_dir.path.split("/")[0] + "/"
+     return any([output_root in value for value in values])
+ 
++has_generated_path = _has_generated_path
++
+ def apple_deployment_target_env(link_args):
+     """Derives the Apple deployment target variable rustc expects from linker arguments.
+ 

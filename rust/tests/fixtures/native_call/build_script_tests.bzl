@@ -6,7 +6,7 @@ load("@rules_dx//core:failure_test.bzl", "failure_test_rule")
 load("@rules_dx//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
 load("@rules_dx//core:platform_analysistest.bzl", "platform_analysistest")
 load("@rules_dx//core:platform_key.bzl", "platform_constraints")
-load("@rules_dx//rust/tests:crate_build_script_tests.bzl", "build_script_runs", "build_script_runs_aspect")
+load("@rules_dx//rust/tests:crate_build_script_tests.bzl", "build_script_env", "build_script_runs", "build_script_runs_aspect")
 load("@rules_dx//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "single_action")
 
 def _relative(value):
@@ -19,7 +19,7 @@ def _tool_inputs_test_impl(ctx):
     action = single_action(env, "CargoBuildScriptRun")
     inputs = {f.path: True for f in action.inputs.to_list()}
     for name in ["CC", "CXX", "AR", "HOST_CC", "HOST_CXX", "HOST_AR", "TARGET_CC", "TARGET_CXX", "TARGET_AR"]:
-        value = _relative(action.env.get(name, ""))
+        value = _relative(build_script_env(action).get(name, ""))
         asserts.true(env, value != "", "{} is not set".format(name))
         asserts.false(env, value.startswith("/"), "{} is absolute: {}".format(name, value))
         asserts.true(env, value in inputs, "{} is not a declared input: {}".format(name, value))
@@ -32,11 +32,11 @@ def _host_env_impl(ctx):
     action = _run_action(env)
     _assert_no_host_flags(env, action)
     for name in ["CC", "CXX", "AR"]:
-        asserts.equals(env, action.env.get("TARGET_" + name), action.env.get("HOST_" + name), "HOST_{} is not TARGET_{}".format(name, name))
+        asserts.equals(env, build_script_env(action).get("TARGET_" + name), build_script_env(action).get("HOST_" + name), "HOST_{} is not TARGET_{}".format(name, name))
     for name in _C_FLAGS + _CXX_FLAGS:
-        value = action.env.get(name, "")
+        value = build_script_env(action).get(name, "")
         asserts.equals(env, 1, len(_prefix_maps(value)), "{} has not exactly one of {}: {}".format(name, _PREFIX_MAPS, value))
-    cxxflags = (action.env.get("CXXFLAGS", "") + " " + action.env.get("HOST_CXXFLAGS", "")).split(" ")
+    cxxflags = (build_script_env(action).get("CXXFLAGS", "") + " " + build_script_env(action).get("HOST_CXXFLAGS", "")).split(" ")
     libcxx = [part for part in cxxflags if "libcxx_headers_include_search_directory" in part]
     asserts.true(env, len(libcxx) <= 1, "libc++ headers are on the include path twice, which breaks #include_next: {}".format(libcxx))
     return analysistest.end(env)
@@ -50,7 +50,7 @@ def _hub_env_impl(ctx):
     action = runs[0]
     inputs = {f.path: True for f in action.inputs.to_list()}
     for name in ["HOST_CC", "TARGET_CC"]:
-        value = _relative(action.env.get(name, ""))
+        value = _relative(build_script_env(action).get(name, ""))
         asserts.true(env, value != "", "{} is not set".format(name))
         asserts.true(env, value in inputs, "{} is not a declared input: {}".format(name, value))
     _assert_no_target_flags(env, action)
@@ -70,14 +70,14 @@ def _gcc_impl(ctx):
     action = _run_action(env)
     inputs = {f.path: True for f in action.inputs.to_list()}
     for name in ["CC", "CXX", "AR"]:
-        value = _relative(action.env.get(name, ""))
+        value = _relative(build_script_env(action).get(name, ""))
         asserts.true(env, ctx.attr.gcc in value, "{} is not the pinned GCC: {}".format(name, value))
         asserts.false(env, "_cross" in value, "{} is a cross GCC: {}".format(name, value))
         asserts.true(env, value in inputs, "{} is not a declared input: {}".format(name, value))
     for name in ["HOST_CFLAGS", "HOST_CXXFLAGS"]:
-        asserts.true(env, name in action.env, "{} is not set".format(name))
+        asserts.true(env, name in build_script_env(action), "{} is not set".format(name))
     _assert_no_target_flags(env, action)
-    for name, value in action.env.items():
+    for name, value in build_script_env(action).items():
         if name in ["CC", "CXX", "AR"]:
             continue
         for part in value.split(" "):
@@ -89,12 +89,12 @@ def _llvm_impl(ctx):
     action = _run_action(env)
     inputs = {f.path: True for f in action.inputs.to_list()}
     for name in ["CC", "CXX", "AR"]:
-        value = _relative(action.env.get(name, ""))
+        value = _relative(build_script_env(action).get(name, ""))
         asserts.false(env, "dx_gcc" in value, "{} is GCC under llvm: {}".format(name, value))
         asserts.true(env, "llvm_toolchain" in value, "{} is not the LLVM toolchain: {}".format(name, value))
         asserts.true(env, value in inputs, "{} is not a declared input: {}".format(name, value))
-    clang_cl = "1" if action.env.get("TARGET", "").endswith("-windows-msvc") else ""
-    asserts.equals(env, clang_cl, action.env.get(_PREFER_CLANG_CL), "cc-rs gives clang-cl the env of a host cl.exe unless it prefers clang-cl")
+    clang_cl = "1" if build_script_env(action).get("TARGET", "").endswith("-windows-msvc") else ""
+    asserts.equals(env, clang_cl, build_script_env(action).get(_PREFER_CLANG_CL), "cc-rs gives clang-cl the env of a host cl.exe unless it prefers clang-cl")
     return analysistest.end(env)
 
 _UNDEF_ISO_STDIO = "/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"
@@ -109,11 +109,11 @@ def _prefix_maps(value):
 
 def _assert_no_target_flags(env, action):
     for name in ["TARGET_CFLAGS", "TARGET_CXXFLAGS"]:
-        asserts.false(env, name in action.env, "{} is set, so cc-rs adds CFLAGS twice: {}".format(name, action.env.get(name)))
+        asserts.false(env, name in build_script_env(action), "{} is set, so cc-rs adds CFLAGS twice: {}".format(name, build_script_env(action).get(name)))
 
 def _assert_no_host_flags(env, action):
     for name in ["HOST_CFLAGS", "HOST_CXXFLAGS"]:
-        asserts.equals(env, "", action.env.get(name), "{} is not empty when HOST == TARGET".format(name))
+        asserts.equals(env, "", build_script_env(action).get(name), "{} is not empty when HOST == TARGET".format(name))
 
 def _provisioned(path):
     path = path.replace("\\", "/")
@@ -122,23 +122,23 @@ def _provisioned(path):
 def _msvc_impl(ctx):
     env = analysistest.begin(ctx)
     action = _run_action(env)
-    asserts.equals(env, "", action.env.get(_PREFER_CLANG_CL), "cc-rs prefers clang-cl under cl.exe")
+    asserts.equals(env, "", build_script_env(action).get(_PREFER_CLANG_CL), "cc-rs prefers clang-cl under cl.exe")
     inputs = {f.path.lower(): True for f in action.inputs.to_list()}
     for name, tool in [("CC", "cl.exe"), ("CXX", "cl.exe"), ("AR", "lib.exe"), ("TARGET_CC", "cl.exe"), ("TARGET_CXX", "cl.exe"), ("TARGET_AR", "lib.exe")]:
-        value = _relative(action.env.get(name, ""))
+        value = _relative(build_script_env(action).get(name, ""))
         asserts.true(env, value.lower().endswith(tool), "{} is not {}: {}".format(name, tool, value))
         asserts.true(env, value.lower() in inputs, "{} is not a declared input: {}; inputs named {}: {}".format(name, value, tool, [p for p in inputs if p.endswith("/" + tool)]))
-    include = action.env.get("INCLUDE", "")
+    include = build_script_env(action).get("INCLUDE", "")
     asserts.true(env, include != "", "INCLUDE is not set")
     for part in include.split(";"):
         asserts.true(env, _provisioned(part), "INCLUDE entry outside the provisioned SDK: {}".format(part))
     for name in ["LIB", "LIBPATH", "PATH"]:
-        for part in action.env.get(name, "").split(";"):
+        for part in build_script_env(action).get(name, "").split(";"):
             asserts.true(env, part == "" or _provisioned(part), "{} entry outside the provisioned SDK: {}".format(name, part))
     for name in ["VCINSTALLDIR", "VSINSTALLDIR", "WindowsSdkDir"]:
-        asserts.false(env, name in action.env, "{} leaks a preinstalled Visual Studio: {}".format(name, action.env.get(name)))
+        asserts.false(env, name in build_script_env(action), "{} leaks a preinstalled Visual Studio: {}".format(name, build_script_env(action).get(name)))
     for name in _C_FLAGS + _CXX_FLAGS:
-        value = action.env.get(name, "")
+        value = build_script_env(action).get(name, "")
         asserts.false(env, _UNDEF_ISO_STDIO in value.split(" "), "{} drops ISO wide stdio outside coverage: {}".format(name, value))
         asserts.equals(env, [], _prefix_maps(value), "{} has a prefix map cl.exe does not take: {}".format(name, value))
     _assert_no_host_flags(env, action)
@@ -148,10 +148,10 @@ def _msvc_coverage_impl(ctx):
     env = analysistest.begin(ctx)
     action = _run_action(env)
     for name in _C_FLAGS:
-        value = action.env.get(name, "")
+        value = build_script_env(action).get(name, "")
         asserts.true(env, _UNDEF_ISO_STDIO in value.split(" "), "{} keeps ISO wide stdio under coverage: {}".format(name, value))
     for name in _CXX_FLAGS:
-        value = action.env.get(name, "")
+        value = build_script_env(action).get(name, "")
         asserts.false(env, _UNDEF_ISO_STDIO in value.split(" "), "{} drops ISO wide stdio for C++: {}".format(name, value))
         asserts.false(env, _FILE_PREFIX_MAP in value.split(" "), "{} has the gcc prefix map under msvc: {}".format(name, value))
     _assert_no_host_flags(env, action)
@@ -242,20 +242,20 @@ def _cross_gcc_impl(ctx):
     env = analysistest.begin(ctx)
     action = _run_action(env)
     for name in ["CC", "CXX", "AR", "TARGET_CC", "TARGET_CXX", "TARGET_AR"]:
-        value = action.env.get(name, "")
+        value = build_script_env(action).get(name, "")
         asserts.true(env, "dx_gcc_linux_aarch64_cross" in value, "{} is not the aarch64 cross GCC: {}".format(name, value))
     for name in ["HOST_CC", "HOST_CXX", "HOST_AR"]:
-        value = action.env.get(name, "")
+        value = build_script_env(action).get(name, "")
         asserts.true(env, "dx_gcc_linux_x86_64" in value, "{} is not the exec GCC: {}".format(name, value))
         asserts.false(env, "aarch64" in value, "{} is the target toolchain: {}".format(name, value))
-    cflags = action.env.get("CFLAGS", "")
+    cflags = build_script_env(action).get("CFLAGS", "")
     asserts.true(env, "aarch64-linux" in cflags, "CFLAGS does not target aarch64: {}".format(cflags))
     asserts.false(env, "dx_gcc_linux_x86_64" in cflags, "CFLAGS uses the exec GCC: {}".format(cflags))
     for name in ["HOST_CFLAGS", "HOST_CXXFLAGS"]:
-        value = action.env.get(name, "")
+        value = build_script_env(action).get(name, "")
         asserts.false(env, "aarch64_cross" in value, "{} has target GCC paths: {}".format(name, value))
     _assert_no_target_flags(env, action)
-    for name, value in action.env.items():
+    for name, value in build_script_env(action).items():
         for part in value.split(" "):
             asserts.false(env, part.startswith("/usr") or part.startswith("-L/usr"), "host path in {}: {}".format(name, value))
     return analysistest.end(env)
@@ -264,11 +264,11 @@ def _cross_llvm_impl(ctx):
     env = analysistest.begin(ctx)
     action = _run_action(env)
     for name in ["CFLAGS", "CXXFLAGS"]:
-        parts = action.env.get(name, "").split(" ")
+        parts = build_script_env(action).get(name, "").split(" ")
         asserts.true(env, "aarch64-linux-gnu" in parts, "{} does not target aarch64: {}".format(name, parts))
         asserts.false(env, "x86_64-linux-gnu" in parts, "{} targets x86_64: {}".format(name, parts))
     for name in ["HOST_CC", "HOST_CXX", "HOST_AR", "TARGET_CC", "TARGET_CXX", "TARGET_AR"]:
-        value = action.env.get(name, "")
+        value = build_script_env(action).get(name, "")
         asserts.false(env, "dx_gcc" in value, "{} is GCC under llvm: {}".format(name, value))
     return analysistest.end(env)
 
@@ -557,7 +557,7 @@ def _absolute_tool_impl(ctx):
     env = analysistest.begin(ctx)
     action = _run_action(env)
     for name in ["CC", "CXX", "AR", "HOST_CC", "HOST_CXX", "HOST_AR", "TARGET_CC", "TARGET_CXX", "TARGET_AR"]:
-        asserts.equals(env, "C:/fake/bin/cl.exe", action.env.get(name), "{} is not the drive-letter tool path".format(name))
+        asserts.equals(env, "C:/fake/bin/cl.exe", build_script_env(action).get(name), "{} is not the drive-letter tool path".format(name))
     return analysistest.end(env)
 
 _absolute_tool_test = platform_analysistest(

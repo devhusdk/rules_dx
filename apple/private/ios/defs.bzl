@@ -370,7 +370,7 @@ def apple_ios_lib(
         rustc_flags = [],
         frameworks = [],
         tags = [],
-        testonly = False,
+        testonly = None,
         visibility = None):
     """Builds one Rust static library for one iOS device or simulator cell and checks its Mach-O."""
     slices = platform_slices([native.package_relative_label(platform) for platform in platforms])

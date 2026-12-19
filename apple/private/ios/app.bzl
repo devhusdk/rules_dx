@@ -501,7 +501,7 @@ def apple_ios_app(
         entitlements = None,
         provisioning_profile = None,
         tags = None,
-        testonly = False,
+        testonly = None,
         visibility = None):
     """Builds one upstream iOS application bundle."""
     deployment = deployment or IOS_DEPLOYMENT
@@ -992,7 +992,7 @@ def apple_ios_xcframework(
         resources = [],
         infoplists = [],
         tags = None,
-        testonly = False,
+        testonly = None,
         visibility = None):
     """Builds and checks one XCFramework over a Rust static library and public headers."""
     deployment = deployment or IOS_DEPLOYMENT

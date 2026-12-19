@@ -5,6 +5,7 @@ package(default_visibility = ["//:__subpackages__"])
 alias(
     name = "bin",
     actual = "@dx_prebuilt//:hlint",
+    tags = ["manual"],
 )
 
 alias(
@@ -14,6 +15,7 @@ alias(
         "//haskell/private/toolchain:cell_macos_arm64": "@haskell_hlint_hackage//:hlint-exe-hlint",
         "//conditions:default": "@dx_tools//:hlint",
     }),
+    tags = ["manual"],
     visibility = [
         "//:__subpackages__",
         "@dx_prebuilt//:__pkg__",

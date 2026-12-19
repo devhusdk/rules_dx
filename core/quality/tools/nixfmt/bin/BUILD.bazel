@@ -6,6 +6,7 @@ package(default_visibility = ["//visibility:public"])
 alias(
     name = "nixfmt",
     actual = "@dx_prebuilt//:nixfmt",
+    tags = ["manual"],
 )
 
 alias(
@@ -15,6 +16,7 @@ alias(
         "//haskell/private/toolchain:cell_macos_arm64": "@haskell_nixfmt_hackage//:nixfmt-exe-nixfmt",
         "//conditions:default": "@dx_tools//:nixfmt",
     }),
+    tags = ["manual"],
 )
 
 real_source_target(

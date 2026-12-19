@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_haskell//haskell:cabal.bzl", "haskell_cabal_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell/private:defs.bzl", "DEFAULT_GHCOPTS", "DEFAULT_LIBRARY_GHCOPTS", "GMP", "HASKELL_CELLS", "HASKELL_COMPATIBLE_WITH", "with_gmp")
@@ -208,6 +209,13 @@ write_file(
     })],
 )
 
+exec_tool(
+    name = "hlint_exec",
+    testonly = True,
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    tool = "//haskell/private/tools/hlint/bin",
+)
+
 rust_test(
     name = "haskell_config_test",
     size = "medium",
@@ -216,15 +224,15 @@ rust_test(
     crate_root = "haskell_config_test.rs",
     data = [
         ":ghcopts_json",
+        ":hlint_exec",
         "//core/quality/configs/hlint:files",
         "//haskell:ghc_exe",
         "//haskell:ghc_files",
-        "//haskell/private/tools/hlint/bin",
     ],
     env = {
         "GHC": "$(rootpath //haskell:ghc_exe)",
         "GHCOPTS": "$(rootpath :ghcopts_json)",
-        "HLINT": "$(rootpath //haskell/private/tools/hlint/bin)",
+        "HLINT": "$(rootpath :hlint_exec)",
     },
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [

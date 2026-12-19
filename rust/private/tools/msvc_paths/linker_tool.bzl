@@ -1,4 +1,4 @@
-"""Forwards an executable built for the execution platform, linked by the plain rules_rust linker where it is the linker wrapper."""
+"""Forwards an executable linked by the plain rules_rust linker where it is the linker wrapper."""
 
 _LINKER_WRAPPER = "@rules_rust//rust/settings:toolchain_linker_wrapper"
 
@@ -27,20 +27,5 @@ linker_tool = rule(
     attrs = {
         "plain_linker": attr.bool(doc = "Whether `tool` is the linker wrapper of this configuration and so must not link through it.", mandatory = True),
         "tool": attr.label(doc = "Executable to expose.", cfg = "target", executable = True, mandatory = True),
-    },
-)
-
-def _exec_tool_impl(ctx):
-    tool = ctx.attr.tool[DefaultInfo]
-    return [DefaultInfo(
-        files = tool.files,
-        runfiles = tool.default_runfiles,
-    )]
-
-exec_tool = rule(
-    implementation = _exec_tool_impl,
-    doc = "Exposes `tool` built for the execution platform.",
-    attrs = {
-        "tool": attr.label(doc = "Target to build for the execution platform.", cfg = "exec", mandatory = True),
     },
 )

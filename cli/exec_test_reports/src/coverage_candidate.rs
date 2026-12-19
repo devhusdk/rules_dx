@@ -1,7 +1,8 @@
 use dx_adopt::load_graph;
 use dx_exec_core::common::git_output;
+use dx_exec_core::failure::Failure;
 use dx_path::bazel_package;
-use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, RuleGraph};
+use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, ResolveError, RuleGraph};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -77,6 +78,14 @@ fn has_package(workspace: &Path, file: &str, cache: &mut HashMap<String, bool>) 
     found
 }
 
+fn graph_failed(error: &ResolveError) -> Unavailable {
+    let excerpt = Failure::resolve(error).excerpt;
+    let cause = excerpt.map_or_else(String::new, |excerpt| {
+        format!(": {}", excerpt.text.trim_end())
+    });
+    Unavailable::Failed(format!("rule graph query failed: {error}{cause}"))
+}
+
 pub(super) fn tracked_orphans(
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -108,8 +117,9 @@ pub(super) fn tracked_orphans(
         return Ok(Vec::new());
     }
     let memo = MemoizedGraphQuery::new(runner);
-    let graph = RuleGraph::load(workspace, &memo, startup_options)
-        .map_err(|error| Unavailable::Failed(format!("rule graph query failed: {error}")))?;
+    let graph = RuleGraph::load_main(workspace, &memo, startup_options)
+        .and_then(RuleGraph::require_complete)
+        .map_err(|error| graph_failed(&error))?;
     let used = graph.main_repo_input_paths();
     Ok(candidates
         .into_iter()
@@ -122,7 +132,8 @@ mod tests {
     use super::*;
     use alloc::collections::VecDeque;
     use core::cell::RefCell;
-    use dx_plan::resolve::QueryResult;
+    use dx_plan::args::BuildMode;
+    use dx_plan::resolve::{QueryResult, with_analysis_query};
     use dx_testing::cli;
     use dx_testing::cli::strings;
     use std::fs;
@@ -247,6 +258,58 @@ mod tests {
             tracked_orphans(dir.path(), &query, &[]),
             Err(Unavailable::Failed(message)) if message.contains("rule graph")
         ));
+    }
+
+    struct RemoteRepos {
+        broken: bool,
+    }
+
+    impl QueryRunner for RemoteRepos {
+        fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            let has = |wanted: &str| argv.iter().any(|arg| arg == wanted);
+            let answer = |code: i32, stdout: String, stderr: String| {
+                Ok(QueryResult {
+                    code: Some(code),
+                    stdout: stdout.into_bytes(),
+                    stderr: stderr.into_bytes(),
+                })
+            };
+            if has("rev-parse") {
+                return answer(0i32, "true\n".to_owned(), String::new());
+            }
+            if has("ls-files") {
+                return answer(0i32, "p/a.rs\0q/b.rs\0".to_owned(), String::new());
+            }
+            if !has("query") {
+                return answer(1i32, String::new(), String::new());
+            }
+            let loaded = cli::graph_rule("//p:a", &["//p:a.rs"], &[]);
+            if self.broken || has("--repository_disable_download") {
+                let stderr = "ERROR: no such package '@@x+//d': download is disabled.\n";
+                return answer(3i32, cli::graph_stdout(&[loaded]), stderr.to_owned());
+            }
+            let other = cli::graph_rule("//q:b", &["//q:b.rs"], &[]);
+            answer(0i32, cli::graph_stdout(&[loaded, other]), String::new())
+        }
+    }
+
+    #[test]
+    fn sources_of_a_package_that_loads_from_an_unfetched_repo_are_never_orphans() {
+        let dir = workspace(&["p/BUILD.bazel", "p/a.rs", "q/BUILD.bazel", "q/b.rs"], "");
+        for broken in [false, true] {
+            let bazel = RemoteRepos { broken };
+            let found = with_analysis_query(&bazel, &[], BuildMode::Dev, |query| {
+                tracked_orphans(dir.path(), query, &[])
+            });
+            if broken {
+                assert!(
+                    matches!(&found, Err(Unavailable::Failed(message)) if message.contains("@@x+//d")),
+                    "{found:?}"
+                );
+            } else {
+                assert_eq!(found, Ok(Vec::new()));
+            }
+        }
     }
 
     #[test]

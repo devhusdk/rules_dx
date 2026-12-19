@@ -1,7 +1,7 @@
 """Unit tests proving optional-provider forwarding warns instead of silently skipping."""
 
 load("//core:fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
-load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_bundler_resources", "dx_quality_resource_set", "dx_syntax_resources", "dx_test_cpu", "dx_test_execution_info", "dx_test_resource_tags", "dx_without_cpu_tags")
+load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_bundler_resources", "dx_quality_resource_set", "dx_syntax_resources", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_optional_forward_warning", "dx_quality_srcs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size")
@@ -814,14 +814,9 @@ def wrapper_resource_tags_tests(name):
         mode = "unit",
         checks = [
             expect_equal(
-                "forward kwargs add the memory tag to empty tags",
+                "forward kwargs keep large empty tags empty",
                 dx_test_forward_kwargs({"size": "large", "tags": []})["tags"],
-                ["resources:memory:2048"],
-            ),
-            expect_equal(
-                "forward kwargs add the memory tag after user tags",
-                dx_test_forward_kwargs({"size": "large", "tags": ["x"]})["tags"],
-                ["x", "resources:memory:2048"],
+                [],
             ),
             expect_equal(
                 "forward kwargs keep small empty tags empty",
@@ -834,34 +829,14 @@ def wrapper_resource_tags_tests(name):
                 {"tags": ["x", DX_UPSTREAM_TAG], "size": "large", "aspect_hints": ["//h"], "visibility": ["//visibility:private"]},
             ),
             expect_equal(
-                "small tests declare nothing",
-                dx_test_resource_tags("small", ["a"]),
-                ["a"],
+                "large and enormous tests leave memory to the Bazel size default",
+                [dx_test_forward_kwargs({"size": size, "tags": ["a"]})["tags"] for size in ["large", "enormous"]],
+                [["a"], ["a"]],
             ),
             expect_equal(
-                "unsized tests declare nothing",
-                dx_test_resource_tags(None, None),
-                [],
-            ),
-            expect_equal(
-                "large tests declare 2 GB",
-                dx_test_resource_tags("large", ["a"]),
-                ["a", "resources:memory:2048"],
-            ),
-            expect_equal(
-                "enormous tests declare 4 GB",
-                dx_test_resource_tags("enormous", None),
-                ["resources:memory:4096"],
-            ),
-            expect_equal(
-                "explicit memory tags win and cpu tags leave",
-                dx_test_resource_tags("large", ["resources:memory:512", "resources:cpu:1", "cpu:3"]),
+                "explicit memory tags stay and cpu tags leave",
+                dx_without_cpu_tags(["resources:memory:512", "resources:cpu:1", "cpu:3"]),
                 ["resources:memory:512"],
-            ),
-            expect_equal(
-                "a lone nested_bazel tag keeps the default memory",
-                dx_test_resource_tags("large", ["resources:nested_bazel:1"]),
-                ["resources:nested_bazel:1", "resources:memory:2048"],
             ),
             expect_equal(
                 "small and unsized tests reserve no cpu",
@@ -894,9 +869,9 @@ def wrapper_resource_tags_tests(name):
                 [{"resources:cpu:2": ""}],
             ),
             expect_equal(
-                "forwarded large tests carry memory as a tag and cpu as test_cpu",
+                "forwarded large tests carry cpu as test_cpu",
                 dx_test_forward_kwargs({"size": "large", "tags": ["a"]}),
-                {"size": "large", "tags": ["a", "resources:memory:2048"], "test_cpu": 2},
+                {"size": "large", "tags": ["a"], "test_cpu": 2},
             ),
             expect_equal(
                 "nested Bazel tests keep 2 cpus and 1408 MB through the test wrapper",

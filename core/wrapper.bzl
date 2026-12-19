@@ -1,6 +1,6 @@
 """Shared wrapper-forwarder plumbing for language rules."""
 
-load("//core:resources.bzl", "dx_test_cpu", "dx_test_execution_info", "dx_test_resource_tags", "dx_without_cpu_tags")
+load("//core:resources.bzl", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/quality:pipeline.bzl", "upstream_tags")
@@ -780,7 +780,7 @@ def dx_test_forward_kwargs(kwargs, run_env = True):
     if not run_env:
         _drop_run_env(out)
     out.setdefault("size", "small")
-    tags = dx_test_resource_tags(kwargs.get("size", None), kwargs.get("tags", None))
+    tags = dx_without_cpu_tags(kwargs.get("tags", None))
     if tags or "tags" in out:
         out["tags"] = tags
     cpu = dx_test_cpu(kwargs.get("size", None), kwargs.get("tags", None))

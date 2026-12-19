@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -24,6 +25,22 @@ rust_test(
     env = {"DX_MSYS2_BASH": "$(rlocationpath :bash)"},
     target_compatible_with = ["@platforms//os:windows"],
     deps = ["//tools/testing:dx_testing"],
+)
+
+genrule(
+    name = "mktemp_probe",
+    outs = ["mktemp_probe.txt"],
+    cmd = """
+dir="$$(mktemp -d)"
+trap 'rm -rf "$$dir"' EXIT
+echo made > "$$dir/probe"
+cp "$$dir/probe" $@
+""",
+)
+
+build_test(
+    name = "mktemp_action_test",
+    targets = [":mktemp_probe"],
 )
 
 filegroup(

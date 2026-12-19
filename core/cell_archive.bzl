@@ -10,7 +10,7 @@ def cell_repo(name, cell):
     return name + "__" + cell
 
 def cell_fetch(rctx, tool, pin, build):
-    """Downloads one cell's archive and its overlays into the repository and writes its BUILD file."""
+    """Downloads one cell's archive and its overlays into the repository and writes its files and BUILD file."""
     build = build or rctx.read(rctx.attr.build_file)
     binary = pin["binary"]
     if "stub" in pin:
@@ -32,6 +32,8 @@ def cell_fetch(rctx, tool, pin, build):
             fetch_pin(rctx, pin, type = archive_type, strip_prefix = strip_prefix, headers = headers)
         for overlay in pin.get("overlays", []):
             fetch_pin(rctx, overlay, type = overlay.get("type", ""), strip_prefix = overlay.get("strip_prefix", ""))
+        for path, content in pin.get("files", {}).items():
+            rctx.file(path, content, executable = False)
         if not rctx.path(binary).exists:
             fail("{} archive {} has no {}".format(tool, pin["urls"][0], binary))
         if pin.get("executable"):
@@ -49,7 +51,7 @@ cell_archive_rule = repository_rule(
     attrs = {
         "build": attr.string(doc = "BUILD file content; {binary} is replaced by the cell's binary path. Set this or build_file."),
         "build_file": attr.label(allow_single_file = True, doc = "BUILD file read by the repository rule, so the extension records no file; {binary} is replaced by the cell's binary path."),
-        "pin": attr.string(mandatory = True, doc = "JSON object of the cell's urls, sha256, binary and optional strip_prefix, type, ghcr_scope and overlays, archives extracted over it."),
+        "pin": attr.string(mandatory = True, doc = "JSON object of the cell's urls, sha256, binary and optional strip_prefix, type, ghcr_scope, overlays, archives extracted over it, and files, the content of each path written after them."),
         "tool": attr.string(mandatory = True, doc = "Tool name used in failure messages."),
     },
 )

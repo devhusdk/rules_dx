@@ -111,8 +111,8 @@ def _cell_fake():
         files["bin/tool"] = True
         return struct(success = True)
 
-    def file(path, *_args, **_options):
-        calls.append(["file", path])
+    def file(path, content, **_options):
+        calls.append(["file", path, content])
 
     return struct(
         name = "fake",
@@ -127,6 +127,7 @@ def _cell_fetch_checks():
     rctx = _cell_fake()
     cell_fetch(rctx, "tool", {
         "binary": "bin/tool",
+        "files": {"etc/tool.conf": "tmp = /tmp\n"},
         "overlays": [{"sha256": "def", "type": "tar.zst", "urls": ["https://a.test/extra.pkg.tar.zst"]}],
         "sha256": "abc",
         "strip_prefix": "base",
@@ -134,11 +135,12 @@ def _cell_fetch_checks():
     }, "filegroup()")
     msys2 = PINS["dx_msys2"]["cells"]["windows_x86_64"]
     return [
-        expect_equal("cell_fetch extracts each overlay over the cell after its archive", rctx.calls, [
+        expect_equal("cell_fetch extracts each overlay over the cell after its archive, then writes the cell's files", rctx.calls, [
             ["download_and_extract", ["https://a.test/base.tar.zst"], "abc", "base", ""],
             ["download_and_extract", ["https://a.test/extra.pkg.tar.zst"], "def", "", "tar.zst"],
-            ["file", "REPO.bazel"],
-            ["file", "BUILD.bazel"],
+            ["file", "etc/tool.conf", "tmp = /tmp\n"],
+            ["file", "REPO.bazel", ""],
+            ["file", "BUILD.bazel", "filegroup()"],
         ]),
         expect_equal("the pinned MSYS2 bash ships diffutils for cmp and diff", [o["urls"][0].rpartition("/")[2].partition("-")[0] for o in msys2.get("overlays", [])], ["diffutils"]),
     ]

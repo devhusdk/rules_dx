@@ -222,6 +222,9 @@ PINS = {
         "cells": {
             "windows_x86_64": {
                 "binary": "usr/bin/bash.exe",
+                "files": {
+                    "etc/fstab": "none / cygdrive binary,posix=0,noacl,user 0 0\nnone /tmp usertemp binary,posix=0,noacl 0 0\n",
+                },
                 "overlays": [
                     {
                         "sha256": "7902c8ce3d4dd69a0f5e98dc9d5c83c17b23314ba486169db57ef6e2835ce3b6",

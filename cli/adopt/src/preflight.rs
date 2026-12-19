@@ -12,7 +12,7 @@ use dx_path::label::repo_of;
 use crate::preset_fragment::{PRESET_FILE, collision_lines, render};
 
 pub const RULES_DX_DEPS: &[(&str, &str)] = &[
-    ("rules_rs", "0.2.6"),
+    ("rules_rs", "0.2.7"),
     ("rules_cc", "0.2.30"),
     ("rules_cc_autoconf", "0.39.0"),
     ("llvm", "0.8.27"),
@@ -36,7 +36,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("bazel_worker_api", "0.0.11"),
     ("bazel_lib", "3.9.0"),
     ("rules_jvm_external", "7.2"),
-    ("bazel_features", "1.56.0"),
+    ("bazel_features", "1.57.0"),
     ("rules_swift", "4.5.0"),
     ("bazel_linux_packages", "0.5.0"),
     ("rules_dart", "0.12.1"),

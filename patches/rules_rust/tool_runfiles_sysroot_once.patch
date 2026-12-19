@@ -1,12 +1,11 @@
 Upstream: hermeticbuild/rules_rust#180, hermeticbuild/rules_rust#181
+diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
 --- a/rust/private/toolchain.bzl
 +++ b/rust/private/toolchain.bzl
-@@ -137,8 +137,15 @@
-            enabled and \
-            ctx.attr.rust_std[rust_common.stdlib_info].std_dylib != None
+@@ -148,6 +148,16 @@ def _resolve_link_std_dylib(ctx):
+ def _default_runfiles_files(target):
+     return target[DefaultInfo].default_runfiles.files if target else depset()
  
--def _default_runfiles_files(target):
--    return target[DefaultInfo].default_runfiles.files if target else depset()
 +def _tool_runfiles(target, sysroot_sources):
 +    """The default runfiles of a sysroot tool, less the files the sysroot already links."""
 +    if not target:
@@ -16,10 +15,11 @@ Upstream: hermeticbuild/rules_rust#180, hermeticbuild/rules_rust#181
 +        for file in target[DefaultInfo].default_runfiles.files.to_list()
 +        if file not in sysroot_sources
 +    ])
- 
++
  def _generate_sysroot(
          ctx,
-@@ -568,16 +575,17 @@
+         rustc,
+@@ -600,16 +610,17 @@ def _rust_toolchain_impl(ctx):
      if linker_wrapper:
          linker = linker_wrapper[0]
      compile_files = depset(linker_wrapper, transitive = [sysroot.tree_files, support_files])

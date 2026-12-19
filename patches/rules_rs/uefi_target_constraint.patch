@@ -1,7 +1,8 @@
 Upstream: hermeticbuild/rules_rs#431
+diff --git a/rs/toolchains/declare_rustc_toolchains.bzl b/rs/toolchains/declare_rustc_toolchains.bzl
 --- a/rs/toolchains/declare_rustc_toolchains.bzl
 +++ b/rs/toolchains/declare_rustc_toolchains.bzl
-@@ -330,10 +330,10 @@
+@@ -298,10 +298,10 @@ def declare_rustc_toolchains(
                      bootstrap_suffix,
                  ),
                  exec_compatible_with = exec_compatible_with,
@@ -12,6 +13,6 @@ Upstream: hermeticbuild/rules_rs#431
 -                    bootstrap_setting,
 -                ],
 +                ]) + [bootstrap_setting],
-                 toolchain = rust_toolchain_name + toolchain_suffix,
+                 toolchain = toolchain_name,
                  toolchain_type = "@rules_rust//rust:toolchain_type",
                  visibility = ["//visibility:public"],

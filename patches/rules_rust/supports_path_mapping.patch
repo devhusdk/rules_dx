@@ -1,7 +1,6 @@
 Upstream: bazelbuild/rules_rust#4554, bazelbuild/rules_rust#4526, bazelbuild/rules_rust#4565, hermeticbuild/rules_rust#187, hermeticbuild/rules_rust#190
 The build script part (hermeticbuild/rules_rust#190): the runner writes paths into the build script's OUT_DIR and its .crf directory (CARGO_MANIFEST_DIR) as ${arg_file_dir}/<directory>, relative to the flag file that names them, and process_wrapper replaces the token with the directory it reads the file from. Path mapped consumers find the directories, and neither the flag file nor the Rustc command line names a configuration. The location expansion part (bazelbuild/rules_rust#4565, hermeticbuild/rules_rust#187): a target stays mapped unless an expanded rustc_flags element or rustc_env value names a file in the output tree, so the $(execpath :Cargo.toml) that rules_rs gives every crate's CARGO_MANIFEST_PATH no longer turns path mapping off for every third-party crate.
 diff --git a/cargo/private/cargo_build_script_runner/bin.rs b/cargo/private/cargo_build_script_runner/bin.rs
-index c745245..359e8d9 100644
 --- a/cargo/private/cargo_build_script_runner/bin.rs
 +++ b/cargo/private/cargo_build_script_runner/bin.rs
 @@ -267,6 +267,7 @@ fn run_buildrs() -> Result<(), String> {
@@ -13,7 +12,6 @@ index c745245..359e8d9 100644
  
      write(&compile_flags_file, compile_flags.as_bytes())
 diff --git a/cargo/private/cargo_build_script_runner/lib.rs b/cargo/private/cargo_build_script_runner/lib.rs
-index d9179b7..1d8e433 100644
 --- a/cargo/private/cargo_build_script_runner/lib.rs
 +++ b/cargo/private/cargo_build_script_runner/lib.rs
 @@ -76,7 +76,7 @@ impl BuildScriptOutput {
@@ -203,7 +201,6 @@ index d9179b7..1d8e433 100644
      fn nonhermetic_absolute_paths_are_detected() {
          let existing_path = std::env::current_dir().unwrap();
 diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
-index 6ea4564..c9e2112 100644
 --- a/rust/private/clippy.bzl
 +++ b/rust/private/clippy.bzl
 @@ -287,7 +287,7 @@ def rust_clippy_action(
@@ -216,7 +213,6 @@ index 6ea4564..c9e2112 100644
  
  def _clippy_aspect_impl(target, ctx):
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
-index 32b39f4..c2a7b94 100644
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
 @@ -662,6 +662,11 @@ def _split_os_version(os_version):
@@ -254,7 +250,7 @@ index 32b39f4..c2a7b94 100644
  def _args_map_bin_dir(file):
      """Extract `bazel-out/<config>/bin` from a File whose path lives in the configuration's bin directory.
  
-@@ -1372,29 +1361,6 @@ def construct_arguments(
+@@ -1374,29 +1363,6 @@ def construct_arguments(
              expand_directories = False,
          )
  
@@ -284,15 +280,15 @@ index 32b39f4..c2a7b94 100644
      # Arguments for launching the tool from the process wrapper. Add the tool as
      # a `File` so Bazel's path mapping can rewrite the location.
      rustc_path = ctx.actions.args()
-@@ -1569,6 +1535,7 @@ def construct_arguments(
-         rustc_flags.add(toolchain.dlltool, format = "--codegen=dlltool=%s")
+@@ -1573,6 +1539,7 @@ def construct_arguments(
+     dsymutil_files = depset()
  
      # Link!
 +    has_unmapped_link_paths = False
      if ("link" in emit and crate_info.type not in ["rlib", "lib"]) or add_flags_for_binary:
-         # Rust's built-in linker can handle linking wasm files. We don't want to attempt to use the cc
-         # linker since it won't understand.
-@@ -1609,6 +1576,7 @@ def construct_arguments(
+         if toolchain.dsymutil and not build_metadata and (
+             ("link" in emit and crate_info.type != "staticlib") or
+@@ -1626,6 +1593,7 @@ def construct_arguments(
              ld_is_direct_driver = linker_config.is_direct_driver
              link_env = _get_linker_env(linker_config)
              env.update(link_env)
@@ -300,7 +296,7 @@ index 32b39f4..c2a7b94 100644
  
              # Only expand C++ linker arguments during analysis when the target
              # or an explicit --linkopt selects an Apple deployment target.
-@@ -1752,14 +1720,15 @@ def construct_arguments(
+@@ -1769,14 +1737,15 @@ def construct_arguments(
  
      # Update environment with user provided variables.
      if skip_expanding_rustc_env:
@@ -319,7 +315,7 @@ index 32b39f4..c2a7b94 100644
  
      # Ensure the sysroot is set for the target platform. Compute the dirname
      # from the underlying `sysroot_anchor` `File` via `map_each` so Bazel's
-@@ -1847,16 +1816,13 @@ def construct_arguments(
+@@ -1864,16 +1833,13 @@ def construct_arguments(
                      rustc_flags.add(flag)
  
      # Add target specific flags last, so they can override previous flags
@@ -342,7 +338,7 @@ index 32b39f4..c2a7b94 100644
  
      # Needed for bzlmod-aware runfiles resolution.
      env["REPOSITORY_NAME"] = ctx.label.workspace_name
-@@ -1870,26 +1836,20 @@ def construct_arguments(
+@@ -1887,19 +1853,13 @@ def construct_arguments(
      if rust_flags_args != None:
          all_args.append(rust_flags_args)
  
@@ -369,6 +365,7 @@ index 32b39f4..c2a7b94 100644
  
      args = struct(
          process_wrapper_flags = process_wrapper_flags,
+@@ -1907,7 +1867,7 @@ def construct_arguments(
          rustc_path = rustc_path,
          rustc_flags = rustc_flags,
          extra_rustc_flags = rust_flags_args,
@@ -377,7 +374,7 @@ index 32b39f4..c2a7b94 100644
          all = all_args,
      )
  
-@@ -2513,7 +2473,7 @@ def rustc_compile(
+@@ -2541,7 +2501,7 @@ def rustc_compile(
              progress_message = progress_message or "Compiling Rust {} %{{label}} ({})".format(crate_info.type, mnemonic),
              toolchain = toolchain,
              resource_set = get_rustc_resource_set(rust_toolchain),
@@ -386,7 +383,7 @@ index 32b39f4..c2a7b94 100644
          )
          if args_metadata:
              ctx.actions.run(
-@@ -2525,7 +2485,7 @@ def rustc_compile(
+@@ -2553,7 +2513,7 @@ def rustc_compile(
                  mnemonic = metadata_mnemonic,
                  progress_message = metadata_progress_message or "Compiling Rust metadata {} %{{label}} ({})".format(crate_info.type, metadata_mnemonic),
                  toolchain = toolchain,
@@ -395,7 +392,7 @@ index 32b39f4..c2a7b94 100644
              )
      else:
          # Run without process_wrapper
-@@ -2541,7 +2501,7 @@ def rustc_compile(
+@@ -2569,7 +2529,7 @@ def rustc_compile(
              progress_message = progress_message or "Compiling Rust (without process_wrapper) {} %{{label}} ({})".format(crate_info.type, mnemonic),
              toolchain = toolchain,
              resource_set = get_rustc_resource_set(rust_toolchain),
@@ -405,7 +402,6 @@ index 32b39f4..c2a7b94 100644
  
      cco_args = {}
 diff --git a/rust/private/rustdoc.bzl b/rust/private/rustdoc.bzl
-index fb25eee..8335beb 100644
 --- a/rust/private/rustdoc.bzl
 +++ b/rust/private/rustdoc.bzl
 @@ -280,7 +280,7 @@ def _rust_doc_impl(ctx):
@@ -418,7 +414,6 @@ index fb25eee..8335beb 100644
  
      # This rule does nothing without a single-file output, though the directory should've sufficed.
 diff --git a/rust/private/rustdoc_test.bzl b/rust/private/rustdoc_test.bzl
-index 1c07828..82d2d70 100644
 --- a/rust/private/rustdoc_test.bzl
 +++ b/rust/private/rustdoc_test.bzl
 @@ -110,7 +110,7 @@ def _rust_doc_test_impl(ctx):
@@ -431,10 +426,9 @@ index 1c07828..82d2d70 100644
  
      ctx.actions.symlink(
 diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
-index b40b01d..d84cdac 100644
 --- a/rust/private/toolchain.bzl
 +++ b/rust/private/toolchain.bzl
-@@ -656,6 +656,7 @@ def _rust_toolchain_impl(ctx):
+@@ -691,6 +691,7 @@ def _rust_toolchain_impl(ctx):
          _experimental_use_cc_common_link = _experimental_use_cc_common_link(ctx),
          _experimental_use_global_allocator = experimental_use_global_allocator,
          _skip_fission_for_rust = ctx.attr._skip_fission_for_rust[BuildSettingInfo].value,
@@ -442,7 +436,7 @@ index b40b01d..d84cdac 100644
          _experimental_use_coverage_metadata_files = ctx.attr._experimental_use_coverage_metadata_files[BuildSettingInfo].value,
          _toolchain_generated_sysroot = ctx.attr._toolchain_generated_sysroot[BuildSettingInfo].value,
          _incompatible_do_not_include_data_in_compile_data = ctx.attr._incompatible_do_not_include_data_in_compile_data[IncompatibleFlagInfo].enabled,
-@@ -937,6 +938,9 @@ rust_toolchain = rule(
+@@ -977,6 +978,9 @@ rust_toolchain = rule(
              doc = "The version of the Rust compiler (e.g. `1.94.1`).",
              default = "",
          ),
@@ -453,7 +447,6 @@ index b40b01d..d84cdac 100644
              default = Label("//rust/settings:codegen_units"),
          ),
 diff --git a/rust/private/unpretty.bzl b/rust/private/unpretty.bzl
-index d92c666..123ed34 100644
 --- a/rust/private/unpretty.bzl
 +++ b/rust/private/unpretty.bzl
 @@ -222,7 +222,7 @@ def _rust_unpretty_aspect_impl(target, ctx):
@@ -466,7 +459,6 @@ index d92c666..123ed34 100644
  
      output_groups.update({"rust_unpretty": depset(outputs)})
 diff --git a/rust/settings/BUILD.bazel b/rust/settings/BUILD.bazel
-index c945489..aa7c91c 100644
 --- a/rust/settings/BUILD.bazel
 +++ b/rust/settings/BUILD.bazel
 @@ -4,6 +4,7 @@ load(
@@ -487,7 +479,6 @@ index c945489..aa7c91c 100644
  
  clippy_flags()
 diff --git a/rust/settings/settings.bzl b/rust/settings/settings.bzl
-index 38062cb..1e86fdf 100644
 --- a/rust/settings/settings.bzl
 +++ b/rust/settings/settings.bzl
 @@ -144,6 +144,15 @@ def experimental_use_cc_common_link():
@@ -507,7 +498,6 @@ index 38062cb..1e86fdf 100644
  def default_allocator_library():
      """A flag that determines the default allocator library for `rust_toolchain` targets."""
 diff --git a/tools/rust_analyzer/env_file.bzl b/tools/rust_analyzer/env_file.bzl
-index 747561b..40afd4b 100644
 --- a/tools/rust_analyzer/env_file.bzl
 +++ b/tools/rust_analyzer/env_file.bzl
 @@ -1,6 +1,7 @@
@@ -543,10 +533,9 @@ index 747561b..40afd4b 100644
      doc = """\
  Emit a one-line `KEY=${pwd}/<src.path>\\n` file suitable for `rust_library`'s
 diff --git a/util/process_wrapper/options.rs b/util/process_wrapper/options.rs
-index dae8b41..a78d9f5 100644
 --- a/util/process_wrapper/options.rs
 +++ b/util/process_wrapper/options.rs
-@@ -367,17 +367,30 @@ pub(crate) fn options() -> Result<Options, OptionError> {
+@@ -393,17 +393,30 @@ pub(crate) fn options() -> Result<Options, OptionError> {
  fn args_from_file(paths: Vec<String>) -> Result<Vec<String>, OptionError> {
      let mut args = vec![];
      for path in paths.iter() {
@@ -579,7 +568,7 @@ index dae8b41..a78d9f5 100644
  // Keep the selector out of rustc's arguments and preserve the script's ordering.
  // Split only once: linker flags commonly contain additional equals signs.
  fn select_binary_args(records: Vec<String>, name: &str) -> Result<Vec<String>, OptionError> {
-@@ -585,6 +598,19 @@ mod test {
+@@ -634,6 +647,19 @@ mod test {
          assert!(select_binary_args(vec!["invalid".to_owned()], "my-bin").is_err());
      }
  

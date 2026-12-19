@@ -4,8 +4,8 @@ load(":lock_registry.bzl", "LOCK_REGISTRY")
 
 visibility("public")
 
-RULES_RUST_VERSION = "0.75.0"
-RULES_RS_VERSION = "0.2.6"
+RULES_RUST_VERSION = "0.76.0"
+RULES_RS_VERSION = "0.2.7"
 RUST_VERSION = "1.99.1"
 RUSTFMT_VERSION = "1.99.1"
 RUST_EDITION = "2024"

@@ -1,6 +1,5 @@
 Upstream: hermeticbuild/rules_rs#406
 diff --git a/rs/private/toolchains_repository.bzl b/rs/private/toolchains_repository.bzl
-index b2704fc..ab61b21 100644
 --- a/rs/private/toolchains_repository.bzl
 +++ b/rs/private/toolchains_repository.bzl
 @@ -22,6 +22,7 @@ declare_rustc_toolchains(
@@ -55,10 +54,9 @@ index b2704fc..ab61b21 100644
      },
  )
 diff --git a/rs/toolchains/declare_rust_analyzer_toolchains.bzl b/rs/toolchains/declare_rust_analyzer_toolchains.bzl
-index 90338d8..458f0d7 100644
 --- a/rs/toolchains/declare_rust_analyzer_toolchains.bzl
 +++ b/rs/toolchains/declare_rust_analyzer_toolchains.bzl
-@@ -20,6 +20,7 @@ def declare_rust_analyzer_toolchains(
+@@ -14,6 +14,7 @@ def declare_rust_analyzer_toolchains(
          *,
          version,
          rust_analyzer_version,
@@ -66,7 +64,7 @@ index 90338d8..458f0d7 100644
          execs = SUPPORTED_EXEC_TRIPLES):
      version_key = sanitize_version(version)
      rust_analyzer_version_key = sanitize_version(rust_analyzer_version)
-@@ -62,7 +63,7 @@ def declare_rust_analyzer_toolchains(
+@@ -57,7 +58,7 @@ def declare_rust_analyzer_toolchains(
              target_compatible_with = [],
              target_settings = [
                  "@rules_rust//rust/toolchain/channel:" + channel,
@@ -76,10 +74,9 @@ index 90338d8..458f0d7 100644
              toolchain_type = "@rules_rust//rust/rust_analyzer:toolchain_type",
              visibility = ["//visibility:public"],
 diff --git a/rs/toolchains/declare_rustc_toolchains.bzl b/rs/toolchains/declare_rustc_toolchains.bzl
-index f59d9a0..31e5776 100644
 --- a/rs/toolchains/declare_rustc_toolchains.bzl
 +++ b/rs/toolchains/declare_rustc_toolchains.bzl
-@@ -35,6 +35,7 @@ def declare_rustc_toolchains(
+@@ -28,6 +28,7 @@ def declare_rustc_toolchains(
          target_triples = ALL_TARGET_TRIPLES,
          extra_rustc_flags = {},
          extra_exec_rustc_flags = {},
@@ -87,7 +84,7 @@ index f59d9a0..31e5776 100644
          rust_doc = None,
          rustc_lib = None,
          cargo = None,
-@@ -60,6 +61,7 @@ def declare_rustc_toolchains(
+@@ -53,6 +54,7 @@ def declare_rustc_toolchains(
          supported triples. Generated toolchains only match these target triples.
        extra_rustc_flags: Additional compiler flags keyed by target triple.
        extra_exec_rustc_flags: Additional compiler flags keyed by execution triple.
@@ -95,16 +92,16 @@ index f59d9a0..31e5776 100644
        rust_doc: Optional rustdoc label or labels keyed by execution triple.
        rustc_lib: Optional compiler-library label or labels keyed by execution triple.
        cargo: Optional Cargo label or labels keyed by execution triple.
-@@ -147,7 +149,7 @@ def declare_rustc_toolchains(
-             "@platforms//os:" + exec_triple.system,
-             "@platforms//cpu:" + exec_triple.arch,
-         ]
--        target_settings = [target_triples_label, "@rules_rust//rust/toolchain/channel:" + channel]
-+        toolchain_target_settings = [target_triples_label, "@rules_rust//rust/toolchain/channel:" + channel] + target_settings
+@@ -128,7 +130,7 @@ def declare_rustc_toolchains(
+         "//conditions:default": None,
+     })
  
-         cargo_toolchain(
-             name = toolchain_prefix + "_cargo_toolchain",
-@@ -161,7 +163,7 @@ def declare_rustc_toolchains(
+-    target_settings = [target_triples_label, "@rules_rust//rust/toolchain/channel:" + channel]
++    toolchain_target_settings = [target_triples_label, "@rules_rust//rust/toolchain/channel:" + channel] + target_settings
+     for triple in exec_triples:
+         exec_triple = _parse_triple(triple)
+         triple_suffix = exec_triple.system + "_" + exec_triple.arch
+@@ -157,7 +159,7 @@ def declare_rustc_toolchains(
          native.toolchain(
              name = toolchain_prefix + "_cargo",
              exec_compatible_with = exec_compatible_with,
@@ -113,7 +110,7 @@ index f59d9a0..31e5776 100644
              toolchain = toolchain_prefix + "_cargo_toolchain",
              toolchain_type = "@rules_rust//cargo:toolchain_type",
              visibility = ["//visibility:public"],
-@@ -330,7 +332,7 @@ def declare_rustc_toolchains(
+@@ -298,7 +300,7 @@ def declare_rustc_toolchains(
                      bootstrap_suffix,
                  ),
                  exec_compatible_with = exec_compatible_with,
@@ -123,10 +120,9 @@ index f59d9a0..31e5776 100644
                      bootstrap_setting,
                  ],
 diff --git a/rs/toolchains/declare_rustfmt_toolchains.bzl b/rs/toolchains/declare_rustfmt_toolchains.bzl
-index 0b112e5..6db54bd 100644
 --- a/rs/toolchains/declare_rustfmt_toolchains.bzl
 +++ b/rs/toolchains/declare_rustfmt_toolchains.bzl
-@@ -15,6 +15,7 @@ def declare_rustfmt_toolchains(
+@@ -9,6 +9,7 @@ def declare_rustfmt_toolchains(
          version,
          rustfmt_version,
          edition,
@@ -134,7 +130,7 @@ index 0b112e5..6db54bd 100644
          execs = SUPPORTED_EXEC_TRIPLES):
      version_key = sanitize_version(version)
      rustfmt_version_key = sanitize_version(rustfmt_version)
-@@ -51,7 +52,7 @@ def declare_rustfmt_toolchains(
+@@ -45,7 +46,7 @@ def declare_rustfmt_toolchains(
              target_compatible_with = [],
              target_settings = [
                  "@rules_rust//rust/toolchain/channel:" + channel,
@@ -144,10 +140,9 @@ index 0b112e5..6db54bd 100644
              toolchain_type = "@rules_rust//rust/rustfmt:toolchain_type",
              visibility = ["//visibility:public"],
 diff --git a/rs/toolchains/module_extension.bzl b/rs/toolchains/module_extension.bzl
-index cc8bf26..39f30c5 100644
 --- a/rs/toolchains/module_extension.bzl
 +++ b/rs/toolchains/module_extension.bzl
-@@ -97,6 +97,9 @@ _TOOLCHAIN_TAG = tag_class(
+@@ -94,6 +94,9 @@ _TOOLCHAIN_TAG = tag_class(
          "extra_exec_rustc_flags": attr.string_list_dict(
              doc = "Additional rustc flags by exec triple.",
          ),
@@ -157,7 +152,7 @@ index cc8bf26..39f30c5 100644
      },
  )
  
-@@ -185,6 +188,7 @@ def _toolchains_impl(mctx):
+@@ -182,6 +185,7 @@ def _toolchains_impl(mctx):
              edition = _DEFAULT_EDITION,
              extra_rustc_flags = {},
              extra_exec_rustc_flags = {},
@@ -165,7 +160,7 @@ index cc8bf26..39f30c5 100644
          )
      version_tags = repo_configs.values()
  
-@@ -531,6 +535,7 @@ def _toolchains_impl(mctx):
+@@ -451,6 +455,7 @@ def _toolchains_impl(mctx):
              edition = tag.edition,
              extra_rustc_flags = tag.extra_rustc_flags,
              extra_exec_rustc_flags = tag.extra_exec_rustc_flags,
@@ -174,7 +169,6 @@ index cc8bf26..39f30c5 100644
          )
  
 diff --git a/rs/toolchains/toolchain_config.bzl b/rs/toolchains/toolchain_config.bzl
-index 8d08eb3..b6924ad 100644
 --- a/rs/toolchains/toolchain_config.bzl
 +++ b/rs/toolchains/toolchain_config.bzl
 @@ -10,6 +10,7 @@ def _config(tag):
@@ -203,7 +197,6 @@ index 8d08eb3..b6924ad 100644
  
  def resolve_toolchain_configs(modules):
 diff --git a/rs/toolchains/toolchain_config_test.bzl b/rs/toolchains/toolchain_config_test.bzl
-index 2b5fae3..4cb06b6 100644
 --- a/rs/toolchains/toolchain_config_test.bzl
 +++ b/rs/toolchains/toolchain_config_test.bzl
 @@ -13,6 +13,7 @@ def _tag(**kwargs):

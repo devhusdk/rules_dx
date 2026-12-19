@@ -9,7 +9,7 @@ http_archive(
     urls = ["https://static.crates.io/crates/adler2/adler2-2.0.1.crate"],
 )
 
-bazel_dep(name = "rules_rs", version = "0.2.6")
+bazel_dep(name = "rules_rs", version = "0.2.7")
 
 toolchains = use_extension("@rules_rs//rs:extensions.bzl", "toolchains")
 toolchains.toolchain(

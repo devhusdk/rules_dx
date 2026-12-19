@@ -1,6 +1,5 @@
 Upstream: none (the rules_rs change waits for exports_macros from hermeticbuild/rules_rust#134 in the rules_rust that rules_rs pins)
 diff --git a/rs/private/crate_repository.bzl b/rs/private/crate_repository.bzl
-index e473fad..922d08f 100644
 --- a/rs/private/crate_repository.bzl
 +++ b/rs/private/crate_repository.bzl
 @@ -3,7 +3,7 @@ load("@bazel_tools//tools/build_defs/repo:utils.bzl", "get_auth", "patch")
@@ -21,10 +20,9 @@ index e473fad..922d08f 100644
      return render_build_file_content(rctx, rctx.attr, values, bazel_metadata = cargo.bazel_metadata)
  
 diff --git a/rs/private/repository_utils.bzl b/rs/private/repository_utils.bzl
-index 22c83f1..ab7839d 100644
 --- a/rs/private/repository_utils.bzl
 +++ b/rs/private/repository_utils.bzl
-@@ -5,6 +5,21 @@ load(":semver.bzl", "parse_full_version")
+@@ -7,6 +7,21 @@ load(":semver.bzl", "parse_full_version")
  # Bazel 8 does not define attr.label_list_dict.
  _label_list_dict = getattr(attr, "label_list_dict", attr.string_list_dict)
  
@@ -46,7 +44,7 @@ index 22c83f1..ab7839d 100644
  def spoke_repo_name(hub_name, name, version):
      return ("%s__%s-%s" % (hub_name, name, version)).replace("+", "-")
  
-@@ -223,7 +238,7 @@ _RUST_CRATE_MACRO_CALL = """{indent}rust_crate(
+@@ -311,7 +326,7 @@ _RUST_CRATE_MACRO_CALL = """{indent}rust_crate(
  {indent}    has_lib = {has_lib},
  {indent}    binaries = {binaries},
  {indent}    use_legacy_rules_rust_platforms = {use_legacy_rules_rust_platforms},
@@ -55,15 +53,15 @@ index 22c83f1..ab7839d 100644
  """
  
  def render_rust_crate_call(attr, values, bazel_metadata = {}, extra_deps = "", indent = "", skip_deps_verification = False):
-@@ -261,6 +276,7 @@ def render_rust_crate_call(attr, values, bazel_metadata = {}, extra_deps = "", i
+@@ -351,6 +366,7 @@ def render_rust_crate_call(attr, values, bazel_metadata = {}, extra_deps = "", i
      rustc_env = cargo_manifest_env | getattr(attr, "rustc_env", {})
      rustc_env_attr = "%s    rustc_env = %s,\n" % (indent, repr(rustc_env)) if rustc_env else ""
      skip_deps_verification_attr = "%s    skip_deps_verification = True,\n" % indent if skip_deps_verification else ""
 +    exports_macros_attr = "" if values.get("exports_macros", True) else "%s    exports_macros = False,\n" % indent
+     disable_pipelining_attr = "%s    disable_pipelining = True,\n" % indent if getattr(attr, "disable_pipelining", False) else ""
  
      return _RUST_CRATE_MACRO_CALL.format(
-         crate_visibility = repr([str(label) for label in attr.crate_visibility]),
-@@ -307,6 +323,7 @@ def render_rust_crate_call(attr, values, bazel_metadata = {}, extra_deps = "", i
+@@ -403,6 +419,7 @@ def render_rust_crate_call(attr, values, bazel_metadata = {}, extra_deps = "", i
          binaries = values["binaries"],
          use_legacy_rules_rust_platforms = use_legacy_rules_rust_platforms,
          skip_deps_verification_attr = skip_deps_verification_attr,
@@ -72,22 +70,21 @@ index 22c83f1..ab7839d 100644
  
  def render_build_file_content(rctx, attr, values, bazel_metadata = {}):
 diff --git a/rs/private/rust_crate.bzl b/rs/private/rust_crate.bzl
-index 823656f..a655155 100644
 --- a/rs/private/rust_crate.bzl
 +++ b/rs/private/rust_crate.bzl
-@@ -44,6 +44,7 @@ def rust_crate(
-         extra_compile_data = [],
+@@ -49,6 +49,7 @@ def rust_crate(
+         disable_pipelining = False,
          rustc_env = {},
          skip_deps_verification = False,
 +        exports_macros = True,
-         crate_visibility = ["//visibility:public"]):
-     package_metadata(
-         name = name + "_package_metadata",
-@@ -216,6 +217,7 @@ def rust_crate(
+         crate_visibility = ["//visibility:public"],
+         build_script_compile_data = []):
+     license_attributes = []
+@@ -236,6 +237,7 @@ def rust_crate(
              (_rust_proc_macro if skip_deps_verification else rust_proc_macro)(**kwargs)
          else:
              kwargs["link_deps"] = link_deps
 +            kwargs["exports_macros"] = exports_macros
+             if disable_pipelining:
+                 kwargs["disable_pipelining"] = True
              (_rust_library if skip_deps_verification else rust_library)(**kwargs)
- 
-     binary_lib_dep = [name] if has_lib else []

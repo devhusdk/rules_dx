@@ -5,7 +5,7 @@ module(
 )
 
 # floor: equals tested; patched
-bazel_dep(name = "rules_rs", version = "0.2.6")
+bazel_dep(name = "rules_rs", version = "0.2.7")
 single_version_override(
     module_name = "rules_rs",
     patch_strip = 1,
@@ -26,7 +26,7 @@ single_version_override(
         "//patches/rules_rs:preview_tools_link_rustc_lib.patch",
         "//patches/rules_rs:sync_unwind_apple_aarch64.patch",
     ],
-    version = "0.2.6",
+    version = "0.2.7",
 )
 
 rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
@@ -37,7 +37,6 @@ rules_rust.patch(
         "//patches/rules_rust:build_script_debug_info.patch",
         "//patches/rules_rust:build_script_out_dir_filelist.patch",
         "//patches/rules_rust:rustc_output_diagnostics_universal.patch",
-        "//patches/rules_rust:rustfmt_toolchain_optional_rust.patch",
         "//patches/rules_rust:static_archive_link_arg.patch",
         "//patches/rules_rust:rust_analyzer_rustc_lib.patch",
         "//patches/rules_rust:toolchain_linker_wrapper.patch",
@@ -912,7 +911,7 @@ use_repo(dx_msys2_sh, "dx_msys2_sh")
 
 register_toolchains("@dx_msys2_sh//:all")
 
-bazel_dep(name = "bazel_features", version = "1.56.0")
+bazel_dep(name = "bazel_features", version = "1.57.0")
 
 ruby_coverage = use_extension("//ruby:extensions.bzl", "ruby_coverage")
 use_repo(ruby_coverage, "dx_ruby_bench_gems", "dx_ruby_coverage_gems")

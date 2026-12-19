@@ -1,15 +1,16 @@
 Upstream: none (rules_dx only: exports the cargo env file that the rules_dx license check reads)
+diff --git a/rs/private/rust_crate.bzl b/rs/private/rust_crate.bzl
 --- a/rs/private/rust_crate.bzl
 +++ b/rs/private/rust_crate.bzl
-@@ -46,6 +46,11 @@
-         skip_deps_verification = False,
+@@ -52,6 +52,11 @@ def rust_crate(
          exports_macros = True,
-         crate_visibility = ["//visibility:public"]):
+         crate_visibility = ["//visibility:public"],
+         build_script_compile_data = []):
 +    native.exports_files(
 +        ["cargo_toml_env_vars.env"],
 +        visibility = ["//visibility:public"],
 +    )
 +
-     package_metadata(
-         name = name + "_package_metadata",
-         purl = purl,
+     license_attributes = []
+     if license_expression or license_file:
+         license_kind(

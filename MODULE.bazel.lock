@@ -46,13 +46,12 @@
     "https://bcr.bazel.build/modules/bazel_features/1.41.0/MODULE.bazel": "6e0f87fafed801273c371d41e22a15a6f8abf83fdd7f87d5e44ad317b94433d0",
     "https://bcr.bazel.build/modules/bazel_features/1.42.0/MODULE.bazel": "e8ca15cb2639c5f12183db6dcb678735555d0cdd739b32a0418b6532b5e565f8",
     "https://bcr.bazel.build/modules/bazel_features/1.42.1/MODULE.bazel": "275a59b5406ff18c01739860aa70ad7ccb3cfb474579411decca11c93b951080",
-    "https://bcr.bazel.build/modules/bazel_features/1.45.0/MODULE.bazel": "7daec6d87ab0703417486d4cb948af0b06f55d4d7c08cbb5978c80e79b538edf",
     "https://bcr.bazel.build/modules/bazel_features/1.47.1/MODULE.bazel": "e6be691539341681678a68c2076771f6a73fcdc9823c5b6bf280d2e916d1ad80",
     "https://bcr.bazel.build/modules/bazel_features/1.48.1/MODULE.bazel": "8f43b2b90bd70402825ab07a85bf26079935271e2662a1df37fe0de969aa3ecf",
     "https://bcr.bazel.build/modules/bazel_features/1.54.0/MODULE.bazel": "d66f1b55fb577dc6aa0775efdbac1a4561f9968d4fded09c6dbc8f1d4c95cfca",
     "https://bcr.bazel.build/modules/bazel_features/1.55.0/MODULE.bazel": "6cd2e9a25e1f28957c87c94ebf7a5a730d2312582d97c24ec1e1e9a5e6aca596",
-    "https://bcr.bazel.build/modules/bazel_features/1.56.0/MODULE.bazel": "a83cabda0468db282af50eae005d89b758c2d62e2ec1212f90cb86c1bfd3ddf5",
-    "https://bcr.bazel.build/modules/bazel_features/1.56.0/source.json": "54531fb7c61947c70d162979dfbb95e0ab42c0b25e9feab1218dac4730b03c60",
+    "https://bcr.bazel.build/modules/bazel_features/1.57.0/MODULE.bazel": "2e55e441cc5d6a0963ab56e05f5cde72d5dae8d01c1f4959efadf0af7da2d0b0",
+    "https://bcr.bazel.build/modules/bazel_features/1.57.0/source.json": "7ae140a351fa66825b65a296c8958ef606a8d2df36814515575d0379802bd2cc",
     "https://bcr.bazel.build/modules/bazel_features/1.9.0/MODULE.bazel": "885151d58d90d8d9c811eb75e3288c11f850e1d6b481a8c9f766adee4712358b",
     "https://bcr.bazel.build/modules/bazel_features/1.9.1/MODULE.bazel": "8f679097876a9b609ad1f60249c49d68bfab783dd9be012faf9d82547b14815a",
     "https://bcr.bazel.build/modules/bazel_jar_jar/0.1.11.bcr.1/MODULE.bazel": "bb319e2fbb19e5223e5d4235f56fc46674b7b7c765cde3096ca80e7faafb539d",
@@ -423,8 +422,8 @@
     "https://bcr.bazel.build/modules/rules_python/2.5.2/source.json": "1ceb1b6f9dcbce772a0574267351f9c97f0a39703ecad31efd9673f22b383be3",
     "https://bcr.bazel.build/modules/rules_robolectric/4.14.1.2/MODULE.bazel": "d44fec647d0aeb67b9f3b980cf68ba634976f3ae7ccd6c07d790b59b87a4f251",
     "https://bcr.bazel.build/modules/rules_robolectric/4.14.1.2/source.json": "37c10335f2361c337c5c1f34ed36d2da70534c23088062b33a8bdaab68aa9dea",
-    "https://bcr.bazel.build/modules/rules_rs/0.2.6/MODULE.bazel": "dd7ea99febdf3ef518f0f130829bfb1821058db9e2e2e5ef29b4be1d275c9bfc",
-    "https://bcr.bazel.build/modules/rules_rs/0.2.6/source.json": "1a393a4bbdcd6cea28a9fde88231bc3ac08c3e28e529d823dc10f947809b74a1",
+    "https://bcr.bazel.build/modules/rules_rs/0.2.7/MODULE.bazel": "22f66cbc990f08f7f203fb57a1b0d6d9425875a5f5fdb6e0a7e4b66621990ee0",
+    "https://bcr.bazel.build/modules/rules_rs/0.2.7/source.json": "d2ce9411281fae0b26806c29d447767b2a9a176bc1acd8a8ccdaa21e680cbe5d",
     "https://bcr.bazel.build/modules/rules_shell/0.10.0/MODULE.bazel": "1cc312fe587a4ad879f67d6bf042d9b6ddce2c4498cff26e5016cb845ebd76dc",
     "https://bcr.bazel.build/modules/rules_shell/0.10.0/source.json": "d596343e614072e72488cb3e4fda224a1569025bed3bcba7bd283e889a16fa0c",
     "https://bcr.bazel.build/modules/rules_swift/4.5.0/MODULE.bazel": "007e733163f5426f17ca3acc6b3c0b0bb9ea9b6e2f4ff7fba605fe634e67992f",
@@ -743,7 +742,7 @@
     },
     "@@bazel_jar_jar+//internal:non_module_deps.bzl%non_module_deps": {
       "general": {
-        "bzlTransitiveDigest": "NEIdRFRe2uxs7E60+Xn0TzLPWYueCEZYhb4oIX+6l1c=",
+        "bzlTransitiveDigest": "RS/oXjiQHNn5aHxMJ96dlnN6HZEC64j9Z/5GpivCdoo=",
         "usagesDigest": "yPUJRbCRF7ZBu5lCj2Y0tKOlweQexKh04B+dgm99R3U=",
         "recordedInputs": [
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",
@@ -912,7 +911,7 @@
     },
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "ADA7EB1JPWzWBMj/Gbw+xURB0PQLGR9CWbrVBbl2Zk4=",
+        "bzlTransitiveDigest": "lwBP+niXbDzoMXj1ovJU0zZTFKH7qUZlSt42oujRrs8=",
         "usagesDigest": "anyU3nbOWJPvsK9ePVCFwIwJuQcwVRtX8IzohpJ1I5I=",
         "recordedInputs": [
           "REPO_MAPPING:apple_support+,bazel_features bazel_features+",
@@ -2495,7 +2494,7 @@
     },
     "@@rules_python+//python/extensions:python.bzl%python": {
       "general": {
-        "bzlTransitiveDigest": "+6tkVHc5bvS0By2EwjqZRcUwhVNzQOFCnJok7fvJY5k=",
+        "bzlTransitiveDigest": "9IYaXTNgcxPRYJ7kiWH5uOEtb9trG3dNa3PYJ0IBGz4=",
         "usagesDigest": "rdXgJ/LbH98pUiRjQapxHpO8MLYN1w63nlqCwoFZOGA=",
         "recordedInputs": [
           "ENV:RULES_PYTHON_BZLMOD_DEBUG \\0",
@@ -7488,7 +7487,6 @@
       "rustc-1.99.1-aarch64-apple-darwin.tar.zst": "b155c922d82aca2f0eec7a621b29b7d5fedeb73982b47412cba9a00327c85e21",
       "rustc-1.99.1-aarch64-pc-windows-msvc.tar.zst": "8b94a331f29ae9e935b4834c049b78de2d383a114029f0f3cacc8bb0da1f11e5",
       "rustc-1.99.1-aarch64-unknown-linux-gnu.tar.zst": "110a1fba2f5ddcfa3e01a96d88fb5098dec1d7eec96a087c8a9088375de02ed8",
-      "rustc-1.99.1-src.tar.zst": "ffd4bb2d950e88ecb0ae36f6d10df2cb9b23dd5f9e87ab76af9215d847a82978",
       "rustc-1.99.1-x86_64-apple-darwin.tar.zst": "80b990d8fdcd436e2b6162cccf155874145dbff0c41ff77870e480e75b0983c9",
       "rustc-1.99.1-x86_64-pc-windows-msvc.tar.zst": "bcc7660573e2e12c34b5f1c6f20d7c239ac148bf4e430b59e8e7a761e8bb4080",
       "rustc-1.99.1-x86_64-unknown-linux-gnu.tar.zst": "193955dbf8a2c7ca6fe06137b0e23644e6f1e05521a6255245c6f7566c4650fb",

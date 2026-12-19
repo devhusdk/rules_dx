@@ -159,7 +159,7 @@ a nightly toolchain to your `MODULE.bazel`, and build with
 `--@rules_rust//rust/toolchain/channel=nightly`:
 
 ```starlark
-bazel_dep(name = "rules_rs", version = "0.2.6")
+bazel_dep(name = "rules_rs", version = "0.2.7")
 
 toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
 toolchains.toolchain(
@@ -189,7 +189,7 @@ declare it with the rules_rs `toolchains` extension and register it in your
 `MODULE.bazel` before rules_dx registers its own:
 
 ```starlark
-bazel_dep(name = "rules_rs", version = "0.2.6")
+bazel_dep(name = "rules_rs", version = "0.2.7")
 
 toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
 toolchains.toolchain(
@@ -214,7 +214,7 @@ or without Rust code. To name an `@rules_rust` label, such as a
 of a `bazel_dep` on `rules_rust`:
 
 ```starlark
-bazel_dep(name = "rules_rs", version = "0.2.6")
+bazel_dep(name = "rules_rs", version = "0.2.7")
 
 rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
 use_repo(rules_rust, "rules_rust")

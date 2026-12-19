@@ -1,9 +1,10 @@
 Upstream: hermeticbuild/rules_rs#437
+diff --git a/rs/toolchains/declare_rustc_toolchains.bzl b/rs/toolchains/declare_rustc_toolchains.bzl
 --- a/rs/toolchains/declare_rustc_toolchains.bzl
 +++ b/rs/toolchains/declare_rustc_toolchains.bzl
-@@ -15,6 +15,12 @@
-         return "beta"
-     return "stable"
+@@ -8,6 +8,12 @@ load("//rs/platforms:triples.bzl", "ALL_TARGET_TRIPLES", "SUPPORTED_EXEC_TRIPLES
+ load("//rs/private:bpf_linker_repository.bzl", "bpf_linker_binary_name", "bpf_linker_repository_name")
+ load("//rs/toolchains:toolchain_utils.bzl", "rust_channel", "sanitize_triple", "sanitize_version")
  
 +_DEFAULT_RUSTC_FLAGS = {
 +    triple: ["-Cforce-unwind-tables=no"]
@@ -14,7 +15,8 @@ Upstream: hermeticbuild/rules_rs#437
  def _rustc_flags_to_select(rustc_flags_by_triple):
      return select(
          {"@rules_rs//rs/platforms/config:" + triple: flags for triple, flags in rustc_flags_by_triple.items()} |
-@@ -248,7 +254,7 @@
+@@ -243,8 +249,8 @@ def declare_rustc_toolchains(
+                 "//conditions:default": [],
              }),
              default_edition = edition,
 -            extra_exec_rustc_flags = _rustc_flags_to_select(extra_exec_rustc_flags),

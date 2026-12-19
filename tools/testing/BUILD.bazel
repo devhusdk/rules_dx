@@ -560,6 +560,7 @@ action_replay_test(
 
 action_replay_test(
     name = "rust_action_replay_test",
+    shard_count = 4,
     targets = [
         "//core/quality/tools/xml:quality_xml",
         "//rust/tests/fixtures/hello",
@@ -580,6 +581,7 @@ action_replay_test(
 
 action_replay_test(
     name = "kotlin_action_replay_test",
+    shard_count = 4,
     targets = ["//kotlin/tests/fixtures/hello"],
     tools = [
         "@rules_kotlin//src/main/kotlin:build",
@@ -600,6 +602,7 @@ action_replay_test(
 
 action_replay_test(
     name = "haskell_action_replay_test",
+    shard_count = 4,
     targets = ["//haskell/tests/fixtures/runtime:probe_bin"],
     tools = [
         "@rules_haskell//haskell:cc_wrapper-python",

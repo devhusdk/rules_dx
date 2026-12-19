@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using BenchmarkDotNet.Configs;
+using BenchmarkDotNet.Environments;
 using BenchmarkDotNet.Exporters.Json;
 using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Running;
@@ -22,8 +23,28 @@ namespace DxBench
                 .AddExporter(JsonExporter.Full)
                 .WithOption(ConfigOptions.DisableOptimizationsValidator, true)
                 .WithArtifactsPath(artifacts);
+            DetectCpu();
             BenchmarkSwitcher.FromAssembly(typeof(BenchMain).Assembly).Run(args.Length == 0 ? new[] { "--filter", "*" } : args, config);
             return Convert(Path.Combine(artifacts, "results"), Path.Combine(outDir, "dx-bench.json"));
+        }
+
+        // Why: BenchmarkDotNet asks Windows PowerShell for the CPU name, and PowerShell first reads every
+        // module on PSModulePath, which takes 20 s on a GitHub runner. The query needs only CimCmdlets.
+        private static void DetectCpu()
+        {
+            if (!OperatingSystem.IsWindows())
+                return;
+            const string variable = "PSModulePath";
+            var modulePath = Environment.GetEnvironmentVariable(variable);
+            Environment.SetEnvironmentVariable(variable, Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "Modules", "CimCmdlets"));
+            try
+            {
+                _ = HostEnvironmentInfo.GetCurrent().Cpu.Value;
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(variable, modulePath);
+            }
         }
 
         private static int Convert(string resultsDir, string output)

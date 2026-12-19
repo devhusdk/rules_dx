@@ -795,44 +795,74 @@ fn add_never_leases_a_slot_that_failed_to_delete() {
     assert!(pool.record(slot.slot).is_none());
 }
 
-#[test]
-fn every_slot_deletion_keeps_a_slot_in_use_or_dirty() {
-    let cases = [
-        (Blocker::Occupied, "in use"),
-        (Blocker::Doubtful, "in use"),
-        (Blocker::Blind, "in use"),
-        (Blocker::Dirty, "dirty"),
-        (Blocker::Ignored, "ignored files"),
-        (Blocker::NoGit, "no checkout"),
-        (Blocker::Operation, "operation in progress"),
-        (Blocker::Unpushed, "unpushed"),
-    ];
-    for (blocker, reason) in cases {
-        for via_add in [false, true] {
-            let fixture = Fixture::new();
-            let pool = fixture.pool();
-            let host = FakeHost::new();
-            let (first, kept) = stale_pair(&pool, &host);
-            let slot = pool.slot_of(&kept).expect("slot");
-            block(&host, &kept, blocker);
-            if via_add {
-                let again =
-                    ops::add(&pool, &host, &who("s1", 10), &existing("feature/a")).expect("a");
-                assert_eq!(again.path, first, "{blocker:?}");
-            } else {
-                let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
-                let skipped: Vec<(u32, &str)> = pruned
-                    .skipped_slots
-                    .iter()
-                    .filter(|skipped| skipped.slot == slot)
-                    .map(|skipped| (skipped.slot, skipped.reason))
-                    .collect();
-                assert_eq!(skipped, vec![(slot, reason)], "{blocker:?}");
-            }
-            assert!(kept.exists(), "{blocker:?} via add {via_add}");
-            assert!(pool.record(slot).is_some(), "{blocker:?} via add {via_add}");
-        }
+const IN_USE: [(Blocker, &str); 3] = [
+    (Blocker::Occupied, "in use"),
+    (Blocker::Doubtful, "in use"),
+    (Blocker::Blind, "in use"),
+];
+
+const WITH_WORK: [(Blocker, &str); 5] = [
+    (Blocker::Dirty, "dirty"),
+    (Blocker::Ignored, "ignored files"),
+    (Blocker::NoGit, "no checkout"),
+    (Blocker::Operation, "operation in progress"),
+    (Blocker::Unpushed, "unpushed"),
+];
+
+fn assert_prune_keeps(cases: &[(Blocker, &str)]) {
+    for &(blocker, reason) in cases {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let (_first, kept) = stale_pair(&pool, &host);
+        let slot = pool.slot_of(&kept).expect("slot");
+        block(&host, &kept, blocker);
+        let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+        let skipped: Vec<(u32, &str)> = pruned
+            .skipped_slots
+            .iter()
+            .filter(|skipped| skipped.slot == slot)
+            .map(|skipped| (skipped.slot, skipped.reason))
+            .collect();
+        assert_eq!(skipped, vec![(slot, reason)], "{blocker:?}");
+        assert!(kept.exists(), "{blocker:?}");
+        assert!(pool.record(slot).is_some(), "{blocker:?}");
     }
+}
+
+fn assert_add_keeps(cases: &[(Blocker, &str)]) {
+    for &(blocker, _reason) in cases {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let (first, kept) = stale_pair(&pool, &host);
+        let slot = pool.slot_of(&kept).expect("slot");
+        block(&host, &kept, blocker);
+        let again = ops::add(&pool, &host, &who("s1", 10), &existing("feature/a")).expect("a");
+        assert_eq!(again.path, first, "{blocker:?}");
+        assert!(kept.exists(), "{blocker:?}");
+        assert!(pool.record(slot).is_some(), "{blocker:?}");
+    }
+}
+
+#[test]
+fn prune_keeps_a_slot_in_use() {
+    assert_prune_keeps(&IN_USE);
+}
+
+#[test]
+fn prune_keeps_a_slot_with_work_in_it() {
+    assert_prune_keeps(&WITH_WORK);
+}
+
+#[test]
+fn add_keeps_a_slot_in_use() {
+    assert_add_keeps(&IN_USE);
+}
+
+#[test]
+fn add_keeps_a_slot_with_work_in_it() {
+    assert_add_keeps(&WITH_WORK);
 }
 
 #[test]
@@ -901,8 +931,7 @@ fn the_generated_preset_does_not_keep_a_slot() {
     assert!(!released.already_free);
 }
 
-#[test]
-fn reuse_keeps_user_data_under_dx_local_and_edited_include_copies() {
+fn assert_reuse_keeps(cases: [Leftover; 3]) {
     let fixture = Fixture::new();
     include_user_bazelrc(&fixture);
     ignore_dx_local(&fixture);
@@ -915,17 +944,6 @@ fn reuse_keeps_user_data_under_dx_local_and_edited_include_copies() {
         fs::create_dir_all(file.parent().expect("parent")).expect("local");
         fs::write(file, "x").expect("entry");
     };
-    let cases = [
-        Leftover::Local(state::FUZZ),
-        Leftover::Local("fuzz/notes"),
-        Leftover::Local("advisory/2026-01-01/osv.json"),
-        Leftover::Local(state::REMOTE_CACHE_RC),
-        Leftover::Local(state::LAUNCHER),
-        Leftover::Local(state::TIMINGS),
-        Leftover::Copy("common --config=mine\n"),
-        Leftover::Copy(MAIN_BAZELRC),
-        Leftover::MainCopyGone,
-    ];
     for (index, leftover) in cases.into_iter().enumerate() {
         fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
         let first = ops::add(&pool, &host, &me, &create(&format!("case-{index}/a"))).expect("a");
@@ -960,6 +978,33 @@ fn reuse_keeps_user_data_under_dx_local_and_edited_include_copies() {
         );
         assert!(first.path.join("user.bazelrc").exists(), "case {index}");
     }
+}
+
+#[test]
+fn reuse_keeps_user_data_under_dx_local() {
+    assert_reuse_keeps([
+        Leftover::Local(state::FUZZ),
+        Leftover::Local("fuzz/notes"),
+        Leftover::Local("advisory/2026-01-01/osv.json"),
+    ]);
+}
+
+#[test]
+fn reuse_keeps_local_settings_and_timings() {
+    assert_reuse_keeps([
+        Leftover::Local(state::REMOTE_CACHE_RC),
+        Leftover::Local(state::LAUNCHER),
+        Leftover::Local(state::TIMINGS),
+    ]);
+}
+
+#[test]
+fn reuse_keeps_edited_include_copies() {
+    assert_reuse_keeps([
+        Leftover::Copy("common --config=mine\n"),
+        Leftover::Copy(MAIN_BAZELRC),
+        Leftover::MainCopyGone,
+    ]);
 }
 
 #[test]

@@ -15,6 +15,8 @@ mod tests {
 
     type Replayed = Result<Vec<(String, Vec<u8>)>, String>;
 
+    const PARTS: usize = 4;
+
     fn text(value: &Value) -> String {
         value.as_str().unwrap_or_default().to_owned()
     }
@@ -128,15 +130,15 @@ mod tests {
     }
 
     #[cfg(windows)]
-    fn short_base(scratch: &Path) -> Base {
+    fn short_base(scratch: &Path, part: usize) -> Base {
         let volume = scratch.ancestors().last().unwrap_or(scratch);
-        let base = volume.join(format!("dxr{}", std::process::id()));
+        let base = volume.join(format!("dxr{}p{part}", std::process::id()));
         fs::create_dir_all(&base).unwrap_or_else(|err| panic!("create {}: {err}", base.display()));
         Base(base)
     }
 
     #[cfg(not(windows))]
-    fn short_base(scratch: &Path) -> Base {
+    fn short_base(scratch: &Path, _part: usize) -> Base {
         Base(scratch.to_path_buf())
     }
 
@@ -226,14 +228,26 @@ mod tests {
         }
     }
 
-    #[test]
-    fn replayed_actions_write_the_same_bytes() {
+    fn part_of(manifest: &Value, key: &str, part: usize) -> Vec<Value> {
+        list(&manifest[key])
+            .iter()
+            .skip(part)
+            .step_by(PARTS)
+            .cloned()
+            .collect()
+    }
+
+    fn replay_part(part: usize) {
         let key = dx_testing::rlocation_key(&env::var("DX_REPLAY_MANIFEST").unwrap());
         let manifest: Value =
             serde_json::from_slice(&fs::read(dx_testing::rlocation(&key).unwrap()).unwrap())
                 .unwrap();
-        let skipped = list(&manifest["skipped"]);
-        for item in skipped {
+        assert!(
+            !list(&manifest["actions"]).is_empty(),
+            "the manifest holds no action to replay"
+        );
+        let skipped = part_of(&manifest, "skipped", part);
+        for item in &skipped {
             writeln!(
                 io::stdout(),
                 "not replayed: {} {} {}: {}",
@@ -245,9 +259,9 @@ mod tests {
             .unwrap();
         }
         let replay_scratch = dx_test_scratch::tempdir("replay");
-        let base = short_base(replay_scratch.path());
+        let base = short_base(replay_scratch.path(), part);
         let scratch = base.0.as_path();
-        let actions = list(&manifest["actions"]);
+        let actions = part_of(&manifest, "actions", part);
         let jobs = actions.len() * 2;
         let next = AtomicUsize::new(0);
         let results: Mutex<Vec<Option<Replayed>>> =
@@ -289,7 +303,8 @@ mod tests {
                         }
                         problems.push(format!("{name}: {path} differs between the roots"));
                         if let Some(dir) = &kept {
-                            keep_pair(&dir.join(index.to_string()), path, first, second);
+                            let number = index * PARTS + part;
+                            keep_pair(&dir.join(number.to_string()), path, first, second);
                         }
                     }
                 }
@@ -303,10 +318,26 @@ mod tests {
             skipped.len()
         )
         .unwrap();
-        assert!(
-            !actions.is_empty(),
-            "the manifest holds no action to replay"
-        );
         assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
+    #[test]
+    fn the_first_part_writes_the_same_bytes_in_both_roots() {
+        replay_part(0);
+    }
+
+    #[test]
+    fn the_second_part_writes_the_same_bytes_in_both_roots() {
+        replay_part(1);
+    }
+
+    #[test]
+    fn the_third_part_writes_the_same_bytes_in_both_roots() {
+        replay_part(2);
+    }
+
+    #[test]
+    fn the_fourth_part_writes_the_same_bytes_in_both_roots() {
+        replay_part(3);
     }
 }

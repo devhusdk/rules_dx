@@ -1,103 +1,19 @@
-using module Runfiles
-
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 
-$runfiles = [Runfiles]::Create()
-$failures = [System.Collections.Generic.List[string]]::new()
-$codeSigning = '1.3.6.1.5.5.7.3.3'
-
-function Find-Runfile {
-    param([string]$Paths, [string]$Suffix)
-    foreach ($path in ($Paths -split ' ')) {
-        if ($path.EndsWith($Suffix)) {
-            return $runfiles.Rlocation($path)
-        }
-    }
-    throw "no $Suffix among $Paths"
-}
-
-function Assert-That {
-    param([bool]$Condition, [string]$What)
-    if (-not $Condition) {
-        $failures.Add($What)
-    }
-}
-
-function Assert-Equal {
-    param($Expected, $Actual, [string]$What)
-    if ("$Expected" -cne "$Actual") {
-        $failures.Add("${What}: expected '$Expected', got '$Actual'")
-    }
-}
+Import-Module (Join-Path $PSScriptRoot 'SignTesting.psm1')
 
 function Get-Sha {
     param([byte[]]$Bytes)
     return [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($Bytes)).ToLowerInvariant()
 }
 
-function Build-TestCertificate {
-    param([string]$Subject, [string]$Path, [string]$Usage = $codeSigning, [int]$FromDays = -1, [int]$ToDays = 1)
-    $rsa = [System.Security.Cryptography.RSA]::Create(2048)
-    $request = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
-        $Subject, $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
-    $usages = [System.Security.Cryptography.OidCollection]::new()
-    $usages.Add([System.Security.Cryptography.Oid]::new($Usage)) | Out-Null
-    $request.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($usages, $false))
-    $request.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new(
-            [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature, $true))
-    $request.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false, $false, 0, $true))
-    $now = [System.DateTimeOffset]::UtcNow
-    $certificate = $request.CreateSelfSigned($now.AddDays($FromDays), $now.AddDays($ToDays))
-    [System.IO.File]::WriteAllBytes($Path, $certificate.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $env:DX_MSIX_PFX_PASSWORD))
-    return $certificate
-}
-
-function Invoke-Sign {
-    param([string[]]$Arguments, [string]$Package = $env:DX_MSIX_PACKAGE, [hashtable]$Environment = @{})
-    $start = [System.Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
-    foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $sign)) {
-        $start.ArgumentList.Add($argument)
-    }
-    $start.Environment['DX_MSIX_PACKAGE'] = $Package
-    foreach ($name in $Environment.Keys) {
-        $start.Environment[$name] = $Environment[$name]
-    }
-    foreach ($argument in $Arguments) {
-        $start.ArgumentList.Add($argument)
-    }
-    $start.RedirectStandardOutput = $true
-    $start.RedirectStandardError = $true
-    $process = [System.Diagnostics.Process]::Start($start)
-    $errors = $process.StandardError.ReadToEndAsync()
-    $output = $process.StandardOutput.ReadToEnd()
-    $process.WaitForExit()
-    return [pscustomobject]@{ Exit = $process.ExitCode; Output = $output; Stderr = $errors.Result }
-}
-
-function Get-StoreCertificate {
-    param([string]$Thumbprint)
-    $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
-    $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadOnly)
-    try {
-        return , @($store.Certificates | Where-Object { $_.Thumbprint -ceq $Thumbprint })
-    }
-    finally {
-        $store.Close()
-    }
-}
-
-function Test-NoStoreCert {
-    param([string]$Thumbprint, [string]$Label)
-    Assert-Equal -Expected 0 -Actual (Get-StoreCertificate -Thumbprint $Thumbprint).Count -What "$Label left the certificate in CurrentUser\My"
-}
-
 function Test-KeyGone {
     param([string]$KeyLine, [string]$Label)
     $parts = $KeyLine.Substring(4).Split('|')
     if ($parts.Count -lt 3) {
-        $failures.Add("$Label has no key line: $KeyLine")
+        Add-Failure -What "$Label has no key line: $KeyLine"
         return
     }
     $exists = $false
@@ -238,7 +154,7 @@ function Test-SignedPackage {
         $cms.CheckSignature($true)
     }
     catch {
-        $failures.Add("$Label CMS signature does not verify: $($_.Exception.Message)")
+        Add-Failure -What "$Label CMS signature does not verify: $($_.Exception.Message)"
     }
     Assert-Equal -Expected '1.3.6.1.4.1.311.2.1.4' -Actual $cms.ContentInfo.ContentType.Value -What "$Label signed content type"
     Assert-Equal -Expected 1 -Actual $cms.SignerInfos.Count -What "$Label signer count"
@@ -277,69 +193,6 @@ function Test-SignedPackage {
     Assert-That -Condition ((Get-Sha -Bytes $tampered[0..($signatureOffset - 1)]) -ne $digests['AXPC']) -What "$Label AXPC ignores a changed byte"
 }
 
-function Open-TimestampServer {
-    param([int]$Status)
-    $http = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
-    $http.Start()
-    $port = $http.LocalEndpoint.Port
-    $code = $Status
-    $job = Start-ThreadJob -ScriptBlock {
-        $listener = $using:http
-        $statusCode = $using:code
-        $served = 0
-        while ($true) {
-            try {
-                $client = $listener.AcceptTcpClient()
-            }
-            catch {
-                break
-            }
-            $served++
-            try {
-                $stream = $client.GetStream()
-                $stream.ReadTimeout = 5000
-                $request = ''
-                $buffer = New-Object byte[] 4096
-                while (-not $request.Contains("`r`n`r`n")) {
-                    $read = $stream.Read($buffer, 0, $buffer.Length)
-                    if ($read -le 0) { break }
-                    $request += [System.Text.Encoding]::ASCII.GetString($buffer, 0, $read)
-                }
-                $reply = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $statusCode Dx`r`nContent-Length: 0`r`nConnection: close`r`n`r`n")
-                $stream.Write($reply, 0, $reply.Length)
-                $stream.Flush()
-            }
-            catch {
-                Write-Verbose "connection failed: $($_.Exception.Message)"
-            }
-            finally {
-                $client.Close()
-            }
-        }
-        $served
-    }
-    return [pscustomobject]@{ Http = $http; Job = $job; Url = "http://127.0.0.1:$port/" }
-}
-
-function Close-TimestampServer {
-    param($Server)
-    $Server.Http.Stop()
-    $null = Wait-Job -Job $Server.Job
-    $served = Receive-Job -Job $Server.Job
-    Remove-Job -Job $Server.Job
-    return [int]($served | Select-Object -Last 1)
-}
-
-function Assert-Refused {
-    param([string]$Label, $Result, [int]$Exit, [string]$Message, [string]$Out)
-    Assert-Equal -Expected $Exit -Actual $Result.Exit -What "$Label exit ($($Result.Stderr))"
-    Assert-That -Condition ($Result.Stderr.Contains($Message)) -What "$Label stderr: $($Result.Stderr)"
-    Assert-Equal -Expected '' -Actual $Result.Output.Trim() -What "$Label stdout"
-    Assert-That -Condition (-not (Test-Path -LiteralPath $Out)) -What "$Label left $Out"
-}
-
-$sign = $runfiles.Rlocation($env:DX_MSIX_SIGN)
-if (-not $sign.EndsWith('.ps1')) { throw "DX_MSIX_SIGN is not a .ps1: $sign" }
 $package = Find-Runfile -Paths $env:DX_MSIX_PACKAGE -Suffix '.msix'
 $identity = Get-Content -LiteralPath (Find-Runfile -Paths $env:DX_MSIX_PACKAGE -Suffix '.msix.identity.json') -Raw | ConvertFrom-Json -AsHashtable
 $unsigned = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -458,67 +311,10 @@ Test-NoStoreCert -Thumbprint $certificate.Thumbprint -Label 'arm64 sign'
 Assert-Equal -Expected $unsigned -Actual (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant() -What 'unsigned package changed on disk'
 Assert-Equal -Expected $unsigned -Actual $identity.package_sha256 -What 'unsigned package differs from its identity'
 
-$rejected = Join-Path $work 'rejected.msix'
-$wrong = Join-Path $work 'wrong.pfx'
-Build-TestCertificate -Subject 'CN=SomeoneElse' -Path $wrong | Out-Null
-Assert-Refused -Label 'publisher mismatch' -Result (Invoke-Sign -Arguments @('-Pfx', $wrong, '-Out', $rejected)) -Exit 3 -Message "certificate subject CN=SomeoneElse does not match the package publisher $($identity.publisher)" -Out $rejected
-
 $unspaced = Join-Path $work 'unspaced.pfx'
 Build-TestCertificate -Subject ($identity.publisher -replace ', ', ',') -Path $unspaced | Out-Null
 $unspacedOut = Join-Path $work 'unspaced.msix'
 $result = Invoke-Sign -Arguments @('-Pfx', $unspaced, '-Out', $unspacedOut)
 Assert-Equal -Expected 0 -Actual $result.Exit -What "publisher without spaces exit ($($result.Stderr))"
 
-$expired = Join-Path $work 'expired.pfx'
-Build-TestCertificate -Subject $identity.publisher -Path $expired -Usage $codeSigning -FromDays -3 -ToDays -2 | Out-Null
-Assert-Refused -Label 'expired certificate' -Result (Invoke-Sign -Arguments @('-Pfx', $expired, '-Out', $rejected)) -Exit 3 -Message "certificate $expired is valid only from" -Out $rejected
-$future = Join-Path $work 'future.pfx'
-Build-TestCertificate -Subject $identity.publisher -Path $future -Usage $codeSigning -FromDays 2 -ToDays 3 | Out-Null
-Assert-Refused -Label 'not yet valid certificate' -Result (Invoke-Sign -Arguments @('-Pfx', $future, '-Out', $rejected)) -Exit 3 -Message "certificate $future is valid only from" -Out $rejected
-
-$env:DX_MSIX_PFX_PASSWORD = 'not-the-password'
-Assert-Refused -Label 'wrong password' -Result (Invoke-Sign -Arguments @('-Pfx', $good, '-Out', $rejected)) -Exit 3 -Message "msix_sign: cannot open certificate $good" -Out $rejected
-Test-NoStoreCert -Thumbprint $certificate.Thumbprint -Label 'wrong password'
-$env:DX_MSIX_PFX_PASSWORD = 'dx-test-only'
-
-$public = Join-Path $work 'public.cer'
-[System.IO.File]::WriteAllBytes($public, $certificate.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
-Assert-Refused -Label 'public certificate' -Result (Invoke-Sign -Arguments @('-Pfx', $public, '-Out', $rejected)) -Exit 3 -Message "certificate $public has no private key" -Out $rejected
-
-$server = Join-Path $work 'server.pfx'
-Build-TestCertificate -Subject $identity.publisher -Path $server -Usage '1.3.6.1.5.5.7.3.1' | Out-Null
-Assert-Refused -Label 'server certificate' -Result (Invoke-Sign -Arguments @('-Pfx', $server, '-Out', $rejected)) -Exit 1 -Message 'msix_sign: signtool failed with exit code 1' -Out $rejected
-
-$kept = Join-Path $work 'kept.msix'
-[System.IO.File]::WriteAllText($kept, 'existing')
-$result = Invoke-Sign -Arguments @('-Pfx', $server, '-Out', $kept)
-Assert-Equal -Expected 1 -Actual $result.Exit -What "failed sign over an existing file exit ($($result.Stderr))"
-Assert-Equal -Expected 'existing' -Actual ([System.IO.File]::ReadAllText($kept)) -What 'failed sign changed the existing output'
-Assert-Equal -Expected 0 -Actual @(Get-ChildItem -LiteralPath $work -Filter 'kept.*.signing.msix').Count -What 'failed sign left a staging file'
-
-foreach ($case in @(@{ Label = 'rejected timestamp'; Status = 500 }, @{ Label = 'invalid timestamp response'; Status = 200 })) {
-    $timestamp = Open-TimestampServer -Status $case.Status
-    $result = Invoke-Sign -Arguments @('-Pfx', $good, '-Out', $rejected, '-Timestamp', $timestamp.Url)
-    $served = Close-TimestampServer -Server $timestamp
-    Assert-Refused -Label $case.Label -Result $result -Exit 4 -Message "msix_sign: timestamp server $($timestamp.Url) rejected the request, sent an invalid response, or could not be reached" -Out $rejected
-    Assert-That -Condition ($served -ge 1) -What "$($case.Label): the server got no request"
-}
-
-$closedUrl = 'http://127.0.0.1:1/'
-Assert-Refused -Label 'unreachable timestamp' -Result (Invoke-Sign -Arguments @('-Pfx', $good, '-Out', $rejected, '-Timestamp', $closedUrl)) -Exit 4 -Message "timestamp server $closedUrl rejected" -Out $rejected
-$timestamp = Open-TimestampServer -Status 200
-$result = Invoke-Sign -Arguments @('-Pfx', $server, '-Out', $rejected, '-Timestamp', $timestamp.Url)
-$served = Close-TimestampServer -Server $timestamp
-Assert-Refused -Label 'server certificate with timestamp' -Result $result -Exit 1 -Message 'msix_sign: signtool failed with exit code 1' -Out $rejected
-Assert-Equal -Expected 0 -Actual $served -What 'server certificate with timestamp: the server got a request'
-Assert-Refused -Label 'timestamp scheme' -Result (Invoke-Sign -Arguments @('-Pfx', $good, '-Out', $rejected, '-Timestamp', 'ftp://127.0.0.1/')) -Exit 2 -Message '-Timestamp ftp://127.0.0.1/ is not an http or https URL' -Out $rejected
-
-Assert-Refused -Label 'missing certificate' -Result (Invoke-Sign -Arguments @('-Out', $rejected)) -Exit 2 -Message 'msix_sign: pass -Pfx' -Out $rejected
-Assert-Refused -Label 'missing output' -Result (Invoke-Sign -Arguments @('-Pfx', $good)) -Exit 2 -Message 'msix_sign: pass -Out' -Out $rejected
-Assert-Refused -Label 'absent certificate' -Result (Invoke-Sign -Arguments @('-Pfx', (Join-Path $work 'absent.pfx'), '-Out', $rejected)) -Exit 2 -Message 'does not exist' -Out $rejected
-
-if ($failures.Count -gt 0) {
-    $failures | ForEach-Object { [Console]::Error.WriteLine("FAIL: $_") }
-    [Environment]::Exit(1)
-}
-Write-Output 'sign_test: all checks passed'
+Complete-SignTest -Name 'sign_test'

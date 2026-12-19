@@ -486,48 +486,61 @@ fn prune_apply_still_removes_other_bases_of_an_external_worktree_with_a_stuck_ba
     assert!(!freed.exists(), "the other base is still removed");
 }
 
+fn assert_prune_keeps(blocker: Blocker, reason: &str) {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    outlive_grace(&host);
+    let hand = upstream_deleted_checkout(&fixture);
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+    assert_eq!(plan.externals.len(), 1, "{blocker:?}");
+    block(&host, &hand, blocker);
+    let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
+        .expect("apply")
+        .kept;
+    let reasons: Vec<(&Path, &str)> = kept
+        .iter()
+        .map(|item| (item.path.as_path(), item.reason))
+        .collect();
+    assert_eq!(reasons, vec![(hand.as_path(), reason)], "{blocker:?}");
+    assert!(hand.join("t.txt").exists(), "{blocker:?}");
+}
+
+fn assert_release_keeps(blocker: Blocker, force: bool, code: &str) {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    outlive_grace(&host);
+    let hand = upstream_deleted_checkout(&fixture);
+    block(&host, &hand, blocker);
+    let refused = ops::release(&pool, &host, &who("s1", 10), &hand, force).expect_err("kept");
+    assert_eq!(refused.code, code, "{blocker:?}");
+    assert!(hand.join("t.txt").exists(), "{blocker:?}");
+}
+
 #[test]
-fn every_external_teardown_keeps_a_worktree_with_work_in_it() {
-    let cases = [
-        (Blocker::Dirty, "dirty", "dirty_slot"),
-        (Blocker::Ignored, "ignored files", "ignored_files"),
-        (Blocker::NoGit, "no checkout", "not_a_checkout"),
-        (
-            Blocker::Operation,
-            "operation in progress",
-            "operation_in_progress",
-        ),
-        (Blocker::Unpushed, "unpushed", "unpushed_commits"),
-    ];
-    for (blocker, reason, code) in cases {
-        for via_release in [false, true] {
-            let fixture = Fixture::new();
-            let pool = fixture.pool();
-            let host = FakeHost::new();
-            outlive_grace(&host);
-            let hand = upstream_deleted_checkout(&fixture);
-            let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
-            assert_eq!(plan.externals.len(), 1, "{blocker:?}");
-            block(&host, &hand, blocker);
-            if via_release {
-                let refused =
-                    ops::release(&pool, &host, &who("s1", 10), &hand, false).expect_err("kept");
-                assert_eq!(refused.code, code, "{blocker:?}");
-            } else {
-                let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
-                    .expect("apply")
-                    .kept;
-                let reasons: Vec<(&Path, &str)> = kept
-                    .iter()
-                    .map(|item| (item.path.as_path(), item.reason))
-                    .collect();
-                assert_eq!(reasons, vec![(hand.as_path(), reason)], "{blocker:?}");
-            }
-            assert!(
-                hand.join("t.txt").exists(),
-                "{blocker:?} via release {via_release}"
-            );
-        }
+fn prune_keeps_an_external_worktree_with_work_in_it() {
+    for (blocker, reason) in [
+        (Blocker::Dirty, "dirty"),
+        (Blocker::Ignored, "ignored files"),
+        (Blocker::NoGit, "no checkout"),
+        (Blocker::Operation, "operation in progress"),
+        (Blocker::Unpushed, "unpushed"),
+    ] {
+        assert_prune_keeps(blocker, reason);
+    }
+}
+
+#[test]
+fn release_keeps_an_external_worktree_with_work_in_it() {
+    for (blocker, code) in [
+        (Blocker::Dirty, "dirty_slot"),
+        (Blocker::Ignored, "ignored_files"),
+        (Blocker::NoGit, "not_a_checkout"),
+        (Blocker::Operation, "operation_in_progress"),
+        (Blocker::Unpushed, "unpushed_commits"),
+    ] {
+        assert_release_keeps(blocker, false, code);
     }
 }
 
@@ -598,35 +611,15 @@ fn prune_keeps_an_external_worktree_that_turns_dirty_while_its_server_stops() {
 }
 
 #[test]
-fn every_external_teardown_keeps_a_worktree_in_use_or_in_doubt() {
+fn prune_keeps_an_external_worktree_in_use_or_in_doubt() {
     for blocker in [Blocker::Occupied, Blocker::Doubtful, Blocker::Blind] {
-        for via_release in [false, true] {
-            let fixture = Fixture::new();
-            let pool = fixture.pool();
-            let host = FakeHost::new();
-            outlive_grace(&host);
-            let hand = upstream_deleted_checkout(&fixture);
-            let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
-            assert_eq!(plan.externals.len(), 1, "{blocker:?}");
-            block(&host, &hand, blocker);
-            if via_release {
-                let refused =
-                    ops::release(&pool, &host, &who("s1", 10), &hand, true).expect_err("in use");
-                assert_eq!(refused.code, "busy", "{blocker:?}");
-            } else {
-                let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
-                    .expect("apply")
-                    .kept;
-                let reasons: Vec<(&Path, &str)> = kept
-                    .iter()
-                    .map(|item| (item.path.as_path(), item.reason))
-                    .collect();
-                assert_eq!(reasons, vec![(hand.as_path(), "in use")], "{blocker:?}");
-            }
-            assert!(
-                hand.join("t.txt").exists(),
-                "{blocker:?} via release {via_release}"
-            );
-        }
+        assert_prune_keeps(blocker, "in use");
+    }
+}
+
+#[test]
+fn release_keeps_an_external_worktree_in_use_or_in_doubt() {
+    for blocker in [Blocker::Occupied, Blocker::Doubtful, Blocker::Blind] {
+        assert_release_keeps(blocker, true, "busy");
     }
 }

@@ -4,7 +4,7 @@ load("//msix:defs.bzl", "msix_package", "msix_sign")
 load("//msix/private:defs.bzl", "WINDOWS_ONLY")
 load("//msix/private:repos.bzl", "UNACCEPTED")
 load("//msix/private:toolchain.bzl", "msix_toolchain")
-load("//powershell:defs.bzl", "powershell_test")
+load("//powershell:defs.bzl", "powershell_library", "powershell_test")
 load("//tools/testing:stub_target.bzl", "stub_target")
 load(":cell_tests.bzl", "arch_on_arm64_test", "arch_on_x64_test", "arm64_action_test", "attribute_failure_test", "data_paths_test", "gate_probe", "no_windows_exec_test", "sign_build_test", "sign_env_test", "tools_resolved_test", "unaccepted_license_test", "unsupported_cell_test", "x64_action_test")
 load(":toolchain_tests.bzl", "msix_metadata_tests")
@@ -12,6 +12,7 @@ load(":transition.bzl", "msix_variant")
 
 # gazelle:exclude argv_signtool.c
 # gazelle:exclude fake_makeappx.c
+# gazelle:resolve powershell Runfiles @rules_powershell//powershell/runfiles
 
 _WINDOWS = ["@platforms//os:windows"]
 
@@ -534,6 +535,48 @@ powershell_test(
     deps = ["@rules_powershell//powershell/runfiles"],
 )
 
+powershell_library(
+    name = "sign_testing",
+    testonly = True,
+    srcs = ["SignTesting.psm1"],
+    visibility = ["//visibility:private"],
+    deps = ["@rules_powershell//powershell/runfiles"],
+)
+
+powershell_test(
+    name = "sign_options_test",
+    srcs = ["sign_options_test.ps1"],
+    data = [
+        "//msix/private:sign.ps1",
+        "//msix/private:signtool",
+        "//msix/tests/fixtures/msix_app/app",
+    ],
+    env = {
+        "DX_MSIX_PACKAGE": "$(rlocationpaths //msix/tests/fixtures/msix_app/app)",
+        "DX_MSIX_SIGN": "$(rlocationpath //msix/private:sign.ps1)",
+        "DX_MSIX_SIGNTOOL": "$(rlocationpaths //msix/private:signtool)",
+    },
+    target_compatible_with = _WINDOWS,
+    deps = [":sign_testing"],
+)
+
+powershell_test(
+    name = "sign_refusal_test",
+    srcs = ["sign_refusal_test.ps1"],
+    data = [
+        "//msix/private:sign.ps1",
+        "//msix/private:signtool",
+        "//msix/tests/fixtures/msix_app/app",
+    ],
+    env = {
+        "DX_MSIX_PACKAGE": "$(rlocationpaths //msix/tests/fixtures/msix_app/app)",
+        "DX_MSIX_SIGN": "$(rlocationpath //msix/private:sign.ps1)",
+        "DX_MSIX_SIGNTOOL": "$(rlocationpaths //msix/private:signtool)",
+    },
+    target_compatible_with = _WINDOWS,
+    deps = [":sign_testing"],
+)
+
 powershell_test(
     name = "sign_test",
     srcs = ["sign_test.ps1"],
@@ -553,7 +596,7 @@ powershell_test(
         "DX_MSIX_SIGNTOOL": "$(rlocationpaths //msix/private:signtool)",
     },
     target_compatible_with = _WINDOWS,
-    deps = ["@rules_powershell//powershell/runfiles"],
+    deps = [":sign_testing"],
 )
 
 sign_env_test(

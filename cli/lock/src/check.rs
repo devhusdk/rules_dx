@@ -15,7 +15,7 @@ const USAGE: &str = "\
 --ecosystem <name>  the lock registry ecosystem of the set
 --stamp <path>      the file written when the lock is current
 --lock <path>       the lock; absent means stale
-<input>...          the manifest, state and source files the lock records";
+<input>...          the manifest, state, source and toolchain files the lock records";
 
 #[must_use]
 #[inline]
@@ -223,6 +223,25 @@ mod tests {
             Ok(false)
         );
         assert_eq!(fresh("composer", Some(b"not json"), &[manifest]), Ok(false));
+    }
+
+    #[test]
+    fn a_cabal_lock_is_stale_once_the_ghc_version_moves() {
+        let set = tempfile::tempdir().expect("tempdir");
+        let toolchain = tempfile::tempdir().expect("tempdir");
+        let project = write(set.path(), "cabal.project", b"packages: .\n");
+        let ghc = write(toolchain.path(), "ghc_version", b"9.10.3\n");
+        let lock = json_lock(
+            "cabal",
+            &[
+                ("cabal.project", b"packages: .\n"),
+                ("ghc_version", b"9.10.3\n"),
+            ],
+        );
+        let inputs = [project, ghc];
+        assert_eq!(fresh("cabal", Some(&lock), &inputs), Ok(true));
+        let _bumped = write(toolchain.path(), "ghc_version", b"9.12.5\n");
+        assert_eq!(fresh("cabal", Some(&lock), &inputs), Ok(false));
     }
 
     #[test]

@@ -391,6 +391,11 @@ pub trait Resolver {
     fn sources(&self) -> Vec<String> {
         Vec::new()
     }
+
+    #[inline]
+    fn toolchain_inputs(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 pub trait Download {
@@ -468,9 +473,17 @@ impl Inputs {
         self.manifest.iter().chain(&self.sources).chain(&self.state)
     }
 
-    fn digests(&self, dir: &Path) -> Result<BTreeMap<String, String>, Error> {
+    fn digests(
+        &self,
+        dir: &Path,
+        toolchain: &[PathBuf],
+    ) -> Result<BTreeMap<String, String>, Error> {
         let names: BTreeSet<&String> = self.copied().collect();
-        let paths: Vec<PathBuf> = names.into_iter().map(|name| dir.join(name)).collect();
+        let paths: Vec<PathBuf> = names
+            .into_iter()
+            .map(|name| dir.join(name))
+            .chain(toolchain.iter().cloned())
+            .collect();
         check::digests(&paths)
     }
     fn of(spec: &Spec, sources: &[String], dir: &Path) -> Result<Self, Error> {
@@ -714,15 +727,18 @@ pub fn run(
     let dir = &args.dir;
     let lock_path = dir.join(spec.lock_name());
     let inputs = Inputs::of(spec, &resolver.sources(), dir)?;
+    let toolchain = resolver.toolchain_inputs();
     let old_text = fs::read_to_string(&lock_path).ok();
     let old = old_text
         .as_deref()
         .and_then(|text| Lock::from_json(text).ok())
         .filter(|lock| lock.ecosystem == spec.ecosystem);
     if args.upgrade.is_empty()
-        && old
-            .as_ref()
-            .is_some_and(|lock| inputs.digests(dir).is_ok_and(|now| now == lock.inputs))
+        && old.as_ref().is_some_and(|lock| {
+            inputs
+                .digests(dir, &toolchain)
+                .is_ok_and(|now| now == lock.inputs)
+        })
     {
         return Ok(Outcome::Fresh);
     }
@@ -773,7 +789,7 @@ pub fn run(
         sources: inputs.sources,
         state,
     }
-    .digests(dir)?;
+    .digests(dir, &toolchain)?;
     let text = lock.to_bytes();
     if old_text.as_deref() != Some(text.as_str()) {
         write(&lock_path, text.as_bytes())?;

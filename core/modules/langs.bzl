@@ -1860,7 +1860,10 @@ LANGS = json.decode("""{
             "stack.yaml.lock"
           ],
           "state": "cabal.project.freeze",
-          "tag": "lock"
+          "tag": "lock",
+          "toolchain_inputs": [
+            "@rules_dx//haskell:ghc_version"
+          ]
         }
       ]
     },

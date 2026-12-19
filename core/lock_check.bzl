@@ -35,7 +35,7 @@ _dx_lock_check = rule(
     doc = "Fails the build when the lock of one dependency set is stale or missing.",
     attrs = {
         "ecosystem": attr.string(doc = "Lock registry ecosystem of the set.", mandatory = True),
-        "inputs": attr.label_list(doc = "Manifest, state and source files the lock records.", allow_files = True),
+        "inputs": attr.label_list(doc = "Manifest, state, source and toolchain files the lock records.", allow_files = True),
         "lock": attr.label(doc = "The lock; absent when the set has none yet.", allow_single_file = True),
         "set": attr.string(doc = "Dependency set name the stale message names.", mandatory = True),
         "_lock_check": attr.label(
@@ -58,7 +58,7 @@ def dx_lock_check(name, set, ecosystem, dir = "", **kwargs):
         name = name,
         set = set,
         ecosystem = ecosystem,
-        inputs = native.glob([prefix + pattern for pattern in patterns], allow_empty = True),
+        inputs = native.glob([prefix + pattern for pattern in patterns], allow_empty = True) + [Label(label) for label in entry["toolchain_inputs"]],
         lock = locks[0] if locks else None,
         **kwargs
     )

@@ -1,4 +1,6 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//haskell/private/toolchain:pins.bzl", "GHC_VERSION")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -9,6 +11,12 @@ exports_files([
     "lang.json",
     "pins.json",
 ])
+
+write_file(
+    name = "ghc_version_file",
+    out = "ghc_version",
+    content = [GHC_VERSION],
+)
 
 toolchain_type(
     name = "toolchain_type",

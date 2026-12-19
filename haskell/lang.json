@@ -26,6 +26,9 @@
           "*.cabal",
           "stack.yaml.lock"
         ],
+        "toolchain_inputs": [
+          "@rules_dx//haskell:ghc_version"
+        ],
         "extension": "@rules_dx//haskell:extensions.bzl",
         "tag": "lock",
         "hub": "hackage",

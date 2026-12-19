@@ -76,7 +76,7 @@ dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosyste
 ## dx lock schema
 
 - `core/modules/lock.schema.json` is the schema of each `<ecosystem>.lock.json`.
-- `inputs` maps the manifest and state file to their sha256.
+- `inputs` maps the manifest, state and source files to their sha256, and each file of the hub's `toolchain_inputs` too. The cabal hub names `@rules_dx//haskell:ghc_version`, written from the GHC version in `haskell/pins.json`, because the GHC fixes the boot packages the solve takes. A GHC bump therefore makes every cabal lock stale.
 - `provides` lists a package's import names. `dev` marks a development-only package. `extra` holds other ecosystem data.
 - `packages` is sorted by `name` and keys are sorted: the same inputs and registry state give the same bytes.
 

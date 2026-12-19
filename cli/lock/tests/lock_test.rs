@@ -86,6 +86,21 @@ mod tests {
         }
     }
 
+    struct Toolchain {
+        file: PathBuf,
+        registry: Registry,
+    }
+
+    impl Resolver for Toolchain {
+        fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+            self.registry.resolve(scratch, old)
+        }
+
+        fn toolchain_inputs(&self) -> Vec<PathBuf> {
+            vec![self.file.clone()]
+        }
+    }
+
     #[derive(Default)]
     struct Archives {
         asked: Mutex<Vec<String>>,
@@ -304,6 +319,55 @@ mod tests {
             run(&spec(), &args(set.path(), true), &registry, &archives),
             Ok(Outcome::Stale)
         );
+    }
+
+    #[test]
+    fn a_changed_toolchain_input_makes_the_lock_stale() {
+        let set = set();
+        let toolchain = dx_lock_testing::dir_with(&[("ghc_version", "9.10.3\n")]);
+        let resolver = Toolchain {
+            file: toolchain.path().join("ghc_version"),
+            registry: registry(),
+        };
+        let archives = Archives::default();
+        assert_eq!(
+            run(&spec(), &args(set.path(), false), &resolver, &archives),
+            Ok(Outcome::Written)
+        );
+        let lock: serde_json::Value =
+            serde_json::from_str(&text(&set.path().join("fixture.lock.json"))).expect("lock");
+        assert_eq!(
+            lock["inputs"]["ghc_version"],
+            dx_digest::sha256_hex(b"9.10.3\n")
+        );
+        assert_eq!(
+            run(&spec(), &args(set.path(), true), &resolver, &archives),
+            Ok(Outcome::Fresh)
+        );
+        fs::write(&resolver.file, "9.12.5\n").expect("bump");
+        assert_eq!(
+            run(&spec(), &args(set.path(), true), &resolver, &archives),
+            Ok(Outcome::Stale)
+        );
+        assert_eq!(resolver.registry.starts.get(), 1);
+    }
+
+    #[test]
+    fn a_toolchain_input_named_like_a_set_file_fails() {
+        let set = set();
+        let toolchain = dx_lock_testing::dir_with(&[("fixture.json", "{}")]);
+        let resolver = Toolchain {
+            file: toolchain.path().join("fixture.json"),
+            registry: registry(),
+        };
+        let error = run(
+            &spec(),
+            &args(set.path(), false),
+            &resolver,
+            &Archives::default(),
+        )
+        .expect_err("two fixture.json inputs");
+        assert!(error.to_string().contains("is given twice"), "{error}");
     }
 
     #[test]

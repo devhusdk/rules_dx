@@ -68,6 +68,7 @@ struct Entry {
 pub struct Cabal {
     pub cabal: PathBuf,
     pub ghc: PathBuf,
+    pub ghc_version: PathBuf,
     pub sources: Vec<String>,
 }
 
@@ -97,19 +98,35 @@ impl StackLock {
 impl Cabal {
     #[inline]
     #[must_use]
-    pub const fn new(cabal: PathBuf, ghc: PathBuf, sources: Vec<String>) -> Self {
+    pub const fn new(
+        cabal: PathBuf,
+        ghc: PathBuf,
+        ghc_version: PathBuf,
+        sources: Vec<String>,
+    ) -> Self {
         Self {
             cabal,
             ghc,
+            ghc_version,
             sources,
         }
     }
 
-    fn run(&self, scratch: &Scratch, args: &[&str]) -> Result<(), Error> {
-        let bin = self
-            .ghc
+    fn bin(&self) -> Result<&Path, Error> {
+        self.ghc
             .parent()
-            .ok_or_else(|| Error::new("ghc has no directory"))?;
+            .ok_or_else(|| Error::new("ghc has no directory"))
+    }
+
+    fn installed(&self, scratch: &Scratch) -> Result<BTreeMap<String, String>, Error> {
+        let mut command = scratch.command(self.bin()?.join(host_filename("ghc-pkg")));
+        let _configured = command.args(["list", "--global", "--simple-output"]);
+        let listing = Scratch::run(&mut command, RESOLVER_TIMEOUT)?;
+        Ok(installed_versions(&String::from_utf8_lossy(&listing)))
+    }
+
+    fn run(&self, scratch: &Scratch, args: &[&str]) -> Result<(), Error> {
+        let bin = self.bin()?;
         let pkg = bin.join(host_filename("ghc-pkg"));
         let mut command = scratch.command(&self.cabal);
         let _configured = command
@@ -173,6 +190,18 @@ impl Resolver for Cabal {
                 None,
             ))?;
         } else {
+            match fs::read_to_string(&freeze) {
+                Ok(frozen) => {
+                    let locked: BTreeSet<&str> = old
+                        .into_iter()
+                        .flat_map(|lock| &lock.packages)
+                        .map(|package| package.name.as_str())
+                        .collect();
+                    write(pins_follow_ghc(&frozen, &self.installed(scratch)?, &locked))?;
+                }
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => return Err(Error::new(format!("{state_file}: {error}"))),
+            }
             self.run(scratch, &["freeze"])?;
         }
         self.run(scratch, &["build", "--dry-run", "all"])?;
@@ -199,6 +228,11 @@ impl Resolver for Cabal {
     #[inline]
     fn sources(&self) -> Vec<String> {
         self.sources.clone()
+    }
+
+    #[inline]
+    fn toolchain_inputs(&self) -> Vec<PathBuf> {
+        vec![self.ghc_version.clone()]
     }
 }
 
@@ -552,6 +586,39 @@ pub fn stack_pins(
 
 #[inline]
 #[must_use]
+pub fn installed_versions(listing: &str) -> BTreeMap<String, String> {
+    listing
+        .split_whitespace()
+        .filter_map(|id| id.rsplit_once('-'))
+        .map(|(name, version)| (name.to_owned(), version.to_owned()))
+        .collect()
+}
+
+#[inline]
+#[must_use]
+pub fn pins_follow_ghc(
+    freeze: &str,
+    installed: &BTreeMap<String, String>,
+    locked: &BTreeSet<&str>,
+) -> String {
+    freeze
+        .split_inclusive('\n')
+        .map(|line| {
+            let pinned = line.split_once("any.").and_then(|(head, rest)| {
+                let (name, tail) = rest.split_once(" ==")?;
+                let version = installed.get(name).filter(|_| !locked.contains(name))?;
+                let after = tail
+                    .find([',', '\n'])
+                    .map_or("", |end| tail.split_at(end).1);
+                Some(format!("{head}any.{name} =={version}{after}"))
+            });
+            pinned.unwrap_or_else(|| line.to_owned())
+        })
+        .collect()
+}
+
+#[inline]
+#[must_use]
 pub fn freeze_text(pins: &BTreeMap<String, String>, state: Option<&str>) -> String {
     let body = pins
         .iter()
@@ -806,7 +873,7 @@ fn hackage_pairs(plan: &Value) -> BTreeSet<(String, String)> {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let (paths, rest) = match dx_lock::tool_paths(args, &["--cabal", "--ghc"]) {
+    let (paths, rest) = match dx_lock::tool_paths(args, &["--cabal", "--ghc", "--ghc-version"]) {
         Ok(split) => split,
         Err(error) => {
             drop(writeln!(io::stderr(), "haskell_lock: {error}"));
@@ -814,7 +881,8 @@ pub fn run_process(args: &[String]) -> i32 {
         }
     };
     let mut found = paths.into_iter();
-    let (Some(cabal), Some(ghc)) = (found.next(), found.next()) else {
+    let (Some(cabal), Some(ghc), Some(ghc_version)) = (found.next(), found.next(), found.next())
+    else {
         return 2i32;
     };
     let Some(hub) = dx_families::hub("cabal") else {
@@ -822,7 +890,7 @@ pub fn run_process(args: &[String]) -> i32 {
     };
     dx_lock::run_process(
         &Cabal::spec(hub),
-        &Cabal::new(cabal, ghc, hub.sources.clone()),
+        &Cabal::new(cabal, ghc, ghc_version, hub.sources.clone()),
         &rest,
     )
 }

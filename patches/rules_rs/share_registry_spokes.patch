@@ -292,7 +292,19 @@ diff --git a/rs/extensions.bzl b/rs/extensions.bzl
              checksum = package["checksum"]
  
              qualifiers = {}
-@@ -841,18 +982,26 @@
+@@ -584,6 +725,11 @@
+     resolved_platforms = set([platform_label(triple, use_legacy_rules_rust_platforms) for triple in platform_triples])
+ 
+     files["BUILD.bazel"] = "\n".join(hub_contents)
++    files["spokes.json"] = json.encode({
++        _fq_crate(package["name"], package["version"]): package["target_repo_name"]
++        for package in packages
++        if package["source"].startswith("sparse+")
++    })
+     files["platforms.bzl"] = "RESOLVED_PLATFORMS = select(%s)\n" % repr({
+         platform: []
+         for platform in resolved_platforms
+@@ -841,18 +987,26 @@
      facts = {}
      git_repos = {}
      platforms_by_triples = {}

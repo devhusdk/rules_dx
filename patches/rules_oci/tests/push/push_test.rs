@@ -89,6 +89,26 @@ mod tests {
     }
 
     #[test]
+    fn push_uploads_the_remote_tags_with_a_large_environment() {
+        let registry = Registry::start();
+        let repository = format!("{}/image", registry.host);
+
+        let pushed = run(
+            &env_file("PUSH"),
+            &["--repository", &repository],
+            &[("DX_LARGE_VARIABLE", &"x".repeat(30_000))],
+        )
+        .expect("oci_push");
+        assert_success(&pushed);
+
+        let tags = crane(&["ls", &repository]);
+        assert_eq!(
+            tags.lines().collect::<BTreeSet<_>>(),
+            BTreeSet::from(["latest", "nightly"])
+        );
+    }
+
+    #[test]
     fn push_reads_the_repository_from_a_file_with_windows_line_endings() {
         let registry = Registry::start();
         let proxy = format!("http://{}", registry.host);

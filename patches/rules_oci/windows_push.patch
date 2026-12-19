@@ -40,7 +40,7 @@ Upstream: none (not posted yet: bazel-contrib/rules_oci#564 is closed, but oci_p
  fi
  
  # set $@ to be FIXED_ARGS+$@
-@@ -67,14 +67,14 @@
+@@ -67,14 +67,17 @@
  
  DIGEST=$("${JQ}" -r '.manifests[0].digest' "${IMAGE_DIR}/index.json")
  
@@ -57,5 +57,8 @@ Upstream: none (not posted yet: bazel-contrib/rules_oci#564 is closed, but oci_p
  
  if [[ -e "${TAGS_FILE:-}" ]]; then
 -  cat "${TAGS_FILE}" | xargs -r -n1 "${CRANE}" tag "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" $(cat "${REFS}")
-+  tr -d '\r' < "${TAGS_FILE}" | xargs -r -n1 "${CRANE}" tag "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${REF}"
++  for tag in $(tr -d '\r' < "${TAGS_FILE}")
++  do
++    "${CRANE}" tag "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${REF}" "${tag}"
++  done
  fi

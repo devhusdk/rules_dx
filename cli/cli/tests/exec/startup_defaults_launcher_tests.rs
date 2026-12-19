@@ -4,19 +4,20 @@ use dx_plan::args::{ArgsError, parse_with};
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+use std::process::ExitStatus;
 
 #[test]
 fn the_dx_process_reads_verbose_and_rejects_flag_values() {
     let scratch = sample_workspace("dx-defaults-process-");
     let root = scratch.path();
-    let (code, _, err) = run_dx(root, &["status", "--output=json", "--verbose"], &[]);
-    assert_eq!(code, Some(0i32), "{err}");
+    let (status, _, err) = run_dx(root, &["status", "--output=json", "--verbose"], &[]);
+    assert_eq!(status.code(), Some(0i32), "{status}: {err}");
     assert!(err.contains("dx invocation parsed"), "{err}");
-    let (code_16, _, err_13) = run_dx(root, &["status", "--output=json"], &[]);
-    assert_eq!(code_16, Some(0i32), "{err_13}");
+    let (status_16, _, err_13) = run_dx(root, &["status", "--output=json"], &[]);
+    assert_eq!(status_16.code(), Some(0i32), "{status_16}: {err_13}");
     assert!(!err_13.contains("dx invocation parsed"), "{err_13}");
-    let (code_14, _, err_11) = run_dx(root, &["status", "--verbose=false"], &[]);
-    assert_eq!(code_14, Some(2i32), "{err_11}");
+    let (status_14, _, err_11) = run_dx(root, &["status", "--verbose=false"], &[]);
+    assert_eq!(status_14.code(), Some(2i32), "{status_14}: {err_11}");
     assert!(err_11.contains("Usage: dx"), "{err_11}");
     let rejected = parse_with(&["status", "--quiet=maybe"], &|_: &str| None);
     assert!(rejected.is_err(), "--quiet=maybe is not a flag value");
@@ -29,7 +30,7 @@ fn sample_module() -> String {
     )
 }
 
-fn run_dx(dir: &Path, words: &[&str], envs: &[(&str, &str)]) -> (Option<i32>, String, String) {
+fn run_dx(dir: &Path, words: &[&str], envs: &[(&str, &str)]) -> (ExitStatus, String, String) {
     let mut command = assert_cmd::Command::new(dx_testing::dx_binary());
     let _unused = command.current_dir(dir).env("BAZEL_SH", "bash");
     for entry in envs {
@@ -38,7 +39,7 @@ fn run_dx(dir: &Path, words: &[&str], envs: &[(&str, &str)]) -> (Option<i32>, St
     }
     let output = command.args(words).output().expect("dx runs");
     (
-        output.status.code(),
+        output.status,
         String::from_utf8_lossy(&output.stdout).into_owned(),
         String::from_utf8_lossy(&output.stderr).into_owned(),
     )
@@ -93,8 +94,8 @@ fn startup_argument_failures_report_structured_json() {
         ),
     ];
     for (args, env, context) in cases {
-        let (code, out, err) = run_dx(root, args, env);
-        assert_eq!(code, Some(2i32), "{context}: {err}");
+        let (status, out, err) = run_dx(root, args, env);
+        assert_eq!(status.code(), Some(2i32), "{status}: {context}: {err}");
         assert_startup_outcome(&out, "invalid_arguments", 2);
     }
     scratch.close().expect("cleanup");
@@ -126,12 +127,12 @@ fn startup_workspace_failures_report_structured_json() {
         .join("no-such-dir")
         .to_string_lossy()
         .into_owned();
-    let (code, out, err) = run_dx(
+    let (status, out, err) = run_dx(
         scratch.path(),
         &["status", "--output=json", "--workspace", &missing],
         &[],
     );
-    assert_eq!(code, Some(2i32), "{err}");
+    assert_eq!(status.code(), Some(2i32), "{status}: {err}");
     assert_startup_outcome(&out, "unresolved_workspace", 2);
     assert!(err.contains("cannot resolve workspace"), "{err}");
 }
@@ -141,15 +142,15 @@ fn bazel_run_start_selects_the_workspace_root() {
     let arg = dx_test_scratch::tempdir("dx-startup-bwd-a-");
     let second = sample_workspace("dx-startup-bwd-b-");
     let b_dir = second.path().to_string_lossy().into_owned();
-    let (code, _, err) = run_dx(
+    let (status, _, err) = run_dx(
         arg.path(),
         &["status"],
         &[("BUILD_WORKSPACE_DIRECTORY", &b_dir)],
     );
     assert_eq!(
-        code,
+        status.code(),
         Some(0i32),
-        "the Bazel start selects the workspace: {err}"
+        "{status}: the Bazel start selects the workspace: {err}"
     );
 }
 
@@ -162,7 +163,7 @@ fn bazel_run_here_uses_the_working_directory() {
     let outside_dir = outside.path().to_string_lossy().into_owned();
     let canonical_outside = outside.path().canonicalize().expect("canonical outside");
     let canonical_runfiles = runfiles.path().canonicalize().expect("canonical runfiles");
-    let (code, out, err) = run_dx(
+    let (status, out, err) = run_dx(
         runfiles.path(),
         &["lint", "--here", "--output=json"],
         &[
@@ -170,7 +171,7 @@ fn bazel_run_here_uses_the_working_directory() {
             ("BUILD_WORKING_DIRECTORY", &outside_dir),
         ],
     );
-    assert_eq!(code, Some(2i32), "{err}");
+    assert_eq!(status.code(), Some(2i32), "{status}: {err}");
     assert_startup_outcome(&out, "invalid_scope", 2);
     let json_text = |path: PathBuf| {
         serde_json::to_string(&path.display().to_string())
@@ -188,7 +189,7 @@ fn bazel_run_here_uses_the_working_directory() {
         !out.contains(&canonical_runfiles_2),
         "ignores the runfiles cwd: {out}"
     );
-    let (code_6, out_4, err_6) = run_dx(
+    let (status_6, out_4, err_6) = run_dx(
         runfiles.path(),
         &["lint", "--here", "--output=json"],
         &[
@@ -196,7 +197,7 @@ fn bazel_run_here_uses_the_working_directory() {
             ("BUILD_WORKING_DIRECTORY", "relative/dir"),
         ],
     );
-    assert_eq!(code_6, Some(2i32), "{err_6}");
+    assert_eq!(status_6.code(), Some(2i32), "{status_6}: {err_6}");
     assert_startup_outcome(&out_4, "invalid_scope", 2);
     assert!(
         out_4.contains(&canonical_runfiles_2),
@@ -227,11 +228,11 @@ fn bazel_run_relative_workspace_uses_the_working_directory() {
         ("BUILD_WORKING_DIRECTORY", b_parent.as_str()),
     ];
     let flag = format!("--workspace={b_name}");
-    let (code, _, err) = run_dx(runfiles.path(), &["status", &flag], &bazel_env);
+    let (status, _, err) = run_dx(runfiles.path(), &["status", &flag], &bazel_env);
     assert_eq!(
-        code,
+        status.code(),
         Some(0i32),
-        "the flag starts from the working directory: {err}"
+        "{status}: the flag starts from the working directory: {err}"
     );
 }
 
@@ -247,7 +248,7 @@ fn init_and_completion_run_without_a_workspace() {
     fs::write(tools.join("stop"), "").expect("fake bazel stop file");
     dx_testing::empty_git_repo(root);
     let path = tools.to_string_lossy();
-    let (code, out, err) = run_dx(
+    let (status, out, err) = run_dx(
         root,
         &["init", "--workspace", start.as_ref(), "--apply", "demo"],
         &[
@@ -256,9 +257,9 @@ fn init_and_completion_run_without_a_workspace() {
         ],
     );
     assert_eq!(
-        code,
+        status.code(),
         Some(1i32),
-        "init ends with generate, which the fake bazel leaves without a result manifest: {err}"
+        "{status}: init ends with generate, which the fake bazel leaves without a result manifest: {err}"
     );
     assert!(
         err.contains("generate completed without a result manifest"),
@@ -267,7 +268,7 @@ fn init_and_completion_run_without_a_workspace() {
     assert!(out.contains("wrote demo/MODULE.bazel\n"), "{out}");
     assert!(root.join("demo/MODULE.bazel").is_file());
     assert!(!root.join("demo/.dx/pins").exists());
-    let (code_5, out_3, err_5) = run_dx(
+    let (status_5, out_3, err_5) = run_dx(
         root,
         &[
             "init",
@@ -280,17 +281,17 @@ fn init_and_completion_run_without_a_workspace() {
         &[("PATH", path.as_ref())],
     );
     assert_eq!(
-        code_5,
+        status_5.code(),
         Some(0i32),
-        "--no-generate stops after the scaffold: {err_5}"
+        "{status_5}: --no-generate stops after the scaffold: {err_5}"
     );
     assert!(!err_5.contains("Running generate"), "{err_5}");
     assert!(out_3.contains("wrote bare/MODULE.bazel\n"), "{out_3}");
-    let (code_4, out_2, err_4) = run_dx(root, &["completion", "bash"], &[]);
+    let (status_4, out_2, err_4) = run_dx(root, &["completion", "bash"], &[]);
     assert_eq!(
-        code_4,
+        status_4.code(),
         Some(0i32),
-        "completion works outside a workspace: {err_4}"
+        "{status_4}: completion works outside a workspace: {err_4}"
     );
     assert!(out_2.contains("COMPLETE"), "{out_2}");
     scratch.close().expect("cleanup");
@@ -299,8 +300,8 @@ fn init_and_completion_run_without_a_workspace() {
 #[test]
 fn log_level_flag_exits_two_before_running() {
     let scratch = sample_workspace("dx-log-level-flag-");
-    let (code, out, err) = run_dx(scratch.path(), &["lint", "--log-level=debug"], &[]);
-    assert_eq!(code, Some(2i32), "{err}");
+    let (status, out, err) = run_dx(scratch.path(), &["lint", "--log-level=debug"], &[]);
+    assert_eq!(status.code(), Some(2i32), "{status}: {err}");
     assert!(out.is_empty(), "{out}");
     assert!(err.contains("--log-level"), "{err}");
     scratch.close().expect("cleanup");
@@ -310,18 +311,26 @@ fn rust_log_does_not_change_dx_diagnostics(filter: &str) {
     let scratch = dx_test_scratch::tempdir("dx-rust-log-");
     let root = scratch.path();
     let marker = "dx invocation parsed";
-    let (code, _, err) = run_dx(root, &["completion", "bash"], &[("RUST_LOG", filter)]);
-    assert_eq!(code, Some(0i32), "RUST_LOG={filter}: {err}");
+    let (status, _, err) = run_dx(root, &["completion", "bash"], &[("RUST_LOG", filter)]);
+    assert_eq!(
+        status.code(),
+        Some(0i32),
+        "{status}: RUST_LOG={filter}: {err}"
+    );
     assert!(
         !err.contains(marker),
         "default ignores RUST_LOG={filter}: {err}"
     );
-    let (code_3, _, err_3) = run_dx(
+    let (status_3, _, err_3) = run_dx(
         root,
         &["completion", "bash", "--verbose"],
         &[("RUST_LOG", filter)],
     );
-    assert_eq!(code_3, Some(0i32), "RUST_LOG={filter}: {err_3}");
+    assert_eq!(
+        status_3.code(),
+        Some(0i32),
+        "{status_3}: RUST_LOG={filter}: {err_3}"
+    );
     assert!(
         err_3.contains(marker),
         "verbose ignores RUST_LOG={filter}: {err_3}"
@@ -365,8 +374,12 @@ fn no_color_controls_auto_color_and_explicit_modes_win(
     if let Some(value) = no_color {
         envs.push(("NO_COLOR", value));
     }
-    let (code, out, err) = run_dx(root, &words, &envs);
-    assert_eq!(code, Some(0i32), "{no_color:?} {color}: {err}");
+    let (status, out, err) = run_dx(root, &words, &envs);
+    assert_eq!(
+        status.code(),
+        Some(0i32),
+        "{status}: {no_color:?} {color}: {err}"
+    );
     assert_eq!(
         err.contains(escape),
         ansi,

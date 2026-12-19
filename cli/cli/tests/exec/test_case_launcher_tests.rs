@@ -1,7 +1,7 @@
 use dx_testing::CommandExt as _;
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 
 use dx_plan::disk::WARN_BELOW_ENV;
 
@@ -31,7 +31,7 @@ fn run(
     remove_warm: bool,
     exit: i32,
 ) -> (
-    Option<i32>,
+    ExitStatus,
     Vec<Value>,
     String,
     Option<String>,
@@ -103,7 +103,7 @@ fn run(
         .map(|line| serde_json::from_str(line).expect("NDJSON"))
         .collect();
     (
-        output.status.code(),
+        output.status,
         events,
         String::from_utf8_lossy(&output.stderr).into_owned(),
         report,
@@ -120,8 +120,8 @@ fn of_kind<'input>(events: &'input [Value], kind: &str) -> Vec<&'input Value> {
 
 #[test]
 fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
-    let (code, events, err, report, results) = run("FAILED", false, 3);
-    assert_eq!(code, Some(3i32), "{events:?}\n{err}");
+    let (status, events, err, report, results) = run("FAILED", false, 3);
+    assert_eq!(status.code(), Some(3i32), "{status}: {events:?}\n{err}");
     assert!(of_kind(&events, "test_case").is_empty(), "{events:?}");
     let outcomes = of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{events:?}");
@@ -190,8 +190,8 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
 
 #[test]
 fn a_removed_report_in_a_renamed_consumer_is_incomplete() {
-    let (code, events, err, _, _) = run("PASSED", true, 0);
-    assert_eq!(code, Some(1i32), "{events:?}\n{err}");
+    let (status, events, err, _, _) = run("PASSED", true, 0);
+    assert_eq!(status.code(), Some(1i32), "{status}: {events:?}\n{err}");
     let outcomes = of_kind(&events, "test_outcome");
     let warm = outcomes
         .iter()

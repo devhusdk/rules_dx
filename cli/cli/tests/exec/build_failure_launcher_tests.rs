@@ -2,7 +2,7 @@ use super::test_support::{ACME_MODULE, encode_bep, install_fake_bazel};
 use dx_plan::disk::WARN_BELOW_ENV;
 use dx_testing::CommandExt as _;
 use std::fs;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 
 const DIAGNOSTIC: &str = r#"{"$message_type":"diagnostic","message":"cannot find value `y` in this scope","code":{"code":"E0425","explanation":null},"level":"error","spans":[{"file_name":"ünï/src/main.rs","byte_start":30,"byte_end":31,"line_start":3,"line_end":3,"column_start":5,"column_end":6,"is_primary":true,"text":[],"label":"not found in this scope","suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"a local variable with a similar name exists: `x`","level":"help","spans":[],"children":[]}],"rendered":null}"#;
 #[cfg(unix)]
@@ -11,12 +11,12 @@ case " $* " in *" build "*) kill -KILL $$ ;; esac
 exit 0
 "#;
 
-fn run(verb: &str) -> (Option<i32>, String, String) {
-    let (code, out, err, _) = run_with(verb, &["--output=json"]);
-    (code, out, err)
+fn run(verb: &str) -> (ExitStatus, String, String) {
+    let (status, out, err, _) = run_with(verb, &["--output=json"]);
+    (status, out, err)
 }
 
-fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<String>) {
+fn run_with(verb: &str, flags: &[&str]) -> (ExitStatus, String, String, Option<String>) {
     let scratch = dx_test_scratch::tempdir("dx-failure-launcher-");
     let base = scratch.path().to_path_buf();
     let workspace = base.join("ws");
@@ -72,7 +72,7 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
         .expect("dx runs");
     let report = fs::read_to_string(workspace.join("failures.json")).ok();
     (
-        output.status.code(),
+        output.status,
         String::from_utf8(output.stdout).expect("stdout"),
         String::from_utf8_lossy(&output.stderr).into_owned(),
         report,
@@ -82,8 +82,8 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
 #[test]
 fn the_launcher_reports_a_failed_rust_action_in_a_renamed_consumer() {
     for verb in ["build", "test"] {
-        let (code, out, err) = run(verb);
-        assert_eq!(code, Some(1i32), "{verb}\n{out}\n{err}");
+        let (status, out, err) = run(verb);
+        assert_eq!(status.code(), Some(1i32), "{status}: {verb}\n{out}\n{err}");
         let events: Vec<serde_json::Value> = out
             .lines()
             .map(|line| serde_json::from_str(line).expect("NDJSON"))
@@ -115,8 +115,8 @@ fn the_launcher_reports_a_failed_rust_action_in_a_renamed_consumer() {
 #[test]
 fn the_launcher_writes_the_failures_report_in_a_renamed_consumer() {
     for verb in ["build", "test", "coverage"] {
-        let (code, out, err, report) = run_with(verb, &["--report=failures=failures.json"]);
-        assert_eq!(code, Some(1i32), "{verb}\n{out}\n{err}");
+        let (status, out, err, report) = run_with(verb, &["--report=failures=failures.json"]);
+        assert_eq!(status.code(), Some(1i32), "{status}: {verb}\n{out}\n{err}");
         assert!(
             out.contains("Wrote failures report to failures.json."),
             "{out}"
@@ -169,7 +169,12 @@ fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
         .expect("dx runs");
     let out = String::from_utf8(output.stdout).expect("stdout");
     let err = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(1i32), "{out}\n{err}");
+    assert_eq!(
+        output.status.code(),
+        Some(1i32),
+        "{}: {out}\n{err}",
+        output.status
+    );
     let events: Vec<serde_json::Value> = out
         .lines()
         .map(|line| serde_json::from_str(line).expect("NDJSON"))

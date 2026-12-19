@@ -24,6 +24,7 @@ DOC_MODE = 0o644
 README_SIZE = 3
 SHORT_BODY = 4
 EXPECTED_ATTEMPTS = 2
+UPSTREAM_TEST_SECONDS = 300
 Build = Callable[[tarfile.TarFile], None]
 Dirs = tuple[pathlib.Path, pathlib.Path]
 
@@ -547,6 +548,33 @@ class TestUpdateArchive:
         with pytest.raises(SystemExit, match="download failed after"):
             update.download("https://example.com/a", self.tmp_path / "a")
         assert len(calls) == update.FETCH_RETRIES
+
+    def test_download_gives_up_on_stalls_before_the_upstream_test_times_out(
+        self,
+    ) -> None:
+        """Check that stalled connections leave time for every attempt.
+
+        Returns
+        -------
+        None
+
+        """
+        waits: list[float] = []
+
+        def stall(_request: urllib.request.Request, *, timeout: float) -> None:
+            waits.append(timeout)
+            msg = "timed out"
+            raise TimeoutError(msg)
+
+        self.stack.enter_context(
+            mock.patch.object(urllib.request, "urlopen", side_effect=stall)
+        )
+        self.stack.enter_context(
+            mock.patch.object(update.time, "sleep", side_effect=waits.append)
+        )
+        with pytest.raises(SystemExit, match="timed out"):
+            update.download("https://example.com/a", self.tmp_path / "a")
+        assert sum(waits) < UPSTREAM_TEST_SECONDS
 
     def test_collect_rejects_digest_not_in_published_checksums(self) -> None:
         """Check that collect rejects digest not in published checksums.

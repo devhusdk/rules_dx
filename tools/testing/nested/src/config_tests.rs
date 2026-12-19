@@ -97,7 +97,7 @@ fn the_config_shares_the_cache_root_only_when_one_is_named() {
 fn the_config_takes_the_declared_symlink_mode_only_on_windows() {
     let fixture = Fixture::new();
     for (vars, mode) in [
-        (&[][..], WindowsSymlinks::On),
+        (&[][..], WindowsSymlinks::Off),
         (&[(WINDOWS_SYMLINKS_ENV, "on")], WindowsSymlinks::On),
         (&[(WINDOWS_SYMLINKS_ENV, "off")], WindowsSymlinks::Off),
     ] {

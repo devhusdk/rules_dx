@@ -156,7 +156,11 @@ const RUNFILES_FLAGS: [Flag; 1] = [(
     "On Windows, build runfiles trees only for actions that run.",
 )];
 
-const WINDOWS_FLAGS: [Flag; 8] = [
+const WINDOWS_FLAGS: [Flag; 9] = [
+    (
+        "startup:windows --nowindows_enable_symlinks",
+        "On Windows, copy files instead of linking them, so a build needs no right to create symlinks.",
+    ),
     (
         r"common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0",
         "On Windows, give actions the same PATH on every host, the shell's own /usr/bin and then the system directories.",

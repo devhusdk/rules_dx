@@ -57,15 +57,35 @@ needs network access to `github.com` the first time. For proxy and custom CA set
 
 ## Symlinks
 
-The consumer preset sets `build:windows --enable_runfiles`. That needs symlinks.
-Turn on Developer Mode in Settings, under System, then For developers. Or grant
-the "Create symbolic links" right to your user in Local Security Policy, under
-User Rights Assignment. Sign out and in again afterwards.
+You don't need to set anything up. The consumer preset sets
+`startup:windows --nowindows_enable_symlinks`, so Bazel copies files instead of
+linking them, and tests still get a runfiles directory. You need neither Developer
+Mode nor administrator rights.
 
-Add this to `.bazelrc` or `user.bazelrc`:
+Symlinks save disk space and copy time. To turn them on:
+
+1. Turn on Developer Mode in Settings, under System, then For developers. Or grant
+   your user the "Create symbolic links" right in Local Security Policy, under User
+   Rights Assignment, then sign out and in again.
+2. Add this line to `user.bazelrc` for yourself, or to `.bazelrc` below the
+   `.dx/bazelrc` import for your whole team:
+
+   ```text
+   startup:windows --windows_enable_symlinks
+   ```
+
+`bazel` and `dx` both read it. Keep the `:windows` part: the preset wins over a plain
+`startup` line. The Bazel server restarts on the next command, and the next build
+replaces the copies with links.
+
+Without the right, a build with symlinks on fails with `failed to create symbolic
+link`. Do step 1, or remove the line.
+
+If your team's `.bazelrc` turns symlinks on and you can't use them, add this to
+`user.bazelrc`:
 
 ```text
-startup:windows --windows_enable_symlinks
+startup:windows --nowindows_enable_symlinks
 ```
 
 ## Linker

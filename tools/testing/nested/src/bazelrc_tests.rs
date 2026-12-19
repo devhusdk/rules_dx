@@ -82,12 +82,12 @@ fn the_nested_server_and_its_tests_take_the_outer_symlink_mode() {
     };
     let (plain_argv, plain_rc) = nested(None);
     for (mode, option, test_env) in [
-        (WindowsSymlinks::On, "--windows_enable_symlinks", ""),
         (
-            WindowsSymlinks::Off,
-            "--nowindows_enable_symlinks",
-            "build --test_env=DX_WINDOWS_SYMLINKS=off\n",
+            WindowsSymlinks::On,
+            "--windows_enable_symlinks",
+            "build --test_env=DX_WINDOWS_SYMLINKS=on\n",
         ),
+        (WindowsSymlinks::Off, "--nowindows_enable_symlinks", ""),
     ] {
         let (argv, text) = nested(Some(mode));
         let added: Vec<&String> = argv

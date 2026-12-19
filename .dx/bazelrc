@@ -78,6 +78,9 @@ build:linux --sandbox_default_allow_network=false
 # On Windows, build runfiles trees only for actions that run.
 build:windows --nobuild_runfile_links
 
+# On Windows, copy files instead of linking them, so a build needs no right to create symlinks.
+startup:windows --nowindows_enable_symlinks
+
 # On Windows, give actions the same PATH on every host, the shell's own /usr/bin and then the system directories.
 common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0
 

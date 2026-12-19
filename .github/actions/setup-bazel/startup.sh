@@ -11,13 +11,13 @@ case "${RUNNER_OS:?}" in
     fi
     root_option="startup:windows"
     case "${WINDOWS_SYMLINKS:?}" in
-      on) symlinks=("startup:windows --windows_enable_symlinks") ;;
-      off)
+      on)
         symlinks=(
-          "startup:windows --nowindows_enable_symlinks"
-          "build --test_env=DX_WINDOWS_SYMLINKS=off"
+          "startup:windows --windows_enable_symlinks"
+          "build --test_env=DX_WINDOWS_SYMLINKS=on"
         )
         ;;
+      off) symlinks=("startup:windows --nowindows_enable_symlinks") ;;
       *)
         echo "windows-symlinks must be on or off, got '${WINDOWS_SYMLINKS}'" >&2
         exit 1

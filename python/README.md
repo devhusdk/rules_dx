@@ -107,7 +107,8 @@ the hermetic MSVC runtime.
 ### Runfiles
 
 `python_binary` needs a runfiles directory; a runfiles manifest alone is not
-enough. The consumer preset sets `build:windows --enable_runfiles`.
+enough. The consumer preset sets `build:windows --enable_runfiles`. On Windows this
+works with [symlinks](https://devhusdk.github.io/rules_dx/docs/cli/commands/windows.html#symlinks) off, the default, and on.
 
 ## Platforms
 

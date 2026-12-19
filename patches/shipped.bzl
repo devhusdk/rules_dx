@@ -21,7 +21,8 @@ SHIPPED = json.decode("""[
       "rules_rs/uefi_target_constraint.patch",
       "rules_rs/bootstrap_toolchain_type.patch",
       "rules_rs/preview_tools_link_rustc_lib.patch",
-      "rules_rs/sync_unwind_apple_aarch64.patch"
+      "rules_rs/sync_unwind_apple_aarch64.patch",
+      "rules_rs/share_registry_spokes.patch"
     ],
     "version": "0.2.7"
   },
@@ -367,7 +368,8 @@ SHIPPED = json.decode("""[
       "rules_js/windows_extract_in_repo.patch",
       "rules_js/coverage_report_dat.patch",
       "rules_js/coverage_source_maps.patch",
-      "rules_js/coverage_runfiles_urls.patch"
+      "rules_js/coverage_runfiles_urls.patch",
+      "rules_js/share_package_repos.patch"
     ],
     "version": "3.6.1"
   },

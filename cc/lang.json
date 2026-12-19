@@ -8,6 +8,9 @@
   "semver": false,
   "manifests": [],
   "lockfiles": [],
+  "unmanaged_lockfiles": {
+    "vcpkg.json": "vcpkg"
+  },
   "setup": {
     "cc_toolchains": true,
     "licenses": [

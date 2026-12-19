@@ -1,6 +1,6 @@
-#[cfg(test)]
 extern crate alloc;
 
+use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
 use core::iter;
 use serde::Deserialize;
@@ -82,6 +82,8 @@ struct LanguageRow {
     id: Option<Language>,
     name: String,
     semver: bool,
+    #[serde(default)]
+    unmanaged_lockfiles: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -474,6 +476,15 @@ pub fn osv_source_of_family(family: &str) -> Option<&'static str> {
         .find(|row| row.advisory_family.as_deref() == Some(family))?
         .osv_source
         .as_deref()
+}
+
+#[inline]
+pub fn unmanaged_lockfiles() -> impl Iterator<Item = (&'static str, &'static str)> {
+    language_rows().iter().flat_map(|row| {
+        row.unmanaged_lockfiles
+            .iter()
+            .map(|(name, registry)| (name.as_str(), registry.as_str()))
+    })
 }
 
 fn parse_language_rows(text: &str) -> Result<Vec<LanguageRow>, serde_json::Error> {

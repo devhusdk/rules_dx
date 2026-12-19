@@ -26,7 +26,7 @@ TOOLS = [
             "lint/security": "error",
             "lint/style": "warning",
             "lint/suspicious": "warning",
-        }),
+        }, floor = "info"),
         support = [
             row(
                 capability = "format",

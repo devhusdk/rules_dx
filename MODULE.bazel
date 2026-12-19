@@ -25,6 +25,7 @@ single_version_override(
         "//patches/rules_rs:bootstrap_toolchain_type.patch",
         "//patches/rules_rs:preview_tools_link_rustc_lib.patch",
         "//patches/rules_rs:sync_unwind_apple_aarch64.patch",
+        "//patches/rules_rs:share_registry_spokes.patch",
     ],
     version = "0.2.7",
 )
@@ -61,6 +62,7 @@ rules_rust.patch(
         "//patches/rules_rust:crt_static_msvc_features.patch",
         "//patches/rules_rust:rustc_memory.patch",
         "//patches/rules_rust:crate_hash_short_path.patch",
+        "//patches/rules_rust:build_script_path_mapping.patch",
     ],
     strip = 1,
 )
@@ -2909,6 +2911,7 @@ single_version_override(
         "//patches/rules_js:coverage_report_dat.patch",
         "//patches/rules_js:coverage_source_maps.patch",
         "//patches/rules_js:coverage_runfiles_urls.patch",
+        "//patches/rules_js:share_package_repos.patch",
     ],
     version = "3.6.1",
 )

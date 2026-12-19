@@ -211,6 +211,23 @@ fn tools_without_a_bound_config_never_get_a_runner_default() {
 }
 
 #[test]
+fn every_runner_base_tool_binds_its_base_config() {
+    let unbound: Vec<&str> = staging::BASE_TOOLS
+        .iter()
+        .copied()
+        .filter(|&tool_id| {
+            !dx_tool_configs::TOOL_CONFIGS
+                .iter()
+                .any(|config| config.id == tool_id && config.binds_base)
+        })
+        .collect();
+    assert!(
+        unbound.is_empty(),
+        "the runner stages a base config for tools whose tool config does not set binds_base: {unbound:?}"
+    );
+}
+
+#[test]
 fn selene_embedded_std_is_the_merged_file() {
     let std = core::str::from_utf8(include_bytes!(
         "../../../../../lua/private/quality/lua54.yml"

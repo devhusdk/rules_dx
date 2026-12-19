@@ -237,15 +237,17 @@ fn source_argv(startup: Vec<String>, options: Vec<String>, args: Vec<OsString>) 
 }
 
 fn from_source(own: bool, workspace: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
+    if own {
+        let bin = own::dx(workspace)?;
+        return exec(&bin, args);
+    }
     let env_get = |name: &str| env::var(name).ok();
     let lane = lease_for_dir(workspace).map(|_| worktree_lane(&env_get));
     let startup = startup_args(&env_get, workspace, &rc::read_file, lane);
-    let options = quality_options(workspace);
-    if own {
-        let bin = own::dx(workspace, &startup, &options)?;
-        return exec(&bin, args);
-    }
-    exec(Path::new("bazel"), source_argv(startup, options, args))
+    exec(
+        Path::new("bazel"),
+        source_argv(startup, quality_options(workspace), args),
+    )
 }
 
 #[cfg(unix)]
@@ -301,12 +303,6 @@ mod tests {
     }
 
     #[test]
-    fn bazel_runs_the_root_dx_alias_or_builds_the_own_binary() {
-        assert_eq!(DX, "@rules_dx//:dx");
-        assert_eq!(head::TARGET, "//cli/cli:dx");
-    }
-
-    #[test]
     fn the_shim_and_dx_launch_bazel_with_the_same_startup_options() {
         let env = |name: &str| (name == "HOME").then(|| "/home/dx".to_owned());
         let workspace = Path::new("/ws");
@@ -330,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shim_builds_and_runs_dx_with_the_quality_set_dx_last_built() {
+    fn the_shim_runs_dx_with_the_quality_set_dx_last_built() {
         let scratch = dx_test_scratch::tempdir("dx-shim-quality-");
         let workspace = scratch.path();
         assert_eq!(quality_options(workspace), Vec::<String>::new());
@@ -339,8 +335,6 @@ mod tests {
         std::fs::write(&set, "rust,text\n").expect("set");
         let options = quality_options(workspace);
         let flag = OsString::from(quality_set_option("rust,text"));
-        let build = head::build_argv(&[], &options);
-        assert!(build.contains(&flag), "{build:?}");
         let run = source_argv(Vec::new(), options, vec![OsString::from("check")]);
         let verb = run.iter().position(|arg| arg == "run").expect("run verb");
         let dashes = run.iter().position(|arg| arg == "--").expect("dashes");

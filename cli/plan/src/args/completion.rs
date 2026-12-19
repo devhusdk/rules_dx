@@ -599,11 +599,6 @@ mod tests {
     }
 
     #[test]
-    fn fixed_tables_match_their_single_sources() {
-        assert_eq!(COMPLETION_SHELLS, &["bash", "zsh", "fish", "powershell"]);
-    }
-
-    #[test]
     fn a_workspace_without_hubs_declares_no_sets() {
         let scratch = workspace_with_package();
         assert_eq!(declared_sets(scratch.path()), Vec::<String>::new());
@@ -635,7 +630,9 @@ mod tests {
                     assert!(!labels, "{command:?}");
                 }
                 Command::Completion => {
-                    assert_eq!(fixed, vec!["bash", "fish", "powershell", "zsh"]);
+                    let mut want = COMPLETION_SHELLS.to_vec();
+                    want.sort_unstable();
+                    assert_eq!(fixed, want, "{command:?}");
                     assert!(!labels, "{command:?}");
                 }
                 Command::Update => {

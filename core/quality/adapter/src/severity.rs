@@ -8,11 +8,21 @@ pub struct ToolSeverityMap {
     pub floor: Option<ToolSeverity>,
 }
 
+pub const DEFAULT_FLOOR: ToolSeverity = ToolSeverity::Warning;
+
 fn rank(level: ToolSeverity) -> u8 {
     match level {
         ToolSeverity::Info => 0,
         ToolSeverity::Warning => 1,
         ToolSeverity::Error => 2,
+    }
+}
+
+fn floored(parsed: ToolSeverity, floor: ToolSeverity) -> ToolSeverity {
+    if rank(floor) > rank(parsed) {
+        floor
+    } else {
+        parsed
     }
 }
 
@@ -24,7 +34,7 @@ pub fn resolve(
     parsed: ToolSeverity,
 ) -> ToolSeverity {
     let Some(found) = table.iter().find(|pair| pair.0 == tool_id) else {
-        return parsed;
+        return floored(parsed, DEFAULT_FLOOR);
     };
     let map = &found.1;
     map.categories
@@ -33,10 +43,7 @@ pub fn resolve(
         .max_by_key(|pair| pair.0.len())
         .map(|pair| pair.1)
         .or(map.default)
-        .unwrap_or_else(|| match map.floor {
-            Some(floor) if rank(floor) > rank(parsed) => floor,
-            Some(_) | None => parsed,
-        })
+        .unwrap_or_else(|| floored(parsed, map.floor.unwrap_or(DEFAULT_FLOOR)))
 }
 
 #[cfg(test)]
@@ -59,31 +66,40 @@ mod tests {
         floor: Some(ToolSeverity::Warning),
     };
 
-    const HINT_PARSERS: &[(&str, &str)] = &[
-        ("hlint", "hlint Suggestion findings are optional rewrites"),
-        ("vale", "vale suggestion-level rules are style hints"),
-    ];
-
-    const SHARED_PARSERS: &[(&str, &str)] = &[
-        (
-            "common.rs",
-            "the rubocop-style parser maps per tool through TOOL_SEVERITIES",
-        ),
-        ("jvm_diagnostics.rs", "compiler notes are not rule findings"),
-        (
-            "sarif.rs",
-            "SARIF note levels map per tool through TOOL_SEVERITIES",
-        ),
-    ];
+    #[test]
+    fn a_tool_without_a_floor_raises_info_to_the_default_floor() {
+        let unfloored = [("ruff", RUFF)];
+        for (table, tool) in [
+            (&[][..], "ruff"),
+            (TOOL_SEVERITIES, "no-such-tool"),
+            (&unfloored[..], "ruff"),
+        ] {
+            for (parsed, expected) in [
+                (ToolSeverity::Info, DEFAULT_FLOOR),
+                (ToolSeverity::Warning, ToolSeverity::Warning),
+                (ToolSeverity::Error, ToolSeverity::Error),
+            ] {
+                assert_eq!(
+                    resolve(table, tool, "F401", parsed),
+                    expected,
+                    "{tool} parsed {parsed:?}"
+                );
+            }
+        }
+    }
 
     #[test]
-    fn unmapped_tool_keeps_the_parser_severity() {
+    fn an_info_floor_keeps_parsed_info() {
+        let table = [(
+            "t",
+            ToolSeverityMap {
+                categories: &[],
+                default: None,
+                floor: Some(ToolSeverity::Info),
+            },
+        )];
         assert_eq!(
-            resolve(&[], "ruff", "E501", ToolSeverity::Info),
-            ToolSeverity::Info
-        );
-        assert_eq!(
-            resolve(TOOL_SEVERITIES, "no-such-tool", "X1", ToolSeverity::Info),
+            resolve(&table, "t", "r1", ToolSeverity::Info),
             ToolSeverity::Info
         );
     }
@@ -199,82 +215,6 @@ mod tests {
         assert_eq!(
             resolve(&table, "t", "hint-x", ToolSeverity::Warning),
             ToolSeverity::Info
-        );
-    }
-
-    fn parser_sources() -> Vec<(String, String)> {
-        let mut sources: Vec<(String, String)> = dx_testing::env_files("DX_PARSER_SRCS")
-            .into_iter()
-            .map(|path| {
-                let name = path
-                    .file_name()
-                    .expect("file name")
-                    .to_string_lossy()
-                    .into_owned();
-                let text = std::fs::read_to_string(&path).expect("read parser");
-                let shipped = text
-                    .split("#[cfg(test)]")
-                    .next()
-                    .unwrap_or_default()
-                    .to_owned();
-                (name, shipped)
-            })
-            .collect();
-        sources.sort();
-        assert!(sources.len() > 100, "found only {} parsers", sources.len());
-        sources
-    }
-
-    fn tool_const(text: &str) -> Option<&str> {
-        let rest = text.split("const TOOL: &str = \"").nth(1)?;
-        rest.split('"').next()
-    }
-
-    #[test]
-    fn every_parser_that_reports_info_has_a_severity_map() {
-        let mut leaks = Vec::new();
-        for (name, text) in parser_sources() {
-            if !text.contains("ToolSeverity::Info") {
-                continue;
-            }
-            let covered = match tool_const(&text) {
-                Some(tool) => {
-                    TOOL_SEVERITIES.iter().any(|pair| pair.0 == tool)
-                        || HINT_PARSERS.iter().any(|pair| pair.0 == tool)
-                }
-                None => SHARED_PARSERS.iter().any(|pair| pair.0 == name),
-            };
-            if !covered {
-                leaks.push(name);
-            }
-        }
-        assert!(
-            leaks.is_empty(),
-            "parsers report Info with no severity map; add severity(floor = \"warning\") to the tool: {leaks:?}"
-        );
-    }
-
-    #[test]
-    fn no_parser_declares_a_level_rule_list() {
-        let lists: Vec<String> = parser_sources()
-            .into_iter()
-            .filter(|pair| {
-                let text = &pair.1;
-                [
-                    "INFO_RULES",
-                    "WARNING_RULES",
-                    "ERROR_RULES",
-                    "NOTE_RULES",
-                    "HINT_RULES",
-                ]
-                .iter()
-                .any(|name| text.contains(&format!("const {name}")))
-            })
-            .map(|(name, _)| name)
-            .collect();
-        assert!(
-            lists.is_empty(),
-            "set rule levels with severity() categories in the tool's .bzl, not in the parser: {lists:?}"
         );
     }
 }

@@ -38,17 +38,20 @@ def _lint_action(env):
     asserts.equals(env, 1, len(runs), "want one lint action")
     return runs[0] if len(runs) == 1 else None
 
-def _request(env):
-    return "".join([json.encode(request.doc) for request in quality_requests(_actions(env))])
+def _breaking_against(env):
+    return [
+        entry["value"]
+        for request in quality_requests(_actions(env))
+        for entry in request.doc["tools"].get("buf", {}).get("env", [])
+        if entry["key"] == "DX_BUF_BREAKING_AGAINST"
+    ]
 
 def _with_image_impl(ctx):
     env = analysistest.begin(ctx)
     run = _lint_action(env)
     if run != None:
         asserts.equals(env, [_IMAGE], [f.short_path for f in run.inputs.to_list() if f.basename == "base.binpb"])
-    request = _request(env)
-    asserts.true(env, "DX_BUF_BREAKING_AGAINST" in request, "the request names the base image variable")
-    asserts.true(env, _IMAGE in request, "the request names the base image path")
+    asserts.equals(env, [_IMAGE], _breaking_against(env), "buf's request env names the base image")
     return analysistest.end(env)
 
 def _without_image_impl(ctx):
@@ -56,7 +59,7 @@ def _without_image_impl(ctx):
     run = _lint_action(env)
     if run != None:
         asserts.equals(env, [], [f.short_path for f in run.inputs.to_list() if f.basename == "base.binpb"])
-    asserts.false(env, "DX_BUF_BREAKING_AGAINST" in _request(env), "the request names no base image")
+    asserts.equals(env, [], _breaking_against(env), "buf's request env names no base image")
     return analysistest.end(env)
 
 _with_image_test = analysistest.make(_with_image_impl)

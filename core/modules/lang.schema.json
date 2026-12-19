@@ -14,6 +14,11 @@
     "semver": {"type": "boolean"},
     "manifests": {"$ref": "#/$defs/strings"},
     "lockfiles": {"$ref": "#/$defs/strings"},
+    "unmanaged_lockfiles": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
     "setup": {
       "type": "object",
       "additionalProperties": false,

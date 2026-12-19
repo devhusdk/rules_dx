@@ -17,6 +17,7 @@ exports_files([
     "bootstrap_toolchain_type.patch",
     "preview_tools_link_rustc_lib.patch",
     "sync_unwind_apple_aarch64.patch",
+    "share_registry_spokes.patch",
 ])
 
 real_source_target(

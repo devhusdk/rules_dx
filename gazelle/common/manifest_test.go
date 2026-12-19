@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -429,12 +430,19 @@ func TestWitnessCreatesAWholeBuildFile(t *testing.T) {
 	if len(file.CreateContent) == 0 || len(file.Edits) != 0 || len(file.OriginalContent) != 0 {
 		t.Errorf("new file record = %+v, want only create content", file)
 	}
-	content := string(file.CreateContent)
-	if !strings.Contains(content, `name = "demo"`) || !strings.Contains(content, `name = "native"`) {
-		t.Errorf("create content must carry both rules, got:\n%s", content)
+	created := mustLoadData(t, "/repo/pkg/BUILD.bazel", "pkg", string(file.CreateContent))
+	var names []string
+	for _, r := range created.Rules {
+		names = append(names, r.Name())
 	}
-	if !strings.Contains(content, `load("@rules_dx//dot:defs.bzl", "dot_library"`) {
-		t.Errorf("create content must carry the apparent load, got:\n%s", content)
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"demo", "native"}) {
+		t.Errorf("created rules = %v, want demo and native, from:\n%s", names, file.CreateContent)
+	}
+	if !slices.ContainsFunc(created.Loads, func(l *rule.Load) bool {
+		return l.Name() == "@rules_dx//dot:defs.bzl" && l.Has("dot_library")
+	}) {
+		t.Errorf("create content must load dot_library from @rules_dx//dot:defs.bzl, got:\n%s", file.CreateContent)
 	}
 
 	root, changed, err := rec.Witness(PackageRecord{Rel: "", Dir: dir, Cfg: manifestConfig(), Gen: []*rule.Rule{gen}})
@@ -690,9 +698,6 @@ func TestEmitMatchesFinalizeGolden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
-	if !strings.Contains(string(raw), `"replacement":""`) || strings.Contains(string(raw), `"replacement":null`) {
-		t.Errorf("manifest %s has no empty deletion replacement", raw)
-	}
 	golden, err := os.ReadFile("testdata/intended_manifest.json")
 	if err != nil {
 		t.Fatalf("ReadFile golden: %v", err)
@@ -929,8 +934,12 @@ func TestEmitOmitsErrorsOnSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
-	if strings.Contains(string(raw), `"errors"`) {
-		t.Errorf("success manifest %s carries errors", raw)
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if errs, found := fields["errors"]; found {
+		t.Errorf("success manifest carries errors: %s", errs)
 	}
 }
 

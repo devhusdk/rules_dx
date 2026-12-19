@@ -26,12 +26,21 @@ def build_script_runs(env):
     info = analysistest.target_under_test(env)[_BuildScriptRunsInfo]
     return info.own + info.deps
 
+def build_script_env(action):
+    """Returns the environment a CargoBuildScriptRun action gives the build script, including the path mapped `--env=KEY=VALUE` arguments of the runner."""
+    env = dict(action.env)
+    for arg in action.argv:
+        if arg.startswith("--env="):
+            key, _, value = arg.removeprefix("--env=").partition("=")
+            env[key] = value
+    return env
+
 def _raw_impl(ctx):
     env = analysistest.begin(ctx)
     runs = build_script_runs(env)
     asserts.equals(env, 1, len(runs), "CargoBuildScriptRun actions")
     for action in runs:
-        asserts.false(env, "GCOV_GCNO_FILE" in action.env, "CargoBuildScriptRun env sets GCOV_GCNO_FILE")
+        asserts.false(env, "GCOV_GCNO_FILE" in build_script_env(action), "CargoBuildScriptRun env sets GCOV_GCNO_FILE")
     return analysistest.end(env)
 
 _raw_build_script_coverage_env_test = analysistest.make(
@@ -50,7 +59,7 @@ def _prefix_map_impl(ctx):
     asserts.equals(env, 1, len(runs), "CargoBuildScriptRun actions")
     for action in runs:
         for name in ["CFLAGS", "CXXFLAGS"]:
-            flags = action.env.get(name, "").split(" ")
+            flags = build_script_env(action).get(name, "").split(" ")
             asserts.true(env, any([flag.endswith("-ffile-prefix-map=${pwd}=.") for flag in flags]), name + " lacks the execroot prefix map")
     return analysistest.end(env)
 

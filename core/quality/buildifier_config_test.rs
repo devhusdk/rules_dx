@@ -2,7 +2,10 @@
 mod tests {
     use core::time::Duration;
     use dx_testing::{Run, env_file, env_files, path_text, read, run, run_command, write};
+    use quality_adapter::parsers::buildifier::parse_buildifier;
     use quality_commands::commands::{Invocation, buildifier_check, buildifier_fix};
+    use quality_finding::ColumnEncoding;
+    use quality_finding::common::{FileFinding, unformatted_at};
     use std::path::Path;
     use std::process::Command;
 
@@ -19,6 +22,11 @@ mod tests {
         .expect("run buildifier")
     }
 
+    fn findings(run: &Run, path: &str) -> Vec<FileFinding> {
+        parse_buildifier(run.stdout.as_bytes(), run.stderr.as_bytes(), &[path])
+            .unwrap_or_else(|error| panic!("buildifier output does not parse: {error:?}\n{run:?}"))
+    }
+
     #[test]
     fn format_fixes_what_check_flags() {
         let buildifier = env_file("BUILDIFIER");
@@ -30,30 +38,30 @@ mod tests {
         write(&build, UNSORTED);
         let files = [build.as_path()];
 
+        let path = path_text(&build);
         let flagged = run_invocation(&buildifier_check(&buildifier, &files, Some("")), &dir);
+        let found = findings(&flagged, &path);
         assert!(
-            flagged.stdout.contains("\"success\":false")
-                && flagged.stdout.contains("\"formatted\":false"),
-            "check must flag the unsorted list: {flagged:?}"
+            found.contains(&unformatted_at(
+                "buildifier",
+                &path,
+                1,
+                1,
+                ColumnEncoding::Scalars
+            )),
+            "check must report the unsorted list as unformatted: {found:?}"
         );
         assert!(
-            flagged.stdout.contains("\"category\":\"load\""),
-            "check must flag the unused load: {flagged:?}"
+            found.iter().any(|found| found.finding.rule_id == "load"),
+            "check must flag the unused load: {found:?}"
         );
         let fixed = run_invocation(&buildifier_fix(&buildifier, &files, Some("")), &dir);
         assert!(fixed.status.success(), "fix failed: {fixed:?}");
         let clean = run_invocation(&buildifier_check(&buildifier, &files, Some("")), &dir);
-        assert!(
-            clean.stdout.contains("\"success\":true"),
-            "check after fix: {clean:?}"
-        );
-        assert!(
-            !read(&build).contains("load("),
-            "fix must remove the unused load"
-        );
-        assert!(
-            read(&build).find(":a_test") < read(&build).find(":b_test"),
-            "entries were not sorted"
+        assert_eq!(
+            findings(&clean, &path),
+            [],
+            "check still flags what fix was run on"
         );
     }
 

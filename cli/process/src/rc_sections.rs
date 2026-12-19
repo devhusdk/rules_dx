@@ -5,12 +5,11 @@ use std::path::{Path, PathBuf};
 
 use super::{MAX_IMPORT_DEPTH, flag_value, import_path, sets_flag, tokenize, unquote};
 use dx_path::host::Os;
+use dx_path::state::PRESET;
 
 const MAX_CONFIG_DEPTH: usize = 32;
 
 const NESTED_BAZEL_TAG: &str = "resources:nested_bazel";
-
-const PRESET_RC: &str = ".dx/bazelrc";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
@@ -30,7 +29,21 @@ impl Line {
     pub(super) fn is_startup_any(&self) -> bool {
         self.command == "startup"
     }
-    pub(super) fn tokens(&self) -> &[String] {
+    #[must_use]
+    #[inline]
+    pub fn command(&self) -> &str {
+        &self.command
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn config(&self) -> Option<&str> {
+        self.config.as_deref()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn tokens(&self) -> &[String] {
         &self.tokens
     }
 
@@ -384,7 +397,7 @@ fn load(
     if depth > MAX_IMPORT_DEPTH || !seen.insert(path.to_path_buf()) {
         return;
     }
-    let preset = in_preset || path == workspace.join(PRESET_RC);
+    let preset = in_preset || path == workspace.join(PRESET);
     let Some(text) = read_file(path) else {
         return;
     };

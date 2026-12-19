@@ -10,11 +10,6 @@ exports_files([
     "cabal.lock.json",
 ])
 
-exports_files(
-    ["stack.yaml.lock"],
-    visibility = ["//cli/exec_audit:__pkg__"],
-)
-
 haskell_binary(
     name = "stack_app",
     srcs = ["src/Main.hs"],

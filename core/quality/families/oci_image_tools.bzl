@@ -1,6 +1,6 @@
 """Quality tool rows for the oci_image family."""
 
-load("//core/quality:tool_defs.bzl", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "row", "tool")
 
 visibility(["//tools/..."])
 
@@ -20,7 +20,6 @@ TOOLS = [
     ),
     tool(
         id = "trivy_image_config",
-        severity = severity(floor = "warning"),
         adapters = {"lint": ["oci_image"]},
         concerns = {"lint": "security"},
         support = [

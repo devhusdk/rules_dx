@@ -80,9 +80,13 @@ fn bicep_fake(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     let root = bicep_scratch(env);
-    let config = std::fs::read_to_string(root.join("bicepconfig.json"))?;
-    fake_check(config.contains("cacheRootDirectory"), &config)?;
-    fake_check(config.contains("dx-bicep"), &config)?;
+    let config: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(root.join("bicepconfig.json"))?)?;
+    let cache = config["cacheRootDirectory"].as_str().unwrap_or_default();
+    fake_check(
+        Path::new(cache).starts_with(&root),
+        &format!("bicep's module cache is outside scratch: {config}"),
+    )?;
     let words: Vec<String> = argv
         .iter()
         .skip(1)

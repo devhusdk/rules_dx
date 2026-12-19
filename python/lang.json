@@ -14,6 +14,10 @@
   "lockfiles": [
     "uv.lock"
   ],
+  "unmanaged_lockfiles": {
+    "poetry.lock": "pypi",
+    "Pipfile.lock": "pypi"
+  },
   "setup": {
     "flags": [
       "common --modify_execution_info=PySdist.*=+block-network",

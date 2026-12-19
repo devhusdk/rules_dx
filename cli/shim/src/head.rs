@@ -12,9 +12,9 @@ use dx_process_core::lifecycle::{
 };
 
 use crate::protocol::LaunchError;
+use crate::spec::{Flags, Spec};
 
 const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
-pub(crate) const TARGET: &str = "//cli/cli:dx";
 const SERVER_IDLE: &str = "--max_idle_secs=600";
 const CHECKOUT_FILE: &str = "checkout";
 
@@ -39,10 +39,12 @@ pub(crate) fn dx_from_head(root: &Path, dir: &Path) -> Result<PathBuf, LaunchErr
         .map_err(|error| io_failure("write", &checkout, &error))?;
     let tree = git(capture::git_isolated(root).args(["rev-parse", "HEAD^{tree}"]))?;
     let stamp = dir.join("tree");
-    let bin = src
-        .join("bazel-bin/cli/cli")
-        .join(dx_path::host::host_filename("dx"));
-    if fs::read_to_string(&stamp).is_ok_and(|built| built == tree) && bin.is_file() {
+    if fs::read_to_string(&stamp).is_ok_and(|built| built == tree)
+        && let Some(bin) = Spec::read(&src)
+            .ok()
+            .map(|spec| spec.binary(&src))
+            .filter(|bin| bin.is_file())
+    {
         return Ok(bin);
     }
     let mut work_tree = OsString::from("--work-tree=");
@@ -51,14 +53,11 @@ pub(crate) fn dx_from_head(root: &Path, dir: &Path) -> Result<PathBuf, LaunchErr
         .env("GIT_INDEX_FILE", dir.join("index"))
         .arg(work_tree)
         .args(["read-tree", "--reset", "-u", &tree]))?;
-    build(
-        &src,
-        &[SERVER_IDLE.to_owned()],
-        &[],
-        "cannot build dx from HEAD",
-    )?;
+    let spec = Spec::read(&src)?;
+    let flags = Flags::new(vec![SERVER_IDLE.to_owned()], Vec::new());
+    build(&src, &spec.build_args(&flags), "cannot build dx from HEAD")?;
     fs::write(&stamp, &tree).map_err(|error| io_failure("write", &stamp, &error))?;
-    Ok(bin)
+    Ok(spec.binary(&src))
 }
 
 fn git(command: &mut Command) -> Result<String, LaunchError> {
@@ -67,29 +66,11 @@ fn git(command: &mut Command) -> Result<String, LaunchError> {
         .map_err(|error| LaunchError::failure(format!("cannot copy HEAD for dx worktree: {error}")))
 }
 
-pub(crate) fn build_args(startup: &[String], options: &[String]) -> Vec<String> {
-    let mut args = startup.to_vec();
-    args.push("build".to_owned());
-    args.extend_from_slice(options);
-    args.push(TARGET.to_owned());
-    args
-}
-
-pub(crate) fn build_argv(startup: &[String], options: &[String]) -> Vec<OsString> {
-    let mut argv = vec![OsString::from("bazel")];
-    argv.extend(build_args(startup, options).into_iter().map(OsString::from));
-    argv
-}
-
-pub(crate) fn build(
-    dir: &Path,
-    startup: &[String],
-    options: &[String],
-    context: &str,
-) -> Result<(), LaunchError> {
-    let argv = build_argv(startup, options);
+pub(crate) fn build(dir: &Path, args: &[String], context: &str) -> Result<(), LaunchError> {
+    let mut command = vec![OsString::from("bazel")];
+    command.extend(args.iter().map(OsString::from));
     let mut spec = StreamSpec::new(
-        argv,
+        command,
         dir.to_path_buf(),
         EnvPolicy::Inherited { extra: Vec::new() },
         lifecycle::stream_group(),
@@ -100,7 +81,8 @@ pub(crate) fn build(
     match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None) {
         Ok(StreamOutcome::Exited(Exit::Code(0))) => Ok(()),
         Ok(outcome) => Err(failed(format!(
-            "bazel build {TARGET} ended with {outcome:?}"
+            "bazel {} ended with {outcome:?}",
+            args.join(" ")
         ))),
         Err(error) => Err(failed(error.to_string())),
     }

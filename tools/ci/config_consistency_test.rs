@@ -4,12 +4,16 @@ extern crate alloc;
 mod tests {
     use alloc::collections::BTreeMap;
     use configparser::ini::Ini;
+    use dx_path::state::{DX_DIR, PRESET};
+    use dx_process::rc::sections::{Line, load_rc};
     use dx_testing::{read_runfiles, runfiles_root};
     use starlark_syntax as _;
+    use std::path::Path;
 
     const RUFF_BASE: &str = ".dx/config/ruff/base.toml";
     const STARTER_CONFIGS: &[&str] = &["android"];
     const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
+    const WORKSPACE: &str = "/workspace";
     const TEST_CONFIGURATION_OPTIONS: &[&str] = &["--test_env"];
     const INI_GLOBAL: &str = "default";
 
@@ -20,13 +24,6 @@ mod tests {
         "contradicting pair",
         "project input",
     ];
-
-    struct RcLine {
-        args: Vec<String>,
-        command: String,
-        config: Option<String>,
-        text: String,
-    }
 
     fn toml_table(text: &str) -> toml::Table {
         text.parse()
@@ -123,58 +120,6 @@ mod tests {
             );
             toml_strings(base, "lint.ignore").unwrap_or_default()
         })
-    }
-
-    fn runner_base_tools(source: &str) -> Vec<String> {
-        let marker = "const BASE_TOOLS: &[&str] = &[";
-        let open = source
-            .find(marker)
-            .expect("BASE_TOOLS is missing")
-            .saturating_add(marker.len());
-        let body = source
-            .get(open..)
-            .and_then(|rest| rest.split_once(']'))
-            .expect("BASE_TOOLS is unterminated")
-            .0;
-        let list = format!("[{}]", body.trim().trim_end_matches(','));
-        serde_json::from_str(&list).unwrap_or_else(|error| panic!("BASE_TOOLS: {error}"))
-    }
-
-    fn bound_base_tools(generated: &str) -> Vec<String> {
-        let mut binds = false;
-        let mut found = Vec::new();
-        for line in generated.lines().map(str::trim) {
-            match line.strip_prefix("id: \"") {
-                Some(value) => {
-                    if binds {
-                        found.push(value.trim_end_matches("\",").to_owned());
-                    }
-                    binds = false;
-                }
-                None if line == "binds_base: true," => binds = true,
-                None => {}
-            }
-        }
-        found
-    }
-
-    #[test]
-    fn bound_base_tools_reads_only_the_binds_base_ids() {
-        let generated = "binds_base: true,\nid: \"ruff\",\nbinds_base: false,\nid: \"prettier\",\n";
-        assert_eq!(bound_base_tools(generated), ["ruff"]);
-    }
-
-    #[test]
-    fn every_runner_base_tool_has_a_bound_base() {
-        let runner = runner_base_tools(&read_runfiles("core/quality/runner/src/real/staging.rs"));
-        assert!(!runner.is_empty(), "no base tools parsed");
-        let bound = bound_base_tools(&read_runfiles("cli/generate/tool_configs.rs"));
-        let unbound: Vec<&String> = runner.iter().filter(|tool| !bound.contains(tool)).collect();
-        assert!(
-            unbound.is_empty(),
-            "BASE_TOOLS in core/quality/runner/src/real/staging.rs names tools without \
-         binds_base in core/quality tool config metadata: {unbound:?}"
-        );
     }
 
     #[test]
@@ -318,16 +263,6 @@ mod tests {
         }
     }
 
-    fn dx_dir_name() -> String {
-        const SOURCE: &str = "cli/path/src/state.rs";
-        const PREFIX: &str = "pub const DX_DIR: &str = \"";
-        read_runfiles(SOURCE)
-            .lines()
-            .find_map(|line| line.trim().strip_prefix(PREFIX)?.strip_suffix("\";"))
-            .unwrap_or_else(|| panic!("{SOURCE} declares no DX_DIR string constant"))
-            .to_owned()
-    }
-
     fn ignored_dir(text: &str, dir: &str) -> bool {
         let wanted = format!("{dir}/");
         text.lines()
@@ -363,7 +298,7 @@ mod tests {
 
     #[test]
     fn dx_state_dir_is_ignored_by_git_bazel_and_editors() {
-        let dir = dx_dir_name();
+        let dir = DX_DIR;
         let gitignore = read_runfiles(".gitignore");
         let bazelignore = read_runfiles(".bazelignore");
         let biome = read_runfiles("biome.json");
@@ -393,10 +328,9 @@ mod tests {
         let force_ignored = biome_force_ignored(&biome);
         let dirs = bazelignored_dirs(&bazelignore);
         assert!(!dirs.is_empty(), ".bazelignore lists no dot dirs");
-        let committed = format!("{}/bazelrc", dx_dir_name());
         for dir in dirs {
             assert!(
-                dir == committed || ignored_dir(&gitignore, &dir),
+                dir == PRESET || ignored_dir(&gitignore, &dir),
                 ".gitignore never ignores {dir}/ listed in .bazelignore"
             );
             let top = dir.split('/').next().unwrap_or(&dir);
@@ -571,32 +505,29 @@ mod tests {
         found
     }
 
-    fn rc_lines(rc: &str) -> Vec<RcLine> {
-        rc.replace("\\\n", " ")
-            .lines()
-            .filter_map(|line| {
-                let words =
-                    shlex::split(line).unwrap_or_else(|| panic!("unbalanced quotes: {line}"));
-                let (head, args) = words.split_first()?;
-                let (command, config) = head
-                    .split_once(':')
-                    .map_or((head.as_str(), None), |(command, config)| {
-                        (command, Some(config.to_owned()))
-                    });
-                Some(RcLine {
-                    args: args.to_vec(),
-                    command: command.to_owned(),
-                    config,
-                    text: line.trim().to_owned(),
-                })
-            })
-            .collect()
+    fn rc_lines(bazelrc: &str) -> Vec<Line> {
+        let workspace = Path::new(WORKSPACE);
+        let preset = preset_text();
+        let read = |path: &Path| {
+            if path == workspace.join(".bazelrc") {
+                Some(bazelrc.to_owned())
+            } else if path == workspace.join(PRESET) {
+                Some(preset.clone())
+            } else {
+                None
+            }
+        };
+        load_rc(&|_| None, workspace, &read, false, &[])
     }
 
-    fn bazelrc_sections(rc: &str) -> Vec<(String, String)> {
-        let mut found: Vec<(String, String)> = rc_lines(rc)
-            .into_iter()
-            .filter_map(|line| Some((line.command, line.config?)))
+    fn workspace_rc() -> Vec<Line> {
+        rc_lines(&read_runfiles(".bazelrc"))
+    }
+
+    fn bazelrc_sections(lines: &[Line]) -> Vec<(String, String)> {
+        let mut found: Vec<(String, String)> = lines
+            .iter()
+            .filter_map(|line| Some((line.command().to_owned(), line.config()?.to_owned())))
             .collect();
         found.sort();
         found.dedup();
@@ -727,13 +658,10 @@ mod tests {
 
     #[test]
     fn ci_cov_is_applied_only_under_coverage_ci() {
-        let applied: Vec<String> = rc_lines(&read_runfiles(".bazelrc"))
-            .into_iter()
-            .filter(|line| line.args.iter().any(|arg| arg == "--config=ci-cov"))
-            .map(|line| match line.config {
-                Some(config) => format!("{}:{config}", line.command),
-                None => line.command,
-            })
+        let applied: Vec<String> = workspace_rc()
+            .iter()
+            .filter(|line| line.tokens().iter().any(|arg| arg == "--config=ci-cov"))
+            .map(section)
             .collect();
         assert_eq!(
             applied,
@@ -744,8 +672,7 @@ mod tests {
 
     #[test]
     fn every_ci_bazel_config_is_defined_for_the_command_it_reaches() {
-        let rc = format!("{}\n{}", read_runfiles(".bazelrc"), preset_text());
-        let sections = bazelrc_sections(&rc);
+        let sections = bazelrc_sections(&workspace_rc());
         let documents = ci_documents();
         let mut shared = Vec::new();
         for entry in &documents {
@@ -796,16 +723,20 @@ mod tests {
         );
     }
 
-    fn test_only_configuration_options(rc: &str) -> Vec<String> {
+    fn section(line: &Line) -> String {
+        match line.config() {
+            Some(config) => format!("{}:{config}", line.command()),
+            None => line.command().to_owned(),
+        }
+    }
+
+    fn test_only_configuration_options(lines: &[Line]) -> Vec<String> {
         let mut offenders = Vec::new();
-        for line in rc_lines(rc)
-            .into_iter()
-            .filter(|line| line.command == "test")
-        {
-            for arg in &line.args {
+        for line in lines.iter().filter(|line| line.command() == "test") {
+            for arg in line.tokens() {
                 let name = arg.split_once('=').map_or(arg.as_str(), |(name, _)| name);
                 if TEST_CONFIGURATION_OPTIONS.contains(&name) {
-                    offenders.push(line.text.clone());
+                    offenders.push(format!("{} {arg}", section(line)));
                 }
             }
         }
@@ -814,13 +745,12 @@ mod tests {
 
     #[test]
     fn only_rc_sections_do_not_change_the_configuration() {
-        let rc = format!("{}\n{}", read_runfiles(".bazelrc"), preset_text());
-        let mut offenders = test_only_configuration_options(&rc);
+        let mut offenders = test_only_configuration_options(&workspace_rc());
         for entry in &ci_documents() {
             let name = &entry.0;
             for script in ci_workflow::strings(name).unwrap() {
                 for (_, line) in user_bazelrc_lines(&script) {
-                    offenders.extend(test_only_configuration_options(&line));
+                    offenders.extend(test_only_configuration_options(&rc_lines(&line)));
                 }
             }
         }
@@ -837,11 +767,11 @@ mod tests {
         let rc = "build --test_env=A=1\ntest --test_env=B=2\ntest:ci '--test_env=C=3'\n\
               test --test_output=errors\n# test --test_env=D=4\ntest --test_env E=5\n";
         assert_eq!(
-            test_only_configuration_options(rc),
+            test_only_configuration_options(&rc_lines(rc)),
             [
                 "test --test_env=B=2",
-                "test:ci '--test_env=C=3'",
-                "test --test_env E=5"
+                "test:ci --test_env=C=3",
+                "test --test_env"
             ]
         );
     }

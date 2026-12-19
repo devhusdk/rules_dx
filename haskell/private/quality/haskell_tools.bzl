@@ -10,7 +10,7 @@ TOOLS = [
     ),
     tool(
         id = "hlint",
-        severity = severity(categories = {"Avoid restricted": "error"}),
+        severity = severity(categories = {"Avoid restricted": "error"}, floor = "info"),
         adapters = {"lint": ["haskell"]},
         config = config(
             suffixes = [".yaml"],
@@ -47,7 +47,6 @@ TOOLS = [
     ),
     tool(
         id = "weeder",
-        severity = severity(floor = "warning"),
         adapters = {"lint": ["haskell"]},
         concerns = {"lint": "unused_code"},
         support = [

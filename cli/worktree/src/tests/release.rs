@@ -627,14 +627,15 @@ fn add_reuses_the_released_slot_its_callers_shell_sits_in_and_never_grows_past_t
     host.max_slots.store(2, Ordering::SeqCst);
     let shell = shell_in::ShellIn::start(&first.path);
     *host.scan_as.lock().expect("scan as") = Some(shell.caller);
-    let mut neighbour = process::Command::new("sleep")
-        .arg("600")
-        .current_dir(&first.path)
-        .spawn()
-        .expect("neighbour");
+    let mut neighbour = dx_test_scratch::KillOnDrop::new(
+        process::Command::new("sleep")
+            .arg("600")
+            .current_dir(&first.path)
+            .spawn()
+            .expect("neighbour"),
+    );
     let full = ops::add(&pool, &host, &me, &create("feature/c")).expect_err("full");
-    neighbour.kill().expect("kill");
-    let _waited = neighbour.wait().expect("wait");
+    neighbour.stop().expect("stop");
     assert_eq!(full.code, "pool_full");
     assert_eq!(pool.records().len(), 2);
     assert!(!pool.slot_path(3).exists());

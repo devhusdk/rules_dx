@@ -74,6 +74,14 @@ impl Context {
                 }
             }
         }
+        for line in collect::object_lines(&text) {
+            if let Some(object) = self.object(&line)
+                && is_native_executable(&object)
+                && seen.insert(object.clone())
+            {
+                objects.push(object);
+            }
+        }
         Ok(objects)
     }
 
@@ -379,6 +387,17 @@ fn by_version(profiles: Vec<PathBuf>) -> Vec<Vec<PathBuf>> {
     groups
 }
 
+fn is_native_executable(path: &Path) -> bool {
+    const ELF: &[u8] = b"\x7fELF";
+    const MACH_O_64: &[u8] = b"\xcf\xfa\xed\xfe";
+    const PE: &[u8] = b"MZ";
+    let mut magic = Vec::new();
+    fs::File::open(path).is_ok_and(|file| file.take(4).read_to_end(&mut magic).is_ok())
+        && [ELF, MACH_O_64, PE]
+            .iter()
+            .any(|format| magic.starts_with(format))
+}
+
 fn raw_version(profile: &Path) -> Option<u64> {
     const VARIANT_BITS: u64 = 0xff << 56;
     let mut header = [0_u8; 16];
@@ -533,6 +552,37 @@ mod tests {
         assert_eq!(
             ctx.objects_in("manifest.txt").unwrap(),
             ["b.o", "a.o", "c.o"].map(|object| root.join(object))
+        );
+    }
+
+    #[test]
+    fn manifest_objects_include_each_native_executable_once() {
+        let scratch = dx_test_scratch::tempdir("dx-collect-executables-");
+        let root = scratch.path();
+        for (name, magic) in [
+            ("listed", &b"\x7fELF"[..]),
+            ("linux", b"\x7fELF"),
+            ("macos", b"\xcf\xfa\xed\xfe"),
+            ("windows.exe", b"MZ\x90\x00"),
+            ("script.sh", b"#!/bin/sh"),
+            ("empty", b""),
+        ] {
+            fs::write(root.join(name), magic).unwrap();
+        }
+        fs::write(root.join("x_runtime_objects_list.txt"), "listed\n").unwrap();
+        fs::write(
+            root.join("manifest.txt"),
+            "linux\nlisted\nx_runtime_objects_list.txt\nscript.sh\nempty\ngone\nmacos\nwindows.exe\nlinux\n",
+        )
+        .unwrap();
+        let ctx = Context {
+            coverage_dir: root.to_path_buf(),
+            execroot: root.to_path_buf(),
+            runfiles_dir: None,
+        };
+        assert_eq!(
+            ctx.objects_in("manifest.txt").unwrap(),
+            ["listed", "linux", "macos", "windows.exe"].map(|object| root.join(object))
         );
     }
 

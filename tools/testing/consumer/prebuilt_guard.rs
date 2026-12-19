@@ -60,10 +60,14 @@ pub struct TargetRoot {
 impl Allowlist {
     #[inline]
     #[must_use]
-    pub fn labels_for(&self, langs: &[&str]) -> BTreeSet<String> {
+    pub fn labels_for(&self, langs: &[&str], host: &str) -> BTreeSet<String> {
         self.labels
             .iter()
-            .filter(|(_, only)| only.is_empty() || langs.iter().any(|lang| only.contains(*lang)))
+            .filter(|(_, words)| {
+                !words.contains(&format!("!{host}"))
+                    && (words.iter().all(|word| word.starts_with('!'))
+                        || langs.iter().any(|lang| words.contains(*lang)))
+            })
             .map(|(label, _)| label.clone())
             .collect()
     }
@@ -118,7 +122,7 @@ pub fn allowlist(text: &str) -> Result<Allowlist, String> {
             }
             _ => {
                 return Err(format!(
-                    "line {}: want `label <label> [<lang>...]` or `repo {RULE_SET_REPO}<name> <lang>...`: {line}",
+                    "line {}: want `label <label> [<lang>...] [!<host>...]` or `repo {RULE_SET_REPO}<name> <lang>...`: {line}",
                     number + 1
                 ));
             }
@@ -700,7 +704,7 @@ mod tests {
              go_binary rule @@rules_dx+//go/private/tools:go_source (exec)\n",
         );
         assert_eq!(
-            unlisted(&nested, &list.labels_for(&["go"])),
+            unlisted(&nested, &list.labels_for(&["go"], "linux_x86_64")),
             ["compiles go_binary rule @@rules_dx+//go/private/tools:go_source (exec)"]
         );
     }
@@ -725,16 +729,29 @@ mod tests {
             }
         );
         assert_eq!(
-            list.labels_for(&["go"]),
+            list.labels_for(&["go"], "linux_x86_64"),
             BTreeSet::from(["@@rules_dx+//a:b".to_owned()])
         );
         assert_eq!(
-            list.labels_for(&["lua"]),
+            list.labels_for(&["lua"], "linux_x86_64"),
             BTreeSet::from(["@@rules_dx+//a:b".to_owned(), "@@rules_dx+//l:c".to_owned()])
         );
         assert_eq!(
-            list.labels_for(&["go", "lua"]),
+            list.labels_for(&["go", "lua"], "linux_x86_64"),
             BTreeSet::from(["@@rules_dx+//a:b".to_owned(), "@@rules_dx+//l:c".to_owned()])
+        );
+        let hosts = allowlist(
+            "label @@rules_dx+//a:b !macos_x86_64  # why\nlabel @@rules_dx+//q:t cc !macos_x86_64  # why\n",
+        )
+        .expect("parses");
+        assert!(hosts.labels_for(&["cc"], "macos_x86_64").is_empty());
+        assert_eq!(
+            hosts.labels_for(&["cc"], "linux_x86_64"),
+            BTreeSet::from(["@@rules_dx+//a:b".to_owned(), "@@rules_dx+//q:t".to_owned()])
+        );
+        assert_eq!(
+            hosts.labels_for(&["go"], "linux_x86_64"),
+            BTreeSet::from(["@@rules_dx+//a:b".to_owned()])
         );
         drop(allowlist("label @@rules_dx+//a:b\n").unwrap_err());
         drop(allowlist("tool x # why\n").unwrap_err());
@@ -746,7 +763,7 @@ mod tests {
             BTreeSet::from(["rules_dx++dx_pins+rules_scala".to_owned()])
         );
         assert!(repos.repos_for(&["java"]).is_empty());
-        assert!(repos.labels_for(&["scala"]).is_empty());
+        assert!(repos.labels_for(&["scala"], "linux_x86_64").is_empty());
         drop(allowlist("repo rules_dx++dx_pins+rules_scala  # no language\n").unwrap_err());
         drop(allowlist("repo rules_dx++dx_pins+dx_selene_src lua  # tool\n").unwrap_err());
         drop(allowlist("repo rules_dx+ scala  # main repo\n").unwrap_err());

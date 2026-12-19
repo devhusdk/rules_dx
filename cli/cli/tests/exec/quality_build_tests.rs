@@ -213,9 +213,9 @@ fn a_recorded_set_grows_by_the_sources_a_target_reads_from_another_package() {
     let record = dx_path::state::quality_set_path(&harness.workspace);
     for (path, text) in [
         ("app/BUILD.bazel", ""),
-        ("app/x.py", "x = 1\n"),
+        ("app/x.sh", "true\n"),
         ("lib/BUILD.bazel", ""),
-        ("lib/x.go", "package lib\n"),
+        ("lib/x.yaml", "x: 1\n"),
     ] {
         harness.write_source(path, text);
     }
@@ -225,13 +225,13 @@ fn a_recorded_set_grows_by_the_sources_a_target_reads_from_another_package() {
             .insert("//app:x".to_owned(), harness.valid_result(vec![], vec![])),
     );
     std::fs::create_dir_all(record.parent().expect("local dir")).expect("local dir");
-    std::fs::write(&record, "nix,python\n").expect("record");
+    std::fs::write(&record, "nix,shell\n").expect("record");
     harness
         .query
-        .stand_sources(0, &["//app:x.py", "//lib:x.go"]);
+        .stand_sources(0, &["//app:x.sh", "//lib:x.yaml"]);
     let built = carried_run(&harness, &["lint", "//app:x", "--output=text"]);
     let recorded = dx_path::state::read_quality_set(&record).expect("recorded");
-    for id in ["go", "nix", "python"] {
+    for id in ["nix", "shell", "yaml"] {
         assert!(built.iter().any(|found| found == id), "{id}: {built:?}");
         assert!(
             recorded.split(',').any(|found| found == id),

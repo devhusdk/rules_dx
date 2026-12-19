@@ -108,8 +108,8 @@ jar_lsp_tool(
     }),
     natives = select({
         ":macos_x86_64": [
-            "@jvm_tree_sitter//:libtree-sitter.dylib",
-            "@jvm_tree_sitter_pkl//:libtree-sitter-pkl.dylib",
+            "@dx_prebuilt//:tree_sitter_dylib",
+            "@dx_prebuilt//:tree_sitter_pkl_dylib",
         ],
         ":windows_arm64": [
             "@dx_prebuilt//:tree_sitter",

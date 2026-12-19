@@ -7,12 +7,15 @@ fn run(fixture: &str) -> Output {
     let scratch = dx_test_scratch::tempdir(&format!("home_{fixture}"));
     let tmp = scratch.path();
     let file = resolve_runfiles(&format!("_main/java/tests/{fixture}"));
+    let classpath = std::env::join_paths([env_file("PKL_LSP_JAR"), env_file("PKL_LSP_NATIVES")])
+        .expect("the classpath joins");
     Command::new(env_file("LSP_CHECK"))
         .args(["--language-id", "pkl", "--timeout-ms", "30000", "--"])
         .arg(env_file("PKL_LSP_JAVA"))
         .arg(format!("-Duser.home={}", tmp.display()))
-        .arg("-jar")
-        .arg(env_file("PKL_LSP_JAR"))
+        .arg("-cp")
+        .arg(classpath)
+        .arg("org.pkl.lsp.cli.Main")
         .arg("--")
         .arg(file)
         .run_output()

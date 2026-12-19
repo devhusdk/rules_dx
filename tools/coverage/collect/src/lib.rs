@@ -7,10 +7,10 @@ mod gcov;
 mod linemap;
 
 use core::time::Duration;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::env;
 use std::fs;
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -27,6 +27,12 @@ macro_rules! debug_log {
 }
 
 type Merger<'merger> = &'merger dyn Fn(&Path, &[PathBuf], &Path) -> Result<(), String>;
+
+struct Tools {
+    profdata: PathBuf,
+    cov: PathBuf,
+    objects: Vec<PathBuf>,
+}
 
 struct Context {
     coverage_dir: PathBuf,
@@ -169,8 +175,6 @@ fn collect_all() -> Result<(), String> {
         return fs::write(&output, "").map_err(|error| format!("cannot write report: {error}"));
     }
 
-    let profdata = ctx.tool(&required("LLVM_PROFDATA")?);
-    let cov = ctx.tool(&required("LLVM_COV")?);
     let mut objects = ctx.manifest_objects()?;
     if env::var("RUST_LLVM_COV").is_ok()
         || env::var("DX_COVERAGE_CLANG_OBJECTS").as_deref() == Ok("test_binary")
@@ -181,18 +185,48 @@ fn collect_all() -> Result<(), String> {
         }
     }
 
+    let mut tools = vec![Tools {
+        profdata: ctx.tool(&required("LLVM_PROFDATA")?),
+        cov: ctx.tool(&required("LLVM_COV")?),
+        objects: objects.clone(),
+    }];
+    if let (Ok(profdata), Ok(cov)) = (env::var("DX_CC_LLVM_PROFDATA"), env::var("DX_CC_LLVM_COV")) {
+        tools.push(Tools {
+            profdata: ctx.tool(&profdata),
+            cov: ctx.tool(&cov),
+            objects,
+        });
+    }
+    if let (Ok(profdata), Ok(cov)) = (
+        env::var("DX_DATA_LLVM_PROFDATA"),
+        env::var("DX_DATA_LLVM_COV"),
+    ) {
+        let listed = required("DX_DATA_LLVM_OBJECTS")?;
+        tools.push(Tools {
+            profdata: ctx.tool(&profdata),
+            cov: ctx.tool(&cov),
+            objects: collect::object_lines(&listed)
+                .iter()
+                .map(|object| {
+                    ctx.object(object)
+                        .ok_or_else(|| format!("data executable {object} is not in the runfiles"))
+                })
+                .collect::<Result<_, _>>()?,
+        });
+    }
+
     let merged = ctx.coverage_dir.join("_dx_merged.profdata");
-    let fallback = match (env::var("DX_CC_LLVM_PROFDATA"), env::var("DX_CC_LLVM_COV")) {
-        (Ok(cc_profdata), Ok(cc_cov)) => Some((ctx.tool(&cc_profdata), ctx.tool(&cc_cov))),
-        _ => None,
-    };
-    let chosen_cov = merge_with_fallback((&profdata, &cov), fallback, &profraw, &merged)?;
-    let report = if objects.is_empty() {
-        warn("dx coverage collector: no instrumented objects to export; writing an empty report");
-        String::new()
-    } else {
-        export(&ctx, &chosen_cov, &objects, &merged)?
-    };
+    let mut report = String::new();
+    for profiles in by_version(profraw) {
+        let chosen = merge_with_first(&merge, &tools, &profiles, &merged)?;
+        if chosen.objects.is_empty() {
+            warn(
+                "dx coverage collector: no instrumented objects to export; writing an empty report",
+            );
+        } else {
+            report.push_str(&export(&ctx, &chosen.cov, &chosen.objects, &merged)?);
+        }
+    }
 
     debug_log!("Writing output to {}", output.display());
     fs::write(&output, report).map_err(|error| format!("cannot write report: {error}"))?;
@@ -308,40 +342,49 @@ fn merge(profdata: &Path, inputs: &[PathBuf], output: &Path) -> Result<(), Strin
     }
 }
 
-fn merge_using(
+fn merge_with_first<'tools>(
     merge: Merger<'_>,
-    primary: (&Path, &Path),
-    fallback: Option<(PathBuf, PathBuf)>,
+    tools: &'tools [Tools],
     inputs: &[PathBuf],
     output: &Path,
-) -> Result<PathBuf, String> {
-    let (profdata, cov) = primary;
-    match (merge(profdata, inputs, output), fallback) {
-        (Ok(()), _) => Ok(cov.to_path_buf()),
-        (Err(stderr), None) => Err(format!(
-            "llvm-profdata merge failed ({}):\n{stderr}",
-            profdata.display()
-        )),
-        (Err(stderr), Some((cc_profdata, cc_cov))) => {
-            merge(&cc_profdata, inputs, output).map_err(|cc_stderr| {
-                format!(
-                    "llvm-profdata merge failed ({}):\n{stderr}\nllvm-profdata merge failed ({}):\n{cc_stderr}",
-                    profdata.display(),
-                    cc_profdata.display()
-                )
-            })?;
-            Ok(cc_cov)
+) -> Result<&'tools Tools, String> {
+    let mut failures = Vec::new();
+    for candidate in tools {
+        match merge(&candidate.profdata, inputs, output) {
+            Ok(()) => return Ok(candidate),
+            Err(stderr) => failures.push(format!(
+                "llvm-profdata merge failed ({}):\n{stderr}",
+                candidate.profdata.display()
+            )),
         }
     }
+    Err(failures.join("\n"))
 }
 
-fn merge_with_fallback(
-    primary: (&Path, &Path),
-    fallback: Option<(PathBuf, PathBuf)>,
-    inputs: &[PathBuf],
-    output: &Path,
-) -> Result<PathBuf, String> {
-    merge_using(&merge, primary, fallback, inputs, output)
+// Why: llvm-profdata only warns about profiles of another LLVM when it can read one of its own, so a merge of both loses them.
+fn by_version(profiles: Vec<PathBuf>) -> Vec<Vec<PathBuf>> {
+    let mut versions: BTreeMap<u64, Vec<PathBuf>> = BTreeMap::new();
+    let mut headless = Vec::new();
+    for profile in profiles {
+        match raw_version(&profile) {
+            Some(version) => versions.entry(version).or_default().push(profile),
+            None => headless.push(profile),
+        }
+    }
+    let mut groups: Vec<Vec<PathBuf>> = versions.into_values().collect();
+    match groups.first_mut() {
+        Some(first) => first.append(&mut headless),
+        None => groups.push(headless),
+    }
+    groups
+}
+
+fn raw_version(profile: &Path) -> Option<u64> {
+    const VARIANT_BITS: u64 = 0xff << 56;
+    let mut header = [0_u8; 16];
+    fs::File::open(profile).ok()?.read_exact(&mut header).ok()?;
+    let version = u64::from_ne_bytes(*header.last_chunk()?);
+    Some(version & !VARIANT_BITS)
 }
 
 fn read_text(path: &Path) -> Result<String, String> {
@@ -399,64 +442,69 @@ mod tests {
         }
     }
 
+    fn tools(profdata: &str, cov: &str) -> Tools {
+        Tools {
+            profdata: PathBuf::from(profdata),
+            cov: PathBuf::from(cov),
+            objects: Vec::new(),
+        }
+    }
+
+    fn merged_by(tools: &[Tools]) -> Result<&Path, String> {
+        merge_with_first(&runner, tools, &[], Path::new("out")).map(|chosen| chosen.cov.as_path())
+    }
+
     #[test]
-    fn merge_uses_primary_when_it_succeeds() {
-        let ok = PathBuf::from("ok");
-        let bad = PathBuf::from("bad");
-        let picked = merge_using(
-            &runner,
-            (&ok, Path::new("primary_cov")),
-            Some((bad, PathBuf::from("cc_cov"))),
-            &[],
-            Path::new("out"),
+    fn the_first_tools_that_merge_report() {
+        assert_eq!(
+            merged_by(&[tools("ok", "own_cov"), tools("bad", "data_cov")]),
+            Ok(Path::new("own_cov"))
         );
-        assert_eq!(picked, Ok(PathBuf::from("primary_cov")));
-    }
-
-    #[test]
-    fn merge_falls_back_to_cc_tools_when_primary_fails() {
-        let bad = PathBuf::from("bad");
-        let ok = PathBuf::from("ok");
-        let picked = merge_using(
-            &runner,
-            (&bad, Path::new("primary_cov")),
-            Some((ok, PathBuf::from("cc_cov"))),
-            &[],
-            Path::new("out"),
+        assert_eq!(
+            merged_by(&[
+                tools("bad", "own_cov"),
+                tools("worse", "cc_cov"),
+                tools("ok", "data_cov"),
+            ]),
+            Ok(Path::new("data_cov"))
         );
-        assert_eq!(picked, Ok(PathBuf::from("cc_cov")));
     }
 
     #[test]
-    fn merge_reports_primary_failure_without_fallback() {
-        let bad = PathBuf::from("bad");
-        let err = merge_using(
-            &runner,
-            (&bad, Path::new("cov")),
-            None,
-            &[],
-            Path::new("out"),
-        )
-        .unwrap_err();
-        assert!(err.contains("version mismatch"), "{err}");
-    }
-
-    #[test]
-    fn merge_reports_both_failures_when_fallback_fails() {
-        let bad = PathBuf::from("bad");
-        let worse = PathBuf::from("worse");
-        let err = merge_using(
-            &runner,
-            (&bad, Path::new("cov")),
-            Some((worse, PathBuf::from("cc_cov"))),
-            &[],
-            Path::new("out"),
-        )
-        .unwrap_err();
+    fn a_merge_no_tool_can_do_reports_every_failure() {
+        let err = merged_by(&[tools("bad", "own_cov"), tools("worse", "cc_cov")]).unwrap_err();
         assert!(
             err.contains("version mismatch") && err.contains("cc broke"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn profiles_of_each_llvm_merge_apart_and_damaged_ones_with_the_first() {
+        let scratch = dx_test_scratch::tempdir("dx-collect-versions-");
+        let profile = |name: &str, version: u64| {
+            let path = scratch.path().join(name);
+            let mut bytes = b"\x81rforpl\xff".to_vec();
+            bytes.extend(version.to_ne_bytes());
+            bytes.extend([0; 8]);
+            fs::write(&path, bytes).unwrap();
+            path
+        };
+        let rust = profile("a.profraw", 11);
+        let swift = profile("b.profraw", 10);
+        let rust_variant = profile("c.profraw", (1 << 56) + 11);
+        let damaged = scratch.path().join("d.profraw");
+        fs::write(&damaged, "short").unwrap();
+        assert_eq!(
+            by_version(vec![
+                rust.clone(),
+                swift.clone(),
+                rust_variant.clone(),
+                damaged.clone(),
+            ]),
+            [vec![swift, damaged.clone()], vec![rust, rust_variant]]
+        );
+        assert_eq!(by_version(vec![damaged.clone()]), [vec![damaged]]);
     }
 
     #[test]

@@ -66,9 +66,9 @@ def wrapper_forward_spec_tests(name, size):
                 "dx wrapper: unknown runtime 'lazy': want \"mandatory\" or \"besteffort\"",
             ),
             expect_equal(
-                "executable rejects extra providers",
-                dx_forward_spec_error(dx_forward_spec(extra_providers = len), "executable"),
-                "dx_forward_spec: extra_providers does not apply to executable rules",
+                "every kind takes extra providers",
+                [dx_forward_spec_error(dx_forward_spec(extra_providers = len), kind) for kind in ["library", "executable", "test"]],
+                ["", "", ""],
             ),
         ],
     )

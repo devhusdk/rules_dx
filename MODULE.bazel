@@ -1509,6 +1509,7 @@ dx_pins.archive(
         "//patches/rules_haskell:cabal_windows_relocatable.patch",
         "//patches/rules_haskell:toolchain_profiling_libdir.patch",
         "//patches/rules_haskell:cabal_setup_cc.patch",
+        "//patches/rules_haskell:merge_objects_target.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -2223,6 +2224,7 @@ single_version_override(
         "//patches/rules_dart:registered_toolchains_lazy.patch",
         "//patches/rules_dart:launcher_config_output_group.patch",
         "//patches/rules_dart:summary_analyzer_json.patch",
+        "//patches/rules_dart:vm_service_snapshot.patch",
     ],
     version = "0.12.0",
 )

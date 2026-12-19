@@ -4,7 +4,8 @@ load("@rules_perl//perl:perl_binary.bzl", "perl_binary")
 load("@rules_perl//perl:perl_library.bzl", "perl_library")
 load("//perl/private:pod_dep.bzl", "perl_pod_dep")
 
-_EXCLUDE = ["BUILD", "BUILD.bazel", "WORKSPACE", "*.bazel", "t/**", "xt/**"]
+# Why: on Windows a Perl program copies its runfiles at every start, and the test-suite directory of YAML-PP is 1,889 of the 4,637 files of perlcritic.
+_EXCLUDE = ["BUILD", "BUILD.bazel", "WORKSPACE", "*.bazel", "t/**", "test-suite/**", "xt/**"]
 
 def _rooted_impl(ctx):
     outputs = []

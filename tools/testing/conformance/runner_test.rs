@@ -416,6 +416,10 @@ mod tests {
             envs.push(var("COVERAGE_DIR", &raw.to_string_lossy()));
             envs.push(var("COVERAGE_OUTPUT_FILE", &out.to_string_lossy()));
             envs.push(var("COVERAGE_MANIFEST", &listing.coverage_manifest));
+            envs.push(var(
+                "JAVA_COVERAGE_FILE",
+                &raw.join("jvcov.dat").to_string_lossy(),
+            ));
             envs.push(var("TEST_WORKSPACE", "_main"));
         }
         let mut native = false;

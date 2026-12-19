@@ -6,6 +6,7 @@ load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "only_on")
 load("//core:rlocation.bzl", "runfiles_path")
+load("//core:wrapper.bzl", "DxProfileToolsInfo")
 load("//core/modules:langs.bzl", "LANGS")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//core/quality:families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
@@ -197,10 +198,11 @@ def _forward_subject(ctx, subject):
         [f.path + "\n" for f in instrumented] +
         [runfiles_path(ctx.workspace_name, f.short_path) + "\n" for f in metadata.to_list()],
     ))
+    profile_tools = [subject[DxProfileToolsInfo]] if DxProfileToolsInfo in subject else []
     return [DefaultInfo(
         files = depset([executable, env_file, manifest]),
         runfiles = subject[DefaultInfo].default_runfiles.merge(ctx.runfiles(files = [env_file, manifest], transitive_files = metadata)),
-    )]
+    )] + profile_tools
 
 def _subject_impl(ctx):
     return _forward_subject(ctx, ctx.attr.subject)

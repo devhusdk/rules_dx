@@ -5,9 +5,8 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    fn lines(var: &str) -> Vec<String> {
-        env_text(var)
-            .lines()
+    fn lines(text: &str) -> Vec<String> {
+        text.lines()
             .filter(|line| !line.is_empty())
             .map(str::to_owned)
             .collect()
@@ -15,11 +14,12 @@ mod tests {
 
     #[test]
     fn bench_run_writes_the_named_results() {
-        let names = lines("BENCH_NAMES");
-        let command = lines("BENCH_COMMAND");
+        let names = lines(&env_text("BENCH_NAMES"));
+        let listed = resolve_runfiles(&env_text("BENCH_COMMAND"));
+        let command = lines(&fs::read_to_string(listed).expect("read the bench command"));
         let (program, args) = command
             .split_first()
-            .expect("BENCH_COMMAND names a program");
+            .expect("the bench command names a program");
         let program = resolve_runfiles(program);
         if env::var_os("BENCH_NATIVE").is_some() {
             let head = fs::read(&program).expect("read the bench binary");
@@ -33,20 +33,11 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("outputs");
         let outputs = scratch.path();
         let outputs_text = outputs.display().to_string();
-        let profiles = dx_test_scratch::tempdir("profiles");
-        let profile = profiles
-            .path()
-            .join("bench-%p.profraw")
-            .display()
-            .to_string();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let bench = run(
             &program,
             &args,
-            &[
-                ("TEST_UNDECLARED_OUTPUTS_DIR", &outputs_text),
-                ("LLVM_PROFILE_FILE", &profile),
-            ],
+            &[("TEST_UNDECLARED_OUTPUTS_DIR", &outputs_text)],
         )
         .expect("bench command must execute");
         assert!(bench.status.success(), "bench failed: {}", bench.combined());

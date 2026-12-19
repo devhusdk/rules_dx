@@ -42,6 +42,7 @@ _ATTRS = {
 
 _COVERAGE = {
     "//command_line_option:collect_code_coverage": True,
+    "//command_line_option:instrument_test_targets": False,
     "//command_line_option:instrumentation_filter": "^//",
 }
 

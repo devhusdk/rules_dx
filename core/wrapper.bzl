@@ -231,11 +231,22 @@ def dx_collect_cc_coverage_attr():
         ),
     }
 
+DxProfileToolsInfo = provider(
+    doc = "The LLVM tools that read the coverage profiles one executable writes, when it carries another LLVM's profile runtime than the cc toolchain's.",
+    fields = {
+        "executable": "The executable File that writes the profiles.",
+        "llvm_cov": "The llvm-cov executable File.",
+        "llvm_profdata": "The llvm-profdata executable File.",
+        "runfiles": "The runfiles both tools need.",
+    },
+)
+
 DxDataCoverageInfo = provider(
     doc = "Coverage files of the data deps of one test.",
     fields = {
         "instrumented_files": "Depset of instrumented source files.",
         "metadata_files": "Depset of coverage metadata files.",
+        "profiled": "List of the DxProfileToolsInfo of each data dep that has one.",
     },
 )
 
@@ -245,6 +256,7 @@ def dx_data_coverage_info(data):
     return DxDataCoverageInfo(
         instrumented_files = depset(transitive = [info.instrumented_files for info in infos]),
         metadata_files = depset(transitive = [info.metadata_files for info in infos]),
+        profiled = [dep[DxProfileToolsInfo] for dep in data if DxProfileToolsInfo in dep],
     )
 
 def _dx_data_coverage_aspect_impl(_target, ctx):
@@ -387,7 +399,7 @@ def dx_forward_spec(
         launcher = launcher,
     )
 
-_DX_LIBRARY_ONLY_FIELDS = ["extra_providers", "instrument_srcs"]
+_DX_LIBRARY_ONLY_FIELDS = ["instrument_srcs"]
 _DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "optional_providers", "coverage_runfiles", "coverage_providers", "cfg", "sibling_files", "launcher"]
 
 def dx_forward_spec_error(spec, kind):
@@ -545,6 +557,7 @@ def dx_executable_forward_rule(language, kind, spec):
     extra_quality_attrs = spec.extra_quality_attrs
     coverage_runfiles = spec.coverage_runfiles
     coverage_providers = spec.coverage_providers
+    extra_providers = spec.extra_providers
     sibling_files = spec.sibling_files
     cfg = spec.cfg
     launcher = spec.launcher
@@ -574,7 +587,8 @@ def dx_executable_forward_rule(language, kind, spec):
             dx_forwarded_quiet(upstream, quiet_providers) +
             _dx_coverage_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs, coverage) +
             [dx_quality_sources(_dx_quality_files(ctx, extra_quality_attrs), quality_specs, str(ctx.label))] +
-            _dx_tools_providers(ctx, quality_tools)
+            _dx_tools_providers(ctx, quality_tools) +
+            (extra_providers(ctx, upstream) if extra_providers else [])
         )
         if launcher_info != None:
             providers = _dx_launcher_environment(ctx, providers, binary)

@@ -24,7 +24,7 @@ def _setup_deps_cc_impl(env, actions):
 
 def _binary_impl(env, actions):
     args = _extra_args(env, actions)
-    for flag in ["--ghc-option=-optc", "--ghc-option=-optl", "--hsc2hs-option=--cflag=", "--hsc2hs-option=--lflag="]:
+    for flag in ["--ghc-option=-optc", "--ghc-option=-optl", "--ghc-option=-optlm--target=", "--hsc2hs-option=--cflag=", "--hsc2hs-option=--lflag="]:
         asserts.true(env, flag + _TRIPLE in args, "want %s%s in %s" % (flag, _TRIPLE, args))
 
 def _library_impl(env, actions):

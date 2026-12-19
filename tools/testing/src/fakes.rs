@@ -77,7 +77,7 @@ pub fn hermetic_env<'a>(command: &'a mut Command, scratch: &Path) -> &'a mut Com
 #[must_use]
 #[inline]
 pub fn hermetic_vars(scratch: &Path) -> Vec<(&'static str, PathBuf)> {
-    vec![
+    let mut vars = vec![
         ("HOME", scratch.to_path_buf()),
         ("USERPROFILE", scratch.to_path_buf()),
         ("LOCALAPPDATA", scratch.join("AppData").join("Local")),
@@ -85,7 +85,12 @@ pub fn hermetic_vars(scratch: &Path) -> Vec<(&'static str, PathBuf)> {
         ("DX_CACHE_DIR", scratch.to_path_buf()),
         ("GIT_CONFIG_NOSYSTEM", PathBuf::from("1")),
         ("GIT_CONFIG_GLOBAL", scratch.join(".gitconfig-none")),
-    ]
+    ];
+    // Why: without it an instrumented program writes its profile into its working directory.
+    if let Some(profile) = env::var_os("LLVM_PROFILE_FILE") {
+        vars.push(("LLVM_PROFILE_FILE", PathBuf::from(profile)));
+    }
+    vars
 }
 
 #[must_use]

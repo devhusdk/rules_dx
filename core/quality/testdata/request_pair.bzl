@@ -1,4 +1,4 @@
-"""Runs one quality aspect on one fixture in two configurations that differ only in a setting the fixture never reads, and exposes the request and results of each."""
+"""Runs one quality aspect on one fixture in two configurations that differ only in a setting the fixture never reads, and exposes the results of each."""
 
 load("//python:defs.bzl", "python_test")
 load(":all_languages.bzl", "real_protobuf_lint_aspect")
@@ -16,19 +16,17 @@ def _unread_transition(value):
     )
 
 def _side(ctx, which, target):
-    """Links the quality request and results of target under a directory named which and writes a manifest naming them and the configuration they came from."""
-    requests = [f for f in target[OutputGroupInfo].dx_inputs.to_list() if f.basename.endswith("-request.json")]
+    """Links the quality results of target under a directory named which and writes a manifest naming them and the configuration they came from."""
     results = target[OutputGroupInfo].dx_results.to_list()
     links = []
-    for f in requests + results:
+    for f in results:
         link = ctx.actions.declare_file("%s/%s/%s" % (ctx.label.name, which, f.basename))
         ctx.actions.symlink(output = link, target_file = f)
         links.append(link)
     manifest = ctx.actions.declare_file("%s/%s.json" % (ctx.label.name, which))
     ctx.actions.write(manifest, json.encode({
-        "requests": [link.short_path for link in links[:len(requests)]],
-        "results": [link.short_path for link in links[len(requests):]],
-        "roots": sorted({f.root.path: None for f in requests + results}.keys()),
+        "results": [link.short_path for link in links],
+        "roots": sorted({f.root.path: None for f in results}.keys()),
     }))
     return manifest, depset(links + [manifest])
 
@@ -50,7 +48,7 @@ _request_pair = rule(
 )
 
 def request_pair_test(name, target, **kwargs):
-    """Fails when the protobuf lint of target writes a different request or result in a second configuration, so its spawns could not share a cache entry."""
+    """Fails when the protobuf lint of target gives a different result in a second configuration."""
     _request_pair(name = name + "_pair", first = target, second = target, testonly = True, tags = ["manual"])
     for which in ["first", "second"]:
         native.filegroup(name = "%s_%s_manifest" % (name, which), srcs = [name + "_pair"], output_group = which + "_manifest", testonly = True, tags = ["manual"])

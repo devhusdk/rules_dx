@@ -1112,6 +1112,22 @@ genrule(
     executable = True,
 )
 
+genrule(
+    name = "stamped_shellcheck",
+    srcs = ["@dx_tools//:shellcheck"],
+    outs = ["stamped_shellcheck_bin"],
+    cmd = "cat $(execpath @dx_tools//:shellcheck) > $@ && echo '$(BINDIR)' >> $@ && chmod +x $@",
+    executable = True,
+)
+
+dx_tool_config(
+    name = "stamped_shellcheck_config",
+    src = "//core/quality/configs/shellcheck:config.shellcheckrc",
+    allow_generated = True,
+    data = [":stamped_shellcheck"],
+    tool = "shellcheck",
+)
+
 filegroup(
     name = "two_ruffs",
     srcs = [

@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/private/testing:defs.bzl", "target_test")
+load("//core/quality/testdata:request_args.bzl", "quality_requests")
 load("//powershell/private/quality:powershell.bzl", "real_powershell_lint_aspect")
 
 _PKG = "powershell/tests/quality"
@@ -13,7 +14,9 @@ def _one_write(env, writes, suffix):
 
 def _module_staging_check(env, target):
     writes = {a.outputs.to_list()[0].basename: a.content for a in target.actions if a.mnemonic in ["FileWrite", "ParameterFileWrite"]}
-    request = json.decode(_one_write(env, writes, "-request.json") or "{}")
+    requests = quality_requests(target.actions)
+    asserts.equals(env, 1, len(requests), "one request")
+    request = requests[0].doc if len(requests) == 1 else {}
     asserts.equals(env, [], request.get("resolves", []), "request carries flattened resolves")
     tool = request.get("tools", {}).get("psscriptanalyzer", {})
     asserts.true(env, {"key": "DX_PWSH_MODULE_ROOTS_FILE", "value": "dx-psscriptanalyzer/module-roots.txt"} in tool.get("env", []), "analyzer env does not name the module roots file")
@@ -23,7 +26,9 @@ def _module_staging_check(env, target):
     roots = sorted([line for line in _one_write(env, writes, "-powershell-module-roots.txt").splitlines() if line])
     asserts.equals(env, [_PKG + "/data", _PKG + "/lib"], roots, "module roots")
 
-    lines = [line for line in _one_write(env, writes, "-psscriptanalyzer-resolves-0.txt").splitlines() if line]
+    resolve_lists = request.get("resolve_lists", [])
+    asserts.equals(env, 1, len(resolve_lists), "one resolve list")
+    lines = [line for entry in resolve_lists for line in requests[0].lists[entry["list"]] if line]
     listed = [line.split("\t")[0] for line in lines]
     for want in [_PKG + "/data/DataMod/DataMod.psm1", _PKG + "/lib/DepMod/DepMod.psm1"]:
         asserts.true(env, want in listed, "resolve list misses %s" % want)

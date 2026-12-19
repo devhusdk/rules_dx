@@ -1,0 +1,65 @@
+Upstream: bazel-contrib/rules_oci#827
+--- a/oci/private/BUILD.bazel
++++ b/oci/private/BUILD.bazel
+@@ -26,6 +26,7 @@
+     deps = [
+         ":util",
+         "@aspect_bazel_lib//lib:paths",
++        "@aspect_bazel_lib//lib:windows_utils",
+     ],
+ )
+ 
+--- a/oci/private/load.bzl
++++ b/oci/private/load.bzl
+@@ -20,6 +20,7 @@
+ """
+ 
+ load("@aspect_bazel_lib//lib:paths.bzl", "BASH_RLOCATION_FUNCTION", "to_rlocation_path")
++load("@aspect_bazel_lib//lib:windows_utils.bzl", "create_windows_native_launcher_script")
+ load("//oci/private:util.bzl", "util")
+ 
+ doc = """Loads an OCI layout into a container daemon without needing to publish the image first.
+@@ -217,12 +218,13 @@
+     # as opposed to at build to avoid uploading large artifacts to remote cache.
+     runnable_loader = ctx.actions.declare_file(ctx.label.name + ".sh")
+ 
+-    runtime_deps = []
++    runtime_deps = [runnable_loader]
+     if ctx.executable.loader:
+         runtime_deps.append(ctx.executable.loader)
+     runfiles = ctx.runfiles(runtime_deps, transitive_files = tar_inputs)
+     runfiles = runfiles.merge(ctx.attr.image[DefaultInfo].default_runfiles)
+     runfiles = runfiles.merge(ctx.attr._runfiles.default_runfiles)
++    runfiles = runfiles.merge(util.windows_launcher_runfiles(ctx))
+     if ctx.executable.loader:
+         runfiles = runfiles.merge(ctx.attr.loader.default_runfiles)
+ 
+@@ -244,6 +246,9 @@
+         is_executable = True,
+     )
+ 
++    if util.is_windows_exec(ctx):
++        runnable_loader = create_windows_native_launcher_script(ctx, runnable_loader)
++
+     return [
+         DefaultInfo(
+             runfiles = runfiles,
+--- a/oci/private/load.sh.tpl
++++ b/oci/private/load.sh.tpl
+@@ -33,7 +33,14 @@
+ mtree_contents="${mtree_contents//"$manifest_root"/$manifest_runfiles_prefix}"
+ 
+ 
++# Give each file its real path, since a runfiles manifest can stand in for the runfiles directory.
++mtree=""
++while IFS= read -r line; do
++  content="$(rlocation "${line##* content=}")"
++  mtree+="${line% content=*} content=${content// /\\040}"$'\n'
++done <<< "$mtree_contents"
++
+ # A pipeline propagates failures from both processes via pipefail. Bash 3.2
+ # cannot wait for a process substitution, even when its PID is saved in $!.
+-"$TAR" --cd "$RUNFILES_DIR" --create --no-xattr --no-mac-metadata @- <<< "$mtree_contents" |
+-    "$CONTAINER_CLI" load --input /dev/stdin
++"$TAR" --create --no-xattr --no-mac-metadata @- <<< "$mtree" |
++    "$CONTAINER_CLI" load

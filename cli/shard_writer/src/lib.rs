@@ -136,7 +136,6 @@ where
         .map_err(|error| WriterError::Io(format!("cannot write {}: {error}", target.display())))
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055
 #[inline]
 pub fn run_process<K>(args: &[String]) -> i32
 where
@@ -151,7 +150,6 @@ where
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {

@@ -1,6 +1,5 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-// LCOV_EXCL_START - reason: thin shim, issue: 2321
 use quality_notebook::entry;
 use serde_json as _;
 use std::env;
@@ -13,4 +12,3 @@ fn main() {
         .collect();
     process::exit(entry::run_process(&args));
 }
-// LCOV_EXCL_STOP - reason: end thin shim, issue: 2321

@@ -49,6 +49,8 @@ exports_files(
 
 exports_files(
     [
+        "binary_exit_test.bzl",
+        "binary_exit_test.rs",
         "subcommand_test.bzl",
         "subcommand_test.rs",
     ],
@@ -562,6 +564,7 @@ real_source_target(
         "analysis_srcs_test.bzl",
         "action_replay.bzl",
         "bench_output.bzl",
+        "binary_exit_test.bzl",
         "subcommand_test.bzl",
     ],
     tags = ["corpus"],

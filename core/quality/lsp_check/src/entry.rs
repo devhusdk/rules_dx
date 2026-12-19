@@ -124,7 +124,6 @@ fn run(args: &[String]) -> Result<bool, String> {
     Ok(found.is_empty())
 }
 
-// LCOV_EXCL_START - reason: thin shim, issue: 6553
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
@@ -137,7 +136,6 @@ pub fn run_process(args: &[String]) -> i32 {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end thin shim, issue: 6553
 
 fn wait_briefly(child: &mut Child) -> Option<ExitStatus> {
     for _ in 0i32..40i32 {

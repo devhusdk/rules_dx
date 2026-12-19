@@ -1,6 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "tools_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
@@ -136,6 +137,16 @@ rust_binary(
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
     deps = [":quality_runner_live"],
+)
+
+binary_exit_test(
+    name = "quality_runner_exit_test",
+    args = [
+        "--bogus",
+    ],
+    binary = ":quality_runner",
+    exit_code = 1,
+    output = "unknown flag \"--bogus\"",
 )
 
 rust_binary(

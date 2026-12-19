@@ -129,7 +129,7 @@ fn decide(values: impl Iterator<Item = Option<bool>>, deciding: bool) -> Option<
     known
 }
 
-fn element_end(tokens: &mut Peekable<IntoIter>) -> Option<TokenTree> {
+pub(crate) fn element_end(tokens: &mut Peekable<IntoIter>) -> Option<TokenTree> {
     let mut angles = 0_u32;
     let mut last: Option<TokenTree> = None;
     let mut in_where = false;
@@ -174,7 +174,7 @@ fn is_attribute(token: &TokenTree) -> bool {
     matches!(token, TokenTree::Group(group) if group.delimiter() == Delimiter::Bracket)
 }
 
-fn is_punct(token: &TokenTree, wanted: char) -> bool {
+pub(crate) fn is_punct(token: &TokenTree, wanted: char) -> bool {
     matches!(token, TokenTree::Punct(punct) if punct.as_char() == wanted)
 }
 
@@ -187,6 +187,6 @@ fn split_commas(stream: TokenStream) -> Vec<TokenStream> {
         .collect()
 }
 
-fn start_line(token: &TokenTree) -> u32 {
+pub(crate) fn start_line(token: &TokenTree) -> u32 {
     u32::try_from(token.span().start().line).unwrap_or(u32::MAX)
 }

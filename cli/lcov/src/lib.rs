@@ -6,6 +6,7 @@ pub mod accounting;
 pub mod changed;
 mod clover;
 mod cobertura;
+mod functions;
 pub mod ignores;
 mod keep;
 mod lang;

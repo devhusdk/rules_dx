@@ -74,10 +74,7 @@ rust_test(
         "src/audit_uncovered.rs",
         "src/lib.rs",
     ],
-    compile_data = [
-        "//cli:clippy.toml",
-        "//haskell/tests/fixtures/stack:stack.yaml.lock",
-    ],
+    compile_data = ["//cli:clippy.toml"],
     coverage_lib = ":dx_exec_audit",
     crate_name = "dx_exec_audit",
     crate_root = "src/lib.rs",

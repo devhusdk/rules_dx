@@ -1468,24 +1468,28 @@ fn pinned_env_reads_an_unset_variable() {
 #[test]
 fn head_settings_respell_the_rules_dx_repo() {
     assert_eq!(head_settings("rules_dx"), BAZEL_SETTINGS);
-    assert_eq!(
-        head_settings("my_dx"),
-        [
-            "--@my_dx//config:clippy_output_diagnostics=true",
-            "--@my_dx//config:rustc_output_diagnostics=true",
-        ]
-    );
+    let respelled = head_settings("my_dx");
+    assert_eq!(respelled.len(), BAZEL_SETTINGS.len(), "{respelled:?}");
+    for (got, setting) in respelled.iter().zip(BAZEL_SETTINGS) {
+        assert_eq!(
+            got.strip_prefix("--@my_dx//"),
+            setting.strip_prefix("--@rules_dx//"),
+            "only the repo name of {setting} changes"
+        );
+    }
 }
 
 #[test]
-fn only_a_preset_with_both_rust_settings_sets_them() {
-    let rust = "# The rust setup flags.\r\n\
-                build --@my_dx//config:clippy_output_diagnostics=true\r\n\
-                build --@my_dx//config:rustc_output_diagnostics=true\r\n";
-    assert!(preset_sets_settings(rust, "my_dx"));
-    assert!(!preset_sets_settings(rust, "rules_dx"));
-    let one = "build --@my_dx//config:clippy_output_diagnostics=true\n";
-    assert!(!preset_sets_settings(one, "my_dx"));
+fn only_a_preset_with_every_rust_setting_sets_them() {
+    let lines: Vec<String> = head_settings("my_dx")
+        .iter()
+        .map(|setting| format!("build {setting}\r\n"))
+        .collect();
+    let rust = format!("# The rust setup flags.\r\n{}", lines.concat());
+    assert!(preset_sets_settings(&rust, "my_dx"));
+    assert!(!preset_sets_settings(&rust, "rules_dx"));
+    let (_, all_but_last) = lines.split_last().expect("dx sets settings");
+    assert!(!preset_sets_settings(&all_but_last.concat(), "my_dx"));
     assert!(!preset_sets_settings(
         &rust.replace("build ", "# build "),
         "my_dx"

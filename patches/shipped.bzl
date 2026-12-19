@@ -368,7 +368,8 @@ SHIPPED = json.decode("""[
       "rules_js/windows_extract_in_repo.patch",
       "rules_js/coverage_report_dat.patch",
       "rules_js/coverage_source_maps.patch",
-      "rules_js/coverage_runfiles_urls.patch"
+      "rules_js/coverage_runfiles_urls.patch",
+      "rules_js/share_package_repos.patch"
     ],
     "version": "3.6.1"
   },

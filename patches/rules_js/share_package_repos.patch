@@ -1,0 +1,293 @@
+Upstream: held (aspect-build/rules_js)
+diff --git a/npm/extensions.bzl b/npm/extensions.bzl
+--- a/npm/extensions.bzl
++++ b/npm/extensions.bzl
+@@ -28,6 +28,7 @@
+ ```
+ """
+ 
++load("@bazel_skylib//lib:structs.bzl", "structs")
+ load("//npm/private:npm_import.bzl", "npm_import", "npm_import_lib", "npm_import_links_defs")
+ load("//npm/private:npm_translate_lock.bzl", "npm_translate_lock_lib", "parse_and_verify_lock")
+ load("//npm/private:npm_translate_lock_generate.bzl", "generate_repository_files", "links_bzl_filename")
+@@ -83,13 +84,17 @@
+             replace_packages[attr.package] = "@@{}//{}:{}".format(attr.replacement.repo_name, attr.replacement.package, attr.replacement.name)
+ 
+     # Process npm_translate_lock and npm_import tags
++    locks = []
+     for mod in module_ctx.modules:
+         for attr in mod.tags.npm_translate_lock:
+-            _npm_translate_lock_bzlmod(module_ctx, mod, attr, exclude_package_contents_config, replace_packages)
++            locks.append(_npm_translate_lock_imports(module_ctx, mod, attr, exclude_package_contents_config, replace_packages))
+ 
+         for i in mod.tags.npm_import:
+             _npm_import_bzlmod(i)
+ 
++    for lock in _share_package_repos(locks):
++        _npm_translate_lock_hub(lock)
++
+     return module_ctx.extension_metadata(reproducible = True)
+ 
+ def _build_exclude_package_contents_config(module_ctx):
+@@ -181,7 +186,7 @@
+     },
+ )
+ 
+-def _npm_translate_lock_bzlmod(module_ctx, mod, attr, exclude_package_contents_config, replace_packages):
++def _npm_translate_lock_imports(module_ctx, mod, attr, exclude_package_contents_config, replace_packages):
+     state = parse_and_verify_lock(module_ctx, mod, attr)
+ 
+     module_ctx.report_progress("Generating starlark for npm dependencies")
+@@ -198,62 +203,117 @@
+         exclude_package_contents_config = exclude_package_contents_config,
+         rctx = module_ctx,
+     )
++    return struct(attr = attr, state = state, imports = imports)
++
++def _package_repo_identity(i):
++    return repr((
++        i.package_key,
++        i.package,
++        i.version,
++        i.url,
++        i.commit,
++        i.integrity,
++        i.patch_tool,
++        i.patch_args,
++        i.patches,
++        i.custom_postinstall,
++        i.lifecycle_hooks,
++        i.exclude_package_contents,
++        i.exclude_package_contents_presets,
++        i.npm_auth,
++        i.npm_auth_basic,
++        i.npm_auth_username,
++        i.npm_auth_password,
++    ))
++
++def _share_package_repos(locks):
++    repos = {}
++    shared = []
++    for lock in locks:
++        imports = []
++        for i in lock.imports:
++            identity = _package_repo_identity(i)
++            repo = repos.get(identity)
++            if repo == None:
++                repo = struct(
++                    i = i,
++                    attr = lock.attr,
++                    root_package = lock.state.root_package(),
++                    generate_package_json_bzl = [],
++                    generate_bzl_library_targets = [],
++                )
++                repos[identity] = repo
++            repo.generate_package_json_bzl.append(i.is_direct_dep)
++            repo.generate_bzl_library_targets.append(lock.attr.generate_bzl_library_targets)
++            imports.append(struct(**(structs.to_dict(i) | {"repo_name": repo.i.repo_name})))
++        shared.append(struct(attr = lock.attr, state = lock.state, imports = imports))
++
++    for repo in repos.values():
++        _declare_package_repo(
++            repo.i,
++            repo.attr,
++            repo.root_package,
++            generate_package_json_bzl = any(repo.generate_package_json_bzl),
++            generate_bzl_library_targets = any(repo.generate_bzl_library_targets),
++        )
++    return shared
+ 
++def _declare_package_repo(i, attr, root_package, generate_package_json_bzl, generate_bzl_library_targets):
+     # attr.pnpm_lock.repo_name is a canonical repository name, so it needs to be qualified with an extra '@'.
+     link_workspace = "@" + attr.pnpm_lock.repo_name
+ 
+-    for i in imports:
+-        npm_import(
+-            name = i.repo_name,
+-            key = i.package_key,
+-            bins = i.bins,
+-            commit = i.commit,
+-            custom_postinstall = i.custom_postinstall,
+-            deps = i.deps,
+-            deps_oss = i.deps_oss,
+-            deps_cpus = i.deps_cpus,
+-            deps_libcs = i.deps_libcs,
+-            oss = i.oss,
+-            cpus = i.cpus,
+-            libcs = i.libcs,
+-            integrity = i.integrity,
+-            generate_package_json_bzl = i.is_direct_dep,
+-            extract_full_archive = None,
+-            extra_build_content = "",
+-            generate_bzl_library_targets = attr.generate_bzl_library_targets,
+-            lifecycle_hooks = i.lifecycle_hooks if i.lifecycle_hooks else [],
+-            lifecycle_hooks_env = i.lifecycle_hooks_env,
+-            lifecycle_hooks_execution_requirements = i.lifecycle_hooks_execution_requirements,
+-            lifecycle_hooks_use_default_shell_env = i.lifecycle_hooks_use_default_shell_env,
+-            link_workspace = link_workspace,
+-            npm_auth = i.npm_auth,
+-            npm_auth_basic = i.npm_auth_basic,
+-            npm_auth_password = i.npm_auth_password,
+-            npm_auth_username = i.npm_auth_username,
+-            package = i.package,
+-            package_visibility = i.package_visibility,
+-            patch_tool = i.patch_tool,
+-            patch_args = i.patch_args,
+-            patches = i.patches,
+-            exclude_package_contents = i.exclude_package_contents,
+-            exclude_package_contents_presets = i.exclude_package_contents_presets,
+-            replace_package = i.replace_package,
+-            root_package = state.root_package(),
+-            transitive_closure = i.transitive_closure,
+-            url = i.url,
+-            version = i.version,
+-        )
++    npm_import(
++        name = i.repo_name,
++        key = i.package_key,
++        bins = i.bins,
++        commit = i.commit,
++        custom_postinstall = i.custom_postinstall,
++        deps = i.deps,
++        deps_oss = i.deps_oss,
++        deps_cpus = i.deps_cpus,
++        deps_libcs = i.deps_libcs,
++        oss = i.oss,
++        cpus = i.cpus,
++        libcs = i.libcs,
++        integrity = i.integrity,
++        generate_package_json_bzl = generate_package_json_bzl,
++        extract_full_archive = None,
++        extra_build_content = "",
++        generate_bzl_library_targets = generate_bzl_library_targets,
++        lifecycle_hooks = i.lifecycle_hooks if i.lifecycle_hooks else [],
++        lifecycle_hooks_env = i.lifecycle_hooks_env,
++        lifecycle_hooks_execution_requirements = i.lifecycle_hooks_execution_requirements,
++        lifecycle_hooks_use_default_shell_env = i.lifecycle_hooks_use_default_shell_env,
++        link_workspace = link_workspace,
++        npm_auth = i.npm_auth,
++        npm_auth_basic = i.npm_auth_basic,
++        npm_auth_password = i.npm_auth_password,
++        npm_auth_username = i.npm_auth_username,
++        package = i.package,
++        package_visibility = i.package_visibility,
++        patch_tool = i.patch_tool,
++        patch_args = i.patch_args,
++        patches = i.patches,
++        exclude_package_contents = i.exclude_package_contents,
++        exclude_package_contents_presets = i.exclude_package_contents_presets,
++        replace_package = i.replace_package,
++        root_package = root_package,
++        transitive_closure = i.transitive_closure,
++        url = i.url,
++        version = i.version,
++    )
+ 
++def _npm_translate_lock_hub(lock):
+     files = generate_repository_files(
+-        attr,
+-        state,
+-        imports,
++        lock.attr,
++        lock.state,
++        lock.imports,
+     )
+ 
+     _hub_repo(
+-        name = attr.name,
++        name = lock.attr.name,
+         contents = files,
+-        links = {i.repo_name: _links_attrs_json(i, state.root_package()) for i in imports},
++        links = {i.repo_name: _links_attrs_json(i, lock.state.root_package()) for i in lock.imports},
+     )
+ 
+ def _npm_import_bzlmod(i):
+diff --git a/npm/private/npm_import.bzl b/npm/private/npm_import.bzl
+--- a/npm/private/npm_import.bzl
++++ b/npm/private/npm_import.bzl
+@@ -442,6 +442,38 @@
+     )
+ """
+ 
++_BIN_FACTORY_FIELDS_TMPL = """\
++        {bin_name} = lambda name, **kwargs: bin_internal(
++            name,
++            store_target = store_target,
++            store_target_dir = store_target_dir,
++            bin_path = "{bin_path}",
++            bin_mnemonic = "{bin_mnemonic}",
++            **kwargs
++        ),
++        {bin_name}_test = lambda name, **kwargs: bin_test_internal(
++            name,
++            store_target = store_target,
++            store_target_dir = store_target_dir,
++            bin_path = "{bin_path}",
++            **kwargs
++        ),
++        {bin_name}_binary = lambda name, **kwargs: bin_binary_internal(
++            name,
++            store_target = store_target,
++            store_target_dir = store_target_dir,
++            bin_path = "{bin_path}",
++            **kwargs
++        ),
++        {bin_name}_path = "{bin_path}","""
++
++_BIN_FACTORY_TMPL = """
++def bin_factory(store_target, store_target_dir):
++    return struct(
++{factory_fields}
++    )
++"""
++
+ _JS_PACKAGE_TMPL = """
+ _npm_package_internal(
+     name = "pkg",
+@@ -690,6 +722,15 @@
+                 bin_fields = "\n".join(bin_fields),
+             ))
+ 
++            factory_fields = []
++            for bin_name in bins:
++                factory_fields.append(_BIN_FACTORY_FIELDS_TMPL.format(
++                    bin_name = _sanitize_bin_name(bin_name),
++                    bin_mnemonic = _mnemonic_for_bin(_sanitize_bin_name(bin_name)),
++                    bin_path = bins[bin_name],
++                ))
++            bin_bzl.append(_BIN_FACTORY_TMPL.format(factory_fields = "\n".join(factory_fields)))
++
+             rctx_files[_PACKAGE_JSON_BZL_FILENAME] = bin_bzl
+ 
+             if rctx.attr.generate_bzl_library_targets:
+diff --git a/npm/private/npm_translate_lock_generate.bzl b/npm/private/npm_translate_lock_generate.bzl
+--- a/npm/private/npm_translate_lock_generate.bzl
++++ b/npm/private/npm_translate_lock_generate.bzl
+@@ -11,8 +11,12 @@
+ _DEFS_BZL_FILENAME = "defs.bzl"
+ 
+ _BIN_TMPL = \
+-    """load("{repo_package_json_bzl}", _bin = "bin")
+-bin = _bin
++    """load("{repo_package_json_bzl}", "bin_factory")
++
++bin = bin_factory(
++    Label("{store_target}"),
++    Label("{store_target}/dir"),
++)
+ """
+ 
+ _FP_STORE_TMPL = \
+@@ -346,6 +350,12 @@
+                     )
+                     rctx_files[package_json_bzl_file_path] = [_BIN_TMPL.format(
+                         repo_package_json_bzl = repo_package_json_bzl,
++                        store_target = "@@{}//{}:{}/node_modules/{}".format(
++                            attr.pnpm_lock.repo_name,
++                            root_package,
++                            utils.package_store_root,
++                            utils.package_store_name(_import.package_key),
++                        ),
+                     )]
+ 
+     # Generate the first-party package stores and linking of first-party packages

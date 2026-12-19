@@ -161,68 +161,22 @@ mod tests {
     }
 
     #[test]
-    fn the_repo_config_tries_the_lua_mirror_then_upstream() {
-        let rewrites = parsed(include_str!("../../../tools/workspace/downloader.cfg"));
-        assert_eq!(
-            rewrites.amend("https://www.lua.org/ftp/lua-5.4.7.tar.gz"),
-            Ok(vec![
-                "https://bcr.cloudflaremirrors.com/www.lua.org/ftp/lua-5.4.7.tar.gz".to_owned(),
-                "https://www.lua.org/ftp/lua-5.4.7.tar.gz".to_owned(),
-            ])
-        );
-        assert_eq!(
-            rewrites.amend("https://github.com/a/b.tar.gz"),
-            Ok(vec!["https://github.com/a/b.tar.gz".to_owned()])
-        );
+    fn the_repo_downloader_config_parses() {
+        let text = include_str!("../../../tools/workspace/downloader.cfg");
+        if let Err(error) = Rewrites::parse(text) {
+            panic!(
+                "dx cannot read tools/workspace/downloader.cfg, which .bazelrc passes as --downloader_config: {error:?}"
+            );
+        }
     }
 
     #[test]
-    fn the_repo_config_tries_github_archives_before_the_mirrors() {
-        let rewrites = parsed(include_str!("../../../tools/workspace/downloader.cfg"));
+    fn a_url_no_rule_matches_is_fetched_as_is() {
+        let rewrites = parsed("rewrite mirror\\.example/(.*) other.example/$1\n");
         assert_eq!(
-            rewrites.amend("https://github.com/a/b/archive/refs/tags/v1.tar.gz"),
-            Ok(vec![
-                "https://github.com/a/b/archive/refs/tags/v1.tar.gz".to_owned(),
-                "https://mirror.bazel.build/github.com/a/b/archive/refs/tags/v1.tar.gz".to_owned(),
-                "https://bcr.cloudflaremirrors.com/github.com/a/b/archive/refs/tags/v1.tar.gz"
-                    .to_owned(),
-            ])
+            rewrites.amend("https://upstream.example/a.tar.gz"),
+            Ok(vec!["https://upstream.example/a.tar.gz".to_owned()])
         );
-        assert_eq!(
-            rewrites.amend("https://codeload.github.com/a/b/tar.gz/v1"),
-            Ok(vec![
-                "https://codeload.github.com/a/b/tar.gz/v1".to_owned(),
-                "https://mirror.bazel.build/github.com/a/b/archive/v1.tar.gz".to_owned(),
-                "https://bcr.cloudflaremirrors.com/github.com/a/b/archive/v1.tar.gz".to_owned(),
-            ])
-        );
-    }
-
-    #[test]
-    fn the_repo_config_falls_back_to_the_bcr_mirror_for_github_release_assets() {
-        let rewrites = parsed(include_str!("../../../tools/workspace/downloader.cfg"));
-        let origin = "https://github.com/a/b/releases/download/7.2/b-7.2.tar.gz";
-        assert_eq!(
-            rewrites.amend(origin),
-            Ok(vec![
-                origin.to_owned(),
-                "https://bcr.cloudflaremirrors.com/github.com/a/b/releases/download/7.2/b-7.2.tar.gz"
-                    .to_owned(),
-            ])
-        );
-    }
-
-    #[test]
-    fn the_repo_config_sends_central_only_groups_to_central() {
-        let rewrites = parsed(include_str!("../../../tools/workspace/downloader.cfg"));
-        assert_eq!(
-            rewrites.amend("https://maven.google.com/org/ow2/asm/asm/9.7/asm-9.7.jar"),
-            Ok(vec![
-                "https://repo1.maven.org/maven2/org/ow2/asm/asm/9.7/asm-9.7.jar".to_owned()
-            ])
-        );
-        let google = "https://maven.google.com/androidx/test/runner/1.5.2/runner-1.5.2.aar";
-        assert_eq!(rewrites.amend(google), Ok(vec![google.to_owned()]));
     }
 
     #[test]

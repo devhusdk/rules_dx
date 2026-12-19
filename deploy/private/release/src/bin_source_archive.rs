@@ -81,7 +81,6 @@ fn write_with(
     ))
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055
 fn run(argv: &[String], env: &Env) -> i32 {
     let Some(inputs) = parse_source_archive_args(argv) else {
         return dx_release_tools::bin_usage(
@@ -104,7 +103,6 @@ fn main() {
     use std::process;
     process::exit(run(&env::args().collect::<Vec<_>>(), &Env::process()));
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {
@@ -227,5 +225,40 @@ mod tests {
             tag_error.to_string().contains("must be v<SemVer>"),
             "{tag_error}"
         );
+    }
+
+    #[test]
+    fn run_archives_the_tagged_commit_of_the_workspace() {
+        let scratch = dx_test_scratch::tempdir("dx-release-");
+        let repo = scratch.path().join("repo");
+        std::fs::create_dir_all(&repo).expect("repo");
+        dx_test_git::init_main(&repo, &repo);
+        dx_testing::write(
+            &repo.join("MODULE.bazel"),
+            "module(\n    name = \"rules_dx\",\n    version = \"1.0.0\",\n    compatibility_level = 1,\n)\n",
+        );
+        dx_testing::write(&repo.join(PINS_PATH), "SHA256 = {}\n");
+        drop(dx_test_git::git_ok(&repo, &repo, &["add", "-A"]));
+        drop(dx_test_git::git_ok(&repo, &repo, &["commit", "-q", "-m", "release"]));
+        let commit = dx_test_git::git_ok(&repo, &repo, &["rev-parse", "HEAD"]);
+        let pins = scratch.path().join("pins.bzl");
+        dx_testing::write(&pins, "SHA256 = {\"dx\": \"abc\"}\n");
+        let out = scratch.path().join("out");
+        let argv = argv_of(&[
+            "source_archive",
+            "v1.0.0",
+            commit.trim(),
+            out.to_str().expect("utf8"),
+            "--pins",
+            pins.to_str().expect("utf8"),
+        ]);
+        let workspace = Env::from([("BUILD_WORKSPACE_DIRECTORY", repo.to_str().expect("utf8"))]);
+        assert_eq!(run(&argv, &workspace), 0);
+        assert!(out.join("rules_dx-1.0.0.tar.gz").is_file());
+        assert_eq!(run(&argv, &Env::default()), 1);
+        assert_eq!(run(&argv_of(&["source_archive"]), &workspace), 1);
+        let unknown = "b".repeat(40);
+        let unknown_argv = argv_of(&["source_archive", "v1.0.0", &unknown, out.to_str().expect("utf8")]);
+        assert_eq!(run(&unknown_argv, &workspace), 1);
     }
 }

@@ -97,10 +97,11 @@ fn help(out: &mut impl Write) -> Result<(), DxError> {
         .map_err(|error| DxError::failure(format!("dx sync: cannot write help: {error}")))
 }
 
-// LCOV_EXCL_START - reason: thin shim, issue: 1055
-fn run() -> Result<(), DxError> {
-    let args: Vec<OsString> = env::args_os().skip(1).collect();
-    let (workspace, bin_arg, metadata_arg, lock_timeout) = match plan(&args) {
+fn run(
+    args: &[OsString],
+    default_tree: impl FnOnce() -> Option<(PathBuf, PathBuf)>,
+) -> Result<(), DxError> {
+    let (workspace, bin_arg, metadata_arg, lock_timeout) = match plan(args) {
         Ok(Plan::Help) => return help(&mut io::stdout().lock()),
         Ok(Plan::Install {
             lock_timeout,
@@ -118,7 +119,7 @@ fn run() -> Result<(), DxError> {
     let (staged_bin, metadata) = if let (Some(bin), Some(meta)) = (bin_arg, metadata_arg) {
         (PathBuf::from(bin), PathBuf::from(meta))
     } else {
-        locate_default_tree().ok_or_else(|| {
+        default_tree().ok_or_else(|| {
             DxError::failure(
                 "dx sync: default tree not found in runfiles; pass --staged-bin and --metadata explicitly",
             )
@@ -154,11 +155,12 @@ fn run() -> Result<(), DxError> {
     }
 }
 
-fn locate_default_tree() -> Option<(PathBuf, PathBuf)> {
-    let resolver = dx_path_resolve::Resolver::for_process().ok()?;
+fn locate_default_tree(
+    lookup: impl Fn(&str, &str) -> Option<PathBuf>,
+) -> Option<(PathBuf, PathBuf)> {
     for candidate in METADATA_CANDIDATES {
         let (path, source_repo) = *candidate;
-        if let Ok(metadata) = resolver.lookup_from(path, source_repo)
+        if let Some(metadata) = lookup(path, source_repo)
             && metadata.is_file()
             && let Some(parent) = metadata.parent()
         {
@@ -173,7 +175,12 @@ fn locate_default_tree() -> Option<(PathBuf, PathBuf)> {
 
 fn main() -> ExitCode {
     dx_output::init_diagnostics(false);
-    match run() {
+    let args: Vec<OsString> = env::args_os().skip(1).collect();
+    let default_tree = || {
+        let resolver = dx_path_resolve::Resolver::for_process().ok()?;
+        locate_default_tree(|path, source_repo| resolver.lookup_from(path, source_repo).ok())
+    };
+    match run(&args, default_tree) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error}");
@@ -181,7 +188,6 @@ fn main() -> ExitCode {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end thin shim, issue: 1055
 
 #[cfg(test)]
 mod tests {
@@ -243,6 +249,62 @@ mod tests {
             .expect_err("plan must reject these arguments")
             .message()
             .to_owned()
+    }
+
+    fn run_of(args: &[&OsStr]) -> Result<(), DxError> {
+        let owned: Vec<OsString> = args.iter().map(|arg| arg.to_os_string()).collect();
+        run(&owned, || None)
+    }
+
+    #[test]
+    fn run_names_what_stops_an_install() {
+        let scratch = dx_test_scratch::tempdir("env-run-");
+        let bin = scratch.path().join("bin");
+        fs::create_dir_all(&bin).expect("bin");
+        let absent = scratch.path().join("absent.json");
+        let malformed = scratch.path().join("malformed.json");
+        fs::write(&malformed, "not json").expect("metadata");
+        let staged = |metadata: &Path| {
+            run_of(&[
+                OsStr::new("--staged-bin"),
+                bin.as_os_str(),
+                OsStr::new("--metadata"),
+                metadata.as_os_str(),
+            ])
+            .expect_err("install must fail")
+            .message()
+            .to_owned()
+        };
+        assert!(staged(&absent).starts_with("dx sync: cannot read staged metadata"));
+        assert!(staged(&malformed).starts_with("dx sync: "));
+        let workspace = [OsStr::new("--workspace"), scratch.path().as_os_str()];
+        assert!(
+            run_of(&workspace)
+                .expect_err("no default tree")
+                .message()
+                .contains("default tree not found")
+        );
+        assert_eq!(
+            run_of(&[OsStr::new("--staged-bin")])
+                .expect_err("usage")
+                .kind(),
+            dx_error::ErrorKind::Usage
+        );
+    }
+
+    #[test]
+    fn the_default_tree_is_the_first_metadata_file_beside_a_bin_dir() {
+        let scratch = dx_test_scratch::tempdir("env-tree-");
+        let metadata = scratch.path().join("default_tree.metadata.json");
+        fs::write(&metadata, "{}").expect("metadata");
+        assert_eq!(locate_default_tree(|_, _| None), None);
+        assert_eq!(locate_default_tree(|_, _| Some(metadata.clone())), None);
+        let bin = scratch.path().join(dx_env::BIN_DIR_NAME);
+        fs::create_dir_all(&bin).expect("bin");
+        assert_eq!(
+            locate_default_tree(|_, _| Some(metadata.clone())),
+            Some((bin, metadata))
+        );
     }
 
     #[test]

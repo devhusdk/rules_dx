@@ -3,7 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use dx_release_tools::cell::Expected;
-use dx_release_tools::{PublishDryRunInputs, ReleaseError, publish_dry_run_check};
+use dx_release_tools::{
+    PublishDryRunInputs, PublishDryRunOutcome, PublishError, ReleaseError, publish_dry_run_check,
+};
 
 struct ParsedInputs {
     inputs: PublishDryRunInputs,
@@ -95,13 +97,16 @@ fn parse_inputs(argv: &[String]) -> Result<ParsedInputs, ReleaseError> {
     })
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055
 fn run(argv: &[String]) -> i32 {
     let parsed = match parse_inputs(argv) {
         Ok(parsed) => parsed,
         Err(error) => return dx_release_tools::bin_error(error),
     };
-    match publish_dry_run_check(&parsed.inputs) {
+    report(&parsed, publish_dry_run_check(&parsed.inputs))
+}
+
+fn report(parsed: &ParsedInputs, checked: Result<PublishDryRunOutcome, PublishError>) -> i32 {
+    match checked {
         Ok(outcome) => {
             if let Err(error) = std::fs::write(&parsed.report_path, outcome.report.as_bytes()) {
                 return dx_release_tools::bin_cannot_write(
@@ -130,7 +135,6 @@ fn run(argv: &[String]) -> i32 {
 fn main() {
     std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {
@@ -291,5 +295,30 @@ mod tests {
     #[test]
     fn run_with_invalid_approve_exits_nonzero_before_any_io() {
         assert_eq!(run(&full_argv("maybe")), 1i32);
+    }
+
+    #[test]
+    fn run_with_absent_inputs_exits_nonzero() {
+        assert_eq!(run(&full_argv("1")), 1i32);
+    }
+
+    #[test]
+    fn report_writes_the_report_and_exits_by_the_qualification() {
+        let dir = dx_test_scratch::tempdir("publish-dry-run");
+        let mut parsed = parse_inputs(&full_argv("1")).expect("parsed");
+        let outcome = |qualified| PublishDryRunOutcome {
+            qualified,
+            report: "{}\n".to_owned(),
+            sbom_digest: "sha256:0".to_owned(),
+            verification: String::new(),
+        };
+        for (qualified, code) in [(true, 0i32), (false, 1i32)] {
+            let path = dir.path().join(format!("report-{qualified}.json"));
+            parsed.report_path = path.to_string_lossy().into_owned();
+            assert_eq!(report(&parsed, Ok(outcome(qualified))), code);
+            assert!(path.is_file());
+        }
+        parsed.report_path = dir.path().to_string_lossy().into_owned();
+        assert_eq!(report(&parsed, Ok(outcome(true))), 1i32);
     }
 }

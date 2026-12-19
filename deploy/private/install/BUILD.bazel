@@ -2,6 +2,7 @@ load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -32,6 +33,28 @@ rust_binary(
         ":dx_install_tools",
         "//deploy/private:dx_deploy_tools",
     ],
+)
+
+rust_test(
+    name = "dx_verify_bin_test",
+    size = "small",
+    crate = ":dx_verify",
+    data = ["//tools/testing/stub_tool"],
+    env = {"DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)"},
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+binary_exit_test(
+    name = "dx_verify_exit_test",
+    args = [
+        "--bogus",
+    ],
+    binary = ":dx_verify",
+    exit_code = 1,
+    output = "dx_verify: unknown argument '--bogus'",
 )
 
 rust_test(

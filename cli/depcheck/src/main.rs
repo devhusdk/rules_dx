@@ -72,9 +72,12 @@ fn emit(out: &str, err: &str) {
     let _stderr: io::Result<()> = io::stderr().lock().write_all(err.as_bytes());
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055
 fn main() -> ExitCode {
-    match run_from(env::args_os()) {
+    exit_code(run_from(env::args_os()))
+}
+
+fn exit_code(result: Result<(), DxError>) -> ExitCode {
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => error.into(),
     }
@@ -138,8 +141,6 @@ where
     }
 }
 
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,7 +203,7 @@ mod tests {
             format!("--lock={}", lock.display()),
             "--ecosystem=rust".to_owned(),
         ]);
-        assert_eq!(result, Ok(()));
+        assert_eq!(exit_code(result), ExitCode::SUCCESS);
     }
 
     #[test]
@@ -274,6 +275,22 @@ mod tests {
             args.push(format!("/nonexistent/{name}"));
         }
         args
+    }
+
+    #[test]
+    fn usage_dispatch_reports_a_missing_manifest() {
+        let err = run_from([
+            "depcheck".to_owned(),
+            "usage".to_owned(),
+            "--ecosystem=rust".to_owned(),
+            format!(
+                "--manifest=/nonexistent/{}",
+                Ecosystem::Cargo.manifest_name()
+            ),
+            "--sources=/nonexistent/sources".to_owned(),
+        ])
+        .expect_err("missing manifest");
+        assert_eq!(err.kind(), ErrorKind::Usage);
     }
 
     #[test]

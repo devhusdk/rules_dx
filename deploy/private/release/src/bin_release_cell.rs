@@ -3,7 +3,6 @@
 use dx_release_tools::ReleaseError;
 use dx_release_tools::cell::{self, CellRecord, Verdict};
 
-// LCOV_EXCL_START - reason: process shim with the real command runner, issue: 1386
 const CELL_TIMEOUT: core::time::Duration = core::time::Duration::from_mins(30);
 
 struct CommandRunner;
@@ -87,7 +86,6 @@ fn run(argv: &[String]) -> i32 {
 fn main() {
     std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1386
 
 #[cfg(test)]
 mod tests {
@@ -126,5 +124,51 @@ mod tests {
                     .to_owned()
             )
         );
+    }
+
+    fn argv(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    #[test]
+    fn version_runs_the_executable_and_reads_its_version_line() {
+        let scratch = dx_test_scratch::tempdir("release-cell-version");
+        let dx = dx_testing::sidecar_tool(&scratch.path().join("dx"), "dx 1.2.3\n", "", 0);
+        let broken = dx_testing::sidecar_tool(&scratch.path().join("broken"), "", "", 1);
+        let absent = scratch.path().join("absent");
+        for (exe, code) in [(&dx, 0), (&broken, 1), (&absent, 1)] {
+            let exe = exe.to_str().expect("utf8");
+            assert_eq!(run(&argv(&["release_cell", "version", "--exe", exe])), code, "{exe}");
+        }
+    }
+
+    #[test]
+    fn qualify_and_verify_report_a_release_without_archives() {
+        let scratch = dx_test_scratch::tempdir("release-cell-qualify");
+        let matrix = std::env::var("DX_RELEASE_MATRIX").expect("DX_RELEASE_MATRIX");
+        let cells: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&matrix).expect("matrix")).expect("json");
+        let cell = cells["cells"][0]["name"].as_str().expect("cell name");
+        let path = |name: &str| scratch.path().join(name).to_string_lossy().into_owned();
+        let sha = "a".repeat(40);
+        let qualify = argv(&[
+            "release_cell", "qualify", "--matrix", &matrix, "--cell", cell,
+            "--archive", &path("absent.tar.gz"), "--rebuild", &path("rebuild.tar.gz"),
+            "--work", &path("work"), "--sha", &sha, "--version", "1.2.3",
+            "--workflow-ref", "ref", "--workflow-sha", &sha, "--run-id", "1",
+            "--job", "cell", "--out", &path("record.json"),
+        ]);
+        assert_eq!(run(&qualify), 1);
+        assert!(scratch.path().join("record.json").is_file());
+        let verify = argv(&[
+            "release_cell", "verify", "--matrix", &matrix, "--records", &path("records"),
+            "--archives", &path("archives"), "--sha", &sha, "--version", "1.2.3",
+            "--workflow-ref", "ref",
+        ]);
+        assert_eq!(run(&verify), 1);
+        for subcommand in ["qualify", "verify", "version"] {
+            assert_eq!(run(&argv(&["release_cell", subcommand])), 1, "{subcommand}");
+        }
+        assert_eq!(run(&argv(&["release_cell"])), 1);
     }
 }

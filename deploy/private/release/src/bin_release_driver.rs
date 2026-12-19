@@ -212,22 +212,6 @@ fn workspace_dir_of(value: Option<OsString>) -> Option<PathBuf> {
         .filter(|path| !path.as_os_str().is_empty() && path.is_absolute())
 }
 
-fn run_with(
-    tag: &str,
-    commit: Option<&str>,
-    approve: &str,
-    dry: bool,
-    git_state: impl FnOnce() -> Result<GitState, CandidateError>,
-) -> i32 {
-    match dx_release_tools::release_run(tag, commit, approve, dry, git_state) {
-        Ok(text) => {
-            print!("{text}");
-            0
-        }
-        Err(diagnostic) => dx_release_tools::bin_error(diagnostic),
-    }
-}
-
 fn live_with(
     tag: &str,
     commit: Option<&str>,
@@ -249,18 +233,23 @@ fn live_with(
     Ok((render_ledger(&records), ledger_exit(&records)))
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055
 fn run(argv: &[String], env: &Env) -> i32 {
-    let tag = resolve_tag(argv).to_owned();
-    let commit = resolve_commit(argv).map(str::to_owned);
+    let tag = resolve_tag(argv);
     let approve = approve_of(env.var("RELEASE_APPROVE").map(str::to_owned));
-    let dry = dry_of(env.var("RELEASE_DRY_RUN"));
-    let dir = workspace_dir_of(env.var_os("BUILD_WORKSPACE_DIRECTORY").map(OsString::from));
-    if dry {
-        return run_with(&tag, commit.as_deref(), &approve, dry, || {
-            candidate::read_git_state(dir.as_deref(), &tag)
-        });
+    if !dry_of(env.var("RELEASE_DRY_RUN")) {
+        // LCOV_EXCL_START - reason: publishes with the caller's GitHub token, so no test may run it, issue: 1055
+        return publish(argv, env, tag, &approve);
+        // LCOV_EXCL_STOP - reason: end publishes with the caller's GitHub token, issue: 1055
     }
+    print!("{}", dx_release_tools::render_release_dry_run(tag, &approve));
+    0
+}
+
+// LCOV_EXCL_START - reason: publishes with the caller's GitHub token, so no test may run it, issue: 1055
+fn publish(argv: &[String], env: &Env, tag: &str, approve: &str) -> i32 {
+    let commit = resolve_commit(argv);
+    let dir = workspace_dir_of(env.var_os("BUILD_WORKSPACE_DIRECTORY").map(OsString::from));
+    let dir = dir.as_deref();
     let backend = GhBackend {
         program: "gh".to_owned(),
         token: dx_process::github_token(),
@@ -272,11 +261,11 @@ fn run(argv: &[String], env: &Env) -> i32 {
         ),
     };
     let result = live_with(
-        &tag,
-        commit.as_deref(),
-        &approve,
-        || candidate::read_git_state(dir.as_deref(), &tag),
-        |candidate| candidate::ls_remote_output(dir.as_deref(), candidate.remote(), candidate),
+        tag,
+        commit,
+        approve,
+        || candidate::read_git_state(dir, tag),
+        |candidate| candidate::ls_remote_output(dir, candidate.remote(), candidate),
         &backend,
         resolve_assets(argv),
     );
@@ -288,11 +277,11 @@ fn run(argv: &[String], env: &Env) -> i32 {
         Err(diagnostic) => dx_release_tools::bin_error(diagnostic),
     }
 }
+// LCOV_EXCL_STOP - reason: end publishes with the caller's GitHub token, issue: 1055
 
 fn main() {
     std::process::exit(run(&std::env::args().collect::<Vec<_>>(), &Env::process()));
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {
@@ -367,8 +356,10 @@ mod tests {
     }
 
     #[test]
-    fn dry_run_dispatch_exits_zero() {
-        assert_eq!(run_with("v0.0.0-dryrun", None, "0", true, git_unread), 0i32);
+    fn a_dry_run_publishes_nothing_and_exits_zero() {
+        let argv = ["release_driver".to_owned(), "v0.0.0-dryrun".to_owned()];
+        assert_eq!(run(&argv, &Env::default()), 0i32);
+        assert_eq!(run(&argv, &Env::from([("RELEASE_DRY_RUN", "1")])), 0i32);
     }
 
     fn unused_backend() -> GhBackend {

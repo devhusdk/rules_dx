@@ -57,12 +57,15 @@ needs network access to `github.com` the first time. For proxy and custom CA set
 
 ## Symlinks
 
-The consumer preset sets `build:windows --enable_runfiles`. That needs symlinks.
-Turn on Developer Mode in Settings, under System, then For developers. Or grant
-the "Create symbolic links" right to your user in Local Security Policy, under
-User Rights Assignment. Sign out and in again afterwards.
+You don't need the right to create symlinks. The consumer preset sets
+`build:windows --enable_runfiles`, which gives each program a runfiles tree, a directory with the
+files it needs at run time. Without symlinks, Bazel copies those files into the tree.
 
-Add this to `.bazelrc` or `user.bazelrc`:
+Symlinks save the disk space and time of the copies. To use them, turn on Developer Mode in
+Settings, under System, then For developers. Or grant the "Create symbolic links" right to your
+user in Local Security Policy, under User Rights Assignment. Sign out and in again afterwards.
+
+Then add this to `.bazelrc` or `user.bazelrc`:
 
 ```text
 startup:windows --windows_enable_symlinks

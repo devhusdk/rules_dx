@@ -15,7 +15,6 @@ go_test(
     size = "small",
     srcs = ["driver_test.go"],
     embed = [":godoc_lib"],
-    pure = "on",
 )
 
 real_source_target(

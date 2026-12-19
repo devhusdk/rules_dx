@@ -40,7 +40,6 @@ filegroup(
 gazelle_generation_test(
     name = "generation_test",
     gazelle_binary = "@dx_gazelle//:gazelle",
-    pure = "on",
     tags = ["no-coverage"],
     test_data = [":generation_testdata"],
 )
@@ -54,7 +53,6 @@ go_test(
         "parser_test.go",
     ],
     embed = [":d"],
-    pure = "on",
     deps = ["@gazelle//v2/label"],
 )
 
@@ -78,7 +76,6 @@ go_test(
             "$(rlocationpaths @dx_d_libdparse//:d_srcs)",
         ]),
     },
-    pure = "on",
 )
 
 real_source_target(

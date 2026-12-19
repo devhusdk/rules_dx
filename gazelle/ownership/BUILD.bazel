@@ -40,7 +40,6 @@ filegroup(
 gazelle_generation_test(
     name = "generation_test",
     gazelle_binary = "@dx_gazelle//:gazelle",
-    pure = "on",
     tags = ["no-coverage"],
     test_data = [":generation_testdata"],
 )
@@ -70,7 +69,6 @@ gazelle_generation_test(
         },
     ])},
     gazelle_binary = "@dx_gazelle//:gazelle",
-    pure = "on",
     tags = ["no-coverage"],
     test_data = [":lock_check_testdata"],
 )
@@ -79,7 +77,6 @@ go_test(
     name = "ownership_go_test",
     srcs = ["lang_test.go"],
     embed = [":ownership"],
-    pure = "on",
     deps = [
         "@gazelle//config",
         "@gazelle//language",

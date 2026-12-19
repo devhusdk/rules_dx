@@ -22,7 +22,6 @@ go_test(
     name = "treesitter_test",
     srcs = ["treesitter_test.go"],
     embed = [":treesitter"],
-    pure = "on",
     deps = ["@com_github_odvcencio_gotreesitter//grammars/java"],
 )
 

@@ -15,6 +15,14 @@ fn ws() -> &'static Path {
     Path::new("/dx-workspace")
 }
 
+fn abs(name: &str) -> String {
+    if cfg!(windows) {
+        format!("C:\\pinned\\{name}")
+    } else {
+        format!("/pinned/{name}")
+    }
+}
+
 fn dir_arg(rel: &str) -> String {
     ws().join(rel).to_string_lossy().into_owned()
 }

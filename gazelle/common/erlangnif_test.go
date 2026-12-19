@@ -42,7 +42,7 @@ func TestIsErlangNifDir(t *testing.T) {
 
 func TestErlangAppWithGlobCharsInRoot(t *testing.T) {
 	root := t.TempDir()
-	for _, name := range []string{"app[1]", "a*b"} {
+	for _, name := range []string{"app[1]", "a[!b]{c,d}"} {
 		dir := filepath.Join(root, name)
 		for _, rel := range []string{"demo/src/demo.app.src", "demo/c_src/a.c"} {
 			p := filepath.Join(dir, rel)

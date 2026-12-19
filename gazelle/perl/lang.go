@@ -2,7 +2,6 @@ package perl
 
 import (
 	"context"
-	"errors"
 	"io/fs"
 	"os"
 	"path"
@@ -240,18 +239,18 @@ func testSources(args language.GenerateArgs, excludes []string) ([]string, error
 	if claimed(args, excludes, testDir) {
 		return nil, nil
 	}
-	entries, err := os.ReadDir(filepath.Join(args.Dir, testDir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
+	var tests []string
+	err := common.WalkFollowDir(dirFS(args.Dir), testDir, func(sub string, dir bool) error {
+		if dir {
+			return fs.SkipDir
+		}
+		if strings.HasSuffix(sub, testExt) && !excluded(args, excludes, sub) {
+			tests = append(tests, sub)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	var tests []string
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), testExt) && !excluded(args, excludes, path.Join(testDir, e.Name())) {
-			tests = append(tests, path.Join(testDir, e.Name()))
-		}
 	}
 	sort.Strings(tests)
 	return tests, nil

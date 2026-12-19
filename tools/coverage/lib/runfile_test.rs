@@ -27,11 +27,20 @@ mod tests {
     }
 
     fn external_entries(repo: &str) -> String {
-        let Some(real) = env::var_os("RUNFILES_MANIFEST_FILE") else {
+        let tree = ["RUNFILES_DIR", "TEST_SRCDIR"]
+            .into_iter()
+            .filter_map(env::var_os)
+            .map(|dir| Path::new(&dir).join("MANIFEST"));
+        let Some(real) = env::var_os("RUNFILES_MANIFEST_FILE")
+            .map(PathBuf::from)
+            .into_iter()
+            .chain(tree)
+            .find(|path| path.is_file())
+        else {
             return String::new();
         };
         let text = std::fs::read_to_string(&real)
-            .unwrap_or_else(|error| panic!("{}: {error}", Path::new(&real).display()));
+            .unwrap_or_else(|error| panic!("{}: {error}", real.display()));
         text.lines()
             .filter(|line| {
                 let key = line.trim_start_matches(' ');

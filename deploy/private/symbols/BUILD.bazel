@@ -8,7 +8,11 @@ package(default_visibility = ["//:__subpackages__"])
 rust_test(
     name = "dsym_test",
     size = "small",
-    srcs = ["dsym_test.rs"],
+    srcs = [
+        "dsym_test.rs",
+        "known_source.rs",
+    ],
+    crate_root = "dsym_test.rs",
     data = [
         "//deploy/private/symbols/fixture:known.c",
         "//deploy/private/symbols/fixture:known_dsym",
@@ -37,7 +41,11 @@ rust_test(
 rust_test(
     name = "pdb_test",
     size = "small",
-    srcs = ["pdb_test.rs"],
+    srcs = [
+        "known_source.rs",
+        "pdb_test.rs",
+    ],
+    crate_root = "pdb_test.rs",
     data = [
         "//deploy/private/symbols/fixture:known.c",
         "//deploy/private/symbols/fixture:known_pdb",
@@ -64,7 +72,11 @@ rust_test(
 rust_test(
     name = "symbols_test",
     size = "small",
-    srcs = ["symbols_test.rs"],
+    srcs = [
+        "known_source.rs",
+        "symbols_test.rs",
+    ],
+    crate_root = "symbols_test.rs",
     data = [
         "//deploy/private/symbols/fixture:known",
         "//deploy/private/symbols/fixture:known.c",

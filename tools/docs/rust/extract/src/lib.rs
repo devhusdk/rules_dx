@@ -498,9 +498,9 @@ impl<'a> Walker<'a> {
     fn pos(&self, item: &Item) -> Pos {
         match item.span.as_ref() {
             Some(span) => {
-                let span_file = span.filename.to_string_lossy();
+                let span_file = dx_path::posix(&span.filename);
                 let file = map_source(self.sources, &span_file)
-                    .map_or_else(|| span_file.to_string(), |(mapped, _)| mapped);
+                    .map_or_else(|| span_file.clone(), |(mapped, _)| mapped);
                 (
                     file,
                     u64::try_from(span.begin.0).unwrap_or(u64::MAX),
@@ -632,10 +632,10 @@ impl<'a> Walker<'a> {
         let Some(span) = item.span.as_ref() else {
             return Ok(None);
         };
-        let span_file = span.filename.to_string_lossy();
+        let span_file = dx_path::posix(&span.filename);
         let (file, generated) = map_source(self.sources, &span_file).ok_or_else(|| {
             RustExtractError::NotCrateSource {
-                file: span_file.to_string(),
+                file: span_file.clone(),
                 item: item_label(item),
             }
         })?;

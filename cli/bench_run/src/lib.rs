@@ -6,7 +6,7 @@ use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::{self, Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use dx_process_core::capture::run_captured;
@@ -87,8 +87,10 @@ fn run(args: &[String], format: &Format) -> Result<(), (u8, String)> {
     let outputs = env::var_os("TEST_UNDECLARED_OUTPUTS_DIR")
         .map(PathBuf::from)
         .ok_or_else(|| (2, "TEST_UNDECLARED_OUTPUTS_DIR is not set".to_owned()))?;
+    let program = path::absolute(binary)
+        .map_err(|error| (127, format!("could not run {binary}: {error}")))?;
     let output = run_captured(
-        Command::new(binary).args(&format.args).args(rest),
+        Command::new(program).args(&format.args).args(rest),
         BENCH_TIMEOUT,
     )
     .map_err(|error| (127, format!("could not run {binary}: {error}")))?;

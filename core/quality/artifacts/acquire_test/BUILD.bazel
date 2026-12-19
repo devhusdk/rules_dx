@@ -45,6 +45,7 @@ nested_bazel_test(
         "DX_ACQUIRE_SOURCES": "$(rootpaths //core:fetch.bzl) $(rootpaths //core/quality/artifacts:acquire.bzl) $(rootpath repos.bzl)",
     },
     deps = [
+        "//cli/path:dx_path",
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested",
     ],

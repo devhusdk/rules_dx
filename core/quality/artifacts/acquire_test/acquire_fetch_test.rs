@@ -49,7 +49,10 @@ mod tests {
         let case = nested::case("acquire_fetch");
         case.write(
             "MODULE.bazel",
-            &module.replace("{fixtures}", &format!("file://{}", fixtures.display())),
+            &module.replace(
+                "{fixtures}",
+                &dx_testing::must(dx_path::uri(fixtures), "spell the fixtures as a URL"),
+            ),
         );
         for source in dx_testing::env_text("DX_ACQUIRE_SOURCES").split_whitespace() {
             let text = dx_testing::must(

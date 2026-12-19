@@ -8,10 +8,12 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const RUNFILES_ENV: [&str; 3] = [
+// Why: without SystemRoot, cmd.exe exits 1 before it runs a batch file.
+const PASSED_ENV: [&str; 4] = [
     "RUNFILES_DIR",
     "RUNFILES_MANIFEST_FILE",
     "RUNFILES_MANIFEST_ONLY",
+    "SystemRoot",
 ];
 
 #[must_use]
@@ -73,7 +75,7 @@ fn command(
         .env_clear()
         .env("DX_WASI_MANAGED_RUNTIME", &managed)
         .env("XDG_CACHE_HOME", cache.path());
-    for name in RUNFILES_ENV {
+    for name in PASSED_ENV {
         if let Some(value) = env::var_os(name) {
             let _set = command.env(name, value);
         }

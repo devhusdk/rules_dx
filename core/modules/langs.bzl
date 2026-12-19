@@ -1,6 +1,6 @@
 """Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`."""
 
-visibility(["//core/...", "//ruby/...", "//tools/..."])
+visibility(["//core/...", "//haskell/...", "//ruby/...", "//tools/..."])
 
 LANGS = json.decode("""{
   "android": {
@@ -1917,7 +1917,7 @@ LANGS = json.decode("""{
       "weeder"
     ],
     "unsupported": {
-      "windows_arm64": "GHC 9.10.3 ships no Windows arm64 bindist"
+      "windows_arm64": "GHC 9.12.5 ships no Windows arm64 bindist"
     }
   },
   "helm": {

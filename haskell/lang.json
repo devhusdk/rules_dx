@@ -46,7 +46,7 @@
     "windows_x86_64"
   ],
   "unsupported": {
-    "windows_arm64": "GHC 9.10.3 ships no Windows arm64 bindist"
+    "windows_arm64": "GHC 9.12.5 ships no Windows arm64 bindist"
   },
   "toolchains": {
     "type": "@rules_dx//haskell:toolchain_type",

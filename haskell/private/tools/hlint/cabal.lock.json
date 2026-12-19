@@ -2,7 +2,7 @@
   "ecosystem": "cabal",
   "inputs": {
     "cabal.project": "cfba795ed1f4713c4d5772ddc1e47f343c48938a181e1457ad2b04a1364f8778",
-    "cabal.project.freeze": "2874ded220171812298da99223eeb28d95479335e3965e19939ab9d42fed9a0d"
+    "cabal.project.freeze": "e18ace1f7822976ff51939c2b48e430ae54e9132d2810e7dd14a841e46d03d37"
   },
   "packages": [
     {

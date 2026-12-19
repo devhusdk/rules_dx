@@ -7,8 +7,8 @@ load("//haskell/private/toolchain:hub.bzl", "alias_repository", "hub_files", "os
 load("//haskell/private/toolchain:lock.bzl", "pin_problems")
 load("//haskell/private/toolchain:package_db.bzl", "bindist_path", "glob_matches", "hs_library_patterns", "package_conf", "package_dirs", "package_imports")
 load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "render_deps", "tool_labels")
-load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GLIBC_FLOOR", "MUSL_CELLS", "qualified_cells", "runtime_urls")
-load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "closure_library_dirs", "cross_libdir_moves", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_settings", "host_cxx_library_dirs", "host_path", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "stub_build", "toolchain_libraries")
+load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GHC_VERSION", "GLIBC_FLOOR", "MUSL_CELLS", "qualified_cells", "runtime_urls")
+load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "closure_library_dirs", "cross_libdir_moves", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_library_dir_name", "ghc_settings", "host_cxx_library_dirs", "host_path", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "stub_build", "toolchain_libraries")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 _SETTINGS = """[("C compiler command", "/usr/bin/gcc")
@@ -219,16 +219,22 @@ def _checks():
         expect_contains("a platform without a cell gets the incompatible stub", hub_files()["lib/BUILD.bazel"], "\"//conditions:default\": \":unavailable\","),
         expect_equal(
             "cross cell keeps the host library dir and takes the rest from the target",
-            cross_libdir_moves(["settings", "package.conf.d", "x86_64-linux-ghc-9.10.3"], ["settings", "package.conf.d", "aarch64-linux-ghc-9.10.3"], "linux_x86_64"),
-            (["settings", "package.conf.d"], ["settings", "package.conf.d", "aarch64-linux-ghc-9.10.3"]),
+            cross_libdir_moves(["settings", "package.conf.d", "x86_64-linux-ghc-%s-fb32" % GHC_VERSION], ["settings", "package.conf.d", "aarch64-linux-ghc-%s-7c1e" % GHC_VERSION], "linux_x86_64"),
+            (["settings", "package.conf.d"], ["settings", "package.conf.d", "aarch64-linux-ghc-%s-7c1e" % GHC_VERSION]),
         ),
+        expect_equal(
+            "the library dir takes the ABI suffix the bindist ships",
+            ghc_library_dir_name(["settings", "x86_64-linux-ghc-%s-fb32" % GHC_VERSION, "aarch64-linux-ghc-%s-7c1e" % GHC_VERSION], "linux_x86_64"),
+            "x86_64-linux-ghc-%s-fb32" % GHC_VERSION,
+        ),
+        expect_equal("a library dir without an ABI suffix still matches", ghc_library_dir_name(["settings", "x86_64-windows-ghc-" + GHC_VERSION], "windows_x86_64"), "x86_64-windows-ghc-" + GHC_VERSION),
         expect_equal("x86_64 musl cell targets x86_64 musl", MUSL_CELLS["linux_x86_64_musl"].target_compatible_with, ["@platforms//os:linux", "@platforms//cpu:x86_64", str(Label("@llvm//constraints/libc:musl"))]),
-        expect_equal("x86_64 musl ghc runs under its own loader", musl_argv(musl_config("linux_x86_64_musl"), "/r", "/w", "ghc"), ["/r/dx_closure/lib/ld-musl-x86_64.so.1", "--library-path", "/r/dx_closure/lib:/r/lib/x86_64-linux-ghc-9.10.3", "/r/bin/ghc", "-B/r/lib", "-pgmL/w/unlit", "-pgmi/w/ghc-iserv"]),
-        expect_equal("arm64 musl ghc runs under the shipped loader", musl_argv(musl_config("linux_arm64_musl"), "/r", "/w", "ghc")[:3], ["/r/dx_closure/lib/ld-musl-aarch64.so.1", "--library-path", "/r/dx_closure/lib:/r/lib/aarch64-linux-ghc-9.10.3"]),
-        expect_equal("musl ghc-pkg names the global database", musl_argv(musl_config("linux_arm64_musl"), "/r", "/w", "ghc-pkg")[3:], ["/r/bin/ghc-pkg", "--global-package-db=/r/lib/package.conf.d"]),
-        expect_equal("musl runghc runs the linked ghc", musl_argv(musl_config("linux_arm64_musl"), "/r", "/w", "runghc")[3:], ["/r/bin/runghc", "-f", "/w/ghc"]),
-        expect_equal("musl hsc2hs names the bindist template", musl_argv(musl_config("linux_arm64_musl"), "/r", "/w", "hsc2hs")[3:], ["/r/bin/hsc2hs", "--template=/r/lib/template-hsc.h"]),
-        expect_equal("musl unlit takes no extra flags", musl_argv(musl_config("linux_arm64_musl"), "/r", "/w", "unlit")[3:], ["/r/bin/unlit"]),
+        expect_equal("x86_64 musl ghc runs under its own loader", musl_argv(musl_config("linux_x86_64_musl", "lib/x86_64-linux-ghc-0709"), "/r", "/w", "ghc"), ["/r/dx_closure/lib/ld-musl-x86_64.so.1", "--library-path", "/r/dx_closure/lib:/r/lib/x86_64-linux-ghc-0709", "/r/bin/ghc", "-B/r/lib", "-pgmL/w/unlit", "-pgmi/w/ghc-iserv"]),
+        expect_equal("arm64 musl ghc runs under the shipped loader", musl_argv(musl_config("linux_arm64_musl", "lib/aarch64-linux-ghc-7c1e"), "/r", "/w", "ghc")[:3], ["/r/dx_closure/lib/ld-musl-aarch64.so.1", "--library-path", "/r/dx_closure/lib:/r/lib/aarch64-linux-ghc-7c1e"]),
+        expect_equal("musl ghc-pkg names the global database", musl_argv(musl_config("linux_arm64_musl", "lib/aarch64-linux-ghc-7c1e"), "/r", "/w", "ghc-pkg")[3:], ["/r/bin/ghc-pkg", "--global-package-db=/r/lib/package.conf.d"]),
+        expect_equal("musl runghc runs the linked ghc", musl_argv(musl_config("linux_arm64_musl", "lib/aarch64-linux-ghc-7c1e"), "/r", "/w", "runghc")[3:], ["/r/bin/runghc", "-f", "/w/ghc"]),
+        expect_equal("musl hsc2hs names the bindist template", musl_argv(musl_config("linux_arm64_musl", "lib/aarch64-linux-ghc-7c1e"), "/r", "/w", "hsc2hs")[3:], ["/r/bin/hsc2hs", "--template=/r/lib/template-hsc.h"]),
+        expect_equal("musl unlit takes no extra flags", musl_argv(musl_config("linux_arm64_musl", "lib/aarch64-linux-ghc-7c1e"), "/r", "/w", "unlit")[3:], ["/r/bin/unlit"]),
         expect_equal("every tool a musl flag names is linked", [arg for args in MUSL_TOOL_ARGS.values() for arg in args if "{bin}/" in arg and arg.partition("{bin}/")[2] not in MUSL_TOOL_ARGS], []),
         expect_equal("musl apks pin sha256", [(cell, package.package) for cell in sorted(MUSL_CELLS) for package in MUSL_CELLS[cell].apks if len(package.sha256) != 64], []),
         expect_equal("musl apks match the cell arch", [(cell, package.package) for cell, arch in [("linux_arm64_musl", "aarch64"), ("linux_x86_64_musl", "x86_64")] for package in MUSL_CELLS[cell].apks if "/main/%s/" % arch not in package.url], []),

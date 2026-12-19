@@ -3,7 +3,7 @@
   "inputs": {
     "bench.cabal": "4c5d47d89e2e7f2c0f45356b2dadb4e8c643c0aff3f7f0a0e1356c2a66e667c7",
     "cabal.project": "2068c625626934a1f9c50734b3465c9409fe3ecbd23ed86f98cda179b6e191de",
-    "cabal.project.freeze": "08a07bb47b02731886e6f9940ca677d3b6f18657f0e38a9df071a3696957d426"
+    "cabal.project.freeze": "9c184c57e2790abc70dd1b83bf60fd10c444a7fa87838ac1419271f4191c3248"
   },
   "packages": [
     {

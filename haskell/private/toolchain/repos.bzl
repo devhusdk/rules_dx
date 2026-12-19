@@ -24,17 +24,17 @@ LIBDIR = "lib"
 
 VERSION_FILE = "DX_GHC_VERSION"
 
-def ghc_library_dir(cell):
-    """Returns the bindist library directory of one cell."""
-    return LIBDIR + "/" + ALL_CELLS[cell].ghc_libdir_triple + "-ghc-" + GHC_VERSION
-
-def ghc_library_dir_name(cell):
-    """Returns the base name of one cell's bindist library directory."""
-    return ALL_CELLS[cell].ghc_libdir_triple + "-ghc-" + GHC_VERSION
+def ghc_library_dir_name(entries, cell):
+    """Returns the one bindist lib entry that is the cell's library directory, with or without an ABI suffix."""
+    prefix = ALL_CELLS[cell].ghc_libdir_triple + "-ghc-" + GHC_VERSION
+    found = [entry for entry in entries if entry == prefix or entry.startswith(prefix + "-")]
+    if len(found) != 1:
+        fail("GHC bindist lib holds {} library directories for {}, not one: {}".format(len(found), prefix, found))
+    return found[0]
 
 def cross_libdir_moves(host_entries, target_entries, host):
     """Returns the host lib entries a cross cell drops and the target lib entries it takes."""
-    keep = ghc_library_dir_name(host)
+    keep = ghc_library_dir_name(host_entries, host)
     return [entry for entry in host_entries if entry != keep], [entry for entry in target_entries if entry != keep]
 
 def cell_matches_host(cell, os_name, arch):
@@ -509,10 +509,10 @@ MUSL_TOOL_ARGS = {
 
 HOST_CXX_LIBRARY_DIR = "/usr/lib/gcc/"
 
-def musl_config(cell):
-    """Returns the dx ghc_musl config of one musl cell."""
+def musl_config(cell, library_dir):
+    """Returns the dx ghc_musl config of one musl cell whose bindist libraries are in library_dir."""
     return {
-        "library_path": [CLOSURE_DIR + "/lib", ghc_library_dir(cell)],
+        "library_path": [CLOSURE_DIR + "/lib", library_dir],
         "loader": CLOSURE_DIR + "/lib/" + ALL_CELLS[cell].loader,
         "tools": MUSL_TOOL_ARGS,
     }
@@ -556,13 +556,13 @@ def _apk_closure(rctx, cell):
     for alias, target in cell.loader_aliases.items():
         rctx.symlink(CLOSURE_DIR + "/lib/" + target, CLOSURE_DIR + "/lib/" + alias)
 
-def _musl_config(rctx, cell_name):
+def _musl_config(rctx, cell_name, library_dir):
     if not rctx.path(LIBDIR + "/template-hsc.h").exists:
         fail("musl bindist ships no {}/template-hsc.h".format(LIBDIR))
     for name in MUSL_TOOL_ARGS:
         if not rctx.path("bin/" + name).exists:
             fail("musl bindist ships no bin/" + name)
-    config = musl_config(cell_name)
+    config = musl_config(cell_name, library_dir)
     rctx.file(MUSL_CONFIG, json.encode(config), executable = False)
     return config
 
@@ -579,8 +579,11 @@ def _extract_filtered(rctx, pin, output, filters):
     rctx.delete(output + "/.dx_extract")
     rctx.delete(ARCHIVE_DIR)
 
+def _library_dir(rctx, cell_name):
+    return LIBDIR + "/" + ghc_library_dir_name([entry.basename for entry in rctx.path(LIBDIR).readdir()], cell_name)
+
 def _cross_libdir(rctx, target):
-    keep = ghc_library_dir_name(rctx.attr.cell)
+    keep = ghc_library_dir_name([entry.basename for entry in rctx.path(LIBDIR).readdir()], rctx.attr.cell)
     _extract_filtered(rctx, target.ghc, TARGET_DIR, [("--include", LIBDIR), ("--exclude", LIBDIR + "/" + keep)])
     dropped, taken = cross_libdir_moves(
         [entry.basename for entry in rctx.path(LIBDIR).readdir()],
@@ -595,11 +598,12 @@ def _cross_libdir(rctx, target):
 
 def _runtime_closure(rctx, cell_name, closure):
     packages = ALL_CELLS[cell_name].runtime
+    library_dir = _library_dir(rctx, cell_name)
     deb_closure(rctx, runtime_urls, packages, closure)
     rctx.symlink(closure + "/lib/libgmp.so.10", closure + "/lib/libgmp.so")
     for package in packages:
         for soname in package.libraries:
-            rctx.symlink(closure + "/lib/" + soname, ghc_library_dir(cell_name) + "/" + soname)
+            rctx.symlink(closure + "/lib/" + soname, library_dir + "/" + soname)
 
 def _ghc_repo_impl(rctx):
     host = ALL_CELLS[rctx.attr.cell]
@@ -633,6 +637,7 @@ def _ghc_repo_impl(rctx):
         _apk_closure(rctx, cell)
     if cell.runtime:
         _runtime_closure(rctx, target_name, CLOSURE_DIR)
+    library_dir = _library_dir(rctx, target_name)
     rctx.file(LIBDIR + "/settings", ghc_settings(rctx.read(LIBDIR + "/settings"), rctx.attr.cc_target), executable = False)
     if cell.runtime or apks:
         _gmp_registration(rctx)
@@ -649,7 +654,7 @@ def _ghc_repo_impl(rctx):
             if stripped != conf:
                 rctx.file(entry, stripped, executable = False)
     if apks:
-        config = _musl_config(rctx, rctx.attr.cell)
+        config = _musl_config(rctx, rctx.attr.cell, library_dir)
         bin_dir = rctx.path("bin")
         ghc_pkg = musl_argv(config, str(bin_dir.dirname), str(bin_dir), "ghc-pkg")
         ghc = musl_argv(config, str(bin_dir.dirname), str(bin_dir), "ghc")
@@ -679,13 +684,13 @@ def _ghc_repo_impl(rctx):
         libdir = LIBDIR,
         libraries = _package_imports(rctx),
         llvm = llvm_toolchain_attrs(rctx.attr.llvm_backend),
-        ghc_flags = ghc_flag_attrs(cell.exe_suffix, _ghcversion_file(rctx, ghc_library_dir(target_name))),
+        ghc_flags = ghc_flag_attrs(cell.exe_suffix, _ghcversion_file(rctx, library_dir)),
         locale = host.locale,
         mingw = " + [\":mingw\"]" if mingw_cc else "",
         musl = _MUSL_BUILD.format(
             closure = CLOSURE_DIR,
             config = MUSL_CONFIG,
-            ghclib = ghc_library_dir(rctx.attr.cell),
+            ghclib = library_dir,
             libdir = LIBDIR,
             tools = repr(sorted(MUSL_TOOL_ARGS.keys())),
         ) if apks else "",

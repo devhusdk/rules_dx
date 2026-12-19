@@ -4933,7 +4933,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "tool": "weeder",
           "transport": "single",
           "unsupported": {
-            "windows_arm64": "GHC 9.10.3 ships no Windows arm64 bindist"
+            "windows_arm64": "GHC 9.12.5 ships no Windows arm64 bindist"
           }
         }
       ]

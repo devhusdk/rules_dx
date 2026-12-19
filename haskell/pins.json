@@ -137,45 +137,45 @@
       ]
     },
     "ghc__linux_arm64": {
-      "sha256": "99b85c1948e58e310f4e29cd2c8724a18c246c07e12637d8cbd591a064138236",
-      "strip_prefix": "ghc-9.10.3-aarch64-unknown-linux",
+      "sha256": "b1fe8fea69a3d19781bfc977bd6ad775792bc98c294b88f1a6cc5066d7ad38a5",
+      "strip_prefix": "ghc-9.12.5-aarch64-unknown-linux",
       "urls": [
-        "https://downloads.haskell.org/~ghc/9.10.3/ghc-9.10.3-aarch64-deb10-linux.tar.xz"
+        "https://downloads.haskell.org/~ghc/9.12.5/ghc-9.12.5-aarch64-deb10-linux.tar.xz"
       ]
     },
     "ghc__linux_arm64_musl": {
-      "sha256": "4866d3b241c59860f2f6eaa2a5e96632113e57100b911ff8aa936665cc0045fe",
-      "strip_prefix": "ghc-9.10.3-aarch64-alpine-linux",
+      "sha256": "06dc4f99d2811980a376c0651ef3ac29f40b7515d0635b9a57111a84f8a9e78f",
+      "strip_prefix": "ghc-9.12.5-aarch64-unknown-linux",
       "urls": [
-        "https://downloads.haskell.org/~ghc/9.10.3/ghc-9.10.3-aarch64-alpine3_18-linux.tar.xz"
+        "https://downloads.haskell.org/~ghc/9.12.5/ghc-9.12.5-aarch64-alpine3_18-linux.tar.xz"
       ]
     },
     "ghc__linux_x86_64": {
-      "sha256": "90f4e3082e1f43b984579f16b6349bd406dfdf88bda85733d7ccd54cb6a8eda8",
-      "strip_prefix": "ghc-9.10.3-x86_64-unknown-linux",
+      "sha256": "4764efc5b2d2accb4465460b10fb767b1187eb8a9c27777556179c679553a0e8",
+      "strip_prefix": "ghc-9.12.5-x86_64-unknown-linux",
       "urls": [
-        "https://downloads.haskell.org/~ghc/9.10.3/ghc-9.10.3-x86_64-deb10-linux.tar.xz"
+        "https://downloads.haskell.org/~ghc/9.12.5/ghc-9.12.5-x86_64-deb10-linux.tar.xz"
       ]
     },
     "ghc__linux_x86_64_musl": {
-      "sha256": "0253c087da23aabfb6521e741cd3a35d3fcde201d74e34cd293b2bbde722432d",
-      "strip_prefix": "ghc-9.10.3-x86_64-unknown-linux",
+      "sha256": "f9c402775cb45fe00d980f1fc0a7f78245bd28f075d5ea73142b835b62b0f6ce",
+      "strip_prefix": "ghc-9.12.5-x86_64-unknown-linux",
       "urls": [
-        "https://downloads.haskell.org/~ghc/9.10.3/ghc-9.10.3-x86_64-alpine3_18-linux.tar.xz"
+        "https://downloads.haskell.org/~ghc/9.12.5/ghc-9.12.5-x86_64-alpine3_12-linux.tar.xz"
       ]
     },
     "ghc__macos_arm64": {
-      "sha256": "9f50ddd87be5cb994c719402778d6c7fdd341934fd4fbc0fcc3ecb40d49f860c",
-      "strip_prefix": "ghc-9.10.3-aarch64-apple-darwin",
+      "sha256": "a4e6b8bf4ca3266f9dc4678bce20185ba6b11c3e55c4bb366bc5edb4797ee5e7",
+      "strip_prefix": "ghc-9.12.5-aarch64-apple-darwin",
       "urls": [
-        "https://downloads.haskell.org/~ghc/9.10.3/ghc-9.10.3-aarch64-apple-darwin.tar.xz"
+        "https://downloads.haskell.org/~ghc/9.12.5/ghc-9.12.5-aarch64-apple-darwin.tar.xz"
       ]
     },
     "ghc__windows_x86_64": {
-      "sha256": "ad17bdbee5f195d50024da1447f458071d9d8a34f90d76907c873abaf95d893f",
-      "strip_prefix": "ghc-9.10.3-x86_64-unknown-mingw32",
+      "sha256": "3ea2c9f3769607735088da01befb4ecc6e8da2663364dc0fbf6a7890ce5cd4ea",
+      "strip_prefix": "ghc-9.12.5-x86_64-unknown-mingw32",
       "urls": [
-        "https://downloads.haskell.org/~ghc/9.10.3/ghc-9.10.3-x86_64-unknown-mingw32.tar.xz"
+        "https://downloads.haskell.org/~ghc/9.12.5/ghc-9.12.5-x86_64-unknown-mingw32.tar.xz"
       ]
     },
     "gmp_ghc_source": {
@@ -207,5 +207,5 @@
       "version": "8f780ff27c2433163a39dea72c48c9011d1e0fa4"
     }
   },
-  "version": "9.10.3"
+  "version": "9.12.5"
 }

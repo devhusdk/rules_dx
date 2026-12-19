@@ -28,7 +28,7 @@ pub(super) fn langs_bzl(
     let langs_line = json_decode_line("LANGS", &Value::Object(langs))?;
     let core_line = json_decode_line("CORE_FAMILIES", &Value::Object(core_families(core)?))?;
     Ok(format!(
-        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}"
+        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\", \"//haskell/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}"
     ))
 }
 

@@ -6,6 +6,7 @@ exports_files([
     "bazel_lib.patch",
     "contents_cache.patch",
     "rules_cc_bzl_library.patch",
+    "test_dsym.patch",
     "toolchain_type_alias.patch",
 ])
 

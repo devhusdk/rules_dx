@@ -8,12 +8,6 @@ load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 def dx_sancov_attrs():
     """Returns the attributes sancov coverage needs."""
     return {
-        "_dx_sancov_dsymutil": attr.label(
-            default = Label("@llvm//tools:dsymutil"),
-            allow_single_file = True,
-            executable = True,
-            cfg = "target",
-        ),
         "_dx_sancov_launcher": attr.label(
             default = Label("//tools/coverage/sancov:launcher_or_none"),
             cfg = no_coverage_transition,
@@ -41,16 +35,16 @@ def dx_sancov_test_coverage(ctx, upstream, sources, dependency_attributes = ["up
     ctx.actions.write(manifest, "".join([f.short_path + "\n" for f in sources]))
     exe = upstream[DefaultInfo].files_to_run.executable
     symbolizer = ctx.file._dx_sancov_symbolizer
-    dsymutil = ctx.file._dx_sancov_dsymutil
+    dsym = upstream[OutputGroupInfo].dsyms.to_list()[0]
     launcher = ctx.attr._dx_sancov_launcher[0][DefaultInfo]
     env = {
-        "DX_DSYMUTIL": rlocation_path(ctx, dsymutil),
         "DX_LLVM_SYMBOLIZER": rlocation_path(ctx, symbolizer),
+        "DX_SANCOV_DSYM": rlocation_path(ctx, dsym),
         "DX_SANCOV_SOURCES": rlocation_path(ctx, manifest),
         "DX_RUNTIME_TOOL": "sancov",
         "DX_SANCOV_UPSTREAM": rlocation_path(ctx, exe),
     }
-    runfiles = ctx.runfiles(files = [manifest, exe, symbolizer, dsymutil] + sources).merge_all([
+    runfiles = ctx.runfiles(files = [manifest, exe, symbolizer, dsym] + sources).merge_all([
         upstream[DefaultInfo].default_runfiles,
         launcher.default_runfiles,
     ])

@@ -269,6 +269,39 @@ device_link_hermetic_test = analysistest.make(
     extra_target_under_test_aspects = [_link_aspect],
 )
 
+CudaActionEnvInfo = provider(
+    doc = "Environments of the nvcc actions of a target and its upstream dependencies.",
+    fields = {"envs": "List of (mnemonic, environment dict) tuples."},
+)
+
+def _env_aspect_impl(target, ctx):
+    envs = []
+    if ctx.rule.kind in ("cuda_library", "cuda_objects"):
+        envs = [(action.mnemonic, action.env) for action in target.actions if action.mnemonic in ("CudaCompile", "CudaDeviceLink")]
+    upstream = getattr(ctx.rule.attr, "upstream", None)
+    deps = upstream if type(upstream) == "list" else [upstream]
+    for dep in deps:
+        if dep != None and CudaActionEnvInfo in dep:
+            envs.extend(dep[CudaActionEnvInfo].envs)
+    return [CudaActionEnvInfo(envs = envs)]
+
+_env_aspect = aspect(
+    implementation = _env_aspect_impl,
+    attr_aspects = ["upstream"],
+)
+
+def _no_host_temp_impl(env, target):
+    envs = target[CudaActionEnvInfo].envs
+    asserts.equals(env, ["CudaCompile", "CudaDeviceLink"], sorted({mnemonic: True for mnemonic, _ in envs}))
+    for mnemonic, action_env in envs:
+        asserts.equals(env, [], [name for name in action_env if name in ("TEMP", "TMP")], mnemonic + " must leave the temp directory to Bazel")
+
+no_host_temp_test = target_test(
+    _no_host_temp_impl,
+    doc = "Asserts no nvcc action names the temp directory of the user who fetched the toolchain.",
+    extra_target_under_test_aspects = [_env_aspect],
+)
+
 gcc_hermetic_toolchain_test = analysistest.make(
     _hermetic_impl,
     doc = "Asserts nvcc under the gcc toolchain does not get --allow-unsupported-compiler.",

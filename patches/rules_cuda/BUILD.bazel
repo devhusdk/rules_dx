@@ -7,6 +7,7 @@ exports_files([
     "coverage_keep.patch",
     "dlink_external_includes.patch",
     "link_variant_outputs.patch",
+    "msvc_action_tmp.patch",
     "msvc_external_include_paths.patch",
     "toolchain_type_alias.patch",
 ])
@@ -26,4 +27,12 @@ filegroup(
 test_suite(
     name = "coverage_keep_test",
     tests = ["@rules_cuda//tests/coverage:coverage_tests"],
+)
+
+test_suite(
+    name = "msvc_action_tmp_test",
+    tests = [
+        "@rules_cuda//tests/toolchain_configs:nvcc_msvc_default_tmp_test",
+        "@rules_cuda//tests/toolchain_configs:nvcc_msvc_tmp_test",
+    ],
 )

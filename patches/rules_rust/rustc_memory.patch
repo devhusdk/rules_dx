@@ -1,0 +1,29 @@
+Upstream: none (measured for rules_dx; rustc declares CPUs but no memory)
+--- a/rust/private/rustc_resource_set.bzl
++++ b/rust/private/rustc_resource_set.bzl
+@@ -1,4 +1,12 @@
+ """Resource set definitions for Rustc actions"""
++
++def _resource_set_by_inputs(os_name, inputs_size):
++    """The peak of rustc follows the number of crates and native libraries it reads."""
++    if inputs_size <= 1800:
++        return {"cpu": 1, "memory": 250}
++    if inputs_size <= 3200:
++        return {"cpu": 1, "memory": 448}
++    return {"cpu": 1, "memory": 600 if os_name == "osx" else 768}
+ 
+ def _resource_set_cpu_1(_os_name, _inputs):
+     return {"cpu": 1}
+@@ -283,10 +291,10 @@
+         toolchain (rust_toolchain): The current rust_toolchain toolchain.
+ 
+     Returns:
+-        Optional[Callable]: A resource set appropriate for the current configuration.
++        Callable: A resource set appropriate for the current configuration.
+     """
+     if not is_codegen_units_enabled(toolchain):
+-        return None
++        return _resource_set_by_inputs
+ 
+     codegen_units = toolchain._codegen_units
+ 

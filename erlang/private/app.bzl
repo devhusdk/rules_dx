@@ -74,6 +74,7 @@ def _app_file_impl(ctx):
         inputs = [ctx.file._driver] + ctx.files.app_src + [f for f in ctx.files.modules if f.is_directory],
         outputs = [ctx.outputs.out],
         tools = [escript],
+        execution_requirements = {"supports-path-mapping": ""},
         toolchain = _EXEC_TOOLCHAIN_TYPE,
     )
     return [DefaultInfo(files = depset([ctx.outputs.out]))]

@@ -5,7 +5,7 @@ load("//core:resources.bzl", "dx_medium_resources")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//elixir/private/toolchain:elixir.bzl", "elixir_dirs")
-load("//erlang/private:erl_libs.bzl", "erl_libs_roots")
+load("//erlang/private:erl_libs.bzl", "erl_libs_root_path", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "flat_deps")
 
 visibility(["//erlang/..."])
@@ -74,7 +74,7 @@ def _elixirc_impl(target, ctx):
         elixir_home = elixir_home,
         erlang_root = erlang_root,
         coreutils_path = applets.path,
-        erl_libs = erl_libs.roots,
+        erl_libs = [erl_libs_root_path(root) for root in erl_libs.roots],
         out = log.dirname + "/scratch",
         elixirc_opts = opts,
         srcs = [f.path for f in ctx.rule.files.srcs],

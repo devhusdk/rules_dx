@@ -343,6 +343,15 @@ SHIPPED = json.decode("""[
     "version": "2.22.5"
   },
   {
+    "name": "rules_py",
+    "patch_strip": 1,
+    "patches": [
+      "rules_py/pinned_pbs_index.patch",
+      "rules_py/windows_venv_launcher.patch"
+    ],
+    "version": "2.0.0-rc1"
+  },
+  {
     "name": "aspect_rules_js",
     "patch_strip": 1,
     "patches": [
@@ -381,14 +390,5 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [],
     "version": "0.5.1"
-  },
-  {
-    "name": "rules_py",
-    "patch_strip": 1,
-    "patches": [
-      "rules_py/host_libc_glibc.patch",
-      "rules_py/windows_venv_launcher_rc0.patch"
-    ],
-    "version": "2.0.0-rc0"
   }
 ]""")

@@ -83,20 +83,16 @@ def compiler_env(helper: ModuleType, tmp: str) -> dict[str, str]:
 
 def worktree_root(helper: ModuleType, wheel: str) -> str:
     """Return the helper's short worktree root for the wheel output path."""
-    function = helper_function(helper, "msvc_worktree_root")
+    function = helper_function(helper, "short_worktree_root")
     return cast("str", function(wheel))
 
 
-def is_clang_cl(helper: ModuleType, compiler: str) -> bool:
-    """Return whether the helper treats compiler as clang-cl."""
-    function = helper_function(helper, "is_clang_cl")
-    return cast("bool", function(compiler))
-
-
-def clang_cl_env(helper: ModuleType, env: dict[str, str], tmp: str) -> None:
-    """Have the helper rewrite env for clang-cl using tmp as scratch space."""
+def clang_cl_env(
+    helper: ModuleType, env: dict[str, str], tmp: str, flags: dict[str, list[str]]
+) -> None:
+    """Have the helper rewrite env for clang-cl flags using tmp as scratch space."""
     function = helper_function(helper, "clang_cl_env")
-    function(env, tmp)
+    function(env, tmp, flags)
 
 
 def check_msvc_env(helper: ModuleType) -> None:
@@ -230,17 +226,19 @@ def main() -> None:
     check_rustc_remap(helper)
 
 
-def clang_cl_inputs() -> dict[str, str]:
-    """Return the ambient environment a clang-cl build starts from."""
+def clang_cl_flags() -> dict[str, list[str]]:
+    """Return the toolchain flag lists a clang-cl build gets from the rule."""
     return {
-        "CC": "llvm/bin/clang-cl.exe",
-        "PATH": "/usr/bin",
-        "PYTHONPATH": "venv",
-        "CFLAGS": "--target=x86_64-pc-windows-msvc /imsvcsdk/ucrt /MD -fPIC",
-        "CXXFLAGS": "/clang:-isystem /clang:libcxx /std:c++17",
-        "LDSHAREDFLAGS": "/clang:-Xlinker /clang:/LIBPATH:sdk/lib "
-        "/clang:-Xlinker /clang:/DLL "
-        "/clang:-fuse-ld=lld -resource-dir=" + str(Path("resource").absolute()),
+        "cflags": ["--target=x86_64-pc-windows-msvc", "/imsvcsdk/ucrt", "/MD", "-fPIC"],
+        "cxxflags": ["/clang:-isystem", "/clang:libcxx", "/std:c++17"],
+        "ldshared_flags": [
+            "/clang:-Xlinker",
+            "/clang:/LIBPATH:sdk/lib",
+            "/clang:-Xlinker",
+            "/clang:/DLL",
+            "/clang:-fuse-ld=lld",
+            "-resource-dir=" + str(Path("resource").absolute()),
+        ],
     }
 
 
@@ -259,14 +257,21 @@ def check_clang_cl_flags(env: dict[str, str]) -> None:
     """Check that CL and _LINK_ carry the rewritten clang-cl flags, without /DLL."""
     ucrt = Path("sdk/ucrt").absolute()
     libcxx = Path("libcxx").absolute()
-    expected_cl = (
-        "--target=x86_64-pc-windows-msvc "
-        f'"/imsvc{ucrt}" /MD /clang:-isystem "/clang:{libcxx}"'
+    expected_cl = subprocess.list2cmdline(
+        [
+            "--target=x86_64-pc-windows-msvc",
+            f"/imsvc{ucrt}",
+            "/MD",
+            "/clang:-isystem",
+            f"/clang:{libcxx}",
+        ]
     )
     assert env["CL"] == expected_cl, env["CL"]
     sdk_lib = Path("sdk/lib").absolute()
     resource_lib = Path("resource/lib/windows").absolute()
-    expected_link = f'"/LIBPATH:{sdk_lib}" /LIBPATH:{resource_lib}'
+    expected_link = subprocess.list2cmdline(
+        [f"/LIBPATH:{sdk_lib}", f"/LIBPATH:{resource_lib}"]
+    )
     assert env["_LINK_"] == expected_link, env["_LINK_"]
 
 
@@ -279,8 +284,6 @@ def check_cargo_linker(env: dict[str, str], llvm_bin: Path) -> None:
 
 def check_clang_cl(helper: ModuleType) -> None:
     """Check that the helper recognizes clang-cl and rewrites the environment."""
-    assert is_clang_cl(helper, "external/llvm/bin/clang-cl.exe")
-    assert not is_clang_cl(helper, "external/llvm/bin/clang.exe")
     cwd = Path.cwd()
     with tempfile.TemporaryDirectory() as tmp:
         os.chdir(tmp)
@@ -293,8 +296,12 @@ def check_clang_cl(helper: ModuleType) -> None:
                 "resource/lib/windows",
             ):
                 Path(directory).mkdir(parents=True)
-            env = clang_cl_inputs()
-            clang_cl_env(helper, env, tmp)
+            env = {
+                "CC": "llvm/bin/clang-cl.exe",
+                "PATH": "/usr/bin",
+                "PYTHONPATH": "venv",
+            }
+            clang_cl_env(helper, env, tmp, clang_cl_flags())
             site_dir = Path(tmp) / ".clang_cl_site"
             assert env["PATH"] == "/usr/bin", env["PATH"]
             assert env["PYTHONPATH"] == str(site_dir) + os.pathsep + "venv", env[

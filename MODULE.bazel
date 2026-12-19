@@ -2881,22 +2881,15 @@ use_repo(
 bazel_dep(name = "hermetic_launcher", version = "0.0.18")
 
 # floor: equals tested; patched
-bazel_dep(name = "rules_py", version = "2.0.0-rc0")
-archive_override(
+bazel_dep(name = "rules_py", version = "2.0.0-rc1")
+single_version_override(
     module_name = "rules_py",
-    integrity = "sha256-jnlwyzPMLZ9gmvqSrTVEwWMxoJPGF8qNJOXEJeGhxKI=",
     patch_strip = 1,
     patches = [
-        "//patches/rules_py:unmerged_extras.patch",
         "//patches/rules_py:pinned_pbs_index.patch",
-        "//patches/rules_py:hub_unknown_dep_group.patch",
-        "//patches/rules_py:bazel_placeholders.patch",
-        "//patches/rules_py:no_build_package.patch",
-        "//patches/rules_py:build_toolchains_dep_group.patch",
         "//patches/rules_py:windows_venv_launcher.patch",
     ],
-    strip_prefix = "rules_py-319cf6e3a868568f4947f18afee9ea1a8a51c70c",
-    urls = ["https://github.com/aspect-build/rules_py/archive/319cf6e3a868568f4947f18afee9ea1a8a51c70c.tar.gz"],
+    version = "2.0.0-rc1",
 )
 
 # floor: equals tested

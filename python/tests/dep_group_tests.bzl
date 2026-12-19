@@ -7,8 +7,8 @@ _BASELINE = str(Label("@rules_py//uv/private/constraints/dep_group:baseline"))
 
 def _unknown_group_impl(ctx):
     env = analysistest.begin(ctx)
-    asserts.expect_failure(env, "dep_group \"no-such-group\" is not defined in the hub")
-    asserts.expect_failure(env, "its dep_groups are: sdist-native")
+    asserts.expect_failure(env, "dep_group \"no-such-group\" is not defined by any hub")
+    asserts.expect_failure(env, "defines: sdist-native;")
     return analysistest.end(env)
 
 _unknown_group_test = analysistest.make(

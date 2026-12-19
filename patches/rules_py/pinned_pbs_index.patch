@@ -1,4 +1,4 @@
-Upstream: aspect-build/rules_py#1709
+Upstream: none (rules_dx only: carries the python-build-standalone index that rules_dx pins, because `interpreters.configure(sha256sums)` works only in the root module)
 diff --git a/py/private/interpreter/extension.bzl b/py/private/interpreter/extension.bzl
 --- a/py/private/interpreter/extension.bzl
 +++ b/py/private/interpreter/extension.bzl

@@ -57,15 +57,6 @@ ROOT_ONLY_PATCHES = {
     "rules_flutter": [
         "lock_extension.patch",
     ],
-    "rules_py": [
-        "bazel_placeholders.patch",
-        "build_toolchains_dep_group.patch",
-        "hub_unknown_dep_group.patch",
-        "no_build_package.patch",
-        "pinned_pbs_index.patch",
-        "unmerged_extras.patch",
-        "windows_venv_launcher.patch",
-    ],
     "windows_support": [
         "asan_packages.patch",
         "drop_downloads.patch",
@@ -76,12 +67,7 @@ ROOT_ONLY_PATCHES = {
     ],
 }
 
-CONSUMER_ONLY_PATCHES = {
-    "rules_py": [
-        "host_libc_glibc.patch",
-        "windows_venv_launcher_rc0.patch",
-    ],
-}
+CONSUMER_ONLY_PATCHES = {}
 
 def _user_patches_data_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".bzl")

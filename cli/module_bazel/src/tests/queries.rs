@@ -2,7 +2,6 @@ use super::parse;
 use crate::ModuleError;
 use crate::Str;
 use crate::Value;
-use crate::globals;
 use crate::load_labels;
 use crate::loaded_calls;
 
@@ -167,106 +166,6 @@ fn identifier_reads_count_callees_aliases_and_comprehensions() {
             count("path")
         ],
         [3, 1, 1, 1, 0]
-    );
-}
-
-#[test]
-fn globals_needs_follow_reads_and_reexports() {
-    let source = r#"load(":prebuilt.bzl", _prebuilt = "dx_prebuilt")
-load(":repo.bzl", "hub_repo")
-load(":tools.bzl", "TOOLS")
-load(":license.bzl", "LICENSE_IDS")
-
-_BUILD = "exports_files()"
-
-def _pins_impl(mctx):
-    for tool in mctx.modules:
-        hub_repo(name = tool, build = _BUILD)
-
-dx_pins = module_extension(implementation = _pins_impl)
-
-dx_licenses = module_extension(implementation = lambda mctx: LICENSE_IDS)
-
-dx_prebuilt = _prebuilt
-"#;
-    let globals = globals(source).expect("parses");
-    let needs = |name: &str| globals.needs(name).into_iter().collect::<Vec<_>>();
-    assert_eq!(needs("dx_pins"), [(":repo.bzl", "hub_repo")]);
-    assert_eq!(needs("dx_licenses"), [(":license.bzl", "LICENSE_IDS")]);
-    assert_eq!(needs("dx_prebuilt"), [(":prebuilt.bzl", "dx_prebuilt")]);
-    assert_eq!(needs("missing"), []);
-}
-
-#[test]
-fn globals_load_time_calls_reach_the_globals_they_can_mutate() {
-    let source = r#"load(":a.bzl", "A")
-load(":b.bzl", "B")
-load(":c.bzl", "C")
-
-_KINDS = []
-
-def _register(kind):
-    _KINDS.append(kind)
-
-_register(A)
-
-_TABLE = {}
-
-_TABLE["b"] = B
-
-_IGNORED = _register
-
-first, second = C, _TABLE
-
-kinds = _KINDS
-"#;
-    let globals = globals(source).expect("parses");
-    let needs = |name: &str| globals.needs(name).into_iter().collect::<Vec<_>>();
-    assert_eq!(needs("kinds"), [(":a.bzl", "A")]);
-    assert_eq!(needs("second"), [(":b.bzl", "B"), (":c.bzl", "C")]);
-}
-
-#[test]
-fn globals_pure_builtins_mutate_nothing_unless_rebound() {
-    let source = r#"load(":impl.bzl", "IMPL")
-load(":doc.bzl", "DOC")
-
-def _impl(mctx):
-    return IMPL
-
-ext = module_extension(
-    implementation = _impl,
-    doc = DOC,
-    tag_classes = {"pin": tag_class(attrs = {"name": attr.string(doc = ", ".join(DOC))})},
-)
-"#;
-    let needs = |text: &str, name: &str| {
-        globals(text)
-            .expect("parses")
-            .needs(name)
-            .into_iter()
-            .map(|(module, symbol)| (module.to_owned(), symbol.to_owned()))
-            .collect::<Vec<_>>()
-    };
-    let found = |module: &str, symbol: &str| (module.to_owned(), symbol.to_owned());
-    assert_eq!(needs(source, "_impl"), [found(":impl.bzl", "IMPL")]);
-    assert_eq!(
-        needs(source, "ext"),
-        [found(":doc.bzl", "DOC"), found(":impl.bzl", "IMPL")]
-    );
-    let other = source.replace("\", \".join(DOC)", "make()");
-    assert_eq!(
-        needs(&other, "_impl"),
-        [found(":doc.bzl", "DOC"), found(":impl.bzl", "IMPL")]
-    );
-    let rebound = format!("load(\":ext.bzl\", \"tag_class\")\n{source}");
-    assert_eq!(
-        needs(&rebound, "_impl"),
-        [
-            found(":doc.bzl", "DOC"),
-            found(":ext.bzl", "tag_class"),
-            found(":impl.bzl", "IMPL"),
-        ]
     );
 }
 

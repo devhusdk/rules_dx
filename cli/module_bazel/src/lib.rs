@@ -4,7 +4,6 @@ pub mod identity;
 extern crate alloc;
 
 mod edits;
-mod globals;
 mod includes;
 mod locks;
 mod maven;
@@ -17,17 +16,15 @@ mod version;
 #[cfg(test)]
 mod tests;
 
-use alloc::collections::{BTreeMap, BTreeSet};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
-pub use globals::globals;
 pub use includes::{
     LoadError, include_rel, label_path, load_with_includes, load_with_includes_labeled,
 };
 use parse::parse_starlark;
-pub use parse::{load_labels, loaded_calls, string_literals};
+pub use parse::{load_labels, loaded_calls};
 pub use types::{
     AnsibleCollections, Arg, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock,
     FpmLock, GoModFile, HaskellPackages, JuliaManifest, LuaRocksLock, MavenInstall, MixLock,
@@ -66,47 +63,6 @@ type Dicts = HashMap<String, Vec<(String, String)>>;
 pub struct ModuleFile {
     calls: Vec<Call>,
     source: String,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Globals {
-    pub loads: BTreeMap<String, (String, String)>,
-    pub reads: BTreeMap<String, BTreeSet<String>>,
-}
-
-impl Globals {
-    #[inline]
-    #[must_use]
-    pub fn needs(&self, name: &str) -> BTreeSet<(&str, &str)> {
-        let mut seen: BTreeSet<&str> = BTreeSet::new();
-        let mut pending = vec![name];
-        while let Some(current) = pending.pop() {
-            if !seen.insert(current) {
-                continue;
-            }
-            if let Some(reads) = self.reads.get(current) {
-                pending.extend(reads.iter().map(String::as_str));
-            }
-        }
-        seen.into_iter()
-            .filter_map(|entry| self.loads.get(entry))
-            .map(|pair| (pair.0.as_str(), pair.1.as_str()))
-            .collect()
-    }
-
-    fn reached(&self, names: &BTreeSet<String>) -> BTreeSet<String> {
-        let mut seen = BTreeSet::new();
-        let mut pending: Vec<&String> = names.iter().collect();
-        while let Some(name) = pending.pop() {
-            let Some(reads) = self.reads.get(name) else {
-                continue;
-            };
-            if seen.insert(name.clone()) {
-                pending.extend(reads);
-            }
-        }
-        seen
-    }
 }
 
 #[must_use]

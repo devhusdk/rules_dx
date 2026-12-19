@@ -79,15 +79,6 @@ impl Call {
 
     #[must_use]
     #[inline]
-    pub fn dep_repo_name(&self) -> Option<&str> {
-        self.arg("repo_name").map_or_else(
-            || self.str("name"),
-            |value| value.as_str_literal().map(|literal| literal.value.as_str()),
-        )
-    }
-
-    #[must_use]
-    #[inline]
     pub fn str(&self, key: &str) -> Option<&str> {
         self.arg(key)
             .and_then(Value::as_str_literal)

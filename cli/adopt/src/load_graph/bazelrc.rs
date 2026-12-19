@@ -1,6 +1,5 @@
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeSet;
 use dx_error::DxError;
-use dx_path::label::repo_of;
 use std::fs;
 use std::path::Path;
 
@@ -8,14 +7,7 @@ use super::labels::main_repo_label;
 use super::module_roots::main_repo_names;
 use super::source::read;
 
-pub(super) struct BazelrcRoots {
-    pub(super) aspects: Vec<String>,
-    pub(super) flag_labels: Vec<(String, String)>,
-    pub(super) repos: BTreeSet<String>,
-    pub(super) toolchains: Vec<String>,
-}
-
-pub(super) fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
+fn flag_labels(workspace: &Path) -> Result<Vec<String>, DxError> {
     let mut pending: Vec<String> = Vec::new();
     let entries = fs::read_dir(workspace)
         .map_err(|error| DxError::infra(format!("cannot read workspace: {error}")))?;
@@ -28,13 +20,7 @@ pub(super) fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
         }
     }
     let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut aliases: BTreeMap<String, String> = BTreeMap::new();
-    let mut roots = BazelrcRoots {
-        aspects: Vec::new(),
-        toolchains: Vec::new(),
-        repos: BTreeSet::new(),
-        flag_labels: Vec::new(),
-    };
+    let mut labels: Vec<String> = Vec::new();
     while let Some(rel) = pending.pop() {
         if !seen.insert(rel.clone()) {
             continue;
@@ -53,71 +39,35 @@ pub(super) fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
                 }
                 continue;
             }
-            for word in words.iter().skip(1) {
-                let bare = word.strip_prefix("--").unwrap_or(word);
-                let named = bare
-                    .split(['=', ','])
-                    .map(|item| item.trim_matches(|ch| ch == '"' || ch == '\''))
-                    .filter_map(repo_of)
-                    .filter(|repo| !repo.is_empty())
-                    .map(str::to_owned);
-                roots.repos.extend(named);
-            }
             for (index, word) in words.iter().enumerate() {
                 let Some(flag) = word.strip_prefix("--") else {
                     continue;
                 };
-                let (name, value) = match flag.split_once('=') {
-                    Some(pair) => pair,
+                let value = match flag.split_once('=') {
+                    Some((_, value)) => value,
                     None => match words.get(index + 1) {
-                        Some(value) => (flag, *value),
+                        Some(value) => *value,
                         None => continue,
                     },
                 };
-                if name == "flag_alias"
-                    && let Some((alias, setting)) = value.split_once('=')
-                {
-                    let _previous = aliases.insert(alias.to_owned(), setting.to_owned());
-                }
-                roots.flag_labels.extend(
+                labels.extend(
                     value
                         .split(',')
                         .map(|item| item.trim_matches(|ch| ch == '"' || ch == '\''))
                         .filter(|item| item.starts_with("//") || item.starts_with('@'))
-                        .map(|item| (name.to_owned(), item.to_owned())),
+                        .map(str::to_owned),
                 );
-                let list = match name {
-                    "aspects" => &mut roots.aspects,
-                    "extra_toolchains"
-                    | "extra_execution_platforms"
-                    | "platforms"
-                    | "host_platform" => &mut roots.toolchains,
-                    _ => continue,
-                };
-                let items: Vec<String> = value
-                    .split(',')
-                    .map(|item| item.trim_matches(|ch| ch == '"' || ch == '\''))
-                    .filter(|item| !item.is_empty())
-                    .map(str::to_owned)
-                    .collect();
-                list.extend(items);
             }
         }
     }
-    for entry in &mut roots.flag_labels {
-        if let Some(setting) = aliases.get(&entry.0) {
-            entry.0.clone_from(setting);
-        }
-    }
-    Ok(roots)
+    Ok(labels)
 }
 
 #[inline]
 pub fn bazelrc_flag_targets(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
     let names = main_repo_names(workspace)?;
-    Ok(bazelrc_roots(workspace)?
-        .flag_labels
+    Ok(flag_labels(workspace)?
         .iter()
-        .filter_map(|entry| main_repo_label(&entry.1, &names))
+        .filter_map(|label| main_repo_label(label, &names))
         .collect())
 }

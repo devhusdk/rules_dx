@@ -24,8 +24,7 @@ pub fn is_racy(modified: SystemTime) -> bool {
         .is_ok_and(|age| age >= RACY_WINDOW)
 }
 
-#[inline]
-pub fn read_cached(path: &Path) -> io::Result<Arc<[u8]>> {
+pub(super) fn read_cached(path: &Path) -> io::Result<Arc<[u8]>> {
     static FILES: OnceLock<Mutex<CachedFiles>> = OnceLock::new();
     let meta = fs::metadata(path)?;
     if meta.is_dir() {

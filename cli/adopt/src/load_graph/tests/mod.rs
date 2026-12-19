@@ -1,8 +1,4 @@
-mod aspects;
-mod graph;
-mod modules;
-mod prefixes;
-mod repos;
+mod bazelrc;
+mod build_files;
+mod labels;
 mod source;
-mod support;
-mod toolchains;

@@ -12,7 +12,7 @@ use super::source::{read, walk_workspace};
 pub fn build_file_labels(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
     let names = main_repo_names(workspace)?;
     let mut out = BTreeSet::new();
-    for (rel, _) in build_files(workspace)? {
+    for rel in build_files(workspace)? {
         let Some(source) = read(workspace, &rel)? else {
             continue;
         };
@@ -27,11 +27,11 @@ pub fn build_file_labels(workspace: &Path) -> Result<BTreeSet<String>, DxError> 
     Ok(out)
 }
 
-pub(super) fn build_files(workspace: &Path) -> Result<Vec<(String, String)>, DxError> {
-    let mut found: Vec<(String, String)> = Vec::new();
-    walk_workspace(workspace, &[".git"], |name, rel, dir| {
+fn build_files(workspace: &Path) -> Result<Vec<String>, DxError> {
+    let mut found: Vec<String> = Vec::new();
+    walk_workspace(workspace, &[".git"], |name, rel, _| {
         if matches!(name, "BUILD" | "BUILD.bazel") && workspace.join(rel).is_file() {
-            found.push((rel.to_owned(), dir.to_owned()));
+            found.push(rel.to_owned());
         }
         false
     })?;

@@ -126,12 +126,6 @@ fn bundle_label(capability: &str) -> &'static str {
     }
 }
 
-#[must_use]
-#[inline]
-pub fn bundle_aspect(command: Command) -> Option<&'static str> {
-    capability(command).map(bundle_label)
-}
-
 pub const QUALITY_COMMANDS: [Command; 3] = [Command::Format, Command::Lint, Command::Typecheck];
 
 fn command_families(command: Command, consumer: Option<Consumer<'_>>) -> Vec<String> {

@@ -92,6 +92,11 @@ def bundle_unit_tests(name):
         ],
     )
 
+def _config_free(path):
+    """Returns path with the bazel-out configuration segment path mapping rewrites replaced by cfg."""
+    parts = path.split("/", 2)
+    return "/".join([parts[0], "cfg", parts[2]]) if parts[0] == "bazel-out" and len(parts) == 3 else path
+
 def _flag(argv, name):
     return argv[argv.index(name) + 1] if name in argv else None
 
@@ -105,12 +110,12 @@ def _summary(env):
             for (index, arg) in enumerate(argv):
                 if arg == "--capture":
                     group = argv[index - 2:index + 6]
-                    parsed[_flag(group, "--capture")] = (_flag(group, "--shard"), _flag(group, "--output").rsplit("/", 1)[-1])
+                    parsed[_config_free(_flag(group, "--capture"))] = (_flag(group, "--shard"), _flag(group, "--output").rsplit("/", 1)[-1])
     rows = []
     for action in actions:
         if action.mnemonic.startswith("DxRealQuality"):
             outputs = action.outputs.to_list()
-            splits = [parsed[f.path] for f in outputs if f.path in parsed]
+            splits = [parsed[_config_free(f.path)] for f in outputs if _config_free(f.path) in parsed]
             for (shard, result) in splits:
                 rows.append(action.mnemonic + " " + shard + " -> " + result)
             if not splits:

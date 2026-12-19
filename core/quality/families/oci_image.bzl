@@ -42,7 +42,7 @@ def _trivy_image_config_hook(target, _ctx, _resolved, _capability, _what, _share
     if OciImageQualityInfo not in target:
         return real_context()
     layout = target[OciImageQualityInfo].layout
-    return real_context(inputs = [layout], options = {"args": [layout.path]})
+    return real_context(inputs = [layout], options = {"args": [layout]})
 
 def _container_structure_test_hook(target, _ctx, resolved, _capability, _what, _shared):
     if OciImageQualityInfo not in target or not target[OciImageQualityInfo].structure_tests:
@@ -50,7 +50,7 @@ def _container_structure_test_hook(target, _ctx, resolved, _capability, _what, _
     info = target[OciImageQualityInfo]
     return real_context(
         inputs = [info.layout] + info.structure_tests,
-        options = {"args": [info.layout.path] + [test.path for test in info.structure_tests]},
+        options = {"args": [info.layout] + info.structure_tests},
     )
 
 HOOK_ORDER = ["trivy_image_config", "container_structure_test"]

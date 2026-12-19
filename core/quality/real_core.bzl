@@ -229,6 +229,7 @@ _REAL_BASE_ATTRS = {
 
 _QUALITY_WORKER = {
     "requires-worker-protocol": "json",
+    "supports-path-mapping": "1",
     "supports-multiplex-workers": "1",
     "supports-workers": "1",
 }
@@ -238,6 +239,37 @@ def quality_execution_requirements(kind):
     if kind in ["plan", "exec", "parse"]:
         return dict(_QUALITY_WORKER)
     fail("unknown quality action kind: " + kind)
+
+_PATH_MAPPED = {"supports-path-mapping": "1"}
+
+_REF = "\001"
+
+def _ref(refs, f):
+    """Returns a request placeholder that _write_request swaps for the path mapped path of f."""
+    refs.append(f)
+    return _REF + str(len(refs) - 1) + _REF
+
+def _json_path(f):
+    return json.encode(f.path)
+
+def _leaf(refs, value):
+    """A request value: a File becomes a placeholder for its path, anything else stays."""
+    return _ref(refs, value) if type(value) == "File" else value
+
+def _write_request(ctx, output, doc, refs):
+    """Writes doc as JSON with every placeholder replaced by the path mapped path of its File, so the request names no configuration."""
+    text = json.encode(doc)
+    opener = json.encode(_REF)[:-1]
+    closer = opener[1:] + "\""
+    pieces = text.split(opener)
+    args = ctx.actions.args()
+    args.set_param_file_format("multiline")
+    args.add(pieces[0])
+    for piece in pieces[1:]:
+        (index, rest) = piece.split(closer, 1)
+        args.add_all([refs[int(index)]], map_each = _json_path, expand_directories = False)
+        args.add(rest)
+    ctx.actions.write(output, args, execution_requirements = _PATH_MAPPED)
 
 def _worker_args(ctx):
     args = ctx.actions.args()
@@ -402,7 +434,7 @@ def _classpath_list(ctx, name, classpath):
         ("extra", depset(transitive = classpath.extra)),
     ]:
         args.add_all(files, map_each = _classpath_line, format_each = role + "\t%s", expand_directories = False, uniquify = True)
-    ctx.actions.write(out, args)
+    ctx.actions.write(out, args, execution_requirements = _PATH_MAPPED)
     return out
 
 def _staged_line(f):
@@ -431,14 +463,14 @@ def _resolve_list(ctx, name, values, map_each, allow_closure = False):
     args = ctx.actions.args()
     args.set_param_file_format("multiline")
     args.add_all(values, map_each = map_each, expand_directories = False, uniquify = True, allow_closure = allow_closure)
-    ctx.actions.write(out, args)
+    ctx.actions.write(out, args, execution_requirements = _PATH_MAPPED)
     return out
 
-def _path_tool(helper):
+def _path_tool(refs, helper):
     """Returns the request entry of a (name, file) or (name, file, leading args) path tool."""
-    entry = {"binary": helper[1].path, "name": helper[0]}
+    entry = {"binary": _ref(refs, helper[1]), "name": helper[0]}
     if len(helper) > 2:
-        entry["args"] = helper[2]
+        entry["args"] = [_leaf(refs, arg) for arg in helper[2]]
     return entry
 
 def _staged_file_list(ctx, name, staged):
@@ -448,7 +480,7 @@ def _staged_file_list(ctx, name, staged):
     args.set_param_file_format("multiline")
     for files in staged:
         args.add_all(files, map_each = _staged_line, expand_directories = False, uniquify = True)
-    ctx.actions.write(out, args)
+    ctx.actions.write(out, args, execution_requirements = _PATH_MAPPED)
     return out
 
 def _shard_tools(tools, shard, capability):
@@ -776,16 +808,17 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                     fail(what + ": duplicate sibling '" + f.short_path + "'; siblings must be unique")
                 sibling_pairs[f.short_path] = f
 
+    refs = []
     request_stages = [real_request_stage(stage["tool"], stage["classes"], stage["sources"]) for stage in resolved]
     request_sources = []
     for ws_path in ordered_paths:
         f = path_to_file.get(ws_path)
         if f != None:
-            request_sources.append(real_request_mapping(ws_path, f.path))
+            request_sources.append(real_request_mapping(ws_path, _ref(refs, f)))
     request_siblings = []
     for ws_path in sorted(sibling_pairs.keys()):
         f = sibling_pairs[ws_path]
-        request_siblings.append(real_request_mapping(ws_path, f.path))
+        request_siblings.append(real_request_mapping(ws_path, _ref(refs, f)))
         inputs.append(f)
 
     resolve_pairs = {}
@@ -809,12 +842,12 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         for (index, entry) in enumerate(found.resolve_lists):
             prefix = target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-resolves-" + str(index)
             listed = _resolve_list(ctx, prefix + ".txt", entry.files, entry.map_each)
-            request_list = {"extensions": entry.extensions, "list": listed.path}
+            request_list = {"extensions": entry.extensions, "list": _ref(refs, listed)}
             inputs.append(listed)
             list_files.append(listed)
             if entry.strip_roots != None:
                 roots = _resolve_list(ctx, prefix + "-roots.txt", entry.strip_roots, _root_line)
-                request_list["strip_roots"] = roots.path
+                request_list["strip_roots"] = _ref(refs, roots)
                 inputs.append(roots)
                 list_files.append(roots)
             request_resolve_lists.append(request_list)
@@ -831,12 +864,12 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         if len(images) > 1:
             fail(what + ": //config:buf_breaking_against must name one image file, got " + str(len(images)))
         if len(images) == 1:
-            tool_env_entries.setdefault("buf", []).append(real_request_tool_env("DX_BUF_BREAKING_AGAINST", images[0].path))
+            tool_env_entries.setdefault("buf", []).append(real_request_tool_env("DX_BUF_BREAKING_AGAINST", _ref(refs, images[0])))
             inputs.append(images[0])
     request_resolves = []
     for ws_path in sorted(resolve_pairs.keys()):
         f = resolve_pairs[ws_path]
-        request_resolves.append(real_request_mapping(ws_path, f.path))
+        request_resolves.append(real_request_mapping(ws_path, _ref(refs, f)))
         inputs.append(f)
 
     request_tools = {}
@@ -854,7 +887,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         binary_path = None
         if tool not in delegated and cfg.tools[tool]["kind"] != "upstream":
             binary = tool_binaries[tool]
-            binary_path = binary.path
+            binary_path = _ref(refs, binary)
             inputs.append(binary)
             if tool in tool_extra:
                 staged_inputs.append(tool_extra[tool])
@@ -904,12 +937,12 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             for (index, entry) in enumerate(found.search_lists):
                 prefix = target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-search-" + str(index)
                 listed = _resolve_list(ctx, prefix + ".txt", entry.values, entry.map_each, allow_closure = True)
-                request_list = {"list": listed.path}
+                request_list = {"list": _ref(refs, listed)}
                 inputs.append(listed)
                 list_files.append(listed)
                 if entry.keys != None:
                     keys = _resolve_list(ctx, prefix + "-keys.txt", entry.keys, None)
-                    request_list["keys"] = keys.path
+                    request_list["keys"] = _ref(refs, keys)
                     inputs.append(keys)
                     list_files.append(keys)
                 search_lists.append(request_list)
@@ -927,16 +960,16 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             config_rel = config_rel,
             edition = options.get("edition"),
             dialect = options.get("dialect"),
-            args = options.get("args", []),
-            files = [real_request_tool_file(rel, f.path) for (rel, f) in tool_files],
-            file_lists = [f.path for f in file_lists],
-            dep_lists = [f.path for f in dep_lists],
-            classpath_lists = [f.path for f in classpath_lists],
+            args = [_leaf(refs, arg) for arg in options.get("args", [])],
+            files = [real_request_tool_file(rel, _ref(refs, f)) for (rel, f) in tool_files],
+            file_lists = [_ref(refs, f) for f in file_lists],
+            dep_lists = [_ref(refs, f) for f in dep_lists],
+            classpath_lists = [_ref(refs, f) for f in classpath_lists],
             env = tool_env_entries.get(tool, []),
-            upstream = [f.path for f in (found.upstream if found != None else [])],
+            upstream = [_ref(refs, f) for f in (found.upstream if found != None else [])],
             search_paths = options.get("search_paths", []),
             search_lists = search_lists,
-            path_tools = [_path_tool(helper) for helper in options.get("path_tools", [])],
+            path_tools = [_path_tool(refs, helper) for helper in options.get("path_tools", [])],
         )
 
     doc = real_request_doc(
@@ -952,7 +985,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     )
     prefix = target.label.name + "-real-" + capability + output_suffix
     request_file = ctx.actions.declare_file(prefix + "-request.json")
-    ctx.actions.write(output = request_file, content = json.encode(doc))
+    _write_request(ctx, request_file, doc, refs)
     shard = struct(
         capability = capability,
         mnemonic = "DxRealQuality" + capability.capitalize(),
@@ -993,8 +1026,8 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         return []
     out = ctx.actions.declare_file(shard.prefix + ".pb")
     args = ctx.actions.args()
-    args.add("--request", request_file.path)
-    args.add("--output", out.path)
+    args.add("--request", request_file)
+    args.add("--output", out)
     args.add("--shard", shard_name)
     ctx.actions.run(
         executable = ctx.executable._runner,
@@ -1006,6 +1039,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         resource_set = shard.resource_set,
         progress_message = "Dx real quality " + capability + " (" + shard_name + ") %{label}",
         toolchain = shard.toolchain,
+        execution_requirements = _PATH_MAPPED,
     )
 
     return [OutputGroupInfo(dx_results = depset([out]), **groups)]

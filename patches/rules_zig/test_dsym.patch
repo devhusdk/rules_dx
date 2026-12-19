@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: collects the dSYM of a macOS zig_test inside its link action; to be proposed to hermeticbuild/rules_zig)
+Upstream: held (hermeticbuild/rules_zig)
 diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
 --- a/zig/private/common/zig_build.bzl
 +++ b/zig/private/common/zig_build.bzl

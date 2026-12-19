@@ -1,4 +1,4 @@
-Upstream: none (not posted: aran/rules_dart main has the same gap; under coverage `dart` starts the VM service from a snapshot that no SDK file set names)
+Upstream: held (aran/rules_dart)
 
 diff -ruN a/dart/private/dart_test.bzl b/dart/private/dart_test.bzl
 --- a/dart/private/dart_test.bzl	2026-12-19 04:08:35.356398066 +0100

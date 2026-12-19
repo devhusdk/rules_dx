@@ -1,4 +1,4 @@
-Upstream: none (not reported yet: the generated nvcc_msvc toolchain writes the TMP of the user who fetched it into every CudaCompile and CudaDeviceLink action key)
+Upstream: held (bazel-contrib/rules_cuda)
 --- a/cuda/private/template_helper.bzl
 +++ b/cuda/private/template_helper.bzl
 @@ -269,7 +269,6 @@ def _generate_toolchain_build(repository_ctx, cuda):

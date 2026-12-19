@@ -157,46 +157,23 @@ fn fix_apply_mode_shares_the_same_capture_collector() {
 
 #[test]
 fn check_malformed_capture_fails_the_run() {
-    for (name, payload) in [
-        ("not json at all", &b"{not json"[..]),
-        ("an empty document", &b"{}"[..]),
-        ("a document without runs", &br#"{"version":"2.1.0"}"#[..]),
-        (
-            "a document whose runs are not an array",
-            &br#"{"version":"2.1.0","runs":{}}"#[..],
-        ),
-        (
-            "a run without a tool",
-            &br#"{"version":"2.1.0","runs":[{"nope":1}]}"#[..],
-        ),
-        (
-            "a tool without a driver",
-            &br#"{"version":"2.1.0","runs":[{"tool":{}}]}"#[..],
-        ),
-        (
-            "a driver without a name",
-            &br#"{"version":"2.1.0","runs":[{"tool":{"driver":{}}}]}"#[..],
-        ),
-        ("a bare JSON array", &b"[]"[..]),
-    ] {
-        let (harness, code, out, err) = umbrella_with_broken_capture(
-            Harness::umbrella_clean(&format!("umbrella-malformed-{name}")),
-            Rewrite::Bytes(payload),
-            &[
-                "check",
-                "//test:corpus",
-                "--output=text",
-                "--report=sarif=out.sarif",
-            ],
-        );
-        assert_eq!(code, 1i32, "{name}: {out}{err}");
-        assert_eq!(
-            without_phase_noise(&err),
-            "dx: collection_failed: lint sarif capture is malformed\n",
-            "{name}: {err}"
-        );
-        assert_eq!(merged_runs(&harness).len(), 1, "{name}: {out}");
-    }
+    let (harness, code, out, err) = umbrella_with_broken_capture(
+        Harness::umbrella_clean("umbrella-malformed-capture"),
+        Rewrite::Bytes(b"{not json"),
+        &[
+            "check",
+            "//test:corpus",
+            "--output=text",
+            "--report=sarif=out.sarif",
+        ],
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(
+        without_phase_noise(&err),
+        "dx: collection_failed: lint sarif capture is malformed\n",
+        "{err}"
+    );
+    assert_eq!(merged_runs(&harness).len(), 1, "{out}");
 }
 
 #[test]
@@ -393,16 +370,39 @@ fn parse_capture_keeps_only_well_formed_documents() {
         .expect("render");
     let parsed = parse_capture(document.as_bytes()).expect("round trip");
     assert_eq!(parsed["version"], serde_json::json!("2.1.0"));
-    assert_eq!(parse_capture(b"   "), Err(CaptureState::Malformed));
-    assert_eq!(parse_capture(b"null"), Err(CaptureState::Malformed));
-    assert_eq!(
-        parse_capture(br#"{"runs":[],"$schema":"x"}"#),
-        Err(CaptureState::Malformed),
-        "a run needs a tool"
-    );
-    assert_eq!(
-        parse_capture(br#"{"runs":[]}"#),
-        Err(CaptureState::Malformed),
-        "a document without a version is not SARIF 2.1.0"
-    );
+    for (name, payload) in [
+        ("only blanks", &b"   "[..]),
+        ("not json at all", &b"{not json"[..]),
+        ("a bare null", &b"null"[..]),
+        ("a bare JSON array", &b"[]"[..]),
+        ("an empty document", &b"{}"[..]),
+        ("a document without runs", &br#"{"version":"2.1.0"}"#[..]),
+        (
+            "a document whose runs are not an array",
+            &br#"{"version":"2.1.0","runs":{}}"#[..],
+        ),
+        ("a document without a version", &br#"{"runs":[]}"#[..]),
+        (
+            "a document with a schema but no version",
+            &br#"{"runs":[],"$schema":"x"}"#[..],
+        ),
+        (
+            "a run without a tool",
+            &br#"{"version":"2.1.0","runs":[{"nope":1}]}"#[..],
+        ),
+        (
+            "a tool without a driver",
+            &br#"{"version":"2.1.0","runs":[{"tool":{}}]}"#[..],
+        ),
+        (
+            "a driver without a name",
+            &br#"{"version":"2.1.0","runs":[{"tool":{"driver":{}}}]}"#[..],
+        ),
+    ] {
+        assert_eq!(
+            parse_capture(payload),
+            Err(CaptureState::Malformed),
+            "{name}"
+        );
+    }
 }

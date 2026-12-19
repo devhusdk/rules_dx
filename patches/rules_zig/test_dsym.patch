@@ -2,23 +2,23 @@ Upstream: none (rules_dx only: collects the dSYM of a macOS zig_test inside its 
 diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
 --- a/zig/private/common/zig_build.bzl
 +++ b/zig/private/common/zig_build.bzl
-@@ -18,6 +18,7 @@ load("//zig/private/common:data.bzl", "zig_collect_data", "zig_create_runfiles")
+@@ -19,6 +19,7 @@ load("//zig/private/common:data.bzl", "zig_collect_data", "zig_create_runfiles")
  load("//zig/private/common:escape_label.bzl", "escape_label")
  load(
      "//zig/private/common:exec_groups.bzl",
 +    "ZIG_EXEC_GROUP",
      "ZIG_EXEC_GROUPS",
+     "ZIG_TOOLCHAIN_TYPE",
      "translate_c_exec_group_toolchain",
-     "zig_exec_group_action_kwargs",
-@@ -52,6 +53,7 @@ load(
+@@ -52,6 +53,7 @@ load("//zig/private/providers:zig_target_info.bzl", "zig_target_platform")
  load(
      "//zig/private/providers:zig_toolchain_info.bzl",
      "zig_toolchain_executable",
 +    "zig_toolchain_executable_path",
+     "zig_toolchain_lib_dir",
  )
  
- ATTRS = {
-@@ -217,6 +219,18 @@ Environment variables to inherit from external environment when executed by `baz
+@@ -226,6 +228,18 @@ Environment variables to inherit from external environment when executed by `baz
          doc = "Optional Zig file to specify a custom test runner",
          mandatory = False,
      ),
@@ -37,33 +37,85 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
  } | COMMON_EMIT_ATTRS
  
  TOOLCHAINS = [
-@@ -685,6 +699,29 @@ def zig_build_impl(ctx, *, kind):
-                 user_link_flags = linkopts,
-                 **cc_link_kwargs
-             )
-+        elif ctx.executable.dsymutil:
-+            dsym_dir = ctx.actions.declare_directory(ctx.label.name + ".dSYM", sibling = bin_output)
-+            output_groups["dsyms"] = depset([dsym_dir])
-+            args.add(bin_output, format = "-femit-bin=%s")
-+            ctx.actions.run_shell(
-+                command = 'dsymutil="$1" bin="$2" dsym="$3"; shift 3; "$@" && "$dsymutil" "$bin" -o "$dsym"',
-+                outputs = [bin_output, dsym_dir] + auxiliary_outputs,
-+                inputs = inputs,
-+                arguments = [
-+                    ctx.executable.dsymutil.path,
-+                    bin_output.path,
-+                    dsym_dir.path,
-+                    zig_toolchain_executable_path(zigtoolchaininfo),
-+                    "test",
-+                    "--test-no-exec",
-+                    global_args,
-+                    args,
-+                ],
-+                tools = [ctx.attr.dsymutil[DefaultInfo].files_to_run] + ([zigtoolchaininfo.zig_exe.file] if zigtoolchaininfo.zig_exe.file else []),
-+                mnemonic = "ZigBuildTest",
-+                progress_message = "zig test %{label}",
-+                **zig_build_kwargs
-+            )
-         else:
-             args.add(bin_output, format = "-femit-bin=%s")
-             ctx.actions.run(
+@@ -820,27 +834,48 @@ def zig_build_impl(ctx, *, kind):
+     else:
+         args.add("-fno-emit-bin")
+ 
+-    _compile(
+-        ctx,
+-        compilation_name = root_module.canonical_name,
+-        zigtoolchaininfo = zigtoolchaininfo,
+-        command = command,
+-        compiler_args = args,
+-        incremental = settings.incremental,
+-        worker = worker,
+-        outputs = compile_outputs,
+-        inputs = inputs,
+-        mnemonic = mnemonic,
+-        progress_message = "zig {} %{{label}}".format("build-lib -dynamic" if output_kind == "shared_library" else command),
+-        **zig_build_kwargs
+-    )
++    if kind == "zig_test" and not build_object and ctx.executable.dsymutil:
++        dsym_dir = ctx.actions.declare_directory(ctx.label.name + ".dSYM", sibling = bin_output)
++        output_groups["dsyms"] = depset([dsym_dir])
++        ctx.actions.run_shell(
++            command = 'dsymutil="$1" bin="$2" dsym="$3"; shift 3; "$@" && "$dsymutil" "$bin" -o "$dsym"',
++            outputs = compile_outputs + [dsym_dir],
++            inputs = inputs,
++            arguments = [
++                ctx.executable.dsymutil.path,
++                bin_output.path,
++                dsym_dir.path,
++                zig_toolchain_executable_path(zigtoolchaininfo),
++                command,
++                args,
++            ],
++            tools = [ctx.attr.dsymutil[DefaultInfo].files_to_run] + ([zigtoolchaininfo.zig_exe.file] if zigtoolchaininfo.zig_exe.file else []),
++            mnemonic = mnemonic,
++            progress_message = "zig test %{label}",
++            **zig_build_kwargs
++        )
++    else:
++        _compile(
++            ctx,
++            compilation_name = root_module.canonical_name,
++            zigtoolchaininfo = zigtoolchaininfo,
++            command = command,
++            compiler_args = args,
++            incremental = settings.incremental,
++            worker = worker,
++            outputs = compile_outputs,
++            inputs = inputs,
++            mnemonic = mnemonic,
++            progress_message = "zig {} %{{label}}".format("build-lib -dynamic" if output_kind == "shared_library" else command),
++            **zig_build_kwargs
++        )
+ 
+     # Perform any separate C/C++ link and prepare library link metadata.
+     compilation_outputs = None
+     if build_object and bin_output:
+         if thin_lto:
+             compilation_outputs = zig_thin_lto_prelink(
+-                ctx,
++            ctx,
+                 raw = compile_bin_output,
+                 cc_toolchain = cc_toolchain,
+                 feature_configuration = feature_configuration,
+@@ -850,7 +885,7 @@ def zig_build_impl(ctx, *, kind):
+         elif cc_codegen:
+             object_file = ctx.actions.declare_file(ctx.label.name + _object_extension(zigtargetinfo.triple.os))
+             compilation_outputs = zig_cc_codegen(
+-                ctx,
++            ctx,
+                 raw = compile_bin_output,
+                 output = object_file,
+                 cc_toolchain = codegen_toolchain,
+@@ -914,7 +949,7 @@ def zig_build_impl(ctx, *, kind):
+                 runtime_inputs.append(zigtoolchaininfo.zig_lib.file)
+ 
+             _compile(
+-                ctx,
++            ctx,
+                 compilation_name = None,
+                 zigtoolchaininfo = zigtoolchaininfo,
+                 command = "build-obj",

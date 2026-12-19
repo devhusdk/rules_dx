@@ -96,7 +96,7 @@ Every Bazel server in the run then starts with `--nowindows_enable_symlinks` and
 
 ## Refresh the lock
 
-A change to a `MODULE.bazel`, a `.bzl` file, `patches/**`, `.bazelversion`, a `pins.json` or `zig/private/sdk_versions.json` refreshes `MODULE.bazel.lock` in the same pull request. `dx check --apply`, `dx update --apply` and the version bump do it for you:
+A change to a `MODULE.bazel`, a `.bzl` file, `patches/**`, `.bazelversion` or a `pins.json` refreshes `MODULE.bazel.lock` in the same pull request. `dx check --apply`, `dx update --apply` and the version bump do it for you:
 
 ```bash
 dx check --apply

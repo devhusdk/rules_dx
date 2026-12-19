@@ -1,0 +1,39 @@
+name: ci-speed-macos-stall
+on:
+  push:
+    branches: [ci-speed-macos-stall]
+permissions:
+  contents: read
+jobs:
+  dumps:
+    runs-on: macos-15
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      BAZEL_CONFIG: --config=ci --config=ci-pr
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      MSYS2_ARG_CONV_EXCL: "//"
+      DX_PROFILE_DIR: ${{ runner.temp }}/stall/dx-profiles
+      DX_RESULTS_DIR: ${{ runner.temp }}/stall/dx-test-results
+      SCOPE: --output=json //...
+    steps:
+      - run: echo "DX_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-check
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - run: DX_JOB_TIMEOUT_MINUTES=110 bash tools/ci/stall/mac.sh
+      - if: always()
+        timeout-minutes: 2
+        run: bazel shutdown
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stall-macos-arm64
+          path: ${{ runner.temp }}/stall

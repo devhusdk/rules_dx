@@ -75,8 +75,8 @@ build:linux --host_linkopt=-Wno-unused-command-line-argument
 # On Linux, sandboxed actions have no network unless tagged requires-network.
 build:linux --sandbox_default_allow_network=false
 
-# On Windows, build runfiles trees only for actions that run.
-build:windows --nobuild_runfile_links
+# Build a runfiles tree only when an action or bazel run reads it, not for every target.
+common --nobuild_runfile_links
 
 # On Windows, give actions the same PATH on every host, the shell's own /usr/bin and then the system directories.
 common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0
@@ -146,9 +146,6 @@ common:ci --lockfile_mode=error
 
 # Under --config=ci, skip probing the host JDK for @local_jdk.
 common:ci --repo_env=JAVA_HOME=dx-no-local-jdk
-
-# Under --config=ci, build runfiles trees only for actions that run.
-common:ci --nobuild_runfile_links
 
 # Performance: build speed and the dx compilation configs.
 

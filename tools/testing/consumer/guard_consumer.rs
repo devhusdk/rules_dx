@@ -40,8 +40,9 @@ fn guard_consumer(snapshot: &str, langs: &[&str], scratch: &Path) -> Result<Valu
         }
         fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))?;
     }
-    let mut marks = dx_adopt::file_extensions(scratch);
-    marks.extend(dx_adopt::content_marks(scratch));
+    let tree = dx_adopt::SourceTree::settled(scratch);
+    let mut marks = dx_adopt::file_extensions(&tree);
+    marks.extend(dx_adopt::content_marks(&tree));
     Ok(json!({
         "commands": commands(langs),
         "consumer": composed.to_value(),

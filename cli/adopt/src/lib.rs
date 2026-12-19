@@ -21,6 +21,7 @@ pub mod preset;
 pub mod preset_fragment;
 mod rule_keys;
 pub mod scaffold;
+mod source_tree;
 pub mod status;
 pub mod upgrade;
 pub mod user_patches;
@@ -68,6 +69,7 @@ pub use scaffold::{
     preflight_destinations, refresh_scaffold, render_consumer_caller, render_consumer_module_setup,
     render_gitlab_caller,
 };
+pub use source_tree::SourceTree;
 pub use status::platform_key;
 pub use status::{StatusCheck, observed_status_checks, render_status_text};
 pub use upgrade::{

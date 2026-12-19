@@ -146,6 +146,7 @@ pub(crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
                 runner: _runner,
                 query_runner: _query_runner,
                 temp_dir: _temp_dir,
+                tree: _tree,
                 pid: _pid,
                 nonce: _nonce,
                 ci: _ci,

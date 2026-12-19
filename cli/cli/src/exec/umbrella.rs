@@ -7,7 +7,7 @@ mod tests;
 use super::generate::execute_generate_phase;
 use super::generate::execute_generate_request;
 use core::mem;
-use dx_adopt::FileSnapshot;
+use dx_adopt::{FileSnapshot, SourceTree};
 use dx_conventional as conventional;
 use dx_conventional::LOG_ARGS;
 use dx_exec_core::common::{
@@ -309,6 +309,7 @@ struct VerifyContext<'input> {
     query_runner: &'input dyn QueryRunner,
     runner: &'input dyn Runner,
     temp_dir: &'input Path,
+    tree: &'input SourceTree,
     workspace: &'input Path,
 }
 
@@ -327,6 +328,7 @@ struct Base<'input> {
     request: &'input UmbrellaRequest,
     runner: &'input dyn Runner,
     temp_dir: &'input Path,
+    tree: &'input SourceTree,
     workspace: &'input Path,
 }
 
@@ -342,6 +344,7 @@ impl Base<'_> {
             runner: self.runner,
             query_runner: self.query_runner,
             temp_dir: self.temp_dir,
+            tree: self.tree,
             pid: self.pid,
             nonce,
             out,
@@ -366,6 +369,7 @@ impl Base<'_> {
             query_runner: self.query_runner,
             runner: self.runner,
             temp_dir: self.temp_dir,
+            tree: self.tree,
             workspace: self.workspace,
         }
     }
@@ -761,6 +765,7 @@ fn execute_test_phase(test: &Invocation, env: Env<'_>) -> PhaseRun {
         runner,
         query_runner,
         temp_dir,
+        tree,
         pid,
         nonce,
         out,
@@ -778,6 +783,7 @@ fn execute_test_phase(test: &Invocation, env: Env<'_>) -> PhaseRun {
             runner,
             query_runner,
             temp_dir,
+            tree,
             pid,
             nonce,
             out,
@@ -841,6 +847,7 @@ fn verify_fix(
                 runner: context.runner,
                 query_runner: context.query_runner,
                 temp_dir: context.temp_dir,
+                tree: context.tree,
                 pid: context.pid,
                 nonce: context
                     .nonce
@@ -1075,6 +1082,7 @@ pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
                 runner: _runner,
                 query_runner: _query_runner,
                 temp_dir: _temp_dir,
+                tree: _tree,
                 pid: _pid,
                 nonce: _nonce,
                 ci: _ci,
@@ -1107,6 +1115,7 @@ fn execute_umbrella_request(
         runner,
         query_runner,
         temp_dir,
+        tree,
         pid,
         nonce,
         out,
@@ -1126,6 +1135,7 @@ fn execute_umbrella_request(
             runner,
             query_runner,
             temp_dir,
+            tree,
             pid,
             nonce,
             out: &mut latched,
@@ -1168,7 +1178,7 @@ fn preflight(base: &Base<'_>, out: &mut dyn Write, err: &mut dyn Write) -> Optio
             ));
         }
     }
-    if let Some(exit) = guard_build_output(base.workspace, request.common.output, out, err) {
+    if let Some(exit) = guard_build_output(base.tree, request.common.output, out, err) {
         return Some(exit);
     }
     if request.common.output == OutputMode::Json
@@ -1461,6 +1471,7 @@ fn run_umbrella(
         runner,
         query_runner,
         temp_dir,
+        tree,
         pid,
         nonce,
         out,
@@ -1489,6 +1500,7 @@ fn run_umbrella(
         request,
         runner,
         temp_dir,
+        tree,
         workspace,
     };
     if let Some(exit) = preflight(&base, out, err) {

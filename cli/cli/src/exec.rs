@@ -31,6 +31,7 @@ use crate::adopt;
 use crate::adopt::AdoptEnv;
 use crate::adopt::watch;
 use core::time::Duration;
+use dx_adopt::SourceTree;
 use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
 use dx_output::OutputMode;
@@ -107,6 +108,7 @@ pub fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
         runner,
         query_runner,
         temp_dir,
+        tree,
         pid,
         nonce,
         out,
@@ -125,6 +127,7 @@ pub fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
             runner,
             query_runner,
             temp_dir,
+            tree,
             pid,
             nonce,
             out: &mut latched,
@@ -157,6 +160,7 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
             runner: _runner,
             query_runner: _query_runner,
             temp_dir: _temp_dir,
+            tree: _tree,
             pid: _pid,
             nonce: _nonce,
             ci: _ci,
@@ -181,6 +185,7 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
                 runner: _runner,
                 query_runner: _query_runner,
                 temp_dir: _temp_dir,
+                tree: _tree,
                 pid: _pid,
                 nonce: _nonce,
                 ci: _ci,
@@ -201,6 +206,7 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
             runner: _runner,
             query_runner: _query_runner,
             temp_dir: _temp_dir,
+            tree: _tree,
             pid: _pid,
             nonce: _nonce,
             ci: _ci,
@@ -222,6 +228,7 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
                 runner: guard,
                 query_runner: env.query_runner,
                 temp_dir: env.temp_dir,
+                tree: env.tree,
                 pid: env.pid,
                 nonce: env.nonce,
                 out: &mut *env.out,
@@ -234,6 +241,16 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
             },
         ),
         None => dispatch_command(invocation, env),
+    }
+}
+
+#[must_use]
+#[inline]
+pub fn source_tree(invocation: &Invocation, workspace: &Path) -> SourceTree {
+    if lists_once(invocation) {
+        SourceTree::settled(workspace)
+    } else {
+        SourceTree::changing(workspace)
     }
 }
 
@@ -274,6 +291,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
         runner,
         query_runner,
         temp_dir,
+        tree: _tree,
         pid,
         nonce,
         out,
@@ -299,6 +317,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
     let dir = invocation.targets.first().map_or("", String::as_str);
     let root = workspace.join(dir);
+    let tree = SourceTree::changing(&root);
     let mut generate = invocation.clone();
     generate.command = Command::Generate;
     generate.targets = Vec::new();
@@ -309,6 +328,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
             runner,
             query_runner,
             temp_dir,
+            tree: &tree,
             pid,
             nonce,
             out,
@@ -323,7 +343,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     if generate_code != 0i32 {
         return generate_code;
     }
-    match dx_generate::sync(&root, &mut dx_adopt::detected_families) {
+    match dx_generate::sync(&root, &mut || dx_adopt::detected_families(&tree)) {
         Ok(_) => 0,
         Err(error) => {
             dx_output::write_stderr(
@@ -352,6 +372,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
                 out,
                 err,
                 temp_dir: _temp_dir,
+                tree: _tree,
                 pid: _pid,
                 nonce: _nonce,
                 ci: _ci,

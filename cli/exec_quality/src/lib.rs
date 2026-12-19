@@ -26,6 +26,7 @@ use crate::quality_reports::{
 use crate::results::{Collected, SkipNotes, collect_results, invert_repo_mapping};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::{OnceCell, RefCell};
+use dx_adopt::SourceTree;
 use dx_adopt::build_output;
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
@@ -227,6 +228,7 @@ fn run_quality(
         runner,
         query_runner,
         temp_dir,
+        tree,
         pid,
         nonce,
         out,
@@ -246,6 +248,7 @@ fn run_quality(
             runner,
             query_runner: &graph_memo,
             temp_dir,
+            tree,
             pid,
             nonce,
             out: &mut latched,
@@ -281,12 +284,12 @@ pub(crate) fn operational_build_output(
 
 #[inline]
 pub fn guard_build_output(
-    workspace: &Path,
+    tree: &SourceTree,
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Option<i32> {
-    match build_output::scan(workspace) {
+    match build_output::scan(tree) {
         Err(error) => {
             let message = format!("build-output check failed: {error}");
             Some(report_failure(
@@ -488,7 +491,7 @@ fn run_quality_request(
                 memo.marks(
                     &scope.targets,
                     &request.bazel_startup_options,
-                    env.workspace,
+                    env.tree,
                     env.query_runner,
                 )
             })
@@ -787,13 +790,13 @@ pub(crate) fn quality_marks(
     sources: &mut ScopedSources,
     targets: &[String],
     startup: &[String],
-    workspace: &Path,
+    tree: &SourceTree,
     runner: &dyn QueryRunner,
 ) -> Result<BTreeSet<String>, ResolveError> {
-    let widened = sources.widen(targets, workspace, runner, startup)?;
+    let widened = sources.widen(targets, tree.root(), runner, startup)?;
     let marks = match &widened.owned_files {
-        Some(owned) => dx_adopt::owned_quality_marks(workspace, owned),
-        None => dx_adopt::consumer_quality_marks(workspace, &widened.scopes),
+        Some(owned) => dx_adopt::owned_quality_marks(tree, owned),
+        None => dx_adopt::consumer_quality_marks(tree, &widened.scopes),
     };
     let mut marks = marks.map_err(|error| ResolveError::Config {
         message: error.to_string(),
@@ -876,8 +879,7 @@ fn plan_quality_reports(
     )
     .map_err(|error| pre_exec(request.common.output, env.out, env.err, &error.to_string()))?;
     if request.guards_build_output()
-        && let Some(exit) =
-            guard_build_output(env.workspace, request.common.output, env.out, env.err)
+        && let Some(exit) = guard_build_output(env.tree, request.common.output, env.out, env.err)
     {
         return Err(exit);
     }
@@ -1181,7 +1183,7 @@ fn settle_changes(
     quality_security::drop_excepted_findings(workspace, audit_today, &mut status);
     if request.command == Command::Lint {
         status.extend(generated_drift::findings(
-            workspace,
+            env.tree,
             query_runner,
             &preset_rewritten(),
         ));

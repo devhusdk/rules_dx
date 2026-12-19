@@ -1,7 +1,7 @@
 use alloc::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
 
+use dx_adopt::SourceTree;
 use dx_output::{DiagnosticEvent, Severity};
 use dx_plan::resolve::QueryRunner;
 
@@ -11,10 +11,11 @@ const TOOL: &str = "dx";
 const DRIFT_RULE: &str = "dx/generated-drift";
 
 pub(crate) fn findings(
-    workspace: &Path,
+    tree: &SourceTree,
     runner: &dyn QueryRunner,
     rewritten: &[String],
 ) -> Vec<DiagnosticEvent> {
+    let workspace = tree.root();
     if !workspace.join("MODULE.bazel").is_file() {
         return Vec::new();
     }
@@ -28,7 +29,8 @@ pub(crate) fn findings(
     };
     let tracked_paths = paths(&tracked);
     let mut found = Vec::new();
-    let Ok(planned) = dx_generate::plan(workspace, &mut dx_adopt::detected_families) else {
+    let Ok(planned) = dx_generate::plan(workspace, &mut || dx_adopt::detected_families(tree))
+    else {
         return found;
     };
     let unstaged = git_output(
@@ -85,6 +87,7 @@ mod tests {
     use dx_plan::resolve::QueryResult;
     use dx_process_core::capture;
     use std::io;
+    use std::path::Path;
     use std::process::Command;
 
     const BASE: &str = ".dx/config/ruff/base.toml";
@@ -126,8 +129,10 @@ mod tests {
             dx_test_scratch::write(&root, "MODULE.bazel", "").unwrap();
             dx_test_scratch::write(&root, "dx.toml", "").unwrap();
             dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
-            let _unused2 =
-                dx_generate::sync(&root, &mut dx_adopt::detected_families).expect("sync");
+            let _unused2 = dx_generate::sync(&root, &mut || {
+                dx_adopt::detected_families(&SourceTree::changing(&root))
+            })
+            .expect("sync");
             dx_test_git::init_main(repo, repo);
             dx_test_git::commit_all(repo, repo, "base");
         });
@@ -137,7 +142,7 @@ mod tests {
     }
 
     fn rules(root: &Path, rewritten: &[String]) -> Vec<(Option<String>, Option<String>)> {
-        findings(root, &Git::default(), rewritten)
+        findings(&SourceTree::changing(root), &Git::default(), rewritten)
             .into_iter()
             .map(|found| (found.rule, found.path))
             .collect()
@@ -197,7 +202,7 @@ mod tests {
         let scratch = committed();
         let root = scratch.path();
         let runner = Git::default();
-        let found = findings(root, &runner, &[]);
+        let found = findings(&SourceTree::changing(root), &runner, &[]);
         assert!(found.is_empty(), "{found:?}");
         let tracked = dx_test_git::git_ok(root, root, &["ls-files", "--", ".dx"]);
         assert!(tracked.lines().count() > 2, "{tracked}");
@@ -215,7 +220,10 @@ mod tests {
             root,
             &["commit", "--quiet", "-m", "edit"],
         ));
-        let _unused10 = dx_generate::sync(root, &mut dx_adopt::detected_families).expect("hook");
+        let _unused10 = dx_generate::sync(root, &mut || {
+            dx_adopt::detected_families(&SourceTree::changing(root))
+        })
+        .expect("hook");
         let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
         assert_eq!(rules(root, &[BASE.to_owned()]), want);
     }

@@ -8,7 +8,7 @@ const DX_TOML: &str = "";
 const RUFF_BASE: &str = ".dx/config/ruff/base.toml";
 
 fn sync_with(root: &Path, families: &[&str], count: &mut usize) -> Result<SyncReport, SyncError> {
-    let mut detect = |_: &Path| {
+    let mut detect = || {
         *count += 1;
         families.iter().map(|family| (*family).to_owned()).collect()
     };
@@ -339,7 +339,7 @@ fn concurrent_full_syncs_both_succeed() {
 #[test]
 fn plan_writes_nothing() {
     let dir = workspace();
-    let mut detect = |_: &Path| BTreeSet::from(["python".to_owned()]);
+    let mut detect = || BTreeSet::from(["python".to_owned()]);
     let files = plan(dir.path(), &mut detect).expect("plan");
     assert!(files.contains_key(RUFF_BASE), "{:?}", files.keys());
     assert!(!dir.path().join(".dx").exists());

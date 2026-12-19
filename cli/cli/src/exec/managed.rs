@@ -103,6 +103,7 @@ fn finish_collection(
         proc_root,
         runner: _runner,
         temp_dir: _temp_dir,
+        tree: _tree,
         pid: _pid,
         nonce: _nonce,
         ci: _ci,

@@ -1,4 +1,5 @@
 use core::cell::RefCell;
+use dx_adopt::SourceTree;
 use dx_exec_core::common::{ActionTally, Env};
 use dx_plan::args::{Command, Invocation};
 use dx_plan::resolve::{QueryResult, QueryRunner};
@@ -35,6 +36,7 @@ pub(crate) struct TestEnv {
     proc_root: PathBuf,
     query: NoQuery,
     pub(crate) temp: PathBuf,
+    tree: SourceTree,
     pub(crate) workspace: PathBuf,
 }
 
@@ -50,6 +52,7 @@ impl TestEnv {
             runner,
             query_runner: &self.query,
             temp_dir: &self.temp,
+            tree: &self.tree,
             pid: process::id(),
             nonce: 0,
             out,
@@ -72,6 +75,7 @@ impl TestEnv {
         }
         fs::write(git.join("HEAD"), "ref: refs/heads/main\n").expect("git HEAD");
         Self {
+            tree: SourceTree::changing(&workspace),
             workspace,
             temp: temp_guard.path().to_path_buf(),
             _workspace_guard: workspace_guard,

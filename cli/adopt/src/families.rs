@@ -3,11 +3,10 @@ extern crate alloc;
 use crate::AdoptError;
 use crate::licenses;
 use crate::module_deps;
+use crate::source_tree::SourceTree;
 use alloc::collections::BTreeSet;
 use alloc::sync::Arc;
 use core::cell::RefCell;
-use dx_path::state;
-use dx_process_core::capture;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -51,8 +50,6 @@ type Shared = Arc<Mutex<Snapshot>>;
 
 #[derive(Debug)]
 struct Snapshot {
-    files: Vec<String>,
-    root: PathBuf,
     walks: Vec<(PathBuf, Vec<String>, Arc<[Listed]>)>,
 }
 
@@ -134,11 +131,7 @@ fn locked(shared: &Shared) -> MutexGuard<'_, Snapshot> {
 
 impl Snapshot {
     const fn empty() -> Self {
-        Self {
-            files: Vec::new(),
-            root: PathBuf::new(),
-            walks: Vec::new(),
-        }
+        Self { walks: Vec::new() }
     }
 }
 
@@ -198,10 +191,10 @@ fn language_marks() -> Vec<(&'static str, Vec<&'static str>)> {
 
 #[must_use]
 #[inline]
-pub fn detected_families(root: &Path) -> BTreeSet<String> {
+pub fn detected_families(tree: &SourceTree) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     let mut extensions = BTreeSet::new();
-    for path in source_files(root) {
+    for path in &tree.listing().files {
         let name = path.rsplit('/').next().unwrap_or_default();
         if let Some((stem, ext)) = name.rsplit_once('.')
             && !stem.is_empty()
@@ -238,8 +231,8 @@ fn is_named_file(name: &str) -> bool {
 
 #[must_use]
 #[inline]
-pub fn file_extensions(root: &Path) -> BTreeSet<String> {
-    extensions_of(&source_files(root))
+pub fn file_extensions(tree: &SourceTree) -> BTreeSet<String> {
+    extensions_of(&tree.listing().files)
 }
 
 fn extensions_of(paths: &[String]) -> BTreeSet<String> {
@@ -263,8 +256,8 @@ fn extensions_of(paths: &[String]) -> BTreeSet<String> {
 
 #[must_use]
 #[inline]
-pub fn quality_marks(root: &Path) -> BTreeSet<String> {
-    with_licenses(root, file_extensions(root))
+pub fn quality_marks(tree: &SourceTree) -> BTreeSet<String> {
+    with_licenses(tree.root(), file_extensions(tree))
 }
 
 fn with_licenses(root: &Path, mut marks: BTreeSet<String>) -> BTreeSet<String> {
@@ -281,11 +274,12 @@ fn license_marks(module: &str) -> impl Iterator<Item = String> {
 
 #[inline]
 pub fn consumer_quality_marks(
-    root: &Path,
+    tree: &SourceTree,
     targets: &[String],
 ) -> Result<BTreeSet<String>, AdoptError> {
-    let all = source_files(root);
-    let packages = package_dirs(&all);
+    let listing = tree.listing();
+    let all = &listing.files;
+    let packages = package_dirs(all);
     let (everything, trees, scoped) =
         PackageScope::split(targets.iter().map(|target| package_scope(target)).collect());
     let files: Vec<String> = all
@@ -297,17 +291,23 @@ pub fn consumer_quality_marks(
         })
         .cloned()
         .collect();
-    quality_marks_of(root, &files)
+    quality_marks_of(tree.root(), &files)
 }
 
 #[inline]
-pub fn owned_quality_marks(root: &Path, owned: &[String]) -> Result<BTreeSet<String>, AdoptError> {
+pub fn owned_quality_marks(
+    tree: &SourceTree,
+    owned: &[String],
+) -> Result<BTreeSet<String>, AdoptError> {
     let owned: BTreeSet<&str> = owned.iter().map(String::as_str).collect();
-    let files: Vec<String> = source_files(root)
-        .into_iter()
+    let files: Vec<String> = tree
+        .listing()
+        .files
+        .iter()
         .filter(|path| owned.contains(path.as_str()))
+        .cloned()
         .collect();
-    quality_marks_of(root, &files)
+    quality_marks_of(tree.root(), &files)
 }
 
 fn quality_marks_of(root: &Path, files: &[String]) -> Result<BTreeSet<String>, AdoptError> {
@@ -322,8 +322,8 @@ fn quality_marks_of(root: &Path, files: &[String]) -> Result<BTreeSet<String>, A
 
 #[must_use]
 #[inline]
-pub fn content_marks(root: &Path) -> BTreeSet<String> {
-    content_marks_of(root, &source_files(root))
+pub fn content_marks(tree: &SourceTree) -> BTreeSet<String> {
+    content_marks_of(tree.root(), &tree.listing().files)
 }
 
 fn content_marks_of(root: &Path, paths: &[String]) -> BTreeSet<String> {
@@ -446,13 +446,14 @@ fn selected_tools(selection: &dx_config::Selection) -> BTreeSet<String> {
 
 #[must_use]
 #[inline]
-pub fn consumer_file_extensions(root: &Path) -> Option<BTreeSet<String>> {
-    (!module_deps::is_rules_dx_root(root)).then(|| file_extensions(root))
+pub fn consumer_file_extensions(tree: &SourceTree) -> Option<BTreeSet<String>> {
+    (!module_deps::is_rules_dx_root(tree.root())).then(|| file_extensions(tree))
 }
 
-pub(crate) fn has_deployment(root: &Path) -> bool {
+pub(crate) fn has_deployment(tree: &SourceTree) -> bool {
+    let root = tree.root();
     let repo = dx_module_bazel::rules_dx_repo(root);
-    source_files(root).iter().any(|path| {
+    tree.listing().files.iter().any(|path| {
         let name = path.rsplit('/').next().unwrap_or(path);
         matches!(name, "BUILD" | "BUILD.bazel")
             && fs::read_to_string(root.join(path))
@@ -478,75 +479,6 @@ fn declares_deployment(text: &str, repo: &str) -> bool {
                 || symbol.ends_with("_deploy"))
         })
     })
-}
-
-fn source_files(root: &Path) -> Vec<String> {
-    let Some(shared) = active() else {
-        return list_source_files(root);
-    };
-    let mut snapshot = locked(&shared);
-    if snapshot.root == root {
-        return snapshot.files.clone();
-    }
-    let files = list_source_files(root);
-    snapshot.files.clone_from(&files);
-    snapshot.root = root.to_path_buf();
-    files
-}
-
-fn list_source_files(root: &Path) -> Vec<String> {
-    let ignored = bazelignore(root);
-    let mut paths = git_files(root).unwrap_or_else(|| dx_tree_digest::walk(root, false, &[]));
-    paths.retain(|path| {
-        path != state::DX_DIR
-            && !path.starts_with(".dx/")
-            && !ignored.iter().any(|dir| {
-                path.strip_prefix(dir.as_str())
-                    .is_some_and(|rest| rest.starts_with('/'))
-            })
-    });
-    paths
-}
-
-fn bazelignore(root: &Path) -> Vec<String> {
-    let text = fs::read_to_string(root.join(".bazelignore")).unwrap_or_default();
-    text.lines()
-        .map(|line| line.trim().trim_end_matches('/'))
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(|line| line.trim_start_matches("./").to_owned())
-        .collect()
-}
-
-fn git_files(root: &Path) -> Option<Vec<String>> {
-    if !root.join(".git").exists() {
-        return None;
-    }
-    let mut git = capture::git_isolated(root);
-    if let Some(parent) = root
-        .canonicalize()
-        .ok()
-        .and_then(|dir| dir.parent().map(Path::to_path_buf))
-    {
-        let _output_3 = git.env("GIT_CEILING_DIRECTORIES", parent);
-    }
-    let out = capture::run_checked(
-        git.args([
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ]),
-        capture::DEFAULT_TIMEOUT,
-    )
-    .ok()?;
-    let text = out.stdout_text();
-    Some(
-        text.split('\0')
-            .filter(|path| !path.is_empty())
-            .map(str::to_owned)
-            .collect(),
-    )
 }
 
 #[cfg(test)]
@@ -581,47 +513,46 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_snapshot_lists_the_files_once_until_it_drops() {
-        let root = tempdir("dx-families-snapshot-");
-        write(root.path(), "a.py", "x = 1\n").unwrap();
-        let guard = FileSnapshot::begin();
-        assert_eq!(source_files(root.path()), ["a.py"]);
-        write(root.path(), "b.py", "x = 1\n").unwrap();
-        assert_eq!(source_files(root.path()), ["a.py"]);
-        drop(guard);
-        assert_eq!(source_files(root.path()).len(), 2);
+    fn walked(dir: &Path) -> Vec<String> {
+        let mut rels = Vec::new();
+        load_graph::walk_workspace(dir, &[".git"], |_name, rel, _dir| {
+            rels.push(rel.to_owned());
+            false
+        })
+        .unwrap();
+        rels.sort();
+        rels
     }
 
     #[test]
-    fn a_nested_snapshot_reuses_the_outer_listing_and_leaves_it_on_drop() {
+    fn a_nested_snapshot_reuses_the_outer_walk_and_leaves_it_on_drop() {
         let root = tempdir("dx-families-nested-");
         write(root.path(), "a.py", "x = 1\n").unwrap();
         let outer = FileSnapshot::begin();
-        assert_eq!(source_files(root.path()), ["a.py"]);
+        assert_eq!(walked(root.path()), ["a.py"]);
         write(root.path(), "b.py", "x = 1\n").unwrap();
         let inner = FileSnapshot::begin();
-        assert_eq!(source_files(root.path()), ["a.py"]);
+        assert_eq!(walked(root.path()), ["a.py"]);
         drop(inner);
-        assert_eq!(source_files(root.path()), ["a.py"]);
+        assert_eq!(walked(root.path()), ["a.py"]);
         drop(outer);
-        assert_eq!(source_files(root.path()).len(), 2);
+        assert_eq!(walked(root.path()).len(), 2);
     }
 
     #[test]
-    fn a_thread_that_enters_the_handle_shares_the_listing() {
+    fn a_thread_that_enters_the_handle_shares_the_walk() {
         let root = tempdir("dx-families-handle-");
         write(root.path(), "a.py", "x = 1\n").unwrap();
         let guard = FileSnapshot::begin();
-        assert_eq!(source_files(root.path()), ["a.py"]);
+        assert_eq!(walked(root.path()), ["a.py"]);
         write(root.path(), "b.py", "x = 1\n").unwrap();
         let handle = FileSnapshot::handle();
         let (shared, apart) = std::thread::scope(|scope| {
             let shared = scope.spawn(|| {
                 let _entered = handle.enter();
-                source_files(root.path())
+                walked(root.path())
             });
-            let apart = scope.spawn(|| source_files(root.path()));
+            let apart = scope.spawn(|| walked(root.path()));
             (shared.join().unwrap(), apart.join().unwrap())
         });
         assert_eq!(shared, ["a.py"]);
@@ -630,18 +561,18 @@ mod tests {
     }
 
     #[test]
-    fn forget_clears_the_listing_but_keeps_the_snapshot_active() {
+    fn forget_clears_the_walk_but_keeps_the_snapshot_active() {
         let root = tempdir("dx-families-forget-");
         write(root.path(), "a.py", "x = 1\n").unwrap();
         let guard = FileSnapshot::begin();
-        assert_eq!(source_files(root.path()), ["a.py"]);
+        assert_eq!(walked(root.path()), ["a.py"]);
         write(root.path(), "b.py", "x = 1\n").unwrap();
         FileSnapshot::forget();
-        assert_eq!(source_files(root.path()).len(), 2);
+        assert_eq!(walked(root.path()).len(), 2);
         write(root.path(), "c.py", "x = 1\n").unwrap();
-        assert_eq!(source_files(root.path()).len(), 2);
+        assert_eq!(walked(root.path()).len(), 2);
         drop(guard);
-        assert_eq!(source_files(root.path()).len(), 3);
+        assert_eq!(walked(root.path()).len(), 3);
     }
 
     #[test]
@@ -650,15 +581,6 @@ mod tests {
         let other = tempdir("dx-families-walk-other-");
         write(root.path(), "a/BUILD", "").unwrap();
         write(other.path(), "c/BUILD", "").unwrap();
-        let walked = |dir: &Path| {
-            let mut rels = Vec::new();
-            load_graph::walk_workspace(dir, &[".git"], |_name, rel, _dir| {
-                rels.push(rel.to_owned());
-                false
-            })
-            .unwrap();
-            rels
-        };
         let guard = FileSnapshot::begin();
         assert_eq!(walked(root.path()), ["a/BUILD"]);
         assert_eq!(walked(other.path()), ["c/BUILD"]);
@@ -739,7 +661,7 @@ mod tests {
     #[test]
     fn detected_families_are_dx_toml_ids() {
         let dir = tempdir("dx-detected-families-");
-        assert!(detected_families(dir.path()).is_empty());
+        assert!(detected_families(&SourceTree::changing(dir.path())).is_empty());
         write(dir.path(), "a.py", "").unwrap();
         write(dir.path(), "src/b.rs", "").unwrap();
         write(dir.path(), "Dockerfile", "").unwrap();
@@ -748,7 +670,7 @@ mod tests {
         write(dir.path(), "ui/Main.qml", "").unwrap();
         write(dir.path(), "app/Program.cs", "").unwrap();
         write(dir.path(), "lib/Lib.fs", "").unwrap();
-        let found = detected_families(dir.path());
+        let found = detected_families(&SourceTree::changing(dir.path()));
         assert_eq!(
             found,
             BTreeSet::from(
@@ -787,7 +709,7 @@ mod tests {
         write(dir.path(), "deploy.yaml", "").unwrap();
         write(dir.path(), "app.lua", "").unwrap();
         write(dir.path(), "kernel.cu", "").unwrap();
-        let found = detected_families(dir.path());
+        let found = detected_families(&SourceTree::changing(dir.path()));
         assert!(found.contains("lua"), "{found:?}");
         assert!(found.contains("cc"), "{found:?}");
         assert!(!found.contains("cuda"), "{found:?}");
@@ -824,14 +746,17 @@ mod tests {
     #[test]
     fn quality_marks_add_the_accepted_licenses_to_the_extensions() {
         let dir = workspace(&["app/Main.java"], false);
-        assert!(!quality_marks(dir.path()).contains("license:android-sdk-license"));
+        assert!(
+            !quality_marks(&SourceTree::changing(dir.path()))
+                .contains("license:android-sdk-license")
+        );
         write(
             dir.path(),
             MODULE_FILE,
             "lic = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\nlic.accept(ids = [\"android-sdk-license\"])\n",
         )
         .unwrap();
-        let marks = quality_marks(dir.path());
+        let marks = quality_marks(&SourceTree::changing(dir.path()));
         assert!(marks.contains(".java"), "{marks:?}");
         assert!(marks.contains("license:android-sdk-license"), "{marks:?}");
     }
@@ -846,7 +771,8 @@ mod tests {
         for module in ["", "module(name = \"rules_dx\")\n"] {
             write(dir.path(), MODULE_FILE, module).unwrap();
             let marks =
-                consumer_quality_marks(dir.path(), &["//src:a".to_owned()]).expect("dx.toml");
+                consumer_quality_marks(&SourceTree::changing(dir.path()), &["//src:a".to_owned()])
+                    .expect("dx.toml");
             assert!(marks.contains(".py"), "{module:?}: {marks:?}");
             assert!(!marks.contains(".rs"), "{module:?}: {marks:?}");
         }
@@ -871,7 +797,8 @@ mod tests {
             "{\"apiVersion\": \"v1\", \"kind\": \"Pod\"}",
         )
         .unwrap();
-        let plain = consumer_quality_marks(dir.path(), &whole).expect("dx.toml");
+        let plain =
+            consumer_quality_marks(&SourceTree::changing(dir.path()), &whole).expect("dx.toml");
         assert!(
             plain.contains(".yml") && plain.contains(".json"),
             "{plain:?}"
@@ -883,16 +810,18 @@ mod tests {
             "# app\n---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: app\n",
         )
         .unwrap();
-        let found = consumer_quality_marks(dir.path(), &whole).expect("dx.toml");
+        let found =
+            consumer_quality_marks(&SourceTree::changing(dir.path()), &whole).expect("dx.toml");
         assert!(found.contains(&manifest), "{found:?}");
-        assert!(content_marks(dir.path()).contains(&manifest));
+        assert!(content_marks(&SourceTree::changing(dir.path())).contains(&manifest));
     }
 
     #[test]
     fn consumer_quality_marks_name_the_tools_dx_toml_turns_on() {
         let dir = workspace(&["README.md"], false);
         let whole = ["//...".to_owned()];
-        let marks = || consumer_quality_marks(dir.path(), &whole).expect("dx.toml");
+        let marks =
+            || consumer_quality_marks(&SourceTree::changing(dir.path()), &whole).expect("dx.toml");
         let defaults = marks();
         assert!(defaults.contains(".md"), "{defaults:?}");
         assert!(
@@ -912,7 +841,8 @@ mod tests {
         let opted = marks();
         assert!(opted.contains(&dx_families::tool_mark("vale")), "{opted:?}");
         write(dir.path(), "dx.toml", "[families.nope]\n").unwrap();
-        let _failure = consumer_quality_marks(dir.path(), &whole).unwrap_err();
+        let _failure =
+            consumer_quality_marks(&SourceTree::changing(dir.path()), &whole).unwrap_err();
     }
 
     #[test]
@@ -932,7 +862,7 @@ mod tests {
         );
         let marks = |scoped: &[&str]| {
             let targets: Vec<String> = scoped.iter().map(|target| (*target).to_owned()).collect();
-            consumer_quality_marks(dir.path(), &targets).expect("dx.toml")
+            consumer_quality_marks(&SourceTree::changing(dir.path()), &targets).expect("dx.toml")
         };
         for (scope, subpackages) in [
             (&["//app/..."][..], true),
@@ -980,7 +910,7 @@ mod tests {
             false,
         );
         let owned = owned_quality_marks(
-            dir.path(),
+            &SourceTree::changing(dir.path()),
             &["app/lib.rs".to_owned(), "gone/b.go".to_owned()],
         )
         .expect("dx.toml");
@@ -995,11 +925,15 @@ mod tests {
         let dir = tempdir("families");
         write(dir.path(), MODULE_FILE, "").unwrap();
         write(dir.path(), "src/a.go", "").unwrap();
-        let extensions = consumer_file_extensions(dir.path()).expect("consumer extensions");
+        let extensions = consumer_file_extensions(&SourceTree::changing(dir.path()))
+            .expect("consumer extensions");
         assert!(extensions.contains(".go"), "{extensions:?}");
         assert!(!extensions.contains(".rs"), "{extensions:?}");
         write(dir.path(), MODULE_FILE, "module(name = \"rules_dx\")\n").unwrap();
-        assert_eq!(consumer_file_extensions(dir.path()), None);
+        assert_eq!(
+            consumer_file_extensions(&SourceTree::changing(dir.path())),
+            None
+        );
     }
 
     fn workspace(files: &[&str], with_git: bool) -> dx_test_scratch::TempDir {
@@ -1017,7 +951,7 @@ mod tests {
     #[test]
     fn dx_directory_files_are_not_sources() {
         let dir = workspace(&["A.java", ".dx/config/ruff/extra.toml"], true);
-        let extensions = file_extensions(dir.path());
+        let extensions = file_extensions(&SourceTree::changing(dir.path()));
         assert!(extensions.contains(".java"));
         assert!(!extensions.contains(".toml"));
     }
@@ -1025,7 +959,7 @@ mod tests {
     #[test]
     fn a_tree_without_git_is_walked() {
         let dir = workspace(&["src/A.java", ".git/x.go", "bazel-out/y.go"], false);
-        let extensions = file_extensions(dir.path());
+        let extensions = file_extensions(&SourceTree::changing(dir.path()));
         assert!(extensions.contains(".java"));
         assert!(!extensions.contains(".go"));
     }
@@ -1039,7 +973,7 @@ mod tests {
         for file in ["src/A.java", ".git/x.go", "bazel-out/y.go"] {
             write(&root, file, "").unwrap();
         }
-        let extensions = file_extensions(&root);
+        let extensions = file_extensions(&SourceTree::changing(&root));
         assert!(extensions.contains(".java"));
         assert!(!extensions.contains(".go"));
     }
@@ -1047,7 +981,7 @@ mod tests {
     #[test]
     fn lang_json_file_names_are_reported() {
         let dir = workspace(&["CMakeLists.txt", "sub/Makefile", "README"], true);
-        let extensions = file_extensions(dir.path());
+        let extensions = file_extensions(&SourceTree::changing(dir.path()));
         assert!(extensions.contains("CMakeLists.txt"));
         assert!(extensions.contains("Makefile"));
         assert!(!extensions.contains("README"));
@@ -1056,7 +990,7 @@ mod tests {
     #[test]
     fn a_file_name_before_a_dot_is_reported() {
         let dir = workspace(&["Dockerfile.prod", "web/app.Dockerfile"], true);
-        let extensions = file_extensions(dir.path());
+        let extensions = file_extensions(&SourceTree::changing(dir.path()));
         assert!(extensions.contains("Dockerfile"));
         assert!(extensions.contains(".dockerfile"));
         assert!(!extensions.contains(".prod"));
@@ -1066,6 +1000,6 @@ mod tests {
     fn bazelignore_dirs_are_skipped() {
         let dir = workspace(&["vendor/A.java", ".bazelignore"], true);
         write(dir.path(), ".bazelignore", "# vendored\nvendor/\n").unwrap();
-        assert!(!file_extensions(dir.path()).contains(".java"));
+        assert!(!file_extensions(&SourceTree::changing(dir.path())).contains(".java"));
     }
 }

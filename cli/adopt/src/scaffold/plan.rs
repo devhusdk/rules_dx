@@ -8,6 +8,7 @@ use super::{FileKind, ScaffoldFile, with_header};
 use crate::AdoptError;
 use crate::DX_VERSION;
 use crate::Ownership;
+use crate::SourceTree;
 use crate::families;
 use alloc::collections::BTreeSet;
 use dx_path::state;
@@ -117,11 +118,12 @@ pub fn plan_init_files_at(
     ci: Option<CiProvider>,
 ) -> Result<Vec<ScaffoldFile>, AdoptError> {
     let provider = ci.unwrap_or_else(|| CiProvider::detect(root));
+    let tree = SourceTree::settled(root);
     let (branch, extensions, tools) = if root.is_dir() {
         (
             detect_default_branch(root),
-            families::file_extensions(root),
-            EditorTools::detect(root)?,
+            families::file_extensions(&tree),
+            EditorTools::detect(&tree)?,
         )
     } else {
         (
@@ -131,7 +133,7 @@ pub fn plan_init_files_at(
         )
     };
     let mut files = plan_init_files_full(module_name, &branch, &extensions, &tools, provider)?;
-    if !families::has_deployment(root) {
+    if !families::has_deployment(&tree) {
         files.retain(|file| file.path != ".github/workflows/release.yml");
     }
     if !root.join("BUILD").exists() && !root.join(ROOT_BUILD).exists() {

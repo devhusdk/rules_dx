@@ -140,7 +140,10 @@ fn staged_release_consumer_is_a_generate_fixed_point() {
         template,
         "init rewrote the root BUILD.bazel"
     );
-    let planned = dx_generate::plan(root, &mut crate::detected_families).expect("generate");
+    let planned = dx_generate::plan(root, &mut || {
+        crate::detected_families(&crate::SourceTree::changing(root))
+    })
+    .expect("generate");
     if let Some(build) = planned.get("BUILD.bazel") {
         assert_eq!(
             String::from_utf8_lossy(build),

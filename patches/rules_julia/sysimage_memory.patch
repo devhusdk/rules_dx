@@ -1,0 +1,69 @@
+Upstream: periareon/rules_julia#84
+diff -ruN a/julia/private/standalone.bzl b/julia/private/standalone.bzl
+--- a/julia/private/standalone.bzl
++++ b/julia/private/standalone.bzl
+@@ -13,13 +13,26 @@
+ # the threads' allocations interleave differently in every run, and LLVM lays
+ # out stack slots by those addresses, so the same function compiles to
+ # different machine code. The thread count and the declared CPUs are kept in
+-# sync. Memory was measured on Julia 1.12.5 / x86_64 Linux at 6 GB peak, with
+-# headroom added.
++# sync. Memory was measured on Julia 1.13.4 / Linux, with headroom added. The
++# peaks are 7.6 GB for the three default x86_64 targets, 4.4 GB for `generic`
++# on x86_64 and 6.3 GB for `generic` on aarch64.
+ _IMAGE_THREADS = 1
+-_MEMORY_MB = 10240
+ 
+-def _sysimage_resource_set(_os_name, _inputs_size):
+-    return {"cpu": _IMAGE_THREADS, "memory": _MEMORY_MB}
++def _several_targets_resources(_os_name, _inputs_size):
++    return {"cpu": _IMAGE_THREADS, "memory": 8192}
++
++def _one_x86_64_target_resources(_os_name, _inputs_size):
++    return {"cpu": _IMAGE_THREADS, "memory": 4864}
++
++def _one_target_resources(_os_name, _inputs_size):
++    return {"cpu": _IMAGE_THREADS, "memory": 6912}
++
++def _sysimage_resource_set(ctx, cpu_target):
++    if ";" in cpu_target:
++        return _several_targets_resources
++    if ctx.target_platform_has_constraint(ctx.attr._x86_64[platform_common.ConstraintValueInfo]):
++        return _one_x86_64_target_resources
++    return _one_target_resources
+ 
+ def _image_contents(ctx, deps):
+     """Merge the packages to compile into one image.
+@@ -86,10 +99,11 @@
+     args.add_all(contents.packages, before_each = "--package")
+     args.add_all(ctx.files.precompile_statements, before_each = "--precompile-statements")
+ 
++    cpu_target = ctx.attr.cpu_target or toolchain_info.cpu_target
+     julia_flags = [
+         "--history-file=no",
+         "--threads=1",
+-        "--cpu-target=" + (ctx.attr.cpu_target or toolchain_info.cpu_target),
++        "--cpu-target=" + cpu_target,
+         "--sysimage=" + toolchain_info.sysimage.path,
+         "--output-o=" + archive.path,
+     ] + julia_common.codegen_flags(ctx, toolchain_info)
+@@ -111,7 +125,7 @@
+             "JULIA_IMAGE_THREADS": str(_IMAGE_THREADS),
+             "OPENBLAS_NUM_THREADS": "1",
+         },
+-        resource_set = _sysimage_resource_set,
++        resource_set = _sysimage_resource_set(ctx, cpu_target),
+     )
+ 
+     return archive
+@@ -268,6 +282,10 @@
+         default = Label("//julia/private:sysimage.jl"),
+         allow_single_file = True,
+     ),
++    "_x86_64": attr.label(
++        default = Label("@platforms//cpu:x86_64"),
++        providers = [platform_common.ConstraintValueInfo],
++    ),
+ }
+ 
+ # The C++ toolchain is only used (and only required) when

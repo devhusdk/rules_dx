@@ -48,7 +48,7 @@ function Read-Binary {
         $reader = [System.Reflection.PortableExecutable.PEReader]::new([System.IO.File]::OpenRead($Path))
         try {
             $binaries[$Path] = @{
-                Imports = @(Get-Import -Reader $reader)
+                Imports    = @(Get-Import -Reader $reader)
                 Assemblies = @(Get-Assembly -Reader $reader)
             }
         }

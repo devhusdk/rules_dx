@@ -210,10 +210,11 @@ finish(Status, _) ->
 
 %% Why: two NIFs can share a %m signature, so their profile name also needs the
 %% build ID, %b, which a program without one cannot expand. NIFs read the
-%% environment their VM started with, which -env sets. os:putenv/2 changes only
-%% the copy that programs started by the tests get, so they keep the name Bazel
-%% chose. Peer nodes inherit ERL_AFLAGS, so this holds in them too. ~w writes
-%% strings without quotes or spaces, which ERL_AFLAGS would split.
+%% environment their VM started with. os:putenv/2 changes only the copy that
+%% programs started by the tests get, so they keep the name Bazel chose. Peer
+%% nodes get that name too, but inherit ERL_AFLAGS, where -env sets the NIFs'
+%% name before the VM starts. ~w writes strings without quotes or spaces, which
+%% ERL_AFLAGS would split.
 profile_env() ->
     case {os:type(), os:getenv("LLVM_PROFILE_FILE", "")} of
         {_, ""} ->
@@ -221,13 +222,13 @@ profile_env() ->
         {{_, darwin}, _} ->
             [];
         {_, Profile} ->
-            NifProfile = string:replace(Profile, "%m", "%b-%m", all),
+            NifProfile = lists:flatten(string:replace(Profile, "%m", "%b-%m", all)),
             Flags = [
                 "-env LLVM_PROFILE_FILE ", quoted(NifProfile),
                 io_lib:format(" -eval os:putenv(~w,~w). ", ["LLVM_PROFILE_FILE", Profile]),
                 os:getenv("ERL_AFLAGS", "")
             ],
-            [{"ERL_AFLAGS", lists:flatten(Flags)}]
+            [{"LLVM_PROFILE_FILE", NifProfile}, {"ERL_AFLAGS", lists:flatten(Flags)}]
     end.
 
 %% Why: erl reads a backslash literally only between single quotes.

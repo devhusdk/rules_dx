@@ -2,7 +2,7 @@ Upstream: none (rules_dx-only: aliases the toolchain types, the abi constraint a
 diff --git a/zig/BUILD.bazel b/zig/BUILD.bazel
 --- a/zig/BUILD.bazel
 +++ b/zig/BUILD.bazel
-@@ -15,8 +15,9 @@
+@@ -16,8 +16,9 @@ exports_files(
  # target in the `toolchains` parameter in order to access the appropriate Zig
  # compiler for the current execution platform. Note, the target platform is
  # handled separately via //zig/target:toolchain_type.
@@ -10,20 +10,6 @@ diff --git a/zig/BUILD.bazel b/zig/BUILD.bazel
 +alias(
      name = "toolchain_type",
 +    actual = "@rules_dx//zig:toolchain_type",
-     visibility = ["//visibility:public"],
- )
- 
-diff --git a/zig/target/BUILD.bazel b/zig/target/BUILD.bazel
---- a/zig/target/BUILD.bazel
-+++ b/zig/target/BUILD.bazel
-@@ -6,8 +6,9 @@
- # platform and build configurations. Zig rule authors should not depend on this
- # toolchain directly, but instead depend on the //zig/settings target. Note,
- # the execution platform is handled separately via //zig:toolchain_type.
--toolchain_type(
-+alias(
-     name = "toolchain_type",
-+    actual = "@rules_dx//zig:target_toolchain_type",
      visibility = ["//visibility:public"],
  )
  
@@ -75,7 +61,7 @@ diff --git a/zig/platforms/abi/BUILD.bazel b/zig/platforms/abi/BUILD.bazel
 diff --git a/zig/settings/BUILD.bazel b/zig/settings/BUILD.bazel
 --- a/zig/settings/BUILD.bazel
 +++ b/zig/settings/BUILD.bazel
-@@ -43,11 +43,10 @@
+@@ -85,11 +85,10 @@ bool_flag(
      visibility = ["//visibility:private"],
  )
  
@@ -90,7 +76,7 @@ diff --git a/zig/settings/BUILD.bazel b/zig/settings/BUILD.bazel
  )
  
  string_flag(
-@@ -57,11 +56,10 @@
+@@ -99,11 +98,10 @@ string_flag(
      visibility = ["//zig/config/mode:__pkg__"],
  )
  
@@ -105,3 +91,17 @@ diff --git a/zig/settings/BUILD.bazel b/zig/settings/BUILD.bazel
  )
  
  string_flag(
+diff --git a/zig/target/BUILD.bazel b/zig/target/BUILD.bazel
+--- a/zig/target/BUILD.bazel
++++ b/zig/target/BUILD.bazel
+@@ -6,8 +6,9 @@ load("//zig/private:resolved_target_toolchain.bzl", "resolved_target_toolchain")
+ # platform and build configurations. Zig rule authors should not depend on this
+ # toolchain directly, but instead depend on the //zig/settings target. Note,
+ # the execution platform is handled separately via //zig:toolchain_type.
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@rules_dx//zig:target_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 

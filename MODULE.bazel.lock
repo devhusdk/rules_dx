@@ -481,13 +481,13 @@
   "moduleExtensions": {
     "//zig/private:rules_zig.bzl%zig_sdk": {
       "general": {
-        "bzlTransitiveDigest": "qktnUexGpLfm1+adO3wCj1brYfnCMCNMZauVYW2w1EY=",
+        "bzlTransitiveDigest": "H+D63VZJpctlOQY538xbgd7JiwG7ubTYcqF35b+Kn6o=",
         "usagesDigest": "zFFS8dnlXvhwxlAugWwjOPPVU4Jup9g2Ji1JV8IeY3o=",
         "recordedInputs": [
           "REPO_MAPPING:,rules_zig +dx_pins+rules_zig",
           "REPO_MAPPING:+dx_pins+rules_zig,bazel_skylib bazel_skylib+",
           "REPO_MAPPING:+dx_pins+rules_zig,bazel_tools bazel_tools",
-          "FILE:@@+dx_pins+rules_zig//zig/private/versions.json 868467564510b7a7f1bae1d36ac90bf8bc6632f22243ab13bf2040e5cce026d2",
+          "FILE:@@+dx_pins+rules_zig//zig/private/versions.json ae13cb31dde37269afbd240fe31bf68dae82034cb5095a9cdef4ba3fcf3c9c68",
           "FILE:@@//zig/private/sdk_versions.json 4cb0150ea6d700f0e331b9dbb1470e6d3925d81760f559935be77c576ca3008c"
         ],
         "generatedRepoSpecs": {
@@ -661,6 +661,14 @@
                 "0.17.1",
                 "0.17.1",
                 "0.17.1"
+              ],
+              "exec_platforms": [
+                "aarch64-linux",
+                "aarch64-macos",
+                "aarch64-windows",
+                "x86_64-linux",
+                "x86_64-macos",
+                "x86_64-windows"
               ],
               "exec_lengths": [
                 2,

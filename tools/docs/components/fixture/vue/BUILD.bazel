@@ -37,6 +37,7 @@ js_library(
 
 vue_library(
     name = "ui_library",
+    testonly = True,
     srcs = glob(["src/*.vue"]),
     deps = [
         ":tsconfig",

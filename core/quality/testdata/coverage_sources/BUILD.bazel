@@ -11,6 +11,7 @@ load("//perl:defs.bzl", "perl_test")
 load("//powershell:defs.bzl", "powershell_test")
 load("//rust:defs.bzl", dx_rust_library = "rust_library", dx_rust_test = "rust_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_subject")
+load("//vue:defs.bzl", "vue_library")
 load("//zig:defs.bzl", "zig_library", "zig_test")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
@@ -160,6 +161,12 @@ native_test(
     size = "small",
     src = ":split_lib_test",
     data = [":perl_subject"],
+)
+
+vue_library(
+    name = "vue_probe",
+    testonly = True,
+    srcs = ["VueProbe.vue"],
 )
 
 dx_rust_library(

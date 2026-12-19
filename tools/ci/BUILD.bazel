@@ -430,7 +430,6 @@ rust_test(
         "//:ruff.toml",
         "//cli:clippy.toml",
         "//cli/cli:BUILD.bazel",
-        "//cli/path:src/state.rs",
         "//core/quality:corpus_styles/Dx/Markers.yml",
         "//core/quality:corpus_vale.ini",
         "//core/quality/configs/qmllint:config.qmllint.ini",
@@ -450,6 +449,8 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/path:dx_path",
+        "//cli/process:dx_process",
         "//tools/bazelrc:dx_preset",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",

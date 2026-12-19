@@ -11,5 +11,5 @@ dependencies = [
 ]
 
 [tool.uv]
-no-build-package = ["grpcio", "grpcio-tools"]
+no-build-package = ["grpcio-tools"]
 override-dependencies = ["grpcio; sys_platform == 'never'"]

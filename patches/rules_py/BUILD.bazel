@@ -2,11 +2,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
-    "bazel_placeholders.patch",
-    "build_toolchains_dep_group.patch",
-    "unmerged_extras.patch",
-    "hub_unknown_dep_group.patch",
-    "no_build_package.patch",
     "pinned_pbs_index.patch",
     "windows_venv_launcher.patch",
 ])

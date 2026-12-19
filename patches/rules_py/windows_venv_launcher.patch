@@ -1,6 +1,5 @@
 Upstream: aspect-build/rules_py#1806
 diff --git a/py/private/interpreter/BUILD.bazel b/py/private/interpreter/BUILD.bazel
-index 9f58cf0b..b2f81285 100644
 --- a/py/private/interpreter/BUILD.bazel
 +++ b/py/private/interpreter/BUILD.bazel
 @@ -115,6 +115,7 @@ bzl_library(
@@ -21,7 +20,6 @@ index 9f58cf0b..b2f81285 100644
 +    srcs = ["windows_venv_hook.bzl"],
 +)
 diff --git a/py/private/interpreter/repository.bzl b/py/private/interpreter/repository.bzl
-index 32a0223f..65da3bf0 100644
 --- a/py/private/interpreter/repository.bzl
 +++ b/py/private/interpreter/repository.bzl
 @@ -2,6 +2,7 @@
@@ -43,7 +41,6 @@ index 32a0223f..65da3bf0 100644
      if "linux" in platform:
          rctx.delete("share/terminfo")
 diff --git a/py/private/interpreter/runtime.bzl b/py/private/interpreter/runtime.bzl
-index 033d3f9a..d3524cf9 100644
 --- a/py/private/interpreter/runtime.bzl
 +++ b/py/private/interpreter/runtime.bzl
 @@ -60,9 +60,6 @@ def _py_runtime_toolchain_impl(ctx):
@@ -69,7 +66,6 @@ index 033d3f9a..d3524cf9 100644
          "_bootstrap_template": attr.label(
 diff --git a/py/private/interpreter/windows_venv_hook.bzl b/py/private/interpreter/windows_venv_hook.bzl
 new file mode 100644
-index 00000000..de2ff7bc
 --- /dev/null
 +++ b/py/private/interpreter/windows_venv_hook.bzl
 @@ -0,0 +1,16 @@
@@ -91,7 +87,6 @@ index 00000000..de2ff7bc
 +    rctx.file(_SITE_PACKAGES + _MODULE + ".pth", "import " + _MODULE + "\n", executable = False)
 diff --git a/py/private/interpreter/windows_venv_hook.py b/py/private/interpreter/windows_venv_hook.py
 new file mode 100644
-index 00000000..27176191
 --- /dev/null
 +++ b/py/private/interpreter/windows_venv_hook.py
 @@ -0,0 +1,13 @@
@@ -109,7 +104,6 @@ index 00000000..27176191
 +    if sys.base_prefix not in site.PREFIXES:
 +        sys.path[:] = [p for p in sys.path if os.path.normcase(p) != _base_site_packages]
 diff --git a/py/private/py_semantics.bzl b/py/private/py_semantics.bzl
-index ffe3ba43..7ff1c81e 100644
 --- a/py/private/py_semantics.bzl
 +++ b/py/private/py_semantics.bzl
 @@ -67,8 +67,6 @@ def _resolve_toolchain(ctx):
@@ -122,7 +116,6 @@ index ffe3ba43..7ff1c81e 100644
  
  semantics = struct(
 diff --git a/py/private/py_venv/BUILD.bazel b/py/private/py_venv/BUILD.bazel
-index 303c6bfc..8cd43110 100644
 --- a/py/private/py_venv/BUILD.bazel
 +++ b/py/private/py_venv/BUILD.bazel
 @@ -49,9 +49,17 @@ bzl_library(
@@ -149,9 +142,9 @@ index 303c6bfc..8cd43110 100644
          ":types",
 +        ":windows_launcher",
          "//py/private:import_dirs_info",
+         "//py/private:lazy_graph",
          "//py/private:py_info",
-         "//py/private:py_library",
-@@ -82,6 +91,7 @@ bzl_library(
+@@ -83,6 +92,7 @@ bzl_library(
          ":py_venv_exec",
          ":types",
          ":venv",
@@ -160,7 +153,6 @@ index 303c6bfc..8cd43110 100644
          "//py/private:lazy_graph",
          "//py/private:py_info_interop",
 diff --git a/py/private/py_venv/py_venv.bzl b/py/private/py_venv/py_venv.bzl
-index ea8ed106..602e8d39 100644
 --- a/py/private/py_venv/py_venv.bzl
 +++ b/py/private/py_venv/py_venv.bzl
 @@ -40,6 +40,7 @@ load("//py/private/type_check:type_check.bzl", "TYPE_CHECK_EXEC_GROUPS", "type_c
@@ -171,7 +163,7 @@ index ea8ed106..602e8d39 100644
  
  def _interpreter_flags(ctx):
      args = _py_semantics.interpreter_flags + ctx.attr.interpreter_options
-@@ -137,6 +138,7 @@ def _assemble_venv_target(ctx, executable, console_scripts):
+@@ -138,6 +139,7 @@ def _assemble_venv_target(ctx, executable, console_scripts):
  
      return VirtualenvInfo(
          bin_python = assembled.bin_python,
@@ -179,7 +171,7 @@ index ea8ed106..602e8d39 100644
          imports = imports_depset,
          pyi_imports = _py_library.make_pyi_imports_depset(
              ctx,
-@@ -403,6 +405,7 @@ _venv_toolchains = [
+@@ -409,6 +411,7 @@ _venv_toolchains = [
      # site_merge action. Optional so venvs keep analyzing in setups
      # that never registered rules_py's exec-tools toolchain.
      config_common.toolchain_type(EXEC_TOOLS_TOOLCHAIN, mandatory = False),
@@ -188,10 +180,9 @@ index ea8ed106..602e8d39 100644
  
  _py_venv = rule(
 diff --git a/py/private/py_venv/py_venv_exec.bzl b/py/private/py_venv/py_venv_exec.bzl
-index ea963dcf..bca45835 100644
 --- a/py/private/py_venv/py_venv_exec.bzl
 +++ b/py/private/py_venv/py_venv_exec.bzl
-@@ -16,6 +16,7 @@ load("//py/private:py_semantics.bzl", _py_semantics = "semantics")
+@@ -17,6 +17,7 @@ load("//py/private:py_semantics.bzl", _py_semantics = "semantics")
  load("//py/private:pyc.bzl", "PRECOMPILE_ATTRS", "PYC_OUTPUT_GROUP", "PycInfo", "data_pyc_of", "precompile_mode", "pyc_of")
  load("//py/private:transitions.bzl", "reset_python_flags_transition", "venv_python_transition")
  load(":types.bzl", "VirtualenvInfo", "venv_root")
@@ -199,7 +190,7 @@ index ea963dcf..bca45835 100644
  
  # Identifiers the launcher always sets to the analysing rule's contextual
  # values. Excluded from `inherited_environment` so that a stray
-@@ -105,7 +106,10 @@ def _py_venv_exec_impl(ctx):
+@@ -106,7 +107,10 @@ def _py_venv_exec_impl(ctx):
      if ctx.target_platform_has_constraint(ctx.attr._windows_constraint[platform_common.ConstraintValueInfo]):
          executable_name += ".exe"
      executable_launcher = ctx.actions.declare_file(executable_name)
@@ -211,7 +202,7 @@ index ea963dcf..bca45835 100644
      for flag in flags:
          embedded_args, transformed_args = launcher.append_embedded_arg(
              arg = flag,
-@@ -117,12 +121,21 @@ def _py_venv_exec_impl(ctx):
+@@ -118,12 +122,21 @@ def _py_venv_exec_impl(ctx):
          embedded_args = embedded_args,
          transformed_args = transformed_args,
      )
@@ -239,7 +230,7 @@ index ea963dcf..bca45835 100644
  
      # Merge runfiles, supporting `py_venv_exec(main)` not being in the `py_venv` runfiles.
      data_sources = [
-@@ -344,7 +357,11 @@ py_venv_exec = rule(
+@@ -349,7 +362,11 @@ py_venv_exec = rule(
      implementation = _py_venv_exec_impl,
      attrs = _attrs,
      executable = True,
@@ -249,10 +240,10 @@ index ea963dcf..bca45835 100644
 +        launcher.template_toolchain_type,
 +        config_common.toolchain_type(VENV_LAUNCHER_TOOLCHAIN, mandatory = False),
 +    ],
-     provides = [DefaultInfo, ImportDirsInfo, PyInfo, PycInfo],
+     provides = [DefaultInfo, ImportDirsInfo, PyInfo, PycInfo] + ([PyLazyClosureInfo] if HAS_DORMANT_DEPS else []),
  )
  
-@@ -353,6 +370,10 @@ py_venv_exec_test = rule(
+@@ -358,6 +375,10 @@ py_venv_exec_test = rule(
      implementation = _py_venv_exec_impl,
      attrs = _attrs | _test_attrs,
      test = True,
@@ -262,10 +253,9 @@ index ea963dcf..bca45835 100644
 +        launcher.template_toolchain_type,
 +        config_common.toolchain_type(VENV_LAUNCHER_TOOLCHAIN, mandatory = False),
 +    ],
-     provides = [DefaultInfo, ImportDirsInfo, PyInfo, PycInfo],
+     provides = [DefaultInfo, ImportDirsInfo, PyInfo, PycInfo] + ([PyLazyClosureInfo] if HAS_DORMANT_DEPS else []),
  )
 diff --git a/py/private/py_venv/toolchains_resolver.bzl b/py/private/py_venv/toolchains_resolver.bzl
-index f41579f4..49e05fc5 100644
 --- a/py/private/py_venv/toolchains_resolver.bzl
 +++ b/py/private/py_venv/toolchains_resolver.bzl
 @@ -58,8 +58,8 @@ def _uses_empty_venv_home(py_toolchain, is_windows):
@@ -278,8 +268,8 @@ index f41579f4..49e05fc5 100644
 +    venv's ``bin/python.exe`` starts:
      https://github.com/python/cpython/blob/v3.14.3/Modules/getpath.py#L448-L449
  
-     CPython 3.11/3.12 runfiles interpreters with build-time venv support
-@@ -105,7 +105,8 @@ def _versioned_python_names(py_toolchain):
+     CPython 3.11+ runfiles interpreters with build-time venv support
+@@ -108,7 +108,8 @@ def _versioned_python_names(py_toolchain):
      """Symlink names under which CPython looks itself up.
  
      ``python3``, ``python3.<MIN>``, and ``python3.<MIN>t`` for
@@ -289,7 +279,7 @@ index f41579f4..49e05fc5 100644
      """
      major = py_toolchain.interpreter_version_info.major
      minor = py_toolchain.interpreter_version_info.minor
-@@ -135,49 +136,6 @@ def _bin_python_target_path(ctx, py_toolchain, package_depth):
+@@ -138,49 +139,6 @@ def _bin_python_target_path(ctx, py_toolchain, package_depth):
          to_rlocation_path(ctx, py_toolchain.python),
      )
  
@@ -339,7 +329,7 @@ index f41579f4..49e05fc5 100644
  def resolve_venv_toolchain(ctx, *, py_toolchain, is_windows, venv_name):
      """Compute toolchain-derived paths and flags for venv assembly.
  
-@@ -191,7 +149,7 @@ def resolve_venv_toolchain(ctx, *, py_toolchain, is_windows, venv_name):
+@@ -194,7 +152,7 @@ def resolve_venv_toolchain(ctx, *, py_toolchain, is_windows, venv_name):
        struct with ``wheel_py_ver``, ``venv_py_ver``, ``escape``,
        ``venv_to_runfiles_escape``, ``site_packages_rel``,
        ``pyvenv_home``, ``versioned_python_names``,
@@ -348,14 +338,13 @@ index f41579f4..49e05fc5 100644
      """
      wheel_py_ver, venv_py_ver = _py_versions(py_toolchain)
      depth = _package_depth(ctx)
-@@ -207,5 +165,4 @@ def resolve_venv_toolchain(ctx, *, py_toolchain, is_windows, venv_name):
+@@ -210,5 +168,4 @@ def resolve_venv_toolchain(ctx, *, py_toolchain, is_windows, venv_name):
          pyvenv_home = _pyvenv_home(ctx, py_toolchain, is_windows, venv_to_runfiles_escape),
          versioned_python_names = _versioned_python_names(py_toolchain),
          bin_python_target_path = _bin_python_target_path(ctx, py_toolchain, depth),
 -        windows_bin_links = _windows_bin_links(py_toolchain) if is_windows else {},
      )
 diff --git a/py/private/py_venv/types.bzl b/py/private/py_venv/types.bzl
-index ae57a26d..30390b34 100644
 --- a/py/private/py_venv/types.bzl
 +++ b/py/private/py_venv/types.bzl
 @@ -20,7 +20,8 @@ the call into a sibling py_venv + a binary that consumes it. The
@@ -366,10 +355,9 @@ index ae57a26d..30390b34 100644
 +        "bin_python": "File — the venv's bin/python: a symlink to the interpreter, or on Windows a launcher for it. Callers needing a launcher target point here.",
 +        "windows_python": "struct or None — on Windows, how launchers start the interpreter in this venv directly, instead of through `bin_python` (see windows_launcher.bzl).",
          "imports": "depset[str] — rlocation-root-relative import paths covered by this venv. Mirrors `PyInfo.imports` of the venv's dep closure.",
-         "pyi_imports": "depset[str] — import roots of `pyi_deps` in the transitive closure, for type checkers only. Surfaced by py_binary as `PyInfo.pyi_imports`.",
+         "pyi_imports": "depset[str] — import roots of `type_deps` in the transitive closure, for type checkers only. Surfaced by py_binary as `PyInfo.pyi_imports`.",
          "runtime_runfiles": "Runfiles — venv, wheels, and data without Python import sources.",
 diff --git a/py/private/py_venv/venv.bzl b/py/private/py_venv/venv.bzl
-index 7caa4404..fe2bd1fc 100644
 --- a/py/private/py_venv/venv.bzl
 +++ b/py/private/py_venv/venv.bzl
 @@ -16,9 +16,9 @@ distutils, etc.) treat it as a real venv:
@@ -385,7 +373,7 @@ index 7caa4404..fe2bd1fc 100644
          activate                                bash/zsh activation script
          <console_script>                        one per wheel-declared entry point
        lib/python<MAJ>.<MIN>/site-packages/      Lib/site-packages/ on Windows
-@@ -39,6 +39,7 @@ Bazel's action cache treats each piece independently (no tree-artifact
+@@ -42,6 +42,7 @@ Bazel's action cache treats each piece independently (no tree-artifact
  load("//py/private/toolchain:types.bzl", "EXEC_TOOLS_TOOLCHAIN")
  load(":toolchains_resolver.bzl", "resolve_venv_toolchain")
  load(":virtuals_resolvers.bzl", "enforce_collision_policy", "resolve_wheel_collisions")
@@ -393,7 +381,7 @@ index 7caa4404..fe2bd1fc 100644
  
  # `site.addsitedir(dir)` called without `known_paths` builds that set from
  # scratch via `site._init_pathinfo()`, which stats every entry already on
-@@ -232,8 +233,10 @@ def assemble_venv(
+@@ -267,8 +268,10 @@ def assemble_venv(
  
      Returns:
        struct with:
@@ -406,7 +394,7 @@ index 7caa4404..fe2bd1fc 100644
          declared_outputs: list[File] — every declared output, ready for runfiles
              / DefaultInfo aggregation, except `activate` and `console_scripts`.
          activate: File or None — `bin/activate`.
-@@ -553,26 +556,24 @@ def assemble_venv(
+@@ -624,26 +627,24 @@ def assemble_venv(
      # absolute target bakes in the build-host execroot path that does not
      # exist inside an OCI container, leaving a dangling symlink. The
      # target path itself is computed by resolve_venv_toolchain.
@@ -442,7 +430,7 @@ index 7caa4404..fe2bd1fc 100644
              )
              declared.append(sym)
      else:
-@@ -626,6 +627,7 @@ def assemble_venv(
+@@ -697,6 +698,7 @@ def assemble_venv(
  
      return struct(
          bin_python = bin_python,
@@ -452,7 +440,6 @@ index 7caa4404..fe2bd1fc 100644
          console_scripts = console_scripts,
 diff --git a/py/private/py_venv/windows_launcher.bzl b/py/private/py_venv/windows_launcher.bzl
 new file mode 100644
-index 00000000..640fcedb
 --- /dev/null
 +++ b/py/private/py_venv/windows_launcher.bzl
 @@ -0,0 +1,30 @@

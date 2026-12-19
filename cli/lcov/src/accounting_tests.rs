@@ -1040,6 +1040,68 @@ fn merges_hits_of_report_paths_that_share_one_key() {
     assert_eq!((cell.covered_lines, cell.eligible_lines), (1, 2));
 }
 
+fn absent_modules(cell: &str, files: &[(&str, &str)]) -> Vec<String> {
+    let mut rows = format!("v2 cell {cell}\n");
+    let mut report = String::new();
+    for &(path, source) in files {
+        writeln!(rows, "prod source {path}").unwrap();
+        if source.contains("mod ") {
+            report.push_str(&lcov(path, &[(1, 1)]));
+        }
+    }
+    account(&[manifest(&rows)], &[report], &|_| true, &sources(files)).absent
+}
+
+#[test]
+fn a_module_file_declared_for_another_platform_is_not_absent() {
+    let code = "fn run() {}\n";
+    for (parent, source, module) in [
+        ("a/lib.rs", "#[cfg(windows)]\npub mod nt;\n", "a/nt.rs"),
+        ("a/lib.rs", "#[cfg(windows)]\nmod nt;\n", "a/nt/mod.rs"),
+        ("a/b.rs", "#[cfg(windows)]\nmod nt;\n", "a/b/nt.rs"),
+        ("lib.rs", "#![cfg(windows)]\nmod nt;\n", "nt.rs"),
+        (
+            "a/b.rs",
+            "#[cfg(unix)]\n#[path = \"unix.rs\"]\nmod tree;\n#[cfg(windows)]\n#[path = \"../c/nt.rs\"]\nmod tree;\n",
+            "c/nt.rs",
+        ),
+    ] {
+        let files = [(parent, source), (module, code)];
+        assert_eq!(
+            absent_modules("linux_x86_64", &files),
+            Vec::<String>::new(),
+            "{source}"
+        );
+        assert_eq!(
+            absent_modules("windows_x86_64", &files),
+            [module],
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn a_module_file_declared_for_this_platform_too_is_absent() {
+    let windows = "#[cfg(windows)]\nmod nt;\n";
+    let code = ("a/nt.rs", "fn run() {}\n");
+    for files in [
+        vec![("a/lib.rs", "mod nt;\n"), code],
+        vec![
+            ("a/lib.rs", windows),
+            ("b/lib.rs", "#[path = \"../a/nt.rs\"]\nmod nt;\n"),
+            code,
+        ],
+        vec![("a/lib.rs", "#[cfg(windows)]\nuse b::c;\nmod nt;\n"), code],
+        vec![("a/lib.rs", "#[cfg(feature = \"x\")]\nmod nt;\n"), code],
+    ] {
+        assert_eq!(
+            absent_modules("linux_x86_64", &files),
+            ["a/nt.rs"],
+            "{files:?}"
+        );
+    }
+}
+
 #[test]
 fn orphan_candidates_accept_ignored_prefixes_with_slashes() {
     let tracked = strings(&["vendor/x.rs", "vendored/x.rs", "a.rs"]);

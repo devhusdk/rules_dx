@@ -170,7 +170,7 @@ fn end_line(token: &TokenTree) -> u32 {
     u32::try_from(token.span().end().line).unwrap_or(u32::MAX)
 }
 
-fn is_attribute(token: &TokenTree) -> bool {
+pub(crate) fn is_attribute(token: &TokenTree) -> bool {
     matches!(token, TokenTree::Group(group) if group.delimiter() == Delimiter::Bracket)
 }
 

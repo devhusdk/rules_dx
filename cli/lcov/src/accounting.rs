@@ -6,9 +6,11 @@ use crate::functions::may_have_functions;
 use crate::lang::{LineComment, has_suffix, line_comment_syntax};
 use crate::parse::merge_documents;
 use crate::rust_cfg::compiled_out;
+use crate::rust_modules::other_platform_modules;
 use crate::{FileHits, Ignores, LcovError, find_ignores, is_covered_language, is_ignored};
 use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::cell::LazyCell;
 use dx_error::DxError;
 
 use dx_path::state::DX_DIR;
@@ -447,12 +449,20 @@ pub fn account(
         }
     };
     let reported = reported_hits(report, &owned, &mut result.errors);
+    let cell = result.cell.clone();
+    let elsewhere = LazyCell::new(|| {
+        let paths = owned.values().map(|entry| entry.0.as_str()).collect();
+        other_platform_modules(&cell, &paths, load_source)
+    });
     for (key, entry) in &owned {
         let (path, test) = (entry.0.as_str(), entry.1);
         let disposition = if test || is_declaration_stub(path) {
             Disposition::Support
         } else if !is_covered_language(path) {
             Disposition::Unsupported
+        } else if !reported.contains_key(key) && has_suffix(path, ".rs") && elsewhere.contains(path)
+        {
+            Disposition::Support
         } else if let Some(hits) = reported.get(key) {
             if hits.lines.is_empty() {
                 Disposition::Support

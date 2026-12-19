@@ -97,14 +97,26 @@ fn a_relative_target_is_a_path_in_the_tree() {
             ),
             entry("_main/.store/tool.mjs", &tool),
             "_main/tool.mjs .store/tool.mjs\n".to_owned(),
+            "_main/bin/inner.mjs ../node_modules/dep/inner.mjs\n".to_owned(),
+            "_main/bin/first.mjs second.mjs\n".to_owned(),
+            "_main/bin/second.mjs ../tool.mjs\n".to_owned(),
+            "first.mjs _main/bin/first.mjs\n".to_owned(),
+            "second.mjs first.mjs\n".to_owned(),
         ],
     );
     let run = launch(
         root,
         &manifest,
-        &["_main/node_modules/dep/inner.mjs", "_main/tool.mjs"],
+        &[
+            "_main/node_modules/dep/inner.mjs",
+            "_main/tool.mjs",
+            "_main/bin/inner.mjs",
+            "_main/bin/first.mjs",
+            "_main/bin/second.mjs",
+            "second.mjs",
+        ],
     );
-    assert_eq!(run.contents, "inner\ntool\n");
+    assert_eq!(run.contents, "inner\ntool\ninner\ntool\ntool\ntool\n");
     scratch.close().expect("cleanup");
 }
 

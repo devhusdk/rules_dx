@@ -1,0 +1,109 @@
+Upstream: none (not posted: lets more than three .NET fuzz tests run at once on an Intel Mac, whose shared memory is 4 MiB in total)
+--- a/libfuzzer-dotnet.cc
++++ b/libfuzzer-dotnet.cc
+@@ -5,6 +5,9 @@
+ #include "stdlib.h"
+ #include "string.h"
+ #include "unistd.h"
++#include <algorithm>
++#include <filesystem>
++#include <system_error>
+ #include <sys/shm.h>
+ 
+ #define _STR(x) #x
+@@ -12,6 +15,7 @@
+ 
+ #define MAP_SIZE (1 << 16)
+ #define DATA_SIZE (1 << 20)
++#define DEFAULT_DATA_SIZE (1 << 12)
+ 
+ #define CTL_FD 198
+ #define ST_FD 199
+@@ -39,6 +43,7 @@
+ static int ctl_fd;
+ static int st_fd;
+ static int shm_id;
++static size_t data_size = DATA_SIZE;
+ static uint8_t *trace_bits;
+ static pid_t child_pid;
+ 
+@@ -93,6 +98,56 @@
+     }
+ }
+ 
++// Find the largest input libFuzzer can send: the largest file on the command line, its
++// default of 4096 bytes or -max_len, whichever is larger, up to 1 MiB. Two flags name
++// files only in another file, so they get 1 MiB. A host limits the shared memory of all
++// processes together, to 4 MiB on an Intel Mac, where four fuzzers with 1 MiB each do
++// not fit.
++static size_t largest_input(int argc, char **argv)
++{
++    namespace fs = std::filesystem;
++
++    uintmax_t largest = DEFAULT_DATA_SIZE;
++
++    for (int i = 1; i < argc; ++i)
++    {
++        if (read_flag_value(argv[i], "-seed_inputs") || read_flag_value(argv[i], "-merge_inner"))
++        {
++            return DATA_SIZE;
++        }
++
++        if (const char *max_len = read_flag_value(argv[i], "-max_len"))
++        {
++            largest = std::max<uintmax_t>(largest, strtoull(max_len, NULL, 10));
++        }
++
++        if (argv[i][0] == '-')
++        {
++            continue;
++        }
++
++        std::error_code error;
++
++        if (!fs::is_directory(argv[i], error))
++        {
++            uintmax_t size = fs::file_size(argv[i], error);
++            largest = std::max(largest, error ? 0 : size);
++            continue;
++        }
++
++        fs::recursive_directory_iterator entry(argv[i], error);
++
++        for (; !error && entry != fs::recursive_directory_iterator(); entry.increment(error))
++        {
++            std::error_code unreadable;
++            uintmax_t size = entry->file_size(unreadable);
++            largest = std::max(largest, unreadable ? 0 : size);
++        }
++    }
++
++    return std::min<uintmax_t>(largest, DATA_SIZE);
++}
++
+ // Start the .NET child process and initialize two pipes and one shared
+ // memory segment for the communication between the parent and the child.
+ extern "C" int LLVMFuzzerInitialize(int *argc, char ***argv)
+@@ -112,7 +167,8 @@
+         die_sys("pipe() failed");
+     }
+ 
+-    shm_id = shmget(IPC_PRIVATE, MAP_SIZE + DATA_SIZE, IPC_CREAT | IPC_EXCL | 0600);
++    data_size = largest_input(*argc, *argv);
++    shm_id = shmget(IPC_PRIVATE, MAP_SIZE + data_size, IPC_CREAT | IPC_EXCL | 0600);
+ 
+     if (shm_id < 0)
+     {
+@@ -215,9 +271,10 @@
+ // the status of the executed operation.
+ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+ {
+-    if (size > DATA_SIZE)
++    if (size > data_size)
+     {
+-        die("Size of the input data must not exceed 1 MiB.");
++        printf("input of %zu bytes exceeds the limit of %zu bytes\n", size, data_size);
++        exit(1);
+     }
+ 
+     memset(trace_bits, 0, MAP_SIZE);

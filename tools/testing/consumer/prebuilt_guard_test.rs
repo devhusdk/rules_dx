@@ -111,7 +111,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         }
     })
     .unwrap_or_else(|error| panic!("{error}"));
-    let mut problems = problems(&found, &list.labels_for(&langs));
+    let mut problems = problems(&found, &list.labels_for(&langs, &key));
     problems.extend(stale_repos(&rule_set_repos, &matched_repos));
     problems.extend(missing_target_repos(&run.stdout, &target_roots));
     problems.extend(upstream_rust_repos(&run.stdout));

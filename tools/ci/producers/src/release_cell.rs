@@ -72,21 +72,14 @@ const PURE: &str = "--@rules_go//go/config:pure";
 const QUERY_TIMEOUT: Duration = Duration::from_mins(30);
 const RELEASE: &str = "//deploy/private/release";
 const TOOL_TIMEOUT: Duration = Duration::from_mins(5);
-const WINDOWS_ARM64_LIBRARIES: [Tool; 2] = [
-    Tool {
-        label: "@jvm_tree_sitter//:tree-sitter.dll",
-        licenses: &["@jvm_tree_sitter//:LICENSE"],
-        name: "tree-sitter",
-    },
-    Tool {
-        label: "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll",
-        licenses: &[
-            "@jvm_tree_sitter_pkl//:LICENSE.txt",
-            "@jvm_tree_sitter_pkl//:NOTICE.txt",
-        ],
-        name: "tree-sitter-pkl",
-    },
-];
+const MACOS_X86_64_LIBRARIES: [Tool; 2] = tree_sitter(
+    "@jvm_tree_sitter//:libtree-sitter.dylib",
+    "@jvm_tree_sitter_pkl//:libtree-sitter-pkl.dylib",
+);
+const WINDOWS_ARM64_LIBRARIES: [Tool; 2] = tree_sitter(
+    "@jvm_tree_sitter//:tree-sitter.dll",
+    "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll",
+);
 const WINDOWS_TOOLS: [Tool; 1] = [Tool {
     label: "//rust/private/tools/msvc_paths:msvc_link",
     licenses: &[],
@@ -321,8 +314,27 @@ fn cell_tools(cell: &str) -> Vec<&'static Tool> {
     NATIVE_TOOLS.iter().chain(windows).collect()
 }
 
+const fn tree_sitter(runtime: &'static str, pkl: &'static str) -> [Tool; 2] {
+    [
+        Tool {
+            label: runtime,
+            licenses: &["@jvm_tree_sitter//:LICENSE"],
+            name: "tree-sitter",
+        },
+        Tool {
+            label: pkl,
+            licenses: &[
+                "@jvm_tree_sitter_pkl//:LICENSE.txt",
+                "@jvm_tree_sitter_pkl//:NOTICE.txt",
+            ],
+            name: "tree-sitter-pkl",
+        },
+    ]
+}
+
 fn libraries(cell: &str) -> &'static [Tool] {
     match cell {
+        "dx-macos-x86_64" => &MACOS_X86_64_LIBRARIES,
         "dx-windows-arm64" => &WINDOWS_ARM64_LIBRARIES,
         "dx-linux-x86_64" => &LINUX_X86_64_LIBRARIES,
         "dx-linux-arm64" | "dx-macos-arm64" => &PCOV,
@@ -726,11 +738,14 @@ mod tests {
     }
 
     #[test]
-    fn windows_arm64_ships_tree_sitter_and_unix_cells_ship_pcov_and_julia() {
-        assert_eq!(
-            names(libraries("dx-windows-arm64")),
-            ["tree-sitter", "tree-sitter-pkl"]
-        );
+    fn libraries_ship_where_a_consumer_needs_them() {
+        for cell in ["dx-macos-x86_64", "dx-windows-arm64"] {
+            assert_eq!(
+                names(libraries(cell)),
+                ["tree-sitter", "tree-sitter-pkl"],
+                "{cell}"
+            );
+        }
         assert!(libraries("dx-windows-x86_64").is_empty());
         assert_eq!(
             names(libraries("dx-linux-x86_64")),
@@ -751,7 +766,12 @@ mod tests {
             names(library_licenses("dx-linux-x86_64")),
             ["pcov", "julia-internal"]
         );
-        for cell in ["dx-linux-arm64", "dx-macos-arm64", "dx-windows-x86_64"] {
+        for cell in [
+            "dx-linux-arm64",
+            "dx-macos-arm64",
+            "dx-macos-x86_64",
+            "dx-windows-x86_64",
+        ] {
             assert!(library_licenses(cell).is_empty(), "{cell}");
         }
     }

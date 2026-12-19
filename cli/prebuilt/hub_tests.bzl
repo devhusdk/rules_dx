@@ -93,6 +93,7 @@ def _checks():
     tree_sitter = plan_native_tools("1.2.3", {"tree_sitter": {"windows_arm64": _HASH}}, URL_TEMPLATE, {})
     tree_sitter_build = with_native_tools(alias_build(SOURCE_LABEL), tree_sitter, consumer = True)
     tree_sitter_windows_arm = tree_sitter["tree_sitter"][0]
+    tree_sitter_mac_build = with_native_tools(alias_build(SOURCE_LABEL), plan_native_tools("1.2.3", {"tree_sitter_dylib": {"macos_x86_64": _HASH}}, URL_TEMPLATE, {}), consumer = True)
     pcov = plan_native_tools("1.2.3", {"pcov": {"linux_x86_64": _HASH, "macos_arm64": _HASH}}, URL_TEMPLATE, {})
     pcov_build = with_native_tools(alias_build(SOURCE_LABEL), pcov, consumer = True)
     pcov_linux = [a for a in pcov["pcov"] if a.key == "linux_x86_64"][0]
@@ -113,6 +114,8 @@ def _checks():
     python_mirror = [a for tool, assets in sorted(plan_python_tools("1.2.3", {}, URL_TEMPLATE, python_root.overrides).items()) for a in assets if a.repo]
     return [
         expect_contains("the registry lists tree-sitter for fill_pins", registry_lines(), "tree_sitter windows_arm64 dx-tree-sitter-windows-arm64.dll"),
+        expect_contains("the registry lists the Intel Mac tree-sitter", registry_lines(), "tree_sitter_dylib macos_x86_64 dx-tree-sitter-macos-x86_64.so"),
+        expect_contains("a pinned Intel Mac tree-sitter keeps the loaded file name", tree_sitter_mac_build, '":native_macos_x86_64": "@dx_tree_sitter_dylib_prebuilt_macos_x86_64//file:libtree-sitter.dylib",'),
         expect_contains("a pinned tree-sitter selects the downloaded file", tree_sitter_build, '":native_windows_aarch64": "@dx_tree_sitter_prebuilt_windows_aarch64//file:tree-sitter.dll",'),
         expect_false("a library gets no native_binary", "tree_sitter_windows_aarch64" in tree_sitter_build),
         expect_false("a library-only hub loads no native_binary", "native_binary" in tree_sitter_build),

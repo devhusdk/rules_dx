@@ -1229,6 +1229,7 @@ dx_pins.archive(
         "//patches/libfuzzer_dotnet:macos_section.patch",
         "//patches/libfuzzer_dotnet:snprintf.patch",
         "//patches/libfuzzer_dotnet:remove_shm_after_handshake.patch",
+        "//patches/libfuzzer_dotnet:segment_size.patch",
     ],
     pins = "//dotnet:pins.json",
     required = ["libfuzzer-dotnet.cc"],

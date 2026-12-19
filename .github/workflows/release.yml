@@ -159,7 +159,7 @@ jobs:
               ;;
             esac
           done
-          for tool_asset in dx-tree-sitter-windows-arm64.dll dx-tree-sitter-pkl-windows-arm64.dll dx-tree-sitter-LICENSE dx-tree-sitter-pkl-LICENSE; do
+          for tool_asset in dx-tree-sitter-windows-arm64.dll dx-tree-sitter-pkl-windows-arm64.dll dx-tree-sitter-macos-x86_64.so dx-tree-sitter-pkl-macos-x86_64.so dx-tree-sitter-LICENSE dx-tree-sitter-pkl-LICENSE; do
             test -s "out/$tool_asset" || { echo "want a non-empty out/$tool_asset" >&2; exit 1; }
             printf '%s  %s\n' "$(sha256sum "out/$tool_asset" | cut -d' ' -f1)" "$tool_asset" >> sums.tmp
             files="$files $tool_asset"

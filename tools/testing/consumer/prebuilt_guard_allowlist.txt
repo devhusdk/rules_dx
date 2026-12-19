@@ -1,9 +1,9 @@
 # What the //tools/testing/consumer prebuilt_guard_consumer_test lets a consumer compile.
-# `label <canonical label> [<lang>...]  # reason`: a rules_dx binary the consumer may build;
-# with languages, only a consumer of one of those languages.
+# `label <canonical label> [<lang>...] [!<host>...]  # reason`: a rules_dx binary the consumer may
+# build; with languages, only a consumer of one of those languages; not on a `!` host.
 # `repo rules_dx++dx_pins+rules_<name> <lang>...  # reason`: an upstream rule set whose binaries
 # a consumer of one of those languages may build.
 label @@rules_dx+//lua/private/runtime:launcher lua  # C++; links liblua, which a Lua consumer already builds from the BCR lua module
 repo rules_dx++dx_pins+rules_scala scala  # upstream rules_scala workers (scalac, scalac_bootstrap, exe)
-label @@rules_dx+//cli/launcher:exec_launcher cc  # qt_launcher serves the release-pinned launcher; a tree without release pins builds it, for qmllint
-label @@rules_dx+//cli/launcher:exec_launcher_upstream cc  # the Rust binary under exec_launcher
+label @@rules_dx+//cli/launcher:exec_launcher cc !macos_x86_64  # qt_launcher serves the release-pinned launcher; a tree without release pins builds it, for qmllint; Qt has no Intel Mac tools
+label @@rules_dx+//cli/launcher:exec_launcher_upstream cc !macos_x86_64  # the Rust binary under exec_launcher

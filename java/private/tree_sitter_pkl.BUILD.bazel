@@ -2,6 +2,11 @@
 
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 
+_SRCS = [
+    "src/parser.c",
+    "src/scanner.c",
+] + glob(["src/tree_sitter/*.h"])
+
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
@@ -11,11 +16,16 @@ exports_files([
 
 cc_binary(
     name = "tree-sitter-pkl.dll",
-    srcs = [
-        "src/parser.c",
-        "src/scanner.c",
-    ] + glob(["src/tree_sitter/*.h"]),
+    srcs = _SRCS,
     includes = ["src"],
     linkshared = True,
     target_compatible_with = ["@platforms//os:windows"],
+)
+
+cc_binary(
+    name = "libtree-sitter-pkl.dylib",
+    srcs = _SRCS,
+    includes = ["src"],
+    linkshared = True,
+    target_compatible_with = ["@platforms//os:macos"],
 )

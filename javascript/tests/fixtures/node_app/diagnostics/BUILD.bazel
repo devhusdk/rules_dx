@@ -1,12 +1,15 @@
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:test_macros.bzl", "dx_diagnostics_test", "dx_format_test")
 
 package(default_visibility = ["//javascript/tests/fixtures/node_app:__subpackages__"])
 
-config_setting(
-    name = "linux_arm64",
-    constraint_values = platform_constraints("linux_arm64"),
+platform_settings(
+    name = "platform_settings",
+    names = [
+        "linux_arm64",
+        "macos_x86_64",
+    ],
 )
 
 alias(
@@ -14,6 +17,7 @@ alias(
     testonly = True,
     actual = select({
         ":linux_arm64": "@dx_biome_linux_arm64//:tool",
+        ":macos_x86_64": "@dx_biome_macos_x86_64//:tool",
         "@platforms//os:macos": "@dx_biome_macos_arm64//:tool",
         "@platforms//os:windows": "@dx_biome_windows_x86_64//:tool",
         "//conditions:default": "@dx_biome_linux_x86_64//:tool",

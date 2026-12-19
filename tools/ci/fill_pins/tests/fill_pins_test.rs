@@ -6,8 +6,10 @@ mod tests {
     use core::cell::RefCell;
     use core::fmt::Write as _;
     use dx_test_scratch::tempdir;
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::path::Path;
+    use std::process::{Command, Output};
 
     const REPO: &str = "devhusdk/rules_dx";
     const PINS: &str = "\"\"\"Pins.\"\"\"\n\nSCHEMA = 1\n\nDX_VERSION = \"1.2.3\"\n\nURL_TEMPLATE = \"https://github.com/devhusdk/rules_dx/releases/download/v{version}/{asset}\"\n\nPINS = {}\n";
@@ -201,6 +203,13 @@ mod tests {
                 "two {name} entries share an asset"
             );
         }
+        let indexed = archives();
+        let platforms: BTreeSet<&str> = indexed.iter().map(|entry| entry.key.as_str()).collect();
+        assert_eq!(
+            platforms.len(),
+            indexed.len(),
+            "two archives name one platform of the index"
+        );
     }
 
     #[test]
@@ -430,6 +439,161 @@ mod tests {
         let old = PINS.replace("SCHEMA = 1\n", "");
         let schema_error = fill_pins::fill_from_manifests("v1.2.3", &all, &old, REPO).unwrap_err();
         assert_eq!(schema_error, "pins.bzl is not SCHEMA = 1");
+        for broken in [
+            PINS.replace("URL_TEMPLATE = \"", "URL_TEMPLATE = "),
+            PINS.replace("URL_TEMPLATE", "TEMPLATE"),
+        ] {
+            let url_error =
+                fill_pins::fill_from_manifests("v1.2.3", &all, &broken, REPO).unwrap_err();
+            assert_eq!(url_error, "pins.bzl has no URL_TEMPLATE");
+        }
+    }
+
+    #[test]
+    fn a_registry_line_names_a_tool_a_platform_and_an_asset() {
+        let error = fill_pins::parse_registry("dx linux_x86_64\n").unwrap_err();
+        assert_eq!(error, "registry: bad line \"dx linux_x86_64\"");
+    }
+
+    fn run_bin(dir: &Path, gh_exit: i32, args: &[&str]) -> (Output, String) {
+        let bin = tempdir("fill_pins_gh");
+        let gh = dx_testing::sidecar_named(bin.path(), "gh", "", "gh refused\n", gh_exit);
+        let output = Command::new(dx_testing::env_file("DX_FILL_PINS_BIN"))
+            .args(args)
+            .current_dir(dir)
+            .env("PATH", dx_testing::path_prepended([bin.path()]))
+            .run_output()
+            .expect("run fill_pins_bin");
+        let asked = fs::read_to_string(gh.with_extension("args")).unwrap_or_default();
+        (output, asked)
+    }
+
+    fn write_pins(dir: &Path, pins: &fill_pins::Pinned) {
+        fs::write(dir.join("pins.bzl"), &pins.pins_bzl).unwrap();
+        fs::write(dir.join("runtimes.json"), &pins.runtimes).unwrap();
+    }
+
+    fn read_pins(dir: &Path) -> fill_pins::Pinned {
+        fill_pins::Pinned {
+            pins_bzl: dx_testing::read(&dir.join("pins.bzl")),
+            runtimes: dx_testing::read(&dir.join("runtimes.json")),
+        }
+    }
+
+    const PIN_FILES: [&str; 5] = [
+        "v1.2.3",
+        "--pins",
+        "pins.bzl",
+        "--runtimes",
+        "runtimes.json",
+    ];
+
+    #[test]
+    fn the_binary_refuses_a_bad_command_line() {
+        let dir = tempdir("fill_pins_usage");
+        for (args, says) in [
+            (&[][..], "usage: fill_pins_bin <tag>"),
+            (&["v1.2.3", "--repo"], "--repo needs a value"),
+            (&["v1.2.3", "--bogus", "x"], "unknown flag --bogus"),
+            (&["v1.2.3", "--filled"], "--filled only works with --check"),
+            (
+                &["v1.2.3", "--check", "--manifest", "m"],
+                "--manifest cannot be combined with --check or --dir",
+            ),
+        ] {
+            let (output, _) = run_bin(dir.path(), 0, args);
+            dx_testing::assert_exit_code(&output, 1);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(stderr.starts_with(&format!("dx-ci: {says}")), "{stderr}");
+        }
+    }
+
+    #[test]
+    fn the_binary_works_in_the_directory_bazel_run_started_in() {
+        let dir = tempdir("fill_pins_cwd");
+        write_pins(dir.path(), &empty());
+        for (cwd, code, says) in [
+            (dir.path().to_path_buf(), 0, "match v1.2.3"),
+            (dir.path().join("absent"), 1, "cannot enter"),
+        ] {
+            let output = Command::new(dx_testing::env_file("DX_FILL_PINS_BIN"))
+                .args(PIN_FILES)
+                .arg("--check")
+                .env("BUILD_WORKING_DIRECTORY", cwd)
+                .run_output()
+                .expect("run fill_pins_bin");
+            dx_testing::assert_exit_code(&output, code);
+            let said = [output.stdout, output.stderr].concat();
+            let said = String::from_utf8_lossy(&said);
+            assert!(said.contains(says), "{said}");
+        }
+    }
+
+    #[test]
+    fn the_binary_fills_both_files_from_named_manifests_without_gh() {
+        let dir = release_dir(&manifest(), false);
+        write_pins(dir.path(), &empty());
+        let mut args = PIN_FILES.to_vec();
+        for name in fill_pins::MANIFESTS {
+            args.extend(["--manifest", name]);
+        }
+        let (output, asked) = run_bin(dir.path(), 1, &args);
+        dx_testing::assert_success(&output);
+        assert_eq!(read_pins(dir.path()), pinned());
+        assert_eq!(asked, "");
+    }
+
+    #[test]
+    fn the_binary_fills_and_checks_only_attested_manifests() {
+        let dir = release_dir(&manifest(), true);
+        let mut fill = PIN_FILES.to_vec();
+        fill.extend(["--repo", REPO, "--dir", "."]);
+        write_pins(dir.path(), &empty());
+        let (refused, _) = run_bin(dir.path(), 1, &fill);
+        dx_testing::assert_exit_code(&refused, 1);
+        assert!(String::from_utf8_lossy(&refused.stderr).contains("gh refused"));
+        assert_eq!(read_pins(dir.path()), empty());
+        let (filled, asked) = run_bin(dir.path(), 0, &fill);
+        dx_testing::assert_success(&filled);
+        assert_eq!(read_pins(dir.path()), pinned());
+        assert!(asked.starts_with("attestation\nverify\n"), "{asked}");
+        assert!(
+            asked.contains("--cert-identity\nhttps://github.com/devhusdk/rules_dx/.github/workflows/release.yml@refs/tags/v1.2.3\n"),
+            "{asked}"
+        );
+        fill.extend(["--check", "--filled"]);
+        let (checked, _) = run_bin(dir.path(), 0, &fill);
+        dx_testing::assert_success(&checked);
+        assert_eq!(
+            String::from_utf8_lossy(&checked.stdout),
+            "dx-ci: pins.bzl and runtimes.json match v1.2.3\n"
+        );
+    }
+
+    #[test]
+    fn the_binary_downloads_the_release_and_refuses_an_incomplete_one() {
+        let dir = tempdir("fill_pins_download");
+        write_pins(dir.path(), &pinned());
+        let mut args = PIN_FILES.to_vec();
+        args.push("--check");
+        let (output, asked) = run_bin(dir.path(), 0, &args);
+        dx_testing::assert_exit_code(&output, 1);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("dx-sha256sums.txt is missing"), "{stderr}");
+        let words: Vec<&str> = asked.lines().collect();
+        assert_eq!(
+            words.get(..5),
+            Some(&["release", "download", "v1.2.3", "--repo", REPO][..])
+        );
+        let patterns: Vec<&str> = words
+            .iter()
+            .zip(words.iter().skip(1))
+            .filter(|&(flag, _)| *flag == "--pattern")
+            .map(|(_, pattern)| *pattern)
+            .collect();
+        let mut wanted = fill_pins::MANIFESTS.to_vec();
+        wanted.push(fill_pins::BUNDLE);
+        assert_eq!(patterns, wanted);
     }
 
     #[test]

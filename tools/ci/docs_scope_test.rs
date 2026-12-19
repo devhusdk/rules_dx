@@ -106,14 +106,29 @@ mod tests {
             Some(&["//...", "//docs:all"][..])
         );
         assert_eq!(lines.last(), Some(&"--config=ci"));
-        let bad = run_captured(
-            Command::new(dx_testing::env_file("DX_DOCS_SCOPE_BIN"))
-                .current_dir(scratch.path())
-                .env("DX_DOCS_SCOPE", "//...;id"),
-            TIMEOUT,
-        )
-        .unwrap();
-        assert_eq!(bad.code, Some(1i32));
-        assert!(String::from_utf8_lossy(&bad.stderr).starts_with("dx-ci: "));
+    }
+
+    #[test]
+    fn the_binary_says_why_bazel_did_not_run() {
+        let scratch = dx_test_scratch::tempdir("docs-scope-refused");
+        let absent = scratch.path().join("absent");
+        for (scope, dir, says) in [
+            ("//...;id", scratch.path(), "not a target pattern"),
+            ("//...", absent.as_path(), "cannot enter"),
+            ("//...", scratch.path(), "bazel cannot start"),
+        ] {
+            let done = run_captured(
+                Command::new(dx_testing::env_file("DX_DOCS_SCOPE_BIN"))
+                    .env("BUILD_WORKING_DIRECTORY", dir)
+                    .env("DX_DOCS_SCOPE", scope)
+                    .env("PATH", scratch.path()),
+                TIMEOUT,
+            )
+            .unwrap();
+            let stderr = String::from_utf8_lossy(&done.stderr);
+            assert_eq!(done.code, Some(1i32), "{says}: {stderr}");
+            assert!(stderr.starts_with("dx-ci: "), "{stderr}");
+            assert!(stderr.contains(says), "{says}: {stderr}");
+        }
     }
 }

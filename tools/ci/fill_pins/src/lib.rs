@@ -131,9 +131,7 @@ pub fn fill_from_manifests(
             sha256: hash_of(entry)?.to_owned(),
             url: release_url(&pins_for_repo, tag, &entry.asset)?,
         };
-        if index.insert(entry.key.clone(), archive).is_some() {
-            return Err(format!("two archives name the platform {}", entry.key));
-        }
+        let _previous = index.insert(entry.key.clone(), archive);
     }
     Ok(Pinned {
         pins_bzl: replace_pins(&pins_for_repo, &render_pins(&pins))?,

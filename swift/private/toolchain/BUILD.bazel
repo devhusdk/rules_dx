@@ -70,13 +70,35 @@ cc_library(
     }),
 )
 
+alias(
+    name = "linux_profile_archive",
+    actual = select({
+        "//swift/private/platforms:is_linux_aarch64": "@dx_swift_linux_aarch64//:usr/lib/clang/21/lib/linux/libclang_rt.profile-aarch64.a",
+        "//swift/private/platforms:is_linux_x86_64": "@dx_swift_linux_x86_64//:usr/lib/clang/21/lib/linux/libclang_rt.profile-x86_64.a",
+    }),
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Why: the profile runtime sets an environment variable when it starts, which moves environ off the stack. Swift finds argv next to environ and reads no arguments after that, so its standard library has to link, and so start, first.
+cc_library(
+    name = "linux_profile_runtime",
+    additional_linker_inputs = [":linux_profile_archive"],
+    linkopts = [
+        "-lswiftCore",
+        "$(execpath :linux_profile_archive)",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 cc_library(
     name = "profile_runtime",
     srcs = select({
-        "//swift/private/platforms:is_linux_aarch64": ["@dx_swift_linux_aarch64//:usr/lib/clang/21/lib/linux/libclang_rt.profile-aarch64.a"],
-        "//swift/private/platforms:is_linux_x86_64": ["@dx_swift_linux_x86_64//:usr/lib/clang/21/lib/linux/libclang_rt.profile-x86_64.a"],
         "//swift/private/platforms:is_windows_aarch64": ["@dx_swift_windows_aarch64//:usr/lib/clang/21/lib/aarch64-unknown-windows-msvc/clang_rt.profile.lib"],
         "//swift/private/platforms:is_windows_x86_64": ["@dx_swift_windows_x86_64//:usr/lib/clang/21/lib/x86_64-unknown-windows-msvc/clang_rt.profile.lib"],
+        "//conditions:default": [],
+    }),
+    deps = select({
+        "@platforms//os:linux": [":linux_profile_runtime"],
         "//conditions:default": [],
     }),
     alwayslink = True,

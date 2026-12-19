@@ -12,3 +12,10 @@ statics_are_private_to_each_nif_test() ->
     ?assertEqual(A1 + 1, A2),
     {1, 64, B1} = dx_cpp_b:probe(),
     ?assert(B1 >= 1).
+
+a_port_program_without_a_build_id_keeps_its_profile_name_test() ->
+    {1, 64, _} = dx_cpp_a:probe(),
+    Dir = os:getenv("TEST_TMPDIR"),
+    Port = open_port({spawn_executable, os:getenv("DX_CPP_PORT")}, [exit_status, {cd, Dir}]),
+    ?assertEqual(0, receive {Port, {exit_status, Status}} -> Status end),
+    ?assertEqual([], filelib:wildcard("*.profraw", Dir)).

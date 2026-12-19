@@ -8,7 +8,7 @@ load("//core:cells.bzl", "cells_compatible_with")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_os", "on_windows", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -271,12 +271,15 @@ def nif_priv_path(name, windows = False):
 
 def nif_linkopts(version_script):
     """Returns the select of link options a NIF shared library needs."""
-    return on_os(
-        [],
-        macos = ["-Wl,-undefined,dynamic_lookup", "-Wl,-exported_symbol,_nif_init"],
-        linux = ["-Wl,--version-script=$(execpath " + version_script + ")"],
-        windows = ["/build-id"],
-    )
+    return select({
+        "//conditions:default": [],
+        Label("@platforms//os:linux"): ["-Wl,--version-script=$(execpath " + version_script + ")"],
+        Label("@platforms//os:macos"): ["-Wl,-undefined,dynamic_lookup", "-Wl,-exported_symbol,_nif_init"],
+        Label("@platforms//os:windows"): ["-Wl,--build-id"],
+        # Why: cl.exe writes no LLVM profiles and link.exe has no build ID option.
+        Label("//core/platforms:msvc"): [],
+        Label("//core/platforms:clang_cl"): ["/build-id"],
+    })
 
 _X64_WINDOWS = str(Label("//erlang/private:windows_x86_64"))
 _EXTRA_EXECUTION_PLATFORMS = "//command_line_option:extra_execution_platforms"

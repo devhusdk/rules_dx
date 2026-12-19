@@ -10,3 +10,23 @@ Upstream: none (not posted yet: rules_oci has no issue or pull request for oci_i
  
      # create the image builder
      builder = ctx.actions.declare_file("image_%s.sh" % ctx.label.name)
+--- a/oci/private/image.sh
++++ b/oci/private/image.sh
+@@ -41,7 +41,7 @@
+       relative="$(coreutils realpath --relative-to="$OUTPUT/blobs/sha256" "$blob" --no-symlinks)"
+       coreutils ln -s "$relative" "$OUTPUT/blobs/$relative_to_blobs"
+     else
+-      coreutils cp --no-preserve=mode "$blob" "$OUTPUT/blobs/$relative_to_blobs"
++      coreutils cat "$blob" >"$OUTPUT/blobs/$relative_to_blobs"
+     fi
+   done
+   coreutils cat "$path/oci-layout" >"$OUTPUT/oci-layout"
+@@ -110,7 +110,7 @@
+   if [[ "$USE_TREEARTIFACT_SYMLINKS" == "1" ]]; then
+     relative=$(coreutils realpath --no-symlinks --canonicalize-missing --relative-to="$OUTPUT/blobs/sha256" "$path" )
+     coreutils ln --force --symbolic "$relative" "$output_path"
+-  else
++  elif [[ ! -e "$output_path" ]]; then
+     coreutils cp --no-preserve=mode "$path" "$output_path"
+   fi
+ }

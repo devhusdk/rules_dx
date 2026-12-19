@@ -68,16 +68,17 @@ _elixir_app_forward = dx_library_forward_rule(
         required_providers = [(_ErlangAppInfo, "ErlangAppInfo")],
         upstream_providers = [[_ErlangAppInfo]],
         runtime = "besteffort",
+        instrument_srcs = True,
     ),
 )
 
 def cover_sources(apps):
-    """Returns the app names and `.ex` paths of the workspace apps a test covers."""
+    """Returns the app names and checked-in `.ex` paths of the workspace apps a test covers."""
     names = {}
     paths = {}
     for app in apps + flat_deps(apps):
         for f in app[_ErlangAppInfo].srcs:
-            if f.path.endswith(".ex") and f.owner != None and f.owner.repo_name == "":
+            if f.is_source and f.path.endswith(".ex") and f.owner != None and f.owner.repo_name == "":
                 names[app[_ErlangAppInfo].app_name] = True
                 paths[f.short_path] = True
     return sorted(names.keys()), sorted(paths.keys())

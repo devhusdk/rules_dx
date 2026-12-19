@@ -1,5 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
+load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("@rules_dx//elixir/tests:defs_tests.bzl", "elixir_cover_sources_test")
 
 exports_files(
     glob([
@@ -44,6 +46,17 @@ elixir_test(
         "test/test_helper.exs",
     ],
     deps = [":erlang_app"],
+)
+
+elixir_cover_sources_test(
+    name = "cover_sources_test",
+    size = "small",
+    expect = [
+        "elixir/tests/fixtures/elixir_app/catalog/lib/catalog.ex",
+        "elixir/tests/fixtures/elixir_app/catalog/lib/catalog/item.ex",
+    ],
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    target_under_test = ":catalog_test",
 )
 
 real_source_target(

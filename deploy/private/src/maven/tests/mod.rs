@@ -5,8 +5,9 @@ use pgp::composed::{
 };
 use pgp::crypto::hash::HashAlgorithm;
 use pgp::crypto::sym::SymmetricKeyAlgorithm;
-use pgp::types::{S2kParams, StringToKey};
-use rand::Rng as _;
+use pgp::types::{S2kParams, StringToKey, Timestamp};
+use rand::rngs::StdRng;
+use rand::{Rng as _, SeedableRng as _};
 use std::sync::OnceLock;
 
 mod api;
@@ -56,26 +57,31 @@ fn test_key(signing_subkey: bool) -> (String, String) {
         .clone()
 }
 
-fn cheap_s2k() -> S2kParams {
-    let mut rng = rand::thread_rng();
+fn key_created() -> Timestamp {
+    Timestamp::from_secs(1_700_000_000)
+}
+
+fn cheap_s2k(rng: &mut StdRng) -> S2kParams {
     let mut iv = [0u8; 16];
     rng.fill(&mut iv[..]);
     S2kParams::Cfb {
         sym_alg: SymmetricKeyAlgorithm::AES128,
-        s2k: StringToKey::new_iterated(&mut rng, HashAlgorithm::Sha256, 0),
+        s2k: StringToKey::new_iterated(rng, HashAlgorithm::Sha256, 0),
         iv: iv.to_vec().into(),
     }
 }
 
 fn generate_test_key(signing_subkey: bool) -> (String, String) {
+    let mut rng = StdRng::seed_from_u64(u64::from(signing_subkey));
     let mut params = SecretKeyParamsBuilder::default();
     let _unused1 = params
         .key_type(KeyType::Ed25519Legacy)
         .can_certify(true)
         .can_sign(!signing_subkey)
         .can_encrypt(EncryptionCaps::None)
+        .created_at(key_created())
         .passphrase(Some(PASSPHRASE.to_owned()))
-        .s2k(Some(cheap_s2k()))
+        .s2k(Some(cheap_s2k(&mut rng)))
         .primary_user_id("dx maven test <maven-test@example.invalid>".into());
     if signing_subkey {
         let mut sub = SubkeyParamsBuilder::default();
@@ -83,14 +89,15 @@ fn generate_test_key(signing_subkey: bool) -> (String, String) {
             .key_type(KeyType::Ed25519Legacy)
             .can_sign(true)
             .can_encrypt(EncryptionCaps::None)
+            .created_at(key_created())
             .passphrase(Some(PASSPHRASE.to_owned()))
-            .s2k(Some(cheap_s2k()));
+            .s2k(Some(cheap_s2k(&mut rng)));
         let _unused3 = params.subkeys(vec![sub.build().expect("subkey params")]);
     }
     let secret = params
         .build()
         .expect("key params")
-        .generate(rand::thread_rng())
+        .generate(&mut rng)
         .expect("generate key");
     let public = secret.to_public_key();
     (

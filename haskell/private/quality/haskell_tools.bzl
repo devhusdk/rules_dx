@@ -1,5 +1,6 @@
 """Quality tool rows for the haskell family."""
 
+load("//core/modules:langs.bzl", "LANGS")
 load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
 TOOLS = [
@@ -56,11 +57,9 @@ TOOLS = [
                 context = "target_coupled",
                 family = "haskell",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
+                platforms = LANGS["haskell"]["platforms"],
                 transport = "single",
-                unsupported = {
-                    "windows_arm64": "GHC 9.10.3 ships no Windows arm64 bindist",
-                },
+                unsupported = LANGS["haskell"]["unsupported"],
             ),
         ],
     ),

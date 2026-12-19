@@ -26,6 +26,9 @@
           "*.cabal",
           "stack.yaml.lock"
         ],
+        "toolchain_inputs": [
+          "@rules_dx//haskell:ghc_version"
+        ],
         "extension": "@rules_dx//haskell:extensions.bzl",
         "tag": "lock",
         "hub": "hackage",
@@ -46,7 +49,7 @@
     "windows_x86_64"
   ],
   "unsupported": {
-    "windows_arm64": "GHC 9.10.3 ships no Windows arm64 bindist"
+    "windows_arm64": "GHC 9.12.5 ships no Windows arm64 bindist"
   },
   "toolchains": {
     "type": "@rules_dx//haskell:toolchain_type",

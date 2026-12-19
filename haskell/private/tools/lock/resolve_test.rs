@@ -6,8 +6,8 @@ mod tests {
 
     use cabal_lock::{
         Revisions, StackLock, StackPackage, check_stack_pins, fetch_packages, freeze_text,
-        index_state, packages, plan_pins, remote_packages, remote_tarballs, revisions, stack_lock,
-        stack_pins,
+        index_state, installed_versions, packages, pins_follow_ghc, plan_pins, remote_packages,
+        remote_tarballs, revisions, stack_lock, stack_pins,
     };
     use dx_lock::{Archive, Lock, Package, SCHEMA};
     use dx_lock_testing::TempDir;
@@ -73,6 +73,31 @@ mod tests {
         let project = "packages: .\nindex-state: 2026-10-01T00:00:00Z\n";
         assert_eq!(index_state(project).expect("state"), "2026-10-01T00:00:00Z");
         assert!(index_state("packages: .\n").err().is_some());
+    }
+
+    #[test]
+    fn ghc_pkg_lists_name_and_version_pairs() {
+        let installed = installed_versions("Cabal-syntax-3.14.2.0 base-4.21.3.0\nghc-9.12.5\n");
+        assert_eq!(
+            installed.into_iter().collect::<Vec<_>>(),
+            [
+                ("Cabal-syntax".to_owned(), "3.14.2.0".to_owned()),
+                ("base".to_owned(), "4.21.3.0".to_owned()),
+                ("ghc".to_owned(), "9.12.5".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn boot_pins_follow_the_ghc_and_hackage_pins_stay() {
+        let freeze = "active-repositories: hackage.haskell.org:merge\nconstraints: any.Cabal-syntax ==3.16.1.0,\n             any.base ==4.20.2.0,\n             base +flag,\n             any.split ==0.2.5,\n             any.text ==2.1.1\nindex-state: hackage.haskell.org 2026-10-01T00:00:00Z\n";
+        let installed = installed_versions("Cabal-syntax-3.14.2.0 base-4.21.3.0 text-2.1.4");
+        let locked = BTreeSet::from(["Cabal-syntax", "split"]);
+        assert_eq!(
+            pins_follow_ghc(freeze, &installed, &locked),
+            "active-repositories: hackage.haskell.org:merge\nconstraints: any.Cabal-syntax ==3.16.1.0,\n             any.base ==4.21.3.0,\n             base +flag,\n             any.split ==0.2.5,\n             any.text ==2.1.4\nindex-state: hackage.haskell.org 2026-10-01T00:00:00Z\n"
+        );
+        assert_eq!(pins_follow_ghc(freeze, &BTreeMap::new(), &locked), freeze);
     }
 
     fn tarball(url: &str) -> Vec<u8> {

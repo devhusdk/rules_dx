@@ -37,7 +37,7 @@ fn sample() -> BTreeMap<String, Value> {
             "docs": {"bzl": "py/private/docs:docs.bzl", "aspects": ["real_py_docs_aspect"]},
             "commands": {"python_interpreter": "@rules_dx//py:python"},
             "setup": {"hubs": [
-                {"ecosystem": "pip", "manifest": "req.in", "lock": "req.txt", "hub": "pypi", "imports": "provides", "state": null, "sources": ["*.cfg", "*.ini"]},
+                {"ecosystem": "pip", "manifest": "req.in", "lock": "req.txt", "hub": "pypi", "imports": "provides", "state": null, "sources": ["*.cfg", "*.ini"], "toolchain_inputs": ["@rules_dx//py:interpreter_version"]},
                 {"ecosystem": "nolock", "manifest": "x", "lock": null, "hub": "h", "imports": "provides", "state": null},
             ]},
         }),
@@ -234,9 +234,14 @@ fn lock_registry_skips_hubs_without_a_lock() {
         bzl.contains("\"sources\": [\"*.cfg\", \"*.ini\"],"),
         "{bzl}"
     );
+    assert!(
+        bzl.contains("\"toolchain_inputs\": [\"@rules_dx//py:interpreter_version\"],"),
+        "{bzl}"
+    );
     let json = lock_registry_json(&entries).unwrap();
     assert!(!json.contains("state"), "{json}");
     assert!(!json.contains("sources"), "{json}");
+    assert!(!json.contains("toolchain_inputs"), "{json}");
     assert!(!json.contains("nolock"), "{json}");
 }
 

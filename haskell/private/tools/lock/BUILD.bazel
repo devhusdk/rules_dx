@@ -44,6 +44,7 @@ dx_subcommand(
     path_args = {
         "--cabal": "//haskell:cabal",
         "--ghc": "//haskell:ghc_exe",
+        "--ghc-version": "//haskell:ghc_version",
     },
     subcommand = "haskell_lock",
     visibility = ["//:__subpackages__"],

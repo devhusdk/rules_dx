@@ -10,6 +10,7 @@ LOCK_REGISTRY = {
         "manifest": "requirements.yml",
         "sources": [],
         "state": None,
+        "toolchain_inputs": [],
     },
     "bicep": {
         "hub": "bicep",
@@ -18,6 +19,7 @@ LOCK_REGISTRY = {
         "manifest": "*.bicep",
         "sources": [],
         "state": None,
+        "toolchain_inputs": [],
     },
     "cabal": {
         "hub": "hackage",
@@ -26,6 +28,7 @@ LOCK_REGISTRY = {
         "manifest": "cabal.project",
         "sources": ["*.cabal", "stack.yaml.lock"],
         "state": "cabal.project.freeze",
+        "toolchain_inputs": ["@rules_dx//haskell:ghc_version"],
     },
     "cargo": {
         "hub": "crates",
@@ -34,6 +37,7 @@ LOCK_REGISTRY = {
         "manifest": "Cargo.toml",
         "sources": [],
         "state": None,
+        "toolchain_inputs": [],
     },
     "composer": {
         "hub": "composer",
@@ -42,6 +46,7 @@ LOCK_REGISTRY = {
         "manifest": "composer.json",
         "sources": [],
         "state": "composer.lock",
+        "toolchain_inputs": [],
     },
     "cpan": {
         "hub": "cpan",
@@ -50,6 +55,7 @@ LOCK_REGISTRY = {
         "manifest": "cpanfile",
         "sources": [],
         "state": "cpanfile.snapshot",
+        "toolchain_inputs": [],
     },
     "dub": {
         "hub": "dub",
@@ -58,6 +64,7 @@ LOCK_REGISTRY = {
         "manifest": "dub.json",
         "sources": [],
         "state": "dub.selections.json",
+        "toolchain_inputs": [],
     },
     "fpm": {
         "hub": "fpm",
@@ -66,6 +73,7 @@ LOCK_REGISTRY = {
         "manifest": "fpm.toml",
         "sources": [],
         "state": None,
+        "toolchain_inputs": [],
     },
     "go": {
         "hub": "*",
@@ -74,6 +82,7 @@ LOCK_REGISTRY = {
         "manifest": "go.mod",
         "sources": [],
         "state": None,
+        "toolchain_inputs": [],
     },
     "hex": {
         "hub": "hex",
@@ -82,6 +91,7 @@ LOCK_REGISTRY = {
         "manifest": "mix.exs",
         "sources": [],
         "state": "mix.lock",
+        "toolchain_inputs": [],
     },
     "julia": {
         "hub": "julia",
@@ -90,6 +100,7 @@ LOCK_REGISTRY = {
         "manifest": "Project.toml",
         "sources": [],
         "state": "Manifest.toml",
+        "toolchain_inputs": [],
     },
     "luarocks": {
         "hub": "rocks",
@@ -98,6 +109,7 @@ LOCK_REGISTRY = {
         "manifest": "*.rockspec",
         "sources": [],
         "state": None,
+        "toolchain_inputs": [],
     },
     "maven": {
         "hub": "maven",
@@ -106,6 +118,7 @@ LOCK_REGISTRY = {
         "manifest": "libs.versions.toml",
         "sources": [],
         "state": None,
+        "toolchain_inputs": [],
     },
     "npm": {
         "hub": "npm",
@@ -114,6 +127,7 @@ LOCK_REGISTRY = {
         "manifest": "package.json",
         "sources": [],
         "state": None,
+        "toolchain_inputs": [],
     },
     "nuget": {
         "hub": "nuget",
@@ -122,6 +136,7 @@ LOCK_REGISTRY = {
         "manifest": "paket.dependencies",
         "sources": [],
         "state": "paket.lock",
+        "toolchain_inputs": [],
     },
     "opam": {
         "hub": "opam",
@@ -130,6 +145,7 @@ LOCK_REGISTRY = {
         "manifest": "*.opam",
         "sources": [],
         "state": "*.opam.locked",
+        "toolchain_inputs": [],
     },
     "powershell": {
         "hub": "psgallery",
@@ -138,6 +154,7 @@ LOCK_REGISTRY = {
         "manifest": "PSGallery.requirements.psd1",
         "sources": [],
         "state": None,
+        "toolchain_inputs": [],
     },
     "pub": {
         "hub": "pub_deps",
@@ -146,6 +163,7 @@ LOCK_REGISTRY = {
         "manifest": "pubspec.yaml",
         "sources": [],
         "state": None,
+        "toolchain_inputs": [],
     },
     "ruby": {
         "hub": "gems",
@@ -154,6 +172,7 @@ LOCK_REGISTRY = {
         "manifest": "Gemfile",
         "sources": [],
         "state": "Gemfile.lock",
+        "toolchain_inputs": [],
     },
     "swiftpm": {
         "hub": "swiftpkg",
@@ -162,6 +181,7 @@ LOCK_REGISTRY = {
         "manifest": "Package.swift",
         "sources": [],
         "state": "Package.resolved",
+        "toolchain_inputs": [],
     },
     "terraform": {
         "hub": "dx_terraform_providers",
@@ -170,6 +190,7 @@ LOCK_REGISTRY = {
         "manifest": "*.tf",
         "sources": ["*.tf.json"],
         "state": ".terraform.lock.hcl",
+        "toolchain_inputs": [],
     },
     "uv": {
         "hub": "pypi",
@@ -178,6 +199,7 @@ LOCK_REGISTRY = {
         "manifest": "pyproject.toml",
         "sources": [],
         "state": None,
+        "toolchain_inputs": [],
     },
     "zig": {
         "hub": "zig",
@@ -186,5 +208,6 @@ LOCK_REGISTRY = {
         "manifest": "build.zig.zon",
         "sources": [],
         "state": None,
+        "toolchain_inputs": [],
     },
 }

@@ -28,7 +28,7 @@ pub(super) fn langs_bzl(
     let langs_line = json_decode_line("LANGS", &Value::Object(langs))?;
     let core_line = json_decode_line("CORE_FAMILIES", &Value::Object(core_families(core)?))?;
     Ok(format!(
-        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}"
+        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\", \"//haskell/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}"
     ))
 }
 
@@ -56,6 +56,7 @@ pub(super) fn lock_registry_entries(
                     "imports": hub["imports"],
                     "state": hub["state"],
                     "sources": hub.get("sources").cloned().unwrap_or_else(|| serde_json::json!([])),
+                    "toolchain_inputs": hub.get("toolchain_inputs").cloned().unwrap_or_else(|| serde_json::json!([])),
                 }),
             );
             if previous.is_some() {
@@ -72,7 +73,7 @@ pub(super) fn lock_registry_bzl(entries: &[Value]) -> Result<String, String> {
     );
     for entry in entries {
         writeln!(text, "    {}: {{", entry["ecosystem"]).map_err(|error| error.to_string())?;
-        for key in ["hub", "imports", "lock", "manifest", "sources", "state"] {
+        for key in ["hub", "imports", "lock", "manifest", "sources", "state", "toolchain_inputs"] {
             let value = match &entry[key] {
                 Value::Null => "None".to_owned(),
                 Value::Array(items) => format!(
@@ -99,6 +100,7 @@ pub(super) fn lock_registry_json(entries: &[Value]) -> Result<String, String> {
         if let Some(object) = entry.as_object_mut() {
             let _previous = object.remove("state");
             let _sources = object.remove("sources");
+            let _toolchain = object.remove("toolchain_inputs");
         }
     }
     pretty(&Value::Array(rows))

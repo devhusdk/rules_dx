@@ -2,7 +2,8 @@
   "ecosystem": "cabal",
   "inputs": {
     "cabal.project": "2068c625626934a1f9c50734b3465c9409fe3ecbd23ed86f98cda179b6e191de",
-    "cabal.project.freeze": "7f5b9c9573e9ad66ad3ca7a1cdf3ab5b45325d6489bb3d81885dbb7adb88ae63",
+    "cabal.project.freeze": "12de33e9dc8988854eacc2d73e3bfffac8ef0ed9895a54c670b274c43eff1118",
+    "ghc_version": "17f2a65162fb15e8ea6071fcd3271ba8e09a28a0bed204c44a23bef08df34ba0",
     "weeder_tool.cabal": "8ca412fca617ef2ba3848a2a9a792a76ed517d42b0ab5576235e878a9f8a76a8"
   },
   "packages": [

@@ -209,10 +209,11 @@ fn generated(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
     if !root.is_dir() {
         return Ok(BTreeMap::new());
     }
-    dx_generate::plan(root, &mut dx_adopt::detected_families).map_err(|error| {
-        AdoptError::Generate {
-            detail: error.to_string(),
-        }
+    dx_generate::plan(root, &mut || {
+        dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
+    })
+    .map_err(|error| AdoptError::Generate {
+        detail: error.to_string(),
     })
 }
 
@@ -222,8 +223,10 @@ fn sync_generated(
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
-    let report = dx_generate::sync(root, &mut dx_adopt::detected_families)
-        .map_err(|error| DxError::failure(format!("{prefix}.dx not generated: {error}")))?;
+    let report = dx_generate::sync(root, &mut || {
+        dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
+    })
+    .map_err(|error| DxError::failure(format!("{prefix}.dx not generated: {error}")))?;
     applied
         .wrote
         .extend(report.written.iter().map(|path| format!("{prefix}{path}")));

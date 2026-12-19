@@ -3,6 +3,7 @@
 mod tests;
 use crate::run_build;
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_adopt::SourceTree;
 use dx_bep::{Foreign, aspect_key, target_key};
 use dx_exec_core::common::{
     BAZEL_INTERRUPTED, BuildReadout, Env, PhaseKind, own_account, read_output_events,
@@ -57,16 +58,16 @@ impl ScopeMemo {
         &mut self,
         targets: &[String],
         startup: &[String],
-        workspace: &Path,
+        tree: &SourceTree,
         runner: &dyn QueryRunner,
     ) -> Result<BTreeSet<String>, ResolveError> {
         let key = (targets.to_vec(), startup.to_vec());
         if let Some(known) = self.marks.get(&key) {
             return Ok(known.clone());
         }
-        self.learn_ahead(targets, startup, workspace, runner);
+        self.learn_ahead(targets, startup, tree, runner);
         let sources = self.sources.entry(startup.to_vec()).or_default();
-        let found = crate::quality_marks(sources, targets, startup, workspace, runner)?;
+        let found = crate::quality_marks(sources, targets, startup, tree, runner)?;
         drop(self.marks.insert(key, found.clone()));
         Ok(found)
     }
@@ -75,19 +76,19 @@ impl ScopeMemo {
         &mut self,
         targets: &[String],
         startup: &[String],
-        workspace: &Path,
+        tree: &SourceTree,
         runner: &dyn QueryRunner,
     ) {
         let mut union: BTreeSet<String> = targets.iter().cloned().collect();
         let wanted = union.len();
         for pending in core::mem::take(&mut self.ahead) {
-            if let Ok(scope) = self.resolve(&pending, startup, workspace, runner) {
+            if let Ok(scope) = self.resolve(&pending, startup, tree.root(), runner) {
                 union.extend(scope.targets);
             }
         }
         if union.len() > wanted {
             let union: Vec<String> = union.into_iter().collect();
-            drop(self.marks(&union, startup, workspace, runner));
+            drop(self.marks(&union, startup, tree, runner));
         }
     }
 
@@ -334,7 +335,7 @@ impl SharedBuild {
         let extensions = match memo.marks(
             &scope.targets,
             &request.bazel_startup_options,
-            env.workspace,
+            env.tree,
             env.query_runner,
         ) {
             Ok(extensions) => extensions,

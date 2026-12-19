@@ -2,13 +2,12 @@ use alloc::collections::BTreeSet;
 use core::str::from_utf8;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use dx_error::DxError;
-use dx_process_core::capture::git as git_command;
 use dx_process_core::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured};
 
 use crate::AdoptError;
+use crate::SourceTree;
 use crate::git_changes::{
     ChangeKind, DEFAULT_BRANCH_CANDIDATES, dedupe_changes, parse_name_status_nul,
 };
@@ -70,8 +69,7 @@ pub struct ScanReport {
 }
 
 struct Git<'src> {
-    configure: &'src dyn Fn(&mut Command),
-    root: &'src Path,
+    tree: &'src SourceTree,
 }
 
 impl Git<'_> {
@@ -87,9 +85,8 @@ impl Git<'_> {
     }
 
     fn run(&self, args: &[&str]) -> Result<Option<Captured>, DxError> {
-        let mut cmd = git_command(self.root);
+        let mut cmd = self.tree.git();
         let _args = cmd.args(args);
-        (self.configure)(&mut cmd);
         match run_captured(&mut cmd, DEFAULT_TIMEOUT) {
             Ok(output) => Ok(Some(output)),
             Err(RunError::Spawn {
@@ -313,22 +310,29 @@ fn lfs_paths(git: &Git<'_>, paths: &[String]) -> Result<BTreeSet<String>, DxErro
         .collect())
 }
 
-#[inline]
-pub fn scan(root: &Path) -> Result<ScanReport, DxError> {
-    scan_with(root, &|_| {})
-}
-
-fn scan_with(root: &Path, configure: &dyn Fn(&mut Command)) -> Result<ScanReport, DxError> {
-    let git = &Git { configure, root };
-    let mut report = ScanReport::default();
+fn untracked(git: &Git<'_>) -> Result<Option<Vec<u8>>, DxError> {
+    if let Some(listed) = git.tree.listing().untracked.clone() {
+        return Ok(Some(listed));
+    }
     let Some(inside) = git.run(&["rev-parse", "--is-inside-work-tree"])? else {
-        return Ok(report);
+        return Ok(None);
     };
     if !inside.success() {
-        return Ok(report);
+        return Ok(None);
     }
+    git.stdout(&["ls-files", "-z", "--others", "--exclude-standard"])
+        .map(Some)
+}
+
+#[inline]
+pub fn scan(tree: &SourceTree) -> Result<ScanReport, DxError> {
+    let root = tree.root();
+    let git = &Git { tree };
+    let mut report = ScanReport::default();
+    let Some(others) = untracked(git)? else {
+        return Ok(report);
+    };
     let mut paths: Vec<(String, bool)> = Vec::new();
-    let others = git.stdout(&["ls-files", "-z", "--others", "--exclude-standard"])?;
     for field in others
         .split(|byte| *byte == 0)
         .filter(|part| !part.is_empty())
@@ -450,10 +454,13 @@ mod tests {
     }
 
     fn scan_isolated(root: &Path) -> Result<ScanReport, DxError> {
-        let sandbox = sandbox_of(root);
-        scan_with(root, &|command| {
-            let _isolated = dx_test_git::isolate_git(command, sandbox);
-        })
+        let sandbox = sandbox_of(root).to_path_buf();
+        scan(&SourceTree::with_git(
+            root,
+            Box::new(move |command| {
+                let _isolated = dx_test_git::isolate_git(command, &sandbox);
+            }),
+        ))
     }
 
     fn names(root: &Path, paths: &[&str]) -> Vec<String> {
@@ -813,8 +820,11 @@ mod tests {
     #[test]
     fn scan_outside_git_finds_nothing() {
         let root = temp();
-        let _captured = run_checked(git_command(&root).arg("--version"), DEFAULT_TIMEOUT)
-            .expect("git is installed");
+        let _captured = run_checked(
+            dx_process_core::capture::git(&root).arg("--version"),
+            DEFAULT_TIMEOUT,
+        )
+        .expect("git is installed");
         dx_testing::write(&root.join("target/x"), b"x");
         assert_eq!(scan_isolated(&root), Ok(ScanReport::default()));
     }
@@ -863,11 +873,15 @@ mod tests {
             ),
         );
         dx_testing::write(&root.join("cli/target/debug/dx"), b"x");
-        let report = scan_with(&root, &|command| {
-            let _global = command.env("GIT_CONFIG_GLOBAL", ambient.join("gitconfig"));
-            let _xdg = command.env("XDG_CONFIG_HOME", &ambient);
-            let _isolated = dx_test_git::isolate_git(command, sandbox);
-        })
+        let sandbox = sandbox.to_path_buf();
+        let report = scan(&SourceTree::with_git(
+            &root,
+            Box::new(move |command| {
+                let _global = command.env("GIT_CONFIG_GLOBAL", ambient.join("gitconfig"));
+                let _xdg = command.env("XDG_CONFIG_HOME", &ambient);
+                let _isolated = dx_test_git::isolate_git(command, &sandbox);
+            }),
+        ))
         .expect("scan");
         let paths: Vec<String> = report
             .findings

@@ -43,6 +43,7 @@ pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout:
         err,
         query_runner: _query_runner,
         temp_dir: _temp_dir,
+        tree: _tree,
         pid: _pid,
         nonce: _nonce,
         ci: _ci,

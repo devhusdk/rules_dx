@@ -10,6 +10,7 @@ use core::fmt::Formatter;
 use core::fmt::Write as _;
 use core::str;
 use core::time::Duration;
+use dx_adopt::SourceTree;
 use dx_bep::ArtifactReader;
 use dx_digest::blake3 as digest;
 use dx_output::{
@@ -293,6 +294,7 @@ pub struct Env<'a> {
     pub query_runner: &'a dyn QueryRunner,
     pub runner: &'a dyn Runner,
     pub temp_dir: &'a Path,
+    pub tree: &'a SourceTree,
     pub workspace: &'a Path,
 }
 impl fmt::Debug for Env<'_> {
@@ -306,6 +308,7 @@ impl fmt::Debug for Env<'_> {
             .field("pid", &self.pid)
             .field("proc_root", &self.proc_root)
             .field("temp_dir", &self.temp_dir)
+            .field("tree", &self.tree)
             .field("workspace", &self.workspace)
             .finish_non_exhaustive()
     }

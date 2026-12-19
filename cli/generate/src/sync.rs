@@ -135,7 +135,7 @@ fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
 #[inline]
 pub fn sync(
     root: &Path,
-    detect: &mut dyn FnMut(&Path) -> BTreeSet<String>,
+    detect: &mut dyn FnMut() -> BTreeSet<String>,
 ) -> Result<SyncReport, SyncError> {
     let lock_path = state::sync_lock_path(root);
     let _lock =
@@ -146,7 +146,7 @@ pub fn sync(
 #[inline]
 pub fn plan(
     root: &Path,
-    detect: &mut dyn FnMut(&Path) -> BTreeSet<String>,
+    detect: &mut dyn FnMut() -> BTreeSet<String>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     plan_from(root, &Snapshot::take(root)?, detect)
 }
@@ -154,7 +154,7 @@ pub fn plan(
 fn plan_from(
     root: &Path,
     snapshot: &Snapshot,
-    detect: &mut dyn FnMut(&Path) -> BTreeSet<String>,
+    detect: &mut dyn FnMut() -> BTreeSet<String>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     let config = match &snapshot.config {
         None => None,
@@ -169,7 +169,7 @@ fn plan_from(
     let inputs = Inputs {
         config,
         repo: dx_module_bazel::rules_dx_repo(root),
-        families: detect(root),
+        families: detect(),
         root_texts: snapshot.root_texts.clone(),
         files: snapshot.files.clone(),
         root_files: snapshot.root_files.clone(),
@@ -184,7 +184,7 @@ fn plan_from(
 fn render_and_write(
     root: &Path,
     snapshot: &Snapshot,
-    detect: &mut dyn FnMut(&Path) -> BTreeSet<String>,
+    detect: &mut dyn FnMut() -> BTreeSet<String>,
 ) -> Result<SyncReport, SyncError> {
     let files = plan_from(root, snapshot, detect)?;
 

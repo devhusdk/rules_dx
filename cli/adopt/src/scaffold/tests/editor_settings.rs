@@ -1,5 +1,6 @@
 use super::{all_families, tree};
 use crate::DX_VERSION;
+use crate::SourceTree;
 use crate::scaffold::FileKind;
 use crate::scaffold::editor::EditorTools;
 use crate::scaffold::editor::editor_settings_value;
@@ -40,7 +41,7 @@ fn go_files_get_the_gopls_view() {
 fn broken_dx_toml_is_an_error() {
     let root = dx_test_scratch::tempdir("broken-dx-toml");
     fs::write(root.path().join("dx.toml"), "skip_tools = [").expect("write");
-    let error = EditorTools::detect(root.path()).expect_err("broken");
+    let error = EditorTools::detect(&SourceTree::changing(root.path())).expect_err("broken");
     assert!(error.to_string().starts_with("dx.toml: "), "{error}");
     let plan_error = plan_init_files_at(root.path(), "demo", None).expect_err("broken");
     assert!(
@@ -53,7 +54,7 @@ fn broken_dx_toml_is_an_error() {
 fn ruff_configuration_follows_the_root_file() {
     let root = dx_test_scratch::tempdir("ruff-config");
     fs::write(root.path().join("app.py"), "").expect("write");
-    let none = EditorTools::detect(root.path()).expect("detect");
+    let none = EditorTools::detect(&SourceTree::changing(root.path())).expect("detect");
     assert_eq!(none.ruff_config, "");
     let py: BTreeSet<String> = [".py".to_owned()].into();
     let settings: Value = from_str(&render_editor_settings(&py, &none)).expect("json");
@@ -62,7 +63,7 @@ fn ruff_configuration_follows_the_root_file() {
         "${workspaceFolder}/.dx/config/ruff/base.toml"
     );
     fs::write(root.path().join("ruff.toml"), "").expect("write");
-    let tools = EditorTools::detect(root.path()).expect("detect");
+    let tools = EditorTools::detect(&SourceTree::changing(root.path())).expect("detect");
     assert_eq!(tools.ruff_config, "ruff.toml");
     let settings_with: Value = from_str(&render_editor_settings(&py, &tools)).expect("json");
     assert_eq!(

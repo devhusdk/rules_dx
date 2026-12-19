@@ -1105,6 +1105,7 @@ fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> 
         runner,
         query_runner,
         temp_dir,
+        tree: _tree,
         pid,
         nonce,
         out,

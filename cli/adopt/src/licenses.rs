@@ -1,12 +1,12 @@
 use alloc::collections::BTreeSet;
 use std::env::consts::OS;
-use std::path::Path;
 use std::sync::LazyLock;
 
 use dx_process_core::host::host_arch;
 use serde_json::Value;
 
 use crate::families::file_extensions;
+use crate::source_tree::SourceTree;
 use crate::status::platform_key;
 
 pub const LICENSE_EXTENSION_LINE: &str =
@@ -67,8 +67,8 @@ pub fn host_platform() -> Option<&'static str> {
 
 #[must_use]
 #[inline]
-pub fn needed_licenses(root: &Path, platform: &str) -> BTreeSet<NeededLicense> {
-    let marks = file_extensions(root);
+pub fn needed_licenses(tree: &SourceTree, platform: &str) -> BTreeSet<NeededLicense> {
+    let marks = file_extensions(tree);
     dx_families::licenses()
         .iter()
         .filter(|entry| entry.marks.iter().any(|mark| marks.contains(mark)))
@@ -309,7 +309,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-adopt-licenses-");
         let root = scratch.path();
         fs::write(root.join("main.cc"), "int main() {}\n").expect("write");
-        let needed = needed_licenses(root, "windows_x86_64");
+        let needed = needed_licenses(&SourceTree::changing(root), "windows_x86_64");
         assert!(
             needed.contains(&NeededLicense {
                 id: "visual-studio-build-tools".to_owned(),
@@ -317,7 +317,7 @@ mod tests {
             }),
             "{needed:?}"
         );
-        assert!(needed_licenses(root, "linux_x86_64").is_empty());
+        assert!(needed_licenses(&SourceTree::changing(root), "linux_x86_64").is_empty());
         assert!(known_license_ids().contains("visual-studio-build-tools"));
     }
 
@@ -325,6 +325,6 @@ mod tests {
     fn cuda_sources_need_no_license_on_linux() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-cuda-licenses-");
         fs::write(scratch.path().join("kernel.cu"), "__global__ void k() {}\n").expect("write");
-        assert!(needed_licenses(scratch.path(), "linux_x86_64").is_empty());
+        assert!(needed_licenses(&SourceTree::changing(scratch.path()), "linux_x86_64").is_empty());
     }
 }

@@ -1,8 +1,8 @@
 use crate::AdoptError;
 use crate::DX_VERSION;
+use crate::SourceTree;
 use alloc::collections::BTreeSet;
 use serde_json::{Value, from_str, json, to_string_pretty};
-use std::path::Path;
 
 pub(crate) const IDE_OUTPUT_BASE: &str = ".dx/local/ide/rust";
 
@@ -70,7 +70,8 @@ pub(crate) struct EditorTools {
 
 impl EditorTools {
     #[inline]
-    pub(crate) fn detect(root: &Path) -> Result<Self, AdoptError> {
+    pub(crate) fn detect(tree: &SourceTree) -> Result<Self, AdoptError> {
+        let root = tree.root();
         let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
             detail: error.to_string(),
         })?;
@@ -82,7 +83,7 @@ impl EditorTools {
                 .unwrap_or_default()
         };
         let selected =
-            dx_generate::selected_configs(config.as_ref(), &crate::detected_families(root))
+            dx_generate::selected_configs(config.as_ref(), &crate::detected_families(tree))
                 .map_err(|error| AdoptError::DxConfig {
                     detail: error.to_string(),
                 })?

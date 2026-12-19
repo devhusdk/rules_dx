@@ -1,3 +1,4 @@
+use dx_adopt::SourceTree;
 use dx_plan::args::Command;
 use dx_plan::resolve::{QueryResult, QueryRunner, ResolvedScope, ScopedSources};
 use std::io;
@@ -221,14 +222,17 @@ fn a_memo_computes_the_marks_of_a_scope_once() {
     let root = scratch.path();
     let targets = vec!["//...".to_owned()];
     let mut memo = super::ScopeMemo::default();
-    let first = memo.marks(&targets, &[], root, &NoQueries).expect("first");
+    let first = memo
+        .marks(&targets, &[], &SourceTree::changing(root), &NoQueries)
+        .expect("first");
     dx_test_scratch::write(root, "pkg/b.go", "").unwrap();
     assert_eq!(
-        memo.marks(&targets, &[], root, &NoQueries).expect("again"),
+        memo.marks(&targets, &[], &SourceTree::changing(root), &NoQueries)
+            .expect("again"),
         first
     );
     let fresh = super::ScopeMemo::default()
-        .marks(&targets, &[], root, &NoQueries)
+        .marks(&targets, &[], &SourceTree::changing(root), &NoQueries)
         .expect("fresh");
     assert_ne!(fresh, first);
 }
@@ -309,7 +313,7 @@ fn the_first_marks_lookup_learns_the_scopes_of_every_phase_still_to_run() {
     };
     let queries = RuleQueries::answering(0);
     drop(
-        memo.marks(&phases[0], &[], root, &queries)
+        memo.marks(&phases[0], &[], &SourceTree::changing(root), &queries)
             .expect("first phase"),
     );
     assert_eq!(
@@ -317,12 +321,17 @@ fn the_first_marks_lookup_learns_the_scopes_of_every_phase_still_to_run() {
         Some("set(\"//pkg:a\" \"//pkg:b\")")
     );
     let later = memo
-        .marks(&phases[1], &[], root, &NoQueries)
+        .marks(&phases[1], &[], &SourceTree::changing(root), &NoQueries)
         .expect("the later phase is answered from the learned scopes");
     let elsewhere = memo_workspace();
     assert_eq!(
         super::ScopeMemo::default()
-            .marks(&phases[1], &[], elsewhere.path(), &queries)
+            .marks(
+                &phases[1],
+                &[],
+                &SourceTree::changing(elsewhere.path()),
+                &queries
+            )
             .expect("fresh"),
         later
     );
@@ -339,7 +348,7 @@ fn marks_come_from_the_owned_sources_and_from_the_package_walk_when_the_scope_fa
             &mut ScopedSources::default(),
             &targets,
             &[],
-            root,
+            &SourceTree::changing(root),
             &RuleQueries::answering(code),
         )
         .expect("marks");

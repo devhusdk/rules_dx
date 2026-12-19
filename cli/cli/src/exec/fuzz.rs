@@ -49,6 +49,7 @@ pub(crate) fn execute_fuzz(invocation: &Invocation, env: Env<'_>) -> i32 {
         out,
         err,
         temp_dir: _temp_dir,
+        tree: _tree,
         pid: _pid,
         nonce: _nonce,
         ci: _ci,

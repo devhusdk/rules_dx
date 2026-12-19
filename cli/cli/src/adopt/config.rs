@@ -79,7 +79,7 @@ fn entry(workspace: &Path, config: &ToolConfig, root_files: &BTreeSet<String>) -
 
 fn selected(workspace: &Path) -> Result<Vec<Entry>, DxError> {
     let config = dx_config::load(workspace).map_err(|error| DxError::failure(error.to_string()))?;
-    let families = dx_adopt::detected_families(workspace);
+    let families = dx_adopt::detected_families(&dx_adopt::SourceTree::changing(workspace));
     let root_files = root_names(workspace);
     let tools = dx_generate::selected_configs(config.as_ref(), &families)
         .map_err(|error| DxError::failure(error.to_string()))?;

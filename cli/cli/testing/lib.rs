@@ -11,6 +11,7 @@ use core::marker::PhantomData;
 #[cfg(unix)]
 use core::time::Duration;
 pub use delivery_sink::{Fault, Sink};
+use dx_adopt::SourceTree;
 use dx_audit::secrets::BASE_CONFIG_PATH;
 use dx_exec_core::common::{ActionTally, Env};
 use dx_exec_quality_testing as quality;
@@ -103,6 +104,7 @@ pub struct Harness<C> {
     pub signalled: bool,
     pub skip_bep: bool,
     pub temp: PathBuf,
+    pub tree: SourceTree,
     pub unterminated_bep: bool,
     pub workspace: PathBuf,
 }
@@ -380,6 +382,7 @@ impl<C: Cli> Harness<C> {
             runner,
             query_runner: &self.query,
             temp_dir: &self.temp,
+            tree: &self.tree,
             pid: process::id(),
             nonce: 0,
             out,
@@ -483,6 +486,7 @@ impl<C: Cli> Harness<C> {
             signalled: false,
             skip_bep: false,
             temp,
+            tree: SourceTree::changing(&workspace),
             unterminated_bep: false,
             workspace,
         }

@@ -701,7 +701,8 @@ fn run() -> i32 {
     {
         write_stderr(&mut err, format_args!("{warning}\n"));
     }
-    preset_sync::sync_preset(&invocation, &workspace, &mut err);
+    let tree = exec::source_tree(&invocation, &workspace);
+    preset_sync::sync_preset(&invocation, &tree, &mut err);
     plan::set_rust_settings(&workspace);
     if let Some(notice) = first_run::first_run_notice(&invocation, &workspace, &env_get) {
         write_stderr(&mut err, format_args!("{notice}\n"));
@@ -732,6 +733,7 @@ fn run() -> i32 {
                     runner: &runner,
                     query_runner,
                     temp_dir: temp_dir.path(),
+                    tree: &tree,
                     pid,
                     nonce,
                     out: &mut after_first,

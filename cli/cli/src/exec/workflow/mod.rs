@@ -1,6 +1,7 @@
 use super::profile_report;
 use super::run::execute_run;
 use crate::exec::test_filter;
+use dx_adopt::SourceTree;
 use dx_error::DxError;
 use dx_exec_core::common::ActionTally;
 use dx_exec_core::common::{
@@ -46,6 +47,7 @@ struct Launch<'a> {
     tally: &'a ActionTally,
     targets: &'a [String],
     trace: Option<&'a str>,
+    tree: &'a SourceTree,
     verb: WorkflowVerb,
     whole_repo: bool,
     workspace: &'a Path,
@@ -133,6 +135,7 @@ fn execute_checked(
         runner,
         query_runner,
         temp_dir,
+        tree,
         pid,
         nonce,
         out,
@@ -217,6 +220,7 @@ fn execute_checked(
         tally: actions,
         targets: &resolved.targets,
         trace: trace.as_deref(),
+        tree,
         verb,
         whole_repo: resolved.targets == ["//..."],
         workspace,
@@ -275,7 +279,9 @@ fn launch_plan(
         run_id,
         whole_repo,
         argv,
+        tree,
     } = *launch;
+    tree.forget();
     dx_adopt::FileSnapshot::forget();
     let mut streamed = Streamed::default();
     let ran = if matches!(verb, WorkflowVerb::Test | WorkflowVerb::Coverage) {

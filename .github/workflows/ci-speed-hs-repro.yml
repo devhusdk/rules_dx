@@ -1,0 +1,32 @@
+name: ci-speed-hs-repro
+on:
+  push:
+    branches: [ci-speed-hs-repro]
+permissions:
+  contents: read
+jobs:
+  repro:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      BAZEL_CONFIG: --config=ci --config=ci-pr
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      MSYS2_ARG_CONV_EXCL: "//"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-check
+      - run: bash tools/ci/hs_repro.sh "$RUNNER_TEMP/hs-repro"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hs-repro-${{ matrix.os }}
+          path: ${{ runner.temp }}/hs-repro

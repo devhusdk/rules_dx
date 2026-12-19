@@ -298,7 +298,6 @@ fn step_env(
     set(&mut env, "TMPDIR", &tmp);
     let lib_dir = ocaml_bin.join("../lib");
     let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
-    let mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
     let mut static_dir = None;
     let zstd = lib.join("libzstd.a");
     if zstd.is_file() {
@@ -309,13 +308,20 @@ fn step_env(
             .map_err(|error| io("libzstd.a", &error))?;
         static_dir = Some(dir);
     }
-    if !cfg!(target_os = "macos") {
+    if cfg!(target_os = "macos") {
+        for key in ["CONDA_OCAML_MKDLL", "CONDA_OCAML_MKEXE"] {
+            if let Some(linker) = env.get_mut(key) {
+                linker.push_str(" -Wl,-S");
+            }
+        }
+    } else {
         let search = match env.get("LD_LIBRARY_PATH") {
             Some(old) if !old.is_empty() => format!("{}:{old}", lib.display()),
             _ => lib.display().to_string(),
         };
         let _unused7 = env.insert("LD_LIBRARY_PATH".to_owned(), search);
     }
+    let mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
     let _unused4 = env.insert(
         "CONDA_OCAML_MKEXE".to_owned(),
         mkexe_command(&mkexe, &lib, static_dir.as_deref()),

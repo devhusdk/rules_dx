@@ -100,7 +100,10 @@ rust_test(
     srcs = ["src/web_real_bundle_test.rs"],
     data = [":bundle_esbuild"],
     target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
 )
 
 rust_test(

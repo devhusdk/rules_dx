@@ -113,18 +113,34 @@ index 9fbe27f..b09270f 100644
  
      # Redundant with _binary_paths() above, but better be explicit when we can.
  
-@@ -456,6 +463,10 @@ haskell_cabal_args = rule(
+@@ -456,6 +463,26 @@ haskell_cabal_args = rule(
      provides = [HaskellCabalArgsInfo],
  )
  
-+def _cabal_resource_set(_os, _inputs_size):
-+    """Local resources for one cabal Setup build, whose GHC peaked at 830 MB."""
++def _cabal_small_resources(_os, _inputs_size):
++    """Local resources for a cabal build of up to 60 sources, whose GHC peaked at 525 MB."""
++    return {"cpu": 1, "memory": 576}
++
++def _cabal_medium_resources(_os, _inputs_size):
++    """Local resources for a cabal build of up to 200 sources, whose GHC peaked at 830 MB."""
 +    return {"cpu": 1, "memory": 1024}
++
++def _cabal_large_resources(_os, _inputs_size):
++    """Local resources for a cabal build of more than 200 sources, such as ghc-lib-parser, whose GHC peaked at 2870 MB."""
++    return {"cpu": 1, "memory": 3072}
++
++def _cabal_resource_set(srcs):
++    """GHC keeps every compiled module in memory, so its peak follows the number of sources."""
++    if len(srcs) <= 60:
++        return _cabal_small_resources
++    if len(srcs) <= 200:
++        return _cabal_medium_resources
++    return _cabal_large_resources
 +
  def _haskell_cabal_library_impl(ctx):
      hs = haskell_context(ctx)
      dep_info = gather_dep_info(ctx.attr.name, ctx.attr.deps)
-@@ -489,7 +500,6 @@ def _haskell_cabal_library_impl(ctx):
+@@ -489,7 +516,6 @@ def _haskell_cabal_library_impl(ctx):
              if CcInfo in dep and not HaskellInfo in dep
          ],
      )
@@ -132,7 +148,7 @@ index 9fbe27f..b09270f 100644
      package_name = ctx.attr.package_name if ctx.attr.package_name else hs.label.name
      package_id = "{}-{}{}".format(
          package_name,
-@@ -562,7 +572,6 @@ def _haskell_cabal_library_impl(ctx):
+@@ -562,7 +588,6 @@ def _haskell_cabal_library_impl(ctx):
      c = _prepare_cabal_inputs(
          hs,
          cc,
@@ -140,7 +156,7 @@ index 9fbe27f..b09270f 100644
          ctx.workspace_name,
          dep_info,
          cc_info,
-@@ -605,7 +614,7 @@ def _haskell_cabal_library_impl(ctx):
+@@ -605,7 +630,7 @@ def _haskell_cabal_library_impl(ctx):
      ctx.actions.write(json_args, json.encode(c.args))
  
      # Ensure that dependent tools can be found.
@@ -149,17 +165,17 @@ index 9fbe27f..b09270f 100644
      if "PATH" in c.env:
          paths.append(c.env["PATH"])
      paths.extend([t.executable.dirname for t in attr_tools])
-@@ -614,7 +623,8 @@ def _haskell_cabal_library_impl(ctx):
+@@ -614,7 +639,8 @@ def _haskell_cabal_library_impl(ctx):
      ctx.actions.run(
          executable = c.cabal_wrapper,
          arguments = [json_args.path],
 -        inputs = depset([json_args], transitive = [c.inputs]),
-+        resource_set = _cabal_resource_set,
++        resource_set = _cabal_resource_set(ctx.files.srcs),
 +        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files]),
          tools = attr_tools +
                  [c.cabal_wrapper, ctx.executable._runghc, hs.toolchain.cc_wrapper.as_tool] +
                  hs.tools_config.tools_for_ghc,
-@@ -809,7 +819,7 @@ haskell_cabal_library = rule(
+@@ -809,7 +835,7 @@ haskell_cabal_library = rule(
      },
      toolchains = use_cc_toolchain() + [
          "@rules_haskell//haskell:toolchain",
@@ -168,7 +184,7 @@ index 9fbe27f..b09270f 100644
      ],
      fragments = ["cpp"],
      doc = """\
-@@ -874,7 +884,6 @@ def _haskell_cabal_binary_impl(ctx):
+@@ -874,7 +900,6 @@ def _haskell_cabal_binary_impl(ctx):
              if CcInfo in dep and not HaskellInfo in dep
          ],
      )
@@ -176,7 +192,7 @@ index 9fbe27f..b09270f 100644
  
      exe_name = ctx.attr.exe_name if ctx.attr.exe_name else hs.label.name
      user_cabalopts = _expand_make_variables("cabalopts", ctx, ctx.attr.cabalopts)
-@@ -908,7 +917,6 @@ def _haskell_cabal_binary_impl(ctx):
+@@ -908,7 +933,6 @@ def _haskell_cabal_binary_impl(ctx):
      c = _prepare_cabal_inputs(
          hs,
          cc,
@@ -184,7 +200,7 @@ index 9fbe27f..b09270f 100644
          ctx.workspace_name,
          dep_info,
          cc_info,
-@@ -935,10 +943,15 @@ def _haskell_cabal_binary_impl(ctx):
+@@ -935,10 +959,15 @@ def _haskell_cabal_binary_impl(ctx):
      )
      json_args = ctx.actions.declare_file("{}_cabal_wrapper_args.json".format(ctx.label.name))
      ctx.actions.write(json_args, json.encode(c.args))
@@ -196,12 +212,12 @@ index 9fbe27f..b09270f 100644
          executable = c.cabal_wrapper,
          arguments = [json_args.path],
 -        inputs = depset([json_args], transitive = [c.inputs]),
-+        resource_set = _cabal_resource_set,
++        resource_set = _cabal_resource_set(ctx.files.srcs),
 +        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files]),
          outputs = [
              package_database,
              binary,
-@@ -1056,7 +1069,7 @@ haskell_cabal_binary = rule(
+@@ -1056,7 +1085,7 @@ haskell_cabal_binary = rule(
      },
      toolchains = use_cc_toolchain() + [
          "@rules_haskell//haskell:toolchain",

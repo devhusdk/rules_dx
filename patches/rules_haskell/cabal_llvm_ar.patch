@@ -16,7 +16,7 @@ Upstream: none (rules_dx only: needs @llvm hermetic toolchain)
 @@ -626,7 +627,7 @@
          executable = c.cabal_wrapper,
          arguments = [json_args.path],
-         resource_set = _cabal_resource_set,
+         resource_set = _cabal_resource_set(ctx.files.srcs),
 -        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files]),
 +        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files, depset(ctx.files._llvm_ar) if hs.toolchain.is_darwin else depset()]),
          tools = attr_tools +
@@ -37,7 +37,7 @@ Upstream: none (rules_dx only: needs @llvm hermetic toolchain)
 @@ -952,7 +958,7 @@
          executable = c.cabal_wrapper,
          arguments = [json_args.path],
-         resource_set = _cabal_resource_set,
+         resource_set = _cabal_resource_set(ctx.files.srcs),
 -        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files]),
 +        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files, depset(ctx.files._llvm_ar) if hs.toolchain.is_darwin else depset()]),
          outputs = [

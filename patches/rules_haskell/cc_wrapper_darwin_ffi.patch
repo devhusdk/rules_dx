@@ -177,7 +177,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
      ctx.actions.run(
          executable = c.cabal_wrapper,
          arguments = [json_args.path],
-         resource_set = _cabal_resource_set,
+         resource_set = _cabal_resource_set(ctx.files.srcs),
 -        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files, depset(ctx.files._llvm_ar) if hs.toolchain.is_darwin else depset()]),
 +        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files, darwin_tools.files if darwin_tools else depset()]),
          tools = attr_tools +
@@ -270,7 +270,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
      ctx.actions.run(
          executable = c.cabal_wrapper,
          arguments = [json_args.path],
-         resource_set = _cabal_resource_set,
+         resource_set = _cabal_resource_set(ctx.files.srcs),
 -        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files, depset(ctx.files._llvm_ar) if hs.toolchain.is_darwin else depset()]),
 +        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files, darwin_tools.files if darwin_tools else depset()]),
          outputs = [

@@ -4,7 +4,10 @@ load("//mdx:defs.bzl", "mdx_library")
 load("//tools/docs/components:defs.bzl", "mdx_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
-package(default_visibility = VIS_TOOLS)
+package(
+    default_testonly = True,
+    default_visibility = VIS_TOOLS,
+)
 
 mdx_doc_shard(
     name = "ui_docs",

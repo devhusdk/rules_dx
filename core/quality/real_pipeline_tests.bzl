@@ -1399,6 +1399,7 @@ def unsupported_platform_analysis_tests(name):
         config = UNSUPPORTED_PLATFORM_CONFIG,
         tags = ["manual"],
         target = "//core/quality/testdata/haskell_owned:clean",
+        testonly = True,
     )
     _unsupported_platform_test(
         name = name + "_hlint_macos",
@@ -1435,6 +1436,7 @@ def unsupported_platform_analysis_tests(name):
         config = UNSUPPORTED_PLATFORM_CONFIG,
         tags = ["manual"],
         target = "//core/quality/testdata/ocaml_owned:clean",
+        testonly = True,
     )
     _unsupported_platform_test(
         name = name + "_zanuda_windows",

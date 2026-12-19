@@ -5,7 +5,10 @@ load("//tools/docs/d:defs.bzl", "d_doc_shard")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
-package(default_visibility = VIS_TOOLS)
+package(
+    default_testonly = True,
+    default_visibility = VIS_TOOLS,
+)
 
 d_library(
     name = "geometry",

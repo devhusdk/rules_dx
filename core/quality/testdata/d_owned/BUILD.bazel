@@ -1,11 +1,14 @@
 load("//core/quality:policy.bzl", "quality_family")
 load("//d:defs.bzl", "d_library")
 
-package(default_visibility = [
-    "//core/quality:__pkg__",
-    "//core/quality/testdata:__pkg__",
-    "//core/quality/tests/fixtures/consumer_policy:__pkg__",
-])
+package(
+    default_testonly = True,
+    default_visibility = [
+        "//core/quality:__pkg__",
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests/fixtures/consumer_policy:__pkg__",
+    ],
+)
 
 exports_files(
     ["BUILD.bazel"],
@@ -19,6 +22,7 @@ exports_files(
 
 quality_family(
     name = "d_family",
+    testonly = False,
     disabled = [
         "audit",
         "format",

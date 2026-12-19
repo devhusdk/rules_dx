@@ -4,7 +4,10 @@ load("//swift:defs.bzl", "swift_library")
 load("//tools/docs/swift:defs.bzl", "swift_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
-package(default_visibility = VIS_TOOLS)
+package(
+    default_testonly = True,
+    default_visibility = VIS_TOOLS,
+)
 
 _NATIVE = only_on([
     "@platforms//os:linux",

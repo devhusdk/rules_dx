@@ -4,7 +4,10 @@ load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("//tools/docs/php:defs.bzl", "php_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
-package(default_visibility = VIS_TOOLS)
+package(
+    default_testonly = True,
+    default_visibility = VIS_TOOLS,
+)
 
 php_library(
     name = "geometry",

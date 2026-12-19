@@ -4,7 +4,10 @@ load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
-package(default_visibility = VIS_TOOLS)
+package(
+    default_testonly = True,
+    default_visibility = VIS_TOOLS,
+)
 
 exports_files(
     ["BUILD.bazel"],

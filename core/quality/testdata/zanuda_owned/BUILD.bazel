@@ -1,6 +1,9 @@
 load("//ocaml:defs.bzl", "ocaml_module")
 
-package(default_visibility = ["//core/quality/testdata:__pkg__"])
+package(
+    default_testonly = True,
+    default_visibility = ["//core/quality/testdata:__pkg__"],
+)
 
 exports_files(
     ["BUILD.bazel"],

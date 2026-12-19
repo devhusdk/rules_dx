@@ -5,7 +5,10 @@ load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality/testdata:consumer_forward.bzl", "consumer_cc_forward")
 
-package(default_visibility = ["//core/quality/testdata:__pkg__"])
+package(
+    default_testonly = True,
+    default_visibility = ["//core/quality/testdata:__pkg__"],
+)
 
 exports_files(
     ["BUILD.bazel"],

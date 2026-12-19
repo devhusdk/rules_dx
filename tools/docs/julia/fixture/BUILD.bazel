@@ -5,7 +5,10 @@ load("//tools/docs/julia:aspect.bzl", "julia_docs_shard_files")
 load("//tools/docs/julia:defs.bzl", "julia_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
-package(default_visibility = VIS_TOOLS)
+package(
+    default_testonly = True,
+    default_visibility = VIS_TOOLS,
+)
 
 julia_library(
     name = "Shapes",

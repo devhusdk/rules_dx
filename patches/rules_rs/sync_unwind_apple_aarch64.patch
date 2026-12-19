@@ -5,7 +5,7 @@ Upstream: hermeticbuild/rules_rs#437
          return "beta"
      return "stable"
  
-+_DEFAULT_TARGET_RUSTC_FLAGS = {
++_DEFAULT_RUSTC_FLAGS = {
 +    triple: ["-Cforce-unwind-tables=no"]
 +    for triple in ALL_TARGET_TRIPLES
 +    if triple.split("-")[0] in ("aarch64", "arm64e", "arm64_32") and triple.split("-")[1] == "apple"
@@ -17,9 +17,10 @@ Upstream: hermeticbuild/rules_rs#437
 @@ -248,7 +254,7 @@
              }),
              default_edition = edition,
-             extra_exec_rustc_flags = _rustc_flags_to_select(extra_exec_rustc_flags),
+-            extra_exec_rustc_flags = _rustc_flags_to_select(extra_exec_rustc_flags),
 -            extra_rustc_flags = _rustc_flags_to_select(extra_rustc_flags),
-+            extra_rustc_flags = _rustc_flags_to_select(_DEFAULT_TARGET_RUSTC_FLAGS) + _rustc_flags_to_select(extra_rustc_flags),
++            extra_exec_rustc_flags = _rustc_flags_to_select(_DEFAULT_RUSTC_FLAGS) + _rustc_flags_to_select(extra_exec_rustc_flags),
++            extra_rustc_flags = _rustc_flags_to_select(_DEFAULT_RUSTC_FLAGS) + _rustc_flags_to_select(extra_rustc_flags),
              exec_triple = triple,
              target_triple = select(target_triple_select),
              visibility = ["//visibility:public"],

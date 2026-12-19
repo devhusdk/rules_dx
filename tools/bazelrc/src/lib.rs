@@ -152,8 +152,8 @@ const BUILD_PROFILES: [Flag; 6] = [
 ];
 
 const RUNFILES_FLAGS: [Flag; 1] = [(
-    "build:windows --nobuild_runfile_links",
-    "On Windows, build runfiles trees only for actions that run.",
+    "common --nobuild_runfile_links",
+    "Build a runfiles tree only when an action or bazel run reads it, not for every target.",
 )];
 
 const WINDOWS_FLAGS: [Flag; 8] = [
@@ -248,7 +248,7 @@ const WORKER_FLAGS: [Flag; 2] = [
     ),
 ];
 
-const CI_CORRECTNESS_FLAGS: [Flag; 3] = [
+const CI_CORRECTNESS_FLAGS: [Flag; 2] = [
     (
         "common:ci --lockfile_mode=error",
         "Under --config=ci, fail when MODULE.bazel.lock is out of date.",
@@ -256,10 +256,6 @@ const CI_CORRECTNESS_FLAGS: [Flag; 3] = [
     (
         "common:ci --repo_env=JAVA_HOME=dx-no-local-jdk",
         "Under --config=ci, skip probing the host JDK for @local_jdk.",
-    ),
-    (
-        "common:ci --nobuild_runfile_links",
-        "Under --config=ci, build runfiles trees only for actions that run.",
     ),
 ];
 

@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load("//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
 load("//typescript/tests:windows_tool_tests.bzl", "ts_project_tool_tests")
 
@@ -39,6 +40,12 @@ typescript_test(
         ":hello_lib",
         "//:node_modules/@types/node",
     ],
+)
+
+dx_coverage_test(
+    name = "plain_coverage_test",
+    covered_source = "hello/hello.ts",
+    subject = ":plain_test",
 )
 
 real_source_target(

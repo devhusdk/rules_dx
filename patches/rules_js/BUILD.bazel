@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "coverage_report_dat.patch",
+    "coverage_source_maps.patch",
     "extract_resource_set.patch",
     "hub_links_defs.patch",
     "libc_select.patch",

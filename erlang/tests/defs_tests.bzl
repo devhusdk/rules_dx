@@ -7,7 +7,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core/private/testing:defs.bzl", "actions_test", "expect_contains", "expect_equal")
+load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
 load("//erlang/private:kwargs.bzl", "erlang_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "release_priv_path")
 load("//erlang/private:providers.bzl", "BeamInfo")
@@ -63,9 +63,6 @@ def erlang_wrapper_contract_tests(name, size):
                 "//conditions:default": [],
                 Label("@platforms//os:linux"): ["-Wl,--version-script=$(execpath //x:s)"],
                 Label("@platforms//os:macos"): ["-Wl,-undefined,dynamic_lookup", "-Wl,-exported_symbol,_nif_init"],
-                Label("@platforms//os:windows"): ["-Wl,--build-id"],
-                Label("//core/platforms:msvc"): [],
-                Label("//core/platforms:clang_cl"): ["/build-id"],
             }))),
             expect_equal("suites start no epmd", ct_run_args([]), ["-sname", "undefined", "-start_epmd", "false"]),
             expect_equal("suite args follow the local node", ct_run_args(["-ct_hooks cth_surefire"]), LOCAL_NODE_ARGS + ["-ct_hooks cth_surefire"]),
@@ -117,23 +114,6 @@ def erlang_beam_info_test(name, target, app_name, owned, plts = [], **kwargs):
 def erlang_escript_nif_refusal_test(name, target, message, **kwargs):
     """Asserts an erlang_escript_archive that bundles a NIF app fails analysis with `message`."""
     failure_test(name = name, target = target, expected_failure_substring = message, **kwargs)
-
-def _build_id_test(platform, option):
-    def check(env, actions):
-        links = [a for a in actions if a.mnemonic == "CppLink"]
-        asserts.equals(env, 1, len(links))
-        asserts.equals(env, [option], [arg for arg in links[0].argv if "build-id" in arg])
-
-    return actions_test(check, config_settings = {"//command_line_option:platforms": str(Label(platform))})
-
-_msvc_build_id_test = _build_id_test("//tools/platforms:windows_x86_64", "/clang:/build-id")
-_mingw_build_id_test = _build_id_test("//tools/platforms:windows_x86_64_no_msvc", "-Wl,--build-id")
-
-def erlang_nif_build_id_tests(name, target, **kwargs):
-    """Asserts a NIF links for each Windows ABI with the build ID option its driver knows."""
-    _msvc_build_id_test(name = name + "_msvc", size = "small", target_under_test = target, **kwargs)
-    _mingw_build_id_test(name = name + "_mingw", size = "small", target_under_test = target, **kwargs)
-    native.test_suite(name = name, tests = [name + "_msvc", name + "_mingw"])
 
 def _check_macos_nif_coverage(env, target):
     environment = target[RunEnvironmentInfo].environment

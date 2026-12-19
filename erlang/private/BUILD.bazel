@@ -1,3 +1,4 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -58,6 +59,24 @@ real_source_target(
         "xrl_yrl.bzl",
     ],
     tags = ["corpus"],
+)
+
+config_setting(
+    name = "nif_llvm_profiles",
+    values = {
+        "collect_code_coverage": "true",
+        "features": "llvm_coverage_map_format",
+    },
+    visibility = ["//visibility:public"],
+)
+
+# Why: this runs in the user's NIF, so it is left out of the NIF's coverage.
+cc_library(
+    name = "nif_profile_name",
+    srcs = ["nif_profile_name.c"],
+    features = ["-coverage"],
+    visibility = ["//visibility:public"],
+    alwayslink = True,
 )
 
 filegroup(

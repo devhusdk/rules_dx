@@ -276,10 +276,6 @@ def nif_linkopts(version_script):
         "//conditions:default": [],
         Label("@platforms//os:linux"): ["-Wl,--version-script=$(execpath " + version_script + ")"],
         Label("@platforms//os:macos"): ["-Wl,-undefined,dynamic_lookup", "-Wl,-exported_symbol,_nif_init"],
-        Label("@platforms//os:windows"): ["-Wl,--build-id"],
-        # Why: cl.exe writes no LLVM profiles and link.exe has no build ID option.
-        Label("//core/platforms:msvc"): [],
-        Label("//core/platforms:clang_cl"): ["/build-id"],
     })
 
 _X64_WINDOWS = str(Label("//erlang/private:windows_x86_64"))
@@ -358,7 +354,10 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
     )
     _cc_binary(
         name = so_name,
-        deps = [":" + c_name],
+        deps = [":" + c_name] + select({
+            Label("//erlang/private:nif_llvm_profiles"): [Label("//erlang/private:nif_profile_name")],
+            "//conditions:default": [],
+        }),
         linkshared = True,
         linkopts = nif_linkopts(str(Label("//erlang/private:nif_exports.lds"))),
         additional_linker_inputs = on_windows([], [Label("//erlang/private:nif_exports.lds")]),

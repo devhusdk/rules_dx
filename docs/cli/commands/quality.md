@@ -294,7 +294,7 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 
 `psscriptanalyzer` takes its config from `core/quality/configs/psscriptanalyzer/`. It names every rule it runs in `IncludeRules`: the default rules of the pinned PSScriptAnalyzer except `PSAvoidTrailingWhitespace`, which is layout, and `PSUseCompatibleCmdlets`, which needs a target platform profile from the project, plus the formatting and consistency rules it turns on under `Rules`. `PSAvoidLongLines`, the `PSUseCompatible*` rules and `PSUseConstrainedLanguageMode` stay off.
 
-`shfmt` runs in simplify mode, so it also simplifies code. It picks the shell dialect from the shebang or the file extension.
+`shfmt` takes its config from `core/quality/configs/shfmt/`, which indents with two spaces. It also simplifies code unless your own config sets `simplify = false`. It picks the shell dialect from the shebang or the file extension.
 
 `vale` takes its config from `core/quality/configs/vale/`. It turns on 8 rules at `MinAlertLevel = suggestion` and bases on no style: `Vale.Repetition`, `write-good.Cliches`, `write-good.Passive`, `write-good.TooWordy`, `write-good.Weasel`, `Dx.Filler`, `Dx.Markers` and `Dx.Placeholders`. `typos` checks spelling. `Dx` findings are errors: the markers `TODO`, `FIXME`, `TBD` and `XXX`; the placeholders `lorem ipsum`, `your-*-here`, `<placeholder>` and `as an AI`; and the filler words `it is worth noting`, `delve`, `seamless`, `robust`, `leverage`, `comprehensive` and `game-changer`. Other `vale` findings are warnings.
 

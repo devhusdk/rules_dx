@@ -124,7 +124,7 @@ fn shfmt_gets_the_bound_config_as_its_only_root_editorconfig() {
     };
     assert_eq!(
         shfmt_editorconfig_bytes(&bound),
-        b"root = true\n[*]\nindent_style = tab\n"
+        b"root = true\n\n[*]\nsimplify = true\n[*]\nindent_style = tab\n"
     );
     let user = RealTool {
         config_rel: Some(".editorconfig".to_owned()),
@@ -136,9 +136,12 @@ fn shfmt_gets_the_bound_config_as_its_only_root_editorconfig() {
     };
     assert_eq!(
         shfmt_editorconfig_bytes(&user),
-        b"root = true\n[*]\nindent_size = 2\n"
+        b"root = true\n\n[*]\nsimplify = true\n[*]\nindent_size = 2\n"
     );
-    assert_eq!(shfmt_editorconfig_bytes(&plain_tool()), b"root = true\n");
+    assert_eq!(
+        shfmt_editorconfig_bytes(&plain_tool()),
+        b"root = true\n\n[*]\nsimplify = true\n"
+    );
 }
 
 fn shipped_std() -> (String, Vec<u8>) {

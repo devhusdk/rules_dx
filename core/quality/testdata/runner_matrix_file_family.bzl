@@ -1196,8 +1196,9 @@ FILE_FAMILY_CASES = [
         tool = "shfmt",
         binary = "@dx_tools//:shfmt",
         source_class = "shell",
+        config = "//core/quality/configs/shfmt:config.editorconfig",
         generated = {
-            "matrix/shfmt_clean.sh": "#!/usr/bin/env bash\necho \"hello\"\n",
+            "matrix/shfmt_clean.sh": "#!/usr/bin/env bash\nif [[ -n $1 ]]; then\n  echo \"hello\"\nfi\n",
         },
         platforms = ["linux_x86_64"],
     ),
@@ -1207,8 +1208,9 @@ FILE_FAMILY_CASES = [
         tool = "shfmt",
         binary = "@dx_tools//:shfmt",
         source_class = "shell",
+        config = "//core/quality/configs/shfmt:config.editorconfig",
         generated = {
-            "matrix/shfmt_dirty.sh": "#!/usr/bin/env bash\necho  \"hello\"\n",
+            "matrix/shfmt_dirty.sh": "#!/usr/bin/env bash\nif [[ ! -z $1 ]]; then\n\techo \"hello\"\nfi\n",
         },
         platforms = ["linux_x86_64"],
     ),

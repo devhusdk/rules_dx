@@ -36,9 +36,10 @@ const YAMLFMT_DEFAULT_DOCUMENT_START_ARGS: &[&str] = &[
 
 const YAMLFMT_DOCUMENT_START_ARGS: &[&str] = &["-formatter", "include_document_start=true"];
 
-const SHFMT_CHECK_ARGS: &[&str] = &["-s", "-d"];
+// Why: shfmt ignores every EditorConfig when it gets a parser or printer flag such as -s.
+const SHFMT_CHECK_ARGS: &[&str] = &["-d"];
 
-const SHFMT_FIX_ARGS: &[&str] = &["-s", "-w"];
+const SHFMT_FIX_ARGS: &[&str] = &["-w"];
 
 const DJLINT_FORMAT_CHECK_ARGS: &[&str] = &["--check"];
 

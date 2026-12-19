@@ -168,8 +168,8 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags() {
     );
     assert_argv(&terraform_fix(Path::new(BIN), &[tf]), &["fmt"], &[]);
     let sh = Path::new("/scratch/run.sh");
-    assert_argv(&shfmt_check(Path::new(BIN), &[sh]), &["-s", "-d"], &[]);
-    assert_argv(&shfmt_fix(Path::new(BIN), &[sh]), &["-s", "-w"], &[]);
+    assert_argv(&shfmt_check(Path::new(BIN), &[sh]), &["-d"], &[]);
+    assert_argv(&shfmt_fix(Path::new(BIN), &[sh]), &["-w"], &[]);
     let rb = Path::new("/scratch/Sample.rb");
     assert_argv(
         &rubocop_format_check(Path::new(BIN), &[rb], None),

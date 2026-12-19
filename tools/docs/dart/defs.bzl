@@ -1,6 +1,7 @@
 """Dart API reference shards built with the pinned `dart doc`."""
 
 load("@rules_dart//dart:providers.bzl", "DartInfo")
+load("//core:resources.bzl", "dx_dart_doc_resources")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
 visibility(["//..."])
@@ -46,6 +47,7 @@ def dart_shard_action(ctx, info, package, stem, doc_tool, extract_tool):
         tools = sdk.files.all,
         outputs = [html, home],
         mnemonic = "DxDocsDartDoc",
+        resource_set = dx_dart_doc_resources,
         toolchain = _DART_TOOLCHAIN,
         progress_message = "Running dart doc for %{label}",
         use_default_shell_env = False,

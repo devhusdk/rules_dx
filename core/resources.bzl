@@ -18,6 +18,10 @@ def dx_medium_resources(_os_name, _inputs_size):
     """Resource set for actions whose heaviest tool is an interpreter, BEAM VM or Dart or Julia tool, measured up to 623 MB on one core."""
     return {"cpu": 1, "memory": 512}
 
+def dx_dart_doc_resources(_os_name, inputs_size):
+    """Resource set for `dart doc`, measured at 437 MB with 1,063 inputs and up to 1,521 MB with the 1,911 inputs of a Flutter package."""
+    return {"cpu": 1, "memory": 512 if inputs_size < 1500 else 1536}
+
 def dx_node_resources(_os_name, _inputs_size):
     """Resource set for a type-aware node linter, measured below 410 MB and 1.7 cores for a short burst."""
     return {"cpu": 1, "memory": 640}

@@ -30,7 +30,7 @@ type Member = dict[str, str | int | bool]
 type AbiFloor = dict[str, str | None]
 
 FETCH_RETRIES = 3
-FETCH_TIMEOUT = 300
+FETCH_STALL_SECONDS = 30
 FETCH_BACKOFF_SECONDS = 2
 FETCH_CHUNK = 65536
 COLLECT_WORKERS = 8
@@ -173,7 +173,7 @@ def _fetch_once(url: str, path: pathlib.Path) -> None:
                 f"https://{location}",
                 headers={"User-Agent": "rules_dx-artifact-update"},
             ),
-            timeout=FETCH_TIMEOUT,
+            timeout=FETCH_STALL_SECONDS,
         ) as response,
         path.open("wb") as out,
     ):

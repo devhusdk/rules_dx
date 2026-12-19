@@ -1,0 +1,92 @@
+Upstream: none (not reported yet: the cgo packages of the standard library record the C toolchain's output directories)
+--- a/go/tools/builders/filter_buildid.go
++++ b/go/tools/builders/filter_buildid.go
+@@ -17,12 +17,20 @@
+ import (
+ 	"os"
+ 	"os/exec"
++	"path/filepath"
+ 	"runtime"
++	"strconv"
++	"strings"
+ 	"syscall"
+ )
+ 
++// unrecordedLdflagsEnv holds the linker flags that cgo must not record in the
++// archives it generates code for.
++const unrecordedLdflagsEnv = "GO_UNRECORDED_LDFLAGS"
++
+ // filterBuildID executes the tool on the command line, filtering out any
+-// -buildid arguments. It is intended to be used with -toolexec.
++// -buildid arguments and the linker flags in unrecordedLdflagsEnv. It is
++// intended to be used with -toolexec.
+ func filterBuildID(args []string) error {
+ 	newArgs := make([]string, 0, len(args))
+ 	for i := 0; i < len(args); i++ {
+@@ -33,6 +41,14 @@
+ 		}
+ 		newArgs = append(newArgs, arg)
+ 	}
++	if len(newArgs) > 0 && strings.TrimSuffix(filepath.Base(newArgs[0]), ".exe") == "cgo" {
++		unrecorded := strings.Fields(os.Getenv(unrecordedLdflagsEnv))
++		for i, arg := range newArgs {
++			if ldflags, ok := strings.CutPrefix(arg, "-ldflags="); ok {
++				newArgs[i] = "-ldflags=" + dropLdflags(ldflags, unrecorded)
++			}
++		}
++	}
+ 	if runtime.GOOS == "windows" {
+ 		cmd := exec.Command(newArgs[0], newArgs[1:]...)
+ 		cmd.Stdout = os.Stdout
+@@ -42,3 +58,29 @@
+ 		return syscall.Exec(newArgs[0], newArgs, os.Environ())
+ 	}
+ }
++
++// dropLdflags removes the flags in unrecorded, which are next to each other,
++// from the quoted flags that the go command passes to cgo.
++func dropLdflags(ldflags string, unrecorded []string) string {
++	var quoted, flags []string
++	for rest := strings.TrimSpace(ldflags); rest != ""; rest = strings.TrimSpace(rest) {
++		q, err := strconv.QuotedPrefix(rest)
++		if err != nil {
++			return ldflags
++		}
++		flag, err := strconv.Unquote(q)
++		if err != nil {
++			return ldflags
++		}
++		quoted = append(quoted, q)
++		flags = append(flags, flag)
++		rest = rest[len(q):]
++	}
++	for start := 0; start+len(unrecorded) <= len(flags); start++ {
++		end := start + len(unrecorded)
++		if strings.Join(flags[start:end], "\n") == strings.Join(unrecorded, "\n") {
++			return strings.Join(append(quoted[:start], quoted[end:]...), " ")
++		}
++	}
++	return ldflags
++}
+--- a/go/tools/builders/stdlib.go
++++ b/go/tools/builders/stdlib.go
+@@ -106,6 +106,7 @@
+ 
+ 	// Strip path prefix from source files in debug information.
+ 	os.Setenv("CGO_CFLAGS", os.Getenv("CGO_CFLAGS")+" "+strings.Join(defaultCFlags(output, cc), " "))
++	toolchainLdflags := len(strings.Fields(os.Getenv("CGO_LDFLAGS")))
+ 	os.Setenv("CGO_LDFLAGS", os.Getenv("CGO_LDFLAGS")+" "+strings.Join(defaultLdFlags(), " "))
+ 
+ 	// Allow flags in CGO_LDFLAGS that wouldn't pass the security check.
+@@ -167,6 +168,11 @@
+ 		return fmt.Errorf("error modifying cgo environment to absolute path: %v", err)
+ 	}
+ 
++	// GoLink passes the linker flags of the C toolchain itself. They name
++	// output directories, so recording them in the archives as well would make
++	// the standard library differ between configurations.
++	os.Setenv(unrecordedLdflagsEnv, strings.Join(strings.Fields(os.Getenv("CGO_LDFLAGS"))[:toolchainLdflags], " "))
++
+ 	installArgs := goenv.goCmd("install")
+ 	installArgs = append(installArgs, buildFlags...)
+ 	installArgs = append(installArgs, packages...)

@@ -32,7 +32,6 @@ rust_library(
     srcs = [
         "src/edits.rs",
         "src/flow.rs",
-        "src/globals.rs",
         "src/identity.rs",
         "src/includes.rs",
         "src/lib.rs",
@@ -55,7 +54,6 @@ rust_test(
     srcs = [
         "src/edits.rs",
         "src/flow.rs",
-        "src/globals.rs",
         "src/identity.rs",
         "src/includes.rs",
         "src/lib.rs",

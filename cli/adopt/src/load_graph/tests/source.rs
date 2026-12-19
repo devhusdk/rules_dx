@@ -1,5 +1,6 @@
-use super::support::{impact, packages};
+use crate::load_graph::build_files::build_file_labels;
 use crate::load_graph::source::{read, read_cached};
+use alloc::collections::BTreeSet;
 use core::time::Duration;
 use dx_os_sys_core::fs::link_dir;
 use dx_test_scratch::write;
@@ -47,24 +48,38 @@ fn walk_skips_ignored_dirs_and_symlinks() {
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(root, ".bazelignore", "# comment\n./node_modules/\n").unwrap();
-    write(root, "defs.bzl", "D = 1\n").unwrap();
     write(
         root,
         "node_modules/x/BUILD.bazel",
-        "load(\"//:defs.bzl\", \"d\")\n",
+        "load(\"@ignored//:defs.bzl\", \"d\")\n",
     )
     .unwrap();
-    write(root, "real/BUILD.bazel", "load(\"//:defs.bzl\", \"d\")\n").unwrap();
+    write(
+        root,
+        "real/BUILD.bazel",
+        "load(\"@real//:defs.bzl\", \"d\")\n",
+    )
+    .unwrap();
     write(root, "nested/MODULE.bazel", "module(name = \"nested\")\n").unwrap();
     write(
         root,
         "nested/BUILD.bazel",
-        "load(\"@demo//:defs.bzl\", \"d\")\n",
+        "load(\"@nested_dep//:defs.bzl\", \"d\")\n",
     )
     .unwrap();
-    link_dir(&root.join("real"), &root.join("bazel-out")).expect("symlink");
+    let outside = dx_test_scratch::tempdir("dx-load-skip-linked-");
+    write(
+        outside.path(),
+        "BUILD.bazel",
+        "load(\"@linked//:defs.bzl\", \"d\")\n",
+    )
+    .unwrap();
+    link_dir(outside.path(), &root.join("bazel-out")).expect("symlink");
     assert_eq!(
-        impact(root, &["defs.bzl"], &[]),
-        [packages("defs.bzl", &["//nested:all", "//real:all"])]
+        build_file_labels(root).unwrap(),
+        BTreeSet::from([
+            "@nested_dep//:defs.bzl".to_owned(),
+            "@real//:defs.bzl".to_owned(),
+        ])
     );
 }

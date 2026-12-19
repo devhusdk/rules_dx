@@ -45,7 +45,7 @@ pub use licenses::{
     NeededLicense, accepted_license_ids, host_platform, known_license_ids, needed_licenses,
     render_license_accept,
 };
-pub use load_graph::{BzlImpact, bazelrc_flag_targets, bzl_impact, external_repos, repo_impact};
+pub use load_graph::bazelrc_flag_targets;
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{
     LockHubs, PNPM_SETTINGS, RESOLVER_LOCKS, ResolverSet, plan_lock_hubs, plan_pnpm_settings,

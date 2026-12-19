@@ -51,9 +51,7 @@ pub fn plan_managed_with_roots(
     Ok(BuildPlan { argv, summary })
 }
 
-#[must_use]
-#[inline]
-pub fn managed_aspects() -> [String; 2] {
+fn managed_aspects() -> [String; 2] {
     let repo = super::rules_dx_repo();
     [
         dx_env_plan::aspect_label(repo),
@@ -128,6 +126,8 @@ mod tests {
         assert!(plan.argv.contains(&"build".to_owned()), "{plan:?}");
         for expected in [
             "--jobs=4",
+            "--aspects=@rules_dx//core/env/private:plan.bzl%dx_env_plan_aspect",
+            "--aspects=@rules_dx//core/codegen:codegen.bzl%dx_codegen_plan_aspect",
             "--output_groups=dx_env_plans",
             "--output_groups=dx_codegen_plans",
             "--build_event_binary_file=/tmp/bep.json",

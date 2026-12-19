@@ -1,0 +1,21 @@
+Upstream: none (not reported yet: js_test drops a compiled file before its source map names the instrumented TypeScript source)
+--- a/js/private/coverage/bundle/c8.js
++++ b/js/private/coverage/bundle/c8.js
+@@ -82,6 +82,7 @@
+     resolve: '',
+     src: pwd,
+     all: true,
++    excludeAfterRemap: true,
+     reporter: ['lcovonly'],
+ })
+ 
+--- a/js/private/coverage/coverage.js
++++ b/js/private/coverage/coverage.js
+@@ -16147,6 +16147,7 @@
+     resolve: '',
+     src: pwd,
+     all: true,
++    excludeAfterRemap: true,
+     reporter: ['lcovonly'],
+ });
+ 

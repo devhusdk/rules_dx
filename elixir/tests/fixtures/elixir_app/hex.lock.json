@@ -1,16 +1,16 @@
 {
   "ecosystem": "hex",
   "inputs": {
-    "mix.exs": "43229a2856a9a8487ebeb134ef789071c999356810d0d96623521d1021fc6e1e",
-    "mix.lock": "39c87fe43e2284395e691f6e6aed6e132db6de8d815c9e89e579de19b5c5ccb0"
+    "mix.exs": "f49b0b063d451d64c5e5cc60d70a02efc99e5d00a50d8605be1e10cf98d15e95",
+    "mix.lock": "b9d91a6fd700ae96399449daa8a49a74d8b8162d1ec6bf7ff64826853f208b0c"
   },
   "packages": [
     {
       "archives": [
         {
-          "sha256": "c5eb0cab91f094599f94d55bc63409236a8ec69a21a67814529e8d5f6cc90b3b",
+          "sha256": "b0c823996102bcd0239b3c2444eb00409b72f6a140c1950bc8b457d836b30684",
           "urls": [
-            "https://repo.hex.pm/tarballs/jason-1.4.4.tar"
+            "https://repo.hex.pm/tarballs/jason-1.4.5.tar"
           ]
         }
       ],
@@ -19,7 +19,7 @@
       "provides": [
         "jason"
       ],
-      "version": "1.4.4"
+      "version": "1.4.5"
     }
   ],
   "schema": 1

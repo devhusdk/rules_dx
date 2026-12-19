@@ -6,6 +6,6 @@ defmodule ElixirApp.MixProject do
   end
 
   defp deps do
-    [{:jason, "1.4.4"}]
+    [{:jason, "1.4.5"}]
   end
 end

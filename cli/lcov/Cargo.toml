@@ -10,5 +10,6 @@ path = "src/lib.rs"
 
 [dependencies]
 lcov = "0.8"
+proc-macro2 = { version = "1", features = ["span-locations"] }
 regex = "1"
 thiserror = "2"

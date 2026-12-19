@@ -911,6 +911,19 @@ fn stale_line_ignore_is_an_error() {
 }
 
 #[test]
+fn markers_in_code_for_another_platform_are_not_stale() {
+    let source = format!(
+        "fn a() {{}}\n#[cfg(windows)]\nfn b() {{\n    c(); // {} - reason: rare, issue: 1.\n    // {} - reason: rare, issue: 1.\n    d();\n    // {} - reason: rare, issue: 1.\n}}\n",
+        marker("_LINE"),
+        marker("_START"),
+        marker("_STOP")
+    );
+    assert_eq!(hygiene_errors(&source, &[(1, 1)]), Vec::<String>::new());
+    let unix = source.replace("windows", "unix");
+    assert_eq!(hygiene_errors(&unix, &[(1, 1)]).len(), 2);
+}
+
+#[test]
 fn stale_range_is_an_error() {
     let source = format!(
         "fn a() {{}}\n// {} - reason: gone, issue: 1.\n\n// {} - reason: gone, issue: 1.\n",

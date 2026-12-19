@@ -203,6 +203,9 @@ common --experimental_async_execution
 # Open up to 256 remote connections so cache lookups are not queued behind each other.
 common --remote_max_connections=256
 
+# Look an action up in the cache once more before it runs if it missed the cache at least 30 seconds earlier.
+common --experimental_remote_cache_recheck_after=30s
+
 # Under --config=ci, build locally when the remote cache fails.
 common:ci --remote_local_fallback
 

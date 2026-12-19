@@ -61,6 +61,7 @@ rules_rust.patch(
         "//patches/rules_rust:tool_runfiles_sysroot_once.patch",
         "//patches/rules_rust:crt_static_msvc_features.patch",
         "//patches/rules_rust:rustc_memory.patch",
+        "//patches/rules_rust:crate_hash_short_path.patch",
     ],
     strip = 1,
 )

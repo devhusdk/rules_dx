@@ -2908,6 +2908,7 @@ single_version_override(
         "//patches/rules_js:optional_platform_sources.patch",
         "//patches/rules_js:windows_drive_self.patch",
         "//patches/rules_js:windows_extract_in_repo.patch",
+        "//patches/rules_js:coverage_report_dat.patch",
     ],
     version = "3.6.1",
 )

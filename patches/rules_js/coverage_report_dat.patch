@@ -1,0 +1,34 @@
+Upstream: aspect-build/rules_js#1806
+--- a/js/private/coverage/bundle/c8.js
++++ b/js/private/coverage/bundle/c8.js
+@@ -4,7 +4,7 @@
+ 
+ // Runs in the test action, the only place the V8 data and the instrumented sources are
+ // both present. coverage.sh.tpl reads back this exact filename; keep them in sync.
+-const stash = path.join(process.env.COVERAGE_DIR, '_rules_js_report.lcov')
++const stash = path.join(process.env.COVERAGE_DIR, '_rules_js_report.dat')
+ 
+ const LOG_DEBUG = !!process.env.JS_BINARY__LOG_DEBUG
+ 
+--- a/js/private/coverage/coverage.js
++++ b/js/private/coverage/coverage.js
+@@ -16069,7 +16069,7 @@
+ 
+ // Runs in the test action, the only place the V8 data and the instrumented sources are
+ // both present. coverage.sh.tpl reads back this exact filename; keep them in sync.
+-const stash = path.join(process.env.COVERAGE_DIR, '_rules_js_report.lcov');
++const stash = path.join(process.env.COVERAGE_DIR, '_rules_js_report.dat');
+ 
+ const LOG_DEBUG = !!process.env.JS_BINARY__LOG_DEBUG;
+ 
+--- a/js/private/coverage/coverage.sh.tpl
++++ b/js/private/coverage/coverage.sh.tpl
+@@ -17,7 +17,7 @@
+ 
+ # COVERAGE_DIR is the only channel bazel carries from the test action to this one.
+ # coverage.js writes this exact filename; keep the two in sync.
+-stash="$COVERAGE_DIR/_rules_js_report.lcov"
++stash="$COVERAGE_DIR/_rules_js_report.dat"
+ 
+ if [ -s "$COVERAGE_OUTPUT_FILE" ]; then
+     # The test reported its own coverage (jest, nyc, ...); it owns the output file.

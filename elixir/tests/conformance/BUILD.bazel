@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_escript_headers", "elixir_test")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(
@@ -141,3 +142,16 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+[
+    path_mapped_actions_test(
+        name = name + "_path_mapping_test",
+        size = "small",
+        mnemonics = [mnemonic],
+        target_under_test = target,
+    )
+    for name, mnemonic, target in [
+        ("elixirc", "ELIXIRC", ":hello_app_upstream_beam_files"),
+        ("escript", "ErlangEscript", ":hello_upstream"),
+    ]
+]

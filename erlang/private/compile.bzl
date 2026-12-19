@@ -1,6 +1,6 @@
 """erlc compilation: erlang_bytecode, erlc_opts and the default erlc options."""
 
-load(":erl_libs.bzl", "erl_libs_roots", "path_join", "relative_to_package")
+load(":erl_libs.bzl", "erl_libs_root", "erl_libs_root_path", "erl_libs_roots", "path_join", "relative_to_package")
 load(":providers.bzl", "ErlangAppInfo", "flat_deps")
 
 visibility(["//elixir/...", "//erlang/..."])
@@ -37,7 +37,7 @@ ErlcInputsInfo = provider(
         "hdrs": "List of File: headers whose directories go on the include path.",
         "beam": "List of File: beams whose directories go on the code path.",
         "staged": "depset of File: the own headers linked for -include_lib and the ERL_LIBS files of every dependency.",
-        "erl_libs": "List of string: the execution paths of the ERL_LIBS roots, the own headers' root first.",
+        "erl_libs": "List of struct: the ERL_LIBS roots as erl_libs_root_path takes them, the own headers' root first.",
         "package_dir": "The package directory, first on the include path.",
         "opts": "List of string: the erlc options.",
     },
@@ -65,7 +65,7 @@ def _stage(ctx, tree, app_name, hdrs, deps):
         ctx.actions.symlink(output = out, target_file = hdr)
         own.append(out)
     libs = erl_libs_roots(flat_deps(deps))
-    roots = [path_join(ctx.bin_dir.path, ctx.label.workspace_root, ctx.label.package, tree)] if own else []
+    roots = [erl_libs_root(ctx, own, tree)] if own else []
     return struct(files = depset(own, transitive = [libs.files]), roots = roots + libs.roots)
 
 def erlc_arguments(args, info, opts):
@@ -73,8 +73,8 @@ def erlc_arguments(args, info, opts):
     args.add("--arg=-v")
     if info.package_dir:
         args.add_all(["--arg=-I", "--arg=" + info.package_dir])
-    args.add_all(info.erl_libs, format_each = "--arg=%s", before_each = "--arg=-I")
-    args.add_all(info.erl_libs, format_each = "--erl-libs=%s")
+    args.add_all(info.erl_libs, map_each = erl_libs_root_path, format_each = "--arg=%s", before_each = "--arg=-I")
+    args.add_all(info.erl_libs, map_each = erl_libs_root_path, format_each = "--erl-libs=%s")
     args.add_all(info.hdrs, map_each = dirname, uniquify = True, format_each = "--arg=%s", before_each = "--arg=-I")
     args.add_all(info.beam, map_each = dirname, uniquify = True, format_each = "--arg=%s", before_each = "--arg=-pa")
     args.add_all(opts, format_each = "--opt=%s")
@@ -92,6 +92,7 @@ def erlc_action(ctx, mnemonic, args, inputs, outputs):
         inputs = depset([ctx.file._driver], transitive = [inputs]),
         outputs = outputs,
         tools = [escript],
+        execution_requirements = {"supports-path-mapping": ""},
         toolchain = _EXEC_TOOLCHAIN_TYPE,
     )
 

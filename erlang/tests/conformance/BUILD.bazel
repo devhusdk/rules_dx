@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//erlang:defs.bzl", "erlang_app", "erlang_bytecode", "erlang_erlc_opts", "erlang_escript_archive", "erlang_eunit_test", "erlang_test_app")
 load("//erlang/private:defs.bzl", "DEFAULT_TEST_ERLC_OPTS", "ERLANG_COMPATIBLE_WITH")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(
@@ -133,3 +134,18 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+[
+    path_mapped_actions_test(
+        name = name + "_path_mapping_test",
+        size = "small",
+        mnemonics = [mnemonic],
+        target_under_test = target,
+    )
+    for name, mnemonic, target in [
+        ("app_file", "ErlangAppFile", ":app_file"),
+        ("erlc_dep", "ERLC", ":pass_modules_upstream"),
+        ("erlc_header", "ERLC", "@dx_elvis//:beam_files"),
+        ("escript", "ErlangEscript", ":hello_upstream"),
+    ]
+]

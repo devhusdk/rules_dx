@@ -41,6 +41,14 @@ def _link_app(ctx, label, app_name, include, beam, priv, app_dir):
             files.append(_link(ctx, f, path_join(app_dir, relative_to_package(label, f))))
     return files
 
+def erl_libs_root(ctx, files, root):
+    """Returns the ERL_LIBS root at `root` below this target's package, which holds `files`."""
+    return struct(file = files[0], path = path_join(ctx.label.workspace_root, ctx.label.package, root))
+
+def erl_libs_root_path(root):
+    """Returns the execution path of one ERL_LIBS root, for Args.map_each."""
+    return root.file.root.path + "/" + root.path
+
 def app_lib(ctx, app_name, include, beam, priv):
     """Links this app once into its own ERL_LIBS root, which every compile that depends on it shares.
 
@@ -52,10 +60,10 @@ def app_lib(ctx, app_name, include, beam, priv):
     root = "dx_erl_libs/" + ctx.label.name
     files = _link_app(ctx, ctx.label, app_name, include, beam, priv, path_join(root, app_name))
     if not files:
-        return struct(lib_root = "", lib_runfiles_root = "", lib = depset())
+        return struct(lib_root = None, lib_runfiles_root = "", lib = depset())
     short_root = path_join(ctx.label.workspace_root.replace("external/", "../", 1), ctx.label.package, root)
     return struct(
-        lib_root = path_join(ctx.bin_dir.path, ctx.label.workspace_root, ctx.label.package, root),
+        lib_root = erl_libs_root(ctx, files, root),
         lib_runfiles_root = runfiles_path(ctx.workspace_name, short_root),
         lib = depset(files),
     )
@@ -63,8 +71,8 @@ def app_lib(ctx, app_name, include, beam, priv):
 def erl_libs_roots(apps):
     """Returns the ERL_LIBS roots of `apps`, one per application that has files, and the depset of their files.
 
-    `roots` are execution paths for actions, `runfiles_roots` paths below the
-    runfiles root for tests.
+    `roots` are for actions, which get their paths from erl_libs_root_path;
+    `runfiles_roots` are paths below the runfiles root for tests.
     """
     infos = [app[ErlangAppInfo] for app in apps]
     return struct(

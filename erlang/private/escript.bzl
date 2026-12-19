@@ -12,6 +12,10 @@ def _add(entries, dest, src):
         fail("Duplicate escript entry {} for {} and {}".format(dest, entries[dest], src))
     entries[dest] = src
 
+def _entry(entry):
+    dest, src = entry
+    return "--entry={}={}".format(dest, src.path)
+
 def _escript_archive_impl(ctx):
     entries = {}
     for f in ctx.files.srcs + ctx.files.hdrs + ctx.files.beam:
@@ -28,8 +32,7 @@ def _escript_archive_impl(ctx):
     args.add(ctx.file._driver)
     args.add(out, format = "--out=%s")
     args.add_all(ctx.attr.headers, format_each = "--header=%s")
-    for dest, src in entries.items():
-        args.add("--entry={}={}".format(dest, src.path))
+    args.add_all(entries.items(), map_each = _entry)
     escript = ctx.attr._escript[DefaultInfo].files_to_run
     ctx.actions.run(
         mnemonic = "ErlangEscript",
@@ -39,6 +42,7 @@ def _escript_archive_impl(ctx):
         inputs = [ctx.file._driver] + entries.values(),
         outputs = [out],
         tools = [escript],
+        execution_requirements = {"supports-path-mapping": ""},
         toolchain = _EXEC_TOOLCHAIN_TYPE,
     )
     return [DefaultInfo(executable = out, files = depset([out]))]

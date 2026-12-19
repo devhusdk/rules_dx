@@ -3,7 +3,7 @@
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy_tree")
 load("//elixir/private/toolchain:elixir.bzl", "elixir_dirs")
 load("//erlang/private:app.bzl", "app_file")
-load("//erlang/private:erl_libs.bzl", "app_lib", "erl_libs_roots")
+load("//erlang/private:erl_libs.bzl", "app_lib", "erl_libs_root_path", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "ErlangAppInfo", "flat_deps")
 
 _ELIXIR_TOOLCHAIN_TYPE = Label("//elixir:toolchain_type")
@@ -22,10 +22,10 @@ def _elixir_bytecode_impl(ctx):
     erl_libs = erl_libs_roots(flat_deps(ctx.attr.deps))
     args = ctx.actions.args()
     args.add("compile")
-    args.add(out.path)
+    args.add_all([out], expand_directories = False)
     args.add(ctx.file.app_file)
     args.add("true" if "--warnings-as-errors" in ctx.attr.elixirc_opts else "false")
-    args.add_all(erl_libs.roots, before_each = "--erl-libs")
+    args.add_all(erl_libs.roots, map_each = erl_libs_root_path, before_each = "--erl-libs")
     args.add_all(ctx.attr.elixirc_opts)
     args.add("--")
     args.add_all(ctx.files.srcs)
@@ -36,6 +36,7 @@ def _elixir_bytecode_impl(ctx):
         arguments = [args],
         inputs = depset(ctx.files.srcs + ctx.files.data + [ctx.file.app_file], transitive = [erl_libs.files]),
         outputs = [out],
+        execution_requirements = {"supports-path-mapping": ""},
     )
     return [DefaultInfo(files = depset([out]))]
 

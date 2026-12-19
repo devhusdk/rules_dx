@@ -703,6 +703,49 @@ fn resolve_lists_strip_the_longest_root() {
 }
 
 #[test]
+fn strip_roots_match_a_path_mapped_configuration() {
+    let dir = dx_test_scratch::tempdir("dx-quality-");
+    let list = dir.path().join("thrift-resolves.txt");
+    fs::write(
+        &list,
+        "bazel-out/cfg/bin/api/_stage/api/a.thrift\tbazel-out/cfg/bin/api/_stage/api/a.thrift\n\
+         bazel-out/cfg/bin/other/b.thrift\tbazel-out/cfg/bin/other/b.thrift\n",
+    )
+    .expect("list");
+    let roots = dir.path().join("thrift-roots.txt");
+    fs::write(&roots, "bazel-out/k8-fastbuild/bin/api/_stage\n").expect("roots");
+    let request = RealRequest {
+        capability: "lint".to_owned(),
+        producer: "//api:api".to_owned(),
+        resolve_lists: vec![ResolveList {
+            extensions: Vec::new(),
+            list,
+            strip_roots: Some(roots),
+        }],
+        resolves: Vec::new(),
+        scratch_parent: None,
+        siblings: Vec::new(),
+        sources: Vec::new(),
+        stages: Vec::new(),
+        tools: BTreeMap::new(),
+        unsafe_fixes: false,
+    };
+    assert_eq!(
+        listed_resolves(&request).expect("resolves"),
+        [
+            (
+                "api/a.thrift".to_owned(),
+                "bazel-out/cfg/bin/api/_stage/api/a.thrift".to_owned()
+            ),
+            (
+                "bazel-out/cfg/bin/other/b.thrift".to_owned(),
+                "bazel-out/cfg/bin/other/b.thrift".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
 fn site_packages_prefers_the_wheel_install_layout() {
     let root = dx_test_scratch::tempdir("dx-quality-");
     let site = root.path().join("lib/python3.12/site-packages");

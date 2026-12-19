@@ -14,6 +14,8 @@ _PATH_MAPPING = "supports-path-mapping"
 
 _UNREAD_SETTING = str(Label(":path_mapping_unread"))
 
+_PLATFORMS = "//command_line_option:platforms"
+
 _RUNTIME_LIBRARIES = [
     Label("@llvm-project//compiler-rt:builtins"),
     Label("@llvm-project//libcxx:libcxx"),
@@ -85,7 +87,7 @@ def _runtime_compiles_impl(target, ctx):
             if action.mnemonic == "CppCompile":
                 outputs = action.outputs.to_list()
                 dotd = [f for f in outputs if f.extension == "d"]
-                module_maps = [f for f in action.inputs.to_list() if f.extension == "cppmap" and not f.is_source]
+                module_maps = [f for f in action.inputs.to_list() if f.extension in ["cppmap", "modulemap"] and not f.is_source]
                 compiles[outputs[0].short_path] = struct(action = action, dotd = dotd[0] if dotd else None, module_maps = module_maps)
         library = struct(
             label = target.label,
@@ -112,11 +114,14 @@ _runtime_compiles = aspect(
 )
 
 def _unread_transition(value):
-    """Returns a transition that sets a setting no runtime reads to value."""
+    """Returns a transition that sets a setting no runtime reads to value, and the platform to the one the rule names."""
     return transition(
-        implementation = lambda _settings, _attr: {_UNREAD_SETTING: value},
-        inputs = [],
-        outputs = [_UNREAD_SETTING],
+        implementation = lambda settings, attr: {
+            _UNREAD_SETTING: value,
+            _PLATFORMS: [attr.platform] if attr.platform else settings[_PLATFORMS],
+        },
+        inputs = [_PLATFORMS],
+        outputs = [_UNREAD_SETTING, _PLATFORMS],
     )
 
 _RuntimePairInfo = provider(doc = "Runtime libraries in two configurations that differ only in a setting no runtime reads.", fields = ["first", "second"])
@@ -181,6 +186,7 @@ _runtime_pair = rule(
     doc = "Builds runtimes in two configurations whose runtime output directories differ.",
     attrs = {
         "moved_runtimes": attr.label_list(cfg = _unread_transition("moved"), aspects = [_runtime_compiles], doc = "The runtimes in the second configuration."),
+        "platform": attr.label(doc = "The platform of the runtimes, the target platform when not set."),
         "runtimes": attr.label_list(cfg = _unread_transition(""), aspects = [_runtime_compiles], doc = "The runtimes in the first configuration."),
     },
 )
@@ -255,17 +261,14 @@ def _xcode_compiles(name):
     selects.config_setting_group(name = name + "_xcode_compiles", match_all = [Label("//core/exec:macos"), name + "_apple_target"])
     return name + "_xcode_compiles"
 
-def path_mapping_tests(name, runtimes, size = "small"):
-    """Fails when the runtime compiles below runtimes are not path mapped when they run or differ between two configurations, or a consumer or archive action is path mapped; the runtime checks need the llvm toolchain, so they are incompatible where Xcode's compiles."""
-    llvm_compiles = except_on([_xcode_compiles(name)])
-    _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, testonly = True, target_compatible_with = llvm_compiles)
-    runtime_pair_test(name = name + "_runtime", target_under_test = name + "_pair", size = size, target_compatible_with = llvm_compiles)
+def dependency_files_test(name, runtimes, size = "small", platform = None, **kwargs):
+    """Fails when the compiles below runtimes, built for platform, name a configuration path or read other files or module maps in a second configuration."""
+    _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, platform = platform, testonly = True, **kwargs)
     for group in ["first", "first_manifest", "second", "second_manifest"]:
-        native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True, target_compatible_with = llvm_compiles)
+        native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True, **kwargs)
     python_test(
-        name = name + "_dependency_files",
+        name = name,
         size = size,
-        target_compatible_with = llvm_compiles,
         srcs = ["path_mapping_test.py"],
         data = [name + "_first", name + "_first_manifest", name + "_second", name + "_second_manifest"],
         dep_group = "dx-python-tools-test",
@@ -274,7 +277,14 @@ def path_mapping_tests(name, runtimes, size = "small"):
             "SECOND": "$(rootpath %s_second_manifest)" % name,
         },
         deps = ["@dx_quality_pypi//pytest"],
+        **kwargs
     )
+
+def path_mapping_tests(name, runtimes, size = "small"):
+    """Fails when the runtime compiles below runtimes are not path mapped when they run or differ between two configurations, or a consumer or archive action is path mapped; the runtime checks need the llvm toolchain, so they are incompatible where Xcode's compiles."""
+    llvm_compiles = except_on([_xcode_compiles(name)])
+    dependency_files_test(name = name + "_dependency_files", runtimes = runtimes, size = size, target_compatible_with = llvm_compiles)
+    runtime_pair_test(name = name + "_runtime", target_under_test = name + "_dependency_files_pair", size = size, target_compatible_with = llvm_compiles)
     _consumer_requirements(name = name + "_toolchain", testonly = True)
     consumer_unmapped_test(name = name + "_consumer", target_under_test = name + "_toolchain", size = size)
     native.test_suite(

@@ -18,7 +18,7 @@ load(":msvc_exec_tests.bzl", "msvc_exec_tests")
 load(":msvc_repos_tests.bzl", "msvc_repos_tests", "msvc_unaccepted_directory_tests", "msvc_unavailable_tests", "msvc_unsupported_tests")
 load(":msvc_toolchain_tests.bzl", "msvc_toolchain_tests", "msvc_version_tests")
 load(":nvcc_syntax_tests.bzl", "nvcc_syntax_unit_tests")
-load(":path_mapping_tests.bzl", "path_mapping_tests")
+load(":path_mapping_tests.bzl", "dependency_files_test", "path_mapping_tests")
 load(":resolved_toolchain.bzl", "APPLE_SUPPORT_TOOLCHAIN_ID", "resolved_cc_toolchain", "resolved_cc_toolchain_analyzes_test")
 load(":toolchain_tests.bzl", "cc_toolchain_identity_tests")
 
@@ -839,4 +839,10 @@ path_mapping_tests(
         "@llvm-project//libcxxabi:libcxxabi.static",
         "@llvm-project//libunwind:libunwind.static",
     ],
+)
+
+dependency_files_test(
+    name = "musl_path_mapping",
+    platform = "@llvm//platforms:linux_x86_64_musl",
+    runtimes = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
 )

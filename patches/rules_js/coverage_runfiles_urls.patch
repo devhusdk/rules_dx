@@ -1,0 +1,125 @@
+Upstream: held (aspect-build/rules_js)
+--- a/js/private/coverage/bundle/c8.js
++++ b/js/private/coverage/bundle/c8.js
+@@ -1,6 +1,7 @@
+ import { Report } from 'c8'
+ import fs from 'fs'
+ import path from 'path'
++import { fileURLToPath, pathToFileURL } from 'url'
+ 
+ // Runs in the test action, the only place the V8 data and the instrumented sources are
+ // both present. coverage.sh.tpl reads back this exact filename; keep them in sync.
+@@ -88,6 +89,55 @@
+ 
+ report.exclude = new ManifestExclude(pwd, include, extensions)
+ 
++// js_binary turns the node fs patches off on Windows (aspect-build/rules_js#1137), so node
++// names a module the test imports through the runfiles tree by its real path in the bindir, and
++// resolves the sources of its source map there too. Report it under its runfiles path, the one
++// the manifest lists, when that runfile is the same file. The bindir is found in the path, not
++// under JS_BINARY__EXECROOT, because inside a sandbox node resolves past the sandbox execroot.
++const bindirSegment = path.sep + path.normalize(process.env.JS_BINARY__BINDIR) + path.sep
++
++function runfileOf(url) {
++    if (!url.startsWith('file://')) return undefined
++    const file = fileURLToPath(url)
++    const rel = path.relative(pwd, file)
++    if (!path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..') return undefined
++    const at = file.lastIndexOf(bindirSegment)
++    if (at < 0) return undefined
++    return path.join(pwd, file.slice(at + bindirSegment.length))
++}
++
++function runfilesUrl(url) {
++    const runfile = runfileOf(url)
++    if (!runfile || !fs.existsSync(runfile)) return url
++    if (fs.realpathSync(runfile) !== fileURLToPath(url)) return url
++    return pathToFileURL(runfile).href
++}
++
++function sourceUrl(url) {
++    const runfile = runfileOf(url)
++    return runfile ? pathToFileURL(runfile).href : url
++}
++
++const loadReports = report._loadReports.bind(report)
++report._loadReports = () =>
++    loadReports().map((processCov) => {
++        if (!Array.isArray(processCov?.result)) return processCov
++        for (const script of processCov.result) script.url = runfilesUrl(script.url)
++        const maps = processCov['source-map-cache']
++        if (maps) {
++            processCov['source-map-cache'] = Object.fromEntries(
++                Object.entries(maps).map(([url, map]) => {
++                    const runfile = runfilesUrl(url)
++                    if (runfile !== url && Array.isArray(map.data?.sources)) {
++                        map.data.sources = map.data.sources.map(sourceUrl)
++                    }
++                    return [runfile, map]
++                })
++            )
++        }
++        return processCov
++    })
++
+ logDebug(
+     `coverage manifest ${process.env.COVERAGE_MANIFEST}: ${include.length} entries`
+ )
+--- a/js/private/coverage/coverage.js
++++ b/js/private/coverage/coverage.js
+@@ -16153,6 +16153,55 @@
+ 
+ report.exclude = new ManifestExclude(pwd, include, extensions);
+ 
++// js_binary turns the node fs patches off on Windows (aspect-build/rules_js#1137), so node
++// names a module the test imports through the runfiles tree by its real path in the bindir, and
++// resolves the sources of its source map there too. Report it under its runfiles path, the one
++// the manifest lists, when that runfile is the same file. The bindir is found in the path, not
++// under JS_BINARY__EXECROOT, because inside a sandbox node resolves past the sandbox execroot.
++const bindirSegment = path.sep + path.normalize(process.env.JS_BINARY__BINDIR) + path.sep;
++
++function runfileOf(url) {
++    if (!url.startsWith('file://')) return undefined
++    const file = require$$1$3.fileURLToPath(url);
++    const rel = path.relative(pwd, file);
++    if (!path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..') return undefined
++    const at = file.lastIndexOf(bindirSegment);
++    if (at < 0) return undefined
++    return path.join(pwd, file.slice(at + bindirSegment.length))
++}
++
++function runfilesUrl(url) {
++    const runfile = runfileOf(url);
++    if (!runfile || !require$$0$1.existsSync(runfile)) return url
++    if (require$$0$1.realpathSync(runfile) !== require$$1$3.fileURLToPath(url)) return url
++    return require$$1$3.pathToFileURL(runfile).href
++}
++
++function sourceUrl(url) {
++    const runfile = runfileOf(url);
++    return runfile ? require$$1$3.pathToFileURL(runfile).href : url
++}
++
++const loadReports = report._loadReports.bind(report);
++report._loadReports = () =>
++    loadReports().map((processCov) => {
++        if (!Array.isArray(processCov?.result)) return processCov
++        for (const script of processCov.result) script.url = runfilesUrl(script.url);
++        const maps = processCov['source-map-cache'];
++        if (maps) {
++            processCov['source-map-cache'] = Object.fromEntries(
++                Object.entries(maps).map(([url, map]) => {
++                    const runfile = runfilesUrl(url);
++                    if (runfile !== url && Array.isArray(map.data?.sources)) {
++                        map.data.sources = map.data.sources.map(sourceUrl);
++                    }
++                    return [runfile, map]
++                })
++            );
++        }
++        return processCov
++    });
++
+ logDebug(
+     `coverage manifest ${process.env.COVERAGE_MANIFEST}: ${include.length} entries`
+ );

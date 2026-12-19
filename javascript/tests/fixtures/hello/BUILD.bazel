@@ -28,6 +28,21 @@ dx_coverage_test(
 )
 
 javascript_test(
+    name = "real_path_test",
+    srcs = ["plain_test.js"],
+    data = [":hello_lib"],
+    env = {"JS_BINARY__PATCH_NODE_FS": "0"},
+    main = "plain_test.js",
+    runner = "node",
+)
+
+dx_coverage_test(
+    name = "real_path_coverage_test",
+    covered_source = "hello/hello.js",
+    subject = ":real_path_test",
+)
+
+javascript_test(
     name = "env_forward_test",
     srcs = ["plain_test.js"],
     data = [":hello_lib"],

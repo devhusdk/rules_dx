@@ -174,6 +174,35 @@ exit "${PROBE_EXIT:-0}"
         assert_eq!(env_of(&run, "NODE_DISABLE_COMPILE_CACHE"), "off");
     }
 
+    #[test]
+    fn a_launcher_says_what_stopped_it() {
+        let scratch = dx_test_scratch::tempdir("stopped");
+        let launcher = declared("DX_JS_LAUNCHER");
+        let undescribed = scratch.path().join("alone.exe");
+        link(&launcher, &undescribed);
+        let unsplittable = scratch.path().join("a:b");
+        let fix = staged(&unsplittable, "tool", "_main/pkg/bin/tool.mjs");
+        link(&launcher, &fix.exe);
+        let removed = "mkdir gone && cd gone && rmdir ../gone && exec \"$0\"";
+        for (script, exe, says) in [
+            ("exec \"$0\"", &undescribed, "alone.launcher.txt"),
+            ("exec \"$0\"", &fix.exe, "separator"),
+            (removed, &undescribed, "cannot read the working directory"),
+        ] {
+            let output = Command::new("/bin/sh")
+                .args(["-c", script])
+                .arg(exe)
+                .current_dir(scratch.path())
+                .env_remove("RUNFILES_DIR")
+                .run_output()
+                .expect("run the launcher");
+            dx_testing::assert_exit_code(&output, 1);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(stderr.starts_with("js_launcher: "), "{stderr}");
+            assert!(stderr.contains(says), "{stderr}");
+        }
+    }
+
     fn tree_link(target: &Path, name: &Path) {
         fs::create_dir_all(name.parent().expect("parent")).expect("link parent");
         std::os::unix::fs::symlink(target, name).expect("stage link");
@@ -382,6 +411,19 @@ fn a_descriptor_names_every_launch_input() {
     assert_eq!(parsed.require, "_main/a/patches");
     assert_eq!(parsed.wrapper, "_main/a/wrap");
     assert_eq!(parsed.node_options, ["--preserve-symlinks-main"]);
+}
+
+#[test]
+fn a_descriptor_skips_lines_it_does_not_know() {
+    let scratch = dx_test_scratch::tempdir("unknown");
+    let path = write_at(
+        scratch.path(),
+        "tool.launcher.txt",
+        "a note\nentry=\nentry=_main/e\nnode=_main/n\nrequire=_main/r\nwrapper=_main/w\nnode_option=\nlater=1\n",
+    );
+    let parsed = descriptor(&path).expect("descriptor");
+    assert_eq!(parsed.entry, "_main/e");
+    assert_eq!(parsed.node_options, Vec::<String>::new());
 }
 
 #[test]

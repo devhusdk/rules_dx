@@ -66,3 +66,29 @@ fn host_cargo_config_does_not_reach_the_lock_and_the_lock_is_stable() {
     assert!(first.contains("name = \"shared\""), "{first}");
     assert_eq!(lock(&dir, &host), first);
 }
+
+#[test]
+fn the_wrapper_runs_cargo_in_the_directory_bazel_run_started_in() {
+    let scratch = dx_test_scratch::tempdir("directory");
+    let dir = workspace(scratch.path());
+    for (cwd, args, code, says) in [
+        (dir.clone(), &["locate-project"][..], 0, "Cargo.toml"),
+        (dir.clone(), &["--dx-unknown-flag"], 1, "--dx-unknown-flag"),
+        (
+            dir.join("absent"),
+            &["locate-project"],
+            1,
+            "cargo wrapper: cannot run",
+        ),
+    ] {
+        let output = Command::new(wrapper())
+            .args(args)
+            .env("BUILD_WORKING_DIRECTORY", cwd)
+            .run_output()
+            .expect("run the wrapper");
+        dx_testing::assert_exit_code(&output, code);
+        let said = [output.stdout, output.stderr].concat();
+        let said = String::from_utf8_lossy(&said);
+        assert!(said.contains(says), "{said}");
+    }
+}

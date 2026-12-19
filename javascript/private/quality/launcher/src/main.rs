@@ -2,12 +2,12 @@
 
 use core::fmt;
 use core::iter;
-use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
+use dx_process_core::lifecycle;
 use std::env;
 use std::ffi::OsString;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 fn main() -> ExitCode {
     match run() {
@@ -20,50 +20,36 @@ fn main() -> ExitCode {
 }
 
 fn run() -> io::Result<ExitCode> {
-    let argv: Vec<String> = env::args().collect();
-    let exe = argv
+    let own: Vec<String> = env::args().collect();
+    let exe = own
         .first()
         .map(PathBuf::from)
         .ok_or_else(|| bad("no argv[0]"))?;
-    let plan = dx_js_launcher::plan(&exe, argv.get(1..).unwrap_or_default())?;
-    let mut extra: Vec<(OsString, OsString)> = plan
-        .env_set
-        .iter()
-        .map(|pair| (OsString::from(&pair.0), OsString::from(&pair.1)))
-        .collect();
-    extra.extend(
-        plan.env_default
-            .iter()
-            .filter(|pair| env::var_os(&pair.0).is_none())
-            .map(|pair| (OsString::from(&pair.0), OsString::from(&pair.1))),
-    );
-    if let Some(path) = prefixed_path(&plan.path_prefix)? {
-        extra.push((OsString::from("PATH"), path));
-    }
-    let spec = StreamSpec::new(
-        plan.argv(),
-        env::current_dir()?,
-        EnvPolicy::Inherited { extra },
-        lifecycle::stream_group(),
-    );
-    let code = match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)? {
-        StreamOutcome::Exited(exit) => exit.code(),
-        _ => None,
-    };
+    let plan = dx_js_launcher::plan(&exe, own.get(1..).unwrap_or_default())?;
+    let planned = plan.argv();
+    let (program, args) = planned.split_first().ok_or_else(|| bad("no program"))?;
+    let mut command = Command::new(program);
+    let _configured = command
+        .args(args)
+        .env("PATH", prefixed_path(&plan.path_prefix)?)
+        .envs(plan.env_set.iter().cloned())
+        .envs(
+            plan.env_default
+                .iter()
+                .filter(|pair| env::var_os(&pair.0).is_none())
+                .cloned(),
+        );
+    let code = lifecycle::run_command_streamed(&command)?.code();
     Ok(ExitCode::from(
         code.and_then(|value| u8::try_from(value).ok()).unwrap_or(1),
     ))
 }
 
-fn prefixed_path(prefix: &Path) -> io::Result<Option<OsString>> {
-    if prefix.as_os_str().is_empty() {
-        return Ok(None);
-    }
+fn prefixed_path(prefix: &Path) -> io::Result<OsString> {
     let current: Vec<PathBuf> = env::var_os("PATH")
         .map(|path| env::split_paths(&path).collect())
         .unwrap_or_default();
-    let path = env::join_paths(iter::once(prefix.to_path_buf()).chain(current)).map_err(bad)?;
-    Ok(Some(path))
+    env::join_paths(iter::once(prefix.to_path_buf()).chain(current)).map_err(bad)
 }
 
 fn bad(message: impl fmt::Display) -> io::Error {

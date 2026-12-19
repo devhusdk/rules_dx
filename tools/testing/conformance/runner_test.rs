@@ -480,10 +480,6 @@ mod tests {
     }
 
     fn stage(subject: &Path, key: &str, tmp: &Path, mirror: bool) -> PathBuf {
-        let beside = with_suffix(subject, ".runfiles");
-        if beside.exists() || with_suffix(subject, ".runfiles_manifest").exists() {
-            return subject.to_path_buf();
-        }
         let dir = tmp.join("subject");
         fs::create_dir_all(&dir).expect("stage dir must be creatable");
         let staged = dir.join(subject.file_name().expect("subject must have a name"));
@@ -526,6 +522,23 @@ mod tests {
         assert_eq!(
             fs::read_to_string(dir.join("runtime.dll")).expect("sibling must stage"),
             "dll"
+        );
+    }
+
+    #[test]
+    fn stage_ignores_runfiles_built_beside_the_subject() {
+        let root = tmp_dir().join("stage_built_runfiles");
+        let pkg = root.join("pkg");
+        fs::create_dir_all(pkg.join("tool.exe.runfiles")).expect("runfiles must create");
+        fs::write(pkg.join("tool.exe"), "exe").expect("subject must write");
+        fs::write(pkg.join("tool.exe.runfiles_manifest"), "built").expect("manifest must write");
+        let out = root.join("out");
+        let staged = stage(&pkg.join("tool.exe"), "_main/pkg/tool.exe", &out, false);
+        assert_eq!(staged, out.join("subject").join("tool.exe"));
+        assert!(!with_suffix(&staged, ".runfiles").exists());
+        assert_ne!(
+            fs::read_to_string(with_suffix(&staged, ".runfiles_manifest")).unwrap_or_default(),
+            "built"
         );
     }
 
@@ -638,15 +651,16 @@ mod tests {
             let Some(file) = file_name.to_str() else {
                 continue;
             };
+            if has_extension(file, "runfiles") || has_extension(file, "runfiles_manifest") {
+                continue;
+            }
             let wanted =
                 file.starts_with(&format!("{stem}.")) || (sibling_dir && sibling.path().is_file());
             if wanted && !dir.join(file).exists() {
                 let _sibling = fs::copy(sibling.path(), dir.join(file)).expect("sibling must copy");
             }
-            let beside_dir = cfg!(unix)
-                && sibling.path().is_dir()
-                && file.starts_with(&format!("{stem}_"))
-                && !has_extension(file, "runfiles");
+            let beside_dir =
+                cfg!(unix) && sibling.path().is_dir() && file.starts_with(&format!("{stem}_"));
             if beside_dir && !dir.join(file).exists() {
                 link_entry(&sibling.path(), &dir.join(file)).expect("sibling dir must link");
             }

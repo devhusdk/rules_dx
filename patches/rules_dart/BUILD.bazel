@@ -5,6 +5,7 @@ exports_files([
     "launcher_config_output_group.patch",
     "registered_toolchains_lazy.patch",
     "summary_analyzer_json.patch",
+    "vm_service_snapshot.patch",
 ])
 
 real_source_target(

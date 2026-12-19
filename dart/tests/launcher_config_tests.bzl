@@ -1,6 +1,7 @@
-"""Analysis tests that the Dart forwarders link the upstream launcher configuration beside their executable."""
+"""Analysis tests that the Dart forwarders link the upstream launcher configuration beside their executable and that a test under coverage carries the VM service."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
 
 def _launcher_config_test_impl(ctx):
@@ -14,6 +15,21 @@ def _launcher_config_test_impl(ctx):
 _launcher_config_test = analysistest.make(
     _launcher_config_test_impl,
     attrs = {"expect_config": attr.bool()},
+)
+
+def _vm_service_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    snapshots = [f.path for f in target[DefaultInfo].default_runfiles.files.to_list() if f.basename == "dart_runtime_service_vm.dart.snapshot"]
+    asserts.equals(env, 1, len(snapshots), "VM service snapshots in the runfiles of {}".format(target.label))
+    return analysistest.end(env)
+
+vm_service_test = platform_analysistest(
+    _vm_service_test_impl,
+    config_settings = {
+        "//command_line_option:collect_code_coverage": True,
+        "//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64")),
+    },
 )
 
 def launcher_config_tests(name):

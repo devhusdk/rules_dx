@@ -1,0 +1,146 @@
+Upstream: none (not posted: aran/rules_dart main has the same gap; under coverage `dart` starts the VM service from a snapshot that no SDK file set names)
+
+diff -ruN a/dart/private/dart_test.bzl b/dart/private/dart_test.bzl
+--- a/dart/private/dart_test.bzl	2026-12-19 04:08:35.356398066 +0100
++++ b/dart/private/dart_test.bzl	2026-12-19 04:08:49.820848637 +0100
+@@ -11,6 +11,7 @@
+ """
+ 
+ load("//dart:providers.bzl", "DartCodeAssetInfo", "DartInfo", "DartKernelSdkInfo")
++load("//dart:toolchain.bzl", "vm_service_snapshot")
+ load("//dart/private:build_settings.bzl", "EXTRA_DART_DEFINES_ATTR", "KERNEL_LIST_ATTR", "MODULAR_KERNEL_ATTR", "RUNNER_SNAPSHOT_ATTR", "TRACK_CREATION_LOCATIONS_ATTR", "kernel_list", "modular_kernel", "runner_snapshot", "track_creation_locations")
+ load(
+     "//dart/private:common.bzl",
+@@ -143,11 +144,13 @@
+             }
+             launcher_files.append(runner.digest)
+     coverage = test_coverage(ctx, packages, [ctx.file.main] + ctx.files.srcs, ctx.attr.deps)
++    vm_service = vm_service_snapshot(dart_sdk_info.files)
+     if coverage:
+         config["coverage"] = {
+             "collector": runfiles_path(ctx.executable._coverage_collector, ctx.workspace_name),
+             "converter": coverage.converter,
+             "sources": coverage.sources,
++            "vm_options": ["--disable-experimental-vm-service"] if vm_service.missing else [],
+         }
+ 
+     # Where runfiles are only a manifest, the launcher lays out to run in what
+@@ -198,7 +201,11 @@
+     )
+     runfiles = runfiles.merge_all([launcher.runfiles, test_runfiles])
+     if coverage:
+-        runfiles = runfiles.merge(coverage.runfiles).merge(ctx.attr._coverage_collector[DefaultInfo].default_runfiles)
++        runfiles = runfiles.merge_all([
++            coverage.runfiles,
++            ctx.attr._coverage_collector[DefaultInfo].default_runfiles,
++            ctx.runfiles(files = vm_service.files),
++        ])
+ 
+     return [
+         DefaultInfo(executable = launcher.executable, runfiles = runfiles),
+diff -ruN a/dart/private/tools/test_runner.dart b/dart/private/tools/test_runner.dart
+--- a/dart/private/tools/test_runner.dart	2026-12-19 04:08:35.358584203 +0100
++++ b/dart/private/tools/test_runner.dart	2026-12-19 04:08:35.372037629 +0100
+@@ -486,6 +486,7 @@
+     this.collector,
+     this.converter,
+     this.sources,
++    this.vmOptions,
+     this.directory,
+     this._scratch,
+   );
+@@ -505,6 +506,7 @@
+       runfiles.rlocation(coverage['collector'] as String),
+       runfiles.rlocation(coverage['converter'] as String),
+       runfiles.rlocation(coverage['sources'] as String),
++      (coverage['vm_options'] as List<dynamic>).cast<String>(),
+       directory,
+       scratch(),
+     );
+@@ -517,6 +519,9 @@
+   final String converter;
+   final String sources;
+ 
++  /// What the SDK's VM needs to start its service.
++  final List<String> vmOptions;
++
+   /// `COVERAGE_DIR`, where the tracefile goes: the coverage runner merges
+   /// every `*.dat` in it.
+   final String directory;
+@@ -549,6 +554,7 @@
+         '--',
+         dart,
+         _packagesOption,
++        ...vmOptions,
+         '--enable-vm-service=0',
+         '--pause-isolates-on-exit',
+         '--no-dds',
+@@ -707,6 +713,7 @@
+       dart,
+       [
+         _packagesOption,
++        ...?coverage?.vmOptions,
+         '--enable-asserts',
+         if (plan is StartFromSnapshot) plan.snapshot.path else runner,
+         ...runnerArguments,
+diff -ruN a/dart/toolchain.bzl b/dart/toolchain.bzl
+--- a/dart/toolchain.bzl	2026-12-19 04:08:35.353774344 +0100
++++ b/dart/toolchain.bzl	2026-12-19 04:08:35.371512530 +0100
+@@ -15,6 +15,7 @@
+ _DARTVM = ["bin/dartvm", "bin/dartvm.exe"]
+ _DARTAOTRUNTIME = ["bin/dartaotruntime", "bin/dartaotruntime.exe"]
+ _DARTDEV = ["bin/snapshots/dartdev_aot.dart.snapshot"]
++_VM_SERVICE = "bin/snapshots/dart_runtime_service_vm.dart.snapshot"
+ 
+ # What the analyzer reads of the SDK it is pointed at: the `dart:` sources,
+ # `version` (the SDK's language version) and the experiments it allows.
+@@ -79,8 +80,16 @@
+         "lib/_internal/dart2wasm_js_compatibility_platform.dill",
+         "lib/_internal/dart2wasm_standalone_platform.dill",
+     ],
++    # The VM service `dart` starts from beside itself, as coverage needs it.
++    "vm_service": [
++        _VM_SERVICE,
++        "bin/snapshots/dart_runtime_service_vm_aot.dart.snapshot",
++    ],
+ }
+ 
++# Sets an SDK can lack: before 3.14 the VM service is built into the VM.
++_OPTIONAL_SETS = ["vm_service"]
++
+ DartSdkFilesInfo = provider(
+     doc = """A Dart SDK's files, whole and by the use that reads them.
+ 
+@@ -99,14 +108,31 @@
+         "codegen": "depset[File]: What `package:analyzer` reads of the SDK it is pointed at.",
+         "dart2js": "depset[File]: `dart compile js`.",
+         "dart2wasm": "depset[File]: `dart compile wasm`.",
++        "vm_service": "depset[File]: The snapshots of the VM service, empty for an SDK whose VM has it built in.",
+     },
+ )
+ 
++def vm_service_snapshot(sdk_files):
++    """What a VM started with its service on needs of the SDK.
++
++    Args:
++      sdk_files: The SDK's `DartSdkFilesInfo`.
++
++    Returns:
++      A struct of `files`, the snapshot `dart` starts the service from, and
++      `missing`, whether the SDK has the service as a snapshot but not the one
++      `dart` starts (the Windows arm64 archives of 3.14): the VM then has to run
++      the service it has built in.
++    """
++    found = sdk_files.vm_service.to_list()
++    jit = [f for f in found if f.path.endswith("/" + _VM_SERVICE)]
++    return struct(files = jit, missing = bool(found) and not jit)
++
+ def _dart_sdk_files_impl(ctx):
+     sets = {}
+     for role in SDK_FILE_SETS:
+         files = getattr(ctx.attr, role)[DefaultInfo].files
+-        if not files:
++        if not files and role not in _OPTIONAL_SETS:
+             fail("%s: no SDK file matches the `%s` set: is this a Dart SDK laid out as its archive is?" % (ctx.label, role))
+         sets[role] = files
+     return [DartSdkFilesInfo(all = ctx.attr.all[DefaultInfo].files, **sets)]

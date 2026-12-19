@@ -1,0 +1,38 @@
+name: ci-speed-loading-ab
+on:
+  push:
+    branches: [ci-speed-loading-ab]
+permissions:
+  contents: read
+jobs:
+  ab:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    env:
+      BAZEL_CONFIG: --config=ci-pr
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-check
+      - uses: actions/checkout@v4
+        with:
+          repository: devhusdk/bazel
+          ref: ee31edf2b356a236132fcdaef4780d8b289a830f
+          fetch-depth: 3
+          path: bazel
+      - run: bash tools/ci/loadab/build.sh
+      - run: bash tools/ci/loadab/run.sh
+      - id: scan
+        if: always()
+        uses: ./.github/actions/assert-no-secret
+        with:
+          path: ${{ runner.temp }}/ab
+      - if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: loading-ab-${{ matrix.os }}
+          path: ${{ runner.temp }}/ab

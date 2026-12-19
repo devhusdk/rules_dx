@@ -427,6 +427,23 @@ rust_test(
 )
 
 rust_binary(
+    name = "rebuilt_identical_check",
+    testonly = True,
+    srcs = ["rebuilt_identical_check.rs"],
+    crate_name = "rebuilt_identical_check",
+    crate_root = "rebuilt_identical_check.rs",
+    visibility = VIS_TOOLS_PUBLIC,
+    deps = ["//cli/path_resolve:dx_path_resolve"],
+)
+
+rust_test(
+    name = "rebuilt_identical_check_test",
+    size = "small",
+    crate = ":rebuilt_identical_check",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+rust_binary(
     name = "locks",
     srcs = ["locks.rs"],
     crate_name = "locks",

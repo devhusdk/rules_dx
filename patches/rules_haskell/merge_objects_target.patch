@@ -1,0 +1,65 @@
+GHC merges a module's objects when it has a C stub, as every module has under coverage. It runs the clang driver for that, which needs the target and lld: without them it uses the host's linker and architecture.
+Upstream: none (rules_dx only: needs @llvm hermetic toolchain)
+--- a/haskell/cabal.bzl
++++ b/haskell/cabal.bzl
+@@ -7,7 +7,7 @@
+ load("@rules_cc//cc:defs.bzl", "CcInfo", "cc_common")
+ load("@rules_dx//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_transition")
+ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+-load(":cc.bzl", "cc_interop_info", "ghc_cc_program_args")
++load(":cc.bzl", "cc_interop_info", "ghc_cc_program_args", "merge_objects_flags")
+ load(":haddock.bzl", "generate_unified_haddock_info")
+ load(":private/actions/info.bzl", "library_info_output_groups")
+ load(":private/actions/link.bzl", "darwin_flags_for_linking_indirect_cc_deps")
+@@ -304,7 +304,7 @@
+ 
+     if not hs.toolchain.is_windows and not (darwin_tools and darwin_tools.xcode):
+         extra_args.append("--ghc-option=-optl-fuse-ld=lld")
+-        extra_args.append("--ghc-option=-optlm-fuse-ld=lld")
++        extra_args.extend(["--ghc-option=" + flag for flag in merge_objects_flags(hs, cc)])
+         extra_args.append("--hsc2hs-option=--lflag=-fuse-ld=lld")
+ 
+     if hs.toolchain.is_darwin:
+--- a/haskell/cc.bzl
++++ b/haskell/cc.bzl
+@@ -263,6 +263,21 @@
+         ])
+     return args
+ 
++def merge_objects_flags(hs, cc):
++    """Returns the GHC flags that make a hermetic clang driver merge objects for the target platform with lld instead of the host's linker.
++
++    Args:
++      hs: HaskellContext
++      cc: CcInteropInfo.
++
++    Returns:
++      list of string, GHC arguments.
++    """
++    xcode = hs.toolchain.is_darwin and paths.basename(cc.tools.ar) != "llvm-libtool-darwin"
++    if hs.toolchain.is_windows or xcode or "-target" not in cc.linker_flags:
++        return []
++    return ["-optlm-fuse-ld=lld", "-optlm--target=" + cc.linker_flags[cc.linker_flags.index("-target") + 1]]
++
+ def _transitive_libraries_from_attr(ctx, attr_name):
+     cc_infos = [
+         input[CcInfo]
+--- a/haskell/toolchain.bzl
++++ b/haskell/toolchain.bzl
+@@ -3,7 +3,7 @@
+ load("@bazel_skylib//lib:paths.bzl", "paths")
+ load("@rules_cc//cc:defs.bzl", "CcInfo", "cc_common")
+ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+-load(":cc.bzl", "ghc_cc_program_args")
++load(":cc.bzl", "ghc_cc_program_args", "merge_objects_flags")
+ load(
+     ":private/actions/compile.bzl",
+     "compile_binary",
+@@ -78,6 +78,7 @@
+     # XXX: We should also tether Bazel's CC toolchain to GHC's, so that we can properly mix Bazel-compiled
+     # C libraries with Haskell targets.
+     args.add_all(ghc_cc_program_args(hs, cc.tools.cc.executable.path, cc.tools.ld))
++    args.add_all(merge_objects_flags(hs, cc))
+     if hs.toolchain.llvm != None:
+         # The LLVM backend assembles llc's output with the C compiler, so it gets the
+         # same target and sysroot flags as the C compiler. GHC names an older supported

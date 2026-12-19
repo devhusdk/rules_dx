@@ -1,5 +1,6 @@
 """Applies one TEST_CONFIGS entry to the subjects of a quality test."""
 
+load("//core:no_coverage.bzl", "no_coverage_transition")
 load(":test_configs.bzl", "TEST_CONFIGS", "TEST_CONFIG_SETTINGS")
 
 visibility(["//android/...", "//avro/...", "//core/...", "//flutter/...", "//php/...", "//qt/...", "//tools/..."])
@@ -42,7 +43,8 @@ def _config_results_impl(ctx):
 
 config_results = rule(
     implementation = _config_results_impl,
-    doc = "Exposes the real aspect results of a subject under one configuration.",
+    cfg = no_coverage_transition,
+    doc = "Exposes the real aspect results of a subject under one configuration, without coverage because dx check lints uninstrumented code.",
     attrs = {
         "allow_empty": attr.bool(doc = "Accepts a subject without result files."),
         "config": config_attr(),

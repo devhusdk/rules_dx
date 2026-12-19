@@ -22,6 +22,7 @@ exports_files([
     "cabal_windows_relocatable.patch",
     "toolchain_profiling_libdir.patch",
     "cabal_setup_cc.patch",
+    "merge_objects_target.patch",
 ])
 
 real_source_target(

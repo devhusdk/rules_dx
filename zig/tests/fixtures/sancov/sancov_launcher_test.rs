@@ -25,8 +25,13 @@ mod tests {
         if let Some(dir) = coverage {
             envs.push(("COVERAGE_DIR", dx_testing::path_text(dir)));
         }
-        dx_testing::run_command(Command::new(&launcher).envs(envs), Duration::from_secs(120))
-            .expect("the launcher runs")
+        dx_testing::run_command(
+            Command::new(&launcher)
+                .env_remove("COVERAGE_DIR")
+                .envs(envs),
+            Duration::from_secs(120),
+        )
+        .expect("the launcher runs")
     }
 
     #[test]

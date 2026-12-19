@@ -1,23 +1,22 @@
 Upstream: hermeticbuild/rules_rs#433
 diff --git a/rs/toolchains/declare_rustc_toolchains.bzl b/rs/toolchains/declare_rustc_toolchains.bzl
-index a30a12a..38a2f80 100644
 --- a/rs/toolchains/declare_rustc_toolchains.bzl
 +++ b/rs/toolchains/declare_rustc_toolchains.bzl
-@@ -319,7 +319,6 @@ def declare_rustc_toolchains(
-             ("uefi", True),
+@@ -278,7 +278,6 @@ def declare_rustc_toolchains(
+             ("uefi", True, uefi_kwargs),
          ]:
              bootstrap_suffix = "_bootstrap" if bootstrapping else ""
 -            bootstrap_setting = "@rules_rust//rust/private:" + ("bootstrapping" if bootstrapping else "bootstrapped")
-             toolchain_suffix = "_bpf" if target_kind == "bpf" else ("_uefi" if target_kind == "uefi" else "") + bootstrap_suffix
-             native.toolchain(
-                 name = name + "_{}_{}_to_{}_targets_{}{}".format(
-@@ -333,8 +332,8 @@ def declare_rustc_toolchains(
+             toolchain_suffix = "" if target_kind == "non_bpf" else "_" + target_kind
+             toolchain_name = rust_toolchain_name + toolchain_suffix + bootstrap_suffix
+             rust_toolchain(
+@@ -301,8 +300,8 @@ def declare_rustc_toolchains(
                  target_compatible_with = ["@platforms//os:uefi"] if target_kind == "uefi" else [],
                  target_settings = toolchain_target_settings + ([] if target_kind == "uefi" else [
                      "@rules_rs//rs/toolchains:" + target_kind + "_targets",
 -                ]) + [bootstrap_setting],
 +                ]),
-                 toolchain = rust_toolchain_name + toolchain_suffix,
+                 toolchain = toolchain_name,
 -                toolchain_type = "@rules_rust//rust:toolchain_type",
 +                toolchain_type = "@rules_rust//rust:" + ("bootstrap_toolchain_type" if bootstrapping else "toolchain_type"),
                  visibility = ["//visibility:public"],

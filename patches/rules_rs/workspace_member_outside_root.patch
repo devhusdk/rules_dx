@@ -1,7 +1,8 @@
 Upstream: hermeticbuild/rules_rs#412
+diff --git a/rs/extensions.bzl b/rs/extensions.bzl
 --- a/rs/extensions.bzl
 +++ b/rs/extensions.bzl
-@@ -424,7 +424,7 @@
+@@ -459,7 +459,7 @@ crate.annotation(
              cargo_toml_json = toml.decode_file(mctx, package["manifest_path"])
          lints = cargo_toml_json.get("lints", {})
          package_dir = _manifest_package_dir(manifest_path, repo_root)
@@ -10,7 +11,7 @@ Upstream: hermeticbuild/rules_rs#412
  
          if lints.get("workspace") == True:
              if workspace_lints_present:
-@@ -484,7 +484,7 @@
+@@ -519,7 +519,7 @@ crate.annotation(
  
      for package in cargo_metadata["packages"]:
          package_dir = _manifest_package_dir(package["manifest_path"], repo_root)
@@ -19,15 +20,16 @@ Upstream: hermeticbuild/rules_rs#412
          if not bazel_package:
              # The alias relies on Bazel's `//foo/bar` -> `//foo/bar:bar`
              # shorthand to pick a target name. When the workspace member is
+diff --git a/rs/private/cargo_workspace_graph.bzl b/rs/private/cargo_workspace_graph.bzl
 --- a/rs/private/cargo_workspace_graph.bzl
 +++ b/rs/private/cargo_workspace_graph.bzl
-@@ -13,11 +13,11 @@
+@@ -13,11 +13,11 @@ def normalize_path(path):
      return str(path).replace("\\", "/")
  
  def manifest_package_dir(manifest_path, repo_root):
 -    package_dir = normalize_path(manifest_path).removeprefix(repo_root + "/")
 -    if package_dir == "Cargo.toml":
-+    package_dir = _relative_to_workspace(paths.dirname(normalize_path(manifest_path)), repo_root)
++    package_dir = relative_to_workspace(paths.dirname(normalize_path(manifest_path)), repo_root)
 +    if package_dir == ".":
          return ""
  
@@ -36,25 +38,25 @@ Upstream: hermeticbuild/rules_rs#412
  
  def exclude_deps_from_features(features):
      return [f for f in features if not f.startswith("dep:")]
-@@ -592,7 +592,7 @@
+@@ -613,7 +613,7 @@ def workspace_dep_data(
              if not src_path:
                  continue
  
 -            entrypoint = normalize_path(src_path).removeprefix(repo_root + "/")
-+            entrypoint = _relative_to_workspace(src_path, repo_root)
++            entrypoint = relative_to_workspace(src_path, repo_root)
              if package_dir and entrypoint.startswith(package_dir + "/"):
                  entrypoint = entrypoint.removeprefix(package_dir + "/")
  
-@@ -607,7 +607,7 @@
+@@ -628,7 +628,7 @@ def workspace_dep_data(
              if not bazel_target:
                  if not dep_path:
                      continue
 -                bazel_target = "//" + paths.join(workspace_package, normalize_path(dep_path).removeprefix(repo_root + "/"))
-+                bazel_target = "//" + paths.normalize(paths.join(workspace_package, _relative_to_workspace(dep_path, repo_root)))
++                bazel_target = "//" + paths.normalize(paths.join(workspace_package, relative_to_workspace(dep_path, repo_root)))
  
              if dep_path and normalize_path(dep_path) == package_manifest_dir:
                  continue
-@@ -639,7 +639,7 @@
+@@ -660,7 +660,7 @@ def workspace_dep_data(
              for triple in platform_triples:
                  crate_features[triple].update(exclude_deps_from_features(feature_resolutions.features_enabled[triple]))
  

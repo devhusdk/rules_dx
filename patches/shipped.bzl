@@ -23,7 +23,7 @@ SHIPPED = json.decode("""[
       "rules_rs/preview_tools_link_rustc_lib.patch",
       "rules_rs/sync_unwind_apple_aarch64.patch"
     ],
-    "version": "0.2.6"
+    "version": "0.2.7"
   },
   {
     "name": "rules_cc",

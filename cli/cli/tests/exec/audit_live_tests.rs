@@ -213,7 +213,7 @@ pub(super) fn manifest_of(ecosystem: Ecosystem) -> &'static str {
 fn hubs_module() -> String {
     format!(
         r#"
-bazel_dep(name = "rules_rs", version = "0.2.6")
+bazel_dep(name = "rules_rs", version = "0.2.7")
 bazel_dep(name = "gazelle", version = "0.54.0")
 bazel_dep(name = "rules_jvm_external", version = "7.1")
 bazel_dep(name = "aspect_rules_js", version = "2.0.0")

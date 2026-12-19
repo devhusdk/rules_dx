@@ -1140,7 +1140,7 @@ func TestBuiltinProstImports(t *testing.T) {
 		return root
 	}
 	withProst := `bazel_dep(name = "rules_dx", version = "1.0.0")
-bazel_dep(name = "rules_rs", version = "0.2.6")
+bazel_dep(name = "rules_rs", version = "0.2.7")
 rules_rust_prost = use_extension("@rules_rs//rs:rules_rust_prost.bzl", "rules_rust_prost")
 use_repo(rules_rust_prost, "rules_rust_prost")
 `

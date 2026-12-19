@@ -1,4 +1,4 @@
-Upstream: none (not posted yet: rules_oci has no issue or pull request for the quotes its Windows wrapper drops)
+Upstream: bazel-contrib/rules_oci#931
 --- a/oci/private/util.bzl
 +++ b/oci/private/util.bzl
 @@ -226,13 +226,7 @@

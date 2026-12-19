@@ -31,15 +31,23 @@ Upstream: none (not posted yet: bazel-contrib/rules_oci#564 is closed, but oci_p
      implementation = _impl,
 --- a/oci/private/push.sh.tpl
 +++ b/oci/private/push.sh.tpl
-@@ -66,15 +66,15 @@
+@@ -14,7 +14,7 @@
+ 
+ REPOSITORY=""
+ if [ -f "$REPOSITORY_FILE" ] ; then
+-  REPOSITORY=$(tr -d '\n' < "$REPOSITORY_FILE")
++  REPOSITORY=$(tr -d '\r\n' < "$REPOSITORY_FILE")
  fi
  
+ # set $@ to be FIXED_ARGS+$@
+@@ -67,14 +67,14 @@
+ 
  DIGEST=$("${JQ}" -r '.manifests[0].digest' "${IMAGE_DIR}/index.json")
-+REF="${REPOSITORY}@${DIGEST}"
  
 -REFS=$(mktemp)
 -"${CRANE}" push "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${IMAGE_DIR}" "${REPOSITORY}@${DIGEST}" "${ARGS[@]+"${ARGS[@]}"}" --image-refs "${REFS}"
-+"${CRANE}" push "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${IMAGE_DIR}" "${REF}" "${ARGS[@]+"${ARGS[@]}"}"
++REF=$("${CRANE}" push "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${IMAGE_DIR}" "${REPOSITORY}@${DIGEST}" "${ARGS[@]+"${ARGS[@]}"}")
++echo "${REF}"
  
  for tag in "${TAGS[@]+"${TAGS[@]}"}"
  do

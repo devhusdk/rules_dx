@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_oci//oci:defs.bzl", "oci_push")
 load("//rust:defs.bzl", "rust_test")
@@ -13,6 +14,23 @@ oci_push(
     ],
 )
 
+write_file(
+    name = "repository",
+    out = "repository.txt",
+    content = [
+        "registry.local/repository-file",
+        "",
+    ],
+    newline = "windows",
+)
+
+oci_push(
+    name = "push_repository_file",
+    testonly = True,
+    image = "@distroless_static_linux_amd64",
+    repository_file = ":repository",
+)
+
 crane(name = "crane")
 
 rust_test(
@@ -22,12 +40,14 @@ rust_test(
     data = [
         ":crane",
         ":push",
+        ":push_repository_file",
         "@distroless_static_linux_amd64",
     ],
     env = {
         "CRANE": "$(rootpath :crane)",
         "IMAGE": "$(rootpath @distroless_static_linux_amd64)",
         "PUSH": "$(rootpath :push)",
+        "PUSH_REPOSITORY_FILE": "$(rootpath :push_repository_file)",
     },
     deps = ["//tools/testing:dx_testing"],
 )

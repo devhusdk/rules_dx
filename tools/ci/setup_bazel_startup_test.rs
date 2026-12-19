@@ -348,6 +348,23 @@ mod tests {
     }
 
     #[test]
+    fn a_check_job_keeps_no_repository_for_other_output_bases() {
+        let check =
+            ci_workflow::document(".github/actions/setup-check/action.yml").expect("action parses");
+        let shared = check
+            .pointer("/runs")
+            .map(ci_workflow::steps_of)
+            .unwrap_or_default()
+            .iter()
+            .find_map(|step| step.pointer("/with/local-repo-contents-cache"));
+        assert_eq!(
+            shared,
+            Some(&Value::Bool(false)),
+            "a check job has one output base, so sharing downloads whole repositories at the end of every command for nobody"
+        );
+    }
+
+    #[test]
     fn the_root_only_rc_sets_no_startup_option() {
         let action =
             ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");
@@ -363,7 +380,12 @@ mod tests {
             .and_then(Value::as_str)
             .expect("the root rc step");
         let windows = dx_testing::env_file("DX_SETUP_WINDOWS_SH");
-        for (os, extra) in [("Linux", None), ("Windows", Some(&windows))] {
+        for (os, extra, shared) in [
+            ("Linux", None, true),
+            ("Linux", None, false),
+            ("Windows", Some(&windows), true),
+            ("Windows", Some(&windows), false),
+        ] {
             let scratch = dx_test_scratch::tempdir("setup_root_rc");
             let work = scratch.path();
             let temp = work.join("temp");
@@ -386,22 +408,38 @@ mod tests {
                     ("RUNNER_OS", os),
                     ("DISK_ROOT", ""),
                     ("LOCAL_CACHE", "false"),
+                    (
+                        "LOCAL_REPO_CONTENTS_CACHE",
+                        if shared { "true" } else { "false" },
+                    ),
                 ],
             );
+            let contents = temp.join("dx-repo-contents");
+            assert_eq!(contents.exists(), shared, "{os}");
+            let contents = if shared {
+                contents.display().to_string()
+            } else {
+                String::new()
+            };
             let watched = fs::read_to_string(&github_env).unwrap_or_default();
             if os == "Linux" {
                 assert_eq!(
                     watched,
                     format!(
-                        "DX_DISK_WATCH_PATHS={}/.cache/bazel {}/dx-repo-contents ./dx-nested\n",
+                        "DX_DISK_WATCH_PATHS={}/.cache/bazel {contents}{}./dx-nested\n",
                         work.display(),
-                        temp.display()
+                        if shared { " " } else { "" }
                     )
                 );
             } else {
                 assert_eq!(watched, "", "{os}");
             }
             let rc = fs::read_to_string(work.join("user.bazelrc")).expect("user.bazelrc");
+            assert!(
+                rc.lines()
+                    .any(|line| line == format!("common --repo_contents_cache={contents}")),
+                "{os}: {rc}"
+            );
             let startup: Vec<&str> = rc
                 .lines()
                 .filter(|line| line.starts_with("startup"))

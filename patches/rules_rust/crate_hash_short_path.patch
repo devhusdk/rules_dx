@@ -1,0 +1,39 @@
+Upstream: bazelbuild/rules_rust#4653, hermeticbuild/rules_rust#210
+The hash in a crate's file name and in -Cmetadata is taken from the path of its crate root. For a generated root that path names the configuration, so the crate, and every crate that depends on it, is another one in each configuration of a platform and none of them shares a cache entry. The hash of a generated root now uses its short path. Source roots keep their path, so their names don't change.
+diff --git a/extensions/prost/private/prost.bzl b/extensions/prost/private/prost.bzl
+index 0973576..f51491e 100644
+--- a/extensions/prost/private/prost.bzl
++++ b/extensions/prost/private/prost.bzl
+@@ -169,7 +169,7 @@ def _compile_rust(
+       A DepVariantInfo provider.
+     """
+     toolchain = ctx.toolchains["@rules_rust//rust:toolchain_type"]
+-    output_hash = repr(hash(src.path + ".prost"))
++    output_hash = repr(hash(src.short_path + ".prost"))
+ 
+     lib_name = "{prefix}{name}-{lib_hash}{extension}".format(
+         prefix = "lib",
+diff --git a/rust/private/utils.bzl b/rust/private/utils.bzl
+index 60ad37a..692ceac 100644
+--- a/rust/private/utils.bzl
++++ b/rust/private/utils.bzl
+@@ -215,7 +215,7 @@ def get_lib_name_for_windows(lib):
+     return libname
+ 
+ def determine_output_hash(crate_root, label):
+-    """Generates a hash of the crate root file's path.
++    """Generates a hash of the crate root file's path, without the configuration of a generated root.
+ 
+     Args:
+         crate_root (File): The crate's root file (typically `lib.rs`).
+@@ -226,7 +226,9 @@ def determine_output_hash(crate_root, label):
+     """
+ 
+     # Take the absolute value of hash() since it could be negative.
+-    h = abs(hash(crate_root.path) + hash(repr(label)))
++    # A generated root is hashed by its short path, which leaves out the configuration.
++    root = crate_root.path if crate_root.is_source else crate_root.short_path
++    h = abs(hash(root) + hash(repr(label)))
+     return repr(h)
+ 
+ def get_preferred_artifact(library_to_link, use_pic):

@@ -1,9 +1,11 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
 load("//rust/tests:cross_lint_fixtures.bzl", "cross_lint_absent")
 load("//rust/tests:path_mapping_tests.bzl", "path_mapping_tests")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_out_dir_test", "clippy_unsafe_code_test")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
 
 package(
@@ -124,6 +126,25 @@ rust_library(
     crate_root = "greet.rs",
     edition = "2024",
     rustc_env = {"DX_GREET_DATA": "$(execpath :greet_env)"},
+)
+
+copy_file(
+    name = "greet_generated_rs",
+    src = "greet.rs",
+    out = "greet_generated.rs",
+)
+
+rust_library(
+    name = "greet_generated",
+    srcs = [":greet_generated_rs"],
+    crate_root = ":greet_generated_rs",
+    edition = "2024",
+)
+
+rebuilt_identical_test(
+    name = "greet_generated_rebuilt_identical_test",
+    size = "small",
+    target = ":greet_generated",
 )
 
 path_mapping_tests(

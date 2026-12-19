@@ -29,7 +29,7 @@ fn run() -> Result<i32, String> {
     {
         args.push(filter);
     }
-    wasi_run::run_inherited(&runtime, &module, &args, &env, &preopens)
+    wasi_run::run_and_print(&runtime, &module, &args, &env, &preopens)
 }
 
 fn main() -> ExitCode {

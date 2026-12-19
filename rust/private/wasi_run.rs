@@ -100,7 +100,7 @@ pub fn run(
 }
 
 #[inline]
-pub fn run_inherited(
+pub fn run_and_print(
     runtime: &Path,
     module: &Path,
     args: &[String],

@@ -100,6 +100,27 @@ fn check_ignores_source_named_target_committed_on_main() {
 }
 
 #[test]
+fn check_rejects_build_output_committed_since_the_base() {
+    let harness = Harness::umbrella_clean("umbrella-check-committed-output");
+    let root = harness.workspace.clone();
+    let git = |args: &[&str]| dx_test_git::git_ok(&root, &root, args);
+    dx_test_git::init_main(&root, &root);
+    drop(git(&["commit", "-q", "--allow-empty", "-m", "base"]));
+    let base = git(&["rev-parse", "HEAD"]);
+    harness.write_source("cli/target/debug/dx", "binary");
+    drop(git(&["add", "-f", "-A"]));
+    drop(git(&["commit", "-q", "-m", "oops"]));
+    harness.query.script_checkout_git(0, "true\n");
+    harness.query.script_git(0, "origin/main\n");
+    harness.query.script_git(0, &format!("{base}\n"));
+    harness.query.script_git(0, &format!("{base}\n"));
+    let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=text"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(err.contains("cli/target/debug/dx"), "{out}{err}");
+    assert_eq!(harness.seen_env.borrow().len(), 0);
+}
+
+#[test]
 fn check_reports_a_git_failure_from_the_build_output_check() {
     let harness = Harness::umbrella_clean("umbrella-check-git-failed");
     dx_test_git::init_main(&harness.workspace, &harness.workspace);

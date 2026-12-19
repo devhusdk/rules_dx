@@ -35,8 +35,8 @@ pub use families::{
     detected_families, file_extensions, owned_quality_marks, project_quality_marks, quality_marks,
 };
 pub use git_changes::{
-    ChangeKind, DEFAULT_BRANCH_CANDIDATES, GitChange, dedupe_changes, dx_config_git_ignored,
-    is_dx_state, nearest_package_pattern, parse_name_status_nul,
+    ChangeKind, GitChange, dedupe_changes, dx_config_git_ignored, is_dx_state,
+    nearest_package_pattern, parse_name_status_nul,
 };
 pub use init_dir::{
     DEFAULT_INIT_MODULE, FRESH_BAZEL_VERSION, fresh_blocker, init_dir_module, is_fresh_dir,

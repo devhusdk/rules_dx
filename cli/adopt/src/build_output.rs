@@ -8,9 +8,7 @@ use dx_process_core::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured
 
 use crate::AdoptError;
 use crate::SourceTree;
-use crate::git_changes::{
-    ChangeKind, DEFAULT_BRANCH_CANDIDATES, dedupe_changes, parse_name_status_nul,
-};
+use crate::git_changes::{ChangeKind, dedupe_changes, parse_name_status_nul};
 use crate::lock_hubs::{lock_of, manifest_of, state_of};
 
 pub const MAX_FILE_BYTES: u64 = 0x10_0000;
@@ -269,33 +267,6 @@ pub fn classify(
         .collect())
 }
 
-fn default_base(git: &Git<'_>) -> Result<Option<String>, DxError> {
-    let mut candidates = Vec::new();
-    if let Some(head) = git.ok_text(&[
-        "symbolic-ref",
-        "--quiet",
-        "--short",
-        "refs/remotes/origin/HEAD",
-    ])? {
-        candidates.push(head);
-    }
-    candidates.extend(
-        DEFAULT_BRANCH_CANDIDATES
-            .iter()
-            .map(|name| (*name).to_owned()),
-    );
-    for candidate in candidates {
-        let spec = format!("{candidate}^{{commit}}");
-        if git
-            .ok_text(&["rev-parse", "--verify", "--quiet", &spec])?
-            .is_some()
-        {
-            return Ok(Some(candidate));
-        }
-    }
-    Ok(None)
-}
-
 fn lfs_paths(git: &Git<'_>, paths: &[String]) -> Result<BTreeSet<String>, DxError> {
     let mut args = vec!["check-attr", "-z", "filter", "--"];
     args.extend(paths.iter().map(String::as_str));
@@ -325,7 +296,7 @@ fn untracked(git: &Git<'_>) -> Result<Option<Vec<u8>>, DxError> {
 }
 
 #[inline]
-pub fn scan(tree: &SourceTree) -> Result<ScanReport, DxError> {
+pub fn scan(tree: &SourceTree, merge_base: Option<&str>) -> Result<ScanReport, DxError> {
     let root = tree.root();
     let git = &Git { tree };
     let mut report = ScanReport::default();
@@ -340,31 +311,27 @@ pub fn scan(tree: &SourceTree) -> Result<ScanReport, DxError> {
         let path = git_path(field)?;
         paths.push((path.to_owned(), true));
     }
-    let has_head = git
-        .ok_text(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])?
-        .is_some();
-    if has_head {
-        let mut reference = "HEAD".to_owned();
-        let base = match default_base(git)? {
-            Some(base) => git.ok_text(&["merge-base", &base, "HEAD"])?,
-            None => None,
-        };
-        match base {
-            Some(merge_base) => reference = merge_base,
-            None => {
-                report.committed_skipped = Some(
-                    "no default branch or merge base found; checked the working tree only"
-                        .to_owned(),
-                );
-            }
+    let reference = if merge_base.is_some() {
+        merge_base
+    } else {
+        let has_head = git
+            .ok_text(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])?
+            .is_some();
+        if has_head {
+            report.committed_skipped = Some(
+                "no default branch or merge base found; checked the working tree only".to_owned(),
+            );
         }
+        has_head.then_some("HEAD")
+    };
+    if let Some(reference) = reference {
         let diff = git.stdout(&[
             "diff",
             "--relative",
             "--name-status",
             "-z",
             "--diff-filter=ACMR",
-            &reference,
+            reference,
         ])?;
         for change in dedupe_changes(parse_name_status_nul(&diff)?) {
             let added = matches!(
@@ -455,12 +422,20 @@ mod tests {
 
     fn scan_isolated(root: &Path) -> Result<ScanReport, DxError> {
         let sandbox = sandbox_of(root).to_path_buf();
-        scan(&SourceTree::with_git(
-            root,
-            Box::new(move |command| {
-                let _isolated = dx_test_git::isolate_git(command, &sandbox);
-            }),
-        ))
+        let mut git = dx_process_core::capture::git(root);
+        let _base_git = dx_test_git::isolate_git(&mut git, &sandbox);
+        let merge_base = run_checked(git.args(["merge-base", "main", "HEAD"]), DEFAULT_TIMEOUT)
+            .ok()
+            .map(|found| String::from_utf8_lossy(&found.stdout).trim().to_owned());
+        scan(
+            &SourceTree::with_git(
+                root,
+                Box::new(move |command| {
+                    let _isolated = dx_test_git::isolate_git(command, &sandbox);
+                }),
+            ),
+            merge_base.as_deref(),
+        )
     }
 
     fn names(root: &Path, paths: &[&str]) -> Vec<String> {
@@ -874,14 +849,17 @@ mod tests {
         );
         dx_testing::write(&root.join("cli/target/debug/dx"), b"x");
         let sandbox = sandbox.to_path_buf();
-        let report = scan(&SourceTree::with_git(
-            &root,
-            Box::new(move |command| {
-                let _global = command.env("GIT_CONFIG_GLOBAL", ambient.join("gitconfig"));
-                let _xdg = command.env("XDG_CONFIG_HOME", &ambient);
-                let _isolated = dx_test_git::isolate_git(command, &sandbox);
-            }),
-        ))
+        let report = scan(
+            &SourceTree::with_git(
+                &root,
+                Box::new(move |command| {
+                    let _global = command.env("GIT_CONFIG_GLOBAL", ambient.join("gitconfig"));
+                    let _xdg = command.env("XDG_CONFIG_HOME", &ambient);
+                    let _isolated = dx_test_git::isolate_git(command, &sandbox);
+                }),
+            ),
+            None,
+        )
         .expect("scan");
         let paths: Vec<String> = report
             .findings

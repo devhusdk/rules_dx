@@ -1,0 +1,39 @@
+Upstream: hermeticbuild/hermetic-launcher#101
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 04c80f3..ef16dcc 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -9,3 +9,9 @@ platform(
+         "OSFamily": "Linux",
+     },
+ )
++
++filegroup(
++    name = "finalizer_sources",
++    srcs = glob(["finalize-stub/*"]),
++    visibility = ["//visibility:public"],
++)
+diff --git a/launcher/private/runtime/BUILD.bazel b/launcher/private/runtime/BUILD.bazel
+index 4d041a7..f63d400 100644
+--- a/launcher/private/runtime/BUILD.bazel
++++ b/launcher/private/runtime/BUILD.bazel
+@@ -5,3 +5,9 @@ filegroup(
+ )
+ 
+ exports_files(["source.ld"])
++
++filegroup(
++    name = "stub_sources",
++    srcs = glob(["*"], exclude = ["BUILD.bazel"]),
++    visibility = ["//visibility:public"],
++)
+diff --git a/tools/release/BUILD.bazel b/tools/release/BUILD.bazel
+new file mode 100644
+index 0000000..fcc0de2
+--- /dev/null
++++ b/tools/release/BUILD.bazel
+@@ -0,0 +1,4 @@
++exports_files([
++    "build.py",
++    "libSystem.tbd",
++])

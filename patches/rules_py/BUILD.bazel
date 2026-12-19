@@ -8,6 +8,7 @@ exports_files([
     "hub_unknown_dep_group.patch",
     "no_build_package.patch",
     "pinned_pbs_index.patch",
+    "windows_venv_launcher.patch",
 ])
 
 real_source_target(

@@ -368,7 +368,8 @@ SHIPPED = json.decode("""[
     "name": "rules_py",
     "patch_strip": 1,
     "patches": [
-      "rules_py/host_libc_glibc.patch"
+      "rules_py/host_libc_glibc.patch",
+      "rules_py/windows_venv_launcher_rc0.patch"
     ],
     "version": "2.0.0-rc0"
   }

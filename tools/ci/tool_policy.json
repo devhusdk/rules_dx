@@ -340,6 +340,9 @@
       "archives/rules_powershell",
       "cells"
     ],
+    "python/pins.json": [
+      "archives/dx_hermetic_launcher"
+    ],
     "qt/pins.json": [
       "archives/dejavu/dejavu-fonts-ttf-2.37.tar.bz2",
       "archives/icu/LICENSE",

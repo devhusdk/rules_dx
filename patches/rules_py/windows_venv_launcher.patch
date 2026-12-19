@@ -1,0 +1,488 @@
+Upstream: aspect-build/rules_py#1806
+diff --git a/py/private/interpreter/BUILD.bazel b/py/private/interpreter/BUILD.bazel
+index 9f58cf0b..b2f81285 100644
+--- a/py/private/interpreter/BUILD.bazel
++++ b/py/private/interpreter/BUILD.bazel
+@@ -115,6 +115,7 @@ bzl_library(
+     srcs = ["repository.bzl"],
+     deps = [
+         ":exclude_feature_bzl",  # keep
++        ":windows_venv_hook",
+         "@rules_python//python:features_bzl",
+     ],
+ )
+@@ -164,3 +165,8 @@ bzl_library(
+     name = "version_util",
+     srcs = ["version_util.bzl"],
+ )
++
++bzl_library(
++    name = "windows_venv_hook",
++    srcs = ["windows_venv_hook.bzl"],
++)
+diff --git a/py/private/interpreter/repository.bzl b/py/private/interpreter/repository.bzl
+index 32a0223f..65da3bf0 100644
+--- a/py/private/interpreter/repository.bzl
++++ b/py/private/interpreter/repository.bzl
+@@ -2,6 +2,7 @@
+ 
+ load("@rules_python//python:features.bzl", rules_python_features = "features")
+ load(":exclude_feature.bzl", "INTERPRETER_FEATURES")
++load(":windows_venv_hook.bzl", "install_windows_venv_hook")
+ 
+ _PYTHON_VERSION_FLAG = "@rules_py//py/private/interpreter:python_version"
+ _RPY_VERSION_FLAG = "@rules_python//python/config_settings:python_version"
+@@ -69,6 +70,9 @@ def _python_interpreter_impl(rctx):
+ 
+     sys_platform, platform_machine, libc = _platform_markers(platform)
+ 
++    if is_windows and (int(major), int(minor)) < (3, 11):
++        install_windows_venv_hook(rctx)
++
+     # Delete terminfo symlink loops on newer PBS releases (linux only)
+     if "linux" in platform:
+         rctx.delete("share/terminfo")
+diff --git a/py/private/interpreter/runtime.bzl b/py/private/interpreter/runtime.bzl
+index 033d3f9a..d3524cf9 100644
+--- a/py/private/interpreter/runtime.bzl
++++ b/py/private/interpreter/runtime.bzl
+@@ -60,9 +60,6 @@ def _py_runtime_toolchain_impl(ctx):
+             py3_runtime = runtime,
+             # The //py/private/toolchain:exec_tools_toolchain_type contract.
+             exec_runtime = runtime,
+-            # Read by rules_py's venv assembly, which links these into a
+-            # Windows venv's `bin/`.
+-            venv_dlls = ctx.files.venv_dlls,
+             # Read by py_image_layer, which packages these as symlinks even
+             # where the action's inputs arrive resolved (remote execution).
+             interpreter_symlinks = ctx.attr.symlinks,
+@@ -100,8 +97,8 @@ build host regardless of the target platform being built for).""",
+                   "the link's directory, as the repository rule found them on disk.",
+         ),
+         "venv_dlls": attr.label_list(
+-            doc = "Windows only: the DLLs beside the interpreter that a venv links into its `bin/`, " +
+-                  "so that a process started from there finds them.",
++            doc = "Windows only: the DLLs beside the interpreter that a rules_python venv links into " +
++                  "its `bin/`, so that a process started from there finds them.",
+             allow_files = [".dll"],
+         ),
+         "_bootstrap_template": attr.label(
+diff --git a/py/private/interpreter/windows_venv_hook.bzl b/py/private/interpreter/windows_venv_hook.bzl
+new file mode 100644
+index 00000000..de2ff7bc
+--- /dev/null
++++ b/py/private/interpreter/windows_venv_hook.bzl
+@@ -0,0 +1,16 @@
++"""Lets CPython 3.10 and older, which need an absolute `home` in `pyvenv.cfg`, run in a relocatable venv on Windows."""
++
++_HOOK = Label("//py/private/interpreter:windows_venv_hook.py")
++_SITE_PACKAGES = "Lib/site-packages/"
++_MODULE = "_rules_py_windows_venv"
++_POPEN = "Lib/multiprocessing/popen_spawn_win32.py"
++_POPEN_OLD = 'env["__PYVENV_LAUNCHER__"] = sys.executable'
++_POPEN_NEW = 'env["RULES_PY_VENV_PYTHON"] = sys.executable'
++
++def install_windows_venv_hook(rctx):
++    """Installs the startup hook that enters the venv, also in the processes multiprocessing spawns."""
++    popen = rctx.path(_POPEN)
++    if popen.exists:
++        rctx.file(_POPEN, rctx.read(popen).replace(_POPEN_OLD, _POPEN_NEW), executable = False)
++    rctx.file(_SITE_PACKAGES + _MODULE + ".py", rctx.read(_HOOK), executable = False)
++    rctx.file(_SITE_PACKAGES + _MODULE + ".pth", "import " + _MODULE + "\n", executable = False)
+diff --git a/py/private/interpreter/windows_venv_hook.py b/py/private/interpreter/windows_venv_hook.py
+new file mode 100644
+index 00000000..27176191
+--- /dev/null
++++ b/py/private/interpreter/windows_venv_hook.py
+@@ -0,0 +1,13 @@
++"""Enters the venv whose python.exe is named in RULES_PY_VENV_PYTHON."""
++
++import os
++import site
++import sys
++
++_python = os.environ.pop("RULES_PY_VENV_PYTHON", None)
++if _python:
++    _base_site_packages = os.path.normcase(os.path.dirname(os.path.abspath(__file__)))
++    sys.executable = _python
++    site.venv(None)
++    if sys.base_prefix not in site.PREFIXES:
++        sys.path[:] = [p for p in sys.path if os.path.normcase(p) != _base_site_packages]
+diff --git a/py/private/py_semantics.bzl b/py/private/py_semantics.bzl
+index ffe3ba43..7ff1c81e 100644
+--- a/py/private/py_semantics.bzl
++++ b/py/private/py_semantics.bzl
+@@ -67,8 +67,6 @@ def _resolve_toolchain(ctx):
+         python = interpreter,
+         interpreter_version_info = interpreter_version_info,
+         freethreaded = freethreaded,
+-        # Only rules_py's own interpreter toolchains provide this.
+-        venv_dlls = getattr(toolchain_info, "venv_dlls", None),
+     )
+ 
+ semantics = struct(
+diff --git a/py/private/py_venv/BUILD.bazel b/py/private/py_venv/BUILD.bazel
+index 303c6bfc..8cd43110 100644
+--- a/py/private/py_venv/BUILD.bazel
++++ b/py/private/py_venv/BUILD.bazel
+@@ -49,9 +49,17 @@ bzl_library(
+     deps = [
+         ":toolchains_resolver",
+         ":virtuals_resolvers",
++        ":windows_launcher",
++        "//py/private/toolchain:types",
+     ],
+ )
+ 
++bzl_library(
++    name = "windows_launcher",
++    srcs = ["windows_launcher.bzl"],
++    deps = ["@hermetic_launcher//launcher:lib_bzl"],
++)
++
+ bzl_library(
+     name = "toolchains_resolver",
+     srcs = ["toolchains_resolver.bzl"],
+@@ -63,6 +71,7 @@ bzl_library(
+     srcs = ["py_venv_exec.bzl"],
+     deps = [
+         ":types",
++        ":windows_launcher",
+         "//py/private:import_dirs_info",
+         "//py/private:py_info",
+         "//py/private:py_library",
+@@ -82,6 +91,7 @@ bzl_library(
+         ":py_venv_exec",
+         ":types",
+         ":venv",
++        ":windows_launcher",
+         "//py/private:import_dirs_info",
+         "//py/private:lazy_graph",
+         "//py/private:py_info_interop",
+diff --git a/py/private/py_venv/py_venv.bzl b/py/private/py_venv/py_venv.bzl
+index ea8ed106..602e8d39 100644
+--- a/py/private/py_venv/py_venv.bzl
++++ b/py/private/py_venv/py_venv.bzl
+@@ -40,6 +40,7 @@ load("//py/private/type_check:type_check.bzl", "TYPE_CHECK_EXEC_GROUPS", "type_c
+ load(":py_venv_exec.bzl", _py_venv_exec = "py_venv_exec")
+ load(":types.bzl", "VirtualenvInfo", "venv_root")
+ load(":venv.bzl", "assemble_venv")
++load(":windows_launcher.bzl", "VENV_LAUNCHER_TOOLCHAIN")
+ 
+ def _interpreter_flags(ctx):
+     args = _py_semantics.interpreter_flags + ctx.attr.interpreter_options
+@@ -137,6 +138,7 @@ def _assemble_venv_target(ctx, executable, console_scripts):
+ 
+     return VirtualenvInfo(
+         bin_python = assembled.bin_python,
++        windows_python = assembled.windows_python,
+         imports = imports_depset,
+         pyi_imports = _py_library.make_pyi_imports_depset(
+             ctx,
+@@ -403,6 +405,7 @@ _venv_toolchains = [
+     # site_merge action. Optional so venvs keep analyzing in setups
+     # that never registered rules_py's exec-tools toolchain.
+     config_common.toolchain_type(EXEC_TOOLS_TOOLCHAIN, mandatory = False),
++    config_common.toolchain_type(VENV_LAUNCHER_TOOLCHAIN, mandatory = False),
+ ]
+ 
+ _py_venv = rule(
+diff --git a/py/private/py_venv/py_venv_exec.bzl b/py/private/py_venv/py_venv_exec.bzl
+index ea963dcf..bca45835 100644
+--- a/py/private/py_venv/py_venv_exec.bzl
++++ b/py/private/py_venv/py_venv_exec.bzl
+@@ -16,6 +16,7 @@ load("//py/private:py_semantics.bzl", _py_semantics = "semantics")
+ load("//py/private:pyc.bzl", "PRECOMPILE_ATTRS", "PYC_OUTPUT_GROUP", "PycInfo", "data_pyc_of", "precompile_mode", "pyc_of")
+ load("//py/private:transitions.bzl", "reset_python_flags_transition", "venv_python_transition")
+ load(":types.bzl", "VirtualenvInfo", "venv_root")
++load(":windows_launcher.bzl", "VENV_LAUNCHER_TOOLCHAIN", "compile_windows_venv_launcher")
+ 
+ # Identifiers the launcher always sets to the analysing rule's contextual
+ # values. Excluded from `inherited_environment` so that a stray
+@@ -105,7 +106,10 @@ def _py_venv_exec_impl(ctx):
+     if ctx.target_platform_has_constraint(ctx.attr._windows_constraint[platform_common.ConstraintValueInfo]):
+         executable_name += ".exe"
+     executable_launcher = ctx.actions.declare_file(executable_name)
+-    embedded_args, transformed_args = launcher.args_from_entrypoint(vinfo.bin_python)
++    windows_python = vinfo.windows_python
++    embedded_args, transformed_args = launcher.args_from_entrypoint(
++        windows_python.interpreter if windows_python else vinfo.bin_python,
++    )
+     for flag in flags:
+         embedded_args, transformed_args = launcher.append_embedded_arg(
+             arg = flag,
+@@ -117,12 +121,21 @@ def _py_venv_exec_impl(ctx):
+         embedded_args = embedded_args,
+         transformed_args = transformed_args,
+     )
+-    launcher.compile_stub(
+-        ctx = ctx,
+-        embedded_args = embedded_args,
+-        transformed_args = transformed_args,
+-        output_file = executable_launcher,
+-    )
++    if windows_python:
++        compile_windows_venv_launcher(
++            ctx,
++            windows_python,
++            executable_launcher,
++            embedded_args = embedded_args,
++            transformed_args = transformed_args,
++        )
++    else:
++        launcher.compile_stub(
++            ctx = ctx,
++            embedded_args = embedded_args,
++            transformed_args = transformed_args,
++            output_file = executable_launcher,
++        )
+ 
+     # Merge runfiles, supporting `py_venv_exec(main)` not being in the `py_venv` runfiles.
+     data_sources = [
+@@ -344,7 +357,11 @@ py_venv_exec = rule(
+     implementation = _py_venv_exec_impl,
+     attrs = _attrs,
+     executable = True,
+-    toolchains = [launcher.finalizer_toolchain_type, launcher.template_toolchain_type],
++    toolchains = [
++        launcher.finalizer_toolchain_type,
++        launcher.template_toolchain_type,
++        config_common.toolchain_type(VENV_LAUNCHER_TOOLCHAIN, mandatory = False),
++    ],
+     provides = [DefaultInfo, ImportDirsInfo, PyInfo, PycInfo],
+ )
+ 
+@@ -353,6 +370,10 @@ py_venv_exec_test = rule(
+     implementation = _py_venv_exec_impl,
+     attrs = _attrs | _test_attrs,
+     test = True,
+-    toolchains = [launcher.finalizer_toolchain_type, launcher.template_toolchain_type],
++    toolchains = [
++        launcher.finalizer_toolchain_type,
++        launcher.template_toolchain_type,
++        config_common.toolchain_type(VENV_LAUNCHER_TOOLCHAIN, mandatory = False),
++    ],
+     provides = [DefaultInfo, ImportDirsInfo, PyInfo, PycInfo],
+ )
+diff --git a/py/private/py_venv/toolchains_resolver.bzl b/py/private/py_venv/toolchains_resolver.bzl
+index f41579f4..49e05fc5 100644
+--- a/py/private/py_venv/toolchains_resolver.bzl
++++ b/py/private/py_venv/toolchains_resolver.bzl
+@@ -58,8 +58,8 @@ def _uses_empty_venv_home(py_toolchain, is_windows):
+ 
+     Always on Windows: CPython resolves a relative ``home`` against the
+     startup cwd rather than the venv, while an empty ``home`` makes it
+-    search for the stdlib from the real path of the venv's ``bin/python``
+-    symlink:
++    search for the stdlib from the real path of the interpreter that the
++    venv's ``bin/python.exe`` starts:
+     https://github.com/python/cpython/blob/v3.14.3/Modules/getpath.py#L448-L449
+ 
+     CPython 3.11/3.12 runfiles interpreters with build-time venv support
+@@ -105,7 +105,8 @@ def _versioned_python_names(py_toolchain):
+     """Symlink names under which CPython looks itself up.
+ 
+     ``python3``, ``python3.<MIN>``, and ``python3.<MIN>t`` for
+-    freethreaded builds. All point at the sibling ``python`` symlink.
++    freethreaded builds. All point at the sibling ``python``
++    (``python.exe`` on Windows).
+     """
+     major = py_toolchain.interpreter_version_info.major
+     minor = py_toolchain.interpreter_version_info.minor
+@@ -135,49 +136,6 @@ def _bin_python_target_path(ctx, py_toolchain, package_depth):
+         to_rlocation_path(ctx, py_toolchain.python),
+     )
+ 
+-def _interpreter_dir_dlls(py_toolchain):
+-    """The runtime's ``python*.dll`` and ``vcruntime*.dll`` beside its interpreter.
+-
+-    The last resort for toolchains that have neither rules_py's ``venv_dlls`` nor
+-    rules_python 2.0's ``venv_bin_files``, such as rules_python before 2.0. It
+-    flattens all of the runtime's files, which ``venv_dlls`` exists to avoid.
+-    Matches the ``venv_dlls`` glob in the interpreter repositories rules_py
+-    generates, case-insensitively as ``python -m venv --symlinks`` does.
+-    """
+-    interpreter_dir = py_toolchain.python.dirname
+-    dlls = []
+-    for f in py_toolchain.files.to_list():
+-        if (f.dirname == interpreter_dir and
+-            f.extension.lower() == "dll" and
+-            f.basename.lower().startswith(("python", "vcruntime"))):
+-            dlls.append(f)
+-    return sorted(dlls, key = lambda f: f.basename)
+-
+-def _windows_bin_links(py_toolchain):
+-    """Extra ``bin/`` symlinks that Windows needs to find and start the venv's interpreter.
+-
+-    Windows finds only ``python.exe`` on ``PATH``, and loads a program's DLLs from
+-    the directory it was started from, so ``bin/`` gets both.
+-
+-    Returns:
+-      dict of ``bin/``-relative name to the file it links to.
+-    """
+-    links = {"python.exe": py_toolchain.python}
+-    dlls = py_toolchain.venv_dlls
+-
+-    # Toolchains not generated by rules_py don't provide `venv_dlls`.
+-    # rules_python 2.0+ runtimes declare the same DLLs as `venv_bin_files`
+-    # (`*.dll` beside the interpreter), and link all of them into their own
+-    # venvs. Older runtimes declare nothing, so as a last resort find the DLLs
+-    # among the runtime's files, which flattens the whole runtime.
+-    if dlls == None:
+-        dlls = getattr(py_toolchain.toolchain, "venv_bin_files", None)
+-        if not dlls:
+-            dlls = _interpreter_dir_dlls(py_toolchain)
+-    for dll in dlls:
+-        links[dll.basename] = dll
+-    return links
+-
+ def resolve_venv_toolchain(ctx, *, py_toolchain, is_windows, venv_name):
+     """Compute toolchain-derived paths and flags for venv assembly.
+ 
+@@ -191,7 +149,7 @@ def resolve_venv_toolchain(ctx, *, py_toolchain, is_windows, venv_name):
+       struct with ``wheel_py_ver``, ``venv_py_ver``, ``escape``,
+       ``venv_to_runfiles_escape``, ``site_packages_rel``,
+       ``pyvenv_home``, ``versioned_python_names``,
+-      ``bin_python_target_path``, ``windows_bin_links``.
++      ``bin_python_target_path``.
+     """
+     wheel_py_ver, venv_py_ver = _py_versions(py_toolchain)
+     depth = _package_depth(ctx)
+@@ -207,5 +165,4 @@ def resolve_venv_toolchain(ctx, *, py_toolchain, is_windows, venv_name):
+         pyvenv_home = _pyvenv_home(ctx, py_toolchain, is_windows, venv_to_runfiles_escape),
+         versioned_python_names = _versioned_python_names(py_toolchain),
+         bin_python_target_path = _bin_python_target_path(ctx, py_toolchain, depth),
+-        windows_bin_links = _windows_bin_links(py_toolchain) if is_windows else {},
+     )
+diff --git a/py/private/py_venv/types.bzl b/py/private/py_venv/types.bzl
+index ae57a26d..30390b34 100644
+--- a/py/private/py_venv/types.bzl
++++ b/py/private/py_venv/types.bzl
+@@ -20,7 +20,8 @@ the call into a sibling py_venv + a binary that consumes it. The
+ binary's launcher exec's the venv's `bin_python`.
+ """,
+     fields = {
+-        "bin_python": "File — the venv's bin/python symlink. Callers needing a launcher target point here.",
++        "bin_python": "File — the venv's bin/python: a symlink to the interpreter, or on Windows a launcher for it. Callers needing a launcher target point here.",
++        "windows_python": "struct or None — on Windows, how launchers start the interpreter in this venv directly, instead of through `bin_python` (see windows_launcher.bzl).",
+         "imports": "depset[str] — rlocation-root-relative import paths covered by this venv. Mirrors `PyInfo.imports` of the venv's dep closure.",
+         "pyi_imports": "depset[str] — import roots of `pyi_deps` in the transitive closure, for type checkers only. Surfaced by py_binary as `PyInfo.pyi_imports`.",
+         "runtime_runfiles": "Runfiles — venv, wheels, and data without Python import sources.",
+diff --git a/py/private/py_venv/venv.bzl b/py/private/py_venv/venv.bzl
+index 7caa4404..fe2bd1fc 100644
+--- a/py/private/py_venv/venv.bzl
++++ b/py/private/py_venv/venv.bzl
+@@ -16,9 +16,9 @@ distutils, etc.) treat it as a real venv:
+         python                                  symlink -> py_toolchain.python
+         python3                                 symlink -> python
+         python3.<MAJ>.<MIN>                     symlink -> python
+-        python.exe                              Windows only: symlink -> python
+-        python*.dll, vcruntime*.dll             Windows only: symlinks to the
+-                                                interpreter's DLLs
++        python.exe                              Windows only: launcher that starts
++                                                py_toolchain.python in this venv;
++                                                the names above are links to it
+         activate                                bash/zsh activation script
+         <console_script>                        one per wheel-declared entry point
+       lib/python<MAJ>.<MIN>/site-packages/      Lib/site-packages/ on Windows
+@@ -39,6 +39,7 @@ Bazel's action cache treats each piece independently (no tree-artifact
+ load("//py/private/toolchain:types.bzl", "EXEC_TOOLS_TOOLCHAIN")
+ load(":toolchains_resolver.bzl", "resolve_venv_toolchain")
+ load(":virtuals_resolvers.bzl", "enforce_collision_policy", "resolve_wheel_collisions")
++load(":windows_launcher.bzl", "compile_windows_venv_launcher", "windows_venv_python")
+ 
+ # `site.addsitedir(dir)` called without `known_paths` builds that set from
+ # scratch via `site._init_pathinfo()`, which stats every entry already on
+@@ -232,8 +233,10 @@ def assemble_venv(
+ 
+     Returns:
+       struct with:
+-        bin_python: File — the venv's bin/python symlink, for launchers
+-            to rlocation-resolve and exec.
++        bin_python: File — the venv's bin/python, for launchers to
++            rlocation-resolve and exec.
++        windows_python: struct or None — on Windows, how launchers start the
++            interpreter directly (see windows_launcher.bzl).
+         declared_outputs: list[File] — every declared output, ready for runfiles
+             / DefaultInfo aggregation, except `activate` and `console_scripts`.
+         activate: File or None — `bin/activate`.
+@@ -553,26 +556,24 @@ def assemble_venv(
+     # absolute target bakes in the build-host execroot path that does not
+     # exist inside an OCI container, leaving a dangling symlink. The
+     # target path itself is computed by resolve_venv_toolchain.
+-    #
+-    # On Windows Bazel builds the runfiles tree's symlink from where the
+-    # output lives, not from the runfiles tree, so a relative target through
+-    # the runfiles root dangles. There the `bin/` links are file symlinks to
+-    # the interpreter and its DLLs instead.
++    windows_python = None
+     if is_windows:
++        python_exe = ctx.actions.declare_file("{}/bin/python.exe".format(venv_name))
++        windows_python = windows_venv_python(py_toolchain, python_exe)
++        compile_windows_venv_launcher(ctx, windows_python, python_exe)
++        declared.append(python_exe)
++
+         bin_python = ctx.actions.declare_file("{}/bin/python".format(venv_name))
+         ctx.actions.symlink(
+             output = bin_python,
+-            target_file = py_toolchain.python,
++            target_file = python_exe,
+         )
+         declared.append(bin_python)
+-        windows_links = dict(tc.windows_bin_links)
+         for versioned_name in tc.versioned_python_names:
+-            windows_links[versioned_name] = py_toolchain.python
+-        for name, target in windows_links.items():
+-            sym = ctx.actions.declare_file("{}/bin/{}".format(venv_name, name))
++            sym = ctx.actions.declare_file("{}/bin/{}".format(venv_name, versioned_name))
+             ctx.actions.symlink(
+                 output = sym,
+-                target_file = target,
++                target_file = python_exe,
+             )
+             declared.append(sym)
+     else:
+@@ -626,6 +627,7 @@ def assemble_venv(
+ 
+     return struct(
+         bin_python = bin_python,
++        windows_python = windows_python,
+         declared_outputs = declared,
+         activate = bin_activate,
+         console_scripts = console_scripts,
+diff --git a/py/private/py_venv/windows_launcher.bzl b/py/private/py_venv/windows_launcher.bzl
+new file mode 100644
+index 00000000..640fcedb
+--- /dev/null
++++ b/py/private/py_venv/windows_launcher.bzl
+@@ -0,0 +1,30 @@
++"""Starts the interpreter of a Windows venv, as `python -m venv`'s redirector does, whether the venv's files are links or copies."""
++
++load("@hermetic_launcher//launcher:lib.bzl", "launcher")
++
++VENV_LAUNCHER_TOOLCHAIN = Label("@@//python/private/toolchain:venv_launcher_toolchain_type")
++
++def windows_venv_python(py_toolchain, python_exe):
++    """Describes how to start the interpreter of the Windows venv whose `bin/python.exe` is `python_exe`."""
++    version = py_toolchain.interpreter_version_info
++    has_getpath_py = (int(version.major), int(version.minor)) >= (3, 11)
++    return struct(
++        interpreter = py_toolchain.python,
++        python_exe = python_exe,
++        env = "__PYVENV_LAUNCHER__" if has_getpath_py else "RULES_PY_VENV_PYTHON",
++    )
++
++def compile_windows_venv_launcher(ctx, venv_python, output_file, embedded_args = None, transformed_args = None):
++    """Declares a launcher that starts `venv_python` in its venv, found in its own runfiles before the caller's environment."""
++    if embedded_args == None:
++        embedded_args, transformed_args = launcher.args_from_entrypoint(venv_python.interpreter)
++    toolchain = ctx.toolchains[VENV_LAUNCHER_TOOLCHAIN]
++    if toolchain == None:
++        fail("{}: a Windows venv requires a `{}` toolchain".format(ctx.label, VENV_LAUNCHER_TOOLCHAIN))
++    toolchain.compile(
++        ctx,
++        output_file = output_file,
++        args = embedded_args,
++        transformed_args = transformed_args,
++        env = {venv_python.env: launcher.to_rlocation_path(venv_python.python_exe)},
++    )

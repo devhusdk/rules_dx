@@ -1,0 +1,24 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//visibility:public"])
+
+toolchain_type(name = "venv_launcher_toolchain_type")
+
+toolchain(
+    name = "venv_launcher_toolchain",
+    target_compatible_with = ["@platforms//os:windows"],
+    toolchain = "//python/private/toolchain/venv_launcher",
+    toolchain_type = ":venv_launcher_toolchain_type",
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

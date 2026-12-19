@@ -2870,6 +2870,7 @@ archive_override(
         "//patches/rules_py:bazel_placeholders.patch",
         "//patches/rules_py:no_build_package.patch",
         "//patches/rules_py:build_toolchains_dep_group.patch",
+        "//patches/rules_py:windows_venv_launcher.patch",
     ],
     strip_prefix = "rules_py-319cf6e3a868568f4947f18afee9ea1a8a51c70c",
     urls = ["https://github.com/aspect-build/rules_py/archive/319cf6e3a868568f4947f18afee9ea1a8a51c70c.tar.gz"],
@@ -3044,6 +3045,19 @@ register_toolchains(
     "@dx_python_toolchains//:all",
     "@python_interpreters//:all",
 )
+
+dx_pins.archive(
+    name = "dx_hermetic_launcher",
+    patches = [
+        "//patches/hermetic_launcher:release_sources.patch",
+        "//patches/hermetic_launcher:prefer_own_runfiles.patch",
+    ],
+    pins = "//python:pins.json",
+    starlark = "BUILD.bazel",
+)
+use_repo(dx_pins, "dx_hermetic_launcher")
+
+register_toolchains("//python/private/toolchain:all")
 
 dx_quality_uv = use_extension("//python:extensions.bzl", "quality_uv")
 dx_quality_uv.declare_hub(hub_name = "dx_quality_pypi")

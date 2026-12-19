@@ -26,7 +26,7 @@ Bazel applies a `single_version_override` only in the root module and reads its 
 
 Root-only entries (patches that only make sense in the rules_dx repository itself) are not applied for users: `dx generate` leaves them out of `rules_dx.MODULE.bazel`.
 
-A patch that fits the release consumers get but not the version the root pins goes in `CONSUMER_ONLY_PATCHES` in `patches/users.bzl` instead of `MODULE.bazel`, and the module's root-only patches go in `ROOT_ONLY_PATCHES`. `rules_py` is pinned to a commit by `archive_override`, so its patches are root-only, and `host_libc_glibc.patch` gives consumers on the BCR release the uv host fallback the pin already has (aspect-build/rules_py#1686, merged; delete the patch and its entries once a rules_py release has it).
+A patch that fits the release consumers get but not the version the root pins goes in `CONSUMER_ONLY_PATCHES` in `patches/users.bzl` instead of `MODULE.bazel`, and the module's root-only patches go in `ROOT_ONLY_PATCHES`. `rules_py` is pinned to a commit by `archive_override`, so its patches are root-only, and `host_libc_glibc.patch` gives consumers on the BCR release the uv host fallback the pin already has (aspect-build/rules_py#1686, merged; delete the patch and its entries once a rules_py release has it). `windows_venv_launcher_rc0.patch` is the same release's form of the root-only `windows_venv_launcher.patch`, with the `.pth` wheel imports of aspect-build/rules_py#1763 that `unmerged_extras.patch` gives the pin.
 
 Every module whose override has patches goes in `USER_MODULES` in `patches/users.bzl`; `bazel run //patches:update_generated` fails until it is there, and fails on an entry that matches no patch `MODULE.bazel` applies. Give its package a `patches` filegroup of `glob(["*.patch"], allow_empty = True)`. An override cannot use `patch_cmds`; write a patch. A module that rules_dx depends on only as a `dev_dependency`, or has no `bazel_dep` on, is patched in a consumer only when its `MODULE.bazel` has a `bazel_dep` on it.
 
@@ -151,6 +151,7 @@ hermeticbuild/rules_rust, so rules_dx patches them in two places:
 | `rules_py` | 2.0.0-rc0 | `bazel_placeholders.patch` | Native sdist builds keep Bazel placeholders such as `-isysroot __BAZEL_XCODE_SDKROOT__` as they are instead of prefixing the execroot, so Xcode's `wrapped_clang` substitutes the SDK path and macOS sdists find `stdio.h` (upstream: aspect-build/rules_py#1766, merged, issue #1765; drop when a rules_py release has it) |
 | `rules_py` | 2.0.0-rc0 | `no_build_package.patch` | A package a project lists under `[tool.uv] no-build-package` has no sdist build target, so a platform without a matching wheel fails analysis instead of compiling from source (upstream: aspect-build/rules_py#1784, issue #1783) |
 | `rules_py` | 2.0.0-rc0 | `build_toolchains_dep_group.patch` | Generated sdist builds pass `uv.override_package(toolchains)` to a `pep517_native_whl` `build_toolchains` attribute that returns `dep_group` to the value the consuming target inherited, so the Rust, Java or other build toolchains and the exec tools they build are configured once instead of once per `dep_group` that reaches a source-built wheel (aspect-build/rules_py#1799) |
+| `rules_py` | 2.0.0-rc0 | `windows_venv_launcher.patch` | A Windows venv's `python.exe` is a native launcher that names the venv in `__PYVENV_LAUNCHER__`, and a Python binary or test starts its interpreter the same way, so the venv works with and without `--windows_enable_symlinks` and on remote workers, and `sys.executable` and `multiprocessing` stay in it. `//python/private/toolchain` builds the launcher (upstream: aspect-build/rules_py#1806, draft, issue #1804) |
 | `avro-cpp` | 1.12.0.bcr.1 | `iterator.patch` | Missing std includes (`<iterator>`, `<memory>`, `<vector>`) with libc++, added to the headers that use them; `Exception.hh` includes `fmt/format.h` for fmt 12; `avrogencpp` header guards drop the time-seeded random suffix, so two runs write the same header (upstream: apache/avro#3471, #3788, #4076 and #4077, merged; drop when an avro-cpp release has it). |
 | `fmt` | 12.2.0.bcr.1 | none | Raises avro-cpp's fmt to a release with the libc++ include fix. Consumer fix: #6592 |
 | `gcc_toolchain` | 0.13.0 | `sanitizer_spec.patch` | Ships `libsanitizer.spec` so GCC `-fsanitize=` links in the sandbox (upstream f0rmiga/gcc-toolchain#253) |
@@ -251,6 +252,10 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 ## kcov
 
 `MODULE.bazel` patches the kcov v44 archive for `//tools/coverage/kcov`: `elf_checksum_lock.patch` loads ELF sections before the checksum so elfutils built with locks does not deadlock (elfutils commit 4dca93a091 fixes it in 0.197, which bazelbuild/bazel-central-registry#12144 adds; drop when the BCR `elfutils` module has 0.197 or later).
+
+## hermetic_launcher
+
+`release_sources.patch` and `prefer_own_runfiles.patch` apply to the `dx_hermetic_launcher` source archive, the unreleased 1.0 rewrite of hermeticbuild/hermetic-launcher#101 that `//python/private/toolchain` builds the Windows venv launcher from. `release_sources.patch` exports the release script and its sources. `prefer_own_runfiles.patch` lets a launcher use the runfiles tree it is in before the one an inherited `RUNFILES_DIR` names (upstream: carried in aspect-build/rules_py#1806). The `hermetic_launcher` module keeps its released version. Drop the archive and both patches when a hermetic_launcher release has both changes.
 
 ## libfuzzer_dotnet
 

@@ -160,7 +160,8 @@ SHIPPED = json.decode("""[
       "rules_go/root_sdk_toolchains.patch",
       "rules_go/default_sdk_version.patch",
       "rules_go/tool_nogo_bootstrap.patch",
-      "rules_go/pure_attribute_target_scope.patch"
+      "rules_go/pure_attribute_target_scope.patch",
+      "rules_go/builder_cc_copy_windows.patch"
     ],
     "version": "0.66.0"
   },

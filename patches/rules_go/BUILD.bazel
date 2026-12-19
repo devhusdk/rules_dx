@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
+    "builder_cc_copy_windows.patch",
     "default_sdk_version.patch",
     "pure_attribute_target_scope.patch",
     "root_sdk_toolchains.patch",

@@ -132,7 +132,7 @@ SHIPPED = json.decode("""[
       "rules_python/cc_common_bzl_library.patch",
       "rules_python/exec_tools_target_settings.patch"
     ],
-    "version": "2.5.1"
+    "version": "2.5.2"
   },
   {
     "name": "elfutils",

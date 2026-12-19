@@ -875,8 +875,7 @@ fn plan_quality_reports(
         &request.common.output,
     )
     .map_err(|error| pre_exec(request.common.output, env.out, env.err, &error.to_string()))?;
-    if request.command == Command::Lint
-        && !request.applies()
+    if request.guards_build_output()
         && let Some(exit) =
             guard_build_output(env.workspace, request.common.output, env.out, env.err)
     {

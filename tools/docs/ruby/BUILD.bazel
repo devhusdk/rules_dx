@@ -67,7 +67,6 @@ rust_test(
         "DX_TESTDATA_BROKEN": "$(rootpath //tools/docs/ruby/fixture:testdata/broken.rb)",
         "DX_YARD_RB": "$(rootpath @dx_yard//:lib/yard.rb)",
     },
-    tags = ["no-coverage"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/ir/ir:documentation_ir",

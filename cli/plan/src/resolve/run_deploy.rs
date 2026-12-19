@@ -123,7 +123,7 @@ mod tests {
         assert_eq!(calls.len(), 2);
         assert_eq!(
             calls[0].0.last().expect("expression"),
-            "kind('rule', deps(//...))"
+            "kind('rule', set(\"//app:all\"))"
         );
         assert_eq!(calls[1].0[3], "cquery");
         assert!(calls[1].0.contains(&"--output=starlark".to_owned()));
@@ -380,7 +380,7 @@ mod tests {
         assert_eq!(calls.len(), 2);
         assert_eq!(
             calls[0].0.last().expect("expression"),
-            "kind('rule', deps(//...))"
+            "kind('rule', set(\"//pkg:all\"))"
         );
         assert_eq!(calls[1].0[3], "cquery");
     }
@@ -505,8 +505,8 @@ use super::query::run_partial_query_file;
 use super::rule_graph::is_pattern;
 use super::types::KEEP_GOING_PARTIAL;
 use super::{
-    QueryFailure, QueryRunner, ResolveError, RuleGraph, SelectionContext, exclude, owners_in_graph,
-    parse_owners, quote_set, resolve, run_label_query,
+    QueryFailure, QueryRunner, ResolveError, SelectionContext, exclude, files_graph,
+    owners_in_graph, parse_owners, quote_set, resolve, run_label_query,
 };
 use core::str;
 use std::collections::HashSet;
@@ -672,7 +672,7 @@ pub fn resolve_run(
     }
     let mut candidates: Vec<String> = classified.labels;
     if !classified.files.is_empty() {
-        let graph = RuleGraph::load(workspace, runner, startup_options)?;
+        let graph = files_graph(&classified.files, workspace, runner, startup_options)?;
         let owners = owners_in_graph(&classified.files, &graph)?;
         candidates.extend(filter_executables(
             &owners,

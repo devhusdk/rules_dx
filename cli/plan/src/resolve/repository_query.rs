@@ -248,7 +248,9 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-resolve-analysis-stack-");
         let root = scratch.path();
         dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
-        let argv = super::super::rule_graph::query_argv(root, &[]);
+        let mut argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Query, &[]);
+        argv.extend(super::super::rule_graph::QUERY_FLAGS.map(str::to_owned));
+        argv.push("kind('rule', set(\"//pkg:all\"))".to_owned());
         let fake = FakeQuery::new(vec![
             FakeQuery::ok("one\n"),
             FakeQuery::ok("two\n"),

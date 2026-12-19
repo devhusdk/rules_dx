@@ -1,7 +1,7 @@
 use super::records::{links, parse_records};
 use super::unloaded::broken_packages;
 use super::{
-    Kind, Record, RuleGraph, Unloaded, expression, expression_argv, main_expression, query_argv,
+    Kind, Record, RuleGraph, Unloaded, expression_argv, main_expression, packages_expression,
 };
 use crate::resolve::{QueryFailure, QueryRunner, ResolveError};
 use alloc::collections::BTreeMap;
@@ -45,13 +45,15 @@ impl RuleGraph {
     }
 
     #[inline]
-    pub fn load(
+    pub fn load_packages(
         workspace: &Path,
         runner: &dyn QueryRunner,
         startup_options: &[String],
+        labels: &[String],
     ) -> Result<Self, ResolveError> {
-        let argv = query_argv(workspace, startup_options);
-        Self::load_argv(expression(workspace), &argv, workspace, runner)
+        let expression = packages_expression(labels);
+        let argv = expression_argv(&expression, startup_options);
+        Self::load_argv(&expression, &argv, workspace, runner)
     }
 
     #[inline]
@@ -66,7 +68,7 @@ impl RuleGraph {
     }
 
     fn load_argv(
-        expression: &'static str,
+        expression: &str,
         argv: &[String],
         workspace: &Path,
         runner: &dyn QueryRunner,
@@ -79,7 +81,7 @@ impl RuleGraph {
             let packages = broken_packages(workspace, &result.stderr)
                 .ok_or_else(|| ResolveError::query(expression, failure.clone()))?;
             Some(Unloaded {
-                expression,
+                expression: expression.to_owned(),
                 failure,
                 packages,
             })
@@ -165,7 +167,7 @@ impl RuleGraph {
     #[inline]
     pub fn require_complete(self) -> Result<Self, ResolveError> {
         match self.unloaded {
-            Some(unloaded) => Err(ResolveError::query(unloaded.expression, unloaded.failure)),
+            Some(unloaded) => Err(ResolveError::query(&unloaded.expression, unloaded.failure)),
             None => Ok(self),
         }
     }
@@ -183,7 +185,7 @@ impl RuleGraph {
             .any(|label| label.repo == Repo::Local && unloaded.packages.contains(label.package));
         if broken {
             return Err(ResolveError::query(
-                unloaded.expression,
+                &unloaded.expression,
                 unloaded.failure.clone(),
             ));
         }

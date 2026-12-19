@@ -2,7 +2,7 @@ use std::io;
 use std::path::{Component, Path};
 
 use super::packages::PackageCache;
-use super::{QueryFailure, ResolveError, RuleGraph};
+use super::{QueryFailure, QueryRunner, ResolveError, RuleGraph};
 
 #[derive(Clone)]
 pub(crate) struct FileScope {
@@ -353,6 +353,16 @@ fn no_owner_error(files: &[FileScope]) -> ResolveError {
     }
 }
 
+pub(crate) fn files_graph(
+    files: &[FileScope],
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<RuleGraph, ResolveError> {
+    let labels: Vec<String> = files.iter().map(|file| file.label.clone()).collect();
+    RuleGraph::load_packages(workspace, runner, startup_options, &labels)
+}
+
 pub(crate) fn owners_in_graph(
     files: &[FileScope],
     graph: &RuleGraph,
@@ -502,7 +512,7 @@ mod tests {
         assert_eq!(calls[0].1, workspace, "query runs in the workspace");
         let mut expected = strings(&["bazel", "--nohome_rc", "--nosystem_rc", "query"]);
         expected.extend(strings(&QUERY_FLAGS));
-        expected.push("kind('rule', //...)".to_owned());
+        expected.push("kind('rule', set(\"//pkg:all\"))".to_owned());
         assert_eq!(calls[0].0, expected);
     }
 
@@ -605,7 +615,7 @@ mod tests {
         assert_eq!(calls.len(), 1);
         assert_eq!(
             calls[0].0.last().expect("expression"),
-            "kind('rule', //...)"
+            "kind('rule', set(\"//pkg:all\"))"
         );
         assert_eq!(quote_label("//pkg:a\"b\\c"), "\"//pkg:a\\\"b\\\\c\"");
     }
@@ -628,7 +638,7 @@ mod tests {
         assert_eq!(calls.len(), 1, "one rule graph query covers every file");
         assert_eq!(
             calls[0].0.last().expect("expression"),
-            "kind('rule', //...)"
+            "kind('rule', set(\"//pkg:all\"))"
         );
     }
 

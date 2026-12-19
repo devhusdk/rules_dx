@@ -10,7 +10,7 @@ pub fn expand_codegen_roots(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<Vec<String>, ResolveError> {
-    let graph = RuleGraph::load(workspace, runner, startup_options)?;
+    let graph = RuleGraph::load_packages(workspace, runner, startup_options, &[label.to_owned()])?;
     let projections = graph.dependents_of_kind(label, dx_codegen::is_library_kind);
     Ok(dx_codegen::expand_roots(label, &projections))
 }
@@ -61,7 +61,7 @@ mod tests {
         assert_eq!(calls[0].1, workspace, "expansion runs in the workspace");
         assert_eq!(
             calls[0].0.last().expect("expression"),
-            "kind('rule', deps(//...))"
+            "kind('rule', set(\"//core/codegen:all\"))"
         );
         assert_no_rdeps(&calls);
     }
@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(
             err,
             ResolveError::QueryFailed {
-                label: "kind('rule', deps(//...))".to_owned(),
+                label: "kind('rule', set(\"//core/codegen:all\"))".to_owned(),
                 failure: QueryFailure::exit_for_test(2, "  query failed: blah\nmore"),
             }
         );

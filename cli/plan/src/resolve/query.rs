@@ -385,7 +385,7 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
-        let label = "kind('rule', //...)";
+        let label = "kind('rule', set(\"//pkg:all\"))";
         let query = FakeQuery::new(vec![QueryResult {
             code: Some(7i32),
             stdout: b"//pkg:partial\n".to_vec(),

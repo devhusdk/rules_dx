@@ -1,4 +1,4 @@
-use super::{graph, sample};
+use super::{graph, reached, sample};
 use crate::resolve::rule_graph::RuleGraph;
 use dx_testing::cli::{graph_rule as rule, graph_rule_of_kind, strings};
 use std::collections::HashSet;
@@ -55,18 +55,6 @@ fn reach_finds_plain_label_seeds_and_expands_patterns() {
         graph.reach(&strings(&["//a/..."])),
         HashSet::from(["//a:lib", "//a:t", "//a/sub:x", "//c:t"])
     );
-}
-
-#[test]
-fn reached_rules_take_a_rule_named_like_a_pattern_as_that_rule() {
-    let graph = graph(&[
-        rule("//a:lib", &[], &[]),
-        graph_rule_of_kind("//a:all", "test_suite", &["//a:t"], &[]),
-        rule("//a:t", &["//a:lib"], &[]),
-        graph_rule_of_kind("//a:tc", "toolchain", &["//a:all"], &[]),
-    ]);
-    let seeds = strings(&["//a:all"]);
-    assert_eq!(graph.reached_rules(&seeds), ["//a:all", "//a:tc"]);
 }
 
 #[test]
@@ -156,14 +144,10 @@ fn rules_without_a_rule_class_are_never_shards() {
 fn external_repos_in_the_inputs_are_never_followed() {
     let graph = sample();
     assert_eq!(
-        graph.reached_rules(&strings(&["//a:a.txt"])),
+        reached(&graph, &strings(&["//a:a.txt"])),
         ["//a:lib", "//a:t", "//b:t", "//c:m", "//c:t"]
     );
-    assert!(
-        graph
-            .reached_rules(&strings(&["//d:lone"]))
-            .contains(&"//d:lone".to_owned())
-    );
+    assert!(reached(&graph, &strings(&["//d:lone"])).contains(&"//d:lone".to_owned()));
 }
 
 #[test]
@@ -172,17 +156,14 @@ fn external_input_seeds_select_their_users_and_rdeps() {
     let mut external: Vec<&str> = full.external_inputs().collect();
     external.sort_unstable();
     assert_eq!(external, ["@@android+sdk//:core", "@@ruby+x//:ruby"]);
-    assert_eq!(
-        full.reached_rules(&strings(&["@@ruby+x//:ruby"])),
-        ["//b:t"]
-    );
+    assert_eq!(reached(&full, &strings(&["@@ruby+x//:ruby"])), ["//b:t"]);
     let small = graph(&[
         rule("//a:lib", &["@@x+//:y"], &[]),
         rule("//a:t", &["//a:lib"], &[]),
         rule("//b:t", &["//b:b.txt"], &[]),
     ]);
     assert_eq!(
-        small.reached_rules(&strings(&["@@x+//:y"])),
+        reached(&small, &strings(&["@@x+//:y"])),
         ["//a:lib", "//a:t"]
     );
 }
@@ -190,7 +171,7 @@ fn external_input_seeds_select_their_users_and_rdeps() {
 #[test]
 fn manual_rules_the_graph_reaches_are_reached() {
     let graph = sample();
-    let reached = graph.reached_rules(&strings(&["//a:lib"]));
+    let reached = reached(&graph, &strings(&["//a:lib"]));
     assert!(reached.contains(&"//c:m".to_owned()), "{reached:?}");
     assert!(reached.contains(&"//c:t".to_owned()), "{reached:?}");
     assert!(reached.contains(&"//a:t".to_owned()), "{reached:?}");
@@ -208,7 +189,7 @@ fn tool_and_implicit_inputs_select_their_users() {
         ),
     ]);
     assert_eq!(
-        graph.reached_rules(&strings(&["//tools:gen.py"])),
+        reached(&graph, &strings(&["//tools:gen.py"])),
         ["//app:g", "//tools:gen"]
     );
 }
@@ -230,7 +211,7 @@ fn output_files_link_their_generating_rule_to_consumers() {
         rule("//app:t", &["//app:fg"], &[]),
     ]);
     assert_eq!(
-        graph.reached_rules(&strings(&["//app:in.txt"])),
+        reached(&graph, &strings(&["//app:in.txt"])),
         ["//app:fg", "//app:g", "//app:t"]
     );
 }

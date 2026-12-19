@@ -255,7 +255,7 @@ fn file_scope_resolves_to_owners_before_planning() {
     let calls = harness.query.calls.borrow();
     let graphs = calls
         .iter()
-        .filter(|argv| argv.last().map(String::as_str) == Some("kind('rule', //...)"))
+        .filter(|argv| argv.last().map(String::as_str) == Some("kind('rule', set(\"//pkg:all\"))"))
         .count();
     assert_eq!(graphs, 1, "one rule graph query: {calls:?}");
 }

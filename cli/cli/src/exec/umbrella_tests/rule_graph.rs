@@ -15,7 +15,7 @@ fn graph_calls(harness: &Harness) -> usize {
         .filter(|argv| {
             matches!(
                 argv.last().map(String::as_str),
-                Some("kind('rule', deps(//...))" | "kind('rule', //...)")
+                Some("kind('rule', set(\"//pkg:all\"))" | "kind('rule', //...)")
             )
         })
         .count()

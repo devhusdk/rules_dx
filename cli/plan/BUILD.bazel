@@ -185,7 +185,6 @@ rust_test(
         "src/resolve/rule_graph/rule_selection.rs",
         "src/resolve/rule_graph/scope.rs",
         "src/resolve/rule_graph/test_selection.rs",
-        "src/resolve/rule_graph/tests/back_edges.rs",
         "src/resolve/rule_graph/tests/loading.rs",
         "src/resolve/rule_graph/tests/mod.rs",
         "src/resolve/rule_graph/tests/ownership.rs",

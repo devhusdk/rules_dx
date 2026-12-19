@@ -31,7 +31,7 @@ dx sync [<label>] [-- bazel-options...]
 
 ## Scopes
 
-With no scope, `dx sync` selects the whole repository. One exact `//` or `@` label, such as `//proto:api`, selects that target and every codegen shard that depends on it. A label names one Bazel target; a pattern such as `//proto/...` names many. A pattern, relative label, path, empty value, or second label is a usage error.
+With no scope, `dx sync` selects the whole repository. One exact `//` or `@` label, such as `//proto:api`, selects that target and every codegen shard in its package that depends on it. A label names one Bazel target; a pattern such as `//proto/...` names many. A pattern, relative label, path, empty value, or second label is a usage error.
 
 ## What it does
 

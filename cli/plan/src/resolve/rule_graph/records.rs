@@ -84,37 +84,13 @@ fn lines_of(text: &str) -> Vec<&str> {
         .collect()
 }
 
-pub(super) fn json_records(text: &str) -> Option<Vec<Record>> {
-    let lines = lines_of(text);
-    let parsed = par_map(&lines, |line| {
-        let line = serde_json::from_str::<Line<'_>>(line).ok()?;
-        Some(record_of(&line))
-    });
-    let mut records = Vec::with_capacity(parsed.len());
-    for entry in parsed {
-        records.extend(entry?);
-    }
-    let nodes: HashSet<String> = records
-        .iter()
-        .flat_map(|record| core::iter::once(&record.name).chain(&record.produced))
-        .cloned()
-        .collect();
-    for Record { name, inputs, .. } in records
-        .iter_mut()
-        .filter(|record| record.name.starts_with('@'))
-    {
-        inputs.retain(|input| links(name, input, |label| nodes.contains(label)));
-    }
-    Some(records)
-}
-
-fn not_json(detail: String, expression: &'static str) -> ResolveError {
+fn not_json(detail: String, expression: &str) -> ResolveError {
     ResolveError::query(expression, QueryFailure::Output { detail })
 }
 
 pub(super) fn parse_records(
     bytes: &[u8],
-    expression: &'static str,
+    expression: &str,
 ) -> Result<Vec<Option<Record>>, ResolveError> {
     let text = core::str::from_utf8(bytes)
         .map_err(|_utf8| not_json("query output is not UTF-8".to_owned(), expression))?;

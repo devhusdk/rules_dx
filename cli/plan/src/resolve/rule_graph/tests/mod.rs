@@ -4,7 +4,6 @@ use core::cell::RefCell;
 use dx_testing::cli::{graph_rule as rule, graph_stdout, strings};
 use std::path::Path;
 
-mod back_edges;
 mod loading;
 mod ownership;
 mod prebuilt_hub;
@@ -35,7 +34,7 @@ fn graph(lines: &[String]) -> RuleGraph {
         stdout: graph_stdout(lines).into_bytes(),
         argv: RefCell::new(Vec::new()),
     };
-    RuleGraph::load(Path::new("/w"), &answer, &[]).expect("graph")
+    RuleGraph::load_main(Path::new("/w"), &answer, &[]).expect("graph")
 }
 
 fn sample() -> RuleGraph {
@@ -49,6 +48,17 @@ fn sample() -> RuleGraph {
     ])
 }
 
+fn reached(graph: &RuleGraph, labels: &[String]) -> Vec<String> {
+    let mut rules: Vec<String> = graph
+        .reach(labels)
+        .into_iter()
+        .filter(|label| graph.inputs.contains_key(*label))
+        .map(str::to_owned)
+        .collect();
+    rules.sort();
+    rules
+}
+
 fn reached_tests(graph: &RuleGraph, seeds: &[&str]) -> Vec<String> {
-    graph.tests_of(&graph.reached_rules(&strings(seeds)))
+    graph.tests_of(&reached(graph, &strings(seeds)))
 }

@@ -5,6 +5,7 @@ load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
 load("//core:cells.bzl", "cell_cases")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/private/testing:defs.bzl", "actions_test", "expect_contains", "expect_equal")
 load("//erlang/private:defs.bzl", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
@@ -133,6 +134,25 @@ def erlang_nif_build_id_tests(name, target, **kwargs):
     _msvc_build_id_test(name = name + "_msvc", size = "small", target_under_test = target, **kwargs)
     _mingw_build_id_test(name = name + "_mingw", size = "small", target_under_test = target, **kwargs)
     native.test_suite(name = name, tests = [name + "_msvc", name + "_mingw"])
+
+def _check_macos_nif_coverage(env, target):
+    environment = target[RunEnvironmentInfo].environment
+    metadata = [f.path for f in target[InstrumentedFilesInfo].metadata_files.to_list()]
+    for key in ["CC_CODE_COVERAGE_SCRIPT", "DX_CC_LLVM_COV", "DX_CC_LLVM_PROFDATA", "LLVM_COV", "LLVM_PROFDATA"]:
+        asserts.true(env, environment.get(key) in metadata, "%s must name a coverage tool the test ships: %s" % (key, environment))
+    asserts.false(env, "DX_COVERAGE_CLANG_OBJECTS" in environment, "the test executable is a launcher without coverage data")
+
+_macos_nif_coverage_test = platform_target_test(
+    _check_macos_nif_coverage,
+    config_settings = {
+        "//command_line_option:collect_code_coverage": True,
+        "//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64")),
+    },
+)
+
+def erlang_macos_nif_coverage_test(name, target):
+    """Asserts a test of a NIF app passes the macOS cc toolchain's llvm tools to the coverage collector."""
+    _macos_nif_coverage_test(name = name, size = "small", target_under_test = target)
 
 def _release_layout_impl(ctx):
     env = analysistest.begin(ctx)

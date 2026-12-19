@@ -88,6 +88,7 @@ test_suite(
         "//erlang/tests/fixtures/negative/missing_dep:undeclared_dep_hides_header_test",
         "//erlang/tests/fixtures/negative/undeclared_header:nif_header_hidden_test",
         "//erlang/tests/fixtures/nif_cpp:eunit",
+        "//erlang/tests/fixtures/nif_cpp:macos_nif_coverage_test",
         "//erlang/tests/fixtures/nif_cpp:nif_cpp_release_layout_test",
         "//erlang/tests/fixtures/nif_escript:refusal_test",
         "//erlang/tests/fixtures/runtime:beam_info_test",

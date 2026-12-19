@@ -7,7 +7,6 @@ use std::process;
 const SUBCOMMAND: &str = "fortran_lock";
 const EXIT_USAGE: i32 = 2;
 
-// LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() {
     let mut raw_args = env::args_os().skip(1);
     if raw_args.next().is_none_or(|arg| arg != SUBCOMMAND) {
@@ -22,4 +21,3 @@ fn main() {
         .collect();
     process::exit(fpm_lock::run_process(&args));
 }
-// LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

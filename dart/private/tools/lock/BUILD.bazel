@@ -3,6 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -25,6 +26,13 @@ rust_binary(
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
     deps = [":pub_lock_lib"],
+)
+
+subcommand_test(
+    name = "dart_lock_subcommand_test",
+    binary = ":dart_lock",
+    stderr = "--dart is missing",
+    subcommand = "dart_lock",
 )
 
 dx_subcommand(

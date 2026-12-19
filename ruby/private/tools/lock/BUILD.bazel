@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -27,6 +28,12 @@ rust_binary(
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
     deps = [":ruby_lock_lib"],
+)
+
+subcommand_test(
+    name = "ruby_lock_subcommand_test",
+    binary = ":ruby_lock",
+    subcommand = "ruby_lock",
 )
 
 dx_subcommand(

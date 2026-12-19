@@ -6,7 +6,6 @@ use std::process::ExitCode;
 const SUBCOMMAND: &str = "swift_lock";
 const EXIT_USAGE: u8 = 2;
 
-// LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() -> ExitCode {
     let mut raw = std::env::args_os().skip(1);
     if raw.next().is_none_or(|arg| arg != SUBCOMMAND) {
@@ -20,4 +19,3 @@ fn main() -> ExitCode {
     let code = swift_lock::run_process(&args);
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
-// LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

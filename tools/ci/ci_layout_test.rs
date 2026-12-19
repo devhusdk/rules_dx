@@ -377,7 +377,7 @@ mod tests {
             .iter()
             .filter(|step| {
                 step.get("run").and_then(Value::as_str)
-                    == Some("tools/ci/disk_watch.sh tools/ci/check.sh")
+                    == Some("exec tools/ci/disk_watch.sh tools/ci/check.sh")
             })
             .collect();
         assert_eq!(runs.len(), 1, "{runs:?}");

@@ -197,4 +197,41 @@ mod tests {
             assert_eq!(built, check, "{env:?}");
         }
     }
+
+    #[test]
+    fn cancelling_the_ci_step_stops_dx() {
+        let dir = dx_test_scratch::tempdir("check-cancel");
+        let script = dir.path().join("step.sh");
+        let run = ci_workflow::steps(".github/workflows/ci.yml", "check")
+            .expect("check steps")
+            .iter()
+            .find(|step| step.get("name").and_then(Value::as_str) == Some("dx check"))
+            .and_then(|step| step.get("run")?.as_str().map(str::to_owned))
+            .expect("dx check step");
+        fs::write(&script, run).expect("write the step");
+        let dx = dir.path().join("dx");
+        dx_testing::executable_script(
+            &dx,
+            "#!/bin/sh\nsleep 30 &\ntrap 'kill $!; echo stopped > \"$DX_RECORD\"; exit 130' INT\nkill -INT \"$DX_STEP_PID\"\nwait\n",
+        );
+        for watched in ["", dir.path().to_str().expect("utf-8 path")] {
+            let record = dir.path().join("record");
+            fs::write(&record, "").expect("clear the record");
+            let done = Command::new("bash")
+                .args([
+                    "-c",
+                    "export DX_STEP_PID=$$; exec bash --noprofile --norc -e -o pipefail \"$0\"",
+                ])
+                .arg(&script)
+                .env_clear()
+                .env("PATH", env::var_os("PATH").unwrap_or_default())
+                .env("DX_CHECK_BIN", &dx)
+                .env("DX_DISK_WATCH_PATHS", watched)
+                .env("DX_RECORD", &record)
+                .run_output()
+                .expect("run the step");
+            assert_eq!(done.status.code(), Some(130), "{watched:?}: {done:?}");
+            assert_eq!(dx_testing::read(&record), "stopped\n", "{watched:?}");
+        }
+    }
 }

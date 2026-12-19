@@ -68,7 +68,7 @@ jobs:
           DX_JOB_TIMEOUT_MINUTES: ${{ fromJSON('{"linux_x86_64":50,"linux_arm64":50,"macos_arm64":70,"macos_x86_64":70,"windows_x86_64":80,"windows_arm64":80}')[matrix.platform] }}
           DX_RESULTS_DIR: ${{ runner.temp }}/dx-test-results
           SCOPE: ${{ matrix.platform == 'linux_x86_64' && '--coverage --output=json //...' || '--output=json //...' }}
-        run: tools/ci/disk_watch.sh tools/ci/check.sh
+        run: exec tools/ci/disk_watch.sh tools/ci/check.sh
       - name: Report the background disk cleanup without failing the check
         if: ${{ !cancelled() }}
         uses: ./.github/actions/free-disk-report

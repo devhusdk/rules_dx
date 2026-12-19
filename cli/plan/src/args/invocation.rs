@@ -620,8 +620,7 @@ impl Invocation {
         };
         let (test, coverage) = if self.applies() || !self.whole_repo() {
             (None, None)
-        } else if let Some(mut test_options) = test_options {
-            test_options.push("--build_tests_only".to_owned());
+        } else if let Some(test_options) = test_options {
             (
                 Some(self.test_phase(Command::Test, self.test_reports(), test_options)),
                 Some(self.test_phase(
@@ -980,14 +979,6 @@ mod tests {
         assert_eq!(test.command, Command::Test);
         assert_eq!(test.targets, ["//..."]);
         assert_eq!(test.reports, []);
-        let only_tests = |phase: &Invocation| {
-            phase
-                .bazel_options
-                .iter()
-                .any(|option| option == "--build_tests_only")
-        };
-        assert!(only_tests(&test));
-        assert!(!only_tests(&coverage));
         let tags = |options: &[String]| TagFilter::from_options(options);
         for excluded in COVERAGE_EXCLUDED_TAGS {
             let carrying = vec![excluded.to_owned()];

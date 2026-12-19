@@ -19,6 +19,7 @@ julia_library(
 julia_standalone_binary(
     name = "hello_standalone",
     binary = ":HelloApp",
+    cpu_target = "generic",
 )
 
 real_source_target(

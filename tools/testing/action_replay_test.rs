@@ -3,6 +3,7 @@ mod tests {
     use dx_os_sys_core::fs::link_file;
     use dx_process_core::capture::{DEFAULT_TIMEOUT, run_checked};
     use serde_json::{Map, Value};
+    use std::collections::BTreeMap;
     use std::env;
     use std::fs;
     use std::io::{self, Write as _};
@@ -77,6 +78,19 @@ mod tests {
             .map_err(|err| err.to_string())
     }
 
+    fn xcode_query(args: &[&str]) -> Result<String, String> {
+        static ANSWERS: Mutex<BTreeMap<Vec<String>, String>> = Mutex::new(BTreeMap::new());
+        let key: Vec<String> = args.iter().map(|&arg| arg.to_owned()).collect();
+        let mut answers = ANSWERS.lock().map_err(|err| err.to_string())?;
+        if let Some(answer) = answers.get(&key) {
+            return Ok(answer.clone());
+        }
+        let (program, rest) = args.split_first().ok_or("empty Xcode query")?;
+        let answer = stdout_line(Command::new(program).args(rest))?;
+        let _previous = answers.insert(key, answer.clone());
+        Ok(answer)
+    }
+
     fn xcode_env(
         vars: &Map<String, Value>,
         argv: &[String],
@@ -86,7 +100,7 @@ mod tests {
         if !xcode_tool && !vars.contains_key("XCODE_VERSION_OVERRIDE") {
             return Ok(env);
         }
-        let developer_dir = stdout_line(Command::new("/usr/bin/xcode-select").arg("--print-path"))?;
+        let developer_dir = xcode_query(&["/usr/bin/xcode-select", "--print-path"])?;
         let sdk = match (
             vars.get("APPLE_SDK_PLATFORM"),
             vars.get("APPLE_SDK_VERSION_OVERRIDE"),
@@ -99,11 +113,7 @@ mod tests {
             _ => xcode_tool.then(|| "macosx".to_owned()),
         };
         if let Some(sdk) = sdk {
-            let sdkroot = stdout_line(
-                Command::new("/usr/bin/xcrun")
-                    .env("DEVELOPER_DIR", &developer_dir)
-                    .args(["--sdk", &sdk, "--show-sdk-path"]),
-            )?;
+            let sdkroot = xcode_query(&["/usr/bin/xcrun", "--sdk", &sdk, "--show-sdk-path"])?;
             env.push(("SDKROOT", sdkroot));
         }
         if xcode_tool && !vars.contains_key("ZERO_AR_DATE") {

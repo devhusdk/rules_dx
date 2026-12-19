@@ -42,8 +42,8 @@ pub use fork::{ForkGuard, for_each_parallel, forking, holding, serial, spawning}
 pub use jvm::{classpath, compile_jvm};
 pub use probe::{alive_lock_held, assert_alive_lock_released, assert_still_held, wait_armed};
 pub use process::{
-    CommandExt, Finished, Run, assert_exit_code, assert_success, command_for, run, run_command,
-    run_within,
+    CommandExt, Finished, Run, assert_exit_code, assert_success, child_timeout, command_for, run,
+    run_command, run_within,
 };
 pub use runfiles::{
     dx_binary, read_runfile, read_runfiles, resolve_runfiles, rlocation, rlocation_key,

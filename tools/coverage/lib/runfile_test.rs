@@ -78,12 +78,12 @@ mod tests {
             &manifest,
             format!(
                 "_repo_mapping {}\nbazel_tools/tools/bash/runfiles/runfiles.bash {}\n{repo}/tools/coverage/lib/runfile.sh {}\n{UPSTREAM} {}\n {} {}\n{}",
-                mapping.display(),
-                runfiles_bash().display(),
-                absolute("DX_RUNFILE_LIB").display(),
-                upstream.display(),
+                manifest_value(&mapping),
+                manifest_value(&runfiles_bash()),
+                manifest_value(&absolute("DX_RUNFILE_LIB")),
+                manifest_value(&upstream),
                 escaped(SPACED),
-                escaped(&upstream.display().to_string()),
+                escaped(&manifest_value(&upstream)),
                 external_entries(repo),
             ),
         );
@@ -106,6 +106,11 @@ mod tests {
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
             success: output.status.success(),
         }
+    }
+
+    fn manifest_value(path: &Path) -> String {
+        // Why: Bazel writes manifest values with forward slashes on Windows, and runfiles.bash finds runfiles.sh next to its own path by the last '/'.
+        path.display().to_string().replace('\\', "/")
     }
 
     fn escaped(text: &str) -> String {

@@ -210,10 +210,10 @@ finish(Status, _) ->
 
 %% Why: two NIFs can share a %m signature, so their profile name also needs the
 %% build ID, %b, which a program without one cannot expand. NIFs read the
-%% environment the VM started with. os:putenv/2 changes only the copy that
-%% programs started by the tests get, so ERL_AFLAGS, which erl runs before the
-%% tests, gives them back the name Bazel chose. ~w writes strings without
-%% quotes or spaces, which ERL_AFLAGS would split.
+%% environment their VM started with, which -env sets. os:putenv/2 changes only
+%% the copy that programs started by the tests get, so they keep the name Bazel
+%% chose. Peer nodes inherit ERL_AFLAGS, so this holds in them too. ~w writes
+%% strings without quotes or spaces, which ERL_AFLAGS would split.
 profile_env() ->
     case {os:type(), os:getenv("LLVM_PROFILE_FILE", "")} of
         {_, ""} ->
@@ -221,18 +221,18 @@ profile_env() ->
         {{_, darwin}, _} ->
             [];
         {_, Profile} ->
-            Restore = [restore("LLVM_PROFILE_FILE"), ",", restore("ERL_AFLAGS"), "."],
-            [
-                {"LLVM_PROFILE_FILE", lists:flatten(string:replace(Profile, "%m", "%b-%m", all))},
-                {"ERL_AFLAGS", lists:flatten(["-eval ", Restore, " ", os:getenv("ERL_AFLAGS", "")])}
-            ]
+            NifProfile = string:replace(Profile, "%m", "%b-%m", all),
+            Flags = [
+                "-env LLVM_PROFILE_FILE ", quoted(NifProfile),
+                io_lib:format(" -eval os:putenv(~w,~w). ", ["LLVM_PROFILE_FILE", Profile]),
+                os:getenv("ERL_AFLAGS", "")
+            ],
+            [{"ERL_AFLAGS", lists:flatten(Flags)}]
     end.
 
-restore(Name) ->
-    case os:getenv(Name) of
-        false -> io_lib:format("os:unsetenv(~w)", [Name]);
-        Value -> io_lib:format("os:putenv(~w,~w)", [Name, Value])
-    end.
+%% Why: erl reads a backslash literally only between single quotes.
+quoted(Text) ->
+    ["'", string:replace(Text, "'", "'\\''", all), "'"].
 
 spawn_tool(Name, Dir, Args) ->
     Exe = case os:type() of

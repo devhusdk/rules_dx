@@ -399,7 +399,7 @@ const OUTPUT_PATH_FLAGS: [Flag; 1] = [(
     "Drop the configuration from output paths of actions that support it.",
 )];
 
-const REMOTE_CACHE_FLAGS: [Flag; 7] = [
+const REMOTE_CACHE_FLAGS: [Flag; 8] = [
     (
         "common --remote_cache_compression",
         "Compress remote cache transfers with zstd.",
@@ -427,6 +427,10 @@ const REMOTE_CACHE_FLAGS: [Flag; 7] = [
     (
         "common --remote_max_connections=256",
         "Open up to 256 remote connections so cache lookups are not queued behind each other.",
+    ),
+    (
+        "common --experimental_remote_cache_recheck_after=30s",
+        "Look an action up in the cache once more before it runs if it missed the cache at least 30 seconds earlier.",
     ),
 ];
 

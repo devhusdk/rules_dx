@@ -40,7 +40,7 @@ Every checkout and every `dx worktree` slot on the machine now uses the cache. E
 - The local disk cache stays on. Bazel uses both.
 - Without a key, dx builds without the cache and prints one line that says how to fix it. With `--output=json`, the same message is a `remote_cache_off` notice whose `path` is the key file.
 - When a `.bazelrc` line or your command line sets a different `--remote_cache`, dx leaves the cache to it.
-- The `.dx/bazelrc` preset sets `--remote_cache_compression`, `--remote_timeout=60s`, `--remote_retries=2`, `--grpc_keepalive_time=30s`, `--jobs=256`, `--experimental_async_execution` and `--remote_max_connections=256`. With `--jobs=256`, Bazel checks up to 256 actions against the cache at once, and local actions still wait for a free CPU. To turn compression off, add `common --noremote_cache_compression` to `user.bazelrc`.
+- The `.dx/bazelrc` preset sets `--remote_cache_compression`, `--remote_timeout=60s`, `--remote_retries=2`, `--grpc_keepalive_time=30s`, `--jobs=256`, `--experimental_async_execution`, `--remote_max_connections=256` and `--experimental_remote_cache_recheck_after=30s`. With `--jobs=256`, Bazel checks up to 256 actions against the cache at once, and local actions still wait for a free CPU. If an action is still waiting 30 seconds after it missed the cache, Bazel checks the cache once more right before the action runs, because another machine may have uploaded the result by then. To turn that second check off, add `common --experimental_remote_cache_recheck_after=0` to `user.bazelrc`. To turn compression off, add `common --noremote_cache_compression` to `user.bazelrc`.
 
 ## Settings
 

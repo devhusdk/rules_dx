@@ -18,6 +18,7 @@ load(":soabi_tests.bzl", "resolved_py_cc_toolchain", "soabi_resolution_tests", "
 load(":ty_search_tests.bzl", "ty_search_unit_tests")
 
 # gazelle:dx_ignore_import python rpds
+# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -57,6 +58,23 @@ python_test(
     main = "warnings_allowed_test.py",
     runner = "plain",
     warnings_as_errors = False,
+)
+
+python_test(
+    name = "temp_dir_test",
+    size = "small",
+    srcs = ["temp_dir_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    deps = ["@dx_pypi_fixtures//pytest"],
+)
+
+python_test(
+    name = "temp_dir_plain_test",
+    size = "small",
+    srcs = ["temp_dir_test.py"],
+    main = "temp_dir_test.py",
+    runner = "plain",
 )
 
 cc_toolchain_test(

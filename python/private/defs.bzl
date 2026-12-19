@@ -138,10 +138,10 @@ def python_test_rejection(runner, kwargs):
         return "python_test with runner = \"pytest\" runs pytest; set runner = \"plain\" to use main."
     return None
 
-_python_coverage_sitecustomize = dx_private_dep_rule(
+_python_test_sitecustomize = dx_private_dep_rule(
     Label("//python/private/coverage:sitecustomize"),
     _DX_PY_LIBRARY_PROVIDES,
-    "Provides the sitecustomize python_test loads to collect coverage.",
+    "Provides the sitecustomize every python_test loads: temp files under TEST_TMPDIR with either runner, and coverage under bazel coverage.",
 )
 
 _python_runner_plugin = dx_private_dep_rule(
@@ -151,14 +151,14 @@ _python_runner_plugin = dx_private_dep_rule(
 )
 
 def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility = None, **kwargs):
-    """Wrapper over py_pytest_test, or py_test for the plain runner. The interpreter runs with -Werror unless warnings_as_errors is False. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
+    """Wrapper over py_pytest_test, or py_test for the plain runner. Either runner points tempfile at TEST_TMPDIR. The interpreter runs with -Werror unless warnings_as_errors is False. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
     emulation = _x86_64_on_windows_arm64(kwargs)
     if main != None:
         kwargs["main"] = main
     rejection = python_test_rejection(runner, kwargs)
     if rejection != None:
         fail(rejection)
-    _python_coverage_sitecustomize(
+    _python_test_sitecustomize(
         name = name + "_sitecustomize",
         testonly = True,
         tags = dx_upstream_tags(kwargs.get("tags")),

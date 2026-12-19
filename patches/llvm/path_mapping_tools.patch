@@ -1,5 +1,29 @@
 Upstream: hermeticbuild/hermetic-llvm#1076
 
+diff --git a/runtimes/module_map.bzl b/runtimes/module_map.bzl
+--- a/runtimes/module_map.bzl
++++ b/runtimes/module_map.bzl
+@@ -54,6 +54,8 @@
+     write_kwargs = {}
+     if bazel_features.rules.write_action_has_mnemonic:
+         write_kwargs["mnemonic"] = "CppModuleMap"
++    if ctx.attr.path_mapped and bazel_features.rules.write_action_has_execution_requirements:
++        write_kwargs["execution_requirements"] = {"supports-path-mapping": ""}
+ 
+     ctx.actions.write(
+         output = module_map,
+@@ -81,6 +83,11 @@
+             cfg = "exec",
+             executable = True,
+         ),
++        "path_mapped": attr.bool(
++            doc = """Whether the compiles that read this module map are path
++            mapped, so that it has to name generated headers by their mapped
++            path. Only applies without a generator.""",
++        ),
+     },
+ )
+ 
 diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
 --- a/toolchain/llvm/llvm.bzl
 +++ b/toolchain/llvm/llvm.bzl
@@ -70,6 +94,22 @@ diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
          name = "clang-cl",
          src = "bin/clang-cl" + suffix,
          data = [
+@@ -581,5 +616,15 @@
+             "@llvm//toolchain:runtimes_all": "@llvm//tools/internal:module-map-generator",
+             "//conditions:default": None,
+         }),
++        # This must match the toolchains whose tool map is one of the
++        # staged_* tool maps, see platform_cc_tool_map.
++        path_mapped = select({
++            "@llvm//toolchain:runtimes_all": False,
++            "@llvm//platforms/config:wasi_components": False,
++            "@llvm//platforms/config:windows_aarch64_msvc": False,
++            "@llvm//platforms/config:windows_x86_64_msvc": False,
++            "@platforms//os:uefi": False,
++            "//conditions:default": True,
++        }),
+         visibility = ["//visibility:public"],
+     )
 diff --git a/toolchain/BUILD.bazel b/toolchain/BUILD.bazel
 --- a/toolchain/BUILD.bazel
 +++ b/toolchain/BUILD.bazel

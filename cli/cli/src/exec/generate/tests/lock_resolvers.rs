@@ -14,13 +14,16 @@ fn generate_apply_seeds_cargo_lock_with_the_hermetic_cargo() {
     let harness = cargo_workspace("generate-seed-cargo", "default");
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+    let module = module_of(&harness);
+    let lock = format!("//:{}", Ecosystem::Cargo.lockfile());
     assert!(
-        module.contains(&format!(
-            "cargo_lock = \"//:{}\"",
-            Ecosystem::Cargo.lockfile()
-        )),
-        "{module}"
+        module
+            .cargo_hubs()
+            .expect("cargo hubs")
+            .iter()
+            .any(|hub| hub.cargo_lock == Some(lock.as_str())),
+        "{}",
+        module.source()
     );
     let builds = harness.build_argv.borrow();
     let run = builds
@@ -448,9 +451,13 @@ fn generate_check_says_which_lock_it_would_create() {
     assert!(!harness.workspace.join(Ecosystem::Cargo.lockfile()).exists());
     let (code_8, out_4, _) = harness.run(&["generate", "--output=json"]);
     assert_eq!(code_8, 1i32, "{out_4}");
-    assert!(out_4.contains("\"code\":\"wiring_pending\""), "{out_4}");
+    let events = Stream::of(&out_4);
+    let pending = events.with_code("wiring_pending");
     assert!(
-        out_4.contains(&format!("would create {}", Ecosystem::Cargo.lockfile())),
+        pending["message"]
+            .as_str()
+            .is_some_and(|message| message
+                .contains(&format!("would create {}", Ecosystem::Cargo.lockfile()))),
         "{out_4}"
     );
     assert!(

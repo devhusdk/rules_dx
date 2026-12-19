@@ -93,7 +93,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
-    covered_source = "greet.js",
+    covered_source = "greet.ts",
     cross_runfile = "node",
     expected = "hello world",
     failing_case = "failing case",

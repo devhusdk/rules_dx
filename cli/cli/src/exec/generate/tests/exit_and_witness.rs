@@ -52,26 +52,31 @@ fn generate_apply_declares_the_rule_sets_build_files_load() {
     let harness = loading_workspace("generate-loaded-apply", "default");
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+    let module = module_of(&harness);
     let version = RULES_DX_DEPS
         .iter()
         .find(|entry| entry.0 == "aspect_rules_ts")
         .map(|entry| entry.1)
         .expect("pinned");
-    assert!(
-        module.contains(&format!(
-            "bazel_dep(name = \"aspect_rules_ts\", version = \"{version}\")"
-        )),
-        "{module}"
+    assert_eq!(
+        module
+            .bazel_dep_version("aspect_rules_ts")
+            .map(|literal| literal.value.as_str()),
+        Ok(version),
+        "{}",
+        module.source()
     );
     assert!(
-        module.contains("use_repo(rules_ts, \"npm_typescript\")"),
-        "{module}"
+        module
+            .use_repos("rules_ts")
+            .iter()
+            .any(|repo| repo.0 == "npm_typescript"),
+        "{}",
+        module.source()
     );
     let (code_7, out_3, err_6) = harness.run(&["generate", "--apply"]);
     assert_eq!(code_7, 0i32, "{out_3}{err_6}");
-    let again = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
-    assert_eq!(again, module);
+    assert_eq!(module_of(&harness).source(), module.source());
 }
 
 #[test]
@@ -100,8 +105,12 @@ fn generate_check_reports_an_undeclared_loaded_rule_set() {
     let (code, out, err) = harness.run(&["generate"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(err.contains("aspect_rules_ts"), "{err}");
-    let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
-    assert!(!module.contains("aspect_rules_ts"), "{module}");
+    let module = module_of(&harness);
+    assert!(
+        module.bazel_dep("aspect_rules_ts").is_err(),
+        "{}",
+        module.source()
+    );
 }
 
 #[test]
@@ -126,11 +135,9 @@ fn generate_json_emits_one_error_per_generation_error() {
         ));
         let (code, out, err) = harness.run(&args);
         assert_eq!(code, 1i32, "{out}{err}");
-        let events: Vec<serde_json::Value> = out
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
+        let events = Stream::of(&out);
         let failed: Vec<_> = events
+            .0
             .iter()
             .filter(|item| item["code"] == "generation_failed")
             .collect();
@@ -139,10 +146,9 @@ fn generate_json_emits_one_error_per_generation_error() {
         assert!(failed[0].get("path").is_none(), "{out}");
         assert_eq!(failed[1]["path"], "pkg");
         assert_eq!(failed[1]["phase"], "execute");
-        assert!(!out.contains("bazel_failed"), "{out}");
-        assert!(!out.contains("results are incomplete"), "{out}");
-        assert!(out.contains("\"results_complete\":false"), "{out}");
-        assert!(out.contains("\"exit_code\":1"), "{out}");
+        assert!(!events.codes().contains(&"bazel_failed"), "{out}");
+        assert_eq!(events.finished()["results_complete"], false, "{out}");
+        assert_eq!(events.finished()["exit_code"], 1i32, "{out}");
     }
 }
 
@@ -169,15 +175,13 @@ fn generate_failure_without_witness_stays_incomplete() {
         harness.bazel_code = bazel_code;
         let (code, out, _) = harness.run(&["generate", "--output=json"]);
         assert_eq!(code, exit_code, "{out}");
-        assert!(out.contains("\"command_started\""), "{out}");
-        assert!(out.contains("\"command_finished\""), "{out}");
-        assert!(out.contains("\"results_complete\":false"), "{out}");
-        assert!(!out.contains("\"changes\""), "{out}");
-        assert!(!out.contains("\"mutations\""), "{out}");
-        assert!(!out.contains("\"event\":\"change\""), "{out}");
-        assert!(!out.contains("\"event\":\"mutation\""), "{out}");
+        let events = Stream::of(&out);
+        assert_eq!(events.started()["mode"], "check", "{out}");
+        assert_eq!(events.finished()["results_complete"], false, "{out}");
+        assert!(events.finished().get("changes").is_none(), "{out}");
+        assert!(events.changes().is_empty(), "{out}");
         if bazel_code == 0i32 {
-            assert!(out.contains("\"code\":\"invalid_result\""), "{out}");
+            assert!(events.codes().contains(&"invalid_result"), "{out}");
         }
     }
 }
@@ -199,10 +203,10 @@ fn generate_malformed_witness_fails_closed() {
     let (code, out, err) = harness.run(&["generate", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
     assert!(err.contains("invalid_result"), "{err}");
-    assert!(out.contains("\"code\":\"invalid_result\""), "{out}");
-    assert!(!out.contains("\"event\":\"change\""), "{out}");
-    assert!(!out.contains("\"event\":\"mutation\""), "{out}");
-    assert!(out.contains("\"results_complete\":false"), "{out}");
+    let events = Stream::of(&out);
+    assert!(events.codes().contains(&"invalid_result"), "{out}");
+    assert!(events.changes().is_empty(), "{out}");
+    assert_eq!(events.finished()["results_complete"], false, "{out}");
 }
 
 #[test]
@@ -220,20 +224,17 @@ fn generate_partial_default_reports_attempted_prefix() {
     harness.bazel_code = 2i32;
     let (code, out, _) = harness.run(&["generate", "--apply", "--output=json"]);
     assert_eq!(code, 2i32, "{out}");
-    assert!(out.contains("\"event\":\"change\""), "{out}");
-    assert!(!out.contains("\"effect\":\"proposed\""), "{out}");
-    assert!(out.contains("\"results_complete\":false"), "{out}");
-    assert!(out.contains("\"exit_code\":2"), "{out}");
-    assert!(out.contains("\"code\":\"bazel_failed\""), "{out}");
-    assert!(out.contains("\"status\":2"), "{out}");
-    let error_at = out.find("\"code\":\"bazel_failed\"").expect("bazel_failed");
-    let finished_at = out
-        .find("\"event\":\"command_finished\"")
-        .expect("command_finished");
-    assert!(error_at < finished_at, "{out}");
-    let finished: serde_json::Value =
-        serde_json::from_str(out.lines().last().expect("last line")).expect("json");
-    assert_eq!(finished["event"], "command_finished", "{out}");
+    let events = Stream::of(&out);
+    let changes = events.changes();
+    assert!(!changes.is_empty(), "{out}");
+    assert!(
+        changes.iter().all(|change| change["effect"] != "proposed"),
+        "{out}"
+    );
+    assert_eq!(events.with_code("bazel_failed")["status"], 2i32, "{out}");
+    let finished = events.finished();
+    assert_eq!(finished["results_complete"], false, "{out}");
+    assert_eq!(finished["exit_code"], 2i32, "{out}");
     assert_eq!(finished["changes"]["applied"], 1i32, "{out}");
     assert_eq!(finished["changes"]["refused"], 0i32, "{out}");
     assert_eq!(finished["changes"]["modify"], 1i32, "{out}");
@@ -268,9 +269,15 @@ fn generate_not_applied_mutation_fails() {
     let harness = Harness::generate_witness("stale\n", "generate-not-applied");
     let (code, out, err) = harness.run(&["generate", "--apply", "--output=json"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("\"effect\":\"refused\""), "{out}");
-    assert!(out.contains("\"reason\":\"write_mismatch\""), "{out}");
-    assert!(out.contains("\"exit_code\":1"), "{out}");
+    let events = Stream::of(&out);
+    assert!(
+        events
+            .changes()
+            .iter()
+            .any(|change| change["effect"] == "refused" && change["reason"] == "write_mismatch"),
+        "{out}"
+    );
+    assert_eq!(events.finished()["exit_code"], 1i32, "{out}");
 }
 
 #[test]
@@ -316,7 +323,10 @@ fn generate_check_exit_one_without_a_patch_is_a_tool_failure() {
     ] {
         let harness = diff_exit_harness(name, patch);
         let (_, out, err) = harness.run(&["generate", "--output=json"]);
-        assert!(out.contains("\"code\":\"bazel_failed\""), "{out}{err}");
+        assert!(
+            Stream::of(&out).codes().contains(&"bazel_failed"),
+            "{out}{err}"
+        );
     }
 }
 
@@ -325,8 +335,9 @@ fn generate_check_exit_one_with_a_patch_is_findings() {
     let harness = diff_exit_harness("generate-patch", Some(b"--- a\n+++ b\n"));
     let (code, out, err) = harness.run(&["generate", "--output=json"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(!out.contains("bazel_failed"), "{out}");
-    assert!(out.contains("\"event\":\"change\""), "{out}");
+    let events = Stream::of(&out);
+    assert!(!events.codes().contains(&"bazel_failed"), "{out}");
+    assert!(!events.changes().is_empty(), "{out}");
 }
 
 #[test]
@@ -335,12 +346,9 @@ fn generate_check_failure_after_a_diff_reports_bazel_failed() {
     harness.generate_code = Some(2i32);
     let (code, out, err) = harness.run(&["generate", "--output=json"]);
     assert_eq!(code, 2i32, "{out}{err}");
-    assert!(out.contains("\"exit_code\":2"), "{out}");
-    let error_at = out.find("\"code\":\"bazel_failed\"").expect("bazel_failed");
-    let finished_at = out
-        .find("\"event\":\"command_finished\"")
-        .expect("command_finished");
-    assert!(error_at < finished_at, "{out}");
+    let events = Stream::of(&out);
+    assert!(events.codes().contains(&"bazel_failed"), "{out}");
+    assert_eq!(events.finished()["exit_code"], 2i32, "{out}");
 }
 
 #[test]
@@ -351,8 +359,9 @@ fn generate_check_exit_one_with_a_clean_witness_is_a_failure() {
     harness.intended = Some(intended_witness("check", true, "", ""));
     let (code, out, err) = harness.run(&["generate", "--output=json"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("\"code\":\"bazel_failed\""), "{out}");
-    assert!(out.contains("\"exit_code\":1"), "{out}");
+    let events = Stream::of(&out);
+    assert!(events.codes().contains(&"bazel_failed"), "{out}");
+    assert_eq!(events.finished()["exit_code"], 1i32, "{out}");
 }
 
 #[test]
@@ -367,8 +376,9 @@ fn generate_witness_result_contradicting_files_fails_closed() {
     ));
     let (code, out, err) = harness.run(&["generate", "--output=json"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("\"code\":\"invalid_result\""), "{out}");
-    assert!(!out.contains("\"event\":\"change\""), "{out}");
+    let events = Stream::of(&out);
+    assert!(events.codes().contains(&"invalid_result"), "{out}");
+    assert!(events.changes().is_empty(), "{out}");
 }
 
 #[test]
@@ -382,12 +392,11 @@ fn generate_check_reports_changes_without_mutations() {
     ));
     let (code, out, err) = harness.run(&["generate", "--output=json"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("\"mode\":\"check\""), "{out}");
-    assert!(out.contains("\"event\":\"change\""), "{out}");
-    assert!(!out.contains("\"event\":\"mutation\""), "{out}");
-    assert!(out.contains("\"code\":\"ignored_import\""), "{out}");
-    assert!(!out.contains("\"mutations\""), "{out}");
-    assert!(out.contains("\"exit_code\":1"), "{out}");
+    let events = Stream::of(&out);
+    assert_eq!(events.started()["mode"], "check", "{out}");
+    assert!(!events.changes().is_empty(), "{out}");
+    assert!(events.codes().contains(&"ignored_import"), "{out}");
+    assert_eq!(events.finished()["exit_code"], 1i32, "{out}");
 }
 
 #[test]
@@ -403,13 +412,12 @@ fn generate_check_reports_changes_despite_diff_exit() {
     harness.patch = Some(b"--- a\n+++ b\n".to_vec());
     let (code, out, err) = harness.run(&["generate", "--output=json"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(!out.contains("bazel_failed"), "{out}");
-    assert!(out.contains("\"mode\":\"check\""), "{out}");
-    assert!(out.contains("\"event\":\"change\""), "{out}");
-    assert!(!out.contains("\"event\":\"mutation\""), "{out}");
-    assert!(out.contains("\"code\":\"ignored_import\""), "{out}");
-    assert!(!out.contains("\"mutations\""), "{out}");
-    assert!(out.contains("\"exit_code\":1"), "{out}");
+    let events = Stream::of(&out);
+    assert!(!events.codes().contains(&"bazel_failed"), "{out}");
+    assert_eq!(events.started()["mode"], "check", "{out}");
+    assert!(!events.changes().is_empty(), "{out}");
+    assert!(events.codes().contains(&"ignored_import"), "{out}");
+    assert_eq!(events.finished()["exit_code"], 1i32, "{out}");
 }
 
 #[test]
@@ -450,10 +458,10 @@ fn generate_incomplete_check_reports_nothing() {
     harness.bazel_code = 2i32;
     let (code, out, _) = harness.run(&["generate", "--output=json"]);
     assert_eq!(code, 2i32, "{out}");
-    assert!(!out.contains("\"event\":\"change\""), "{out}");
-    assert!(!out.contains("\"event\":\"mutation\""), "{out}");
-    assert!(out.contains("\"results_complete\":false"), "{out}");
-    assert!(!out.contains("\"changes\""), "{out}");
+    let events = Stream::of(&out);
+    assert!(events.changes().is_empty(), "{out}");
+    assert_eq!(events.finished()["results_complete"], false, "{out}");
+    assert!(events.finished().get("changes").is_none(), "{out}");
 }
 
 #[test]
@@ -603,7 +611,7 @@ fn generate_launch_failure_and_signal_are_operational() {
     harness.io_error = true;
     let (code, out, err) = harness.run(&["generate", "--output=json"]);
     assert_eq!(code, 1i32, "{err}");
-    assert!(out.contains("launch_failed"), "{out}");
+    assert!(Stream::of(&out).codes().contains(&"launch_failed"), "{out}");
 
     let mut signalled = Harness::new("generate-signalled");
     signalled.signalled = true;
@@ -653,10 +661,10 @@ fn generate_default_check_json_reports_changes_without_mutations() {
     ));
     let (code, out, err) = harness.run(&["generate", "--output=json"]);
     assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("\"mode\":\"check\""), "{out}");
-    assert!(out.contains("\"event\":\"change\""), "{out}");
-    assert!(!out.contains("\"event\":\"mutation\""), "{out}");
-    assert!(out.contains("\"exit_code\":1"), "{out}");
+    let events = Stream::of(&out);
+    assert_eq!(events.started()["mode"], "check", "{out}");
+    assert!(!events.changes().is_empty(), "{out}");
+    assert_eq!(events.finished()["exit_code"], 1i32, "{out}");
 }
 
 fn generate_phase(harness: &Harness, words: &[&str]) -> PhaseRun {

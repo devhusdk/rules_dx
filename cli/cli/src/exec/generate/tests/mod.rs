@@ -45,6 +45,52 @@ impl dx_process::Runner for ModuleAtRefresh<'_> {
     }
 }
 
+struct Stream(Vec<serde_json::Value>);
+
+impl Stream {
+    #[track_caller]
+    fn of(out: &str) -> Self {
+        Self(json_events(out))
+    }
+
+    #[track_caller]
+    fn started(&self) -> &serde_json::Value {
+        event(&self.0, "command_started")
+    }
+
+    #[track_caller]
+    fn finished(&self) -> &serde_json::Value {
+        let last = self.0.last().expect("an event");
+        assert_eq!(last["event"], "command_finished", "{:?}", self.0);
+        last
+    }
+
+    fn changes(&self) -> Vec<&serde_json::Value> {
+        events_of_kind(&self.0, "change")
+    }
+
+    fn codes(&self) -> Vec<&str> {
+        self.0
+            .iter()
+            .filter_map(|event| event["code"].as_str())
+            .collect()
+    }
+
+    #[track_caller]
+    fn with_code(&self, code: &str) -> &serde_json::Value {
+        self.0
+            .iter()
+            .find(|event| event["code"] == code)
+            .unwrap_or_else(|| panic!("no {code} event in {:?}", self.0))
+    }
+}
+
+#[track_caller]
+fn module_of(harness: &Harness) -> dx_module_bazel::ModuleFile {
+    let text = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+    dx_module_bazel::ModuleFile::parse(&text).unwrap_or_else(|err| panic!("{err}: {text}"))
+}
+
 mod differential;
 mod exit_and_witness;
 mod lock_resolvers;

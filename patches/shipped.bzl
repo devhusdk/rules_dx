@@ -89,7 +89,8 @@ SHIPPED = json.decode("""[
       "llvm/runtime_reset_noop_features.patch",
       "llvm/glibc_include_order.patch",
       "llvm/path_mapping_tools.patch",
-      "llvm/toolchain_reset.patch"
+      "llvm/toolchain_reset.patch",
+      "llvm/mingw_import_libraries_configuration.patch"
     ],
     "version": "0.8.27"
   },
@@ -161,7 +162,8 @@ SHIPPED = json.decode("""[
       "rules_go/default_sdk_version.patch",
       "rules_go/tool_nogo_bootstrap.patch",
       "rules_go/pure_attribute_target_scope.patch",
-      "rules_go/builder_cc_copy_windows.patch"
+      "rules_go/builder_cc_copy_windows.patch",
+      "rules_go/stdlib_unrecorded_ldflags.patch"
     ],
     "version": "0.66.0"
   },

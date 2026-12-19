@@ -1,6 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 # gazelle:resolve rust capnp @dx_capnproto_rust//:capnp
 # gazelle:resolve rust capnpc @dx_capnproto_rust//:capnpc
@@ -27,6 +28,12 @@ rust_binary(
     crate_root = "bin_capnpc_rust_dx_subcommand.rs",
     visibility = ["//visibility:public"],
     deps = [":capnpc_rust_dx"],
+)
+
+subcommand_test(
+    name = "capnpc_rust_dx_subcommand_test",
+    binary = ":capnpc_rust_dx_subcommand",
+    subcommand = "capnpc_rust_dx",
 )
 
 rust_test(

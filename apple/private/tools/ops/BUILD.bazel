@@ -3,6 +3,7 @@ load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 # gazelle:resolve rust libc @dx_crates//libc
 
@@ -54,6 +55,13 @@ rust_binary(
     target_compatible_with = except_on(["@platforms//os:windows"]),
     visibility = ["//visibility:public"],
     deps = [":ops"],
+)
+
+subcommand_test(
+    name = "apple_ops_subcommand_test",
+    binary = ":apple_ops",
+    stderr = "usage: apple_ops",
+    subcommand = "apple_ops",
 )
 
 dx_subcommand(

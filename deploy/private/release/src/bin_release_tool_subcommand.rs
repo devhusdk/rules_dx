@@ -8,7 +8,6 @@ use std::process;
 const EXIT_USAGE: i32 = 2;
 const SUBCOMMAND: &str = "release_tool";
 
-// LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() {
     let mut args = env::args_os().skip(1);
     if args.next().is_none_or(|arg| arg != SUBCOMMAND) {
@@ -23,4 +22,3 @@ fn main() {
         .collect();
     process::exit(dx_release_tools::release_tool_run(&named));
 }
-// LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

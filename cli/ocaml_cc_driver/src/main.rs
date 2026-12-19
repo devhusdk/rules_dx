@@ -4,7 +4,6 @@ use std::process;
 const SUBCOMMAND: &str = "ocaml_dune";
 const EXIT_USAGE: i32 = 2;
 
-// LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() {
     let mut args = env::args_os();
     let argv0 = args.next().unwrap_or_default();
@@ -21,4 +20,3 @@ fn main() {
     let dune_args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
     process::exit(ocaml_cc_driver::run_dune(&dune_args));
 }
-// LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

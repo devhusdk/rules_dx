@@ -4,6 +4,7 @@ load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//appimage:__subpackages__"])
 
@@ -35,6 +36,28 @@ rust_binary(
     target_compatible_with = except_on(["@platforms//os:windows"]),
     visibility = ["//visibility:public"],
     deps = [":appimage_packer_lib"],
+)
+
+subcommand_test(
+    name = "appimage_packer_subcommand_test",
+    binary = ":appimage_packer",
+    stderr = "expected at least 13 arguments, got 1",
+    subcommand = "appimage_packer",
+)
+
+rust_test(
+    name = "appimage_packer_file_test",
+    size = "small",
+    srcs = ["src/bin_appimage_packer_tests.rs"],
+    crate_name = "appimage_packer_file_test",
+    crate_root = "src/bin_appimage_packer_tests.rs",
+    data = [":appimage_packer"],
+    env = {"DX_APPIMAGE_PACKER": "$(rootpath :appimage_packer)"},
+    deps = [
+        ":appimage_packer_lib",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_test(

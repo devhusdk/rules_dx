@@ -4,6 +4,7 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -46,6 +47,12 @@ rust_binary(
     crate_root = "src/bin_apple_post_action_subcommand.rs",
     visibility = ["//visibility:public"],
     deps = [":collect_native_lib"],
+)
+
+subcommand_test(
+    name = "apple_post_action_subcommand_test",
+    binary = ":apple_post_action_subcommand",
+    subcommand = "apple_post_action",
 )
 
 dx_subcommand(

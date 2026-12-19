@@ -568,10 +568,14 @@ rust_test(
     crate_name = "ci_layout_test",
     crate_root = "ci_layout_test.rs",
     data = [
+        "//.github:rulesets/main.json",
         "//.github:workflows",
         "//tools/docs/site:user/api.bzl",
     ],
-    env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
+    env = {
+        "DX_MAIN_RULESET": "$(rootpath //.github:rulesets/main.json)",
+        "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
+    },
     deps = [
         "//cli/plan:dx_plan",
         "//tools/ci/ci_workflow",

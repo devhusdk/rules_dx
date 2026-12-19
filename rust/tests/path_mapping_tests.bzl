@@ -1,4 +1,4 @@
-"""Analysis tests that Rustc and Clippy actions under --experimental_output_paths=strip are path mapped, with no configuration path left in argv, and the same in the exec configuration."""
+"""Analysis tests that Rustc, Clippy and CargoBuildScriptRun actions under --experimental_output_paths=strip are path mapped, with no configuration path left in argv, and the same in the exec configuration."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_rust//rust:rust_common.bzl", "BuildInfo")
@@ -45,15 +45,36 @@ path_mapping_test = target_test(
 def _path_mapping_clippy_impl(env, target):
     _assert_mapped(env, _actions(target, ["Clippy"]).values(), "Clippy")
 
-def _path_mapping_unmapped_impl(env, target):
-    actions = _actions(target, _RUSTC).values()
-    asserts.true(env, len(actions) > 0, "no Rustc or RustcMetadata action")
+def _assert_unmapped(env, actions, what):
+    asserts.true(env, len(actions) > 0, "no %s action" % what)
     for action in actions:
         mapped = [arg for arg in action.argv if "bazel-out/cfg/" in arg]
         asserts.equals(env, [], mapped, "%s is path mapped although its env names a generated file by its configuration path" % action.mnemonic)
 
+def _path_mapping_unmapped_impl(env, target):
+    _assert_unmapped(env, _actions(target, _RUSTC).values(), "Rustc or RustcMetadata")
+
 path_mapping_unmapped_test = target_test(
     _path_mapping_unmapped_impl,
+    config_settings = _PATH_MAPPING_SETTINGS,
+)
+
+def _path_mapping_build_script_impl(env, target):
+    actions = _actions(target, ["CargoBuildScriptRun"]).values()
+    _assert_mapped(env, actions, "CargoBuildScriptRun")
+    for action in actions:
+        asserts.equals(env, [], _config_paths(action.env.values()), "CargoBuildScriptRun env names a configuration path, which Bazel does not map")
+
+path_mapping_build_script_test = target_test(
+    _path_mapping_build_script_impl,
+    config_settings = _PATH_MAPPING_SETTINGS,
+)
+
+def _path_mapping_build_script_unmapped_impl(env, target):
+    _assert_unmapped(env, _actions(target, ["CargoBuildScriptRun"]).values(), "CargoBuildScriptRun")
+
+path_mapping_build_script_unmapped_test = target_test(
+    _path_mapping_build_script_unmapped_impl,
     config_settings = _PATH_MAPPING_SETTINGS,
 )
 
@@ -77,17 +98,29 @@ _exec_pair = rule(
     },
 )
 
-def _path_mapping_exec_impl(env, subject):
+def _assert_same_in_exec(env, subject, mnemonics):
     pair = subject[_ExecPairInfo]
-    target = _actions(pair.target, _RUSTC)
-    exec = _actions(pair.exec, _RUSTC)
-    asserts.equals(env, sorted(target.keys()), sorted(exec.keys()), "the exec crate runs other Rustc actions")
+    target = _actions(pair.target, mnemonics)
+    exec = _actions(pair.exec, mnemonics)
+    asserts.true(env, len(target) > 0, "no %s action" % " or ".join(mnemonics))
+    asserts.equals(env, sorted(target.keys()), sorted(exec.keys()), "the exec target runs other actions")
     for mnemonic, action in target.items():
         asserts.equals(env, action.argv, exec[mnemonic].argv, "%s argv differs in the exec configuration, so the two never share a cache entry" % mnemonic)
         asserts.equals(env, action.env, exec[mnemonic].env, "%s env differs in the exec configuration" % mnemonic)
 
+def _path_mapping_exec_impl(env, subject):
+    _assert_same_in_exec(env, subject, _RUSTC)
+
 path_mapping_exec_test = target_test(
     _path_mapping_exec_impl,
+    config_settings = _PATH_MAPPING_SETTINGS | {"//command_line_option:collect_code_coverage": False},
+)
+
+def _path_mapping_build_script_exec_impl(env, subject):
+    _assert_same_in_exec(env, subject, ["CargoBuildScriptRun"])
+
+path_mapping_build_script_exec_test = target_test(
+    _path_mapping_build_script_exec_impl,
     config_settings = _PATH_MAPPING_SETTINGS | {"//command_line_option:collect_code_coverage": False},
 )
 
@@ -95,6 +128,11 @@ def path_mapping_exec_pair_test(name, crate, size = "small"):
     """Fails when crate compiles differently as an exec tool."""
     _exec_pair(name = name + "_pair", crate = crate, exec_crate = crate, testonly = True)
     path_mapping_exec_test(name = name, target_under_test = name + "_pair", size = size)
+
+def path_mapping_build_script_exec_pair_test(name, build_script, size = "small"):
+    """Fails when build_script runs differently for an exec tool."""
+    _exec_pair(name = name + "_pair", crate = build_script, exec_crate = build_script, testonly = True)
+    path_mapping_build_script_exec_test(name = name, target_under_test = name + "_pair", size = size)
 
 def _build_script_flag_files_impl(ctx):
     info = ctx.attr.build_script[BuildInfo]

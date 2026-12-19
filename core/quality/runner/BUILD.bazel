@@ -310,6 +310,7 @@ rust_test(
         "//cli/archive:dx_archive_testing",
         "//cli/atomic_fs_core:dx_atomic_fs_core",
         "//cli/digest:dx_digest",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter:quality_adapter",

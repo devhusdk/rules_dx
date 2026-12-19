@@ -562,6 +562,57 @@ pub(super) fn pkl_lsp_maps_findings_and_needs_every_companion() {
     );
 }
 
+fn pkl_lsp_starts_java_by_its_real_path(
+    argv: &[OsString],
+    _cwd: &Path,
+    _env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    let java = argv
+        .iter()
+        .skip_while(|arg| *arg != "--")
+        .nth(1)
+        .expect("java launcher");
+    let real = dx_path_core::without_verbatim(&std::fs::canonicalize(java)?);
+    assert_eq!(Path::new(java), real);
+    Ok(ChildOutput {
+        code: Some(0),
+        stdout: Vec::new(),
+        stderr: Vec::new(),
+    })
+}
+
+#[test]
+pub(super) fn pkl_lsp_starts_a_linked_java_by_its_real_path() {
+    let root = dx_test_scratch::tempdir("pkl-lsp-java");
+    let home = root.path().join("jdk");
+    std::fs::create_dir_all(&home).expect("JDK dir");
+    std::fs::write(home.join("java"), "").expect("java");
+    let link = root.path().join("linked");
+    dx_os_sys_core::fs::link_dir(&home, &link).expect("dir link");
+    let tool = RealTool {
+        path_tools: [
+            ("java", link.join("java")),
+            ("pkl-lsp.jar", PathBuf::from("/fake/pkl-lsp.jar")),
+            ("pkl-lsp-natives.jar", PathBuf::from("/fake/natives.jar")),
+        ]
+        .into_iter()
+        .map(|(name, binary)| PathTool {
+            args: Vec::new(),
+            binary,
+            name: name.to_owned(),
+        })
+        .collect(),
+        ..plain_tool()
+    };
+    let backend = backend_for("pkl_lsp", tool, pkl_lsp_starts_java_by_its_real_path);
+    assert_eq!(
+        backend
+            .diagnose("pkl_lsp", "lint", &single("a.pkl", "x = 1\n"))
+            .expect("check"),
+        []
+    );
+}
+
 fn dart_behavior(
     argv: &[OsString],
     _cwd: &Path,

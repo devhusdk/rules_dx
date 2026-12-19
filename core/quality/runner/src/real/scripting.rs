@@ -29,7 +29,7 @@ use super::single_run::paths;
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool,
-    RunnerError, execution, missing_base, parsed, with_stderr,
+    RunnerError, execution, missing_base, parsed, tool_env, with_stderr,
 };
 use core::slice;
 use std::ffi::OsString;
@@ -515,7 +515,15 @@ fn pkl_lsp(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     let scratch = &call.staged.scratch;
     let (refs, names) = paths(call);
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-    let invocation = pkl_lsp_invocation(call.tool, scratch.root(), &refs)?;
+    let mut invocation = pkl_lsp_invocation(call.tool, scratch.root(), &refs)?;
+    if backend.replay.is_none() {
+        let launchers = tool_env::resolved_args(tool_id, call.tool);
+        for arg in &mut invocation.argv {
+            if launchers.iter().any(|launcher| *arg == **launcher) {
+                *arg = real_launcher(Path::new(&*arg)).into_os_string();
+            }
+        }
+    }
     fs::create_dir_all(scratch.root().join(PKL_LSP_HOME_REL))
         .map_err(|err| execution(tool_id, format!("stage pkl-lsp home: {err}")))?;
     let out = backend.run(tool_id, &bare_tool(call.tool), &invocation, scratch)?;

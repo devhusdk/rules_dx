@@ -28,7 +28,7 @@ dx test //pkg/...
 ## Scope shapes
 
 - Labels and patterns: `//...`, `//pkg:target`. Only `dx run` accepts `@repo//...`.
-- Files and directories: workspace-relative paths. A file resolves to the rules in the workspace that use it. To find them, dx loads only the workspace's own packages and fetches only the repos their `BUILD` files load from. A file that a `.bazelrc` flag names, or one that reaches such a target, resolves to its owning targets only, and dx prints a `next:` line to run `dx check` to re-check everything that reads it. A directory becomes `//dir/...`. Paths with control characters are refused.
+- Files and directories: workspace-relative paths. A file resolves to the rules in its own package that use it. To find them, dx loads only that package and fetches only the repos its `BUILD` file loads from. Rules in other packages that use the file are not looked up; Bazel rebuilds them when you build them. A file that a `.bazelrc` flag names resolves to its owning targets only, and dx prints a `next:` line to run `dx check` to re-check everything that reads it. A directory becomes `//dir/...`. Paths with control characters are refused.
 - `--here`: the current directory tree, as `//path/...` (`//...` at the root). Under `bazel run` it uses `BUILD_WORKING_DIRECTORY`. It does not combine with scopes. Accepted by `build`, `test`, `coverage`, `fetch`, `bench`, `fuzz`, `lint`, `typecheck`, `format`, `generate`, `check`, `security`, `license`, and `docs`.
 
 Targets that do not fit the target platform are skipped by `build`, `test`, `coverage`, `lint`, `typecheck`, `format`, and `check`. Skipped tests report `skipped`. Pass `-- --noskip_incompatible_explicit_targets` to fail on them. `dx run` fails on them.

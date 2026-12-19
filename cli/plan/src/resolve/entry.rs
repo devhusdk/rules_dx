@@ -3,8 +3,8 @@ use std::path::Path;
 use dx_process::Scope;
 
 use super::{
-    PackageCache, QueryFailure, QueryRunner, ResolveError, ResolvedScope, RuleGraph,
-    SelectionContext, classify_generate_scopes, classify_scopes, exclude, owners_in_graph,
+    PackageCache, QueryFailure, QueryRunner, ResolveError, ResolvedScope, SelectionContext,
+    classify_generate_scopes, classify_scopes, exclude, files_graph, owners_in_graph,
     query::remembered_query_file, tests_for_owners,
 };
 
@@ -119,7 +119,7 @@ fn expand(
     }
     let mut targets = classified.labels;
     if !classified.files.is_empty() {
-        let graph = RuleGraph::load_main(workspace, runner, startup_options)?;
+        let graph = files_graph(&classified.files, workspace, runner, startup_options)?;
         targets.extend(owners_in_graph(&classified.files, &graph)?);
     }
     targets.extend(classified.patterns);
@@ -150,7 +150,7 @@ fn expand_for_test(
         targets.dedup();
         return Ok(owners(targets));
     }
-    let graph = RuleGraph::load(workspace, runner, startup_options)?;
+    let graph = files_graph(&classified.files, workspace, runner, startup_options)?;
     let file_owners = owners_in_graph(&classified.files, &graph)?;
     let tests = tests_for_owners(&file_owners, &graph, selection)?;
     let mut targets = classified.labels;
@@ -198,7 +198,7 @@ mod tests {
             let (code, stdout) =
                 if expression.contains("rdeps(//...") || expression.contains("@@android") {
                     (7i32, String::new())
-                } else if ["kind('rule', deps(//...))", "kind('rule', //...)"]
+                } else if ["kind('rule', set(\"//pkg:all\"))", "kind('rule', //...)"]
                     .contains(&expression.as_str())
                 {
                     (
@@ -336,7 +336,7 @@ mod tests {
                 .expect("resolve"),
             );
             let expressions = query.expressions.borrow();
-            assert_eq!(*expressions, ["kind('rule', deps(//...))"]);
+            assert_eq!(*expressions, ["kind('rule', set(\"//pkg:all\"))"]);
         }
     }
 
@@ -379,7 +379,7 @@ mod tests {
         assert_eq!(got.scope, Scope::ResolvedOwners(strings(&["//pkg:lib"])));
         assert_eq!(
             *query.expressions.borrow(),
-            strings(&["kind('rule', //...)"])
+            strings(&["kind('rule', set(\"//pkg:all\"))"])
         );
     }
 

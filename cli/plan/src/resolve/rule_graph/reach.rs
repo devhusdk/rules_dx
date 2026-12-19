@@ -60,19 +60,6 @@ impl RuleGraph {
         self.walk_users(pending)
     }
 
-    fn reach_labels<'a>(&'a self, labels: &'a [String]) -> HashSet<&'a str> {
-        let mut pending: Vec<&str> = Vec::new();
-        for label in labels {
-            if self.users.contains_key(label.as_str()) {
-                pending.push(label);
-            }
-            if let Some((rule, _)) = self.inputs.get_key_value(label.as_str()) {
-                pending.push(rule);
-            }
-        }
-        self.walk_users(pending)
-    }
-
     fn walk_users<'a>(&'a self, mut pending: Vec<&'a str>) -> HashSet<&'a str> {
         let mut seen: HashSet<&str> = HashSet::new();
         while let Some(label) = pending.pop() {
@@ -84,10 +71,6 @@ impl RuleGraph {
             }
         }
         seen
-    }
-
-    pub(crate) fn reached_rules(&self, labels: &[String]) -> Vec<String> {
-        self.keep(self.reach_labels(labels), |_| true)
     }
 
     fn seeds_for(&self, label: &str) -> Vec<String> {

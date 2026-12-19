@@ -1,7 +1,6 @@
-use super::Answer;
+use super::{Answer, reached};
 use crate::resolve::rule_graph::{
-    EXPRESSION, MAIN_EXPRESSION, MAIN_ROOT_EXPRESSION, ROOT_EXPRESSION, RuleGraph, is_graph_query,
-    is_main_graph_query,
+    MAIN_EXPRESSION, MAIN_ROOT_EXPRESSION, RuleGraph, is_main_graph_query,
 };
 use core::cell::RefCell;
 use dx_testing::cli::{graph_rule_of_kind, graph_stdout, strings};
@@ -20,9 +19,9 @@ fn load_in(module: &str, lines: &[String]) -> (RuleGraph, Vec<String>) {
         stdout: graph_stdout(lines).into_bytes(),
         argv: RefCell::new(Vec::new()),
     };
-    let graph = RuleGraph::load(scratch.path(), &answer, &[]).expect("graph");
+    let graph = RuleGraph::load_main(scratch.path(), &answer, &[]).expect("graph");
     let argv = answer.argv.borrow()[0].clone();
-    assert!(is_graph_query(&argv), "{argv:?}");
+    assert!(is_main_graph_query(&argv), "{argv:?}");
     (graph, argv)
 }
 
@@ -101,13 +100,13 @@ fn a_rules_dx_root_follows_the_dx_prebuilt_alias_back_to_the_source_built_dx() {
             ),
         ],
     );
-    assert_eq!(argv.last().map(String::as_str), Some(ROOT_EXPRESSION));
+    assert_eq!(argv.last().map(String::as_str), Some(MAIN_ROOT_EXPRESSION));
     assert_eq!(
-        graph.reached_rules(&strings(&["//cli/cli:main.rs"])),
+        reached(&graph, &strings(&["//cli/cli:main.rs"])),
         ["//cli/cli:dx", "//go:lint_test"]
     );
     assert_eq!(
-        graph.reached_rules(&strings(&["//lua/private/tools/lock:src/main.rs"])),
+        reached(&graph, &strings(&["//lua/private/tools/lock:src/main.rs"])),
         [
             "//lua/private/tools/lock:lock",
             "//lua/private/tools/lock:lua_lock",
@@ -115,14 +114,14 @@ fn a_rules_dx_root_follows_the_dx_prebuilt_alias_back_to_the_source_built_dx() {
         ]
     );
     assert_eq!(
-        graph.reached_rules(&strings(&["//perl/private/tools/lock:src/main.rs"])),
+        reached(&graph, &strings(&["//perl/private/tools/lock:src/main.rs"])),
         [
             "//perl/private/tools/lock:lock",
             "//perl/private/tools/lock:perl_lock"
         ]
     );
     assert_eq!(
-        graph.reached_rules(&strings(&["@@other+//:tool"])),
+        reached(&graph, &strings(&["@@other+//:tool"])),
         ["//go:lint_test"]
     );
     assert!(
@@ -138,27 +137,23 @@ fn a_consumer_neither_queries_nor_follows_the_dx_prebuilt_hub() {
         "module(name = \"w\")\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n",
         &[graph_rule_of_kind("//app:t", "sh_test", &[HUB_DX], &[])],
     );
-    assert_eq!(argv.last().map(String::as_str), Some(EXPRESSION));
+    assert_eq!(argv.last().map(String::as_str), Some(MAIN_EXPRESSION));
     assert!(
         !argv.iter().any(|arg| arg.contains("dx_prebuilt")),
         "{argv:?}"
     );
     assert_eq!(
-        graph.reached_rules(&strings(&["//cli/cli:dx"])),
+        reached(&graph, &strings(&["//cli/cli:dx"])),
         Vec::<String>::new()
     );
-    assert_eq!(graph.reached_rules(&strings(&[HUB_DX])), ["//app:t"]);
+    assert_eq!(reached(&graph, &strings(&[HUB_DX])), ["//app:t"]);
 }
 
 #[test]
-fn the_main_graph_queries_main_rules_and_names_its_full_graph() {
-    for (module, main, full) in [
-        (
-            "module(name = \"rules_dx\")\n",
-            MAIN_ROOT_EXPRESSION,
-            ROOT_EXPRESSION,
-        ),
-        ("module(name = \"w\")\n", MAIN_EXPRESSION, EXPRESSION),
+fn the_main_graph_queries_main_rules() {
+    for (module, main) in [
+        ("module(name = \"rules_dx\")\n", MAIN_ROOT_EXPRESSION),
+        ("module(name = \"w\")\n", MAIN_EXPRESSION),
     ] {
         let scratch = dx_test_scratch::tempdir("dx-resolve-rule-graph-main-");
         dx_test_scratch::write(scratch.path(), "MODULE.bazel", module).expect("MODULE.bazel");
@@ -177,13 +172,6 @@ fn the_main_graph_queries_main_rules_and_names_its_full_graph() {
         assert_eq!(graph.file_owners(&strings(&["//app:a.py"])), ["//app:lib"]);
         let argv = answer.argv.borrow()[0].clone();
         assert_eq!(argv.last().map(String::as_str), Some(main));
-        assert!(!is_graph_query(&argv), "{argv:?}");
         assert!(is_main_graph_query(&argv), "{argv:?}");
-        let mut named = argv.clone();
-        if let Some(last) = named.last_mut() {
-            full.clone_into(last);
-        }
-        assert!(is_graph_query(&named), "{named:?}");
-        assert!(!is_main_graph_query(&named), "{named:?}");
     }
 }

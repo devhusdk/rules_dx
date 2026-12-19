@@ -476,12 +476,7 @@ fn run_quality_request(
     };
     let raw = request;
     let request = rewritten.as_ref().unwrap_or(request);
-    let bound = bound_config_files(
-        &request.targets,
-        env.workspace,
-        env.query_runner,
-        &request.bazel_startup_options,
-    );
+    let bound = bound_config_files(&request.targets, env.workspace);
     let mut local = ScopeMemo::default();
     let memo = shared
         .as_deref_mut()

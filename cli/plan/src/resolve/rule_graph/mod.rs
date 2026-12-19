@@ -1,4 +1,5 @@
 use crate::resolve::QueryFailure;
+use crate::resolve::query::quote_set;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use dx_process::SettinglessVerb;
@@ -18,19 +19,17 @@ mod unfetched;
 mod unloaded;
 
 pub(crate) use scope::is_pattern;
-pub(crate) use unfetched::{
-    ModuleReads, NO_REMOTE_REPOS, complete, fetch_missing, launcher_head, unfetched,
-};
+pub(crate) use unfetched::{fetch_missing, launcher_head, unfetched};
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
-
-const EXPRESSION: &str = "kind('rule', deps(//...))";
-
-const ROOT_EXPRESSION: &str = "kind('rule', deps(//... + @dx_prebuilt//...))";
 
 const MAIN_EXPRESSION: &str = "kind('rule', //...)";
 
 const MAIN_ROOT_EXPRESSION: &str = "kind('rule', //... + @dx_prebuilt//...)";
+
+const PACKAGES_HEAD: &str = "kind('rule', set(";
+
+const PACKAGES_TAIL: &str = "))";
 
 pub const QUERY_FLAGS: [&str; 9] = [
     "--keep_going",
@@ -58,7 +57,7 @@ pub struct RuleGraph {
 
 #[derive(Debug)]
 struct Unloaded {
-    expression: &'static str,
+    expression: String,
     failure: QueryFailure,
     packages: BTreeSet<String>,
 }
@@ -80,14 +79,6 @@ struct Record {
     upstream: Vec<String>,
 }
 
-fn expression(workspace: &Path) -> &'static str {
-    if dx_adopt::is_rules_dx_root(workspace) {
-        ROOT_EXPRESSION
-    } else {
-        EXPRESSION
-    }
-}
-
 fn main_expression(workspace: &Path) -> &'static str {
     if dx_adopt::is_rules_dx_root(workspace) {
         MAIN_ROOT_EXPRESSION
@@ -96,8 +87,19 @@ fn main_expression(workspace: &Path) -> &'static str {
     }
 }
 
-pub(crate) fn query_argv(workspace: &Path, startup_options: &[String]) -> Vec<String> {
-    expression_argv(expression(workspace), startup_options)
+fn packages_expression(labels: &[String]) -> String {
+    let mut packages: Vec<String> = labels
+        .iter()
+        .map(|label| {
+            let package = label
+                .rsplit_once(':')
+                .map_or(label.as_str(), |(package, _)| package);
+            format!("{package}:all")
+        })
+        .collect();
+    packages.sort();
+    packages.dedup();
+    format!("{PACKAGES_HEAD}{}{PACKAGES_TAIL}", quote_set(&packages))
 }
 
 fn expression_argv(expression: &str, startup_options: &[String]) -> Vec<String> {
@@ -107,24 +109,11 @@ fn expression_argv(expression: &str, startup_options: &[String]) -> Vec<String> 
     argv
 }
 
-pub(crate) fn packages_argv(argv: &[String], query_file: &Path) -> Vec<String> {
-    let flags = argv.len().saturating_sub(2);
-    let mut packages: Vec<String> = argv.iter().take(flags).cloned().collect();
-    packages.push(format!("--query_file={}", query_file.display()));
-    packages
-}
-
-pub(crate) fn is_graph_query(argv: &[String]) -> bool {
-    graph_expression(argv).is_some_and(|last| [EXPRESSION, ROOT_EXPRESSION].contains(&last))
-}
-
 pub(crate) fn is_main_graph_query(argv: &[String]) -> bool {
-    graph_expression(argv)
-        .is_some_and(|last| [MAIN_EXPRESSION, MAIN_ROOT_EXPRESSION].contains(&last))
-}
-
-pub(crate) fn loads_query(deps: &str) -> String {
-    format!("let graph = {deps} in kind('rule', $graph) + buildfiles($graph)")
+    graph_expression(argv).is_some_and(|last| {
+        [MAIN_EXPRESSION, MAIN_ROOT_EXPRESSION].contains(&last)
+            || (last.starts_with(PACKAGES_HEAD) && last.ends_with(PACKAGES_TAIL))
+    })
 }
 
 fn graph_expression(argv: &[String]) -> Option<&str> {

@@ -25,7 +25,7 @@ pub fn map_owners_to_tests_with_selection(
     if owners.is_empty() {
         return Ok(Vec::new());
     }
-    let graph = RuleGraph::load(workspace, runner, selection.startup())?;
+    let graph = RuleGraph::load_packages(workspace, runner, selection.startup(), owners)?;
     tests_for_owners(owners, &graph, selection)
 }
 
@@ -57,7 +57,7 @@ mod tests {
     use crate::resolve::{NeverQuery, QueryFailure};
     use dx_testing::cli::{graph_rule, graph_rule_of_kind as kind, strings};
 
-    const GRAPH: &str = "kind('rule', deps(//...))";
+    const GRAPH: &str = "kind('rule', set(\"//pkg:all\"))";
 
     fn lib_graph() -> QueryResult {
         FakeQuery::graph(&[

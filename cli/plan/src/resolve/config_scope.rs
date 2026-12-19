@@ -8,8 +8,7 @@ use super::classify::normalize_rel;
 use super::memo_query::Answered;
 use super::packages::PackageCache;
 use super::query::remembered_partial_query_file;
-use super::{QueryFailure, QueryRunner, ResolveError, RuleGraph, parse_owners, quote_set};
-use core::slice;
+use super::{QueryFailure, QueryRunner, ResolveError, parse_owners, quote_set};
 
 const EVERYTHING: &str = "//...";
 
@@ -39,12 +38,7 @@ const INPUT_FLAGS: [&str; 5] = [
 
 #[must_use]
 #[inline]
-pub fn bound_config_files(
-    scopes: &[String],
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-) -> Vec<String> {
+pub fn bound_config_files(scopes: &[String], workspace: &Path) -> Vec<String> {
     if scopes.iter().any(|scope| scope == EVERYTHING) {
         return Vec::new();
     }
@@ -70,30 +64,11 @@ pub fn bound_config_files(
     if flagged.is_empty() {
         return Vec::new();
     }
-    let mut graph: Option<RuleGraph> = None;
-    let mut bound = Vec::new();
-    for (scope, label) in files {
-        let is_bound = if flagged.contains(&label) {
-            true
-        } else {
-            if graph.is_none() {
-                match RuleGraph::load_main(workspace, runner, startup_options) {
-                    Ok(loaded) => graph = Some(loaded),
-                    Err(_) => return Vec::new(),
-                }
-            }
-            graph.as_ref().is_some_and(|loaded| {
-                loaded
-                    .reached_rules(slice::from_ref(&label))
-                    .iter()
-                    .any(|rule| flagged.contains(rule))
-            })
-        };
-        if is_bound {
-            bound.push(scope.clone());
-        }
-    }
-    bound
+    files
+        .into_iter()
+        .filter(|(_, label)| flagged.contains(label))
+        .map(|(scope, _)| scope.clone())
+        .collect()
 }
 
 #[derive(Debug, Clone, Default, Eq, PartialEq)]
@@ -673,9 +648,9 @@ mod source_tests;
 mod tests {
     use super::*;
     use crate::resolve::types::KEEP_GOING_PARTIAL;
-    use crate::resolve::{FakeQuery, NeverQuery, QueryResult};
+    use crate::resolve::{FakeQuery, QueryResult};
     use dx_test_scratch::write;
-    use dx_testing::cli::{graph_rule, strings};
+    use dx_testing::cli::strings;
 
     fn workspace(scratch: &Path) {
         write(scratch, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
@@ -699,28 +674,8 @@ mod tests {
         let root = scratch.path();
         workspace(root);
         assert_eq!(
-            bound_config_files(
-                &strings(&["pkg", "tools/workspace/clippy.toml"]),
-                root,
-                &NeverQuery,
-                &[]
-            ),
+            bound_config_files(&strings(&["pkg", "tools/workspace/clippy.toml"]), root),
             strings(&["tools/workspace/clippy.toml"])
-        );
-    }
-
-    #[test]
-    fn file_reaching_a_flagged_target_is_bound() {
-        let scratch = dx_test_scratch::tempdir("dx-config-scope-chain-");
-        let root = scratch.path();
-        workspace(root);
-        let query = FakeQuery::new(vec![FakeQuery::graph(&[
-            graph_rule("//.dx:ruff", &["//.dx:ruff.toml"], &[]),
-            graph_rule("//.dx:policy", &["//.dx:ruff"], &[]),
-        ])]);
-        assert_eq!(
-            bound_config_files(&strings(&[".dx/ruff.toml"]), root, &query, &[]),
-            strings(&[".dx/ruff.toml"])
         );
     }
 
@@ -729,13 +684,8 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-config-scope-plain-");
         let root = scratch.path();
         workspace(root);
-        let query = FakeQuery::new(vec![FakeQuery::graph(&[graph_rule(
-            "//pkg:a",
-            &["//pkg:a.py"],
-            &[],
-        )])]);
         assert_eq!(
-            bound_config_files(&strings(&["pkg/a.py"]), root, &query, &[]),
+            bound_config_files(&strings(&["pkg/a.py"]), root),
             Vec::<String>::new()
         );
     }
@@ -748,7 +698,7 @@ mod tests {
         write(root, "pkg/BUILD.bazel", "").unwrap();
         write(root, "pkg/a.py", "").unwrap();
         assert_eq!(
-            bound_config_files(&strings(&["pkg/a.py"]), root, &NeverQuery, &[]),
+            bound_config_files(&strings(&["pkg/a.py"]), root),
             Vec::<String>::new()
         );
     }
@@ -758,17 +708,10 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-config-scope-mixed-");
         let root = scratch.path();
         workspace(root);
-        let query = FakeQuery::new(vec![FakeQuery::graph(&[graph_rule(
-            "//pkg:a",
-            &["//pkg:a.py"],
-            &[],
-        )])]);
         assert_eq!(
             bound_config_files(
                 &strings(&["pkg/a.py", "tools/workspace/clippy.toml", "pkg"]),
-                root,
-                &query,
-                &[]
+                root
             ),
             strings(&["tools/workspace/clippy.toml"])
         );
@@ -917,12 +860,7 @@ mod tests {
         let root = scratch.path();
         workspace(root);
         assert_eq!(
-            bound_config_files(
-                &strings(&["//...", "tools/workspace/clippy.toml"]),
-                root,
-                &NeverQuery,
-                &[]
-            ),
+            bound_config_files(&strings(&["//...", "tools/workspace/clippy.toml"]), root),
             Vec::<String>::new()
         );
     }

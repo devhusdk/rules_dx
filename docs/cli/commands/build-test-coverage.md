@@ -118,7 +118,7 @@ To keep a trace of every Bazel `build`, `test`, `coverage` and `run` call dx mak
 A scope picks what to run. Pass labels, patterns, files, or directories. With no scope, dx uses `//...`.
 
 - A file runs the targets that own it. A target tagged `manual` that uses the file only through an aspect, such as a lint tool, is left out unless no other target uses the file.
-- For `test` and `coverage`, a file runs the tests in its package and the tests that depend directly on its owning targets. Tests further up the dependency chain do not run.
+- For `test` and `coverage`, a file runs the tests in its package. Tests in other packages do not run, even when they depend on its owning targets. Name them or their package to run them.
 - A test tagged `manual` runs only when it owns the file. A *tag* is a word in a target's `tags` list.
 - For `test` and `coverage`, a pattern leaves out `testonly` targets that are not tests. They still build when a test depends on them. dx keeps the query answer in `.dx/local/query_memo` and asks Bazel again when a workspace file, an option or the environment changes.
 - `--here` uses the current directory tree.

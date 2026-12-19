@@ -1,18 +1,14 @@
 use core::fmt;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::Path;
 
-use super::rule_graph::{
-    ModuleReads, NO_REMOTE_REPOS, complete, is_graph_query, is_main_graph_query, loads_query,
-    packages_argv,
-};
+use super::rule_graph::is_main_graph_query;
 use super::{QueryResult, QueryRunner};
 use dx_source_stamp::QueryMemo;
 
 pub struct LazyGraphQuery<'runner> {
     build_options: Vec<String>,
     inner: &'runner dyn QueryRunner,
-    modules: ModuleReads,
 }
 
 impl fmt::Debug for LazyGraphQuery<'_> {
@@ -29,7 +25,6 @@ impl<'runner> LazyGraphQuery<'runner> {
         LazyGraphQuery {
             build_options: Vec::new(),
             inner,
-            modules: ModuleReads::default(),
         }
     }
 
@@ -75,7 +70,7 @@ impl QueryRunner for LazyGraphQuery<'_> {
 
     #[inline]
     fn memo_argv(&self, argv: &[String]) -> Option<Vec<String>> {
-        if is_main_graph_query(argv) || is_graph_query(argv) {
+        if is_main_graph_query(argv) {
             return None;
         }
         self.inner.memo_argv(argv)
@@ -91,39 +86,8 @@ impl QueryRunner for LazyGraphQuery<'_> {
                 .collect();
             return self.inner.run_query(&fetching, cwd);
         }
-        if !is_graph_query(argv) {
-            let result = self.inner.run_query(argv, cwd)?;
-            self.modules.keep(argv, cwd, &result);
-            return Ok(result);
-        }
-        let reads = self.modules.drain();
-        let first = match argv.last().and_then(|expression| roots_of(expression)) {
-            Some(roots) => self.with_loads(argv, cwd, roots)?,
-            None => self.inner.run_query(argv, cwd)?,
-        };
-        complete(self.inner, &reads, argv, &self.build_options, cwd, first)
+        self.inner.run_query(argv, cwd)
     }
-}
-
-impl LazyGraphQuery<'_> {
-    fn with_loads(&self, argv: &[String], cwd: &Path, roots: &str) -> io::Result<QueryResult> {
-        let graph = query_file(&loads_query(&format!("deps({roots})")))?;
-        let mut query = packages_argv(argv, graph.path());
-        query.extend(NO_REMOTE_REPOS.map(str::to_owned));
-        self.inner.run_query(&query, cwd)
-    }
-}
-
-fn query_file(expression: &str) -> io::Result<tempfile::NamedTempFile> {
-    let mut file = tempfile::NamedTempFile::new()?;
-    file.write_all(expression.as_bytes())?;
-    Ok(file)
-}
-
-fn roots_of(expression: &str) -> Option<&str> {
-    expression
-        .strip_prefix("kind('rule', deps(")?
-        .strip_suffix("))")
 }
 
 #[cfg(test)]

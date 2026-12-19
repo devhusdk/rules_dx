@@ -88,7 +88,7 @@ mod tests {
         let workspace = Path::new("/w");
         let label_query = run_label_query_file("//a:x", "//a:x", workspace, &runner, &startup());
         drop(label_query);
-        let graph = RuleGraph::load(workspace, &runner, &startup());
+        let graph = RuleGraph::load_packages(workspace, &runner, &startup(), &["//a:x".to_owned()]);
         drop(graph);
         let selection = SelectionContext::unconfigured(&startup())
             .selection_argv("query", &[], "//a:x")

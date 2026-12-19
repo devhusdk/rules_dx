@@ -22,7 +22,7 @@ pub mod test_map;
 pub mod types;
 
 pub(crate) use classify::{
-    classify_generate_scopes, classify_scopes, owners_in_graph, parse_owners,
+    classify_generate_scopes, classify_scopes, files_graph, owners_in_graph, parse_owners,
 };
 pub use classify::{first_line, path_filter, path_in_filter};
 pub use codegen_expand::expand_codegen_roots;

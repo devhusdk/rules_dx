@@ -3,7 +3,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::rule_graph::{is_graph_query, is_main_graph_query};
+use super::rule_graph::is_main_graph_query;
 use super::types::KEEP_GOING_PARTIAL;
 use super::{QueryResult, QueryRunner};
 use dx_source_stamp::QueryMemo;
@@ -119,7 +119,7 @@ fn verb(argv: &[String]) -> Option<&str> {
 }
 
 fn cache_key(argv: &[String]) -> Option<Vec<String>> {
-    if is_graph_query(argv) || is_main_graph_query(argv) {
+    if is_main_graph_query(argv) {
         return Some(argv.to_vec());
     }
     if !argv.iter().any(|arg| arg == "--keep_going") {
@@ -171,8 +171,8 @@ mod tests {
         argv.extend(startup.iter().map(|item| (*item).to_owned()));
         argv.push("query".to_owned());
         argv.extend(QUERY_FLAGS.map(str::to_owned));
-        argv.push("kind('rule', deps(//...))".to_owned());
-        assert!(is_graph_query(&argv), "{argv:?}");
+        argv.push("kind('rule', set(\"//pkg:all\"))".to_owned());
+        assert!(is_main_graph_query(&argv), "{argv:?}");
         argv
     }
 
@@ -207,8 +207,8 @@ mod tests {
         let first = memo.run_query(&main, Path::new("/w")).unwrap();
         let second = memo.run_query(&main, Path::new("/w")).unwrap();
         assert_eq!(first, second);
-        let full = memo.run_query(&graph_argv(&[]), Path::new("/w")).unwrap();
-        assert_ne!(full, first, "the full graph is its own entry");
+        let packages = memo.run_query(&graph_argv(&[]), Path::new("/w")).unwrap();
+        assert_ne!(packages, first, "the package graph is its own entry");
         assert_eq!(fake.calls().len(), 2);
     }
 

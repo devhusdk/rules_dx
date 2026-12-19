@@ -7,14 +7,19 @@ use dx_testing::cli::{graph_rule as rule, strings};
 use std::path::Path;
 
 #[test]
-fn query_stays_inside_the_workspace_and_keeps_implicit_and_tool_deps() {
+fn query_loads_only_the_named_packages_and_keeps_implicit_and_tool_deps() {
     let answer = Answer {
         code: Some(0i32),
         stdout: Vec::new(),
         argv: RefCell::new(Vec::new()),
     };
-    let _unused =
-        RuleGraph::load(Path::new("/w"), &answer, &strings(&["--output_base=/o"])).expect("graph");
+    let _unused = RuleGraph::load_packages(
+        Path::new("/w"),
+        &answer,
+        &strings(&["--output_base=/o"]),
+        &strings(&["//b:x.rs", "//a:lib", "//a:sub/y.rs", "//b"]),
+    )
+    .expect("graph");
     let argv = answer.argv.borrow()[0].clone();
     assert!(argv.contains(&"--keep_going".to_owned()), "{argv:?}");
     for flag in ["--noimplicit_deps", "--notool_deps"] {
@@ -23,7 +28,7 @@ fn query_stays_inside_the_workspace_and_keeps_implicit_and_tool_deps() {
     assert!(argv.contains(&"--output_base=/o".to_owned()));
     assert_eq!(
         argv.last().map(String::as_str),
-        Some("kind('rule', deps(//...))")
+        Some("kind('rule', set(\"//a:all\" \"//b:all\"))")
     );
     assert!(!argv.iter().any(|arg| arg.contains("rdeps")), "{argv:?}");
 }
@@ -39,7 +44,7 @@ fn an_unattributed_partial_or_failed_result_is_an_error() {
                 argv: RefCell::new(Vec::new()),
             };
             assert!(matches!(
-                RuleGraph::load(Path::new("/w"), &failed, &[]),
+                RuleGraph::load_main(Path::new("/w"), &failed, &[]),
                 Err(ResolveError::QueryFailed {
                     label: _label,
                     failure: _failure
@@ -63,7 +68,7 @@ fn unreadable_output_is_a_typed_failure() {
             }
         }
         assert!(matches!(
-            RuleGraph::load(Path::new("/w"), &Raw(bytes), &[]),
+            RuleGraph::load_main(Path::new("/w"), &Raw(bytes), &[]),
             Err(ResolveError::QueryFailed {
                 label: _label,
                 failure: _failure
@@ -84,7 +89,7 @@ fn a_missing_bazel_is_a_launch_failure() {
         }
     }
     assert!(matches!(
-        RuleGraph::load(Path::new("/w"), &Missing, &[]),
+        RuleGraph::load_main(Path::new("/w"), &Missing, &[]),
         Err(ResolveError::QueryFailed {
             label: _label,
             failure: _failure
@@ -109,7 +114,11 @@ fn escaped_strings_and_odd_field_types_read_as_bazel_wrote_them() {
             {"name": 9, "type": "LABEL", "stringValue": "//a:unnamed"}
         ]}}"#
         .replace('\n', " ");
-    let records = super::super::records::json_records(&line).expect("records");
+    let records: Vec<_> = super::super::records::parse_records(line.as_bytes(), "q")
+        .expect("records")
+        .into_iter()
+        .flatten()
+        .collect();
     let [record] = records.as_slice() else {
         panic!("one record, got {}", records.len());
     };

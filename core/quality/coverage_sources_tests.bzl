@@ -113,6 +113,8 @@ def coverage_sources_analysis_tests(name):
         ({}, "dep_test", "dep_test", _owned(["dep.cc"]) + _rows("test", ["helper.cc", "dep_test.cc"])),
         ({"target_compatible_with": ELIXIR_COMPATIBLE_WITH}, "elixir_app", "elixir_probe", _owned(["elixir_probe.ex"])),
         ({"target_compatible_with": ELIXIR_COMPATIBLE_WITH}, "elixir_test", "elixir_probe_test", _owned(["elixir_probe.ex"])),
+        ({}, "data", "data_test", _rows("test", ["helper.cc"])),
+        (tests_on, "subject", "subject_test", _owned(split) + _rows("test", ["perl_probe.t"])),
         (tests_on, "perl_test", "perl_probe_test", _rows("test", ["perl_probe.t"])),
         (tests_on, "d_test", "d_probe_test", _rows("test", ["d_probe.d"])),
         (tests_on, "haskell_test", "haskell_probe_test", _rows("test", ["haskell_probe.hs"])),

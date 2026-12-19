@@ -212,7 +212,26 @@ _DOXYGEN_NOT_APPLICABLE = {
     if platform["id"] not in DATA["cells"]
 }
 
-def _language(name, bench = None, fuzz = None, deps = None, doc = None, dead_code = None, not_applicable = None):
+def unmanaged_deps(unmanaged, deps, unmanaged_reason):
+    """Appends the lock files dx has no dependency set for to a deps cell.
+
+    Args:
+        unmanaged: the unmanaged_lockfiles of a lang.json.
+        deps: the dependency sets the cell already names, or None.
+        unmanaged_reason: why those lock files have no set, or None.
+
+    Returns:
+        The deps cell text.
+    """
+    if not unmanaged:
+        return deps
+    none = "none for " + " and ".join(["`" + lock + "`" for lock in unmanaged])
+    if unmanaged_reason:
+        none += ": " + unmanaged_reason
+    return deps + "; " + none if deps else none
+
+def _language(name, bench = None, fuzz = None, deps = None, unmanaged_reason = None, doc = None, dead_code = None, not_applicable = None):
+    deps = unmanaged_deps(LANGS.get(name, {}).get("unmanaged_lockfiles"), deps, unmanaged_reason)
     return struct(
         name = name,
         bench = bench,
@@ -254,7 +273,7 @@ LANGUAGES = [
         "cc",
         bench = "cc_bench",
         fuzz = "cc_fuzz_test",
-        deps = "none for `vcpkg.json`: there is no vcpkg set",
+        unmanaged_reason = "there is no vcpkg set",
         doc = struct(tool = "doxygen", shard = "cc_doc_shard", not_applicable = _DOXYGEN_NOT_APPLICABLE),
         dead_code = ["clang_tidy misc-unused-parameters, misc-unused-using-decls"],
     ),
@@ -348,7 +367,7 @@ LANGUAGES = [
     _language(
         "haskell",
         bench = "haskell_bench",
-        deps = "`hackage` from `" + LOCK_REGISTRY["cabal"]["state"] + "`; none for `stack.yaml.lock`",
+        deps = "`hackage` from `" + LOCK_REGISTRY["cabal"]["state"] + "`",
         doc = struct(tool = "haddock", shard = "haskell_doc_shard"),
         dead_code = ["ghc -Wunused-local-binds, -Wunused-matches (-Wall)"],
     ),
@@ -441,7 +460,8 @@ LANGUAGES = [
         "python",
         bench = "python_bench",
         fuzz = "python_fuzz_test",
-        deps = "`uv`; none for `poetry.lock` and `Pipfile.lock`: uv is the supported manager",
+        deps = "`uv`",
+        unmanaged_reason = "uv is the supported manager",
         doc = struct(tool = "griffe", shard = "python_doc_shard"),
         dead_code = ["ruff F401, F841"],
     ),

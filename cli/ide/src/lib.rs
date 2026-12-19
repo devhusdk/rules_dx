@@ -633,7 +633,7 @@ mod tests {
         std::fs::write(root.join("main.py"), "").expect("py");
         let interpreter = root.join("store").join("python3");
         std::fs::create_dir_all(root.join("store")).expect("store");
-        std::fs::write(&interpreter, "").expect("interpreter");
+        std::fs::write(&interpreter, "interpreter").expect("interpreter");
         let runner = Fake {
             aquery: String::new(),
             calls: Cell::new(0),
@@ -642,8 +642,8 @@ mod tests {
         };
         assert!(refresh(root, &runner).expect("first").ran);
         assert_eq!(
-            std::fs::read_link(root.join(".dx/local/ide/python/python")).expect("link"),
-            interpreter
+            std::fs::read_to_string(root.join(".dx/local/ide/python/python")).expect("linked"),
+            "interpreter"
         );
         assert!(!refresh(root, &runner).expect("second").ran);
         assert_eq!(runner.calls.get(), 1);

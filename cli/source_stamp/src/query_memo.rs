@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
-use crate::source_stamp::{Keyed, WorkspaceStamp};
+use crate::source_stamp::{Keyed, WorkspaceStamp, touch};
 use crate::workspace_walk::Head;
 use dx_path::state::{self, QUERY_MEMO};
 
@@ -133,7 +133,7 @@ impl Entry<'_> {
     fn read<A: Answer>(&self) -> Option<A> {
         let path = self.path();
         let answer = A::recorded(&fs::read(&path).ok()?)?;
-        drop(fs::File::open(&path).and_then(|file| file.set_modified(SystemTime::now())));
+        touch(&path);
         Some(answer)
     }
 

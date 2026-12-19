@@ -313,22 +313,7 @@ mod tests {
     }
 
     fn backdate(dir: &Path, age: Duration) {
-        #[cfg(windows)]
-        let handle = {
-            use std::os::windows::fs::OpenOptionsExt as _;
-            const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
-            const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-            File::options()
-                .access_mode(FILE_WRITE_ATTRIBUTES)
-                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-                .open(dir)
-        };
-        #[cfg(not(windows))]
-        let handle = File::open(dir);
-        handle
-            .expect("open dir")
-            .set_modified(back(age))
-            .expect("dir mtime");
+        dx_test_scratch::set_modified(dir, back(age)).expect("dir mtime");
     }
 
     fn holds(root: &Path, install: &str) -> Holds {

@@ -1243,20 +1243,7 @@ pub(crate) fn install_base(root: &Path, name: &str) -> PathBuf {
 pub(crate) fn install_base_at(root: &Path, name: &str, used: time::SystemTime) -> PathBuf {
     let dir = root.join("install").join(name);
     fs::create_dir_all(dir.join("embedded_tools")).expect("install base");
-    let mut open = File::options();
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt as _;
-        const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
-        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-        let _unused = open
-            .access_mode(FILE_WRITE_ATTRIBUTES)
-            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
-    }
-    #[cfg(not(windows))]
-    let _unused = open.read(true);
-    let file = open.open(&dir).expect("open");
-    file.set_modified(used).expect("age");
+    dx_test_scratch::set_modified(&dir, used).expect("age");
     dir
 }
 

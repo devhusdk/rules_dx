@@ -654,7 +654,10 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
                 "DX_CONFORMANCE_MODE": "runfiles",
                 "DX_CONFORMANCE_SUBJECT": "$(rlocationpaths %s)" % runfiles["binary"],
                 "DX_CONFORMANCE_TEXT": runfiles["expected"],
-            } | ({"DX_CONFORMANCE_TREE_ONLY": runfiles["tree_only"]} if "tree_only" in runfiles else {}),
+            } | (select({
+                "//conditions:default": {"DX_CONFORMANCE_TREE_ONLY": runfiles["tree_only"]},
+                "@platforms//os:windows": {},
+            }) if "tree_only" in runfiles else {}),
             size = size,
             target_compatible_with = _compatible_with(lang, "runfiles_test", not_applicable),
             **kwargs

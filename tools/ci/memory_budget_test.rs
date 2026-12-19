@@ -117,16 +117,7 @@ mod tests {
             }
             lines.push(format!("common --local_resources=memory={}", host.spawn_mb));
             assert_eq!(rc.lines().collect::<Vec<_>>(), lines, "{label}");
-            let nested = if small_mac {
-                "DX_NESTED_BAZEL_HEAP=1g\n"
-            } else {
-                ""
-            };
-            assert_eq!(
-                env,
-                format!("DX_BAZEL_HEAP={}m\n{nested}", host.heap_mb),
-                "{label}"
-            );
+            assert_eq!(env, format!("DX_BAZEL_HEAP={}m\n", host.heap_mb), "{label}");
             assert!(
                 host.heap_mb + host.spawn_mb + RESERVE_MB <= host.total_kb >> 10,
                 "{label} overcommits"

@@ -75,10 +75,10 @@ fn the_config_derives_the_root_from_the_test_tmpdir_and_fails_without_one() {
 #[test]
 fn the_config_takes_the_heap_override() {
     let fixture = Fixture::new();
-    assert_eq!(fixture.config(&[]).heap, "1536m");
+    assert_eq!(fixture.config(&[]).heap, "1g");
     assert_eq!(
         fixture.config(&[("DX_NESTED_BAZEL_HEAP", "")]).heap,
-        "1536m"
+        "1g"
     );
     assert_eq!(fixture.config(&[("DX_NESTED_BAZEL_HEAP", "4g")]).heap, "4g");
 }

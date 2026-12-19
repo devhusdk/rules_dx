@@ -899,9 +899,9 @@ def wrapper_resource_tags_tests(name):
                 {"size": "large", "tags": ["a", "resources:memory:2048"], "test_cpu": 2},
             ),
             expect_equal(
-                "nested Bazel tests keep 2 cpus and 2560 MB through the test wrapper",
+                "nested Bazel tests keep 2 cpus and 1408 MB through the test wrapper",
                 [[t for t in dx_test_forward_kwargs({"size": "large", "tags": NESTED_BAZEL_TAGS})["tags"] if t.startswith("resources:")], dx_test_forward_kwargs({"size": "large", "tags": NESTED_BAZEL_TAGS})["test_cpu"]],
-                [["resources:memory:2560", "resources:nested_bazel:1"], 2],
+                [["resources:memory:1408", "resources:nested_bazel:1"], 2],
             ),
             expect_equal(
                 "nested Bazel tests default to size large",

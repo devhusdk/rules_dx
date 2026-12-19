@@ -20,7 +20,7 @@ fn the_wrapper_pins_the_startup_options_and_the_rc_names_the_repository_cache() 
             Path::new("/b/0/bazelrc")
         ))
         .expect("args"),
-        "/usr/bin/bazel\n--output_user_root=/b/0/u\n--max_idle_secs=60\n--host_jvm_args=-Xmx1536m\n--bazelrc=/b/0/bazelrc\n"
+        "/usr/bin/bazel\n--output_user_root=/b/0/u\n--max_idle_secs=60\n--host_jvm_args=-Xmx1g\n--bazelrc=/b/0/bazelrc\n"
     );
     let cache = Path::new("/b/repository-cache");
     assert_eq!(
@@ -62,7 +62,7 @@ fn the_remote_flags_reach_the_rc_without_uploads_and_the_server_reads_remote_rep
             Path::new("/b/0/bazelrc")
         ))
         .expect("args"),
-        "/usr/bin/bazel\n--output_user_root=/b/0/u\n--max_idle_secs=60\n--host_jvm_args=-Xmx1536m\n--experimental_remote_repo_contents_cache\n--bazelrc=/b/0/bazelrc\n"
+        "/usr/bin/bazel\n--output_user_root=/b/0/u\n--max_idle_secs=60\n--host_jvm_args=-Xmx1g\n--experimental_remote_repo_contents_cache\n--bazelrc=/b/0/bazelrc\n"
     );
 }
 

@@ -29,9 +29,4 @@ echo "${RUNNER_OS} ${RUNNER_ARCH:-}: ${total_mb} MB RAM, ${spawn_mb} MB for loca
   fi
   echo "common --local_resources=memory=${spawn_mb}"
 } >> user.bazelrc
-{
-  echo "DX_BAZEL_HEAP=${heap_mb}m"
-  if [[ "${RUNNER_OS}/${RUNNER_ARCH:-}" == macOS/ARM64 ]]; then
-    echo "DX_NESTED_BAZEL_HEAP=1g"
-  fi
-} >> "${GITHUB_ENV:?}"
+echo "DX_BAZEL_HEAP=${heap_mb}m" >> "${GITHUB_ENV:?}"

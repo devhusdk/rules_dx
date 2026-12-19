@@ -367,17 +367,4 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn another_subcommand_is_a_usage_error() {
-        let output = Command::new(dx_testing::env_file("DX_COMPONENT_EXTRACT"))
-            .arg("other")
-            .run_output()
-            .expect("run component_extract");
-        dx_testing::assert_exit_code(&output, 2);
-        assert_eq!(
-            String::from_utf8_lossy(&output.stderr),
-            "component_extract: the first argument must be component_extract\n"
-        );
-    }
 }

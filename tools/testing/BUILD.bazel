@@ -46,6 +46,14 @@ exports_files(
     visibility = VIS_TOOLS_PUBLIC,
 )
 
+exports_files(
+    [
+        "subcommand_test.bzl",
+        "subcommand_test.rs",
+    ],
+    visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
+)
+
 rust_library(
     name = "dx_testing",
     testonly = True,
@@ -535,6 +543,7 @@ real_source_target(
         "analysis_srcs_test.bzl",
         "action_replay.bzl",
         "bench_output.bzl",
+        "subcommand_test.bzl",
     ],
     tags = ["corpus"],
 )

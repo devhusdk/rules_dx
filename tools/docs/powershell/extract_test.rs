@@ -304,17 +304,4 @@ mod tests {
             .expect("run the mapper");
         dx_testing::assert_exit_code(&usage, 2);
     }
-
-    #[test]
-    fn another_subcommand_is_a_usage_error() {
-        let output = Command::new(dx_testing::env_file("DX_POWERSHELL_EXTRACT"))
-            .arg("other")
-            .run_output()
-            .expect("run powershell_extract");
-        dx_testing::assert_exit_code(&output, 2);
-        assert_eq!(
-            String::from_utf8_lossy(&output.stderr),
-            "powershell_extract: the first argument must be powershell_extract\n"
-        );
-    }
 }

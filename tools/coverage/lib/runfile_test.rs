@@ -6,6 +6,7 @@ mod tests {
     use std::process::Command;
 
     const CONSUMER: &str = "rules_dx+";
+    const LAUNCHER: &str = "_main/tools/coverage/kcov/kcov_launcher ";
     const SELF: &str = "_main";
     const UPSTREAM: &str = "_main/pkg/upstream";
     const SPACED: &str = "_main/pkg/up stream";
@@ -27,22 +28,33 @@ mod tests {
     }
 
     fn external_entries(repo: &str) -> String {
-        let Some(real) = env::var_os("RUNFILES_MANIFEST_FILE") else {
+        let tree = ["RUNFILES_DIR", "TEST_SRCDIR"]
+            .into_iter()
+            .filter_map(env::var_os)
+            .map(|dir| Path::new(&dir).join("MANIFEST"));
+        let Some(real) = env::var_os("RUNFILES_MANIFEST_FILE")
+            .map(PathBuf::from)
+            .into_iter()
+            .chain(tree)
+            .find(|path| path.is_file())
+        else {
             return String::new();
         };
         let text = std::fs::read_to_string(&real)
-            .unwrap_or_else(|error| panic!("{}: {error}", Path::new(&real).display()));
+            .unwrap_or_else(|error| panic!("{}: {error}", real.display()));
         text.lines()
             .filter(|line| {
                 let key = line.trim_start_matches(' ');
-                [
-                    "_repo_mapping",
-                    "bazel_tools/",
-                    "_main/",
-                    &format!("{repo}/"),
-                ]
-                .iter()
-                .all(|own| !key.starts_with(own))
+                // Why: on Windows the launcher finds its own script through the manifest.
+                key.starts_with(LAUNCHER)
+                    || [
+                        "_repo_mapping",
+                        "bazel_tools/",
+                        "_main/",
+                        &format!("{repo}/"),
+                    ]
+                    .iter()
+                    .all(|own| !key.starts_with(own))
             })
             .flat_map(|line| [line, "\n"])
             .collect()

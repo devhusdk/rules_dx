@@ -144,7 +144,7 @@ mod tests {
             "__LLVM_PROFILE_RT_INIT_ONCE",
         ];
         if Os::host() == Os::Windows {
-            allowed.push("SystemRoot");
+            allowed.extend(["PROCESSOR_ARCHITECTURE", "SystemRoot"]);
         }
         if Os::host() == Os::Macos {
             allowed.push("__CF_USER_TEXT_ENCODING");

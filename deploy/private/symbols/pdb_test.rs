@@ -1,3 +1,5 @@
+mod known_source;
+
 use dx_testing::{env_file, must};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -61,12 +63,7 @@ fn symbolizes_known_function_from_the_pdb() {
     let file = parts[parts.len() - 3];
     let line: usize = parts[parts.len() - 2].parse().unwrap();
     assert!(file.ends_with("known.c"), "{file}");
-    let source = String::from_utf8(dx_testing::read_bytes(&env_file("DX_KNOWN_SOURCE"))).unwrap();
-    let text = source.lines().nth(line - 1).unwrap_or("");
-    assert!(
-        text.contains("dx_known_function") || text.contains("x * 7"),
-        "line {line} is {text:?}"
-    );
+    known_source::assert_line_in_known_function(line);
 }
 
 #[test]

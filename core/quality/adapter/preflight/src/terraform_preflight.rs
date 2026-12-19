@@ -347,11 +347,7 @@ fn check_sources(root: &Path, file: &Path, dir: &Path) -> Result<Option<Problem>
             continue;
         }
         for path in files_in(&module, is_terraform)? {
-            let shown = path
-                .strip_prefix(root)
-                .unwrap_or(&path)
-                .display()
-                .to_string();
+            let shown = dx_path_core::posix(path.strip_prefix(root).unwrap_or(&path));
             let file_bytes =
                 std::fs::read(&path).map_err(|err| format!("read {}: {err}", path.display()))?;
             let nested = match module_sources(&path.to_string_lossy(), &file_bytes) {

@@ -179,7 +179,7 @@ func resolveExtends(repoRoot, dir, ext string) (string, bool, error) {
 }
 
 func pathExtendsBase(dir, ext string) (string, bool) {
-	if filepath.IsAbs(ext) {
+	if rooted(ext) {
 		return ext, true
 	}
 	if strings.HasPrefix(ext, "./") || strings.HasPrefix(ext, "../") || ext == "." || ext == ".." {
@@ -187,6 +187,8 @@ func pathExtendsBase(dir, ext string) (string, bool) {
 	}
 	return "", false
 }
+
+func rooted(p string) bool { return filepath.IsAbs(p) || strings.HasPrefix(p, "/") }
 
 func existingConfigFile(base string) (string, bool) {
 	isFile := func(p string) bool {
@@ -273,7 +275,7 @@ func resolveAbs(dir, leafDir, p string) string {
 	if rest, ok := strings.CutPrefix(p, "${configDir}"); ok {
 		return filepath.Clean(leafDir + rest)
 	}
-	if filepath.IsAbs(p) {
+	if rooted(p) {
 		return filepath.Clean(p)
 	}
 	return filepath.Join(dir, filepath.FromSlash(p))

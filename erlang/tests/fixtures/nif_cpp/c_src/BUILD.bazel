@@ -1,4 +1,4 @@
-load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:resolve cc erl_nif.h @dx_erlang_toolchains//:erl_nif
@@ -21,6 +21,22 @@ cc_library(
     linkstatic = True,
     visibility = ["//visibility:public"],
     deps = ["@dx_erlang_toolchains//:erl_nif"],
+)
+
+# Why: without a build ID the profile runtime cannot expand %b in LLVM_PROFILE_FILE.
+cc_binary(
+    name = "dx_cpp_port",
+    testonly = True,
+    srcs = ["dx_cpp_port.cc"],
+    features = [
+        "-gcc_coverage_map_format",
+        "llvm_coverage_map_format",
+    ],
+    linkopts = select({
+        "@platforms//os:linux": ["-Wl,--build-id=none"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//erlang/tests/fixtures/nif_cpp:__pkg__"],
 )
 
 real_source_target(

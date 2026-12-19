@@ -283,6 +283,56 @@ fn bicep_plans_its_pinned_config_in_place_of_the_bound_one() {
 }
 
 #[test]
+fn a_root_editorconfig_is_planned_for_the_check_and_the_fix() {
+    let root = dx_test_scratch::tempdir("split-editorconfig");
+    let bound = "core/quality/configs/shfmt/config.editorconfig".to_owned();
+    for (tool_id, config_rel, expected) in [
+        (
+            "fantomas",
+            None,
+            "root = true\n\n[*.{fs,fsi,fsx}]\nend_of_line = lf\n",
+        ),
+        (
+            "shfmt",
+            Some(bound.clone()),
+            "root = true\n[*]\nindent_size = 2\n",
+        ),
+        ("shfmt", None, "root = true\n"),
+    ] {
+        let case = all_cases()
+            .find(|case| case.tool_id == tool_id)
+            .expect("formatter case");
+        let (plain, _) = case_tool(case, root.path());
+        let tool = RealTool {
+            config_rel: config_rel.clone(),
+            tool_files: vec![(bound.clone(), b"[*]\nindent_size = 2\n".to_vec())],
+            ..plain
+        };
+        let backend = backend_for(tool_id, tool, recorded);
+        let known = BTreeSet::from([case.file.to_owned()]);
+        let stage = split_stage(
+            &backend,
+            tool_id,
+            "format",
+            vec![case.file.to_owned()],
+            Vec::new(),
+            &Surroundings {
+                known: &known,
+                resolves: &[],
+                siblings: &[],
+                sources: &[],
+            },
+        )
+        .expect("split plan");
+        let written = vec![(format!("{SCRATCH}/.editorconfig"), expected.to_owned())];
+        assert_eq!(stage.checks.len(), 1, "{tool_id}");
+        assert_eq!(stage.checks[0].command.make_files, written, "{tool_id}");
+        let fix = stage.fix.expect("formatter fix");
+        assert_eq!(fix.command.make_files, written, "{tool_id}");
+    }
+}
+
+#[test]
 fn bicep_passes_a_non_utf8_config_through_as_the_bound_file() {
     let root = dx_test_scratch::tempdir("split-bicep-bytes");
     let case = all_cases()

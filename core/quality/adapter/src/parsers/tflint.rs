@@ -30,39 +30,47 @@ fn position(value: &serde_json::Value) -> TextPosition {
     }
 }
 
+struct Located<'input> {
+    end: Option<TextPosition>,
+    file: &'input str,
+    message: String,
+    start: TextPosition,
+}
+
 fn located<'input>(
     files: &[&'input str],
     range: &serde_json::Value,
-) -> Result<(&'input str, TextPosition, Option<TextPosition>), ParseError> {
+    message: &str,
+) -> Result<Located<'input>, ParseError> {
     let name = range
         .get("filename")
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| ParseError::shape(TOOL, "range without filename"))?;
     let file = known_spelled(TOOL, files, name)?;
+    let message = message.replace(name, &dx_path_core::posix_str(name));
     let start = position(range.get("start").unwrap_or(&serde_json::Value::Null));
     let end = range
         .get("end")
         .map(position)
         .filter(|end| (end.line, end.column) > (start.line, start.column));
-    Ok((file, start, end))
+    Ok(Located {
+        end,
+        file,
+        message,
+        start,
+    })
 }
 
-fn finding(
-    file: &str,
-    rule_id: &str,
-    message: String,
-    severity: ToolSeverity,
-    span: (TextPosition, Option<TextPosition>),
-) -> FileFinding {
+fn finding(at: Located<'_>, rule_id: &str, severity: ToolSeverity) -> FileFinding {
     FileFinding {
-        file: file.to_owned(),
+        file: at.file.to_owned(),
         finding: Finding {
             tool_id: TOOL.to_owned(),
             rule_id: rule_id.to_owned(),
-            message,
+            message: at.message,
             severity,
-            start: span.0,
-            end: span.1,
+            start: at.start,
+            end: at.end,
             suggestions: Vec::new(),
             encoding: ColumnEncoding::Scalars,
             related: Vec::new(),
@@ -112,13 +120,10 @@ pub fn parse_tflint(
         let range = issue
             .get("range")
             .ok_or_else(|| ParseError::shape(TOOL, "issue without range"))?;
-        let (file, start, end) = located(files, range)?;
         findings.push(finding(
-            file,
+            located(files, range, message)?,
             name,
-            message.to_owned(),
             severity(rule.get("severity").unwrap_or(&serde_json::Value::Null))?,
-            (start, end),
         ));
     }
     for error in errors {
@@ -144,13 +149,10 @@ pub fn parse_tflint(
                 ),
             ));
         };
-        let (file, start, end) = located(files, range)?;
         findings.push(finding(
-            file,
+            located(files, range, &text)?,
             "tflint-diagnostic",
-            text,
             severity(error.get("severity").unwrap_or(&serde_json::Value::Null))?,
-            (start, end),
         ));
     }
     match code {

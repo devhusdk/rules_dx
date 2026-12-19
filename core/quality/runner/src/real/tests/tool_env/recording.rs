@@ -55,7 +55,12 @@ pub(super) fn recorded(
             .map(|entry| entry.path())
             .filter_map(|path| std::fs::read_to_string(&path).ok().map(|text| (path, text)))
             .collect();
-        *DIRS.lock().unwrap_or_else(PoisonError::into_inner) = dirs;
+        let named = env
+            .iter()
+            .map(|pair| PathBuf::from(&pair.1))
+            .filter(|path| path.is_dir());
+        *DIRS.lock().unwrap_or_else(PoisonError::into_inner) =
+            dirs.into_iter().chain(named).collect();
         *CONFIGS.lock().unwrap_or_else(PoisonError::into_inner) = configs;
     }
     if let Some(report) = argv

@@ -138,12 +138,7 @@ impl Keyed<'_> {
     pub(crate) fn read_shared(&self, name: &str) -> Option<Vec<u8>> {
         let path = self.shared_path(name)?;
         let body = fs::read(&path).ok()?;
-        drop(
-            fs::File::options()
-                .write(true)
-                .open(&path)
-                .and_then(|file| file.set_modified(SystemTime::now())),
-        );
+        touch(&path);
         Some(body)
     }
 
@@ -251,6 +246,15 @@ impl<'stamp> SourceStamp<'stamp> {
 
 fn local_key(keyed: &Keyed<'_>) -> String {
     dx_digest::sha256_hex(format!("{}\n{}", keyed.request(), keyed.workspace_key()).as_bytes())
+}
+
+pub(crate) fn touch(path: &Path) {
+    drop(
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .and_then(|file| file.set_modified(SystemTime::now())),
+    );
 }
 
 fn prune(dir: &Path, keep: &Path) {
@@ -620,10 +624,7 @@ mod tests {
         let target = scratch.path().join("target");
         fs::create_dir_all(&target).unwrap();
         let past = SystemTime::now().checked_sub(Duration::from_hours(1));
-        fs::File::open(&target)
-            .unwrap()
-            .set_modified(past.unwrap())
-            .unwrap();
+        dx_test_scratch::set_modified(&target, past.unwrap()).unwrap();
         link_dir(&target, &first.join("pkg/link")).unwrap();
         settled(&first);
         let second = worktree(scratch.path(), "two", source.path());

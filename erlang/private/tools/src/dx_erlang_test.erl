@@ -37,12 +37,6 @@ setup(Mode, Flags) ->
         end,
         values("env", Flags)
     ),
-    case {os:type(), os:getenv("LLVM_PROFILE_FILE", "")} of
-        {{unix, linux}, Profile} when Profile =/= "" ->
-            os:putenv("LLVM_PROFILE_FILE", string:replace(Profile, "%m", "%b-%m", all));
-        _ ->
-            ok
-    end,
     case {Mode, os:getenv("TEST_SHARD_STATUS_FILE")} of
         {"ct", Status} when Status =/= false -> ok = file:write_file(Status, <<>>);
         _ -> ok
@@ -214,6 +208,32 @@ finish(0, Flags) ->
 finish(Status, _) ->
     Status.
 
+%% Why: two NIFs can share a %m signature, so their profile name also needs the
+%% build ID, %b, which a program without one cannot expand. NIFs read the
+%% environment the VM started with. os:putenv/2 changes only the copy that
+%% programs started by the tests get, so ERL_AFLAGS, which erl runs before the
+%% tests, gives them back the name Bazel chose. ~w writes strings without
+%% quotes or spaces, which ERL_AFLAGS would split.
+profile_env() ->
+    case {os:type(), os:getenv("LLVM_PROFILE_FILE", "")} of
+        {_, ""} ->
+            [];
+        {{_, darwin}, _} ->
+            [];
+        {_, Profile} ->
+            Restore = [restore("LLVM_PROFILE_FILE"), ",", restore("ERL_AFLAGS"), "."],
+            [
+                {"LLVM_PROFILE_FILE", lists:flatten(string:replace(Profile, "%m", "%b-%m", all))},
+                {"ERL_AFLAGS", lists:flatten(["-eval ", Restore, " ", os:getenv("ERL_AFLAGS", "")])}
+            ]
+    end.
+
+restore(Name) ->
+    case os:getenv(Name) of
+        false -> io_lib:format("os:unsetenv(~w)", [Name]);
+        Value -> io_lib:format("os:putenv(~w,~w)", [Name, Value])
+    end.
+
 spawn_tool(Name, Dir, Args) ->
     Exe = case os:type() of
         {win32, _} -> Name ++ ".exe";
@@ -222,7 +242,7 @@ spawn_tool(Name, Dir, Args) ->
     Path = filename:join([code:root_dir(), "bin", Exe]),
     io:format("+ ~ts~n", [lists:join(" ", [Name | Args])]),
     Port = open_port({spawn_executable, Path}, [
-        {args, Args}, {cd, Dir}, binary, exit_status, hide, stderr_to_stdout
+        {args, Args}, {cd, Dir}, {env, profile_env()}, binary, exit_status, hide, stderr_to_stdout
     ]),
     collect(Port, true).
 

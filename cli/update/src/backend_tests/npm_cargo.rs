@@ -1,4 +1,4 @@
-use super::{dir_arg, no_head, ws};
+use super::{abs, dir_arg, no_head, ws};
 use crate::backend::{
     BackendError, BackendPlan, CARGO_CHECK_SELECTIVE, CheckPlan, UvClosure, cargo_tool_labels,
     check_configured, null_device, plan_configured, runs_bazel, strings,
@@ -280,8 +280,8 @@ pub(super) fn cargo_set(name: &str, dir: &str, repository: &str) -> ResolvedSet 
 
 fn cargo_tools() -> UvClosure {
     UvClosure {
-        cargo: Some("/tc/cargo".to_owned()),
-        rustc: Some("/tc/rustc".to_owned()),
+        cargo: Some(abs("cargo")),
+        rustc: Some(abs("rustc")),
         ..Default::default()
     }
 }
@@ -291,7 +291,7 @@ fn cargo_env() -> Vec<(String, String)> {
     let home = cache.join("dx").join("update").join("cargo").join("home");
     vec![
         ("CARGO_HOME".to_owned(), home.to_string_lossy().into_owned()),
-        ("RUSTC".to_owned(), "/tc/rustc".to_owned()),
+        ("RUSTC".to_owned(), abs("rustc")),
         (
             "CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS".to_owned(),
             "fallback".to_owned(),
@@ -303,7 +303,7 @@ fn cargo_run(dir: &str, command: &[&str]) -> Vec<String> {
     let dir = if dir == "." { ws_arg() } else { dir_arg(dir) };
     let manifest = format!("{dir}/Cargo.toml");
     [
-        strings(&["/tc/cargo"]),
+        vec![abs("cargo")],
         strings(command),
         strings(&["--manifest-path", &manifest]),
     ]

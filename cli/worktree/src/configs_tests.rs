@@ -3,7 +3,6 @@ use super::host::{Host as _, OutputBase};
 use super::ops;
 use super::pool::Pool;
 use crate::tests::*;
-use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
@@ -14,22 +13,7 @@ fn symlink(target: &Path, link: &Path) -> io::Result<()> {
 
 fn set_age(path: &Path, now: u64, age: u64) {
     let when = UNIX_EPOCH + Duration::from_secs(now.saturating_sub(age));
-    let mut open = File::options();
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt as _;
-        const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
-        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-        let _unused = open
-            .access_mode(FILE_WRITE_ATTRIBUTES)
-            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
-    }
-    #[cfg(not(windows))]
-    let _unused = open.read(true);
-    open.open(path)
-        .expect("open")
-        .set_modified(when)
-        .expect("set mtime");
+    dx_test_scratch::set_modified(path, when).expect("set mtime");
 }
 
 fn config(base: &Path, name: &str, now: u64, age: u64) -> PathBuf {

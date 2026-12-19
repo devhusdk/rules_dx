@@ -609,8 +609,8 @@ mod tests {
             "MODULE.bazel",
             &format!(
                 "module(name = \"w\")\nlocal_path_override(module_name = \"dep\", path = \"{}\")\nlocal = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:local.bzl\", \"local_repository\")\nlocal(name = \"repo\", path = \"{}\")\nlocal(name = \"inside\", path = \"pkg\")\n",
-                dir.join("dep").display(),
-                dir.join("repo").display()
+                dx_path::posix(&dir.join("dep")),
+                dx_path::posix(&dir.join("repo"))
             ),
         )
         .unwrap();

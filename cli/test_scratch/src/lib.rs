@@ -127,17 +127,31 @@ pub fn read_file(root: &Path, rel: &str) -> String {
 }
 
 #[inline]
+pub fn set_modified(path: &Path, at: SystemTime) -> Result<(), String> {
+    let mut open = fs::File::options();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        let _unused = open
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    #[cfg(not(windows))]
+    let _unused = open.read(true);
+    open.open(path)
+        .and_then(|file| file.set_modified(at))
+        .map_err(|err| format!("test scratch ages {}: {err}", path.display()))
+}
+
+#[inline]
 pub fn write_settled(root: &Path, rel: &str, text: &str) -> Result<(), String> {
     write(root, rel, text)?;
-    let full = root.join(rel);
     let past = SystemTime::now()
         .checked_sub(Duration::from_hours(1))
         .ok_or("test scratch has no time an hour ago")?;
-    fs::File::options()
-        .write(true)
-        .open(&full)
-        .and_then(|file| file.set_modified(past))
-        .map_err(|err| format!("test scratch ages {}: {err}", full.display()))
+    set_modified(&root.join(rel), past)
 }
 
 #[inline]
@@ -159,11 +173,7 @@ pub fn settle_tree(root: &Path) -> Result<(), String> {
             if kind.is_dir() {
                 dirs.push(path);
             } else if kind.is_file() {
-                fs::File::options()
-                    .write(true)
-                    .open(&path)
-                    .and_then(|file| file.set_modified(past))
-                    .map_err(|err| format!("test scratch ages {}: {err}", path.display()))?;
+                set_modified(&path, past)?;
             }
         }
     }

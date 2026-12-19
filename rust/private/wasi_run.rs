@@ -4,13 +4,16 @@ use dx_testing::resolve_runfiles;
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const RUNFILES_ENV: [&str; 3] = [
+// Why: without SystemRoot, cmd.exe exits 1 before it runs a batch file.
+const PASSED_ENV: [&str; 4] = [
     "RUNFILES_DIR",
     "RUNFILES_MANIFEST_FILE",
     "RUNFILES_MANIFEST_ONLY",
+    "SystemRoot",
 ];
 
 #[must_use]
@@ -72,7 +75,7 @@ fn command(
         .env_clear()
         .env("DX_WASI_MANAGED_RUNTIME", &managed)
         .env("XDG_CACHE_HOME", cache.path());
-    for name in RUNFILES_ENV {
+    for name in PASSED_ENV {
         if let Some(value) = env::var_os(name) {
             let _set = command.env(name, value);
         }
@@ -105,10 +108,14 @@ pub fn run_inherited(
     preopens: &[(String, PathBuf)],
 ) -> Result<i32, String> {
     let (mut command, _guards) = command(runtime, module, args, env, preopens)?;
-    let status = command
-        .run_status()
+    let output = command
+        .run_output()
         .map_err(|error| format!("the WASI runtime cannot execute: {error}"))?;
-    Ok(status.code().unwrap_or(1))
+    io::stdout()
+        .write_all(&output.stdout)
+        .and_then(|()| io::stderr().write_all(&output.stderr))
+        .map_err(|error| format!("cannot print the WASI runtime's output: {error}"))?;
+    Ok(output.status.code().unwrap_or(1))
 }
 
 #[cfg(test)]

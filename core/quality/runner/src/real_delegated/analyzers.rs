@@ -101,7 +101,10 @@ fn summary_analyzer_behavior(
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     let at = |index: usize| words.get(index).map_or("", String::as_str);
-    assert_eq!(at(0), SUMMARY_ANALYZER);
+    assert_eq!(
+        Path::new(at(0)),
+        std::env::current_dir()?.join(SUMMARY_ANALYZER)
+    );
     assert_eq!([at(1), at(2)], ["analyze", "--project"]);
     assert_eq!(Path::new(at(3)), cwd);
     let listed = at(4)

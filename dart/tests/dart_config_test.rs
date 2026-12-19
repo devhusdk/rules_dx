@@ -182,7 +182,7 @@ fn project(name: &str, options: &str, source: &str) -> (TempDir, PathBuf) {
 }
 
 fn file_uri(path: &Path) -> String {
-    format!("file://{}", dx_path::posix(path))
+    dx_path::uri(path).expect("uri")
 }
 
 fn analyzer_lints() -> Set {

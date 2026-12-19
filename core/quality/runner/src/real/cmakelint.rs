@@ -117,10 +117,9 @@ fn check_config(text: &str) -> Result<(), String> {
 
 pub(super) fn planned_default(input: &CheckInput<'_>) -> Option<(PathBuf, &'static str)> {
     input.config.is_none().then(|| {
-        (
-            input.scratch_root.join(DEFAULT_CONFIG_REL),
-            DEFAULT_CONFIG_TEXT,
-        )
+        let mut path = input.scratch_root.to_path_buf();
+        path.extend(Path::new(DEFAULT_CONFIG_REL).components());
+        (path, DEFAULT_CONFIG_TEXT)
     })
 }
 

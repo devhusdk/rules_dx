@@ -321,7 +321,7 @@ pub fn write(path: &Path, contents: impl AsRef<[u8]>) {
 #[track_caller]
 #[inline]
 pub fn write_at(root: &Path, rel: &str, contents: impl AsRef<[u8]>) -> PathBuf {
-    let path = root.join(rel);
+    let path: PathBuf = root.join(rel).components().collect();
     write(&path, contents);
     path
 }

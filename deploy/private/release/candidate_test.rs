@@ -1090,7 +1090,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             Err("release: tree is dirty; release requires a clean tree".to_owned())
         );
         let plain = fixture.path("plain");
-        fs::create_dir_all(&plain).expect("plain");
+        dx_testing::write(&plain.join(".git"), "gitdir: missing\n");
         let error = failed_detail(release_run(TAG, Some(&fixture.head), "1", false, || {
             read_git_state(Some(&plain), TAG)
         }))

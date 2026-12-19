@@ -155,7 +155,7 @@ fn run(case: &Case) {
         .args(case.named.iter().map(|rel| root.join(rel)))
         .run_output()
         .expect("spawn the summary analyzer");
-    let said = String::from_utf8_lossy(&out.stderr);
+    let said = String::from_utf8_lossy(&out.stderr).replace('\\', "/");
     assert_eq!(out.status.code(), Some(case.code), "{}: {said}", case.name);
     assert!(said.contains(case.says), "{}: {said}", case.name);
     let written = fs::read(&report)

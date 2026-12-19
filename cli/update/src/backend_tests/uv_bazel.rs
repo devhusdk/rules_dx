@@ -1,4 +1,4 @@
-use super::{no_head, ws};
+use super::{abs, no_head, ws};
 use crate::backend::{
     BackendError, BackendPlan, CheckPlan, UV_BIN_VAR, UV_HOST_ENV, UV_HOST_ENV_REASON,
     UV_PYTHON_VAR, UvClosure, check_configured, host_env_refusal, plan_configured,
@@ -23,14 +23,6 @@ fn closure() -> UvClosure {
         uv: Some(abs("uv")),
         python: Some(abs("python3")),
         ..UvClosure::default()
-    }
-}
-
-fn abs(name: &str) -> String {
-    if cfg!(windows) {
-        format!("C:\\pinned\\{name}")
-    } else {
-        format!("/pinned/{name}")
     }
 }
 

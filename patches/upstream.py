@@ -18,6 +18,7 @@ _COMMIT = re.compile(r"^([\w.-]+/[\w.-]+)@([0-9a-f]{40})$")
 _VERSION_TAG = re.compile(r"^v?\d")
 _PREFIXED_VERSION = re.compile(r"\d+\.\d+")
 _FIXED = re.compile(r"^fixed upstream in (\S+)$")
+_HELD = re.compile(r"^held \([\w.-]+/[\w.-]+\)$")
 _CONSUMER_FIX = re.compile(r"Consumer fix: #(\d+)")
 _REPO = "devhusdk/rules_dx"
 _DIFF_START = ("--- ", "diff ")
@@ -81,7 +82,7 @@ def is_carry_file(name: str) -> bool:
 
 
 def refs(value: str) -> list[tuple[str, Ref]]:
-    """Return [(repo, number or sha)] for a header value; [] for `none (...)`."""
+    """Return [(repo, number or sha)] for a header value, or [] for none and held."""
     if value == "none" or value.startswith(("none ", "none(")):
         if not re.match(r"^none \(.+\)$", value):
             msg = f"'none' needs a reason in parentheses: {value!r}"
@@ -89,6 +90,8 @@ def refs(value: str) -> list[tuple[str, Ref]]:
         return []
     found: list[tuple[str, Ref]] = []
     for part in value.split(","):
+        if _HELD.match(part.strip()):
+            continue
         match = _REF.match(part.strip())
         if match:
             found.append((match.group(1), int(match.group(2))))
@@ -290,7 +293,8 @@ def released_tags(
         except ValueError:
             continue
         states = [state for _, _, state in fix_states(entries)]
-        if states and all(state == "released" for state, _ in states):
+        held = any(_HELD.match(part.strip()) for part in value.split(","))
+        if states and not held and all(state == "released" for state, _ in states):
             found[name] = [tag for _, tag in states if tag is not None]
     return found
 

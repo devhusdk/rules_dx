@@ -47,6 +47,15 @@ class TestHeader:
         with pytest.raises(ValueError, match="not an owner/repo#N ref"):
             upstream.refs("https://github.com/a/b/pull/1")
 
+    def test_held_names_an_unposted_fix_without_a_ref(self) -> None:
+        """Check a held part adds no ref and needs an owner/repo."""
+        assert upstream.refs("held (o/r)") == []
+        assert upstream.refs("a/b#1, held (o/r)") == [("a/b", 1)]
+        with pytest.raises(ValueError, match="not an owner/repo#N ref"):
+            upstream.refs("held")
+        with pytest.raises(ValueError, match="not an owner/repo#N ref"):
+            upstream.refs("held (rules_dx only)")
+
     def test_released_without_an_output_path_prints_usage(self) -> None:
         """Check --released without an output path exits with usage."""
         with pytest.raises(SystemExit, match=r"usage: upstream\.py --released"):
@@ -335,13 +344,23 @@ class TestReport:
                 "Upstream: o/r#1, bazelbuild/bazel-central-registry#7\n--- a/x\n",
             )
             _write(tmp, "patches/m/part.patch", "Upstream: o/r#1, o/r#3\n--- a/x\n")
+            _write(tmp, "patches/m/held.patch", "Upstream: o/r#1, held (h/r)\n")
             _write(tmp, "patches/m/fixed.patch", "Upstream: fixed upstream in v0.9.0\n")
             _write(tmp, "patches/m/local.patch", "Upstream: none (rules_dx only)\n")
             _write(tmp, "patches/m/bad.patch", "Upstream: see docs\n")
             _write(tmp, "patches/m/missing.patch", "--- a/x\n")
             names = [
                 f"patches/m/{name}.patch"
-                for name in ("one", "two", "part", "fixed", "local", "bad", "missing")
+                for name in (
+                    "one",
+                    "two",
+                    "part",
+                    "held",
+                    "fixed",
+                    "local",
+                    "bad",
+                    "missing",
+                )
             ]
             found = upstream.released_tags(api, tmp, names)
         assert found == {

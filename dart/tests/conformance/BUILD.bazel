@@ -68,6 +68,14 @@ dart_test(
 )
 
 dart_test(
+    name = "probe_test",
+    size = "small",
+    main = "probe_test.dart",
+    target_compatible_with = DART_COMPATIBLE_WITH,
+    deps = ["@dx_dart_deps//:test"],
+)
+
+dart_test(
     name = "fail_subject_test",
     size = "small",
     main = "fail_test.dart",

@@ -702,7 +702,6 @@ version = "0.0.0"
 dependencies = [
  "configparser",
  "serde_json",
- "shlex",
  "starlark_syntax",
  "toml",
  "yaml_serde",

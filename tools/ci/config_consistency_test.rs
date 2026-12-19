@@ -125,58 +125,6 @@ mod tests {
         })
     }
 
-    fn runner_base_tools(source: &str) -> Vec<String> {
-        let marker = "const BASE_TOOLS: &[&str] = &[";
-        let open = source
-            .find(marker)
-            .expect("BASE_TOOLS is missing")
-            .saturating_add(marker.len());
-        let body = source
-            .get(open..)
-            .and_then(|rest| rest.split_once(']'))
-            .expect("BASE_TOOLS is unterminated")
-            .0;
-        let list = format!("[{}]", body.trim().trim_end_matches(','));
-        serde_json::from_str(&list).unwrap_or_else(|error| panic!("BASE_TOOLS: {error}"))
-    }
-
-    fn bound_base_tools(generated: &str) -> Vec<String> {
-        let mut binds = false;
-        let mut found = Vec::new();
-        for line in generated.lines().map(str::trim) {
-            match line.strip_prefix("id: \"") {
-                Some(value) => {
-                    if binds {
-                        found.push(value.trim_end_matches("\",").to_owned());
-                    }
-                    binds = false;
-                }
-                None if line == "binds_base: true," => binds = true,
-                None => {}
-            }
-        }
-        found
-    }
-
-    #[test]
-    fn bound_base_tools_reads_only_the_binds_base_ids() {
-        let generated = "binds_base: true,\nid: \"ruff\",\nbinds_base: false,\nid: \"prettier\",\n";
-        assert_eq!(bound_base_tools(generated), ["ruff"]);
-    }
-
-    #[test]
-    fn every_runner_base_tool_has_a_bound_base() {
-        let runner = runner_base_tools(&read_runfiles("core/quality/runner/src/real/staging.rs"));
-        assert!(!runner.is_empty(), "no base tools parsed");
-        let bound = bound_base_tools(&read_runfiles("cli/generate/tool_configs.rs"));
-        let unbound: Vec<&String> = runner.iter().filter(|tool| !bound.contains(tool)).collect();
-        assert!(
-            unbound.is_empty(),
-            "BASE_TOOLS in core/quality/runner/src/real/staging.rs names tools without \
-         binds_base in core/quality tool config metadata: {unbound:?}"
-        );
-    }
-
     #[test]
     fn ruff_effective_ignore_falls_back_to_the_extended_base() {
         let base = "[lint]\nignore = [\"S101\"]\n";

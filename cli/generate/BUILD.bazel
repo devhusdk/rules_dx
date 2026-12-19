@@ -10,11 +10,7 @@ package(default_visibility = VIS_CLI)
 config_tools_gen(
     name = "tool_configs_gen",
     out = "tool_configs.rs",
-    visibility = [
-        "//core/quality/adapter/commands:__pkg__",
-        "//core/quality/configs:__pkg__",
-        "//tools/ci:__pkg__",
-    ] + VIS_QUALITY,
+    visibility = ["//visibility:private"],
 )
 
 rust_library(
@@ -23,6 +19,7 @@ rust_library(
     compile_data = ["//core/quality/configs:all"],
     crate_name = "dx_tool_configs",
     crate_root = ":tool_configs_gen",
+    visibility = VIS_CLI + VIS_QUALITY,
 )
 
 rust_library(

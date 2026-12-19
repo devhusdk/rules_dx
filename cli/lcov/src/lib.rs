@@ -1,7 +1,5 @@
 extern crate alloc;
 
-// LCOV_EXCL_START - reason: re-export only, issue: 1055
-
 pub mod accounting;
 pub mod changed;
 mod clover;
@@ -108,4 +106,3 @@ pub enum LcovError {
     #[error("unrecognized coverage ignore directive at {path}:{lineno}")]
     UnrecognizedDirective { path: String, lineno: usize },
 }
-// LCOV_EXCL_STOP - reason: end re-export only, issue: 1055

@@ -77,7 +77,6 @@ fn run_command(args: &[String]) -> io::Result<i32> {
     Ok(0)
 }
 
-// LCOV_EXCL_START - reason: thin process shim, issue: 16148
 pub(crate) fn run_process(args: &[String]) -> i32 {
     match run_command(args) {
         Ok(code) => code,
@@ -88,7 +87,6 @@ pub(crate) fn run_process(args: &[String]) -> i32 {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end thin process shim, issue: 16148
 
 #[cfg(test)]
 mod tests {
@@ -145,5 +143,20 @@ mod tests {
             fs::read_to_string(dir.join("nested/a.json")).unwrap(),
             r#"{"f":"x.rs"}"#
         );
+    }
+
+    #[test]
+    fn a_short_command_line_or_a_missing_program_fails() {
+        let scratch = dx_test_scratch::tempdir("rustdoc_relativize");
+        let dir = scratch.path().to_string_lossy().into_owned();
+        assert_eq!(run_process(core::slice::from_ref(&dir)), EXIT_USAGE);
+        let absent = scratch.path().join("absent").to_string_lossy().into_owned();
+        assert_eq!(run_process(&[dir.clone(), absent]), 1);
+        let this = env::current_exe().unwrap().to_string_lossy().into_owned();
+        assert_eq!(
+            run_process(&[dir.clone(), this.clone(), "--list".to_owned()]),
+            0
+        );
+        assert_ne!(run_process(&[dir, this, "--no-such-flag".to_owned()]), 0);
     }
 }

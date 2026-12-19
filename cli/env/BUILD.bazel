@@ -84,6 +84,7 @@ rust_test(
     deps = [
         ":dx_env",
         "//cli/error:dx_error",
+        "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//clap",
         "@dx_crates//tracing",
     ],
@@ -109,9 +110,6 @@ rust_test(
         "DX_ENV_BIN": "$(rootpath :env)",
         "DX_STAGED_METADATA": "core/env/default_tree.metadata.json",
     },
-    tags = [
-        "no-coverage",
-    ],
     deps = [
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",

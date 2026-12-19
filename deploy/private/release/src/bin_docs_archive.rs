@@ -84,7 +84,6 @@ fn write_with(inputs: &DocsArchiveInputs<'_>, docs: &[PathBuf]) -> Result<String
     ))
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 15298
 fn run(argv: &[String], env: &Env) -> i32 {
     let Some(inputs) = parse_docs_archive_args(argv) else {
         return dx_release_tools::bin_usage(TOOL, "<tag> <commit> <out-dir>");
@@ -102,7 +101,6 @@ fn run(argv: &[String], env: &Env) -> i32 {
 fn main() {
     std::process::exit(run(&std::env::args().collect::<Vec<_>>(), &Env::process()));
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 15298
 
 #[cfg(test)]
 mod tests {
@@ -208,5 +206,19 @@ mod tests {
             bad_tag_error.to_string().contains("must be v<SemVer>"),
             "{bad_tag_error}"
         );
+    }
+
+    #[test]
+    fn run_archives_the_docs_named_in_the_environment() {
+        let dir = dx_test_scratch::tempdir("docs-archive");
+        let doc_path = doc(dir.path(), "doc.binaryproto", b"doc");
+        let commit = "a".repeat(40);
+        let out = dir.path().join("out");
+        let argv = argv_of(&["docs_archive", "v1.2.3", &commit, out.to_str().expect("utf8")]);
+        let named = |docs: &Path| Env::from([("DX_STARLARK_DOCS", docs.to_str().expect("utf8"))]);
+        assert_eq!(run(&argv, &named(&doc_path)), 0);
+        assert!(out.join("rules_dx-1.2.3.docs.tar.gz").is_file());
+        assert_eq!(run(&argv, &named(Path::new(".."))), 1);
+        assert_eq!(run(&argv_of(&["docs_archive"]), &Env::default()), 1);
     }
 }

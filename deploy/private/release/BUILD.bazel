@@ -5,6 +5,7 @@ load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
+load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 load(":bcr.bzl", "bcr_check")
@@ -150,12 +151,32 @@ rust_binary(
     deps = [":dx_release_notice"],
 )
 
+binary_exit_test(
+    name = "notice_tool_exit_test",
+    args = [
+        "--bogus",
+    ],
+    binary = ":notice_tool",
+    exit_code = 1,
+    output = "usage: notice_tool notice",
+)
+
 rust_binary(
     name = "release_tool",
     srcs = ["src/bin_release_tool.rs"],
     crate_name = "release_tool",
     crate_root = "src/bin_release_tool.rs",
     deps = [":dx_release_tools"],
+)
+
+binary_exit_test(
+    name = "release_tool_exit_test",
+    args = [
+        "--bogus",
+    ],
+    binary = ":release_tool",
+    exit_code = 1,
+    output = "usage: release_tool spdx",
 )
 
 rust_binary(
@@ -344,6 +365,16 @@ rust_binary(
     deps = [":dx_release_tools"],
 )
 
+binary_exit_test(
+    name = "publish_dry_run_check_exit_test",
+    args = [
+        "--bogus",
+    ],
+    binary = ":publish_dry_run_check",
+    exit_code = 1,
+    output = "missing required --report",
+)
+
 rust_binary(
     name = "release_cell",
     srcs = ["src/bin_release_cell.rs"],
@@ -355,12 +386,44 @@ rust_binary(
     ],
 )
 
+binary_exit_test(
+    name = "release_cell_exit_test",
+    args = [
+        "--bogus",
+    ],
+    binary = ":release_cell",
+    exit_code = 1,
+    output = "usage: release_cell qualify",
+)
+
 rust_binary(
     name = "bcr_ledger",
     srcs = ["src/bin_bcr_ledger.rs"],
     crate_name = "bcr_ledger",
     crate_root = "src/bin_bcr_ledger.rs",
     deps = [":dx_release_tools"],
+)
+
+binary_exit_test(
+    name = "bcr_ledger_exit_test",
+    args = [
+        "--bogus",
+    ],
+    binary = ":bcr_ledger",
+    exit_code = 2,
+    output = "usage: bcr_ledger",
+)
+
+binary_exit_test(
+    name = "bcr_ledger_ledger_test",
+    args = [
+        "rules_dx@1.2.3",
+        "success",
+        "https://github.com/bazelbuild/bazel-central-registry/pull/9",
+    ],
+    binary = ":bcr_ledger",
+    exit_code = 0,
+    output = "executed",
 )
 
 rust_binary(
@@ -377,6 +440,16 @@ rust_binary(
     ],
 )
 
+binary_exit_test(
+    name = "release_driver_exit_test",
+    args = [
+        "v0.0.0",
+    ],
+    binary = ":release_driver",
+    exit_code = 0,
+    output = "publishing nothing",
+)
+
 rust_binary(
     name = "source_archive",
     srcs = ["src/bin_source_archive.rs"],
@@ -387,6 +460,16 @@ rust_binary(
         "//cli/atomic_fs:dx_atomic_fs",
         "//deploy/private:dx_deploy_tools",
     ],
+)
+
+binary_exit_test(
+    name = "source_archive_exit_test",
+    args = [
+        "--bogus",
+    ],
+    binary = ":source_archive",
+    exit_code = 1,
+    output = "usage: source_archive",
 )
 
 rust_binary(
@@ -401,6 +484,16 @@ rust_binary(
         "//cli/atomic_fs:dx_atomic_fs",
         "//deploy/private:dx_deploy_tools",
     ],
+)
+
+binary_exit_test(
+    name = "docs_archive_exit_test",
+    args = [
+        "--bogus",
+    ],
+    binary = ":docs_archive",
+    exit_code = 1,
+    output = "usage: docs_archive",
 )
 
 rust_test(
@@ -437,17 +530,30 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + [":dx_release_tools"],
+    ) + [
+        ":dx_release_tools",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
 )
 
 rust_test(
     name = "release_cell_bin_test",
     size = "small",
     crate = ":release_cell",
+    data = [
+        ":release_matrix",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_RELEASE_MATRIX": "$(rootpath :release_matrix)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+    },
     deps = [
         ":dx_release_tools",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
     ],
 )
@@ -488,7 +594,9 @@ rust_test(
         normal_dev = True,
     ) + [
         ":dx_release_tools",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
     ],
 )
 
@@ -786,6 +894,16 @@ rust_binary(
     crate_root = "src/bin_release_deploy_tool.rs",
     visibility = ["//visibility:public"],
     deps = [":dx_release_tools"],
+)
+
+binary_exit_test(
+    name = "release_deploy_tool_exit_test",
+    args = [
+        "--bogus",
+    ],
+    binary = ":release_deploy_tool",
+    exit_code = 2,
+    output = "DX_DEPLOY_CONFIG not set",
 )
 
 filegroup(

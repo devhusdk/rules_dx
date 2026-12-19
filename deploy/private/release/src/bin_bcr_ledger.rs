@@ -14,7 +14,6 @@ fn run(args: &[String]) -> Result<(String, i32), String> {
     Ok((render_ledger(&records), ledger_exit(&records)))
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055
 fn main() {
     match run(&env::args().collect::<Vec<_>>()) {
         Ok((text, code)) => {
@@ -27,7 +26,6 @@ fn main() {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {

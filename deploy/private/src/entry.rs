@@ -3,7 +3,6 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-// LCOV_EXCL_START - reason: argv parsing, issue: 1055
 #[inline]
 pub fn archiver(argv: &[String]) -> i32 {
     if let (Some(name), Some(arg), None) = (argv.first(), argv.get(1), argv.get(2))
@@ -27,9 +26,7 @@ pub fn archiver(argv: &[String]) -> i32 {
     }
     archive_with_args(argv)
 }
-// LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
 
-// LCOV_EXCL_START - reason: argv parsing, issue: 1055
 fn archive_with_args(argv: &[String]) -> i32 {
     let flag = argv.get(1).map(String::as_str);
     let rest = argv.get(2..).unwrap_or_default();
@@ -53,14 +50,12 @@ fn archive_with_args(argv: &[String]) -> i32 {
             .iter()
             .map(|member| (member.0.as_str(), member.1.as_path(), member.2))
             .collect();
-        // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
         return match crate::archive_members(&members, dst) {
             Ok(()) => 0,
             Err(error) => crate::bin_cannot("archiver", "archive", dst, error),
         };
     }
     if flag == Some("--imports") {
-        // LCOV_EXCL_START - reason: argv parsing, issue: 1055
         let Some((dst_arg, import_argv)) = rest.split_first().filter(|pair| !pair.1.is_empty())
         else {
             return crate::bin_usage(
@@ -69,7 +64,6 @@ fn archive_with_args(argv: &[String]) -> i32 {
             );
         };
         let dst = Path::new(dst_arg);
-        // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
         return match crate::check_imports(import_argv) {
             Ok(()) => match fs::write(dst, b"") {
                 Ok(()) => 0,
@@ -82,7 +76,6 @@ fn archive_with_args(argv: &[String]) -> i32 {
         };
     }
     if flag == Some("--oci-layout") {
-        // LCOV_EXCL_START - reason: argv parsing, issue: 1055
         let (Some(dst_arg), Some(platform), Some(reference), Some(image_arg), None) = (
             argv.get(2),
             argv.get(3),
@@ -94,14 +87,12 @@ fn archive_with_args(argv: &[String]) -> i32 {
         };
         let dst = Path::new(dst_arg);
         let image = Path::new(image_arg);
-        // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
         return match crate::archive_oci_layout(image, platform, reference, dst) {
             Ok(()) => 0,
             Err(error) => crate::bin_cannot("archiver", "archive", image, error),
         };
     }
     if flag == Some("--image") {
-        // LCOV_EXCL_START - reason: argv parsing, issue: 1055
         let (Some(dst_arg), Some(platform), Some(entry)) = (argv.get(2), argv.get(3), argv.get(4))
         else {
             return crate::bin_usage(
@@ -119,26 +110,22 @@ fn archive_with_args(argv: &[String]) -> i32 {
         let dst = Path::new(dst_arg);
         let entrypoint: Vec<&str> = entry.split_whitespace().collect();
         let layers: Vec<&Path> = layer_argv.iter().map(Path::new).collect();
-        // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
         return match crate::archive_image(&layers, platform, &entrypoint, dst) {
             Ok(_) => 0,
             Err(error) => crate::bin_cannot("archiver", "archive", dst, error),
         };
     }
-    // LCOV_EXCL_START - reason: argv parsing, issue: 1055
     let (Some(src_arg), Some(dst_arg), None) = (argv.get(1), argv.get(2), argv.get(3)) else {
         return crate::bin_usage("archiver", "<src> <out>");
     };
     let src = Path::new(src_arg);
     let dst = Path::new(dst_arg);
-    // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
     match crate::archive_file(src, dst) {
         Ok(()) => 0,
         Err(error) => crate::bin_cannot("archiver", "archive", src, error),
     }
 }
 
-// LCOV_EXCL_START - reason: argv parsing, issue: 1055
 #[inline]
 #[must_use]
 pub fn hasher(argv: &[String]) -> i32 {
@@ -147,14 +134,12 @@ pub fn hasher(argv: &[String]) -> i32 {
     };
     let src = Path::new(src_arg);
     let dst = Path::new(dst_arg);
-    // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
     match crate::hash_file(src, dst) {
         Ok(()) => 0,
         Err(error) => crate::bin_cannot("hasher", "hash", src, error),
     }
 }
 
-// LCOV_EXCL_START - reason: argv parsing, issue: 1055
 #[inline]
 pub fn size_checker(argv: &[String]) -> i32 {
     let parsed_budget = argv.get(1).and_then(|text| text.parse::<u64>().ok());
@@ -162,7 +147,6 @@ pub fn size_checker(argv: &[String]) -> i32 {
         return crate::bin_usage("size_checker", "<budget_bytes> <stamp> <path>...");
     };
     let paths: Vec<PathBuf> = argv.iter().skip(3).map(PathBuf::from).collect();
-    // LCOV_EXCL_STOP - reason: end argv parsing, issue: 1055
     match crate::check_files_size_budget(&paths, budget) {
         Ok(bytes) => match fs::write(stamp, format!("{bytes} of {budget} bytes\n")) {
             Ok(()) => 0,
@@ -172,5 +156,127 @@ pub fn size_checker(argv: &[String]) -> i32 {
             drop(writeln!(io::stderr(), "size_checker: {message}"));
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn argv(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    fn text(path: &Path) -> String {
+        path.display().to_string()
+    }
+
+    #[test]
+    fn archiver_reads_its_arguments_from_a_params_file() {
+        let dir = dx_test_scratch::tempdir("entry-archiver");
+        let src = dir.path().join("payload.txt");
+        fs::write(&src, "payload").unwrap();
+        let out = dir.path().join("out.tar.gz");
+        let params = dir.path().join("args.params");
+        fs::write(&params, format!("{}\n{}\n", text(&src), text(&out))).unwrap();
+        assert_eq!(archiver(&argv(&["archiver", &format!("@{}", text(&params))])), 0);
+        assert!(out.is_file());
+        let absent = format!("@{}", text(&dir.path().join("absent.params")));
+        assert_eq!(archiver(&argv(&["archiver", &absent])), 1);
+    }
+
+    #[test]
+    fn archiver_writes_members_and_checks_imports() {
+        let dir = dx_test_scratch::tempdir("entry-members");
+        let src = dir.path().join("payload.txt");
+        fs::write(&src, "payload").unwrap();
+        let member = format!("payload.txt={}", text(&src));
+        let archive = dir.path().join("members.tar.gz");
+        let stamp = dir.path().join("imports.stamp");
+        assert_eq!(
+            archiver(&argv(&["archiver", "--members", &text(&archive), "--executable", "payload.txt", &member])),
+            0
+        );
+        assert!(archive.is_file());
+        assert_eq!(archiver(&argv(&["archiver", "--imports", &text(&stamp), &member])), 0);
+        assert!(stamp.is_file());
+        for args in [
+            vec!["archiver", "--members", "out", "no-equals"],
+            vec!["archiver", "--imports", "out", "no-equals"],
+        ] {
+            assert_eq!(archiver(&argv(&args)), 1, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn archiver_names_what_it_cannot_read_or_write() {
+        let dir = dx_test_scratch::tempdir("entry-cannot");
+        let absent = text(&dir.path().join("absent"));
+        let blocked = dir.path().join("blocked");
+        fs::create_dir_all(&blocked).unwrap();
+        let src = dir.path().join("payload.txt");
+        fs::write(&src, "payload").unwrap();
+        let member = format!("payload.txt={}", text(&src));
+        for args in [
+            vec!["archiver", "--members", &text(&blocked), &member],
+            vec!["archiver", "--imports", &text(&blocked), &member],
+            vec!["archiver", "--oci-layout", "out", "linux/amd64", "ref", &absent],
+            vec!["archiver", "--image", "out", "linux/amd64", "entry", &absent],
+            vec!["archiver", &absent, "out"],
+        ] {
+            assert_eq!(archiver(&argv(&args)), 1, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn archiver_builds_an_image_and_lays_it_out() {
+        let dir = dx_test_scratch::tempdir("entry-image");
+        let layer = dir.path().join("layer.tar");
+        fs::write(&layer, crate::test_support::oci_test_layer(false)).unwrap();
+        let image = dir.path().join("image.tar");
+        assert_eq!(
+            archiver(&argv(&["archiver", "--image", &text(&image), "linux/amd64", "/app/hello", &text(&layer)])),
+            0
+        );
+        let layout = dir.path().join("layout");
+        assert_eq!(
+            archiver(&argv(&["archiver", "--oci-layout", &text(&layout), "linux/amd64", "latest", &text(&image)])),
+            0
+        );
+        assert!(layout.join("index.json").is_file());
+    }
+
+    #[test]
+    fn incomplete_command_lines_print_the_usage() {
+        for args in [
+            vec!["archiver", "--members", "out"],
+            vec!["archiver", "--imports", "out"],
+            vec!["archiver", "--oci-layout", "out", "linux/amd64", "ref"],
+            vec!["archiver", "--image", "out", "linux/amd64"],
+            vec!["archiver", "--image", "out", "linux/amd64", "entry"],
+            vec!["archiver", "src"],
+        ] {
+            assert_eq!(archiver(&argv(&args)), 1, "{args:?}");
+        }
+        assert_eq!(hasher(&argv(&["hasher", "src"])), 1);
+        assert_eq!(size_checker(&argv(&["size_checker", "many", "stamp"])), 1);
+    }
+
+    #[test]
+    fn hasher_and_size_checker_write_their_outputs() {
+        let dir = dx_test_scratch::tempdir("entry-hasher");
+        let src = dir.path().join("payload.txt");
+        fs::write(&src, "payload").unwrap();
+        let digest = dir.path().join("payload.sha256");
+        assert_eq!(hasher(&argv(&["hasher", &text(&src), &text(&digest)])), 0);
+        assert!(digest.is_file());
+        assert_eq!(hasher(&argv(&["hasher", &text(&dir.path().join("absent")), &text(&digest)])), 1);
+        let stamp = dir.path().join("size.stamp");
+        assert_eq!(size_checker(&argv(&["size_checker", "100", &text(&stamp), &text(&src)])), 0);
+        assert!(fs::read_to_string(&stamp).unwrap().ends_with("of 100 bytes\n"));
+        assert_eq!(size_checker(&argv(&["size_checker", "1", &text(&stamp), &text(&src)])), 1);
+        let blocked = dir.path().join("blocked");
+        fs::create_dir_all(&blocked).unwrap();
+        assert_eq!(size_checker(&argv(&["size_checker", "100", &text(&blocked), &text(&src)])), 1);
     }
 }

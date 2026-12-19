@@ -1,0 +1,15 @@
+Upstream: held (aran/rules_flutter)
+
+diff -ruN a/flutter/private/android_plugin_maven.bzl b/flutter/private/android_plugin_maven.bzl
+--- a/flutter/private/android_plugin_maven.bzl
++++ b/flutter/private/android_plugin_maven.bzl
+@@ -1070,7 +1070,8 @@
+ def _flutter_android_maven_requirements_impl(rctx):
+     install = _maven_install(rctx)
+     resolved = install.resolved
+-    packages = resolve_plugin_properties([json.decode(rctx.read(rctx.path(label))) for label in rctx.attr.spokes])
++    rctx.watch(*rctx.attr.spokes)
++    packages = resolve_plugin_properties([json.decode(rctx.read(label)) for label in rctx.attr.spokes])
+ 
+     annotated = annotated_requirements(packages, resolved)
+     if annotated.errors:

@@ -31,6 +31,7 @@ exports_files([
     "path_mapping_tools.patch",
     "toolchain_reset.patch",
     "mingw_import_libraries_configuration.patch",
+    "consumer_path_mapping.patch",
 ])
 
 real_source_target(

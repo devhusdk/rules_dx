@@ -501,6 +501,23 @@ mod tests {
     }
 
     #[test]
+    fn cc_database_leaves_layering_to_the_compile() {
+        let scratch = dx_test_scratch::tempdir("dx-ide-cc-layering-");
+        let root = scratch.path();
+        let mut runner = cc_runner(root);
+        runner.aquery = r#"{"targets":[{"id":1,"label":"//:a"}],"actions":[{"mnemonic":"CppCompile","arguments":["clang","-DX=1","-fmodules-strict-decluse","-fmodule-name=//:a","-fmodule-map-file=bazel-out/k8/bin/a.cppmap","-c","a.cc"],"targetId":1}]}"#.to_owned();
+        std::fs::write(root.join("a.cc"), "").expect("cc");
+        assert_eq!(refresh(root, &runner).expect("refresh").failed, []);
+        let text = std::fs::read_to_string(root.join(".dx/local/ide/cc/compile_commands.json"))
+            .expect("database");
+        let entries: Vec<cc_context::Entry> = serde_json::from_str(&text).expect("json");
+        let arguments: Vec<Vec<String>> =
+            entries.into_iter().map(|entry| entry.arguments).collect();
+        assert_eq!(arguments, [["clang", "-DX=1", "-c", "a.cc"]]);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
     fn plugin_errors_are_failure_when_not_built_and_infra_when_the_write_fails() {
         let scratch = dx_test_scratch::tempdir("dx-ide-kinds-");
         let root = scratch.path();

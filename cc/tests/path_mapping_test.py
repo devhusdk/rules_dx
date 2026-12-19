@@ -1,4 +1,4 @@
-"""Tests that the runtime compiles ran path mapped, read the same files and module maps in both configurations and left no configuration path behind."""
+"""Tests that the runtime and consumer compiles ran path mapped, read the same files and module maps in both configurations and left no configuration path behind."""
 
 import json
 import os

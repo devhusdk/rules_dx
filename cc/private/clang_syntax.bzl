@@ -54,6 +54,8 @@ _CUDA_HOST_PREFIXES = ("-I", "-D", "-U", "-isystem", "-std=", "-iquote", "--sysr
 
 _DROP = ["-MD", "-MMD", "-MG", "-MP", "-fcolor-diagnostics", "-fdiagnostics-color"]
 _DROP_WITH_VALUE = ["-o", "-MF", "-MT", "-MQ", "--serialize-diagnostics"]
+_LAYERING_FLAGS = ["-fmodules-strict-decluse", "-fmodules-decluse"]
+_LAYERING_PREFIXES = ("-fmodule-map-file=", "-fmodule-name=")
 _GCC_ONLY = ["-fno-canonical-system-headers", "-fcanonical-system-headers", "-fno-diagnostics-show-caret", "-fdiagnostics-color=never"]
 _MSVC_DROP_PREFIXES = ["Fo", "Fd", "Fe", "Fa", "Fp", "Fi", "showIncludes", "sourceDependencies"]
 
@@ -114,7 +116,7 @@ def clang_syntax_argv(argv, src, identity):
                 out.append("-c")
         elif arg in _DROP_WITH_VALUE:
             skip = True
-        elif arg in _DROP:
+        elif arg in _DROP or arg in _LAYERING_FLAGS or arg.startswith(_LAYERING_PREFIXES):
             continue
         elif arg.startswith("-MF") or arg.startswith("-MT") or arg.startswith("-MQ") or arg.startswith("-Wp,-M") or arg.startswith("--serialize-diagnostics="):
             continue

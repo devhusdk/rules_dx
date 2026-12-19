@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use std::path::PathBuf;
 
-use cc_context::{AqueryGraph, Entry, read_identities};
+use cc_context::{AqueryGraph, Entry, read_identities, without_layering_check};
 
 use crate::{Ctx, Plugin, link};
 use std::fs;
@@ -65,7 +65,7 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
         let _unused = by_file.entry(file.clone()).or_insert(Entry {
             directory: utf8(&execroot)?,
             file,
-            arguments: command.arguments,
+            arguments: without_layering_check(command.arguments),
         });
     }
     let entries: Vec<Entry> = by_file.into_values().collect();

@@ -90,7 +90,8 @@ SHIPPED = json.decode("""[
       "llvm/glibc_include_order.patch",
       "llvm/path_mapping_tools.patch",
       "llvm/toolchain_reset.patch",
-      "llvm/mingw_import_libraries_configuration.patch"
+      "llvm/mingw_import_libraries_configuration.patch",
+      "llvm/consumer_path_mapping.patch"
     ],
     "version": "0.8.27"
   },
@@ -346,7 +347,8 @@ SHIPPED = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_py/pinned_pbs_index.patch",
-      "rules_py/windows_venv_launcher.patch"
+      "rules_py/windows_venv_launcher.patch",
+      "rules_py/cc_layer_path_mapping.patch"
     ],
     "version": "2.0.0-rc1"
   },

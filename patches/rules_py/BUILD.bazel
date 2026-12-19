@@ -4,6 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "pinned_pbs_index.patch",
     "windows_venv_launcher.patch",
+    "cc_layer_path_mapping.patch",
 ])
 
 real_source_target(

@@ -153,6 +153,7 @@ single_version_override(
         "//patches/llvm:path_mapping_tools.patch",
         "//patches/llvm:toolchain_reset.patch",
         "//patches/llvm:mingw_import_libraries_configuration.patch",
+        "//patches/llvm:consumer_path_mapping.patch",
     ],
     version = "0.8.27",
 )
@@ -2884,6 +2885,7 @@ single_version_override(
     patches = [
         "//patches/rules_py:pinned_pbs_index.patch",
         "//patches/rules_py:windows_venv_launcher.patch",
+        "//patches/rules_py:cc_layer_path_mapping.patch",
     ],
     version = "2.0.0-rc1",
 )

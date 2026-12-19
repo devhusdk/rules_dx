@@ -81,6 +81,34 @@ fn a_manifest_becomes_a_tree_of_its_files_and_directories() {
 }
 
 #[test]
+fn a_relative_target_is_a_path_in_the_tree() {
+    let scratch = dx_test_scratch::tempdir("js-runfiles-relative-");
+    let root = scratch.path();
+    let tool = write_at(root, "src/tool.mjs", "tool\n");
+    let _inner = write_at(root, "store/inner.mjs", "inner\n");
+    let manifest = manifest(
+        root,
+        &[
+            "_main/node_modules/dep ../.store/app/node_modules/dep\n".to_owned(),
+            "_main/.store/app/node_modules/dep ../../dep@1.0.0/node_modules/dep\n".to_owned(),
+            entry(
+                "_main/.store/dep@1.0.0/node_modules/dep",
+                &root.join("store"),
+            ),
+            entry("_main/.store/tool.mjs", &tool),
+            "_main/tool.mjs .store/tool.mjs\n".to_owned(),
+        ],
+    );
+    let run = launch(
+        root,
+        &manifest,
+        &["_main/node_modules/dep/inner.mjs", "_main/tool.mjs"],
+    );
+    assert_eq!(run.contents, "inner\ntool\n");
+    scratch.close().expect("cleanup");
+}
+
+#[test]
 fn an_unchanged_manifest_reuses_its_tree() {
     let scratch = dx_test_scratch::tempdir("js-runfiles-reuse-");
     let root = scratch.path();

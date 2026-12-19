@@ -1,7 +1,7 @@
 Upstream: aspect-build/rules_js#3103
 --- a/js/private/bash.bzl
 +++ b/js/private/bash.bzl
-@@ -29,6 +29,208 @@
+@@ -29,6 +29,243 @@
      return
  }
  
@@ -88,6 +88,8 @@ Upstream: aspect-build/rules_js#3103
 +        fi
 +
 +        junctions=()
++        # Symlinks with a relative target, made once their targets exist.
++        relatives=()
 +        # Pending targets for one `ln -s target... dir/`, capped well below ARG_MAX.
 +        group=()
 +        group_dir=""
@@ -100,6 +102,12 @@ Upstream: aspect-build/rules_js#3103
 +            if [ -z "$target" ]; then
 +                # An empty file, such as an __init__.py Bazel adds to runfiles.
 +                : >"$key"
++                continue
++            fi
++            if [ "$_IS_WINDOWS" -eq "1" ] && [[ "$target" != /* && "$target" != ?:* ]]; then
++                # Bazel writes an unresolved symlink's own target, which is
++                # relative to the symlink and so names a path in this tree.
++                relatives+=("$key" "$target")
 +                continue
 +            fi
 +            if [ "$_IS_WINDOWS" -eq "1" ] && [ -d "$target" ]; then
@@ -123,6 +131,33 @@ Upstream: aspect-build/rules_js#3103
 +        done
 +        if [ ${#group[@]} -gt 0 ]; then
 +            _link "${group[@]}" "$group_dir/" || _fail "Cannot create runfiles symlinks in $tmp/$group_dir"
++        fi
++
++        if [ ${#relatives[@]} -gt 0 ]; then
++            # A junction needs an absolute target: the tree after its rename.
++            root=$(cygpath -w "$tree")
++            i=0
++            while [ "$i" -lt ${#relatives[@]} ]; do
++                key=${relatives[$i]}
++                rest="${relatives[$((i + 1))]}/"
++                i=$((i + 2))
++                path="/$key"
++                path=${path%/*}
++                while [ -n "$rest" ]; do
++                    part=${rest%%/*}
++                    rest=${rest#*/}
++                    case "$part" in
++                    "" | .) ;;
++                    ..) path=${path%/*} ;;
++                    *) path="$path/$part" ;;
++                    esac
++                done
++                if [ -f ".$path" ]; then
++                    _link ".$path" "$key" || _fail "Cannot create runfiles symlink $tmp/$key"
++                else
++                    junctions+=("$key" "$root$path")
++                fi
++            done
 +        fi
 +
 +        if [ ${#junctions[@]} -gt 0 ]; then
@@ -210,7 +245,7 @@ Upstream: aspect-build/rules_js#3103
  # Set a RUNFILES environment variable to the root of the runfiles tree
  # since RUNFILES_DIR is not set by Bazel in all contexts.
  # For example, `RUNFILES=/path/to/my_js_binary.sh.runfiles`.
-@@ -56,18 +258,24 @@
+@@ -56,18 +293,24 @@
      # Case 4, bazel has identified runfiles for us.
      RUNFILES=$(_normalize_path "$TEST_SRCDIR")
  elif [ "${RUNFILES_MANIFEST_FILE:-}" ]; then

@@ -351,6 +351,8 @@ def _link_windows_impl(ctx):
     _, link_args = _link_args(action)
     libpaths = [arg[len("-LIBPATH:"):] for arg in link_args if arg.startswith("-LIBPATH:")]
     inputs = [f.path for f in action.inputs.to_list()]
+    linker_in_bin = linker.split("/bin/", 1)[-1]
+    asserts.true(env, [p for p in inputs if p.split("/bin/", 1)[-1] == linker_in_bin] != [], "linker is not an action input: {}".format(linker))
     for suffix in ["/um/x64", "/ucrt/x64"]:
         dirs = [d for d in libpaths if d.endswith(suffix)]
         asserts.true(env, len(dirs) > 0, "no Windows SDK {} lib dir in the link args: {}".format(suffix, link_args))

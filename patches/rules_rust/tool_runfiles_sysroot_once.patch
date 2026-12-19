@@ -19,10 +19,10 @@ diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
  def _generate_sysroot(
          ctx,
          rustc,
-@@ -600,16 +610,17 @@ def _rust_toolchain_impl(ctx):
-     if linker_wrapper:
+@@ -601,16 +611,17 @@ def _rust_toolchain_impl(ctx):
          linker = linker_wrapper[0]
-     compile_files = depset(linker_wrapper, transitive = [sysroot.tree_files, support_files])
+         support_files = depset(linker_wrapper, transitive = [support_files])
+     compile_files = depset(transitive = [sysroot.tree_files, support_files])
 -    clippy_runfiles = _default_runfiles_files(ctx.attr.clippy_driver)
 -    cargo_clippy_runfiles = _default_runfiles_files(ctx.attr.cargo_clippy)
 -    rustdoc_runfiles = _default_runfiles_files(ctx.attr.rust_doc)

@@ -27,6 +27,10 @@ fn blank_sources() -> impl Fn(&str) -> Result<String, LcovError> {
     |_| Ok(String::new())
 }
 
+fn sources_with_code() -> impl Fn(&str) -> Result<String, LcovError> {
+    |_| Ok("fn a() {}\n".to_owned())
+}
+
 fn lcov(path: &str, lines: &[(u32, u64)]) -> String {
     let mut out = format!("SF:{path}\n");
     for &(line, count) in lines {
@@ -393,10 +397,10 @@ fn cell_only_file_is_required_in_that_cell_only() {
     )];
     let documents = [lcov("a.rs", &[(1, 1)])];
     assert_eq!(
-        account(&x86, &documents, &|_| true, &blank_sources()).errors,
+        account(&x86, &documents, &|_| true, &sources_with_code()).errors,
         Vec::<String>::new()
     );
-    let result = account(&arm, &documents, &|_| true, &blank_sources());
+    let result = account(&arm, &documents, &|_| true, &sources_with_code());
     assert_eq!(result.cell, "linux_arm64");
     assert_eq!(
         result.errors,
@@ -438,7 +442,7 @@ fn invalid_report_is_an_error() {
         &manifests,
         &["DA:1,1\n".to_owned()],
         &|_| true,
-        &blank_sources(),
+        &sources_with_code(),
     );
     assert_eq!(result.errors.len(), 2, "{:?}", result.errors);
     assert!(result.errors[0].starts_with("invalid coverage report: "));
@@ -456,7 +460,7 @@ fn prod_wins_over_test_across_manifests() {
         manifest("v2 cell linux_x86_64\nprod source b.rs\n"),
         manifest("v2 cell linux_x86_64\ntest source b.rs\n"),
     ];
-    let result = account(&manifests, &[], &|_| true, &blank_sources());
+    let result = account(&manifests, &[], &|_| true, &sources_with_code());
     assert_eq!(
         result.errors,
         vec![
@@ -637,7 +641,7 @@ fn absent_lists_only_missing_production_sources() {
         &manifests,
         &[lcov("a.rs", &[(1, 1)])],
         &|_| true,
-        &blank_sources(),
+        &sources_with_code(),
     );
     assert_eq!(result.absent, vec!["missing.rs".to_owned()]);
 }
@@ -965,6 +969,59 @@ fn ignore_on_an_instrumented_line_is_clean() {
         hygiene_errors(&source, &[(1, 1), (2, 0)]),
         Vec::<String>::new()
     );
+}
+
+fn absent_paths(path: &str, source: &str) -> Vec<String> {
+    let manifests = [manifest(&format!(
+        "v2 cell linux_x86_64\nprod source {path}\n"
+    ))];
+    let load = |_: &str| Ok(source.to_owned());
+    account(&manifests, &[], &|_| true, &load).absent
+}
+
+#[test]
+fn an_unreported_source_without_functions_has_nothing_to_measure() {
+    for (path, source) in [
+        ("a.rs", "mod b;\npub use b::C;\npub const D: u32 = 1;\n"),
+        (
+            "a.rs",
+            "pub trait T {\n    fn a(&self);\n}\ntype F = fn(u32) -> u32;\n",
+        ),
+        (
+            "a.rs",
+            "//! fn a() {}\npub const A: &str = \"fn a() {}\";\n",
+        ),
+        ("a.rs", "#[cfg(windows)]\nfn a() {}\n"),
+        ("doc.go", "// Package a has func b.\npackage a\n"),
+        (
+            "doc.go",
+            "/*\nfunc b() {}\n*/\npackage a\n\nconst s = \"func\"\n",
+        ),
+    ] {
+        assert_eq!(absent_paths(path, source), Vec::<String>::new(), "{source}");
+    }
+}
+
+#[test]
+fn an_unreported_source_with_code_is_absent() {
+    for (path, source) in [
+        ("a.rs", "fn main() {}\n"),
+        (
+            "a.rs",
+            "impl A {\n    const fn b() -> [u8; 2] {\n        [1, 2]\n    }\n}\n",
+        ),
+        ("a.rs", "static A: LazyLock<u32> = LazyLock::new(|| 1);\n"),
+        ("a.rs", "include!(\"b.rs\");\n"),
+        ("a.rs", "macro_rules! a {\n    () => {};\n}\n"),
+        ("a.rs", "#[cfg(unix)]\nfn a() {}\n"),
+        ("a.rs", "const A: &str = \"\n"),
+        ("a.go", "package a\n\nfunc b() {}\n"),
+        ("a.go", "package a\n\nvar b = func() int { return 1 }\n"),
+        ("a.go", "package a\n\nconst s = \"/*\"\n\nfunc b() {}\n"),
+        ("a.py", "A = 1\n"),
+    ] {
+        assert_eq!(absent_paths(path, source), [path], "{source}");
+    }
 }
 
 #[test]

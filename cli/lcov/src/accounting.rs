@@ -2,6 +2,7 @@
 #[path = "accounting_tests.rs"]
 mod accounting_tests;
 
+use crate::functions::may_have_functions;
 use crate::lang::{LineComment, has_suffix, line_comment_syntax};
 use crate::parse::merge_documents;
 use crate::rust_cfg::compiled_out;
@@ -458,16 +459,22 @@ pub fn account(
             } else {
                 measure(&mut result, load_source, path, hits)
             }
-        } else if whole_file_excluded(path, &load_text(&mut result, load_source, path)) {
-            Disposition::Excluded
-        } else if is_header(path) || !in_scope(path) {
-            Disposition::Support
         } else {
-            result.errors.push(format!(
-                "production source absent from coverage report: {path}"
-            ));
-            result.absent.push(path.to_owned());
-            continue;
+            let source = load_text(&mut result, load_source, path);
+            if whole_file_excluded(path, &source) {
+                Disposition::Excluded
+            } else if is_header(path)
+                || !in_scope(path)
+                || !may_have_functions(&result.cell, path, &source)
+            {
+                Disposition::Support
+            } else {
+                result.errors.push(format!(
+                    "production source absent from coverage report: {path}"
+                ));
+                result.absent.push(path.to_owned());
+                continue;
+            }
         };
         match disposition {
             Disposition::Eligible => result.eligible_files += 1,

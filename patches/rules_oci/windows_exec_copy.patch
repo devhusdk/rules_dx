@@ -1,4 +1,4 @@
-Upstream: none (not posted yet: rules_oci has no issue or pull request for oci_image without the Windows symlink privilege)
+Upstream: bazel-contrib/rules_oci#930
 --- a/oci/private/image.bzl
 +++ b/oci/private/image.bzl
 @@ -147,7 +147,7 @@

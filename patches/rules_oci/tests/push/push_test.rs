@@ -3,12 +3,14 @@ mod tests {
     use std::collections::BTreeSet;
     use std::io::{BufRead as _, BufReader};
     use std::process::{Child, Command, Stdio};
+    use std::thread::{JoinHandle, spawn};
 
-    use dx_testing::{assert_success, env_file, read_json, run};
+    use dx_testing::{assert_success, env_file, read_json, run, sha256_file};
 
     struct Registry {
         child: Child,
         host: String,
+        log: Option<JoinHandle<Vec<String>>>,
     }
 
     impl Registry {
@@ -27,11 +29,17 @@ mod tests {
                         .map(|(_, port)| port.to_owned())
                 })
                 .expect("registry port");
-            let _drained = std::thread::spawn(move || log.for_each(drop));
             Self {
                 child,
                 host: format!("localhost:{port}"),
+                log: Some(spawn(move || log.map_while(Result::ok).collect())),
             }
+        }
+
+        fn requests(mut self) -> Vec<String> {
+            self.child.kill().expect("stop the registry");
+            let log = self.log.take().expect("registry log");
+            log.join().expect("registry log")
         }
     }
 
@@ -46,6 +54,12 @@ mod tests {
         let output = run(&env_file("CRANE"), args, &[]).expect("crane");
         assert_success(&output);
         output.stdout
+    }
+
+    fn image_digest() -> String {
+        let index = read_json(&env_file("IMAGE").join("index.json")).expect("image index");
+        let digest = index["manifests"][0]["digest"].as_str().expect("digest");
+        digest.to_owned()
     }
 
     #[test]
@@ -66,13 +80,50 @@ mod tests {
             tags.lines().collect::<BTreeSet<_>>(),
             BTreeSet::from(["custom", "latest", "nightly"])
         );
-        let index = read_json(&env_file("IMAGE").join("index.json")).expect("image index");
-        let digest = index["manifests"][0]["digest"].as_str().expect("digest");
         for tag in tags.lines() {
             assert_eq!(
                 crane(&["digest", &format!("{repository}:{tag}")]).trim(),
-                digest
+                image_digest()
             );
         }
+    }
+
+    #[test]
+    fn push_reads_the_repository_from_a_file_with_windows_line_endings() {
+        let registry = Registry::start();
+        let proxy = format!("http://{}", registry.host);
+
+        let pushed = run(
+            &env_file("PUSH_REPOSITORY_FILE"),
+            &["--tag", "custom"],
+            &[("HTTP_PROXY", &proxy), ("HTTPS_PROXY", &proxy)],
+        )
+        .expect("oci_push");
+        assert_success(&pushed);
+
+        let image = format!("{}/repository-file:custom", registry.host);
+        assert_eq!(crane(&["digest", &image]).trim(), image_digest());
+    }
+
+    #[test]
+    fn push_with_the_index_flag_tags_the_index_of_the_layout() {
+        let registry = Registry::start();
+        let repository = format!("{}/image", registry.host);
+
+        let pushed = run(
+            &env_file("PUSH"),
+            &["--repository", &repository, "--tag", "custom", "--index"],
+            &[],
+        )
+        .expect("oci_push");
+
+        let digest = sha256_file(&env_file("IMAGE").join("index.json")).expect("digest");
+        let tagged = format!("GET /v2/image/manifests/sha256:{digest}");
+        let requests = registry.requests();
+        assert!(
+            requests.iter().any(|request| request.contains(&tagged)),
+            "no {tagged} in {requests:#?}\n{}",
+            pushed.combined()
+        );
     }
 }

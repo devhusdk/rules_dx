@@ -1,5 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_TOOLS")
 
@@ -72,6 +73,19 @@ rust_binary(
         "//cli/error:dx_error",
         "@dx_crates//clap",
     ],
+)
+
+binary_exit_test(
+    name = "depcheck_exit_test",
+    args = [
+        "consistency",
+        "--ecosystem=rust",
+        "--manifest=absent/Cargo.toml",
+        "--lock=absent/Cargo.lock",
+    ],
+    binary = ":depcheck",
+    exit_code = 2,
+    output = "manifest missing: absent/Cargo.toml",
 )
 
 rust_test(

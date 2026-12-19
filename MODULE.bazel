@@ -2228,6 +2228,7 @@ single_version_override(
         "//patches/rules_dart:launcher_config_output_group.patch",
         "//patches/rules_dart:summary_analyzer_json.patch",
         "//patches/rules_dart:vm_service_snapshot.patch",
+        "//patches/rules_dart:fetch_library_dependencies_in_parallel.patch",
     ],
     version = "0.12.0",
 )
@@ -2245,6 +2246,7 @@ single_version_override(
         "//patches/rules_flutter:lock_extension.patch",
         "//patches/rules_flutter:registered_toolchains_lazy.patch",
         "//patches/rules_flutter:local_machine_toolchain.patch",
+        "//patches/rules_flutter:fetch_library_dependencies_in_parallel.patch",
     ],
     version = "0.4.0",
 )

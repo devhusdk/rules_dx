@@ -1,6 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//android:__subpackages__"])
 
@@ -37,6 +38,13 @@ rust_binary(
     crate_root = "src/bin_android_ops.rs",
     visibility = ["//visibility:public"],
     deps = [":ops"],
+)
+
+subcommand_test(
+    name = "android_ops_subcommand_test",
+    binary = ":android_ops",
+    stderr = "usage: android_ops",
+    subcommand = "android_ops",
 )
 
 real_source_target(

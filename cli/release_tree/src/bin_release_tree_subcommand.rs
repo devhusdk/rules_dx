@@ -5,7 +5,6 @@ use std::process::ExitCode;
 const SUBCOMMAND: &str = "release_tree";
 const EXIT_USAGE: u8 = 2;
 
-// LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() -> ExitCode {
     let mut args = env::args_os().skip(1);
     if args.next().is_none_or(|arg| arg != SUBCOMMAND) {
@@ -18,4 +17,3 @@ fn main() -> ExitCode {
     let rest: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
     ExitCode::from(u8::try_from(release_tree::run_process(&rest)).unwrap_or(1))
 }
-// LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

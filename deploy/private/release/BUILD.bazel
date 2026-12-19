@@ -6,6 +6,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 load(":bcr.bzl", "bcr_check")
 load(":bcr_tests.bzl", "bcr_unit_tests")
 load(":inventory_tests.bzl", "inventory_file_tests", "inventory_runtime_file_tests", "inventory_unit_tests")
@@ -164,6 +165,13 @@ rust_binary(
     crate_root = "src/bin_release_tool_subcommand.rs",
     visibility = ["//visibility:public"],
     deps = [":dx_release_tools"],
+)
+
+subcommand_test(
+    name = "release_tool_subcommand_test",
+    binary = ":release_tool_subcommand",
+    stderr = "usage: release_tool",
+    subcommand = "release_tool",
 )
 
 rust_test(

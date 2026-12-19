@@ -1,6 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -26,6 +27,16 @@ rust_binary(
     crate_root = "src/bin_release_tree_subcommand.rs",
     visibility = ["//visibility:public"],
     deps = [":release_tree"],
+)
+
+subcommand_test(
+    name = "release_tree_subcommand_test",
+    args = [
+        ".",
+        "--dx-unknown-flag",
+    ],
+    binary = ":release_tree_subcommand",
+    subcommand = "release_tree",
 )
 
 rust_test(

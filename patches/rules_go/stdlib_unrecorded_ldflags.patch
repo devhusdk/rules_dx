@@ -38,13 +38,18 @@ Upstream: none (not reported yet: the cgo packages of the standard library recor
  	if runtime.GOOS == "windows" {
  		cmd := exec.Command(newArgs[0], newArgs[1:]...)
  		cmd.Stdout = os.Stdout
-@@ -42,3 +58,29 @@
+@@ -42,3 +58,40 @@
  		return syscall.Exec(newArgs[0], newArgs, os.Environ())
  	}
  }
 +
 +// dropLdflags removes the flags in unrecorded, which are next to each other,
 +// from the quoted flags that the go command passes to cgo.
++//
++// The go command then searches for all the flags it passed in the ones that cgo
++// recorded. Before Go 1.26.11 and 1.27.4 that search runs past the end, and
++// panics, if the last recorded flags are the first of those it passed. All flags
++// are kept then.
 +func dropLdflags(ldflags string, unrecorded []string) string {
 +	var quoted, flags []string
 +	for rest := strings.TrimSpace(ldflags); rest != ""; rest = strings.TrimSpace(rest) {
@@ -63,7 +68,13 @@ Upstream: none (not reported yet: the cgo packages of the standard library recor
 +	for start := 0; start+len(unrecorded) <= len(flags); start++ {
 +		end := start + len(unrecorded)
 +		if strings.Join(flags[start:end], "\n") == strings.Join(unrecorded, "\n") {
-+			return strings.Join(append(quoted[:start], quoted[end:]...), " ")
++			kept := append(quoted[:start:start], quoted[end:]...)
++			for i := range kept {
++				if strings.HasPrefix(strings.Join(quoted, " "), strings.Join(kept[i:], " ")) {
++					return ldflags
++				}
++			}
++			return strings.Join(kept, " ")
 +		}
 +	}
 +	return ldflags

@@ -3,20 +3,20 @@ diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
 index f147f9e..b40b01d 100644
 --- a/rust/private/toolchain.bzl
 +++ b/rust/private/toolchain.bzl
-@@ -559,7 +559,11 @@ def _rust_toolchain_impl(ctx):
+@@ -559,7 +559,12 @@ def _rust_toolchain_impl(ctx):
  
      # Windows GNU rlibs can require dlltool for raw-dylib imports.
      support_files = depset([ctx.file.dlltool] if ctx.file.dlltool else [], transitive = [sysroot.extra_files])
--    compile_files = depset(transitive = [sysroot.tree_files, support_files])
 +    linker = sysroot.linker
 +    linker_wrapper = ctx.attr._linker_wrapper[DefaultInfo].files.to_list()
 +    if linker_wrapper:
 +        linker = linker_wrapper[0]
-+    compile_files = depset(linker_wrapper, transitive = [sysroot.tree_files, support_files])
++        support_files = depset(linker_wrapper, transitive = [support_files])
+     compile_files = depset(transitive = [sysroot.tree_files, support_files])
      clippy_runfiles = _default_runfiles_files(ctx.attr.clippy_driver)
      cargo_clippy_runfiles = _default_runfiles_files(ctx.attr.cargo_clippy)
      rustdoc_runfiles = _default_runfiles_files(ctx.attr.rust_doc)
-@@ -605,7 +609,7 @@ def _rust_toolchain_impl(ctx):
+@@ -605,7 +610,7 @@ def _rust_toolchain_impl(ctx):
          libstd_dylib_and_global_allocator_ccinfo = make_local_ccinfo(ctx.attr.global_allocator_library[CcInfo], "std", True),
          libtest_dylib_and_global_allocator_ccinfo = make_local_ccinfo(ctx.attr.global_allocator_library[CcInfo], "test", True),
          make_libstd_and_allocator_ccinfo = make_ccinfo,
@@ -25,7 +25,7 @@ index f147f9e..b40b01d 100644
          linker_preference = linker_preference,
          linker_type = ctx.attr.linker_type or None,
          coverage_supported = bool(ctx.file.llvm_cov) and ctx.attr.rust_std[rust_common.stdlib_info].has_profiler_builtins,
-@@ -969,6 +973,10 @@ rust_toolchain = rule(
+@@ -969,6 +974,10 @@ rust_toolchain = rule(
          "_linker_preference": attr.label(
              default = Label("//rust/settings:toolchain_linker_preference"),
          ),

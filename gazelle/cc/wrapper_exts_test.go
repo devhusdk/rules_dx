@@ -3,14 +3,15 @@ package cc
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
+
+	bzl "github.com/bazelbuild/buildtools/build"
 )
 
-func readList(t *testing.T, envVar, name string) []string {
+func bzlValue(t *testing.T, envVar, name string) bzl.Expr {
 	t.Helper()
 	rel := os.Getenv(envVar)
 	if rel == "" {
@@ -27,24 +28,51 @@ func readList(t *testing.T, envVar, name string) []string {
 	if err != nil {
 		t.Fatalf("read %s: %v", rel, err)
 	}
-	re := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(name) + `\s*[=:]\s*\[([^\]\n]*)\],?\s*$`)
-	m := re.FindSubmatch(data)
-	if m == nil {
-		t.Fatalf("%s: no one-line list assignment for %s; update this test with the new format", rel, name)
+	file, err := bzl.ParseBzl(rel, data)
+	if err != nil {
+		t.Fatalf("parse %s: %v", rel, err)
 	}
-	var out []string
-	for _, item := range strings.Split(string(m[1]), ",") {
-		item = strings.TrimSpace(item)
-		if item == "" {
+	for _, stmt := range file.Stmt {
+		assign, ok := stmt.(*bzl.AssignExpr)
+		if !ok {
 			continue
 		}
-		if len(item) < 2 || item[0] != '"' || item[len(item)-1] != '"' {
-			t.Fatalf("%s: unexpected item %q in %s", rel, item, name)
+		if ident, ok := assign.LHS.(*bzl.Ident); ok && ident.Name == name {
+			return assign.RHS
 		}
-		out = append(out, item[1:len(item)-1])
 	}
-	if len(out) == 0 {
-		t.Fatalf("%s: %s is empty", rel, name)
+	t.Fatalf("%s assigns no %s", rel, name)
+	return nil
+}
+
+func dictValue(t *testing.T, expr bzl.Expr, key string) bzl.Expr {
+	t.Helper()
+	dict, ok := expr.(*bzl.DictExpr)
+	if !ok {
+		t.Fatalf("%s is not a dict literal", bzl.FormatString(expr))
+	}
+	for _, entry := range dict.List {
+		if name, ok := entry.Key.(*bzl.StringExpr); ok && name.Value == key {
+			return entry.Value
+		}
+	}
+	t.Fatalf("%s has no key %q", bzl.FormatString(expr), key)
+	return nil
+}
+
+func stringList(t *testing.T, expr bzl.Expr) []string {
+	t.Helper()
+	list, ok := expr.(*bzl.ListExpr)
+	if !ok {
+		t.Fatalf("%s is not a list literal", bzl.FormatString(expr))
+	}
+	out := make([]string, 0, len(list.List))
+	for _, item := range list.List {
+		value, ok := item.(*bzl.StringExpr)
+		if !ok {
+			t.Fatalf("%s is not a string literal", bzl.FormatString(item))
+		}
+		out = append(out, value.Value)
 	}
 	return out
 }
@@ -69,7 +97,8 @@ func sameSet(a, b []string) bool {
 }
 
 func TestWrapperExtsMatchGazelle(t *testing.T) {
-	linted := append(readList(t, "QUALITY_SOURCES_BZL", `"c"`), readList(t, "QUALITY_SOURCES_BZL", `"cpp"`)...)
+	classes := bzlValue(t, "QUALITY_SOURCES_BZL", "UPSTREAM_CC_CLASS_EXTENSIONS")
+	linted := append(stringList(t, dictValue(t, classes, "c")), stringList(t, dictValue(t, classes, "cpp"))...)
 	for _, list := range [][]string{SupportedSrcExts, SupportedHdrExts} {
 		for _, ext := range list {
 			if !slices.Contains(linted, strings.TrimPrefix(ext, ".")) {
@@ -78,8 +107,8 @@ func TestWrapperExtsMatchGazelle(t *testing.T) {
 		}
 	}
 
-	cudaSrcs := readList(t, "CUDA_DEFS_BZL", "_CUDA_SRCS")
-	cudaHdrs := readList(t, "CUDA_DEFS_BZL", "_CUDA_HDRS")
+	cudaSrcs := stringList(t, bzlValue(t, "CUDA_DEFS_BZL", "_CUDA_SRCS"))
+	cudaHdrs := stringList(t, bzlValue(t, "CUDA_DEFS_BZL", "_CUDA_HDRS"))
 	if !sameSet(cudaSrcs, SupportedCudaSrcExts) {
 		t.Errorf("_CUDA_SRCS %v differs from SupportedCudaSrcExts %v", cudaSrcs, SupportedCudaSrcExts)
 	}

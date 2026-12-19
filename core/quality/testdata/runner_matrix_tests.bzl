@@ -2,7 +2,6 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:canonical.bzl", "is_canonical", "strip_canonical")
-load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "on_os", "platform_constraints")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
@@ -278,7 +277,7 @@ def _runner_matrix_test_impl(ctx):
         ctx.attr.toolfile_group_srcs +
         ctx.attr.config_files +
         ctx.attr.upstream_srcs +
-        ctx.attr._runner + ctx.attr._printer + ctx.attr._harness
+        [ctx.attr._runner, ctx.attr._printer, ctx.attr._harness]
     ):
         if DefaultInfo in target:
             runfiles = runfiles.merge(target[DefaultInfo].default_runfiles)
@@ -312,7 +311,7 @@ _runner_matrix_test = rule(
         ),
         "tool_names": attr.string_list(),
         "tool_binaries": attr.label_list(
-            cfg = no_coverage_transition,
+            cfg = config.exec(exec_group = "test"),
         ),
         "path_tool_owners": attr.string_list(
             doc = "Tool whose child PATH carries each path tool.",
@@ -387,17 +386,17 @@ _runner_matrix_test = rule(
         "_runner": attr.label(
             default = "//core/quality/runner:quality_runner",
             executable = True,
-            cfg = no_coverage_transition,
+            cfg = config.exec(exec_group = "test"),
         ),
         "_printer": attr.label(
             default = "//core/quality/result:print_result",
             executable = True,
-            cfg = no_coverage_transition,
+            cfg = config.exec(exec_group = "test"),
         ),
         "_harness": attr.label(
             default = "//core/quality/runner:matrix_harness",
             executable = True,
-            cfg = no_coverage_transition,
+            cfg = config.exec(exec_group = "test"),
         ),
         "_runfiles_lib": attr.label(
             default = "@rules_shell//shell/runfiles",

@@ -7,7 +7,7 @@ use std::ffi::OsString;
 use std::path;
 use std::path::PathBuf;
 
-pub const DEFAULT_HEAP: &str = "1536m";
+pub const DEFAULT_HEAP: &str = "1g";
 
 pub const PINNED_ENV: &str = "DX_NESTED_BAZEL_PINNED";
 

@@ -1,0 +1,41 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_oci//oci:defs.bzl", "oci_load")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
+
+rust_binary(
+    name = "loader",
+    testonly = True,
+    srcs = ["loader.rs"],
+    crate_name = "loader",
+)
+
+oci_load(
+    name = "load",
+    testonly = True,
+    image = "@distroless_static_linux_amd64",
+    loader = ":loader",
+    repo_tags = [
+        "loaded:latest",
+        "loaded:nightly",
+    ],
+)
+
+rust_test(
+    name = "load_test",
+    size = "small",
+    srcs = ["load_test.rs"],
+    data = [":load"],
+    env = {"LOAD": "$(rootpath :load)"},
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+        "@dx_crates//tar",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

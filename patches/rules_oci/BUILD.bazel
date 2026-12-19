@@ -5,6 +5,7 @@ exports_files([
     "image_index_blob.patch",
     "image_layout.patch",
     "windows_exec_copy.patch",
+    "windows_load.patch",
     "windows_wrapper_args.patch",
     "windows_push.patch",
     "windows_wrappers.patch",

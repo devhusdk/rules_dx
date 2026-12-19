@@ -2747,6 +2747,7 @@ single_version_override(
         "//patches/rules_oci:windows_exec_copy.patch",
         "//patches/rules_oci:windows_wrapper_args.patch",
         "//patches/rules_oci:windows_push.patch",
+        "//patches/rules_oci:windows_load.patch",
     ],
     version = "2.3.5",
 )

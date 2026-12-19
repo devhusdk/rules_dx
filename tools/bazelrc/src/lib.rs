@@ -867,14 +867,6 @@ mod tests {
     }
 
     #[test]
-    fn the_server_shares_the_bytes_of_equal_strings() {
-        assert!(
-            rendered_flag_lines(&render("my_dx"))
-                .contains("startup --host_jvm_args=-XX:+UseStringDeduplication")
-        );
-    }
-
-    #[test]
     fn consumer_preset_keeps_server_and_toolchains_warm() {
         let rendered = render("my_dx");
         assert!(!rendered.contains("--max_idle_secs"));

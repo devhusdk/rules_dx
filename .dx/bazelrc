@@ -241,6 +241,9 @@ startup --host_jvm_args=-XX:MinHeapFreeRatio=10
 # Return freed native memory of the Bazel server to the system every 10 seconds.
 startup --host_jvm_args=-XX:TrimNativeHeapInterval=10000
 
+# Keep one copy of equal strings, such as labels and paths, in the Bazel server heap.
+startup --host_jvm_args=-XX:+UseStringDeduplication
+
 # Cap the Bazel server heap at half of host memory.
 startup --host_jvm_args=-XX:MaxRAMPercentage=50
 

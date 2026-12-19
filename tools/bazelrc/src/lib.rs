@@ -268,7 +268,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 27] = [
+const RESOURCE_FLAGS: [Flag; 28] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -280,6 +280,10 @@ const RESOURCE_FLAGS: [Flag; 27] = [
     (
         "startup --host_jvm_args=-XX:TrimNativeHeapInterval=10000",
         "Return freed native memory of the Bazel server to the system every 10 seconds.",
+    ),
+    (
+        "startup --host_jvm_args=-XX:+UseStringDeduplication",
+        "Keep one copy of equal strings, such as labels and paths, in the Bazel server heap.",
     ),
     (
         "startup --host_jvm_args=-XX:MaxRAMPercentage=50",
@@ -859,6 +863,14 @@ mod tests {
         assert!(
             rendered_flag_lines(&render("my_dx"))
                 .contains("startup --host_jvm_args=-XX:TrimNativeHeapInterval=10000")
+        );
+    }
+
+    #[test]
+    fn the_server_shares_the_bytes_of_equal_strings() {
+        assert!(
+            rendered_flag_lines(&render("my_dx"))
+                .contains("startup --host_jvm_args=-XX:+UseStringDeduplication")
         );
     }
 

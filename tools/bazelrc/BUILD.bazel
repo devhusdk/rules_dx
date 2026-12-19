@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -113,6 +114,21 @@ nested_bazel_test(
     ],
 )
 
+nested_bazel_test(
+    name = "windows_symlinks_test",
+    srcs = ["windows_symlinks_test.rs"],
+    crate_name = "windows_symlinks_test",
+    crate_root = "windows_symlinks_test.rs",
+    data = ["//:module_srcs"],
+    target_compatible_with = only_on(["@platforms//os:windows"]),
+    deps = [
+        ":dx_preset",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested",
+    ],
+)
+
 exports_files(
     [
         "Cargo.toml",
@@ -129,6 +145,7 @@ test_suite(
         ":dx_preset_test",
         ":host_platform_config_test",
         ":remote_cache_rc_test",
+        ":windows_symlinks_test",
     ],
 )
 

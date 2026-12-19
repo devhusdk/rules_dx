@@ -30,7 +30,6 @@ common --registry=https://bcr.bazel.build
 common --downloader_config=tools/workspace/downloader.cfg
 
 startup:windows --output_user_root=C:/bz
-startup:windows --windows_enable_symlinks
 
 build:windows --@rules_rust//rust/settings:extra_rustc_flag=-Ctarget-feature=+crt-static
 build:windows --@rules_rust//rust/settings:extra_exec_rustc_flag=-Ctarget-feature=+crt-static

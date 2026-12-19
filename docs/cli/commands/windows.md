@@ -57,18 +57,39 @@ needs network access to `github.com` the first time. For proxy and custom CA set
 
 ## Symlinks
 
-You don't need the right to create symlinks. The consumer preset sets
-`build:windows --enable_runfiles`, which gives each program a runfiles tree, a directory with the
-files it needs at run time. Without symlinks, Bazel copies those files into the tree.
+You don't need the right to create symlinks: no Developer Mode and no administrator
+rights. The consumer preset sets two flags:
 
-Symlinks save the disk space and time of the copies. To use them, turn on Developer Mode in
-Settings, under System, then For developers. Or grant the "Create symbolic links" right to your
-user in Local Security Policy, under User Rights Assignment. Sign out and in again afterwards.
+- `build:windows --enable_runfiles` gives each program a runfiles tree, a directory with the
+  files it needs at run time.
+- `startup:windows --nowindows_enable_symlinks` makes Bazel copy files instead of linking
+  them.
 
-Then add this to `.bazelrc` or `user.bazelrc`:
+Symlinks save the disk space and time of the copies. To turn them on:
+
+1. Turn on Developer Mode in Settings, under System, then For developers. Or grant your user
+   the "Create symbolic links" right in Local Security Policy, under User Rights Assignment,
+   then sign out and in again.
+2. Add this line to `user.bazelrc` for yourself, or to `.bazelrc` below the `.dx/bazelrc`
+   import for your whole team:
+
+   ```text
+   startup:windows --windows_enable_symlinks
+   ```
+
+`bazel` and `dx` both read it. Keep the `:windows` part: the preset wins over a plain
+`startup` line. The Bazel server restarts on the next command. You can change the line at any
+time, and you need not clean anything. Files that are already built stay copies or links until
+Bazel builds them again.
+
+Without the right, a build with symlinks on fails with `failed to create symbolic
+link`. Do step 1, or remove the line.
+
+If your team's `.bazelrc` turns symlinks on and you can't use them, add this to
+`user.bazelrc`:
 
 ```text
-startup:windows --windows_enable_symlinks
+startup:windows --nowindows_enable_symlinks
 ```
 
 ## Linker

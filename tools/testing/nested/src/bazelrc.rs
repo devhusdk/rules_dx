@@ -97,10 +97,10 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
     )]);
     text.push_str("common --repo_env=BAZEL_HTTP_RULES_URLS_AS_DEFAULT_CANONICAL_ID=0\n");
     text.push_str("build --spawn_strategy=local\n");
-    if config.windows_symlinks == Some(WindowsSymlinks::Off) {
+    if config.windows_symlinks == Some(WindowsSymlinks::On) {
         text.extend([format!(
             "build --test_env={WINDOWS_SYMLINKS_ENV}={}\n",
-            WindowsSymlinks::Off.name()
+            WindowsSymlinks::On.name()
         )]);
     }
     text

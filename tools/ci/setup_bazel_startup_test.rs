@@ -41,7 +41,7 @@ mod tests {
             d_drive: true,
             own_profile: true,
             symlinks: "on",
-            symlinks_rc: &["startup:windows --windows_enable_symlinks"],
+            symlinks_rc: SYMLINKS_ON,
             user_root: Some("startup:windows --output_user_root=D:/bz"),
         },
         Host {
@@ -50,7 +50,7 @@ mod tests {
             d_drive: true,
             own_profile: true,
             symlinks: "off",
-            symlinks_rc: SYMLINKS_OFF,
+            symlinks_rc: &["startup:windows --nowindows_enable_symlinks"],
             user_root: Some("startup:windows --output_user_root=D:/bz"),
         },
         Host {
@@ -59,7 +59,7 @@ mod tests {
             d_drive: false,
             own_profile: false,
             symlinks: "on",
-            symlinks_rc: &["startup:windows --windows_enable_symlinks"],
+            symlinks_rc: SYMLINKS_ON,
             user_root: Some("startup:windows --output_user_root=C:/bz"),
         },
     ];
@@ -67,9 +67,9 @@ mod tests {
     const ROOT_RC_STEP: &str = "Point Bazel at a repository cache and the shared nested cache root";
     const SETUP_BAZEL_RC: &str = "startup --output_base=/home/runner/.bazel\ncommon --color=yes";
 
-    const SYMLINKS_OFF: &[&str] = &[
-        "startup:windows --nowindows_enable_symlinks",
-        "build --test_env=DX_WINDOWS_SYMLINKS=off",
+    const SYMLINKS_ON: &[&str] = &[
+        "startup:windows --windows_enable_symlinks",
+        "build --test_env=DX_WINDOWS_SYMLINKS=on",
     ];
 
     struct Host {

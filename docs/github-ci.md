@@ -98,6 +98,16 @@ The other jobs:
 
 Every check runs on every call. A skipped required job fails `dx-ci`. To turn a tool off, set it under `[families.<id>]` in `dx.toml` (see [Choose tools](cli/commands/quality.md#choose-tools)). CI and local runs then agree.
 
+### Windows symlinks
+
+Windows jobs read the same Bazel settings as your own machine, so they run with symlinks off. To run them with symlinks on, add this line to `.bazelrc`, below the `.dx/bazelrc` import:
+
+```text
+startup:windows --windows_enable_symlinks
+```
+
+It also turns symlinks on for everyone who builds the repository on Windows. See [Symlinks](cli/commands/windows.md#symlinks).
+
 ### Queues
 
 A newer run of a pull request cancels the older run. A push to the default branch queues each job on its own host: a `checks (<platform>)` or `security-audit (<platform>)` job waits for the running job of the same host, and only the newest waiting job starts. A fast host then checks the newest commit and fills the remote cache without waiting for the slower hosts. `fuzz`, `bench` and `deploy dry run` queue the same way. A job that a newer push supersedes before it starts ends cancelled, and `dx-ci` notes the host as superseded and passes. A failed, skipped or timed out job still fails `dx-ci`. To tell a superseded job from a timeout, `dx-ci` reads the jobs of the run, so the caller grants `actions: read`. Every other event queues whole runs by ref, and only the newest waiting run starts.

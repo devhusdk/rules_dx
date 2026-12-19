@@ -33,8 +33,8 @@ pub enum WindowsSymlinks {
 impl WindowsSymlinks {
     pub(crate) fn declared(value: Option<&str>) -> Result<Self, String> {
         match value {
-            None | Some("on") => Ok(Self::On),
-            Some("off") => Ok(Self::Off),
+            None | Some("off") => Ok(Self::Off),
+            Some("on") => Ok(Self::On),
             Some(other) => Err(format!(
                 "{WINDOWS_SYMLINKS_ENV} must be on or off, got {other:?}"
             )),

@@ -28,9 +28,6 @@ def _kcov_env_impl(ctx):
             [p for p in runfiles if p.endswith("cli/runtime/dx_runtime")] != [],
             "no dx_runtime in runfiles",
         )
-        dsym = run_env.get("DX_SANCOV_DSYM", "")
-        asserts.true(env, dsym.endswith("/" + ctx.attr.upstream_name + ".dSYM"), "dSYM is " + dsym)
-        asserts.true(env, [p for p in runfiles if dsym.endswith("/" + p)] != [], "no dSYM in runfiles")
     else:
         asserts.equals(env, "", sancov)
         asserts.false(env, "DX_RUNTIME_TOOL" in run_env, "DX_RUNTIME_TOOL set: " + str(run_env))

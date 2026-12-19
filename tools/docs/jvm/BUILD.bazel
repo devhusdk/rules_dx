@@ -47,7 +47,6 @@ rust_test(
         "DX_SHAPES_SHARD": "$(rootpath //tools/docs/jvm/fixture:shapes_docs)",
         "DX_SHAPE_JAVA": "$(rootpath //tools/docs/jvm/fixture:java/dx/fixture/shapes/Shape.java)",
     },
-    tags = ["no-coverage"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/ir/ir:documentation_ir",
@@ -109,7 +108,6 @@ rust_test(
         "DX_SHAPE_KT": "$(rootpath //tools/docs/jvm/fixture:kotlin/dx/fixture/shapes/Shape.kt)",
     },
     shard_count = 4,
-    tags = ["no-coverage"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/ir/ir:documentation_ir",
@@ -144,7 +142,6 @@ rust_test(
         "DX_SHAPES_SHARD": "$(rootpath //tools/docs/jvm/fixture:scala_shapes_docs)",
         "DX_SHAPE_SCALA": "$(rootpath //tools/docs/jvm/fixture:scala/dx/fixture/shapes/Shape.scala)",
     },
-    tags = ["no-coverage"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/ir/ir:documentation_ir",

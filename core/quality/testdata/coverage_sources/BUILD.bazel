@@ -5,6 +5,7 @@ load("//core:platform_key.bzl", "on_aarch64")
 load("//core/quality:coverage_sources_tests.bzl", "coverage_fixture")
 load("//d:defs.bzl", "d_test")
 load("//elixir:defs.bzl", "elixir_app", "elixir_test")
+load("//erlang:defs.bzl", "erlang_app", "erlang_bytecode")
 load("//fortran:defs.bzl", "fortran_library", "fortran_test")
 load("//haskell:defs.bzl", "haskell_test")
 load("//perl:defs.bzl", "perl_test")
@@ -141,6 +142,19 @@ elixir_test(
     name = "elixir_probe_test",
     srcs = ["elixir_probe_test.exs"],
     deps = [":elixir_probe"],
+)
+
+erlang_app(
+    name = "erlang_probe",
+    srcs = ["erlang_probe.erl"],
+    app_name = "erlang_probe",
+    app_version = "1.0.0",
+)
+
+erlang_bytecode(
+    name = "erlang_beam_probe",
+    srcs = ["erlang_beam_probe.erl"],
+    outs = ["erlang_beam_probe.beam"],
 )
 
 dx_rust_test(

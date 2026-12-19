@@ -3,6 +3,7 @@
 use serde as _;
 use std::env;
 use std::fs;
+use std::io::Write as _;
 use std::process::{Command, ExitCode};
 
 use dx_process_core::capture;
@@ -28,13 +29,15 @@ fn run(args: &[String]) -> Result<(), Error> {
         .iter()
         .map(|compiler| probe(compiler))
         .collect::<Result<Vec<CompilerBanner>, Error>>()?;
-    let text = serde_json::to_string(&banners).map_err(|err| Error::UnserializableDatabase {
-        reason: err.to_string(),
-    })?;
-    fs::write(output, format!("{text}\n")).map_err(|err| Error::UnwritableOutput {
-        path: output.clone(),
-        reason: err.to_string(),
-    })
+    fs::File::create(output)
+        .and_then(|mut file| {
+            serde_json::to_writer(&mut file, &banners)?;
+            writeln!(file)
+        })
+        .map_err(|err| Error::UnwritableOutput {
+            path: output.clone(),
+            reason: err.to_string(),
+        })
 }
 
 fn probe(compiler: &str) -> Result<CompilerBanner, Error> {

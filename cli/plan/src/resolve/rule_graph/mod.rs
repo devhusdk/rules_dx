@@ -32,9 +32,10 @@ const MAIN_EXPRESSION: &str = "kind('rule', //...)";
 
 const MAIN_ROOT_EXPRESSION: &str = "kind('rule', //... + @dx_prebuilt//...)";
 
-pub const QUERY_FLAGS: [&str; 9] = [
+pub const QUERY_FLAGS: [&str; 10] = [
     "--keep_going",
     "--repository_disable_download",
+    "--experimental_repository_disable_download_cache_hits",
     "--output=streamed_jsonproto",
     "--proto:output_rule_attrs=size,tags,upstream,$default_tsconfig,$driver,$erlang_driver,$error_prone_config,$lua_filter,$perl_driver,$php_driver,$pwsh_script,$ruby_driver,$selene_std,$taplo_lint_schema,$warts,$warts_scala2,$warts_scala3",
     "--noproto:default_values",
@@ -121,6 +122,18 @@ pub(crate) fn is_graph_query(argv: &[String]) -> bool {
 pub(crate) fn is_main_graph_query(argv: &[String]) -> bool {
     graph_expression(argv)
         .is_some_and(|last| [MAIN_EXPRESSION, MAIN_ROOT_EXPRESSION].contains(&last))
+}
+
+pub(crate) fn main_packages_argv(argv: &[String]) -> Option<Vec<String>> {
+    let (last, flags) = argv.split_last()?;
+    let main = if last == ROOT_EXPRESSION {
+        MAIN_ROOT_EXPRESSION
+    } else {
+        MAIN_EXPRESSION
+    };
+    let mut packages = flags.to_vec();
+    packages.push(main.to_owned());
+    Some(packages)
 }
 
 pub(crate) fn loads_query(deps: &str) -> String {

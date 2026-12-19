@@ -250,8 +250,11 @@ mod tests {
         dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         let argv = super::super::rule_graph::query_argv(root, &[]);
         let fake = FakeQuery::new(vec![
+            FakeQuery::ok(""),
             FakeQuery::ok("one\n"),
+            FakeQuery::ok(""),
             FakeQuery::ok("two\n"),
+            FakeQuery::ok(""),
             FakeQuery::ok("three\n"),
         ]);
         let run = |options: &[&str]| {
@@ -276,6 +279,9 @@ mod tests {
             [
                 strings(&["--package_path=a"]),
                 strings(&["--package_path=a"]),
+                strings(&["--package_path=a"]),
+                strings(&["--package_path=a"]),
+                strings(&["--package_path=b"]),
                 strings(&["--package_path=b"]),
             ]
         );

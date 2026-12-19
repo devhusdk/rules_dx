@@ -105,6 +105,7 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
         download_disabled("@x//:lib", "+ext+x")
     );
     let fake = FakeQuery::new(vec![
+        FakeQuery::ok(""),
         partial(&listed, &stderr),
         FakeQuery::ok(&format!("{definition}\n{sibling}\n")),
         FakeQuery::ok(r#"{"x": "+ext+x", "y": "y+", "m": "m+"}"#),
@@ -119,22 +120,26 @@ fn an_unfetched_repo_links_its_users_to_the_labels_its_definition_names() {
     let query = LazyGraphQuery::new(&fake);
     let graph = RuleGraph::load(root, &query, &[]).expect("partial graph loads");
     let expressions = fake.expressions();
-    assert_eq!(expressions.len(), 7, "{expressions:?}");
-    assert_eq!(expressions[2], "");
-    let fetch = &fake.calls()[3].0;
+    assert_eq!(expressions.len(), 8, "{expressions:?}");
+    assert_eq!(expressions[3], "");
+    let fetch = &fake.calls()[4].0;
     assert!(fetch.contains(&"fetch".to_owned()), "{fetch:?}");
     assert!(!fetch.contains(&"--repository_disable_download".to_owned()));
-    assert_eq!(expressions[4], full("set(\"@m//:lib\" \"@x//:lib\")"));
+    assert_eq!(expressions[5], full("set(\"@m//:lib\" \"@x//:lib\")"));
     assert_eq!(
-        expressions[5],
+        expressions[6],
         full("set(\"@@+ext+sib//:s\" \"@@y+//:dep\" \"@y//:dep\")")
     );
-    assert!(
-        fake.calls()[5]
-            .0
-            .contains(&"--repository_disable_download".to_owned())
-    );
-    assert_eq!(expressions[6], "m+");
+    for closure in [1, 5, 6] {
+        let argv = &fake.calls()[closure].0;
+        for flag in [
+            "--repository_disable_download",
+            "--experimental_repository_disable_download_cache_hits",
+        ] {
+            assert!(argv.contains(&flag.to_owned()), "{flag}: {argv:?}");
+        }
+    }
+    assert_eq!(expressions[7], "m+");
     graph.require_loaded(["//other:b"]).expect("loaded");
     let seeds = |label: &str| graph.reached_rules(&[label.to_owned()]);
     assert!(seeds("//other:b").contains(&"//pkg:a".to_owned()));
@@ -201,6 +206,7 @@ fn a_package_whose_loads_cannot_be_downloaded_is_fetched_for_the_host() {
         root.display()
     );
     let fake = FakeQuery::new(vec![
+        FakeQuery::ok(""),
         partial(&lines(&[("//pkg:a", &["//pkg:a.py"])]), &stderr),
         FakeQuery::ok(&format!(
             "{}\n",
@@ -214,10 +220,10 @@ fn a_package_whose_loads_cannot_be_downloaded_is_fetched_for_the_host() {
     let graph = RuleGraph::load(root, &query, &[]).expect("graph loads");
     let calls = fake.calls();
     assert!(
-        calls[3].0.contains(&"fetch".to_owned()),
+        calls[4].0.contains(&"fetch".to_owned()),
         "a package that failed to load is fetched with no user record: {calls:?}"
     );
-    assert_eq!(fake.expressions()[4], full("set(\"//other:all\")"));
+    assert_eq!(fake.expressions()[5], full("set(\"//other:all\")"));
     graph.require_loaded(["//other:b"]).expect("loaded");
     assert!(
         graph
@@ -247,7 +253,7 @@ fn the_main_mapping_call_also_maps_the_module_repos_the_completion_misses() {
              ERROR: {0}/pkg/BUILD.bazel:2:1: no such package '@@m+//': download is disabled\n",
             root.display()
         );
-        let mut outputs = vec![partial(&listed, &stderr)];
+        let mut outputs = vec![FakeQuery::ok(""), partial(&listed, &stderr)];
         if batched {
             outputs.extend([
                 FakeQuery::ok(&format!("{definition}\n{module}\n")),
@@ -325,6 +331,7 @@ fn after_the_host_fetch_only_what_the_first_query_missed_is_queried_again() {
         ("@@y+//:tool", &[][..]),
     ];
     let fake = FakeQuery::new(vec![
+        FakeQuery::ok(""),
         partial(&lines(&first), &stderr),
         FakeQuery::ok(&format!(
             "{}\n",
@@ -338,7 +345,7 @@ fn after_the_host_fetch_only_what_the_first_query_missed_is_queried_again() {
     let graph = RuleGraph::load(root, &query, &[]).expect("graph loads");
     let expressions = fake.expressions();
     assert!(
-        !expressions[1..].contains(&expressions[0]),
+        !expressions[2..].contains(&expressions[1]),
         "{expressions:?}"
     );
     assert_eq!(
@@ -373,6 +380,7 @@ fn the_host_fetch_carries_the_run_build_options_and_the_query_options() {
     let used = lines(&[("//pkg:a", &["@x//:lib", "//pkg:a.py"])]);
     let definition = serde_json::json!({"canonicalName": "+ext+x"});
     let fake = FakeQuery::new(vec![
+        FakeQuery::ok(""),
         partial(&used, &stderr),
         FakeQuery::ok(&format!("{definition}\n")),
         FakeQuery::ok(r#"{"x": "+ext+x"}"#),
@@ -393,7 +401,7 @@ fn the_host_fetch_carries_the_run_build_options_and_the_query_options() {
         let at = argv.iter().position(|arg| arg == verb).expect("the verb");
         (argv[..at].to_vec(), argv[at + 1..].to_vec())
     };
-    let (query_head, query_options) = split(&calls[0], "query");
+    let (query_head, query_options) = split(&calls[1], "query");
     let fetch = calls
         .iter()
         .find(|argv| argv.contains(&"fetch".to_owned()))
@@ -453,12 +461,10 @@ fn every_main_graph_query_asks_bazel_and_may_fetch() {
 }
 
 #[test]
-fn every_full_graph_query_asks_bazel_again() {
+fn every_full_graph_query_loads_the_main_packages_and_asks_bazel_again() {
     let scratch = workspace();
-    let fake = FakeQuery::new(vec![
-        FakeQuery::ok(&base_graph()),
-        FakeQuery::ok(&base_graph()),
-    ]);
+    let outputs = || [FakeQuery::ok(""), FakeQuery::ok(&base_graph())];
+    let fake = FakeQuery::new([outputs(), outputs()].into_iter().flatten().collect());
     for _ in 0..2 {
         drop(
             LazyGraphQuery::new(&fake)
@@ -466,5 +472,14 @@ fn every_full_graph_query_asks_bazel_again() {
                 .unwrap(),
         );
     }
-    assert_eq!(fake.expressions(), [full("//..."), full("//...")]);
+    let main = "kind('rule', //...)".to_owned();
+    assert_eq!(
+        fake.expressions(),
+        [main.clone(), full("//..."), main, full("//...")]
+    );
+    for (argv, _) in fake.calls().iter().step_by(2) {
+        for flag in ["--repository_disable_download", "--noremote_accept_cached"] {
+            assert!(!argv.contains(&flag.to_owned()), "{flag}: {argv:?}");
+        }
+    }
 }

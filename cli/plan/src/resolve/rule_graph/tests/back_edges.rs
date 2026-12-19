@@ -22,28 +22,31 @@ fn generating(name: &str, inputs: &[&str], output: &str) -> String {
 }
 
 fn answers() -> FakeQuery {
-    FakeQuery::new(vec![FakeQuery::graph(&[
-        graph_rule_of_kind("//cli/cli:dx", "rust_binary", &["//cli/cli:main.rs"], &[]),
-        graph_rule_of_kind(
-            "//cli/launcher:exec_launcher",
-            "rust_binary",
-            &["//cli/launcher:main.rs"],
-            &[],
-        ),
-        graph_rule_of_kind("//entry:consumer_test", "sh_test", &[PROBE], &[]),
-        graph_rule_of_kind("//qt/tests:moc_test", "sh_test", &[QT_MOC], &[]),
-        graph_rule_of_kind("//entry:completion_test", "sh_test", &[COMPLETION], &[]),
-        graph_rule_of_kind("//other:tool_test", "sh_test", &["@rules_x//:tool"], &[]),
-        graph_rule_of_kind(PROBE, "sh_binary", &["//cli/cli:dx"], &[]),
-        graph_rule_of_kind(QT_MOC, "alias", &[QTBASE_MOC], &[]),
-        graph_rule_of_kind(QTBASE_MOC, "qt_tool", &[LAUNCHER, "@@rules_x+//:lib"], &[]),
-        graph_rule_of_kind(LAUNCHER, "alias", &["//cli/launcher:exec_launcher"], &[]),
-        generating(
-            "@dx_consumer_completion//:probe",
-            &["//cli/cli:dx"],
-            COMPLETION,
-        ),
-    ])])
+    FakeQuery::new(vec![
+        FakeQuery::ok(""),
+        FakeQuery::graph(&[
+            graph_rule_of_kind("//cli/cli:dx", "rust_binary", &["//cli/cli:main.rs"], &[]),
+            graph_rule_of_kind(
+                "//cli/launcher:exec_launcher",
+                "rust_binary",
+                &["//cli/launcher:main.rs"],
+                &[],
+            ),
+            graph_rule_of_kind("//entry:consumer_test", "sh_test", &[PROBE], &[]),
+            graph_rule_of_kind("//qt/tests:moc_test", "sh_test", &[QT_MOC], &[]),
+            graph_rule_of_kind("//entry:completion_test", "sh_test", &[COMPLETION], &[]),
+            graph_rule_of_kind("//other:tool_test", "sh_test", &["@rules_x//:tool"], &[]),
+            graph_rule_of_kind(PROBE, "sh_binary", &["//cli/cli:dx"], &[]),
+            graph_rule_of_kind(QT_MOC, "alias", &[QTBASE_MOC], &[]),
+            graph_rule_of_kind(QTBASE_MOC, "qt_tool", &[LAUNCHER, "@@rules_x+//:lib"], &[]),
+            graph_rule_of_kind(LAUNCHER, "alias", &["//cli/launcher:exec_launcher"], &[]),
+            generating(
+                "@dx_consumer_completion//:probe",
+                &["//cli/cli:dx"],
+                COMPLETION,
+            ),
+        ]),
+    ])
 }
 
 #[test]
@@ -63,8 +66,11 @@ fn a_main_test_behind_an_external_repo_that_depends_back_on_a_changed_main_targe
     );
     assert_eq!(
         fake.expressions(),
-        ["let graph = deps(//...) in kind('rule', $graph) + buildfiles($graph)"],
-        "one query returns the main rules and their external closure"
+        [
+            "kind('rule', //...)",
+            "let graph = deps(//...) in kind('rule', $graph) + buildfiles($graph)"
+        ],
+        "after the main packages load, one query returns the main rules and their external closure"
     );
 }
 
@@ -75,27 +81,30 @@ const TSC_BIN: &str = "@@aspect_rules_js++npm+npm_typescript//:tsc_bin";
 const TEMPLATE: &str = "@@aspect_rules_js+//js/private:js_binary.cjs.tpl";
 
 fn chain() -> FakeQuery {
-    FakeQuery::new(vec![FakeQuery::graph(&[
-        graph_rule_of_kind("//web:typecheck_test", "ts_test", &[TSC], &[]),
-        graph_rule_of_kind("//web:unit_test", "sh_test", &["//web:unit.sh"], &[]),
-        graph_rule_of_kind(
-            TSC,
-            "js_binary",
-            &[
+    FakeQuery::new(vec![
+        FakeQuery::ok(""),
+        FakeQuery::graph(&[
+            graph_rule_of_kind("//web:typecheck_test", "ts_test", &[TSC], &[]),
+            graph_rule_of_kind("//web:unit_test", "sh_test", &["//web:unit.sh"], &[]),
+            graph_rule_of_kind(
+                TSC,
+                "js_binary",
+                &[
+                    "@@aspect_rules_js++npm+npm_typescript//:tsc_bin.js",
+                    "@@aspect_rules_js++npm+npm_typescript//:package/README.md",
+                ],
+                &[],
+            ),
+            generating(
+                TSC_BIN,
+                &[
+                    TEMPLATE,
+                    "@@aspect_rules_js++npm+npm_typescript//:package/bin/tsc",
+                ],
                 "@@aspect_rules_js++npm+npm_typescript//:tsc_bin.js",
-                "@@aspect_rules_js++npm+npm_typescript//:package/README.md",
-            ],
-            &[],
-        ),
-        generating(
-            TSC_BIN,
-            &[
-                TEMPLATE,
-                "@@aspect_rules_js++npm+npm_typescript//:package/bin/tsc",
-            ],
-            "@@aspect_rules_js++npm+npm_typescript//:tsc_bin.js",
-        ),
-    ])])
+            ),
+        ]),
+    ])
 }
 
 #[test]
@@ -106,5 +115,9 @@ fn a_main_test_that_reaches_a_repo_only_through_other_external_repos_is_selected
     let fake = chain();
     let graph = RuleGraph::load(scratch.path(), &LazyGraphQuery::new(&fake), &[]).expect("graph");
     assert_eq!(reached_tests(&graph, &[TEMPLATE]), ["//web:typecheck_test"]);
-    assert_eq!(fake.calls().len(), 1, "one query loads the graph");
+    assert_eq!(
+        fake.calls().len(),
+        2,
+        "one query loads the main packages, one the graph"
+    );
 }

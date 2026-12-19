@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::rule_graph::{
     ModuleReads, NO_REMOTE_REPOS, complete, is_graph_query, is_main_graph_query, loads_query,
-    packages_argv,
+    main_packages_argv, packages_argv,
 };
 use super::{QueryResult, QueryRunner};
 use dx_source_stamp::QueryMemo;
@@ -84,17 +84,15 @@ impl QueryRunner for LazyGraphQuery<'_> {
     #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         if is_main_graph_query(argv) {
-            let fetching: Vec<String> = argv
-                .iter()
-                .filter(|arg| *arg != "--repository_disable_download")
-                .cloned()
-                .collect();
-            return self.inner.run_query(&fetching, cwd);
+            return self.load_main_packages(argv, cwd);
         }
         if !is_graph_query(argv) {
             let result = self.inner.run_query(argv, cwd)?;
             self.modules.keep(argv, cwd, &result);
             return Ok(result);
+        }
+        if let Some(main) = main_packages_argv(argv) {
+            drop(self.load_main_packages(&main, cwd)?);
         }
         let reads = self.modules.drain();
         let first = match argv.last().and_then(|expression| roots_of(expression)) {
@@ -106,6 +104,15 @@ impl QueryRunner for LazyGraphQuery<'_> {
 }
 
 impl LazyGraphQuery<'_> {
+    fn load_main_packages(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        let fetching: Vec<String> = argv
+            .iter()
+            .filter(|arg| *arg != "--repository_disable_download")
+            .cloned()
+            .collect();
+        self.inner.run_query(&fetching, cwd)
+    }
+
     fn with_loads(&self, argv: &[String], cwd: &Path, roots: &str) -> io::Result<QueryResult> {
         let graph = query_file(&loads_query(&format!("deps({roots})")))?;
         let mut query = packages_argv(argv, graph.path());

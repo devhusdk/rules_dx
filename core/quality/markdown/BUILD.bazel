@@ -60,6 +60,7 @@ rust_test(
     ) + [
         "//cli/fingerprint:dx_fingerprint",
         "//cli/output:dx_output",
+        "//cli/test_scratch:dx_test_scratch",
     ],
 )
 

@@ -28,7 +28,6 @@ enum Command {
     },
 }
 
-// LCOV_EXCL_START - reason: clap schema, issue: 1055
 #[derive(Args)]
 struct LockPaths {
     #[arg(long)]
@@ -67,8 +66,6 @@ struct Cli {
     #[command(subcommand)]
     cmd: Command,
 }
-
-// LCOV_EXCL_STOP - reason: end clap schema, issue: 1055
 
 fn emit(out: &str, err: &str) {
     let _stdout: io::Result<()> = io::stdout().lock().write_all(out.as_bytes());

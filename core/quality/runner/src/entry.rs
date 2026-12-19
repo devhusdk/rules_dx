@@ -46,7 +46,6 @@ pub enum RunnerError {
     UnwritableOutput { detail: String, output: String },
 }
 
-// LCOV_EXCL_START - reason: thin shim, issue: 1055
 #[derive(Debug, Default)]
 pub(crate) struct SourcePaths<'src> {
     execs: BTreeSet<&'src str>,
@@ -577,8 +576,6 @@ const fn unreadable_sibling(workspace: String, detail: String) -> RunnerError {
 const fn unreadable_source(workspace: String, detail: String) -> RunnerError {
     RunnerError::UnreadableSource { detail, workspace }
 }
-
-// LCOV_EXCL_STOP - reason: end thin shim, issue: 1055
 
 #[cfg(test)]
 #[path = "entry_tests.rs"]

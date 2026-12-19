@@ -1,9 +1,11 @@
+use core::ops::{Deref, DerefMut};
 use core::time::Duration;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::{self, Component, Path, PathBuf};
+use std::process::Child;
 use std::time::SystemTime;
 
 pub use tempfile::TempDir;
@@ -22,6 +24,46 @@ impl Write for FailingWriter {
     #[inline]
     fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
         Err(self.0.into())
+    }
+}
+
+#[derive(Debug)]
+pub struct KillOnDrop(Child);
+
+impl KillOnDrop {
+    #[must_use]
+    #[inline]
+    pub const fn new(child: Child) -> Self {
+        Self(child)
+    }
+
+    #[inline]
+    pub fn stop(&mut self) -> io::Result<()> {
+        self.0.kill()?;
+        self.0.wait().map(|_status| ())
+    }
+}
+
+impl Deref for KillOnDrop {
+    type Target = Child;
+
+    #[inline]
+    fn deref(&self) -> &Child {
+        &self.0
+    }
+}
+
+impl DerefMut for KillOnDrop {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut Child {
+        &mut self.0
+    }
+}
+
+impl Drop for KillOnDrop {
+    #[inline]
+    fn drop(&mut self) {
+        drop(self.stop());
     }
 }
 
@@ -483,6 +525,20 @@ mod tests {
         let made = create_non_utf8(dir.path(), "b", "", refusing).unwrap();
         assert_eq!(made, dir.path().join("b\u{fffd}"));
         assert!(made.is_dir());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dropping_the_guard_kills_and_reaps_the_child() {
+        let child = KillOnDrop::new(
+            std::process::Command::new("sleep")
+                .arg("600")
+                .spawn()
+                .unwrap(),
+        );
+        let pid = child.id();
+        drop(child);
+        assert!(dx_os_sys::exit::wait_gone(pid, Duration::ZERO).unwrap());
     }
 
     #[test]

@@ -306,24 +306,25 @@ fn a_process_holding_a_file_open_in_a_slot_is_found() {
     #[cfg(target_os = "macos")]
     let scan = || crate::host::SYSTEM.processes();
     assert_ne!(scan().inside(slot.path()), Some(true));
-    let mut child = Command::new("sh")
-        .arg("-c")
-        .arg("exec 3>\"$1\"; echo open; exec sleep 60")
-        .arg("sh")
-        .arg(slot.path().join("out.log"))
-        .current_dir(elsewhere.path())
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("spawn");
+    let mut child = dx_test_scratch::KillOnDrop::new(
+        Command::new("sh")
+            .arg("-c")
+            .arg("exec 3>\"$1\"; echo open; exec sleep 60")
+            .arg("sh")
+            .arg(slot.path().join("out.log"))
+            .current_dir(elsewhere.path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("spawn"),
+    );
     let mut line = String::new();
     let _read = BufReader::new(child.stdout.take().expect("stdout"))
         .read_line(&mut line)
         .expect("ready");
     assert_eq!(line, "open\n");
     let found = scan().inside(slot.path());
-    child.kill().expect("kill");
-    let _unused = child.wait().expect("wait");
+    child.stop().expect("stop");
     assert_eq!(found, Some(true));
     assert_ne!(scan().inside(slot.path()), Some(true));
 }

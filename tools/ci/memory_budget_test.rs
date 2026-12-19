@@ -108,7 +108,6 @@ mod tests {
                         "common --notrack_incremental_state",
                         "cquery --track_incremental_state",
                         "aquery --track_incremental_state",
-                        "startup --host_jvm_args=-XX:+UseCompactObjectHeaders",
                     ]
                     .map(str::to_owned),
                 );

@@ -589,8 +589,10 @@ rust_test(
     crate_root = "check_flags_test.rs",
     data = [
         "check.sh",
+        "disk_watch.sh",
         "//.github:actions/setup-bazel/build_dx.sh",
         "//.github:actions/setup-check/action.yml",
+        "//.github:workflows/ci.yml",
     ],
     env = {
         "DX_BUILD_DX_SH": "$(rootpath //.github:actions/setup-bazel/build_dx.sh)",

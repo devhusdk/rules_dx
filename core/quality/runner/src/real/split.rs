@@ -2,8 +2,8 @@ use super::explicit_steps::{self, Explicit, Surroundings};
 use super::read_sources;
 use super::real_fix::{FixFiles, split_fix};
 use super::{
-    BICEP_CONFIG_REL, ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch,
-    cleaned, commands, exec, execution, scripting, staging, tool_env,
+    ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec,
+    execution, scripting, staging, tool_env,
 };
 use alloc::collections::{BTreeSet, VecDeque};
 use dx_path_core::host::Os;
@@ -448,18 +448,18 @@ fn later_steps(tool_id: &str, input: &CheckInput<'_>) -> Result<Vec<Invocation>,
     }
 }
 
-fn rewritten_configs(tool_id: &str, tool: &RealTool) -> Vec<(String, String)> {
-    if tool_id != "bicep" {
-        return Vec::new();
-    }
-    let pinned = staging::pin_bicep_cache(
-        tool.bound_config().map(<[u8]>::to_vec),
-        Path::new(SCRATCH_JSON),
-    );
-    let Ok(text) = String::from_utf8(pinned) else {
-        return Vec::new();
+fn rewritten_configs(tool_id: &str, tool: &RealTool) -> Result<Vec<(String, String)>, RunnerError> {
+    let Some((rel, bytes)) = staging::written_config(tool_id, tool, Path::new(SCRATCH_JSON)) else {
+        return Ok(Vec::new());
     };
-    vec![(BICEP_CONFIG_REL.to_owned(), text)]
+    match String::from_utf8(bytes) {
+        Ok(text) => Ok(vec![(rel.to_owned(), text)]),
+        Err(_) if tool_id == "bicep" => Ok(Vec::new()),
+        Err(err) => Err(execution(
+            tool_id,
+            format!("the config is not UTF-8: {err}"),
+        )),
+    }
 }
 
 fn split_stage_in(
@@ -520,7 +520,7 @@ fn split_stage_in(
         stdout_to: captures,
         tools,
     } = planned_steps;
-    let rewritten = rewritten_configs(tool_id, tool);
+    let rewritten = rewritten_configs(tool_id, tool)?;
     let made_configs: Vec<(String, String)> = rewritten
         .iter()
         .map(|written| (format!("{SCRATCH}/{}", written.0), written.1.clone()))

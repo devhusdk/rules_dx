@@ -250,27 +250,11 @@ impl RealBackend {
                 contents: MirrorContents::Bytes(bytes.clone()),
             });
         }
-        if tool_id == "bicep" {
-            let bound = tool.bound_config().map(<[u8]>::to_vec);
-            mirrors.retain(|mirror| mirror.mirror_rel != Path::new(BICEP_CONFIG_REL));
+        if let Some((rel, bytes)) = written_config(tool_id, tool, root) {
+            mirrors.retain(|mirror| mirror.mirror_rel != Path::new(rel));
             mirrors.push(MirrorFile {
-                mirror_rel: PathBuf::from(BICEP_CONFIG_REL),
-                contents: MirrorContents::Bytes(pin_bicep_cache(bound, root)),
-            });
-        }
-        if tool_id == "shfmt" {
-            let bound = tool.bound_config();
-            mirrors.retain(|mirror| mirror.mirror_rel != Path::new(SHFMT_CONFIG_REL));
-            mirrors.push(MirrorFile {
-                mirror_rel: PathBuf::from(SHFMT_CONFIG_REL),
-                contents: MirrorContents::Bytes(shfmt_editorconfig(bound)),
-            });
-        }
-        if tool_id == "fantomas" {
-            mirrors.retain(|mirror| mirror.mirror_rel != Path::new(FANTOMAS_CONFIG_REL));
-            mirrors.push(MirrorFile {
-                mirror_rel: PathBuf::from(FANTOMAS_CONFIG_REL),
-                contents: MirrorContents::Bytes(FANTOMAS_EDITORCONFIG.to_vec()),
+                mirror_rel: PathBuf::from(rel),
+                contents: MirrorContents::Bytes(bytes),
             });
         }
         if tool_id == "selene" {
@@ -366,6 +350,23 @@ impl RealBackend {
     }
 }
 
+pub(super) fn written_config(
+    tool_id: &str,
+    tool: &RealTool,
+    root: &Path,
+) -> Option<(&'static str, Vec<u8>)> {
+    let bound = tool.bound_config();
+    match tool_id {
+        "bicep" => Some((
+            BICEP_CONFIG_REL,
+            pin_bicep_cache(bound.map(<[u8]>::to_vec), root),
+        )),
+        "fantomas" => Some((FANTOMAS_CONFIG_REL, FANTOMAS_EDITORCONFIG.to_vec())),
+        "shfmt" => Some((SHFMT_CONFIG_REL, shfmt_editorconfig(bound))),
+        _ => None,
+    }
+}
+
 fn shfmt_editorconfig(bound: Option<&[u8]>) -> Vec<u8> {
     let mut out = b"root = true\n".to_vec();
     out.extend_from_slice(bound.unwrap_or_default());
@@ -412,7 +413,7 @@ fn strip_json_comments(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-pub(super) fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {
+fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {
     let mut config = match bound {
         None => serde_json::Value::Object(serde_json::Map::new()),
         Some(bytes) => {

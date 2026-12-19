@@ -9,6 +9,7 @@ mod tests {
     use std::process::{Command, Output, Stdio};
 
     use dx_shim::protocol;
+    use dx_shim::spec;
 
     #[cfg(unix)]
     use release_server::Reply;
@@ -16,6 +17,7 @@ mod tests {
 
     const CHILDREN: i32 = 4;
     const VERSION: &str = "1.2.3";
+    const SPEC: &str = r#"{"binary": "bazel-bin/cli/cli/dx", "flags": ".dx/local/shim_flags.json", "target": "//cli/cli:dx"}"#;
 
     struct Fixture {
         cache: dx_test_scratch::TempDir,
@@ -98,6 +100,17 @@ mod tests {
             .or_else(|| option_env!("CARGO_BIN_EXE_dx").map(PathBuf::from))
             .expect("DX_SHIM_BIN");
         fs::canonicalize(raw).expect("launcher binary")
+    }
+
+    fn write_spec(root: &Path, spec: &str) {
+        let file = root.join(spec::SPEC_FILE);
+        fs::create_dir_all(file.parent().expect("spec dir")).expect("spec dir");
+        fs::write(file, spec).expect("spec");
+    }
+
+    fn rules_dx_repo(root: &Path) {
+        fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
+        write_spec(root, SPEC);
     }
 
     fn module(version: &str) -> String {
@@ -253,6 +266,7 @@ mod tests {
             format!("module(name = \"rules_dx\")\n{}", module(VERSION)),
         )
         .expect("override");
+        write_spec(root, SPEC);
         fixture.place_built_dx();
         let output = fixture.run_with_bazel(bin.path(), &["b"]);
         dx_testing::assert_success(&output);
@@ -267,7 +281,7 @@ mod tests {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();
         let (bin, log) = Fixture::stub_bazel();
-        fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
+        rules_dx_repo(root);
         fs::write(root.join("main.rs"), "fn main() {}\n").expect("source");
         fixture.place_built_dx();
         dx_os_sys_core::fs::make_writable(bin.path());
@@ -313,7 +327,7 @@ mod tests {
             log.display()
         );
         dx_testing::executable_script(&bin.path().join("bazel"), &script);
-        fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
+        rules_dx_repo(root);
         fixture.place_built_dx();
         dx_test_scratch::settle_tree(root).expect("settle workspace");
         dx_test_scratch::settle_tree(bin.path()).expect("settle bazel");
@@ -329,6 +343,61 @@ mod tests {
             let calls = fs::read_to_string(&log).expect("log");
             assert_eq!(calls, "build //cli/cli:dx\n".repeat(builds));
         }
+    }
+
+    #[test]
+    fn the_rules_dx_repo_builds_and_runs_what_its_spec_and_recorded_flags_name() {
+        let fixture = Fixture::new();
+        let root = fixture.workspace.path();
+        let (bin, log) = Fixture::stub_bazel();
+        rules_dx_repo(root);
+        fixture.place_built_dx();
+        let run = |arg: &str| {
+            let output = fixture.run_with_bazel(bin.path(), &[arg]);
+            dx_testing::assert_success(&output);
+            assert_eq!(stdout(&output), format!("shim=1\narg=[{arg}]\n"));
+            let calls = fs::read_to_string(&log).expect("log");
+            calls.lines().last().expect("a build").to_owned()
+        };
+        assert_eq!(run("one"), "build //cli/cli:dx");
+
+        let flags = spec::Flags::new(
+            vec!["--max_idle_secs=5".to_owned()],
+            vec!["--config=dev".to_owned()],
+        );
+        let current = spec::Spec::read(root).expect("spec");
+        current.write_flags(root, &flags).expect("flags");
+        assert_eq!(
+            run("two"),
+            "--max_idle_secs=5 build --config=dev //cli/cli:dx"
+        );
+
+        let moved = fixture.outputs.path().join("tool");
+        fs::create_dir_all(&moved).expect("moved dir");
+        let built = moved.join(dx_path::host::host_filename("dx"));
+        dx_testing::copy_executable(&dx_testing::env_file("DX_FAKE_BIN"), &built);
+        dx_os_sys_core::fs::make_writable(&built);
+        write_spec(
+            root,
+            r#"{"binary": "bazel-bin/tool/dx", "flags": "tool.json", "target": "//tool:dx"}"#,
+        );
+        assert_eq!(run("three"), "build //tool:dx");
+        fs::write(
+            root.join("tool.json"),
+            r#"{"startup": [], "options": ["--x"]}"#,
+        )
+        .expect("flags");
+        assert_eq!(run("four"), "build --x //tool:dx");
+        fs::remove_file(
+            fixture
+                .outputs
+                .path()
+                .join("cli/cli")
+                .join(dx_path::host::host_filename("dx")),
+        )
+        .expect("old binary");
+        assert_eq!(run("five"), "build --x //tool:dx");
+        assert_eq!(fixture.server.hits(), 0usize);
     }
 
     #[cfg(unix)]
@@ -355,7 +424,7 @@ mod tests {
             dx_testing::assert_success(&output);
             stdout(&output)
         };
-        fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
+        rules_dx_repo(root);
         fs::write(root.join("marker"), "one").expect("marker");
         dx_test_git::init_main(root, root);
         dx_test_git::commit_all(root, root, "one");

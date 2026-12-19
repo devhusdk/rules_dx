@@ -83,12 +83,124 @@ mod tests {
             .unwrap_or_else(|| panic!("check job has no string at {pointer}"))
     }
 
+    struct Leg {
+        platform: String,
+        symlinks: String,
+    }
+
+    impl Leg {
+        fn context<'leg>(&'leg self, artifact_suffix: &'leg str) -> Vec<(&'leg str, &'leg str)> {
+            vec![
+                ("env.ARTIFACT_SUFFIX", artifact_suffix),
+                ("github.event.pull_request.number", ""),
+                ("github.ref", "refs/heads/main"),
+                ("github.run_id", "1"),
+                ("github.workflow", "ci"),
+                ("matrix.platform", &self.platform),
+                ("matrix.symlinks", &self.symlinks),
+            ]
+        }
+    }
+
+    fn check_legs(job: &Value) -> Vec<Leg> {
+        let platforms = evaluate(text_at(job, "/strategy/matrix/platform"), &[]);
+        let list = |value: Option<&Value>| -> Vec<Value> {
+            value.and_then(Value::as_array).expect("a list").clone()
+        };
+        let mut legs = Vec::new();
+        for platform in list(Some(&platforms)) {
+            for symlinks in list(job.pointer("/strategy/matrix/symlinks")) {
+                legs.push(Leg {
+                    platform: string_of(&platform),
+                    symlinks: string_of(&symlinks),
+                });
+            }
+        }
+        let crossed = legs.len();
+        for row in list(job.pointer("/strategy/matrix/include")) {
+            let leg = Leg {
+                platform: text_at(&row, "/platform").to_owned(),
+                symlinks: text_at(&row, "/symlinks").to_owned(),
+            };
+            assert!(
+                !legs[..crossed]
+                    .iter()
+                    .any(|known| known.platform == leg.platform && known.symlinks == leg.symlinks),
+                "the include row of {} adds no job",
+                leg.platform
+            );
+            legs.push(leg);
+        }
+        legs
+    }
+
+    fn check_names(job: &Value) -> BTreeSet<String> {
+        check_legs(job)
+            .iter()
+            .map(|leg| interpolate(text_at(job, "/name"), &leg.context("")))
+            .collect()
+    }
+
     #[test]
-    fn the_check_job_keeps_the_host_name_the_ruleset_requires() {
-        assert_eq!(
-            text_at(&check_job(), "/name"),
-            "check (${{ matrix.platform }})"
-        );
+    fn main_requires_every_check_job() {
+        let ruleset: Value =
+            serde_json::from_str(&dx_testing::read(&dx_testing::env_file("DX_MAIN_RULESET")))
+                .expect("the ruleset parses");
+        let required: BTreeSet<String> = ruleset
+            .get("rules")
+            .and_then(Value::as_array)
+            .expect("rules")
+            .iter()
+            .filter_map(|rule| rule.pointer("/parameters/required_status_checks"))
+            .flat_map(|checks| checks.as_array().expect("a list of checks"))
+            .map(|check| text_at(check, "/context").to_owned())
+            .collect();
+        assert_eq!(required, check_names(&check_job()));
+    }
+
+    #[test]
+    fn every_windows_host_is_also_checked_without_symlinks() {
+        let job = check_job();
+        let names = check_names(&job);
+        let hosts = evaluate(text_at(&job, "/strategy/matrix/platform"), &[]);
+        let mut expected = BTreeSet::new();
+        for host in hosts
+            .as_array()
+            .expect("platform list")
+            .iter()
+            .map(string_of)
+        {
+            if host.starts_with("windows_") {
+                let _new = expected.insert(format!("check ({host}, symlinks off)"));
+            }
+            let _new = expected.insert(format!("check ({host})"));
+        }
+        assert_eq!(names, expected);
+    }
+
+    #[test]
+    fn check_jobs_of_one_run_neither_queue_nor_overwrite_artifacts() {
+        let job = check_job();
+        let steps = ci_workflow::steps_of(&job);
+        let legs = check_legs(&job);
+        let mut groups = Vec::new();
+        let mut artifacts = Vec::new();
+        for leg in &legs {
+            let suffix = interpolate(text_at(&job, "/env/ARTIFACT_SUFFIX"), &leg.context(""));
+            let context = leg.context(&suffix);
+            groups.push(interpolate(text_at(&job, "/concurrency/group"), &context));
+            for step in steps {
+                let uses = step.get("uses").and_then(Value::as_str).unwrap_or_default();
+                if uses.contains("/upload-") {
+                    artifacts.push(interpolate(text_at(step, "/with/name"), &context));
+                }
+            }
+        }
+        assert!(!artifacts.is_empty(), "the check job uploads nothing");
+        for names in [&groups, &artifacts] {
+            let distinct: BTreeSet<&String> = names.iter().collect();
+            assert_eq!(distinct.len(), names.len(), "{names:?}");
+        }
     }
 
     fn dx_check_step() -> Value {
@@ -474,6 +586,7 @@ mod tests {
                 ("github.ref", reference.as_str()),
                 ("github.run_id", run_id),
                 ("matrix.platform", platform),
+                ("matrix.symlinks", "on"),
             ];
             (
                 interpolate(text_at(&document, "/concurrency/group"), &context),

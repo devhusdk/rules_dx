@@ -2736,6 +2736,7 @@ single_version_override(
         "//patches/rules_oci:image_layout.patch",
         "//patches/rules_oci:windows_wrappers.patch",
         "//patches/rules_oci:windows_shell_runfiles.patch",
+        "//patches/rules_oci:windows_wrapper_args.patch",
     ],
     version = "2.3.5",
 )

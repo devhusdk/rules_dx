@@ -1,0 +1,37 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//deploy:defs.bzl", "oci_image_quality")
+load("@rules_oci//oci:defs.bzl", "oci_image")
+load("//rust:defs.bzl", "rust_test")
+
+oci_image(
+    name = "scratch_image",
+    architecture = "arm64",
+    os = "linux",
+    user = "65532",
+    variant = "v8",
+)
+
+rust_test(
+    name = "scratch_image_test",
+    size = "small",
+    srcs = ["scratch_image_test.rs"],
+    data = [":scratch_image"],
+    env = {"SCRATCH_IMAGE": "$(rootpath :scratch_image)"},
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+oci_image_quality(
+    name = "scratch_image_quality",
+    build_files = [":BUILD.bazel"],
+    image = ":scratch_image",
+)

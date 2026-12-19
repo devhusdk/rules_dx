@@ -2,6 +2,7 @@ load("@dx_crates//dx_lock:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI + [
@@ -57,6 +58,12 @@ rust_binary(
     crate_root = "src/bin_lock_check.rs",
     visibility = ["//visibility:public"],
     deps = [":dx_lock"],
+)
+
+subcommand_test(
+    name = "lock_check_subcommand_test",
+    binary = ":lock_check",
+    subcommand = "lock_check",
 )
 
 rust_test(

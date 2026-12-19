@@ -2,6 +2,7 @@ load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -24,6 +25,12 @@ rust_binary(
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
     deps = [":ansible_lock_lib"],
+)
+
+subcommand_test(
+    name = "ansible_lock_subcommand_test",
+    binary = ":ansible_lock",
+    subcommand = "ansible_lock",
 )
 
 dx_subcommand(

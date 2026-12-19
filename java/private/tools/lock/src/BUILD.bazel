@@ -2,6 +2,7 @@ load("@dx_crates//maven_lock:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -25,6 +26,13 @@ rust_binary(
     crate_root = "main.rs",
     visibility = ["//visibility:public"],
     deps = [":maven_lock_lib"],
+)
+
+subcommand_test(
+    name = "java_lock_subcommand_test",
+    binary = ":java_lock",
+    stderr = "--java is missing",
+    subcommand = "java_lock",
 )
 
 rust_test(

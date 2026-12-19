@@ -4,6 +4,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml/private/toolchain:pins.bzl", "OPAM_REPOSITORY_COMMIT")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -27,6 +28,12 @@ rust_binary(
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
     deps = [":opam_lock_lib"],
+)
+
+subcommand_test(
+    name = "ocaml_lock_subcommand_test",
+    binary = ":ocaml_lock",
+    subcommand = "ocaml_lock",
 )
 
 dx_subcommand(

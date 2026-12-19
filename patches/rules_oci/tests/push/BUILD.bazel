@@ -1,0 +1,42 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_oci//oci:defs.bzl", "oci_push")
+load("//rust:defs.bzl", "rust_test")
+load(":crane.bzl", "crane")
+
+oci_push(
+    name = "push",
+    testonly = True,
+    image = "@distroless_static_linux_amd64",
+    remote_tags = [
+        "latest",
+        "nightly",
+    ],
+)
+
+crane(name = "crane")
+
+rust_test(
+    name = "push_test",
+    size = "small",
+    srcs = ["push_test.rs"],
+    data = [
+        ":crane",
+        ":push",
+        "@distroless_static_linux_amd64",
+    ],
+    env = {
+        "CRANE": "$(rootpath :crane)",
+        "IMAGE": "$(rootpath @distroless_static_linux_amd64)",
+        "PUSH": "$(rootpath :push)",
+    },
+    deps = ["//tools/testing:dx_testing"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "crane.bzl",
+    ],
+    tags = ["corpus"],
+)

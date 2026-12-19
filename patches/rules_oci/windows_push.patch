@@ -1,0 +1,53 @@
+Upstream: none (not posted yet: bazel-contrib/rules_oci#564 is closed, but oci_push still has no launcher that starts on Windows)
+--- a/oci/private/push.bzl
++++ b/oci/private/push.bzl
+@@ -1,6 +1,7 @@
+ "Implementation details for the push rule"
+ 
+ load("@aspect_bazel_lib//lib:paths.bzl", "BASH_RLOCATION_FUNCTION", "to_rlocation_path")
++load("@aspect_bazel_lib//lib:windows_utils.bzl", "create_windows_native_launcher_script")
+ load("//oci/private:util.bzl", "util")
+ 
+ _DOC = """Push an oci_image or oci_image_index to a remote registry.
+@@ -196,7 +197,7 @@
+             fail("`repository` attribute should not contain digest or tag. got: {}".format(ctx.attr.repository))
+ 
+     executable = ctx.actions.declare_file("push_%s.sh" % ctx.label.name)
+-    files = [ctx.file.image]
++    files = [ctx.file.image, executable]
+     substitutions = {
+         "{{BASH_RLOCATION_FUNCTION}}": BASH_RLOCATION_FUNCTION,
+         "{{crane_path}}": to_rlocation_path(ctx, crane.crane_info.binary),
+@@ -230,7 +231,9 @@
+     runfiles = runfiles.merge(ctx.attr._runfiles.default_runfiles)
+     runfiles = runfiles.merge(util.windows_launcher_runfiles(ctx))
+ 
+-    return DefaultInfo(executable = util.maybe_wrap_launcher_for_windows(ctx, executable), runfiles = runfiles)
++    if util.is_windows_exec(ctx):
++        executable = create_windows_native_launcher_script(ctx, executable)
++    return DefaultInfo(executable = executable, runfiles = runfiles)
+ 
+ oci_push_lib = struct(
+     implementation = _impl,
+--- a/oci/private/push.sh.tpl
++++ b/oci/private/push.sh.tpl
+@@ -66,15 +66,15 @@
+ fi
+ 
+ DIGEST=$("${JQ}" -r '.manifests[0].digest' "${IMAGE_DIR}/index.json")
++REF="${REPOSITORY}@${DIGEST}"
+ 
+-REFS=$(mktemp)
+-"${CRANE}" push "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${IMAGE_DIR}" "${REPOSITORY}@${DIGEST}" "${ARGS[@]+"${ARGS[@]}"}" --image-refs "${REFS}"
++"${CRANE}" push "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${IMAGE_DIR}" "${REF}" "${ARGS[@]+"${ARGS[@]}"}"
+ 
+ for tag in "${TAGS[@]+"${TAGS[@]}"}"
+ do
+-  "${CRANE}" tag "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" $(cat "${REFS}") "${tag}"
++  "${CRANE}" tag "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${REF}" "${tag}"
+ done
+ 
+ if [[ -e "${TAGS_FILE:-}" ]]; then
+-  cat "${TAGS_FILE}" | xargs -r -n1 "${CRANE}" tag "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" $(cat "${REFS}")
++  tr -d '\r' < "${TAGS_FILE}" | xargs -r -n1 "${CRANE}" tag "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${REF}"
+ fi

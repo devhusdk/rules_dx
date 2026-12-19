@@ -1,7 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
-load("//rust/tests:path_mapping_tests.bzl", "path_mapping_build_script_test")
+load("//rust/tests:path_mapping_tests.bzl", "path_mapping_exec_pair_test", "path_mapping_test")
 
 package(
     default_testonly = True,
@@ -53,10 +53,16 @@ rust_test(
     deps = [":consumer_native_build_script"],
 )
 
-path_mapping_build_script_test(
+path_mapping_test(
     name = "path_mapping_build_script_test",
     size = "small",
     target_under_test = ":consumer_native_upstream",
+)
+
+path_mapping_exec_pair_test(
+    name = "path_mapping_build_script_exec_test",
+    size = "small",
+    crate = ":consumer_native_upstream",
 )
 
 real_source_target(

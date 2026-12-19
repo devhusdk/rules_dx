@@ -1,17 +1,5 @@
-Upstream: bazelbuild/rules_rust#4554, bazelbuild/rules_rust#4526, bazelbuild/rules_rust#4564, bazelbuild/rules_rust#4565, hermeticbuild/rules_rust#187
-The build script part (bazelbuild/rules_rust#4564): BuildInfo carries the build script's .crf directory, the runner turns link search paths into it (CARGO_MANIFEST_DIR) into substitution tokens, and rustc adds a path mapped --subst for each. The location expansion part (bazelbuild/rules_rust#4565, hermeticbuild/rules_rust#187): a target stays mapped unless an expanded rustc_flags element or rustc_env value names a file in the output tree, so the $(execpath :Cargo.toml) that rules_rs gives every crate's CARGO_MANIFEST_PATH no longer turns path mapping off for every third-party crate.
-diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
-index 07b7c2f..75eab55 100644
---- a/cargo/private/cargo_build_script.bzl
-+++ b/cargo/private/cargo_build_script.bzl
-@@ -851,6 +851,7 @@ def _cargo_build_script_impl(ctx):
-             cdylib_link_flags = cdylib_link_flags,
-             build_script_data = depset(transitive = script_data),
-             compile_data = depset([runfiles_dir] + extra_output),
-+            runfiles_dir = runfiles_dir,
-         ),
-         OutputGroupInfo(
-             **output_groups
+Upstream: bazelbuild/rules_rust#4554, bazelbuild/rules_rust#4526, bazelbuild/rules_rust#4565, hermeticbuild/rules_rust#187, hermeticbuild/rules_rust#190
+The build script part (hermeticbuild/rules_rust#190): the runner writes paths into the build script's OUT_DIR and its .crf directory (CARGO_MANIFEST_DIR) as ${arg_file_dir}/<directory>, relative to the flag file that names them, and process_wrapper replaces the token with the directory it reads the file from. Path mapped consumers find the directories, and neither the flag file nor the Rustc command line names a configuration. The location expansion part (bazelbuild/rules_rust#4565, hermeticbuild/rules_rust#187): a target stays mapped unless an expanded rustc_flags element or rustc_env value names a file in the output tree, so the $(execpath :Cargo.toml) that rules_rs gives every crate's CARGO_MANIFEST_PATH no longer turns path mapping off for every third-party crate.
 diff --git a/cargo/private/cargo_build_script_runner/bin.rs b/cargo/private/cargo_build_script_runner/bin.rs
 index c745245..359e8d9 100644
 --- a/cargo/private/cargo_build_script_runner/bin.rs
@@ -25,7 +13,7 @@ index c745245..359e8d9 100644
  
      write(&compile_flags_file, compile_flags.as_bytes())
 diff --git a/cargo/private/cargo_build_script_runner/lib.rs b/cargo/private/cargo_build_script_runner/lib.rs
-index d9179b7..7e5ff27 100644
+index d9179b7..1d8e433 100644
 --- a/cargo/private/cargo_build_script_runner/lib.rs
 +++ b/cargo/private/cargo_build_script_runner/lib.rs
 @@ -76,7 +76,7 @@ impl BuildScriptOutput {
@@ -43,8 +31,8 @@ index d9179b7..7e5ff27 100644
      /// Convert a vector of [BuildScriptOutput] into a flagfile.
 +    ///
 +    /// Paths under `out_dir` or `runfiles_dir` (the directory holding
-+    /// `CARGO_MANIFEST_DIR`) become substitution tokens, so a path mapped
-+    /// consumer can find them.
++    /// `CARGO_MANIFEST_DIR`) become relative to the flag file, so a path
++    /// mapped consumer can find them.
      pub fn outputs_to_flags(
          outputs: &[BuildScriptOutput],
          exec_root: &str,
@@ -83,10 +71,11 @@ index d9179b7..7e5ff27 100644
          }
      }
  
-@@ -405,18 +415,18 @@ impl BuildScriptOutput {
+@@ -404,19 +414,19 @@ impl BuildScriptOutput {
+         }
      }
  
-     /// Redact for flags (link flags, link search paths): uses the full
+-    /// Redact for flags (link flags, link search paths): uses the full
 -    /// `out_dir` relative path as the substitution key so each build
 -    /// script gets a unique token. This avoids collisions when flag files
 -    /// are consumed transitively by a target whose `--out-dir` points to
@@ -99,17 +88,18 @@ index d9179b7..7e5ff27 100644
 -        } else {
 -            with_pwd.replace(out_dir, &format!("${{{out_dir}}}"))
 -        }
-+    /// relative path of each build script directory as the substitution
-+    /// key so each build script gets a unique token. This avoids collisions
-+    /// when flag files are consumed transitively by a target whose
-+    /// `--out-dir` points to a different build script. The corresponding
-+    /// `--subst` entries are added on the Starlark side for every
-+    /// transitive build info.
++    /// Redact for flags (link flags, link search paths): names each build
++    /// script directory relative to the flag file, which `cargo_build_script`
++    /// declares next to it. `process_wrapper` replaces `${arg_file_dir}` with
++    /// the directory it reads the file from, so a consumer finds the
++    /// directories of every transitive build script, path mapped or not, and
++    /// the file is the same in every configuration.
 +    fn redact_flags(value: &str, exec_root: &str, dirs: &[&str]) -> String {
 +        dirs.iter()
 +            .filter(|dir| !dir.is_empty())
 +            .fold(Self::redact_exec_root(value, exec_root), |redacted, dir| {
-+                redacted.replace(dir, &format!("${{{dir}}}"))
++                let name = dir.rsplit('/').next().unwrap_or(dir);
++                redacted.replace(dir, &format!("${{arg_file_dir}}/{name}"))
 +            })
      }
  
@@ -132,6 +122,15 @@ index d9179b7..7e5ff27 100644
          assert_eq!(
              flags.cdylib_link_flags,
              "-Clink-arg=-first\n-Clink-arg=-second"
+@@ -543,7 +553,7 @@ non-assignment-instructions-are-ignored",
+         assert_eq!(
+             flags.bin_link_flags,
+             "=-Clink-arg=-before\n\
+-             my-bin=-Clink-arg=${pwd}/${out}/file=with=equals\n\
++             my-bin=-Clink-arg=${pwd}/${arg_file_dir}/out/file=with=equals\n\
+              my_bin=-Clink-arg=-other\n\
+              =-Clink-arg=-after"
+         );
 @@ -594,7 +604,7 @@ non-assignment-instructions-are-ignored",
              BuildScriptOutput::Cfg("feature=\"a\"".to_owned()),
          ];
@@ -141,7 +140,24 @@ index d9179b7..7e5ff27 100644
              "--cfg=feature=\"a\"\n--cfg=feature=\"b\"\n-Lblah"
          );
      }
-@@ -745,6 +755,7 @@ cargo::rustc-link-search=/abs/exec_root/other/path
+@@ -726,12 +736,11 @@ cargo::include=/abs/exec_root/bazel-out/cfg/bin/pkg/_bs.out_dir/include
+         );
+     }
+ 
+-    /// Link search paths use the full `out_dir` path as the substitution
+-    /// key so each build script gets a unique token. This avoids
+-    /// collisions when the flag file is consumed transitively by a target
+-    /// whose `--out-dir` points to a different build script.
++    /// Link search paths name `out_dir` relative to the flag file, so the
++    /// file does not depend on the configuration and a target whose
++    /// `--out-dir` points to a different build script can consume it.
+     #[test]
+-    fn out_dir_in_flags_uses_full_path_as_substitution_key() {
++    fn out_dir_in_flags_is_relative_to_the_flag_file() {
+         let buff = Cursor::new(
+             "
+ cargo::rustc-link-search=/abs/exec_root/bazel-out/cfg/bin/pkg/_bs.out_dir
+@@ -745,18 +754,43 @@ cargo::rustc-link-search=/abs/exec_root/other/path
                  &result,
                  "/abs/exec_root",
                  "bazel-out/cfg/bin/pkg/_bs.out_dir",
@@ -149,15 +165,21 @@ index d9179b7..7e5ff27 100644
              ),
              CompileAndLinkFlags {
                  compile_flags: "".to_owned(),
-@@ -757,6 +768,30 @@ cargo::rustc-link-search=/abs/exec_root/other/path
+                 link_flags: "".to_owned(),
+                 link_search_paths:
+-                    "-L${pwd}/${bazel-out/cfg/bin/pkg/_bs.out_dir}\n-L${pwd}/other/path".to_owned(),
++                    "-L${pwd}/${arg_file_dir}/_bs.out_dir\n-L${pwd}/other/path".to_owned(),
+                 cdylib_link_flags: "".to_owned(),
+                 bin_link_flags: "".to_owned(),
+             }
          );
      }
  
 +    /// Link search paths into `CARGO_MANIFEST_DIR`, such as the import
-+    /// libraries of the `windows_*_msvc` crates, use the runfiles directory
-+    /// as their substitution key, so path mapped consumers find them.
++    /// libraries of the `windows_*_msvc` crates, name the runfiles directory
++    /// relative to the flag file, so path mapped consumers find them.
 +    #[test]
-+    fn runfiles_dir_in_flags_uses_full_path_as_substitution_key() {
++    fn runfiles_dir_in_flags_is_relative_to_the_flag_file() {
 +        let buff = Cursor::new(
 +            "
 +cargo::rustc-link-search=native=/abs/exec_root/bazel-out/x-ST-1/bin/pkg/_bs.crf/m/lib
@@ -173,7 +195,7 @@ index d9179b7..7e5ff27 100644
 +                "bazel-out/x-ST-1/bin/pkg/_bs.crf",
 +            )
 +            .link_search_paths,
-+            "-Lnative=${pwd}/${bazel-out/x-ST-1/bin/pkg/_bs.crf}/m/lib",
++            "-Lnative=${pwd}/${arg_file_dir}/_bs.crf/m/lib",
 +        );
 +    }
 +
@@ -193,20 +215,8 @@ index 6ea4564..c9e2112 100644
      )
  
  def _clippy_aspect_impl(target, ctx):
-diff --git a/rust/private/providers.bzl b/rust/private/providers.bzl
-index 055b3d8..27d8807 100644
---- a/rust/private/providers.bzl
-+++ b/rust/private/providers.bzl
-@@ -90,6 +90,7 @@ BuildInfo = provider(
-         "link_search_paths": "Optional[File]: file containing search paths to pass to rustc and linker",
-         "linker_flags": "Optional[File]: file containing flags to pass to the linker invoked by rustc or cc_common.link",
-         "out_dir": "Optional[File]: directory containing the result of a build script",
-+        "runfiles_dir": "Optional[File]: directory holding the build script's `CARGO_MANIFEST_DIR`",
-         "rustc_env": "Optional[File]: file containing additional environment variables to set for rustc.",
-     },
- )
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
-index 32b39f4..7eda23e 100644
+index 32b39f4..c2a7b94 100644
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
 @@ -662,6 +662,11 @@ def _split_os_version(os_version):
@@ -244,24 +254,18 @@ index 32b39f4..7eda23e 100644
  def _args_map_bin_dir(file):
      """Extract `bazel-out/<config>/bin` from a File whose path lives in the configuration's bin directory.
  
-@@ -1373,20 +1362,22 @@ def construct_arguments(
+@@ -1372,29 +1361,6 @@ def construct_arguments(
+             expand_directories = False,
          )
  
-     # Build-script flag files (link search paths, link flags) embed the
+-    # Build-script flag files (link search paths, link flags) embed the
 -    # build script's `out_dir` as a `${<path>}` substitution token, using
 -    # the full analysis-time path as the key so each build script gets a
 -    # unique token. Add a `--subst` entry for every direct and transitive
 -    # build script `out_dir` so `process_wrapper` can resolve each token.
 -    # Routing through `File`-typed `Args` entries lets Bazel path mapping
 -    # rewrite the value at execution time.
-+    # build script's `out_dir` and `CARGO_MANIFEST_DIR` runfiles directory
-+    # as `${<path>}` substitution tokens, using the full analysis-time path
-+    # as the key so each build script gets a unique token. Add a `--subst`
-+    # entry for every direct and transitive build script directory so
-+    # `process_wrapper` can resolve each token. Routing through `File`-typed
-+    # `Args` entries lets Bazel path mapping rewrite the value at execution
-+    # time.
-     for dep_build_info in dep_info.transitive_build_infos.to_list():
+-    for dep_build_info in dep_info.transitive_build_infos.to_list():
 -        if dep_build_info.out_dir:
 -            process_wrapper_flags.add_all(
 -                [dep_build_info.out_dir],
@@ -269,18 +273,18 @@ index 32b39f4..7eda23e 100644
 -                format_each = dep_build_info.out_dir.path + "=%s",
 -                expand_directories = False,
 -            )
-+        for build_script_dir in [dep_build_info.out_dir, getattr(dep_build_info, "runfiles_dir", None)]:
-+            if build_script_dir:
-+                process_wrapper_flags.add_all(
-+                    [build_script_dir],
-+                    before_each = "--subst",
-+                    format_each = build_script_dir.path + "=%s",
-+                    expand_directories = False,
-+                )
-     if out_dir != None:
-         process_wrapper_flags.add_all(
-             [out_dir],
-@@ -1569,6 +1560,7 @@ def construct_arguments(
+-    if out_dir != None:
+-        process_wrapper_flags.add_all(
+-            [out_dir],
+-            before_each = "--subst",
+-            format_each = out_dir.path + "=%s",
+-            expand_directories = False,
+-        )
+-
+     # Arguments for launching the tool from the process wrapper. Add the tool as
+     # a `File` so Bazel's path mapping can rewrite the location.
+     rustc_path = ctx.actions.args()
+@@ -1569,6 +1535,7 @@ def construct_arguments(
          rustc_flags.add(toolchain.dlltool, format = "--codegen=dlltool=%s")
  
      # Link!
@@ -288,7 +292,7 @@ index 32b39f4..7eda23e 100644
      if ("link" in emit and crate_info.type not in ["rlib", "lib"]) or add_flags_for_binary:
          # Rust's built-in linker can handle linking wasm files. We don't want to attempt to use the cc
          # linker since it won't understand.
-@@ -1609,6 +1601,7 @@ def construct_arguments(
+@@ -1609,6 +1576,7 @@ def construct_arguments(
              ld_is_direct_driver = linker_config.is_direct_driver
              link_env = _get_linker_env(linker_config)
              env.update(link_env)
@@ -296,7 +300,7 @@ index 32b39f4..7eda23e 100644
  
              # Only expand C++ linker arguments during analysis when the target
              # or an explicit --linkopt selects an Apple deployment target.
-@@ -1752,14 +1745,15 @@ def construct_arguments(
+@@ -1752,14 +1720,15 @@ def construct_arguments(
  
      # Update environment with user provided variables.
      if skip_expanding_rustc_env:
@@ -315,7 +319,7 @@ index 32b39f4..7eda23e 100644
  
      # Ensure the sysroot is set for the target platform. Compute the dirname
      # from the underlying `sysroot_anchor` `File` via `map_each` so Bazel's
-@@ -1847,16 +1841,13 @@ def construct_arguments(
+@@ -1847,16 +1816,13 @@ def construct_arguments(
                      rustc_flags.add(flag)
  
      # Add target specific flags last, so they can override previous flags
@@ -338,7 +342,7 @@ index 32b39f4..7eda23e 100644
  
      # Needed for bzlmod-aware runfiles resolution.
      env["REPOSITORY_NAME"] = ctx.label.workspace_name
-@@ -1870,26 +1861,20 @@ def construct_arguments(
+@@ -1870,26 +1836,20 @@ def construct_arguments(
      if rust_flags_args != None:
          all_args.append(rust_flags_args)
  
@@ -373,7 +377,7 @@ index 32b39f4..7eda23e 100644
          all = all_args,
      )
  
-@@ -2513,7 +2498,7 @@ def rustc_compile(
+@@ -2513,7 +2473,7 @@ def rustc_compile(
              progress_message = progress_message or "Compiling Rust {} %{{label}} ({})".format(crate_info.type, mnemonic),
              toolchain = toolchain,
              resource_set = get_rustc_resource_set(rust_toolchain),
@@ -382,7 +386,7 @@ index 32b39f4..7eda23e 100644
          )
          if args_metadata:
              ctx.actions.run(
-@@ -2525,7 +2510,7 @@ def rustc_compile(
+@@ -2525,7 +2485,7 @@ def rustc_compile(
                  mnemonic = metadata_mnemonic,
                  progress_message = metadata_progress_message or "Compiling Rust metadata {} %{{label}} ({})".format(crate_info.type, metadata_mnemonic),
                  toolchain = toolchain,
@@ -391,7 +395,7 @@ index 32b39f4..7eda23e 100644
              )
      else:
          # Run without process_wrapper
-@@ -2541,7 +2526,7 @@ def rustc_compile(
+@@ -2541,7 +2501,7 @@ def rustc_compile(
              progress_message = progress_message or "Compiling Rust (without process_wrapper) {} %{{label}} ({})".format(crate_info.type, mnemonic),
              toolchain = toolchain,
              resource_set = get_rustc_resource_set(rust_toolchain),
@@ -538,3 +542,60 @@ index 747561b..40afd4b 100644
      },
      doc = """\
  Emit a one-line `KEY=${pwd}/<src.path>\\n` file suitable for `rust_library`'s
+diff --git a/util/process_wrapper/options.rs b/util/process_wrapper/options.rs
+index dae8b41..a78d9f5 100644
+--- a/util/process_wrapper/options.rs
++++ b/util/process_wrapper/options.rs
+@@ -367,17 +367,30 @@ pub(crate) fn options() -> Result<Options, OptionError> {
+ fn args_from_file(paths: Vec<String>) -> Result<Vec<String>, OptionError> {
+     let mut args = vec![];
+     for path in paths.iter() {
+-        let mut lines = read_file_to_array(path).map_err(|err| {
++        let lines = read_file_to_array(path).map_err(|err| {
+             OptionError::Generic(format!(
+                 "{} while processing args from file paths: {:?}",
+                 err, paths
+             ))
+         })?;
+-        args.append(&mut lines);
++        args.extend(resolve_arg_file_dir(lines, path));
+     }
+     Ok(args)
+ }
+ 
++/// Replaces `${arg_file_dir}` with the directory of the argument file that
++/// names it. `cargo_build_script_runner` uses it for the directories that a
++/// build script writes next to its flag files.
++fn resolve_arg_file_dir(lines: Vec<String>, path: &str) -> impl Iterator<Item = String> {
++    let dir = match path.rsplit_once('/') {
++        Some((dir, _)) => dir.to_owned(),
++        None => ".".to_owned(),
++    };
++    lines
++        .into_iter()
++        .map(move |line| line.replace("${arg_file_dir}", &dir))
++}
++
+ // Keep the selector out of rustc's arguments and preserve the script's ordering.
+ // Split only once: linker flags commonly contain additional equals signs.
+ fn select_binary_args(records: Vec<String>, name: &str) -> Result<Vec<String>, OptionError> {
+@@ -585,6 +598,19 @@ mod test {
+         assert!(select_binary_args(vec!["invalid".to_owned()], "my-bin").is_err());
+     }
+ 
++    #[test]
++    fn arg_file_dir_is_the_directory_of_the_argument_file() {
++        let resolve = |path| {
++            resolve_arg_file_dir(vec!["-L${pwd}/${arg_file_dir}/_bs.out_dir".to_owned()], path)
++                .collect::<Vec<_>>()
++        };
++        assert_eq!(
++            resolve("bazel-out/cfg/bin/pkg/_bs.linksearchpaths"),
++            ["-L${pwd}/bazel-out/cfg/bin/pkg/_bs.out_dir"]
++        );
++        assert_eq!(resolve("_bs.linksearchpaths"), ["-L${pwd}/./_bs.out_dir"]);
++    }
++
+     #[test]
+     fn test_enforce_allow_features_flag_user_didnt_say() {
+         let args = vec!["rustc".to_string()];
